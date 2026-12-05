@@ -175,9 +175,9 @@ type Model struct {
 	params  map[*Symbol]*paramInfo
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
-	// branchOf numbers the generate construct a generate block's scope
-	// belongs to, as construct does for its symbol.
-	branchOf map[*Scope]int
+	// conditional holds the scopes of generate blocks that are a branch of a
+	// generate if or case: whether they exist depends on the parameters.
+	conditional map[*Scope]bool
 
 	// boundExprs and synthetic cache what the constant function interpreter
 	// binds, so loops bind their bodies once.
@@ -574,25 +574,31 @@ func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, clas
 func (m *Model) genConstruct(s *Scope, d ast.Decl) {
 	s.anon++
 	k := s.anon
-	var walk func(d ast.Decl)
-	walk = func(d ast.Decl) {
+	var walk func(d ast.Decl, branch bool)
+	walk = func(d ast.Decl, branch bool) {
 		switch n := d.(type) {
 		case *ast.GenerateBlock:
 			m.openGenerate(s, n, n.Label, k, nil)
+			if child := m.nodes[n]; branch && child != nil {
+				if m.conditional == nil {
+					m.conditional = map[*Scope]bool{}
+				}
+				m.conditional[child] = true
+			}
 		case *ast.GenerateIf:
-			walk(n.Then)
+			walk(n.Then, true)
 			if n.Else != nil {
-				walk(n.Else)
+				walk(n.Else, true)
 			}
 		case *ast.GenerateCase:
 			for i := range n.Items {
-				walk(n.Items[i].Body)
+				walk(n.Items[i].Body, true)
 			}
 		case *ast.GenerateFor:
 			m.openGenerate(s, n.Body, n.Body.Label, k, n)
 		}
 	}
-	walk(d)
+	walk(d, false)
 }
 
 // openGenerate opens the scope of one generate block of construct k; loop is
@@ -603,10 +609,6 @@ func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int
 		name = fmt.Sprintf("genblk%d", k)
 	}
 	child := m.newScope(ScopeGenerate, name, s, b)
-	if m.branchOf == nil {
-		m.branchOf = map[*Scope]int{}
-	}
-	m.branchOf[child] = k
 	if loop != nil && loop.Genvar && loop.Var != "" {
 		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
 	}

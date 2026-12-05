@@ -488,7 +488,8 @@ func before(a, b ast.Position) bool {
 // assignment or by always_comb, always_latch or always_ff may have no other
 // driver; an initial or final block may still set a value for always_*. A
 // partial write conflicts only with a whole-variable one, so different elements
-// or bits of an array or vector can be driven separately.
+// or bits of an array or vector can be driven separately. Only writes certain
+// to coexist are compared (see coexist).
 func (c *checker) drivers() {
 	for _, sym := range c.order {
 		ws := c.writes[sym]
@@ -498,7 +499,7 @@ func (c *checker) drivers() {
 				continue
 			}
 			for j, o := range ws {
-				if i == j || o.proc == w.proc || c.m.exclusiveBranches(w.scope, o.scope) {
+				if i == j || o.proc == w.proc || !c.m.coexist(w.scope, o.scope) {
 					continue
 				}
 				if !cont && (o.kind == "initial" || o.kind == "final") {
@@ -521,21 +522,31 @@ func (c *checker) drivers() {
 	}
 }
 
-// exclusiveBranches reports whether scopes a and b lie in different branches
-// of one generate if or case construct: at most one branch is elaborated
-// (LRM 27.5), so writes in both never coexist.
-func (m *Model) exclusiveBranches(a, b *Scope) bool {
-	for ga := a; ga != nil; ga = ga.Parent {
-		if ga.Kind != ScopeGenerate {
-			continue
-		}
-		for gb := b; gb != nil; gb = gb.Parent {
-			if gb.Kind == ScopeGenerate && gb != ga && gb.Parent == ga.Parent && m.branchOf[gb] == m.branchOf[ga] {
-				return true
+// coexist reports whether writes in scopes a and b are certain to coexist in
+// any elaboration: they sit in the same generate if and case branches. Whether
+// a branch exists depends on the parameters, so a conflict with a write in a
+// branch the other is not in is left to elaboration (the lint rule
+// overlapping-drivers checks the elaborated design).
+func (m *Model) coexist(a, b *Scope) bool {
+	branches := func(s *Scope) map[*Scope]bool {
+		out := map[*Scope]bool{}
+		for ; s != nil; s = s.Parent {
+			if m.conditional[s] {
+				out[s] = true
 			}
 		}
+		return out
 	}
-	return false
+	ba, bb := branches(a), branches(b)
+	if len(ba) != len(bb) {
+		return false
+	}
+	for s := range ba {
+		if !bb[s] {
+			return false
+		}
+	}
+	return true
 }
 
 func describeDriver(kind string) string {
