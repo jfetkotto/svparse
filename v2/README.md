@@ -65,6 +65,7 @@ svparse dump-ast [flags] files...   print the syntax tree
 | `--werror` | warnings fail the run |
 | `--mfcu` | share one `$unit` scope across all files |
 | `--default-nettype wire\|none` | the default net type |
+| `--keep-unresolved` | keep an instance of an undefined module as a black box (`elab` prints it as `(name, unresolved)`); the error is still reported |
 | `--list-rules` | (`lint`) print the available rules and exit |
 
 The exit status is 0 without errors, 1 with errors, 2 for a usage or file

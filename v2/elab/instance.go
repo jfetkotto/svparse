@@ -310,6 +310,9 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 	def, ok := e.comp.Lookup(inst.ModuleType)
 	if !ok {
 		e.errorf(diag.CodeUnknownModule, inst.Pos(), "module, interface or program %q is not defined", inst.ModuleType)
+		if e.opts.KeepUnresolved {
+			e.unresolved(n, sc, inst)
+		}
 		return
 	}
 	if def.Kind == sema.DefUDP {

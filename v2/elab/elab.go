@@ -37,6 +37,10 @@ type Options struct {
 	// preprocessor does not carry `default_nettype through, so one setting
 	// covers the whole design.
 	DefaultNettype string
+	// KeepUnresolved keeps an instance of a module that is defined nowhere as
+	// a KindUnresolved node (a black box) instead of dropping it. The
+	// unknown-module error is reported either way.
+	KeepUnresolved bool
 }
 
 // NodeKind says what a Node is.
@@ -48,7 +52,19 @@ const (
 	// KindBlock is a generate block: one iteration of a loop, a selected
 	// branch of an if or case, or a bare begin/end.
 	KindBlock
+	// KindUnresolved is an instance of a module, interface or program that is
+	// defined nowhere, kept when Options.KeepUnresolved is set. It has no Def,
+	// Scope, Env or Params; ModuleName, Overrides and Ports say what the
+	// instantiation wrote.
+	KindUnresolved
 )
+
+// Override is one entry of a "#( ... )" list as written, for an unresolved
+// instance. Name is "" for a positional override. Nothing is evaluated.
+type Override struct {
+	Name string
+	Expr ast.Expr
+}
 
 // Param is one parameter of a node with the value it ended up with.
 type Param struct {
@@ -78,8 +94,14 @@ type Node struct {
 	Index    int
 	HasIndex bool
 	Parent   *Node
-	// Def is the definition of an instance; nil for a block.
+	// Def is the definition of an instance; nil for a block and for an
+	// unresolved instance (tell them apart by Kind).
 	Def *sema.Definition
+	// ModuleName is the module an unresolved instance names; empty otherwise.
+	ModuleName string
+	// Overrides are the parameter overrides of an unresolved instance, as
+	// written.
+	Overrides []Override
 	// Scope is the scope the node's names are declared in: the definition's for
 	// an instance, the block's for a block.
 	Scope  *sema.Scope
@@ -90,6 +112,9 @@ type Node struct {
 	Children []*Node
 	// Ports binds each port of the instantiated module to what the instance
 	// connects to it, in port order. It is empty for a top and for a block.
+	// For an unresolved instance it holds the connections as written, in
+	// order, with Port nil and Direction unspecified: Name is "" for a
+	// positional connection, and ".*" is not recorded.
 	Ports []PortBinding
 	// ImplicitNets are the nets this node's scope declares implicitly, by being
 	// connected to an instance port or driven by a continuous assignment.

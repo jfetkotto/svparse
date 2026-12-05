@@ -38,6 +38,7 @@ flags:
   --werror            warnings fail the run
   --mfcu              share one $unit scope across all files
   --default-nettype wire|none
+  --keep-unresolved   keep instances of undefined modules as black boxes
   --list-rules        (lint) print the available rules and exit
 `
 
@@ -47,10 +48,10 @@ func (l *listFlag) String() string     { return strings.Join(*l, ",") }
 func (l *listFlag) Set(s string) error { *l = append(*l, s); return nil }
 
 type settings struct {
-	includes, defines, tops, listFiles listFlag
-	config, format, nettype            string
-	werror, mfcu, listRules            bool
-	files                              []string
+	includes, defines, tops, listFiles      listFlag
+	config, format, nettype                 string
+	werror, mfcu, listRules, keepUnresolved bool
+	files                                   []string
 }
 
 // Run executes the command line (without the program name) and returns the
@@ -110,6 +111,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		Tops:           s.tops,
 		DefaultNettype: s.nettype,
 		SingleUnit:     s.mfcu,
+		KeepUnresolved: s.keepUnresolved,
 		Elaborate:      cmd == "check" || cmd == "lint" || cmd == "elab",
 		Lint:           cmd == "lint",
 	}
@@ -160,6 +162,7 @@ func parseFlags(cmd string, args []string, stderr io.Writer) (*settings, error) 
 	fs.StringVar(&s.nettype, "default-nettype", "wire", "default net type")
 	fs.BoolVar(&s.werror, "werror", false, "warnings fail the run")
 	fs.BoolVar(&s.mfcu, "mfcu", false, "single compilation unit")
+	fs.BoolVar(&s.keepUnresolved, "keep-unresolved", false, "keep instances of undefined modules")
 	fs.BoolVar(&s.listRules, "list-rules", false, "list lint rules")
 
 	// Everything after "--" is a file name.
@@ -348,6 +351,8 @@ func printHierarchy(w io.Writer, d *elab.Design) {
 		sb.WriteString(strings.Repeat("  ", depth) + n.Name)
 		if n.Def != nil {
 			sb.WriteString(" (" + n.Def.Name + ")")
+		} else if n.Kind == elab.KindUnresolved {
+			sb.WriteString(" (" + n.ModuleName + ", unresolved)")
 		}
 		for _, p := range n.Params {
 			if p.Local || !p.Valid {

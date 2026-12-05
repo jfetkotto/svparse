@@ -507,12 +507,14 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("interface i; modport m(); endinterface module top; i b(); c u(.x(b.m), .*, .y); wire w; assign q = w; endmodule module c(i x, input y); endmodule bind c chk k(.*);")
 	f.Add("module top; leaf u(1, 2, .p(3)); leaf v[2:0](.*); endmodule module leaf(input [3:0] p, q); endmodule bind top.u : x leaf z();")
 	f.Add("module top; leaf u[3:0] (); case (1) 1: leaf v(); default: ; endcase endmodule module leaf #(parameter type T = int); endmodule")
+	f.Add("module top; wire a; cellx #(3, .W(4)) u [1:0] (a, , .q, .r(), .*); cellx v (.A(nope[0]), .B(ext)); endmodule bind cellx leaf l(); module leaf; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
 		c := sema.NewCompilation(sema.Options{})
 		c.AddFile(file)
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000})
+		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, KeepUnresolved: true})
 	})
 }
 
