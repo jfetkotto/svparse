@@ -57,6 +57,7 @@ type write struct {
 	proc  ast.Node // the process or assignment; two writes from one proc are not a conflict
 	whole bool     // the whole variable, not a bit, part or element of it
 	at    ast.Position
+	scope *Scope // where the write is, for exclusiveBranches
 }
 
 type procInfo struct {
@@ -436,7 +437,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		if _, seen := c.writes[sym]; !seen {
 			c.order = append(c.order, sym)
 		}
-		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: lhs.Pos()})
+		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: lhs.Pos(), scope: s})
 	}
 }
 
@@ -479,7 +480,7 @@ func (c *checker) drivers() {
 				continue
 			}
 			for j, o := range ws {
-				if i == j || o.proc == w.proc {
+				if i == j || o.proc == w.proc || c.m.exclusiveBranches(w.scope, o.scope) {
 					continue
 				}
 				if !cont && (o.kind == "initial" || o.kind == "final") {
@@ -500,6 +501,23 @@ func (c *checker) drivers() {
 			}
 		}
 	}
+}
+
+// exclusiveBranches reports whether scopes a and b lie in different branches
+// of one generate if or case construct: at most one branch is elaborated
+// (LRM 27.5), so writes in both never coexist.
+func (m *Model) exclusiveBranches(a, b *Scope) bool {
+	for ga := a; ga != nil; ga = ga.Parent {
+		if ga.Kind != ScopeGenerate {
+			continue
+		}
+		for gb := b; gb != nil; gb = gb.Parent {
+			if gb.Kind == ScopeGenerate && gb != ga && gb.Parent == ga.Parent && m.branchOf[gb] == m.branchOf[ga] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func describeDriver(kind string) string {
