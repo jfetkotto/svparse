@@ -226,7 +226,7 @@ func (p *parser) parseDims() []ast.Dim {
 	var dims []ast.Dim
 	for p.peek().Kind == token.KindLBrack {
 		p.advance() // '['
-		left := p.collectUntil(token.KindColon, token.KindRBrack)
+		left := p.collectRangeBound()
 		var right []preprocessor.Token
 		if p.peek().Kind == token.KindColon {
 			p.advance()
@@ -238,6 +238,27 @@ func (p *parser) parseDims() []ast.Dim {
 		dims = append(dims, ast.Dim{Left: left, Right: right})
 	}
 	return dims
+}
+
+// collectRangeBound collects a dimension's left bound, up to the ':' or ']'
+// that ends it. A ':' answering a '?' belongs to the conditional (LRM
+// 11.4.11): "[c ? 0 : n-1 : 0]" has the left bound "c ? 0 : n-1".
+func (p *parser) collectRangeBound() []preprocessor.Token {
+	var out []preprocessor.Token
+	pending := 0 // '?' still waiting for their ':'
+	for {
+		out = append(out, p.collectUntil(token.KindColon, token.KindRBrack, token.KindQuest)...)
+		switch k := p.peek().Kind; {
+		case k == token.KindQuest:
+			pending++
+		case k == token.KindColon && pending > 0:
+			pending--
+		default:
+			return out
+		}
+		out = append(out, p.peek())
+		p.advance()
+	}
 }
 
 // collectUntil consumes and returns tokens up to (not including) the
