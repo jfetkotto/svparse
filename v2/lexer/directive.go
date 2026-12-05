@@ -45,5 +45,9 @@ func (l *lexer) scanDirective() {
 	for l.i < len(l.runes) && isIdentChar(l.runes[l.i]) {
 		l.advance()
 	}
-	l.emit(token.KindDirective, string(l.runes[start:l.i]), startLine, startChar)
+	name := string(l.runes[start:l.i])
+	if name == "define" {
+		l.inDefine = true
+	}
+	l.emit(token.KindDirective, name, startLine, startChar)
 }

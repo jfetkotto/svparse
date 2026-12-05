@@ -53,6 +53,11 @@ type lexer struct {
 	// skip into comments; otherwise they only skip.
 	keepComments bool
 	comments     []token.Comment
+
+	// inDefine is set from a `define directive to the end of its logical
+	// line: there a line comment ending in '\' leaves the backslash to
+	// continue the macro text (see skipLineComment).
+	inDefine bool
 }
 
 func (l *lexer) run() {
@@ -60,6 +65,9 @@ func (l *lexer) run() {
 		r := l.runes[l.i]
 		switch {
 		case isWhitespace(r):
+			if r == '\n' {
+				l.inDefine = false
+			}
 			l.advance()
 		case r == '/' && l.peek(1) == '/':
 			l.skipLineComment()
@@ -129,6 +137,12 @@ func (l *lexer) errorf(line, char int, format string, args ...any) {
 func (l *lexer) skipLineComment() {
 	start, line, char := l.i, l.line, l.char
 	for l.i < len(l.runes) && l.runes[l.i] != '\n' {
+		if l.inDefine && l.runes[l.i] == '\\' && (l.peek(1) == '\n' || (l.peek(1) == '\r' && l.peek(2) == '\n')) {
+			// "a // note \" inside a macro body: the comment is dropped but
+			// the backslash still continues the macro onto the next line,
+			// as tools treat it (basejump's bsg_sync_sync does this).
+			break
+		}
 		l.advance()
 	}
 	l.recordComment(start, line, char)
@@ -161,6 +175,9 @@ func (l *lexer) skipBlockComment() {
 			l.advance() // '*'
 			l.advance() // '/'
 			l.recordComment(start, startLine, startChar)
+			if l.line != startLine {
+				l.inDefine = false // as a line break ends the define (see collectLogicalLine)
+			}
 			return
 		}
 		l.advance()
