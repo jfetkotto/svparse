@@ -121,3 +121,28 @@ func TestLexAttributesAreUnaffectedByTheParenStarFix(t *testing.T) {
 	toks, _ = Lex("(a*b)")
 	assertKinds(t, toks, token.KindLParen, token.KindIdent, token.KindMul, token.KindIdent, token.KindRParen, token.KindEOF)
 }
+
+// TestLexColonBeforeComment keeps a comment after a colon a comment: ":/"
+// does not take the slash that starts "//" or "/*" (openc910's "? a ://b").
+func TestLexColonBeforeComment(t *testing.T) {
+	for _, src := range []string{"a ? b ://c\nd", "a ? b :/*c*/d"} {
+		toks, errs := Lex(src)
+		if len(errs) != 0 {
+			t.Fatalf("%q: %v", src, errs)
+		}
+		var kinds []token.Kind
+		for _, tk := range toks {
+			kinds = append(kinds, tk.Kind)
+		}
+		want := []token.Kind{token.KindIdent, token.KindQuest, token.KindIdent, token.KindColon, token.KindIdent, token.KindEOF}
+		if len(kinds) != len(want) {
+			t.Fatalf("%q: got %v", src, kinds)
+		}
+		for i := range want {
+			if kinds[i] != want[i] {
+				t.Fatalf("%q: got %v", src, kinds)
+			}
+		}
+	}
+	assertOneToken(t, ":/", token.KindColonSlash, ":/")
+}

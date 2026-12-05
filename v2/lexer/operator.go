@@ -111,7 +111,7 @@ func (l *lexer) scanOperator() {
 	}
 
 	for _, op := range multiCharByFirstRune[l.runes[l.i]] {
-		if l.matchesAt(op.text) {
+		if l.matchesAt(op.text) && !l.slashStartsComment(l.i+len(op.text)-1) {
 			l.advanceN(len(op.text))
 			l.emit(op.kind, op.text, startLine, startChar)
 			return
@@ -145,4 +145,11 @@ func (l *lexer) advanceN(n int) {
 	for range n {
 		l.advance()
 	}
+}
+
+// slashStartsComment reports whether the rune at i is a '/' that begins a
+// comment ("//" or "/*"), which no operator may take: "a ? b ://c" is a colon
+// and a comment, not the ":/" of a dist weight.
+func (l *lexer) slashStartsComment(i int) bool {
+	return i >= 0 && i+1 < len(l.runes) && l.runes[i] == '/' && (l.runes[i+1] == '/' || l.runes[i+1] == '*')
 }
