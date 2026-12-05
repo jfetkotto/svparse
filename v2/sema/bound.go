@@ -124,6 +124,12 @@ type BCall struct {
 	// it is passed to (a named argument need not come in order). It is set for
 	// a call of a declared function or task.
 	Formals []int
+	// With is an array method's "with (expr)" clause, bound with Iter (the
+	// iterator, "item" or the name the call gives) and IterIndex (its
+	// "item.index") in scope (LRM 7.12.4). Nil without a clause.
+	With      BoundExpr
+	Iter      *Symbol
+	IterIndex *Symbol
 }
 
 // CastKind says what a cast does.

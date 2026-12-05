@@ -328,81 +328,15 @@ func (b *binder) valueRange(n *BCall, depth int) (Range, int, bool) {
 	return Range{0, len(v.Elems) - 1}, len(v.Elems), true
 }
 
-// evalMethod evaluates an array method that does not change its receiver
-// (LRM 7.12.3): size() and num(), and the reductions sum, product, and, or
-// and xor of the elements, in the element type. The methods that change an
-// array run as statements of a constant function (see interp.mutate).
-func (b *binder) evalMethod(n *BCall) (Const, bool) {
-	if call, ok := n.src.(*ast.Call); ok && call.With != nil {
-		return b.notConst(n.src, "%s with a \"with\" clause is not a constant expression", n.Method)
-	}
-	var elem Type
-	switch t := Resolve(n.Recv.Type()).(type) {
-	case *AssocArray:
-		return b.evalAssocMethod(n, t)
-	case *UnpackedArray:
-		elem = t.Elem
-	case *DynamicArray:
-		elem = t.Elem
-	case *Queue:
-		elem = t.Elem
-	default:
-		return b.notConst(n.src, "a call of %q is not a constant expression", n.Name)
-	}
-	switch n.Method {
-	case "size", "num", "sum", "product", "and", "or", "xor":
-	case "pop_front", "pop_back":
-		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
-			return b.effect(call)
-		}
-		return b.notConst(n.src, "%s changes the array, so it can only run in a constant function", n.Method)
-	case "delete", "push_back", "push_front", "insert":
-		return b.notConst(n.src, "%s returns no value: in a constant function, use it as a statement", n.Method)
-	default:
-		return b.notConst(n.src, "the array method %s is not supported in a constant expression", n.Method)
-	}
-	if len(n.Args) != 0 {
-		return b.notConst(n.src, "%s takes no arguments here", n.Method)
-	}
-	v, ok := b.eval(n.Recv)
-	if !ok {
-		return Const{}, false
-	}
-	if v.Kind != ConstArray {
-		return b.notConst(n.src, "the array has no constant value")
-	}
-	if n.Method == "size" || n.Method == "num" {
-		return intConst(svint.FromInt64(32, int64(len(v.Elems))).AsSigned()), true
-	}
-	if !IsIntegral(elem) {
-		return b.notConst(n.src, "%s needs integral elements", n.Method)
-	}
-	b.environment().steps += len(v.Elems) / 16
-	op := map[string]func(x, y svint.Value) svint.Value{"sum": svint.Add, "product": svint.Mul, "and": svint.And, "or": svint.Or, "xor": svint.Xor}[n.Method]
-	var acc Const
-	switch n.Method {
-	case "product":
-		acc = b.conv(intConst(svint.FromInt64(32, 1)), elem)
-	case "and":
-		acc = b.conv(intConst(svint.FromInt64(32, -1)), elem)
-	default:
-		acc = b.conv(intConst(svint.FromInt64(32, 0)), elem)
-	}
-	for _, e := range v.Elems {
-		if e.Kind != ConstInt {
-			return b.notConst(n.src, "%s needs integral elements", n.Method)
-		}
-		acc = b.conv(intConst(op(acc.Int, e.Int)), elem)
-	}
-	return acc, true
-}
-
 // evalAssocMethod evaluates num(), size() and exists(k) of an associative
 // array (LRM 7.9.1, 7.9.3). first, last, next, prev and delete change a
 // variable and run as statements of a constant function.
 func (b *binder) evalAssocMethod(n *BCall, aa *AssocArray) (Const, bool) {
 	switch n.Method {
 	case "num", "size", "exists":
+	case "sum", "product", "and", "or", "xor", "find", "find_index", "find_first", "find_first_index",
+		"find_last", "find_last_index", "min", "max", "unique", "unique_index":
+		return b.evalArrayMethod(n)
 	case "first", "last", "next", "prev":
 		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
 			return b.effect(call)

@@ -145,6 +145,9 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	if recv == nil {
 		return bad(e)
 	}
+	if n := b.arrayMethodWith(e, f, recv); n != nil {
+		return n
+	}
 	args := b.bindArgsSelf(e.Args)
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, Args: args}
 	rt := Resolve(recv.Type())
@@ -176,7 +179,7 @@ func builtinMethodType(recv Type, name string) Type {
 	switch name {
 	case "size", "num", "len", "exists", "randomize":
 		return typeInt
-	case "delete", "push_back", "push_front", "insert", "clear":
+	case "delete", "push_back", "push_front", "insert", "clear", "sort", "rsort", "reverse", "shuffle":
 		return Void
 	}
 	switch t := recv.(type) {
@@ -297,4 +300,80 @@ func (s *Scope) inClass() bool {
 		}
 	}
 	return false
+}
+
+// arrayElemIndex gives an unpacked array type's element type and the type of
+// its indices (an associative array's index type, int for any other), or ok
+// false for any other type.
+func arrayElemIndex(t Type) (elem, index Type, ok bool) {
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray:
+		return t.Elem, typeInt, true
+	case *DynamicArray:
+		return t.Elem, typeInt, true
+	case *Queue:
+		return t.Elem, typeInt, true
+	case *AssocArray:
+		if t.Index == nil {
+			return t.Elem, typeInt, true
+		}
+		return t.Elem, t.Index, true
+	}
+	return nil, nil, false
+}
+
+// arrayMethodWith binds an array method called with a "with (expr)" clause
+// (LRM 7.12.4): the clause sees an iterator, "item" unless the call names it
+// ("find(x) with (x > 2)"), of the element type, and "item.index" of the
+// index type. It returns nil for any other call.
+func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExpr) BoundExpr {
+	if e.With == nil {
+		return nil
+	}
+	elem, index, ok := arrayElemIndex(recv.Type())
+	if !ok {
+		return nil
+	}
+	name := "item"
+	if len(e.Args) == 1 {
+		id, isIdent := e.Args[0].(*ast.Ident)
+		if !isIdent {
+			return nil
+		}
+		name = id.Name
+	} else if len(e.Args) > 1 {
+		return nil
+	}
+	m := b.m
+	if m.iterScopes == nil {
+		m.iterScopes, m.iterIndex = map[*ast.Call]*Scope{}, map[*Symbol]*Symbol{}
+	}
+	sc := m.iterScopes[e]
+	if sc == nil {
+		sc = m.newScope(ScopeBlock, "", b.scope, nil)
+		iter := m.declare(sc, SymLoopVar, name, e, nil)
+		idx := &Symbol{Name: name + ".index", Kind: SymLoopVar, Decl: e, Scope: sc}
+		m.iterIndex[iter] = idx
+		m.iterScopes[e] = sc
+	}
+	iter := sc.syms[canonName(name)]
+	idx := m.iterIndex[iter]
+	tc := b.cache()
+	tc.symTypes[iter], tc.symTypes[idx] = elem, index
+	var with BoundExpr
+	b.withScope(sc, func() { with = b.bindSelf(e.With) })
+	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, With: with, Iter: iter, IterIndex: idx}
+	switch f.Member {
+	case "sum", "product", "and", "or", "xor":
+		if with != nil {
+			n.typ = with.Type() // the clause's type (LRM 7.12.3)
+		}
+	case "find_index", "find_first_index", "find_last_index", "unique_index":
+		n.typ = &Queue{Elem: index, Bound: -1}
+	case "sort", "rsort":
+		n.typ = Void
+	default:
+		n.typ = builtinMethodType(Resolve(recv.Type()), f.Member)
+	}
+	return n
 }

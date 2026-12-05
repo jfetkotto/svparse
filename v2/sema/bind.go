@@ -381,6 +381,13 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 }
 
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
+	if id, ok := e.X.(*ast.Ident); ok && e.Member == "index" {
+		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
+			if idx := b.m.iterIndex[it]; idx != nil {
+				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
+			}
+		}
+	}
 	if path, ok := dottedPath(e); ok {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
 			// A hierarchical name through instances and blocks.
