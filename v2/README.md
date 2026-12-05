@@ -63,7 +63,7 @@ svparse dump-ast [flags] files...   print the syntax tree
 | `--config file` | lint configuration (default: `.svparse.json` if present) |
 | `--format text\|json` | output format |
 | `--werror` | warnings fail the run |
-| `--mfcu` | share one `$unit` scope across all files |
+| `--mfcu` | make the files one compilation unit: one `$unit` scope, and macros carry from file to file |
 | `--default-nettype wire\|none` | the default net type |
 | `--keep-unresolved` | keep an instance of an undefined module as a black box (`elab` prints it as `(name, unresolved)`); the error is still reported |
 | `--list-rules` | (`lint`) print the available rules and exit |

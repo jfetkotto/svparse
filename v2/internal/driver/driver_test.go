@@ -157,3 +157,21 @@ func TestAnalyzeMissingFileAmongManyIsAnError(t *testing.T) {
 		t.Fatal("expected an error for the unreadable file")
 	}
 }
+
+// TestAnalyzeSingleUnitCarriesMacros makes the files one compilation unit:
+// a macro defined in one file is defined in the files after it (LRM 3.12.1),
+// and an `undef there stays in effect. Separately, the files do not see it.
+func TestAnalyzeSingleUnitCarriesMacros(t *testing.T) {
+	dir := t.TempDir()
+	defs := write(t, dir, "defs.sv", "`define W 7\n`define PARAM(p) p\n`undef D\n")
+	use := write(t, dir, "use.sv", "module top #(parameter `PARAM(n) = 1); logic [`W:0] v; `ifdef D nosuch u(); `endif endmodule\n")
+	opts := Options{Files: []string{defs, use}, Defines: map[string]string{"D": ""}, SingleUnit: true, Elaborate: true}
+	res, err := Analyze(context.Background(), opts)
+	if err != nil || len(res.Diagnostics) != 0 {
+		t.Fatalf("one unit: %v %v", err, res.Diagnostics)
+	}
+	opts.SingleUnit = false
+	if res, _ = Analyze(context.Background(), opts); !res.HasErrors() {
+		t.Error("separate units must not share macros")
+	}
+}

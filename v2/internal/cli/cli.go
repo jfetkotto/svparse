@@ -36,7 +36,7 @@ flags:
   --config file       lint configuration (default: .svparse.json if present)
   --format text|json  output format (default text)
   --werror            warnings fail the run
-  --mfcu              share one $unit scope across all files
+  --mfcu              one compilation unit: shared $unit and macros
   --default-nettype wire|none
   --keep-unresolved   keep instances of undefined modules as black boxes
   --list-rules        (lint) print the available rules and exit

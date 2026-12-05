@@ -36,7 +36,9 @@ type Options struct {
 	DefaultNettype string
 	// KeepUnresolved is elab.Options.KeepUnresolved.
 	KeepUnresolved bool
-	// SingleUnit shares one $unit scope between all files (-mfcu).
+	// SingleUnit makes the files one compilation unit (-mfcu, LRM 3.12.1):
+	// they share one $unit scope, and macros defined in one file are defined
+	// in the files after it.
 	SingleUnit bool
 	// Elaborate runs elaboration (needed by lint and by the elab command).
 	Elaborate bool
@@ -76,10 +78,11 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	var set diag.Set
 	res.Comp = sema.NewCompilation(sema.Options{SingleUnit: opts.SingleUnit})
 
-	// Each file is read, preprocessed and parsed on its own (macros do not
-	// carry from one file to the next), so the files are handled by a pool of
-	// workers. The results are taken in the order the files were given, which
-	// is the order the compilation sees them in.
+	// Unless they make one compilation unit, each file is read, preprocessed
+	// and parsed on its own (macros do not carry from one file to the next),
+	// so the files are handled by a pool of workers. The results are taken in
+	// the order the files were given, which is the order the compilation sees
+	// them in.
 	parsed := parseFiles(opts)
 	for i, p := range parsed {
 		if p.err != nil {
@@ -150,6 +153,17 @@ type parsedFile struct {
 // one result per file in the same order.
 func parseFiles(opts Options) []parsedFile {
 	out := make([]parsedFile, len(opts.Files))
+	if opts.SingleUnit {
+		// In order, each file starting from the macros the one before left.
+		var macros *preprocessor.Macros
+		for i, path := range opts.Files {
+			out[i], macros = parseFile(opts, path, macros)
+			if out[i].err != nil {
+				break
+			}
+		}
+		return out
+	}
 	var wg sync.WaitGroup
 	next := make(chan int)
 	workers := min(runtime.GOMAXPROCS(0), len(opts.Files))
@@ -158,7 +172,7 @@ func parseFiles(opts Options) []parsedFile {
 		go func() {
 			defer wg.Done()
 			for i := range next {
-				out[i] = parseFile(opts, opts.Files[i])
+				out[i], _ = parseFile(opts, opts.Files[i], nil)
 			}
 		}()
 	}
@@ -170,17 +184,19 @@ func parseFiles(opts Options) []parsedFile {
 	return out
 }
 
-func parseFile(opts Options, path string) parsedFile {
+// parseFile handles one file, starting from macros (nil for a file that starts
+// a compilation unit), and returns the macros in force at its end.
+func parseFile(opts Options, path string, macros *preprocessor.Macros) (parsedFile, *preprocessor.Macros) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return parsedFile{err: err}
+		return parsedFile{err: err}, macros
 	}
 	pre := preprocessor.PreprocessDetailed(path, string(data),
 		includeResolver{dirs: opts.IncludeDirs},
-		preprocessor.Options{InitialMacros: opts.Defines, KeepComments: true})
+		preprocessor.Options{InitialMacros: opts.Defines, Macros: macros, KeepComments: true})
 	file, perrs := parser.Parse(path, pre.Tokens)
 	var set diag.Set
 	set.AddAll(diag.FromPreprocessor(pre.Errors))
 	set.AddAll(diag.FromParser(perrs))
-	return parsedFile{file: file, diags: set.Sorted(), comments: pre.Comments}
+	return parsedFile{file: file, diags: set.Sorted(), comments: pre.Comments}, pre.Macros
 }

@@ -395,3 +395,22 @@ func TestRunawayMacroExpansionIsBounded(t *testing.T) {
 	}
 	t.Fatalf("expected the expansion budget to stop this, got %+v", p.errs)
 }
+
+// TestMacrosCarryToTheNextFile starts two files from the macros a first one
+// left: each sees them, and one's `undef does not reach the other.
+func TestMacrosCarryToTheNextFile(t *testing.T) {
+	first := PreprocessDetailed("a.sv", "`define W 7\n", nil, Options{})
+	opts := Options{Macros: first.Macros}
+	b := PreprocessDetailed("b.sv", "`undef W\n", nil, opts)
+	if len(b.Errors) != 0 || b.Macros == first.Macros {
+		t.Fatalf("b: %+v", b.Errors)
+	}
+	c := PreprocessDetailed("c.sv", "`W", nil, opts)
+	if len(c.Errors) != 0 || len(c.Tokens) != 1 || c.Tokens[0].Text != "7" {
+		t.Fatalf("c: %+v %+v", c.Tokens, c.Errors)
+	}
+	d := PreprocessDetailed("d.sv", "`ifdef W\nx\n`endif\n", nil, Options{Macros: b.Macros})
+	if len(d.Tokens) != 0 {
+		t.Errorf("an `undef carries too: %+v", d.Tokens)
+	}
+}

@@ -14,7 +14,7 @@
 //	--config file     lint configuration (default: .svparse.json if present)
 //	--format text|json
 //	--werror          make warnings fail the run
-//	--mfcu            share one $unit scope across all files
+//	--mfcu            one compilation unit: shared $unit and macros
 //	--default-nettype wire|none
 //	--list-rules      (lint) print the available rules and exit
 //
