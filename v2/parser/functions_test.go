@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -931,5 +932,30 @@ func TestFunctionSigningOnlyReturnType(t *testing.T) {
 		if !ok || fn.ReturnType.Name != "" || fn.ReturnType.Signed != tc.signed || fn.ReturnType.Unsigned != tc.unsigned || len(fn.Stmts) != 1 {
 			t.Fatalf("%q: unexpected function: %+v", tc.src, f.Decls[0])
 		}
+	}
+}
+
+// TestConstRefArgument parses "const ref" arguments (LRM 13.5.2) in a
+// function, a task and a prototype.
+func TestConstRefArgument(t *testing.T) {
+	src := `virtual class c;
+  function int f(const ref int a[], input int b); return a[0] + b; endfunction
+  task t(const ref int q[$]); endtask
+  pure virtual function void g(const ref c rw);
+endclass`
+	f, errs := parseSrc(t, src)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	var got []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if a, ok := n.(*ast.Arg); ok {
+			got = append(got, a.Name+":"+strconv.FormatBool(a.Const)+":"+string(a.Direction))
+		}
+		return true
+	})
+	want := "a:true:ref b:false:input q:true:ref rw:true:ref"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got %q, want %q", strings.Join(got, " "), want)
 	}
 }

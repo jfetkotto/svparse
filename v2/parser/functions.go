@@ -198,6 +198,11 @@ func (p *parser) parseArgList() []ast.Arg {
 
 func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 	sub := p.newSubParser(group)
+	isConst := false
+	if sub.peek().Text == "const" && sub.peekAt(1).Text == "ref" {
+		sub.advance() // "const ref" (LRM 13.5.2)
+		isConst = true
+	}
 	dir := sub.consumeDirection()
 
 	typ, nameTok, ok := sub.parseTypeAndName()
@@ -206,7 +211,7 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		return ast.Arg{}, false
 	}
 
-	arg := ast.Arg{Direction: dir, Type: typ, Name: nameTok.Text}
+	arg := ast.Arg{Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
 	arg.Position = namePosition(nameTok)
 	arg.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
