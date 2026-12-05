@@ -462,3 +462,23 @@ endmodule`
 		}
 	}
 }
+
+// TestTypeOverrideFromParameterizedScope passes down a type whose width
+// depends on the instantiating module's parameters: the override is resolved
+// with that module's values, so both sides see one type.
+func TestTypeOverrideFromParameterizedScope(t *testing.T) {
+	src := `
+module leaf #(parameter type req_t = logic) (input req_t r, output req_t o);
+  assign o = r;
+endmodule
+module core #(parameter int W = 4);
+  typedef struct packed { logic [W-1:0] a; logic v; } req_t;
+  req_t r, o;
+  leaf #(.req_t(req_t)) u (.r(r), .o(o));
+endmodule
+module top; core #(.W(8)) c (); endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	for _, d := range ds {
+		t.Errorf("unexpected: %s", d)
+	}
+}

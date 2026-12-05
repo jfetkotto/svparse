@@ -193,7 +193,9 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 		}
 		overridden[sym] = true
 		if sym.Kind == sema.SymTypeParam || e.model.IsTypeExpr(ov.scope, ov.expr) {
-			t, ds := e.model.ResolveTypeExpr(ov.scope, ov.expr)
+			// In the instantiating scope's instance, so a type there that
+			// depends on its parameters has their values.
+			t, ds := e.model.NewInstance(ov.env).ResolveTypeExpr(ov.scope, ov.expr)
 			e.addAll(ds)
 			typeOverrides[sym] = t
 			continue
