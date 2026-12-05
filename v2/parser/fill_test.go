@@ -410,3 +410,32 @@ func dropFileLine(dump string) string {
 	out := strings.Join(body, "\n")
 	return strings.TrimSuffix(out, ")")
 }
+
+// TestFillAggregateTypeParameterValues parses a struct, union or enum written
+// in place as a type parameter's default (LRM A.2.2.1), as cva6 writes
+// "localparam type req_t = struct packed { ... }".
+func TestFillAggregateTypeParameterValues(t *testing.T) {
+	f, errs := parseDecls(t, `module m #(parameter type T = enum logic [1:0] { A, B });
+  localparam type req_t = struct packed { logic [3:0] a; logic v; };
+  localparam type u_t = union packed { logic [1:0] x; logic [1:0] y; } [2];
+endmodule`)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	var got []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Parameter:
+			got = append(got, strings.TrimSpace(ast.Dump(n.DefaultExpr)))
+		}
+		return true
+	})
+	for _, g := range got {
+		if strings.Contains(g, "bad") {
+			t.Errorf("unparsed type value: %s", g)
+		}
+	}
+	if len(got) != 3 {
+		t.Errorf("got %d values: %q", len(got), got)
+	}
+}
