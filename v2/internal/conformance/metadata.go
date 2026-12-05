@@ -34,13 +34,21 @@ var stageNames = map[string]Stage{
 	"parsing":       StageParsing,
 	"elaboration":   StageElaboration,
 	"simulation":    StageSimulation,
+	// Built for simulation but not run (the generated core tests): for a
+	// tool that does not simulate, that is elaboration.
+	"simulation_without_run": StageElaboration,
 }
 
 func (s Stage) String() string {
-	for name, st := range stageNames {
-		if st == s {
-			return name
-		}
+	switch s {
+	case StagePreprocessing:
+		return "preprocessing"
+	case StageParsing:
+		return "parsing"
+	case StageElaboration:
+		return "elaboration"
+	case StageSimulation:
+		return "simulation"
 	}
 	return "unknown"
 }

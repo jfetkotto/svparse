@@ -4,3 +4,17 @@
 # the checkout's tests directory. The format and the rules are those of
 # conformance-baseline.txt: every entry needs a real reason, and a removed entry
 # means a fix landed. Never regenerate it wholesale.
+# Upstream file list: el2_mubi_pkg.sv comes before lib/el2_assert.sv, which
+# defines the ASSERT_STATIC_IN_PACKAGE macro it uses.
+generated/veer-config/veer-el2_sim/veer-el2_sim.sv fail # el2_mubi_pkg.sv uses `ASSERT_STATIC_IN_PACKAGE before el2_assert.sv defines it
+# Upstream metadata: the generator names the configuration, not a module, as
+# the top.
+generated/veer-config/veer-el2_synth/veer-el2_synth.sv fail # :top_module: veer-el2_wrapper is not a module name
+# Upstream versions: rggen-sample connects o_value_masked, which the pinned
+# rggen-sv-rtl renamed to o_value_unmasked.
+generated/rggen/rggen.sv fail # rggen-sample and rggen-sv-rtl versions disagree on rggen_bit_field's ports
+# Upstream source: v_i and bypass_lo are used but never declared.
+generated/basejump/bsg_misc_BaseJumpSTL_bsg_scheduler_dataflow.sv fail # bsg_scheduler_dataflow.sv uses undeclared v_i and bypass_lo
+# Upstream file list: common_cells and rv_tracer each define a module lzc
+# (LRM 3.13).
+generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv fail # two different modules named lzc in one compilation
