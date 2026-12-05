@@ -85,6 +85,12 @@ type Symbol struct {
 	// Redeclared is the variable or net that re-declares a port by the same
 	// name ("output q; reg q;"), or nil.
 	Redeclared ast.Node
+	// Port is a port's declaration as it applies: a port written with no
+	// direction, port kind or data type after another in an ANSI list has
+	// that port's direction and data type (LRM 23.2.2.3), and keeps its own
+	// name, position and unpacked dimensions. It is Decl for any other port,
+	// and nil for a symbol that is not a port.
+	Port *ast.Port
 }
 
 // Pos is the position of the declaration's name.
@@ -309,10 +315,34 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	for i := range n.Params {
 		m.declare(s, paramKind(&n.Params[i]), n.Params[i].Name, &n.Params[i], nil)
 	}
+	var prev *ast.Port
 	for i := range n.Ports {
-		m.declare(s, SymPort, n.Ports[i].Name, &n.Ports[i], nil)
+		p := inheritedPort(&n.Ports[i], prev)
+		if sym := m.declare(s, SymPort, n.Ports[i].Name, &n.Ports[i], nil); sym != nil {
+			sym.Port = p
+		}
+		prev = p
 	}
 	m.declareAll(s, n.Body)
+}
+
+// inheritedPort is p with what it inherits from prev, the port before it as it
+// applies (LRM 23.2.2.3): a port with no direction, port kind or data type of
+// its own takes prev's. A non-ANSI header port is never bare here: the parser
+// has given it its body declaration's direction and type.
+func inheritedPort(p, prev *ast.Port) *ast.Port {
+	if prev == nil || p.Direction != ast.DirUnspecified || !bareType(p.Type) ||
+		(prev.Direction == ast.DirUnspecified && bareType(prev.Type)) {
+		return p
+	}
+	q := *p
+	q.Direction, q.Type = prev.Direction, prev.Type
+	return &q
+}
+
+// bareType reports whether t is the zero type: nothing written.
+func bareType(t ast.Type) bool {
+	return t.Name == "" && t.Inline == nil && len(t.PackedDims) == 0 && !t.Signed && !t.Unsigned && t.TypeRef == nil
 }
 
 func paramKind(p *ast.Parameter) SymKind {

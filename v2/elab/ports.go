@@ -73,8 +73,8 @@ func portSymbols(def *sema.Scope) []*sema.Symbol {
 }
 
 func direction(sym *sema.Symbol) ast.Direction {
-	if p, ok := sym.Decl.(*ast.Port); ok {
-		return p.Direction
+	if sym.Port != nil {
+		return sym.Port.Direction
 	}
 	return ast.DirUnspecified
 }

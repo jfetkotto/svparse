@@ -258,8 +258,8 @@ func isVariable(sym *sema.Symbol) bool {
 		v, ok := sym.Decl.(*ast.Variable)
 		return !ok || (v.NetQualifier == "" && !netTypeNames[v.Type.Name])
 	case sema.SymPort:
-		p, ok := sym.Decl.(*ast.Port)
-		if !ok || p.Direction == ast.DirInout {
+		p := sym.Port
+		if p == nil || p.Direction == ast.DirInout {
 			return false
 		}
 		if v, ok := sym.Redeclared.(*ast.Variable); ok {
