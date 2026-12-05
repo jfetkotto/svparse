@@ -196,8 +196,9 @@ findings := lint.Run(ctx, lint.Input{Comp: comp, Design: design, Comments: comme
 svparse v2 is being built toward `v2.0.0`; [docs/roadmap.md](../docs/roadmap.md)
 records each step and the conformance count at each. Known limits: one
 `` `default_nettype`` per design, `defparam` paths with indices, type
-parameters are not substituted in types, and arrays of interfaces are not
-resolved. Classes, constraints, covergroups, assertions and clocking blocks are
+parameters are not substituted in types, and an interface array connected
+to an instance array (`m u [3:0] (.b(bus))`) is not split across its copies.
+Classes, constraints, covergroups, assertions and clocking blocks are
 parsed, but their bodies are not yet looked into by the name check.
 
 ## Testing
