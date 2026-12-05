@@ -37,7 +37,9 @@ type Const struct {
 	// Elems are the elements of a ConstArray. They are never changed in
 	// place: a value is shared freely (between parameters, arguments and the
 	// variables of a constant function), and a store into one copies the
-	// elements on its way down (copy-on-write).
+	// elements on its way down (copy-on-write). The one exception is a slice
+	// that a running constant function made and has not shared, which it
+	// writes in place (see interp.setPath).
 	Elems []Const
 }
 

@@ -508,6 +508,7 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module top; leaf u(1, 2, .p(3)); leaf v[2:0](.*); endmodule module leaf(input [3:0] p, q); endmodule bind top.u : x leaf z();")
 	f.Add("module top; leaf u[3:0] (); case (1) 1: leaf v(); default: ; endcase endmodule module leaf #(parameter type T = int); endmodule")
 	f.Add("module top; wire a; cellx #(3, .W(4)) u [1:0] (a, , .q, .r(), .*); cellx v (.A(nope[0]), .B(ext)); endmodule bind cellx leaf l(); module leaf; endmodule")
+	f.Add("module top; function automatic int f(); int a [64]; int b [64]; for (int i = 0; i < 64; i++) a[i] = i; b = a; a[0] = 9; b[1] = a[0]; return b[0] + b[1]; endfunction if (f() == 9) begin : g end endmodule")
 	f.Add("package p; typedef struct { int a; int b; } e_t; typedef e_t l_t [3]; typedef struct { int n; l_t arr; } c_t; function automatic c_t mk(); c_t c = '{default: 0}; for (int i = 0; i < 3; i++) c.arr[i].a = i; c.n = c.arr[2].a; return c; endfunction localparam c_t C = mk(); endpackage module top; if (p::C.n == 2) begin : g end endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
