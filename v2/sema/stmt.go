@@ -78,7 +78,7 @@ func (c *checker) errorf(code string, at ast.Position, format string, args ...an
 
 // decl checks one declaration found in scope s.
 func (c *checker) decl(s *Scope, d ast.Decl) {
-	if s == nil {
+	if s == nil || shadowedDefinition(c.m, d) {
 		return
 	}
 	switch n := d.(type) {

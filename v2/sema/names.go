@@ -218,6 +218,9 @@ type nameWalker struct {
 }
 
 func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
+	if shadowedDefinition(w.c.m, n) {
+		return nil
+	}
 	switch n := n.(type) {
 	case nil:
 		return nil

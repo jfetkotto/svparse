@@ -285,6 +285,18 @@ func buildModel(c *Compilation) *Model {
 	return m
 }
 
+// shadowedDefinition reports whether n is a module, interface, program or
+// package declared again under a name already taken: the clash is reported,
+// and its body, having no scope, is not checked against another's.
+func shadowedDefinition(m *Model, n ast.Node) bool {
+	switch n.(type) {
+	case *ast.Container, *ast.Package:
+		_, ok := m.ScopeOf(n)
+		return !ok
+	}
+	return false
+}
+
 func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 	switch n := def.Decl.(type) {
 	case *ast.Container:
