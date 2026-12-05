@@ -3,6 +3,7 @@ package preprocessor
 import (
 	"strings"
 
+	"github.com/jfetkotto/svparse/v2/lexer"
 	"github.com/jfetkotto/svparse/v2/token"
 )
 
@@ -305,8 +306,10 @@ func mergeTokenPaste(toks []Token) []Token {
 			pasted.Text = leftText + rightText
 			if looksLikeIdentifier(pasted.Text) {
 				pasted.Kind = token.KindIdent
+				merged = append(merged, pasted)
+			} else {
+				merged = append(merged, relexPasted(pasted)...)
 			}
-			merged = append(merged, pasted)
 		}
 
 		rest := idx + 1
@@ -363,6 +366,34 @@ func mergeStringize(toks []Token) []Token {
 		out = append(out, str)
 
 		i = j // if toks[j] is the closing KindMacroQuote, the loop's own i++ skips past it; if j reached the end, this just ends the loop
+	}
+	return out
+}
+
+// relexPasted splits a pasted token whose text is more than one token, as
+// pasting "q" to ".value" makes "q.value" (LRM 22.5.1 pastes text, which is
+// then read as source). Each piece keeps the pasted token's origin. Text that lexes as a
+// single token, or not cleanly, is left as it was.
+func relexPasted(pasted Token) []Token {
+	toks, errs := lexer.Lex(pasted.Text)
+	if len(errs) != 0 {
+		return []Token{pasted}
+	}
+	var out []Token
+	for _, t := range toks {
+		if t.Kind == token.KindEOF {
+			continue
+		}
+		if t.Line != 0 {
+			return []Token{pasted}
+		}
+		piece := pasted
+		piece.Kind, piece.Text = t.Kind, t.Text
+		piece.Character += t.Character
+		out = append(out, piece)
+	}
+	if len(out) < 2 {
+		return []Token{pasted}
 	}
 	return out
 }

@@ -102,3 +102,16 @@ func TestTokenPasteBesideWhiteSpace(t *testing.T) {
 		assertTexts(t, toks, tc.want...)
 	}
 }
+
+// TestTokenPasteMakingSeveralTokens reads pasted text as source: UVM pastes a
+// queue name to ".value", a member select (LRM 22.5.1).
+func TestTokenPasteMakingSeveralTokens(t *testing.T) {
+	toks, errs := pp(t, "`define Q(n) n``.value\n`define G(n, i) n``.value[i]\n`Q(rq).size() `G(rq, k)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "rq", ".", "value", ".", "size", "(", ")", "rq", ".", "value", "[", "k", "]")
+	if toks[0].Kind != token.KindIdent || toks[2].Kind != token.KindIdent {
+		t.Errorf("pieces should be identifiers: %+v", toks[:3])
+	}
+}
