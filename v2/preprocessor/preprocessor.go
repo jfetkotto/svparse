@@ -389,7 +389,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			t.Kind, t.Text = token.KindIntLiteral, strconv.Itoa(tok.Line+1)
 			p.emit(t)
 		default:
-			if def, ok := p.macros[tok.Text]; ok && !p.expanding[tok.Text] {
+			if def, ok := p.macros[tok.Text]; ok && !withinOwnExpansion(tok) {
 				p.expandMacro(def, tok, src)
 				return
 			}
@@ -469,3 +469,19 @@ var coverageConstants = map[string]int{
 	"SV_COV_ASSERTION": 20, "SV_COV_FSM_STATE": 21, "SV_COV_STATEMENT": 22, "SV_COV_TOGGLE": 23,
 	"SV_COV_ERROR": -2, "SV_COV_NOCOV": -1, "SV_COV_OK": 0, "SV_COV_PARTIAL": 2,
 }
+
+// withinOwnExpansion reports whether a macro use came from the body of the
+// macro it names, directly or through the macros that body used: expanding
+// it again would never end. A use written in an argument keeps the origin of
+// where the argument was written, so "`MAX(a, `MAX(b, c))" expands both.
+func withinOwnExpansion(tok Token) bool {
+	for t, i := &tok, 0; t != nil && i < maxMacroChain; t, i = t.InvokedFrom, i+1 {
+		if t.MacroName == tok.Text {
+			return true
+		}
+	}
+	return false
+}
+
+// maxMacroChain bounds the walk up a token's chain of invocations.
+const maxMacroChain = 10000

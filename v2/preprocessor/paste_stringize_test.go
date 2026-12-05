@@ -173,3 +173,22 @@ func TestPasteMacroUseBetweenPunctuation(t *testing.T) {
 	}
 	assertTexts(t, toks, "{", "1", ",", "7", "}")
 }
+
+// TestMacroUseInOwnArgument expands a macro used in an argument of the same
+// macro, as bsg_defines' `BSG_MAX nests (LRM 22.5.1), while a macro whose
+// body reaches itself, directly or through another, still stops.
+func TestMacroUseInOwnArgument(t *testing.T) {
+	toks, errs := pp(t, "`define MAX(x,y) ((x)>(y)?(x):(y))\n`define W(a) `MAX(a,`MAX(2,3))\n`W(4)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	for _, tk := range toks {
+		if tk.Text == "MAX" {
+			t.Fatalf("MAX left unexpanded: %v", texts(toks))
+		}
+	}
+	toks, _ = pp(t, "`define A `B a\n`define B `A b\n`A")
+	if len(toks) > 10 {
+		t.Errorf("mutual recursion did not stop: %v", texts(toks))
+	}
+}
