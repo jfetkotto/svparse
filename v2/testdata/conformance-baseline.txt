@@ -15,9 +15,12 @@
 # "undetected" entries only for files whose failure shows up in the newly
 # enabled stage; fix or explain each one.
 
-# --- Negative tests whose error needs a semantic or lint rule that is not implemented yet (61) ---
-
-# --- Parser gaps: valid code the declaration-grade parser rejects (statements, expressions, assertions, constraints, ...) (7) ---
+# --- Negative tests whose error needs a semantic or lint rule that is not implemented yet (5) ---
+generated/encapsulation/8.18--inherited_local_from_inside.sv pass # should_fail_because: It is illegal to access inherited local variable inside subclass. (LRM 8.18 local/protected access is not checked yet)
+generated/encapsulation/8.18--inherited_local_from_outside.sv pass # should_fail_because: It is illegal to access inherited local variable from subclass instance. (LRM 8.18 local/protected access is not checked yet)
+generated/encapsulation/8.18--inherited_prot_from_outside.sv pass # should_fail_because: It is illegal to access inherited protected variable from subclass instance. (LRM 8.18 local/protected access is not checked yet)
+generated/encapsulation/8.18--local_from_outside.sv pass # should_fail_because: It is illegal to access local variable from class instance. (LRM 8.18 local/protected access is not checked yet)
+generated/encapsulation/8.18--prot_from_outside.sv pass # should_fail_because: It is illegal to access protected variable from class instance. (LRM 8.18 local/protected access is not checked yet)
 
 # --- Needs the UVM library, which is not vendored (89) ---
 chapter-16/16.10--property-local-var-uvm.sv fail # needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved

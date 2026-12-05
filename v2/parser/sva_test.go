@@ -206,7 +206,8 @@ func FuzzParsePropExpr(f *testing.F) {
 
 // TestSVAOnCorpus parses every property, sequence and assertion in the
 // vendored files: the bodies must be well-formed trees, none may contain a
-// BadExpr (the corpus holds no malformed assertion), and there must be many.
+// BadExpr, and there must be many. Negative tests (:should_fail_because:) are
+// only counted: some are malformed on purpose ("bit restrict;", LRM 5.6.2).
 func TestSVAOnCorpus(t *testing.T) {
 	counts := map[string]int{}
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
@@ -222,8 +223,9 @@ func TestSVAOnCorpus(t *testing.T) {
 		toks, _ := preprocessor.Preprocess(rel, string(data), corpusIncludeResolver{})
 		f, _ := Parse(rel, toks)
 		usesMacros := strings.Contains(string(data), "`define") || strings.Contains(string(data), "`include")
+		negative := strings.Contains(string(data), ":should_fail_because:")
 		check := func(n ast.Node) {
-			if n == nil {
+			if n == nil || negative {
 				return
 			}
 			ast.Inspect(n, func(m ast.Node) bool {
