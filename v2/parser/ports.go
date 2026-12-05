@@ -41,7 +41,7 @@ func (p *parser) parsePortList() []ast.Port {
 // parser doesn't resolve LRM direction inheritance itself.
 func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 	sub := p.newSubParser(group)
-	dir := sub.consumeDirection()
+	dir, isVar := sub.consumeDirectionVar()
 
 	typ, nameTok, ok := sub.parseInterfacePortHeader()
 	if !ok {
@@ -52,7 +52,7 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 		return ast.Port{}, false
 	}
 
-	port := ast.Port{Direction: dir, Type: typ, Name: nameTok.Text}
+	port := ast.Port{Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
 	port.Position = namePosition(nameTok)
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
@@ -127,6 +127,13 @@ func (sub *parser) parseInterfacePortHeader() (ast.Type, preprocessor.Token, boo
 }
 
 func (p *parser) consumeDirection() ast.Direction {
+	dir, _ := p.consumeDirectionVar()
+	return dir
+}
+
+// consumeDirectionVar consumes a port direction and the "var" after it, and
+// reports whether "var" was there.
+func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 	var dir ast.Direction
 	switch p.peek().Text {
 	case "input":
@@ -138,13 +145,14 @@ func (p *parser) consumeDirection() ast.Direction {
 	case "ref":
 		dir = ast.DirRef
 	default:
-		return ast.DirUnspecified
+		return ast.DirUnspecified, false
 	}
 	p.advance()
-	if p.peek().Text == "var" { // "ref var" / an explicit variable-port modifier -- consumed, not separately tracked
+	if p.peek().Text == "var" { // "output var q": a variable port (LRM 23.2.2.3)
 		p.advance()
+		return dir, true
 	}
-	return dir
+	return dir, false
 }
 
 // parsePortDecl parses a non-ANSI port declaration (LRM 23.2.2.3):
@@ -165,7 +173,7 @@ func (p *parser) consumeDirection() ast.Direction {
 // by parseContainer, not modeled as ports themselves -- see PortDecl's
 // doc comment.
 func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
-	dir := p.consumeDirection()
+	dir, isVar := p.consumeDirectionVar()
 
 	typ, nameTok, ok := p.parseTypeAndName()
 	if !ok {
@@ -173,7 +181,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 	}
 
 	makePort := func(nameTok preprocessor.Token) *ast.PortDecl {
-		pd := &ast.PortDecl{Direction: dir, Type: typ, Name: nameTok.Text}
+		pd := &ast.PortDecl{Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
 		pd.Position = namePosition(nameTok)
 		return pd
 	}
