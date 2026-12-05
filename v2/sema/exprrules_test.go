@@ -86,6 +86,9 @@ func TestPatternInitialisersAndClassScope(t *testing.T) {
   string words [int] = '{default: "hello"}; int q [$] = '{1, 2, 3}; int rep [4] = '{4{0}};
   initial begin s_t loc = '{3, 4}; end endmodule`, ""},
 		{"flat values for a struct array", "module m; typedef struct {int a; int b;} s_t; s_t ms [1:0] = '{0, 0, 1, 1}; endmodule", it},
+		{"packed array and type parameter", "module m; logic [1:0][3:0] v = '{4'h1, 4'h2}; localparam type t = struct packed { logic a; }; localparam t x = '{a: 1}; endmodule", ""},
+		{"too many for a packed array", "module m; logic [1:0][3:0] v = '{1, 2, 3}; endmodule", it},
+		{"scalar target", "module m; int v = '{1, 2}; endmodule", it},
 		{"too many for an array", "module m; int a [2] = '{1, 2, 3}; endmodule", it},
 		{"unknown member", "module m; typedef struct {int a;} s_t; s_t v = '{zz: 1}; endmodule", it},
 		{"local too", "module m; initial begin int a [2] = '{1, 2, 3}; end endmodule", it},

@@ -175,7 +175,7 @@ func TestConstantFunctionAggregateCopiesCount(t *testing.T) {
 }
 
 // TestPackedPatternConstant evaluates an assignment pattern of a packed struct
-// to one vector, first item most significant (LRM 10.9), so it can
+// or array to one vector, first item most significant (LRM 10.9), so it can
 // be concatenated, indexed and selected as black-parrot's configuration
 // tables are.
 func TestPackedPatternConstant(t *testing.T) {
@@ -185,6 +185,8 @@ package p;
   localparam s_t D = '{hi: 4'h2, lo: 4'h5};
   localparam s_t E = '{hi: 4'h7, default: 0};
   parameter s_t [3:0] ALL = {E, D};
+  localparam logic [1:0][3:0] V = '{4'ha, 4'hb};
+  localparam logic [0:1][3:0] U = '{default: 4'h3};
 endpackage`)
 	pkg := defScope(t, m, c, "p")
 	for _, tc := range []struct{ expr, want string }{
@@ -192,6 +194,9 @@ endpackage`)
 		{"E", "8'h70"},
 		{"ALL[1].hi", "4'h7"},
 		{"ALL[0]", "8'h25"},
+		{"V", "8'hab"},
+		{"V[1]", "4'ha"},
+		{"U", "8'h33"},
 	} {
 		got, ds := m.Eval(pkg, parseExprText(t, tc.expr), nil)
 		if len(ds) != 0 {

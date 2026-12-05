@@ -1089,6 +1089,17 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	switch t := t.(type) {
 	case *AssocArray:
 		return n // any keys and any number of entries
+	case *TypeParam:
+		return n // a type parameter's value is known per specialisation
+	case *PackedArray:
+		// "logic [1:0][7:0] v = '{a, b}": a packed array takes a pattern as
+		// an unpacked one does (LRM 10.9.1).
+		if t.Range.Size() > maxElems {
+			return n
+		}
+		for i := 0; i < t.Range.Size(); i++ {
+			elemTypes = append(elemTypes, t.Elem)
+		}
 	case *UnpackedArray:
 		for i := 0; i < t.Range.Size(); i++ {
 			elemTypes = append(elemTypes, t.Elem)
@@ -1107,7 +1118,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			names = append(names, m.Name)
 		}
 	default:
-		return fail("an assignment pattern needs an unpacked array or struct, not %s", t)
+		return fail("an assignment pattern needs an array or struct, not %s", t)
 	}
 	if len(positional) > len(elemTypes) {
 		return fail("the pattern has %d items for %d elements", len(positional), len(elemTypes))
