@@ -248,6 +248,13 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 		return nil
+	case *ast.ElabTask:
+		if !w.collect {
+			for _, a := range n.Args {
+				w.c.bind(w.scope, a)
+			}
+		}
+		return nil
 	case *ast.ConstraintBlock, *ast.UDP,
 		*ast.Defparam, *ast.Bind, *ast.Let, *ast.Alias, *ast.Export:
 		return nil

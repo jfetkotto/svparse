@@ -162,6 +162,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	if tok.Kind == token.KindIdent {
 		return p.parseVariableOrInstantiation()
 	}
+	if tok.Kind == token.KindSystemIdent && elabTaskNames[tok.Text] {
+		return oneDecl(p.parseElabTask(), true)
+	}
 	if tok.Kind != token.KindKeyword {
 		return nil, false
 	}

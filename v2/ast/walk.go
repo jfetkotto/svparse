@@ -164,6 +164,8 @@ func Walk(v Visitor, n Node) {
 		// Leaf: symbols only.
 	case *Defparam:
 		walkValues(v, n.Assigns)
+	case *ElabTask:
+		walkExprs(v, n.Args)
 	case *Bind:
 		if n.Inst != nil {
 			Walk(v, n.Inst)

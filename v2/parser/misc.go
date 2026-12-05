@@ -262,3 +262,23 @@ func (p *parser) hierNameText() (string, bool) {
 		}
 	}
 }
+
+// elabTaskNames are the elaboration system tasks LRM 20.11 allows as module
+// and generate items.
+var elabTaskNames = map[string]bool{"$fatal": true, "$error": true, "$warning": true, "$info": true}
+
+// parseElabTask parses "$fatal [(finish_number [, args])];" or "$error",
+// "$warning", "$info" with optional arguments, written where a module or
+// generate item goes (LRM 20.11).
+func (p *parser) parseElabTask() *ast.ElabTask {
+	start := p.pos
+	name := p.peek().Text
+	p.collectUntil(token.KindSemi)
+	n := &ast.ElabTask{Name: name}
+	if call, ok := parseSpan(p.toks[start:p.pos], false).(*ast.Call); ok {
+		n.Args = call.Args
+	}
+	p.expectKind(token.KindSemi, "';'")
+	n.Position = p.spanFrom(start)
+	return n
+}

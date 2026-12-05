@@ -24,6 +24,16 @@ type Defparam struct {
 	Assigns []Assign
 }
 
+// ElabTask is an elaboration system task written as a module or generate
+// item (LRM 20.11): "$fatal(1, "msg");", "$error(...);", "$warning(...);" or
+// "$info(...);". Elaboration reports it when the scope holding it is
+// elaborated, so one in a generate branch not taken says nothing.
+type ElabTask struct {
+	declBase
+	Name string // "$fatal", "$error", "$warning" or "$info"
+	Args []Expr // for $fatal, the finish number comes first
+}
+
 // Bind is "bind target [: instances] instantiation;" (LRM 23.11). Target is
 // the module, interface or hierarchical instance the instantiation is bound
 // into; Instances lists the "bind m : a.b, c" form's instance names. Inst is

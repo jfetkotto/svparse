@@ -29,8 +29,38 @@ func (e *elaborator) items(n *Node, sc *sema.Scope, decls []ast.Decl) {
 			e.generateCase(n, sc, d)
 		case *ast.GenerateFor:
 			e.generateFor(n, sc, d)
+		case *ast.ElabTask:
+			e.elabTask(d)
 		}
 	}
+}
+
+// elabTask reports an elaboration system task in a scope being elaborated
+// (LRM 20.11): $fatal and $error are errors, $warning a warning, and $info
+// says nothing. The message is the task's format string, unformatted.
+func (e *elaborator) elabTask(t *ast.ElabTask) {
+	sev := diag.Error
+	switch t.Name {
+	case "$warning":
+		sev = diag.Warning
+	case "$info":
+		return
+	}
+	args := t.Args
+	if t.Name == "$fatal" && len(args) > 0 {
+		args = args[1:] // the finish number
+	}
+	msg := t.Name
+	if len(args) > 0 {
+		if lit, ok := args[0].(*ast.Literal); ok && lit.Kind == ast.LitString {
+			if s, err := strconv.Unquote(lit.Text); err == nil {
+				msg += ": " + s
+			} else {
+				msg += ": " + lit.Text
+			}
+		}
+	}
+	e.set.Add(diag.Diagnostic{Code: diag.CodeElaborationTask, Severity: sev, Range: t.Pos(), Message: msg})
 }
 
 // evalIn evaluates a constant expression in the node's environment.
