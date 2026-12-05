@@ -248,16 +248,18 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		switch p.peekAt(lookahead).Text {
 		case "function":
 			p.advance() // "extern"
+			quals := map[string]bool{}
 			for externMethodQualifierKeywords[p.peek().Text] {
-				p.advance() // virtual/static/protected/local/pure -- consumed, not tracked, same treatment as elsewhere in this parser
+				quals[p.advance().Text] = true
 			}
-			return oneDecl(p.parseFunction(true))
+			return markMethod(quals)(p.parseFunction(true))
 		case "task":
 			p.advance() // "extern"
+			quals := map[string]bool{}
 			for externMethodQualifierKeywords[p.peek().Text] {
-				p.advance()
+				quals[p.advance().Text] = true
 			}
-			return oneDecl(p.parseTask(true))
+			return markMethod(quals)(p.parseTask(true))
 		case "constraint":
 			p.advance() // "extern"
 			for externMethodQualifierKeywords[p.peek().Text] {
@@ -418,14 +420,14 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	switch next.Text {
 	case "function":
 		for range n {
-			p.advance() // qualifiers -- consumed, not tracked (rand/randc/const/var/local/protected never combine with a method; virtual/static do, same treatment as before this dispatch was unified)
+			p.advance() // qualifiers: virtual and static are kept, the rest do not apply to methods
 		}
-		return oneDecl(p.parseFunction(false))
+		return markMethod(quals)(p.parseFunction(false))
 	case "task":
 		for range n {
 			p.advance()
 		}
-		return oneDecl(p.parseTask(false))
+		return markMethod(quals)(p.parseTask(false))
 	case "constraint":
 		for range n {
 			p.advance()
@@ -868,12 +870,29 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 }
 
 // markPure flags a just-parsed prototype as "pure" (LRM 8.21, 18.5.2).
+// markMethod records a method's "virtual" and "static" qualifiers.
+func markMethod(quals map[string]bool) func(ast.Decl, bool) ([]ast.Decl, bool) {
+	return func(d ast.Decl, ok bool) ([]ast.Decl, bool) {
+		setMethodQuals(quals, d)
+		return oneDecl(d, ok)
+	}
+}
+
+func setMethodQuals(quals map[string]bool, d ast.Decl) {
+	switch n := d.(type) {
+	case *ast.Function:
+		n.Virtual, n.Static = quals["virtual"] || quals["pure"], quals["static"]
+	case *ast.Task:
+		n.Virtual, n.Static = quals["virtual"] || quals["pure"], quals["static"]
+	}
+}
+
 func markPure(d ast.Decl, ok bool) (ast.Decl, bool) {
 	switch n := d.(type) {
 	case *ast.Function:
-		n.Pure = true
+		n.Pure, n.Virtual = true, true
 	case *ast.Task:
-		n.Pure = true
+		n.Pure, n.Virtual = true, true
 	case *ast.Constraint:
 		n.Pure = true
 	}

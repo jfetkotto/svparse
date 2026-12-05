@@ -14,6 +14,14 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	if n.Sym != nil && n.Sym.Kind == SymFunction && n.Method == "" && n.Recv == nil {
 		return b.callFunction(n)
 	}
+	if this, ok := n.Recv.(*BThis); ok && this.Super && n.Method == "new" {
+		return b.superNew(n)
+	}
+	if n.Sym != nil && n.Sym.Kind == SymFunction && n.Recv != nil {
+		if _, isClass := Resolve(n.Recv.Type()).(*Class); isClass {
+			return b.callFunction(n)
+		}
+	}
 	if n.Sym == nil && n.Method != "" && n.Recv != nil {
 		return b.evalMethod(n)
 	}

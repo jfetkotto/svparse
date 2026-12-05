@@ -160,6 +160,9 @@ func asReal(c Const) float64 {
 
 // constSame reports whether two values are equal, for unique (LRM 7.12.1).
 func constSame(a, c Const) bool {
+	if a.Kind == ConstObject || c.Kind == ConstObject || a.Kind == ConstNull || c.Kind == ConstNull {
+		return a.Kind == c.Kind && a.obj == c.obj
+	}
 	if a.Kind == ConstArray || a.Kind == ConstAssoc || c.Kind == ConstArray || c.Kind == ConstAssoc {
 		if a.Kind != c.Kind || len(a.Elems) != len(c.Elems) || len(a.Keys) != len(c.Keys) {
 			return false

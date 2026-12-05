@@ -30,6 +30,9 @@ const (
 	// ConstNull is the null literal, and the only value a chandle holds at
 	// compile time (LRM 6.14).
 	ConstNull
+	// ConstObject is a handle to a class object a constant function made
+	// (LRM 8.4): copies of the handle share the object.
+	ConstObject
 )
 
 // Const is the value of a constant expression (LRM 11.2.1): an integral value
@@ -50,6 +53,8 @@ type Const struct {
 	// Keys are a ConstAssoc's keys, sorted by assocLess; never changed in
 	// place either.
 	Keys []Const
+	// obj is the object of a ConstObject.
+	obj *object
 }
 
 func intConst(v svint.Value) Const { return Const{Kind: ConstInt, Int: v} }
@@ -79,6 +84,10 @@ func (c Const) String() string {
 		return fmt.Sprint(c.Real)
 	case ConstString:
 		return fmt.Sprintf("%q", c.Str)
+	case ConstNull:
+		return "null"
+	case ConstObject:
+		return "object of class " + c.obj.class.Name
 	}
 	return c.Int.String()
 }
@@ -102,6 +111,11 @@ type Env struct {
 
 	steps  int
 	depth  int // nesting of constant function calls
+	// cur is the constant function call running now, statics the values of
+	// the static class properties, and objects how many objects exist.
+	cur     *interp
+	statics map[*Symbol]Const
+	objects int
 	cache  map[*Symbol]Const
 	active map[*Symbol]bool
 	limit  bool
@@ -120,7 +134,11 @@ func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) 
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, b.diags()
 	}
-	c, _ := b.eval(be)
+	c, ok := b.eval(be)
+	if ok && hasObject(c) {
+		b.notConst(e, "a class object cannot leave the constant function that made it (LRM 8.4)")
+		return Const{}, b.diags()
+	}
 	return c, b.diags()
 }
 
@@ -278,6 +296,10 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		return b.evalCall(n)
 	case *BTagged:
 		return b.evalTagged(n)
+	case *BThis:
+		return b.evalThis(n)
+	case *BNew:
+		return b.evalNew(n)
 	}
 	return b.notConst(be.Source(), "expression is not constant")
 }
@@ -320,6 +342,9 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 			}
 		}
 	case SymGenvar, SymLoopVar, SymVariable, SymArg:
+		if isProperty(n.Sym) {
+			return b.propertyValue(n.src, n.Sym)
+		}
 		if c, ok := env.Vars[n.Sym]; ok {
 			return c, true
 		}
@@ -366,6 +391,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if !ok {
 		return Const{}, false
 	}
+	if hasObject(c) {
+		return b.notConst(decl.DefaultExpr, "a class object cannot leave the constant function that made it (LRM 8.4)")
+	}
 	c = b.conv(c, info.typ)
 	env.cache[sym] = c
 	return c, true
@@ -398,7 +426,7 @@ func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
 // own signedness, rounding a real to an integer, turning an integer into a
 // real, or reading a string as its bytes (LRM 11.8.2, 6.12.2).
 func (b *binder) conv(c Const, t Type) Const {
-	if c.Kind == ConstUnbounded || c.Kind == ConstNull {
+	if c.Kind == ConstUnbounded || c.Kind == ConstNull || c.Kind == ConstObject {
 		return c
 	}
 	if c.Kind == ConstArray || isUnpackedAggregate(t) {
@@ -460,8 +488,8 @@ func (b *binder) operand(at ast.Expr, cs ...Const) bool {
 		case ConstUnbounded, ConstArray, ConstAssoc:
 			b.notConst(at, "an unbounded value or aggregate cannot be an operand here")
 			return false
-		case ConstNull:
-			b.notConst(at, "a chandle or null can only be compared for equality here")
+		case ConstNull, ConstObject:
+			b.notConst(at, "a handle or null can only be compared for equality here")
 			return false
 		}
 	}
@@ -471,7 +499,8 @@ func (b *binder) operand(at ast.Expr, cs ...Const) bool {
 // handleCompare evaluates ==, !=, === and !== when an operand is a handle:
 // null, the only value a chandle holds at compile time (LRM 6.14, 11.4.5).
 func handleCompare(op string, x, y Const) (Const, bool) {
-	if x.Kind != ConstNull && y.Kind != ConstNull {
+	handle := func(c Const) bool { return c.Kind == ConstNull || c.Kind == ConstObject }
+	if !handle(x) && !handle(y) {
 		return Const{}, false
 	}
 	switch op {
@@ -479,7 +508,7 @@ func handleCompare(op string, x, y Const) (Const, bool) {
 	default:
 		return Const{}, false
 	}
-	same := x.Kind == y.Kind
+	same := x.Kind == y.Kind && x.obj == y.obj
 	if op == "!=" || op == "!==" {
 		same = !same
 	}
@@ -621,6 +650,8 @@ func truth(c Const) svint.Value {
 	switch c.Kind {
 	case ConstNull:
 		return svint.FromBool(false) // a null handle is false (LRM 12.4)
+	case ConstObject:
+		return svint.FromBool(true)
 	case ConstReal:
 		return svint.FromBool(c.Real != 0)
 	case ConstString:
@@ -694,7 +725,7 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 
 func (b *binder) evalCond(n *BCond) (Const, bool) {
 	c, ok := b.eval(n.Cond)
-	if !ok || (c.Kind != ConstNull && !b.operand(n.src, c)) {
+	if !ok || (c.Kind != ConstNull && c.Kind != ConstObject && !b.operand(n.src, c)) {
 		return Const{}, false
 	}
 	switch svint.Truth(truth(c)) {
@@ -1078,9 +1109,15 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 }
 
 func (b *binder) evalMember(n *BMember) (Const, bool) {
+	if n.Sym != nil && isProperty(n.Sym) && isStaticProperty(n.Sym) {
+		return b.staticValue(n.src, n.Sym)
+	}
 	x, ok := b.eval(n.X)
 	if !ok {
 		return Const{}, false
+	}
+	if x.Kind == ConstObject || x.Kind == ConstNull {
+		return b.fieldValue(n, x)
 	}
 	if x.Kind == ConstInt {
 		// A member of a packed struct or union is a slice of its bits.

@@ -29,13 +29,14 @@ const (
 // interp runs one call of a constant function (LRM 13.4.3): a small statement
 // interpreter over the function's body. It supports blocking assignments to
 // the function's own variables, which may be integral, real, string, unpacked
-// structs and untagged unions, and unpacked arrays of every kind (LRM 7.2 to
-// 7.10): whole, a member, an element, or a bit or part of a packed value, to
-// any depth. It runs if, case, loops, foreach, return, break, continue, the
-// array methods and calls of other constant functions. Anything that depends
-// on the simulation state (delays, events, nonblocking assignments,
-// non-local variables) or a type it cannot hold (tagged unions, classes,
-// chandles, events) makes the call not constant.
+// structs, unions (tagged or not), unpacked arrays of every kind (LRM 7.2 to
+// 7.10), chandles and class handles: whole, a member, an element, or a bit or
+// part of a packed value, to any depth, and the properties of the objects it
+// makes (LRM 8). It runs if, case, pattern matching, loops, foreach, return,
+// break, continue, the array methods, methods and calls of other constant
+// functions. Anything that depends on the simulation state (delays, events,
+// nonblocking assignments, non-local variables) or a type it cannot hold
+// (events, virtual interfaces) makes the call not constant.
 type interp struct {
 	b       *binder
 	fn      *ast.Function
@@ -48,14 +49,52 @@ type interp struct {
 	// call made and that no other value refers to: a store writes them in
 	// place instead of copying (see setPath and disown).
 	owned map[*Const]bool
+	// this is the object a method runs on, nil outside a method.
+	this *object
+	// restore undoes a scratch frame (see binder.scratch).
+	restore func()
 }
 
 // callFunction evaluates a call of a declared function in a constant
 // expression.
 func (b *binder) callFunction(n *BCall) (Const, bool) {
 	env := b.environment()
-	fn, ok := n.Sym.Decl.(*ast.Function)
-	if !ok || fn.Prototype || n.Sym.Child == nil {
+	sym := n.Sym
+	var this *object
+	if isMethod(sym) && !isStaticMethod(sym) {
+		virtual := true
+		if n.Recv == nil {
+			if env.cur != nil {
+				this = env.cur.this
+			}
+			if this == nil {
+				return b.notConst(n.src, "method %q needs an object", n.Name)
+			}
+		} else {
+			if t, ok := n.Recv.(*BThis); ok && t.Super {
+				virtual = false // super.m() calls the base class's own m (LRM 8.15)
+			}
+			v, ok := b.eval(n.Recv)
+			if !ok {
+				return Const{}, false
+			}
+			if v.Kind != ConstObject {
+				return b.notConst(n.src, "method %q is called through a null handle", n.Name)
+			}
+			this = v.obj
+		}
+		if virtual {
+			sym = b.dispatch(this, sym)
+		}
+	}
+	return b.runFunction(n, sym, this)
+}
+
+// runFunction runs function sym for call n, on object this if it is a method.
+func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) {
+	env := b.environment()
+	fn, ok := sym.Decl.(*ast.Function)
+	if !ok || fn.Prototype || sym.Child == nil {
 		return b.notConst(n.src, "function %q has no body to evaluate", n.Name)
 	}
 	if env.depth >= maxCallDepth {
@@ -66,10 +105,11 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 	env.depth++
 	defer func() { env.depth-- }()
 
-	scope := n.Sym.Child
-	it := &interp{b: b, fn: fn, sym: n.Sym, vars: map[*Symbol]Const{}}
-	b.withScope(n.Sym.Scope, func() { it.retType = b.returnType(n.Sym) })
-	if IsInvalid(it.retType) && fn.ReturnType.Name != "void" {
+	scope := sym.Child
+	ctor := fn.Name == "new" && this != nil
+	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this}
+	b.withScope(sym.Scope, func() { it.retType = b.returnType(sym) })
+	if IsInvalid(it.retType) && fn.ReturnType.Name != "void" && !ctor {
 		return b.notConst(n.src, "the return type of %q is unknown", n.Name)
 	}
 
@@ -88,12 +128,15 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 		if !ok {
 			return Const{}, false
 		}
+		if env.cur != nil {
+			env.cur.disown(c) // the callee may keep it in an object
+		}
 		actual[fi] = &c
 	}
 
-	saved := env.Vars
-	env.Vars = it.vars
-	defer func() { env.Vars = saved }()
+	saved, savedCur := env.Vars, env.cur
+	env.Vars, env.cur = it.vars, it
+	defer func() { env.Vars, env.cur = saved, savedCur }()
 
 	for i := range fn.Args {
 		formal := &fn.Args[i]
@@ -124,7 +167,24 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 	if rv, ok := defaultValue(it.retType); ok {
 		it.ret = rv
 	}
-	for _, st := range fn.Stmts {
+	stmts := fn.Stmts
+	if ctor {
+		// The base class is built first, by "super.new(...)" if the body
+		// starts with it, then this class's property initialisers run, then
+		// the rest of the body (LRM 8.7, 8.15, 8.17).
+		if len(stmts) > 0 && isSuperNew(stmts[0]) {
+			if _, ok := it.exec(scope, stmts[0]); !ok {
+				return Const{}, false
+			}
+			stmts = stmts[1:]
+		} else if !b.implicitSuperNew(n.src, this, sym.Scope, 0) {
+			return Const{}, false
+		}
+		if !b.initFields(this, sym.Scope) {
+			return Const{}, false
+		}
+	}
+	for _, st := range stmts {
 		fl, ok := it.exec(scope, st)
 		if !ok {
 			return Const{}, false
@@ -133,7 +193,7 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 			break
 		}
 	}
-	if fn.ReturnType.Name == "void" {
+	if fn.ReturnType.Name == "void" || ctor {
 		return intConst(svint.FromBool(false)), true
 	}
 	return b.conv(it.ret, it.retType), true
@@ -165,6 +225,8 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 		return strConst(""), 1, true
 	case t == Chandle:
 		return Const{Kind: ConstNull}, 1, true // null until DPI gives it a value (LRM 6.14)
+	case isClassType(t):
+		return Const{Kind: ConstNull}, 1, true // a handle is null until new (LRM 8.4)
 	case IsIntegral(t):
 		w, signed := widthOf(t), IsSigned(t)
 		if IsFourState(t) {
@@ -549,6 +611,10 @@ func (it *interp) syntheticOp(at ast.Node, op string, lhs, rhs ast.Expr) ast.Exp
 type lval struct {
 	sym      *Symbol
 	isReturn bool // the function's own name
+	// obj is set when sym is a property of that object, static when it is a
+	// static property.
+	obj    *object
+	static bool
 	// path holds the positions through nested ConstArrays: a member's index
 	// or an element's position from the left bound.
 	path []int
@@ -588,6 +654,9 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 		}
 		if sym == it.sym {
 			return &lval{sym: sym, leafT: it.retType, isReturn: true}, true
+		}
+		if isProperty(sym) {
+			return it.propertyLvalue(e, sym, it.this)
 		}
 		if _, local := it.vars[sym]; !local {
 			return nil, it.fail(e, "%q is not a local variable of the constant function", e.Name)
@@ -669,6 +738,11 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 		l.bitT = nil
 		return l, true
 	case *ast.MemberSelect:
+		if be := it.bound(sc, e.X, nil); be != nil {
+			if cl, isClass := Resolve(be.Type()).(*Class); isClass {
+				return it.memberLvalue(sc, e, cl)
+			}
+		}
 		l, ok := it.lvalue(sc, e.X)
 		if !ok {
 			return nil, false
@@ -867,8 +941,13 @@ func packedMember(t Type, name string) (lo, w int64, mt Type, found, ok bool) {
 }
 
 func (it *interp) load(l *lval) Const {
-	if l.isReturn {
+	switch {
+	case l.isReturn:
 		return it.ret
+	case l.obj != nil:
+		return l.obj.fields[l.sym]
+	case l.static:
+		return it.b.environment().statics[l.sym]
 	}
 	return it.vars[l.sym]
 }
@@ -951,7 +1030,7 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 	// into one, the innermost union first, the others follow it.
 	for i := len(l.unions) - 1; i >= 0; i-- {
 		st := l.unions[i]
-		ul := &lval{sym: l.sym, isReturn: l.isReturn, path: l.path[:st.at:st.at]}
+		ul := &lval{sym: l.sym, isReturn: l.isReturn, obj: l.obj, static: l.static, path: l.path[:st.at:st.at]}
 		written := l.path[st.at]
 		if !it.update(at, ul, func(u Const) (Const, bool) {
 			return it.syncUnion(u, st.u, written), true
@@ -998,9 +1077,17 @@ func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool
 	// Copying a large aggregate is real work: it counts against the step
 	// budget, so a loop of such stores cannot run free.
 	it.b.environment().steps += copied / 64
-	if l.isReturn {
+	switch {
+	case l.isReturn:
 		it.ret = nv
-	} else {
+	case l.obj != nil:
+		// An object outlives this call: what it holds is never owned.
+		it.disown(nv)
+		l.obj.fields[l.sym] = nv
+	case l.static:
+		it.disown(nv)
+		it.b.environment().statics[l.sym] = nv
+	default:
 		it.vars[l.sym] = nv
 	}
 	return it.tick(at) // and stop now if that work used up the budget
