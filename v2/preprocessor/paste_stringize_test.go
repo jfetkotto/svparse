@@ -81,3 +81,24 @@ func TestPasteAndStringizeOutsideMacroBodyIsAnError(t *testing.T) {
 		t.Fatalf("expected an error for a stray `` outside any macro body")
 	}
 }
+
+// TestTokenPasteBesideWhiteSpace keeps tokens apart where white space is
+// written beside a paste (LRM 22.5.1), as black-parrot's
+// ", localparam “name_mp“_header_width_lp" does.
+func TestTokenPasteBesideWhiteSpace(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"`define W(n) localparam ``n``_width = 1\n`W(fwd)", []string{"localparam", "fwd_width", "=", "1"}},
+		{"`define W(n) n`` _width\n`W(fwd)", []string{"fwd", "_width"}},
+		{"`define W(n) x_ ``n\n`W(fwd)", []string{"x_", "fwd"}},
+		{"`define W(n) x_``n``_y\n`W(fwd)", []string{"x_fwd_y"}},
+	} {
+		toks, errs := pp(t, tc.src)
+		if len(errs) != 0 {
+			t.Fatalf("%q: unexpected errors: %+v", tc.src, errs)
+		}
+		assertTexts(t, toks, tc.want...)
+	}
+}

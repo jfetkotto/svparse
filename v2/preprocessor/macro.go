@@ -223,7 +223,14 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 // paste/stringize are evaluated" order.
 func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation *Token) []Token {
 	var expansion []Token
-	for _, bodyTok := range def.body {
+	for i, bodyTok := range def.body {
+		if bodyTok.Kind == token.KindPaste && spacedPaste(def.body, i) {
+			// "localparam ``n``_x": white space beside a paste keeps the
+			// tokens on that side apart, so this one joins nothing (LRM
+			// 22.5.1: `` delimits without introducing white space, it does
+			// not remove any that is written).
+			continue
+		}
 		if def.isFunctionLike && bodyTok.Kind == token.KindIdent {
 			if argToks, isParam := p.argFor(def, argGroups, bodyTok.Text, invocation); isParam {
 				expansion = append(expansion, argToks...)
@@ -236,6 +243,16 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		expansion = append(expansion, t)
 	}
 	return mergeStringize(mergeTokenPaste(expansion))
+}
+
+// spacedPaste reports whether the paste body[i] has white space between it
+// and a neighbour in the macro definition. Body tokens keep their positions in
+// the definition, so a gap between them is written white space.
+func spacedPaste(body []Token, i int) bool {
+	apart := func(a, b Token) bool {
+		return a.Line != b.Line || a.Character+token.UTF16Len(a.Text) < b.Character
+	}
+	return (i > 0 && apart(body[i-1], body[i])) || (i+1 < len(body) && apart(body[i], body[i+1]))
 }
 
 // mergeTokenPaste resolves every paste (two adjacent backticks,
