@@ -364,6 +364,10 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if c, ok := env.cache[sym]; ok {
 		return c, true
 	}
+	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
+	if c, ok := b.m.pkgParams[sym]; ok && shared {
+		return c, true
+	}
 	if env.active[sym] {
 		b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)
 		return Const{}, false
@@ -400,6 +404,14 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	}
 	c = b.conv(c, info.typ)
 	env.cache[sym] = c
+	if shared {
+		// The same in every environment: evaluate it once (black-parrot's
+		// configuration table is a 128-entry array of wide structs).
+		if b.m.pkgParams == nil {
+			b.m.pkgParams = map[*Symbol]Const{}
+		}
+		b.m.pkgParams[sym] = c
+	}
 	return c, true
 }
 

@@ -166,14 +166,17 @@ func (s *Scope) Path() string {
 
 // Model is the scope tree of a Compilation, built from its syntax trees.
 type Model struct {
-	comp    *Compilation
-	units   map[*Unit]*Scope
-	defs    map[*Definition]*Scope
-	nodes   map[ast.Node]*Scope
-	diags   []diag.Diagnostic
-	pending []pendingMethod
-	tc      *typeCache
-	params  map[*Symbol]*paramInfo
+	comp *Compilation
+	// pkgParams holds the values of parameters declared in a package or
+	// $unit, which no instance can override; see paramValue.
+	pkgParams map[*Symbol]Const
+	units     map[*Unit]*Scope
+	defs      map[*Definition]*Scope
+	nodes     map[ast.Node]*Scope
+	diags     []diag.Diagnostic
+	pending   []pendingMethod
+	tc        *typeCache
+	params    map[*Symbol]*paramInfo
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
 	// upward holds the hierarchical names whose first component is not
