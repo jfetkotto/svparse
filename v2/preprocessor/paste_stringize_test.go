@@ -130,3 +130,13 @@ func TestStringizeWithQuotes(t *testing.T) {
 		t.Fatalf("got %+v", toks)
 	}
 }
+
+// TestPasteOntoMacroUse pastes onto a macro use to name another macro, which
+// is then expanded, as UVM's "`m_uvm_“TYPE“_resize(ARG, n)" does.
+func TestPasteOntoMacroUse(t *testing.T) {
+	toks, errs := pp(t, "`define m_int_set(A, N) A = N;\n`define m_set(T, A, N) `m_``T``_set(A, N)\n`m_set(int, x, 3)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "x", "=", "3", ";")
+}

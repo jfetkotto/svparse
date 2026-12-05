@@ -251,7 +251,11 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 // the definition, so a gap between them is written white space.
 func spacedPaste(body []Token, i int) bool {
 	apart := func(a, b Token) bool {
-		return a.Line != b.Line || a.Character+token.UTF16Len(a.Text) < b.Character
+		width := token.UTF16Len(a.Text)
+		if a.Kind == token.KindDirective {
+			width++ // the backtick, which a macro use's Text leaves out
+		}
+		return a.Line != b.Line || a.Character+width < b.Character
 	}
 	return (i > 0 && apart(body[i-1], body[i])) || (i+1 < len(body) && apart(body[i], body[i+1]))
 }
@@ -305,7 +309,12 @@ func mergeTokenPaste(toks []Token) []Token {
 			pasted := base
 			pasted.Text = leftText + rightText
 			if looksLikeIdentifier(pasted.Text) {
-				pasted.Kind = token.KindIdent
+				// Pasting onto a macro use ("`m_``TYPE``_resize") names a
+				// macro, which is then expanded; anything else is an
+				// identifier.
+				if !haveLeft || base.Kind != token.KindDirective {
+					pasted.Kind = token.KindIdent
+				}
 				merged = append(merged, pasted)
 			} else {
 				merged = append(merged, relexPasted(pasted)...)
