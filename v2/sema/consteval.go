@@ -34,7 +34,10 @@ type Const struct {
 	Int  svint.Value
 	Real float64
 	Str  string
-	// Elems are the elements of a ConstArray.
+	// Elems are the elements of a ConstArray. They are never changed in
+	// place: a value is shared freely (between parameters, arguments and the
+	// variables of a constant function), and a store into one copies the
+	// elements on its way down (copy-on-write).
 	Elems []Const
 }
 
@@ -379,8 +382,11 @@ func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
 // own signedness, rounding a real to an integer, turning an integer into a
 // real, or reading a string as its bytes (LRM 11.8.2, 6.12.2).
 func (b *binder) conv(c Const, t Type) Const {
-	if c.Kind == ConstUnbounded || c.Kind == ConstArray {
+	if c.Kind == ConstUnbounded {
 		return c
+	}
+	if c.Kind == ConstArray || isUnpackedAggregate(t) {
+		return b.convAggregate(c, t, 0)
 	}
 	t = Resolve(t)
 	switch {
@@ -701,6 +707,78 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	return intConst(v), true
 }
 
+func isUnpackedAggregate(t Type) bool {
+	switch t := Resolve(t).(type) {
+	case *Struct:
+		return !t.Packed
+	case *UnpackedArray:
+		return true
+	}
+	return false
+}
+
+// convAggregate converts an unpacked struct or array value to t member by
+// member or element by element, so each takes its own width and signedness
+// (LRM 7.6). A single integral value, such as '0, fills every member and
+// element, each array's elements sharing one converted value (see
+// Const.Elems). A value whose shape does not match t, or a type nested more
+// than maxDepth deep, is returned unchanged.
+func (b *binder) convAggregate(c Const, t Type, depth int) Const {
+	if depth > maxDepth {
+		return c
+	}
+	sub := func(e Const, et Type) Const {
+		if e.Kind == ConstArray || isUnpackedAggregate(et) {
+			return b.convAggregate(e, et, depth+1)
+		}
+		return b.conv(e, et)
+	}
+	var elemT func(i int) Type
+	n := 0
+	switch rt := Resolve(t).(type) {
+	case *Struct:
+		if rt.Packed {
+			return c
+		}
+		n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }
+	case *UnpackedArray:
+		n, elemT = rt.Range.Size(), func(int) Type { return rt.Elem }
+	default:
+		return c
+	}
+	switch c.Kind {
+	case ConstArray:
+		if len(c.Elems) != n {
+			return c
+		}
+		// Converting a large value is real work: it counts against the step
+		// budget, so a loop that copies one cannot run free.
+		b.environment().steps += n / 16
+		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
+		for i, e := range c.Elems {
+			out.Elems[i] = sub(e, elemT(i))
+		}
+		return out
+	case ConstInt:
+		if n < 1 || n > maxElems {
+			return c
+		}
+		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
+		if _, isArr := Resolve(t).(*UnpackedArray); isArr {
+			e := sub(c, elemT(0))
+			for i := range out.Elems {
+				out.Elems[i] = e
+			}
+			return out
+		}
+		for i := range out.Elems {
+			out.Elems[i] = sub(c, elemT(i))
+		}
+		return out
+	}
+	return c
+}
+
 // packedLayout gives the declared range of a packed type and the width of one
 // element of its outermost dimension.
 func packedLayout(t Type) (Range, int, bool) {
@@ -870,6 +948,12 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 	x, ok := b.eval(n.X)
 	if !ok {
 		return Const{}, false
+	}
+	if x.Kind == ConstInt {
+		// A member of a packed struct or union is a slice of its bits.
+		if lo, w, mt, found, ok := packedMember(n.X.Type(), n.Field); ok && found && w > 0 && lo+w <= int64(x.Int.Width()) {
+			return b.conv(intConst(svint.Slice(x.Int, int(lo+w-1), int(lo))), mt), true
+		}
 	}
 	if x.Kind != ConstArray {
 		return b.notConst(n.src, "only a constant struct has members in a constant expression")

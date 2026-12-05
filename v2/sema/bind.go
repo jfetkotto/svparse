@@ -890,6 +890,34 @@ func propagate(n BoundExpr, t Type) {
 
 func widthOf(t Type) int { w, _ := Bits(t); return w }
 
+// wholeValue reports whether a default pattern value is a whole struct or
+// array (a pattern, or a value of an unpacked aggregate type), rather than a
+// value for the leaves of one.
+func (b *binder) wholeValue(v ast.Expr) bool {
+	if _, ok := v.(*ast.AssignPattern); ok {
+		return true
+	}
+	return isUnpackedAggregate(b.bindSelf(v).Type())
+}
+
+// defaultPattern is "'{default: v}", made once per v so that its bound form
+// can be cached like any other expression.
+func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
+	m := b.m
+	if m.defaultPats == nil {
+		m.defaultPats = map[ast.Expr]ast.Expr{}
+	}
+	if p, ok := m.defaultPats[v]; ok {
+		return p
+	}
+	item := &ast.PatternItem{IsDefault: true, Value: v}
+	item.SetPos(v.Pos())
+	p := &ast.AssignPattern{Items: []ast.Expr{item}}
+	p.SetPos(v.Pos())
+	m.defaultPats[v] = p
+	return p
+}
+
 // bindPattern binds an assignment pattern against the type it is assigned to
 // (LRM 10.9.1): the items of an unpacked array or the members of an unpacked
 // struct, matched up by position, by member name or by "default".
@@ -980,6 +1008,12 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			delete(named, names[i])
 		case defaultValue != nil:
 			value = defaultValue
+			if isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
+				// A default that is not a value of the member's own type
+				// applies to the member's members and elements in turn
+				// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
+				value = b.defaultPattern(defaultValue)
+			}
 		default:
 			return fail("the pattern gives no value for element %d", i)
 		}

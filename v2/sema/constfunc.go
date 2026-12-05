@@ -28,10 +28,13 @@ const (
 
 // interp runs one call of a constant function (LRM 13.4.3): a small statement
 // interpreter over the function's body. It supports blocking assignments to
-// the function's own variables (whole, bit-select and part-select), if, case,
+// the function's own variables, which may be integral, real, string, unpacked
+// structs and fixed-size unpacked arrays (LRM 7.2, 7.4): whole, a member, an
+// element, or a bit or part of a packed value, to any depth. It runs if, case,
 // loops, return, break, continue and calls of other constant functions.
 // Anything that depends on the simulation state (delays, events, nonblocking
-// assignments, non-local variables, arrays) makes the call not constant.
+// assignments, non-local variables) or a type it cannot hold (unions, dynamic
+// arrays, queues, associative arrays, classes) makes the call not constant.
 type interp struct {
 	b       *binder
 	fn      *ast.Function
@@ -132,22 +135,64 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 }
 
 // defaultValue is what a variable holds before it is assigned: x for the
-// four-state types, zero for the two-state ones (LRM 6.8).
+// four-state types, zero for the two-state ones (LRM 6.8), member by member
+// for an unpacked struct and element by element for a fixed-size unpacked
+// array (LRM 7.2, 7.4). It fails for a type a constant function cannot hold,
+// and for an aggregate of more than maxElems values.
 func defaultValue(t Type) (Const, bool) {
+	c, _, ok := defaultLeaves(t, maxElems, 0)
+	return c, ok
+}
+
+// defaultLeaves is defaultValue within a budget of scalar values, returning
+// how many it used. A type nested more than maxDepth deep (a struct that
+// contains itself, in erroneous code) cannot be held. The elements of an array share one default: no
+// ConstArray is changed in place (see Const.Elems), so that is safe.
+func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
+	if budget < 1 || depth > maxDepth {
+		return Const{}, 0, false
+	}
 	t = Resolve(t)
 	switch {
 	case IsReal(t):
-		return realConst(0), true
+		return realConst(0), 1, true
 	case t == String:
-		return strConst(""), true
+		return strConst(""), 1, true
 	case IsIntegral(t):
 		w, signed := widthOf(t), IsSigned(t)
 		if IsFourState(t) {
-			return intConst(svint.X(w, signed)), true
+			return intConst(svint.X(w, signed)), 1, true
 		}
-		return intConst(svint.New(w, signed)), true
+		return intConst(svint.New(w, signed)), 1, true
 	}
-	return Const{}, false
+	switch t := t.(type) {
+	case *Struct:
+		out := Const{Kind: ConstArray, Elems: make([]Const, len(t.Members))}
+		used := 0
+		for i, m := range t.Members {
+			c, n, ok := defaultLeaves(m.Type, budget-used, depth+1)
+			if !ok {
+				return Const{}, 0, false
+			}
+			out.Elems[i], used = c, used+n
+		}
+		return out, used, true
+	case *UnpackedArray:
+		size := t.Range.Size()
+		if size < 1 || size > budget {
+			return Const{}, 0, false
+		}
+		e, n, ok := defaultLeaves(t.Elem, budget/size, depth+1)
+		if !ok {
+			return Const{}, 0, false
+		}
+		out := Const{Kind: ConstArray, Elems: make([]Const, size)}
+		for i := range out.Elems {
+			out.Elems[i] = e
+		}
+		return out, n * size, true
+	}
+	return Const{}, 0, false
 }
 
 // tick counts one executed statement against the step budget.
@@ -219,7 +264,7 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 		t := it.b.typeOfSymbol(sym)
 		val, ok := defaultValue(t)
 		if !ok {
-			return it.fail(v, "variable %q has a type a constant function cannot hold", v.Name)
+			return it.fail(v, "variable %q has type %s, which a constant function cannot hold", v.Name, t)
 		}
 		if v.InitialExpr != nil {
 			if val, ok = it.evalIn(sc, v.InitialExpr, t); !ok {
@@ -439,17 +484,28 @@ func (it *interp) syntheticOp(at ast.Node, op string, lhs, rhs ast.Expr) ast.Exp
 	return bin
 }
 
-// lval is a resolved assignment target: a local variable, or a bit or part of
-// one.
+// lval is a resolved assignment target: a local variable (or the function's
+// own name, its return value), followed through members and elements to the
+// part being assigned. Indices are evaluated when it is resolved, once per
+// execution of the assignment.
 type lval struct {
 	sym      *Symbol
-	typ      Type // the type of the whole variable
 	isReturn bool // the function's own name
-	sel      BoundExpr
-	hi       BoundExpr
-	kind     ast.RangeKind
-	selected bool
-	part     bool
+	// path holds the positions through nested ConstArrays: a member's index
+	// or an element's position from the left bound.
+	path []int
+	// leafT is the type the path reaches.
+	leafT Type
+	// skip is set when an index is outside its array or vector: the store is
+	// ignored (LRM 7.4.6, 11.5.1).
+	skip bool
+	// packed is set once a select goes into the packed value at the leaf:
+	// the assignment writes bits lo to lo+w-1 of it (from the least
+	// significant end). bitT is the type of those bits, nil after a bit or
+	// part select, which ends the path.
+	packed bool
+	bitT   Type
+	lo, w  int64
 }
 
 func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
@@ -462,30 +518,207 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			return nil, it.fail(e, "%q is not declared", e.Name)
 		}
 		if sym == it.sym {
-			return &lval{sym: sym, typ: it.retType, isReturn: true}, true
+			return &lval{sym: sym, leafT: it.retType, isReturn: true}, true
 		}
 		if _, local := it.vars[sym]; !local {
 			return nil, it.fail(e, "%q is not a local variable of the constant function", e.Name)
 		}
-		return &lval{sym: sym, typ: it.b.typeOfSymbol(sym)}, true
+		return &lval{sym: sym, leafT: it.b.typeOfSymbol(sym)}, true
 	case *ast.Index:
-		base, ok := it.lvalue(sc, e.X)
-		if !ok || base.selected {
-			return nil, ok && it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+		l, ok := it.lvalue(sc, e.X)
+		if !ok {
+			return nil, false
 		}
-		base.selected = true
-		base.sel = it.bound(sc, e.Index, nil)
-		return base, base.sel != nil
+		idx, ok := it.index(sc, e.Index)
+		if !ok {
+			return nil, false
+		}
+		if !l.packed {
+			if ua, isArr := Resolve(l.leafT).(*UnpackedArray); isArr {
+				pos, in := elemPos(ua.Range, idx)
+				if in {
+					l.path = append(l.path, pos)
+				} else {
+					l.skip = true
+				}
+				l.leafT = ua.Elem
+				return l, true
+			}
+			if !l.enterPacked() {
+				return nil, it.fail(e, "cannot index %s in a constant function", l.leafT)
+			}
+		}
+		if l.bitT == nil {
+			return nil, it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+		}
+		r, ew, ok := packedLayout(l.bitT)
+		if !ok {
+			return nil, it.fail(e, "cannot index %s in a constant function", l.bitT)
+		}
+		l.bits(bitPosition(r, ew, idx), int64(ew))
+		if pa, isArr := Resolve(l.bitT).(*PackedArray); isArr {
+			l.bitT = pa.Elem
+		} else {
+			l.bitT = nil // a single bit
+		}
+		return l, true
 	case *ast.RangeSelect:
-		base, ok := it.lvalue(sc, e.X)
-		if !ok || base.selected {
-			return nil, ok && it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+		l, ok := it.lvalue(sc, e.X)
+		if !ok {
+			return nil, false
 		}
-		base.selected, base.part, base.kind = true, true, e.Kind
-		base.sel, base.hi = it.bound(sc, e.Left, nil), it.bound(sc, e.Right, nil)
-		return base, base.sel != nil && base.hi != nil
+		if !l.packed && !l.enterPacked() {
+			return nil, it.fail(e, "cannot select part of %s in a constant function", l.leafT)
+		}
+		if l.bitT == nil {
+			return nil, it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+		}
+		r, ew, ok := packedLayout(l.bitT)
+		if !ok {
+			return nil, it.fail(e, "cannot select part of %s in a constant function", l.bitT)
+		}
+		left, ok1 := it.index(sc, e.Left)
+		right, ok2 := it.index(sc, e.Right)
+		if !ok1 || !ok2 {
+			return nil, false
+		}
+		hi, lo := partBits(r, ew, e.Kind, left, right)
+		l.bits(lo, hi-lo+1)
+		l.bitT = nil
+		return l, true
+	case *ast.MemberSelect:
+		l, ok := it.lvalue(sc, e.X)
+		if !ok {
+			return nil, false
+		}
+		if !l.packed {
+			if st, isStruct := Resolve(l.leafT).(*Struct); isStruct && !st.Packed {
+				for i, m := range st.Members {
+					if m.Name == e.Member {
+						l.path = append(l.path, i)
+						l.leafT = m.Type
+						return l, true
+					}
+				}
+				return nil, it.fail(e, "no member %q in %s", e.Member, l.leafT)
+			}
+			if !l.enterPacked() {
+				return nil, it.fail(e, "%s has no members to assign in a constant function", l.leafT)
+			}
+		}
+		if l.bitT == nil {
+			return nil, it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+		}
+		lo, w, mt, found, ok := packedMember(l.bitT, e.Member)
+		switch {
+		case !ok:
+			return nil, it.fail(e, "%s has no members to assign in a constant function", l.bitT)
+		case !found:
+			return nil, it.fail(e, "no member %q in %s", e.Member, l.bitT)
+		}
+		l.bits(lo, w)
+		l.bitT = mt
+		return l, true
 	}
 	return nil, it.fail(e, "this target cannot be assigned in a constant function")
+}
+
+// enterPacked starts selecting bits of the packed value at the leaf.
+func (l *lval) enterPacked() bool {
+	if _, _, ok := packedLayout(l.leafT); !ok {
+		return false
+	}
+	l.packed, l.bitT, l.lo, l.w = true, l.leafT, 0, int64(widthOf(l.leafT))
+	return true
+}
+
+// bits narrows the packed part to w bits starting lo bits into it. A part
+// outside it makes the store one that is ignored (LRM 11.5.1).
+func (l *lval) bits(lo, w int64) {
+	if lo < 0 || lo+w > l.w {
+		l.skip = true
+		return
+	}
+	l.lo += lo
+	l.w = w
+}
+
+// index evaluates an index or bound of an assignment target.
+func (it *interp) index(sc *Scope, e ast.Expr) (int64, bool) {
+	c, ok := it.evalIn(sc, e, nil)
+	if !ok {
+		return 0, false
+	}
+	n, ok := c.Int64()
+	if !ok {
+		return 0, it.fail(e, "the index is not a known integer")
+	}
+	return n, true
+}
+
+// elemPos is the position of index idx in an unpacked dimension, counted from
+// its left bound, and whether it is inside it.
+func elemPos(r Range, idx int64) (int, bool) {
+	pos := idx - int64(r.Left)
+	if r.Left > r.Right {
+		pos = int64(r.Left) - idx
+	}
+	return int(pos), pos >= 0 && pos < int64(r.Size())
+}
+
+// partBits gives the bit positions (from the least significant end) of a part
+// select "[a:b]", "[a+:b]" or "[a-:b]" of a packed dimension (LRM 11.5.1).
+func partBits(r Range, ew int, kind ast.RangeKind, a, b int64) (hi, lo int64) {
+	var first, last int64
+	switch kind {
+	case ast.RangeColon:
+		first, last = a, b
+	case ast.RangePlus:
+		first, last = a, a+b-1
+		if r.Left >= r.Right {
+			first, last = a+b-1, a
+		}
+	default:
+		first, last = a, a-b+1
+		if r.Left < r.Right {
+			first, last = a-b+1, a
+		}
+	}
+	p1, p2 := bitPosition(r, ew, first), bitPosition(r, ew, last)
+	return max(p1, p2) + int64(ew) - 1, min(p1, p2)
+}
+
+// packedMember finds a member of a packed struct or union (ok false for any
+// other type): its bits, from the least significant end, and its type. The
+// first member of a packed struct is the most significant (LRM 7.2.1); every
+// member of a packed union starts at bit 0 (LRM 7.3.1).
+func packedMember(t Type, name string) (lo, w int64, mt Type, found, ok bool) {
+	switch t := Resolve(t).(type) {
+	case *Struct:
+		if !t.Packed {
+			return 0, 0, nil, false, false
+		}
+		var off int64
+		for i := len(t.Members) - 1; i >= 0; i-- {
+			mw := int64(widthOf(t.Members[i].Type))
+			if t.Members[i].Name == name {
+				return off, mw, t.Members[i].Type, true, true
+			}
+			off += mw
+		}
+		return 0, 0, nil, false, true
+	case *Union:
+		if !t.Packed {
+			return 0, 0, nil, false, false
+		}
+		for _, m := range t.Members {
+			if m.Name == name {
+				return 0, int64(widthOf(m.Type)), m.Type, true, true
+			}
+		}
+		return 0, 0, nil, false, true
+	}
+	return 0, 0, nil, false, false
 }
 
 func (it *interp) load(l *lval) Const {
@@ -493,14 +726,6 @@ func (it *interp) load(l *lval) Const {
 		return it.ret
 	}
 	return it.vars[l.sym]
-}
-
-func (it *interp) store(l *lval, c Const) {
-	if l.isReturn {
-		it.ret = c
-		return
-	}
-	it.vars[l.sym] = c
 }
 
 func (it *interp) assign(sc *Scope, at ast.Node, lhs, rhs ast.Expr, op string) bool {
@@ -512,91 +737,85 @@ func (it *interp) assign(sc *Scope, at ast.Node, lhs, rhs ast.Expr, op string) b
 		bop := op[:len(op)-1] // "+=" is "+"
 		rhs = it.syntheticOp(at, bop, lhs, rhs)
 	}
-	target := l.typ
-	if l.selected {
-		// A select's width follows from its bounds; the value is converted to
-		// that many bits below.
-		target = nil
+	// The right side is sized by the target (LRM 11.6.1); a bit or part
+	// select's width follows from its bounds, and the value is converted to
+	// that many bits below.
+	target := l.leafT
+	if l.packed {
+		target = l.bitT
 	}
 	val, ok := it.evalIn(sc, rhs, target)
 	if !ok {
 		return false
 	}
-	if !l.selected {
-		it.store(l, val)
+	if l.skip {
 		return true
 	}
-	return it.storeSelect(sc, at, l, val)
+	return it.storeAt(at, l, val)
 }
 
-// storeSelect writes val into a bit or part of a vector variable. A write
-// outside the vector is ignored (LRM 11.5.1).
-func (it *interp) storeSelect(sc *Scope, at ast.Node, l *lval, val Const) bool {
-	cur := it.load(l)
-	if cur.Kind != ConstInt {
-		return it.fail(at, "only an integral variable can be partly assigned")
+// storeAt writes val at l. Every ConstArray on the way is copied, not
+// changed: the values it shares with parameters, arguments and other
+// variables stay as they were (copy-on-write, see Const.Elems).
+func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
+	leaf := func(cur Const) (Const, bool) {
+		if !l.packed {
+			return it.b.conv(val, l.leafT), true
+		}
+		if cur.Kind != ConstInt {
+			return Const{}, it.fail(at, "only an integral value can be partly assigned")
+		}
+		w := int64(cur.Int.Width())
+		hi, lo := l.lo+l.w-1, l.lo
+		if hi >= w {
+			return cur, true
+		}
+		piece := withSign(it.b.conv(val, intT(int(l.w), false, true)).Int, false)
+		parts := []svint.Value{}
+		if hi < w-1 {
+			parts = append(parts, svint.Slice(cur.Int, int(w-1), int(hi+1)))
+		}
+		parts = append(parts, piece)
+		if lo > 0 {
+			parts = append(parts, svint.Slice(cur.Int, int(lo-1), 0))
+		}
+		return intConst(withSign(svint.Concat(parts...), cur.Int.Signed())), true
 	}
-	r, ew, ok := packedLayout(l.typ)
-	if !ok {
-		return it.fail(at, "cannot assign part of this variable in a constant function")
-	}
-	idx, ok := it.evalBoundInt(l.sel)
+	copied := 0
+	nv, ok := setPath(it.load(l), l.path, leaf, &copied)
 	if !ok {
 		return false
 	}
-	var first, last int64
-	if l.part {
-		other, ok := it.evalBoundInt(l.hi)
-		if !ok {
-			return false
-		}
-		switch l.kind {
-		case ast.RangeColon:
-			first, last = idx, other
-		case ast.RangePlus:
-			first, last = idx, idx+other-1
-			if r.Left >= r.Right {
-				first, last = idx+other-1, idx
-			}
-		default:
-			first, last = idx, idx-other+1
-			if r.Left < r.Right {
-				first, last = idx-other+1, idx
-			}
-		}
+	// Copying a large aggregate is real work: it counts against the step
+	// budget, so a loop of such stores cannot run free.
+	it.b.environment().steps += copied / 64
+	if l.isReturn {
+		it.ret = nv
 	} else {
-		first, last = idx, idx
+		it.vars[l.sym] = nv
 	}
-	p1, p2 := bitPosition(r, ew, first), bitPosition(r, ew, last)
-	hi, lo := max(p1, p2)+int64(ew)-1, min(p1, p2)
-	w := int64(cur.Int.Width())
-	if lo < 0 || hi >= w {
-		return true
-	}
-	piece := withSign(it.b.conv(val, intT(int(hi-lo+1), false, true)).Int, false)
-	parts := []svint.Value{}
-	if hi < w-1 {
-		parts = append(parts, svint.Slice(cur.Int, int(w-1), int(hi+1)))
-	}
-	parts = append(parts, piece)
-	if lo > 0 {
-		parts = append(parts, svint.Slice(cur.Int, int(lo-1), 0))
-	}
-	merged := withSign(svint.Concat(parts...), cur.Int.Signed())
-	it.store(l, intConst(merged))
-	return true
+	return it.tick(at) // and stop now if that work used up the budget
 }
 
-func (it *interp) evalBoundInt(be BoundExpr) (int64, bool) {
-	c, ok := it.b.eval(be)
-	if !ok {
-		return 0, false
+// setPath returns root with the value at path replaced by leaf of it,
+// copying each ConstArray along the path and sharing the rest. copied counts
+// the elements copied.
+func setPath(root Const, path []int, leaf func(Const) (Const, bool), copied *int) (Const, bool) {
+	if len(path) == 0 {
+		return leaf(root)
 	}
-	n, ok := c.Int64()
-	if !ok {
-		return 0, it.fail(be.Source(), "the index is not a known integer")
+	if root.Kind != ConstArray || path[0] >= len(root.Elems) {
+		return root, true // a shape the type did not promise: nothing to write
 	}
-	return n, true
+	child, ok := setPath(root.Elems[path[0]], path[1:], leaf, copied)
+	if !ok {
+		return Const{}, false
+	}
+	elems := make([]Const, len(root.Elems))
+	copy(elems, root.Elems)
+	elems[path[0]] = child
+	*copied += len(elems)
+	return Const{Kind: ConstArray, Elems: elems}, true
 }
 
 func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
