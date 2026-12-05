@@ -853,11 +853,7 @@ func (p *parser) parseForeach(start int) ast.Stmt {
 		n.Body = p.parseStatement()
 		return finishStmt(p, start, n)
 	}
-	// The array is a (possibly hierarchical or scoped) name; the '[' that
-	// follows it holds loop variables, not an index expression, so the name is
-	// read without postfix selects.
-	arrStart := p.pos
-	n.Array = p.parseHierName(arrStart)
+	n.Array = p.foreachArray()
 	if p.expectKind(token.KindLBrack, "'[' before the loop variables") {
 		for {
 			if tok := p.peek(); tok.Kind == token.KindIdent {
@@ -876,6 +872,42 @@ func (p *parser) parseForeach(start int) ast.Stmt {
 	p.expectKind(token.KindRParen, "')'")
 	n.Body = p.parseStatement()
 	return finishStmt(p, start, n)
+}
+
+// foreachArray parses the array of a foreach header up to the '[' of its
+// loop variables, which is the last bracket group before the ')'. The array
+// is a name, or a member or element of one: "q", "pkg::q", "this.q",
+// "a[s].q" (LRM 12.7.3, 18.5.8).
+func (p *parser) foreachArray() ast.Expr {
+	start, depth, last := p.pos, 0, -1
+scan:
+	for i := p.pos; i < len(p.toks); i++ {
+		switch k := p.toks[i].Kind; k {
+		case token.KindLParen, token.KindLBrack, token.KindLBrace, token.KindTickLBrace:
+			if depth == 0 && k == token.KindLBrack {
+				last = i
+			}
+			depth++
+		case token.KindRParen, token.KindRBrack, token.KindRBrace:
+			if depth == 0 {
+				break scan
+			}
+			depth--
+		case token.KindSemi, token.KindEOF:
+			break scan
+		}
+	}
+	if last <= start {
+		return p.parseHierName(start)
+	}
+	sub := p.newSubParser(p.toks[start:last])
+	e := sub.parseExpr()
+	if tok := sub.peek(); tok.Kind != token.KindEOF {
+		sub.errorf(tok, "expected '[' before the loop variables, found %s", describeTok(tok))
+	}
+	p.mergeErrors(sub)
+	p.pos = last
+	return e
 }
 
 // parseHierName parses a name with '.' and '::' components but no selects or

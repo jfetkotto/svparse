@@ -51,6 +51,8 @@ var stmtGolden = []struct{ src, want string }{
 	{"foreach (arr[i, j]) s += arr[i][j];", "(foreach arr vars=[i j]\n  (assign += s (index (index arr i) j)))\n"},
 	{"foreach (a[, j]) ;", "(foreach a vars=[_ j]\n  (null))\n"},
 	{"foreach (p.q[k]) ;", "(foreach (. p q) vars=[k]\n  (null))\n"},
+	{"foreach (this.q[k]) ;", "(foreach (. this q) vars=[k]\n  (null))\n"},
+	{"foreach (a[s].q[k, l]) ;", "(foreach (. (index a s) q) vars=[k l]\n  (null))\n"},
 	{"while (c) x = 1;", "(while cond=c\n  (assign = x 1))\n"},
 	{"do x++; while (x < 3);", "(do-while cond=(< x 3)\n  (expr (post++ x)))\n"},
 	{"do begin x++; end while (x < 3);", "(do-while cond=(< x 3)\n  (block begin\n    (expr (post++ x))))\n"},
