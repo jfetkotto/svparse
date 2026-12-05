@@ -206,6 +206,8 @@ func IsInvalid(t Type) bool { return t == nil || t == Invalid }
 type TypeParam struct {
 	Name    string
 	Default Type // nil if none
+
+	sym *Symbol // the parameter, whose value an Env may give
 }
 
 // isTypeParam reports whether t is a type parameter whose type is not known

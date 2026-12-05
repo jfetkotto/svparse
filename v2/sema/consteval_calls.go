@@ -42,7 +42,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	case "$size", "$left", "$right", "$low", "$high", "$increment":
 		return b.evalDimQuery(n)
 	case "$typename":
-		t := firstArgType(n)
+		t := b.argType(n)
 		return strConst(t.String()), true
 	}
 
@@ -179,20 +179,27 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	return b.notConst(n.src, "%s is not a constant function", n.Name)
 }
 
-// firstArgType is the type of a call's first argument: the type itself for a
-// type operand, else the expression's type.
-func firstArgType(n *BCall) Type {
+// argType is the type of a call's first argument: the type itself for a type
+// operand, else the expression's type. A type parameter is the type the
+// environment gives it, as "$bits(T)" is evaluated per instance.
+func (b *binder) argType(n *BCall) Type {
 	if len(n.Args) == 0 {
 		return Invalid
 	}
+	t := n.Args[0].Type()
 	if tr, ok := n.Args[0].(*BTypeRef); ok {
-		return tr.T
+		t = tr.T
 	}
-	return n.Args[0].Type()
+	if tp, ok := Resolve(t).(*TypeParam); ok && tp.sym != nil && b.env != nil {
+		if v, ok := b.env.Types[tp.sym]; ok {
+			return v
+		}
+	}
+	return t
 }
 
 func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
-	t := firstArgType(n)
+	t := b.argType(n)
 	if IsInvalid(t) {
 		return Const{}, false
 	}
@@ -244,7 +251,7 @@ func dimensionsOf(t Type) ([]Range, int, bool) {
 // evalDimQuery handles $size, $left, $right, $low, $high and $increment, whose
 // optional second argument picks the dimension (default 1).
 func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
-	t := firstArgType(n)
+	t := b.argType(n)
 	if IsInvalid(t) {
 		return Const{}, false
 	}
@@ -310,7 +317,7 @@ func (b *binder) valueRange(n *BCall, depth int) (Range, int, bool) {
 	if _, isType := n.Args[0].(*BTypeRef); isType {
 		return Range{}, 0, false
 	}
-	t := firstArgType(n)
+	t := b.argType(n)
 	for i := 0; i < depth; i++ {
 		ua, ok := Resolve(t).(*UnpackedArray)
 		if !ok {

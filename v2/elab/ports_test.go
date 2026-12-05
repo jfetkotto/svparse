@@ -560,3 +560,31 @@ endmodule`
 		t.Errorf("unexpected: %v", ds)
 	}
 }
+
+// TestBitsOfTypeParameter evaluates "$bits(T)" in each instance by the type T
+// is given there: an override from a local type parameter of the parent, or
+// the default (LRM 6.20.3, 20.6.2).
+func TestBitsOfTypeParameter(t *testing.T) {
+	src := `
+module btb #(parameter type pred_t = logic) (output pred_t p);
+  localparam int W = $bits(pred_t);
+endmodule
+module front #(parameter int V = 8);
+  localparam type pred_t = struct packed { logic valid; logic [V-1:0] target; };
+  pred_t p;
+  logic q;
+  btb #(.pred_t(pred_t)) u (.p(p));
+  btb d (.p(q));
+endmodule`
+	d, ds := elaborate(t, src, Options{Tops: []string{"front"}})
+	if len(ds) != 0 {
+		t.Fatalf("unexpected: %v", ds)
+	}
+	for inst, want := range map[string]int64{"u": 9, "d": 1} {
+		p, ok := d.Tops[0].Child(inst).Param("W")
+		got, isInt := p.Value.Int64()
+		if !ok || !p.Valid || !isInt || got != want {
+			t.Errorf("%s: W = %v, want %d", inst, p.Value, want)
+		}
+	}
+}
