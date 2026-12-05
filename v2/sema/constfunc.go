@@ -183,6 +183,11 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 		return out, used, true
 	case *DynamicArray, *Queue:
 		return Const{Kind: ConstArray}, 1, true // empty (LRM 7.5, 7.10)
+	case *AssocArray:
+		if _, isClass := Resolve(t.Index).(*Class); isClass {
+			return Const{}, 0, false
+		}
+		return Const{Kind: ConstAssoc}, 1, true // empty (LRM 7.8)
 	case *UnpackedArray:
 		size := t.Range.Size()
 		if size < 1 || size > budget {
@@ -284,7 +289,7 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 }
 
 func (it *interp) truthy(sc *Scope, e ast.Expr) (bool, bool) {
-	c, ok := it.evalIn(sc, e, nil)
+	c, ok := it.rhsValue(sc, e, nil)
 	if !ok {
 		return false, false
 	}
@@ -372,7 +377,7 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 		return flowNext, true
 	case *ast.Return:
 		if s.Value != nil {
-			c, ok := it.evalIn(sc, s.Value, it.retType)
+			c, ok := it.rhsValue(sc, s.Value, it.retType)
 			if !ok {
 				return flowNext, false
 			}
@@ -453,14 +458,21 @@ func (it *interp) exprStmt(sc *Scope, s *ast.ExprStmt) bool {
 		if id, ok := x.Func.(*ast.Ident); ok && len(id.Name) > 0 && id.Name[0] == '$' {
 			return true // system tasks like $display do not affect the value
 		}
-		if m, ok := x.Func.(*ast.MemberSelect); ok && mutating[m.Member] {
-			_, ok := it.mutate(sc, x)
+		if m, ok := x.Func.(*ast.MemberSelect); ok && (mutating[m.Member] || keyWalks[m.Member]) {
+			_, ok := it.rhsValue(sc, x, nil)
 			return ok
 		}
 		_, ok := it.evalIn(sc, x, nil)
 		return ok
 	case *ast.Paren:
 		return it.exprStmt(sc, &ast.ExprStmt{X: x.X})
+	case *ast.Cast:
+		// void'(f(x)) runs a call and drops its value (LRM 6.24.1).
+		if te, ok := x.Type.(*ast.TypeExpr); ok && te.Type.Name == "void" {
+			if call, isCall := unparen(x.X).(*ast.Call); isCall {
+				return it.exprStmt(sc, &ast.ExprStmt{X: call})
+			}
+		}
 	}
 	return it.fail(s, "this expression statement cannot appear in a constant function")
 }
@@ -554,6 +566,8 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 				return it.dynIndex(sc, e, l, t.Elem, -2)
 			case *Queue:
 				return it.dynIndex(sc, e, l, t.Elem, t.Bound)
+			case *AssocArray:
+				return it.assocIndex(sc, e, l, t)
 			}
 		}
 		idx, ok := it.index(sc, e.Index)
@@ -690,7 +704,7 @@ func (it *interp) dynIndex(sc *Scope, e *ast.Index, l *lval, elem Type, bound in
 func (it *interp) valueAt(l *lval) (Const, bool) {
 	v := it.load(l)
 	for _, p := range l.path {
-		if v.Kind != ConstArray || p >= len(v.Elems) {
+		if (v.Kind != ConstArray && v.Kind != ConstAssoc) || p >= len(v.Elems) {
 			return Const{}, false
 		}
 		v = v.Elems[p]
@@ -819,21 +833,7 @@ func (it *interp) assign(sc *Scope, at ast.Node, lhs, rhs ast.Expr, op string) b
 	if l.packed {
 		target = l.bitT
 	}
-	var val Const
-	switch r := unparen(rhs).(type) {
-	case *ast.NewArray:
-		val, ok = it.newArray(sc, r, target)
-	case *ast.Call:
-		if m, isMethod := r.Func.(*ast.MemberSelect); isMethod && (m.Member == "pop_front" || m.Member == "pop_back") {
-			if val, ok = it.mutate(sc, r); ok {
-				val = it.b.conv(val, target)
-			}
-			break
-		}
-		val, ok = it.evalIn(sc, rhs, target)
-	default:
-		val, ok = it.evalIn(sc, rhs, target)
-	}
+	val, ok := it.rhsValue(sc, rhs, target)
 	if !ok {
 		return false
 	}
@@ -918,7 +918,7 @@ func (it *interp) setPath(root Const, path []int, leaf func(Const) (Const, bool)
 	if len(path) == 0 {
 		return leaf(root)
 	}
-	if root.Kind != ConstArray || path[0] >= len(root.Elems) {
+	if (root.Kind != ConstArray && root.Kind != ConstAssoc) || path[0] >= len(root.Elems) {
 		return root, true // a shape the type did not promise: nothing to write
 	}
 	child, ok := it.setPath(root.Elems[path[0]], path[1:], leaf, copied)
@@ -937,7 +937,7 @@ func (it *interp) setPath(root Const, path []int, leaf func(Const) (Const, bool)
 		it.owned = map[*Const]bool{}
 	}
 	it.owned[&elems[0]] = true
-	return Const{Kind: ConstArray, Elems: elems}, true
+	return Const{Kind: root.Kind, Keys: root.Keys, Elems: elems}, true
 }
 
 // disown gives up ownership of the slices in v, which is about to be stored
@@ -945,7 +945,7 @@ func (it *interp) setPath(root Const, path []int, leaf func(Const) (Const, bool)
 // copy copies again. Only owned slices are visited (an owned slice is only
 // ever reached through owned ones), so this is cheap.
 func (it *interp) disown(v Const) {
-	if v.Kind != ConstArray || len(v.Elems) == 0 || !it.owned[&v.Elems[0]] {
+	if (v.Kind != ConstArray && v.Kind != ConstAssoc) || len(v.Elems) == 0 || !it.owned[&v.Elems[0]] {
 		return
 	}
 	delete(it.owned, &v.Elems[0])
@@ -1052,6 +1052,8 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 		}
 	case *Queue:
 		elem, bound, isQueue = t.Elem, t.Bound, true
+	case *AssocArray:
+		return it.assocDelete(sc, call, l, t)
 	default:
 		return Const{}, it.fail(call, "cannot call %s on %s in a constant function", m.Member, l.leafT)
 	}
@@ -1206,6 +1208,25 @@ func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
 		case *UnpackedArray:
 			elem = t.Elem
 			idx = rangeIndices(t.Range)
+		case *AssocArray:
+			// Keys in index order; the loop variable takes each key.
+			var sym *Symbol
+			if s.Vars[dim] != "" {
+				sym, _ = inner.Own(s.Vars[dim])
+			}
+			for pos, k := range v.Keys {
+				if sym != nil {
+					it.vars[sym] = it.b.conv(k, it.b.typeOfSymbol(sym))
+				}
+				fl, ok := walk(dim+1, t.Elem, v.Elems[pos])
+				if !ok || fl == flowReturn {
+					return fl, ok
+				}
+				if fl == flowBreak {
+					return flowBreak, true
+				}
+			}
+			return flowNext, true
 		case *DynamicArray, *Queue:
 			if _, isQ := t.(*Queue); isQ {
 				elem = t.(*Queue).Elem
@@ -1271,4 +1292,169 @@ func rangeIndices(r Range) []int64 {
 			return out
 		}
 	}
+}
+
+// keyWalks names the associative array methods that step a key variable
+// through the keys (LRM 7.9.4 to 7.9.7).
+var keyWalks = map[string]bool{"first": true, "last": true, "next": true, "prev": true}
+
+// rhsValue evaluates an expression whose value a statement uses: the right
+// side of an assignment, a condition or a call made as a statement. Besides
+// ordinary expressions it runs the ones with an effect on the function's
+// variables, which only make sense whole: new[], pop_front and pop_back,
+// and first, last, next and prev.
+func (it *interp) rhsValue(sc *Scope, e ast.Expr, target Type) (Const, bool) {
+	var val Const
+	var ok bool
+	switch r := unparen(e).(type) {
+	case *ast.NewArray:
+		return it.newArray(sc, r, target)
+	case *ast.Call:
+		m, isMethod := r.Func.(*ast.MemberSelect)
+		switch {
+		case isMethod && mutating[m.Member]:
+			val, ok = it.mutate(sc, r)
+		case isMethod && keyWalks[m.Member]:
+			val, ok = it.keyWalk(sc, r)
+		default:
+			return it.evalIn(sc, e, target)
+		}
+		if ok && target != nil {
+			val = it.b.conv(val, target)
+		}
+		return val, ok
+	}
+	return it.evalIn(sc, e, target)
+}
+
+// assocIndex selects m[k] of an associative array as an assignment target.
+// A key that is not there yet is added with the element's default, so that
+// a member or element of it can be assigned too (LRM 7.8.6, 7.9). A key with
+// an x or z bit makes the store one that is ignored.
+func (it *interp) assocIndex(sc *Scope, e *ast.Index, l *lval, aa *AssocArray) (*lval, bool) {
+	kc, ok := it.evalIn(sc, e.Index, aa.Index)
+	if !ok {
+		return nil, false
+	}
+	key, valid := it.b.assocKey(kc, aa)
+	l.leafT = aa.Elem
+	if !valid || l.skip {
+		l.skip = true
+		return l, true
+	}
+	cur, _ := it.valueAt(l)
+	pos, found := assocFind(cur, key)
+	if !found {
+		d, ok := defaultValue(aa.Elem)
+		if !ok {
+			return nil, it.fail(e, "%s cannot be held in a constant function", aa.Elem)
+		}
+		mapL := *l
+		if !it.update(e, &mapL, func(m Const) (Const, bool) {
+			if m.Kind != ConstAssoc {
+				m = Const{Kind: ConstAssoc}
+			}
+			return assocInsert(m, key, d), true
+		}) {
+			return nil, false
+		}
+	}
+	l.path = append(l.path, pos)
+	return l, true
+}
+
+// assocDelete runs m.delete() and m.delete(k) (LRM 7.9.2).
+func (it *interp) assocDelete(sc *Scope, call *ast.Call, l *lval, aa *AssocArray) (Const, bool) {
+	m := call.Func.(*ast.MemberSelect)
+	if m.Member != "delete" {
+		return Const{}, it.fail(call, "an associative array has no method %s that changes it (LRM 7.9)", m.Member)
+	}
+	if len(call.Args) > 1 {
+		return Const{}, it.fail(call, "delete takes at most one key")
+	}
+	var key Const
+	valid := true
+	if len(call.Args) == 1 {
+		kc, ok := it.evalIn(sc, call.Args[0], aa.Index)
+		if !ok {
+			return Const{}, false
+		}
+		key, valid = it.b.assocKey(kc, aa)
+	}
+	if l.skip || !valid {
+		return Const{}, true
+	}
+	return Const{}, it.update(call, l, func(cur Const) (Const, bool) {
+		if len(call.Args) == 0 || cur.Kind != ConstAssoc {
+			return Const{Kind: ConstAssoc}, true
+		}
+		return assocDelete(cur, key), true
+	})
+}
+
+// keyWalk runs first(k), last(k), next(k) or prev(k) on an associative
+// array: it sets the variable k to the key found and returns 1, or returns 0
+// and leaves k as it was (LRM 7.9.4 to 7.9.7).
+func (it *interp) keyWalk(sc *Scope, call *ast.Call) (Const, bool) {
+	m := call.Func.(*ast.MemberSelect)
+	ret := func(r int64) Const { return intConst(svint.FromInt64(32, r).AsSigned()) }
+	be := it.bound(sc, m.X, nil)
+	if be == nil {
+		return Const{}, false
+	}
+	aa, isAssoc := Resolve(be.Type()).(*AssocArray)
+	if !isAssoc {
+		return Const{}, it.fail(call, "%s needs an associative array", m.Member)
+	}
+	if len(call.Args) != 1 {
+		return Const{}, it.fail(call, "%s takes one key variable", m.Member)
+	}
+	arr, ok := it.evalIn(sc, m.X, nil)
+	if !ok {
+		return Const{}, false
+	}
+	kl, ok := it.lvalue(sc, call.Args[0])
+	if !ok {
+		return Const{}, false
+	}
+	if len(arr.Keys) == 0 {
+		return ret(0), true
+	}
+	pos := -1
+	switch m.Member {
+	case "first":
+		pos = 0
+	case "last":
+		pos = len(arr.Keys) - 1
+	default:
+		cur, ok := it.evalIn(sc, call.Args[0], nil)
+		if !ok {
+			return Const{}, false
+		}
+		key, valid := it.b.assocKey(cur, aa)
+		if !valid {
+			return ret(0), true
+		}
+		i, found := assocFind(arr, key)
+		if m.Member == "next" {
+			if found {
+				i++
+			}
+			if i < len(arr.Keys) {
+				pos = i
+			}
+		} else if i > 0 {
+			pos = i - 1
+		}
+	}
+	if pos < 0 {
+		return ret(0), true
+	}
+	if kl.skip {
+		return ret(1), true
+	}
+	if !it.storeAt(call, kl, arr.Keys[pos]) {
+		return Const{}, false
+	}
+	return ret(1), true
 }

@@ -918,6 +918,27 @@ func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
 	return p
 }
 
+// bindAssocPattern binds "'{k: v, ...}" for an associative array (LRM
+// 10.9.2): each key against the index type, each value against the element
+// type. Anything else ("default:", positional items, a "[*]" array) is left
+// unmodelled, as before.
+func (b *binder) bindAssocPattern(aa *AssocArray, p *ast.AssignPattern, n *BAssignPattern) BoundExpr {
+	if aa.Index == nil {
+		return n
+	}
+	for _, it := range p.Items {
+		pi, ok := it.(*ast.PatternItem)
+		if !ok || pi.IsDefault || pi.Key == nil {
+			return n
+		}
+		n.Keys = append(n.Keys, b.bindAssign(aa.Index, pi.Key))
+		n.Items = append(n.Items, b.bindAssign(aa.Elem, pi.Value))
+		n.ElemTypes = append(n.ElemTypes, aa.Elem)
+	}
+	n.typ = aa
+	return n
+}
+
 // bindPattern binds an assignment pattern against the type it is assigned to
 // (LRM 10.9.1): the items of an unpacked array or the members of an unpacked
 // struct, matched up by position, by member name or by "default".
@@ -927,6 +948,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		t = Resolve(b.typeFromName(p.Type))
 	}
 	n := &BAssignPattern{exprInfo: exprInfo{Invalid, p}}
+	if aa, ok := t.(*AssocArray); ok {
+		return b.bindAssocPattern(aa, p, n)
+	}
 	fail := func(format string, args ...any) BoundExpr {
 		if !IsInvalid(t) {
 			b.errorf(diag.CodeIncompatibleTypes, p.Pos(), format, args...)

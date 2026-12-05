@@ -183,6 +183,9 @@ type BAssignPattern struct {
 	// ElemTypes is the type each item is converted to, as an assignment to the
 	// element or member does.
 	ElemTypes []Type
+	// Keys are the keys of an associative array pattern, one per item
+	// (LRM 10.9.2); nil for any other pattern.
+	Keys []BoundExpr
 }
 
 // BBad stands for an expression that could not be bound, or that this layer
