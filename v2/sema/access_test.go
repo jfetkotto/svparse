@@ -233,3 +233,17 @@ endmodule`
 		t.Errorf("got %q, want only the nosuch error", got)
 	}
 }
+
+// TestShadowedDefinitionBodyUnchecked reports a module defined twice once,
+// and does not check the second body against the first's names.
+func TestShadowedDefinitionBodyUnchecked(t *testing.T) {
+	c := NewCompilation(Options{})
+	c.AddFile(parseFile(t, "t.sv", `
+module a #(parameter int W = 1) (input logic [W-1:0] x); endmodule
+module a #(parameter int N = 2) (input logic [N-1:0] y); assign y = N; initial y = 0; endmodule`))
+	m := c.Model()
+	got := append(append(c.Diagnostics(), m.CheckNames()...), m.CheckStatements()...)
+	if len(got) != 1 || got[0].Code != diag.CodeDuplicateDefinition {
+		t.Errorf("got %v, want only the duplicate definition", got)
+	}
+}
