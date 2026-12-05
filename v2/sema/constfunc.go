@@ -29,12 +29,13 @@ const (
 // interp runs one call of a constant function (LRM 13.4.3): a small statement
 // interpreter over the function's body. It supports blocking assignments to
 // the function's own variables, which may be integral, real, string, unpacked
-// structs and fixed-size unpacked arrays (LRM 7.2, 7.4): whole, a member, an
-// element, or a bit or part of a packed value, to any depth. It runs if, case,
-// loops, return, break, continue and calls of other constant functions.
-// Anything that depends on the simulation state (delays, events, nonblocking
-// assignments, non-local variables) or a type it cannot hold (unions, dynamic
-// arrays, queues, associative arrays, classes) makes the call not constant.
+// structs and untagged unions, and unpacked arrays of every kind (LRM 7.2 to
+// 7.10): whole, a member, an element, or a bit or part of a packed value, to
+// any depth. It runs if, case, loops, foreach, return, break, continue, the
+// array methods and calls of other constant functions. Anything that depends
+// on the simulation state (delays, events, nonblocking assignments,
+// non-local variables) or a type it cannot hold (tagged unions, classes,
+// chandles, events) makes the call not constant.
 type interp struct {
 	b       *binder
 	fn      *ast.Function
@@ -169,11 +170,21 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 		}
 		return intConst(svint.New(w, signed)), 1, true
 	}
+	var members []Member
 	switch t := t.(type) {
 	case *Struct:
-		out := Const{Kind: ConstArray, Elems: make([]Const, len(t.Members))}
+		members = t.Members
+	case *Union:
+		if t.Packed || t.Tagged {
+			return Const{}, 0, false // a packed one is integral, above
+		}
+		members = t.Members
+	}
+	switch t := t.(type) {
+	case *Struct, *Union:
+		out := Const{Kind: ConstArray, Elems: make([]Const, len(members))}
 		used := 0
-		for i, m := range t.Members {
+		for i, m := range members {
 			c, n, ok := defaultLeaves(m.Type, budget-used, depth+1)
 			if !ok {
 				return Const{}, 0, false
@@ -534,6 +545,14 @@ type lval struct {
 	// grow is set for "q[q.size()] = v" (or "q[$+1]"), which appends to a
 	// queue (LRM 7.10.1): path then ends at the queue.
 	grow bool
+	// unions lists the unpacked unions the path goes through, by the length
+	// of the path at each, so a store can bring the other members in line.
+	unions []unionStep
+}
+
+type unionStep struct {
+	at int
+	u  *Union
 }
 
 func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
@@ -636,8 +655,20 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			return nil, it.fail(e, "cannot select into a queue element that does not exist yet")
 		}
 		if !l.packed {
-			if st, isStruct := Resolve(l.leafT).(*Struct); isStruct && !st.Packed {
-				for i, m := range st.Members {
+			var members []Member
+			switch t := Resolve(l.leafT).(type) {
+			case *Struct:
+				if !t.Packed {
+					members = t.Members
+				}
+			case *Union:
+				if !t.Packed && !t.Tagged {
+					members = t.Members
+					l.unions = append(l.unions, unionStep{len(l.path), t})
+				}
+			}
+			if members != nil {
+				for i, m := range members {
 					if m.Name == e.Member {
 						l.path = append(l.path, i)
 						l.leafT = m.Type
@@ -882,13 +913,54 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 			return Const{Kind: ConstArray, Elems: append(elems, v)}, true
 		})
 	}
-	return it.update(at, l, func(cur Const) (Const, bool) {
+	if !it.update(at, l, func(cur Const) (Const, bool) {
 		v, ok := leaf(cur)
 		if ok {
 			it.disown(v) // the stored value may be shared with its source
 		}
 		return v, ok
-	})
+	}) {
+		return false
+	}
+	// The members of an unpacked union share their storage: after a store
+	// into one, the innermost union first, the others follow it.
+	for i := len(l.unions) - 1; i >= 0; i-- {
+		st := l.unions[i]
+		ul := &lval{sym: l.sym, isReturn: l.isReturn, path: l.path[:st.at:st.at]}
+		written := l.path[st.at]
+		if !it.update(at, ul, func(u Const) (Const, bool) {
+			return it.syncUnion(u, st.u, written), true
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+// syncUnion brings the members of an unpacked union value in line with
+// member w, just written. A member that is integral, like w, takes w's bits
+// from the least significant end, as the members of a packed union share
+// them (LRM 7.3.1); any other member reads as its default. Reading a member
+// other than the one last written is only partly defined by the LRM (7.3),
+// so this is one reasonable choice, not the only one.
+func (it *interp) syncUnion(u Const, t *Union, w int) Const {
+	if u.Kind != ConstArray || w >= len(u.Elems) || len(u.Elems) != len(t.Members) {
+		return u
+	}
+	src := u.Elems[w]
+	elems := make([]Const, len(u.Elems))
+	for i, m := range t.Members {
+		switch {
+		case i == w:
+			elems[i] = src
+		case src.Kind == ConstInt && IsIntegral(m.Type) && IsIntegral(t.Members[w].Type):
+			bits := withSign(src.Int, false)
+			elems[i] = it.b.conv(intConst(bits), m.Type)
+		default:
+			elems[i], _ = defaultValue(m.Type)
+		}
+	}
+	return Const{Kind: ConstArray, Elems: elems}
 }
 
 // update replaces the value at l's path with f of it.

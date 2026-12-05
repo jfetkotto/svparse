@@ -722,6 +722,8 @@ func isUnpackedAggregate(t Type) bool {
 	switch t := Resolve(t).(type) {
 	case *Struct:
 		return !t.Packed
+	case *Union:
+		return !t.Packed && !t.Tagged
 	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
 		return true
 	}
@@ -755,6 +757,11 @@ func (b *binder) convAggregate(c Const, t Type, depth int) Const {
 	switch rt := Resolve(t).(type) {
 	case *Struct:
 		if rt.Packed {
+			return c
+		}
+		n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }
+	case *Union:
+		if rt.Packed || rt.Tagged {
 			return c
 		}
 		n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }

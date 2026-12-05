@@ -17,7 +17,7 @@ module top;
   typedef struct { int n; int w; e_t arr [3]; logic [7:0] vec; int grid [2][3]; mid_t a; } cfg_t;
   typedef struct packed { logic [3:0] hi; logic [3:0] f; } pk_t;
   typedef e_t list_t [3];
-  typedef union { int a; bit [31:0] b; } u_t;
+  typedef union tagged { int a; bit [31:0] b; } u_t;
 
   localparam e_t SRC [3] = '{'{a:0, b:10}, '{a:2, b:20}, '{a:1, b:30}};
   localparam pk_t PK = 8'h25;
