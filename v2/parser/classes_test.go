@@ -513,3 +513,23 @@ func TestClassLocalTaskAccess(t *testing.T) {
 		t.Fatalf("unexpected member: %+v", cls.Body[0])
 	}
 }
+
+// TestPureVirtualWithQualifiers parses "pure virtual" followed by class item
+// qualifiers (LRM 8.21), as UVM writes "pure virtual protected function".
+func TestPureVirtualWithQualifiers(t *testing.T) {
+	cls := classDecl(t, "virtual class c;\npure virtual protected function void f();\npure virtual static local task t();\nint after;\nendclass")
+	if len(cls.Body) != 3 {
+		t.Fatalf("expected 3 members, got %+v", cls.Body)
+	}
+	fn, ok := cls.Body[0].(*ast.Function)
+	if !ok || fn.Name != "f" || !fn.Pure || !fn.Virtual || !fn.Prototype || fn.Access != "protected" {
+		t.Fatalf("unexpected function: %+v", cls.Body[0])
+	}
+	tk, ok := cls.Body[1].(*ast.Task)
+	if !ok || tk.Name != "t" || !tk.Pure || !tk.Prototype || !tk.Static || tk.Access != "local" {
+		t.Fatalf("unexpected task: %+v", cls.Body[1])
+	}
+	if v, ok := cls.Body[2].(*ast.Variable); !ok || v.Name != "after" {
+		t.Fatalf("unexpected member after the prototypes: %+v", cls.Body[2])
+	}
+}

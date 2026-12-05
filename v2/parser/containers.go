@@ -197,20 +197,32 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// "pure virtual function/task ...;" -- an abstract class method,
 		// grammatically a prototype (no possible body) the same way extern
 		// and a DPI import are, just spelled differently.
+		// Qualifiers may follow: "pure virtual protected function ..." (LRM
+		// 8.21: pure virtual { class_item_qualifier } method_prototype).
 		if p.peekAt(1).Text != "virtual" {
 			return nil, false
 		}
-		switch p.peekAt(2).Text {
-		case "function":
-			p.advance() // "pure"
-			p.advance() // "virtual"
-			return oneDecl(markPure(p.parseFunction(true)))
-		case "task":
-			p.advance()
-			p.advance()
-			return oneDecl(markPure(p.parseTask(true)))
+		quals := map[string]bool{"pure": true, "virtual": true}
+		n := 2
+		for q := p.peekAt(n).Text; q == "static" || q == "protected" || q == "local"; q = p.peekAt(n).Text {
+			quals[q] = true
+			n++
 		}
-		return nil, false
+		var parse func(bool) (ast.Decl, bool)
+		switch p.peekAt(n).Text {
+		case "function":
+			parse = p.parseFunction
+		case "task":
+			parse = p.parseTask
+		default:
+			return nil, false
+		}
+		for range n {
+			p.advance()
+		}
+		d, ok := markPure(parse(true))
+		setMethodQuals(quals, d)
+		return oneDecl(d, ok)
 	case "package":
 		return oneDecl(p.parsePackage())
 	case "typedef":
