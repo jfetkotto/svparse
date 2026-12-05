@@ -162,3 +162,14 @@ func TestDefineBodyAfterBlockComment(t *testing.T) {
 	}
 	assertTexts(t, toks, "logic", "[", "3", ":", "0", "]", "x", ";")
 }
+
+// TestPasteMacroUseBetweenPunctuation pastes an argument that is a macro use
+// between punctuation, as black-parrot's instruction macros do: the use is
+// still expanded.
+func TestPasteMacroUseBetweenPunctuation(t *testing.T) {
+	toks, errs := pp(t, "`define OPC 7\n`define it(op, f3) {f3,``op``}\n`it(`OPC, 1)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "{", "1", ",", "7", "}")
+}

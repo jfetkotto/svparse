@@ -326,6 +326,13 @@ func mergeTokenPaste(toks []Token) []Token {
 				}
 				merged = append(merged, pasted)
 			} else {
+				// A macro use pasted to punctuation (",``op``}" with op a
+				// "`NAME") stays a macro use: relex it with its backtick.
+				if haveLeft && toks[idx-1].Kind == token.KindDirective {
+					pasted.Text = "`" + pasted.Text
+				} else if haveRight && toks[idx+1].Kind == token.KindDirective {
+					pasted.Text = leftText + "`" + rightText
+				}
 				merged = append(merged, relexPasted(pasted)...)
 			}
 		}
