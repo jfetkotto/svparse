@@ -445,6 +445,9 @@ func typeString(t Type) string {
 	if t.PackageQualifier != "" {
 		name = t.PackageQualifier + overridesText(t.QualifierOverrides) + "::" + name
 	}
+	if t.InterfacePort != "" {
+		name = t.InterfacePort + "." + name
+	}
 	if t.Modport != "" {
 		name += "." + t.Modport
 	}

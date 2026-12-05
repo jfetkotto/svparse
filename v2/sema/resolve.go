@@ -165,6 +165,9 @@ func (b *binder) resolveType(t *ast.Type) Type {
 }
 
 func (b *binder) resolveBase(t *ast.Type) Type {
+	if t.InterfacePort != "" {
+		return b.interfacePortType(t)
+	}
 	switch t.Name {
 	case "":
 		// An implicit type, "[7:0] x" or "signed x": logic.
@@ -524,6 +527,36 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	p := &TypeParam{Name: sym.Name}
 	tc.byNode[sym.Decl] = p
 	return p
+}
+
+// interfacePortType resolves "port.type_t", a type declared in the interface
+// an interface port connects to (LRM 25.10). It is that interface's type with
+// the interface's default parameter values.
+func (b *binder) interfacePortType(t *ast.Type) Type {
+	port := b.scope.Lookup(t.InterfacePort).Symbol
+	if port == nil {
+		b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not declared", t.InterfacePort)
+		return Invalid
+	}
+	vi, ok := Resolve(b.typeOfSymbol(port)).(*VirtualInterface)
+	if !ok || port.Kind != SymPort {
+		b.errorf(diag.CodeInvalidType, t.Pos(), "%q is not an interface port", t.InterfacePort)
+		return Invalid
+	}
+	def, ok := b.m.comp.Lookup(vi.Interface)
+	if !ok {
+		return Invalid // the unknown interface is reported where the port is declared
+	}
+	ds, ok := b.m.DefinitionScope(def)
+	if !ok {
+		return Invalid
+	}
+	sym, ok := ds.Own(t.Name)
+	if !ok || sym.Kind != SymTypedef {
+		b.errorf(diag.CodeUndeclared, t.Pos(), "interface %s has no type %q", vi.Interface, t.Name)
+		return Invalid
+	}
+	return b.typedefType(sym)
 }
 
 // varType resolves a declaration's type together with its unpacked dimensions.

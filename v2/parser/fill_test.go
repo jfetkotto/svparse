@@ -439,3 +439,20 @@ endmodule`)
 		t.Errorf("got %d values: %q", len(got), got)
 	}
 }
+
+// TestTypedefFromInterfacePort parses "typedef port.type_t name;" (LRM
+// 25.10), as tnoc's interfaces take types from a types interface port.
+func TestTypedefFromInterfacePort(t *testing.T) {
+	f, errs := parseDecls(t, "interface dec_if (types_if types); typedef types.id_t id_t; id_t id; endinterface")
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	td, ok := find[*ast.Typedef](f)
+	if !ok {
+		t.Fatal("no typedef")
+	}
+	alias, ok := td.Underlying.(*ast.TypeAlias)
+	if !ok || td.Name != "id_t" || alias.Type.InterfacePort != "types" || alias.Type.Name != "id_t" {
+		t.Fatalf("got %s", ast.Dump(td))
+	}
+}
