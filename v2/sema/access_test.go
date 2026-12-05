@@ -121,3 +121,27 @@ endclass`
 		t.Errorf("got %q, want only the nopkg::x error", got)
 	}
 }
+
+// TestOutOfBlockMethodOfOpenClass says nothing about names in an out-of-block
+// method of a class whose ancestry reaches a type parameter, as for the class
+// body itself; a closed class's methods are still checked.
+func TestOutOfBlockMethodOfOpenClass(t *testing.T) {
+	src := `
+class base; function string get_full_name(); return ""; endfunction endclass
+class seq #(type BASE = base) extends BASE; endclass
+class front extends seq #(base);
+  extern function void f();
+  extern task t();
+endclass
+function void front::f(); $display(get_full_name()); endfunction
+task front::t(); inherited_task(); endtask
+class plain; extern function void g(); endclass
+function void plain::g(); $display(nosuch); endfunction`
+	var got []string
+	for _, d := range checkNames(t, src) {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "nosuch") {
+		t.Errorf("got %q, want only the nosuch error", got)
+	}
+}

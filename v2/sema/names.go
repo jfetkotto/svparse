@@ -212,12 +212,23 @@ type nameWalker struct {
 	c       *nameChecker
 	scope   *Scope
 	collect bool
+	// opened is set on the walker openMethod walks a method with, so the
+	// method is not checked again.
+	opened bool
 }
 
 func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	switch n := n.(type) {
 	case nil:
 		return nil
+	case *ast.Function:
+		if v := w.openMethod(n, n.Scope); v != nil {
+			return v
+		}
+	case *ast.Task:
+		if v := w.openMethod(n, n.Scope); v != nil {
+			return v
+		}
 	case *ast.GenerateFor:
 		// The loop header sees the loop's own genvar, which lives in the body's
 		// scope (LRM 27.4).
@@ -484,6 +495,29 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 		}
 	}
 }
+
+// openMethod walks an out-of-block method of a class whose base cannot be
+// found as the class itself is walked: saying nothing about the names in it,
+// which may be inherited. It returns nil for any other method, which the
+// caller walks as usual.
+func (w *nameWalker) openMethod(n ast.Node, class string) ast.Visitor {
+	if class == "" || w.collect || w.opened {
+		return nil
+	}
+	csym := w.c.m.classOf(w.scope.Lookup(class).Symbol, 0)
+	if csym == nil || csym.Child == nil || !w.c.m.hasOpenBase(csym.Child) {
+		return nil
+	}
+	w.c.suppress++
+	ast.Walk(&nameWalker{c: w.c, scope: w.scope, opened: true}, n)
+	w.c.suppress--
+	return skipChildren{}
+}
+
+// skipChildren is a visitor that visits nothing, for a node already walked.
+type skipChildren struct{}
+
+func (skipChildren) Visit(ast.Node) ast.Visitor { return nil }
 
 // hasOpenBase reports whether the class that cs opens, or one of its base
 // classes, extends something that does not resolve to a class declaration.
