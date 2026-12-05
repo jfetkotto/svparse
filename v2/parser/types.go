@@ -31,6 +31,14 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	// aggregate body can report some; the implicit-type reading will not
 	// re-parse it).
 	p.pos, p.errs = save, p.errs[:saveErrs]
+	if s := p.peek().Text; (s == "signed" || s == "unsigned") && p.peekAt(1).Kind == token.KindIdent {
+		// "function unsigned f(...)": an implicit type that is only a signing
+		// (LRM A.2.2.1 implicit_data_type), whose name the greedy parse took
+		// for a type name.
+		t := ast.Type{Position: namePosition(p.peek())}
+		t.Signed, t.Unsigned = p.consumeSignedUnsigned()
+		return t, p.advance(), true
+	}
 	nameTok, ok := p.expectIdent()
 	return ast.Type{}, nameTok, ok
 }
