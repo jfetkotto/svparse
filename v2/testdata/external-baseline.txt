@@ -1,0 +1,6 @@
+# Baseline for internal/conformance's TestExternalCorpus, the opt-in run over a
+# full sv-tests checkout (fetch-external.sh): the chapter and generic tests with
+# the UVM library, and the generated core and template tests. Paths are under
+# the checkout's tests directory. The format and the rules are those of
+# conformance-baseline.txt: every entry needs a real reason, and a removed entry
+# means a fix landed. Never regenerate it wholesale.
