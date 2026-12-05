@@ -188,7 +188,7 @@ func TestConstantFunctionErrors(t *testing.T) {
   function int with_delay(); #5; return 1; endfunction
   function int nonblocking(); int x; x <= 1; return x; endfunction
   function int forever_loop(); forever ; return 0; endfunction
-  function int local_array(); chandle a; return 0; endfunction
+  function int local_array(); event a; return 0; endfunction
   function int recurse(int n); return recurse(n + 1); endfunction
   function int too_many(int a); return a; endfunction
   function int fork_join(); fork join return 1; endfunction

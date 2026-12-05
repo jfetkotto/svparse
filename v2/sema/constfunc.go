@@ -163,6 +163,8 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 		return realConst(0), 1, true
 	case t == String:
 		return strConst(""), 1, true
+	case t == Chandle:
+		return Const{Kind: ConstNull}, 1, true // null until DPI gives it a value (LRM 6.14)
 	case IsIntegral(t):
 		w, signed := widthOf(t), IsSigned(t)
 		if IsFourState(t) {

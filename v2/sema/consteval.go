@@ -27,6 +27,9 @@ const (
 	// ConstAssoc is an associative array value (LRM 7.8): Keys, in index
 	// order, and Elems, the value for each key.
 	ConstAssoc
+	// ConstNull is the null literal, and the only value a chandle holds at
+	// compile time (LRM 6.14).
+	ConstNull
 )
 
 // Const is the value of a constant expression (LRM 11.2.1): an integral value
@@ -298,7 +301,7 @@ func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
 		}
 		return Const{Kind: ConstUnbounded}, true
 	}
-	return b.notConst(n.src, "null is not a constant value")
+	return Const{Kind: ConstNull}, true
 }
 
 func (b *binder) evalName(n *BName) (Const, bool) {
@@ -393,7 +396,7 @@ func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
 // own signedness, rounding a real to an integer, turning an integer into a
 // real, or reading a string as its bytes (LRM 11.8.2, 6.12.2).
 func (b *binder) conv(c Const, t Type) Const {
-	if c.Kind == ConstUnbounded {
+	if c.Kind == ConstUnbounded || c.Kind == ConstNull {
 		return c
 	}
 	if c.Kind == ConstArray || isUnpackedAggregate(t) {
@@ -451,12 +454,34 @@ func twoState(v svint.Value) svint.Value {
 // operand rejects values an operator cannot use: "$" and aggregates.
 func (b *binder) operand(at ast.Expr, cs ...Const) bool {
 	for _, c := range cs {
-		if c.Kind == ConstUnbounded || c.Kind == ConstArray {
+		switch c.Kind {
+		case ConstUnbounded, ConstArray, ConstAssoc:
 			b.notConst(at, "an unbounded value or aggregate cannot be an operand here")
+			return false
+		case ConstNull:
+			b.notConst(at, "a chandle or null can only be compared for equality here")
 			return false
 		}
 	}
 	return true
+}
+
+// handleCompare evaluates ==, !=, === and !== when an operand is a handle:
+// null, the only value a chandle holds at compile time (LRM 6.14, 11.4.5).
+func handleCompare(op string, x, y Const) (Const, bool) {
+	if x.Kind != ConstNull && y.Kind != ConstNull {
+		return Const{}, false
+	}
+	switch op {
+	case "==", "===", "!=", "!==":
+	default:
+		return Const{}, false
+	}
+	same := x.Kind == y.Kind
+	if op == "!=" || op == "!==" {
+		same = !same
+	}
+	return intConst(svint.FromBool(same)), true
 }
 
 func (b *binder) evalUnary(n *BUnary) (Const, bool) {
@@ -522,6 +547,11 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 		}
 	}
 	y, ok := b.eval(n.Y)
+	if ok {
+		if c, isHandle := handleCompare(n.Op, x, y); isHandle {
+			return c, true
+		}
+	}
 	if !ok || !b.operand(n.src, x, y) {
 		return Const{}, false
 	}
@@ -587,6 +617,8 @@ func (b *binder) evalRealArith(n *BBinary, x, y Const) (Const, bool) {
 
 func truth(c Const) svint.Value {
 	switch c.Kind {
+	case ConstNull:
+		return svint.FromBool(false) // a null handle is false (LRM 12.4)
 	case ConstReal:
 		return svint.FromBool(c.Real != 0)
 	case ConstString:
@@ -660,7 +692,7 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 
 func (b *binder) evalCond(n *BCond) (Const, bool) {
 	c, ok := b.eval(n.Cond)
-	if !ok || !b.operand(n.src, c) {
+	if !ok || (c.Kind != ConstNull && !b.operand(n.src, c)) {
 		return Const{}, false
 	}
 	switch svint.Truth(truth(c)) {
