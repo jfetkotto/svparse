@@ -226,7 +226,7 @@ func (p *parser) parseConstraintForeach(start int) ast.ConstraintItem {
 		n.Body = p.parseConstraintSet()
 		return finishItem(p, start, n)
 	}
-	n.Array = p.parseHierName(p.pos)
+	n.Array = p.foreachArray()
 	if p.expectKind(token.KindLBrack, "'[' before the loop variables") {
 		for {
 			if tok := p.peek(); tok.Kind == token.KindIdent {

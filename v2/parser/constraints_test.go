@@ -38,6 +38,7 @@ var constraintGolden = []struct{ src, want string }{
 	{"a <-> b;", "(constraint-expr (<-> a b))"},
 	{"if (m) x > 0; else if (n) { x < 0; } else x == 0;", "(constraint-if m\n  (constraint-expr (> x 0))\n  (constraint-if n\n    (constraint-set\n      (constraint-expr (< x 0)))\n    (constraint-expr (== x 0))))"},
 	{"foreach (arr[i, j]) arr[i][j] > 0;", "(constraint-foreach arr [i,j]\n  (constraint-expr (> (index (index arr i) j) 0)))"},
+	{"foreach (this.arr[i]) arr[i] > 0;", "(constraint-foreach (. this arr) [i]\n  (constraint-expr (> (index arr i) 0)))"},
 	{"foreach (arr[,j]) { arr[j] != 0; }", "(constraint-foreach arr [,j]\n  (constraint-set\n    (constraint-expr (!= (index arr j) 0))))"},
 	{"solve a, b before c;", "(solve [a b] before [c])"},
 	{"disable soft x;", "(disable-soft x)"},
