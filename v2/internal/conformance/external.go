@@ -55,7 +55,9 @@ func RunExternal(ctx context.Context, path string, meta Metadata, libs map[strin
 	}
 
 	dir := filepath.Dir(path)
-	opts := driver.Options{Defines: meta.Defines, Elaborate: ran >= StageElaboration}
+	// One compilation unit, as upstream's runners give a test's files on one
+	// command line: bsg_defines.sv's macros reach the files after it.
+	opts := driver.Options{Defines: meta.Defines, Elaborate: ran >= StageElaboration, SingleUnit: true}
 	for _, tag := range meta.Tags {
 		if l, ok := libs[tag]; ok {
 			opts.Files = append(opts.Files, l.Files...)

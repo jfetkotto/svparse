@@ -129,6 +129,13 @@ type Options struct {
 	// semantics -- it only ever defines a name to a flat token sequence.
 	InitialMacros map[string]string
 
+	// Macros are definitions in force before the file's first token: the
+	// Result.Macros of the file before it, when the files make one
+	// compilation unit and directives carry from one to the next (LRM
+	// 3.12.1). nil starts a unit: empty, then InitialMacros, which are not
+	// applied again to a file that continues one.
+	Macros *Macros
+
 	// KeepComments makes PreprocessDetailed return the comments of the file and
 	// of everything it includes. It has no effect on PreprocessWithOptions,
 	// which has nowhere to return them, and it never changes the tokens.
@@ -147,6 +154,16 @@ type Result struct {
 	Tokens   []Token
 	Errors   []Error
 	Comments []Comment // only with Options.KeepComments, in the order the sources were read
+	// Macros are the definitions in force at the end of the file, to hand to
+	// the next file of the same compilation unit (Options.Macros).
+	Macros *Macros
+}
+
+// Macros is a set of macro definitions carried from one file to the next. It
+// is not changed by preprocessing a file that starts from it, so one value
+// may start several files.
+type Macros struct {
+	defs map[string]*macroDef
 }
 
 // PreprocessDetailed is PreprocessWithOptions that returns a Result, so it can
@@ -161,12 +178,20 @@ type Result struct {
 func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
 	p := newPreprocessor(resolver)
 	p.keepComments = opts.KeepComments
-	p.seedInitialMacros(opts.InitialMacros)
+	if opts.Macros != nil {
+		// Definitions are replaced, never changed in place, so copying the
+		// map keeps opts.Macros as it was.
+		for name, def := range opts.Macros.defs {
+			p.macros[name] = def
+		}
+	} else {
+		p.seedInitialMacros(opts.InitialMacros)
+	}
 	p.including[path] = true
 	p.pushFile(path, text)
 	p.run()
 	p.reportUnterminatedConditionals()
-	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments}
+	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: &Macros{defs: p.macros}}
 }
 
 // PreprocessWithOptions is Preprocess with additional configuration -- see
