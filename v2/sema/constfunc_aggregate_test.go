@@ -235,3 +235,29 @@ endmodule`)
 		}
 	}
 }
+
+// TestPackageParameterEvaluatedOnce keeps a package parameter's value in the
+// model, as no instance can override it: a second environment reads it back
+// rather than evaluating it again, while a module parameter is not shared.
+func TestPackageParameterEvaluatedOnce(t *testing.T) {
+	m, c := model(t, `
+package p; localparam int A = 6 * 7; endpackage
+module top #(parameter int W = 1); endmodule`)
+	pkg := defScope(t, m, c, "p")
+	top := defScope(t, m, c, "top")
+	a, _ := pkg.Own("A")
+	w, _ := top.Own("W")
+	for i := 0; i < 2; i++ {
+		got, ds := m.ParamValue(a, nil)
+		if v, ok := got.Int64(); len(ds) != 0 || !ok || v != 42 {
+			t.Fatalf("A = %v %v", got, ds)
+		}
+	}
+	m.ParamValue(w, nil)
+	if _, ok := m.pkgParams[a]; !ok {
+		t.Error("package parameter not kept")
+	}
+	if _, ok := m.pkgParams[w]; ok {
+		t.Error("module parameter kept with the package ones")
+	}
+}
