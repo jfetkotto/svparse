@@ -261,3 +261,35 @@ module top #(parameter int W = 1); endmodule`)
 		t.Error("module parameter kept with the package ones")
 	}
 }
+
+// TestFunctionNameIsResultVariable reads a function's own name inside its
+// body as the variable holding its result (LRM 13.4.1), as HardFloat's clog2
+// counts with it, including with a non-ANSI argument declaration.
+func TestFunctionNameIsResultVariable(t *testing.T) {
+	m, c := model(t, `
+module top;
+  function integer clog2;
+    input integer fa;
+    begin
+      fa = fa - 1;
+      for (clog2 = 0; fa > 0; clog2 = clog2 + 1) fa = fa >> 1;
+    end
+  endfunction
+  function int twice(int v); twice = v; twice = twice * 2; endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct{ expr, want string }{
+		{"clog2(16)", "32'sh00000004"},
+		{"clog2(17)", "32'sh00000005"},
+		{"twice(21)", "32'sh0000002a"},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: diagnostics %v", tc.expr, ds)
+			continue
+		}
+		if got.Kind != ConstInt || got.Int.String() != tc.want {
+			t.Errorf("%s = %v, want %s", tc.expr, got, tc.want)
+		}
+	}
+}
