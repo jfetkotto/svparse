@@ -151,12 +151,28 @@ func (c *checker) subroutine(s *Scope, kind, name, class string, ret ast.Type, s
 	if kind == "function" {
 		info.returns = ret.Name != "void" && name != "new"
 	}
-	if s != nil && s.Parent != nil && class == "" {
+	switch {
+	case s != nil && s.Parent != nil && class == "":
 		info.sym, _ = s.Parent.Own(name)
+	case s != nil && class != "":
+		// An out-of-block method (LRM 8.24): its symbol is the prototype in
+		// the class, which the method's names resolve into.
+		if r := s.Lookup(name); r.Symbol != nil && r.Symbol.Kind == SymFunction && r.Symbol.Scope != nil &&
+			r.Symbol.Scope.Kind == ScopeClass && r.Symbol.Scope.Name == lastSegment(class) {
+			info.sym = r.Symbol
+		}
 	}
 	for _, st := range stmts {
 		ast.Walk(&stmtWalker{c: c, ctx: stmtCtx{scope: s, sub: info}}, st)
 	}
+}
+
+// lastSegment is the last name of a "::"-qualified name.
+func lastSegment(q string) string {
+	if i := strings.LastIndex(q, "::"); i >= 0 {
+		return q[i+2:]
+	}
+	return q
 }
 
 // stmtCtx is what a statement is checked against: the scope its names resolve

@@ -89,6 +89,8 @@ endmodule`, "break-outside-loop,continue-outside-loop,break-outside-loop,break-o
 endmodule`, "timing-in-function,timing-in-function,timing-in-function,timing-in-function"},
 		{"process names", "module m; function void f(); endfunction int v; initial f = 1; endmodule", "invalid-lvalue"},
 		{"function result variable", "module m; function int f(); f = 1; endfunction endmodule", ""},
+		{"out-of-block result variable", "class c; extern function int unsigned f(); extern function int g(); endclass function int unsigned c::f(); f = 1; ++f; endfunction function int c::g(); g = 0; endfunction", ""},
+		{"another method's name", "class c; extern function int f(); function int g(); return 0; endfunction endclass function int c::f(); g = 1; endfunction", "invalid-lvalue"},
 		{"generate blocks", `module m;
   genvar i; wire [3:0] w; logic [3:0] v;
   generate for (i = 0; i < 4; i++) begin : g
