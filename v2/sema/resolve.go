@@ -68,6 +68,16 @@ type binder struct {
 	// running constant function (pop_front, next and the like) where it
 	// appears inside an expression; see interp.evalIn.
 	effect func(*ast.Call) (Const, bool)
+	// converted holds, during one top-level convAggregate, each part already
+	// converted, so a value whose parts are shared (a fill such as '0, which
+	// shares one element across an array, or a type that contains itself in
+	// erroneous code) is converted once per part, not once per path to it.
+	converted map[convKey]Const
+}
+
+type convKey struct {
+	elems *Const // the first element of the value's Elems; nil for a fill
+	t     Type
 }
 
 func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
