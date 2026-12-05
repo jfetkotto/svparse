@@ -161,9 +161,14 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	if n := b.arrayMethodWith(e, f, recv); n != nil {
 		return n
 	}
-	args := b.bindArgsSelf(e.Args)
-	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, Args: args}
 	rt := Resolve(recv.Type())
+	var args []BoundExpr
+	if f.Member == "randomize" {
+		args = b.randomizeArgs(e, rt)
+	} else {
+		args = b.bindArgsSelf(e.Args)
+	}
+	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, Args: args}
 	if cl, ok := rt.(*Class); ok {
 		if cs := b.cache().classes[cl]; cs != nil {
 			sym, found := cs.syms[f.Member]
@@ -187,6 +192,25 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	}
 	n.typ = builtinMethodType(rt, f.Member)
 	return n
+}
+
+// randomizeArgs binds the arguments of "obj.randomize(v, w)": names of the
+// object's properties, to make random for the call (LRM 18.11), so they are
+// looked up in its class. With a class this layer cannot see, they are not
+// bound at all.
+func (b *binder) randomizeArgs(e *ast.Call, recv Type) []BoundExpr {
+	cl, ok := recv.(*Class)
+	if !ok {
+		return nil
+	}
+	cs := b.cache().classes[cl]
+	if cs == nil {
+		return nil
+	}
+	outer := b.scope
+	b.scope = cs
+	defer func() { b.scope = outer }()
+	return b.bindArgsSelf(e.Args)
 }
 
 // builtinMethodType is the result type of a built-in method (LRM 7.12, 7.10,
