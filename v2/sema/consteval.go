@@ -121,8 +121,11 @@ type Env struct {
 	statics map[*Symbol]Const
 	objects int
 	cache   map[*Symbol]Const
-	active  map[*Symbol]bool
-	limit   bool
+	// tc holds the types resolved with these values: a typedef whose size
+	// names a parameter differs from one environment to the next.
+	tc     *typeCache
+	active map[*Symbol]bool
+	limit  bool
 }
 
 const defaultMaxSteps = 1_000_000
@@ -131,9 +134,21 @@ const defaultMaxSteps = 1_000_000
 // has the expression's self-determined type. Problems come back as
 // diagnostics: undeclared names (from binding), and not-constant,
 // circular-parameter and constant-limit errors (from evaluation).
+// types is the type cache of the environment, or nil (the model's own) for
+// none.
+func (env *Env) types() *typeCache {
+	if env == nil {
+		return nil
+	}
+	if env.tc == nil {
+		env.tc = newTypeCache()
+	}
+	return env.tc
+}
+
 func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(s)
-	b.env = env
+	b.env, b.tc = env, env.types()
 	be := b.bindSelf(e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, b.diags()
@@ -150,7 +165,7 @@ func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) 
 // it, and converts the value to target, as a parameter's default is.
 func (m *Model) EvalAssign(s *Scope, target Type, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(s)
-	b.env = env
+	b.env, b.tc = env, env.types()
 	be := b.bindAssign(target, e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, b.diags()
@@ -184,7 +199,7 @@ func (m *Model) IsTypeExpr(s *Scope, e ast.Expr) bool {
 // EvalBound evaluates an already bound expression.
 func (m *Model) EvalBound(be BoundExpr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(m.rootScope())
-	b.env = env
+	b.env, b.tc = env, env.types()
 	c, _ := b.eval(be)
 	return c, b.diags()
 }
@@ -193,7 +208,7 @@ func (m *Model) EvalBound(be BoundExpr, env *Env) (Const, []diag.Diagnostic) {
 // honouring overrides in env.
 func (m *Model) ParamValue(sym *Symbol, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(sym.Scope)
-	b.env = env
+	b.env, b.tc = env, env.types()
 	c, _ := b.paramValue(sym)
 	return c, b.diags()
 }
@@ -416,14 +431,12 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 }
 
 func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
-	if b.m.params == nil {
-		b.m.params = map[*Symbol]*paramInfo{}
-	}
-	if info, ok := b.m.params[sym]; ok {
+	tc := b.cache()
+	if info, ok := tc.params[sym]; ok {
 		return info
 	}
 	info := &paramInfo{}
-	b.m.params[sym] = info
+	tc.params[sym] = info
 	b.withScope(sym.Scope, func() {
 		info.typ = b.typeOfSymbol(sym)
 		if IsInvalid(info.typ) {

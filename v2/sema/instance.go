@@ -27,7 +27,11 @@ type Instance struct {
 // NewInstance returns an Instance for env, which may be nil for a module's
 // default parameter values.
 func (m *Model) NewInstance(env *Env) *Instance {
-	return &Instance{m: m, env: env, tc: newTypeCache()}
+	tc := env.types()
+	if tc == nil {
+		tc = newTypeCache()
+	}
+	return &Instance{m: m, env: env, tc: tc}
 }
 
 func (in *Instance) binder(s *Scope) *binder {
