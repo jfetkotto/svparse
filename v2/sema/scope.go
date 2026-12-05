@@ -347,15 +347,16 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 
 // inheritedPort is p with what it inherits from prev, the port before it as it
 // applies (LRM 23.2.2.3): a port with no direction, port kind or data type of
-// its own takes prev's. A non-ANSI header port is never bare here: the parser
-// has given it its body declaration's direction and type.
+// its own takes all three of prev's, "var" included. A non-ANSI header port is
+// never bare here: the parser has given it its body declaration's direction
+// and type.
 func inheritedPort(p, prev *ast.Port) *ast.Port {
-	if prev == nil || p.Direction != ast.DirUnspecified || !bareType(p.Type) ||
-		(prev.Direction == ast.DirUnspecified && bareType(prev.Type)) {
+	if prev == nil || p.Direction != ast.DirUnspecified || p.Var || !bareType(p.Type) ||
+		(prev.Direction == ast.DirUnspecified && !prev.Var && bareType(prev.Type)) {
 		return p
 	}
 	q := *p
-	q.Direction, q.Type = prev.Direction, prev.Type
+	q.Direction, q.Var, q.Type = prev.Direction, prev.Var, prev.Type
 	return &q
 }
 
