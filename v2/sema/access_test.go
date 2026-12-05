@@ -145,3 +145,17 @@ function void plain::g(); $display(nosuch); endfunction`
 		t.Errorf("got %q, want only the nosuch error", got)
 	}
 }
+
+// TestBuiltinClassIndexType indexes associative arrays by the built-in
+// classes (LRM 7.8.1, 9.7), as UVM's tlm fifos do with [process].
+func TestBuiltinClassIndexType(t *testing.T) {
+	src := `
+class f;
+  protected bit pending[process];
+  int waits[semaphore];
+  function void g(); process p = process::self(); pending[p] = 1; endfunction
+endclass`
+	if ds := checkNames(t, src); len(ds) != 0 {
+		t.Errorf("unexpected: %v", ds)
+	}
+}
