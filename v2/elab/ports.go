@@ -2,6 +2,8 @@ package elab
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -37,6 +39,9 @@ type PortBinding struct {
 	// and Modport the modport selected, if any.
 	Interface *Node
 	Modport   string
+	// Failed is true for an interface port whose connection was rejected. A
+	// port further down that is connected to it is not reported again.
+	Failed bool
 	// Omitted is true when the instance does not mention the port at all (and
 	// ".*" found no signal for it), as opposed to leaving it open on purpose
 	// with ".p()". Both leave Kind at ConnNone. LRM 23.3.2 allows either; a
@@ -196,20 +201,90 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 	inst.Ports = bindings
 }
 
-// siblingInterface finds an interface instance called name that the parent
-// holds: one it instantiates, or one it received through an interface port.
-func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
-	for _, c := range parent.Children {
-		if c.Kind == KindInstance && c.Name == name && c.Def != nil && c.Def.Kind == sema.DefInterface {
-			return c
+// interfaceScopes lists the nodes whose names a connection written in n can
+// see: n, then the generate blocks around it, up to and including the instance
+// that holds them. The module that instantiates that instance is not visible.
+func interfaceScopes(n *Node) []*Node {
+	var out []*Node
+	for ; n != nil; n = n.Parent {
+		out = append(out, n)
+		if n.Kind == KindInstance {
+			break
 		}
 	}
-	for _, b := range parent.Ports {
-		if b.Name == name && b.Interface != nil {
-			return b.Interface
+	return out
+}
+
+func isInterfaceInstance(c *Node) bool {
+	return c.Kind == KindInstance && c.Def != nil && c.Def.Kind == sema.DefInterface
+}
+
+// siblingInterface finds an interface instance called name that the parent
+// holds: one it instantiates, or one it received through an interface port.
+// An element of an interface array is found by its full name, "bus[1]".
+func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
+	for _, n := range interfaceScopes(parent) {
+		for _, c := range n.Children {
+			if c.Name == name && isInterfaceInstance(c) {
+				return c
+			}
+		}
+		for _, b := range n.Ports {
+			if b.Name == name && b.Interface != nil {
+				return b.Interface
+			}
 		}
 	}
 	return nil
+}
+
+// failedInterfacePort reports whether name is an interface port, visible from
+// parent, whose own connection was rejected (and already reported).
+func failedInterfacePort(parent *Node, name string) bool {
+	for _, n := range interfaceScopes(parent) {
+		for _, b := range n.Ports {
+			if b.Name == name {
+				return b.Failed
+			}
+		}
+	}
+	return false
+}
+
+// interfaceArray finds the declaration of an array of interface instances
+// called name, visible from parent, and the node that holds its elements.
+func interfaceArray(parent *Node, name string) (*ast.Instance, *Node) {
+	for _, n := range interfaceScopes(parent) {
+		for _, c := range n.Children {
+			if in, ok := c.Decl.(*ast.Instance); ok && in.Name == name && len(in.UnpackedDims) > 0 && isInterfaceInstance(c) {
+				return in, n
+			}
+		}
+	}
+	return nil, nil
+}
+
+// interfaceRef splits an interface port connection into the instance name,
+// its element indices (outermost first) and the modport, if any: "x",
+// "x.mp", "x[i][j]" or "x[i][j].mp".
+func interfaceRef(x ast.Expr) (base string, idx []ast.Expr, modport string, ok bool) {
+	x = unparen(x)
+	if m, isSel := x.(*ast.MemberSelect); isSel {
+		modport, x = m.Member, unparen(m.X)
+	}
+	for {
+		ix, isIdx := x.(*ast.Index)
+		if !isIdx {
+			break
+		}
+		idx = append([]ast.Expr{ix.Index}, idx...)
+		x = unparen(ix.X)
+	}
+	id, isID := x.(*ast.Ident)
+	if !isID {
+		return "", nil, "", false
+	}
+	return id.Name, idx, modport, true
 }
 
 // checkConnection types one connection and applies the direction and width
@@ -224,7 +299,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 	if vi, ok := sema.Resolve(pt).(*sema.VirtualInterface); ok {
-		e.bindInterface(parent, inst, b, vi)
+		e.bindInterface(parent, sc, inst, b, vi)
 		return
 	}
 
@@ -291,29 +366,46 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 }
 
 // bindInterface connects an interface port: the expression must name an
-// interface instance (or a modport of one) of the interface the port expects.
-func (e *elaborator) bindInterface(parent *Node, inst *Node, b *PortBinding, want *sema.VirtualInterface) {
-	var name, modport string
-	switch x := b.Expr.(type) {
-	case *ast.Ident:
-		name = x.Name
-	case *ast.MemberSelect:
-		if id, ok := x.X.(*ast.Ident); ok {
-			name, modport = id.Name, x.Member
-		}
+// interface instance, an element of an array of them, or a modport of either,
+// of the interface the port expects (LRM 25.5, 25.7).
+func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface) {
+	fail := func(format string, args ...any) {
+		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), format, args...)
+		b.Failed = true
 	}
-	if name == "" {
-		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), "interface port %q of %q must be connected to an interface instance", b.Name, inst.Def.Name)
+	base, idx, modport, ok := interfaceRef(b.Expr)
+	if !ok {
+		fail("interface port %q of %q must be connected to an interface instance", b.Name, inst.Def.Name)
 		return
+	}
+	name := base
+	var at []int64
+	for _, x := range idx {
+		c, ds := e.model.Eval(sc, x, parent.Env)
+		e.addAll(ds)
+		v, isInt := c.Int64()
+		if len(ds) > 0 || !isInt {
+			if len(ds) == 0 {
+				e.errorf(diag.CodeNotConstant, x.Pos(), "the index of interface array %q must be a constant integer", base)
+			}
+			b.Failed = true
+			return
+		}
+		at = append(at, v)
+		name += "[" + strconv.FormatInt(v, 10) + "]"
 	}
 	ifc := e.siblingInterface(parent, name)
 	if ifc == nil {
-		// An array element, "bus[1]", or a name this scope does not hold.
-		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), "%q is not an interface instance", name)
+		switch {
+		case len(idx) == 0 && failedInterfacePort(parent, base):
+			b.Failed = true // reported where that port was connected
+		default:
+			e.missingInterface(parent, b, base, at, fail)
+		}
 		return
 	}
 	if want.Interface != "" && ifc.Def.Name != want.Interface {
-		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), "port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
+		fail("port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
 		return
 	}
 	if modport == "" {
@@ -321,12 +413,63 @@ func (e *elaborator) bindInterface(parent *Node, inst *Node, b *PortBinding, wan
 	}
 	if modport != "" {
 		if sym, ok := ifc.Scope.Own(modport); !ok || sym.Kind != sema.SymModport {
-			e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), "interface %q has no modport %q", ifc.Def.Name, modport)
+			fail("interface %q has no modport %q", ifc.Def.Name, modport)
 			return
 		}
 	}
 	b.Interface, b.Modport = ifc, modport
 	b.Expr = nil
+}
+
+// missingInterface reports why a connection names no interface instance: it
+// is not one, it is an array used whole or in part, or an index is outside the
+// array.
+func (e *elaborator) missingInterface(parent *Node, b *PortBinding, base string, at []int64, fail func(string, ...any)) {
+	arr, owner := interfaceArray(parent, base)
+	switch {
+	case arr == nil:
+		fail("%q is not an interface instance", ast.ExprString(b.Expr))
+	case len(at) == 0:
+		fail("interface array %q connected whole to port %q is not supported", base, b.Name)
+	case len(at) < len(arr.UnpackedDims):
+		fail("a slice of interface array %q connected to port %q is not supported", base, b.Name)
+	case len(at) > len(arr.UnpackedDims):
+		fail("interface array %q has %d dimensions, not %d", base, len(arr.UnpackedDims), len(at))
+	default:
+		for i := range arr.UnpackedDims {
+			d := &arr.UnpackedDims[i]
+			ks, ok := e.indexes(owner.Scope, owner.Env, d, arr.Pos())
+			if !ok || containsIndex(ks, at[i]) {
+				continue
+			}
+			fail("index %d is outside %s%s", at[i], base, dimText(d))
+			return
+		}
+		fail("%q is not an interface instance", ast.ExprString(b.Expr))
+	}
+}
+
+func containsIndex(ks []int, v int64) bool {
+	for _, k := range ks {
+		if int64(k) == v {
+			return true
+		}
+	}
+	return false
+}
+
+// dimText writes a dimension as declared: "[3:0]" or "[4]".
+func dimText(d *ast.Dim) string {
+	var sb strings.Builder
+	sb.WriteString("[")
+	if d.LeftExpr != nil {
+		sb.WriteString(ast.ExprString(d.LeftExpr))
+	}
+	if d.RightExpr != nil {
+		sb.WriteString(":" + ast.ExprString(d.RightExpr))
+	}
+	sb.WriteString("]")
+	return sb.String()
 }
 
 // implicitNets records the nets implied by continuous assignments (LRM 6.10):
