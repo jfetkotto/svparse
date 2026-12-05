@@ -14,7 +14,9 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			return b.systemCall(e, f.Name, e.Args)
 		}
 		res := b.scope.Lookup(f.Name)
-		if res.Symbol == nil && classBuiltinMethods[f.Name] && b.scope.inClass() {
+		// "randomize(v)" outside a class is the scope randomize function,
+		// whose "std::" may be left off (LRM 18.12).
+		if res.Symbol == nil && (classBuiltinMethods[f.Name] && b.scope.inClass() || f.Name == "randomize") {
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
