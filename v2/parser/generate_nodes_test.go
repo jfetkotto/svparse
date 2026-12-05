@@ -105,3 +105,21 @@ func TestGenerateUnclosedBlockStopsAtEndmodule(t *testing.T) {
 		t.Fatalf("want 2 modules, got %d", len(f.Decls))
 	}
 }
+
+// An else-if chain after a bare item reports nothing: the extent scan of the
+// first item reads on into the chain, and what it found there is not the
+// item's ("if (a) assign x = y; else if (b) initial ...", basejump).
+func TestGenerateElseIfChainAfterBareItemHasNoErrors(t *testing.T) {
+	for _, item := range []string{"initial begin $display(\"x\"); end", "always @* y = x;", "assign y = x;"} {
+		src := "module m;\nif (a) assign x = y; else if (b)\n// note\n" + item + "\nelse assign x = ~y;\nendmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) != 0 {
+			t.Errorf("%q: unexpected errors: %+v", item, errs)
+			continue
+		}
+		gi := f.Decls[0].(*ast.Container).Body[0].(*ast.GenerateIf)
+		if inner, ok := gi.Else.(*ast.GenerateIf); !ok || inner.Else == nil {
+			t.Errorf("%q: want an else-if with an else, got %s", item, ast.Dump(gi))
+		}
+	}
+}

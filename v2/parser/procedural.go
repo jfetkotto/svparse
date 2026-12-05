@@ -17,7 +17,7 @@ import (
 func (p *parser) parseProceduralItem() ast.Decl {
 	start := p.pos
 	kw := p.advance()
-	bodyStart := p.pos
+	bodyStart, errsBefore := p.pos, len(p.errs)
 	p.skipProceduralConstruct()
 	sub := p.newSubParser(p.toks[bodyStart:p.pos])
 
@@ -37,7 +37,7 @@ func (p *parser) parseProceduralItem() ast.Decl {
 		n := &ast.Always{Kind: kw.Text, Body: sub.parseItemBody()}
 		d, setPos = n, func(pos ast.Position) { n.Position = pos }
 	}
-	p.giveBackElse(sub, bodyStart)
+	p.giveBackElse(sub, bodyStart, errsBefore)
 	setPos(p.spanFrom(start))
 	p.suppressed = append(p.suppressed, sub.errs...)
 	return d
@@ -48,10 +48,24 @@ func (p *parser) parseProceduralItem() ast.Decl {
 // statement is not an if, or is a continuous assignment) belongs to an
 // enclosing generate-if ("if (c) assign a = b; else assign a = d;"). The
 // cursor moves back to it. sub must be the sub-parser over p.toks[from:p.pos].
-func (p *parser) giveBackElse(sub *parser, from int) {
-	if tok := sub.peek(); tok.Kind == token.KindKeyword && tok.Text == "else" {
-		p.pos = from + sub.pos
+//
+// Errors the skip recorded (those after the first errsBefore) from the else
+// onwards are dropped with it: they came from reading the enclosing
+// construct's tokens as this item's ("if (a) assign x = y; else if (b)
+// initial ..." reported the initial).
+func (p *parser) giveBackElse(sub *parser, from, errsBefore int) {
+	tok := sub.peek()
+	if tok.Kind != token.KindKeyword || tok.Text != "else" {
+		return
 	}
+	p.pos = from + sub.pos
+	kept := p.errs[:errsBefore]
+	for _, e := range p.errs[errsBefore:] {
+		if e.File != tok.File || e.Line < tok.Line || (e.Line == tok.Line && e.Character < tok.Character) {
+			kept = append(kept, e)
+		}
+	}
+	p.errs = kept
 }
 
 // parseItemBody parses the single statement of a procedural block. Anything
@@ -109,10 +123,11 @@ func (p *parser) parseAssertionItem() ([]ast.Decl, bool) {
 		p.advance() // ':'
 	}
 	p.advance() // the assertion keyword
+	errsBefore := len(p.errs)
 	p.skipProceduralConstruct()
 	sub := p.newSubParser(p.toks[start:p.pos])
 	n := &ast.AssertionItem{Body: sub.parseStatement()}
-	p.giveBackElse(sub, start)
+	p.giveBackElse(sub, start, errsBefore)
 	p.suppressed = append(p.suppressed, sub.errs...)
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
