@@ -213,7 +213,10 @@ type ModportPort struct {
 // Arg is one function/task argument.
 type Arg struct {
 	declBase
-	Direction    Direction
+	Direction Direction
+	// Const marks "const ref" (LRM 13.5.2): the subroutine cannot change the
+	// argument it was passed by reference.
+	Const        bool
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
