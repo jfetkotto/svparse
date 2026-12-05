@@ -588,3 +588,27 @@ endmodule`
 		}
 	}
 }
+
+// TestBitsOfLocalStructInOverride passes "$bits(s_t)" to a child, with s_t a
+// struct whose members are sized by the parent's parameters: each parent
+// instance sizes it by its own values, even with no defaults (LRM 6.20.1).
+func TestBitsOfLocalStructInOverride(t *testing.T) {
+	src := `
+module mem #(parameter width_p) (); logic [width_p-1:0] m; endmodule
+module eng #(parameter id_width_p, parameter data_width_p) ();
+  typedef struct packed { logic [id_width_p-1:0] id; logic [data_width_p-1:0] data; } req_s;
+  mem #(.width_p($bits(req_s))) u ();
+endmodule
+module top; eng #(.id_width_p(2), .data_width_p(8)) a (); eng #(.id_width_p(4), .data_width_p(4)) b (); endmodule`
+	d, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	if len(ds) != 0 {
+		t.Fatalf("unexpected: %v", ds)
+	}
+	for inst, want := range map[string]int64{"a": 10, "b": 8} {
+		p, ok := d.Tops[0].Child(inst).Child("u").Param("width_p")
+		got, isInt := p.Value.Int64()
+		if !ok || !p.Valid || !isInt || got != want {
+			t.Errorf("%s.u: width_p = %v, want %d", inst, p.Value, want)
+		}
+	}
+}

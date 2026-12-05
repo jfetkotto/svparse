@@ -24,6 +24,8 @@ type typeCache struct {
 	classes  map[*Class]*Scope
 	symTypes map[*Symbol]Type
 	busy     map[any]bool
+	// params holds parameter defaults bound with these types.
+	params map[*Symbol]*paramInfo
 }
 
 func newTypeCache() *typeCache {
@@ -33,6 +35,7 @@ func newTypeCache() *typeCache {
 		classes:  map[*Class]*Scope{},
 		symTypes: map[*Symbol]Type{},
 		busy:     map[any]bool{},
+		params:   map[*Symbol]*paramInfo{},
 	}
 }
 

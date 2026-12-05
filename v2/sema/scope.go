@@ -176,7 +176,6 @@ type Model struct {
 	diags     []diag.Diagnostic
 	pending   []pendingMethod
 	tc        *typeCache
-	params    map[*Symbol]*paramInfo
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
 	// upward holds the hierarchical names whose first component is not
