@@ -1,0 +1,2 @@
+go test fuzz v1
+string("package p typedef struct{A A,A;}A localparam A C=0endpackage module A;if(p::C")

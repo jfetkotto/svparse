@@ -1,0 +1,192 @@
+package sema
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// Class objects in constant functions (LRM 8).
+const classFuncs = `
+module top;
+  typedef struct { int a; int b; } pair_t;
+
+  class base_c;
+    int v = 1;
+    int k;
+    static int made = 0;
+    function new(int k0 = 3);
+      k = k0;
+      made++;
+    endfunction
+    virtual function int kind();
+      return 1;
+    endfunction
+    function int plain();
+      return 10;
+    endfunction
+    function int both();
+      return kind() * 100 + plain();
+    endfunction
+  endclass
+
+  class child_c extends base_c;
+    int w = v + 5;
+    function new(int k0);
+      super.new(k0 * 2);
+      w = w + k;
+    endfunction
+    function int kind();
+      return 2;
+    endfunction
+    function int plain();
+      return 20;
+    endfunction
+    function int up();
+      return super.kind();
+    endfunction
+  endclass
+
+  class fixed_c extends base_c(7);
+  endclass
+
+  class node_c;
+    int val;
+    node_c next;
+  endclass
+
+  class builder_c;
+    pair_t p;
+    int q[$];
+    function builder_c set_a(int a);
+      p.a = a;
+      return this;
+    endfunction
+    function builder_c set_b(int b);
+      this.p.b = b;
+      return this;
+    endfunction
+    function pair_t get();
+      return p;
+    endfunction
+  endclass
+
+  function automatic int ctor_args();
+    base_c x = new(4);
+    base_c y = new;
+    return x.k * 10 + y.k;
+  endfunction
+  function automatic int chain();
+    child_c c = new(5);
+    return c.k * 100 + c.w;
+  endfunction
+  function automatic int virtual_call();
+    base_c b;
+    child_c c = new(1);
+    b = c;
+    return b.kind() * 1000 + b.plain() * 10 + c.up();
+  endfunction
+  function automatic int inner_dispatch();
+    child_c c = new(1);
+    base_c b = c;
+    return b.both();
+  endfunction
+  function automatic int shared();
+    base_c a = new;
+    base_c b = a;
+    b.v = 42;
+    return a.v;
+  endfunction
+  function automatic int copy();
+    base_c a = new;
+    base_c b = new a;
+    b.v = 42;
+    return a.v * 100 + b.v;
+  endfunction
+  function automatic int null_check();
+    base_c a;
+    int r = (a == null) ? 1 : 0;
+    a = new;
+    if (a != null) r += 10;
+    return r;
+  endfunction
+  function automatic int statics();
+    base_c a = new;
+    base_c b = new;
+    return base_c::made;
+  endfunction
+  function automatic int extends_args();
+    fixed_c f = new;
+    return f.k;
+  endfunction
+  function automatic int list();
+    node_c head, n;
+    int sum = 0;
+    for (int i = 1; i <= 4; i++) begin
+      n = new;
+      n.val = i;
+      n.next = head;
+      head = n;
+    end
+    for (n = head; n != null; n = n.next) sum = sum * 10 + n.val;
+    return sum;
+  endfunction
+  function automatic pair_t build();
+    builder_c b = new;
+    void'(b.set_a(3).set_b(4));
+    b.q.push_back(1);
+    return b.get();
+  endfunction
+  function automatic int null_read();
+    base_c a;
+    return a.v;
+  endfunction
+  function automatic base_c leak();
+    base_c a = new;
+    return a;
+  endfunction
+  localparam pair_t P = build();
+  localparam bit HOLDS = leak() != null;
+endmodule
+`
+
+func TestConstantFunctionClasses(t *testing.T) {
+	m, c := model(t, classFuncs)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"ctor_args()", 43},
+		{"chain()", 10*100 + 1 + 5 + 10},
+		{"virtual_call()", 2000 + 100 + 1},
+		{"inner_dispatch()", 2*100 + 10},
+		{"shared()", 42},
+		{"copy()", 142},
+		{"null_check()", 11},
+		{"statics()", 2},
+		{"extends_args()", 7},
+		{"list()", 4321},
+		{"P.a * 10 + P.b", 34},
+		{"HOLDS", 1},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: diagnostics %v", tc.expr, ds)
+			continue
+		}
+		if n, ok := got.Int64(); !ok || n != tc.want {
+			t.Errorf("%s = %v, want %d", tc.expr, got, tc.want)
+		}
+	}
+	for _, tc := range []struct{ expr, msg string }{
+		{"null_read()", "null handle"},
+		{"leak()", "cannot leave"},
+	} {
+		_, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if len(ds) == 0 || ds[0].Code != diag.CodeNotConstant || !strings.Contains(ds[0].Message, tc.msg) {
+			t.Errorf("%s: want %q, got %v", tc.expr, tc.msg, ds)
+		}
+	}
+}

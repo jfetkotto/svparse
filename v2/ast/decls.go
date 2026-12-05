@@ -236,6 +236,8 @@ type Function struct {
 	Args       []Arg
 	Prototype  bool
 	Pure       bool // "pure virtual": an abstract method with no body anywhere (LRM 8.21)
+	Virtual    bool // a "virtual" class method (LRM 8.20); set for "pure virtual" too
+	Static     bool // a "static" class method (LRM 8.10)
 	Decls      []Decl
 	Stmts      []Stmt
 }
@@ -247,6 +249,8 @@ type Task struct {
 	Args      []Arg
 	Prototype bool
 	Pure      bool   // "pure virtual", see Function.Pure
+	Virtual   bool   // see Function.Virtual
+	Static    bool   // see Function.Static
 	Decls     []Decl // local declarations of the body
 	Stmts     []Stmt // the body's statements
 }

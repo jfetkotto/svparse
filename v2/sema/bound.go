@@ -203,6 +203,25 @@ type BTagged struct {
 	X      BoundExpr
 }
 
+// BThis is "this", or "super" when Super is set (LRM 8.11, 8.15): the object
+// a method runs on, typed as its class or the base class.
+type BThis struct {
+	exprInfo
+	Super bool
+}
+
+// BNew is "new(args)" making an object of class Class, with Ctor its
+// constructor (nil if it has none), or "new h", a shallow copy of the object
+// Copy (LRM 8.7, 8.12).
+type BNew struct {
+	exprInfo
+	Class   *Class
+	Ctor    *Symbol
+	Args    []BoundExpr
+	Formals []int
+	Copy    BoundExpr
+}
+
 // BBad stands for an expression that could not be bound, or that this layer
 // does not model yet (assignment patterns, streaming, new, tagged unions). Its
 // type is Invalid, so nothing that uses it reports a further error.
