@@ -912,3 +912,24 @@ func TestOutOfBlockConstructor(t *testing.T) {
 		t.Fatalf("unexpected definition: %+v", f.Decls[1])
 	}
 }
+
+// TestFunctionSigningOnlyReturnType parses a return type that is only a
+// signing, "function unsigned f()" (LRM A.2.2.1), as UVM writes.
+func TestFunctionSigningOnlyReturnType(t *testing.T) {
+	for _, tc := range []struct {
+		src              string
+		signed, unsigned bool
+	}{
+		{"function unsigned f(ref int q[$]); return q.size(); endfunction", false, true},
+		{"function automatic signed g(); return 0; endfunction", true, false},
+	} {
+		f, errs := parseSrc(t, tc.src)
+		if len(errs) != 0 {
+			t.Fatalf("%q: unexpected errors: %+v", tc.src, errs)
+		}
+		fn, ok := f.Decls[0].(*ast.Function)
+		if !ok || fn.ReturnType.Name != "" || fn.ReturnType.Signed != tc.signed || fn.ReturnType.Unsigned != tc.unsigned || len(fn.Stmts) != 1 {
+			t.Fatalf("%q: unexpected function: %+v", tc.src, f.Decls[0])
+		}
+	}
+}
