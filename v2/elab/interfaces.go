@@ -242,7 +242,10 @@ func (e *elaborator) evalIndices(parent *Node, sc *sema.Scope, base string, idx 
 // bindInterface connects an interface port: the expression must name an
 // interface instance, an element of an array of them, or a modport of either,
 // of the interface the port expects (LRM 25.5, 25.7).
-func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface) {
+//
+// In an instance array, an interface array whose shape matches the instance
+// array's is split across it, one element to each instance (LRM 23.3.3.5).
+func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface, place *arrayPlace) {
 	fail := func(format string, args ...any) {
 		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), format, args...)
 		b.Failed = true
@@ -258,6 +261,19 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		return
 	}
 	ifc := e.siblingInterface(parent, indexedName(base, at))
+	if src := findInterfaceArray(parent, base); ifc == nil && place != nil && src != nil && len(at) < len(src.dims) {
+		srcDims, ok := e.arrayIndexes(src)
+		if !ok || !e.checkInRange(src, base, at, fail) {
+			b.Failed = true
+			return
+		}
+		ext, ok := splitAcross(srcDims, at, place, nil)
+		if !ok {
+			fail("instance array %q is %s, but %s is %s", place.name, shapeText(place.dims), ast.ExprString(b.Expr), shapeText(srcDims[len(at):]))
+			return
+		}
+		ifc = src.elem(indexedName(base, ext))
+	}
 	if ifc == nil {
 		if failedInterfacePort(parent, base) {
 			b.Failed = true // reported where that port was connected
@@ -321,7 +337,11 @@ func (e *elaborator) checkInRange(arr *ifaceArray, base string, at []int64, fail
 // one, or an interface port of the same kind passed down. Elements pair up
 // left to right, as in an assignment between unpacked arrays (LRM 7.6), so
 // the two sides must have the same shape.
-func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface) {
+//
+// In an instance array, the connection may instead have the instance
+// array's dimensions followed by the port's: each instance then takes its
+// own part (LRM 23.3.3.5).
+func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface, place *arrayPlace) {
 	fail := func(format string, args ...any) {
 		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), format, args...)
 		b.Failed = true
@@ -380,8 +400,17 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	}
 	rest := srcDims[len(at):]
 	if !sameShape(rest, portDims) {
-		fail("port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
-		return
+		ext, ok := splitAcross(srcDims, at, place, portDims)
+		switch {
+		case ok:
+			at, rest = ext, srcDims[len(ext):]
+		case place != nil:
+			fail("port %q is an array of %s interfaces and instance array %q is %s, but %s is %s", b.Name, shapeText(portDims), place.name, shapeText(place.dims), ast.ExprString(b.Expr), shapeText(rest))
+			return
+		default:
+			fail("port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
+			return
+		}
 	}
 	srcNames := elementNames(indexedName(base, at), rest)
 	portNames := elementNames(b.Name, portDims)
@@ -409,6 +438,27 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	}
 	b.Elements, b.Modport = elems, want.Modport
 	b.Expr = nil
+}
+
+// splitAcross narrows a connection to an interface array, already indexed by
+// at, to the part one instance of an instance array takes: the array's
+// remaining dimensions must be the instance array's followed by tail (the
+// port's own, nil for a single interface port), and the instance's position
+// picks the indices. ok is false if the shapes do not allow that.
+func splitAcross(srcDims [][]int, at []int64, place *arrayPlace, tail [][]int) ([]int64, bool) {
+	if place == nil {
+		return nil, false
+	}
+	rest := srcDims[len(at):]
+	k := len(place.dims)
+	if len(rest) != k+len(tail) || !sameShape(rest[:k], place.dims) || !sameShape(rest[k:], tail) {
+		return nil, false
+	}
+	out := append([]int64{}, at...)
+	for i := 0; i < k; i++ {
+		out = append(out, int64(rest[i][place.pos[i]]))
+	}
+	return out, true
 }
 
 func containsIndex(ks []int, v int64) bool {

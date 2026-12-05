@@ -128,3 +128,90 @@ func TestInterfacePortArrayErrors(t *testing.T) {
 		}
 	}
 }
+
+// An interface array connected to an instance array is split across it, one
+// element (or, for an array port, one part) to each instance (LRM 23.3.3.5).
+func TestInterfaceArraysAcrossInstanceArrays(t *testing.T) {
+	d := mustElab(t, ifacePortArraySrc+`module top;
+  bus_if bus [3:0] ();
+  bus_if grid [1:0][1:0] ();
+  bus_if single ();
+  leaf u [3:0] (.b(bus));
+  leaf r [0:3] (.b(bus));
+  leaf s [1:0] (.b(grid[1]));
+  leaf t [1:0][1:0] (.b(grid));
+  leaf c [1:0] (.b(single));
+  leaf k [1:0] (.b(bus[2]));
+  pair w [1:0] (.p(grid));
+  many m [1:0] (.b(bus));
+  for (genvar i = 0; i < 2; i++) begin : g
+    leaf v [1:0] (.b(grid[i]));
+  end
+endmodule`, Options{Tops: []string{"top"}})
+	single := map[string]string{
+		"top.u[3]": "top.bus[3]", "top.u[0]": "top.bus[0]",
+		// Left to right: r[0] takes bus[3], the leftmost element.
+		"top.r[0]": "top.bus[3]", "top.r[3]": "top.bus[0]",
+		"top.s[1]": "top.grid[1][1]", "top.s[0]": "top.grid[1][0]",
+		"top.t[0][1]": "top.grid[0][1]", "top.t[1][0]": "top.grid[1][0]",
+		// One instance, or one element, is shared by every copy.
+		"top.c[1]": "top.single", "top.c[0]": "top.single",
+		"top.k[1]": "top.bus[2]", "top.k[0]": "top.bus[2]",
+		"top.g[1].v[0]": "top.grid[1][0]", "top.g[0].v[1]": "top.grid[0][1]",
+	}
+	for path, want := range single {
+		n := d.Find(path)
+		if n == nil {
+			t.Errorf("%s: no node", path)
+			continue
+		}
+		if b := portOf(n, "b"); b.Interface == nil || b.Interface.Path() != want {
+			t.Errorf("%s: bound to %v, want %s", path, b.Interface, want)
+		}
+	}
+	arrays := []struct{ path, port, want string }{
+		{"top.w[1]", "p", "p[1]=top.grid[1][1] p[0]=top.grid[1][0]"},
+		{"top.w[0]", "p", "p[1]=top.grid[0][1] p[0]=top.grid[0][0]"},
+		// The port takes the whole array: every copy gets all of it.
+		{"top.m[0]", "b", "b[3]=top.bus[3] b[2]=top.bus[2] b[1]=top.bus[1] b[0]=top.bus[0]"},
+		{"top.m[1]", "b", "b[3]=top.bus[3] b[2]=top.bus[2] b[1]=top.bus[1] b[0]=top.bus[0]"},
+	}
+	for _, c := range arrays {
+		n := d.Find(c.path)
+		if n == nil {
+			t.Errorf("%s: no node", c.path)
+			continue
+		}
+		if got := elementsOf(portOf(n, c.port)); got != c.want {
+			t.Errorf("%s.%s: %q, want %q", c.path, c.port, got, c.want)
+		}
+	}
+	// Inside a copy, the port's elements are the ones it was given.
+	if b := portOf(d.Find("top.w[0].l"), "b"); b.Interface == nil || b.Interface.Path() != "top.grid[0][0]" {
+		t.Errorf("top.w[0].l: bound to %v, want top.grid[0][0]", b.Interface)
+	}
+}
+
+func TestInterfaceArraysAcrossInstanceArrayErrors(t *testing.T) {
+	cases := []struct{ name, conn, msg string }{
+		{"size", "leaf u [2:0] (.b(bus));", `instance array "u" is [3], but bus is [4]`},
+		{"shape", "leaf u [3:0] (.b(grid));", `instance array "u" is [4], but grid is [2][2]`},
+		{"array port", "pair w [2:0] (.p(grid));", `instance array "w" is [3], but grid is [2][2]`},
+		{"slice out of range", "leaf u [1:0] (.b(grid[5]));", "index 5 is outside grid[1:0]"},
+	}
+	for _, c := range cases {
+		src := ifacePortArraySrc + "module top; bus_if bus [3:0] (); bus_if grid [1:0][1:0] ();\n" +
+			"  many keep_m (.b(bus)); up4 keep_u (.b(bus)); pair keep_p (.p(grid[0])); sq keep_s (.q(grid)); relay keep_r (.r(bus));\n" +
+			"  " + c.conn + "\nendmodule"
+		_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+		if len(ds) == 0 {
+			t.Errorf("%s: no diagnostic", c.name)
+			continue
+		}
+		for _, x := range ds {
+			if x.Code != diag.CodeInterfacePortMismatch || !strings.Contains(x.Message, c.msg) {
+				t.Errorf("%s: %v, want every diagnostic to say %q", c.name, x, c.msg)
+			}
+		}
+	}
+}
