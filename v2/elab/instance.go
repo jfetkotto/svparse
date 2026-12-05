@@ -218,7 +218,7 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 		}
 	}
 
-	n.Env = e.newEnv(params, nil)
+	n.Env = e.newEnv(params, nil, nil)
 	if n.Parent != nil {
 		n.Env.Vars = copyVars(n.Parent.Env)
 	}
@@ -245,9 +245,17 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 			if t, ok := typeOverrides[sym]; ok {
 				p.TypeValue, p.Valid = t, !sema.IsInvalid(t)
 			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && decl.DefaultExpr != nil {
-				t, ds := e.model.ResolveTypeExpr(sym.Scope, decl.DefaultExpr)
+				// With the instance's values: "type T = logic [W-1:0]"
+				// follows an override of W.
+				t, ds := e.model.NewInstance(n.Env).ResolveTypeExpr(sym.Scope, decl.DefaultExpr)
 				e.addAll(ds)
 				p.TypeValue, p.Valid = t, !sema.IsInvalid(t)
+			}
+			if p.Valid {
+				if n.Env.Types == nil {
+					n.Env.Types = map[*sema.Symbol]sema.Type{}
+				}
+				n.Env.Types[sym] = p.TypeValue
 			}
 		} else {
 			c, ds := e.model.ParamValue(sym, n.Env)

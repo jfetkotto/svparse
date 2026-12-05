@@ -440,3 +440,25 @@ func TestInterfaceArrayElementErrors(t *testing.T) {
 		t.Errorf("out of range message: %v", ds)
 	}
 }
+
+// TestTypeParameterPorts types a port declared with a type parameter by the
+// instance's value of it: its override, or its default resolved with the
+// instance's parameters (LRM 6.20.3).
+func TestTypeParameterPorts(t *testing.T) {
+	src := `
+typedef enum logic [1:0] { A, B } op_t;
+module leaf #(parameter int W = 4, parameter type T = logic [W-1:0], parameter type D = int) (input T i, input D d, output D o);
+  assign o = d;
+endmodule
+module top;
+  logic [7:0] c; op_t e, f; int n;
+  leaf #(.W(8), .D(op_t)) u0 (.i(c), .d(e), .o(f));
+  leaf u1 (.i(c[3:0]), .d(1), .o(n));
+endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	for _, d := range ds {
+		if d.Severity == diag.Error || d.Code == diag.CodePortWidthMismatch {
+			t.Errorf("unexpected: %s", d)
+		}
+	}
+}

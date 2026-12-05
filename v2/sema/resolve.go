@@ -512,6 +512,11 @@ func (b *binder) classType(sym *Symbol) Type {
 }
 
 func (b *binder) typeParamType(sym *Symbol) Type {
+	if b.tc != nil && b.env != nil {
+		if t, ok := b.env.Types[sym]; ok {
+			return t
+		}
+	}
 	tc := b.cache()
 	if t, ok := tc.byNode[sym.Decl]; ok {
 		return t
