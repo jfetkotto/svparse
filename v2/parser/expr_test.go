@@ -74,6 +74,7 @@ var exprGolden = []struct{ src, want string }{
 	{"T'(x)", "(cast (type-or-expr T) x)"},
 	{"pkg::T'(x)", "(cast (type-or-expr (:: pkg T)) x)"},
 	{"(W+1)'(x)", "(cast (paren (+ W 1)) x)"},
+	{"(W+1) ' (x)", "(cast (paren (+ W 1)) x)"},
 	{"string'(a)", "(cast <string> a)"},
 	{"logic signed [7:0]'(x)", "(cast <logic signed [7:0]> x)"},
 	{"unsigned'(x)", "(cast <unsigned> x)"},

@@ -81,10 +81,11 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 	}
 	if l.i >= len(l.runes) || !isBaseLetter(l.runes[l.i]) {
 		text := string(l.runes[start:l.i])
-		if l.i < len(l.runes) && l.runes[l.i] == '(' && text == sizeText+"'" {
+		if j := l.afterWhitespace(l.i); j < len(l.runes) && l.runes[j] == '(' && text == sizeText+"'" {
 			// The cast operator, "type'(expr)" or the size cast "8'(expr)"
-			// (LRM 6.24.1) -- a "'" immediately followed by "(", not a
-			// based number at all. The tick is emitted as its own token
+			// (LRM 6.24.1) -- a "'" followed by "(", not a based number at
+			// all. White space may come between, as between any two tokens:
+			// "(w) ' (x)". The tick is emitted as its own token
 			// (KindTick), preceded by the size digits as a plain integer
 			// literal when there were any; the "(" that follows is picked
 			// up normally by the next call into the dispatch loop.
