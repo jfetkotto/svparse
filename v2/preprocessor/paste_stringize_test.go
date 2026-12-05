@@ -140,3 +140,14 @@ func TestPasteOntoMacroUse(t *testing.T) {
 	}
 	assertTexts(t, toks, "x", "=", "3", ";")
 }
+
+// TestPastedComment drops a comment a macro pastes together from "/" and "*"
+// and closes the same way, as common_cells' flip-flop macros write synopsys
+// pragmas.
+func TestPastedComment(t *testing.T) {
+	toks, errs := pp(t, "`define FF(q, d, clr) /``* synopsys sync_set_reset `\"clr`\" *``/ q <= d;\n`FF(a, b, c)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "a", "<=", "b", ";")
+}
