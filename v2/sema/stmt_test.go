@@ -140,8 +140,11 @@ func TestDriverRules(t *testing.T) {
 		{"inherited input", "module m (input logic c, d); always_comb d = c; endmodule", "assign-to-input"},
 		{"exclusive generate if branches", "module m #(parameter a = 0, b = 0); logic q, d; if (a) assign q = d; else if (b) assign q = ~d; else always_comb q = 0; endmodule", ""},
 		{"exclusive generate case branches", "module m #(parameter n = 0); logic q; case (n) 1: assign q = 1; default: begin always_comb q = 0; end endcase endmodule", ""},
-		{"branches of separate generate ifs", "module m; logic q, d; if (1) assign q = d; if (1) assign q = ~d; endmodule", "multiple-drivers"},
-		{"generate branch against the module", "module m #(parameter a = 0); logic q; assign q = 1; if (a) assign q = 0; endmodule", "multiple-drivers"},
+		// Whether these coexist depends on the parameters: left to elaboration.
+		{"branches of separate generate ifs", "module m #(parameter a = 0); logic q, d; if (a) assign q = d; if (!a) assign q = ~d; endmodule", ""},
+		{"generate branch against the module", "module m #(parameter a = 0); logic q; assign q = 1; if (a) assign q = 0; endmodule", ""},
+		{"one generate branch twice", "module m #(parameter a = 0); logic q; if (a) begin assign q = 1; always_comb q = 0; end endmodule", "multiple-drivers"},
+		{"generate loop body and the module", "module m; logic q; assign q = 1; for (genvar i = 0; i < 1; i++) begin : g assign q = 0; end endmodule", "multiple-drivers"},
 	}
 	for _, c := range cases {
 		ds := checkSrc(t, c.src)
