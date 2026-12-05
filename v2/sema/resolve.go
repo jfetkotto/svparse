@@ -524,7 +524,7 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	if t, ok := tc.byNode[sym.Decl]; ok {
 		return t
 	}
-	p := &TypeParam{Name: sym.Name}
+	p := &TypeParam{Name: sym.Name, sym: sym}
 	tc.byNode[sym.Decl] = p
 	return p
 }
