@@ -159,3 +159,20 @@ endclass`
 		t.Errorf("unexpected: %v", ds)
 	}
 }
+
+// TestRandomizeArgumentsAreMembers looks up the arguments of
+// "obj.randomize(v, w)" in the object's class (LRM 18.11).
+func TestRandomizeArgumentsAreMembers(t *testing.T) {
+	src := `
+class a; rand int x; int v, w; endclass
+module m; a obj = new; int ok;
+  initial begin ok = obj.randomize(v, w); ok = obj.randomize(null); ok = obj.randomize(nosuch); end
+endmodule`
+	var got []string
+	for _, d := range checkNames(t, src) {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "nosuch") {
+		t.Errorf("got %q, want only the nosuch error", got)
+	}
+}
