@@ -21,7 +21,9 @@ var undefinedUVMMacro = regexp.MustCompile(`^expected a statement, found "uvm_[a
 // TestSubroutineBodiesOnCorpus parses every function and task body in all
 // vendored files: 377 real bodies. Any error the body parser would report
 // (kept as suppressed, since reporting is a separate change) other than an
-// undefined UVM macro fails the test, and every body must be a well-formed tree.
+// undefined UVM macro fails the test, except in a negative test
+// (:should_fail_because:), whose errors are deliberate ("bit assert;", LRM
+// 5.6.2); every body must be a well-formed tree.
 func TestSubroutineBodiesOnCorpus(t *testing.T) {
 	bodies, nonEmpty := 0, 0
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
@@ -62,8 +64,9 @@ func TestSubroutineBodiesOnCorpus(t *testing.T) {
 			}
 			return false
 		}
+		negative := strings.Contains(string(data), ":should_fail_because:")
 		for _, e := range p.suppressed {
-			if !undefinedUVMMacro.MatchString(e.Message) && !inItem(e) {
+			if !negative && !undefinedUVMMacro.MatchString(e.Message) && !inItem(e) {
 				t.Errorf("%s:%d: unexpected body error: %s", rel, e.Line+1, e.Message)
 			}
 		}
