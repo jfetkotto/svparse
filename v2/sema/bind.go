@@ -848,6 +848,14 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 		}
 		n.typ = b.resolveType(&t.Type)
 	case *ast.TypeOrExpr:
+		if b.scope.ClassifyName(t) != NameType {
+			// "W'(x)" with W a parameter: a size, not a type (LRM 6.24.1).
+			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+				n.Kind = CastSize
+				n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+				return n
+			}
+		}
 		n.typ = b.typeFromName(t.X)
 	default:
 		return n

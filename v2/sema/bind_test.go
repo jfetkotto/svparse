@@ -236,6 +236,7 @@ typedef struct {int x; string name;} u_t;
 class C; int f; function int get(); return f; endfunction endclass
 module top;
   logic [7:0] v; bit signed [3:0] sb; int i; real r; string str; e_t e; s_t st; u_t us; C obj;
+  localparam int unsigned W = 4;
   int arr[4]; logic [3:0][7:0] pk; int q[$]; int aa[string]; int dyn[];
   function logic [15:0] f(int x); return 0; endfunction
 endmodule`)
@@ -250,7 +251,7 @@ endmodule`)
 		"dyn[2]": "int", "st.hi": "logic [3:0]", "st.lo": "bit [3:0]", "us.name": "string", "us.x": "int", "obj.f": "int",
 		"obj.get()": "int", "f(1)": "logic [15:0]", "arr.size()": "int", "q.size()": "int", "str.len()": "int", "q.sum()": "int",
 		"e.name()": "string", "r * 2": "real", "r > 1": "logic", "i ? v : sb": "logic [7:0]", "$signed(v)": "logic signed [7:0]",
-		"$unsigned(sb)": "bit [3:0]", "$bits(v)": "int", "$clog2(i)": "int", "8'(i)": "bit signed [7:0]", "int'(r)": "int", "e_t'(1)": "e_t",
+		"$unsigned(sb)": "bit [3:0]", "$bits(v)": "int", "$clog2(i)": "int", "8'(i)": "bit signed [7:0]", "int'(r)": "int", "e_t'(1)": "e_t", "W'(v)": "logic [3:0]",
 		"str + str": "<invalid>",
 	}
 	for expr, want := range cases {
