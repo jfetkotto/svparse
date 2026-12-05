@@ -287,6 +287,9 @@ func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
 		return strConst(n.Str), true
 	}
 	if n.Kind == ast.LitUnbounded {
+		if b.dollar != nil {
+			return intConst(svint.FromInt64(32, *b.dollar).AsSigned()), true
+		}
 		return Const{Kind: ConstUnbounded}, true
 	}
 	return b.notConst(n.src, "null is not a constant value")
@@ -713,7 +716,7 @@ func isUnpackedAggregate(t Type) bool {
 	switch t := Resolve(t).(type) {
 	case *Struct:
 		return !t.Packed
-	case *UnpackedArray:
+	case *UnpackedArray, *DynamicArray, *Queue:
 		return true
 	}
 	return false
@@ -745,6 +748,24 @@ func (b *binder) convAggregate(c Const, t Type, depth int) Const {
 		n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }
 	case *UnpackedArray:
 		n, elemT = rt.Range.Size(), func(int) Type { return rt.Elem }
+	case *DynamicArray, *Queue:
+		// The value decides the length (LRM 7.6); a bounded queue keeps
+		// only the elements up to its bound (LRM 7.10).
+		if c.Kind != ConstArray {
+			return c
+		}
+		n = len(c.Elems)
+		el := Type(nil)
+		if q, ok := rt.(*Queue); ok {
+			el = q.Elem
+			if q.Bound >= 0 && n > q.Bound+1 {
+				n = q.Bound + 1
+				c = Const{Kind: ConstArray, Elems: c.Elems[:n:n]}
+			}
+		} else {
+			el = rt.(*DynamicArray).Elem
+		}
+		elemT = func(int) Type { return el }
 	default:
 		return c
 	}
@@ -914,9 +935,28 @@ func (b *binder) evalInside(n *BInside) (Const, bool) {
 	return intConst(result), true
 }
 
-// arrayElement selects an element of a constant unpacked array. The first
-// element of the pattern belongs to the left bound of the dimension.
+// arrayElement selects an element of a constant unpacked array, dynamic
+// array or queue. The first element of a fixed-size array belongs to the left
+// bound of its dimension; a dynamic array or queue counts from 0, and "$" in
+// the index of a queue is its last index (LRM 7.4, 7.5, 7.10.1). An index
+// outside the array reads the element type's default (LRM 7.4.6).
 func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
+	var elem Type
+	var rng *Range
+	switch t := Resolve(n.X.Type()).(type) {
+	case *UnpackedArray:
+		elem, rng = t.Elem, &t.Range
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem = t.Elem
+		last := int64(len(arr.Elems)) - 1
+		saved := b.dollar
+		b.dollar = &last
+		defer func() { b.dollar = saved }()
+	default:
+		return b.notConst(n.src, "cannot index this value in a constant expression")
+	}
 	i, ok := b.eval(n.Index)
 	if !ok {
 		return Const{}, false
@@ -925,16 +965,13 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	if !ok {
 		return b.notConst(n.src, "the index is not a known integer")
 	}
-	ua, isArr := Resolve(n.X.Type()).(*UnpackedArray)
-	if !isArr {
-		return b.notConst(n.src, "cannot index this value in a constant expression")
+	pos, in := idx, idx >= 0 && idx < int64(len(arr.Elems))
+	if rng != nil {
+		p, inRange := elemPos(*rng, idx)
+		pos, in = int64(p), inRange && p < len(arr.Elems)
 	}
-	pos := idx - int64(ua.Range.Left)
-	if ua.Range.Left > ua.Range.Right {
-		pos = int64(ua.Range.Left) - idx
-	}
-	if pos < 0 || pos >= int64(len(arr.Elems)) {
-		d, _ := defaultValue(ua.Elem)
+	if !in {
+		d, _ := defaultValue(elem)
 		if d.Kind == ConstInt || d.Kind == ConstReal || d.Kind == ConstString {
 			if d.Kind == ConstInt {
 				d = intConst(svint.X(max(d.Int.Width(), 1), false)) // out of range reads x (LRM 7.4.6)
