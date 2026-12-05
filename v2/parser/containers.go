@@ -598,6 +598,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 		for i := range ports {
 			if ports[i].Name == pd.Name {
 				ports[i].Direction = pd.Direction
+				ports[i].Var = pd.Var
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
 				matched = true

@@ -156,7 +156,10 @@ type EnumMember struct {
 // the two apart from this struct alone once parsing is done.
 type Port struct {
 	declBase
-	Direction    Direction
+	Direction Direction
+	// Var is set by "var" after the direction: the port is a variable even
+	// with an implicit type, which is then logic (LRM 6.8, 23.2.2.3).
+	Var          bool
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
@@ -181,6 +184,7 @@ type Port struct {
 type PortDecl struct {
 	declBase
 	Direction    Direction
+	Var          bool // see Port.Var
 	Type         Type
 	Name         string
 	UnpackedDims []Dim

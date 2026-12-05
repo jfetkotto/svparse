@@ -422,6 +422,9 @@ func isNetSymbol(sym *Symbol) bool {
 		if p.Direction == ast.DirInout {
 			return true
 		}
+		if p.Var {
+			return false
+		}
 		return p.Type.Name == "" || netTypes[p.Type.Name]
 	}
 	return false

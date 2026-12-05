@@ -166,7 +166,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *EnumMember:
 		return "enum-member " + n.Name + valueAttr(n.ValueExpr, n.Value), nil
 	case *Port:
-		return "port" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		return "port" + direction(n.Direction) + flag(n.Var, "var") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *PortDecl:
 		return "port-decl" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims), typeKids(n.Type)
 	case *Modport:
