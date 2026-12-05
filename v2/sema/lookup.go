@@ -385,6 +385,9 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		return NameType
 	case *ast.Ident:
 		res = s.Lookup(e.Name)
+		if _, builtin := builtinClasses[e.Name]; builtin && res.Symbol == nil {
+			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
+		}
 	case *ast.ScopedName:
 		path, ok := scopedPath(e)
 		if !ok {
