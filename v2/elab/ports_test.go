@@ -501,3 +501,20 @@ module top; core #(.W(8)) c (); endmodule`
 		t.Errorf("unexpected: %s", d)
 	}
 }
+
+// TestInheritedPortDirection connects ports that inherit their direction and
+// type from the port before them (LRM 23.2.2.3): "b" is an 8-bit output, so a
+// constant cannot drive it and an 8-bit variable takes it without a width
+// mismatch.
+func TestInheritedPortDirection(t *testing.T) {
+	src := `
+module leaf (input logic [7:0] a, output logic [7:0] q, b);
+  assign q = a; assign b = a;
+endmodule
+module top; logic [7:0] x, y, z; leaf u (.a(x), .q(y), .b(z)); leaf v (.a(x), .q(y), .b(1)); endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	got := codesOf(ds)
+	if got != "invalid-output-connection" {
+		t.Errorf("got %q, want one invalid-output-connection", got)
+	}
+}

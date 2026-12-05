@@ -631,6 +631,9 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 		case *ast.Variable:
 			t = b.varType(&d.Type, d.UnpackedDims)
 		case *ast.Port:
+			if sym.Port != nil {
+				d = sym.Port // with an inherited type
+			}
 			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" {
 				t = b.varType(&rv.Type, append(append([]ast.Dim(nil), rv.UnpackedDims...), d.UnpackedDims...))
 			} else {

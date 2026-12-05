@@ -385,8 +385,8 @@ func isNetSymbol(sym *Symbol) bool {
 	case SymNet:
 		return true
 	case SymPort:
-		p, ok := sym.Decl.(*ast.Port)
-		if !ok {
+		p := sym.Port
+		if p == nil {
 			return false
 		}
 		if v, ok := sym.Redeclared.(*ast.Variable); ok {
@@ -436,7 +436,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			continue
 		}
 		if sym.Kind == SymPort {
-			if p, ok := sym.Decl.(*ast.Port); ok && p.Direction == ast.DirInput && sym.Scope.Kind != ScopeSubroutine {
+			if p := sym.Port; p != nil && p.Direction == ast.DirInput && sym.Scope.Kind != ScopeSubroutine {
 				c.errorf(diag.CodeAssignToInput, lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
 				continue
 			}

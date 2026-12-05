@@ -110,8 +110,8 @@ func checkPorts(c *Context, unused bool) {
 	u := c.Usage()
 	eachSignalScope(c, func(s *sema.Scope) {
 		for _, sym := range s.Symbols() {
-			p, ok := sym.Decl.(*ast.Port)
-			if sym.Kind != sema.SymPort || !ok || deliberatelyUnused.MatchString(sym.Name) {
+			p := sym.Port
+			if sym.Kind != sema.SymPort || p == nil || deliberatelyUnused.MatchString(sym.Name) {
 				continue
 			}
 			read, written := u.Read(sym), u.Written(sym)
