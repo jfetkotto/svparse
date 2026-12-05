@@ -181,6 +181,7 @@ type stmtCtx struct {
 	scope   *Scope
 	loops   int
 	forks   int  // enclosing fork ... join blocks
+	spawned bool // in a fork ... join_none, whose processes may wait (LRM 13.4.4)
 	randSeq bool // in a randsequence code block
 	sub     *subInfo
 	proc    *procInfo
@@ -212,6 +213,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 				}
 				if n.Fork {
 					x.forks++
+					x.spawned = x.spawned || n.Join == "join_none"
 				}
 			})
 		}
@@ -287,7 +289,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 func (ctx stmtCtx) procFor() *procInfo { return ctx.proc }
 
 func (c *checker) timing(ctx stmtCtx, at ast.Position) {
-	if ctx.sub != nil && ctx.sub.kind == "function" {
+	if ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned {
 		c.errorf(diag.CodeTimingInFunction, at, "function %q cannot contain a delay, event control or wait", ctx.sub.name)
 	}
 }
