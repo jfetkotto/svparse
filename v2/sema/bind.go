@@ -51,6 +51,9 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	if pat, ok := inner.(*ast.AssignPattern); ok {
 		return b.bindPattern(target, pat)
 	}
+	if tg, ok := inner.(*ast.Tagged); ok {
+		return b.bindTagged(target, tg)
+	}
 	r := b.bindSelf(e)
 	if r == nil {
 		return &BBad{exprInfo{Invalid, e}}
@@ -896,6 +899,37 @@ func propagate(n BoundExpr, t Type) {
 }
 
 func widthOf(t Type) int { w, _ := Bits(t); return w }
+
+// bindTagged binds "tagged Member [X]" against the tagged union it is
+// assigned to (LRM 7.3.2, 11.9).
+func (b *binder) bindTagged(target Type, e *ast.Tagged) BoundExpr {
+	u, ok := Resolve(target).(*Union)
+	if !ok || !u.Tagged {
+		if !IsInvalid(target) {
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "a tagged expression needs a tagged union, not %s", target)
+		}
+		return bad(e)
+	}
+	for i, m := range u.Members {
+		if m.Name != e.Member {
+			continue
+		}
+		n := &BTagged{exprInfo: exprInfo{target, e}, Member: i}
+		switch {
+		case m.Type == Void && e.X != nil:
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "member %s of %s is void and takes no value", m.Name, target)
+			return bad(e)
+		case m.Type != Void && e.X == nil:
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "member %s of %s needs a value", m.Name, target)
+			return bad(e)
+		case e.X != nil:
+			n.X = b.bindAssign(m.Type, e.X)
+		}
+		return n
+	}
+	b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "%s has no member %s", target, e.Member)
+	return bad(e)
+}
 
 // wholeValue reports whether a default pattern value is a whole struct or
 // array (a pattern, or a value of an unpacked aggregate type), rather than a

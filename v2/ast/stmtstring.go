@@ -42,7 +42,14 @@ func stmtSource(s Stmt) string {
 	case *Null:
 		return ";"
 	case *If:
-		out := qualified(s.Qualifier, "if") + " (" + exprSource(s.Cond) + ") " + stmtSource(s.Then)
+		cond := exprSource(s.Cond)
+		if s.Pattern != nil {
+			cond += " matches " + exprSource(s.Pattern)
+		}
+		if s.Guard != nil {
+			cond += " &&& " + exprSource(s.Guard)
+		}
+		out := qualified(s.Qualifier, "if") + " (" + cond + ") " + stmtSource(s.Then)
 		if s.Else != nil {
 			out += " else " + stmtSource(s.Else)
 		}
@@ -52,6 +59,9 @@ func stmtSource(s Stmt) string {
 		if s.Inside {
 			out += " inside"
 		}
+		if s.Matches {
+			out += " matches"
+		}
 		for i := range s.Items {
 			out += " " + stmtSource(&s.Items[i])
 		}
@@ -59,6 +69,9 @@ func stmtSource(s Stmt) string {
 	case *CaseItem:
 		if s.Default {
 			return "default : " + stmtSource(s.Body)
+		}
+		if s.Guard != nil {
+			return exprListSource(s.Exprs) + " &&& " + exprSource(s.Guard) + " : " + stmtSource(s.Body)
 		}
 		return exprListSource(s.Exprs) + " : " + stmtSource(s.Body)
 	case *For:

@@ -72,6 +72,10 @@ type If struct {
 	Cond      Expr
 	Then      Stmt
 	Else      Stmt // nil if absent
+	// Pattern is set for "if (Cond matches Pattern [&&& Guard])" (LRM 12.6.2):
+	// Then runs if Cond's value matches Pattern and Guard, if given, is true.
+	Pattern Expr
+	Guard   Expr
 }
 
 // Case is a case statement (LRM 12.5): "case", "casez", "casex", or the
@@ -81,6 +85,7 @@ type Case struct {
 	Qualifier string // "unique", "unique0", "priority", or ""
 	Kind      string // "case", "casez" or "casex"
 	Inside    bool   // "case (x) inside"
+	Matches   bool   // "case (x) matches": each item's Exprs holds its one pattern (LRM 12.6.1)
 	Subject   Expr
 	Items     []CaseItem
 }
@@ -92,6 +97,7 @@ type CaseItem struct {
 	Exprs   []Expr
 	Default bool
 	Body    Stmt
+	Guard   Expr // the "&&& expr" of a pattern item in a case matches, or nil
 }
 
 // For is a for loop (LRM 12.7.1). The initialisation is either declarations

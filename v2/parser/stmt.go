@@ -538,19 +538,12 @@ func (p *parser) parseIf(start int, qualifier string) ast.Stmt {
 	}
 	var chain []link
 	curStart, curQualifier := start, qualifier
-	var tail ast.Stmt // set if the chain ends in a raw statement
 
 	for {
 		p.advance() // "if"
 		n := &ast.If{Qualifier: curQualifier}
-		cond, matches := p.parseIfCond()
-		n.Cond = cond
+		n.Cond, n.Pattern, n.Guard = p.parseIfCond()
 		chain = append(chain, link{n, curStart})
-		if matches {
-			tail = p.rawStatement(curStart)
-			chain = chain[:len(chain)-1] // the raw statement replaces this link
-			break
-		}
 		n.Then = p.parseStatement()
 
 		tok := p.peek()
@@ -571,7 +564,7 @@ func (p *parser) parseIf(start int, qualifier string) ast.Stmt {
 
 	// Link the chain from the end back, each node's span ending where the
 	// whole statement does.
-	var next ast.Stmt = tail
+	var next ast.Stmt
 	for k := len(chain) - 1; k >= 0; k-- {
 		l := chain[k]
 		if next != nil && l.node.Else == nil {
@@ -613,16 +606,20 @@ func (p *parser) parseParenCond() ast.Expr {
 // parseIfCond is parseParenCond for an if. It reports matches = true, without
 // consuming the rest, if the condition uses pattern matching ("x matches
 // pattern"), which is not modeled, so the caller can keep the statement raw.
-func (p *parser) parseIfCond() (cond ast.Expr, matches bool) {
+// parseIfCond parses "(cond)" or "(cond matches pattern [&&& guard])" (LRM
+// 12.4, 12.6.2).
+func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 	if !p.expectKind(token.KindLParen, "'('") {
-		return p.emptyBad(), false
+		return p.emptyBad(), nil, nil
 	}
 	e := p.parseExpr()
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "matches" {
-		return e, true
+		p.advance()
+		pattern = p.parsePattern()
+		guard = p.parseGuard()
 	}
 	p.expectKind(token.KindRParen, "')'")
-	return e, false
+	return e, pattern, guard
 }
 
 // parseCase parses a case, casez, casex, or case-inside statement; the cursor
@@ -642,7 +639,8 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 			p.advance()
 			c.Inside = true
 		case "matches":
-			return p.rawStatement(start)
+			p.advance()
+			c.Matches = true
 		}
 	}
 	for {
@@ -659,7 +657,7 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 			return finishStmt(p, start, c)
 		}
 		before := p.pos
-		c.Items = append(c.Items, p.parseCaseItem(c.Inside))
+		c.Items = append(c.Items, p.parseCaseItem(c.Inside, c.Matches))
 		if p.pos == before {
 			p.advance()
 		}
@@ -667,7 +665,7 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 }
 
 // parseCaseItem parses "expr, expr : stmt" or "default [:] stmt".
-func (p *parser) parseCaseItem(inside bool) ast.CaseItem {
+func (p *parser) parseCaseItem(inside, matches bool) ast.CaseItem {
 	start := p.pos
 	item := &ast.CaseItem{}
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "default" {
@@ -676,6 +674,11 @@ func (p *parser) parseCaseItem(inside bool) ast.CaseItem {
 		if p.peek().Kind == token.KindColon {
 			p.advance()
 		}
+	} else if matches {
+		// "pattern [&&& guard] : stmt" (LRM 12.6.1).
+		item.Exprs = []ast.Expr{p.parsePattern()}
+		item.Guard = p.parseGuard()
+		p.expectKind(token.KindColon, "':' after the case item")
 	} else {
 		for {
 			if inside {

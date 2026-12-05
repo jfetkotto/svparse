@@ -177,6 +177,9 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 	case *Struct:
 		members = t.Members
 	case *Union:
+		if t.Tagged && !t.Packed {
+			return defaultTagged(t, budget, depth)
+		}
 		if t.Packed || t.Tagged {
 			return Const{}, 0, false // a packed one is integral, above
 		}
@@ -363,6 +366,9 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 	case *ast.ExprStmt:
 		return flowNext, it.exprStmt(sc, s)
 	case *ast.If:
+		if s.Pattern != nil {
+			return it.execIfMatches(sc, s)
+		}
 		t, ok := it.truthy(sc, s.Cond)
 		if !ok {
 			return flowNext, false
@@ -681,6 +687,9 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 				if !t.Packed && !t.Tagged {
 					members = t.Members
 					l.unions = append(l.unions, unionStep{len(l.path), t})
+				}
+				if t.Tagged && !t.Packed {
+					return it.taggedLvalue(e, l, t)
 				}
 			}
 			if members != nil {
@@ -1043,6 +1052,9 @@ func (it *interp) disown(v Const) {
 }
 
 func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
+	if s.Matches {
+		return it.execCaseMatches(sc, s)
+	}
 	subj, ok := it.evalIn(sc, s.Subject, nil)
 	if !ok || subj.Kind != ConstInt {
 		return flowNext, ok && it.fail(s, "the case subject is not an integral value")
@@ -1570,4 +1582,164 @@ func (it *interp) order(sc *Scope, call *ast.Call, l *lval) bool {
 		return false
 	}
 	return it.update(call, l, func(Const) (Const, bool) { return next, true })
+}
+
+// taggedLvalue selects a member of a tagged union as an assignment target:
+// only the member the union holds can be written; changing the member takes
+// a tagged expression (LRM 7.3.2).
+func (it *interp) taggedLvalue(e *ast.MemberSelect, l *lval, u *Union) (*lval, bool) {
+	cur, _ := it.valueAt(l)
+	tag, _ := taggedTag(cur)
+	for i, m := range u.Members {
+		if m.Name != e.Member {
+			continue
+		}
+		if i != tag || m.Type == Void {
+			return nil, it.fail(e, "member %s of %s can only be set by a tagged expression while the union holds another member (LRM 7.3.2)", m.Name, l.leafT)
+		}
+		l.path = append(l.path, 1)
+		l.leafT = m.Type
+		return l, true
+	}
+	return nil, it.fail(e, "no member %q in %s", e.Member, l.leafT)
+}
+
+// match reports whether value v of type t matches pattern p (LRM 12.6),
+// setting each pattern variable it binds in binds.
+func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds map[*Symbol]Const) (bool, bool) {
+	if !it.tick(p) {
+		return false, false
+	}
+	switch p := p.(type) {
+	case *ast.Paren:
+		return it.match(outer, inner, p.X, v, t, binds)
+	case *ast.PatternWild:
+		return true, true
+	case *ast.PatternBind:
+		if sym, ok := inner.Own(p.Name); ok {
+			binds[sym] = it.b.conv(v, it.b.typeOfSymbol(sym))
+		}
+		return true, true
+	case *ast.PatternTagged:
+		u, ok := Resolve(t).(*Union)
+		if !ok || !u.Tagged {
+			return false, it.fail(p, "a tagged pattern needs a tagged union, not %s", t)
+		}
+		tag, known := taggedTag(v)
+		for i, m := range u.Members {
+			if m.Name != p.Member {
+				continue
+			}
+			if !known || tag != i {
+				return false, true
+			}
+			if p.Sub == nil {
+				return true, true
+			}
+			return it.match(outer, inner, p.Sub, v.Elems[1], m.Type, binds)
+		}
+		return false, it.fail(p, "%s has no member %s", t, p.Member)
+	case *ast.PatternStruct:
+		st, ok := Resolve(t).(*Struct)
+		if !ok || st.Packed || v.Kind != ConstArray || len(v.Elems) != len(st.Members) {
+			return false, it.fail(p, "a struct pattern needs an unpacked struct, not %s", t)
+		}
+		for k, item := range p.Items {
+			idx := k
+			if name := p.Names[k]; name != "" {
+				idx = -1
+				for i, m := range st.Members {
+					if m.Name == name {
+						idx = i
+					}
+				}
+			}
+			if idx < 0 || idx >= len(st.Members) {
+				return false, it.fail(p, "no member %q in %s", p.Names[k], t)
+			}
+			ok, good := it.match(outer, inner, item, v.Elems[idx], st.Members[idx].Type, binds)
+			if !good || !ok {
+				return false, good
+			}
+		}
+		return true, true
+	}
+	// A constant expression: the value must equal it (LRM 12.6).
+	c, ok := it.evalIn(outer, p, t)
+	if !ok {
+		return false, false
+	}
+	return constSame(c, it.b.conv(v, t)), true
+}
+
+// matchAndGuard matches subject against pattern p and, if it matches, sets
+// the pattern's variables and checks the guard (LRM 12.6).
+func (it *interp) matchAndGuard(outer, inner *Scope, subject ast.Expr, p, guard ast.Expr) (bool, bool) {
+	be := it.bound(outer, subject, nil)
+	if be == nil {
+		return false, false
+	}
+	v, ok := it.evalIn(outer, subject, nil)
+	if !ok {
+		return false, false
+	}
+	binds := map[*Symbol]Const{}
+	matched, ok := it.match(outer, inner, p, v, be.Type(), binds)
+	if !ok || !matched {
+		return false, ok
+	}
+	for sym, c := range binds {
+		it.vars[sym] = c
+	}
+	if guard == nil {
+		return true, true
+	}
+	return it.truthy(inner, guard)
+}
+
+// execIfMatches runs "if (x matches p [&&& g]) a else b" (LRM 12.6.2).
+func (it *interp) execIfMatches(sc *Scope, s *ast.If) (flow, bool) {
+	inner := sc
+	if ps, ok := it.b.m.ScopeOf(s); ok {
+		inner = ps
+	}
+	ok, good := it.matchAndGuard(sc, inner, s.Cond, s.Pattern, s.Guard)
+	if !good {
+		return flowNext, false
+	}
+	if ok {
+		return it.exec(inner, s.Then)
+	}
+	return it.exec(sc, s.Else)
+}
+
+// execCaseMatches runs "case (x) matches": the first item whose pattern
+// matches and whose guard holds runs (LRM 12.6.1).
+func (it *interp) execCaseMatches(sc *Scope, s *ast.Case) (flow, bool) {
+	var deflt ast.Stmt
+	haveDefault := false
+	for i := range s.Items {
+		item := &s.Items[i]
+		if item.Default {
+			deflt, haveDefault = item.Body, true
+			continue
+		}
+		inner := sc
+		if ps, ok := it.b.m.ScopeOf(item); ok {
+			inner = ps
+		}
+		for _, p := range item.Exprs {
+			ok, good := it.matchAndGuard(sc, inner, s.Subject, p, item.Guard)
+			if !good {
+				return flowNext, false
+			}
+			if ok {
+				return it.exec(inner, item.Body)
+			}
+		}
+	}
+	if haveDefault {
+		return it.exec(sc, deflt)
+	}
+	return flowNext, true
 }

@@ -350,6 +350,49 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			w.c.edgeTerm(w.scope, n)
 		}
 		return nil
+	case *ast.PatternBind, *ast.PatternWild:
+		return nil // declares a name, or matches anything
+	case *ast.PatternTagged, *ast.PatternStruct:
+		return w // its constant parts are ordinary expressions
+	case *ast.If:
+		if n.Pattern == nil {
+			break
+		}
+		// The subject and the else branch are outside the pattern's scope.
+		if n.Cond != nil {
+			ast.Walk(w, n.Cond)
+		}
+		ast.Walk(w, n.Pattern)
+		inner := w
+		if s, ok := w.c.m.ScopeOf(n); ok {
+			inner = &nameWalker{c: w.c, scope: s, collect: w.collect}
+		}
+		if n.Guard != nil {
+			ast.Walk(inner, n.Guard)
+		}
+		if n.Then != nil {
+			ast.Walk(inner, n.Then)
+		}
+		if n.Else != nil {
+			ast.Walk(w, n.Else)
+		}
+		return nil
+	case *ast.CaseItem:
+		if s, ok := w.c.m.ScopeOf(n); ok {
+			// A pattern item: its pattern is matched against the subject
+			// outside, its guard and body see the pattern's variables.
+			for _, p := range n.Exprs {
+				ast.Walk(w, p)
+			}
+			inner := &nameWalker{c: w.c, scope: s, collect: w.collect}
+			if n.Guard != nil {
+				ast.Walk(inner, n.Guard)
+			}
+			if n.Body != nil {
+				ast.Walk(inner, n.Body)
+			}
+			return nil
+		}
 	case ast.Expr:
 		if !w.collect {
 			w.c.bind(w.scope, n)

@@ -335,6 +335,35 @@ type Tagged struct {
 	X      Expr // nil for a member with no value
 }
 
+// PatternBind is the pattern ".name" (LRM 12.6): it matches any value and
+// binds it to a new variable, name, visible in the matched branch.
+type PatternBind struct {
+	exprBase
+	Name string
+}
+
+// PatternWild is the pattern ".*" (LRM 12.6): it matches any value.
+type PatternWild struct {
+	exprBase
+}
+
+// PatternTagged is the pattern "tagged Member [Sub]" (LRM 12.6): it matches a
+// tagged union whose tag is Member and whose value matches Sub, if given.
+type PatternTagged struct {
+	exprBase
+	Member string
+	Sub    Expr // nil if absent
+}
+
+// PatternStruct is the pattern "'{p, ...}" or "'{name: p, ...}" (LRM 12.6):
+// it matches a struct member by member. Names holds each item's member name,
+// "" for a positional item.
+type PatternStruct struct {
+	exprBase
+	Names []string
+	Items []Expr
+}
+
 // TypeRef is the type reference operator, "type(X)" (LRM 6.23). X is an
 // expression or a data type.
 type TypeRef struct {

@@ -276,6 +276,8 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		return b.evalInside(n)
 	case *BCall:
 		return b.evalCall(n)
+	case *BTagged:
+		return b.evalTagged(n)
 	}
 	return b.notConst(be.Source(), "expression is not constant")
 }
@@ -1094,6 +1096,9 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 	case *Struct:
 		members = t.Members
 	case *Union:
+		if t.Tagged {
+			return b.taggedMember(n, t, x)
+		}
 		members = t.Members
 	}
 	for i, m := range members {

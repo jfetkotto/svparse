@@ -48,6 +48,10 @@ type parser struct {
 	// maxStmtDepth -- see stmt.go.
 	stmtDepth int
 
+	// stopTripleAnd makes expressions end before "&&&", which separates a
+	// pattern from its guard -- see pattern.go.
+	stopTripleAnd bool
+
 	// genDepth is the current generate nesting depth, bounded by
 	// maxGenDepth -- see generate.go.
 	genDepth int

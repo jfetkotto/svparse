@@ -98,8 +98,11 @@ var stmtGolden = []struct{ src, want string }{
 	{"name: begin end", "(labeled name\n  (block begin))\n"},
 	{"begin int a, b = 2; my_t c; pkg::t d; cls #(4) e; typedef int word; parameter P = 3; x = P; end", "(block begin\n  (variable a <int>)\n  (variable b <int> = 2)\n  (variable c <my_t>)\n  (variable d <pkg::t>)\n  (variable e <cls #(4)>)\n  (typedef word\n    (type-alias <int>))\n  (parameter P = 3)\n  (assign = x P))\n"},
 	{"begin : l1 begin : l2 x = 1; end end", "(block begin label=l1\n  (block begin label=l2\n    (assign = x 1)))\n"},
-	{"if (x matches tagged Valid .v) y = v;", "(raw \"if ( x matches tagged Valid . v ) y = v ;\")\n"},
-	{"case (x) matches tagged Valid .v: y = v; endcase", "(raw \"case ( x ) matches tagged Valid . v : y = v ; endcase\")\n"},
+	{"if (x matches tagged Valid .v) y = v;", "(if cond=x matches=(pattern-tagged Valid .v)\n  (assign = y v))\n"},
+	{"case (x) matches tagged Valid .v: y = v; endcase", "(case matches subject=x\n  (item (pattern-tagged Valid .v)\n    (assign = y v)))\n"},
+	{"if (x matches '{a: .p, b: 3} &&& p > 0) y = p;", "(if cond=x matches=(pattern-struct a:.p b:3) guard=(> p 0)\n  (assign = y p))\n"},
+	{"case (x) matches tagged A (tagged B .*) &&& g: ; tagged C: ; default: ; endcase", "(case matches subject=x\n  (item (pattern-tagged A (pattern-tagged B .*)) guard=g\n    (null))\n  (item (pattern-tagged C)\n    (null))\n  (item default\n    (null)))\n"},
+	{"if (x && &y) z = 1;", "(if cond=(&& x (unary & y))\n  (assign = z 1))\n"},
 	{"assert property (@(posedge clk) a |-> b);", "(assert spec=(clocked @(posedge clk) (|-> a b))\n  (null))\n"},
 	{"randsequence (main) main: a; endsequence", "(randsequence start=main\n  (production main\n    (rule\n      (item a))))\n"},
 	{"randsequence (main) main: a := 2 | rand join b c; endsequence", "(randsequence start=main\n  (production main\n    (rule weight=2\n      (item a))\n    (rule\n      (rs-join\n        (item b)\n        (item c)))))\n"},
@@ -353,8 +356,8 @@ func TestElseIfChainLinks(t *testing.T) {
 			"(if cond=a\n  (assign = x 1)\n  (if cond=b\n    (assign = x 2)))\n"},
 		{"a block as the else keeps nesting honest", "if (a) x = 1; else begin if (b) x = 2; end",
 			"(if cond=a\n  (assign = x 1)\n  (block begin\n    (if cond=b\n      (assign = x 2))))\n"},
-		{"a pattern link in the middle stays raw", "if (a) x = 1; else if (v matches .y) x = 2; else x = 3;",
-			"(if cond=a\n  (assign = x 1)\n  (raw \"if ( v matches . y ) x = 2 ; else x = 3 ;\"))\n"},
+		{"a pattern link in the middle is parsed", "if (a) x = 1; else if (v matches .y) x = 2; else x = 3;",
+			"(if cond=a\n  (assign = x 1)\n  (if cond=v matches=.y\n    (assign = x 2)\n    (assign = x 3)))\n"},
 	}
 	for _, c := range cases {
 		s, errs := parseStmtSrc(c.src)

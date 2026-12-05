@@ -1,11 +1,6 @@
 package sema
 
-import (
-	"strings"
-	"testing"
-
-	"github.com/jfetkotto/svparse/v2/diag"
-)
+import "testing"
 
 // Unpacked unions in constant functions (LRM 7.3): the member last written
 // reads back, and an integral member written shows through the others.
@@ -82,8 +77,7 @@ func TestConstantFunctionUnions(t *testing.T) {
 			t.Errorf("%s = %v, want %d", tc.expr, got, tc.want)
 		}
 	}
-	_, ds := m.Eval(top, parseExprText(t, "tagged_local()"), nil)
-	if len(ds) == 0 || ds[0].Code != diag.CodeNotConstant || !strings.Contains(ds[0].Message, "opt_u") {
-		t.Errorf("tagged_local(): want a not-constant error naming opt_u, got %v", ds)
+	if got, ds := m.Eval(top, parseExprText(t, "tagged_local()"), nil); len(ds) != 0 || got.Kind != ConstInt {
+		t.Errorf("tagged_local() = %v %v", got, ds)
 	}
 }

@@ -32,15 +32,26 @@ func describeStmt(n Node) (head string, kids []Node, ok bool) {
 	case *Null:
 		return "null", nil, true
 	case *If:
-		return "if" + prefixed(" ", n.Qualifier) + " cond=" + exprText(n.Cond), stmts(n.Then, n.Else), true
+		h := "if" + prefixed(" ", n.Qualifier) + " cond=" + exprText(n.Cond)
+		if n.Pattern != nil {
+			h += " matches=" + exprText(n.Pattern)
+		}
+		if n.Guard != nil {
+			h += " guard=" + exprText(n.Guard)
+		}
+		return h, stmts(n.Then, n.Else), true
 	case *Case:
-		h := n.Kind + prefixed(" ", n.Qualifier) + flag(n.Inside, "inside") + " subject=" + exprText(n.Subject)
+		h := n.Kind + prefixed(" ", n.Qualifier) + flag(n.Inside, "inside") + flag(n.Matches, "matches") + " subject=" + exprText(n.Subject)
 		return h, values(n.Items), true
 	case *CaseItem:
 		if n.Default {
 			return "item default", stmts(n.Body), true
 		}
-		return "item " + strings.Join(exprTexts(n.Exprs), " "), stmts(n.Body), true
+		h := "item " + strings.Join(exprTexts(n.Exprs), " ")
+		if n.Guard != nil {
+			h += " guard=" + exprText(n.Guard)
+		}
+		return h, stmts(n.Body), true
 	case *For:
 		h := "for"
 		if len(n.Init) > 0 {
