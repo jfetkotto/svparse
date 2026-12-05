@@ -1,0 +1,2 @@
+go test fuzz v1
+string("typedef A::B A module A;if(A::A")
