@@ -181,6 +181,8 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 			out.Elems[i], used = c, used+n
 		}
 		return out, used, true
+	case *DynamicArray, *Queue:
+		return Const{Kind: ConstArray}, 1, true // empty (LRM 7.5, 7.10)
 	case *UnpackedArray:
 		size := t.Range.Size()
 		if size < 1 || size > budget {
@@ -347,6 +349,8 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 		return it.loop(sc, s.Cond, nil, s.Body, nil, true)
 	case *ast.Forever:
 		return it.loop(sc, nil, nil, s.Body, nil, false)
+	case *ast.Foreach:
+		return it.execForeach(sc, s)
 	case *ast.Repeat:
 		c, ok := it.evalIn(sc, s.Count, nil)
 		if !ok {
@@ -449,6 +453,10 @@ func (it *interp) exprStmt(sc *Scope, s *ast.ExprStmt) bool {
 		if id, ok := x.Func.(*ast.Ident); ok && len(id.Name) > 0 && id.Name[0] == '$' {
 			return true // system tasks like $display do not affect the value
 		}
+		if m, ok := x.Func.(*ast.MemberSelect); ok && mutating[m.Member] {
+			_, ok := it.mutate(sc, x)
+			return ok
+		}
 		_, ok := it.evalIn(sc, x, nil)
 		return ok
 	case *ast.Paren:
@@ -511,6 +519,9 @@ type lval struct {
 	packed bool
 	bitT   Type
 	lo, w  int64
+	// grow is set for "q[q.size()] = v" (or "q[$+1]"), which appends to a
+	// queue (LRM 7.10.1): path then ends at the queue.
+	grow bool
 }
 
 func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
@@ -533,6 +544,17 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 		l, ok := it.lvalue(sc, e.X)
 		if !ok {
 			return nil, false
+		}
+		if l.grow {
+			return nil, it.fail(e, "cannot select into a queue element that does not exist yet")
+		}
+		if !l.packed {
+			switch t := Resolve(l.leafT).(type) {
+			case *DynamicArray:
+				return it.dynIndex(sc, e, l, t.Elem, -2)
+			case *Queue:
+				return it.dynIndex(sc, e, l, t.Elem, t.Bound)
+			}
 		}
 		idx, ok := it.index(sc, e.Index)
 		if !ok {
@@ -596,6 +618,9 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 		if !ok {
 			return nil, false
 		}
+		if l.grow {
+			return nil, it.fail(e, "cannot select into a queue element that does not exist yet")
+		}
 		if !l.packed {
 			if st, isStruct := Resolve(l.leafT).(*Struct); isStruct && !st.Packed {
 				for i, m := range st.Members {
@@ -626,6 +651,51 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 		return l, true
 	}
 	return nil, it.fail(e, "this target cannot be assigned in a constant function")
+}
+
+// dynIndex selects an element of a dynamic array (bound -2) or a queue (bound
+// -1 when unbounded): positions count from 0, "$" is the last index of a
+// queue, and the index one past the end of a queue appends to it unless the
+// bound forbids (LRM 7.5, 7.10.1). Any other index outside is ignored.
+func (it *interp) dynIndex(sc *Scope, e *ast.Index, l *lval, elem Type, bound int) (*lval, bool) {
+	cur, _ := it.valueAt(l)
+	n := int64(len(cur.Elems))
+	var idx int64
+	var ok bool
+	if bound == -2 {
+		idx, ok = it.index(sc, e.Index)
+	} else {
+		last := n - 1
+		saved := it.b.dollar
+		it.b.dollar = &last
+		idx, ok = it.index(sc, e.Index)
+		it.b.dollar = saved
+	}
+	if !ok {
+		return nil, false
+	}
+	switch {
+	case idx >= 0 && idx < n:
+		l.path = append(l.path, int(idx))
+	case bound != -2 && idx == n && (bound < 0 || n <= int64(bound)):
+		l.grow = true
+	default:
+		l.skip = true
+	}
+	l.leafT = elem
+	return l, true
+}
+
+// valueAt is the current value at l's path, if the path is there.
+func (it *interp) valueAt(l *lval) (Const, bool) {
+	v := it.load(l)
+	for _, p := range l.path {
+		if v.Kind != ConstArray || p >= len(v.Elems) {
+			return Const{}, false
+		}
+		v = v.Elems[p]
+	}
+	return v, true
 }
 
 // enterPacked starts selecting bits of the packed value at the leaf.
@@ -749,7 +819,21 @@ func (it *interp) assign(sc *Scope, at ast.Node, lhs, rhs ast.Expr, op string) b
 	if l.packed {
 		target = l.bitT
 	}
-	val, ok := it.evalIn(sc, rhs, target)
+	var val Const
+	switch r := unparen(rhs).(type) {
+	case *ast.NewArray:
+		val, ok = it.newArray(sc, r, target)
+	case *ast.Call:
+		if m, isMethod := r.Func.(*ast.MemberSelect); isMethod && (m.Member == "pop_front" || m.Member == "pop_back") {
+			if val, ok = it.mutate(sc, r); ok {
+				val = it.b.conv(val, target)
+			}
+			break
+		}
+		val, ok = it.evalIn(sc, rhs, target)
+	default:
+		val, ok = it.evalIn(sc, rhs, target)
+	}
 	if !ok {
 		return false
 	}
@@ -765,6 +849,9 @@ func (it *interp) assign(sc *Scope, at ast.Node, lhs, rhs ast.Expr, op string) b
 func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 	leaf := func(cur Const) (Const, bool) {
 		if !l.packed {
+			if ua, ok := Resolve(l.leafT).(*UnpackedArray); ok && val.Kind == ConstArray && len(val.Elems) != ua.Range.Size() {
+				return Const{}, it.fail(at, "cannot assign %d elements to %s, which has %d (LRM 7.6)", len(val.Elems), l.leafT, ua.Range.Size())
+			}
 			return it.b.conv(val, l.leafT), true
 		}
 		if cur.Kind != ConstInt {
@@ -786,14 +873,28 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 		}
 		return intConst(withSign(svint.Concat(parts...), cur.Int.Signed())), true
 	}
-	copied := 0
-	nv, ok := it.setPath(it.load(l), l.path, func(cur Const) (Const, bool) {
+	if l.grow {
+		return it.update(at, l, func(q Const) (Const, bool) {
+			v := it.b.conv(val, l.leafT)
+			it.disown(v)
+			elems := make([]Const, len(q.Elems), len(q.Elems)+1)
+			copy(elems, q.Elems)
+			return Const{Kind: ConstArray, Elems: append(elems, v)}, true
+		})
+	}
+	return it.update(at, l, func(cur Const) (Const, bool) {
 		v, ok := leaf(cur)
 		if ok {
 			it.disown(v) // the stored value may be shared with its source
 		}
 		return v, ok
-	}, &copied)
+	})
+}
+
+// update replaces the value at l's path with f of it.
+func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool {
+	copied := 0
+	nv, ok := it.setPath(it.load(l), l.path, f, &copied)
 	if !ok {
 		return false
 	}
@@ -918,4 +1019,256 @@ func (it *interp) caseMatches(sc *Scope, s *ast.Case, subj Const, e ast.Expr) (b
 		return true, true
 	}
 	return svint.CaseEq(a, b).Bit(0) == svint.Bit1, true
+}
+
+// mutating names the array methods that change their receiver (LRM 7.5.3,
+// 7.10.2): they run as statements on a variable of the function.
+var mutating = map[string]bool{
+	"delete": true, "push_back": true, "push_front": true, "insert": true,
+	"pop_front": true, "pop_back": true,
+}
+
+// mutate runs a method that changes a dynamic array or queue held by the
+// function, returning what pop_front and pop_back remove.
+func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
+	m := call.Func.(*ast.MemberSelect)
+	if call.With != nil {
+		return Const{}, it.fail(call, "%s with a \"with\" clause is not supported in a constant function", m.Member)
+	}
+	l, ok := it.lvalue(sc, m.X)
+	if !ok {
+		return Const{}, false
+	}
+	if l.packed || l.grow {
+		return Const{}, it.fail(call, "%s needs a dynamic array or queue", m.Member)
+	}
+	var elem Type
+	bound, isQueue := -1, false
+	switch t := Resolve(l.leafT).(type) {
+	case *DynamicArray:
+		elem = t.Elem
+		if m.Member != "delete" {
+			return Const{}, it.fail(call, "a dynamic array has no method %s (LRM 7.5)", m.Member)
+		}
+	case *Queue:
+		elem, bound, isQueue = t.Elem, t.Bound, true
+	default:
+		return Const{}, it.fail(call, "cannot call %s on %s in a constant function", m.Member, l.leafT)
+	}
+	args := make([]Const, len(call.Args))
+	for i, a := range call.Args {
+		target := elem
+		if m.Member == "delete" || (m.Member == "insert" && i == 0) {
+			target = nil // an index
+		}
+		v, ok := it.evalIn(sc, a, target)
+		if !ok {
+			return Const{}, false
+		}
+		args[i] = v
+	}
+	argInt := func(i int) (int64, bool) {
+		n, ok := args[i].Int64()
+		if !ok {
+			return 0, it.fail(call.Args[i], "the index is not a known integer")
+		}
+		return n, true
+	}
+	want := map[string]int{"delete": -1, "push_back": 1, "push_front": 1, "insert": 2, "pop_front": 0, "pop_back": 0}[m.Member]
+	if (want >= 0 && len(args) != want) || (want < 0 && len(args) > 1) {
+		return Const{}, it.fail(call, "wrong number of arguments to %s", m.Member)
+	}
+	if l.skip {
+		return Const{}, true
+	}
+	var popped Const
+	ok = it.update(call, l, func(cur Const) (Const, bool) {
+		old := cur.Elems
+		var out []Const
+		switch m.Member {
+		case "delete":
+			if len(args) == 0 {
+				return Const{Kind: ConstArray}, true
+			}
+			if !isQueue {
+				return Const{}, it.fail(call, "a dynamic array's delete takes no index (LRM 7.5.3)")
+			}
+			i, ok := argInt(0)
+			if !ok {
+				return Const{}, false
+			}
+			if i < 0 || i >= int64(len(old)) {
+				return cur, true
+			}
+			out = append(append(make([]Const, 0, len(old)-1), old[:i]...), old[i+1:]...)
+		case "push_back":
+			it.disown(args[0])
+			out = append(append(make([]Const, 0, len(old)+1), old...), args[0])
+		case "push_front":
+			it.disown(args[0])
+			out = append(append(make([]Const, 0, len(old)+1), args[0]), old...)
+		case "insert":
+			i, ok := argInt(0)
+			if !ok {
+				return Const{}, false
+			}
+			if i < 0 || i > int64(len(old)) {
+				return cur, true // LRM 7.10.2.2: an invalid index does nothing
+			}
+			it.disown(args[1])
+			out = make([]Const, 0, len(old)+1)
+			out = append(append(append(out, old[:i]...), args[1]), old[i:]...)
+		case "pop_front", "pop_back":
+			if len(old) == 0 {
+				popped, _ = defaultValue(elem) // LRM 7.10.2.4: the default, with a warning
+				return cur, true
+			}
+			if m.Member == "pop_front" {
+				popped, out = old[0], append([]Const(nil), old[1:]...)
+			} else {
+				popped, out = old[len(old)-1], append([]Const(nil), old[:len(old)-1]...)
+			}
+		}
+		if bound >= 0 && len(out) > bound+1 {
+			out = out[:bound+1] // a bounded queue keeps its first elements
+		}
+		// Each method builds a new slice: charge for it as for a copy.
+		it.b.environment().steps += len(out) / 64
+		return Const{Kind: ConstArray, Elems: out}, true
+	})
+	return popped, ok
+}
+
+// newArray evaluates "new[n]" or "new[n](src)" for a dynamic array: n
+// elements, taken from src as far as it goes and defaulted after (LRM 7.5.1).
+func (it *interp) newArray(sc *Scope, e *ast.NewArray, target Type) (Const, bool) {
+	da, ok := Resolve(target).(*DynamicArray)
+	if !ok {
+		return Const{}, it.fail(e, "new[] makes a dynamic array, not %s", target)
+	}
+	sz, ok := it.index(sc, e.Size)
+	if !ok {
+		return Const{}, false
+	}
+	if sz < 0 || sz > maxElems {
+		return Const{}, it.fail(e, "new[%d] is not a size a constant function can hold", sz)
+	}
+	var src Const
+	if e.Init != nil {
+		if src, ok = it.evalIn(sc, e.Init, target); !ok {
+			return Const{}, false
+		}
+	}
+	d, ok := defaultValue(da.Elem)
+	if !ok {
+		return Const{}, it.fail(e, "%s cannot be held in a constant function", da.Elem)
+	}
+	out := make([]Const, sz)
+	for i := range out {
+		if i < len(src.Elems) {
+			out[i] = src.Elems[i]
+		} else {
+			out[i] = d
+		}
+	}
+	it.b.environment().steps += int(sz) / 64
+	return Const{Kind: ConstArray, Elems: out}, true
+}
+
+// execForeach runs "foreach (arr[i, j]) body" (LRM 12.7.3): each named loop
+// variable walks its dimension, a fixed-size one from its left bound to its
+// right, a dynamic array or queue from 0 to its size at the start of the walk.
+// An empty name skips its dimension.
+func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
+	inner := sc
+	if fs, ok := it.b.m.ScopeOf(s); ok {
+		inner = fs
+	}
+	arr, ok := it.evalIn(sc, s.Array, nil)
+	if !ok {
+		return flowNext, false
+	}
+	be := it.bound(sc, s.Array, nil)
+	if be == nil {
+		return flowNext, false
+	}
+	var walk func(dim int, t Type, v Const) (flow, bool)
+	walk = func(dim int, t Type, v Const) (flow, bool) {
+		if dim == len(s.Vars) {
+			if !it.tick(s.Body) {
+				return flowNext, false
+			}
+			return it.exec(inner, s.Body)
+		}
+		var idx []int64
+		var elem Type
+		switch t := Resolve(t).(type) {
+		case *UnpackedArray:
+			elem = t.Elem
+			idx = rangeIndices(t.Range)
+		case *DynamicArray, *Queue:
+			if _, isQ := t.(*Queue); isQ {
+				elem = t.(*Queue).Elem
+			} else {
+				elem = t.(*DynamicArray).Elem
+			}
+			for i := range v.Elems {
+				idx = append(idx, int64(i))
+			}
+		default:
+			// The bits of a packed value, as the last dimension.
+			r, _, ok := packedLayout(t)
+			if !ok || dim != len(s.Vars)-1 {
+				return flowNext, it.fail(s, "foreach cannot walk %s in a constant function", t)
+			}
+			idx = rangeIndices(r)
+		}
+		if s.Vars[dim] == "" {
+			// A skipped dimension is not iterated: go on into its first
+			// element's dimensions.
+			var ev Const
+			if v.Kind == ConstArray && len(v.Elems) > 0 {
+				ev = v.Elems[0]
+			}
+			return walk(dim+1, elem, ev)
+		}
+		sym, _ := inner.Own(s.Vars[dim])
+		for pos, i := range idx {
+			if sym != nil {
+				it.vars[sym] = intConst(svint.FromInt64(32, i).AsSigned())
+			}
+			var ev Const
+			if v.Kind == ConstArray && pos < len(v.Elems) {
+				ev = v.Elems[pos]
+			}
+			fl, ok := walk(dim+1, elem, ev)
+			if !ok || fl == flowReturn {
+				return fl, ok
+			}
+			if fl == flowBreak {
+				return flowBreak, true
+			}
+		}
+		return flowNext, true
+	}
+	fl, ok := walk(0, be.Type(), arr)
+	if fl == flowBreak {
+		fl = flowNext
+	}
+	return fl, ok
+}
+
+// rangeIndices lists a dimension's indices from its left bound to its right.
+func rangeIndices(r Range) []int64 {
+	out := make([]int64, 0, r.Size())
+	step := int64(1)
+	if r.Left > r.Right {
+		step = -1
+	}
+	for i := int64(r.Left); ; i += step {
+		out = append(out, i)
+		if i == int64(r.Right) {
+			return out
+		}
+	}
 }

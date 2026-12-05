@@ -3,6 +3,7 @@ package sema
 import (
 	"math"
 
+	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -12,6 +13,9 @@ import (
 func (b *binder) evalCall(n *BCall) (Const, bool) {
 	if n.Sym != nil && n.Sym.Kind == SymFunction && n.Method == "" && n.Recv == nil {
 		return b.callFunction(n)
+	}
+	if n.Sym == nil && n.Method != "" && n.Recv != nil {
+		return b.evalMethod(n)
 	}
 	if n.Sym != nil || n.Method != "" || len(n.Name) == 0 || n.Name[0] != '$' {
 		return b.notConst(n.src, "a call of %q is not a constant expression", n.Name)
@@ -247,6 +251,20 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 		}
 	}
 	dims, _, ok := dimensionsOf(t)
+	if !ok && dim == int64(len(dims))+1 {
+		// A dynamic array or queue: its value has the size (LRM 20.7).
+		r, size, known := b.valueRange(n, len(dims))
+		if known && size == 0 {
+			// An empty array has a size and no bounds (LRM 20.7).
+			if n.Name == "$size" {
+				return intConst(svint.FromInt64(32, 0).AsSigned()), true
+			}
+			return intConst(svint.X(32, true)), true
+		}
+		if known {
+			dims, ok = append(dims, r), true
+		}
+	}
 	if dim < 1 || dim > int64(len(dims)) || (!ok && dim > int64(len(dims))) {
 		if !ok {
 			return b.notConst(n.src, "%s of %s is not known at compile time", n.Name, t)
@@ -273,4 +291,101 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 		}
 	}
 	return intConst(svint.FromInt64(32, v)), true
+}
+
+// valueRange is the range "[0:size-1]" and the size of the dynamic array or queue reached
+// through depth fixed-size dimensions of a query's first argument.
+func (b *binder) valueRange(n *BCall, depth int) (Range, int, bool) {
+	if len(n.Args) == 0 || n.Args[0] == nil {
+		return Range{}, 0, false
+	}
+	if _, isType := n.Args[0].(*BTypeRef); isType {
+		return Range{}, 0, false
+	}
+	t := firstArgType(n)
+	for i := 0; i < depth; i++ {
+		ua, ok := Resolve(t).(*UnpackedArray)
+		if !ok {
+			return Range{}, 0, false
+		}
+		t = ua.Elem
+	}
+	switch Resolve(t).(type) {
+	case *DynamicArray, *Queue:
+	default:
+		return Range{}, 0, false
+	}
+	v, ok := b.eval(n.Args[0])
+	for i := 0; ok && i < depth; i++ {
+		ok = v.Kind == ConstArray && len(v.Elems) > 0
+		if ok {
+			v = v.Elems[0]
+		}
+	}
+	if !ok || v.Kind != ConstArray {
+		return Range{}, 0, false
+	}
+	return Range{0, len(v.Elems) - 1}, len(v.Elems), true
+}
+
+// evalMethod evaluates an array method that does not change its receiver
+// (LRM 7.12.3): size() and num(), and the reductions sum, product, and, or
+// and xor of the elements, in the element type. The methods that change an
+// array run as statements of a constant function (see interp.mutate).
+func (b *binder) evalMethod(n *BCall) (Const, bool) {
+	if call, ok := n.src.(*ast.Call); ok && call.With != nil {
+		return b.notConst(n.src, "%s with a \"with\" clause is not a constant expression", n.Method)
+	}
+	var elem Type
+	switch t := Resolve(n.Recv.Type()).(type) {
+	case *UnpackedArray:
+		elem = t.Elem
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem = t.Elem
+	default:
+		return b.notConst(n.src, "a call of %q is not a constant expression", n.Name)
+	}
+	switch n.Method {
+	case "size", "num", "sum", "product", "and", "or", "xor":
+	case "delete", "push_back", "push_front", "insert", "pop_front", "pop_back":
+		return b.notConst(n.src, "%s changes the array: in a constant function, use it as a statement or the whole right side of an assignment", n.Method)
+	default:
+		return b.notConst(n.src, "the array method %s is not supported in a constant expression", n.Method)
+	}
+	if len(n.Args) != 0 {
+		return b.notConst(n.src, "%s takes no arguments here", n.Method)
+	}
+	v, ok := b.eval(n.Recv)
+	if !ok {
+		return Const{}, false
+	}
+	if v.Kind != ConstArray {
+		return b.notConst(n.src, "the array has no constant value")
+	}
+	if n.Method == "size" || n.Method == "num" {
+		return intConst(svint.FromInt64(32, int64(len(v.Elems))).AsSigned()), true
+	}
+	if !IsIntegral(elem) {
+		return b.notConst(n.src, "%s needs integral elements", n.Method)
+	}
+	b.environment().steps += len(v.Elems) / 16
+	op := map[string]func(x, y svint.Value) svint.Value{"sum": svint.Add, "product": svint.Mul, "and": svint.And, "or": svint.Or, "xor": svint.Xor}[n.Method]
+	var acc Const
+	switch n.Method {
+	case "product":
+		acc = b.conv(intConst(svint.FromInt64(32, 1)), elem)
+	case "and":
+		acc = b.conv(intConst(svint.FromInt64(32, -1)), elem)
+	default:
+		acc = b.conv(intConst(svint.FromInt64(32, 0)), elem)
+	}
+	for _, e := range v.Elems {
+		if e.Kind != ConstInt {
+			return b.notConst(n.src, "%s needs integral elements", n.Method)
+		}
+		acc = b.conv(intConst(op(acc.Int, e.Int)), elem)
+	}
+	return acc, true
 }

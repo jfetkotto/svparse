@@ -61,6 +61,9 @@ type binder struct {
 	env   *Env
 	depth int
 	tc    *typeCache // private cache for per-instance resolution, or nil
+	// dollar, when set, is the value of "$" in an index of a queue: its
+	// last index (LRM 7.10.1).
+	dollar *int64
 }
 
 func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
