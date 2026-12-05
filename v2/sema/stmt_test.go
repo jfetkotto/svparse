@@ -87,6 +87,8 @@ endmodule`, "break-outside-loop,continue-outside-loop,break-outside-loop,break-o
   task t(); #5; @(posedge clk); endtask
   int x, y, a; logic clk;
 endmodule`, "timing-in-function,timing-in-function,timing-in-function,timing-in-function"},
+		{"timing in a function's fork join_none", "module m; int q[$]; function void f(); fork begin forever begin wait (q.size() != 0); #1; end end join_none endfunction endmodule", ""},
+		{"timing after a function's fork join_none", "module m; logic e; function void f(); fork begin end join_none @(e); endfunction endmodule", "timing-in-function"},
 		{"process names", "module m; function void f(); endfunction int v; initial f = 1; endmodule", "invalid-lvalue"},
 		{"function result variable", "module m; function int f(); f = 1; endfunction endmodule", ""},
 		{"out-of-block result variable", "class c; extern function int unsigned f(); extern function int g(); endclass function int unsigned c::f(); f = 1; ++f; endfunction function int c::g(); g = 0; endfunction", ""},
