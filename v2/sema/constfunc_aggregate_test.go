@@ -1,0 +1,175 @@
+package sema
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// Constant functions hold and return unpacked structs and fixed-size arrays,
+// and assign their members and elements (LRM 13.4.3, 7.2, 7.4).
+const aggFuncs = `
+module top;
+  typedef struct { int a; int b; } e_t;
+  typedef struct { int c; } inner_t;
+  typedef struct { inner_t b; } mid_t;
+  typedef struct { int n; int w; e_t arr [3]; logic [7:0] vec; int grid [2][3]; mid_t a; } cfg_t;
+  typedef struct packed { logic [3:0] hi; logic [3:0] f; } pk_t;
+  typedef e_t list_t [3];
+  typedef union { int a; bit [31:0] b; } u_t;
+
+  localparam e_t SRC [3] = '{'{a:0, b:10}, '{a:2, b:20}, '{a:1, b:30}};
+  localparam pk_t PK = 8'h25;
+
+  function automatic cfg_t blank();
+    cfg_t z = '{default: 0};
+    return z;
+  endfunction
+  function automatic int read_before();
+    cfg_t c;
+    return c.n + c.arr[2].b;
+  endfunction
+  function automatic logic [7:0] vec_before();
+    cfg_t c;
+    return c.vec;
+  endfunction
+  function automatic int nested();
+    cfg_t c = blank();
+    c.arr[1].a = 7;
+    c.a.b.c = 4;
+    c.grid[1][2] = 6;
+    c.vec[3] = 1;
+    c.arr[2] = '{a:5, b:6};
+    return c.arr[1].a + c.a.b.c + c.grid[1][2] + c.vec + c.arr[2].b + c.grid[0][0];
+  endfunction
+  function automatic int copy_param();
+    e_t l [3];
+    l = SRC;
+    l[0].b = 99;
+    return l[0].b + SRC[0].b;
+  endfunction
+  function automatic int copy_local();
+    e_t x, y;
+    x = '{a:1, b:2};
+    y = x;
+    y.a = 5;
+    return x.a * 10 + y.a;
+  endfunction
+  function automatic int fill_loop();
+    list_t l = '{default: '{a:0, b:0}};
+    for (int i = 0; i < 3; i++) l[SRC[i].a] = SRC[i];
+    return l[0].b * 100 + l[1].b + l[2].b * 1000;
+  endfunction
+  function automatic logic [7:0] packed_local();
+    pk_t tmp;
+    tmp = '0;
+    tmp.f = 5;
+    tmp.hi[1] = 1;
+    return tmp;
+  endfunction
+  function automatic int packed_read();
+    pk_t tmp;
+    tmp = '0;
+    tmp.f = 5;
+    return tmp.f;
+  endfunction
+  function automatic e_t by_name();
+    by_name.a = 3;
+    by_name.b = 4;
+  endfunction
+  function automatic e_t by_return();
+    e_t r;
+    r.b = 8;
+    r.a = 1;
+    return r;
+  endfunction
+  localparam e_t BN = by_name();
+  localparam e_t BR = by_return();
+  function automatic int out_of_range();
+    e_t l [3];
+    l = SRC;
+    l[5].a = 1;
+    l[-1] = '{a:9, b:9};
+    return l[2].b;
+  endfunction
+  function automatic int big_fill();
+    int big [1000];
+    for (int i = 0; i < 1000; i++) big[i] = i;
+    return big[999] + big[0] + big[500];
+  endfunction
+  function automatic int compound();
+    e_t x = '{a:1, b:2};
+    x.a += 10;
+    x.b++;
+    return x.a * 10 + x.b;
+  endfunction
+  function automatic int holds_union();
+    u_t u;
+    return 0;
+  endfunction
+  function automatic int copy_forever();
+    int a [4096];
+    int b [4096];
+    for (int i = 0; i < 50; i++) begin b = a; a = b; end
+    return 0;
+  endfunction
+  function automatic int no_member();
+    e_t x;
+    x.zz = 1;
+    return 0;
+  endfunction
+endmodule
+`
+
+func TestConstantFunctionAggregates(t *testing.T) {
+	m, c := model(t, aggFuncs)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct{ expr, want string }{
+		{"read_before()", "32'sh00000000"},
+		{"vec_before()", "8'bxxxxxxxx"},
+		{"nested()", "32'sh0000001f"},      // 7 + 4 + 6 + 8 + 6 + 0
+		{"copy_param()", "32'sh0000006d"},  // 99 + 10
+		{"copy_local()", "32'sh0000000f"},  // 1*10 + 5
+		{"fill_loop()", "32'sh00005226"},   // 10*100 + 30 + 20*1000
+		{"packed_local()", "8'h25"},        // hi = 0010, f = 0101
+		{"packed_read()", "32'sh00000005"}, // a 4-bit member read back
+		{"BN.a * 10 + BN.b", "32'sh00000022"},
+		{"BR.a * 10 + BR.b", "32'sh00000012"},
+		{"out_of_range()", "32'sh0000001e"}, // 30: the stores outside were ignored
+		{"big_fill()", "32'sh000005db"},     // 999 + 0 + 500
+		{"compound()", "32'sh00000071"},     // 11*10 + 3
+		{"PK.f", "4'h5"},
+		{"PK.hi", "4'h2"},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: diagnostics %v", tc.expr, ds)
+			continue
+		}
+		if got.Kind != ConstInt || got.Int.String() != tc.want {
+			t.Errorf("%s = %v, want %s", tc.expr, got, tc.want)
+		}
+	}
+	for _, tc := range []struct{ expr, msg string }{
+		{"holds_union()", "has type u_t, which a constant function cannot hold"},
+		{"no_member()", `no member "zz"`},
+	} {
+		_, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if len(ds) == 0 || ds[0].Code != diag.CodeNotConstant || !strings.Contains(ds[0].Message, tc.msg) {
+			t.Errorf("%s: want %q, got %v", tc.expr, tc.msg, ds)
+		}
+	}
+}
+
+// Copying a large aggregate counts against the step budget: the loop runs a
+// few hundred statements, under the limit of 1000, but 100 copies of a
+// 4096-element array are far more work than that.
+func TestConstantFunctionAggregateCopiesCount(t *testing.T) {
+	m, c := model(t, aggFuncs)
+	top := defScope(t, m, c, "top")
+	_, ds := m.Eval(top, parseExprText(t, "copy_forever()"), &Env{MaxSteps: 1000})
+	if len(ds) == 0 || ds[0].Code != diag.CodeConstantLimit {
+		t.Fatalf("want %s, got %v", diag.CodeConstantLimit, ds)
+	}
+}
