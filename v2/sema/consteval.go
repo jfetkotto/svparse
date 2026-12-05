@@ -752,6 +752,32 @@ func (b *binder) convAggregate(c Const, t Type, depth int) Const {
 	if depth > maxDepth {
 		return c
 	}
+	var key convKey
+	switch {
+	case c.Kind == ConstInt:
+		key = convKey{nil, t} // a fill: the same value all the way down
+	case (c.Kind == ConstArray || c.Kind == ConstAssoc) && len(c.Elems) > 0:
+		key = convKey{&c.Elems[0], t}
+	default:
+		return b.convValue(c, t, depth)
+	}
+	if depth == 0 {
+		saved := b.converted
+		b.converted = map[convKey]Const{}
+		defer func() { b.converted = saved }()
+	} else if b.converted == nil {
+		return b.convValue(c, t, depth) // not inside a top-level conversion
+	}
+	if v, ok := b.converted[key]; ok {
+		return v
+	}
+	v := b.convValue(c, t, depth)
+	b.converted[key] = v
+	return v
+}
+
+// convValue is convAggregate without the fill cache.
+func (b *binder) convValue(c Const, t Type, depth int) Const {
 	if aa, ok := Resolve(t).(*AssocArray); ok {
 		if c.Kind != ConstAssoc {
 			return c

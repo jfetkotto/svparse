@@ -176,6 +176,8 @@ type Model struct {
 	synthetic    map[ast.Node]ast.Expr // the 1 of ++ and --, by statement
 	syntheticOps map[ast.Node]ast.Expr // "lhs op rhs" of a compound assignment, by statement
 	defaultPats  map[ast.Expr]ast.Expr // "'{default: v}" for a default that descends, by v
+	iterScopes   map[*ast.Call]*Scope  // the scope of an array method's with clause, by call
+	iterIndex    map[*Symbol]*Symbol   // the "item.index" of an iterator symbol
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose

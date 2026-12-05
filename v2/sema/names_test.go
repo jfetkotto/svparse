@@ -84,7 +84,9 @@ func FuzzCheckNames(f *testing.F) {
 		c := NewCompilation(Options{})
 		c.AddFile(file)
 		for _, d := range c.Model().CheckNames() {
-			if d.Code != diag.CodeUndeclared {
+			// Besides undeclared names it reports the few expressions that are
+			// never legal (see CheckNames).
+			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

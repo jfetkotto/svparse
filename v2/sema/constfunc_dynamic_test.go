@@ -167,6 +167,8 @@ func TestConstantFunctionDynamicArrays(t *testing.T) {
 		{"TF[0] * 100 + TF[1] * 10 + TF[2]", 789},
 		{"fixed_to_dyn()", 400 + 10 + 8},
 		{"pop_in_expr()", 11},
+		{"sorted()", 1},
+		{"with_clause()", 8},
 	} {
 		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
 		if len(ds) != 0 {
@@ -178,8 +180,6 @@ func TestConstantFunctionDynamicArrays(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ expr, msg string }{
-		{"sorted()", "sort"},
-		{"with_clause()", "with"},
 		{"wrong_size()", "cannot assign 2 elements"},
 	} {
 		_, ds := m.Eval(top, parseExprText(t, tc.expr), nil)

@@ -1112,18 +1112,23 @@ func (it *interp) caseMatches(sc *Scope, s *ast.Case, subj Const, e ast.Expr) (b
 var mutating = map[string]bool{
 	"delete": true, "push_back": true, "push_front": true, "insert": true,
 	"pop_front": true, "pop_back": true,
+	"sort": true, "rsort": true, "reverse": true, "shuffle": true,
 }
 
 // mutate runs a method that changes a dynamic array or queue held by the
 // function, returning what pop_front and pop_back remove.
 func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 	m := call.Func.(*ast.MemberSelect)
-	if call.With != nil {
-		return Const{}, it.fail(call, "%s with a \"with\" clause is not supported in a constant function", m.Member)
-	}
 	l, ok := it.lvalue(sc, m.X)
 	if !ok {
 		return Const{}, false
+	}
+	switch m.Member {
+	case "sort", "rsort", "reverse", "shuffle":
+		return Const{}, it.order(sc, call, l)
+	}
+	if call.With != nil {
+		return Const{}, it.fail(call, "%s takes no with clause", m.Member)
 	}
 	if l.packed || l.grow {
 		return Const{}, it.fail(call, "%s needs a dynamic array or queue", m.Member)
@@ -1543,4 +1548,24 @@ func (it *interp) keyWalk(sc *Scope, call *ast.Call) (Const, bool) {
 		return Const{}, false
 	}
 	return ret(1), true
+}
+
+// order runs sort, rsort or reverse on an array of the function (LRM 7.12.2).
+func (it *interp) order(sc *Scope, call *ast.Call, l *lval) bool {
+	be, ok := it.bound(sc, call, nil).(*BCall)
+	if !ok || l.packed || l.grow {
+		return it.fail(call, "cannot order this value in a constant function")
+	}
+	if l.skip {
+		return true
+	}
+	cur, ok := it.valueAt(l)
+	if !ok {
+		return true
+	}
+	next, ok := it.b.orderArray(be, l.leafT, cur)
+	if !ok {
+		return false
+	}
+	return it.update(call, l, func(Const) (Const, bool) { return next, true })
 }
