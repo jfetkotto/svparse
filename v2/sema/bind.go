@@ -294,6 +294,7 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 		}
 		return bad(e)
 	}
+	b.checkAccess(e, res.Symbol)
 	return b.nameOf(e, res.Symbol)
 }
 
@@ -335,6 +336,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 		return bad(e)
 	}
 	b.checkUnspecialised(e, res.Symbol)
+	b.checkAccess(e, res.Symbol)
 	return b.nameOf(e, res.Symbol)
 }
 
@@ -454,6 +456,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 				sym, ok = b.m.inheritedMember(cs, name, 0)
 			}
 			if ok {
+				b.checkAccess(e, sym)
 				ty := b.typeOfSymbol(sym)
 				if sym.Kind == SymFunction {
 					ty = b.returnType(sym)

@@ -23,6 +23,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
+		b.checkAccess(f, res.Symbol)
 		return b.userCall(e, res.Symbol)
 	case *ast.ScopedName:
 		path, ok := scopedPath(f)
@@ -39,6 +40,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
+		b.checkAccess(f, res.Symbol)
 		return b.userCall(e, res.Symbol)
 	case *ast.MemberSelect:
 		return b.methodCall(e, f)
@@ -167,6 +169,9 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			sym, found := cs.syms[f.Member]
 			if !found {
 				sym, found = b.m.inheritedMember(cs, f.Member, 0)
+			}
+			if found {
+				b.checkAccess(f, sym)
 			}
 			if found && sym.Kind == SymFunction {
 				n.Sym = sym

@@ -133,7 +133,7 @@ func describe(n Node) (head string, kids []Node) {
 			h += " delay=[" + strings.Join(exprTexts(n.Delay), " ") + "]"
 		}
 		h += valueAttr(n.InitialExpr, n.Initial)
-		h += flag(n.IsRand, "rand") + flag(n.IsRandC, "randc") + flag(n.IsStatic, "static")
+		h += flag(n.IsRand, "rand") + flag(n.IsRandC, "randc") + flag(n.IsStatic, "static") + flag(n.Access != "", n.Access)
 		return h, typeKids(n.Type)
 	case *Parameter:
 		kw := "parameter"

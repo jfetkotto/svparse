@@ -1,0 +1,101 @@
+package sema
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// accessErrors is the LRM 8.18 diagnostics CheckNames gives for src.
+func accessErrors(t *testing.T, src string) []string {
+	t.Helper()
+	var out []string
+	for _, d := range checkNames(t, src) {
+		if d.Code == diag.CodeClassRule {
+			out = append(out, d.Message)
+		}
+	}
+	return out
+}
+
+const accessClasses = `
+class base;
+  local int lv;
+  protected int pv;
+  int v;
+  local function int lf(); return 1; endfunction
+  protected function int pf(); return 2; endfunction
+  static local int ls;
+  function int same(base other); return other.lv + other.pf(); endfunction
+  extern function int outside();
+  class inner;
+    function int peek(base b); return b.lv; endfunction
+  endclass
+endclass
+function int base::outside(); return lv + lf(); endfunction
+class derived extends base;
+  function int up(); return pv + pf() + this.pv + super.pf() + v; endfunction
+endclass
+`
+
+// TestAccessAllowed covers the uses LRM 8.18 permits: a local member inside its
+// own class (also through another object of the class, an out-of-block method
+// and a nested class), a protected one in a derived class, and public members
+// anywhere.
+func TestAccessAllowed(t *testing.T) {
+	src := accessClasses + `
+module m;
+  derived d;
+  initial begin
+    d = new;
+    $display(d.v, d.up());
+  end
+endmodule`
+	if got := accessErrors(t, src); len(got) != 0 {
+		t.Errorf("unexpected access errors: %v", got)
+	}
+}
+
+// TestAccessReported covers the uses LRM 8.18 forbids.
+func TestAccessReported(t *testing.T) {
+	for _, tc := range []struct{ name, body, want string }{
+		{"local property from outside", "$display(b.lv);", `local member "lv" of class base`},
+		{"protected property from outside", "$display(b.pv);", `protected member "pv" of class base`},
+		{"local method from outside", "$display(b.lf());", `local member "lf" of class base`},
+		{"protected method from outside", "$display(b.pf());", `protected member "pf" of class base`},
+		{"inherited protected through a derived handle", "$display(d.pv);", `protected member "pv" of class base`},
+		{"static local through the class scope", "$display(base::ls);", `local member "ls" of class base`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := accessClasses + "module m; base b; derived d; initial begin " + tc.body + " end endmodule"
+			got := accessErrors(t, src)
+			if len(got) != 1 || !strings.Contains(got[0], tc.want) {
+				t.Errorf("got %v, want one error containing %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAccessLocalHiddenFromSubclass checks that a local member is not visible
+// in a derived class, unqualified or through this, super or a call.
+func TestAccessLocalHiddenFromSubclass(t *testing.T) {
+	for _, use := range []string{"lv", "this.lv", "super.lv", "lf()", "super.lf()"} {
+		t.Run(use, func(t *testing.T) {
+			src := accessClasses + "class sub extends base; function int f(); return " + use + "; endfunction endclass"
+			got := accessErrors(t, src)
+			if len(got) != 1 || !strings.Contains(got[0], "local member") {
+				t.Errorf("got %v, want one local member error", got)
+			}
+		})
+	}
+}
+
+// TestAccessUnknownBaseNotReported checks that nothing is reported in a class
+// whose base cannot be found, since what it inherits is unknown.
+func TestAccessUnknownBaseNotReported(t *testing.T) {
+	src := accessClasses + "class sub extends missing; function int f(base b); return b.lv; endfunction endclass"
+	if got := accessErrors(t, src); len(got) != 0 {
+		t.Errorf("unexpected access errors: %v", got)
+	}
+}

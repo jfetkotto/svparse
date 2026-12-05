@@ -420,7 +420,7 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	switch next.Text {
 	case "function":
 		for range n {
-			p.advance() // qualifiers: virtual and static are kept, the rest do not apply to methods
+			p.advance() // qualifiers: virtual, static, local and protected are kept
 		}
 		return markMethod(quals)(p.parseFunction(false))
 	case "task":
@@ -457,7 +457,15 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	for range n {
 		p.advance()
 	}
-	return p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"])
+	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"])
+	if a := access(quals); a != "" {
+		for _, d := range decls {
+			if v, isVar := d.(*ast.Variable); isVar {
+				v.Access = a
+			}
+		}
+	}
+	return decls, ok
 }
 
 // oneDecl adapts a single-Decl parse function's result to parseDecl's
@@ -881,10 +889,22 @@ func markMethod(quals map[string]bool) func(ast.Decl, bool) ([]ast.Decl, bool) {
 func setMethodQuals(quals map[string]bool, d ast.Decl) {
 	switch n := d.(type) {
 	case *ast.Function:
-		n.Virtual, n.Static = quals["virtual"] || quals["pure"], quals["static"]
+		n.Virtual, n.Static, n.Access = quals["virtual"] || quals["pure"], quals["static"], access(quals)
 	case *ast.Task:
-		n.Virtual, n.Static = quals["virtual"] || quals["pure"], quals["static"]
+		n.Virtual, n.Static, n.Access = quals["virtual"] || quals["pure"], quals["static"], access(quals)
 	}
+}
+
+// access is the visibility a run of member qualifiers gives (LRM 8.18):
+// "local", "protected", or "" for a public member.
+func access(quals map[string]bool) string {
+	switch {
+	case quals["local"]:
+		return "local"
+	case quals["protected"]:
+		return "protected"
+	}
+	return ""
 }
 
 func markPure(d ast.Decl, ok bool) (ast.Decl, bool) {

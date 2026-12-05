@@ -480,9 +480,11 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
       moved to upstream `d8906a6` (one new test, nine with corrected metadata
       or oracles) and the template-generated tests are vendored under
       `testdata/sv-tests/generated/`. They found one gap: LRM 8.18 `local` and
-      `protected` access is not checked (5 baseline entries). Next: that check,
-      then an opt-in run over the sv-tests real cores and the UVM library,
-      fetched rather than vendored.
+      `protected` access was not checked (5 baseline entries).
+      `feature/class-member-visibility` (done): `ast.Variable`, `ast.Function`
+      and `ast.Task` record `Access`, and `CheckNames` reports a hidden
+      member (`class-rule`). Next: an opt-in run over the sv-tests real cores
+      and the UVM library, fetched rather than vendored.
 
 ## M9: sigilsv2 adoption
 
@@ -582,3 +584,4 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
 | interface-class-rules (implements a type parameter, conflicting prototypes and type names, member type names in classes) | 94 (5 undetected negatives, 0 parser gaps, 89 need UVM) |
 | last-negatives (zero-width part select per instance; simulation-only negatives deferred, not judged) | 89 (0 undetected negatives, 0 parser gaps, 89 need UVM) |
 | sv-tests-refresh (upstream `d8906a6`; 1569 files, 554 of them template-generated) | 94 (5 undetected negatives, 0 parser gaps, 89 need UVM) |
+| class-member-visibility (LRM 8.18 `local`/`protected` access) | 89 (0 undetected negatives, 0 parser gaps, 89 need UVM) |
