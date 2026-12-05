@@ -196,3 +196,24 @@ func TestUpwardNamesLeftToElaboration(t *testing.T) {
 		t.Errorf("upward refs: %+v", refs)
 	}
 }
+
+// TestTypedefFromInterfacePort resolves "typedef port.type_t name;" to the
+// type the port's interface declares (LRM 25.10), and reports a type the
+// interface does not have.
+func TestTypedefFromInterfacePort(t *testing.T) {
+	src := `
+interface types_if; typedef struct packed { logic [3:0] x; } id_t; endinterface
+interface dec_if (types_if types);
+  typedef types.id_t id_t;
+  typedef types.nope_t bad_t;
+  id_t id;
+  initial id.x = 1;
+endinterface`
+	var got []string
+	for _, d := range checkNames(t, src) {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "nope_t") {
+		t.Errorf("got %q, want only the nope_t error", got)
+	}
+}

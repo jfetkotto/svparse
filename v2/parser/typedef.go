@@ -36,6 +36,22 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		return p.parseTypedefAggregate()
 	}
 
+	// "typedef port.type_t name;": a type of an interface port (LRM 25.10).
+	if p.peek().Kind == token.KindIdent && p.peekAt(1).Kind == token.KindDot && p.peekAt(2).Kind == token.KindIdent &&
+		p.peekAt(3).Kind == token.KindIdent && p.peekAt(4).Kind == token.KindSemi {
+		port, typeTok := p.advance(), p.peekAt(1)
+		p.advance() // "."
+		p.advance() // the type's name
+		nameTok := p.advance()
+		td := &ast.Typedef{Name: nameTok.Text}
+		td.Position = namePosition(nameTok)
+		alias := &ast.TypeAlias{Type: ast.Type{Position: namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text}}
+		alias.Position = td.Position
+		td.Underlying = alias
+		p.skipHeaderToSemiStrict()
+		return td, true
+	}
+
 	// Plain alias or forward declaration -- parseTypeAndName's rewind
 	// already distinguishes "typedef Foo;" (Foo is the name, no type
 	// found -- forward declaration) from "typedef logic [7:0] byte_t;"
