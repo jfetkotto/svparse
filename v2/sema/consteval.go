@@ -95,9 +95,9 @@ func (c Const) String() string {
 // Env is the state a constant evaluation reads and writes: parameter values
 // that override their defaults, values of loop variables and constant-function
 // locals, and the step budget that guarantees it ends. The zero value is ready
-// to use; use one Env per elaborated instance. Types are resolved once with the
-// parameters' default values (an array dimension "[W-1:0]" does not follow an
-// override of W here); per-instance types are the elaborator's job.
+// to use; use one Env per elaborated instance. Outside an Instance, types are
+// resolved once with the parameters' default values (an array dimension
+// "[W-1:0]" does not follow an override of W there).
 type Env struct {
 	// Params overrides the value of a parameter, as an instantiation's
 	// "#(.W(8))" does. The value is converted to the parameter's type.
@@ -105,6 +105,10 @@ type Env struct {
 	// Vars gives values to variables, such as an enclosing generate loop's
 	// genvar.
 	Vars map[*Symbol]Const
+	// Types gives type parameters their types, as "#(.T(logic [7:0]))" does.
+	// Only an Instance's resolution reads it, since only its types are cached
+	// per instance.
+	Types map[*Symbol]Type
 	// MaxSteps bounds the number of expression nodes evaluated; the default
 	// is one million. Exceeding it is reported as a constant-limit error.
 	MaxSteps int

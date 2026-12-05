@@ -53,6 +53,13 @@ func (in *Instance) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
 	return r, b.diags()
 }
 
+// ResolveTypeExpr is Model.ResolveTypeExpr for the instance.
+func (in *Instance) ResolveTypeExpr(s *Scope, e ast.Expr) (Type, []diag.Diagnostic) {
+	b := in.binder(s)
+	t := b.typeFromName(e)
+	return t, b.diags()
+}
+
 // Eval is Model.Eval for the instance.
 func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 	b := in.binder(s)

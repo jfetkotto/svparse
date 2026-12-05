@@ -308,8 +308,8 @@ func (e *elaborator) addAll(ds []diag.Diagnostic) { e.set.AddAll(ds) }
 // newEnv makes the evaluation environment of a node: it shares the overrides
 // and starts with fresh caches, so a parameter is evaluated once per node, and
 // copies the values of the enclosing generate variables.
-func (e *elaborator) newEnv(params map[*sema.Symbol]sema.Const, vars map[*sema.Symbol]sema.Const) *sema.Env {
-	env := &sema.Env{Params: params, MaxSteps: e.opts.MaxSteps}
+func (e *elaborator) newEnv(params map[*sema.Symbol]sema.Const, vars map[*sema.Symbol]sema.Const, types map[*sema.Symbol]sema.Type) *sema.Env {
+	env := &sema.Env{Params: params, Types: types, MaxSteps: e.opts.MaxSteps}
 	if len(vars) > 0 {
 		env.Vars = make(map[*sema.Symbol]sema.Const, len(vars)+1)
 		for k, v := range vars {
