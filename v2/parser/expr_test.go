@@ -469,3 +469,16 @@ func FuzzParseExprNeverPanics(f *testing.F) {
 		}
 	})
 }
+
+// TestMacroSizedLiteral joins a size a macro gives with the based value after
+// it, "`W'hff" (LRM 5.7.1), as scr1 writes "`SCR1_XLEN'd2".
+func TestMacroSizedLiteral(t *testing.T) {
+	f, errs := parseSrc(t, "`define W 8\nmodule m; localparam p = `W'hff; endmodule")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	prm := f.Decls[0].(*ast.Container).Body[0].(*ast.Parameter)
+	if lit, ok := prm.DefaultExpr.(*ast.Literal); !ok || lit.Text != "8'hff" {
+		t.Fatalf("got %s", ast.Dump(prm.DefaultExpr))
+	}
+}

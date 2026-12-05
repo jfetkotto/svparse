@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"strings"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -349,6 +351,14 @@ func (p *parser) parsePrimary() ast.Expr {
 	tok := p.peek()
 	switch tok.Kind {
 	case token.KindIntLiteral:
+		if nx := p.peekAt(1); nx.Kind == token.KindIntLiteral && strings.HasPrefix(nx.Text, "'") && isDecimalSize(tok.Text) {
+			// "`W'd2": a macro gives the size, so the size and the based
+			// value arrive as two tokens; white space may separate them
+			// anyway (LRM 5.7.1).
+			p.advance()
+			p.advance()
+			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text})
+		}
 		return p.literal(start, ast.LitInt)
 	case token.KindRealLiteral:
 		return p.literal(start, ast.LitReal)
@@ -380,6 +390,20 @@ func (p *parser) parsePrimary() ast.Expr {
 		return p.parseKeywordPrimary()
 	}
 	return p.badPrimary()
+}
+
+// isDecimalSize reports whether text is a plain decimal number, the shape of
+// a literal's size.
+func isDecimalSize(text string) bool {
+	if text == "" || text[0] == '_' {
+		return false
+	}
+	for _, r := range text {
+		if (r < '0' || r > '9') && r != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *parser) literal(start int, kind ast.LiteralKind) ast.Expr {
