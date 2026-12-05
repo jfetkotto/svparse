@@ -208,3 +208,30 @@ endpackage`)
 		}
 	}
 }
+
+// TestConditionalPatternConstant evaluates "c ? '{...} : '{...}", each branch
+// a pattern of the target's type (LRM 11.4.11), as black-parrot picks its
+// network coordinate layout.
+func TestConditionalPatternConstant(t *testing.T) {
+	m, c := model(t, `
+module top;
+  localparam bit T = 0;
+  localparam int POS [2:0] = T ? '{5, 3, 0} : '{6, 2, 0};
+  localparam int NEST [1:0] = T ? '{1, 1} : (!T ? '{2, 3} : '{4, 4});
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct{ expr, want string }{
+		{"POS[2]", "32'sh00000006"},
+		{"POS[1]", "32'sh00000002"},
+		{"NEST[0]", "32'sh00000003"},
+	} {
+		got, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: diagnostics %v", tc.expr, ds)
+			continue
+		}
+		if got.Kind != ConstInt || got.Int.String() != tc.want {
+			t.Errorf("%s = %v, want %s", tc.expr, got, tc.want)
+		}
+	}
+}

@@ -57,6 +57,15 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	if nw, ok := inner.(*ast.New); ok {
 		return b.bindNew(target, nw)
 	}
+	if ce, ok := inner.(*ast.Conditional); ok && (needsTarget(ce.Then) || needsTarget(ce.Else)) {
+		// "c ? '{1, 2} : '{3, 4}": each branch takes the target's type, as
+		// a pattern has none of its own (LRM 10.9, 11.4.11).
+		c := b.bindSelf(ce.Cond)
+		if c == nil {
+			return bad(e)
+		}
+		return &BCond{exprInfo{target, e}, c, b.bindAssign(target, ce.Then), b.bindAssign(target, ce.Else)}
+	}
 	r := b.bindSelf(e)
 	if r == nil {
 		return &BBad{exprInfo{Invalid, e}}
@@ -77,6 +86,25 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 		b.errorf(diag.CodeCastRequired, e.Pos(), "assigning %s to %s needs a cast", rt, target)
 	}
 	return r
+}
+
+// needsTarget reports whether e takes its type from what it is assigned to:
+// an assignment pattern, a tagged union expression, "new", or a conditional
+// with such a branch.
+func needsTarget(e ast.Expr) bool {
+	for i := 0; i < maxBindDepth; i++ {
+		switch x := e.(type) {
+		case *ast.Paren:
+			e = x.X
+			continue
+		case *ast.AssignPattern, *ast.Tagged, *ast.New:
+			return true
+		case *ast.Conditional:
+			return needsTarget(x.Then) || needsTarget(x.Else)
+		}
+		return false
+	}
+	return false
 }
 
 func bad(e ast.Expr) *BBad { return &BBad{exprInfo{Invalid, e}} }
