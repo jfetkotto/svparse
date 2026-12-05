@@ -169,6 +169,9 @@ type Model struct {
 	params  map[*Symbol]*paramInfo
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
+	// branchOf numbers the generate construct a generate block's scope
+	// belongs to, as construct does for its symbol.
+	branchOf map[*Scope]int
 
 	// boundExprs and synthetic cache what the constant function interpreter
 	// binds, so loops bind their bodies once.
@@ -570,6 +573,10 @@ func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int
 		name = fmt.Sprintf("genblk%d", k)
 	}
 	child := m.newScope(ScopeGenerate, name, s, b)
+	if m.branchOf == nil {
+		m.branchOf = map[*Scope]int{}
+	}
+	m.branchOf[child] = k
 	if loop != nil && loop.Genvar && loop.Var != "" {
 		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
 	}
