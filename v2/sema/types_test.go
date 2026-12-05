@@ -295,6 +295,8 @@ func TestAssignment(t *testing.T) {
 		{tInt, un, Incompatible},
 		{un, un, Assignable},
 		{un, &Struct{Members: []Member{{"a", tInt}}}, Incompatible},
+		{&TypeParam{Name: "T"}, color, Assignable}, // a type parameter's type is not known
+		{un, &TypeParam{Name: "T"}, Assignable},
 		{String, String, Assignable},
 		{String, vec(BaseBit, false, 23, 0), Assignable},
 		{tInt, String, CastRequired},

@@ -221,3 +221,23 @@ func FuzzCheckStatements(f *testing.F) {
 		c.Model().CheckStatements()
 	})
 }
+
+// TestClassTypeParameterArguments passes values to and from a specialised
+// class's members typed by its type parameters, which are not checked.
+func TestClassTypeParameterArguments(t *testing.T) {
+	src := `
+typedef enum { LO, HI } sev_e;
+class pool #(type KEY = int, type T = int);
+  T items[KEY];
+  function T get(KEY key); return items[key]; endfunction
+  function void add(KEY key, T item); items[key] = item; endfunction
+endclass
+module m;
+  pool #(sev_e, sev_e) p;
+  sev_e s;
+  initial begin p = new; s = p.get(s); p.add(LO, HI); s = sev_e'(p.get(LO)); end
+endmodule`
+	if ds := checkSrc(t, src); len(ds) != 0 {
+		t.Errorf("unexpected: %v", ds)
+	}
+}
