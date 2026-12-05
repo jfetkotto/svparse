@@ -483,8 +483,21 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
       `protected` access was not checked (5 baseline entries).
       `feature/class-member-visibility` (done): `ast.Variable`, `ast.Function`
       and `ast.Task` record `Access`, and `CheckNames` reports a hidden
-      member (`class-rule`). Next: an opt-in run over the sv-tests real cores
-      and the UVM library, fetched rather than vendored.
+      member (`class-rule`). `feature/conformance-external` (done): an
+      opt-in run (`SVPARSE_SVTESTS_EXTERNAL`, `fetch-external.sh`) over the
+      chapter tests with the UVM library and the generated tests of eleven
+      real cores, fetched rather than vendored, as one compilation unit per
+      test. It found nearly fifty gaps, each fixed on its own branch
+      with a test: among them UVM's classes and macros, macros carried
+      between the files of a unit, nested macro uses in arguments, pasted
+      comments, type parameter ports and `$bits(T)` per instance, interface
+      port typedefs and interface array slices, packed patterns and
+      conditional patterns as constants, conditional generate drivers,
+      upward names, and types resolved per evaluation environment (with
+      package parameters evaluated once, which took black-parrot from minutes
+      to seconds). The five remaining failures are upstream (file order, a
+      wrong top name, mismatched versions, undeclared names, a duplicate
+      module) and are listed in `testdata/external-baseline.txt`.
 
 ## M9: sigilsv2 adoption
 
@@ -585,3 +598,4 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
 | last-negatives (zero-width part select per instance; simulation-only negatives deferred, not judged) | 89 (0 undetected negatives, 0 parser gaps, 89 need UVM) |
 | sv-tests-refresh (upstream `d8906a6`; 1569 files, 554 of them template-generated) | 94 (5 undetected negatives, 0 parser gaps, 89 need UVM) |
 | class-member-visibility (LRM 8.18 `local`/`protected` access) | 89 (0 undetected negatives, 0 parser gaps, 89 need UVM) |
+| conformance-external and its fixes (default run unchanged; opt-in run of 1979 files with UVM and the cores) | 89 by default; 5 in the external run, all upstream |

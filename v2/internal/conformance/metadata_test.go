@@ -74,6 +74,18 @@ func TestParseMetadataUnknownType(t *testing.T) {
 	}
 }
 
+// TestParseMetadataSimulationWithoutRun reads the generated core tests'
+// "simulation_without_run" as elaboration, the furthest svparse goes.
+func TestParseMetadataSimulationWithoutRun(t *testing.T) {
+	m := ParseMetadata(":type: simulation_without_run\n")
+	if !reflect.DeepEqual(m.Types, []Stage{StageElaboration}) || len(m.UnknownTypes) != 0 {
+		t.Errorf("Types = %v, UnknownTypes = %v", m.Types, m.UnknownTypes)
+	}
+	if got := StageElaboration.String(); got != "elaboration" {
+		t.Errorf("StageElaboration.String() = %q", got)
+	}
+}
+
 func FuzzParseMetadataNeverPanics(f *testing.F) {
 	f.Add(":type: parsing\n:defines: A=1\n")
 	f.Add("")
