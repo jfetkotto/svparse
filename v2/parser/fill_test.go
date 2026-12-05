@@ -456,3 +456,21 @@ func TestTypedefFromInterfacePort(t *testing.T) {
 		t.Fatalf("got %s", ast.Dump(td))
 	}
 }
+
+// TestConditionalInRangeBound keeps a conditional's ':' inside a dimension's
+// bound (LRM 11.4.11), as bsg_defines' `BSG_SAFE_MINUS expands to one.
+func TestConditionalInRangeBound(t *testing.T) {
+	f, errs := parseDecls(t, "module m; logic [(a < 2) ? 0 : (a - 2):0] x; logic [b ? c ? 1 : 2 : 3:0] y; endmodule")
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	got := ast.Dump(f)
+	for _, want := range []string{
+		"(variable x <logic [(?: (paren (< a 2)) 0 (paren (- a 2))):0]>)",
+		"(variable y <logic [(?: b (?: c 1 2) 3):0]>)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+}
