@@ -109,16 +109,16 @@ type Env struct {
 	// is one million. Exceeding it is reported as a constant-limit error.
 	MaxSteps int
 
-	steps  int
-	depth  int // nesting of constant function calls
+	steps int
+	depth int // nesting of constant function calls
 	// cur is the constant function call running now, statics the values of
 	// the static class properties, and objects how many objects exist.
 	cur     *interp
 	statics map[*Symbol]Const
 	objects int
-	cache  map[*Symbol]Const
-	active map[*Symbol]bool
-	limit  bool
+	cache   map[*Symbol]Const
+	active  map[*Symbol]bool
+	limit   bool
 }
 
 const defaultMaxSteps = 1_000_000
