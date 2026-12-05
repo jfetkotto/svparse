@@ -109,7 +109,10 @@ func isLvalue(x ast.Expr) bool {
 // bindPorts connects the ports of one elaborated instance to the expressions of
 // its instantiation (LRM 23.3.2): positional, named, ".name" and ".*", with
 // the checks the language requires of each connection.
-func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast.Instance, copies int) {
+//
+// place is where inst sits in its instance array, nil for a plain instance:
+// an interface array connected to an instance array is split across it.
+func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast.Instance, copies int, place *arrayPlace) {
 	if inst.Scope == nil || inst.Env == nil {
 		return
 	}
@@ -197,7 +200,7 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 	mine, theirs := e.model.NewInstance(inst.Env), e.model.NewInstance(parent.Env)
 	for i := range bindings {
 		bindings[i].Omitted = !connected[i] && bindings[i].Kind == ConnNone
-		e.checkConnection(parent, sc, inst, in, &bindings[i], copies, mine, theirs)
+		e.checkConnection(parent, sc, inst, in, &bindings[i], copies, place, mine, theirs)
 	}
 	inst.Ports = bindings
 }
@@ -205,7 +208,7 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 // checkConnection types one connection and applies the direction and width
 // rules. copies is the size of the instance array the instance belongs to (1
 // for a plain instance).
-func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, in *ast.Instance, b *PortBinding, copies int, mine, theirs *sema.Instance) {
+func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, in *ast.Instance, b *PortBinding, copies int, place *arrayPlace, mine, theirs *sema.Instance) {
 	pt, ds := mine.TypeOf(b.Port)
 	e.addAll(ds)
 	b.PortType = pt
@@ -214,11 +217,11 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 	if vi, ok := sema.Resolve(pt).(*sema.VirtualInterface); ok {
-		e.bindInterface(parent, sc, inst, b, vi)
+		e.bindInterface(parent, sc, inst, b, vi, place)
 		return
 	}
 	if vi := interfaceArrayType(pt); vi != nil {
-		e.bindInterfaceArray(parent, sc, inst, b, vi)
+		e.bindInterfaceArray(parent, sc, inst, b, vi, place)
 		return
 	}
 

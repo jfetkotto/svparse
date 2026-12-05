@@ -338,47 +338,60 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 			return
 		}
 		in := &inst.Instances[i]
-		els := e.elements(n, sc, in)
+		els, dims := e.elements(n, sc, in)
 		for _, el := range els {
-			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), func(child *Node) { e.bindPorts(n, sc, child, in, len(els)) })
+			var place *arrayPlace
+			if len(dims) > 0 {
+				place = &arrayPlace{name: in.Name, dims: dims, pos: el.pos}
+			}
+			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), func(child *Node) { e.bindPorts(n, sc, child, in, len(els), place) })
 		}
 	}
 }
 
 type element struct {
 	name string
+	// pos is the element's position in each dimension of its instance
+	// array, counted from the left of the declared range.
+	pos []int
+}
+
+// arrayPlace is where one instance of an instance array sits in it.
+type arrayPlace struct {
+	name string  // the array's name, "u"
+	dims [][]int // the indices of each dimension, in declaration order
+	pos  []int   // this instance's position in each dimension
 }
 
 // elements expands an instance array "u[3:0][1:0]" into its elements, named
-// "u[3][1]", ...; a plain instance is one element.
-func (e *elaborator) elements(n *Node, sc *sema.Scope, in *ast.Instance) []element {
+// "u[3][1]", ..., and returns the indices of each of its dimensions; a plain
+// instance is one element and no dimensions.
+func (e *elaborator) elements(n *Node, sc *sema.Scope, in *ast.Instance) ([]element, [][]int) {
 	if len(in.UnpackedDims) == 0 {
-		return []element{{in.Name}}
+		return []element{{name: in.Name}}, nil
 	}
-	names := []string{in.Name}
+	els := []element{{name: in.Name}}
+	var dims [][]int
 	for i := range in.UnpackedDims {
 		d := &in.UnpackedDims[i]
 		idx, ok := e.indexes(sc, n.Env, d, in.Pos())
 		if !ok {
-			return nil
+			return nil, nil
 		}
-		var next []string
-		for _, base := range names {
-			for _, k := range idx {
-				next = append(next, base+"["+strconv.Itoa(k)+"]")
+		dims = append(dims, idx)
+		var next []element
+		for _, base := range els {
+			for j, k := range idx {
+				next = append(next, element{name: base.name + "[" + strconv.Itoa(k) + "]", pos: append(append([]int{}, base.pos...), j)})
 				if len(next) > e.opts.MaxInstances {
 					e.errorf(diag.CodeInstanceLimit, in.Pos(), "instance array %q is larger than the instance limit", in.Name)
-					return nil
+					return nil, nil
 				}
 			}
 		}
-		names = next
+		els = next
 	}
-	out := make([]element, len(names))
-	for i, nm := range names {
-		out[i] = element{nm}
-	}
-	return out
+	return els, dims
 }
 
 // indexes lists the indices of one array dimension, in declaration order.
