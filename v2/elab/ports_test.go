@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -516,5 +517,29 @@ module top; logic [7:0] x, y, z; leaf u (.a(x), .q(y), .b(z)); leaf v (.a(x), .q
 	got := codesOf(ds)
 	if got != "invalid-output-connection" {
 		t.Errorf("got %q, want one invalid-output-connection", got)
+	}
+}
+
+// TestUpwardReferences checks hierarchical names whose first component is
+// found above the instance (LRM 23.8): by instance name or module name, and
+// reports one that is not. A module never instantiated is not checked.
+func TestUpwardReferences(t *testing.T) {
+	src := `
+module checker_m; initial $display(guts.link.cnt, harness.guts.link.cnt); endmodule
+module link_m; int cnt; endmodule
+module guts_m; link_m link(); endmodule
+module harness; guts_m guts(); checker_m chk(); endmodule
+module typo_m; initial $display(nosuch.x); endmodule
+module top2; typo_m t(); endmodule
+module never_m; initial $display(gone.x); endmodule`
+	c := compile(t, map[string]string{"t.sv": src})
+	c.Model().CheckNames() // binding finds the names; elaboration checks them
+	_, ds := Elaborate(context.Background(), c, Options{Tops: []string{"harness", "top2"}})
+	var got []string
+	for _, d := range ds {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `"nosuch.x"`) || !strings.Contains(got[0], "top2.t") {
+		t.Errorf("got %q, want one error for nosuch.x in top2.t", got)
 	}
 }

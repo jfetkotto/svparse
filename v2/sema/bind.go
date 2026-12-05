@@ -442,7 +442,10 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				return x
 			}
 			if first == nil {
-				b.errorf(diag.CodeUndeclared, e.Pos(), "%q is not declared", strings.Join(path, "."))
+				// Perhaps an upward reference (LRM 23.8): "a.b" with a an
+				// instance or module above whatever instantiates this one.
+				// Only elaboration can tell; see UpwardRefs.
+				b.m.noteUpward(b.scope, e, path)
 				return bad(e)
 			}
 		}

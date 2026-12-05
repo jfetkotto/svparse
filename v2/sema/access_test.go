@@ -176,3 +176,23 @@ endmodule`
 		t.Errorf("got %q, want only the nosuch error", got)
 	}
 }
+
+// TestUpwardNamesLeftToElaboration does not report a hierarchical name whose
+// first component is not visible where it is written (LRM 23.8), and records
+// it for elaboration. A simple undeclared name is still reported.
+func TestUpwardNamesLeftToElaboration(t *testing.T) {
+	c := NewCompilation(Options{})
+	c.AddFile(parseFile(t, "t.sv", "module m; initial $display(guts.link.cnt, nosuch); endmodule"))
+	m := c.Model()
+	var got []string
+	for _, d := range m.CheckNames() {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `"nosuch"`) {
+		t.Errorf("got %q, want only the nosuch error", got)
+	}
+	refs := m.UpwardRefs()
+	if len(refs) != 1 || strings.Join(refs[0].Path, ".") != "guts.link.cnt" {
+		t.Errorf("upward refs: %+v", refs)
+	}
+}

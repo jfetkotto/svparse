@@ -284,6 +284,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	}
 	e.applyBinds(d)
 	e.checkPartSelects(d)
+	e.checkUpward(d)
 	d.Count = e.count
 	return d, e.set.Sorted()
 }
