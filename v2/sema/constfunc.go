@@ -43,6 +43,10 @@ type interp struct {
 	ret     Const
 	haveRet bool
 	vars    map[*Symbol]Const
+	// owned holds the element slices (by their first element) that this
+	// call made and that no other value refers to: a store writes them in
+	// place instead of copying (see setPath and disown).
+	owned map[*Const]bool
 }
 
 // callFunction evaluates a call of a declared function in a constant
@@ -271,6 +275,7 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 				return false
 			}
 		}
+		it.disown(val)
 		it.vars[sym] = val
 	}
 	return true
@@ -782,7 +787,13 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 		return intConst(withSign(svint.Concat(parts...), cur.Int.Signed())), true
 	}
 	copied := 0
-	nv, ok := setPath(it.load(l), l.path, leaf, &copied)
+	nv, ok := it.setPath(it.load(l), l.path, func(cur Const) (Const, bool) {
+		v, ok := leaf(cur)
+		if ok {
+			it.disown(v) // the stored value may be shared with its source
+		}
+		return v, ok
+	}, &copied)
 	if !ok {
 		return false
 	}
@@ -797,25 +808,49 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 	return it.tick(at) // and stop now if that work used up the budget
 }
 
-// setPath returns root with the value at path replaced by leaf of it,
-// copying each ConstArray along the path and sharing the rest. copied counts
-// the elements copied.
-func setPath(root Const, path []int, leaf func(Const) (Const, bool), copied *int) (Const, bool) {
+// setPath returns root with the value at path replaced by leaf of it. Each
+// ConstArray along the path is copied, sharing the rest, unless this call
+// owns it, when it is written in place: so filling an array element by
+// element costs one copy, not one per element. copied counts the elements
+// copied.
+func (it *interp) setPath(root Const, path []int, leaf func(Const) (Const, bool), copied *int) (Const, bool) {
 	if len(path) == 0 {
 		return leaf(root)
 	}
 	if root.Kind != ConstArray || path[0] >= len(root.Elems) {
 		return root, true // a shape the type did not promise: nothing to write
 	}
-	child, ok := setPath(root.Elems[path[0]], path[1:], leaf, copied)
+	child, ok := it.setPath(root.Elems[path[0]], path[1:], leaf, copied)
 	if !ok {
 		return Const{}, false
+	}
+	if it.owned[&root.Elems[0]] {
+		root.Elems[path[0]] = child
+		return root, true
 	}
 	elems := make([]Const, len(root.Elems))
 	copy(elems, root.Elems)
 	elems[path[0]] = child
 	*copied += len(elems)
+	if it.owned == nil {
+		it.owned = map[*Const]bool{}
+	}
+	it.owned[&elems[0]] = true
 	return Const{Kind: ConstArray, Elems: elems}, true
+}
+
+// disown gives up ownership of the slices in v, which is about to be stored
+// somewhere as a whole and so may now be shared: the next store into either
+// copy copies again. Only owned slices are visited (an owned slice is only
+// ever reached through owned ones), so this is cheap.
+func (it *interp) disown(v Const) {
+	if v.Kind != ConstArray || len(v.Elems) == 0 || !it.owned[&v.Elems[0]] {
+		return
+	}
+	delete(it.owned, &v.Elems[0])
+	for _, e := range v.Elems {
+		it.disown(e)
+	}
 }
 
 func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
