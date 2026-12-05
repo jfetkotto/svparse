@@ -197,7 +197,7 @@ func (m *Model) classOf(sym *Symbol, depth int) *Symbol {
 		t := alias.Type
 		var res Result
 		if t.PackageQualifier != "" {
-			res = sym.Scope.LookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name))
+			res = sym.Scope.lookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name), depth+1)
 		} else {
 			res = sym.Scope.Lookup(t.Name)
 		}
@@ -213,7 +213,13 @@ func (m *Model) classOf(sym *Symbol, depth int) *Symbol {
 // unit. Each later qualifier, and the final name, is looked up among the members
 // of the class before it, inherited ones included.
 func (s *Scope) LookupQualified(path []string) Result {
-	if len(path) < 2 || s == nil {
+	return s.lookupQualified(path, 0)
+}
+
+// lookupQualified is LookupQualified within a typedef chain depth deep, so a
+// chain that leads back to itself ("typedef A::B A;") ends.
+func (s *Scope) lookupQualified(path []string, depth int) Result {
+	if len(path) < 2 || s == nil || depth > maxDepth {
 		return Result{}
 	}
 	m := s.model
@@ -225,7 +231,7 @@ func (s *Scope) LookupQualified(path []string) Result {
 		cur = s.unit()
 	default:
 		res := s.Lookup(first)
-		if cs := m.classOf(res.Symbol, 0); cs != nil {
+		if cs := m.classOf(res.Symbol, depth); cs != nil {
 			cur = cs.Child
 		} else if _, ok := m.comp.Package(first); ok && len(path) >= 2 {
 			pkg = first
@@ -243,7 +249,7 @@ func (s *Scope) LookupQualified(path []string) Result {
 		}
 		// "pkg::C::x": the next qualifier must be a class declared in pkg.
 		sym, ok := m.packageMember(pkg, rest[0], nil)
-		cs := m.classOf(sym, 0)
+		cs := m.classOf(sym, depth)
 		if !ok || cs == nil {
 			return Result{}
 		}
@@ -263,7 +269,7 @@ func (s *Scope) LookupQualified(path []string) Result {
 		if i == len(rest)-1 {
 			return Result{Symbol: sym}
 		}
-		cs := m.classOf(sym, 0)
+		cs := m.classOf(sym, depth)
 		if cs == nil {
 			return Result{}
 		}

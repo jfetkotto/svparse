@@ -627,7 +627,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 				}
 			}
 		case *ast.Foreach:
-			t = typeInt
+			t = b.foreachVarType(sym, d)
 		case *ast.GenerateFor:
 			t = typeInt
 		case *ast.ClockingSignal:
@@ -665,4 +665,44 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 		return Invalid
 	}
 	return be.Type()
+}
+
+// foreachVarType is the type of a foreach loop variable (LRM 12.7.3): the
+// index type of an associative array's dimension, int for any other.
+func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
+	if sym.Scope == nil || sym.Scope.Parent == nil || b.depth > maxDepth {
+		return typeInt
+	}
+	var at Type
+	b.depth++
+	b.withScope(sym.Scope.Parent, func() {
+		if be := b.bindSelf(f.Array); be != nil {
+			at = be.Type()
+		}
+	})
+	b.depth--
+	for _, name := range f.Vars {
+		switch t := Resolve(at).(type) {
+		case *UnpackedArray:
+			at = t.Elem
+		case *DynamicArray:
+			at = t.Elem
+		case *Queue:
+			at = t.Elem
+		case *AssocArray:
+			if name == sym.Name {
+				if t.Index != nil {
+					return t.Index
+				}
+				return typeInt
+			}
+			at = t.Elem
+		default:
+			return typeInt
+		}
+		if name == sym.Name {
+			return typeInt
+		}
+	}
+	return typeInt
 }

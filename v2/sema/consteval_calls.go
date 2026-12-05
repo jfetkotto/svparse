@@ -338,6 +338,8 @@ func (b *binder) evalMethod(n *BCall) (Const, bool) {
 	}
 	var elem Type
 	switch t := Resolve(n.Recv.Type()).(type) {
+	case *AssocArray:
+		return b.evalAssocMethod(n, t)
 	case *UnpackedArray:
 		elem = t.Elem
 	case *DynamicArray:
@@ -388,4 +390,43 @@ func (b *binder) evalMethod(n *BCall) (Const, bool) {
 		acc = b.conv(intConst(op(acc.Int, e.Int)), elem)
 	}
 	return acc, true
+}
+
+// evalAssocMethod evaluates num(), size() and exists(k) of an associative
+// array (LRM 7.9.1, 7.9.3). first, last, next, prev and delete change a
+// variable and run as statements of a constant function.
+func (b *binder) evalAssocMethod(n *BCall, aa *AssocArray) (Const, bool) {
+	switch n.Method {
+	case "num", "size", "exists":
+	case "first", "last", "next", "prev":
+		return b.notConst(n.src, "%s assigns its argument: in a constant function, use it as a statement, a condition or the whole right side of an assignment", n.Method)
+	default:
+		return b.notConst(n.src, "the associative array method %s is not supported in a constant expression", n.Method)
+	}
+	v, ok := b.eval(n.Recv)
+	if !ok {
+		return Const{}, false
+	}
+	if v.Kind != ConstAssoc {
+		return b.notConst(n.src, "the array has no constant value")
+	}
+	if n.Method != "exists" {
+		return intConst(svint.FromInt64(32, int64(len(v.Keys))).AsSigned()), true
+	}
+	if len(n.Args) != 1 {
+		return b.notConst(n.src, "exists takes one key")
+	}
+	k, ok := b.eval(n.Args[0])
+	if !ok {
+		return Const{}, false
+	}
+	found := false
+	if key, valid := b.assocKey(k, aa); valid {
+		_, found = assocFind(v, key)
+	}
+	r := int64(0)
+	if found {
+		r = 1
+	}
+	return intConst(svint.FromInt64(32, r).AsSigned()), true
 }

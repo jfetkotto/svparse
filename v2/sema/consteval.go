@@ -24,6 +24,9 @@ const (
 	// ConstArray is an unpacked array or struct value: Elems holds one constant
 	// per element or member, in declaration order.
 	ConstArray
+	// ConstAssoc is an associative array value (LRM 7.8): Keys, in index
+	// order, and Elems, the value for each key.
+	ConstAssoc
 )
 
 // Const is the value of a constant expression (LRM 11.2.1): an integral value
@@ -41,6 +44,9 @@ type Const struct {
 	// that a running constant function made and has not shared, which it
 	// writes in place (see interp.setPath).
 	Elems []Const
+	// Keys are a ConstAssoc's keys, sorted by assocLess; never changed in
+	// place either.
+	Keys []Const
 }
 
 func intConst(v svint.Value) Const { return Const{Kind: ConstInt, Int: v} }
@@ -716,7 +722,7 @@ func isUnpackedAggregate(t Type) bool {
 	switch t := Resolve(t).(type) {
 	case *Struct:
 		return !t.Packed
-	case *UnpackedArray, *DynamicArray, *Queue:
+	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
 		return true
 	}
 	return false
@@ -731,6 +737,12 @@ func isUnpackedAggregate(t Type) bool {
 func (b *binder) convAggregate(c Const, t Type, depth int) Const {
 	if depth > maxDepth {
 		return c
+	}
+	if aa, ok := Resolve(t).(*AssocArray); ok {
+		if c.Kind != ConstAssoc {
+			return c
+		}
+		return b.convAssoc(c, aa, depth)
 	}
 	sub := func(e Const, et Type) Const {
 		if e.Kind == ConstArray || isUnpackedAggregate(et) {
@@ -839,6 +851,9 @@ func (b *binder) evalIndex(n *BIndex) (Const, bool) {
 	x, ok := b.eval(n.X)
 	if ok && x.Kind == ConstArray {
 		return b.arrayElement(n, x)
+	}
+	if ok && x.Kind == ConstAssoc {
+		return b.assocElement(n, x)
 	}
 	if !ok || x.Kind != ConstInt {
 		return b.notConst(n.src, "only a constant vector can be indexed in a constant expression")
@@ -1014,6 +1029,9 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 
 // evalPattern evaluates a bound assignment pattern to an aggregate constant.
 func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
+	if aa, ok := Resolve(n.typ).(*AssocArray); ok {
+		return b.evalAssocPattern(n, aa)
+	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
 	for i, it := range n.Items {
 		c, ok := b.eval(it)
