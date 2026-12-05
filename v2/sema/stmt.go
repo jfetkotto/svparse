@@ -352,6 +352,13 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 				return nil, true
 			}
 		}
+		if id := selectBase(e.X); id != nil {
+			if sym := s.Lookup(id.Name).Symbol; sym != nil && !isValueKind(sym.Kind) {
+				// "u[1].x" or "g[2].v": a hierarchical name through an
+				// element of an instance or block array (LRM 23.6).
+				return nil, true
+			}
+		}
 		return c.lvalues(s, e.X, false)
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
@@ -377,6 +384,26 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return nil, true
 	}
 	return nil, false
+}
+
+// selectBase is the identifier under a chain of element, range and member
+// selects ("u" in "u[1].x[2]"), or nil.
+func selectBase(e ast.Expr) *ast.Ident {
+	for i := 0; i < 1000; i++ {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return x
+		case *ast.Index:
+			e = x.X
+		case *ast.RangeSelect:
+			e = x.X
+		case *ast.MemberSelect:
+			e = x.X
+		default:
+			return nil
+		}
+	}
+	return nil
 }
 
 // isNetSymbol reports whether the symbol is a net (as opposed to a variable).

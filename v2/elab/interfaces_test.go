@@ -215,3 +215,32 @@ func TestInterfaceArraysAcrossInstanceArrayErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestInterfaceArraySlice connects a slice of an interface instance array to
+// an interface array port, element by element from the slice's left bound,
+// and refuses one of the wrong size.
+func TestInterfaceArraySlice(t *testing.T) {
+	src := `
+interface flit_if; logic valid; endinterface
+module demux (flit_if s[2]); endmodule
+module top;
+  flit_if f[4]();
+  demux u (.s(f[1:2]));
+  demux d (.s(f[3:2]));
+  demux bad (.s(f[0:2]));
+endmodule`
+	d, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	if got := codesOf(ds); got != "interface-port-mismatch" {
+		t.Fatalf("got %q, want one interface-port-mismatch: %v", got, ds)
+	}
+	for inst, want := range map[string]string{"u": "s[0]=f[1] s[1]=f[2]", "d": "s[0]=f[3] s[1]=f[2]"} {
+		n := d.Tops[0].Child(inst)
+		var got []string
+		for _, el := range n.Ports[0].Elements {
+			got = append(got, el.Name+"="+el.Interface.Name)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: got %q, want %q", inst, strings.Join(got, " "), want)
+		}
+	}
+}

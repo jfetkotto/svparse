@@ -91,6 +91,9 @@ endmodule`, "timing-in-function,timing-in-function,timing-in-function,timing-in-
 		{"timing after a function's fork join_none", "module m; logic e; function void f(); fork begin end join_none @(e); endfunction endmodule", "timing-in-function"},
 		{"process names", "module m; function void f(); endfunction int v; initial f = 1; endmodule", "invalid-lvalue"},
 		{"function result variable", "module m; function int f(); f = 1; endfunction endmodule", ""},
+		{"interface array element member", "interface i_if; logic v; endinterface module m; i_if f[2](); logic x; always_comb f[0].v = x; assign f[1].v = x; endmodule", ""},
+		{"generate array element member", "module m; for (genvar i = 0; i < 2; i++) begin : g logic v; end always_comb g[0].v = 1; endmodule", ""},
+		{"instance itself", "interface i_if; logic v; endinterface module m; i_if f(); initial f = 1; endmodule", "invalid-lvalue"},
 		{"out-of-block result variable", "class c; extern function int unsigned f(); extern function int g(); endclass function int unsigned c::f(); f = 1; ++f; endfunction function int c::g(); g = 0; endfunction", ""},
 		{"another method's name", "class c; extern function int f(); function int g(); return 0; endfunction endclass function int c::f(); g = 1; endfunction", "invalid-lvalue"},
 		{"generate blocks", `module m;
