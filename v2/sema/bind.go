@@ -328,7 +328,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 		return bad(e)
 	}
 	res := b.scope.LookupQualified(path)
-	if res.Symbol == nil && builtinScope(path) {
+	if res.Symbol == nil && b.unknowableScope(path) {
 		return bad(e)
 	}
 	if res.Symbol == nil {
@@ -338,6 +338,21 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	b.checkUnspecialised(e, res.Symbol)
 	b.checkAccess(e, res.Symbol)
 	return b.nameOf(e, res.Symbol)
+}
+
+// unknowableScope reports whether a scoped name starts in a scope whose
+// members are not known here: the built-in std package and its classes, or a
+// type parameter ("TYPE::type_name"), whose members are those of the type it
+// takes in each specialisation (LRM 8.25).
+func (b *binder) unknowableScope(path []string) bool {
+	if builtinScope(path) {
+		return true
+	}
+	if len(path) < 2 {
+		return false
+	}
+	sym := b.scope.Lookup(path[0]).Symbol
+	return sym != nil && sym.Kind == SymTypeParam
 }
 
 // checkUnspecialised reports "C::name" where C is a class with parameters,
