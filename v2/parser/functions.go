@@ -135,6 +135,10 @@ func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.
 		return nameTok, ""
 	}
 	p.advance() // "::"
+	if p.peek().Kind == token.KindKeyword && p.peek().Text == "new" {
+		// An out-of-block constructor, "function C::new(...)" (LRM 8.24).
+		return p.advance(), nameTok.Text
+	}
 	if realName, ok := p.expectIdent(); ok {
 		return realName, nameTok.Text
 	}

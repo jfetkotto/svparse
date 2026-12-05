@@ -220,3 +220,22 @@ endmodule`,
 		})
 	}
 }
+
+// TestCheckNamesOutOfBlockConstructor resolves the body of "function C::new"
+// (LRM 8.24) against its class: its properties, super.new and its arguments.
+func TestCheckNamesOutOfBlockConstructor(t *testing.T) {
+	src := `
+class base; function new(int a); endfunction endclass
+class c extends base;
+  int x;
+  extern function new(int v);
+endclass
+function c::new(int v);
+  super.new(v);
+  x = v + nosuch;
+endfunction`
+	ds := checkNames(t, src)
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "nosuch") {
+		t.Fatalf("got %v, want only nosuch reported", ds)
+	}
+}

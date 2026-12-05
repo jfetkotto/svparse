@@ -896,3 +896,19 @@ func TestAssertAfterMissingSemicolonStillStartsAnItem(t *testing.T) {
 		t.Fatal("expected an error for the missing ';'")
 	}
 }
+
+// TestOutOfBlockConstructor parses "function C::new(...)", a constructor
+// defined outside its class (LRM 8.24), with its arguments and body.
+func TestOutOfBlockConstructor(t *testing.T) {
+	f, errs := parseSrc(t, "class c;\nextern function new(string name = \"\");\nendclass\nfunction c::new (string name = \"\");\n  super.new();\nendfunction")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	if len(f.Decls) != 2 {
+		t.Fatalf("expected 2 top-level decls, got %+v", f.Decls)
+	}
+	def, ok := f.Decls[1].(*ast.Function)
+	if !ok || def.Scope != "c" || def.Name != "new" || def.Prototype || len(def.Args) != 1 || len(def.Stmts) != 1 {
+		t.Fatalf("unexpected definition: %+v", f.Decls[1])
+	}
+}
