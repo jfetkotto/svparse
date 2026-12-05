@@ -356,7 +356,14 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		b.Failed = true
 		return
 	}
-	base, idx, modport, ok := interfaceRef(b.Expr)
+	ref := unparen(b.Expr)
+	slice, isSlice := ref.(*ast.RangeSelect)
+	if isSlice && slice.Kind == ast.RangeColon {
+		ref = slice.X // "bus[0:1]": a slice of the array (LRM 7.4.6)
+	} else {
+		slice = nil
+	}
+	base, idx, modport, ok := interfaceRef(ref)
 	if !ok {
 		fail("interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return
@@ -399,7 +406,14 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		return
 	}
 	rest := srcDims[len(at):]
-	if !sameShape(rest, portDims) {
+	if slice != nil {
+		sel, ok := e.sliceIndices(parent, sc, base, slice, rest[0], fail)
+		if !ok {
+			return
+		}
+		rest = append([][]int{sel}, rest[1:]...)
+	}
+	if !sameShape(rest, portDims) && slice == nil {
 		ext, ok := splitAcross(srcDims, at, place, portDims)
 		switch {
 		case ok:
@@ -411,6 +425,10 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 			fail("port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
 			return
 		}
+	}
+	if slice != nil && !sameShape(rest, portDims) {
+		fail("port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
+		return
 	}
 	srcNames := elementNames(indexedName(base, at), rest)
 	portNames := elementNames(b.Name, portDims)
@@ -438,6 +456,31 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	}
 	b.Elements, b.Modport = elems, want.Modport
 	b.Expr = nil
+}
+
+// sliceIndices evaluates the bounds of a slice "[l:r]" of an interface array
+// dimension with indices dim, and lists the indices it selects from l to r.
+func (e *elaborator) sliceIndices(parent *Node, sc *sema.Scope, base string, s *ast.RangeSelect, dim []int, fail func(string, ...any)) ([]int, bool) {
+	bounds, ok := e.evalIndices(parent, sc, base, []ast.Expr{s.Left, s.Right})
+	if !ok {
+		return nil, false
+	}
+	l, r := bounds[0], bounds[1]
+	if !containsIndex(dim, l) || !containsIndex(dim, r) {
+		fail("slice [%d:%d] is outside interface array %q", l, r, base)
+		return nil, false
+	}
+	step := int64(1)
+	if r < l {
+		step = -1
+	}
+	var out []int
+	for k := l; ; k += step {
+		out = append(out, int(k))
+		if k == r {
+			return out, true
+		}
+	}
 }
 
 // splitAcross narrows a connection to an interface array, already indexed by
