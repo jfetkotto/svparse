@@ -60,6 +60,11 @@ type interp struct {
 func (b *binder) callFunction(n *BCall) (Const, bool) {
 	env := b.environment()
 	sym := n.Sym
+	if _, bare := n.src.(*ast.Ident); bare && env.cur != nil && env.cur.sym == sym {
+		// Inside a function its own name, without a call, is the variable
+		// that holds its result (LRM 13.4.1): "f = f + 1".
+		return env.cur.ret, true
+	}
 	var this *object
 	if isMethod(sym) && !isStaticMethod(sym) {
 		virtual := true
