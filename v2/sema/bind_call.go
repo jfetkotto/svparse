@@ -83,6 +83,12 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 	return n
 }
 
+// formalKey marks a formal argument whose type is being resolved.
+type formalKey struct {
+	sym *Symbol
+	i   int
+}
+
 func (b *binder) bindActuals(args []ast.Expr, sym *Symbol) ([]BoundExpr, []int) {
 	var formals []ast.Arg
 	switch fn := sym.Decl.(type) {
@@ -116,9 +122,14 @@ func (b *binder) bindActuals(args []ast.Expr, sym *Symbol) ([]BoundExpr, []int) 
 			continue
 		}
 		var be BoundExpr
-		if formal != nil && formal.Direction != ast.DirOutput && formal.Direction != ast.DirRef {
+		// A formal whose type's size calls the function itself has no type
+		// while it is being resolved (see returnKey).
+		tc, key := b.cache(), formalKey{sym, fi}
+		if formal != nil && formal.Direction != ast.DirOutput && formal.Direction != ast.DirRef && !tc.busy[key] {
 			var ft Type
+			tc.busy[key] = true
 			b.withScope(sym.Scope, func() { ft = b.varType(&formal.Type, formal.UnpackedDims) })
+			delete(tc.busy, key)
 			be = b.bindAssign(ft, value)
 		} else {
 			be = b.bindSelf(value)

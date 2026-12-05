@@ -54,6 +54,9 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	if tg, ok := inner.(*ast.Tagged); ok {
 		return b.bindTagged(target, tg)
 	}
+	if nw, ok := inner.(*ast.New); ok {
+		return b.bindNew(target, nw)
+	}
 	r := b.bindSelf(e)
 	if r == nil {
 		return &BBad{exprInfo{Invalid, e}}
@@ -97,6 +100,15 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return b.bindIdent(e)
 	case *ast.Paren:
 		return b.bindSelf(e.X)
+	case *ast.This:
+		return b.bindThis(e, false)
+	case *ast.Super:
+		return b.bindThis(e, true)
+	case *ast.New:
+		if e.Copy != nil {
+			return b.bindNew(nil, e)
+		}
+		return bad(e)
 	case *ast.ScopedName:
 		return b.bindScoped(e)
 	case *ast.ParameterizedName:
@@ -355,11 +367,22 @@ func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
 }
 
 // returnType resolves a function's declared return type.
+// returnKey marks a function whose return type is being resolved.
+type returnKey struct{ sym *Symbol }
+
 func (b *binder) returnType(sym *Symbol) Type {
 	fn, ok := sym.Decl.(*ast.Function)
 	if !ok {
 		return Invalid
 	}
+	// A return type whose size calls the function itself has no type: stop
+	// there rather than resolve it again at every level.
+	tc, key := b.cache(), returnKey{sym}
+	if tc.busy[key] {
+		return Invalid
+	}
+	tc.busy[key] = true
+	defer delete(tc.busy, key)
 	var t Type = Invalid
 	b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
 	if fn.ReturnType.Name == "" {
