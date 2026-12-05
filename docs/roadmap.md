@@ -476,7 +476,7 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
       (`process`, `mailbox`, `semaphore`) are opaque. Wired into `svparse
       check` and the conformance elaboration stage. Conformance 156 -> 155.
 
-- [ ] Wider sv-tests coverage. `chore/sv-tests-refresh` (done): the snapshot
+- [x] Wider sv-tests coverage. `chore/sv-tests-refresh` (done): the snapshot
       moved to upstream `d8906a6` (one new test, nine with corrected metadata
       or oracles) and the template-generated tests are vendored under
       `testdata/sv-tests/generated/`. They found one gap: LRM 8.18 `local` and
