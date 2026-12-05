@@ -482,3 +482,22 @@ module top; core #(.W(8)) c (); endmodule`
 		t.Errorf("unexpected: %s", d)
 	}
 }
+
+// TestAggregateTypeParameterValue passes down a localparam type written as an
+// inline struct whose width follows a parameter, as cva6 does.
+func TestAggregateTypeParameterValue(t *testing.T) {
+	src := `
+module leaf #(parameter type req_t = logic) (input req_t r, output req_t o);
+  assign o = r;
+endmodule
+module core #(parameter int W = 4);
+  localparam type req_t = struct packed { logic [W-1:0] a; logic v; };
+  req_t r, o;
+  leaf #(.req_t(req_t)) u (.r(r), .o(o));
+endmodule
+module top; core #(.W(8)) c (); endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	for _, d := range ds {
+		t.Errorf("unexpected: %s", d)
+	}
+}

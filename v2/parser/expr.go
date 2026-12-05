@@ -439,6 +439,13 @@ func (p *parser) parseKeywordPrimary() ast.Expr {
 	if isExprTypeKeyword(tok.Text) {
 		return p.parseTypeOperand()
 	}
+	if p.atAggregate() {
+		// A struct, union or enum written in place as a type operand, such as
+		// a type parameter's value (LRM A.2.2.1 data_type).
+		t, _ := p.parseInlineAggregate()
+		t.PackedDims = p.parseTypeDims()
+		return finish(p, start, &ast.TypeExpr{Type: t})
+	}
 	return p.badPrimary()
 }
 
