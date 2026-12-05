@@ -408,6 +408,17 @@ func (b *binder) returnType(sym *Symbol) Type {
 	return t
 }
 
+// definitionScope is the scope of the module, interface or program that s is
+// in, or nil.
+func definitionScope(s *Scope) *Scope {
+	for ; s != nil; s = s.Parent {
+		if s.Def != nil {
+			return s
+		}
+	}
+	return nil
+}
+
 // dottedPath returns the names of a chain of member selects over an identifier.
 func dottedPath(e ast.Expr) ([]string, bool) {
 	switch e := e.(type) {
@@ -435,7 +446,15 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
 			// A hierarchical name through instances and blocks.
 			if sym, rest := b.scope.LookupPath(path); sym != nil {
-				var x BoundExpr = b.nameOf(e, sym)
+				nb := b
+				if definitionScope(sym.Scope) != definitionScope(b.scope) {
+					// Into another instance (LRM 23.6): its parameters are
+					// that instance's, which only elaboration knows, so the
+					// name is typed by the definition's defaults and what
+					// they would report is left to the instance itself.
+					nb = &binder{m: b.m, scope: b.scope}
+				}
+				var x BoundExpr = nb.nameOf(e, sym)
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
 				}
