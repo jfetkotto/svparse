@@ -509,6 +509,18 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	if !ok {
 		return Const{}, false
 	}
+	// && and || do not evaluate their right operand once the left decides
+	// the result (LRM 11.4.7), nor -> once its left is false (LRM 11.4.7).
+	if x.Kind == ConstInt || x.Kind == ConstString || x.Kind == ConstReal {
+		switch t := svint.Truth(truth(x)); {
+		case n.Op == "&&" && t == svint.Bit0:
+			return intConst(svint.FromBit(svint.Bit0)), true
+		case n.Op == "||" && t == svint.Bit1:
+			return intConst(svint.FromBit(svint.Bit1)), true
+		case n.Op == "->" && t == svint.Bit0:
+			return intConst(svint.FromBit(svint.Bit1)), true
+		}
+	}
 	y, ok := b.eval(n.Y)
 	if !ok || !b.operand(n.src, x, y) {
 		return Const{}, false

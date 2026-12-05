@@ -351,8 +351,13 @@ func (b *binder) evalMethod(n *BCall) (Const, bool) {
 	}
 	switch n.Method {
 	case "size", "num", "sum", "product", "and", "or", "xor":
-	case "delete", "push_back", "push_front", "insert", "pop_front", "pop_back":
-		return b.notConst(n.src, "%s changes the array: in a constant function, use it as a statement or the whole right side of an assignment", n.Method)
+	case "pop_front", "pop_back":
+		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
+			return b.effect(call)
+		}
+		return b.notConst(n.src, "%s changes the array, so it can only run in a constant function", n.Method)
+	case "delete", "push_back", "push_front", "insert":
+		return b.notConst(n.src, "%s returns no value: in a constant function, use it as a statement", n.Method)
 	default:
 		return b.notConst(n.src, "the array method %s is not supported in a constant expression", n.Method)
 	}
@@ -399,7 +404,10 @@ func (b *binder) evalAssocMethod(n *BCall, aa *AssocArray) (Const, bool) {
 	switch n.Method {
 	case "num", "size", "exists":
 	case "first", "last", "next", "prev":
-		return b.notConst(n.src, "%s assigns its argument: in a constant function, use it as a statement, a condition or the whole right side of an assignment", n.Method)
+		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
+			return b.effect(call)
+		}
+		return b.notConst(n.src, "%s assigns its argument, so it can only run in a constant function", n.Method)
 	default:
 		return b.notConst(n.src, "the associative array method %s is not supported in a constant expression", n.Method)
 	}

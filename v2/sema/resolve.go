@@ -64,6 +64,10 @@ type binder struct {
 	// dollar, when set, is the value of "$" in an index of a queue: its
 	// last index (LRM 7.10.1).
 	dollar *int64
+	// effect, when set, runs a method call that changes a variable of the
+	// running constant function (pop_front, next and the like) where it
+	// appears inside an expression; see interp.evalIn.
+	effect func(*ast.Call) (Const, bool)
 }
 
 func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
