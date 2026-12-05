@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -302,6 +303,7 @@ type Struct struct {
 	Packed  bool
 	Signed  bool
 	Members []Member
+	decl    ast.Node // the declaration, for sameDeclaration
 }
 
 func (t *Struct) isType() {}
@@ -316,6 +318,7 @@ type Union struct {
 	Signed  bool
 	Tagged  bool
 	Members []Member
+	decl    ast.Node
 }
 
 func (t *Union) isType() {}
@@ -360,6 +363,7 @@ type Enum struct {
 	Name    string
 	Base    Type
 	Members []EnumMember
+	decl    ast.Node
 }
 
 func (t *Enum) isType() {}
@@ -590,8 +594,45 @@ func Matches(a, b Type) bool {
 	case *VirtualInterface:
 		b, ok := b.(*VirtualInterface)
 		return ok && *a == *b
+	case *Struct:
+		b, ok := b.(*Struct)
+		return ok && sameDeclaration(a.decl, b.decl) && a.Packed == b.Packed && a.Signed == b.Signed && membersMatch(a.Members, b.Members)
+	case *Union:
+		b, ok := b.(*Union)
+		return ok && sameDeclaration(a.decl, b.decl) && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatch(a.Members, b.Members)
+	case *Enum:
+		b, ok := b.(*Enum)
+		if !ok || !sameDeclaration(a.decl, b.decl) || !Matches(a.Base, b.Base) || len(a.Members) != len(b.Members) {
+			return false
+		}
+		for i := range a.Members {
+			if a.Members[i].Name != b.Members[i].Name || !svint.Identical(a.Members[i].Value, b.Members[i].Value) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
+}
+
+// sameDeclaration reports whether two struct, union or enum types come from
+// one declaration. Each instance resolves its types afresh, so a type declared
+// once (in $unit, a package or a module) can be built more than once; copies
+// that also agree member by member are the same type (LRM 6.22.1).
+func sameDeclaration(a, b ast.Node) bool {
+	return a != nil && a == b
+}
+
+func membersMatch(a, b []Member) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name || !Matches(a[i].Type, b[i].Type) {
+			return false
+		}
+	}
+	return true
 }
 
 // canonBase folds reg into logic, its synonym.

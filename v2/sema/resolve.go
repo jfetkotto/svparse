@@ -428,17 +428,17 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	}
 	switch n := d.(type) {
 	case *ast.Struct:
-		st := &Struct{Name: name, Packed: n.Packed}
+		st := &Struct{Name: name, Packed: n.Packed, decl: d}
 		tc.byPos[key] = st
 		st.Members = b.members(n.Members)
 		return st
 	case *ast.Union:
-		un := &Union{Name: name, Packed: n.Packed, Tagged: n.Tagged}
+		un := &Union{Name: name, Packed: n.Packed, Tagged: n.Tagged, decl: d}
 		tc.byPos[key] = un
 		un.Members = b.members(n.Members)
 		return un
 	case *ast.Enum:
-		en := &Enum{Name: name}
+		en := &Enum{Name: name, decl: d}
 		tc.byPos[key] = en
 		b.buildEnum(en, n)
 		return en
