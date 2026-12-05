@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -175,6 +176,10 @@ type Model struct {
 	params  map[*Symbol]*paramInfo
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
+	// upward holds the hierarchical names whose first component is not
+	// visible where they are written; see UpwardRefs.
+	upward map[ast.Expr]UpwardRef
+
 	// conditional holds the scopes of generate blocks that are a branch of a
 	// generate if or case: whether they exist depends on the parameters.
 	conditional map[*Scope]bool
@@ -754,4 +759,44 @@ func (m *Model) declarePattern(s, outer *Scope, subject, p ast.Expr) {
 		}
 	}
 	walk(p, nil)
+}
+
+// UpwardRef is a hierarchical name "a.b.c" whose first component is not
+// declared where it is written. It may be an upward reference (LRM 23.8),
+// found through the instances above the one it is in, which only elaboration
+// can check.
+type UpwardRef struct {
+	Scope *Scope   // where the name is written
+	Path  []string // its components, {"a", "b", "c"}
+	At    ast.Position
+}
+
+func (m *Model) noteUpward(s *Scope, e ast.Expr, path []string) {
+	if m.upward == nil {
+		m.upward = map[ast.Expr]UpwardRef{}
+	}
+	if _, seen := m.upward[e]; !seen {
+		m.upward[e] = UpwardRef{Scope: s, Path: path, At: e.Pos()}
+	}
+}
+
+// UpwardRefs returns the hierarchical names bound so far whose first component
+// is not visible where they are written, in source order. Binding does not
+// report them; the elaborator checks each in the instances it reaches.
+func (m *Model) UpwardRefs() []UpwardRef {
+	out := make([]UpwardRef, 0, len(m.upward))
+	for _, r := range m.upward {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].At, out[j].At
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		return a.Character < b.Character
+	})
+	return out
 }
