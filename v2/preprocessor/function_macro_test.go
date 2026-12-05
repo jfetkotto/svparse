@@ -134,3 +134,13 @@ func TestFunctionLikeMacroWithExactArgumentsIsNotReported(t *testing.T) {
 		t.Fatalf("expected no errors, got %+v", errs)
 	}
 }
+
+// TestMacroBodyWithLineComments keeps a macro going past a line comment that
+// ends in a backslash, and drops the comment (LRM 22.5.1).
+func TestMacroBodyWithLineComments(t *testing.T) {
+	toks, errs := pp(t, "`define M(n) \\\n  input n // the input \\\n  , output o\n`M(a)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "input", "a", ",", "output", "o")
+}

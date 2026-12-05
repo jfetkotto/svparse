@@ -380,3 +380,15 @@ func FuzzLexWithCommentsMatchesLex(f *testing.F) {
 		}
 	})
 }
+
+// TestLineCommentInDefineKeepsContinuation lets a line comment that ends in a
+// backslash inside a define continue the macro, as basejump writes, while the
+// same comment outside a define is only a comment.
+func TestLineCommentInDefineKeepsContinuation(t *testing.T) {
+	toks, errs := Lex("`define M a // note \\\n b\nc // art \\\nd")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertKinds(t, toks, token.KindDirective, token.KindIdent, token.KindIdent, token.KindLineContinuation,
+		token.KindIdent, token.KindIdent, token.KindIdent, token.KindEOF)
+}
