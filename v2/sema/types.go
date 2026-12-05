@@ -208,6 +208,15 @@ type TypeParam struct {
 	Default Type // nil if none
 }
 
+// isTypeParam reports whether t is a type parameter whose type is not known
+// where it is used: inside a class (whose specialisations are not elaborated),
+// or a module outside an instance. Each specialisation may give it a different
+// type, so no assignment or cast to or from it is reported.
+func isTypeParam(t Type) bool {
+	_, ok := t.(*TypeParam)
+	return ok
+}
+
 func (t *TypeParam) isType()        {}
 func (t *TypeParam) String() string { return t.Name }
 
@@ -716,6 +725,9 @@ func Assignment(dst, src Type) Compat {
 	if IsInvalid(dst) || IsInvalid(src) || dst == Void || src == Void {
 		return Incompatible
 	}
+	if isTypeParam(dst) || isTypeParam(src) {
+		return Assignable // the type a parameter takes is not known; see isTypeParam
+	}
 	if Equivalent(dst, src) {
 		return Assignable
 	}
@@ -805,6 +817,9 @@ func Castable(dst, src Type) bool {
 	dst, src = Resolve(dst), Resolve(src)
 	if IsInvalid(dst) || IsInvalid(src) {
 		return false
+	}
+	if isTypeParam(dst) || isTypeParam(src) {
+		return true
 	}
 	if IsNumeric(dst) && IsNumeric(src) {
 		return true
