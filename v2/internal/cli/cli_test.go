@@ -289,3 +289,16 @@ func FuzzReadList(f *testing.F) {
 		_, _ = readList(path) // must return, not panic or recurse forever
 	})
 }
+
+func TestKeepUnresolved(t *testing.T) {
+	dir := t.TempDir()
+	f := write(t, dir, "u.sv", "module top; wire a; cellx u (.A(a)); endmodule\n")
+	code, out, _ := run(t, "elab", f)
+	if code != 1 || strings.Contains(out, "unresolved") {
+		t.Errorf("without the flag: %d\n%s", code, out)
+	}
+	code, out, _ = run(t, "elab", "--keep-unresolved", f)
+	if code != 1 || !strings.Contains(out, "  u (cellx, unresolved)") || !strings.Contains(out, "unknown-module") {
+		t.Errorf("--keep-unresolved: %d\n%s", code, out)
+	}
+}

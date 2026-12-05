@@ -34,6 +34,8 @@ type Options struct {
 	Tops []string
 	// DefaultNettype is elab.Options.DefaultNettype.
 	DefaultNettype string
+	// KeepUnresolved is elab.Options.KeepUnresolved.
+	KeepUnresolved bool
 	// SingleUnit shares one $unit scope between all files (-mfcu).
 	SingleUnit bool
 	// Elaborate runs elaboration (needed by lint and by the elab command).
@@ -97,7 +99,7 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	set.AddAll(model.CheckNames())
 
 	if opts.Elaborate || opts.Lint {
-		design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype})
+		design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved})
 		res.Design = design
 		set.AddAll(ds)
 	}

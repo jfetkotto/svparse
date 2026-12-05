@@ -38,6 +38,9 @@ func buildUsage(comp *sema.Compilation, model *sema.Model, design *elab.Design, 
 	dirs := map[ast.Expr]int{}
 	if design != nil {
 		design.Walk(func(n *elab.Node) bool {
+			if n.Kind == elab.KindUnresolved {
+				return true // no directions: its connections count as both
+			}
 			for _, b := range n.Ports {
 				if b.Expr == nil {
 					continue
