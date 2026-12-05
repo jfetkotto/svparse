@@ -31,6 +31,7 @@ func (l *lexer) scanDirective() {
 	}
 	if l.i < len(l.runes) && l.runes[l.i] == '"' {
 		l.advance()
+		l.inMacroString = !l.inMacroString
 		l.emit(token.KindMacroQuote, "`\"", startLine, startChar)
 		return
 	}

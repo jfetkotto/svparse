@@ -95,6 +95,10 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 			l.emit(token.KindTick, "'", startLine, startChar+token.UTF16Len(sizeText))
 			return
 		}
+		if l.inMacroString && text == "'" {
+			l.emit(token.KindTick, text, startLine, startChar)
+			return
+		}
 		l.errorf(startLine, startChar, "malformed numeric literal %q", text)
 		l.emit(token.KindInvalid, text, startLine, startChar)
 		return

@@ -58,6 +58,11 @@ type lexer struct {
 	// line: there a line comment ending in '\' leaves the backslash to
 	// continue the macro text (see skipLineComment).
 	inDefine bool
+
+	// inMacroString is set between a macro body's “ `" “ quotes, where the
+	// text is stringized rather than read as code: a lone "'" there is a
+	// tick, not a malformed number ("`"callback 'METHOD'`"" in UVM).
+	inMacroString bool
 }
 
 func (l *lexer) run() {
@@ -66,7 +71,7 @@ func (l *lexer) run() {
 		switch {
 		case isWhitespace(r):
 			if r == '\n' {
-				l.inDefine = false
+				l.inDefine, l.inMacroString = false, false
 			}
 			l.advance()
 		case r == '/' && l.peek(1) == '/':
