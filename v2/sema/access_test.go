@@ -217,3 +217,19 @@ endinterface`
 		t.Errorf("got %q, want only the nope_t error", got)
 	}
 }
+
+// TestScopeRandomizeWithoutStd calls the scope randomize function with and
+// without "std::" (LRM 18.12); its arguments are still bound.
+func TestScopeRandomizeWithoutStd(t *testing.T) {
+	src := `
+module m; logic [7:0] v; int ok;
+  initial begin ok = randomize(v); ok = std::randomize(v); void'(randomize(nosuch)); end
+endmodule`
+	var got []string
+	for _, d := range checkNames(t, src) {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "nosuch") {
+		t.Errorf("got %q, want only the nosuch error", got)
+	}
+}
