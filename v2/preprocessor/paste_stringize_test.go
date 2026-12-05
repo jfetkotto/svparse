@@ -84,7 +84,8 @@ func TestPasteAndStringizeOutsideMacroBodyIsAnError(t *testing.T) {
 
 // TestTokenPasteBesideWhiteSpace keeps tokens apart where white space is
 // written beside a paste (LRM 22.5.1), as black-parrot's
-// ", localparam “name_mp“_header_width_lp" does.
+// localparam declarations do, with white space before the paste that builds
+// each name.
 func TestTokenPasteBesideWhiteSpace(t *testing.T) {
 	for _, tc := range []struct {
 		src  string
