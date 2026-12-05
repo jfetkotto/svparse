@@ -151,3 +151,14 @@ func TestPastedComment(t *testing.T) {
 	}
 	assertTexts(t, toks, "a", "<=", "b", ";")
 }
+
+// TestDefineBodyAfterBlockComment keeps a define's body going past a block
+// comment whose lines end in backslashes the comment holds as text, as
+// black-parrot's interface macros are written.
+func TestDefineBodyAfterBlockComment(t *testing.T) {
+	toks, errs := pp(t, "`define D(w) \\\n  /* \\\n   * note \\\n   */ \\\n  logic [w:0] \\\n  x;\n`D(3)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "logic", "[", "3", ":", "0", "]", "x", ";")
+}

@@ -136,8 +136,10 @@ func (p *preprocessor) collectLogicalLine(src *tokenSource, startLine int) []Tok
 			break
 		}
 		if tok.Kind == token.KindLineContinuation {
+			// Counted from the continuation itself: a block comment before
+			// it may span lines whose own backslashes it took as text.
 			src.pos++
-			currentLine++
+			currentLine = tok.Line + 1
 			continue
 		}
 		if tok.Line != currentLine {
