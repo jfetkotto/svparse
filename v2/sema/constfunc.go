@@ -261,11 +261,25 @@ func (it *interp) bound(sc *Scope, e ast.Expr, target Type) BoundExpr {
 }
 
 // evalIn evaluates e in scope sc, converted to target if target is non-nil.
+// While it runs, a pop_front, pop_back, first, last, next or prev call met
+// anywhere in e changes the function's variables as it is evaluated: operands
+// are evaluated left to right, and the branches that &&, || and ?: skip are
+// not evaluated, so their effects do not happen (LRM 11.3.5, 11.4.7; the order
+// of other operands is this tool's choice, LRM 11.3.2 leaves it open).
 func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 	be := it.bound(sc, e, target)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, false
 	}
+	saved := it.b.effect
+	it.b.effect = func(call *ast.Call) (Const, bool) {
+		m, _ := call.Func.(*ast.MemberSelect)
+		if m != nil && keyWalks[m.Member] {
+			return it.keyWalk(sc, call)
+		}
+		return it.mutate(sc, call)
+	}
+	defer func() { it.b.effect = saved }()
 	c, ok := it.b.eval(be)
 	if ok && target != nil {
 		c = it.b.conv(c, target)
