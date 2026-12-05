@@ -287,6 +287,13 @@ func mergeTokenPaste(toks []Token) []Token {
 		haveLeft := idx > 0
 		haveRight := idx+1 < len(toks)
 
+		if end, ok := pastedComment(toks, idx); ok {
+			// "/``* text *``/" pastes a comment together (common_cells'
+			// synopsys pragmas): it and everything in it go.
+			toks = append(append([]Token(nil), toks[:idx-1]...), toks[end:]...)
+			continue
+		}
+
 		var merged []Token
 		merged = append(merged, toks[:idx]...)
 		if haveLeft {
@@ -328,6 +335,21 @@ func mergeTokenPaste(toks []Token) []Token {
 		merged = append(merged, toks[rest:]...)
 		toks = merged
 	}
+}
+
+// pastedComment reports whether the paste toks[idx] joins "/" and "*" into the
+// start of a comment closed by a later "*" pasted to "/", and returns the index
+// just past that closing "/".
+func pastedComment(toks []Token, idx int) (int, bool) {
+	if idx == 0 || idx+1 >= len(toks) || toks[idx-1].Text != "/" || toks[idx+1].Text != "*" {
+		return 0, false
+	}
+	for j := idx + 2; j+2 < len(toks); j++ {
+		if toks[j].Text == "*" && toks[j+1].Kind == token.KindPaste && toks[j+2].Text == "/" {
+			return j + 3, true
+		}
+	}
+	return 0, false
 }
 
 // mergeStringize resolves every matched “ `" “ (KindMacroQuote) pair in
