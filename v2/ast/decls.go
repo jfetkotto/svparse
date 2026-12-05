@@ -35,6 +35,9 @@ type Variable struct {
 	IsRand      bool
 	IsRandC     bool
 	IsStatic    bool
+	// Access is "local" or "protected" for a class property declared so (LRM
+	// 8.18), "" otherwise.
+	Access string
 
 	// The following apply to a net declaration (LRM 6.7, 6.9.2) and are zero
 	// for everything else.
@@ -235,9 +238,10 @@ type Function struct {
 	ReturnType Type
 	Args       []Arg
 	Prototype  bool
-	Pure       bool // "pure virtual": an abstract method with no body anywhere (LRM 8.21)
-	Virtual    bool // a "virtual" class method (LRM 8.20); set for "pure virtual" too
-	Static     bool // a "static" class method (LRM 8.10)
+	Pure       bool   // "pure virtual": an abstract method with no body anywhere (LRM 8.21)
+	Virtual    bool   // a "virtual" class method (LRM 8.20); set for "pure virtual" too
+	Static     bool   // a "static" class method (LRM 8.10)
+	Access     string // "local" or "protected" for a class method declared so (LRM 8.18), "" otherwise
 	Decls      []Decl
 	Stmts      []Stmt
 }
@@ -251,6 +255,7 @@ type Task struct {
 	Pure      bool   // "pure virtual", see Function.Pure
 	Virtual   bool   // see Function.Virtual
 	Static    bool   // see Function.Static
+	Access    string // see Function.Access
 	Decls     []Decl // local declarations of the body
 	Stmts     []Stmt // the body's statements
 }

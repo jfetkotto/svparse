@@ -181,7 +181,7 @@ func TestClassWithStaticMember(t *testing.T) {
 func TestClassWithLocalMember(t *testing.T) {
 	cls := classDecl(t, "class packet;\nlocal int a_loc;\nendclass")
 	v := cls.Body[0].(*ast.Variable)
-	if v.Name != "a_loc" {
+	if v.Name != "a_loc" || v.Access != "local" {
 		t.Fatalf("unexpected member: %+v", v)
 	}
 }
@@ -189,7 +189,7 @@ func TestClassWithLocalMember(t *testing.T) {
 func TestClassWithProtectedMember(t *testing.T) {
 	cls := classDecl(t, "class packet;\nprotected int a_prot;\nendclass")
 	v := cls.Body[0].(*ast.Variable)
-	if v.Name != "a_prot" {
+	if v.Name != "a_prot" || v.Access != "protected" {
 		t.Fatalf("unexpected member: %+v", v)
 	}
 }
@@ -203,7 +203,7 @@ func TestClassWithProtectedVirtualMethod(t *testing.T) {
 		t.Fatalf("expected 1 member, got %+v", cls.Body)
 	}
 	fn, ok := cls.Body[0].(*ast.Function)
-	if !ok || fn.Name != "f" {
+	if !ok || fn.Name != "f" || fn.Access != "protected" || !fn.Virtual {
 		t.Fatalf("unexpected member: %+v", cls.Body[0])
 	}
 }
@@ -503,5 +503,13 @@ func TestConstraintBodyWithAssignmentPattern(t *testing.T) {
 	v, ok := cls.Body[1].(*ast.Variable)
 	if !ok || v.Name != "after" {
 		t.Fatalf("expected variable after, got %+v", cls.Body[1])
+	}
+}
+
+func TestClassLocalTaskAccess(t *testing.T) {
+	cls := classDecl(t, "class driver;\nstatic local task t();\nendtask\nendclass")
+	tk, ok := cls.Body[0].(*ast.Task)
+	if !ok || tk.Access != "local" || !tk.Static {
+		t.Fatalf("unexpected member: %+v", cls.Body[0])
 	}
 }
