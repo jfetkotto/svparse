@@ -297,3 +297,28 @@ func TestLexNumberThenDotOperatorNotMisreadAsReal(t *testing.T) {
 		t.Fatalf("expected the number to stop at \"8\", got %+v", toks[0])
 	}
 }
+
+func TestLexCastTickWithSpaces(t *testing.T) {
+	// "(w) ' (x)" and "8' (x)": white space may separate the cast's tick
+	// from the parenthesis (LRM 6.24.1), as basejump's bsg_defines.sv writes.
+	for _, src := range []string{"(w) ' (x)", "(w)'\n(x)", "8' (x)"} {
+		toks, errs := Lex(src)
+		if len(errs) != 0 {
+			t.Fatalf("%q: unexpected errors: %+v", src, errs)
+		}
+		ticks := 0
+		for _, tok := range toks {
+			if tok.Kind == token.KindTick {
+				ticks++
+			}
+		}
+		if ticks != 1 {
+			t.Errorf("%q: got %d tick tokens in %+v, want 1", src, ticks, toks)
+		}
+	}
+	// A tick with neither a base, a digit, "{" nor "(" after it is still an
+	// error.
+	if _, errs := Lex("' x"); len(errs) == 0 {
+		t.Errorf("\"' x\": expected an error")
+	}
+}
