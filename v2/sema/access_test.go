@@ -99,3 +99,25 @@ func TestAccessUnknownBaseNotReported(t *testing.T) {
 		t.Errorf("unexpected access errors: %v", got)
 	}
 }
+
+// TestScopeThroughTypeParameter reports nothing for "T::name" with T a type
+// parameter: its members are those of each specialisation's type (LRM 8.25).
+// A scope that is not declared at all is still reported.
+func TestScopeThroughTypeParameter(t *testing.T) {
+	src := `
+class finder #(type T = int);
+  static function void f();
+    $display(T::type_name);
+    void'(T::type_id::create("x"));
+    T::set_value(T::count);
+    $display(nopkg::x);
+  endfunction
+endclass`
+	var got []string
+	for _, d := range checkNames(t, src) {
+		got = append(got, d.Message)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "nopkg::x") {
+		t.Errorf("got %q, want only the nopkg::x error", got)
+	}
+}

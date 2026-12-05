@@ -31,7 +31,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			return bad(e)
 		}
 		res := b.scope.LookupQualified(path)
-		if res.Symbol == nil && builtinScope(path) {
+		if res.Symbol == nil && b.unknowableScope(path) {
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
