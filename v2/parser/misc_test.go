@@ -154,3 +154,29 @@ func TestMissingSemicolonOnMiscItemDoesNotEatNextDecl(t *testing.T) {
 		}
 	}
 }
+
+// TestElabTaskItems parses elaboration system tasks as module items and as a
+// bare generate item (LRM 20.11), and the item after them is still found.
+func TestElabTaskItems(t *testing.T) {
+	body := moduleBody(t, "$info;\n$warning(\"w\");\nif (P == 0) $fatal(1, \"bad %0d\", P);\nlogic after;")
+	if len(body) != 4 {
+		t.Fatalf("expected 4 items, got %+v", body)
+	}
+	info, ok := body[0].(*ast.ElabTask)
+	if !ok || info.Name != "$info" || len(info.Args) != 0 {
+		t.Fatalf("unexpected first item: %+v", body[0])
+	}
+	if w, ok := body[1].(*ast.ElabTask); !ok || w.Name != "$warning" || len(w.Args) != 1 {
+		t.Fatalf("unexpected second item: %+v", body[1])
+	}
+	g, ok := body[2].(*ast.GenerateIf)
+	if !ok || len(g.Then.Body) != 1 {
+		t.Fatalf("unexpected generate: %+v", body[2])
+	}
+	if f, ok := g.Then.Body[0].(*ast.ElabTask); !ok || f.Name != "$fatal" || len(f.Args) != 3 {
+		t.Fatalf("unexpected generate item: %+v", g.Then.Body[0])
+	}
+	if v, ok := body[3].(*ast.Variable); !ok || v.Name != "after" {
+		t.Fatalf("unexpected last item: %+v", body[3])
+	}
+}

@@ -124,6 +124,7 @@ const (
 	CodeGenerateLimit          = "generate-limit"
 	CodeUnknownTop             = "unknown-top"
 	CodeNoTop                  = "no-top"
+	CodeElaborationTask        = "elaboration-task"
 
 	CodeUnknownPort             = "unknown-port"
 	CodeTooManyPorts            = "too-many-ports"
@@ -176,6 +177,7 @@ var Known = map[string]string{
 	CodeGenerateLimit:          "a generate loop runs more iterations than the limit",
 	CodeUnknownTop:             "a requested top module is not defined",
 	CodeNoTop:                  "the design has no module that nothing instantiates",
+	CodeElaborationTask:        "an elaboration system task ($fatal, $error, $warning) in an elaborated scope (LRM 20.11)",
 
 	CodeUnknownPort:             "a named port connection names a port the module does not have",
 	CodeTooManyPorts:            "more positional port connections than the module has ports",

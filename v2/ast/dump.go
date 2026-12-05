@@ -220,6 +220,8 @@ func describe(n Node) (head string, kids []Node) {
 		return h, nil
 	case *Defparam:
 		return "defparam", values(n.Assigns)
+	case *ElabTask:
+		return "elab-task " + n.Name + "(" + strings.Join(exprTexts(n.Args), ", ") + ")", nil
 	case *Bind:
 		h := "bind " + n.Target
 		if len(n.Instances) > 0 {

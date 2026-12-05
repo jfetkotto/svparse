@@ -239,3 +239,12 @@ endfunction`
 		t.Fatalf("got %v, want only nosuch reported", ds)
 	}
 }
+
+// TestCheckNamesElabTaskArgs resolves the arguments of an elaboration system
+// task (LRM 20.11).
+func TestCheckNamesElabTaskArgs(t *testing.T) {
+	ds := checkNames(t, "module m #(parameter W = 1); if (W == 0) $fatal(1, \"W %0d %0d\", W, nosuch); endmodule")
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "nosuch") {
+		t.Fatalf("got %v, want only nosuch reported", ds)
+	}
+}
