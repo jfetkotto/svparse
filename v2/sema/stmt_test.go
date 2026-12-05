@@ -144,6 +144,7 @@ func TestDriverRules(t *testing.T) {
 		{"inherited variable port", "module m (input logic c, output logic h, v); always_comb begin v = c; h = v; end endmodule", ""},
 		{"inherited net port", "module m (input logic c, output wire d, e); always_comb e = c; endmodule", "procedural-assign-to-net"},
 		{"inherited input", "module m (input logic c, d); always_comb d = c; endmodule", "assign-to-input"},
+		{"inherited var port", "module m (input logic c, output var v, w); always_comb begin v = c; w = c; end endmodule", ""},
 		{"exclusive generate if branches", "module m #(parameter a = 0, b = 0); logic q, d; if (a) assign q = d; else if (b) assign q = ~d; else always_comb q = 0; endmodule", ""},
 		{"exclusive generate case branches", "module m #(parameter n = 0); logic q; case (n) 1: assign q = 1; default: begin always_comb q = 0; end endcase endmodule", ""},
 		// Whether these coexist depends on the parameters: left to elaboration.
