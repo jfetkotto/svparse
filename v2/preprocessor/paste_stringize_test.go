@@ -1,6 +1,7 @@
 package preprocessor
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/token"
@@ -114,5 +115,18 @@ func TestTokenPasteMakingSeveralTokens(t *testing.T) {
 	assertTexts(t, toks, "rq", ".", "value", ".", "size", "(", ")", "rq", ".", "value", "[", "k", "]")
 	if toks[0].Kind != token.KindIdent || toks[2].Kind != token.KindIdent {
 		t.Errorf("pieces should be identifiers: %+v", toks[:3])
+	}
+}
+
+// TestStringizeWithQuotes stringizes text holding single quotes without a
+// lexer error, as UVM's callback macros quote 'METHOD'. (Spacing around a
+// substituted argument is approximate; see mergeStringize.)
+func TestStringizeWithQuotes(t *testing.T) {
+	toks, errs := pp(t, "`define T(M) `\"run 'M' now`\"\n`T(go)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	if len(toks) != 1 || toks[0].Kind != token.KindStringLiteral || !strings.HasPrefix(toks[0].Text, "\"run '") || !strings.Contains(toks[0].Text, "go") {
+		t.Fatalf("got %+v", toks)
 	}
 }
