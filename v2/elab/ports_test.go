@@ -361,3 +361,82 @@ module leaf(input d, output q, output dbg); endmodule`, Options{})
 		}
 	}
 }
+
+const ifaceArraySrc = `interface bus_if;
+  logic v;
+  modport mo (output v);
+  modport mi (input v);
+endinterface
+module leaf (bus_if.mi b);
+endmodule
+module mid (bus_if.mi b);
+  leaf l (.b(b));
+endmodule
+`
+
+func TestInterfaceArrayElements(t *testing.T) {
+	d := mustElab(t, ifaceArraySrc+`module top;
+  localparam int K = 1;
+  bus_if bus [3:0] ();
+  bus_if up [0:3] ();
+  bus_if grid [1:0][1:0] ();
+  bus_if single ();
+  leaf u_ok (.b(single));
+  leaf u0   (.b(bus[0]));
+  leaf u1   (.b(bus[K]));
+  leaf u2   (.b(bus[2].mi));
+  leaf u3   (.b(grid[1][0]));
+  leaf u5   (.b((up[3])));
+  mid  u4   (.b(bus[3]));
+  for (genvar i = 0; i < 4; i++) begin : g
+    leaf u (.b(bus[i]));
+  end
+  begin : blk
+    leaf s (.b(single.mi));
+  end
+endmodule`, Options{})
+	want := map[string]string{
+		"top.u_ok": "top.single", "top.u0": "top.bus[0]", "top.u1": "top.bus[1]",
+		"top.u2": "top.bus[2]", "top.u3": "top.grid[1][0]", "top.u5": "top.up[3]",
+		"top.u4.l": "top.bus[3]", "top.blk.s": "top.single",
+	}
+	for i := 0; i < 4; i++ {
+		want["top.g["+itoa(i)+"].u"] = "top.bus[" + itoa(i) + "]"
+	}
+	for path, w := range want {
+		n := d.Find(path)
+		if n == nil {
+			t.Errorf("%s: no node", path)
+			continue
+		}
+		b := portOf(n, "b")
+		if b.Interface == nil || b.Interface.Path() != w || b.Modport != "mi" {
+			t.Errorf("%s: interface %v modport %q, want %s.mi", path, b.Interface, b.Modport, w)
+		}
+	}
+}
+
+func TestInterfaceArrayElementErrors(t *testing.T) {
+	cases := []struct{ name, conn, want string }{
+		{"out of range", "leaf u (.b(bus[4]));", diag.CodeInterfacePortMismatch},
+		{"not constant", "logic [1:0] n; leaf u (.b(bus[n]));", diag.CodeNotConstant},
+		{"no such modport", "leaf u (.b(bus[0].nosuch));", diag.CodeInterfacePortMismatch},
+		{"slice", "leaf u (.b(grid[1]));", diag.CodeInterfacePortMismatch},
+		{"too many indices", "leaf u (.b(bus[1][0]));", diag.CodeInterfacePortMismatch},
+		{"whole array", "leaf u (.b(bus));", diag.CodeInterfacePortMismatch},
+		{"no knock-on below", "mid u (.b(bus[9]));", diag.CodeInterfacePortMismatch},
+		{"no knock-on two levels", "outer u (.b(nosuch[0]));", diag.CodeInterfacePortMismatch},
+		{"fine", "leaf u (.b(bus[3]));", ""},
+	}
+	for _, c := range cases {
+		src := ifaceArraySrc + "module outer (bus_if.mi b); mid m (.b(b)); endmodule\nmodule top; bus_if bus [3:0] (); bus_if grid [1:0][1:0] (); outer keep (.b(bus[0])); " + c.conn + " endmodule"
+		_, ds := elaborate(t, src, Options{})
+		if got := codesOf(ds); got != c.want {
+			t.Errorf("%s: got [%s], want [%s]\n%v", c.name, got, c.want, ds)
+		}
+	}
+	_, ds := elaborate(t, ifaceArraySrc+"module top; bus_if bus [3:0] (); mid keep (.b(bus[0])); leaf u (.b(bus[4])); endmodule", Options{})
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "index 4 is outside bus[3:0]") {
+		t.Errorf("out of range message: %v", ds)
+	}
+}
