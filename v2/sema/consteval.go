@@ -1163,5 +1163,29 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 		}
 		out.Elems = append(out.Elems, b.conv(c, n.ElemTypes[i]))
 	}
+	if isPackedType(n.typ) {
+		// A pattern of a packed struct or array is one vector, its first
+		// item the most significant (LRM 10.9).
+		parts := make([]svint.Value, len(out.Elems))
+		for i, e := range out.Elems {
+			if e.Kind != ConstInt {
+				return out, true
+			}
+			parts[i] = e.Int
+		}
+		if v := svint.Concat(parts...); v.Valid() {
+			return b.conv(intConst(v), n.typ), true
+		}
+	}
 	return out, true
+}
+
+// isPackedType reports whether t is a packed struct, union or array: one
+// integral vector.
+func isPackedType(t Type) bool {
+	switch Resolve(t).(type) {
+	case *Struct, *Union, *PackedArray:
+		return IsIntegral(t)
+	}
+	return false
 }

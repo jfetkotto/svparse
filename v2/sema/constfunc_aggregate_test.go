@@ -173,3 +173,33 @@ func TestConstantFunctionAggregateCopiesCount(t *testing.T) {
 		t.Fatalf("want %s, got %v", diag.CodeConstantLimit, ds)
 	}
 }
+
+// TestPackedPatternConstant evaluates an assignment pattern of a packed struct
+// to one vector, first item most significant (LRM 10.9), so it can
+// be concatenated, indexed and selected as black-parrot's configuration
+// tables are.
+func TestPackedPatternConstant(t *testing.T) {
+	m, c := model(t, `
+package p;
+  typedef struct packed { logic [3:0] hi; logic [3:0] lo; } s_t;
+  localparam s_t D = '{hi: 4'h2, lo: 4'h5};
+  localparam s_t E = '{hi: 4'h7, default: 0};
+  parameter s_t [3:0] ALL = {E, D};
+endpackage`)
+	pkg := defScope(t, m, c, "p")
+	for _, tc := range []struct{ expr, want string }{
+		{"D", "8'h25"},
+		{"E", "8'h70"},
+		{"ALL[1].hi", "4'h7"},
+		{"ALL[0]", "8'h25"},
+	} {
+		got, ds := m.Eval(pkg, parseExprText(t, tc.expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: diagnostics %v", tc.expr, ds)
+			continue
+		}
+		if got.Kind != ConstInt || got.Int.String() != tc.want {
+			t.Errorf("%s = %v, want %s", tc.expr, got, tc.want)
+		}
+	}
+}
