@@ -543,3 +543,20 @@ module never_m; initial $display(gone.x); endmodule`
 		t.Errorf("got %q, want one error for nosuch.x in top2.t", got)
 	}
 }
+
+// TestHierarchicalNameIntoInstance reads a port of a child instance whose
+// definition's default parameters would give it an empty range: the name is
+// that instance's, so nothing is reported (LRM 23.6).
+func TestHierarchicalNameIntoInstance(t *testing.T) {
+	src := `
+module stage #(parameter int unsigned N = 0) (input logic [N-1:0] v); endmodule
+module probe (input logic [3:0] x); endmodule
+module top;
+  logic [3:0] a;
+  stage #(.N(4)) u (.v(a));
+  probe p (.x(u.v));
+endmodule`
+	if _, ds := elaborate(t, src, Options{Tops: []string{"top"}}); len(ds) != 0 {
+		t.Errorf("unexpected: %v", ds)
+	}
+}
