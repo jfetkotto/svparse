@@ -91,6 +91,11 @@ type Typedef struct {
 	// "union" or "enum" (LRM 6.18), or "" for a bare "typedef Foo;" and for
 	// every typedef that is not a forward declaration.
 	ForwardKind string
+
+	// UnpackedDims are the unpacked dimensions written after the name, which
+	// make the typedef an array of its underlying type (LRM 6.18, 7.4):
+	// "typedef rec_t list_t [3];".
+	UnpackedDims []Dim
 }
 
 // TypeAlias is a typedef's underlying type when it's a plain alias

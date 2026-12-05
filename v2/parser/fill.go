@@ -120,6 +120,8 @@ func fillExprs(root ast.Node) {
 				n.InitialExpr = parseSpan(n.Initial, false)
 			}
 			n.UnpackedDims = filledDims(n.UnpackedDims)
+		case *ast.Typedef:
+			n.UnpackedDims = filledDims(n.UnpackedDims)
 		case *ast.Parameter:
 			// A "parameter type T = ..." default is a data type, so a bare
 			// name there is a type-or-expression to be resolved later.

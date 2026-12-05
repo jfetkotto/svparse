@@ -154,7 +154,7 @@ func describe(n Node) (head string, kids []Node) {
 		if n.Underlying == nil {
 			return "typedef " + n.Name + " forward" + forwardSuffix(n.ForwardKind), nil
 		}
-		return "typedef " + n.Name, []Node{n.Underlying}
+		return "typedef " + n.Name + dims(n.UnpackedDims), []Node{n.Underlying}
 	case *TypeAlias:
 		return "type-alias" + typeAttr(n.Type), typeKids(n.Type)
 	case *Struct:

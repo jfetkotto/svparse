@@ -53,6 +53,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 	} else {
 		td.ForwardKind = forwardKind
 	}
+	td.UnpackedDims = p.parseDims()
 	p.skipHeaderToSemiStrict()
 	return td, true
 }
@@ -81,6 +82,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 	}
 	td := &ast.Typedef{Name: nameTok.Text, Underlying: t.Inline}
 	td.Position = pos
+	td.UnpackedDims = p.parseDims()
 	p.skipHeaderToSemiStrict()
 	return td, true
 }
