@@ -187,8 +187,8 @@ func (m *Model) classOf(sym *Symbol, depth int) *Symbol {
 		return sym
 	case SymTypedef:
 		td, ok := sym.Decl.(*ast.Typedef)
-		if !ok {
-			return nil
+		if !ok || len(td.UnpackedDims) > 0 {
+			return nil // an array of class handles is not a class
 		}
 		alias, ok := td.Underlying.(*ast.TypeAlias)
 		if !ok {

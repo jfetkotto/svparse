@@ -102,6 +102,7 @@ func Walk(v Visitor, n Node) {
 		if n.Underlying != nil {
 			Walk(v, n.Underlying)
 		}
+		walkDims(v, n.UnpackedDims)
 	case *TypeAlias:
 		walkType(v, &n.Type)
 	case *Struct:

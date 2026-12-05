@@ -379,6 +379,10 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		default:
 			alias.Target = Invalid
 		}
+		// "typedef rec_t list_t [3];" is an array of rec_t (LRM 6.18).
+		if alias.Target != nil {
+			alias.Target = b.wrapUnpacked(alias.Target, td.UnpackedDims, td.Position)
+		}
 	})
 	if alias.Target == nil {
 		alias.Target = Invalid
@@ -502,12 +506,17 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 
 // varType resolves a declaration's type together with its unpacked dimensions.
 func (b *binder) varType(t *ast.Type, dims []ast.Dim) Type {
-	elem := b.resolveType(t)
+	return b.wrapUnpacked(b.resolveType(t), dims, t.Position)
+}
+
+// wrapUnpacked wraps elem in unpacked dimensions, the last one innermost, so
+// "[2][3]" is two arrays of three (LRM 7.4.2).
+func (b *binder) wrapUnpacked(elem Type, dims []ast.Dim, at ast.Position) Type {
 	if IsInvalid(elem) {
 		return elem
 	}
 	for i := len(dims) - 1; i >= 0; i-- {
-		elem = b.unpacked(elem, &dims[i], t.Position)
+		elem = b.unpacked(elem, &dims[i], at)
 		if IsInvalid(elem) {
 			return elem
 		}

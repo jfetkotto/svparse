@@ -409,7 +409,7 @@ func declSource(d Decl) string {
 		case d.Underlying == nil:
 			return "typedef " + d.ForwardKind + " " + identSource(d.Name) + ";"
 		case ok && alias.Type.Inline == nil:
-			return "typedef " + typeSource(alias.Type) + " " + identSource(d.Name) + ";"
+			return "typedef " + typeSource(alias.Type) + " " + identSource(d.Name) + dimsSource(d.UnpackedDims) + ";"
 		}
 		return unhandledStmt
 	case *Import:
