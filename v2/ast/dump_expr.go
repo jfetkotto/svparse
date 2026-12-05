@@ -126,6 +126,25 @@ func exprText(e Expr) string {
 			sel += e.Kind.String() + exprText(e.Right)
 		}
 		return sexpr("with", exprText(e.X), "["+sel+"]")
+	case *PatternBind:
+		return "." + e.Name
+	case *PatternWild:
+		return ".*"
+	case *PatternTagged:
+		parts := []string{e.Member}
+		if e.Sub != nil {
+			parts = append(parts, exprText(e.Sub))
+		}
+		return sexpr("pattern-tagged", parts...)
+	case *PatternStruct:
+		parts := make([]string, len(e.Items))
+		for i, it := range e.Items {
+			parts[i] = exprText(it)
+			if e.Names[i] != "" {
+				parts[i] = e.Names[i] + ":" + parts[i]
+			}
+		}
+		return sexpr("pattern-struct", parts...)
 	case *Tagged:
 		parts := []string{e.Member}
 		if e.X != nil {

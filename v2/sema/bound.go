@@ -194,6 +194,15 @@ type BAssignPattern struct {
 	Keys []BoundExpr
 }
 
+// BTagged is a tagged union expression, "tagged Member [X]" (LRM 7.3.2),
+// bound against the union it is assigned to. Member is the member's index; X
+// is nil for a void member.
+type BTagged struct {
+	exprInfo
+	Member int
+	X      BoundExpr
+}
+
 // BBad stands for an expression that could not be bound, or that this layer
 // does not model yet (assignment patterns, streaming, new, tagged unions). Its
 // type is Invalid, so nothing that uses it reports a further error.

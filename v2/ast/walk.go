@@ -374,6 +374,11 @@ func Walk(v Visitor, n Node) {
 		walkExpr(v, n.X)
 		walkExpr(v, n.Left)
 		walkExpr(v, n.Right)
+	case *PatternBind, *PatternWild:
+	case *PatternTagged:
+		walkExpr(v, n.Sub)
+	case *PatternStruct:
+		walkExprs(v, n.Items)
 	case *Tagged:
 		walkExpr(v, n.X)
 	case *TypeRef:
@@ -404,6 +409,8 @@ func Walk(v Visitor, n Node) {
 		walkStmt(v, n.Body)
 	case *If:
 		walkExpr(v, n.Cond)
+		walkExpr(v, n.Pattern)
+		walkExpr(v, n.Guard)
 		walkStmt(v, n.Then)
 		walkStmt(v, n.Else)
 	case *Case:
@@ -411,6 +418,7 @@ func Walk(v Visitor, n Node) {
 		walkValues(v, n.Items)
 	case *CaseItem:
 		walkExprs(v, n.Exprs)
+		walkExpr(v, n.Guard)
 		walkStmt(v, n.Body)
 	case *For:
 		walkList(v, n.InitDecls)

@@ -263,6 +263,9 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			continue
 		}
 
+		if p.stopTripleAnd && p.atTripleAnd() {
+			return lhs
+		}
 		bp, rightAssoc, ok := infixBP(tok)
 		if !ok || bp < minBP {
 			return lhs

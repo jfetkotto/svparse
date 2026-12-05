@@ -129,6 +129,25 @@ func exprSource(e Expr) string {
 			sel += " " + e.Kind.String() + " " + exprSource(e.Right)
 		}
 		return exprSource(e.X) + " with [" + sel + "]"
+	case *PatternBind:
+		return "." + identSource(e.Name)
+	case *PatternWild:
+		return ".*"
+	case *PatternTagged:
+		s := "tagged " + identSource(e.Member)
+		if e.Sub != nil {
+			s += " " + exprSource(e.Sub)
+		}
+		return s
+	case *PatternStruct:
+		parts := make([]string, len(e.Items))
+		for i, it := range e.Items {
+			parts[i] = exprSource(it)
+			if e.Names[i] != "" {
+				parts[i] = identSource(e.Names[i]) + ": " + parts[i]
+			}
+		}
+		return "'{" + strings.Join(parts, ", ") + "}"
 	case *Tagged:
 		s := "tagged " + identSource(e.Member)
 		if e.X != nil {

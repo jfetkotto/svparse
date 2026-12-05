@@ -621,6 +621,8 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	var t Type = Invalid
 	b.withScope(sym.Scope, func() {
 		switch d := sym.Decl.(type) {
+		case *ast.PatternBind:
+			t = b.patternVarType(d)
 		case *ast.Variable:
 			t = b.varType(&d.Type, d.UnpackedDims)
 		case *ast.Port:
@@ -719,4 +721,41 @@ func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
 		}
 	}
 	return typeInt
+}
+
+// patternVarType is the type of a pattern variable: the type of the part of
+// the subject it binds (LRM 12.6).
+func (b *binder) patternVarType(p *ast.PatternBind) Type {
+	pv, ok := b.m.patternVars[p]
+	if !ok {
+		return Invalid
+	}
+	var t Type = Invalid
+	b.withScope(pv.outer, func() {
+		if be := b.bindSelf(pv.subject); be != nil {
+			t = be.Type()
+		}
+	})
+	for _, st := range pv.steps {
+		var members []Member
+		switch r := Resolve(t).(type) {
+		case *Union:
+			members = r.Members
+		case *Struct:
+			members = r.Members
+		default:
+			return Invalid
+		}
+		found := false
+		for i, m := range members {
+			if (st.member != "" && m.Name == st.member) || (st.member == "" && i == st.pos) {
+				t, found = m.Type, true
+				break
+			}
+		}
+		if !found {
+			return Invalid
+		}
+	}
+	return t
 }

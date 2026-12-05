@@ -178,6 +178,7 @@ type Model struct {
 	defaultPats  map[ast.Expr]ast.Expr // "'{default: v}" for a default that descends, by v
 	iterScopes   map[*ast.Call]*Scope  // the scope of an array method's with clause, by call
 	iterIndex    map[*Symbol]*Symbol   // the "item.index" of an iterator symbol
+	patternVars  map[*ast.PatternBind]patternVar
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose
@@ -599,6 +600,31 @@ type stmtScanner struct {
 
 func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 	switch n := n.(type) {
+	case *ast.If:
+		if n.Pattern == nil {
+			return v
+		}
+		// The pattern's variables are seen by its guard and the then branch
+		// (LRM 12.6.2).
+		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		v.m.declarePattern(child, v.scope, n.Cond, n.Pattern)
+		inner := &stmtScanner{m: v.m, scope: child}
+		ast.Walk(inner, n.Then)
+		ast.Walk(v, n.Else)
+		return nil
+	case *ast.Case:
+		if !n.Matches {
+			return v
+		}
+		for i := range n.Items {
+			it := &n.Items[i]
+			child := v.m.newScope(ScopeBlock, "", v.scope, it)
+			for _, p := range it.Exprs {
+				v.m.declarePattern(child, v.scope, n.Subject, p)
+			}
+			ast.Walk(&stmtScanner{m: v.m, scope: child}, it.Body)
+		}
+		return nil
 	case *ast.Block:
 		if n.Label == "" && len(n.Decls) == 0 {
 			return v
@@ -647,4 +673,46 @@ func canonName(name string) string {
 		return name[1:]
 	}
 	return name
+}
+
+// patternVar is where a pattern variable (".name", LRM 12.6) gets its type:
+// the subject the pattern is matched against, in the scope around it, and the
+// steps from the subject to the variable.
+type patternVar struct {
+	subject ast.Expr
+	outer   *Scope
+	steps   []patternStep
+}
+
+// patternStep is one step into a value: a tagged union's member or a struct's
+// member, by name, or a struct member by position.
+type patternStep struct {
+	member string
+	pos    int
+}
+
+// declarePattern declares in s the variables pattern p binds, matched
+// against subject, which is seen from outer.
+func (m *Model) declarePattern(s, outer *Scope, subject, p ast.Expr) {
+	var walk func(p ast.Expr, steps []patternStep)
+	walk = func(p ast.Expr, steps []patternStep) {
+		switch p := p.(type) {
+		case *ast.PatternBind:
+			if m.declare(s, SymVariable, p.Name, p, nil) != nil {
+				if m.patternVars == nil {
+					m.patternVars = map[*ast.PatternBind]patternVar{}
+				}
+				m.patternVars[p] = patternVar{subject, outer, append([]patternStep(nil), steps...)}
+			}
+		case *ast.PatternTagged:
+			if p.Sub != nil {
+				walk(p.Sub, append(steps, patternStep{member: p.Member}))
+			}
+		case *ast.PatternStruct:
+			for i, it := range p.Items {
+				walk(it, append(steps, patternStep{member: p.Names[i], pos: i}))
+			}
+		}
+	}
+	walk(p, nil)
 }
