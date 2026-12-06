@@ -79,6 +79,10 @@ type MemberSelect struct {
 	exprBase
 	X      Expr
 	Member string
+	// MemberLine and MemberCharacter are where the member's name is written,
+	// as Line and Character are for the whole select. They are zero when the
+	// name is missing ("a." with nothing after it).
+	MemberLine, MemberCharacter int
 }
 
 // Index is a single bit/element select, "X[Index]". "a[i][j]" nests to the

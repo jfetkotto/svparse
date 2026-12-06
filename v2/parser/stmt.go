@@ -926,7 +926,7 @@ func (p *parser) parseHierName(start int) ast.Expr {
 			if nx := p.peekAt(1); nx.Kind == token.KindIdent {
 				p.advance()
 				p.advance()
-				e = finish(p, start, &ast.MemberSelect{X: e, Member: nx.Text})
+				e = finish(p, start, &ast.MemberSelect{X: e, Member: nx.Text, MemberLine: nx.Line, MemberCharacter: nx.Character})
 				continue
 			}
 		case token.KindColonColon:
