@@ -78,10 +78,12 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 	if sym.Kind != SymFunction {
 		b.bindArgsSelf(e.Args)
 		if sym.Kind == SymTask {
+			b.checkArguments(e, sym)
 			return &BCall{exprInfo: exprInfo{Void, e}, Name: sym.Name, Sym: sym}
 		}
 		return bad(e)
 	}
+	b.checkArguments(e, sym)
 	n := &BCall{exprInfo: exprInfo{b.returnType(sym), e}, Name: sym.Name, Sym: sym}
 	n.Args, n.Formals = b.bindActuals(e.Args, sym)
 	return n
@@ -183,11 +185,13 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			if found && sym.Kind == SymFunction {
 				n.Sym = sym
 				n.typ = b.returnType(sym)
+				b.checkArguments(e, sym)
 				n.Args, n.Formals = b.bindActuals(e.Args, sym)
 				return n
 			}
 			if found && sym.Kind == SymTask {
 				n.Sym, n.typ = sym, Void
+				b.checkArguments(e, sym)
 				return n
 			}
 		}

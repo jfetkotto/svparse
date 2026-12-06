@@ -113,6 +113,7 @@ const (
 	CodeMissingReturnValue      = "missing-return-value"
 	CodeReturnOutsideSubroutine = "return-outside-subroutine"
 	CodeTimingInFunction        = "timing-in-function"
+	CodeArgumentCount           = "argument-count"
 
 	CodeUnknownModule          = "unknown-module"
 	CodeUnknownParameter       = "unknown-parameter"
@@ -166,6 +167,7 @@ var Known = map[string]string{
 	CodeMissingReturnValue:      "return gives no value in a function that returns one",
 	CodeReturnOutsideSubroutine: "return is used outside a function or task",
 	CodeTimingInFunction:        "a function contains a delay, event control or wait",
+	CodeArgumentCount:           "a call passes too many arguments, names a missing one or leaves one out",
 
 	CodeUnknownModule:          "an instantiation names a module, interface or program that is not defined",
 	CodeUnknownParameter:       "a parameter override names a parameter the instantiated module does not have",

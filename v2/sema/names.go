@@ -114,7 +114,9 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 		if c.suppress > 0 {
 			continue
 		}
-		if d.Code == diag.CodeClassRule { // a hidden local or protected member (LRM 8.18)
+		// A hidden local or protected member (LRM 8.18), or a call that does
+		// not fit its subroutine (LRM 13.5).
+		if d.Code == diag.CodeClassRule || d.Code == diag.CodeArgumentCount {
 			c.set.Add(d)
 			continue
 		}
