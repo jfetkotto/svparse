@@ -848,7 +848,7 @@ func (p *parser) parsePostfix(lhs ast.Expr, start int) ast.Expr {
 				return finish(p, start, &ast.MemberSelect{X: lhs})
 			}
 			p.advance()
-			lhs = finish(p, start, &ast.MemberSelect{X: lhs, Member: member.Text})
+			lhs = finish(p, start, &ast.MemberSelect{X: lhs, Member: member.Text, MemberLine: member.Line, MemberCharacter: member.Character})
 
 		case token.KindColonColon:
 			if !isScope(lhs) {
