@@ -363,6 +363,8 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		return b.evalCond(n)
 	case *BConcat:
 		return b.evalConcat(n)
+	case *BArrayConcat:
+		return b.evalArrayConcat(n)
 	case *BReplicate:
 		return b.evalReplicate(n)
 	case *BIndex:
@@ -893,6 +895,58 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		return b.notConst(n.src, "concatenation is too wide")
 	}
 	return intConst(v), true
+}
+
+func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
+	var elem Type
+	var size, bound = -1, -1
+	switch t := Resolve(n.typ).(type) {
+	case *UnpackedArray:
+		elem, size = t.Elem, t.Range.Size()
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem, bound = t.Elem, t.Bound
+	default:
+		return b.notConst(n.src, "expression is not constant")
+	}
+	env := b.environment()
+	out := Const{Kind: ConstArray, Elems: []Const{}}
+	for i, el := range n.Elems {
+		c, ok := b.eval(el)
+		if !ok {
+			return Const{}, false
+		}
+		if env.cur != nil {
+			env.cur.disown(c) // the result may share what it holds
+		}
+		items := []Const{c}
+		if n.Spread[i] {
+			if c.Kind != ConstArray {
+				return b.notConst(el.Source(), "expected an array value")
+			}
+			items = c.Elems
+		}
+		if len(out.Elems)+len(items) > maxElems {
+			return b.notConst(n.src, "the concatenation has too many elements")
+		}
+		for _, it := range items {
+			if isUnpackedAggregate(elem) {
+				it = b.convAggregate(it, elem, 0)
+			} else {
+				it = b.conv(it, elem)
+			}
+			out.Elems = append(out.Elems, it)
+		}
+		env.steps += len(items) / 16
+	}
+	if size >= 0 && len(out.Elems) != size {
+		return b.notConst(n.src, "the concatenation has %d elements for %d (LRM 10.10)", len(out.Elems), size)
+	}
+	if bound >= 0 && len(out.Elems) > bound+1 {
+		out.Elems = out.Elems[:bound+1] // a bounded queue drops the rest
+	}
+	return out, true
 }
 
 func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {

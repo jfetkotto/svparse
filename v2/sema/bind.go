@@ -54,6 +54,17 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	if tg, ok := inner.(*ast.Tagged); ok {
 		return b.bindTagged(target, tg)
 	}
+	if cc, ok := inner.(*ast.Concat); ok {
+		// Braces assigned to an array are an unpacked array concatenation,
+		// and otherwise a vector or string concatenation (LRM 10.10.2).
+		switch Resolve(target).(type) {
+		case *UnpackedArray, *DynamicArray, *Queue:
+			return b.bindArrayConcat(target, cc)
+		case *AssocArray:
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "an array concatenation cannot be assigned to %s (LRM 10.10)", target)
+			return bad(e)
+		}
+	}
 	if nw, ok := inner.(*ast.New); ok {
 		return b.bindNew(target, nw)
 	}
@@ -122,6 +133,11 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 	defer func() { b.depth-- }()
 
 	switch e := e.(type) {
+	case *ast.AssignPattern:
+		if e.Type != nil {
+			// "T'{...}" has a type of its own (LRM 10.9).
+			return b.bindPattern(Invalid, e)
+		}
 	case *ast.Literal:
 		return b.bindLiteral(e)
 	case *ast.Ident:
@@ -860,6 +876,67 @@ func concatType(elems []BoundExpr) Type {
 func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
 	elems, _ := b.bindList(e.Elems)
 	return &BConcat{exprInfo{concatType(elems), e}, elems}
+}
+
+// bindArrayConcat binds the items of an unpacked array concatenation (LRM
+// 10.10): each has its own type and is one element of target, or an array of
+// them.
+func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
+	var elem Type
+	switch t := Resolve(target).(type) {
+	case *UnpackedArray:
+		elem = t.Elem
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem = t.Elem
+	}
+	n := &BArrayConcat{exprInfo: exprInfo{Invalid, e}}
+	ok := !IsInvalid(elem)
+	count, counted := 0, true // the elements, where that is already known
+	for _, item := range e.Elems {
+		x := unparen(item)
+		if p, isPattern := x.(*ast.AssignPattern); isPattern && p.Type == nil {
+			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "an assignment pattern has no type of its own in an array concatenation (LRM 10.10)")
+			ok = false
+			continue
+		}
+		be := b.bindSelf(item)
+		if be == nil {
+			be = bad(item)
+		}
+		t := be.Type()
+		spread := false
+		switch {
+		case IsInvalid(t) || IsInvalid(elem):
+			ok = false
+		case Resolve(t) == Null && Assignment(elem, t) != Assignable:
+			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "null cannot be an element of %s", target)
+			ok = false
+		case Assignment(elem, t) == Assignable:
+			count++
+		case isSequence(Resolve(t)) && Assignment(elem, elemOf(Resolve(t))) == Assignable:
+			spread = true
+			if ua, fixed := Resolve(t).(*UnpackedArray); fixed {
+				count += ua.Range.Size()
+			} else {
+				counted = false
+			}
+		default:
+			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "%s is neither an element of %s nor an array of them (LRM 10.10)", t, target)
+			ok = false
+		}
+		n.Elems = append(n.Elems, be)
+		n.Spread = append(n.Spread, spread)
+	}
+	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && count != ua.Range.Size() {
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the concatenation has %d elements for %d (LRM 10.10)", count, ua.Range.Size())
+		ok = false
+	}
+	if ok {
+		n.typ = target
+	}
+	return n
 }
 
 func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
