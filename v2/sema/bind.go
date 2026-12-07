@@ -482,7 +482,16 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					// they would report is left to the instance itself.
 					nb = &binder{m: b.m, scope: b.scope}
 				}
-				var x BoundExpr = nb.nameOf(e, sym)
+				// "f.m" inside function f reads its return variable (LRM
+				// 13.4.1), so the call is bound to the name alone and only
+				// then is the member taken from its value.
+				head := ast.Expr(e)
+				if sym.Kind == SymFunction {
+					for range rest {
+						head = head.(*ast.MemberSelect).X
+					}
+				}
+				var x BoundExpr = nb.nameOf(head, sym)
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
 				}

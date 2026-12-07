@@ -70,7 +70,7 @@ func (e *elaborator) evalIn(n *Node, sc *sema.Scope, x ast.Expr, env *sema.Env) 
 	return c, len(ds) == 0 && !isEmpty(c)
 }
 
-func isEmpty(c sema.Const) bool { return c.Kind == sema.ConstInt && !c.Int.Valid() }
+func isEmpty(c sema.Const) bool { return c.Invalid() }
 
 func (e *elaborator) generateIf(n *Node, sc *sema.Scope, g *ast.GenerateIf) {
 	c, ok := e.evalIn(n, sc, g.Cond, n.Env)
