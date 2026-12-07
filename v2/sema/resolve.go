@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -514,7 +515,40 @@ func (b *binder) classType(sym *Symbol) Type {
 			}
 		}
 	}
+	cl.Interfaces = b.interfaceTypes(sym.Child)
 	return cl
+}
+
+// interfaceTypes is the interface classes the class of scope cs names besides
+// its base class: what it implements, and for an interface class the further
+// ones it extends.
+func (b *binder) interfaceTypes(cs *Scope) []*Class {
+	if cs == nil || cs.Parent == nil {
+		return nil
+	}
+	decl, ok := cs.Node.(*ast.Class)
+	if !ok {
+		return nil
+	}
+	refs := decl.ImplementsTypes
+	if decl.IsInterfaceClass && len(decl.ExtendsTypes) > 1 {
+		refs = append(append([]ast.Type(nil), refs...), decl.ExtendsTypes[1:]...)
+	}
+	var out []*Class
+	for _, t := range refs {
+		var res Result
+		if t.PackageQualifier != "" {
+			res = cs.Parent.LookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name))
+		} else {
+			res = cs.Parent.Lookup(t.Name)
+		}
+		if sym := b.m.classOf(res.Symbol, 0); sym != nil && sym.Child != cs {
+			if it, ok := b.classType(sym).(*Class); ok {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
 }
 
 func (b *binder) typeParamType(sym *Symbol) Type {
