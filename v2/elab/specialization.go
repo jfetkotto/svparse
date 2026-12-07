@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unsafe"
 )
 
 // SpecializationKey identifies what the node looks like to an analysis that
@@ -24,13 +25,30 @@ func (n *Node) SpecializationKey() string {
 	if decl == nil {
 		return ""
 	}
-	var vals []string
+	// Values are keyed by a hash of their bits, not their text: a wide
+	// configuration struct takes a long time to print, and every node is keyed.
+	type entry struct {
+		tag byte
+		key uintptr
+		h   uint64
+	}
+	vals := make([]entry, 0, len(n.Env.Params)+len(n.Env.Vars))
 	for sym, v := range n.Env.Params {
-		vals = append(vals, fmt.Sprintf("p%p=%s", sym, v.String()))
+		vals = append(vals, entry{'p', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
 	for sym, v := range n.Env.Vars {
-		vals = append(vals, fmt.Sprintf("v%p=%s", sym, v.String()))
+		vals = append(vals, entry{'v', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
-	sort.Strings(vals)
-	return fmt.Sprintf("%p|%s", decl, strings.Join(vals, ","))
+	sort.Slice(vals, func(i, j int) bool {
+		if vals[i].tag != vals[j].tag {
+			return vals[i].tag < vals[j].tag
+		}
+		return vals[i].key < vals[j].key
+	})
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%p|", decl)
+	for _, v := range vals {
+		fmt.Fprintf(&sb, "%c%x=%x,", v.tag, v.key, v.h)
+	}
+	return sb.String()
 }

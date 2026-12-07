@@ -130,8 +130,10 @@ type Env struct {
 	// Only an Instance's resolution reads it, since only its types are cached
 	// per instance.
 	Types map[*Symbol]Type
-	// MaxSteps bounds the number of expression nodes evaluated; the default
-	// is one million. Exceeding it is reported as a constant-limit error.
+	// MaxSteps bounds the number of expression nodes one top-level
+	// evaluation may spend (see binder.evaluation); the default is ten
+	// million, which real configuration code needs and which still stops a
+	// runaway loop in seconds. Exceeding it is reported as a constant-limit error.
 	MaxSteps int
 
 	steps int
@@ -153,9 +155,20 @@ type Env struct {
 	nest         int
 	entrySteps   int
 	entryObjects int
+	// memo holds the values of constant function calls already made (see
+	// callMemo); effects counts the writes to class statics and the objects
+	// made, which a call that did either must not be remembered across.
+	memo    map[callMemo][]callResult
+	effects int
+	// Instance is the environment of the module instance that a generate
+	// block or loop iteration's environment belongs to, or nil. A parameter
+	// declared at the instance's own level cannot see a genvar, so it has one
+	// value for every block of the instance: it is evaluated and cached there,
+	// not again in each block.
+	Instance *Env
 }
 
-const defaultMaxSteps = 1_000_000
+const defaultMaxSteps = 10_000_000
 
 // Eval binds and evaluates e as a constant expression in scope s. The result
 // has the expression's self-determined type. Problems come back as
@@ -324,6 +337,15 @@ func (b *binder) eval(be BoundExpr) (Const, bool) {
 	if !ok {
 		return Const{}, false
 	}
+	if c.Kind == ConstArray {
+		switch be.(type) {
+		case *BName, *BIndex, *BMember:
+			// A value read back from a name already has its type: parameters
+			// are converted when cached, variables when stored, arguments at
+			// the call. Converting again copies the whole aggregate.
+			return c, true
+		}
+	}
 	return b.conv(c, be.Type()), true
 }
 
@@ -435,6 +457,16 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
 	if c, ok := b.m.pkgParams[sym]; ok && shared {
 		return c, true
+	}
+	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
+		switch sym.Scope.Kind {
+		case ScopeModule, ScopeInterface, ScopeProgram:
+			savedEnv, savedTC := b.env, b.tc
+			b.env, b.tc = in, in.types()
+			defer func() { b.env, b.tc = savedEnv, savedTC }()
+			defer b.evaluation()()
+			return b.paramValue(sym)
+		}
 	}
 	if env.active[sym] {
 		b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)

@@ -28,8 +28,9 @@ type Options struct {
 	// MaxGenerateIters bounds the iterations of one generate loop; the default
 	// is 65536.
 	MaxGenerateIters int
-	// MaxSteps is the constant-evaluation step budget of each instance; the
-	// default is the evaluator's own.
+	// MaxSteps is the constant-evaluation step budget of each evaluation (one
+	// parameter, override or generate condition); the default is the
+	// evaluator's own, ten million.
 	MaxSteps int
 	// DefaultNettype is the type of an implicitly declared net (LRM 6.10):
 	// "wire" (the default) or "none", which makes an undeclared name in a port
