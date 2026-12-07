@@ -18,15 +18,9 @@ func (v Value) resize(width int) Value {
 	if !out.Valid() {
 		return out
 	}
-	n := min(width, v.width)
-	for i := 0; i < n; i++ {
-		out.set(i, v.Bit(i))
-	}
+	copyBits(out, 0, v, 0, min(width, v.width))
 	if width > v.width && v.signed {
-		ext := v.Bit(v.width - 1)
-		for i := v.width; i < width; i++ {
-			out.set(i, ext)
-		}
+		fillBits(out, v.width, width, v.Bit(v.width-1))
 	}
 	return out
 }
@@ -340,19 +334,11 @@ func shift(x, amt Value, left, arith bool) Value {
 	} else {
 		k = x.width // everything shifts out
 	}
-	for i := 0; i < x.width; i++ {
-		var src int
-		if left {
-			src = i - k
-		} else {
-			src = i + k
-		}
-		switch {
-		case src >= 0 && src < x.width:
-			out.set(i, x.Bit(src))
-		case !left:
-			out.set(i, fill)
-		}
+	if left {
+		copyBits(out, k, x, 0, x.width-k)
+	} else {
+		copyBits(out, 0, x, k, x.width-k)
+		fillBits(out, x.width-k, x.width, fill)
 	}
 	return out
 }
@@ -506,9 +492,7 @@ func Concat(vs ...Value) Value {
 	pos := total
 	for _, v := range vs {
 		pos -= v.width
-		for i := 0; i < v.width; i++ {
-			out.set(pos+i, v.Bit(i))
-		}
+		copyBits(out, pos, v, 0, v.width)
 	}
 	return out
 }
@@ -521,9 +505,7 @@ func Replicate(n int, v Value) Value {
 	}
 	out := raw(n*v.width, false)
 	for k := 0; k < n; k++ {
-		for i := 0; i < v.width; i++ {
-			out.set(k*v.width+i, v.Bit(i))
-		}
+		copyBits(out, k*v.width, v, 0, v.width)
 	}
 	return out
 }
@@ -545,9 +527,15 @@ func Slice(v Value, msb, lsb int) Value {
 		return Value{}
 	}
 	out := raw(msb-lsb+1, false)
-	for i := 0; i <= msb-lsb; i++ {
-		out.set(i, v.Bit(lsb+i))
+	// The part of the select inside v is copied; the rest reads as x.
+	lo, hi := max(lsb, 0), min(msb, v.width-1)
+	if lo > hi {
+		fillBits(out, 0, out.width, BitX)
+		return out
 	}
+	fillBits(out, 0, lo-lsb, BitX)
+	copyBits(out, lo-lsb, v, lo, hi-lo+1)
+	fillBits(out, hi-lsb+1, out.width, BitX)
 	return out
 }
 
