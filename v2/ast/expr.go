@@ -197,11 +197,15 @@ type Concat struct {
 	Elems []Expr
 }
 
-// Replicate is "{ Count { Elems } }" (LRM 11.4.12.1).
+// Replicate is "{ Count { Elems } }" (LRM 11.4.12.1) or, with Pattern set, the
+// "Count { Elems }" item of an assignment pattern, "'{2{1}}" (LRM 10.9.1). The
+// two differ inside a pattern: "'{0, {4{1'b1}}}" has two items, the second a
+// four-bit vector.
 type Replicate struct {
 	exprBase
-	Count Expr
-	Elems []Expr
+	Count   Expr
+	Elems   []Expr
+	Pattern bool
 }
 
 // AssignPattern is an assignment pattern, "'{ Items }" or "T'{ Items }"

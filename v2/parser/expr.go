@@ -714,7 +714,7 @@ func (p *parser) parsePatternItem() ast.Expr {
 		p.advance()
 		elems := p.parseExprList()
 		p.expectKind(token.KindRBrace, "'}' to close the replicated list")
-		return finish(p, start, &ast.Replicate{Count: e, Elems: elems})
+		return finish(p, start, &ast.Replicate{Count: e, Elems: elems, Pattern: true})
 	}
 	return e
 }

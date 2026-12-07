@@ -96,13 +96,7 @@ type formalKey struct {
 }
 
 func (b *binder) bindActuals(args []ast.Expr, sym *Symbol) ([]BoundExpr, []int) {
-	var formals []ast.Arg
-	switch fn := sym.Decl.(type) {
-	case *ast.Function:
-		formals = fn.Args
-	case *ast.Task:
-		formals = fn.Args
-	}
+	formals := formalArgs(sym)
 	var out []BoundExpr
 	var idx []int
 	for i, a := range args {

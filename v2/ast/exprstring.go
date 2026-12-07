@@ -61,6 +61,9 @@ func exprSource(e Expr) string {
 	case *Concat:
 		return "{" + exprListSource(e.Elems) + "}"
 	case *Replicate:
+		if e.Pattern {
+			return exprSource(e.Count) + " {" + exprListSource(e.Elems) + "}"
+		}
 		return "{" + exprSource(e.Count) + " {" + exprListSource(e.Elems) + "}}"
 	case *AssignPattern:
 		s := "'{" + exprListSource(e.Items) + "}"

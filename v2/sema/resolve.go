@@ -676,7 +676,8 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 				t = b.varType(&d.Type, d.UnpackedDims)
 			}
 		case *ast.Arg:
-			t = b.varType(&d.Type, d.UnpackedDims)
+			a := inheritedArg(sym.Scope, d)
+			t = b.varType(&a.Type, a.UnpackedDims)
 		case *ast.Parameter:
 			t = b.parameterType(sym, d)
 		case *ast.EnumMember:
