@@ -1,97 +1,312 @@
 package sema
 
-import "github.com/jfetkotto/svparse/v2/svint"
+import (
+	"strings"
 
-// Bit-stream casting (LRM 6.24.3) lets an explicit cast move a value between
-// types of the same total size when either is an unpacked struct or array:
-// "other_t'(a)" with a an array of one enum and other_t an array of another.
-// Only fixed-size types made of integral leaves are handled; a dynamically
-// sized side has no size to compare until it has a value.
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/svint"
+)
 
-// streamWidth is the size of t as a bit stream.
-func streamWidth(t Type, depth int) (int, bool) {
+// Bit-stream casting (LRM 6.24.3) converts between types that can be packed
+// into a stream of bits: integral, packed and string types, unpacked arrays,
+// structs and classes of those, and dynamically sized arrays of them. An
+// associative array or a class can only be the source.
+
+// streamShape describes a type as a bit stream.
+type streamShape struct {
+	fixed int // the bits of its fixed-size items
+	// elem is the size of one element of the first dynamically sized item,
+	// which a conversion into the type gives every bit left over; 0 if the
+	// type has no dynamically sized item. It is -1 if that item's elements
+	// are themselves dynamically sized.
+	elem int
+	// destination is false for a type that can only be converted from.
+	destination bool
+}
+
+func (s streamShape) dynamic() bool { return s.elem != 0 }
+
+// add appends an item to a shape.
+func (s streamShape) add(m streamShape) (streamShape, bool) {
+	s.fixed += m.fixed
+	if s.elem == 0 {
+		s.elem = m.elem
+	}
+	s.destination = s.destination && m.destination
+	return s, s.fixed <= maxElems
+}
+
+// shapeOf is the shape of t, which fails for a type that is not a bit-stream
+// type. Classes need their scopes, so they are handled by the binder.
+func shapeOf(t Type, depth int) (streamShape, bool) {
+	none := streamShape{}
 	if depth > maxDepth {
-		return 0, false
+		return none, false
+	}
+	// of is a dynamically sized item with the given element type.
+	of := func(elem Type, destination bool) (streamShape, bool) {
+		e, ok := shapeOf(elem, depth+1)
+		if !ok {
+			return none, false
+		}
+		size := e.fixed
+		if e.dynamic() || size == 0 {
+			size = -1
+		}
+		return streamShape{elem: size, destination: destination && e.destination}, true
 	}
 	switch rt := Resolve(t).(type) {
 	case *UnpackedArray:
-		w, ok := streamWidth(rt.Elem, depth+1)
-		if !ok || w > 0 && rt.Range.Size() > maxElems/w {
-			return 0, false
+		e, ok := shapeOf(rt.Elem, depth+1)
+		n := rt.Range.Size()
+		if !ok || e.fixed > 0 && n > maxElems/e.fixed {
+			return none, false
 		}
-		return w * rt.Range.Size(), true
+		e.fixed *= n
+		return e, true
+	case *DynamicArray:
+		return of(rt.Elem, true)
+	case *Queue:
+		return of(rt.Elem, true)
+	case *AssocArray:
+		return of(rt.Elem, false)
 	case *Struct:
 		if !rt.Packed {
-			total := 0
+			total := streamShape{destination: true}
 			for _, m := range rt.Members {
-				w, ok := streamWidth(m.Type, depth+1)
-				if !ok || total+w > maxElems {
-					return 0, false
+				s, ok := shapeOf(m.Type, depth+1)
+				if !ok {
+					return none, false
 				}
-				total += w
+				if total, ok = total.add(s); !ok {
+					return none, false
+				}
 			}
 			return total, true
 		}
 	}
-	if !IsIntegral(t) {
-		return 0, false
+	if Resolve(t) == String {
+		return streamShape{elem: 8, destination: true}, true // a dynamic array of bytes
 	}
-	return Bits(t)
+	if !IsIntegral(t) {
+		return none, false
+	}
+	w, ok := Bits(t)
+	return streamShape{fixed: w, destination: true}, ok
 }
 
-// bitStreamCast reports whether a cast from src to dst is a bit-stream cast.
+// fits reports whether a value of shape src can be known, before there is a
+// value, not to be too big or too small for shape dst. A dynamically sized
+// source is only checked when it has a value.
+func fits(dst, src streamShape) bool {
+	switch {
+	case !dst.destination:
+		return false
+	case src.dynamic():
+		return true
+	case !dst.dynamic():
+		return dst.fixed == src.fixed
+	}
+	rest := src.fixed - dst.fixed
+	return rest >= 0 && (dst.elem < 0 || rest%dst.elem == 0)
+}
+
+// streamed reports whether a cast with such a side needs bit-stream rules
+// rather than those for numbers and strings.
+func streamed(t Type) bool {
+	switch Resolve(t).(type) {
+	case *DynamicArray, *Queue, *AssocArray:
+		return true
+	}
+	return isUnpackedAggregate(t)
+}
+
+// bitStreamCast reports whether a cast from src to dst is a legal bit-stream
+// cast, for types that are not classes.
 func bitStreamCast(dst, src Type) bool {
-	if !isUnpackedAggregate(dst) && !isUnpackedAggregate(src) {
+	if !streamed(dst) && !streamed(src) {
 		return false
 	}
-	d, ok1 := streamWidth(dst, 0)
-	s, ok2 := streamWidth(src, 0)
-	return ok1 && ok2 && d == s && d > 0
+	d, ok1 := shapeOf(dst, 0)
+	s, ok2 := shapeOf(src, 0)
+	return ok1 && ok2 && fits(d, s)
 }
 
-// pack appends the leaves of c, the first element or member first (it holds
-// the most significant bits).
-func pack(c Const, t Type, parts []svint.Value, depth int) ([]svint.Value, bool) {
-	if depth > maxDepth {
+// property is one property of a class, as a bit stream sees it.
+type property struct {
+	sym *Symbol
+	typ Type
+}
+
+// properties are the instance properties of the class with scope cs, the base
+// class's first, and whether any is local or protected.
+func (b *binder) properties(cs *Scope, depth int) (out []property, hidden bool) {
+	if cs == nil || depth > maxDepth {
 		return nil, false
 	}
-	if c.Kind == ConstArray {
+	out, hidden = b.properties(b.m.superScope(cs), depth+1)
+	decl, ok := cs.Node.(*ast.Class)
+	if !ok {
+		return out, hidden
+	}
+	for _, d := range decl.Body {
+		v, ok := d.(*ast.Variable)
+		if !ok {
+			continue
+		}
+		sym, ok := cs.Own(v.Name)
+		if !ok || isStaticProperty(sym) {
+			continue
+		}
+		hidden = hidden || memberAccess(sym) != ""
+		out = append(out, property{sym, b.typeOfSymbol(sym)})
+	}
+	return out, hidden
+}
+
+// classStreamCast reports whether a handle of class cl, which is the current
+// instance if this is set, converts to dst as a bit stream.
+func (b *binder) classStreamCast(dst Type, cl *Class, this bool) bool {
+	props, hidden := b.properties(b.cache().classes[cl], 0)
+	if hidden && !this {
+		return false // LRM 6.24.3
+	}
+	src := streamShape{destination: true}
+	for _, p := range props {
+		s, ok := shapeOf(p.typ, 0)
+		if !ok {
+			return false
+		}
+		if src, ok = src.add(s); !ok {
+			return false
+		}
+	}
+	d, ok := shapeOf(dst, 0)
+	return ok && fits(d, src)
+}
+
+// bitPacker collects the leaves of a value, the first of them holding the most
+// significant bits.
+type bitPacker struct {
+	b     *binder
+	parts []svint.Value
+	bits  int
+}
+
+func (p *bitPacker) put(v svint.Value) bool {
+	p.parts = append(p.parts, v)
+	p.bits += v.Width()
+	return p.bits <= maxElems
+}
+
+func (p *bitPacker) pack(c Const, t Type, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	if c.Kind == ConstObject {
+		if c.obj == nil {
+			return false
+		}
+		props, _ := p.b.properties(c.obj.scope, 0)
+		for _, pr := range props {
+			if !p.pack(c.obj.fields[pr.sym], pr.typ, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	if Resolve(t) == String {
+		if c.Kind != ConstString {
+			return false
+		}
+		for i := 0; i < len(c.Str); i++ {
+			if !p.put(svint.FromString(c.Str[i : i+1])) {
+				return false
+			}
+		}
+		return true
+	}
+	if c.Kind == ConstArray || c.Kind == ConstAssoc {
 		var elemT func(i int) Type
 		switch rt := Resolve(t).(type) {
 		case *UnpackedArray:
 			elemT = func(int) Type { return rt.Elem }
+		case *DynamicArray:
+			elemT = func(int) Type { return rt.Elem }
+		case *Queue:
+			elemT = func(int) Type { return rt.Elem }
+		case *AssocArray:
+			elemT = func(int) Type { return rt.Elem } // Elems are in index order
 		case *Struct:
 			if len(rt.Members) != len(c.Elems) {
-				return nil, false
+				return false
 			}
 			elemT = func(i int) Type { return rt.Members[i].Type }
 		default:
-			return nil, false
+			return false
 		}
 		for i, e := range c.Elems {
-			var ok bool
-			if parts, ok = pack(e, elemT(i), parts, depth+1); !ok {
-				return nil, false
+			if !p.pack(e, elemT(i), depth+1) {
+				return false
 			}
 		}
-		return parts, true
+		return true
 	}
 	w, ok := Bits(t)
 	if !ok || c.Kind != ConstInt || !c.Int.Valid() {
-		return nil, false
+		return false
 	}
-	return append(parts, c.Int.Resize(w)), true
+	return p.put(c.Int.Resize(w))
 }
 
-// unpack builds a value of type t from the bits of v below bit hi, returning
-// the first bit not used.
-func unpack(v svint.Value, t Type, hi, depth int) (Const, int, bool) {
+// bitUnpacker takes a value's items from the most significant end of v.
+type bitUnpacker struct {
+	v    svint.Value
+	hi   int // the bits not yet used
+	rest int // the bits the first dynamically sized item takes
+}
+
+func (u *bitUnpacker) take(w int) (svint.Value, bool) {
+	if w < 1 || w > u.hi {
+		return svint.Value{}, false
+	}
+	x := svint.Slice(u.v, u.hi-1, u.hi-w)
+	u.hi -= w
+	return x, true
+}
+
+func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 	if depth > maxDepth {
-		return Const{}, 0, false
+		return Const{}, false
+	}
+	// dynamic fills a dynamically sized array: all the left-over bits for the
+	// first such item, none for any later one.
+	dynamic := func(elem Type) (Const, bool) {
+		out := Const{Kind: ConstArray}
+		if u.rest == 0 {
+			return out, true
+		}
+		e, ok := shapeOf(elem, depth+1)
+		if !ok || e.dynamic() || e.fixed < 1 || u.rest%e.fixed != 0 {
+			return Const{}, false
+		}
+		n := u.rest / e.fixed
+		u.rest = 0
+		out.Elems = make([]Const, n)
+		for i := range out.Elems {
+			if out.Elems[i], ok = u.unpack(elem, depth+1); !ok {
+				return Const{}, false
+			}
+		}
+		return out, true
 	}
 	var n int
 	var elemT func(i int) Type
 	switch rt := Resolve(t).(type) {
+	case *DynamicArray:
+		return dynamic(rt.Elem)
+	case *Queue:
+		return dynamic(rt.Elem)
 	case *UnpackedArray:
 		n, elemT = rt.Range.Size(), func(int) Type { return rt.Elem }
 	case *Struct:
@@ -99,38 +314,66 @@ func unpack(v svint.Value, t Type, hi, depth int) (Const, int, bool) {
 			n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }
 		}
 	}
+	if Resolve(t) == String {
+		var sb strings.Builder
+		if u.rest%8 != 0 {
+			return Const{}, false
+		}
+		for ; u.rest > 0; u.rest -= 8 {
+			x, ok := u.take(8)
+			if !ok {
+				return Const{}, false
+			}
+			// A string holds no zero bytes (LRM 6.16).
+			if c, known := x.AsUnsigned().Uint64(); known && c != 0 {
+				sb.WriteByte(byte(c))
+			}
+		}
+		return strConst(sb.String()), true
+	}
 	if elemT == nil {
 		w, ok := Bits(t)
-		if !ok || w < 1 || w > hi {
-			return Const{}, 0, false
+		if !ok {
+			return Const{}, false
 		}
-		x := svint.Slice(v, hi-1, hi-w)
+		x, ok := u.take(w)
+		if !ok {
+			return Const{}, false
+		}
 		if IsSigned(t) {
 			x = x.AsSigned()
 		}
-		return intConst(x), hi - w, true
+		return intConst(x), true
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 	for i := range out.Elems {
 		var ok bool
-		if out.Elems[i], hi, ok = unpack(v, elemT(i), hi, depth+1); !ok {
-			return Const{}, 0, false
+		if out.Elems[i], ok = u.unpack(elemT(i), depth+1); !ok {
+			return Const{}, false
 		}
 	}
-	return out, hi, true
+	return out, true
 }
 
-// castStream carries out a bit-stream cast of c from type src to type dst.
+// castStream carries out a bit-stream cast of c from type src to type dst. It
+// fails if the value is the wrong size for dst.
 func (b *binder) castStream(c Const, dst, src Type) (Const, bool) {
-	parts, ok := pack(c, src, nil, 0)
-	if !ok {
+	p := &bitPacker{b: b}
+	if !p.pack(c, src, 0) {
 		return Const{}, false
 	}
-	v := svint.Concat(parts...)
-	if !v.Valid() {
+	d, ok := shapeOf(dst, 0)
+	if !ok || p.bits < d.fixed || !d.dynamic() && p.bits != d.fixed {
 		return Const{}, false
 	}
-	out, _, ok := unpack(v, dst, v.Width(), 0)
-	b.environment().steps += len(parts)
-	return out, ok
+	u := &bitUnpacker{hi: p.bits, rest: p.bits - d.fixed}
+	if p.bits > 0 {
+		u.v = svint.Concat(p.parts...)
+		if !u.v.Valid() {
+			return Const{}, false
+		}
+	}
+	out, ok := u.unpack(dst, 0)
+	b.environment().steps += len(p.parts)
+	return out, ok && u.hi == 0 && u.rest == 0
 }

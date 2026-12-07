@@ -383,7 +383,10 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 				x.Int = withSign(x.Int, IsSigned(n.typ))
 			}
 		}
-		if from := n.X.Type(); n.Kind == CastType && Assignment(n.typ, from) == Incompatible && bitStreamCast(n.typ, from) {
+		from := n.X.Type()
+		_, handle := Resolve(from).(*Class)
+		_, toHandle := Resolve(n.typ).(*Class)
+		if n.Kind == CastType && Assignment(n.typ, from) == Incompatible && (bitStreamCast(n.typ, from) || handle && !toHandle) {
 			out, ok := b.castStream(x, n.typ, from)
 			if !ok {
 				return b.notConst(n.src, "cannot cast the value of %s to %s", from, n.typ)
