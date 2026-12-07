@@ -42,6 +42,11 @@ type Options struct {
 	// a KindUnresolved node (a black box) instead of dropping it. The
 	// unknown-module error is reported either way.
 	KeepUnresolved bool
+	// CheckAssignments type-checks continuous and procedural assignments in
+	// every elaborated node (see checkAssignments). It is off by default: it
+	// binds both sides of each of them, which on a large design adds about a
+	// quarter to the time and memory of elaboration.
+	CheckAssignments bool
 }
 
 // NodeKind says what a Node is.
@@ -285,6 +290,9 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	}
 	e.applyBinds(d)
 	e.checkPartSelects(d)
+	if e.opts.CheckAssignments {
+		e.checkAssignments(d)
+	}
 	e.checkUpward(d)
 	d.Count = e.count
 	return d, e.set.Sorted()

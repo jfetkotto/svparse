@@ -393,18 +393,34 @@ func (t *Enum) String() string {
 type Class struct {
 	Name  string
 	Super *Class
+	// Interfaces are the interface classes the class implements, or that an
+	// interface class extends beyond its first (LRM 8.26).
+	Interfaces []*Class
 }
 
 func (t *Class) isType()        {}
 func (t *Class) String() string { return t.Name }
 
-// DerivesFrom reports whether t is base or inherits from it, directly or not.
+// DerivesFrom reports whether t is base, inherits from it or implements it,
+// directly or not: a handle of t can be assigned to a variable of base.
 func (t *Class) DerivesFrom(base *Class) bool {
-	for i := 0; t != nil && i < 10000; i++ {
-		if t == base {
+	if t == nil {
+		return false
+	}
+	seen := map[*Class]bool{}
+	todo := []*Class{t}
+	for len(todo) > 0 {
+		c := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if c == base {
 			return true
 		}
-		t = t.Super
+		if c == nil || seen[c] {
+			continue
+		}
+		seen[c] = true
+		todo = append(todo, c.Super)
+		todo = append(todo, c.Interfaces...)
 	}
 	return false
 }
