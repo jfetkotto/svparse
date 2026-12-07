@@ -19,7 +19,7 @@ func TestAssignmentTypesChecked(t *testing.T) {
   end
   function automatic void f(); e_t l; int k; l = k; endfunction
 endmodule
-`, Options{})
+`, Options{CheckAssignments: true})
 	var got []string
 	for _, d := range ds {
 		got = append(got, d.Code)
@@ -40,7 +40,7 @@ func TestAssignmentCheckUsesInstanceValues(t *testing.T) {
   if (W == 8) begin : h assign x = y; end
 endmodule
 module top; child #(.N(3), .W(8)) u (); child v (); endmodule
-`, Options{})
+`, Options{CheckAssignments: true})
 }
 
 // A class handle assigns to an interface class it implements (LRM 8.26.5).
@@ -53,5 +53,10 @@ func TestAssignToImplementedInterfaceClass(t *testing.T) {
   I i; J j; D d;
   initial begin i = d; j = d; i = j; end
 endmodule
-`, Options{})
+`, Options{CheckAssignments: true})
+}
+
+// The check is only made when asked for.
+func TestAssignmentCheckIsOptional(t *testing.T) {
+	mustElab(t, "module top; int a [4]; int b [3]; assign a = b; endmodule", Options{})
 }

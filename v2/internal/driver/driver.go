@@ -102,7 +102,7 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	set.AddAll(model.CheckNames())
 
 	if opts.Elaborate || opts.Lint {
-		design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved})
+		design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true})
 		res.Design = design
 		set.AddAll(ds)
 	}
