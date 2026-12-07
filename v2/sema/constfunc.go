@@ -161,8 +161,9 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
 
-	for i := range fn.Args {
-		formal := &fn.Args[i]
+	formals := formalArgs(sym)
+	for i := range formals {
+		formal := &formals[i]
 		if formal.Direction == ast.DirOutput || formal.Direction == ast.DirInout || formal.Direction == ast.DirRef {
 			return b.notConst(n.src, "constant function %q has an %s argument", n.Name, formal.Direction)
 		}

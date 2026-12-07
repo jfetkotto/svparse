@@ -131,6 +131,9 @@ type Scope struct {
 	explicit  map[string]string // name -> package, from "import pkg::name"
 	exports   []exportItem
 	anon      int // unnamed generate blocks seen so far, for genblkN names
+	// formals is a subroutine's argument list with LRM 13.3 inheritance
+	// applied (see inheritedArgs).
+	formals []ast.Arg
 }
 
 type exportItem struct{ pkg, name string }
@@ -561,6 +564,70 @@ func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
 	}
 }
 
+// inheritedArgs is args with what each formal takes from the one before it
+// (LRM 13.3): a formal with no direction of its own has the previous formal's
+// direction, and one with neither a direction nor a data type has its data
+// type too. The first formal, and one with a direction but no type, keep the
+// defaults (input, logic). Unpacked dimensions belong to each name. args is
+// returned as it is when nothing is inherited.
+func inheritedArgs(args []ast.Arg) []ast.Arg {
+	out := args
+	for i := 1; i < len(args); i++ {
+		if args[i].Direction != ast.DirUnspecified {
+			continue
+		}
+		prev := out[i-1]
+		bare := bareType(args[i].Type)
+		if prev.Direction == ast.DirUnspecified && (!bare || bareType(prev.Type)) {
+			continue
+		}
+		if &out[0] == &args[0] {
+			out = append([]ast.Arg(nil), args...)
+		}
+		out[i].Direction, out[i].Const = prev.Direction, prev.Const
+		if bare {
+			out[i].Type = prev.Type
+		}
+	}
+	return out
+}
+
+// formalArgs is the formals of the function or task sym, with LRM 13.3
+// inheritance applied.
+func formalArgs(sym *Symbol) []ast.Arg {
+	if sym.Child != nil && sym.Child.formals != nil {
+		return sym.Child.formals
+	}
+	switch fn := sym.Decl.(type) {
+	case *ast.Function:
+		return inheritedArgs(fn.Args)
+	case *ast.Task:
+		return inheritedArgs(fn.Args)
+	}
+	return nil
+}
+
+// inheritedArg is d, a formal declared in subroutine scope s, with what it
+// inherits from the formals before it.
+func inheritedArg(s *Scope, d *ast.Arg) *ast.Arg {
+	if s == nil {
+		return d
+	}
+	var args []ast.Arg
+	switch fn := s.Node.(type) {
+	case *ast.Function:
+		args = fn.Args
+	case *ast.Task:
+		args = fn.Args
+	}
+	for i := range args {
+		if &args[i] == d && i < len(s.formals) {
+			return &s.formals[i]
+		}
+	}
+	return d
+}
+
 func (m *Model) declareArgs(s *Scope, args []ast.Arg) {
 	for i := range args {
 		m.declare(s, SymArg, args[i].Name, &args[i], nil)
@@ -572,6 +639,7 @@ func (m *Model) declareArgs(s *Scope, args []ast.Arg) {
 // in the class once classes are known.
 func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, class string, args []ast.Arg, decls []ast.Decl, stmts []ast.Stmt) {
 	child := m.newScope(ScopeSubroutine, name, s, n)
+	child.formals = inheritedArgs(args)
 	m.declareArgs(child, args)
 	m.declareAll(child, decls)
 	for _, st := range stmts {
@@ -815,3 +883,8 @@ func (m *Model) UpwardRefs() []UpwardRef {
 	})
 	return out
 }
+
+// Formals is the argument list of a function or task symbol with LRM 13.3
+// inheritance applied, so "output int a, b" makes b an output int too. It is
+// nil for any other symbol.
+func (s *Symbol) Formals() []ast.Arg { return formalArgs(s) }

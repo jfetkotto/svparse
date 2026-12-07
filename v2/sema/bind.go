@@ -1125,6 +1125,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				named[id.Name] = it.Value
 			}
 		case *ast.Replicate:
+			if !it.Pattern {
+				// "{4{1'b1}}" written as an item is one vector value.
+				positional = append(positional, it)
+				break
+			}
 			count, ok := b.constInt(it.Count)
 			if !ok || count < 0 || count > maxElems {
 				return n

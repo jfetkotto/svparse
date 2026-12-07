@@ -48,6 +48,7 @@ func typeText(t ast.Type) string {
 
 // signature is a method's return type and argument types as written.
 func signature(ret ast.Type, args []ast.Arg) string {
+	args = inheritedArgs(args)
 	parts := make([]string, len(args))
 	for i, a := range args {
 		parts[i] = typeText(a.Type)

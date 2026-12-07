@@ -291,11 +291,9 @@ func (w *usageWalker) call(c *ast.Call) {
 	known := false
 	if id, ok := c.Func.(*ast.Ident); ok && w.scope != nil && !strings.HasPrefix(id.Name, "$") {
 		if sym := w.scope.Lookup(id.Name).Symbol; sym != nil {
-			switch d := sym.Decl.(type) {
-			case *ast.Function:
-				formals, known = d.Args, true
-			case *ast.Task:
-				formals, known = d.Args, true
+			switch sym.Decl.(type) {
+			case *ast.Function, *ast.Task:
+				formals, known = sym.Formals(), true
 			}
 		}
 	}

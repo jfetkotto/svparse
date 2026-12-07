@@ -1109,8 +1109,11 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 	l, ok1 := b.evalInt(n.Left)
 	rr, ok2 := b.evalInt(n.Right)
 	r, ew, ok3 := packedLayout(n.X.Type())
-	if !ok1 || !ok2 || !ok3 {
+	if !ok1 || !ok2 {
 		return Const{}, false
+	}
+	if !ok3 {
+		return b.notConst(n.src, "cannot select bits of a %s", n.X.Type())
 	}
 	var first, last int64 // source indices of the two ends
 	switch n.Kind {
