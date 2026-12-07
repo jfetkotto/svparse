@@ -214,3 +214,35 @@ func (m *Macros) WithoutFile(file string) *Macros {
 	}
 	return &Macros{root: root}
 }
+
+// Update is the set m with each of names defined as it is in from, or not
+// defined where from does not. It costs the number of names, not the size of
+// either set, and the result shares the rest with m.
+func (m *Macros) Update(from *Macros, names []string) *Macros {
+	root := m.table()
+	for _, name := range names {
+		if def, ok := from.table().get(name); ok {
+			root = root.set(name, def)
+		} else {
+			root = root.delete(name)
+		}
+	}
+	if m != nil && root == m.root {
+		return m
+	}
+	return &Macros{root: root}
+}
+
+// Differ is Changed restricted to names: those of them that m and old do not
+// define alike, in the order given.
+func (m *Macros) Differ(old *Macros, names []string) []string {
+	var out []string
+	for _, name := range names {
+		a, inA := m.table().get(name)
+		b, inB := old.table().get(name)
+		if inA != inB || inA && !a.same(b) {
+			out = append(out, name)
+		}
+	}
+	return out
+}

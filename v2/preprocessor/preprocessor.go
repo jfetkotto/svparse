@@ -79,7 +79,11 @@ type preprocessor struct {
 	stack  []*tokenSource
 	macros *macroTable
 	// references collects the names looked up, when it is wanted.
-	references  map[string]bool
+	references map[string]bool
+	// written collects the names defined or undefined, along with references;
+	// cleared is set by `undefineall.
+	written     map[string]bool
+	cleared     bool
 	expanding   map[string]bool
 	including   map[string]bool // resolved paths currently on the active include stack -- see handleInclude
 	cond        []condFrame
@@ -145,7 +149,8 @@ type Options struct {
 	// which has nowhere to return them, and it never changes the tokens.
 	KeepComments bool
 
-	// RecordReferences makes PreprocessDetailed return Result.References.
+	// RecordReferences makes PreprocessDetailed return Result.References,
+	// Result.Written and Result.Cleared.
 	RecordReferences bool
 }
 
@@ -170,6 +175,14 @@ type Result struct {
 	// used, tested by `ifdef and the like, or undefined. A change to the
 	// starting set that touches none of them changes nothing but Macros.
 	References []string
+	// Written are, likewise, the names the file defined or undefined, whether
+	// or not that changed them. With References it says what another starting
+	// set would do: a file that refers to none of the differences leaves that
+	// set Updated, from Macros, with these.
+	Written []string
+	// Cleared is set, likewise, if the file removed every definition
+	// (`undefineall), whatever it started from.
+	Cleared bool
 }
 
 // Macros is a set of macro definitions carried from one file to the next. It
@@ -192,7 +205,7 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	p := newPreprocessor(resolver)
 	p.keepComments = opts.KeepComments
 	if opts.RecordReferences {
-		p.references = map[string]bool{}
+		p.references, p.written = map[string]bool{}, map[string]bool{}
 	}
 	if opts.Macros != nil {
 		p.macros = opts.Macros.root
@@ -208,7 +221,9 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 		macros = &Macros{root: p.macros}
 	}
 	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: macros,
-		References: slices.Sorted(maps.Keys(p.references))}
+		References: slices.Sorted(maps.Keys(p.references)),
+		Written:    slices.Sorted(maps.Keys(p.written)),
+		Cleared:    p.references != nil && p.cleared}
 }
 
 // PreprocessWithOptions is Preprocess with additional configuration -- see
@@ -387,7 +402,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 		case "undef":
 			p.handleUndef(tok, src)
 		case "undefineall":
-			p.macros = nil
+			p.macros, p.cleared = nil, true
 		case "include":
 			p.handleInclude(tok, src)
 		case "begin_keywords":
@@ -508,4 +523,11 @@ func (p *preprocessor) lookup(name string) (*macroDef, bool) {
 		p.references[name] = true
 	}
 	return p.macros.get(name)
+}
+
+// note records that name was defined or undefined.
+func (p *preprocessor) note(name string) {
+	if p.written != nil {
+		p.written[name] = true
+	}
 }

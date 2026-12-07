@@ -66,6 +66,7 @@ func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 	}
 
 	body := p.collectLogicalLine(src, bodyStartLine)
+	p.note(nameTok.Text)
 	p.macros = p.macros.set(nameTok.Text, &macroDef{
 		name: nameTok.Text, isFunctionLike: isFunctionLike, params: params,
 		body: body, defFile: directiveTok.File,
@@ -157,7 +158,7 @@ func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "undef not followed by a macro name")
 		return
 	}
-	p.lookup(nameTok.Text)
+	p.note(nameTok.Text)
 	p.macros = p.macros.delete(nameTok.Text)
 }
 

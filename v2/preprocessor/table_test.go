@@ -113,12 +113,18 @@ func TestMacrosUnchangedAreTheSameSet(t *testing.T) {
 func TestMacroReferences(t *testing.T) {
 	src := "`define LOCAL 1\n`ifdef GUARD\n`else\n`endif\n`ifndef OTHER\n`elsif THIRD\n`endif\n`USED `LOCAL\n`undef GONE\n`ifdef FALSE\n`SKIPPED\n`endif\n"
 	res := run("a.sv", src, Options{RecordReferences: true})
-	want := "FALSE GONE GUARD LOCAL OTHER USED"
+	want := "FALSE GUARD LOCAL OTHER USED"
 	if got := strings.Join(res.References, " "); got != want {
 		t.Errorf("references %q, want %q", got, want)
 	}
-	if got := run("a.sv", src, Options{}).References; got != nil {
-		t.Errorf("references not asked for: %v", got)
+	if got := strings.Join(res.Written, " "); got != "GONE LOCAL" || res.Cleared {
+		t.Errorf("written %q, cleared %v", got, res.Cleared)
+	}
+	if got := run("a.sv", src, Options{}); got.References != nil || got.Written != nil {
+		t.Errorf("not asked for: %v %v", got.References, got.Written)
+	}
+	if !run("a.sv", "`undefineall\n", Options{RecordReferences: true}).Cleared {
+		t.Error("`undefineall: not cleared")
 	}
 }
 
@@ -152,5 +158,24 @@ func BenchmarkStartFromManyMacros(b *testing.B) {
 				run("m.sv", "module m;\n  logic a;\nendmodule\n", Options{Macros: m})
 			}
 		})
+	}
+}
+
+func TestMacrosUpdateAndDiffer(t *testing.T) {
+	a := run("a.sv", "`define A 1\n`define B 2\n`define C 3\n", Options{}).Macros
+	b := run("b.sv", "`define A 9\n`undef B\n`define D 4\n", Options{Macros: a}).Macros
+	names := []string{"A", "B", "C", "D", "E"}
+	if got := b.Differ(a, names); !slices.Equal(got, []string{"A", "B", "D"}) {
+		t.Errorf("differ %v", got)
+	}
+	got := a.Update(b, []string{"A", "B"})
+	if diff := got.Changed(a); !slices.Equal(diff, []string{"A", "B"}) {
+		t.Errorf("updated names %v", diff)
+	}
+	if diff := got.Changed(b); !slices.Equal(diff, []string{"D"}) {
+		t.Errorf("left %v", diff)
+	}
+	if a.Update(b, []string{"C", "E"}) != a {
+		t.Error("an update that changes nothing should give the same set")
 	}
 }
