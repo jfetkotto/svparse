@@ -47,7 +47,7 @@ func (p *preprocessor) handleIfdef(directiveTok Token, src *tokenSource, negate 
 		return
 	}
 
-	_, defined := p.macros[nameTok.Text]
+	_, defined := p.lookup(nameTok.Text)
 	if negate {
 		defined = !defined
 	}
@@ -98,7 +98,7 @@ func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 		top.active = false
 		return
 	}
-	_, defined := p.macros[nameTok.Text]
+	_, defined := p.lookup(nameTok.Text)
 	top.active = top.parentActive && defined
 	if defined {
 		top.anyBranchTaken = true

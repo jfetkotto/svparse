@@ -18,7 +18,7 @@ func (p *preprocessor) handleInclude(directiveTok Token, src *tokenSource) {
 	if ok && pathTok.Kind == token.KindDirective {
 		// The path may come from a macro (LRM 22.4): expand it, then read the
 		// first token of the expansion.
-		if def, defined := p.macros[pathTok.Text]; defined && !p.expanding[pathTok.Text] {
+		if def, defined := p.lookup(pathTok.Text); defined && !p.expanding[pathTok.Text] {
 			depth := len(p.stack)
 			p.expandMacro(def, pathTok, src)
 			if len(p.stack) > depth {
