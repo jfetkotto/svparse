@@ -782,11 +782,20 @@ func Assignment(dst, src Type) Compat {
 			return Assignable
 		}
 	case *UnpackedArray, *DynamicArray, *Queue:
-		if elemEquivalent(elemOf(d), elemOf(src)) && isSequence(src) {
+		if elemEquivalent(elemOf(d), elemOf(src)) && isSequence(src) && !sizesDiffer(d, src) {
 			return Assignable
 		}
 	}
 	return Incompatible
+}
+
+// sizesDiffer reports whether dst and src are both fixed-size arrays with
+// different numbers of elements, which no assignment converts between (LRM
+// 7.6). A dynamically sized side is only checked when it has a value.
+func sizesDiffer(dst, src Type) bool {
+	d, ok1 := dst.(*UnpackedArray)
+	s, ok2 := src.(*UnpackedArray)
+	return ok1 && ok2 && d.Range.Size() != s.Range.Size()
 }
 
 func isSequence(t Type) bool {

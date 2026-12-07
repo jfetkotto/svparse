@@ -315,7 +315,7 @@ func TestAssignment(t *testing.T) {
 		{&VirtualInterface{Interface: "b"}, Null, Assignable},
 		{&VirtualInterface{Interface: "b"}, &VirtualInterface{Interface: "c"}, Incompatible},
 		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &UnpackedArray{Elem: tInt, Range: Range{3, 0}}, Assignable},
-		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &UnpackedArray{Elem: tInt, Range: Range{0, 4}}, Assignable}, // size checked at run time
+		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &UnpackedArray{Elem: tInt, Range: Range{0, 4}}, Incompatible}, // fixed sizes must agree (LRM 7.6)
 		{&DynamicArray{Elem: tInt}, &UnpackedArray{Elem: tInt, Range: Range{0, 3}}, Assignable},
 		{&Queue{Elem: tInt, Bound: -1}, &DynamicArray{Elem: tInt}, Assignable},
 		{&DynamicArray{Elem: tInt}, &DynamicArray{Elem: String}, Incompatible},
