@@ -919,10 +919,24 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	default:
 		return n
 	}
-	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && !Castable(n.typ, x.Type()) {
+	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
 	}
 	return n
+}
+
+// classCast reports whether x is a class handle that converts to dst as a bit
+// stream.
+func (b *binder) classCast(dst Type, x BoundExpr) bool {
+	cl, ok := Resolve(x.Type()).(*Class)
+	if !ok {
+		return false
+	}
+	if _, isClass := Resolve(dst).(*Class); isClass {
+		return false
+	}
+	_, this := x.(*BThis)
+	return b.classStreamCast(dst, cl, this)
 }
 
 func (b *binder) signCast(n *BCast, signed bool) BoundExpr {
