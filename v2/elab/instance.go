@@ -210,7 +210,7 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 			c, ds = e.model.Eval(ov.scope, ov.expr, ov.env)
 		}
 		e.addAll(ds)
-		if len(ds) == 0 {
+		if len(ds) == 0 && !c.Invalid() {
 			params[sym] = c
 		}
 	}
@@ -262,7 +262,10 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 		} else {
 			c, ds := e.model.ParamValue(sym, n.Env)
 			e.addAll(ds)
-			p.Value, p.Valid = c, len(ds) == 0
+			p.Value, p.Valid = c, len(ds) == 0 && !c.Invalid()
+			if len(ds) == 0 && c.Invalid() {
+				e.errorf(diag.CodeNotConstant, sym.Pos(), "parameter %q has no value", sym.Name)
+			}
 		}
 		n.Params = append(n.Params, p)
 	}

@@ -70,6 +70,27 @@ func (c Const) Int64() (int64, bool) {
 	return c.Int.Int64()
 }
 
+// Invalid reports whether c is the zero value that evaluation returns when it
+// computed nothing, or an aggregate made of such values. A parameter with such
+// a value has no usable value, whatever diagnostics came with it. An aggregate
+// is judged by its first and last elements, a few levels down, because a value
+// that evaluation gave up on is invalid throughout, and a large table (or one
+// whose elements share structure) must stay cheap to test.
+func (c Const) Invalid() bool { return c.invalid(0) }
+
+func (c Const) invalid(depth int) bool {
+	switch c.Kind {
+	case ConstInt:
+		return !c.Int.Valid()
+	case ConstArray, ConstAssoc:
+		if depth >= 4 || len(c.Elems) == 0 {
+			return false
+		}
+		return c.Elems[0].invalid(depth+1) || c.Elems[len(c.Elems)-1].invalid(depth+1)
+	}
+	return false
+}
+
 func (c Const) String() string {
 	switch c.Kind {
 	case ConstUnbounded:
@@ -126,6 +147,12 @@ type Env struct {
 	tc     *typeCache
 	active map[*Symbol]bool
 	limit  bool
+	// nest counts the top-level evaluations running on this environment, and
+	// entrySteps and entryObjects are the counters when the outermost began
+	// (see binder.evaluation).
+	nest         int
+	entrySteps   int
+	entryObjects int
 }
 
 const defaultMaxSteps = 1_000_000
@@ -149,6 +176,7 @@ func (env *Env) types() *typeCache {
 func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(s)
 	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
 	be := b.bindSelf(e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, b.diags()
@@ -166,6 +194,7 @@ func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) 
 func (m *Model) EvalAssign(s *Scope, target Type, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(s)
 	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
 	be := b.bindAssign(target, e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, b.diags()
@@ -200,6 +229,7 @@ func (m *Model) IsTypeExpr(s *Scope, e ast.Expr) bool {
 func (m *Model) EvalBound(be BoundExpr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(m.rootScope())
 	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
 	c, _ := b.eval(be)
 	return c, b.diags()
 }
@@ -209,6 +239,7 @@ func (m *Model) EvalBound(be BoundExpr, env *Env) (Const, []diag.Diagnostic) {
 func (m *Model) ParamValue(sym *Symbol, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(sym.Scope)
 	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
 	c, _ := b.paramValue(sym)
 	return c, b.diags()
 }
@@ -239,6 +270,28 @@ func (b *binder) environment() *Env {
 		e.MaxSteps = defaultMaxSteps
 	}
 	return e
+}
+
+// evaluation marks the start of a top-level evaluation on the binder's
+// environment and returns the function that ends it. The environment is shared
+// by every parameter of an instance and by the overrides written in its body,
+// so what one evaluation spends or trips must not decide another: when the
+// outermost one ends, the step and object counters go back to where it began
+// and a tripped limit is cleared. The limit is reported where it trips; the
+// flag only stops the frames unwinding from it running on.
+func (b *binder) evaluation() func() {
+	env := b.environment()
+	if env.nest == 0 {
+		env.entrySteps, env.entryObjects = env.steps, env.objects
+	}
+	env.nest++
+	return func() {
+		env.nest--
+		if env.nest == 0 {
+			env.steps, env.objects = env.entrySteps, env.entryObjects
+			env.limit = false
+		}
+	}
 }
 
 // notConst reports that an expression is not constant.

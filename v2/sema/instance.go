@@ -43,6 +43,7 @@ func (in *Instance) binder(s *Scope) *binder {
 // Bind is Model.Bind for the instance.
 func (in *Instance) Bind(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
 	b := in.binder(s)
+	defer b.evaluation()()
 	r := b.bindSelf(e)
 	if r == nil {
 		r = &BBad{exprInfo{Invalid, e}}
@@ -53,6 +54,7 @@ func (in *Instance) Bind(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
 // TypeOf is Model.TypeOf for the instance.
 func (in *Instance) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
 	b := in.binder(sym.Scope)
+	defer b.evaluation()()
 	r := b.typeOfSymbol(sym)
 	return r, b.diags()
 }
@@ -60,6 +62,7 @@ func (in *Instance) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
 // ResolveTypeExpr is Model.ResolveTypeExpr for the instance.
 func (in *Instance) ResolveTypeExpr(s *Scope, e ast.Expr) (Type, []diag.Diagnostic) {
 	b := in.binder(s)
+	defer b.evaluation()()
 	t := b.typeFromName(e)
 	return t, b.diags()
 }
@@ -67,6 +70,7 @@ func (in *Instance) ResolveTypeExpr(s *Scope, e ast.Expr) (Type, []diag.Diagnost
 // Eval is Model.Eval for the instance.
 func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 	b := in.binder(s)
+	defer b.evaluation()()
 	be := b.bindSelf(e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, b.diags()
@@ -78,6 +82,7 @@ func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 // EvalBound evaluates an already bound expression with the instance's values.
 func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
 	b := in.binder(in.m.rootScope())
+	defer b.evaluation()()
 	c, _ := b.eval(be)
 	return c, b.diags()
 }
