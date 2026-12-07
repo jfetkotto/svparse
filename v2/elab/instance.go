@@ -203,7 +203,10 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 		var c sema.Const
 		var ds []diag.Diagnostic
 		if p, ok := sym.Decl.(*ast.Parameter); ok && (p.Type.Name != "" || len(p.Type.PackedDims) > 0) {
-			t, tds := e.model.TypeOf(sym)
+			// The type in this instance, not the default one: its
+			// dimensions can depend on parameters overridden before it
+			// ("parameter int N, parameter int P [N-1:0]").
+			t, tds := e.model.TypeOfIn(sym, e.newEnv(params, nil, typeOverrides))
 			e.addAll(tds)
 			c, ds = e.model.EvalAssign(ov.scope, t, ov.expr, ov.env)
 		} else {
