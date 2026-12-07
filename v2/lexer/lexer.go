@@ -59,6 +59,11 @@ type lexer struct {
 	// continue the macro text (see skipLineComment).
 	inDefine bool
 
+	// brokeLine is set when a block comment inside a define spanned lines.
+	// The define goes on only if a continuation is the next token, which
+	// emit decides, as collectLogicalLine does in the preprocessor.
+	brokeLine bool
+
 	// inMacroString is set between a macro body's “ `" “ quotes, where the
 	// text is stringized rather than read as code: a lone "'" there is a
 	// tick, not a malformed number ("`"callback 'METHOD'`"" in UVM).
@@ -71,7 +76,7 @@ func (l *lexer) run() {
 		switch {
 		case isWhitespace(r):
 			if r == '\n' {
-				l.inDefine, l.inMacroString = false, false
+				l.inDefine, l.brokeLine, l.inMacroString = false, false, false
 			}
 			l.advance()
 		case r == '/' && l.peek(1) == '/':
@@ -132,6 +137,10 @@ func (l *lexer) peek(offset int) rune {
 }
 
 func (l *lexer) emit(kind token.Kind, text string, line, char int) {
+	if l.brokeLine {
+		l.brokeLine = false
+		l.inDefine = kind == token.KindLineContinuation
+	}
 	l.toks = append(l.toks, token.Token{Kind: kind, Text: text, Line: line, Character: char})
 }
 
@@ -180,8 +189,8 @@ func (l *lexer) skipBlockComment() {
 			l.advance() // '*'
 			l.advance() // '/'
 			l.recordComment(start, startLine, startChar)
-			if l.line != startLine {
-				l.inDefine = false // as a line break ends the define (see collectLogicalLine)
+			if l.inDefine && l.line != startLine {
+				l.brokeLine = true
 			}
 			return
 		}

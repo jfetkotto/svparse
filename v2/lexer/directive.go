@@ -47,8 +47,8 @@ func (l *lexer) scanDirective() {
 		l.advance()
 	}
 	name := string(l.runes[start:l.i])
-	if name == "define" {
-		l.inDefine = true
-	}
 	l.emit(token.KindDirective, name, startLine, startChar)
+	if name == "define" {
+		l.inDefine = true // after emit, which may end an earlier define
+	}
 }
