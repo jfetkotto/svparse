@@ -1110,8 +1110,11 @@ func (b *binder) evalIndex(n *BIndex) (Const, bool) {
 
 func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 	x, ok := b.eval(n.X)
+	if ok && x.Kind == ConstArray {
+		return b.evalSlice(n, x)
+	}
 	if !ok || x.Kind != ConstInt {
-		return b.notConst(n.src, "only a constant vector can be selected in a constant expression")
+		return b.notConst(n.src, "only a constant vector or unpacked array can be selected in a constant expression")
 	}
 	l, ok1 := b.evalInt(n.Left)
 	rr, ok2 := b.evalInt(n.Right)
@@ -1143,6 +1146,56 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 		return intConst(svint.X(max(widthOf(n.typ), 1), false)), true
 	}
 	return intConst(svint.Slice(x.Int, int(hi), int(lo))), true
+}
+
+// evalSlice selects contiguous elements of a fixed-size unpacked array (LRM
+// 7.4.6). The elements are copied, as the source may later be written in place.
+// An index outside the array reads the element type's default (Table 7-1).
+func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
+	t, ok := Resolve(n.X.Type()).(*UnpackedArray)
+	if !ok {
+		return b.notConst(n.src, "cannot slice a %s in a constant expression", n.X.Type())
+	}
+	l, ok1 := b.evalInt(n.Left)
+	r, ok2 := b.evalInt(n.Right)
+	if !ok1 || !ok2 {
+		return Const{}, false
+	}
+	down := t.Range.Left >= t.Range.Right
+	var lo, hi int64 // the lowest and highest index selected
+	switch n.Kind {
+	case ast.RangeColon:
+		lo, hi = min(l, r), max(l, r)
+		if l != r && t.Range.Left != t.Range.Right && (l > r) != down {
+			return b.notConst(n.src, "the slice [%d:%d] runs the other way from the array's range", l, r)
+		}
+	case ast.RangePlus:
+		lo, hi = l, l+r-1
+	default:
+		lo, hi = l-r+1, l
+	}
+	count := hi - lo + 1
+	if count < 1 || count > maxElems {
+		return b.notConst(n.src, "the slice does not select a valid number of elements")
+	}
+	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
+	for i := range out.Elems {
+		idx := lo + int64(i)
+		if down {
+			idx = hi - int64(i)
+		}
+		if p, in := elemPos(t.Range, idx); in && p < len(arr.Elems) {
+			out.Elems[i] = arr.Elems[p]
+			continue
+		}
+		d, ok := defaultValue(t.Elem)
+		if !ok {
+			return b.notConst(n.src, "index %d is outside the array", idx)
+		}
+		out.Elems[i] = d
+	}
+	b.environment().steps += int(count) / 16
+	return out, true
 }
 
 func (b *binder) evalInt(be BoundExpr) (int64, bool) {
