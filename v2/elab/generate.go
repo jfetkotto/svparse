@@ -167,6 +167,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 			return
 		}
 		iterEnv := e.newEnv(env.Params, env.Vars, env.Types)
+		iterEnv.Instance = instanceEnv(env)
 		if iterEnv.Vars == nil {
 			iterEnv.Vars = map[*sema.Symbol]sema.Const{}
 		}
@@ -259,6 +260,7 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 		return
 	}
 	node.Env = e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
+	node.Env.Instance = instanceEnv(n.Env)
 	if loop != nil {
 		if node.Env.Vars == nil {
 			node.Env.Vars = map[*sema.Symbol]sema.Const{}
@@ -273,4 +275,13 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 		node.defparams = append(node.defparams, dp)
 	}
 	e.items(node, bs, blk.Body)
+}
+
+// instanceEnv is the environment of the module instance that env belongs to:
+// env itself for an instance, the instance's for a generate block.
+func instanceEnv(env *sema.Env) *sema.Env {
+	if env.Instance != nil {
+		return env.Instance
+	}
+	return env
 }

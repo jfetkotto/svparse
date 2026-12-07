@@ -139,6 +139,24 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		actual[fi] = &c
 	}
 
+	// A plain function of arguments that were already tried is not run again.
+	var key callMemo
+	memo := this == nil && !isMethod(sym) && !ctor && fn.ReturnType.Name != "void" && !anyObject(actual)
+	if memo {
+		var res Const
+		var hit bool
+		if res, key, hit = env.memoLookup(sym, actual); hit {
+			env.steps++ // a loop of cached calls still pays for them
+			if env.steps > env.MaxSteps {
+				env.limit = true
+				b.errorf(diag.CodeConstantLimit, n.src.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
+				return Const{}, false
+			}
+			return res, true
+		}
+	}
+	effects := env.effects
+
 	saved, savedCur := env.Vars, env.cur
 	env.Vars, env.cur = it.vars, it
 	defer func() { env.Vars, env.cur = saved, savedCur }()
@@ -201,7 +219,20 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	if fn.ReturnType.Name == "void" || ctor {
 		return intConst(svint.FromBool(false)), true
 	}
-	return b.conv(it.ret, it.retType), true
+	res := b.conv(it.ret, it.retType)
+	if memo && env.effects == effects && !hasObject(res) && !env.limit {
+		env.memoStore(key, actual, res)
+	}
+	return res, true
+}
+
+func anyObject(args []*Const) bool {
+	for _, a := range args {
+		if a != nil && hasObject(*a) {
+			return true
+		}
+	}
+	return false
 }
 
 // defaultValue is what a variable holds before it is assigned: x for the
@@ -1092,6 +1123,7 @@ func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool
 	case l.static:
 		it.disown(nv)
 		it.b.environment().statics[l.sym] = nv
+		it.b.environment().effect()
 	default:
 		it.vars[l.sym] = nv
 	}

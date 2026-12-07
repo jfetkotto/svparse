@@ -399,3 +399,25 @@ func (v Value) OnesCount() int {
 	}
 	return n
 }
+
+// Hash returns a hash of v's width, signedness and bits (x and z included),
+// such that Identical values hash alike.
+func (v Value) Hash() uint64 {
+	h := uint64(14695981039346656037)
+	mix := func(x uint64) {
+		h ^= x
+		h *= 1099511628211
+		h ^= h >> 29
+	}
+	mix(uint64(v.width))
+	if v.signed {
+		mix(1)
+	}
+	for _, w := range v.a {
+		mix(w)
+	}
+	for _, w := range v.b {
+		mix(w)
+	}
+	return h
+}
