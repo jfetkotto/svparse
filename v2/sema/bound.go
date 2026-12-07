@@ -82,6 +82,15 @@ type BConcat struct {
 	Elems []BoundExpr
 }
 
+// BArrayConcat is an unpacked array concatenation, "{a, b}" assigned to an
+// array or queue (LRM 10.10). Spread[i] is set where Elems[i] is itself an
+// array whose elements all join the result.
+type BArrayConcat struct {
+	exprInfo
+	Elems  []BoundExpr
+	Spread []bool
+}
+
 // BReplicate is "{Count{Elems}}".
 type BReplicate struct {
 	exprInfo
@@ -251,6 +260,8 @@ func WalkBound(e BoundExpr, f func(BoundExpr) bool) {
 		WalkBound(n.Then, f)
 		WalkBound(n.Else, f)
 	case *BConcat:
+		each(n.Elems)
+	case *BArrayConcat:
 		each(n.Elems)
 	case *BReplicate:
 		WalkBound(n.Count, f)
