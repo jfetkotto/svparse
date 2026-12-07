@@ -822,8 +822,9 @@ func elemEquivalent(a, b Type) bool { return !IsInvalid(a) && !IsInvalid(b) && E
 
 // Castable reports whether a cast from src to dst is legal (LRM 6.24.1): among
 // numeric types and enums freely, between strings and integral types, between
-// class handles related by inheritance in either direction, and otherwise
-// wherever an assignment is legal.
+// class handles related by inheritance in either direction, between bit-stream
+// types of one size (LRM 6.24.3), and otherwise wherever an assignment is
+// legal.
 func Castable(dst, src Type) bool {
 	dst, src = Resolve(dst), Resolve(src)
 	if IsInvalid(dst) || IsInvalid(src) {
@@ -843,5 +844,5 @@ func Castable(dst, src Type) bool {
 			return s.DerivesFrom(d) || d.DerivesFrom(s)
 		}
 	}
-	return Assignment(dst, src) != Incompatible
+	return Assignment(dst, src) != Incompatible || bitStreamCast(dst, src)
 }
