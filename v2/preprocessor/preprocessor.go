@@ -18,6 +18,8 @@ package preprocessor
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/lexer"
@@ -74,8 +76,10 @@ type preprocessor struct {
 	keepComments bool
 	comments     []Comment // see Options.KeepComments
 
-	stack       []*tokenSource
-	macros      map[string]*macroDef
+	stack  []*tokenSource
+	macros *macroTable
+	// references collects the names looked up, when it is wanted.
+	references  map[string]bool
 	expanding   map[string]bool
 	including   map[string]bool // resolved paths currently on the active include stack -- see handleInclude
 	cond        []condFrame
@@ -140,6 +144,9 @@ type Options struct {
 	// of everything it includes. It has no effect on PreprocessWithOptions,
 	// which has nowhere to return them, and it never changes the tokens.
 	KeepComments bool
+
+	// RecordReferences makes PreprocessDetailed return Result.References.
+	RecordReferences bool
 }
 
 // Comment is a source comment with the file it is in. Its position is its true
@@ -155,15 +162,21 @@ type Result struct {
 	Errors   []Error
 	Comments []Comment // only with Options.KeepComments, in the order the sources were read
 	// Macros are the definitions in force at the end of the file, to hand to
-	// the next file of the same compilation unit (Options.Macros).
+	// the next file of the same compilation unit (Options.Macros). It is
+	// Options.Macros itself when the file changed nothing.
 	Macros *Macros
+	// References are, in order and only with Options.RecordReferences, the
+	// names whose definitions the result depended on, defined or not: macros
+	// used, tested by `ifdef and the like, or undefined. A change to the
+	// starting set that touches none of them changes nothing but Macros.
+	References []string
 }
 
 // Macros is a set of macro definitions carried from one file to the next. It
-// is not changed by preprocessing a file that starts from it, so one value
-// may start several files.
+// is immutable, so one value may start several files, at once if need be, and
+// sets made one from another share what they have in common.
 type Macros struct {
-	defs map[string]*macroDef
+	root *macroTable
 }
 
 // PreprocessDetailed is PreprocessWithOptions that returns a Result, so it can
@@ -178,12 +191,11 @@ type Macros struct {
 func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
 	p := newPreprocessor(resolver)
 	p.keepComments = opts.KeepComments
+	if opts.RecordReferences {
+		p.references = map[string]bool{}
+	}
 	if opts.Macros != nil {
-		// Definitions are replaced, never changed in place, so copying the
-		// map keeps opts.Macros as it was.
-		for name, def := range opts.Macros.defs {
-			p.macros[name] = def
-		}
+		p.macros = opts.Macros.root
 	} else {
 		p.seedInitialMacros(opts.InitialMacros)
 	}
@@ -191,7 +203,12 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	p.pushFile(path, text)
 	p.run()
 	p.reportUnterminatedConditionals()
-	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: &Macros{defs: p.macros}}
+	macros := opts.Macros
+	if macros == nil || macros.root != p.macros {
+		macros = &Macros{root: p.macros}
+	}
+	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: macros,
+		References: slices.Sorted(maps.Keys(p.references))}
 }
 
 // PreprocessWithOptions is Preprocess with additional configuration -- see
@@ -209,7 +226,6 @@ func PreprocessWithOptions(path, text string, resolver IncludeResolver, opts Opt
 // budget works.
 func newPreprocessor(resolver IncludeResolver) *preprocessor {
 	return &preprocessor{
-		macros:    make(map[string]*macroDef),
 		expanding: make(map[string]bool),
 		including: make(map[string]bool),
 		resolver:  resolver,
@@ -234,11 +250,11 @@ func (p *preprocessor) seedInitialMacros(macros map[string]string) {
 		if n := len(body); n > 0 && body[n-1].Kind == token.KindEOF {
 			body = body[:n-1]
 		}
-		p.macros[name] = &macroDef{
+		p.macros = p.macros.set(name, &macroDef{
 			name:    name,
 			body:    body,
 			defFile: initialMacroFile,
-		}
+		})
 	}
 }
 
@@ -371,7 +387,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 		case "undef":
 			p.handleUndef(tok, src)
 		case "undefineall":
-			p.macros = make(map[string]*macroDef)
+			p.macros = nil
 		case "include":
 			p.handleInclude(tok, src)
 		case "begin_keywords":
@@ -389,7 +405,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			t.Kind, t.Text = token.KindIntLiteral, strconv.Itoa(tok.Line+1)
 			p.emit(t)
 		default:
-			if def, ok := p.macros[tok.Text]; ok && !withinOwnExpansion(tok) {
+			if def, ok := p.lookup(tok.Text); ok && !withinOwnExpansion(tok) {
 				p.expandMacro(def, tok, src)
 				return
 			}
@@ -485,3 +501,11 @@ func withinOwnExpansion(tok Token) bool {
 
 // maxMacroChain bounds the walk up a token's chain of invocations.
 const maxMacroChain = 10000
+
+// lookup is the definition of name in force, noting that it was asked for.
+func (p *preprocessor) lookup(name string) (*macroDef, bool) {
+	if p.references != nil {
+		p.references[name] = true
+	}
+	return p.macros.get(name)
+}

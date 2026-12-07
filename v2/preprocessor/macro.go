@@ -66,10 +66,10 @@ func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 	}
 
 	body := p.collectLogicalLine(src, bodyStartLine)
-	p.macros[nameTok.Text] = &macroDef{
+	p.macros = p.macros.set(nameTok.Text, &macroDef{
 		name: nameTok.Text, isFunctionLike: isFunctionLike, params: params,
 		body: body, defFile: directiveTok.File,
-	}
+	})
 }
 
 // isAdjacent reports whether b starts exactly where a's text ends, with
@@ -157,7 +157,8 @@ func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "undef not followed by a macro name")
 		return
 	}
-	delete(p.macros, nameTok.Text)
+	p.lookup(nameTok.Text)
+	p.macros = p.macros.delete(nameTok.Text)
 }
 
 // expandMacro expands one macro invocation: for a function-like macro,
