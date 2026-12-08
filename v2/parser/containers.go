@@ -479,7 +479,11 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	for range n {
 		p.advance()
 	}
-	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"])
+	// "var c;", "var e = 0;": var with an implicit data type (LRM 6.8,
+	// data_type_or_implicit), so the name after it is the declared name,
+	// not a type, unless a second name follows ("var my_t x;").
+	implicit := quals["var"] && p.peek().Kind == token.KindIdent && !p.looksLikeTypedDeclaration()
+	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
 	if a := access(quals); a != "" {
 		for _, d := range decls {
 			if v, isVar := d.(*ast.Variable); isVar {
