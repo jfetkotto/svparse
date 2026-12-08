@@ -142,6 +142,9 @@ type Enum struct {
 type EnumMember struct {
 	declBase
 	Name string
+	// Range is the "[N]" or "[N:M]" after the name, which makes the member
+	// stand for several constants (see Names); nil without one.
+	Range *Dim
 	// Deprecated: use ValueExpr.
 	Value []preprocessor.Token // nil unless "= expr"
 

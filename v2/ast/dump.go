@@ -164,7 +164,11 @@ func describe(n Node) (head string, kids []Node) {
 	case *Enum:
 		return "enum" + typeAttr(n.BaseType), values(n.Members)
 	case *EnumMember:
-		return "enum-member " + n.Name + valueAttr(n.ValueExpr, n.Value), nil
+		var r []Dim
+		if n.Range != nil {
+			r = []Dim{*n.Range}
+		}
+		return "enum-member " + n.Name + dims(r) + valueAttr(n.ValueExpr, n.Value), nil
 	case *Port:
 		return "port" + direction(n.Direction) + flag(n.Var, "var") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *PortDecl:

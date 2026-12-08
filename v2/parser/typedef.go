@@ -274,11 +274,7 @@ func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 }
 
 // parseEnumMemberGroup parses one already-comma-isolated enum member:
-// name [[repeat-count]] [= value]. The optional bracketed repeat-count
-// (an auto-increment feature for declaring several sequential values at
-// once) is consumed via parseDims' identical bracket syntax but not
-// otherwise represented -- a rare feature, out of scope beyond not
-// letting it confuse the parser.
+// name [range] [= value].
 func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMember, bool) {
 	sub := p.newSubParser(group)
 	nameTok, ok := sub.expectIdent()
@@ -289,7 +285,13 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 	m := ast.EnumMember{Name: nameTok.Text}
 	m.Position = namePosition(nameTok)
 	if sub.peek().Kind == token.KindLBrack {
-		sub.parseDims()
+		at := sub.peek()
+		ds := sub.parseDims()
+		if len(ds) == 1 {
+			m.Range = &ds[0]
+		} else {
+			sub.errorf(at, "an enum member takes one range")
+		}
 	}
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()

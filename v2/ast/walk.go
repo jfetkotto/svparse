@@ -271,6 +271,9 @@ func Walk(v Visitor, n Node) {
 	case *ParamOverride:
 		walkExpr(v, n.ValueExpr)
 	case *EnumMember:
+		if n.Range != nil {
+			walkDims(v, []Dim{*n.Range})
+		}
 		walkExpr(v, n.ValueExpr)
 	case *PortConnection:
 		walkExpr(v, n.ConnExpr)

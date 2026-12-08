@@ -507,8 +507,12 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 				}
 			}
 		}
-		en.Members = append(en.Members, EnumMember{Name: mem.Name, Value: val})
-		next = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+		// A range declares consecutive values from the one given.
+		for _, name := range mem.Names() {
+			en.Members = append(en.Members, EnumMember{Name: name, Value: val})
+			val = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+		}
+		next = val
 	}
 }
 

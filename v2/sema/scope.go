@@ -605,11 +605,13 @@ func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
 		mem := &e.Members[i]
 		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,
 		// at the same source position: the second copy is not a clash.
-		if prev, ok := s.syms[mem.Name]; ok && prev.Kind == SymEnumMember && prev.Decl.Pos() == mem.Pos() {
-			continue
-		}
-		if sym := m.declare(s, SymEnumMember, mem.Name, mem, nil); sym != nil {
-			sym.Owner = e
+		for _, name := range mem.Names() {
+			if prev, ok := s.syms[name]; ok && prev.Kind == SymEnumMember && prev.Decl.Pos() == mem.Pos() {
+				continue
+			}
+			if sym := m.declare(s, SymEnumMember, name, mem, nil); sym != nil {
+				sym.Owner = e
+			}
 		}
 	}
 }

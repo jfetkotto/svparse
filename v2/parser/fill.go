@@ -125,6 +125,14 @@ func fillExprs(root ast.Node) (errs []Error) {
 			n.DefaultExpr = parseSpan(n.Default, n.Type.Name == "type", &errs)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.EnumMember:
+			if n.Range != nil {
+				r := filledDims([]ast.Dim{*n.Range}, &errs)[0]
+				n.Range = &r
+				if names := n.Names(); len(names) == 1 && names[0] == n.Name && len(n.Range.Left) > 0 {
+					t := n.Range.Left[0]
+					errs = append(errs, Error{File: t.File, Line: t.Line, Character: t.Character, Message: "an enum member range takes positive numbers"})
+				}
+			}
 			n.ValueExpr = parseSpan(n.Value, false, &errs)
 		case *ast.Port:
 			n.DefaultExpr = parseSpan(n.Default, false, &errs)
