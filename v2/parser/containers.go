@@ -433,7 +433,9 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 
 	quals := make(map[string]bool)
 	n := 0
-	for memberQualifierKeywords[p.peekAt(n).Text] {
+	// A lifetime may follow "const" and "var" ("var automatic int x"; LRM
+	// A.2.1.3).
+	for memberQualifierKeywords[p.peekAt(n).Text] || p.peekAt(n).Text == "automatic" && (quals["var"] || quals["const"]) {
 		quals[p.peekAt(n).Text] = true
 		n++
 	}
