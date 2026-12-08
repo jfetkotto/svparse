@@ -71,9 +71,8 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 			items.advance() // guarantee progress
 		}
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
-	p.suppressed = append(p.suppressed, items.errs...)
-	p.suppressed = append(p.suppressed, items.suppressed...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
+	p.suppressed = append(p.suppressed, items.allErrors()...)
 	return n, true
 }
 
@@ -150,7 +149,7 @@ scan:
 		if k > 2 {
 			ts := p.newSubParser(prefix[:k-2])
 			typ = ts.parseDataType()
-			p.suppressed = append(p.suppressed, ts.errs...)
+			p.suppressed = append(p.suppressed, ts.allErrors()...)
 		}
 	}
 	pos := namePosition(p.toks[idx])
@@ -406,7 +405,7 @@ func (p *parser) parseTransStep(toks []preprocessor.Token) ast.TransStep {
 	if tok := sub.peek(); tok.Kind != token.KindEOF {
 		sub.errorf(tok, "unexpected %s in a transition step", describeTok(tok))
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return step
 }
 

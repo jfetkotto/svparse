@@ -399,7 +399,7 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 			sub.errorf(tok, "unexpected %s after the %s body", describeTok(tok), endKeyword[len("end"):])
 		}
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return name, ports, decls, body, end, true
 }
 

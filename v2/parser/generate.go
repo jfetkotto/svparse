@@ -159,7 +159,7 @@ func (p *parser) parseGenerateFor() ([]ast.Decl, bool) {
 	if steps := hdr.parseAssignList(token.KindEOF); len(steps) > 0 {
 		n.Step = steps[0]
 	}
-	p.suppressed = append(p.suppressed, hdr.errs...)
+	p.suppressed = append(p.suppressed, hdr.allErrors()...)
 	n.Body = p.parseGenerateBranch()
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true

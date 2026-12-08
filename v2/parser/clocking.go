@@ -27,7 +27,7 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 		n.Event = sub.parseTimingControl()
 	}
 	sub.expectEnd("';' after the clocking event")
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 
 	for {
 		tok := p.peek()
@@ -114,7 +114,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 	if item.Default {
 		item.Direction = ""
 		sub.expectEnd("';' after the default skews")
-		p.suppressed = append(p.suppressed, sub.errs...)
+		p.suppressed = append(p.suppressed, sub.allErrors()...)
 		return item, true
 	}
 	for _, part := range splitTop(sub.toks[sub.pos:], token.KindComma) {
@@ -135,7 +135,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 		}
 		item.Signals = append(item.Signals, sig)
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return item, true
 }
 

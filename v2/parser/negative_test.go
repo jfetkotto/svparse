@@ -86,3 +86,14 @@ func TestRandsequenceExtent(t *testing.T) {
 		}
 	}
 }
+
+// An error found in something nested inside a body reaches the caller.
+func TestNestedErrorsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial begin f = o.randomize() with (x) { ) x > 0; }; end endmodule",
+		"module m; function void g(); f = o.randomize() with { x > ; }; endfunction endmodule",
+		"module m; task t(); void'(std::randomize(a) with { ) }); endtask endmodule",
+		"class c; function void g(); if (1) begin assert(randomize() with { a < ; }); end endfunction endclass",
+		"module m; let ) op(x) = x; endmodule",
+	)
+}

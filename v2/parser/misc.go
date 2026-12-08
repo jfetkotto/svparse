@@ -90,7 +90,7 @@ func (p *parser) parseDefparam() ([]ast.Decl, bool) {
 	n := &ast.Defparam{}
 	sub := p.newSubParser(p.headerTokens())
 	n.Assigns = sub.parseAssignItems()
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
 }
@@ -102,6 +102,7 @@ func (p *parser) parseLet() ([]ast.Decl, bool) {
 	sub := p.newSubParser(p.headerTokens())
 	nameTok := sub.peek()
 	if nameTok.Kind != token.KindIdent {
+		p.errorf(nameTok, "expected a name after let, found %s", describeTok(nameTok))
 		return nil, true
 	}
 	sub.advance()
@@ -110,7 +111,7 @@ func (p *parser) parseLet() ([]ast.Decl, bool) {
 	if sub.expectKind(token.KindAssign, "'=' in a let declaration") {
 		n.Body = parseSpan(sub.toks[sub.pos:], false, &p.suppressed)
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	n.Position = namePosition(nameTok)
 	return []ast.Decl{n}, true
 }

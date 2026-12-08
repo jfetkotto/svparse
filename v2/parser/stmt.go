@@ -1187,7 +1187,7 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 			body.advance() // guarantee progress
 		}
 	}
-	return decls, stmts, args, body.errs
+	return decls, stmts, args, body.allErrors()
 }
 
 func isTFPortDirection(text string) bool {

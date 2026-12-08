@@ -39,7 +39,7 @@ func (p *parser) parseProceduralItem() ast.Decl {
 	}
 	p.giveBackElse(sub, bodyStart, errsBefore)
 	setPos(p.spanFrom(start))
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return d
 }
 
@@ -128,7 +128,7 @@ func (p *parser) parseAssertionItem() ([]ast.Decl, bool) {
 	sub := p.newSubParser(p.toks[start:p.pos])
 	n := &ast.AssertionItem{Body: sub.parseStatement()}
 	p.giveBackElse(sub, start, errsBefore)
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
 }

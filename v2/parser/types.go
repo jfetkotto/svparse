@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -446,6 +448,13 @@ func (p *parser) newSubParser(toks []preprocessor.Token) *parser {
 
 func (p *parser) mergeErrors(sub *parser) {
 	p.errs = append(p.errs, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.suppressed...)
+}
+
+// allErrors is every error a finished sub-parser holds. Both lists matter: what
+// it read through sub-parsers of its own is only in the second.
+func (p *parser) allErrors() []Error {
+	return append(slices.Clip(p.errs), p.suppressed...)
 }
 
 // remainingTokens returns every token left in p (from the cursor to the

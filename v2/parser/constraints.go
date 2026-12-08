@@ -28,7 +28,7 @@ func (p *parser) parseConstraintItems(toks []preprocessor.Token) []ast.Constrain
 			sub.advance() // guarantee progress
 		}
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return items
 }
 
