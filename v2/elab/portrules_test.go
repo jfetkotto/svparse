@@ -15,6 +15,7 @@ func TestOnlyMembersOfTheType(t *testing.T) {
 		"module m; string s; int n; initial n = s.size(); endmodule",
 		"module m; enum {A} e; int n; initial n = e.len(); endmodule",
 		"module m; int d[]; initial d.push_back(1); endmodule",
+		"module m; union tagged { int a; void b; } u; initial u = tagged c 1; endmodule",
 	} {
 		if _, ds := elaborate(t, src, Options{CheckAssignments: true}); len(ds) == 0 {
 			t.Errorf("%q: no diagnostic", src)

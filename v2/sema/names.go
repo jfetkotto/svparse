@@ -281,6 +281,11 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if s == nil || t.Name == "" || t.Inline != nil {
 		return
 	}
+	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t.Name) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
+			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
+		return
+	}
 	_, ds := c.m.ResolveType(s, t)
 	for _, d := range ds {
 		if d.Code == diag.CodeUndeclared {
@@ -479,6 +484,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
+		return w
+	case *ast.Enum:
+		w.c.typeName(w.scope, &n.BaseType)
 		return w
 	case *ast.Typedef:
 		w.c.constantDims(w.scope, n.UnpackedDims)
@@ -847,4 +855,17 @@ var scopeTasks = map[string]bool{
 	"$showscopes": true, "$showvars": true, "$coverage_control": true,
 	"$coverage_get": true, "$coverage_get_max": true, "$coverage_merge": true,
 	"$coverage_save": true,
+}
+
+// notAType reports whether sym, found by the name written as a type, is a value.
+// "T T;" is not that: the name there is what it was before the declaration.
+func notAType(sym *Symbol, name string) bool {
+	switch sym.Kind {
+	case SymEnumMember, SymGenvar:
+		return true
+	case SymVariable, SymNet:
+		v, ok := sym.Decl.(*ast.Variable)
+		return ok && v.Type.Name != name
+	}
+	return false
 }

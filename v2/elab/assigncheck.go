@@ -182,6 +182,11 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		}
 	}
 	l, ds := c.inst.Bind(s, lhs)
+	if tg, ok := unparen(rhs).(*ast.Tagged); ok && len(ds) == 0 {
+		if u, ok := sema.Resolve(l.Type()).(*sema.Union); ok && u.Tagged && !hasMember(u, tg.Member) {
+			c.e.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
+		}
+	}
 	if len(ds) != 0 || sema.IsInvalid(l.Type()) || !typedByItself(rhs, l.Type()) {
 		return
 	}

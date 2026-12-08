@@ -62,3 +62,20 @@ func TestModuleAsValue(t *testing.T) {
 		}
 	}
 }
+
+// A name written as a type must be one, an enum's base included.
+func TestNamesWrittenAsTypes(t *testing.T) {
+	for src, want := range map[string]int{
+		"module m; typedef enum num_t { A } e; endmodule":                            1,
+		"module m; enum num_t { A } v; endmodule":                                    1,
+		"module m; typedef enum { a, d } e; d val; endmodule":                        1,
+		"module m; int x; x val; endmodule":                                          1,
+		"module m; typedef bit [3:0] num_t; typedef enum num_t { A } e; endmodule":   0,
+		"package p; typedef int T; endpackage module m; import p::*; T T; endmodule": 0,
+	} {
+		m, _ := model(t, src)
+		if ds := m.CheckNames(); len(ds) != want {
+			t.Errorf("%q: want %d, got %v", src, want, ds)
+		}
+	}
+}
