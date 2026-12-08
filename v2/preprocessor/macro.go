@@ -238,6 +238,21 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		}
 		if def.isFunctionLike && bodyTok.Kind == token.KindIdent {
 			if argToks, isParam := p.argFor(def, argGroups, bodyTok.Text, invocation); isParam {
+				if n := len(expansion); n > 0 && i > 0 && len(argToks) > 0 &&
+					def.body[i-1].Kind == token.KindTick && isAdjacent(def.body[i-1], bodyTok) {
+					// "'_V_": the tick and the actual's first token are
+					// one token in the expanded text ("'{", "'1", "'hF").
+					tick := expansion[n-1]
+					tick.Text += argToks[0].Text
+					joined := relexPasted(tick)
+					if len(joined) == 1 {
+						if toks, errs := lexer.Lex(tick.Text); len(errs) == 0 && len(toks) > 0 {
+							joined[0].Kind = toks[0].Kind
+						}
+					}
+					expansion = append(append(expansion[:n-1], joined...), argToks[1:]...)
+					continue
+				}
 				expansion = append(expansion, argToks...)
 				continue
 			}
@@ -247,7 +262,20 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		t.InvokedFrom = invocation
 		expansion = append(expansion, t)
 	}
-	return mergeStringize(mergeTokenPaste(expansion))
+	out := mergeStringize(mergeTokenPaste(expansion))
+	for i, t := range out {
+		// A tick the body wrote against a name that was not a formal
+		// argument ("'q"): no argument completed it.
+		// Likewise a tick joined to an argument that made no token of it.
+		switch {
+		case t.Kind != token.KindTick:
+		case len(t.Text) > 1:
+			p.errorf(t.File, t.Line, t.Character, "malformed numeric literal %q", t.Text)
+		case i+1 < len(out) && out[i+1].Kind == token.KindIdent && isAdjacent(t, out[i+1]):
+			p.errorf(t.File, t.Line, t.Character, "malformed numeric literal %q", t.Text+out[i+1].Text)
+		}
+	}
+	return out
 }
 
 // spacedPaste reports whether the paste body[i] has white space between it

@@ -95,7 +95,10 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 			l.emit(token.KindTick, "'", startLine, startChar+token.UTF16Len(sizeText))
 			return
 		}
-		if l.inMacroString && text == "'" {
+		if text == "'" && (l.inMacroString || (l.inDefine && l.i < len(l.runes) && isIdentStart(l.runes[l.i]))) {
+			// In a macro body, "'NAME" is a tick before a formal argument
+			// ("'_VERIFIED_" with the actual "{1, 2}" reads "'{1, 2}"):
+			// substitute joins the two once the actual is known.
 			l.emit(token.KindTick, text, startLine, startChar)
 			return
 		}
