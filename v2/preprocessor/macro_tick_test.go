@@ -13,12 +13,15 @@ func TestTickBeforeFormalArgument(t *testing.T) {
 		{"1", "'1"},
 		{"hF", "'hF"},
 	} {
-		toks, errs := pp(t, "`define P(v) 'v\n`P("+c.arg+")\n")
-		if len(errs) != 0 {
-			t.Errorf("%s: %v", c.arg, errs)
-		}
-		if got := strings.TrimSpace(strings.Join(texts(toks), " ")); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.arg, got, c.want)
+		// Written against the argument, or across the LRM's `` delimiter.
+		for _, body := range []string{"'v", "'``v"} {
+			toks, errs := pp(t, "`define P(v) "+body+"\n`P("+c.arg+")\n")
+			if len(errs) != 0 {
+				t.Errorf("%s %s: %v", body, c.arg, errs)
+			}
+			if got := strings.TrimSpace(strings.Join(texts(toks), " ")); got != c.want {
+				t.Errorf("%s %s: got %q, want %q", body, c.arg, got, c.want)
+			}
 		}
 	}
 }
