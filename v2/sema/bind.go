@@ -934,7 +934,33 @@ func comparableOperands(a, b Type) bool {
 	if a == Null || b == Null {
 		return true
 	}
+	if isAggregate(a) && isAggregate(b) {
+		return Equivalent(a, b) // LRM 11.2.2: the ranges may differ
+	}
 	return Matches(a, b) || (a == String && b == String)
+}
+
+// isAggregate reports whether t is an unpacked array or unpacked struct, which
+// compares as a whole with another of an equivalent type (LRM 11.2.2).
+func isAggregate(t Type) bool {
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+		return true
+	case *Struct:
+		return !t.Packed
+	}
+	return false
+}
+
+// BadComparison reports whether e compares aggregates that may not be compared:
+// they are not of equivalent type (LRM 11.2.2).
+func BadComparison(e BoundExpr) bool {
+	n, ok := e.(*BBinary)
+	if !ok || !equalityOps[n.Op] {
+		return false
+	}
+	x, y := n.X.Type(), n.Y.Type()
+	return isAggregate(x) && isAggregate(y) && !comparableOperands(x, y)
 }
 
 func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
