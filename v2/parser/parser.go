@@ -38,6 +38,8 @@ type parser struct {
 	closing string
 	// inRegion is set inside "generate ... endgenerate".
 	inRegion bool
+	// defaultArgs is set by parseArgList when it meets "default".
+	defaultArgs bool
 
 	toks []preprocessor.Token
 	pos  int

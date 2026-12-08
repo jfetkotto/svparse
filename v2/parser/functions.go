@@ -27,6 +27,7 @@ import (
 // so that case is special-cased before delegating to it.
 func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "function"
+	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance() // lifetime qualifier -- consumed, not tracked
 	}
@@ -44,9 +45,13 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	}
 	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
+	p.defaultArgs = false
 	args := p.parseArgList()
+	if p.defaultArgs && nameTok.Text != "new" {
+		p.errorf(nameTok, "only a constructor takes \"default\" in its arguments")
+	}
 
-	fn := &ast.Function{Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
+	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
 	fn.Position = namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -79,6 +84,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 // have one.
 func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "task"
+	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance()
 	}
@@ -91,7 +97,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	args := p.parseArgList()
 
-	task := &ast.Task{Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
+	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
 	task.Position = namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -118,6 +124,24 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 		p.skipEndLabel(task.Name)
 	}
 	return task, true
+}
+
+// overrideSpecifiers consumes ":initial" or ":extends", and ":final".
+func (p *parser) overrideSpecifiers() (override string, final bool) {
+	for p.peek().Kind == token.KindColon {
+		at := p.peekAt(1)
+		switch {
+		case (at.Text == "initial" || at.Text == "extends") && override == "" && !final:
+			override = at.Text
+		case at.Text == "final" && !final:
+			final = true
+		default:
+			p.errorf(at, "unexpected %s after ':'", describeTok(at))
+		}
+		p.advance()
+		p.advance()
+	}
+	return override, final
 }
 
 // interfaceQualifier splits "p.name" (LRM 25.7), nameTok being "p".
@@ -212,6 +236,10 @@ func (p *parser) parseArgList() []ast.Arg {
 
 	var args []ast.Arg
 	for _, group := range groups {
+		if len(group) == 1 && group[0].Text == "default" {
+			p.defaultArgs = true
+			continue
+		}
 		if arg, ok := p.parseArgEntry(group); ok {
 			args = append(args, arg)
 		}
@@ -227,6 +255,10 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		isConst = true
 	}
 	dir := sub.consumeDirection()
+	static := dir == ast.DirRef && sub.peek().Text == "static"
+	if static {
+		sub.advance()
+	}
 
 	typ, nameTok, ok := sub.parseTypeAndName()
 	if !ok {
@@ -234,7 +266,7 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		return ast.Arg{}, false
 	}
 
-	arg := ast.Arg{Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
+	arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
 	arg.Position = namePosition(nameTok)
 	arg.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {

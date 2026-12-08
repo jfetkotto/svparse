@@ -24,12 +24,16 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		isInterfaceClass = true
 	}
 	p.advance() // "class"
+	override, final := p.overrideSpecifiers()
+	if override != "" {
+		p.errorf(p.peek(), "a class takes no \":%s\"", override)
+	}
 
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	cls := &ast.Class{Virtual: virtual, IsInterfaceClass: isInterfaceClass, Name: nameTok.Text}
+	cls := &ast.Class{Final: final, Virtual: virtual, IsInterfaceClass: isInterfaceClass, Name: nameTok.Text}
 	cls.Position = namePosition(nameTok)
 
 	cls.Params = p.parseParamPortList()

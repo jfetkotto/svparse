@@ -125,6 +125,7 @@ type Struct struct {
 
 type Union struct {
 	declBase
+	Soft    bool // "union soft": packed, with members of any width
 	Packed  bool
 	Tagged  bool // "union tagged", LRM 7.3.2
 	Members []Variable
@@ -235,6 +236,7 @@ type ModportPort struct {
 // Arg is one function/task argument.
 type Arg struct {
 	declBase
+	Static    bool // "ref static" (IEEE 1800-2023 13.5.2)
 	Direction Direction
 	// Const marks "const ref" (LRM 13.5.2): the subroutine cannot change the
 	// argument it was passed by reference.
@@ -258,6 +260,13 @@ type Arg struct {
 // declared in the body, after the header's.
 type Function struct {
 	declBase
+	// DefaultArgs is set by "default" in a constructor's arguments: it stands
+	// for the base class's (IEEE 1800-2023 8.17).
+	DefaultArgs bool
+	// Override is "initial" or "extends", and Final is set by ":final" (IEEE
+	// 1800-2023 8.20).
+	Override string
+	Final    bool
 	// Interface is the "p" of "function p.name", a subroutine defined outside
 	// the interface that declares it (LRM 25.7).
 	Interface string
@@ -278,6 +287,10 @@ type Function struct {
 
 type Task struct {
 	declBase
+	// Override is "initial" or "extends", and Final is set by ":final" (IEEE
+	// 1800-2023 8.20).
+	Override string
+	Final    bool
 	ForkJoin bool // "extern forkjoin task" (LRM 25.7.3)
 	// Interface is the "p" of "task p.name", a subroutine defined outside
 	// the interface that declares it (LRM 25.7).

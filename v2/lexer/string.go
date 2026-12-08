@@ -15,6 +15,10 @@ import "github.com/jfetkotto/svparse/v2/token"
 func (l *lexer) scanStringLiteral() {
 	startLine, startChar := l.line, l.char
 	start := l.i
+	if l.atTripleQuote() {
+		l.scanTripleQuoted()
+		return
+	}
 	l.advance() // opening '"'
 
 	for l.i < len(l.runes) {
@@ -38,6 +42,36 @@ func (l *lexer) scanStringLiteral() {
 		}
 	}
 
+	l.errorf(startLine, startChar, "unterminated string literal")
+	l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+}
+
+func (l *lexer) atTripleQuote() bool {
+	return l.i+2 < len(l.runes) && l.runes[l.i] == '"' && l.runes[l.i+1] == '"' && l.runes[l.i+2] == '"'
+}
+
+// scanTripleQuoted scans a """ string, which may hold newlines and single
+// quotes (IEEE 1800-2023 5.9).
+func (l *lexer) scanTripleQuoted() {
+	startLine, startChar := l.line, l.char
+	start := l.i
+	for range 3 {
+		l.advance()
+	}
+	for l.i < len(l.runes) {
+		switch {
+		case l.atTripleQuote():
+			for range 3 {
+				l.advance()
+			}
+			l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+			return
+		case l.runes[l.i] == '\\':
+			l.scanStringEscape()
+		default:
+			l.advance()
+		}
+	}
 	l.errorf(startLine, startChar, "unterminated string literal")
 	l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
 }

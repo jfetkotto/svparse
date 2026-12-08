@@ -90,38 +90,40 @@ const (
 	KindDollar // $ (standalone, e.g. queue[$] -- see $identifier -> KindSystemIdent)
 
 	// Punctuation/operators, 2 characters.
-	KindEq          // ==
-	KindNe          // !=
-	KindLe          // <=
-	KindGe          // >=
-	KindAndAnd      // &&
-	KindOrOr        // ||
-	KindStarStar    // **
-	KindShl         // <<
-	KindShr         // >>
-	KindInc         // ++
-	KindDec         // --
-	KindAddAssign   // +=
-	KindSubAssign   // -=
-	KindMulAssign   // *=
-	KindQuoAssign   // /=
-	KindRemAssign   // %=
-	KindAndAssign   // &=
-	KindOrAssign    // |=
-	KindXorAssign   // ^=
-	KindColonColon  // ::
-	KindHashHash    // ##
-	KindTickLBrace  // '{
-	KindDotStar     // .*
-	KindArrow       // ->
-	KindPlusColon   // +:
-	KindMinusColon  // -:
-	KindColonAssign // := (dist weight)
-	KindColonSlash  // :/ (dist weight)
-	KindNand        // ~&
-	KindNor         // ~|
-	KindXnor        // ~^
-	KindXnorAlt     // ^~
+	KindEq               // ==
+	KindNe               // !=
+	KindLe               // <=
+	KindGe               // >=
+	KindAndAnd           // &&
+	KindOrOr             // ||
+	KindStarStar         // **
+	KindShl              // <<
+	KindShr              // >>
+	KindInc              // ++
+	KindDec              // --
+	KindAddAssign        // +=
+	KindSubAssign        // -=
+	KindMulAssign        // *=
+	KindQuoAssign        // /=
+	KindRemAssign        // %=
+	KindAndAssign        // &=
+	KindOrAssign         // |=
+	KindXorAssign        // ^=
+	KindColonColon       // ::
+	KindHashHash         // ##
+	KindTickLBrace       // '{
+	KindDotStar          // .*
+	KindArrow            // ->
+	KindPlusColon        // +:
+	KindPlusSlashMinus   // +/-
+	KindPlusPercentMinus // +%-
+	KindMinusColon       // -:
+	KindColonAssign      // := (dist weight)
+	KindColonSlash       // :/ (dist weight)
+	KindNand             // ~&
+	KindNor              // ~|
+	KindXnor             // ~^
+	KindXnorAlt          // ^~
 
 	// Punctuation/operators, 3 characters.
 	KindCaseEq          // ===
@@ -175,7 +177,7 @@ var kindNames = map[Kind]string{
 	KindAddAssign: "+=", KindSubAssign: "-=", KindMulAssign: "*=", KindQuoAssign: "/=", KindRemAssign: "%=",
 	KindAndAssign: "&=", KindOrAssign: "|=", KindXorAssign: "^=",
 	KindColonColon: "::", KindHashHash: "##", KindTickLBrace: "'{", KindDotStar: ".*",
-	KindArrow: "->", KindPlusColon: "+:", KindMinusColon: "-:",
+	KindArrow: "->", KindPlusSlashMinus: "+/-", KindPlusPercentMinus: "+%-", KindPlusColon: "+:", KindMinusColon: "-:",
 	KindColonAssign: ":=", KindColonSlash: ":/",
 	KindNand: "~&", KindNor: "~|", KindXnor: "~^", KindXnorAlt: "^~",
 

@@ -56,7 +56,12 @@ func exprSource(e Expr) string {
 		return exprSource(e.Cond) + " ? " + exprSource(e.Then) + " : " + exprSource(e.Else)
 	case *Inside:
 		return exprSource(e.X) + " inside {" + exprListSource(e.Ranges) + "}"
+	case *DefaultArgs:
+		return "default"
 	case *ValueRange:
+		if e.Tolerance != "" {
+			return "[" + exprSource(e.Lo) + " " + e.Tolerance + " " + exprSource(e.Hi) + "]"
+		}
 		return "[" + exprSource(e.Lo) + " : " + exprSource(e.Hi) + "]"
 	case *Concat:
 		return "{" + exprListSource(e.Elems) + "}"

@@ -39,6 +39,7 @@ type Container struct {
 // from an ordinary class.
 type Class struct {
 	declBase
+	Final            bool // "class :final" (IEEE 1800-2023 8.13)
 	Virtual          bool
 	IsInterfaceClass bool
 	Name             string

@@ -93,6 +93,7 @@ type preprocessor struct {
 	resolver    IncludeResolver
 	nettype     Nettype             // the last `default_nettype, for emit
 	designDepth int                 // open module/interface/... declarations, for `resetall
+	condDepth   int                 // parentheses open in a conditional expression
 	keywords    []func(string) bool // open `begin_keywords regions; nil = every keyword is reserved
 
 	out  []Token

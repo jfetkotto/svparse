@@ -263,7 +263,9 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 // unquote strips the quotes of a string literal and decodes its escapes (LRM
 // 5.9).
 func unquote(s string) string {
-	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+	if len(s) >= 6 && strings.HasPrefix(s, `"""`) && strings.HasSuffix(s, `"""`) {
+		s = s[3 : len(s)-3]
+	} else if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		s = s[1 : len(s)-1]
 	}
 	var sb strings.Builder
@@ -1211,6 +1213,9 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 	n := &BInside{exprInfo: exprInfo{intT(1, false, true), e}, X: x}
 	for _, r := range e.Ranges {
 		if vr, ok := r.(*ast.ValueRange); ok {
+			if vr.Tolerance != "" {
+				return bad(e) // not evaluated yet: better unknown than wrong
+			}
 			lo, hi := b.bindSelf(vr.Lo), b.bindSelf(vr.Hi)
 			if lo != nil && hi != nil {
 				n.Ranges = append(n.Ranges, &BRange{exprInfo{Invalid, r}, lo, hi})

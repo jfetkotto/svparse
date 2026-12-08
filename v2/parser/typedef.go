@@ -152,6 +152,10 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 
 	case "union":
 		u := &ast.Union{}
+		if p.peek().Text == "soft" { // IEEE 1800-2023 7.3.1: packed, "packed" optional
+			p.advance()
+			u.Soft, u.Packed = true, true
+		}
 		if p.peek().Text == "tagged" {
 			p.advance()
 			u.Tagged = true

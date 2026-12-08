@@ -79,7 +79,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *Container:
 		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.WildcardPorts, ".*"), concat(values(n.Params), values(n.Ports), decls(n.Body))
 	case *Class:
-		h := "class " + n.Name
+		h := "class " + n.Name + flag(n.Final, "final")
 		h += flag(n.Virtual, "virtual") + flag(n.IsInterfaceClass, "interface")
 		if len(n.ExtendsTypes) > 0 {
 			h += " extends=" + strings.Join(typeStrings(n.ExtendsTypes), ", ")
@@ -160,7 +160,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *Struct:
 		return "struct" + flag(n.Packed, "packed"), values(n.Members)
 	case *Union:
-		return "union" + flag(n.Tagged, "tagged") + flag(n.Packed, "packed"), values(n.Members)
+		return "union" + flag(n.Soft, "soft") + flag(n.Tagged, "tagged") + flag(n.Packed, "packed"), values(n.Members)
 	case *Enum:
 		return "enum" + typeAttr(n.BaseType), values(n.Members)
 	case *EnumMember:
@@ -208,10 +208,10 @@ func describe(n Node) (head string, kids []Node) {
 	case *Arg:
 		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *Function:
-		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
+		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.DefaultArgs, "default-args") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
 			concat(typeKids(n.ReturnType), values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Task:
-		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + flag(n.ForkJoin, "forkjoin") + attr("interface", n.Interface) + attr("c-name", n.CName),
+		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.ForkJoin, "forkjoin") + attr("interface", n.Interface) + attr("c-name", n.CName),
 			concat(values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Type:
 		return "type " + typeString(*n), typeKids(*n)

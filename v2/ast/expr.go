@@ -189,6 +189,9 @@ type Inside struct {
 type ValueRange struct {
 	exprBase
 	Lo, Hi Expr
+	// Tolerance is "+/-" or "+%-" for "[value +/- amount]" (IEEE 1800-2023
+	// 11.4.13), Lo then being the value and Hi the amount; "" for "[Lo:Hi]".
+	Tolerance string
 }
 
 // Concat is "{ Elems }" (LRM 11.4.12).
@@ -273,6 +276,12 @@ type NamedArg struct {
 	exprBase
 	Name  string
 	Value Expr // nil if absent
+}
+
+// DefaultArgs is the "default" of "super.new(default)" and "extends
+// C(default)": the constructor's inherited arguments (IEEE 1800-2023 8.17).
+type DefaultArgs struct {
+	exprBase
 }
 
 // Empty is an omitted argument between two commas, "f(a,,c)" (LRM 13.5.3).
