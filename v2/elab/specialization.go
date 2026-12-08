@@ -8,8 +8,10 @@ import (
 )
 
 // SpecializationKey identifies what the node looks like to an analysis that
-// binds its body: the declaration it comes from and the values of every
-// parameter and genvar in scope. Two nodes with the same key bind every
+// binds its body: the declaration it comes from, the values of every
+// parameter and genvar in scope, and the same of every interface instance
+// connected to its interface ports, whose parameters set the widths of what is
+// read through them. Two nodes with the same key bind every
 // expression to the same types, so an analysis whose result depends on nothing
 // else (its findings are reported by source position) need run on one of them.
 // A module instantiated fifty times with the same parameters is analysed once.
@@ -49,6 +51,26 @@ func (n *Node) SpecializationKey() string {
 	fmt.Fprintf(&sb, "%p|", decl)
 	for _, v := range vals {
 		fmt.Fprintf(&sb, "%c%x=%x,", v.tag, v.key, v.h)
+	}
+	// The ports are those of the instance, for a block inside it too.
+	inst := n
+	for inst.Kind == KindBlock && inst.Parent != nil {
+		inst = inst.Parent
+	}
+	for i := range inst.Ports {
+		b := &inst.Ports[i]
+		ifc := b.Interface
+		if ifc == nil && len(b.Elements) > 0 {
+			ifc = b.Elements[0].Interface
+		}
+		if ifc == nil {
+			continue
+		}
+		key := ifc.SpecializationKey()
+		if key == "" {
+			return ""
+		}
+		fmt.Fprintf(&sb, "i%d=(%s),", i, key)
 	}
 	return sb.String()
 }

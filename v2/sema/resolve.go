@@ -573,20 +573,31 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 }
 
 // interfacePortType resolves "port.type_t", a type declared in the interface
-// an interface port connects to (LRM 25.10). It is that interface's type with
-// the interface's default parameter values.
+// an interface port connects to, or "instance.type_t" of an interface instance
+// (LRM 6.18). It has the parameters of the instance that is there when the
+// environment knows it, and the interface's defaults otherwise.
 func (b *binder) interfacePortType(t *ast.Type) Type {
 	port := b.scope.Lookup(t.InterfacePort).Symbol
 	if port == nil {
 		b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not declared", t.InterfacePort)
 		return Invalid
 	}
-	vi, ok := Resolve(b.typeOfSymbol(port)).(*VirtualInterface)
-	if !ok || port.Kind != SymPort {
-		b.errorf(diag.CodeInvalidType, t.Pos(), "%q is not an interface port", t.InterfacePort)
+	var iface string
+	switch port.Kind {
+	case SymPort:
+		if vi, ok := Resolve(b.typeOfSymbol(port)).(*VirtualInterface); ok {
+			iface = vi.Interface
+		}
+	case SymInstance:
+		if def, ok := b.m.comp.Lookup(port.Target); ok && def.Kind == DefInterface {
+			iface = def.Name
+		}
+	}
+	if iface == "" {
+		b.errorf(diag.CodeInvalidType, t.Pos(), "%q is not an interface port or instance", t.InterfacePort)
 		return Invalid
 	}
-	def, ok := b.m.comp.Lookup(vi.Interface)
+	def, ok := b.m.comp.Lookup(iface)
 	if !ok {
 		return Invalid // the unknown interface is reported where the port is declared
 	}
@@ -596,10 +607,12 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 	}
 	sym, ok := ds.Own(t.Name)
 	if !ok || sym.Kind != SymTypedef {
-		b.errorf(diag.CodeUndeclared, t.Pos(), "interface %s has no type %q", vi.Interface, t.Name)
+		b.errorf(diag.CodeUndeclared, t.Pos(), "interface %s has no type %q", iface, t.Name)
 		return Invalid
 	}
-	return b.typedefType(sym)
+	var out Type
+	b.inInterface(port, func() { out = b.typedefType(sym) })
+	return out
 }
 
 // varType resolves a declaration's type together with its unpacked dimensions.

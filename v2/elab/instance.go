@@ -33,7 +33,7 @@ type defparam struct {
 // from (nil for a top), ov the overrides of its instantiation and forwarded
 // the defparams that reach it from above, each with the path starting at the
 // instance's own parameters. It returns nil only if elaboration was stopped.
-func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, decl ast.Node, ov map[string]override, forwarded []defparam, connect func(*Node)) *Node {
+func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, decl ast.Node, ov map[string]override, forwarded []defparam, connScope *sema.Scope, connect func(*Node)) *Node {
 	if e.cancelled() {
 		return nil
 	}
@@ -44,7 +44,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	if !e.reserve(at) {
 		return nil
 	}
-	n := &Node{Kind: KindInstance, Name: name, Parent: parent, Def: def, Decl: decl}
+	n := &Node{Kind: KindInstance, Name: name, Parent: parent, Def: def, Decl: decl, connScope: connScope}
 	if parent != nil {
 		parent.Children = append(parent.Children, n)
 	}
@@ -224,6 +224,7 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 	}
 
 	n.Env = e.newEnv(params, nil, nil)
+	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
 		n.Env.Vars = copyVars(n.Parent.Env)
 	}
@@ -338,6 +339,26 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 	if !ok {
 		return
 	}
+	ov := e.overridesOf(n, sc, def, defScope, inst)
+	for i := range inst.Instances {
+		if e.cancelled() {
+			return
+		}
+		in := &inst.Instances[i]
+		els, dims := e.elements(n, sc, in)
+		for _, el := range els {
+			var place *arrayPlace
+			if len(dims) > 0 {
+				place = &arrayPlace{name: in.Name, dims: dims, pos: el.pos}
+			}
+			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), sc, func(child *Node) { e.bindPorts(n, sc, child, in, len(els), place) })
+		}
+	}
+}
+
+// overridesOf is the parameter overrides an instantiation written in sc, in n,
+// gives each of its instances.
+func (e *elaborator) overridesOf(n *Node, sc *sema.Scope, def *sema.Definition, defScope *sema.Scope, inst *ast.Instantiation) map[string]override {
 	names := overridable(defScope)
 	ov := map[string]override{}
 	for i := range inst.ParamOverrides {
@@ -352,20 +373,7 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 		}
 		ov[name] = override{expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
 	}
-	for i := range inst.Instances {
-		if e.cancelled() {
-			return
-		}
-		in := &inst.Instances[i]
-		els, dims := e.elements(n, sc, in)
-		for _, el := range els {
-			var place *arrayPlace
-			if len(dims) > 0 {
-				place = &arrayPlace{name: in.Name, dims: dims, pos: el.pos}
-			}
-			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), func(child *Node) { e.bindPorts(n, sc, child, in, len(els), place) })
-		}
-	}
+	return ov
 }
 
 type element struct {

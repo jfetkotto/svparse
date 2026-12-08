@@ -495,10 +495,16 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				nb := b
 				if definitionScope(sym.Scope) != definitionScope(b.scope) {
 					// Into another instance (LRM 23.6): its parameters are
-					// that instance's, which only elaboration knows, so the
-					// name is typed by the definition's defaults and what
-					// they would report is left to the instance itself.
+					// that instance's, which only elaboration knows. It says
+					// for an interface instance; otherwise the name is typed
+					// by the definition's defaults, and what they would
+					// report is left to the instance itself.
 					nb = &binder{m: b.m, scope: b.scope}
+					if first != nil {
+						if ie := b.env.connected(first); ie != nil {
+							nb.env, nb.tc = ie, ie.types()
+						}
+					}
 				}
 				// "f.m" inside function f reads its return variable (LRM
 				// 13.4.1), so the call is bound to the name alone and only
@@ -529,6 +535,37 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 		return bad(e)
 	}
 	return b.memberOf(e, x, e.Member)
+}
+
+// interfaceMemberType is the type of sym, a member of the interface that x (an
+// interface port, or an element of an array of them) is connected to: with the
+// parameters of the instance connected when the environment knows it, and the
+// interface's defaults otherwise.
+func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
+	for {
+		ix, ok := x.(*BIndex)
+		if !ok {
+			break
+		}
+		x = ix.X
+	}
+	var t Type
+	if n, ok := x.(*BName); ok {
+		b.inInterface(n.Sym, func() { t = b.typeOfSymbol(sym) })
+		return t
+	}
+	return b.typeOfSymbol(sym)
+}
+
+// inInterface runs f with the values and types of the interface instance
+// behind sym, if the environment knows it.
+func (b *binder) inInterface(sym *Symbol, f func()) {
+	if ie := b.env.connected(sym); ie != nil {
+		env, tc := b.env, b.tc
+		b.env, b.tc = ie, ie.types()
+		defer func() { b.env, b.tc = env, tc }()
+	}
+	f()
 }
 
 // memberOf selects field name of x by x's type.
@@ -566,7 +603,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		if def, ok := b.m.comp.Lookup(t.Interface); ok {
 			if sc, ok := b.m.defs[def]; ok {
 				if sym, ok := sc.syms[name]; ok {
-					return &BMember{exprInfo{b.typeOfSymbol(sym), e}, x, name, sym}
+					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
 				}
 			}
 		}

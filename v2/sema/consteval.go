@@ -166,6 +166,27 @@ type Env struct {
 	// value for every block of the instance: it is evaluated and cached there,
 	// not again in each block.
 	Instance *Env
+	// Interface, if set, gives the environment of the interface instance
+	// behind sym, an interface port or an interface instance visible here, or
+	// nil if it does not know it. A member or type read through sym then has
+	// what that instance's parameters give it (LRM 25.3); without it, what
+	// the interface's default parameters do. Elaboration sets it.
+	Interface func(sym *Symbol) *Env
+}
+
+// connected is the environment of the interface instance behind sym, or nil.
+func (env *Env) connected(sym *Symbol) *Env {
+	for ; env != nil; env = env.Instance {
+		if env.Interface != nil {
+			if ie := env.Interface(sym); ie != nil {
+				return ie
+			}
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil
 }
 
 const defaultMaxSteps = 10_000_000
