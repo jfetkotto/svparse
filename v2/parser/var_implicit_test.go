@@ -38,3 +38,34 @@ class c; var l; endclass`)
 		}
 	}
 }
+
+// The lifetime comes after "var" (LRM A.2.1.3), with the type or without it.
+func TestVarWithLifetime(t *testing.T) {
+	f, errs := parseDecls(t, `module m;
+  var static a;
+  initial begin
+    var automatic b = 0;
+    var automatic int c = 0;
+    const var automatic d = 0;
+    const automatic int e = 0;
+    automatic var g = 0;
+  end
+  function automatic int h(); var automatic logic i = 0; return i; endfunction
+endmodule`)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	types := map[string]string{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if v, ok := n.(*ast.Variable); ok {
+			types[v.Name] = v.Type.Name
+		}
+		return true
+	})
+	want := map[string]string{"a": "", "b": "", "c": "int", "d": "", "e": "int", "g": "", "i": "logic"}
+	for name, typ := range want {
+		if got, ok := types[name]; !ok || got != typ {
+			t.Errorf("%s: declared %v, type %q, want %q", name, ok, got, typ)
+		}
+	}
+}
