@@ -1,0 +1,205 @@
+package driver
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/lint"
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
+
+// concurrentSource has what the model works out lazily: recursive classes,
+// typedefs of structs and enums, package parameters, constant functions with
+// compound assignments, array methods, defaults, upward and member names.
+func concurrentSource(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, `package p%[1]d;
+  typedef class node;
+  typedef struct { node n; int v; } link_t;
+  class node; link_t next; node self; function int f(int a = 1); return a; endfunction endclass
+  typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
+  typedef struct packed { e_t e; logic [7:0] d; } s_t;
+  function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
+  function automatic logic [3:0] sized(logic [sum(4)-1:0] a); return a[3:0]; endfunction
+  localparam int N = sum(8);
+  localparam s_t T [2] = '{default: '{e: B%[1]d, d: 8'h5}};
+  localparam int C1 = C2 + 1;
+  localparam int C2 = C1 + 1;
+  typedef missing_t [3:0] bad_t;
+  typedef struct packed { logic [nope:0] x; bad_t y; } worse_t;
+  typedef enum { E0%[1]d = nothing, E1%[1]d = E0%[1]d } oops_t;
+endpackage
+module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
+  X x; s_t s[4]; link_t l; int q[$]; node h;
+  logic [sum(3):0] w;
+  worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
+  assign w = sized(a) + $bits(e_t) + T[1].d;
+  assign o = s[0];
+  initial begin
+    q = q.find(it) with (it > W && it.index < 3);
+    h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w);
+  end
+endmodule
+`, i)
+	}
+	b.WriteString("module top;\n  logic [1:0] w;\n")
+	for i := range n {
+		fmt.Fprintf(&b, "  m%d u%d (.a('0), .o());\n", i, i)
+	}
+	b.WriteString("  m0 u (.a('0), .o());\nendmodule\n")
+	return b.String()
+}
+
+// analyse is what a language server's diagnostics pass does with a model.
+func analyse(c *sema.Compilation, m *sema.Model) []string {
+	var out []string
+	add := func(ds []diag.Diagnostic) {
+		for _, d := range ds {
+			out = append(out, fmt.Sprint(d))
+		}
+	}
+	add(m.CheckStatementsIn(nil))
+	add(m.CheckNamesIn(nil))
+	design, ds := elab.Elaborate(context.Background(), c, elab.Options{CheckAssignments: true})
+	add(ds)
+	add(lint.Run(context.Background(), lint.Input{Comp: c, Design: design}, lint.Config{}))
+	slices.Sort(out)
+	return out
+}
+
+// query is what a language server's hover and navigation ask of a model.
+func query(m *sema.Model, f *ast.File) {
+	us, _ := m.UnitScope(f.Path)
+	var visit func(s *sema.Scope)
+	visit = func(s *sema.Scope) {
+		for _, sym := range s.Symbols() {
+			m.TypeOf(sym)
+			if sym.Kind == sema.SymParameter {
+				m.ParamValue(sym, nil)
+			}
+			if sym.Child != nil && sym.Child != s {
+				visit(sym.Child)
+			}
+		}
+	}
+	visit(us)
+	for _, d := range f.Decls {
+		s, ok := m.ScopeOf(d)
+		if !ok {
+			continue
+		}
+		visit(s)
+		ast.Walk(inspect(func(n ast.Node) {
+			switch e := n.(type) {
+			case *ast.MemberSelect:
+				m.MemberSymbol(s, e)
+			case ast.Expr:
+				m.Query(s, e)
+			}
+		}), d)
+	}
+}
+
+type inspect func(ast.Node)
+
+func (f inspect) Visit(n ast.Node) ast.Visitor {
+	if n != nil {
+		f(n)
+	}
+	return f
+}
+
+// A model shared by a diagnostics pass and queries must give what each would
+// alone; run with -race.
+func TestSharedModel(t *testing.T) {
+	toks, _ := preprocessor.Preprocess("c.sv", concurrentSource(12), nil)
+	f, errs := parser.Parse("c.sv", toks)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	compile := func() (*sema.Compilation, *sema.Model) {
+		c := sema.NewCompilation(sema.Options{})
+		c.AddFile(f)
+		return c, c.Model()
+	}
+	c, m := compile()
+	alone := analyse(c, m)
+	for range 5 {
+		c, m := compile()
+		var wg sync.WaitGroup
+		var got [2][]string
+		for i := range got {
+			wg.Add(1)
+			go func() { defer wg.Done(); got[i] = analyse(c, m) }()
+		}
+		for range 4 {
+			wg.Add(1)
+			go func() { defer wg.Done(); query(m, f) }()
+		}
+		wg.Wait()
+		for _, g := range got {
+			if !slices.Equal(g, alone) {
+				t.Errorf("shared: %d diagnostics, alone: %d\nonly shared: %q\nonly alone: %q", len(g), len(alone), minus(g, alone), minus(alone, g))
+				return
+			}
+		}
+	}
+}
+
+func minus(a, b []string) (out []string) {
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// A diagnostic raised while filling the shared cache reaches only the caller
+// that filled it, so no check may depend on being that caller: a pass must
+// report the same after queries as before them.
+func TestQueriesBeforeAPassHideNothing(t *testing.T) {
+	for _, src := range []string{
+		`module m; nope_t v; initial v = 0; endmodule`,
+		`module m; typedef nope_t t; t v; endmodule`,
+		`module m; logic [nope:0] v; endmodule`,
+		`module m; typedef logic [nope:0] t; t v; endmodule`,
+		`module m; typedef struct { logic [nope:0] a; nope_t b; } s; s v; endmodule`,
+		`module m; typedef enum logic [1:0] { A = 9, B = nope } e; e v; endmodule`,
+		`module m; localparam int P = nope; logic [P:0] v; endmodule`,
+		`module m; localparam int A = B; localparam int B = A; logic [A:0] v; endmodule`,
+		`module m; typedef a b; typedef b a; a v; endmodule`,
+		`package p; class c; nope_t x; function nope_t f(nope_t a); endfunction endclass endpackage module m import p::*; c h; initial h = new; endmodule`,
+		`module m; function logic [nope:0] f(); return 0; endfunction int x; initial x = f(); endmodule`,
+		`module m; function void f(nope_t a); endfunction initial f(1); endmodule`,
+		`package p; localparam int N = nope; endpackage module m import p::*; logic [N:0] v; endmodule`,
+		`module m(input nope_t a, input logic [nope:0] b); endmodule`,
+		`module m; function int f(int k); return k / 0 + nope; endfunction localparam int P = f(1); logic [P:0] v; endmodule`,
+		`module m #(parameter type T = nope_t); T v; endmodule`,
+	} {
+		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
+		f, _ := parser.Parse("c.sv", toks)
+		pass := func(queryFirst bool) []string {
+			c := sema.NewCompilation(sema.Options{})
+			c.AddFile(f)
+			m := c.Model()
+			if queryFirst {
+				query(m, f)
+			}
+			return analyse(c, m)
+		}
+		if alone, after := pass(false), pass(true); !slices.Equal(alone, after) {
+			t.Errorf("%s\nlost %q, added %q", src, minus(alone, after), minus(after, alone))
+		}
+	}
+}

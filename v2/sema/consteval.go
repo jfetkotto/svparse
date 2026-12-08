@@ -503,8 +503,8 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		return c, true
 	}
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
-	if c, ok := b.m.pkgParams[sym]; ok && shared {
-		return c, true
+	if v, ok := b.m.pkgParams.Load(sym); ok && shared {
+		return v.(Const), true
 	}
 	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
 		switch sym.Scope.Kind {
@@ -555,21 +555,22 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if shared {
 		// The same in every environment: evaluate it once (black-parrot's
 		// configuration table is a 128-entry array of wide structs).
-		if b.m.pkgParams == nil {
-			b.m.pkgParams = map[*Symbol]Const{}
-		}
-		b.m.pkgParams[sym] = c
+		b.m.pkgParams.Store(sym, c)
 	}
 	return c, true
 }
 
 func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
 	tc := b.cache()
-	if info, ok := tc.params[sym]; ok {
+	if info, ok := cached(b, tc, paramInfos, sym); ok {
+		return info
+	}
+	defer b.claim(tc)()
+	if info, ok := cached(b, tc, paramInfos, sym); ok {
 		return info
 	}
 	info := &paramInfo{}
-	tc.params[sym] = info
+	keep(b, tc, paramInfos, sym, info)
 	b.withScope(sym.Scope, func() {
 		info.typ = b.typeOfSymbol(sym)
 		if IsInvalid(info.typ) {

@@ -155,8 +155,8 @@ func (w *widthWalker) assignment(lhs, rhs ast.Expr, at ast.Position) {
 	if f != nil && f.trunc != nil && f.ext != nil {
 		return // both kinds already found
 	}
-	lb, _ := w.inst.Bind(w.scope, lhs)
-	rb, _ := w.inst.Bind(w.scope, rhs)
+	lb, _ := w.inst.Query(w.scope, lhs)
+	rb, _ := w.inst.Query(w.scope, rhs)
 	if lb == nil || rb == nil || !sema.IsIntegral(lb.Type()) || !sema.IsIntegral(rb.Type()) {
 		return
 	}

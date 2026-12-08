@@ -125,11 +125,17 @@ func (b *binder) bindActuals(args []ast.Expr, sym *Symbol) ([]BoundExpr, []int) 
 		// A formal whose type's size calls the function itself has no type
 		// while it is being resolved (see returnKey).
 		tc, key := b.cache(), formalKey{sym, fi}
-		if formal != nil && formal.Direction != ast.DirOutput && formal.Direction != ast.DirRef && !tc.busy[key] {
-			var ft Type
-			tc.busy[key] = true
-			b.withScope(sym.Scope, func() { ft = b.varType(&formal.Type, formal.UnpackedDims) })
-			delete(tc.busy, key)
+		var ft Type
+		if formal != nil && formal.Direction != ast.DirOutput && formal.Direction != ast.DirRef {
+			release := b.claim(tc)
+			if busy := tc.working(); !busy[key] {
+				busy[key] = true
+				b.withScope(sym.Scope, func() { ft = b.varType(&formal.Type, formal.UnpackedDims) })
+				delete(busy, key)
+			}
+			release()
+		}
+		if ft != nil {
 			be = b.bindAssign(ft, value)
 		} else {
 			be = b.bindSelf(value)
@@ -168,7 +174,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	}
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, Args: args}
 	if cl, ok := rt.(*Class); ok {
-		if cs := b.cache().classes[cl]; cs != nil {
+		if cs := b.scopeOfClass(cl); cs != nil {
 			sym, found := cs.syms[f.Member]
 			if !found {
 				sym, found = b.m.inheritedMember(cs, f.Member, 0)
@@ -203,7 +209,7 @@ func (b *binder) randomizeArgs(e *ast.Call, recv Type) []BoundExpr {
 	if !ok {
 		return nil
 	}
-	cs := b.cache().classes[cl]
+	cs := b.scopeOfClass(cl)
 	if cs == nil {
 		return nil
 	}
@@ -385,6 +391,7 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 		return nil
 	}
 	m := b.m
+	m.iterMu.Lock()
 	if m.iterScopes == nil {
 		m.iterScopes, m.iterIndex = map[*ast.Call]*Scope{}, map[*Symbol]*Symbol{}
 	}
@@ -398,8 +405,16 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 	}
 	iter := sc.syms[canonName(name)]
 	idx := m.iterIndex[iter]
+	m.iterMu.Unlock()
 	tc := b.cache()
-	tc.symTypes[iter], tc.symTypes[idx] = elem, index
+	release := b.claim(tc)
+	// In the shared cache the first types stand, so that they stay the same
+	// objects; an instance's own cache takes each call's.
+	if _, ok := cached(b, tc, symTypes, iter); !ok || tc.shared == nil {
+		keep(b, tc, symTypes, iter, elem)
+		keep(b, tc, symTypes, idx, index)
+	}
+	release()
 	var with BoundExpr
 	b.withScope(sc, func() { with = b.bindSelf(e.With) })
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, With: with, Iter: iter, IterIndex: idx}

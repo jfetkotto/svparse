@@ -254,10 +254,10 @@ module top #(parameter int W = 1); endmodule`)
 		}
 	}
 	m.ParamValue(w, nil)
-	if _, ok := m.pkgParams[a]; !ok {
+	if _, ok := m.pkgParams.Load(a); !ok {
 		t.Error("package parameter not kept")
 	}
-	if _, ok := m.pkgParams[w]; ok {
+	if _, ok := m.pkgParams.Load(w); ok {
 		t.Error("module parameter kept with the package ones")
 	}
 }

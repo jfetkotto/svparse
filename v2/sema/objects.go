@@ -112,7 +112,7 @@ func (b *binder) classScope(s *Scope) (*Class, *Scope) {
 
 // classMember finds member name of class cl, declared in it or inherited.
 func (b *binder) classMember(cl *Class, name string) *Symbol {
-	cs := b.cache().classes[cl]
+	cs := b.scopeOfClass(cl)
 	if cs == nil {
 		return nil
 	}
@@ -158,7 +158,7 @@ func (b *binder) bindNew(target Type, e *ast.New) BoundExpr {
 		return bad(e)
 	}
 	n := &BNew{exprInfo: exprInfo{target, e}, Class: cl}
-	if cs := b.cache().classes[cl]; cs != nil {
+	if cs := b.scopeOfClass(cl); cs != nil {
 		if ctor, found := cs.syms["new"]; found && ctor.Kind == SymFunction {
 			n.Ctor = ctor
 			n.Args, n.Formals = b.bindActuals(e.Args, ctor)
@@ -193,7 +193,7 @@ func (b *binder) evalNew(n *BNew) (Const, bool) {
 		}
 		return Const{Kind: ConstObject, obj: o}, true
 	}
-	cs := b.cache().classes[n.Class]
+	cs := b.scopeOfClass(n.Class)
 	cl, _ := cs.nodeClass()
 	if cl == nil || len(cl.Params) > 0 {
 		return b.notConst(n.src, "class %s cannot be built in a constant function", n.Class)

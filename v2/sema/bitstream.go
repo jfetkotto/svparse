@@ -167,7 +167,7 @@ func (b *binder) properties(cs *Scope, depth int) (out []property, hidden bool) 
 // classStreamCast reports whether a handle of class cl, which is the current
 // instance if this is set, converts to dst as a bit stream.
 func (b *binder) classStreamCast(dst Type, cl *Class, this bool) bool {
-	props, hidden := b.properties(b.cache().classes[cl], 0)
+	props, hidden := b.properties(b.scopeOfClass(cl), 0)
 	if hidden && !this {
 		return false // LRM 6.24.3
 	}

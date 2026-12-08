@@ -64,6 +64,41 @@ reference for every parser change.
   `[]preprocessor.Token` spans populated, and only mark them `Deprecated`
   once sigils no longer reads them.
 
+## Concurrent Model
+
+sigils answers requests from the same `sema.Model` its diagnostics pass is
+using, so a Model is safe to read from several goroutines once
+`Compilation.Model` has returned it (the contract is in
+`v2/sema/concurrent.go`). Not safe: `Compilation.AddFile` while the Model is
+in use, and sharing an `Instance` or `Env`. Results already worked out are
+read in parallel; a missing one is computed by one goroutine at a time and
+published only when everything it needs is complete.
+
+Every change to `sema`, and to anything that reads a Model, must keep to this:
+
+- A lazily filled map in `typeCache` is read with `cached`, and written only
+  as: `defer b.claim(tc)()`, look again, then `keep`. A new map also goes in
+  `publish` and gets a selector. `keep` panics without a claim; a direct map
+  write is a data race that nothing catches until `-race` sees it.
+- Cycle detection uses `tc.working()`, never `tc.busy` directly.
+- Lazy state outside `typeCache` has its own lock or is a `sync.Map` (see
+  `pkgParams`, `iterMu`, `madeMu`, `upMu`). Never save, swap and restore a
+  field of Model.
+- What is published is immutable: do not change a Type, Scope or bound
+  expression after the claim that made it ends.
+- The claim is not reentrant. A binder made during resolution copies
+  `building` and `quiet`, and nothing holding a claim calls an exported Model
+  method. Claim no more than the cache needs (see `bindActuals`).
+- Code that only asks (hover, navigation, lint) uses `Query`, `QueryAssign`
+  or `Instance.Query`, never `Bind` or `BindAssign`: those record upward
+  references, which would make what is reported depend on what was asked.
+- A diagnostic raised while filling the cache reaches only the caller that
+  filled it. A check must find what it reports by looking itself.
+
+Test with `go test -race ./internal/driver -run 'SharedModel|QueriesBefore'
+-count=20`, and add whatever new lazy state a change introduces to the source
+that `TestSharedModel` builds, or the race detector never reaches it.
+
 ## Baselines
 
 `v2/testdata/sv-tests-baseline.txt` (and the conformance baseline once it

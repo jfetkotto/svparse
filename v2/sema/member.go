@@ -18,10 +18,9 @@ func (m *Model) MemberSymbol(s *Scope, e *ast.MemberSelect) (sym *Symbol, known 
 	if s == nil || e == nil {
 		return nil, false
 	}
-	saved := m.upward
-	m.upward = nil
-	be, _ := m.Bind(s, e)
-	m.upward = saved
+	b := m.newBinder(s)
+	b.quiet = true
+	be := b.bindSelf(e)
 	switch n := be.(type) {
 	case *BMember:
 		return n.Sym, n.Sym != nil || !IsInvalid(n.Type())
