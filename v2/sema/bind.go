@@ -446,8 +446,10 @@ func (b *binder) returnType(sym *Symbol) Type {
 	defer delete(tc.busy, key)
 	var t Type = Invalid
 	b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
-	if fn.ReturnType.Name == "" {
-		return typeLogic // an implicit return type is a 1-bit logic (LRM 13.4.1)
+	// With nothing written before the name the function returns one bit; a
+	// range or "signed" alone makes it a logic vector (LRM 13.4.1).
+	if rt := &fn.ReturnType; rt.Name == "" && len(rt.PackedDims) == 0 && !rt.Signed {
+		return typeLogic
 	}
 	return t
 }
