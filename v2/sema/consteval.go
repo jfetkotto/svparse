@@ -126,8 +126,9 @@ type Env struct {
 	// Vars gives values to variables, such as an enclosing generate loop's
 	// genvar.
 	Vars map[*Symbol]Const
-	// Types gives type parameters their types, as "#(.T(logic [7:0]))" does.
-	// Only an Instance's resolution reads it, since only its types are cached
+	// Types gives type parameters their types, as "#(.T(logic [7:0]))" does,
+	// and an overridden value parameter declared with no type or range the
+	// type of its override, which it takes on (LRM 6.20.2). Only an Instance's resolution reads it, since only its types are cached
 	// per instance.
 	Types map[*Symbol]Type
 	// MaxSteps bounds the number of expression nodes one top-level
