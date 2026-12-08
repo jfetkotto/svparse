@@ -138,9 +138,19 @@ func (m *Macros) table() *macroTable {
 
 // Changed lists, in order, the names that old and m do not define alike:
 // those only one of them defines, and those defined differently. A nil set is
-// empty. It costs about the size of the difference when one set was made from
+// empty. A different `default_nettype is listed as "`default_nettype". It costs about the size of the difference when one set was made from
 // the other, or both from a third.
 func (m *Macros) Changed(old *Macros) []string {
+	out := m.changedDefinitions(old)
+	if m.setting() != old.setting() {
+		i, _ := slices.BinarySearch(out, nettypeName)
+		out = slices.Insert(out, i, nettypeName)
+	}
+	return out
+}
+
+// changedDefinitions is Changed of the macro definitions alone.
+func (m *Macros) changedDefinitions(old *Macros) []string {
 	// A walk of each tree in name order, as a stack of whole subtrees still to
 	// be visited and single entries, skipping the subtrees the two share.
 	type item struct {
@@ -220,20 +230,20 @@ func (m *Macros) WithoutFile(file string) *Macros {
 // either set, and the result shares the rest with m.
 func (m *Macros) Update(from *Macros, names []string) *Macros {
 	root := m.table()
+	nettype := m.setting()
 	for _, name := range names {
-		if def, ok := from.table().get(name); ok {
+		if name == nettypeName {
+			nettype = from.setting()
+		} else if def, ok := from.table().get(name); ok {
 			root = root.set(name, def)
 		} else {
 			root = root.delete(name)
 		}
 	}
-	if m == nil {
-		return &Macros{root: root}
-	}
-	if root == m.root {
+	if m != nil && root == m.root && nettype == m.nettype {
 		return m
 	}
-	return &Macros{root: root, nettype: m.nettype}
+	return &Macros{root: root, nettype: nettype}
 }
 
 // Differ is Changed restricted to names: those of them that m and old do not
@@ -241,6 +251,12 @@ func (m *Macros) Update(from *Macros, names []string) *Macros {
 func (m *Macros) Differ(old *Macros, names []string) []string {
 	var out []string
 	for _, name := range names {
+		if name == nettypeName {
+			if m.setting() != old.setting() {
+				out = append(out, name)
+			}
+			continue
+		}
 		a, inA := m.table().get(name)
 		b, inB := old.table().get(name)
 		if inA != inB || inA && !a.same(b) {
