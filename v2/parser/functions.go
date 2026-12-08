@@ -42,10 +42,11 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
+	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	args := p.parseArgList()
 
-	fn := &ast.Function{Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
+	fn := &ast.Function{Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
 	fn.Position = namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -86,10 +87,11 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
+	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	args := p.parseArgList()
 
-	task := &ast.Task{Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
+	task := &ast.Task{Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
 	task.Position = namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -116,6 +118,18 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 		p.skipEndLabel(task.Name)
 	}
 	return task, true
+}
+
+// interfaceQualifier splits "p.name" (LRM 25.7), nameTok being "p".
+func (p *parser) interfaceQualifier(nameTok preprocessor.Token) (preprocessor.Token, string) {
+	if p.peek().Kind != token.KindDot {
+		return nameTok, ""
+	}
+	p.advance() // "."
+	if name, ok := p.expectIdent(); ok {
+		return name, nameTok.Text
+	}
+	return nameTok, ""
 }
 
 // resolveQualifiedName checks for a "::" immediately after a
@@ -145,24 +159,33 @@ func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.
 	return nameTok, ""
 }
 
-// parseDPIImport parses "import <string-literal> [context|pure]
-// function/task ...;" -- the cursor is expected to be at "import", with
-// the following token already confirmed to be a string literal (see the
-// parseDecl dispatch). Always a prototype -- DPI imports never have a
-// body. The optional "c_identifier =" foreign-name-mapping form isn't
-// handled -- a rare feature; encountering one produces a recorded error
-// via the fallback below rather than being silently misparsed.
+// parseDPIImport parses 'import "DPI-C" [context|pure] [c_name =]
+// function|task ...;' (LRM 35.4), the cursor on "import". Always a prototype.
+// The property is consumed and not kept.
 func (p *parser) parseDPIImport() (ast.Decl, bool) {
 	p.advance() // "import"
 	p.advance() // the DPI spec string literal, e.g. "DPI-C"
 	if p.peek().Text == "context" || p.peek().Text == "pure" {
-		p.advance() // DPI qualifier -- consumed, not tracked
+		p.advance()
+	}
+	cname := ""
+	if p.peekAt(1).Kind == token.KindAssign {
+		cname = p.advance().Text
+		p.advance() // "="
 	}
 	switch p.peek().Text {
 	case "function":
-		return p.parseFunction(true)
+		d, ok := p.parseFunction(true)
+		if f, isFunc := d.(*ast.Function); isFunc {
+			f.CName = cname
+		}
+		return d, ok
 	case "task":
-		return p.parseTask(true)
+		d, ok := p.parseTask(true)
+		if t, isTask := d.(*ast.Task); isTask {
+			t.CName = cname
+		}
+		return d, ok
 	}
 	p.errorf(p.peek(), "expected function or task after DPI import")
 	return nil, false

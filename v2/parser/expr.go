@@ -878,6 +878,15 @@ func (p *parser) parsePostfix(lhs ast.Expr, start int) ast.Expr {
 			}
 			lhs = p.parseCall(lhs, start)
 
+		case token.KindAttrOpen:
+			// "f (* attr *) (x)" (LRM A.8.2).
+			save := p.pos
+			p.skipAttributeInstances()
+			if p.peek().Kind != token.KindLParen || !isCallable(lhs) {
+				p.pos = save
+				return lhs
+			}
+
 		case token.KindTick:
 			if p.peekAt(1).Kind != token.KindLParen {
 				return lhs

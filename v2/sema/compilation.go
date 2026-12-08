@@ -90,6 +90,7 @@ type index struct {
 	units        []*Unit
 	unitOf       map[string]*Unit
 	instantiated map[string]bool
+	externs      map[string]*ast.ExternContainer // by name, the first wins
 	diags        []diag.Diagnostic
 }
 
@@ -198,6 +199,7 @@ func (c *Compilation) build() *index {
 		configs:      map[string]*Definition{},
 		unitOf:       map[string]*Unit{},
 		instantiated: map[string]bool{},
+		externs:      map[string]*ast.ExternContainer{},
 	}
 	var shared *Unit
 	if c.opts.SingleUnit {
@@ -228,6 +230,12 @@ func (c *Compilation) build() *index {
 				u.order = append(u.order, name.name)
 			}
 		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if x, ok := n.(*ast.ExternContainer); ok && idx.externs[x.Name] == nil {
+				idx.externs[x.Name] = x
+			}
+			return true
+		})
 		// Walk reaches an instantiation wherever it sits: in a generate block,
 		// or inside a bind, whose instantiated checker counts too. A bind
 		// target is not instantiated by the bind.
@@ -315,12 +323,12 @@ func declaredNames(d ast.Decl) []declared {
 		}
 		return out
 	case *ast.Function:
-		if n.Scope != "" || n.Prototype {
+		if n.Scope != "" || n.Interface != "" || n.Prototype {
 			return nil
 		}
 		return []declared{{n.Name, n}}
 	case *ast.Task:
-		if n.Scope != "" || n.Prototype {
+		if n.Scope != "" || n.Interface != "" || n.Prototype {
 			return nil
 		}
 		return []declared{{n.Name, n}}

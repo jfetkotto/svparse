@@ -1,0 +1,12 @@
+package ast
+
+// ExternContainer is "extern module m (...);" and its interface, program and
+// primitive forms (LRM 23.5): the ports of something defined elsewhere. It is
+// not a definition, which is why it is not a Container.
+type ExternContainer struct {
+	declBase
+	Kind   string // "module", "interface", "program" or "primitive"
+	Name   string
+	Params []Parameter
+	Ports  []Port
+}

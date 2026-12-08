@@ -77,7 +77,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *File:
 		return "file " + strconv.Quote(n.Path), decls(n.Decls)
 	case *Container:
-		return containerKindName(n.ContainerKind) + " " + n.Name, concat(values(n.Params), values(n.Ports), decls(n.Body))
+		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.WildcardPorts, ".*"), concat(values(n.Params), values(n.Ports), decls(n.Body))
 	case *Class:
 		h := "class " + n.Name
 		h += flag(n.Virtual, "virtual") + flag(n.IsInterfaceClass, "interface")
@@ -170,9 +170,15 @@ func describe(n Node) (head string, kids []Node) {
 		}
 		return "enum-member " + n.Name + dims(r) + valueAttr(n.ValueExpr, n.Value), nil
 	case *Port:
-		return "port" + direction(n.Direction) + flag(n.Var, "var") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		var ref []Node
+		if n.Ref != nil {
+			ref = []Node{n.Ref}
+		}
+		return "port" + direction(n.Direction) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), concat(typeKids(n.Type), ref)
 	case *PortDecl:
-		return "port-decl" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims), typeKids(n.Type)
+		return "port-decl" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+	case *ExternContainer:
+		return "extern " + n.Kind + " " + n.Name, concat(values(n.Params), values(n.Ports))
 	case *Modport:
 		return "modport " + n.Name, values(n.Ports)
 	case *ModportPort:
@@ -180,15 +186,19 @@ func describe(n Node) (head string, kids []Node) {
 	case *Arg:
 		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *Function:
-		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + typeAttr(n.ReturnType),
+		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
 			concat(typeKids(n.ReturnType), values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Task:
-		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype"),
+		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + flag(n.ForkJoin, "forkjoin") + attr("interface", n.Interface) + attr("c-name", n.CName),
 			concat(values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Type:
 		return "type " + typeString(*n), typeKids(*n)
 	case *Instantiation:
-		return "instantiation " + n.ModuleType, concat(values(n.ParamOverrides), values(n.Instances))
+		var delay []Node
+		for _, d := range n.Delay {
+			delay = append(delay, d)
+		}
+		return "instantiation " + n.ModuleType + attr("strength", strings.Join(n.Strength, ",")), concat(delay, values(n.ParamOverrides), values(n.Instances))
 	case *ParamOverride:
 		return strings.TrimSpace("param-override " + overrideText(*n)), nil
 	case *Instance:
@@ -605,4 +615,12 @@ func scoped(scope, name string) string {
 		return name
 	}
 	return scope + "::" + name
+}
+
+// attr is " name=value", or nothing for an empty value.
+func attr(name, value string) string {
+	if value == "" {
+		return ""
+	}
+	return " " + name + "=" + value
 }

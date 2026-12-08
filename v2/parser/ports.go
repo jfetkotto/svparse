@@ -26,14 +26,31 @@ func (p *parser) parsePortList() []ast.Port {
 	}
 
 	var ports []ast.Port
+	var entries [][]preprocessor.Token // the tokens of each of ports
 	empty, declared := false, false
 	for _, group := range groups {
 		if len(group) == 0 {
 			empty = true
 		}
-		if port, ok := p.parsePortEntry(group); ok {
+		port, ok := p.parsePortExpression(group)
+		if !ok {
+			port, ok = p.parsePortEntry(group)
+		}
+		if ok {
 			ports = append(ports, port)
+			entries = append(entries, group)
 			declared = declared || port.Direction != ast.DirUnspecified || port.Type.Name != ""
+		}
+	}
+	if !declared {
+		// In a list of bare names "d[3:0]" selects what the port connects
+		// to; it is not a dimension of a port called d.
+		for i := range ports {
+			if len(ports[i].UnpackedDims) > 0 {
+				ref := ast.Port{Ref: parseSpan(entries[i], false, &p.suppressed)}
+				ref.Position = tokensSpan(entries[i])
+				ports[i] = ref
+			}
 		}
 	}
 	// A list of bare port names may skip one (LRM 23.2.1); a list of
@@ -42,6 +59,31 @@ func (p *parser) parsePortList() []ast.Port {
 		p.errorf(p.toks[p.pos-1], "empty entry in the port list")
 	}
 	return ports
+}
+
+// parsePortExpression parses the port list entries that are not a declaration:
+// "[direction] .name([expr])" and a concatenation "{a, b}" (LRM 23.2.2.1,
+// 23.2.2.2). ok is false for anything else.
+func (p *parser) parsePortExpression(group []preprocessor.Token) (ast.Port, bool) {
+	sub := p.newSubParser(group)
+	dir, isVar := sub.consumeDirectionVar()
+	port := ast.Port{Direction: dir, Var: isVar}
+	rest := group[sub.pos:]
+	switch n := len(rest); {
+	case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
+		rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
+		port.Explicit, port.Name = true, rest[1].Text
+		port.Position = namePosition(rest[1])
+		if n > 4 {
+			port.Ref = parseSpan(rest[3:n-1], false, &p.suppressed)
+		}
+	case n > 0 && rest[0].Kind == token.KindLBrace:
+		port.Position = tokensSpan(rest)
+		port.Ref = parseSpan(rest, false, &p.suppressed)
+	default:
+		return ast.Port{}, false
+	}
+	return port, true
 }
 
 // parsePortEntry parses one already-comma-isolated port list entry:
@@ -197,8 +239,17 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 		return pd
 	}
 
+	initial := func(pd *ast.PortDecl) {
+		if p.peek().Kind != token.KindAssign {
+			return
+		}
+		eq := p.advance()
+		pd.Default = p.collectExprUntil(token.KindComma, token.KindSemi)
+		p.requireValue(eq, pd.Default)
+	}
 	first := makePort(nameTok)
 	first.UnpackedDims = p.parseDims()
+	initial(first)
 	decls := []ast.Decl{first}
 
 	for p.peek().Kind == token.KindComma {
@@ -209,6 +260,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 		}
 		next := makePort(nt)
 		next.UnpackedDims = p.parseDims()
+		initial(next)
 		decls = append(decls, next)
 	}
 

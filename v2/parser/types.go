@@ -184,7 +184,7 @@ func (p *parser) parseTypeBase() ast.Type {
 	t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 
 	nameTok := p.peek()
-	if isTypeNameToken(nameTok) {
+	if isTypeNameToken(nameTok) || nameTok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
 		p.advance()
 		t.Name = nameTok.Text
 		if p.peek().Kind == token.KindColonColon {

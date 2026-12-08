@@ -766,6 +766,12 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			t = b.patternVarType(d)
 		case *ast.Variable:
 			t = b.varType(&d.Type, d.UnpackedDims)
+		case *ast.PortDecl:
+			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" && len(d.Type.PackedDims) == 0 {
+				t = b.varType(&rv.Type, rv.UnpackedDims)
+			} else {
+				t = b.varType(&d.Type, d.UnpackedDims)
+			}
 		case *ast.Port:
 			if sym.Port != nil {
 				d = sym.Port // with an inherited type

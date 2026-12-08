@@ -134,6 +134,8 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
 			qualifier = tok.Text
 			p.advance()
+		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
+			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
 			typ.PackedDims = p.parseDims()
 		case isNet && tok.Kind == token.KindHash:
@@ -367,6 +369,9 @@ func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
 		return nil, false
 	}
 	typ.Virtual = true
+	if p.peek().Kind == token.KindHash {
+		typ.ParamOverrides = p.parseParamOverrideList()
+	}
 	if p.peek().Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent {
 		p.advance() // '.'
 		modportTok := p.peek()

@@ -138,6 +138,7 @@ func fillExprs(root ast.Node) (errs []Error) {
 			n.DefaultExpr = parseSpan(n.Default, false, &errs)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.PortDecl:
+			n.DefaultExpr = parseSpan(n.Default, false, &errs)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Arg:
 			n.DefaultExpr = parseSpan(n.Default, false, &errs)

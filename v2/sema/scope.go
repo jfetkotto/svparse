@@ -384,16 +384,26 @@ func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.No
 }
 
 func (m *Model) fillContainer(s *Scope, n *ast.Container) {
-	for i := range n.Params {
-		m.declare(s, paramKind(&n.Params[i]), n.Params[i].Name, &n.Params[i], nil)
+	params, ports := n.Params, n.Ports
+	if n.WildcardPorts {
+		// "module m(.*);" has the extern declaration's (LRM 23.5).
+		if ext := m.comp.index().externs[n.Name]; ext != nil {
+			params, ports = ext.Params, ext.Ports
+		}
+	}
+	for i := range params {
+		m.declare(s, paramKind(&params[i]), params[i].Name, &params[i], nil)
 	}
 	var prev *ast.Port
-	for i := range n.Ports {
-		p := inheritedPort(&n.Ports[i], prev)
-		if sym := m.declare(s, SymPort, n.Ports[i].Name, &n.Ports[i], nil); sym != nil {
+	for i := range ports {
+		p := inheritedPort(&ports[i], prev)
+		prev = p
+		if ports[i].Explicit {
+			continue // ".a(x)" names the port outside only
+		}
+		if sym := m.declare(s, SymPort, ports[i].Name, &ports[i], nil); sym != nil {
 			sym.Port = p
 		}
-		prev = p
 	}
 	m.declareAll(s, n.Body)
 }
@@ -434,6 +444,10 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 	}
 	key := canonName(name)
 	if prev, dup := s.syms[key]; dup {
+		if _, ok := prev.Decl.(*ast.PortDecl); ok && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) {
+			prev.Redeclared = decl // "output x; reg x;"
+			return prev
+		}
 		if prev.Kind == SymPort && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) {
 			prev.Redeclared = decl
 			return prev
@@ -495,6 +509,9 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		if e, ok := n.Underlying.(*ast.Enum); ok {
 			m.declareEnum(s, e)
 		}
+	case *ast.PortDecl:
+		// One kept in a body declares something a port expression connects to.
+		m.declare(s, SymVariable, n.Name, n, nil)
 	case *ast.Variable:
 		kind := SymVariable
 		switch {
@@ -512,9 +529,9 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 	case *ast.Nettype:
 		m.declare(s, SymNettype, n.Name, n, nil)
 	case *ast.Function:
-		m.declareSubroutine(s, SymFunction, n, n.Name, n.Scope, n.Args, n.Decls, n.Stmts)
+		m.declareSubroutine(s, SymFunction, n, n.Name, n.Scope, n.Interface, n.Args, n.Decls, n.Stmts)
 	case *ast.Task:
-		m.declareSubroutine(s, SymTask, n, n.Name, n.Scope, n.Args, n.Decls, n.Stmts)
+		m.declareSubroutine(s, SymTask, n, n.Name, n.Scope, n.Interface, n.Args, n.Decls, n.Stmts)
 	case *ast.Constraint:
 		if n.Scope == "" && !n.Prototype {
 			m.declare(s, SymConstraint, n.Name, n, nil)
@@ -689,7 +706,7 @@ func (m *Model) declareArgs(s *Scope, args []ast.Arg) {
 // declareSubroutine opens a function or task scope. A definition qualified with
 // a class ("C::m") is not a member name of the enclosing scope; its scope nests
 // in the class once classes are known.
-func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, class string, args []ast.Arg, decls []ast.Decl, stmts []ast.Stmt) {
+func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, class, iface string, args []ast.Arg, decls []ast.Decl, stmts []ast.Stmt) {
 	child := m.newScope(ScopeSubroutine, name, s, n)
 	child.formals = inheritedArgs(args)
 	m.declareArgs(child, args)
@@ -700,6 +717,9 @@ func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, clas
 	if class != "" {
 		m.pending = append(m.pending, pendingMethod{child, class})
 		return
+	}
+	if iface != "" {
+		return // "p.name" is the interface's member, not one of this scope
 	}
 	// A prototype ("extern", DPI) names the member too; its body, if any, is
 	// declared elsewhere.

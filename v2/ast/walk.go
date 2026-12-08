@@ -116,9 +116,14 @@ func Walk(v Visitor, n Node) {
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)
 		walkExpr(v, n.DefaultExpr)
+		walkExpr(v, n.Ref)
 	case *PortDecl:
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)
+		walkExpr(v, n.DefaultExpr)
+	case *ExternContainer:
+		walkValues(v, n.Params)
+		walkValues(v, n.Ports)
 	case *Modport:
 		walkValues(v, n.Ports)
 	case *Arg:
@@ -146,6 +151,7 @@ func Walk(v Visitor, n Node) {
 		walkDims(v, n.InterfaceSelect)
 		walkDims(v, n.PackedDims)
 	case *Instantiation:
+		walkExprs(v, n.Delay)
 		walkValues(v, n.ParamOverrides)
 		walkValues(v, n.Instances)
 	case *Instance:

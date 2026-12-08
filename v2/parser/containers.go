@@ -164,6 +164,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	if tok.Kind == token.KindIdent {
 		return p.parseVariableOrInstantiation()
 	}
+	if tok.Kind == token.KindSystemIdent && tok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
+		return p.parseVariableOrInstantiation()
+	}
 	if tok.Kind == token.KindSystemIdent && elabTaskNames[tok.Text] {
 		return oneDecl(p.parseElabTask(), true)
 	}
@@ -258,6 +261,21 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// malformed "extern" followed by neither a qualifier nor function/
 		// task/constraint still consumes nothing, matching this function's
 		// "ok=false means the cursor didn't move" contract.
+		switch p.peekAt(1).Text {
+		case "module", "macromodule", "interface", "program", "primitive":
+			return oneDecl(p.parseExternContainer())
+		case "forkjoin":
+			if p.peekAt(2).Text != "task" {
+				return nil, false
+			}
+			p.advance() // "extern"
+			p.advance() // "forkjoin"
+			d, ok := p.parseTask(true)
+			if t, isTask := d.(*ast.Task); isTask {
+				t.ForkJoin = true
+			}
+			return oneDecl(d, ok)
+		}
 		lookahead := 1
 		for externMethodQualifierKeywords[p.peekAt(lookahead).Text] {
 			lookahead++
@@ -597,7 +615,14 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	}
 
 	c.Params = p.parseParamPortList()
-	c.Ports = p.parsePortList()
+	if p.peek().Kind == token.KindLParen && p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
+		p.advance()
+		p.advance()
+		p.advance()
+		c.WildcardPorts = true
+	} else {
+		c.Ports = p.parsePortList()
+	}
 	p.endHeader()
 
 	p.closing = c.Name
@@ -619,6 +644,19 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 // header's non-ANSI style entirely) is recorded as an error and dropped
 // the same way -- there is no declared port for it to attach to.
 func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.Decl {
+	// What the port expressions connect to is declared in the body under its
+	// own name, so those declarations stay.
+	referenced := map[string][]int{}
+	for i := range ports {
+		if ports[i].Ref != nil {
+			ast.Inspect(ports[i].Ref, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					referenced[id.Name] = append(referenced[id.Name], i)
+				}
+				return true
+			})
+		}
+	}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
@@ -628,14 +666,22 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 		}
 		matched := false
 		for i := range ports {
-			if ports[i].Name == pd.Name {
+			if ports[i].Name == pd.Name && !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
 				ports[i].Var = pd.Var
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
+				ports[i].Default = pd.Default
 				matched = true
 				break
 			}
+		}
+		if used := referenced[pd.Name]; !matched && len(used) > 0 {
+			for _, i := range used {
+				ports[i].Direction = pd.Direction
+			}
+			kept = append(kept, pd)
+			continue
 		}
 		if !matched {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
@@ -895,6 +941,12 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 			return
 		}
 		if tok.Kind == token.KindKeyword {
+			if keyword == "endgroup" && tok.Text == "function" {
+				// A cross body may declare functions (LRM 19.6.1.3).
+				p.advance()
+				p.skipToKeyword("endfunction", nil)
+				continue
+			}
 			if openers[tok.Text] {
 				// A construct of the same kind opening inside this one, so
 				// the next matching end keyword closes THAT, not this. Only
@@ -976,4 +1028,27 @@ func markPure(d ast.Decl, ok bool) (ast.Decl, bool) {
 		n.Pure = true
 	}
 	return d, ok
+}
+
+// parseExternContainer parses "extern module name [#(params)] [(ports)];" and
+// the interface, program and primitive forms (LRM 23.5), the cursor on
+// "extern".
+func (p *parser) parseExternContainer() (ast.Decl, bool) {
+	p.advance() // "extern"
+	n := &ast.ExternContainer{Kind: p.advance().Text}
+	if n.Kind == "macromodule" {
+		n.Kind = "module"
+	}
+	if t := p.peek().Text; t == "automatic" || t == "static" {
+		p.advance()
+	}
+	name, ok := p.expectIdent()
+	if !ok {
+		return nil, false
+	}
+	n.Name, n.Position = name.Text, namePosition(name)
+	n.Params = p.parseParamPortList()
+	n.Ports = p.parsePortList()
+	p.endHeader()
+	return n, true
 }

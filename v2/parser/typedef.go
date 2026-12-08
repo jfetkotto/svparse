@@ -20,6 +20,10 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 	if p.peek().Text == "class" {
 		p.advance() // optional in a forward declaration: "typedef class Foo;"
 		forwardKind = "class"
+	} else if p.peek().Text == "interface" && p.peekAt(1).Text == "class" {
+		p.advance()
+		p.advance()
+		forwardKind = "interface class"
 	}
 
 	if p.atAggregate() {

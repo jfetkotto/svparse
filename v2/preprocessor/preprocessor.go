@@ -91,9 +91,9 @@ type preprocessor struct {
 	including   map[string]bool // resolved paths currently on the active include stack -- see handleInclude
 	cond        []condFrame
 	resolver    IncludeResolver
-	nettype     Nettype           // the last `default_nettype, for emit
-	designDepth int               // open module/interface/... declarations, for `resetall
-	keywords    []map[string]bool // open `begin_keywords regions; nil = all SystemVerilog keywords
+	nettype     Nettype             // the last `default_nettype, for emit
+	designDepth int                 // open module/interface/... declarations, for `resetall
+	keywords    []func(string) bool // open `begin_keywords regions; nil = every keyword is reserved
 
 	out  []Token
 	errs []Error

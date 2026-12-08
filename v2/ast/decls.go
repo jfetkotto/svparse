@@ -173,6 +173,13 @@ type Port struct {
 	// Deprecated: use DefaultExpr.
 	Default     []preprocessor.Token
 	DefaultExpr Expr // parsed Default
+	// Ref is what a non-ANSI port expression connects to inside the module:
+	// ".a(x)", "{b, c}" or "d[3:0]" (LRM 23.2.2.1). It is nil for an ordinary
+	// port and for ".p()". A port that is not written ".name(...)" has no Name.
+	Ref Expr
+	// Explicit is set for ".name(...)": Name is only the name outside, and
+	// declares nothing in the module.
+	Explicit bool
 }
 
 // PortDecl is one non-ANSI port declaration (LRM 23.2.2.3): "direction
@@ -195,6 +202,10 @@ type PortDecl struct {
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
+	// Default is the initial value of "output reg q = 0;" (LRM 23.2.2.1). A
+	// declaration that completes a header port hands it to that Port.
+	Default     []preprocessor.Token
+	DefaultExpr Expr
 }
 
 // Modport is one interface modport declaration (LRM 25.5): "modport name
@@ -247,6 +258,11 @@ type Arg struct {
 // declared in the body, after the header's.
 type Function struct {
 	declBase
+	// Interface is the "p" of "function p.name", a subroutine defined outside
+	// the interface that declares it (LRM 25.7).
+	Interface string
+	// CName is the C name of a DPI import that gives one (LRM 35.4).
+	CName      string
 	Scope      string // class qualifier of an out-of-block definition, "C" in "C::m"; empty otherwise
 	Name       string
 	ReturnType Type
@@ -262,6 +278,12 @@ type Function struct {
 
 type Task struct {
 	declBase
+	ForkJoin bool // "extern forkjoin task" (LRM 25.7.3)
+	// Interface is the "p" of "task p.name", a subroutine defined outside
+	// the interface that declares it (LRM 25.7).
+	Interface string
+	// CName is the C name of a DPI import that gives one (LRM 35.4).
+	CName     string
 	Scope     string // class qualifier of an out-of-block definition; empty otherwise
 	Name      string
 	Args      []Arg

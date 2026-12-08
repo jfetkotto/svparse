@@ -17,6 +17,9 @@ const (
 // own sv.Declaration uses a Kind field rather than a type per kind.
 type Container struct {
 	declBase
+	// WildcardPorts is set for "module m(.*);": the parameters and ports are
+	// those of the extern declaration of the same name (LRM 23.5).
+	WildcardPorts bool
 	ContainerKind ContainerKind
 	Name          string
 	Params        []Parameter

@@ -28,6 +28,7 @@ var rawSpanSiblings = map[string]string{
 	"Parameter.Default":   "Parameter.DefaultExpr",
 	"EnumMember.Value":    "EnumMember.ValueExpr",
 	"Port.Default":        "Port.DefaultExpr",
+	"PortDecl.Default":    "PortDecl.DefaultExpr",
 	"Arg.Default":         "Arg.DefaultExpr",
 	"Class.ExtendsArgs":   "Class.ExtendsArgExprs",
 	"ParamOverride.Value": "ParamOverride.ValueExpr",
