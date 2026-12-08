@@ -582,19 +582,33 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 		b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not declared", t.InterfacePort)
 		return Invalid
 	}
+	// dims counts the array dimensions the selects must go through. Which
+	// element is chosen does not matter: they share their parameters.
 	var iface string
+	dims := 0
 	switch port.Kind {
 	case SymPort:
-		if vi, ok := Resolve(b.typeOfSymbol(port)).(*VirtualInterface); ok {
+		pt := Resolve(b.typeOfSymbol(port))
+		for a, ok := pt.(*UnpackedArray); ok; a, ok = pt.(*UnpackedArray) {
+			pt, dims = Resolve(a.Elem), dims+1
+		}
+		if vi, ok := pt.(*VirtualInterface); ok {
 			iface = vi.Interface
 		}
 	case SymInstance:
 		if def, ok := b.m.comp.Lookup(port.Target); ok && def.Kind == DefInterface {
 			iface = def.Name
 		}
+		if in, ok := port.Decl.(*ast.Instance); ok {
+			dims = len(in.UnpackedDims)
+		}
 	}
 	if iface == "" {
 		b.errorf(diag.CodeInvalidType, t.Pos(), "%q is not an interface port or instance", t.InterfacePort)
+		return Invalid
+	}
+	if len(t.InterfaceSelect) != dims {
+		b.errorf(diag.CodeInvalidType, t.Pos(), "%q has %d array dimensions, and %d are selected", t.InterfacePort, dims, len(t.InterfaceSelect))
 		return Invalid
 	}
 	def, ok := b.m.comp.Lookup(iface)

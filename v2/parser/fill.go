@@ -143,6 +143,7 @@ func fillExprs(root ast.Node) {
 			n.UnpackedDims = filledDims(n.UnpackedDims)
 		case *ast.Type:
 			n.PackedDims = filledDims(n.PackedDims)
+			n.InterfaceSelect = filledDims(n.InterfaceSelect)
 		case *ast.ParamOverride:
 			// An override value may be a type. Overrides built by the
 			// expression parser already carry theirs.

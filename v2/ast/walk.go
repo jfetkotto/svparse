@@ -143,6 +143,7 @@ func Walk(v Visitor, n Node) {
 		}
 		walkValues(v, n.QualifierOverrides)
 		walkValues(v, n.ParamOverrides)
+		walkDims(v, n.InterfaceSelect)
 		walkDims(v, n.PackedDims)
 	case *Instantiation:
 		walkValues(v, n.ParamOverrides)
