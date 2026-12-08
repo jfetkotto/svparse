@@ -344,12 +344,9 @@ func (it *interp) fail(at ast.Node, format string, args ...any) bool {
 // bound binds an expression in scope sc, once, as a self-determined operand or
 // as the right side of an assignment to target.
 func (it *interp) bound(sc *Scope, e ast.Expr, target Type) BoundExpr {
-	m := it.b.m
-	if m.boundExprs == nil {
-		m.boundExprs = map[boundKey]BoundExpr{}
-	}
+	tc := it.b.cache() // per instance: see typeCache.boundExprs
 	key := boundKey{e, target}
-	if be, ok := m.boundExprs[key]; ok {
+	if be, ok := tc.boundExprs[key]; ok {
 		return be
 	}
 	var be BoundExpr
@@ -360,7 +357,10 @@ func (it *interp) bound(sc *Scope, e ast.Expr, target Type) BoundExpr {
 			be = it.b.bindAssign(target, e)
 		}
 	})
-	m.boundExprs[key] = be
+	if tc.boundExprs == nil {
+		tc.boundExprs = map[boundKey]BoundExpr{}
+	}
+	tc.boundExprs[key] = be
 	return be
 }
 

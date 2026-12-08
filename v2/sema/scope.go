@@ -189,9 +189,8 @@ type Model struct {
 	// generate if or case: whether they exist depends on the parameters.
 	conditional map[*Scope]bool
 
-	// boundExprs and synthetic cache what the constant function interpreter
-	// binds, so loops bind their bodies once.
-	boundExprs   map[boundKey]BoundExpr
+	// synthetic and the maps after it cache what the constant function
+	// interpreter makes, so loops make it once.
 	synthetic    map[ast.Node]ast.Expr // the 1 of ++ and --, by statement
 	syntheticOps map[ast.Node]ast.Expr // "lhs op rhs" of a compound assignment, by statement
 	defaultPats  map[ast.Expr]ast.Expr // "'{default: v}" for a default that descends, by v
