@@ -33,14 +33,7 @@ func (m *Model) CheckNames() []diag.Diagnostic { return m.CheckNamesIn(nil) }
 // the answer for that file only. A name is still resolved against the whole
 // compilation; what is skipped is binding the expressions of the other files.
 func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
-	c := &nameChecker{m: m, implicit: map[*Scope]map[string]bool{}}
-	for _, f := range m.comp.files {
-		if files != nil && !files[f.Path] {
-			continue
-		}
-		us, _ := m.UnitScope(f.Path)
-		ast.Walk(&nameWalker{c: c, scope: us, collect: true}, f)
-	}
+	c := &nameChecker{m: m, implicit: map[*Scope]map[string]bool{}, declared: map[ast.Node]bool{}}
 	for _, f := range m.comp.files {
 		if files != nil && !files[f.Path] {
 			continue
@@ -54,10 +47,13 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 type nameChecker struct {
 	m   *Model
 	set diag.Set
-	// implicit holds, per design element, the names its connections and
-	// continuous assignments declare implicitly (LRM 6.10), which later
-	// expressions may use.
+	// implicit holds, per design element or generate block, the names its
+	// connections and continuous assignments have declared implicitly so far
+	// (LRM 6.10): expressions after them in that scope, and in the blocks
+	// within it, may use them.
 	implicit map[*Scope]map[string]bool
+	// declared holds the variable and net declarations walked so far.
+	declared map[ast.Node]bool
 	// ignore holds names that are in scope without a declaration the scope
 	// tables know: inside a randsequence, the productions, their arguments and
 	// the variables of its code blocks (LRM 18.17).
@@ -114,28 +110,75 @@ func element(s *Scope) *Scope {
 	return nil
 }
 
-// note records name as implicitly declared in s's design element, if nothing
-// declares it.
+// netScope is the scope an implicit net referred to in s belongs to: the
+// generate block, or else the design element (LRM 6.10).
+func netScope(s *Scope) *Scope {
+	for ; s != nil; s = s.Parent {
+		switch s.Kind {
+		case ScopeGenerate, ScopeModule, ScopeInterface, ScopeProgram:
+			return s
+		}
+	}
+	return nil
+}
+
+// isImplicit reports whether name is an implicit net visible in s.
+func (c *nameChecker) isImplicit(s *Scope, name string) bool {
+	for ; s != nil; s = s.Parent {
+		if c.implicit[s][name] {
+			return true
+		}
+	}
+	return false
+}
+
+// note records the use of a name that declares an implicit net if nothing has
+// declared it before (LRM 6.10).
 func (c *nameChecker) note(s *Scope, e ast.Expr) {
 	switch e := e.(type) {
 	case *ast.Ident:
-		if s == nil || s.Lookup(e.Name).Symbol != nil {
+		ns := netScope(s)
+		if ns == nil || c.isImplicit(s, e.Name) {
 			return
 		}
-		el := element(s)
-		if el == nil {
+		if sym := s.Lookup(e.Name).Symbol; sym != nil {
+			c.checkOrder(s, e, sym)
 			return
 		}
-		if c.implicit[el] == nil {
-			c.implicit[el] = map[string]bool{}
+		if c.implicit[ns] == nil {
+			c.implicit[ns] = map[string]bool{}
 		}
-		c.implicit[el][e.Name] = true
+		c.implicit[ns][e.Name] = true
 	case *ast.Paren:
 		c.note(s, e.X)
 	case *ast.Concat:
 		for _, el := range e.Elems {
 			c.note(s, el)
 		}
+	}
+}
+
+// checkOrder reports a connection, terminal or assignment target that names a
+// net or variable declared only after it. In the same scope that is an error:
+// the use has already declared an implicit net of the name. Declared later in a
+// scope around a generate block, it is a different net from the block's.
+func (c *nameChecker) checkOrder(s *Scope, id *ast.Ident, sym *Symbol) {
+	if _, ok := sym.Decl.(*ast.Variable); !ok || sym.Kind != SymVariable && sym.Kind != SymNet || c.declared[sym.Decl] || c.suppress > 0 {
+		return
+	}
+	d := diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: id.Pos(),
+		Message: fmt.Sprintf("%q is used before its declaration (LRM 6.10)", id.Name)}
+	ns, around := netScope(s), false
+	for sc := s; sc != nil; sc = sc.Parent {
+		if sc == sym.Scope {
+			if around {
+				d.Severity = diag.Warning
+				d.Message = fmt.Sprintf("%q is declared later, outside this generate block: here it is a different, implicit net (LRM 6.10)", id.Name)
+			}
+			c.set.Add(d)
+			return
+		}
+		around = around || sc == ns
 	}
 }
 
@@ -206,7 +249,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 		if d.Code != diag.CodeUndeclared {
 			continue
 		}
-		if id := identAt(e, d.Range); id != nil && (c.implicit[element(s)][id.Name] || c.ignore[id.Name]) {
+		if id := identAt(e, d.Range); id != nil && (c.isImplicit(s, id.Name) || c.ignore[id.Name]) {
 			continue
 		}
 		c.set.Add(d)
@@ -291,12 +334,11 @@ func identAt(e ast.Expr, pos ast.Position) *ast.Ident {
 	return found
 }
 
-// nameWalker walks the design. In collect mode it only gathers the implicit
-// net declarations; in the second pass it binds every expression.
+// nameWalker walks the design in source order, so that implicit nets exist only
+// from where they are declared.
 type nameWalker struct {
-	c       *nameChecker
-	scope   *Scope
-	collect bool
+	c     *nameChecker
+	scope *Scope
 	// opened is set on the walker openMethod walks a method with, so the
 	// method is not checked again.
 	opened bool
@@ -324,7 +366,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		if bs, ok := w.c.m.ScopeOf(n.Body); ok && n.Body != nil {
 			hs = bs
 		}
-		hw := &nameWalker{c: w.c, scope: hs, collect: w.collect}
+		hw := &nameWalker{c: w.c, scope: hs}
 		if n.Init != nil {
 			ast.Walk(hw, n.Init)
 		}
@@ -339,30 +381,23 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		return nil
 	case *ast.GateInstantiation:
-		if w.collect {
-			for i := range n.Instances {
-				for _, t := range n.Instances[i].Terminals {
-					w.c.note(w.scope, t)
-				}
+		for i := range n.Instances {
+			for _, t := range n.Instances[i].Terminals {
+				w.c.note(w.scope, t)
 			}
 		}
 		return nil
 	case *ast.ElabTask:
-		if !w.collect {
-			for _, a := range n.Args {
-				w.c.bind(w.scope, a)
-			}
+		for _, a := range n.Args {
+			w.c.bind(w.scope, a)
 		}
 		return nil
 	case *ast.ConstraintBlock, *ast.UDP,
 		*ast.Defparam, *ast.Bind, *ast.Let, *ast.Alias, *ast.Export:
 		return nil
 	case *ast.ContinuousAssign:
-		if w.collect {
-			for i := range n.Assigns {
-				w.c.note(w.scope, n.Assigns[i].LHS)
-			}
-			return nil
+		for i := range n.Assigns {
+			w.c.note(w.scope, n.Assigns[i].LHS)
 		}
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
@@ -376,10 +411,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		return nil
 	case *ast.PortConnection:
-		if w.collect {
-			w.c.noteOperands(w.scope, n.ConnExpr)
-			return nil
-		}
+		w.c.noteOperands(w.scope, n.ConnExpr)
 		if n.ConnExpr != nil {
 			if _, bare := n.ConnExpr.(*ast.Ident); !bare {
 				w.c.bind(w.scope, n.ConnExpr)
@@ -390,7 +422,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		// A class whose base cannot be found (a type parameter, a class in a
 		// library that is not part of the compilation) inherits members this
 		// check cannot see: say nothing about names inside it.
-		if cs, ok := w.c.m.ScopeOf(n); ok && !w.collect && w.c.m.hasOpenBase(cs) {
+		if cs, ok := w.c.m.ScopeOf(n); ok && w.c.m.hasOpenBase(cs) {
 			w.c.suppress++
 			for _, d := range n.Body {
 				ast.Walk(&nameWalker{c: w.c, scope: cs}, d)
@@ -399,24 +431,16 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			return nil
 		}
 	case *ast.Clocking:
-		if !w.collect {
-			w.c.clocking(w, n)
-		}
+		w.c.clocking(w, n)
 		return nil
 	case *ast.Covergroup:
-		if !w.collect {
-			w.c.covergroup(w, n)
-		}
+		w.c.covergroup(w, n)
 		return nil
 	case *ast.PropertyDecl:
-		if !w.collect {
-			w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
-		}
+		w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
 		return nil
 	case *ast.SequenceDecl:
-		if !w.collect {
-			w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
-		}
+		w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
 		return nil
 	case *ast.ValueRange, *ast.Streaming, *ast.WithRange:
 		return w // the binder does not look inside these; their operands are ordinary expressions
@@ -426,48 +450,35 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		// operands, which are ordinary expressions.
 		return w
 	case *ast.Constraint:
-		if !w.collect {
-			w.c.constraint(w, n)
-		}
+		w.c.constraint(w, n)
 		return nil
 	case *ast.ConstraintForeach:
-		if !w.collect {
-			w.c.constraintForeach(w, n)
-		}
+		w.c.constraintForeach(w, n)
 		return nil
 	case *ast.RandSequence:
-		if !w.collect {
-			w.c.randSequence(w, n)
-		}
+		w.c.randSequence(w, n)
 		return nil
 	case *ast.Parameter:
-		if !w.collect && !n.IsSpecparam {
+		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
 			w.c.noHierarchy(w.scope, n.DefaultExpr)
 		}
 		return w
 	case *ast.Typedef:
-		if !w.collect {
-			w.c.typedef(w.scope, n)
-		}
+		w.c.typedef(w.scope, n)
 		return w
 	case *ast.ParamOverride:
-		if !w.collect {
-			w.c.noHierarchy(w.scope, n.ValueExpr)
-		}
+		w.c.noHierarchy(w.scope, n.ValueExpr)
 		return w
 	case *ast.Variable:
-		if !w.collect {
-			if n.TypeRefWithoutVar {
-				w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
-			}
-			w.c.typeName(w.scope, &n.Type)
+		w.c.declared[n] = true
+		if n.TypeRefWithoutVar {
+			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
 		}
+		w.c.typeName(w.scope, &n.Type)
 		return w
 	case *ast.EventTerm:
-		if !w.collect {
-			w.c.edgeTerm(w.scope, n)
-		}
+		w.c.edgeTerm(w.scope, n)
 		return nil
 	case *ast.PatternBind, *ast.PatternWild:
 		return nil // declares a name, or matches anything
@@ -484,7 +495,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		ast.Walk(w, n.Pattern)
 		inner := w
 		if s, ok := w.c.m.ScopeOf(n); ok {
-			inner = &nameWalker{c: w.c, scope: s, collect: w.collect}
+			inner = &nameWalker{c: w.c, scope: s}
 		}
 		if n.Guard != nil {
 			ast.Walk(inner, n.Guard)
@@ -503,7 +514,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			for _, p := range n.Exprs {
 				ast.Walk(w, p)
 			}
-			inner := &nameWalker{c: w.c, scope: s, collect: w.collect}
+			inner := &nameWalker{c: w.c, scope: s}
 			if n.Guard != nil {
 				ast.Walk(inner, n.Guard)
 			}
@@ -513,13 +524,11 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			return nil
 		}
 	case ast.Expr:
-		if !w.collect {
-			w.c.bind(w.scope, n)
-		}
+		w.c.bind(w.scope, n)
 		return nil
 	}
 	if s, ok := w.c.m.ScopeOf(n); ok {
-		return &nameWalker{c: w.c, scope: s, collect: w.collect}
+		return &nameWalker{c: w.c, scope: s}
 	}
 	return w
 }
@@ -598,7 +607,7 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 // which may be inherited. It returns nil for any other method, which the
 // caller walks as usual.
 func (w *nameWalker) openMethod(n ast.Node, class string) ast.Visitor {
-	if class == "" || w.collect || w.opened {
+	if class == "" || w.opened {
 		return nil
 	}
 	csym := w.c.m.classOf(w.scope.Lookup(class).Symbol, 0)

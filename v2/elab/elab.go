@@ -301,6 +301,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		e.checkAssignments(d)
 	}
 	e.checkUpward(d)
+	scopeImplicitNets(d)
 	d.Count = e.count
 	return d, e.set.Sorted()
 }

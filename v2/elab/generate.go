@@ -275,6 +275,7 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 	for _, dp := range forwardedFor(n, base) {
 		node.defparams = append(node.defparams, dp)
 	}
+	e.implicitNets(node, bs, blk.Body)
 	e.items(node, bs, blk.Body)
 }
 
