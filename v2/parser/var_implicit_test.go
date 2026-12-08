@@ -18,6 +18,8 @@ func TestVarWithImplicitType(t *testing.T) {
   var pkg::t g;
   var my_t [1:0] h;
   var static i;
+  var signed m;
+  var unsigned n = 1'b0;
   initial begin var j; var k = 1'b1; end
 endmodule
 class c; var l; endclass`)
@@ -31,7 +33,7 @@ class c; var l; endclass`)
 		}
 		return true
 	})
-	want := map[string]string{"a": "", "b": "", "c": "", "d": "", "e": "", "f": "my_t", "g": "t", "h": "my_t", "i": "", "j": "", "k": "", "l": ""}
+	want := map[string]string{"a": "", "b": "", "c": "", "d": "", "e": "", "f": "my_t", "g": "t", "h": "my_t", "i": "", "j": "", "k": "", "l": "", "m": "", "n": ""}
 	for name, typ := range want {
 		if got, ok := types[name]; !ok || got != typ {
 			t.Errorf("%s: declared %v, type %q, want %q", name, ok, got, typ)

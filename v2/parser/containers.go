@@ -497,6 +497,10 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// data_type_or_implicit), so the name after it is the declared name,
 	// not a type, unless a second name follows ("var my_t x;").
 	implicit := quals["var"] && p.peek().Kind == token.KindIdent && !p.looksLikeTypedDeclaration()
+	// "var signed b;": likewise, with only the signing written.
+	if s := p.peek().Text; quals["var"] && (s == "signed" || s == "unsigned") && p.peekAt(1).Kind == token.KindIdent {
+		implicit = true
+	}
 	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
 	if !quals["var"] {
 		markNoVar(decls)
