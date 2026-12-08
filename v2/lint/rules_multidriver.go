@@ -1,6 +1,9 @@
 package lint
 
 import (
+	"cmp"
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/elab"
@@ -77,18 +80,23 @@ func checkMultipleDrivers(c *Context) {
 	type pair struct{ a, b ast.Position }
 	seen := map[pair]bool{}
 	for _, key := range order {
-		ds := drivers[key]
-		for i := range ds {
-			for j := i + 1; j < len(ds); j++ {
-				a, b := ds[i], ds[j]
-				if a.proc == b.proc || !(a.strong || b.strong) || !overlaps(a.region, b.region) {
+		// One statement may write through many generate iterations, so it is the
+		// statements that are paired, not their writes.
+		groups := byStatement(drivers[key])
+		for i := range groups {
+			if c.Cancelled() {
+				return
+			}
+			for j := i + 1; j < len(groups); j++ {
+				a, b := groups[i][0], groups[j][0]
+				if a.proc == b.proc || !(a.strong || b.strong) {
 					continue
 				}
 				late, early := b, a
 				if !before(a.at, b.at) {
 					late, early = a, b
 				}
-				if seen[pair{early.at, late.at}] {
+				if seen[pair{early.at, late.at}] || !meet(c, groups[i], groups[j], 0) {
 					continue
 				}
 				seen[pair{early.at, late.at}] = true
@@ -97,6 +105,113 @@ func checkMultipleDrivers(c *Context) {
 			}
 		}
 	}
+}
+
+// byStatement groups the writes of a variable by the assignment target that
+// makes them, in the order first seen.
+func byStatement(ds []driver) [][]driver {
+	type statement struct {
+		proc ast.Node
+		at   ast.Position
+	}
+	index := map[statement]int{}
+	var groups [][]driver
+	for _, d := range ds {
+		k := statement{d.proc, d.at}
+		i, ok := index[k]
+		if !ok {
+			i = len(groups)
+			index[k] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], d)
+	}
+	return groups
+}
+
+// meet reports whether any region of a overlaps any of b, given that all of
+// them agree above depth. Comparing each with each is quadratic in the number
+// of iterations, so the two are first divided by the select at depth.
+func meet(c *Context, a, b []driver, depth int) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	if len(a) <= 64/len(b) {
+		return anyOverlap(c, a, b)
+	}
+	type sides struct{ a, b []driver }
+	type entry struct {
+		d     driver
+		fromB bool
+	}
+	fields := map[string]*sides{}
+	var ranges []entry
+	for side, ds := range [2][]driver{a, b} {
+		for _, d := range ds {
+			if len(d.region) == depth {
+				return true // it covers whatever the other side writes
+			}
+			if name := d.region[depth].field; name == "" {
+				ranges = append(ranges, entry{d, side == 1})
+			} else {
+				f := fields[name]
+				if f == nil {
+					f = &sides{}
+					fields[name] = f
+				}
+				if side == 1 {
+					f.b = append(f.b, d)
+				} else {
+					f.a = append(f.a, d)
+				}
+			}
+		}
+	}
+	for _, f := range fields {
+		if meet(c, f.a, f.b, depth+1) {
+			return true
+		}
+	}
+	slices.SortFunc(ranges, func(x, y entry) int { return cmp.Compare(x.d.region[depth].lo, y.d.region[depth].lo) })
+	// Each run of ranges that touch one another is separate from the rest.
+	for start := 0; start < len(ranges) && !c.Cancelled(); {
+		first := ranges[start].d.region[depth]
+		top, same, end := first.hi, true, start
+		var run sides
+		for ; end < len(ranges) && ranges[end].d.region[depth].lo <= top; end++ {
+			r := ranges[end].d.region[depth]
+			top, same = max(top, r.hi), same && r.lo == first.lo && r.hi == first.hi
+			if ranges[end].fromB {
+				run.b = append(run.b, ranges[end].d)
+			} else {
+				run.a = append(run.a, ranges[end].d)
+			}
+		}
+		// A reversed range touches nothing, not even the next like it.
+		start = max(end, start+1)
+		switch {
+		case same && meet(c, run.a, run.b, depth+1):
+			return true
+		case !same && anyOverlap(c, run.a, run.b):
+			return true
+		}
+	}
+	return false
+}
+
+// anyOverlap is meet by comparing each region of a with each of b.
+func anyOverlap(c *Context, a, b []driver) bool {
+	for _, x := range a {
+		if c.Cancelled() {
+			return false
+		}
+		for _, y := range b {
+			if overlaps(x.region, y.region) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func before(a, b ast.Position) bool {
