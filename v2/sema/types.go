@@ -124,7 +124,31 @@ func Vector(b Base, signed bool, r Range) Type {
 	if !b.vector() || r.Size() > maxElems || r.Size() < 1 {
 		return Invalid
 	}
+	if r.Right == 0 && r.Left >= 0 && r.Left < len(vectors) {
+		return &vectors[r.Left][b-BaseBit][boolIndex(signed)]
+	}
 	return &Integral{Base: b, Signed: signed, HasRange: true, Range: r}
+}
+
+// vectors are the "[N:0]" types of up to 128 bits, made once: every operator
+// of an expression has a type, and allocating each was a large part of
+// elaborating a big design. A Type is never changed once made.
+var vectors = func() (v [128][3][2]Integral) {
+	for left := range v {
+		for i, base := range []Base{BaseBit, BaseLogic, BaseReg} {
+			for j, signed := range []bool{false, true} {
+				v[left][i][j] = Integral{Base: base, Signed: signed, HasRange: true, Range: Range{Left: left}}
+			}
+		}
+	}
+	return v
+}()
+
+func boolIndex(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Width is the number of bits.

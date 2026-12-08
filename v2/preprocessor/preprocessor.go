@@ -222,6 +222,7 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	}
 	p.including[path] = true
 	p.pushFile(path, text)
+	p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
 	p.run()
 	p.reportUnterminatedConditionals()
 	macros := opts.Macros
