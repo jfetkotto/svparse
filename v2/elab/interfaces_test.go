@@ -108,13 +108,13 @@ func TestInterfacePortArrayErrors(t *testing.T) {
 		{"slice out of range", "pair u (.p(grid[5]));", diag.CodeInterfacePortMismatch, "index 5 is outside grid[1:0]"},
 		{"wrong interface", "many u (.b(others));", diag.CodeInterfacePortMismatch, `expects interface "bus_if", not "other_if"`},
 		{"not an interface", "logic [3:0] w; many u (.b(w));", diag.CodeInterfacePortMismatch, `"w" is not an array of interface instances`},
-		{"modport on array", "many u (.b(bus.mi));", diag.CodeInterfacePortMismatch, "a modport cannot be selected"},
+		{"no such modport on array", "any_modport u (.b(bus.nope));", diag.CodeInterfacePortMismatch, `interface "bus_if" has no modport "nope"`},
 		{"port element out of range", "bad_use u (.b(bus));", diag.CodeInterfacePortMismatch, "index 7 is outside b[3:0]"},
 		{"no knock-on below", "relay u (.r(half));", diag.CodeInterfacePortMismatch, "but half is [2]"},
 		{"fine", "many u (.b(bus));", "", ""},
 	}
 	for _, c := range cases {
-		src := ifacePortArraySrc + "module bad_use (bus_if.mi b [3:0]); leaf l (.b(b[7])); endmodule\n" +
+		src := ifacePortArraySrc + "module any_modport (bus_if b [3:0]); endmodule\n" + "module bad_use (bus_if.mi b [3:0]); leaf l (.b(b[7])); endmodule\n" +
 			"module top; bus_if bus [3:0] (); bus_if half [1:0] (); bus_if grid [1:0][1:0] (); bus_if one (); other_if others [3:0] ();\n" +
 			"  many keep_m (.b(bus)); up4 keep_u (.b(bus)); pair keep_p (.p(grid[0])); sq keep_s (.q(grid)); relay keep_r (.r(bus));\n" +
 			"  " + c.conn + "\nendmodule"
@@ -241,6 +241,34 @@ endmodule`
 		}
 		if strings.Join(got, " ") != want {
 			t.Errorf("%s: got %q, want %q", inst, strings.Join(got, " "), want)
+		}
+	}
+}
+
+// A modport selected in the connection applies to every element of the array,
+// as it does to a single interface (LRM 25.5).
+func TestModportOnConnectedInterfaceArray(t *testing.T) {
+	d := mustElab(t, ifacePortArraySrc+`module open (bus_if b [3:0]); endmodule
+module down (bus_if b [3:0]); open u (.b(b.mi)); endmodule
+module top;
+  bus_if bus [3:0] ();
+  bus_if grid [1:0][1:0] ();
+  open u_whole (.b(bus.mi));
+  open u_none  (.b(bus));
+  many u_both  (.b(bus.mi));
+  pair u_row   (.p(grid[0].mi));
+  down u_down  (.b(bus));
+endmodule`, Options{Tops: []string{"top"}})
+	for _, c := range []struct{ path, port, modport, first string }{
+		{"top.u_whole", "b", "mi", "top.bus[3]"},
+		{"top.u_none", "b", "", "top.bus[3]"},
+		{"top.u_both", "b", "mi", "top.bus[3]"},
+		{"top.u_row", "p", "mi", "top.grid[0][1]"},
+		{"top.u_down.u", "b", "mi", "top.bus[3]"},
+	} {
+		b := portOf(d.Find(c.path), c.port)
+		if b.Failed || b.Modport != c.modport || len(b.Elements) == 0 || b.Elements[0].Interface.Path() != c.first {
+			t.Errorf("%s: failed %v, modport %q, elements %q", c.path, b.Failed, b.Modport, elementsOf(b))
 		}
 	}
 }
