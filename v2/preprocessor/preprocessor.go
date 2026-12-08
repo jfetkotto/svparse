@@ -38,6 +38,9 @@ type Token struct {
 	File        string
 	MacroName   string
 	InvokedFrom *Token
+	// Nettype is, on the keyword that opens a module, interface or program,
+	// the `default_nettype in force there (LRM 22.8).
+	Nettype Nettype
 }
 
 // Error is a non-fatal problem noticed while preprocessing (a malformed
@@ -88,6 +91,7 @@ type preprocessor struct {
 	including   map[string]bool // resolved paths currently on the active include stack -- see handleInclude
 	cond        []condFrame
 	resolver    IncludeResolver
+	nettype     Nettype           // the last `default_nettype, for emit
 	designDepth int               // open module/interface/... declarations, for `resetall
 	keywords    []map[string]bool // open `begin_keywords regions; nil = all SystemVerilog keywords
 
@@ -185,11 +189,13 @@ type Result struct {
 	Cleared bool
 }
 
-// Macros is a set of macro definitions carried from one file to the next. It
+// Macros is a set of macro definitions carried from one file to the next,
+// along with the `default_nettype in force, which carries as they do. It
 // is immutable, so one value may start several files, at once if need be, and
 // sets made one from another share what they have in common.
 type Macros struct {
-	root *macroTable
+	root    *macroTable
+	nettype Nettype
 }
 
 // PreprocessDetailed is PreprocessWithOptions that returns a Result, so it can
@@ -208,7 +214,7 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 		p.references, p.written = map[string]bool{}, map[string]bool{}
 	}
 	if opts.Macros != nil {
-		p.macros = opts.Macros.root
+		p.macros, p.nettype = opts.Macros.root, opts.Macros.nettype
 	} else {
 		p.seedInitialMacros(opts.InitialMacros)
 	}
@@ -217,8 +223,8 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	p.run()
 	p.reportUnterminatedConditionals()
 	macros := opts.Macros
-	if macros == nil || macros.root != p.macros {
-		macros = &Macros{root: p.macros}
+	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype {
+		macros = &Macros{root: p.macros, nettype: p.nettype}
 	}
 	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: macros,
 		References: slices.Sorted(maps.Keys(p.references)),
@@ -434,7 +440,9 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// `default_nettype wire`). Consistent with every
 				// conditional/macro-handled directive above, none of which
 				// produce output tokens of their own either.
-				p.checkDirective(tok, p.collectLogicalLine(src, tok.Line))
+				args := p.collectLogicalLine(src, tok.Line)
+				p.checkDirective(tok, args)
+				p.trackNettype(tok, args)
 				return
 			}
 			if v, ok := coverageConstants[tok.Text]; ok {

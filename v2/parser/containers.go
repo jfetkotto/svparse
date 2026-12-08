@@ -566,6 +566,7 @@ func (p *parser) skipEndLabel() {
 }
 
 func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.Decl, bool) {
+	nettype := p.peek().Nettype.String()
 	p.advance() // "module"/"macromodule"/"interface"/"program"
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance() // optional lifetime qualifier (LRM 23.2.1/24.3/26.2) -- consumed, not tracked, same treatment as a function/task's own lifetime qualifier
@@ -574,7 +575,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	if !ok {
 		return nil, false
 	}
-	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text}
+	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text, DefaultNettype: nettype}
 	c.Position = namePosition(nameTok)
 
 	// A "package_import_declaration" (LRM 26.3) may appear directly in a

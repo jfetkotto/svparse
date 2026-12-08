@@ -228,7 +228,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 
 	// A bare name that is declared nowhere is an implicit net (LRM 6.10).
 	if id, ok := b.Expr.(*ast.Ident); ok && sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
-		if e.opts.DefaultNettype == "none" {
+		if e.noImplicitNets(parent) {
 			e.errorf(diag.CodeUndeclared, id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
 			return
 		}
@@ -243,7 +243,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 
 	// So is an undeclared operand of a wider expression, "a | k" (LRM 6.10).
 	implicit := map[ast.Position]bool{}
-	if e.opts.DefaultNettype != "none" {
+	if !e.noImplicitNets(parent) {
 		for _, id := range sema.NetOperands(b.Expr) {
 			if sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
 				if !slices.ContainsFunc(parent.ImplicitNets, func(n ImplicitNet) bool { return n.Name == id.Name }) {
@@ -318,7 +318,7 @@ func (e *elaborator) implicitNets(n *Node, scope *sema.Scope, decls []ast.Decl) 
 				if !ok || scope.Lookup(id.Name).Symbol != nil {
 					continue
 				}
-				if e.opts.DefaultNettype == "none" {
+				if e.noImplicitNets(n) {
 					e.errorf(diag.CodeUndeclared, id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
 					continue
 				}
@@ -328,6 +328,21 @@ func (e *elaborator) implicitNets(n *Node, scope *sema.Scope, decls []ast.Decl) 
 			e.implicitNets(n, scope, d.Body)
 		}
 	}
+}
+
+// noImplicitNets reports whether an undeclared name in n is an error rather
+// than an implicit net: the `default_nettype where n's module was declared says,
+// and Options.DefaultNettype where there was none (LRM 22.8).
+func (e *elaborator) noImplicitNets(n *Node) bool {
+	for n != nil && n.Kind == KindBlock {
+		n = n.Parent
+	}
+	if n != nil && n.Def != nil {
+		if c, ok := n.Def.Decl.(*ast.Container); ok && c.DefaultNettype != "" {
+			return c.DefaultNettype == "none"
+		}
+	}
+	return e.opts.DefaultNettype == "none"
 }
 
 // unparen strips the parentheses around an expression.

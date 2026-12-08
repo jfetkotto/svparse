@@ -212,7 +212,7 @@ func (m *Macros) WithoutFile(file string) *Macros {
 	if root == m.root {
 		return m
 	}
-	return &Macros{root: root}
+	return &Macros{root: root, nettype: m.nettype}
 }
 
 // Update is the set m with each of names defined as it is in from, or not
@@ -227,10 +227,13 @@ func (m *Macros) Update(from *Macros, names []string) *Macros {
 			root = root.delete(name)
 		}
 	}
-	if m != nil && root == m.root {
+	if m == nil {
+		return &Macros{root: root}
+	}
+	if root == m.root {
 		return m
 	}
-	return &Macros{root: root}
+	return &Macros{root: root, nettype: m.nettype}
 }
 
 // Differ is Changed restricted to names: those of them that m and old do not
