@@ -742,6 +742,9 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 			return c, true
 		}
 	}
+	if ok && equalityOps[n.Op] && x.Kind == ConstArray && y.Kind == ConstArray {
+		return b.evalAggregateEquality(n, x, y)
+	}
 	if !ok || !b.operand(n.src, x, y) {
 		return Const{}, false
 	}
@@ -830,6 +833,63 @@ func (b *binder) evalLogic(n *BBinary, x, y Const) (Const, bool) {
 		return intConst(svint.Implies(a, c)), true
 	}
 	return intConst(svint.Equiv(a, c)), true
+}
+
+// evalAggregateEquality evaluates ==, !=, === or !== on two unpacked arrays
+// or unpacked structs: they are equal when every pair of elements is (LRM
+// 7.4.3, 11.2.2). With == and != an unknown element comparison makes the
+// result unknown unless another pair already differs.
+func (b *binder) evalAggregateEquality(n *BBinary, x, y Const) (Const, bool) {
+	op := "=="
+	if n.Op == "===" || n.Op == "!==" {
+		op = "==="
+	}
+	r, ok := b.aggregateEqual(n, op, Resolve(n.OperandType), x, y)
+	if !ok {
+		return Const{}, false
+	}
+	if n.Op == "!=" || n.Op == "!==" {
+		r = svint.Not(r)
+	}
+	return intConst(r), true
+}
+
+func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svint.Value, bool) {
+	if x.Kind != ConstArray || y.Kind != ConstArray {
+		leaf := &BBinary{exprInfo: n.exprInfo, Op: op, X: n.X, Y: n.Y, OperandType: t}
+		c, ok := b.evalRel(leaf, x, y)
+		return c.Int, ok
+	}
+	if len(x.Elems) != len(y.Elems) {
+		return svint.FromBool(false), true
+	}
+	elem := func(i int) Type {
+		switch t := t.(type) {
+		case *UnpackedArray:
+			return t.Elem
+		case *DynamicArray:
+			return t.Elem
+		case *Queue:
+			return t.Elem
+		case *Struct:
+			if i < len(t.Members) {
+				return t.Members[i].Type
+			}
+		}
+		return Invalid
+	}
+	r := svint.FromBool(true)
+	for i := range x.Elems {
+		e, ok := b.aggregateEqual(n, op, Resolve(elem(i)), x.Elems[i], y.Elems[i])
+		if !ok {
+			return svint.Value{}, false
+		}
+		r = svint.LogicalAnd(r, e)
+		if svint.Truth(r) == svint.Bit0 {
+			break
+		}
+	}
+	return r, true
 }
 
 func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {

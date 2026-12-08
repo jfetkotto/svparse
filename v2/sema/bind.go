@@ -827,7 +827,23 @@ func unify(a, b Type) Type {
 }
 
 func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
-	x, y := b.bindSelf(e.X), b.bindSelf(e.Y)
+	var x, y BoundExpr
+	switch {
+	case equalityOps[e.Op] && needsTarget(e.Y) && !needsTarget(e.X):
+		// "A !== '{1, 2}": the pattern has no type of its own and takes
+		// the other operand's, as in an assignment (LRM 10.9).
+		x = b.bindSelf(e.X)
+		if x != nil {
+			y = b.bindAssign(x.Type(), e.Y)
+		}
+	case equalityOps[e.Op] && needsTarget(e.X) && !needsTarget(e.Y):
+		y = b.bindSelf(e.Y)
+		if y != nil {
+			x = b.bindAssign(y.Type(), e.X)
+		}
+	default:
+		x, y = b.bindSelf(e.X), b.bindSelf(e.Y)
+	}
 	if x == nil || y == nil {
 		return bad(e)
 	}
@@ -846,6 +862,10 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		u := unify(xt, yt)
 		n.OperandType = u
 		four := IsFourState(xt) || IsFourState(yt)
+		if equalityOps[e.Op] {
+			// An aggregate with a four-state element can compare unknown.
+			four = four || holdsFourState(xt, 0) || holdsFourState(yt, 0)
+		}
 		if e.Op == "===" || e.Op == "!==" {
 			four = false
 		}
@@ -875,6 +895,36 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
 	}
 	return n
+}
+
+// equalityOps are the operators that compare two values for (in)equality,
+// whole aggregates included (LRM 7.4.3, 11.2.2).
+var equalityOps = map[string]bool{"==": true, "!=": true, "===": true, "!==": true}
+
+// holdsFourState reports whether an unpacked array or struct has a four-state
+// value somewhere in it.
+func holdsFourState(t Type, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray:
+		return holdsFourState(t.Elem, depth+1)
+	case *DynamicArray:
+		return holdsFourState(t.Elem, depth+1)
+	case *Queue:
+		return holdsFourState(t.Elem, depth+1)
+	case *Struct:
+		if !t.Packed {
+			for _, m := range t.Members {
+				if holdsFourState(m.Type, depth+1) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return IsFourState(t)
 }
 
 // comparableOperands reports whether two non-numeric operands can be compared
