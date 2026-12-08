@@ -183,6 +183,9 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 	default: // "enum"
 		e := &ast.Enum{}
 		if p.peek().Kind != token.KindLBrace {
+			if t := p.peek(); aggregateKeywords[t.Text] {
+				p.errorf(t, "%q cannot be the base type of an enum", t.Text)
+			}
 			e.BaseType = p.parseTypeBase()
 			e.BaseType.PackedDims = p.parseDims()
 		}
@@ -248,6 +251,9 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 		}
 		if added(p.peek()) {
 			break
+		}
+		if t := p.peek(); t.Kind == token.KindLBrack {
+			p.errorf(t, "a struct or union member needs a data type before its dimensions")
 		}
 		typ := p.parseDataType() // a member may itself be an anonymous struct/union/enum
 		groups, closed := p.splitDeclaratorsToSemi()

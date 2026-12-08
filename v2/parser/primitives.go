@@ -97,7 +97,11 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 	if p.peek().Kind != token.KindLParen {
 		p.errorf(p.peek(), "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
 	}
+	open := p.pos
 	u.Ports = p.parsePortList()
+	if p.pos >= 2 && p.pos > open && p.toks[p.pos-2].Kind == token.KindComma {
+		p.errorf(p.toks[p.pos-2], "empty entry in the primitive's ports")
+	}
 	p.expectHeaderSemi()
 	// A port of a primitive has no type to name (LRM 29.3).
 	for _, port := range u.Ports {
@@ -147,6 +151,12 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 		before := p.pos
 		decls, ok := p.parseDecl()
 		if ok {
+			for _, d := range decls {
+				if pd, isPort := d.(*ast.PortDecl); isPort && pd.Type.Name != "" && pd.Type.Name != "reg" {
+					p.errorf(tok, "expected ',' or ';' in the primitive's port declaration")
+					break
+				}
+			}
 			body = append(body, decls...)
 			continue
 		}

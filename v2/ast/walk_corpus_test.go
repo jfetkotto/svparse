@@ -458,7 +458,7 @@ module m;
     property pp; a; endproperty
   endclocking
   global clocking g @(posedge clk); endclocking
-  clocking @(negedge clk); endclocking
+  clocking cb3 @(negedge clk); endclocking
 endmodule
 config cfg;
   localparam P = 1;

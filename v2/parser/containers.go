@@ -557,6 +557,12 @@ func (p *parser) skipAttributeInstances() {
 		if p.peek().Kind == token.KindAttrClose {
 			if !attributeList(p.toks[from:p.pos]) {
 				p.errorf(open, "expected \"name [= value]\" in an attribute")
+			} else {
+				for _, part := range splitTop(p.toks[from:p.pos], token.KindComma) {
+					if len(part) > 2 {
+						parseSpan(part[2:], false, &p.suppressed) // reports a value that does not parse
+					}
+				}
 			}
 			p.advance() // "*)"
 		}
@@ -841,6 +847,19 @@ func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
 		end = len(toks)
 	}
 	if end < 2 || toks[end-1].Kind != token.KindIdent {
+		return preprocessor.Token{}, false
+	}
+	// Nothing follows the argument list, no ';' or '=' is loose in it, and a
+	// task has no type before its name.
+	if end < len(toks) {
+		if toks[len(toks)-1].Kind != token.KindRParen || end+1 < len(toks) && toks[end+1].Kind == token.KindAssign {
+			return preprocessor.Token{}, false
+		}
+		if slices.ContainsFunc(toks[end:], func(t preprocessor.Token) bool { return t.Kind == token.KindSemi }) {
+			return preprocessor.Token{}, false
+		}
+	}
+	if toks[0].Text == "task" && end != 2 && !(end == 3 && (toks[1].Text == "static" || toks[1].Text == "automatic")) && !slices.ContainsFunc(toks[1:end], func(t preprocessor.Token) bool { return t.Kind == token.KindColonColon }) {
 		return preprocessor.Token{}, false
 	}
 	return toks[end-1], true

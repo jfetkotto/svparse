@@ -236,6 +236,11 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 	if p.atMatches() {
 		return p.rawStatement(start)
 	}
+	// A value alone is no statement (LRM A.6.4). Assigned to, it is left to
+	// the check of what can be.
+	if isUnaryOp(tok.Kind) || tok.Kind == token.KindIntLiteral || tok.Kind == token.KindStringLiteral {
+		p.errorf(tok, "expected a statement, found %s", describeTok(tok))
+	}
 	p.expectSemi()
 	return finishStmt(p, start, &ast.ExprStmt{X: lhs})
 }

@@ -31,7 +31,7 @@ module m;
     property pp; a; endproperty
   endclocking
   global clocking g @(posedge clk); endclocking
-  clocking @(negedge clk); endclocking
+  clocking cb3 @(negedge clk); endclocking
 endmodule
 config cfg;
   localparam P = 1;
@@ -82,7 +82,7 @@ const miscDump = `(file "test.sv"
         (clocking-signal e)))
     (clocking g global
       (timing @(posedge clk)))
-    (clocking 
+    (clocking cb3
       (timing @(negedge clk))))
   (config cfg design=[lib.top other.top2]
     (localparam P = 1)

@@ -156,6 +156,9 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 	}
 	overrides := make([]ast.ParamOverride, 0, len(groups))
 	for _, g := range groups {
+		if len(g) == 0 {
+			p.errorf(p.toks[p.pos-1], "empty entry in the parameter overrides")
+		}
 		overrides = append(overrides, parseParamOverrideGroup(g))
 	}
 	return overrides

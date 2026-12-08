@@ -21,6 +21,8 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 		p.advance()
 		n.Name = tok.Text
 		n.Position = namePosition(tok)
+	} else if !isDefault && !isGlobal {
+		p.errorf(tok, "only a default clocking block may be unnamed") // LRM 14.3
 	}
 	sub := p.newSubParser(p.headerTokens())
 	if sub.peek().Kind == token.KindAt {
@@ -63,6 +65,11 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 			}
 		}
 		itemStart := p.pos
+		if isGlobal {
+			p.errorf(tok, "a global clocking block declares no items")
+		} else if tok.Kind == token.KindSemi {
+			p.errorf(tok, "expected a clocking item, found ';'")
+		}
 		if item, ok := p.parseClockingItem(); ok {
 			n.Items = append(n.Items, item)
 		}
