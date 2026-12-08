@@ -27,6 +27,12 @@ type typeCache struct {
 	busy     map[any]bool
 	// params holds parameter defaults bound with these types.
 	params map[*Symbol]*paramInfo
+	// boundExprs caches what the constant function interpreter binds, so
+	// loops bind their bodies once. It is kept with the types it was bound
+	// with, and not on the model: an instance's parameters can give a name in
+	// a function's body another type ("bit [N-1:0] p"). Made when first
+	// needed, as most instances call no function.
+	boundExprs map[boundKey]BoundExpr
 }
 
 func newTypeCache() *typeCache {
