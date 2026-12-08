@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -231,6 +232,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	if s == nil || e == nil {
 		return
 	}
+	c.hierarchyAsValue(s, e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
@@ -791,4 +793,44 @@ func (c *nameChecker) clocking(w *nameWalker, n *ast.Clocking) {
 			}
 		}
 	}
+}
+
+// hierarchyAsValue reports a module, or an instance of one, named where a value
+// is wanted. Such a name only leads to something in it (LRM 23.6), except to a
+// system task that takes a scope, "$dumpvars(0, top)".
+func (c *nameChecker) hierarchyAsValue(s *Scope, e ast.Expr) {
+	if c.suppress > 0 {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.MemberSelect:
+			return false // the way to something
+		case *ast.Call:
+			if id, ok := x.Func.(*ast.Ident); ok && strings.HasPrefix(id.Name, "$") {
+				return false
+			}
+			for _, a := range x.Args {
+				c.hierarchyAsValue(s, a)
+			}
+			return false
+		case *ast.Ident:
+			if c.isImplicit(s, x.Name) || c.ignore[x.Name] {
+				return true
+			}
+			res := s.Lookup(x.Name)
+			var def *Definition
+			switch {
+			case res.Symbol == nil && len(res.Ambiguous) == 0:
+				def, _ = c.m.comp.Lookup(x.Name)
+			case res.Symbol != nil && res.Symbol.Kind == SymInstance:
+				def, _ = c.m.comp.Lookup(res.Symbol.Target)
+			}
+			if def != nil && def.Kind == DefModule {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: x.Pos(),
+					Message: fmt.Sprintf("%q is a module or an instance of one, not a value (LRM 23.6)", x.Name)})
+			}
+		}
+		return true
+	})
 }

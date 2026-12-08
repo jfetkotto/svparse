@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"fmt"
+
 	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -149,7 +151,19 @@ func (p *parser) parseDataType() ast.Type {
 		p.parseClassTypeSuffix(&t)
 	}
 	t.PackedDims = p.parseDims()
+	if len(t.PackedDims) > 0 && unpackableTypes[t.Name] {
+		pos := t.Position
+		p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: fmt.Sprintf("%q takes no packed dimensions", t.Name)})
+	}
 	return t
+}
+
+// unpackableTypes are the built-in types that no packed dimension may follow:
+// the integer atom types have their width already, and the rest are not
+// vectors (LRM 6.11, 7.4.1).
+var unpackableTypes = map[string]bool{
+	"byte": true, "shortint": true, "int": true, "longint": true, "integer": true, "time": true,
+	"real": true, "shortreal": true, "realtime": true, "string": true, "chandle": true, "event": true,
 }
 
 // parseClassTypeSuffix parses the "#( ... )" that follows a user-defined
