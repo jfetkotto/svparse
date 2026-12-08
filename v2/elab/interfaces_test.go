@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -270,5 +271,38 @@ endmodule`, Options{Tops: []string{"top"}})
 		if b.Failed || b.Modport != c.modport || len(b.Elements) == 0 || b.Elements[0].Interface.Path() != c.first {
 			t.Errorf("%s: failed %v, modport %q, elements %q", c.path, b.Failed, b.Modport, elementsOf(b))
 		}
+	}
+}
+
+// Where both the port and its connection name a modport, they must be the
+// same one (LRM 25.5). The port stays bound, with the one it declares.
+func TestConflictingModports(t *testing.T) {
+	const src = `interface bus_if; logic v; modport mi (input v); modport mo (output v); endinterface
+module one (bus_if.mi p); endmodule
+module many (bus_if.mi p [1:0]); endmodule
+module generic_one (interface.mi p); endmodule
+module top;
+  bus_if x ();
+  bus_if arr [1:0] ();
+  %s
+endmodule`
+	for _, conn := range []string{"one u (.p(x.mo));", "many u (.p(arr.mo));", "generic_one u (.p(x.mo));", "one u (.p(arr[1].mo));"} {
+		d, ds := elaborate(t, fmt.Sprintf(src, conn), Options{Tops: []string{"top"}})
+		if len(ds) != 1 || ds[0].Code != diag.CodeInterfacePortMismatch || !strings.Contains(ds[0].Message, `declared with modport "mi", but is connected with "mo"`) {
+			t.Errorf("%s: %v", conn, ds)
+			continue
+		}
+		b := portOf(d.Find("top.u"), "p")
+		if b.Failed || b.Modport != "mi" || b.Interface == nil && len(b.Elements) != 2 {
+			t.Errorf("%s: failed %v, modport %q", conn, b.Failed, b.Modport)
+		}
+	}
+	for _, conn := range []string{"one u (.p(x.mi));", "many u (.p(arr.mi));", "one u (.p(x));"} {
+		mustElab(t, fmt.Sprintf(src, conn), Options{Tops: []string{"top"}})
+	}
+	// A modport that does not exist is that error alone.
+	_, ds := elaborate(t, fmt.Sprintf(src, "one u (.p(x.nope));"), Options{Tops: []string{"top"}})
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, `has no modport "nope"`) {
+		t.Errorf("no such modport: %v", ds)
 	}
 }

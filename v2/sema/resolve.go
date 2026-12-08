@@ -188,7 +188,7 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	case "wire", "uwire", "tri", "triand", "trior", "tri0", "tri1", "wand", "wor", "trireg", "supply0", "supply1", "interconnect":
 		return b.integral(BaseLogic, t)
 	case "interface":
-		return &VirtualInterface{} // a generic interface port: any interface
+		return &VirtualInterface{Modport: t.Modport} // a generic interface port: any interface
 	case "genvar":
 		return typeInt
 	case "real":
