@@ -64,7 +64,7 @@ func (e *elaborator) unresolvedPorts(n *Node, sc *sema.Scope, in *ast.Instance) 
 		}
 		if id, ok := b.Expr.(*ast.Ident); ok && sc.Lookup(id.Name).Symbol == nil &&
 			e.siblingInterface(n, id.Name) == nil && findInterfaceArray(n, id.Name) == nil {
-			if e.opts.DefaultNettype == "none" {
+			if e.noImplicitNets(n) {
 				e.errorf(diag.CodeUndeclared, id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
 			} else {
 				n.ImplicitNets = append(n.ImplicitNets, ImplicitNet{Name: id.Name, At: id.Pos(), Width: 1})

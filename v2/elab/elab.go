@@ -34,9 +34,9 @@ type Options struct {
 	MaxSteps int
 	// DefaultNettype is the type of an implicitly declared net (LRM 6.10):
 	// "wire" (the default) or "none", which makes an undeclared name in a port
-	// connection or on the left of a continuous assignment an error. The
-	// preprocessor does not carry `default_nettype through, so one setting
-	// covers the whole design.
+	// connection or on the left of a continuous assignment an error. It
+	// applies to modules with no `default_nettype directive in force where
+	// they are declared (ast.Container.DefaultNettype).
 	DefaultNettype string
 	// KeepUnresolved keeps an instance of a module that is defined nowhere as
 	// a KindUnresolved node (a black box) instead of dropping it. The

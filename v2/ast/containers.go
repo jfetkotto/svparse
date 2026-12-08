@@ -22,6 +22,9 @@ type Container struct {
 	Params        []Parameter
 	Ports         []Port
 	Body          []Decl
+	// DefaultNettype is the `default_nettype in force where the declaration
+	// begins (LRM 22.8), "none" or a net type, or "" if there was none.
+	DefaultNettype string
 }
 
 // Class is a class declaration. Extends/ExtendsArgs describe an "extends

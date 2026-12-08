@@ -85,6 +85,12 @@ func (p *preprocessor) emit(tok Token) {
 			tok.Kind = token.KindIdent
 		}
 	}
+	if tok.Kind == token.KindKeyword {
+		switch tok.Text {
+		case "module", "macromodule", "interface", "program":
+			tok.Nettype = p.nettype
+		}
+	}
 	p.trackDesignElement(tok)
 	p.out = append(p.out, tok)
 }
