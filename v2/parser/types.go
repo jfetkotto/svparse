@@ -65,6 +65,10 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	}
 	savePos, saveErrs := p.pos, len(p.errs)
 	p.advance() // the net-type keyword
+	if next := p.peek(); netTypeKeywords[next.Text] {
+		p.errorf(next, "%q is a net type, not a data type", next.Text)
+		saveErrs++ // stands, whatever the probe goes on to find
+	}
 
 	t := p.parseDataType()
 	if t.Name != "" && !nonTypeNameQualifiers[t.Name] {
@@ -105,6 +109,9 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	}
 	// A keyword cannot be the net's name, so it is its data type.
 	if next.Kind == token.KindKeyword {
+		if netTypeKeywords[next.Text] {
+			p.errorf(next, "%q is a net type, not a data type", next.Text)
+		}
 		p.advance()
 		return true
 	}

@@ -58,6 +58,10 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m #(parameter type T ; = logic) (); endmodule", false},
 		{"module m; initial f(.a(1), .b()); endmodule", true},
 		{"module m; initial f(.a); endmodule", false},
+		{"module m; wire logic a; wor [1:0] b; endmodule", true},
+		{"module m; wire wire x; endmodule", false},
+		{"module m; wor wor v; endmodule", false},
+		{"module m(input wire wire x); endmodule", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {
