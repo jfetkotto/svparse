@@ -785,6 +785,13 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 		}
 		return b.varType(&p.Type, p.UnpackedDims)
 	}
+	// An override is the final value, so the type is its type, not the
+	// default's: "parameter N = '0" given 5 is an int.
+	if b.env != nil && len(p.UnpackedDims) == 0 {
+		if t, ok := b.env.Types[sym]; ok {
+			return t
+		}
+	}
 	if p.DefaultExpr == nil {
 		return typeInteger
 	}

@@ -211,6 +211,10 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 			c, ds = e.model.EvalAssign(ov.scope, t, ov.expr, ov.env)
 		} else {
 			c, ds = e.model.Eval(ov.scope, ov.expr, ov.env)
+			// An untyped parameter takes the override's type too.
+			if be, _ := e.model.BindIn(ov.scope, ov.expr, ov.env); be != nil && !sema.IsInvalid(be.Type()) {
+				typeOverrides[sym] = be.Type()
+			}
 		}
 		e.addAll(ds)
 		if len(ds) == 0 && !c.Invalid() {
@@ -223,7 +227,18 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 		}
 	}
 
-	n.Env = e.newEnv(params, nil, nil)
+	// The types of untyped parameters' overrides are wanted from the start;
+	// type parameters join them in evalParams, in declaration order.
+	var valueTypes map[*sema.Symbol]sema.Type
+	for sym, t := range typeOverrides {
+		if sym.Kind != sema.SymTypeParam {
+			if valueTypes == nil {
+				valueTypes = map[*sema.Symbol]sema.Type{}
+			}
+			valueTypes[sym] = t
+		}
+	}
+	n.Env = e.newEnv(params, nil, valueTypes)
 	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
 		n.Env.Vars = copyVars(n.Parent.Env)
