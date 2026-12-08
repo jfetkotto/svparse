@@ -286,14 +286,9 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		fail("port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
 		return
 	}
-	if modport == "" {
-		modport = want.Modport
-	}
-	if modport != "" {
-		if sym, ok := ifc.Scope.Own(modport); !ok || sym.Kind != sema.SymModport {
-			fail("interface %q has no modport %q", ifc.Def.Name, modport)
-			return
-		}
+	modport, ok = e.modportOf(inst, b, ifc, want, modport, fail)
+	if !ok {
+		return
 	}
 	b.Interface, b.Modport = ifc, modport
 	b.Expr = nil
@@ -367,9 +362,6 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	if !ok {
 		fail("interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return
-	}
-	if modport == "" {
-		modport = want.Modport // "bus.mo" selects it for every element, as the port's own does
 	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
 	if !ok {
@@ -446,15 +438,40 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 			fail("port %q expects interface %q, not %q", b.Name, want.Interface, first.Def.Name)
 			return
 		}
-		if modport != "" {
-			if sym, ok := first.Scope.Own(modport); !ok || sym.Kind != sema.SymModport {
-				fail("interface %q has no modport %q", first.Def.Name, modport)
-				return
-			}
+		modport, ok = e.modportOf(inst, b, first, want, modport, fail)
+		if !ok {
+			return
 		}
 	}
 	b.Elements, b.Modport = elems, modport
 	b.Expr = nil
+}
+
+// modportOf is the modport an interface port is bound with: the one selected
+// in the connection, which applies to every element of an array, or else the
+// port's own. It reports a modport the interface lacks, which leaves the port
+// unbound, and one that differs from the port's (LRM 25.5: where both are
+// given they shall be identical). After the second the port is still bound,
+// with the modport it declares, so that what is below it is still seen with
+// the interface that is there.
+func (e *elaborator) modportOf(inst *Node, b *PortBinding, ifc *Node, want *sema.VirtualInterface, connected string, fail func(string, ...any)) (string, bool) {
+	for _, name := range []string{connected, want.Modport} {
+		if name == "" {
+			continue
+		}
+		if sym, ok := ifc.Scope.Own(name); !ok || sym.Kind != sema.SymModport {
+			fail("interface %q has no modport %q", ifc.Def.Name, name)
+			return "", false
+		}
+	}
+	switch {
+	case connected == "":
+		return want.Modport, true
+	case want.Modport != "" && connected != want.Modport:
+		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), "port %q of %q is declared with modport %q, but is connected with %q", b.Name, inst.Def.Name, want.Modport, connected)
+		return want.Modport, true
+	}
+	return connected, true
 }
 
 // sliceIndices evaluates the bounds of a slice "[l:r]" of an interface array
