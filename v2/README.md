@@ -203,12 +203,6 @@ into by the name check.
 
 ## Known differences from the LRM
 
-Accepted on purpose, though the grammar does not allow it:
-
-- A unary operator applied to another with no parentheses, `!!a` (LRM A.8.3
-  wants `!(!a)`), and the same in an `` `ifdef`` expression. It is common in
-  real code.
-
 Not yet reported:
 
 - A dimension that is not constant is found from the names in it: a variable, a

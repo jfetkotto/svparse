@@ -342,6 +342,15 @@ func (p *parser) parseUnary() ast.Expr {
 	}
 	defer p.leaveExpr()
 	p.advance()
+	if isUnaryOp(tok.Kind) {
+		// The operand of a unary operator is a primary (LRM A.8.3), so another
+		// operator needs parentheses: "!(!a)", not "!!a". It is read all the
+		// same, so the tree is what was meant.
+		p.skipAttributeInstances()
+		if next := p.peek(); isUnaryOp(next.Kind) || next.Kind == token.KindInc || next.Kind == token.KindDec {
+			p.errorf(next, "%q after %q needs parentheses", next.Text, tok.Text)
+		}
+	}
 	x := p.parseUnary()
 	if isUnaryOp(tok.Kind) {
 		return finish(p, start, &ast.Unary{Op: tok.Text, X: x})

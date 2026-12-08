@@ -68,6 +68,12 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"class a; rand int x; protected static int y; endclass", true},
 		{"class a; rand rand int x; endclass", false},
 		{"class a; virtual virtual function int f(); return 1; endfunction endclass", false},
+		{"module m; initial j = !(!a) + -i++ - (-1) + ! (* x *) (a); endmodule", true},
+		{"module m; initial j = !!a; endmodule", false},
+		{"module m; initial j = - -a; endmodule", false},
+		{"module m; initial j = !&a; endmodule", false},
+		{"module m; initial j = !++i; endmodule", false},
+		{"module m; initial j = ! (* x *) !a; endmodule", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {
