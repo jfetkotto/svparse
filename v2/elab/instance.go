@@ -341,6 +341,9 @@ func forwardedFor(n *Node, child string) []defparam {
 // instantiate elaborates the instances of one instantiation statement.
 func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiation) {
 	def, ok := e.comp.Lookup(inst.ModuleType)
+	if !ok && e.comp.IsChecker(inst.ModuleType) {
+		return
+	}
 	if !ok {
 		e.errorf(diag.CodeUnknownModule, inst.Pos(), "module, interface or program %q is not defined", inst.ModuleType)
 		if e.opts.KeepUnresolved {

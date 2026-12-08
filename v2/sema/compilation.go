@@ -91,6 +91,7 @@ type index struct {
 	unitOf       map[string]*Unit
 	instantiated map[string]bool
 	externs      map[string]*ast.ExternContainer // by name, the first wins
+	checkers     map[string]bool
 	diags        []diag.Diagnostic
 }
 
@@ -148,6 +149,10 @@ func (c *Compilation) Package(name string) (*Definition, bool) {
 	return d, ok
 }
 
+// IsChecker reports whether name is declared as a checker anywhere. Checkers
+// are not definitions: nothing is elaborated inside one.
+func (c *Compilation) IsChecker(name string) bool { return c.index().checkers[name] }
+
 // Config finds a configuration by name.
 func (c *Compilation) Config(name string) (*Definition, bool) {
 	d, ok := c.index().configs[name]
@@ -200,6 +205,7 @@ func (c *Compilation) build() *index {
 		unitOf:       map[string]*Unit{},
 		instantiated: map[string]bool{},
 		externs:      map[string]*ast.ExternContainer{},
+		checkers:     map[string]bool{},
 	}
 	var shared *Unit
 	if c.opts.SingleUnit {
@@ -231,8 +237,13 @@ func (c *Compilation) build() *index {
 			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if x, ok := n.(*ast.ExternContainer); ok && idx.externs[x.Name] == nil {
-				idx.externs[x.Name] = x
+			switch x := n.(type) {
+			case *ast.ExternContainer:
+				if idx.externs[x.Name] == nil {
+					idx.externs[x.Name] = x
+				}
+			case *ast.Checker:
+				idx.checkers[x.Name] = true
 			}
 			return true
 		})

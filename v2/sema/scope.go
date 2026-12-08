@@ -509,6 +509,13 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		if e, ok := n.Underlying.(*ast.Enum); ok {
 			m.declareEnum(s, e)
 		}
+	case *ast.Specify:
+		// specparams are names of the module (LRM 6.20.5).
+		for _, item := range n.Items {
+			if _, ok := item.(*ast.Parameter); ok {
+				m.declareAll(s, []ast.Decl{item})
+			}
+		}
 	case *ast.PortDecl:
 		// One kept in a body declares something a port expression connects to.
 		m.declare(s, SymVariable, n.Name, n, nil)

@@ -157,6 +157,11 @@ func fillExprs(root ast.Node) (errs []Error) {
 				n.ValueExpr = parseSpan(n.Value, true, &errs)
 			}
 		case *ast.PortConnection:
+			if len(n.Expr) > 1 && n.Expr[0].Kind == token.KindKeyword {
+				if t := n.Expr[0].Text; t == "posedge" || t == "negedge" || t == "edge" {
+					n.Edge, n.Expr = t, n.Expr[1:]
+				}
+			}
 			n.ConnExpr = parseSpan(n.Expr, false, &errs)
 		case *ast.Class:
 			n.ExtendsArgExprs = parseArgSpan(n.ExtendsArgs, &errs)

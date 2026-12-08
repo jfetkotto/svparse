@@ -181,20 +181,7 @@ func (p *parser) parseDelay3() []ast.Expr {
 	p.advance() // '('
 	var out []ast.Expr
 	for {
-		start := p.pos
-		e := p.parseExpr()
-		if p.peek().Kind == token.KindColon {
-			p.advance()
-			typ := p.parseExpr()
-			var max ast.Expr
-			if p.expectKind(token.KindColon, "':' in a min:typ:max delay") {
-				max = p.parseExpr()
-			} else {
-				max = p.emptyBad()
-			}
-			e = finish(p, start, &ast.MinTypMax{Min: e, Typ: typ, Max: max})
-		}
-		out = append(out, e)
+		out = append(out, p.parseMinTypMax())
 		if p.peek().Kind != token.KindComma {
 			break
 		}
@@ -202,6 +189,24 @@ func (p *parser) parseDelay3() []ast.Expr {
 	}
 	p.expectKind(token.KindRParen, "')' to close the delay")
 	return out
+}
+
+// parseMinTypMax parses an expression or "min : typ : max" (LRM 11.11).
+func (p *parser) parseMinTypMax() ast.Expr {
+	start := p.pos
+	e := p.parseExpr()
+	if p.peek().Kind != token.KindColon {
+		return e
+	}
+	p.advance()
+	typ := p.parseExpr()
+	var max ast.Expr
+	if p.expectKind(token.KindColon, "':' in a min:typ:max delay") {
+		max = p.parseExpr()
+	} else {
+		max = p.emptyBad()
+	}
+	return finish(p, start, &ast.MinTypMax{Min: e, Typ: typ, Max: max})
 }
 
 // parseNettype parses a user-defined net type declaration (LRM 6.6.7):

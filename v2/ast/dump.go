@@ -177,6 +177,28 @@ func describe(n Node) (head string, kids []Node) {
 		return "port" + direction(n.Direction) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), concat(typeKids(n.Type), ref)
 	case *PortDecl:
 		return "port-decl" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+	case *Checker:
+		return "checker " + n.Name, concat(values(n.Ports), decls(n.Body))
+	case *Specify:
+		return "specify", decls(n.Items)
+	case *PulseStyle:
+		return n.Keyword, exprNodes(n.Outputs...)
+	case *PathDecl:
+		op := "=>"
+		if n.Full {
+			op = "*>"
+		}
+		kids := exprNodes(n.Cond)
+		kids = append(kids, exprNodes(n.Inputs...)...)
+		kids = append(kids, exprNodes(n.Outputs...)...)
+		kids = append(kids, exprNodes(n.DataSource)...)
+		return "path " + n.Polarity + op + flag(n.IfNone, "ifnone") + flag(n.Cond != nil, "if") + attr("edge", n.Edge) + attr("data-polarity", n.DataPolarity) +
+				attr("inputs", strconv.Itoa(len(n.Inputs))) + attr("outputs", strconv.Itoa(len(n.Outputs))) + flag(n.DataSource != nil, "data") + attr("delays", strconv.Itoa(len(n.Delays))),
+			append(kids, exprNodes(n.Delays...)...)
+	case *TimingCheck:
+		return "timing-check " + n.Name, values(n.Args)
+	case *TimingArg:
+		return "arg" + attr("edge", n.Edge) + attr("descriptors", strings.Join(n.Descriptors, ",")), exprNodes(n.X, n.Cond)
 	case *ExternContainer:
 		return "extern " + n.Kind + " " + n.Name, concat(values(n.Params), values(n.Ports))
 	case *Modport:
@@ -364,7 +386,7 @@ func describe(n Node) (head string, kids []Node) {
 			return "connection ." + n.Name + " implicit", nil
 		}
 		if n.ConnExpr != nil {
-			return "connection ." + n.Name + " " + exprText(n.ConnExpr), nil
+			return "connection ." + n.Name + attr("edge", n.Edge) + " " + exprText(n.ConnExpr), nil
 		}
 		return "connection" + namedValue(n.Name, n.Expr), nil
 	}
@@ -623,4 +645,15 @@ func attr(name, value string) string {
 		return ""
 	}
 	return " " + name + "=" + value
+}
+
+// exprNodes are the non-nil of es.
+func exprNodes(es ...Expr) []Node {
+	var out []Node
+	for _, e := range es {
+		if e != nil {
+			out = append(out, e)
+		}
+	}
+	return out
 }

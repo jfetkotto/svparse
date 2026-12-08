@@ -62,6 +62,9 @@ type Instance struct {
 // expression's tokens for a positional connection.
 type PortConnection struct {
 	Position
+	// Edge is the "posedge", "negedge" or "edge" before an event connected to
+	// a checker (LRM 17.3); Expr and ConnExpr are what follows it.
+	Edge     string
 	Name     string
 	Wildcard bool
 	Implicit bool

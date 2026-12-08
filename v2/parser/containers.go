@@ -348,22 +348,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// 16.15); a bare "default:" label never reaches this dispatch.
 		return p.parseDefaultItem()
 	case "checker":
-		// A checker declaration (LRM 17.2): "checker name [(...)]; ...
-		// endchecker [: name]" -- structurally a lot like a class/module (it
-		// can contain some of the same declarations), but modeling that
-		// overlap precisely is out of scope; skipped wholesale like the
-		// other verification constructs above.
-		p.advance()
-		p.skipToKeyword("endchecker", nil)
-		p.skipEndLabel("")
-		return nil, true
+		return oneDecl(p.parseChecker())
 	case "specify":
-		// A specify block (LRM 31.2): "specify ... endspecify" -- timing
-		// checks/path delays, entirely out of scope. No block label to
-		// consume ("endspecify" has none, unlike the constructs above).
-		p.advance()
-		p.skipToKeyword("endspecify", nil)
-		return nil, true
+		return p.parseSpecify()
 	case "defparam":
 		return p.parseDefparam()
 	case "modport":
@@ -1050,5 +1037,26 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 	n.Params = p.parseParamPortList()
 	n.Ports = p.parsePortList()
 	p.endHeader()
+	return n, true
+}
+
+// parseChecker parses "checker name [(ports)]; ... endchecker [: name]" (LRM
+// 17.2), the cursor on "checker".
+func (p *parser) parseChecker() (ast.Decl, bool) {
+	p.advance()
+	name, ok := p.expectIdent()
+	if !ok {
+		return nil, false
+	}
+	n := &ast.Checker{Name: name.Text}
+	n.Position = namePosition(name)
+	if p.peek().Kind == token.KindLParen {
+		n.Ports = p.parseAssertionPorts(p.parenGroup())
+	}
+	p.endHeader()
+	p.closing = n.Name
+	body, end, _ := p.parseBody("endchecker")
+	n.Body = body
+	n.EndLine, n.EndCharacter = end.Line, end.Character
 	return n, true
 }
