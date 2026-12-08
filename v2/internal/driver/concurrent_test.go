@@ -164,3 +164,42 @@ func minus(a, b []string) (out []string) {
 	}
 	return out
 }
+
+// A diagnostic raised while filling the shared cache reaches only the caller
+// that filled it, so no check may depend on being that caller: a pass must
+// report the same after queries as before them.
+func TestQueriesBeforeAPassHideNothing(t *testing.T) {
+	for _, src := range []string{
+		`module m; nope_t v; initial v = 0; endmodule`,
+		`module m; typedef nope_t t; t v; endmodule`,
+		`module m; logic [nope:0] v; endmodule`,
+		`module m; typedef logic [nope:0] t; t v; endmodule`,
+		`module m; typedef struct { logic [nope:0] a; nope_t b; } s; s v; endmodule`,
+		`module m; typedef enum logic [1:0] { A = 9, B = nope } e; e v; endmodule`,
+		`module m; localparam int P = nope; logic [P:0] v; endmodule`,
+		`module m; localparam int A = B; localparam int B = A; logic [A:0] v; endmodule`,
+		`module m; typedef a b; typedef b a; a v; endmodule`,
+		`package p; class c; nope_t x; function nope_t f(nope_t a); endfunction endclass endpackage module m import p::*; c h; initial h = new; endmodule`,
+		`module m; function logic [nope:0] f(); return 0; endfunction int x; initial x = f(); endmodule`,
+		`module m; function void f(nope_t a); endfunction initial f(1); endmodule`,
+		`package p; localparam int N = nope; endpackage module m import p::*; logic [N:0] v; endmodule`,
+		`module m(input nope_t a, input logic [nope:0] b); endmodule`,
+		`module m; function int f(int k); return k / 0 + nope; endfunction localparam int P = f(1); logic [P:0] v; endmodule`,
+		`module m #(parameter type T = nope_t); T v; endmodule`,
+	} {
+		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
+		f, _ := parser.Parse("c.sv", toks)
+		pass := func(queryFirst bool) []string {
+			c := sema.NewCompilation(sema.Options{})
+			c.AddFile(f)
+			m := c.Model()
+			if queryFirst {
+				query(m, f)
+			}
+			return analyse(c, m)
+		}
+		if alone, after := pass(false), pass(true); !slices.Equal(alone, after) {
+			t.Errorf("%s\nlost %q, added %q", src, minus(alone, after), minus(after, alone))
+		}
+	}
+}
