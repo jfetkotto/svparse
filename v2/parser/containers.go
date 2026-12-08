@@ -546,11 +546,15 @@ func oneDecl(d ast.Decl, ok bool) ([]ast.Decl, bool) {
 // no depth tracking needed.
 func (p *parser) skipAttributeInstances() {
 	for p.peek().Kind == token.KindAttrOpen {
-		p.advance() // "(*"
+		open := p.advance() // "(*"
+		from := p.pos
 		for p.peek().Kind != token.KindAttrClose && p.peek().Kind != token.KindEOF {
 			p.advance()
 		}
 		if p.peek().Kind == token.KindAttrClose {
+			if !attributeList(p.toks[from:p.pos]) {
+				p.errorf(open, "expected \"name [= value]\" in an attribute")
+			}
 			p.advance() // "*)"
 		}
 	}

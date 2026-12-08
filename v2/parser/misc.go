@@ -149,7 +149,16 @@ func (p *parser) parseExport() ([]ast.Decl, bool) {
 		return p.parseDPIExport(start)
 	}
 	var out []ast.Decl
-	for _, part := range splitTop(p.headerTokens(), token.KindComma) {
+	parts := splitTop(p.headerTokens(), token.KindComma)
+	if !exportAll(parts) {
+		for _, part := range parts {
+			if !exportItem(part) {
+				p.errorf(p.toks[start], "expected \"package::name\", \"package::*\" or \"*::*\" alone after export")
+				break
+			}
+		}
+	}
+	for _, part := range parts {
 		e := &ast.Export{}
 		if len(part) >= 3 && part[1].Kind == token.KindColonColon {
 			e.Package, e.Member = part[0].Text, part[2].Text
@@ -165,6 +174,9 @@ func (p *parser) parseExport() ([]ast.Decl, bool) {
 func (p *parser) parseDPIExport(start int) ([]ast.Decl, bool) {
 	n := &ast.DPIExport{Spec: strings.Trim(p.advance().Text, `"`)}
 	toks := p.headerTokensVia(p.skipHeaderToSemi)
+	if !dpiExport(toks) {
+		p.errorf(p.toks[start], "expected \"[c_name =] function|task name\" in a DPI export")
+	}
 	if len(toks) >= 2 && toks[1].Kind == token.KindAssign {
 		n.CName = toks[0].Text
 		toks = toks[2:]

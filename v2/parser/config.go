@@ -18,6 +18,7 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 	n.Position = namePosition(nameTok)
 	p.skipHeaderToSemiStrict()
 
+	designs, rules := 0, 0
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
@@ -27,6 +28,9 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 		if tok.Kind == token.KindKeyword {
 			switch tok.Text {
 			case "endconfig":
+				if designs == 0 {
+					p.errorf(tok, "expected a design statement before endconfig")
+				}
 				n.EndLine, n.EndCharacter = tok.Line, tok.Character
 				p.advance()
 				p.skipEndLabel(n.Name)
@@ -34,7 +38,13 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 			case "design":
 				p.advance()
 				prevDot := false
-				for _, t := range p.headerTokens() {
+				toks := p.headerTokens()
+				if designs++; designs > 1 || rules > 0 {
+					p.errorf(tok, "a configuration has one design statement, before its rules")
+				} else if !designList(toks) {
+					p.errorf(tok, "expected \"[library.]cell\" names after design")
+				}
+				for _, t := range toks {
 					switch {
 					case t.Kind == token.KindDot:
 						prevDot = true
@@ -52,6 +62,9 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 				p.advance()
 				rule := ast.ConfigRule{Kind: tok.Text}
 				toks := p.headerTokens()
+				if rules++; !configRule(tok.Text, toks) {
+					p.errorf(tok, "malformed %s rule", tok.Text)
+				}
 				rule.Text = textOf(toks)
 				rule.Position = p.spanFrom(start)
 				n.Rules = append(n.Rules, rule)

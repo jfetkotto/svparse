@@ -36,6 +36,21 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"primitive u(output o, input a); table r : 0; endtable endprimitive", false},
 		{"primitive u(output o, input a, b); table r f : 0 : 1; endtable endprimitive", false},
 		{"primitive u(output o, input a); table 0 : 0; 1 : 0 : 1; endtable endprimitive", false},
+		{"config c; design lib.top; default liblist a b; cell lib.m use x : config; cell m liblist a; instance top.u use .W(8); endconfig", true},
+		{"config c; endconfig", false},
+		{"config c; design a; default use x; endconfig", false},
+		{"config c; design a; cell lib.m liblist x; endconfig", false},
+		{"config c; design a; instance top.u l; endconfig", false},
+		{"config c; design a , b; endconfig", false},
+		{"package p; import q::a; export q::a, q::*; endpackage", true},
+		{"package p; export *::*; endpackage", true},
+		{"package p; export ::*; endpackage", false},
+		{"package p; export q::a, ; endpackage", false},
+		{`module m; export "DPI-C" c = function f; endmodule`, true},
+		{`module m; export "DPI-C" c c = function f; endmodule`, false},
+		{"module m; (* a, b = 1 *) logic x; endmodule", true},
+		{"module m; (* =1 *) logic x; endmodule", false},
+		{"module m; (* *) logic x; endmodule", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

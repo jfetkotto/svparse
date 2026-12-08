@@ -35,7 +35,7 @@ module m;
 endmodule
 config cfg;
   localparam P = 1;
-  design lib.top other.cell;
+  design lib.top other.top2;
   default liblist lib1 lib2;
   instance top.u1 use lib.cell2;
   cell lib.c use x;
@@ -84,7 +84,7 @@ const miscDump = `(file "test.sv"
       (timing @(posedge clk)))
     (clocking 
       (timing @(negedge clk))))
-  (config cfg design=[lib.top other.cell]
+  (config cfg design=[lib.top other.top2]
     (localparam P = 1)
     (rule default "liblist lib1 lib2")
     (rule instance "top.u1 use lib.cell2")
