@@ -521,6 +521,7 @@ func (p *parser) parseBlockDeclaration() []ast.Decl {
 	before := p.pos
 	decls, ok := p.parseDecl()
 	if !ok {
+		p.errorf(p.peek(), "expected a declaration, found %s", describeTok(p.peek()))
 		p.recover()
 	}
 	if p.pos == before {

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -148,24 +149,70 @@ func invariantFailures(path, src string) (dropped, accepted []string) {
 	return dropped, accepted
 }
 
-func TestInvariantsSurvey(t *testing.T) {
-	root := os.Getenv("SVPARSE_SURVEY")
-	if root == "" {
-		t.Skip()
+// TestInvariants holds the whole vendored corpus to both rules. The baseline
+// lists how often each file still breaks one; it may only get shorter. Run
+// with SVPARSE_SURVEY=1 to see every case, or SVPARSE_SURVEY=<dir> to survey
+// other sources (which only logs).
+func TestInvariants(t *testing.T) {
+	const baselinePath = "../testdata/invariants-baseline.txt"
+	root, survey := "../testdata/sv-tests", os.Getenv("SVPARSE_SURVEY")
+	other := survey != "" && survey != "1"
+	if other {
+		root = survey
 	}
-	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+
+	want := map[string]string{}
+	if data, err := os.ReadFile(baselinePath); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, line := range strings.Split(string(data), "\n") {
+			if name, counts, ok := strings.Cut(line, " "); ok && !strings.HasPrefix(line, "#") {
+				want[name] = counts
+			}
+		}
+	}
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
 		}
-		data, _ := os.ReadFile(path)
-		rel, _ := filepath.Rel(root, path)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
 		dropped, accepted := invariantFailures(rel, string(data))
-		for _, c := range dropped {
-			t.Logf("DROP\t%s\t%s", rel, c)
+		if survey != "" {
+			for _, c := range dropped {
+				t.Logf("DROP\t%s\t%s", rel, c)
+			}
+			for _, c := range accepted {
+				t.Logf("STRAY\t%s\t%s", rel, c)
+			}
 		}
-		for _, c := range accepted {
-			t.Logf("STRAY\t%s\t%s", rel, c)
+		if other {
+			return nil
 		}
+		got := ""
+		if len(dropped)+len(accepted) > 0 {
+			got = fmt.Sprintf("dropped=%d accepted=%d", len(dropped), len(accepted))
+		}
+		if expected := want[rel]; got != expected {
+			t.Errorf("%s: %q, baseline says %q (SVPARSE_SURVEY=1 shows the cases)", rel, got, expected)
+		}
+		delete(want, rel)
 		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !other {
+		for name := range want {
+			t.Errorf("the baseline names %s, which is not in the corpus", name)
+		}
+	}
 }
