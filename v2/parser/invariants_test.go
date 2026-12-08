@@ -1,0 +1,152 @@
+package parser
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/lexer"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
+)
+
+// splice is one source token: the byte range it occupies.
+type splice struct {
+	start, end int
+	tok        token.Token
+}
+
+// splices locates the tokens of src that a mutation may touch: those outside
+// compiler directive lines, whose text is the preprocessor's business.
+func splices(src string) []splice {
+	toks, _ := lexer.Lex(src)
+	starts := []int{0}
+	for i, c := range src {
+		if c == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	var out []splice
+	continued := false
+	directive := map[int]bool{}
+	for n, l := range strings.Split(src, "\n") {
+		if continued || strings.Contains(l, "`") {
+			directive[n] = true
+			continued = strings.HasSuffix(strings.TrimRight(l, "\r"), "\\")
+		}
+	}
+	for _, t := range toks {
+		if t.Kind == token.KindEOF || directive[t.Line] || t.Line >= len(starts) {
+			continue
+		}
+		at, col := starts[t.Line], 0
+		for _, r := range src[at:] {
+			if col >= t.Character {
+				break
+			}
+			col += token.UTF16Width(r)
+			at += len(string(r))
+		}
+		if strings.HasPrefix(src[at:], t.Text) {
+			out = append(out, splice{at, at + len(t.Text), t})
+		}
+	}
+	return out
+}
+
+func parseSource(path, src string) (any, int) {
+	toks, ppErrs := preprocessor.Preprocess(path, src, corpusIncludeResolver{})
+	f, errs := Parse(path, toks)
+	return f, len(ppErrs) + len(errs)
+}
+
+// holds reports whether any string reachable from v contains marker.
+func holds(v reflect.Value, marker string, seen map[uintptr]bool) bool {
+	switch v.Kind() {
+	case reflect.String:
+		return strings.Contains(v.String(), marker)
+	case reflect.Pointer:
+		if v.IsNil() || seen[v.Pointer()] {
+			return false
+		}
+		seen[v.Pointer()] = true
+		return holds(v.Elem(), marker, seen)
+	case reflect.Interface:
+		return !v.IsNil() && holds(v.Elem(), marker, seen)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if holds(v.Field(i), marker, seen) {
+				return true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			if holds(v.Index(i), marker, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// invariantFailures checks one valid source. A name or number changed to a
+// marker must show up in the tree (nothing is thrown away), and a ")" put after
+// any token must be reported (nothing is skipped over).
+func invariantFailures(path, src string) (dropped, accepted []string) {
+	if _, n := parseSource(path, src); n != 0 {
+		return nil, nil
+	}
+	for i, s := range splices(src) {
+		context := func() string {
+			from := max(strings.LastIndexByte(src[:s.start], '\n')+1, s.start-40)
+			return strings.TrimSpace(src[from:s.start]) + " «" + s.tok.Text + "»"
+		}
+		marker := ""
+		switch s.tok.Kind {
+		case token.KindIdent:
+			if !strings.HasPrefix(s.tok.Text, "\\") {
+				marker = "zz_mark" + strconv.Itoa(i)
+			}
+		case token.KindIntLiteral:
+			if !strings.Contains(s.tok.Text, "'") {
+				marker = "987000" + strconv.Itoa(i)
+			}
+		}
+		if marker != "" {
+			f, n := parseSource(path, src[:s.start]+marker+src[s.end:])
+			if n == 0 && !holds(reflect.ValueOf(f), marker, map[uintptr]bool{}) {
+				dropped = append(dropped, context())
+			}
+		}
+		if _, n := parseSource(path, src[:s.end]+" ) "+src[s.end:]); n == 0 {
+			accepted = append(accepted, context())
+		}
+	}
+	return dropped, accepted
+}
+
+func TestInvariantsSurvey(t *testing.T) {
+	root := os.Getenv("SVPARSE_SURVEY")
+	if root == "" {
+		t.Skip()
+	}
+	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
+			return err
+		}
+		data, _ := os.ReadFile(path)
+		rel, _ := filepath.Rel(root, path)
+		dropped, accepted := invariantFailures(rel, string(data))
+		for _, c := range dropped {
+			t.Logf("DROP\t%s\t%s", rel, c)
+		}
+		for _, c := range accepted {
+			t.Logf("STRAY\t%s\t%s", rel, c)
+		}
+		return nil
+	})
+}
