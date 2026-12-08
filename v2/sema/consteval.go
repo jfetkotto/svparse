@@ -1410,12 +1410,14 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	return out, true
 }
 
-// isPackedType reports whether t is a packed struct, union or array: one
-// integral vector.
+// isPackedType reports whether t is a packed struct, union, array or vector:
+// one integral value made of its parts.
 func isPackedType(t Type) bool {
-	switch Resolve(t).(type) {
+	switch r := Resolve(t).(type) {
 	case *Struct, *Union, *PackedArray:
 		return IsIntegral(t)
+	case *Integral:
+		return r.HasRange
 	}
 	return false
 }
