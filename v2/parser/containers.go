@@ -858,6 +858,9 @@ func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
 		if slices.ContainsFunc(toks[end:], func(t preprocessor.Token) bool { return t.Kind == token.KindSemi }) {
 			return preprocessor.Token{}, false
 		}
+		if args := toks[end+1 : len(toks)-1]; len(args) > 0 && (args[0].Kind == token.KindComma || args[len(args)-1].Kind == token.KindComma) {
+			return preprocessor.Token{}, false
+		}
 	}
 	if toks[0].Text == "task" && end != 2 && !(end == 3 && (toks[1].Text == "static" || toks[1].Text == "automatic")) && !slices.ContainsFunc(toks[1:end], func(t preprocessor.Token) bool { return t.Kind == token.KindColonColon }) {
 		return preprocessor.Token{}, false

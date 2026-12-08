@@ -103,6 +103,15 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"primitive u(q, c, ); output q; input c; table 0 : 0; endtable endprimitive", false},
 		{"config c }; design a; endconfig", false},
 		{"module m; (* a = 1 ] *) logic x; endmodule", false},
+		{"module m; initial a = '{1, 2}; initial b = '{x: 1, default: 0}; initial c = '{2{1}}; endmodule", true},
+		{"module m; initial a = '{default1, int: 1}; endmodule", false},
+		{"module m; initial a = new new[5]; endmodule", false},
+		{"module m (input input .a(x)); endmodule", false},
+		{"module m; for (genvar i = 0; i < 2; i++, ) begin end endmodule", false},
+		{"module m; wire signed signed [3:0] a; endmodule", false},
+		{"class d extends c; function new(); super.new(); x = 1; endfunction endclass", true},
+		{"class d extends c; function new(); x = 1; super.new(); endfunction endclass", false},
+		{"interface i; modport s (export task g( , )); endinterface", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

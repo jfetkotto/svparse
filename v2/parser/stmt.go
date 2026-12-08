@@ -858,7 +858,10 @@ func (p *parser) parseAssignList(stop token.Kind) []ast.Stmt {
 		if p.peek().Kind != token.KindComma {
 			return out
 		}
-		p.advance()
+		comma := p.advance()
+		if k := p.peek().Kind; k == stop || k == token.KindEOF {
+			p.errorf(comma, "expected an assignment after ','")
+		}
 	}
 }
 

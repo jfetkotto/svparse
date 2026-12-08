@@ -231,6 +231,10 @@ func (p *parser) parseTypeBase() ast.Type {
 
 	if s, u := p.consumeSignedUnsigned(); s || u {
 		t.Signed, t.Unsigned = s, u
+		if next := p.peek(); next.Text == "signed" || next.Text == "unsigned" {
+			p.errorf(next, "a type has one signing, found %q", next.Text)
+			p.advance()
+		}
 	}
 	return t
 }

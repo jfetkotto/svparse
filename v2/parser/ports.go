@@ -117,6 +117,7 @@ func (p *parser) parsePortExpression(group []preprocessor.Token) (ast.Port, bool
 	default:
 		return ast.Port{}, false
 	}
+	p.mergeErrors(sub) // a doubled direction
 	return port, true
 }
 

@@ -707,6 +707,19 @@ func (p *parser) parseAssignPattern(typ ast.Expr, start int) ast.Expr {
 			p.advance()
 		}
 	}
+	// Every item has a key or none does, and a replication stands alone (LRM
+	// A.6.7.1).
+	for _, it := range ap.Items[min(1, len(ap.Items)):] {
+		_, keyed := it.(*ast.PatternItem)
+		_, first := ap.Items[0].(*ast.PatternItem)
+		_, repeats := it.(*ast.Replicate)
+		_, firstRepeats := ap.Items[0].(*ast.Replicate)
+		if keyed != first || firstRepeats && repeats {
+			pos := it.Pos()
+			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: "an assignment pattern has keys throughout or nowhere, or one replication"})
+			break
+		}
+	}
 	p.expectKind(token.KindRBrace, "'}' to close the assignment pattern")
 	return finish(p, start, ap)
 }
@@ -751,6 +764,9 @@ func (p *parser) parseNew(scope ast.Expr, start int) ast.Expr {
 		p.advance()
 		return finish(p, start, &ast.New{Scope: scope, Args: p.parseCallArgs(false)})
 	case startsExpr(tok):
+		if tok.Text == "new" {
+			p.errorf(tok, "expected the object to copy, found \"new\"")
+		}
 		return finish(p, start, &ast.New{Scope: scope, Copy: p.parseExpr()})
 	}
 	return finish(p, start, &ast.New{Scope: scope})
