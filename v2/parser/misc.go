@@ -74,6 +74,16 @@ func (p *parser) parseTimeUnit() ([]ast.Decl, bool) {
 	start := p.pos
 	n := &ast.TimeUnit{Keyword: p.advance().Text}
 	parts := splitTop(p.headerTokens(), token.KindQuo)
+	// Each is one time literal, and only timeunit takes a divisor.
+	if most := map[string]int{"timeunit": 2, "timeprecision": 1}[n.Keyword]; len(parts) > most {
+		p.errorf(p.toks[start], "%s takes no '/' divisor", n.Keyword)
+	}
+	for _, part := range parts {
+		if len(part) != 1 || part[0].Kind != token.KindTimeLiteral {
+			p.errorf(p.toks[start], "expected one time literal and ';' after %s", n.Keyword)
+			break
+		}
+	}
 	n.Value = textOf(parts[0])
 	if len(parts) > 1 {
 		n.Divisor = textOf(parts[1])

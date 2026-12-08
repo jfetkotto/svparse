@@ -11,8 +11,31 @@ import (
 // scanPortList already has (see internal/sv/scan.go there) -- carried
 // forward deliberately, not a new limitation.
 func (p *parser) parsePortList() []ast.Port {
+	ports, _ := p.parsePortEntries()
+	return ports
+}
+
+// parseHeaderPorts parses the port list of a module, interface or program. One
+// that begins with a bare name or port expression names ports declared in the
+// body, and no later entry may declare one (LRM 23.2.1).
+func (p *parser) parseHeaderPorts() []ast.Port {
+	ports, starts := p.parsePortEntries()
+	if len(ports) > 0 && !declaresPort(ports[0]) {
+		for i := 1; i < len(ports); i++ {
+			if declaresPort(ports[i]) {
+				p.errorf(starts[i], "expected a port name: this list began without declarations")
+				break
+			}
+		}
+	}
+	return ports
+}
+
+// parsePortEntries parses a port list, and returns the first token of each
+// entry beside it.
+func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Token) {
 	if p.peek().Kind != token.KindLParen {
-		return nil
+		return nil, nil
 	}
 	p.advance() // '('
 
@@ -22,15 +45,15 @@ func (p *parser) parsePortList() []ast.Port {
 		p.errorf(p.peek(), "unterminated port list")
 	}
 	if isEmptyGroups(groups) {
-		return nil
+		return nil, nil
 	}
 
-	var ports []ast.Port
 	var entries [][]preprocessor.Token // the tokens of each of ports
 	empty, declared := false, false
 	for _, group := range groups {
 		if len(group) == 0 {
-			empty = true
+			empty = true // judged below, once the kind of list is known
+			continue
 		}
 		port, ok := p.parsePortExpression(group)
 		if !ok {
@@ -58,7 +81,18 @@ func (p *parser) parsePortList() []ast.Port {
 	if empty && declared {
 		p.errorf(p.toks[p.pos-1], "empty entry in the port list")
 	}
-	return ports
+	for _, e := range entries {
+		starts = append(starts, e[0])
+	}
+	return ports, starts
+}
+
+// declaresPort reports whether a port list entry says anything of the port
+// beyond naming it.
+func declaresPort(port ast.Port) bool {
+	t := port.Type
+	return port.Direction != ast.DirUnspecified || port.Var || port.NetType != "" ||
+		t.Name != "" || t.Signed || len(t.PackedDims) > 0 || port.Default != nil
 }
 
 // parsePortExpression parses the port list entries that are not a declaration:
