@@ -29,14 +29,46 @@ const maxDepth = 64
 // scope's own declarations, then its explicit imports, then its wildcard
 // imports, then (for a class) the members its base classes inherit, then the
 // enclosing scope, out to $unit. Names a module or package reaches by wildcard
-// import are found only if no declaration of the same name is in scope.
+// import are found only if no declaration of the same name is in scope. Of
+// $unit only what comes before the design element or other declaration s is in
+// is seen, tasks and functions excepted (LRM 3.12.1).
 func (s *Scope) Lookup(name string) Result {
+	before := 0
 	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
-		if r, ok := sc.lookupHere(name); ok {
+		if before == 0 {
+			before = sc.ordinal
+		}
+		here := sc
+		if sc.Kind == ScopeUnit && before > 0 {
+			here = sc.upTo(name, before)
+		}
+		if r, ok := here.lookupHere(name); ok {
 			return r
 		}
 	}
 	return Result{}
+}
+
+// upTo is the unit scope as it stands for a reference to name from the
+// declaration numbered before: without what comes later.
+func (s *Scope) upTo(name string, before int) *Scope {
+	if len(s.syms) == 0 && len(s.wildcards) == 0 && len(s.explicit) == 0 {
+		return s // the common case: nothing in $unit to hide
+	}
+	seen := &Scope{Kind: ScopeUnit, model: s.model, syms: map[string]*Symbol{}}
+	key := canonName(name)
+	if sym, ok := s.syms[key]; ok && (s.nameAt[key] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
+		seen.syms[key] = sym
+	}
+	if pkg, ok := s.explicit[name]; ok && s.explicitAt[name] <= before {
+		seen.explicit = map[string]string{name: pkg}
+	}
+	for i, pkg := range s.wildcards {
+		if i >= len(s.wildcardAt) || s.wildcardAt[i] <= before {
+			seen.wildcards = append(seen.wildcards, pkg)
+		}
+	}
+	return seen
 }
 
 func (s *Scope) lookupHere(name string) (Result, bool) {

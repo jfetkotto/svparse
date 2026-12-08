@@ -134,6 +134,14 @@ type Scope struct {
 	// formals is a subroutine's argument list with LRM 13.3 inheritance
 	// applied (see inheritedArgs).
 	formals []ast.Arg
+	// A name in the compilation-unit scope is seen only after it is declared
+	// (LRM 3.12.1). ordinal numbers a scope written directly in a unit by its
+	// place there, 0 for any other; the rest, in the unit's own scope, say
+	// where each name, wildcard import and explicit import comes.
+	ordinal    int
+	nameAt     map[string]int
+	wildcardAt []int
+	explicitAt map[string]int
 }
 
 type exportItem struct{ pkg, name string }
@@ -170,6 +178,8 @@ func (s *Scope) Path() string {
 // Model is the scope tree of a Compilation, built from its syntax trees.
 type Model struct {
 	comp *Compilation
+	// ordinal is the place in its unit of the declaration being opened.
+	ordinal int
 	// pkgParams holds the values of parameters declared in a package or
 	// $unit, which no instance can override; see paramValue.
 	pkgParams map[*Symbol]Const
@@ -267,13 +277,18 @@ func buildModel(c *Compilation) *Model {
 			unitScopes[p] = us
 		}
 	}
+	ordinals := map[ast.Decl]int{}
+	n := 0
 	for _, f := range c.files {
 		us := unitScopes[f.Path]
 		for _, d := range f.Decls {
+			n++
 			if definitionOf(d, f.Path) != nil {
+				ordinals[d] = n
 				continue
 			}
-			m.declareIn(us, d)
+			m.ordinal = n
+			m.declareInUnit(us, d)
 		}
 	}
 	for _, def := range idx.defs {
@@ -283,10 +298,39 @@ func buildModel(c *Compilation) *Model {
 		if def.Kind == DefConfig || def.Kind == DefUDP {
 			continue
 		}
+		m.ordinal = ordinals[def.Decl]
 		m.defs[def] = m.openDefinition(def, unitScopes[def.File])
 	}
 	m.resolvePending()
 	return m
+}
+
+// declareInUnit declares d in the unit scope us, noting where in the unit the
+// names it adds come.
+func (m *Model) declareInUnit(us *Scope, d ast.Decl) {
+	symbols, wildcards := len(us.order), len(us.wildcards)
+	m.declareIn(us, d)
+	if us.nameAt == nil {
+		us.nameAt, us.explicitAt = map[string]int{}, map[string]int{}
+	}
+	// A forward typedef declares nothing yet, but its name may be used from
+	// here (LRM 6.18).
+	if t, ok := d.(*ast.Typedef); ok && (t.ForwardKind != "" || t.Underlying == nil) {
+		if name := canonName(t.Name); us.nameAt[name] == 0 {
+			us.nameAt[name] = m.ordinal
+		}
+	}
+	for _, sym := range us.order[symbols:] {
+		if name := canonName(sym.Name); us.nameAt[name] == 0 {
+			us.nameAt[name] = m.ordinal
+		}
+	}
+	for range us.wildcards[wildcards:] {
+		us.wildcardAt = append(us.wildcardAt, m.ordinal)
+	}
+	if imp, ok := d.(*ast.Import); ok && us.explicit[imp.Member] != "" && us.explicitAt[imp.Member] == 0 {
+		us.explicitAt[imp.Member] = m.ordinal
+	}
 }
 
 // shadowedDefinition reports whether n is a module, interface, program or
@@ -326,6 +370,9 @@ func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 
 func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
 	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, model: m, syms: map[string]*Symbol{}}
+	if parent != nil && parent.Kind == ScopeUnit {
+		s.ordinal = m.ordinal
+	}
 	if node != nil {
 		m.nodes[node] = s
 	}
