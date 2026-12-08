@@ -25,21 +25,23 @@ func (e *elaborator) checkAssignments(d *Design) {
 		if n.Scope == nil || n.Env == nil {
 			return true
 		}
-		if key := n.SpecializationKey(); key != "" {
-			if analysed[key] {
-				return true
-			}
-			analysed[key] = true
+		key := n.SpecializationKey()
+		if key != "" && analysed[key] {
+			return true
 		}
 		// A scratch environment, so the types worked out for the check are
 		// not kept with the design; parameter values still come from the
 		// instance's own.
 		env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
 		env.Instance = instanceEnv(n.Env)
-		env.Interface = n.Env.Interface
+		env.Interface, env.Hierarchy = n.Env.Interface, n.Env.Hierarchy
 		c := &assignChecker{e: e, inst: e.model.NewInstance(env)}
 		for _, decl := range nodeBody(n) {
 			c.walk(n.Scope, decl)
+		}
+		// One that names something elsewhere in the design is its own case.
+		if key != "" && !c.inst.UsedHierarchy() {
+			analysed[key] = true
 		}
 		return true
 	})

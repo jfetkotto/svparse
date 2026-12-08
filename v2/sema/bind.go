@@ -495,16 +495,31 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if path, ok := dottedPath(e); ok {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
 			// A hierarchical name through instances and blocks.
-			if sym, rest := b.scope.LookupPath(path); sym != nil {
+			sym, rest := b.scope.LookupPath(path)
+			var reached *Env
+			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if b.hierarchical != nil {
+					*b.hierarchical = true
+				}
+				if s, r, env, ok := b.env.reached(path); ok {
+					if sym == nil && !b.quiet {
+						b.m.noteUpward(b.scope, e, path) // still to be checked
+					}
+					sym, rest, reached = s, r, env
+				}
+			}
+			if sym != nil {
 				nb := b
-				if definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if reached != nil || definitionScope(sym.Scope) != definitionScope(b.scope) {
 					// Into another instance (LRM 23.6): its parameters are
 					// that instance's, which only elaboration knows. It says
 					// for an interface instance; otherwise the name is typed
 					// by the definition's defaults, and what they would
 					// report is left to the instance itself.
-					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet}
-					if first != nil {
+					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical}
+					if reached != nil {
+						nb.env, nb.tc = reached, reached.types()
+					} else if first != nil {
 						if ie := b.env.connected(first); ie != nil {
 							nb.env, nb.tc = ie, ie.types()
 						}
@@ -550,11 +565,77 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if x := b.elementParameter(e); x != nil {
 		return x
 	}
+	if x := b.indexedHierarchical(e); x != nil {
+		return x
+	}
 	x := b.bindSelf(e.X)
 	if x == nil {
 		return bad(e)
 	}
 	return b.memberOf(e, x, e.Member)
+}
+
+// indexedHierarchical binds a hierarchical name that picks out an element of an
+// instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
+// when the environment knows what it reaches. It returns nil otherwise.
+func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
+	var path []string
+	var indexed bool
+	var walk func(x ast.Expr) bool
+	walk = func(x ast.Expr) bool {
+		switch x := x.(type) {
+		case *ast.Ident:
+			path = append(path, x.Name)
+			s := b.scope.Lookup(x.Name).Symbol
+			return s == nil || !isValueKind(s.Kind) && !s.Kind.IsType() && s.Kind != SymPort
+		case *ast.MemberSelect:
+			if !walk(x.X) {
+				return false
+			}
+			path = append(path, x.Member)
+			return true
+		case *ast.Index:
+			if !walk(x.X) {
+				return false
+			}
+			n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+			be := n.bindSelf(x.Index)
+			if be == nil || IsInvalid(be.Type()) {
+				return false
+			}
+			c, ok := n.eval(be)
+			if !ok {
+				return false
+			}
+			v, ok := c.Int64()
+			if !ok {
+				return false
+			}
+			path[len(path)-1] += "[" + strconv.FormatInt(v, 10) + "]"
+			indexed = true
+			return true
+		}
+		return false
+	}
+	if b.env == nil || !walk(e) || !indexed {
+		return nil
+	}
+	if b.hierarchical != nil {
+		*b.hierarchical = true
+	}
+	sym, rest, env, ok := b.env.reached(path)
+	// A parameter is not a constant read this way, and an interface's has its
+	// own rules (see elementParameter).
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+		return nil
+	}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
+	var x BoundExpr = nb.nameOf(e, sym)
+	for _, f := range rest {
+		x = b.memberOf(e, x, f)
+	}
+	b.set.AddAll(nb.diags())
+	return x
 }
 
 // interfaceOwns reports whether sym is declared by the interface that inst is

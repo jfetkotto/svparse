@@ -173,6 +173,26 @@ type Env struct {
 	// what that instance's parameters give it (LRM 25.3); without it, what
 	// the interface's default parameters do. Elaboration sets it.
 	Interface func(sym *Symbol) *Env
+	// Hierarchy, if set, finds what the hierarchical name path reaches from
+	// where the environment is: the symbol, the components of path left over
+	// (members of its value) and the environment of the instance declaring it
+	// (LRM 23.6, 23.8). Without it, or when it does not know, such a name is
+	// typed by the declaring module's default parameters, if at all.
+	// Elaboration sets it.
+	Hierarchy func(path []string) (sym *Symbol, rest []string, env *Env, ok bool)
+}
+
+// reached is what path reaches according to env.Hierarchy.
+func (env *Env) reached(path []string) (*Symbol, []string, *Env, bool) {
+	for ; env != nil; env = env.Instance {
+		if env.Hierarchy != nil {
+			return env.Hierarchy(path)
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil, nil, nil, false
 }
 
 // connected is the environment of the interface instance behind sym, or nil.

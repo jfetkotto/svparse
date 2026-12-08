@@ -22,7 +22,15 @@ type Instance struct {
 	m   *Model
 	env *Env
 	tc  *typeCache
+	// hierarchical records that a name leading into another instance was met.
+	hierarchical bool
 }
+
+// UsedHierarchy reports whether anything bound so far named something in
+// another instance. What such a name is depends on where the instance sits, so
+// results are then not those of every instance with the same parameters (see
+// elab.Node.SpecializationKey).
+func (in *Instance) UsedHierarchy() bool { return in.hierarchical }
 
 // NewInstance returns an Instance for env, which may be nil for a module's
 // default parameter values.
@@ -36,7 +44,7 @@ func (m *Model) NewInstance(env *Env) *Instance {
 
 func (in *Instance) binder(s *Scope) *binder {
 	b := in.m.newBinder(s)
-	b.env, b.tc = in.env, in.tc
+	b.env, b.tc, b.hierarchical = in.env, in.tc, &in.hierarchical
 	return b
 }
 

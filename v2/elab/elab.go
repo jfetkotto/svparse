@@ -296,6 +296,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		d.Tops = append(d.Tops, e.instance(def, def.Name, nil, nil, nil, nil, nil, nil))
 	}
 	e.applyBinds(d)
+	e.setHierarchy(d)
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)
