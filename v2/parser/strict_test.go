@@ -74,6 +74,13 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m; initial j = !&a; endmodule", false},
 		{"module m; initial j = !++i; endmodule", false},
 		{"module m; initial j = ! (* x *) !a; endmodule", false},
+		{"extern module a (a, , b);", true},
+		{"extern module a (input input b);", false},
+		{"module m (input input b); endmodule", false},
+		{"module m; function void f(input input a); endfunction endmodule", false},
+		{"checker c(); endchecker", true},
+		{"checker c(event clk, , input bit a); endchecker", false},
+		{"module m; property p(a, ); a; endproperty endmodule", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

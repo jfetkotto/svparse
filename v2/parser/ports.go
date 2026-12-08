@@ -235,11 +235,16 @@ func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 		return ast.DirUnspecified, false
 	}
 	p.advance()
-	if p.peek().Text == "var" { // "output var q": a variable port (LRM 23.2.2.3)
+	isVar := p.peek().Text == "var" // "output var q": a variable port (LRM 23.2.2.3)
+	if isVar {
 		p.advance()
-		return dir, true
 	}
-	return dir, false
+	switch next := p.peek(); next.Text {
+	case "input", "output", "inout", "ref":
+		p.errorf(next, "a port has one direction, found %q", next.Text)
+		p.advance()
+	}
+	return dir, isVar
 }
 
 // parsePortDecl parses a non-ANSI port declaration (LRM 23.2.2.3):
