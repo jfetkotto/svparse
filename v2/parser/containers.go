@@ -399,10 +399,17 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	if gatePrimitiveKeywords[tok.Text] {
 		return p.parseGateInstantiation()
 	}
-	if isVariableStartKeyword(tok.Text) {
+	if isVariableStartKeyword(tok.Text) || isTypeRefStart(tok, p.peekAt(1)) {
 		return p.parseVariableDecl()
 	}
 	return nil, false
+}
+
+// isTypeRefStart reports whether tok and next open a type reference,
+// "type(expr)" (LRM 6.23), which is a data_type (A.2.2.1) and so can begin
+// a data declaration: "type(P) debug_P = P;".
+func isTypeRefStart(tok, next preprocessor.Token) bool {
+	return tok.Kind == token.KindKeyword && tok.Text == "type" && next.Kind == token.KindLParen
 }
 
 // parseQualifiedDecl parses a class member or module-scope variable
