@@ -112,3 +112,13 @@ func TestStructuralErrorsAreReported(t *testing.T) {
 		"module m; function void f(); g(); int b; endfunction endmodule",
 	)
 }
+
+func TestBadModportEntriesAreReported(t *testing.T) {
+	mustReport(t,
+		"interface i; modport m (a); endinterface",
+		"interface i; modport m (input a b); endinterface",
+		"interface i; modport m (import ); endinterface",
+		"interface i; modport m (clocking ); endinterface",
+		"interface i; modport m (input a, ) ); endinterface",
+	)
+}

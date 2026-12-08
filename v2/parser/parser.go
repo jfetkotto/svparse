@@ -40,6 +40,8 @@ type parser struct {
 	inRegion bool
 	// defaultArgs is set by parseArgList when it meets "default".
 	defaultArgs bool
+	// netType is the net type last read before a data type.
+	netType string
 
 	toks []preprocessor.Token
 	pos  int

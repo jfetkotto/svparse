@@ -29,6 +29,9 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		p.errorf(p.peek(), "a class takes no \":%s\"", override)
 	}
 
+	if t := p.peek().Text; t == "automatic" || t == "static" {
+		p.advance() // lifetime (LRM A.1.2), not kept
+	}
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false

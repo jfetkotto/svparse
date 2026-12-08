@@ -122,7 +122,11 @@ func fillExprs(root ast.Node) (errs []Error) {
 		case *ast.Parameter:
 			// A "parameter type T = ..." default is a data type, so a bare
 			// name there is a type-or-expression to be resolved later.
-			n.DefaultExpr = parseSpan(n.Default, n.Type.Name == "type", &errs)
+			if n.Type.Name == "type" {
+				n.DefaultExpr = parseSpan(n.Default, true, &errs)
+			} else {
+				n.DefaultExpr = parseParamSpan(n.Default, &errs)
+			}
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.EnumMember:
 			if n.Range != nil {
@@ -212,6 +216,20 @@ func parseSpan(toks []preprocessor.Token, wrap bool, errs *[]Error) ast.Expr {
 	}
 	if wrap {
 		e = markTypeOrExpr(e)
+	}
+	return e
+}
+
+// parseParamSpan parses a parameter's value, which may be "min:typ:max" (LRM
+// A.2.4).
+func parseParamSpan(toks []preprocessor.Token, errs *[]Error) ast.Expr {
+	if len(toks) == 0 {
+		return nil
+	}
+	p := &parser{toks: toks}
+	e := p.parseMinTypMax()
+	if p.spanFailed(errs) {
+		return badSpan(toks)
 	}
 	return e
 }

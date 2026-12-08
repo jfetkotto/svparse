@@ -122,7 +122,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *Import:
 		return "import " + n.Package + "::" + n.Member, nil
 	case *Variable:
-		h := "variable " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims)
+		h := "variable " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + attr("net", n.NetType)
 		if n.NetQualifier != "" {
 			h += " " + n.NetQualifier
 		}
@@ -174,9 +174,9 @@ func describe(n Node) (head string, kids []Node) {
 		if n.Ref != nil {
 			ref = []Node{n.Ref}
 		}
-		return "port" + direction(n.Direction) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), concat(typeKids(n.Type), ref)
+		return "port" + direction(n.Direction) + attr("net", n.NetType) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), concat(typeKids(n.Type), ref)
 	case *PortDecl:
-		return "port-decl" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		return "port-decl" + direction(n.Direction) + attr("net", n.NetType) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *Checker:
 		return "checker " + n.Name, concat(values(n.Ports), decls(n.Body))
 	case *Specify:
@@ -202,7 +202,9 @@ func describe(n Node) (head string, kids []Node) {
 	case *ExternContainer:
 		return "extern " + n.Kind + " " + n.Name, concat(values(n.Params), values(n.Ports))
 	case *Modport:
-		return "modport " + n.Name, values(n.Ports)
+		return "modport " + n.Name, concat(values(n.Ports), values(n.Others))
+	case *ModportItem:
+		return "modport-" + n.Kind + direction(n.Direction) + " " + n.Name, exprNodes(n.Expr)
 	case *ModportPort:
 		return "modport-port" + direction(n.Direction) + " " + n.Name, nil
 	case *Arg:

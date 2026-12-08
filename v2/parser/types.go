@@ -70,6 +70,7 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	if t.Name != "" && !nonTypeNameQualifiers[t.Name] {
 		if nameTok := p.peek(); nameTok.Kind == token.KindIdent {
 			p.advance()
+			p.netType = p.toks[savePos].Text
 			return t, nameTok, true
 		}
 	}
@@ -102,8 +103,20 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	if !isTypeNameToken(next) || nonTypeNameQualifiers[next.Text] {
 		return false
 	}
-	switch p.peekAt(2).Kind {
-	case token.KindIdent, token.KindLBrack, token.KindColonColon:
+	// A keyword cannot be the net's name, so it is its data type.
+	if next.Kind == token.KindKeyword {
+		p.advance()
+		return true
+	}
+	// "wire T [3:0] x" has a type T; "wire x [2]" declares an array x.
+	i := 2
+	for p.peekAt(i).Kind == token.KindLBrack {
+		i = p.skipBalanced(i)
+	}
+	after := p.peekAt(i)
+	switch {
+	case after.Kind == token.KindIdent, after.Kind == token.KindHash,
+		i == 2 && after.Kind == token.KindColonColon:
 		p.advance()
 		return true
 	}

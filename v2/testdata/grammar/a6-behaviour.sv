@@ -1,0 +1,16 @@
+//= continuous assignment
+module m; assign a = b, c[1] = d; assign (pull1, pull0) #5 {e, f} = g; endmodule
+//= procedural blocks
+module m; initial x = 0; final $display; always #5 clk = ~clk; always @* y = x; always_comb begin : blk y = x; end : blk always_ff @(posedge clk or negedge rst_n, a iff en) q <= d; always_latch if (en) q <= d; endmodule
+//= assignments
+module m; initial begin a = #1 b; c <= @(posedge clk) d; e <= repeat (2) @(f) g; h += 1; i <<<= 2; j++; --k; {l, m} = n; assign o = p; deassign o; force q = r; release q; end endmodule
+//= blocks
+module m; initial begin fork : f int a; #1; join : f fork join_any fork join_none lbl: begin end end endmodule
+//= conditionals
+module m; initial begin if (a) ; else if (b) x = 1; else x = 2; unique if (c) ; priority case (d) 1, 2: ; default ; endcase unique0 casez (e) 4'b1??? : ; endcase casex (f) default: ; endcase case (g) inside [1:2], 3: ; endcase case (h) matches tagged A .v : ; tagged B &&& v > 0 : ; endcase randcase 1: ; 2: x = 1; endcase if (i matches tagged C '{.p, .*} &&& p) ; end endmodule
+//= loops and jumps
+module m; initial begin for (int i = 0, j = 1; i < 8; i++, j += 2) ; for (;;) break; foreach (a[i, , k]) continue; while (x) ; do ; while (y); repeat (3) ; forever return; end endmodule
+//= timing and events
+module m; initial begin #10 a = 1; #1.5ns; #(1:2:3); @(posedge a iff b or c) ; @* ; @(*) ; @ev; wait (x) y = 1; wait fork; wait_order (a, b) s = 1; else s = 0; -> ev; ->> #1 ev2; disable fork; disable blk; end endmodule
+//= calls and assertions
+module m; initial begin f(); obj.m(.a(1), .b()); void'(g(2)); $display("%0d", $time); assert (a) else $error; assume #0 (b); cover final (c) $info; expect (@(posedge clk) a ##1 b) ; a1: assert (d); end endmodule

@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -661,6 +663,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			if ports[i].Name == pd.Name && !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
 				ports[i].Var = pd.Var
+				ports[i].NetType = pd.NetType
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
 				ports[i].Default = pd.Default
@@ -735,7 +738,7 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 
 		mp := &ast.Modport{Name: nameTok.Text}
 		mp.Position = namePosition(nameTok)
-		mp.Ports = p.parseModportPortList(groups)
+		mp.Ports, mp.Others = p.parseModportPortList(groups)
 		decls = append(decls, mp)
 
 		if p.peek().Kind != token.KindComma {
@@ -754,52 +757,86 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 }
 
 // parseModportPortList parses the comma-isolated entries of one modport's
-// own "(...)" list. Only the simple "direction port_identifier" form
-// (LRM 25.5's modport_simple_ports_declaration) is modeled: an
-// import/export task-based port, a clocking-block port, or an explicit
-// ".name(expr)" connection is skipped without recording an error, so an
-// otherwise-valid modport statement using one of those forms still
-// produces zero diagnostics (pinned by sigils'
-// TestScanConstructsPreviouslyReportedSpuriousDiagnostics and this
-// package's own modport tests). A direction keyword, once seen, covers
-// every subsequent identifier until the next direction keyword appears
-// (LRM 25.5: "modport master (input req, ready, output gnt, data);" --
-// req/ready are both input).
-func (p *parser) parseModportPortList(groups [][]preprocessor.Token) []ast.ModportPort {
+// "(...)" list (LRM 25.5). A direction, "import" or "export" covers every
+// following entry until the next one: "modport m (input a, b, import f, g);".
+func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []ast.ModportPort, others []ast.ModportItem) {
 	if isEmptyGroups(groups) {
-		return nil
+		return nil, nil
 	}
-	var ports []ast.ModportPort
-	currentDir := ast.DirUnspecified
-	sawDir := false
+	currentDir, currentKind := ast.DirUnspecified, ""
 	for _, group := range groups {
 		sub := p.newSubParser(group)
-
-		if dir := sub.consumeDirection(); dir != ast.DirUnspecified {
-			currentDir = dir
-			sawDir = true
-		} else if !sawDir {
-			// No direction keyword yet at all -- an out-of-scope shape
-			// (import/export/clocking/".name(expr)"/etc.), not a bare
-			// identifier this modport-ports grammar allows on its own.
-			// Skip silently; do not merge sub's errors.
+		sub.skipAttributeInstances()
+		at := sub.peek()
+		switch at.Text {
+		case "import", "export":
+			sub.advance()
+			currentDir, currentKind = ast.DirUnspecified, at.Text
+		case "clocking":
+			sub.advance()
+			currentDir, currentKind = ast.DirUnspecified, ""
+			if name, ok := sub.expectIdent(); ok {
+				item := ast.ModportItem{Kind: "clocking", Name: name.Text}
+				item.Position = namePosition(name)
+				others = append(others, item)
+				sub.expectEnd("',' or ')'")
+			}
+			p.suppressed = append(p.suppressed, sub.allErrors()...)
 			continue
+		default:
+			if dir := sub.consumeDirection(); dir != ast.DirUnspecified {
+				currentDir, currentKind = dir, ""
+			}
 		}
 
-		nameTok := sub.peek()
-		if nameTok.Kind != token.KindIdent || sub.pos+1 != len(sub.toks) {
-			// Not a bare "[direction] identifier" entry -- skip silently,
-			// same reasoning as above.
-			continue
+		rest := sub.toks[sub.pos:]
+		switch n := len(rest); {
+		case currentKind != "":
+			// A name, or a prototype: "task t(input a)", "function int f()".
+			if name, ok := subroutineName(rest); ok {
+				item := ast.ModportItem{Kind: currentKind, Name: name.Text}
+				item.Position = namePosition(name)
+				others = append(others, item)
+			} else {
+				sub.errorf(at, "expected a subroutine name or prototype")
+			}
+		case currentDir == ast.DirUnspecified:
+			sub.errorf(at, "expected a direction, import, export or clocking in a modport")
+		case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
+			rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
+			item := ast.ModportItem{Kind: "expression", Direction: currentDir, Name: rest[1].Text}
+			item.Position = namePosition(rest[1])
+			if n > 4 {
+				item.Expr = parseSpan(rest[3:n-1], false, &p.suppressed)
+			}
+			others = append(others, item)
+		case n == 1 && rest[0].Kind == token.KindIdent:
+			ports = append(ports, ast.ModportPort{Position: namePosition(rest[0]), Direction: currentDir, Name: rest[0].Text})
+		default:
+			sub.errorf(at, "expected a port name in a modport")
 		}
-		sub.advance()
-		ports = append(ports, ast.ModportPort{
-			Position:  namePosition(nameTok),
-			Direction: currentDir,
-			Name:      nameTok.Text,
-		})
+		p.suppressed = append(p.suppressed, sub.allErrors()...)
 	}
-	return ports
+	return ports, others
+}
+
+// subroutineName is the name in a modport's import or export entry: the whole
+// entry, or the last identifier before a prototype's argument list.
+func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
+	if len(toks) == 1 {
+		return toks[0], toks[0].Kind == token.KindIdent
+	}
+	if len(toks) == 0 || toks[0].Text != "task" && toks[0].Text != "function" {
+		return preprocessor.Token{}, false
+	}
+	end := slices.IndexFunc(toks, func(t preprocessor.Token) bool { return t.Kind == token.KindLParen })
+	if end < 0 {
+		end = len(toks)
+	}
+	if end < 2 || toks[end-1].Kind != token.KindIdent {
+		return preprocessor.Token{}, false
+	}
+	return toks[end-1], true
 }
 
 // skipHeaderToSemi consumes tokens up to and including the next top-

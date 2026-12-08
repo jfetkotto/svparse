@@ -1,0 +1,32 @@
+//= parameters
+module m; parameter signed [7:0] A = 1, B = 2; localparam type T = int, U = bit; parameter string S = "s"; localparam int Q[2] = '{1,2}; specparam sp = 1:2:3; endmodule
+//= ports with defaults and unpacked dimensions
+module m (input var int a [2] = '{0,0}, output reg [1:0] q = 0, inout wire logic w, ref logic r, interface.mp i, bus b [4]); endmodule
+//= data declarations
+module m; const var automatic int a = 1; var b; var [3:0] c; static bit d; int e [$], f [*], g [string], h [3:0][2], i [$:7]; endmodule
+//= net declarations
+module m; wire (strong0, weak1) #(1,2,3) w = a; trireg (large) t; wire logic signed [3:0] l; interconnect ic; uwire u [2]; supply0 gnd; endmodule
+//= nettype
+module m; nettype real r_t with pkg::res; nettype r_t alias_t; endmodule
+//= typedefs
+module m; typedef int a_t [4]; typedef enum bit [1:0] {A = 0, B[2], C[3:4] = 5} e_t; typedef struct packed signed { logic [3:0] a, b; } s_t; typedef union tagged { void V; int I; } u_t; typedef class c; typedef struct s; typedef enum e; typedef intf.t it; endmodule
+//= types
+module m; byte a; shortint b; longint c; integer d; time e; shortreal f; realtime g; chandle h; string i; event j, k = null; pkg::t l; cls#(int)::inner n; virtual interface ifc.mp v; type(a + b) x; var type(a) y; endmodule
+//= imports and dpi
+module m; import p::*, q::x; import "DPI-C" pure function int f(input int a); import "DPI-C" context c_n = task t(inout byte b []); export "DPI-C" task et; endmodule
+//= functions
+module m; function automatic signed [7:0] f(input int a, b = 2, output c, const ref d[$]); return a; endfunction : f function void g; input x; int y; y = x; endfunction function int h(); endfunction endmodule
+//= tasks
+module m; task automatic t(input a, ref static int b); #1; endtask : t task u; output o; o = 1; endtask endmodule
+//= class constraints and properties
+class c; rand int a; randc bit [1:0] b; local static int s; protected const int k = 1; constraint x { a > 0; } static constraint y { b != 0; } extern constraint z; pure constraint w; function new(); endfunction extern protected virtual task t(); endclass
+//= modport and clocking
+interface i; clocking cb @(posedge clk); default input #1step output negedge; input a, b = top.sig; output #2 c; inout d; endclocking default clocking cb; global clocking g @(clk); endclocking endinterface
+//= covergroup
+module m; covergroup cg (int lim) @(posedge clk); option.per_instance = 1; cp: coverpoint a iff (en) { bins lo[] = {[0:3]}; bins hi[2] = {[4:lim]}; ignore_bins ig = {7}; illegal_bins il = default; wildcard bins w = {4'b1??0}; bins tr = (1 => 2 => 3), (4 [*2] => 5); } x: cross cp, b { bins s = binsof(cp.lo) && !binsof(b) intersect {1}; } endgroup endmodule
+//= assertions
+module m; property p(x, y = 1); @(posedge clk) disable iff (rst) x |-> ##[1:3] y; endproperty sequence s; a ##1 b[*2] ##1 c[->1]; endsequence a1: assert property (p(a, b)) pass(); else fail(); assume property (@(posedge clk) not a); cover sequence (s); restrict property (p(1)); default disable iff rst; let l(a) = a + 1; endmodule
+//= defparam and alias
+module m; defparam u.P = 1, v.w.Q = 2; wire a, b, c; alias a = b = c; endmodule
+//= genvar
+module m; genvar i, j; endmodule

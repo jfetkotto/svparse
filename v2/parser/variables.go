@@ -68,7 +68,11 @@ func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
 // doesn't need to wait for the general identifier-vs-instantiation
 // disambiguation a later commit adds.
 func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitType bool) ([]ast.Decl, bool) {
+	netType := p.peek().Text
 	isNet := p.consumeNetTypeQualifier()
+	if !isNet {
+		netType = ""
+	}
 	var typ ast.Type
 	if implicitType {
 		typ = ast.Type{Position: namePosition(p.peek())}
@@ -90,6 +94,7 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 			v.IsRand = isRand
 			v.IsRandC = isRandC
 			v.IsStatic = isStatic
+			v.NetType = netType
 			v.NetQualifier = qualifier
 			v.DriveStrength = strength
 			// One delay serves every name in the statement, but each Variable

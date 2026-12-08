@@ -1,0 +1,54 @@
+//= operators and precedence
+(module m
+  (initial
+    (assign = x (-> (|| (&& (| (~^ (^ (& (!=? (==? (!== (=== (!= (== (>= (> (<= (< (>>> (<< (- (+ a (* b (** c d))) (% (/ (unary - e) f) g)) h) i) j) k) l) m) n) o) p) q) r) s) t) u) v) w) y) z) (<-> aa bb)))))
+//= unary and conditional
+(module m
+  (initial
+    (assign = x (?: (unary ! a) (unary ~& b) (?: c (unary ^~ d) (+ (unary ~| e) (unary + f)))))))
+//= selects and names
+(module m
+  (initial
+    (assign = x (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (index a 1) (range: b 3 0)) (range+: c i 4)) (range-: d j 2)) (. (. e f) g)) (:: p q)) (:: $unit r)) (. (. $root top) s)) (. this t)) (. super u)) (:: (param-name c1 8) v)))))
+//= concatenations
+(module m
+  (initial
+    (assign = x (+ (+ (+ (+ (+ (+ (+ (+ (concat a b) (repeat 4 c)) (range: (repeat 2 d e) 1 0)) (stream << slice=8 f g)) (stream >> slice=<byte> (with h [0+:4]))) (pattern 1 2)) (pattern (item a 1) (item default 0))) (pattern t_t' (repeat 3 4))) (concat)))))
+//= casts and literals
+(module m
+  (initial
+    (assign = x (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (cast <int> a) (cast 8 b)) (cast <signed> c)) (cast (paren (+ d e)) f)) 'h1F) 4'sb10x1) 12'o17) 1.5e-3) 10ns) '0) 'z) "str") null) $))))
+//= calls, methods and misc
+(module m
+  (initial
+    (block begin
+      (assign = x (new))
+      (assign = y (new 1 2))
+      (assign = z (new-array 4 z))
+      (assign = w (new-copy w))
+      (assign = v (call (. q find) i with (paren (> i 0))))
+      (assign = u (inside a 1 [2:3] b))
+      (assign = t (tagged Valid 5))
+      (assign = s (paren (assign = c d)))
+      (assign = r (call f 1))
+      (assign = p (call $bits <logic [3:0]>))
+      (assign = o (call randomize g (constraints "g > 0 ;")))
+      (assign = n (call (:: std randomize) h)))))
+//= constraints
+(class c
+  (constraint k
+    (constraint-expr soft (== a 1))
+    (unique [a b])
+    (constraint-expr (dist a (:= 0 1) (:/ [1:3] 2)))
+    (implies b
+      (constraint-set
+        (constraint-expr c)))
+    (constraint-if d
+      (constraint-expr e)
+      (constraint-if f
+        (constraint-set
+          (constraint-expr g))))
+    (constraint-foreach h [i]
+      (constraint-expr (< (index h i) 4)))
+    (solve [a] before [b])
+    (disable-soft a)))

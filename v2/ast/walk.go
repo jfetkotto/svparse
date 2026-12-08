@@ -144,6 +144,9 @@ func Walk(v Visitor, n Node) {
 		walkValues(v, n.Ports)
 	case *Modport:
 		walkValues(v, n.Ports)
+		walkValues(v, n.Others)
+	case *ModportItem:
+		walkExpr(v, n.Expr)
 	case *Arg:
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)

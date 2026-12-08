@@ -26,6 +26,9 @@ const (
 // qualified "rand" or "randc", LRM 7.2).
 type Variable struct {
 	declBase
+	// NetType is the net type written before a data type, "wire" in "wire
+	// logic a" (LRM 6.7.1); "" otherwise, also when the net type is the Type.
+	NetType      string
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
@@ -164,6 +167,9 @@ type EnumMember struct {
 // the two apart from this struct alone once parsing is done.
 type Port struct {
 	declBase
+	// NetType is the net type written before a data type, "wire" in "wire
+	// logic a" (LRM 23.2.2.3); "" otherwise.
+	NetType   string
 	Direction Direction
 	// Var is set by "var" after the direction: the port is a variable even
 	// with an implicit type, which is then logic (LRM 6.8, 23.2.2.3).
@@ -198,6 +204,9 @@ type Port struct {
 // Container.Body as its own declaration.
 type PortDecl struct {
 	declBase
+	// NetType is the net type written before a data type, "wire" in "wire
+	// logic a" (LRM 23.2.2.3); "" otherwise.
+	NetType      string
 	Direction    Direction
 	Var          bool // see Port.Var
 	Type         Type
@@ -221,6 +230,19 @@ type Modport struct {
 	declBase
 	Name  string
 	Ports []ModportPort
+	// Others are the entries that are not a plain signal with a direction.
+	// They are kept apart so that Ports stays a list of signals.
+	Others []ModportItem
+}
+
+// ModportItem is a modport entry other than a simple port (LRM 25.5): an
+// imported or exported subroutine, a clocking block, or ".name(expr)".
+type ModportItem struct {
+	declBase
+	Kind      string    // "import", "export", "clocking" or "expression"
+	Direction Direction // of an expression port
+	Name      string
+	Expr      Expr // of ".name(expr)", nil for ".name()"
 }
 
 // ModportPort is one direction+identifier entry inside a modport's own

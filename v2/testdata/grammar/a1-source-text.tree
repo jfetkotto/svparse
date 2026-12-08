@@ -1,0 +1,75 @@
+//= module non-ANSI header
+(module m
+  (port input a)
+  (port output b))
+//= module ANSI header with parameters and imports
+(module m
+  (parameter W <int> = 8)
+  (localparam L = (* W 2))
+  (parameter T <type> = <logic>)
+  (port input a <logic [(- W 1):0]>)
+  (port output b <T>)
+  (import p::*))
+//= macromodule
+(module m)
+//= module with timeunits
+(module m
+  (timeunit 1ns / 1ps)
+  (timeprecision 1ps))
+//= interface with modports
+(interface i
+  (parameter W = 1)
+  (port input clk)
+  (variable d <logic [(- W 1):0]>)
+  (modport s
+    (modport-port input d)
+    (modport-port output clk))
+  (modport t
+    (modport-import f)
+    (modport-export g)
+    (modport-clocking cb)
+    (modport-expression output p
+      (index d 0))))
+//= program
+(program p
+  (port input a)
+  (initial
+    (expr (call $display a))))
+//= package with export
+(package p
+  (import q::a)
+  (import q::b)
+  (export q::a)
+  (export *::*))
+//= virtual class extending and implementing
+(class c virtual extends=b #((type-or-expr T)) extends-args=[1 2] implements=i1, i2 #(8)
+  (parameter T <type> = <int>))
+//= interface class
+(class ic interface extends=a, b
+  (function f prototype <void>)
+  (typedef t
+    (type-alias <int>))
+  (localparam P = 1))
+//= config
+(config cfg design=[lib.top other]
+  (localparam S = 1)
+  (rule default "liblist a b")
+  (rule cell "lib.c use d.e : config")
+  (rule instance "top.u liblist f"))
+//= bind
+(module m
+  (bind target_mod : i1,i2
+    (instantiation chk
+      (param-override .W 8)
+      (instance c1
+        (connection .*))))
+  (bind top.u
+    (instantiation chk
+      (instance c2
+        (connection . a)))))
+//= elaboration tasks
+(module m
+  (elab-task $fatal(1, "x"))
+  (elab-task $error("y"))
+  (elab-task $warning())
+  (elab-task $info()))

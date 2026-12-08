@@ -1,0 +1,197 @@
+//= parameters
+(module m
+  (parameter A <signed [7:0]> = 1)
+  (parameter B <signed [7:0]> = 2)
+  (localparam T <type> = <int>)
+  (localparam U <type> = <bit>)
+  (parameter S <string> = "s")
+  (localparam Q <int> [2] = (pattern 1 2))
+  (specparam sp = (mintypmax 1 2 3)))
+//= ports with defaults and unpacked dimensions
+(module m
+  (port input var a <int> [2] = (pattern 0 0))
+  (port output q <reg [1:0]> = 0)
+  (port inout net=wire w <logic>)
+  (port ref r <logic>)
+  (port i <interface.mp>)
+  (port b <bus> [4]))
+//= data declarations
+(module m
+  (variable a <int> = 1)
+  (variable b <>)
+  (variable c <[3:0]>)
+  (variable d <bit> static)
+  (variable e <int> [$])
+  (variable f <int> [*])
+  (variable g <int> [<string>])
+  (variable h <int> [3:0] [2])
+  (variable i <int> [$:7]))
+//= net declarations
+(module m
+  (variable w <wire> strength=(strong0,weak1) delay=[1 2 3] = a)
+  (variable t <trireg> strength=(large))
+  (variable l <logic signed [3:0]> net=wire)
+  (variable ic <interconnect>)
+  (variable u <uwire> [2])
+  (variable gnd <supply0>))
+//= nettype
+(module m
+  (nettype r_t <real> with=pkg::res)
+  (nettype alias_t <r_t>))
+//= typedefs
+(module m
+  (typedef a_t [4]
+    (type-alias <int>))
+  (typedef e_t
+    (enum <bit [1:0]>
+      (enum-member A = 0)
+      (enum-member B [2])
+      (enum-member C [3:4] = 5)))
+  (typedef s_t
+    (struct packed
+      (variable a <logic [3:0]>)
+      (variable b <logic [3:0]>)))
+  (typedef u_t
+    (union tagged
+      (variable V <void>)
+      (variable I <int>)))
+  (typedef c forward=class)
+  (typedef s forward=struct)
+  (typedef e forward=enum)
+  (typedef it
+    (type-alias <intf.t>)))
+//= types
+(module m
+  (variable a <byte>)
+  (variable b <shortint>)
+  (variable c <longint>)
+  (variable d <integer>)
+  (variable e <time>)
+  (variable f <shortreal>)
+  (variable g <realtime>)
+  (variable h <chandle>)
+  (variable i <string>)
+  (variable j <event>)
+  (variable k <event> = null)
+  (variable l <pkg::t>)
+  (variable n <cls#(<int>)::inner>)
+  (variable v <virtual ifc.mp>)
+  (variable x <(typeof (+ a b))>)
+  (variable y <(typeof (type-or-expr a))>))
+//= imports and dpi
+(module m
+  (import p::*)
+  (import q::x)
+  (function f prototype <int>
+    (arg input a <int>))
+  (task t prototype c-name=c_n
+    (arg inout b <byte> []))
+  (dpi-export "DPI-C" task et))
+//= functions
+(module m
+  (function f <signed [7:0]>
+    (arg input a <int>)
+    (arg b = 2)
+    (arg output c)
+    (arg const ref d [$])
+    (return a))
+  (function g <void>
+    (arg input x)
+    (variable y <int>)
+    (assign = y x))
+  (function h <int>))
+//= tasks
+(module m
+  (task t
+    (arg input a)
+    (arg ref b <int>)
+    (timed #1
+      (null)))
+  (task u
+    (arg output o)
+    (assign = o 1)))
+//= class constraints and properties
+(class c
+  (variable a <int> rand)
+  (variable b <bit [1:0]> randc)
+  (variable s <int> static local)
+  (variable k <int> = 1 protected)
+  (constraint x
+    (constraint-expr (> a 0)))
+  (constraint y
+    (constraint-expr (!= b 0)))
+  (constraint z prototype)
+  (constraint w prototype)
+  (function new)
+  (task t prototype))
+//= modport and clocking
+(interface i
+  (clocking cb
+    (timing @(posedge clk))
+    (clocking-default input #1step output negedge)
+    (clocking-item input
+      (clocking-signal a)
+      (clocking-signal b = (. top sig)))
+    (clocking-item output out-skew=#2
+      (clocking-signal c))
+    (clocking-item inout
+      (clocking-signal d)))
+  (default-clocking cb)
+  (clocking g global
+    (timing @(clk))))
+//= covergroup
+(module m
+  (covergroup cg event=@(posedge clk)
+    (arg lim <int>)
+    (option.per_instance = 1)
+    (coverpoint cp a iff=en
+      (bins lo[_] values {[0:3]})
+      (bins hi[2] values {[4:lim]})
+      (ignore_bins ig values {7})
+      (illegal_bins il default)
+      (bins wildcard w values {4'b1??0})
+      (bins tr trans
+        (trans
+          (step [1])
+          (step [2])
+          (step [3]))
+        (trans
+          (step [4] repeat* 2)
+          (step [5]))))
+    (cross x [cp b]
+      (bins s select (&& (call binsof (. cp lo)) (unary ! (intersect (call binsof b) (concat 1))))))))
+//= assertions
+(module m
+  (property p body=(clocked @(posedge clk) (disable-iff rst (|-> x (## _ [1:3] y))))
+    (arg x)
+    (arg y = 1))
+  (sequence s body=(## (## a 1 ([*] b 2)) 1 ([->] c 1)))
+  (assertion
+    (labeled a1
+      (assert spec=(call p a b)
+        (expr (call pass))
+        (expr (call fail)))))
+  (assertion
+    (assume spec=(clocked @(posedge clk) (not a))
+      (null)))
+  (assertion
+    (cover sequence spec=s
+      (null)))
+  (assertion
+    (restrict spec=(call p 1)))
+  (default-disable-iff rst)
+  (let l = (+ a 1)
+    (port a)))
+//= defparam and alias
+(module m
+  (defparam
+    (assign = (. u P) 1)
+    (assign = (. (. v w) Q) 2))
+  (variable a <wire>)
+  (variable b <wire>)
+  (variable c <wire>)
+  (alias [a b c]))
+//= genvar
+(module m
+  (variable i <genvar>)
+  (variable j <genvar>))

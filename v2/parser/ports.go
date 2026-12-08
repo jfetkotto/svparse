@@ -104,7 +104,7 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 		return ast.Port{}, false
 	}
 
-	port := ast.Port{Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
+	port := ast.Port{NetType: sub.netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
 	port.Position = namePosition(nameTok)
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
@@ -228,13 +228,15 @@ func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 	dir, isVar := p.consumeDirectionVar()
 
+	p.netType = ""
 	typ, nameTok, ok := p.parseTypeAndName()
+	netType := p.netType
 	if !ok {
 		return nil, false
 	}
 
 	makePort := func(nameTok preprocessor.Token) *ast.PortDecl {
-		pd := &ast.PortDecl{Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
+		pd := &ast.PortDecl{NetType: netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
 		pd.Position = namePosition(nameTok)
 		return pd
 	}
