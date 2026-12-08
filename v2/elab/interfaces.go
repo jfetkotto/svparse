@@ -368,9 +368,8 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		fail("interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return
 	}
-	if modport != "" {
-		fail("a modport cannot be selected on the array connected to port %q; declare it on the port", b.Name)
-		return
+	if modport == "" {
+		modport = want.Modport // "bus.mo" selects it for every element, as the port's own does
 	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
 	if !ok {
@@ -447,14 +446,14 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 			fail("port %q expects interface %q, not %q", b.Name, want.Interface, first.Def.Name)
 			return
 		}
-		if want.Modport != "" {
-			if sym, ok := first.Scope.Own(want.Modport); !ok || sym.Kind != sema.SymModport {
-				fail("interface %q has no modport %q", first.Def.Name, want.Modport)
+		if modport != "" {
+			if sym, ok := first.Scope.Own(modport); !ok || sym.Kind != sema.SymModport {
+				fail("interface %q has no modport %q", first.Def.Name, modport)
 				return
 			}
 		}
 	}
-	b.Elements, b.Modport = elems, want.Modport
+	b.Elements, b.Modport = elems, modport
 	b.Expr = nil
 }
 
