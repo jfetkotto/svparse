@@ -160,7 +160,7 @@ func (w *signWalker) Visit(n ast.Node) ast.Visitor {
 }
 
 func (w *signWalker) check(b *ast.Binary) {
-	be, _ := w.c.Model.Bind(w.scope, b)
+	be, _ := w.c.Model.Query(w.scope, b)
 	bb, ok := be.(*sema.BBinary)
 	if !ok {
 		return

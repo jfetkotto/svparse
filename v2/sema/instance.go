@@ -51,6 +51,18 @@ func (in *Instance) Bind(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
 	return r, b.diags()
 }
 
+// Query is Model.Query for the instance.
+func (in *Instance) Query(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
+	b := in.binder(s)
+	b.quiet = true
+	defer b.evaluation()()
+	r := b.bindSelf(e)
+	if r == nil {
+		r = &BBad{exprInfo{Invalid, e}}
+	}
+	return r, b.diags()
+}
+
 // TypeOf is Model.TypeOf for the instance.
 func (in *Instance) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
 	b := in.binder(sym.Scope)

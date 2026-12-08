@@ -439,11 +439,13 @@ func (b *binder) returnType(sym *Symbol) Type {
 	// A return type whose size calls the function itself has no type: stop
 	// there rather than resolve it again at every level.
 	tc, key := b.cache(), returnKey{sym}
-	if tc.busy[key] {
+	defer b.claim(tc)()
+	busy := tc.working()
+	if busy[key] {
 		return Invalid
 	}
-	tc.busy[key] = true
-	defer delete(tc.busy, key)
+	busy[key] = true
+	defer delete(busy, key)
 	var t Type = Invalid
 	b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
 	// With nothing written before the name the function returns one bit; a
@@ -483,7 +485,7 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if id, ok := e.X.(*ast.Ident); ok && e.Member == "index" {
 		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
-			if idx := b.m.iterIndex[it]; idx != nil {
+			if idx := b.m.indexOf(it); idx != nil {
 				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
 			}
 		}
@@ -499,7 +501,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					// for an interface instance; otherwise the name is typed
 					// by the definition's defaults, and what they would
 					// report is left to the instance itself.
-					nb = &binder{m: b.m, scope: b.scope}
+					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet}
 					if first != nil {
 						if ie := b.env.connected(first); ie != nil {
 							nb.env, nb.tc = ie, ie.types()
@@ -535,7 +537,10 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				// Perhaps an upward reference (LRM 23.8): "a.b" with a an
 				// instance or module above whatever instantiates this one.
 				// Only elaboration can tell; see UpwardRefs.
-				b.m.noteUpward(b.scope, e, path)
+				// Computing a shared entry the text is a declaration's own, whoever asked.
+				if !b.quiet || b.building {
+					b.m.noteUpward(b.scope, e, path)
+				}
 				return bad(e)
 			}
 		}
@@ -637,7 +642,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	case *Union:
 		return b.fieldOf(e, x, name, t.Members)
 	case *Class:
-		if cs := b.cache().classes[t]; cs != nil {
+		if cs := b.scopeOfClass(t); cs != nil {
 			sym, ok := cs.syms[name]
 			if !ok {
 				sym, ok = b.m.inheritedMember(cs, name, 0)
@@ -1317,6 +1322,8 @@ func (b *binder) wholeValue(v ast.Expr) bool {
 // can be cached like any other expression.
 func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
 	m := b.m
+	m.madeMu.Lock()
+	defer m.madeMu.Unlock()
 	if m.defaultPats == nil {
 		m.defaultPats = map[ast.Expr]ast.Expr{}
 	}

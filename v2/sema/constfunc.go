@@ -346,7 +346,11 @@ func (it *interp) fail(at ast.Node, format string, args ...any) bool {
 func (it *interp) bound(sc *Scope, e ast.Expr, target Type) BoundExpr {
 	tc := it.b.cache() // per instance: see typeCache.boundExprs
 	key := boundKey{e, target}
-	if be, ok := tc.boundExprs[key]; ok {
+	if be, ok := cached(it.b, tc, boundExprs, key); ok {
+		return be
+	}
+	defer it.b.claim(tc)()
+	if be, ok := cached(it.b, tc, boundExprs, key); ok {
 		return be
 	}
 	var be BoundExpr
@@ -357,10 +361,7 @@ func (it *interp) bound(sc *Scope, e ast.Expr, target Type) BoundExpr {
 			be = it.b.bindAssign(target, e)
 		}
 	})
-	if tc.boundExprs == nil {
-		tc.boundExprs = map[boundKey]BoundExpr{}
-	}
-	tc.boundExprs[key] = be
+	keep(it.b, tc, boundExprs, key, be)
 	return be
 }
 
@@ -613,6 +614,8 @@ func (it *interp) exprStmt(sc *Scope, s *ast.ExprStmt) bool {
 // created once per statement so that its bound form is cached.
 func (it *interp) syntheticOne(at ast.Node) ast.Expr {
 	m := it.b.m
+	m.madeMu.Lock()
+	defer m.madeMu.Unlock()
 	if m.synthetic == nil {
 		m.synthetic = map[ast.Node]ast.Expr{}
 	}
@@ -629,6 +632,8 @@ func (it *interp) syntheticOne(at ast.Node) ast.Expr {
 // statement.
 func (it *interp) syntheticOp(at ast.Node, op string, lhs, rhs ast.Expr) ast.Expr {
 	m := it.b.m
+	m.madeMu.Lock()
+	defer m.madeMu.Unlock()
 	if m.syntheticOps == nil {
 		m.syntheticOps = map[ast.Node]ast.Expr{}
 	}

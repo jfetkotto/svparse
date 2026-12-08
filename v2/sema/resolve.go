@@ -33,6 +33,8 @@ type typeCache struct {
 	// a function's body another type ("bit [N-1:0] p"). Made when first
 	// needed, as most instances call no function.
 	boundExprs map[boundKey]BoundExpr
+	// shared is set for the model's own cache, which goroutines share.
+	shared *sharing
 }
 
 func newTypeCache() *typeCache {
@@ -46,12 +48,14 @@ func newTypeCache() *typeCache {
 	}
 }
 
-func (m *Model) cache() *typeCache {
-	if m.tc == nil {
-		m.tc = newTypeCache()
-	}
-	return m.tc
+// newSharedCache is the model's cache, made with the model.
+func newSharedCache() *typeCache {
+	tc := newTypeCache()
+	tc.shared = &sharing{staged: &typeCache{busy: map[any]bool{}}}
+	return tc
 }
+
+func (m *Model) cache() *typeCache { return m.tc }
 
 // cache is the type cache this call resolves into: the model's shared one, or a
 // private one when types are being resolved for a particular instance.
@@ -83,6 +87,9 @@ type binder struct {
 	// shares one element across an array, or a type that contains itself in
 	// erroneous code) is converted once per part, not once per path to it.
 	converted map[convKey]Const
+	// building is set while this binder computes entries of the model's cache
+	// (see claim), and quiet keeps it from noting upward references.
+	building, quiet bool
 }
 
 type convKey struct {
@@ -389,17 +396,22 @@ func splitQual(q string) []string {
 // typedefType resolves a typedef once and wraps the result in an Alias.
 func (b *binder) typedefType(sym *Symbol) Type {
 	tc := b.cache()
-	if t, ok := tc.byNode[sym.Decl]; ok {
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
 	}
 	td, ok := sym.Decl.(*ast.Typedef)
-	if !ok || tc.busy[sym] {
+	busy := tc.working()
+	if !ok || busy[sym] {
 		return Invalid
 	}
-	tc.busy[sym] = true
-	defer delete(tc.busy, sym)
+	busy[sym] = true
+	defer delete(busy, sym)
 	alias := &Alias{Name: td.Name}
-	tc.byNode[sym.Decl] = alias // a recursive mention (a class holding a handle to itself) finds the alias
+	keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias)) // a recursive mention (a class holding a handle to itself) finds the alias
 	b.withScope(sym.Scope, func() {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
@@ -436,23 +448,27 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	if name != "" {
 		key.kind += ":" + name
 	}
-	if t, ok := tc.byPos[key]; ok {
+	if t, ok := cached(b, tc, byPos, key); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byPos, key); ok {
 		return t
 	}
 	switch n := d.(type) {
 	case *ast.Struct:
 		st := &Struct{Name: name, Packed: n.Packed, decl: d}
-		tc.byPos[key] = st
+		keep(b, tc, byPos, key, Type(st))
 		st.Members = b.members(n.Members)
 		return st
 	case *ast.Union:
 		un := &Union{Name: name, Packed: n.Packed, Tagged: n.Tagged, decl: d}
-		tc.byPos[key] = un
+		keep(b, tc, byPos, key, Type(un))
 		un.Members = b.members(n.Members)
 		return un
 	case *ast.Enum:
 		en := &Enum{Name: name, decl: d}
-		tc.byPos[key] = en
+		keep(b, tc, byPos, key, Type(en))
 		b.buildEnum(en, n)
 		return en
 	}
@@ -506,12 +522,16 @@ func withSign(v svint.Value, signed bool) svint.Value {
 // classType resolves a class declaration to its Type once, with its base class.
 func (b *binder) classType(sym *Symbol) Type {
 	tc := b.cache()
-	if t, ok := tc.byNode[sym.Decl]; ok {
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
 	}
 	cl := &Class{Name: sym.Name}
-	tc.byNode[sym.Decl] = cl
-	tc.classes[cl] = sym.Child
+	keep(b, tc, byNode, ast.Node(sym.Decl), Type(cl))
+	keep(b, tc, classScopes, cl, sym.Child)
 	if sc := b.m.superScope(sym.Child); sc != nil {
 		if sup, ok := sc.Node.(*ast.Class); ok {
 			if ssym, ok := sc.Parent.Own(sup.Name); ok {
@@ -564,11 +584,15 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 		}
 	}
 	tc := b.cache()
-	if t, ok := tc.byNode[sym.Decl]; ok {
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}
-	tc.byNode[sym.Decl] = p
+	keep(b, tc, byNode, ast.Node(sym.Decl), Type(p))
 	return p
 }
 
@@ -714,17 +738,22 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 // typeOfSymbol returns the declared type of a value symbol.
 func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	tc := b.cache()
-	if t, ok := tc.symTypes[sym]; ok {
+	if t, ok := cached(b, tc, symTypes, sym); ok {
 		return t
 	}
-	if tc.busy[sym] {
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, symTypes, sym); ok {
+		return t
+	}
+	busy := tc.working()
+	if busy[sym] {
 		if sym.Kind == SymParameter {
 			b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)
 		}
 		return Invalid
 	}
-	tc.busy[sym] = true
-	defer delete(tc.busy, sym)
+	busy[sym] = true
+	defer delete(busy, sym)
 
 	var t Type = Invalid
 	b.withScope(sym.Scope, func() {
@@ -762,7 +791,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			t = typeLogic
 		}
 	})
-	tc.symTypes[sym] = t
+	keep(b, tc, symTypes, sym, t)
 	return t
 }
 

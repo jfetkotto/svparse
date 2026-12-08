@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"sort"
+	"sync"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -182,13 +183,16 @@ type Model struct {
 	ordinal int
 	// pkgParams holds the values of parameters declared in a package or
 	// $unit, which no instance can override; see paramValue.
-	pkgParams map[*Symbol]Const
-	units     map[*Unit]*Scope
-	defs      map[*Definition]*Scope
-	nodes     map[ast.Node]*Scope
-	diags     []diag.Diagnostic
-	pending   []pendingMethod
-	tc        *typeCache
+	pkgParams sync.Map // *Symbol to Const
+	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
+	// and upMu upward (see sharing).
+	iterMu, madeMu, upMu sync.Mutex
+	units                map[*Unit]*Scope
+	defs                 map[*Definition]*Scope
+	nodes                map[ast.Node]*Scope
+	diags                []diag.Diagnostic
+	pending              []pendingMethod
+	tc                   *typeCache
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
 	// upward holds the hierarchical names whose first component is not
@@ -261,7 +265,7 @@ func (m *Model) Diagnostics() []diag.Diagnostic {
 
 func buildModel(c *Compilation) *Model {
 	idx := c.index()
-	m := &Model{
+	m := &Model{tc: newSharedCache(),
 		comp:  c,
 		units: map[*Unit]*Scope{},
 		defs:  map[*Definition]*Scope{},
@@ -901,6 +905,8 @@ type UpwardRef struct {
 }
 
 func (m *Model) noteUpward(s *Scope, e ast.Expr, path []string) {
+	m.upMu.Lock()
+	defer m.upMu.Unlock()
 	if m.upward == nil {
 		m.upward = map[ast.Expr]UpwardRef{}
 	}
@@ -913,6 +919,8 @@ func (m *Model) noteUpward(s *Scope, e ast.Expr, path []string) {
 // is not visible where they are written, in source order. Binding does not
 // report them; the elaborator checks each in the instances it reaches.
 func (m *Model) UpwardRefs() []UpwardRef {
+	m.upMu.Lock()
+	defer m.upMu.Unlock()
 	out := make([]UpwardRef, 0, len(m.upward))
 	for _, r := range m.upward {
 		out = append(out, r)
