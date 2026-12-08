@@ -473,13 +473,21 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			w.c.noHierarchy(w.scope, n.DefaultExpr)
 		}
 		return w
+	case *ast.Port:
+		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		return w
+	case *ast.TypeAlias:
+		w.c.constantDims(w.scope, n.Type.PackedDims)
+		return w
 	case *ast.Typedef:
+		w.c.constantDims(w.scope, n.UnpackedDims)
 		w.c.typedef(w.scope, n)
 		return w
 	case *ast.ParamOverride:
 		w.c.noHierarchy(w.scope, n.ValueExpr)
 		return w
 	case *ast.Variable:
+		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.declared[n] = true
 		if n.TypeRefWithoutVar {
 			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
