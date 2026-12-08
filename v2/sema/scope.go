@@ -398,7 +398,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	for i := range ports {
 		p := inheritedPort(&ports[i], prev)
 		prev = p
-		if ports[i].Explicit {
+		if ports[i].Explicit || ports[i].Repeated {
 			continue // ".a(x)" names the port outside only
 		}
 		if sym := m.declare(s, SymPort, ports[i].Name, &ports[i], nil); sym != nil {

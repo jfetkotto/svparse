@@ -664,6 +664,14 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			})
 		}
 	}
+	listed := map[string]bool{}
+	for i := range ports {
+		if !declaresPort(ports[i]) && !ports[i].Explicit && ports[i].Ref == nil {
+			ports[i].Repeated = listed[ports[i].Name]
+			listed[ports[i].Name] = true
+		}
+	}
+	declared := map[string]bool{}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
@@ -672,6 +680,14 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			continue
 		}
 		matched := false
+		if listed[pd.Name] {
+			if declared[pd.Name] {
+				p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
+					"port %q is declared twice", pd.Name)
+				continue
+			}
+			declared[pd.Name] = true
+		}
 		for i := range ports {
 			if ports[i].Name == pd.Name && !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
@@ -681,7 +697,6 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 				ports[i].UnpackedDims = pd.UnpackedDims
 				ports[i].Default = pd.Default
 				matched = true
-				break
 			}
 		}
 		if used := referenced[pd.Name]; !matched && len(used) > 0 {

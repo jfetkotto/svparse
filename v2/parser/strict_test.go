@@ -112,6 +112,8 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"class d extends c; function new(); super.new(); x = 1; endfunction endclass", true},
 		{"class d extends c; function new(); x = 1; super.new(); endfunction endclass", false},
 		{"interface i; modport s (export task g( , )); endinterface", false},
+		{"module same_input (a, a); input a; endmodule", true},
+		{"module m(a); input a; input a; endmodule", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

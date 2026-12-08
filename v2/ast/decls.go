@@ -191,6 +191,9 @@ type Port struct {
 	// Explicit is set for ".name(...)": Name is only the name outside, and
 	// declares nothing in the module.
 	Explicit bool
+	// Repeated marks a name a non-ANSI header lists again, which ties the two
+	// ports to the one declaration (LRM 23.2.2.1).
+	Repeated bool
 }
 
 // PortDecl is one non-ANSI port declaration (LRM 23.2.2.3): "direction

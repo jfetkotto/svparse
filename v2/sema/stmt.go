@@ -467,7 +467,14 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		}
 		if sym.Kind == SymPort {
 			if p := sym.Port; p != nil && p.Direction == ast.DirInput && sym.Scope.Kind != ScopeSubroutine {
-				c.errorf(diag.CodeAssignToInput, lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
+				// An input net driven from inside is coerced to inout, with a
+				// warning; an input variable cannot be (LRM 23.3.3).
+				if kind == "continuous" && inputIsNet(sym) {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeAssignToInput, Severity: diag.Warning, Range: lhs.Pos(),
+						Message: fmt.Sprintf("input port %q is assigned inside its module, which makes it an inout (LRM 23.3.3)", sym.Name)})
+				} else {
+					c.errorf(diag.CodeAssignToInput, lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
+				}
 				continue
 			}
 		}
@@ -584,4 +591,14 @@ func describeDriver(kind string) string {
 		return "a continuous assignment"
 	}
 	return kind
+}
+
+// inputIsNet reports whether the input port sym is a net, which it is unless
+// declared a variable: with no port kind written, an input is of the default
+// net type whatever its data type (LRM 23.2.2.3).
+func inputIsNet(sym *Symbol) bool {
+	if v, ok := sym.Redeclared.(*ast.Variable); ok {
+		return netTypes[v.Type.Name]
+	}
+	return sym.Port != nil && !sym.Port.Var
 }
