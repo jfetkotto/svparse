@@ -176,11 +176,12 @@ type Result struct {
 	Macros *Macros
 	// References are, in order and only with Options.RecordReferences, the
 	// names whose definitions the result depended on, defined or not: macros
-	// used, tested by `ifdef and the like, or undefined. A change to the
+	// used, tested by `ifdef and the like, or undefined, and "`default_nettype"
+	// if a design element took its setting from the starting set. A change to the
 	// starting set that touches none of them changes nothing but Macros.
 	References []string
 	// Written are, likewise, the names the file defined or undefined, whether
-	// or not that changed them. With References it says what another starting
+	// or not that changed them, and "`default_nettype" if it set that. With References it says what another starting
 	// set would do: a file that refers to none of the differences leaves that
 	// set Updated, from Macros, with these.
 	Written []string

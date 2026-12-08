@@ -89,6 +89,11 @@ func (p *preprocessor) emit(tok Token) {
 		switch tok.Text {
 		case "module", "macromodule", "interface", "program":
 			tok.Nettype = p.nettype
+			// Unless the file has said itself, the element depends on what the
+			// files before it left.
+			if p.references != nil && !p.written[nettypeName] {
+				p.references[nettypeName] = true
+			}
 		}
 	}
 	p.trackDesignElement(tok)
