@@ -36,6 +36,8 @@ type parser struct {
 	// closing is the name that the body about to be parsed may repeat after
 	// its closing keyword.
 	closing string
+	// inRegion is set inside "generate ... endgenerate".
+	inRegion bool
 
 	toks []preprocessor.Token
 	pos  int

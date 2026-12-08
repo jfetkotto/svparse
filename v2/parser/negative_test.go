@@ -97,3 +97,18 @@ func TestNestedErrorsAreReported(t *testing.T) {
 		"module m; let ) op(x) = x; endmodule",
 	)
 }
+
+func TestStructuralErrorsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; logic [3:] a; endmodule",
+		"module m; if (a) begin end else begin end else begin end endmodule",
+		"module m; end endmodule",
+		"module m; endgenerate endmodule",
+		"module m; assign #(1,2,3,4) a = b; endmodule",
+		"package p; module m; endmodule endpackage",
+		"module m; modport mp (input a); endmodule",
+		"module m; generate generate endgenerate endgenerate endmodule",
+		"module m; initial begin int a; a = 1; int b; end endmodule",
+		"module m; function void f(); g(); int b; endfunction endmodule",
+	)
+}

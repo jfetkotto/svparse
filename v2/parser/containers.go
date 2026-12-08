@@ -383,8 +383,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "generate":
 		return p.parseGenerateRegion()
 	case "endgenerate", "end":
-		// A stray closer (its opener is consumed by the construct that owns
-		// it): a no-op, plus an optional ": name" label after "end".
+		// The construct that owns a closer consumes it, so this one has no
+		// opener.
+		p.errorf(tok, "%q closes nothing", tok.Text)
 		p.advance()
 		p.skipEndLabel("")
 		return nil, true
@@ -393,7 +394,8 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		n := p.parseGenerateBlock()
 		return []ast.Decl{n}, true
 	case "else":
-		// A stray "else" (its "if" was consumed by parseGenerateIf): a no-op.
+		// parseGenerateIf consumes the "else" of its "if".
+		p.errorf(tok, "\"else\" without an \"if\"")
 		p.advance()
 		return nil, true
 	case "if":
@@ -615,6 +617,9 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	p.closing = c.Name
 	body, end, _ := p.parseBody(endKeyword)
 	c.Body = p.mergeNonANSIPortDecls(c.Ports, append(headerImports, body...))
+	if kind != ast.KindInterface {
+		p.rejectItems(c.Body, "a modport belongs in an interface", func(d ast.Decl) bool { _, ok := d.(*ast.Modport); return ok })
+	}
 	c.EndLine, c.EndCharacter = end.Line, end.Character
 	return c, true
 }
@@ -695,6 +700,7 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 	p.closing = pkg.Name
 	body, end, _ := p.parseBody("endpackage")
 	pkg.Body = body
+	p.rejectItems(body, "a package cannot contain a module, interface or program", func(d ast.Decl) bool { _, ok := d.(*ast.Container); return ok })
 	pkg.EndLine, pkg.EndCharacter = end.Line, end.Character
 	return pkg, true
 }
@@ -1059,4 +1065,15 @@ func (p *parser) parseChecker() (ast.Decl, bool) {
 	n.Body = body
 	n.EndLine, n.EndCharacter = end.Line, end.Character
 	return n, true
+}
+
+// rejectItems reports each of body that is not allowed where it is. It stays in
+// the tree.
+func (p *parser) rejectItems(body []ast.Decl, message string, bad func(ast.Decl) bool) {
+	for _, d := range body {
+		if bad(d) {
+			pos := d.Pos()
+			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
+		}
+	}
 }

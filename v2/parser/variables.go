@@ -188,6 +188,9 @@ func (p *parser) parseDelay3() []ast.Expr {
 		p.advance()
 	}
 	p.expectKind(token.KindRParen, "')' to close the delay")
+	if len(out) > 3 {
+		p.errorf(p.toks[p.pos-1], "a delay takes at most three values")
+	}
 	return out
 }
 

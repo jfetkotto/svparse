@@ -19,6 +19,11 @@ func (p *parser) parseGenerateRegion() ([]ast.Decl, bool) {
 		return nil, false
 	}
 	defer p.leaveGen()
+	if p.inRegion {
+		p.errorf(p.peek(), "generate regions do not nest")
+	}
+	defer func(outer bool) { p.inRegion = outer }(p.inRegion)
+	p.inRegion = true
 	p.advance()
 	n := &ast.GenerateRegion{}
 	n.Body, _, _ = p.parseBody("endgenerate")

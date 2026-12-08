@@ -231,8 +231,11 @@ func (p *parser) parseDims() []ast.Dim {
 		left := p.collectRangeBound()
 		var right []preprocessor.Token
 		if p.peek().Kind == token.KindColon {
-			p.advance()
+			colon := p.advance()
 			right = p.collectUntil(token.KindRBrack)
+			if len(right) == 0 {
+				p.errorf(colon, "expected an expression after ':'")
+			}
 		}
 		if p.peek().Kind == token.KindRBrack {
 			p.advance()

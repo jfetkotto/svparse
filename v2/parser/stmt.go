@@ -416,6 +416,9 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 			p.errorf(tok, "expected %s before %q", blockCloser(b), tok.Text)
 			return finishStmt(p, start, b)
 		case p.atBlockDeclaration():
+			if len(b.Stmts) > 0 {
+				p.errorf(tok, "declarations come before the statements of a block")
+			}
 			b.Decls = append(b.Decls, p.parseBlockDeclaration()...)
 		default:
 			before := p.pos
@@ -1179,6 +1182,9 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 				args = append(args, a)
 			}
 		case body.atBlockDeclaration():
+			if len(stmts) > 0 {
+				body.errorf(body.peek(), "declarations come before the statements of a body")
+			}
 			decls = append(decls, body.parseBlockDeclaration()...)
 		default:
 			stmts = append(stmts, body.parseStatement())

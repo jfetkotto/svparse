@@ -59,7 +59,6 @@ module top #(parameter W = 8, parameter type T = int) (input clk, output [W-1:0]
   task t1(); endtask
   leaf u0(), u1();
   module inner; endmodule
-  modport mp (input clk);
   typedef int word_t;
   nettype real nt;
   let mx(a, b) = a > b ? a : b;
@@ -70,7 +69,7 @@ module leaf; endmodule`)
 		"W": SymParameter, "T": SymTypeParam, "clk": SymPort, "q": SymPort, "w": SymNet, "v": SymVariable,
 		"g": SymGenvar, "st": SymVariable, "anon": SymVariable, "A": SymEnumMember, "B": SymEnumMember,
 		"L": SymParameter, "f": SymFunction, "t1": SymTask, "u0": SymInstance, "u1": SymInstance,
-		"inner": SymModule, "mp": SymModport, "word_t": SymTypedef, "nt": SymNettype, "mx": SymLet,
+		"inner": SymModule, "word_t": SymTypedef, "nt": SymNettype, "mx": SymLet,
 	}
 	for name, kind := range want {
 		sym, ok := s.Own(name)
@@ -96,6 +95,13 @@ module leaf; endmodule`)
 	}
 	if m.Diagnostics() != nil && len(m.Diagnostics()) != 0 {
 		t.Errorf("unexpected diagnostics: %v", m.Diagnostics())
+	}
+}
+
+func TestModportSymbol(t *testing.T) {
+	m, c := model(t, "interface bus; logic v; modport mp (input v); endinterface")
+	if sym, ok := defScope(t, m, c, "bus").Own("mp"); !ok || sym.Kind != SymModport {
+		t.Errorf("mp: %v", sym)
 	}
 }
 
