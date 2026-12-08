@@ -457,6 +457,17 @@ func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
 }
 
 func (b *binder) evalName(n *BName) (Const, bool) {
+	if n.Via == nil {
+		return b.evalSymbol(n)
+	}
+	var c Const
+	var ok bool
+	b.inInterface(n.Via, func() { c, ok = b.evalSymbol(n) })
+	return c, ok
+}
+
+// evalSymbol is the value of n's symbol in the current environment.
+func (b *binder) evalSymbol(n *BName) (Const, bool) {
 	env := b.environment()
 	switch n.Sym.Kind {
 	case SymParameter:
@@ -1364,9 +1375,35 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	return arr.Elems[pos], true
 }
 
+// interfaceBehind returns the port or instance that n reads a parameter
+// through, as "p.W" or "pa[i].W" do (LRM 25.10), or nil if n is not such a
+// read.
+func interfaceBehind(n *BMember) *Symbol {
+	if n.Sym == nil || n.Sym.Kind != SymParameter {
+		return nil
+	}
+	if _, ok := Resolve(n.X.Type()).(*VirtualInterface); !ok {
+		return nil
+	}
+	x := n.X
+	for ix, ok := x.(*BIndex); ok; ix, ok = x.(*BIndex) {
+		x = ix.X
+	}
+	if bn, ok := x.(*BName); ok && (bn.Sym.Kind == SymPort || bn.Sym.Kind == SymInstance) {
+		return bn.Sym
+	}
+	return nil
+}
+
 func (b *binder) evalMember(n *BMember) (Const, bool) {
 	if n.Sym != nil && isProperty(n.Sym) && isStaticProperty(n.Sym) {
 		return b.staticValue(n.src, n.Sym)
+	}
+	if inst := interfaceBehind(n); inst != nil {
+		var c Const
+		var ok bool
+		b.inInterface(inst, func() { c, ok = b.paramValue(n.Sym) })
+		return c, ok
 	}
 	x, ok := b.eval(n.X)
 	if !ok {
