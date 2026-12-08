@@ -20,8 +20,10 @@ type splice struct {
 	tok        token.Token
 }
 
-// splices locates the tokens of src that a mutation may touch: those outside
-// compiler directive lines, whose text is the preprocessor's business.
+// splices locates the tokens of src that a mutation may touch. Left out are
+// compiler directive lines and everything between a conditional and its
+// `endif, which are the preprocessor's business, and attribute instances
+// (LRM 5.12), which the tree does not keep.
 func splices(src string) []splice {
 	toks, _ := lexer.Lex(src)
 	starts := []int{0}
@@ -33,13 +35,30 @@ func splices(src string) []splice {
 	var out []splice
 	continued := false
 	directive := map[int]bool{}
+	depth := 0
 	for n, l := range strings.Split(src, "\n") {
+		depth += strings.Count(l, "`ifdef") + strings.Count(l, "`ifndef")
+		if depth > 0 {
+			directive[n] = true
+			depth -= strings.Count(l, "`endif")
+		}
 		if continued || strings.Contains(l, "`") {
 			directive[n] = true
 			continued = strings.HasSuffix(strings.TrimRight(l, "\r"), "\\")
 		}
 	}
+	attribute := false
 	for _, t := range toks {
+		switch t.Text {
+		case "(*":
+			attribute = true
+		case "*)":
+			attribute = false
+			continue
+		}
+		if attribute {
+			continue
+		}
 		if t.Kind == token.KindEOF || directive[t.Line] || t.Line >= len(starts) {
 			continue
 		}

@@ -30,7 +30,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 			nameTok := p.advance()
 			td := &ast.Typedef{Name: nameTok.Text, ForwardKind: kw.Text}
 			td.Position = namePosition(nameTok)
-			p.skipHeaderToSemiStrict()
+			p.endHeader()
 			return td, true
 		}
 		return p.parseTypedefAggregate()
@@ -51,7 +51,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		alias := &ast.TypeAlias{Type: ast.Type{Position: namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text, InterfaceSelect: selects}}
 		alias.Position = td.Position
 		td.Underlying = alias
-		p.skipHeaderToSemiStrict()
+		p.endHeader()
 		return td, true
 	}
 
@@ -73,7 +73,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		td.ForwardKind = forwardKind
 	}
 	td.UnpackedDims = p.parseDims()
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 	return td, true
 }
 
@@ -102,7 +102,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 	td := &ast.Typedef{Name: nameTok.Text, Underlying: t.Inline}
 	td.Position = pos
 	td.UnpackedDims = p.parseDims()
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 	return td, true
 }
 

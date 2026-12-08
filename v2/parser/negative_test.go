@@ -53,3 +53,11 @@ func TestSkippedTokensAreReported(t *testing.T) {
 		"module m; if (1) begin : a end : b endmodule",
 	)
 }
+
+func TestJunkAfterATypedefIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; typedef int t ); endmodule",
+		"module m; typedef enum {a} e ); endmodule",
+		"module m; typedef TYPE ) ; endmodule",
+	)
+}
