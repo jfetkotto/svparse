@@ -490,6 +490,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Variable:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		w.c.sizeBound(n.UnpackedDims)
 		w.c.declared[n] = true
 		if n.TypeRefWithoutVar {
 			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)

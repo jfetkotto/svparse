@@ -21,6 +21,7 @@ func TestDimensionNamesAreConstant(t *testing.T) {
 		{"logic [7:0] x; logic [$bits(x)-1:0] v;", 0},
 		{"localparam int N = 4; logic [$clog2(N)-1:0] v;", 0},
 		{"i b (); logic [b.P-1:0] v;", 0},
+		{"logic [-1:0] v; logic ['1:0] w; logic [3:\"s\"] x; int a [4'hF];", 0},
 	} {
 		m, _ := model(t, "interface i; localparam int P = 4; endinterface\nmodule sub; localparam int P = 4; endmodule\nmodule m; "+c.body+" endmodule")
 		var got []diag.Diagnostic
@@ -31,6 +32,19 @@ func TestDimensionNamesAreConstant(t *testing.T) {
 		}
 		if len(got) != c.bad {
 			t.Errorf("%q: want %d, got %v", c.body, c.bad, got)
+		}
+	}
+}
+
+// A bound is an integer with no unknown bits, and a size is positive.
+func TestDimensionValues(t *testing.T) {
+	for _, c := range []string{
+		"logic [1.5:0] v;", "logic ['x:0] v;", "logic [4'b1x:0] v;", "logic [null:0] v;",
+		"logic [10ns:0] v;", "int a [1.5];", "int a [0];", "int a [-1];", "int a ['z];",
+	} {
+		m, _ := model(t, "module m; "+c+" endmodule")
+		if ds := m.CheckNames(); len(ds) != 1 || ds[0].Code != diag.CodeInvalidType {
+			t.Errorf("%q: want one invalid-type, got %v", c, ds)
 		}
 	}
 }

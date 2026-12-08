@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -24,6 +25,8 @@ var typeQueries = map[string]bool{
 func (c *nameChecker) constantDims(s *Scope, dims ...[]ast.Dim) {
 	for _, list := range dims {
 		for i := range list {
+			c.integerBound(list[i].LeftExpr)
+			c.integerBound(list[i].RightExpr)
 			c.constantNames(s, list[i].LeftExpr)
 			c.constantNames(s, list[i].RightExpr)
 		}
@@ -94,5 +97,66 @@ func (c *nameChecker) constantMember(s *Scope, e *ast.MemberSelect) {
 func (c *nameChecker) notConstant(at ast.Expr, format string, args ...any) {
 	if c.suppress == 0 {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeNotConstant, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
+	}
+}
+
+// integerBound reports a bound written as a value no dimension can have: one
+// that is not integral, or has unknown bits (LRM 7.4.1, 7.4.2).
+func (c *nameChecker) integerBound(e ast.Expr) {
+	lit := literalOf(e)
+	if lit == nil {
+		return
+	}
+	switch lit.Kind {
+	case ast.LitReal, ast.LitTime, ast.LitNull:
+		c.badBound(lit, "%s is not an integer", lit.Text)
+	case ast.LitInt, ast.LitUnbasedUnsized:
+		if _, digits, based := strings.Cut(lit.Text, "'"); based && strings.ContainsAny(strings.TrimLeft(digits, "sSbBoOdDhH"), "xXzZ?") {
+			c.badBound(lit, "%s has unknown bits", lit.Text)
+		}
+	}
+}
+
+// sizeBound reports "[0]" or "[-1]" where the number of elements is given.
+func (c *nameChecker) sizeBound(dims []ast.Dim) {
+	for i := range dims {
+		d := &dims[i]
+		if d.RightExpr != nil || d.LeftExpr == nil {
+			continue
+		}
+		e, negative := d.LeftExpr, false
+		if u, ok := e.(*ast.Unary); ok && u.Op == "-" {
+			e, negative = u.X, true
+		}
+		if lit, ok := e.(*ast.Literal); ok && lit.Kind == ast.LitInt && !strings.Contains(lit.Text, "'") {
+			if zero := strings.Trim(lit.Text, "0_") == ""; zero || negative {
+				c.badBound(d.LeftExpr, "the size of an array must be positive")
+			}
+		}
+	}
+}
+
+// literalOf is the literal e is, in parentheses or signed or not, or nil.
+func literalOf(e ast.Expr) *ast.Literal {
+	for {
+		switch x := e.(type) {
+		case *ast.Paren:
+			e = x.X
+		case *ast.Unary:
+			if x.Op != "-" && x.Op != "+" {
+				return nil
+			}
+			e = x.X
+		case *ast.Literal:
+			return x
+		default:
+			return nil
+		}
+	}
+}
+
+func (c *nameChecker) badBound(at ast.Expr, format string, args ...any) {
+	if c.suppress == 0 {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
 	}
 }
