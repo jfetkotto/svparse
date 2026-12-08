@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -454,6 +455,31 @@ func TestTypedefFromInterfacePort(t *testing.T) {
 	alias, ok := td.Underlying.(*ast.TypeAlias)
 	if !ok || td.Name != "id_t" || alias.Type.InterfacePort != "types" || alias.Type.Name != "id_t" {
 		t.Fatalf("got %s", ast.Dump(td))
+	}
+}
+
+// An element of an array of interfaces is selected before the dot (LRM 6.18),
+// and a dimensioned alias is still an alias.
+func TestTypedefFromInterfaceArrayElement(t *testing.T) {
+	f, errs := parseDecls(t, "module m (bus b [1:0][N]); typedef b[1][N-1].id_t id_t; typedef foo_t [3:0] bar_t; endmodule")
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	got := ast.Dump(f)
+	for _, want := range []string{"b [1] [(- N 1)].id_t", "foo_t [3:0]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	var names []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			names = append(names, id.Name)
+		}
+		return true
+	})
+	if !slices.Contains(names, "N") {
+		t.Errorf("the select is not walked: %v", names)
 	}
 }
 

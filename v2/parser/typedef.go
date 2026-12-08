@@ -36,16 +36,19 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		return p.parseTypedefAggregate()
 	}
 
-	// "typedef port.type_t name;": a type of an interface port (LRM 25.10).
-	if p.peek().Kind == token.KindIdent && p.peekAt(1).Kind == token.KindDot && p.peekAt(2).Kind == token.KindIdent &&
-		p.peekAt(3).Kind == token.KindIdent && p.peekAt(4).Kind == token.KindSemi {
-		port, typeTok := p.advance(), p.peekAt(1)
+	// "typedef port.type_t name;": a type of an interface port or instance,
+	// "typedef port[0].type_t name;" of an element of an array of them (LRM
+	// 6.18).
+	if p.atInterfaceTypedef() {
+		port := p.advance()
+		selects := p.parseDims()
+		typeTok := p.peekAt(1)
 		p.advance() // "."
 		p.advance() // the type's name
 		nameTok := p.advance()
 		td := &ast.Typedef{Name: nameTok.Text}
 		td.Position = namePosition(nameTok)
-		alias := &ast.TypeAlias{Type: ast.Type{Position: namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text}}
+		alias := &ast.TypeAlias{Type: ast.Type{Position: namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text, InterfaceSelect: selects}}
 		alias.Position = td.Position
 		td.Underlying = alias
 		p.skipHeaderToSemiStrict()
@@ -294,4 +297,18 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 	}
 	p.mergeErrors(sub)
 	return m, true
+}
+
+// atInterfaceTypedef reports whether what follows "typedef" is
+// "name {[...]} . type_name new_name ;".
+func (p *parser) atInterfaceTypedef() bool {
+	if p.peek().Kind != token.KindIdent {
+		return false
+	}
+	i := 1
+	for p.peekAt(i).Kind == token.KindLBrack {
+		i = p.skipBalanced(i)
+	}
+	return p.peekAt(i).Kind == token.KindDot && p.peekAt(i+1).Kind == token.KindIdent &&
+		p.peekAt(i+2).Kind == token.KindIdent && p.peekAt(i+3).Kind == token.KindSemi
 }

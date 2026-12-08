@@ -241,6 +241,8 @@ func FuzzParseNeverPanics(f *testing.F) {
 		"module top; endmodule",
 		"class foo; endclass",
 		"typedef struct { logic a; } t;",
+		"typedef b[0][1].id_t t;",
+		"typedef b[.id_t t;",
 		"function void foo(); endfunction",
 		"leaf u_leaf(.clk(clk));",
 		"my_type_t x;",

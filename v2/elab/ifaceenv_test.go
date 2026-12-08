@@ -177,3 +177,34 @@ interface bus #(parameter int N = 1); logic [N-1:0] v; endinterface`,
 		elaborate(t, src, Options{Tops: []string{"top"}, MaxDepth: 4, MaxInstances: 100}) // it returns
 	}
 }
+
+// "typedef b[0].id_t t;" takes the type of an element of an array of
+// interfaces, a port's or an instance's (LRM 6.18).
+func TestTypedefFromInterfaceArrayElement(t *testing.T) {
+	d := mustElab(t, sizedBus+`
+module core (bus b [1:0]);
+  typedef b[0].id_t t;
+  localparam int W = $bits(t);
+endmodule
+module top;
+  bus #(.IW(4)) x [1:0] ();
+  core u (.b(x));
+  typedef x[1].id_t t;
+  localparam int W = $bits(t);
+endmodule`, Options{Tops: []string{"top"}})
+	for _, p := range []string{"top", "top.u"} {
+		if got := paramStr(d.Find(p), "W"); got != "32'sh00000004" {
+			t.Errorf("%s: W = %s, want 4", p, got)
+		}
+	}
+	for name, src := range map[string]string{
+		"none selected":  "module core (bus b [1:0]); typedef b.id_t t; localparam int W = $bits(t); endmodule module top; bus x [1:0] (); core u (.b(x)); endmodule",
+		"not an array":   "module core (bus b); typedef b[0].id_t t; localparam int W = $bits(t); endmodule module top; bus x (); core u (.b(x)); endmodule",
+		"too many given": "module top; bus x [1:0] (); typedef x[0][0].id_t t; localparam int W = $bits(t); endmodule",
+	} {
+		_, ds := elaborate(t, sizedBus+src, Options{Tops: []string{"top"}})
+		if len(ds) == 0 || !strings.Contains(ds[0].Message, "array dimensions") {
+			t.Errorf("%s: %v", name, ds)
+		}
+	}
+}

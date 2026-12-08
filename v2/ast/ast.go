@@ -110,10 +110,14 @@ type Type struct {
 	// not itself parameterized).
 	QualifierOverrides []ParamOverride
 
-	// InterfacePort is the interface port a typedef takes its type from, as
-	// in "typedef bus.data_t data_t;" (LRM 25.10, A.2.1.3): InterfacePort is
-	// "bus" and Name is "data_t". "" for every other type.
+	// InterfacePort is the interface port or instance a typedef takes its type
+	// from, as in "typedef bus.data_t data_t;" (LRM 6.18, A.2.1.3):
+	// InterfacePort is "bus" and Name is "data_t". "" for every other type.
 	InterfacePort string
+	// InterfaceSelect holds the selects before the dot where InterfacePort is
+	// an array, "typedef bus[0].data_t data_t;": one Dim per "[...]", with
+	// the index in LeftExpr.
+	InterfaceSelect []Dim
 }
 
 // Dim is one array/bit-range dimension: [Left:Right] (a range) or
