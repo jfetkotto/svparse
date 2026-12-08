@@ -29,7 +29,7 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 			case "endconfig":
 				n.EndLine, n.EndCharacter = tok.Line, tok.Character
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(n.Name)
 				return n, true
 			case "design":
 				p.advance()

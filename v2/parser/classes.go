@@ -86,6 +86,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		p.errorf(p.peek(), "expected ';' after class header")
 	}
 
+	p.closing = cls.Name
 	body, end, _ := p.parseBody("endclass")
 	cls.Body = body
 	cls.EndLine, cls.EndCharacter = end.Line, end.Character

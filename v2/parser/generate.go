@@ -54,6 +54,7 @@ func (p *parser) parseGenerateBlock() *ast.GenerateBlock {
 		n.Label = p.advance().Text
 	}
 	var matched bool
+	p.closing = n.Label
 	n.Body, _, matched = p.parseBody("end")
 	// parseBody consumed an "end : name" label without keeping it.
 	if matched && n.Label == "" && p.pos >= 3 &&

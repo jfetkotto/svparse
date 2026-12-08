@@ -69,7 +69,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	fn.EndLine, fn.EndCharacter = end.Line, end.Character
 	if found {
 		p.advance() // "endfunction"
-		p.skipEndLabel()
+		p.skipEndLabel(fn.Name)
 	}
 	return fn, true
 }
@@ -113,7 +113,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	task.EndLine, task.EndCharacter = end.Line, end.Character
 	if found {
 		p.advance() // "endtask"
-		p.skipEndLabel()
+		p.skipEndLabel(task.Name)
 	}
 	return task, true
 }
@@ -411,7 +411,7 @@ func (p *parser) skipProceduralConstruct() {
 					// just introduced BEFORE the block's contents here
 					// instead of after. "case"/"casex"/"casez"/"randcase"
 					// have no such label.
-					p.skipEndLabel()
+					p.skipEndLabel("")
 				}
 				atStatementStart = false
 				continue
@@ -423,7 +423,7 @@ func (p *parser) skipProceduralConstruct() {
 						// "end : label" / "join[_any|_none] : label" --
 						// closing half of the same named-block feature;
 						// "endcase" has no label to match.
-						p.skipEndLabel()
+						p.skipEndLabel("")
 					}
 					if blockDepth == 0 && parenDepth == 0 {
 						if p.continueAfterStatement() {

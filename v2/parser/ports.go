@@ -26,10 +26,20 @@ func (p *parser) parsePortList() []ast.Port {
 	}
 
 	var ports []ast.Port
+	empty, declared := false, false
 	for _, group := range groups {
+		if len(group) == 0 {
+			empty = true
+		}
 		if port, ok := p.parsePortEntry(group); ok {
 			ports = append(ports, port)
+			declared = declared || port.Direction != ast.DirUnspecified || port.Type.Name != ""
 		}
+	}
+	// A list of bare port names may skip one (LRM 23.2.1); a list of
+	// declarations may not.
+	if empty && declared {
+		p.errorf(p.toks[p.pos-1], "empty entry in the port list")
 	}
 	return ports
 }

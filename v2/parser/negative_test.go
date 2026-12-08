@@ -33,3 +33,23 @@ func TestBadDeclarationExpressionsAreReported(t *testing.T) {
 		"module m; and g (o, a,); endmodule",
 	)
 }
+
+// Nothing between a construct and its terminator is skipped without a word.
+func TestSkippedTokensAreReported(t *testing.T) {
+	mustReport(t,
+		"module m ); endmodule",
+		"module m (input a) ); endmodule",
+		"package p ); endpackage",
+		"module m (input a,); endmodule",
+		"module m; sub u (.a(x),); endmodule",
+		"module m; sub u (.a(x) .b(y)); endmodule",
+		"module m; sub u (a) v (b); endmodule",
+		"module m; endmodule : n",
+		"package p; endpackage : q",
+		"class c; endclass : d",
+		"module m; function f(); endfunction : g endmodule",
+		"module m; task t(); endtask : u endmodule",
+		"module m; initial begin : a end : b endmodule",
+		"module m; if (1) begin : a end : b endmodule",
+	)
+}

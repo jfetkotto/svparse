@@ -111,7 +111,7 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 			if tok.Text == "endprimitive" {
 				u.EndLine, u.EndCharacter = tok.Line, tok.Character
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(u.Name)
 				break
 			}
 			if tok.Text == "table" {

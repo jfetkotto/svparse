@@ -39,17 +39,17 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 			case "endclocking":
 				n.EndLine, n.EndCharacter = tok.Line, tok.Character
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(n.Name)
 				return n, true
 			case "property":
 				p.advance()
 				p.skipToKeyword("endproperty", nil)
-				p.skipEndLabel()
+				p.skipEndLabel("")
 				continue
 			case "sequence":
 				p.advance()
 				p.skipToKeyword("endsequence", nil)
-				p.skipEndLabel()
+				p.skipEndLabel("")
 				continue
 			case "let":
 				p.advance()

@@ -71,6 +71,8 @@ var concurrentAssertionKeywords = map[string]bool{
 // container, so parsing simply runs to EOF and end/matched are
 // meaningless to the caller.
 func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocessor.Token, matched bool) {
+	closing := p.closing // for the end label; the bodies within have their own
+	p.closing = ""
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
@@ -82,7 +84,7 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 		if endKeyword != "" && tok.Kind == token.KindKeyword {
 			if tok.Text == endKeyword {
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(closing)
 				return decls, tok, true
 			}
 			if isEndKeyword(tok.Text) {
@@ -335,7 +337,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// other verification constructs above.
 		p.advance()
 		p.skipToKeyword("endchecker", nil)
-		p.skipEndLabel()
+		p.skipEndLabel("")
 		return nil, true
 	case "specify":
 		// A specify block (LRM 31.2): "specify ... endspecify" -- timing
@@ -379,7 +381,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// A stray closer (its opener is consumed by the construct that owns
 		// it): a no-op, plus an optional ": name" label after "end".
 		p.advance()
-		p.skipEndLabel()
+		p.skipEndLabel("")
 		return nil, true
 	case "begin":
 		// A bare generate block at item scope (LRM 27.3).
@@ -545,27 +547,23 @@ func (p *parser) skipAttributeInstances() {
 	}
 }
 
-// skipEndLabel consumes an optional ": identifier" suffix immediately
-// following an already-consumed end keyword (LRM's "block identifiers" --
-// endmodule/endinterface/endprogram/endpackage/endclass/endfunction/
-// endtask may all optionally repeat the declaration's name after the
-// closing keyword, e.g. "endmodule : top", purely for readability). This
-// parser doesn't check that the repeated name actually matches the
-// declaration's own -- purely syntactic, same as everywhere else -- it
-// only needs to consume the suffix so it doesn't corrupt whatever
-// declaration follows.
-func (p *parser) skipEndLabel() {
+// skipEndLabel consumes the optional ": name" after a closing keyword
+// ("endmodule : top"), which must repeat the name of what it closes (LRM
+// 9.3.4, and the same for each declaration). name is "" where it isn't known.
+func (p *parser) skipEndLabel(name string) {
 	if p.peek().Kind != token.KindColon {
 		return
 	}
 	p.advance() // ":"
-	// The label is ordinarily a plain identifier, except for a class
-	// constructor's "endfunction : new" -- "new" is lexed as a keyword
-	// (it's the reserved new operator everywhere else), same dual-role
-	// case parseFunction already special-cases when parsing the name
-	// itself.
-	if next := p.peek(); next.Kind == token.KindIdent || (next.Kind == token.KindKeyword && next.Text == "new") {
-		p.advance()
+	// "new" is a keyword, but is also the name of a class constructor.
+	next := p.peek()
+	if next.Kind != token.KindIdent && !(next.Kind == token.KindKeyword && next.Text == "new") {
+		p.errorf(next, "expected a name after ':', found %s", describeTok(next))
+		return
+	}
+	p.advance()
+	if name != "" && next.Text != name {
+		p.errorf(next, "end label %q does not match %q", next.Text, name)
 	}
 }
 
@@ -600,8 +598,9 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 
 	c.Params = p.parseParamPortList()
 	c.Ports = p.parsePortList()
-	p.skipHeaderToSemiStrict() // consumes the header's trailing ';' (and, defensively, anything unexpected still remaining before it)
+	p.endHeader()
 
+	p.closing = c.Name
 	body, end, _ := p.parseBody(endKeyword)
 	c.Body = p.mergeNonANSIPortDecls(c.Ports, append(headerImports, body...))
 	c.EndLine, c.EndCharacter = end.Line, end.Character
@@ -658,8 +657,9 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 	pkg := &ast.Package{Name: nameTok.Text}
 	pkg.Position = namePosition(nameTok)
 
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 
+	p.closing = pkg.Name
 	body, end, _ := p.parseBody("endpackage")
 	pkg.Body = body
 	pkg.EndLine, pkg.EndCharacter = end.Line, end.Character
@@ -799,6 +799,16 @@ func (p *parser) skipHeaderToSemi() {
 		}
 		p.advance()
 	}
+}
+
+// endHeader consumes the ';' that ends a header. Anything else before it is
+// reported, then skipped so that the body still parses.
+func (p *parser) endHeader() {
+	if tok := p.peek(); tok.Kind != token.KindSemi && tok.Kind != token.KindEOF &&
+		!(tok.Kind == token.KindKeyword && isDeclBoundaryKeyword(tok.Text)) {
+		p.errorf(tok, "expected ';', found %s", describeTok(tok))
+	}
+	p.skipHeaderToSemiStrict()
 }
 
 // skipHeaderToSemiStrict is skipHeaderToSemi generalized with awareness

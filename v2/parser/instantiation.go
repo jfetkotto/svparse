@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -191,6 +193,16 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 		for _, cg := range connGroups {
 			inst.Connections = append(inst.Connections, parsePortConnectionGroup(cg))
 		}
+		// A position may be left empty, but a list of names has no gaps.
+		named := slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool {
+			return len(g) > 0 && (g[0].Kind == token.KindDot || g[0].Kind == token.KindDotStar)
+		})
+		if named && slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool { return len(g) == 0 }) {
+			p.errorf(nameTok, "empty entry in the named port connections of instance %q", nameTok.Text)
+		}
+	}
+	if closed && sub.pos < len(sub.toks) {
+		sub.errorf(sub.peek(), "expected ',' or ';' after instance %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return inst, true

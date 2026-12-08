@@ -404,6 +404,9 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 				p.advance()
 				if name, ok := p.expectIdent(); ok {
 					b.EndLabel = name.Text
+					if b.Label != "" && name.Text != b.Label {
+						p.errorf(name, "end label %q does not match %q", name.Text, b.Label)
+					}
 				}
 			}
 			return finishStmt(p, start, b)
