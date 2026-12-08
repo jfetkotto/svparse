@@ -5,11 +5,13 @@ import (
 	"sort"
 	"strings"
 	"unsafe"
+
+	"github.com/jfetkotto/svparse/v2/sema"
 )
 
 // SpecializationKey identifies what the node looks like to an analysis that
 // binds its body: the declaration it comes from, the values of every
-// parameter and genvar in scope, and the same of every interface instance
+// parameter and genvar in scope, the types its type parameters stand for, and the same of every interface instance
 // connected to its interface ports, whose parameters set the widths of what is
 // read through them. Two nodes with the same key bind every
 // expression to the same types, so an analysis whose result depends on nothing
@@ -34,12 +36,15 @@ func (n *Node) SpecializationKey() string {
 		key uintptr
 		h   uint64
 	}
-	vals := make([]entry, 0, len(n.Env.Params)+len(n.Env.Vars))
+	vals := make([]entry, 0, len(n.Env.Params)+len(n.Env.Vars)+len(n.Env.Types))
 	for sym, v := range n.Env.Params {
 		vals = append(vals, entry{'p', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
 	for sym, v := range n.Env.Vars {
 		vals = append(vals, entry{'v', uintptr(unsafe.Pointer(sym)), v.Hash()})
+	}
+	for sym, t := range n.Env.Types {
+		vals = append(vals, entry{'t', uintptr(unsafe.Pointer(sym)), sema.Fingerprint(t)})
 	}
 	sort.Slice(vals, func(i, j int) bool {
 		if vals[i].tag != vals[j].tag {
