@@ -132,6 +132,14 @@ func (m *Model) Query(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
 	return r, b.diags()
 }
 
+// QueryAssign is BindAssign as Query is Bind.
+func (m *Model) QueryAssign(s *Scope, target Type, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	b.quiet = true
+	r := b.bindAssign(target, e)
+	return r, b.diags()
+}
+
 // indexOf is the "item.index" of an iterator symbol, or nil.
 func (m *Model) indexOf(iter *Symbol) *Symbol {
 	m.iterMu.Lock()
