@@ -1,6 +1,9 @@
 package elab
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -229,14 +232,17 @@ func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
 	})
 }
 
-// member reports a member selected from a vector or integer, which has none
-// (LRM 7.2).
+// member reports a member selected from a value whose type has none of that
+// name (LRM 6.16, 6.19.5, 7.2, 7.5, 7.9, 7.10, 7.12).
 func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
 	x, ds := c.inst.Bind(s, e.X)
 	if len(ds) != 0 || e.Member == "" {
 		return
 	}
-	if t, ok := sema.Resolve(x.Type()).(*sema.Integral); ok {
+	if _, isType := x.(*sema.BTypeRef); isType {
+		return
+	}
+	if t := sema.Resolve(x.Type()); !hasMember(t, e.Member) {
 		c.e.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", t, e.Member)
 	}
 }
@@ -273,3 +279,46 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 		c.e.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
 	}
 }
+
+// hasMember reports whether a value of type t may have a member or method
+// called name. It says yes of any type whose members are not known here.
+func hasMember(t sema.Type, name string) bool {
+	switch t := t.(type) {
+	case *sema.Integral, *sema.Real:
+		return false
+	case *sema.Enum:
+		return enumMethods[name]
+	case *sema.Struct:
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+	case *sema.Union:
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+	case *sema.UnpackedArray:
+		return arrayMethods[name] || name == "size"
+	case *sema.DynamicArray:
+		return arrayMethods[name] || name == "size" || name == "delete"
+	case *sema.Queue:
+		return arrayMethods[name] || queueMethods[name]
+	case *sema.AssocArray:
+		return arrayMethods[name] || assocMethods[name]
+	}
+	if t == sema.String {
+		return stringMethods[name]
+	}
+	return true
+}
+
+func words(s string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(s) {
+		m[w] = true
+	}
+	return m
+}
+
+var (
+	enumMethods   = words("first last next prev num name")
+	stringMethods = words("len putc getc toupper tolower compare icompare substr atoi atohex atooct atobin atoreal itoa hextoa octtoa bintoa realtoa")
+	arrayMethods  = words("find find_index find_first find_first_index find_last find_last_index min max unique unique_index reverse sort rsort shuffle sum product and or xor map")
+	queueMethods  = words("size insert delete pop_front pop_back push_front push_back")
+	assocMethods  = words("num size delete exists first last next prev")
+)

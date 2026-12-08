@@ -63,7 +63,7 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 		{"implicit net from named connection", "module m(input a); leaf u(.p(a), .q(w)); assign a2 = w; endmodule module leaf(input p, output q); endmodule"},
 		{"gate terminal", "module m(input a); and g (o, a, a); assign y = o; endmodule"},
 		{"escaped identifier", "module m; reg \\cpu3 ; wire w = cpu3; endmodule"},
-		{"module name as hierarchical root", "module top; initial $display(top); endmodule"},
+		{"module name as hierarchical root", `module top; initial $dumpports(top, "f"); endmodule`},
 		{"std classes", "module m; process p; initial begin p = process::self(); if (p.status == process::FINISHED) p.kill(); end endmodule"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

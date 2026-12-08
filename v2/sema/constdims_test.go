@@ -48,3 +48,17 @@ func TestDimensionValues(t *testing.T) {
 		}
 	}
 }
+
+// A module, or an instance of one, is not a value (LRM 23.6).
+func TestModuleAsValue(t *testing.T) {
+	for _, src := range []string{
+		"module m; int a; initial a = m; endmodule",
+		"module m; initial $display(m); endmodule",
+		"module s; endmodule\nmodule m; int a; s u (); initial a = u; endmodule",
+	} {
+		m, _ := model(t, src)
+		if ds := m.CheckNames(); len(ds) != 1 || ds[0].Code != diag.CodeInvalidExpression {
+			t.Errorf("%q: want one invalid-expression, got %v", src, ds)
+		}
+	}
+}

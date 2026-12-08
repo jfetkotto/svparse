@@ -2,7 +2,6 @@ package sema
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -808,7 +807,7 @@ func (c *nameChecker) hierarchyAsValue(s *Scope, e ast.Expr) {
 		case *ast.MemberSelect:
 			return false // the way to something
 		case *ast.Call:
-			if id, ok := x.Func.(*ast.Ident); ok && strings.HasPrefix(id.Name, "$") {
+			if id, ok := x.Func.(*ast.Ident); ok && scopeTasks[id.Name] {
 				return false
 			}
 			for _, a := range x.Args {
@@ -834,4 +833,18 @@ func (c *nameChecker) hierarchyAsValue(s *Scope, e ast.Expr) {
 		}
 		return true
 	})
+}
+
+// scopeTasks are the system tasks that take a module or instance as such (LRM
+// 20, 21).
+var scopeTasks = map[string]bool{
+	"$dumpvars": true, "$dumpports": true, "$dumpportsoff": true, "$dumpportson": true,
+	"$dumpportsall": true, "$dumpportslimit": true, "$dumpportsflush": true,
+	"$printtimescale": true, "$asserton": true, "$assertoff": true, "$assertkill": true,
+	"$assertcontrol": true, "$assertpasson": true, "$assertpassoff": true,
+	"$assertfailon": true, "$assertfailoff": true, "$assertnonvacuouson": true,
+	"$assertvacuousoff": true, "$sdf_annotate": true, "$list": true, "$scope": true,
+	"$showscopes": true, "$showvars": true, "$coverage_control": true,
+	"$coverage_get": true, "$coverage_get_max": true, "$coverage_merge": true,
+	"$coverage_save": true,
 }
