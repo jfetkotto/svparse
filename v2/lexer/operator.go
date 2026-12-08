@@ -28,6 +28,7 @@ var multiCharOperators = []struct {
 	{"->>", token.KindNonblockTrigger},
 	{"|->", token.KindImplies}, {"|=>", token.KindImpliesNext},
 	{"<->", token.KindEquiv},
+	{"+/-", token.KindPlusSlashMinus}, {"+%-", token.KindPlusPercentMinus},
 
 	{"==", token.KindEq}, {"!=", token.KindNe}, {"<=", token.KindLe}, {">=", token.KindGe},
 	{"&&", token.KindAndAnd}, {"||", token.KindOrOr}, {"**", token.KindStarStar},

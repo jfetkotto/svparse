@@ -1,0 +1,210 @@
+package parser
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/lexer"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+)
+
+// A language server parses files that are being typed, so damage must stay
+// where it is. These tests count how often it does not. The limits are what is
+// achieved today and may only go down.
+
+// declares reports whether f holds a variable zz_x: anywhere, or directly in a
+// top-level module, interface or program.
+func declares(src string, inContainer bool) bool {
+	toks, _ := preprocessor.Preprocess("r.sv", src, nil)
+	f, _ := Parse("r.sv", toks)
+	found := false
+	match := func(n ast.Node) bool {
+		if v, ok := n.(*ast.Variable); ok && v.Name == "zz_x" {
+			found = true
+		}
+		return !found
+	}
+	if !inContainer {
+		ast.Inspect(f, match)
+		return found
+	}
+	for _, d := range f.Decls {
+		if c, ok := d.(*ast.Container); ok {
+			for _, b := range c.Body {
+				match(b)
+			}
+		}
+	}
+	return found
+}
+
+// Whatever is cut off, deleted or half typed, the module after it is found. A
+// conditional directive left open is not here: skipping what follows it is
+// what the preprocessor must do.
+func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
+	limits := map[string]int{"truncate": 11, "insert modport m (": 3, "insert specify (a[": 3, "insert specify": 2}
+	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
+		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
+		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}
+	files, err := filepath.Glob("../testdata/grammar/*.sv")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no sources: %v", err)
+	}
+	lost := map[string]int{}
+	check := func(kind, src string) {
+		if !declares(src+"\nmodule zz_after;\n  logic zz_x;\nendmodule\n", false) {
+			lost[kind]++
+		}
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range strings.Split(string(data), "//= ")[1:] {
+			_, src, _ := strings.Cut(c, "\n")
+			for _, s := range splices(src) {
+				check("truncate", src[:s.end])
+				check("delete", src[:s.start]+src[s.end:])
+				for _, ins := range inserts {
+					check("insert "+ins, src[:s.end]+"\n"+ins+"\n"+src[s.end:])
+				}
+			}
+		}
+	}
+	for kind, n := range lost {
+		if n > limits[kind] {
+			t.Errorf("%s: the next module was lost %d times, at most %d allowed", kind, n, limits[kind])
+		}
+	}
+}
+
+// While an item is being typed, or after a token of it is deleted, the
+// declaration after it stays in the module as often as it does today.
+func TestDamageToAnItemAndItsNeighbour(t *testing.T) {
+	const limit = 196
+	lost := 0
+	for _, damaged := range damagedItems() {
+		if !declares("module m;\n  "+damaged+"\n  logic zz_x;\nendmodule\n", true) {
+			lost++
+		}
+	}
+	if lost > limit {
+		t.Errorf("the next declaration was lost %d times, at most %d allowed", lost, limit)
+	}
+}
+
+// Unfinished text of a particular kind, each once a way to lose the rest of a
+// file.
+func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
+	const after = "\nmodule n;\n  logic zz_x;\nendmodule\n"
+	for _, src := range []string{
+		"module m; string s = \"\"\"\nendmodule",
+		"module m; initial $display(\"\"\"abc);\nendmodule",
+		"module m; `ifdef (A &&\n`endif\nendmodule",
+		"module m (input a, {b\nendmodule",
+		"module m; specify (a[ => b) = 1;\nendmodule",
+		"module m; initial begin randsequence(s) s : a;\nendmodule",
+		"module m; clocking cb @(\nendmodule",
+		"module m; covergroup g; cross x, y { function\nendmodule",
+	} {
+		if !declares(src+after, false) {
+			t.Errorf("what follows is lost: %q", src)
+		}
+	}
+}
+
+// Broken input must not cost more than a language server can spare: each of
+// these once could, or plausibly could, take quadratic time.
+func TestBrokenInputIsFast(t *testing.T) {
+	const n = 20000
+	for name, src := range map[string]string{
+		"openers and wrong closers":  "module m; " + strings.Repeat("(", n) + strings.Repeat("]", n),
+		"unclosed before many units": strings.Repeat("module m; x = ( [ {\nendmodule\n", n/10),
+		"randsequence":               "module m; initial " + strings.Repeat("randsequence ", n),
+		"lines in an open list":      "module m (\n" + strings.Repeat("logic a\n", n),
+		"triple quotes":              "module m;\n" + strings.Repeat("\"\"\"\n", n/10),
+	} {
+		start := time.Now()
+		declares(src, false)
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%s: %v", name, d)
+		}
+	}
+}
+
+// An unfinished item does not take a later procedural block or function with
+// it. Most of what is left is an unfinished generate construct, which those do
+// belong in.
+func TestDamageDoesNotReachLaterBlocks(t *testing.T) {
+	const limit = 63
+	lost := 0
+	for _, damaged := range damagedItems() {
+		toks, _ := preprocessor.Preprocess("r.sv", "module m;\n  "+damaged+"\n  always_comb a = b;\n  function void zz_f(); endfunction\nendmodule\n", nil)
+		f, _ := Parse("r.sv", toks)
+		found := false
+		for _, d := range f.Decls {
+			if c, ok := d.(*ast.Container); ok {
+				for _, b := range c.Body {
+					if fn, ok := b.(*ast.Function); ok && fn.Name == "zz_f" {
+						found = true
+					}
+				}
+			}
+		}
+		if !found {
+			lost++
+		}
+	}
+	if lost > limit {
+		t.Errorf("the later function was lost %d times, at most %d allowed", lost, limit)
+	}
+}
+
+// damagedItems is each of probeItems cut off after, and without, each token.
+func damagedItems() []string {
+	var out []string
+	for _, item := range probeItems {
+		toks, _ := lexer.Lex(item)
+		for _, tok := range toks {
+			if tok.Text != "" {
+				end := tok.Character + len(tok.Text)
+				out = append(out, item[:end], item[:tok.Character]+item[end:])
+			}
+		}
+	}
+	return out
+}
+
+var probeItems = map[string]string{
+	"decl": "logic [7:0] a = 8'h1, b [2];", "net": "wire logic signed [3:0] w = a;", "param": "localparam int P = (1 + 2);",
+	"typedef": "typedef struct packed { logic a; } s_t;", "enum": "typedef enum logic [1:0] { A, B[2], C } e_t;",
+	"assign": "assign x = f(a, {b, c}) ? d[1:0] : '0;", "always": "always_ff @(posedge clk) begin if (a) q <= d; else q <= '0; end",
+	"inst": "sub #(.W(8)) u0 (.a(x), .b(y[0]), .*);", "gate": "and #1 g0 (o, a, b);", "func": "function automatic int f(int a); return a; endfunction",
+	"task": "task t(input a); @(a); endtask", "genfor": "for (genvar i = 0; i < 4; i++) begin : g assign x[i] = y; end",
+	"genif": "if (P) begin : h logic z; end else begin logic y; end", "case": "case (P) 1: assign a = b; default: ; endcase",
+	"modinst": "clocking cb @(posedge clk); input a; endclocking", "cover": "covergroup cg; coverpoint a { bins x = {1}; } endgroup",
+	"prop": "property p; @(posedge clk) a |-> b; endproperty", "assert": "assert property (@(posedge clk) a) else $error(\"x\");",
+	"specify": "specify specparam t = 1; (a => b) = t; $setup(d, posedge clk, 1); endspecify",
+	"dpi":     "import \"DPI-C\" context function int c(input int a);", "initial": "initial begin randsequence(main) main : a b; a : {}; b : {}; endsequence end",
+	"str": "string s = \"abc\";", "attr": "(* keep *) logic k;", "let": "let l(a) = a + 1;", "defparam": "defparam u0.W = 2;",
+}
+
+// The line after an unfinished one is still read as what it is.
+func TestUnfinishedLineKeepsTheNext(t *testing.T) {
+	for _, line := range []string{
+		"logic [", "sub #(", "sub u0 (.a(x),", "assign", "assign x =", "assign x = a +", "and #",
+		"localparam int P = (", "wire logic signed [3:", "assert property (@(posedge clk)", "let l(", "(* keep",
+		"x.",
+	} {
+		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {
+			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {
+				t.Errorf("%q takes %q with it", line, next)
+			}
+		}
+	}
+}

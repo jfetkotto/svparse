@@ -55,7 +55,12 @@ func exprText(e Expr) string {
 		return sexpr("?:", exprText(e.Cond), exprText(e.Then), exprText(e.Else))
 	case *Inside:
 		return sexpr("inside", append([]string{exprText(e.X)}, exprTexts(e.Ranges)...)...)
+	case *DefaultArgs:
+		return "default"
 	case *ValueRange:
+		if e.Tolerance != "" {
+			return "[" + exprText(e.Lo) + " " + e.Tolerance + " " + exprText(e.Hi) + "]"
+		}
 		return "[" + exprText(e.Lo) + ":" + exprText(e.Hi) + "]"
 	case *Concat:
 		return sexpr("concat", exprTexts(e.Elems)...)

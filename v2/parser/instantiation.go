@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -23,6 +25,17 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	typ := p.parseTypeBase()
 	if typ.Name == "" {
 		return nil, false // dispatch already confirmed a KindIdent; defensive
+	}
+
+	// A UDP instantiation may have a strength and a delay without
+	// parentheses (LRM 29.8).
+	var strength []string
+	if p.peek().Kind == token.KindLParen && strengthKeywords[p.peekAt(1).Text] {
+		strength = p.parseStrength()
+	}
+	var delay []ast.Expr
+	if p.peek().Kind == token.KindHash && p.peekAt(1).Kind != token.KindLParen {
+		delay = p.parseDelay3()
 	}
 
 	var paramOverrides []ast.ParamOverride
@@ -62,7 +75,7 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	// Only the declarator's own shape distinguishes them -- an instance
 	// always has "name [dims] (", a type declarator never does.
 	if firstGroupLooksLikeInstance(groups[0]) {
-		inst := &ast.Instantiation{ModuleType: typ.Name, ParamOverrides: paramOverrides}
+		inst := &ast.Instantiation{ModuleType: typ.Name, ParamOverrides: paramOverrides, Strength: strength, Delay: delay}
 		inst.Position = namePosition(typeNameTok)
 		for _, g := range groups {
 			if instance, ok := p.parseInstanceGroup(g); ok {
@@ -75,6 +88,9 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 		return []ast.Decl{inst}, true
 	}
 
+	if strength != nil || delay != nil {
+		p.errorf(typeNameTok, "expected an instance after the strength or delay")
+	}
 	typ.ParamOverrides = paramOverrides
 	var decls []ast.Decl
 	for _, g := range groups {
@@ -91,6 +107,9 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 // declarator) -- distinguished by whether a '(' follows the name and any
 // array dimensions.
 func firstGroupLooksLikeInstance(group []preprocessor.Token) bool {
+	if len(group) > 0 && group[0].Kind == token.KindLParen {
+		return true // an unnamed UDP instance
+	}
 	i := 0
 	if i >= len(group) || group[i].Kind != token.KindIdent {
 		return false
@@ -167,12 +186,21 @@ func parseParamOverrideGroup(group []preprocessor.Token) ast.ParamOverride {
 // name {instance-array-dims} ( connections ).
 func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, bool) {
 	sub := p.newSubParser(group)
-	nameTok, ok := sub.expectIdent()
-	if !ok {
-		p.mergeErrors(sub)
-		return ast.Instance{}, false
+	// A UDP instance needs no name (LRM 29.8); that the thing instantiated is
+	// a UDP is checked at elaboration.
+	unnamed := sub.peek().Kind == token.KindLParen
+	nameTok := sub.peek()
+	if !unnamed {
+		var ok bool
+		if nameTok, ok = sub.expectIdent(); !ok {
+			p.mergeErrors(sub)
+			return ast.Instance{}, false
+		}
 	}
-	inst := ast.Instance{Name: nameTok.Text, Position: namePosition(nameTok)}
+	inst := ast.Instance{Position: namePosition(nameTok)}
+	if !unnamed {
+		inst.Name = nameTok.Text
+	}
 	inst.UnpackedDims = sub.parseDims() // instance array, e.g. "u_leaf[3]"
 
 	if sub.peek().Kind != token.KindLParen {
@@ -191,6 +219,19 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 		for _, cg := range connGroups {
 			inst.Connections = append(inst.Connections, parsePortConnectionGroup(cg))
 		}
+		// A position may be left empty, but a list of names has no gaps.
+		named := slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool {
+			return len(g) > 0 && (g[0].Kind == token.KindDot || g[0].Kind == token.KindDotStar)
+		})
+		if named && unnamed {
+			p.errorf(nameTok, "an instance with named connections needs a name")
+		}
+		if named && slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool { return len(g) == 0 }) {
+			p.errorf(nameTok, "empty entry in the named port connections of instance %q", nameTok.Text)
+		}
+	}
+	if closed && sub.pos < len(sub.toks) {
+		sub.errorf(sub.peek(), "expected ',' or ';' after instance %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return inst, true

@@ -1,0 +1,24 @@
+//= module non-ANSI header
+module m (a, b); input a; output b; endmodule
+//= module ANSI header with parameters and imports
+module automatic m import p::*; #(parameter int W = 8, localparam L = W*2, type T = logic) (input logic [W-1:0] a, output T b); endmodule : m
+//= macromodule
+macromodule m; endmodule
+//= module with timeunits
+module m; timeunit 1ns / 1ps; timeprecision 1ps; endmodule
+//= interface with modports
+interface automatic i #(parameter W = 1) (input clk); logic [W-1:0] d; modport s (input d, output clk), t (import f, export task g(), clocking cb, output .p(d[0])); endinterface
+//= program
+program p (input a); initial $display(a); endprogram
+//= package with export
+package p; import q::a, q::b; export q::a; export *::*; endpackage
+//= virtual class extending and implementing
+virtual class automatic c #(type T = int) extends b #(T) (1, 2) implements i1, i2 #(8); endclass
+//= interface class
+interface class ic extends a, b; pure virtual function void f(); typedef int t; localparam P = 1; endclass
+//= config
+config cfg; localparam S = 1; design lib.top other; default liblist a b; cell lib.c use d.e : config; instance top.u liblist f; endconfig
+//= bind
+module m; bind target_mod : i1, i2 chk #(.W(8)) c1 (.*); bind top.u chk c2 (a); endmodule
+//= elaboration tasks
+module m; $fatal(1, "x"); $error("y"); $warning; $info(); endmodule

@@ -1,0 +1,124 @@
+package parser
+
+import "testing"
+
+// mustReport fails for each source the parser accepts without a diagnostic.
+func mustReport(t *testing.T, srcs ...string) {
+	t.Helper()
+	for _, src := range srcs {
+		if _, n := parseSource("n.sv", src); n == 0 {
+			t.Errorf("accepted without a diagnostic: %s", src)
+		}
+	}
+}
+
+// A captured expression that does not parse is an error like any other.
+func TestBadDeclarationExpressionsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; int a = ; endmodule",
+		"module m; int a = 1 + ; endmodule",
+		"module m; int a = 1 ); endmodule",
+		"module m; wire c = 1 d = 0; endmodule",
+		"module m; logic [3 0] a; endmodule",
+		"module m; logic [1):0] a; endmodule",
+		"module m; localparam int W = (4 * 2; endmodule",
+		"module m; localparam A = ; endmodule",
+		"module m; typedef enum {A B} e; endmodule",
+		"module m; typedef enum {A = } e; endmodule",
+		"module m #(parameter int W = 8 8) (); endmodule",
+		"module m #(parameter W = ) (); endmodule",
+		"module m (input logic [7::0] a); endmodule",
+		"module m (input a = ); endmodule",
+		"module m; function f(int a = ); endfunction endmodule",
+		"module m; and g (o, a,); endmodule",
+	)
+}
+
+// Nothing between a construct and its terminator is skipped without a word.
+func TestSkippedTokensAreReported(t *testing.T) {
+	mustReport(t,
+		"module m ); endmodule",
+		"module m (input a) ); endmodule",
+		"package p ); endpackage",
+		"module m (input a,); endmodule",
+		"module m; sub u (.a(x),); endmodule",
+		"module m; sub u (.a(x) .b(y)); endmodule",
+		"module m; sub u (a) v (b); endmodule",
+		"module m; endmodule : n",
+		"package p; endpackage : q",
+		"class c; endclass : d",
+		"module m; function f(); endfunction : g endmodule",
+		"module m; task t(); endtask : u endmodule",
+		"module m; initial begin : a end : b endmodule",
+		"module m; if (1) begin : a end : b endmodule",
+	)
+}
+
+func TestJunkAfterATypedefIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; typedef int t ); endmodule",
+		"module m; typedef enum {a} e ); endmodule",
+		"module m; typedef TYPE ) ; endmodule",
+	)
+}
+
+func TestBadRandsequenceAndClockingAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial randsequence (main) main: @ ; endsequence endmodule",
+		"module m; initial begin randsequence ) (main) main: a; a: {}; endsequence end endmodule",
+		"module m; initial begin randsequence (main) main: a; a: { x = ; }; endsequence end endmodule",
+		"module m; clocking c @(posedge k) ); endclocking endmodule",
+		"module m; clocking c @(posedge k); input a ); endclocking endmodule",
+		"module m; clocking c @(posedge k); default input #1 ); endclocking endmodule",
+	)
+}
+
+// randsequence is a block of its own, wherever it is.
+func TestRandsequenceExtent(t *testing.T) {
+	for _, src := range []string{
+		"module m; initial randsequence(main) main : a := 2; a : {}; endsequence endmodule",
+		"module m; initial randsequence(main) main : rand join (0.5) a b; a : {}; b : {}; endsequence endmodule",
+		"module m; initial begin randsequence(main) main : rand join a b; a : {}; b : {}; endsequence end endmodule",
+		"module m; function void f(); randsequence(main) main : rand join a b; a : {}; b : {}; endsequence endfunction endmodule",
+	} {
+		if _, n := parseSource("r.sv", src); n != 0 {
+			t.Errorf("%d errors: %s", n, src)
+		}
+	}
+}
+
+// An error found in something nested inside a body reaches the caller.
+func TestNestedErrorsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial begin f = o.randomize() with (x) { ) x > 0; }; end endmodule",
+		"module m; function void g(); f = o.randomize() with { x > ; }; endfunction endmodule",
+		"module m; task t(); void'(std::randomize(a) with { ) }); endtask endmodule",
+		"class c; function void g(); if (1) begin assert(randomize() with { a < ; }); end endfunction endclass",
+		"module m; let ) op(x) = x; endmodule",
+	)
+}
+
+func TestStructuralErrorsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; logic [3:] a; endmodule",
+		"module m; if (a) begin end else begin end else begin end endmodule",
+		"module m; end endmodule",
+		"module m; endgenerate endmodule",
+		"module m; assign #(1,2,3,4) a = b; endmodule",
+		"package p; module m; endmodule endpackage",
+		"module m; modport mp (input a); endmodule",
+		"module m; generate generate endgenerate endgenerate endmodule",
+		"module m; initial begin int a; a = 1; int b; end endmodule",
+		"module m; function void f(); g(); int b; endfunction endmodule",
+	)
+}
+
+func TestBadModportEntriesAreReported(t *testing.T) {
+	mustReport(t,
+		"interface i; modport m (a); endinterface",
+		"interface i; modport m (input a b); endinterface",
+		"interface i; modport m (import ); endinterface",
+		"interface i; modport m (clocking ); endinterface",
+		"interface i; modport m (input a, ) ); endinterface",
+	)
+}

@@ -116,11 +116,37 @@ func Walk(v Visitor, n Node) {
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)
 		walkExpr(v, n.DefaultExpr)
+		walkExpr(v, n.Ref)
 	case *PortDecl:
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)
+		walkExpr(v, n.DefaultExpr)
+	case *Checker:
+		walkValues(v, n.Ports)
+		walkList(v, n.Body)
+	case *Specify:
+		walkList(v, n.Items)
+	case *PulseStyle:
+		walkExprs(v, n.Outputs)
+	case *PathDecl:
+		walkExpr(v, n.Cond)
+		walkExprs(v, n.Inputs)
+		walkExprs(v, n.Outputs)
+		walkExpr(v, n.DataSource)
+		walkExprs(v, n.Delays)
+	case *TimingCheck:
+		walkValues(v, n.Args)
+	case *TimingArg:
+		walkExpr(v, n.X)
+		walkExpr(v, n.Cond)
+	case *ExternContainer:
+		walkValues(v, n.Params)
+		walkValues(v, n.Ports)
 	case *Modport:
 		walkValues(v, n.Ports)
+		walkValues(v, n.Others)
+	case *ModportItem:
+		walkExpr(v, n.Expr)
 	case *Arg:
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)
@@ -146,6 +172,7 @@ func Walk(v Visitor, n Node) {
 		walkDims(v, n.InterfaceSelect)
 		walkDims(v, n.PackedDims)
 	case *Instantiation:
+		walkExprs(v, n.Delay)
 		walkValues(v, n.ParamOverrides)
 		walkValues(v, n.Instances)
 	case *Instance:
@@ -271,6 +298,9 @@ func Walk(v Visitor, n Node) {
 	case *ParamOverride:
 		walkExpr(v, n.ValueExpr)
 	case *EnumMember:
+		if n.Range != nil {
+			walkDims(v, []Dim{*n.Range})
+		}
 		walkExpr(v, n.ValueExpr)
 	case *PortConnection:
 		walkExpr(v, n.ConnExpr)

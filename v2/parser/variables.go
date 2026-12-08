@@ -68,7 +68,11 @@ func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
 // doesn't need to wait for the general identifier-vs-instantiation
 // disambiguation a later commit adds.
 func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitType bool) ([]ast.Decl, bool) {
+	netType := p.peek().Text
 	isNet := p.consumeNetTypeQualifier()
+	if !isNet {
+		netType = ""
+	}
 	var typ ast.Type
 	if implicitType {
 		typ = ast.Type{Position: namePosition(p.peek())}
@@ -90,6 +94,7 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 			v.IsRand = isRand
 			v.IsRandC = isRandC
 			v.IsStatic = isStatic
+			v.NetType = netType
 			v.NetQualifier = qualifier
 			v.DriveStrength = strength
 			// One delay serves every name in the statement, but each Variable
@@ -134,6 +139,8 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
 			qualifier = tok.Text
 			p.advance()
+		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
+			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
 			typ.PackedDims = p.parseDims()
 		case isNet && tok.Kind == token.KindHash:
@@ -179,27 +186,35 @@ func (p *parser) parseDelay3() []ast.Expr {
 	p.advance() // '('
 	var out []ast.Expr
 	for {
-		start := p.pos
-		e := p.parseExpr()
-		if p.peek().Kind == token.KindColon {
-			p.advance()
-			typ := p.parseExpr()
-			var max ast.Expr
-			if p.expectKind(token.KindColon, "':' in a min:typ:max delay") {
-				max = p.parseExpr()
-			} else {
-				max = p.emptyBad()
-			}
-			e = finish(p, start, &ast.MinTypMax{Min: e, Typ: typ, Max: max})
-		}
-		out = append(out, e)
+		out = append(out, p.parseMinTypMax())
 		if p.peek().Kind != token.KindComma {
 			break
 		}
 		p.advance()
 	}
 	p.expectKind(token.KindRParen, "')' to close the delay")
+	if len(out) > 3 {
+		p.errorf(p.toks[p.pos-1], "a delay takes at most three values")
+	}
 	return out
+}
+
+// parseMinTypMax parses an expression or "min : typ : max" (LRM 11.11).
+func (p *parser) parseMinTypMax() ast.Expr {
+	start := p.pos
+	e := p.parseExpr()
+	if p.peek().Kind != token.KindColon {
+		return e
+	}
+	p.advance()
+	typ := p.parseExpr()
+	var max ast.Expr
+	if p.expectKind(token.KindColon, "':' in a min:typ:max delay") {
+		max = p.parseExpr()
+	} else {
+		max = p.emptyBad()
+	}
+	return finish(p, start, &ast.MinTypMax{Min: e, Typ: typ, Max: max})
 }
 
 // parseNettype parses a user-defined net type declaration (LRM 6.6.7):
@@ -254,8 +269,9 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 	v.Position = namePosition(nameTok)
 	v.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		v.Initial = sub.remainingTokens()
+		sub.requireValue(eq, v.Initial)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. a stray extra identifier with no separating
@@ -283,7 +299,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	isSpec := p.peek().Text == "specparam"
 	p.advance() // "parameter"/"localparam"/"specparam"
 
-	typ, nameTok, ok := p.parseTypeAndName()
+	typ, nameTok, forward, ok := p.parseParamTypeAndName()
 	if !ok {
 		return nil, false
 	}
@@ -302,7 +318,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	}
 
 	makeParam := func(nameTok preprocessor.Token) *ast.Parameter {
-		param := &ast.Parameter{IsLocal: isLocal, IsSpecparam: isSpec, Type: typ, Name: nameTok.Text}
+		param := &ast.Parameter{IsLocal: isLocal, IsSpecparam: isSpec, Type: typ, Name: nameTok.Text, Forward: forward}
 		param.Position = namePosition(nameTok)
 		return param
 	}
@@ -310,8 +326,9 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	first := makeParam(nameTok)
 	first.UnpackedDims = p.parseDims()
 	if p.peek().Kind == token.KindAssign {
-		p.advance()
+		eq := p.advance()
 		first.Default = collectDefault(token.KindComma, token.KindSemi)
+		p.requireValue(eq, first.Default)
 	}
 	decls := []ast.Decl{first}
 
@@ -324,8 +341,9 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 		next := makeParam(nt)
 		next.UnpackedDims = p.parseDims()
 		if p.peek().Kind == token.KindAssign {
-			p.advance()
+			eq := p.advance()
 			next.Default = collectDefault(token.KindComma, token.KindSemi)
+			p.requireValue(eq, next.Default)
 		}
 		decls = append(decls, next)
 	}
@@ -364,6 +382,9 @@ func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
 		return nil, false
 	}
 	typ.Virtual = true
+	if p.peek().Kind == token.KindHash {
+		typ.ParamOverrides = p.parseParamOverrideList()
+	}
 	if p.peek().Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent {
 		p.advance() // '.'
 		modportTok := p.peek()
@@ -384,4 +405,30 @@ func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
 		}
 	}
 	return decls, true // consumed through ';' -- see parseVariableDeclQualified
+}
+
+// parseParamTypeAndName is parseTypeAndName for a parameter, whose "type" may
+// be restricted to a kind of type: "parameter type enum E" (IEEE 1800-2023
+// 6.20.3).
+func (p *parser) parseParamTypeAndName() (typ ast.Type, name preprocessor.Token, forward string, ok bool) {
+	if tok := p.peek(); tok.Text == "type" {
+		switch kind := p.peekAt(1).Text; {
+		case kind == "enum" || kind == "struct" || kind == "union" || kind == "class":
+			forward = kind
+		case kind == "interface" && p.peekAt(2).Text == "class":
+			forward = "interface class"
+		}
+		if forward != "" {
+			typ = ast.Type{Name: "type"}
+			typ.Position = namePosition(p.advance())
+			p.advance()
+			if forward == "interface class" {
+				p.advance()
+			}
+			name, ok = p.expectIdent()
+			return typ, name, forward, ok
+		}
+	}
+	typ, name, ok = p.parseTypeAndName()
+	return typ, name, "", ok
 }

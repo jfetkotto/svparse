@@ -312,13 +312,17 @@ func (p *parser) parseRangeOrValue() ast.Expr {
 	p.advance() // '['
 	lo := p.parseExpr()
 	var hi ast.Expr
-	if p.expectKind(token.KindColon, "':' in a value range") {
+	tolerance := ""
+	if k := p.peek().Kind; k == token.KindPlusSlashMinus || k == token.KindPlusPercentMinus {
+		tolerance = p.advance().Text
+		hi = p.parseExpr()
+	} else if p.expectKind(token.KindColon, "':' in a value range") {
 		hi = p.parseExpr()
 	} else {
 		hi = p.emptyBad()
 	}
 	p.expectKind(token.KindRBrack, "']' to close the value range")
-	return finish(p, start, &ast.ValueRange{Lo: lo, Hi: hi})
+	return finish(p, start, &ast.ValueRange{Lo: lo, Hi: hi, Tolerance: tolerance})
 }
 
 // parseUnary parses prefix operators (which bind tighter than every binary
@@ -878,6 +882,15 @@ func (p *parser) parsePostfix(lhs ast.Expr, start int) ast.Expr {
 			}
 			lhs = p.parseCall(lhs, start)
 
+		case token.KindAttrOpen:
+			// "f (* attr *) (x)" (LRM A.8.2).
+			save := p.pos
+			p.skipAttributeInstances()
+			if p.peek().Kind != token.KindLParen || !isCallable(lhs) {
+				p.pos = save
+				return lhs
+			}
+
 		case token.KindTick:
 			if p.peekAt(1).Kind != token.KindLParen {
 				return lhs
@@ -1027,6 +1040,9 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 	switch {
 	case tok.Kind == token.KindComma || tok.Kind == token.KindRParen:
 		return finish(p, start, &ast.Empty{})
+	case tok.Text == "default" && (p.peekAt(1).Kind == token.KindComma || p.peekAt(1).Kind == token.KindRParen || p.peekAt(1).Kind == token.KindEOF):
+		p.advance()
+		return finish(p, start, &ast.DefaultArgs{})
 	case tok.Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent:
 		p.advance() // '.'
 		na := &ast.NamedArg{Name: p.advance().Text}

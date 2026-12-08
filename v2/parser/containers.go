@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -71,6 +73,8 @@ var concurrentAssertionKeywords = map[string]bool{
 // container, so parsing simply runs to EOF and end/matched are
 // meaningless to the caller.
 func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocessor.Token, matched bool) {
+	closing := p.closing // for the end label; the bodies within have their own
+	p.closing = ""
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
@@ -82,7 +86,7 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 		if endKeyword != "" && tok.Kind == token.KindKeyword {
 			if tok.Text == endKeyword {
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(closing)
 				return decls, tok, true
 			}
 			if isEndKeyword(tok.Text) {
@@ -160,6 +164,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return p.parseAssertionItem()
 	}
 	if tok.Kind == token.KindIdent {
+		return p.parseVariableOrInstantiation()
+	}
+	if tok.Kind == token.KindSystemIdent && tok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
 		return p.parseVariableOrInstantiation()
 	}
 	if tok.Kind == token.KindSystemIdent && elabTaskNames[tok.Text] {
@@ -256,6 +263,21 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// malformed "extern" followed by neither a qualifier nor function/
 		// task/constraint still consumes nothing, matching this function's
 		// "ok=false means the cursor didn't move" contract.
+		switch p.peekAt(1).Text {
+		case "module", "macromodule", "interface", "program", "primitive":
+			return oneDecl(p.parseExternContainer())
+		case "forkjoin":
+			if p.peekAt(2).Text != "task" {
+				return nil, false
+			}
+			p.advance() // "extern"
+			p.advance() // "forkjoin"
+			d, ok := p.parseTask(true)
+			if t, isTask := d.(*ast.Task); isTask {
+				t.ForkJoin = true
+			}
+			return oneDecl(d, ok)
+		}
 		lookahead := 1
 		for externMethodQualifierKeywords[p.peekAt(lookahead).Text] {
 			lookahead++
@@ -328,22 +350,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// 16.15); a bare "default:" label never reaches this dispatch.
 		return p.parseDefaultItem()
 	case "checker":
-		// A checker declaration (LRM 17.2): "checker name [(...)]; ...
-		// endchecker [: name]" -- structurally a lot like a class/module (it
-		// can contain some of the same declarations), but modeling that
-		// overlap precisely is out of scope; skipped wholesale like the
-		// other verification constructs above.
-		p.advance()
-		p.skipToKeyword("endchecker", nil)
-		p.skipEndLabel()
-		return nil, true
+		return oneDecl(p.parseChecker())
 	case "specify":
-		// A specify block (LRM 31.2): "specify ... endspecify" -- timing
-		// checks/path delays, entirely out of scope. No block label to
-		// consume ("endspecify" has none, unlike the constructs above).
-		p.advance()
-		p.skipToKeyword("endspecify", nil)
-		return nil, true
+		return p.parseSpecify()
 	case "defparam":
 		return p.parseDefparam()
 	case "modport":
@@ -376,17 +385,19 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "generate":
 		return p.parseGenerateRegion()
 	case "endgenerate", "end":
-		// A stray closer (its opener is consumed by the construct that owns
-		// it): a no-op, plus an optional ": name" label after "end".
+		// The construct that owns a closer consumes it, so this one has no
+		// opener.
+		p.errorf(tok, "%q closes nothing", tok.Text)
 		p.advance()
-		p.skipEndLabel()
+		p.skipEndLabel("")
 		return nil, true
 	case "begin":
 		// A bare generate block at item scope (LRM 27.3).
 		n := p.parseGenerateBlock()
 		return []ast.Decl{n}, true
 	case "else":
-		// A stray "else" (its "if" was consumed by parseGenerateIf): a no-op.
+		// parseGenerateIf consumes the "else" of its "if".
+		p.errorf(tok, "\"else\" without an \"if\"")
 		p.advance()
 		return nil, true
 	case "if":
@@ -545,27 +556,23 @@ func (p *parser) skipAttributeInstances() {
 	}
 }
 
-// skipEndLabel consumes an optional ": identifier" suffix immediately
-// following an already-consumed end keyword (LRM's "block identifiers" --
-// endmodule/endinterface/endprogram/endpackage/endclass/endfunction/
-// endtask may all optionally repeat the declaration's name after the
-// closing keyword, e.g. "endmodule : top", purely for readability). This
-// parser doesn't check that the repeated name actually matches the
-// declaration's own -- purely syntactic, same as everywhere else -- it
-// only needs to consume the suffix so it doesn't corrupt whatever
-// declaration follows.
-func (p *parser) skipEndLabel() {
+// skipEndLabel consumes the optional ": name" after a closing keyword
+// ("endmodule : top"), which must repeat the name of what it closes (LRM
+// 9.3.4, and the same for each declaration). name is "" where it isn't known.
+func (p *parser) skipEndLabel(name string) {
 	if p.peek().Kind != token.KindColon {
 		return
 	}
 	p.advance() // ":"
-	// The label is ordinarily a plain identifier, except for a class
-	// constructor's "endfunction : new" -- "new" is lexed as a keyword
-	// (it's the reserved new operator everywhere else), same dual-role
-	// case parseFunction already special-cases when parsing the name
-	// itself.
-	if next := p.peek(); next.Kind == token.KindIdent || (next.Kind == token.KindKeyword && next.Text == "new") {
-		p.advance()
+	// "new" is a keyword, but is also the name of a class constructor.
+	next := p.peek()
+	if next.Kind != token.KindIdent && !(next.Kind == token.KindKeyword && next.Text == "new") {
+		p.errorf(next, "expected a name after ':', found %s", describeTok(next))
+		return
+	}
+	p.advance()
+	if name != "" && next.Text != name {
+		p.errorf(next, "end label %q does not match %q", next.Text, name)
 	}
 }
 
@@ -599,11 +606,22 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	}
 
 	c.Params = p.parseParamPortList()
-	c.Ports = p.parsePortList()
-	p.skipHeaderToSemiStrict() // consumes the header's trailing ';' (and, defensively, anything unexpected still remaining before it)
+	if p.peek().Kind == token.KindLParen && p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
+		p.advance()
+		p.advance()
+		p.advance()
+		c.WildcardPorts = true
+	} else {
+		c.Ports = p.parsePortList()
+	}
+	p.endHeader()
 
+	p.closing = c.Name
 	body, end, _ := p.parseBody(endKeyword)
 	c.Body = p.mergeNonANSIPortDecls(c.Ports, append(headerImports, body...))
+	if kind != ast.KindInterface {
+		p.rejectItems(c.Body, "a modport belongs in an interface", func(d ast.Decl) bool { _, ok := d.(*ast.Modport); return ok })
+	}
 	c.EndLine, c.EndCharacter = end.Line, end.Character
 	return c, true
 }
@@ -620,6 +638,19 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 // header's non-ANSI style entirely) is recorded as an error and dropped
 // the same way -- there is no declared port for it to attach to.
 func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.Decl {
+	// What the port expressions connect to is declared in the body under its
+	// own name, so those declarations stay.
+	referenced := map[string][]int{}
+	for i := range ports {
+		if ports[i].Ref != nil {
+			ast.Inspect(ports[i].Ref, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					referenced[id.Name] = append(referenced[id.Name], i)
+				}
+				return true
+			})
+		}
+	}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
@@ -629,14 +660,23 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 		}
 		matched := false
 		for i := range ports {
-			if ports[i].Name == pd.Name {
+			if ports[i].Name == pd.Name && !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
 				ports[i].Var = pd.Var
+				ports[i].NetType = pd.NetType
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
+				ports[i].Default = pd.Default
 				matched = true
 				break
 			}
+		}
+		if used := referenced[pd.Name]; !matched && len(used) > 0 {
+			for _, i := range used {
+				ports[i].Direction = pd.Direction
+			}
+			kept = append(kept, pd)
+			continue
 		}
 		if !matched {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
@@ -658,10 +698,12 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 	pkg := &ast.Package{Name: nameTok.Text}
 	pkg.Position = namePosition(nameTok)
 
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 
+	p.closing = pkg.Name
 	body, end, _ := p.parseBody("endpackage")
 	pkg.Body = body
+	p.rejectItems(body, "a package cannot contain a module, interface or program", func(d ast.Decl) bool { _, ok := d.(*ast.Container); return ok })
 	pkg.EndLine, pkg.EndCharacter = end.Line, end.Character
 	return pkg, true
 }
@@ -696,7 +738,7 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 
 		mp := &ast.Modport{Name: nameTok.Text}
 		mp.Position = namePosition(nameTok)
-		mp.Ports = p.parseModportPortList(groups)
+		mp.Ports, mp.Others = p.parseModportPortList(groups)
 		decls = append(decls, mp)
 
 		if p.peek().Kind != token.KindComma {
@@ -715,52 +757,86 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 }
 
 // parseModportPortList parses the comma-isolated entries of one modport's
-// own "(...)" list. Only the simple "direction port_identifier" form
-// (LRM 25.5's modport_simple_ports_declaration) is modeled: an
-// import/export task-based port, a clocking-block port, or an explicit
-// ".name(expr)" connection is skipped without recording an error, so an
-// otherwise-valid modport statement using one of those forms still
-// produces zero diagnostics (pinned by sigils'
-// TestScanConstructsPreviouslyReportedSpuriousDiagnostics and this
-// package's own modport tests). A direction keyword, once seen, covers
-// every subsequent identifier until the next direction keyword appears
-// (LRM 25.5: "modport master (input req, ready, output gnt, data);" --
-// req/ready are both input).
-func (p *parser) parseModportPortList(groups [][]preprocessor.Token) []ast.ModportPort {
+// "(...)" list (LRM 25.5). A direction, "import" or "export" covers every
+// following entry until the next one: "modport m (input a, b, import f, g);".
+func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []ast.ModportPort, others []ast.ModportItem) {
 	if isEmptyGroups(groups) {
-		return nil
+		return nil, nil
 	}
-	var ports []ast.ModportPort
-	currentDir := ast.DirUnspecified
-	sawDir := false
+	currentDir, currentKind := ast.DirUnspecified, ""
 	for _, group := range groups {
 		sub := p.newSubParser(group)
-
-		if dir := sub.consumeDirection(); dir != ast.DirUnspecified {
-			currentDir = dir
-			sawDir = true
-		} else if !sawDir {
-			// No direction keyword yet at all -- an out-of-scope shape
-			// (import/export/clocking/".name(expr)"/etc.), not a bare
-			// identifier this modport-ports grammar allows on its own.
-			// Skip silently; do not merge sub's errors.
+		sub.skipAttributeInstances()
+		at := sub.peek()
+		switch at.Text {
+		case "import", "export":
+			sub.advance()
+			currentDir, currentKind = ast.DirUnspecified, at.Text
+		case "clocking":
+			sub.advance()
+			currentDir, currentKind = ast.DirUnspecified, ""
+			if name, ok := sub.expectIdent(); ok {
+				item := ast.ModportItem{Kind: "clocking", Name: name.Text}
+				item.Position = namePosition(name)
+				others = append(others, item)
+				sub.expectEnd("',' or ')'")
+			}
+			p.suppressed = append(p.suppressed, sub.allErrors()...)
 			continue
+		default:
+			if dir := sub.consumeDirection(); dir != ast.DirUnspecified {
+				currentDir, currentKind = dir, ""
+			}
 		}
 
-		nameTok := sub.peek()
-		if nameTok.Kind != token.KindIdent || sub.pos+1 != len(sub.toks) {
-			// Not a bare "[direction] identifier" entry -- skip silently,
-			// same reasoning as above.
-			continue
+		rest := sub.toks[sub.pos:]
+		switch n := len(rest); {
+		case currentKind != "":
+			// A name, or a prototype: "task t(input a)", "function int f()".
+			if name, ok := subroutineName(rest); ok {
+				item := ast.ModportItem{Kind: currentKind, Name: name.Text}
+				item.Position = namePosition(name)
+				others = append(others, item)
+			} else {
+				sub.errorf(at, "expected a subroutine name or prototype")
+			}
+		case currentDir == ast.DirUnspecified:
+			sub.errorf(at, "expected a direction, import, export or clocking in a modport")
+		case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
+			rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
+			item := ast.ModportItem{Kind: "expression", Direction: currentDir, Name: rest[1].Text}
+			item.Position = namePosition(rest[1])
+			if n > 4 {
+				item.Expr = parseSpan(rest[3:n-1], false, &p.suppressed)
+			}
+			others = append(others, item)
+		case n == 1 && rest[0].Kind == token.KindIdent:
+			ports = append(ports, ast.ModportPort{Position: namePosition(rest[0]), Direction: currentDir, Name: rest[0].Text})
+		default:
+			sub.errorf(at, "expected a port name in a modport")
 		}
-		sub.advance()
-		ports = append(ports, ast.ModportPort{
-			Position:  namePosition(nameTok),
-			Direction: currentDir,
-			Name:      nameTok.Text,
-		})
+		p.suppressed = append(p.suppressed, sub.allErrors()...)
 	}
-	return ports
+	return ports, others
+}
+
+// subroutineName is the name in a modport's import or export entry: the whole
+// entry, or the last identifier before a prototype's argument list.
+func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
+	if len(toks) == 1 {
+		return toks[0], toks[0].Kind == token.KindIdent
+	}
+	if len(toks) == 0 || toks[0].Text != "task" && toks[0].Text != "function" {
+		return preprocessor.Token{}, false
+	}
+	end := slices.IndexFunc(toks, func(t preprocessor.Token) bool { return t.Kind == token.KindLParen })
+	if end < 0 {
+		end = len(toks)
+	}
+	if end < 2 || toks[end-1].Kind != token.KindIdent {
+		return preprocessor.Token{}, false
+	}
+	return toks[end-1], true
 }
 
 // skipHeaderToSemi consumes tokens up to and including the next top-
@@ -799,6 +875,16 @@ func (p *parser) skipHeaderToSemi() {
 		}
 		p.advance()
 	}
+}
+
+// endHeader consumes the ';' that ends a header. Anything else before it is
+// reported, then skipped so that the body still parses.
+func (p *parser) endHeader() {
+	if tok := p.peek(); tok.Kind != token.KindSemi && tok.Kind != token.KindEOF &&
+		!(tok.Kind == token.KindKeyword && isDeclBoundaryKeyword(tok.Text)) {
+		p.errorf(tok, "expected ';', found %s", describeTok(tok))
+	}
+	p.skipHeaderToSemiStrict()
 }
 
 // skipHeaderToSemiStrict is skipHeaderToSemi generalized with awareness
@@ -885,6 +971,16 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 			return
 		}
 		if tok.Kind == token.KindKeyword {
+			if keyword == "endgroup" && tok.Text == "function" {
+				// A cross body may declare functions (LRM 19.6.1.3).
+				p.advance()
+				p.skipToKeyword("endfunction", nil)
+				continue
+			}
+			if outsideBrackets[tok.Text] && tok.Text != keyword && !isEndKeyword(tok.Text) || p.atModuleItem(keyword != "endgroup") {
+				p.errorf(tok, "expected %s before %q", keyword, tok.Text)
+				return
+			}
 			if openers[tok.Text] {
 				// A construct of the same kind opening inside this one, so
 				// the next matching end keyword closes THAT, not this. Only
@@ -966,4 +1062,59 @@ func markPure(d ast.Decl, ok bool) (ast.Decl, bool) {
 		n.Pure = true
 	}
 	return d, ok
+}
+
+// parseExternContainer parses "extern module name [#(params)] [(ports)];" and
+// the interface, program and primitive forms (LRM 23.5), the cursor on
+// "extern".
+func (p *parser) parseExternContainer() (ast.Decl, bool) {
+	p.advance() // "extern"
+	n := &ast.ExternContainer{Kind: p.advance().Text}
+	if n.Kind == "macromodule" {
+		n.Kind = "module"
+	}
+	if t := p.peek().Text; t == "automatic" || t == "static" {
+		p.advance()
+	}
+	name, ok := p.expectIdent()
+	if !ok {
+		return nil, false
+	}
+	n.Name, n.Position = name.Text, namePosition(name)
+	n.Params = p.parseParamPortList()
+	n.Ports = p.parsePortList()
+	p.endHeader()
+	return n, true
+}
+
+// parseChecker parses "checker name [(ports)]; ... endchecker [: name]" (LRM
+// 17.2), the cursor on "checker".
+func (p *parser) parseChecker() (ast.Decl, bool) {
+	p.advance()
+	name, ok := p.expectIdent()
+	if !ok {
+		return nil, false
+	}
+	n := &ast.Checker{Name: name.Text}
+	n.Position = namePosition(name)
+	if p.peek().Kind == token.KindLParen {
+		n.Ports = p.parseAssertionPorts(p.parenGroup())
+	}
+	p.endHeader()
+	p.closing = n.Name
+	body, end, _ := p.parseBody("endchecker")
+	n.Body = body
+	n.EndLine, n.EndCharacter = end.Line, end.Character
+	return n, true
+}
+
+// rejectItems reports each of body that is not allowed where it is. It stays in
+// the tree.
+func (p *parser) rejectItems(body []ast.Decl, message string, bad func(ast.Decl) bool) {
+	for _, d := range body {
+		if bad(d) {
+			pos := d.Pos()
+			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
+		}
+	}
 }

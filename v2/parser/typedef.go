@@ -20,6 +20,10 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 	if p.peek().Text == "class" {
 		p.advance() // optional in a forward declaration: "typedef class Foo;"
 		forwardKind = "class"
+	} else if p.peek().Text == "interface" && p.peekAt(1).Text == "class" {
+		p.advance()
+		p.advance()
+		forwardKind = "interface class"
 	}
 
 	if p.atAggregate() {
@@ -30,7 +34,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 			nameTok := p.advance()
 			td := &ast.Typedef{Name: nameTok.Text, ForwardKind: kw.Text}
 			td.Position = namePosition(nameTok)
-			p.skipHeaderToSemiStrict()
+			p.endHeader()
 			return td, true
 		}
 		return p.parseTypedefAggregate()
@@ -51,7 +55,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		alias := &ast.TypeAlias{Type: ast.Type{Position: namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text, InterfaceSelect: selects}}
 		alias.Position = td.Position
 		td.Underlying = alias
-		p.skipHeaderToSemiStrict()
+		p.endHeader()
 		return td, true
 	}
 
@@ -73,7 +77,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		td.ForwardKind = forwardKind
 	}
 	td.UnpackedDims = p.parseDims()
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 	return td, true
 }
 
@@ -85,6 +89,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
+	t.PackedDims = p.parseDims()
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
@@ -101,8 +106,14 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 	}
 	td := &ast.Typedef{Name: nameTok.Text, Underlying: t.Inline}
 	td.Position = pos
+	if len(t.PackedDims) > 0 {
+		// An array of the aggregate: "struct packed {...} [1:0] name".
+		alias := &ast.TypeAlias{Type: t}
+		alias.Position = pos
+		td.Underlying = alias
+	}
 	td.UnpackedDims = p.parseDims()
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 	return td, true
 }
 
@@ -148,6 +159,10 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 
 	case "union":
 		u := &ast.Union{}
+		if p.peek().Text == "soft" { // IEEE 1800-2023 7.3.1: packed, "packed" optional
+			p.advance()
+			u.Soft, u.Packed = true, true
+		}
 		if p.peek().Text == "tagged" {
 			p.advance()
 			u.Tagged = true
@@ -231,6 +246,9 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 			p.advance()
 			isRandC = true
 		}
+		if added(p.peek()) {
+			break
+		}
 		typ := p.parseDataType() // a member may itself be an anonymous struct/union/enum
 		groups, closed := p.splitDeclaratorsToSemi()
 		if !closed {
@@ -243,6 +261,11 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 				members = append(members, *v)
 			}
 		}
+	}
+	if added(p.peek()) {
+		p.errorf(p.peek(), "unterminated struct/union body, expected '}'")
+		p.advance()
+		return members, false
 	}
 	if p.peek().Kind == token.KindRBrace {
 		p.advance()
@@ -261,7 +284,7 @@ func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 	// Declaration-boundary aware, like a declarator list: a missing '}' must
 	// not carry the member list through the declarations that follow.
 	groups, closed := p.splitByComma(token.KindRBrace, true)
-	if !closed {
+	if !closed || added(p.toks[p.pos-1]) {
 		p.errorf(p.peek(), "unterminated enum body, expected '}'")
 	}
 	var members []ast.EnumMember
@@ -274,11 +297,7 @@ func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 }
 
 // parseEnumMemberGroup parses one already-comma-isolated enum member:
-// name [[repeat-count]] [= value]. The optional bracketed repeat-count
-// (an auto-increment feature for declaring several sequential values at
-// once) is consumed via parseDims' identical bracket syntax but not
-// otherwise represented -- a rare feature, out of scope beyond not
-// letting it confuse the parser.
+// name [range] [= value].
 func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMember, bool) {
 	sub := p.newSubParser(group)
 	nameTok, ok := sub.expectIdent()
@@ -289,11 +308,20 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 	m := ast.EnumMember{Name: nameTok.Text}
 	m.Position = namePosition(nameTok)
 	if sub.peek().Kind == token.KindLBrack {
-		sub.parseDims()
+		at := sub.peek()
+		ds := sub.parseDims()
+		if len(ds) == 1 {
+			m.Range = &ds[0]
+		} else {
+			sub.errorf(at, "an enum member takes one range")
+		}
 	}
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		m.Value = sub.remainingTokens()
+		sub.requireValue(eq, m.Value)
+	} else if sub.pos < len(sub.toks) {
+		sub.errorf(sub.peek(), "unexpected trailing tokens after enum member %q", m.Name)
 	}
 	p.mergeErrors(sub)
 	return m, true

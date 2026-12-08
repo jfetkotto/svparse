@@ -1,6 +1,7 @@
 package preprocessor
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/token"
@@ -25,9 +26,38 @@ const (
 		"noshowcancelled showcancelled pulsestyle_onevent pulsestyle_ondetect " + configKeywords
 )
 
-// legacyKeywords returns the reserved words of the `begin_keywords version
-// string, or nil when the version is a SystemVerilog one (every keyword of
-// this lexer applies) or unknown. LRM 22.14.
+// The words each later revision of IEEE 1800 reserved (LRM Tables 22-4 and
+// 22-5).
+const (
+	sv2009Additions = "accept_on checker endchecker eventually global implies let nexttime reject_on " +
+		"restrict s_always s_eventually s_nexttime s_until s_until_with strong sync_accept_on " +
+		"sync_reject_on unique0 until until_with untyped weak"
+	sv2012Additions = "implements interconnect nettype soft"
+)
+
+// reservedWords returns whether a word is reserved in the `begin_keywords
+// version string, or nil when every keyword of this lexer is, as in the latest
+// versions, or when the version is unknown. LRM 22.14.
+func reservedWords(version string) func(string) bool {
+	var later string
+	switch version {
+	case "1800-2005":
+		later = sv2009Additions + " " + sv2012Additions
+	case "1800-2009":
+		later = sv2012Additions
+	default:
+		set := legacyKeywords(version)
+		if set == nil {
+			return nil
+		}
+		return func(w string) bool { return set[w] }
+	}
+	words := strings.Fields(later)
+	return func(w string) bool { return !slices.Contains(words, w) }
+}
+
+// legacyKeywords returns the reserved words of a 1364 version, or nil for any
+// other version string.
 func legacyKeywords(version string) map[string]bool {
 	set := map[string]bool{}
 	add := func(words string) {
@@ -60,10 +90,10 @@ func legacyKeywords(version string) map[string]bool {
 // identifiers there (LRM 22.14).
 func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource) {
 	arg := p.collectLogicalLine(src, directiveTok.Line)
-	var set map[string]bool
+	var set func(string) bool
 	if len(arg) == 1 && arg[0].Kind == token.KindStringLiteral {
 		if v, ok := unquote(arg[0].Text); ok {
-			set = legacyKeywords(v)
+			set = reservedWords(v)
 		}
 	}
 	p.keywords = append(p.keywords, set)
@@ -81,7 +111,7 @@ func (p *preprocessor) handleEndKeywords(directiveTok Token, src *tokenSource) {
 // `begin_keywords region does not reserve to an identifier.
 func (p *preprocessor) emit(tok Token) {
 	if tok.Kind == token.KindKeyword && len(p.keywords) > 0 {
-		if set := p.keywords[len(p.keywords)-1]; set != nil && !set[tok.Text] {
+		if set := p.keywords[len(p.keywords)-1]; set != nil && !set(tok.Text) {
 			tok.Kind = token.KindIdent
 		}
 	}

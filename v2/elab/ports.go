@@ -138,6 +138,12 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 		e.errorf(diag.CodeMixedPortConnections, in.Pos(), "instance %q mixes positional and named port connections", in.Name)
 	}
 
+	for i := range in.Connections {
+		if c := &in.Connections[i]; c.Edge != "" {
+			e.errorf(diag.CodeInvalidInstance, c.Pos(), "%q is not a checker: an event cannot be connected to it", inst.Def.Name)
+		}
+	}
+
 	connected := make([]bool, len(ports))
 	wildcard := false
 	pos := 0

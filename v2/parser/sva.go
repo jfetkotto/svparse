@@ -384,7 +384,7 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 		end = toks[n-1]
 		toks = toks[:n-1]
 	}
-	p.skipEndLabel()
+	p.skipEndLabel("")
 
 	sub := p.newSubParser(toks)
 	for sub.peek().Kind != token.KindEOF && sub.atBlockDeclaration() {
@@ -399,7 +399,7 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 			sub.errorf(tok, "unexpected %s after the %s body", describeTok(tok), endKeyword[len("end"):])
 		}
 	}
-	p.suppressed = append(p.suppressed, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return name, ports, decls, body, end, true
 }
 

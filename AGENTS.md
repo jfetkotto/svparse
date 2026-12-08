@@ -56,6 +56,10 @@ reference for every parser change.
   recovery happens at the smallest enclosing unit (expression, statement,
   item, declaration). An unclosed block must not swallow the rest of the
   file, and a missing `;` must not eat the next declaration.
+  sigils parses files while they are being typed. `parser/recovery_test.go`
+  counts how often damage spreads; its limits may only go down. A new
+  construct that scans for a closing token must stop at the next unit, and
+  its unfinished forms belong in that test.
 - Positions are UTF-16 columns; a declaration with no body spans its name
   (`namePosition`/`endOfName` in `parser/parser.go`), never a zero-width or
   backwards range.
@@ -104,6 +108,16 @@ that `TestSharedModel` builds, or the race detector never reaches it.
 `v2/testdata/sv-tests-baseline.txt` (and the conformance baseline once it
 exists) only change on purpose. Every entry carries a reason; removing one
 means a fix landed with its own tests. Never regenerate a baseline wholesale.
+
+`v2/testdata/invariants-baseline.txt` lists where the corpus still shows a
+token dropped from the tree or skipped without a diagnostic
+(`parser.TestInvariants`). It may only get shorter.
+
+A parsing change also needs its tree checked, not only the absence of errors:
+add a case to `v2/testdata/grammar/`, run `go test ./parser -run GrammarTrees
+-update-grammar`, and read the difference in the `.tree` file before
+committing it. Pair every newly accepted form with the broken forms that must
+still be reported (`parser/negative_test.go`).
 
 ## Before merging
 

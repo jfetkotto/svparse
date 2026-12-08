@@ -145,3 +145,26 @@ func (p *parser) recover() {
 		p.advance()
 	}
 }
+
+// atModuleItem reports whether the cursor is at the first line of something
+// that only a module, interface, program or class holds, so that whatever is
+// being scanned was left unfinished: a procedural block, and, where
+// subroutines cannot nest, a function or task.
+func (p *parser) atModuleItem(subroutines bool) bool {
+	tok := p.peek()
+	switch tok.Text {
+	case "always_comb", "always_ff", "always_latch":
+	case "initial":
+	case "function", "task":
+		if !subroutines {
+			return false
+		}
+	default:
+		return false
+	}
+	if tok.Kind != token.KindKeyword {
+		return false
+	}
+	// At the start of its line: "function :initial" and the like are not.
+	return p.pos == 0 || p.toks[p.pos-1].Line != tok.Line || p.toks[p.pos-1].File != tok.File
+}

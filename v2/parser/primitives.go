@@ -74,7 +74,7 @@ func (p *parser) parseGateInstance() (ast.GateInstance, bool) {
 		p.errorf(open, "expected '(' to start the gate terminals, found %s", describeTok(open))
 		return inst, false
 	}
-	inst.Terminals = splitExprs(p.parenGroup())
+	inst.Terminals = p.splitExprs(p.parenGroup())
 	return inst, true
 }
 
@@ -111,14 +111,14 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 			if tok.Text == "endprimitive" {
 				u.EndLine, u.EndCharacter = tok.Line, tok.Character
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(u.Name)
 				break
 			}
 			if tok.Text == "table" {
 				p.parseUDPTable(u)
 				continue
 			}
-			if isEndKeyword(tok.Text) || udpBoundaryKeywords[tok.Text] {
+			if isEndKeyword(tok.Text) || udpBoundaryKeywords[tok.Text] || outsideBrackets[tok.Text] && tok.Text != "endconfig" && tok.Text != "endprimitive" {
 				p.errorf(tok, "expected endprimitive, found %s", tok.Text)
 				break
 			}
@@ -154,14 +154,14 @@ func (p *parser) parseUDPTable(u *ast.UDP) {
 				p.advance()
 				return
 			}
-			if isEndKeyword(tok.Text) {
+			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] {
 				p.errorf(tok, "expected endtable, found %s", tok.Text)
 				return
 			}
 		}
 		start := p.pos
 		for k := p.peek().Kind; k != token.KindSemi && k != token.KindEOF; k = p.peek().Kind {
-			if t := p.peek(); t.Kind == token.KindKeyword && (t.Text == "endtable" || isEndKeyword(t.Text)) {
+			if t := p.peek(); t.Kind == token.KindKeyword && (t.Text == "endtable" || isEndKeyword(t.Text) || outsideBrackets[t.Text]) {
 				break
 			}
 			p.advance()

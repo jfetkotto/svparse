@@ -33,6 +33,16 @@ type Error struct {
 }
 
 type parser struct {
+	// closing is the name that the body about to be parsed may repeat after
+	// its closing keyword.
+	closing string
+	// inRegion is set inside "generate ... endgenerate".
+	inRegion bool
+	// defaultArgs is set by parseArgList when it meets "default".
+	defaultArgs bool
+	// netType is the net type last read before a data type.
+	netType string
+
 	toks []preprocessor.Token
 	pos  int
 	errs []Error
@@ -91,11 +101,12 @@ type parser struct {
 // always look the same to the parser regardless of which producer built
 // toks.
 func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
-	p := &parser{toks: toks}
+	toks, unclosed := closeUnbalanced(toks)
+	p := &parser{toks: toks, errs: unclosed}
 	f := &ast.File{Path: path}
 	f.Decls, _, _ = p.parseBody("")
 	ownTypes(f)
-	fillExprs(f)
+	p.suppressed = append(p.suppressed, fillExprs(f)...)
 	return f, p.reported()
 }
 

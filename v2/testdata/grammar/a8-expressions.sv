@@ -1,0 +1,14 @@
+//= operators and precedence
+module m; initial x = a + b * c ** d - -e / f % g << h >>> i < j <= k > l >= m == n != o === p !== q ==? r !=? s & t ^ u ~^ v | w && y || z -> aa <-> bb; endmodule
+//= unary and conditional
+module m; initial x = !a ? ~&b : c ? ^~d : ~|e + +f; endmodule
+//= selects and names
+module m; initial x = a[1] + b[3:0] + c[i +: 4] + d[j -: 2] + e.f.g + p::q + $unit::r + $root.top.s + this.t + super.u + c1#(8)::v; endmodule
+//= concatenations
+module m; initial x = {a, b} + {4{c}} + {2{d, e}}[1:0] + {<< 8 {f, g}} + {>> byte {h with [0 +: 4]}} + '{1, 2} + '{a: 1, default: 0} + t_t'{3{4}} + {}; endmodule
+//= casts and literals
+module m; initial x = int'(a) + 8'(b) + signed'(c) + (d + e)'(f) + 'h1F + 4'sb10x1 + 12'o17 + 1.5e-3 + 10ns + '0 + 'z + "str" + null + $; endmodule
+//= calls, methods and misc
+module m; initial begin x = new; y = new(1, 2); z = new[4](z); w = new w; v = q.find(i) with (i > 0); u = a inside {1, [2:3], b}; t = tagged Valid 5; s = (c = d); r = f(* attr *)(1); p = $bits(logic [3:0]); o = randomize(g) with { g > 0; }; n = std::randomize(h); end endmodule
+//= constraints
+class c; constraint k { soft a == 1; unique {a, b}; a dist {0 := 1, [1:3] :/ 2}; b -> { c; } if (d) e; else if (f) { g; } foreach (h[i]) h[i] < 4; solve a before b; disable soft a; } endclass

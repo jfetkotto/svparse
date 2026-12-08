@@ -1,0 +1,78 @@
+//= gates
+(module m
+  (gate and strength=(strong0,weak1) delay=[1 2]
+    (gate-instance g1 (o a b))
+    (gate-instance g2 [3:0] (p c d)))
+  (gate buf
+    (gate-instance _ (x y z)))
+  (gate bufif0 delay=[1]
+    (gate-instance _ (o i c)))
+  (gate pullup strength=(strong1)
+    (gate-instance _ (n)))
+  (gate pulldown
+    (gate-instance p1 (n)))
+  (gate nmos
+    (gate-instance _ (o i c)))
+  (gate cmos
+    (gate-instance _ (o i n p)))
+  (gate tran
+    (gate-instance _ (a b)))
+  (gate tranif1
+    (gate-instance _ (a b c))))
+//= instantiation
+(module m
+  (instantiation sub
+    (instance u0)
+    (instance u1
+      (connection . a)
+      (connection)
+      (connection . b)))
+  (instantiation sub
+    (param-override 8)
+    (param-override 4)
+    (instance u2
+      (connection .a x)
+      (connection .b implicit)
+      (connection .c)
+      (connection .*)))
+  (instantiation sub
+    (param-override .W 8)
+    (param-override .T <logic [3:0]>)
+    (instance u3 [1:0] [2]
+      (connection .a (index x 0)))))
+//= udp
+(udp u sequential
+  (port output q)
+  (port input c)
+  (port input d)
+  (variable q <reg>)
+  (initial
+    (assign = q 1'b0))
+  (row (01) 0 : ? : 0)
+  (row r 1 : ? : 1))
+//= udp ANSI
+(udp u2
+  (port output o)
+  (port input a)
+  (port b)
+  (row 0 0 : 0))
+//= generate
+(module m
+  (generate
+    (gen-for genvar i init=0 cond=(< i 4)
+      (expr (post++ i))
+      (gen-block g
+        (gen-if cond=i
+          (gen-block h)
+          (gen-if cond=(> i 1)
+            (gen-block bare
+              (continuous-assign
+                (assign = x y)))
+            (gen-block)))
+        (gen-case i
+          (item [0 1]
+            (gen-block bare
+              (continuous-assign
+                (assign = a b))))
+          (item default
+            (gen-block bare)))))))

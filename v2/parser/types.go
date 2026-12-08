@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -68,6 +70,7 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	if t.Name != "" && !nonTypeNameQualifiers[t.Name] {
 		if nameTok := p.peek(); nameTok.Kind == token.KindIdent {
 			p.advance()
+			p.netType = p.toks[savePos].Text
 			return t, nameTok, true
 		}
 	}
@@ -100,8 +103,20 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	if !isTypeNameToken(next) || nonTypeNameQualifiers[next.Text] {
 		return false
 	}
-	switch p.peekAt(2).Kind {
-	case token.KindIdent, token.KindLBrack, token.KindColonColon:
+	// A keyword cannot be the net's name, so it is its data type.
+	if next.Kind == token.KindKeyword {
+		p.advance()
+		return true
+	}
+	// "wire T [3:0] x" has a type T; "wire x [2]" declares an array x.
+	i := 2
+	for p.peekAt(i).Kind == token.KindLBrack {
+		i = p.skipBalanced(i)
+	}
+	after := p.peekAt(i)
+	switch {
+	case after.Kind == token.KindIdent, after.Kind == token.KindHash,
+		i == 2 && after.Kind == token.KindColonColon:
 		p.advance()
 		return true
 	}
@@ -182,7 +197,7 @@ func (p *parser) parseTypeBase() ast.Type {
 	t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 
 	nameTok := p.peek()
-	if isTypeNameToken(nameTok) {
+	if isTypeNameToken(nameTok) || nameTok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
 		p.advance()
 		t.Name = nameTok.Text
 		if p.peek().Kind == token.KindColonColon {
@@ -192,6 +207,12 @@ func (p *parser) parseTypeBase() ast.Type {
 				p.advance()
 				t.PackageQualifier = nameTok.Text
 				t.Name = qual.Text
+			}
+			// Types nest: "C::D::t" (IEEE 1800-2023 A.2.2.1).
+			for t.PackageQualifier != "" && p.peek().Kind == token.KindColonColon && p.peekAt(1).Kind == token.KindIdent {
+				p.advance()
+				t.PackageQualifier += "::" + t.Name
+				t.Name = p.advance().Text
 			}
 		}
 	}
@@ -229,8 +250,11 @@ func (p *parser) parseDims() []ast.Dim {
 		left := p.collectRangeBound()
 		var right []preprocessor.Token
 		if p.peek().Kind == token.KindColon {
-			p.advance()
+			colon := p.advance()
 			right = p.collectUntil(token.KindRBrack)
+			if len(right) == 0 {
+				p.errorf(colon, "expected an expression after ':'")
+			}
 		}
 		if p.peek().Kind == token.KindRBrack {
 			p.advance()
@@ -291,6 +315,13 @@ func (p *parser) collectUntil(stopKinds ...token.Kind) []preprocessor.Token {
 		}
 		out = append(out, tok)
 		p.advance()
+	}
+}
+
+// requireValue reports an "=" that nothing follows.
+func (p *parser) requireValue(eq preprocessor.Token, value []preprocessor.Token) {
+	if len(value) == 0 {
+		p.errorf(eq, "expected an expression after '='")
 	}
 }
 
@@ -439,6 +470,13 @@ func (p *parser) newSubParser(toks []preprocessor.Token) *parser {
 
 func (p *parser) mergeErrors(sub *parser) {
 	p.errs = append(p.errs, sub.errs...)
+	p.suppressed = append(p.suppressed, sub.suppressed...)
+}
+
+// allErrors is every error a finished sub-parser holds. Both lists matter: what
+// it read through sub-parsers of its own is only in the second.
+func (p *parser) allErrors() []Error {
+	return append(slices.Clip(p.errs), p.suppressed...)
 }
 
 // remainingTokens returns every token left in p (from the cursor to the

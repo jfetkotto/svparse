@@ -30,9 +30,15 @@ func (l *lexer) scanDirective() {
 		return
 	}
 	if l.i < len(l.runes) && l.runes[l.i] == '"' {
+		quote := "`\""
+		if l.atTripleQuote() { // IEEE 1800-2023 22.5.1
+			quote = "`\"\"\""
+			l.advance()
+			l.advance()
+		}
 		l.advance()
 		l.inMacroString = !l.inMacroString
-		l.emit(token.KindMacroQuote, "`\"", startLine, startChar)
+		l.emit(token.KindMacroQuote, quote, startLine, startChar)
 		return
 	}
 

@@ -1,0 +1,160 @@
+//= continuous assignment
+(module m
+  (continuous-assign
+    (assign = a b)
+    (assign = (index c 1) d))
+  (continuous-assign strength=(pull1,pull0) delay=[5]
+    (assign = (concat e f) g)))
+//= procedural blocks
+(module m
+  (initial
+    (assign = x 0))
+  (final
+    (expr $display))
+  (always
+    (timed #5
+      (assign = clk (unary ~ clk))))
+  (always
+    (timed @*
+      (assign = y x)))
+  (always_comb
+    (block begin label=blk end=blk
+      (assign = y x)))
+  (always_ff
+    (timed @(posedge clk or negedge rst_n or a iff en)
+      (assign <= q d)))
+  (always_latch
+    (if cond=en
+      (assign <= q d))))
+//= assignments
+(module m
+  (initial
+    (block begin
+      (assign = a b ctl=#1)
+      (assign <= c d ctl=@(posedge clk))
+      (assign <= e g ctl=repeat(2) @(f))
+      (assign += h 1)
+      (assign <<<= i 2)
+      (expr (post++ j))
+      (expr (pre-- k))
+      (assign = (concat l m) n)
+      (proc-assign o p)
+      (proc-deassign o)
+      (proc-force q r)
+      (proc-release q))))
+//= blocks
+(module m
+  (initial
+    (block begin
+      (block fork join label=f end=f
+        (variable a <int>)
+        (timed #1
+          (null)))
+      (block fork join_any)
+      (block fork join_none)
+      (labeled lbl
+        (block begin)))))
+//= conditionals
+(module m
+  (initial
+    (block begin
+      (if cond=a
+        (null)
+        (if cond=b
+          (assign = x 1)
+          (assign = x 2)))
+      (if unique cond=c
+        (null))
+      (case priority subject=d
+        (item 1 2
+          (null))
+        (item default
+          (null)))
+      (casez unique0 subject=e
+        (item 4'b1???
+          (null)))
+      (casex subject=f
+        (item default
+          (null)))
+      (case inside subject=g
+        (item [1:2] 3
+          (null)))
+      (case matches subject=h
+        (item (pattern-tagged A .v)
+          (null))
+        (item (pattern-tagged B) guard=(> v 0)
+          (null)))
+      (randcase
+        (item 1
+          (null))
+        (item 2
+          (assign = x 1)))
+      (if cond=i matches=(pattern-tagged C (pattern-struct .p .*)) guard=p
+        (null)))))
+//= loops and jumps
+(module m
+  (initial
+    (block begin
+      (for cond=(< i 8) step=[(expr (post++ i)) (assign += j 2)]
+        (variable i <int> = 0)
+        (variable j <int> = 1)
+        (null))
+      (for
+        (break))
+      (foreach a vars=[i _ k]
+        (continue))
+      (while cond=x
+        (null))
+      (do-while cond=y
+        (null))
+      (repeat count=3
+        (null))
+      (forever
+        (return)))))
+//= timing and events
+(module m
+  (initial
+    (block begin
+      (timed #10
+        (assign = a 1))
+      (timed #1.5ns
+        (null))
+      (timed #(paren (mintypmax 1 2 3))
+        (null))
+      (timed @(posedge a iff b or c)
+        (null))
+      (timed @*
+        (null))
+      (timed @*
+        (null))
+      (timed @(ev)
+        (null))
+      (wait cond=x
+        (assign = y 1))
+      (wait-fork)
+      (wait-order a b
+        (assign = s 1)
+        (assign = s 0))
+      (trigger -> ev)
+      (trigger ->> #1 ev2)
+      (disable-fork)
+      (disable blk))))
+//= calls and assertions
+(module m
+  (initial
+    (block begin
+      (expr (call f))
+      (expr (call (. obj m) .a(1) .b()))
+      (expr (cast <void> (call g 2)))
+      (expr (call $display "%0d" $time))
+      (assert cond=a else-only
+        (expr $error))
+      (assume #0 cond=b
+        (null))
+      (cover final cond=c
+        (expr $info))
+      (expect spec=(clocked @(posedge clk) (## a 1 b))
+        (null))
+      (labeled a1
+        (assert cond=d
+          (null))))))

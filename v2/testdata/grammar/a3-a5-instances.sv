@@ -1,0 +1,10 @@
+//= gates
+module m; and (strong0, weak1) #(1,2) g1 (o, a, b), g2 [3:0] (p, c, d); buf (x, y, z); bufif0 #1 (o, i, c); pullup (strong1) (n); pulldown p1 (n); nmos (o, i, c); cmos (o, i, n, p); tran (a, b); tranif1 (a, b, c); endmodule
+//= instantiation
+module m; sub u0 (), u1 (a, , b); sub #(8, 4) u2 (.a(x), .b, .c(), .*); sub #(.W(8), .T(logic [3:0])) u3 [1:0][2] (.a(x[0])); endmodule
+//= udp
+primitive u (q, c, d); output q; reg q; input c, d; initial q = 1'b0; table (01) 0 : ? : 0; r 1 : ? : 1; endtable endprimitive
+//= udp ANSI
+primitive u2 (output o, input a, b); table 0 0 : 0; endtable endprimitive : u2
+//= generate
+module m; generate for (genvar i = 0; i < 4; i++) begin : g if (i) begin : h end else if (i > 1) assign x = y; else begin end case (i) 0, 1: assign a = b; default: ; endcase end endgenerate endmodule

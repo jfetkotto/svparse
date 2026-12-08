@@ -1,0 +1,3 @@
+# Files that still break a parser invariant (parser/invariants_test.go).
+# "matches" in an expression is kept as a raw statement and not checked.
+chapter-12/12.6.3--conditional_pattern.sv dropped=0 accepted=13

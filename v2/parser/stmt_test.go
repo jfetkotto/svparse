@@ -109,7 +109,6 @@ var stmtGolden = []struct{ src, want string }{
 	{"randsequence (main) main: a; endsequence", "(randsequence start=main\n  (production main\n    (rule\n      (item a))))\n"},
 	{"randsequence (main) main: a := 2 | rand join b c; endsequence", "(randsequence start=main\n  (production main\n    (rule weight=2\n      (item a))\n    (rule\n      (rs-join\n        (item b)\n        (item c)))))\n"},
 	{"randsequence (main) main: a b ; endsequence", "(randsequence start=main\n  (production main\n    (rule\n      (item a)\n      (item b))))\n"},
-	{"randsequence (main) main: @ ; endsequence", "(raw \"randsequence ( main ) main : @ ; endsequence\")\n"},
 	{";", "(null)\n"},
 }
 

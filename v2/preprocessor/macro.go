@@ -429,10 +429,16 @@ func mergeStringize(toks []Token) []Token {
 			j++
 		}
 
+		// `""" makes a triple-quoted string, whose lines are kept.
+		quote := strings.TrimPrefix(open.Text, "`")
 		var text strings.Builder
-		text.WriteByte('"')
+		text.WriteString(quote)
 		for k, t := range inner {
-			if k > 0 && !(inner[k-1].File == t.File && isAdjacent(inner[k-1], t)) {
+			switch {
+			case k == 0:
+			case len(quote) == 3 && inner[k-1].File == t.File && t.Line > inner[k-1].Line:
+				text.WriteByte('\n')
+			case !(inner[k-1].File == t.File && isAdjacent(inner[k-1], t)):
 				text.WriteByte(' ') // tokens written without a gap stay together ("dummy_include.sv")
 			}
 			if t.Kind == token.KindMacroEscQuote {
@@ -441,7 +447,7 @@ func mergeStringize(toks []Token) []Token {
 			}
 			text.WriteString(t.Text)
 		}
-		text.WriteByte('"')
+		text.WriteString(quote)
 
 		str := open
 		str.Kind = token.KindStringLiteral

@@ -77,9 +77,9 @@ func describe(n Node) (head string, kids []Node) {
 	case *File:
 		return "file " + strconv.Quote(n.Path), decls(n.Decls)
 	case *Container:
-		return containerKindName(n.ContainerKind) + " " + n.Name, concat(values(n.Params), values(n.Ports), decls(n.Body))
+		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.WildcardPorts, ".*"), concat(values(n.Params), values(n.Ports), decls(n.Body))
 	case *Class:
-		h := "class " + n.Name
+		h := "class " + n.Name + flag(n.Final, "final")
 		h += flag(n.Virtual, "virtual") + flag(n.IsInterfaceClass, "interface")
 		if len(n.ExtendsTypes) > 0 {
 			h += " extends=" + strings.Join(typeStrings(n.ExtendsTypes), ", ")
@@ -100,7 +100,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *Package:
 		return "package " + n.Name, decls(n.Body)
 	case *Constraint:
-		return "constraint " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype"), items(n.Items)
+		return "constraint " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final"), items(n.Items)
 	case *ConstraintExpr:
 		return "constraint-expr" + flag(n.Soft, "soft") + " " + exprText(n.X), nil
 	case *ConstraintImplies:
@@ -122,7 +122,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *Import:
 		return "import " + n.Package + "::" + n.Member, nil
 	case *Variable:
-		h := "variable " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims)
+		h := "variable " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + attr("net", n.NetType)
 		if n.NetQualifier != "" {
 			h += " " + n.NetQualifier
 		}
@@ -160,31 +160,69 @@ func describe(n Node) (head string, kids []Node) {
 	case *Struct:
 		return "struct" + flag(n.Packed, "packed"), values(n.Members)
 	case *Union:
-		return "union" + flag(n.Tagged, "tagged") + flag(n.Packed, "packed"), values(n.Members)
+		return "union" + flag(n.Soft, "soft") + flag(n.Tagged, "tagged") + flag(n.Packed, "packed"), values(n.Members)
 	case *Enum:
 		return "enum" + typeAttr(n.BaseType), values(n.Members)
 	case *EnumMember:
-		return "enum-member " + n.Name + valueAttr(n.ValueExpr, n.Value), nil
+		var r []Dim
+		if n.Range != nil {
+			r = []Dim{*n.Range}
+		}
+		return "enum-member " + n.Name + dims(r) + valueAttr(n.ValueExpr, n.Value), nil
 	case *Port:
-		return "port" + direction(n.Direction) + flag(n.Var, "var") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		var ref []Node
+		if n.Ref != nil {
+			ref = []Node{n.Ref}
+		}
+		return "port" + direction(n.Direction) + attr("net", n.NetType) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), concat(typeKids(n.Type), ref)
 	case *PortDecl:
-		return "port-decl" + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims), typeKids(n.Type)
+		return "port-decl" + direction(n.Direction) + attr("net", n.NetType) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+	case *Checker:
+		return "checker " + n.Name, concat(values(n.Ports), decls(n.Body))
+	case *Specify:
+		return "specify", decls(n.Items)
+	case *PulseStyle:
+		return n.Keyword, exprNodes(n.Outputs...)
+	case *PathDecl:
+		op := "=>"
+		if n.Full {
+			op = "*>"
+		}
+		kids := exprNodes(n.Cond)
+		kids = append(kids, exprNodes(n.Inputs...)...)
+		kids = append(kids, exprNodes(n.Outputs...)...)
+		kids = append(kids, exprNodes(n.DataSource)...)
+		return "path " + n.Polarity + op + flag(n.IfNone, "ifnone") + flag(n.Cond != nil, "if") + attr("edge", n.Edge) + attr("data-polarity", n.DataPolarity) +
+				attr("inputs", strconv.Itoa(len(n.Inputs))) + attr("outputs", strconv.Itoa(len(n.Outputs))) + flag(n.DataSource != nil, "data") + attr("delays", strconv.Itoa(len(n.Delays))),
+			append(kids, exprNodes(n.Delays...)...)
+	case *TimingCheck:
+		return "timing-check " + n.Name, values(n.Args)
+	case *TimingArg:
+		return "arg" + attr("edge", n.Edge) + attr("descriptors", strings.Join(n.Descriptors, ",")), exprNodes(n.X, n.Cond)
+	case *ExternContainer:
+		return "extern " + n.Kind + " " + n.Name, concat(values(n.Params), values(n.Ports))
 	case *Modport:
-		return "modport " + n.Name, values(n.Ports)
+		return "modport " + n.Name, concat(values(n.Ports), values(n.Others))
+	case *ModportItem:
+		return "modport-" + n.Kind + direction(n.Direction) + " " + n.Name, exprNodes(n.Expr)
 	case *ModportPort:
 		return "modport-port" + direction(n.Direction) + " " + n.Name, nil
 	case *Arg:
 		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *Function:
-		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + typeAttr(n.ReturnType),
+		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.DefaultArgs, "default-args") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
 			concat(typeKids(n.ReturnType), values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Task:
-		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype"),
+		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.ForkJoin, "forkjoin") + attr("interface", n.Interface) + attr("c-name", n.CName),
 			concat(values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Type:
 		return "type " + typeString(*n), typeKids(*n)
 	case *Instantiation:
-		return "instantiation " + n.ModuleType, concat(values(n.ParamOverrides), values(n.Instances))
+		var delay []Node
+		for _, d := range n.Delay {
+			delay = append(delay, d)
+		}
+		return "instantiation " + n.ModuleType + attr("strength", strings.Join(n.Strength, ",")), concat(delay, values(n.ParamOverrides), values(n.Instances))
 	case *ParamOverride:
 		return strings.TrimSpace("param-override " + overrideText(*n)), nil
 	case *Instance:
@@ -350,7 +388,7 @@ func describe(n Node) (head string, kids []Node) {
 			return "connection ." + n.Name + " implicit", nil
 		}
 		if n.ConnExpr != nil {
-			return "connection ." + n.Name + " " + exprText(n.ConnExpr), nil
+			return "connection ." + n.Name + attr("edge", n.Edge) + " " + exprText(n.ConnExpr), nil
 		}
 		return "connection" + namedValue(n.Name, n.Expr), nil
 	}
@@ -601,4 +639,23 @@ func scoped(scope, name string) string {
 		return name
 	}
 	return scope + "::" + name
+}
+
+// attr is " name=value", or nothing for an empty value.
+func attr(name, value string) string {
+	if value == "" {
+		return ""
+	}
+	return " " + name + "=" + value
+}
+
+// exprNodes are the non-nil of es.
+func exprNodes(es ...Expr) []Node {
+	var out []Node
+	for _, e := range es {
+		if e != nil {
+			out = append(out, e)
+		}
+	}
+	return out
 }

@@ -29,7 +29,7 @@ func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
 		p.errorf(tok, "unexpected %s after statement", describeTok(tok))
 	}
 	ownTypes(s)
-	fillExprs(s)
+	p.errs = append(p.errs, fillExprs(s)...)
 	return s, p.errs
 }
 
@@ -404,6 +404,9 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 				p.advance()
 				if name, ok := p.expectIdent(); ok {
 					b.EndLabel = name.Text
+					if b.Label != "" && name.Text != b.Label {
+						p.errorf(name, "end label %q does not match %q", name.Text, b.Label)
+					}
 				}
 			}
 			return finishStmt(p, start, b)
@@ -413,6 +416,9 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 			p.errorf(tok, "expected %s before %q", blockCloser(b), tok.Text)
 			return finishStmt(p, start, b)
 		case p.atBlockDeclaration():
+			if len(b.Stmts) > 0 {
+				p.errorf(tok, "declarations come before the statements of a block")
+			}
 			b.Decls = append(b.Decls, p.parseBlockDeclaration()...)
 		default:
 			before := p.pos
@@ -515,6 +521,7 @@ func (p *parser) parseBlockDeclaration() []ast.Decl {
 	before := p.pos
 	decls, ok := p.parseDecl()
 	if !ok {
+		p.errorf(p.peek(), "expected a declaration, found %s", describeTok(p.peek()))
 		p.recover()
 	}
 	if p.pos == before {
@@ -1176,6 +1183,9 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 				args = append(args, a)
 			}
 		case body.atBlockDeclaration():
+			if len(stmts) > 0 {
+				body.errorf(body.peek(), "declarations come before the statements of a body")
+			}
 			decls = append(decls, body.parseBlockDeclaration()...)
 		default:
 			stmts = append(stmts, body.parseStatement())
@@ -1184,7 +1194,7 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 			body.advance() // guarantee progress
 		}
 	}
-	return decls, stmts, args, body.errs
+	return decls, stmts, args, body.allErrors()
 }
 
 func isTFPortDirection(text string) bool {

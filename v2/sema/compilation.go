@@ -90,6 +90,8 @@ type index struct {
 	units        []*Unit
 	unitOf       map[string]*Unit
 	instantiated map[string]bool
+	externs      map[string]*ast.ExternContainer // by name, the first wins
+	checkers     map[string]bool
 	diags        []diag.Diagnostic
 }
 
@@ -147,6 +149,10 @@ func (c *Compilation) Package(name string) (*Definition, bool) {
 	return d, ok
 }
 
+// IsChecker reports whether name is declared as a checker anywhere. Checkers
+// are not definitions: nothing is elaborated inside one.
+func (c *Compilation) IsChecker(name string) bool { return c.index().checkers[name] }
+
 // Config finds a configuration by name.
 func (c *Compilation) Config(name string) (*Definition, bool) {
 	d, ok := c.index().configs[name]
@@ -198,6 +204,8 @@ func (c *Compilation) build() *index {
 		configs:      map[string]*Definition{},
 		unitOf:       map[string]*Unit{},
 		instantiated: map[string]bool{},
+		externs:      map[string]*ast.ExternContainer{},
+		checkers:     map[string]bool{},
 	}
 	var shared *Unit
 	if c.opts.SingleUnit {
@@ -228,6 +236,17 @@ func (c *Compilation) build() *index {
 				u.order = append(u.order, name.name)
 			}
 		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.ExternContainer:
+				if idx.externs[x.Name] == nil {
+					idx.externs[x.Name] = x
+				}
+			case *ast.Checker:
+				idx.checkers[x.Name] = true
+			}
+			return true
+		})
 		// Walk reaches an instantiation wherever it sits: in a generate block,
 		// or inside a bind, whose instantiated checker counts too. A bind
 		// target is not instantiated by the bind.
@@ -315,12 +334,12 @@ func declaredNames(d ast.Decl) []declared {
 		}
 		return out
 	case *ast.Function:
-		if n.Scope != "" || n.Prototype {
+		if n.Scope != "" || n.Interface != "" || n.Prototype {
 			return nil
 		}
 		return []declared{{n.Name, n}}
 	case *ast.Task:
-		if n.Scope != "" || n.Prototype {
+		if n.Scope != "" || n.Interface != "" || n.Prototype {
 			return nil
 		}
 		return []declared{{n.Name, n}}

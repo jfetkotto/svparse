@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -340,6 +341,9 @@ func forwardedFor(n *Node, child string) []defparam {
 // instantiate elaborates the instances of one instantiation statement.
 func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiation) {
 	def, ok := e.comp.Lookup(inst.ModuleType)
+	if !ok && e.comp.IsChecker(inst.ModuleType) {
+		return
+	}
 	if !ok {
 		e.errorf(diag.CodeUnknownModule, inst.Pos(), "module, interface or program %q is not defined", inst.ModuleType)
 		if e.opts.KeepUnresolved {
@@ -349,6 +353,17 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 	}
 	if def.Kind == sema.DefUDP {
 		return // a primitive instance has no hierarchy below it
+	}
+	// Only a primitive instance may lack a name or have a strength or delay
+	// (LRM 23.3.2, 29.8).
+	if inst.Strength != nil || inst.Delay != nil {
+		e.errorf(diag.CodeInvalidInstance, inst.Pos(), "%q is not a primitive: its instances take no strength or delay", inst.ModuleType)
+	}
+	for i := range inst.Instances {
+		if in := &inst.Instances[i]; in.Name == "" {
+			e.errorf(diag.CodeInvalidInstance, in.Pos(), "an instance of %q needs a name", inst.ModuleType)
+			return
+		}
 	}
 	defScope, ok := e.model.DefinitionScope(def)
 	if !ok {
@@ -366,7 +381,15 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 			if len(dims) > 0 {
 				place = &arrayPlace{name: in.Name, dims: dims, pos: el.pos}
 			}
-			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), sc, func(child *Node) { e.bindPorts(n, sc, child, in, len(els), place) })
+			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), sc, func(child *Node) {
+				if hasPortExpressions(def) {
+					// Connections are not matched to port expressions yet.
+					// This still declares the implicit nets they make.
+					e.unresolvedPorts(n, sc, in)
+					return
+				}
+				e.bindPorts(n, sc, child, in, len(els), place)
+			})
 		}
 	}
 }
@@ -487,4 +510,11 @@ func abs(n int64) int64 {
 		return -n
 	}
 	return n
+}
+
+// hasPortExpressions reports whether def's port list has an entry that is not
+// simply a signal of the module (LRM 23.2.2.1).
+func hasPortExpressions(def *sema.Definition) bool {
+	c, ok := def.Decl.(*ast.Container)
+	return ok && slices.ContainsFunc(c.Ports, func(p ast.Port) bool { return p.Explicit || p.Ref != nil })
 }

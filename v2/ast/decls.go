@@ -26,6 +26,9 @@ const (
 // qualified "rand" or "randc", LRM 7.2).
 type Variable struct {
 	declBase
+	// NetType is the net type written before a data type, "wire" in "wire
+	// logic a" (LRM 6.7.1); "" otherwise, also when the net type is the Type.
+	NetType      string
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
@@ -69,6 +72,10 @@ type Parameter struct {
 	// Deprecated: use DefaultExpr.
 	Default     []preprocessor.Token
 	DefaultExpr Expr // parsed Default; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
+	// Forward is the kind a type parameter is restricted to: "enum",
+	// "struct", "union", "class" or "interface class" (IEEE 1800-2023 6.20.3).
+	// Empty if unrestricted.
+	Forward string
 }
 
 // Nettype is a user-defined net type declaration (LRM 6.6.7): "nettype
@@ -125,6 +132,7 @@ type Struct struct {
 
 type Union struct {
 	declBase
+	Soft    bool // "union soft": packed, with members of any width
 	Packed  bool
 	Tagged  bool // "union tagged", LRM 7.3.2
 	Members []Variable
@@ -142,6 +150,9 @@ type Enum struct {
 type EnumMember struct {
 	declBase
 	Name string
+	// Range is the "[N]" or "[N:M]" after the name, which makes the member
+	// stand for several constants (see Names); nil without one.
+	Range *Dim
 	// Deprecated: use ValueExpr.
 	Value []preprocessor.Token // nil unless "= expr"
 
@@ -160,6 +171,9 @@ type EnumMember struct {
 // the two apart from this struct alone once parsing is done.
 type Port struct {
 	declBase
+	// NetType is the net type written before a data type, "wire" in "wire
+	// logic a" (LRM 23.2.2.3); "" otherwise.
+	NetType   string
 	Direction Direction
 	// Var is set by "var" after the direction: the port is a variable even
 	// with an implicit type, which is then logic (LRM 6.8, 23.2.2.3).
@@ -170,6 +184,13 @@ type Port struct {
 	// Deprecated: use DefaultExpr.
 	Default     []preprocessor.Token
 	DefaultExpr Expr // parsed Default
+	// Ref is what a non-ANSI port expression connects to inside the module:
+	// ".a(x)", "{b, c}" or "d[3:0]" (LRM 23.2.2.1). It is nil for an ordinary
+	// port and for ".p()". A port that is not written ".name(...)" has no Name.
+	Ref Expr
+	// Explicit is set for ".name(...)": Name is only the name outside, and
+	// declares nothing in the module.
+	Explicit bool
 }
 
 // PortDecl is one non-ANSI port declaration (LRM 23.2.2.3): "direction
@@ -187,11 +208,18 @@ type Port struct {
 // Container.Body as its own declaration.
 type PortDecl struct {
 	declBase
+	// NetType is the net type written before a data type, "wire" in "wire
+	// logic a" (LRM 23.2.2.3); "" otherwise.
+	NetType      string
 	Direction    Direction
 	Var          bool // see Port.Var
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
+	// Default is the initial value of "output reg q = 0;" (LRM 23.2.2.1). A
+	// declaration that completes a header port hands it to that Port.
+	Default     []preprocessor.Token
+	DefaultExpr Expr
 }
 
 // Modport is one interface modport declaration (LRM 25.5): "modport name
@@ -206,6 +234,19 @@ type Modport struct {
 	declBase
 	Name  string
 	Ports []ModportPort
+	// Others are the entries that are not a plain signal with a direction.
+	// They are kept apart so that Ports stays a list of signals.
+	Others []ModportItem
+}
+
+// ModportItem is a modport entry other than a simple port (LRM 25.5): an
+// imported or exported subroutine, a clocking block, or ".name(expr)".
+type ModportItem struct {
+	declBase
+	Kind      string    // "import", "export", "clocking" or "expression"
+	Direction Direction // of an expression port
+	Name      string
+	Expr      Expr // of ".name(expr)", nil for ".name()"
 }
 
 // ModportPort is one direction+identifier entry inside a modport's own
@@ -221,6 +262,7 @@ type ModportPort struct {
 // Arg is one function/task argument.
 type Arg struct {
 	declBase
+	Static    bool // "ref static" (IEEE 1800-2023 13.5.2)
 	Direction Direction
 	// Const marks "const ref" (LRM 13.5.2): the subroutine cannot change the
 	// argument it was passed by reference.
@@ -244,6 +286,18 @@ type Arg struct {
 // declared in the body, after the header's.
 type Function struct {
 	declBase
+	// DefaultArgs is set by "default" in a constructor's arguments: it stands
+	// for the base class's (IEEE 1800-2023 8.17).
+	DefaultArgs bool
+	// Override is "initial" or "extends", and Final is set by ":final" (IEEE
+	// 1800-2023 8.20).
+	Override string
+	Final    bool
+	// Interface is the "p" of "function p.name", a subroutine defined outside
+	// the interface that declares it (LRM 25.7).
+	Interface string
+	// CName is the C name of a DPI import that gives one (LRM 35.4).
+	CName      string
 	Scope      string // class qualifier of an out-of-block definition, "C" in "C::m"; empty otherwise
 	Name       string
 	ReturnType Type
@@ -259,6 +313,16 @@ type Function struct {
 
 type Task struct {
 	declBase
+	// Override is "initial" or "extends", and Final is set by ":final" (IEEE
+	// 1800-2023 8.20).
+	Override string
+	Final    bool
+	ForkJoin bool // "extern forkjoin task" (LRM 25.7.3)
+	// Interface is the "p" of "task p.name", a subroutine defined outside
+	// the interface that declares it (LRM 25.7).
+	Interface string
+	// CName is the C name of a DPI import that gives one (LRM 35.4).
+	CName     string
 	Scope     string // class qualifier of an out-of-block definition; empty otherwise
 	Name      string
 	Args      []Arg

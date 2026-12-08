@@ -263,7 +263,9 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 // unquote strips the quotes of a string literal and decodes its escapes (LRM
 // 5.9).
 func unquote(s string) string {
-	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+	if len(s) >= 6 && strings.HasPrefix(s, `"""`) && strings.HasSuffix(s, `"""`) {
+		s = s[3 : len(s)-3]
+	} else if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		s = s[1 : len(s)-1]
 	}
 	var sb strings.Builder
@@ -483,9 +485,9 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 }
 
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
-	if id, ok := e.X.(*ast.Ident); ok && e.Member == "index" {
+	if id, ok := e.X.(*ast.Ident); ok {
 		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
-			if idx := b.m.indexOf(it); idx != nil {
+			if idx := b.m.indexOf(it); idx != nil && idx.Name == id.Name+"."+e.Member {
 				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
 			}
 		}
@@ -1211,6 +1213,9 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 	n := &BInside{exprInfo: exprInfo{intT(1, false, true), e}, X: x}
 	for _, r := range e.Ranges {
 		if vr, ok := r.(*ast.ValueRange); ok {
+			if vr.Tolerance != "" {
+				return bad(e) // not evaluated yet: better unknown than wrong
+			}
 			lo, hi := b.bindSelf(vr.Lo), b.bindSelf(vr.Hi)
 			if lo != nil && hi != nil {
 				n.Ranges = append(n.Ranges, &BRange{exprInfo{Invalid, r}, lo, hi})

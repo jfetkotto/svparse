@@ -17,6 +17,9 @@ const (
 // own sv.Declaration uses a Kind field rather than a type per kind.
 type Container struct {
 	declBase
+	// WildcardPorts is set for "module m(.*);": the parameters and ports are
+	// those of the extern declaration of the same name (LRM 23.5).
+	WildcardPorts bool
 	ContainerKind ContainerKind
 	Name          string
 	Params        []Parameter
@@ -36,6 +39,7 @@ type Container struct {
 // from an ordinary class.
 type Class struct {
 	declBase
+	Final            bool // "class :final" (IEEE 1800-2023 8.13)
 	Virtual          bool
 	IsInterfaceClass bool
 	Name             string
@@ -81,4 +85,8 @@ type Constraint struct {
 	Extern    bool             // written "extern constraint": it must be defined outside the class (LRM 18.5.1)
 	Pure      bool             // "pure constraint": an abstract prototype (LRM 18.5.2)
 	Items     []ConstraintItem // nil for a prototype
+	// Override is "initial" or "extends", and Final is set by ":final" (IEEE
+	// 1800-2023 18.5.2).
+	Override string
+	Final    bool
 }

@@ -28,6 +28,7 @@ var rawSpanSiblings = map[string]string{
 	"Parameter.Default":   "Parameter.DefaultExpr",
 	"EnumMember.Value":    "EnumMember.ValueExpr",
 	"Port.Default":        "Port.DefaultExpr",
+	"PortDecl.Default":    "PortDecl.DefaultExpr",
 	"Arg.Default":         "Arg.DefaultExpr",
 	"Class.ExtendsArgs":   "Class.ExtendsArgExprs",
 	"ParamOverride.Value": "ParamOverride.ValueExpr",
@@ -231,12 +232,11 @@ func TestFillExprsCoversEveryRawSpanInTheCorpus(t *testing.T) {
 	}
 }
 
-func TestFillMalformedSpanBecomesBadExprWithoutNewErrors(t *testing.T) {
-	// "1 + * 2" cannot be an expression, but the declaration parser has always
-	// accepted it as an opaque span, and filling must not start complaining.
+func TestFillMalformedSpanBecomesBadExprAndIsReported(t *testing.T) {
+	// "1 + * 2" cannot be an expression: the tree keeps it as one bad span.
 	f, errs := parseDecls(t, "module m; localparam int P = 1 + * 2; endmodule")
-	if len(errs) != 0 {
-		t.Fatalf("a malformed expression must not add diagnostics, got %v", errs)
+	if len(errs) != 1 {
+		t.Fatalf("want one error for a malformed expression, got %v", errs)
 	}
 	p, ok := find[*ast.Parameter](f)
 	if !ok {

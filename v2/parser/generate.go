@@ -19,6 +19,11 @@ func (p *parser) parseGenerateRegion() ([]ast.Decl, bool) {
 		return nil, false
 	}
 	defer p.leaveGen()
+	if p.inRegion {
+		p.errorf(p.peek(), "generate regions do not nest")
+	}
+	defer func(outer bool) { p.inRegion = outer }(p.inRegion)
+	p.inRegion = true
 	p.advance()
 	n := &ast.GenerateRegion{}
 	n.Body, _, _ = p.parseBody("endgenerate")
@@ -54,6 +59,7 @@ func (p *parser) parseGenerateBlock() *ast.GenerateBlock {
 		n.Label = p.advance().Text
 	}
 	var matched bool
+	p.closing = n.Label
 	n.Body, _, matched = p.parseBody("end")
 	// parseBody consumed an "end : name" label without keeping it.
 	if matched && n.Label == "" && p.pos >= 3 &&
@@ -109,7 +115,7 @@ func (p *parser) parseGenerateIf() ([]ast.Decl, bool) {
 	defer p.leaveGen()
 	p.advance() // "if"
 	n := &ast.GenerateIf{}
-	n.Cond = parseSpan(p.parenGroup(), false)
+	n.Cond = parseSpan(p.parenGroup(), false, &p.suppressed)
 	n.Then = p.parseGenerateBranch()
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "else" {
 		p.advance()
@@ -158,7 +164,7 @@ func (p *parser) parseGenerateFor() ([]ast.Decl, bool) {
 	if steps := hdr.parseAssignList(token.KindEOF); len(steps) > 0 {
 		n.Step = steps[0]
 	}
-	p.suppressed = append(p.suppressed, hdr.errs...)
+	p.suppressed = append(p.suppressed, hdr.allErrors()...)
 	n.Body = p.parseGenerateBranch()
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
@@ -174,7 +180,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 	defer p.leaveGen()
 	p.advance() // "case"
 	n := &ast.GenerateCase{}
-	n.Expr = parseSpan(p.parenGroup(), false)
+	n.Expr = parseSpan(p.parenGroup(), false, &p.suppressed)
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
@@ -185,7 +191,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 			p.advance()
 			break
 		}
-		if tok.Kind == token.KindKeyword && isEndKeyword(tok.Text) {
+		if tok.Kind == token.KindKeyword && (isEndKeyword(tok.Text) || outsideBrackets[tok.Text]) {
 			p.errorf(tok, "expected endcase, found %s", tok.Text)
 			break
 		}
@@ -198,7 +204,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 				p.advance()
 			}
 		} else if toks, ok := p.caseItemValues(); ok {
-			item.Exprs = splitExprs(toks)
+			item.Exprs = p.splitExprs(toks)
 			p.advance() // ':'
 		} else {
 			p.errorf(tok, "expected a case item, found %s", describeTok(tok))
@@ -253,13 +259,17 @@ func (p *parser) caseItemValues() ([]preprocessor.Token, bool) {
 	return nil, false
 }
 
-// splitExprs parses a comma-separated list of expression spans.
-func splitExprs(toks []preprocessor.Token) []ast.Expr {
+// splitExprs parses a comma-separated list of expression spans, none of which
+// may be empty.
+func (p *parser) splitExprs(toks []preprocessor.Token) []ast.Expr {
 	var out []ast.Expr
 	depth, from := 0, 0
 	flush := func(to int) {
-		if e := parseSpan(toks[from:to], false); e != nil {
+		if e := parseSpan(toks[from:to], false, &p.suppressed); e != nil {
 			out = append(out, e)
+		} else if len(toks) > 0 {
+			at := toks[min(to, len(toks)-1)]
+			p.suppressed = append(p.suppressed, Error{File: at.File, Line: at.Line, Character: at.Character, Message: "expected an expression in the list"})
 		}
 	}
 	for i, tok := range toks {

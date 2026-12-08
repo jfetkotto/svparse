@@ -6,18 +6,25 @@ import (
 )
 
 // parseRandSequence parses a randsequence statement (LRM 18.17, grammar in
-// Annex A.6.12) with the cursor on "randsequence". A sequence it cannot read
-// stays a *ast.RawStmt, as it was before this existed: nothing is lost and no
-// error is reported, since a rule it does not know is a gap here, not a
-// mistake in the source.
+// Annex A.6.12) with the cursor on "randsequence". One it cannot read is
+// reported where it stopped making sense, and kept as a *ast.RawStmt.
 func (p *parser) parseRandSequence(start int) ast.Stmt {
 	errs := len(p.errs)
 	n := p.readRandSequence(start)
-	if n == nil || len(p.errs) > errs {
-		p.errs = p.errs[:errs]
-		return p.rawStatement(start)
+	if n != nil && len(p.errs) == errs {
+		return n
 	}
-	return n
+	var first Error
+	if len(p.errs) > errs {
+		first = p.errs[errs]
+	} else {
+		t := p.peek()
+		first = Error{File: t.File, Line: t.Line, Character: t.Character, Message: "unexpected " + describeTok(t) + " in randsequence"}
+	}
+	p.errs = p.errs[:errs]
+	raw := p.rawStatement(start)
+	p.errs = append(p.errs, first)
+	return raw
 }
 
 func (p *parser) readRandSequence(start int) *ast.RandSequence {
@@ -206,7 +213,9 @@ scan:
 		return nil
 	}
 	code := &ast.RandCode{}
-	code.Decls, code.Stmts, _, _ = p.parseSubroutineBody(p.toks[p.pos+1 : end])
+	var errs []Error
+	code.Decls, code.Stmts, _, errs = p.parseSubroutineBody(p.toks[p.pos+1 : end])
+	p.errs = append(p.errs, errs...)
 	p.pos = end + 1
 	return finishStmt(p, start, code)
 }

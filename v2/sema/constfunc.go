@@ -1215,6 +1215,9 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 
 func (it *interp) caseMatches(sc *Scope, s *ast.Case, subj Const, e ast.Expr) (bool, bool) {
 	if vr, ok := e.(*ast.ValueRange); ok && s.Inside {
+		if vr.Tolerance != "" {
+			return false, it.fail(e, "tolerance ranges are not evaluated yet")
+		}
 		lo, ok1 := it.evalIn(sc, vr.Lo, nil)
 		hi, ok2 := it.evalIn(sc, vr.Hi, nil)
 		if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {

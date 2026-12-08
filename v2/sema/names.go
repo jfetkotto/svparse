@@ -418,6 +418,15 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 		return nil
+	case *ast.Checker:
+		// A checker's own scope is not modelled, so its names are not checked.
+		return nil
+	case *ast.TimingCheck:
+		// Its delayed signals are implicit nets (LRM 31.9).
+		return nil
+	case *ast.ExternContainer:
+		// Its names are resolved where the module that takes them is.
+		return nil
 	case *ast.Class:
 		// A class whose base cannot be found (a type parameter, a class in a
 		// library that is not part of the compilation) inherits members this

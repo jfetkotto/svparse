@@ -38,6 +38,7 @@ var exprCases = []struct {
 	want string
 }{
 	{"ident", id("a"), "a\n"},
+	{"default args", &ast.DefaultArgs{}, "default\n"},
 	{"literal", lit("8'hFF"), "8'hFF\n"},
 	{"scoped", &ast.ScopedName{Scope: id("pkg"), Name: "x"}, "(:: pkg x)\n"},
 	{"scoped nests left", &ast.ScopedName{Scope: &ast.ScopedName{Scope: id("pkg"), Name: "C"}, Name: "x"}, "(:: (:: pkg C) x)\n"},

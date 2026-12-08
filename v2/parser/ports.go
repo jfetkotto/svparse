@@ -26,12 +26,64 @@ func (p *parser) parsePortList() []ast.Port {
 	}
 
 	var ports []ast.Port
+	var entries [][]preprocessor.Token // the tokens of each of ports
+	empty, declared := false, false
 	for _, group := range groups {
-		if port, ok := p.parsePortEntry(group); ok {
+		if len(group) == 0 {
+			empty = true
+		}
+		port, ok := p.parsePortExpression(group)
+		if !ok {
+			port, ok = p.parsePortEntry(group)
+		}
+		if ok {
 			ports = append(ports, port)
+			entries = append(entries, group)
+			declared = declared || port.Direction != ast.DirUnspecified || port.Type.Name != ""
 		}
 	}
+	if !declared {
+		// In a list of bare names "d[3:0]" selects what the port connects
+		// to; it is not a dimension of a port called d.
+		for i := range ports {
+			if len(ports[i].UnpackedDims) > 0 {
+				ref := ast.Port{Ref: parseSpan(entries[i], false, &p.suppressed)}
+				ref.Position = tokensSpan(entries[i])
+				ports[i] = ref
+			}
+		}
+	}
+	// A list of bare port names may skip one (LRM 23.2.1); a list of
+	// declarations may not.
+	if empty && declared {
+		p.errorf(p.toks[p.pos-1], "empty entry in the port list")
+	}
 	return ports
+}
+
+// parsePortExpression parses the port list entries that are not a declaration:
+// "[direction] .name([expr])" and a concatenation "{a, b}" (LRM 23.2.2.1,
+// 23.2.2.2). ok is false for anything else.
+func (p *parser) parsePortExpression(group []preprocessor.Token) (ast.Port, bool) {
+	sub := p.newSubParser(group)
+	dir, isVar := sub.consumeDirectionVar()
+	port := ast.Port{Direction: dir, Var: isVar}
+	rest := group[sub.pos:]
+	switch n := len(rest); {
+	case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
+		rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
+		port.Explicit, port.Name = true, rest[1].Text
+		port.Position = namePosition(rest[1])
+		if n > 4 {
+			port.Ref = parseSpan(rest[3:n-1], false, &p.suppressed)
+		}
+	case n > 0 && rest[0].Kind == token.KindLBrace:
+		port.Position = tokensSpan(rest)
+		port.Ref = parseSpan(rest, false, &p.suppressed)
+	default:
+		return ast.Port{}, false
+	}
+	return port, true
 }
 
 // parsePortEntry parses one already-comma-isolated port list entry:
@@ -52,12 +104,13 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 		return ast.Port{}, false
 	}
 
-	port := ast.Port{Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
+	port := ast.Port{NetType: sub.netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
 	port.Position = namePosition(nameTok)
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		port.Default = sub.remainingTokens()
+		sub.requireValue(eq, port.Default)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. stray trailing tokens from a shape this parser
@@ -175,19 +228,30 @@ func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 	dir, isVar := p.consumeDirectionVar()
 
+	p.netType = ""
 	typ, nameTok, ok := p.parseTypeAndName()
+	netType := p.netType
 	if !ok {
 		return nil, false
 	}
 
 	makePort := func(nameTok preprocessor.Token) *ast.PortDecl {
-		pd := &ast.PortDecl{Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
+		pd := &ast.PortDecl{NetType: netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
 		pd.Position = namePosition(nameTok)
 		return pd
 	}
 
+	initial := func(pd *ast.PortDecl) {
+		if p.peek().Kind != token.KindAssign {
+			return
+		}
+		eq := p.advance()
+		pd.Default = p.collectExprUntil(token.KindComma, token.KindSemi)
+		p.requireValue(eq, pd.Default)
+	}
 	first := makePort(nameTok)
 	first.UnpackedDims = p.parseDims()
+	initial(first)
 	decls := []ast.Decl{first}
 
 	for p.peek().Kind == token.KindComma {
@@ -198,6 +262,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 		}
 		next := makePort(nt)
 		next.UnpackedDims = p.parseDims()
+		initial(next)
 		decls = append(decls, next)
 	}
 
@@ -257,18 +322,19 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 		isLocal = true
 	}
 
-	typ, nameTok, ok := sub.parseTypeAndName()
+	typ, nameTok, forward, ok := sub.parseParamTypeAndName()
 	if !ok {
 		p.mergeErrors(sub)
 		return ast.Parameter{}, false
 	}
 
-	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text}
+	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
 	param.Position = namePosition(nameTok)
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		param.Default = sub.remainingTokens()
+		sub.requireValue(eq, param.Default)
 	}
 	p.mergeErrors(sub)
 	return param, true

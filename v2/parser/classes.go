@@ -24,12 +24,19 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		isInterfaceClass = true
 	}
 	p.advance() // "class"
+	override, final := p.overrideSpecifiers()
+	if override != "" {
+		p.errorf(p.peek(), "a class takes no \":%s\"", override)
+	}
 
+	if t := p.peek().Text; t == "automatic" || t == "static" {
+		p.advance() // lifetime (LRM A.1.2), not kept
+	}
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	cls := &ast.Class{Virtual: virtual, IsInterfaceClass: isInterfaceClass, Name: nameTok.Text}
+	cls := &ast.Class{Final: final, Virtual: virtual, IsInterfaceClass: isInterfaceClass, Name: nameTok.Text}
 	cls.Position = namePosition(nameTok)
 
 	cls.Params = p.parseParamPortList()
@@ -86,6 +93,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		p.errorf(p.peek(), "expected ';' after class header")
 	}
 
+	p.closing = cls.Name
 	body, end, _ := p.parseBody("endclass")
 	cls.Body = body
 	cls.EndLine, cls.EndCharacter = end.Line, end.Character
@@ -138,13 +146,14 @@ func (p *parser) parseClassTypeRef() (ast.Type, bool) {
 // expect to start at "function"/"task".
 func (p *parser) parseConstraint() (ast.Decl, bool) {
 	p.advance() // "constraint"
+	override, final := p.overrideSpecifiers()
 
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
 	nameTok, scope := p.resolveQualifiedName(nameTok)
-	c := &ast.Constraint{Scope: scope, Name: nameTok.Text}
+	c := &ast.Constraint{Scope: scope, Name: nameTok.Text, Override: override, Final: final}
 	c.Position = namePosition(nameTok)
 
 	if scope == "" && p.peek().Kind == token.KindSemi {
@@ -180,12 +189,13 @@ func (p *parser) parseConstraint() (ast.Decl, bool) {
 // any qualifiers between it and "constraint".
 func (p *parser) parseConstraintPrototype() (ast.Decl, bool) {
 	p.advance() // "constraint"
+	override, final := p.overrideSpecifiers()
 
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	c := &ast.Constraint{Name: nameTok.Text, Prototype: true}
+	c := &ast.Constraint{Name: nameTok.Text, Prototype: true, Override: override, Final: final}
 	c.Position = namePosition(nameTok)
 	c.EndLine, c.EndCharacter = endOfName(nameTok)
 

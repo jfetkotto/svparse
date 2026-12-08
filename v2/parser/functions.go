@@ -27,6 +27,7 @@ import (
 // so that case is special-cased before delegating to it.
 func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "function"
+	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance() // lifetime qualifier -- consumed, not tracked
 	}
@@ -42,10 +43,15 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
+	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
+	p.defaultArgs = false
 	args := p.parseArgList()
+	if p.defaultArgs && nameTok.Text != "new" {
+		p.errorf(nameTok, "only a constructor takes \"default\" in its arguments")
+	}
 
-	fn := &ast.Function{Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
+	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
 	fn.Position = namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -69,7 +75,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	fn.EndLine, fn.EndCharacter = end.Line, end.Character
 	if found {
 		p.advance() // "endfunction"
-		p.skipEndLabel()
+		p.skipEndLabel(fn.Name)
 	}
 	return fn, true
 }
@@ -78,6 +84,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 // have one.
 func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "task"
+	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance()
 	}
@@ -86,10 +93,11 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
+	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	args := p.parseArgList()
 
-	task := &ast.Task{Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
+	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
 	task.Position = namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -113,9 +121,39 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	task.EndLine, task.EndCharacter = end.Line, end.Character
 	if found {
 		p.advance() // "endtask"
-		p.skipEndLabel()
+		p.skipEndLabel(task.Name)
 	}
 	return task, true
+}
+
+// overrideSpecifiers consumes ":initial" or ":extends", and ":final".
+func (p *parser) overrideSpecifiers() (override string, final bool) {
+	for p.peek().Kind == token.KindColon {
+		at := p.peekAt(1)
+		switch {
+		case (at.Text == "initial" || at.Text == "extends") && override == "" && !final:
+			override = at.Text
+		case at.Text == "final" && !final:
+			final = true
+		default:
+			p.errorf(at, "unexpected %s after ':'", describeTok(at))
+		}
+		p.advance()
+		p.advance()
+	}
+	return override, final
+}
+
+// interfaceQualifier splits "p.name" (LRM 25.7), nameTok being "p".
+func (p *parser) interfaceQualifier(nameTok preprocessor.Token) (preprocessor.Token, string) {
+	if p.peek().Kind != token.KindDot {
+		return nameTok, ""
+	}
+	p.advance() // "."
+	if name, ok := p.expectIdent(); ok {
+		return name, nameTok.Text
+	}
+	return nameTok, ""
 }
 
 // resolveQualifiedName checks for a "::" immediately after a
@@ -145,24 +183,33 @@ func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.
 	return nameTok, ""
 }
 
-// parseDPIImport parses "import <string-literal> [context|pure]
-// function/task ...;" -- the cursor is expected to be at "import", with
-// the following token already confirmed to be a string literal (see the
-// parseDecl dispatch). Always a prototype -- DPI imports never have a
-// body. The optional "c_identifier =" foreign-name-mapping form isn't
-// handled -- a rare feature; encountering one produces a recorded error
-// via the fallback below rather than being silently misparsed.
+// parseDPIImport parses 'import "DPI-C" [context|pure] [c_name =]
+// function|task ...;' (LRM 35.4), the cursor on "import". Always a prototype.
+// The property is consumed and not kept.
 func (p *parser) parseDPIImport() (ast.Decl, bool) {
 	p.advance() // "import"
 	p.advance() // the DPI spec string literal, e.g. "DPI-C"
 	if p.peek().Text == "context" || p.peek().Text == "pure" {
-		p.advance() // DPI qualifier -- consumed, not tracked
+		p.advance()
+	}
+	cname := ""
+	if p.peekAt(1).Kind == token.KindAssign {
+		cname = p.advance().Text
+		p.advance() // "="
 	}
 	switch p.peek().Text {
 	case "function":
-		return p.parseFunction(true)
+		d, ok := p.parseFunction(true)
+		if f, isFunc := d.(*ast.Function); isFunc {
+			f.CName = cname
+		}
+		return d, ok
 	case "task":
-		return p.parseTask(true)
+		d, ok := p.parseTask(true)
+		if t, isTask := d.(*ast.Task); isTask {
+			t.CName = cname
+		}
+		return d, ok
 	}
 	p.errorf(p.peek(), "expected function or task after DPI import")
 	return nil, false
@@ -189,6 +236,10 @@ func (p *parser) parseArgList() []ast.Arg {
 
 	var args []ast.Arg
 	for _, group := range groups {
+		if len(group) == 1 && group[0].Text == "default" {
+			p.defaultArgs = true
+			continue
+		}
 		if arg, ok := p.parseArgEntry(group); ok {
 			args = append(args, arg)
 		}
@@ -204,6 +255,10 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		isConst = true
 	}
 	dir := sub.consumeDirection()
+	static := dir == ast.DirRef && sub.peek().Text == "static"
+	if static {
+		sub.advance()
+	}
 
 	typ, nameTok, ok := sub.parseTypeAndName()
 	if !ok {
@@ -211,12 +266,13 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		return ast.Arg{}, false
 	}
 
-	arg := ast.Arg{Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
+	arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
 	arg.Position = namePosition(nameTok)
 	arg.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		arg.Default = sub.remainingTokens()
+		sub.requireValue(eq, arg.Default)
 	} else if sub.pos < len(sub.toks) {
 		// Same trailing-garbage backstop as parsePortEntry/
 		// parseVariableDeclarator -- anything left unconsumed here isn't
@@ -300,7 +356,17 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			}
 			return tok, true
 		}
+		if p.atModuleItem(true) {
+			p.errorf(tok, "expected %s before %q", endKeyword, tok.Text)
+			return tok, false
+		}
 		if tok.Kind == token.KindKeyword {
+			if tok.Text == "randsequence" && p.hasEndsequence() {
+				// Delimited by endsequence; the "join" of "rand join" inside
+				// closes nothing (LRM 18.17).
+				p.skipToKeyword("endsequence", nil)
+				continue
+			}
 			if isWaitOrDisableFork(tok.Text, p.peekAt(1)) {
 				p.advance() // "wait"/"disable"
 				p.advance() // "fork"
@@ -382,7 +448,7 @@ func (p *parser) skipProceduralConstruct() {
 				parenDepth--
 			}
 		case token.KindKeyword:
-			if isEndKeyword(tok.Text) {
+			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] || !atStatementStart && p.atModuleItem(true) {
 				// Checked before the depth-gated branches below, and at
 				// any depth -- see skipBody for why. "endcase" is not an
 				// isEndKeyword, so the blockCloseKeywords branch still
@@ -393,6 +459,18 @@ func (p *parser) skipProceduralConstruct() {
 					p.errorf(tok, "expected ';' before %q", tok.Text)
 				}
 				return
+			}
+			if tok.Text == "randsequence" && p.hasEndsequence() {
+				p.skipToKeyword("endsequence", nil)
+				if blockDepth == 0 && parenDepth == 0 {
+					if p.continueAfterStatement() {
+						atStatementStart = true
+						continue
+					}
+					return
+				}
+				atStatementStart = false
+				continue
 			}
 			if isWaitOrDisableFork(tok.Text, p.peekAt(1)) {
 				p.advance() // "wait"/"disable"
@@ -410,7 +488,7 @@ func (p *parser) skipProceduralConstruct() {
 					// just introduced BEFORE the block's contents here
 					// instead of after. "case"/"casex"/"casez"/"randcase"
 					// have no such label.
-					p.skipEndLabel()
+					p.skipEndLabel("")
 				}
 				atStatementStart = false
 				continue
@@ -422,7 +500,7 @@ func (p *parser) skipProceduralConstruct() {
 						// "end : label" / "join[_any|_none] : label" --
 						// closing half of the same named-block feature;
 						// "endcase" has no label to match.
-						p.skipEndLabel()
+						p.skipEndLabel("")
 					}
 					if blockDepth == 0 && parenDepth == 0 {
 						if p.continueAfterStatement() {
@@ -547,4 +625,20 @@ func (p *parser) continueAfterStatement() bool {
 		return true
 	}
 	return false
+}
+
+// hasEndsequence reports whether the randsequence at the cursor is closed
+// before the end of whatever holds it. One that is not, as while it is being
+// typed, is skipped like any statement, so that it takes no more with it.
+func (p *parser) hasEndsequence() bool {
+	for i := 1; ; i++ {
+		switch t := p.peekAt(i); {
+		case t.Kind == token.KindEOF:
+			return false
+		case t.Kind == token.KindKeyword && t.Text == "endsequence":
+			return true
+		case t.Kind == token.KindKeyword && (t.Text == "randsequence" || isEndKeyword(t.Text) || outsideBrackets[t.Text]):
+			return false
+		}
+	}
 }

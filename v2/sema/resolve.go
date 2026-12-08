@@ -338,6 +338,13 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 			return c // the std package's classes (LRM 9.7, 15.3, 15.4)
 		}
 	}
+	if sym == nil && strings.Contains(t.PackageQualifier, "::") {
+		// "T::a::b" under a type parameter: what T stands for is not known
+		// until it is overridden.
+		if first := b.scope.Lookup(splitQual(t.PackageQualifier)[0]).Symbol; first != nil && first.Kind == SymTypeParam {
+			return Invalid
+		}
+	}
 	if sym == nil {
 		if len(res.Ambiguous) > 0 {
 			b.errorf(diag.CodeUndeclared, t.Pos(), "type name %q is ambiguous: imported from several packages", t.Name)
@@ -367,6 +374,8 @@ var builtinClasses = map[string]*Class{
 	"process":   {Name: "process"},
 	"mailbox":   {Name: "mailbox"},
 	"semaphore": {Name: "semaphore"},
+	// IEEE 1800-2023 8.30.
+	"weak_reference": {Name: "weak_reference"},
 }
 
 // builtinScope reports whether a scoped name starts in the built-in std
@@ -507,8 +516,12 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 				}
 			}
 		}
-		en.Members = append(en.Members, EnumMember{Name: mem.Name, Value: val})
-		next = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+		// A range declares consecutive values from the one given.
+		for _, name := range mem.Names() {
+			en.Members = append(en.Members, EnumMember{Name: name, Value: val})
+			val = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+		}
+		next = val
 	}
 }
 
@@ -762,6 +775,12 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			t = b.patternVarType(d)
 		case *ast.Variable:
 			t = b.varType(&d.Type, d.UnpackedDims)
+		case *ast.PortDecl:
+			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" && len(d.Type.PackedDims) == 0 {
+				t = b.varType(&rv.Type, rv.UnpackedDims)
+			} else {
+				t = b.varType(&d.Type, d.UnpackedDims)
+			}
 		case *ast.Port:
 			if sym.Port != nil {
 				d = sym.Port // with an inherited type

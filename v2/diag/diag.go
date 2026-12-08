@@ -132,6 +132,7 @@ const (
 	CodeTooManyPorts            = "too-many-ports"
 	CodeDuplicatePortConnection = "duplicate-port-connection"
 	CodeMixedPortConnections    = "mixed-port-connections"
+	CodeInvalidInstance         = "invalid-instance"
 	CodePortWidthMismatch       = "port-width-mismatch"
 	CodeInvalidOutputConnection = "invalid-output-connection"
 	CodeInvalidInoutConnection  = "invalid-inout-connection"
@@ -187,6 +188,7 @@ var Known = map[string]string{
 	CodeTooManyPorts:            "more positional port connections than the module has ports",
 	CodeDuplicatePortConnection: "a port is connected twice",
 	CodeMixedPortConnections:    "an instance mixes positional and named port connections",
+	CodeInvalidInstance:         "an instance lacks a name, or has what only a primitive instance may",
 	CodePortWidthMismatch:       "a connection is wider or narrower than its port",
 	CodeInvalidOutputConnection: "an output port is connected to something that cannot be driven",
 	CodeInvalidInoutConnection:  "an inout port is connected to something that is not a net or variable",

@@ -15,7 +15,11 @@ type Import struct {
 // and one set of parameter overrides ("leaf u0(...), u1(...);").
 type Instantiation struct {
 	declBase
-	ModuleType     string
+	ModuleType string
+	// Strength and Delay are those of a UDP instantiation, "u (strong0,
+	// strong1) #5 (q, d);" (LRM 29.8).
+	Strength       []string
+	Delay          []Expr
 	ParamOverrides []ParamOverride
 	Instances      []Instance
 }
@@ -58,6 +62,9 @@ type Instance struct {
 // expression's tokens for a positional connection.
 type PortConnection struct {
 	Position
+	// Edge is the "posedge", "negedge" or "edge" before an event connected to
+	// a checker (LRM 17.3); Expr and ConnExpr are what follows it.
+	Edge     string
 	Name     string
 	Wildcard bool
 	Implicit bool
