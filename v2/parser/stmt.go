@@ -458,7 +458,7 @@ func (p *parser) atBlockDeclaration() bool {
 		if isTypeCastKeyword(tok, p.peekAt(1)) {
 			return false // "int'(x);" is an expression statement
 		}
-		return dataTypeKeywords[tok.Text] || aggregateKeywords[tok.Text]
+		return dataTypeKeywords[tok.Text] || aggregateKeywords[tok.Text] || isTypeRefStart(tok, p.peekAt(1))
 	case token.KindIdent:
 		return p.looksLikeTypedDeclaration()
 	}
@@ -757,7 +757,7 @@ func (p *parser) headerEnd() int {
 func (p *parser) parseForHeader(n *ast.For) {
 	// init
 	if p.peek().Kind != token.KindSemi {
-		if tok := p.peek(); (tok.Kind == token.KindKeyword && (dataTypeKeywords[tok.Text] || tok.Text == "var" || tok.Text == "automatic" || tok.Text == "static")) ||
+		if tok := p.peek(); (tok.Kind == token.KindKeyword && (dataTypeKeywords[tok.Text] || tok.Text == "var" || tok.Text == "automatic" || tok.Text == "static" || isTypeRefStart(tok, p.peekAt(1)))) ||
 			(tok.Kind == token.KindIdent && p.looksLikeTypedDeclaration()) {
 			groups, closed := p.splitByComma(token.KindSemi, false)
 			if !closed {
@@ -809,7 +809,7 @@ func (p *parser) atForDeclarationStart() bool {
 	tok := p.peek()
 	switch tok.Kind {
 	case token.KindKeyword:
-		return dataTypeKeywords[tok.Text] || aggregateKeywords[tok.Text] || tok.Text == "var"
+		return dataTypeKeywords[tok.Text] || aggregateKeywords[tok.Text] || tok.Text == "var" || isTypeRefStart(tok, p.peekAt(1))
 	case token.KindIdent:
 		return p.looksLikeTypedDeclaration()
 	}
