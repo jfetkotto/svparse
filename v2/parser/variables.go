@@ -55,7 +55,7 @@ func isVariableStartKeyword(text string) bool {
 // parseDecl only calls this once it has already confirmed a builtin type
 // keyword starts the statement.
 func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
-	return p.parseVariableDeclQualified(false, false, false)
+	return p.parseVariableDeclQualified(false, false, false, false)
 }
 
 // parseVariableDeclQualified is parseVariableDecl generalized with
@@ -67,9 +67,14 @@ func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
 // an unambiguous enough signal (never a module instantiation) that this
 // doesn't need to wait for the general identifier-vs-instantiation
 // disambiguation a later commit adds.
-func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic bool) ([]ast.Decl, bool) {
+func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitType bool) ([]ast.Decl, bool) {
 	isNet := p.consumeNetTypeQualifier()
-	typ := p.parseDataType()
+	var typ ast.Type
+	if implicitType {
+		typ = ast.Type{Position: namePosition(p.peek())}
+	} else {
+		typ = p.parseDataType()
+	}
 	isNet = isNet || netTypeKeywords[typ.Name] || typ.Name == "interconnect"
 	qualifier, strength, delay := p.parseNetSuffix(&typ, isNet)
 
