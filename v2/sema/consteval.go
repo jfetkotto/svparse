@@ -457,6 +457,9 @@ func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
 }
 
 func (b *binder) evalName(n *BName) (Const, bool) {
+	if n.Hierarchical {
+		return b.notConst(n.src, "a hierarchical name is not a constant (LRM 6.20.2)")
+	}
 	if n.Via == nil {
 		return b.evalSymbol(n)
 	}

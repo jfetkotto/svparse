@@ -516,8 +516,15 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					}
 				}
 				var x BoundExpr = nb.nameOf(head, sym)
-				if bn, ok := x.(*BName); ok && nb != b && first != nil && sym.Kind == SymParameter {
-					bn.Via = first
+				if bn, ok := x.(*BName); ok && nb != b && sym.Kind == SymParameter {
+					// Only the parameters of an interface instance's own
+					// can be read through its name: elaboration says what
+					// they are. Any other's value is not known here.
+					if first != nil && b.m.interfaceOwns(first, sym) {
+						bn.Via = first
+					} else {
+						bn.Hierarchical = true
+					}
 				}
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
@@ -541,6 +548,20 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 		return bad(e)
 	}
 	return b.memberOf(e, x, e.Member)
+}
+
+// interfaceOwns reports whether sym is declared by the interface that inst is
+// an instance of.
+func (m *Model) interfaceOwns(inst, sym *Symbol) bool {
+	if inst.Kind != SymInstance {
+		return false
+	}
+	def, ok := m.comp.Lookup(inst.Target)
+	if !ok || def.Kind != DefInterface {
+		return false
+	}
+	d := definitionScope(sym.Scope)
+	return d != nil && d.Def == def
 }
 
 // elementParameter binds "arr[1].W", a parameter of an element of an array of

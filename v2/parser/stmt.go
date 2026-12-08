@@ -767,10 +767,13 @@ func (p *parser) parseForHeader(n *ast.For) {
 			// a new declaration (LRM 12.7.1), recognised by a group that begins
 			// with a type.
 			var typ ast.Type
+			hasVar := false
 			for k, g := range groups {
 				decl := p.newSubParser(g)
 				if k == 0 || decl.atForDeclarationStart() {
+					hasVar = false
 					if t := decl.peek(); t.Kind == token.KindKeyword && (t.Text == "var" || t.Text == "automatic" || t.Text == "static") {
+						hasVar = t.Text == "var"
 						decl.advance()
 					}
 					typ = decl.parseDataType()
@@ -779,6 +782,9 @@ func (p *parser) parseForHeader(n *ast.For) {
 				}
 				if v, ok := p.parseVariableDeclarator(g, typ); ok {
 					n.InitDecls = append(n.InitDecls, v)
+					if !hasVar {
+						markNoVar(n.InitDecls[len(n.InitDecls)-1:])
+					}
 				}
 			}
 		} else {

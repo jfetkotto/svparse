@@ -35,6 +35,10 @@ type Variable struct {
 	IsRand      bool
 	IsRandC     bool
 	IsStatic    bool
+	// TypeRefWithoutVar marks "type(x) v;": a variable declared by a type
+	// reference shall have "var" before it (LRM 6.23). It is accepted, as
+	// simulators accept it.
+	TypeRefWithoutVar bool
 	// Access is "local" or "protected" for a class property declared so (LRM
 	// 8.18), "" otherwise.
 	Access string
