@@ -330,6 +330,36 @@ func (e *elaborator) implicitNets(n *Node, scope *sema.Scope, decls []ast.Decl) 
 	}
 }
 
+// scopeImplicitNets leaves each generate block only the implicit nets that are
+// its own: a name already implied around it, earlier in the source, is that net
+// (LRM 6.10).
+func scopeImplicitNets(d *Design) {
+	d.Walk(func(n *Node) bool {
+		if n.Kind != KindBlock || len(n.ImplicitNets) == 0 {
+			return true
+		}
+		n.ImplicitNets = slices.DeleteFunc(n.ImplicitNets, func(net ImplicitNet) bool {
+			for p := n.Parent; p != nil; p = p.Parent {
+				for _, outer := range p.ImplicitNets {
+					if outer.Name == net.Name && !after(outer.At, net.At) {
+						return true
+					}
+				}
+				if p.Kind != KindBlock {
+					break
+				}
+			}
+			return false
+		})
+		return true
+	})
+}
+
+// after reports whether a is after b in the same file.
+func after(a, b ast.Position) bool {
+	return a.File == b.File && (a.Line > b.Line || a.Line == b.Line && a.Character > b.Character)
+}
+
 // noImplicitNets reports whether an undeclared name in n is an error rather
 // than an implicit net: the `default_nettype where n's module was declared says,
 // and Options.DefaultNettype where there was none (LRM 22.8).
