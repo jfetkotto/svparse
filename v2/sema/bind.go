@@ -346,7 +346,7 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 	switch {
 	case isValueKind(sym.Kind):
-		return &BName{exprInfo{b.typeOfSymbol(sym), e}, sym}
+		return &BName{exprInfo: exprInfo{b.typeOfSymbol(sym), e}, Sym: sym}
 	case sym.Kind.IsType():
 		var t Type = Invalid
 		b.withScope(sym.Scope, func() {
@@ -363,7 +363,7 @@ func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 	case sym.Kind == SymFunction:
 		return &BCall{exprInfo: exprInfo{b.returnType(sym), e}, Name: sym.Name, Sym: sym}
 	}
-	return &BName{exprInfo{Invalid, e}, sym}
+	return &BName{exprInfo: exprInfo{Invalid, e}, Sym: sym}
 }
 
 func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
@@ -516,6 +516,9 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					}
 				}
 				var x BoundExpr = nb.nameOf(head, sym)
+				if bn, ok := x.(*BName); ok && nb != b && first != nil && sym.Kind == SymParameter {
+					bn.Via = first
+				}
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
 				}
@@ -530,11 +533,45 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 			}
 		}
 	}
+	if x := b.elementParameter(e); x != nil {
+		return x
+	}
 	x := b.bindSelf(e.X)
 	if x == nil {
 		return bad(e)
 	}
 	return b.memberOf(e, x, e.Member)
+}
+
+// elementParameter binds "arr[1].W", a parameter of an element of an array of
+// interface instances, or returns nil if e is not one. The elements share their
+// parameters, so which is selected does not matter to the value.
+func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
+	x, selects := e.X, 0
+	for ix, ok := x.(*ast.Index); ok; ix, ok = x.(*ast.Index) {
+		x, selects = ix.X, selects+1
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok || selects == 0 {
+		return nil
+	}
+	inst := b.scope.Lookup(id.Name).Symbol
+	if inst == nil || inst.Kind != SymInstance {
+		return nil
+	}
+	if in, ok := inst.Decl.(*ast.Instance); !ok || len(in.UnpackedDims) != selects {
+		return nil
+	}
+	if def, ok := b.m.comp.Lookup(inst.Target); !ok || def.Kind != DefInterface {
+		return nil
+	}
+	sym, rest := b.scope.LookupPath([]string{id.Name, e.Member})
+	if sym == nil || len(rest) > 0 || sym.Kind != SymParameter {
+		return nil
+	}
+	var t Type
+	b.inInterface(inst, func() { t = b.typeOfSymbol(sym) })
+	return &BName{exprInfo: exprInfo{t, e}, Sym: sym, Via: inst}
 }
 
 // interfaceMemberType is the type of sym, a member of the interface that x (an

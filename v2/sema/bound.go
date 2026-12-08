@@ -45,6 +45,10 @@ type BLiteral struct {
 type BName struct {
 	exprInfo
 	Sym *Symbol
+	// Via, if set, is the interface instance a hierarchical name reads the
+	// parameter Sym through ("bus.W"): it has that instance's value (LRM
+	// 25.10), not the default.
+	Via *Symbol
 }
 
 // BTypeRef is a data type used as an operand, as in $bits(T).
