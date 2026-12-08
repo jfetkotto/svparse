@@ -205,6 +205,11 @@ func (p *parser) parseTypeBase() ast.Type {
 
 	nameTok := p.peek()
 	if isTypeNameToken(nameTok) || nameTok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
+		// Any keyword is taken as the name, so that what follows is read as
+		// it would be; one that closes a block can never be a type.
+		if nameTok.Kind == token.KindKeyword && (nameTok.Text == "end" || isEndKeyword(nameTok.Text)) {
+			p.errorf(nameTok, "expected a type, found %q", nameTok.Text)
+		}
 		p.advance()
 		t.Name = nameTok.Text
 		if p.peek().Kind == token.KindColonColon {

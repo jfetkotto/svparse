@@ -62,6 +62,12 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m; wire wire x; endmodule", false},
 		{"module m; wor wor v; endmodule", false},
 		{"module m(input wire wire x); endmodule", false},
+		{"module m(a, b); input a; output end b; endmodule", false},
+		{"module m; task u; output end o; o = 1; endtask endmodule", false},
+		{"typedef enum end { A } t;", false},
+		{"class a; rand int x; protected static int y; endclass", true},
+		{"class a; rand rand int x; endclass", false},
+		{"class a; virtual virtual function int f(); return 1; endfunction endclass", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

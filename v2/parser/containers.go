@@ -459,6 +459,9 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// A lifetime may follow "const" and "var" ("var automatic int x"; LRM
 	// A.2.1.3).
 	for memberQualifierKeywords[p.peekAt(n).Text] || p.peekAt(n).Text == "automatic" && (quals["var"] || quals["const"]) {
+		if t := p.peekAt(n); quals[t.Text] {
+			p.errorf(t, "%q is written twice", t.Text)
+		}
 		quals[p.peekAt(n).Text] = true
 		n++
 	}
