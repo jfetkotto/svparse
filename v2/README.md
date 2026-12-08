@@ -201,16 +201,24 @@ parameters are not substituted in types. Classes, constraints, covergroups,
 assertions and clocking blocks are parsed, but their bodies are not yet looked
 into by the name check.
 
-## Known differences from the LRM
+## Known differences
 
-Not yet reported:
+Not yet reported, though the LRM does not allow it:
 
 - A dimension that is not constant is found from the names in it: a variable, a
   net, or a hierarchical name into a module. Anything else that stops it being
   constant is found only if something uses the type.
 - A hierarchical name inside `$bits` and the other type queries, where a
   constant is wanted.
-- Some malformed `randsequence`, clocking block and modport text.
+- Some rarer syntax: a repeated name in a checker's formals, a dimension left
+  empty after a typedef name, `default` among a constructor call's other
+  arguments, and declarations among an interface class's members.
+
+Where svparse and slang disagree and svparse follows the LRM:
+
+- `` `ifdef (!!B)`` is accepted: LRM 22.6 allows `!` before any condition.
+- A value on its own after a delay, `#1 1;`, is rejected: no statement is a
+  bare value (LRM A.6.4).
 
 ## Testing
 
