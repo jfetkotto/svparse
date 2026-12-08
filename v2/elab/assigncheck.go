@@ -92,11 +92,15 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false // may be parameterised; not elaborated here
 		case *ast.ContinuousAssign:
 			for i := range x.Assigns {
+				c.selects(s, x.Assigns[i].LHS)
+				c.selects(s, x.Assigns[i].RHS)
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
 				c.comparisons(s, x.Assigns[i].RHS)
 			}
 			return false
 		case *ast.Assign:
+			c.selects(s, x.LHS)
+			c.selects(s, x.RHS)
 			if x.Op == "=" || x.Op == "<=" {
 				c.assign(s, x.LHS, x.RHS)
 			}
@@ -104,6 +108,12 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false
 		case *ast.Binary:
 			c.comparison(s, x)
+		case *ast.MemberSelect:
+			c.selects(s, x)
+			return false
+		case *ast.RangeSelect:
+			c.selects(s, x)
+			return false
 		case *ast.Call:
 			if x.With != nil {
 				return false // its iterator is not a name outside it
@@ -181,4 +191,70 @@ func typedByItself(e ast.Expr, target sema.Type) bool {
 		return typedByItself(x.Then, target) && typedByItself(x.Else, target)
 	}
 	return true
+}
+
+// selects checks the member and part selects within e, per node: both depend on
+// types that parameters may change.
+func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
+	if e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.MemberSelect:
+			c.member(s, x)
+		case *ast.RangeSelect:
+			if x.Kind == ast.RangeColon {
+				c.direction(s, x)
+			}
+		case *ast.Call:
+			return x.With == nil // its iterator is not a name outside it
+		}
+		return true
+	})
+}
+
+// member reports a member selected from a vector or integer, which has none
+// (LRM 7.2).
+func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
+	x, ds := c.inst.Bind(s, e.X)
+	if len(ds) != 0 || e.Member == "" {
+		return
+	}
+	if t, ok := sema.Resolve(x.Type()).(*sema.Integral); ok {
+		c.e.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", t, e.Member)
+	}
+}
+
+// direction reports a part-select whose bounds run the other way to the range
+// it selects from (LRM 11.5.1).
+func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
+	x, ds := c.inst.Bind(s, e.X)
+	if len(ds) != 0 {
+		return
+	}
+	var of sema.Range
+	switch t := sema.Resolve(x.Type()).(type) {
+	case *sema.Integral:
+		if !t.HasRange {
+			return
+		}
+		of = t.Range
+	case *sema.PackedArray:
+		of = t.Range
+	default:
+		return // a queue's slice that runs backwards is empty
+	}
+	bound := func(b ast.Expr) (int64, bool) {
+		v, ds := c.inst.Eval(s, b)
+		if len(ds) != 0 || v.Kind != sema.ConstInt || !v.Int.IsKnown() {
+			return 0, false
+		}
+		return v.Int64()
+	}
+	l, lok := bound(e.Left)
+	r, rok := bound(e.Right)
+	if lok && rok && l != r && of.Left != of.Right && (l > r) != (of.Left > of.Right) {
+		c.e.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
+	}
 }

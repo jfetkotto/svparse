@@ -201,6 +201,23 @@ parameters are not substituted in types. Classes, constraints, covergroups,
 assertions and clocking blocks are parsed, but their bodies are not yet looked
 into by the name check.
 
+## Known differences from the LRM
+
+Accepted on purpose, though the grammar does not allow it:
+
+- A unary operator applied to another with no parentheses, `!!a` (LRM A.8.3
+  wants `!(!a)`), and the same in an `` `ifdef`` expression. It is common in
+  real code.
+
+Not yet reported:
+
+- A dimension that is not constant is found from the names in it: a variable, a
+  net, or a hierarchical name into a module. Anything else that stops it being
+  constant is found only if something uses the type.
+- A hierarchical name inside `$bits` and the other type queries, where a
+  constant is wanted.
+- Some malformed `randsequence`, clocking block and modport text.
+
 ## Testing
 
 ```sh
