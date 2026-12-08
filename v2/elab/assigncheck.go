@@ -36,6 +36,7 @@ func (e *elaborator) checkAssignments(d *Design) {
 		// instance's own.
 		env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
 		env.Instance = instanceEnv(n.Env)
+		env.Interface = n.Env.Interface
 		c := &assignChecker{e: e, inst: e.model.NewInstance(env)}
 		for _, decl := range nodeBody(n) {
 			c.walk(n.Scope, decl)

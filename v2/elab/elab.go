@@ -130,6 +130,11 @@ type Node struct {
 	Decl ast.Node
 
 	defparams []defparam
+	// connScope is where the instance's connections are written, and declared
+	// the environments worked out for interface instances the node declares
+	// before they are made (see interfaceLookup).
+	connScope *sema.Scope
+	declared  map[*sema.Symbol]*sema.Env
 }
 
 // Path is the hierarchical name from the top, such as "top.g[1].u".
@@ -243,6 +248,8 @@ type elaborator struct {
 	set   diag.Set
 	count int
 	stop  bool
+	// looking counts the look-aheads running, one inside another.
+	looking int
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -286,7 +293,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		if e.cancelled() {
 			break
 		}
-		d.Tops = append(d.Tops, e.instance(def, def.Name, nil, nil, nil, nil, nil))
+		d.Tops = append(d.Tops, e.instance(def, def.Name, nil, nil, nil, nil, nil, nil))
 	}
 	e.applyBinds(d)
 	e.checkPartSelects(d)
