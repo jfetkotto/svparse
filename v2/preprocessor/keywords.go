@@ -100,8 +100,8 @@ func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource)
 }
 
 // handleEndKeywords ends the innermost `begin_keywords region.
-func (p *preprocessor) handleEndKeywords(directiveTok Token, src *tokenSource) {
-	p.collectLogicalLine(src, directiveTok.Line)
+// It takes no argument, so anything after it on the line is ordinary source.
+func (p *preprocessor) handleEndKeywords() {
 	if len(p.keywords) > 0 {
 		p.keywords = p.keywords[:len(p.keywords)-1]
 	}

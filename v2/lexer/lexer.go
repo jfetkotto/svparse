@@ -78,6 +78,8 @@ type lexer struct {
 	// text is stringized rather than read as code: a lone "'" there is a
 	// tick, not a malformed number ("`"callback 'METHOD'`"" in UVM).
 	inMacroString bool
+	// macroTriple is set when that string was opened by `""".
+	macroTriple bool
 }
 
 func (l *lexer) run() {

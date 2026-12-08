@@ -31,13 +31,16 @@ func (l *lexer) scanDirective() {
 	}
 	if l.i < len(l.runes) && l.runes[l.i] == '"' {
 		quote := "`\""
-		if l.atTripleQuote() { // IEEE 1800-2023 22.5.1
+		// IEEE 1800-2023 22.5.1. Inside a string opened by a single quote the
+		// next one closes it, and two more are a string of their own.
+		if l.atTripleQuote() && (!l.inMacroString || l.macroTriple) {
 			quote = "`\"\"\""
 			l.advance()
 			l.advance()
 		}
 		l.advance()
 		l.inMacroString = !l.inMacroString
+		l.macroTriple = l.inMacroString && len(quote) > 2
 		l.emit(token.KindMacroQuote, quote, startLine, startChar)
 		return
 	}

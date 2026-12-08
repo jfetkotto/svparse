@@ -383,6 +383,9 @@ var knownArgumentDirectives = map[string]bool{
 	"resetall":            true,
 }
 
+// bareDirectives are the ones of those that take no argument (LRM 22.3, 22.10).
+var bareDirectives = map[string]bool{"resetall": true, "celldefine": true, "endcelldefine": true}
+
 // handleDirective dispatches a KindDirective token by name. Every SV
 // macro invocation is ALSO a KindDirective token at the lexical level
 // (“ `WIDTH“, “ `FOO(a,b)“ -- a macro reference is backtick-prefixed,
@@ -417,7 +420,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 		case "begin_keywords":
 			p.handleBeginKeywords(tok, src)
 		case "end_keywords":
-			p.handleEndKeywords(tok, src)
+			p.handleEndKeywords()
 		case "__FILE__":
 			// LRM 22.13: the name of the file being compiled, as a string.
 			t := tok
@@ -443,7 +446,12 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// `default_nettype wire`). Consistent with every
 				// conditional/macro-handled directive above, none of which
 				// produce output tokens of their own either.
-				args := p.collectLogicalLine(src, tok.Line)
+				var args []Token
+				// What follows one that takes no argument is ordinary source,
+				// and reported there if it makes no sense.
+				if !bareDirectives[tok.Text] {
+					args = p.collectLogicalLine(src, tok.Line)
+				}
 				p.checkDirective(tok, args)
 				p.trackNettype(tok, args)
 				return
