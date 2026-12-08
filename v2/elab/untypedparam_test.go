@@ -52,3 +52,39 @@ endmodule`, Options{Tops: []string{"top"}})
 		}
 	}
 }
+
+// The override of an untyped parameter makes it a logic vector, not the
+// override's enum or struct type, and "signed" holds whatever it is given (LRM
+// 6.20.2).
+func TestUntypedParameterIsAVector(t *testing.T) {
+	const prelude = `
+typedef struct packed { logic [3:0] a; } s_t;
+module vec #(parameter N = 0) (); localparam int V = N.a; endmodule
+module str #(parameter N = s_t'(0)) (); localparam int V = N.a; endmodule
+module sgn #(parameter signed N = '0, parameter unsigned U = 0) ();
+  localparam bit NEG = N < 0;
+  localparam bit POS = U > 0;
+  localparam int B = $bits(N);
+endmodule
+`
+	_, ds := elaborate(t, prelude+"module top; localparam s_t P = 4'h5; vec #(.N(P)) u (); endmodule", Options{Tops: []string{"top"}})
+	if len(ds) == 0 {
+		t.Error("a member of a vector was accepted")
+	}
+	d := mustElab(t, prelude+`
+module top;
+  localparam s_t P = 4'h5;
+  str #(.N(P)) s ();
+  sgn #(.N(4'd15), .U(-1)) g ();
+  sgn h ();
+endmodule`, Options{Tops: []string{"top"}})
+	if got := paramStr(d.Find("top.s"), "V"); got != "32'sh00000005" {
+		t.Errorf("V = %s, want 5", got)
+	}
+	g := d.Find("top.g")
+	for name, want := range map[string]string{"NEG": "1'b1", "POS": "1'b1", "B": "32'sh00000004", "N": "4'shf"} {
+		if got := paramStr(g, name); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+}

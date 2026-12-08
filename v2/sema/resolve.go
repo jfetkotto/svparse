@@ -786,10 +786,10 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 		return b.varType(&p.Type, p.UnpackedDims)
 	}
 	// An override is the final value, so the type is its type, not the
-	// default's: "parameter N = '0" given 5 is an int.
+	// default's: "parameter N = '0" given 5 is 32 bits.
 	if b.env != nil && len(p.UnpackedDims) == 0 {
 		if t, ok := b.env.Types[sym]; ok {
-			return t
+			return signedAs(&p.Type, b.overrideType(p, t))
 		}
 	}
 	if p.DefaultExpr == nil {
@@ -799,7 +799,42 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 	if be == nil {
 		return Invalid
 	}
-	return be.Type()
+	return signedAs(&p.Type, be.Type())
+}
+
+// overrideType is the type an untyped parameter takes from an override of type
+// t: an integral value makes it "a logic vector of the same size" (LRM 6.20.2),
+// so an enum or struct given to it is not one inside. A parameter whose default
+// already is an enum or aggregate keeps the override's, as that code reads its
+// names and members.
+func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
+	if !IsIntegral(t) {
+		return t
+	}
+	if p.DefaultExpr != nil {
+		if be := b.bindSelf(p.DefaultExpr); be != nil {
+			switch Resolve(be.Type()).(type) {
+			case *Enum, *Struct, *Union:
+				return t
+			}
+		}
+	}
+	if w, ok := Bits(t); ok {
+		return intT(w, IsSigned(t), true)
+	}
+	return t
+}
+
+// signedAs applies the "signed" or "unsigned" of a parameter declared with no
+// type or range to t, the type of its value (LRM 6.20.2).
+func signedAs(decl *ast.Type, t Type) Type {
+	if !decl.Signed && !decl.Unsigned || !IsIntegral(t) {
+		return t
+	}
+	if w, ok := Bits(t); ok {
+		return intT(w, decl.Signed, IsFourState(t))
+	}
+	return t
 }
 
 // foreachVarType is the type of a foreach loop variable (LRM 12.7.3): the
