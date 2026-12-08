@@ -51,6 +51,13 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m; (* a, b = 1 *) logic x; endmodule", true},
 		{"module m; (* =1 *) logic x; endmodule", false},
 		{"module m; (* *) logic x; endmodule", false},
+		{"primitive u(o, a); output o; input a; table 0 : 0 endtable endprimitive", false},
+		{"primitive u(output o zz, input a); table 0 : 0; endtable endprimitive", false},
+		{"primitive u(output o, input a)); table 0 : 0; endtable endprimitive", false},
+		{"module m; nmos (o, i, c)); endmodule", false},
+		{"module m #(parameter type T ; = logic) (); endmodule", false},
+		{"module m; initial f(.a(1), .b()); endmodule", true},
+		{"module m; initial f(.a); endmodule", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

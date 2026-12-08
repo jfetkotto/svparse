@@ -1052,6 +1052,8 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 				na.Value = p.parseExpr()
 			}
 			p.expectKind(token.KindRParen, "')'")
+		} else {
+			p.errorf(p.peek(), "expected '(' after the name of an argument")
 		}
 		return finish(p, start, na)
 	case maybeType:

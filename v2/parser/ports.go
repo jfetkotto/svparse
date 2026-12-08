@@ -369,6 +369,8 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 		eq := sub.advance()
 		param.Default = sub.remainingTokens()
 		sub.requireValue(eq, param.Default)
+	} else if sub.pos < len(sub.toks) {
+		p.errorf(sub.peek(), "unexpected trailing tokens after parameter %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return param, true

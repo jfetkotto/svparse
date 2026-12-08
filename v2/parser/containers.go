@@ -938,6 +938,18 @@ func (p *parser) skipHeaderToSemiStrict() {
 	}
 }
 
+// expectHeaderSemi takes the ';' that must come next. Anything else is reported, and
+// skipped as far as the next one.
+func (p *parser) expectHeaderSemi() {
+	if t := p.peek(); t.Kind == token.KindSemi {
+		p.advance()
+		return
+	} else if t.Kind != token.KindEOF && !(t.Kind == token.KindKeyword && isDeclBoundaryKeyword(t.Text)) {
+		p.errorf(t, "expected ';', found %s", describeTok(t))
+	}
+	p.skipHeaderToSemiStrict()
+}
+
 // skipParenGroup consumes a single balanced "(...)" group, the cursor
 // expected to be at the opening '('. Used for a generate for/if/case
 // construct's condition/header (LRM 27.4, 27.5) -- never parsed, same

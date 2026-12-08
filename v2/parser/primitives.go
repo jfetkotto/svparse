@@ -41,11 +41,7 @@ func (p *parser) parseGateInstantiation() ([]ast.Decl, bool) {
 		}
 		p.advance()
 	}
-	if p.peek().Kind == token.KindSemi {
-		p.advance()
-	} else {
-		p.skipHeaderToSemiStrict() // reports the missing ';' and stops at the next declaration
-	}
+	p.expectHeaderSemi()
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
 }
@@ -102,7 +98,16 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 		p.errorf(p.peek(), "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
 	}
 	u.Ports = p.parsePortList()
-	p.skipHeaderToSemiStrict()
+	p.expectHeaderSemi()
+	// A port of a primitive has no type to name (LRM 29.3).
+	for _, port := range u.Ports {
+		if port.Type.Name != "" && port.Type.Name != "reg" {
+			var at preprocessor.Token
+			at.File, at.Line, at.Character = port.File, port.Line, port.Character
+			p.errorf(at, "expected ',' or ')' in the primitive's ports")
+			break
+		}
+	}
 
 	var body []ast.Decl
 	tables := 0
@@ -196,6 +201,8 @@ func (p *parser) parseUDPTable(u *ast.UDP) {
 		}
 		if p.peek().Kind == token.KindSemi {
 			p.advance()
+		} else if ok {
+			p.errorf(p.peek(), "expected ';' after a table row")
 		}
 		if p.pos == start {
 			p.advance() // never stand still
