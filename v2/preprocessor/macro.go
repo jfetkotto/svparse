@@ -238,8 +238,7 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		}
 		if def.isFunctionLike && bodyTok.Kind == token.KindIdent {
 			if argToks, isParam := p.argFor(def, argGroups, bodyTok.Text, invocation); isParam {
-				if n := len(expansion); n > 0 && i > 0 && len(argToks) > 0 &&
-					def.body[i-1].Kind == token.KindTick && isAdjacent(def.body[i-1], bodyTok) {
+				if n := tickBefore(def.body, i, expansion); n > 0 && len(argToks) > 0 {
 					// "'_V_": the tick and the actual's first token are
 					// one token in the expanded text ("'{", "'1", "'hF").
 					tick := expansion[n-1]
@@ -276,6 +275,20 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		}
 	}
 	return out
+}
+
+// tickBefore returns the length of expansion up to and including the tick
+// written against the formal argument body[i], directly ("'v") or across a
+// paste delimiter, or 0 if there is none.
+func tickBefore(body []Token, i int, expansion []Token) int {
+	n := len(expansion)
+	if i >= 2 && body[i-1].Kind == token.KindPaste && !spacedPaste(body, i-1) {
+		i, n = i-1, n-1 // step back over the paste, which joins nothing else
+	}
+	if i < 1 || n < 1 || body[i-1].Kind != token.KindTick || !isAdjacent(body[i-1], body[i]) {
+		return 0
+	}
+	return n
 }
 
 // spacedPaste reports whether the paste body[i] has white space between it
