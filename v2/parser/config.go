@@ -62,7 +62,7 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 				}
 				continue
 			}
-			if isEndKeyword(tok.Text) || udpBoundaryKeywords[tok.Text] {
+			if isEndKeyword(tok.Text) || udpBoundaryKeywords[tok.Text] || outsideBrackets[tok.Text] && tok.Text != "endconfig" && tok.Text != "endprimitive" {
 				p.errorf(tok, "expected endconfig, found %s", tok.Text)
 				return n, true
 			}

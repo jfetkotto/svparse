@@ -56,6 +56,10 @@ reference for every parser change.
   recovery happens at the smallest enclosing unit (expression, statement,
   item, declaration). An unclosed block must not swallow the rest of the
   file, and a missing `;` must not eat the next declaration.
+  sigils parses files while they are being typed. `parser/recovery_test.go`
+  counts how often damage spreads; its limits may only go down. A new
+  construct that scans for a closing token must stop at the next unit, and
+  its unfinished forms belong in that test.
 - Positions are UTF-16 columns; a declaration with no body spans its name
   (`namePosition`/`endOfName` in `parser/parser.go`), never a zero-width or
   backwards range.

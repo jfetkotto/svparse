@@ -101,7 +101,8 @@ type parser struct {
 // always look the same to the parser regardless of which producer built
 // toks.
 func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
-	p := &parser{toks: toks}
+	toks, unclosed := closeUnbalanced(toks)
+	p := &parser{toks: toks, errs: unclosed}
 	f := &ast.File{Path: path}
 	f.Decls, _, _ = p.parseBody("")
 	ownTypes(f)

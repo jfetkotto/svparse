@@ -25,6 +25,13 @@ func (p *parser) parseSpecify() ([]ast.Decl, bool) {
 			p.errorf(tok, "expected endspecify, found %s", describeTok(tok))
 			n.Position = p.spanFrom(start)
 			return []ast.Decl{n}, true
+		case tok.Kind == token.KindKeyword && tok.Text != "specparam" && tok.Text != "if" && tok.Text != "ifnone" &&
+			(isDeclStartKeyword(tok.Text) || proceduralStartKeywords[tok.Text] || tok.Text == "assign"):
+			// A module item: "endspecify" is missing, as while it is being
+			// typed. What follows is read as the items it is.
+			p.errorf(tok, "expected endspecify before %q", tok.Text)
+			n.Position = p.spanFrom(start)
+			return []ast.Decl{n}, true
 		}
 		before := p.pos
 		n.Items = append(n.Items, p.parseSpecifyItem()...)
@@ -83,8 +90,16 @@ func (p *parser) pathTerminal() ast.Expr {
 		p.expectIdent()
 	}
 	if p.peek().Kind == token.KindLBrack {
-		for range p.skipBalanced(0) {
+		depth := 0
+		for k := p.peek().Kind; k != token.KindEOF && k != token.KindSemi; k = p.peek().Kind {
 			p.advance()
+			if k == token.KindLBrack {
+				depth++
+			} else if k == token.KindRBrack {
+				if depth--; depth == 0 {
+					break
+				}
+			}
 		}
 	}
 	return parseSpan(p.toks[start:p.pos], false, &p.suppressed)

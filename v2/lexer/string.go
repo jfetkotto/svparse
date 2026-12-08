@@ -15,7 +15,7 @@ import "github.com/jfetkotto/svparse/v2/token"
 func (l *lexer) scanStringLiteral() {
 	startLine, startChar := l.line, l.char
 	start := l.i
-	if l.atTripleQuote() {
+	if l.atTripleQuote() && l.tripleQuoteCloses() {
 		l.scanTripleQuoted()
 		return
 	}
@@ -48,6 +48,21 @@ func (l *lexer) scanStringLiteral() {
 
 func (l *lexer) atTripleQuote() bool {
 	return l.i+2 < len(l.runes) && l.runes[l.i] == '"' && l.runes[l.i+1] == '"' && l.runes[l.i+2] == '"'
+}
+
+// tripleQuoteCloses reports whether the """ at the cursor has a partner. One
+// without, as while a string is being typed, is read like any other quote, so
+// that it ends with its line and not with the file.
+func (l *lexer) tripleQuoteCloses() bool {
+	for i := l.i + 3; i+2 < len(l.runes); i++ {
+		switch {
+		case l.runes[i] == '\\':
+			i++
+		case l.runes[i] == '"' && l.runes[i+1] == '"' && l.runes[i+2] == '"':
+			return true
+		}
+	}
+	return false
 }
 
 // scanTripleQuoted scans a """ string, which may hold newlines and single

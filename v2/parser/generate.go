@@ -191,7 +191,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 			p.advance()
 			break
 		}
-		if tok.Kind == token.KindKeyword && isEndKeyword(tok.Text) {
+		if tok.Kind == token.KindKeyword && (isEndKeyword(tok.Text) || outsideBrackets[tok.Text]) {
 			p.errorf(tok, "expected endcase, found %s", tok.Text)
 			break
 		}

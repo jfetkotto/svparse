@@ -357,7 +357,7 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			return tok, true
 		}
 		if tok.Kind == token.KindKeyword {
-			if tok.Text == "randsequence" {
+			if tok.Text == "randsequence" && p.hasEndsequence() {
 				// Delimited by endsequence; the "join" of "rand join" inside
 				// closes nothing (LRM 18.17).
 				p.skipToKeyword("endsequence", nil)
@@ -444,7 +444,7 @@ func (p *parser) skipProceduralConstruct() {
 				parenDepth--
 			}
 		case token.KindKeyword:
-			if isEndKeyword(tok.Text) {
+			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] {
 				// Checked before the depth-gated branches below, and at
 				// any depth -- see skipBody for why. "endcase" is not an
 				// isEndKeyword, so the blockCloseKeywords branch still
@@ -456,7 +456,7 @@ func (p *parser) skipProceduralConstruct() {
 				}
 				return
 			}
-			if tok.Text == "randsequence" {
+			if tok.Text == "randsequence" && p.hasEndsequence() {
 				p.skipToKeyword("endsequence", nil)
 				if blockDepth == 0 && parenDepth == 0 {
 					if p.continueAfterStatement() {
@@ -621,4 +621,20 @@ func (p *parser) continueAfterStatement() bool {
 		return true
 	}
 	return false
+}
+
+// hasEndsequence reports whether the randsequence at the cursor is closed
+// before the end of whatever holds it. One that is not, as while it is being
+// typed, is skipped like any statement, so that it takes no more with it.
+func (p *parser) hasEndsequence() bool {
+	for i := 1; ; i++ {
+		switch t := p.peekAt(i); {
+		case t.Kind == token.KindEOF:
+			return false
+		case t.Kind == token.KindKeyword && t.Text == "endsequence":
+			return true
+		case t.Kind == token.KindKeyword && (t.Text == "randsequence" || isEndKeyword(t.Text) || outsideBrackets[t.Text]):
+			return false
+		}
+	}
 }

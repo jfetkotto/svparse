@@ -239,6 +239,9 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 			p.advance()
 			isRandC = true
 		}
+		if added(p.peek()) {
+			break
+		}
 		typ := p.parseDataType() // a member may itself be an anonymous struct/union/enum
 		groups, closed := p.splitDeclaratorsToSemi()
 		if !closed {
@@ -251,6 +254,11 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 				members = append(members, *v)
 			}
 		}
+	}
+	if added(p.peek()) {
+		p.errorf(p.peek(), "unterminated struct/union body, expected '}'")
+		p.advance()
+		return members, false
 	}
 	if p.peek().Kind == token.KindRBrace {
 		p.advance()
@@ -269,7 +277,7 @@ func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 	// Declaration-boundary aware, like a declarator list: a missing '}' must
 	// not carry the member list through the declarations that follow.
 	groups, closed := p.splitByComma(token.KindRBrace, true)
-	if !closed {
+	if !closed || added(p.toks[p.pos-1]) {
 		p.errorf(p.peek(), "unterminated enum body, expected '}'")
 	}
 	var members []ast.EnumMember

@@ -21,37 +21,38 @@ func (p *preprocessor) condition(src *tokenSource, decided bool) (value, ok bool
 	case first.Kind != token.KindLParen:
 		return false, false
 	}
-	c := condReader{p: p, src: src, decided: decided}
+	c := condReader{p: p, src: src, line: first.Line, decided: decided}
 	value = c.expression(0)
 	return value, c.expect(token.KindRParen) && !c.failed
 }
 
 type condReader struct {
-	p       *preprocessor
-	src     *tokenSource
-	held    *Token // read and not yet used
+	p   *preprocessor
+	src *tokenSource
+	// line is the directive's. The expression ends with it, so that one left
+	// open does not take the code below.
+	line    int
 	decided bool
 	failed  bool
 }
 
 func (c *condReader) peek() Token {
-	if c.held == nil {
-		t, ok := c.p.next(c.src)
-		if !ok {
-			c.failed = true
-			return Token{}
-		}
-		c.held = &t
+	t, ok := c.p.peek(c.src)
+	if !ok || t.Line != c.line {
+		c.failed = true
+		return Token{}
 	}
-	return *c.held
+	return t
 }
+
+func (c *condReader) advance() { c.p.next(c.src) }
 
 func (c *condReader) expect(kind token.Kind) bool {
 	if c.failed || c.peek().Kind != kind {
 		c.failed = true
 		return false
 	}
-	c.held = nil
+	c.advance()
 	return true
 }
 
@@ -70,7 +71,7 @@ func (c *condReader) expression(min int) bool {
 		if prec == 0 || prec < min {
 			break
 		}
-		c.held = nil
+		c.advance()
 		next := prec + 1
 		if prec == 1 {
 			next = prec
@@ -96,7 +97,7 @@ func (c *condReader) operand(depth int) bool {
 		c.failed = true
 		return false
 	}
-	c.held = nil
+	c.advance()
 	switch {
 	case t.Kind == token.KindIdent:
 		return !c.decided && c.p.defined(t.Text)

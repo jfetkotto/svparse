@@ -977,6 +977,10 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 				p.skipToKeyword("endfunction", nil)
 				continue
 			}
+			if outsideBrackets[tok.Text] && tok.Text != keyword && !isEndKeyword(tok.Text) {
+				p.errorf(tok, "expected %s before %q", keyword, tok.Text)
+				return
+			}
 			if openers[tok.Text] {
 				// A construct of the same kind opening inside this one, so
 				// the next matching end keyword closes THAT, not this. Only
