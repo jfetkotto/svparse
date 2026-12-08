@@ -72,6 +72,7 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 	var typ ast.Type
 	if implicitType {
 		typ = ast.Type{Position: namePosition(p.peek())}
+		typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 	} else {
 		typ = p.parseDataType()
 	}
