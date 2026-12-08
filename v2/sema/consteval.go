@@ -526,7 +526,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	}
 	if ov, ok := env.Params[sym]; ok {
 		c := ov
-		if decl.Type.Name != "" || len(decl.Type.PackedDims) > 0 {
+		if decl.Type.Name != "" || len(decl.Type.PackedDims) > 0 || decl.Type.Signed || decl.Type.Unsigned {
 			c = b.conv(ov, b.typeOfSymbol(sym)) // a typed parameter converts its override
 		} // an untyped one takes the type of the value it is given (LRM 6.20.2)
 		env.cache[sym] = c
