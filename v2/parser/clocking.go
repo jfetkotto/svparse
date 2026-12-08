@@ -26,6 +26,7 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 	if sub.peek().Kind == token.KindAt {
 		n.Event = sub.parseTimingControl()
 	}
+	sub.expectEnd("';' after the clocking event")
 	p.suppressed = append(p.suppressed, sub.errs...)
 
 	for {
@@ -112,15 +113,25 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 	}
 	if item.Default {
 		item.Direction = ""
+		sub.expectEnd("';' after the default skews")
+		p.suppressed = append(p.suppressed, sub.errs...)
 		return item, true
 	}
 	for _, part := range splitTop(sub.toks[sub.pos:], token.KindComma) {
 		if len(part) == 0 || part[0].Kind != token.KindIdent {
+			at := first
+			if len(part) > 0 {
+				at = part[0]
+			}
+			sub.errorf(at, "expected a clocking signal name")
 			continue
 		}
 		sig := ast.ClockingSignal{Name: part[0].Text, Position: namePosition(part[0])}
-		if len(part) > 2 && part[1].Kind == token.KindAssign {
+		switch {
+		case len(part) > 2 && part[1].Kind == token.KindAssign:
 			sig.Expr = parseSpan(part[2:], false, &p.suppressed)
+		case len(part) > 1:
+			sub.errorf(part[1], "unexpected %s after clocking signal %q", describeTok(part[1]), part[0].Text)
 		}
 		item.Signals = append(item.Signals, sig)
 	}
@@ -151,4 +162,11 @@ func (p *parser) clockingSkew() string {
 		}
 	}
 	return textOf(p.toks[start:p.pos])
+}
+
+// expectEnd reports anything left of a header that has been read in full.
+func (p *parser) expectEnd(wanted string) {
+	if t := p.peek(); t.Kind != token.KindEOF {
+		p.errorf(t, "expected %s, found %s", wanted, describeTok(t))
+	}
 }

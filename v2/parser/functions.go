@@ -302,6 +302,12 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			return tok, true
 		}
 		if tok.Kind == token.KindKeyword {
+			if tok.Text == "randsequence" {
+				// Delimited by endsequence; the "join" of "rand join" inside
+				// closes nothing (LRM 18.17).
+				p.skipToKeyword("endsequence", nil)
+				continue
+			}
 			if isWaitOrDisableFork(tok.Text, p.peekAt(1)) {
 				p.advance() // "wait"/"disable"
 				p.advance() // "fork"
@@ -394,6 +400,18 @@ func (p *parser) skipProceduralConstruct() {
 					p.errorf(tok, "expected ';' before %q", tok.Text)
 				}
 				return
+			}
+			if tok.Text == "randsequence" {
+				p.skipToKeyword("endsequence", nil)
+				if blockDepth == 0 && parenDepth == 0 {
+					if p.continueAfterStatement() {
+						atStatementStart = true
+						continue
+					}
+					return
+				}
+				atStatementStart = false
+				continue
 			}
 			if isWaitOrDisableFork(tok.Text, p.peekAt(1)) {
 				p.advance() // "wait"/"disable"

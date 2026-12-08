@@ -61,3 +61,28 @@ func TestJunkAfterATypedefIsReported(t *testing.T) {
 		"module m; typedef TYPE ) ; endmodule",
 	)
 }
+
+func TestBadRandsequenceAndClockingAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial randsequence (main) main: @ ; endsequence endmodule",
+		"module m; initial begin randsequence ) (main) main: a; a: {}; endsequence end endmodule",
+		"module m; initial begin randsequence (main) main: a; a: { x = ; }; endsequence end endmodule",
+		"module m; clocking c @(posedge k) ); endclocking endmodule",
+		"module m; clocking c @(posedge k); input a ); endclocking endmodule",
+		"module m; clocking c @(posedge k); default input #1 ); endclocking endmodule",
+	)
+}
+
+// randsequence is a block of its own, wherever it is.
+func TestRandsequenceExtent(t *testing.T) {
+	for _, src := range []string{
+		"module m; initial randsequence(main) main : a := 2; a : {}; endsequence endmodule",
+		"module m; initial randsequence(main) main : rand join (0.5) a b; a : {}; b : {}; endsequence endmodule",
+		"module m; initial begin randsequence(main) main : rand join a b; a : {}; b : {}; endsequence end endmodule",
+		"module m; function void f(); randsequence(main) main : rand join a b; a : {}; b : {}; endsequence endfunction endmodule",
+	} {
+		if _, n := parseSource("r.sv", src); n != 0 {
+			t.Errorf("%d errors: %s", n, src)
+		}
+	}
+}
