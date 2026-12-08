@@ -29,7 +29,7 @@ func TestCheckNamesReportsUndeclaredNames(t *testing.T) {
 		{"index", "module m; logic [3:0] x; logic y; assign y = x[nosuch]; endmodule", "nosuch"},
 		{"range", "module m; logic [nosuch:0] x; endmodule", "nosuch"},
 		{"initialiser", "module m; logic x = nosuch; endmodule", "nosuch"},
-		{"port connection expression", "module m(input a); leaf u(.p(a & nosuch)); endmodule module leaf(input p); endmodule", "nosuch"},
+		{"port connection expression", "module m(input a); leaf u(.p(a & nosuch[0])); endmodule module leaf(input p); endmodule", "nosuch"},
 		{"parameter override", "module m; leaf #(.W(nosuch)) u(); endmodule module leaf #(parameter W = 1)(); endmodule", "nosuch"},
 		{"function call", "module m; int x; initial x = nosuch(1); endmodule", "nosuch"},
 		{"in a function", "module m; function int f(int a); return a + nosuch; endfunction endmodule", "nosuch"},

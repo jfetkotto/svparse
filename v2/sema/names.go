@@ -100,6 +100,50 @@ func (c *nameChecker) note(s *Scope, e ast.Expr) {
 	}
 }
 
+// noteOperands is note for an instance's port connection: see NetOperands.
+func (c *nameChecker) noteOperands(s *Scope, e ast.Expr) {
+	for _, id := range NetOperands(e) {
+		c.note(s, id)
+	}
+}
+
+// NetOperands returns the identifiers that an instance's port connection uses
+// as operands. LRM 6.10 declares any of them that is declared nowhere as an
+// implicit net, not only a bare name: "sub u(.i(a | k))" declares k. A name
+// that is selected from, called or looked into is not a net by use ("m[0]"
+// needs m declared).
+func NetOperands(e ast.Expr) []*ast.Ident {
+	var out []*ast.Ident
+	var walk func(ast.Expr)
+	walk = func(e ast.Expr) {
+		switch e := e.(type) {
+		case *ast.Ident:
+			out = append(out, e)
+		case *ast.Paren:
+			walk(e.X)
+		case *ast.Unary:
+			walk(e.X)
+		case *ast.Binary:
+			walk(e.X)
+			walk(e.Y)
+		case *ast.Conditional:
+			walk(e.Cond)
+			walk(e.Then)
+			walk(e.Else)
+		case *ast.Concat:
+			for _, el := range e.Elems {
+				walk(el)
+			}
+		case *ast.Replicate:
+			for _, el := range e.Elems {
+				walk(el)
+			}
+		}
+	}
+	walk(e)
+	return out
+}
+
 // bind resolves every name of e in scope s.
 func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	if s == nil || e == nil {
@@ -294,7 +338,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.PortConnection:
 		if w.collect {
-			w.c.note(w.scope, n.ConnExpr)
+			w.c.noteOperands(w.scope, n.ConnExpr)
 			return nil
 		}
 		if n.ConnExpr != nil {

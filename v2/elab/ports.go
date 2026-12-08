@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -240,8 +241,26 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 
+	// So is an undeclared operand of a wider expression, "a | k" (LRM 6.10).
+	implicit := map[ast.Position]bool{}
+	if e.opts.DefaultNettype != "none" {
+		for _, id := range sema.NetOperands(b.Expr) {
+			if sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
+				if !slices.ContainsFunc(parent.ImplicitNets, func(n ImplicitNet) bool { return n.Name == id.Name }) {
+					parent.ImplicitNets = append(parent.ImplicitNets, ImplicitNet{Name: id.Name, At: id.Pos(), Width: 1})
+				}
+				implicit[id.Pos()] = true
+			}
+		}
+	}
+
 	be, ds := theirs.Bind(sc, b.Expr)
-	e.addAll(ds)
+	for _, d := range ds {
+		if d.Code == diag.CodeUndeclared && implicit[d.Range] {
+			continue
+		}
+		e.set.Add(d)
+	}
 	b.ExprType = be.Type()
 	if sema.IsInvalid(pt) || sema.IsInvalid(b.ExprType) {
 		return
