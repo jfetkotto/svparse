@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"fmt"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -62,6 +64,43 @@ type nameChecker struct {
 	ignore map[string]bool
 	// suppress is positive while walking a class whose base is unknown.
 	suppress int
+}
+
+func (c *nameChecker) warnf(at ast.Position, format string, args ...any) {
+	if c.suppress == 0 {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeNonStandard, Severity: diag.Warning, Range: at, Message: fmt.Sprintf(format, args...)})
+	}
+}
+
+// noHierarchy warns of a name through an interface instance in a parameter's
+// value, where hierarchical names are not allowed (LRM 6.20.2) though
+// simulators take these. A module instance's is an error, from evaluation.
+func (c *nameChecker) noHierarchy(s *Scope, e ast.Expr) {
+	if s == nil || e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		m, ok := x.(*ast.MemberSelect)
+		if !ok {
+			return true
+		}
+		base := m.X
+		for ix, ok := base.(*ast.Index); ok; ix, ok = base.(*ast.Index) {
+			base = ix.X
+		}
+		id, ok := base.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		inst := s.Lookup(id.Name).Symbol
+		if inst == nil || inst.Kind != SymInstance {
+			return true
+		}
+		if def, ok := c.m.comp.Lookup(inst.Target); ok && def.Kind == DefInterface {
+			c.warnf(m.Pos(), "%q is read through the hierarchy in a parameter value (LRM 6.20.2)", id.Name+"."+m.Member)
+		}
+		return true
+	})
 }
 
 // element is the design element scope s is part of.
@@ -404,6 +443,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Parameter:
 		if !w.collect && !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
+			w.c.noHierarchy(w.scope, n.DefaultExpr)
 		}
 		return w
 	case *ast.Typedef:
@@ -411,8 +451,16 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			w.c.typedef(w.scope, n)
 		}
 		return w
+	case *ast.ParamOverride:
+		if !w.collect {
+			w.c.noHierarchy(w.scope, n.ValueExpr)
+		}
+		return w
 	case *ast.Variable:
 		if !w.collect {
+			if n.TypeRefWithoutVar {
+				w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
+			}
 			w.c.typeName(w.scope, &n.Type)
 		}
 		return w

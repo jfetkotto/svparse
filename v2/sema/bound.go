@@ -49,6 +49,9 @@ type BName struct {
 	// parameter Sym through ("bus.W"): it has that instance's value (LRM
 	// 25.10), not the default.
 	Via *Symbol
+	// Hierarchical marks a parameter named through the hierarchy whose value
+	// cannot be known from here, so it is not a constant (LRM 6.20.2).
+	Hierarchical bool
 }
 
 // BTypeRef is a data type used as an operand, as in $bits(T).

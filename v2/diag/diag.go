@@ -97,6 +97,7 @@ const (
 	CodeInvalidEnumValue     = "invalid-enum-value"
 	CodeClassRule            = "class-rule"
 	CodeInvalidExpression    = "invalid-expression"
+	CodeNonStandard          = "non-standard"
 	CodeInvalidStatement     = "invalid-statement"
 	CodeConstantLimit        = "constant-limit"
 	CodeCircularParameter    = "circular-parameter"
@@ -151,6 +152,7 @@ var Known = map[string]string{
 	CodeNotConstant:          "an expression required to be constant is not",
 	CodeIncompatibleTypes:    "a value cannot be converted to the type required",
 	CodeCastRequired:         "a conversion is legal only with an explicit cast",
+	CodeNonStandard:          "accepted as other tools accept it, though the LRM does not allow it",
 	CodeInvalidType:          "a data type could not be resolved",
 	CodeConstantLimit:        "constant evaluation exceeded its step or depth limit",
 	CodeCircularParameter:    "a parameter's value depends on itself",

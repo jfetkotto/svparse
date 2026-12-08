@@ -400,9 +400,21 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return p.parseGateInstantiation()
 	}
 	if isVariableStartKeyword(tok.Text) || isTypeRefStart(tok, p.peekAt(1)) {
-		return p.parseVariableDecl()
+		decls, ok := p.parseVariableDecl()
+		markNoVar(decls)
+		return decls, ok
 	}
 	return nil, false
+}
+
+// markNoVar records the variables among decls that a type reference declares,
+// for declarations written without "var".
+func markNoVar(decls []ast.Decl) {
+	for _, d := range decls {
+		if v, ok := d.(*ast.Variable); ok && v.Type.TypeRef != nil {
+			v.TypeRefWithoutVar = true
+		}
+	}
 }
 
 // isTypeRefStart reports whether tok and next open a type reference,
@@ -486,6 +498,9 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// not a type, unless a second name follows ("var my_t x;").
 	implicit := quals["var"] && p.peek().Kind == token.KindIdent && !p.looksLikeTypedDeclaration()
 	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
+	if !quals["var"] {
+		markNoVar(decls)
+	}
 	if a := access(quals); a != "" {
 		for _, d := range decls {
 			if v, isVar := d.(*ast.Variable); isVar {
