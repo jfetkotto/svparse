@@ -91,16 +91,56 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.ContinuousAssign:
 			for i := range x.Assigns {
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
+				c.comparisons(s, x.Assigns[i].RHS)
 			}
 			return false
 		case *ast.Assign:
 			if x.Op == "=" || x.Op == "<=" {
 				c.assign(s, x.LHS, x.RHS)
 			}
+			c.comparisons(s, x.RHS)
 			return false
+		case *ast.Binary:
+			c.comparison(s, x)
+		case *ast.Call:
+			if x.With != nil {
+				return false // its iterator is not a name outside it
+			}
 		}
 		return true
 	})
+}
+
+// comparisons checks every comparison within e.
+func (c *assignChecker) comparisons(s *sema.Scope, e ast.Expr) {
+	if e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.Binary:
+			c.comparison(s, x)
+		case *ast.Call:
+			return x.With == nil // as above
+		}
+		return true
+	})
+}
+
+// comparison reports an equality between aggregates of types that are not
+// equivalent (LRM 11.2.2). Like an assignment's, their sizes depend on
+// parameters, so it is decided per elaborated node.
+func (c *assignChecker) comparison(s *sema.Scope, e *ast.Binary) {
+	switch e.Op {
+	case "==", "!=", "===", "!==":
+	default:
+		return
+	}
+	be, _ := c.inst.Bind(s, e)
+	if sema.BadComparison(be) {
+		b := be.(*sema.BBinary)
+		c.e.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", b.X.Type(), b.Y.Type())
+	}
 }
 
 func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
