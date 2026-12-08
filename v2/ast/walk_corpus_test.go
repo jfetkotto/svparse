@@ -419,7 +419,7 @@ const primitivesSource = `primitive mux (out, sel, a, b);
   input sel, a, b;
   table
     0 0 ? : 0;
-    (01) ? ? : - ;
+    1 1 1 : x ;
   endtable
 endprimitive
 primitive dff (output reg q, input d, clk);

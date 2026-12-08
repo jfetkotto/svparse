@@ -25,6 +25,17 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m(a, input b); input a; endmodule", false},
 		{"module m(input [3:0] a); endmodule", true},
 		{"module m(input [:0] a); endmodule", false},
+		{"primitive u(output o, input a, b); table 0 0 : 0; endtable endprimitive", true},
+		{"primitive u(q, c, d); output q; reg q; input c, d; table (01) 0 : ? : 0; r 1 : b : -; endtable endprimitive", true},
+		{"primitive u = (output o, input a); table 0 : 0; endtable endprimitive", false},
+		{"primitive u(output o, input a);; table 0 : 0; endtable endprimitive", false},
+		{"primitive u(output o, input a); endprimitive", false},
+		{"primitive u(output o, input a); table z : 0; endtable endprimitive", false},
+		{"primitive u(output o, input a); table 0 : ?; endtable endprimitive", false},
+		{"primitive u(output o, input a); table 0 : : 0; endtable endprimitive", false},
+		{"primitive u(output o, input a); table r : 0; endtable endprimitive", false},
+		{"primitive u(output o, input a, b); table r f : 0 : 1; endtable endprimitive", false},
+		{"primitive u(output o, input a); table 0 : 0; 1 : 0 : 1; endtable endprimitive", false},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

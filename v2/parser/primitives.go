@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -97,10 +98,14 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 	}
 	u := &ast.UDP{Name: nameTok.Text}
 	u.Position = namePosition(nameTok)
+	if p.peek().Kind != token.KindLParen {
+		p.errorf(p.peek(), "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
+	}
 	u.Ports = p.parsePortList()
 	p.skipHeaderToSemiStrict()
 
 	var body []ast.Decl
+	tables := 0
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
@@ -109,12 +114,18 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 		}
 		if tok.Kind == token.KindKeyword {
 			if tok.Text == "endprimitive" {
+				if tables == 0 {
+					p.errorf(tok, "expected a table before endprimitive")
+				}
 				u.EndLine, u.EndCharacter = tok.Line, tok.Character
 				p.advance()
 				p.skipEndLabel(u.Name)
 				break
 			}
 			if tok.Text == "table" {
+				if tables++; tables > 1 {
+					p.errorf(tok, "a primitive has one table")
+				}
 				p.parseUDPTable(u)
 				continue
 			}
@@ -122,6 +133,11 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 				p.errorf(tok, "expected endprimitive, found %s", tok.Text)
 				break
 			}
+		}
+		if tok.Kind == token.KindSemi {
+			p.errorf(tok, "expected a port declaration, initial or table, found ';'")
+			p.advance()
+			continue
 		}
 		before := p.pos
 		decls, ok := p.parseDecl()
@@ -168,6 +184,9 @@ func (p *parser) parseUDPTable(u *ast.UDP) {
 		}
 		row, ok := p.udpRow(p.toks[start:p.pos])
 		if ok {
+			if why := badUDPRow(row, len(u.Rows) > 0, u.Sequential); why != "" {
+				p.errorf(tok, "%s", why)
+			}
 			u.Rows = append(u.Rows, row)
 			if row.Current != "" {
 				u.Sequential = true
@@ -204,7 +223,7 @@ func (p *parser) udpRow(toks []preprocessor.Token) (ast.UDPRow, bool) {
 		cur.WriteString(t.Text)
 	}
 	fields = append(fields, cur.String())
-	if len(fields) < 2 || len(fields) > 3 || fields[0] == "" {
+	if len(fields) < 2 || len(fields) > 3 || fields[0] == "" || len(fields) == 3 && fields[1] == "" {
 		return row, false
 	}
 	row.Inputs = udpSymbols(fields[0])
@@ -213,6 +232,47 @@ func (p *parser) udpRow(toks []preprocessor.Token) (ast.UDPRow, bool) {
 		row.Current = fields[1]
 	}
 	return row, row.Next != ""
+}
+
+// The symbols of a table (LRM 29.3.4): a level an input or the current state
+// may have, the shorthands for an edge, and what the output may become.
+const (
+	udpLevels  = "01xX?bB"
+	udpEdges   = "rRfFpPnN*"
+	udpOutputs = "01xX"
+)
+
+// badUDPRow says what is wrong with a row's symbols, or "". Rows after the
+// first must be of the same kind as it (LRM 29.5, 29.6).
+func badUDPRow(row ast.UDPRow, after, sequential bool) string {
+	is := func(s, set string) bool { return len(s) == 1 && strings.Contains(set, s) }
+	seq := row.Current != ""
+	if after && seq != sequential {
+		return "every row of a table has the same number of fields"
+	}
+	edges := 0
+	for _, in := range row.Inputs {
+		switch {
+		case is(in, udpLevels):
+		case is(in, udpEdges):
+			edges++
+		case len(in) == 4 && in[0] == '(' && in[3] == ')' && is(in[1:2], udpLevels) && is(in[2:3], udpLevels):
+			edges++
+		default:
+			return fmt.Sprintf("%q is not a table symbol", in)
+		}
+	}
+	switch {
+	case edges > 1:
+		return "a row has at most one edge"
+	case edges == 1 && !seq:
+		return "only a sequential table has edges"
+	case seq && !is(row.Current, udpLevels):
+		return fmt.Sprintf("%q is not a current state", row.Current)
+	case !is(row.Next, udpOutputs) && !(seq && row.Next == "-"):
+		return fmt.Sprintf("%q is not an output symbol", row.Next)
+	}
+	return ""
 }
 
 // udpSymbols splits "01?(01)" into ["0" "1" "?" "(01)"].
