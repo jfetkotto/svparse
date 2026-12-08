@@ -105,6 +105,16 @@ that `TestSharedModel` builds, or the race detector never reaches it.
 exists) only change on purpose. Every entry carries a reason; removing one
 means a fix landed with its own tests. Never regenerate a baseline wholesale.
 
+`v2/testdata/invariants-baseline.txt` lists where the corpus still shows a
+token dropped from the tree or skipped without a diagnostic
+(`parser.TestInvariants`). It may only get shorter.
+
+A parsing change also needs its tree checked, not only the absence of errors:
+add a case to `v2/testdata/grammar/`, run `go test ./parser -run GrammarTrees
+-update-grammar`, and read the difference in the `.tree` file before
+committing it. Pair every newly accepted form with the broken forms that must
+still be reported (`parser/negative_test.go`).
+
 ## Before merging
 
 Run what CI runs, from `v2/` (and `go build ./... && go test ./...` at the
