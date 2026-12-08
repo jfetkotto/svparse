@@ -57,7 +57,7 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 				p.skipHeaderToSemiStrict()
 				continue
 			}
-			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] {
+			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] || p.atModuleItem(true) {
 				p.errorf(tok, "expected endclocking, found %s", tok.Text)
 				return n, true
 			}

@@ -86,33 +86,11 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 // While an item is being typed, or after a token of it is deleted, the
 // declaration after it stays in the module as often as it does today.
 func TestDamageToAnItemAndItsNeighbour(t *testing.T) {
-	const limit = 314
-	items := map[string]string{
-		"decl": "logic [7:0] a = 8'h1, b [2];", "net": "wire logic signed [3:0] w = a;", "param": "localparam int P = (1 + 2);",
-		"typedef": "typedef struct packed { logic a; } s_t;", "enum": "typedef enum logic [1:0] { A, B[2], C } e_t;",
-		"assign": "assign x = f(a, {b, c}) ? d[1:0] : '0;", "always": "always_ff @(posedge clk) begin if (a) q <= d; else q <= '0; end",
-		"inst": "sub #(.W(8)) u0 (.a(x), .b(y[0]), .*);", "gate": "and #1 g0 (o, a, b);", "func": "function automatic int f(int a); return a; endfunction",
-		"task": "task t(input a); @(a); endtask", "genfor": "for (genvar i = 0; i < 4; i++) begin : g assign x[i] = y; end",
-		"genif": "if (P) begin : h logic z; end else begin logic y; end", "case": "case (P) 1: assign a = b; default: ; endcase",
-		"modinst": "clocking cb @(posedge clk); input a; endclocking", "cover": "covergroup cg; coverpoint a { bins x = {1}; } endgroup",
-		"prop": "property p; @(posedge clk) a |-> b; endproperty", "assert": "assert property (@(posedge clk) a) else $error(\"x\");",
-		"specify": "specify specparam t = 1; (a => b) = t; $setup(d, posedge clk, 1); endspecify",
-		"dpi":     "import \"DPI-C\" context function int c(input int a);", "initial": "initial begin randsequence(main) main : a b; a : {}; b : {}; endsequence end",
-		"str": "string s = \"abc\";", "attr": "(* keep *) logic k;", "let": "let l(a) = a + 1;", "defparam": "defparam u0.W = 2;",
-	}
+	const limit = 196
 	lost := 0
-	for _, item := range items {
-		toks, _ := lexer.Lex(item)
-		for _, tok := range toks {
-			if tok.Text == "" {
-				continue
-			}
-			end := tok.Character + len(tok.Text)
-			for _, damaged := range []string{item[:end], item[:tok.Character] + item[end:]} {
-				if !declares("module m;\n  "+damaged+"\n  logic zz_x;\nendmodule\n", true) {
-					lost++
-				}
-			}
+	for _, damaged := range damagedItems() {
+		if !declares("module m;\n  "+damaged+"\n  logic zz_x;\nendmodule\n", true) {
+			lost++
 		}
 	}
 	if lost > limit {
@@ -148,12 +126,85 @@ func TestBrokenInputIsFast(t *testing.T) {
 		"openers and wrong closers":  "module m; " + strings.Repeat("(", n) + strings.Repeat("]", n),
 		"unclosed before many units": strings.Repeat("module m; x = ( [ {\nendmodule\n", n/10),
 		"randsequence":               "module m; initial " + strings.Repeat("randsequence ", n),
+		"lines in an open list":      "module m (\n" + strings.Repeat("logic a\n", n),
 		"triple quotes":              "module m;\n" + strings.Repeat("\"\"\"\n", n/10),
 	} {
 		start := time.Now()
 		declares(src, false)
 		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("%s: %v", name, d)
+		}
+	}
+}
+
+// An unfinished item does not take a later procedural block or function with
+// it. Most of what is left is an unfinished generate construct, which those do
+// belong in.
+func TestDamageDoesNotReachLaterBlocks(t *testing.T) {
+	const limit = 63
+	lost := 0
+	for _, damaged := range damagedItems() {
+		toks, _ := preprocessor.Preprocess("r.sv", "module m;\n  "+damaged+"\n  always_comb a = b;\n  function void zz_f(); endfunction\nendmodule\n", nil)
+		f, _ := Parse("r.sv", toks)
+		found := false
+		for _, d := range f.Decls {
+			if c, ok := d.(*ast.Container); ok {
+				for _, b := range c.Body {
+					if fn, ok := b.(*ast.Function); ok && fn.Name == "zz_f" {
+						found = true
+					}
+				}
+			}
+		}
+		if !found {
+			lost++
+		}
+	}
+	if lost > limit {
+		t.Errorf("the later function was lost %d times, at most %d allowed", lost, limit)
+	}
+}
+
+// damagedItems is each of probeItems cut off after, and without, each token.
+func damagedItems() []string {
+	var out []string
+	for _, item := range probeItems {
+		toks, _ := lexer.Lex(item)
+		for _, tok := range toks {
+			if tok.Text != "" {
+				end := tok.Character + len(tok.Text)
+				out = append(out, item[:end], item[:tok.Character]+item[end:])
+			}
+		}
+	}
+	return out
+}
+
+var probeItems = map[string]string{
+	"decl": "logic [7:0] a = 8'h1, b [2];", "net": "wire logic signed [3:0] w = a;", "param": "localparam int P = (1 + 2);",
+	"typedef": "typedef struct packed { logic a; } s_t;", "enum": "typedef enum logic [1:0] { A, B[2], C } e_t;",
+	"assign": "assign x = f(a, {b, c}) ? d[1:0] : '0;", "always": "always_ff @(posedge clk) begin if (a) q <= d; else q <= '0; end",
+	"inst": "sub #(.W(8)) u0 (.a(x), .b(y[0]), .*);", "gate": "and #1 g0 (o, a, b);", "func": "function automatic int f(int a); return a; endfunction",
+	"task": "task t(input a); @(a); endtask", "genfor": "for (genvar i = 0; i < 4; i++) begin : g assign x[i] = y; end",
+	"genif": "if (P) begin : h logic z; end else begin logic y; end", "case": "case (P) 1: assign a = b; default: ; endcase",
+	"modinst": "clocking cb @(posedge clk); input a; endclocking", "cover": "covergroup cg; coverpoint a { bins x = {1}; } endgroup",
+	"prop": "property p; @(posedge clk) a |-> b; endproperty", "assert": "assert property (@(posedge clk) a) else $error(\"x\");",
+	"specify": "specify specparam t = 1; (a => b) = t; $setup(d, posedge clk, 1); endspecify",
+	"dpi":     "import \"DPI-C\" context function int c(input int a);", "initial": "initial begin randsequence(main) main : a b; a : {}; b : {}; endsequence end",
+	"str": "string s = \"abc\";", "attr": "(* keep *) logic k;", "let": "let l(a) = a + 1;", "defparam": "defparam u0.W = 2;",
+}
+
+// The line after an unfinished one is still read as what it is.
+func TestUnfinishedLineKeepsTheNext(t *testing.T) {
+	for _, line := range []string{
+		"logic [", "sub #(", "sub u0 (.a(x),", "assign", "assign x =", "assign x = a +", "and #",
+		"localparam int P = (", "wire logic signed [3:", "assert property (@(posedge clk)", "let l(", "(* keep",
+		"x.",
+	} {
+		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {
+			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {
+				t.Errorf("%q takes %q with it", line, next)
+			}
 		}
 	}
 }

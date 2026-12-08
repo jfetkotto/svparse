@@ -977,7 +977,7 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 				p.skipToKeyword("endfunction", nil)
 				continue
 			}
-			if outsideBrackets[tok.Text] && tok.Text != keyword && !isEndKeyword(tok.Text) {
+			if outsideBrackets[tok.Text] && tok.Text != keyword && !isEndKeyword(tok.Text) || p.atModuleItem(keyword != "endgroup") {
 				p.errorf(tok, "expected %s before %q", keyword, tok.Text)
 				return
 			}

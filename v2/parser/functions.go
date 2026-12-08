@@ -356,6 +356,10 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			}
 			return tok, true
 		}
+		if p.atModuleItem(true) {
+			p.errorf(tok, "expected %s before %q", endKeyword, tok.Text)
+			return tok, false
+		}
 		if tok.Kind == token.KindKeyword {
 			if tok.Text == "randsequence" && p.hasEndsequence() {
 				// Delimited by endsequence; the "join" of "rand join" inside
@@ -444,7 +448,7 @@ func (p *parser) skipProceduralConstruct() {
 				parenDepth--
 			}
 		case token.KindKeyword:
-			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] {
+			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] || !atStatementStart && p.atModuleItem(true) {
 				// Checked before the depth-gated branches below, and at
 				// any depth -- see skipBody for why. "endcase" is not an
 				// isEndKeyword, so the blockCloseKeywords branch still
