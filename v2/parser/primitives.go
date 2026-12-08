@@ -74,7 +74,7 @@ func (p *parser) parseGateInstance() (ast.GateInstance, bool) {
 		p.errorf(open, "expected '(' to start the gate terminals, found %s", describeTok(open))
 		return inst, false
 	}
-	inst.Terminals = splitExprs(p.parenGroup())
+	inst.Terminals = p.splitExprs(p.parenGroup())
 	return inst, true
 }
 

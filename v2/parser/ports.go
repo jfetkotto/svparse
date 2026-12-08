@@ -56,8 +56,9 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 	port.Position = namePosition(nameTok)
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		port.Default = sub.remainingTokens()
+		sub.requireValue(eq, port.Default)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. stray trailing tokens from a shape this parser
@@ -267,8 +268,9 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 	param.Position = namePosition(nameTok)
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		param.Default = sub.remainingTokens()
+		sub.requireValue(eq, param.Default)
 	}
 	p.mergeErrors(sub)
 	return param, true

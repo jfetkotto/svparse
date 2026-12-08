@@ -104,59 +104,57 @@ func cloneType(t ast.Type) ast.Type {
 // finds the span boundaries exactly as before, so no existing recovery
 // behaviour moves; this pass only interprets what was captured.
 //
-// Expression errors are deliberately NOT reported. Until now an expression
-// was never inspected, so a malformed one never produced a diagnostic;
-// reporting them is a separate, deliberate change with its own baseline
-// update. A span that does not parse completely and cleanly becomes a
-// *ast.BadExpr over the whole span, so no tokens are silently dropped from the
-// tree and a consumer can still tell the span was there.
-func fillExprs(root ast.Node) {
+// A span that does not parse completely and cleanly becomes a *ast.BadExpr
+// over the whole span, so a consumer can still tell it was there, and its
+// first error is returned.
+func fillExprs(root ast.Node) (errs []Error) {
 	ast.Inspect(root, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Variable:
 			// A statement parser may have set the initializer directly (a for
 			// loop's declarations); keep it.
 			if n.InitialExpr == nil {
-				n.InitialExpr = parseSpan(n.Initial, false)
+				n.InitialExpr = parseSpan(n.Initial, false, &errs)
 			}
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Typedef:
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Parameter:
 			// A "parameter type T = ..." default is a data type, so a bare
 			// name there is a type-or-expression to be resolved later.
-			n.DefaultExpr = parseSpan(n.Default, n.Type.Name == "type")
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.DefaultExpr = parseSpan(n.Default, n.Type.Name == "type", &errs)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.EnumMember:
-			n.ValueExpr = parseSpan(n.Value, false)
+			n.ValueExpr = parseSpan(n.Value, false, &errs)
 		case *ast.Port:
-			n.DefaultExpr = parseSpan(n.Default, false)
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.DefaultExpr = parseSpan(n.Default, false, &errs)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.PortDecl:
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Arg:
-			n.DefaultExpr = parseSpan(n.Default, false)
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.DefaultExpr = parseSpan(n.Default, false, &errs)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Instance:
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.GateInstance:
-			n.UnpackedDims = filledDims(n.UnpackedDims)
+			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Type:
-			n.PackedDims = filledDims(n.PackedDims)
-			n.InterfaceSelect = filledDims(n.InterfaceSelect)
+			n.PackedDims = filledDims(n.PackedDims, &errs)
+			n.InterfaceSelect = filledDims(n.InterfaceSelect, &errs)
 		case *ast.ParamOverride:
 			// An override value may be a type. Overrides built by the
 			// expression parser already carry theirs.
 			if n.ValueExpr == nil {
-				n.ValueExpr = parseSpan(n.Value, true)
+				n.ValueExpr = parseSpan(n.Value, true, &errs)
 			}
 		case *ast.PortConnection:
-			n.ConnExpr = parseSpan(n.Expr, false)
+			n.ConnExpr = parseSpan(n.Expr, false, &errs)
 		case *ast.Class:
-			n.ExtendsArgExprs = parseArgSpan(n.ExtendsArgs)
+			n.ExtendsArgExprs = parseArgSpan(n.ExtendsArgs, &errs)
 		}
 		return true
 	})
+	return errs
 }
 
 // filledDims returns a copy of ds with each dimension's bounds parsed. It
@@ -164,7 +162,7 @@ func fillExprs(root ast.Node) {
 // three Variables whose Types hold the same slice, and parsing in place would
 // hang one set of expression nodes under all three, turning the tree into a
 // graph. The raw token spans stay shared (they are never mutated).
-func filledDims(ds []ast.Dim) []ast.Dim {
+func filledDims(ds []ast.Dim, errs *[]Error) []ast.Dim {
 	if len(ds) == 0 {
 		return ds
 	}
@@ -179,22 +177,23 @@ func filledDims(ds []ast.Dim) []ast.Dim {
 			continue
 		}
 		// A lone name, "[N]", is a size or an associative array's index type.
-		d.LeftExpr = parseSpan(d.Left, len(d.Right) == 0)
-		d.RightExpr = parseSpan(d.Right, false)
+		d.LeftExpr = parseSpan(d.Left, len(d.Right) == 0, errs)
+		d.RightExpr = parseSpan(d.Right, false, errs)
 	}
 	return out
 }
 
 // parseSpan parses a raw span as one expression: nil for an empty span, the
 // tree if the whole span parsed without error, otherwise a BadExpr over all of
-// it. If wrap, a name-shaped result is marked as type-or-expression.
-func parseSpan(toks []preprocessor.Token, wrap bool) ast.Expr {
+// it, with its first error added to errs. If wrap, a name-shaped result is
+// marked as type-or-expression.
+func parseSpan(toks []preprocessor.Token, wrap bool, errs *[]Error) ast.Expr {
 	if len(toks) == 0 {
 		return nil
 	}
 	p := &parser{toks: toks}
 	e := p.parseExpr()
-	if len(p.errs) > 0 || p.peek().Kind != token.KindEOF {
+	if p.spanFailed(errs) {
 		return badSpan(toks)
 	}
 	if wrap {
@@ -205,7 +204,7 @@ func parseSpan(toks []preprocessor.Token, wrap bool) ast.Expr {
 
 // parseArgSpan parses a raw call-argument list (without its parentheses), as
 // a Call's Args are parsed.
-func parseArgSpan(toks []preprocessor.Token) []ast.Expr {
+func parseArgSpan(toks []preprocessor.Token, errs *[]Error) []ast.Expr {
 	if len(toks) == 0 {
 		return nil
 	}
@@ -218,10 +217,24 @@ func parseArgSpan(toks []preprocessor.Token) []ast.Expr {
 		}
 		p.advance()
 	}
-	if len(p.errs) > 0 || p.peek().Kind != token.KindEOF {
+	if p.spanFailed(errs) {
 		return []ast.Expr{badSpan(toks)}
 	}
 	return args
+}
+
+// spanFailed reports whether p, having parsed a captured span, failed to read
+// all of it cleanly, and adds the reason to errs.
+func (p *parser) spanFailed(errs *[]Error) bool {
+	if len(p.errs) == 0 && len(p.suppressed) == 0 {
+		t := p.peek()
+		if t.Kind == token.KindEOF {
+			return false
+		}
+		p.errorf(t, "unexpected %q in expression", t.Text)
+	}
+	*errs = append(*errs, append(p.errs, p.suppressed...)[0])
+	return true
 }
 
 // badSpan is a BadExpr covering every token of toks.

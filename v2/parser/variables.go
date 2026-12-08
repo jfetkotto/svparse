@@ -254,8 +254,9 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 	v.Position = namePosition(nameTok)
 	v.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		v.Initial = sub.remainingTokens()
+		sub.requireValue(eq, v.Initial)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. a stray extra identifier with no separating
@@ -310,8 +311,9 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	first := makeParam(nameTok)
 	first.UnpackedDims = p.parseDims()
 	if p.peek().Kind == token.KindAssign {
-		p.advance()
+		eq := p.advance()
 		first.Default = collectDefault(token.KindComma, token.KindSemi)
+		p.requireValue(eq, first.Default)
 	}
 	decls := []ast.Decl{first}
 
@@ -324,8 +326,9 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 		next := makeParam(nt)
 		next.UnpackedDims = p.parseDims()
 		if p.peek().Kind == token.KindAssign {
-			p.advance()
+			eq := p.advance()
 			next.Default = collectDefault(token.KindComma, token.KindSemi)
+			p.requireValue(eq, next.Default)
 		}
 		decls = append(decls, next)
 	}

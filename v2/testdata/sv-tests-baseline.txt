@@ -48,3 +48,7 @@ chapter-5/5.6.4--compiler-directives-include.sv 1 # `include "/dev/null" -- abso
 
 # --- Out of scope: this harness has no :defines: metadata support ---
 chapter-5/5.6.4--compiler-directives-preprocessor-macro_0.sv 2 # requires :defines: TEST_VAR (an external +define+, not something in the source itself); without it the file's own `else branch is (intentionally) invalid placeholder text
+
+# Macros come from the file's ":defines:" metadata, which this count does not
+# pass to the preprocessor (the conformance harness does).
+chapter-5/5.6.4--compiler-directives-preprocessor-macro_1.sv 1 # `VAR_1 and `VAR_2 undefined here

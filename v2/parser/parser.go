@@ -95,7 +95,7 @@ func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
 	f := &ast.File{Path: path}
 	f.Decls, _, _ = p.parseBody("")
 	ownTypes(f)
-	fillExprs(f)
+	p.suppressed = append(p.suppressed, fillExprs(f)...)
 	return f, p.reported()
 }
 

@@ -294,6 +294,13 @@ func (p *parser) collectUntil(stopKinds ...token.Kind) []preprocessor.Token {
 	}
 }
 
+// requireValue reports an "=" that nothing follows.
+func (p *parser) requireValue(eq preprocessor.Token, value []preprocessor.Token) {
+	if len(value) == 0 {
+		p.errorf(eq, "expected an expression after '='")
+	}
+}
+
 // collectExprUntil is collectUntil, generalized with awareness of
 // isDeclBoundaryKeyword -- used only where the tokens being collected are
 // a specific declaration's own trailing content (currently just a

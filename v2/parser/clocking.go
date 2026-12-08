@@ -120,7 +120,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 		}
 		sig := ast.ClockingSignal{Name: part[0].Text, Position: namePosition(part[0])}
 		if len(part) > 2 && part[1].Kind == token.KindAssign {
-			sig.Expr = parseSpan(part[2:], false)
+			sig.Expr = parseSpan(part[2:], false, &p.suppressed)
 		}
 		item.Signals = append(item.Signals, sig)
 	}

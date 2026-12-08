@@ -29,7 +29,7 @@ func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
 		p.errorf(tok, "unexpected %s after statement", describeTok(tok))
 	}
 	ownTypes(s)
-	fillExprs(s)
+	p.errs = append(p.errs, fillExprs(s)...)
 	return s, p.errs
 }
 

@@ -108,7 +108,7 @@ func (p *parser) parseLet() ([]ast.Decl, bool) {
 	n.Name = nameTok.Text
 	n.Ports = sub.parsePortList()
 	if sub.expectKind(token.KindAssign, "'=' in a let declaration") {
-		n.Body = parseSpan(sub.toks[sub.pos:], false)
+		n.Body = parseSpan(sub.toks[sub.pos:], false, &p.suppressed)
 	}
 	p.suppressed = append(p.suppressed, sub.errs...)
 	n.Position = namePosition(nameTok)
@@ -121,7 +121,7 @@ func (p *parser) parseAlias() ([]ast.Decl, bool) {
 	p.advance()
 	n := &ast.Alias{}
 	for _, part := range splitTop(p.headerTokens(), token.KindAssign) {
-		if e := parseSpan(part, false); e != nil {
+		if e := parseSpan(part, false, &p.suppressed); e != nil {
 			n.Nets = append(n.Nets, e)
 		}
 	}
@@ -178,7 +178,7 @@ func (p *parser) parseDefaultItem() ([]ast.Decl, bool) {
 		if len(toks) > 0 && toks[0].Text == "iff" {
 			toks = toks[1:]
 		}
-		n := &ast.DefaultDisable{Cond: parseSpan(toks, false)}
+		n := &ast.DefaultDisable{Cond: parseSpan(toks, false, &p.suppressed)}
 		n.Position = p.spanFrom(start)
 		return []ast.Decl{n}, true
 	case "clocking":
@@ -275,7 +275,7 @@ func (p *parser) parseElabTask() *ast.ElabTask {
 	name := p.peek().Text
 	p.collectUntil(token.KindSemi)
 	n := &ast.ElabTask{Name: name}
-	if call, ok := parseSpan(p.toks[start:p.pos], false).(*ast.Call); ok {
+	if call, ok := parseSpan(p.toks[start:p.pos], false, &p.suppressed).(*ast.Call); ok {
 		n.Args = call.Args
 	}
 	p.expectKind(token.KindSemi, "';'")
