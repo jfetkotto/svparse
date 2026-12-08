@@ -208,6 +208,12 @@ func (p *parser) parseTypeBase() ast.Type {
 				t.PackageQualifier = nameTok.Text
 				t.Name = qual.Text
 			}
+			// Types nest: "C::D::t" (IEEE 1800-2023 A.2.2.1).
+			for t.PackageQualifier != "" && p.peek().Kind == token.KindColonColon && p.peekAt(1).Kind == token.KindIdent {
+				p.advance()
+				t.PackageQualifier += "::" + t.Name
+				t.Name = p.advance().Text
+			}
 		}
 	}
 

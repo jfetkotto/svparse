@@ -89,6 +89,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
+	t.PackedDims = p.parseDims()
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
@@ -105,6 +106,12 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 	}
 	td := &ast.Typedef{Name: nameTok.Text, Underlying: t.Inline}
 	td.Position = pos
+	if len(t.PackedDims) > 0 {
+		// An array of the aggregate: "struct packed {...} [1:0] name".
+		alias := &ast.TypeAlias{Type: t}
+		alias.Position = pos
+		td.Underlying = alias
+	}
 	td.UnpackedDims = p.parseDims()
 	p.endHeader()
 	return td, true

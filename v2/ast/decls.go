@@ -72,6 +72,10 @@ type Parameter struct {
 	// Deprecated: use DefaultExpr.
 	Default     []preprocessor.Token
 	DefaultExpr Expr // parsed Default; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
+	// Forward is the kind a type parameter is restricted to: "enum",
+	// "struct", "union", "class" or "interface class" (IEEE 1800-2023 6.20.3).
+	// Empty if unrestricted.
+	Forward string
 }
 
 // Nettype is a user-defined net type declaration (LRM 6.6.7): "nettype

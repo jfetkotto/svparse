@@ -85,4 +85,8 @@ type Constraint struct {
 	Extern    bool             // written "extern constraint": it must be defined outside the class (LRM 18.5.1)
 	Pure      bool             // "pure constraint": an abstract prototype (LRM 18.5.2)
 	Items     []ConstraintItem // nil for a prototype
+	// Override is "initial" or "extends", and Final is set by ":final" (IEEE
+	// 1800-2023 18.5.2).
+	Override string
+	Final    bool
 }

@@ -285,7 +285,7 @@ func (l *lexer) emitInvalid() {
 }
 
 func isWhitespace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
 }
 
 // isIdentStart/isIdentChar are the SV grammar's ASCII-only identifier

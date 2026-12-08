@@ -485,9 +485,9 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 }
 
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
-	if id, ok := e.X.(*ast.Ident); ok && e.Member == "index" {
+	if id, ok := e.X.(*ast.Ident); ok {
 		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
-			if idx := b.m.indexOf(it); idx != nil {
+			if idx := b.m.indexOf(it); idx != nil && idx.Name == id.Name+"."+e.Member {
 				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
 			}
 		}

@@ -53,6 +53,10 @@ func (p *parser) parsePattern() ast.Expr {
 		return pat
 	case tok.Kind == token.KindDot:
 		p.advance()
+		if p.peek().Text == "*" { // ". *", written apart
+			p.advance()
+			return finish(p, start, &ast.PatternWild{})
+		}
 		name, ok := p.expectIdent()
 		if !ok {
 			return p.emptyBad()

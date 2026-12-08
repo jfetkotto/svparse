@@ -299,7 +299,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	isSpec := p.peek().Text == "specparam"
 	p.advance() // "parameter"/"localparam"/"specparam"
 
-	typ, nameTok, ok := p.parseTypeAndName()
+	typ, nameTok, forward, ok := p.parseParamTypeAndName()
 	if !ok {
 		return nil, false
 	}
@@ -318,7 +318,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	}
 
 	makeParam := func(nameTok preprocessor.Token) *ast.Parameter {
-		param := &ast.Parameter{IsLocal: isLocal, IsSpecparam: isSpec, Type: typ, Name: nameTok.Text}
+		param := &ast.Parameter{IsLocal: isLocal, IsSpecparam: isSpec, Type: typ, Name: nameTok.Text, Forward: forward}
 		param.Position = namePosition(nameTok)
 		return param
 	}
@@ -405,4 +405,30 @@ func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
 		}
 	}
 	return decls, true // consumed through ';' -- see parseVariableDeclQualified
+}
+
+// parseParamTypeAndName is parseTypeAndName for a parameter, whose "type" may
+// be restricted to a kind of type: "parameter type enum E" (IEEE 1800-2023
+// 6.20.3).
+func (p *parser) parseParamTypeAndName() (typ ast.Type, name preprocessor.Token, forward string, ok bool) {
+	if tok := p.peek(); tok.Text == "type" {
+		switch kind := p.peekAt(1).Text; {
+		case kind == "enum" || kind == "struct" || kind == "union" || kind == "class":
+			forward = kind
+		case kind == "interface" && p.peekAt(2).Text == "class":
+			forward = "interface class"
+		}
+		if forward != "" {
+			typ = ast.Type{Name: "type"}
+			typ.Position = namePosition(p.advance())
+			p.advance()
+			if forward == "interface class" {
+				p.advance()
+			}
+			name, ok = p.expectIdent()
+			return typ, name, forward, ok
+		}
+	}
+	typ, name, ok = p.parseTypeAndName()
+	return typ, name, "", ok
 }

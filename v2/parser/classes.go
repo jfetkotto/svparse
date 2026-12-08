@@ -146,13 +146,14 @@ func (p *parser) parseClassTypeRef() (ast.Type, bool) {
 // expect to start at "function"/"task".
 func (p *parser) parseConstraint() (ast.Decl, bool) {
 	p.advance() // "constraint"
+	override, final := p.overrideSpecifiers()
 
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
 	nameTok, scope := p.resolveQualifiedName(nameTok)
-	c := &ast.Constraint{Scope: scope, Name: nameTok.Text}
+	c := &ast.Constraint{Scope: scope, Name: nameTok.Text, Override: override, Final: final}
 	c.Position = namePosition(nameTok)
 
 	if scope == "" && p.peek().Kind == token.KindSemi {
@@ -188,12 +189,13 @@ func (p *parser) parseConstraint() (ast.Decl, bool) {
 // any qualifiers between it and "constraint".
 func (p *parser) parseConstraintPrototype() (ast.Decl, bool) {
 	p.advance() // "constraint"
+	override, final := p.overrideSpecifiers()
 
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	c := &ast.Constraint{Name: nameTok.Text, Prototype: true}
+	c := &ast.Constraint{Name: nameTok.Text, Prototype: true, Override: override, Final: final}
 	c.Position = namePosition(nameTok)
 	c.EndLine, c.EndCharacter = endOfName(nameTok)
 

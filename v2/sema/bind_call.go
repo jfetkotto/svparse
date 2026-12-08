@@ -380,16 +380,20 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 	if !ok {
 		return nil
 	}
-	name := "item"
-	if len(e.Args) == 1 {
-		id, isIdent := e.Args[0].(*ast.Ident)
+	// "find(x, i)" names the iterator and the method that gives its index
+	// (IEEE 1800-2023 7.12.4).
+	if len(e.Args) > 2 {
+		return nil
+	}
+	names := [2]string{"item", "index"}
+	for i, a := range e.Args {
+		id, isIdent := a.(*ast.Ident)
 		if !isIdent {
 			return nil
 		}
-		name = id.Name
-	} else if len(e.Args) > 1 {
-		return nil
+		names[i] = id.Name
 	}
+	name := names[0]
 	m := b.m
 	m.iterMu.Lock()
 	if m.iterScopes == nil {
@@ -399,7 +403,7 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 	if sc == nil {
 		sc = m.newScope(ScopeBlock, "", b.scope, nil)
 		iter := m.declare(sc, SymLoopVar, name, e, nil)
-		idx := &Symbol{Name: name + ".index", Kind: SymLoopVar, Decl: e, Scope: sc}
+		idx := &Symbol{Name: name + "." + names[1], Kind: SymLoopVar, Decl: e, Scope: sc}
 		m.iterIndex[iter] = idx
 		m.iterScopes[e] = sc
 	}
@@ -427,8 +431,51 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 		n.typ = &Queue{Elem: index, Bound: -1}
 	case "sort", "rsort":
 		n.typ = Void
+	case "map":
+		if with != nil {
+			n.typ = mapped(Resolve(recv.Type()), with.Type()) // IEEE 1800-2023 7.12.5
+		}
 	default:
 		n.typ = builtinMethodType(Resolve(recv.Type()), f.Member)
 	}
 	return n
+}
+
+// mapped is the type map() returns: the shape of the array it is called on,
+// with elements of the type of its "with" expression.
+//
+// An expression over two-state elements is given a two-state type, since the
+// literals in it would otherwise make the result unassignable to an array like
+// the source, as the standard's own examples do.
+func mapped(array, elem Type) Type {
+	if src, _, ok := arrayElemIndex(array); ok {
+		from, okFrom := Resolve(src).(*Integral)
+		to, okTo := Resolve(elem).(*Integral)
+		switch {
+		case !okFrom || !okTo || from.FourState():
+		case from.Width() == to.Width():
+			elem = src
+		default:
+			elem = &Integral{Base: BaseBit, Signed: to.Signed, HasRange: true, Range: Range{Left: to.Width() - 1}}
+		}
+	}
+	switch t := array.(type) {
+	case *UnpackedArray:
+		c := *t
+		c.Elem = elem
+		return &c
+	case *DynamicArray:
+		c := *t
+		c.Elem = elem
+		return &c
+	case *Queue:
+		c := *t
+		c.Elem = elem
+		return &c
+	case *AssocArray:
+		c := *t
+		c.Elem = elem
+		return &c
+	}
+	return Invalid
 }

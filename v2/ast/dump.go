@@ -100,7 +100,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *Package:
 		return "package " + n.Name, decls(n.Body)
 	case *Constraint:
-		return "constraint " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype"), items(n.Items)
+		return "constraint " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final"), items(n.Items)
 	case *ConstraintExpr:
 		return "constraint-expr" + flag(n.Soft, "soft") + " " + exprText(n.X), nil
 	case *ConstraintImplies:

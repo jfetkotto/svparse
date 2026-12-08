@@ -338,6 +338,13 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 			return c // the std package's classes (LRM 9.7, 15.3, 15.4)
 		}
 	}
+	if sym == nil && strings.Contains(t.PackageQualifier, "::") {
+		// "T::a::b" under a type parameter: what T stands for is not known
+		// until it is overridden.
+		if first := b.scope.Lookup(splitQual(t.PackageQualifier)[0]).Symbol; first != nil && first.Kind == SymTypeParam {
+			return Invalid
+		}
+	}
 	if sym == nil {
 		if len(res.Ambiguous) > 0 {
 			b.errorf(diag.CodeUndeclared, t.Pos(), "type name %q is ambiguous: imported from several packages", t.Name)
@@ -367,6 +374,8 @@ var builtinClasses = map[string]*Class{
 	"process":   {Name: "process"},
 	"mailbox":   {Name: "mailbox"},
 	"semaphore": {Name: "semaphore"},
+	// IEEE 1800-2023 8.30.
+	"weak_reference": {Name: "weak_reference"},
 }
 
 // builtinScope reports whether a scoped name starts in the built-in std

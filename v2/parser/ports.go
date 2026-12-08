@@ -322,13 +322,13 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 		isLocal = true
 	}
 
-	typ, nameTok, ok := sub.parseTypeAndName()
+	typ, nameTok, forward, ok := sub.parseParamTypeAndName()
 	if !ok {
 		p.mergeErrors(sub)
 		return ast.Parameter{}, false
 	}
 
-	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text}
+	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
 	param.Position = namePosition(nameTok)
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
