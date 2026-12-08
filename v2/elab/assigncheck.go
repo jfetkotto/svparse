@@ -90,6 +90,13 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false // elaborated as nodes of their own
 		case *ast.Class:
 			return false // may be parameterised; not elaborated here
+		case *ast.Variable:
+			// An initializer is an assignment to the variable (LRM 6.8).
+			if x.InitialExpr != nil && x.Name != "" {
+				name := &ast.Ident{Name: x.Name}
+				name.SetPos(x.Pos())
+				c.assign(s, name, x.InitialExpr)
+			}
 		case *ast.ContinuousAssign:
 			for i := range x.Assigns {
 				c.selects(s, x.Assigns[i].LHS)
@@ -162,6 +169,14 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	switch unparen(lhs).(type) {
 	case *ast.Concat, *ast.AssignPattern, *ast.Streaming:
 		return
+	}
+	// A string literal fills an unpacked array of bytes (LRM 5.9).
+	if lit, ok := unparen(rhs).(*ast.Literal); ok && lit.Kind == ast.LitString {
+		if l, ds := c.inst.Bind(s, lhs); len(ds) == 0 {
+			if _, array := sema.Resolve(l.Type()).(*sema.UnpackedArray); array {
+				return
+			}
+		}
 	}
 	l, ds := c.inst.Bind(s, lhs)
 	if len(ds) != 0 || sema.IsInvalid(l.Type()) || !typedByItself(rhs, l.Type()) {
