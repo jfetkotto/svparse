@@ -210,10 +210,10 @@ Not yet reported, though the LRM does not allow it:
   constant is found only if something uses the type.
 - A hierarchical name inside `$bits` and the other type queries, where a
   constant is wanted.
-- A good many semantic errors, among them: some redefinitions, class rules for
-  out-of-block methods and interface classes, `null` and other operands an
-  operator cannot take, nonblocking assignments to elements of dynamically
-  sized arrays, and constant indexes out of bounds.
+- A good many semantic errors, among them: class rules for out-of-block methods
+  and interface classes, operands an operator cannot take outside assignments
+  and conditions, nonblocking assignments to elements of dynamically sized
+  arrays, and constant indexes out of bounds.
 - Some rarer syntax: a repeated name in a checker's formals, a dimension left
   empty after a typedef name, `default` among a constructor call's other
   arguments, and declarations among an interface class's members.
@@ -223,6 +223,8 @@ Where svparse and slang disagree and svparse follows the LRM:
 - `` `ifdef (!!B)`` is accepted: LRM 22.6 allows `!` before any condition.
 - A value on its own after a delay, `#1 1;`, is rejected: no statement is a
   bare value (LRM A.6.4).
+- An undeclared name in the parameters of a base class is reported even if the
+  class is never used.
 
 ## Testing
 
