@@ -79,3 +79,23 @@ func TestNamesWrittenAsTypes(t *testing.T) {
 		}
 	}
 }
+
+// A member, iterator or property that shares a module's name is not the module.
+func TestModuleNameElsewhere(t *testing.T) {
+	m, _ := model(t, `module data; endmodule
+module m;
+  typedef struct { int data; } s_t;
+  class c; rand int data; endclass
+  s_t v, q[$], r[$]; c o;
+  initial begin
+    v = '{data: 1};
+    r = q.find(data) with (data.data > 0);
+    o = new;
+    void'(o.randomize(data));
+    void'(o.randomize() with { data > 0; });
+  end
+endmodule`)
+	if ds := m.CheckNames(); len(ds) != 0 {
+		t.Errorf("got %v", ds)
+	}
+}

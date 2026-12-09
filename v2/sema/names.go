@@ -816,9 +816,24 @@ func (c *nameChecker) hierarchyAsValue(s *Scope, e ast.Expr) {
 		switch x := x.(type) {
 		case *ast.MemberSelect:
 			return false // the way to something
+		case *ast.PatternItem:
+			c.hierarchyAsValue(s, x.Value) // the key names a member, not a value
+			return false
 		case *ast.Call:
-			if id, ok := x.Func.(*ast.Ident); ok && scopeTasks[id.Name] {
+			// The arguments of a method may name things of the object, such as
+			// the iterator of "q.find(i) with (...)" or the properties given to
+			// randomize, and so may what follows "with".
+			switch f := x.Func.(type) {
+			case *ast.Ident:
+				if scopeTasks[f.Name] || f.Name == "randomize" {
+					return false
+				}
+			case *ast.MemberSelect:
 				return false
+			case *ast.ScopedName:
+				if x.With != nil || x.Constraints != nil {
+					return false
+				}
 			}
 			for _, a := range x.Args {
 				c.hierarchyAsValue(s, a)
