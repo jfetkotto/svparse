@@ -30,6 +30,8 @@ type Options struct {
 	IncludeDirs []string
 	// Defines are the -D macros.
 	Defines map[string]string
+	// lexed shares the lexing of included files between the files of one run.
+	lexed *preprocessor.LexCache
 	// Tops names the modules to elaborate; empty means every uninstantiated one.
 	Tops []string
 	// DefaultNettype is elab.Options.DefaultNettype.
@@ -152,6 +154,7 @@ type parsedFile struct {
 // parseFiles reads, preprocesses and parses opts.Files in parallel, returning
 // one result per file in the same order.
 func parseFiles(opts Options) []parsedFile {
+	opts.lexed = &preprocessor.LexCache{}
 	out := make([]parsedFile, len(opts.Files))
 	if opts.SingleUnit {
 		// In order, each file starting from the macros the one before left.
@@ -193,7 +196,7 @@ func parseFile(opts Options, path string, macros *preprocessor.Macros) (parsedFi
 	}
 	pre := preprocessor.PreprocessDetailed(path, string(data),
 		includeResolver{dirs: opts.IncludeDirs},
-		preprocessor.Options{InitialMacros: opts.Defines, Macros: macros, KeepComments: true})
+		preprocessor.Options{InitialMacros: opts.Defines, Macros: macros, KeepComments: true, Lexed: opts.lexed})
 	file, perrs := parser.Parse(path, pre.Tokens)
 	var set diag.Set
 	set.AddAll(diag.FromPreprocessor(pre.Errors))

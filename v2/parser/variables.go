@@ -55,6 +55,9 @@ func isVariableStartKeyword(text string) bool {
 // parseDecl only calls this once it has already confirmed a builtin type
 // keyword starts the statement.
 func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
+	if s := p.peek(); s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
+		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+	}
 	return p.parseVariableDeclQualified(false, false, false, false)
 }
 
@@ -137,9 +140,15 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 		case isNet && tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
 			strength = p.parseStrength()
 		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
+			if qualifier != "" {
+				p.errorf(tok, "%q follows %q: a net has one", tok.Text, qualifier)
+			}
 			qualifier = tok.Text
 			p.advance()
 		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
+			if typ.Signed || typ.Unsigned {
+				p.errorf(tok, "the signing is given twice")
+			}
 			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
 			typ.PackedDims = p.parseDims()

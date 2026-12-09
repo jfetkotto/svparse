@@ -62,8 +62,18 @@ type ImplicitNet struct {
 	Width int // in bits; 1 if unknown
 }
 
-// portSymbols lists a definition's ports in declaration order.
+// portSymbols lists a definition's ports in declaration order. One a header
+// names twice has two places, both its own (LRM 23.2.2.1).
 func portSymbols(def *sema.Scope) []*sema.Symbol {
+	if c, ok := def.Node.(*ast.Container); ok && slices.ContainsFunc(c.Ports, func(p ast.Port) bool { return p.Repeated }) {
+		var out []*sema.Symbol
+		for i := range c.Ports {
+			if sym, ok := def.Own(c.Ports[i].Name); ok && sym.Kind == sema.SymPort {
+				out = append(out, sym)
+			}
+		}
+		return out
+	}
 	var out []*sema.Symbol
 	for _, sym := range def.Symbols() {
 		if sym.Kind == sema.SymPort {

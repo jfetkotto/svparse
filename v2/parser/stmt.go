@@ -236,6 +236,11 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 	if p.atMatches() {
 		return p.rawStatement(start)
 	}
+	// A value alone is no statement (LRM A.6.4). Assigned to, it is left to
+	// the check of what can be.
+	if isUnaryOp(tok.Kind) || tok.Kind == token.KindIntLiteral || tok.Kind == token.KindStringLiteral {
+		p.errorf(tok, "expected a statement, found %s", describeTok(tok))
+	}
 	p.expectSemi()
 	return finishStmt(p, start, &ast.ExprStmt{X: lhs})
 }
@@ -853,7 +858,10 @@ func (p *parser) parseAssignList(stop token.Kind) []ast.Stmt {
 		if p.peek().Kind != token.KindComma {
 			return out
 		}
-		p.advance()
+		comma := p.advance()
+		if k := p.peek().Kind; k == stop || k == token.KindEOF {
+			p.errorf(comma, "expected an assignment after ','")
+		}
 	}
 }
 
@@ -1175,6 +1183,9 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		before := body.pos
 		switch tok := body.peek(); {
 		case tok.Kind == token.KindKeyword && isTFPortDirection(tok.Text):
+			if len(stmts) > 0 {
+				body.errorf(tok, "declarations come before the statements of a body")
+			}
 			ports, _ := body.parsePortDecl()
 			for _, d := range ports {
 				pd := d.(*ast.PortDecl)

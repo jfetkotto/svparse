@@ -459,6 +459,9 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// A lifetime may follow "const" and "var" ("var automatic int x"; LRM
 	// A.2.1.3).
 	for memberQualifierKeywords[p.peekAt(n).Text] || p.peekAt(n).Text == "automatic" && (quals["var"] || quals["const"]) {
+		if t := p.peekAt(n); quals[t.Text] {
+			p.errorf(t, "%q is written twice", t.Text)
+		}
 		quals[p.peekAt(n).Text] = true
 		n++
 	}
@@ -512,6 +515,9 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	if s := p.peek().Text; quals["var"] && (s == "signed" || s == "unsigned") && p.peekAt(1).Kind == token.KindIdent {
 		implicit = true
 	}
+	if s := p.peek(); !quals["var"] && s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
+		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+	}
 	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
 	if !quals["var"] {
 		markNoVar(decls)
@@ -546,11 +552,21 @@ func oneDecl(d ast.Decl, ok bool) ([]ast.Decl, bool) {
 // no depth tracking needed.
 func (p *parser) skipAttributeInstances() {
 	for p.peek().Kind == token.KindAttrOpen {
-		p.advance() // "(*"
+		open := p.advance() // "(*"
+		from := p.pos
 		for p.peek().Kind != token.KindAttrClose && p.peek().Kind != token.KindEOF {
 			p.advance()
 		}
 		if p.peek().Kind == token.KindAttrClose {
+			if !attributeList(p.toks[from:p.pos]) {
+				p.errorf(open, "expected \"name [= value]\" in an attribute")
+			} else {
+				for _, part := range splitTop(p.toks[from:p.pos], token.KindComma) {
+					if len(part) > 2 {
+						parseSpan(part[2:], false, &p.suppressed) // reports a value that does not parse
+					}
+				}
+			}
 			p.advance() // "*)"
 		}
 	}
@@ -612,7 +628,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		p.advance()
 		c.WildcardPorts = true
 	} else {
-		c.Ports = p.parsePortList()
+		c.Ports = p.parseHeaderPorts()
 	}
 	p.endHeader()
 
@@ -651,6 +667,14 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			})
 		}
 	}
+	listed := map[string]bool{}
+	for i := range ports {
+		if !declaresPort(ports[i]) && !ports[i].Explicit && ports[i].Ref == nil {
+			ports[i].Repeated = listed[ports[i].Name]
+			listed[ports[i].Name] = true
+		}
+	}
+	declared := map[string]bool{}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
@@ -659,6 +683,14 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			continue
 		}
 		matched := false
+		if listed[pd.Name] {
+			if declared[pd.Name] {
+				p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
+					"port %q is declared twice", pd.Name)
+				continue
+			}
+			declared[pd.Name] = true
+		}
 		for i := range ports {
 			if ports[i].Name == pd.Name && !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
@@ -667,8 +699,8 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
 				ports[i].Default = pd.Default
+				ports[i].FromBody = true
 				matched = true
-				break
 			}
 		}
 		if used := referenced[pd.Name]; !matched && len(used) > 0 {
@@ -836,6 +868,22 @@ func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
 	if end < 2 || toks[end-1].Kind != token.KindIdent {
 		return preprocessor.Token{}, false
 	}
+	// Nothing follows the argument list, no ';' or '=' is loose in it, and a
+	// task has no type before its name.
+	if end < len(toks) {
+		if toks[len(toks)-1].Kind != token.KindRParen || end+1 < len(toks) && toks[end+1].Kind == token.KindAssign {
+			return preprocessor.Token{}, false
+		}
+		if slices.ContainsFunc(toks[end:], func(t preprocessor.Token) bool { return t.Kind == token.KindSemi }) {
+			return preprocessor.Token{}, false
+		}
+		if args := toks[end+1 : len(toks)-1]; len(args) > 0 && (args[0].Kind == token.KindComma || args[len(args)-1].Kind == token.KindComma) {
+			return preprocessor.Token{}, false
+		}
+	}
+	if toks[0].Text == "task" && end != 2 && !(end == 3 && (toks[1].Text == "static" || toks[1].Text == "automatic")) && !slices.ContainsFunc(toks[1:end], func(t preprocessor.Token) bool { return t.Kind == token.KindColonColon }) {
+		return preprocessor.Token{}, false
+	}
 	return toks[end-1], true
 }
 
@@ -932,6 +980,18 @@ func (p *parser) skipHeaderToSemiStrict() {
 		}
 		p.advance()
 	}
+}
+
+// expectHeaderSemi takes the ';' that must come next. Anything else is reported, and
+// skipped as far as the next one.
+func (p *parser) expectHeaderSemi() {
+	if t := p.peek(); t.Kind == token.KindSemi {
+		p.advance()
+		return
+	} else if t.Kind != token.KindEOF && !(t.Kind == token.KindKeyword && isDeclBoundaryKeyword(t.Text)) {
+		p.errorf(t, "expected ';', found %s", describeTok(t))
+	}
+	p.skipHeaderToSemiStrict()
 }
 
 // skipParenGroup consumes a single balanced "(...)" group, the cursor

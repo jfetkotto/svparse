@@ -342,6 +342,15 @@ func (p *parser) parseUnary() ast.Expr {
 	}
 	defer p.leaveExpr()
 	p.advance()
+	if isUnaryOp(tok.Kind) {
+		// The operand of a unary operator is a primary (LRM A.8.3), so another
+		// operator needs parentheses: "!(!a)", not "!!a". It is read all the
+		// same, so the tree is what was meant.
+		p.skipAttributeInstances()
+		if next := p.peek(); isUnaryOp(next.Kind) || next.Kind == token.KindInc || next.Kind == token.KindDec {
+			p.errorf(next, "%q after %q needs parentheses", next.Text, tok.Text)
+		}
+	}
 	x := p.parseUnary()
 	if isUnaryOp(tok.Kind) {
 		return finish(p, start, &ast.Unary{Op: tok.Text, X: x})
@@ -698,6 +707,19 @@ func (p *parser) parseAssignPattern(typ ast.Expr, start int) ast.Expr {
 			p.advance()
 		}
 	}
+	// Every item has a key or none does, and a replication stands alone (LRM
+	// A.6.7.1).
+	for _, it := range ap.Items[min(1, len(ap.Items)):] {
+		_, keyed := it.(*ast.PatternItem)
+		_, first := ap.Items[0].(*ast.PatternItem)
+		_, repeats := it.(*ast.Replicate)
+		_, firstRepeats := ap.Items[0].(*ast.Replicate)
+		if keyed != first || firstRepeats && repeats {
+			pos := it.Pos()
+			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: "an assignment pattern has keys throughout or nowhere, or one replication"})
+			break
+		}
+	}
 	p.expectKind(token.KindRBrace, "'}' to close the assignment pattern")
 	return finish(p, start, ap)
 }
@@ -742,6 +764,9 @@ func (p *parser) parseNew(scope ast.Expr, start int) ast.Expr {
 		p.advance()
 		return finish(p, start, &ast.New{Scope: scope, Args: p.parseCallArgs(false)})
 	case startsExpr(tok):
+		if tok.Text == "new" {
+			p.errorf(tok, "expected the object to copy, found \"new\"")
+		}
 		return finish(p, start, &ast.New{Scope: scope, Copy: p.parseExpr()})
 	}
 	return finish(p, start, &ast.New{Scope: scope})
@@ -1052,6 +1077,8 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 				na.Value = p.parseExpr()
 			}
 			p.expectKind(token.KindRParen, "')'")
+		} else {
+			p.errorf(p.peek(), "expected '(' after the name of an argument")
 		}
 		return finish(p, start, na)
 	case maybeType:

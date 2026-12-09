@@ -272,3 +272,41 @@ func (c *checker) memberTypes(cs *Scope, cl *ast.Class) {
 		}
 	}
 }
+
+// implementsAll reports a method of an interface class that the class
+// implementing it, or its base classes, do not declare (LRM 8.26.5). A virtual
+// class may leave it as a pure virtual prototype, which is a declaration too.
+func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
+	if cs == nil || cl.IsInterfaceClass || len(cl.ImplementsTypes) == 0 || c.m.hasOpenBase(cs) {
+		return
+	}
+	have := map[string]bool{}
+	for sc, i := cs, 0; sc != nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+		k, ok := sc.Node.(*ast.Class)
+		if !ok {
+			break
+		}
+		for _, d := range k.Body {
+			switch n := d.(type) {
+			case *ast.Function:
+				have[n.Name] = true
+			case *ast.Task:
+				have[n.Name] = true
+			}
+		}
+	}
+	var all []ifaceMethod
+	for _, ref := range cl.ImplementsTypes {
+		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bc.IsInterfaceClass && bs != cs {
+			c.collectMethods(bs, bc, typeText(ref), 0, &all)
+		} else if bc == nil {
+			return // an interface class that cannot be found may declare anything
+		}
+	}
+	for _, m := range all {
+		if !have[m.name] {
+			have[m.name] = true
+			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q does not provide the method %q of interface class %q (LRM 8.26.5)", cl.Name, m.name, m.owner.Name)
+		}
+	}
+}

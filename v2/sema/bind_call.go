@@ -293,6 +293,7 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 			first = tr.T
 		}
 	}
+	b.systemArguments(name, args, n.Args)
 	switch name {
 	case "$signed", "$unsigned":
 		if IsIntegral(first) {
@@ -478,4 +479,41 @@ func mapped(array, elem Type) Type {
 		return &c
 	}
 	return Invalid
+}
+
+// numericArguments are the system functions of numbers: every argument must be
+// one (LRM 20.8). fileDescriptors take the descriptor of an open file first
+// (LRM 21.3).
+var (
+	numericArguments = map[string]bool{
+		"$sqrt": true, "$pow": true, "$exp": true, "$ln": true, "$log10": true, "$sin": true, "$cos": true, "$tan": true,
+		"$asin": true, "$acos": true, "$atan": true, "$atan2": true, "$sinh": true, "$cosh": true, "$tanh": true,
+		"$asinh": true, "$acosh": true, "$atanh": true, "$floor": true, "$ceil": true, "$hypot": true,
+		"$itor": true, "$rtoi": true, "$clog2": true, "$signed": true, "$unsigned": true,
+	}
+	fileDescriptors = map[string]bool{"$fclose": true, "$feof": true, "$fgetc": true, "$ungetc": true, "$fflush": true, "$ferror": true, "$ftell": true, "$rewind": true}
+)
+
+// systemArguments reports the arguments of a system function that cannot be
+// what it takes: a handle or a string where a number is wanted.
+func (b *binder) systemArguments(name string, src []ast.Expr, args []BoundExpr) {
+	numeric, file := numericArguments[name], fileDescriptors[name]
+	if !numeric && !file {
+		return
+	}
+	for i, a := range args {
+		if i >= len(src) || file && i > 0 {
+			break
+		}
+		t := Resolve(a.Type())
+		if _, isType := a.(*BTypeRef); isType || IsInvalid(t) || isTypeParam(t) {
+			continue
+		}
+		switch {
+		case file && !IsIntegral(t):
+			b.errorf(diag.CodeIncompatibleTypes, src[i].Pos(), "%s takes an integer file descriptor, not %s", name, a.Type())
+		case numeric && !IsNumeric(t):
+			b.errorf(diag.CodeIncompatibleTypes, src[i].Pos(), "%s takes a number, not %s", name, a.Type())
+		}
+	}
 }

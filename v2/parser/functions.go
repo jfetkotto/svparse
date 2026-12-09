@@ -30,6 +30,9 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance() // lifetime qualifier -- consumed, not tracked
+		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
+			p.errorf(t, "a subroutine has one lifetime")
+		}
 	}
 
 	var returnType ast.Type
@@ -70,6 +73,9 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	var extra []ast.Arg
 	var suppressed []Error
 	fn.Decls, fn.Stmts, extra, suppressed = p.parseSubroutineBody(p.toks[bodyStart:p.pos])
+	if fn.Name == "new" {
+		p.checkChaining(fn.Stmts)
+	}
 	fn.Args = append(fn.Args, extra...)
 	p.suppressed = append(p.suppressed, suppressed...)
 	fn.EndLine, fn.EndCharacter = end.Line, end.Character
@@ -87,6 +93,9 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance()
+		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
+			p.errorf(t, "a subroutine has one lifetime")
+		}
 	}
 
 	nameTok, ok := p.expectIdent()
@@ -639,6 +648,27 @@ func (p *parser) hasEndsequence() bool {
 			return true
 		case t.Kind == token.KindKeyword && (t.Text == "randsequence" || isEndKeyword(t.Text) || outsideBrackets[t.Text]):
 			return false
+		}
+	}
+}
+
+// checkChaining reports a call of the base class's constructor that is not the
+// first statement of this one (LRM 8.15).
+func (p *parser) checkChaining(stmts []ast.Stmt) {
+	for _, s := range stmts[min(1, len(stmts)):] {
+		x, ok := s.(*ast.ExprStmt)
+		if !ok {
+			continue
+		}
+		e := x.X
+		if c, ok := e.(*ast.Call); ok {
+			e = c.Func
+		}
+		if m, ok := e.(*ast.MemberSelect); ok && m.Member == "new" {
+			if _, ok := m.X.(*ast.Super); ok {
+				pos := s.Pos()
+				p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: "super.new must be the first statement of a constructor"})
+			}
 		}
 	}
 }

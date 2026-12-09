@@ -1,6 +1,9 @@
 package elab
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -25,21 +28,23 @@ func (e *elaborator) checkAssignments(d *Design) {
 		if n.Scope == nil || n.Env == nil {
 			return true
 		}
-		if key := n.SpecializationKey(); key != "" {
-			if analysed[key] {
-				return true
-			}
-			analysed[key] = true
+		key := n.SpecializationKey()
+		if key != "" && analysed[key] {
+			return true
 		}
 		// A scratch environment, so the types worked out for the check are
 		// not kept with the design; parameter values still come from the
 		// instance's own.
 		env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
 		env.Instance = instanceEnv(n.Env)
-		env.Interface = n.Env.Interface
+		env.Interface, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Hierarchy, n.Env.Missing
 		c := &assignChecker{e: e, inst: e.model.NewInstance(env)}
 		for _, decl := range nodeBody(n) {
 			c.walk(n.Scope, decl)
+		}
+		// One that names something elsewhere in the design is its own case.
+		if key != "" && !c.inst.UsedHierarchy() {
+			analysed[key] = true
 		}
 		return true
 	})
@@ -88,13 +93,46 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false // elaborated as nodes of their own
 		case *ast.Class:
 			return false // may be parameterised; not elaborated here
+		case *ast.ExprStmt:
+			if x.X != nil {
+				_, ds := c.inst.Bind(s, x.X)
+				c.operands(ds)
+			}
+		case *ast.Return:
+			if x.Value != nil {
+				_, ds := c.inst.Bind(s, x.Value)
+				c.operands(ds)
+			}
+		case *ast.If:
+			if x.Cond != nil {
+				_, ds := c.inst.Bind(s, x.Cond)
+				c.operands(ds)
+			}
+		case *ast.Parameter:
+			// A default converts to the parameter's declared type (LRM 6.20.2).
+			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
+				name := &ast.Ident{Name: x.Name}
+				name.SetPos(x.Pos())
+				c.assign(s, name, x.DefaultExpr)
+			}
+		case *ast.Variable:
+			// An initializer is an assignment to the variable (LRM 6.8).
+			if x.InitialExpr != nil && x.Name != "" {
+				name := &ast.Ident{Name: x.Name}
+				name.SetPos(x.Pos())
+				c.assign(s, name, x.InitialExpr)
+			}
 		case *ast.ContinuousAssign:
 			for i := range x.Assigns {
+				c.selects(s, x.Assigns[i].LHS)
+				c.selects(s, x.Assigns[i].RHS)
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
 				c.comparisons(s, x.Assigns[i].RHS)
 			}
 			return false
 		case *ast.Assign:
+			c.selects(s, x.LHS)
+			c.selects(s, x.RHS)
 			if x.Op == "=" || x.Op == "<=" {
 				c.assign(s, x.LHS, x.RHS)
 			}
@@ -102,6 +140,12 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false
 		case *ast.Binary:
 			c.comparison(s, x)
+		case *ast.MemberSelect:
+			c.selects(s, x)
+			return false
+		case *ast.RangeSelect:
+			c.selects(s, x)
+			return false
 		case *ast.Call:
 			if x.With != nil {
 				return false // its iterator is not a name outside it
@@ -151,16 +195,42 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	case *ast.Concat, *ast.AssignPattern, *ast.Streaming:
 		return
 	}
+	// A string literal fills an array of bytes (LRM 5.9).
+	if lit, ok := unparen(rhs).(*ast.Literal); ok && lit.Kind == ast.LitString {
+		if l, ds := c.inst.Bind(s, lhs); len(ds) == 0 {
+			switch sema.Resolve(l.Type()).(type) {
+			case *sema.UnpackedArray, *sema.DynamicArray, *sema.Queue:
+				return
+			}
+		}
+	}
 	l, ds := c.inst.Bind(s, lhs)
+	if tg, ok := unparen(rhs).(*ast.Tagged); ok && len(ds) == 0 {
+		if u, ok := sema.Resolve(l.Type()).(*sema.Union); ok && u.Tagged {
+			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return m.Name == tg.Member })
+			switch {
+			case i < 0:
+				c.e.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
+			case u.Members[i].Type == sema.Void && tg.X != nil:
+				c.e.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s is void and takes no value", tg.Member, u)
+			case u.Members[i].Type != sema.Void && tg.X == nil:
+				c.e.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s needs a value", tg.Member, u)
+			}
+		}
+	}
 	if len(ds) != 0 || sema.IsInvalid(l.Type()) || !typedByItself(rhs, l.Type()) {
 		return
 	}
 	r, ds := c.inst.Bind(s, rhs)
+	c.operands(ds)
 	if len(ds) != 0 || sema.IsInvalid(r.Type()) {
 		return
 	}
-	switch sema.Assignment(l.Type(), r.Type()) {
+	switch sema.AssignmentOf(l.Type(), rhs, r.Type()) {
 	case sema.Incompatible:
+		if c.inst.OpenBase(r.Type()) {
+			return // it may derive from the target by way of what is missing
+		}
 		c.e.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
 	case sema.CastRequired:
 		c.e.errorf(diag.CodeCastRequired, rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
@@ -177,6 +247,164 @@ func typedByItself(e ast.Expr, target sema.Type) bool {
 		return sema.IsIntegral(target)
 	case *ast.Conditional:
 		return typedByItself(x.Then, target) && typedByItself(x.Else, target)
+	}
+	return true
+}
+
+// selects checks the member and part selects within e, per node: both depend on
+// types that parameters may change.
+func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
+	if e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.MemberSelect:
+			c.member(s, x)
+		case *ast.RangeSelect:
+			if x.Kind == ast.RangeColon {
+				c.direction(s, x)
+			}
+		case *ast.Call:
+			return x.With == nil // its iterator is not a name outside it
+		}
+		return true
+	})
+}
+
+// member reports a member selected from a value whose type has none of that
+// name (LRM 6.16, 6.19.5, 7.2, 7.5, 7.9, 7.10, 7.12).
+func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
+	if c.hierarchical(s, e) {
+		return
+	}
+	x, ds := c.inst.Bind(s, e.X)
+	if len(ds) != 0 || e.Member == "" {
+		return
+	}
+	if _, isType := x.(*sema.BTypeRef); isType {
+		return
+	}
+	if t := sema.Resolve(x.Type()); !hasMember(t, e.Member) {
+		c.e.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", t, e.Member)
+	}
+}
+
+// direction reports a part-select whose bounds run the other way to the range
+// it selects from (LRM 11.5.1).
+func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
+	x, ds := c.inst.Bind(s, e.X)
+	if len(ds) != 0 {
+		return
+	}
+	var of sema.Range
+	switch t := sema.Resolve(x.Type()).(type) {
+	case *sema.Integral:
+		if !t.HasRange {
+			return
+		}
+		of = t.Range
+	case *sema.PackedArray:
+		of = t.Range
+	default:
+		return // a queue's slice that runs backwards is empty
+	}
+	bound := func(b ast.Expr) (int64, bool) {
+		v, ds := c.inst.Eval(s, b)
+		if len(ds) != 0 || v.Kind != sema.ConstInt || !v.Int.IsKnown() {
+			return 0, false
+		}
+		return v.Int64()
+	}
+	l, lok := bound(e.Left)
+	r, rok := bound(e.Right)
+	if lok && rok && l != r && of.Left != of.Right && (l > r) != (of.Left > of.Right) {
+		c.e.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
+	}
+}
+
+// hasMember reports whether a value of type t may have a member or method
+// called name. It says yes of any type whose members are not known here.
+func hasMember(t sema.Type, name string) bool {
+	switch t := t.(type) {
+	case *sema.Integral, *sema.Real:
+		return false
+	case *sema.Enum:
+		return enumMethods[name]
+	case *sema.Struct:
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+	case *sema.Union:
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+	case *sema.UnpackedArray:
+		return arrayMethods[name] || name == "size"
+	case *sema.DynamicArray:
+		return arrayMethods[name] || name == "size" || name == "delete"
+	case *sema.Queue:
+		return arrayMethods[name] || queueMethods[name]
+	case *sema.AssocArray:
+		return arrayMethods[name] || assocMethods[name]
+	}
+	if t == sema.String {
+		return stringMethods[name]
+	}
+	return true
+}
+
+func words(s string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(s) {
+		m[w] = true
+	}
+	return m
+}
+
+var (
+	enumMethods   = words("first last next prev num name")
+	stringMethods = words("len putc getc toupper tolower compare icompare substr atoi atohex atooct atobin atoreal itoa hextoa octtoa bintoa realtoa")
+	arrayMethods  = words("find find_index find_first find_first_index find_last find_last_index min max unique unique_index reverse sort rsort shuffle sum product and or xor map")
+	queueMethods  = words("size insert delete pop_front pop_back push_front push_back")
+	assocMethods  = words("num size delete exists first last next prev")
+)
+
+// operands reports the operands that an operator cannot take together, from
+// what binding an expression found. Its other diagnostics have checks of their
+// own, or are not sure enough to report from here.
+func (c *assignChecker) operands(ds []diag.Diagnostic) {
+	for _, d := range ds {
+		if d.Code == diag.CodeIncompatibleTypes {
+			c.e.set.Add(d)
+		}
+	}
+}
+
+// hierarchical reports a hierarchical name that reaches a place of the design
+// and then names something it does not have (LRM 23.6), and says whether e is
+// a hierarchical name at all.
+func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
+	var path []string
+	var walk func(x ast.Expr) bool
+	walk = func(x ast.Expr) bool {
+		switch x := x.(type) {
+		case *ast.Ident:
+			path = append(path, x.Name)
+			return true
+		case *ast.MemberSelect:
+			if !walk(x.X) {
+				return false
+			}
+			path = append(path, x.Member)
+			return true
+		}
+		return false
+	}
+	if !walk(e) || len(path) < 2 {
+		return false
+	}
+	if sym := s.Lookup(path[0]).Symbol; sym != nil && sema.IsValueSymbol(sym) {
+		return false // a member of a variable
+	}
+	if c.inst.MissingName(path) {
+		c.e.errorf(diag.CodeUndeclared, e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
 	}
 	return true
 }

@@ -170,7 +170,7 @@ func (m *Model) inheritedMember(cs *Scope, name string, depth int) (*Symbol, boo
 	if depth > maxDepth {
 		return nil, false
 	}
-	super := m.superScope(cs)
+	super := m.superScopeAt(cs, depth)
 	if super == nil {
 		return nil, false
 	}
@@ -182,7 +182,12 @@ func (m *Model) inheritedMember(cs *Scope, name string, depth int) (*Symbol, boo
 
 // superScope returns the scope of the base class of the class cs opens, or nil
 // if there is none or it cannot be resolved (a type parameter, an unknown name).
-func (m *Model) superScope(cs *Scope) *Scope {
+func (m *Model) superScope(cs *Scope) *Scope { return m.superScopeAt(cs, 0) }
+
+// superScopeAt is superScope within a search depth deep. Finding a base class
+// can need the members of another, and so, in "class A extends A::B", of this
+// one.
+func (m *Model) superScopeAt(cs *Scope, depth int) *Scope {
 	cl, ok := cs.Node.(*ast.Class)
 	if !ok || cl.Extends == "" || cs.Parent == nil {
 		return nil
@@ -201,7 +206,7 @@ func (m *Model) superScope(cs *Scope) *Scope {
 	if len(path) == 1 {
 		res = cs.Parent.Lookup(path[0])
 	} else {
-		res = cs.Parent.LookupQualified(path)
+		res = cs.Parent.lookupQualified(path, depth+1)
 	}
 	if sym := m.classOf(res.Symbol, 0); sym != nil && sym.Child != cs {
 		return sym.Child
@@ -293,7 +298,7 @@ func (s *Scope) lookupQualified(path []string, depth int) Result {
 		}
 		sym, ok := cur.syms[name]
 		if !ok && cur.Kind == ScopeClass {
-			sym, ok = m.inheritedMember(cur, name, 0)
+			sym, ok = m.inheritedMember(cur, name, depth)
 		}
 		if !ok {
 			return Result{}

@@ -98,15 +98,16 @@ func computeWidths(c *Context) *widthFacts {
 			}
 		}
 		// A node that looks like one already analysed finds the same things.
-		if key := specializationKey(n); key != "" {
-			if analysed[key] {
-				return true
-			}
-			analysed[key] = true
+		key := specializationKey(n)
+		if key != "" && analysed[key] {
+			return true
 		}
 		w := &widthWalker{c: c, inst: c.Model.NewInstance(n.Env), scope: n.Scope, facts: facts}
 		for _, d := range body {
 			ast.Walk(w, d)
+		}
+		if key != "" && !w.inst.UsedHierarchy() {
+			analysed[key] = true
 		}
 		return true
 	})

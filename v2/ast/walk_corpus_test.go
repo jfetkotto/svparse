@@ -419,7 +419,7 @@ const primitivesSource = `primitive mux (out, sel, a, b);
   input sel, a, b;
   table
     0 0 ? : 0;
-    (01) ? ? : - ;
+    1 1 1 : x ;
   endtable
 endprimitive
 primitive dff (output reg q, input d, clk);
@@ -458,11 +458,11 @@ module m;
     property pp; a; endproperty
   endclocking
   global clocking g @(posedge clk); endclocking
-  clocking @(negedge clk); endclocking
+  clocking cb3 @(negedge clk); endclocking
 endmodule
 config cfg;
   localparam P = 1;
-  design lib.top other.cell;
+  design lib.top other.top2;
   default liblist lib1 lib2;
   instance top.u1 use lib.cell2;
   cell lib.c use x;

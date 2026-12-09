@@ -54,7 +54,8 @@ func raw(width int, signed bool) Value {
 		return Value{}
 	}
 	n := nwords(width)
-	return Value{width: width, signed: signed, a: make([]uint64, n), b: make([]uint64, n)}
+	buf := make([]uint64, 2*n) // both planes in one allocation
+	return Value{width: width, signed: signed, a: buf[:n:n], b: buf[n:]}
 }
 
 // canon clears the bits above the width. v must be a Value built by raw.

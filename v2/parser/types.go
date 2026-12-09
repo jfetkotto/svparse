@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"fmt"
+
 	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -65,6 +67,10 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	}
 	savePos, saveErrs := p.pos, len(p.errs)
 	p.advance() // the net-type keyword
+	if next := p.peek(); netTypeKeywords[next.Text] {
+		p.errorf(next, "%q is a net type, not a data type", next.Text)
+		saveErrs++ // stands, whatever the probe goes on to find
+	}
 
 	t := p.parseDataType()
 	if t.Name != "" && !nonTypeNameQualifiers[t.Name] {
@@ -105,6 +111,9 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	}
 	// A keyword cannot be the net's name, so it is its data type.
 	if next.Kind == token.KindKeyword {
+		if netTypeKeywords[next.Text] {
+			p.errorf(next, "%q is a net type, not a data type", next.Text)
+		}
 		p.advance()
 		return true
 	}
@@ -142,7 +151,19 @@ func (p *parser) parseDataType() ast.Type {
 		p.parseClassTypeSuffix(&t)
 	}
 	t.PackedDims = p.parseDims()
+	if len(t.PackedDims) > 0 && unpackableTypes[t.Name] {
+		pos := t.Position
+		p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: fmt.Sprintf("%q takes no packed dimensions", t.Name)})
+	}
 	return t
+}
+
+// unpackableTypes are the built-in types that no packed dimension may follow:
+// the integer atom types have their width already, and the rest are not
+// vectors (LRM 6.11, 7.4.1).
+var unpackableTypes = map[string]bool{
+	"byte": true, "shortint": true, "int": true, "longint": true, "integer": true, "time": true,
+	"real": true, "shortreal": true, "realtime": true, "string": true, "chandle": true, "event": true,
 }
 
 // parseClassTypeSuffix parses the "#( ... )" that follows a user-defined
@@ -197,7 +218,17 @@ func (p *parser) parseTypeBase() ast.Type {
 	t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 
 	nameTok := p.peek()
+	if (t.Signed || t.Unsigned) && nameTok.Kind == token.KindIdent && p.peekAt(1).Kind != token.KindColonColon {
+		// Only an integer type has a signing (LRM 6.11.3). If this name turns
+		// out to be the declared one, the whole attempt is rewound.
+		p.errorf(nameTok, "signed/unsigned cannot qualify the user-defined type %q", nameTok.Text)
+	}
 	if isTypeNameToken(nameTok) || nameTok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
+		// Any keyword is taken as the name, so that what follows is read as
+		// it would be; one that closes a block can never be a type.
+		if nameTok.Kind == token.KindKeyword && (nameTok.Text == "end" || isEndKeyword(nameTok.Text)) {
+			p.errorf(nameTok, "expected a type, found %q", nameTok.Text)
+		}
 		p.advance()
 		t.Name = nameTok.Text
 		if p.peek().Kind == token.KindColonColon {
@@ -219,6 +250,10 @@ func (p *parser) parseTypeBase() ast.Type {
 
 	if s, u := p.consumeSignedUnsigned(); s || u {
 		t.Signed, t.Unsigned = s, u
+		if next := p.peek(); next.Text == "signed" || next.Text == "unsigned" {
+			p.errorf(next, "a type has one signing, found %q", next.Text)
+			p.advance()
+		}
 	}
 	return t
 }
@@ -250,6 +285,9 @@ func (p *parser) parseDims() []ast.Dim {
 		left := p.collectRangeBound()
 		var right []preprocessor.Token
 		if p.peek().Kind == token.KindColon {
+			if len(left) == 0 {
+				p.errorf(p.peek(), "expected an expression before ':'")
+			}
 			colon := p.advance()
 			right = p.collectUntil(token.KindRBrack)
 			if len(right) == 0 {

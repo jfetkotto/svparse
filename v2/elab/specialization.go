@@ -40,7 +40,14 @@ func (n *Node) SpecializationKey() string {
 	for sym, v := range n.Env.Params {
 		vals = append(vals, entry{'p', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
+	own := definitionOf(n.Scope)
 	for sym, v := range n.Env.Vars {
+		// An instance carries the genvars of the loops around it, which its
+		// own definition cannot name. Keying on them would make every copy
+		// of a module in a loop look different.
+		if own != nil && definitionOf(sym.Scope) != own {
+			continue
+		}
 		vals = append(vals, entry{'v', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
 	for sym, t := range n.Env.Types {
@@ -78,4 +85,14 @@ func (n *Node) SpecializationKey() string {
 		fmt.Fprintf(&sb, "i%d=(%s),", i, key)
 	}
 	return sb.String()
+}
+
+// definitionOf is the definition whose scope holds s, or nil.
+func definitionOf(s *sema.Scope) *sema.Definition {
+	for ; s != nil; s = s.Parent {
+		if s.Def != nil {
+			return s.Def
+		}
+	}
+	return nil
 }

@@ -22,7 +22,15 @@ type Instance struct {
 	m   *Model
 	env *Env
 	tc  *typeCache
+	// hierarchical records that a name leading into another instance was met.
+	hierarchical bool
 }
+
+// UsedHierarchy reports whether anything bound so far named something in
+// another instance. What such a name is depends on where the instance sits, so
+// results are then not those of every instance with the same parameters (see
+// elab.Node.SpecializationKey).
+func (in *Instance) UsedHierarchy() bool { return in.hierarchical }
 
 // NewInstance returns an Instance for env, which may be nil for a module's
 // default parameter values.
@@ -36,7 +44,7 @@ func (m *Model) NewInstance(env *Env) *Instance {
 
 func (in *Instance) binder(s *Scope) *binder {
 	b := in.m.newBinder(s)
-	b.env, b.tc = in.env, in.tc
+	b.env, b.tc, b.hierarchical = in.env, in.tc, &in.hierarchical
 	return b
 }
 
@@ -98,3 +106,26 @@ func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
 	c, _ := b.eval(be)
 	return c, b.diags()
 }
+
+// MissingName reports whether the hierarchical name path reaches a place of the
+// elaborated design that has no such member.
+func (in *Instance) MissingName(path []string) bool {
+	return in.env != nil && in.env.Missing != nil && in.env.Missing(path)
+}
+
+// OpenBase reports whether t is a class with a base class that cannot be found,
+// so that what it derives from is not known.
+func (in *Instance) OpenBase(t Type) bool { return in.binder(nil).openClass(t) }
+
+func (b *binder) openClass(t Type) bool {
+	cl, ok := Resolve(t).(*Class)
+	if !ok {
+		return false
+	}
+	cs := b.scopeOfClass(cl)
+	return cs != nil && b.m.hasOpenBase(cs)
+}
+
+// IsValueSymbol reports whether sym is a variable, net, port or other thing
+// that has a value, rather than a place in the hierarchy.
+func IsValueSymbol(sym *Symbol) bool { return isValueKind(sym.Kind) }

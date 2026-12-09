@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -231,6 +232,8 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	if s == nil || e == nil {
 		return
 	}
+	c.valueNames(s, e, true)
+	c.inlineConstraints(s, e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
@@ -278,6 +281,11 @@ func (c *nameChecker) noSpecparams(s *Scope, p *ast.Parameter) {
 // typeName reports a type written by name that nothing declares.
 func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if s == nil || t.Name == "" || t.Inline != nil {
+		return
+	}
+	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
+			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
 		return
 	}
 	_, ds := c.m.ResolveType(s, t)
@@ -352,10 +360,12 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case nil:
 		return nil
 	case *ast.Function:
+		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
 	case *ast.Task:
+		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
@@ -428,6 +438,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		// Its names are resolved where the module that takes them is.
 		return nil
 	case *ast.Class:
+		w.c.baseIsClass(w.scope, n)
 		// A class whose base cannot be found (a type parameter, a class in a
 		// library that is not part of the compilation) inherits members this
 		// check cannot see: say nothing about names inside it.
@@ -465,6 +476,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.constraintForeach(w, n)
 		return nil
 	case *ast.RandSequence:
+		w.c.repeatedNames(n)
 		w.c.randSequence(w, n)
 		return nil
 	case *ast.Parameter:
@@ -473,13 +485,38 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			w.c.noHierarchy(w.scope, n.DefaultExpr)
 		}
 		return w
+	case *ast.Port:
+		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		w.c.portType(w.scope, n)
+		return w
+	case *ast.TypeAlias:
+		w.c.constantDims(w.scope, n.Type.PackedDims)
+		return w
+	case *ast.TypeRef:
+		w.c.noHierarchyInType(w.scope, n)
+	case *ast.ExprStmt:
+		w.c.valueAsStatement(w.scope, n)
+	case *ast.Arg:
+		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		w.c.typeName(w.scope, &n.Type)
+		return w
+	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
+		w.c.repeatedNames(n)
+		return w
+	case *ast.Enum:
+		w.c.constantDims(w.scope, n.BaseType.PackedDims)
+		w.c.typeName(w.scope, &n.BaseType)
+		return w
 	case *ast.Typedef:
+		w.c.constantDims(w.scope, n.UnpackedDims)
 		w.c.typedef(w.scope, n)
 		return w
 	case *ast.ParamOverride:
 		w.c.noHierarchy(w.scope, n.ValueExpr)
 		return w
 	case *ast.Variable:
+		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		w.c.sizeBound(n.UnpackedDims)
 		w.c.declared[n] = true
 		if n.TypeRefWithoutVar {
 			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
@@ -783,4 +820,305 @@ func (c *nameChecker) clocking(w *nameWalker, n *ast.Clocking) {
 			}
 		}
 	}
+}
+
+// scopeTasks are the system tasks that take a module or instance as such (LRM
+// 20, 21).
+var scopeTasks = map[string]bool{
+	"$dumpvars": true, "$dumpports": true, "$dumpportsoff": true, "$dumpportson": true,
+	"$dumpportsall": true, "$dumpportslimit": true, "$dumpportsflush": true,
+	"$printtimescale": true, "$asserton": true, "$assertoff": true, "$assertkill": true,
+	"$assertcontrol": true, "$assertpasson": true, "$assertpassoff": true,
+	"$assertfailon": true, "$assertfailoff": true, "$assertnonvacuouson": true,
+	"$assertvacuousoff": true, "$sdf_annotate": true, "$list": true, "$scope": true,
+	"$showscopes": true, "$showvars": true, "$coverage_control": true,
+	"$coverage_get": true, "$coverage_get_max": true, "$coverage_merge": true,
+	"$coverage_save": true,
+}
+
+// notAType reports whether sym, found by the name written as a type, is a value.
+// One declared only afterwards, or by this very declaration ("T T;"), is not
+// what the name meant there.
+func notAType(sym *Symbol, t *ast.Type) bool {
+	if at := sym.Decl.Pos(); at.File == t.Position.File && before(t.Position, at) {
+		return false
+	}
+	switch sym.Kind {
+	case SymEnumMember, SymGenvar:
+		return true
+	case SymVariable, SymNet:
+		v, ok := sym.Decl.(*ast.Variable)
+		return ok && v.Type.Name != t.Name
+	}
+	return false
+}
+
+// baseIsClass reports a class that extends the name of a design element, or of
+// a value (LRM 8.13). A name that nothing declares is let be: see hasOpenBase.
+func (c *nameChecker) baseIsClass(s *Scope, cl *ast.Class) {
+	if s == nil || c.suppress > 0 || cl.Extends == "" || strings.ContainsAny(cl.Extends, ":.#") {
+		return
+	}
+	what := ""
+	if sym := s.Lookup(cl.Extends).Symbol; sym != nil {
+		switch sym.Kind {
+		case SymVariable, SymNet, SymEnumMember, SymGenvar, SymParameter:
+			what = sym.Kind.String()
+		}
+	} else if def, ok := c.m.comp.Lookup(cl.Extends); ok && def.Kind == DefModule {
+		what = "module"
+	}
+	if what != "" {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: cl.Pos(),
+			Message: fmt.Sprintf("class %q extends %q, which is a %s, not a class (LRM 8.13)", cl.Name, cl.Extends, what)})
+	}
+}
+
+// declaredInClass reports an out-of-block method, "function C::f", that C does
+// not declare extern (LRM 8.24).
+func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bool, at ast.Position) {
+	if class == "" || prototype || s == nil || c.suppress > 0 {
+		return
+	}
+	csym := c.m.classOf(s.Lookup(class).Symbol, 0)
+	if csym == nil || csym.Child == nil {
+		return
+	}
+	if _, ok := csym.Child.syms[canonName(name)]; !ok {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: at,
+			Message: fmt.Sprintf("class %q declares no method %q for this definition (LRM 8.24)", class, name)})
+	}
+}
+
+func needsArguments(fn *ast.Function) bool {
+	for i := range fn.Args {
+		if len(fn.Args[i].Default) == 0 && fn.Args[i].DefaultExpr == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// valueAsStatement reports a variable, net, constant or other value written as
+// a statement of its own: only calls are statements (LRM A.6.4).
+func (c *nameChecker) valueAsStatement(s *Scope, n *ast.ExprStmt) {
+	id, ok := n.X.(*ast.Ident)
+	if !ok || s == nil || c.suppress > 0 || strings.HasPrefix(id.Name, "$") || c.isImplicit(s, id.Name) {
+		return
+	}
+	if sym := s.Lookup(id.Name).Symbol; sym != nil {
+		switch sym.Kind {
+		case SymVariable, SymNet, SymParameter, SymEnumMember, SymGenvar:
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: id.Pos(),
+				Message: fmt.Sprintf("%q is a value and not a statement (LRM A.6.4)", id.Name)})
+		}
+	}
+}
+
+// portType reports the type of a port that nothing declares. A port may also
+// be of an interface, "bus.master b", so a name that is a design element is
+// let be.
+func (c *nameChecker) portType(s *Scope, p *ast.Port) {
+	if p.Type.Name == "" || p.Type.Inline != nil {
+		return
+	}
+	if _, ok := c.m.comp.Lookup(p.Type.Name); ok {
+		return
+	}
+	c.typeName(s, &p.Type)
+}
+
+// inlineConstraints checks the names in the constraints of "obj.randomize()
+// with { ... }". There the object's own members come first (LRM 18.7), so what
+// the class has is let be and only the rest must be declared.
+func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
+	ast.Inspect(e, func(x ast.Node) bool {
+		call, ok := x.(*ast.Call)
+		if !ok || call.Constraints == nil {
+			return true
+		}
+		own := map[string]bool{}
+		open := false
+		for _, a := range call.Args {
+			if id, ok := a.(*ast.Ident); ok {
+				own[id.Name] = true // "with (x)" names what is constrained
+			}
+		}
+		if f, ok := call.Func.(*ast.MemberSelect); ok {
+			b, _ := c.m.Query(s, f.X)
+			cl, isClass := (*Class)(nil), false
+			if b != nil {
+				cl, isClass = Resolve(b.Type()).(*Class)
+			}
+			cs := (*Scope)(nil)
+			if isClass {
+				cs = c.m.newBinder(s).scopeOfClass(cl)
+			}
+			if cs == nil || c.m.hasOpenBase(cs) {
+				open = true
+			}
+			for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
+				own[name] = true // the methods every class has (LRM 18.6)
+			}
+			for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
+				for _, sym := range k.Symbols() {
+					own[sym.Name] = true
+				}
+			}
+		}
+		saved := c.ignore
+		c.ignore = map[string]bool{}
+		for k, v := range saved {
+			c.ignore[k] = v
+		}
+		for k := range own {
+			c.ignore[k] = true
+		}
+		if open {
+			c.suppress++
+		}
+		cw := &nameWalker{c: c, scope: s}
+		for _, it := range call.Constraints.Items {
+			ast.Walk(cw, it)
+			// "local::x" is x of the scope of the call (LRM 18.7.1).
+			ast.Inspect(it, func(y ast.Node) bool {
+				if sn, ok := y.(*ast.ScopedName); ok && c.suppress == 0 {
+					if path, isPath := scopedPath(sn); isPath && len(path) == 2 && path[0] == "local" && s.Lookup(path[1]).Symbol == nil && !c.isImplicit(s, path[1]) {
+						c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: sn.Pos(),
+							Message: fmt.Sprintf("%q is not declared", path[1])})
+					}
+				}
+				return true
+			})
+		}
+		if open {
+			c.suppress--
+		}
+		c.ignore = saved
+		return true
+	})
+}
+
+// valueNames walks an expression once for two mistakes in how its names are
+// used. A module, or an instance of one, named where a value is wanted only
+// leads to something in it (LRM 23.6), except to a system task that takes a
+// scope, "$dumpvars(0, top)": hier says whether that is looked for here. A
+// function named without parentheses that has arguments it needs (LRM 13.3) is
+// the other; with none to give, the parentheses may go.
+func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
+	if c.suppress > 0 {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.MemberSelect:
+			return false // the way to something
+		case *ast.PatternItem:
+			c.valueNames(s, x.Value, hier) // the key names a member, not a value
+			return false
+		case *ast.Call:
+			// The arguments of a method may name things of the object, such as
+			// the iterator of "q.find(i) with (...)" or the properties given to
+			// randomize, and so may what follows "with".
+			argsHier := hier
+			switch f := x.Func.(type) {
+			case *ast.Ident:
+				argsHier = hier && !scopeTasks[f.Name] && f.Name != "randomize"
+			case *ast.MemberSelect:
+				argsHier = false
+			case *ast.ScopedName:
+				argsHier = hier && x.With == nil && x.Constraints == nil
+			}
+			for _, a := range x.Args {
+				c.valueNames(s, a, argsHier)
+			}
+			if x.With != nil {
+				c.valueNames(s, x.With, false)
+			}
+			if _, ok := x.Func.(*ast.Ident); !ok {
+				c.valueNames(s, x.Func, false)
+			}
+			return false
+		case *ast.Ident:
+			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[x.Name] {
+				return true
+			}
+			res := s.Lookup(x.Name)
+			if hier {
+				var def *Definition
+				switch {
+				case res.Symbol == nil && len(res.Ambiguous) == 0:
+					def, _ = c.m.comp.Lookup(x.Name)
+				case res.Symbol != nil && res.Symbol.Kind == SymInstance:
+					def, _ = c.m.comp.Lookup(res.Symbol.Target)
+				}
+				if def != nil && def.Kind == DefModule {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("%q is a module or an instance of one, not a value (LRM 23.6)", x.Name)})
+				}
+			}
+			if res.Symbol != nil && res.Symbol.Kind == SymFunction {
+				if fn, ok := res.Symbol.Decl.(*ast.Function); ok && needsArguments(fn) && !within(s, fn) {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses (LRM 13.3)", x.Name)})
+				}
+			}
+		}
+		return true
+	})
+}
+
+// within reports whether s is inside the function fn: there its name is its
+// result.
+func within(s *Scope, fn *ast.Function) bool {
+	for k := s; k != nil; k = k.Parent {
+		if k.Node == ast.Node(fn) {
+			return true
+		}
+	}
+	return false
+}
+
+// noHierarchyInType reports a hierarchical name inside type(...), whose operand
+// is not evaluated and may name nothing outside the scope (LRM 6.23).
+func (c *nameChecker) noHierarchyInType(s *Scope, t *ast.TypeRef) {
+	if s == nil || c.suppress > 0 || t.X == nil {
+		return
+	}
+	ast.Inspect(t.X, func(x ast.Node) bool {
+		ms, ok := x.(*ast.MemberSelect)
+		if !ok {
+			return true
+		}
+		root := ms.X
+		for {
+			switch r := root.(type) {
+			case *ast.MemberSelect:
+				root = r.X
+				continue
+			case *ast.Index:
+				root = r.X
+				continue
+			case *ast.Paren:
+				root = r.X
+				continue
+			}
+			break
+		}
+		if id, ok := root.(*ast.Ident); ok && !c.isImplicit(s, id.Name) {
+			if sym := s.Lookup(id.Name).Symbol; sym != nil && !isValueKind(sym.Kind) {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: ms.Pos(),
+					Message: "a type() operand cannot contain a hierarchical name (LRM 6.23)"})
+				return false
+			}
+			if sym := s.Lookup(id.Name).Symbol; sym == nil {
+				if _, isDef := c.m.comp.Lookup(id.Name); isDef {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: ms.Pos(),
+						Message: "a type() operand cannot contain a hierarchical name (LRM 6.23)"})
+					return false
+				}
+			}
+		}
+		return true
+	})
 }

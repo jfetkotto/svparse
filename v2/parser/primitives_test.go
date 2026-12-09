@@ -14,7 +14,7 @@ const primitivesSource = `primitive mux (out, sel, a, b);
     0 0 ? : 0;
     0 1 ? : 1;
     1 ? 0 : 0;
-    (01) ? ? : - ;
+    1 1 1 : x ;
   endtable
 endprimitive
 primitive dff (output reg q, input d, clk);
@@ -40,7 +40,7 @@ const primitivesDump = `(file "test.sv"
     (row 0 0 ? : 0)
     (row 0 1 ? : 1)
     (row 1 ? 0 : 0)
-    (row (01) ? ? : -))
+    (row 1 1 1 : x))
   (udp dff sequential
     (port output q <reg>)
     (port input d)

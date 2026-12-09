@@ -298,7 +298,7 @@ func TestAssignment(t *testing.T) {
 		{&TypeParam{Name: "T"}, color, Assignable}, // a type parameter's type is not known
 		{un, &TypeParam{Name: "T"}, Assignable},
 		{String, String, Assignable},
-		{String, vec(BaseBit, false, 23, 0), Assignable},
+		{String, vec(BaseBit, false, 23, 0), CastRequired},
 		{tInt, String, CastRequired},
 		{String, tReal, Incompatible},
 		{base, leaf, Assignable},

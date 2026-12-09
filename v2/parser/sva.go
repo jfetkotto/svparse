@@ -407,8 +407,13 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 // "[local [direction]] [sequence|property|untyped|type] name [= default]".
 func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 	var out []ast.Arg
-	for _, group := range splitTop(toks, token.KindComma) {
+	groups := splitTop(toks, token.KindComma)
+	for i, group := range groups {
 		if len(group) == 0 {
+			// "()" is a list of none; an empty place in a longer one is not.
+			if len(groups) > 1 {
+				p.errorf(toks[min(i, len(toks)-1)], "empty entry in the port list")
+			}
 			continue
 		}
 		var typeName string
@@ -424,6 +429,9 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 				}
 			}
 			rest = append(rest, t)
+		}
+		if typeName != "" && len(rest) >= 2 && rest[0].Kind == token.KindIdent && rest[1].Kind == token.KindIdent {
+			p.errorf(rest[1], "expected ','")
 		}
 		arg, ok := p.parseArgEntry(rest)
 		if !ok {

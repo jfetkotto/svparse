@@ -32,11 +32,9 @@ func (e *elaborator) checkPartSelects(d *Design) {
 				}
 			}
 		}
-		if key := n.SpecializationKey(); key != "" {
-			if analysed[key] {
-				return true
-			}
-			analysed[key] = true
+		key := n.SpecializationKey()
+		if key != "" && analysed[key] {
+			return true
 		}
 		inst := e.model.NewInstance(n.Env)
 		for _, decl := range body {
@@ -57,6 +55,9 @@ func (e *elaborator) checkPartSelects(d *Design) {
 				}
 				return true
 			})
+		}
+		if key != "" && !inst.UsedHierarchy() {
+			analysed[key] = true
 		}
 		return true
 	})

@@ -90,7 +90,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	if IsInvalid(target) || IsInvalid(rt) {
 		return r
 	}
-	switch Assignment(target, rt) {
+	switch AssignmentOf(target, e, rt) {
 	case Incompatible:
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot assign %s to %s", rt, target)
 	case CastRequired:
@@ -203,8 +203,30 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return &BIncDec{exprInfo{x.Type(), e}, e.Op, e.Prefix, x}
 	case *ast.MinTypMax:
 		return b.bindSelf(e.Typ)
+	case *ast.NewArray:
+		b.bindOperands(e.Size, e.Init)
+		return bad(e)
+	case *ast.Dist:
+		b.bindOperands(e.X)
+		for i := range e.Items {
+			b.bindOperands(e.Items[i].Value, e.Items[i].Weight)
+		}
+		return &BBad{exprInfo{intT(1, false, false), e}}
+	case *ast.ValueRange:
+		b.bindOperands(e.Lo, e.Hi)
+		return bad(e)
 	}
 	return bad(e)
+}
+
+// bindOperands binds the operands of an expression that has no value of a type
+// to give, for the names and errors in them.
+func (b *binder) bindOperands(es ...ast.Expr) {
+	for _, e := range es {
+		if e != nil {
+			b.bindSelf(e)
+		}
+	}
 }
 
 func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
@@ -495,16 +517,31 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if path, ok := dottedPath(e); ok {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
 			// A hierarchical name through instances and blocks.
-			if sym, rest := b.scope.LookupPath(path); sym != nil {
+			sym, rest := b.scope.LookupPath(path)
+			var reached *Env
+			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if b.hierarchical != nil {
+					*b.hierarchical = true
+				}
+				if s, r, env, ok := b.env.reached(path); ok {
+					if sym == nil && !b.quiet {
+						b.m.noteUpward(b.scope, e, path) // still to be checked
+					}
+					sym, rest, reached = s, r, env
+				}
+			}
+			if sym != nil {
 				nb := b
-				if definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if reached != nil || definitionScope(sym.Scope) != definitionScope(b.scope) {
 					// Into another instance (LRM 23.6): its parameters are
 					// that instance's, which only elaboration knows. It says
 					// for an interface instance; otherwise the name is typed
 					// by the definition's defaults, and what they would
 					// report is left to the instance itself.
-					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet}
-					if first != nil {
+					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical}
+					if reached != nil {
+						nb.env, nb.tc = reached, reached.types()
+					} else if first != nil {
 						if ie := b.env.connected(first); ie != nil {
 							nb.env, nb.tc = ie, ie.types()
 						}
@@ -550,11 +587,77 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if x := b.elementParameter(e); x != nil {
 		return x
 	}
+	if x := b.indexedHierarchical(e); x != nil {
+		return x
+	}
 	x := b.bindSelf(e.X)
 	if x == nil {
 		return bad(e)
 	}
 	return b.memberOf(e, x, e.Member)
+}
+
+// indexedHierarchical binds a hierarchical name that picks out an element of an
+// instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
+// when the environment knows what it reaches. It returns nil otherwise.
+func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
+	var path []string
+	var indexed bool
+	var walk func(x ast.Expr) bool
+	walk = func(x ast.Expr) bool {
+		switch x := x.(type) {
+		case *ast.Ident:
+			path = append(path, x.Name)
+			s := b.scope.Lookup(x.Name).Symbol
+			return s == nil || !isValueKind(s.Kind) && !s.Kind.IsType() && s.Kind != SymPort
+		case *ast.MemberSelect:
+			if !walk(x.X) {
+				return false
+			}
+			path = append(path, x.Member)
+			return true
+		case *ast.Index:
+			if !walk(x.X) {
+				return false
+			}
+			n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+			be := n.bindSelf(x.Index)
+			if be == nil || IsInvalid(be.Type()) {
+				return false
+			}
+			c, ok := n.eval(be)
+			if !ok {
+				return false
+			}
+			v, ok := c.Int64()
+			if !ok {
+				return false
+			}
+			path[len(path)-1] += "[" + strconv.FormatInt(v, 10) + "]"
+			indexed = true
+			return true
+		}
+		return false
+	}
+	if b.env == nil || !walk(e) || !indexed {
+		return nil
+	}
+	if b.hierarchical != nil {
+		*b.hierarchical = true
+	}
+	sym, rest, env, ok := b.env.reached(path)
+	// A parameter is not a constant read this way, and an interface's has its
+	// own rules (see elementParameter).
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+		return nil
+	}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
+	var x BoundExpr = nb.nameOf(e, sym)
+	for _, f := range rest {
+		x = b.memberOf(e, x, f)
+	}
+	b.set.AddAll(nb.diags())
+	return x
 }
 
 // interfaceOwns reports whether sym is declared by the interface that inst is
@@ -662,7 +765,11 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			// The members of the built-in std classes are not modelled.
 			return &BMember{exprInfo{Invalid, e}, x, name, nil}
 		}
-		b.errorf(diag.CodeUndeclared, e.Pos(), "class %s has no member %q", t.Name, name)
+		// A base that cannot be found, in a library that is not part of the
+		// compilation, may well have the member.
+		if cs := b.scopeOfClass(t); cs == nil || !b.m.hasOpenBase(cs) {
+			b.errorf(diag.CodeUndeclared, e.Pos(), "class %s has no member %q", t.Name, name)
+		}
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	case *VirtualInterface:
 		if def, ok := b.m.comp.Lookup(t.Interface); ok {
@@ -875,6 +982,15 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	if x == nil || y == nil {
 		return bad(e)
 	}
+	// Compared with a string, a string literal is one too (LRM 6.16).
+	if relOps[e.Op] {
+		switch {
+		case Resolve(x.Type()) == String && LiteralString(e.Y):
+			y = &BCast{exprInfo{String, e.Y}, CastType, y}
+		case Resolve(y.Type()) == String && LiteralString(e.X):
+			x = &BCast{exprInfo{String, e.X}, CastType, x}
+		}
+	}
 	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid}
 	xt, yt := x.Type(), y.Type()
 	switch {
@@ -904,7 +1020,7 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		}
 		propagate(x, u)
 		propagate(y, u)
-		if IsInvalid(u) && !IsInvalid(xt) && !IsInvalid(yt) {
+		if IsInvalid(u) && !IsInvalid(xt) && !IsInvalid(yt) && !b.openClass(xt) && !b.openClass(yt) {
 			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", xt, yt)
 		}
 		return n
@@ -1055,6 +1171,16 @@ func concatType(elems []BoundExpr) Type {
 
 func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
 	elems, _ := b.bindList(e.Elems)
+	for i, el := range elems {
+		// A real, a handle or null is no operand of a concatenation (LRM 11.4.12).
+		switch t := Resolve(el.Type()); {
+		case IsInvalid(t) || isTypeParam(t):
+		case IsReal(t) || t == Null || t == Chandle || t == Event || isClass(t):
+			if _, isType := el.(*BTypeRef); !isType && i < len(e.Elems) {
+				b.errorf(diag.CodeIncompatibleTypes, e.Elems[i].Pos(), "%s is no operand of a concatenation (LRM 11.4.12)", el.Type())
+			}
+		}
+	}
 	return &BConcat{exprInfo{concatType(elems), e}, elems}
 }
 
@@ -1093,7 +1219,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 		case Resolve(t) == Null && Assignment(elem, t) != Assignable:
 			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "null cannot be an element of %s", target)
 			ok = false
-		case Assignment(elem, t) == Assignable:
+		case AssignmentOf(elem, item, t) == Assignable:
 			count++
 		case isSequence(Resolve(t)) && Assignment(elem, elemOf(Resolve(t))) == Assignable:
 			spread = true
@@ -1176,7 +1302,8 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	default:
 		return n
 	}
-	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
+	// void'(f()) throws a value away, of any type (LRM 13.4.1).
+	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && Resolve(n.typ) != Void && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
 	}
 	return n
@@ -1503,3 +1630,26 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	n.typ = t
 	return n
 }
+
+// LiteralString reports whether e is a string literal, or only parentheses,
+// concatenations and conditions of them.
+func LiteralString(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Literal:
+		return x.Kind == ast.LitString
+	case *ast.Paren:
+		return LiteralString(x.X)
+	case *ast.Conditional:
+		return LiteralString(x.Then) && LiteralString(x.Else)
+	case *ast.Concat:
+		for _, el := range x.Elems {
+			if !LiteralString(el) {
+				return false
+			}
+		}
+		return len(x.Elems) > 0
+	}
+	return false
+}
+
+func isClass(t Type) bool { _, ok := t.(*Class); return ok }

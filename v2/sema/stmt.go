@@ -252,6 +252,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			kind = "nonblocking"
 		}
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, kind)
+		if kind == "nonblocking" {
+			c.dynamicElement(ctx.scope, n.LHS)
+		}
 		c.checkEnumAssign(ctx.scope, n)
 		if st, ok := n.RHS.(*ast.Streaming); ok && n.Op == "=" && ctx.scope != nil {
 			if lhs, _ := c.m.Bind(ctx.scope, n.LHS); lhs != nil {
@@ -467,7 +470,14 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		}
 		if sym.Kind == SymPort {
 			if p := sym.Port; p != nil && p.Direction == ast.DirInput && sym.Scope.Kind != ScopeSubroutine {
-				c.errorf(diag.CodeAssignToInput, lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
+				// An input net driven from inside is coerced to inout, with a
+				// warning; an input variable cannot be (LRM 23.3.3).
+				if kind == "continuous" && inputIsNet(sym) {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeAssignToInput, Severity: diag.Warning, Range: lhs.Pos(),
+						Message: fmt.Sprintf("input port %q is assigned inside its module, which makes it an inout (LRM 23.3.3)", sym.Name)})
+				} else {
+					c.errorf(diag.CodeAssignToInput, lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
+				}
 				continue
 			}
 		}
@@ -584,4 +594,43 @@ func describeDriver(kind string) string {
 		return "a continuous assignment"
 	}
 	return kind
+}
+
+// inputIsNet reports whether the input port sym is a net, which it is unless
+// declared a variable: with no port kind written, an input is of the default
+// net type whatever its data type (LRM 23.2.2.3).
+func inputIsNet(sym *Symbol) bool {
+	if v, ok := sym.Redeclared.(*ast.Variable); ok {
+		return netTypes[v.Type.Name]
+	}
+	return sym.Port != nil && !sym.Port.Var
+}
+
+// dynamicElement reports a nonblocking assignment to an element of a dynamic
+// array, queue or associative array (LRM 10.4.2).
+func (c *checker) dynamicElement(s *Scope, lhs ast.Expr) {
+	if s == nil {
+		return
+	}
+	for e := lhs; e != nil; {
+		switch x := e.(type) {
+		case *ast.Paren:
+			e = x.X
+		case *ast.MemberSelect:
+			e = x.X
+		case *ast.RangeSelect:
+			e = x.X
+		case *ast.Index:
+			if b, _ := c.m.Query(s, x.X); b != nil {
+				switch Resolve(b.Type()).(type) {
+				case *DynamicArray, *Queue, *AssocArray:
+					c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a nonblocking assignment cannot write an element of a dynamically sized array (LRM 10.4.2)")
+					return
+				}
+			}
+			e = x.X
+		default:
+			return
+		}
+	}
 }

@@ -161,8 +161,15 @@ func (p *parser) parseGenerateFor() ([]ast.Decl, bool) {
 	hdr.expectKind(token.KindSemi, "';'")
 	n.Cond = hdr.parseExpr()
 	hdr.expectKind(token.KindSemi, "';'")
-	if steps := hdr.parseAssignList(token.KindEOF); len(steps) > 0 {
+	steps := hdr.parseAssignList(token.KindEOF)
+	if len(steps) > 0 {
 		n.Step = steps[0]
+	}
+	switch {
+	case len(steps) != 1 || !stepsVariable(steps[0]):
+		hdr.errorf(hdr.peek(), "expected one assignment, ++ or -- as the loop step")
+	case hdr.pos < len(hdr.toks):
+		hdr.errorf(hdr.peek(), "unexpected %s after the loop step", describeTok(hdr.peek()))
 	}
 	p.suppressed = append(p.suppressed, hdr.allErrors()...)
 	n.Body = p.parseGenerateBranch()
@@ -289,4 +296,17 @@ func (p *parser) splitExprs(toks []preprocessor.Token) []ast.Expr {
 	}
 	flush(len(toks))
 	return out
+}
+
+// stepsVariable reports whether s changes something, as a loop step must (LRM
+// 27.4).
+func stepsVariable(s ast.Stmt) bool {
+	switch s := s.(type) {
+	case *ast.Assign:
+		return true
+	case *ast.ExprStmt:
+		_, ok := s.X.(*ast.IncDec)
+		return ok
+	}
+	return false
 }

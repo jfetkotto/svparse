@@ -90,6 +90,9 @@ type binder struct {
 	// building is set while this binder computes entries of the model's cache
 	// (see claim), and quiet keeps it from noting upward references.
 	building, quiet bool
+	// hierarchical, if set, is told that a name leading into another
+	// instance was bound (see Instance.UsedHierarchy).
+	hierarchical *bool
 }
 
 type convKey struct {
@@ -498,6 +501,12 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 	en.Base = typeInt
 	if n.BaseType.Name != "" || len(n.BaseType.PackedDims) > 0 {
 		en.Base = b.resolveType(&n.BaseType)
+		// An integer type (LRM 6.19). An enum would do for neither, and could
+		// be this one, named as its own base.
+		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
+			b.errorf(diag.CodeInvalidType, n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
+			en.Base = typeInt
+		}
 	}
 	w, signed, four := 32, true, false
 	if bits, ok := Bits(en.Base); ok {

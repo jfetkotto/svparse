@@ -96,6 +96,10 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 	p.closing = cls.Name
 	body, end, _ := p.parseBody("endclass")
 	cls.Body = body
+	if cls.IsInterfaceClass {
+		// It has no data of its own (LRM 8.26.2).
+		p.rejectItems(body, "a data member is not allowed in an interface class", func(d ast.Decl) bool { _, ok := d.(*ast.Variable); return ok })
+	}
 	cls.EndLine, cls.EndCharacter = end.Line, end.Character
 	return cls, true
 }

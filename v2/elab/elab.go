@@ -293,9 +293,11 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		if e.cancelled() {
 			break
 		}
+		e.refPorts(def)
 		d.Tops = append(d.Tops, e.instance(def, def.Name, nil, nil, nil, nil, nil, nil))
 	}
 	e.applyBinds(d)
+	e.setHierarchy(d)
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)
@@ -349,4 +351,23 @@ func (e *elaborator) reserve(at ast.Position) bool {
 		return false
 	}
 	return true
+}
+
+// refPorts reports a top-level module with a ref port: a ref port is the very
+// variable of the instantiating scope, and a top has none (LRM 23.3.3.3).
+func (e *elaborator) refPorts(def *sema.Definition) {
+	c, ok := def.Decl.(*ast.Container)
+	if !ok {
+		return
+	}
+	dir := ast.DirUnspecified
+	for i := range c.Ports {
+		p := &c.Ports[i]
+		if p.Direction != ast.DirUnspecified {
+			dir = p.Direction
+		}
+		if dir == ast.DirRef && !p.Explicit && p.Name != "" {
+			e.errorf(diag.CodeUnconnectedRefPort, p.Pos(), "top-level module %q has the ref port %q, which nothing can connect (LRM 23.3.3.3)", def.Name, p.Name)
+		}
+	}
 }

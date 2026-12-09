@@ -124,7 +124,31 @@ func Vector(b Base, signed bool, r Range) Type {
 	if !b.vector() || r.Size() > maxElems || r.Size() < 1 {
 		return Invalid
 	}
+	if r.Right == 0 && r.Left >= 0 && r.Left < len(vectors) {
+		return &vectors[r.Left][b-BaseBit][boolIndex(signed)]
+	}
 	return &Integral{Base: b, Signed: signed, HasRange: true, Range: r}
+}
+
+// vectors are the "[N:0]" types of up to 128 bits, made once: every operator
+// of an expression has a type, and allocating each was a large part of
+// elaborating a big design. A Type is never changed once made.
+var vectors = func() (v [128][3][2]Integral) {
+	for left := range v {
+		for i, base := range []Base{BaseBit, BaseLogic, BaseReg} {
+			for j, signed := range []bool{false, true} {
+				v[left][i][j] = Integral{Base: base, Signed: signed, HasRange: true, Range: Range{Left: left}}
+			}
+		}
+	}
+	return v
+}()
+
+func boolIndex(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Width is the number of bits.
@@ -533,22 +557,29 @@ func IsAggregate(t Type) bool {
 // Bits is the static size of t in bits, as $bits (LRM 20.6.2) reports it. It
 // fails for types with no static size: strings, classes, dynamic arrays,
 // queues, associative arrays, chandles, events, void.
-func Bits(t Type) (int, bool) {
+func Bits(t Type) (int, bool) { return bitsAt(t, 0) }
+
+// bitsAt is Bits at a depth of types within types: a type that contains itself,
+// which is an error, has no size.
+func bitsAt(t Type, depth int) (int, bool) {
+	if depth > maxDepth {
+		return 0, false
+	}
 	switch t := Resolve(t).(type) {
 	case *Integral:
 		return t.Width(), true
 	case *Real:
 		return t.Bits(), true
 	case *Enum:
-		return Bits(t.Base)
+		return bitsAt(t.Base, depth+1)
 	case *PackedArray:
-		return times(t.Range.Size(), t.Elem)
+		return times(t.Range.Size(), t.Elem, depth+1)
 	case *UnpackedArray:
-		return times(t.Range.Size(), t.Elem)
+		return times(t.Range.Size(), t.Elem, depth+1)
 	case *Struct:
 		total := 0
 		for _, m := range t.Members {
-			n, ok := Bits(m.Type)
+			n, ok := bitsAt(m.Type, depth+1)
 			if !ok {
 				return 0, false
 			}
@@ -561,7 +592,7 @@ func Bits(t Type) (int, bool) {
 	case *Union:
 		widest := 0
 		for _, m := range t.Members {
-			n, ok := Bits(m.Type)
+			n, ok := bitsAt(m.Type, depth+1)
 			if !ok {
 				return 0, false
 			}
@@ -572,8 +603,8 @@ func Bits(t Type) (int, bool) {
 	return 0, false
 }
 
-func times(n int, elem Type) (int, bool) {
-	b, ok := Bits(elem)
+func times(n int, elem Type, depth int) (int, bool) {
+	b, ok := bitsAt(elem, depth)
 	if !ok || n < 1 || b > maxElems/n {
 		return 0, false
 	}
@@ -772,8 +803,10 @@ func Assignment(dst, src Type) Compat {
 	}
 	switch {
 	case dst == String:
+		// A string literal converts by itself; any other integral value needs a
+		// cast (LRM 6.16). AssignmentOf has the literal.
 		if IsIntegral(src) {
-			return Assignable
+			return CastRequired
 		}
 	case dst == Chandle || dst == Event:
 		if src == Null {
@@ -861,4 +894,13 @@ func Castable(dst, src Type) bool {
 		}
 	}
 	return Assignment(dst, src) != Incompatible || bitStreamCast(dst, src)
+}
+
+// AssignmentOf is Assignment for the value of the expression e of type src: a
+// string literal is a string already (LRM 6.16).
+func AssignmentOf(dst Type, e ast.Expr, src Type) Compat {
+	if c := Assignment(dst, src); c != CastRequired || Resolve(dst) != String || !LiteralString(e) {
+		return c
+	}
+	return Assignable
 }

@@ -31,11 +31,11 @@ module m;
     property pp; a; endproperty
   endclocking
   global clocking g @(posedge clk); endclocking
-  clocking @(negedge clk); endclocking
+  clocking cb3 @(negedge clk); endclocking
 endmodule
 config cfg;
   localparam P = 1;
-  design lib.top other.cell;
+  design lib.top other.top2;
   default liblist lib1 lib2;
   instance top.u1 use lib.cell2;
   cell lib.c use x;
@@ -82,9 +82,9 @@ const miscDump = `(file "test.sv"
         (clocking-signal e)))
     (clocking g global
       (timing @(posedge clk)))
-    (clocking 
+    (clocking cb3
       (timing @(negedge clk))))
-  (config cfg design=[lib.top other.cell]
+  (config cfg design=[lib.top other.top2]
     (localparam P = 1)
     (rule default "liblist lib1 lib2")
     (rule instance "top.u1 use lib.cell2")

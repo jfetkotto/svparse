@@ -55,7 +55,7 @@ var exprGolden = []struct{ src, want string }{
 
 	// Unary, increment/decrement, assignment expressions, min:typ:max.
 	{"&a | ~^b", "(| (unary & a) (unary ~^ b))"},
-	{"- - a", "(unary - (unary - a))"},
+	{"-(-a)", "(unary - (paren (unary - a)))"},
 	{"a++ + --b", "(+ (post++ a) (pre-- b))"},
 	{"(a = b)", "(paren (assign = a b))"},
 	{"(a += b + 1)", "(paren (assign += a (+ b 1)))"},

@@ -11,8 +11,8 @@ import "math/big"
 // and by zeros otherwise; extending a signed value whose sign bit is x or z
 // extends that bit. Truncation keeps the low bits.
 func (v Value) resize(width int) Value {
-	if !v.Valid() {
-		return v
+	if !v.Valid() || width == v.width {
+		return v // values are never written once built
 	}
 	out := raw(width, v.signed)
 	if !out.Valid() {

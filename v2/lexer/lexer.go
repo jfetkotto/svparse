@@ -26,7 +26,7 @@ type Error struct {
 // exactly one token.KindEOF token, so a caller (a future parser, chiefly)
 // never needs a separate end-of-input check.
 func Lex(src string) ([]token.Token, []Error) {
-	l := &lexer{runes: []rune(src)}
+	l := newLexer(src)
 	l.run()
 	return l.toks, l.errs
 }
@@ -35,10 +35,20 @@ func Lex(src string) ([]token.Token, []Error) {
 // order. The tokens and errors are exactly what Lex returns for the same
 // source: keeping comments never changes the token stream.
 func LexWithComments(src string) ([]token.Token, []token.Comment, []Error) {
-	l := &lexer{runes: []rune(src), keepComments: true}
+	l := newLexer(src)
+	l.keepComments = true
 	l.run()
 	return l.toks, l.comments, l.errs
 }
+
+// newLexer makes room for the tokens of src at the outset, from the length of
+// a typical one with its space: growing the slice token by token copied it
+// several times over.
+func newLexer(src string) *lexer {
+	return &lexer{runes: []rune(src), toks: make([]token.Token, 0, len(src)/bytesPerToken+1)}
+}
+
+const bytesPerToken = 6
 
 type lexer struct {
 	runes []rune
@@ -68,6 +78,8 @@ type lexer struct {
 	// text is stringized rather than read as code: a lone "'" there is a
 	// tick, not a malformed number ("`"callback 'METHOD'`"" in UVM).
 	inMacroString bool
+	// macroTriple is set when that string was opened by `""".
+	macroTriple bool
 }
 
 func (l *lexer) run() {
