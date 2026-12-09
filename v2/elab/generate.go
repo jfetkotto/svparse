@@ -248,7 +248,9 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 	node := &Node{Kind: KindBlock, Name: bs.Name + suffix, Parent: n, Scope: bs, Decl: blk}
 	n.Children = append(n.Children, node)
 	if e.prevD != nil && n.old != nil {
-		node.old = e.oldChild(n.old, KindBlock, node.Name)
+		if node.old = e.oldChild(n.old, KindBlock, node.Name); node.old != nil {
+			e.matched = append(e.matched, node)
+		}
 	}
 	if loop != nil {
 		idx, _ := loop.val.Int64()

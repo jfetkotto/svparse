@@ -58,7 +58,9 @@ func sameOptions(a, b Options) bool {
 // startCache makes the cache this elaboration leaves, and finds the one it can
 // take findings from.
 func (e *elaborator) startCache() {
-	e.cache = &passCache{opts: e.opts}
+	kept := e.opts
+	kept.Previous = nil // or each design would keep the one before it
+	e.cache = &passCache{opts: kept}
 	if p := e.opts.Previous; p != nil && p.cache != nil && sameOptions(p.cache.opts, e.opts) && !e.opts.DisableSharing {
 		e.before = p.cache
 	}

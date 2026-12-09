@@ -48,7 +48,8 @@ type frame struct {
 	subs  []*frame
 	diags []diag.Diagnostic
 	all   map[string]defRef // refs of this and every frame below, once worked out
-	hasD  int8              // 1 if any frame below reported anything, -1 if none
+	defs  map[*sema.Definition]bool
+	hasD  int8 // 1 if any frame below reported anything, -1 if none
 }
 
 // note records that name was looked up and found def.
@@ -95,6 +96,12 @@ func (f *frame) flatten() map[string]defRef {
 	}
 	walk(f)
 	f.all = out
+	f.defs = make(map[*sema.Definition]bool, len(out))
+	for _, r := range out {
+		if r.def != nil {
+			f.defs[r.def] = true
+		}
+	}
 	return out
 }
 
@@ -197,12 +204,23 @@ func (e *elaborator) startReuse(binds bool) {
 	e.right = map[*frame]bool{}
 }
 
-func sameVars(a, b map[*sema.Symbol]sema.Const) bool {
-	if len(a) != len(b) {
-		return false
-	}
+// sameVars reports whether the genvars two nodes inherit that the instances
+// below can see are the same. A loop outside belongs to the definition around
+// it, which a name in another definition cannot refer to, so only the loops of
+// definitions in the frame count: an edit to a module gives its loops new
+// symbols, and the instances it makes would otherwise never be taken over.
+func sameVars(a, b map[*sema.Symbol]sema.Const, f *frame) bool {
+	f.flatten()
 	for k, v := range a {
+		if !f.defs[definitionOf(k.Scope)] {
+			continue
+		}
 		if w, ok := b[k]; !ok || !v.Identical(w) {
+			return false
+		}
+	}
+	for k := range b {
+		if _, ok := a[k]; !ok && f.defs[definitionOf(k.Scope)] {
 			return false
 		}
 	}
@@ -262,7 +280,7 @@ func (e *elaborator) tryTakeOver(n *Node, in *paramInputs, forwarded []defparam)
 	if ri == nil || old.Kind != KindInstance || old.Def != n.Def || old.sig != n.sig || old.Env == nil || n.Env == nil || isInterfaceInstance(old) {
 		return false
 	}
-	if !sameInputs(ri.inputs, inputsOf(in)) || !sameVars(old.Env.Vars, n.Env.Vars) {
+	if !sameInputs(ri.inputs, inputsOf(in)) || !sameVars(old.Env.Vars, n.Env.Vars, ri.frame) {
 		return false
 	}
 	var uses *ifaceUses
@@ -379,4 +397,21 @@ func refsExternal(ports []PortBinding, ext map[*Node]bool) bool {
 		}
 	}
 	return false
+}
+
+// release lets go of what building the design needed and the design does not.
+// Every node's environment holds the elaborator (it answers hierarchical
+// names), so whatever the elaborator holds lives as long as the design: the
+// templates it copied from, and, if this were not done, the whole of the earlier
+// design and the one before it.
+func (e *elaborator) release(d *Design) {
+	for _, n := range e.matched {
+		n.old = nil
+	}
+	e.matched = nil
+	e.templates, e.ifaceDefs = nil, nil
+	e.prevD, e.prevTop, e.used, e.oldIdx, e.right, e.pending, e.before = nil, nil, nil, nil, nil, nil, nil
+	e.opts.Previous = nil
+	e.fr = nil
+	e.captured, e.binds = nil, nil
 }
