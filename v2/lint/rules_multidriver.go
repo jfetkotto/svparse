@@ -82,29 +82,144 @@ func checkMultipleDrivers(c *Context) {
 	for _, key := range order {
 		// One statement may write through many generate iterations, so it is the
 		// statements that are paired, not their writes.
-		groups := byStatement(drivers[key])
-		for i := range groups {
-			if c.Cancelled() {
-				return
+		for _, o := range overlappingStatements(c, byStatement(drivers[key])) {
+			late, early := o.late, o.early
+			if seen[pair{early.at, late.at}] {
+				continue
 			}
-			for j := i + 1; j < len(groups); j++ {
-				a, b := groups[i][0], groups[j][0]
+			seen[pair{early.at, late.at}] = true
+			c.ReportRelated(late.at, []diag.Related{{Range: early.at, Message: "the other driver"}},
+				"bits of %q are driven by %s and by %s", key.sym.Name, describe(early.kind), describe(late.kind))
+		}
+		if c.Cancelled() {
+			return
+		}
+	}
+}
+
+// overlap is a statement and the earliest earlier statement whose writes
+// overlap its own.
+type overlap struct{ late, early driver }
+
+// overlappingStatements finds the statements of one variable that overlap an
+// earlier one, in order of position. Two statements overlap when they are in
+// different processes, one of them is strong, and some write of one can name
+// the same bits as some write of the other (LRM 6.5, 9.2.2). Pairing each
+// statement with every other was quadratic in their number, which a register
+// map written bit by bit reaches. Statements that cannot overlap are told apart
+// first (see clusters), and each statement is reported once, against the
+// earliest one it overlaps, so a write that breaks the rule is still reported.
+func overlappingStatements(c *Context, groups [][]driver) []overlap {
+	var out []overlap
+	for _, cluster := range clusters(groups, allOf(len(groups)), 0) {
+		slices.SortFunc(cluster, func(x, y int) int {
+			a, b := groups[x][0].at, groups[y][0].at
+			switch {
+			case before(a, b):
+				return -1
+			case before(b, a):
+				return 1
+			}
+			return cmp.Compare(x, y)
+		})
+		for j := 1; j < len(cluster) && !c.Cancelled(); j++ {
+			for i := 0; i < j; i++ {
+				a, b := groups[cluster[i]][0], groups[cluster[j]][0]
 				if a.proc == b.proc || !(a.strong || b.strong) {
 					continue
 				}
-				late, early := b, a
-				if !before(a.at, b.at) {
-					late, early = a, b
+				if meet(c, groups[cluster[i]], groups[cluster[j]], 0) {
+					out = append(out, overlap{late: b, early: a})
+					break
 				}
-				if seen[pair{early.at, late.at}] || !meet(c, groups[i], groups[j], 0) {
-					continue
-				}
-				seen[pair{early.at, late.at}] = true
-				c.ReportRelated(late.at, []diag.Related{{Range: early.at, Message: "the other driver"}},
-					"bits of %q are driven by %s and by %s", key.sym.Name, describe(early.kind), describe(late.kind))
 			}
 		}
 	}
+	return out
+}
+
+func allOf(n int) []int {
+	all := make([]int, n)
+	for i := range all {
+		all[i] = i
+	}
+	return all
+}
+
+// clusters splits statements (indexes into groups) into sets such that two
+// statements whose writes overlap are always in the same set; it never needs
+// to be exact, only never to separate statements that overlap. Statements are
+// joined when they write the same struct member or bit ranges that touch at
+// depth, and each set is split again at the next level. A write that stops
+// above depth covers everything below it, so the set is kept whole. Sets of
+// one statement are dropped: they overlap nothing.
+func clusters(groups [][]driver, members []int, depth int) [][]int {
+	if len(members) < 2 {
+		return nil
+	}
+	parent := make([]int, len(members))
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(int) int
+	find = func(x int) int {
+		for parent[x] != x {
+			parent[x] = parent[parent[x]]
+			x = parent[x]
+		}
+		return x
+	}
+	union := func(x, y int) { parent[find(x)] = find(y) }
+	type span struct {
+		lo, hi int64
+		m      int
+	}
+	var spans []span
+	field := map[string]int{}
+	for m, g := range members {
+		for _, d := range groups[g] {
+			if len(d.region) <= depth {
+				return [][]int{members}
+			}
+			l := d.region[depth]
+			if l.field != "" {
+				if first, ok := field[l.field]; ok {
+					union(first, m)
+				} else {
+					field[l.field] = m
+				}
+				continue
+			}
+			// A reversed range is taken as its span: sets may only be too big.
+			spans = append(spans, span{min(l.lo, l.hi), max(l.lo, l.hi), m})
+		}
+	}
+	slices.SortFunc(spans, func(x, y span) int { return cmp.Compare(x.lo, y.lo) })
+	// Spans that touch form a run; a statement with a span in a run joins it.
+	for i, top := 1, int64(0); i <= len(spans); i++ {
+		if i == 1 {
+			top = spans[0].hi
+		}
+		if i == len(spans) {
+			break
+		}
+		if spans[i].lo <= top {
+			union(spans[i-1].m, spans[i].m)
+			top = max(top, spans[i].hi)
+		} else {
+			top = spans[i].hi
+		}
+	}
+	sets := map[int][]int{}
+	for m, g := range members {
+		r := find(m)
+		sets[r] = append(sets[r], g)
+	}
+	var out [][]int
+	for _, set := range sets {
+		out = append(out, clusters(groups, set, depth+1)...)
+	}
+	return out
 }
 
 // byStatement groups the writes of a variable by the assignment target that
