@@ -109,10 +109,23 @@ func TestIncrementalModelMatchesScratch(t *testing.T) {
 		{"define a module twice", func(m map[string]string) { m["dup.sv"] = "module b; endmodule\n" }, true},
 		{"edit a package", func(m map[string]string) { m["pkg.sv"] = strings.Replace(pkgSrc, "N = 4", "N = 8", 1) }, false},
 		{"add a package", func(m map[string]string) { m["pkg2.sv"] = "package q; parameter int M = 1; endpackage\n" }, false},
-		{"unit-level declaration", func(m map[string]string) { m["u.sv"] = "typedef logic [3:0] nib_t;\nmodule u; nib_t x; endmodule\n" }, false},
+		{"unit-level declaration", func(m map[string]string) { m["u.sv"] = "typedef logic [3:0] nib_t;\nmodule u; nib_t x; endmodule\n" }, true},
 		{"edit a module that sits with a typedef", func(m map[string]string) {
 			m["u.sv"] = "typedef logic [3:0] nib_t;\nmodule u; nib_t x; logic y; endmodule\n"
+		}, true},
+		{"change the typedef a module uses", func(m map[string]string) {
+			m["u.sv"] = "typedef logic [5:0] nib_t;\nparameter int UP = 2;\nmodule u; nib_t x; logic [UP:0] y; endmodule\n"
+		}, true},
+		{"a unit-level class and function", func(m map[string]string) {
+			m["u.sv"] = "class cc; int z; endclass\nfunction automatic int ff(int a); return a; endfunction\nmodule u; cc o; int q = ff(1); endmodule\n"
+		}, true},
+		{"add an extern module", func(m map[string]string) {
+			m["x.sv"] = "extern module xx(input logic a);\nmodule xx(input logic a); endmodule\n"
 		}, false},
+		{"add a checker", func(m map[string]string) { m["k.sv"] = "checker ck; endchecker\n" }, false},
+		{"add a bind", func(m map[string]string) { m["bd.sv"] = "bind a b zzz();\n" }, false},
+		{"add a configuration", func(m map[string]string) { m["cf.sv"] = "config cfg; design top; endconfig\n" }, false},
+		{"edit a module again", func(m map[string]string) { m["b.sv"] = strings.Replace(bSrc, "4'd1", "4'd7", 1) }, true},
 	}
 	srcs := map[string]string{}
 	for k, v := range base {

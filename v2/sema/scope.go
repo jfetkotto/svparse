@@ -161,7 +161,7 @@ func (s *Scope) model() *Model { return s.ref.p.Load() }
 // up through the newest, so that it sees the packages and the compilation the
 // newest has. Nothing a scope is looked up through differs between the models
 // of a line, because a model reuses scopes only when no file that declares
-// anything but modules, interfaces and programs has changed.
+// anything another file can see besides its design elements has changed.
 type modelRef struct{ p atomic.Pointer[Model] }
 
 // Symbols returns the scope's own symbols in declaration order.
@@ -294,8 +294,8 @@ func (m *Model) Diagnostics() []diag.Diagnostic {
 
 // reusableModel is the model before this one and the paths of the files that
 // are not what that model was built from, if what it built can be kept: no
-// file that changed, appeared or went away declares anything but modules,
-// interfaces and programs. A file is what it was if it is the same tree.
+// file that changed, appeared or went away declares anything another file can
+// see besides its design elements (see localOnly). A file is what it was if it is the same tree.
 func (c *Compilation) reusableModel() (*Model, map[string]bool) {
 	prev := c.prev
 	if prev == nil || prev.model == nil || c.opts.SingleUnit || prev.opts.SingleUnit {
@@ -313,13 +313,13 @@ func (c *Compilation) reusableModel() (*Model, map[string]bool) {
 			continue
 		}
 		changed[f.Path] = true
-		if !defOnly(f) || o != nil && !defOnly(o) {
+		if !localOnly(f) || o != nil && !localOnly(o) {
 			return nil, nil
 		}
 	}
 	for path, o := range old {
 		changed[path] = true // gone
-		if !defOnly(o) {
+		if !localOnly(o) {
 			return nil, nil
 		}
 	}

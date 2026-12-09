@@ -110,10 +110,10 @@ func NewCompilation(opts Options) *Compilation { return &Compilation{opts: opts}
 // about the rest of the design, and elaboration can keep the instances built
 // from it (see elab.Options.Previous).
 //
-// Anything else that changed (a package, a class, a declaration outside a
-// design element, a bind, an extern, a configuration) makes it start again, as
-// it does with a different Options.SingleUnit: what such a file declares is read
-// from anywhere, so nothing built before can be told to still be right. Reuse
+// Anything else that changed (a package, a bind, an extern module, a checker, a
+// configuration; see localOnly) makes it start again, as it does with
+// Options.SingleUnit: what such a file declares is read from anywhere, so
+// nothing built before can be told to still be right. Reuse
 // is decided by the *ast.File of each path, so a file must be re-added as the
 // same tree when it has not changed. prev must not be changed after this call;
 // it may still be read.
@@ -125,12 +125,19 @@ func NewCompilationFrom(prev *Compilation, opts Options) *Compilation {
 	return c
 }
 
-// defOnly reports whether a file declares nothing but modules, interfaces and
-// programs. What such a file adds to the rest of the design is the names of
-// those, and nothing else is looked up in it from outside.
-func defOnly(f *ast.File) bool {
+// localOnly reports whether a file declares nothing that another file can see
+// besides the names of its modules, interfaces and programs. What it declares
+// outside them (parameters, types, classes, subroutines, imports) is in the
+// $unit scope of the file, which is its own unless Options.SingleUnit says
+// otherwise (LRM 3.12.1), so editing it cannot change what any other file
+// means. A package, an extern module, a checker, a bind or a configuration can
+// be read from anywhere, and so can anything this does not know.
+func localOnly(f *ast.File) bool {
 	for _, d := range f.Decls {
-		if _, ok := d.(*ast.Container); !ok {
+		switch d.(type) {
+		case *ast.Container, *ast.Parameter, *ast.Typedef, *ast.Class, *ast.Function, *ast.Task,
+			*ast.Variable, *ast.Nettype, *ast.Covergroup, *ast.Let, *ast.PropertyDecl, *ast.SequenceDecl, *ast.Import:
+		default:
 			return false
 		}
 	}
