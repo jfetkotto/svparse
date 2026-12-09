@@ -36,6 +36,11 @@ func (e *elaborator) checkPartSelects(d *Design) {
 		if key != "" && analysed[key] {
 			return true
 		}
+		if e.replay(passPartSelects, key) {
+			analysed[key] = true
+			return true
+		}
+		e.capture()
 		inst := e.model.NewInstance(n.Env)
 		for _, decl := range body {
 			ast.Inspect(decl, func(x ast.Node) bool {
@@ -58,7 +63,9 @@ func (e *elaborator) checkPartSelects(d *Design) {
 		}
 		if key != "" && !inst.UsedHierarchy() {
 			analysed[key] = true
+			e.store(passPartSelects, key, n)
 		}
+		e.capturing = false
 		return true
 	})
 }
