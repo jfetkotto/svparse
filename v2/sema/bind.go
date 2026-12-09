@@ -743,7 +743,11 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			// The members of the built-in std classes are not modelled.
 			return &BMember{exprInfo{Invalid, e}, x, name, nil}
 		}
-		b.errorf(diag.CodeUndeclared, e.Pos(), "class %s has no member %q", t.Name, name)
+		// A base that cannot be found, in a library that is not part of the
+		// compilation, may well have the member.
+		if cs := b.scopeOfClass(t); cs == nil || !b.m.hasOpenBase(cs) {
+			b.errorf(diag.CodeUndeclared, e.Pos(), "class %s has no member %q", t.Name, name)
+		}
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	case *VirtualInterface:
 		if def, ok := b.m.comp.Lookup(t.Interface); ok {

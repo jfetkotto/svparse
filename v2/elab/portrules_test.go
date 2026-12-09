@@ -29,3 +29,14 @@ func TestOnlyMembersOfTheType(t *testing.T) {
   end
 endmodule`, Options{CheckAssignments: true})
 }
+
+// A class with a base that is not in the compilation may have any member, and
+// may derive from anything.
+func TestUnknownBaseClass(t *testing.T) {
+	mustElab(t, `module m;
+  class b; int s; endclass
+  class c extends uvm_object; endclass
+  c o; b h; int n;
+  initial begin n = o.s + o.nosuch; h = o; end
+endmodule`, Options{CheckAssignments: true})
+}

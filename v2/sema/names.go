@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -281,7 +282,7 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if s == nil || t.Name == "" || t.Inline != nil {
 		return
 	}
-	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t.Name) {
+	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
 			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
 		return
@@ -434,6 +435,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		// Its names are resolved where the module that takes them is.
 		return nil
 	case *ast.Class:
+		w.c.baseIsClass(w.scope, n)
 		// A class whose base cannot be found (a type parameter, a class in a
 		// library that is not part of the compilation) inherits members this
 		// check cannot see: say nothing about names inside it.
@@ -858,14 +860,39 @@ var scopeTasks = map[string]bool{
 }
 
 // notAType reports whether sym, found by the name written as a type, is a value.
-// "T T;" is not that: the name there is what it was before the declaration.
-func notAType(sym *Symbol, name string) bool {
+// One declared only afterwards, or by this very declaration ("T T;"), is not
+// what the name meant there.
+func notAType(sym *Symbol, t *ast.Type) bool {
+	if at := sym.Decl.Pos(); at.File == t.Position.File && before(t.Position, at) {
+		return false
+	}
 	switch sym.Kind {
 	case SymEnumMember, SymGenvar:
 		return true
 	case SymVariable, SymNet:
 		v, ok := sym.Decl.(*ast.Variable)
-		return ok && v.Type.Name != name
+		return ok && v.Type.Name != t.Name
 	}
 	return false
+}
+
+// baseIsClass reports a class that extends the name of a design element, or of
+// a value (LRM 8.13). A name that nothing declares is let be: see hasOpenBase.
+func (c *nameChecker) baseIsClass(s *Scope, cl *ast.Class) {
+	if s == nil || c.suppress > 0 || cl.Extends == "" || strings.ContainsAny(cl.Extends, ":.#") {
+		return
+	}
+	what := ""
+	if sym := s.Lookup(cl.Extends).Symbol; sym != nil {
+		switch sym.Kind {
+		case SymVariable, SymNet, SymEnumMember, SymGenvar, SymParameter:
+			what = sym.Kind.String()
+		}
+	} else if def, ok := c.m.comp.Lookup(cl.Extends); ok && def.Kind == DefModule {
+		what = "module"
+	}
+	if what != "" {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: cl.Pos(),
+			Message: fmt.Sprintf("class %q extends %q, which is a %s, not a class (LRM 8.13)", cl.Name, cl.Extends, what)})
+	}
 }

@@ -196,6 +196,9 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	}
 	switch sema.Assignment(l.Type(), r.Type()) {
 	case sema.Incompatible:
+		if c.inst.OpenBase(r.Type()) {
+			return // it may derive from the target by way of what is missing
+		}
 		c.e.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
 	case sema.CastRequired:
 		c.e.errorf(diag.CodeCastRequired, rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
