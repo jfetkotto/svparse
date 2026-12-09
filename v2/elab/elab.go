@@ -47,6 +47,14 @@ type Options struct {
 	// binds both sides of each of them, which on a large design adds about a
 	// quarter to the time and memory of elaboration.
 	CheckAssignments bool
+	// DisableSharing builds every instance from scratch. By default the body of
+	// an instance is built once for each distinct definition and set of
+	// parameter values and copied to the other instances with the same (see
+	// share.go); the result is the same design, built faster, and the tests
+	// require the two to be identical on the whole corpus and on real designs.
+	// The switch is there to compare the two ways when changing elaboration, and
+	// as a way out for a consumer that suspects a difference.
+	DisableSharing bool
 }
 
 // NodeKind says what a Node is.
@@ -130,6 +138,10 @@ type Node struct {
 	Decl ast.Node
 
 	defparams []defparam
+	// sig is signature(n), worked out once, for an instance.
+	sig string
+	// delta is what a generate block adds to the genvars it inherits.
+	delta []loopVar
 	// connScope is where the instance's connections are written, and declared
 	// the environments worked out for interface instances the node declares
 	// before they are made (see interfaceLookup).
@@ -219,6 +231,8 @@ type Design struct {
 	Tops []*Node
 	// Count is the number of nodes (instances and generate blocks).
 	Count int
+
+	shared int // instances whose body was copied, for the tests
 }
 
 // Find returns the node at a path starting with a top's name, such as
@@ -250,6 +264,16 @@ type elaborator struct {
 	stop  bool
 	// looking counts the look-aheads running, one inside another.
 	looking int
+	// events counts what makes a subtree depend on where it sits (recursion,
+	// the depth and instance limits, a stop); a body built while it changed
+	// is not kept for reuse. templates holds the bodies that are (see share.go).
+	events    int
+	templates map[templateKey][]*template
+	// noShare is the definitions found to have an interface port, whose bodies
+	// are never shared (see share.go).
+	noShare map[*sema.Definition]bool
+	// shared counts the instances whose body was copied (for the tests).
+	shared int
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -305,6 +329,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.checkUpward(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
+	d.shared = e.shared
 	return d, e.set.Sorted()
 }
 
@@ -314,6 +339,7 @@ func (e *elaborator) cancelled() bool {
 	}
 	if e.ctx != nil && e.ctx.Err() != nil {
 		e.stop = true
+		e.events++
 	}
 	return e.stop
 }
@@ -344,6 +370,7 @@ func (e *elaborator) newEnv(params map[*sema.Symbol]sema.Const, vars map[*sema.S
 func (e *elaborator) reserve(at ast.Position) bool {
 	e.count++
 	if e.count > e.opts.MaxInstances {
+		e.events++
 		if !e.stop {
 			e.errorf(diag.CodeInstanceLimit, at, "the design has more than %d instances and generate blocks", e.opts.MaxInstances)
 		}

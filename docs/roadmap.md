@@ -522,41 +522,37 @@ tree exact for schematic consumers: sharing is internal storage only, and each
 step is proven by elaborating the whole corpus the old way and the new way and
 requiring identical `svparse elab` output and diagnostics.
 
-- [ ] `perf/elab-specialization-sharing`: elaborate each distinct (definition,
-      resolved parameters, type parameters) once and build the tree from it.
-      Decided: full templates, with the old path kept behind
-      `Options.DisableSharing` only until the differential test
-      (`elab/dump_test.go`: `dumpDesign` over the sv-tests corpus, the grammar
-      samples, generated hierarchies and the real designs) shows identical
-      dumps, then removed. Target: blackparrot `check` under 0.7 s and 600 MB.
-      Findings that shape it (from reading `elab/instance.go`, `generate.go`):
-      - A template is what `instance` builds below the root, for a root with no
-        forwarded defparams; the root's own name, parent, decl, connections and
-        outer genvars belong to the site and are never shared.
-      - Keys need exact equality. `Const.Hash` and `Fingerprint` are 64-bit and
-        depth-limited, fine for lint (a collision skips an analysis) but a
-        collision here would silently share the wrong tree. Add exact
-        `Const`/`Type` equality, and treat a value deeper than the hash limit as
-        unkeyable (exact path).
-      - `Env` cannot be shared: evaluation writes `Env.Vars` (array-method
-        iterators) and keeps per-env caches. Clones get their own `Env` that
-        shares only the immutable `Params`/`Types` maps and rebuilds `Vars`
-        (outer genvars of the site plus the template's own loop variables) and
-        the `Interface` closure (`interfaceLookup` captures its node).
-      - `PortBinding.Interface` and `Elements` point at nodes: remap those
-        inside the template, and refuse to template a subtree that points
-        outside it (definitions with interface ports connected from above).
-      - Context-dependent events (recursive instantiation, depth limit, instance
-        limit) make a subtree depend on its ancestors: on any of them, throw the
-        shared result away and elaborate that design on the exact path.
-      - `applyBinds`, `checkPartSelects`, `checkAssignments` and `checkUpward`
-        run over the materialised tree; give clones their template's cached
-        `SpecializationKey` so they stay O(1) per node.
+- [x] `perf/elab-specialization-sharing`: the body of an instance is built once
+      for each distinct (definition, parameter values, type parameters) and
+      copied to the other instances with the same (`elab/share.go`). blackparrot
+      `check` went from 2.26 s to 0.98 s (elaboration 2.03 s to 0.76 s, 1.6 GB
+      to 0.92 GB), 7.7x slower than slang to 3.3x. The design is the same:
+      `elab.Dump` (every field of every node, ports, environments, diagnostics)
+      is identical with and without sharing on the whole corpus, on 400 random
+      hierarchies (some under tight depth and instance limits), on 24 hand-written
+      feature cases and on blackparrot, cva6 and demosoc (361 MB of dump for
+      blackparrot); `svparse check`, `lint` and `elab` output is byte-identical
+      on all three. Not shared, and built as before: an instance given a defparam
+      from above, any definition with an interface port, an interface instance or
+      anything that points at another node, and any body whose build met
+      recursion, the depth limit, the instance limit or a stop. A copy is also
+      refused when it would meet a limit or an ancestor is the same instance as
+      one below. Keys are exact (`sema.Const.Identical`; types by text and
+      fingerprint). `Options.DisableSharing` stays as the way to compare.
+      Little gain where definitions are instantiated once with distinct values
+      (cva6: 29 of 146 bodies reused; demosoc: 912 definitions have interface
+      ports): that cost is per distinct specialization (next item).
 - [ ] `perf/elab-incremental`: keep the specializations across edits, keyed by
       content fingerprints and invalidated conservatively, so sigils
       re-elaborates only what an edit changed (`elab.Options.Previous`).
 - [ ] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
-      `evalParams`, bound literals and binaries).
+      `evalParams`, bound literals and binaries; a node copy is about 720 bytes,
+      the Node and Env structs are most of it). cva6 (0.2 s for 8,557 nodes) and
+      demosoc (1.1 s for 69k nodes, 15k distinct bodies) are bound by this.
+- [ ] Share the body of an instance with interface ports: remap the
+      `PortBinding.Interface` pointers inside a copy and key on the interface
+      instances' parameters (demosoc's 912 peripheral definitions, AXI/APB
+      designs in general).
 - [ ] `perf/preprocessor-include-cache`: do not process the same header's
       `define`s again for every file (60% of allocated bytes).
 - [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel

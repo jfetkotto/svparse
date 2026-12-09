@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,6 +61,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		depth++
 	}
 	if depth >= e.opts.MaxDepth {
+		e.events++
 		e.errorf(diag.CodeInstantiationDepth, at, "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, n.Path())
 		return n
 	}
@@ -75,19 +77,51 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 			n.defparams = append(n.defparams, dp)
 		}
 	}
-	e.resolveParams(n, scope, overrides)
+	// What the instance's parameters are given from outside. Everything the body
+	// builds below follows from it and the definition (see share.go), so an
+	// instance given the same has the same body.
+	in := e.paramInputs(n, scope, overrides)
+	startEvents := e.events
+	var tmpl *template
+	if len(forwarded) == 0 {
+		tmpl = e.templateFor(def, in, n, depth)
+	}
+	if tmpl != nil {
+		e.useTemplate(n, tmpl)
+	} else {
+		e.finishParams(n, scope, in)
+	}
 
 	if e.recursive(n) {
+		e.events++
 		e.errorf(diag.CodeRecursiveInstantiation, at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
 		return n
 	}
 	if connect != nil {
 		connect(n) // before the body, so interface ports are known to the children
 	}
+	if tmpl != nil {
+		if hasInterfacePort(n) {
+			// Not reached for a definition that was kept as a template, whose
+			// ports are the same every time; do it the long way if it is.
+			e.noShare[def] = true
+			e.dropTemplate(tmpl)
+			n.Env.Types = maps.Clone(n.Env.Types)
+			n.Params = nil
+			e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
+			n.sig = signature(n)
+		} else {
+			e.cloneBelow(n, tmpl)
+			return n
+		}
+	}
 	if cont, ok := def.Decl.(*ast.Container); ok {
 		e.collectDefparams(n, scope, cont.Body)
 		e.implicitNets(n, scope, cont.Body)
 		e.items(n, scope, cont.Body)
+	}
+	if len(forwarded) == 0 {
+		e.keepTemplate(n, in, startEvents)
 	}
 	return n
 }
@@ -114,9 +148,8 @@ func signature(n *Node) string {
 // recursive reports whether an ancestor is an instance of the same definition
 // with the same parameter values: instantiating it again would never end.
 func (e *elaborator) recursive(n *Node) bool {
-	sig := signature(n)
 	for p := n.Parent; p != nil; p = p.Parent {
-		if p.Kind == KindInstance && p.Def == n.Def && signature(p) == sig {
+		if p.Kind == KindInstance && p.Def == n.Def && p.sig == n.sig {
 			return true
 		}
 	}
@@ -166,11 +199,20 @@ func overridable(scope *sema.Scope) []string {
 	return out
 }
 
-// resolveParams evaluates every parameter of n and records it in n.Params. The
-// overrides are evaluated where they were written, then all go into the node's
-// environment before any default is computed, so a default that depends on an
-// overridden parameter sees the override.
-func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[string]override) {
+// paramInputs is what an instance is given for its parameters, worked out where
+// the instantiation is written, before any default is computed.
+type paramInputs struct {
+	syms          []*sema.Symbol
+	params        map[*sema.Symbol]sema.Const // overrides that evaluated, converted to the parameter's type
+	typeOverrides map[*sema.Symbol]sema.Type  // overriding types, and the types of untyped parameters' overrides
+	valueTypes    map[*sema.Symbol]sema.Type  // typeOverrides of value parameters
+	overridden    map[*sema.Symbol]bool       // parameters an override was written for
+}
+
+// paramInputs evaluates the overrides of an instance, where they were written,
+// and reports what is wrong with them. The defaults are not evaluated yet, so
+// that an instance whose inputs match one already elaborated need not.
+func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[string]override) *paramInputs {
 	params := map[*sema.Symbol]sema.Const{}
 	typeOverrides := map[*sema.Symbol]sema.Type{}
 	bySym := map[string]*sema.Symbol{}
@@ -239,12 +281,26 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 			valueTypes[sym] = t
 		}
 	}
-	n.Env = e.newEnv(params, nil, valueTypes)
+	return &paramInputs{syms: syms, params: params, typeOverrides: typeOverrides, valueTypes: valueTypes, overridden: overridden}
+}
+
+// resolveParams evaluates the overrides and then every parameter of n.
+func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[string]override) {
+	e.finishParams(n, scope, e.paramInputs(n, scope, overrides))
+}
+
+// finishParams gives n its environment and evaluates every parameter of n,
+// recording it in n.Params. The overrides are in the environment before any
+// default is computed, so a default that depends on an overridden parameter sees
+// the override.
+func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
+	n.Env = e.newEnv(in.params, nil, in.valueTypes)
 	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
 		n.Env.Vars = copyVars(n.Parent.Env)
 	}
-	e.evalParams(n, scope, syms, overridden, typeOverrides)
+	e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
+	n.sig = signature(n)
 }
 
 func copyVars(env *sema.Env) map[*sema.Symbol]sema.Const {

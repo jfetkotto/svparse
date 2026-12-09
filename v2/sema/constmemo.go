@@ -60,6 +60,12 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 	return h
 }
 
+// Identical reports whether c and o are the same value, bit for bit: the same
+// kind, the same width, signedness and every 0, 1, x and z of an integer, the
+// same elements of an aggregate. It is exact where Hash is not, and says false
+// for a value nested deeper than Hash looks, so "true" can be relied on.
+func (c Const) Identical(o Const) bool { return sameConst(c, o, 0) }
+
 // sameConst reports whether a and b are the same value, bit for bit. Two
 // aggregates sharing their element slice are the same without a walk.
 func sameConst(a, b Const, depth int) bool {

@@ -256,6 +256,7 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 		depth++
 	}
 	if depth >= e.opts.MaxDepth {
+		e.events++
 		e.errorf(diag.CodeInstantiationDepth, blk.Pos(), "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, node.Path())
 		return
 	}
