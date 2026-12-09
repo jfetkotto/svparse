@@ -496,12 +496,14 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.ExprStmt:
 		w.c.valueAsStatement(w.scope, n)
 	case *ast.Arg:
+		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.typeName(w.scope, &n.Type)
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
 		w.c.repeatedNames(n)
 		return w
 	case *ast.Enum:
+		w.c.constantDims(w.scope, n.BaseType.PackedDims)
 		w.c.typeName(w.scope, &n.BaseType)
 		return w
 	case *ast.Typedef:
@@ -1075,6 +1077,16 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		cw := &nameWalker{c: c, scope: s}
 		for _, it := range call.Constraints.Items {
 			ast.Walk(cw, it)
+			// "local::x" is x of the scope of the call (LRM 18.7.1).
+			ast.Inspect(it, func(y ast.Node) bool {
+				if sn, ok := y.(*ast.ScopedName); ok && c.suppress == 0 {
+					if path, isPath := scopedPath(sn); isPath && len(path) == 2 && path[0] == "local" && s.Lookup(path[1]).Symbol == nil && !c.isImplicit(s, path[1]) {
+						c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: sn.Pos(),
+							Message: fmt.Sprintf("%q is not declared", path[1])})
+					}
+				}
+				return true
+			})
 		}
 		if open {
 			c.suppress--

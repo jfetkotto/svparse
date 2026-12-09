@@ -1171,6 +1171,16 @@ func concatType(elems []BoundExpr) Type {
 
 func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
 	elems, _ := b.bindList(e.Elems)
+	for i, el := range elems {
+		// A real, a handle or null is no operand of a concatenation (LRM 11.4.12).
+		switch t := Resolve(el.Type()); {
+		case IsInvalid(t) || isTypeParam(t):
+		case IsReal(t) || t == Null || t == Chandle || t == Event || isClass(t):
+			if _, isType := el.(*BTypeRef); !isType && i < len(e.Elems) {
+				b.errorf(diag.CodeIncompatibleTypes, e.Elems[i].Pos(), "%s is no operand of a concatenation (LRM 11.4.12)", el.Type())
+			}
+		}
+	}
 	return &BConcat{exprInfo{concatType(elems), e}, elems}
 }
 
@@ -1641,3 +1651,5 @@ func LiteralString(e ast.Expr) bool {
 	}
 	return false
 }
+
+func isClass(t Type) bool { _, ok := t.(*Class); return ok }

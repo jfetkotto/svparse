@@ -206,8 +206,16 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	}
 	l, ds := c.inst.Bind(s, lhs)
 	if tg, ok := unparen(rhs).(*ast.Tagged); ok && len(ds) == 0 {
-		if u, ok := sema.Resolve(l.Type()).(*sema.Union); ok && u.Tagged && !hasMember(u, tg.Member) {
-			c.e.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
+		if u, ok := sema.Resolve(l.Type()).(*sema.Union); ok && u.Tagged {
+			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return m.Name == tg.Member })
+			switch {
+			case i < 0:
+				c.e.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
+			case u.Members[i].Type == sema.Void && tg.X != nil:
+				c.e.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s is void and takes no value", tg.Member, u)
+			case u.Members[i].Type != sema.Void && tg.X == nil:
+				c.e.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s needs a value", tg.Member, u)
+			}
 		}
 	}
 	if len(ds) != 0 || sema.IsInvalid(l.Type()) || !typedByItself(rhs, l.Type()) {
