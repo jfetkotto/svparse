@@ -1183,6 +1183,9 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		before := body.pos
 		switch tok := body.peek(); {
 		case tok.Kind == token.KindKeyword && isTFPortDirection(tok.Text):
+			if len(stmts) > 0 {
+				body.errorf(tok, "declarations come before the statements of a body")
+			}
 			ports, _ := body.parsePortDecl()
 			for _, d := range ports {
 				pd := d.(*ast.PortDecl)

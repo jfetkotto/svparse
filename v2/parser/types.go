@@ -218,6 +218,11 @@ func (p *parser) parseTypeBase() ast.Type {
 	t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 
 	nameTok := p.peek()
+	if (t.Signed || t.Unsigned) && nameTok.Kind == token.KindIdent && p.peekAt(1).Kind != token.KindColonColon {
+		// Only an integer type has a signing (LRM 6.11.3). If this name turns
+		// out to be the declared one, the whole attempt is rewound.
+		p.errorf(nameTok, "signed/unsigned cannot qualify the user-defined type %q", nameTok.Text)
+	}
 	if isTypeNameToken(nameTok) || nameTok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
 		// Any keyword is taken as the name, so that what follows is read as
 		// it would be; one that closes a block can never be a type.
