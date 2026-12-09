@@ -960,6 +960,15 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	if x == nil || y == nil {
 		return bad(e)
 	}
+	// Compared with a string, a string literal is one too (LRM 6.16).
+	if relOps[e.Op] {
+		switch {
+		case Resolve(x.Type()) == String && literalString(e.Y):
+			y = &BCast{exprInfo{String, e.Y}, CastType, y}
+		case Resolve(y.Type()) == String && literalString(e.X):
+			x = &BCast{exprInfo{String, e.X}, CastType, x}
+		}
+	}
 	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid}
 	xt, yt := x.Type(), y.Type()
 	switch {
@@ -1587,4 +1596,23 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	}
 	n.typ = t
 	return n
+}
+
+// literalString reports whether e is a string literal, or only parentheses and
+// concatenations of them.
+func literalString(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Literal:
+		return x.Kind == ast.LitString
+	case *ast.Paren:
+		return literalString(x.X)
+	case *ast.Concat:
+		for _, el := range x.Elems {
+			if !literalString(el) {
+				return false
+			}
+		}
+		return len(x.Elems) > 0
+	}
+	return false
 }
