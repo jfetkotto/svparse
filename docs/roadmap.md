@@ -524,9 +524,34 @@ requiring identical `svparse elab` output and diagnostics.
 
 - [ ] `perf/elab-specialization-sharing`: elaborate each distinct (definition,
       resolved parameters, type parameters) once and build the tree from it.
-      Definitions with upward references, `$root`, `defparam`, `bind`, interface
-      or `ref` ports keep the exact per-instance path. Target: blackparrot
-      `check` under 0.7 s and under 600 MB.
+      Decided: full templates, with the old path kept behind
+      `Options.DisableSharing` only until the differential test
+      (`elab/dump_test.go`: `dumpDesign` over the sv-tests corpus, the grammar
+      samples, generated hierarchies and the real designs) shows identical
+      dumps, then removed. Target: blackparrot `check` under 0.7 s and 600 MB.
+      Findings that shape it (from reading `elab/instance.go`, `generate.go`):
+      - A template is what `instance` builds below the root, for a root with no
+        forwarded defparams; the root's own name, parent, decl, connections and
+        outer genvars belong to the site and are never shared.
+      - Keys need exact equality. `Const.Hash` and `Fingerprint` are 64-bit and
+        depth-limited, fine for lint (a collision skips an analysis) but a
+        collision here would silently share the wrong tree. Add exact
+        `Const`/`Type` equality, and treat a value deeper than the hash limit as
+        unkeyable (exact path).
+      - `Env` cannot be shared: evaluation writes `Env.Vars` (array-method
+        iterators) and keeps per-env caches. Clones get their own `Env` that
+        shares only the immutable `Params`/`Types` maps and rebuilds `Vars`
+        (outer genvars of the site plus the template's own loop variables) and
+        the `Interface` closure (`interfaceLookup` captures its node).
+      - `PortBinding.Interface` and `Elements` point at nodes: remap those
+        inside the template, and refuse to template a subtree that points
+        outside it (definitions with interface ports connected from above).
+      - Context-dependent events (recursive instantiation, depth limit, instance
+        limit) make a subtree depend on its ancestors: on any of them, throw the
+        shared result away and elaborate that design on the exact path.
+      - `applyBinds`, `checkPartSelects`, `checkAssignments` and `checkUpward`
+        run over the materialised tree; give clones their template's cached
+        `SpecializationKey` so they stay O(1) per node.
 - [ ] `perf/elab-incremental`: keep the specializations across edits, keyed by
       content fingerprints and invalidated conservatively, so sigils
       re-elaborates only what an edit changed (`elab.Options.Previous`).
