@@ -93,6 +93,11 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false // elaborated as nodes of their own
 		case *ast.Class:
 			return false // may be parameterised; not elaborated here
+		case *ast.If:
+			if x.Cond != nil {
+				_, ds := c.inst.Bind(s, x.Cond)
+				c.operands(ds)
+			}
 		case *ast.Variable:
 			// An initializer is an assignment to the variable (LRM 6.8).
 			if x.InitialExpr != nil && x.Name != "" {
@@ -192,6 +197,7 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		return
 	}
 	r, ds := c.inst.Bind(s, rhs)
+	c.operands(ds)
 	if len(ds) != 0 || sema.IsInvalid(r.Type()) {
 		return
 	}
@@ -331,3 +337,14 @@ var (
 	queueMethods  = words("size insert delete pop_front pop_back push_front push_back")
 	assocMethods  = words("num size delete exists first last next prev")
 )
+
+// operands reports the operands that an operator cannot take together, from
+// what binding an expression found. Its other diagnostics have checks of their
+// own, or are not sure enough to report from here.
+func (c *assignChecker) operands(ds []diag.Diagnostic) {
+	for _, d := range ds {
+		if d.Code == diag.CodeIncompatibleTypes {
+			c.e.set.Add(d)
+		}
+	}
+}

@@ -998,7 +998,7 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		}
 		propagate(x, u)
 		propagate(y, u)
-		if IsInvalid(u) && !IsInvalid(xt) && !IsInvalid(yt) {
+		if IsInvalid(u) && !IsInvalid(xt) && !IsInvalid(yt) && !b.openClass(xt) && !b.openClass(yt) {
 			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", xt, yt)
 		}
 		return n

@@ -109,11 +109,13 @@ func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
 
 // OpenBase reports whether t is a class with a base class that cannot be found,
 // so that what it derives from is not known.
-func (in *Instance) OpenBase(t Type) bool {
+func (in *Instance) OpenBase(t Type) bool { return in.binder(nil).openClass(t) }
+
+func (b *binder) openClass(t Type) bool {
 	cl, ok := Resolve(t).(*Class)
 	if !ok {
 		return false
 	}
-	cs := in.binder(nil).scopeOfClass(cl)
-	return cs != nil && in.m.hasOpenBase(cs)
+	cs := b.scopeOfClass(cl)
+	return cs != nil && b.m.hasOpenBase(cs)
 }

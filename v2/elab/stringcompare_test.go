@@ -13,3 +13,18 @@ func TestStringLiteralComparisons(t *testing.T) {
   initial yes.a = A + B + C;
 endmodule`, Options{CheckAssignments: true})
 }
+
+// Operands an operator cannot take together are reported in assignments and
+// conditions, unless a class's base is unknown.
+func TestIncompatibleOperands(t *testing.T) {
+	for _, src := range []string{
+		"module m; int a; initial a = 3 * null; endmodule",
+		"module m; chandle c; initial if (c == 1) ; endmodule",
+		"module m; class x; endclass class y; endclass x a; y b; bit r; initial r = a == b; endmodule",
+	} {
+		if _, ds := elaborate(t, src, Options{CheckAssignments: true}); len(ds) == 0 {
+			t.Errorf("%q: no diagnostic", src)
+		}
+	}
+	mustElab(t, "module m; class x; endclass class y extends uvm_object; endclass x a; y b; initial if (a == b) ; endmodule", Options{CheckAssignments: true})
+}
