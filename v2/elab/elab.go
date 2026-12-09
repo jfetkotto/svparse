@@ -147,6 +147,9 @@ type Node struct {
 	// before they are made (see interfaceLookup).
 	connScope *sema.Scope
 	declared  map[*sema.Symbol]*sema.Env
+	// refsIfc is set on a node of a template whose ports point at interface
+	// instances, which a copy must point at its own (see share.go).
+	refsIfc bool
 }
 
 // Path is the hierarchical name from the top, such as "top.g[1].u".
@@ -269,9 +272,9 @@ type elaborator struct {
 	// is not kept for reuse. templates holds the bodies that are (see share.go).
 	events    int
 	templates map[templateKey][]*template
-	// noShare is the definitions found to have an interface port, whose bodies
-	// are never shared (see share.go).
-	noShare map[*sema.Definition]bool
+	// ifaceDefs is the definitions found to have an interface port, whose bodies
+	// are looked for only once the ports are connected (see share.go).
+	ifaceDefs map[*sema.Definition]bool
 	// shared counts the instances whose body was copied (for the tests).
 	shared int
 }

@@ -83,7 +83,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	in := e.paramInputs(n, scope, overrides)
 	startEvents := e.events
 	var tmpl *template
-	if len(forwarded) == 0 {
+	if len(forwarded) == 0 && !e.ifaceDefs[def] {
 		tmpl = e.templateFor(def, in, n, depth)
 	}
 	if tmpl != nil {
@@ -100,18 +100,26 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	if connect != nil {
 		connect(n) // before the body, so interface ports are known to the children
 	}
+	if tmpl != nil && hasInterfacePort(n) {
+		// Not reached for a definition kept as a template, which has none; do it
+		// the long way if it happens.
+		e.markInterfaceDef(def)
+		e.dropTemplate(tmpl)
+		n.Env.Types = maps.Clone(n.Env.Types)
+		n.Params = nil
+		e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
+		n.sig = signature(n)
+		tmpl = nil
+	}
 	if tmpl != nil {
-		if hasInterfacePort(n) {
-			// Not reached for a definition that was kept as a template, whose
-			// ports are the same every time; do it the long way if it is.
-			e.noShare[def] = true
-			e.dropTemplate(tmpl)
-			n.Env.Types = maps.Clone(n.Env.Types)
-			n.Params = nil
-			e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
-			n.sig = signature(n)
-		} else {
-			e.cloneBelow(n, tmpl)
+		e.cloneBelow(n, tmpl, nil)
+		return n
+	}
+	var uses *ifaceUses
+	if len(forwarded) == 0 && e.ifaceDefs[def] {
+		var t *template
+		if t, uses = e.templateForInterfaces(def, in, n, depth); t != nil {
+			e.cloneBelow(n, t, uses)
 			return n
 		}
 	}
@@ -121,7 +129,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		e.items(n, scope, cont.Body)
 	}
 	if len(forwarded) == 0 {
-		e.keepTemplate(n, in, startEvents)
+		e.keepTemplate(n, in, startEvents, uses)
 	}
 	return n
 }

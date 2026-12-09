@@ -549,10 +549,18 @@ requiring identical `svparse elab` output and diagnostics.
       `evalParams`, bound literals and binaries; a node copy is about 720 bytes,
       the Node and Env structs are most of it). cva6 (0.2 s for 8,557 nodes) and
       demosoc (1.1 s for 69k nodes, 15k distinct bodies) are bound by this.
-- [ ] Share the body of an instance with interface ports: remap the
-      `PortBinding.Interface` pointers inside a copy and key on the interface
-      instances' parameters (demosoc's 912 peripheral definitions, AXI/APB
-      designs in general).
+- [x] `perf/elab-share-interface-ports`: a definition with interface ports is
+      looked up once its ports are connected, and a body is copied when each port
+      is connected to an instance of the same interface with the same overrides
+      and type parameters, through the same modport, in the same aliasing
+      pattern. The copy points at its own connections and at its own copies of
+      the interfaces the body declares. Identical `elab.Dump` with and without
+      sharing on 24 + 12 hand-written cases (AXI-like parameters, modports,
+      array ports, forwarding, bodies that declare interfaces, wrong and missing
+      connections), 300 random interface designs and the real designs. A
+      generated bus fabric (11k nodes) elaborates 3.3x faster with 2.6x less
+      memory. demosoc is unchanged: its 912 interface-port definitions are each
+      instantiated once, so there is nothing to copy there.
 - [ ] `perf/preprocessor-include-cache`: do not process the same header's
       `define`s again for every file (60% of allocated bytes).
 - [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
