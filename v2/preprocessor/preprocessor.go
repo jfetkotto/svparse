@@ -78,6 +78,7 @@ type tokenSource struct {
 type preprocessor struct {
 	keepComments bool
 	comments     []Comment // see Options.KeepComments
+	lexed        *LexCache
 
 	stack  []*tokenSource
 	macros *macroTable
@@ -154,6 +155,11 @@ type Options struct {
 	// which has nowhere to return them, and it never changes the tokens.
 	KeepComments bool
 
+	// Lexed, if set, keeps what lexing each included file gave, so that a file
+	// read by many of the files of a design is lexed once. It may be shared
+	// by concurrent calls. The tokens are shared and never written.
+	Lexed *LexCache
+
 	// RecordReferences makes PreprocessDetailed return Result.References,
 	// Result.Written and Result.Cleared.
 	RecordReferences bool
@@ -212,6 +218,7 @@ type Macros struct {
 func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
 	p := newPreprocessor(resolver)
 	p.keepComments = opts.KeepComments
+	p.lexed = opts.Lexed
 	if opts.RecordReferences {
 		p.references, p.written = map[string]bool{}, map[string]bool{}
 	}
