@@ -542,9 +542,44 @@ requiring identical `svparse elab` output and diagnostics.
       Little gain where definitions are instantiated once with distinct values
       (cva6: 29 of 146 bodies reused; demosoc: 912 definitions have interface
       ports): that cost is per distinct specialization (next item).
-- [ ] `perf/elab-incremental`: keep the specializations across edits, keyed by
-      content fingerprints and invalidated conservatively, so sigils
-      re-elaborates only what an edit changed (`elab.Options.Previous`).
+- [ ] `perf/elab-incremental`: keep what elaboration built across edits so sigils
+      re-elaborates only what an edit changed. Route chosen: stable identity.
+      Done so far:
+      - [x] `sema.NewCompilationFrom(prev, opts)` keeps the Definitions and
+        Scopes (so Symbols) of every file that did not change, when the files
+        that changed, appeared or went away declare only modules, interfaces and
+        programs; anything else (package, class, unit-level declaration, bind,
+        extern, config, `SingleUnit`) starts again. Scopes are looked up through
+        a `modelRef` that names the newest model of the line. Tests: the model
+        and its diagnostics equal a from-scratch model after 11 kinds of edit,
+        kept scopes are the same objects, a race test builds the next model while
+        the last is read. Nothing uses it yet: sigils must call it
+        (`semantic.go:249`) once elaboration can keep its work.
+      - [x] A node copied from a template has its `SpecializationKey` already:
+        keying 197k instances cost more than building them. blackparrot `check`
+        0.98 s to 0.73 s (2.4x slang), sigils edit to diagnostics 814 ms to
+        706 ms.
+      Left, in this order (each needs the differential harness: elaborate the
+      edited design incrementally and from scratch, `elab.Dump` and diagnostics
+      identical):
+      - Post-passes are now the larger part of an edit (about 250 ms of 507 ms on
+        blackparrot: `checkPartSelects`, `checkAssignments`, which bind every
+        distinct body again). Cache their findings per specialization key across
+        generations, valid while the definitions the body read are the same
+        objects. They also note upward references in the new model as they
+        bind; a cached finding must note them again, or `checkUpward` misses
+        them.
+      - `Options.Previous *Design`: build the next instance tree reusing the
+        nodes of the last one. A new instance whose position, definition, inputs,
+        interface connections and inherited genvars equal the old node's, whose
+        definitions (and so the names it looked up, misses included) are the same
+        objects, and whose ancestors have the same (definition, parameters), takes
+        over the old node and everything below it (re-parented and given the new
+        declaration and ports at the end, so a cancelled run leaves the previous
+        design intact; the previous design is consumed by a completed run).
+        Diagnostics the subtree's build raised are replayed. A design with binds
+        is not reused, since binds are applied to the finished tree.
+      - sigils: `NewCompilationFrom(s.comp, ...)` and `Options.Previous`.
 - [ ] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
       `evalParams`, bound literals and binaries; a node copy is about 720 bytes,
       the Node and Env structs are most of it). cva6 (0.2 s for 8,557 nodes) and

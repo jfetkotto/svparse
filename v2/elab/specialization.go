@@ -19,6 +19,17 @@ import (
 // A module instantiated fifty times with the same parameters is analysed once.
 // "" means the node cannot be keyed and must be analysed.
 func (n *Node) SpecializationKey() string {
+	if n.keyed {
+		return n.key
+	}
+	return n.computeKey()
+}
+
+// computeKey works out SpecializationKey from the node's environment. A node
+// copied from a template has it already, worked out once for all the copies
+// (see share.go): keying every instance of a design of many tiles took longer
+// than building them.
+func (n *Node) computeKey() string {
 	if n.Env == nil {
 		return ""
 	}

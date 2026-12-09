@@ -55,7 +55,7 @@ func (s *Scope) upTo(name string, before int) *Scope {
 	if len(s.syms) == 0 && len(s.wildcards) == 0 && len(s.explicit) == 0 {
 		return s // the common case: nothing in $unit to hide
 	}
-	seen := &Scope{Kind: ScopeUnit, model: s.model, syms: map[string]*Symbol{}}
+	seen := &Scope{Kind: ScopeUnit, ref: s.ref, src: s.src, syms: map[string]*Symbol{}}
 	key := canonName(name)
 	if sym, ok := s.syms[key]; ok && (s.nameAt[key] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
 		seen.syms[key] = sym
@@ -76,14 +76,14 @@ func (s *Scope) lookupHere(name string) (Result, bool) {
 		return Result{Symbol: sym}, true
 	}
 	if pkg, ok := s.explicit[name]; ok {
-		if sym, ok := s.model.packageMember(pkg, name, nil); ok {
+		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
 			return Result{Symbol: sym, Via: pkg}, true
 		}
 	}
 	var found []*Symbol
 	via := ""
 	for _, pkg := range s.wildcards {
-		if sym, ok := s.model.packageMember(pkg, name, nil); ok {
+		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
 			dup := false
 			for _, f := range found {
 				dup = dup || f == sym
@@ -102,7 +102,7 @@ func (s *Scope) lookupHere(name string) (Result, bool) {
 		return Result{Ambiguous: found}, true
 	}
 	if s.Kind == ScopeClass {
-		if sym, ok := s.model.inheritedMember(s, name, 0); ok {
+		if sym, ok := s.model().inheritedMember(s, name, 0); ok {
 			return Result{Symbol: sym}, true
 		}
 	}
@@ -152,12 +152,12 @@ func (m *Model) packageMember(pkg, name string, seen map[string]bool) (*Symbol, 
 // importedMember resolves name through the scope's own imports only.
 func (s *Scope) importedMember(name string, seen map[string]bool) (*Symbol, bool) {
 	if pkg, ok := s.explicit[name]; ok {
-		if sym, ok := s.model.packageMember(pkg, name, seen); ok {
+		if sym, ok := s.model().packageMember(pkg, name, seen); ok {
 			return sym, true
 		}
 	}
 	for _, pkg := range s.wildcards {
-		if sym, ok := s.model.packageMember(pkg, name, seen); ok {
+		if sym, ok := s.model().packageMember(pkg, name, seen); ok {
 			return sym, true
 		}
 	}
@@ -259,7 +259,7 @@ func (s *Scope) lookupQualified(path []string, depth int) Result {
 	if len(path) < 2 || s == nil || depth > maxDepth {
 		return Result{}
 	}
-	m := s.model
+	m := s.model()
 	first := path[0]
 	var cur *Scope // the class scope or package qualifying the next name
 	pkg := ""
@@ -337,7 +337,7 @@ func (s *Scope) LookupPath(path []string) (*Symbol, []string) {
 	if s == nil || len(path) == 0 {
 		return nil, path
 	}
-	m := s.model
+	m := s.model()
 	var sym *Symbol
 	i := 0
 	if path[0] == "$root" {

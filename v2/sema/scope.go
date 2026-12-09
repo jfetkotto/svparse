@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -125,7 +126,12 @@ type Scope struct {
 	Node   ast.Node // the declaration or statement that opens it; nil for $unit
 	Def    *Definition
 
-	model     *Model
+	// ref finds the Model the scope is looked up through: the newest of the
+	// models that share this scope (see modelRef).
+	ref *modelRef
+	// src is the path of the file whose tree the scope is in, so that what a
+	// rebuild keeps can be told from what it replaces.
+	src       string
 	syms      map[string]*Symbol
 	order     []*Symbol
 	wildcards []string          // packages imported with "import pkg::*"
@@ -146,6 +152,17 @@ type Scope struct {
 }
 
 type exportItem struct{ pkg, name string }
+
+// model is the Model the scope is looked up through.
+func (s *Scope) model() *Model { return s.ref.p.Load() }
+
+// modelRef is shared by the scopes of a line of models, each built from the one
+// before (see NewCompilationFrom): a scope kept from an earlier model is looked
+// up through the newest, so that it sees the packages and the compilation the
+// newest has. Nothing a scope is looked up through differs between the models
+// of a line, because a model reuses scopes only when no file that declares
+// anything but modules, interfaces and programs has changed.
+type modelRef struct{ p atomic.Pointer[Model] }
 
 // Symbols returns the scope's own symbols in declaration order.
 func (s *Scope) Symbols() []*Symbol { return append([]*Symbol(nil), s.order...) }
@@ -179,6 +196,12 @@ func (s *Scope) Path() string {
 // Model is the scope tree of a Compilation, built from its syntax trees.
 type Model struct {
 	comp *Compilation
+	// ref is shared with the models this one was built from, if it reuses
+	// their scopes; cur is the file being declared while it is built.
+	ref *modelRef
+	cur string
+	// reused is how many files' scopes were kept from the model before.
+	reused int
 	// ordinal is the place in its unit of the declaration being opened.
 	ordinal int
 	// pkgParams holds the values of parameters declared in a package or
@@ -190,7 +213,7 @@ type Model struct {
 	units                map[*Unit]*Scope
 	defs                 map[*Definition]*Scope
 	nodes                map[ast.Node]*Scope
-	diags                []diag.Diagnostic
+	diagsBy              map[string][]diag.Diagnostic // by the file they come from
 	pending              []pendingMethod
 	tc                   *typeCache
 	// construct numbers the generate construct a generate block symbol belongs to.
@@ -259,23 +282,132 @@ func (m *Model) ScopeOf(n ast.Node) (*Scope, bool) {
 // reported by the Compilation.
 func (m *Model) Diagnostics() []diag.Diagnostic {
 	var set diag.Set
-	set.AddAll(m.diags)
+	for _, ds := range m.diagsBy {
+		set.AddAll(ds)
+	}
 	return set.Sorted()
+}
+
+// reusableModel is the model before this one and the paths of the files that
+// are not what that model was built from, if what it built can be kept: no
+// file that changed, appeared or went away declares anything but modules,
+// interfaces and programs. A file is what it was if it is the same tree.
+func (c *Compilation) reusableModel() (*Model, map[string]bool) {
+	prev := c.prev
+	if prev == nil || prev.model == nil || c.opts.SingleUnit || prev.opts.SingleUnit {
+		return nil, nil
+	}
+	old := make(map[string]*ast.File, len(prev.files))
+	for _, f := range prev.files {
+		old[f.Path] = f
+	}
+	changed := map[string]bool{}
+	for _, f := range c.files {
+		o := old[f.Path]
+		delete(old, f.Path)
+		if o == f {
+			continue
+		}
+		changed[f.Path] = true
+		if !defOnly(f) || o != nil && !defOnly(o) {
+			return nil, nil
+		}
+	}
+	for path, o := range old {
+		changed[path] = true // gone
+		if !defOnly(o) {
+			return nil, nil
+		}
+	}
+	return prev.model, changed
 }
 
 func buildModel(c *Compilation) *Model {
 	idx := c.index()
+	pm, changed := c.reusableModel()
+	if pm != nil {
+		// A definition of a file that did not change, that had no scope before
+		// (it was shadowed by one that is gone) would be numbered afresh among
+		// the declarations of its unit, which were numbered before.
+		for _, def := range idx.defs {
+			if idx.design[def.Name] != def && idx.packages[def.Name] != def && idx.configs[def.Name] != def || def.Kind == DefConfig || def.Kind == DefUDP {
+				continue
+			}
+			if _, ok := pm.defs[def]; !ok && !changed[def.File] {
+				pm, changed = nil, nil
+				break
+			}
+		}
+	}
+	c.prev = nil // what is kept is kept; the rest can be freed
 	m := &Model{tc: newSharedCache(),
 		comp:  c,
 		units: map[*Unit]*Scope{},
 		defs:  map[*Definition]*Scope{},
 		nodes: map[ast.Node]*Scope{},
 	}
+	if pm != nil {
+		m.ref = pm.ref
+	} else {
+		m.ref = &modelRef{}
+		m.ref.p.Store(m) // scopes are looked up while the model is built
+	}
+	if pm != nil {
+		// Keep what the files that did not change declared.
+		keep := func(s *Scope) bool { return s == nil || !changed[s.src] }
+		for n, s := range pm.nodes {
+			if keep(s) {
+				m.nodes[n] = s
+			}
+		}
+		for sym, k := range pm.construct {
+			if keep(sym.Scope) {
+				if m.construct == nil {
+					m.construct = map[*Symbol]int{}
+				}
+				m.construct[sym] = k
+			}
+		}
+		for s := range pm.conditional {
+			if keep(s) {
+				if m.conditional == nil {
+					m.conditional = map[*Scope]bool{}
+				}
+				m.conditional[s] = true
+			}
+		}
+		for p, v := range pm.patternVars {
+			if keep(v.outer) {
+				if m.patternVars == nil {
+					m.patternVars = map[*ast.PatternBind]patternVar{}
+				}
+				m.patternVars[p] = v
+			}
+		}
+		for path, ds := range pm.diagsBy {
+			if !changed[path] {
+				if m.diagsBy == nil {
+					m.diagsBy = map[string][]diag.Diagnostic{}
+				}
+				m.diagsBy[path] = ds
+			}
+		}
+	}
 	// $unit scopes hold the unit-level declarations, which Compilation already
 	// de-duplicated; each file's classes and subroutines open their own scopes.
 	unitScopes := map[string]*Scope{}
 	for _, u := range idx.units {
-		us := &Scope{Kind: ScopeUnit, Name: "", model: m, syms: map[string]*Symbol{}}
+		var us *Scope
+		if pm != nil && !changed[u.Files[0]] {
+			if old, ok := pm.comp.index().unitOf[u.Files[0]]; ok {
+				us = pm.units[old]
+			}
+		}
+		if us == nil {
+			us = &Scope{Kind: ScopeUnit, Name: "", ref: m.ref, src: u.Files[0], syms: map[string]*Symbol{}}
+		} else {
+			m.reused++
+		}
 		m.units[u] = us
 		for _, p := range u.Files {
 			unitScopes[p] = us
@@ -285,14 +417,17 @@ func buildModel(c *Compilation) *Model {
 	n := 0
 	for _, f := range c.files {
 		us := unitScopes[f.Path]
+		fresh := pm == nil || changed[f.Path]
 		for _, d := range f.Decls {
 			n++
 			if definitionOf(d, f.Path) != nil {
 				ordinals[d] = n
 				continue
 			}
-			m.ordinal = n
-			m.declareInUnit(us, d)
+			if fresh {
+				m.cur, m.ordinal = f.Path, n
+				m.declareInUnit(us, d)
+			}
 		}
 	}
 	for _, def := range idx.defs {
@@ -302,10 +437,17 @@ func buildModel(c *Compilation) *Model {
 		if def.Kind == DefConfig || def.Kind == DefUDP {
 			continue
 		}
-		m.ordinal = ordinals[def.Decl]
+		if pm != nil && !changed[def.File] {
+			if s, ok := pm.defs[def]; ok {
+				m.defs[def] = s
+				continue
+			}
+		}
+		m.cur, m.ordinal = def.File, ordinals[def.Decl]
 		m.defs[def] = m.openDefinition(def, unitScopes[def.File])
 	}
 	m.resolvePending()
+	m.ref.p.Store(m)
 	return m
 }
 
@@ -373,7 +515,7 @@ func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 }
 
 func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
-	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, model: m, syms: map[string]*Symbol{}}
+	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[string]*Symbol{}}
 	if parent != nil && parent.Kind == ScopeUnit {
 		s.ordinal = m.ordinal
 	}
@@ -452,7 +594,10 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 			prev.Redeclared = decl
 			return prev
 		}
-		m.diags = append(m.diags, diag.Diagnostic{
+		if m.diagsBy == nil {
+			m.diagsBy = map[string][]diag.Diagnostic{}
+		}
+		m.diagsBy[m.cur] = append(m.diagsBy[m.cur], diag.Diagnostic{
 			Code:     diag.CodeDuplicateDeclaration,
 			Severity: diag.Error,
 			Range:    decl.Pos(),
