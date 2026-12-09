@@ -51,9 +51,11 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 		case *ast.Function:
 			c.memberRules(cl, abstract, n.Name, n.Scope, n.Pure, n.Pos())
 			c.externBody(cl, n.Name, n.Scope, n.Prototype, n.Pure, n.Pos())
+			c.overrides(cs, cl, n.Name, n.Scope, n.ReturnType, n.Args, n.Pos())
 		case *ast.Task:
 			c.memberRules(cl, abstract, n.Name, n.Scope, n.Pure, n.Pos())
 			c.externBody(cl, n.Name, n.Scope, n.Prototype, n.Pure, n.Pos())
+			c.overrides(cs, cl, n.Name, n.Scope, ast.Type{}, n.Args, n.Pos())
 		case *ast.Constraint:
 			if n.Pure && !abstract {
 				c.errorf(diag.CodeClassRule, n.Pos(), "pure constraint %q is in class %q, which is not virtual (LRM 18.5.2)", n.Name, cl.Name)
@@ -234,4 +236,79 @@ func (c *checker) externBody(cl *ast.Class, name, scope string, prototype, pure 
 	if prototype && !pure && scope == "" && !c.externalDefinitions()[cl.Name+"::"+name] {
 		c.errorf(diag.CodeClassRule, at, "method %q of class %q is declared extern but never defined (LRM 8.24)", name, cl.Name)
 	}
+}
+
+// overrides checks a method against the virtual method of a base class it
+// overrides: the same number of arguments, with the same names and directions,
+// and a return type that matches (LRM 8.20). Types of classes are left to the
+// type check, as a derived class is a match for its base.
+func (c *checker) overrides(cs *Scope, cl *ast.Class, name, scope string, ret ast.Type, args []ast.Arg, at ast.Position) {
+	if cs == nil || scope != "" || name == "new" || c.m.hasOpenBase(cs) {
+		return
+	}
+	var base *ast.Function
+	var task *ast.Task
+	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 64 && base == nil && task == nil; sc, i = c.m.superScope(sc), i+1 {
+		k, ok := sc.Node.(*ast.Class)
+		if !ok {
+			return
+		}
+		for _, d := range k.Body {
+			switch n := d.(type) {
+			case *ast.Function:
+				if n.Name == name && n.Scope == "" {
+					base = n
+				}
+			case *ast.Task:
+				if n.Name == name && n.Scope == "" {
+					task = n
+				}
+			}
+		}
+	}
+	var bargs []ast.Arg
+	var bret ast.Type
+	switch {
+	case base != nil && (base.Virtual || base.Pure):
+		bargs, bret = base.Args, base.ReturnType
+	case task != nil && (task.Virtual || task.Pure):
+		bargs = task.Args
+	default:
+		return
+	}
+	bargs, args = inheritedArgs(bargs), inheritedArgs(args)
+	if len(bargs) != len(args) {
+		c.errorf(diag.CodeClassRule, at, "virtual method %q has %d arguments, not the %d of the method it overrides (LRM 8.20)", name, len(args), len(bargs))
+		return
+	}
+	for i := range args {
+		switch {
+		case args[i].Name != bargs[i].Name:
+			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q is %q in the method it overrides (LRM 8.20)", args[i].Name, name, bargs[i].Name)
+			return
+		case dir(args[i].Direction) != dir(bargs[i].Direction):
+			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q has a different direction from the method it overrides (LRM 8.20)", args[i].Name, name)
+			return
+		}
+	}
+	if base != nil && builtinReturn(ret) && builtinReturn(bret) && typeText(ret) != typeText(bret) {
+		c.errorf(diag.CodeClassRule, at, "virtual method %q returns %s, not %s as the method it overrides does (LRM 8.20)", name, typeText(ret), typeText(bret))
+	}
+}
+
+func dir(d ast.Direction) ast.Direction {
+	if d == ast.DirUnspecified {
+		return ast.DirInput
+	}
+	return d
+}
+
+// builtinReturn reports whether t is a built-in type of a fixed spelling, which
+// a return type of a method that overrides can only match by being the same.
+func builtinReturn(t ast.Type) bool {
+	switch t.Name {
+	case "", "void", "int", "bit", "logic", "reg", "byte", "shortint", "longint", "integer", "time", "real", "shortreal", "realtime", "string", "chandle", "event":
+		return t.Inline == nil && t.TypeRef == nil && t.PackageQualifier == ""
+	}
+	return false
 }

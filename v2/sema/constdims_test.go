@@ -175,3 +175,23 @@ func TestValueAsStatement(t *testing.T) {
 		}
 	}
 }
+
+// A method overriding a virtual one keeps its arguments and return type (LRM
+// 8.20).
+func TestVirtualOverrides(t *testing.T) {
+	const base = "class b; virtual function void h(int a); endfunction virtual function b g(); return null; endfunction endclass "
+	for src, want := range map[string]int{
+		base + "class d extends b; virtual function void h(int a); endfunction endclass":                                          0,
+		base + "class d extends b; function void h(int a); endfunction virtual function d g(); return null; endfunction endclass": 0,
+		base + "class d extends b; virtual function int h(int a); return 0; endfunction endclass":                                 1,
+		base + "class d extends b; virtual function void h(int x); endfunction endclass":                                          1,
+		base + "class d extends b; virtual function void h(); endfunction endclass":                                               1,
+		base + "class d extends b; virtual function void h(output int a); endfunction endclass":                                   1,
+		"class b; function void h(int a); endfunction endclass class d extends b; function void h(int x); endfunction endclass":   0,
+	} {
+		m, _ := model(t, src)
+		if n := len(m.CheckStatements()); n != want {
+			t.Errorf("%q: want %d, got %d", src, want, n)
+		}
+	}
+}
