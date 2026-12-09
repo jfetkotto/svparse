@@ -140,6 +140,9 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 		case isNet && tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
 			strength = p.parseStrength()
 		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
+			if qualifier != "" {
+				p.errorf(tok, "%q follows %q: a net has one", tok.Text, qualifier)
+			}
 			qualifier = tok.Text
 			p.advance()
 		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):

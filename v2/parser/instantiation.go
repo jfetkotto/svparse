@@ -159,6 +159,7 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 		if len(g) == 0 {
 			p.errorf(p.toks[p.pos-1], "empty entry in the parameter overrides")
 		}
+		p.namedEntry(g)
 		overrides = append(overrides, parseParamOverrideGroup(g))
 	}
 	return overrides
@@ -220,6 +221,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	if !isEmptyGroups(connGroups) {
 		inst.Connections = make([]ast.PortConnection, 0, len(connGroups))
 		for _, cg := range connGroups {
+			p.namedEntry(cg)
 			inst.Connections = append(inst.Connections, parsePortConnectionGroup(cg))
 		}
 		// A position may be left empty, but a list of names has no gaps.
@@ -268,4 +270,12 @@ func parsePortConnectionGroup(group []preprocessor.Token) ast.PortConnection {
 		return ast.PortConnection{Position: namePos, Name: name, Implicit: true}
 	}
 	return ast.PortConnection{Position: tokensSpan(group), Expr: group}
+}
+
+// namedEntry reports what stands between the name of ".name(...)" and its
+// parenthesis, in a port connection or a parameter override (LRM A.4.1.1).
+func (p *parser) namedEntry(g []preprocessor.Token) {
+	if len(g) >= 3 && g[0].Kind == token.KindDot && g[1].Kind == token.KindIdent && g[2].Kind != token.KindLParen {
+		p.errorf(g[2], "expected '(' after the name %q, found %q", g[1].Text, g[2].Text)
+	}
 }

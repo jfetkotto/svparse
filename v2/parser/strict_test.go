@@ -123,6 +123,14 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m; task t; output o; o = 1; endtask endmodule", true},
 		{"interface class ic; int t; endclass", false},
 		{"interface class ic; pure virtual function void f(); typedef int t; localparam P = 1; endclass", true},
+		{"module m; s u(.a zz (b)); endmodule", false},
+		{"module m; s u(.a ; (b)); endmodule", false},
+		{"module m; s #(.P zz (1)) u(.a(b), .c); endmodule", false},
+		{"module m; s #(.P(1)) u(.a(b), .c, .*); endmodule", true},
+		{"module m; wire vectored vectored [1:0] b; endmodule", false},
+		{"module m; function automatic static int f(); endfunction endmodule", false},
+		{"module m; task automatic automatic t(); endtask endmodule", false},
+		{"module m; function automatic int f(); endfunction task static t(); endtask endmodule", true},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

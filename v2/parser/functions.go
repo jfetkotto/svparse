@@ -30,6 +30,9 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance() // lifetime qualifier -- consumed, not tracked
+		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
+			p.errorf(t, "a subroutine has one lifetime")
+		}
 	}
 
 	var returnType ast.Type
@@ -90,6 +93,9 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	override, final := p.overrideSpecifiers()
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance()
+		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
+			p.errorf(t, "a subroutine has one lifetime")
+		}
 	}
 
 	nameTok, ok := p.expectIdent()
