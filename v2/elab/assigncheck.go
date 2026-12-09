@@ -173,10 +173,11 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	case *ast.Concat, *ast.AssignPattern, *ast.Streaming:
 		return
 	}
-	// A string literal fills an unpacked array of bytes (LRM 5.9).
+	// A string literal fills an array of bytes (LRM 5.9).
 	if lit, ok := unparen(rhs).(*ast.Literal); ok && lit.Kind == ast.LitString {
 		if l, ds := c.inst.Bind(s, lhs); len(ds) == 0 {
-			if _, array := sema.Resolve(l.Type()).(*sema.UnpackedArray); array {
+			switch sema.Resolve(l.Type()).(type) {
+			case *sema.UnpackedArray, *sema.DynamicArray, *sema.Queue:
 				return
 			}
 		}

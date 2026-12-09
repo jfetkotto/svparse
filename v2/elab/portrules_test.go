@@ -40,3 +40,8 @@ func TestUnknownBaseClass(t *testing.T) {
   initial begin n = o.s + o.nosuch; h = o; end
 endmodule`, Options{CheckAssignments: true})
 }
+
+// A string literal initializes any array of bytes (LRM 5.9).
+func TestStringIntoByteArrays(t *testing.T) {
+	mustElab(t, `module m; byte a [4] = "abcd", d [] = "ab", q [$] = "ab"; endmodule`, Options{CheckAssignments: true})
+}
