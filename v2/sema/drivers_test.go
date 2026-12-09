@@ -1,0 +1,141 @@
+package sema
+
+import (
+	"math/rand"
+	"testing"
+	"time"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+)
+
+// refConflicts is the all-pairs check driverConflicts replaced: every pair of
+// writes is compared and each conflicting pair is reported at the later write.
+func refConflicts(m *Model, ws []write) map[write][]write {
+	coexist := func(a, b *Scope) bool {
+		branches := func(s *Scope) map[*Scope]bool {
+			out := map[*Scope]bool{}
+			for ; s != nil; s = s.Parent {
+				if m.conditional[s] {
+					out[s] = true
+				}
+			}
+			return out
+		}
+		ba, bb := branches(a), branches(b)
+		if len(ba) != len(bb) {
+			return false
+		}
+		for s := range ba {
+			if !bb[s] {
+				return false
+			}
+		}
+		return true
+	}
+	out := map[write][]write{}
+	for i, w := range ws {
+		cont := w.kind == "continuous"
+		if !w.whole || !(cont || exclusiveKind(w.kind)) {
+			continue
+		}
+		for j, o := range ws {
+			if i == j || o.proc == w.proc || !coexist(w.scope, o.scope) {
+				continue
+			}
+			if !cont && (o.kind == "initial" || o.kind == "final") {
+				continue
+			}
+			late, early := w, o
+			if before(w.at, o.at) {
+				late, early = o, w
+			}
+			out[late] = append(out[late], early)
+		}
+	}
+	return out
+}
+
+// TestDriverConflictsMatchAllPairs checks, on random sets of writes, that the
+// fast check reports exactly the writes the all-pairs check reports (no write
+// that breaks LRM 6.5 is missed, none is invented) and that each one is paired
+// with the earliest write it conflicts with.
+func TestDriverConflictsMatchAllPairs(t *testing.T) {
+	kinds := []string{"continuous", "always_comb", "always_ff", "always_latch", "always", "initial", "final"}
+	rng := rand.New(rand.NewSource(1))
+	for iter := 0; iter < 3000; iter++ {
+		root := &Scope{}
+		m := &Model{conditional: map[*Scope]bool{}}
+		scopes := []*Scope{root}
+		for k := rng.Intn(5); k > 0; k-- {
+			s := &Scope{Parent: scopes[rng.Intn(len(scopes))]}
+			if rng.Intn(3) > 0 {
+				m.conditional[s] = true
+			}
+			scopes = append(scopes, s)
+		}
+		procs := make([]ast.Node, 1+rng.Intn(4))
+		for i := range procs {
+			procs[i] = &ast.Variable{} // distinct pointers stand for processes
+		}
+		n := rng.Intn(9)
+		ws := make([]write, n)
+		for i := range ws {
+			ws[i] = write{
+				kind:  kinds[rng.Intn(len(kinds))],
+				proc:  procs[rng.Intn(len(procs))],
+				whole: rng.Intn(4) > 0,
+				at:    ast.Position{Line: i + 1, Character: 1},
+				scope: scopes[rng.Intn(len(scopes))],
+			}
+		}
+		rng.Shuffle(n, func(a, b int) { ws[a], ws[b] = ws[b], ws[a] })
+		want := refConflicts(m, ws)
+		got := map[write]write{}
+		for _, c := range m.driverConflicts(ws) {
+			if _, dup := got[c.late]; dup {
+				t.Fatalf("iter %d: write at %v reported twice", iter, c.late.at)
+			}
+			got[c.late] = c.early
+		}
+		if len(got) != len(want) {
+			t.Fatalf("iter %d: reported %d writes, all-pairs reports %d\nwrites %+v", iter, len(got), len(want), ws)
+		}
+		for late, earlies := range want {
+			e, ok := got[late]
+			if !ok {
+				t.Fatalf("iter %d: write at %v conflicts but is not reported", iter, late.at)
+			}
+			best := earlies[0]
+			for _, o := range earlies[1:] {
+				if before(o.at, best.at) {
+					best = o
+				}
+			}
+			if e.at != best.at {
+				t.Fatalf("iter %d: write at %v paired with %v, want the earliest, %v", iter, late.at, e.at, best.at)
+			}
+		}
+	}
+}
+
+// TestDriverConflictsScale guards against a return to pairwise comparison: n
+// writes from n processes to one variable must cost about n, not n squared.
+func TestDriverConflictsScale(t *testing.T) {
+	run := func(n int) time.Duration {
+		ws := make([]write, n)
+		for i := range ws {
+			ws[i] = write{kind: "continuous", proc: &ast.Variable{}, whole: true, at: ast.Position{Line: i + 1}, scope: &Scope{}}
+		}
+		m := &Model{}
+		start := time.Now()
+		if got := m.driverConflicts(ws); len(got) != n-1 {
+			t.Fatalf("n=%d: %d conflicts, want %d", n, len(got), n-1)
+		}
+		return time.Since(start)
+	}
+	run(1000) // warm up
+	small, big := run(20000), run(80000)
+	if big > 12*small+50*time.Millisecond { // 4x the writes: about 4x the time; pairwise would be 16x
+		t.Errorf("80000 writes took %v against %v for 20000: not linear", big, small)
+	}
+}
