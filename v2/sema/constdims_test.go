@@ -195,3 +195,22 @@ func TestVirtualOverrides(t *testing.T) {
 		}
 	}
 }
+
+// In "randomize() with { }" the object's members are visible, and what else is
+// named must be declared (LRM 18.7).
+func TestInlineConstraintNames(t *testing.T) {
+	const pre = "class c; rand int x; endclass module m; c o; int y, r; initial "
+	for src, want := range map[string]int{
+		pre + "r = o.randomize() with { x > y; }; endmodule":                                                                                   0,
+		pre + "r = o.randomize() with { x > zz; }; endmodule":                                                                                  1,
+		pre + "r = o.randomize() with (x) { x > y; }; endmodule":                                                                               0,
+		pre + "r = std::randomize(y) with { y > zz; }; endmodule":                                                                              1,
+		"class b; rand int u; endclass class c extends b; endclass module m; c o; int r; initial r = o.randomize() with { u > 0; }; endmodule": 0,
+		"class c extends uvm_object; endclass module m; c o; int r; initial r = o.randomize() with { anything > 0; }; endmodule":               0,
+	} {
+		m, _ := model(t, src)
+		if n := len(m.CheckNames()); n != want {
+			t.Errorf("%q: want %d, got %v", src, want, m.CheckNames())
+		}
+	}
+}

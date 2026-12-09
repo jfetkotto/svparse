@@ -234,6 +234,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	}
 	c.hierarchyAsValue(s, e)
 	c.bareCalls(s, e)
+	c.inlineConstraints(s, e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
@@ -487,12 +488,16 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Port:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		w.c.portType(w.scope, n)
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
 		return w
 	case *ast.ExprStmt:
 		w.c.valueAsStatement(w.scope, n)
+	case *ast.Arg:
+		w.c.typeName(w.scope, &n.Type)
+		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
 		w.c.repeatedNames(n)
 		return w
@@ -1003,4 +1008,75 @@ func (c *nameChecker) valueAsStatement(s *Scope, n *ast.ExprStmt) {
 				Message: fmt.Sprintf("%q is a value and not a statement (LRM A.6.4)", id.Name)})
 		}
 	}
+}
+
+// portType reports the type of a port that nothing declares. A port may also
+// be of an interface, "bus.master b", so a name that is a design element is
+// let be.
+func (c *nameChecker) portType(s *Scope, p *ast.Port) {
+	if p.Type.Name == "" || p.Type.Inline != nil {
+		return
+	}
+	if _, ok := c.m.comp.Lookup(p.Type.Name); ok {
+		return
+	}
+	c.typeName(s, &p.Type)
+}
+
+// inlineConstraints checks the names in the constraints of "obj.randomize()
+// with { ... }". There the object's own members come first (LRM 18.7), so what
+// the class has is let be and only the rest must be declared.
+func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
+	ast.Inspect(e, func(x ast.Node) bool {
+		call, ok := x.(*ast.Call)
+		if !ok || call.Constraints == nil {
+			return true
+		}
+		own := map[string]bool{}
+		open := false
+		for _, a := range call.Args {
+			if id, ok := a.(*ast.Ident); ok {
+				own[id.Name] = true // "with (x)" names what is constrained
+			}
+		}
+		if f, ok := call.Func.(*ast.MemberSelect); ok {
+			b, _ := c.m.Query(s, f.X)
+			cl, isClass := (*Class)(nil), false
+			if b != nil {
+				cl, isClass = Resolve(b.Type()).(*Class)
+			}
+			cs := (*Scope)(nil)
+			if isClass {
+				cs = c.m.newBinder(s).scopeOfClass(cl)
+			}
+			if cs == nil || c.m.hasOpenBase(cs) {
+				open = true
+			}
+			for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
+				for _, sym := range k.Symbols() {
+					own[sym.Name] = true
+				}
+			}
+		}
+		saved := c.ignore
+		c.ignore = map[string]bool{}
+		for k, v := range saved {
+			c.ignore[k] = v
+		}
+		for k := range own {
+			c.ignore[k] = true
+		}
+		if open {
+			c.suppress++
+		}
+		cw := &nameWalker{c: c, scope: s}
+		for _, it := range call.Constraints.Items {
+			ast.Walk(cw, it)
+		}
+		if open {
+			c.suppress--
+		}
+		c.ignore = saved
+		return true
+	})
 }

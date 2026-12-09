@@ -203,8 +203,30 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return &BIncDec{exprInfo{x.Type(), e}, e.Op, e.Prefix, x}
 	case *ast.MinTypMax:
 		return b.bindSelf(e.Typ)
+	case *ast.NewArray:
+		b.bindOperands(e.Size, e.Init)
+		return bad(e)
+	case *ast.Dist:
+		b.bindOperands(e.X)
+		for i := range e.Items {
+			b.bindOperands(e.Items[i].Value, e.Items[i].Weight)
+		}
+		return &BBad{exprInfo{intT(1, false, false), e}}
+	case *ast.ValueRange:
+		b.bindOperands(e.Lo, e.Hi)
+		return bad(e)
 	}
 	return bad(e)
+}
+
+// bindOperands binds the operands of an expression that has no value of a type
+// to give, for the names and errors in them.
+func (b *binder) bindOperands(es ...ast.Expr) {
+	for _, e := range es {
+		if e != nil {
+			b.bindSelf(e)
+		}
+	}
 }
 
 func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
