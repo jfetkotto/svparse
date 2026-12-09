@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -530,63 +531,152 @@ func before(a, b ast.Position) bool {
 // partial write conflicts only with a whole-variable one, so different elements
 // or bits of an array or vector can be driven separately. Only writes certain
 // to coexist are compared (see coexist).
+//
+// Each write that conflicts with an earlier one is reported once, at the write,
+// naming the earliest write it conflicts with (see driverConflicts).
 func (c *checker) drivers() {
 	for _, sym := range c.order {
-		ws := c.writes[sym]
-		for i, w := range ws {
-			cont := w.kind == "continuous"
-			if !w.whole || !(cont || exclusiveKind(w.kind)) {
-				continue
-			}
-			for j, o := range ws {
-				if i == j || o.proc == w.proc || !c.m.coexist(w.scope, o.scope) {
-					continue
-				}
-				if !cont && (o.kind == "initial" || o.kind == "final") {
-					continue
-				}
-				// Report at the later of the two writes, once per pair.
-				late, early := w, o
-				if before(w.at, o.at) {
-					late, early = o, w
-				}
-				c.set.Add(diag.Diagnostic{
-					Code:     diag.CodeMultipleDrivers,
-					Severity: diag.Error,
-					Range:    late.at,
-					Message:  fmt.Sprintf("variable %q is driven by %s and by %s", sym.Name, describeDriver(early.kind), describeDriver(late.kind)),
-					Related:  []diag.Related{{Range: early.at, Message: "the other driver"}},
-				})
-			}
+		for _, cf := range c.m.driverConflicts(c.writes[sym]) {
+			c.set.Add(diag.Diagnostic{
+				Code:     diag.CodeMultipleDrivers,
+				Severity: diag.Error,
+				Range:    cf.late.at,
+				Message:  fmt.Sprintf("variable %q is driven by %s and by %s", sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
+				Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
+			})
 		}
 	}
 }
 
-// coexist reports whether writes in scopes a and b are certain to coexist in
-// any elaboration: they sit in the same generate if and case branches. Whether
-// a branch exists depends on the parameters, so a conflict with a write in a
-// branch the other is not in is left to elaboration (the lint rule
-// overlapping-drivers checks the elaborated design).
-func (m *Model) coexist(a, b *Scope) bool {
-	branches := func(s *Scope) map[*Scope]bool {
-		out := map[*Scope]bool{}
-		for ; s != nil; s = s.Parent {
-			if m.conditional[s] {
-				out[s] = true
+// conflict is a write and the earliest earlier write it cannot coexist with.
+type conflict struct{ late, early write }
+
+// Driver classes of a write, for driverConflicts. A write is strong when it
+// drives the whole variable continuously or from always_comb, always_latch or
+// always_ff: it tolerates no other driver (LRM 6.5, 9.2.2.2, 9.2.2.4).
+const (
+	driverStrongCont = iota // a whole-variable continuous assignment
+	driverStrongProc        // a whole-variable always_comb, always_latch or always_ff
+	driverInit              // an initial or final block, which may set a value for always_*
+	driverOther             // everything else: partial writes, plain always
+	driverClasses
+)
+
+func driverClass(w write) int {
+	switch {
+	case w.whole && w.kind == "continuous":
+		return driverStrongCont
+	case w.whole && exclusiveKind(w.kind):
+		return driverStrongProc
+	case w.kind == "initial" || w.kind == "final":
+		return driverInit
+	}
+	return driverOther
+}
+
+// conflictsWith lists the classes an earlier write may be in to conflict with a
+// later write of class late: a pair conflicts when one side is strong and the
+// writes come from different processes, except that an initial or final block
+// does not conflict with an always_* write.
+var conflictsWith = [driverClasses][]int{
+	driverStrongCont: {driverStrongCont, driverStrongProc, driverInit, driverOther},
+	driverStrongProc: {driverStrongCont, driverStrongProc, driverOther},
+	driverInit:       {driverStrongCont},
+	driverOther:      {driverStrongCont, driverStrongProc},
+}
+
+// firstTwo is the earliest write of a class and the earliest one from another
+// process, which is all a later write from any process needs to find the
+// earliest write of that class it does not share a process with.
+type firstTwo struct {
+	a, b   write
+	na, nb bool
+}
+
+func (f *firstTwo) add(w write) {
+	switch {
+	case !f.na:
+		f.a, f.na = w, true
+	case !f.nb && f.a.proc != w.proc:
+		f.b, f.nb = w, true
+	}
+}
+
+func (f *firstTwo) other(proc ast.Node) (write, bool) {
+	if f.na && f.a.proc != proc {
+		return f.a, true
+	}
+	if f.nb && f.b.proc != proc {
+		return f.b, true
+	}
+	return write{}, false
+}
+
+// driverConflicts finds the writes to one variable that conflict with an
+// earlier write, in order of position. Two writes conflict when they are from
+// different processes, are certain to coexist, and one of them is strong (see
+// driverClass). Comparing every pair was quadratic in the number of writes, and
+// it reported n(n-1)/2 errors for n drivers; this takes O(n log n) and reports
+// one per offending write, against the earliest write it conflicts with, so a
+// write that breaks the rule is still always reported (LRM 6.5).
+func (m *Model) driverConflicts(ws []write) []conflict {
+	if len(ws) < 2 {
+		return nil
+	}
+	// Writes coexist when they sit in the same generate if and case branches;
+	// that is an equivalence, and the nearest branch scope stands for the set.
+	nearest := map[*Scope]*Scope{}
+	branch := func(s *Scope) *Scope {
+		if b, ok := nearest[s]; ok {
+			return b
+		}
+		var b *Scope
+		for t := s; t != nil; t = t.Parent {
+			if m.conditional[t] {
+				b = t
+				break
+			}
+			if v, ok := nearest[t]; ok {
+				b = v
+				break
 			}
 		}
-		return out
+		nearest[s] = b
+		return b
 	}
-	ba, bb := branches(a), branches(b)
-	if len(ba) != len(bb) {
-		return false
+	byBranch := map[*Scope][]int{}
+	var branches []*Scope
+	for i, w := range ws {
+		b := branch(w.scope)
+		if _, ok := byBranch[b]; !ok {
+			branches = append(branches, b)
+		}
+		byBranch[b] = append(byBranch[b], i)
 	}
-	for s := range ba {
-		if !bb[s] {
-			return false
+	var out []conflict
+	for _, b := range branches {
+		idx := byBranch[b]
+		if len(idx) < 2 {
+			continue
+		}
+		sort.SliceStable(idx, func(x, y int) bool { return before(ws[idx[x]].at, ws[idx[y]].at) })
+		var seen [driverClasses]firstTwo
+		for _, i := range idx {
+			w := ws[i]
+			var best write
+			found := false
+			for _, class := range conflictsWith[driverClass(w)] {
+				if e, ok := seen[class].other(w.proc); ok && (!found || before(e.at, best.at)) {
+					best, found = e, true
+				}
+			}
+			if found {
+				out = append(out, conflict{late: w, early: best})
+			}
+			seen[driverClass(w)].add(w)
 		}
 	}
-	return true
+	return out
 }
 
 func describeDriver(kind string) string {
