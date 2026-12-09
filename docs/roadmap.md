@@ -513,6 +513,30 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
       wrong top name, mismatched versions, undeclared names, a duplicate
       module) and are listed in `testdata/external-baseline.txt`.
 
+## Speed against slang
+
+`scripts/bench.py` is the yardstick (7.7x slower than slang 12.2 on blackparrot
+and cva6 at the start). Every step keeps LRM 1800-2023 conformance, keeps
+sigils (the language server) responsive after an edit, and keeps the elaborated
+tree exact for schematic consumers: sharing is internal storage only, and each
+step is proven by elaborating the whole corpus the old way and the new way and
+requiring identical `svparse elab` output and diagnostics.
+
+- [ ] `perf/elab-specialization-sharing`: elaborate each distinct (definition,
+      resolved parameters, type parameters) once and build the tree from it.
+      Definitions with upward references, `$root`, `defparam`, `bind`, interface
+      or `ref` ports keep the exact per-instance path. Target: blackparrot
+      `check` under 0.7 s and under 600 MB.
+- [ ] `perf/elab-incremental`: keep the specializations across edits, keyed by
+      content fingerprints and invalidated conservatively, so sigils
+      re-elaborates only what an edit changed (`elab.Options.Previous`).
+- [ ] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
+      `evalParams`, bound literals and binaries).
+- [ ] `perf/preprocessor-include-cache`: do not process the same header's
+      `define`s again for every file (60% of allocated bytes).
+- [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
+      elaboration of independent specializations.
+
 ## M9: sigilsv2 adoption
 
 - [x] After M1: bump svparse, no behaviour change (sigilsv2 imports the v2 module path; `chore/svparse-v2`)

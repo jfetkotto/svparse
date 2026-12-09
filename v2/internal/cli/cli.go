@@ -10,7 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/pprof"
 	"strings"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -51,7 +54,11 @@ type settings struct {
 	includes, defines, tops, listFiles      listFlag
 	config, format, nettype                 string
 	werror, mfcu, listRules, keepUnresolved bool
-	files                                   []string
+	// Profiling aids, left out of the usage text: stage times on stderr, and
+	// pprof files for the whole run.
+	timings                bool
+	cpuProfile, memProfile string
+	files                  []string
 }
 
 // Run executes the command line (without the program name) and returns the
@@ -123,7 +130,21 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		opts.LintConfig = cfg
 	}
+	if s.timings {
+		var total time.Duration
+		opts.Stage = func(name string, took time.Duration) {
+			total += took
+			fmt.Fprintf(stderr, "%-11s %9.1f ms\n", name, float64(took.Microseconds())/1000)
+		}
+		defer func() { fmt.Fprintf(stderr, "%-11s %9.1f ms\n", "total", float64(total.Microseconds())/1000) }()
+	}
+	stop, err := startProfiles(s.cpuProfile, s.memProfile)
+	if err != nil {
+		fmt.Fprintf(stderr, "svparse: %v\n", err)
+		return 2
+	}
 	res, err := driver.Analyze(context.Background(), opts)
+	stop()
 	if err != nil {
 		fmt.Fprintf(stderr, "svparse: %v\n", err)
 		return 2
@@ -164,6 +185,9 @@ func parseFlags(cmd string, args []string, stderr io.Writer) (*settings, error) 
 	fs.BoolVar(&s.mfcu, "mfcu", false, "single compilation unit")
 	fs.BoolVar(&s.keepUnresolved, "keep-unresolved", false, "keep instances of undefined modules")
 	fs.BoolVar(&s.listRules, "list-rules", false, "list lint rules")
+	fs.BoolVar(&s.timings, "timings", false, "print the time of each stage to stderr")
+	fs.StringVar(&s.cpuProfile, "cpuprofile", "", "write a CPU profile to this file")
+	fs.StringVar(&s.memProfile, "memprofile", "", "write an allocation profile to this file")
 
 	// Everything after "--" is a file name.
 	var after []string
@@ -186,6 +210,36 @@ func parseFlags(cmd string, args []string, stderr io.Writer) (*settings, error) 
 	}
 	s.files = append(s.files, after...)
 	return s, nil
+}
+
+// startProfiles starts a CPU profile if cpu names a file, and returns the
+// function that ends it and writes the allocation profile to mem (if named).
+func startProfiles(cpu, mem string) (stop func(), err error) {
+	var cpuFile *os.File
+	if cpu != "" {
+		if cpuFile, err = os.Create(cpu); err != nil {
+			return nil, err
+		}
+		if err = pprof.StartCPUProfile(cpuFile); err != nil {
+			cpuFile.Close()
+			return nil, err
+		}
+	}
+	if mem != "" {
+		runtime.MemProfileRate = 4096 // sample finely enough to see small allocators
+	}
+	return func() {
+		if cpuFile != nil {
+			pprof.StopCPUProfile()
+			cpuFile.Close()
+		}
+		if mem != "" {
+			if f, err := os.Create(mem); err == nil {
+				pprof.Lookup("allocs").WriteTo(f, 0)
+				f.Close()
+			}
+		}
+	}, nil
 }
 
 func defineMap(defs []string) map[string]string {

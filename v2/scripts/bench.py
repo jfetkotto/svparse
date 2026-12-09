@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Compare svparse with slang on real designs.
+
+    scripts/bench.py [--svparse PATH] [--slang PATH] [--runs N] [--cmd check|lint]
+
+Builds svparse if no binary is given. Each design is a directory holding a
+files.f and the name of its top module; designs that are not on this machine are
+skipped. Prints the median wall time and peak memory of each tool over N runs,
+and svparse's own stage times, so a change can be judged against the gap that
+matters. The designs are the sv-tests copies in ~/proj/sigilsbench and the
+generated SoC in ~/proj/demosoc; edit DESIGNS to add more.
+"""
+import argparse, os, re, shutil, statistics, subprocess, sys, tempfile, time
+
+HOME = os.path.expanduser("~/proj")
+DESIGNS = [
+    ("blackparrot", f"{HOME}/sigilsbench/blackparrot", "files.f", "wrapper"),
+    ("cva6", f"{HOME}/sigilsbench/cva6", "files.f", "cva6"),
+]
+
+
+def timed(cmd, cwd):
+    """Run cmd, returning (seconds, peak resident MB, stderr)."""
+    start = time.time()
+    p = subprocess.run(["/usr/bin/time", "-l" if sys.platform == "darwin" else "-v"] + cmd,
+                       cwd=cwd, capture_output=True, text=True)
+    took = time.time() - start
+    m = re.search(r"(\d+)\s+maximum resident set size", p.stderr)
+    if m:
+        mb = int(m.group(1)) / 1e6  # bytes on macOS
+    else:
+        m = re.search(r"Maximum resident set size \(kbytes\): (\d+)", p.stderr)
+        mb = int(m.group(1)) / 1e3 if m else float("nan")
+    return took, mb, p.stderr
+
+
+def median(xs):
+    return statistics.median(xs) if xs else float("nan")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--svparse")
+    ap.add_argument("--slang", default=shutil.which("slang"))
+    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--cmd", default="check", choices=["check", "lint"])
+    a = ap.parse_args()
+    sv = a.svparse
+    if not sv:
+        sv = os.path.join(tempfile.mkdtemp(), "svparse")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        subprocess.run(["go", "build", "-o", sv, "./cmd/svparse"], cwd=root, check=True)
+    print(f"{'design':<12} {'svparse s':>10} {'slang s':>9} {'ratio':>7} {'svparse MB':>11} {'slang MB':>9}   stages (ms)")
+    for name, d, flist, top in DESIGNS:
+        if not os.path.exists(os.path.join(d, flist)):
+            print(f"{name:<12} skipped (no {d})")
+            continue
+        mine = [timed([sv, a.cmd, "-f", flist, "--top", top], d) for _ in range(a.runs)]
+        theirs = [timed([a.slang, "-f", flist, "--top", top, "-q"], d) for _ in range(a.runs)] if a.slang else []
+        stages = subprocess.run([sv, a.cmd, "-f", flist, "--top", top, "--timings"], cwd=d, capture_output=True, text=True).stderr
+        stages = " ".join(f"{l.split()[0]}={float(l.split()[1]):.0f}" for l in stages.splitlines() if l.endswith(" ms") and l.split()[0] in
+                          ("parse", "compile", "statements", "names", "elaborate", "lint"))
+        ms, ss = median([r[0] for r in mine]), median([r[0] for r in theirs])
+        print(f"{name:<12} {ms:>10.2f} {ss:>9.2f} {ms / ss if ss == ss and ss else float('nan'):>6.1f}x "
+              f"{median([r[1] for r in mine]):>11.0f} {median([r[1] for r in theirs]):>9.0f}   {stages}")
+
+
+if __name__ == "__main__":
+    main()
