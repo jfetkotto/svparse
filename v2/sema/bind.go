@@ -1363,16 +1363,27 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 // their own context-determined operands. Everything else (names, literals of
 // fixed size, selects, concatenations, calls, comparisons) keeps its own type
 // and is converted at the use. Real contexts do not change integral operands.
+//
+// A node is bound with its operands already given its own type, so when t
+// leaves the node's width, signedness and four-state-ness as they are, nothing
+// below it changes either and the descent stops. Without that, a chain of n
+// operators ("a + b + c + ...") walked its whole subtree at every level: n^2
+// (LRM 11.6.1 gives the rule, 11.8 the types).
 func propagate(n BoundExpr, t Type) {
 	if IsInvalid(t) || !IsIntegral(t) {
 		return
 	}
-	setType := func(info *exprInfo) bool {
+	// setType gives the node the context's width and signedness. ok is false
+	// for a node that is not integral; changed is false when the node already
+	// had that shape, so its operands have it too.
+	setType := func(info *exprInfo) (ok, changed bool) {
 		if IsInvalid(info.typ) || !IsIntegral(info.typ) {
-			return false
+			return false, false
 		}
-		info.typ = intT(widthOf(t), IsSigned(t), IsFourState(info.typ) || IsFourState(t))
-		return true
+		w, signed, four := widthOf(t), IsSigned(t), IsFourState(info.typ) || IsFourState(t)
+		changed = widthOf(info.typ) != w || IsSigned(info.typ) != signed || IsFourState(info.typ) != four
+		info.typ = intT(w, signed, four)
+		return true, changed
 	}
 	switch n := n.(type) {
 	case *BLiteral:
@@ -1381,26 +1392,30 @@ func propagate(n BoundExpr, t Type) {
 		}
 	case *BUnary:
 		if n.Op == "+" || n.Op == "-" || n.Op == "~" {
-			if setType(&n.exprInfo) {
+			if ok, changed := setType(&n.exprInfo); ok && changed {
 				propagate(n.X, n.typ)
 			}
 		}
 	case *BBinary:
 		switch {
 		case arithOps[n.Op]:
-			if setType(&n.exprInfo) {
+			if ok, changed := setType(&n.exprInfo); ok {
 				n.OperandType = n.typ
-				propagate(n.X, n.typ)
-				propagate(n.Y, n.typ)
+				if changed {
+					propagate(n.X, n.typ)
+					propagate(n.Y, n.typ)
+				}
 			}
 		case shiftOps[n.Op]:
-			if setType(&n.exprInfo) {
+			if ok, changed := setType(&n.exprInfo); ok {
 				n.OperandType = n.typ
-				propagate(n.X, n.typ)
+				if changed {
+					propagate(n.X, n.typ)
+				}
 			}
 		}
 	case *BCond:
-		if setType(&n.exprInfo) {
+		if ok, changed := setType(&n.exprInfo); ok && changed {
 			propagate(n.Then, n.typ)
 			propagate(n.Else, n.typ)
 		}
