@@ -98,6 +98,13 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				_, ds := c.inst.Bind(s, x.Cond)
 				c.operands(ds)
 			}
+		case *ast.Parameter:
+			// A default converts to the parameter's declared type (LRM 6.20.2).
+			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
+				name := &ast.Ident{Name: x.Name}
+				name.SetPos(x.Pos())
+				c.assign(s, name, x.DefaultExpr)
+			}
 		case *ast.Variable:
 			// An initializer is an assignment to the variable (LRM 6.8).
 			if x.InitialExpr != nil && x.Name != "" {

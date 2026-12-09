@@ -45,3 +45,11 @@ endmodule`, Options{CheckAssignments: true})
 func TestStringIntoByteArrays(t *testing.T) {
 	mustElab(t, `module m; byte a [4] = "abcd", d [] = "ab", q [$] = "ab"; endmodule`, Options{CheckAssignments: true})
 }
+
+// A parameter's default converts to its declared type like any assignment.
+func TestParameterDefaults(t *testing.T) {
+	mustElab(t, `module m #(parameter int A = 3.5, parameter real B = 2, parameter string S = "x", parameter bit [7:0] C = 8'hFF, parameter type T = int, parameter D = 1) (); endmodule`, Options{CheckAssignments: true})
+	if _, ds := elaborate(t, `module m #(parameter int S = null) (); endmodule`, Options{CheckAssignments: true}); len(ds) == 0 {
+		t.Error("int parameter given null: no diagnostic")
+	}
+}
