@@ -60,7 +60,7 @@ func (e *elaborator) elabTask(t *ast.ElabTask) {
 			}
 		}
 	}
-	e.set.Add(diag.Diagnostic{Code: diag.CodeElaborationTask, Severity: sev, Range: t.Pos(), Message: msg})
+	e.emit(diag.Diagnostic{Code: diag.CodeElaborationTask, Severity: sev, Range: t.Pos(), Message: msg})
 }
 
 // evalIn evaluates a constant expression in the node's environment.
@@ -247,6 +247,9 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 	}
 	node := &Node{Kind: KindBlock, Name: bs.Name + suffix, Parent: n, Scope: bs, Decl: blk}
 	n.Children = append(n.Children, node)
+	if e.prevD != nil && n.old != nil {
+		node.old = e.oldChild(n.old, KindBlock, node.Name)
+	}
 	if loop != nil {
 		idx, _ := loop.val.Int64()
 		node.Index, node.HasIndex = int(idx), true

@@ -450,7 +450,7 @@ func (e *elaborator) snapshot(t *template) bool {
 			Def: src.Def, ModuleName: src.ModuleName, Overrides: src.Overrides, Scope: src.Scope,
 			Params: src.Params, Ports: src.Ports, Decl: src.Decl,
 			ImplicitNets: slices.Clone(src.ImplicitNets), defparams: slices.Clip(src.defparams),
-			connScope: src.connScope, sig: src.sig,
+			connScope: src.connScope, sig: src.sig, ri: src.ri,
 		}
 		if src.Env != nil {
 			c.Env = &sema.Env{Params: src.Env.Params, Types: src.Env.Types}
@@ -628,7 +628,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		Def: src.Def, ModuleName: src.ModuleName, Overrides: src.Overrides, Scope: src.Scope,
 		Params: src.Params, Ports: src.Ports, Decl: src.Decl,
 		ImplicitNets: slices.Clone(src.ImplicitNets), defparams: slices.Clip(src.defparams),
-		connScope: src.connScope, sig: src.sig,
+		connScope: src.connScope, sig: src.sig, ri: src.ri,
 	}
 	parent.Children = append(parent.Children, c)
 	if cl.keys {

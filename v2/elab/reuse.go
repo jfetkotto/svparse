@@ -1,0 +1,382 @@
+package elab
+
+import (
+	"slices"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
+
+// Reusing the instances of an earlier elaboration (Options.Previous).
+//
+// An editor elaborates again after each change, and a change is usually to one
+// module. Most of the design below the tops is what it was: an instance whose
+// definition (and every definition below it) is the same object (see
+// sema.NewCompilationFrom), whose parameters and connections are the same and
+// that sits where it sat has the same body, so its nodes are taken over as they
+// are, instead of being built or copied again. That is what makes the work of an
+// edit follow the edit, not the design.
+//
+// Only the nodes above a change are built again, and what hangs from them is
+// matched by name with what hung from the node before: a match is taken over
+// when
+//   - it is an instance of the same definition given the same parameter values
+//     (the inputs share.go compares), connected to the same interface instances
+//     if it has interface ports, and inheriting the same genvars;
+//   - every definition its build looked up, by name (an instance of a module
+//     that was not defined counts), is the same definition with the scope it had,
+//     which holds for all of them unless a file that declared one changed;
+//   - its ancestors are instances of the same definitions with the same
+//     parameters, so that recursion and the depth limit are as they were, and
+//     it fits in what is left of the instance limit;
+//   - it was built without meeting recursion, a limit or a defparam from above,
+//     and no bind directive applies to the design (binds are added to the
+//     finished tree).
+//
+// The new node (its parent, port connections, declaration and environment, which
+// were worked out where it is) takes over the children of the old, which are
+// given it as their parent when elaboration has finished, so that a run that is
+// stopped leaves the earlier design as it was. Once it has finished the earlier
+// design is used up: some of its nodes belong to the new one (Design.Reusable).
+// What the body of the taken-over node reported is reported again.
+
+// frame is what building the body of one instance read and reported, and the
+// frames of the instances in it, which it was given if it was copied or taken
+// over.
+type frame struct {
+	refs  map[string]defRef // the definitions looked up by name; nil if there was none
+	subs  []*frame
+	diags []diag.Diagnostic
+	all   map[string]defRef // refs of this and every frame below, once worked out
+	hasD  int8              // 1 if any frame below reported anything, -1 if none
+}
+
+// note records that name was looked up and found def.
+func (e *elaborator) note(name string, def *sema.Definition) {
+	if e.fr == nil {
+		return
+	}
+	if e.fr.refs == nil {
+		e.fr.refs = map[string]defRef{}
+	}
+	r := defRef{def: def}
+	if def != nil {
+		r.scope, _ = e.model.DefinitionScope(def)
+	}
+	e.fr.refs[name] = r
+}
+
+// lookup is comp.Lookup that notes what the answer depends on.
+func (e *elaborator) lookup(name string) (*sema.Definition, bool) {
+	def, ok := e.comp.Lookup(name)
+	e.note(name, def)
+	return def, ok
+}
+
+// flatten is the definitions looked up in f and below it.
+func (f *frame) flatten() map[string]defRef {
+	if f.all != nil {
+		return f.all
+	}
+	out := map[string]defRef{}
+	seen := map[*frame]bool{}
+	var walk func(g *frame)
+	walk = func(g *frame) {
+		if seen[g] {
+			return
+		}
+		seen[g] = true
+		for k, v := range g.refs {
+			out[k] = v
+		}
+		for _, s := range g.subs {
+			walk(s)
+		}
+	}
+	walk(f)
+	f.all = out
+	return out
+}
+
+// reported says whether f or a frame below it reported anything.
+func (f *frame) reported() bool {
+	if f.hasD != 0 {
+		return f.hasD > 0
+	}
+	f.hasD = -1
+	if len(f.diags) > 0 {
+		f.hasD = 1
+		return true
+	}
+	for _, s := range f.subs {
+		if s.reported() {
+			f.hasD = 1
+			return true
+		}
+	}
+	return false
+}
+
+// replayFrame reports again what the build of f's body reported.
+func (e *elaborator) replayFrame(f *frame) {
+	if !f.reported() {
+		return
+	}
+	seen := map[*frame]bool{}
+	var walk func(g *frame)
+	walk = func(g *frame) {
+		if seen[g] || !g.reported() {
+			return
+		}
+		seen[g] = true
+		for _, d := range g.diags {
+			e.emit(d)
+		}
+		for _, s := range g.subs {
+			walk(s)
+		}
+	}
+	walk(f)
+}
+
+// reuseInfo is what a later elaboration needs to take an instance over.
+type reuseInfo struct {
+	inputs []inputEntry
+	uses   *ifaceUses
+	frame  *frame
+	size   int // nodes below the instance
+	// holders are the nodes below it whose ports are connected to its own
+	// interface ports' instances, worked out when first needed.
+	holders *holderList
+}
+
+type holderList struct {
+	done bool
+	list []*Node
+}
+
+// adoption is an instance whose children were taken from an earlier node.
+type adoption struct {
+	n, old *Node
+	uses   *ifaceUses
+}
+
+// oldChild finds the child of old with the kind and name.
+func (e *elaborator) oldChild(old *Node, kind NodeKind, name string) *Node {
+	idx := e.oldIdx[old]
+	if idx == nil {
+		if e.oldIdx == nil {
+			e.oldIdx = map[*Node]map[string]*Node{}
+		}
+		idx = make(map[string]*Node, len(old.Children))
+		for _, c := range old.Children {
+			k := string(rune('0'+c.Kind)) + c.Name
+			if _, dup := idx[k]; !dup {
+				idx[k] = c
+			}
+		}
+		e.oldIdx[old] = idx
+	}
+	return idx[string(rune('0'+kind))+name]
+}
+
+// startReuse finds the design to take nodes from, if it can be used.
+func (e *elaborator) startReuse(binds bool) {
+	p := e.opts.Previous
+	if p == nil || p.consumed || binds || e.opts.DisableSharing || e.before == nil {
+		return
+	}
+	e.prevD = p
+	e.prevTop = map[string]*Node{}
+	for _, t := range p.Tops {
+		if t != nil {
+			e.prevTop[t.Name] = t
+		}
+	}
+	e.used = map[*Node]bool{}
+	e.right = map[*frame]bool{}
+}
+
+func sameVars(a, b map[*sema.Symbol]sema.Const) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if w, ok := b[k]; !ok || !v.Identical(w) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameAncestors reports whether n and old have the same instances above them.
+func sameAncestors(n, old *Node) bool {
+	p, q := n.Parent, old.Parent
+	for p != nil && q != nil {
+		if p.Kind != q.Kind || p.Kind == KindInstance && (p.Def != q.Def || p.sig != q.sig) {
+			return false
+		}
+		p, q = p.Parent, q.Parent
+	}
+	return p == nil && q == nil
+}
+
+// stillRight reports whether every definition f looked up is the one the
+// compilation has now.
+func (e *elaborator) stillRight(f *frame) bool {
+	if ok, done := e.right[f]; done {
+		return ok
+	}
+	ok := true
+	for name, r := range f.flatten() {
+		cur, found := e.comp.Lookup(name)
+		if r.def == nil {
+			if found {
+				ok = false
+				break
+			}
+			continue
+		}
+		if !found || cur != r.def {
+			ok = false
+			break
+		}
+		if s, has := e.model.DefinitionScope(cur); !has || s != r.scope {
+			ok = false
+			break
+		}
+	}
+	e.right[f] = ok
+	return ok
+}
+
+// tryTakeOver gives n, an instance whose parameters and ports are set, the
+// children of the node it replaces in the earlier design, if they are what
+// building them would give.
+func (e *elaborator) tryTakeOver(n *Node, in *paramInputs, forwarded []defparam) bool {
+	old := n.old
+	if e.prevD == nil || old == nil || len(forwarded) > 0 || e.cancelled() || e.used[old] {
+		return false
+	}
+	ri := old.ri
+	if ri == nil || old.Kind != KindInstance || old.Def != n.Def || old.sig != n.sig || old.Env == nil || n.Env == nil || isInterfaceInstance(old) {
+		return false
+	}
+	if !sameInputs(ri.inputs, inputsOf(in)) || !sameVars(old.Env.Vars, n.Env.Vars) {
+		return false
+	}
+	var uses *ifaceUses
+	if ri.uses != nil || hasInterfacePort(n) {
+		if uses = interfaceUsesOf(n); !sameUses(ri.uses, uses) {
+			return false
+		}
+	}
+	if !sameAncestors(n, old) || e.count+ri.size > e.opts.MaxInstances || !e.stillRight(ri.frame) {
+		return false
+	}
+	e.used[old] = true
+	n.Children = old.Children
+	n.ImplicitNets = slices.Clone(old.ImplicitNets)
+	n.defparams = append(n.defparams, old.defparams...)
+	cp := *ri
+	cp.uses = uses
+	n.ri = &cp
+	e.count += ri.size
+	e.adopt(ri.frame)
+	e.replayFrame(ri.frame)
+	e.pending = append(e.pending, adoption{n, old, uses})
+	e.taken++
+	return true
+}
+
+// adopt makes f part of what the frame being built read.
+func (e *elaborator) adopt(f *frame) {
+	if e.fr != nil {
+		e.fr.subs = append(e.fr.subs, f)
+	}
+}
+
+// commitTakeovers gives the children taken over their new parents, unless the
+// context ended: that design is not wanted, and the earlier one stays whole. A
+// design that stopped at a limit is a result like any other. The earlier design is used up from here.
+func (e *elaborator) commitTakeovers() {
+	if len(e.pending) == 0 || e.prevD == nil || e.ctx != nil && e.ctx.Err() != nil {
+		return // nothing taken, or cancelled, when the design is not wanted
+	}
+	e.prevD.consumed = true
+	for _, a := range e.pending {
+		for _, c := range a.n.Children {
+			c.Parent = a.n
+		}
+		instanceBelow(a.n.Children, a.n.Env)
+		if a.old.ri.uses != nil && a.uses != nil {
+			to := make(map[*Node]*Node, len(a.uses.targets))
+			for i, x := range a.old.ri.uses.targets {
+				to[x] = a.uses.targets[i]
+			}
+			for _, h := range a.old.ri.holdersOf(a.old) {
+				h.Ports = mapPorts(h.Ports, func(p *Node) *Node {
+					if q, ok := to[p]; ok {
+						return q
+					}
+					return p
+				})
+			}
+		}
+	}
+}
+
+// instanceBelow points the generate blocks among nodes, and in them, at the
+// environment of the instance that holds them.
+func instanceBelow(nodes []*Node, env *sema.Env) {
+	for _, c := range nodes {
+		if c.Kind != KindBlock {
+			continue
+		}
+		if c.Env != nil {
+			c.Env.Instance = env
+		}
+		instanceBelow(c.Children, env)
+	}
+}
+
+// holdersOf lists the nodes below old whose ports are connected to the
+// instances old's own interface ports are.
+func (ri *reuseInfo) holdersOf(old *Node) []*Node {
+	if ri.holders == nil {
+		ri.holders = &holderList{}
+	}
+	if !ri.holders.done {
+		ext := map[*Node]bool{}
+		for _, x := range ri.uses.targets {
+			ext[x] = true
+		}
+		var walk func(n *Node)
+		walk = func(n *Node) {
+			for _, c := range n.Children {
+				if refsExternal(c.Ports, ext) {
+					ri.holders.list = append(ri.holders.list, c)
+				}
+				walk(c)
+			}
+		}
+		walk(old)
+		ri.holders.done = true
+	}
+	return ri.holders.list
+}
+
+func refsExternal(ports []PortBinding, ext map[*Node]bool) bool {
+	for i := range ports {
+		b := &ports[i]
+		if b.Interface != nil && ext[b.Interface] {
+			return true
+		}
+		for _, el := range b.Elements {
+			if el.Interface != nil && ext[el.Interface] {
+				return true
+			}
+		}
+	}
+	return false
+}
