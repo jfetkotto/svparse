@@ -55,6 +55,12 @@ type Options struct {
 	// The switch is there to compare the two ways when changing elaboration, and
 	// as a way out for a consumer that suspects a difference.
 	DisableSharing bool
+	// Previous is the design of an earlier elaboration of the compilation this
+	// one continues (sema.NewCompilationFrom). What its checks found for each
+	// body that has not changed is found there again instead of being worked out,
+	// which is most of the cost of elaborating a large design after an edit (see
+	// passcache.go). It is only read, and may be nil.
+	Previous *Design
 }
 
 // NodeKind says what a Node is.
@@ -239,7 +245,9 @@ type Design struct {
 	// Count is the number of nodes (instances and generate blocks).
 	Count int
 
-	shared int // instances whose body was copied, for the tests
+	shared   int // instances whose body was copied, for the tests
+	replayed int // bodies whose findings were taken from Previous, for the tests
+	cache    *passCache
 }
 
 // Find returns the node at a path starting with a top's name, such as
@@ -281,6 +289,13 @@ type elaborator struct {
 	ifaceDefs map[*sema.Definition]bool
 	// shared counts the instances whose body was copied (for the tests).
 	shared int
+	// cache is what the checks find, for the next elaboration; before is the
+	// one the last left.
+	cache     *passCache
+	before    *passCache
+	replayed  int
+	captured  []diag.Diagnostic
+	capturing bool
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -302,6 +317,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		opts.MaxGenerateIters = 65536
 	}
 	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
+	e.startCache()
 	d := &Design{Comp: comp}
 
 	var tops []*sema.Definition
@@ -336,7 +352,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.checkUpward(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
-	d.shared = e.shared
+	d.shared, d.replayed, d.cache = e.shared, e.replayed, e.cache
 	return d, e.set.Sorted()
 }
 
@@ -352,11 +368,15 @@ func (e *elaborator) cancelled() bool {
 }
 
 func (e *elaborator) errorf(code string, at ast.Position, format string, args ...any) {
-	e.set.Add(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+	e.emit(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
 }
 
 // addAll records diagnostics from the semantic layer.
-func (e *elaborator) addAll(ds []diag.Diagnostic) { e.set.AddAll(ds) }
+func (e *elaborator) addAll(ds []diag.Diagnostic) {
+	for _, d := range ds {
+		e.emit(d)
+	}
+}
 
 // newEnv makes the evaluation environment of a node: it shares the overrides
 // and starts with fresh caches, so a parameter is evaluated once per node, and

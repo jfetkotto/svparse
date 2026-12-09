@@ -388,6 +388,20 @@ func buildModel(c *Compilation) *Model {
 				m.patternVars[p] = v
 			}
 		}
+		// A hierarchical name whose first component is not visible where it is
+		// written is so from the scope alone, so one noted in a file that did not
+		// change is still one. It is noted again when something binds it, but
+		// elaboration may not, having kept what it found (see elab.passcache).
+		pm.upMu.Lock()
+		for e, r := range pm.upward {
+			if keep(r.Scope) {
+				if m.upward == nil {
+					m.upward = map[ast.Expr]UpwardRef{}
+				}
+				m.upward[e] = r
+			}
+		}
+		pm.upMu.Unlock()
 		for path, ds := range pm.diagsBy {
 			if !changed[path] {
 				if m.diagsBy == nil {

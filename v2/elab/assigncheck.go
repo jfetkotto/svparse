@@ -32,6 +32,11 @@ func (e *elaborator) checkAssignments(d *Design) {
 		if key != "" && analysed[key] {
 			return true
 		}
+		if e.replay(passAssignments, key) {
+			analysed[key] = true
+			return true
+		}
+		e.capture()
 		// A scratch environment, so the types worked out for the check are
 		// not kept with the design; parameter values still come from the
 		// instance's own.
@@ -45,7 +50,9 @@ func (e *elaborator) checkAssignments(d *Design) {
 		// One that names something elsewhere in the design is its own case.
 		if key != "" && !c.inst.UsedHierarchy() {
 			analysed[key] = true
+			e.store(passAssignments, key, n)
 		}
+		e.capturing = false
 		return true
 	})
 }
@@ -372,7 +379,7 @@ var (
 func (c *assignChecker) operands(ds []diag.Diagnostic) {
 	for _, d := range ds {
 		if d.Code == diag.CodeIncompatibleTypes {
-			c.e.set.Add(d)
+			c.e.emit(d)
 		}
 	}
 }
