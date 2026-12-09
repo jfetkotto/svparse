@@ -157,10 +157,11 @@ type template struct {
 	// uses is how the ports of the interface were connected, for a definition
 	// with interface ports; nil for any other.
 	uses   *ifaceUses
-	ifaces bool                // the body holds interface instances or connects to them
-	size   int                 // nodes below the root
-	height int                 // levels below the root
-	sigs   map[string]struct{} // signatures of the instances below the root
+	defs   map[*sema.Definition]struct{} // the definitions of the instances in the body
+	ifaces bool                          // the body holds interface instances or connects to them
+	size   int                           // nodes below the root
+	height int                           // levels below the root
+	sigs   map[string]struct{}           // signatures of the instances below the root
 }
 
 // templateFor finds a template for an instance of def given in, that can be
@@ -437,6 +438,11 @@ func (e *elaborator) snapshot(t *template) bool {
 	type fix struct{ c, src *Node }
 	var fixes []fix
 	orig := map[*Node]*Node{} // live node to its snapshot
+	defs := map[*sema.Definition]struct{}{}
+	var above map[*sema.Symbol]sema.Const // the genvars the root inherits
+	if live.Parent != nil && live.Parent.Env != nil {
+		above = live.Parent.Env.Vars
+	}
 	var copyNode func(src, parent *Node, level int) *Node
 	copyNode = func(src, parent *Node, level int) *Node {
 		c := &Node{
@@ -450,6 +456,12 @@ func (e *elaborator) snapshot(t *template) bool {
 			c.Env = &sema.Env{Params: src.Env.Params, Types: src.Env.Types}
 		}
 		orig[src] = c
+		if src.Def != nil {
+			defs[src.Def] = struct{}{}
+		}
+		if parent != nil && src.Env != nil && src.Scope != nil && !ownsOuterVar(src, above) {
+			c.key, c.keyed = src.computeKey(), true
+		}
 		if parent != nil && (isInterfaceInstance(src) || refsInterface(src.Ports)) {
 			t.ifaces = true
 		}
@@ -507,8 +519,24 @@ func (e *elaborator) snapshot(t *template) bool {
 		t.dead = true
 		return false
 	}
-	t.root, t.size, t.height, t.sigs = root, size, height, sigs
+	t.root, t.size, t.height, t.sigs, t.defs = root, size, height, sigs, defs
 	return true
+}
+
+// ownsOuterVar reports whether n's key would hold a genvar of a loop outside
+// the template, one of the definition n is an instance of: a copy placed
+// elsewhere may not have it.
+func ownsOuterVar(n *Node, outer map[*sema.Symbol]sema.Const) bool {
+	if len(outer) == 0 {
+		return false
+	}
+	own := definitionOf(n.Scope)
+	for sym := range n.Env.Vars {
+		if _, ok := outer[sym]; ok && definitionOf(sym.Scope) == own {
+			return true
+		}
+	}
+	return false
 }
 
 // refsInterface reports whether any of the ports is connected to an interface
@@ -551,9 +579,18 @@ func (e *elaborator) cloneBelow(n *Node, t *template, uses *ifaceUses) {
 	n.ImplicitNets = slices.Clone(t.root.ImplicitNets)
 	n.defparams = append(n.defparams, t.root.defparams...)
 	n.Children = make([]*Node, 0, len(t.root.Children))
-	var cl *cloner
+	// The keys are those of the template unless a loop above n belongs to a
+	// definition in the body, whose genvar they would hold.
+	keys := true
+	for sym := range n.Env.Vars {
+		if _, ok := t.defs[definitionOf(sym.Scope)]; ok {
+			keys = false
+			break
+		}
+	}
+	cl := &cloner{keys: keys}
 	if uses != nil || t.ifaces {
-		cl = &cloner{to: map[*Node]*Node{}}
+		cl.to = map[*Node]*Node{}
 		if uses != nil {
 			for i, x := range t.uses.targets {
 				cl.to[x] = uses.targets[i]
@@ -563,7 +600,7 @@ func (e *elaborator) cloneBelow(n *Node, t *template, uses *ifaceUses) {
 	for _, c := range t.root.Children {
 		e.cloneNode(c, n, cl)
 	}
-	if cl != nil {
+	if cl.to != nil {
 		// Every interface instance of the body is made now, so each port can be
 		// connected to its copy.
 		for _, f := range cl.fix {
@@ -575,8 +612,9 @@ func (e *elaborator) cloneBelow(n *Node, t *template, uses *ifaceUses) {
 // cloner is what a copy of a body keeps to connect its ports to interface
 // instances: what each one a template names is in the copy.
 type cloner struct {
-	to  map[*Node]*Node
-	fix []struct{ c, src *Node }
+	keys bool // the copies have the keys of the template
+	to   map[*Node]*Node
+	fix  []struct{ c, src *Node }
 }
 
 // cloneNode makes a copy of src, a node of a template, as a child of parent, and
@@ -593,7 +631,10 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		connScope: src.connScope, sig: src.sig,
 	}
 	parent.Children = append(parent.Children, c)
-	if cl != nil {
+	if cl.keys {
+		c.key, c.keyed = src.key, src.keyed
+	}
+	if cl.to != nil {
 		if isInterfaceInstance(src) {
 			cl.to[src] = c
 		}

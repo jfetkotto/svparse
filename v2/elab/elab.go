@@ -150,6 +150,10 @@ type Node struct {
 	// refsIfc is set on a node of a template whose ports point at interface
 	// instances, which a copy must point at its own (see share.go).
 	refsIfc bool
+	// key is SpecializationKey, when keyed: worked out when the node was made as
+	// a copy of one that had it.
+	key   string
+	keyed bool
 }
 
 // Path is the hierarchical name from the top, such as "top.g[1].u".

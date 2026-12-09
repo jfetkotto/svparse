@@ -19,7 +19,23 @@ func compareSharing(t *testing.T, name, src string, opts Options) int {
 	if a != b {
 		t.Fatalf("%s: sharing changed the design:\n%s\n--- source:\n%s", name, firstDifference(a, b), src)
 	}
+	checkKeys(t, name, fast)
 	return fast.shared
+}
+
+// checkKeys requires the key a node was given when it was copied to be the one
+// that working it out from the node gives.
+func checkKeys(t testing.TB, name string, d *Design) {
+	t.Helper()
+	bad := 0
+	d.Walk(func(n *Node) bool {
+		if n.keyed && n.key != n.computeKey() {
+			if bad++; bad == 1 {
+				t.Errorf("%s: %s has the key %q, but its environment gives %q", name, n.Path(), n.key, n.computeKey())
+			}
+		}
+		return true
+	})
 }
 
 // TestSharingFeatures covers each thing a shared body must still get right.
