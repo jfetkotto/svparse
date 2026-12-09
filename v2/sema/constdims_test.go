@@ -99,3 +99,27 @@ endmodule`)
 		t.Errorf("got %v", ds)
 	}
 }
+
+// A name may be given once in a struct, modport, coverpoint or randsequence,
+// and an ANSI port not declared again in the body.
+func TestRepeatedNames(t *testing.T) {
+	for _, src := range []string{
+		"module m; typedef struct { int i; int i; } s; endmodule",
+		"module m; union { logic b; logic b; } u; endmodule",
+		"interface i; int a; modport p(input a, input a); endinterface",
+		"module m; int a; covergroup g; coverpoint a { bins b = {0}; bins b = {1}; } endgroup endmodule",
+		"module m; initial randsequence (main) main : first; main : first; first : { $display(1); }; endsequence endmodule",
+		"module m(output reg [7:0] mem); reg [7:0] mem [256]; endmodule",
+		"module m(input a); wire a; endmodule",
+		"module m(input a, b); wire b; endmodule",
+	} {
+		m, _ := model(t, src)
+		if ds := append(m.Diagnostics(), m.CheckNames()...); len(ds) != 1 || ds[0].Code != diag.CodeDuplicateDeclaration {
+			t.Errorf("%q: want one duplicate, got %v", src, ds)
+		}
+	}
+	m, _ := model(t, "module m(a, b); output a; reg a; input b; wire b; endmodule")
+	if ds := append(m.Diagnostics(), m.CheckNames()...); len(ds) != 0 {
+		t.Errorf("non-ANSI: got %v", ds)
+	}
+}

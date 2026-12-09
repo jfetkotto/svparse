@@ -473,6 +473,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.constraintForeach(w, n)
 		return nil
 	case *ast.RandSequence:
+		w.c.repeatedNames(n)
 		w.c.randSequence(w, n)
 		return nil
 	case *ast.Parameter:
@@ -486,6 +487,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
+		return w
+	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
+		w.c.repeatedNames(n)
 		return w
 	case *ast.Enum:
 		w.c.typeName(w.scope, &n.BaseType)

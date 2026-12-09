@@ -448,7 +448,7 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 			prev.Redeclared = decl // "output x; reg x;"
 			return prev
 		}
-		if prev.Kind == SymPort && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) {
+		if prev.Kind == SymPort && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) && !declaredByHeader(prev) {
 			prev.Redeclared = decl
 			return prev
 		}
@@ -971,3 +971,11 @@ func (m *Model) UpwardRefs() []UpwardRef {
 // inheritance applied, so "output int a, b" makes b an output int too. It is
 // nil for any other symbol.
 func (s *Symbol) Formals() []ast.Arg { return formalArgs(s) }
+
+// declaredByHeader reports whether a module header gave the port its whole
+// declaration, ANSI style, so the body may not declare it again (LRM
+// 23.2.2.2).
+func declaredByHeader(sym *Symbol) bool {
+	p, ok := sym.Decl.(*ast.Port)
+	return ok && !p.FromBody && sym.Port != nil && sym.Port.Direction != ast.DirUnspecified
+}

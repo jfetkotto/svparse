@@ -696,6 +696,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
 				ports[i].Default = pd.Default
+				ports[i].FromBody = true
 				matched = true
 			}
 		}

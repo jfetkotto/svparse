@@ -194,6 +194,8 @@ type Port struct {
 	// Repeated marks a name a non-ANSI header lists again, which ties the two
 	// ports to the one declaration (LRM 23.2.2.1).
 	Repeated bool
+	// FromBody marks a non-ANSI header port given its declaration by the body.
+	FromBody bool
 }
 
 // PortDecl is one non-ANSI port declaration (LRM 23.2.2.3): "direction
