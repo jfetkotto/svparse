@@ -61,3 +61,15 @@ func TestTopRefPort(t *testing.T) {
 	}
 	mustElab(t, "module leaf(ref int a); endmodule module top; int v; leaf l(v); endmodule", Options{})
 }
+
+// A hierarchical name that reaches a place of the design must name something
+// it has (LRM 23.6).
+func TestMissingHierarchicalName(t *testing.T) {
+	const pre = "module c; int v; endmodule module top; c u(); int x; initial x = "
+	mustElab(t, pre+"u.v; endmodule", Options{CheckAssignments: true})
+	for _, src := range []string{pre + "u.nosuch; endmodule", "module top; int x; initial x = top.nosuch; endmodule"} {
+		if _, ds := elaborate(t, src, Options{CheckAssignments: true}); len(ds) == 0 {
+			t.Errorf("%q: no diagnostic", src)
+		}
+	}
+}

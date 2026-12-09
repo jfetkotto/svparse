@@ -180,6 +180,9 @@ type Env struct {
 	// typed by the declaring module's default parameters, if at all.
 	// Elaboration sets it.
 	Hierarchy func(path []string) (sym *Symbol, rest []string, env *Env, ok bool)
+	// Missing, if set, reports whether path starts at a place of the elaborated
+	// design and then names something that place does not have.
+	Missing func(path []string) bool
 }
 
 // reached is what path reaches according to env.Hierarchy.

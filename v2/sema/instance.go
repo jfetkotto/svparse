@@ -107,6 +107,12 @@ func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
 	return c, b.diags()
 }
 
+// MissingName reports whether the hierarchical name path reaches a place of the
+// elaborated design that has no such member.
+func (in *Instance) MissingName(path []string) bool {
+	return in.env != nil && in.env.Missing != nil && in.env.Missing(path)
+}
+
 // OpenBase reports whether t is a class with a base class that cannot be found,
 // so that what it derives from is not known.
 func (in *Instance) OpenBase(t Type) bool { return in.binder(nil).openClass(t) }
@@ -119,3 +125,7 @@ func (b *binder) openClass(t Type) bool {
 	cs := b.scopeOfClass(cl)
 	return cs != nil && b.m.hasOpenBase(cs)
 }
+
+// IsValueSymbol reports whether sym is a variable, net, port or other thing
+// that has a value, rather than a place in the hierarchy.
+func IsValueSymbol(sym *Symbol) bool { return isValueKind(sym.Kind) }

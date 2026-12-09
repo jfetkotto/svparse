@@ -13,6 +13,7 @@ func (e *elaborator) setHierarchy(d *Design) {
 	d.Walk(func(n *Node) bool {
 		if n.Env != nil {
 			n.Env.Hierarchy = e.hierarchyLookup(n)
+			n.Env.Missing = e.hierarchyMissing(n)
 		}
 		return true
 	})
@@ -84,4 +85,30 @@ func childNamed(n *Node, name string) *Node {
 		}
 	}
 	return nil
+}
+
+// hierarchyMissing says whether a name leads into the design, to a place that
+// lacks what it then names: "top.nosuch".
+func (e *elaborator) hierarchyMissing(n *Node) func([]string) bool {
+	return func(path []string) bool {
+		if len(path) < 2 || path[0] == "$root" {
+			return false
+		}
+		at, i := startOfPath(n, path[0]), 1
+		if at == nil || at.Scope == nil {
+			return false
+		}
+		for ; i < len(path)-1; i++ {
+			next := childNamed(at, path[i])
+			if next == nil {
+				break
+			}
+			at = next
+		}
+		if at.Scope == nil {
+			return false
+		}
+		_, ok := at.Scope.Own(path[i])
+		return !ok
+	}
 }

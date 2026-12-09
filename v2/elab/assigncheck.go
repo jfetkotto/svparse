@@ -37,7 +37,7 @@ func (e *elaborator) checkAssignments(d *Design) {
 		// instance's own.
 		env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
 		env.Instance = instanceEnv(n.Env)
-		env.Interface, env.Hierarchy = n.Env.Interface, n.Env.Hierarchy
+		env.Interface, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Hierarchy, n.Env.Missing
 		c := &assignChecker{e: e, inst: e.model.NewInstance(env)}
 		for _, decl := range nodeBody(n) {
 			c.walk(n.Scope, decl)
@@ -275,6 +275,9 @@ func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
 // member reports a member selected from a value whose type has none of that
 // name (LRM 6.16, 6.19.5, 7.2, 7.5, 7.9, 7.10, 7.12).
 func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
+	if c.hierarchical(s, e) {
+		return
+	}
 	x, ds := c.inst.Bind(s, e.X)
 	if len(ds) != 0 || e.Member == "" {
 		return
@@ -372,4 +375,36 @@ func (c *assignChecker) operands(ds []diag.Diagnostic) {
 			c.e.set.Add(d)
 		}
 	}
+}
+
+// hierarchical reports a hierarchical name that reaches a place of the design
+// and then names something it does not have (LRM 23.6), and says whether e is
+// a hierarchical name at all.
+func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
+	var path []string
+	var walk func(x ast.Expr) bool
+	walk = func(x ast.Expr) bool {
+		switch x := x.(type) {
+		case *ast.Ident:
+			path = append(path, x.Name)
+			return true
+		case *ast.MemberSelect:
+			if !walk(x.X) {
+				return false
+			}
+			path = append(path, x.Member)
+			return true
+		}
+		return false
+	}
+	if !walk(e) || len(path) < 2 {
+		return false
+	}
+	if sym := s.Lookup(path[0]).Symbol; sym != nil && sema.IsValueSymbol(sym) {
+		return false // a member of a variable
+	}
+	if c.inst.MissingName(path) {
+		c.e.errorf(diag.CodeUndeclared, e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
+	}
+	return true
 }

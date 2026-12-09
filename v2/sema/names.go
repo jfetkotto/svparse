@@ -232,8 +232,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	if s == nil || e == nil {
 		return
 	}
-	c.hierarchyAsValue(s, e)
-	c.bareCalls(s, e)
+	c.valueNames(s, e, true)
 	c.inlineConstraints(s, e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
@@ -821,61 +820,6 @@ func (c *nameChecker) clocking(w *nameWalker, n *ast.Clocking) {
 	}
 }
 
-// hierarchyAsValue reports a module, or an instance of one, named where a value
-// is wanted. Such a name only leads to something in it (LRM 23.6), except to a
-// system task that takes a scope, "$dumpvars(0, top)".
-func (c *nameChecker) hierarchyAsValue(s *Scope, e ast.Expr) {
-	if c.suppress > 0 {
-		return
-	}
-	ast.Inspect(e, func(x ast.Node) bool {
-		switch x := x.(type) {
-		case *ast.MemberSelect:
-			return false // the way to something
-		case *ast.PatternItem:
-			c.hierarchyAsValue(s, x.Value) // the key names a member, not a value
-			return false
-		case *ast.Call:
-			// The arguments of a method may name things of the object, such as
-			// the iterator of "q.find(i) with (...)" or the properties given to
-			// randomize, and so may what follows "with".
-			switch f := x.Func.(type) {
-			case *ast.Ident:
-				if scopeTasks[f.Name] || f.Name == "randomize" {
-					return false
-				}
-			case *ast.MemberSelect:
-				return false
-			case *ast.ScopedName:
-				if x.With != nil || x.Constraints != nil {
-					return false
-				}
-			}
-			for _, a := range x.Args {
-				c.hierarchyAsValue(s, a)
-			}
-			return false
-		case *ast.Ident:
-			if c.isImplicit(s, x.Name) || c.ignore[x.Name] {
-				return true
-			}
-			res := s.Lookup(x.Name)
-			var def *Definition
-			switch {
-			case res.Symbol == nil && len(res.Ambiguous) == 0:
-				def, _ = c.m.comp.Lookup(x.Name)
-			case res.Symbol != nil && res.Symbol.Kind == SymInstance:
-				def, _ = c.m.comp.Lookup(res.Symbol.Target)
-			}
-			if def != nil && def.Kind == DefModule {
-				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: x.Pos(),
-					Message: fmt.Sprintf("%q is a module or an instance of one, not a value (LRM 23.6)", x.Name)})
-			}
-		}
-		return true
-	})
-}
-
 // scopeTasks are the system tasks that take a module or instance as such (LRM
 // 20, 21).
 var scopeTasks = map[string]bool{
@@ -942,49 +886,6 @@ func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bo
 		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: at,
 			Message: fmt.Sprintf("class %q declares no method %q for this definition (LRM 8.24)", class, name)})
 	}
-}
-
-// bareCalls reports a function named without parentheses that has arguments it
-// needs (LRM 13.3): "f" for "f(a)". With none to give, the parentheses may go.
-func (c *nameChecker) bareCalls(s *Scope, e ast.Expr) {
-	if c.suppress > 0 {
-		return
-	}
-	ast.Inspect(e, func(x ast.Node) bool {
-		switch x := x.(type) {
-		case *ast.Call:
-			for _, a := range x.Args {
-				c.bareCalls(s, a)
-			}
-			if x.With != nil {
-				c.bareCalls(s, x.With)
-			}
-			if _, ok := x.Func.(*ast.Ident); !ok {
-				c.bareCalls(s, x.Func)
-			}
-			return false
-		case *ast.Ident:
-			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[x.Name] {
-				return true
-			}
-			sym := s.Lookup(x.Name).Symbol
-			fn, ok := (*ast.Function)(nil), false
-			if sym != nil && sym.Kind == SymFunction {
-				fn, ok = sym.Decl.(*ast.Function)
-			}
-			if !ok || !needsArguments(fn) {
-				return true
-			}
-			for k := s; k != nil; k = k.Parent {
-				if k.Node == ast.Node(fn) {
-					return true // inside the function its name is its result
-				}
-			}
-			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: x.Pos(),
-				Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses (LRM 13.3)", x.Name)})
-		}
-		return true
-	})
 }
 
 func needsArguments(fn *ast.Function) bool {
@@ -1094,4 +995,84 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		c.ignore = saved
 		return true
 	})
+}
+
+// valueNames walks an expression once for two mistakes in how its names are
+// used. A module, or an instance of one, named where a value is wanted only
+// leads to something in it (LRM 23.6), except to a system task that takes a
+// scope, "$dumpvars(0, top)": hier says whether that is looked for here. A
+// function named without parentheses that has arguments it needs (LRM 13.3) is
+// the other; with none to give, the parentheses may go.
+func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
+	if c.suppress > 0 {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.MemberSelect:
+			return false // the way to something
+		case *ast.PatternItem:
+			c.valueNames(s, x.Value, hier) // the key names a member, not a value
+			return false
+		case *ast.Call:
+			// The arguments of a method may name things of the object, such as
+			// the iterator of "q.find(i) with (...)" or the properties given to
+			// randomize, and so may what follows "with".
+			argsHier := hier
+			switch f := x.Func.(type) {
+			case *ast.Ident:
+				argsHier = hier && !scopeTasks[f.Name] && f.Name != "randomize"
+			case *ast.MemberSelect:
+				argsHier = false
+			case *ast.ScopedName:
+				argsHier = hier && x.With == nil && x.Constraints == nil
+			}
+			for _, a := range x.Args {
+				c.valueNames(s, a, argsHier)
+			}
+			if x.With != nil {
+				c.valueNames(s, x.With, false)
+			}
+			if _, ok := x.Func.(*ast.Ident); !ok {
+				c.valueNames(s, x.Func, false)
+			}
+			return false
+		case *ast.Ident:
+			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[x.Name] {
+				return true
+			}
+			res := s.Lookup(x.Name)
+			if hier {
+				var def *Definition
+				switch {
+				case res.Symbol == nil && len(res.Ambiguous) == 0:
+					def, _ = c.m.comp.Lookup(x.Name)
+				case res.Symbol != nil && res.Symbol.Kind == SymInstance:
+					def, _ = c.m.comp.Lookup(res.Symbol.Target)
+				}
+				if def != nil && def.Kind == DefModule {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("%q is a module or an instance of one, not a value (LRM 23.6)", x.Name)})
+				}
+			}
+			if res.Symbol != nil && res.Symbol.Kind == SymFunction {
+				if fn, ok := res.Symbol.Decl.(*ast.Function); ok && needsArguments(fn) && !within(s, fn) {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses (LRM 13.3)", x.Name)})
+				}
+			}
+		}
+		return true
+	})
+}
+
+// within reports whether s is inside the function fn: there its name is its
+// result.
+func within(s *Scope, fn *ast.Function) bool {
+	for k := s; k != nil; k = k.Parent {
+		if k.Node == ast.Node(fn) {
+			return true
+		}
+	}
+	return false
 }
