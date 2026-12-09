@@ -1292,7 +1292,8 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	default:
 		return n
 	}
-	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
+	// void'(f()) throws a value away, of any type (LRM 13.4.1).
+	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && Resolve(n.typ) != Void && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
 	}
 	return n

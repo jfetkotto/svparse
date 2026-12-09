@@ -93,6 +93,16 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false // elaborated as nodes of their own
 		case *ast.Class:
 			return false // may be parameterised; not elaborated here
+		case *ast.ExprStmt:
+			if x.X != nil {
+				_, ds := c.inst.Bind(s, x.X)
+				c.operands(ds)
+			}
+		case *ast.Return:
+			if x.Value != nil {
+				_, ds := c.inst.Bind(s, x.Value)
+				c.operands(ds)
+			}
 		case *ast.If:
 			if x.Cond != nil {
 				_, ds := c.inst.Bind(s, x.Cond)
