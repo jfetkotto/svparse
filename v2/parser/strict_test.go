@@ -114,6 +114,11 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"interface i; modport s (export task g( , )); endinterface", false},
 		{"module same_input (a, a); input a; endmodule", true},
 		{"module m(a); input a; input a; endmodule", false},
+		{"module m; signed [7:0] A = 1; endmodule", false},
+		{"module m; var signed [7:0] A = 1; endmodule", true},
+		{"module m; tri1 scalared signed signed [3:0] a; endmodule", false},
+		{"checker c (sequence s s); endchecker", false},
+		{"checker c (sequence s, property p, untyped u, data_t d); endchecker", true},
 	} {
 		toks, _ := lexer.Lex(c.src)
 		if _, errs := ParseTokens("t.sv", toks); (len(errs) == 0) != c.ok {

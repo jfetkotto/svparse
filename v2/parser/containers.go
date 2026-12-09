@@ -515,6 +515,9 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	if s := p.peek().Text; quals["var"] && (s == "signed" || s == "unsigned") && p.peekAt(1).Kind == token.KindIdent {
 		implicit = true
 	}
+	if s := p.peek(); !quals["var"] && s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
+		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+	}
 	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
 	if !quals["var"] {
 		markNoVar(decls)

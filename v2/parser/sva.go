@@ -430,6 +430,9 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 			}
 			rest = append(rest, t)
 		}
+		if typeName != "" && len(rest) >= 2 && rest[0].Kind == token.KindIdent && rest[1].Kind == token.KindIdent {
+			p.errorf(rest[1], "expected ','")
+		}
 		arg, ok := p.parseArgEntry(rest)
 		if !ok {
 			continue

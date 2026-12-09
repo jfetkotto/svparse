@@ -55,6 +55,9 @@ func isVariableStartKeyword(text string) bool {
 // parseDecl only calls this once it has already confirmed a builtin type
 // keyword starts the statement.
 func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
+	if s := p.peek(); s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
+		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+	}
 	return p.parseVariableDeclQualified(false, false, false, false)
 }
 
@@ -140,6 +143,9 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 			qualifier = tok.Text
 			p.advance()
 		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
+			if typ.Signed || typ.Unsigned {
+				p.errorf(tok, "the signing is given twice")
+			}
 			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
 			typ.PackedDims = p.parseDims()
