@@ -275,7 +275,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		if d.Code == diag.CodeUndeclared && implicit[d.Range] {
 			continue
 		}
-		e.set.Add(d)
+		e.emit(d)
 	}
 	b.ExprType = be.Type()
 	if sema.IsInvalid(pt) || sema.IsInvalid(b.ExprType) {
@@ -315,7 +315,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 	if ok1 && ok2 && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) && pw != ew {
-		e.set.Add(diag.Diagnostic{
+		e.emit(diag.Diagnostic{
 			Code: diag.CodePortWidthMismatch, Severity: diag.Warning, Range: b.Expr.Pos(),
 			Message: fmt.Sprintf("port %q is %d bits but is connected to %d bits", b.Name, pw, ew),
 		})

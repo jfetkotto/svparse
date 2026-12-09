@@ -160,6 +160,10 @@ type Node struct {
 	// a copy of one that had it.
 	key   string
 	keyed bool
+	// ri is what a later elaboration needs to take the node over, and old the
+	// node of the earlier design this one is matched with (see reuse.go).
+	ri  *reuseInfo
+	old *Node
 }
 
 // Path is the hierarchical name from the top, such as "top.g[1].u".
@@ -247,7 +251,10 @@ type Design struct {
 
 	shared   int // instances whose body was copied, for the tests
 	replayed int // bodies whose findings were taken from Previous, for the tests
+	taken    int // instances whose children were taken from Previous, for the tests
 	cache    *passCache
+	// consumed is set when nodes of the design belong to a later one.
+	consumed bool
 }
 
 // Find returns the node at a path starting with a top's name, such as
@@ -296,6 +303,17 @@ type elaborator struct {
 	replayed  int
 	captured  []diag.Diagnostic
 	capturing bool
+	// What taking nodes over needs (see reuse.go): the frame being built, the
+	// design and tops taken from, what is taken, and what is known to be right.
+	fr      *frame
+	prevD   *Design
+	prevTop map[string]*Node
+	used    map[*Node]bool
+	right   map[*frame]bool
+	oldIdx  map[*Node]map[string]*Node
+	pending []adoption
+	taken   int
+	binds   []*ast.Bind
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -318,6 +336,8 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	}
 	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
 	e.startCache()
+	e.binds = e.bindDirectives()
+	e.startReuse(len(e.binds) > 0)
 	d := &Design{Comp: comp}
 
 	var tops []*sema.Definition
@@ -325,7 +345,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		for _, name := range opts.Tops {
 			def, ok := comp.Lookup(name)
 			if !ok || def.Kind == sema.DefUDP {
-				e.set.Add(diag.Diagnostic{Code: diag.CodeUnknownTop, Severity: diag.Error, Message: fmt.Sprintf("top module %q is not defined", name)})
+				e.emit(diag.Diagnostic{Code: diag.CodeUnknownTop, Severity: diag.Error, Message: fmt.Sprintf("top module %q is not defined", name)})
 				continue
 			}
 			tops = append(tops, def)
@@ -333,7 +353,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	} else {
 		tops = comp.Tops()
 		if len(tops) == 0 && len(comp.Definitions()) > 0 {
-			e.set.Add(diag.Diagnostic{Code: diag.CodeNoTop, Severity: diag.Warning, Message: "the design has no top-level module"})
+			e.emit(diag.Diagnostic{Code: diag.CodeNoTop, Severity: diag.Warning, Message: "the design has no top-level module"})
 		}
 	}
 	for _, def := range tops {
@@ -343,6 +363,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		e.refPorts(def)
 		d.Tops = append(d.Tops, e.instance(def, def.Name, nil, nil, nil, nil, nil, nil))
 	}
+	e.commitTakeovers()
 	e.applyBinds(d)
 	e.setHierarchy(d)
 	e.checkPartSelects(d)
@@ -352,7 +373,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.checkUpward(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
-	d.shared, d.replayed, d.cache = e.shared, e.replayed, e.cache
+	d.shared, d.replayed, d.cache, d.taken = e.shared, e.replayed, e.cache, e.taken
 	return d, e.set.Sorted()
 }
 

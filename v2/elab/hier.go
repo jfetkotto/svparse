@@ -103,16 +103,7 @@ func (d *Design) ResolveHier(path []string) (HierRef, bool) {
 // added to each instance the directive targets, as if instantiated at the end
 // of that instance's body, with its connections written in the target's scope.
 func (e *elaborator) applyBinds(d *Design) {
-	var binds []*ast.Bind
-	for _, f := range e.comp.Files() {
-		ast.Inspect(f, func(n ast.Node) bool {
-			if b, ok := n.(*ast.Bind); ok && b.Inst != nil {
-				binds = append(binds, b)
-			}
-			return true
-		})
-	}
-	for _, b := range binds {
+	for _, b := range e.binds {
 		if e.cancelled() {
 			return
 		}
@@ -128,6 +119,20 @@ func (e *elaborator) applyBinds(d *Design) {
 			e.instantiate(t, t.Scope, b.Inst)
 		}
 	}
+}
+
+// bindDirectives lists the bind directives of the compilation.
+func (e *elaborator) bindDirectives() []*ast.Bind {
+	var binds []*ast.Bind
+	for _, f := range e.comp.Files() {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if b, ok := n.(*ast.Bind); ok && b.Inst != nil {
+				binds = append(binds, b)
+			}
+			return true
+		})
+	}
+	return binds
 }
 
 // bindTargets finds the nodes a bind directive adds its instance to. The target

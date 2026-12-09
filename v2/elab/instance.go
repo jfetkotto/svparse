@@ -50,6 +50,14 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	if parent != nil {
 		parent.Children = append(parent.Children, n)
 	}
+	if e.prevD != nil {
+		if parent == nil {
+			n.old = e.prevTop[name]
+		} else if parent.old != nil {
+			n.old = e.oldChild(parent.old, KindInstance, name)
+		}
+	}
+	base := e.count
 	scope, ok := e.model.DefinitionScope(def)
 	if !ok {
 		return n
@@ -111,8 +119,13 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		n.sig = signature(n)
 		tmpl = nil
 	}
+	if e.tryTakeOver(n, in, forwarded) {
+		return n
+	}
 	if tmpl != nil {
 		e.cloneBelow(n, tmpl, nil)
+		n.ri = tmpl.root.ri
+		e.adoptFrom(n.ri)
 		return n
 	}
 	var uses *ifaceUses
@@ -120,18 +133,54 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		var t *template
 		if t, uses = e.templateForInterfaces(def, in, n, depth); t != nil {
 			e.cloneBelow(n, t, uses)
+			if ri := t.root.ri; ri != nil {
+				cp := *ri
+				cp.uses = uses
+				cp.holders = &holderList{} // of this copy's children, not the template's
+				n.ri = &cp
+				e.adoptFrom(n.ri)
+			}
 			return n
 		}
 	}
+	parentFrame := e.fr
+	fr := &frame{}
+	e.fr = fr
+	e.note(def.Name, def)
 	if cont, ok := def.Decl.(*ast.Container); ok {
 		e.collectDefparams(n, scope, cont.Body)
 		e.implicitNets(n, scope, cont.Body)
 		e.items(n, scope, cont.Body)
 	}
+	e.fr = parentFrame
+	if parentFrame != nil {
+		parentFrame.subs = append(parentFrame.subs, fr)
+	}
+	if len(forwarded) == 0 && e.events == startEvents && !e.stop && n.Env != nil {
+		if uses == nil && hasInterfacePort(n) {
+			e.markInterfaceDef(def)
+			uses = interfaceUsesOf(n)
+		}
+		if uses != nil || !hasInterfacePort(n) {
+			n.ri = &reuseInfo{inputs: inputsOf(in), uses: uses, frame: fr, size: e.count - base}
+			if uses != nil {
+				n.ri.holders = &holderList{}
+			}
+		}
+	}
 	if len(forwarded) == 0 {
 		e.keepTemplate(n, in, startEvents, uses)
 	}
 	return n
+}
+
+// adoptFrom makes the frame of a copied instance part of what is being built, and
+// reports again what it reported.
+func (e *elaborator) adoptFrom(ri *reuseInfo) {
+	if ri != nil {
+		e.adopt(ri.frame)
+		e.replayFrame(ri.frame)
+	}
 }
 
 // signature identifies an instance by definition and parameter values.
@@ -404,7 +453,7 @@ func forwardedFor(n *Node, child string) []defparam {
 
 // instantiate elaborates the instances of one instantiation statement.
 func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiation) {
-	def, ok := e.comp.Lookup(inst.ModuleType)
+	def, ok := e.lookup(inst.ModuleType)
 	if !ok && e.comp.IsChecker(inst.ModuleType) {
 		return
 	}

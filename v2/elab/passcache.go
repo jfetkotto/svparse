@@ -147,7 +147,13 @@ func (e *elaborator) store(p pass, key string, n *Node) {
 // collected.
 func (e *elaborator) emit(d diag.Diagnostic) {
 	e.set.Add(d)
+	if e.looking > 0 {
+		return // looking ahead: what is reported there is dropped
+	}
 	if e.capturing {
 		e.captured = append(e.captured, d)
+	}
+	if e.fr != nil {
+		e.fr.diags = append(e.fr.diags, d)
 	}
 }

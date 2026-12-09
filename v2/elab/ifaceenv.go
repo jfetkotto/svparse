@@ -156,7 +156,7 @@ func (e *elaborator) instanceInterfaceEnv(m *Node, sym *sema.Symbol) *sema.Env {
 	if inst == nil {
 		return nil
 	}
-	def, ok := e.comp.Lookup(inst.ModuleType)
+	def, ok := e.lookup(inst.ModuleType)
 	if !ok || def.Kind != sema.DefInterface {
 		return nil
 	}
