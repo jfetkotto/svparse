@@ -142,3 +142,36 @@ func TestClassMethodDeclarations(t *testing.T) {
 		}
 	}
 }
+
+// A function with arguments to give is not named alone (LRM 13.3).
+func TestBareFunctionNames(t *testing.T) {
+	for src, want := range map[string]int{
+		"module m; int a; function int f(int v); return v; endfunction initial a = f; endmodule":     1,
+		"module m; int a; function int f(int v); return v; endfunction initial a = f(1); endmodule":  0,
+		"module m; int a; function int f(int v = 1); return v; endfunction initial a = f; endmodule": 0,
+		"module m; int a; function int f(); return 1; endfunction initial a = f; endmodule":          0,
+		"module m; function int f(int v); f = v; if (v > 0) f = f + 1; endfunction endmodule":        0,
+		"module m; int a; function int f(int v); return v; endfunction initial a = f(f); endmodule":  1,
+	} {
+		m, _ := model(t, src)
+		if n := len(m.CheckNames()); n != want {
+			t.Errorf("%q: want %d, got %d", src, want, n)
+		}
+	}
+}
+
+// A value on its own is not a statement; a call without parentheses is.
+func TestValueAsStatement(t *testing.T) {
+	for src, want := range map[string]int{
+		"module m; int x; initial x; endmodule":                         1,
+		"module m; localparam P = 1; initial P; endmodule":              1,
+		"module m; task t; endtask initial t; endmodule":                0,
+		"module m; function void f(); endfunction initial f; endmodule": 0,
+		"module m; initial begin : b end initial b; endmodule":          0,
+	} {
+		m, _ := model(t, src)
+		if n := len(m.CheckNames()); n != want {
+			t.Errorf("%q: want %d, got %d", src, want, n)
+		}
+	}
+}

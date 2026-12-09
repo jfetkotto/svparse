@@ -233,6 +233,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 		return
 	}
 	c.hierarchyAsValue(s, e)
+	c.bareCalls(s, e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
@@ -490,6 +491,8 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
 		return w
+	case *ast.ExprStmt:
+		w.c.valueAsStatement(w.scope, n)
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
 		w.c.repeatedNames(n)
 		return w
@@ -931,5 +934,73 @@ func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bo
 	if _, ok := csym.Child.syms[canonName(name)]; !ok {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: at,
 			Message: fmt.Sprintf("class %q declares no method %q for this definition (LRM 8.24)", class, name)})
+	}
+}
+
+// bareCalls reports a function named without parentheses that has arguments it
+// needs (LRM 13.3): "f" for "f(a)". With none to give, the parentheses may go.
+func (c *nameChecker) bareCalls(s *Scope, e ast.Expr) {
+	if c.suppress > 0 {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.Call:
+			for _, a := range x.Args {
+				c.bareCalls(s, a)
+			}
+			if x.With != nil {
+				c.bareCalls(s, x.With)
+			}
+			if _, ok := x.Func.(*ast.Ident); !ok {
+				c.bareCalls(s, x.Func)
+			}
+			return false
+		case *ast.Ident:
+			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[x.Name] {
+				return true
+			}
+			sym := s.Lookup(x.Name).Symbol
+			fn, ok := (*ast.Function)(nil), false
+			if sym != nil && sym.Kind == SymFunction {
+				fn, ok = sym.Decl.(*ast.Function)
+			}
+			if !ok || !needsArguments(fn) {
+				return true
+			}
+			for k := s; k != nil; k = k.Parent {
+				if k.Node == ast.Node(fn) {
+					return true // inside the function its name is its result
+				}
+			}
+			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: x.Pos(),
+				Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses (LRM 13.3)", x.Name)})
+		}
+		return true
+	})
+}
+
+func needsArguments(fn *ast.Function) bool {
+	for i := range fn.Args {
+		if len(fn.Args[i].Default) == 0 && fn.Args[i].DefaultExpr == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// valueAsStatement reports a variable, net, constant or other value written as
+// a statement of its own: only calls are statements (LRM A.6.4).
+func (c *nameChecker) valueAsStatement(s *Scope, n *ast.ExprStmt) {
+	id, ok := n.X.(*ast.Ident)
+	if !ok || s == nil || c.suppress > 0 || strings.HasPrefix(id.Name, "$") || c.isImplicit(s, id.Name) {
+		return
+	}
+	if sym := s.Lookup(id.Name).Symbol; sym != nil {
+		switch sym.Kind {
+		case SymVariable, SymNet, SymParameter, SymEnumMember, SymGenvar:
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: id.Pos(),
+				Message: fmt.Sprintf("%q is a value and not a statement (LRM A.6.4)", id.Name)})
+		}
 	}
 }
