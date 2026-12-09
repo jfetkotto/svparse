@@ -208,7 +208,7 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	if len(ds) != 0 || sema.IsInvalid(r.Type()) {
 		return
 	}
-	switch sema.Assignment(l.Type(), r.Type()) {
+	switch sema.AssignmentOf(l.Type(), rhs, r.Type()) {
 	case sema.Incompatible:
 		if c.inst.OpenBase(r.Type()) {
 			return // it may derive from the target by way of what is missing

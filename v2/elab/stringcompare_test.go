@@ -28,3 +28,21 @@ func TestIncompatibleOperands(t *testing.T) {
 	}
 	mustElab(t, "module m; class x; endclass class y extends uvm_object; endclass x a; y b; initial if (a == b) ; endmodule", Options{CheckAssignments: true})
 }
+
+// Only a string literal converts to a string by itself; other integral values
+// need a cast (LRM 6.16).
+func TestIntegralToString(t *testing.T) {
+	mustElab(t, `module m;
+  string a = "x", b = {"x", "y"}, c = 1 ? "p" : "q", q[$] = {"a", "b"};
+  string d; bit [7:0] v;
+  initial begin d = "z"; d = string'(v); q.push_back("c"); end
+endmodule`, Options{CheckAssignments: true})
+	for _, src := range []string{
+		"module m; string s = 5; endmodule",
+		"module m; string s; bit [7:0] v; initial s = v; endmodule",
+	} {
+		if _, ds := elaborate(t, src, Options{CheckAssignments: true}); len(ds) == 0 {
+			t.Errorf("%q: no diagnostic", src)
+		}
+	}
+}

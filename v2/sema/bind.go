@@ -90,7 +90,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	if IsInvalid(target) || IsInvalid(rt) {
 		return r
 	}
-	switch Assignment(target, rt) {
+	switch AssignmentOf(target, e, rt) {
 	case Incompatible:
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot assign %s to %s", rt, target)
 	case CastRequired:
@@ -985,9 +985,9 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	// Compared with a string, a string literal is one too (LRM 6.16).
 	if relOps[e.Op] {
 		switch {
-		case Resolve(x.Type()) == String && literalString(e.Y):
+		case Resolve(x.Type()) == String && LiteralString(e.Y):
 			y = &BCast{exprInfo{String, e.Y}, CastType, y}
-		case Resolve(y.Type()) == String && literalString(e.X):
+		case Resolve(y.Type()) == String && LiteralString(e.X):
 			x = &BCast{exprInfo{String, e.X}, CastType, x}
 		}
 	}
@@ -1209,7 +1209,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 		case Resolve(t) == Null && Assignment(elem, t) != Assignable:
 			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "null cannot be an element of %s", target)
 			ok = false
-		case Assignment(elem, t) == Assignable:
+		case AssignmentOf(elem, item, t) == Assignable:
 			count++
 		case isSequence(Resolve(t)) && Assignment(elem, elemOf(Resolve(t))) == Assignable:
 			spread = true
@@ -1620,17 +1620,19 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	return n
 }
 
-// literalString reports whether e is a string literal, or only parentheses and
-// concatenations of them.
-func literalString(e ast.Expr) bool {
+// LiteralString reports whether e is a string literal, or only parentheses,
+// concatenations and conditions of them.
+func LiteralString(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.Literal:
 		return x.Kind == ast.LitString
 	case *ast.Paren:
-		return literalString(x.X)
+		return LiteralString(x.X)
+	case *ast.Conditional:
+		return LiteralString(x.Then) && LiteralString(x.Else)
 	case *ast.Concat:
 		for _, el := range x.Elems {
-			if !literalString(el) {
+			if !LiteralString(el) {
 				return false
 			}
 		}

@@ -803,8 +803,10 @@ func Assignment(dst, src Type) Compat {
 	}
 	switch {
 	case dst == String:
+		// A string literal converts by itself; any other integral value needs a
+		// cast (LRM 6.16). AssignmentOf has the literal.
 		if IsIntegral(src) {
-			return Assignable
+			return CastRequired
 		}
 	case dst == Chandle || dst == Event:
 		if src == Null {
@@ -892,4 +894,13 @@ func Castable(dst, src Type) bool {
 		}
 	}
 	return Assignment(dst, src) != Incompatible || bitStreamCast(dst, src)
+}
+
+// AssignmentOf is Assignment for the value of the expression e of type src: a
+// string literal is a string already (LRM 6.16).
+func AssignmentOf(dst Type, e ast.Expr, src Type) Compat {
+	if c := Assignment(dst, src); c != CastRequired || Resolve(dst) != String || !LiteralString(e) {
+		return c
+	}
+	return Assignable
 }
