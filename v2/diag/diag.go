@@ -129,6 +129,7 @@ const (
 	CodeElaborationTask        = "elaboration-task"
 
 	CodeUnknownPort             = "unknown-port"
+	CodeUnconnectedRefPort      = "unconnected-ref-port"
 	CodeTooManyPorts            = "too-many-ports"
 	CodeDuplicatePortConnection = "duplicate-port-connection"
 	CodeMixedPortConnections    = "mixed-port-connections"
@@ -185,6 +186,7 @@ var Known = map[string]string{
 	CodeElaborationTask:        "an elaboration system task ($fatal, $error, $warning) in an elaborated scope (LRM 20.11)",
 
 	CodeUnknownPort:             "a named port connection names a port the module does not have",
+	CodeUnconnectedRefPort:      "a top-level module has a ref port, which nothing can connect",
 	CodeTooManyPorts:            "more positional port connections than the module has ports",
 	CodeDuplicatePortConnection: "a port is connected twice",
 	CodeMixedPortConnections:    "an instance mixes positional and named port connections",

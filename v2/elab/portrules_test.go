@@ -53,3 +53,11 @@ func TestParameterDefaults(t *testing.T) {
 		t.Error("int parameter given null: no diagnostic")
 	}
 }
+
+// A top-level module cannot have a ref port.
+func TestTopRefPort(t *testing.T) {
+	if _, ds := elaborate(t, "module top(ref int a, b, input c); endmodule", Options{}); len(ds) != 2 {
+		t.Errorf("want two diagnostics, got %v", ds)
+	}
+	mustElab(t, "module leaf(ref int a); endmodule module top; int v; leaf l(v); endmodule", Options{})
+}
