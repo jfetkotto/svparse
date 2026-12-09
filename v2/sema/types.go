@@ -557,22 +557,29 @@ func IsAggregate(t Type) bool {
 // Bits is the static size of t in bits, as $bits (LRM 20.6.2) reports it. It
 // fails for types with no static size: strings, classes, dynamic arrays,
 // queues, associative arrays, chandles, events, void.
-func Bits(t Type) (int, bool) {
+func Bits(t Type) (int, bool) { return bitsAt(t, 0) }
+
+// bitsAt is Bits at a depth of types within types: a type that contains itself,
+// which is an error, has no size.
+func bitsAt(t Type, depth int) (int, bool) {
+	if depth > maxDepth {
+		return 0, false
+	}
 	switch t := Resolve(t).(type) {
 	case *Integral:
 		return t.Width(), true
 	case *Real:
 		return t.Bits(), true
 	case *Enum:
-		return Bits(t.Base)
+		return bitsAt(t.Base, depth+1)
 	case *PackedArray:
-		return times(t.Range.Size(), t.Elem)
+		return times(t.Range.Size(), t.Elem, depth+1)
 	case *UnpackedArray:
-		return times(t.Range.Size(), t.Elem)
+		return times(t.Range.Size(), t.Elem, depth+1)
 	case *Struct:
 		total := 0
 		for _, m := range t.Members {
-			n, ok := Bits(m.Type)
+			n, ok := bitsAt(m.Type, depth+1)
 			if !ok {
 				return 0, false
 			}
@@ -585,7 +592,7 @@ func Bits(t Type) (int, bool) {
 	case *Union:
 		widest := 0
 		for _, m := range t.Members {
-			n, ok := Bits(m.Type)
+			n, ok := bitsAt(m.Type, depth+1)
 			if !ok {
 				return 0, false
 			}
@@ -596,8 +603,8 @@ func Bits(t Type) (int, bool) {
 	return 0, false
 }
 
-func times(n int, elem Type) (int, bool) {
-	b, ok := Bits(elem)
+func times(n int, elem Type, depth int) (int, bool) {
+	b, ok := bitsAt(elem, depth)
 	if !ok || n < 1 || b > maxElems/n {
 		return 0, false
 	}
