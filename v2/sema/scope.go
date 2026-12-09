@@ -252,6 +252,10 @@ func (c *Compilation) Model() *Model {
 	return c.model
 }
 
+// ReusedFiles is how many files' scopes the model kept from the compilation
+// it continues (see NewCompilationFrom); 0 for one built from nothing.
+func (m *Model) ReusedFiles() int { return m.reused }
+
 // UnitScope returns the $unit scope for the file with the given path.
 func (m *Model) UnitScope(path string) (*Scope, bool) {
 	u, ok := m.comp.Unit(path)
