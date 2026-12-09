@@ -243,20 +243,27 @@ func Sort(ds []Diagnostic) {
 // twice. The zero value is ready to use.
 type Set struct {
 	list []Diagnostic
-	seen map[string]bool
+	seen map[setKey]struct{}
+}
+
+// setKey is what makes two diagnostics the same: a comparable value, so
+// checking one costs a hash and not a formatted string.
+type setKey struct {
+	code, file, message          string
+	line, char, endLine, endChar int
 }
 
 // Add records d unless an identical diagnostic (same code, range and message)
 // is already present. It reports whether d was new.
 func (s *Set) Add(d Diagnostic) bool {
-	key := fmt.Sprintf("%s|%s|%d|%d|%d|%d|%s", d.Code, d.Range.File, d.Range.Line, d.Range.Character, d.Range.EndLine, d.Range.EndCharacter, d.Message)
-	if s.seen[key] {
+	key := setKey{d.Code, d.Range.File, d.Message, d.Range.Line, d.Range.Character, d.Range.EndLine, d.Range.EndCharacter}
+	if _, dup := s.seen[key]; dup {
 		return false
 	}
 	if s.seen == nil {
-		s.seen = make(map[string]bool)
+		s.seen = make(map[setKey]struct{})
 	}
-	s.seen[key] = true
+	s.seen[key] = struct{}{}
 	s.list = append(s.list, d)
 	return true
 }
