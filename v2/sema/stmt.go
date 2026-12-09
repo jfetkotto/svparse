@@ -252,6 +252,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			kind = "nonblocking"
 		}
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, kind)
+		if kind == "nonblocking" {
+			c.dynamicElement(ctx.scope, n.LHS)
+		}
 		c.checkEnumAssign(ctx.scope, n)
 		if st, ok := n.RHS.(*ast.Streaming); ok && n.Op == "=" && ctx.scope != nil {
 			if lhs, _ := c.m.Bind(ctx.scope, n.LHS); lhs != nil {
@@ -601,4 +604,33 @@ func inputIsNet(sym *Symbol) bool {
 		return netTypes[v.Type.Name]
 	}
 	return sym.Port != nil && !sym.Port.Var
+}
+
+// dynamicElement reports a nonblocking assignment to an element of a dynamic
+// array, queue or associative array (LRM 10.4.2).
+func (c *checker) dynamicElement(s *Scope, lhs ast.Expr) {
+	if s == nil {
+		return
+	}
+	for e := lhs; e != nil; {
+		switch x := e.(type) {
+		case *ast.Paren:
+			e = x.X
+		case *ast.MemberSelect:
+			e = x.X
+		case *ast.RangeSelect:
+			e = x.X
+		case *ast.Index:
+			if b, _ := c.m.Query(s, x.X); b != nil {
+				switch Resolve(b.Type()).(type) {
+				case *DynamicArray, *Queue, *AssocArray:
+					c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a nonblocking assignment cannot write an element of a dynamically sized array (LRM 10.4.2)")
+					return
+				}
+			}
+			e = x.X
+		default:
+			return
+		}
+	}
 }

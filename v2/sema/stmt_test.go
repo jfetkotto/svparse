@@ -42,6 +42,7 @@ func TestStatementRules(t *testing.T) {
   task t1(output int o); o = 1; endtask
 endmodule`, ""},
 		{"assign to input", "module m (input a, input logic b); initial begin a = 1; b = 0; end endmodule", "assign-to-input,assign-to-input"},
+		{"nonblocking to dynamic element", "module m; int q[$]; int d[]; int h[int]; int f[2]; initial begin q[0] <= 1; d[0] <= 1; h[1] <= 1; f[0] <= 1; end endmodule", "invalid-lvalue,invalid-lvalue,invalid-lvalue"},
 		{"assign to input from assign", "module m (input a); wire x; assign a = 1; endmodule", "assign-to-input"},
 		{"procedural net", "module m; wire w; reg r; initial begin w = 1; r = 1; w <= 0; end endmodule", "procedural-assign-to-net,procedural-assign-to-net"},
 		{"procedural to implicit-net output", "module m (output q); initial q = 1; endmodule", "procedural-assign-to-net"},

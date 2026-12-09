@@ -359,10 +359,12 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case nil:
 		return nil
 	case *ast.Function:
+		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
 	case *ast.Task:
+		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
@@ -913,5 +915,21 @@ func (c *nameChecker) baseIsClass(s *Scope, cl *ast.Class) {
 	if what != "" {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: cl.Pos(),
 			Message: fmt.Sprintf("class %q extends %q, which is a %s, not a class (LRM 8.13)", cl.Name, cl.Extends, what)})
+	}
+}
+
+// declaredInClass reports an out-of-block method, "function C::f", that C does
+// not declare extern (LRM 8.24).
+func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bool, at ast.Position) {
+	if class == "" || prototype || s == nil || c.suppress > 0 {
+		return
+	}
+	csym := c.m.classOf(s.Lookup(class).Symbol, 0)
+	if csym == nil || csym.Child == nil {
+		return
+	}
+	if _, ok := csym.Child.syms[canonName(name)]; !ok {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: at,
+			Message: fmt.Sprintf("class %q declares no method %q for this definition (LRM 8.24)", class, name)})
 	}
 }

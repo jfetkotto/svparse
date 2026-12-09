@@ -123,3 +123,22 @@ func TestRepeatedNames(t *testing.T) {
 		t.Errorf("non-ANSI: got %v", ds)
 	}
 }
+
+// An out-of-block method needs its extern prototype, and an extern one a body;
+// an interface class's methods need implementing (LRM 8.24, 8.26.5).
+func TestClassMethodDeclarations(t *testing.T) {
+	for src, want := range map[string]int{
+		"class c; extern function void f(); endclass function void c::f(); endfunction":                                                                                 0,
+		"class c; endclass function void c::f(); endfunction":                                                                                                           1,
+		"class c; extern function void f(); endclass":                                                                                                                   1,
+		"interface class i; pure virtual function void f(); endclass class c implements i; endclass":                                                                    1,
+		"interface class i; pure virtual function void f(); endclass class c implements i; virtual function void f(); endfunction endclass":                             0,
+		"interface class i; pure virtual function void f(); endclass class b implements i; virtual function void f(); endfunction endclass class c extends b; endclass": 0,
+	} {
+		m, _ := model(t, src)
+		n := len(m.CheckNames()) + len(m.CheckStatements())
+		if n != want {
+			t.Errorf("%q: want %d, got %d", src, want, n)
+		}
+	}
+}

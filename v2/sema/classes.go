@@ -50,8 +50,10 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 		switch n := d.(type) {
 		case *ast.Function:
 			c.memberRules(cl, abstract, n.Name, n.Scope, n.Pure, n.Pos())
+			c.externBody(cl, n.Name, n.Scope, n.Prototype, n.Pure, n.Pos())
 		case *ast.Task:
 			c.memberRules(cl, abstract, n.Name, n.Scope, n.Pure, n.Pos())
+			c.externBody(cl, n.Name, n.Scope, n.Prototype, n.Pure, n.Pos())
 		case *ast.Constraint:
 			if n.Pure && !abstract {
 				c.errorf(diag.CodeClassRule, n.Pos(), "pure constraint %q is in class %q, which is not virtual (LRM 18.5.2)", n.Name, cl.Name)
@@ -66,6 +68,7 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 	}
 	c.randcRules(cl)
 	c.interfaceRules(cs, cl)
+	c.implementsAll(cs, cl)
 	c.memberTypes(cs, cl)
 }
 
@@ -222,5 +225,13 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 		case decl.Virtual:
 			c.errorf(diag.CodeClassRule, n.Pos(), "virtual class %q is abstract and cannot be constructed (LRM 8.21)", cls.Name)
 		}
+	}
+}
+
+// externBody reports a method declared extern in a class that no out-of-block
+// declaration gives a body (LRM 8.24).
+func (c *checker) externBody(cl *ast.Class, name, scope string, prototype, pure bool, at ast.Position) {
+	if prototype && !pure && scope == "" && !c.externalDefinitions()[cl.Name+"::"+name] {
+		c.errorf(diag.CodeClassRule, at, "method %q of class %q is declared extern but never defined (LRM 8.24)", name, cl.Name)
 	}
 }
