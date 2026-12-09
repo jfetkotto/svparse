@@ -454,6 +454,20 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
       `width-*` (1.0 s), `overlapping-drivers` (0.5 s) and about 0.1 s for each
       other rule. `lint/bench_test.go` has a synthetic benchmark.
 
+- [x] Quadratic checks (`perf/quadratic-drivers`, `perf/lint-driver-sweep`,
+      `perf/propagate-once`, `perf/diag-set-key`): found by timing 27 generated
+      shapes at n = 1000 to 8000. The sema driver check compared every pair of
+      writes to a variable (8000 `always` blocks driving one variable: 14.1 s,
+      now 0.04 s); the `overlapping-drivers` rule did the same per statement
+      (8000 bit-assigns: 4.6 s, now 51 ms); type propagation re-walked the
+      subtree at every level of an operator chain; `diag.Set` formatted a string
+      per diagnostic. A write that conflicts with an earlier one is now
+      reported once, against the earliest one it conflicts with, instead of
+      once per pair. Each fix has a randomized test against the old algorithm
+      and a scaling test. Findings on blackparrot, cva6 and demosoc are
+      identical. Left alone: member lookup in a struct (3 ms at 250 members,
+      only bends past 2000).
+
 - [x] `feature/lint-unconnected-port`, `feature/lint-unconnected-by-direction`:
       two rules for ports an instance does not connect. `unconnected-input`
       (error) fires for an input left out of the connection list or written
