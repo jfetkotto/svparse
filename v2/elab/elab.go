@@ -257,6 +257,12 @@ type Design struct {
 	consumed bool
 }
 
+// Reused says how much of the design came from Options.Previous: the instances
+// whose children were taken over from it, and the bodies whose findings were.
+// Both are 0 when there was nothing to reuse, which is worth knowing when an
+// edit is slow.
+func (d *Design) Reused() (instances, bodies int) { return d.taken, d.replayed }
+
 // Find returns the node at a path starting with a top's name, such as
 // "top.u1.g[0]".
 func (d *Design) Find(path string) *Node {
@@ -311,6 +317,7 @@ type elaborator struct {
 	used    map[*Node]bool
 	right   map[*frame]bool
 	oldIdx  map[*Node]map[string]*Node
+	matched []*Node // nodes given an old, to clear it
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
@@ -373,6 +380,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.checkUpward(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
+	defer e.release(d)
 	d.shared, d.replayed, d.cache, d.taken = e.shared, e.replayed, e.cache, e.taken
 	return d, e.set.Sorted()
 }

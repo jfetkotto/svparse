@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,10 +103,17 @@ func TestIncrementalElaborationOnRealDesigns(t *testing.T) {
 		files := res.Comp.Files()
 		edited := -1
 		for i, f := range files {
-			if len(f.Decls) > 0 && i > len(files)/2 {
+			if want := os.Getenv("SVPARSE_EDIT_FILE"); want != "" && strings.HasSuffix(f.Path, want) {
 				edited = i
 				break
 			}
+			if edited < 0 && len(f.Decls) > 0 && i > len(files)/2 && os.Getenv("SVPARSE_EDIT_FILE") == "" {
+				edited = i
+				break
+			}
+		}
+		if edited < 0 {
+			continue
 		}
 		cp := *files[edited]
 		next := sema.NewCompilationFrom(res.Comp, sema.Options{})

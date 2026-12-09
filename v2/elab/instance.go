@@ -56,6 +56,9 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		} else if parent.old != nil {
 			n.old = e.oldChild(parent.old, KindInstance, name)
 		}
+		if n.old != nil {
+			e.matched = append(e.matched, n)
+		}
 	}
 	base := e.count
 	scope, ok := e.model.DefinitionScope(def)
