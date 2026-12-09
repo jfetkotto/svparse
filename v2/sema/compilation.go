@@ -79,6 +79,9 @@ type Compilation struct {
 	files []*ast.File
 	built *index
 	model *Model
+	// prev is the compilation this one continues, until the model is built (see
+	// NewCompilationFrom).
+	prev *Compilation
 }
 
 // index is everything derived from the files.
@@ -93,10 +96,46 @@ type index struct {
 	externs      map[string]*ast.ExternContainer // by name, the first wins
 	checkers     map[string]bool
 	diags        []diag.Diagnostic
+	byDecl       map[ast.Decl]*Definition
 }
 
 // NewCompilation returns an empty Compilation.
 func NewCompilation(opts Options) *Compilation { return &Compilation{opts: opts} }
+
+// NewCompilationFrom returns an empty Compilation that continues prev: when the
+// files added to it are the files of prev, except that some modules,
+// interfaces and programs were edited, added or removed, the Definitions and
+// Scopes of every file that did not change are the ones prev has, not copies of
+// them. An editor that rebuilds after each keystroke then keeps what it learned
+// about the rest of the design, and elaboration can keep the instances built
+// from it (see elab.Options.Previous).
+//
+// Anything else that changed (a package, a class, a declaration outside a
+// design element, a bind, an extern, a configuration) makes it start again, as
+// it does with a different Options.SingleUnit: what such a file declares is read
+// from anywhere, so nothing built before can be told to still be right. Reuse
+// is decided by the *ast.File of each path, so a file must be re-added as the
+// same tree when it has not changed. prev must not be changed after this call;
+// it may still be read.
+func NewCompilationFrom(prev *Compilation, opts Options) *Compilation {
+	c := &Compilation{opts: opts}
+	if prev != nil && (prev.model != nil || prev.built != nil) {
+		c.prev = prev
+	}
+	return c
+}
+
+// defOnly reports whether a file declares nothing but modules, interfaces and
+// programs. What such a file adds to the rest of the design is the names of
+// those, and nothing else is looked up in it from outside.
+func defOnly(f *ast.File) bool {
+	for _, d := range f.Decls {
+		if _, ok := d.(*ast.Container); !ok {
+			return false
+		}
+	}
+	return true
+}
 
 // AddFile adds f to the compilation. A file with the same Path as one already
 // added replaces it, which is how an editor re-adds a file after a change. A
@@ -206,6 +245,11 @@ func (c *Compilation) build() *index {
 		instantiated: map[string]bool{},
 		externs:      map[string]*ast.ExternContainer{},
 		checkers:     map[string]bool{},
+		byDecl:       map[ast.Decl]*Definition{},
+	}
+	var before map[ast.Decl]*Definition
+	if c.prev != nil && c.prev.built != nil {
+		before = c.prev.built.byDecl
 	}
 	var shared *Unit
 	if c.opts.SingleUnit {
@@ -224,6 +268,10 @@ func (c *Compilation) build() *index {
 
 		for _, d := range f.Decls {
 			if def := definitionOf(d, f.Path); def != nil {
+				if old := before[d]; old != nil {
+					def = old // the same declaration is the same definition
+				}
+				idx.byDecl[d] = def
 				idx.add(def, &set)
 				continue
 			}
