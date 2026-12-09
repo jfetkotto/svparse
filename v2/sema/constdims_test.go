@@ -214,3 +214,17 @@ func TestInlineConstraintNames(t *testing.T) {
 		}
 	}
 }
+
+// type() takes no hierarchical name (LRM 6.23).
+func TestNoHierarchyInTypeOperator(t *testing.T) {
+	for src, want := range map[string]int{
+		"module c; int v; endmodule module m; c u(); typedef type(u.v) t; endmodule": 1,
+		"module m; int v; typedef type(m.v) t; endmodule":                            1,
+		"module m; struct { int a; } s; typedef type(s.a) t; endmodule":              0,
+	} {
+		mm, _ := model(t, src)
+		if n := len(mm.CheckNames()); n != want {
+			t.Errorf("%q: want %d, got %v", src, want, mm.CheckNames())
+		}
+	}
+}

@@ -492,6 +492,8 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
 		return w
+	case *ast.TypeRef:
+		w.c.noHierarchyInType(w.scope, n)
 	case *ast.ExprStmt:
 		w.c.valueAsStatement(w.scope, n)
 	case *ast.Arg:
@@ -1075,4 +1077,48 @@ func within(s *Scope, fn *ast.Function) bool {
 		}
 	}
 	return false
+}
+
+// noHierarchyInType reports a hierarchical name inside type(...), whose operand
+// is not evaluated and may name nothing outside the scope (LRM 6.23).
+func (c *nameChecker) noHierarchyInType(s *Scope, t *ast.TypeRef) {
+	if s == nil || c.suppress > 0 || t.X == nil {
+		return
+	}
+	ast.Inspect(t.X, func(x ast.Node) bool {
+		ms, ok := x.(*ast.MemberSelect)
+		if !ok {
+			return true
+		}
+		root := ms.X
+		for {
+			switch r := root.(type) {
+			case *ast.MemberSelect:
+				root = r.X
+				continue
+			case *ast.Index:
+				root = r.X
+				continue
+			case *ast.Paren:
+				root = r.X
+				continue
+			}
+			break
+		}
+		if id, ok := root.(*ast.Ident); ok && !c.isImplicit(s, id.Name) {
+			if sym := s.Lookup(id.Name).Symbol; sym != nil && !isValueKind(sym.Kind) {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: ms.Pos(),
+					Message: "a type() operand cannot contain a hierarchical name (LRM 6.23)"})
+				return false
+			}
+			if sym := s.Lookup(id.Name).Symbol; sym == nil {
+				if _, isDef := c.m.comp.Lookup(id.Name); isDef {
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: ms.Pos(),
+						Message: "a type() operand cannot contain a hierarchical name (LRM 6.23)"})
+					return false
+				}
+			}
+		}
+		return true
+	})
 }
