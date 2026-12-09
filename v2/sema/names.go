@@ -1052,6 +1052,9 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 			if cs == nil || c.m.hasOpenBase(cs) {
 				open = true
 			}
+			for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
+				own[name] = true // the methods every class has (LRM 18.6)
+			}
 			for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
 				for _, sym := range k.Symbols() {
 					own[sym.Name] = true
