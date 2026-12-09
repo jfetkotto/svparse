@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -47,6 +48,10 @@ type Options struct {
 	// Lint runs the lint rules with LintConfig; it implies Elaborate.
 	Lint       bool
 	LintConfig lint.Config
+	// Stage, if set, is called as each stage of Analyze finishes with its name
+	// and how long it took (parse, compilation, statements, names, elaborate,
+	// lint). It is for finding where time goes and does not change the result.
+	Stage func(name string, took time.Duration)
 }
 
 // Result is everything one analysis produced.
@@ -78,6 +83,14 @@ func (r *Result) HasErrors() bool {
 func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	res := &Result{}
 	var set diag.Set
+	lastStage := time.Now()
+	stage := func(name string) {
+		if opts.Stage != nil {
+			now := time.Now()
+			opts.Stage(name, now.Sub(lastStage))
+			lastStage = now
+		}
+	}
 	res.Comp = sema.NewCompilation(sema.Options{SingleUnit: opts.SingleUnit})
 
 	// Unless they make one compilation unit, each file is read, preprocessed
@@ -86,6 +99,7 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	// the order the files were given, which is the order the compilation sees
 	// them in.
 	parsed := parseFiles(opts)
+	stage("parse")
 	for i, p := range parsed {
 		if p.err != nil {
 			return nil, p.err
@@ -100,16 +114,21 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	set.AddAll(res.Comp.Diagnostics())
 	model := res.Comp.Model()
 	set.AddAll(model.Diagnostics())
+	stage("compile")
 	set.AddAll(model.CheckStatements())
+	stage("statements")
 	set.AddAll(model.CheckNames())
+	stage("names")
 
 	if opts.Elaborate || opts.Lint {
 		design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true})
 		res.Design = design
 		set.AddAll(ds)
+		stage("elaborate")
 	}
 	if opts.Lint {
 		set.AddAll(lint.Run(ctx, lint.Input{Comp: res.Comp, Design: res.Design, Comments: res.Comments}, opts.LintConfig))
+		stage("lint")
 	}
 	res.Diagnostics = set.Sorted()
 	return res, nil

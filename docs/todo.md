@@ -37,6 +37,17 @@ Rerun `cmp/mut.py` style comparisons before picking these up.
 
 ## Speed
 
-`check` on blackparrot takes about 2.7s against slang's 0.3s. Most of it is
-garbage collection during elaboration (`newEnv`, parameter evaluation, constant
-values). A real gain needs elaboration to allocate less per instance.
+`scripts/bench.py` compares `check` (or `lint`) with slang 12.2 on the
+blackparrot and cva6 copies in `~/proj/sigilsbench`. On an M-series Mac svparse
+is about 7.7x slower on both (blackparrot 2.3 s against 0.29 s, 1.6 GB against
+0.42 GB; cva6 0.46 s against 0.06 s). `svparse check --timings` gives the stage
+times and `--cpuprofile`/`--memprofile` the profiles.
+
+Elaboration is the cost: 2.0 s of the 2.3 s on blackparrot, which builds 197,668
+nodes from about 1,800 distinct (module, parameters) pairs, spending about 12 us
+and 4 KB retained per node. Parsing is parallel and takes 0.1 s, as slang's
+`--parse-only` does. Garbage collection is not the cause (`GOGC=off` changes the
+wall time by under 10%); heap growth costs on macOS because the runtime calls
+`madvise` for every new span, so cutting allocation helps there too. The fix is
+to elaborate each distinct specialization once and to reuse it across edits, in
+that order (see "Speed against slang" in the roadmap).

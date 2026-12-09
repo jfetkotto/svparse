@@ -302,3 +302,30 @@ func TestKeepUnresolved(t *testing.T) {
 		t.Errorf("--keep-unresolved: %d\n%s", code, out)
 	}
 }
+
+// TestProfilingFlags checks the profiling aids: --timings prints a line for
+// each stage and the total on stderr without changing stdout or the status,
+// and the profile flags write their files.
+func TestProfilingFlags(t *testing.T) {
+	dir := t.TempDir()
+	f := write(t, dir, "a.sv", cleanSrc)
+	plainCode, plainOut, _ := run(t, "lint", f)
+	cpu, mem := filepath.Join(dir, "cpu.prof"), filepath.Join(dir, "mem.prof")
+	code, out, errOut := run(t, "lint", "--timings", "--cpuprofile", cpu, "--memprofile", mem, f)
+	if code != plainCode || out != plainOut {
+		t.Errorf("profiling flags changed the result: status %d against %d, stdout %q against %q", code, plainCode, out, plainOut)
+	}
+	for _, stage := range []string{"parse", "compile", "statements", "names", "elaborate", "lint", "total"} {
+		if !strings.Contains(errOut, stage) {
+			t.Errorf("--timings output has no %q line:\n%s", stage, errOut)
+		}
+	}
+	for _, p := range []string{cpu, mem} {
+		if st, err := os.Stat(p); err != nil || st.Size() == 0 {
+			t.Errorf("profile %s was not written (%v)", filepath.Base(p), err)
+		}
+	}
+	if code, _, _ := run(t, "check", "--cpuprofile", filepath.Join(dir, "no", "such", "dir", "p"), f); code != 2 {
+		t.Errorf("an unwritable profile file gave status %d, want 2", code)
+	}
+}
