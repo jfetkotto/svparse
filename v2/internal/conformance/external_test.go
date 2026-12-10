@@ -12,7 +12,7 @@ import (
 const externalBaselinePath = "../../testdata/external-baseline.txt"
 
 // externalDirs are the parts of a full sv-tests checkout the external run
-// judges: the chapter and generic tests (now with the UVM library their uvm
+// judges: the chapter and generic tests (with the UVM library their uvm
 // tags need) and everything the generators produced (real cores, templates).
 var externalDirs = []string{"chapter-", "generic", "generated"}
 

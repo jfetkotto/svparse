@@ -499,8 +499,8 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 			}
 			e.instance(def, el.name, n, in, ov, forwardedFor(n, in.Name), sc, func(child *Node) {
 				if hasPortExpressions(def) {
-					// Connections are not matched to port expressions yet.
-					// This still declares the implicit nets they make.
+					// Connections are not matched to port expressions;
+					// unresolvedPorts declares the implicit nets they make.
 					e.unresolvedPorts(n, sc, in)
 					return
 				}

@@ -3,8 +3,8 @@ package ast
 import "github.com/jfetkotto/svparse/v2/preprocessor"
 
 // Expression nodes (LRM 11, Annex A.8). They are produced by the expression
-// parser and hang off the declaration nodes that used to keep a raw token
-// span (see the roadmap); the raw spans stay populated alongside them.
+// parser and hang off the declaration nodes beside the deprecated raw token
+// spans they are parsed from, which are kept populated.
 //
 // Unlike a declaration, whose Position marks its name, an expression's
 // Position spans its whole source text: Line/Character is its first token and

@@ -1341,7 +1341,7 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 	for _, r := range e.Ranges {
 		if vr, ok := r.(*ast.ValueRange); ok {
 			if vr.Tolerance != "" {
-				return bad(e) // not evaluated yet: better unknown than wrong
+				return bad(e) // a tolerance range is not evaluated: better unknown than wrong
 			}
 			lo, hi := b.bindSelf(vr.Lo), b.bindSelf(vr.Hi)
 			if lo != nil && hi != nil {

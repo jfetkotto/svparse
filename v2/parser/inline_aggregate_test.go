@@ -227,8 +227,8 @@ func TestRecoveryStopsAtAnAggregateKeyword(t *testing.T) {
 }
 
 func TestTypedefAggregatesAreUnchanged(t *testing.T) {
-	// The typedef path now shares its body parser with the inline form; it
-	// must still produce a Typedef whose Underlying is positioned on the name
+	// The typedef path shares its body parser with the inline form; it
+	// must produce a Typedef whose Underlying is positioned on the name
 	// and which has no Inline type anywhere.
 	f, errs := parseDecls(t, "module m; typedef struct packed { logic a; } s_t; s_t v; endmodule")
 	if len(errs) != 0 {

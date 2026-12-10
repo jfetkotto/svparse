@@ -150,7 +150,7 @@ func invariantFailures(path, src string) (dropped, accepted []string) {
 }
 
 // TestInvariants holds the whole vendored corpus to both rules. The baseline
-// lists how often each file still breaks one; it may only get shorter. Run
+// lists how often each file breaks one; it may only get shorter. Run
 // with SVPARSE_SURVEY=1 to see every case, or SVPARSE_SURVEY=<dir> to survey
 // other sources (which only logs).
 func TestInvariants(t *testing.T) {

@@ -2,7 +2,7 @@ package elab
 
 import "testing"
 
-// Legal forms the parser used to reject elaborate without complaint.
+// Legal port expressions, extern modules and primitives elaborate without complaint.
 func TestPortExpressionsExternsAndPrimitivesElaborate(t *testing.T) {
 	src := `
 primitive my_udp (output o, input a, b);

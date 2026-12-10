@@ -8,7 +8,7 @@ import (
 )
 
 // The unpacked dimensions after a typedef's name make it an array type (LRM
-// 6.18); they used to be skipped with the rest of the header.
+// 6.18); they must not be skipped with the rest of the header.
 func TestTypedefUnpackedDims(t *testing.T) {
 	body := moduleBody(t, `typedef rec_t list_t [3];
 typedef rec_t span_t [3-1:0];

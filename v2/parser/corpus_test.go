@@ -37,12 +37,11 @@ func (corpusIncludeResolver) Resolve(includedPath, fromFile string) (text, resol
 }
 
 // declarationGradeChapters are the vendored chapters this package's
-// count-based baseline covers: the original declaration-grade selection (see
-// testdata/sv-tests/NOTICE.md). The remaining chapters (procedural code,
-// expressions, assertions, ...) were vendored later for the full-front-end
-// conformance harness, which tracks them with its own baseline; running them
-// through this stricter exact-error-count guard would only record every
-// not-yet-implemented construct as a mismatch.
+// count-based baseline covers: the declaration chapters (see
+// testdata/sv-tests/NOTICE.md). The other chapters (procedural code,
+// expressions, assertions, ...) are tracked by the conformance harness with
+// its own baseline, which judges outcomes per file; this stricter
+// exact-error-count guard is kept to the chapters it was calibrated on.
 var declarationGradeChapters = map[string]bool{
 	"chapter-5": true, "chapter-6": true, "chapter-7": true, "chapter-8": true,
 	"chapter-13": true, "chapter-22": true, "chapter-23": true, "chapter-24": true,

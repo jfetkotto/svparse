@@ -53,8 +53,8 @@ func TestImportAtTopLevel(t *testing.T) {
 func TestModuleHeaderImport(t *testing.T) {
 	// "module m import pkg::*; (...);" (LRM 26.3) -- a package import
 	// declaration directly in the module header, before the port list.
-	// Previously parsePortList saw "import" (which it doesn't recognize
-	// at all) instead of '(' and the whole port list was lost.
+	// The import must be consumed before the port list, or the port list
+	// parser sees "import" instead of '(' and the whole port list is lost.
 	c := moduleWithPorts(t, "module m import my_pkg::*; (input logic clk); endmodule")
 	if len(c.Ports) != 1 || c.Ports[0].Name != "clk" {
 		t.Fatalf("expected the port list to survive the header import, got %+v", c.Ports)

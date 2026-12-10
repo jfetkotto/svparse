@@ -16,10 +16,10 @@ const (
 // TestCorpusMatchesBaseline runs every vendored sv-tests file and checks the
 // outcome against the file's own metadata: a file expected to be rejected
 // (:should_fail_because:) must produce a diagnostic, any other must not.
-// Files where that does not hold today are listed in the baseline with a
-// reason, and the list must be exact in both directions: a new mismatch
-// fails, and so does an entry that no longer mismatches (a fix landed, so
-// the entry must be removed deliberately rather than linger).
+// Files where that does not hold are listed in the baseline with a
+// reason, and the list must be exact in both directions: a mismatch not in
+// the baseline fails, and so does an entry that does not mismatch (it must be
+// removed deliberately rather than linger).
 //
 // A failing file's message ends with a ready-to-paste baseline line; only
 // paste one with a real reason.

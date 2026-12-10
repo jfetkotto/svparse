@@ -266,8 +266,8 @@ func TestPortsInterfaceWithModportAndUnpackedDim(t *testing.T) {
 }
 
 func TestPortsTrailingGarbageIsRecordedAsAnError(t *testing.T) {
-	// Two names with no separating comma is malformed -- previously
-	// silently discarded after the first name; now recorded.
+	// Two names with no separating comma is malformed, and is recorded
+	// rather than silently discarded after the first name.
 	_, errs := parseSrc(t, "module top(logic clk extra); endmodule")
 	if len(errs) != 1 {
 		t.Fatalf("expected exactly 1 error for the trailing garbage, got %+v", errs)
@@ -295,9 +295,9 @@ func TestPortsMalformedEntryDoesNotBlockOthers(t *testing.T) {
 }
 
 // The reported real-world shape: a port written "direction net_type
-// data_type name" (LRM 23.2.2.3's net_port_type) used to fail
-// parseTypeAndName outright and be dropped from the port list entirely,
-// leaving only a generic "expected an identifier, found \"wire\"" behind.
+// data_type name" (LRM 23.2.2.3's net_port_type) must parse, not be dropped
+// from the port list with only a generic "expected an identifier, found
+// \"wire\"" behind.
 func TestPortsNetTypeKeywordBeforeDataType(t *testing.T) {
 	c := moduleWithPorts(t, "module leaf(input wire logic clk, input logic rst, output var logic data, input wire logic [3:0] requestBuff_a); endmodule")
 	if len(c.Ports) != 4 {

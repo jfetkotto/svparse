@@ -225,9 +225,8 @@ func TestKnownArgumentDirectiveDiscardsRestOfLine(t *testing.T) {
 }
 
 func TestKnownArgumentDirectiveDoesNotLeakIntoFollowingDeclaration(t *testing.T) {
-	// Regression case for the exact motivating bug: `default_nettype wire`
-	// used to leave a dangling "wire" token in front of the module that
-	// followed it.
+	// `default_nettype wire` must not leave a dangling "wire" token in front
+	// of the module that follows it.
 	toks, errs := pp(t, "`default_nettype wire\nmodule top; endmodule")
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %+v", errs)
@@ -337,9 +336,9 @@ func TestPreprocessNeverPanicsOnArbitraryInput(t *testing.T) {
 }
 
 // The mirror of TestUnbalancedEndifIsIgnoredNotFatal. An unterminated
-// conditional used to be the quietest possible failure: every token after
-// it is skipped, so the file reaches the parser with its declarations
-// gone, and errs was EMPTY -- nothing anywhere explained why.
+// conditional skips every token after it, so the file reaches the parser
+// with its declarations gone; without an error nothing anywhere would
+// explain why.
 func TestUnterminatedIfdefIsReported(t *testing.T) {
 	toks, errs := pp(t, "`ifdef FOO\nmodule top;\nendmodule\n")
 	assertTexts(t, toks)

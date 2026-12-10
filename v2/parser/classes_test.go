@@ -196,7 +196,7 @@ func TestClassWithProtectedMember(t *testing.T) {
 
 func TestClassWithProtectedVirtualMethod(t *testing.T) {
 	// The standard UVM method-visibility pattern -- qualifiers in any
-	// order must not corrupt the parse (parseTypeBase used to consume a
+	// order must not corrupt the parse (parseTypeBase must not consume a
 	// stray qualifier keyword as though it were the property's type).
 	cls := classDecl(t, "class driver;\nprotected virtual function void f();\nendfunction\nendclass")
 	if len(cls.Body) != 1 {
@@ -231,9 +231,8 @@ func TestClassWithProtectedStaticFunction(t *testing.T) {
 }
 
 func TestClassWithLocalStaticVariable(t *testing.T) {
-	// "local static int count;" -- previously corrupted the class body
-	// through end-of-file (the "int" type name got mistaken for the
-	// declarator name during a botched recovery).
+	// "local static int count;" must not corrupt the class body through
+	// end-of-file (by taking the "int" type name for the declarator name).
 	cls := classDecl(t, "class counter;\nlocal static int count;\nendclass")
 	if len(cls.Body) != 1 {
 		t.Fatalf("expected 1 member, got %+v", cls.Body)
@@ -245,9 +244,8 @@ func TestClassWithLocalStaticVariable(t *testing.T) {
 }
 
 func TestClassWithStaticProtectedVariable(t *testing.T) {
-	// "static protected int count;" -- previously parsed but silently
-	// dropped IsStatic (the "static" case only ever looked at the token
-	// immediately after itself).
+	// "static protected int count;" must keep IsStatic, which a dispatch
+	// looking only at the token right after "static" would drop.
 	cls := classDecl(t, "class counter;\nstatic protected int count;\nendclass")
 	v := cls.Body[0].(*ast.Variable)
 	if v.Name != "count" || !v.IsStatic {

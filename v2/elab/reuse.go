@@ -240,7 +240,7 @@ func sameAncestors(n, old *Node) bool {
 }
 
 // stillRight reports whether every definition f looked up is the one the
-// compilation has now.
+// current compilation has.
 func (e *elaborator) stillRight(f *frame) bool {
 	if ok, done := e.right[f]; done {
 		return ok
