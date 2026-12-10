@@ -51,3 +51,43 @@ func TestInstancesDoNotShareTypes(t *testing.T) {
 		t.Fatalf("widths %d and %d, want 3 and 9", wa, wb)
 	}
 }
+
+// A module parameter's default is kept for the model once an environment that
+// sets nothing has evaluated it, since CheckNames binds every expression in a
+// fresh one; an environment with an override still evaluates its own.
+func TestDefaultParamsKeptAcrossEnvironments(t *testing.T) {
+	m, c := model(t, `module top #(parameter int W = inc(4));
+  function automatic int inc(int k); return k + 1; endfunction
+  localparam int D = W * 2;
+endmodule`)
+	sc := defScope(t, m, c, "top")
+	evalIn := func(env *Env, src string) int64 {
+		t.Helper()
+		v, ds := m.NewInstance(env).Eval(sc, parseExprText(t, src))
+		if len(ds) != 0 {
+			t.Fatalf("%s: %v", src, ds)
+		}
+		n, ok := v.Int64()
+		if !ok {
+			t.Fatalf("%s: %v is not an integer", src, v)
+		}
+		return n
+	}
+	if got := evalIn(nil, "D"); got != 10 {
+		t.Fatalf("default D = %d, want 10", got)
+	}
+	d := sc.Lookup("D").Symbol
+	if _, ok := m.defaultParams.Load(d); !ok {
+		t.Fatal("the default of D was not kept")
+	}
+	if got := evalIn(&Env{}, "D"); got != 10 {
+		t.Errorf("D in a second environment = %d, want 10", got)
+	}
+	w := sc.Lookup("W").Symbol
+	if got := evalIn(&Env{Params: map[*Symbol]Const{w: mustEval(t, m, sc, "7")}}, "D"); got != 14 {
+		t.Errorf("D with W=7 = %d, want 14", got)
+	}
+	if got := evalIn(nil, "D"); got != 10 {
+		t.Errorf("default D after an override = %d, want 10", got)
+	}
+}

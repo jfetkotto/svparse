@@ -614,13 +614,14 @@ requiring identical `svparse elab` output and diagnostics.
       instantiated once, so there is nothing to copy there.
 - [ ] `perf/preprocessor-include-cache`: do not process the same header's
       `define`s again for every file (60% of allocated bytes).
-- [ ] `perf/param-default-cache`: a module parameter's default is evaluated
+- [x] `perf/param-default-cache`: a module parameter's default was evaluated
       again for every expression `CheckNames` binds, since each `Model.Bind`
-      starts a fresh `Env`; package parameters are already kept in
-      `pkgParams`. Keep a default with no override per definition the same way.
-      cva6 runs 7,930 constant-function calls (`build_config` 147 times from
-      one call site, 224 MB of `svint`); slang evaluates each once per body
-      (`expr.constant`).
+      starts a fresh `Env` (cva6: 7,930 constant-function calls, `build_config`
+      147 times from one call site). A default evaluated in an environment that
+      sets nothing (`Env.plain`) is now kept for the model in `defaultParams`,
+      as package parameters are in `pkgParams`. cva6 `check` 417 ms to 295 ms
+      (names 166 ms to 46 ms), blackparrot names 84 ms to 65 ms; `check` and
+      `lint` output byte-identical on both.
 - [ ] `perf/lint-drivers-dedupe`: `overlapping-drivers` evaluates every select
       index in every elaborated node (618 MB, 13.7M allocations, 500 ms of the
       750 ms lint stage on blackparrot). Skip specializations already analysed,

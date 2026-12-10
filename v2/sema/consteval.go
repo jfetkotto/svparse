@@ -186,6 +186,16 @@ type Env struct {
 	Missing func(path []string) bool
 }
 
+// plain reports whether env sets nothing a parameter's default could read: no
+// overrides, variables, types, enclosing instance, interfaces, hierarchy or
+// class statics. A parameter evaluated in such an environment has the value
+// its declaration gives it in every other such environment (LRM 6.20.2).
+func (env *Env) plain() bool {
+	return len(env.Params) == 0 && len(env.Vars) == 0 && len(env.Types) == 0 &&
+		env.Instance == nil && env.Interface == nil && env.Hierarchy == nil &&
+		env.Missing == nil && len(env.statics) == 0
+}
+
 // reached is what path reaches according to env.Hierarchy.
 func (env *Env) reached(path []string) (*Symbol, []string, *Env, bool) {
 	for ; env != nil; env = env.Instance {
@@ -530,6 +540,14 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if v, ok := b.m.pkgParams.Load(sym); ok && shared {
 		return v.(Const), true
 	}
+	byDefault := !shared && env.plain() && sym.Scope != nil &&
+		(sym.Scope.Kind == ScopeModule || sym.Scope.Kind == ScopeInterface || sym.Scope.Kind == ScopeProgram)
+	if byDefault {
+		if v, ok := b.m.defaultParams.Load(sym); ok {
+			env.cache[sym] = v.(Const)
+			return v.(Const), true
+		}
+	}
 	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
 		switch sym.Scope.Kind {
 		case ScopeModule, ScopeInterface, ScopeProgram:
@@ -580,6 +598,13 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		// The same in every environment: evaluate it once (black-parrot's
 		// configuration table is a 128-entry array of wide structs).
 		b.m.pkgParams.Store(sym, c)
+	}
+	if byDefault && env.plain() {
+		// Every parameter takes its default here, so the value is the
+		// definition's own: CheckNames binds each expression in a fresh
+		// environment, and cva6 would otherwise evaluate the default of
+		// CVA6Cfg, a call of build_config, once for each of its 227 uses.
+		b.m.defaultParams.Store(sym, c)
 	}
 	return c, true
 }
