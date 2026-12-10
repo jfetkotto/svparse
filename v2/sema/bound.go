@@ -103,6 +103,9 @@ type BReplicate struct {
 	exprInfo
 	Count BoundExpr
 	Elems []BoundExpr
+	// Zero marks a count of zero: the replication has no bits and no type,
+	// and a concatenation around it ignores it (LRM 11.4.12.1).
+	Zero bool
 }
 
 // BIndex is a bit select, an array element select or a string index.
