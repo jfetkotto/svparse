@@ -21,7 +21,7 @@ func init() {
 	})
 	Register(Rule{
 		Name:     "sign-mixing",
-		Doc:      "an operator mixes signed and unsigned operands, so the signed one is silently read as unsigned (LRM 11.8.1)",
+		Doc:      "an arithmetic or bitwise operator mixes signed and unsigned operands, so the signed one is silently read as unsigned (LRM 11.8.1)",
 		Severity: diag.Warning,
 		Check:    checkSignMixing,
 	})
@@ -127,8 +127,9 @@ func shadowable(k sema.SymKind) bool {
 
 // ---- sign-mixing ----
 
+// signSensitiveOps are the arithmetic and bitwise operators; comparisons are
+// sign-compare's.
 var signSensitiveOps = map[string]bool{
-	"<": true, "<=": true, ">": true, ">=": true, "==": true, "!=": true,
 	"+": true, "-": true, "*": true, "/": true, "%": true, "&": true, "|": true, "^": true,
 }
 

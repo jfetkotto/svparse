@@ -32,7 +32,7 @@ RULES = {
     "undriven-signal": ["unassigned-variable"],
     "unused-port": ["unused-port"],
     "undriven-port": ["undriven-port"],
-    "sign-mixing": ["sign-compare"],
+    "sign-compare": ["sign-compare"],
     "latch-inferred": ["inferred-latch"],
     "case-no-default": ["case-default", "case-incomplete"],
     "unconnected-input-explicit": ["empty-input-connection"],
