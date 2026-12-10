@@ -826,13 +826,14 @@ False errors (`check` rejects code slang and the LRM accept):
       parameter is. Before, `Super` was simply nil and the result depended on
       which check ran. uvm: the last 4 errors gone (0 left). Checking such
       classes per specialization is part of `bugfix/class-assignment-checks`.
-- [ ] `bugfix/stringize-spacing`: `` `" `` ... `` `" `` in a macro body
-      keeps the body's text as written, substituting arguments (LRM 22.5.1);
-      `macro.go` rebuilds it from tokens with spaces between them, so
-      `` `include `"dir/file`" `` looks for "dir / file". Rebuild from the
-      tokens' own leading whitespace, and trim the actual arguments' leading
-      and trailing white space (`` `inc(base, x.svh   ) ``). tue: every
-      include in `tue_pkg.sv` (sigilsbench `uvm/files-nested.f`).
+- [x] `bugfix/stringize-spacing`: `` `" `` ... `` `" `` in a macro body
+      keeps the body's spacing (LRM 22.5.1): a token gets a space only where
+      the body has white space before it, an argument taking the gap before
+      its formal, so `` `include `"d/f`" `` looks for "base/x.svh", and an
+      argument's own leading and trailing white space is dropped. A gap of
+      several spaces still becomes one (slang keeps the width). uvm
+      `files-nested.f`: 65 errors to 28; the rest come from the filelist,
+      which slang cannot complete either (`tue_pkg`).
 - [ ] `bugfix/trailing-comma-lists`: a trailing comma in a parameter value or
       port connection list is a syntax error reported at the comma, and the
       empty entry it leaves is dropped: today `too-many-parameters` counts it

@@ -252,16 +252,22 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 					expansion = append(append(expansion[:n-1], joined...), argToks[1:]...)
 					continue
 				}
+				n := len(expansion)
 				expansion = append(expansion, argToks...)
+				markSpacing(expansion[n:], gapBefore(def.body, i))
 				continue
 			}
 		}
 		t := bodyTok
 		t.MacroName = def.name
 		t.InvokedFrom = invocation
+		t.spaced = gapBefore(def.body, i)
 		expansion = append(expansion, t)
 	}
 	out := mergeStringize(mergeTokenPaste(expansion))
+	for i := range out {
+		out[i].spaced = false // only for mergeStringize: it does not leave the expansion
+	}
 	for i, t := range out {
 		// A tick the body wrote against a name that was not a formal
 		// argument ("'q"): no argument completed it.
@@ -275,6 +281,27 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		}
 	}
 	return out
+}
+
+// gapBefore reports whether the macro body has white space before body[i].
+// Body tokens keep their positions in the definition, so the gap is what was
+// written there.
+func gapBefore(body []Token, i int) bool {
+	return i > 0 && !(body[i-1].File == body[i].File && isAdjacent(body[i-1], body[i]))
+}
+
+// markSpacing marks the tokens of one actual argument substituted for a
+// formal: the first has the gap the body has before the formal, and the rest
+// the gaps written in the argument, so its own leading and trailing white
+// space are dropped.
+func markSpacing(arg []Token, first bool) {
+	for k := range arg {
+		if k == 0 {
+			arg[k].spaced = first
+		} else {
+			arg[k].spaced = !(arg[k-1].File == arg[k].File && isAdjacent(arg[k-1], arg[k]))
+		}
+	}
 }
 
 // tickBefore returns the length of expansion up to and including the tick
@@ -406,10 +433,10 @@ func pastedComment(toks []Token, idx int) (int, bool) {
 
 // mergeStringize resolves every matched “ `" “ (KindMacroQuote) pair in
 // toks into a single KindStringLiteral token positioned at the opening
-// quote, whose text is a double-quoted, space-joined rendering of
-// whatever tokens fell between the pair (an approximation: a gap between
-// tokens becomes one space, and tokens that touch in the source stay
-// together). An unmatched
+// quote, whose text is a double-quoted rendering of whatever tokens fell
+// between the pair: one space where the body has white space before a token
+// (Token.spaced), and none where it does not, so “ `"dir/file`" “ stays
+// "dir/file" with arguments substituted (LRM 22.5.1). An unmatched
 // trailing KindMacroQuote (no closing partner before the body ends) is
 // treated as closing at end of input, same tolerant spirit as the rest of
 // this package.
@@ -436,9 +463,12 @@ func mergeStringize(toks []Token) []Token {
 		for k, t := range inner {
 			switch {
 			case k == 0:
+				if t.spaced {
+					text.WriteByte(' ') // `" a`": the gap after the opening quote is kept
+				}
 			case len(quote) == 3 && inner[k-1].File == t.File && t.Line > inner[k-1].Line:
 				text.WriteByte('\n')
-			case !(inner[k-1].File == t.File && isAdjacent(inner[k-1], t)):
+			case t.spaced:
 				text.WriteByte(' ') // tokens written without a gap stay together ("dummy_include.sv")
 			}
 			if t.Kind == token.KindMacroEscQuote {
@@ -446,6 +476,9 @@ func mergeStringize(toks []Token) []Token {
 				continue
 			}
 			text.WriteString(t.Text)
+		}
+		if j < len(toks) && len(inner) > 0 && toks[j].spaced {
+			text.WriteByte(' ') // and so is the gap before the closing one
 		}
 		text.WriteString(quote)
 
@@ -479,6 +512,7 @@ func relexPasted(pasted Token) []Token {
 		piece := pasted
 		piece.Kind, piece.Text = t.Kind, t.Text
 		piece.Character += t.Character
+		piece.spaced = pasted.spaced && len(out) == 0
 		out = append(out, piece)
 	}
 	if len(out) < 2 {

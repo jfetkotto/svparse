@@ -44,6 +44,11 @@ type Token struct {
 	// Drive is, on the same keywords, the `unconnected_drive in force there
 	// (LRM 22.9).
 	Drive Drive
+	// spaced is set, only while a macro is being expanded, on a token written
+	// with white space before it as the macro's body lays it out: an
+	// argument's first token takes the gap before the formal it replaces.
+	// A stringized “ `"...`" “ keeps exactly those gaps (LRM 22.5.1).
+	spaced bool
 }
 
 // Error is a non-fatal problem noticed while preprocessing (a malformed
