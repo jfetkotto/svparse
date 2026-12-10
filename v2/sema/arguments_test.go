@@ -102,3 +102,38 @@ func TestUnresolvedCallIsSilent(t *testing.T) {
 		t.Errorf("unexpected: %q", got)
 	}
 }
+
+// TestOutOfBlockReturnVariable assigns to a method's name inside its
+// out-of-block body, where the name is the return variable (LRM 13.4.1,
+// 8.24); in another method's body the name is still a call that needs
+// arguments. A method of the same name in another class does not count.
+func TestOutOfBlockReturnVariable(t *testing.T) {
+	src := `package p;
+  class c;
+    extern function int f(int n);
+    extern function int g(int n);
+    extern static function int h(int n);
+  endclass
+  class d;
+    extern function int f(int n);
+  endclass
+  function int c::f(int n);
+    f = n;
+    if (n > 0) f += 1;
+  endfunction
+  function int c::g(int n);
+    int k = f;
+    return k;
+  endfunction
+  function int c::h(int n);
+    h = n;
+  endfunction
+  function int d::f(int n);
+    begin f = n; end
+  endfunction
+endpackage`
+	got := argumentErrors(t, src)
+	if len(got) != 1 || !strings.Contains(got[0], `"f"`) {
+		t.Errorf("got %q, want one error, for f inside c::g", got)
+	}
+}

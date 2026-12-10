@@ -1161,7 +1161,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				}
 			}
 			if res.Symbol != nil && res.Symbol.Kind == SymFunction {
-				if fn, ok := res.Symbol.Decl.(*ast.Function); ok && needsArguments(fn) && !within(s, fn) {
+				if fn, ok := res.Symbol.Decl.(*ast.Function); ok && needsArguments(fn) && !within(s, res.Symbol, fn) {
 					c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: x.Pos(),
 						Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses (LRM 13.3)", x.Name)})
 				}
@@ -1171,11 +1171,16 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 	})
 }
 
-// within reports whether s is inside the function fn: there its name is its
-// result.
-func within(s *Scope, fn *ast.Function) bool {
+// within reports whether s is inside the function fn, which sym declares,
+// or inside its out-of-block body: there its name is its result (LRM 13.4.1).
+func within(s *Scope, sym *Symbol, fn *ast.Function) bool {
 	for k := s; k != nil; k = k.Parent {
 		if k.Node == ast.Node(fn) {
+			return true
+		}
+		// The out-of-block body of the method sym declares (LRM 8.24).
+		if body, ok := k.Node.(*ast.Function); ok && body.Scope != "" && body.Name == fn.Name &&
+			sym.Scope != nil && sym.Scope.Kind == ScopeClass && sym.Scope.Name == lastSegment(body.Scope) {
 			return true
 		}
 	}

@@ -790,13 +790,12 @@ False errors (`check` rejects code slang and the LRM accept):
       ExprType` is then the element's type. Inout and ref ports are not
       split. cvw: 6 false errors gone (0 left); SoomRV: 7 gone; no other
       design changes.
-- [ ] `bugfix/out-of-block-return-variable`: in the body of a method defined
-      outside its class (`function int c::f(int n); f = n; endfunction`),
-      the function's name is its return variable (LRM 13.4.1, 8.24). The
-      argument-count check in `sema/names.go` asks `within(s, fn)` with the
-      class's prototype, which the out-of-block body is not inside. uvm-core:
-      about 60 sites (`uvm_object::compare`, `uvm_packer::unpack_field`,
-      `uvm_reg*`). Check `extern` tasks and constraints for the same lookup.
+- [x] `bugfix/out-of-block-return-variable`: in an out-of-block method body
+      (`function int c::f(int n); f = n; endfunction`) the method's name is
+      its return variable (LRM 13.4.1, 8.24); `within` now recognises the
+      body of the method a name resolves to. Inside another method's body
+      the name is still a call that needs arguments. uvm: 55 false
+      argument-count errors gone (69 to 14); no other design changes.
 - [ ] `feature/virtual-interface-everywhere`: a virtual interface type is a
       data type (LRM 25.9, A.2.2.1 `data_type ::= virtual [interface]
       interface_identifier [parameter_value_assignment] [.modport]`), so it
