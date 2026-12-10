@@ -11,8 +11,10 @@ and svparse's own stage times, so a change can be judged against the gap that
 matters. `check` is timed against slang's default warnings and `lint` against
 slang -Weverything, so each pair does about the same work (scripts/cmp.py
 compares what they report). --profile writes svparse's CPU and memory
-profiles for each design to DIR, for `go tool pprof`. The designs are the real cores in ~/proj/sigilsbench (blackparrot and
-cva6); edit DESIGNS to add more.
+profiles for each design to DIR, for `go tool pprof`. The designs are the
+real designs in ~/proj/sigilsbench (see its README); a design that needs
+extra options for one tool lists them in slang.args or svparse.args beside
+its files.f. Edit DESIGNS to add more.
 """
 import argparse, os, re, shutil, statistics, subprocess, sys, tempfile, time
 
@@ -20,7 +22,35 @@ HOME = os.path.expanduser("~/proj")
 DESIGNS = [
     ("blackparrot", f"{HOME}/sigilsbench/blackparrot", "files.f", "wrapper"),
     ("cva6", f"{HOME}/sigilsbench/cva6", "files.f", "cva6"),
+    ("cv32e40p", f"{HOME}/sigilsbench/cv32e40p", "files.f", "cv32e40p_top"),
+    ("ibex", f"{HOME}/sigilsbench/ibex", "files.f", "ibex_top_tracing"),
+    ("scr1", f"{HOME}/sigilsbench/scr1", "files.f", "scr1_top_tb_axi"),
+    ("cvw", f"{HOME}/sigilsbench/cvw", "files.f", "wallywrapper"),
+    ("soomrv", f"{HOME}/sigilsbench/soomrv", "files.f", "Top"),
+    ("rsd", f"{HOME}/sigilsbench/rsd", "files.f", "TestMain"),
+    ("axi", f"{HOME}/sigilsbench/axi", "files.f", "tb_axi_xbar"),
+    ("taxi", f"{HOME}/sigilsbench/taxi", "files.f", "bench_top"),
+    ("projf", f"{HOME}/sigilsbench/projf", "files.f", "bench_top"),
+    ("uvm", f"{HOME}/sigilsbench/uvm", "files.f", "top"),
 ]
+
+
+def tool_args(design, tool):
+    """Extra options a design needs for one tool, from its TOOL.args file,
+    such as the --timescale its simulator is given (slang.args) or -mfcu for
+    a design compiled as one unit (svparse.args)."""
+    try:
+        return open(os.path.join(design, tool + ".args")).read().split()
+    except OSError:
+        return []
+
+
+def slang_args(design):
+    return tool_args(design, "slang")
+
+
+def svparse_args(design):
+    return tool_args(design, "svparse")
 
 
 def timed(cmd, cwd):
@@ -61,8 +91,8 @@ def main():
         if not os.path.exists(os.path.join(d, flist)):
             print(f"{name:<12} skipped (no {d})")
             continue
-        mine = [timed([sv, a.cmd, "-f", flist, "--top", top], d) for _ in range(a.runs)]
-        theirs = [timed([a.slang, "-f", flist, "--top", top, "-q"] + slang_flags, d) for _ in range(a.runs)] if a.slang else []
+        mine = [timed([sv, a.cmd, "-f", flist, "--top", top] + svparse_args(d), d) for _ in range(a.runs)]
+        theirs = [timed([a.slang, "-f", flist, "--top", top, "-q"] + slang_args(d) + slang_flags, d) for _ in range(a.runs)] if a.slang else []
         if a.profile:
             os.makedirs(a.profile, exist_ok=True)
             base = os.path.join(os.path.abspath(a.profile), f"{name}-{a.cmd}")
