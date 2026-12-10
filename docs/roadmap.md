@@ -477,6 +477,15 @@ into `devel`; `main` holds the released v0.1.x line until a `v2.0.0` release.
       port never mentioned from one written empty. Found a real omission in
       demosoc.
 
+- [x] `feature/lint-unconnected-input-forms`: every unconnected input is
+      reported, each saying what the port holds. `unconnected-input` (error):
+      left out with no default, floats. `unconnected-input-explicit`
+      (warning): written `.d()`, floats, and a default is not used (LRM
+      23.3.2.2). `unconnected-input-default` (info): left out, takes its
+      default (LRM 23.2.2.4), which the rule previously reported as floating.
+      Blackparrot's four `.d()` errors are now warnings. Left: inside
+      `` `unconnected_drive `` (LRM 22.9) the net is pulled, not floating.
+
 - [x] `feature/undeclared-names`: `Model.CheckNames` binds every expression of
       modules, interfaces, programs and packages and reports undeclared names
       (class bodies, constraints, randsequences, properties, sequences,
