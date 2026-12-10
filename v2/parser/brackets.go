@@ -143,8 +143,10 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			forDepth = 0
 		}
 		if i > 0 && startsItem(toks, i) {
-			inner := len(open) > 0 && forDepth == 0 && open[len(open)-1].Kind != token.KindLBrace &&
-				open[len(open)-1].Kind != token.KindTickLBrace && endsInSemi(toks, i)
+			// A brace may hold items (a constraint or covergroup body); an
+			// assignment pattern's "'{" holds only values, so a line that
+			// starts an item ends it as it ends "(" and "[".
+			inner := len(open) > 0 && forDepth == 0 && open[len(open)-1].Kind != token.KindLBrace && endsInSemi(toks, i)
 			switch {
 			case inner && toks[i-1].Kind == token.KindSemi:
 				// The unfinished item has its own ';': close the brackets

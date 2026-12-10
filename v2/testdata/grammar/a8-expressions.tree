@@ -14,6 +14,10 @@
 (module m
   (initial
     (assign = x (+ (+ (+ (+ (+ (+ (+ (+ (concat a b) (repeat 4 c)) (range: (repeat 2 d e) 1 0)) (stream << slice=8 f g)) (stream >> slice=<byte> (with h [0+:4]))) (pattern 1 2)) (pattern (item a 1) (item default 0))) (pattern t_t' (repeat 3 4))) (concat)))))
+//= assignment pattern keys: members, simple types, constants
+(module m
+  (variable a <s_t> = (pattern (item x 1) (item <int> 2) (item <logic signed> 3) (item e_t A) (item (:: p t) 4) (item default 0)))
+  (variable b <int> [3] = (pattern (item 0 1) (item (+ 1 1) 2) (item default 3))))
 //= casts and literals
 (module m
   (initial

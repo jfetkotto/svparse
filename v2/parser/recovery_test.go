@@ -46,7 +46,7 @@ func declares(src string, inContainer bool) bool {
 // conditional directive left open is not here: skipping what follows it is
 // what the preprocessor must do.
 func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
-	limits := map[string]int{"truncate": 11, "insert modport m (": 3, "insert specify (a[": 3, "insert specify": 2}
+	limits := map[string]int{"truncate": 11, "insert modport m (": 2, "insert specify (a[": 2, "insert specify": 2}
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
 		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}
@@ -200,7 +200,7 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 		"logic [", "sub #(", "sub u0 (.a(x),", "assign", "assign x =", "assign x = a +", "and #",
 		"localparam int P = (", "wire logic signed [3:", "assert property (@(posedge clk)", "let l(", "(* keep",
 		"x.", "virtual ifc #( e;", "typedef virtual ifc #( t;", "typedef virtual",
-		"sub #(.A(1), u0 (", "sub #(1,) u0 (.a(x),", "sub u0 (.a(x), ,", "sub #(.A(1),) u0 (p, q,);",
+		"sub #(.A(1), u0 (", "sub #(1,) u0 (.a(x),", "sub u0 (.a(x), ,", "s_t q = '{logic [3:", "s_t q = '{logic [3:0]:", "s_t q = '{x:", "s_t q = '{x: 1,", "sub #(.A(1),) u0 (p, q,);",
 	} {
 		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {
 			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {

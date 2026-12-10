@@ -893,9 +893,13 @@ Missed errors (slang rejects, svparse is silent):
       a type (`'{e_t: A}`) is a type key, no longer "no member". Skipped in a
       parameterized class (see `bugfix/class-assignment-checks`). SoomRV: all
       43 of slang's sites, plus 3 slang reports when their modules are tops.
-- [ ] `bugfix/pattern-key-simple-type`: a pattern key must be a simple type
-      or a member name (LRM A.6.7.1 `assignment_pattern_key`); `'{logic
-      [3:0]: 0}` is accepted silently, slang rejects it.
+- [x] `bugfix/pattern-key-simple-type`: a pattern type key with dimensions
+      or a body (`'{logic [3:0]: 0}`) is reported where slang reports it (LRM
+      A.6.7.1); signing stays allowed, as in slang. An unfinished pattern
+      (`s_t q = '{x: 1,`) no longer takes the next declaration with it: a
+      line that starts an item closes an open `'{` as it does `(` and `[`.
+      Recovery limits lowered (`insert modport m (` and `insert specify (a[`
+      3 to 2).
 - [ ] Decide: use before declaration. slang reports every forward reference
       to a variable ("used before its declaration", about 190 SoomRV lines,
       taxi `taxi_axi_interconnect_rd.sv:298`); svparse only where the use
