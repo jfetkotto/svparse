@@ -99,6 +99,8 @@ svparse lint --top soc_top -f filelists/soc.f
 | `sign-compare` | warning | a comparison of signed and unsigned vectors, which compares both as unsigned |
 | `arith-op-mismatch` | hint | an arithmetic operator on operands of different types, where one value does not fit the other's width |
 | `bitwise-op-mismatch` | hint | a bitwise operator on operands of different types, where one value does not fit the other's width |
+| `case-type` | hint | a case or inside item whose type differs from the expression it is compared with |
+| `case-redundant-default` | info | a unique or priority case with a default item |
 | `implicit-net` | warning | a net declared by use, such as a misspelt name in a port connection |
 | `overlapping-drivers` | warning | two processes driving overlapping bits of one variable |
 | `shadowed-declaration` | warning | a declaration hiding one in an enclosing scope |

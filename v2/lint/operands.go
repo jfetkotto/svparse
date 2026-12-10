@@ -25,20 +25,36 @@ var compoundOps = map[string]string{
 // outside modules, interfaces and programs (packages and $unit), since a
 // module no instance reaches is not elaborated.
 func eachOperands(c *Context, ops map[string]bool, check operandCheck) {
+	walkElaborated(c, operandWalker{ops: ops, check: check})
+}
+
+// eachNode runs f on every node of what is elaborated, as eachOperands
+// describes, with the walker's scope and parameter values. f calls w.first to
+// look at each site once.
+func eachNode(c *Context, f func(w *operandWalker, n ast.Node)) {
+	walkElaborated(c, operandWalker{onNode: f})
+}
+
+// walkElaborated walks what is elaborated with a copy of proto, as
+// eachOperands describes.
+func walkElaborated(c *Context, proto operandWalker) {
 	seen := map[ast.Position]bool{}
 	visited := map[ast.Node]bool{}
 	var dflt *sema.Instance
 	c.eachSpecialization(func(_ *elab.Node, nodes []specNode) {
 		for _, n := range nodes {
-			w := &operandWalker{c: c, ops: ops, check: check, inst: n.inst, scope: n.node.Scope, seen: seen, visited: visited, dflt: &dflt}
+			w := proto
+			w.c, w.inst, w.scope, w.seen, w.visited, w.dflt = c, n.inst, n.node.Scope, seen, visited, &dflt
 			for _, d := range n.body {
-				ast.Walk(w, d)
+				ast.Walk(&w, d)
 			}
 		}
 	})
 	for _, f := range c.Files() {
 		us, _ := c.Model.UnitScope(f.Path)
-		ast.Walk(&operandWalker{c: c, ops: ops, check: check, scope: us, seen: seen, visited: visited, dflt: &dflt, rest: true}, f)
+		w := proto
+		w.c, w.scope, w.seen, w.visited, w.dflt, w.rest = c, us, seen, visited, &dflt, true
+		ast.Walk(&w, f)
 	}
 }
 
@@ -55,6 +71,20 @@ type operandWalker struct {
 	// covered holds the operators found by binding the expression the walker
 	// is inside, which need no binding of their own.
 	covered map[*ast.Binary]bool
+	// onNode, if set, is called on each node.
+	onNode func(w *operandWalker, n ast.Node)
+}
+
+// first reports whether n is to be checked now: not yet reported, and, when
+// checking what no specialization reached, not checked in one.
+func (w *operandWalker) first(n ast.Node) bool {
+	if w.scope == nil || w.seen[n.Pos()] || (w.rest && w.visited[n]) {
+		return false
+	}
+	if !w.rest {
+		w.visited[n] = true
+	}
+	return true
 }
 
 func (w *operandWalker) Visit(n ast.Node) ast.Visitor {
@@ -86,6 +116,9 @@ func (w *operandWalker) Visit(n ast.Node) ast.Visitor {
 		if op, ok := compoundOps[x.Op]; ok && w.ops[op] {
 			w.operands(x, op, x.LHS, x.RHS, ast.Position{})
 		}
+	}
+	if w.onNode != nil {
+		w.onNode(w, n)
 	}
 	if s, ok := w.c.Model.ScopeOf(n); ok {
 		v := *w

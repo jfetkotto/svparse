@@ -40,6 +40,8 @@ RULES = {
     "unsized-concat": ["unsized-concat"],
     "arith-op-mismatch": ["arith-op-mismatch"],
     "bitwise-op-mismatch": ["bitwise-op-mismatch"],
+    "case-type": ["case-type"],
+    "case-redundant-default": ["case-redundant-default"],
 }
 SLANG_TO_SV = {w: sv for sv, ws in RULES.items() for w in ws}
 
