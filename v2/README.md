@@ -103,6 +103,10 @@ svparse lint --top soc_top -f filelists/soc.f
 | `case-redundant-default` | info | a unique or priority case with a default item |
 | `packed-array-conv` | hint | an assignment or port connection between packed arrays of different shape |
 | `implicit-conv` | info | an assignment or port connection between unrelated enums, packed structs or unions |
+| `unused-def` | info | a module, interface or program nothing instantiates that is not a top |
+| `unused-typedef` | info | a typedef in a module, interface or program that nothing names |
+| `unused-package-parameter` | info | a package parameter nothing elaborated references |
+| `unused-wildcard-import` | info | an `import pkg::*` through which no name is found |
 | `implicit-net` | warning | a net declared by use, such as a misspelt name in a port connection |
 | `overlapping-drivers` | warning | two processes driving overlapping bits of one variable |
 | `shadowed-declaration` | warning | a declaration hiding one in an enclosing scope |

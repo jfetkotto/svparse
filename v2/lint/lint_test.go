@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -20,6 +21,8 @@ import (
 )
 
 // analyze runs the front end over one source and lints it with cfg.
+var lintTop = regexp.MustCompile(`(?m)^// lint-top: (\w+)$`)
+
 func analyze(t testing.TB, path, src string, cfg Config) []diag.Diagnostic {
 	t.Helper()
 	res := preprocessor.PreprocessDetailed(path, src, nil, preprocessor.Options{KeepComments: true})
@@ -29,7 +32,13 @@ func analyze(t testing.TB, path, src string, cfg Config) []diag.Diagnostic {
 	}
 	comp := sema.NewCompilation(sema.Options{})
 	comp.AddFile(file)
-	design, _ := elab.Elaborate(context.Background(), comp, elab.Options{})
+	// A "// lint-top: name" line chooses the tops, as --top does; otherwise
+	// they are whatever nothing instantiates.
+	var tops []string
+	for _, m := range lintTop.FindAllStringSubmatch(src, -1) {
+		tops = append(tops, m[1])
+	}
+	design, _ := elab.Elaborate(context.Background(), comp, elab.Options{Tops: tops})
 	return Run(context.Background(), Input{Comp: comp, Design: design, Comments: res.Comments}, cfg)
 }
 
