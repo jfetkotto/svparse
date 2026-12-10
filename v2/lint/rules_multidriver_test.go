@@ -72,7 +72,10 @@ func TestMeetManyIterations(t *testing.T) {
 	if meet(&Context{}, a, b, 0) || meet(&Context{}, c, d, 0) {
 		t.Error("distinct bits overlap")
 	}
-	if took := time.Since(start); took > 10*time.Second {
+	// The product of the iterations is 4e10 comparisons, hours of work; the
+	// linear walk takes about a second, but some ten under the race detector
+	// on a busy CI runner, so the limit leaves room for that.
+	if took := time.Since(start); took > 60*time.Second {
 		t.Errorf("took %v", took)
 	}
 }
