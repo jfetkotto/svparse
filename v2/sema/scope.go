@@ -207,6 +207,10 @@ type Model struct {
 	// pkgParams holds the values of parameters declared in a package or
 	// $unit, which no instance can override; see paramValue.
 	pkgParams sync.Map // *Symbol to Const
+	// defaultParams holds the default values of parameters declared in a
+	// module, interface or program, as an environment that sets nothing
+	// evaluates them; see paramValue and Env.plain.
+	defaultParams sync.Map // *Symbol to Const
 	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
 	// and upMu upward (see sharing).
 	iterMu, madeMu, upMu sync.Mutex
