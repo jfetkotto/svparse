@@ -249,3 +249,51 @@ func TestCheckNamesElabTaskArgs(t *testing.T) {
 		t.Fatalf("got %v, want only nosuch reported", ds)
 	}
 }
+
+// An unsized constant operand of a concatenation is a warning (LRM 11.4.12),
+// once per concatenation; braces that hold elements of an unpacked array or a
+// range list are not concatenations, and a replication's count is no operand.
+func TestUnsizedConcat(t *testing.T) {
+	warn := map[string]string{
+		"unbased unsized": "module m(input [3:0] a, output [7:0] y); assign y = {'0, a}; endmodule",
+		"decimal":         "module m(input [3:0] a, output [35:0] y); assign y = {1, a}; endmodule",
+		"based":           "module m(input [3:0] a, output [35:0] y); assign y = {'hF, a}; endmodule",
+		"replicated":      "module m(output [65:0] y); assign y = {2{1'b0, 1}}; endmodule",
+		"procedural":      "module m(input [3:0] a); logic [7:0] y; always_comb y = {'0, a}; endmodule",
+		"initializer":     "module m(input [3:0] a); logic [7:0] y = {'0, a}; endmodule",
+		"twice":           "module m(input [3:0] a, output [67:0] y); assign y = {1, 2, a}; endmodule",
+	}
+	for name, src := range warn {
+		t.Run(name, func(t *testing.T) {
+			var got []diag.Diagnostic
+			for _, d := range checkNames(t, src) {
+				if d.Code == diag.CodeUnsizedConcat {
+					got = append(got, d)
+				}
+			}
+			if len(got) != 1 || got[0].Severity != diag.Warning {
+				t.Fatalf("got %v, want one unsized-concat warning", got)
+			}
+		})
+	}
+	accept := map[string]string{
+		"sized":             "module m(input [3:0] a, output [7:0] y); assign y = {4'h0, a}; endmodule",
+		"replication count": "module m(input [3:0] a, output [7:0] y); assign y = {2{a}}; endmodule",
+		"array parameter":   "module m; parameter int p[1:0] = {0, 0}; endmodule",
+		"array variable":    "module m; int q[2] = {1, 2}; endmodule",
+		"array assignment":  "module m; int q[2]; initial q = {1, 2}; endmodule",
+		"queue":             "module m; int q[$]; initial q = {3}; endmodule",
+		"covergroup":        "module m(input clk, input [3:0] a); covergroup cg @(posedge clk); cp: coverpoint a { bins b = {1, 2}; } cx: cross cp, cp { bins c = binsof(cp) intersect {1}; } endgroup endmodule",
+		"inside":            "module m(input int a, output b); assign b = a inside {1, 2}; endmodule",
+		"constraint":        "class c; rand int x; constraint k { x inside {1, 2}; x dist {0 := 1, 1 := 2}; } endclass",
+	}
+	for name, src := range accept {
+		t.Run(name, func(t *testing.T) {
+			for _, d := range checkNames(t, src) {
+				if d.Code == diag.CodeUnsizedConcat {
+					t.Fatalf("got %v", d)
+				}
+			}
+		})
+	}
+}

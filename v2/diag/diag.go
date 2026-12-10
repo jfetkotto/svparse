@@ -97,6 +97,7 @@ const (
 	CodeClassRule            = "class-rule"
 	CodeInvalidExpression    = "invalid-expression"
 	CodeNonStandard          = "non-standard"
+	CodeUnsizedConcat        = "unsized-concat"
 	CodeInvalidStatement     = "invalid-statement"
 	CodeConstantLimit        = "constant-limit"
 	CodeCircularParameter    = "circular-parameter"
@@ -156,6 +157,7 @@ var Known = map[string]string{
 	CodeIncompatibleTypes:    "a value cannot be converted to the type required",
 	CodeCastRequired:         "a conversion is legal only with an explicit cast",
 	CodeNonStandard:          "accepted as other tools accept it, though the LRM does not allow it",
+	CodeUnsizedConcat:        "an unsized constant in a concatenation, which the LRM does not allow and which takes 32 bits, or 1 for '0 and '1",
 	CodeInvalidType:          "a data type could not be resolved",
 	CodeConstantLimit:        "constant evaluation exceeded its step or depth limit",
 	CodeCircularParameter:    "a parameter's value depends on itself",

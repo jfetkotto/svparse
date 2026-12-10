@@ -650,9 +650,13 @@ a case to `scripts/testdata/cmp`, and states the change in matched, slang-only
 and svparse-only sites. A difference of policy is kept and written down, not
 "fixed": svparse lints every definition, not only what is elaborated.
 
-- [ ] `feature/unsized-concat`: an unsized integer constant in a concatenation
-      (LRM 11.4.12), outside a replication count, reported by `check` as a
-      warning. blackparrot has 5 sites (`{'0, x}`); slang `unsized-concat`.
+- [x] `feature/unsized-concat`: an unsized integer constant operand of a
+      concatenation or of a replication's elements (LRM 11.4.12) is a `check`
+      warning, `unsized-concat`, once per concatenation as slang reports it.
+      Not counted: a replication's count, braces assigned to an unpacked array,
+      dynamic array or queue (LRM 10.10), and value range lists in a
+      covergroup. blackparrot: the 5 slang sites match by line; 2 more are in
+      CCE modules slang does not elaborate.
 - [x] `bugfix/latch-constant-conditions`: `latch-inferred` runs per
       specialization (`eachSpecialization`); an `if` whose condition the
       parameters make constant takes only the branch that runs, `&&`, `||` and

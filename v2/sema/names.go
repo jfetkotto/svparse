@@ -62,12 +62,105 @@ type nameChecker struct {
 	ignore map[string]bool
 	// suppress is positive while walking a class whose base is unknown.
 	suppress int
+	// arrayConcat holds the concatenations assigned to an unpacked array, a
+	// dynamic array or a queue: unpacked array concatenations (LRM 10.10),
+	// whose operands are elements, not bits.
+	arrayConcat map[*ast.Concat]bool
+	// coverage is positive inside a covergroup, where braces hold value range
+	// lists (bins, "intersect {1}"), not concatenations (LRM 19.5, 19.6).
+	coverage int
 }
 
 func (c *nameChecker) warnf(at ast.Position, format string, args ...any) {
 	if c.suppress == 0 {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeNonStandard, Severity: diag.Warning, Range: at, Message: fmt.Sprintf(format, args...)})
 	}
+}
+
+// unsizedConcats warns of an unsized constant operand of a concatenation or
+// of the elements a replication repeats: LRM 11.4.12 forbids it, but tools
+// accept it with a width of 32 bits ('0 and '1: one bit), so "{'0, x}" meant
+// as a zero-filled vector is one bit wider than x, whatever it is assigned to.
+// A replication's count is a constant of its own and is not an operand. One
+// warning per concatenation, at the first such operand, as slang reports it.
+func (c *nameChecker) unsizedConcats(e ast.Expr) {
+	if c.suppress > 0 || c.coverage > 0 {
+		return
+	}
+	ast.Inspect(e, func(n ast.Node) bool {
+		var elems []ast.Expr
+		switch n := n.(type) {
+		case *ast.Concat:
+			if !c.arrayConcat[n] {
+				elems = n.Elems
+			}
+		case *ast.Replicate:
+			if !n.Pattern {
+				elems = n.Elems
+			}
+		}
+		for _, el := range elems {
+			if lit, ok := el.(*ast.Literal); ok && unsizedLiteral(lit) {
+				width := 32
+				if lit.Kind == ast.LitUnbasedUnsized {
+					width = 1
+				}
+				c.set.Add(diag.Diagnostic{Code: diag.CodeUnsizedConcat, Severity: diag.Warning, Range: lit.Pos(),
+					Message: fmt.Sprintf("unsized constant %s in a concatenation is taken as %d bit(s) wide (LRM 11.4.12)", lit.Text, width)})
+				break
+			}
+		}
+		return true
+	})
+}
+
+// noteDeclConcat notes a declaration's initial value as an unpacked array
+// concatenation when the declared type is an unpacked array: "int p[2] = {0,
+// 0}".
+func (c *nameChecker) noteDeclConcat(s *Scope, name string, init ast.Expr) {
+	if _, ok := unparen(init).(*ast.Concat); !ok || s == nil {
+		return
+	}
+	if sym := s.Lookup(name).Symbol; sym != nil {
+		t, _ := c.m.TypeOf(sym)
+		c.noteArrayConcat(t, init)
+	}
+}
+
+// noteAssignConcat is noteDeclConcat for an assignment.
+func (c *nameChecker) noteAssignConcat(s *Scope, lhs, rhs ast.Expr) {
+	if _, ok := unparen(rhs).(*ast.Concat); !ok || s == nil || lhs == nil {
+		return
+	}
+	be, _ := c.m.Query(s, lhs)
+	c.noteArrayConcat(be.Type(), rhs)
+}
+
+func (c *nameChecker) noteArrayConcat(t Type, rhs ast.Expr) {
+	cat, ok := unparen(rhs).(*ast.Concat)
+	if !ok {
+		return
+	}
+	switch Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue:
+		if c.arrayConcat == nil {
+			c.arrayConcat = map[*ast.Concat]bool{}
+		}
+		c.arrayConcat[cat] = true
+	}
+}
+
+// unsizedLiteral reports whether an integer literal has no size: "'0", "42" or
+// "'hF", as against "8'hF" (LRM 5.7.1).
+func unsizedLiteral(lit *ast.Literal) bool {
+	switch lit.Kind {
+	case ast.LitUnbasedUnsized:
+		return true
+	case ast.LitInt:
+		i := strings.IndexByte(lit.Text, '\'')
+		return i < 0 || strings.TrimSpace(lit.Text[:i]) == ""
+	}
+	return false
 }
 
 // noHierarchy warns of a name through an interface instance in a parameter's
@@ -235,6 +328,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	}
 	c.valueNames(s, e, true)
 	c.inlineConstraints(s, e)
+	c.unsizedConcats(e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
@@ -412,6 +506,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
+			w.c.noteAssignConcat(w.scope, a.LHS, a.RHS)
 			if !implicitNetTarget(a.LHS) {
 				w.c.bind(w.scope, a.LHS)
 			}
@@ -481,6 +576,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.randSequence(w, n)
 		return nil
 	case *ast.Parameter:
+		w.c.noteDeclConcat(w.scope, n.Name, n.DefaultExpr)
 		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
 			w.c.noHierarchy(w.scope, n.DefaultExpr)
@@ -497,6 +593,8 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.noHierarchyInType(w.scope, n)
 	case *ast.ExprStmt:
 		w.c.valueAsStatement(w.scope, n)
+	case *ast.Assign:
+		w.c.noteAssignConcat(w.scope, n.LHS, n.RHS)
 	case *ast.Arg:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.typeName(w.scope, &n.Type)
@@ -516,6 +614,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.noHierarchy(w.scope, n.ValueExpr)
 		return w
 	case *ast.Variable:
+		w.c.noteDeclConcat(w.scope, n.Name, n.InitialExpr)
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.sizeBound(n.UnpackedDims)
 		w.c.declared[n] = true
@@ -766,6 +865,8 @@ func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.
 // clause are in scope inside it, and binsof/intersect are part of the language
 // (LRM 19).
 func (c *nameChecker) covergroup(w *nameWalker, n *ast.Covergroup) {
+	c.coverage++
+	defer func() { c.coverage-- }()
 	saved := c.ignore
 	c.ignore = map[string]bool{"item": true, "binsof": true, "intersect": true}
 	for k := range saved {

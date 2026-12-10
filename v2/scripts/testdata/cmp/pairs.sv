@@ -7,7 +7,8 @@ endmodule
 
 module top (input logic clk, input logic [7:0] a, input logic signed [7:0] s,
             input logic sel, output logic [3:0] narrow, output logic [15:0] wide,
-            output logic cmp, output logic lat, output logic [15:0] sel_out, output logic q);
+            output logic cmp, output logic lat, output logic [15:0] sel_out, output logic q,
+            output logic [8:0] padded);
   logic never_read;
   assign never_read = a[0];
   assign narrow = a;
@@ -21,5 +22,6 @@ module top (input logic clk, input logic [7:0] a, input logic signed [7:0] s,
       2'd0: sel_out = 16'd1;
     endcase
   end
+  assign padded = {'0, a};
   leaf u (.clk(clk), .d(), .spare(sel), .q(q));
 endmodule

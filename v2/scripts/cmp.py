@@ -37,6 +37,7 @@ RULES = {
     "case-no-default": ["case-default", "case-incomplete"],
     "unconnected-input-explicit": ["empty-input-connection"],
     "shadowed-declaration": ["shadow-value", "shadow-hierarchy"],
+    "unsized-concat": ["unsized-concat"],
 }
 SLANG_TO_SV = {w: sv for sv, ws in RULES.items() for w in ws}
 
