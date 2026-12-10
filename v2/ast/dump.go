@@ -13,9 +13,10 @@ import (
 // per line, indented two spaces; a node with no children is a single line.
 //
 // Positions are left out so a golden file survives reformatting the sample
-// source; use DumpWithPositions to see them. Raw expression spans (a default
-// value, a dimension bound) print as a quoted string of their token texts
-// joined by single spaces, so they are insensitive to the source's own
+// source; use DumpWithPositions to see them. Expressions print inline as
+// S-expressions. A raw expression span (a default value, a dimension bound)
+// prints as a quoted string of its token texts joined by single spaces, only
+// where it has no parsed expression, so it is insensitive to the source's own
 // whitespace too.
 func Dump(n Node) string {
 	return dump(n, false)

@@ -93,7 +93,7 @@ func (p *parser) parseTimeUnit() ([]ast.Decl, bool) {
 }
 
 // parseDefparam parses "defparam a.b = v, ...;" (LRM 23.10.1). Errors in the
-// assignments are suppressed.
+// assignments are kept in p.suppressed and reported by Parse.
 func (p *parser) parseDefparam() ([]ast.Decl, bool) {
 	start := p.pos
 	p.advance()

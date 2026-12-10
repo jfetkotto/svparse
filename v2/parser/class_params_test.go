@@ -144,7 +144,7 @@ func TestScopedTypeDeclaratorsOwnTheirOverrides(t *testing.T) {
 }
 
 func TestNetDelayIsNotMistakenForClassParameters(t *testing.T) {
-	// "wire #(5) w;" is a net with a delay (not supported yet), not a
+	// "wire #(5) w;" is a net with a delay (Variable.Delay), not a
 	// parameterized class: a keyword type never takes a parameter list, so the
 	// delay must not be recorded as ParamOverrides.
 	f, _ := parseDecls(t, "module m; wire #(5) w; endmodule")

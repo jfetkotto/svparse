@@ -2,11 +2,9 @@ package token
 
 // Keywords is the full set of reserved words defined by IEEE 1800-2017
 // Annex B.6, transcribed in full rather than a representative subset --
-// this is mechanical, low-risk work worth doing completely up front so a
-// later parser never has to wonder whether a missing keyword is a real
-// gap or just not yet transcribed. If a keyword turns out to be missing
-// during Phase 3 (parser) development, add it here rather than special-
-// casing it elsewhere.
+// so the parser never has to wonder whether a missing keyword is a real
+// gap or a transcription omission. A keyword found to be missing is added
+// here rather than special-cased elsewhere.
 var Keywords = map[string]bool{
 	"accept_on": true, "alias": true, "always": true, "always_comb": true, "always_ff": true,
 	"always_latch": true, "and": true, "assert": true, "assign": true, "assume": true, "automatic": true,

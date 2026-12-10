@@ -112,11 +112,10 @@ func TestModportDirectionAppliesToRunOfIdentifiers(t *testing.T) {
 	assertModportPorts(t, mp.Ports, want)
 }
 
-func TestModportUnsupportedEntryShapeSkippedWithoutError(t *testing.T) {
+func TestModportEntryShapesOtherThanSignalsGoToOthers(t *testing.T) {
 	// Clocking-block and import/export-task modport ports (LRM 25.5's other
-	// modport_ports_declaration forms) are out of scope for this parser --
-	// skipped without recording an error, same "recognized syntax, out of
-	// declaration-grade scope" treatment other constructs get.
+	// modport_ports_declaration forms) are not plain "direction name" ports:
+	// they are kept in Modport.Others, with no error and nothing in Ports.
 	f, errs := parseSrc(t, `interface bus_if;
 		modport tb (clocking cb);
 		modport dut (import some_task, output req);

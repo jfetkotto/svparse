@@ -2,8 +2,8 @@ package token
 
 // Kind identifies a token's lexical category. It's a bounded enum of
 // categories, not one constant per keyword: SV has 240+ reserved words
-// (see Keywords), and a Go constant per keyword is a commitment a future
-// parser should make only if it actually needs kind-based dispatch on
+// (see Keywords), and a Go constant per keyword is a commitment the
+// parser would need only for kind-based dispatch on
 // specific keywords -- plain string comparison against Token.Text within
 // KindKeyword works fine at the scale a hand-written recursive-descent
 // parser operates at.
@@ -24,8 +24,8 @@ const (
 	KindStringLiteral         // "..."
 
 	// Compiler directive: `` `name `` (backtick immediately followed by an
-	// identifier). Text excludes the backtick. Not interpreted here -- a
-	// future preprocessor consumes these from the token stream.
+	// identifier). Text excludes the backtick. Not interpreted here -- the
+	// preprocessor consumes these from the token stream.
 	KindDirective
 
 	// Line continuation: '\' immediately followed by '\n', used inside a

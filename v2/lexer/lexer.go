@@ -23,7 +23,7 @@ type Error struct {
 }
 
 // Lex tokenizes src in full. The returned token slice always ends with
-// exactly one token.KindEOF token, so a caller (a future parser, chiefly)
+// exactly one token.KindEOF token, so a caller (the parser, chiefly)
 // never needs a separate end-of-input check.
 func Lex(src string) ([]token.Token, []Error) {
 	l := newLexer(src)

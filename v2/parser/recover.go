@@ -5,17 +5,15 @@ import (
 	"github.com/jfetkotto/svparse/v2/token"
 )
 
-// endKeywords are the container/member end keywords this parser's
-// grammar covers -- used both to detect "this container is done" and,
+// endKeywords are the container/member end keywords that close a body parsed
+// by parseBody -- used both to detect "this container is done" and,
 // in recover, "stop skipping, something structurally recognizable is
-// here." Deliberately doesn't include end keywords for constructs this
-// parser only recognizes well enough to skip whole (covergroup/property/
-// sequence/clocking/checker's endgroup/endproperty/endsequence/
-// endclocking/endchecker, handled directly by parseDecl's own dispatch
-// via skipToKeyword rather than through parseBody's endKeyword mechanism
-// -- see containers.go) or that remain fully out of scope (endconfig,
-// endprimitive, endtable) -- the latter are unrecognized tokens like any
-// other, handled by recover's generic skip.
+// here." Deliberately doesn't include the end keywords of constructs that
+// close themselves: covergroup, property, sequence, clocking and checker
+// (endgroup, endproperty, endsequence, endclocking, endchecker, found by
+// their own parsers, often via skipToKeyword, see containers.go) and config
+// and UDP (endconfig, endprimitive, endtable) -- those are unrecognized
+// tokens like any other to recover's generic skip.
 var endKeywords = map[string]bool{
 	"endmodule": true, "endinterface": true, "endprogram": true,
 	"endclass": true, "endpackage": true, "endfunction": true, "endtask": true,
@@ -44,7 +42,7 @@ func isDeclStartKeyword(text string) bool {
 }
 
 // proceduralStartKeywords are the keywords that begin a procedural block
-// or statement recognized (but never parsed) at container scope --
+// or statement at container scope (parsed by parseProceduralItem) --
 // initial/always*/final (LRM 9.2) or a continuous assignment (LRM 10.3).
 // Concurrent assertions (LRM 16.14) reuse concurrentAssertionKeywords,
 // already defined in containers.go for parseDecl's own dispatch/labeled-
@@ -79,9 +77,9 @@ func isDeclBoundaryKeyword(text string) bool {
 // immediately followed by "'" -- a type/sign cast ("int'(x)",
 // "signed'(y)", LRM 6.24.1), not a new declaration starting with that
 // type keyword. Without this, a cast legitimately appearing inside an
-// expression this parser otherwise never inspects (a parameter's default
-// value, or any other unparsed content a decl-boundary-aware scan passes
-// over) would be misread as the next declaration beginning and cut short
+// expression that a decl-boundary-aware scan passes over without
+// interpreting (a parameter's default value, or the extent of a procedural
+// item) would be misread as the next declaration beginning and cut short
 // mid-expression -- the same same-text-different-role ambiguity
 // isWaitOrDisableFork resolves for "fork" via one token of lookahead.
 func isTypeCastKeyword(tok, next preprocessor.Token) bool {

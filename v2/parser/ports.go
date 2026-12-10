@@ -6,10 +6,11 @@ import (
 	"github.com/jfetkotto/svparse/v2/token"
 )
 
-// parsePortList parses a module/interface/program's ANSI port list. Only
-// ANSI-style port lists are supported -- the same scope limit sigils's own
-// scanPortList already has (see internal/sv/scan.go there) -- carried
-// forward deliberately, not a new limitation.
+// parsePortList parses a parenthesised port list as parsePortEntries reads it:
+// ANSI declarations, bare names and port expressions (LRM 23.2.1, 23.2.2). It
+// serves the forms whose ports are all declared in the list itself (checker,
+// UDP, extern and let headers); a module, interface or program header goes
+// through parseHeaderPorts, which also tracks body-declared ports.
 func (p *parser) parsePortList() []ast.Port {
 	ports, _ := p.parsePortEntries()
 	return ports

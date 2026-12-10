@@ -95,8 +95,8 @@ func TestSpecifyBlockIsSkippedCleanly(t *testing.T) {
 }
 
 // assertSurroundingVariables checks that body contains exactly the given
-// variable names, in order -- used across this file to confirm a skipped
-// verification construct didn't disturb the ordinary declarations before
+// variable names, in order -- used across this file to confirm a verification
+// construct's extent scan didn't disturb the ordinary declarations before
 // and after it.
 func assertSurroundingVariables(t *testing.T, body []ast.Decl, names ...string) {
 	t.Helper()

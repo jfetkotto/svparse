@@ -11,7 +11,7 @@ import (
 )
 
 // parseTypeAndName parses the shared "[type] name" shape used by ports,
-// parameters, and (in a later commit) variable declarations. It's
+// parameters, and variable declarations. It's
 // genuinely ambiguous which of "input clk" (implicit type, clk is the
 // name) and "input logic clk" (explicit type, logic is the type) applies
 // without seeing what comes after the first identifier-like token -- so
@@ -49,10 +49,9 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 
 // netTypeAndName parses the "[net_type] data_type name" shape -- LRM
 // 23.2.2.3's net_port_type, e.g. "input wire logic [3:0] req". The net
-// type itself is consumed and not tracked, the same treatment
-// consumeDirection already gives "var" in the identical grammar slot:
-// ast.Type describes the data type, and "wire logic x" declares the very
-// same data type "logic x" does.
+// type is recorded in p.netType and surfaces as NetType on the port or
+// variable: ast.Type describes the data type, and "wire logic x" declares the
+// very same data type "logic x" does.
 //
 // Because a net-type keyword is equally valid AS the type ("wire x",
 // "uwire w", "wire [3:0] clk"), this is a probe, not a decision: it
@@ -365,11 +364,11 @@ func (p *parser) requireValue(eq preprocessor.Token, value []preprocessor.Token)
 
 // collectExprUntil is collectUntil, generalized with awareness of
 // isDeclBoundaryKeyword -- used only where the tokens being collected are
-// a specific declaration's own trailing content (currently just a
-// parameter/localparam's default value expression, see
-// parseParameterDecl) rather than a bracket-bounded group like
-// collectUntil's other callers (ExtendsArgs in classes.go, skipParenGroup,
-// a dimension's range here in types.go -- all bounded by a bracket the
+// a specific declaration's own trailing content (a parameter or localparam's
+// default value expression, see parseParameterDecl, and a port's default,
+// see ports.go) rather than a bracket-bounded group like
+// collectUntil's other callers (ExtendsArgs in classes.go, a dimension's
+// range here in types.go -- all bounded by a bracket the
 // SAME construct just opened, a structurally different and lower-risk
 // situation: nothing downstream of that bracket has a plausible read as
 // the start of an unrelated declaration). If the terminator collectUntil

@@ -17,7 +17,7 @@ func finishItem[I interface {
 
 // parseConstraintItems parses the text between a constraint block's braces
 // (LRM 18.5) with a bounded sub-parser. Its errors are kept in p.suppressed
-// like every other expression and statement error.
+// like every other expression and statement error, and reported by Parse.
 func (p *parser) parseConstraintItems(toks []preprocessor.Token) []ast.ConstraintItem {
 	sub := p.newSubParser(toks)
 	var items []ast.ConstraintItem

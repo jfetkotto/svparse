@@ -34,7 +34,7 @@ type Variable struct {
 	UnpackedDims []Dim
 	// Deprecated: use InitialExpr.
 	Initial     []preprocessor.Token // nil unless "= expr"
-	InitialExpr Expr                 // parsed Initial
+	InitialExpr Expr                 // parsed Initial, or set directly (no Initial) by the statement parser
 	IsRand      bool
 	IsRandC     bool
 	IsStatic    bool
@@ -159,11 +159,10 @@ type EnumMember struct {
 	ValueExpr Expr // parsed Value
 }
 
-// Port is one entry in a container's own header port list -- always
-// ANSI-style syntactically (see parsePortList's doc comment for why only
-// that header shape is supported, the same limitation sigils's own
-// scanPortList already has), but its Direction/Type/UnpackedDims may
-// arrive after the fact, from a non-ANSI body-level input/output/inout
+// Port is one entry in a container's own header port list: an ANSI
+// declaration, a bare name, or a port expression (LRM 23.2.1, 23.2.2). Its
+// Direction/Type/UnpackedDims may be filled in after the fact, from a
+// non-ANSI body-level input/output/inout
 // declaration (LRM 23.2.2.3) naming this same port -- see PortDecl and
 // parseContainer's merge pass. A bare, not-yet-merged header entry has
 // Direction == DirUnspecified and a zero Type, identical to an ANSI
@@ -231,10 +230,9 @@ type PortDecl struct {
 // (direction port [, ...]);" -- one comma-separated name in a possibly
 // multi-name modport statement becomes one Modport, mirroring how a
 // multi-name variable declaration becomes several Variable nodes. Only
-// the simple "direction port_identifier" port form is modeled; an
-// import/export task-based port, a clocking-block port, or a ".name(expr)"
-// connection is dropped from Ports without error -- see the parser's
-// parseModportPortList doc comment.
+// the simple "direction port_identifier" port form is in Ports; an
+// import/export task-based port, a clocking-block port, and a ".name(expr)"
+// connection are in Others.
 type Modport struct {
 	declBase
 	Name  string

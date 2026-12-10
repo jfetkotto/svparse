@@ -20,11 +20,9 @@ var externMethodQualifierKeywords = map[string]bool{
 // gatePrimitiveKeywords are the built-in gate/switch primitive names (LRM
 // 28.3, 28.4, 28.6, 28.12) that can start a primitive instantiation at
 // module scope ("and g1 (y, a, b);") -- structurally similar to a module
-// instantiation, but never modeled as one: a gate has no declaration of
-// its own to resolve against (there's no "module and" anywhere to jump
-// to), so its instances are recognized only well enough to be skipped
-// without corrupting whatever declaration follows, same reasoning as
-// "modport"/"defparam" above.
+// instantiation, but modeled as an ast.GateInstantiation (parseGateInstantiation)
+// rather than an Instance: a gate has no declaration of its own to resolve
+// against (there's no "module and" anywhere to jump to).
 var gatePrimitiveKeywords = map[string]bool{
 	"and": true, "nand": true, "or": true, "nor": true, "xor": true, "xnor": true,
 	"buf": true, "not": true, "bufif0": true, "bufif1": true, "notif0": true, "notif1": true,
@@ -158,8 +156,8 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// isn't a name/dims/paren, so it fails there instead). A bare
 		// "Ident Colon" has no other legal meaning at this dispatch level
 		// -- everything else that could produce one (a case-statement
-		// label, a ternary expression) only occurs inside an
-		// already-skipped procedural/generate-case construct -- so this
+		// label, a ternary expression) only occurs inside a procedural
+		// body or case item, which this dispatch does not reach -- so this
 		// check is narrow enough to only ever fire here.
 		return p.parseAssertionItem()
 	}
@@ -317,19 +315,18 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "initial", "always", "always_comb", "always_ff", "always_latch", "final", "assign":
 		// A procedural block, or a continuous assignment ("assign a = b;",
 		// LRM 10.3 -- grammatically a statement too, not a procedural
-		// block, but the exact same "one semicolon-terminated statement,
-		// content never parsed" shape skipProceduralConstruct already
-		// handles), at container scope -- never parsed, same declaration-
-		// grade reasoning as a function/task body (see
-		// skipProceduralConstruct), just without a keyword of its own
-		// introducing a name to record. Recognizing and skipping these
-		// explicitly, rather than falling through to the generic
-		// unrecognized-token recovery, avoids that recovery cascading into
-		// several spurious errors for one ordinary, extremely common
-		// construct (every statement inside an unrecognized "initial
-		// begin ... end" otherwise looks like its own bad top-level
-		// declaration once recover() -- which doesn't understand begin/end
-		// nesting -- stops at the first semicolon it finds).
+		// block, but the same "one semicolon-terminated statement"
+		// shape skipProceduralConstruct handles), at container scope.
+		// parseProceduralItem takes the extent from
+		// skipProceduralConstruct and parses the tokens in it as
+		// statements. Taking the extent first, rather than falling through
+		// to the generic unrecognized-token recovery, keeps that recovery
+		// from cascading into several spurious errors for one ordinary,
+		// extremely common construct (every statement inside an
+		// "initial begin ... end" otherwise looks like its own bad
+		// top-level declaration once recover() -- which doesn't
+		// understand begin/end nesting -- stops at the first semicolon it
+		// finds).
 		return []ast.Decl{p.parseProceduralItem()}, true
 	case "assert", "assume", "cover", "restrict":
 		return p.parseAssertionItem()
@@ -372,8 +369,8 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "global":
 		// "global clocking [name] @(...); ... endclocking" (LRM 14.14) --
 		// only recognized in this specific "global clocking" shape (unlike
-		// "clocking" above, "global" has other legitimate uses this parser
-		// never reaches -- e.g. inside an already-skipped procedural/
+		// "clocking" above, "global" has other legitimate uses this
+		// dispatch never reaches -- e.g. inside a procedural body or
 		// generate construct -- so it's deliberately not treated as a
 		// standalone recognized keyword the way "clocking" itself is).
 		if p.peekAt(1).Text != "clocking" {
@@ -542,10 +539,11 @@ func oneDecl(d ast.Decl, ok bool) ([]ast.Decl, bool) {
 }
 
 // skipAttributeInstances consumes zero or more "(* name [= value], ... *)"
-// attribute instance groups (LRM 5.12) preceding a declaration --
-// synthesis/tool metadata, entirely out of scope for a declaration-grade
-// parser, recognized only well enough to be skipped without corrupting
-// the declaration that follows. The lexer already tokenizes "(*"/"*)" as
+// attribute instance groups (LRM 5.12) preceding a declaration. Attributes
+// are synthesis/tool metadata that the AST does not keep: each group's shape
+// ("name [= value], ...") is checked and its values are parsed so that errors
+// in them are reported, then the group is dropped so the declaration that
+// follows is unaffected. The lexer already tokenizes "(*"/"*)" as
 // their own fixed KindAttrOpen/KindAttrClose kinds (never confused with a
 // regular '(' / ')', e.g. in an attribute value like "attr = foo(bar)"),
 // so finding the matching close is just a scan to the next KindAttrClose,
@@ -888,15 +886,12 @@ func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
 }
 
 // skipHeaderToSemi consumes tokens up to and including the next top-
-// level ';'. Shared by every header-only or single-statement construct
-// this parser recognizes but doesn't parse -- "default clocking"/
-// "disable iff", defparam, bind, timeunit/timeprecision, export, let,
-// alias, and gate/switch primitive instantiations (see their own cases in
-// parseDecl's switch below), plus a malformed modport declaration's
-// recovery path (parseModportDecl) -- whose remaining content can
+// level ';'. Used where the skipped tokens are not kept: a malformed
+// modport declaration's recovery path (parseModportDecl), the covergroup
+// bin and option forms that carry nothing the AST models (coverage.go),
+// and the specify block's items (specify.go). Their remaining content can
 // legitimately itself start with what would otherwise look like a new
-// declaration: e.g. an "export \"DPI-C\" function name;" DPI re-export's
-// own required "function"/"task" keyword. This deliberately has no
+// declaration. This deliberately has no
 // isDeclBoundaryKeyword awareness for that reason -- see
 // skipHeaderToSemiStrict below for the narrower variant used where no
 // such legitimate content is possible. Depth-aware ( { [ regardless, so
@@ -995,10 +990,9 @@ func (p *parser) expectHeaderSemi() {
 }
 
 // skipParenGroup consumes a single balanced "(...)" group, the cursor
-// expected to be at the opening '('. Used for a generate for/if/case
-// construct's condition/header (LRM 27.4, 27.5) -- never parsed, same
-// "declaration-grade, not full expression grammar" reasoning as
-// everywhere else in this parser. A no-op if the cursor isn't at '(' at
+// expected to be at the opening '('. Used for the condition after a
+// do-while's closing "while" (LRM 12.7.6, see continueAfterStatement), which
+// the enclosing statement parser reads again from the same tokens. A no-op if the cursor isn't at '(' at
 // all (a malformed "for"/"if"/"case" with no header), left for whatever
 // follows to fail its own dispatch and recover normally.
 func (p *parser) skipParenGroup() {
@@ -1013,14 +1007,14 @@ func (p *parser) skipParenGroup() {
 }
 
 // skipToKeyword consumes tokens up to and including the next occurrence
-// of keyword at bracket/paren/brace depth zero. Used for a generate-case
-// construct's body (see the "case" dispatch in parseDecl) and for the
-// verification constructs (covergroup/property/sequence/clocking/
-// specify/checker) parseDecl recognizes only well enough to skip --
-// none of them are parsed item-by-item, matching skipBody's own
-// "declaration-grade, not full grammar" treatment of a function/task
-// body, including its same unexpected-EOF error if keyword is never
-// reached.
+// of keyword at bracket/paren/brace depth zero. It finds the extent of a
+// covergroup (endgroup), of a property or sequence declaration, of a property
+// or sequence skipped inside a clocking block, and of a randsequence; the
+// callers that build nodes parse the consumed tokens afterwards, as skipBody
+// does for a function/task body. It records the same unexpected-EOF error if
+// keyword is never reached. Each keyword in openers that appears at depth
+// zero starts a nested construct of the same kind, whose own end keyword
+// then does not close this one; a nil set means no such nesting.
 func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 	depth := 0
 	nested := 0

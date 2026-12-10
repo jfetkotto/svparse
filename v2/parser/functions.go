@@ -302,10 +302,7 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 // same as "case"/"casex"/"casez" (and, like them, has no block label of
 // its own to skip).
 // caseOpenKeywords are the case-family openers alone -- the subset of
-// blockOpenKeywords that "endcase" closes. skipToKeyword needs them
-// separately: it tracks one construct's nesting at a time, and a generate
-// case's body can contain a nested procedural case whose own "endcase"
-// must not be mistaken for the outer one's.
+// blockOpenKeywords that "endcase" closes.
 var caseOpenKeywords = map[string]bool{"case": true, "casex": true, "casez": true, "randcase": true}
 
 var blockOpenKeywords = func() map[string]bool {
@@ -317,7 +314,7 @@ var blockCloseKeywords = map[string]bool{"end": true, "join": true, "join_any": 
 
 // isWaitOrDisableFork reports whether tok ("wait"/"disable") is
 // immediately followed by "fork" -- the standalone "wait fork;"/
-// "disable fork;" statements (LRM 9.6.1/9.6.2), which have nothing to do
+// "disable fork;" statements (LRM 9.6.1, 9.6.3), which have nothing to do
 // with the fork/join block-delimiter pair skipBody/skipProceduralConstruct
 // otherwise track via blockOpenKeywords/blockCloseKeywords. Neither of
 // those maps, which key purely off a token's own text, can tell this
@@ -330,8 +327,10 @@ func isWaitOrDisableFork(text string, next preprocessor.Token) bool {
 	return (text == "wait" || text == "disable") && next.Kind == token.KindKeyword && next.Text == "fork"
 }
 
-// skipBody consumes a function/task's body -- never parsed, since
-// statement/expression grammar is entirely out of scope for this parser.
+// skipBody consumes a function/task's body to find where it ends, without
+// interpreting what is inside: the caller parses the consumed tokens
+// afterwards with parseSubroutineBody, so the extent (and with it recovery)
+// does not depend on the statement grammar.
 // It returns the token it stopped at, left unconsumed, and whether that
 // token is endKeyword ("endfunction"/"endtask") itself: false means the
 // body ran out before its own terminator (end of file, or an enclosing
@@ -396,8 +395,9 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 
 // skipProceduralConstruct consumes one `initial`/`always`/`always_comb`/
 // `always_ff`/`always_latch`/`final` construct's statement (the keyword
-// itself already consumed by the caller) -- never parsed, same reasoning
-// as skipBody, but with no single terminating end-keyword the way a
+// itself already consumed by the caller) to find where it ends, without
+// interpreting it (the callers parse the consumed tokens afterwards, same
+// division of labour as skipBody), but with no single terminating end-keyword the way a
 // function/task body has: it ends at a ';' at depth zero (a single
 // statement, e.g. "initial $display(...);") or at the matching close of
 // an opening begin/fork/case (a block, e.g. "initial begin ... end"),
@@ -406,7 +406,7 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // block-keyword depth (reusing blockOpen/blockCloseKeywords) in the same
 // pass. Once a statement/block at depth zero completes, continueAfterStatement
 // checks for a trailing "while (cond);" (a do-while's own terminator,
-// LRM 12.7.2 -- the do-while's body, a single statement or begin/end
+// LRM 12.7.6 -- the do-while's body, a single statement or begin/end
 // block, is otherwise indistinguishable from any other statement/block at
 // the point this reaches depth zero again) and/or a following "else" (an
 // if/else chain's next branch), continuing to skip those as part of the
@@ -414,11 +414,9 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // container scope, where they'd otherwise misparse as their own bad
 // declaration.
 //
-// If the real terminator is missing entirely, this used to run silently
-// to end of file, quietly deleting every following declaration from the
-// parse result with no diagnostic at all (unlike skipBody, which already
-// errors on EOF); it now records the same "unexpected end of file" error
-// skipBody does. Similarly, a keyword that plausibly starts a new
+// If the real terminator is missing entirely, the scan records the same
+// "unexpected end of file" error skipBody does, rather than silently
+// deleting every following declaration from the parse result. Similarly, a keyword that plausibly starts a new
 // declaration (isDeclBoundaryKeyword) reached at depth zero is treated
 // as a sign the real terminator was skipped over already: an error is
 // recorded and the scan stops immediately, the boundary token itself
@@ -426,8 +424,8 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // its own declaration next, instead of it being silently swallowed as
 // more of this one. A builtin type keyword immediately followed by "'"
 // is excluded (isTypeCastKeyword) -- an "int'(x)"-style cast (LRM
-// 6.24.1) is ordinary, legal content of an unparsed expression here, not
-// a sign the next declaration has begun. The keyword immediately
+// 6.24.1) is ordinary, legal expression content that this scan does not
+// interpret, not a sign the next declaration has begun. The keyword immediately
 // following the already-consumed initial/always*/final/assign/assert/
 // assume/cover/restrict keyword is exempted too (atStatementStart) --
 // LRM 10.4.1/16.14 permit a procedural continuous assignment or
@@ -436,9 +434,9 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // unambiguously part of THIS construct, not a new one starting; a
 // decl-boundary keyword reappearing any deeper into an unwrapped single
 // statement (e.g. a bare if/else with a nested "assign" in each branch)
-// isn't similarly protected -- rare enough, and precisely handling it
-// would mean tracking if/else statement structure this parser otherwise
-// never looks at, accepted here as a known gap rather than solved.
+// isn't similarly protected: the scan is deliberately blind to if/else
+// structure, so a construct split off this way is handed back by
+// giveBackElse or reported as a missing terminator.
 func (p *parser) skipProceduralConstruct() {
 	blockDepth := 0
 	parenDepth := 0

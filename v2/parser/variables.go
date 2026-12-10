@@ -9,8 +9,7 @@ import (
 // dataTypeKeywords are the builtin type keywords that can start a
 // variable/net declaration at the dispatch level (parseDecl) -- an
 // identifier starting a declaration is ambiguous with a module
-// instantiation and isn't handled until that disambiguation exists (a
-// later commit).
+// instantiation and is resolved by parseVariableOrInstantiation.
 var dataTypeKeywords = map[string]bool{
 	"logic": true, "bit": true, "reg": true,
 	"wire": true, "tri": true, "tri0": true, "tri1": true, "triand": true, "trior": true, "trireg": true,
@@ -68,8 +67,8 @@ func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
 // class/typedef name, e.g. "rand packet_t pkt;") -- parseTypeBase
 // already accepts either generically, and a qualifier keyword is itself
 // an unambiguous enough signal (never a module instantiation) that this
-// doesn't need to wait for the general identifier-vs-instantiation
-// disambiguation a later commit adds.
+// doesn't need the general identifier-vs-instantiation disambiguation
+// parseVariableOrInstantiation performs.
 func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitType bool) ([]ast.Decl, bool) {
 	netType := p.peek().Text
 	isNet := p.consumeNetTypeQualifier()
