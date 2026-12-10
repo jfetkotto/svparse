@@ -849,9 +849,12 @@ False errors (`check` rejects code slang and the LRM accept):
       drivers (LRM 6.5) and slang reports `multiple-cont-assigns`; svparse
       says nothing. The driver rules in `sema/stmt.go` see continuous
       assignments only: an output or inout port connection is one too.
-- [ ] `bugfix/interface-array-member`: `ifc_array.PARAM` on an unindexed
-      interface-port array is one error; drop the extra "parameter M_ID_W has
-      no value" svparse adds (taxi `taxi_axi_interconnect_rd.sv:63`).
+- [x] `bugfix/interface-array-member`: `ifc_array.PARAM` on an unindexed
+      interface-port array is one error, the member check's; elab no longer
+      adds "parameter M_ID_W has no value" when the default binds to no type
+      or has an error of its own (`defaultFails`, asked with `Query`). A
+      parameter with no default is still reported. taxi: 2 errors to 1, the
+      one slang reports too.
 - [ ] `feature/sformatf-constant`: accept `$sformatf`/`$sformat`-style string
       formatting with constant arguments in constant expressions (parameter
       overrides, `LoggerName($sformatf("m_%0d", i))`). Not in LRM 11.2.1's
