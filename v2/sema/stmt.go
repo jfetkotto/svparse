@@ -425,7 +425,7 @@ func isNetSymbol(sym *Symbol) bool {
 			return false
 		}
 		if v, ok := sym.Redeclared.(*ast.Variable); ok {
-			return netTypes[v.Type.Name] // "output q; reg q;" makes q a variable
+			return isNet(v.NetType, v.Type.Name) // "output q; reg q;" makes q a variable
 		}
 		if p.Direction == ast.DirInout {
 			return true
@@ -433,7 +433,7 @@ func isNetSymbol(sym *Symbol) bool {
 		if p.Var {
 			return false
 		}
-		return p.Type.Name == "" || netTypes[p.Type.Name]
+		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name)
 	}
 	return false
 }
@@ -491,7 +491,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			c.errorf(diag.CodeProceduralNet, lhs.Pos(), "net %q cannot be assigned in a procedural statement; declare it as a variable", sym.Name)
 			continue
 		}
-		if net || proc == nil || kind == "force" || proc.kind == "assertion" {
+		if net && !isUwire(sym) || proc == nil || kind == "force" || proc.kind == "assertion" {
 			continue
 		}
 		if !c.ownsDrivers(sym) {
@@ -508,7 +508,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 // rules: variables of design elements and packages, not class members or
 // locals of subroutines.
 func (c *checker) ownsDrivers(sym *Symbol) bool {
-	if sym.Kind != SymVariable && sym.Kind != SymPort {
+	if sym.Kind != SymVariable && sym.Kind != SymPort && !(sym.Kind == SymNet && isUwire(sym)) {
 		return false
 	}
 	for s := sym.Scope; s != nil; s = s.Parent {
@@ -545,7 +545,7 @@ func (c *checker) drivers() {
 				Code:     diag.CodeMultipleDrivers,
 				Severity: diag.Error,
 				Range:    cf.late.at,
-				Message:  fmt.Sprintf("variable %q is driven by %s and by %s", sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
+				Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
 				Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
 			})
 		}
@@ -690,12 +690,37 @@ func describeDriver(kind string) string {
 	return kind
 }
 
+// isUwire reports whether sym is a uwire net, which like a variable may have
+// only one driver (LRM 6.6.2).
+func isUwire(sym *Symbol) bool {
+	if v, ok := sym.Redeclared.(*ast.Variable); ok {
+		return v.NetType == "uwire" || v.Type.Name == "uwire"
+	}
+	switch d := sym.Decl.(type) {
+	case *ast.Variable:
+		return d.NetType == "uwire" || d.Type.Name == "uwire"
+	case *ast.Port:
+		if p := sym.Port; p != nil {
+			return p.NetType == "uwire" || p.Type.Name == "uwire"
+		}
+	}
+	return false
+}
+
+// driverNoun names what a multiple-drivers finding is about.
+func driverNoun(sym *Symbol) string {
+	if isUwire(sym) {
+		return "uwire net"
+	}
+	return "variable"
+}
+
 // inputIsNet reports whether the input port sym is a net, which it is unless
 // declared a variable: with no port kind written, an input is of the default
 // net type whatever its data type (LRM 23.2.2.3).
 func inputIsNet(sym *Symbol) bool {
 	if v, ok := sym.Redeclared.(*ast.Variable); ok {
-		return netTypes[v.Type.Name]
+		return isNet(v.NetType, v.Type.Name)
 	}
 	return sym.Port != nil && !sym.Port.Var
 }

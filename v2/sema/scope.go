@@ -669,6 +669,13 @@ func (m *Model) declareAll(s *Scope, decls []ast.Decl) {
 	}
 }
 
+// isNet reports whether a declaration whose net type is netType ("wire" in
+// "wire logic a", LRM 6.7.1) and data type typeName declares a net: either is
+// a net type.
+func isNet(netType, typeName string) bool {
+	return netType != "" || netTypes[typeName]
+}
+
 var netTypes = map[string]bool{
 	"wire": true, "uwire": true, "tri": true, "triand": true, "trior": true, "tri0": true, "tri1": true,
 	"wand": true, "wor": true, "trireg": true, "supply0": true, "supply1": true, "interconnect": true,
@@ -720,7 +727,7 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		switch {
 		case n.Type.Name == "genvar":
 			kind = SymGenvar
-		case netTypes[n.Type.Name]:
+		case isNet(n.NetType, n.Type.Name):
 			kind = SymNet
 		}
 		m.declare(s, kind, n.Name, n, nil)
