@@ -142,7 +142,7 @@ func portDefault(b elab.PortBinding) ast.Expr {
 	if b.Port == nil {
 		return nil
 	}
-	if p, ok := b.Port.Decl.(*ast.Port); ok && p.Direction == ast.DirInput {
+	if p := b.Port.Port; p != nil && p.Direction == ast.DirInput {
 		return p.DefaultExpr
 	}
 	return nil
