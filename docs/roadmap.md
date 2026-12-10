@@ -818,13 +818,14 @@ False errors (`check` rejects code slang and the LRM accept):
       `std::process` and `std::weak_reference` (LRM 15.3, 15.4, 9.7, 8.30)
       resolve through the `std` qualifier as the bare names do. axi: 3 false
       errors gone (5 to 2, the `$sformatf` overrides).
-- [ ] `bugfix/type-parameter-base-this`: `r.read(this)` with a formal of
-      class `root` fails "cannot assign item to root" when `item`'s base
-      comes through a type parameter (`class wrap #(type BASE = root) extends
-      BASE`, LRM 8.25) and `item` declares an enum typedef. With `typedef
-      int` it passes, so the class's specialization is probably resolved
-      twice or in the wrong order. tue/tvip: `uvm_object_defines.svh:1025,
-      1791` through `uvm_field_enum`.
+- [x] `bugfix/type-parameter-base-this`: a class whose base is one of its
+      type parameters (`class wrap #(type BASE) extends BASE`, LRM 8.25) has
+      `Class.OpenBase`: classes are one Type per declaration, not per
+      specialization, so what it derives from is not known, and a handle of
+      it or of a class derived from it is assignable to any class, as a type
+      parameter is. Before, `Super` was simply nil and the result depended on
+      which check ran. uvm: the last 4 errors gone (0 left). Checking such
+      classes per specialization is part of `bugfix/class-assignment-checks`.
 - [ ] `bugfix/stringize-spacing`: `` `" `` ... `` `" `` in a macro body
       keeps the body's text as written, substituting arguments (LRM 22.5.1);
       `macro.go` rebuilds it from tokens with spaces between them, so
