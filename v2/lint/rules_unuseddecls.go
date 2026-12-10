@@ -103,12 +103,31 @@ func eachDesignScope(c *Context, f func(s *sema.Scope)) {
 // checkUnusedTypedefs reports a typedef that no data type, cast or type
 // operand names. As slang does, only typedefs inside a module, interface or
 // program are looked at: one in a package or $unit is for whoever imports it.
+// An enum typedef one of whose members is used is used too, as slang counts
+// it: "typedef enum {IDLE, RUN} state_t;" read only as "st == IDLE" is the
+// common way to name states.
 func checkUnusedTypedefs(c *Context) {
 	u := c.Usage()
 	eachDesignScope(c, func(s *sema.Scope) {
+		var usedEnums map[ast.Node]bool
 		for _, sym := range s.Symbols() {
 			if sym.Kind != sema.SymTypedef || deliberatelyUnused.MatchString(sym.Name) || u.Read(sym) {
 				continue
+			}
+			if td, ok := sym.Decl.(*ast.Typedef); ok && td.Underlying != nil {
+				if _, isEnum := td.Underlying.(*ast.Enum); isEnum {
+					if usedEnums == nil {
+						usedEnums = map[ast.Node]bool{}
+						for _, m := range s.Symbols() {
+							if m.Kind == sema.SymEnumMember && m.Owner != nil && u.Read(m) {
+								usedEnums[m.Owner] = true
+							}
+						}
+					}
+					if usedEnums[td.Underlying] {
+						continue
+					}
+				}
 			}
 			c.Report(sym.Pos(), "typedef %q is never used", sym.Name)
 		}
