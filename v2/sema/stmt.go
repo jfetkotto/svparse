@@ -282,6 +282,13 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, "blocking")
 	case *ast.IncDec:
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.X, "blocking")
+	case *ast.ExprStmt:
+		// $readmemh and $readmemb write the memory they load (LRM 21.4).
+		if call, ok := n.X.(*ast.Call); ok && len(call.Args) >= 2 {
+			if id, ok := call.Func.(*ast.Ident); ok && (id.Name == "$readmemh" || id.Name == "$readmemb") {
+				c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), call.Args[1], "blocking")
+			}
+		}
 	case *ast.TimedStmt:
 		c.timing(ctx, n.Pos())
 	case *ast.Wait:
@@ -341,9 +348,13 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 	case *ast.Paren:
 		return c.lvalues(s, e.X, whole)
 	case *ast.Index:
-		return c.lvalues(s, e.X, false)
+		// "mem[a]" writes the longest static prefix, "mem" (LRM 11.5.3): with
+		// an index that is not constant, it may be any element. The prefix
+		// ends at the first such select from the variable, so the select
+		// next to the variable decides ("mem[a][3:0]" is any element too).
+		return c.lvalues(s, e.X, whole && (isSelect(e.X) || !staticSelect(s, e.Index)))
 	case *ast.RangeSelect:
-		return c.lvalues(s, e.X, false)
+		return c.lvalues(s, e.X, whole && (isSelect(e.X) || !(staticSelect(s, e.Left) && staticSelect(s, e.Right))))
 	case *ast.WithRange:
 		return c.lvalues(s, e.X, false)
 	case *ast.MemberSelect:
@@ -367,7 +378,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 				return nil, true
 			}
 		}
-		return c.lvalues(s, e.X, false)
+		return c.lvalues(s, e.X, whole && isSelect(e.X))
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
 			if sym := s.LookupQualified(path).Symbol; sym != nil {
@@ -392,6 +403,68 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return nil, true
 	}
 	return nil, false
+}
+
+// staticSelect reports whether a select's index is a constant expression
+// (LRM 11.2.1) by the names in it: parameters, enum members and genvars, so a
+// select by it is part of the longest static prefix (LRM 11.5.3). A missing
+// index counts as constant, as there is nothing more to report.
+//
+// The variable of a for or foreach loop counts too. slang unrolls a loop with
+// constant bounds and finds the elements each iteration writes; taking the
+// loop's writes as parts, which are not compared with other parts, keeps
+// "for (i = 0; i < 2; i++) m[i] <= d;" beside "m[3] <= d;" in another
+// always_ff from being reported, while "m[a]" (any element) still is.
+func staticSelect(s *Scope, e ast.Expr) bool {
+	static := true
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Ident:
+			if sym := s.Lookup(n.Name).Symbol; sym != nil {
+				switch sym.Kind {
+				case SymParameter, SymEnumMember, SymGenvar, SymTypeParam, SymTypedef, SymLoopVar:
+				default:
+					if !loopVariable(sym) {
+						static = false
+					}
+				}
+			}
+		case *ast.ScopedName:
+			return false // "pkg::P": a package's or class's constant
+		case *ast.Call:
+			if id, ok := n.Func.(*ast.Ident); !ok || !strings.HasPrefix(id.Name, "$") {
+				static = false
+			}
+		}
+		return static
+	})
+	return static
+}
+
+// isSelect reports whether e selects from something else, an element, part or
+// member, rather than naming a variable.
+func isSelect(e ast.Expr) bool {
+	for {
+		p, ok := e.(*ast.Paren)
+		if !ok {
+			break
+		}
+		e = p.X
+	}
+	switch e.(type) {
+	case *ast.Index, *ast.RangeSelect, *ast.MemberSelect:
+		return true
+	}
+	return false
+}
+
+// loopVariable reports whether sym is declared in a for loop's header.
+func loopVariable(sym *Symbol) bool {
+	if sym.Scope == nil {
+		return false
+	}
+	_, loop := sym.Scope.Node.(*ast.For)
+	return loop
 }
 
 // selectBase is the identifier under a chain of element, range and member
@@ -529,12 +602,13 @@ func before(a, b ast.Position) bool {
 }
 
 // drivers reports variables that have drivers the LRM does not allow together
-// (LRM 6.5, 9.2.2.2, 9.2.2.4). A variable written as a whole by a continuous
-// assignment or by always_comb, always_latch or always_ff may have no other
-// driver; an initial or final block may still set a value for always_*. A
-// partial write conflicts only with a whole-variable one, so different elements
-// or bits of an array or vector can be driven separately. Only writes certain
-// to coexist are compared (see coexist).
+// (LRM 6.5, 9.2.2.2, 9.2.2.4). What a continuous assignment or always_comb,
+// always_latch or always_ff writes may be written by no other process, initial
+// and final included. A write is to the whole variable unless it selects a
+// part by constant indexes (the longest static prefix, LRM 11.5.3); two
+// partial writes are taken not to overlap, so different elements or bits of
+// an array or vector can be driven separately. Only writes certain to coexist
+// are compared (see coexist).
 //
 // Each write that conflicts with an earlier one is reported once, at the write,
 // naming the earliest write it conflicts with (see driverConflicts).
@@ -555,38 +629,39 @@ func (c *checker) drivers() {
 // conflict is a write and the earliest earlier write it cannot coexist with.
 type conflict struct{ late, early write }
 
-// Driver classes of a write, for driverConflicts. A write is strong when it
-// drives the whole variable continuously or from always_comb, always_latch or
-// always_ff: it tolerates no other driver (LRM 6.5, 9.2.2.2, 9.2.2.4).
+// Driver classes of a write, for driverConflicts. A write is exclusive when
+// it comes from a continuous assignment or from always_comb, always_latch or
+// always_ff, whose targets no other process may write (LRM 6.5, 9.2.2.2,
+// 9.2.2.4), and whole unless it selects a constant part.
 const (
-	driverStrongCont = iota // a whole-variable continuous assignment
-	driverStrongProc        // a whole-variable always_comb, always_latch or always_ff
-	driverInit              // an initial or final block, which may set a value for always_*
-	driverOther             // everything else: partial writes, plain always
+	driverExclWhole  = iota // an exclusive write of the whole variable
+	driverExclPart          // an exclusive write of a constant part
+	driverPlainWhole        // always, initial or final, the whole variable
+	driverPlainPart         // always, initial or final, a constant part
 	driverClasses
 )
 
 func driverClass(w write) int {
+	excl := w.kind == "continuous" || exclusiveKind(w.kind)
 	switch {
-	case w.whole && w.kind == "continuous":
-		return driverStrongCont
-	case w.whole && exclusiveKind(w.kind):
-		return driverStrongProc
-	case w.kind == "initial" || w.kind == "final":
-		return driverInit
+	case excl && w.whole:
+		return driverExclWhole
+	case excl:
+		return driverExclPart
+	case w.whole:
+		return driverPlainWhole
 	}
-	return driverOther
+	return driverPlainPart
 }
 
 // conflictsWith lists the classes an earlier write may be in to conflict with a
-// later write of class late: a pair conflicts when one side is strong and the
-// writes come from different processes, except that an initial or final block
-// does not conflict with an always_* write.
+// later write of a class: two writes from different processes conflict when
+// one of them is exclusive and they overlap, which they do when one is whole.
 var conflictsWith = [driverClasses][]int{
-	driverStrongCont: {driverStrongCont, driverStrongProc, driverInit, driverOther},
-	driverStrongProc: {driverStrongCont, driverStrongProc, driverOther},
-	driverInit:       {driverStrongCont},
-	driverOther:      {driverStrongCont, driverStrongProc},
+	driverExclWhole:  {driverExclWhole, driverExclPart, driverPlainWhole, driverPlainPart},
+	driverExclPart:   {driverExclWhole, driverPlainWhole},
+	driverPlainWhole: {driverExclWhole, driverExclPart},
+	driverPlainPart:  {driverExclWhole},
 }
 
 // firstTwo is the earliest write of a class and the earliest one from another

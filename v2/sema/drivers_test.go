@@ -33,16 +33,13 @@ func refConflicts(m *Model, ws []write) map[write][]write {
 		return true
 	}
 	out := map[write][]write{}
+	excl := func(w write) bool { return w.kind == "continuous" || exclusiveKind(w.kind) }
 	for i, w := range ws {
-		cont := w.kind == "continuous"
-		if !w.whole || !(cont || exclusiveKind(w.kind)) {
-			continue
-		}
 		for j, o := range ws {
-			if i == j || o.proc == w.proc || !coexist(w.scope, o.scope) {
+			if j <= i || o.proc == w.proc || !coexist(w.scope, o.scope) {
 				continue
 			}
-			if !cont && (o.kind == "initial" || o.kind == "final") {
+			if !(excl(w) || excl(o)) || !(w.whole || o.whole) {
 				continue
 			}
 			late, early := w, o

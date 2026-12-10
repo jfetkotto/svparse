@@ -37,7 +37,7 @@ func TestStatementRules(t *testing.T) {
   assign n = d; assign w = r[0];
   always_ff @(posedge clk) q <= d;
   always_comb r = d + 1;
-  initial begin r = 0; #5 r = 1; end
+  initial begin int k; k = 0; #5 k = 1; end
   function automatic int f(int a); int t; t = a * 2; f = t; return t; endfunction
   task t1(output int o); o = 1; endtask
 endmodule`, ""},
@@ -142,7 +142,17 @@ func TestDriverRules(t *testing.T) {
 		{"always_ff and always", "module m; logic q, c; always_ff @(posedge c) q <= 1; always @(c) q = 0; endmodule", "multiple-drivers"},
 		{"always_comb and always_comb", "module m; logic q; always_comb q = 1; always_comb q = 0; endmodule", "multiple-drivers"},
 		{"same process writes freely", "module m; logic q, c; always_ff @(posedge c) begin q <= 1; q <= 0; end endmodule", ""},
-		{"initial may set an always_ff variable", "module m; logic q, c; initial q = 0; always_ff @(posedge c) q <= 1; endmodule", ""},
+		{"initial may not set an always_ff variable", "module m; logic q, c; initial q = 0; always_ff @(posedge c) q <= 1; endmodule", "multiple-drivers"},
+		{"nor may $readmemh", "module m; logic [7:0] q [4]; logic c; initial $readmemh(\"f\", q); always_ff @(posedge c) q[0] <= 1; endmodule", "multiple-drivers"},
+		{"a variable index writes the whole array", "module m; logic [7:0] q [4]; logic c; logic [1:0] a, b; always_ff @(posedge c) q[a] <= 1; always_ff @(posedge c) q[b] <= 0; endmodule", "multiple-drivers"},
+		{"a variable part select too", "module m; logic [7:0] q; logic c; logic [2:0] a; always_ff @(posedge c) q[a+:2] <= 1; always @(posedge c) q[7] <= 0; endmodule", "multiple-drivers"},
+		{"constant parts may be split", "module m; localparam P = 1; logic [7:0] q [4]; logic c; always_ff @(posedge c) q[0] <= 1; always_ff @(posedge c) q[P] <= 0; initial q[2] = 0; endmodule", ""},
+		{"genvar elements may be split", "module m; logic [7:0] q [4]; logic c; for (genvar g = 0; g < 4; g++) begin : l always_ff @(posedge c) q[g] <= 1; end endmodule", ""},
+		{"the select next to the variable decides", "module m; logic [7:0] q [4]; logic c; logic [1:0] a, b; always_ff @(posedge c) q[a][3:0] <= 1; always_ff @(posedge c) q[b][7:4] <= 0; endmodule", "multiple-drivers"},
+		{"constant elements then any bit", "module m; logic [7:0] q [4]; logic c; logic [2:0] a, b; always_ff @(posedge c) q[0][a] <= 1; always_ff @(posedge c) q[1][b] <= 0; endmodule", ""},
+		{"loop variables select parts", "module m; logic [7:0] q [4]; logic c; always_ff @(posedge c) for (int i = 0; i < 2; i++) q[i] <= 1; always_ff @(posedge c) q[3] <= 0; endmodule", ""},
+		{"but not beside any element", "module m; logic [7:0] q [4]; logic c; logic [1:0] a; initial for (int i = 0; i < 4; i++) q[i] = 0; always_ff @(posedge c) q[a] <= 1; endmodule", "multiple-drivers"},
+		{"a variable index in plain always blocks is fine", "module m; logic [7:0] q [4]; logic c; logic [1:0] a, b; always @(c) q[a] = 1; initial q[b] = 0; endmodule", ""},
 		{"initial may not set a continuous one", "module m; logic q; initial q = 0; assign q = 1; endmodule", "multiple-drivers"},
 		{"plain always blocks may share", "module m; logic q, c, d; always @(c) q = 1; always @(d) q = 0; endmodule", ""},
 		{"elements are separate", "module m; logic [3:0] v; assign v[0] = 1; assign v[1] = 0; always_comb v[2] = 0; endmodule", ""},

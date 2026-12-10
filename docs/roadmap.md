@@ -864,15 +864,19 @@ False errors (`check` rejects code slang and the LRM accept):
 
 Missed errors (slang rejects, svparse is silent):
 
-- [ ] `feature/always-ff-exclusive`: a variable written by an `always_ff`
-      may not be written by any other process (LRM 9.2.2.4), `initial`
-      included. svparse only catches two `always_ff` writing the same whole
-      variable: add `initial` and other procedures, and elements selected by
-      a non-constant index (`mem[a]` and `mem[b]` in two `always_ff`, a true
-      dual-port RAM), as slang's `multiple-always-assigns`. rsd: 57 slang
-      errors (`pipeReg` in every stage); taxi `taxi_apb_dp_ram.sv:120,158`;
-      projf `bram_sdp.sv:34`; SoomRV `ExternalAXISim.sv:152`. Check how
-      slang treats `$readmemh` in `initial` (it counts it as a write).
+- [x] `feature/always-ff-exclusive`: what a continuous assignment or
+      `always_comb`/`always_latch`/`always_ff` writes may be written by no
+      other process, `initial` and `final` included (LRM 9.2.2.4), and
+      `$readmemh`/`$readmemb` count as writes (LRM 21.4). A select by a
+      non-constant index writes its longest static prefix (LRM 11.5.3), so
+      `mem[a]` and `mem[b]` in two `always_ff` conflict; the select next to
+      the variable decides. Matches slang on rsd (83 sites shared; svparse
+      also reports each further write of a pair), taxi's and projf's RAMs;
+      the soomrv and cva6 extras are in modules slang does not elaborate.
+      Not yet: writes inside a called function (taxi `bin2gray`), and loops
+      whose elements overlap: a for or foreach variable is taken as a
+      constant part, where slang unrolls the loop (rsd `pipeReg`,
+      `DCache.sv:954`).
 - [ ] `feature/static-init-automatic`: the initializer of a static variable
       may not read an automatic one (LRM 6.21); a variable declared in a
       `begin` block inside a procedural `for` is static unless declared
