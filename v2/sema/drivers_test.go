@@ -33,7 +33,7 @@ func refConflicts(m *Model, ws []write) map[write][]write {
 		return true
 	}
 	out := map[write][]write{}
-	excl := func(w write) bool { return w.kind == "continuous" || exclusiveKind(w.kind) }
+	excl := func(w write) bool { return w.kind == "continuous" || w.kind == "port" || exclusiveKind(w.kind) }
 	for i, w := range ws {
 		for j, o := range ws {
 			if j <= i || o.proc == w.proc || !coexist(w.scope, o.scope) {
@@ -57,7 +57,7 @@ func refConflicts(m *Model, ws []write) map[write][]write {
 // that breaks LRM 6.5 is missed, none is invented) and that each one is paired
 // with the earliest write it conflicts with.
 func TestDriverConflictsMatchAllPairs(t *testing.T) {
-	kinds := []string{"continuous", "always_comb", "always_ff", "always_latch", "always", "initial", "final"}
+	kinds := []string{"continuous", "port", "always_comb", "always_ff", "always_latch", "always", "initial", "final"}
 	rng := rand.New(rand.NewSource(1))
 	for iter := 0; iter < 3000; iter++ {
 		root := &Scope{}
