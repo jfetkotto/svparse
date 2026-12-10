@@ -2,12 +2,16 @@
 """Compare svparse with slang on real designs.
 
     scripts/bench.py [--svparse PATH] [--slang PATH] [--runs N] [--cmd check|lint]
+                     [--profile DIR]
 
 Builds svparse if no binary is given. Each design is a directory holding a
 files.f and the name of its top module; designs that are not on this machine are
 skipped. Prints the median wall time and peak memory of each tool over N runs,
 and svparse's own stage times, so a change can be judged against the gap that
-matters. The designs are the real cores in ~/proj/sigilsbench (blackparrot and
+matters. `check` is timed against slang's default warnings and `lint` against
+slang -Weverything, so each pair does about the same work (scripts/cmp.py
+compares what they report). --profile writes svparse's CPU and memory
+profiles for each design to DIR, for `go tool pprof`. The designs are the real cores in ~/proj/sigilsbench (blackparrot and
 cva6); edit DESIGNS to add more.
 """
 import argparse, os, re, shutil, statistics, subprocess, sys, tempfile, time
@@ -44,7 +48,9 @@ def main():
     ap.add_argument("--slang", default=shutil.which("slang"))
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--cmd", default="check", choices=["check", "lint"])
+    ap.add_argument("--profile")
     a = ap.parse_args()
+    slang_flags = ["-Weverything"] if a.cmd == "lint" else []
     sv = a.svparse
     if not sv:
         sv = os.path.join(tempfile.mkdtemp(), "svparse")
@@ -56,7 +62,14 @@ def main():
             print(f"{name:<12} skipped (no {d})")
             continue
         mine = [timed([sv, a.cmd, "-f", flist, "--top", top], d) for _ in range(a.runs)]
-        theirs = [timed([a.slang, "-f", flist, "--top", top, "-q"], d) for _ in range(a.runs)] if a.slang else []
+        theirs = [timed([a.slang, "-f", flist, "--top", top, "-q"] + slang_flags, d) for _ in range(a.runs)] if a.slang else []
+        if a.profile:
+            os.makedirs(a.profile, exist_ok=True)
+            base = os.path.join(os.path.abspath(a.profile), f"{name}-{a.cmd}")
+            # Separate runs: the memory profiler unwinds the stack at each
+            # sample, which would show in the CPU profile as runtime time.
+            for flag, ext in (("--cpuprofile", ".cpu"), ("--memprofile", ".mem")):
+                subprocess.run([sv, a.cmd, "-f", flist, "--top", top, flag, base + ext], cwd=d, capture_output=True)
         stages = subprocess.run([sv, a.cmd, "-f", flist, "--top", top, "--timings"], cwd=d, capture_output=True, text=True).stderr
         stages = " ".join(f"{l.split()[0]}={float(l.split()[1]):.0f}" for l in stages.splitlines() if l.endswith(" ms") and l.split()[0] in
                           ("parse", "compile", "statements", "names", "elaborate", "lint"))
