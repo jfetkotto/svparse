@@ -7,6 +7,7 @@ import (
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/elab"
 	"github.com/jfetkotto/svparse/v2/sema"
+	"github.com/jfetkotto/svparse/v2/svint"
 )
 
 func init() {
@@ -277,12 +278,15 @@ func (f folder) caseItem(cs *ast.Case) (int, bool) {
 	return def, true
 }
 
-// complete reports whether the items of a plain case statement with no default
-// name every value of its selector (LRM 12.5): "case (sel)" over a 2-bit sel
-// with items 0 to 3 assigns on every path. Only selectors of up to 16 bits
-// whose items are all constants without x or z are counted.
+// complete reports whether the items of a case statement with no default name
+// every value of its selector (LRM 12.5): "case (sel)" over a 2-bit sel with
+// items 0 to 3 assigns on every path. In a casez item a z or ? bit matches
+// either value, and in a casex item an x bit does too (LRM 12.5.1), so
+// "casez (sel) 2'b1?: ... 2'b0?: ..." is complete as well. Only selectors of
+// up to 16 bits whose items are all constants are counted.
 func (f folder) complete(cs *ast.Case) bool {
-	if f.inst == nil || caseKeyword(cs) != "case" || cs.Inside || cs.Matches {
+	kw := caseKeyword(cs)
+	if f.inst == nil || kw != "case" && kw != "casez" && kw != "casex" || cs.Inside || cs.Matches {
 		return false
 	}
 	be, ds := f.inst.Query(f.scope, cs.Subject)
@@ -293,23 +297,88 @@ func (f folder) complete(cs *ast.Case) bool {
 	if !ok || w <= 0 || w > 16 {
 		return false
 	}
-	seen := map[int64]bool{}
+	seen := make([]bool, 1<<w)
+	left, budget := 1<<w, 1<<20
 	for i := range cs.Items {
 		for _, e := range cs.Items[i].Exprs {
-			c, ok := f.value(e)
+			v, care, hits, ok := f.wildcard(e, kw, w)
 			if !ok {
 				return false
 			}
-			v, ok := c.Int64()
-			if !ok {
-				return false
+			if !hits {
+				continue
 			}
-			if v >= 0 && v < 1<<w {
-				seen[v] = true
+			// Every value the item matches: v with each subset of the
+			// don't-care bits set.
+			free := (1<<w - 1) &^ care
+			for sub := free; ; sub = (sub - 1) & free {
+				if budget--; budget < 0 {
+					return false
+				}
+				if m := v | sub; !seen[m] {
+					seen[m] = true
+					left--
+				}
+				if sub == 0 {
+					break
+				}
 			}
 		}
 	}
-	return len(seen) == 1<<w
+	return left == 0
+}
+
+// wildcard evaluates case item e for a w-bit selector: its value, and a mask of
+// the bits it compares, the others matching anything (see complete). hits is
+// false when the item matches no value of the selector, as one with a 1 above
+// the selector's width. It fails (ok false) for an item that is not a
+// constant, or that has a bit no selector bit can match (an x in a casez
+// item, an x or z in a plain case one), and the case is then not complete.
+func (f folder) wildcard(e ast.Expr, kw string, w int) (v, care int, hits, ok bool) {
+	if f.inst == nil || e == nil {
+		return 0, 0, false, false
+	}
+	be, ds := f.inst.Query(f.scope, e)
+	if len(ds) != 0 {
+		return 0, 0, false, false
+	}
+	c, ds := f.inst.EvalBound(be)
+	if len(ds) != 0 || c.Kind != sema.ConstInt {
+		return 0, 0, false, false
+	}
+	n := c.Int.Width()
+	if n <= 0 {
+		return 0, 0, false, false
+	}
+	dontCare := func(b svint.Bit) bool {
+		return kw == "casez" && b == svint.BitZ || kw == "casex" && (b == svint.BitZ || b == svint.BitX)
+	}
+	for i := 0; i < w; i++ {
+		b := svint.Bit0
+		switch {
+		case i < n:
+			b = c.Int.Bit(i)
+		case dontCare(c.Int.Bit(n - 1)):
+			b = c.Int.Bit(n - 1) // a z or x at the top extends (LRM 5.7.1)
+		}
+		switch {
+		case dontCare(b):
+		case b == svint.Bit1:
+			v |= 1 << i
+			care |= 1 << i
+		case b == svint.Bit0:
+			care |= 1 << i
+		default:
+			return 0, 0, false, false
+		}
+	}
+	// Bits above the selector's width must be 0 to match at all.
+	for i := w; i < n; i++ {
+		if b := c.Int.Bit(i); b != svint.Bit0 && !dontCare(b) {
+			return 0, 0, false, true
+		}
+	}
+	return v, care, true, true
 }
 
 func (f folder) assigned(s ast.Stmt) flow {
