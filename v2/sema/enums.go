@@ -106,6 +106,9 @@ func (c *checker) checkEnumAssign(s *Scope, a *ast.Assign) {
 	if a.Op == "=" {
 		c.checkNew(s, lhs.Type(), a.RHS)
 	}
+	if a.Op == "=" || a.Op == "<=" {
+		c.checkPattern(s, lhs.Type(), a.RHS)
+	}
 	en, ok := Resolve(lhs.Type()).(*Enum)
 	if !ok {
 		return

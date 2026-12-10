@@ -885,10 +885,16 @@ Missed errors (slang rejects, svparse is silent):
       (LRM 12.7.1, 12.7.3). Every finding matches one of slang's: SoomRV 50
       sites under `Top`, plus 4 in `CSR.sv`, which slang reports with CSR
       as top (it is in a generate branch `Top` does not take).
-- [ ] `feature/pattern-default-enum`: `default: v` in an assignment pattern
-      assigns v to each member by its own type (LRM 10.9.2), so `'x` (or any
-      integral) into an enum member needs a cast (LRM 6.19.3). SoomRV: about
-      35 sites (`AGU.sv:357`, `IFetch.sv:208`).
+- [x] `feature/pattern-default-enum`: every item of an assignment pattern,
+      `default:` included, is checked against its element's type (LRM
+      10.9.2), in initializers, procedural and continuous assignments, so an
+      integer into an enum member needs a cast (LRM 6.19.3). A key that names
+      a type (`'{e_t: A}`) is a type key, no longer "no member". Skipped in a
+      parameterized class (see `bugfix/class-assignment-checks`). SoomRV: all
+      43 of slang's sites, plus 3 slang reports when their modules are tops.
+- [ ] `bugfix/pattern-key-simple-type`: a pattern key must be a simple type
+      or a member name (LRM A.6.7.1 `assignment_pattern_key`); `'{logic
+      [3:0]: 0}` is accepted silently, slang rejects it.
 - [ ] Decide: use before declaration. slang reports every forward reference
       to a variable ("used before its declaration", about 190 SoomRV lines,
       taxi `taxi_axi_interconnect_rd.sv:298`); svparse only where the use
