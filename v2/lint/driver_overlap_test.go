@@ -146,3 +146,22 @@ endmodule
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestOverlappingDriversSkipNets leaves nets alone, those declared with a data
+// type after a net type included ("wire logic", LRM 6.7.1): their drivers are
+// resolved. A variable port with the same type is still checked.
+func TestOverlappingDriversSkipNets(t *testing.T) {
+	got := findings(t, "overlapping-drivers", `module top (input logic a, output wire logic [7:0] o, output logic [7:0] v);
+  wire logic [7:0] w;
+  assign w[3:0] = {4{a}};
+  assign w[5:2] = {4{a}};
+  assign o[3:0] = {4{a}};
+  assign o[5:2] = {4{a}};
+  assign v[3:0] = {4{a}};
+  assign v[5:2] = {4{a}};
+endmodule
+`)
+	if len(got) != 1 || !strings.Contains(got[0], `"v"`) {
+		t.Errorf("got %q, want one finding for v", got)
+	}
+}

@@ -774,16 +774,15 @@ False errors (`check` rejects code slang and the LRM accept):
       inherited port. rsd: 63 false undriven-signal and undriven-port
       findings gone, 3 real unused findings they hid now reported; no other
       design changes.
-- [ ] `bugfix/net-with-data-type`: a net declared with a data type
+- [x] `bugfix/net-with-data-type`: a net declared with a data type
       (`wire logic n`, `output wire logic o`, `tri logic`, LRM 6.7.1) is a
-      net, but `isNetSymbol` (`sema/stmt.go`) and `isVariable`
-      (`lint/rules_multidriver.go`) read only the type name, so two
-      continuous assignments to it are reported as `multiple-drivers`. Read
-      the declaration's and port's `NetType` in both (and share one helper).
-      `uwire` keeps its single-driver rule (LRM 6.6.2). taxi:
-      `hip/rtl/us/taxi_gt_rx_reset.sv:145,157`. Look for other callers that
-      decide net or variable from the type name alone (procedural assignment
-      to a net, `force` targets).
+      net: `declare` gave it the kind of a variable because it read only the
+      type name. `isNet` now reads the net type too, as do `isNetSymbol`,
+      `inputIsNet` and lint's `isVariable`. Two continuous assignments to one
+      are accepted, a procedural assignment to one is now reported, and a
+      `uwire` keeps its single driver (LRM 6.6.2), which was not checked
+      before. taxi: the false multiple-drivers error at
+      `taxi_gt_rx_reset.sv:157` is gone; no other design changes.
 - [ ] `bugfix/instance-array-connections`: a port of an array of instances
       connected to an expression whose type is the port's type with the
       array's dimensions added is split across the instances, one element

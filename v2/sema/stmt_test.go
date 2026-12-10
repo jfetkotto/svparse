@@ -126,6 +126,16 @@ func TestDriverRules(t *testing.T) {
 		{"two continuous drivers of a variable", "module m; logic v; assign v = 1; assign v = 0; endmodule", "multiple-drivers"},
 		{"nets may have many", "module m; wire w; assign w = 1; assign w = 0; endmodule", ""},
 		{"continuous and procedural", "module m; logic v; assign v = 1; initial v = 0; endmodule", "multiple-drivers"},
+		// A net type before a data type makes a net (LRM 6.7.1).
+		{"net with a data type", "module m; wire logic w; tri logic [3:0] t; assign w = 1; assign w = 0; assign t = 1; assign t = 0; endmodule", ""},
+		{"net port with a data type", "module m (input logic a, output wire logic o, output tri logic [1:0] t); assign o = a; assign o = ~a; assign t = 1; assign t = 0; endmodule", ""},
+		{"net with a data type in a procedure", "module m; wire logic w; initial w = 0; endmodule", "procedural-assign-to-net"},
+		{"var port with a data type", "module m (input logic a, output var logic o); assign o = a; assign o = ~a; endmodule", "multiple-drivers"},
+		// A uwire takes one driver (LRM 6.6.2).
+		{"uwire driven twice", "module m; uwire u; uwire logic [1:0] v; assign u = 1; assign u = 0; assign v = 1; assign v = 0; endmodule", "multiple-drivers,multiple-drivers"},
+		{"uwire port driven twice", "module m (input logic a, output uwire logic o); assign o = a; assign o = ~a; endmodule", "multiple-drivers"},
+		{"uwire bits driven separately", "module m; uwire [1:0] v; assign v[0] = 1; assign v[1] = 0; endmodule", ""},
+
 		{"continuous and always", "module m; logic v, c; assign v = 1; always @(c) v = 0; endmodule", "multiple-drivers"},
 		{"one assign driving two vars", "module m; logic a, b; assign a = 1, b = 0; endmodule", ""},
 		{"always_ff twice", "module m; logic q, c; always_ff @(posedge c) q <= 1; always_ff @(negedge c) q <= 0; endmodule", "multiple-drivers"},
