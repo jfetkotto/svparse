@@ -122,3 +122,17 @@ func TestBadModportEntriesAreReported(t *testing.T) {
 		"interface i; modport m (input a, ) ); endinterface",
 	)
 }
+
+// A virtual interface type is a data type wherever one is written (LRM 25.9);
+// its broken forms are still reported.
+func TestBadVirtualInterfaceTypesAreReported(t *testing.T) {
+	mustReport(t,
+		"package p; typedef virtual; endpackage",
+		"package p; typedef virtual ifc; endpackage",
+		"package p; typedef virtual ifc #(.W(4) t; endpackage",
+		"package p; typedef virtual ifc. t; endpackage",
+		"package p; class c; function void f(virtual v); endfunction endclass endpackage",
+		"package p; class c; function void f(virtual ifc #(4 v); endfunction endclass endpackage",
+		"package p; class c; virtual ifc #(4) ; endclass endpackage",
+	)
+}

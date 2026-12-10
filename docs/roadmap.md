@@ -796,16 +796,24 @@ False errors (`check` rejects code slang and the LRM accept):
       body of the method a name resolves to. Inside another method's body
       the name is still a call that needs arguments. uvm: 55 false
       argument-count errors gone (69 to 14); no other design changes.
-- [ ] `feature/virtual-interface-everywhere`: a virtual interface type is a
-      data type (LRM 25.9, A.2.2.1 `data_type ::= virtual [interface]
-      interface_identifier [parameter_value_assignment] [.modport]`), so it
-      parses wherever one is: `typedef virtual IFC name;` (tvip-common,
-      tvip-axi), a task or function formal `virtual IFC #(...) name`, and a
-      parameterized `virtual IFC #(.A(1))` in a class property (pulp
-      `axi_test.sv:38`, 11 sites). Today the first gives "unknown type
-      virtual" and the second "unexpected trailing tokens", then duplicate
-      and undeclared cascades. Move the form into the shared data-type parser
-      rather than each caller.
+- [x] `feature/virtual-interface-everywhere`: a virtual interface type is a
+      data type wherever one is written (LRM 25.9, A.2.2.1): `parseDataType`
+      reads `virtual [interface] name [#(...)] [.modport]` through one
+      `parseVirtualInterfaceType`, so typedefs, subroutine formals and
+      results parse as class properties and type operands did (the operand
+      form now takes parameters too). sema reports a virtual type that names
+      no interface, except inside a parameterized class (slang checks those
+      when specialized; sv-tests `class_test_17`). Recovery: an unclosed
+      bracket in an item that has its own `;` is closed before that `;`
+      rather than after it, a line starting `class` or `typedef` ends an
+      unfinished item, and an empty declarator says what it found. axi: 25
+      false errors gone (30 to 5); uvm: 10 gone (14 to 4).
+- [ ] `bugfix/class-assignment-checks`: assignments inside a class are not
+      checked for type compatibility at all: `k o = 5;` as a property, or
+      `x = 3;` for a virtual interface `x` in a method, pass where slang
+      reports them (found with `feature/virtual-interface-everywhere`). Find
+      where module assignments are checked and apply it to class bodies,
+      parameterized classes per specialization.
 - [ ] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox` and
       `std::process` (LRM 15.3, 15.4, 9.7) resolve through the `std` package
       as the bare names already do (`builtinClasses`, `sema/resolve.go`).

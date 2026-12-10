@@ -30,6 +30,15 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 		p.advance()
 		return t, nameTok, true
 	}
+	if t.Virtual {
+		// A virtual interface type is never the declared name itself. With
+		// no interface name either, that error is the one reported.
+		if t.Name == "" {
+			return t, p.peek(), false
+		}
+		nameTok, ok := p.expectIdent()
+		return t, nameTok, ok
+	}
 
 	// Rewind, and forget any error the speculative parse recorded (an
 	// aggregate body can report some; the implicit-type reading will not
@@ -144,6 +153,8 @@ func (p *parser) parseDataType() ast.Type {
 		t.TypeRef, _ = p.parseTypeRef().(*ast.TypeRef)
 	} else if p.atAggregate() {
 		t, _ = p.parseInlineAggregate() // on failure the error is recorded and t still names the keyword
+	} else if tok.Kind == token.KindKeyword && tok.Text == "virtual" && p.peekAt(1).Text != "class" {
+		t = p.parseVirtualInterfaceType()
 	} else {
 		t = p.parseTypeBase()
 		p.parseClassTypeSuffix(&t)
@@ -152,6 +163,34 @@ func (p *parser) parseDataType() ast.Type {
 	if len(t.PackedDims) > 0 && unpackableTypes[t.Name] {
 		pos := t.Position
 		p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: fmt.Sprintf("%q takes no packed dimensions", t.Name)})
+	}
+	return t
+}
+
+// parseVirtualInterfaceType parses a virtual interface type, "virtual
+// [interface] Name [#(...)] [.modport]" (LRM 25.9, A.2.2.1 data_type), the
+// cursor on "virtual". It is a data type like any other, so a typedef, a
+// subroutine formal or result, a class property and a type operand all read
+// it here.
+func (p *parser) parseVirtualInterfaceType() ast.Type {
+	p.advance() // "virtual"
+	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "interface" {
+		p.advance()
+	}
+	if p.peek().Kind != token.KindIdent {
+		// Only an identifier names an interface; a keyword here is the next
+		// item ("typedef virtual" left unfinished above "logic x;").
+		p.errorf(p.peek(), "expected an interface name after 'virtual', found %s", describeTok(p.peek()))
+		return ast.Type{Position: p.namePosition(p.peek()), Virtual: true}
+	}
+	t := p.parseTypeBase()
+	t.Virtual = true
+	if p.peek().Kind == token.KindHash && p.peekAt(1).Kind == token.KindLParen {
+		t.ParamOverrides = p.parseParamOverrideList()
+	}
+	if p.peek().Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent {
+		p.advance() // '.'
+		t.Modport = p.advance().Text
 	}
 	return t
 }

@@ -42,14 +42,15 @@ var operandWanted = map[string]bool{
 
 // startsItem reports whether toks[i] is the first token of its line and begins
 // an item that cannot continue what came before: a procedural block, a
-// continuous assignment, or a declaration of a built-in type.
+// continuous assignment, a typedef or class, or a declaration of a built-in
+// type.
 func startsItem(toks []preprocessor.Token, i int) bool {
 	t := toks[i]
 	if t.Kind != token.KindKeyword || i > 0 && toks[i-1].File == t.File && toks[i-1].Line == t.Line {
 		return false
 	}
 	switch t.Text {
-	case "assign", "initial", "always", "always_comb", "always_ff", "always_latch":
+	case "assign", "initial", "always", "always_comb", "always_ff", "always_latch", "typedef", "class":
 		return true
 	}
 	if !dataTypeKeywords[t.Text] || i+1 >= len(toks) {
@@ -94,7 +95,9 @@ func endsInSemi(toks []preprocessor.Token, i int) bool {
 // closeUnbalanced returns toks with the missing closing brackets added, before
 // a closer of an outer bracket or a keyword of outsideBrackets or blockEnds,
 // and an error for the first of each such group. A line that plainly begins a
-// new item also ends an unfinished one before it, by a ';' of its own. Everything that scans for a matching bracket then stops
+// new item also ends an unfinished one before it: before the item's own ';'
+// when it has one, or else with a ';' added. Everything that scans for a
+// matching bracket then stops
 // there, so an unclosed one cannot swallow the declarations after it. Where no
 // further unit follows there is nothing to protect, and the scanners' own
 // recovery and messages are left alone. toks is returned as it is when nothing
@@ -143,6 +146,16 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			inner := len(open) > 0 && forDepth == 0 && open[len(open)-1].Kind != token.KindLBrace &&
 				open[len(open)-1].Kind != token.KindTickLBrace && endsInSemi(toks, i)
 			switch {
+			case inner && toks[i-1].Kind == token.KindSemi:
+				// The unfinished item has its own ';': close the brackets
+				// before it, so whatever stops at the ';' finds them closed.
+				if out != nil {
+					out = out[:len(out)-1]
+				}
+				add(i-1, open, toks[i-1])
+				open = open[:0]
+				clear(count)
+				out = append(out, toks[i-1])
 			case inner:
 				add(i, open, t)
 				open = open[:0]

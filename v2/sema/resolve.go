@@ -226,10 +226,30 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	case "struct", "union", "enum":
 		return b.resolveInline(t)
 	}
+	if t.Virtual {
+		// "virtual [interface] name" names an interface (LRM 25.9).
+		if def, ok := b.m.comp.Lookup(t.Name); (!ok || def.Kind != DefInterface) && !inParameterizedClass(b.scope) {
+			b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not an interface, so \"virtual %s\" is not a type (LRM 25.9)", t.Name, t.Name)
+			return Invalid
+		}
+	}
 	if t.Virtual || t.Modport != "" {
 		return &VirtualInterface{Interface: t.Name, Modport: t.Modport}
 	}
 	return b.resolveNamed(t)
+}
+
+// inParameterizedClass reports whether s is inside a parameterized class,
+// whose parameter defaults and body are checked once the class is specialized
+// (LRM 8.25): an interface a virtual type there names is not looked for, as
+// slang does not, so "class c #(type T = virtual x_if)" stands without x_if.
+func inParameterizedClass(s *Scope) bool {
+	for ; s != nil; s = s.Parent {
+		if cl, ok := s.Node.(*ast.Class); ok && len(cl.Params) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // integral builds a built-in integral type without its packed dimensions,

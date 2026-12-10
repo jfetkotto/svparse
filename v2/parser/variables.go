@@ -267,6 +267,12 @@ func (p *parser) parseNettype() (ast.Decl, bool) {
 // name {unpacked-dims} [= initial]. Shared with struct/union member
 // parsing (see typedef.go), which has the identical shape.
 func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Type) (*ast.Variable, bool) {
+	if len(group) == 0 && p.pos > 0 {
+		// "T ;" or "T a, ;": the separator stands where the name should.
+		at := p.toks[p.pos-1]
+		p.errorf(at, "expected a name to declare, found %q", at.Text)
+		return nil, false
+	}
 	sub := p.newSubParser(group)
 	nameTok, ok := sub.expectIdent()
 	if !ok {
@@ -380,24 +386,11 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 // dot-qualification is otherwise never legal directly after a type name
 // this parser recognizes.
 func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
-	p.advance() // "virtual"
-	if p.peek().Text == "interface" {
-		p.advance() // optional -- "virtual my_if vif;" is equally legal with it omitted
-	}
-
-	typ := p.parseTypeBase()
+	save, saveErrs := p.pos, len(p.errs)
+	typ := p.parseVirtualInterfaceType()
 	if typ.Name == "" {
+		p.pos, p.errs = save, p.errs[:saveErrs]
 		return nil, false
-	}
-	typ.Virtual = true
-	if p.peek().Kind == token.KindHash {
-		typ.ParamOverrides = p.parseParamOverrideList()
-	}
-	if p.peek().Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent {
-		p.advance() // '.'
-		modportTok := p.peek()
-		p.advance() // modport name
-		typ.Modport = modportTok.Text
 	}
 	typ.PackedDims = p.parseDims()
 
