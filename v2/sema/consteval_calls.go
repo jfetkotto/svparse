@@ -169,6 +169,23 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return real1(math.Floor)
 	case "$ceil":
 		return real1(math.Ceil)
+	case "$sformatf", "$psprintf":
+		if !need(1) {
+			return Const{}, false
+		}
+		format := args[0].Str
+		if args[0].Kind != ConstString {
+			text, ok := args[0].Int.Text()
+			if args[0].Kind != ConstInt || !ok {
+				return b.notConst(n.src, "the format of %s must be a constant string", n.Name)
+			}
+			format = text
+		}
+		text, ok := formatConst(format, args[1:])
+		if !ok {
+			return b.notConst(n.src, "%s with this format and these arguments is not a constant (LRM 21.2.1)", n.Name)
+		}
+		return strConst(text), true
 	case "$pow":
 		return real2(math.Pow)
 	case "$atan2":

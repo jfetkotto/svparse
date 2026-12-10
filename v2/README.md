@@ -244,6 +244,12 @@ Where svparse and slang disagree and svparse follows the LRM:
 - An undeclared name in the parameters of a base class is reported even if the
   class is never used.
 
+Where svparse follows slang and other tools beyond the LRM:
+
+- `$sformatf` and `$psprintf` are constant functions when their arguments are
+  (`LoggerName($sformatf("m_%0d", i))`), though LRM 11.2.1 does not list
+  them. `%m`, `%v`, `%u`, `%z`, `%p` and `%l` still need a simulation.
+
 ## Testing
 
 ```sh
