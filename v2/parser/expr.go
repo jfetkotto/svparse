@@ -725,6 +725,11 @@ func (p *parser) parsePatternItem() ast.Expr {
 	e := p.parseExpr()
 	switch p.peek().Kind {
 	case token.KindColon:
+		if te, ok := e.(*ast.TypeExpr); ok && (len(te.Type.PackedDims) > 0 || te.Type.Inline != nil) {
+			// A type key is a simple type: a type keyword or name, with
+			// no dimensions or body (LRM A.6.7.1 assignment_pattern_key).
+			p.errorf(p.toks[start], "a pattern key is a member name, a simple type or a constant, not %q: name the type with a typedef", ast.ExprString(te))
+		}
 		p.advance()
 		return finish(p, start, &ast.PatternItem{Key: e, Value: p.parseExpr()})
 	case token.KindLBrace: // "count { elems }"

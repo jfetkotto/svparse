@@ -6,6 +6,8 @@ module m; initial x = !a ? ~&b : c ? ^~d : ~|e + +f; endmodule
 module m; initial x = a[1] + b[3:0] + c[i +: 4] + d[j -: 2] + e.f.g + p::q + $unit::r + $root.top.s + this.t + super.u + c1#(8)::v; endmodule
 //= concatenations
 module m; initial x = {a, b} + {4{c}} + {2{d, e}}[1:0] + {<< 8 {f, g}} + {>> byte {h with [0 +: 4]}} + '{1, 2} + '{a: 1, default: 0} + t_t'{3{4}} + {}; endmodule
+//= assignment pattern keys: members, simple types, constants
+module m; s_t a = '{x: 1, int: 2, logic signed: 3, e_t: A, p::t: 4, default: 0}; int b [3] = '{0: 1, 1+1: 2, default: 3}; endmodule
 //= casts and literals
 module m; initial x = int'(a) + 8'(b) + signed'(c) + (d + e)'(f) + 'h1F + 4'sb10x1 + 12'o17 + 1.5e-3 + 10ns + '0 + 'z + "str" + null + $; endmodule
 //= calls, methods and misc

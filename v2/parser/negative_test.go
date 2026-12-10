@@ -143,6 +143,16 @@ func TestEmptyOverridesAndNamedConnectionsAreReported(t *testing.T) {
 	)
 }
 
+// TestPatternKeyWithDimensionsIsReported: a type key is a simple type (LRM
+// A.6.7.1), so one with dimensions or a body is not one.
+func TestPatternKeyWithDimensionsIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; s_t a = '{logic [3:0]: 0}; endmodule",
+		"module m; s_t a = '{bit [1:0][3:0]: 0, default: 1}; endmodule",
+		"module m; s_t a = '{struct packed {logic x;}: 0}; endmodule",
+	)
+}
+
 func TestBadVirtualInterfaceTypesAreReported(t *testing.T) {
 	mustReport(t,
 		"package p; typedef virtual; endpackage",
