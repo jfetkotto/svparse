@@ -653,11 +653,18 @@ and svparse-only sites. A difference of policy is kept and written down, not
 - [ ] `feature/unsized-concat`: an unsized integer constant in a concatenation
       (LRM 11.4.12), outside a replication count, reported by `check` as a
       warning. blackparrot has 5 sites (`{'0, x}`); slang `unsized-concat`.
-- [ ] `bugfix/latch-constant-conditions`: `latch-inferred` per specialization,
-      with `if` and `case` conditions evaluated by `Instance.Eval`; a branch a
-      constant rules out is unreachable, not unassigned (slang's
-      `adjustConditionalState`). Removes about 111 false positives on cva6
-      (`if (CVA6Cfg.RVB)`). Needs `chore/lint-specializations`.
+- [x] `bugfix/latch-constant-conditions`: `latch-inferred` runs per
+      specialization (`eachSpecialization`); an `if` whose condition the
+      parameters make constant takes only the branch that runs, `&&`, `||` and
+      `!` are decided by a constant side (`run && CVA6Cfg.RVH`), a plain `case`
+      with a constant selector takes its matching item, and a plain `case` whose
+      constant items name every value of a selector of up to 16 bits is
+      complete (slang's `adjustConditionalState` and `CaseDecisionDag`). Blocks
+      no instance reaches are still checked, folding default parameter values.
+      cva6: 111 svparse-only sites to 8 (all in `macro_decoder` and
+      `zcmt_decoder`, under a generate branch cva6 does not take), 9 matched
+      by line; other rules' output unchanged. Left: a `casez` whose wildcard
+      items cover every value (`bp_be_int_unbox.sv:34`).
 - [ ] `feature/hierarchical-constant`: a hierarchical name in a constant
       expression is an error (LRM 11.2.1), for example in the bounds of a
       part-select (LRM 11.5.1): `v[cfg.N+3:cfg.N]`. svparse accepts it without

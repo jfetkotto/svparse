@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/elab"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -176,17 +177,152 @@ func onlyPossible(f flow) flow {
 // a vector bit by bit is not reported. A "for" body is assumed to run; "while"
 // and "forever" bodies are not; a case with no default assigns on every path
 // only if it is unique or priority.
-func assignedBy(s ast.Stmt) flow {
+func assignedBy(s ast.Stmt) flow { return folder{}.assigned(s) }
+
+// folder evaluates conditions for assigned: with an Instance, a condition that
+// the instance's parameters make constant decides which branch runs, so a
+// branch that cannot run assigns nothing and does not make the others partial
+// (slang's flow analysis does the same). Without one, every branch may run.
+type folder struct {
+	inst  *sema.Instance
+	scope *sema.Scope
+}
+
+// value evaluates e as a constant of the instance, or fails.
+func (f folder) value(e ast.Expr) (sema.Const, bool) {
+	if f.inst == nil || e == nil {
+		return sema.Const{}, false
+	}
+	be, ds := f.inst.Query(f.scope, e)
+	if len(ds) != 0 {
+		return sema.Const{}, false
+	}
+	c, ds := f.inst.EvalBound(be)
+	if len(ds) != 0 || c.Kind != sema.ConstInt || !c.Int.IsKnown() {
+		return sema.Const{}, false
+	}
+	return c, true
+}
+
+// truth is the value of an if condition (LRM 12.4): known, and true when any
+// bit is 1. A logical operator is known when one side decides it whatever the
+// other is (LRM 11.4.7): "run && CVA6Cfg.RVH" is false when RVH is 0, as slang's
+// flow analysis takes it.
+func (f folder) truth(e ast.Expr) (value, known bool) {
+	switch e := e.(type) {
+	case *ast.Paren:
+		return f.truth(e.X)
+	case *ast.Unary:
+		if e.Op == "!" {
+			v, known := f.truth(e.X)
+			return !v, known
+		}
+	case *ast.Binary:
+		if e.Op == "&&" || e.Op == "||" {
+			decides := e.Op == "||" // the value of a side that decides the result
+			x, xk := f.truth(e.X)
+			y, yk := f.truth(e.Y)
+			switch {
+			case xk && x == decides, yk && y == decides:
+				return decides, true
+			case xk && yk:
+				return !decides, true
+			}
+			return false, false
+		}
+	}
+	c, ok := f.value(e)
+	if !ok {
+		return false, false
+	}
+	return c.Int.OnesCount() > 0, true
+}
+
+// caseItem returns the index of the item of a plain case statement that a
+// constant selector picks (LRM 12.5: the first whose expression equals it, else
+// the default), or ok false when the selector or an item before the match is
+// not a constant that fits in 64 bits. -1 means no item and no default.
+func (f folder) caseItem(cs *ast.Case) (int, bool) {
+	if caseKeyword(cs) != "case" || cs.Inside || cs.Matches {
+		return 0, false // wildcards, ranges and patterns are not compared here
+	}
+	sel, ok := f.value(cs.Subject)
+	if !ok {
+		return 0, false
+	}
+	sv, ok := sel.Int64()
+	if !ok {
+		return 0, false
+	}
+	def := -1
+	for i := range cs.Items {
+		if cs.Items[i].Default {
+			def = i
+			continue
+		}
+		for _, e := range cs.Items[i].Exprs {
+			c, ok := f.value(e)
+			if !ok {
+				return 0, false
+			}
+			v, ok := c.Int64()
+			if !ok {
+				return 0, false
+			}
+			if v == sv {
+				return i, true
+			}
+		}
+	}
+	return def, true
+}
+
+// complete reports whether the items of a plain case statement with no default
+// name every value of its selector (LRM 12.5): "case (sel)" over a 2-bit sel
+// with items 0 to 3 assigns on every path. Only selectors of up to 16 bits
+// whose items are all constants without x or z are counted.
+func (f folder) complete(cs *ast.Case) bool {
+	if f.inst == nil || caseKeyword(cs) != "case" || cs.Inside || cs.Matches {
+		return false
+	}
+	be, ds := f.inst.Query(f.scope, cs.Subject)
+	if len(ds) != 0 {
+		return false
+	}
+	w, ok := sema.Bits(be.Type())
+	if !ok || w <= 0 || w > 16 {
+		return false
+	}
+	seen := map[int64]bool{}
+	for i := range cs.Items {
+		for _, e := range cs.Items[i].Exprs {
+			c, ok := f.value(e)
+			if !ok {
+				return false
+			}
+			v, ok := c.Int64()
+			if !ok {
+				return false
+			}
+			if v >= 0 && v < 1<<w {
+				seen[v] = true
+			}
+		}
+	}
+	return len(seen) == 1<<w
+}
+
+func (f folder) assigned(s ast.Stmt) flow {
 	out := newFlow()
 	switch s := s.(type) {
 	case *ast.Block:
 		for _, st := range s.Stmts {
-			out.seq(assignedBy(st))
+			out.seq(f.assigned(st))
 		}
 	case *ast.Labeled:
-		return assignedBy(s.Body)
+		return f.assigned(s.Body)
 	case *ast.TimedStmt:
-		return assignedBy(s.Body)
+		return f.assigned(s.Body)
 	case *ast.Assign:
 		for _, root := range lvalueRoots(s.LHS) {
 			out.definite[root] = true
@@ -198,57 +334,113 @@ func assignedBy(s ast.Stmt) flow {
 			out.addPossible(root, s.Pos())
 		}
 	case *ast.If:
-		then := assignedBy(s.Then)
+		if v, known := f.truth(s.Cond); known {
+			switch {
+			case v:
+				return f.assigned(s.Then)
+			case s.Else != nil:
+				return f.assigned(s.Else)
+			}
+			return out
+		}
+		then := f.assigned(s.Then)
 		els := newFlow()
 		if s.Else != nil {
-			els = assignedBy(s.Else)
+			els = f.assigned(s.Else)
 		}
 		return branch([]flow{then, els})
 	case *ast.Case:
+		if i, ok := f.caseItem(s); ok {
+			if i < 0 {
+				return out
+			}
+			return f.assigned(s.Items[i].Body)
+		}
 		var alts []flow
 		hasDefault := false
 		for i := range s.Items {
 			if s.Items[i].Default {
 				hasDefault = true
 			}
-			alts = append(alts, assignedBy(s.Items[i].Body))
+			alts = append(alts, f.assigned(s.Items[i].Body))
 		}
-		if !hasDefault && s.Qualifier == "" {
+		if !hasDefault && s.Qualifier == "" && !f.complete(s) {
 			alts = append(alts, newFlow()) // the values no item matches
 		}
 		return branch(alts)
 	case *ast.For:
-		return assignedBy(s.Body)
+		return f.assigned(s.Body)
 	case *ast.Foreach:
-		return assignedBy(s.Body)
+		return f.assigned(s.Body)
 	case *ast.Repeat:
-		return assignedBy(s.Body)
+		return f.assigned(s.Body)
 	case *ast.DoWhile:
-		return assignedBy(s.Body)
+		return f.assigned(s.Body)
 	case *ast.While:
-		return onlyPossible(assignedBy(s.Body))
+		return onlyPossible(f.assigned(s.Body))
 	case *ast.Forever:
-		return onlyPossible(assignedBy(s.Body))
+		return onlyPossible(f.assigned(s.Body))
 	}
 	return out
 }
 
+// checkLatches reports the signals a combinational block leaves unassigned on
+// some path (LRM 9.2.2.2.1, 9.2.2.4). A block of the elaborated design is
+// analysed once per specialization, with conditions its parameters make
+// constant folded (cva6 assigns under "if (CVA6Cfg.RVB)"), and a signal is
+// reported if any specialization leaves it partial. A block no instance reached
+// (a module never instantiated, a generate branch not taken) is still checked,
+// with the default parameter values, since svparse lints every definition.
 func checkLatches(c *Context) {
-	eachProcess(c, func(p *process) {
+	type finding struct {
+		at   ast.Position
+		name string
+	}
+	seen := map[finding]bool{}
+	latches := func(p *process, f folder) {
 		if p.kind != procCombinational {
 			return
 		}
 		locals := localNames(p.body)
-		f := assignedBy(p.body)
+		fl := f.assigned(p.body)
 		var names []string
-		for name := range f.possible {
-			if !f.definite[name] && !locals[name] {
+		for name := range fl.possible {
+			if !fl.definite[name] && !locals[name] {
 				names = append(names, name)
 			}
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			c.Report(f.possible[name], "%q is not assigned on every path of this combinational block; a latch is inferred", name)
+			at := fl.possible[name]
+			if seen[finding{at, name}] {
+				continue
+			}
+			seen[finding{at, name}] = true
+			c.Report(at, "%q is not assigned on every path of this combinational block; a latch is inferred", name)
+		}
+	}
+	elaborated := map[*ast.Always]bool{}
+	c.eachSpecialization(func(_ *elab.Node, nodes []specNode) {
+		for _, n := range nodes {
+			for _, d := range n.body {
+				ast.Inspect(d, func(x ast.Node) bool {
+					switch x := x.(type) {
+					case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
+						return false // elaborated as nodes of their own
+					case *ast.Always:
+						elaborated[x] = true
+						latches(classify(x, n.node.Scope), folder{n.inst, n.node.Scope})
+						return false
+					}
+					return true
+				})
+			}
+		}
+	})
+	defaults := c.Model.NewInstance(nil)
+	eachProcess(c, func(p *process) {
+		if !elaborated[p.node] {
+			latches(p, folder{defaults, p.scope})
 		}
 	})
 }

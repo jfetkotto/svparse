@@ -26,3 +26,20 @@ module top (input en, input [1:0] s, input [3:0] a, b, output logic [3:0] q, y, 
   end
   always_latch if (en) q = a;
 endmodule
+
+// EN is 0, so these assignments never run and nothing is left partial; the
+// case names every value of a 2-bit selector.
+module folded #(parameter bit EN = 1'b0) (input logic a, run, input logic [1:0] sel, output logic x, y, w);
+  always_comb begin
+    if (EN) x = a;
+    if (run && EN) y = a;
+  end
+  always_comb begin
+    case (sel)
+      2'd0: w = a;
+      2'd1: w = run;
+      2'd2: w = 1'b0;
+      2'd3: w = 1'b1;
+    endcase
+  end
+endmodule
