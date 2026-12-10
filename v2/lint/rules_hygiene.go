@@ -134,55 +134,44 @@ var signSensitiveOps = map[string]bool{
 }
 
 func checkSignMixing(c *Context) {
-	seen := map[ast.Position]bool{}
-	for _, f := range c.Files() {
-		us, _ := c.Model.UnitScope(f.Path)
-		ast.Walk(&signWalker{c: c, scope: us, seen: seen}, f)
-	}
-}
-
-type signWalker struct {
-	c     *Context
-	scope *sema.Scope
-	seen  map[ast.Position]bool
-}
-
-func (w *signWalker) Visit(n ast.Node) ast.Visitor {
-	if n == nil || w.c.Cancelled() {
-		return nil
-	}
-	if b, ok := n.(*ast.Binary); ok && signSensitiveOps[b.Op] && w.scope != nil && !w.seen[b.Pos()] {
-		w.check(b)
-	}
-	if s, ok := w.c.Model.ScopeOf(n); ok {
-		return &signWalker{c: w.c, scope: s, seen: w.seen}
-	}
-	return w
-}
-
-func (w *signWalker) check(b *ast.Binary) {
-	be, _ := w.c.Model.Query(w.scope, b)
-	bb, ok := be.(*sema.BBinary)
-	if !ok {
-		return
-	}
-	xt, yt := bb.X.Type(), bb.Y.Type()
-	if !sema.IsIntegral(xt) || !sema.IsIntegral(yt) || sema.IsSigned(xt) == sema.IsSigned(yt) {
-		return
-	}
-	// Constants are written to fit and a single bit is a flag, not a number.
-	for _, side := range []sema.BoundExpr{bb.X, bb.Y} {
-		if isLiteralLike(side) {
-			return
+	eachOperands(c, signSensitiveOps, func(w *operandWalker, op string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
+		if !signMixed(x, y, xt, yt) {
+			return false
 		}
-		if w, _ := sema.Bits(side.Type()); w == 1 {
-			return
+		signed, unsigned := xt, yt
+		if sema.IsSigned(yt) {
+			signed, unsigned = yt, xt
+		}
+		w.c.Report(at, "operator %s mixes signed %s with unsigned %s: the signed operand is read as unsigned", op, signed, unsigned)
+		return true
+	})
+}
+
+// signMixed reports whether an operator's operands, of their own types xt
+// and yt (before the operator converts them, LRM 11.8.1), are a signed and an
+// unsigned vector that both vary and whose values the other sign would
+// change. Constants are written to fit and a single
+// bit is a flag, not a number, so neither counts; arith-op-mismatch and
+// bitwise-op-mismatch report those at hint severity.
+func signMixed(x, y sema.BoundExpr, xt, yt sema.Type) bool {
+	if !sema.IsIntegral(xt) || !sema.IsIntegral(yt) || sema.IsSigned(xt) == sema.IsSigned(yt) || genvarName(x) || genvarName(y) {
+		return false
+	}
+	// A side whose value is the same read either way, such as "c ? 2 : 4",
+	// is not misread.
+	if xs, ys := effectiveSign(x), effectiveSign(y); xs == signEither || ys == signEither || xs == ys {
+		return false
+	}
+	for _, side := range []struct {
+		e sema.BoundExpr
+		t sema.Type
+	}{{x, xt}, {y, yt}} {
+		if isLiteralLike(side.e) {
+			return false
+		}
+		if n, _ := sema.Bits(side.t); n == 1 {
+			return false
 		}
 	}
-	w.seen[b.Pos()] = true
-	signed, unsigned := xt, yt
-	if sema.IsSigned(yt) {
-		signed, unsigned = yt, xt
-	}
-	w.c.Report(b.Pos(), "operator %s mixes signed %s with unsigned %s: the signed operand is read as unsigned", b.Op, signed, unsigned)
+	return true
 }

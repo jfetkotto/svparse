@@ -45,6 +45,17 @@ func walkElaborated(c *Context, proto operandWalker) {
 		for _, n := range nodes {
 			w := proto
 			w.c, w.inst, w.scope, w.seen, w.visited, w.dflt = c, n.inst, n.node.Scope, seen, visited, &dflt
+			for _, p := range n.node.Params {
+				if p.Overridden {
+					if w.overridden == nil {
+						w.overridden = map[*sema.Symbol]bool{}
+					}
+					w.overridden[p.Sym] = true
+				}
+			}
+			for _, d := range n.params {
+				ast.Walk(&w, d)
+			}
 			for _, d := range n.body {
 				ast.Walk(&w, d)
 			}
@@ -73,6 +84,9 @@ type operandWalker struct {
 	covered map[*ast.Binary]bool
 	// onNode, if set, is called on each node.
 	onNode func(w *operandWalker, n ast.Node)
+	// overridden are the parameters the instance gives values to: their
+	// defaults are not elaborated, so not checked (LRM 23.10).
+	overridden map[*sema.Symbol]bool
 }
 
 // first reports whether n is to be checked now: not yet reported, and, when
@@ -95,6 +109,12 @@ func (w *operandWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Container:
 		if w.rest && w.c.Design != nil {
 			return nil // what no instance reaches is not elaborated
+		}
+	case *ast.Parameter:
+		if w.overridden != nil && w.scope != nil {
+			if sym, ok := w.scope.Own(x.Name); ok && w.overridden[sym] {
+				return nil
+			}
 		}
 	case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 		if !w.rest {

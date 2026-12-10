@@ -39,13 +39,16 @@ var (
 //   - Vectors of the same width, or where each side's value fits in the
 //     other's type, are fine; a constant side fits any width. "count + 1"
 //     and "a & 8'hF0" with a 4-bit a are not reported.
-//   - Operands of different signedness are sign-mixing's.
+//   - Operands of different signedness count, as in slang, unless one of
+//     them can be read either way; where both vary, sign-mixing reports
+//     them instead, as a warning.
 //   - Any other numeric types that do not match, such as an enum and a
 //     vector or a packed struct and a vector, are reported, unless one is
 //     real and the other an integer constant.
 func opMismatch(kind string) operandCheck {
 	return func(w *operandWalker, op string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
-		if !w.mismatch(x, y, xt, yt, false) {
+		// A genvar is a constant of the loop, whatever its type (slang).
+		if genvarName(x) || genvarName(y) || signMixed(x, y, xt, yt) || !w.mismatch(x, y, xt, yt, true) {
 			return false
 		}
 		w.c.Report(at, "%s operator %s on operands of different types, %s and %s", kind, op, xt, yt)

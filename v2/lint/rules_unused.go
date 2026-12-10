@@ -52,7 +52,8 @@ var deliberatelyUnused = regexp.MustCompile(`(?i)^(_|unused|dummy)`)
 // the generate blocks inside it, in definition order. Interfaces are skipped:
 // their signals are used through modports and virtual interfaces, which the
 // usage analysis does not follow. So are packages and classes, whose members
-// are used from elsewhere.
+// are used from elsewhere, and, as slang does, a module instantiated only where
+// the design never elaborates (see buildElaboratedUsage).
 func eachSignalScope(c *Context, f func(s *sema.Scope)) {
 	var visit func(s *sema.Scope, depth int)
 	visit = func(s *sema.Scope, depth int) {
@@ -66,11 +67,12 @@ func eachSignalScope(c *Context, f func(s *sema.Scope)) {
 			}
 		}
 	}
+	checked := c.checkedDefinitions()
 	for _, def := range c.Comp.Definitions() {
 		if def.Kind != sema.DefModule && def.Kind != sema.DefProgram {
 			continue
 		}
-		if def.Decl != nil && !c.InScope(def.Decl.Pos().File) {
+		if def.Decl != nil && !c.InScope(def.Decl.Pos().File) || checked != nil && !checked[def.Name] {
 			continue
 		}
 		if s, ok := c.Model.DefinitionScope(def); ok && s.Def == def {

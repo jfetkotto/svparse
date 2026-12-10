@@ -9,4 +9,5 @@ module top (input logic [7:0] a, input logic [3:0] n, input logic b, input state
   assign o = a * {n, n, b};            // want
   assign o = a + (n < 3);              // want
   assign o = a + (n << 1'b1);          // want: the shift is as wide as n
+  localparam int W = 4; assign o = a + W;  // want: W is an int, not 8 bits
 endmodule
