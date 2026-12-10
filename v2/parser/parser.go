@@ -23,6 +23,7 @@ package parser
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
@@ -39,6 +40,9 @@ type Error struct {
 }
 
 type parser struct {
+	// expansions holds the Expansion made for each macro use, by the token
+	// of its name (see expansionOf).
+	expansions map[*preprocessor.Token]*ast.Expansion
 	// closing is the name that the body about to be parsed may repeat after
 	// its closing keyword.
 	closing string
@@ -108,7 +112,7 @@ type parser struct {
 // toks.
 func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
 	toks, unclosed := closeUnbalanced(toks)
-	p := &parser{toks: toks, errs: unclosed}
+	p := &parser{toks: toks, errs: unclosed, expansions: map[*preprocessor.Token]*ast.Expansion{}}
 	f := &ast.File{Path: path}
 	f.Decls, _, _ = p.parseBody("")
 	ownTypes(f)
@@ -229,13 +233,51 @@ func (p *parser) errorf(tok preprocessor.Token, format string, args ...any) {
 // on Position/End fails for those, and an LSP documentSymbol whose
 // range.end precedes its range.start is protocol-invalid. Declarations
 // that do span a body simply overwrite what this sets.
-func namePosition(nameTok preprocessor.Token) ast.Position {
+func (p *parser) namePosition(nameTok preprocessor.Token) ast.Position {
 	endLine, endCharacter := endOfName(nameTok)
 	return ast.Position{
 		File: nameTok.File, Line: nameTok.Line, Character: nameTok.Character,
 		EndLine: endLine, EndCharacter: endCharacter,
+		Expansion: p.expansionOf(nameTok),
 	}
 }
+
+// expansionOf is the macro use tok was expanded from, nil if it was not. The
+// Expansion is made once per use, so every node from one use shares it.
+func (p *parser) expansionOf(tok preprocessor.Token) *ast.Expansion {
+	var chain []*preprocessor.Token
+	for t := tok.InvokedFrom; t != nil && len(chain) < maxExpansionChain; t = t.InvokedFrom {
+		if _, ok := p.expansions[t]; ok {
+			break
+		}
+		chain = append(chain, t)
+	}
+	if p.expansions == nil && len(chain) > 0 {
+		p.expansions = map[*preprocessor.Token]*ast.Expansion{}
+	}
+	// Make the outermost first, so each inner use can point at it.
+	for i := len(chain) - 1; i >= 0; i-- {
+		use := chain[i]
+		name := strings.TrimPrefix(use.Text, "`")
+		// The use spans the tick and the name, "`NAME".
+		el, ec := use.Line, use.Character+1+token.UTF16Len(name)
+		var outer *ast.Expansion
+		if use.InvokedFrom != nil {
+			outer = p.expansions[use.InvokedFrom]
+		}
+		p.expansions[use] = &ast.Expansion{
+			Macro: name,
+			Use:   ast.Position{File: use.File, Line: use.Line, Character: use.Character, EndLine: el, EndCharacter: ec, Expansion: outer},
+		}
+	}
+	if tok.InvokedFrom == nil {
+		return nil
+	}
+	return p.expansions[tok.InvokedFrom]
+}
+
+// maxExpansionChain bounds the walk out through nested macro uses.
+const maxExpansionChain = 10000
 
 // parenGroupEnd returns the index of the ')' that closes the parenthesized
 // group the cursor is inside (the cursor is just past its '('), or, if that
@@ -284,9 +326,9 @@ func (p *parser) parenGroupLimit() int {
 // positional override or connection, a wildcard). End is clamped so it never
 // precedes Start (tokens from a macro expansion can be positioned out of order
 // relative to their invocation). toks must not be empty.
-func tokensSpan(toks []preprocessor.Token) ast.Position {
+func (p *parser) tokensSpan(toks []preprocessor.Token) ast.Position {
 	first := toks[0]
-	pos := ast.Position{File: first.File, Line: first.Line, Character: first.Character}
+	pos := ast.Position{File: first.File, Line: first.Line, Character: first.Character, Expansion: p.expansionOf(first)}
 	pos.EndLine, pos.EndCharacter = toks[len(toks)-1].End()
 	if pos.EndLine < pos.Line || (pos.EndLine == pos.Line && pos.EndCharacter < pos.Character) {
 		pos.EndLine, pos.EndCharacter = pos.Line, pos.Character

@@ -77,7 +77,7 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 	}
 	var typ ast.Type
 	if implicitType {
-		typ = ast.Type{Position: namePosition(p.peek())}
+		typ = ast.Type{Position: p.namePosition(p.peek())}
 		typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 	} else {
 		typ = p.parseDataType()
@@ -237,7 +237,7 @@ func (p *parser) parseNettype() (ast.Decl, bool) {
 		p.errorf(nameTok, "expected a data type before the net type name %q", nameTok.Text)
 	}
 	nt := &ast.Nettype{Name: nameTok.Text, Type: typ}
-	nt.Position = namePosition(nameTok)
+	nt.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindKeyword && p.peek().Text == "with" {
 		p.advance()
@@ -274,7 +274,7 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 		return nil, false
 	}
 	v := &ast.Variable{Type: typ, Name: nameTok.Text}
-	v.Position = namePosition(nameTok)
+	v.Position = p.namePosition(nameTok)
 	v.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
@@ -327,7 +327,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 
 	makeParam := func(nameTok preprocessor.Token) *ast.Parameter {
 		param := &ast.Parameter{IsLocal: isLocal, IsSpecparam: isSpec, Type: typ, Name: nameTok.Text, Forward: forward}
-		param.Position = namePosition(nameTok)
+		param.Position = p.namePosition(nameTok)
 		return param
 	}
 
@@ -428,7 +428,7 @@ func (p *parser) parseParamTypeAndName() (typ ast.Type, name preprocessor.Token,
 		}
 		if forward != "" {
 			typ = ast.Type{Name: "type"}
-			typ.Position = namePosition(p.advance())
+			typ.Position = p.namePosition(p.advance())
 			p.advance()
 			if forward == "interface class" {
 				p.advance()

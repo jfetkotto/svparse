@@ -33,7 +33,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 			kw := p.advance()
 			nameTok := p.advance()
 			td := &ast.Typedef{Name: nameTok.Text, ForwardKind: kw.Text}
-			td.Position = namePosition(nameTok)
+			td.Position = p.namePosition(nameTok)
 			p.endHeader()
 			return td, true
 		}
@@ -51,8 +51,8 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		p.advance() // the type's name
 		nameTok := p.advance()
 		td := &ast.Typedef{Name: nameTok.Text}
-		td.Position = namePosition(nameTok)
-		alias := &ast.TypeAlias{Type: ast.Type{Position: namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text, InterfaceSelect: selects}}
+		td.Position = p.namePosition(nameTok)
+		alias := &ast.TypeAlias{Type: ast.Type{Position: p.namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text, InterfaceSelect: selects}}
 		alias.Position = td.Position
 		td.Underlying = alias
 		p.endHeader()
@@ -68,7 +68,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		return nil, false
 	}
 	td := &ast.Typedef{Name: nameTok.Text}
-	td.Position = namePosition(nameTok)
+	td.Position = p.namePosition(nameTok)
 	if typ.Name != "" {
 		alias := &ast.TypeAlias{Type: typ}
 		alias.Position = td.Position
@@ -95,7 +95,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 		return nil, false
 	}
 
-	pos := namePosition(nameTok)
+	pos := p.namePosition(nameTok)
 	switch d := t.Inline.(type) {
 	case *ast.Struct:
 		d.Position = pos
@@ -139,7 +139,7 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 	start := p.pos
 	kw := p.advance()
 	t := ast.Type{Name: kw.Text}
-	t.Position = namePosition(kw)
+	t.Position = p.namePosition(kw)
 
 	switch kw.Text {
 	case "struct":
@@ -312,7 +312,7 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 		return ast.EnumMember{}, false
 	}
 	m := ast.EnumMember{Name: nameTok.Text}
-	m.Position = namePosition(nameTok)
+	m.Position = p.namePosition(nameTok)
 	if sub.peek().Kind == token.KindLBrack {
 		at := sub.peek()
 		ds := sub.parseDims()

@@ -30,7 +30,7 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 	if extends {
 		n.Extends = nameTok.Text // "covergroup extends cg;" redefines cg (LRM 19.5.1)
 	}
-	n.Position = namePosition(nameTok)
+	n.Position = p.namePosition(nameTok)
 
 	hdr := p.covergroupHeader()
 	bodyStart := p.pos
@@ -152,9 +152,9 @@ scan:
 			p.suppressed = append(p.suppressed, ts.allErrors()...)
 		}
 	}
-	pos := namePosition(p.toks[idx])
+	pos := p.namePosition(p.toks[idx])
 	if label.Text != "" {
-		pos = namePosition(label)
+		pos = p.namePosition(label)
 	}
 	p.pos = idx
 	if p.toks[idx].Text == "cross" {
@@ -168,7 +168,7 @@ func (p *parser) parseCoverOption() ast.Decl {
 	kw := p.advance()
 	p.advance() // '.'
 	n := &ast.CoverOption{Type: kw.Text == "type_option"}
-	n.Position = namePosition(kw)
+	n.Position = p.namePosition(kw)
 	if name, ok := p.expectIdent(); ok {
 		n.Name = name.Text
 	}
@@ -296,11 +296,11 @@ func (p *parser) parseBinHead() *ast.CoverBin {
 	}
 	kw := p.advance()
 	b.Keyword = kw.Text
-	b.Position = namePosition(kw)
+	b.Position = p.namePosition(kw)
 	if tok := p.peek(); tok.Kind == token.KindIdent {
 		p.advance()
 		b.Name = tok.Text
-		b.Position = namePosition(tok)
+		b.Position = p.namePosition(tok)
 	}
 	if p.peek().Kind == token.KindLBrack {
 		p.advance()
@@ -386,7 +386,7 @@ func (p *parser) parseTransSet() ast.TransSet {
 func (p *parser) parseTransStep(toks []preprocessor.Token) ast.TransStep {
 	step := ast.TransStep{}
 	if len(toks) > 0 {
-		step.Position = tokensSpan(toks)
+		step.Position = p.tokensSpan(toks)
 	}
 	sub := p.newSubParser(toks)
 	sub.inProp++ // so "1 [*3]" is a repetition, not an index

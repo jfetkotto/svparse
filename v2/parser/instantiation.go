@@ -76,7 +76,7 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	// always has "name [dims] (", a type declarator never does.
 	if firstGroupLooksLikeInstance(groups[0]) {
 		inst := &ast.Instantiation{ModuleType: typ.Name, ParamOverrides: paramOverrides, Strength: strength, Delay: delay}
-		inst.Position = namePosition(typeNameTok)
+		inst.Position = p.namePosition(typeNameTok)
 		for _, g := range groups {
 			if instance, ok := p.parseInstanceGroup(g); ok {
 				inst.Instances = append(inst.Instances, instance)
@@ -160,7 +160,7 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 			p.errorf(p.toks[p.pos-1], "empty entry in the parameter overrides")
 		}
 		p.namedEntry(g)
-		overrides = append(overrides, parseParamOverrideGroup(g))
+		overrides = append(overrides, p.parseParamOverrideGroup(g))
 	}
 	return overrides
 }
@@ -171,19 +171,19 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 // override, not the preceding "." -- a consumer needs the name's own
 // position to match a query or compute a correct rename edit range (see
 // parsePortConnectionGroup, which follows the identical convention).
-func parseParamOverrideGroup(group []preprocessor.Token) ast.ParamOverride {
+func (p *parser) parseParamOverrideGroup(group []preprocessor.Token) ast.ParamOverride {
 	if len(group) == 0 {
 		return ast.ParamOverride{}
 	}
 	if len(group) >= 2 && group[0].Kind == token.KindDot && group[1].Kind == token.KindIdent {
 		name := group[1].Text
-		namePos := namePosition(group[1])
+		namePos := p.namePosition(group[1])
 		if len(group) >= 4 && group[2].Kind == token.KindLParen && group[len(group)-1].Kind == token.KindRParen {
 			return ast.ParamOverride{Position: namePos, Name: name, Value: group[3 : len(group)-1]}
 		}
 		return ast.ParamOverride{Position: namePos, Name: name}
 	}
-	return ast.ParamOverride{Position: tokensSpan(group), Value: group}
+	return ast.ParamOverride{Position: p.tokensSpan(group), Value: group}
 }
 
 // parseInstanceGroup parses one already-comma-isolated instance:
@@ -201,7 +201,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 			return ast.Instance{}, false
 		}
 	}
-	inst := ast.Instance{Position: namePosition(nameTok)}
+	inst := ast.Instance{Position: p.namePosition(nameTok)}
 	if !unnamed {
 		inst.Name = nameTok.Text
 	}
@@ -222,7 +222,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 		inst.Connections = make([]ast.PortConnection, 0, len(connGroups))
 		for _, cg := range connGroups {
 			p.namedEntry(cg)
-			inst.Connections = append(inst.Connections, parsePortConnectionGroup(cg))
+			inst.Connections = append(inst.Connections, p.parsePortConnectionGroup(cg))
 		}
 		// A position may be left empty, but a list of names has no gaps.
 		named := slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool {
@@ -249,16 +249,16 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 // for a named connection, not the preceding "." -- a consumer needs the
 // name's own position to match a query or compute a correct rename edit
 // range.
-func parsePortConnectionGroup(group []preprocessor.Token) ast.PortConnection {
+func (p *parser) parsePortConnectionGroup(group []preprocessor.Token) ast.PortConnection {
 	if len(group) == 0 {
 		return ast.PortConnection{}
 	}
 	if group[0].Kind == token.KindDotStar {
-		return ast.PortConnection{Position: tokensSpan(group[:1]), Wildcard: true}
+		return ast.PortConnection{Position: p.tokensSpan(group[:1]), Wildcard: true}
 	}
 	if group[0].Kind == token.KindDot && len(group) >= 2 && group[1].Kind == token.KindIdent {
 		name := group[1].Text
-		namePos := namePosition(group[1])
+		namePos := p.namePosition(group[1])
 		if len(group) >= 4 && group[2].Kind == token.KindLParen && group[len(group)-1].Kind == token.KindRParen {
 			return ast.PortConnection{Position: namePos, Name: name, Expr: group[3 : len(group)-1]}
 		}
@@ -269,7 +269,7 @@ func parsePortConnectionGroup(group []preprocessor.Token) ast.PortConnection {
 		}
 		return ast.PortConnection{Position: namePos, Name: name, Implicit: true}
 	}
-	return ast.PortConnection{Position: tokensSpan(group), Expr: group}
+	return ast.PortConnection{Position: p.tokensSpan(group), Expr: group}
 }
 
 // namedEntry reports what stands between the name of ".name(...)" and its

@@ -37,7 +37,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		return nil, false
 	}
 	cls := &ast.Class{Final: final, Virtual: virtual, IsInterfaceClass: isInterfaceClass, Name: nameTok.Text}
-	cls.Position = namePosition(nameTok)
+	cls.Position = p.namePosition(nameTok)
 
 	cls.Params = p.parseParamPortList()
 
@@ -116,7 +116,7 @@ func (p *parser) parseClassTypeRef() (ast.Type, bool) {
 		return ast.Type{}, false
 	}
 	t := ast.Type{Name: nameTok.Text}
-	t.Position = namePosition(nameTok)
+	t.Position = p.namePosition(nameTok)
 	for p.peek().Kind == token.KindColonColon {
 		p.advance()
 		next, ok := p.expectIdent()
@@ -128,7 +128,7 @@ func (p *parser) parseClassTypeRef() (ast.Type, bool) {
 		}
 		t.PackageQualifier += t.Name
 		t.Name = next.Text
-		t.Position = namePosition(next)
+		t.Position = p.namePosition(next)
 	}
 	if p.peek().Kind == token.KindHash && p.peekAt(1).Kind == token.KindLParen {
 		t.ParamOverrides = p.parseParamOverrideList()
@@ -158,7 +158,7 @@ func (p *parser) parseConstraint() (ast.Decl, bool) {
 	}
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	c := &ast.Constraint{Scope: scope, Name: nameTok.Text, Override: override, Final: final}
-	c.Position = namePosition(nameTok)
+	c.Position = p.namePosition(nameTok)
 
 	if scope == "" && p.peek().Kind == token.KindSemi {
 		// "constraint name;" is an implicit external constraint: the same
@@ -200,7 +200,7 @@ func (p *parser) parseConstraintPrototype() (ast.Decl, bool) {
 		return nil, false
 	}
 	c := &ast.Constraint{Name: nameTok.Text, Prototype: true, Override: override, Final: final}
-	c.Position = namePosition(nameTok)
+	c.Position = p.namePosition(nameTok)
 	c.EndLine, c.EndCharacter = endOfName(nameTok)
 
 	if p.peek().Kind == token.KindSemi {

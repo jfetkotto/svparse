@@ -63,9 +63,9 @@ func (p *parser) parseGateInstance() (ast.GateInstance, bool) {
 		inst.UnpackedDims = p.parseDims()
 	}
 	open := p.peek()
-	inst.Position = namePosition(tok)
+	inst.Position = p.namePosition(tok)
 	if inst.Name == "" {
-		inst.Position = namePosition(open)
+		inst.Position = p.namePosition(open)
 	}
 	if open.Kind != token.KindLParen {
 		p.errorf(open, "expected '(' to start the gate terminals, found %s", describeTok(open))
@@ -93,7 +93,7 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 		return nil, false
 	}
 	u := &ast.UDP{Name: nameTok.Text}
-	u.Position = namePosition(nameTok)
+	u.Position = p.namePosition(nameTok)
 	if p.peek().Kind != token.KindLParen {
 		p.errorf(p.peek(), "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
 	}
@@ -228,7 +228,7 @@ func (p *parser) udpRow(toks []preprocessor.Token) (ast.UDPRow, bool) {
 	if len(toks) == 0 {
 		return row, false
 	}
-	row.Position = tokensSpan(toks)
+	row.Position = p.tokensSpan(toks)
 	var fields []string
 	var cur strings.Builder
 	for _, t := range toks {

@@ -348,7 +348,7 @@ func (p *parser) parsePropertyDecl() (ast.Decl, bool) {
 		return nil, false
 	}
 	n := &ast.PropertyDecl{Name: name.Text, Ports: ports, Decls: decls, Body: body}
-	n.Position = namePosition(name)
+	n.Position = p.namePosition(name)
 	n.EndLine, n.EndCharacter = end.Line, end.Character
 	return n, true
 }
@@ -359,7 +359,7 @@ func (p *parser) parseSequenceDecl() (ast.Decl, bool) {
 		return nil, false
 	}
 	n := &ast.SequenceDecl{Name: name.Text, Ports: ports, Decls: decls, Body: body}
-	n.Position = namePosition(name)
+	n.Position = p.namePosition(name)
 	n.EndLine, n.EndCharacter = end.Line, end.Character
 	return n, true
 }

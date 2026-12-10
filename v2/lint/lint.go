@@ -36,6 +36,11 @@ type Rule struct {
 	Severity diag.Severity
 	// Check inspects the design and reports through c.
 	Check func(c *Context)
+	// GroupExpansions makes the findings that one macro use produced into one,
+	// the first, which counts the others. A macro that declares a bundle of
+	// parameters or signals for every module to pick from would otherwise
+	// give a finding at each use for every one a module leaves alone.
+	GroupExpansions bool
 }
 
 var (
@@ -116,6 +121,16 @@ type Context struct {
 	rule  *Rule
 	out   *[]diag.Diagnostic
 	sh    *shared
+	// groups gathers, for a rule with GroupExpansions, the findings of each
+	// macro use.
+	groups map[ast.Position]*expansionGroup
+}
+
+// expansionGroup is the findings of one rule at one macro use.
+type expansionGroup struct {
+	first    int // index in out
+	macro    string
+	messages map[string]bool
 }
 
 // shared holds analyses several rules need, computed once per run.
@@ -193,17 +208,62 @@ func (c *Context) Report(at ast.Position, format string, args ...any) {
 }
 
 // ReportRelated records a finding with other places that explain it.
+//
+// A finding in the body of a macro is reported where the macro was used,
+// following nested uses out to the source as written, with the place in each
+// body as related information: as slang does, so that each use is told apart
+// and the finding is where the code that has it was written (LRM 22.5.1).
 func (c *Context) ReportRelated(at ast.Position, related []diag.Related, format string, args ...any) {
+	var macro string
+	if at.Expansion != nil {
+		macro = at.Expansion.Macro
+		related = append(expandedFrom(at), related...)
+		at = at.Outermost()
+	}
 	if !c.InScope(at.File) {
 		return
+	}
+	message := fmt.Sprintf(format, args...)
+	if macro != "" && c.rule.GroupExpansions {
+		if g := c.groups[at]; g != nil {
+			g.messages[message] = true
+			return
+		}
+		if c.groups == nil {
+			c.groups = map[ast.Position]*expansionGroup{}
+		}
+		c.groups[at] = &expansionGroup{first: len(*c.out), macro: macro, messages: map[string]bool{message: true}}
 	}
 	*c.out = append(*c.out, diag.Diagnostic{
 		Code:     c.rule.Name,
 		Severity: c.rule.Severity,
 		Range:    at,
-		Message:  fmt.Sprintf(format, args...),
+		Message:  message,
 		Related:  related,
 	})
+}
+
+// closeGroups counts in each grouped finding the others of its macro use.
+func (c *Context) closeGroups() {
+	for _, g := range c.groups {
+		if n := len(g.messages) - 1; n > 0 {
+			d := &(*c.out)[g.first]
+			d.Message += fmt.Sprintf(" (and %d more from this use of `%s)", n, g.macro)
+		}
+	}
+}
+
+// expandedFrom is, for a position in a macro body, the place in each body
+// from the innermost out, each naming the macro it is in.
+func expandedFrom(at ast.Position) []diag.Related {
+	var out []diag.Related
+	for n := 0; at.Expansion != nil && n < 64; n++ {
+		e := at.Expansion
+		at.Expansion = nil
+		out = append(out, diag.Related{Range: at, Message: "expanded from macro `" + e.Macro})
+		at = e.Use
+	}
+	return out
 }
 
 // Run applies the enabled rules to the design and returns their findings,
@@ -232,6 +292,7 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 		var found []diag.Diagnostic
 		c := &Context{Comp: in.Comp, Model: model, Design: in.Design, ctx: ctx, scope: in.Files, rule: &r, out: &found, sh: sh}
 		runRule(&r, c, &found)
+		c.closeGroups()
 		for _, d := range found {
 			if ignore(d.Range.File) || sup.Suppressed(d.Code, d.Range.File, d.Range.Line) {
 				continue

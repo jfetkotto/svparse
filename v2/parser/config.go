@@ -15,7 +15,7 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 		return nil, false
 	}
 	n := &ast.Config{Name: nameTok.Text}
-	n.Position = namePosition(nameTok)
+	n.Position = p.namePosition(nameTok)
 	p.expectHeaderSemi()
 
 	designs, rules := 0, 0

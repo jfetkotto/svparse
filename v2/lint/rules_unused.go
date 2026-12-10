@@ -10,16 +10,18 @@ import (
 
 func init() {
 	Register(Rule{
-		Name:     "unused-signal",
-		Doc:      "a net or variable is never read, or is assigned but never read",
-		Severity: diag.Warning,
-		Check:    func(c *Context) { checkSignals(c, false) },
+		Name:            "unused-signal",
+		Doc:             "a net or variable is never read, or is assigned but never read",
+		Severity:        diag.Warning,
+		Check:           func(c *Context) { checkSignals(c, false) },
+		GroupExpansions: true,
 	})
 	Register(Rule{
-		Name:     "undriven-signal",
-		Doc:      "a net or variable is read but nothing ever drives it, so it stays x or z",
-		Severity: diag.Warning,
-		Check:    func(c *Context) { checkSignals(c, true) },
+		Name:            "undriven-signal",
+		Doc:             "a net or variable is read but nothing ever drives it, so it stays x or z",
+		Severity:        diag.Warning,
+		Check:           func(c *Context) { checkSignals(c, true) },
+		GroupExpansions: true,
 	})
 	Register(Rule{
 		Name:     "unused-port",
@@ -34,10 +36,11 @@ func init() {
 		Check:    func(c *Context) { checkPorts(c, false) },
 	})
 	Register(Rule{
-		Name:     "unused-parameter",
-		Doc:      "a parameter or localparam is never referenced",
-		Severity: diag.Info,
-		Check:    checkParameters,
+		Name:            "unused-parameter",
+		Doc:             "a parameter or localparam is never referenced",
+		Severity:        diag.Info,
+		Check:           checkParameters,
+		GroupExpansions: true,
 	})
 }
 

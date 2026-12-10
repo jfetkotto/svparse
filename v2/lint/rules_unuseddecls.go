@@ -14,10 +14,11 @@ func init() {
 		Check:    checkUnusedDefs,
 	})
 	Register(Rule{
-		Name:     "unused-typedef",
-		Doc:      "a typedef in a module, interface, program or subroutine that nothing names (LRM 6.18)",
-		Severity: diag.Info,
-		Check:    checkUnusedTypedefs,
+		Name:            "unused-typedef",
+		Doc:             "a typedef in a module, interface, program or subroutine that nothing names (LRM 6.18)",
+		Severity:        diag.Info,
+		Check:           checkUnusedTypedefs,
+		GroupExpansions: true,
 	})
 	Register(Rule{
 		Name:     "unused-package-parameter",

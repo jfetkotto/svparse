@@ -17,11 +17,11 @@ import (
 func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, bool) {
 	kw := p.advance() // "clocking"
 	n := &ast.Clocking{Default: isDefault, Global: isGlobal}
-	n.Position = namePosition(kw)
+	n.Position = p.namePosition(kw)
 	if tok := p.peek(); tok.Kind == token.KindIdent {
 		p.advance()
 		n.Name = tok.Text
-		n.Position = namePosition(tok)
+		n.Position = p.namePosition(tok)
 	} else if !isDefault && !isGlobal {
 		p.errorf(tok, "only a default clocking block may be unnamed") // LRM 14.3
 	}
@@ -89,7 +89,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 	if len(toks) == 0 {
 		return item, false
 	}
-	item.Position = tokensSpan(toks)
+	item.Position = p.tokensSpan(toks)
 	sub := p.newSubParser(toks)
 	if t := sub.peek(); t.Kind == token.KindKeyword && t.Text == "default" {
 		item.Default = true
@@ -134,7 +134,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 			sub.errorf(at, "expected a clocking signal name")
 			continue
 		}
-		sig := ast.ClockingSignal{Name: part[0].Text, Position: namePosition(part[0])}
+		sig := ast.ClockingSignal{Name: part[0].Text, Position: p.namePosition(part[0])}
 		switch {
 		case len(part) > 2 && part[1].Kind == token.KindAssign:
 			sig.Expr = parseSpan(part[2:], false, &p.suppressed)
