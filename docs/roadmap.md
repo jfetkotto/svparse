@@ -752,6 +752,139 @@ and svparse-only sites. A difference of policy is kept and written down, not
       (`feature/macro-use-site`). Usage now also records type names and the
       imports lookups go through.
 
+## Bugs from the wider corpus
+
+Found by running `scripts/cmp.py` and `tools/try.sh` on the ten designs added
+to `~/proj/sigilsbench` (cv32e40p, ibex, scr1, cvw, SoomRV, rsd, pulp axi,
+taxi, projf, uvm-core with tvip-axi; see its README). slang 12.2 compiles all
+of them; svparse reports false errors on six. Each item is one branch with a
+reduced test (from the scratch repros noted in the item), the
+`grammar/` tree and `negative_test.go` cases a parsing change needs, and the
+before and after counts from `tools/try.sh` and `cmp.py` on the designs it
+names. Ordered by how much ordinary code each breaks.
+
+False errors (`check` rejects code slang and the LRM accept):
+
+- [ ] `bugfix/port-direction-inherit`: an ANSI port that writes a port kind
+      or data type but no direction inherits the previous port's direction
+      (LRM 23.2.2.3: "if the direction is omitted, it shall be inherited from
+      the previous port"); only its kind and type default. `inheritedPort`
+      (`sema/scope.go`) inherits only when all three are omitted, so in
+      `output R dst, logic ov` the port `ov` has no direction: a constant
+      connected to it is accepted (slang: "expression is not assignable") and
+      lint reports undriven-signal on the net it drives. Split the rule: copy
+      the direction whenever it is omitted, and kind and type only when all
+      three are. Check the non-ANSI path and interface/modport ports too.
+      rsd: about 60 svparse-only undriven-signal sites; SoomRV and taxi use
+      the same style.
+- [ ] `bugfix/net-with-data-type`: a net declared with a data type
+      (`wire logic n`, `output wire logic o`, `tri logic`, LRM 6.7.1) is a
+      net, but `isNetSymbol` (`sema/stmt.go`) and `isVariable`
+      (`lint/rules_multidriver.go`) read only the type name, so two
+      continuous assignments to it are reported as `multiple-drivers`. Read
+      the declaration's and port's `NetType` in both (and share one helper).
+      `uwire` keeps its single-driver rule (LRM 6.6.2). taxi:
+      `hip/rtl/us/taxi_gt_rx_reset.sv:145,157`. Look for other callers that
+      decide net or variable from the type name alone (procedural assignment
+      to a net, `force` targets).
+- [ ] `bugfix/instance-array-connections`: a port of an array of instances
+      connected to an expression whose type is the port's type with the
+      array's dimensions added is split across the instances, one element
+      each (LRM 23.3.3.5); the whole expression is also allowed when its
+      width equals the port's. `elab/ports.go` checks the connection against
+      a single port and reports incompatible-types, for packed and unpacked
+      arrays and the `.name` shorthand alike. SoomRV `Load.sv:71`,
+      `LoadStoreUnit.sv:640`; cvw `cache.sv:110`, `pmpchecker.sv:52`,
+      `tlbcam.sv:48`, `tlbram.sv:37` (13 sites).
+- [ ] `bugfix/out-of-block-return-variable`: in the body of a method defined
+      outside its class (`function int c::f(int n); f = n; endfunction`),
+      the function's name is its return variable (LRM 13.4.1, 8.24). The
+      argument-count check in `sema/names.go` asks `within(s, fn)` with the
+      class's prototype, which the out-of-block body is not inside. uvm-core:
+      about 60 sites (`uvm_object::compare`, `uvm_packer::unpack_field`,
+      `uvm_reg*`). Check `extern` tasks and constraints for the same lookup.
+- [ ] `feature/virtual-interface-everywhere`: a virtual interface type is a
+      data type (LRM 25.9, A.2.2.1 `data_type ::= virtual [interface]
+      interface_identifier [parameter_value_assignment] [.modport]`), so it
+      parses wherever one is: `typedef virtual IFC name;` (tvip-common,
+      tvip-axi), a task or function formal `virtual IFC #(...) name`, and a
+      parameterized `virtual IFC #(.A(1))` in a class property (pulp
+      `axi_test.sv:38`, 11 sites). Today the first gives "unknown type
+      virtual" and the second "unexpected trailing tokens", then duplicate
+      and undeclared cascades. Move the form into the shared data-type parser
+      rather than each caller.
+- [ ] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox` and
+      `std::process` (LRM 15.3, 15.4, 9.7) resolve through the `std` package
+      as the bare names already do (`builtinClasses`, `sema/resolve.go`).
+      pulp axi: `axi_test.sv:753,1879`, `tb_axi_xbar_pkg.sv:104`.
+- [ ] `bugfix/type-parameter-base-this`: `r.read(this)` with a formal of
+      class `root` fails "cannot assign item to root" when `item`'s base
+      comes through a type parameter (`class wrap #(type BASE = root) extends
+      BASE`, LRM 8.25) and `item` declares an enum typedef. With `typedef
+      int` it passes, so the class's specialization is probably resolved
+      twice or in the wrong order. tue/tvip: `uvm_object_defines.svh:1025,
+      1791` through `uvm_field_enum`.
+- [ ] `bugfix/stringize-spacing`: `` `" `` ... `` `" `` in a macro body
+      keeps the body's text as written, substituting arguments (LRM 22.5.1);
+      `macro.go` rebuilds it from tokens with spaces between them, so
+      `` `include `"dir/file`" `` looks for "dir / file". Rebuild from the
+      tokens' own leading whitespace, and trim the actual arguments' leading
+      and trailing white space (`` `inc(base, x.svh   ) ``). tue: every
+      include in `tue_pkg.sv` (sigilsbench `uvm/files-nested.f`).
+- [ ] `bugfix/trailing-comma-lists`: a trailing comma in a parameter value or
+      port connection list is a syntax error reported at the comma, and the
+      empty entry it leaves is dropped: today `too-many-parameters` counts it
+      and is reported at `:1:1` (no position), and `mixed-port-connections`
+      cascades from it. tiny-gpu. A recovery case for `recovery_test.go`.
+- [ ] `bugfix/interface-array-member`: `ifc_array.PARAM` on an unindexed
+      interface-port array is one error; drop the extra "parameter M_ID_W has
+      no value" svparse adds (taxi `taxi_axi_interconnect_rd.sv:63`).
+- [ ] `feature/sformatf-constant`: accept `$sformatf`/`$sformat`-style string
+      formatting with constant arguments in constant expressions (parameter
+      overrides, `LoggerName($sformatf("m_%0d", i))`). Not in LRM 11.2.1's
+      list of constant system functions, but slang, Questa and VCS accept it;
+      follow them and note it under "Known differences" in `v2/README.md`.
+      pulp axi `tb_axi_xbar.sv:330,366`.
+
+Missed errors (slang rejects, svparse is silent):
+
+- [ ] `feature/always-ff-exclusive`: a variable written by an `always_ff`
+      may not be written by any other process (LRM 9.2.2.4), `initial`
+      included. svparse only catches two `always_ff` writing the same whole
+      variable: add `initial` and other procedures, and elements selected by
+      a non-constant index (`mem[a]` and `mem[b]` in two `always_ff`, a true
+      dual-port RAM), as slang's `multiple-always-assigns`. rsd: 57 slang
+      errors (`pipeReg` in every stage); taxi `taxi_apb_dp_ram.sv:120,158`;
+      projf `bram_sdp.sv:34`; SoomRV `ExternalAXISim.sv:152`. Check how
+      slang treats `$readmemh` in `initial` (it counts it as a write).
+- [ ] `feature/static-init-automatic`: the initializer of a static variable
+      may not read an automatic one (LRM 6.21); a variable declared in a
+      `begin` block inside a procedural `for` is static unless declared
+      `automatic`, so `for (integer i ...) begin logic x = f[i];` is an
+      error. SoomRV: about 45 sites (`lib/RangeMaskGen.sv:23`, `ROB.sv:276`).
+- [ ] `feature/pattern-default-enum`: `default: v` in an assignment pattern
+      assigns v to each member by its own type (LRM 10.9.2), so `'x` (or any
+      integral) into an enum member needs a cast (LRM 6.19.3). SoomRV: about
+      35 sites (`AGU.sv:357`, `IFetch.sv:208`).
+- [ ] Decide: use before declaration. slang reports every forward reference
+      to a variable ("used before its declaration", about 190 SoomRV lines,
+      taxi `taxi_axi_interconnect_rd.sv:298`); svparse only where the use
+      would declare an implicit net (LRM 6.10). Find what the LRM requires
+      (6.18, 23.9) before choosing; at least a lint rule if it is not an
+      error.
+
+Lint false positives:
+
+- [ ] `bugfix/latch-casez-complete`: a `casez`/`casex` whose items cover
+      every value of the selector is complete (left over from
+      `bugfix/latch-constant-conditions`). Today a `casez` of `2'd0`..`2'd3`
+      on a 2-bit selector reports latch-inferred; the same `case` does not.
+      taxi: 31 sites (`taxi_axis_baser_tx_32.sv:326`); blackparrot
+      `bp_be_int_unbox.sv:34`.
+- [ ] `bugfix/unused-typedef-enum-members`: an enum typedef whose members are
+      used is used, as slang counts it. taxi: 50 svparse-only sites
+      (`taxi_axi_cdma.sv:88`).
+
 ## M9: sigilsv2 adoption
 
 - [x] After M1: bump svparse, no behaviour change (sigilsv2 imports the v2 module path; `chore/svparse-v2`)

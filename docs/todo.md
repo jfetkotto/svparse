@@ -66,6 +66,26 @@ slang 12.2 at v2.0.0-alpha.31:
   `case-redundant-default`, `bitwise-op-mismatch`, `shift-count-overflow` (8,
   all in `BSG_COUNTONES_SYNTH`, harmless here).
 
+### The wider corpus (ten more designs)
+
+The designs added to `~/proj/sigilsbench` in December 2026 gave the bugs in
+the roadmap's "Bugs from the wider corpus". What is left there is policy,
+kept on purpose unless decided otherwise:
+
+- svparse lints generate branches no instance takes (cvw: case-no-default and
+  latch-inferred under `else if (P.FPSIZES == 4)`, which rv64gc does not
+  take; ibex: an error for a type from a package the build leaves out, in a
+  branch the configuration does not select).
+- svparse exempts `unused_*` names (lowRISC convention); slang reports them
+  (ibex: 154 unused-signal sites).
+- slang reports unused parameters declared at `$unit` scope (scr1 includes
+  `scr1_arch_description.svh` into every file: 257 sites); svparse does not.
+  A candidate to follow, since a header of unused parameters is noise in
+  every file that includes it either way.
+- slang rejects `$get_initial_random_seed` (an extension, tvip-axi) and a
+  public override of a protected virtual method (tue `tue_test.svh:22`);
+  svparse accepts both. Check LRM 8.20 for the second.
+
 ## Speed
 
 `scripts/bench.py` times `check` against slang's defaults and `lint` against
