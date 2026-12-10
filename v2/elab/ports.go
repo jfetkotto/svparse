@@ -51,7 +51,9 @@ type PortBinding struct {
 	Omitted bool
 	// PortType and ExprType are the types on the two sides, resolved for this
 	// instance (array bounds follow its parameters). ExprType is Invalid when
-	// the expression could not be typed.
+	// the expression could not be typed. In an array of instances given an
+	// unpacked array with one element for each (LRM 23.3.3.5), ExprType is
+	// the element's type: what this instance is connected to.
 	PortType, ExprType sema.Type
 }
 
@@ -281,6 +283,10 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	if sema.IsInvalid(pt) || sema.IsInvalid(b.ExprType) {
 		return
 	}
+	sliced := false
+	if elem, ok := instanceElement(b.ExprType, place); ok && fitsPort(b.Direction, pt, elem) {
+		b.ExprType, sliced = elem, true
+	}
 	switch b.Direction {
 	case ast.DirOutput:
 		if !isLvalue(b.Expr) {
@@ -306,7 +312,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	ew, ok2 := sema.Bits(b.ExprType)
 	// An instance in an array of n takes a slice of a connection n times as wide
 	// as its port (LRM 23.3.3.5).
-	if copies > 1 && ew == pw*copies {
+	if copies > 1 && ew == pw*copies && !sliced {
 		return
 	}
 	// '0, '1, 'x and 'z fill whatever they are connected to (LRM 5.7.1), so
@@ -320,6 +326,38 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 			Message: fmt.Sprintf("port %q is %d bits but is connected to %d bits", b.Name, pw, ew),
 		})
 	}
+}
+
+// instanceElement is the element of t, an unpacked array connected to a port
+// of an instance in an array of instances, that the instance at place takes:
+// t's outer unpacked dimensions must have the instance array's sizes, one
+// element for each instance (LRM 23.3.3.5). ok is false when t is not such an
+// array or the instance is not in one.
+func instanceElement(t sema.Type, place *arrayPlace) (sema.Type, bool) {
+	if place == nil || len(place.dims) == 0 {
+		return nil, false
+	}
+	for _, ks := range place.dims {
+		a, ok := sema.Resolve(t).(*sema.UnpackedArray)
+		if !ok || a.Range.Size() != len(ks) {
+			return nil, false
+		}
+		t = a.Elem
+	}
+	return t, true
+}
+
+// fitsPort reports whether an expression of type et can be connected to a
+// port of type pt in direction dir: assigned to an input, or assigned from an
+// output. An inout or ref port needs the same type and is not split.
+func fitsPort(dir ast.Direction, pt, et sema.Type) bool {
+	switch dir {
+	case ast.DirOutput:
+		return sema.Assignment(et, pt) != sema.Incompatible
+	case ast.DirInout, ast.DirRef:
+		return false
+	}
+	return sema.Assignment(pt, et) != sema.Incompatible
 }
 
 // implicitNets records the nets implied by continuous assignments (LRM 6.10):
