@@ -826,3 +826,30 @@ func TestZeroReplicationValue(t *testing.T) {
 		t.Fatalf("got %v (width %d)", c.Int, c.Int.Width())
 	}
 }
+
+// TestVirtualInterfaceNamesAnInterface resolves "virtual name": it is a type
+// only when name is an interface (LRM 25.9). Inside a parameterized class,
+// checked when specialized, the interface is not looked for, as slang does.
+func TestVirtualInterfaceNamesAnInterface(t *testing.T) {
+	m, c := model(t, `interface ifc; logic a; endinterface
+module notif; endmodule
+package pk; class G #(type T = int); endclass endpackage
+module top; endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		name string
+		errs int
+	}{{"ifc", 0}, {"notif", 1}, {"nosuch", 1}} {
+		ty, ds := m.ResolveType(top, &ast.Type{Name: tc.name, Virtual: true})
+		if len(ds) != tc.errs || len(ds) == 1 && ds[0].Code != diag.CodeUndeclared {
+			t.Errorf("virtual %s: %v", tc.name, ds)
+		}
+		if _, vi := ty.(*VirtualInterface); vi != (tc.errs == 0) {
+			t.Errorf("virtual %s resolves to %v", tc.name, ty)
+		}
+	}
+	g := defScope(t, m, c, "pk").Lookup("G").Symbol.Child
+	if _, ds := m.ResolveType(g, &ast.Type{Name: "nosuch", Virtual: true}); len(ds) != 0 {
+		t.Errorf("in a parameterized class: %v", ds)
+	}
+}

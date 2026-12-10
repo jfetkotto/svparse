@@ -195,3 +195,21 @@
 (module m
   (variable i <genvar>)
   (variable j <genvar>))
+//= virtual interface types in a typedef, a formal, a result and a property
+(package p
+  (typedef vt1
+    (type-alias <virtual ifc>))
+  (typedef vt2
+    (type-alias <virtual ifc.mp>))
+  (typedef vt3
+    (type-alias <virtual ifc #(.W 4)>))
+  (class c
+    (variable h <virtual ifc #(.W 4)>)
+    (function new
+      (arg v1 <virtual ifc>)
+      (arg v2 <virtual ifc #(4)>)
+      (arg v3 <virtual ifc.mp>))
+    (task t
+      (arg input v4 <virtual ifc #(8)> [2]))
+    (function get <virtual ifc #(4)>
+      (return h))))

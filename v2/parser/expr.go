@@ -491,19 +491,7 @@ func (p *parser) parseTypeOperand() ast.Expr {
 // parseVirtualTypeOperand parses "virtual [interface] Name[.modport]" in
 // expression position, as in "uvm_resource_db#(virtual clk_if)::set(...)".
 func (p *parser) parseVirtualTypeOperand(start int) ast.Expr {
-	p.advance() // "virtual"
-	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "interface" {
-		p.advance()
-	}
-	t := p.parseTypeBase()
-	t.Virtual = true
-	if t.Name == "" {
-		p.errorf(p.peek(), "expected an interface name after 'virtual', found %s", describeTok(p.peek()))
-	}
-	if p.peek().Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent {
-		p.advance()
-		t.Modport = p.advance().Text
-	}
+	t := p.parseVirtualInterfaceType()
 	t.PackedDims = p.parseTypeDims()
 	return finish(p, start, &ast.TypeExpr{Type: t})
 }

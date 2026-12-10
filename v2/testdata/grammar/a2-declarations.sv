@@ -30,3 +30,5 @@ module m; property p(x, y = 1); @(posedge clk) disable iff (rst) x |-> ##[1:3] y
 module m; defparam u.P = 1, v.w.Q = 2; wire a, b, c; alias a = b = c; endmodule
 //= genvar
 module m; genvar i, j; endmodule
+//= virtual interface types in a typedef, a formal, a result and a property
+package p; typedef virtual ifc vt1; typedef virtual interface ifc.mp vt2; typedef virtual ifc #(.W(4)) vt3; class c; virtual ifc #(.W(4)) h; function new(virtual ifc v1, virtual ifc #(4) v2, virtual interface ifc.mp v3); endfunction task t(input virtual ifc #(8) v4 [2]); endtask function virtual ifc #(4) get(); return h; endfunction endclass endpackage

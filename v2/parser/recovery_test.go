@@ -199,7 +199,7 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 	for _, line := range []string{
 		"logic [", "sub #(", "sub u0 (.a(x),", "assign", "assign x =", "assign x = a +", "and #",
 		"localparam int P = (", "wire logic signed [3:", "assert property (@(posedge clk)", "let l(", "(* keep",
-		"x.",
+		"x.", "virtual ifc #( e;", "typedef virtual ifc #( t;", "typedef virtual",
 	} {
 		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {
 			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {
