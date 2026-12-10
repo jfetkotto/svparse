@@ -3,8 +3,8 @@ package ast
 import "github.com/jfetkotto/svparse/v2/preprocessor"
 
 // Statement nodes (LRM 9, 10, 12, 13, Annex A.6) and the procedural items that
-// hold them. The statement parser produces them; until it does, function and
-// task bodies and procedural blocks are skipped as raw tokens.
+// hold them. The statement parser (parser.ParseStmt) produces them, in
+// function and task bodies and in procedural blocks.
 //
 // Like an expression, a statement's Position spans its whole source text,
 // first token through the last (a simple statement includes its ';'). A
@@ -288,9 +288,11 @@ type RandCaseItem struct {
 	Body   Stmt
 }
 
-// RawStmt stands for a statement the parser recognised but does not model yet
-// (a pattern-matching "if (x matches ...)", a randsequence). Tokens is all of
-// it, so nothing is lost, and no error is reported for it.
+// RawStmt stands for a statement the parser keeps as tokens without modeling:
+// an expression statement that uses a "matches" pattern ("x = v matches tagged
+// A ? 1 : 2;"), and a randsequence that did not parse (which also reports an
+// error). Tokens is all of it, so nothing is lost; a "matches" statement
+// reports no error.
 type RawStmt struct {
 	stmtBase
 	Tokens []preprocessor.Token

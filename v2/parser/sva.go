@@ -338,9 +338,10 @@ func (p *parser) parsePropCase(start int) ast.Expr {
 // endproperty" (LRM 16.12) and parseSequenceDecl its sequence counterpart
 // (LRM 16.8); the cursor is on the keyword.
 //
-// Where the body ends is still found by skipToKeyword, so recovery matches what
-// it was when these were skipped; the tokens it consumed are then parsed by a
-// bounded sub-parser whose errors are suppressed.
+// Where the body ends is found by skipToKeyword, so recovery does not depend
+// on the property grammar; the tokens it consumed are then parsed by a
+// bounded sub-parser whose errors are kept in p.suppressed and reported by
+// Parse.
 func (p *parser) parsePropertyDecl() (ast.Decl, bool) {
 	name, ports, decls, body, end, ok := p.parseAssertionDecl("endproperty")
 	if !ok {

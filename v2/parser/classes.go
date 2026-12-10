@@ -10,8 +10,8 @@ import (
 // "virtual interface class", consuming whichever prefix is actually
 // present, then a parameter port list, an "extends" clause (each base is a
 // class reference with an optional package qualifier and parameter list, see
-// parseClassTypeRef, then an optional constructor argument list kept as a
-// raw token span -- see ast.Class.ExtendsArgs), and an "implements" clause.
+// parseClassTypeRef, then an optional constructor argument list, kept as the
+// deprecated raw span ast.Class.ExtendsArgs and parsed into ExtendsArgExprs), and an "implements" clause.
 func (p *parser) parseClass() (ast.Decl, bool) {
 	virtual := false
 	if p.peek().Text == "virtual" {
@@ -140,9 +140,9 @@ func (p *parser) parseClassTypeRef() (ast.Type, bool) {
 // { ... }, or an out-of-class-body constraint matching an extern
 // prototype ("constraint Cls::name { ... }", the constraint counterpart
 // to parseFunction/parseTask's own out-of-class method body handling --
-// see resolveQualifiedName). The body is recognized and skipped
-// (balanced braces), never parsed -- constraint-expression grammar is
-// entirely out of scope for this parser. The cursor is expected to be at
+// see resolveQualifiedName). The body's extent comes from skipBracedBlock
+// (balanced braces); the tokens between the braces are then parsed into
+// Constraint.Items by parseConstraintItems. The cursor is expected to be at
 // "constraint" itself (a name followed by ';' instead of a body is an
 // implicit prototype, LRM 18.5.1) -- any qualifier ("static", or "extern"/"pure" for
 // a prototype, see parseConstraintPrototype) is the caller's

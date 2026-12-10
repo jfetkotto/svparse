@@ -9,10 +9,10 @@ import (
 // parseCovergroup parses "covergroup name [(ports)] [event]; items endgroup"
 // (LRM 19.3), the cursor on "covergroup".
 //
-// Where the covergroup ends is still found by skipToKeyword, so recovery is
-// what it was when covergroups were skipped. The header and the items are then
-// parsed from the tokens it consumed by bounded sub-parsers, with errors
-// suppressed. A name on a covergroup that "extends" another is the new
+// Where the covergroup ends is found by skipToKeyword, so recovery does not
+// depend on the item grammar. The header and the items are then parsed from
+// the tokens it consumed by bounded sub-parsers, whose errors are kept in
+// p.suppressed and reported by Parse. A name on a covergroup that "extends" another is the new
 // covergroup's own (LRM 19.5.1).
 func (p *parser) parseCovergroup() (ast.Decl, bool) {
 	p.advance() // "covergroup"

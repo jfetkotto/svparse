@@ -11,8 +11,9 @@ import (
 // caller has consumed it).
 //
 // Items are read one ';'-terminated header at a time. Assertion declarations
-// nested in the block (property, sequence, let) are skipped, since the
-// verification constructs are not modeled yet.
+// nested in the block (property, sequence, let) are skipped without building
+// nodes: ast.PropertyDecl, SequenceDecl and Let are built only at container
+// scope.
 func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, bool) {
 	kw := p.advance() // "clocking"
 	n := &ast.Clocking{Default: isDefault, Global: isGlobal}

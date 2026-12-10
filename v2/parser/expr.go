@@ -24,10 +24,11 @@ const maxExprDepth = 512
 // carries on from the next delimiter. Tokens left over after a complete
 // expression are reported as an error but not consumed into the tree.
 //
-// What it deliberately does not parse yet: a "randomize() with { ... }"
-// constraint block and "dist" (both arrive with the constraint grammar),
-// "matches" patterns and "&&&" (statement conditions), and property/sequence
-// operators (assertions).
+// Some forms are read only where their context calls for them, not by a bare
+// ParseExpr: "dist" (inside a constraint), "matches" patterns and "&&&" guards
+// (inside an if or case statement, see pattern.go), and property/sequence
+// operators (inside a property or sequence, see sva.go). A "randomize() with
+// { ... }" constraint block is parsed, into ast.ConstraintBlock.
 func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
 	p := &parser{toks: toks}
 	e := p.parseExpr()

@@ -100,13 +100,14 @@ func cloneType(t ast.Type) ast.Type {
 // untouched.
 //
 // It is a pass over the finished declaration tree rather than a change to each
-// place the declaration parser captures a span. The declaration parser still
-// finds the span boundaries exactly as before, so no existing recovery
-// behaviour moves; this pass only interprets what was captured.
+// place the declaration parser captures a span. The declaration parser finds
+// the span boundaries, so recovery does not depend on the expression grammar;
+// this pass only interprets what was captured.
 //
 // A span that does not parse completely and cleanly becomes a *ast.BadExpr
 // over the whole span, so a consumer can still tell it was there, and its
-// first error is returned.
+// first error is returned. Parse reports that error after the declaration
+// errors.
 func fillExprs(root ast.Node) (errs []Error) {
 	ast.Inspect(root, func(n ast.Node) bool {
 		switch n := n.(type) {

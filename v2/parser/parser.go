@@ -1,18 +1,24 @@
-// Package parser implements an error-tolerant, declaration-grade
-// recursive-descent parser for SystemVerilog, producing an svparse/ast
-// tree from a token stream. Error-tolerant means what it does throughout
-// svparse: a malformed declaration is recorded and skipped (see
-// recover.go), never fatal -- a language server has to make sense of
-// source that's broken mid-edit far more often than a batch tool does.
+// Package parser implements an error-tolerant recursive-descent parser for
+// SystemVerilog (IEEE 1800-2023, Annex A), producing an svparse/ast tree
+// from a token stream. Error-tolerant means what it does throughout
+// svparse: a malformed construct is recorded and recovery happens at the
+// smallest enclosing unit (see recover.go), never fatal -- a language
+// server has to make sense of source that's broken mid-edit far more often
+// than a batch tool does.
 //
-// Declaration-grade means ports, nets/variables, parameters, typedef/
-// struct/enum, function/task signatures, class members, package
-// imports, containers, and instantiations are parsed for real;
-// procedural block bodies (inside always, function/task bodies,
-// constraint blocks) are recognized and skipped via balanced-token
-// matching, never parsed -- expression and statement grammar is
-// entirely out of scope. See each unparsed field's doc comment in
-// package ast for exactly what's kept as a raw token span instead.
+// The grammar covers declarations (ports, nets and variables, parameters,
+// typedefs, subroutines, classes, containers, instantiations, gates and
+// UDPs), expressions (ParseExpr), statements (ParseStmt), procedural and
+// generate constructs, assertions, constraints and covergroups.
+//
+// A construct's extent is found first by a balanced-token scan (the skip*
+// helpers), which is what keeps recovery local: an unclosed block cannot
+// swallow the rest of the file. The tokens inside that extent are then
+// parsed by a bounded sub-parser that cannot read past it. Errors found
+// there are collected and reported by Parse after the declaration errors.
+// Expression spans of declarations are also kept as raw token spans
+// (deprecated) next to their parsed siblings, which fillExprs fills at the
+// end of Parse.
 package parser
 
 import (
@@ -70,12 +76,12 @@ type parser struct {
 	// parsed, which changes how a parenthesised group is read -- see sva.go.
 	inProp int
 
-	// suppressed holds errors found while parsing a construct for its
-	// structure only: the body of a function or task, a procedural item,
-	// a generate header and so on, whose extent the declaration parser
-	// finds without looking inside. They are kept apart so that scan is
-	// unchanged, and Parse reports them after the declaration errors
-	// (see reported).
+	// suppressed holds errors found while parsing the contents of a
+	// construct whose extent the declaration parser found without looking
+	// inside: the body of a function or task, a procedural item, a
+	// generate header and so on. They are kept apart from errs so the
+	// extent scan's own errors are unaffected, and Parse reports them after
+	// the declaration errors (see reported).
 	suppressed []Error
 
 	// zeroWidth* remember the most recent zero-width expression node (a
@@ -110,9 +116,10 @@ func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
 	return f, p.reported()
 }
 
-// reported returns the parse errors: the declaration errors, then those found inside bodies, procedural items and other constructs parsed
-// for their structure (LRM Annex A.6, A.8). A body parsed twice, or an error
-// seen by both the extent scan and the body parser, is reported once.
+// reported returns the parse errors: the declaration errors, then those
+// found inside bodies, procedural items and other constructs parsed after
+// their extent was found (LRM Annex A.6, A.8). An error seen by both the
+// extent scan and the sub-parser is reported once.
 func (p *parser) reported() []Error {
 	if len(p.suppressed) == 0 {
 		return p.errs

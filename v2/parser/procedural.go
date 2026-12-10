@@ -8,12 +8,11 @@ import (
 // parseProceduralItem parses one `initial`, `final`, `always*` or `assign`
 // item at container scope (LRM 9.2, 10.3), the cursor on its keyword.
 //
-// Extents still come from skipProceduralConstruct, so declaration boundaries,
-// recovery and the errors it reports are exactly what they were when these
-// items were skipped. The tokens it consumed are then parsed by a bounded
-// sub-parser, and any error from that parse is held in p.suppressed like the
-// ones from subroutine bodies: reporting statement errors is deliberate
-// future work (feature/expr-diagnostics), not a side effect of emitting nodes.
+// The extent comes from skipProceduralConstruct, so declaration boundaries
+// and recovery do not depend on the statement grammar. The tokens it consumed
+// are then parsed by a bounded sub-parser, and any error from that parse is
+// held in p.suppressed like the ones from subroutine bodies, for Parse to
+// report after the declaration errors.
 func (p *parser) parseProceduralItem() ast.Decl {
 	start := p.pos
 	kw := p.advance()
@@ -43,7 +42,7 @@ func (p *parser) parseProceduralItem() ast.Decl {
 	return d
 }
 
-// giveBackElse undoes the skip's habit of treating a following "else" as the
+// giveBackElse undoes the skip's treatment of a following "else" as the
 // rest of this item: an else the item's own statement did not consume (the
 // statement is not an if, or is a continuous assignment) belongs to an
 // enclosing generate-if ("if (c) assign a = b; else assign a = d;"). The
@@ -115,7 +114,8 @@ func (p *parser) parseAssignItems() []ast.Assign {
 // parseAssertionItem parses an assertion statement at module scope (LRM 16.14),
 // the cursor on its keyword or on a "label:" before it. Like the procedural
 // items, its extent comes from skipProceduralConstruct and the tokens it
-// consumed are parsed by the statement parser with errors suppressed.
+// consumed are parsed by the statement parser, with its errors held in
+// p.suppressed for Parse to report.
 func (p *parser) parseAssertionItem() ([]ast.Decl, bool) {
 	start := p.pos
 	if p.peek().Kind == token.KindIdent {

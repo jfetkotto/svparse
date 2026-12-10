@@ -368,10 +368,10 @@ func (p *preprocessor) run() {
 }
 
 // knownArgumentDirectives are compiler directives (LRM chapter 22) this
-// preprocessor recognizes by name but doesn't parse the argument grammar
-// of -- synthesis/tool/timing metadata, entirely out of scope for a
-// declaration-grade parser, same reasoning as skipAttributeInstances in
-// the parser package. Recognizing them by name (rather than treating them
+// preprocessor recognizes by name and removes from the output: their
+// arguments are validated by checkDirective, and `default_nettype is tracked
+// (trackNettype), but none of them reaches the parser as tokens. Recognizing
+// them by name (rather than treating them
 // like any other backtick-prefixed token) is what lets handleDirective
 // safely discard the rest of their line: an unrecognized backtick-
 // prefixed token might just be an inline reference to an undefined macro
@@ -444,8 +444,8 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				return
 			}
 			if knownArgumentDirectives[tok.Text] {
-				// A recognized directive whose argument grammar this
-				// preprocessor doesn't parse, but whose name and argument
+				// A recognized directive whose arguments checkDirective
+				// validates and which produces no output, so its name and argument
 				// tokens (the rest of this logical line, possibly empty --
 				// e.g. `resetall`/`celldefine` take none) still shouldn't
 				// leak into the output stream, where a parser has no way to

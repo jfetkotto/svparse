@@ -19,9 +19,11 @@ const maxStmtDepth = 256
 // parsing carries on at the next ';' or block end. Tokens left over after a
 // complete statement are reported as an error but not consumed into the tree.
 //
-// Constructs recognised but not modeled yet come back as *ast.RawStmt with no
-// error: pattern matching ("if (x matches ...)", "case (x) matches"),
-// randsequence, expect, and concurrent assertions.
+// A statement the grammar does not model comes back as *ast.RawStmt: an
+// expression statement that uses a "matches" pattern ("x = v matches tagged A
+// ? 1 : 2;"), reported with no error, and a randsequence that does not parse,
+// reported with its error. Patterns in "if" and "case" conditions, randsequence,
+// expect and concurrent assertions are parsed into their own nodes.
 func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
 	p := &parser{toks: toks}
 	s := p.parseStatement()
@@ -247,7 +249,8 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 
 // atMatches reports whether the cursor is at "matches", which in an expression
 // begins a pattern ("x = v matches tagged A ? 1 : 2;"). Patterns are not
-// modeled yet, so such a statement is kept raw.
+// modeled in an expression statement, so such a statement is kept raw. (In an
+// "if" or "case" condition a pattern is parsed, see parseIfCond.)
 func (p *parser) atMatches() bool {
 	tok := p.peek()
 	return tok.Kind == token.KindKeyword && tok.Text == "matches"
@@ -536,7 +539,8 @@ func (p *parser) parseBlockDeclaration() []ast.Decl {
 }
 
 // parseIf parses "if (cond) stmt [else stmt]"; the cursor is on "if" and any
-// qualifier has been consumed. A pattern-matching condition is kept raw.
+// qualifier has been consumed. A pattern-matching condition ("matches", LRM
+// 12.6.2) fills If.Pattern and If.Guard.
 //
 // An "else if" chain is read in a loop rather than by recursion: each link is a
 // continuation of the one before, not a deeper construct, and a chain of
@@ -615,10 +619,7 @@ func (p *parser) parseParenCond() ast.Expr {
 	return e
 }
 
-// parseIfCond is parseParenCond for an if. It reports matches = true, without
-// consuming the rest, if the condition uses pattern matching ("x matches
-// pattern"), which is not modeled, so the caller can keep the statement raw.
-// parseIfCond parses "(cond)" or "(cond matches pattern [&&& guard])" (LRM
+// parseIfCond is parseParenCond for an if. It parses "(cond)" or "(cond matches pattern [&&& guard])" (LRM
 // 12.4, 12.6.2).
 func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 	if !p.expectKind(token.KindLParen, "'('") {
@@ -635,7 +636,8 @@ func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 }
 
 // parseCase parses a case, casez, casex, or case-inside statement; the cursor
-// is on the case keyword and any qualifier has been consumed. "matches" is kept raw.
+// is on the case keyword and any qualifier has been consumed. A "matches" case (LRM 12.6.2) sets
+// Case.Matches and each item's pattern and guard.
 func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 	kw := p.advance()
 	c := &ast.Case{Qualifier: qualifier, Kind: kw.Text}
@@ -1012,7 +1014,8 @@ func (p *parser) parseProcAssign(start int, withValue bool) ast.Stmt {
 }
 
 // parseImmediateAssert parses "assert|assume|cover [#0|final] (cond) [stmt]
-// [else stmt]". A concurrent assertion ("assert property") is kept raw.
+// [else stmt]". A concurrent assertion ("assert property") goes to
+// parseConcurrentAssert.
 func (p *parser) parseImmediateAssert(start int) ast.Stmt {
 	if tok := p.peekAt(1); tok.Kind == token.KindKeyword && (tok.Text == "property" || tok.Text == "sequence") {
 		return p.parseConcurrentAssert(start)
@@ -1134,8 +1137,11 @@ func (p *parser) badStmt(start int) ast.Stmt {
 
 // rawStatement keeps the statement starting at token index start as a
 // *ast.RawStmt without interpreting it, using the same extent rules the
-// declaration parser applies when it skips a procedural construct. It records
-// no error: a statement kept raw is a recognised construct, not a mistake.
+// declaration parser applies when it skips a procedural construct (a
+// randsequence ends at endsequence). It is used for an expression statement
+// with a "matches" pattern, for a randsequence that did not parse, and at the
+// nesting limit. It discards the errors its own scan recorded: a statement kept
+// raw is a recognised construct, not a mistake.
 func (p *parser) rawStatement(start int) ast.Stmt {
 	p.pos = start
 	errs := len(p.errs)
@@ -1171,8 +1177,10 @@ func (p *parser) stmtTooDeep(start int) ast.Stmt {
 // "function int f; input int a, b; ...". Those come back as args, to follow the
 // ones in the header.
 //
-// Errors are not reported: the extent of the body was settled by skipBody
-// without looking inside, and reading it is new. They come back as suppressed.
+// The body's errors are returned as suppressed, not recorded in p.errs: the
+// extent of the body was settled by skipBody without looking inside, and the
+// caller appends them to p.suppressed for Parse to report after the
+// declaration errors.
 func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Decl, stmts []ast.Stmt, args []ast.Arg, suppressed []Error) {
 	body := p.newSubParser(toks)
 	for body.peek().Kind != token.KindEOF {

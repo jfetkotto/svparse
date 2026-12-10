@@ -20,7 +20,7 @@ var undefinedUVMMacro = regexp.MustCompile(`^expected a statement, found "uvm_[a
 
 // TestSubroutineBodiesOnCorpus parses every function and task body in all
 // vendored files: 377 real bodies. Any error the body parser would report
-// (kept as suppressed, since reporting is a separate change) other than an
+// (returned as suppressed, which Parse reports after the declaration errors) other than an
 // undefined UVM macro fails the test, except in a negative test
 // (:should_fail_because:), whose errors are deliberate ("bit assert;", LRM
 // 5.6.2); every body must be a well-formed tree.
@@ -43,8 +43,8 @@ func TestSubroutineBodiesOnCorpus(t *testing.T) {
 		ownTypes(f)
 		fillExprs(f)
 
-		// Procedural items (initial, always, assign, ...) hold suppressed
-		// errors of their own, many from the corpus's deliberately illegal
+		// Procedural items (initial, always, assign, ...) hold errors of
+		// their own in p.suppressed, many from the corpus's deliberately illegal
 		// files; only errors outside them come from subroutine bodies.
 		var items []ast.Position
 		ast.Inspect(f, func(n ast.Node) bool {

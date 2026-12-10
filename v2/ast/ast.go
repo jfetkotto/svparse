@@ -1,17 +1,21 @@
-// Package ast holds the declaration-grade AST node types svparse/parser
-// produces. It has no parsing logic of its own -- see the sibling
-// token/lexer split for the same reasoning: vocabulary and algorithm
+// Package ast holds the AST node types svparse/parser produces: declarations
+// (Decl), data types (Type), expressions (Expr, expr.go), statements (Stmt,
+// stmt.go), constraint items, assertion and covergroup constructs, generate
+// constructs, gates and UDPs. It has no parsing logic of its own -- see the
+// sibling token/lexer split for the same reasoning: vocabulary and algorithm
 // stay separate.
 //
-// Sub-expressions -- a default value, an array-dimension bound, a parameter
-// override's value, a port-connection expression -- are kept as raw
-// []preprocessor.Token spans exactly as written, and each also has a parsed
-// sibling field (InitialExpr, DefaultExpr, LeftExpr, ...) holding the
-// expression tree. The raw spans are deprecated; use the parsed sibling (and
-// ExprString to print it). They stay populated, since removing them would
-// break module versions that read them, and the parser's own recovery uses
-// them. Capture what's written, and interpret it separately. A parsed sibling is nil when its span
-// is empty, and a *BadExpr over the whole span when the span did not parse.
+// A sub-expression of a declaration -- a default value, an array-dimension
+// bound, a parameter override's value, a port-connection expression -- is
+// held twice: as the raw []preprocessor.Token span exactly as written, and as
+// a parsed sibling field (InitialExpr, DefaultExpr, LeftExpr, ...) holding
+// the expression tree. The raw spans are deprecated; use the parsed sibling
+// (and ExprString to print it). They are kept populated because module
+// versions that read them must keep working and the parser's own recovery
+// uses them. A parsed sibling is nil when its span is empty, and a *BadExpr
+// over the whole span when the span did not parse. A parsed sibling can also
+// be set directly, with no raw span, by the statement parser (a for-loop
+// declaration's initializer).
 //
 // Walk and Inspect traverse a tree in source order (go/ast style), and Dump
 // renders one as a compact S-expression for golden tests and debugging.

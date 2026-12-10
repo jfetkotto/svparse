@@ -31,8 +31,9 @@ type Container struct {
 }
 
 // Class is a class declaration. Extends/ExtendsArgs describe an "extends
-// Base(args)" clause (ExtendsArgs is the raw, unparsed constructor-call
-// argument list to super, empty unless explicit args were written);
+// Base(args)" clause (ExtendsArgs is the deprecated raw constructor-call
+// argument list to super, empty unless explicit args were written, and
+// ExtendsArgExprs its parsed form);
 // Implements lists any interface classes implemented. IsInterfaceClass
 // distinguishes "interface class Foo;" (which shares this same shape --
 // extends/params/body -- rather than a container's ports/body shape)

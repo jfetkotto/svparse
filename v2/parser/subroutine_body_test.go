@@ -98,9 +98,9 @@ endmodule`)
 }
 
 func TestBodyErrorsAreReported(t *testing.T) {
-	// A malformed statement in a body used to be invisible (the body was
-	// skipped); Parse now reports it, after the declaration errors. The
-	// parser keeps them apart until then so the declaration scan is unchanged.
+	// A malformed statement in a body is reported by Parse, after the
+	// declaration errors. The parser holds them in p.suppressed, apart from
+	// p.errs, so the extent scan's own errors are unaffected.
 	toks, _ := lexExpr("module m; function int f(); x = ; y = 2 z = 3; return ); endfunction logic after; endmodule")
 	p := &parser{toks: toks}
 	f := &ast.File{}

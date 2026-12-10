@@ -106,7 +106,8 @@ func (p *parser) parenGroup() []preprocessor.Token {
 }
 
 // parseGenerateIf parses "if (cond) item [else item]" (LRM 27.5), the cursor
-// on "if". The condition's errors are suppressed like any expression's.
+// on "if". The condition's errors are kept in p.suppressed, like any
+// expression's, and reported by Parse.
 func (p *parser) parseGenerateIf() ([]ast.Decl, bool) {
 	start := p.pos
 	if !p.enterGen() {
@@ -133,7 +134,7 @@ func (p *parser) parseGenerateIf() ([]ast.Decl, bool) {
 
 // parseGenerateFor parses "for (genvar i = a; cond; step) item" (LRM 27.4),
 // the cursor on "for". The header is parsed by a bounded sub-parser whose
-// errors are suppressed.
+// errors are kept in p.suppressed and reported by Parse.
 func (p *parser) parseGenerateFor() ([]ast.Decl, bool) {
 	start := p.pos
 	if !p.enterGen() {

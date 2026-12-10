@@ -112,10 +112,10 @@ func TestGenerateWithoutGenerateKeywords(t *testing.T) {
 	}
 }
 
-// A generate case's body routinely contains a procedural case. Before
-// skipToKeyword tracked its own openers, the scan stopped at the INNER
-// "endcase", resuming the parse mid-generate-case: the declarations after
-// it were then misdispatched and swallowed by error recovery.
+// A generate case's body routinely contains a procedural case. The inner
+// "endcase" must not end the generate case: stopping there would resume the
+// parse mid-generate-case, and the declarations after it would be
+// misdispatched and swallowed by error recovery.
 func TestGenerateCaseWithNestedCaseKeepsFollowingDecls(t *testing.T) {
 	f, errs := parseSrc(t, `module top;
 generate
