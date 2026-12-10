@@ -2,6 +2,7 @@ package lint
 
 import (
 	"math/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,5 +119,30 @@ func TestOverlappingStatementsScale(t *testing.T) {
 	small, big := run(20000), run(80000)
 	if big > 12*small+50*time.Millisecond {
 		t.Errorf("80000 statements took %v against %v for 20000: not linear", big, small)
+	}
+}
+
+// An instance is analysed once for each specialization: the overlap that only
+// L=2 makes is found although an instance with L=0 comes first, and two
+// instances with L=2 report it once.
+func TestOverlappingDriversOncePerSpecialization(t *testing.T) {
+	got := findings(t, "overlapping-drivers", `module leaf #(parameter int L = 0) (input logic a);
+  logic [7:0] v;
+  assign v[3:0] = {4{a}};
+  if (L > 0) begin : g
+    always_comb v[L+3:L] = {4{a}};
+  end
+endmodule
+module top (input logic a);
+  leaf #(0) u0 (a);
+  leaf #(0) u1 (a);
+  leaf #(2) u2 (a);
+  leaf #(2) u3 (a);
+  leaf #(4) u4 (a);
+endmodule
+`)
+	want := []string{`bits of "v" are driven by a continuous assignment and by always_comb`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

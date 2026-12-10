@@ -622,10 +622,14 @@ requiring identical `svparse elab` output and diagnostics.
       as package parameters are in `pkgParams`. cva6 `check` 417 ms to 295 ms
       (names 166 ms to 46 ms), blackparrot names 84 ms to 65 ms; `check` and
       `lint` output byte-identical on both.
-- [ ] `perf/lint-drivers-dedupe`: `overlapping-drivers` evaluates every select
+- [x] `perf/lint-drivers-dedupe`: `overlapping-drivers` evaluated every select
       index in every elaborated node (618 MB, 13.7M allocations, 500 ms of the
-      750 ms lint stage on blackparrot). Skip specializations already analysed,
-      as the width rules do; slang records drivers once per canonical body.
+      750 ms lint stage on blackparrot). An instance and its generate blocks
+      are now analysed once per specialization key (unless a hierarchical name
+      was read), as slang records drivers once per canonical body. The rule
+      alone 512 ms to 30 ms; blackparrot `lint` 1.46 s to 0.98 s (lint stage
+      748 ms to 278 ms, 1,166 MB to 908 MB); output identical on blackparrot
+      and cva6.
 - [ ] `chore/lint-specializations`: one walk in `lint` over each distinct
       specialization with its `sema.Instance`, shared by the rules that need
       parameter values (width, drivers, latches). Output identical before and
