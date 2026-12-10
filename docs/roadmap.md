@@ -688,6 +688,16 @@ and svparse-only sites. A difference of policy is kept and written down, not
       matches slang at all 298 sites (was 76), unused-parameter at 195 (was
       64 plus 107 by name), sign-compare at 62 (was 50). sigils should show
       `Related` as LSP relatedInformation.
+- [x] `feature/lint-gaps`: the differences left after macro-use-site.
+      arith-op-mismatch and bitwise-op-mismatch count signedness as slang
+      does, leaving to sign-mixing (fixed to read the operands' own types) a
+      signed and an unsigned operand that both vary; genvar operands are
+      exempt. The operand walker reads module header parameters and ports and
+      skips overridden defaults. A size cast sized by a member select or call
+      now binds (sema), and a cast operand keeps its width in width-extension.
+      The unused-* rules look only into what slang does. arith-op-mismatch,
+      bitwise-op-mismatch and sign-compare now match slang at every site of
+      both designs; unused-parameter has no svparse-only site left.
 - [x] `feature/lint-sign-compare`: a comparison of operands of different
       signedness (LRM 11.8.1), as slang `sign-compare`: a constant that fits
       either sign matches both; genvars and enums are exempt. Checked once per

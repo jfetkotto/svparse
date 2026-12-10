@@ -142,6 +142,9 @@ type shared struct {
 	conversions *[]convFact
 	// packageUsage is usage over every file, in what is elaborated.
 	packageUsage *Usage
+	// checked is checkedDefinitions, once worked out.
+	checked     map[string]bool
+	checkedDone bool
 }
 
 // Usage returns which signals, ports and parameters of the design are read and

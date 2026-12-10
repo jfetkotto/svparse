@@ -17,7 +17,10 @@ func specializationKey(n *elab.Node) string { return n.SpecializationKey() }
 type specNode struct {
 	node *elab.Node
 	body []ast.Decl
-	inst *sema.Instance
+	// params are the parameters and ports of a module's header, which are
+	// bound with the instance's values as the body is.
+	params []ast.Decl
+	inst   *sema.Instance
 }
 
 // eachSpecialization calls f for the instances of the design, each with the
@@ -86,13 +89,19 @@ func (c *Context) specNodes(nodes []specNode, n *elab.Node) []specNode {
 	if n.Scope == nil || n.Env == nil || !c.bodyWanted(n) {
 		return nodes
 	}
-	var body []ast.Decl
+	var body, params []ast.Decl
 	if d, ok := n.Decl.(*ast.GenerateBlock); ok {
 		body = d.Body
 	} else if n.Def != nil {
 		if cont, ok := n.Def.Decl.(*ast.Container); ok {
 			body = cont.Body
+			for i := range cont.Params {
+				params = append(params, &cont.Params[i])
+			}
+			for i := range cont.Ports {
+				params = append(params, &cont.Ports[i])
+			}
 		}
 	}
-	return append(nodes, specNode{node: n, body: body, inst: c.Model.NewInstance(n.Env)})
+	return append(nodes, specNode{node: n, body: body, params: params, inst: c.Model.NewInstance(n.Env)})
 }

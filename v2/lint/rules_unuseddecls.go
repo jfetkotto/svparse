@@ -72,7 +72,7 @@ func defKindName(k sema.DefKind) string {
 // program in the files linted that slang would look into (see
 // buildElaboratedUsage), and for every scope inside one.
 func eachDesignScope(c *Context, f func(s *sema.Scope)) {
-	checked := c.packageUsage().checked
+	checked := c.checkedDefinitions()
 	var visit func(s *sema.Scope, depth int)
 	visit = func(s *sema.Scope, depth int) {
 		if depth > 64 || c.Cancelled() {
@@ -113,6 +113,15 @@ func checkUnusedTypedefs(c *Context) {
 			c.Report(sym.Pos(), "typedef %q is never used", sym.Name)
 		}
 	})
+}
+
+// checkedDefinitions names the definitions slang looks into (see
+// checkedDefinitions in usage.go), nil for all.
+func (c *Context) checkedDefinitions() map[string]bool {
+	if !c.sh.checkedDone {
+		c.sh.checked, c.sh.checkedDone = checkedDefinitions(c.Comp, c.Design), true
+	}
+	return c.sh.checked
 }
 
 // packageUsage is the usage of the whole design, whatever files are linted,

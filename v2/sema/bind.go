@@ -1277,7 +1277,9 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
 		}
 		return n
-	case *ast.Paren, *ast.Binary, *ast.Ident, *ast.ScopedName:
+	case *ast.Paren, *ast.Binary, *ast.Ident, *ast.ScopedName, *ast.MemberSelect, *ast.Call:
+		// A size may be any constant expression, "cfg.W'(x)" and
+		// "$clog2(N)'(x)" among them (LRM 6.24.1).
 		if id, ok := t.(*ast.Ident); ok && (id.Name == "signed" || id.Name == "unsigned") {
 			return b.signCast(n, id.Name == "signed")
 		}

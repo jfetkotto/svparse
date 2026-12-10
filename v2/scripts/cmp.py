@@ -51,6 +51,13 @@ RULES = {
 }
 SLANG_TO_SV = {w: sv for sv, ws in RULES.items() for w in ws}
 
+# svparse rules whose sites also count toward another's pair: slang's
+# op-mismatch warnings cover a signed operand mixed with an unsigned one, which
+# svparse reports as sign-mixing, a warning, where both vary.
+# A sign-mixing message names its operator, which says which pair it is in.
+SV_ALSO = {"arith-op-mismatch": [("sign-mixing", re.compile(r"^operator [-+*/%] "))],
+           "bitwise-op-mismatch": [("sign-mixing", re.compile(r"^operator [&|^] "))]}
+
 PAIRINGS = [("check", []), ("lint", ["-Weverything"])]
 
 # The first quoted name in a message: slang quotes with '', svparse with "".
@@ -122,7 +129,12 @@ def compare(design, mine, theirs):
     sl_other = sites([d for d in theirs if d["severity"] != "error" and d["rule"] not in SLANG_TO_SV], lambda d: d["rule"])
     pairs = {}
     for rule in RULES:
-        a, b = sv_sites.get(rule, {}), sl_mapped.get(rule, {})
+        a, b = dict(sv_sites.get(rule, {})), sl_mapped.get(rule, {})
+        for also, op in SV_ALSO.get(rule, []):
+            for site, msgs in sv_sites.get(also, {}).items():
+                msgs = [m for m in msgs if op.search(m)]
+                if msgs:
+                    a[site] = sorted(set(a.get(site, [])) | set(msgs))
         exact = set(a) & set(b)
         only_a, only_b = sorted(set(a) - exact), sorted(set(b) - exact)
         # The tools place some findings differently: a declaration a macro

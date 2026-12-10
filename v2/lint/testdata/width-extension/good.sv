@@ -19,3 +19,7 @@ endmodule
 module pick (input logic sel, output logic [31:0] result);
   assign result = sel ? 32'd1 : 32'd0;
 endmodule
+// A cast's bits are really present, however few its value needs.
+module masked #(parameter int W = 64) (input logic [W-1:0] deleg, output logic [W-1:0] mask);
+  assign mask = W'(2) & deleg;
+endmodule

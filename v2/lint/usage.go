@@ -52,6 +52,26 @@ func buildElaboratedUsage(comp *sema.Compilation, model *sema.Model, design *ela
 	return buildUsageOf(comp, model, design, nil, design != nil)
 }
 
+// checkedDefinitions names the definitions slang looks into: those the design
+// elaborates, and those nothing instantiates, which are checked as they stand
+// (but not what they instantiate). Nil with no design: all of them.
+func checkedDefinitions(comp *sema.Compilation, design *elab.Design) map[string]bool {
+	if design == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, d := range comp.Tops() {
+		out[d.Name] = true
+	}
+	design.Walk(func(n *elab.Node) bool {
+		if n.Def != nil {
+			out[n.Def.Name] = true
+		}
+		return true
+	})
+	return out
+}
+
 func buildUsageOf(comp *sema.Compilation, model *sema.Model, design *elab.Design, files map[string]bool, elaboratedOnly bool) *Usage {
 	u := &Usage{read: map[*sema.Symbol]bool{}, write: map[*sema.Symbol]bool{}, via: map[viaRef]bool{}}
 	// How each connection expression is used, from the port directions of the
@@ -60,18 +80,10 @@ func buildUsageOf(comp *sema.Compilation, model *sema.Model, design *elab.Design
 	dirs := map[ast.Expr]int{}
 	var elaborated map[string]bool
 	if elaboratedOnly {
-		// A definition nothing instantiates is checked as it stands, as
-		// slang does; what it instantiates is not.
-		elaborated = map[string]bool{}
-		for _, d := range comp.Tops() {
-			elaborated[d.Name] = true
-		}
+		elaborated = checkedDefinitions(comp, design)
 	}
 	if design != nil {
 		design.Walk(func(n *elab.Node) bool {
-			if elaborated != nil && n.Def != nil {
-				elaborated[n.Def.Name] = true
-			}
 			if n.Kind == elab.KindUnresolved {
 				return true // no directions: its connections count as both
 			}

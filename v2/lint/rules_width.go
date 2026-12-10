@@ -247,14 +247,14 @@ func (w *widthWalker) effectiveWidth(be sema.BoundExpr, fit bool) (int, bool) {
 	case *sema.BBinary:
 		switch n.Op {
 		case "+", "-", "*", "/", "%", "&", "|", "^", "~^", "^~":
-			x, ok1 := w.effectiveWidth(n.X, fit)
-			y, ok2 := w.effectiveWidth(n.Y, fit)
+			x, ok1 := w.operandWidth(n.X, fit)
+			y, ok2 := w.operandWidth(n.Y, fit)
 			if n.Op == "&" && (isLiteralLike(n.X) || isLiteralLike(n.Y)) {
 				return min(x, y), ok1 && ok2 // a constant mask bounds the result
 			}
 			return max(x, y), ok1 && ok2
 		case ">>", ">>>":
-			x, ok := w.effectiveWidth(n.X, fit)
+			x, ok := w.operandWidth(n.X, fit)
 			if n.Op == ">>>" && sema.IsSigned(n.X.Type()) {
 				return x, ok // an arithmetic shift refills with the sign bit: no padding appears
 			}
@@ -263,21 +263,31 @@ func (w *widthWalker) effectiveWidth(be sema.BoundExpr, fit bool) (int, bool) {
 			}
 			return x, ok
 		case "<<", "<<<", "**":
-			return w.effectiveWidth(n.X, fit)
+			return w.operandWidth(n.X, fit)
 		}
 		return declared()
 	case *sema.BUnary:
 		switch n.Op {
 		case "+", "-", "~":
-			return w.effectiveWidth(n.X, fit)
+			return w.operandWidth(n.X, fit)
 		}
 		return declared()
 	case *sema.BCond:
-		x, ok1 := w.effectiveWidth(n.Then, fit)
-		y, ok2 := w.effectiveWidth(n.Else, fit)
+		x, ok1 := w.operandWidth(n.Then, fit)
+		y, ok2 := w.operandWidth(n.Else, fit)
 		return max(x, y), ok1 && ok2
 	}
 	return declared()
+}
+
+// operandWidth is effectiveWidth for an operand: a cast in an expression has
+// all its bits, however few its value needs ("64'(2) & mask" is 64 bits wide),
+// while a right side that is all a cast of a constant counts as its value.
+func (w *widthWalker) operandWidth(be sema.BoundExpr, fit bool) (int, bool) {
+	if _, ok := be.(*sema.BCast); ok {
+		return sema.Bits(be.Type())
+	}
+	return w.effectiveWidth(be, fit)
 }
 
 // constInt evaluates a constant expression to an integer.
