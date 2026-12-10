@@ -909,9 +909,9 @@ Lint false positives:
       item bits matching either value (LRM 12.5.1); each item's matches are
       enumerated over its don't-care bits, for selectors of up to 16 bits.
       taxi: all 31 false `latch-inferred` gone.
-- [ ] `bugfix/unused-typedef-enum-members`: an enum typedef whose members are
-      used is used, as slang counts it. taxi: 50 svparse-only sites
-      (`taxi_axi_cdma.sv:88`).
+- [x] `bugfix/unused-typedef-enum-members`: an enum typedef one of whose
+      members is used is used, as slang counts it. taxi: all 50 svparse-only
+      sites gone; ibex, cvw 1 each, soomrv 2.
 
 ## M9: sigilsv2 adoption
 
