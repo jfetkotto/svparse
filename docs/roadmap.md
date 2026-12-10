@@ -855,12 +855,12 @@ False errors (`check` rejects code slang and the LRM accept):
       or has an error of its own (`defaultFails`, asked with `Query`). A
       parameter with no default is still reported. taxi: 2 errors to 1, the
       one slang reports too.
-- [ ] `feature/sformatf-constant`: accept `$sformatf`/`$sformat`-style string
-      formatting with constant arguments in constant expressions (parameter
-      overrides, `LoggerName($sformatf("m_%0d", i))`). Not in LRM 11.2.1's
-      list of constant system functions, but slang, Questa and VCS accept it;
-      follow them and note it under "Known differences" in `v2/README.md`.
-      pulp axi `tb_axi_xbar.sv:330,366`.
+- [x] `feature/sformatf-constant`: `$sformatf` and `$psprintf` evaluate in
+      constant expressions (`sema/sformat.go`): %d, %h/%x, %o, %b, %s, %c,
+      %t, %e, %f, %g and %%, with field widths and the default widths of LRM
+      21.2.1.3, each checked against slang's output. Too few or too many
+      arguments, and %m/%v/%u/%z/%p/%l, are not constant. Noted under
+      "Known differences" in `v2/README.md`. axi: the last 2 errors gone (0).
 
 Missed errors (slang rejects, svparse is silent):
 
