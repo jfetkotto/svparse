@@ -399,12 +399,28 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 			c, ds := e.model.ParamValue(sym, n.Env)
 			e.addAll(ds)
 			p.Value, p.Valid = c, len(ds) == 0 && !c.Invalid()
-			if len(ds) == 0 && c.Invalid() {
+			if len(ds) == 0 && c.Invalid() && !e.defaultFails(n, sym) {
 				e.errorf(diag.CodeNotConstant, sym.Pos(), "parameter %q has no value", sym.Name)
 			}
 		}
 		n.Params = append(n.Params, p)
 	}
+}
+
+// defaultFails reports whether the default of parameter sym is wrong in a way
+// already reported: it has an error of its own, which may have reached only
+// whichever caller evaluated the parameter first, or it has no type at all,
+// as "localparam W = ifc_array.W" (an element must be selected, LRM 25.10),
+// which the member check reports. A parameter left without a value because
+// of it is not reported again. Query keeps the asking from recording
+// anything.
+func (e *elaborator) defaultFails(n *Node, sym *sema.Symbol) bool {
+	decl, ok := sym.Decl.(*ast.Parameter)
+	if !ok || decl.DefaultExpr == nil || sym.Scope == nil {
+		return false
+	}
+	be, ds := e.model.NewInstance(n.Env).Query(sym.Scope, decl.DefaultExpr)
+	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error })
 }
 
 // collectDefparams records the defparams written directly in a body (or in its

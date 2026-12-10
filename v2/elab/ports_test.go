@@ -3,6 +3,7 @@ package elab
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -670,5 +671,28 @@ endmodule`
 	want := "14:incompatible-types 15:incompatible-types 16:incompatible-types"
 	if strings.Join(got, " ") != want {
 		t.Errorf("got %q, want %q", strings.Join(got, " "), want)
+	}
+}
+
+// TestParameterFromInterfaceArray: "p.W" on an interface port array is one
+// error, the member's (an element must be selected, LRM 25.10), raised by the
+// member check, which elaborate does not run; the parameter it leaves without
+// a value is not reported again. A parameter with no default at all still is.
+func TestParameterFromInterfaceArray(t *testing.T) {
+	src := `interface ifc #(parameter W = 8); logic [W-1:0] d; endinterface
+module sub (ifc p[2]);
+  localparam A = p.W;
+  localparam B = p[0].W;
+  localparam C;
+endmodule
+module top; ifc i[2] (); sub u (.p(i)); endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d:%s", d.Range.Line, d.Code))
+	}
+	slices.Sort(got)
+	if want := "4:not-constant"; strings.Join(got, " ") != want {
+		t.Errorf("got %v, want %s", got, want)
 	}
 }
