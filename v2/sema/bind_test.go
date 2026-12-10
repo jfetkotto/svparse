@@ -853,3 +853,19 @@ module top; endmodule`)
 		t.Errorf("in a parameterized class: %v", ds)
 	}
 }
+
+// TestStdQualifiedClasses resolves the std package's classes written with
+// their package, std::semaphore as semaphore (LRM 15.3, 15.4, 9.7).
+func TestStdQualifiedClasses(t *testing.T) {
+	m, c := model(t, `module top; endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, name := range []string{"semaphore", "mailbox", "process", "weak_reference"} {
+		ty, ds := m.ResolveType(top, &ast.Type{PackageQualifier: "std", Name: name})
+		if cl, ok := ty.(*Class); len(ds) != 0 || !ok || cl.Name != name {
+			t.Errorf("std::%s: %v %v", name, ty, ds)
+		}
+	}
+	if _, ds := m.ResolveType(top, &ast.Type{PackageQualifier: "std", Name: "nosuch"}); len(ds) != 1 {
+		t.Errorf("std::nosuch: %v", ds)
+	}
+}

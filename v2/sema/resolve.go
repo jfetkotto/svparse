@@ -353,9 +353,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 			return &VirtualInterface{Interface: def.Name, Modport: t.Modport}
 		}
 	}
-	if sym == nil && t.PackageQualifier == "" {
+	if sym == nil && (t.PackageQualifier == "" || t.PackageQualifier == "std") {
 		if c, ok := builtinClasses[t.Name]; ok {
-			return c // the std package's classes (LRM 9.7, 15.3, 15.4)
+			return c // the std package's classes, by name or as std::name (LRM 9.7, 15.3, 15.4)
 		}
 	}
 	if sym == nil && strings.Contains(t.PackageQualifier, "::") {

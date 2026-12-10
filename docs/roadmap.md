@@ -814,10 +814,10 @@ False errors (`check` rejects code slang and the LRM accept):
       reports them (found with `feature/virtual-interface-everywhere`). Find
       where module assignments are checked and apply it to class bodies,
       parameterized classes per specialization.
-- [ ] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox` and
-      `std::process` (LRM 15.3, 15.4, 9.7) resolve through the `std` package
-      as the bare names already do (`builtinClasses`, `sema/resolve.go`).
-      pulp axi: `axi_test.sv:753,1879`, `tb_axi_xbar_pkg.sv:104`.
+- [x] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox`,
+      `std::process` and `std::weak_reference` (LRM 15.3, 15.4, 9.7, 8.30)
+      resolve through the `std` qualifier as the bare names do. axi: 3 false
+      errors gone (5 to 2, the `$sformatf` overrides).
 - [ ] `bugfix/type-parameter-base-this`: `r.read(this)` with a formal of
       class `root` fails "cannot assign item to root" when `item`'s base
       comes through a type parameter (`class wrap #(type BASE = root) extends
