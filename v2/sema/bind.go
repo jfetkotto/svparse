@@ -991,8 +991,8 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 			x = &BCast{exprInfo{String, e.X}, CastType, x}
 		}
 	}
-	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid}
 	xt, yt := x.Type(), y.Type()
+	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid, XSelf: xt, YSelf: yt}
 	switch {
 	case arithOps[e.Op]:
 		u := unify(xt, yt)

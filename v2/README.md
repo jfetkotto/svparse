@@ -97,6 +97,8 @@ svparse lint --top soc_top -f filelists/soc.f
 | `width-extension` | info | an assignment that pads a narrower value to a wider target |
 | `sign-mixing` | warning | an arithmetic or bitwise operator mixing signed and unsigned operands |
 | `sign-compare` | warning | a comparison of signed and unsigned vectors, which compares both as unsigned |
+| `arith-op-mismatch` | hint | an arithmetic operator on operands of different types, where one value does not fit the other's width |
+| `bitwise-op-mismatch` | hint | a bitwise operator on operands of different types, where one value does not fit the other's width |
 | `implicit-net` | warning | a net declared by use, such as a misspelt name in a port connection |
 | `overlapping-drivers` | warning | two processes driving overlapping bits of one variable |
 | `shadowed-declaration` | warning | a declaration hiding one in an enclosing scope |

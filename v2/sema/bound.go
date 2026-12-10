@@ -75,6 +75,10 @@ type BBinary struct {
 	Op          string
 	X, Y        BoundExpr
 	OperandType Type
+	// XSelf and YSelf are the operands' own types, before the operator and
+	// its context converted them (LRM 11.6.1, 11.8.1): what a check on mixed
+	// widths or signs needs, which X.Type() and Y.Type() no longer show.
+	XSelf, YSelf Type
 }
 
 // BCond is "Cond ? Then : Else".

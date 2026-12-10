@@ -909,7 +909,7 @@ func (b *binder) evalAggregateEquality(n *BBinary, x, y Const) (Const, bool) {
 
 func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svint.Value, bool) {
 	if x.Kind != ConstArray || y.Kind != ConstArray {
-		leaf := &BBinary{exprInfo: n.exprInfo, Op: op, X: n.X, Y: n.Y, OperandType: t}
+		leaf := &BBinary{exprInfo: n.exprInfo, Op: op, X: n.X, Y: n.Y, OperandType: t, XSelf: n.XSelf, YSelf: n.YSelf}
 		c, ok := b.evalRel(leaf, x, y)
 		return c.Int, ok
 	}

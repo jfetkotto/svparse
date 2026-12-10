@@ -690,9 +690,21 @@ and svparse-only sites. A difference of policy is kept and written down, not
       generate conditions are checked too. `sign-mixing` keeps the arithmetic
       and bitwise operators. cva6 matches slang at all 58 sites; blackparrot
       at 50, with the other 24 all at macro uses (`feature/macro-use-site`).
-- [ ] `feature/lint-arith-op-mismatch`: operands of an arithmetic or bitwise
-      operator with different widths (slang `arith-op-mismatch`,
-      `bitwise-op-mismatch`; 338 and 89 sites).
+- [x] `feature/lint-arith-op-mismatch`: operands of an arithmetic or bitwise
+      operator with different types (slang `arith-op-mismatch`,
+      `bitwise-op-mismatch`), at hint severity, compound assignments
+      included. As slang, a side whose value fits the other's width, or a
+      constant, does not count; unlike slang, a difference of sign alone is
+      left to `sign-mixing`, which exempts constants. Every site svparse
+      reports, slang reports too; what slang alone reports is a sign
+      difference or at a macro use (blackparrot: arith 33 matched, 305
+      slang-only, 225 of them macro uses; bitwise 45 and 9; cva6: arith 61
+      and 28, bitwise 9 and 13). Operators are reported at the operator
+      (`ast.Binary.OpPos`), and each expression is bound once, its operands'
+      own types kept in `BBinary.XSelf`/`YSelf` (44 ms on blackparrot, from
+      320 ms binding each operator apart). A zero replication in a
+      concatenation is now ignored (LRM 11.4.12.1) instead of leaving the
+      concatenation untyped.
 - [ ] `feature/lint-case-type`: a case item whose type differs from the case
       expression's (slang `case-type`; 298 and 64 sites), and a default that
       can never be reached because the items cover every value (slang
