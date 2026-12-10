@@ -17,7 +17,7 @@
   (port b <bus> [4]))
 //= data declarations
 (module m
-  (variable a <int> = 1)
+  (variable a <int> = 1 automatic)
   (variable b <>)
   (variable c <[3:0]>)
   (variable d <bit> static)
@@ -89,7 +89,7 @@
   (dpi-export "DPI-C" task et))
 //= functions
 (module m
-  (function f <signed [7:0]>
+  (function f automatic <signed [7:0]>
     (arg input a <int>)
     (arg b = 2)
     (arg output c)
@@ -102,7 +102,7 @@
   (function h <int>))
 //= tasks
 (module m
-  (task t
+  (task t automatic
     (arg input a)
     (arg ref b <int>)
     (timed #1

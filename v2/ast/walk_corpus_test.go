@@ -611,7 +611,7 @@ func TestDumpGolden(t *testing.T) {
       (instance u1
         (connection .a implicit)
         (connection .b (+ x 1))))
-    (function f <int>
+    (function f automatic <int>
       (arg input x <int>)
       (arg y = 3)
       (return x)))

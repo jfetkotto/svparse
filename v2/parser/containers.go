@@ -519,10 +519,11 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	if !quals["var"] {
 		markNoVar(decls)
 	}
-	if a := access(quals); a != "" {
+	if a := access(quals); a != "" || quals["automatic"] {
 		for _, d := range decls {
 			if v, isVar := d.(*ast.Variable); isVar {
 				v.Access = a
+				v.Automatic = quals["automatic"]
 			}
 		}
 	}
@@ -593,14 +594,15 @@ func (p *parser) skipEndLabel(name string) {
 func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.Decl, bool) {
 	nettype, drive := p.peek().Nettype.String(), p.peek().Drive.String()
 	p.advance() // "module"/"macromodule"/"interface"/"program"
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance() // optional lifetime qualifier (LRM 23.2.1/24.3/26.2) -- consumed, not tracked, same treatment as a function/task's own lifetime qualifier
+		lifetime = p.advance().Text // LRM 23.2.1, 24.3, 25.3
 	}
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text, DefaultNettype: nettype, UnconnectedDrive: drive}
+	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text, DefaultNettype: nettype, UnconnectedDrive: drive, Lifetime: lifetime}
 	c.Position = p.namePosition(nameTok)
 
 	// A "package_import_declaration" (LRM 26.3) may appear directly in a

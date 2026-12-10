@@ -523,11 +523,20 @@ func (p *parser) skipBalanced(i int) int {
 // parseBlockDeclaration parses one block-local declaration using the same
 // declaration parser a module body uses, and returns what it declared.
 func (p *parser) parseBlockDeclaration() []ast.Decl {
+	automatic := false
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "automatic" {
-		p.advance() // a lifetime qualifier: recorded nowhere, like a function's
+		p.advance()
+		automatic = true
 	}
 	before := p.pos
 	decls, ok := p.parseDecl()
+	if automatic {
+		for _, d := range decls {
+			if v, ok := d.(*ast.Variable); ok {
+				v.Automatic = true // LRM 6.21
+			}
+		}
+	}
 	if !ok {
 		p.errorf(p.peek(), "expected a declaration, found %s", describeTok(p.peek()))
 		p.recover()

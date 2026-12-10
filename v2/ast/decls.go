@@ -38,6 +38,9 @@ type Variable struct {
 	IsRand      bool
 	IsRandC     bool
 	IsStatic    bool
+	// Automatic is set for a variable declared "automatic" (LRM 6.21), as a
+	// block-local one may be; IsStatic for one declared "static".
+	Automatic bool
 	// TypeRefWithoutVar marks "type(x) v;": a variable declared by a type
 	// reference shall have "var" before it (LRM 6.23). It is accepted, as
 	// simulators accept it.
@@ -310,8 +313,12 @@ type Function struct {
 	Virtual    bool   // a "virtual" class method (LRM 8.20); set for "pure virtual" too
 	Static     bool   // a "static" class method (LRM 8.10)
 	Access     string // "local" or "protected" for a class method declared so (LRM 8.18), "" otherwise
-	Decls      []Decl
-	Stmts      []Stmt
+	// Lifetime is "automatic" or "static" as written after "function", ""
+	// if none is (LRM 13.4.2); it is the default of its arguments and
+	// variables (LRM 6.21).
+	Lifetime string
+	Decls    []Decl
+	Stmts    []Stmt
 }
 
 type Task struct {
@@ -334,6 +341,7 @@ type Task struct {
 	Virtual   bool   // see Function.Virtual
 	Static    bool   // see Function.Static
 	Access    string // see Function.Access
+	Lifetime  string // see Function.Lifetime
 	Decls     []Decl // local declarations of the body
 	Stmts     []Stmt // the body's statements
 }

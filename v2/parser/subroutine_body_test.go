@@ -34,7 +34,7 @@ func TestFunctionAndTaskBodies(t *testing.T) {
 	cases := []struct{ name, src, want string }{
 		{"function with locals and statements",
 			"module m; function automatic int f(input int x); int t; t = x * 2; if (t > 9) return 9; return t; endfunction endmodule",
-			"(function f <int>\n  (arg input x <int>)\n  (variable t <int>)\n  (assign = t (* x 2))\n  (if cond=(> t 9)\n    (return 9))\n  (return t))\n"},
+			"(function f automatic <int>\n  (arg input x <int>)\n  (variable t <int>)\n  (assign = t (* x 2))\n  (if cond=(> t 9)\n    (return 9))\n  (return t))\n"},
 		{"task with timing",
 			"module m; task wait_then(input int n); repeat (n) @(posedge clk); done = 1; endtask endmodule",
 			"(task wait_then\n  (arg input n <int>)\n  (repeat count=n\n    (timed @(posedge clk)\n      (null)))\n  (assign = done 1))\n"},

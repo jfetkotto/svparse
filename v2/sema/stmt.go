@@ -98,8 +98,10 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		c.classRules(cs, n)
 		c.decls(cs, n.Body)
 	case *ast.Function:
+		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
 		c.subroutine(c.scopeOf(n, s), "function", n.Name, n.Scope, n.ReturnType, n.Stmts)
 	case *ast.Task:
+		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
 		c.subroutine(c.scopeOf(n, s), "task", n.Name, n.Scope, ast.Type{}, n.Stmts)
 	case *ast.Initial:
 		c.process(s, &procInfo{"initial", n}, n.Body)
@@ -271,6 +273,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 	case *ast.Variable:
 		c.checkPatternInit(ctx.scope, n)
+		c.staticInitializer(ctx.scope, n)
 		if st, ok := n.InitialExpr.(*ast.Streaming); ok && len(n.UnpackedDims) == 0 {
 			if t, _ := c.m.ResolveType(ctx.scope, &n.Type); t != nil {
 				c.checkStream(ctx.scope, t, st)
@@ -827,4 +830,118 @@ func (c *checker) dynamicElement(s *Scope, lhs ast.Expr) {
 			return
 		}
 	}
+}
+
+// subroutineDecls checks the variables a subroutine declares before its
+// statements.
+func (c *checker) subroutineDecls(s *Scope, decls []ast.Decl) {
+	for _, d := range decls {
+		if v, ok := d.(*ast.Variable); ok {
+			c.staticInitializer(s, v)
+		}
+	}
+}
+
+// staticInitializer reports a static variable whose initializer reads an
+// automatic one (LRM 6.21): the static one is initialized once, before any
+// call or loop iteration makes the automatic one exist. A variable declared
+// in a procedural block takes the lifetime of what encloses it unless it is
+// declared "automatic" or "static", so "for (integer i ...) begin logic x =
+// f[i];" in an always block reads the loop's automatic i from a static x.
+func (c *checker) staticInitializer(s *Scope, v *ast.Variable) {
+	if s == nil || v.InitialExpr == nil || v.Automatic || !v.IsStatic && defaultAutomatic(s) {
+		return
+	}
+	if sym := s.Lookup(v.Name).Symbol; sym != nil && sym.Decl == ast.Node(v) && loopVariable(sym) {
+		return // "for (int j = i + 1; ...)": a loop's variables are automatic (LRM 12.7.1)
+	}
+	ast.Inspect(v.InitialExpr, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ScopedName:
+			return false
+		case *ast.MemberSelect:
+			ast.Inspect(n.X, func(x ast.Node) bool { c.automaticRead(s, v, x); return true })
+			return false
+		case *ast.Call:
+			for _, a := range n.Args {
+				ast.Inspect(a, func(x ast.Node) bool { c.automaticRead(s, v, x); return true })
+			}
+			return false
+		}
+		c.automaticRead(s, v, n)
+		return true
+	})
+}
+
+func (c *checker) automaticRead(s *Scope, v *ast.Variable, n ast.Node) {
+	id, ok := n.(*ast.Ident)
+	if !ok {
+		return
+	}
+	if sym := s.Lookup(id.Name).Symbol; sym != nil && automaticSymbol(sym) {
+		c.errorf(diag.CodeInvalidStatement, id.Pos(), "the initializer of static variable %q cannot read automatic %q (LRM 6.21)", v.Name, id.Name)
+	}
+}
+
+// automaticSymbol reports whether sym is an automatic variable: a loop's
+// variable (LRM 12.7.1, 12.7.3), one declared "automatic", or an argument or
+// variable of an automatic subroutine or block, by default lifetime (LRM 6.21).
+func automaticSymbol(sym *Symbol) bool {
+	switch sym.Kind {
+	case SymLoopVar:
+		return true
+	case SymArg:
+		return sym.Scope != nil && sym.Scope.Kind == ScopeSubroutine && defaultAutomatic(sym.Scope)
+	case SymVariable:
+	default:
+		return false
+	}
+	if loopVariable(sym) {
+		return true
+	}
+	v, ok := sym.Decl.(*ast.Variable)
+	switch {
+	case !ok || sym.Scope == nil || v.IsStatic:
+		return false
+	case v.Automatic:
+		return true
+	}
+	switch sym.Scope.Kind {
+	case ScopeSubroutine, ScopeBlock:
+		return defaultAutomatic(sym.Scope)
+	}
+	return false // a variable of a module, package or class is static
+}
+
+// defaultAutomatic reports whether a variable declared in scope s without a
+// lifetime is automatic: in a subroutine that is, or in a class method, or in
+// the procedural blocks of a container declared automatic (LRM 6.21, 8.6).
+func defaultAutomatic(s *Scope) bool {
+	for ; s != nil; s = s.Parent {
+		switch n := s.Node.(type) {
+		case *ast.Function:
+			if n.Lifetime != "" {
+				return n.Lifetime == "automatic"
+			}
+			if s.Parent != nil && s.Parent.Kind == ScopeClass || n.Scope != "" {
+				return true // a class method (LRM 8.6)
+			}
+		case *ast.Task:
+			if n.Lifetime != "" {
+				return n.Lifetime == "automatic"
+			}
+			if s.Parent != nil && s.Parent.Kind == ScopeClass || n.Scope != "" {
+				return true
+			}
+		case *ast.Container:
+			return n.Lifetime == "automatic"
+		}
+		switch s.Kind {
+		case ScopeClass:
+			return true
+		case ScopePackage, ScopeUnit:
+			return false
+		}
+	}
+	return false
 }
