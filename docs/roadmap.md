@@ -630,10 +630,14 @@ requiring identical `svparse elab` output and diagnostics.
       alone 512 ms to 30 ms; blackparrot `lint` 1.46 s to 0.98 s (lint stage
       748 ms to 278 ms, 1,166 MB to 908 MB); output identical on blackparrot
       and cva6.
-- [ ] `chore/lint-specializations`: one walk in `lint` over each distinct
-      specialization with its `sema.Instance`, shared by the rules that need
-      parameter values (width, drivers, latches). Output identical before and
-      after (`scripts/cmp.py --json`, corpus baselines).
+- [x] `chore/lint-specializations`: `Context.eachSpecialization`
+      (`lint/specialization.go`) visits each instance with its generate blocks
+      once per specialization key, again where a hierarchical name was read,
+      each node with its body and `sema.Instance`. The width rules (which still
+      skip a generate block seen before) and `overlapping-drivers` use it; the
+      latter now evaluates selects with `Query` and `EvalBound`, not `Eval`, so
+      it records no upward references. `lint` output identical on blackparrot
+      and cva6, times unchanged.
 - [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
       elaboration of independent specializations.
 
@@ -654,6 +658,10 @@ and svparse-only sites. A difference of policy is kept and written down, not
       constant rules out is unreachable, not unassigned (slang's
       `adjustConditionalState`). Removes about 111 false positives on cva6
       (`if (CVA6Cfg.RVB)`). Needs `chore/lint-specializations`.
+- [ ] `feature/hierarchical-constant`: a hierarchical name in a constant
+      expression is an error (LRM 11.2.1), for example in the bounds of a
+      part-select (LRM 11.5.1): `v[cfg.N+3:cfg.N]`. svparse accepts it without
+      a word; slang reports it.
 - [ ] `feature/macro-use-site`: a finding inside a macro expansion is reported
       at the use, with the definition as related information ("expanded from"),
       as slang does; `Token.InvokedFrom` has the chain. Design with sigils first:
