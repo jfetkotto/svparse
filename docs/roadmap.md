@@ -877,11 +877,14 @@ Missed errors (slang rejects, svparse is silent):
       whose elements overlap: a for or foreach variable is taken as a
       constant part, where slang unrolls the loop (rsd `pipeReg`,
       `DCache.sv:954`).
-- [ ] `feature/static-init-automatic`: the initializer of a static variable
-      may not read an automatic one (LRM 6.21); a variable declared in a
-      `begin` block inside a procedural `for` is static unless declared
-      `automatic`, so `for (integer i ...) begin logic x = f[i];` is an
-      error. SoomRV: about 45 sites (`lib/RangeMaskGen.sv:23`, `ROB.sv:276`).
+- [x] `feature/static-init-automatic`: the initializer of a static variable
+      may not read an automatic one (LRM 6.21). The AST now keeps lifetimes
+      (`Variable.Automatic`, `Function`/`Task`/`Container.Lifetime`), and a
+      variable takes its enclosing subroutine's or container's lifetime
+      (class methods are automatic, LRM 8.6); loop variables are automatic
+      (LRM 12.7.1, 12.7.3). Every finding matches one of slang's: SoomRV 50
+      sites under `Top`, plus 4 in `CSR.sv`, which slang reports with CSR
+      as top (it is in a generate branch `Top` does not take).
 - [ ] `feature/pattern-default-enum`: `default: v` in an assignment pattern
       assigns v to each member by its own type (LRM 10.9.2), so `'x` (or any
       integral) into an enum member needs a cast (LRM 6.19.3). SoomRV: about

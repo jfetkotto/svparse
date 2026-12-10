@@ -403,6 +403,9 @@ func declSource(d Decl) string {
 		if d.IsStatic {
 			out = "static " + out
 		}
+		if d.Automatic {
+			out = "automatic " + out
+		}
 		return out + " " + declaratorSource(d) + ";"
 	case *Parameter:
 		kw := "parameter"

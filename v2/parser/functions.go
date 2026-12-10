@@ -28,8 +28,9 @@ import (
 func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "function"
 	override, final := p.overrideSpecifiers()
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance() // lifetime qualifier -- consumed, not tracked
+		lifetime = p.advance().Text
 		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
 			p.errorf(t, "a subroutine has one lifetime")
 		}
@@ -54,7 +55,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 		p.errorf(nameTok, "only a constructor takes \"default\" in its arguments")
 	}
 
-	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
+	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype, Lifetime: lifetime}
 	fn.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
@@ -91,8 +92,9 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "task"
 	override, final := p.overrideSpecifiers()
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance()
+		lifetime = p.advance().Text
 		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
 			p.errorf(t, "a subroutine has one lifetime")
 		}
@@ -106,7 +108,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	args := p.parseArgList()
 
-	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
+	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype, Lifetime: lifetime}
 	task.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {

@@ -20,6 +20,10 @@ type Container struct {
 	// WildcardPorts is set for "module m(.*);": the parameters and ports are
 	// those of the extern declaration of the same name (LRM 23.5).
 	WildcardPorts bool
+	// Lifetime is "automatic" or "static" as written after the keyword ("module
+	// automatic m"), "" if none is: the default lifetime of the variables of
+	// its subroutines and procedural blocks (LRM 6.21, 23.2.1).
+	Lifetime      string
 	ContainerKind ContainerKind
 	Name          string
 	Params        []Parameter

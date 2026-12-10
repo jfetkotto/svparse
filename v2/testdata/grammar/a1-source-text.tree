@@ -3,7 +3,7 @@
   (port input a)
   (port output b))
 //= module ANSI header with parameters and imports
-(module m
+(module m automatic
   (parameter W <int> = 8)
   (localparam L = (* W 2))
   (parameter T <type> = <logic>)
@@ -17,7 +17,7 @@
   (timeunit 1ns / 1ps)
   (timeprecision 1ps))
 //= interface with modports
-(interface i
+(interface i automatic
   (parameter W = 1)
   (port input clk)
   (variable d <logic [(- W 1):0]>)

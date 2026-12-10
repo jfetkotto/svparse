@@ -275,3 +275,26 @@ endmodule`
 		t.Errorf("unexpected: %v", ds)
 	}
 }
+
+// TestStaticInitializerReadsAutomatic: a static variable's initializer may not
+// read an automatic variable (LRM 6.21). Each case was checked against slang.
+func TestStaticInitializerReadsAutomatic(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"for variable in a static block", "module m (input logic [7:0] f [4]); always_comb for (integer i = 0; i < 4; i++) begin logic [7:0] x = f[i]; end endmodule", "invalid-statement"},
+		{"through a cast", "module m; always_comb for (int i = 0; i < 2; i++) begin int x = int'(i); end endmodule", "invalid-statement"},
+		{"foreach variable", "module m (input logic [7:0] f [4]); always_comb foreach (f[k]) begin logic [7:0] y = f[k]; end endmodule", "invalid-statement"},
+		{"explicitly automatic", "module m; initial begin automatic int q = 1; int r = q; end endmodule", "invalid-statement"},
+		{"argument of an automatic task", "module m; task automatic t(int a); static int s = a; endtask endmodule", "invalid-statement"},
+		{"static in a class method", "class C; function int f(int a); static int s = a; return s; endfunction endclass", "invalid-statement"},
+		{"declared automatic", "module m (input logic [7:0] f [4]); always_comb for (int i = 0; i < 4; i++) begin automatic logic [7:0] y = f[i]; end endmodule", ""},
+		{"a loop header reads the outer loop", "module m; always_comb for (integer i = 0; i < 4; i++) for (integer j = i + 1; j < 4; j++) begin end endmodule", ""},
+		{"automatic module", "module automatic m (input logic [7:0] f [4]); always_comb for (int i = 0; i < 4; i++) begin logic [7:0] x = f[i]; end endmodule", ""},
+		{"static function arguments are static", "module m; function int h(int a); int b = a; return b; endfunction endmodule", ""},
+		{"class methods are automatic", "class C; function int f(int a); int b = a; return b; endfunction endclass", ""},
+		{"a constant index", "module m (input logic [7:0] f [4]); localparam P = 2; always_comb begin logic [7:0] z = f[P]; end endmodule", ""},
+	} {
+		if got := codes(checkSrc(t, tc.src)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

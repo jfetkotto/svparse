@@ -78,7 +78,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *File:
 		return "file " + strconv.Quote(n.Path), decls(n.Decls)
 	case *Container:
-		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.WildcardPorts, ".*") + attr("drive", n.UnconnectedDrive), concat(values(n.Params), values(n.Ports), decls(n.Body))
+		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.Lifetime != "", n.Lifetime) + flag(n.WildcardPorts, ".*") + attr("drive", n.UnconnectedDrive), concat(values(n.Params), values(n.Ports), decls(n.Body))
 	case *Class:
 		h := "class " + n.Name + flag(n.Final, "final")
 		h += flag(n.Virtual, "virtual") + flag(n.IsInterfaceClass, "interface")
@@ -134,7 +134,7 @@ func describe(n Node) (head string, kids []Node) {
 			h += " delay=[" + strings.Join(exprTexts(n.Delay), " ") + "]"
 		}
 		h += valueAttr(n.InitialExpr, n.Initial)
-		h += flag(n.IsRand, "rand") + flag(n.IsRandC, "randc") + flag(n.IsStatic, "static") + flag(n.Access != "", n.Access)
+		h += flag(n.IsRand, "rand") + flag(n.IsRandC, "randc") + flag(n.IsStatic, "static") + flag(n.Automatic, "automatic") + flag(n.Access != "", n.Access)
 		return h, typeKids(n.Type)
 	case *Parameter:
 		kw := "parameter"
@@ -211,10 +211,10 @@ func describe(n Node) (head string, kids []Node) {
 	case *Arg:
 		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
 	case *Function:
-		return "function " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.DefaultArgs, "default-args") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
+		return "function " + scoped(n.Scope, n.Name) + flag(n.Lifetime != "", n.Lifetime) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.DefaultArgs, "default-args") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
 			concat(typeKids(n.ReturnType), values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Task:
-		return "task " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.ForkJoin, "forkjoin") + attr("interface", n.Interface) + attr("c-name", n.CName),
+		return "task " + scoped(n.Scope, n.Name) + flag(n.Lifetime != "", n.Lifetime) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.ForkJoin, "forkjoin") + attr("interface", n.Interface) + attr("c-name", n.CName),
 			concat(values(n.Args), decls(n.Decls), stmts(n.Stmts...))
 	case *Type:
 		return "type " + typeString(*n), typeKids(*n)
