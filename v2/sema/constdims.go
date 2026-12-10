@@ -40,7 +40,7 @@ func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
 	ast.Inspect(e, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.Ident:
-			if sym := s.Lookup(x.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+			if sym := s.Lookup(x.Name).Symbol; sym != nil && neverConstant(sym) {
 				c.notConstant(x, "%q is not a constant", x.Name)
 			}
 		case *ast.Call:
@@ -59,6 +59,36 @@ func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
 		}
 		return true
 	})
+}
+
+// partSelectBounds reports a part-select whose bounds can never be constant:
+// both bounds of "v[msb:lsb]" and the width of "v[base +: width]" are constant
+// expressions (LRM 11.5.1), so neither may read a variable or a name in another
+// module instance (LRM 11.2.1). The base of an indexed part-select may vary.
+func (c *nameChecker) partSelectBounds(s *Scope, e ast.Expr) {
+	ast.Inspect(e, func(x ast.Node) bool {
+		if r, ok := x.(*ast.RangeSelect); ok {
+			if r.Kind != ast.RangePlus && r.Kind != ast.RangeMinus {
+				c.constantNames(s, r.Left)
+			}
+			c.constantNames(s, r.Right)
+		}
+		return true
+	})
+}
+
+// neverConstant reports whether a name can never be part of a constant
+// expression (LRM 11.2.1): a variable, a net, a port, a loop variable or an
+// argument of a function or task. A sequence's or property's formal stands for
+// what the caller passes, which may be constant.
+func neverConstant(sym *Symbol) bool {
+	switch sym.Kind {
+	case SymVariable, SymNet, SymPort, SymLoopVar:
+		return true
+	case SymArg:
+		return sym.Scope != nil && sym.Scope.Kind == ScopeSubroutine
+	}
+	return false
 }
 
 // constantMember reports "v.f" of a variable and a name that leads into a
