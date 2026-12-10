@@ -35,21 +35,56 @@ Rerun `cmp/mut.py` style comparisons before picking these up.
 - A top-level module with a `ref` port is an error as in slang, which may be
   noisy in an editor holding a partial design. It could become a warning.
 
+## Diagnostics on real designs
+
+`scripts/cmp.py` compares svparse `check` with slang's default warnings and
+`lint` with slang `-Weverything` on blackparrot and cva6, by source site and
+by rule pair (the rule map is `RULES` in the script; `scripts/testdata/cmp`
+checks it). Neither tool reports an error on either design. Measured against
+slang 12.2 at v2.0.0-alpha.31:
+
+- `latch-inferred` is wrong on cva6: 111 sites only svparse reports, nearly
+  all a variable assigned under `if (CVA6Cfg.X)` and read only under the same
+  constant condition (`alu.sv:330`, `branch_unit.sv:133`). The rule does not
+  fold a condition that elaboration makes constant.
+- Unsized constants in a concatenation (LRM 11.4.12) are not reported:
+  `{'0, addr_i[...]}` in blackparrot (5 sites) and `{1, a}`. slang warns
+  (`unsized-concat`); the `'0` there is one bit wide.
+- A finding inside a macro is placed at the macro's definition, where slang
+  places it at the use (`unused-parameter`: 107 sites agree only by name). The
+  use is where an editor user can act on it.
+- Policy, not bugs: svparse lints definitions that are never instantiated
+  (cva6 `acc_dispatcher` ports) and reads drivers from source, while slang
+  reports on the elaborated design (`unassigned-variable`: 29 blackparrot
+  sites driven only in a generate branch not taken). svparse exempts names
+  starting with `_`, `unused` or `dummy`; slang does not. svparse leaves
+  sign mixing with a constant operand alone (slang `sign-compare`, 72 and 57
+  sites, mostly loop bounds against parameters).
+- slang checks svparse has no rule for, by sites: `arith-op-mismatch` (338,
+  89), `case-type` (298, 64), `packed-array-conv` (270, 25), `unused-def`
+  (175), `implicit-conv` (122), `unused-typedef`, `unused-wildcard-import`,
+  `case-redundant-default`, `bitwise-op-mismatch`, `shift-count-overflow` (8,
+  all in `BSG_COUNTONES_SYNTH`, harmless here).
+
 ## Speed
 
-`scripts/bench.py` compares `check` (or `lint`) with slang 12.2 on the
-blackparrot and cva6 copies in `~/proj/sigilsbench`. On an M-series Mac svparse
-is now 3.3x slower on blackparrot (0.98 s against 0.30 s, 0.9 GB against
-0.43 GB) and 7.2x on cva6 (0.43 s against 0.06 s). `svparse check --timings`
-gives the stage times and `--cpuprofile`/`--memprofile` the profiles.
+`scripts/bench.py` times `check` against slang's defaults and `lint` against
+slang `-Weverything`; `--profile DIR` saves CPU and memory profiles (in
+separate runs). At v2.0.0-alpha.31 on an M-series Mac:
 
-blackparrot: elaboration is 0.76 s of the 0.98 s, down from 2.0 s now that the
-body of an instance is built once per distinct (definition, parameters). What
-is left is the preprocessor, which allocates 1.2 GB for 53k lines because every
-file processes the same headers again, and the heap growth that costs on macOS
-(the runtime calls `madvise` for every new span).
+| | check | lint |
+|---|---|---|
+| blackparrot | 0.73 s vs 0.30 s (2.5x), 824 MB vs 425 MB | 1.49 s vs 0.54 s (2.8x) |
+| cva6 | 0.43 s vs 0.06 s (7.1x), 166 MB vs 128 MB | 0.60 s vs 0.07 s (9.2x) |
 
-cva6 and demosoc: most definitions are instantiated once, so there is nothing
-to share; the cost is per distinct specialization (about 24 us and 2 KB per
-node) and, on cva6, `CheckNames` (0.17 s of 0.43 s). See "Speed against slang"
-in the roadmap for what is next.
+- `overlapping-drivers` takes 510 ms of the 750 ms lint stage on blackparrot,
+  for 2 findings. The width rules take about 120 ms each there and 95 ms each
+  on cva6 (each rule timed alone with `--config`).
+- Constant functions are evaluated again for every call: cva6 runs 7,930
+  (`build_config` 147 times from one call site, `maximum` 2,760); this is the
+  224 MB of `svint` allocation and most of `CheckNames`. A constant function
+  has no side effects (LRM 13.4.3), so results can be cached by arguments.
+- The heap growing (`madvise`, 15 to 30% of CPU) costs more than collection:
+  `GOGC=off` saves only 5 to 10%. Allocation volume is the lever; the
+  preprocessor is 60% of blackparrot's 1.8 GB (`collectLogicalLine` 357 MB),
+  `perf/preprocessor-include-cache` in the roadmap.
