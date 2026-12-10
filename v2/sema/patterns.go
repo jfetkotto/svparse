@@ -7,9 +7,10 @@ import (
 
 // checkPatternInit reports an assignment pattern that cannot initialise the
 // variable it is given to: too many or too few values for an array or
-// structure, a named key that is not a member (LRM 10.9). Only patterns are
-// checked here: other initialisers are checked per elaborated instance
-// (elab's checkAssignments), where parameters have their values.
+// structure, a named key that is not a member, or an item, "default:" one
+// included, its element cannot take without a cast (LRM 10.9, 6.19.3). Only
+// patterns are checked here: other initialisers are checked per elaborated
+// instance (elab's checkAssignments), where parameters have their values.
 func (c *checker) checkPatternInit(s *Scope, v *ast.Variable) {
 	if s == nil || v.InitialExpr == nil {
 		return
@@ -22,12 +23,22 @@ func (c *checker) checkPatternInit(s *Scope, v *ast.Variable) {
 		return
 	}
 	t, _ := c.m.TypeOf(sym)
-	if t == nil || IsInvalid(t) {
+	c.checkPattern(s, t, v.InitialExpr)
+}
+
+// checkPattern reports what is wrong with assignment pattern e given to a
+// target of type t (see checkPatternInit). Anything else e may be is checked
+// elsewhere.
+func (c *checker) checkPattern(s *Scope, t Type, e ast.Expr) {
+	if _, ok := unparen(e).(*ast.AssignPattern); !ok || t == nil || IsInvalid(t) {
 		return
 	}
-	_, ds := c.m.BindAssign(s, t, v.InitialExpr)
+	if inParameterizedClass(s) {
+		return // its types depend on parameters known once it is specialized
+	}
+	_, ds := c.m.BindAssign(s, t, e)
 	for _, d := range ds {
-		if d.Code == diag.CodeIncompatibleTypes {
+		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeCastRequired {
 			c.set.Add(d)
 		}
 	}

@@ -1541,9 +1541,10 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				defaultValue = it.Value
 			default:
 				id, ok := it.Key.(*ast.Ident)
-				if !ok {
-					// An index ("'{1: x}") or a type ("'{int: 0}") key: not
-					// modelled, so say nothing about the pattern.
+				if !ok || b.typeKey(t, id.Name) {
+					// An index ("'{1: x}") or a type ("'{int: 0}", "'{e_t:
+					// A}") key: not modelled, so say nothing about the
+					// pattern.
 					return n
 				}
 				named[id.Name] = it.Value
@@ -1650,6 +1651,21 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	}
 	n.typ = t
 	return n
+}
+
+// typeKey reports whether pattern key name, given for target t, names a type
+// rather than a member: t has no member of that name and it is a type in
+// scope (LRM 10.9.2).
+func (b *binder) typeKey(t Type, name string) bool {
+	if st, ok := t.(*Struct); ok {
+		for _, m := range st.Members {
+			if m.Name == name {
+				return false
+			}
+		}
+	}
+	sym := b.scope.Lookup(name).Symbol
+	return sym != nil && (sym.Kind == SymTypedef || sym.Kind == SymTypeParam || sym.Kind == SymClass)
 }
 
 // LiteralString reports whether e is a string literal, or only parentheses,

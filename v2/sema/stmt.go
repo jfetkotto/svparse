@@ -115,6 +115,11 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
 			c.assignTarget(s, nil, &procInfo{"continuous", a}, a.LHS, "continuous")
+			if _, ok := unparen(a.RHS).(*ast.AssignPattern); ok {
+				if lhs, _ := c.m.Bind(s, a.LHS); lhs != nil {
+					c.checkPattern(s, lhs.Type(), a.RHS)
+				}
+			}
 		}
 	case *ast.GenerateRegion:
 		c.decls(s, n.Body)

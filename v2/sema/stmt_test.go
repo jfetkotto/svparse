@@ -298,3 +298,28 @@ func TestStaticInitializerReadsAutomatic(t *testing.T) {
 		}
 	}
 }
+
+// TestPatternItemsNeedTheirElementType: each item of an assignment pattern,
+// "default:" included, is assigned to its element by that element's own type
+// (LRM 10.9.2), so an integer into an enum member needs a cast (LRM 6.19.3).
+// Each case was checked against slang.
+func TestPatternItemsNeedTheirElementType(t *testing.T) {
+	const types = "typedef enum logic [1:0] {A, B, C} e_t; typedef struct packed { e_t e; logic [3:0] d; } s_t; typedef struct { e_t e; int n; } u_t; "
+	for _, tc := range []struct{ name, body, want string }{
+		{"default 'x into a packed struct", "s_t s = '{default: 'x};", "cast-required"},
+		{"default 0 into an unpacked struct", "u_t u = '{default: 0};", "cast-required"},
+		{"default into an enum array", "e_t a [4] = '{default: 1};", "cast-required"},
+		{"positional items", "e_t a [2] = '{1, A};", "cast-required"},
+		{"a named member", "u_t u = '{e: 1, n: 0};", "cast-required"},
+		{"procedural", "initial begin u_t u; u = '{default: 1}; end", "cast-required"},
+		{"continuous", "s_t s; assign s = '{default: 0};", "cast-required"},
+		{"the enum named, the rest by default", "s_t s = '{e: A, default: 0};", ""},
+		{"an enum default", "e_t a [4] = '{default: A};", ""},
+		{"a type key names a typedef", "s_t s = '{e_t: A, default: 0};", ""},
+	} {
+		src := "module m; " + types + tc.body + " endmodule"
+		if got := codes(checkSrc(t, src)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
