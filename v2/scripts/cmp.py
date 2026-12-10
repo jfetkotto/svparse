@@ -19,7 +19,7 @@ for each paired rule, which both tools should report at the same line.
 import argparse, collections, json, os, re, shutil, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bench import DESIGNS  # noqa: E402
+from bench import DESIGNS, slang_args, svparse_args  # noqa: E402
 
 # svparse rule -> the slang warnings that check the same thing. Left out on
 # purpose: slang's empty-output-connection (".q()"), which svparse treats as
@@ -72,7 +72,7 @@ def norm(design, path):
 
 
 def run_slang(slang, design, flist, top, extra):
-    p = subprocess.run([slang, "-f", flist, "--top", top, "--color-diagnostics=false"] + extra,
+    p = subprocess.run([slang, "-f", flist, "--top", top, "--color-diagnostics=false"] + slang_args(design) + extra,
                        cwd=design, capture_output=True, text=True)
     out = []
     for line in (p.stdout + p.stderr).splitlines():
@@ -85,7 +85,7 @@ def run_slang(slang, design, flist, top, extra):
 
 
 def run_svparse(sv, cmd, design, flist, top):
-    p = subprocess.run([sv, cmd, "-f", flist, "--top", top, "--format", "json"],
+    p = subprocess.run([sv, cmd, "-f", flist, "--top", top, "--format", "json"] + svparse_args(design),
                        cwd=design, capture_output=True, text=True)
     out = []
     for d in json.loads(p.stdout or "[]"):
