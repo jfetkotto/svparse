@@ -869,3 +869,37 @@ func TestStdQualifiedClasses(t *testing.T) {
 		t.Errorf("std::nosuch: %v", ds)
 	}
 }
+
+// TestOpenBaseClass checks a class whose base is one of its type parameters
+// (LRM 8.25): what it derives from is known only when it is specialized, so a
+// handle of it, or of a class derived from it, is taken wherever a class is
+// expected, as a type parameter is. A class with a known base is still held to
+// it.
+func TestOpenBaseClass(t *testing.T) {
+	m, c := model(t, `package pk;
+  class root; endclass
+  class other; endclass
+  class mid extends root; endclass
+  virtual class wrap #(type BASE = root) extends BASE; endclass
+  class item extends wrap #(mid); endclass
+endpackage
+module top; endmodule`)
+	pk := defScope(t, m, c, "pk")
+	class := func(name string) *Class {
+		ty, ds := m.ResolveType(pk, &ast.Type{Name: name})
+		cl, ok := ty.(*Class)
+		if !ok || len(ds) != 0 {
+			t.Fatalf("%s: %v %v", name, ty, ds)
+		}
+		return cl
+	}
+	if !class("wrap").OpenBase || class("mid").OpenBase {
+		t.Errorf("OpenBase: wrap %v, mid %v", class("wrap").OpenBase, class("mid").OpenBase)
+	}
+	if got := Assignment(class("root"), class("item")); got != Assignable {
+		t.Errorf("item to root: %v", got)
+	}
+	if got := Assignment(class("other"), class("mid")); got != Incompatible {
+		t.Errorf("mid to other: %v", got)
+	}
+}

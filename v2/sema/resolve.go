@@ -568,7 +568,7 @@ func (b *binder) classType(sym *Symbol) Type {
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
 	}
-	cl := &Class{Name: sym.Name}
+	cl := &Class{Name: sym.Name, OpenBase: extendsTypeParam(sym)}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(cl))
 	keep(b, tc, classScopes, cl, sym.Child)
 	if sc := b.m.superScope(sym.Child); sc != nil {
@@ -582,6 +582,25 @@ func (b *binder) classType(sym *Symbol) Type {
 	}
 	cl.Interfaces = b.interfaceTypes(sym.Child)
 	return cl
+}
+
+// extendsTypeParam reports whether the class sym declares extends one of its
+// own type parameters, "class c #(type BASE) extends BASE" (LRM 8.25).
+func extendsTypeParam(sym *Symbol) bool {
+	cl, ok := sym.Decl.(*ast.Class)
+	if !ok || cl.Extends == "" || sym.Child == nil {
+		return false
+	}
+	name := cl.Extends
+	if len(cl.ExtendsTypes) > 0 {
+		if t := cl.ExtendsTypes[0]; t.PackageQualifier == "" {
+			name = t.Name
+		} else {
+			return false
+		}
+	}
+	p, ok := sym.Child.Own(name)
+	return ok && p.Kind == SymTypeParam
 }
 
 // interfaceTypes is the interface classes the class of scope cs names besides

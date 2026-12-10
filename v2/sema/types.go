@@ -421,6 +421,10 @@ type Class struct {
 	// Interfaces are the interface classes the class implements, or that an
 	// interface class extends beyond its first (LRM 8.26).
 	Interfaces []*Class
+	// OpenBase is set for "class c #(type BASE) extends BASE" (LRM 8.25):
+	// the base is a type parameter, so what the class derives from depends
+	// on the specialization and Super is nil.
+	OpenBase bool
 }
 
 func (t *Class) isType()        {}
@@ -446,6 +450,17 @@ func (t *Class) DerivesFrom(base *Class) bool {
 		seen[c] = true
 		todo = append(todo, c.Super)
 		todo = append(todo, c.Interfaces...)
+	}
+	return false
+}
+
+// openAncestry reports whether t, or a class it derives from, has a base that
+// is a type parameter: it may then derive from any class.
+func (t *Class) openAncestry() bool {
+	for c, n := t, 0; c != nil && n < 1000; c, n = c.Super, n+1 {
+		if c.OpenBase {
+			return true
+		}
 	}
 	return false
 }
@@ -825,6 +840,10 @@ func Assignment(dst, src Type) Compat {
 				return Assignable
 			case d.DerivesFrom(s):
 				return CastRequired
+			case s.openAncestry():
+				// Its base is a type parameter: like a type parameter itself,
+				// what it derives from is not known (see isTypeParam).
+				return Assignable
 			}
 		}
 	case *VirtualInterface:
