@@ -765,18 +765,15 @@ names. Ordered by how much ordinary code each breaks.
 
 False errors (`check` rejects code slang and the LRM accept):
 
-- [ ] `bugfix/port-direction-inherit`: an ANSI port that writes a port kind
+- [x] `bugfix/port-direction-inherit`: an ANSI port that writes a port kind
       or data type but no direction inherits the previous port's direction
-      (LRM 23.2.2.3: "if the direction is omitted, it shall be inherited from
-      the previous port"); only its kind and type default. `inheritedPort`
-      (`sema/scope.go`) inherits only when all three are omitted, so in
-      `output R dst, logic ov` the port `ov` has no direction: a constant
-      connected to it is accepted (slang: "expression is not assignable") and
-      lint reports undriven-signal on the net it drives. Split the rule: copy
-      the direction whenever it is omitted, and kind and type only when all
-      three are. Check the non-ANSI path and interface/modport ports too.
-      rsd: about 60 svparse-only undriven-signal sites; SoomRV and taxi use
-      the same style.
+      (LRM 23.2.2.3); only its kind and type default. `inheritedPort` now
+      copies the direction alone in that case, and all three only for a bare
+      port. An interface port (`bus_if b`, `bus_if.mp b`, `interface b`) has
+      no direction and takes none (LRM 25.5). `portDefault` reads the
+      inherited port. rsd: 63 false undriven-signal and undriven-port
+      findings gone, 3 real unused findings they hid now reported; no other
+      design changes.
 - [ ] `bugfix/net-with-data-type`: a net declared with a data type
       (`wire logic n`, `output wire logic o`, `tri logic`, LRM 6.7.1) is a
       net, but `isNetSymbol` (`sema/stmt.go`) and `isVariable`

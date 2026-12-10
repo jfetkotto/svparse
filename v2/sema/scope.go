@@ -560,7 +560,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	}
 	var prev *ast.Port
 	for i := range ports {
-		p := inheritedPort(&ports[i], prev)
+		p := m.inheritedPort(&ports[i], prev)
 		prev = p
 		if ports[i].Explicit || ports[i].Repeated {
 			continue // ".a(x)" names the port outside only
@@ -573,18 +573,47 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 }
 
 // inheritedPort is p with what it inherits from prev, the port before it as it
-// applies (LRM 23.2.2.3): a port with no direction, port kind or data type of
-// its own takes all three of prev's, "var" included. A non-ANSI header port is
-// never bare here: the parser has given it its body declaration's direction
-// and type.
-func inheritedPort(p, prev *ast.Port) *ast.Port {
-	if prev == nil || p.Direction != ast.DirUnspecified || p.Var || !bareType(p.Type) ||
-		(prev.Direction == ast.DirUnspecified && !prev.Var && bareType(prev.Type)) {
+// applies (LRM 23.2.2.3). A port with no direction, port kind or data type of
+// its own takes all three of prev's, "var" included. One that writes a kind or
+// a data type but no direction ("output R d, logic ov") takes only prev's
+// direction: its kind and type are its own or their defaults. A non-ANSI
+// header port is never bare here: the parser has given it its body
+// declaration's direction and type. An interface port has no direction
+// (LRM 25.5) and takes none.
+func (m *Model) inheritedPort(p, prev *ast.Port) *ast.Port {
+	if prev == nil || p.Direction != ast.DirUnspecified || prev.Direction == ast.DirUnspecified && barePort(prev) ||
+		!barePort(p) && m.interfacePort(p) {
 		return p
 	}
 	q := *p
-	q.Direction, q.Var, q.Type = prev.Direction, prev.Var, prev.Type
+	q.Direction = prev.Direction
+	if barePort(p) {
+		q.Var, q.NetType, q.Type = prev.Var, prev.NetType, prev.Type
+	} else if q.Direction == ast.DirUnspecified {
+		return p // prev is the first port and has no direction either
+	}
 	return &q
+}
+
+// interfacePort reports whether p is written as an interface port, "bus_if
+// b", "bus_if.mp b" or "interface b" (LRM 25.5): its type is a bare name that
+// names an interface. A typedef of the same name is not looked for: the
+// body's declarations are not in scope yet.
+func (m *Model) interfacePort(p *ast.Port) bool {
+	t := p.Type
+	if t.Name == "interface" {
+		return true
+	}
+	if p.Var || p.NetType != "" || t.PackageQualifier != "" || t.Inline != nil || len(t.PackedDims) != 0 || t.Signed || t.Unsigned || t.TypeRef != nil {
+		return false
+	}
+	def, ok := m.comp.Lookup(t.Name)
+	return ok && def.Kind == DefInterface
+}
+
+// barePort reports whether p writes no direction, port kind or data type.
+func barePort(p *ast.Port) bool {
+	return p.Direction == ast.DirUnspecified && !p.Var && p.NetType == "" && bareType(p.Type)
 }
 
 // bareType reports whether t is the zero type: nothing written.

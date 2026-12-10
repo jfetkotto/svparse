@@ -521,6 +521,29 @@ module top; logic [7:0] x, y, z; leaf u (.a(x), .q(y), .b(z)); leaf v (.a(x), .q
 	}
 }
 
+// TestInheritedDirectionOnly connects ports that write a data type or port
+// kind but no direction: each takes only the direction of the port before it
+// (LRM 23.2.2.3), so "ov", "d" and "w" are outputs a constant cannot drive,
+// and their own types stay theirs (a 4-bit "d" takes a 4-bit variable).
+func TestInheritedDirectionOnly(t *testing.T) {
+	src := `
+typedef logic [3:0] nib;
+module leaf (output nib r, logic ov, output logic f, nib d, wire w, input logic a);
+  assign r = {4{a}}; assign ov = a; assign f = a; assign d = r; assign w = a;
+endmodule
+module top;
+  nib x, d; logic y, z, w; logic a;
+  leaf ok (.r(x), .ov(y), .f(z), .d(d), .w(w), .a(a));
+  leaf bad (.r(x), .ov(1'b0), .f(z), .d(4'd0), .w(1'b1), .a(a));
+endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	got := codesOf(ds)
+	want := "invalid-output-connection,invalid-output-connection,invalid-output-connection"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestUpwardReferences checks hierarchical names whose first component is
 // found above the instance (LRM 23.8): by instance name or module name, and
 // reports one that is not. A module never instantiated is not checked.
