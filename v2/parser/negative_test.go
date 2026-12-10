@@ -125,6 +125,24 @@ func TestBadModportEntriesAreReported(t *testing.T) {
 
 // A virtual interface type is a data type wherever one is written (LRM 25.9);
 // its broken forms are still reported.
+// TestEmptyOverridesAndNamedConnectionsAreReported: only an ordered port
+// connection may be left empty (LRM 23.3.2.1, A.4.1.1).
+func TestEmptyOverridesAndNamedConnectionsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; sub #(.A(1),) u0 (); endmodule",
+		"module m; sub #(1,) u0 (); endmodule",
+		"module m; sub #(,1) u0 (); endmodule",
+		"module m; sub #(1,,2) u0 (); endmodule",
+		"module m; sub u0 (.a(x),); endmodule",
+		"module m; sub u0 (, .a(x)); endmodule",
+		"module m; sub u0 (.a(x),, .b(y)); endmodule",
+		"module m #(parameter A = 1,) (); endmodule",
+		"module m #(, parameter A = 1) (); endmodule",
+		"class c #(type T = int,); endclass",
+		"module m (input a,); endmodule",
+	)
+}
+
 func TestBadVirtualInterfaceTypesAreReported(t *testing.T) {
 	mustReport(t,
 		"package p; typedef virtual; endpackage",

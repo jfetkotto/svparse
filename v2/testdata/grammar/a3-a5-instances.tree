@@ -40,6 +40,19 @@
     (param-override .T <logic [3:0]>)
     (instance u3 [1:0] [2]
       (connection .a (index x 0)))))
+//= empty ordered port connections, at the end too
+(module m
+  (instantiation sub
+    (instance u0
+      (connection . p)
+      (connection . q)
+      (connection))
+    (instance u1
+      (connection)
+      (connection . a))
+    (instance u2
+      (connection)
+      (connection))))
 //= udp
 (udp u sequential
   (port output q)

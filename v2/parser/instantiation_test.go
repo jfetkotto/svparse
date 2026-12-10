@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -265,5 +267,48 @@ func TestParameterizedInstantiationIsStillAnInstantiation(t *testing.T) {
 	}
 	if inst.ModuleType != "leaf" || len(inst.Instances) != 1 || inst.Instances[0].Name != "u0" {
 		t.Fatalf("unexpected instantiation: %+v", inst)
+	}
+}
+
+// TestEmptyListEntries checks entries left empty by a stray comma. An ordered
+// port connection may be empty (LRM 23.3.2.1), and spans the ',' or ')' that
+// ends it; a parameter override or a named connection may not, so it is
+// reported at its comma and dropped rather than counted (LRM A.4.1.1).
+func TestEmptyListEntries(t *testing.T) {
+	body, errs := moduleBodyErrs(t, "  leaf #(.A(1), .B(2),) u0 (.a(x), .b(y),);\n  leaf #(1, 2,) u1 (p, q,);")
+	var got []string
+	for _, e := range errs {
+		got = append(got, fmt.Sprintf("%d:%d", e.Line+1, e.Character+1))
+	}
+	if want := "2:22 2:41 3:14"; strings.Join(got, " ") != want {
+		t.Errorf("errors at %v, want %s: %+v", got, want, errs)
+	}
+	named, ordered := body[0].(*ast.Instantiation), body[1].(*ast.Instantiation)
+	if len(named.ParamOverrides) != 2 || len(named.Instances[0].Connections) != 2 || len(ordered.ParamOverrides) != 2 {
+		t.Errorf("empty entries kept: %+v %+v", named, ordered)
+	}
+	conns := ordered.Instances[0].Connections
+	if len(conns) != 3 || len(conns[2].Expr) != 0 {
+		t.Fatalf("ordered connections: %+v", conns)
+	}
+	if p := conns[2].Pos(); p.Line != 2 || p.Character != 25 || p.EndCharacter != 26 {
+		t.Errorf("empty connection spans %+v, want the ')'", p)
+	}
+}
+
+// TestEmptyDeclarationListEntries: a parameter port list never has an empty
+// entry, and a port list of declarations has none (LRM A.1.3, 23.2.1); both
+// are reported at the comma, and the parameter list drops it.
+func TestEmptyDeclarationListEntries(t *testing.T) {
+	f, errs := parseSrc(t, "module m #(parameter A = 1,\n) (input a,\n);\nendmodule\n")
+	var got []string
+	for _, e := range errs {
+		got = append(got, fmt.Sprintf("%d:%d", e.Line+1, e.Character+1))
+	}
+	if want := "1:27 2:11"; strings.Join(got, " ") != want {
+		t.Errorf("errors at %v, want %s: %+v", got, want, errs)
+	}
+	if c := f.Decls[0].(*ast.Container); len(c.Params) != 1 || len(c.Ports) != 1 {
+		t.Errorf("params %+v, ports %+v", c.Params, c.Ports)
 	}
 }

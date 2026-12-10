@@ -41,6 +41,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	p.advance() // '('
 
 	groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
+	ends := groupEnds(p.toks[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
 		p.errorf(p.peek(), "unterminated port list")
@@ -50,10 +51,12 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	}
 
 	var entries [][]preprocessor.Token // the tokens of each of ports
-	empty, declared := false, false
-	for _, group := range groups {
+	empty, declared := -1, false
+	for i, group := range groups {
 		if len(group) == 0 {
-			empty = true // judged below, once the kind of list is known
+			if empty < 0 {
+				empty = i // judged below, once the kind of list is known
+			}
 			continue
 		}
 		port, ok := p.parsePortExpression(group)
@@ -79,8 +82,8 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	}
 	// A list of bare port names may skip one (LRM 23.2.1); a list of
 	// declarations may not.
-	if empty && declared {
-		p.errorf(p.toks[p.pos-1], "empty entry in the port list")
+	if empty >= 0 && declared {
+		p.errorf(separatorOf(ends, empty), "empty entry in the port list")
 	}
 	for _, e := range entries {
 		starts = append(starts, e[0])
@@ -328,6 +331,7 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 	p.advance() // '('
 
 	groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
+	ends := groupEnds(p.toks[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
 		p.errorf(p.peek(), "unterminated parameter port list")
@@ -337,7 +341,13 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 	}
 
 	var params []ast.Parameter
-	for _, group := range groups {
+	for i, group := range groups {
+		if len(group) == 0 {
+			// Every entry declares a parameter (LRM A.1.3), so "#(int A = 1,)"
+			// is reported at its comma.
+			p.errorf(separatorOf(ends, i), "empty entry in the parameter port list")
+			continue
+		}
 		param, ok := p.parseParamPortEntry(group)
 		if ok {
 			params = append(params, param)
