@@ -121,6 +121,8 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				}
 			}
 		}
+	case *ast.Instantiation:
+		c.portDrivers(s, n)
 	case *ast.GenerateRegion:
 		c.decls(s, n.Body)
 	case *ast.GenerateBlock:
@@ -440,8 +442,11 @@ func staticSelect(s *Scope, e ast.Expr) bool {
 		case *ast.ScopedName:
 			return false // "pkg::P": a package's or class's constant
 		case *ast.Call:
-			if id, ok := n.Func.(*ast.Ident); !ok || !strings.HasPrefix(id.Name, "$") {
+			id, ok := n.Func.(*ast.Ident)
+			if !ok || !strings.HasPrefix(id.Name, "$") {
 				static = false
+			} else if typeQueries[id.Name] {
+				return false // "$bits(v)" is constant whatever v is (LRM 20.6)
 			}
 		}
 		return static
@@ -601,6 +606,77 @@ func (c *checker) ownsDrivers(sym *Symbol) bool {
 	return true
 }
 
+// portDrivers records what each output or inout port connection of an
+// instantiation drives: like a continuous assignment, it may be the only
+// driver of a variable (LRM 6.5, 23.3.3). Each connection is its own driver,
+// so a variable on the outputs of two instances has two. A ".*" connection is
+// not followed.
+func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
+	def, ok := c.m.comp.Lookup(n.ModuleType)
+	if !ok || def.Kind != DefModule && def.Kind != DefInterface && def.Kind != DefProgram {
+		return
+	}
+	ds, ok := c.m.DefinitionScope(def)
+	cont, isCont := def.Decl.(*ast.Container)
+	if !ok || !isCont {
+		return
+	}
+	for i := range n.Instances {
+		inst := &n.Instances[i]
+		for k := range inst.Connections {
+			conn := &inst.Connections[k]
+			if conn.Wildcard || conn.Edge != "" {
+				continue
+			}
+			name := conn.Name
+			if name == "" {
+				if k >= len(cont.Ports) {
+					continue
+				}
+				name = cont.Ports[k].Name
+			}
+			sym, ok := ds.Own(name)
+			if !ok || sym.Kind != SymPort || sym.Port == nil {
+				continue
+			}
+			if d := sym.Port.Direction; d != ast.DirOutput && d != ast.DirInout {
+				continue
+			}
+			e := conn.ConnExpr
+			if conn.Implicit {
+				id := &ast.Ident{Name: name}
+				id.SetPos(conn.Position)
+				e = id
+			}
+			if e != nil {
+				c.recordDriver(s, &procInfo{"port", conn}, e)
+			}
+		}
+	}
+}
+
+// recordDriver records the variables lhs writes as written by proc, for the
+// driver rules, as assignTarget does for an assignment it has checked.
+func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
+	ts, ok := c.lvalues(s, lhs, true)
+	if !ok {
+		return
+	}
+	for _, t := range ts {
+		sym := t.sym
+		if t.hier || isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym) {
+			continue
+		}
+		if sym.Kind == SymPort && sym.Port != nil && sym.Port.Direction == ast.DirInput {
+			continue // reported, if at all, as an input driven from inside
+		}
+		if _, seen := c.writes[sym]; !seen {
+			c.order = append(c.order, sym)
+		}
+		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: lhs.Pos(), scope: s})
+	}
+}
+
 func exclusiveKind(kind string) bool {
 	return kind == "always_comb" || kind == "always_latch" || kind == "always_ff"
 }
@@ -650,7 +726,7 @@ const (
 )
 
 func driverClass(w write) int {
-	excl := w.kind == "continuous" || exclusiveKind(w.kind)
+	excl := w.kind == "continuous" || w.kind == "port" || exclusiveKind(w.kind)
 	switch {
 	case excl && w.whole:
 		return driverExclWhole
@@ -767,8 +843,11 @@ func (m *Model) driverConflicts(ws []write) []conflict {
 }
 
 func describeDriver(kind string) string {
-	if kind == "continuous" {
+	switch kind {
+	case "continuous":
 		return "a continuous assignment"
+	case "port":
+		return "an output port connection"
 	}
 	return kind
 }

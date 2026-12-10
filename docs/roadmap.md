@@ -844,11 +844,12 @@ False errors (`check` rejects code slang and the LRM accept):
       position. tiny-gpu: 27 errors to 23, all 7 syntax errors at the same
       place as slang's; the rest are integers assigned to unpacked arrays,
       which slang reports too.
-- [ ] `bugfix/instance-output-drivers`: a variable connected to the outputs
-      of two instances (`sub u1 (.b(y)); sub u2 (.b(y));`) has two continuous
-      drivers (LRM 6.5) and slang reports `multiple-cont-assigns`; svparse
-      says nothing. The driver rules in `sema/stmt.go` see continuous
-      assignments only: an output or inout port connection is one too.
+- [x] `bugfix/instance-output-drivers`: an output or inout port connection
+      drives what it connects to like a continuous assignment (LRM 6.5,
+      23.3.3), so a variable on two instance outputs, or on one and an
+      `assign`, `always_comb` or `initial`, is reported, at the places slang
+      reports them. `.*` connections are not followed yet. A `$bits`-style
+      type query in a select is constant (it was read as a variable).
 - [x] `bugfix/interface-array-member`: `ifc_array.PARAM` on an unindexed
       interface-port array is one error, the member check's; elab no longer
       adds "parameter M_ID_W has no value" when the default binds to no type
