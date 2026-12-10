@@ -297,3 +297,49 @@ func TestUnsizedConcat(t *testing.T) {
 		})
 	}
 }
+
+// The bounds of a part-select and the width of an indexed one are constant
+// expressions (LRM 11.5.1): a variable, port, loop variable, function argument
+// or name in another module instance is an error there; a parameter, a genvar,
+// the base of an indexed part-select, a type query and a sequence's formal are
+// not.
+func TestPartSelectBoundsAreConstant(t *testing.T) {
+	reject := map[string]string{
+		"variable":      "module m(input [7:0] a); int k; logic [3:0] y; assign y = a[k+3:k]; endmodule",
+		"port":          "module m(input [7:0] a, input int k, output [3:0] y); assign y = a[k+3:k]; endmodule",
+		"loop variable": "module m(input [7:0] a); logic [3:0] y; always_comb for (int i = 0; i < 1; i++) y = a[i+3:i]; endmodule",
+		"argument":      "module m; function automatic logic [3:0] f(logic [7:0] v, int n); return v[n+3:n]; endfunction endmodule",
+		"indexed width": "module m(input [7:0] a, input int k, output [3:0] y); assign y = a[0 +: k]; endmodule",
+		"hierarchical":  "module c; localparam int N = 2; endmodule module m(input [7:0] a, output [3:0] y); c u (); assign y = a[u.N+3:u.N]; endmodule",
+	}
+	for name, src := range reject {
+		t.Run(name, func(t *testing.T) {
+			n := 0
+			for _, d := range checkNames(t, src) {
+				if d.Code == diag.CodeNotConstant {
+					n++
+				}
+			}
+			if n == 0 {
+				t.Fatal("expected a not-constant error")
+			}
+		})
+	}
+	accept := map[string]string{
+		"parameter":    "module m #(parameter int N = 2) (input [7:0] a, output [3:0] y); assign y = a[N+3:N]; endmodule",
+		"genvar":       "module m(input [7:0] a, output [7:0] y); for (genvar i = 0; i < 2; i++) begin : g assign y[i*4+3:i*4] = a[i*4+3:i*4]; end endmodule",
+		"indexed base": "module m(input [7:0] a, input int k, output [3:0] y); assign y = a[k +: 4]; endmodule",
+		"type query":   "module m(input [7:0] a, output [7:0] y); assign y = a[$bits(a)-1:0]; endmodule",
+		"sequence":     "module m(input clk, input [7:0] a); sequence s(v, n); v[n+3:n] == 0; endsequence assert property (@(posedge clk) s(a, 2)); endmodule",
+		"interface":    "interface bus; localparam int N = 2; endinterface module m(bus b, input [7:0] a, output [3:0] y); assign y = a[b.N+3:b.N]; endmodule",
+	}
+	for name, src := range accept {
+		t.Run(name, func(t *testing.T) {
+			for _, d := range checkNames(t, src) {
+				if d.Code == diag.CodeNotConstant {
+					t.Fatalf("got %v", d)
+				}
+			}
+		})
+	}
+}

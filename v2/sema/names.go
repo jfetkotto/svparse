@@ -329,6 +329,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	c.valueNames(s, e, true)
 	c.inlineConstraints(s, e)
 	c.unsizedConcats(e)
+	c.partSelectBounds(s, e)
 	_, ds := c.m.Bind(s, e)
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {

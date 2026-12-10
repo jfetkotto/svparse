@@ -669,10 +669,15 @@ and svparse-only sites. A difference of policy is kept and written down, not
       `zcmt_decoder`, under a generate branch cva6 does not take), 9 matched
       by line; other rules' output unchanged. Left: a `casez` whose wildcard
       items cover every value (`bp_be_int_unbox.sv:34`).
-- [ ] `feature/hierarchical-constant`: a hierarchical name in a constant
-      expression is an error (LRM 11.2.1), for example in the bounds of a
-      part-select (LRM 11.5.1): `v[cfg.N+3:cfg.N]`. svparse accepts it without
-      a word; slang reports it.
+- [x] `feature/hierarchical-constant`: the bounds of a part-select and the
+      width of an indexed one are constant expressions (LRM 11.5.1, 11.2.1).
+      `check` now reports a variable, net, port, loop variable, function or
+      task argument, or name into another module instance there
+      (`v[cfg.N+3:cfg.N]`, `v[k+3:k]`), as slang does; parameters, genvars, the
+      base of an indexed part-select, type queries, sequence formals and
+      interface paths are accepted. Ports, loop variables and subroutine
+      arguments are also reported in dimensions now. blackparrot and cva6
+      still have no errors.
 - [ ] `feature/macro-use-site`: a finding inside a macro expansion is reported
       at the use, with the definition as related information ("expanded from"),
       as slang does; `Token.InvokedFrom` has the chain. Design with sigils first:
