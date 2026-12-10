@@ -3,7 +3,6 @@ package lint
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
-	"github.com/jfetkotto/svparse/v2/elab"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -30,117 +29,20 @@ var comparisonOps = map[string]bool{
 // '0 and '1, a comparison, and arithmetic of such operands. A genvar is never
 // negative where it is compared. Only built-in integral types and their
 // one-dimensional vectors are compared; enums, structs and arrays are not.
-//
-// An untyped parameter takes the type of its value (LRM 6.20.2), so each
-// specialization is checked with its own values; code no instance reaches is
-// checked with the defaults.
 func checkSignCompare(c *Context) {
-	seen := map[ast.Position]bool{}
-	visited := map[*ast.Binary]bool{}
-	c.eachSpecialization(func(_ *elab.Node, nodes []specNode) {
-		for _, n := range nodes {
-			w := &signCompareWalker{c: c, inst: n.inst, scope: n.node.Scope, seen: seen, visited: visited}
-			for _, d := range n.body {
-				ast.Walk(w, d)
-			}
+	eachOperands(c, comparisonOps, func(w *operandWalker, _ string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
+		if !simpleVector(xt) || !simpleVector(yt) || sema.IsSigned(xt) == sema.IsSigned(yt) {
+			return false
 		}
+		if genvarName(x) || genvarName(y) {
+			return false
+		}
+		if xs, ys := effectiveSign(x), effectiveSign(y); xs == signEither || ys == signEither || xs == ys {
+			return false
+		}
+		w.c.Report(at, "comparison of %s with %s, which differ in signedness: both are compared as unsigned", xt, yt)
+		return true
 	})
-	for _, f := range c.Files() {
-		us, _ := c.Model.UnitScope(f.Path)
-		ast.Walk(&signCompareWalker{c: c, scope: us, seen: seen, visited: visited, rest: true}, f)
-	}
-}
-
-type signCompareWalker struct {
-	c       *Context
-	inst    *sema.Instance // nil: the defaults
-	scope   *sema.Scope
-	seen    map[ast.Position]bool
-	visited map[*ast.Binary]bool // checked in some specialization
-	rest    bool                 // checking what no specialization reached
-}
-
-func (w *signCompareWalker) Visit(n ast.Node) ast.Visitor {
-	if n == nil || w.c.Cancelled() {
-		return nil
-	}
-	switch x := n.(type) {
-	case *ast.Container:
-		if w.rest && w.c.Design != nil {
-			return nil // what no instance reaches is not elaborated
-		}
-	case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
-		if !w.rest {
-			w.generateConditions(x)
-			return nil // the blocks are elaborated as nodes of their own
-		}
-	case *ast.Binary:
-		if comparisonOps[x.Op] && w.scope != nil && !w.seen[x.Pos()] {
-			if !w.rest {
-				w.visited[x] = true
-				w.check(x)
-			} else if !w.visited[x] {
-				w.check(x)
-			}
-		}
-	}
-	if s, ok := w.c.Model.ScopeOf(n); ok {
-		v := *w
-		v.scope = s
-		return &v
-	}
-	return w
-}
-
-// generateConditions checks the conditions of a generate construct, which
-// are evaluated in the scope around it with its parameter values (LRM 27.5).
-func (w *signCompareWalker) generateConditions(n ast.Node) {
-	switch g := n.(type) {
-	case *ast.GenerateIf:
-		ast.Walk(w, g.Cond)
-		if g.Else != nil {
-			w.generateConditions(g.Else)
-		}
-	case *ast.GenerateFor:
-		if g.Cond != nil {
-			ast.Walk(w, g.Cond)
-		}
-	case *ast.GenerateCase:
-		ast.Walk(w, g.Expr)
-	}
-}
-
-func (w *signCompareWalker) query(e ast.Expr) (sema.BoundExpr, []diag.Diagnostic) {
-	if w.inst != nil {
-		return w.inst.Query(w.scope, e)
-	}
-	return w.c.Model.Query(w.scope, e)
-}
-
-// check binds each operand on its own: within the comparison the binder has
-// already converted both to their common type (LRM 11.8.1), which is what
-// hides the difference.
-func (w *signCompareWalker) check(b *ast.Binary) {
-	x, ds := w.query(b.X)
-	if len(ds) != 0 {
-		return
-	}
-	y, ds := w.query(b.Y)
-	if len(ds) != 0 {
-		return
-	}
-	xt, yt := x.Type(), y.Type()
-	if !simpleVector(xt) || !simpleVector(yt) || sema.IsSigned(xt) == sema.IsSigned(yt) {
-		return
-	}
-	if genvarName(x) || genvarName(y) {
-		return
-	}
-	if xs, ys := effectiveSign(x), effectiveSign(y); xs == signEither || ys == signEither || xs == ys {
-		return
-	}
-	w.seen[b.Pos()] = true
-	w.c.Report(b.Pos(), "comparison of %s with %s, which differ in signedness: both are compared as unsigned", xt, yt)
 }
 
 // simpleVector reports whether t is a built-in integral type or a

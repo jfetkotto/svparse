@@ -168,6 +168,9 @@ type Binary struct {
 	exprBase
 	Op   string
 	X, Y Expr
+	// OpPos is the span of the operator token, where a diagnostic about the
+	// operation itself belongs. It is zero where the parser did not set it.
+	OpPos Position
 }
 
 // Conditional is "Cond ? Then : Else" (LRM 11.4.11).

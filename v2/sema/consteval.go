@@ -909,7 +909,7 @@ func (b *binder) evalAggregateEquality(n *BBinary, x, y Const) (Const, bool) {
 
 func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svint.Value, bool) {
 	if x.Kind != ConstArray || y.Kind != ConstArray {
-		leaf := &BBinary{exprInfo: n.exprInfo, Op: op, X: n.X, Y: n.Y, OperandType: t}
+		leaf := &BBinary{exprInfo: n.exprInfo, Op: op, X: n.X, Y: n.Y, OperandType: t, XSelf: n.XSelf, YSelf: n.YSelf}
 		c, ok := b.evalRel(leaf, x, y)
 		return c.Int, ok
 	}
@@ -1019,6 +1019,9 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 	var sb strings.Builder
 	allString := Resolve(n.typ) == String
 	for _, el := range n.Elems {
+		if r, ok := el.(*BReplicate); ok && r.Zero {
+			continue // no bits (LRM 11.4.12.1)
+		}
 		c, ok := b.eval(el)
 		if !ok {
 			return Const{}, false
@@ -1035,6 +1038,9 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 	}
 	if allString {
 		return strConst(sb.String()), true
+	}
+	if len(parts) == 0 {
+		return b.notConst(n.src, "a concatenation needs an operand with bits (LRM 11.4.12.1)")
 	}
 	v := svint.Concat(parts...)
 	if !v.Valid() {

@@ -235,6 +235,7 @@ func startProfiles(cpu, mem string) (stop func(), err error) {
 		}
 		if mem != "" {
 			if f, err := os.Create(mem); err == nil {
+				runtime.GC() // the profile counts only what the last collection saw
 				pprof.Lookup("allocs").WriteTo(f, 0)
 				f.Close()
 			}

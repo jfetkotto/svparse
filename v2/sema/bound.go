@@ -75,6 +75,10 @@ type BBinary struct {
 	Op          string
 	X, Y        BoundExpr
 	OperandType Type
+	// XSelf and YSelf are the operands' own types, before the operator and
+	// its context converted them (LRM 11.6.1, 11.8.1): what a check on mixed
+	// widths or signs needs, which X.Type() and Y.Type() no longer show.
+	XSelf, YSelf Type
 }
 
 // BCond is "Cond ? Then : Else".
@@ -103,6 +107,9 @@ type BReplicate struct {
 	exprInfo
 	Count BoundExpr
 	Elems []BoundExpr
+	// Zero marks a count of zero: the replication has no bits and no type,
+	// and a concatenation around it ignores it (LRM 11.4.12.1).
+	Zero bool
 }
 
 // BIndex is a bit select, an array element select or a string index.

@@ -253,6 +253,9 @@ endmodule`)
 		"e.name()": "string", "r * 2": "real", "r > 1": "logic", "i ? v : sb": "logic [7:0]", "$signed(v)": "logic signed [7:0]",
 		"$unsigned(sb)": "bit [3:0]", "$bits(v)": "int", "$clog2(i)": "int", "8'(i)": "bit signed [7:0]", "int'(r)": "int", "e_t'(1)": "e_t", "W'(v)": "logic [3:0]",
 		"str + str": "<invalid>",
+		// A replication of zero is ignored beside other operands, and alone
+		// is no operand at all (LRM 11.4.12.1).
+		"{{0{v}}, sb}": "bit [3:0]", "{0{v}}": "<invalid>", "{{W-4{v}}, v}": "logic [7:0]",
 	}
 	for expr, want := range cases {
 		be, ds := m2.Bind(top, parseExprText(t, expr))
@@ -810,5 +813,15 @@ func TestPartSelectOfAPackedArrayKeepsTheElementWidth(t *testing.T) {
 	}
 	if ua, ok := Resolve(be.Type()).(*UnpackedArray); !ok || ua.Range.Size() != 2 {
 		t.Errorf("u[2:1] is %v", be.Type())
+	}
+}
+
+// A replication of zero adds nothing to the value of a concatenation (LRM
+// 11.4.12.1).
+func TestZeroReplicationValue(t *testing.T) {
+	m, s := ctxScope(t, "")
+	c := mustEval(t, m, s, "{{0{1'b1}}, 4'h5}")
+	if c.Kind != ConstInt || c.Int.Width() != 4 || c.Int.Decimal() != "5" {
+		t.Fatalf("got %v (width %d)", c.Int, c.Int.Width())
 	}
 }

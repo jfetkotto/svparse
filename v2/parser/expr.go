@@ -279,7 +279,9 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			next = bp
 		}
 		rhs := p.parseExprBP(next)
-		lhs = finish(p, start, &ast.Binary{Op: tok.Text, X: lhs, Y: rhs})
+		el, ec := tok.End()
+		opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec}
+		lhs = finish(p, start, &ast.Binary{Op: tok.Text, X: lhs, Y: rhs, OpPos: opPos})
 	}
 }
 

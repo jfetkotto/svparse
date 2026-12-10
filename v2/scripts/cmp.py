@@ -38,6 +38,8 @@ RULES = {
     "unconnected-input-explicit": ["empty-input-connection"],
     "shadowed-declaration": ["shadow-value", "shadow-hierarchy"],
     "unsized-concat": ["unsized-concat"],
+    "arith-op-mismatch": ["arith-op-mismatch"],
+    "bitwise-op-mismatch": ["bitwise-op-mismatch"],
 }
 SLANG_TO_SV = {w: sv for sv, ws in RULES.items() for w in ws}
 

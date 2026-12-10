@@ -991,8 +991,8 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 			x = &BCast{exprInfo{String, e.X}, CastType, x}
 		}
 	}
-	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid}
 	xt, yt := x.Type(), y.Type()
+	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid, XSelf: xt, YSelf: yt}
 	switch {
 	case arithOps[e.Op]:
 		u := unify(xt, yt)
@@ -1149,6 +1149,9 @@ func (b *binder) bindList(list []ast.Expr) ([]BoundExpr, bool) {
 func concatType(elems []BoundExpr) Type {
 	total, four := 0, false
 	for _, el := range elems {
+		if r, ok := el.(*BReplicate); ok && r.Zero {
+			continue // ignored beside other operands (LRM 11.4.12.1)
+		}
 		t := Resolve(el.Type())
 		if t == String {
 			return String
@@ -1248,11 +1251,12 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 	elems, _ := b.bindList(e.Elems)
 	count := b.bindSelf(e.Count)
-	n := &BReplicate{exprInfo{Invalid, e}, count, elems}
+	n := &BReplicate{exprInfo: exprInfo{Invalid, e}, Count: count, Elems: elems}
 	cnt, ok := b.constInt(e.Count)
 	if !ok || cnt < 0 {
 		return n
 	}
+	n.Zero = cnt == 0
 	one := concatType(elems)
 	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxElems/w) && one != String {
 		n.typ = intT(int(cnt)*w, false, IsFourState(one))
