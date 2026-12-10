@@ -243,7 +243,7 @@ func (p *parser) parseTimingCheck() *ast.TimingCheck {
 	for i, group := range groups {
 		arg := p.timingArg(group, i < shape.events)
 		if arg.X == nil {
-			arg.Position = namePosition(name)
+			arg.Position = p.namePosition(name)
 			if i < shape.min {
 				p.errorf(name, "argument %d of %s is required", i+1, name.Text)
 			}
@@ -261,7 +261,7 @@ func (p *parser) timingArg(group []preprocessor.Token, event bool) ast.TimingArg
 	if len(group) == 0 {
 		return a
 	}
-	a.Position = tokensSpan(group)
+	a.Position = p.tokensSpan(group)
 	sub := p.newSubParser(group)
 	if t := sub.peek().Text; event && (t == "posedge" || t == "negedge" || t == "edge") {
 		sub.advance()

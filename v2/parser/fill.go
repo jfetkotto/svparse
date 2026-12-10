@@ -213,7 +213,7 @@ func parseSpan(toks []preprocessor.Token, wrap bool, errs *[]Error) ast.Expr {
 	p := &parser{toks: toks}
 	e := p.parseExpr()
 	if p.spanFailed(errs) {
-		return badSpan(toks)
+		return p.badSpan(toks)
 	}
 	if wrap {
 		e = markTypeOrExpr(e)
@@ -230,7 +230,7 @@ func parseParamSpan(toks []preprocessor.Token, errs *[]Error) ast.Expr {
 	p := &parser{toks: toks}
 	e := p.parseMinTypMax()
 	if p.spanFailed(errs) {
-		return badSpan(toks)
+		return p.badSpan(toks)
 	}
 	return e
 }
@@ -251,7 +251,7 @@ func parseArgSpan(toks []preprocessor.Token, errs *[]Error) []ast.Expr {
 		p.advance()
 	}
 	if p.spanFailed(errs) {
-		return []ast.Expr{badSpan(toks)}
+		return []ast.Expr{p.badSpan(toks)}
 	}
 	return args
 }
@@ -271,9 +271,9 @@ func (p *parser) spanFailed(errs *[]Error) bool {
 }
 
 // badSpan is a BadExpr covering every token of toks.
-func badSpan(toks []preprocessor.Token) ast.Expr {
+func (p *parser) badSpan(toks []preprocessor.Token) ast.Expr {
 	b := &ast.BadExpr{Tokens: toks}
-	b.SetPos(tokensSpan(toks))
+	b.SetPos(p.tokensSpan(toks))
 	return b
 }
 

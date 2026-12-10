@@ -40,7 +40,7 @@ func (p *parser) parseImportItem() (*ast.Import, bool) {
 		return nil, false
 	}
 	imp := &ast.Import{Package: pkgTok.Text}
-	imp.Position = namePosition(pkgTok)
+	imp.Position = p.namePosition(pkgTok)
 
 	if p.peek().Kind != token.KindColonColon {
 		p.errorf(p.peek(), "expected '::' after package name in import")

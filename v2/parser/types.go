@@ -39,7 +39,7 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 		// "function unsigned f(...)": an implicit type that is only a signing
 		// (LRM A.2.2.1 implicit_data_type), whose name the greedy parse took
 		// for a type name.
-		t := ast.Type{Position: namePosition(p.peek())}
+		t := ast.Type{Position: p.namePosition(p.peek())}
 		t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 		return t, p.advance(), true
 	}
@@ -140,7 +140,7 @@ func (p *parser) parseDataType() ast.Type {
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "type" && p.peekAt(1).Kind == token.KindLParen {
 		// The type reference operator, "type(a + b)" (LRM 6.23).
 		t = ast.Type{Name: "type"}
-		t.Position = namePosition(tok)
+		t.Position = p.namePosition(tok)
 		t.TypeRef, _ = p.parseTypeRef().(*ast.TypeRef)
 	} else if p.atAggregate() {
 		t, _ = p.parseInlineAggregate() // on failure the error is recorded and t still names the keyword
@@ -203,7 +203,7 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 	t.PackageQualifier = qualifier
 	t.QualifierOverrides = overrides
 	t.Name = nameTok.Text
-	t.Position = namePosition(nameTok)
+	t.Position = p.namePosition(nameTok)
 	return true
 }
 
@@ -212,7 +212,7 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 // "::"), without deciding whether that name turns out to actually be the
 // type or (see parseTypeAndName) the declared name itself.
 func (p *parser) parseTypeBase() ast.Type {
-	t := ast.Type{Position: namePosition(p.peek())}
+	t := ast.Type{Position: p.namePosition(p.peek())}
 	t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 
 	nameTok := p.peek()
@@ -501,7 +501,7 @@ func (p *parser) splitByComma(stopKind token.Kind, stopAtDeclBoundary bool) (gro
 // line 1 of no file. In a multi-file session with include attribution that is
 // unattributable noise.
 func (p *parser) newSubParser(toks []preprocessor.Token) *parser {
-	return &parser{toks: toks, fallback: p.peek()}
+	return &parser{toks: toks, fallback: p.peek(), expansions: p.expansions}
 }
 
 func (p *parser) mergeErrors(sub *parser) {

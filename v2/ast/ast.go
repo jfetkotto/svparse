@@ -27,11 +27,42 @@ import "github.com/jfetkotto/svparse/v2/preprocessor"
 // name (or, where there's no name, its start); EndLine/EndCharacter mark
 // where its span ends (its closing keyword/brace, or itself for a
 // single-token construct).
+//
+// A node whose first token came from the body of a macro keeps that body's
+// place in File, Line and Character, so navigation lands in the `define, and
+// Expansion says which use of the macro produced it.
 type Position struct {
 	File                  string
 	Line, Character       int
 	EndLine, EndCharacter int
+	// Expansion is the macro use the node's first token was expanded from,
+	// nil if it was written where it stands (an argument of a macro counts
+	// as written at the use). Every token of one use shares one Expansion.
+	Expansion *Expansion
 }
+
+// Expansion is one use of a text macro (LRM 22.5.1).
+type Expansion struct {
+	// Macro is the name of the macro expanded.
+	Macro string
+	// Use is the macro's name where it was used. Its own Expansion is set if
+	// that use was itself in the body of another macro being expanded.
+	Use Position
+}
+
+// Outermost is where the macro use that p came from was written in the
+// source, following nested uses outward; p itself when it was not expanded
+// from a macro.
+func (p Position) Outermost() Position {
+	for n := 0; p.Expansion != nil && n < maxExpansionDepth; n++ {
+		p = p.Expansion.Use
+	}
+	p.Expansion = nil
+	return p
+}
+
+// maxExpansionDepth bounds the walk out through nested macro uses.
+const maxExpansionDepth = 10000
 
 // declBase is embedded by every concrete node type, satisfying Decl via
 // an unexported marker method (sealing the interface to intentional

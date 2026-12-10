@@ -601,7 +601,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		return nil, false
 	}
 	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text, DefaultNettype: nettype, UnconnectedDrive: drive}
-	c.Position = namePosition(nameTok)
+	c.Position = p.namePosition(nameTok)
 
 	// A "package_import_declaration" (LRM 26.3) may appear directly in a
 	// module/interface/program header, before the parameter/port lists
@@ -726,7 +726,7 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 		return nil, false
 	}
 	pkg := &ast.Package{Name: nameTok.Text}
-	pkg.Position = namePosition(nameTok)
+	pkg.Position = p.namePosition(nameTok)
 
 	p.endHeader()
 
@@ -767,7 +767,7 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 		}
 
 		mp := &ast.Modport{Name: nameTok.Text}
-		mp.Position = namePosition(nameTok)
+		mp.Position = p.namePosition(nameTok)
 		mp.Ports, mp.Others = p.parseModportPortList(groups)
 		decls = append(decls, mp)
 
@@ -807,7 +807,7 @@ func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []as
 			currentDir, currentKind = ast.DirUnspecified, ""
 			if name, ok := sub.expectIdent(); ok {
 				item := ast.ModportItem{Kind: "clocking", Name: name.Text}
-				item.Position = namePosition(name)
+				item.Position = p.namePosition(name)
 				others = append(others, item)
 				sub.expectEnd("',' or ')'")
 			}
@@ -825,7 +825,7 @@ func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []as
 			// A name, or a prototype: "task t(input a)", "function int f()".
 			if name, ok := subroutineName(rest); ok {
 				item := ast.ModportItem{Kind: currentKind, Name: name.Text}
-				item.Position = namePosition(name)
+				item.Position = p.namePosition(name)
 				others = append(others, item)
 			} else {
 				sub.errorf(at, "expected a subroutine name or prototype")
@@ -835,13 +835,13 @@ func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []as
 		case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
 			rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
 			item := ast.ModportItem{Kind: "expression", Direction: currentDir, Name: rest[1].Text}
-			item.Position = namePosition(rest[1])
+			item.Position = p.namePosition(rest[1])
 			if n > 4 {
 				item.Expr = parseSpan(rest[3:n-1], false, &p.suppressed)
 			}
 			others = append(others, item)
 		case n == 1 && rest[0].Kind == token.KindIdent:
-			ports = append(ports, ast.ModportPort{Position: namePosition(rest[0]), Direction: currentDir, Name: rest[0].Text})
+			ports = append(ports, ast.ModportPort{Position: p.namePosition(rest[0]), Direction: currentDir, Name: rest[0].Text})
 		default:
 			sub.errorf(at, "expected a port name in a modport")
 		}
@@ -1134,7 +1134,7 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
-	n.Name, n.Position = name.Text, namePosition(name)
+	n.Name, n.Position = name.Text, p.namePosition(name)
 	n.Params = p.parseParamPortList()
 	n.Ports = p.parsePortList()
 	p.endHeader()
@@ -1150,7 +1150,7 @@ func (p *parser) parseChecker() (ast.Decl, bool) {
 		return nil, false
 	}
 	n := &ast.Checker{Name: name.Text}
-	n.Position = namePosition(name)
+	n.Position = p.namePosition(name)
 	if p.peek().Kind == token.KindLParen {
 		n.Ports = p.parseAssertionPorts(p.parenGroup())
 	}

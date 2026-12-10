@@ -55,7 +55,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	}
 
 	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
-	fn.Position = namePosition(nameTok)
+	fn.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
@@ -107,7 +107,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	args := p.parseArgList()
 
 	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype}
-	task.Position = namePosition(nameTok)
+	task.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
@@ -276,7 +276,7 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 	}
 
 	arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
-	arg.Position = namePosition(nameTok)
+	arg.Position = p.namePosition(nameTok)
 	arg.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()

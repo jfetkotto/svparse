@@ -122,7 +122,7 @@ func (p *parser) parseLet() ([]ast.Decl, bool) {
 		n.Body = parseSpan(sub.toks[sub.pos:], false, &p.suppressed)
 	}
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
-	n.Position = namePosition(nameTok)
+	n.Position = p.namePosition(nameTok)
 	return []ast.Decl{n}, true
 }
 
@@ -162,7 +162,7 @@ func (p *parser) parseExport() ([]ast.Decl, bool) {
 		e := &ast.Export{}
 		if len(part) >= 3 && part[1].Kind == token.KindColonColon {
 			e.Package, e.Member = part[0].Text, part[2].Text
-			e.Position = namePosition(part[0])
+			e.Position = p.namePosition(part[0])
 			out = append(out, e)
 		}
 	}

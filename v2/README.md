@@ -126,6 +126,11 @@ lists ignore globs (`**` crosses directories):
 A single finding is silenced in the source with `// svparse: disable=<rule>`
 on its line, `disable-next-line=<rule>` or `disable-file=<rule>`.
 
+A finding in the body of a macro is reported where the macro was used, with
+the place in the `` `define `` as a related note, so each use is reported (and
+suppressed) on its own. The unused-declaration rules fold all a macro use
+leaves unused into one finding that counts them.
+
 ## Install
 
 ```sh

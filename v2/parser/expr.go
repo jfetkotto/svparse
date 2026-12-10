@@ -153,7 +153,7 @@ func finish[E interface {
 // out of order relative to their invocation).
 func (p *parser) spanFrom(i int) ast.Position {
 	first := p.peekAt(i - p.pos)
-	pos := ast.Position{File: first.File, Line: first.Line, Character: first.Character}
+	pos := ast.Position{File: first.File, Line: first.Line, Character: first.Character, Expansion: p.expansionOf(first)}
 	pos.EndLine, pos.EndCharacter = pos.Line, pos.Character
 
 	if p.pos <= i { // nothing consumed
@@ -280,7 +280,7 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 		}
 		rhs := p.parseExprBP(next)
 		el, ec := tok.End()
-		opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec}
+		opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
 		lhs = finish(p, start, &ast.Binary{Op: tok.Text, X: lhs, Y: rhs, OpPos: opPos})
 	}
 }
@@ -842,7 +842,7 @@ func (p *parser) parseParamValue() ast.ParamOverride {
 		p.advance() // '.'
 		nameTok := p.advance()
 		o.Name = nameTok.Text
-		o.Position = namePosition(nameTok)
+		o.Position = p.namePosition(nameTok)
 		if p.expectKind(token.KindLParen, "'(' after the parameter name") {
 			if p.peek().Kind != token.KindRParen {
 				valStart := p.pos

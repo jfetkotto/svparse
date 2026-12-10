@@ -72,7 +72,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 		for i := range ports {
 			if len(ports[i].UnpackedDims) > 0 {
 				ref := ast.Port{Ref: parseSpan(entries[i], false, &p.suppressed)}
-				ref.Position = tokensSpan(entries[i])
+				ref.Position = p.tokensSpan(entries[i])
 				ports[i] = ref
 			}
 		}
@@ -108,12 +108,12 @@ func (p *parser) parsePortExpression(group []preprocessor.Token) (ast.Port, bool
 	case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
 		rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
 		port.Explicit, port.Name = true, rest[1].Text
-		port.Position = namePosition(rest[1])
+		port.Position = p.namePosition(rest[1])
 		if n > 4 {
 			port.Ref = parseSpan(rest[3:n-1], false, &p.suppressed)
 		}
 	case n > 0 && rest[0].Kind == token.KindLBrace:
-		port.Position = tokensSpan(rest)
+		port.Position = p.tokensSpan(rest)
 		port.Ref = parseSpan(rest, false, &p.suppressed)
 	default:
 		return ast.Port{}, false
@@ -141,7 +141,7 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 	}
 
 	port := ast.Port{NetType: sub.netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
-	port.Position = namePosition(nameTok)
+	port.Position = p.namePosition(nameTok)
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
@@ -192,7 +192,7 @@ func (sub *parser) parseInterfacePortHeader() (ast.Type, preprocessor.Token, boo
 	default:
 		return ast.Type{}, preprocessor.Token{}, false
 	}
-	typ := ast.Type{Position: namePosition(typeTok), Name: typeName}
+	typ := ast.Type{Position: sub.namePosition(typeTok), Name: typeName}
 
 	if sub.peek().Kind == token.KindDot && sub.peekAt(1).Kind == token.KindIdent {
 		sub.advance() // '.'
@@ -277,7 +277,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 
 	makePort := func(nameTok preprocessor.Token) *ast.PortDecl {
 		pd := &ast.PortDecl{NetType: netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
-		pd.Position = namePosition(nameTok)
+		pd.Position = p.namePosition(nameTok)
 		return pd
 	}
 
@@ -369,7 +369,7 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 	}
 
 	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
-	param.Position = namePosition(nameTok)
+	param.Position = p.namePosition(nameTok)
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()

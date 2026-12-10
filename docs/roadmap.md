@@ -678,11 +678,16 @@ and svparse-only sites. A difference of policy is kept and written down, not
       interface paths are accepted. Ports, loop variables and subroutine
       arguments are also reported in dimensions now. blackparrot and cva6
       still have no errors.
-- [ ] `feature/macro-use-site`: a finding inside a macro expansion is reported
-      at the use, with the definition as related information ("expanded from"),
-      as slang does; `Token.InvokedFrom` has the chain. Design with sigils first:
-      hover and go-to-definition keep definition positions. 107 blackparrot
-      `unused-parameter` sites now match only by name.
+- [x] `feature/macro-use-site`: a lint finding inside a macro expansion is
+      reported at the use, with each body as related information ("expanded
+      from macro"), as slang does. `ast.Position.Expansion` names the use a
+      node's first token came from (shared by every node of one use), and
+      `Position.Outermost` follows nested uses out; File/Line/Character keep
+      the body, so hover and navigation are unchanged. The unused-declaration
+      rules group one use's findings into one. On blackparrot, case-type now
+      matches slang at all 298 sites (was 76), unused-parameter at 195 (was
+      64 plus 107 by name), sign-compare at 62 (was 50). sigils should show
+      `Related` as LSP relatedInformation.
 - [x] `feature/lint-sign-compare`: a comparison of operands of different
       signedness (LRM 11.8.1), as slang `sign-compare`: a constant that fits
       either sign matches both; genvars and enums are exempt. Checked once per
