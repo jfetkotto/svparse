@@ -40,6 +40,14 @@ func TestLatchAnalysis(t *testing.T) {
 		{"part select counts as the signal", "y[0] = 1;", nil},
 		{"two signals", "if (e) begin y = 1; z = 1; end", []string{"y", "z"}},
 		{"concatenation target", "if (e) {y, z} = 2'b11;", []string{"y", "z"}},
+		{"case naming every value", "case (s) 0: y = 1; 1: y = 2; 2: y = 3; 3: y = 4; endcase", nil},
+		{"casez naming every value", "casez (s) 2'd3: y = 1; 2'd2: y = 2; 2'd1: y = 3; 2'd0: y = 4; endcase", nil},
+		{"casez wildcards cover every value", "casez (s) 2'b1?: y = 1; 2'b0?: y = 2; endcase", nil},
+		{"casex wildcards cover every value", "casex (s) 2'b1x: y = 1; 2'b0z: y = 2; endcase", nil},
+		{"casez leaves a value out", "casez (s) 2'b1?: y = 1; 2'b01: y = 2; endcase", []string{"y"}},
+		{"an x in a casez item is no wildcard", "casez (s) 2'b1x: y = 1; 2'b0?: y = 2; endcase", []string{"y"}},
+		{"a wildcard is not one in a plain case", "case (s) 2'b1?: y = 1; 2'b0?: y = 2; endcase", []string{"y"}},
+		{"an item wider than the selector", "casez (s) 3'b1??: y = 1; 2'b0?: y = 2; endcase", []string{"y"}},
 	}
 	for _, c := range cases {
 		src := "module top(input e, f, c, input [1:0] s, output logic [3:0] y, output logic z);\n always_comb begin " + c.body + " end\nendmodule"

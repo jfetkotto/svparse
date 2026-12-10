@@ -904,12 +904,11 @@ Missed errors (slang rejects, svparse is silent):
 
 Lint false positives:
 
-- [ ] `bugfix/latch-casez-complete`: a `casez`/`casex` whose items cover
-      every value of the selector is complete (left over from
-      `bugfix/latch-constant-conditions`). Today a `casez` of `2'd0`..`2'd3`
-      on a 2-bit selector reports latch-inferred; the same `case` does not.
-      taxi: 31 sites (`taxi_axis_baser_tx_32.sv:326`); blackparrot
-      `bp_be_int_unbox.sv:34`.
+- [x] `bugfix/latch-casez-complete`: a `casez`/`casex` whose items cover
+      every value of its selector is complete, its z/? (and for casex x)
+      item bits matching either value (LRM 12.5.1); each item's matches are
+      enumerated over its don't-care bits, for selectors of up to 16 bits.
+      taxi: all 31 false `latch-inferred` gone.
 - [ ] `bugfix/unused-typedef-enum-members`: an enum typedef whose members are
       used is used, as slang counts it. taxi: 50 svparse-only sites
       (`taxi_axi_cdma.sv:88`).
