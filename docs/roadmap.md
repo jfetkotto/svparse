@@ -705,10 +705,16 @@ and svparse-only sites. A difference of policy is kept and written down, not
       320 ms binding each operator apart). A zero replication in a
       concatenation is now ignored (LRM 11.4.12.1) instead of leaving the
       concatenation untyped.
-- [ ] `feature/lint-case-type`: a case item whose type differs from the case
-      expression's (slang `case-type`; 298 and 64 sites), and a default that
-      can never be reached because the items cover every value (slang
-      `case-redundant-default`; 112 cva6 sites).
+- [x] `feature/lint-case-type`: a case or inside item whose type differs
+      from the expression it is compared with (slang `case-type`, the same
+      test as `arith-op-mismatch` with signedness counting), and a unique or
+      priority case with a default item (slang `case-redundant-default`,
+      which is that and not a test of coverage). case-redundant-default
+      matches slang at all 48 blackparrot and 112 cva6 sites. case-type
+      matches at 76 and 59; what differs is at macro uses
+      (`feature/macro-use-site`), but for 5 cva6 items in a method of a
+      parameterized class: class specializations are not elaborated, so
+      types that depend on a class parameter are unknown there.
 - [ ] `feature/lint-packed-array-conv`: an implicit conversion between packed
       arrays of different shape (slang `packed-array-conv`; 270 and 25 sites),
       and other implicit conversions slang reports as `implicit-conv` (122).

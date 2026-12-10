@@ -45,30 +45,35 @@ var (
 //     real and the other an integer constant.
 func opMismatch(kind string) operandCheck {
 	return func(w *operandWalker, op string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
-		if sema.IsInvalid(xt) || sema.IsInvalid(yt) || sema.Matches(xt, yt) {
-			return false
-		}
-		switch {
-		case simpleVector(xt) && simpleVector(yt):
-			if sema.IsSigned(xt) != sema.IsSigned(yt) {
-				if xs, ys := effectiveSign(x), effectiveSign(y); xs != signEither && ys != signEither && xs != ys {
-					return false // sign-mixing reports it
-				}
-			}
-			if w.fits(x, y, xt, yt) {
-				return false
-			}
-		case sema.IsNumeric(xt) && sema.IsNumeric(yt):
-			if sema.IsReal(xt) && sema.IsIntegral(yt) && w.isConstant(y) ||
-				sema.IsReal(yt) && sema.IsIntegral(xt) && w.isConstant(x) {
-				return false
-			}
-		default:
+		if !w.mismatch(x, y, xt, yt, false) {
 			return false
 		}
 		w.c.Report(at, "%s operator %s on operands of different types, %s and %s", kind, op, xt, yt)
 		return true
 	}
+}
+
+// mismatch reports whether x and y, of their own types xt and yt, are of
+// different types in a way slang's analyzeOpTypes warns of. signs says whether
+// a difference of signedness alone counts; where it does not, another rule
+// reports it.
+func (w *operandWalker) mismatch(x, y sema.BoundExpr, xt, yt sema.Type, signs bool) bool {
+	if sema.IsInvalid(xt) || sema.IsInvalid(yt) || sema.Matches(xt, yt) {
+		return false
+	}
+	switch {
+	case simpleVector(xt) && simpleVector(yt):
+		if sema.IsSigned(xt) != sema.IsSigned(yt) {
+			if xs, ys := effectiveSign(x), effectiveSign(y); xs != signEither && ys != signEither && xs != ys {
+				return signs
+			}
+		}
+		return !w.fits(x, y, xt, yt)
+	case sema.IsNumeric(xt) && sema.IsNumeric(yt):
+		return !(sema.IsReal(xt) && sema.IsIntegral(yt) && w.isConstant(y) ||
+			sema.IsReal(yt) && sema.IsIntegral(xt) && w.isConstant(x))
+	}
+	return false
 }
 
 // fits reports whether each operand's value fits in the other's type, xt and
