@@ -2,6 +2,7 @@ package elab
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -634,5 +635,40 @@ module top; eng #(.id_width_p(2), .data_width_p(8)) a (); eng #(.id_width_p(4), 
 		if !ok || !p.Valid || !isInt || got != want {
 			t.Errorf("%s.u: width_p = %v, want %d", inst, p.Value, want)
 		}
+	}
+}
+
+// TestInstanceArrayElements connects an array of instances to unpacked arrays
+// with one element for each instance (LRM 23.3.3.5): each instance takes its
+// element, through inputs and outputs alike. An array of the wrong size, or of
+// elements that do not fit the port, is still an error, and so is the whole
+// array given to a plain instance.
+func TestInstanceArrayElements(t *testing.T) {
+	src := `
+module enc (input wire [7:0] oh, output reg [2:0] idx, output reg v);
+  always_comb begin idx = 0; v = |oh; end
+endmodule
+module top;
+  logic [7:0] m [3:0];
+  logic [2:0] i [3:0];
+  logic vv [0:3];
+  logic [3:0][7:0] pk;
+  logic [2:0] short [2:0];
+  logic [2:0] wide [3:0][1:0];
+  enc e [3:0] (.oh(m), .idx(i), .v(vv));
+  enc f [3:0] (.oh(pk), .idx(), .v());
+  enc g [1:4] (.oh(m[0]), .idx(), .v());
+  enc h [3:0] (.oh(m), .idx(short), .v());
+  enc k [3:0] (.oh(m), .idx(wide), .v());
+  enc one (.oh(m), .idx(), .v());
+endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}})
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d:%s", d.Range.Line, d.Code))
+	}
+	want := "14:incompatible-types 15:incompatible-types 16:incompatible-types"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got %q, want %q", strings.Join(got, " "), want)
 	}
 }

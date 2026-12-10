@@ -783,15 +783,13 @@ False errors (`check` rejects code slang and the LRM accept):
       `uwire` keeps its single driver (LRM 6.6.2), which was not checked
       before. taxi: the false multiple-drivers error at
       `taxi_gt_rx_reset.sv:157` is gone; no other design changes.
-- [ ] `bugfix/instance-array-connections`: a port of an array of instances
-      connected to an expression whose type is the port's type with the
-      array's dimensions added is split across the instances, one element
-      each (LRM 23.3.3.5); the whole expression is also allowed when its
-      width equals the port's. `elab/ports.go` checks the connection against
-      a single port and reports incompatible-types, for packed and unpacked
-      arrays and the `.name` shorthand alike. SoomRV `Load.sv:71`,
-      `LoadStoreUnit.sv:640`; cvw `cache.sv:110`, `pmpchecker.sv:52`,
-      `tlbcam.sv:48`, `tlbram.sv:37` (13 sites).
+- [x] `bugfix/instance-array-connections`: in an array of instances, an
+      unpacked array whose outer dimensions have the instance array's sizes
+      gives each instance one element (LRM 23.3.3.5); the whole connection
+      still goes to every instance when it fits the port. `PortBinding.
+      ExprType` is then the element's type. Inout and ref ports are not
+      split. cvw: 6 false errors gone (0 left); SoomRV: 7 gone; no other
+      design changes.
 - [ ] `bugfix/out-of-block-return-variable`: in the body of a method defined
       outside its class (`function int c::f(int n); f = n; endfunction`),
       the function's name is its return variable (LRM 13.4.1, 8.24). The
