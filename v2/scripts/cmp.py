@@ -42,6 +42,8 @@ RULES = {
     "bitwise-op-mismatch": ["bitwise-op-mismatch"],
     "case-type": ["case-type"],
     "case-redundant-default": ["case-redundant-default"],
+    "packed-array-conv": ["packed-array-conv"],
+    "implicit-conv": ["implicit-conv"],
 }
 SLANG_TO_SV = {w: sv for sv, ws in RULES.items() for w in ws}
 

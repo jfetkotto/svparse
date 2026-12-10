@@ -123,6 +123,8 @@ type shared struct {
 	in     Input
 	usage  *Usage
 	widths *widthFacts
+	// conversions is a pointer so that none found is told from not yet looked.
+	conversions *[]convFact
 }
 
 // Usage returns which signals, ports and parameters of the design are read and

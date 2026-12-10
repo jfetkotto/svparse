@@ -715,9 +715,16 @@ and svparse-only sites. A difference of policy is kept and written down, not
       (`feature/macro-use-site`), but for 5 cva6 items in a method of a
       parameterized class: class specializations are not elaborated, so
       types that depend on a class parameter are unknown there.
-- [ ] `feature/lint-packed-array-conv`: an implicit conversion between packed
-      arrays of different shape (slang `packed-array-conv`; 270 and 25 sites),
-      and other implicit conversions slang reports as `implicit-conv` (122).
+- [x] `feature/lint-packed-array-conv`: an implicit conversion between packed
+      arrays of different shape (slang `packed-array-conv`), and between
+      unrelated enums, packed structs and unions (`implicit-conv`), in
+      assignments, initial values, typed parameters and port connections. A
+      conditional of one type keeps that type, as in slang. blackparrot
+      matches at 269 and 121 sites, with 1 slang-only each; cva6 at 17, with 8
+      slang-only. What slang alone reports are members of an assignment
+      pattern and a comparison operand, which are not checked; function
+      arguments and return values are not either. The two rules share one
+      analysis (108 ms on blackparrot).
 - [ ] `feature/lint-unused-decls`: definitions never instantiated (slang
       `unused-def`, 175), typedefs (`unused-typedef`, 58), package parameters
       (`unused-package-parameter`, 73 and 131) and wildcard imports nothing
