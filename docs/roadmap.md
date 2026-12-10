@@ -614,8 +614,65 @@ requiring identical `svparse elab` output and diagnostics.
       instantiated once, so there is nothing to copy there.
 - [ ] `perf/preprocessor-include-cache`: do not process the same header's
       `define`s again for every file (60% of allocated bytes).
+- [ ] `perf/param-default-cache`: a module parameter's default is evaluated
+      again for every expression `CheckNames` binds, since each `Model.Bind`
+      starts a fresh `Env`; package parameters are already kept in
+      `pkgParams`. Keep a default with no override per definition the same way.
+      cva6 runs 7,930 constant-function calls (`build_config` 147 times from
+      one call site, 224 MB of `svint`); slang evaluates each once per body
+      (`expr.constant`).
+- [ ] `perf/lint-drivers-dedupe`: `overlapping-drivers` evaluates every select
+      index in every elaborated node (618 MB, 13.7M allocations, 500 ms of the
+      750 ms lint stage on blackparrot). Skip specializations already analysed,
+      as the width rules do; slang records drivers once per canonical body.
+- [ ] `chore/lint-specializations`: one walk in `lint` over each distinct
+      specialization with its `sema.Instance`, shared by the rules that need
+      parameter values (width, drivers, latches). Output identical before and
+      after (`scripts/cmp.py --json`, corpus baselines).
 - [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
       elaboration of independent specializations.
+
+## Diagnostics against slang
+
+`scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults
+and `-Weverything` on blackparrot and cva6, by source site and rule
+(`docs/todo.md` has the findings). Each item adds its rule pair to `RULES` and
+a case to `scripts/testdata/cmp`, and states the change in matched, slang-only
+and svparse-only sites. A difference of policy is kept and written down, not
+"fixed": svparse lints every definition, not only what is elaborated.
+
+- [ ] `feature/unsized-concat`: an unsized integer constant in a concatenation
+      (LRM 11.4.12), outside a replication count, reported by `check` as a
+      warning. blackparrot has 5 sites (`{'0, x}`); slang `unsized-concat`.
+- [ ] `bugfix/latch-constant-conditions`: `latch-inferred` per specialization,
+      with `if` and `case` conditions evaluated by `Instance.Eval`; a branch a
+      constant rules out is unreachable, not unassigned (slang's
+      `adjustConditionalState`). Removes about 111 false positives on cva6
+      (`if (CVA6Cfg.RVB)`). Needs `chore/lint-specializations`.
+- [ ] `feature/macro-use-site`: a finding inside a macro expansion is reported
+      at the use, with the definition as related information ("expanded from"),
+      as slang does; `Token.InvokedFrom` has the chain. Design with sigils first:
+      hover and go-to-definition keep definition positions. 107 blackparrot
+      `unused-parameter` sites now match only by name.
+- [ ] `feature/lint-sign-compare`: a comparison of operands of different
+      signedness (LRM 11.8.1), as slang `sign-compare`: a constant that fits
+      either sign matches both, genvars, loop variables made by the compiler and
+      an enum against its base type are exempt. 72 blackparrot and 57 cva6 sites
+      today.
+- [ ] `feature/lint-arith-op-mismatch`: operands of an arithmetic or bitwise
+      operator with different widths (slang `arith-op-mismatch`,
+      `bitwise-op-mismatch`; 338 and 89 sites).
+- [ ] `feature/lint-case-type`: a case item whose type differs from the case
+      expression's (slang `case-type`; 298 and 64 sites), and a default that
+      can never be reached because the items cover every value (slang
+      `case-redundant-default`; 112 cva6 sites).
+- [ ] `feature/lint-packed-array-conv`: an implicit conversion between packed
+      arrays of different shape (slang `packed-array-conv`; 270 and 25 sites),
+      and other implicit conversions slang reports as `implicit-conv` (122).
+- [ ] `feature/lint-unused-decls`: definitions never instantiated (slang
+      `unused-def`, 175), typedefs (`unused-typedef`, 58), package parameters
+      (`unused-package-parameter`, 73 and 131) and wildcard imports nothing
+      uses (`unused-wildcard-import`, 73).
 
 ## M9: sigilsv2 adoption
 
