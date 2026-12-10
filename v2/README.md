@@ -95,7 +95,8 @@ svparse lint --top soc_top -f filelists/soc.f
 | `unused-parameter` | info | a parameter or localparam never referenced |
 | `width-truncation` | warning | an assignment that drops the upper bits of a wider value |
 | `width-extension` | info | an assignment that pads a narrower value to a wider target |
-| `sign-mixing` | warning | an operator mixing signed and unsigned operands |
+| `sign-mixing` | warning | an arithmetic or bitwise operator mixing signed and unsigned operands |
+| `sign-compare` | warning | a comparison of signed and unsigned vectors, which compares both as unsigned |
 | `implicit-net` | warning | a net declared by use, such as a misspelt name in a port connection |
 | `overlapping-drivers` | warning | two processes driving overlapping bits of one variable |
 | `shadowed-declaration` | warning | a declaration hiding one in an enclosing scope |

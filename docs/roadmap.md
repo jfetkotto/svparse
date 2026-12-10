@@ -683,11 +683,13 @@ and svparse-only sites. A difference of policy is kept and written down, not
       as slang does; `Token.InvokedFrom` has the chain. Design with sigils first:
       hover and go-to-definition keep definition positions. 107 blackparrot
       `unused-parameter` sites now match only by name.
-- [ ] `feature/lint-sign-compare`: a comparison of operands of different
+- [x] `feature/lint-sign-compare`: a comparison of operands of different
       signedness (LRM 11.8.1), as slang `sign-compare`: a constant that fits
-      either sign matches both, genvars, loop variables made by the compiler and
-      an enum against its base type are exempt. 72 blackparrot and 57 cva6 sites
-      today.
+      either sign matches both; genvars and enums are exempt. Checked once per
+      specialization, so an untyped parameter has its instance's type, and
+      generate conditions are checked too. `sign-mixing` keeps the arithmetic
+      and bitwise operators. cva6 matches slang at all 58 sites; blackparrot
+      at 50, with the other 24 all at macro uses (`feature/macro-use-site`).
 - [ ] `feature/lint-arith-op-mismatch`: operands of an arithmetic or bitwise
       operator with different widths (slang `arith-op-mismatch`,
       `bitwise-op-mismatch`; 338 and 89 sites).
