@@ -59,11 +59,8 @@ func TestStringizeWrapsExpandedArgument(t *testing.T) {
 }
 
 func TestStringizeWrapsMultipleTokens(t *testing.T) {
-	// Tokens between the `" ... `" delimiters are space-joined, not
-	// reproduced with exact source whitespace -- "value:" lexes as two
-	// separate tokens ("value", ":"), so the joined text gets a space
-	// between them; exact fidelity is deliberately out of scope (see
-	// mergeStringize's doc comment).
+	// A gap in the body between the `" ... `" delimiters becomes one space
+	// (see mergeStringize's doc comment).
 	toks, errs := pp(t, "`define MSG(x) `\"value is x`\"\n`MSG(WIDTH)")
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %+v", errs)
@@ -190,5 +187,24 @@ func TestMacroUseInOwnArgument(t *testing.T) {
 	toks, _ = pp(t, "`define A `B a\n`define B `A b\n`A")
 	if len(toks) > 10 {
 		t.Errorf("mutual recursion did not stop: %v", texts(toks))
+	}
+}
+
+// TestStringizeKeepsBodySpacing checks that a stringized body keeps the body's
+// gaps between tokens, an argument taking the gap before its formal, and that
+// an argument's own leading and trailing white space is dropped (LRM 22.5.1).
+func TestStringizeKeepsBodySpacing(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"`define P(d, f) `\"d/f`\"\n`P(base, x.svh   )", `"base/x.svh"`},
+		{"`define P(d, f) `\"d / f`\"\n`P( base ,x.svh)", `"base / x.svh"`},
+		{"`define S(x) `\"x`\"\n`S( a+b )", `"a+b"`},
+		{"`define S(x) `\"x`\"\n`S(a  +  b)", `"a + b"`},
+		{"`define G(a) `\" a `\"\n`G(1)", `" 1 "`},
+		{"`define Q(a) `\"pre_``a``_post`\"\n`Q(mid)", `"pre_mid_post"`},
+	} {
+		toks, errs := pp(t, tc.src)
+		if len(errs) != 0 || len(toks) != 1 || toks[0].Text != tc.want {
+			t.Errorf("%q: got %+v %+v, want %s", tc.src, toks, errs, tc.want)
+		}
 	}
 }
