@@ -15,9 +15,9 @@ import (
 )
 
 // MaxImplemented is the latest pipeline stage svparse implements. Run clamps
-// every test to it, so a test that exercises a later stage is judged on what
-// can be checked today; raising it is how a new stage (semantic checks,
-// elaboration) is switched on for the whole corpus at once.
+// every test to it, so a test that exercises a later stage (simulation) is
+// judged on what can be checked without it; raising it switches a new stage on
+// for the whole corpus at once.
 const MaxImplemented = StageElaboration
 
 // Result is the outcome of running one file.
@@ -73,8 +73,10 @@ func Run(root, rel, src string, meta Metadata) Result {
 }
 
 // elaborate runs the semantic stages over one parsed file: duplicate names,
-// the statement-level rules, and elaboration of the hierarchy under the test's
-// top module (or every uninstantiated one). Only errors count as a rejection;
+// the statement-level rules (CheckStatements), undeclared names (CheckNames),
+// and elaboration of the hierarchy under the test's top module (or every
+// uninstantiated one) with assignment checking on, 100000 instances and 10
+// million evaluation steps at most. Only errors count as a rejection;
 // warnings are reported by the tool but do not fail a test.
 func elaborate(file *ast.File, meta Metadata) []string {
 	comp := sema.NewCompilation(sema.Options{})

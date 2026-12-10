@@ -1,6 +1,7 @@
 // Package sema is the semantic model of a SystemVerilog design: the types of
-// LRM 6, and (in later files) the symbol tables, scopes and bound expressions
-// built from the syntax tree. This file is the type system.
+// LRM 6, the symbol tables and scopes, name lookup, bound (typed) expressions,
+// constant evaluation and the semantic checks, all built from the syntax tree.
+// This file is the type system.
 //
 // A Type is immutable once built. Types declared with a name or a body (struct,
 // union, enum, class) have identity: two separate declarations are different

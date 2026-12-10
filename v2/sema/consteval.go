@@ -50,7 +50,7 @@ type Const struct {
 	// that a running constant function made and has not shared, which it
 	// writes in place (see interp.setPath).
 	Elems []Const
-	// Keys are a ConstAssoc's keys, sorted by assocLess; never changed in
+	// Keys are a ConstAssoc's keys, sorted by assocCmp; never changed in
 	// place either.
 	Keys []Const
 	// obj is the object of a ConstObject.
@@ -116,9 +116,10 @@ func (c Const) String() string {
 // Env is the state a constant evaluation reads and writes: parameter values
 // that override their defaults, values of loop variables and constant-function
 // locals, and the step budget that guarantees it ends. The zero value is ready
-// to use; use one Env per elaborated instance. Outside an Instance, types are
-// resolved once with the parameters' default values (an array dimension
-// "[W-1:0]" does not follow an override of W there).
+// to use; use one Env per elaborated instance. Types resolved under an Env
+// follow its Params and Types (an array dimension "[W-1:0]" takes an
+// override of W), and each Env keeps its own cache of them. Without an Env
+// (nil) types are resolved once with the parameters' default values.
 type Env struct {
 	// Params overrides the value of a parameter, as an instantiation's
 	// "#(.W(8))" does. The value is converted to the parameter's type.
@@ -128,8 +129,8 @@ type Env struct {
 	Vars map[*Symbol]Const
 	// Types gives type parameters their types, as "#(.T(logic [7:0]))" does,
 	// and an overridden value parameter declared with no type or range the
-	// type of its override, which it takes on (LRM 6.20.2). Only an Instance's resolution reads it, since only its types are cached
-	// per instance.
+	// type of its override, which it takes on (LRM 6.20.2). Type resolution
+	// under this Env reads it.
 	Types map[*Symbol]Type
 	// MaxSteps bounds the number of expression nodes one top-level
 	// evaluation may spend (see binder.evaluation); the default is ten
@@ -215,12 +216,8 @@ func (env *Env) connected(sym *Symbol) *Env {
 
 const defaultMaxSteps = 10_000_000
 
-// Eval binds and evaluates e as a constant expression in scope s. The result
-// has the expression's self-determined type. Problems come back as
-// diagnostics: undeclared names (from binding), and not-constant,
-// circular-parameter and constant-limit errors (from evaluation).
-// types is the type cache of the environment, or nil (the model's own) for
-// none.
+// types is the type cache of the environment, created on first use, or nil
+// (the model's own cache) for a nil Env.
 func (env *Env) types() *typeCache {
 	if env == nil {
 		return nil
@@ -231,6 +228,10 @@ func (env *Env) types() *typeCache {
 	return env.tc
 }
 
+// Eval binds and evaluates e as a constant expression in scope s. The result
+// has the expression's self-determined type. Problems come back as
+// diagnostics: undeclared names (from binding), and not-constant,
+// circular-parameter and constant-limit errors (from evaluation).
 func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
 	b := m.newBinder(s)
 	b.env, b.tc = env, env.types()

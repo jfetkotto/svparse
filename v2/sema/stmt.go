@@ -23,7 +23,11 @@ import (
 //     drives, or that always_comb, always_latch or always_ff writes, has no
 //     other driver (LRM 6.5, 9.2.2).
 //
-// Names it cannot resolve are skipped: reporting them is Bind's job.
+// It also applies the rules of enumerations (value width and 2-state values,
+// LRM 6.19), classes (abstract, interface and pure members, randc, "new", LRM
+// 8), assignment-pattern initializers (LRM 10.9), streaming operators (LRM
+// 11.4.14) and subroutine arguments. Names it cannot resolve are skipped:
+// CheckNames reports them.
 func (m *Model) CheckStatements() []diag.Diagnostic { return m.CheckStatementsIn(nil) }
 
 // CheckStatementsIn is CheckStatements for the files whose path is in files

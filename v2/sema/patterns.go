@@ -8,8 +8,8 @@ import (
 // checkPatternInit reports an assignment pattern that cannot initialise the
 // variable it is given to: too many or too few values for an array or
 // structure, a named key that is not a member (LRM 10.9). Only patterns are
-// checked here, since the binder's verdict on other initialisers is not yet
-// reliable enough to report.
+// checked here: other initialisers are checked per elaborated instance
+// (elab's checkAssignments), where parameters have their values.
 func (c *checker) checkPatternInit(s *Scope, v *ast.Variable) {
 	if s == nil || v.InitialExpr == nil {
 		return

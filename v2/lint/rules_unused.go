@@ -23,13 +23,13 @@ func init() {
 	})
 	Register(Rule{
 		Name:     "unused-port",
-		Doc:      "an input port is never read inside its module",
+		Doc:      "an input port is never read, or an inout port never used, inside its module",
 		Severity: diag.Warning,
 		Check:    func(c *Context) { checkPorts(c, true) },
 	})
 	Register(Rule{
 		Name:     "undriven-port",
-		Doc:      "an output port is never driven inside its module",
+		Doc:      "an output port is never driven, or an inout port is read but never driven, inside its module",
 		Severity: diag.Warning,
 		Check:    func(c *Context) { checkPorts(c, false) },
 	})

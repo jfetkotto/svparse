@@ -42,10 +42,12 @@ type Options struct {
 	// a KindUnresolved node (a black box) instead of dropping it. The
 	// unknown-module error is reported either way.
 	KeepUnresolved bool
-	// CheckAssignments type-checks continuous and procedural assignments in
-	// every elaborated node (see checkAssignments). It is off by default: it
-	// binds both sides of each of them, which on a large design adds about a
-	// quarter to the time and memory of elaboration.
+	// CheckAssignments type-checks the assignments (continuous, procedural,
+	// initializers) in every elaborated node and the expressions around them:
+	// comparisons, member selects, hierarchical names and part-select
+	// direction (see checkAssignments). It is off by default: it binds both
+	// sides of each assignment, which on a large design adds about a quarter to
+	// the time and memory of elaboration.
 	CheckAssignments bool
 	// DisableSharing builds every instance from scratch. By default the body of
 	// an instance is built once for each distinct definition and set of
@@ -56,10 +58,13 @@ type Options struct {
 	// as a way out for a consumer that suspects a difference.
 	DisableSharing bool
 	// Previous is the design of an earlier elaboration of the compilation this
-	// one continues (sema.NewCompilationFrom). What its checks found for each
-	// body that has not changed is found there again instead of being worked out,
-	// which is most of the cost of elaborating a large design after an edit (see
-	// passcache.go). It is only read, and may be nil.
+	// one continues (sema.NewCompilationFrom), or nil. It supplies two things:
+	// what its checks found for each body that has not changed, which is then
+	// not worked out again (see passcache.go), and whole subtrees of instances
+	// that the edit did not change, which the new design takes over (see
+	// reuse.go). A run that completes consumes Previous: it is ignored by
+	// another run, so it must not be elaborated from twice. It is also ignored when
+	// DisableSharing is set or the design has bind directives.
 	Previous *Design
 }
 

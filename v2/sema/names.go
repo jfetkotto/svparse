@@ -15,13 +15,14 @@ import (
 // declares, and calls of functions that are not declared. The result is sorted
 // by position.
 //
-// It reports undeclared names (and a few expressions that are never legal, see
-// diag.CodeInvalidExpression). Other type and width problems are for the
-// callers that need them (Bind returns them). Class bodies, constraints,
-// randsequences and the bodies of properties and sequences are looked into;
-// a class whose base cannot be found is skipped, since it inherits members
-// that cannot be seen. Covergroups, clocking blocks and primitives are not
-// looked into yet because their scopes need more than the name tables.
+// It reports undeclared names, plus constant-dimension, argument-count, class
+// member and duplicate-name errors found while binding (see diag.CodeInvalidExpression,
+// CodeClassRule and CodeNotConstant). Other type and width problems are for
+// the callers that need them (Bind returns them). Class bodies, constraints,
+// randsequences, covergroups, clocking blocks and the bodies of properties and
+// sequences are looked into; a class whose base cannot be found is skipped,
+// since it inherits members that cannot be seen. Primitives (UDPs) and checkers
+// are not looked into.
 //
 // A bare identifier is not reported where the language declares it implicitly
 // (LRM 6.10): the target of a continuous assignment and a signal wired to an

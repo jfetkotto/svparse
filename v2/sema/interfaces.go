@@ -66,7 +66,7 @@ type ifaceMethod struct {
 	params bool   // the signature mentions one of the owner's parameters
 }
 
-// ifaceClass resolves a type reference to the interface class it names: the
+// classRef resolves a type reference to the interface class it names: the
 // scope that class opens and its declaration.
 func (c *checker) classRef(s *Scope, t ast.Type) (*Scope, *ast.Class) {
 	if s == nil {

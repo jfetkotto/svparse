@@ -7,8 +7,8 @@ Builds svparse if no binary is given. Each design is a directory holding a
 files.f and the name of its top module; designs that are not on this machine are
 skipped. Prints the median wall time and peak memory of each tool over N runs,
 and svparse's own stage times, so a change can be judged against the gap that
-matters. The designs are the sv-tests copies in ~/proj/sigilsbench and the
-generated SoC in ~/proj/demosoc; edit DESIGNS to add more.
+matters. The designs are the real cores in ~/proj/sigilsbench (blackparrot and
+cva6); edit DESIGNS to add more.
 """
 import argparse, os, re, shutil, statistics, subprocess, sys, tempfile, time
 

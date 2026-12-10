@@ -10,8 +10,9 @@ import (
 // function is legal, LRM 13.4.3), well inside what the Go stack allows.
 const maxCallDepth = 200
 
-// constBound caches the bound form of expressions evaluated inside constant
-// functions, so a loop binds its body once and not once per iteration.
+// boundKey keys the cache of bound forms of expressions evaluated inside
+// constant functions, so a loop binds its body once and not once per
+// iteration.
 type boundKey struct {
 	e ast.Expr
 	t Type

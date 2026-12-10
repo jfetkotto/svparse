@@ -120,9 +120,9 @@ func localNames(s ast.Stmt) map[string]bool {
 	return out
 }
 
-// lvalueRoot returns the name of the variable an assignment target writes: the
-// identifier under any selects, "x" for "x[i].f", or "" for a target it cannot
-// name (a concatenation has several; see lvalueRoots).
+// lvalueRoots returns the names of the variables an assignment target writes:
+// the identifier under any selects ("x" for "x[i].f"), one per element of a
+// concatenation, and none for a target it cannot name.
 func lvalueRoots(e ast.Expr) []string {
 	switch e := e.(type) {
 	case *ast.Ident:

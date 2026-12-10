@@ -8,7 +8,7 @@ partway through an item, leave a short "Status:" note under it.
 
 The v2 front end lives in `v2/` (module `github.com/jfetkotto/svparse/v2`);
 paths below such as `parser/` or `testdata/` are relative to it. Work merges
-into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
+into `devel`; `main` holds the released v0.1.x line until a `v2.0.0` release.
 
 ## M0: Setup
 
@@ -78,8 +78,8 @@ into `devel`; `main` stays at the released `v0.1.9` until a `v2.0.0` release.
       `20.14 coverage` (tool-defined `SV_COV_*` macros) and `5.6.4 debug`
       (`__FILE__`/`__LINE__` not expanded: a preprocessor follow-up).
       Conformance 157 -> 156 (3 fixed, 2 added).
-      Expression spans filled by `fillExprs` still do not report; they match
-      the declaration scan's own errors.
+      An expression span filled by `fillExprs` that does not parse is reported
+      too, after the declaration errors.
 
 ## M2: Types and declarations (Annex A.2)
 
@@ -547,9 +547,11 @@ requiring identical `svparse elab` output and diagnostics.
       Done so far:
       - [x] `sema.NewCompilationFrom(prev, opts)` keeps the Definitions and
         Scopes (so Symbols) of every file that did not change, when the files
-        that changed, appeared or went away declare only modules, interfaces and
-        programs; anything else (package, class, unit-level declaration, bind,
-        extern, config, `SingleUnit`) starts again. Scopes are looked up through
+        that changed, appeared or went away declare only modules, interfaces,
+        programs and unit-level declarations (parameters, types, classes,
+        subroutines, variables, nettypes, covergroups, lets, properties,
+        sequences, imports); a package, bind, extern module, checker, config or
+        `SingleUnit` starts again. Scopes are looked up through
         a `modelRef` that names the newest model of the line. Tests: the model
         and its diagnostics equal a from-scratch model after 11 kinds of edit,
         kept scopes are the same objects, a race test builds the next model while
@@ -559,17 +561,16 @@ requiring identical `svparse elab` output and diagnostics.
         keying 197k instances cost more than building them. blackparrot `check`
         0.98 s to 0.73 s (2.4x slang), sigils edit to diagnostics 814 ms to
         706 ms.
-      Left, in this order (each needs the differential harness: elaborate the
-      edited design incrementally and from scratch, `elab.Dump` and diagnostics
-      identical):
-      - Post-passes are now the larger part of an edit (about 250 ms of 507 ms on
-        blackparrot: `checkPartSelects`, `checkAssignments`, which bind every
-        distinct body again). Cache their findings per specialization key across
-        generations, valid while the definitions the body read are the same
+      Each step needs the differential harness: elaborate the edited design
+      incrementally and from scratch, `elab.Dump` and diagnostics identical.
+      - [x] Post-passes (about 250 ms of 507 ms on blackparrot:
+        `checkPartSelects`, `checkAssignments`, which bind every distinct body)
+        cache their findings per specialization key across generations (`elab/
+        passcache.go`), valid while the definitions the body read are the same
         objects. They also note upward references in the new model as they
-        bind; a cached finding must note them again, or `checkUpward` misses
+        bind; a cached finding notes them again, or `checkUpward` would miss
         them.
-      - `Options.Previous *Design`: build the next instance tree reusing the
+      - [x] `Options.Previous *Design`: build the next instance tree reusing the
         nodes of the last one. A new instance whose position, definition, inputs,
         interface connections and inherited genvars equal the old node's, whose
         definitions (and so the names it looked up, misses included) are the same
@@ -579,7 +580,7 @@ requiring identical `svparse elab` output and diagnostics.
         design intact; the previous design is consumed by a completed run).
         Diagnostics the subtree's build raised are replayed. A design with binds
         is not reused, since binds are applied to the finished tree.
-      - sigils: `NewCompilationFrom(s.comp, ...)` and `Options.Previous`.
+      - [ ] sigils: `NewCompilationFrom(s.comp, ...)` and `Options.Previous`.
 - [ ] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
       `evalParams`, bound literals and binaries; a node copy is about 720 bytes,
       the Node and Env structs are most of it). cva6 (0.2 s for 8,557 nodes) and
@@ -626,7 +627,7 @@ requiring identical `svparse elab` output and diagnostics.
         diagnostics, grouped by file, debounced 400 ms after the index goes
         quiet, discarded if the index changed meanwhile, skipped for files
         that do not parse, switchable with `semanticDiagnostics` in
-        `.sigils.json`. Gap found: undeclared names inside expressions are not
+        `.sigils.yaml`. Gap found: undeclared names inside expressions are not
         reported by sema yet (also the largest group of undetected
         conformance negatives).
   - [x] Sema-backed definition and references (sigilsv2
@@ -645,7 +646,7 @@ requiring identical `svparse elab` output and diagnostics.
       `feature/lint-diagnostics`): the debounced semantic pass elaborates the
       design and runs the lint rules on it, with suppression comments (the
       index keeps only `svparse:` comments), a `lint` section in
-      `.sigils.json` (rules, ignore globs, enabled) validated against the rule
+      `.sigils.yaml` (rules, ignore globs, enabled) validated against the rule
       names, and the same skip for files that do not parse. Indexing and
       didChange benchmarks unchanged.
 - [x] Mark raw-span AST fields `Deprecated` (`chore/deprecate-raw-spans`):
