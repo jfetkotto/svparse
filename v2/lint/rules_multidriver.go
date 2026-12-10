@@ -52,69 +52,14 @@ func checkMultipleDrivers(c *Context) {
 	}
 	drivers := map[driverKey][]driver{}
 	var order []driverKey
-	// collect records the writes of one node's body, and reports whether
-	// binding them read a hierarchical name, which can differ between
-	// instances of one specialization.
-	collect := func(n, owner *elab.Node) (hierarchical bool) {
-		if n.Scope == nil || n.Env == nil || !c.bodyWanted(n) {
-			return false
-		}
-		var body []ast.Decl
-		if d, ok := n.Decl.(*ast.GenerateBlock); ok {
-			body = d.Body
-		} else if n.Def != nil {
-			if cont, ok := n.Def.Decl.(*ast.Container); ok {
-				body = cont.Body
+	c.eachSpecialization(func(owner *elab.Node, nodes []specNode) {
+		for _, n := range nodes {
+			col := &driverCollector{c: c, node: n.node, inst: n.inst, owner: owner, out: drivers, order: &order}
+			for _, d := range n.body {
+				ast.Walk(col, d)
 			}
 		}
-		col := &driverCollector{c: c, node: n, inst: c.Model.NewInstance(n.Env), owner: owner, out: drivers, order: &order}
-		for _, d := range body {
-			ast.Walk(col, d)
-		}
-		return col.inst.UsedHierarchy()
-	}
-	// The writes of an instance and of the generate blocks inside it are
-	// compared together, so an instance is analysed whole, once for each
-	// specialization (as computeWidths does per node): its findings are
-	// reported by source position, so another instance like it finds the same.
-	// Evaluating every select of every instance again was most of the lint
-	// stage on blackparrot.
-	analysed := map[string]bool{}
-	var visit func(owner *elab.Node)
-	visit = func(owner *elab.Node) {
-		if c.Cancelled() {
-			return
-		}
-		var blocks, instances []*elab.Node
-		var gather func(n *elab.Node)
-		gather = func(n *elab.Node) {
-			for _, ch := range n.Children {
-				if ch.Def != nil {
-					instances = append(instances, ch)
-				} else {
-					blocks = append(blocks, ch)
-					gather(ch)
-				}
-			}
-		}
-		gather(owner)
-		key := specializationKey(owner)
-		if key == "" || !analysed[key] {
-			hierarchical := collect(owner, owner)
-			for _, b := range blocks {
-				hierarchical = collect(b, owner) || hierarchical
-			}
-			if key != "" && !hierarchical {
-				analysed[key] = true
-			}
-		}
-		for _, in := range instances {
-			visit(in)
-		}
-	}
-	for _, top := range c.Design.Tops {
-		visit(top)
-	}
+	})
 	type pair struct{ a, b ast.Position }
 	seen := map[pair]bool{}
 	for _, key := range order {
@@ -506,7 +451,11 @@ func (w *driverCollector) target(e ast.Expr) (string, []selLevel, bool) {
 }
 
 func (w *driverCollector) constant(e ast.Expr) (int64, bool) {
-	c, ds := w.inst.Eval(w.node.Scope, e)
+	be, ds := w.inst.Query(w.node.Scope, e)
+	if len(ds) != 0 {
+		return 0, false
+	}
+	c, ds := w.inst.EvalBound(be)
 	if len(ds) != 0 {
 		return 0, false
 	}

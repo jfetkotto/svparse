@@ -78,38 +78,23 @@ func computeWidths(c *Context) *widthFacts {
 	if c.Design == nil {
 		return facts
 	}
+	// A generate block that looks like one already analysed, in an instance
+	// that does not, finds the same things too.
 	analysed := map[string]bool{}
-	c.Design.Walk(func(n *elab.Node) bool {
-		if c.Cancelled() {
-			return false
-		}
-		if n.Scope == nil || n.Env == nil || !c.bodyWanted(n) {
-			return true
-		}
-		var body []ast.Decl
-		switch d := n.Decl.(type) {
-		case *ast.GenerateBlock:
-			body = d.Body
-		default:
-			if n.Def != nil {
-				if cont, ok := n.Def.Decl.(*ast.Container); ok {
-					body = cont.Body
-				}
+	c.eachSpecialization(func(_ *elab.Node, nodes []specNode) {
+		for _, n := range nodes {
+			key := specializationKey(n.node)
+			if key != "" && analysed[key] {
+				continue
+			}
+			w := &widthWalker{c: c, inst: n.inst, scope: n.node.Scope, facts: facts}
+			for _, d := range n.body {
+				ast.Walk(w, d)
+			}
+			if key != "" && !w.inst.UsedHierarchy() {
+				analysed[key] = true
 			}
 		}
-		// A node that looks like one already analysed finds the same things.
-		key := specializationKey(n)
-		if key != "" && analysed[key] {
-			return true
-		}
-		w := &widthWalker{c: c, inst: c.Model.NewInstance(n.Env), scope: n.Scope, facts: facts}
-		for _, d := range body {
-			ast.Walk(w, d)
-		}
-		if key != "" && !w.inst.UsedHierarchy() {
-			analysed[key] = true
-		}
-		return true
 	})
 	return facts
 }
