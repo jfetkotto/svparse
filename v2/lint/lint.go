@@ -125,6 +125,8 @@ type shared struct {
 	widths *widthFacts
 	// conversions is a pointer so that none found is told from not yet looked.
 	conversions *[]convFact
+	// packageUsage is usage over every file, in what is elaborated.
+	packageUsage *Usage
 }
 
 // Usage returns which signals, ports and parameters of the design are read and

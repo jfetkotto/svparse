@@ -17,6 +17,16 @@ import (
 // read and written, so a rule built on it reports less rather than wrongly.
 type Usage struct {
 	read, write map[*sema.Symbol]bool
+	// via holds, for each scope a name was looked up from, the packages a
+	// lookup found something in through an import.
+	via map[viaRef]bool
+	// checked, if set, names the definitions whose bodies were looked into.
+	checked map[string]bool
+}
+
+type viaRef struct {
+	scope *sema.Scope
+	pkg   string
 }
 
 // Read reports whether the symbol's value is used anywhere.
@@ -31,13 +41,37 @@ const (
 )
 
 func buildUsage(comp *sema.Compilation, model *sema.Model, design *elab.Design, files map[string]bool) *Usage {
-	u := &Usage{read: map[*sema.Symbol]bool{}, write: map[*sema.Symbol]bool{}}
+	return buildUsageOf(comp, model, design, files, false)
+}
+
+// buildElaboratedUsage is the usage of every file, counting in modules,
+// interfaces and programs only those the design elaborates and those nothing
+// instantiates: as slang sees it, a name read only in a module instantiated
+// where nothing is elaborated is not used.
+func buildElaboratedUsage(comp *sema.Compilation, model *sema.Model, design *elab.Design) *Usage {
+	return buildUsageOf(comp, model, design, nil, design != nil)
+}
+
+func buildUsageOf(comp *sema.Compilation, model *sema.Model, design *elab.Design, files map[string]bool, elaboratedOnly bool) *Usage {
+	u := &Usage{read: map[*sema.Symbol]bool{}, write: map[*sema.Symbol]bool{}, via: map[viaRef]bool{}}
 	// How each connection expression is used, from the port directions of the
 	// instances that were elaborated. A connection never elaborated (in a
 	// generate branch not taken) is not in the map and counts as both.
 	dirs := map[ast.Expr]int{}
+	var elaborated map[string]bool
+	if elaboratedOnly {
+		// A definition nothing instantiates is checked as it stands, as
+		// slang does; what it instantiates is not.
+		elaborated = map[string]bool{}
+		for _, d := range comp.Tops() {
+			elaborated[d.Name] = true
+		}
+	}
 	if design != nil {
 		design.Walk(func(n *elab.Node) bool {
+			if elaborated != nil && n.Def != nil {
+				elaborated[n.Def.Name] = true
+			}
 			if n.Kind == elab.KindUnresolved {
 				return true // no directions: its connections count as both
 			}
@@ -62,8 +96,9 @@ func buildUsage(comp *sema.Compilation, model *sema.Model, design *elab.Design, 
 			continue // usage is of a module's own signals, so other files' do not matter
 		}
 		us, _ := model.UnitScope(f.Path)
-		ast.Walk(&usageWalker{u: u, comp: comp, model: model, scope: us, dirs: dirs}, f)
+		ast.Walk(&usageWalker{u: u, comp: comp, model: model, scope: us, dirs: dirs, elaborated: elaborated}, f)
 	}
+	u.checked = elaborated
 	return u
 }
 
@@ -73,6 +108,9 @@ type usageWalker struct {
 	model *sema.Model
 	scope *sema.Scope
 	dirs  map[ast.Expr]int
+	// elaborated, if set, names the definitions to look into; others are
+	// skipped.
+	elaborated map[string]bool
 }
 
 func (w *usageWalker) mark(sym *sema.Symbol, read, write bool) {
@@ -102,7 +140,7 @@ func (w *usageWalker) ref(e ast.Expr, read, write bool) {
 	switch e := e.(type) {
 	case *ast.Ident:
 		if !strings.HasPrefix(e.Name, "$") {
-			w.mark(w.scope.Lookup(e.Name).Symbol, read, write)
+			w.mark(w.lookup(e.Name), read, write)
 		}
 	case *ast.ScopedName:
 		if path, ok := scopedPath(e); ok {
@@ -113,13 +151,36 @@ func (w *usageWalker) ref(e ast.Expr, read, write bool) {
 		if !ok {
 			return
 		}
-		if first := w.scope.Lookup(path[0]).Symbol; first != nil && isValue(first.Kind) {
+		if first := w.lookup(path[0]); first != nil && isValue(first.Kind) {
 			w.mark(first, read, write) // a field of a variable is a use of the variable
 			return
 		}
 		sym, _ := w.scope.LookupPath(path)
 		w.mark(sym, read, write)
 	}
+}
+
+// lookup finds name from the walker's scope, noting the package it came
+// through if an import supplied it.
+func (w *usageWalker) lookup(name string) *sema.Symbol {
+	r := w.scope.Lookup(name)
+	if r.Via != "" {
+		w.u.via[viaRef{w.scope, r.Via}] = true
+	}
+	return r.Symbol
+}
+
+// typeName marks the type a data type names, "T" or "pkg::T".
+func (w *usageWalker) typeName(t *ast.Type) {
+	if w.scope == nil || t.Name == "" || t.Inline != nil {
+		return
+	}
+	if t.PackageQualifier != "" {
+		path := append(strings.Split(t.PackageQualifier, "::"), t.Name)
+		w.mark(w.scope.LookupQualified(path).Symbol, true, false)
+		return
+	}
+	w.mark(w.lookup(t.Name), true, false)
 }
 
 func isValue(k sema.SymKind) bool {
@@ -222,6 +283,10 @@ func (w *usageWalker) Visit(n ast.Node) ast.Visitor {
 	switch n := n.(type) {
 	case nil:
 		return nil
+	case *ast.Container:
+		if w.elaborated != nil && !w.elaborated[n.Name] {
+			return nil
+		}
 	case *ast.Ident, *ast.ScopedName:
 		w.ref(n.(ast.Expr), true, false)
 		return nil
@@ -230,6 +295,8 @@ func (w *usageWalker) Visit(n ast.Node) ast.Visitor {
 			w.ref(n, true, false)
 			return nil
 		}
+	case *ast.Type:
+		w.typeName(n)
 	case *ast.Variable:
 		if n.InitialExpr != nil && w.scope != nil {
 			if sym, ok := w.scope.Own(n.Name); ok {

@@ -725,10 +725,17 @@ and svparse-only sites. A difference of policy is kept and written down, not
       pattern and a comparison operand, which are not checked; function
       arguments and return values are not either. The two rules share one
       analysis (108 ms on blackparrot).
-- [ ] `feature/lint-unused-decls`: definitions never instantiated (slang
-      `unused-def`, 175), typedefs (`unused-typedef`, 58), package parameters
-      (`unused-package-parameter`, 73 and 131) and wildcard imports nothing
-      uses (`unused-wildcard-import`, 73).
+- [x] `feature/lint-unused-decls`: definitions never instantiated (slang
+      `unused-def`), typedefs in modules, interfaces and programs
+      (`unused-typedef`), package parameters (`unused-package-parameter`) and
+      wildcard imports nothing is found through (`unused-wildcard-import`).
+      As slang, uses count only in elaborated code and in the bodies of
+      definitions nothing instantiates, not in what those instantiate.
+      unused-def, unused-package-parameter and unused-wildcard-import match
+      slang at every site of both designs (175, 73, 73; 3, 131, 23); the
+      typedefs differ only where they are declared by a macro
+      (`feature/macro-use-site`). Usage now also records type names and the
+      imports lookups go through.
 
 ## M9: sigilsv2 adoption
 
