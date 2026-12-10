@@ -834,11 +834,21 @@ False errors (`check` rejects code slang and the LRM accept):
       several spaces still becomes one (slang keeps the width). uvm
       `files-nested.f`: 65 errors to 28; the rest come from the filelist,
       which slang cannot complete either (`tue_pkg`).
-- [ ] `bugfix/trailing-comma-lists`: a trailing comma in a parameter value or
-      port connection list is a syntax error reported at the comma, and the
-      empty entry it leaves is dropped: today `too-many-parameters` counts it
-      and is reported at `:1:1` (no position), and `mixed-port-connections`
-      cascades from it. tiny-gpu. A recovery case for `recovery_test.go`.
+- [x] `bugfix/trailing-comma-lists`: an empty entry in a parameter override
+      list, a named port connection list, a parameter port list or a port
+      list of declarations is reported at its comma (LRM A.1.3, A.4.1.1,
+      23.2.1), as slang does, and dropped where it would otherwise count, so
+      `too-many-parameters` (at `:1:1`) and `mixed-port-connections` no
+      longer follow from it. An empty ordered port connection stays (it is
+      legal) and spans the `,` or `)` that ends it, so `too-many-ports` has a
+      position. tiny-gpu: 27 errors to 23, all 7 syntax errors at the same
+      place as slang's; the rest are integers assigned to unpacked arrays,
+      which slang reports too.
+- [ ] `bugfix/instance-output-drivers`: a variable connected to the outputs
+      of two instances (`sub u1 (.b(y)); sub u2 (.b(y));`) has two continuous
+      drivers (LRM 6.5) and slang reports `multiple-cont-assigns`; svparse
+      says nothing. The driver rules in `sema/stmt.go` see continuous
+      assignments only: an output or inout port connection is one too.
 - [ ] `bugfix/interface-array-member`: `ifc_array.PARAM` on an unindexed
       interface-port array is one error; drop the extra "parameter M_ID_W has
       no value" svparse adds (taxi `taxi_axi_interconnect_rd.sv:63`).

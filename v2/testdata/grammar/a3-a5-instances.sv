@@ -2,6 +2,8 @@
 module m; and (strong0, weak1) #(1,2) g1 (o, a, b), g2 [3:0] (p, c, d); buf (x, y, z); bufif0 #1 (o, i, c); pullup (strong1) (n); pulldown p1 (n); nmos (o, i, c); cmos (o, i, n, p); tran (a, b); tranif1 (a, b, c); endmodule
 //= instantiation
 module m; sub u0 (), u1 (a, , b); sub #(8, 4) u2 (.a(x), .b, .c(), .*); sub #(.W(8), .T(logic [3:0])) u3 [1:0][2] (.a(x[0])); endmodule
+//= empty ordered port connections, at the end too
+module m; sub u0 (p, q, ), u1 (, a), u2 (,); endmodule
 //= udp
 primitive u (q, c, d); output q; reg q; input c, d; initial q = 1'b0; table (01) 0 : ? : 0; r 1 : ? : 1; endtable endprimitive
 //= udp ANSI

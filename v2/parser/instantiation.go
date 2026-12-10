@@ -146,7 +146,9 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 	// Bounded at the closing ')' or, if it is missing, the statement's ';' --
 	// see parenGroupEnd. (The splitter itself cannot make that call: in a macro
 	// argument a ';' is ordinary text.)
-	groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks[:p.parenGroupLimit()], p.pos)
+	limit := p.toks[:p.parenGroupLimit()]
+	groups, newPos, closed := preprocessor.SplitBalancedArgs(limit, p.pos)
+	ends := groupEnds(limit[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
 		p.errorf(p.peek(), "unterminated parameter override list")
@@ -155,14 +157,57 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 		return nil
 	}
 	overrides := make([]ast.ParamOverride, 0, len(groups))
-	for _, g := range groups {
+	for i, g := range groups {
 		if len(g) == 0 {
-			p.errorf(p.toks[p.pos-1], "empty entry in the parameter overrides")
+			// No override may be left out (LRM A.4.1.1), so the entry is
+			// dropped rather than counted as one.
+			p.errorf(separatorOf(ends, i), "empty entry in the parameter overrides")
+			continue
 		}
 		p.namedEntry(g)
 		overrides = append(overrides, p.parseParamOverrideGroup(g))
 	}
 	return overrides
+}
+
+// groupEnds returns, for the n groups SplitBalancedArgs made of toks (the
+// tokens it consumed), the ',' or ')' that ends each, with the same depth
+// rules. A list that is not closed has no token ending its last group.
+func groupEnds(toks []preprocessor.Token, n int) []preprocessor.Token {
+	ends := make([]preprocessor.Token, 0, n)
+	depth := 0
+	for _, tok := range toks {
+		switch tok.Kind {
+		case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace:
+			depth++
+		case token.KindRParen:
+			if depth == 0 {
+				return append(ends, tok)
+			}
+			depth--
+		case token.KindRBrace, token.KindRBrack:
+			if depth > 0 {
+				depth--
+			}
+		case token.KindComma:
+			if depth == 0 {
+				ends = append(ends, tok)
+			}
+		}
+	}
+	return ends
+}
+
+// separatorOf is the comma that makes group i an empty entry: the one before
+// it, or for a first entry the one after (",a" leaves the first empty).
+func separatorOf(ends []preprocessor.Token, i int) preprocessor.Token {
+	if i > 0 && i-1 < len(ends) {
+		return ends[i-1]
+	}
+	if len(ends) > 0 {
+		return ends[0]
+	}
+	return preprocessor.Token{}
 }
 
 // parseParamOverrideGroup parses one already-isolated "#(...)" entry:
@@ -214,25 +259,34 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	}
 	sub.advance() // '('
 	connGroups, newPos, closed := preprocessor.SplitBalancedArgs(sub.toks, sub.pos)
+	ends := groupEnds(sub.toks[sub.pos:newPos], len(connGroups))
 	sub.pos = newPos
 	if !closed {
 		p.errorf(nameTok, "unterminated port connection list for instance %q", nameTok.Text)
 	}
 	if !isEmptyGroups(connGroups) {
-		inst.Connections = make([]ast.PortConnection, 0, len(connGroups))
-		for _, cg := range connGroups {
-			p.namedEntry(cg)
-			inst.Connections = append(inst.Connections, p.parsePortConnectionGroup(cg))
-		}
-		// A position may be left empty, but a list of names has no gaps.
+		// A position may be left empty, but a list of names has no gaps
+		// (LRM 23.3.2.1, 23.3.2.2): an empty entry among names is reported at
+		// its comma and dropped, so it is not taken for a positional one.
 		named := slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool {
 			return len(g) > 0 && (g[0].Kind == token.KindDot || g[0].Kind == token.KindDotStar)
 		})
 		if named && unnamed {
 			p.errorf(nameTok, "an instance with named connections needs a name")
 		}
-		if named && slices.ContainsFunc(connGroups, func(g []preprocessor.Token) bool { return len(g) == 0 }) {
-			p.errorf(nameTok, "empty entry in the named port connections of instance %q", nameTok.Text)
+		inst.Connections = make([]ast.PortConnection, 0, len(connGroups))
+		for i, cg := range connGroups {
+			if len(cg) == 0 && named {
+				p.errorf(separatorOf(ends, i), "empty entry in the named port connections of instance %q", nameTok.Text)
+				continue
+			}
+			p.namedEntry(cg)
+			c := p.parsePortConnectionGroup(cg)
+			if len(cg) == 0 && i < len(ends) {
+				// An empty position spans the ',' or ')' that ends it.
+				c.Position = p.namePosition(ends[i])
+			}
+			inst.Connections = append(inst.Connections, c)
 		}
 	}
 	if closed && sub.pos < len(sub.toks) {
