@@ -1488,7 +1488,7 @@ func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
 // bindAssocPattern binds "'{k: v, ...}" for an associative array (LRM
 // 10.9.2): each key against the index type, each value against the element
 // type. Anything else ("default:", positional items, a "[*]" array) is left
-// unmodelled, as before.
+// unmodelled.
 func (b *binder) bindAssocPattern(aa *AssocArray, p *ast.AssignPattern, n *BAssignPattern) BoundExpr {
 	if aa.Index == nil {
 		return n

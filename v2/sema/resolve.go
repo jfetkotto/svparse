@@ -136,15 +136,16 @@ func (m *Model) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
 
 // TypeOfIn is TypeOf for one instance: array bounds and anything else that
 // depends on a parameter use the values in env (overrides and defparams)
-// instead of the defaults. Nothing it resolves is cached for other callers.
+// instead of the defaults. What it resolves is cached on env, so calls
+// with the same Env reuse it.
 func (m *Model) TypeOfIn(sym *Symbol, env *Env) (Type, []diag.Diagnostic) {
 	return m.NewInstance(env).TypeOf(sym)
 }
 
 // BindIn is Bind for one instance: parameters take their values from env, and
-// the result's types are resolved privately. A caller binding many expressions
-// of one instance should hold an Instance instead (see NewInstance), so the
-// types are resolved once.
+// the types are resolved once per Env. A caller binding many expressions of one
+// instance can hold an Instance instead (see NewInstance), which saves
+// making one for each call.
 func (m *Model) BindIn(s *Scope, e ast.Expr, env *Env) (BoundExpr, []diag.Diagnostic) {
 	return m.NewInstance(env).Bind(s, e)
 }
@@ -231,9 +232,8 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	return b.resolveNamed(t)
 }
 
-// integral builds a built-in integral type. A bit, logic or reg takes its range
-// from the first packed dimension here; the dimensions are applied by the
-// caller for every other base.
+// integral builds a built-in integral type without its packed dimensions,
+// which applyPackedDims applies for every base.
 func (b *binder) integral(base Base, t *ast.Type) Type {
 	signed := base.defaultSigned()
 	if t.Signed {
@@ -242,10 +242,7 @@ func (b *binder) integral(base Base, t *ast.Type) Type {
 	if t.Unsigned {
 		signed = false
 	}
-	if !base.vector() || len(t.PackedDims) == 0 {
-		return &Integral{Base: base, Signed: signed}
-	}
-	return &Integral{Base: base, Signed: signed} // dims handled by applyPackedDims
+	return &Integral{Base: base, Signed: signed}
 }
 
 func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {

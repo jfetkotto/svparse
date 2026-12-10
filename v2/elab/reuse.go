@@ -37,7 +37,7 @@ import (
 // were worked out where it is) takes over the children of the old, which are
 // given it as their parent when elaboration has finished, so that a run that is
 // stopped leaves the earlier design as it was. Once it has finished the earlier
-// design is used up: some of its nodes belong to the new one (Design.Reusable).
+// design is used up: some of its nodes belong to the new one (Design.consumed).
 // What the body of the taken-over node reported is reported again.
 
 // frame is what building the body of one instance read and reported, and the

@@ -8,7 +8,7 @@ import (
 // Instance binds and evaluates expressions for one instance of a design
 // element: names that depend on a parameter (a vector's width, an array's
 // bounds) take the instance's values from its Env, and the types resolved on
-// the way are kept in a cache private to the instance (LRM 23.10: each
+// the way are kept in the Env's cache (a fresh one for a nil Env; LRM 23.10: each
 // instance has its own parameter values, so its types may differ from another
 // instance's of the same module).
 //

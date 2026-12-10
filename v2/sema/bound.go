@@ -238,9 +238,10 @@ type BNew struct {
 	Copy    BoundExpr
 }
 
-// BBad stands for an expression that could not be bound, or that this layer
-// does not model yet (assignment patterns, streaming, new, tagged unions). Its
-// type is Invalid, so nothing that uses it reports a further error.
+// BBad stands for an expression that could not be bound, or whose form the
+// binder gives no type: an assignment pattern, "new" or tagged expression with
+// no target type to give it one, a streaming concatenation, a dynamic array's
+// "new[]", a "dist" and a value range. Its type is Invalid, so nothing that uses it reports a further error.
 type BBad struct {
 	exprInfo
 }

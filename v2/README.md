@@ -69,7 +69,8 @@ svparse dump-ast [flags] files...   print the syntax tree
 | `--list-rules` | (`lint`) print the available rules and exit |
 
 The exit status is 0 without errors, 1 with errors, 2 for a usage or file
-problem. Files are read and parsed in parallel.
+problem. Files are read and parsed in parallel (one at a time, in order, with
+`--mfcu`).
 
 ```sh
 svparse lint --top soc_top -f filelists/soc.f
@@ -89,8 +90,8 @@ svparse lint --top soc_top -f filelists/soc.f
 | `unreachable-code` | warning | statements after `return`, `break`, `continue` or `disable` |
 | `unused-signal` | warning | a net or variable never read, or assigned but never read |
 | `undriven-signal` | warning | a net or variable read but never driven |
-| `unused-port` | warning | an input never read inside its module |
-| `undriven-port` | warning | an output never driven inside its module |
+| `unused-port` | warning | an input never read, or an inout never used, inside its module |
+| `undriven-port` | warning | an output never driven, or an inout read but never driven, inside its module |
 | `unused-parameter` | info | a parameter or localparam never referenced |
 | `width-truncation` | warning | an assignment that drops the upper bits of a wider value |
 | `width-extension` | info | an assignment that pads a narrower value to a wider target |
@@ -195,15 +196,13 @@ findings := lint.Run(ctx, lint.Input{Comp: comp, Design: design, Comments: comme
 ## Status
 
 svparse v2 is being built toward `v2.0.0`; [docs/roadmap.md](../docs/roadmap.md)
-records each step and the conformance count at each. Known limits: one
-`` `default_nettype`` per design, `defparam` paths with indices, and type
-parameters are not substituted in types. Classes, constraints, covergroups,
-assertions and clocking blocks are parsed, but their bodies are not yet looked
-into by the name check.
+records each step and the conformance count at each. Known limits: `defparam`
+paths with indices are not followed, and the name check does not look into
+primitives (UDPs) or checkers.
 
 ## Known differences
 
-Not yet reported, though the LRM does not allow it:
+Not reported, though the LRM does not allow it:
 
 - A dimension that is not constant is found from the names in it: a variable, a
   net, or a hierarchical name into a module. Anything else that stops it being
@@ -234,7 +233,7 @@ go test ./...
 ```
 
 This runs unit and integration tests for every package, fuzz tests asserting
-that the lexer, preprocessor, parser and the later stages never panic on
+that the lexer, preprocessor, parser and the semantic stages never panic on
 arbitrary input, and two corpus tests over the vendored sv-tests files under
 `testdata/sv-tests/`: `parser/corpus_test.go` checks the parser against a
 checked-in baseline, and `internal/conformance` runs each file through the

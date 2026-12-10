@@ -1,6 +1,5 @@
 // Package diag is the one diagnostic type every stage reports through: the
-// preprocessor and parser today, and semantic analysis, elaboration and lint as
-// they arrive. A consumer such as an LSP server converts a Diagnostic once
+// preprocessor, the parser, semantic analysis, elaboration and lint. A consumer such as an LSP server converts a Diagnostic once
 // instead of one per stage.
 //
 // Every diagnostic has a Code, a stable kebab-case identifier ("syntax-error",
@@ -80,8 +79,8 @@ func (d Diagnostic) String() string {
 	return fmt.Sprintf("%s:%d:%d: %s[%s]: %s", d.Range.File, d.Range.Line+1, d.Range.Character+1, d.Severity, d.Code, d.Message)
 }
 
-// Codes of the diagnostics the front end itself produces. Later stages add
-// theirs to Known.
+// Codes of the diagnostics the preprocessor, parser, semantic analysis and
+// elaboration produce. Lint rules add theirs to Known through lint.Register.
 const (
 	CodeSyntaxError       = "syntax-error"
 	CodePreprocessorError = "preprocessor-error"
@@ -141,9 +140,11 @@ const (
 	CodeUnknownBindTarget       = "unknown-bind-target"
 )
 
-// Known maps every registered code to a one-line description. A code must be
-// registered here before anything reports it; the tests enforce the kebab-case
-// form and that the constants above are present.
+// Known maps registered codes to a one-line description. The tests enforce the
+// kebab-case form of every entry and that the preprocessor, parser and
+// internal-error codes are present. Not every Code constant above is
+// registered: a code missing from Known has no description in tools that list
+// them (such as svparse --list-rules).
 var Known = map[string]string{
 	CodeSyntaxError:          "the parser could not make sense of the source",
 	CodePreprocessorError:    "a compiler directive is malformed or unbalanced",

@@ -19,7 +19,8 @@ type Lib struct {
 }
 
 // LoadLibs reads the libraries of a full sv-tests checkout at root. Their
-// paths are made absolute; upstream writes them relative to third_party.
+// paths are joined onto root/third_party (upstream writes them relative to
+// third_party), so they are absolute when root is.
 func LoadLibs(root string) (map[string]Lib, error) {
 	data, err := os.ReadFile(filepath.Join(root, "conf", "runners", "libs.json"))
 	if err != nil {

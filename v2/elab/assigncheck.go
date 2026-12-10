@@ -9,9 +9,11 @@ import (
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
-// checkAssignments reports an assignment, continuous or procedural, whose
-// right side cannot be assigned to its left, or can only with a cast (LRM
-// 6.22.3, 6.22.4, 7.6). Sizes and element types depend on parameters, and a
+// checkAssignments reports an assignment (continuous, procedural or an
+// initializer) whose right side cannot be assigned to its left, or can only
+// with a cast (LRM 6.22.3, 6.22.4, 7.6), and checks what surrounds it:
+// comparisons between incompatible types, tagged-union members, member
+// selects, hierarchical names and the direction of part-selects. Sizes and element types depend on parameters, and a
 // generate branch may be there only for some of their values, so this is
 // decided per elaborated node and not when the module is first read.
 //

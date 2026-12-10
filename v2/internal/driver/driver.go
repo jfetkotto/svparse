@@ -49,7 +49,7 @@ type Options struct {
 	Lint       bool
 	LintConfig lint.Config
 	// Stage, if set, is called as each stage of Analyze finishes with its name
-	// and how long it took (parse, compilation, statements, names, elaborate,
+	// and how long it took (parse, compile, statements, names, elaborate,
 	// lint). It is for finding where time goes and does not change the result.
 	Stage func(name string, took time.Duration)
 }
@@ -60,7 +60,7 @@ type Result struct {
 	Files []*ast.File
 	// Comp is the compilation of the files.
 	Comp *sema.Compilation
-	// Design is the elaboration, or nil if Elaborate was not set.
+	// Design is the elaboration, or nil if neither Elaborate nor Lint was set.
 	Design *elab.Design
 	// Comments are all comments read, for suppression directives.
 	Comments []preprocessor.Comment

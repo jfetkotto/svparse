@@ -6,11 +6,13 @@
 // its tools/runner): the pipeline stages the test exercises (:type:),
 // whether the tool is expected to reject it (:should_fail_because:), the
 // top module, and -D defines. This package reads that metadata, runs
-// whichever of those stages svparse implements so far, and compares. Files
+// whichever of those stages svparse implements (up to elaboration), and compares. Files
 // whose observed outcome differs from the expectation are recorded, with a
-// reason, in testdata/conformance-baseline.txt; as later stages (expression
-// and statement parsing, semantic checks, elaboration) land, MaxImplemented
-// moves up and the baseline shrinks.
+// reason, in testdata/conformance-baseline.txt. MaxImplemented is the latest
+// stage that runs (elaboration); a test that only exercises simulation is
+// judged on elaboration. RunExternal (external.go) is an opt-in run over a
+// fetched sv-tests checkout with the UVM library and real cores, judged
+// against testdata/external-baseline.txt.
 package conformance
 
 import (

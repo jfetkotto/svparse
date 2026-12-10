@@ -16,7 +16,9 @@ import (
 // read through them. Two nodes with the same key bind every
 // expression to the same types, so an analysis whose result depends on nothing
 // else (its findings are reported by source position) need run on one of them.
-// A module instantiated fifty times with the same parameters is analysed once.
+// The key is built from hashes of the parameter values (sema.Const.Hash), so it
+// groups nodes that look alike; share.go compares the inputs exactly before it
+// copies a body. A module instantiated fifty times with the same parameters is analysed once.
 // "" means the node cannot be keyed and must be analysed.
 func (n *Node) SpecializationKey() string {
 	if n.keyed {
