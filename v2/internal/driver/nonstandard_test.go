@@ -60,8 +60,8 @@ endmodule`)
 	}
 }
 
-// Another instance's parameter is not a constant; it used to read as the
-// default without a word.
+// Another instance's parameter is not a constant, and must be reported rather
+// than read as the default without a word.
 func TestHierarchicalParameterIsNotConstant(t *testing.T) {
 	for name, src := range map[string]string{
 		"module instance": "module s #(parameter int W = 3) (); endmodule module top; s #(.W(7)) u (); localparam int V = u.W; endmodule",

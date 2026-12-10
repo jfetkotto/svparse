@@ -110,12 +110,12 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 			// recover() only applies when parseDecl honored its "ok=false
 			// means the cursor didn't move" contract. A parse function that
 			// consumed part (or all) of a malformed declaration before
-			// giving up has already made forward progress, and the cursor
-			// now sits at whatever follows -- very often the NEXT
+			// giving up has made forward progress, and the cursor
+			// sits at whatever follows -- very often the NEXT
 			// declaration's first token. recover() unconditionally consumes
 			// the token it starts on and then skips to the following ';',
 			// so running it there deletes that next declaration outright
-			// (a half-typed "logic" above a module used to take the whole
+			// (a half-typed "logic" above a module would take the whole
 			// module with it). Skipping recover() can't spin the loop:
 			// either the cursor moved here, or recover() runs and consumes
 			// at least one token.
@@ -188,11 +188,11 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "virtual", "static", "rand", "randc", "const", "var", "local", "protected":
 		// A class member or module-scope variable introduced by one or
 		// more of these qualifiers, in any order -- see parseQualifiedDecl
-		// and memberQualifierKeywords for why a single unified lookahead
-		// replaces what used to be one case per keyword (each of which
-		// only checked ONE fixed following token, so a qualifier
-		// combination in an unexpected order either corrupted the parse or
-		// silently dropped a flag).
+		// and memberQualifierKeywords for why this is a single unified
+		// lookahead rather than one case per keyword (each of which would
+		// check only ONE fixed following token, so a qualifier
+		// combination in an unexpected order would corrupt the parse or
+		// silently drop a flag).
 		return p.parseQualifiedDecl()
 	case "pure":
 		// "pure constraint name;" (LRM 18.5.2, an abstract class's
@@ -938,12 +938,12 @@ func (p *parser) endHeader() {
 // legitimately contain (ports, parameter ports, header imports, the
 // typedef's own name) has already been parsed, so nothing besides the
 // terminator itself or malformed trailing content can remain. Without
-// this, a missing ';' here silently runs straight through the next
-// declaration's own tokens and steals them -- the same failure mode
-// skipProceduralConstruct had, fixed the same way: a decl-boundary
+// this, a missing ';' here would silently run straight through the next
+// declaration's own tokens and steal them -- the same failure mode
+// skipProceduralConstruct guards against, the same way: a decl-boundary
 // keyword at depth zero stops the scan (unconsumed, left for the next
 // parseBody iteration to parse fresh) and records an error, and EOF with
-// no ';' ever found is now an error too, rather than returning silently.
+// no ';' ever found is an error too, rather than returning silently.
 // No isTypeCastKeyword guard is needed here (contrast collectExprUntil)
 // -- nothing expression-shaped, and so nothing that could contain a
 // cast, is ever legitimately left for this to scan over.

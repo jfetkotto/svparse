@@ -150,11 +150,10 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. stray trailing tokens from a shape this parser
-		// doesn't recognize (see parseInterfacePortHeader, added
-		// specifically because this check used to be entirely absent: an
-		// interface port like "simple_bus.slave sb" silently discarded
-		// ".slave sb" and misparsed "simple_bus" itself as the port name,
-		// with no error to notice it by). Recorded rather than silently
+		// doesn't recognize (see parseInterfacePortHeader: without this
+		// check an interface port like "simple_bus.slave sb" would silently
+		// discard ".slave sb" and misparse "simple_bus" itself as the port
+		// name, with no error to notice it by). Recorded rather than silently
 		// discarded, same reasoning as parseVariableDeclarator's identical
 		// check.
 		p.errorf(sub.peek(), "unexpected trailing tokens after port %q", nameTok.Text)

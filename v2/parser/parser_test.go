@@ -65,8 +65,8 @@ func TestParseMacromoduleIsAModule(t *testing.T) {
 
 func TestParseContainerWithLifetimeQualifier(t *testing.T) {
 	// "module automatic m (...)" / "program automatic p" (LRM 23.2.1/
-	// 24.3/26.2's optional lifetime) -- previously expectIdent choked on
-	// the qualifier and the entire container was lost to recovery.
+	// 24.3/26.2's optional lifetime): the qualifier must not be taken for
+	// the name, or the entire container is lost to recovery.
 	f, errs := parseSrc(t, "module automatic m (input logic clk); endmodule")
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %+v", errs)
@@ -204,8 +204,7 @@ func TestParseContainerHeaderUnterminatedAtEOFRecordsError(t *testing.T) {
 	// Unlike TestParseUnterminatedContainerAtEOFRecordsError (EOF right at
 	// the header's own terminating ';', a clean cut with nothing left
 	// over), this drops the ';' entirely -- skipHeaderToSemiStrict must
-	// notice and error rather than silently returning at EOF the way it
-	// used to.
+	// notice and error rather than silently returning at EOF.
 	_, errs := parseSrc(t, "module top")
 	if len(errs) == 0 {
 		t.Fatalf("expected an error for the missing header ';'")
@@ -214,7 +213,7 @@ func TestParseContainerHeaderUnterminatedAtEOFRecordsError(t *testing.T) {
 
 func TestParseUnrecognizedTopLevelTokenRecordsErrorAndRecovers(t *testing.T) {
 	// A bare number can't start any declaration this parser recognizes
-	// (unlike a bare identifier, which is now a legitimate, if perhaps
+	// (unlike a bare identifier, which is a legitimate, if perhaps
 	// malformed, variable/instantiation start -- see
 	// TestParseIdentifierWithTrailingGarbageRecordsError below for that
 	// case instead).
@@ -232,7 +231,7 @@ func TestParseUnrecognizedTopLevelTokenRecordsErrorAndRecovers(t *testing.T) {
 
 func TestParseIdentifierWithTrailingGarbageRecordsError(t *testing.T) {
 	// "bogus" reads as a plausible (if ultimately malformed) variable
-	// declaration's type now that bare identifiers are recognized -- the
+	// declaration's type, since bare identifiers start declarations -- the
 	// leftover "here" (no separating comma) is what actually makes this
 	// malformed, and must be reported, not silently dropped.
 	f, errs := parseSrc(t, "bogus nonsense here;\nmodule top; endmodule")
@@ -260,13 +259,13 @@ func TestParseEmptyInputProducesNoDeclsNoErrors(t *testing.T) {
 // Regression test for a genuine infinite loop found while building this
 // package: preprocessor.Preprocess's output, unlike lexer.Lex's, does
 // not end with a KindEOF token (its own EOF sentinels are internal
-// boundary markers, stripped from the merged output). peekAt used to
-// clamp past-the-end lookups to the last real token instead of
-// synthesizing EOF, so once the cursor ran past the end of a
-// preprocessor-sourced token slice, peek() kept returning the same real
-// (non-EOF) token forever -- parseDecl failed on it, recover "advanced"
-// past the logical end without peek() ever reflecting that, and the
-// loop never terminated. This doesn't need every parser test to catch
+// boundary markers, stripped from the merged output). If peekAt
+// clamped past-the-end lookups to the last real token instead of
+// synthesizing EOF, then once the cursor ran past the end of a
+// preprocessor-sourced token slice, peek() would keep returning the same real
+// (non-EOF) token forever -- parseDecl would fail on it, recover would
+// "advance" past the logical end without peek() ever reflecting that, and the
+// loop would never terminate. This doesn't need every parser test to catch
 // it (they all go through preprocessor.Preprocess already, via
 // parseSrc, so they'd all still hang if this regressed) -- it exists to
 // name the failure mode explicitly and keep it from being deleted as
@@ -411,8 +410,8 @@ func TestParseNeverPanicsOnArbitraryInput(t *testing.T) {
 
 // Every error must be attributable to a real file and position. An empty
 // comma group (a stray comma, an everyday mid-edit state) gives its
-// sub-parser no tokens of its own to point at, and used to produce
-// File "" line 0 character 0 -- a diagnostic on line 1 of no file.
+// sub-parser no tokens of its own to point at; without a fallback it would
+// produce File "" line 0 character 0 -- a diagnostic on line 1 of no file.
 func TestErrorsFromEmptyGroupsAreAttributed(t *testing.T) {
 	for name, src := range map[string]string{
 		"port list":       "module top(input logic clk, , output logic rst);\nendmodule\n",

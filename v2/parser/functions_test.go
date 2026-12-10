@@ -220,11 +220,9 @@ func TestDPIImportTask(t *testing.T) {
 func TestFunctionAndExternPrototypeBothFound(t *testing.T) {
 	// Mirrors sigils's own TestScanDeclarationsExternFunctionHasNoBody --
 	// both the extern prototype (inside the class -- parseBody/parseDecl
-	// are shared machinery, not container-specific, so this already works
-	// even though class-specific features like extends/constraints land
-	// in a later commit) and the out-of-line qualified body are found as
-	// separate declarations of the same name; the parser doesn't try to
-	// unify them (that's a future phase's job).
+	// are shared machinery, not container-specific) and the out-of-line
+	// qualified body are found as separate declarations of the same name;
+	// the parser doesn't unify them (the body records its class in Scope).
 	f, errs := parseSrc(t, "class foo;\nextern function void bar();\nendclass\nfunction void foo::bar();\nendfunction")
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %+v", errs)
@@ -735,10 +733,10 @@ func findPrototypeSpan(decls []ast.Decl, want string) (line, char, endLine, endC
 	return 0, 0, 0, 0, false
 }
 
-// An unclosed "begin" used to pin the block depth above zero for the rest
-// of the file, so every stop condition (all of them gated on depth zero)
-// was unreachable and the skip ran to EOF, deleting every following
-// declaration from the parse result. A container end keyword is a hard
+// An unclosed "begin" pins the block depth above zero for the rest of the
+// file, so a stop condition gated on depth zero would be unreachable and the
+// skip would run to EOF, deleting every following declaration from the parse
+// result. A container end keyword is a hard
 // stop at any depth for exactly this reason.
 func TestProceduralConstructUnclosedBeginStopsAtEndmodule(t *testing.T) {
 	f, errs := parseSrc(t, "module a;\n  always_comb begin\n    x = 1;\nendmodule\n\nmodule b;\nendmodule\n")

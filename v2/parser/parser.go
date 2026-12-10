@@ -157,7 +157,7 @@ func (p *parser) peek() preprocessor.Token {
 // Parse's doc comment), it always returns a synthetic KindEOF rather
 // than clamping to whatever the last real token happens to be: clamping
 // would let a caller mistake "ran off the end" for "found another real
-// token here," which previously caused an infinite loop when
+// token here," which would cause an infinite loop when
 // preprocessor.Preprocess's EOF-less output left the cursor parked on a
 // real keyword token forever instead of ever reaching a recognizable
 // end of input.
@@ -304,11 +304,11 @@ func tokensSpan(toks []preprocessor.Token) ast.Position {
 // declaration's span contain nothing at all, including the name's own
 // first column, which breaks every half-open "is this position inside that
 // declaration" test a consumer builds on Position/End -- sigils' hover and
-// goto-definition on a file-scope DPI import used to find nothing for
+// goto-definition on a file-scope DPI import would find nothing for
 // exactly this reason. It also makes an LSP documentSymbol's selectionRange
 // (the name) fall outside its range (the declaration), which the protocol
 // forbids. Matching the convention every other name-only declaration here
-// already follows (a typedef, an enum member, a variable) costs nothing and
+// follows (a typedef, an enum member, a variable) costs nothing and
 // avoids both.
 func endOfName(nameTok preprocessor.Token) (endLine, endCharacter int) {
 	return nameTok.Line, nameTok.Character + token.UTF16Len(nameTok.Text)

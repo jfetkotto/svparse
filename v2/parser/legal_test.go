@@ -2,7 +2,7 @@ package parser
 
 import "testing"
 
-// Legal IEEE 1800-2017 that was once rejected.
+// Legal IEEE 1800-2017 constructs that are easy to reject by mistake.
 func TestLegalConstructsAreAccepted(t *testing.T) {
 	for _, src := range []string{
 		"module m(a, b); input a; output reg [1:0] b = 0; endmodule",

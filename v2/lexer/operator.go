@@ -50,8 +50,8 @@ var multiCharOperators = []struct {
 // match instead of all of them.
 //
 // The most frequent punctuation in SystemVerilog -- ';' ',' '(' ')' '.' --
-// starts no multi-character operator at all, and each used to fail every
-// entry in the table before reaching the single-character map. That is the
+// starts no multi-character operator at all; without the buckets each would
+// fail every entry in the table before reaching the single-character map. That is the
 // hottest loop in the lexer, and the lexer runs over every file on every
 // rescan.
 var multiCharByFirstRune map[rune][]struct {

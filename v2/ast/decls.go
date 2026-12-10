@@ -20,8 +20,8 @@ const (
 
 // Variable is one declared net/variable name -- "logic [7:0] a, b, c;"
 // becomes three Variable nodes sharing an equal Type, one per name,
-// mirroring how sigils's own lexical scanner already treats multi-name
-// declarations. Also doubles as a struct/union member, which has the
+// the same way a multi-name declaration is one node per name everywhere
+// else in the tree. Also doubles as a struct/union member, which has the
 // identical shape (IsRand/IsRandC are set there too: a member may be
 // qualified "rand" or "randc", LRM 7.2).
 type Variable struct {

@@ -3,8 +3,8 @@
 An error-tolerant SystemVerilog front end for Go, built for language-server
 style tooling: it never panics or stops on malformed or mid-edit source.
 
-This is the `github.com/jfetkotto/svparse/v2` module. It is in development and
-not yet tagged `v2.0.0`; the released declaration-grade parser is the v0.1 line
+This is the `github.com/jfetkotto/svparse/v2` module. It is a pre-release
+(there is no `v2.0.0` tag); the released declaration-grade parser is the v0.1 line
 in the parent directory. The [top-level README](../README.md) compares the two
 and explains how to move from one to the other.
 

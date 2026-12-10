@@ -119,7 +119,7 @@ func TestExprDump(t *testing.T) {
 
 // fileHoldingAllExprs returns a File in which every case expression is
 // reachable, as the parsed value of a parameter override on a class-typed
-// variable (the one declaration slot that holds a parsed expression so far).
+// variable (a declaration slot that holds any parsed expression).
 func fileHoldingAllExprs() *ast.File {
 	var overrides []ast.ParamOverride
 	for _, c := range exprCases {

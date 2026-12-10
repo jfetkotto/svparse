@@ -349,10 +349,10 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			// begin/fork/case, so reaching one means the block nesting is
 			// already broken -- almost always an unclosed "begin", the
 			// single most common mid-edit state there is. Gating this on
-			// depth zero (as every stop condition here used to be) leaves
+			// depth zero, like the other stop conditions, would leave
 			// depth stuck above zero with nothing able to lower it again,
-			// so the scan runs to end of file and every declaration after
-			// this one silently vanishes from the parse result. Same
+			// so the scan would run to end of file and every declaration after
+			// this one would silently vanish from the parse result. Same
 			// failure isWaitOrDisableFork already prevents for "wait
 			// fork;", generalized.
 			if tok.Text != endKeyword {
@@ -615,7 +615,7 @@ func (p *parser) closesStatementHeader() bool {
 // "else if ... else ..." chain of any length, since each "else"/"if" this
 // consumes just leaves the next branch to be discovered the same way).
 // A bare "while (cond);" with no following "else" means the whole
-// construct is now fully consumed, so it must NOT itself signal "keep
+// construct is fully consumed, so it must NOT itself signal "keep
 // scanning" -- doing so would resume the generic per-token loop with
 // nothing left to bound it, consuming whatever unrelated declaration
 // follows.

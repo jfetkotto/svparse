@@ -98,8 +98,7 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 // that token is itself followed by a declarator's start -- a name, a
 // packed dimension, or a "::" package qualifier. nonTypeNameQualifiers are
 // excluded despite lexing as type-name tokens, so "wire signed [3:0] x"
-// and "tri1 scalared [15:0] a" both keep naming the net type as their
-// type, as before.
+// and "tri1 scalared [15:0] a" both name the net type as their type.
 func (p *parser) consumeNetTypeQualifier() bool {
 	if !netTypeKeywords[p.peek().Text] {
 		return false
@@ -172,7 +171,7 @@ var unpackableTypes = map[string]bool{
 //
 // Only an identifier can be a class name. After a keyword type a '#' is
 // something else ("wire #(5) w" is a net delay, not a parameter list), so it
-// is left for the declaration to deal with as before.
+// is left for the declaration to deal with.
 func (p *parser) parseClassTypeSuffix(t *ast.Type) {
 	if t.Name == "" || token.Keywords[t.Name] || p.peek().Kind != token.KindHash || p.peekAt(1).Kind != token.KindLParen {
 		return
@@ -497,9 +496,9 @@ func (p *parser) splitByComma(stopKind token.Kind, stopAtDeclBoundary bool) (gro
 // That fallback is what keeps an EMPTY group attributable. A stray comma
 // ("module top(input logic clk, , output logic rst);") produces a group
 // with no tokens at all, and a sub-parser over it has nothing of its own
-// to point an error at -- so "expected an identifier" used to be recorded
-// at File "" line 0 character 0, landing a diagnostic on line 1 of no
-// file. In a multi-file session with include attribution that is
+// to point an error at -- without the fallback "expected an identifier"
+// would be recorded at File "" line 0 character 0, landing a diagnostic on
+// line 1 of no file. In a multi-file session with include attribution that is
 // unattributable noise.
 func (p *parser) newSubParser(toks []preprocessor.Token) *parser {
 	return &parser{toks: toks, fallback: p.peek()}
