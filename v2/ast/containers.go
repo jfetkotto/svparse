@@ -28,6 +28,10 @@ type Container struct {
 	// DefaultNettype is the `default_nettype in force where the declaration
 	// begins (LRM 22.8), "none" or a net type, or "" if there was none.
 	DefaultNettype string
+	// UnconnectedDrive is the `unconnected_drive in force where the
+	// declaration begins (LRM 22.9), "pull0" or "pull1", or "" if there was
+	// none: what the instances' unconnected input ports are pulled to.
+	UnconnectedDrive string
 }
 
 // Class is a class declaration. Extends/ExtendsArgs describe an "extends

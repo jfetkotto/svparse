@@ -41,6 +41,9 @@ type Token struct {
 	// Nettype is, on the keyword that opens a module, interface or program,
 	// the `default_nettype in force there (LRM 22.8).
 	Nettype Nettype
+	// Drive is, on the same keywords, the `unconnected_drive in force there
+	// (LRM 22.9).
+	Drive Drive
 }
 
 // Error is a non-fatal problem noticed while preprocessing (a malformed
@@ -93,6 +96,7 @@ type preprocessor struct {
 	cond        []condFrame
 	resolver    IncludeResolver
 	nettype     Nettype             // the last `default_nettype, for emit
+	drive       Drive               // the `unconnected_drive in force, for emit
 	designDepth int                 // open module/interface/... declarations, for `resetall
 	condDepth   int                 // parentheses open in a conditional expression
 	keywords    []func(string) bool // open `begin_keywords regions; nil = every keyword is reserved
@@ -198,12 +202,14 @@ type Result struct {
 }
 
 // Macros is a set of macro definitions carried from one file to the next,
-// along with the `default_nettype in force, which carries as they do. It
+// along with the `default_nettype and `unconnected_drive in force, which
+// carry as they do. It
 // is immutable, so one value may start several files, at once if need be, and
 // sets made one from another share what they have in common.
 type Macros struct {
 	root    *macroTable
 	nettype Nettype
+	drive   Drive
 }
 
 // PreprocessDetailed is PreprocessWithOptions that returns a Result, so it can
@@ -223,7 +229,7 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 		p.references, p.written = map[string]bool{}, map[string]bool{}
 	}
 	if opts.Macros != nil {
-		p.macros, p.nettype = opts.Macros.root, opts.Macros.nettype
+		p.macros, p.nettype, p.drive = opts.Macros.root, opts.Macros.nettype, opts.Macros.drive
 	} else {
 		p.seedInitialMacros(opts.InitialMacros)
 	}
@@ -233,8 +239,8 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	p.run()
 	p.reportUnterminatedConditionals()
 	macros := opts.Macros
-	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype {
-		macros = &Macros{root: p.macros, nettype: p.nettype}
+	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype || macros.drive != p.drive {
+		macros = &Macros{root: p.macros, nettype: p.nettype, drive: p.drive}
 	}
 	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: macros,
 		References: slices.Sorted(maps.Keys(p.references)),
@@ -461,6 +467,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				}
 				p.checkDirective(tok, args)
 				p.trackNettype(tok, args)
+				p.trackDrive(tok, args)
 				return
 			}
 			if v, ok := coverageConstants[tok.Text]; ok {

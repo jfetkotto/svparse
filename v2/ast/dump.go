@@ -78,7 +78,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *File:
 		return "file " + strconv.Quote(n.Path), decls(n.Decls)
 	case *Container:
-		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.WildcardPorts, ".*"), concat(values(n.Params), values(n.Ports), decls(n.Body))
+		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.WildcardPorts, ".*") + attr("drive", n.UnconnectedDrive), concat(values(n.Params), values(n.Ports), decls(n.Body))
 	case *Class:
 		h := "class " + n.Name + flag(n.Final, "final")
 		h += flag(n.Virtual, "virtual") + flag(n.IsInterfaceClass, "interface")

@@ -138,13 +138,19 @@ func (m *Macros) table() *macroTable {
 
 // Changed lists, in order, the names that old and m do not define alike:
 // those only one of them defines, and those defined differently. A nil set is
-// empty. A different `default_nettype is listed as "`default_nettype". It costs about the size of the difference when one set was made from
-// the other, or both from a third.
+// empty. A different `default_nettype is listed as "`default_nettype", and a
+// different `unconnected_drive as "`unconnected_drive". It costs about the
+// size of the difference when one set was made from the other, or both from a
+// third.
 func (m *Macros) Changed(old *Macros) []string {
 	out := m.changedDefinitions(old)
 	if m.setting() != old.setting() {
 		i, _ := slices.BinarySearch(out, nettypeName)
 		out = slices.Insert(out, i, nettypeName)
+	}
+	if m.driveSetting() != old.driveSetting() {
+		i, _ := slices.BinarySearch(out, driveName)
+		out = slices.Insert(out, i, driveName)
 	}
 	return out
 }
@@ -222,7 +228,7 @@ func (m *Macros) WithoutFile(file string) *Macros {
 	if root == m.root {
 		return m
 	}
-	return &Macros{root: root, nettype: m.nettype}
+	return &Macros{root: root, nettype: m.nettype, drive: m.drive}
 }
 
 // Update is the set m with each of names defined as it is in from, or not
@@ -230,20 +236,22 @@ func (m *Macros) WithoutFile(file string) *Macros {
 // either set, and the result shares the rest with m.
 func (m *Macros) Update(from *Macros, names []string) *Macros {
 	root := m.table()
-	nettype := m.setting()
+	nettype, drive := m.setting(), m.driveSetting()
 	for _, name := range names {
 		if name == nettypeName {
 			nettype = from.setting()
+		} else if name == driveName {
+			drive = from.driveSetting()
 		} else if def, ok := from.table().get(name); ok {
 			root = root.set(name, def)
 		} else {
 			root = root.delete(name)
 		}
 	}
-	if m != nil && root == m.root && nettype == m.nettype {
+	if m != nil && root == m.root && nettype == m.nettype && drive == m.drive {
 		return m
 	}
-	return &Macros{root: root, nettype: nettype}
+	return &Macros{root: root, nettype: nettype, drive: drive}
 }
 
 // Differ is Changed restricted to names: those of them that m and old do not
@@ -253,6 +261,12 @@ func (m *Macros) Differ(old *Macros, names []string) []string {
 	for _, name := range names {
 		if name == nettypeName {
 			if m.setting() != old.setting() {
+				out = append(out, name)
+			}
+			continue
+		}
+		if name == driveName {
+			if m.driveSetting() != old.driveSetting() {
 				out = append(out, name)
 			}
 			continue
