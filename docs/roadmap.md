@@ -483,8 +483,14 @@ into `devel`; `main` holds the released v0.1.x line until a `v2.0.0` release.
       (warning): written `.d()`, floats, and a default is not used (LRM
       23.3.2.2). `unconnected-input-default` (info): left out, takes its
       default (LRM 23.2.2.4), which the rule previously reported as floating.
-      Blackparrot's four `.d()` errors are now warnings. Left: inside
-      `` `unconnected_drive `` (LRM 22.9) the net is pulled, not floating.
+      Blackparrot's four `.d()` errors are now warnings.
+
+- [x] `feature/unconnected-drive`: `` `unconnected_drive `` (LRM 22.9) is
+      carried like `` `default_nettype ``: through `Macros` from file to file,
+      onto `Token.Drive` and `ast.Container.UnconnectedDrive`, and ended by
+      `` `nounconnected_drive `` and `` `resetall ``. An input of a pulled
+      module that an instance leaves out is info, not an error, and `.d()`
+      says what it is pulled to.
 
 - [x] `feature/undeclared-names`: `Model.CheckNames` binds every expression of
       modules, interfaces, programs and packages and reports undeclared names

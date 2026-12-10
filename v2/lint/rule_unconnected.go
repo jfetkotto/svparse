@@ -9,19 +9,19 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "unconnected-input",
-		Doc:      "an instance leaves an input port with no default value out of its connection list: the input floats (LRM 23.3.2)",
+		Doc:      "an instance leaves an input port with no default value out of its connection list, and no `unconnected_drive pulls it: the input floats (LRM 23.3.2)",
 		Severity: diag.Error,
 		Check:    func(c *Context) { checkUnconnected(c, inputOmitted) },
 	})
 	Register(Rule{
 		Name:     "unconnected-input-explicit",
-		Doc:      "an instance connects an input port to nothing with .port(): the input floats, and a default value is not used (LRM 23.3.2.2)",
+		Doc:      "an instance connects an input port to nothing with .port(): the input floats, or is pulled by `unconnected_drive, and a default value is not used (LRM 23.3.2.2, 22.9)",
 		Severity: diag.Warning,
 		Check:    func(c *Context) { checkUnconnected(c, inputExplicit) },
 	})
 	Register(Rule{
 		Name:     "unconnected-input-default",
-		Doc:      "an instance leaves out an input port that has a default value, which the port then takes (LRM 23.2.2.4)",
+		Doc:      "an instance leaves out an input port that has a default value, which the port then takes, or that `unconnected_drive pulls (LRM 23.2.2.4, 22.9)",
 		Severity: diag.Info,
 		Check:    func(c *Context) { checkUnconnected(c, inputDefaulted) },
 	})
@@ -37,9 +37,9 @@ func init() {
 type unconnectedKind uint8
 
 const (
-	inputOmitted   unconnectedKind = iota // left out, no default: floats
-	inputExplicit                         // ".d()": floats, even with a default
-	inputDefaulted                        // left out, takes its default
+	inputOmitted   unconnectedKind = iota // left out, no default or pull: floats
+	inputExplicit                         // ".d()": floats or is pulled, even with a default
+	inputDefaulted                        // left out, takes its default or is pulled
 	outputOmitted                         // left out (".q()" is deliberate)
 )
 
@@ -50,7 +50,10 @@ const (
 // floats and is almost always a mistake (error); one written ".d()" floats on
 // purpose, and does so even when the port has a default, since a default only
 // applies to a port the instance leaves out (warning; LRM 23.2.2.4, 23.3.2.2);
-// one left out that has a default takes it (info). An output has a legitimate
+// one left out that has a default takes it (info). Under `unconnected_drive
+// (LRM 22.9) the inputs of a module declared there are pulled to 0 or 1
+// instead of floating, so one left out is reported as info as a default is (a
+// default still wins), and ".d()" says what it is pulled to. An output has a legitimate
 // way to be left unused, ".q()", so only an output that is not mentioned at
 // all is reported: that is the mistake of forgetting it. An inout port follows
 // the output rule. A port that ".*" or ".p" connects is connected, and one
@@ -78,15 +81,15 @@ func checkUnconnected(c *Context, kind unconnectedKind) {
 			if b.Kind != elab.ConnNone || b.Interface != nil {
 				continue
 			}
-			def := portDefault(b)
+			def, pull := portDefault(b), pulled(n)
 			var want bool
 			switch kind {
 			case inputOmitted:
-				want = b.Direction == ast.DirInput && b.Omitted && def == nil
+				want = b.Direction == ast.DirInput && b.Omitted && def == nil && pull == ""
 			case inputExplicit:
 				want = b.Direction == ast.DirInput && !b.Omitted
 			case inputDefaulted:
-				want = b.Direction == ast.DirInput && b.Omitted && def != nil
+				want = b.Direction == ast.DirInput && b.Omitted && (def != nil || pull != "")
 			case outputOmitted:
 				want = b.Direction != ast.DirInput && b.Omitted
 			}
@@ -106,17 +109,25 @@ func checkUnconnected(c *Context, kind unconnectedKind) {
 			if hasWildcard(in) {
 				missing = "is not connected (.* found no signal named " + b.Name + ")"
 			}
+			holds := "floats (z)"
+			if pull != "" {
+				holds = "is pulled to " + pull[len(pull)-1:] + " by `unconnected_drive " + pull
+			}
 			switch kind {
 			case inputOmitted:
 				c.ReportRelated(in.Pos(), related, "input port %q of %q %s, so it floats (z)", b.Name, n.Def.Name, missing)
 			case inputExplicit:
 				if def != nil {
-					c.ReportRelated(in.Pos(), related, "input port %q of %q is left open with .%s(), so it floats (z): its default %s is not used", b.Name, n.Def.Name, b.Name, ast.ExprString(def))
+					c.ReportRelated(in.Pos(), related, "input port %q of %q is left open with .%s(), so it %s: its default %s is not used", b.Name, n.Def.Name, b.Name, holds, ast.ExprString(def))
 				} else {
-					c.ReportRelated(in.Pos(), related, "input port %q of %q is left open with .%s(), so it floats (z)", b.Name, n.Def.Name, b.Name)
+					c.ReportRelated(in.Pos(), related, "input port %q of %q is left open with .%s(), so it %s", b.Name, n.Def.Name, b.Name, holds)
 				}
 			case inputDefaulted:
-				c.ReportRelated(in.Pos(), related, "input port %q of %q %s, so it takes its default %s", b.Name, n.Def.Name, missing, ast.ExprString(def))
+				if def != nil {
+					c.ReportRelated(in.Pos(), related, "input port %q of %q %s, so it takes its default %s", b.Name, n.Def.Name, missing, ast.ExprString(def))
+				} else {
+					c.ReportRelated(in.Pos(), related, "input port %q of %q %s, so it %s", b.Name, n.Def.Name, missing, holds)
+				}
 			case outputOmitted:
 				c.ReportRelated(in.Pos(), related, "%s port %q of %q is not connected: connect it, or write .%s() to leave it open", b.Direction, b.Name, n.Def.Name, b.Name)
 			}
@@ -146,4 +157,13 @@ func hasWildcard(in *ast.Instance) bool {
 		}
 	}
 	return false
+}
+
+// pulled is the `unconnected_drive in force where n's definition was declared,
+// "pull0" or "pull1", or "" if none was (LRM 22.9).
+func pulled(n *elab.Node) string {
+	if c, ok := n.Def.Decl.(*ast.Container); ok {
+		return c.UnconnectedDrive
+	}
+	return ""
 }

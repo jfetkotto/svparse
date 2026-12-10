@@ -18,3 +18,11 @@ module top (input logic clk, input logic d, output logic q, input logic a);
     leaf u (.clk(clk), .d(a), .q(o));
   end
 endmodule
+`unconnected_drive pull0
+module pleaf (input logic clk, input logic d, output logic q);
+  assign q = d & clk;
+endmodule
+`nounconnected_drive
+module top_pulled (input logic clk, output logic y);
+  pleaf u0 (.clk(clk), .q(y));
+endmodule

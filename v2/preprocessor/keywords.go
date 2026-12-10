@@ -118,11 +118,15 @@ func (p *preprocessor) emit(tok Token) {
 	if tok.Kind == token.KindKeyword {
 		switch tok.Text {
 		case "module", "macromodule", "interface", "program":
-			tok.Nettype = p.nettype
+			tok.Nettype, tok.Drive = p.nettype, p.drive
 			// Unless the file has said itself, the element depends on what the
 			// files before it left.
-			if p.references != nil && !p.written[nettypeName] {
-				p.references[nettypeName] = true
+			if p.references != nil {
+				for _, name := range [...]string{nettypeName, driveName} {
+					if !p.written[name] {
+						p.references[name] = true
+					}
+				}
 			}
 		}
 	}

@@ -99,9 +99,9 @@ svparse lint --top soc_top -f filelists/soc.f
 | `implicit-net` | warning | a net declared by use, such as a misspelt name in a port connection |
 | `overlapping-drivers` | warning | two processes driving overlapping bits of one variable |
 | `shadowed-declaration` | warning | a declaration hiding one in an enclosing scope |
-| `unconnected-input` | error | an instance leaving an input with no default value out of its connection list: it floats |
-| `unconnected-input-explicit` | warning | an instance connecting an input to nothing with `.port()`: it floats, and a default value is not used |
-| `unconnected-input-default` | info | an instance leaving out an input that has a default value, which it then takes |
+| `unconnected-input` | error | an instance leaving an input with no default value out of its connection list, outside `` `unconnected_drive ``: it floats |
+| `unconnected-input-explicit` | warning | an instance connecting an input to nothing with `.port()`: it floats (or is pulled by `` `unconnected_drive ``), and a default value is not used |
+| `unconnected-input-default` | info | an instance leaving out an input that has a default value, which it then takes, or that `` `unconnected_drive `` pulls |
 | `unconnected-output` | warning | an instance leaving an output or inout out of its connection list (`.port()` leaves one open on purpose) |
 
 A configuration maps a rule to `error`, `warning`, `info`, `hint` or `off`, and
