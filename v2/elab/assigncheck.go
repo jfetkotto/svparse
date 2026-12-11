@@ -46,7 +46,7 @@ func (e *elaborator) checkAssignments(d *Design) {
 			return true
 		}
 		e.capture()
-		c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(n)), specs: sp}
+		c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(n)), specs: sp, node: n}
 		for _, decl := range nodeBody(n) {
 			c.walk(n.Scope, decl)
 		}
@@ -122,6 +122,9 @@ type assignChecker struct {
 	// whose body this checker checks, if any (see classspec.go).
 	specs *specs
 	spec  *ast.Class
+	// node is the instance or block checked, if any: its instances give
+	// the parameter values virtualInterfaceParams compares.
+	node *Node
 }
 
 // walk checks the assignments under root, which is in scope s. Names are
@@ -286,7 +289,15 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	}
 	r, ds := c.inst.Bind(s, rhs)
 	c.operands(ds)
-	if len(ds) != 0 || sema.IsInvalid(sema.Resolve(r.Type())) {
+	if len(ds) != 0 {
+		return
+	}
+	if _, isInst := c.instanceNode(s, rhs); isInst {
+		// An interface instance has no type of its own here.
+		c.virtualInterfaceParams(s, rhs, l.Type(), nil)
+		return
+	}
+	if sema.IsInvalid(sema.Resolve(r.Type())) {
 		return
 	}
 	switch sema.AssignmentOf(l.Type(), rhs, r.Type()) {
@@ -297,6 +308,8 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		c.e.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
 	case sema.CastRequired:
 		c.e.errorf(diag.CodeCastRequired, rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
+	default:
+		c.virtualInterfaceParams(s, rhs, l.Type(), r.Type())
 	}
 }
 

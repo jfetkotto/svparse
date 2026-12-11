@@ -471,9 +471,29 @@ type VirtualInterface struct {
 	Modport   string
 
 	// params and types are the values of the "#(...)" the type was written
-	// with (see virtualInterface); never changed once made.
-	params map[*Symbol]Const
-	types  map[*Symbol]Type
+	// with (see virtualInterface); never changed once made. partial is set
+	// when some of them could not be worked out, and then they are empty.
+	params  map[*Symbol]Const
+	types   map[*Symbol]Type
+	partial bool
+}
+
+// Overrides is the parameter values the "#(...)" of the type gives, by the
+// interface's parameter symbols: ok is false if they could not all be worked
+// out. The maps are copies.
+func (t *VirtualInterface) Overrides() (params map[*Symbol]Const, types map[*Symbol]Type, ok bool) {
+	if t.partial {
+		return nil, nil, false
+	}
+	params = make(map[*Symbol]Const, len(t.params))
+	for k, v := range t.params {
+		params[k] = v
+	}
+	types = make(map[*Symbol]Type, len(t.types))
+	for k, v := range t.types {
+		types[k] = v
+	}
+	return params, types, true
 }
 
 func (t *VirtualInterface) isType() {}

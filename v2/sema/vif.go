@@ -11,6 +11,8 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 	if len(t.ParamOverrides) == 0 {
 		return vi
 	}
+	// Until all are worked out, it is partial; vi is not published before.
+	vi.partial = true
 	def, ok := b.m.comp.Lookup(name)
 	if !ok || def.Kind != DefInterface {
 		return vi
@@ -60,7 +62,7 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 		}
 		params[sym] = v
 	}
-	vi.params, vi.types = params, types
+	vi.params, vi.types, vi.partial = params, types, false
 	return vi
 }
 

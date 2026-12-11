@@ -839,11 +839,13 @@ False errors (`check` rejects code slang and the LRM accept):
       type those values make (LRM 25.9): `vif.tv = 1` for a type parameter
       given an enum, and the width of `vif.w_user`, match slang. No corpus
       change (axi's `axi_driver` members are now typed and clean).
-- [ ] `bugfix/virtual-interface-assignment-parameters`: assigning an
-      interface instance to a virtual interface whose `#(...)` values differ
-      is an error (LRM 25.9), which slang reports and svparse does not: an
-      instance's type does not carry its parameter values, and virtual
-      interface types match by name.
+- [x] `bugfix/virtual-interface-assignment-parameters`: assigning an
+      interface instance, or a virtual interface variable, to a virtual
+      interface whose parameter values differ is an error (LRM 25.9). The
+      elaborated instance gives its values; a virtual interface type's are
+      its overrides with the defaults worked out from them. An interface
+      port and an override that cannot be worked out are not compared. Same
+      lines as slang on the test; no corpus change.
 - [x] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox`,
       `std::process` and `std::weak_reference` (LRM 15.3, 15.4, 9.7, 8.30)
       resolve through the `std` qualifier as the bare names do. axi: 3 false
