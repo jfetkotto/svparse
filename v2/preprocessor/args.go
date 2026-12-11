@@ -28,8 +28,8 @@ func SplitBalancedArgs(toks []Token, pos int) (groups [][]Token, newPos int, clo
 			return groups, pos, false
 		}
 		switch tok.Kind {
-		case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace:
-			depth++
+		case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace, token.KindAttrOpen:
+			depth++ // "(*" holds a '(' (LRM 22.5.1), so commas in an attribute are not separators
 		case token.KindRParen:
 			if depth == 0 {
 				flush()
@@ -37,7 +37,7 @@ func SplitBalancedArgs(toks []Token, pos int) (groups [][]Token, newPos int, clo
 				return groups, pos, true
 			}
 			depth--
-		case token.KindRBrace, token.KindRBrack:
+		case token.KindRBrace, token.KindRBrack, token.KindAttrClose:
 			if depth > 0 {
 				depth--
 			}

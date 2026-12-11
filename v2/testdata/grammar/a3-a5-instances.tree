@@ -89,3 +89,14 @@
                 (assign = a b))))
           (item default
             (gen-block bare)))))))
+//= attribute instances before port connections
+(module m
+  (instantiation leaf
+    (instance u1
+      (connection .a x)
+      (connection .b z)
+      (connection .y o)))
+  (instantiation leaf
+    (instance u2
+      (connection . x)
+      (connection . z))))
