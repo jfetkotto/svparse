@@ -32,6 +32,12 @@ DESIGNS = [
     ("taxi", f"{HOME}/sigilsbench/taxi", "files.f", "bench_top"),
     ("projf", f"{HOME}/sigilsbench/projf", "files.f", "bench_top"),
     ("uvm", f"{HOME}/sigilsbench/uvm", "files.f", "top"),
+    ("cvfpu", f"{HOME}/sigilsbench/cvfpu", "files.f", "fpnew_top"),
+    ("cv32e40s", f"{HOME}/sigilsbench/cv32e40s", "files.f", "cv32e40s_core"),
+    ("zipcpu", f"{HOME}/sigilsbench/zipcpu", "files.f", "zipsystem"),
+    ("cva5", f"{HOME}/sigilsbench/cva5", "files.f", "cva5"),
+    ("riscv-dv", f"{HOME}/sigilsbench/riscv-dv", "files.f", "riscv_instr_gen_tb_top"),
+    ("tnoc", f"{HOME}/sigilsbench/tnoc", "files.f", "top"),
 ]
 
 

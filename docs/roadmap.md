@@ -1342,6 +1342,26 @@ Lint false positives:
       members is used is used, as slang counts it. taxi: all 50 svparse-only
       sites gone; ibex, cvw 1 each, soomrv 2.
 
+From the six designs added for comparing tools (cvfpu, cv32e40s, zipcpu,
+cva5, riscv-dv, tnoc; `scripts/tools.py`). cvfpu, cv32e40s and zipcpu are
+clean in both tools. False errors:
+
+- [ ] `bugfix/class-qualifier-order`: `protected pure virtual function` (a
+      qualifier before `pure virtual`) is a syntax error and unsettles the
+      rest of the class (tnoc `env/common/tnoc_model_base.svh:103`, 7
+      errors). The BNF puts `pure virtual` first (LRM 8.3, A.1.9), but slang
+      and the simulators accept either order.
+- [ ] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
+      declared in a class is reported as assigning to a covergroup
+      (`invalid-lvalue`); it is how the class makes it (LRM 19.4).
+      riscv-dv: 296 errors, all of them this.
+- [ ] `bugfix/initial-and-always-ff`: a variable given its first value in an
+      `initial` block and written by an `always_ff` is reported as
+      `multiple-drivers` (cva5 `lfsr.sv:86`, `lutram_1w_1r.sv:44`, 10 in
+      all; rsd 94, e.g. `Cache/DCache.sv:980`); slang accepts it. Check LRM 9.2.2.4 for what exactly it allows.
+      cva5's other svparse-only errors (7 `interface-port-mismatch`, 4
+      `not-constant`, 5 `undeclared-identifier`) still need looking at.
+
 ## M9: sigilsv2 adoption
 
 - [x] After M1: bump svparse, no behaviour change (sigilsv2 imports the v2 module path; `chore/svparse-v2`)
