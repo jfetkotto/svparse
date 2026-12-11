@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"reflect"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -18,12 +20,43 @@ import (
 // again, which made a pass over a design with many instances do the same work
 // many times over. An Instance is for sequential use by one caller; it is not
 // safe for concurrent use.
+//
+// Query and EvalBound also remember their answers, so passes that look at the
+// same body through one Instance (the lint rules) bind each expression once,
+// as slang binds each once and lets its analyses visit the result. Only those
+// two entry points read the memo: binding never takes a remembered tree as
+// part of a larger one, which applying an assignment's context would change
+// (propagate). The memo lives as long as the Instance.
 type Instance struct {
 	m   *Model
 	env *Env
 	tc  *typeCache
 	// hierarchical records that a name leading into another instance was met.
 	hierarchical bool
+	queries      map[queryKey]queryResult
+	evals        map[BoundExpr]evalResult
+}
+
+type queryKey struct {
+	s *Scope
+	e ast.Expr
+}
+
+type queryResult struct {
+	be BoundExpr
+	ds []diag.Diagnostic
+}
+
+type evalResult struct {
+	c  Const
+	ds []diag.Diagnostic
+}
+
+// memoizable reports whether x, an expression or bound expression, can key a
+// memo: a pointer, as every node the parser and binder make is. Anything else
+// is worked out each time.
+func memoizable(x any) bool {
+	return x != nil && reflect.TypeOf(x).Kind() == reflect.Pointer
 }
 
 // UsedHierarchy reports whether anything bound so far named something in
@@ -59,8 +92,16 @@ func (in *Instance) Bind(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
 	return r, b.diags()
 }
 
-// Query is Model.Query for the instance.
+// Query is Model.Query for the instance. Asked again for the same expression
+// in the same scope, it returns the same answer without binding again; the
+// tree returned must not be changed.
 func (in *Instance) Query(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
+	memo := memoizable(e)
+	if memo {
+		if r, ok := in.queries[queryKey{s, e}]; ok {
+			return r.be, r.ds
+		}
+	}
 	b := in.binder(s)
 	b.quiet = true
 	defer b.evaluation()()
@@ -68,7 +109,14 @@ func (in *Instance) Query(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
 	if r == nil {
 		r = &BBad{exprInfo{Invalid, e}}
 	}
-	return r, b.diags()
+	ds := b.diags()
+	if memo {
+		if in.queries == nil {
+			in.queries = map[queryKey]queryResult{}
+		}
+		in.queries[queryKey{s, e}] = queryResult{r, ds}
+	}
+	return r, ds
 }
 
 // TypeOf is Model.TypeOf for the instance.
@@ -101,10 +149,23 @@ func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 
 // EvalBound evaluates an already bound expression with the instance's values.
 func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
+	memo := memoizable(be)
+	if memo {
+		if r, ok := in.evals[be]; ok {
+			return r.c, r.ds
+		}
+	}
 	b := in.binder(in.m.rootScope())
 	defer b.evaluation()()
 	c, _ := b.eval(be)
-	return c, b.diags()
+	ds := b.diags()
+	if memo {
+		if in.evals == nil {
+			in.evals = map[BoundExpr]evalResult{}
+		}
+		in.evals[be] = evalResult{c, ds}
+	}
+	return c, ds
 }
 
 // MissingName reports whether the hierarchical name path reaches a place of the

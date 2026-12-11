@@ -785,6 +785,13 @@ requiring identical `svparse elab` output and diagnostics.
         `overlapping-drivers` 10 ms. blackparrot: conversions 93 ms, widths
         59 ms, operand rules 176 ms. Each binds every specialization's body
         with fresh Instances.
+      - [x] `perf/instance-query-memo`: `sema.Instance` remembers what its
+        `Query` and `EvalBound` returned, keyed by scope and expression (only
+        pointers key it). Only those entry points read it: binding never
+        reuses a remembered tree inside a larger one, where `propagate` would
+        widen it (`TestInstanceQueryMemoUnchangedByContext`, which fails when
+        the tree is widened). `FuzzInstanceQueryMemo` compares with a fresh
+        Instance. No change on its own: each rule still makes its own.
 
 ## Diagnostics against slang
 
