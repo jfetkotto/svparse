@@ -17,7 +17,7 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 15 Interprocess synchronization and communication | 21 | 12 | 9 | 21 | 10 | 7 |
 | 16 Assertions | 60 | 38 | 26 | 59 | 47 | 39 |
 | 17 Checkers | 20 | 9 | 7 | 20 | 15 | 12 |
-| 18 Constrained random value generation | 74 | 47 | 31 | 70 | 59 | 39 |
+| 18 Constrained random value generation | 74 | 47 | 31 | 70 | 60 | 39 |
 | 19 Functional coverage | 25 | 14 | 10 | 24 | 17 | 13 |
 | 20 Utility system tasks and system functions | 24 | 15 | 10 | 24 | 18 | 15 |
 | 21 Input/output system tasks and system functions | 8 | 6 | 6 | 8 | 6 | 5 |
@@ -26,4 +26,11 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 24 Programs | 10 | 8 | 6 | 10 | 7 | 8 |
 | 25 Interfaces | 24 | 15 | 8 | 24 | 21 | 9 |
 | 26 Packages | 23 | 14 | 7 | 22 | 16 | 9 |
-| **Total** | **1161** | **863** | **439** | **1147** | **945** | **655** |
+| 27 Generate constructs | 28 | 23 | 12 | 28 | 26 | 13 |
+| 28 Gate-level and switch-level modeling | 22 | 9 | 6 | 22 | 15 | 19 |
+| 29 User-defined primitives | 18 | 8 | 15 | 18 | 10 | 12 |
+| 30 Specify blocks | 14 | 9 | 5 | 13 | 5 | 4 |
+| 31 Timing checks | 8 | 5 | 3 | 8 | 4 | 5 |
+| 32 Backannotation using the standard delay format | 2 | 1 | 1 | 2 | 1 | 1 |
+| 33 Configuring the contents of a design | 9 | 7 | 7 | 8 | 5 | 4 |
+| **Total** | **1262** | **925** | **488** | **1246** | **1012** | **713** |

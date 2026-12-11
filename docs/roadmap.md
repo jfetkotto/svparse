@@ -1578,7 +1578,8 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `feature/lrm-suite-ch17`: chapters 17 and 18, checkers and constrained random (94 tests). slang agrees with all but four, where it is lenient; svparse2 differs on about 40, baselined (checker restrictions, constraint rules, rand_mode and constraint_mode, randsequence checks).
 - [x] `feature/lrm-suite-ch19`: chapters 19 to 22, coverage, system tasks, I/O and compiler directives (100 tests). slang agrees with all but a few lenient cases; svparse2 differs on about 30, baselined (coverage rules, system task arguments, constant system functions, preprocessor edge cases).
 - [x] `feature/lrm-suite-ch23`: chapters 23 to 26, modules, programs, interfaces and packages (146 tests). slang agrees with all but two; svparse2 differs on about 50, baselined (port rules, nested modules, hierarchical constants, virtual interface assignment, package rules).
-- [ ] Chapters 1 to 4, 27 to 42 and Annexes A to H, in order.
+- [x] `feature/lrm-suite-ch27`: chapters 27 to 33, generate, primitives, UDPs, specify, timing checks, SDF and configurations (101 tests). slang agrees with all but two lenient cases; svparse2 differs on about 39, baselined (genvar and generate rules, gate and UDP checks, specify checks, config checks).
+- [ ] Chapters 1 to 4, 34 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
 

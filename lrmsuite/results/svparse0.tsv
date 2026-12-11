@@ -673,6 +673,107 @@ tests/ch26/26.6-export.sv	ok
 tests/ch26/26.7-std-package-import.sv	ok	
 tests/ch26/26.7-std-package-unknown-item.sv	false-accept	
 tests/ch26/26.7-std-package.sv	ok	
+tests/ch27/27.3-endgenerate-without-generate.sv	false-accept	
+tests/ch27/27.3-generate-constructs.sv	ok	
+tests/ch27/27.3-generate-region-nesting.sv	false-accept	
+tests/ch27/27.4-generate-always-and-initial.sv	ok	
+tests/ch27/27.4-generate-instances.sv	ok	
+tests/ch27/27.4-genvar-assigned-in-procedure.sv	false-accept	
+tests/ch27/27.4-genvar-block-name-clash.sv	false-accept	
+tests/ch27/27.4-genvar-bound-not-constant.sv	false-accept	
+tests/ch27/27.4-genvar-declared-twice.sv	false-accept	
+tests/ch27/27.4-genvar-in-expression.sv	false-reject	27.4-genvar-in-expression.sv:6:20: error: unexpected token "$error", skipping to the next declaration
+tests/ch27/27.4-genvar-loop-infinite.sv	false-accept	
+tests/ch27/27.4-genvar-loop-negative-step-direction.sv	false-accept	
+tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	
+tests/ch27/27.4-genvar-rules.sv	ok	
+tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	
+tests/ch27/27.4-genvar-zero-iterations.sv	ok	
+tests/ch27/27.5-case-generate-no-match.sv	ok	
+tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	
+tests/ch27/27.5-conditional-generate-not-constant.sv	false-accept	
+tests/ch27/27.5-conditional-generate.sv	ok	
+tests/ch27/27.5-generate-block-declares-same-name-as-outer.sv	ok	
+tests/ch27/27.5-generate-block-duplicate-names.sv	false-accept	
+tests/ch27/27.5-generate-block-end-label-mismatch.sv	false-accept	
+tests/ch27/27.5-generate-block-with-statements.sv	ok	27.5-generate-block-with-statements.sv:6:6: error: expected an identifier, found "="
+tests/ch27/27.5-generate-case-without-endcase.sv	ok	27.5-generate-case-without-endcase.sv:6:0: error: expected endcase before "endmodule"
+tests/ch27/27.6-external-names-for-unnamed-blocks.sv	ok	
+tests/ch27/27.6-generate-block-hierarchical-reference.sv	ok	
+tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	
+tests/ch28/28.11-charge-strength-on-wire.sv	ok	28.11-charge-strength-on-wire.sv:3:15: error: expected an identifier, found "("
+tests/ch28/28.11-net-strength-both-highz.sv	ok	28.11-net-strength-both-highz.sv:3:15: error: expected an identifier, found "("
+tests/ch28/28.11-net-strength-same-polarity.sv	ok	28.11-net-strength-same-polarity.sv:3:15: error: expected an identifier, found "("
+tests/ch28/28.11-net-strengths.sv	false-reject	28.11-net-strengths.sv:7:9: error: expected an identifier, found "("
+tests/ch28/28.16-gate-delays.sv	false-reject	28.16-gate-delays.sv:7:7: error: expected an identifier, found "#"
+tests/ch28/28.16-trireg-three-delays-only.sv	false-reject	28.16-trireg-three-delays-only.sv:2:17: error: expected an identifier, found "("
+tests/ch28/28.16-wire-with-three-delays-and-decay.sv	false-reject	28.16-wire-with-three-delays-and-decay.sv:2:15: error: expected an identifier, found "#"
+tests/ch28/28.3-and-with-three-delays-bad.sv	false-accept	
+tests/ch28/28.3-buf-single-terminal.sv	false-accept	
+tests/ch28/28.3-bufif-two-delays-ok-three-delays.sv	ok	
+tests/ch28/28.3-cmos-two-terminals.sv	false-accept	
+tests/ch28/28.3-gate-declarations.sv	ok	
+tests/ch28/28.3-gate-instance-name-duplicate.sv	false-accept	
+tests/ch28/28.3-gate-range-reversed.sv	ok	
+tests/ch28/28.3-gate-strength-both-zero.sv	false-accept	
+tests/ch28/28.3-gate-strength-highz.sv	false-accept	
+tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	false-accept	
+tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	false-accept	
+tests/ch28/28.3-not-gate-too-many-delays.sv	false-accept	
+tests/ch28/28.3-primitive-instance-without-terminals.sv	false-accept	
+tests/ch28/28.3-pullup-with-input.sv	false-accept	
+tests/ch28/28.3-tran-three-terminals.sv	false-accept	
+tests/ch29/29.3-udp-bad-table-symbol.sv	ok	29.3-udp-bad-table-symbol.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-conflicting-rows.sv	ok	29.3-udp-conflicting-rows.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-definition.sv	false-reject	29.3-udp-definition.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-end-label-mismatch.sv	ok	29.3-udp-end-label-mismatch.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-no-table.sv	ok	29.3-udp-no-table.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-output-first.sv	ok	29.3-udp-output-first.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-table-row-too-short.sv	ok	29.3-udp-table-row-too-short.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-vector-port.sv	ok	29.3-udp-vector-port.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3-udp-with-inout.sv	ok	29.3-udp-with-inout.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.5-sequential-udp.sv	false-reject	29.5-sequential-udp.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.5-udp-dash-in-input.sv	ok	29.5-udp-dash-in-input.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.5-udp-initial-bad-value.sv	ok	29.5-udp-initial-bad-value.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.5-udp-initial-on-combinational.sv	ok	29.5-udp-initial-on-combinational.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.5-udp-sequential-row-too-short.sv	ok	29.5-udp-sequential-row-too-short.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.5-udp-two-edges-in-row.sv	ok	29.5-udp-two-edges-in-row.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.8-udp-instance-too-few-ports.sv	ok	29.8-udp-instance-too-few-ports.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.8-udp-instances.sv	false-reject	29.8-udp-instances.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.8-udp-three-delays.sv	ok	29.8-udp-three-delays.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch30/30.3-specify-blocks.sv	ok	
+tests/ch30/30.3-specify-without-endspecify.sv	ok	30.3-specify-without-endspecify.sv:6:0: error: expected endspecify before "endmodule"
+tests/ch30/30.4-ifnone-edge-path.sv	false-accept	
+tests/ch30/30.4-ifnone-without-conditional-paths.sv	ok	
+tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	
+tests/ch30/30.4-path-delay-count.sv	false-accept	
+tests/ch30/30.4-path-delay-not-constant.sv	false-accept	
+tests/ch30/30.4-path-destination-not-output.sv	false-accept	
+tests/ch30/30.4-path-source-not-input.sv	false-accept	
+tests/ch30/30.4-path-unknown-signal.sv	false-accept	
+tests/ch30/30.4-specparam-assigned.sv	ok	30.4-specparam-assigned.sv:4:2: error: unexpected token "specparam", skipping to the next declaration
+tests/ch30/30.4-specparam-outside-specify.sv	false-reject	30.4-specparam-outside-specify.sv:3:2: error: unexpected token "specparam", skipping to the next declaration
+tests/ch30/30.5-pulsestyle-unknown-output.sv	false-accept	
+tests/ch30/30.5-pulsestyle.sv	ok	
+tests/ch31/31.3-timing-checks.sv	ok	
+tests/ch31/31.4-clock-and-control-checks.sv	ok	
+tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	false-accept	
+tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	
+tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	
+tests/ch31/31.4-timing-check-outside-specify.sv	ok	31.4-timing-check-outside-specify.sv:4:2: error: unexpected token "$setup", skipping to the next declaration
+tests/ch31/31.4-timing-check-too-few-arguments.sv	false-accept	
+tests/ch31/31.4-timing-check-unknown-name.sv	false-accept	
+tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	
+tests/ch32/32.8-sdf-annotate.sv	ok	
+tests/ch33/33.4-config-duplicate-name.sv	ok	33.4-config-duplicate-name.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-end-label-mismatch.sv	ok	33.4-config-end-label-mismatch.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-hierarchical.sv	false-reject	33.4-config-hierarchical.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-instance-without-clause.sv	ok	33.4-config-instance-without-clause.sv:3:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-two-defaults.sv	ok	33.4-config-two-defaults.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-unknown-design-cell.sv	ok	33.4-config-unknown-design-cell.sv:3:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-use-without-target.sv	ok	33.4-config-use-without-target.sv:3:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-config-without-design.sv	ok	33.4-config-without-design.sv:3:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.4-configurations.sv	false-reject	33.4-configurations.sv:5:0: error: unexpected token "config", skipping to the next declaration
 tests/ch5/5.10-structure-literal-mixed.sv	false-accept	
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	

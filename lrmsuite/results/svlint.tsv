@@ -673,6 +673,107 @@ tests/ch26/26.6-export.sv	ok
 tests/ch26/26.7-std-package-import.sv	ok	
 tests/ch26/26.7-std-package-unknown-item.sv	false-accept	
 tests/ch26/26.7-std-package.sv	ok	
+tests/ch27/27.3-endgenerate-without-generate.sv	ok	[91mError[97m: parse error
+tests/ch27/27.3-generate-constructs.sv	ok	
+tests/ch27/27.3-generate-region-nesting.sv	false-accept	
+tests/ch27/27.4-generate-always-and-initial.sv	ok	
+tests/ch27/27.4-generate-instances.sv	ok	
+tests/ch27/27.4-genvar-assigned-in-procedure.sv	false-accept	
+tests/ch27/27.4-genvar-block-name-clash.sv	false-accept	
+tests/ch27/27.4-genvar-bound-not-constant.sv	false-accept	
+tests/ch27/27.4-genvar-declared-twice.sv	false-accept	
+tests/ch27/27.4-genvar-in-expression.sv	ok	
+tests/ch27/27.4-genvar-loop-infinite.sv	false-accept	
+tests/ch27/27.4-genvar-loop-negative-step-direction.sv	false-accept	
+tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	
+tests/ch27/27.4-genvar-rules.sv	ok	
+tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	
+tests/ch27/27.4-genvar-zero-iterations.sv	ok	
+tests/ch27/27.5-case-generate-no-match.sv	ok	
+tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	
+tests/ch27/27.5-conditional-generate-not-constant.sv	false-accept	
+tests/ch27/27.5-conditional-generate.sv	ok	
+tests/ch27/27.5-generate-block-declares-same-name-as-outer.sv	ok	
+tests/ch27/27.5-generate-block-duplicate-names.sv	false-accept	
+tests/ch27/27.5-generate-block-end-label-mismatch.sv	false-accept	
+tests/ch27/27.5-generate-block-with-statements.sv	false-accept	
+tests/ch27/27.5-generate-case-without-endcase.sv	ok	[91mError[97m: parse error
+tests/ch27/27.6-external-names-for-unnamed-blocks.sv	ok	
+tests/ch27/27.6-generate-block-hierarchical-reference.sv	ok	
+tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	
+tests/ch28/28.11-charge-strength-on-wire.sv	false-accept	
+tests/ch28/28.11-net-strength-both-highz.sv	ok	[91mError[97m: parse error
+tests/ch28/28.11-net-strength-same-polarity.sv	ok	[91mError[97m: parse error
+tests/ch28/28.11-net-strengths.sv	ok	
+tests/ch28/28.16-gate-delays.sv	ok	
+tests/ch28/28.16-trireg-three-delays-only.sv	ok	
+tests/ch28/28.16-wire-with-three-delays-and-decay.sv	ok	
+tests/ch28/28.3-and-with-three-delays-bad.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-buf-single-terminal.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-bufif-two-delays-ok-three-delays.sv	ok	
+tests/ch28/28.3-cmos-two-terminals.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-gate-declarations.sv	ok	
+tests/ch28/28.3-gate-instance-name-duplicate.sv	false-accept	
+tests/ch28/28.3-gate-range-reversed.sv	ok	
+tests/ch28/28.3-gate-strength-both-zero.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-gate-strength-highz.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	false-accept	
+tests/ch28/28.3-not-gate-too-many-delays.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-primitive-instance-without-terminals.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-pullup-with-input.sv	ok	[91mError[97m: parse error
+tests/ch28/28.3-tran-three-terminals.sv	ok	[91mError[97m: parse error
+tests/ch29/29.3-udp-bad-table-symbol.sv	ok	[91mError[97m: parse error
+tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	
+tests/ch29/29.3-udp-definition.sv	ok	
+tests/ch29/29.3-udp-end-label-mismatch.sv	false-accept	
+tests/ch29/29.3-udp-no-table.sv	ok	[91mError[97m: parse error
+tests/ch29/29.3-udp-output-first.sv	ok	[91mError[97m: parse error
+tests/ch29/29.3-udp-table-row-too-short.sv	false-accept	
+tests/ch29/29.3-udp-vector-port.sv	ok	[91mError[97m: parse error
+tests/ch29/29.3-udp-with-inout.sv	ok	[91mError[97m: parse error
+tests/ch29/29.5-sequential-udp.sv	ok	
+tests/ch29/29.5-udp-dash-in-input.sv	ok	[91mError[97m: parse error
+tests/ch29/29.5-udp-initial-bad-value.sv	ok	[91mError[97m: parse error
+tests/ch29/29.5-udp-initial-on-combinational.sv	ok	[91mError[97m: parse error
+tests/ch29/29.5-udp-sequential-row-too-short.sv	false-accept	
+tests/ch29/29.5-udp-two-edges-in-row.sv	ok	[91mError[97m: parse error
+tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	
+tests/ch29/29.8-udp-instances.sv	ok	
+tests/ch29/29.8-udp-three-delays.sv	false-accept	
+tests/ch30/30.3-specify-blocks.sv	false-reject	[91mError[97m: parse error
+tests/ch30/30.3-specify-without-endspecify.sv	ok	[91mError[97m: parse error
+tests/ch30/30.4-ifnone-edge-path.sv	ok	[91mError[97m: parse error
+tests/ch30/30.4-ifnone-without-conditional-paths.sv	ok	
+tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	
+tests/ch30/30.4-path-delay-count.sv	false-accept	
+tests/ch30/30.4-path-delay-not-constant.sv	false-accept	
+tests/ch30/30.4-path-destination-not-output.sv	false-accept	
+tests/ch30/30.4-path-source-not-input.sv	false-accept	
+tests/ch30/30.4-path-unknown-signal.sv	false-accept	
+tests/ch30/30.4-specparam-assigned.sv	false-accept	
+tests/ch30/30.4-specparam-outside-specify.sv	ok	
+tests/ch30/30.5-pulsestyle-unknown-output.sv	false-accept	
+tests/ch30/30.5-pulsestyle.sv	false-reject	[91mError[97m: parse error
+tests/ch31/31.3-timing-checks.sv	ok	
+tests/ch31/31.4-clock-and-control-checks.sv	false-reject	[91mError[97m: parse error
+tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	ok	[91mError[97m: parse error
+tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	
+tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	
+tests/ch31/31.4-timing-check-outside-specify.sv	ok	[91mError[97m: parse error
+tests/ch31/31.4-timing-check-too-few-arguments.sv	ok	[91mError[97m: parse error
+tests/ch31/31.4-timing-check-unknown-name.sv	ok	[91mError[97m: parse error
+tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	
+tests/ch32/32.8-sdf-annotate.sv	ok	
+tests/ch33/33.4-config-duplicate-name.sv	false-accept	
+tests/ch33/33.4-config-end-label-mismatch.sv	false-accept	
+tests/ch33/33.4-config-hierarchical.sv	ok	
+tests/ch33/33.4-config-instance-without-clause.sv	ok	[91mError[97m: parse error
+tests/ch33/33.4-config-two-defaults.sv	false-accept	
+tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	
+tests/ch33/33.4-config-use-without-target.sv	ok	[91mError[97m: parse error
+tests/ch33/33.4-config-without-design.sv	ok	[91mError[97m: parse error
+tests/ch33/33.4-configurations.sv	false-reject	[91mError[97m: parse error
 tests/ch5/5.10-structure-literal-mixed.sv	ok	[91mError[97m: parse error
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	
