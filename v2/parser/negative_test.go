@@ -283,3 +283,19 @@ func TestBadClassScopeOverridesAreReported(t *testing.T) {
 		"module m; o #(byte)::i #( ; endmodule",
 	)
 }
+
+// An attribute in a port list belongs to a port (LRM A.1.3), and must close.
+func TestBadPortAttributeIsReported(t *testing.T) {
+	mustReport(t,
+		"module m(input a, (* keep *)); endmodule",
+		"module m(input a, (* keep input b); endmodule",
+	)
+}
+
+// A based literal needs digits, however it is spaced (LRM 5.7.1).
+func TestBadSpacedLiteralIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; localparam int a = 8 'h ; endmodule",
+		"module m; localparam int a = 8 'q 1; endmodule",
+	)
+}

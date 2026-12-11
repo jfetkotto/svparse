@@ -1441,6 +1441,11 @@ allows one hop) and a delay `#sub.delay`.
       between are not modelled. Not a bug, from the same scan:
       `t_constraint_dist_foreach_if.v` writes `(a dist {...})`, and `dist`
       is not allowed inside parentheses by A.1.10.
+- [x] `bugfix/port-attributes-spaced-literal`: `(* attr *)` before an ANSI
+      port (LRM A.1.3) was a syntax error (wb2axip), and `8 'hff` with white
+      space between size and base (LRM 5.7.1) gave "invalid literal size".
+      Not a bug: `32'd` followed by a macro that expands to the digits is
+      rejected by slang too (riscv, biriscv); LRM 22.5.1 substitutes tokens.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

@@ -79,3 +79,8 @@
   (elab-task $error("y"))
   (elab-task $warning())
   (elab-task $info()))
+//= attribute instances on ANSI ports
+(module m
+  (port input a)
+  (port output f <reg [3:0]>)
+  (port input b))

@@ -29,7 +29,8 @@ func ParseLiteral(text string) (Value, error) {
 	if tick < 0 {
 		return parseDecimal(text)
 	}
-	sizeText := text[:tick]
+	// White space may separate the size from the base (LRM 5.7.1).
+	sizeText := strings.TrimSpace(text[:tick])
 	rest := text[tick+1:]
 
 	if sizeText == "" && len(rest) == 1 {
