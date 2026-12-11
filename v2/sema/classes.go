@@ -210,6 +210,14 @@ func (c *checker) unimplemented(cs *Scope, cl *ast.Class) {
 // checkNew reports "new" on a handle whose class cannot be constructed: a
 // virtual (abstract) class or an interface class (LRM 8.21, 8.26.5).
 func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
+	if na, ok := unparen(e).(*ast.NewArray); ok {
+		// "new[n]" gives a dynamic array a size (LRM 7.5.1).
+		switch Resolve(t).(type) {
+		case *UnpackedArray, *Queue, *AssocArray, *Integral, *PackedArray, *Enum, *Struct:
+			c.errorf(diag.CodeClassRule, na.Pos(), "\"new[]\" sizes a dynamic array, but the target is a %s (LRM 7.5.1)", t)
+		}
+		return
+	}
 	n, ok := unparen(e).(*ast.New)
 	if !ok || s == nil {
 		return

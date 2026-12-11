@@ -50,3 +50,19 @@ func TestPatternTypeKeys(t *testing.T) {
   if (S4.a != 2 || S4.b != 5 || S4.c != 2) $error("type keys");
 endmodule`, Options{})
 }
+
+// Built-in array methods are checked against the element type (LRM 7.10.2,
+// 7.12.3), wherever the expression is checked from.
+func TestArrayMethodElementTypes(t *testing.T) {
+	for src, want := range map[string]bool{
+		"module m; string q [$]; struct { int a; } s; initial q.push_back(s); endmodule":   true,
+		"module m; string s [] = '{\"a\"}; string r; initial r = s.sum(); endmodule":       true,
+		"module m; int q [$]; initial begin q.push_back(1); q.insert(0, 2); end endmodule": false,
+		"module m; int s [] = '{1}; int r; initial r = s.sum(); endmodule":                 false,
+	} {
+		_, ds := elaborate(t, src, Options{CheckAssignments: true})
+		if got := len(ds) > 0; got != want {
+			t.Errorf("%s: diagnostics %v, want error: %v", src, ds, want)
+		}
+	}
+}

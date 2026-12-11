@@ -110,7 +110,11 @@ func TestArrayMethods(t *testing.T) {
 		{"find_without_with()", "needs a with clause"},
 	} {
 		_, ds := m.Eval(top, parseExprText(t, tc.expr), nil)
-		if len(ds) == 0 || ds[0].Code != diag.CodeNotConstant || !strings.Contains(ds[0].Message, tc.msg) {
+		found := false
+		for _, d := range ds {
+			found = found || d.Code == diag.CodeNotConstant && strings.Contains(d.Message, tc.msg)
+		}
+		if !found {
 			t.Errorf("%s: want %q, got %v", tc.expr, tc.msg, ds)
 		}
 	}
