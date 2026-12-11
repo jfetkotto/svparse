@@ -36,6 +36,7 @@ func ownTypes(root ast.Node) {
 		if len(t.QualifierOverrides) > 0 {
 			t.QualifierOverrides = slices.Clone(t.QualifierOverrides)
 		}
+		t.ScopeOverrides = cloneScopeOverrides(t.ScopeOverrides)
 		if t.Inline != nil {
 			if claimed[t.Inline] {
 				t.Inline = cloneAggregate(t.Inline)
@@ -82,9 +83,21 @@ func cloneMembers(ms []ast.Variable) []ast.Variable {
 	return out
 }
 
+func cloneScopeOverrides(so [][]ast.ParamOverride) [][]ast.ParamOverride {
+	if so == nil {
+		return nil
+	}
+	out := make([][]ast.ParamOverride, len(so))
+	for i := range so {
+		out[i] = slices.Clone(so[i])
+	}
+	return out
+}
+
 func cloneType(t ast.Type) ast.Type {
 	t.ParamOverrides = slices.Clone(t.ParamOverrides)
 	t.QualifierOverrides = slices.Clone(t.QualifierOverrides)
+	t.ScopeOverrides = cloneScopeOverrides(t.ScopeOverrides)
 	if t.TypeRef != nil {
 		t.TypeRef, _ = cloneExpr(t.TypeRef).(*ast.TypeRef)
 	}

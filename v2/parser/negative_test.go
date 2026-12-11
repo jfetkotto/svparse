@@ -281,6 +281,8 @@ func TestBadClassScopeOverridesAreReported(t *testing.T) {
 	mustReport(t,
 		"module m; o #(byte)::i #(bit [3:0] b; endmodule",
 		"module m; o #(byte)::i #( ; endmodule",
+		"module m; a #(1)::b #(byte::t x; endmodule",
+		"module m; a #(1)::b #(::t x; endmodule",
 	)
 }
 

@@ -464,3 +464,33 @@ func TestAssignThroughUnknownInstance(t *testing.T) {
 		t.Errorf("assigning to an instance: %d invalid-lvalue errors, want 1", n)
 	}
 }
+
+// A type named through several parameterized classes takes each class's
+// overrides, "A #(4)::B #(byte)::t" being the t of that specialization of B
+// inside that specialization of A (LRM 8.25).
+func TestOverridesAlongAClassScopeChain(t *testing.T) {
+	m, c := model(t, `class ca #(int N = 1);
+  class cb #(type U = int, int M = 2);
+    typedef U inner_t;
+    typedef logic [M-1:0] m_t;
+  endclass
+  typedef logic [N-1:0] vec_t;
+endclass
+module top; endmodule`)
+	top := defScope(t, m, c, "top")
+	for expr, want := range map[string]int64{
+		"$bits(ca #(4)::cb #(byte)::inner_t)":  8,
+		"$bits(ca #(4)::cb #(.M(5))::inner_t)": 32, // U keeps its default
+		"$bits(ca #(4)::cb #(.M(5))::m_t)":     5,
+		"$bits(ca #(6)::vec_t)":                6,
+	} {
+		v, ds := m.Eval(top, parseExprText(t, expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: %v", expr, ds)
+			continue
+		}
+		if got, _ := v.Int64(); got != want {
+			t.Errorf("%s = %d, want %d", expr, got, want)
+		}
+	}
+}

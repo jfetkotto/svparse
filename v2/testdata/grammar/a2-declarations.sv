@@ -43,3 +43,5 @@ module m(input a, output b); specify specparam PATHPULSE$a$b = (3.0:3.1:3.2, 4.0
 module n(clk, c_data, d2); input clk; counter_if.counter_mp c_data; counter_if d2; endmodule
 //= overrides after each class scope
 class o #(type T = int); class i #(type U = int); endclass o #(T)::i #(bit [3:0]) a = new; endclass module m; o #(byte)::i #(bit [14:0]) b = new; endmodule
+class ca #(int N = 1); class cb #(type U = int); typedef U inner_t; endclass endclass
+module mchain; ca #(2)::cb #(byte)::inner_t c; ca #(2)::cb::inner_t d; endmodule

@@ -442,6 +442,34 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 	return NameValue
 }
 
+// scopedOverrides returns, for each name of the path scopedPath gives, the
+// "#( ... )" written after it (nil for none), or nil when no name has any.
+func scopedOverrides(e *ast.ScopedName) [][]ast.ParamOverride {
+	var out [][]ast.ParamOverride
+	any := false
+	var walk func(ast.Expr)
+	walk = func(x ast.Expr) {
+		switch x := x.(type) {
+		case *ast.Ident:
+			out = append(out, nil)
+		case *ast.ParameterizedName:
+			if x.Scope != nil {
+				walk(x.Scope)
+			}
+			out = append(out, x.Overrides)
+			any = any || len(x.Overrides) > 0
+		case *ast.ScopedName:
+			walk(x.Scope)
+			out = append(out, nil)
+		}
+	}
+	walk(e)
+	if !any {
+		return nil
+	}
+	return out
+}
+
 // scopedPath flattens "a::b::c" into its names.
 func scopedPath(e *ast.ScopedName) ([]string, bool) {
 	var path []string

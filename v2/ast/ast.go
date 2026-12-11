@@ -145,6 +145,19 @@ type Type struct {
 	// not itself parameterized).
 	QualifierOverrides []ParamOverride
 
+	// QualifierSegment is the index, among the "::"-separated names of
+	// PackageQualifier, of the class QualifierOverrides belongs to: 0 for
+	// "C #(8)::t", 1 for "pkg::C #(8)::t".
+	QualifierSegment int
+
+	// ScopeOverrides carries the "#( ... )" of the other classes of a chain,
+	// "A #(1)::B #(2)::t": QualifierOverrides is the first, A's, and here
+	// entry 1 (the segment of B) is [2]. It is indexed like the segments of
+	// PackageQualifier, with nil where a class has none and at
+	// QualifierSegment; nil altogether when no class after the first has any
+	// (IEEE 1800-2023 A.2.2.1 class_type).
+	ScopeOverrides [][]ParamOverride
+
 	// InterfacePort is the interface port or instance a typedef takes its type
 	// from, as in "typedef bus.data_t data_t;" (LRM 6.18, A.2.1.3):
 	// InterfacePort is "bus" and Name is "data_t". "" for every other type.

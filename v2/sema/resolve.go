@@ -384,6 +384,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	}
 	switch sym.Kind {
 	case SymTypedef:
+		if typ, ok := b.overriddenTypedef(t, sym); ok {
+			return typ
+		}
 		return b.typedefType(sym)
 	case SymClass:
 		return b.classType(sym)
@@ -813,6 +816,27 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 					t.PackageQualifier += "::"
 				}
 				t.PackageQualifier += p
+			}
+			if ovs := scopedOverrides(e); len(ovs) == len(path) {
+				// "A #(1)::B #(2)::t" written as an expression, as inside
+				// $bits(): the classes' overrides go where the declaration
+				// form puts them (see ast.Type.ScopeOverrides).
+				t.QualifierSegment = -1
+				scope := make([][]ast.ParamOverride, len(path)-1)
+				for i := range scope {
+					if len(ovs[i]) == 0 {
+						continue
+					}
+					if t.QualifierSegment < 0 {
+						t.QualifierSegment, t.QualifierOverrides = i, ovs[i]
+						continue
+					}
+					scope[i] = ovs[i]
+					t.ScopeOverrides = scope
+				}
+				if t.QualifierSegment < 0 {
+					t.QualifierSegment = 0
+				}
 			}
 			return b.resolveType(t)
 		}
