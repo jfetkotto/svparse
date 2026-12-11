@@ -11,4 +11,5 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 9 Processes | 50 | 38 | 24 | 50 | 36 | 31 |
 | 10 Assignment statements | 42 | 31 | 15 | 41 | 36 | 26 |
 | 11 Operators and expressions | 81 | 61 | 18 | 80 | 66 | 51 |
-| **Total** | **609** | **485** | **214** | **604** | **511** | **356** |
+| 12 Procedural programming statements | 45 | 32 | 20 | 45 | 36 | 30 |
+| **Total** | **654** | **517** | **234** | **649** | **547** | **386** |

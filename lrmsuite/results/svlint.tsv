@@ -121,6 +121,51 @@ tests/ch11/11.8.4-x-in-signed.sv	ok
 tests/ch11/11.9-tagged-expression-unknown-member.sv	false-accept	
 tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	[91mError[97m: parse error
 tests/ch11/11.9-tagged-union-expressions.sv	ok	
+tests/ch12/12.4-condition-of-real.sv	ok	
+tests/ch12/12.4-condition-of-string.sv	false-accept	
+tests/ch12/12.4-else-without-if.sv	ok	[91mError[97m: parse error
+tests/ch12/12.4-if-else.sv	ok	
+tests/ch12/12.4-if-without-condition.sv	ok	[91mError[97m: parse error
+tests/ch12/12.4.2-unique-if-in-else-chain.sv	false-accept	
+tests/ch12/12.4.2-unique-priority-if.sv	ok	
+tests/ch12/12.4.2-unique-without-if.sv	ok	[91mError[97m: parse error
+tests/ch12/12.5-case-item-without-statement.sv	ok	[91mError[97m: parse error
+tests/ch12/12.5-case-no-items.sv	ok	[91mError[97m: parse error
+tests/ch12/12.5-case-two-defaults.sv	false-accept	
+tests/ch12/12.5-case-without-endcase.sv	ok	[91mError[97m: parse error
+tests/ch12/12.5-case-x-matching.sv	ok	
+tests/ch12/12.5-case.sv	ok	
+tests/ch12/12.5.1-case-inside-with-casex.sv	ok	[91mError[97m: parse error
+tests/ch12/12.5.1-case-inside.sv	ok	
+tests/ch12/12.5.2-constant-case-expression.sv	ok	
+tests/ch12/12.5.3-unique-case-duplicate-constant.sv	ok	
+tests/ch12/12.5.3-unique-priority-case.sv	ok	
+tests/ch12/12.5.4-case-matches.sv	ok	
+tests/ch12/12.6-pattern-forms.sv	ok	
+tests/ch12/12.6-pattern-unknown-tag.sv	false-accept	
+tests/ch12/12.6-pattern-variable-scope.sv	false-accept	
+tests/ch12/12.6-pattern-wrong-arity.sv	false-accept	
+tests/ch12/12.6.3-pattern-in-conditional-expression.sv	false-reject	[91mError[97m: parse error
+tests/ch12/12.7.1-for-loop-declared-variable-scope.sv	false-accept	
+tests/ch12/12.7.1-for-loop-missing-semicolon.sv	ok	[91mError[97m: parse error
+tests/ch12/12.7.1-for-loop.sv	ok	
+tests/ch12/12.7.2-repeat-without-count.sv	ok	[91mError[97m: parse error
+tests/ch12/12.7.2-repeat.sv	ok	
+tests/ch12/12.7.3-foreach-assign-loop-variable.sv	false-accept	
+tests/ch12/12.7.3-foreach-of-scalar.sv	ok	[91mError[97m: parse error
+tests/ch12/12.7.3-foreach-too-many-variables.sv	ok	[91mError[97m: parse error
+tests/ch12/12.7.3-foreach-variable-shadows-array.sv	ok	[91mError[97m: parse error
+tests/ch12/12.7.3-foreach-variable-types.sv	ok	
+tests/ch12/12.7.3-foreach.sv	ok	
+tests/ch12/12.7.4-do-without-while.sv	ok	[91mError[97m: parse error
+tests/ch12/12.7.4-while-do-while.sv	ok	
+tests/ch12/12.8-break-in-fork.sv	false-accept	
+tests/ch12/12.8-break-outside-loop.sv	false-accept	
+tests/ch12/12.8-continue-outside-loop.sv	false-accept	
+tests/ch12/12.8-jump-statements.sv	ok	
+tests/ch12/12.8-return-outside-subroutine.sv	false-accept	
+tests/ch12/12.8-return-value-in-void.sv	false-accept	
+tests/ch12/12.8-return-without-value-in-function.sv	false-accept	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	[91mError[97m: parse error
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	

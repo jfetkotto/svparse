@@ -121,6 +121,51 @@ tests/ch11/11.8.4-x-in-signed.sv	ok	%Warning-WIDTHEXPAND: 11.8.4-x-in-signed.sv:
 tests/ch11/11.9-tagged-expression-unknown-member.sv	ok	%Error-UNSUPPORTED: 11.9-tagged-expression-unknown-member.sv:7:15: Unsupported: tagged union
 tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	%Error: 11.9-tagged-expression-wrong-type.sv:7:28: syntax error, unexpected ','
 tests/ch11/11.9-tagged-union-expressions.sv	false-reject	%Error-UNSUPPORTED: 11.9-tagged-union-expressions.sv:4:26: Unsupported: void (for tagged unions)
+tests/ch12/12.4-condition-of-real.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.4-condition-of-string.sv	ok	%Error: 12.4-condition-of-string.sv:7:11: Logical operator IF expects a non-complex data type on the If.
+tests/ch12/12.4-else-without-if.sv	ok	%Error: 12.4-else-without-if.sv:6:11: syntax error, unexpected else, expecting case or casex or casez or if
+tests/ch12/12.4-if-else.sv	ok	%Warning-WIDTHTRUNC: 12.4-if-else.sv:6:5: Logical operator IF expects 1 bit on the If, but If's VARREF 'a' generates 32 bits.
+tests/ch12/12.4-if-without-condition.sv	ok	%Error: 12.4-if-without-condition.sv:6:14: syntax error, unexpected IDENTIFIER, expecting '('
+tests/ch12/12.4.2-unique-if-in-else-chain.sv	false-accept	%Warning-WIDTHTRUNC: 12.4.2-unique-if-in-else-chain.sv:7:37: Logical operator IF expects 1 bit on the If, but If's VARREF 'b' generates 32 bits.
+tests/ch12/12.4.2-unique-priority-if.sv	ok	%Warning-WIDTHTRUNC: 12.4.2-unique-priority-if.sv:9:12: Logical operator IF expects 1 bit on the If, but If's VARREF 'a' generates 32 bits.
+tests/ch12/12.4.2-unique-without-if.sv	ok	%Error: 12.4.2-unique-without-if.sv:6:18: syntax error, unexpected IDENTIFIER, expecting case or casex or casez or if
+tests/ch12/12.5-case-item-without-statement.sv	ok	%Error: 12.5-case-item-without-statement.sv:6:23: syntax error, unexpected endcase, expecting case or casex or casez or if
+tests/ch12/12.5-case-no-items.sv	ok	%Error: 12.5-case-no-items.sv:7:20: syntax error, unexpected endcase, expecting IDENTIFIER-for-type
+tests/ch12/12.5-case-two-defaults.sv	ok	%Error: 12.5-case-two-defaults.sv:6:36: Multiple default statements in case statement.
+tests/ch12/12.5-case-without-endcase.sv	ok	%Error: 12.5-case-without-endcase.sv:7:1: syntax error, unexpected endmodule, expecting IDENTIFIER-for-type
+tests/ch12/12.5-case-x-matching.sv	ok	%Warning-CASEX: 12.5-case-x-matching.sv:7:5: Suggest casez (with ?'s) in place of casex (with X's)
+tests/ch12/12.5-case.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.5.1-case-inside-with-casex.sv	ok	%Error: 12.5.1-case-inside-with-casex.sv:7:21: Illegal to have inside on a casex/casez
+tests/ch12/12.5.1-case-inside.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.5.2-constant-case-expression.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.5.3-unique-case-duplicate-constant.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.5.3-unique-priority-case.sv	ok	%Warning-CASEX: 12.5.3-unique-priority-case.sv:11:12: Suggest casez (with ?'s) in place of casex (with X's)
+tests/ch12/12.5.4-case-matches.sv	false-reject	%Error: 12.5.4-case-matches.sv:13:22: syntax error, unexpected &&&, expecting ':' or :-then-begin or :-then-fork
+tests/ch12/12.6-pattern-forms.sv	false-reject	%Error-UNSUPPORTED: 12.6-pattern-forms.sv:14:31: Unsupported: &&& expression
+tests/ch12/12.6-pattern-unknown-tag.sv	ok	%Error-UNSUPPORTED: 12.6-pattern-unknown-tag.sv:7:17: Unsupported: matches operator
+tests/ch12/12.6-pattern-variable-scope.sv	ok	%Error-UNSUPPORTED: 12.6-pattern-variable-scope.sv:9:11: Unsupported: matches operator
+tests/ch12/12.6-pattern-wrong-arity.sv	ok	%Error-UNSUPPORTED: 12.6-pattern-wrong-arity.sv:7:17: Unsupported: matches operator
+tests/ch12/12.6.3-pattern-in-conditional-expression.sv	false-reject	%Error-UNSUPPORTED: 12.6.3-pattern-in-conditional-expression.sv:8:31: Unsupported: &&& expression
+tests/ch12/12.7.1-for-loop-declared-variable-scope.sv	ok	%Error: 12.7.1-for-loop-declared-variable-scope.sv:8:9: Can't find definition of variable: 'k'
+tests/ch12/12.7.1-for-loop-missing-semicolon.sv	ok	%Error: 12.7.1-for-loop-missing-semicolon.sv:6:28: syntax error, unexpected ')', expecting ';'
+tests/ch12/12.7.1-for-loop.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.2-repeat-without-count.sv	ok	%Error: 12.7.2-repeat-without-count.sv:5:19: syntax error, unexpected ')', expecting IDENTIFIER-for-type
+tests/ch12/12.7.2-repeat.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.3-foreach-assign-loop-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.3-foreach-of-scalar.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.3-foreach-too-many-variables.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.3-foreach-variable-shadows-array.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.3-foreach-variable-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.3-foreach.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.7.4-do-without-while.sv	ok	%Error: 12.7.4-do-without-while.sv:7:1: syntax error, unexpected endmodule, expecting while
+tests/ch12/12.7.4-while-do-while.sv	ok	%Warning-WIDTHTRUNC: 12.7.4-while-do-while.sv:10:19: Logical operator IF expects 1 bit on the If, but If's VARREF 'n' generates 32 bits.
+tests/ch12/12.8-break-in-fork.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch12/12.8-break-outside-loop.sv	ok	%Error: 12.8-break-outside-loop.sv:5:11: break isn't underneath a loop
+tests/ch12/12.8-continue-outside-loop.sv	ok	%Error: 12.8-continue-outside-loop.sv:5:24: continue isn't underneath a loop
+tests/ch12/12.8-jump-statements.sv	ok	%Warning-WIDTHTRUNC: 12.8-jump-statements.sv:14:21: Logical operator IF expects 1 bit on the If, but If's VARREF 'n' generates 32 bits.
+tests/ch12/12.8-return-outside-subroutine.sv	ok	%Error: 12.8-return-outside-subroutine.sv:5:11: Return isn't underneath a task or function
+tests/ch12/12.8-return-value-in-void.sv	ok	%Error: 12.8-return-value-in-void.sv:5:22: Return underneath a task shouldn't have return value
+tests/ch12/12.8-return-without-value-in-function.sv	ok	%Error: 12.8-return-without-value-in-function.sv:5:21: Return underneath a function should have return value
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member

@@ -121,6 +121,51 @@ tests/ch11/11.8.4-x-in-signed.sv	ok
 tests/ch11/11.9-tagged-expression-unknown-member.sv	ok	11.9-tagged-expression-unknown-member.sv:7:15: error[undeclared-identifier]: u_t has no member "B"
 tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	11.9-tagged-expression-wrong-type.sv:7:28: error[syntax-error]: expected ')', found ","
 tests/ch11/11.9-tagged-union-expressions.sv	ok	
+tests/ch12/12.4-condition-of-real.sv	ok	
+tests/ch12/12.4-condition-of-string.sv	false-accept	
+tests/ch12/12.4-else-without-if.sv	ok	12.4-else-without-if.sv:6:11: error[syntax-error]: expected a statement, found "else"
+tests/ch12/12.4-if-else.sv	ok	
+tests/ch12/12.4-if-without-condition.sv	ok	12.4-if-without-condition.sv:6:14: error[syntax-error]: expected '(', found "a"
+tests/ch12/12.4.2-unique-if-in-else-chain.sv	false-accept	
+tests/ch12/12.4.2-unique-priority-if.sv	ok	
+tests/ch12/12.4.2-unique-without-if.sv	ok	12.4.2-unique-without-if.sv:6:11: error[syntax-error]: expected a statement, found "unique"
+tests/ch12/12.5-case-item-without-statement.sv	ok	12.5-case-item-without-statement.sv:6:23: error[syntax-error]: expected a statement, found "endcase"
+tests/ch12/12.5-case-no-items.sv	false-accept	
+tests/ch12/12.5-case-two-defaults.sv	false-accept	
+tests/ch12/12.5-case-without-endcase.sv	ok	12.5-case-without-endcase.sv:6:29: error[syntax-error]: unterminated case statement, expected endcase
+tests/ch12/12.5-case-x-matching.sv	ok	
+tests/ch12/12.5-case.sv	ok	
+tests/ch12/12.5.1-case-inside-with-casex.sv	false-accept	
+tests/ch12/12.5.1-case-inside.sv	ok	
+tests/ch12/12.5.2-constant-case-expression.sv	ok	
+tests/ch12/12.5.3-unique-case-duplicate-constant.sv	ok	
+tests/ch12/12.5.3-unique-priority-case.sv	ok	
+tests/ch12/12.5.4-case-matches.sv	ok	
+tests/ch12/12.6-pattern-forms.sv	ok	
+tests/ch12/12.6-pattern-unknown-tag.sv	false-accept	
+tests/ch12/12.6-pattern-variable-scope.sv	ok	12.6-pattern-variable-scope.sv:9:48: error[undeclared-identifier]: "n" is not declared
+tests/ch12/12.6-pattern-wrong-arity.sv	false-accept	
+tests/ch12/12.6.3-pattern-in-conditional-expression.sv	false-reject	12.6.3-pattern-in-conditional-expression.sv:7:33: error[undeclared-identifier]: "n" is not declared
+tests/ch12/12.7.1-for-loop-declared-variable-scope.sv	ok	12.7.1-for-loop-declared-variable-scope.sv:8:9: error[undeclared-identifier]: "k" is not declared
+tests/ch12/12.7.1-for-loop-missing-semicolon.sv	ok	12.7.1-for-loop-missing-semicolon.sv:6:28: error[syntax-error]: expected ';' after the for condition, found end of input
+tests/ch12/12.7.1-for-loop.sv	ok	
+tests/ch12/12.7.2-repeat-without-count.sv	ok	12.7.2-repeat-without-count.sv:5:19: error[syntax-error]: expected an expression, found ")"
+tests/ch12/12.7.2-repeat.sv	ok	
+tests/ch12/12.7.3-foreach-assign-loop-variable.sv	false-accept	
+tests/ch12/12.7.3-foreach-of-scalar.sv	false-accept	
+tests/ch12/12.7.3-foreach-too-many-variables.sv	false-accept	
+tests/ch12/12.7.3-foreach-variable-shadows-array.sv	false-accept	
+tests/ch12/12.7.3-foreach-variable-types.sv	ok	
+tests/ch12/12.7.3-foreach.sv	ok	
+tests/ch12/12.7.4-do-without-while.sv	ok	12.7.4-do-without-while.sv:6:18: error[syntax-error]: expected ';', found end of input
+tests/ch12/12.7.4-while-do-while.sv	ok	
+tests/ch12/12.8-break-in-fork.sv	false-accept	
+tests/ch12/12.8-break-outside-loop.sv	ok	12.8-break-outside-loop.sv:5:11: error[break-outside-loop]: break is not inside a loop
+tests/ch12/12.8-continue-outside-loop.sv	ok	12.8-continue-outside-loop.sv:5:24: error[continue-outside-loop]: continue is not inside a loop
+tests/ch12/12.8-jump-statements.sv	ok	
+tests/ch12/12.8-return-outside-subroutine.sv	ok	12.8-return-outside-subroutine.sv:5:11: error[return-outside-subroutine]: return is not inside a function or task
+tests/ch12/12.8-return-value-in-void.sv	ok	12.8-return-value-in-void.sv:5:22: error[return-value-in-void]: function "f" does not return a value
+tests/ch12/12.8-return-without-value-in-function.sv	ok	12.8-return-without-value-in-function.sv:5:21: error[missing-return-value]: function "f" must return a value
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:20: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error[incompatible-types]: the pattern has 3 items for 2 elements
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error[incompatible-types]: the pattern gives no value for element 1
