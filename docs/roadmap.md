@@ -941,6 +941,21 @@ requiring identical `svparse elab` output and diagnostics.
         diagnostics kept in step with `Bind`'s, and would still build trees
         wherever a constant is evaluated.
 
+- [ ] `perf/elab-build`: building the instance tree, which sets blackparrot's
+      wall time. Of its elaboration (about 310 ms with all threads), the
+      build is 220 ms on one goroutine, the assignment check 60 ms on the pool
+      and part-selects 24 ms; uvm's elaboration is almost all assignment check
+      (87 ms). On one thread the build, with the model, takes 386 ms, 478 MB
+      and 5.1 million allocations per run, most of its time allocating and
+      collecting.
+      - [x] `perf/fingerprint-encoder`: `sema.Fingerprint` wrote each part of a
+        type through `fmt.Fprintf` into the hash; only aggregates keep theirs,
+        so every scalar or array parameter of every node was formatted again.
+        It now writes tags, fixed-width numbers and length-prefixed strings to
+        FNV-1a itself. Build 386 ms to 351 ms on one thread (600,000 fewer
+        allocations); blackparrot `check` 391 ms to 362 ms; output identical
+        on 13 designs.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults
