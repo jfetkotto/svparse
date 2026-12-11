@@ -199,6 +199,7 @@ func cmdRun(args []string, check bool) error {
 	only := fs.String("tool", "", "comma separated tool names (default: all that are installed)")
 	chapter := fs.String("chapter", "", "only this chapter")
 	verbose := fs.Bool("v", false, "list every mismatch")
+	prune := fs.Bool("prune", false, "with check: remove baseline lines of tests that now agree")
 	fs.Parse(args)
 
 	tests, err := loadTests()
@@ -254,6 +255,11 @@ func cmdRun(args []string, check bool) error {
 			}
 		}
 		if check {
+			if *prune {
+				if err := pruneBaseline(t.name, res); err != nil {
+					return err
+				}
+			}
 			if mismatch(t.name, res) {
 				failed = true
 			}
@@ -348,4 +354,35 @@ func mismatch(name string, res []outcome) bool {
 		bad = true
 	}
 	return bad
+}
+
+// pruneBaseline removes the lines of baseline/<tool>.txt whose tests now
+// agree with the LRM. It only ever removes: a fix may shorten the baseline,
+// nothing else may change it.
+func pruneBaseline(name string, res []outcome) error {
+	path := filepath.Join("baseline", name+".txt")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	ok := map[string]bool{}
+	for _, o := range res {
+		if o.verdict == vOK {
+			ok[o.test.Path] = true
+		}
+	}
+	var keep []string
+	removed := 0
+	for _, l := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+		if p, _, _ := strings.Cut(l, "\t"); ok[p] && !strings.HasPrefix(l, "#") {
+			removed++
+			continue
+		}
+		keep = append(keep, l)
+	}
+	if removed == 0 {
+		return nil
+	}
+	fmt.Printf("  %s: removed %d fixed lines from the baseline\n", name, removed)
+	return os.WriteFile(path, []byte(strings.Join(keep, "\n")+"\n"), 0o644)
 }

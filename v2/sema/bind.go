@@ -194,6 +194,16 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return b.bindSelf(e.X)
 	case *ast.TypeExpr:
 		return &BTypeRef{exprInfo{Invalid, e}, b.resolveType(&e.Type)}
+	case *ast.TypeRef:
+		// "type(x)" is the type of an expression, or of a data type (LRM 6.23).
+		x := b.bindSelf(e.X)
+		if x == nil {
+			return bad(e)
+		}
+		if tr, ok := x.(*BTypeRef); ok {
+			return &BTypeRef{exprInfo{Invalid, e}, tr.T}
+		}
+		return &BTypeRef{exprInfo{Invalid, e}, x.Type()}
 	case *ast.AssignExpr:
 		lhs, rhs := b.bindSelf(e.LHS), b.bindSelf(e.RHS)
 		if lhs == nil || rhs == nil {
@@ -1057,6 +1067,15 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	}
 	xt, yt := x.Type(), y.Type()
 	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid, XSelf: xt, YSelf: yt}
+	if _, ok := x.(*BTypeRef); ok && equalityOps[e.Op] {
+		if _, ok := y.(*BTypeRef); ok {
+			// "type(a) == type(b)": one bit, 1 if the two types match
+			// (LRM 6.23, 6.22.1). It is a constant, so it picks a generate
+			// branch.
+			n.typ = intT(1, false, false)
+			return n
+		}
+	}
 	switch {
 	case arithOps[e.Op]:
 		u := unify(xt, yt)

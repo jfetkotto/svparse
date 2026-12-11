@@ -673,8 +673,14 @@ func Matches(a, b Type) bool {
 	switch a := a.(type) {
 	case *Integral:
 		b, ok := b.(*Integral)
-		return ok && canonBase(a.Base) == canonBase(b.Base) && a.Signed == b.Signed &&
-			a.HasRange == b.HasRange && (!a.HasRange || a.Range == b.Range)
+		if !ok {
+			return false
+		}
+		if a.HasRange != b.HasRange {
+			return atomMatchesVector(a, b)
+		}
+		return canonBase(a.Base) == canonBase(b.Base) && a.Signed == b.Signed &&
+			(!a.HasRange || a.Range == b.Range)
 	case *Real:
 		b, ok := b.(*Real)
 		return ok && a.Kind == b.Kind
@@ -744,6 +750,23 @@ func canonBase(b Base) Base {
 		return BaseLogic
 	}
 	return b
+}
+
+// atomMatchesVector reports whether one of a and b is a type with a
+// predefined width (byte, shortint, int, longint, integer, time) and the other
+// a vector of the same width, state count and sign, ranged [width-1:0] (LRM
+// 6.22.1 rule e): "bit signed [7:0]" matches byte, "bit signed [0:7]" does not.
+func atomMatchesVector(a, b *Integral) bool {
+	if b.HasRange {
+		a, b = b, a
+	}
+	// Now a is the vector and b the type without a range.
+	if !a.HasRange || b.HasRange || b.Base.vector() {
+		return false
+	}
+	w := b.Base.atomWidth()
+	return a.Base.fourState() == b.Base.fourState() && a.Signed == b.Signed &&
+		a.Range.Left == w-1 && a.Range.Right == 0
 }
 
 // packedLike reports whether t takes part in the packed-equivalence rule: the

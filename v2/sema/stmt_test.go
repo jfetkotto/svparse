@@ -510,3 +510,39 @@ func TestStringLineContinuation(t *testing.T) {
 		}
 	}
 }
+
+// "type(a) == type(b)" is 1 when the types match (LRM 6.23, 6.22.1): a
+// typedef renames its type, a vector ranged [w-1:0] matches the atom of that
+// width, and two anonymous structs do not match.
+func TestTypeOperatorComparison(t *testing.T) {
+	m, c := model(t, `module top;
+  typedef bit signed [7:0] BYTE;
+  typedef bit signed [0:7] ETYB;
+  typedef int myint;
+  logic [7:0] a; bit [3:0] b;
+  struct packed {int x;} s1, s2;
+  struct packed {int x;} s3;
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for expr, want := range map[string]int64{
+		"type(BYTE) == type(byte)":          1,
+		"type(ETYB) == type(byte)":          0,
+		"type(myint) == type(int)":          1,
+		"type(a) == type(b)":                0,
+		"type(a) != type(b)":                1,
+		"type(a) === type(logic [7:0])":     1,
+		"type(a + 8'd1) == type(a)":         1,
+		"type(s1) == type(s2)":              1,
+		"type(s1) == type(s3)":              0,
+		"type(byte unsigned) == type(byte)": 0,
+	} {
+		v, ds := m.Eval(top, parseExprText(t, expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: %v", expr, ds)
+			continue
+		}
+		if got, _ := v.Int64(); got != want {
+			t.Errorf("%s = %d, want %d", expr, got, want)
+		}
+	}
+}

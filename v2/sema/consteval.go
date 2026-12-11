@@ -779,6 +779,11 @@ func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 }
 
 func (b *binder) evalBinary(n *BBinary) (Const, bool) {
+	if xt, ok := n.X.(*BTypeRef); ok {
+		if yt, ok := n.Y.(*BTypeRef); ok {
+			return b.compareTypes(n, xt, yt)
+		}
+	}
 	x, ok := b.eval(n.X)
 	if !ok {
 		return Const{}, false
@@ -1604,4 +1609,35 @@ func isPackedType(t Type) bool {
 		return r.HasRange
 	}
 	return false
+}
+
+// compareTypes evaluates "type(a) == type(b)" and its three relatives (LRM
+// 6.23): 1 when the types match (LRM 6.22.1), else 0. A type parameter takes
+// the type its environment gives it, and one with none is not known.
+func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
+	known := func(t Type) (Type, bool) {
+		if tp, ok := Resolve(t).(*TypeParam); ok {
+			if b.env != nil && tp.sym != nil {
+				if v, ok := b.env.Types[tp.sym]; ok {
+					return v, true
+				}
+			}
+			return nil, false
+		}
+		return t, !IsInvalid(t)
+	}
+	xt, ok1 := known(x.T)
+	yt, ok2 := known(y.T)
+	if !ok1 || !ok2 {
+		return b.notConst(n.src, "the type compared here is not known at compile time")
+	}
+	same := Matches(xt, yt)
+	if n.Op == "!=" || n.Op == "!==" {
+		same = !same
+	}
+	bit := svint.Bit0
+	if same {
+		bit = svint.Bit1
+	}
+	return intConst(svint.FromBit(bit)), true
 }

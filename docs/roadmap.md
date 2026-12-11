@@ -1555,6 +1555,10 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
       clauses). slang agrees with all 170; svparse2 differs on 42, baselined
       with reasons (type() comparison, enum member checks, const, nettypes,
       strengths, string and enum method arguments).
+- [x] `bugfix/type-reference-comparison`: `type(a) == type(b)` (and `!=`,
+      `===`, `!==`) is a constant that is 1 when the types match (LRM 6.23);
+      a vector ranged `[w-1:0]` matches the atom of that width (6.22.1 e);
+      `parameter type T = type(x)`. LRM suite baseline 42 to 32.
 - [ ] Chapters 1 to 4, 7 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
