@@ -623,9 +623,12 @@ requiring identical `svparse elab` output and diagnostics.
       - [x] The specialization key is appended with `strconv`, not formatted
         with `fmt` per value (same text): blackparrot `check` 0.56 s to
         0.52 s, 1,582 MB to 1,543 MB.
-      - Left: the Node and Env structs of each copy, and on cva6 the types
-        each node's fresh type cache builds again (`members`, `buildEnum`);
-        sharing caches between nodes of one key is the next step.
+      - Left: the Node and Env structs of each copy (blackparrot: 62 MB of
+        Node, 30 MB of Env), and the loop blocks' `Vars` maps, each a full
+        copy of the parent's plus its own values (about 62 MB); a layered
+        `Vars` would change `sema.Env`, which sigils reads. On cva6 type
+        resolution is 88 MB of 475 MB allocated before the parallel check,
+        most of it during the build.
       - Tried and dropped: sharing a loop block's map with the block it is
         copied from when their parents' values match. It broke the sharing and
         incremental equivalence tests and almost never applied.
@@ -700,6 +703,17 @@ requiring identical `svparse elab` output and diagnostics.
         to 20 ms slower on blackparrot and no faster on cva6: that pass
         evaluated in the nodes' own environments, whose parameter caches the
         build had filled, and the worker's copies start empty.
+      - Not taken: building the instance tree in parallel. slang 12.2 does
+        not either: its `-j` parallelises parsing, and its `AnalysisManager`
+        runs on a thread pool only over a frozen compilation, once per
+        canonical instance body, which is what svparse's specialization keys
+        and parallel checks already do. svparse parses on a pool too.
+      - [x] `perf/lean-node-checks`: the parallel assignment check makes its
+        per-node state only for the nodes it checks, not for every node, and
+        each worker keeps its copies of the environments for all its nodes,
+        so their type caches are filled once (as the shared ones were before
+        the check ran in parallel). Allocated: blackparrot 1639 MB to 1605
+        MB, cva6 537 MB to 496 MB; times unchanged, output identical.
 
 ## Diagnostics against slang
 

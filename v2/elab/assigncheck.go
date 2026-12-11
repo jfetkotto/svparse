@@ -51,8 +51,12 @@ type nodeCheck struct {
 // in rounds, and what was found is merged in walk order, the same as checking
 // them one after another.
 func (e *elaborator) checkNodes(d *Design, sp *specs) {
-	var all, seq []*nodeCheck // the unkeyed ones; every one, in walk order
-	byKey := map[string][]*nodeCheck{}
+	// The walk notes every node with a body, in order, and the nodes of each
+	// key; a nodeCheck is made only for one that is checked or replayed, most
+	// nodes sharing the findings of the first of their key.
+	var seq []*Node
+	var all []int // the unkeyed ones
+	byKey := map[string][]int{}
 	var keys []string
 	d.Walk(func(n *Node) bool {
 		if e.cancelled() {
@@ -61,29 +65,29 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 		if n.Scope == nil || n.Env == nil {
 			return true
 		}
-		nc := &nodeCheck{n: n, key: n.SpecializationKey()}
-		nc.specs.seen = map[string]bool{}
-		seq = append(seq, nc)
-		if nc.key == "" {
-			all = append(all, nc)
+		i := len(seq)
+		seq = append(seq, n)
+		key := n.SpecializationKey()
+		if key == "" {
+			all = append(all, i)
 			return true
 		}
-		if _, ok := byKey[nc.key]; !ok {
-			keys = append(keys, nc.key)
+		if _, ok := byKey[key]; !ok {
+			keys = append(keys, key)
 		}
-		byKey[nc.key] = append(byKey[nc.key], nc)
+		byKey[key] = append(byKey[key], i)
 		return true
 	})
-	// A key whose findings are kept from the last elaboration is replayed for
-	// its first node; the classes the node names are noted again.
-	run := map[*nodeCheck]bool{}
-	for _, nc := range all {
-		run[nc] = true
+	run := make([]*nodeCheck, len(seq))
+	made := func(i int, key string) *nodeCheck {
+		nc := &nodeCheck{n: seq[i], key: key}
+		run[i] = nc
+		return nc
 	}
 	// take is the node of a key to check next: none if the findings of the
-	// key are replayed for it instead.
+	// key are kept from the last elaboration and replayed for it instead; the
+	// classes the node names are noted again.
 	take := func(nc *nodeCheck) bool {
-		run[nc] = true
 		if !e.replay(passAssignments, nc.key) {
 			return true
 		}
@@ -98,11 +102,13 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 	next := map[string]int{}
 	for _, k := range keys {
 		next[k] = 1
-		if first := byKey[k][0]; take(first) {
+		if first := made(byKey[k][0], k); take(first) {
 			round = append(round, first)
 		}
 	}
-	round = append(round, all...)
+	for _, i := range all {
+		round = append(round, made(i, ""))
+	}
 	for len(round) > 0 && !e.cancelled() {
 		e.checkInParallel(round)
 		var more []*nodeCheck
@@ -112,15 +118,15 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 			}
 			if i := next[nc.key]; i < len(byKey[nc.key]) {
 				next[nc.key] = i + 1
-				if nn := byKey[nc.key][i]; take(nn) {
+				if nn := made(byKey[nc.key][i], nc.key); take(nn) {
 					more = append(more, nn)
 				}
 			}
 		}
 		round = more
 	}
-	for _, nc := range seq {
-		if !run[nc] {
+	for _, nc := range run {
+		if nc == nil {
 			continue
 		}
 		sp.merge(&nc.specs)
@@ -152,10 +158,11 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			// Copies of the environments the worker reaches: other workers
+			// read the same interface and instance nodes. They are kept for
+			// all its nodes, so what their caches resolve is resolved once.
+			iso := newIsolation(e)
 			for nc := range work {
-				// Copies of the environments it reaches: other workers
-				// read the same interface and instance nodes.
-				iso := newIsolation(e)
 				c := &assignChecker{e: e, inst: e.model.NewInstance(iso.nodeEnv(nc.n)), specs: &nc.specs, node: nc.n, out: &nc.diags}
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
