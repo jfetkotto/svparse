@@ -373,7 +373,9 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 			break
 		}
 		e.refPorts(def)
-		d.Tops = append(d.Tops, e.instance(def, def.Name, nil, nil, nil, nil, nil, nil))
+		top := e.instance(def, def.Name, nil, nil, nil, nil, nil, nil)
+		e.topInterfacePorts(top)
+		d.Tops = append(d.Tops, top)
 	}
 	e.commitTakeovers()
 	e.applyBinds(d)

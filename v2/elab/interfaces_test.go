@@ -311,3 +311,30 @@ endmodule`
 		t.Errorf("no such modport: %v", ds)
 	}
 }
+
+// An interface port cannot be left unconnected (LRM 23.3.3.4), and nothing
+// connects a top's: one error at the top names its interface ports, and what
+// is connected to them below is not reported again.
+func TestTopInterfacePorts(t *testing.T) {
+	const lib = "interface bus; logic x; modport m(output x); endinterface\n" +
+		"module leaf(bus.m b); endmodule\nmodule row(bus.m r [1:0]); endmodule\n"
+	cases := []struct{ name, src, want, msg string }{
+		{"one port passed down", "module top(bus.m a, input logic c); leaf u(.b(a)); endmodule", diag.CodeInterfacePortMismatch,
+			`top-level module "top" has the interface port "a", which nothing connects (LRM 23.3.3.4)`},
+		{"array port passed down", "module top(bus.m a [1:0]); row u(.r(a)); leaf v(.b(a[0])); endmodule", diag.CodeInterfacePortMismatch,
+			`has the interface port "a"`},
+		{"several, unused", "module top(bus a, input logic c, bus.m z); endmodule", diag.CodeInterfacePortMismatch,
+			`top-level module "top" has the interface ports "a", "z", which nothing connects`},
+		{"none", "module top(input logic c); bus i(); leaf u(.b(i)); endmodule", "", ""},
+	}
+	for _, c := range cases {
+		_, ds := elaborate(t, lib+c.src, Options{Tops: []string{"top"}})
+		if got := codesOf(ds); got != c.want {
+			t.Errorf("%s: got [%s], want [%s]\n%v", c.name, got, c.want, ds)
+			continue
+		}
+		if c.msg != "" && (!strings.Contains(ds[0].Message, c.msg) || ds[0].Range.Line != 3) {
+			t.Errorf("%s: %v, want it on line 4 and to contain %q", c.name, ds[0], c.msg)
+		}
+	}
+}

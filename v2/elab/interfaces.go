@@ -62,15 +62,66 @@ func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
 
 // failedInterfacePort reports whether name is an interface port, visible from
 // parent, whose own connection was rejected (and already reported).
-func failedInterfacePort(parent *Node, name string) bool {
+func (e *elaborator) failedInterfacePort(parent *Node, name string) bool {
 	for _, n := range interfaceScopes(parent) {
 		for _, b := range n.Ports {
 			if b.Name == name {
 				return b.Failed
 			}
 		}
+		if n.Parent == nil && e.interfacePortOf(n, name) != nil {
+			return true // a top's, which nothing connects (see topInterfacePorts)
+		}
 	}
 	return false
+}
+
+// interfacePortOf is the port called name of n if it is an interface port or
+// an array of them, or nil.
+func (e *elaborator) interfacePortOf(n *Node, name string) *ast.Port {
+	if n.Scope == nil || n.Env == nil {
+		return nil
+	}
+	sym, ok := n.Scope.Own(name)
+	if !ok || sym.Kind != sema.SymPort {
+		return nil
+	}
+	p, ok := sym.Decl.(*ast.Port)
+	if !ok {
+		return nil
+	}
+	t, _ := e.model.NewInstance(n.Env).TypeOf(sym) // its own problems are reported where it is declared
+	if _, ok := sema.Resolve(t).(*sema.VirtualInterface); ok || interfaceArrayType(t) != nil {
+		return p
+	}
+	return nil
+}
+
+// topInterfacePorts reports the interface ports of top, a top-level
+// instance: an interface port cannot be left unconnected (LRM 23.3.3.4), and
+// nothing connects a top's. One error names them all, at the first, as slang
+// has it, so a library of wrappers nothing instantiates is not reported port by
+// port; none is reported again where it is passed down (failedInterfacePort).
+func (e *elaborator) topInterfacePorts(top *Node) {
+	if top == nil || top.Scope == nil {
+		return
+	}
+	var first *ast.Port
+	var names []string
+	for _, sym := range portSymbols(top.Scope) {
+		if p := e.interfacePortOf(top, sym.Name); p != nil {
+			if first == nil {
+				first = p
+			}
+			names = append(names, strconv.Quote(p.Name))
+		}
+	}
+	switch {
+	case len(names) == 1:
+		e.errorf(diag.CodeInterfacePortMismatch, first.Pos(), "top-level %s %q has the interface port %s, which nothing connects (LRM 23.3.3.4)", top.Def.Kind, top.Def.Name, names[0])
+	case len(names) > 1:
+		e.errorf(diag.CodeInterfacePortMismatch, first.Pos(), "top-level %s %q has the interface ports %s, which nothing connects (LRM 23.3.3.4)", top.Def.Kind, top.Def.Name, strings.Join(names, ", "))
+	}
 }
 
 // ifaceArray is an array of interface instances that a connection can name:
@@ -275,7 +326,7 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		ifc = src.elem(indexedName(base, ext))
 	}
 	if ifc == nil {
-		if failedInterfacePort(parent, base) {
+		if e.failedInterfacePort(parent, base) {
 			b.Failed = true // reported where that port was connected
 			return
 		}
@@ -383,7 +434,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	src := findInterfaceArray(parent, base)
 	if src == nil {
 		switch {
-		case failedInterfacePort(parent, base):
+		case e.failedInterfacePort(parent, base):
 			b.Failed = true // reported where that port was connected
 		case e.siblingInterface(parent, indexedName(base, at)) != nil:
 			fail("port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))

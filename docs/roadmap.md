@@ -1360,6 +1360,17 @@ clean in both tools. False errors:
       connected (LRM 7.4.6, 23.3.3.5); both were accepted alone. The
       modport is checked as for a whole array. tnoc 3 errors to 1, the
       qualifier order above, which slang reports too.
+- [x] `bugfix/top-interface-ports`: a top's interface port was reported
+      only where it was passed to an instance, once per use, as "not an
+      interface instance" (cva5 7). An interface port cannot be left
+      unconnected (LRM 23.3.3.4), and nothing connects a top's: one error
+      at the top now names them all, as slang has it, and the uses below
+      are quiet. Tops nothing instantiates are reported too, as slang does
+      them: axi 7 more (its `*_intf` wrappers), rsd 4. cva5 27 errors to 21.
+      Of cva5's others, `dcache_inv.sv`'s use before declaration (LRM 6.5)
+      is real, slang not elaborating that file; the `not-constant` index at
+      `cva5.sv:624` and `cva5_config.sv:165` (slang: index out of bounds)
+      still needs looking at.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
