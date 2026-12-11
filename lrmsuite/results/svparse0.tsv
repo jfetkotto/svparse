@@ -1,0 +1,72 @@
+tests/ch5/5.10-structure-literal-mixed.sv	false-accept	
+tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
+tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	
+tests/ch5/5.10-structure-literals.sv	false-reject	5.10-structure-literals.sv:11:28: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.11-array-literal-wrong-count.sv	false-accept	
+tests/ch5/5.11-array-literals.sv	false-reject	5.11-array-literals.sv:10:17: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.12-attribute-empty.sv	false-accept	
+tests/ch5/5.12-attribute-expression-value.sv	ok	
+tests/ch5/5.12-attribute-keyword-name.sv	false-accept	
+tests/ch5/5.12-attribute-missing-value.sv	false-accept	
+tests/ch5/5.12-attribute-nested.sv	ok	5.12-attribute-nested.sv:5:2: error: unexpected token "(*", skipping to the next declaration
+tests/ch5/5.12-attribute-star-paren-ambiguity.sv	ok	
+tests/ch5/5.12-attribute-unterminated.sv	ok	5.12-attribute-unterminated.sv:4:2: error: unexpected token "(*", skipping to the next declaration
+tests/ch5/5.12-attributes.sv	false-reject	5.12-attributes.sv:7:2: error: expected an identifier, found "(*"
+tests/ch5/5.13-built-in-methods.sv	ok	
+tests/ch5/5.2-lexical-tokens-all-kinds.sv	ok	
+tests/ch5/5.2-token-joined-by-mistake.sv	false-accept	
+tests/ch5/5.2-token-separation.sv	ok	
+tests/ch5/5.3-white-space.sv	ok	
+tests/ch5/5.4-block-comments-do-not-nest.sv	ok	5.4-block-comments-do-not-nest.sv:5:31: error: unexpected token "*", skipping to the next declaration
+tests/ch5/5.4-comments-line-and-block.sv	ok	
+tests/ch5/5.4-unterminated-block-comment.sv	ok	5.4-unterminated-block-comment.sv:5:2: error: unterminated block comment
+tests/ch5/5.5-not-an-operator.sv	false-accept	
+tests/ch5/5.5-operators.sv	ok	
+tests/ch5/5.6-case-sensitive-undeclared.sv	false-accept	
+tests/ch5/5.6-case-sensitive.sv	false-reject	5.6-case-sensitive.sv:5:40: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.6-identifier-starts-with-digit.sv	ok	5.6-identifier-starts-with-digit.sv:4:7: error: expected an identifier, found "1"
+tests/ch5/5.6-identifier-starts-with-dollar.sv	ok	5.6-identifier-starts-with-dollar.sv:5:7: error: expected an identifier, found "$abc"
+tests/ch5/5.6-simple-identifiers.sv	ok	
+tests/ch5/5.6.1-escaped-identifiers.sv	ok	
+tests/ch5/5.6.1-escaped-keyword.sv	ok	
+tests/ch5/5.6.1-escaped-needs-white-space.sv	ok	5.6.1-escaped-needs-white-space.sv:7:0: error: unterminated variable declaration, expected ';'
+tests/ch5/5.6.1-escaped-same-as-simple.sv	ok	
+tests/ch5/5.6.2-keyword-as-identifier-sv.sv	ok	5.6.2-keyword-as-identifier-sv.sv:5:6: error: unterminated variable declaration, expected ';'
+tests/ch5/5.6.2-keyword-as-identifier.sv	ok	5.6.2-keyword-as-identifier.sv:4:7: error: unterminated variable declaration, expected ';'
+tests/ch5/5.6.2-keywords-lower-case-only.sv	ok	
+tests/ch5/5.6.3-system-names.sv	ok	
+tests/ch5/5.6.4-compiler-directive-define.sv	false-reject	5.6.4-compiler-directive-define.sv:7:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.6.4-undefined-macro.sv	false-accept	
+tests/ch5/5.7-numbers-in-expressions.sv	false-reject	5.7-numbers-in-expressions.sv:6:16: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-binary-digit-out-of-range.sv	false-accept	
+tests/ch5/5.7.1-decimal-x-with-digits.sv	false-accept	
+tests/ch5/5.7.1-hex-digit-out-of-range.sv	false-accept	
+tests/ch5/5.7.1-integer-bases.sv	false-reject	5.7.1-integer-bases.sv:5:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-leading-underscore.sv	false-accept	
+tests/ch5/5.7.1-no-digits.sv	false-accept	
+tests/ch5/5.7.1-octal-digit-out-of-range.sv	false-accept	
+tests/ch5/5.7.1-sign-before-size.sv	false-reject	5.7.1-sign-before-size.sv:4:20: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-sign-between-base-and-number.sv	false-accept	
+tests/ch5/5.7.1-space-around-base.sv	false-reject	5.7.1-space-around-base.sv:5:22: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-truncate-and-extend.sv	false-reject	5.7.1-truncate-and-extend.sv:5:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-unbased-unsized.sv	false-reject	5.7.1-unbased-unsized.sv:5:19: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-unsized-and-signed.sv	false-reject	5.7.1-unsized-and-signed.sv:5:24: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-x-z-digits.sv	false-reject	5.7.1-x-z-digits.sv:5:27: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.1-zero-size.sv	false-accept	
+tests/ch5/5.7.2-no-digit-after-point-exponent.sv	false-accept	
+tests/ch5/5.7.2-no-digit-after-point.sv	false-accept	
+tests/ch5/5.7.2-no-digit-before-point-exponent.sv	false-accept	
+tests/ch5/5.7.2-no-digit-before-point.sv	false-accept	
+tests/ch5/5.7.2-real-literals.sv	false-reject	5.7.2-real-literals.sv:5:16: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.7.2-real-to-integer-rounds.sv	false-reject	5.7.2-real-to-integer-rounds.sv:5:14: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.8-time-literal-bad-unit.sv	false-accept	
+tests/ch5/5.8-time-literal-space-before-unit.sv	false-accept	
+tests/ch5/5.8-time-literal-uppercase-unit.sv	false-accept	
+tests/ch5/5.8-time-literals.sv	ok	
+tests/ch5/5.9-string-continued-line.sv	false-reject	5.9-string-continued-line.sv:6:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.9-string-literals.sv	false-reject	5.9-string-literals.sv:7:26: error: unexpected token "$error", skipping to the next declaration
+tests/ch5/5.9-string-no-nesting-of-quotes.sv	ok	5.9-string-no-nesting-of-quotes.sv:4:21: error: unterminated string literal
+tests/ch5/5.9-string-unterminated.sv	ok	5.9-string-unterminated.sv:5:13: error: unterminated string literal
+tests/ch5/5.9-triple-quoted-string.sv	false-reject	5.9-triple-quoted-string.sv:4:26: error: unterminated string literal
+tests/ch5/5.9.1-format-specifier-in-string.sv	ok	
+tests/ch5/5.9.1-special-characters.sv	false-reject	5.9.1-special-characters.sv:3:21: error: unexpected token "$error", skipping to the next declaration

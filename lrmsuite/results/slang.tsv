@@ -1,0 +1,72 @@
+tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
+tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
+tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key
+tests/ch5/5.10-structure-literals.sv	ok	
+tests/ch5/5.11-array-literal-wrong-count.sv	ok	5.11-array-literal-wrong-count.sv:5:15: error: assignment pattern for 'int$[3]' requires 3 elements but 2 were provided
+tests/ch5/5.11-array-literals.sv	ok	
+tests/ch5/5.12-attribute-empty.sv	ok	5.12-attribute-empty.sv:5:6: error: expected attribute
+tests/ch5/5.12-attribute-expression-value.sv	ok	
+tests/ch5/5.12-attribute-keyword-name.sv	ok	5.12-attribute-keyword-name.sv:6:6: error: expected attribute
+tests/ch5/5.12-attribute-missing-value.sv	ok	5.12-attribute-missing-value.sv:5:10: error: expected expression
+tests/ch5/5.12-attribute-nested.sv	ok	5.12-attribute-nested.sv:6:11: error: expected expression
+tests/ch5/5.12-attribute-star-paren-ambiguity.sv	ok	
+tests/ch5/5.12-attribute-unterminated.sv	ok	5.12-attribute-unterminated.sv:5:10: error: expected ','
+tests/ch5/5.12-attributes.sv	ok	
+tests/ch5/5.13-built-in-methods.sv	ok	
+tests/ch5/5.2-lexical-tokens-all-kinds.sv	ok	
+tests/ch5/5.2-token-joined-by-mistake.sv	ok	5.2-token-joined-by-mistake.sv:7:22: error: expected expression
+tests/ch5/5.2-token-separation.sv	ok	
+tests/ch5/5.3-white-space.sv	ok	
+tests/ch5/5.4-block-comments-do-not-nest.sv	ok	5.4-block-comments-do-not-nest.sv:6:32: error: expected member
+tests/ch5/5.4-comments-line-and-block.sv	ok	
+tests/ch5/5.4-unterminated-block-comment.sv	ok	5.4-unterminated-block-comment.sv:8:1: error: block comment unclosed at end of file
+tests/ch5/5.5-not-an-operator.sv	ok	5.5-not-an-operator.sv:7:18: error: expected expression
+tests/ch5/5.5-operators.sv	ok	
+tests/ch5/5.6-case-sensitive-undeclared.sv	ok	5.6-case-sensitive-undeclared.sv:6:11: error: use of undeclared identifier 'ABC'
+tests/ch5/5.6-case-sensitive.sv	ok	
+tests/ch5/5.6-identifier-starts-with-digit.sv	ok	5.6-identifier-starts-with-digit.sv:5:8: error: expected a declaration name
+tests/ch5/5.6-identifier-starts-with-dollar.sv	ok	5.6-identifier-starts-with-dollar.sv:6:8: error: expected a declaration name
+tests/ch5/5.6-simple-identifiers.sv	ok	
+tests/ch5/5.6.1-escaped-identifiers.sv	ok	
+tests/ch5/5.6.1-escaped-keyword.sv	ok	
+tests/ch5/5.6.1-escaped-needs-white-space.sv	ok	5.6.1-escaped-needs-white-space.sv:7:11: error: expected ';'
+tests/ch5/5.6.1-escaped-same-as-simple.sv	ok	
+tests/ch5/5.6.2-keyword-as-identifier-sv.sv	ok	5.6.2-keyword-as-identifier-sv.sv:6:7: error: expected a declaration name
+tests/ch5/5.6.2-keyword-as-identifier.sv	ok	5.6.2-keyword-as-identifier.sv:5:8: error: expected a declaration name
+tests/ch5/5.6.2-keywords-lower-case-only.sv	ok	
+tests/ch5/5.6.3-system-names.sv	ok	
+tests/ch5/5.6.4-compiler-directive-define.sv	ok	
+tests/ch5/5.6.4-undefined-macro.sv	ok	5.6.4-undefined-macro.sv:5:10: error: unknown macro or compiler directive '`NO_SUCH_MACRO'
+tests/ch5/5.7-numbers-in-expressions.sv	ok	
+tests/ch5/5.7.1-binary-digit-out-of-range.sv	ok	5.7.1-binary-digit-out-of-range.sv:5:24: error: expected binary digit
+tests/ch5/5.7.1-decimal-x-with-digits.sv	false-accept	
+tests/ch5/5.7.1-hex-digit-out-of-range.sv	ok	5.7.1-hex-digit-out-of-range.sv:5:23: error: expected hexadecimal digit
+tests/ch5/5.7.1-integer-bases.sv	ok	
+tests/ch5/5.7.1-leading-underscore.sv	ok	5.7.1-leading-underscore.sv:6:22: error: numeric literals must not start with a leading underscore [-Wliteral-leading-underscore]
+tests/ch5/5.7.1-no-digits.sv	ok	5.7.1-no-digits.sv:5:22: error: expected vector literal digits
+tests/ch5/5.7.1-octal-digit-out-of-range.sv	ok	5.7.1-octal-digit-out-of-range.sv:5:23: error: expected octal digit
+tests/ch5/5.7.1-sign-before-size.sv	ok	
+tests/ch5/5.7.1-sign-between-base-and-number.sv	ok	5.7.1-sign-between-base-and-number.sv:6:23: error: expected vector literal digits
+tests/ch5/5.7.1-space-around-base.sv	ok	
+tests/ch5/5.7.1-truncate-and-extend.sv	ok	if (4'hFF != 4'hF) $error("truncate");
+tests/ch5/5.7.1-unbased-unsized.sv	ok	
+tests/ch5/5.7.1-unsized-and-signed.sv	ok	
+tests/ch5/5.7.1-x-z-digits.sv	ok	
+tests/ch5/5.7.1-zero-size.sv	ok	5.7.1-zero-size.sv:6:13: error: size of vector literal cannot be zero
+tests/ch5/5.7.2-no-digit-after-point-exponent.sv	ok	5.7.2-no-digit-after-point-exponent.sv:5:14: error: expected fractional digits after decimal
+tests/ch5/5.7.2-no-digit-after-point.sv	ok	5.7.2-no-digit-after-point.sv:5:14: error: expected fractional digits after decimal
+tests/ch5/5.7.2-no-digit-before-point-exponent.sv	ok	5.7.2-no-digit-before-point-exponent.sv:5:11: error: expected identifier
+tests/ch5/5.7.2-no-digit-before-point.sv	ok	5.7.2-no-digit-before-point.sv:6:11: error: expected identifier
+tests/ch5/5.7.2-real-literals.sv	ok	
+tests/ch5/5.7.2-real-to-integer-rounds.sv	ok	
+tests/ch5/5.8-time-literal-bad-unit.sv	ok	5.8-time-literal-bad-unit.sv:6:13: error: use of undeclared identifier 'hr'
+tests/ch5/5.8-time-literal-space-before-unit.sv	ok	5.8-time-literal-space-before-unit.sv:7:15: error: use of undeclared identifier 'ps'
+tests/ch5/5.8-time-literal-uppercase-unit.sv	ok	5.8-time-literal-uppercase-unit.sv:7:13: error: use of undeclared identifier 'NS'
+tests/ch5/5.8-time-literals.sv	ok	
+tests/ch5/5.9-string-continued-line.sv	ok	
+tests/ch5/5.9-string-literals.sv	ok	
+tests/ch5/5.9-string-no-nesting-of-quotes.sv	ok	5.9-string-no-nesting-of-quotes.sv:5:19: error: expected ';'
+tests/ch5/5.9-string-unterminated.sv	ok	5.9-string-unterminated.sv:6:18: error: missing closing quote
+tests/ch5/5.9-triple-quoted-string.sv	ok	
+tests/ch5/5.9.1-format-specifier-in-string.sv	ok	
+tests/ch5/5.9.1-special-characters.sv	ok	

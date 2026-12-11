@@ -1,0 +1,72 @@
+tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
+tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
+tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member
+tests/ch5/5.10-structure-literals.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.11-array-literal-wrong-count.sv	ok	%Error: 5.11-array-literal-wrong-count.sv:5:15: Assignment pattern missed initializing elements: 2
+tests/ch5/5.11-array-literals.sv	false-reject	%Error: 5.11-array-literals.sv:15:7: Expecting expression to be constant, but variable isn't const: 'E'
+tests/ch5/5.12-attribute-empty.sv	ok	%Error: 5.12-attribute-empty.sv:5:3: syntax error, unexpected '('
+tests/ch5/5.12-attribute-expression-value.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.12-attribute-keyword-name.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.12-attribute-missing-value.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.12-attribute-nested.sv	ok	%Error: 5.12-attribute-nested.sv:6:18: syntax error, unexpected '*'
+tests/ch5/5.12-attribute-star-paren-ambiguity.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.12-attribute-unterminated.sv	ok	%Error: 5.12-attribute-unterminated.sv:5:3: EOF in (*
+tests/ch5/5.12-attributes.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.13-built-in-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.2-lexical-tokens-all-kinds.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.2-token-joined-by-mistake.sv	ok	%Error: 5.2-token-joined-by-mistake.sv:7:22: syntax error, unexpected ';', expecting IDENTIFIER-for-type
+tests/ch5/5.2-token-separation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.3-white-space.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.4-block-comments-do-not-nest.sv	ok	%Error: 5.4-block-comments-do-not-nest.sv:6:13: syntax error, unexpected '*'
+tests/ch5/5.4-comments-line-and-block.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.4-unterminated-block-comment.sv	ok	%Error: 5.4-unterminated-block-comment.sv:9:3: EOF in '/* ... */' block comment
+tests/ch5/5.5-not-an-operator.sv	ok	%Error: 5.5-not-an-operator.sv:7:18: syntax error, unexpected '>', expecting IDENTIFIER-for-type
+tests/ch5/5.5-operators.sv	false-reject	%Error-UNSUPPORTED: 5.5-operators.sv:10:61: Unsupported: RHS of ==? or !=? is fourstate but not a constant
+tests/ch5/5.6-case-sensitive-undeclared.sv	ok	%Error: 5.6-case-sensitive-undeclared.sv:6:11: Can't find definition of variable: 'ABC'
+tests/ch5/5.6-case-sensitive.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6-identifier-starts-with-digit.sv	ok	%Error: 5.6-identifier-starts-with-digit.sv:5:8: syntax error, unexpected INTEGER NUMBER
+tests/ch5/5.6-identifier-starts-with-dollar.sv	ok	%Error: 5.6-identifier-starts-with-dollar.sv:6:8: syntax error, unexpected ${pli-system}
+tests/ch5/5.6-simple-identifiers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.1-escaped-identifiers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.1-escaped-keyword.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.1-escaped-needs-white-space.sv	ok	%Error: 5.6.1-escaped-needs-white-space.sv:8:1: syntax error, unexpected endmodule, expecting ',' or ';'
+tests/ch5/5.6.1-escaped-same-as-simple.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.2-keyword-as-identifier-sv.sv	ok	%Error: 5.6.2-keyword-as-identifier-sv.sv:6:7: syntax error, unexpected logic
+tests/ch5/5.6.2-keyword-as-identifier.sv	ok	%Error: 5.6.2-keyword-as-identifier.sv:5:8: syntax error, unexpected module
+tests/ch5/5.6.2-keywords-lower-case-only.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.3-system-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.4-compiler-directive-define.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.6.4-undefined-macro.sv	ok	%Error: 5.6.4-undefined-macro.sv:5:10: Define or directive not defined: '`NO_SUCH_MACRO'
+tests/ch5/5.7-numbers-in-expressions.sv	ok	%Warning-WIDTHEXPAND: 5.7-numbers-in-expressions.sv:6:27: Operator ADD expects 32 bits on the LHS, but LHS's CONST '8'h3' generates 8 bits.
+tests/ch5/5.7.1-binary-digit-out-of-range.sv	ok	%Error: 5.7.1-binary-digit-out-of-range.sv:5:19: Illegal character in binary constant: 2
+tests/ch5/5.7.1-decimal-x-with-digits.sv	ok	%Error: 5.7.1-decimal-x-with-digits.sv:7:19: Mixing X/Z/? with digits not legal in decimal constant: 1x
+tests/ch5/5.7.1-hex-digit-out-of-range.sv	ok	%Error: 5.7.1-hex-digit-out-of-range.sv:5:23: syntax error, unexpected IDENTIFIER, expecting ',' or ';'
+tests/ch5/5.7.1-integer-bases.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-leading-underscore.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-no-digits.sv	ok	%Error: 5.7.1-no-digits.sv:5:19: Number is missing value digits: 4'b
+tests/ch5/5.7.1-octal-digit-out-of-range.sv	ok	%Error: 5.7.1-octal-digit-out-of-range.sv:5:19: Illegal character in octal constant
+tests/ch5/5.7.1-sign-before-size.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-sign-between-base-and-number.sv	ok	%Error: 5.7.1-sign-between-base-and-number.sv:6:19: Number is missing value digits: 8'h
+tests/ch5/5.7.1-space-around-base.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-truncate-and-extend.sv	false-reject	%Error: 5.7.1-truncate-and-extend.sv:6:7: Too many digits for 4 bit number: '4'hFF'
+tests/ch5/5.7.1-unbased-unsized.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-unsized-and-signed.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-x-z-digits.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.1-zero-size.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.2-no-digit-after-point-exponent.sv	ok	%Error: 5.7.2-no-digit-after-point-exponent.sv:5:12: Syntax error: Not expecting CONST under a DOT in dotted expression
+tests/ch5/5.7.2-no-digit-after-point.sv	ok	%Error: 5.7.2-no-digit-after-point.sv:5:14: syntax error, unexpected ';'
+tests/ch5/5.7.2-no-digit-before-point-exponent.sv	ok	%Error: 5.7.2-no-digit-before-point-exponent.sv:5:12: syntax error, unexpected '.', expecting IDENTIFIER-for-type
+tests/ch5/5.7.2-no-digit-before-point.sv	ok	%Error: 5.7.2-no-digit-before-point.sv:6:12: syntax error, unexpected '.', expecting IDENTIFIER-for-type
+tests/ch5/5.7.2-real-literals.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.7.2-real-to-integer-rounds.sv	ok	%Warning-REALCVT: 5.7.2-real-to-integer-rounds.sv:5:22: Implicit conversion of real to integer
+tests/ch5/5.8-time-literal-bad-unit.sv	ok	%Error: 5.8-time-literal-bad-unit.sv:6:13: Can't find definition of task/function: 'hr'
+tests/ch5/5.8-time-literal-space-before-unit.sv	ok	%Error: 5.8-time-literal-space-before-unit.sv:7:15: Can't find definition of task/function: 'ps'
+tests/ch5/5.8-time-literal-uppercase-unit.sv	ok	%Error: 5.8-time-literal-uppercase-unit.sv:7:13: Can't find definition of task/function: 'NS'
+tests/ch5/5.8-time-literals.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.9-string-continued-line.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.9-string-literals.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.9-string-no-nesting-of-quotes.sv	ok	%Error: 5.9-string-no-nesting-of-quotes.sv:6:22: Unterminated string
+tests/ch5/5.9-string-unterminated.sv	ok	%Error: 5.9-string-unterminated.sv:7:14: Unterminated string
+tests/ch5/5.9-triple-quoted-string.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.9.1-format-specifier-in-string.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch5/5.9.1-special-characters.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
