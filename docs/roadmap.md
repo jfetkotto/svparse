@@ -746,12 +746,19 @@ requiring identical `svparse elab` output and diagnostics.
         lexer's rune copy and token buffer are 36 MB of it, each file lexed
         once). No collector setting beats GOGC=200 (400, and off up to a
         1 GiB limit, were tried).
-      - Next, in order: the build (55 ms, one goroutine; type resolution
-        and constant evaluation of each specialization's parameters and
-        types), then `CheckNames` on a pool of files once elaboration is
-        shorter than it. A file's checker needs the compilation-unit
-        declarations of the files before it seeded into `declared`
-        (`checkOrder`), including those from headers they include.
+      - [x] `perf/cva6-build`: a typedef of a package or of the compilation
+        unit is resolved in the model's shared cache, not again in each
+        instance's private one (nothing an environment gives can reach it).
+        Every generate condition naming `CVA6Cfg` used to rebuild
+        `cva6_cfg_t`. Struct, union and enum types are now also keyed by
+        compilation unit as well as position: a header included by two
+        separately compiled files declares two types (LRM 3.12.1, 6.22),
+        which the shared cache had merged. cva6 elaboration 88 ms to 62 ms;
+        output identical on 13 designs. `CheckNames` (80 ms) is now the
+        longest stage, so the wall time is unchanged until it is shorter.
+      - Next: `CheckNames` on a pool of files. A file's checker needs the
+        compilation-unit declarations of the files before it seeded into
+        `declared` (`checkOrder`), including those from headers they include.
 
 ## Diagnostics against slang
 

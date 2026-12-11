@@ -15,6 +15,10 @@ import (
 type posKey struct {
 	kind string
 	pos  ast.Position
+	// unit is the compilation unit the declaration is read in: a header
+	// included by two separately compiled files declares its types once in
+	// each, and they are different types (LRM 3.12.1, 6.22) at one position.
+	unit *Scope
 }
 
 // typeCache is the part of the Model that remembers resolved types, so a
@@ -424,6 +428,18 @@ func splitQual(q string) []string {
 
 // typedefType resolves a typedef once and wraps the result in an Alias.
 func (b *binder) typedefType(sym *Symbol) Type {
+	// A typedef of a package or of the compilation unit names nothing an
+	// instance's environment gives a value: its parameters cannot be
+	// overridden (LRM 26.2), and genvars, type parameters and hierarchical
+	// names are not visible there. So it is one type, resolved once in the
+	// model's cache, not again in every instance's private one: cva6 asks
+	// for its configuration struct in each generate block's condition.
+	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) {
+		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
+		t := sub.typedefType(sym)
+		b.set.AddAll(sub.set.Sorted())
+		return t
+	}
 	tc := b.cache()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
@@ -461,6 +477,16 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	return alias
 }
 
+// unitOf is the compilation-unit scope around s, or nil.
+func unitOf(s *Scope) *Scope {
+	for ; s != nil; s = s.Parent {
+		if s.Kind == ScopeUnit {
+			return s
+		}
+	}
+	return nil
+}
+
 // resolveInline resolves an anonymous struct, union or enum written in place.
 func (b *binder) resolveInline(t *ast.Type) Type {
 	if t.Inline == nil {
@@ -473,7 +499,7 @@ func (b *binder) resolveInline(t *ast.Type) Type {
 // source position.
 func (b *binder) aggregate(d ast.Decl, name string) Type {
 	tc := b.cache()
-	key := posKey{fmt.Sprintf("%T", d), d.Pos()}
+	key := posKey{fmt.Sprintf("%T", d), d.Pos(), unitOf(b.scope)}
 	if name != "" {
 		key.kind += ":" + name
 	}
