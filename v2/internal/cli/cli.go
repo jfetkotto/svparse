@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"time"
 
@@ -132,11 +134,26 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if s.timings {
 		var total time.Duration
+		type ruleTime struct {
+			name string
+			took time.Duration
+		}
+		var rules []ruleTime
+		ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+		opts.RuleTime = func(rule string, took time.Duration) { rules = append(rules, ruleTime{rule, took}) }
 		opts.Stage = func(name string, took time.Duration) {
 			total += took
-			fmt.Fprintf(stderr, "%-11s %9.1f ms\n", name, float64(took.Microseconds())/1000)
+			fmt.Fprintf(stderr, "%-11s %9.1f ms\n", name, ms(took))
+			if name != "lint" {
+				return
+			}
+			// The rules' share of the lint stage, slowest first.
+			slices.SortStableFunc(rules, func(a, b ruleTime) int { return cmp.Compare(b.took, a.took) })
+			for _, r := range rules {
+				fmt.Fprintf(stderr, "  %-30s %9.1f ms\n", r.name, ms(r.took))
+			}
 		}
-		defer func() { fmt.Fprintf(stderr, "%-11s %9.1f ms\n", "total", float64(total.Microseconds())/1000) }()
+		defer func() { fmt.Fprintf(stderr, "%-11s %9.1f ms\n", "total", ms(total)) }()
 	}
 	stop, err := startProfiles(s.cpuProfile, s.memProfile)
 	if err != nil {

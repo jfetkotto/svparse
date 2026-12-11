@@ -767,6 +767,25 @@ requiring identical `svparse elab` output and diagnostics.
         0.06 s), not how it is spread: `CheckNames` 80 ms, `CheckStatements`
         50 ms and elaboration 62 ms each bind much of the same code.
 
+- [ ] `perf/lint-bind-once`: bind each specialization's body once for all the
+      lint rules, as slang binds each expression once and lets its analyses
+      visit the bound tree (`ContinuousAssignSymbol::getAssignment` keeps its
+      expression; `AnalysisManager` hands each analysed procedure to every
+      listener). `lint` is 0.32 s on cva6 against slang `-Weverything`'s
+      0.06 s, and 0.93 s on blackparrot; the lint stage alone is 216 ms and
+      518 ms. Every memo lives only as long as one lint run, so sigils keeps
+      no more memory between edits and its hover never waits on one.
+      - [x] `feature/lint-rule-timings`: `lint -timings` prints each rule's
+        time under the lint stage, slowest first (`lint.Input.RuleTime`). A
+        fact several rules share counts in the first rule's time. cva6:
+        `implicit-conv` 43 ms (the conversions of both conversion rules),
+        `width-extension` 30 ms (both width rules), the four operand rules
+        (`sign-mixing`, `arith-op-mismatch`, `sign-compare`,
+        `bitwise-op-mismatch`) 51 ms, `latch-inferred` 14 ms,
+        `overlapping-drivers` 10 ms. blackparrot: conversions 93 ms, widths
+        59 ms, operand rules 176 ms. Each binds every specialization's body
+        with fresh Instances.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults

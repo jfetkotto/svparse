@@ -304,8 +304,8 @@ func TestKeepUnresolved(t *testing.T) {
 }
 
 // TestProfilingFlags checks the profiling aids: --timings prints a line for
-// each stage and the total on stderr without changing stdout or the status,
-// and the profile flags write their files.
+// each stage, each lint rule and the total on stderr without changing stdout
+// or the status, and the profile flags write their files.
 func TestProfilingFlags(t *testing.T) {
 	dir := t.TempDir()
 	f := write(t, dir, "a.sv", cleanSrc)
@@ -315,7 +315,7 @@ func TestProfilingFlags(t *testing.T) {
 	if code != plainCode || out != plainOut {
 		t.Errorf("profiling flags changed the result: status %d against %d, stdout %q against %q", code, plainCode, out, plainOut)
 	}
-	for _, stage := range []string{"parse", "compile", "statements", "names", "elaborate", "lint", "total"} {
+	for _, stage := range []string{"parse", "compile", "statements", "names", "elaborate", "lint", "total", "  unused-signal", "  latch-inferred"} {
 		if !strings.Contains(errOut, stage) {
 			t.Errorf("--timings output has no %q line:\n%s", stage, errOut)
 		}

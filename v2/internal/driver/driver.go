@@ -54,6 +54,9 @@ type Options struct {
 	// Statements, names and elaborate run at the same time, so each reports
 	// its own time and they overlap. Stage is called from Analyze's goroutine.
 	Stage func(name string, took time.Duration)
+	// RuleTime, if set, is called with each lint rule's own time, within the
+	// lint stage (see lint.Input.RuleTime).
+	RuleTime func(rule string, took time.Duration)
 }
 
 // Result is everything one analysis produced.
@@ -164,7 +167,7 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	}
 	lastStage = time.Now()
 	if opts.Lint {
-		set.AddAll(lint.Run(ctx, lint.Input{Comp: res.Comp, Design: res.Design, Comments: res.Comments}, opts.LintConfig))
+		set.AddAll(lint.Run(ctx, lint.Input{Comp: res.Comp, Design: res.Design, Comments: res.Comments, RuleTime: opts.RuleTime}, opts.LintConfig))
 		stage("lint")
 	}
 	res.Diagnostics = set.Sorted()
