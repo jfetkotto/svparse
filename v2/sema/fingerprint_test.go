@@ -60,3 +60,52 @@ func TestFingerprintConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// Each type is written with a tag, fixed-width numbers and length-prefixed
+// strings, so types that differ only where a plain concatenation would run
+// their parts together still differ, and equal shapes agree.
+func TestFingerprintTellsShapesApart(t *testing.T) {
+	logic := func(l, r int) *Integral {
+		return &Integral{Base: BaseLogic, HasRange: true, Range: Range{Left: l, Right: r}}
+	}
+	members := func(names ...string) *Struct {
+		s := &Struct{Packed: true}
+		for _, n := range names {
+			s.Members = append(s.Members, Member{Name: n, Type: logic(0, 0)})
+		}
+		return s
+	}
+	bit := &Integral{Base: BaseBit}
+	differ := [][2]Type{
+		{logic(7, 0), logic(0, 7)},
+		{logic(1, 23), logic(12, 3)},
+		{logic(0, 0), &Integral{Base: BaseLogic}},
+		{logic(0, 0), &Integral{Base: BaseLogic, Signed: true, HasRange: true}},
+		{members("ab", "c"), members("a", "bc")},
+		{members("a"), members("a", "")},
+		{&PackedArray{Elem: &PackedArray{Elem: bit, Range: Range{Left: 3}}, Range: Range{Left: 1}},
+			&PackedArray{Elem: &PackedArray{Elem: bit, Range: Range{Left: 1}}, Range: Range{Left: 3}}},
+		{&PackedArray{Elem: bit, Range: Range{Left: 3}}, &UnpackedArray{Elem: bit, Range: Range{Left: 3}}},
+		{&Queue{Elem: bit, Bound: -1}, &Queue{Elem: bit, Bound: 4}},
+		{&AssocArray{Elem: bit}, &AssocArray{Elem: bit, Index: bit}},
+		{&VirtualInterface{Interface: "ab", Modport: "c"}, &VirtualInterface{Interface: "a", Modport: "bc"}},
+		{&Real{Kind: 0}, &Real{Kind: 1}},
+		{&Struct{Packed: true}, &Union{Packed: true}},
+	}
+	for i, p := range differ {
+		if Fingerprint(p[0]) == Fingerprint(p[1]) {
+			t.Errorf("%d: %s and %s are alike", i, p[0], p[1])
+		}
+	}
+	alike := [][2]Type{
+		{logic(7, 0), logic(7, 0)},
+		{members("ab", "c"), members("ab", "c")},
+		{&AssocArray{Elem: bit, Index: logic(3, 0)}, &AssocArray{Elem: bit, Index: logic(3, 0)}},
+		{&VirtualInterface{Interface: "i", Modport: "m"}, &VirtualInterface{Interface: "i", Modport: "m"}},
+	}
+	for i, p := range alike {
+		if Fingerprint(p[0]) != Fingerprint(p[1]) {
+			t.Errorf("%d: two %s differ", i, p[0])
+		}
+	}
+}
