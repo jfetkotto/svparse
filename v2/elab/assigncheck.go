@@ -307,6 +307,21 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				_, ds := c.inst.Bind(s, x.Cond)
 				c.operands(ds)
 			}
+			if taken, known := c.constantCondition(s, x); known {
+				// The branch a constant condition does not take is never
+				// evaluated, so what only evaluation shows wrong in it (a
+				// part-select that runs the other way, an assignment that
+				// does not fit) is not reported, as slang does not either.
+				c.walk(s, x.Cond)
+				if taken {
+					if x.Then != nil {
+						c.walk(s, x.Then)
+					}
+				} else if x.Else != nil {
+					c.walk(s, x.Else)
+				}
+				return false
+			}
 		case *ast.Parameter:
 			// A default converts to the parameter's declared type (LRM 6.20.2).
 			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
@@ -532,6 +547,24 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 	if lok && rok && l != r && of.Left != of.Right && (l > r) != (of.Left > of.Right) {
 		c.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
 	}
+}
+
+// constantCondition reports which way an if with a constant condition goes:
+// taken is whether its then branch is the one run, known whether the condition
+// is constant at all, with the parameters of this instance.
+func (c *assignChecker) constantCondition(s *sema.Scope, x *ast.If) (taken, known bool) {
+	if x.Cond == nil || x.Pattern != nil {
+		return false, false
+	}
+	v, ds := c.inst.Eval(s, x.Cond)
+	if len(ds) != 0 || v.Kind != sema.ConstInt || !v.Int.IsKnown() {
+		return false, false
+	}
+	n, ok := v.Int.Uint64()
+	if !ok {
+		return false, false
+	}
+	return n != 0, true
 }
 
 // hasMember reports whether a value of type t may have a member or method
