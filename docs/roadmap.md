@@ -767,7 +767,7 @@ requiring identical `svparse elab` output and diagnostics.
         0.06 s), not how it is spread: `CheckNames` 80 ms, `CheckStatements`
         50 ms and elaboration 62 ms each bind much of the same code.
 
-- [ ] `perf/lint-bind-once`: bind each specialization's body once for all the
+- [x] `perf/lint-bind-once`: bind each specialization's body once for all the
       lint rules, as slang binds each expression once and lets its analyses
       visit the bound tree (`ContinuousAssignSymbol::getAssignment` keeps its
       expression; `AnalysisManager` hands each analysed procedure to every
@@ -816,6 +816,18 @@ requiring identical `svparse elab` output and diagnostics.
         on 24,000 random expressions mixing widths, signs, constants and
         conditionals (binding inside a larger expression could in principle
         change an operand's effective width; it did not).
+      - Result: `lint` 0.33 s to 0.27 s on cva6 and 0.94 s to 0.79 s on
+        blackparrot; the lint stage 213 ms to 167 ms and 518 ms to 409 ms.
+        Within lint each expression is now bound about once per
+        specialization: `implicit-conv` (84 ms on blackparrot, 54 ms of it
+        binding 38,673 assignments) runs before the width rules, which reuse
+        its trees, and likewise the two case rules. What is left is binding
+        that elaboration's assignment check has already done, on its own
+        goroutines with copied environments; sharing those trees with lint
+        (as slang's `ContinuousAssignSymbol` keeps its bound assignment) is a
+        design change of its own, to be planned with `perf/cva6`'s remaining
+        work, where `CheckNames`, `CheckStatements` and elaboration also bind
+        much of the same code.
 
 ## Diagnostics against slang
 
