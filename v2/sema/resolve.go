@@ -39,6 +39,11 @@ type typeCache struct {
 	boundExprs map[boundKey]BoundExpr
 	// shared is set for the model's own cache, which goroutines share.
 	shared *sharing
+	// base, for the cache of a forked environment (see EnvForks), is the
+	// cache of the environment it was forked from, which nothing writes
+	// any more: what is found there is read, and what is not is worked out
+	// and kept here.
+	base *typeCache
 }
 
 func newTypeCache() *typeCache {

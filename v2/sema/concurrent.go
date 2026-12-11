@@ -18,7 +18,10 @@ import (
 //   - cycles are detected by the goroutine computing.
 //
 // The caches of one instance (Env, Instance) are not shared and take no locks.
-// Adding or removing files is not safe while the Model is in use.
+// To bind under the environments of a finished elaboration from several
+// goroutines, each forks them (EnvForks): a fork reads what its original has
+// worked out and keeps what it works out itself, so nothing writes the
+// original. Adding or removing files is not safe while the Model is in use.
 type sharing struct {
 	read   sync.RWMutex // guards the published entries
 	build  sync.Mutex   // held by the goroutine computing
@@ -76,6 +79,18 @@ func cached[K comparable, V any](b *binder, tc *typeCache, which func(*typeCache
 	sh := tc.shared
 	switch {
 	case sh == nil:
+		if tc.base != nil {
+			if v, ok := (*which(tc))[k]; ok {
+				return v, true
+			}
+			for base := tc.base; base != nil; base = base.base {
+				if v, ok := (*which(base))[k]; ok {
+					return v, true
+				}
+			}
+			var zero V
+			return zero, false
+		}
 	case b.building:
 		// Only this goroutine writes, to either.
 		if v, ok := (*which(sh.staged))[k]; ok {

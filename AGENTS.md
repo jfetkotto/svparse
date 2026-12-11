@@ -93,6 +93,10 @@ Every change to `sema`, and to anything that reads a Model, must keep to this:
 - The claim is not reentrant. A binder made during resolution copies
   `building` and `quiet`, and nothing holding a claim calls an exported Model
   method. Claim no more than the cache needs (see `bindActuals`).
+- Several goroutines binding under one elaborated design's environments each
+  use their own `sema.EnvForks` (as the lint lanes do), never the nodes'
+  `Env`s themselves: a fork reads its original's cache and writes only its
+  own, so an original must no longer be written by anyone once forked.
 - Code that only asks (hover, navigation, lint) uses `Query`, `QueryAssign`
   or `Instance.Query`, never `Bind` or `BindAssign`: those record upward
   references, which would make what is reported depend on what was asked.
