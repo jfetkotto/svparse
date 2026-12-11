@@ -76,3 +76,24 @@ func TestBeginKeywordsSystemVerilogVersionKeepsKeywords(t *testing.T) {
 		t.Fatalf("got %v", toks)
 	}
 }
+
+// An actual argument that is empty takes the formal's default (LRM 22.5.1),
+// in "`D()" as well as in the middle of a list.
+func TestEmptyActualTakesDefault(t *testing.T) {
+	for _, c := range []struct {
+		call string
+		want []string
+	}{
+		{"`D()", []string{"5", "+", "2"}},
+		{"`D(,3)", []string{"5", "+", "3"}},
+		{"`D(1,)", []string{"1", "+", "2"}},
+		{"`D(1,3)", []string{"1", "+", "3"}},
+		{"`N()", []string{"+"}}, // no default: nothing is substituted
+	} {
+		toks, errs := Preprocess("a.sv", "`define D(a=5, b=2) a + b\n`define N(a, b) a + b\n"+c.call, nil)
+		if len(errs) != 0 && c.call != "`N()" {
+			t.Errorf("%s: unexpected errors: %+v", c.call, errs)
+		}
+		assertTexts(t, toks, c.want...)
+	}
+}

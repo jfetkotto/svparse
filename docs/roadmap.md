@@ -1448,6 +1448,13 @@ allows one hop) and a delay `#sub.delay`.
       rejected by slang too (riscv, biriscv); LRM 22.5.1 substitutes tokens.
 - [x] `bugfix/attribute-only-port`: `module m((* a *));` was accepted; an
       attribute with no port after it is an error (LRM A.1.3).
+
+From the Surelog test corpus (`tests/*/dut.sv`, 1014 files, 9 differ from
+slang; three of those are intended errors or a port missing from an empty
+header):
+
+- [x] `bugfix/macro-default-empty-call`: an empty actual, `` `D() `` or
+      `` `D(, 3) ``, now takes the formal's default (LRM 22.5.1).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

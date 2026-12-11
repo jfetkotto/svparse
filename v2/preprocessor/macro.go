@@ -584,9 +584,11 @@ func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName stri
 		if param.name != paramName {
 			continue
 		}
-		if i < len(argGroups) {
+		if i < len(argGroups) && !(param.hasDefault && onlySpace(argGroups[i])) {
 			return argGroups[i], true
 		}
+		// An actual that is empty or white space only takes the default too
+		// (LRM 22.5.1): "`D()" and "`D(, 3)".
 		if param.hasDefault {
 			return param.defaultToks, true
 		}
@@ -596,3 +598,6 @@ func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName stri
 	}
 	return nil, false
 }
+
+// onlySpace reports whether an actual argument has no token.
+func onlySpace(toks []Token) bool { return len(toks) == 0 }
