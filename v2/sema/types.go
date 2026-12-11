@@ -469,6 +469,11 @@ func (t *Class) openAncestry() bool {
 type VirtualInterface struct {
 	Interface string
 	Modport   string
+
+	// params and types are the values of the "#(...)" the type was written
+	// with (see virtualInterface); never changed once made.
+	params map[*Symbol]Const
+	types  map[*Symbol]Type
 }
 
 func (t *VirtualInterface) isType() {}
@@ -667,7 +672,8 @@ func Matches(a, b Type) bool {
 		return ok && Matches(a.Elem, b.Elem) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && Matches(a.Index, b.Index)))
 	case *VirtualInterface:
 		b, ok := b.(*VirtualInterface)
-		return ok && *a == *b
+		// The parameter values are not compared: matching stays by name.
+		return ok && a.Interface == b.Interface && a.Modport == b.Modport
 	case *Struct:
 		b, ok := b.(*Struct)
 		return ok && sameDeclaration(a.decl, b.decl) && a.Packed == b.Packed && a.Signed == b.Signed && membersMatch(a.Members, b.Members)

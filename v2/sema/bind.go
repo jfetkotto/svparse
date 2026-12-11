@@ -724,10 +724,15 @@ func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
 	}
 	var t Type
 	if n, ok := x.(*BName); ok {
-		b.inInterface(n.Sym, func() { t = b.typeOfSymbol(sym) })
-		return t
+		if ie := b.env.connected(n.Sym); ie != nil {
+			b.inInterface(n.Sym, func() { t = b.typeOfSymbol(sym) })
+			return t
+		}
 	}
-	return b.typeOfSymbol(sym)
+	// A virtual interface written with "#(...)": its members' types follow
+	// those values (LRM 25.9).
+	b.inVirtualInterface(x.Type(), func() { t = b.typeOfSymbol(sym) })
+	return t
 }
 
 // inInterface runs f with the values and types of the interface instance
