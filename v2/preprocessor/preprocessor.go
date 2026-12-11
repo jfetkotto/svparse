@@ -109,7 +109,10 @@ type preprocessor struct {
 	condDepth   int                 // parentheses open in a conditional expression
 	keywords    []func(string) bool // open `begin_keywords regions; nil = every keyword is reserved
 
+	// out is the output so far: done holds the chunks already filled, in
+	// order, and out the one being filled (see put).
 	out  []Token
+	done [][]Token
 	errs []Error
 
 	// steps counts main-loop iterations, i.e. tokens consumed from any
@@ -250,7 +253,7 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype || macros.drive != p.drive {
 		macros = &Macros{root: p.macros, nettype: p.nettype, drive: p.drive}
 	}
-	return Result{Tokens: p.out, Errors: p.errs, Comments: p.comments, Macros: macros,
+	return Result{Tokens: p.output(), Errors: p.errs, Comments: p.comments, Macros: macros,
 		References: slices.Sorted(maps.Keys(p.references)),
 		Written:    slices.Sorted(maps.Keys(p.written)),
 		Cleared:    p.references != nil && p.cleared}
@@ -501,7 +504,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			// might just be an inline macro reference inside a larger
 			// expression ("logic [`WIDTH-1:0] data;" with WIDTH never
 			// `defined), not a line-level directive.
-			p.out = append(p.out, tok)
+			p.put(tok)
 		}
 	}
 }

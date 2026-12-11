@@ -216,7 +216,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		if !ok || next.Kind != token.KindLParen {
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
 				"function-like macro %q referenced without arguments", def.name)
-			p.out = append(p.out, invocationTok)
+			p.put(invocationTok)
 			return
 		}
 		src.pos++ // consume '('

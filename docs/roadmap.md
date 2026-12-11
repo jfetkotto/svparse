@@ -998,6 +998,15 @@ requiring identical `svparse elab` output and diagnostics.
         247 MB to 204 MB; uvm `check` 175 ms to 172 ms; peak memory within
         its run-to-run spread; output identical on 13 designs. Copying the
         result to its exact size afterwards cost 2 ms and changed no peak.
+      - [x] `perf/preprocessor-out-chunks`: doubling still allocated room for
+        about a million tokens to hold 278,000. A file that fills its first
+        buffer (room for its own tokens, all most files make) now goes on in
+        chunks of 16,384 tokens joined once at the end, at its exact size.
+        Preprocessing `uvm_pkg.sv` 39 ms to 35.5 ms and 204 MB to 161 MB
+        (GOGC=200, as the command runs); uvm `check` 172 ms to 170 ms; others
+        and peak memory unchanged; output identical on 13 designs.
+      - Include lookups are 2.3 ms of it (166 of them): the CPU profile's
+        system calls there are the macOS profiler's skew.
 
 ## Diagnostics against slang
 
