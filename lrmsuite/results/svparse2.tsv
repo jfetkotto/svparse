@@ -333,3 +333,104 @@ tests/ch7/7.9.8-traversal-argument-not-variable.sv	false-accept
 tests/ch7/7.9.8-traversal-argument-types.sv	ok	
 tests/ch7/7.9.9-associative-array-assign-different-index.sv	ok	7.9.9-associative-array-assign-different-index.sv:7:15: error[incompatible-types]: cannot assign int [int] to int [string]
 tests/ch7/7.9.9-associative-array-assignment.sv	ok	
+tests/ch8/8.10-static-method-this.sv	false-accept	
+tests/ch8/8.10-static-method-uses-instance-member.sv	false-accept	
+tests/ch8/8.10-static-method-virtual.sv	false-accept	
+tests/ch8/8.10-static-methods.sv	ok	
+tests/ch8/8.11-this-outside-class.sv	false-accept	
+tests/ch8/8.11-this.sv	ok	
+tests/ch8/8.12-assignment-and-copying.sv	ok	
+tests/ch8/8.12-copy-of-different-class.sv	false-accept	
+tests/ch8/8.13-assign-base-to-derived.sv	ok	8.13-assign-base-to-derived.sv:8:15: error[cast-required]: assigning A to B needs a cast
+tests/ch8/8.13-extends-cycle.sv	false-accept	
+tests/ch8/8.13-extends-non-class.sv	false-accept	
+tests/ch8/8.13-extends-self.sv	false-accept	
+tests/ch8/8.13-inheritance.sv	ok	
+tests/ch8/8.13-multiple-inheritance.sv	false-accept	
+tests/ch8/8.14-overridden-members.sv	ok	
+tests/ch8/8.14-override-with-different-signature.sv	false-accept	
+tests/ch8/8.15-super-in-class-without-base.sv	false-accept	
+tests/ch8/8.15-super-new-not-first.sv	ok	8.15-super-new-not-first.sv:11:7: error[syntax-error]: super.new must be the first statement of a constructor
+tests/ch8/8.15-super.sv	ok	
+tests/ch8/8.16-casting.sv	ok	
+tests/ch8/8.17-chaining-constructors.sv	ok	
+tests/ch8/8.17-chaining-missing-argument.sv	false-accept	
+tests/ch8/8.18-data-hiding.sv	ok	
+tests/ch8/8.18-local-access-from-subclass.sv	ok	8.18-local-access-from-subclass.sv:6:41: error[class-rule]: local member "l" of class A is not visible here (LRM 8.18)
+tests/ch8/8.18-local-access-outside.sv	ok	8.18-local-access-outside.sv:7:11: error[class-rule]: local member "l" of class A is not visible here (LRM 8.18)
+tests/ch8/8.18-local-and-protected.sv	false-accept	
+tests/ch8/8.18-protected-access-outside.sv	ok	8.18-protected-access-outside.sv:7:11: error[class-rule]: protected member "p" of class A is not visible here (LRM 8.18)
+tests/ch8/8.19-const-assigned-after-new.sv	false-accept	
+tests/ch8/8.19-const-assigned-in-method.sv	false-accept	
+tests/ch8/8.19-const-assigned-twice.sv	false-accept	
+tests/ch8/8.19-const-properties.sv	ok	
+tests/ch8/8.20-virtual-methods.sv	ok	
+tests/ch8/8.20-virtual-on-property.sv	ok	8.20-virtual-on-property.sv:5:12: error[syntax-error]: unexpected token "virtual", skipping to the next declaration
+tests/ch8/8.20-virtual-outside-class.sv	false-accept	
+tests/ch8/8.20-virtual-override-argument-count.sv	ok	8.20-virtual-override-argument-count.sv:6:44: error[class-rule]: virtual method "f" has 0 arguments, not the 1 of the method it overrides (LRM 8.20)
+tests/ch8/8.20-virtual-override-direction.sv	ok	8.20-virtual-override-direction.sv:6:44: error[class-rule]: argument "a" of virtual method "f" has a different direction from the method it overrides (LRM 8.20)
+tests/ch8/8.20-virtual-override-return-type.sv	ok	8.20-virtual-override-return-type.sv:6:46: error[class-rule]: virtual method "f" returns string, not int as the method it overrides does (LRM 8.20)
+tests/ch8/8.21-abstract-class-instantiation.sv	ok	8.21-abstract-class-instantiation.sv:7:15: error[class-rule]: virtual class "A" is abstract and cannot be constructed (LRM 8.21)
+tests/ch8/8.21-abstract-classes.sv	ok	
+tests/ch8/8.21-pure-virtual-in-concrete-class.sv	ok	8.21-pure-virtual-in-concrete-class.sv:5:39: error[class-rule]: pure virtual method "f" is in class "A", which is not virtual (LRM 8.21)
+tests/ch8/8.21-pure-virtual-not-implemented.sv	ok	8.21-pure-virtual-not-implemented.sv:7:9: error[class-rule]: class "B" is not virtual but does not implement the pure method "f" of "A" (LRM 8.21)
+tests/ch8/8.21-pure-virtual-with-body.sv	ok	8.21-pure-virtual-with-body.sv:5:52: error[syntax-error]: expected endclass, found endfunction
+tests/ch8/8.22-polymorphism.sv	ok	
+tests/ch8/8.23-class-scope-resolution.sv	ok	
+tests/ch8/8.23-scope-through-instance.sv	ok	8.23-scope-through-instance.sv:9:15: error[undeclared-identifier]: "c::n" is not declared
+tests/ch8/8.23-scope-unknown-member.sv	ok	8.23-scope-unknown-member.sv:7:15: error[undeclared-identifier]: "C::nosuch" is not declared
+tests/ch8/8.24-extern-never-defined.sv	ok	8.24-extern-never-defined.sv:5:32: error[class-rule]: method "f" of class "C" is declared extern but never defined (LRM 8.24)
+tests/ch8/8.24-out-of-block-return-mismatch.sv	false-accept	
+tests/ch8/8.24-out-of-block-signature-mismatch.sv	false-accept	
+tests/ch8/8.24-out-of-block-without-prototype.sv	ok	8.24-out-of-block-without-prototype.sv:6:19: error[class-rule]: class "C" declares no method "f" for this definition (LRM 8.24)
+tests/ch8/8.24-out-of-block.sv	ok	
+tests/ch8/8.25-parameter-without-default-not-given.sv	false-accept	
+tests/ch8/8.25-parameter-without-default.sv	ok	
+tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	
+tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	
+tests/ch8/8.25-parameterized-class.sv	ok	
+tests/ch8/8.25-same-specialization-is-same-type.sv	ok	
+tests/ch8/8.25-too-many-parameters.sv	false-accept	
+tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	
+tests/ch8/8.25.1-parameterized-class-scope-default.sv	ok	
+tests/ch8/8.25.1-parameterized-class-scope.sv	ok	
+tests/ch8/8.26-extends-and-implements.sv	ok	
+tests/ch8/8.26-implements-a-class.sv	false-accept	
+tests/ch8/8.26-implements-not-implemented.sv	ok	8.26-implements-not-implemented.sv:6:9: error[class-rule]: class "C" does not provide the method "f" of interface class "I" (LRM 8.26.5)
+tests/ch8/8.26-interface-class-extends-class.sv	false-accept	
+tests/ch8/8.26-interface-class-instantiated.sv	ok	8.26-interface-class-instantiated.sv:7:15: error[class-rule]: interface class "I" cannot be constructed (LRM 8.26.5)
+tests/ch8/8.26-interface-class-with-body.sv	false-accept	
+tests/ch8/8.26-interface-class-with-property.sv	ok	8.26-interface-class-with-property.sv:5:26: error[syntax-error]: a data member is not allowed in an interface class
+tests/ch8/8.26-interface-class.sv	ok	
+tests/ch8/8.26-partial-implementation.sv	ok	
+tests/ch8/8.26.3-interface-class-type-access.sv	ok	
+tests/ch8/8.26.5-interface-class-assigned-to-class.sv	ok	8.26.5-interface-class-assigned-to-class.sv:8:15: error[cast-required]: assigning I to C needs a cast
+tests/ch8/8.26.5-interface-class-assignment.sv	ok	
+tests/ch8/8.26.6-diamond.sv	ok	
+tests/ch8/8.26.6-method-name-conflict.sv	ok	8.26.6-method-name-conflict.sv:9:9: error[class-rule]: class "C" inherits two different prototypes of method "f" (A, B) (LRM 8.26.6)
+tests/ch8/8.27-typedef-class-never-defined.sv	ok	8.27-typedef-class-never-defined.sv:6:3: error[undeclared-identifier]: unknown type "Ghost"
+tests/ch8/8.27-typedef-class.sv	ok	
+tests/ch8/8.28-classes-and-structures.sv	ok	
+tests/ch8/8.29-memory-management.sv	ok	
+tests/ch8/8.3-class-declaration.sv	ok	
+tests/ch8/8.3-class-duplicate-property.sv	ok	8.3-class-duplicate-property.sv:5:24: error[duplicate-declaration]: variable "a" is already declared in this scope
+tests/ch8/8.3-class-end-label-mismatch.sv	ok	8.3-class-end-label-mismatch.sv:5:23: error[syntax-error]: end label "B" does not match "A"
+tests/ch8/8.3-class-in-package.sv	ok	
+tests/ch8/8.3-class-method-and-property-same-name.sv	ok	8.3-class-method-and-property-same-name.sv:5:32: error[duplicate-declaration]: function "a" is already declared in this scope
+tests/ch8/8.30-weak-references.sv	ok	
+tests/ch8/8.4-new-of-non-class.sv	false-accept	
+tests/ch8/8.4-null-property-access-compile.sv	ok	
+tests/ch8/8.4-object-creation.sv	ok	
+tests/ch8/8.5-property-access-unknown.sv	ok	8.5-property-access-unknown.sv:7:11: error[undeclared-identifier]: class C has no member "b"
+tests/ch8/8.5-property-initializers.sv	ok	
+tests/ch8/8.6-method-call-wrong-arguments.sv	ok	8.6-method-call-wrong-arguments.sv:8:22: error[argument-count]: "f" takes 1 arguments, 2 given
+tests/ch8/8.6-methods.sv	ok	
+tests/ch8/8.7-constructor-is-a-function-not-task.sv	ok	8.7-constructor-is-a-function-not-task.sv:5:12: error[syntax-error]: unexpected token "task", skipping to the next declaration
+tests/ch8/8.7-constructor-missing-argument.sv	false-accept	
+tests/ch8/8.7-constructor-return-type.sv	ok	8.7-constructor-return-type.sv:6:12: error[syntax-error]: unexpected token "function", skipping to the next declaration
+tests/ch8/8.7-constructor.sv	ok	
+tests/ch8/8.8-typed-constructor-not-a-subclass.sv	false-accept	
+tests/ch8/8.8-typed-constructor.sv	ok	
+tests/ch8/8.9-non-static-via-scope.sv	false-accept	
+tests/ch8/8.9-static-properties.sv	ok	
+tests/ch8/8.9-static-property-via-scope.sv	ok	
