@@ -13,4 +13,7 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 11 Operators and expressions | 81 | 61 | 18 | 80 | 66 | 51 |
 | 12 Procedural programming statements | 45 | 32 | 20 | 45 | 36 | 30 |
 | 13 Tasks and functions (subroutines) | 56 | 46 | 21 | 56 | 54 | 26 |
-| **Total** | **710** | **563** | **255** | **705** | **601** | **412** |
+| 14 Clocking blocks | 30 | 17 | 13 | 30 | 24 | 15 |
+| 15 Interprocess synchronization and communication | 21 | 12 | 9 | 21 | 10 | 7 |
+| 16 Assertions | 60 | 38 | 26 | 59 | 47 | 39 |
+| **Total** | **821** | **630** | **303** | **815** | **682** | **473** |

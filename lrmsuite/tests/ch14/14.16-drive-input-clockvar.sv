@@ -1,0 +1,8 @@
+// lrm: 14.16
+// expect: error
+// kind: semantic
+module m (input logic clk);
+  logic a;
+  clocking cb @(posedge clk); input a; endclocking
+  initial cb.a <= 1;
+endmodule

@@ -222,6 +222,117 @@ tests/ch13/13.8-parameterized-subroutines.sv	ok
 tests/ch13/13.x-hierarchical-call-of-task.sv	ok	
 tests/ch13/13.x-nested-subroutine-declaration.sv	ok	13.x-nested-subroutine-declaration.sv:6:5: error: expected statement
 tests/ch13/13.x-static-arg-and-local-variable-init.sv	ok	13.x-static-arg-and-local-variable-init.sv:7:9: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplici
+tests/ch14/14.10-clocking-event.sv	ok	
+tests/ch14/14.11-cycle-delay-without-default-clocking.sv	ok	14.11-cycle-delay-without-default-clocking.sv:6:11: error: cycle delay cannot be used because no default clocking has been specified
+tests/ch14/14.11-cycle-delay.sv	ok	
+tests/ch14/14.12-default-clocking-reference.sv	ok	
+tests/ch14/14.12-default-clocking-unknown.sv	ok	14.12-default-clocking-unknown.sv:5:20: error: use of undeclared identifier 'nosuch'
+tests/ch14/14.12-default-clocking.sv	ok	
+tests/ch14/14.12-default-disable.sv	ok	
+tests/ch14/14.12-two-default-clockings.sv	ok	14.12-two-default-clockings.sv:6:11: error: scope already has a default clocking block
+tests/ch14/14.12-two-default-disable.sv	ok	14.12-two-default-disable.sv:6:23: error: scope already has a default disable declaration
+tests/ch14/14.14-global-clocking.sv	ok	
+tests/ch14/14.14-two-global-clockings.sv	ok	14.14-two-global-clockings.sv:6:10: error: scope already has a global clocking block
+tests/ch14/14.16-blocking-drive-of-clockvar.sv	ok	14.16-blocking-drive-of-clockvar.sv:8:16: error: clocking signal 'a' can only be written via a synchronous drive (with the '<=' operator)
+tests/ch14/14.16-drive-in-continuous-assignment.sv	ok	14.16-drive-in-continuous-assignment.sv:7:15: error: clocking signal 'a' can only be written via a synchronous drive (with the '<=' operator)
+tests/ch14/14.16-drive-input-clockvar.sv	ok	14.16-drive-input-clockvar.sv:7:16: error: cannot write to input clocking signal 'a'
+tests/ch14/14.16-synchronous-drive.sv	ok	
+tests/ch14/14.3-clocking-block.sv	ok	
+tests/ch14/14.3-clocking-duplicate-signal.sv	ok	14.3-clocking-duplicate-signal.sv:6:47: error: redefinition of 'a' [-Wredefinition]
+tests/ch14/14.3-clocking-end-label-mismatch.sv	ok	14.3-clocking-end-label-mismatch.sv:5:45: error: 'other' doesn't match previous name 'cb'
+tests/ch14/14.3-clocking-unknown-signal.sv	ok	14.3-clocking-unknown-signal.sv:5:37: error: use of undeclared identifier 'nosuch'
+tests/ch14/14.3-clocking-without-event.sv	ok	14.3-clocking-without-event.sv:6:14: error: expected '@'
+tests/ch14/14.4-negative-skew.sv	ok	14.4-negative-skew.sv:6:37: error: value must be positive
+tests/ch14/14.4-skew-edge-on-input-and-output.sv	ok	
+tests/ch14/14.4-skew-forms.sv	ok	
+tests/ch14/14.5-clocking-expression-unreadable.sv	ok	14.5-clocking-expression-unreadable.sv:7:40: error: expression is not assignable
+tests/ch14/14.5-hierarchical-expression.sv	ok	
+tests/ch14/14.6-signal-in-multiple-clocking-blocks.sv	ok	
+tests/ch14/14.7-clocking-block-scope.sv	ok	
+tests/ch14/14.7-clocking-signal-unknown.sv	ok	14.7-clocking-signal-unknown.sv:8:17: error: could not resolve hierarchical path name 'nosuch'
+tests/ch14/14.9-interface-clocking-block.sv	ok	
+tests/ch14/14.9-modport-unknown-clocking.sv	ok	14.9-modport-unknown-clocking.sv:5:24: error: use of undeclared identifier 'nosuch'
+tests/ch15/15.3-semaphore-bad-method.sv	ok	15.3-semaphore-bad-method.sv:6:13: error: no member named 'lock' in 'semaphore'
+tests/ch15/15.3-semaphore-get-in-function.sv	ok	15.3-semaphore-get-in-function.sv:7:22: error: cannot invoke a task from within a function
+tests/ch15/15.3-semaphore.sv	ok	
+tests/ch15/15.4-mailbox-bad-method.sv	ok	15.4-mailbox-bad-method.sv:6:14: error: no member named 'push' in 'mailbox#(untyped)'
+tests/ch15/15.4-mailbox-negative-bound.sv	ok	
+tests/ch15/15.4-mailbox-put-without-argument.sv	ok	15.4-mailbox-put-without-argument.sv:6:11: error: too few arguments for 'put'; expected 1 but 0 were provided
+tests/ch15/15.4-mailbox.sv	ok	
+tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	ok	15.4-typed-mailbox-put-wrong-type.sv:7:18: error: no implicit conversion from 'struct{int a}' to 'int'; explicit conversion exists, are you missing a cast?
+tests/ch15/15.4-typed-mailbox-wrong-type.sv	ok	15.4-typed-mailbox-wrong-type.sv:7:18: error: argument of type 'string' connects to 'ref' port of inequivalent type 'int'
+tests/ch15/15.5-assign-to-triggered.sv	ok	15.5-assign-to-triggered.sv:6:23: error: expression is not assignable
+tests/ch15/15.5-event-initialization.sv	ok	
+tests/ch15/15.5-events.sv	ok	
+tests/ch15/15.5-trigger-a-non-event.sv	ok	15.5-trigger-a-non-event.sv:6:14: error: expression is not a triggerable event
+tests/ch15/15.5-wait-triggered-of-non-event.sv	ok	15.5-wait-triggered-of-non-event.sv:6:18: error: invalid member access for type 'int'
+tests/ch15/15.5.4-wait-order-non-event.sv	ok	15.5.4-wait-order-non-event.sv:6:26: error: expression is not a triggerable event
+tests/ch15/15.5.4-wait-order-single-event.sv	ok	
+tests/ch15/15.5.4-wait-order.sv	ok	
+tests/ch15/15.5.5-event-arithmetic.sv	ok	15.5.5-event-arithmetic.sv:7:17: error: invalid operands to binary expression ('event' and 'event')
+tests/ch15/15.5.5-event-assigned-from-int.sv	ok	15.5.5-event-assigned-from-int.sv:6:13: error: value of type 'int' cannot be assigned to type 'event'
+tests/ch15/15.5.5-event-less-than.sv	ok	15.5.5-event-less-than.sv:7:17: error: invalid operands to binary expression ('event' and 'event')
+tests/ch15/15.5.5-event-operations.sv	ok	
+tests/ch16/16.10-local-variable-use-before-assign.sv	ok	
+tests/ch16/16.10-local-variables.sv	ok	
+tests/ch16/16.11-subroutine-on-match.sv	ok	
+tests/ch16/16.12-property-declarations.sv	ok	
+tests/ch16/16.12-property-end-label-mismatch.sv	ok	16.12-property-end-label-mismatch.sv:5:32: error: 'q' doesn't match previous name 'p'
+tests/ch16/16.12-property-recursive-without-clock-advance.sv	ok	16.12-property-recursive-without-clock-advance.sv:6:21: error: recursive property instance must occur after a positive advance in time to avoid infinite recursi
+tests/ch16/16.12-property-wrong-argument-count.sv	ok	16.12-property-wrong-argument-count.sv:6:20: error: too few arguments for 'p'; expected 2 but 1 were provided
+tests/ch16/16.12.10-always-unbounded-range-weak.sv	ok	
+tests/ch16/16.12.10-eventually-without-range.sv	ok	16.12.10-eventually-without-range.sv:6:15: error: expected a range of cycles for 'eventually' expression
+tests/ch16/16.12.10-s-always-unbounded.sv	ok	16.12.10-s-always-unbounded.sv:6:27: error: unbounded literal '$' not allowed here
+tests/ch16/16.12.10-temporal-properties.sv	ok	
+tests/ch16/16.12.14-abort-properties.sv	ok	
+tests/ch16/16.12.16-property-case.sv	ok	
+tests/ch16/16.12.17-recursive-property.sv	ok	
+tests/ch16/16.12.18-property-argument-kind.sv	ok	16.12.18-property-argument-kind.sv:7:22: error: cannot pass a sequence or property expression to an argument of type 'logic'
+tests/ch16/16.12.18-typed-property-arguments.sv	ok	
+tests/ch16/16.12.2-property-operators.sv	ok	
+tests/ch16/16.13-multiclock-with-overlapping-implication.sv	false-accept	
+tests/ch16/16.13-multiclock.sv	ok	
+tests/ch16/16.13-sequence-ended-method.sv	ok	
+tests/ch16/16.13-sequence-method-unknown.sv	ok	16.13-sequence-method-unknown.sv:6:16: error: invalid member access for type 'sequence'
+tests/ch16/16.14.6-procedural-concurrent-assertion.sv	ok	
+tests/ch16/16.14.7-inferred-clocking-functions.sv	ok	
+tests/ch16/16.14.7-no-clock-available.sv	ok	16.14.7-no-clock-available.sv:7:20: error: sequence has no explicit clocking event and one cannot be inferred from context
+tests/ch16/16.15-disable-iff-in-sequence.sv	ok	16.15-disable-iff-in-sequence.sv:5:15: error: expected expression
+tests/ch16/16.15-disable-iff-nested.sv	ok	16.15-disable-iff-nested.sv:7:53: error: cannot instantiate 'p' here because it has a disable iff condition
+tests/ch16/16.15-disable-iff.sv	ok	
+tests/ch16/16.17-expect-in-function.sv	ok	16.17-expect-in-function.sv:6:22: error: statements that pass time are not allowed in this context
+tests/ch16/16.17-expect-outside-procedure.sv	ok	16.17-expect-outside-procedure.sv:5:3: error: expected member
+tests/ch16/16.17-expect.sv	ok	
+tests/ch16/16.18-clocking-block-and-assertions.sv	ok	
+tests/ch16/16.3-assert-without-condition.sv	ok	16.3-assert-without-condition.sv:5:19: error: expected expression
+tests/ch16/16.3-cover-with-else.sv	ok	16.3-cover-with-else.sv:6:38: error: cover statement cannot have a fail statement
+tests/ch16/16.3-immediate-assert-on-sequence.sv	ok	16.3-immediate-assert-on-sequence.sv:7:20: error: expected ')'
+tests/ch16/16.3-immediate-assertions.sv	ok	
+tests/ch16/16.4-deferred-assert-bad-delay.sv	ok	16.4-deferred-assert-bad-delay.sv:6:19: error: deferred assertion delay must be zero
+tests/ch16/16.4-deferred-assertions.sv	ok	
+tests/ch16/16.4.3-deferred-assertion-outside-procedure.sv	ok	
+tests/ch16/16.5-assert-property-without-property.sv	ok	16.5-assert-property-without-property.sv:5:20: error: expected expression
+tests/ch16/16.5-concurrent-assertions.sv	ok	
+tests/ch16/16.5-cover-with-else.sv	ok	16.5-cover-with-else.sv:5:52: error: cover statement cannot have a fail statement
+tests/ch16/16.5-restrict-with-action-block.sv	ok	16.5-restrict-with-action-block.sv:6:40: error: restrict statement cannot have an action block
+tests/ch16/16.7-delay-not-constant.sv	ok	16.7-delay-not-constant.sv:6:19: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch16/16.7-delay-range-reversed.sv	ok	16.7-delay-range-reversed.sv:5:20: error: sequence range minimum '3' is greater than specified maximum '1'
+tests/ch16/16.7-delay-without-operand.sv	ok	16.7-delay-without-operand.sv:5:20: error: expected expression
+tests/ch16/16.7-repetition-count-not-constant.sv	ok	16.7-repetition-count-not-constant.sv:6:18: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch16/16.7-repetition-reversed-range.sv	ok	16.7-repetition-reversed-range.sv:5:18: error: sequence range minimum '3' is greater than specified maximum '1'
+tests/ch16/16.7-sequence-operators.sv	ok	
+tests/ch16/16.8-sequence-declarations.sv	ok	
+tests/ch16/16.8-sequence-end-label-mismatch.sv	ok	16.8-sequence-end-label-mismatch.sv:5:32: error: 't' doesn't match previous name 's'
+tests/ch16/16.8-sequence-recursive.sv	ok	16.8-sequence-recursive.sv:6:21: error: sequence 's' is recursive
+tests/ch16/16.8-sequence-unknown-name.sv	ok	16.8-sequence-unknown-name.sv:5:21: error: use of undeclared identifier 'nosuch'
+tests/ch16/16.8-sequence-wrong-argument-count.sv	ok	16.8-sequence-wrong-argument-count.sv:6:16: error: too few arguments for 's1'; expected 2 but 1 were provided
+tests/ch16/16.9.3-global-clocking-future-functions.sv	ok	
+tests/ch16/16.9.3-past-count-not-constant.sv	ok	16.9.3-past-count-not-constant.sv:6:44: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch16/16.9.3-past-negative-count.sv	ok	16.9.3-past-negative-count.sv:5:44: error: 'number_of_ticks' argument must be greater than or equal to 1
+tests/ch16/16.9.3-rose-without-argument.sv	ok	16.9.3-rose-without-argument.sv:5:35: error: too few arguments for '$rose'; expected 1 but 0 were provided
+tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	
+tests/ch16/16.9.3-sampled-value-functions.sv	ok	
+tests/ch16/16.x-assertion-binding.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key
