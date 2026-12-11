@@ -64,10 +64,14 @@ func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
 // partSelectBounds reports a part-select whose bounds can never be constant:
 // both bounds of "v[msb:lsb]" and the width of "v[base +: width]" are constant
 // expressions (LRM 11.5.1), so neither may read a variable or a name in another
-// module instance (LRM 11.2.1). The base of an indexed part-select may vary.
+// module instance (LRM 11.2.1). The base of an indexed part-select may vary,
+// and so may both bounds of a queue's slice (LRM 7.10.1).
 func (c *nameChecker) partSelectBounds(s *Scope, e ast.Expr) {
 	ast.Inspect(e, func(x ast.Node) bool {
 		if r, ok := x.(*ast.RangeSelect); ok {
+			if (c.readsVariable(s, r.Left) || c.readsVariable(s, r.Right)) && c.isQueue(s, r.X) {
+				return true
+			}
 			if r.Kind != ast.RangePlus && r.Kind != ast.RangeMinus {
 				c.constantNames(s, r.Left)
 			}
@@ -75,6 +79,29 @@ func (c *nameChecker) partSelectBounds(s *Scope, e ast.Expr) {
 		}
 		return true
 	})
+}
+
+// readsVariable reports whether e names something that can never be
+// constant. It is how partSelectBounds decides, cheaply, whether a bound would
+// be reported, before working out what the select is of.
+func (c *nameChecker) readsVariable(s *Scope, e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(x ast.Node) bool {
+		if id, ok := x.(*ast.Ident); ok {
+			if sym := s.Lookup(id.Name).Symbol; sym != nil && neverConstant(sym) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// isQueue reports whether e is a queue.
+func (c *nameChecker) isQueue(s *Scope, e ast.Expr) bool {
+	be, _ := c.m.Query(s, e)
+	_, ok := Resolve(be.Type()).(*Queue)
+	return ok
 }
 
 // neverConstant reports whether a name can never be part of a constant

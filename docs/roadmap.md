@@ -1359,6 +1359,14 @@ clean in both tools. False errors:
       the LRM excludes ("the new() method of the parent class") and slang
       allows. riscv-dv 296 errors to 12. Not caught, as before: assigning
       one through a handle (`c.cg = new` from outside the class).
+- [x] `bugfix/queue-slice-bounds`: a queue's slice with variable bounds,
+      `q[i:n-1]`, was `not-constant`; a queue's slice bounds may be any
+      integral expressions (LRM 7.10.1). A fixed or dynamic array's slice is
+      still a constant one, as slang has it. The type is worked out only for
+      a select whose bound reads a variable. riscv-dv 12 errors to 0 (slang's
+      7 are checks svparse does not make: `solve before` in a nested
+      constraint, a string `inside` a byte set, a string in an integer
+      concatenation).
 - [ ] `bugfix/initial-and-always-ff`: a variable given its first value in an
       `initial` block and written by an `always_ff` is reported as
       `multiple-drivers` (cva5 `lfsr.sv:86`, `lutram_1w_1r.sv:44`, 10 in
