@@ -123,6 +123,7 @@ tests/ch6/6.19.1-enum-member-after-x.sv	ok	%Error: 6.19.1-enum-member-after-x.sv
 tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	%Error: 6.19.1-enum-name-conflicts-with-variable.sv:7:18: Duplicate declaration of enum value: A
 tests/ch6/6.19.1-enum-non-integer-base.sv	ok	%Error: 6.19.1-enum-non-integer-base.sv:5:16: syntax error, unexpected real, expecting '['
 tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	false-accept	%Warning-WIDTHTRUNC: 6.19.1-enum-sized-value-wrong-size.sv:6:28: Operator ENUMITEM 'A' expects 2 bits on the Enum value, but Enum value's CONST '3'h1' generates
+tests/ch6/6.19.1-enum-value-cast-keeps-bits.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.19.1-enum-value-out-of-range.sv	ok	%Error-ENUMITEMWIDTH: 6.19.1-enum-value-out-of-range.sv:5:32: Enum value exceeds width of enum type (IEEE 1800-2023 6.19)
 tests/ch6/6.19.1-enum-with-typedef-base.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.19.1-enum-x-and-z-values.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -240,3 +241,95 @@ tests/ch6/6.9.1-vector-bit-select.sv	ok	- V e r i l a t i o n   R e p o r t: Ver
 tests/ch6/6.9.1-vector-range-not-constant.sv	ok	%Error: 6.9.1-vector-range-not-constant.sv:6:10: Expecting expression to be constant, but variable isn't const: 'n'
 tests/ch6/6.9.1-vector-range-x.sv	ok	%Error: 6.9.1-vector-range-x.sv:6:10: left side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)
 tests/ch6/6.9.1-vector-ranges.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10-queues.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10.2-queue-method-arguments.sv	ok	%Error: 7.10.2-queue-method-arguments.sv:6:13: The 1 arguments passed to .insert method does not match its requiring 2 arguments
+tests/ch7/7.10.2-queue-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10.2-queue-pop-with-argument.sv	ok	%Error: 7.10.2-queue-pop-with-argument.sv:7:17: The 1 arguments passed to .pop_front method does not match its requiring 0 arguments
+tests/ch7/7.10.2-queue-push-wrong-type.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10.3-queue-references.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10.4-queue-assignment-and-concatenation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10.5-bounded-queue-bound-negative.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.10.5-bounded-queue-bound-not-constant.sv	ok	%Error: Verilator internal fault, sorry. Suggest trying --debug --gdbbt
+tests/ch7/7.10.5-bounded-queues.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.11-array-querying-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.11-querying-dimension-out-of-range.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.11-querying-too-many-arguments.sv	ok	%Error: 7.11-querying-too-many-arguments.sv:6:32: syntax error, unexpected ','
+tests/ch7/7.11-querying-type-argument.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.12.1-locator-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.12.1-locator-without-with.sv	ok	%Error: 7.12.1-locator-without-with.sv:8:17: 'with' statement is required for .find method
+tests/ch7/7.12.2-ordering-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.12.2-reverse-with-clause.sv	ok	%Error: 7.12.2-reverse-with-clause.sv:7:21: 'with' not legal on this method
+tests/ch7/7.12.3-reduction-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.12.3-reduction-on-strings.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.12.4-iterator-index-query.sv	false-reject	%Error-UNSUPPORTED: 7.12.4-iterator-index-query.sv:11:27: Unsupported: Member call on object 'LAMBDAARGREF 'item'' which is a 'BASICDTYPE 'int''
+tests/ch7/7.12.4-iterator-name-conflict.sv	ok	%Error: 7.12.4-iterator-name-conflict.sv:8:36: Can't find definition of variable: 'y'
+tests/ch7/7.12.5-array-mapping.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2-struct-declaration.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2-struct-duplicate-member.sv	ok	%Error: 7.2-struct-duplicate-member.sv:5:24: Duplicate declaration of MEMBERDTYPE 'a': 'a'
+tests/ch7/7.2-struct-empty.sv	ok	%Error: 7.2-struct-empty.sv:5:12: syntax error, unexpected '}'
+tests/ch7/7.2-struct-member-initializer.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2-struct-unknown-member.sv	ok	%Error: 7.2-struct-unknown-member.sv:7:17: Member 'b' not found in structure
+tests/ch7/7.2.1-packed-struct-4-state.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2.1-packed-struct-member-initializer.sv	ok	%Error: 7.2.1-packed-struct-member-initializer.sv:6:31: Initial values not allowed in packed struct/union (IEEE 1800-2023 7.2.2)
+tests/ch7/7.2.1-packed-struct-of-packed-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2.1-packed-struct-real-member.sv	ok	%Error: 7.2.1-packed-struct-real-member.sv:5:24: Unpacked data type 'real' in packed struct/union (IEEE 1800-2023 7.2.1)
+tests/ch7/7.2.1-packed-struct-signed.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2.1-packed-struct-string-member.sv	ok	%Error: 7.2.1-packed-struct-string-member.sv:5:26: Unpacked data type 'string' in packed struct/union (IEEE 1800-2023 7.2.1)
+tests/ch7/7.2.1-packed-struct-unpacked-member.sv	ok	%Error: 7.2.1-packed-struct-unpacked-member.sv:6:23: Unpacked data type 'int$[0:1]' in packed struct/union (IEEE 1800-2023 7.2.1)
+tests/ch7/7.2.1-packed-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2.2-assign-struct-to-different-struct.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2.2-assign-to-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.2.2-struct-pattern-missing-member.sv	ok	%Error: 7.2.2-struct-pattern-missing-member.sv:8:15: Assignment pattern missed initializing elements: 'int' 'b'
+tests/ch7/7.3-union.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.3.1-packed-union-different-widths.sv	ok	%Error: 7.3.1-packed-union-different-widths.sv:5:38: Hard packed union members must have equal size (IEEE 1800-2023 7.3.1)
+tests/ch7/7.3.1-packed-union-soft.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.3.1-packed-union-unpacked-member.sv	ok	%Error: 7.3.1-packed-union-unpacked-member.sv:5:22: Unpacked data type 'int$[0:1]' in packed struct/union (IEEE 1800-2023 7.2.1)
+tests/ch7/7.3.1-packed-union.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.3.2-tagged-union.sv	false-reject	%Error-UNSUPPORTED: 7.3.2-tagged-union.sv:13:35: Unsupported: &&& expression
+tests/ch7/7.4.1-packed-array-element-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.4.1-packed-array-of-int.sv	ok	%Error: 7.4.1-packed-array-of-int.sv:6:7: syntax error, unexpected '['
+tests/ch7/7.4.1-packed-array-of-real.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.4.1-packed-array-of-string.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.4.1-packed-arrays.sv	ok	%Warning-ASCRANGE: 7.4.1-packed-arrays.sv:7:9: Ascending bit range vector: left < right of bit range: [0:7]
+tests/ch7/7.4.2-unpacked-array-negative-size.sv	ok	%Error: 7.4.2-unpacked-array-negative-size.sv:6:9: Size of range is '[-2]', must be positive integer (IEEE 1800-2023 7.4.2)
+tests/ch7/7.4.2-unpacked-array-size-zero.sv	ok	%Error: 7.4.2-unpacked-array-size-zero.sv:5:9: Size of range is '[0]', must be positive integer (IEEE 1800-2023 7.4.2)
+tests/ch7/7.4.2-unpacked-arrays.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.4.3-memories.sv	ok	%Warning-WIDTHEXPAND: 7.4.3-memories.sv:12:7: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SEL generates 4 bits.
+tests/ch7/7.4.3-memory-whole-assign-to-vector.sv	ok	%Error: 7.4.3-memory-whole-assign-to-vector.sv:8:13: Illegal assignment: types are not assignment compatible (IEEE 1800-2023 7.6)
+tests/ch7/7.4.4-multidimensional.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.4.5-constant-index-out-of-range.sv	ok	%Warning-SELRANGE: 7.4.5-constant-index-out-of-range.sv:8:16: Selection index out of range: 9 outside 3:0
+tests/ch7/7.4.5-index-of-non-array.sv	ok	%Error: 7.4.5-index-of-non-array.sv:6:16: Illegal bit or array select; type does not have a bit range, or bad dimension: data type is 'real'
+tests/ch7/7.4.5-indexing-and-slicing.sv	ok	%Warning-WIDTHTRUNC: 7.4.5-indexing-and-slicing.sv:13:10: Bit extraction of var[15:0] requires 4 bit index, not 8 bits.
+tests/ch7/7.4.5-slice-width-not-constant.sv	ok	%Error: 7.4.5-slice-width-not-constant.sv:9:17: First value of [a:b] isn't a constant, maybe you want +: or -:
+tests/ch7/7.4.5-too-many-indices.sv	ok	%Error: 7.4.5-too-many-indices.sv:7:22: Illegal bit or array select; type does not have a bit range, or bad dimension: data type is 'logic'
+tests/ch7/7.4.6-array-arithmetic.sv	ok	%Error: 7.4.6-array-arithmetic.sv:7:17: ADD unexpected in assignment to unpacked array
+tests/ch7/7.4.6-array-compare-different-size.sv	ok	%Error: 7.4.6-array-compare-different-size.sv:7:19: Comparison requires matching data types
+tests/ch7/7.4.6-array-operations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.5-dynamic-array-in-packed.sv	ok	%Error: 7.5-dynamic-array-in-packed.sv:6:10: syntax error, unexpected ']', expecting IDENTIFIER-for-type
+tests/ch7/7.5-dynamic-array-new-on-fixed.sv	ok	%Error: 7.5-dynamic-array-new-on-fixed.sv:6:15: dynamic new() not expected in this context (data type must be dynamic array)
+tests/ch7/7.5-dynamic-arrays.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.5.2-size-of-dynamic-array.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.6-array-assignment-different-element.sv	ok	%Error: 7.6-array-assignment-different-element.sv:7:13: Illegal assignment: Array element types are not equivalent (IEEE 1800-2023 6.22.2)
+tests/ch7/7.6-array-assignment.sv	false-reject	%Error: 7.6-array-assignment.sv:12:10: VARREF 'm.d' is not an unpacked array, but is in an unpacked array context
+tests/ch7/7.6-fixed-array-different-size.sv	ok	%Error: 7.6-fixed-array-different-size.sv:6:13: Illegal assignment: Unmatched array sizes in dimension 0 (3 vs 4)
+tests/ch7/7.7-array-argument-wrong-size.sv	ok	%Error: 7.7-array-argument-wrong-size.sv:8:19: Slices of arrays in assignments have different unpacked dimensions, 4 versus 5
+tests/ch7/7.7-arrays-as-arguments.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8-associative-arrays.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.1-wildcard-index.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.2-string-index-with-integer.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.2-string-index.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.3-class-index.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.4-integral-index.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.5-index-of-unpacked-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.5-other-index-types.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.6-invalid-index-read.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.9-associative-array-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.9.1-num-with-argument.sv	ok	%Error: 7.9.1-num-with-argument.sv:7:17: The 1 arguments passed to .num method does not match its requiring 0 arguments
+tests/ch7/7.9.11-associative-array-literal-bad-key.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.9.11-associative-array-literal-positional.sv	ok	%Error: 7.9.11-associative-array-literal-positional.sv:6:22: Missing pattern key (need an expression then a ':')
+tests/ch7/7.9.11-associative-array-literals.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.9.3-exists-without-argument.sv	ok	%Error: 7.9.3-exists-without-argument.sv:7:17: The 0 arguments passed to .exists method does not match its requiring 1 arguments
+tests/ch7/7.9.8-traversal-argument-not-variable.sv	ok	%Error-UNSUPPORTED: 7.9.8-traversal-argument-not-variable.sv:7:17: Unsupported: Non-variable on LHS of built-in method 'first'
+tests/ch7/7.9.8-traversal-argument-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.9.9-associative-array-assign-different-index.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.9.9-associative-array-assignment.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905

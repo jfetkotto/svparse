@@ -1564,7 +1564,11 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
       included), the base type is integral (LRM 6.19); string and enum
       built-in methods check their argument count (6.16, 6.19.5). LRM suite
       baseline 32 to 22.
-- [ ] Chapters 1 to 4, 7 to 42 and Annexes A to H, in order.
+- [x] `feature/lrm-suite-ch7`: chapter 7, aggregate data types (92 tests, 56
+      of 60 clauses). slang agrees with 89; svparse2 differs on 27, baselined
+      (packed struct and union member rules, queue and associative array
+      method arguments, array shape checks).
+- [ ] Chapters 1 to 4, 8 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
 

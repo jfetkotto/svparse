@@ -96,12 +96,12 @@ tests/ch6/6.14-chandle-net.sv	false-accept
 tests/ch6/6.14-chandle.sv	ok	
 tests/ch6/6.15-class-handle.sv	ok	
 tests/ch6/6.16-string-conversion-methods.sv	ok	
-tests/ch6/6.16-string-method-wrong-arguments.sv	false-accept	
+tests/ch6/6.16-string-method-wrong-arguments.sv	ok	6.16-string-method-wrong-arguments.sv:7:11: error[argument-count]: putc takes at least 2 argument(s), not 1
 tests/ch6/6.16-string-methods.sv	ok	
 tests/ch6/6.16-string-operators.sv	ok	
 tests/ch6/6.16-string-plus.sv	ok	6.16-string-plus.sv:7:15: error[incompatible-types]: operator + does not apply to string and string
 tests/ch6/6.16-string-unknown-method.sv	ok	6.16-string-unknown-method.sv:7:15: error[undeclared-identifier]: string has no member "length"
-tests/ch6/6.16.1-len-takes-no-arguments.sv	false-accept	
+tests/ch6/6.16.1-len-takes-no-arguments.sv	ok	6.16.1-len-takes-no-arguments.sv:7:15: error[argument-count]: len takes at most 0 argument(s), not 1
 tests/ch6/6.17-event-arithmetic.sv	ok	6.17-event-arithmetic.sv:7:15: error[incompatible-types]: operator + does not apply to event and event
 tests/ch6/6.17-event-assigned-integer.sv	ok	6.17-event-assigned-integer.sv:6:15: error[incompatible-types]: cannot assign integer to event
 tests/ch6/6.17-event.sv	ok	
@@ -112,18 +112,19 @@ tests/ch6/6.18-typedef-in-package-and-import.sv	ok
 tests/ch6/6.18-typedef-redeclared.sv	ok	6.18-typedef-redeclared.sv:6:16: error[duplicate-declaration]: typedef "t" is already declared in this scope
 tests/ch6/6.18-typedef-used-before-declaration.sv	false-accept	
 tests/ch6/6.18-typedef.sv	ok	
-tests/ch6/6.19-enum-default-base-is-int.sv	false-reject	6.19-enum-default-base-is-int.sv:7:7: error[not-constant]: expression is not constant
+tests/ch6/6.19-enum-default-base-is-int.sv	ok	
 tests/ch6/6.19-enum-values.sv	ok	
 tests/ch6/6.19.1-enum-base-types.sv	ok	
 tests/ch6/6.19.1-enum-duplicate-name.sv	ok	6.19.1-enum-duplicate-name.sv:5:24: error[duplicate-declaration]: enum member "A" is already declared in this scope
-tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	false-accept	
-tests/ch6/6.19.1-enum-duplicate-value.sv	false-accept	
-tests/ch6/6.19.1-enum-increment-overflow.sv	false-accept	
+tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	ok	6.19.1-enum-duplicate-value-by-increment.sv:5:32: error[invalid-enum-value]: enum member "C" has the same value 2 as "A" (LRM 6.19)
+tests/ch6/6.19.1-enum-duplicate-value.sv	ok	6.19.1-enum-duplicate-value.sv:5:29: error[invalid-enum-value]: enum member "B" has the same value 1 as "A" (LRM 6.19)
+tests/ch6/6.19.1-enum-increment-overflow.sv	ok	6.19.1-enum-increment-overflow.sv:6:35: error[invalid-enum-value]: the value 4 of enum member "B" does not fit the base type, which holds 0 to 3 (LRM 6.19)
 tests/ch6/6.19.1-enum-member-after-x.sv	ok	6.19.1-enum-member-after-x.sv:6:40: error[invalid-enum-value]: enum member "V" follows a member with an x or z value and needs a value of its own (LRM 6.19.2)
 tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	6.19.1-enum-name-conflicts-with-variable.sv:7:18: error[duplicate-declaration]: enum member "A" is already declared in this scope
-tests/ch6/6.19.1-enum-non-integer-base.sv	false-accept	
+tests/ch6/6.19.1-enum-non-integer-base.sv	ok	6.19.1-enum-non-integer-base.sv:5:16: error[invalid-enum-value]: the base type of an enum must be an integral type, not real (LRM 6.19)
 tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	ok	6.19.1-enum-sized-value-wrong-size.sv:6:32: error[invalid-enum-value]: the value of enum member "A" is 3 bits wide, the base type is 2 (LRM 6.19)
-tests/ch6/6.19.1-enum-value-out-of-range.sv	false-accept	
+tests/ch6/6.19.1-enum-value-cast-keeps-bits.sv	ok	
+tests/ch6/6.19.1-enum-value-out-of-range.sv	ok	6.19.1-enum-value-out-of-range.sv:5:32: error[invalid-enum-value]: the value of enum member "A" does not fit the base type, which holds 0 to 3 (LRM 6.19)
 tests/ch6/6.19.1-enum-with-typedef-base.sv	ok	
 tests/ch6/6.19.1-enum-x-and-z-values.sv	ok	
 tests/ch6/6.19.1-enum-x-in-two-state.sv	ok	6.19.1-enum-x-in-two-state.sv:6:32: error[invalid-enum-value]: enum member "U" has an x or z value but the base type is 2-state (LRM 6.19)
@@ -135,10 +136,10 @@ tests/ch6/6.19.3-enum-assign-member-and-cast.sv	ok
 tests/ch6/6.19.3-enum-assign-other-enum-member.sv	ok	6.19.3-enum-assign-other-enum-member.sv:8:15: error[cast-required]: assigning e2_t to e1_t needs a cast
 tests/ch6/6.19.3-enum-assign-other-enum.sv	ok	6.19.3-enum-assign-other-enum.sv:9:15: error[cast-required]: assigning e2_t to e1_t needs a cast
 tests/ch6/6.19.4-enum-in-expressions.sv	ok	
-tests/ch6/6.19.5-enum-method-too-many-arguments.sv	false-accept	
+tests/ch6/6.19.5-enum-method-too-many-arguments.sv	ok	6.19.5-enum-method-too-many-arguments.sv:7:15: error[argument-count]: first takes at most 0 argument(s), not 1
 tests/ch6/6.19.5-enum-methods.sv	ok	
 tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	
-tests/ch6/6.19.5-enum-num-takes-no-argument.sv	false-accept	
+tests/ch6/6.19.5-enum-num-takes-no-argument.sv	ok	6.19.5-enum-num-takes-no-argument.sv:8:15: error[argument-count]: num takes at most 0 argument(s), not 1
 tests/ch6/6.19.5-enum-type-methods.sv	ok	
 tests/ch6/6.20.1-parameter-forms.sv	ok	
 tests/ch6/6.20.1-parameter-list-in-body.sv	ok	
@@ -175,13 +176,13 @@ tests/ch6/6.21-automatic-variable-hierarchical.sv	false-accept
 tests/ch6/6.21-lifetime.sv	ok	
 tests/ch6/6.21-module-lifetime.sv	ok	
 tests/ch6/6.21-static-variable-hierarchical.sv	ok	
-tests/ch6/6.22.1-matching-anonymous-struct.sv	false-reject	6.22.1-matching-anonymous-struct.sv:8:7: error[not-constant]: expression is not constant
-tests/ch6/6.22.1-matching-arrays.sv	false-reject	6.22.1-matching-arrays.sv:10:7: error[not-constant]: expression is not constant
-tests/ch6/6.22.1-matching-bit-vectors.sv	false-reject	6.22.1-matching-bit-vectors.sv:8:7: error[not-constant]: expression is not constant
-tests/ch6/6.22.1-matching-built-in-types.sv	false-reject	6.22.1-matching-built-in-types.sv:9:7: error[not-constant]: expression is not constant
-tests/ch6/6.22.1-matching-explicit-sign.sv	false-reject	6.22.1-matching-explicit-sign.sv:8:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-anonymous-struct.sv	ok	
+tests/ch6/6.22.1-matching-arrays.sv	ok	
+tests/ch6/6.22.1-matching-bit-vectors.sv	ok	
+tests/ch6/6.22.1-matching-built-in-types.sv	ok	
+tests/ch6/6.22.1-matching-explicit-sign.sv	ok	
 tests/ch6/6.22.1-matching-package-typedef.sv	ok	
-tests/ch6/6.22.1-matching-struct-typedef.sv	false-reject	6.22.1-matching-struct-typedef.sv:8:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-struct-typedef.sv	ok	
 tests/ch6/6.22.2-equivalent-packed.sv	ok	
 tests/ch6/6.22.2-equivalent-unpacked-arrays.sv	ok	
 tests/ch6/6.22.2-equivalent-unpacked-struct-declaration.sv	ok	
@@ -197,8 +198,8 @@ tests/ch6/6.22.5-incompatible-class-to-class.sv	ok	6.22.5-incompatible-class-to-
 tests/ch6/6.22.5-incompatible-struct-and-string.sv	ok	6.22.5-incompatible-struct-and-string.sv:7:15: error[incompatible-types]: cannot assign struct {int a;} to string
 tests/ch6/6.22.6-matching-nettypes.sv	ok	
 tests/ch6/6.23-type-operator-bad-operand.sv	ok	6.23-type-operator-bad-operand.sv:6:12: error[syntax-error]: expected an expression, found ")"
-tests/ch6/6.23-type-operator-in-generate.sv	false-reject	6.23-type-operator-in-generate.sv:5:7: error[not-constant]: expression is not constant
-tests/ch6/6.23-type-operator.sv	false-reject	6.23-type-operator.sv:11:41: error[not-constant]: $bits of T is not known at compile time
+tests/ch6/6.23-type-operator-in-generate.sv	ok	
+tests/ch6/6.23-type-operator.sv	ok	
 tests/ch6/6.24.1-cast-of-incompatible-type.sv	ok	6.24.1-cast-of-incompatible-type.sv:8:15: error[incompatible-types]: cannot cast C to int
 tests/ch6/6.24.1-cast-operator.sv	ok	
 tests/ch6/6.24.1-cast-sign-of-width.sv	ok	
@@ -233,10 +234,102 @@ tests/ch6/6.6.8-interconnect.sv	ok
 tests/ch6/6.7.1-net-declarations.sv	ok	
 tests/ch6/6.7.1-net-of-real.sv	false-accept	
 tests/ch6/6.7.1-net-of-two-state-type.sv	false-accept	
-tests/ch6/6.8-var-implicit-type-is-logic.sv	false-reject	6.8-var-implicit-type-is-logic.sv:9:7: error[not-constant]: expression is not constant
+tests/ch6/6.8-var-implicit-type-is-logic.sv	ok	
 tests/ch6/6.8-variable-declarations.sv	ok	
 tests/ch6/6.8-variable-redeclared.sv	ok	6.8-variable-redeclared.sv:6:9: error[duplicate-declaration]: variable "a" is already declared in this scope
 tests/ch6/6.9.1-vector-bit-select.sv	ok	
 tests/ch6/6.9.1-vector-range-not-constant.sv	ok	6.9.1-vector-range-not-constant.sv:6:10: error[not-constant]: "n" is not a constant
 tests/ch6/6.9.1-vector-range-x.sv	ok	6.9.1-vector-range-x.sv:6:10: error[invalid-type]: 4'bx has unknown bits
 tests/ch6/6.9.1-vector-ranges.sv	ok	
+tests/ch7/7.10-queues.sv	ok	
+tests/ch7/7.10.2-queue-method-arguments.sv	false-accept	
+tests/ch7/7.10.2-queue-methods.sv	ok	
+tests/ch7/7.10.2-queue-pop-with-argument.sv	false-accept	
+tests/ch7/7.10.2-queue-push-wrong-type.sv	false-accept	
+tests/ch7/7.10.3-queue-references.sv	ok	
+tests/ch7/7.10.4-queue-assignment-and-concatenation.sv	ok	
+tests/ch7/7.10.5-bounded-queue-bound-negative.sv	false-accept	
+tests/ch7/7.10.5-bounded-queue-bound-not-constant.sv	ok	7.10.5-bounded-queue-bound-not-constant.sv:6:12: error[not-constant]: "n" is not a constant
+tests/ch7/7.10.5-bounded-queues.sv	ok	
+tests/ch7/7.11-array-querying-functions.sv	ok	
+tests/ch7/7.11-querying-dimension-out-of-range.sv	ok	
+tests/ch7/7.11-querying-too-many-arguments.sv	false-accept	
+tests/ch7/7.11-querying-type-argument.sv	ok	
+tests/ch7/7.12.1-locator-methods.sv	ok	
+tests/ch7/7.12.1-locator-without-with.sv	false-accept	
+tests/ch7/7.12.2-ordering-methods.sv	ok	
+tests/ch7/7.12.2-reverse-with-clause.sv	false-accept	
+tests/ch7/7.12.3-reduction-methods.sv	ok	
+tests/ch7/7.12.3-reduction-on-strings.sv	false-accept	
+tests/ch7/7.12.4-iterator-index-query.sv	ok	
+tests/ch7/7.12.4-iterator-name-conflict.sv	ok	7.12.4-iterator-name-conflict.sv:8:36: error[undeclared-identifier]: "y" is not declared
+tests/ch7/7.12.5-array-mapping.sv	ok	
+tests/ch7/7.2-struct-declaration.sv	ok	
+tests/ch7/7.2-struct-duplicate-member.sv	ok	7.2-struct-duplicate-member.sv:5:24: error[duplicate-declaration]: member a is already declared here
+tests/ch7/7.2-struct-empty.sv	false-accept	
+tests/ch7/7.2-struct-member-initializer.sv	ok	
+tests/ch7/7.2-struct-unknown-member.sv	ok	7.2-struct-unknown-member.sv:7:15: error[undeclared-identifier]: struct {int a;} has no member "b"
+tests/ch7/7.2.1-packed-struct-4-state.sv	ok	
+tests/ch7/7.2.1-packed-struct-member-initializer.sv	ok	7.2.1-packed-struct-member-initializer.sv:6:31: error[invalid-type]: member "a" of a packed structure cannot have a default value (LRM 7.2.2)
+tests/ch7/7.2.1-packed-struct-of-packed-struct.sv	ok	
+tests/ch7/7.2.1-packed-struct-real-member.sv	false-accept	
+tests/ch7/7.2.1-packed-struct-signed.sv	false-reject	7.2.1-packed-struct-signed.sv:9:16: error[elaboration-task]: $error: signed
+tests/ch7/7.2.1-packed-struct-string-member.sv	false-accept	
+tests/ch7/7.2.1-packed-struct-unpacked-member.sv	false-accept	
+tests/ch7/7.2.1-packed-struct.sv	ok	
+tests/ch7/7.2.2-assign-struct-to-different-struct.sv	ok	7.2.2-assign-struct-to-different-struct.sv:8:15: error[incompatible-types]: cannot assign t_t to s_t
+tests/ch7/7.2.2-assign-to-struct.sv	ok	
+tests/ch7/7.2.2-struct-pattern-missing-member.sv	ok	7.2.2-struct-pattern-missing-member.sv:8:15: error[incompatible-types]: the pattern gives no value for element 1
+tests/ch7/7.3-union.sv	ok	
+tests/ch7/7.3.1-packed-union-different-widths.sv	false-accept	
+tests/ch7/7.3.1-packed-union-soft.sv	ok	
+tests/ch7/7.3.1-packed-union-unpacked-member.sv	false-accept	
+tests/ch7/7.3.1-packed-union.sv	ok	
+tests/ch7/7.3.2-tagged-union.sv	ok	
+tests/ch7/7.4.1-packed-array-element-types.sv	ok	
+tests/ch7/7.4.1-packed-array-of-int.sv	ok	7.4.1-packed-array-of-int.sv:6:3: error[syntax-error]: "int" takes no packed dimensions
+tests/ch7/7.4.1-packed-array-of-real.sv	false-accept	
+tests/ch7/7.4.1-packed-array-of-string.sv	false-accept	
+tests/ch7/7.4.1-packed-arrays.sv	ok	
+tests/ch7/7.4.2-unpacked-array-negative-size.sv	false-accept	
+tests/ch7/7.4.2-unpacked-array-size-zero.sv	ok	7.4.2-unpacked-array-size-zero.sv:5:10: error[invalid-type]: the size of an array must be positive
+tests/ch7/7.4.2-unpacked-arrays.sv	ok	
+tests/ch7/7.4.3-memories.sv	ok	
+tests/ch7/7.4.3-memory-whole-assign-to-vector.sv	ok	7.4.3-memory-whole-assign-to-vector.sv:8:15: error[incompatible-types]: cannot assign logic [7:0] [0:3] to logic [31:0]
+tests/ch7/7.4.4-multidimensional.sv	ok	
+tests/ch7/7.4.5-constant-index-out-of-range.sv	ok	
+tests/ch7/7.4.5-index-of-non-array.sv	ok	7.4.5-index-of-non-array.sv:6:15: error[invalid-expression]: a real value cannot be indexed (LRM 6.12)
+tests/ch7/7.4.5-indexing-and-slicing.sv	ok	
+tests/ch7/7.4.5-slice-width-not-constant.sv	ok	7.4.5-slice-width-not-constant.sv:9:17: error[not-constant]: "w" is not a constant
+tests/ch7/7.4.5-too-many-indices.sv	false-accept	
+tests/ch7/7.4.6-array-arithmetic.sv	ok	7.4.6-array-arithmetic.sv:7:15: error[incompatible-types]: operator + does not apply to int [0:3] and int [0:3]
+tests/ch7/7.4.6-array-compare-different-size.sv	ok	7.4.6-array-compare-different-size.sv:7:17: error[incompatible-types]: cannot compare int [0:3] with int [0:4]
+tests/ch7/7.4.6-array-operations.sv	ok	
+tests/ch7/7.5-dynamic-array-in-packed.sv	false-accept	
+tests/ch7/7.5-dynamic-array-new-on-fixed.sv	false-accept	
+tests/ch7/7.5-dynamic-arrays.sv	ok	
+tests/ch7/7.5.2-size-of-dynamic-array.sv	ok	
+tests/ch7/7.6-array-assignment-different-element.sv	ok	7.6-array-assignment-different-element.sv:7:15: error[incompatible-types]: cannot assign string [0:2] to int [0:2]
+tests/ch7/7.6-array-assignment.sv	ok	
+tests/ch7/7.6-fixed-array-different-size.sv	ok	7.6-fixed-array-different-size.sv:6:15: error[incompatible-types]: cannot assign int [0:3] to int [0:2]
+tests/ch7/7.7-array-argument-wrong-size.sv	ok	7.7-array-argument-wrong-size.sv:8:19: error[incompatible-types]: cannot assign int [0:4] to int [0:3]
+tests/ch7/7.7-arrays-as-arguments.sv	ok	
+tests/ch7/7.8-associative-arrays.sv	ok	
+tests/ch7/7.8.1-wildcard-index.sv	ok	
+tests/ch7/7.8.2-string-index-with-integer.sv	false-accept	
+tests/ch7/7.8.2-string-index.sv	ok	
+tests/ch7/7.8.3-class-index.sv	ok	
+tests/ch7/7.8.4-integral-index.sv	ok	
+tests/ch7/7.8.5-index-of-unpacked-struct.sv	ok	
+tests/ch7/7.8.5-other-index-types.sv	false-accept	
+tests/ch7/7.8.6-invalid-index-read.sv	ok	
+tests/ch7/7.9-associative-array-methods.sv	ok	
+tests/ch7/7.9.1-num-with-argument.sv	false-accept	
+tests/ch7/7.9.11-associative-array-literal-bad-key.sv	ok	7.9.11-associative-array-literal-bad-key.sv:5:22: error[cast-required]: assigning integer to string needs a cast
+tests/ch7/7.9.11-associative-array-literal-positional.sv	false-accept	
+tests/ch7/7.9.11-associative-array-literals.sv	ok	
+tests/ch7/7.9.3-exists-without-argument.sv	false-accept	
+tests/ch7/7.9.8-traversal-argument-not-variable.sv	false-accept	
+tests/ch7/7.9.8-traversal-argument-types.sv	ok	
+tests/ch7/7.9.9-associative-array-assign-different-index.sv	ok	7.9.9-associative-array-assign-different-index.sv:7:15: error[incompatible-types]: cannot assign int [int] to int [string]
+tests/ch7/7.9.9-associative-array-assignment.sv	ok	
