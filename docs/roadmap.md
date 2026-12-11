@@ -1584,6 +1584,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-class-rules`: chapter 8 false-accepts (extends cycles and non-classes, static methods and this, super, constructor arguments and chaining, const properties, out-of-block signatures, interface class rules, class parameter counts); 28 of 31 fixed. Still open: distinct specializations of a parameterized class are one type, and a bare C:: on a parameterized class is accepted.
 - [x] `bugfix/lrm-data-types`: chapter 7 false-accepts (packed and unpacked aggregate rules, packed dimensions, associative index and literal rules, built-in array method arguments, locator `with` clauses, system function arity, negative array sizes); all 26 fixed.
 - [x] `bugfix/lrm-randomization`: chapter 18 false-accepts (rand and randc placement, constraint operands and calls, randomize and rand_mode arguments, randcase, randsequence arity); 25 fixed.
+- [x] `bugfix/lrm-types-literals`: chapter 6 false-accepts (net data types and strengths, const, chandle, nettype, parameter kind overrides, `$cast`, real operands); 14 fixed.
 - [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption

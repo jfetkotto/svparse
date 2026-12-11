@@ -378,6 +378,18 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 	}
 	b.systemArguments(name, args, n.Args)
 	b.systemArity(e, name, len(args))
+	if name == "$cast" && len(args) == 2 {
+		dest := args[0]
+		bad := !isLvalueExpr(dest)
+		if id, ok := dest.(*ast.Ident); ok && !bad {
+			if sym := b.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymEnumMember || sym.Kind == SymParameter) {
+				bad = true
+			}
+		}
+		if bad {
+			b.errorf(diag.CodeInvalidExpression, dest.Pos(), "the destination of $cast is a variable (LRM 6.24.2)")
+		}
+	}
 	switch name {
 	case "$signed", "$unsigned":
 		if IsIntegral(first) {

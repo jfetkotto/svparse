@@ -5,7 +5,7 @@ module m #(parameter int a = 1, b = 2, parameter type t = int, localparam c = 3)
   parameter p1 = 1, p2 = 2;
   localparam lp = 1;
   specparam sp = 1;
-  typedef int ti1;
+  typedef logic ti1;
   typedef enum {X, Y} e1;
   typedef struct { int a; } s1;
   typedef union { int a; } u1;

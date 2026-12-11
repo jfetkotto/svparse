@@ -1,27 +1,11 @@
 # Tests where svparse2 disagrees with the LRM. path<TAB>verdict<TAB>reason.
 # An entry may only be removed (by a fix with its own tests), never added to
 # make a run pass without a reason that names the gap.
-tests/ch6/6.12-real-bitwise-operator.sv	false-accept	real operands of a bitwise or modulus operator are not rejected (11.3.1)
-tests/ch6/6.12-real-modulus.sv	false-accept	real operands of a bitwise or modulus operator are not rejected (11.3.1)
-tests/ch6/6.14-chandle-net.sv	false-accept	a continuous assignment to a chandle is not rejected (6.14)
 tests/ch6/6.18-forward-typedef-wrong-kind.sv	false-accept	a forward typedef completed by another kind of type is not rejected (6.18)
 tests/ch6/6.18-typedef-used-before-declaration.sv	false-accept	a typedef used before its declaration is not rejected (6.18, 3.13)
-tests/ch6/6.20.3-type-parameter-given-a-value.sv	false-accept	a type override of a value parameter, or a value for a type parameter, is not rejected (6.20.2, 6.20.3)
-tests/ch6/6.20.3-value-parameter-given-a-type.sv	false-accept	a type override of a value parameter, or a value for a type parameter, is not rejected (6.20.2, 6.20.3)
-tests/ch6/6.20.6-const-assigned.sv	false-accept	assigning, incrementing or leaving uninitialised a const variable is not rejected (6.20.6)
-tests/ch6/6.20.6-const-increment.sv	false-accept	assigning, incrementing or leaving uninitialised a const variable is not rejected (6.20.6)
-tests/ch6/6.20.6-const-no-initializer.sv	false-accept	assigning, incrementing or leaving uninitialised a const variable is not rejected (6.20.6)
 tests/ch6/6.21-automatic-variable-hierarchical.sv	false-accept	a hierarchical name of an automatic variable is not rejected (6.21)
 tests/ch6/6.22.2-type-parameter-override.sv	false-accept	types declared inside two instances are treated as one type (6.22.2 rule 4)
-tests/ch6/6.24.2-dollar-cast-destination-not-variable.sv	false-accept	$cast argument forms are not checked (6.24.2)
-tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	false-accept	$cast argument forms are not checked (6.24.2)
 tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	an index past the end of a specialization-sized array is not rejected (6.25, 8.25)
-tests/ch6/6.3.2.1-charge-strength-on-wire.sv	false-accept	a charge strength on a net that is not a trireg is not rejected (6.3.2.1)
-tests/ch6/6.3.2.2-drive-strength-both-highz.sv	false-accept	an invalid drive strength pair is not rejected (6.3.2.2, 28.11)
-tests/ch6/6.3.2.2-drive-strength-same-value.sv	false-accept	an invalid drive strength pair is not rejected (6.3.2.2, 28.11)
-tests/ch6/6.6.7-nettype-of-string.sv	false-accept	a nettype of an illegal data type is not rejected (6.6.7)
-tests/ch6/6.7.1-net-of-real.sv	false-accept	a net declared with a real or 2-state data type is not rejected (6.7.1)
-tests/ch6/6.7.1-net-of-two-state-type.sv	false-accept	a net declared with a real or 2-state data type is not rejected (6.7.1)
 tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	accepted, but illegal: Each specialization is its own type.
 tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	accepted, but illegal: 8.25-parameterized-class-wrong-type.sv
 tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	accepted, but illegal: Without #() a parameterized class cannot be the scope.
@@ -48,9 +32,6 @@ tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but il
 tests/ch11/11.12-let-recursive.sv	false-accept	accepted, but illegal: 11.12-let-recursive.sv
 tests/ch11/11.12-let-unknown-in-body.sv	false-accept	accepted, but illegal: 11.12-let-unknown-in-body.sv
 tests/ch11/11.12-let-wrong-argument-count.sv	false-accept	accepted, but illegal: 11.12-let-wrong-argument-count.sv
-tests/ch11/11.3.1-real-bitwise.sv	false-accept	accepted, but illegal: 11.3.1-real-bitwise.sv
-tests/ch11/11.3.1-real-modulus.sv	false-accept	accepted, but illegal: 11.3.1-real-modulus.sv
-tests/ch11/11.3.1-real-shift.sv	false-accept	accepted, but illegal: 11.3.1-real-shift.sv
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
 tests/ch11/11.4.12.1-replication-negative.sv	false-accept	accepted, but illegal: 11.4.12.1-replication-negative.sv
 tests/ch11/11.4.12.1-replication-not-constant.sv	false-accept	accepted, but illegal: 11.4.12.1-replication-not-constant.sv
@@ -168,7 +149,6 @@ tests/ch22/22.6-else-after-else.sv	false-accept	accepted, but illegal: 22.6-else
 tests/ch22/22.6-elsif-after-else.sv	false-accept	accepted, but illegal: 22.6-elsif-after-else.sv
 tests/ch22/22.8-default-nettype-bad-type.sv	false-accept	accepted, but illegal: 22.8-default-nettype-bad-type.sv
 tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	accepted, but illegal: A defparam in a generate block cannot reach a parameter outside it.
-tests/ch23/23.10-parameter-override-wrong-kind.sv	false-accept	accepted, but illegal: 23.10-parameter-override-wrong-kind.sv
 tests/ch23/23.11-bind-instance-name-clash.sv	false-accept	accepted, but illegal: 23.11-bind-instance-name-clash.sv
 tests/ch23/23.2.2-non-ansi-port-without-declaration.sv	false-accept	accepted, but illegal: 23.2.2-non-ansi-port-without-declaration.sv
 tests/ch23/23.2.2.3-inout-variable.sv	false-accept	accepted, but illegal: 23.2.2.3-inout-variable.sv
@@ -206,9 +186,6 @@ tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	accepted, but illegal: 2
 tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	accepted, but illegal: 27.4-genvar-used-outside-loop.sv
 tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	accepted, but illegal: 27.5-case-generate-two-defaults.sv
 tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
-tests/ch28/28.11-charge-strength-on-wire.sv	false-accept	accepted, but illegal: 28.11-charge-strength-on-wire.sv
-tests/ch28/28.11-net-strength-both-highz.sv	false-accept	accepted, but illegal: 28.11-net-strength-both-highz.sv
-tests/ch28/28.11-net-strength-same-polarity.sv	false-accept	accepted, but illegal: 28.11-net-strength-same-polarity.sv
 tests/ch28/28.3-and-with-three-delays-bad.sv	false-accept	accepted, but illegal: An and gate takes at most two delays (rise and fall), as it cannot go to
 tests/ch28/28.3-buf-single-terminal.sv	false-accept	accepted, but illegal: 28.3-buf-single-terminal.sv
 tests/ch28/28.3-cmos-two-terminals.sv	false-accept	accepted, but illegal: 28.3-cmos-two-terminals.sv
