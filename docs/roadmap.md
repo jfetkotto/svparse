@@ -1487,6 +1487,14 @@ header):
 - [x] `bugfix/base-formal-argument`: `{4'h1, 8'h k8}` in a macro body, a formal
       as the digits of a based literal (verilator `t_sv_cpu_code`), reported
       "has no digits" before the formal was substituted.
+
+From elaborating whole repos (`lint` over every file, `~/proj/sigilsbench/more`):
+
+- [x] `bugfix/untaken-branch-checks`: the branch a constant `if` condition
+      does not take was checked for what only evaluation shows wrong, such as
+      a part-select that runs the other way (verilog-axi: 30 errors, all in
+      the `else` of `if (SEGMENT_COUNT == 1)`). slang does not evaluate it
+      either. Only the assignment check skips it; names are still checked.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

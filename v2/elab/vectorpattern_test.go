@@ -49,3 +49,38 @@ endmodule`
 		}
 	}
 }
+
+// A branch a constant if condition does not take is never evaluated, so a
+// part-select that runs the other way in it is not reported; the taken branch
+// still is. A parameter given by the instance decides the branch.
+func TestUntakenBranchIsNotEvaluated(t *testing.T) {
+	const body = `
+  logic [31:0] x; logic [3:0] y;
+  always_comb begin
+    if (SEL == 1) y = 0;
+    else y = x[A-1:B];
+  end
+  always_comb begin
+    if (SEL == 0) y = 0;
+    else y = x[A-1:B];
+  end`
+	for name, c := range map[string]struct {
+		sel  string
+		want int
+	}{
+		"first untaken": {"1", 1}, // only the second block's else is taken
+		"both taken":    {"0", 1}, // the first block's else is untaken, the second's then
+	} {
+		src := "module top #(parameter SEL = " + c.sel + ", A = 2, B = 2); " + body + "\nendmodule"
+		_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+		n := 0
+		for _, d := range ds {
+			if strings.Contains(d.Message, "runs the other way") {
+				n++
+			}
+		}
+		if n != c.want {
+			t.Errorf("%s: %d part-select errors, want %d: %v", name, n, c.want, ds)
+		}
+	}
+}
