@@ -623,9 +623,16 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 	}
 	for i := range n.Instances {
 		inst := &n.Instances[i]
+		var wildcard *ast.PortConnection
+		named := map[string]bool{}
 		for k := range inst.Connections {
 			conn := &inst.Connections[k]
-			if conn.Wildcard || conn.Edge != "" {
+			if conn.Wildcard {
+				wildcard = conn
+				continue
+			}
+			named[conn.Name] = true
+			if conn.Edge != "" {
 				continue
 			}
 			name := conn.Name
@@ -652,6 +659,31 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				c.recordDriver(s, &procInfo{"port", conn}, e)
 			}
 		}
+		if wildcard != nil {
+			c.wildcardDrivers(s, ds, cont, wildcard, named)
+		}
+	}
+}
+
+// wildcardDrivers records what ".*" connects to the output and inout ports
+// not connected by name: the signal of the port's name, as ".name" would
+// (LRM 23.3.2.4).
+func (c *checker) wildcardDrivers(s, ds *Scope, cont *ast.Container, conn *ast.PortConnection, named map[string]bool) {
+	for k := range cont.Ports {
+		name := cont.Ports[k].Name
+		if name == "" || named[name] || s.Lookup(name).Symbol == nil {
+			continue
+		}
+		sym, ok := ds.Own(name)
+		if !ok || sym.Kind != SymPort || sym.Port == nil {
+			continue
+		}
+		if d := sym.Port.Direction; d != ast.DirOutput && d != ast.DirInout {
+			continue
+		}
+		id := &ast.Ident{Name: name}
+		id.SetPos(conn.Position)
+		c.recordDriver(s, &procInfo{"port", conn}, id)
 	}
 }
 

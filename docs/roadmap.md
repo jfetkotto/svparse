@@ -945,9 +945,10 @@ Missed errors (slang rejects, svparse is silent):
       are soft, reporting each of them, as an assignment already did.
       SoomRV `InstrAligner.sv:30`: slang's last 2 use-before-declaration
       sites, so all 296 now match.
-- [ ] `bugfix/driver-wildcard-connections`: `.*` port connections are not
-      followed when counting drivers (LRM 23.3.2.4), so a variable driven
-      through `.*` and also by an `assign` or `always_comb` is not reported.
+- [x] `bugfix/driver-wildcard-connections`: `.*` drives, from each output
+      and inout port not connected by name, the signal of the port's name
+      (LRM 23.3.2.4), so it counts as a driver like `.name`. Same 3 sites as
+      slang on the probe; no corpus change.
 - [ ] `bugfix/driver-subroutine-writes`: a write inside a function or task
       called from an `always_comb`/`always_ff` drives what it writes from
       that process (LRM 9.2.2.2.1); svparse does not count it (taxi
