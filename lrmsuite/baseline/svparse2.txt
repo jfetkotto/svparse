@@ -94,3 +94,14 @@ tests/ch9/9.6.2-disable-variable.sv	false-accept	accepted, but illegal: 9.6.2-di
 tests/ch9/9.7-process-class.sv	false-reject	rejected, but legal: 9.7-process-class.sv
 tests/ch9/9.7-process-new.sv	false-accept	accepted, but illegal: A process object is made by running a process, never with new.
 tests/ch9/9.7-process-unknown-method.sv	false-accept	accepted, but illegal: 9.7-process-unknown-method.sv
+tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	false-accept	accepted, but illegal: 10.10-unpacked-concatenation-wrong-count.sv
+tests/ch10/10.11-alias-of-variable.sv	false-accept	accepted, but illegal: 10.11-alias-of-variable.sv
+tests/ch10/10.11-alias-single-net.sv	false-accept	accepted, but illegal: 10.11-alias-single-net.sv
+tests/ch10/10.11-alias-width-mismatch.sv	false-accept	accepted, but illegal: 10.11-alias-width-mismatch.sv
+tests/ch10/10.11-alias-with-itself.sv	false-accept	accepted, but illegal: 10.11-alias-with-itself.sv
+tests/ch10/10.3-assign-dynamic-index.sv	false-accept	accepted, but illegal: A continuous assignment to a variable needs a constant index.
+tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	accepted, but illegal: 10.4-bitwise-compound-of-real.sv
+tests/ch10/10.5-assign-statement-to-net.sv	false-accept	accepted, but illegal: The procedural "assign" statement applies to variables; force applies to nets.
+tests/ch10/10.7-assignment-extension-and-truncation.sv	false-reject	rejected, but legal: The right side is extended with zeros or its sign, or truncated, to the
+tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but illegal: A pattern has no type of its own; it needs one from its context.
+tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	false-reject	rejected, but legal: A member key takes precedence over a type key, which takes precedence over default.

@@ -1,3 +1,45 @@
+tests/ch10/10.10-unpacked-array-concatenation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.10-unpacked-concatenation-with-replication-and-type.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	ok	%Error: 10.10-unpacked-concatenation-wrong-count.sv:6:17: Assignment pattern missed initializing elements: 2
+tests/ch10/10.11-alias-of-variable.sv	ok	%Error: 10.11-alias-of-variable.sv:7:9: Only nets are allowed in alias (IEEE 1800-2023 10.11): 'a'
+tests/ch10/10.11-alias-single-net.sv	ok	%Error: 10.11-alias-single-net.sv:6:10: syntax error, unexpected ';', expecting '='
+tests/ch10/10.11-alias-width-mismatch.sv	ok	%Error: 10.11-alias-width-mismatch.sv:7:13: Incompatible data types of nets used for net alias. First operand has the type 'logic[3:0]', other has 'logic[7:0]'
+tests/ch10/10.11-alias-with-itself.sv	ok	%Error: 10.11-alias-with-itself.sv:6:13: Alias is specified more than once (IEEE 1800-2023 10.11): 'a'
+tests/ch10/10.11-net-aliasing.sv	false-reject	%Error-UNSUPPORTED: 10.11-net-aliasing.sv:8:11: Unsupported: Operand of alias statement is not a variable reference
+tests/ch10/10.3-assign-dynamic-index.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.3-assign-to-constant.sv	ok	%Error: 10.3-assign-to-constant.sv:6:10: Storing to parameter variable 'P' in a context that is determined only at runtime
+tests/ch10/10.3-assign-to-expression.sv	ok	%Error: 10.3-assign-to-expression.sv:6:12: syntax error, unexpected '+', expecting '='
+tests/ch10/10.3-assign-to-part-select-of-variable-twice.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.3-assign-unpacked-array-element.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.3-continuous-assignments.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.3-delay-forms.sv	ok	%Warning-RISEFALLDLY: 10.3-delay-forms.sv:8:18: Unsupported: turn-off delays. Ignoring the third delay
+tests/ch10/10.3-delay-too-many-values.sv	ok	%Error: 10.3-delay-too-many-values.sv:7:19: syntax error, unexpected ',', expecting ')'
+tests/ch10/10.3-net-declaration-assignment.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.3-overlapping-continuous-assignments.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.4-assign-to-net-procedurally.sv	ok	%Error-PROCASSWIRE: 10.4-assign-to-net-procedurally.sv:6:11: Procedural assignment to wire, perhaps intended var (IEEE 1800-2023 6.5): 'w'
+tests/ch10/10.4-assignment-in-expression-no-parens.sv	ok	%Error: 10.4-assignment-in-expression-no-parens.sv:6:17: syntax error, unexpected '=', expecting ';'
+tests/ch10/10.4-assignment-in-expression.sv	ok	%Warning-ASSIGNEQEXPR: 10.4-assignment-in-expression.sv:7:12: Assignment '=' inside expression
+tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	%Warning-REALCVT: 10.4-bitwise-compound-of-real.sv:6:11: Implicit conversion of real to integer; expected integral input to AND
+tests/ch10/10.4-compound-assignment-of-real.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.4-increment-of-net.sv	ok	%Error-PROCASSWIRE: 10.4-increment-of-net.sv:6:11: Procedural assignment to wire, perhaps intended var (IEEE 1800-2023 6.5): 'w'
+tests/ch10/10.4-procedural-assignments.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.4.1-blocking-assignment-timing.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.4.2-nonblocking-in-function.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.5-assign-statement-to-net.sv	false-accept	%Warning-IEEEMAYDEPRECATE: 10.5-assign-statement-to-net.sv:7:11: Feature may be deprecated in future IEEE standard
+tests/ch10/10.5-force-to-expression.sv	ok	%Error: 10.5-force-to-expression.sv:6:19: syntax error, unexpected '+', expecting '='
+tests/ch10/10.5-procedural-continuous.sv	ok	%Warning-IEEEMAYDEPRECATE: 10.5-procedural-continuous.sv:7:5: Feature may be deprecated in future IEEE standard
+tests/ch10/10.5-release-without-target.sv	ok	%Error: 10.5-release-without-target.sv:5:18: syntax error, unexpected ';'
+tests/ch10/10.7-assignment-extension-and-truncation.sv	ok	%Warning-WIDTHTRUNC: 10.7-assignment-extension-and-truncation.sv:6:26: Operator VAR 'A' expects 4 bits on the Initial value, but Initial value's CONST '8'hff' g
+tests/ch10/10.7-assignment-signed-context.sv	ok	%Warning-WIDTHEXPAND: 10.7-assignment-signed-context.sv:7:33: Operator VAR 'X' expects 8 bits on the Initial value, but Initial value's VARREF 'S' generates 4 b
+tests/ch10/10.8-assignment-pattern-array-wrong-count.sv	ok	%Error: 10.8-assignment-pattern-array-wrong-count.sv:5:15: Assignment pattern missed initializing elements: 2
+tests/ch10/10.8-assignment-pattern-duplicate-index.sv	ok	%Error: 10.8-assignment-pattern-duplicate-index.sv:5:23: Assignment pattern key used multiple times: 0
+tests/ch10/10.8-assignment-pattern-index-out-of-range.sv	ok	%Error: 10.8-assignment-pattern-index-out-of-range.sv:5:15: Assignment pattern with too many elements
+tests/ch10/10.8-assignment-pattern-mixed.sv	ok	%Error: 10.8-assignment-pattern-mixed.sv:5:24: syntax error, unexpected ',', expecting ':'
+tests/ch10/10.8-assignment-pattern-without-type.sv	ok	%Error-UNSUPPORTED: 10.8-assignment-pattern-without-type.sv:6:20: Unsupported/Illegal: Assignment pattern member not underneath a supported construct: SFORMATF 
+tests/ch10/10.8-assignment-patterns-array.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.9-assignment-pattern-nested.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.9-assignment-pattern-typed.sv	false-reject	%Error: 10.9-assignment-pattern-typed.sv:13:12: Syntax error: Not expecting PATTERN under a DOT in dotted expression
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member

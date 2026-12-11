@@ -1,3 +1,45 @@
+tests/ch10/10.10-unpacked-array-concatenation.sv	ok	
+tests/ch10/10.10-unpacked-concatenation-with-replication-and-type.sv	ok	
+tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	false-accept	
+tests/ch10/10.11-alias-of-variable.sv	false-accept	
+tests/ch10/10.11-alias-single-net.sv	false-accept	
+tests/ch10/10.11-alias-width-mismatch.sv	false-accept	
+tests/ch10/10.11-alias-with-itself.sv	false-accept	
+tests/ch10/10.11-net-aliasing.sv	ok	
+tests/ch10/10.3-assign-dynamic-index.sv	false-accept	
+tests/ch10/10.3-assign-to-constant.sv	false-accept	
+tests/ch10/10.3-assign-to-expression.sv	false-accept	
+tests/ch10/10.3-assign-to-part-select-of-variable-twice.sv	ok	
+tests/ch10/10.3-assign-unpacked-array-element.sv	ok	
+tests/ch10/10.3-continuous-assignments.sv	ok	
+tests/ch10/10.3-delay-forms.sv	ok	
+tests/ch10/10.3-delay-too-many-values.sv	false-accept	
+tests/ch10/10.3-net-declaration-assignment.sv	false-reject	10.3-net-declaration-assignment.sv:5:7: error: expected an identifier, found "#"
+tests/ch10/10.3-overlapping-continuous-assignments.sv	false-accept	
+tests/ch10/10.4-assign-to-net-procedurally.sv	false-accept	
+tests/ch10/10.4-assignment-in-expression-no-parens.sv	false-accept	
+tests/ch10/10.4-assignment-in-expression.sv	ok	
+tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	
+tests/ch10/10.4-compound-assignment-of-real.sv	ok	
+tests/ch10/10.4-increment-of-net.sv	false-accept	
+tests/ch10/10.4-procedural-assignments.sv	ok	
+tests/ch10/10.4.1-blocking-assignment-timing.sv	ok	
+tests/ch10/10.4.2-nonblocking-in-function.sv	ok	
+tests/ch10/10.5-assign-statement-to-net.sv	false-accept	
+tests/ch10/10.5-force-to-expression.sv	false-accept	
+tests/ch10/10.5-procedural-continuous.sv	ok	
+tests/ch10/10.5-release-without-target.sv	false-accept	
+tests/ch10/10.7-assignment-extension-and-truncation.sv	false-reject	10.7-assignment-extension-and-truncation.sv:10:18: error: unexpected token "$error", skipping to the next declaration
+tests/ch10/10.7-assignment-signed-context.sv	false-reject	10.7-assignment-signed-context.sv:9:19: error: unexpected token "$error", skipping to the next declaration
+tests/ch10/10.8-assignment-pattern-array-wrong-count.sv	false-accept	
+tests/ch10/10.8-assignment-pattern-duplicate-index.sv	false-accept	
+tests/ch10/10.8-assignment-pattern-index-out-of-range.sv	false-accept	
+tests/ch10/10.8-assignment-pattern-mixed.sv	false-accept	
+tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	
+tests/ch10/10.8-assignment-patterns-array.sv	ok	
+tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	false-reject	10.9-assignment-pattern-member-and-type-keys.sv:6:40: error: unexpected token "$error", skipping to the next declaration
+tests/ch10/10.9-assignment-pattern-nested.sv	false-reject	10.9-assignment-pattern-nested.sv:3:33: error: expected an identifier, found "{"
+tests/ch10/10.9-assignment-pattern-typed.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	false-accept	
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	

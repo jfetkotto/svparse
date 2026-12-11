@@ -1,3 +1,45 @@
+tests/ch10/10.10-unpacked-array-concatenation.sv	ok	
+tests/ch10/10.10-unpacked-concatenation-with-replication-and-type.sv	ok	
+tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	ok	10.10-unpacked-concatenation-wrong-count.sv:6:15: error: array concatenation for 'int$[3]' requires 3 elements but 2 were provided
+tests/ch10/10.11-alias-of-variable.sv	ok	10.11-alias-of-variable.sv:7:9: error: 'a' is not a net and so cannot be used in a net alias statement
+tests/ch10/10.11-alias-single-net.sv	false-accept	
+tests/ch10/10.11-alias-width-mismatch.sv	ok	10.11-alias-width-mismatch.sv:7:13: error: all aliased nets must have the same width; expression has width of 8, previously seen width was 4
+tests/ch10/10.11-alias-with-itself.sv	ok	10.11-alias-with-itself.sv:6:13: error: cannot alias a net to itself
+tests/ch10/10.11-net-aliasing.sv	ok	
+tests/ch10/10.3-assign-dynamic-index.sv	ok	10.3-assign-dynamic-index.sv:8:12: error: reference to non-constant variable 'i' is not allowed in a constant expression
+tests/ch10/10.3-assign-to-constant.sv	ok	10.3-assign-to-constant.sv:6:12: error: constant 'P' is not modifiable
+tests/ch10/10.3-assign-to-expression.sv	ok	10.3-assign-to-expression.sv:6:16: error: expression is not assignable
+tests/ch10/10.3-assign-to-part-select-of-variable-twice.sv	ok	
+tests/ch10/10.3-assign-unpacked-array-element.sv	ok	
+tests/ch10/10.3-continuous-assignments.sv	ok	
+tests/ch10/10.3-delay-forms.sv	ok	
+tests/ch10/10.3-delay-too-many-values.sv	ok	10.3-delay-too-many-values.sv:7:19: error: expected continuous assignment
+tests/ch10/10.3-net-declaration-assignment.sv	ok	
+tests/ch10/10.3-overlapping-continuous-assignments.sv	ok	10.3-overlapping-continuous-assignments.sv:7:10: error: cannot have multiple continuous assignments to variable 'v[3:1]' [-Wmultiple-cont-assigns]
+tests/ch10/10.4-assign-to-net-procedurally.sv	ok	10.4-assign-to-net-procedurally.sv:6:11: error: cannot assign to a net within a procedural context
+tests/ch10/10.4-assignment-in-expression-no-parens.sv	ok	10.4-assignment-in-expression-no-parens.sv:6:11: error: assignment expressions must be parenthesized
+tests/ch10/10.4-assignment-in-expression.sv	ok	10.4-assignment-in-expression.sv:9:26: warning: while loop has empty body (put the semicolon on a separate line to silence this warning) [-Wempty-body]
+tests/ch10/10.4-bitwise-compound-of-real.sv	ok	10.4-bitwise-compound-of-real.sv:6:13: error: invalid operands to binary expression ('real' and 'int')
+tests/ch10/10.4-compound-assignment-of-real.sv	ok	
+tests/ch10/10.4-increment-of-net.sv	ok	10.4-increment-of-net.sv:6:11: error: cannot assign to a net within a procedural context
+tests/ch10/10.4-procedural-assignments.sv	ok	
+tests/ch10/10.4.1-blocking-assignment-timing.sv	ok	
+tests/ch10/10.4.2-nonblocking-in-function.sv	ok	
+tests/ch10/10.5-assign-statement-to-net.sv	ok	10.5-assign-statement-to-net.sv:7:18: error: lvalue of procedural assign/deassign must be a variable or concatenation of variables -- bit-selects, part-selects,
+tests/ch10/10.5-force-to-expression.sv	ok	10.5-force-to-expression.sv:6:23: error: expression is not assignable
+tests/ch10/10.5-procedural-continuous.sv	ok	
+tests/ch10/10.5-release-without-target.sv	ok	10.5-release-without-target.sv:5:18: error: expected expression
+tests/ch10/10.7-assignment-extension-and-truncation.sv	ok	
+tests/ch10/10.7-assignment-signed-context.sv	ok	
+tests/ch10/10.8-assignment-pattern-array-wrong-count.sv	ok	10.8-assignment-pattern-array-wrong-count.sv:5:15: error: assignment pattern for 'int$[3]' requires 3 elements but 2 were provided
+tests/ch10/10.8-assignment-pattern-duplicate-index.sv	ok	10.8-assignment-pattern-duplicate-index.sv:5:23: error: assignment pattern has multiple keys for index 0
+tests/ch10/10.8-assignment-pattern-index-out-of-range.sv	ok	10.8-assignment-pattern-index-out-of-range.sv:5:17: error: cannot refer to element 5 of 'int$[3]'
+tests/ch10/10.8-assignment-pattern-mixed.sv	ok	10.8-assignment-pattern-mixed.sv:5:15: error: assignment pattern does not cover all elements of type 'int$[3]'
+tests/ch10/10.8-assignment-pattern-without-type.sv	ok	10.8-assignment-pattern-without-type.sv:6:20: error: assignment pattern target type cannot be deduced in this context
+tests/ch10/10.8-assignment-patterns-array.sv	ok	
+tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	ok	
+tests/ch10/10.9-assignment-pattern-nested.sv	ok	
+tests/ch10/10.9-assignment-pattern-typed.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key
