@@ -921,6 +921,10 @@ requiring identical `svparse elab` output and diagnostics.
         map) for each name; it now skips what comes later in place
         (`Scope.lookupIn`). `CheckNames` 78 ms to 75.5 ms and 62 MB to 60 MB
         per run on cva6; output identical.
+      - [x] `perf/names-binder-reuse`: `CheckNames` binds every expression
+        with one binder, reset for each, not a new one per `Model.Bind`.
+        `CheckNames` 75.5 ms to 71.5 ms and 60 MB to 53 MB per run on cva6;
+        output identical.
       - Tried and dropped: making an `Env`'s parameter maps when first
         written (14,000 fewer allocations per run, no measurable time).
       - Where it stands: cva6 `check` 112 ms to 105 ms over these changes,
