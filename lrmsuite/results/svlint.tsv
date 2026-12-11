@@ -40,6 +40,87 @@ tests/ch10/10.8-assignment-patterns-array.sv	ok
 tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	ok	
 tests/ch10/10.9-assignment-pattern-nested.sv	ok	
 tests/ch10/10.9-assignment-pattern-typed.sv	false-reject	[91mError[97m: parse error
+tests/ch11/11.10-string-literal-expressions.sv	ok	
+tests/ch11/11.11-min-typ-max-without-all-three.sv	ok	[91mError[97m: parse error
+tests/ch11/11.11-min-typ-max.sv	ok	
+tests/ch11/11.12-let-construct.sv	ok	
+tests/ch11/11.12-let-recursive.sv	false-accept	
+tests/ch11/11.12-let-unknown-in-body.sv	false-accept	
+tests/ch11/11.12-let-wrong-argument-count.sv	false-accept	
+tests/ch11/11.2.1-constant-expressions.sv	ok	
+tests/ch11/11.2.1-non-constant-in-localparam.sv	false-accept	
+tests/ch11/11.2.2-aggregate-expressions.sv	ok	
+tests/ch11/11.2.2-aggregate-in-arithmetic.sv	false-accept	
+tests/ch11/11.3.1-real-bitwise.sv	false-accept	
+tests/ch11/11.3.1-real-concatenation.sv	false-accept	
+tests/ch11/11.3.1-real-modulus.sv	false-accept	
+tests/ch11/11.3.1-real-operands.sv	ok	
+tests/ch11/11.3.1-real-reduction.sv	false-accept	
+tests/ch11/11.3.1-real-shift.sv	false-accept	
+tests/ch11/11.3.2-implication-and-equivalence.sv	ok	
+tests/ch11/11.3.2-operator-precedence.sv	ok	
+tests/ch11/11.3.2-power-associativity.sv	ok	
+tests/ch11/11.3.3-integer-literals-in-expressions.sv	ok	
+tests/ch11/11.3.4-four-state-operations.sv	ok	
+tests/ch11/11.3.5-short-circuit.sv	ok	
+tests/ch11/11.4.1-assignment-operator-on-constant.sv	false-accept	
+tests/ch11/11.4.1-assignment-operators.sv	ok	
+tests/ch11/11.4.10-shift.sv	ok	
+tests/ch11/11.4.11-conditional-with-incompatible-types.sv	false-accept	
+tests/ch11/11.4.11-conditional.sv	ok	
+tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	
+tests/ch11/11.4.12-concatenation.sv	ok	
+tests/ch11/11.4.12.1-replication-negative.sv	false-accept	
+tests/ch11/11.4.12.1-replication-not-constant.sv	false-accept	
+tests/ch11/11.4.12.1-replication-x.sv	false-accept	
+tests/ch11/11.4.12.1-replication-zero-alone.sv	false-accept	
+tests/ch11/11.4.12.2-string-concatenation.sv	ok	
+tests/ch11/11.4.13-inside-empty-set.sv	ok	[91mError[97m: parse error
+tests/ch11/11.4.13-inside-wildcard.sv	false-reject	[91mError[97m: parse error
+tests/ch11/11.4.13-inside-without-braces.sv	ok	[91mError[97m: parse error
+tests/ch11/11.4.13-set-membership.sv	ok	
+tests/ch11/11.4.14-streaming-bit-reverse.sv	false-reject	[91mError[97m: parse error
+tests/ch11/11.4.14-streaming-of-real.sv	false-accept	
+tests/ch11/11.4.14-streaming-slice-size-not-constant.sv	false-accept	
+tests/ch11/11.4.14-streaming-slice-size-zero.sv	false-accept	
+tests/ch11/11.4.14-streaming-wider-than-target.sv	false-accept	
+tests/ch11/11.4.14-streaming.sv	ok	
+tests/ch11/11.4.14.3-streaming-as-target.sv	ok	
+tests/ch11/11.4.14.4-streaming-dynamic.sv	ok	
+tests/ch11/11.4.2-increment-decrement.sv	ok	
+tests/ch11/11.4.2-increment-in-continuous-assignment.sv	false-accept	
+tests/ch11/11.4.2-increment-of-expression.sv	ok	[91mError[97m: parse error
+tests/ch11/11.4.2-increment-of-real.sv	ok	
+tests/ch11/11.4.3-arithmetic.sv	ok	
+tests/ch11/11.4.3-power-of-zero-negative.sv	ok	
+tests/ch11/11.4.3.1-signed-and-unsigned-arithmetic.sv	ok	
+tests/ch11/11.4.4-relational.sv	ok	
+tests/ch11/11.4.5-equality-of-strings.sv	ok	
+tests/ch11/11.4.5-equality.sv	ok	
+tests/ch11/11.4.6-wildcard-equality-of-real.sv	false-accept	
+tests/ch11/11.4.6-wildcard-equality.sv	ok	
+tests/ch11/11.4.7-logical.sv	ok	
+tests/ch11/11.4.8-bitwise.sv	ok	
+tests/ch11/11.4.9-reduction.sv	ok	
+tests/ch11/11.5.1-bit-and-part-select.sv	ok	
+tests/ch11/11.5.1-bit-select-of-scalar.sv	false-accept	
+tests/ch11/11.5.1-indexed-part-select-width-not-constant.sv	false-accept	
+tests/ch11/11.5.1-part-select-bounds-not-constant.sv	false-accept	
+tests/ch11/11.5.1-part-select-reversed.sv	false-accept	
+tests/ch11/11.5.1-select-of-expression.sv	ok	[91mError[97m: parse error
+tests/ch11/11.5.1-select-out-of-range-is-x.sv	ok	
+tests/ch11/11.5.2-array-addressing.sv	ok	
+tests/ch11/11.5.3-longest-static-prefix.sv	ok	
+tests/ch11/11.6-expression-bit-lengths.sv	ok	
+tests/ch11/11.6.1-self-determined-operands.sv	ok	
+tests/ch11/11.6.2-expression-bit-length-problem.sv	ok	
+tests/ch11/11.7-signed-expressions.sv	ok	
+tests/ch11/11.7-sized-literal-signedness.sv	ok	
+tests/ch11/11.8-evaluation-rules.sv	ok	
+tests/ch11/11.8.4-x-in-signed.sv	ok	
+tests/ch11/11.9-tagged-expression-unknown-member.sv	false-accept	
+tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	[91mError[97m: parse error
+tests/ch11/11.9-tagged-union-expressions.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	[91mError[97m: parse error
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	
