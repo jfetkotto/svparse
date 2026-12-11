@@ -70,3 +70,173 @@ tests/ch5/5.9-string-unterminated.sv	ok	5.9-string-unterminated.sv:6:14: error[p
 tests/ch5/5.9-triple-quoted-string.sv	ok	
 tests/ch5/5.9.1-format-specifier-in-string.sv	ok	
 tests/ch5/5.9.1-special-characters.sv	ok	
+tests/ch6/6.10-default-nettype-none.sv	ok	6.10-default-nettype-none.sv:7:10: error[undeclared-identifier]: "w" is not declared (`default_nettype none)
+tests/ch6/6.10-default-nettype-tri.sv	ok	
+tests/ch6/6.10-implicit-net-from-assign.sv	ok	
+tests/ch6/6.10-implicit-net-from-port-connection.sv	ok	
+tests/ch6/6.10-implicit-net-in-expression.sv	ok	6.10-implicit-net-in-expression.sv:7:14: error[undeclared-identifier]: "undeclared_net" is not declared
+tests/ch6/6.11-integer-atom-with-packed-dimension.sv	ok	6.11-integer-atom-with-packed-dimension.sv:6:3: error[syntax-error]: "int" takes no packed dimensions
+tests/ch6/6.11-integer-signedness.sv	ok	
+tests/ch6/6.11-integer-widths.sv	ok	
+tests/ch6/6.11-two-state-and-four-state-types.sv	ok	
+tests/ch6/6.11.1-integral-types.sv	ok	
+tests/ch6/6.12-real-bit-select.sv	ok	6.12-real-bit-select.sv:8:15: error[invalid-expression]: a real value cannot be indexed (LRM 6.12)
+tests/ch6/6.12-real-bitwise-operator.sv	false-accept	
+tests/ch6/6.12-real-modulus.sv	false-accept	
+tests/ch6/6.12-real-types.sv	ok	
+tests/ch6/6.12-real-with-packed-dimension.sv	ok	6.12-real-with-packed-dimension.sv:5:3: error[syntax-error]: "real" takes no packed dimensions
+tests/ch6/6.12.1-conversion.sv	ok	
+tests/ch6/6.13-void-function-in-expression.sv	ok	6.13-void-function-in-expression.sv:8:15: error[incompatible-types]: cannot assign void to int
+tests/ch6/6.13-void-variable.sv	ok	6.13-void-variable.sv:6:3: error[syntax-error]: unexpected token "void", skipping to the next declaration
+tests/ch6/6.13-void.sv	ok	
+tests/ch6/6.14-chandle-arithmetic.sv	ok	6.14-chandle-arithmetic.sv:7:15: error[incompatible-types]: operator + does not apply to chandle and integer
+tests/ch6/6.14-chandle-in-packed-struct.sv	false-accept	
+tests/ch6/6.14-chandle-integer-assign.sv	ok	6.14-chandle-integer-assign.sv:7:15: error[incompatible-types]: cannot assign integer to chandle
+tests/ch6/6.14-chandle-net.sv	false-accept	
+tests/ch6/6.14-chandle.sv	ok	
+tests/ch6/6.15-class-handle.sv	ok	
+tests/ch6/6.16-string-conversion-methods.sv	ok	
+tests/ch6/6.16-string-method-wrong-arguments.sv	false-accept	
+tests/ch6/6.16-string-methods.sv	ok	
+tests/ch6/6.16-string-operators.sv	ok	
+tests/ch6/6.16-string-plus.sv	ok	6.16-string-plus.sv:7:15: error[incompatible-types]: operator + does not apply to string and string
+tests/ch6/6.16-string-unknown-method.sv	ok	6.16-string-unknown-method.sv:7:15: error[undeclared-identifier]: string has no member "length"
+tests/ch6/6.16.1-len-takes-no-arguments.sv	false-accept	
+tests/ch6/6.17-event-arithmetic.sv	ok	6.17-event-arithmetic.sv:7:15: error[incompatible-types]: operator + does not apply to event and event
+tests/ch6/6.17-event-assigned-integer.sv	ok	6.17-event-assigned-integer.sv:6:15: error[incompatible-types]: cannot assign integer to event
+tests/ch6/6.17-event.sv	ok	
+tests/ch6/6.18-forward-typedef-never-defined.sv	ok	6.18-forward-typedef-never-defined.sv:5:11: error[undeclared-identifier]: forward typedef e_t is never defined (LRM 6.18)
+tests/ch6/6.18-forward-typedef-wrong-kind.sv	false-accept	
+tests/ch6/6.18-forward-typedef.sv	ok	
+tests/ch6/6.18-typedef-in-package-and-import.sv	ok	
+tests/ch6/6.18-typedef-redeclared.sv	ok	6.18-typedef-redeclared.sv:6:16: error[duplicate-declaration]: typedef "t" is already declared in this scope
+tests/ch6/6.18-typedef-used-before-declaration.sv	false-accept	
+tests/ch6/6.18-typedef.sv	ok	
+tests/ch6/6.19-enum-default-base-is-int.sv	false-reject	6.19-enum-default-base-is-int.sv:7:7: error[not-constant]: expression is not constant
+tests/ch6/6.19-enum-values.sv	ok	
+tests/ch6/6.19.1-enum-base-types.sv	ok	
+tests/ch6/6.19.1-enum-duplicate-name.sv	ok	6.19.1-enum-duplicate-name.sv:5:24: error[duplicate-declaration]: enum member "A" is already declared in this scope
+tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	false-accept	
+tests/ch6/6.19.1-enum-duplicate-value.sv	false-accept	
+tests/ch6/6.19.1-enum-increment-overflow.sv	false-accept	
+tests/ch6/6.19.1-enum-member-after-x.sv	ok	6.19.1-enum-member-after-x.sv:6:40: error[invalid-enum-value]: enum member "V" follows a member with an x or z value and needs a value of its own (LRM 6.19.2)
+tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	6.19.1-enum-name-conflicts-with-variable.sv:7:18: error[duplicate-declaration]: enum member "A" is already declared in this scope
+tests/ch6/6.19.1-enum-non-integer-base.sv	false-accept	
+tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	ok	6.19.1-enum-sized-value-wrong-size.sv:6:32: error[invalid-enum-value]: the value of enum member "A" is 3 bits wide, the base type is 2 (LRM 6.19)
+tests/ch6/6.19.1-enum-value-out-of-range.sv	false-accept	
+tests/ch6/6.19.1-enum-with-typedef-base.sv	ok	
+tests/ch6/6.19.1-enum-x-and-z-values.sv	ok	
+tests/ch6/6.19.1-enum-x-in-two-state.sv	ok	6.19.1-enum-x-in-two-state.sv:6:32: error[invalid-enum-value]: enum member "U" has an x or z value but the base type is 2-state (LRM 6.19)
+tests/ch6/6.19.2-enum-range-zero.sv	ok	6.19.2-enum-range-zero.sv:5:20: error[syntax-error]: an enum member range takes positive numbers
+tests/ch6/6.19.2-enum-ranges.sv	ok	
+tests/ch6/6.19.3-enum-arithmetic-result-assign.sv	ok	6.19.3-enum-arithmetic-result-assign.sv:8:15: error[cast-required]: assigning logic signed [31:0] to e_t needs a cast
+tests/ch6/6.19.3-enum-assign-int.sv	ok	6.19.3-enum-assign-int.sv:8:15: error[cast-required]: assigning integer to e_t needs a cast
+tests/ch6/6.19.3-enum-assign-member-and-cast.sv	ok	
+tests/ch6/6.19.3-enum-assign-other-enum-member.sv	ok	6.19.3-enum-assign-other-enum-member.sv:8:15: error[cast-required]: assigning e2_t to e1_t needs a cast
+tests/ch6/6.19.3-enum-assign-other-enum.sv	ok	6.19.3-enum-assign-other-enum.sv:9:15: error[cast-required]: assigning e2_t to e1_t needs a cast
+tests/ch6/6.19.4-enum-in-expressions.sv	ok	
+tests/ch6/6.19.5-enum-method-too-many-arguments.sv	false-accept	
+tests/ch6/6.19.5-enum-methods.sv	ok	
+tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	
+tests/ch6/6.19.5-enum-num-takes-no-argument.sv	false-accept	
+tests/ch6/6.19.5-enum-type-methods.sv	ok	
+tests/ch6/6.20.1-parameter-forms.sv	ok	
+tests/ch6/6.20.1-parameter-list-in-body.sv	ok	
+tests/ch6/6.20.1-parameter-no-default-not-overridden.sv	ok	6.20.1-parameter-no-default-not-overridden.sv:4:30: error[not-constant]: parameter "P" has no value
+tests/ch6/6.20.1-parameter-no-default-overridden.sv	ok	
+tests/ch6/6.20.2-defparam.sv	ok	
+tests/ch6/6.20.2-parameter-assigned.sv	ok	6.20.2-parameter-assigned.sv:7:11: error[assign-to-constant]: parameter "P" is a constant
+tests/ch6/6.20.2-parameter-depends-on-itself.sv	ok	6.20.2-parameter-depends-on-itself.sv:5:13: error[circular-parameter]: parameter "A" depends on itself
+tests/ch6/6.20.2-parameter-not-constant.sv	ok	6.20.2-parameter-not-constant.sv:6:17: error[not-constant]: "x" is not a constant
+tests/ch6/6.20.2-parameter-override-by-name-and-position.sv	ok	
+tests/ch6/6.20.2-parameter-too-many-positional.sv	ok	6.20.2-parameter-too-many-positional.sv:7:14: error[too-many-parameters]: "child" has 1 overridable parameters, not 2
+tests/ch6/6.20.2-parameter-type-and-range.sv	ok	
+tests/ch6/6.20.2-parameter-unknown-name.sv	ok	6.20.2-parameter-unknown-name.sv:7:12: error[unknown-parameter]: module "child" has no parameter "Z"
+tests/ch6/6.20.3-type-parameter-given-a-value.sv	false-accept	
+tests/ch6/6.20.3-type-parameters.sv	ok	
+tests/ch6/6.20.3-value-parameter-given-a-type.sv	false-accept	
+tests/ch6/6.20.4-localparam-defparam.sv	ok	6.20.4-localparam-defparam.sv:9:12: error[local-parameter-override]: parameter "L" of child cannot be overridden
+tests/ch6/6.20.4-localparam-in-parameter-port-list-override.sv	ok	6.20.4-localparam-in-parameter-port-list-override.sv:7:15: error[local-parameter-override]: parameter "B" of m cannot be overridden
+tests/ch6/6.20.4-localparam-in-parameter-port-list.sv	ok	
+tests/ch6/6.20.4-localparam-needs-value.sv	ok	6.20.4-localparam-needs-value.sv:5:18: error[not-constant]: parameter "L" has no value
+tests/ch6/6.20.4-localparam-override.sv	ok	6.20.4-localparam-override.sv:9:12: error[local-parameter-override]: parameter "L" of child cannot be overridden
+tests/ch6/6.20.4-localparam.sv	ok	
+tests/ch6/6.20.5-specparam-in-parameter.sv	ok	6.20.5-specparam-in-parameter.sv:7:17: error[invalid-expression]: specparam S cannot be used in the value of a parameter (LRM 6.20.5)
+tests/ch6/6.20.5-specparam.sv	ok	
+tests/ch6/6.20.6-const-assigned.sv	false-accept	
+tests/ch6/6.20.6-const-in-constant-expression.sv	ok	6.20.6-const-in-constant-expression.sv:8:10: error[not-constant]: "C" is not a constant
+tests/ch6/6.20.6-const-increment.sv	false-accept	
+tests/ch6/6.20.6-const-no-initializer.sv	false-accept	
+tests/ch6/6.20.6-const.sv	ok	
+tests/ch6/6.20.7-dollar-as-constant.sv	ok	
+tests/ch6/6.20.7-dollar-in-arithmetic.sv	ok	6.20.7-dollar-in-arithmetic.sv:5:22: error[not-constant]: an unbounded value or aggregate cannot be an operand here
+tests/ch6/6.21-automatic-at-module-level.sv	ok	6.21-automatic-at-module-level.sv:6:3: error[syntax-error]: unexpected token "automatic", skipping to the next declaration
+tests/ch6/6.21-automatic-variable-hierarchical.sv	false-accept	
+tests/ch6/6.21-lifetime.sv	ok	
+tests/ch6/6.21-module-lifetime.sv	ok	
+tests/ch6/6.21-static-variable-hierarchical.sv	ok	
+tests/ch6/6.22.1-matching-anonymous-struct.sv	false-reject	6.22.1-matching-anonymous-struct.sv:8:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-arrays.sv	false-reject	6.22.1-matching-arrays.sv:10:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-bit-vectors.sv	false-reject	6.22.1-matching-bit-vectors.sv:8:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-built-in-types.sv	false-reject	6.22.1-matching-built-in-types.sv:9:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-explicit-sign.sv	false-reject	6.22.1-matching-explicit-sign.sv:8:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.1-matching-package-typedef.sv	ok	
+tests/ch6/6.22.1-matching-struct-typedef.sv	false-reject	6.22.1-matching-struct-typedef.sv:8:7: error[not-constant]: expression is not constant
+tests/ch6/6.22.2-equivalent-packed.sv	ok	
+tests/ch6/6.22.2-equivalent-unpacked-arrays.sv	ok	
+tests/ch6/6.22.2-equivalent-unpacked-struct-declaration.sv	ok	
+tests/ch6/6.22.2-not-equivalent-array-of-one.sv	ok	6.22.2-not-equivalent-array-of-one.sv:9:15: error[incompatible-types]: cannot assign int to anint
+tests/ch6/6.22.2-not-equivalent-different-struct.sv	ok	6.22.2-not-equivalent-different-struct.sv:7:17: error[incompatible-types]: cannot assign struct {int A; int B;} to struct {int A; int B;}
+tests/ch6/6.22.2-type-parameter-override-legal-part.sv	ok	
+tests/ch6/6.22.2-type-parameter-override.sv	false-accept	
+tests/ch6/6.22.3-assignment-compatible.sv	ok	
+tests/ch6/6.22.3-integer-to-enum.sv	ok	6.22.3-integer-to-enum.sv:9:15: error[cast-required]: assigning int to e_t needs a cast
+tests/ch6/6.22.4-cast-compatible.sv	ok	
+tests/ch6/6.22.5-incompatible-class-handle.sv	ok	6.22.5-incompatible-class-handle.sv:9:15: error[incompatible-types]: cannot assign C to int
+tests/ch6/6.22.5-incompatible-class-to-class.sv	ok	6.22.5-incompatible-class-to-class.sv:9:15: error[incompatible-types]: cannot assign D to C
+tests/ch6/6.22.5-incompatible-struct-and-string.sv	ok	6.22.5-incompatible-struct-and-string.sv:7:15: error[incompatible-types]: cannot assign struct {int a;} to string
+tests/ch6/6.22.6-matching-nettypes.sv	ok	
+tests/ch6/6.23-type-operator-bad-operand.sv	ok	6.23-type-operator-bad-operand.sv:6:12: error[syntax-error]: expected an expression, found ")"
+tests/ch6/6.23-type-operator-in-generate.sv	false-reject	6.23-type-operator-in-generate.sv:5:7: error[not-constant]: expression is not constant
+tests/ch6/6.23-type-operator.sv	false-reject	6.23-type-operator.sv:11:41: error[not-constant]: $bits of T is not known at compile time
+tests/ch6/6.24.1-cast-of-incompatible-type.sv	ok	6.24.1-cast-of-incompatible-type.sv:8:15: error[incompatible-types]: cannot cast C to int
+tests/ch6/6.24.1-cast-operator.sv	ok	
+tests/ch6/6.24.1-cast-sign-of-width.sv	ok	
+tests/ch6/6.24.1-cast-size-zero.sv	ok	6.24.1-cast-size-zero.sv:6:30: error[invalid-type]: "Z" is a parameter, not a type
+tests/ch6/6.24.1-cast-without-parentheses.sv	ok	6.24.1-cast-without-parentheses.sv:5:9: error[syntax-error]: expected an expression after '='
+tests/ch6/6.24.2-dollar-cast-class-handles.sv	ok	
+tests/ch6/6.24.2-dollar-cast-destination-not-variable.sv	false-accept	
+tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	false-accept	
+tests/ch6/6.24.2-dollar-cast.sv	ok	
+tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	6.24.3-bit-stream-cast-size-mismatch.sv:9:31: error[incompatible-types]: cannot assign s_t to logic [11:0]
+tests/ch6/6.24.3-bit-stream-cast.sv	ok	
+tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	
+tests/ch6/6.25-parameterized-class-types.sv	ok	
+tests/ch6/6.3.1-four-state-and-two-state.sv	ok	
+tests/ch6/6.3.2.1-charge-strength-on-wire.sv	false-accept	
+tests/ch6/6.3.2.1-charge-strengths.sv	ok	
+tests/ch6/6.3.2.2-drive-strength-both-highz.sv	false-accept	
+tests/ch6/6.3.2.2-drive-strength-same-value.sv	false-accept	
+tests/ch6/6.3.2.2-drive-strengths.sv	ok	
+tests/ch6/6.5-net-assigned-procedurally.sv	ok	6.5-net-assigned-procedurally.sv:7:11: error[procedural-assign-to-net]: net "w" cannot be assigned in a procedural statement; declare it as a variable
+tests/ch6/6.5-net-multiple-drivers.sv	ok	
+tests/ch6/6.5-variable-continuous-and-procedural.sv	ok	6.5-variable-continuous-and-procedural.sv:7:11: error[multiple-drivers]: variable "v" is driven by a continuous assignment and by initial
+tests/ch6/6.5-variable-two-continuous-assignments.sv	ok	6.5-variable-two-continuous-assignments.sv:8:10: error[multiple-drivers]: variable "v" is driven by a continuous assignment and by a continuous assignment
+tests/ch6/6.5-variable-two-procedural-blocks.sv	ok	
+tests/ch6/6.6-net-types.sv	ok	
+tests/ch6/6.6.2-uwire-one-driver.sv	ok	
+tests/ch6/6.6.2-uwire-two-drivers.sv	ok	6.6.2-uwire-two-drivers.sv:9:10: error[multiple-drivers]: uwire net "w" is driven by a continuous assignment and by a continuous assignment
+tests/ch6/6.6.6-supply-nets.sv	ok	
+tests/ch6/6.6.7-nettype-of-string.sv	false-accept	
+tests/ch6/6.6.7-user-defined-nettype.sv	false-reject	6.6.7-user-defined-nettype.sv:17:10: error[multiple-drivers]: variable "b" is driven by a continuous assignment and by a continuous assignment
+tests/ch6/6.6.8-interconnect.sv	ok	
+tests/ch6/6.7.1-net-declarations.sv	ok	
+tests/ch6/6.7.1-net-of-real.sv	false-accept	
+tests/ch6/6.7.1-net-of-two-state-type.sv	false-accept	
+tests/ch6/6.8-var-implicit-type-is-logic.sv	false-reject	6.8-var-implicit-type-is-logic.sv:9:7: error[not-constant]: expression is not constant
+tests/ch6/6.8-variable-declarations.sv	ok	
+tests/ch6/6.8-variable-redeclared.sv	ok	6.8-variable-redeclared.sv:6:9: error[duplicate-declaration]: variable "a" is already declared in this scope
+tests/ch6/6.9.1-vector-bit-select.sv	ok	
+tests/ch6/6.9.1-vector-range-not-constant.sv	ok	6.9.1-vector-range-not-constant.sv:6:10: error[not-constant]: "n" is not a constant
+tests/ch6/6.9.1-vector-range-x.sv	ok	6.9.1-vector-range-x.sv:6:10: error[invalid-type]: 4'bx has unknown bits
+tests/ch6/6.9.1-vector-ranges.sv	ok	

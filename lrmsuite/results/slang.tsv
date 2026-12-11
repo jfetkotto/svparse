@@ -70,3 +70,173 @@ tests/ch5/5.9-string-unterminated.sv	ok	5.9-string-unterminated.sv:6:18: error: 
 tests/ch5/5.9-triple-quoted-string.sv	ok	
 tests/ch5/5.9.1-format-specifier-in-string.sv	ok	
 tests/ch5/5.9.1-special-characters.sv	ok	
+tests/ch6/6.10-default-nettype-none.sv	ok	6.10-default-nettype-none.sv:7:10: error: use of undeclared identifier 'w'
+tests/ch6/6.10-default-nettype-tri.sv	ok	
+tests/ch6/6.10-implicit-net-from-assign.sv	ok	
+tests/ch6/6.10-implicit-net-from-port-connection.sv	ok	
+tests/ch6/6.10-implicit-net-in-expression.sv	ok	6.10-implicit-net-in-expression.sv:7:14: error: use of undeclared identifier 'undeclared_net'
+tests/ch6/6.11-integer-atom-with-packed-dimension.sv	ok	6.11-integer-atom-with-packed-dimension.sv:6:7: error: packed dimensions not allowed on predefined integer type 'int'
+tests/ch6/6.11-integer-signedness.sv	ok	
+tests/ch6/6.11-integer-widths.sv	ok	
+tests/ch6/6.11-two-state-and-four-state-types.sv	ok	
+tests/ch6/6.11.1-integral-types.sv	ok	
+tests/ch6/6.12-real-bit-select.sv	ok	6.12-real-bit-select.sv:8:17: error: value of type 'real' cannot be indexed
+tests/ch6/6.12-real-bitwise-operator.sv	ok	6.12-real-bitwise-operator.sv:7:17: error: invalid operands to binary expression ('real' and 'real')
+tests/ch6/6.12-real-modulus.sv	ok	6.12-real-modulus.sv:6:17: error: invalid operands to binary expression ('real' and 'real')
+tests/ch6/6.12-real-types.sv	ok	
+tests/ch6/6.12-real-with-packed-dimension.sv	ok	6.12-real-with-packed-dimension.sv:5:8: error: expected a declaration name
+tests/ch6/6.12.1-conversion.sv	ok	
+tests/ch6/6.13-void-function-in-expression.sv	ok	6.13-void-function-in-expression.sv:8:13: error: value of type 'void' cannot be assigned to type 'int'
+tests/ch6/6.13-void-variable.sv	ok	6.13-void-variable.sv:6:3: error: expected member
+tests/ch6/6.13-void.sv	ok	
+tests/ch6/6.14-chandle-arithmetic.sv	ok	6.14-chandle-arithmetic.sv:7:17: error: invalid operands to binary expression ('chandle' and 'int')
+tests/ch6/6.14-chandle-in-packed-struct.sv	ok	6.14-chandle-in-packed-struct.sv:5:27: error: packed members must be of integral type (not 'chandle')
+tests/ch6/6.14-chandle-integer-assign.sv	ok	6.14-chandle-integer-assign.sv:7:13: error: value of type 'int' cannot be assigned to type 'chandle'
+tests/ch6/6.14-chandle-net.sv	ok	6.14-chandle-net.sv:7:10: error: cannot assign to a chandle outside of a procedural context
+tests/ch6/6.14-chandle.sv	ok	
+tests/ch6/6.15-class-handle.sv	ok	
+tests/ch6/6.16-string-conversion-methods.sv	ok	
+tests/ch6/6.16-string-method-wrong-arguments.sv	ok	6.16-string-method-wrong-arguments.sv:7:11: error: too few arguments for 'putc'; expected 2 but 1 were provided
+tests/ch6/6.16-string-methods.sv	ok	
+tests/ch6/6.16-string-operators.sv	ok	
+tests/ch6/6.16-string-plus.sv	ok	6.16-string-plus.sv:7:17: error: string concatenation using '+' operator is non-standard [-Wnonstandard-string-concat]
+tests/ch6/6.16-string-unknown-method.sv	ok	6.16-string-unknown-method.sv:7:17: error: unknown built-in method 'length' on type 'string'
+tests/ch6/6.16.1-len-takes-no-arguments.sv	ok	6.16.1-len-takes-no-arguments.sv:7:15: error: too many arguments for 'len'; expected 0 but 1 were provided
+tests/ch6/6.17-event-arithmetic.sv	ok	6.17-event-arithmetic.sv:7:17: error: invalid operands to binary expression ('event' and 'event')
+tests/ch6/6.17-event-assigned-integer.sv	ok	6.17-event-assigned-integer.sv:6:13: error: value of type 'int' cannot be assigned to type 'event'
+tests/ch6/6.17-event.sv	ok	
+tests/ch6/6.18-forward-typedef-never-defined.sv	ok	6.18-forward-typedef-never-defined.sv:5:11: error: forward typedef 'e_t' does not resolve to a data type
+tests/ch6/6.18-forward-typedef-wrong-kind.sv	ok	6.18-forward-typedef-wrong-kind.sv:6:16: error: forward typedef basic type 'enum' does not match declaration
+tests/ch6/6.18-forward-typedef.sv	ok	
+tests/ch6/6.18-typedef-in-package-and-import.sv	ok	
+tests/ch6/6.18-typedef-redeclared.sv	ok	6.18-typedef-redeclared.sv:6:16: error: redefinition of 't' [-Wredefinition]
+tests/ch6/6.18-typedef-used-before-declaration.sv	ok	6.18-typedef-used-before-declaration.sv:5:3: error: identifier 't' used before its declaration
+tests/ch6/6.18-typedef.sv	ok	
+tests/ch6/6.19-enum-default-base-is-int.sv	ok	
+tests/ch6/6.19-enum-values.sv	ok	
+tests/ch6/6.19.1-enum-base-types.sv	ok	
+tests/ch6/6.19.1-enum-duplicate-name.sv	ok	6.19.1-enum-duplicate-name.sv:5:24: error: redefinition of 'A' [-Wredefinition]
+tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	ok	6.19.1-enum-duplicate-value-by-increment.sv:5:32: error: redefinition of enum value 2
+tests/ch6/6.19.1-enum-duplicate-value.sv	ok	6.19.1-enum-duplicate-value.sv:5:29: error: redefinition of enum value 1
+tests/ch6/6.19.1-enum-increment-overflow.sv	ok	6.19.1-enum-increment-overflow.sv:6:35: error: incrementing previous value 2'b11 would overflow enum base type 'bit[1:0]'
+tests/ch6/6.19.1-enum-member-after-x.sv	ok	6.19.1-enum-member-after-x.sv:6:40: error: cannot increment previous value 2'bxx because it has unknown bits
+tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	6.19.1-enum-name-conflicts-with-variable.sv:7:18: error: redefinition of 'A' [-Wredefinition]
+tests/ch6/6.19.1-enum-non-integer-base.sv	ok	6.19.1-enum-non-integer-base.sv:5:16: error: expected enum base type
+tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	ok	6.19.1-enum-sized-value-wrong-size.sv:6:32: error: expression width of 3 does not exactly match declared enum type width of 2
+tests/ch6/6.19.1-enum-value-out-of-range.sv	ok	6.19.1-enum-value-out-of-range.sv:5:32: error: enum value 4 is out of range for base type 'bit[1:0]'
+tests/ch6/6.19.1-enum-with-typedef-base.sv	ok	
+tests/ch6/6.19.1-enum-x-and-z-values.sv	ok	
+tests/ch6/6.19.1-enum-x-in-two-state.sv	ok	6.19.1-enum-x-in-two-state.sv:6:32: error: value of 2'bxx is invalid for enum with base type 'bit[1:0]'
+tests/ch6/6.19.2-enum-range-zero.sv	ok	6.19.2-enum-range-zero.sv:5:20: error: value must be positive
+tests/ch6/6.19.2-enum-ranges.sv	ok	
+tests/ch6/6.19.3-enum-arithmetic-result-assign.sv	ok	6.19.3-enum-arithmetic-result-assign.sv:8:13: error: no implicit conversion from 'int' to 'e_t'; explicit conversion exists, are you missing a cast?
+tests/ch6/6.19.3-enum-assign-int.sv	ok	6.19.3-enum-assign-int.sv:8:13: error: no implicit conversion from 'int' to 'e_t'; explicit conversion exists, are you missing a cast?
+tests/ch6/6.19.3-enum-assign-member-and-cast.sv	ok	
+tests/ch6/6.19.3-enum-assign-other-enum-member.sv	ok	6.19.3-enum-assign-other-enum-member.sv:8:13: error: no implicit conversion from 'e2_t' to 'e1_t'; explicit conversion exists, are you missing a cast?
+tests/ch6/6.19.3-enum-assign-other-enum.sv	ok	6.19.3-enum-assign-other-enum.sv:9:13: error: no implicit conversion from 'e2_t' to 'e1_t'; explicit conversion exists, are you missing a cast?
+tests/ch6/6.19.4-enum-in-expressions.sv	ok	
+tests/ch6/6.19.5-enum-method-too-many-arguments.sv	ok	6.19.5-enum-method-too-many-arguments.sv:7:15: error: too many arguments for 'first'; expected 0 but 1 were provided
+tests/ch6/6.19.5-enum-methods.sv	ok	
+tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	
+tests/ch6/6.19.5-enum-num-takes-no-argument.sv	ok	6.19.5-enum-num-takes-no-argument.sv:8:15: error: too many arguments for 'num'; expected 0 but 1 were provided
+tests/ch6/6.19.5-enum-type-methods.sv	ok	
+tests/ch6/6.20.1-parameter-forms.sv	ok	
+tests/ch6/6.20.1-parameter-list-in-body.sv	ok	
+tests/ch6/6.20.1-parameter-no-default-not-overridden.sv	ok	6.20.1-parameter-no-default-not-overridden.sv:7:9: error: instance of 'child' does not provide a value for parameter 'P' and it does not have a default value
+tests/ch6/6.20.1-parameter-no-default-overridden.sv	ok	
+tests/ch6/6.20.2-defparam.sv	ok	
+tests/ch6/6.20.2-parameter-assigned.sv	ok	6.20.2-parameter-assigned.sv:7:13: error: constant 'P' is not modifiable
+tests/ch6/6.20.2-parameter-depends-on-itself.sv	ok	6.20.2-parameter-depends-on-itself.sv:5:17: error: identifier 'B' used before its declaration
+tests/ch6/6.20.2-parameter-not-constant.sv	ok	6.20.2-parameter-not-constant.sv:6:17: error: reference to non-constant variable 'x' is not allowed in a constant expression
+tests/ch6/6.20.2-parameter-override-by-name-and-position.sv	ok	
+tests/ch6/6.20.2-parameter-too-many-positional.sv	ok	6.20.2-parameter-too-many-positional.sv:7:14: error: too many parameter assignments given for 'child' (2 given, expected 1)
+tests/ch6/6.20.2-parameter-type-and-range.sv	ok	
+tests/ch6/6.20.2-parameter-unknown-name.sv	ok	6.20.2-parameter-unknown-name.sv:7:12: error: parameter 'Z' does not exist in 'child' [-Wundefined-param-override]
+tests/ch6/6.20.3-type-parameter-given-a-value.sv	ok	6.20.3-type-parameter-given-a-value.sv:8:14: error: invalid initializer for type parameter 'T'
+tests/ch6/6.20.3-type-parameters.sv	ok	
+tests/ch6/6.20.3-value-parameter-given-a-type.sv	ok	6.20.3-value-parameter-given-a-type.sv:7:14: error: expected expression
+tests/ch6/6.20.4-localparam-defparam.sv	ok	6.20.4-localparam-defparam.sv:9:12: error: 'L' is a localparam and so cannot be the target of a defparam
+tests/ch6/6.20.4-localparam-in-parameter-port-list-override.sv	ok	6.20.4-localparam-in-parameter-port-list-override.sv:7:15: error: can't assign a value to a localparam
+tests/ch6/6.20.4-localparam-in-parameter-port-list.sv	ok	
+tests/ch6/6.20.4-localparam-needs-value.sv	ok	6.20.4-localparam-needs-value.sv:5:18: error: parameter declaration is missing an initializer
+tests/ch6/6.20.4-localparam-override.sv	ok	6.20.4-localparam-override.sv:9:12: error: can't assign a value to a localparam (parameters in the body of a module are implicitly local when you have a paramet
+tests/ch6/6.20.4-localparam.sv	ok	
+tests/ch6/6.20.5-specparam-in-parameter.sv	ok	6.20.5-specparam-in-parameter.sv:7:17: error: specparams cannot be used in general constant expressions
+tests/ch6/6.20.5-specparam.sv	ok	
+tests/ch6/6.20.6-const-assigned.sv	ok	6.20.6-const-assigned.sv:6:13: error: cannot assign to read-only variable 'C'
+tests/ch6/6.20.6-const-in-constant-expression.sv	ok	6.20.6-const-in-constant-expression.sv:8:10: error: reference to non-constant variable 'C' is not allowed in a constant expression
+tests/ch6/6.20.6-const-increment.sv	ok	6.20.6-const-increment.sv:6:12: error: cannot assign to read-only variable 'C'
+tests/ch6/6.20.6-const-no-initializer.sv	ok	6.20.6-const-no-initializer.sv:5:13: error: constant variable must have an initializer
+tests/ch6/6.20.6-const.sv	ok	6.20.6-const.sv:8:15: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplicit-static]
+tests/ch6/6.20.7-dollar-as-constant.sv	ok	
+tests/ch6/6.20.7-dollar-in-arithmetic.sv	ok	6.20.7-dollar-in-arithmetic.sv:5:22: error: unbounded literal '$' not allowed here
+tests/ch6/6.21-automatic-at-module-level.sv	ok	6.21-automatic-at-module-level.sv:6:3: error: automatic variables can only be declared in procedural contexts
+tests/ch6/6.21-automatic-variable-hierarchical.sv	ok	6.21-automatic-variable-hierarchical.sv:7:22: error: cannot refer to automatic variable via hierarchical reference
+tests/ch6/6.21-lifetime.sv	ok	6.21-lifetime.sv:13:9: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplicit-static]
+tests/ch6/6.21-module-lifetime.sv	ok	
+tests/ch6/6.21-static-variable-hierarchical.sv	ok	
+tests/ch6/6.22.1-matching-anonymous-struct.sv	ok	
+tests/ch6/6.22.1-matching-arrays.sv	ok	
+tests/ch6/6.22.1-matching-bit-vectors.sv	ok	
+tests/ch6/6.22.1-matching-built-in-types.sv	ok	
+tests/ch6/6.22.1-matching-explicit-sign.sv	ok	
+tests/ch6/6.22.1-matching-package-typedef.sv	ok	
+tests/ch6/6.22.1-matching-struct-typedef.sv	ok	
+tests/ch6/6.22.2-equivalent-packed.sv	ok	
+tests/ch6/6.22.2-equivalent-unpacked-arrays.sv	ok	
+tests/ch6/6.22.2-equivalent-unpacked-struct-declaration.sv	ok	
+tests/ch6/6.22.2-not-equivalent-array-of-one.sv	ok	6.22.2-not-equivalent-array-of-one.sv:9:13: error: no implicit conversion from 'int' to 'anint' (aka 'int$[0:0]'); explicit conversion exists, are you missing a
+tests/ch6/6.22.2-not-equivalent-different-struct.sv	ok	6.22.2-not-equivalent-different-struct.sv:7:15: error: no implicit conversion from 'struct{int A, int B}' to 'struct{int A, int B}'; explicit conversion exists,
+tests/ch6/6.22.2-type-parameter-override-legal-part.sv	ok	
+tests/ch6/6.22.2-type-parameter-override.sv	ok	6.22.2-type-parameter-override.sv:26:11: error: no implicit conversion from 'sub.t_5' to 'sub.t_5'; explicit conversion exists, are you missing a cast?
+tests/ch6/6.22.3-assignment-compatible.sv	ok	
+tests/ch6/6.22.3-integer-to-enum.sv	ok	6.22.3-integer-to-enum.sv:9:13: error: no implicit conversion from 'int' to 'e_t'; explicit conversion exists, are you missing a cast?
+tests/ch6/6.22.4-cast-compatible.sv	ok	
+tests/ch6/6.22.5-incompatible-class-handle.sv	ok	6.22.5-incompatible-class-handle.sv:9:13: error: value of type 'C' cannot be assigned to type 'int'
+tests/ch6/6.22.5-incompatible-class-to-class.sv	ok	6.22.5-incompatible-class-to-class.sv:9:13: error: value of type 'D' cannot be assigned to type 'C'
+tests/ch6/6.22.5-incompatible-struct-and-string.sv	ok	6.22.5-incompatible-struct-and-string.sv:7:13: error: no implicit conversion from 'struct{int a}' to 'string'; explicit conversion exists, are you missing a cas
+tests/ch6/6.22.6-matching-nettypes.sv	ok	
+tests/ch6/6.23-type-operator-bad-operand.sv	ok	6.23-type-operator-bad-operand.sv:6:12: error: expected expression
+tests/ch6/6.23-type-operator-in-generate.sv	ok	
+tests/ch6/6.23-type-operator.sv	ok	
+tests/ch6/6.24.1-cast-of-incompatible-type.sv	ok	6.24.1-cast-of-incompatible-type.sv:8:18: error: value of type 'C' cannot be converted to type 'int'
+tests/ch6/6.24.1-cast-operator.sv	ok	
+tests/ch6/6.24.1-cast-sign-of-width.sv	ok	
+tests/ch6/6.24.1-cast-size-zero.sv	ok	6.24.1-cast-size-zero.sv:6:30: error: value must be positive
+tests/ch6/6.24.1-cast-without-parentheses.sv	ok	6.24.1-cast-without-parentheses.sv:5:15: error: expected '('
+tests/ch6/6.24.2-dollar-cast-class-handles.sv	ok	
+tests/ch6/6.24.2-dollar-cast-destination-not-variable.sv	ok	6.24.2-dollar-cast-destination-not-variable.sv:6:23: error: constant 'A' is not modifiable
+tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	ok	6.24.2-dollar-cast-wrong-argument-count.sv:6:17: error: too few arguments for '$cast'; expected 2 but 1 were provided
+tests/ch6/6.24.2-dollar-cast.sv	ok	
+tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	6.24.3-bit-stream-cast-size-mismatch.sv:8:33: error: cannot change width or signedness of non-integral expression (type is 's_t')
+tests/ch6/6.24.3-bit-stream-cast.sv	ok	
+tests/ch6/6.25-parameterized-class-bad-index.sv	ok	6.25-parameterized-class-bad-index.sv:13:12: error: cannot refer to element 8 of 'int$[8]' [-Windex-oob]
+tests/ch6/6.25-parameterized-class-types.sv	ok	
+tests/ch6/6.3.1-four-state-and-two-state.sv	ok	
+tests/ch6/6.3.2.1-charge-strength-on-wire.sv	ok	6.3.2.1-charge-strength-on-wire.sv:6:9: error: charge strength can only be specified for 'trireg' nets
+tests/ch6/6.3.2.1-charge-strengths.sv	ok	
+tests/ch6/6.3.2.2-drive-strength-both-highz.sv	ok	6.3.2.2-drive-strength-both-highz.sv:7:17: error: combination of drive strengths is invalid; cannot combine 'highz0' and 'highz1'
+tests/ch6/6.3.2.2-drive-strength-same-value.sv	ok	6.3.2.2-drive-strength-same-value.sv:7:18: error: combination of drive strengths is invalid; need one for value '0' and one for '1'
+tests/ch6/6.3.2.2-drive-strengths.sv	ok	
+tests/ch6/6.5-net-assigned-procedurally.sv	ok	6.5-net-assigned-procedurally.sv:7:11: error: cannot assign to a net within a procedural context
+tests/ch6/6.5-net-multiple-drivers.sv	ok	
+tests/ch6/6.5-variable-continuous-and-procedural.sv	ok	6.5-variable-continuous-and-procedural.sv:7:11: error: cannot mix continuous and procedural assignments to variable 'v' [-Wmixed-var-assigns]
+tests/ch6/6.5-variable-two-continuous-assignments.sv	ok	6.5-variable-two-continuous-assignments.sv:8:10: error: cannot have multiple continuous assignments to variable 'v' [-Wmultiple-cont-assigns]
+tests/ch6/6.5-variable-two-procedural-blocks.sv	ok	
+tests/ch6/6.6-net-types.sv	ok	
+tests/ch6/6.6.2-uwire-one-driver.sv	ok	
+tests/ch6/6.6.2-uwire-two-drivers.sv	ok	6.6.2-uwire-two-drivers.sv:9:10: error: 'uwire' net 'w' cannot have multiple drivers
+tests/ch6/6.6.6-supply-nets.sv	ok	
+tests/ch6/6.6.7-nettype-of-string.sv	ok	6.6.7-nettype-of-string.sv:7:18: error: 'string' is not a valid type for a user-defined nettype; only integral types, floating types, and unpacked structs, unio
+tests/ch6/6.6.7-user-defined-nettype.sv	ok	
+tests/ch6/6.6.8-interconnect.sv	ok	
+tests/ch6/6.7.1-net-declarations.sv	ok	
+tests/ch6/6.7.1-net-of-real.sv	ok	6.7.1-net-of-real.sv:6:13: error: 'real' is not a valid type for a net; only 4-state integral types and unpacked structs/unions and arrays of such types are all
+tests/ch6/6.7.1-net-of-two-state-type.sv	ok	6.7.1-net-of-two-state-type.sv:6:12: error: 'int' is not a valid type for a net; only 4-state integral types and unpacked structs/unions and arrays of such type
+tests/ch6/6.8-var-implicit-type-is-logic.sv	ok	
+tests/ch6/6.8-variable-declarations.sv	ok	
+tests/ch6/6.8-variable-redeclared.sv	ok	6.8-variable-redeclared.sv:6:9: error: redefinition of 'a' with a different type: 'logic' vs 'int' [-Wredefinition-different-type]
+tests/ch6/6.9.1-vector-bit-select.sv	ok	
+tests/ch6/6.9.1-vector-range-not-constant.sv	ok	6.9.1-vector-range-not-constant.sv:6:10: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch6/6.9.1-vector-range-x.sv	ok	6.9.1-vector-range-x.sv:6:10: error: value must not have any unknown bits
+tests/ch6/6.9.1-vector-ranges.sv	ok	

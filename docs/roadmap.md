@@ -1551,7 +1551,11 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
       the lexer (zero size, leading underscore, x or z mixed into decimal
       digits) and in string decoding (backslash-newline, LRM 5.9). The
       baseline is empty.
-- [ ] Chapters 1 to 4, 6 to 42 and Annexes A to H, in order.
+- [x] `feature/lrm-suite-ch6`: chapter 6, data types (170 tests, 75 of 89
+      clauses). slang agrees with all 170; svparse2 differs on 42, baselined
+      with reasons (type() comparison, enum member checks, const, nettypes,
+      strengths, string and enum method arguments).
+- [ ] Chapters 1 to 4, 7 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
 

@@ -70,3 +70,173 @@ tests/ch5/5.9-string-unterminated.sv	ok	5.9-string-unterminated.sv:5:13: error: 
 tests/ch5/5.9-triple-quoted-string.sv	false-reject	5.9-triple-quoted-string.sv:4:26: error: unterminated string literal
 tests/ch5/5.9.1-format-specifier-in-string.sv	ok	
 tests/ch5/5.9.1-special-characters.sv	false-reject	5.9.1-special-characters.sv:3:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.10-default-nettype-none.sv	false-accept	
+tests/ch6/6.10-default-nettype-tri.sv	ok	
+tests/ch6/6.10-implicit-net-from-assign.sv	ok	
+tests/ch6/6.10-implicit-net-from-port-connection.sv	ok	
+tests/ch6/6.10-implicit-net-in-expression.sv	false-accept	
+tests/ch6/6.11-integer-atom-with-packed-dimension.sv	false-accept	
+tests/ch6/6.11-integer-signedness.sv	false-reject	6.11-integer-signedness.sv:15:59: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.11-integer-widths.sv	false-reject	6.11-integer-widths.sv:4:24: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.11-two-state-and-four-state-types.sv	false-reject	6.11-two-state-and-four-state-types.sv:10:29: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.11.1-integral-types.sv	ok	
+tests/ch6/6.12-real-bit-select.sv	false-accept	
+tests/ch6/6.12-real-bitwise-operator.sv	false-accept	
+tests/ch6/6.12-real-modulus.sv	false-accept	
+tests/ch6/6.12-real-types.sv	false-reject	6.12-real-types.sv:6:25: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.12-real-with-packed-dimension.sv	false-accept	
+tests/ch6/6.12.1-conversion.sv	false-reject	6.12.1-conversion.sv:8:45: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.13-void-function-in-expression.sv	false-accept	
+tests/ch6/6.13-void-variable.sv	ok	6.13-void-variable.sv:5:2: error: unexpected token "void", skipping to the next declaration
+tests/ch6/6.13-void.sv	ok	
+tests/ch6/6.14-chandle-arithmetic.sv	false-accept	
+tests/ch6/6.14-chandle-in-packed-struct.sv	false-accept	
+tests/ch6/6.14-chandle-integer-assign.sv	false-accept	
+tests/ch6/6.14-chandle-net.sv	false-accept	
+tests/ch6/6.14-chandle.sv	ok	
+tests/ch6/6.15-class-handle.sv	ok	
+tests/ch6/6.16-string-conversion-methods.sv	ok	
+tests/ch6/6.16-string-method-wrong-arguments.sv	false-accept	
+tests/ch6/6.16-string-methods.sv	ok	
+tests/ch6/6.16-string-operators.sv	ok	
+tests/ch6/6.16-string-plus.sv	false-accept	
+tests/ch6/6.16-string-unknown-method.sv	false-accept	
+tests/ch6/6.16.1-len-takes-no-arguments.sv	false-accept	
+tests/ch6/6.17-event-arithmetic.sv	false-accept	
+tests/ch6/6.17-event-assigned-integer.sv	false-accept	
+tests/ch6/6.17-event.sv	ok	
+tests/ch6/6.18-forward-typedef-never-defined.sv	false-accept	
+tests/ch6/6.18-forward-typedef-wrong-kind.sv	ok	6.18-forward-typedef-wrong-kind.sv:5:18: error: expected '{' to start enum body
+tests/ch6/6.18-forward-typedef.sv	false-reject	6.18-forward-typedef.sv:6:17: error: expected '{' to start struct/union body
+tests/ch6/6.18-typedef-in-package-and-import.sv	false-reject	6.18-typedef-in-package-and-import.sv:9:38: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.18-typedef-redeclared.sv	false-accept	
+tests/ch6/6.18-typedef-used-before-declaration.sv	false-accept	
+tests/ch6/6.18-typedef.sv	false-reject	6.18-typedef.sv:10:57: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19-enum-default-base-is-int.sv	false-reject	6.19-enum-default-base-is-int.sv:5:22: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19-enum-values.sv	false-reject	6.19-enum-values.sv:7:34: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19.1-enum-base-types.sv	false-reject	6.19.1-enum-base-types.sv:9:73: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19.1-enum-duplicate-name.sv	false-accept	
+tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	false-accept	
+tests/ch6/6.19.1-enum-duplicate-value.sv	false-accept	
+tests/ch6/6.19.1-enum-increment-overflow.sv	false-accept	
+tests/ch6/6.19.1-enum-member-after-x.sv	false-accept	
+tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	false-accept	
+tests/ch6/6.19.1-enum-non-integer-base.sv	false-accept	
+tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	false-accept	
+tests/ch6/6.19.1-enum-value-out-of-range.sv	false-accept	
+tests/ch6/6.19.1-enum-with-typedef-base.sv	false-reject	6.19.1-enum-with-typedef-base.sv:6:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19.1-enum-x-and-z-values.sv	false-reject	6.19.1-enum-x-and-z-values.sv:5:19: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19.1-enum-x-in-two-state.sv	false-accept	
+tests/ch6/6.19.2-enum-range-zero.sv	false-accept	
+tests/ch6/6.19.2-enum-ranges.sv	false-reject	6.19.2-enum-ranges.sv:9:37: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.19.3-enum-arithmetic-result-assign.sv	false-accept	
+tests/ch6/6.19.3-enum-assign-int.sv	false-accept	
+tests/ch6/6.19.3-enum-assign-member-and-cast.sv	ok	
+tests/ch6/6.19.3-enum-assign-other-enum-member.sv	false-accept	
+tests/ch6/6.19.3-enum-assign-other-enum.sv	false-accept	
+tests/ch6/6.19.4-enum-in-expressions.sv	ok	
+tests/ch6/6.19.5-enum-method-too-many-arguments.sv	false-accept	
+tests/ch6/6.19.5-enum-methods.sv	ok	
+tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	
+tests/ch6/6.19.5-enum-num-takes-no-argument.sv	false-accept	
+tests/ch6/6.19.5-enum-type-methods.sv	ok	
+tests/ch6/6.20.1-parameter-forms.sv	false-reject	6.20.1-parameter-forms.sv:3:21: error: expected an identifier, found "signed"
+tests/ch6/6.20.1-parameter-list-in-body.sv	false-reject	6.20.1-parameter-list-in-body.sv:6:14: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.1-parameter-no-default-not-overridden.sv	false-accept	
+tests/ch6/6.20.1-parameter-no-default-overridden.sv	false-reject	6.20.1-parameter-no-default-overridden.sv:4:14: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.2-defparam.sv	false-reject	6.20.2-defparam.sv:3:14: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.2-parameter-assigned.sv	false-accept	
+tests/ch6/6.20.2-parameter-depends-on-itself.sv	false-accept	
+tests/ch6/6.20.2-parameter-not-constant.sv	false-accept	
+tests/ch6/6.20.2-parameter-override-by-name-and-position.sv	false-reject	6.20.2-parameter-override-by-name-and-position.sv:5:23: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.2-parameter-too-many-positional.sv	false-accept	
+tests/ch6/6.20.2-parameter-type-and-range.sv	false-reject	6.20.2-parameter-type-and-range.sv:6:26: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.2-parameter-unknown-name.sv	false-accept	
+tests/ch6/6.20.3-type-parameter-given-a-value.sv	false-accept	
+tests/ch6/6.20.3-type-parameters.sv	false-reject	6.20.3-type-parameters.sv:6:16: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.3-value-parameter-given-a-type.sv	false-accept	
+tests/ch6/6.20.4-localparam-defparam.sv	false-accept	
+tests/ch6/6.20.4-localparam-in-parameter-port-list-override.sv	false-accept	
+tests/ch6/6.20.4-localparam-in-parameter-port-list.sv	false-reject	6.20.4-localparam-in-parameter-port-list.sv:4:18: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.4-localparam-needs-value.sv	false-accept	
+tests/ch6/6.20.4-localparam-override.sv	false-accept	
+tests/ch6/6.20.4-localparam.sv	false-reject	6.20.4-localparam.sv:6:15: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.20.5-specparam-in-parameter.sv	ok	6.20.5-specparam-in-parameter.sv:5:2: error: unexpected token "specparam", skipping to the next declaration
+tests/ch6/6.20.5-specparam.sv	false-reject	6.20.5-specparam.sv:3:2: error: unexpected token "specparam", skipping to the next declaration
+tests/ch6/6.20.6-const-assigned.sv	false-accept	
+tests/ch6/6.20.6-const-in-constant-expression.sv	false-accept	
+tests/ch6/6.20.6-const-increment.sv	false-accept	
+tests/ch6/6.20.6-const-no-initializer.sv	false-accept	
+tests/ch6/6.20.6-const.sv	ok	
+tests/ch6/6.20.7-dollar-as-constant.sv	ok	
+tests/ch6/6.20.7-dollar-in-arithmetic.sv	false-accept	
+tests/ch6/6.21-automatic-at-module-level.sv	ok	6.21-automatic-at-module-level.sv:5:2: error: unexpected token "automatic", skipping to the next declaration
+tests/ch6/6.21-automatic-variable-hierarchical.sv	false-accept	
+tests/ch6/6.21-lifetime.sv	ok	
+tests/ch6/6.21-module-lifetime.sv	ok	
+tests/ch6/6.21-static-variable-hierarchical.sv	ok	
+tests/ch6/6.22.1-matching-anonymous-struct.sv	false-reject	6.22.1-matching-anonymous-struct.sv:5:2: error: unexpected token "struct", skipping to the next declaration
+tests/ch6/6.22.1-matching-arrays.sv	false-reject	6.22.1-matching-arrays.sv:9:45: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.22.1-matching-bit-vectors.sv	false-reject	6.22.1-matching-bit-vectors.sv:7:32: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.22.1-matching-built-in-types.sv	false-reject	6.22.1-matching-built-in-types.sv:8:26: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.22.1-matching-explicit-sign.sv	false-reject	6.22.1-matching-explicit-sign.sv:7:35: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.22.1-matching-package-typedef.sv	ok	
+tests/ch6/6.22.1-matching-struct-typedef.sv	false-reject	6.22.1-matching-struct-typedef.sv:7:30: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.22.2-equivalent-packed.sv	ok	
+tests/ch6/6.22.2-equivalent-unpacked-arrays.sv	ok	
+tests/ch6/6.22.2-equivalent-unpacked-struct-declaration.sv	false-reject	6.22.2-equivalent-unpacked-struct-declaration.sv:3:2: error: unexpected token "struct", skipping to the next declaration
+tests/ch6/6.22.2-not-equivalent-array-of-one.sv	false-accept	
+tests/ch6/6.22.2-not-equivalent-different-struct.sv	ok	6.22.2-not-equivalent-different-struct.sv:4:2: error: unexpected token "struct", skipping to the next declaration
+tests/ch6/6.22.2-type-parameter-override-legal-part.sv	ok	
+tests/ch6/6.22.2-type-parameter-override.sv	false-accept	
+tests/ch6/6.22.3-assignment-compatible.sv	ok	
+tests/ch6/6.22.3-integer-to-enum.sv	false-accept	
+tests/ch6/6.22.4-cast-compatible.sv	ok	
+tests/ch6/6.22.5-incompatible-class-handle.sv	false-accept	
+tests/ch6/6.22.5-incompatible-class-to-class.sv	false-accept	
+tests/ch6/6.22.5-incompatible-struct-and-string.sv	ok	6.22.5-incompatible-struct-and-string.sv:4:2: error: unexpected token "struct", skipping to the next declaration
+tests/ch6/6.22.6-matching-nettypes.sv	false-reject	6.22.6-matching-nettypes.sv:3:2: error: unexpected token "nettype", skipping to the next declaration
+tests/ch6/6.23-type-operator-bad-operand.sv	ok	6.23-type-operator-bad-operand.sv:5:10: error: expected an identifier, found "("
+tests/ch6/6.23-type-operator-in-generate.sv	false-reject	6.23-type-operator-in-generate.sv:6:4: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.23-type-operator.sv	false-reject	6.23-type-operator.sv:6:10: error: expected an identifier, found "("
+tests/ch6/6.24.1-cast-of-incompatible-type.sv	false-accept	
+tests/ch6/6.24.1-cast-operator.sv	false-reject	6.24.1-cast-operator.sv:7:22: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.24.1-cast-sign-of-width.sv	false-reject	6.24.1-cast-sign-of-width.sv:6:30: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.24.1-cast-size-zero.sv	false-accept	
+tests/ch6/6.24.1-cast-without-parentheses.sv	ok	6.24.1-cast-without-parentheses.sv:4:13: error: malformed numeric literal "'"
+tests/ch6/6.24.2-dollar-cast-class-handles.sv	ok	
+tests/ch6/6.24.2-dollar-cast-destination-not-variable.sv	false-accept	
+tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	false-accept	
+tests/ch6/6.24.2-dollar-cast.sv	ok	
+tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	false-accept	
+tests/ch6/6.24.3-bit-stream-cast.sv	false-reject	6.24.3-bit-stream-cast.sv:9:19: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	
+tests/ch6/6.25-parameterized-class-types.sv	ok	
+tests/ch6/6.3.1-four-state-and-two-state.sv	false-reject	6.3.1-four-state-and-two-state.sv:7:21: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.3.2.1-charge-strength-on-wire.sv	ok	6.3.2.1-charge-strength-on-wire.sv:5:7: error: expected an identifier, found "("
+tests/ch6/6.3.2.1-charge-strengths.sv	false-reject	6.3.2.1-charge-strengths.sv:3:9: error: expected an identifier, found "("
+tests/ch6/6.3.2.2-drive-strength-both-highz.sv	ok	6.3.2.2-drive-strength-both-highz.sv:6:7: error: expected an identifier, found "("
+tests/ch6/6.3.2.2-drive-strength-same-value.sv	ok	6.3.2.2-drive-strength-same-value.sv:6:7: error: expected an identifier, found "("
+tests/ch6/6.3.2.2-drive-strengths.sv	false-reject	6.3.2.2-drive-strengths.sv:5:7: error: expected an identifier, found "("
+tests/ch6/6.5-net-assigned-procedurally.sv	false-accept	
+tests/ch6/6.5-net-multiple-drivers.sv	ok	
+tests/ch6/6.5-variable-continuous-and-procedural.sv	false-accept	
+tests/ch6/6.5-variable-two-continuous-assignments.sv	false-accept	
+tests/ch6/6.5-variable-two-procedural-blocks.sv	ok	
+tests/ch6/6.6-net-types.sv	ok	
+tests/ch6/6.6.2-uwire-one-driver.sv	ok	
+tests/ch6/6.6.2-uwire-two-drivers.sv	false-accept	
+tests/ch6/6.6.6-supply-nets.sv	ok	
+tests/ch6/6.6.7-nettype-of-string.sv	ok	6.6.7-nettype-of-string.sv:6:2: error: unexpected token "nettype", skipping to the next declaration
+tests/ch6/6.6.7-user-defined-nettype.sv	false-reject	6.6.7-user-defined-nettype.sv:9:2: error: unexpected token "nettype", skipping to the next declaration
+tests/ch6/6.6.8-interconnect.sv	false-reject	6.6.8-interconnect.sv:8:2: error: unexpected token "interconnect", skipping to the next declaration
+tests/ch6/6.7.1-net-declarations.sv	false-reject	6.7.1-net-declarations.sv:5:7: error: expected an identifier, found "#"
+tests/ch6/6.7.1-net-of-real.sv	false-accept	
+tests/ch6/6.7.1-net-of-two-state-type.sv	false-accept	
+tests/ch6/6.8-var-implicit-type-is-logic.sv	false-reject	6.8-var-implicit-type-is-logic.sv:5:2: error: expected an identifier, found ""
+tests/ch6/6.8-variable-declarations.sv	false-reject	6.8-variable-declarations.sv:6:2: error: expected an identifier, found ""
+tests/ch6/6.8-variable-redeclared.sv	false-accept	
+tests/ch6/6.9.1-vector-bit-select.sv	false-reject	6.9.1-vector-bit-select.sv:5:55: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.9.1-vector-range-not-constant.sv	false-accept	
+tests/ch6/6.9.1-vector-range-x.sv	false-accept	
+tests/ch6/6.9.1-vector-ranges.sv	false-reject	6.9.1-vector-ranges.sv:8:55: error: unexpected token "$error", skipping to the next declaration
