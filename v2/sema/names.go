@@ -486,6 +486,9 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if s == nil || t.Name == "" || t.Inline != nil {
 		return
 	}
+	if t.PackageQualifier == "" {
+		c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
+	}
 	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
 			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
@@ -495,6 +498,22 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	for _, d := range ds {
 		if d.Code == diag.CodeUndeclared {
 			c.set.Add(d)
+		}
+	}
+}
+
+// fromPackage reports sym, which a name inside a package resolved to, if the
+// compilation unit declares it: a package shall not refer to the unit's items
+// (LRM 26.2, 3.12.1), as it is shared among units that need not have them.
+func (c *nameChecker) fromPackage(s *Scope, sym *Symbol, at ast.Position) {
+	if c.suppress > 0 || sym == nil || sym.Scope == nil || sym.Scope.Kind != ScopeUnit {
+		return
+	}
+	for k := s; k != nil; k = k.Parent {
+		if k.Kind == ScopePackage {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: at,
+				Message: fmt.Sprintf("package %s refers to %q of the compilation unit (LRM 26.2)", k.Name, sym.Name)})
+			return
 		}
 	}
 }
@@ -643,6 +662,11 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.Class:
 		w.c.baseIsClass(w.scope, n)
+		for i := range n.ExtendsTypes {
+			if et := &n.ExtendsTypes[i]; et.PackageQualifier == "" && et.Name != "" {
+				w.c.fromPackage(w.scope, w.scope.Lookup(et.Name).Symbol, et.Position)
+			}
+		}
 		// A class whose base cannot be found (a type parameter, a class in a
 		// library that is not part of the compilation) inherits members this
 		// check cannot see: say nothing about names inside it.
@@ -697,6 +721,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
+		if n.Type.PackageQualifier == "" && n.Type.Name != "" {
+			w.c.fromPackage(w.scope, w.scope.Lookup(n.Type.Name).Symbol, n.Type.Position)
+		}
 		return w
 	case *ast.TypeRef:
 		w.c.noHierarchyInType(w.scope, n)
@@ -1229,6 +1256,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			// The way to something; a value it starts from is still read, and
 			// so are the indexes on the way.
 			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[id.Name] {
+				c.fromPackage(s, s.Lookup(id.Name).Symbol, id.Pos())
 				if sym := s.Lookup(id.Name).Symbol; sym != nil && c.declaredLater(s, id, sym) {
 					c.set.Add(usedBefore(id))
 				}
@@ -1257,8 +1285,10 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			if x.With != nil {
 				c.valueNames(s, x.With, false)
 			}
-			if _, ok := x.Func.(*ast.Ident); !ok {
+			if id, ok := x.Func.(*ast.Ident); !ok {
 				c.valueNames(s, x.Func, false)
+			} else {
+				c.fromPackage(s, s.Lookup(id.Name).Symbol, id.Pos())
 			}
 			return false
 		case *ast.Ident:
@@ -1266,6 +1296,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				return true
 			}
 			res := s.Lookup(x.Name)
+			c.fromPackage(s, res.Symbol, x.Pos())
 			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) {
 				c.set.Add(usedBefore(x))
 			}
