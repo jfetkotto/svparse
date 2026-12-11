@@ -317,6 +317,13 @@ func unquote(s string) string {
 		}
 		i++
 		switch s[i] {
+		case '\n':
+			// A backslash before a newline continues the string on the next
+			// line; both are dropped (LRM 5.9).
+		case '\r':
+			if i+1 < len(s) && s[i+1] == '\n' {
+				i++ // the CRLF form
+			}
 		case 'n':
 			sb.WriteByte('\n')
 		case 't':

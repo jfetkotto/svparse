@@ -361,3 +361,14 @@ func TestLexBaseWithFormalArgument(t *testing.T) {
 		}
 	}
 }
+
+// What LRM 5.7.1 allows next to the rules TestBadBasedLiteralDigitsAreReported
+// reports: the digits of a decimal literal may be one x, z or ?, and an
+// underscore may be anywhere but first.
+func TestBasedLiteralDigitsThatAreLegal(t *testing.T) {
+	for _, src := range []string{"8'dx", "8'dX", "8'dz", "8'd?", "8'd1_000", "8'hf_", "4'b1_0", "4 'b 1_0", "'hx_f", "8'hx", "10'o7_7"} {
+		if _, errs := Lex(src); len(errs) != 0 {
+			t.Errorf("%q: %v", src, errs)
+		}
+	}
+}

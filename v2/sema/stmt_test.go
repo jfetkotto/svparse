@@ -494,3 +494,19 @@ module top; endmodule`)
 		}
 	}
 }
+
+// A backslash at the end of a line continues a string: both it and the
+// newline are dropped (LRM 5.9), for LF and CRLF line ends alike.
+func TestStringLineContinuation(t *testing.T) {
+	for in, want := range map[string]string{
+		"\"abc\\\ndef\"":     "abcdef",
+		"\"abc\\\r\ndef\"":   "abcdef",
+		"\"a\\\n\\\nb\"":     "ab",
+		"\"\"\"x\\\ny\"\"\"": "xy",
+		"\"a\\nb\"":          "a\nb",
+	} {
+		if got := unquote(in); got != want {
+			t.Errorf("unquote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
