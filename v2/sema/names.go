@@ -35,7 +35,11 @@ func (m *Model) CheckNames() []diag.Diagnostic { return m.CheckNamesIn(nil) }
 // the answer for that file only. A name is still resolved against the whole
 // compilation; what is skipped is binding the expressions of the other files.
 func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
-	c := &nameChecker{m: m, implicit: map[*Scope]map[string]bool{}, declared: map[ast.Node]bool{}}
+	c := &nameChecker{m: m, implicit: map[*Scope]map[string]bool{}, declared: map[ast.Node]bool{},
+		fileOrder: make(map[string]int, len(m.comp.files))}
+	for i, f := range m.comp.files {
+		c.fileOrder[f.Path] = i
+	}
 	for _, f := range m.comp.files {
 		if files != nil && !files[f.Path] {
 			continue
@@ -54,8 +58,12 @@ type nameChecker struct {
 	// (LRM 6.10): expressions after them in that scope, and in the blocks
 	// within it, may use them.
 	implicit map[*Scope]map[string]bool
-	// declared holds the variable and net declarations walked so far.
+	// declared holds the variable, net, parameter and enum member
+	// declarations walked so far.
 	declared map[ast.Node]bool
+	// fileOrder is each file's place in the compilation, which orders the
+	// declarations of one compilation unit spread over several files.
+	fileOrder map[string]int
 	// ignore holds names that are in scope without a declaration the scope
 	// tables know: inside a randsequence, the productions, their arguments and
 	// the variables of its code blocks (LRM 18.17).
@@ -261,8 +269,7 @@ func (c *nameChecker) checkOrder(s *Scope, id *ast.Ident, sym *Symbol) {
 	if _, ok := sym.Decl.(*ast.Variable); !ok || sym.Kind != SymVariable && sym.Kind != SymNet || c.declared[sym.Decl] || c.suppress > 0 {
 		return
 	}
-	d := diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: id.Pos(),
-		Message: fmt.Sprintf("%q is used before its declaration (LRM 6.10)", id.Name)}
+	d := usedBefore(id)
 	ns, around := netScope(s), false
 	for sc := s; sc != nil; sc = sc.Parent {
 		if sc == sym.Scope {
@@ -274,6 +281,106 @@ func (c *nameChecker) checkOrder(s *Scope, id *ast.Ident, sym *Symbol) {
 			return
 		}
 		around = around || sc == ns
+	}
+}
+
+// usedBefore is the error for a name used above its declaration. Data is
+// declared before it is used, apart from implicit nets (LRM 6.5); only task
+// and function names may refer forward (LRM 3.12.1, 13.7).
+func usedBefore(id *ast.Ident) diag.Diagnostic {
+	return diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: id.Pos(),
+		Message: fmt.Sprintf("%q is used before its declaration (LRM 6.5)", id.Name)}
+}
+
+// declaredLater reports whether sym, which id in scope s resolves to, is a
+// variable, net, parameter or enum member of a scope around s that the walk has not reached
+// and that is declared below id, in the same file or in a later file of the
+// compilation unit. Both must hold, so that a declaration in a construct the
+// walk skips, in a file it skips, or written by a macro, is never taken for a
+// later one.
+func (c *nameChecker) declaredLater(s *Scope, id *ast.Ident, sym *Symbol) bool {
+	if c.suppress > 0 || c.declared[sym.Decl] || id.Pos().Expansion != nil {
+		return false
+	}
+	var at ast.Position
+	switch d := sym.Decl.(type) {
+	case *ast.Variable:
+		if sym.Kind != SymVariable && sym.Kind != SymNet {
+			return false
+		}
+		at = d.Pos()
+	case *ast.EnumMember:
+		at = d.Pos()
+	case *ast.Parameter:
+		if sym.Kind != SymParameter {
+			return false
+		}
+		at = d.Pos()
+	default:
+		return false
+	}
+	use := id.Pos()
+	if at.Expansion != nil {
+		return false
+	}
+	if at.File == use.File {
+		if at.Line < use.Line || at.Line == use.Line && at.Character <= use.Character {
+			return false
+		}
+	} else if a, ok := c.fileOrder[at.File]; !ok || a <= c.fileOrder[use.File] {
+		// An included file is not ordered, nor is a file before this one.
+		return false
+	} else if _, ok := c.fileOrder[use.File]; !ok {
+		return false
+	}
+	for sc := s; sc != nil; sc = sc.Parent {
+		if sc == sym.Scope {
+			return true
+		}
+	}
+	return false
+}
+
+// selectIndexes looks at the names in the indexes of a member access chain:
+// "i" and "j" of "a[i].b[j].c".
+func (c *nameChecker) selectIndexes(s *Scope, e ast.Expr, hier bool) {
+	for {
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = x.X
+		case *ast.Index:
+			c.valueNames(s, x.Index, hier)
+			e = x.X
+		case *ast.RangeSelect:
+			c.valueNames(s, x.Left, hier)
+			c.valueNames(s, x.Right, hier)
+			e = x.X
+		case *ast.Paren:
+			e = x.X
+		default:
+			return
+		}
+	}
+}
+
+// rootIdent is the name a select or member access starts from: "s" of
+// "s.f[0].g".
+func rootIdent(e ast.Expr) *ast.Ident {
+	for {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return x
+		case *ast.MemberSelect:
+			e = x.X
+		case *ast.Index:
+			e = x.X
+		case *ast.RangeSelect:
+			e = x.X
+		case *ast.Paren:
+			e = x.X
+		default:
+			return nil
+		}
 	}
 }
 
@@ -577,6 +684,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.randSequence(w, n)
 		return nil
 	case *ast.Parameter:
+		w.c.declared[n] = true
 		w.c.noteDeclConcat(w.scope, n.Name, n.DefaultExpr)
 		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
@@ -602,6 +710,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
 		w.c.repeatedNames(n)
+		return w
+	case *ast.EnumMember:
+		w.c.declared[n] = true
 		return w
 	case *ast.Enum:
 		w.c.constantDims(w.scope, n.BaseType.PackedDims)
@@ -1115,7 +1226,15 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 	ast.Inspect(e, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.MemberSelect:
-			return false // the way to something
+			// The way to something; a value it starts from is still read, and
+			// so are the indexes on the way.
+			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[id.Name] {
+				if sym := s.Lookup(id.Name).Symbol; sym != nil && c.declaredLater(s, id, sym) {
+					c.set.Add(usedBefore(id))
+				}
+				c.selectIndexes(s, x, hier)
+			}
+			return false
 		case *ast.PatternItem:
 			c.valueNames(s, x.Value, hier) // the key names a member, not a value
 			return false
@@ -1147,6 +1266,9 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				return true
 			}
 			res := s.Lookup(x.Name)
+			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) {
+				c.set.Add(usedBefore(x))
+			}
 			if hier {
 				var def *Definition
 				switch {
