@@ -74,6 +74,9 @@ type nameChecker struct {
 	// dynamic array or a queue: unpacked array concatenations (LRM 10.10),
 	// whose operands are elements, not bits.
 	arrayConcat map[*ast.Concat]bool
+	// b binds each expression, reset for each: one binder for the whole
+	// check, not one per expression (Model.Bind).
+	b binder
 	// coverage is positive inside a covergroup, where braces hold value range
 	// lists (bins, "intersect {1}"), not concatenations (LRM 19.5, 19.6).
 	coverage int
@@ -437,7 +440,9 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	c.inlineConstraints(s, e)
 	c.unsizedConcats(e)
 	c.partSelectBounds(s, e)
-	_, ds := c.m.Bind(s, e)
+	c.b = binder{m: c.m, scope: s}
+	c.b.bindSelf(e)
+	ds := c.b.diags()
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
 			c.set.Add(d)
