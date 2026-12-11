@@ -40,6 +40,87 @@ tests/ch10/10.8-assignment-patterns-array.sv	ok
 tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	ok	
 tests/ch10/10.9-assignment-pattern-nested.sv	ok	
 tests/ch10/10.9-assignment-pattern-typed.sv	ok	
+tests/ch11/11.10-string-literal-expressions.sv	ok	
+tests/ch11/11.11-min-typ-max-without-all-three.sv	ok	11.11-min-typ-max-without-all-three.sv:6:16: error: expected ':'
+tests/ch11/11.11-min-typ-max.sv	ok	
+tests/ch11/11.12-let-construct.sv	ok	
+tests/ch11/11.12-let-recursive.sv	ok	11.12-let-recursive.sv:5:14: error: let declaration 'f' is recursive
+tests/ch11/11.12-let-unknown-in-body.sv	ok	11.12-let-unknown-in-body.sv:5:18: error: use of undeclared identifier 'nosuch'
+tests/ch11/11.12-let-wrong-argument-count.sv	ok	11.12-let-wrong-argument-count.sv:7:15: error: too few arguments for 'f'; expected 2 but 1 were provided
+tests/ch11/11.2.1-constant-expressions.sv	ok	
+tests/ch11/11.2.1-non-constant-in-localparam.sv	ok	11.2.1-non-constant-in-localparam.sv:6:22: error: reference to non-constant variable 'v' is not allowed in a constant expression
+tests/ch11/11.2.2-aggregate-expressions.sv	ok	
+tests/ch11/11.2.2-aggregate-in-arithmetic.sv	ok	11.2.2-aggregate-in-arithmetic.sv:7:17: error: invalid operands to binary expression ('m.s_t' and 'm.s_t')
+tests/ch11/11.3.1-real-bitwise.sv	ok	11.3.1-real-bitwise.sv:6:17: error: invalid operands to binary expression ('real' and 'real')
+tests/ch11/11.3.1-real-concatenation.sv	ok	11.3.1-real-concatenation.sv:7:16: error: invalid operand type 'real' in concatenation
+tests/ch11/11.3.1-real-modulus.sv	ok	11.3.1-real-modulus.sv:6:17: error: invalid operands to binary expression ('real' and 'real')
+tests/ch11/11.3.1-real-operands.sv	ok	
+tests/ch11/11.3.1-real-reduction.sv	ok	11.3.1-real-reduction.sv:7:15: error: invalid operand type 'real' to unary expression
+tests/ch11/11.3.1-real-shift.sv	ok	11.3.1-real-shift.sv:6:17: error: invalid operands to binary expression ('real' and 'int')
+tests/ch11/11.3.2-implication-and-equivalence.sv	ok	
+tests/ch11/11.3.2-operator-precedence.sv	ok	
+tests/ch11/11.3.2-power-associativity.sv	ok	
+tests/ch11/11.3.3-integer-literals-in-expressions.sv	ok	
+tests/ch11/11.3.4-four-state-operations.sv	ok	
+tests/ch11/11.3.5-short-circuit.sv	ok	
+tests/ch11/11.4.1-assignment-operator-on-constant.sv	ok	11.4.1-assignment-operator-on-constant.sv:6:13: error: constant 'P' is not modifiable
+tests/ch11/11.4.1-assignment-operators.sv	ok	
+tests/ch11/11.4.10-shift.sv	ok	if ((8'd1 << -1) !== 8'd0) $error("a negative shift amount is a large unsigned one");
+tests/ch11/11.4.11-conditional-with-incompatible-types.sv	ok	11.4.11-conditional-with-incompatible-types.sv:9:17: error: invalid operands to conditional expression ('s_t' and 'int')
+tests/ch11/11.4.11-conditional.sv	ok	
+tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	11.4.12-concatenation-unsized-operand.sv:7:16: warning: unsized integer in concat; using a width of 32 [-Wunsized-concat]
+tests/ch11/11.4.12-concatenation.sv	ok	
+tests/ch11/11.4.12.1-replication-negative.sv	ok	11.4.12.1-replication-negative.sv:6:16: error: value must be positive
+tests/ch11/11.4.12.1-replication-not-constant.sv	ok	11.4.12.1-replication-not-constant.sv:7:16: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch11/11.4.12.1-replication-x.sv	ok	11.4.12.1-replication-x.sv:6:16: error: value must not have any unknown bits
+tests/ch11/11.4.12.1-replication-zero-alone.sv	ok	11.4.12.1-replication-zero-alone.sv:7:16: error: replication constant can only be zero inside of a concatenation
+tests/ch11/11.4.12.2-string-concatenation.sv	ok	
+tests/ch11/11.4.13-inside-empty-set.sv	ok	11.4.13-inside-empty-set.sv:7:25: error: expected value range element
+tests/ch11/11.4.13-inside-wildcard.sv	ok	
+tests/ch11/11.4.13-inside-without-braces.sv	ok	11.4.13-inside-without-braces.sv:7:24: error: use of 'inside' without braces is non-standard [-Wnonstandard-inside]
+tests/ch11/11.4.13-set-membership.sv	ok	
+tests/ch11/11.4.14-streaming-bit-reverse.sv	ok	
+tests/ch11/11.4.14-streaming-of-real.sv	ok	11.4.14-streaming-of-real.sv:7:20: error: stream expression type 'real' is not a bit-stream type
+tests/ch11/11.4.14-streaming-slice-size-not-constant.sv	ok	11.4.14-streaming-slice-size-not-constant.sv:7:19: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch11/11.4.14-streaming-slice-size-zero.sv	ok	11.4.14-streaming-slice-size-zero.sv:6:19: error: value must be positive
+tests/ch11/11.4.14-streaming-wider-than-target.sv	ok	11.4.14-streaming-wider-than-target.sv:7:15: error: streaming operator target size 4 does not fit source size 8
+tests/ch11/11.4.14-streaming.sv	ok	
+tests/ch11/11.4.14.3-streaming-as-target.sv	ok	
+tests/ch11/11.4.14.4-streaming-dynamic.sv	ok	
+tests/ch11/11.4.2-increment-decrement.sv	ok	11.4.2-increment-decrement.sv:14:33: warning: for loop has empty body (put the semicolon on a separate line to silence this warning) [-Wempty-body]
+tests/ch11/11.4.2-increment-in-continuous-assignment.sv	ok	11.4.2-increment-in-continuous-assignment.sv:6:14: error: increment and decrement expressions are not allowed in this context
+tests/ch11/11.4.2-increment-of-expression.sv	ok	11.4.2-increment-of-expression.sv:6:18: error: expression is not assignable
+tests/ch11/11.4.2-increment-of-real.sv	ok	
+tests/ch11/11.4.3-arithmetic.sv	ok	
+tests/ch11/11.4.3-power-of-zero-negative.sv	ok	
+tests/ch11/11.4.3.1-signed-and-unsigned-arithmetic.sv	ok	
+tests/ch11/11.4.4-relational.sv	ok	
+tests/ch11/11.4.5-equality-of-strings.sv	ok	
+tests/ch11/11.4.5-equality.sv	ok	
+tests/ch11/11.4.6-wildcard-equality-of-real.sv	ok	11.4.6-wildcard-equality-of-real.sv:7:17: error: invalid operands to binary expression ('real' and 'real')
+tests/ch11/11.4.6-wildcard-equality.sv	ok	
+tests/ch11/11.4.7-logical.sv	ok	
+tests/ch11/11.4.8-bitwise.sv	ok	
+tests/ch11/11.4.9-reduction.sv	ok	
+tests/ch11/11.5.1-bit-and-part-select.sv	ok	
+tests/ch11/11.5.1-bit-select-of-scalar.sv	ok	11.5.1-bit-select-of-scalar.sv:6:17: error: scalar type cannot be indexed [-Wcannot-index-scalar]
+tests/ch11/11.5.1-indexed-part-select-width-not-constant.sv	ok	11.5.1-indexed-part-select-width-not-constant.sv:8:22: error: reference to non-constant variable 'w' is not allowed in a constant expression
+tests/ch11/11.5.1-part-select-bounds-not-constant.sv	ok	11.5.1-part-select-bounds-not-constant.sv:8:17: error: reference to non-constant variable 'i' is not allowed in a constant expression
+tests/ch11/11.5.1-part-select-reversed.sv	ok	11.5.1-part-select-reversed.sv:8:17: error: range of selection [0:3] from 'logic[15:0]' is reversed [-Wrange-select-reversed]
+tests/ch11/11.5.1-select-of-expression.sv	ok	11.5.1-select-of-expression.sv:6:15: error: select expression is not allowed here
+tests/ch11/11.5.1-select-out-of-range-is-x.sv	ok	
+tests/ch11/11.5.2-array-addressing.sv	ok	
+tests/ch11/11.5.3-longest-static-prefix.sv	ok	
+tests/ch11/11.6-expression-bit-lengths.sv	ok	
+tests/ch11/11.6.1-self-determined-operands.sv	ok	
+tests/ch11/11.6.2-expression-bit-length-problem.sv	ok	
+tests/ch11/11.7-signed-expressions.sv	ok	
+tests/ch11/11.7-sized-literal-signedness.sv	ok	
+tests/ch11/11.8-evaluation-rules.sv	ok	
+tests/ch11/11.8.4-x-in-signed.sv	ok	
+tests/ch11/11.9-tagged-expression-unknown-member.sv	ok	11.9-tagged-expression-unknown-member.sv:7:22: error: no member named 'B' in 'u_t'
+tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	11.9-tagged-expression-wrong-type.sv:7:28: error: expected ')'
+tests/ch11/11.9-tagged-union-expressions.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key
