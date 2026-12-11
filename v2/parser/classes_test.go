@@ -531,3 +531,30 @@ func TestPureVirtualWithQualifiers(t *testing.T) {
 		t.Fatalf("unexpected member after the prototypes: %+v", cls.Body[2])
 	}
 }
+
+// TestQualifiersBeforePureVirtual: "protected pure virtual function" puts a
+// class item qualifier before "pure virtual", which the BNF puts first (LRM
+// A.1.9). It is reported once, as slang does, and parsed as the prototype it
+// is, its qualifiers kept, so the members after it are not disturbed.
+func TestQualifiersBeforePureVirtual(t *testing.T) {
+	src := "virtual class c;\nprotected pure virtual function int f(int a);\nlocal static pure virtual task t();\nint after;\nfunction void h(); after = 1; endfunction\nendclass"
+	file, errs := parseSrc(t, src)
+	if len(errs) != 2 || errs[0].Line != 1 || errs[1].Line != 2 { // lines count from 0
+		t.Fatalf("want one error on each of lines 2 and 3, got %v", errs)
+	}
+	cls := file.Decls[0].(*ast.Class)
+	if len(cls.Body) != 4 {
+		t.Fatalf("expected 4 members, got %+v", cls.Body)
+	}
+	fn, ok := cls.Body[0].(*ast.Function)
+	if !ok || fn.Name != "f" || !fn.Pure || !fn.Virtual || !fn.Prototype || fn.Access != "protected" {
+		t.Fatalf("unexpected function: %+v", cls.Body[0])
+	}
+	tk, ok := cls.Body[1].(*ast.Task)
+	if !ok || tk.Name != "t" || !tk.Pure || !tk.Prototype || !tk.Static || tk.Access != "local" {
+		t.Fatalf("unexpected task: %+v", cls.Body[1])
+	}
+	if v, ok := cls.Body[2].(*ast.Variable); !ok || v.Name != "after" {
+		t.Fatalf("unexpected member after the prototypes: %+v", cls.Body[2])
+	}
+}

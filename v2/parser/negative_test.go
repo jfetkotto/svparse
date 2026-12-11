@@ -192,3 +192,12 @@ func TestDeclarationKeepsARecoveredExpression(t *testing.T) {
 		return true
 	})
 }
+
+// A class item qualifier before "pure virtual" (LRM A.1.9 puts "pure
+// virtual" first) is reported, though parsed as the prototype it is.
+func TestQualifierBeforePureVirtualIsReported(t *testing.T) {
+	mustReport(t,
+		"virtual class c; protected pure virtual function void f(); endclass",
+		"virtual class c; static local pure virtual task t(); endclass",
+	)
+}

@@ -50,6 +50,12 @@
   (typedef t
     (type-alias <int>))
   (localparam P = 1))
+//= pure virtual methods with class item qualifiers after
+(class c virtual
+  (function f prototype <int>
+    (arg a <int>))
+  (task t prototype)
+  (variable after <int>))
 //= config
 (config cfg design=[lib.top other]
   (localparam S = 1)
