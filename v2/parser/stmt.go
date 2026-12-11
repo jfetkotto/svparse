@@ -229,14 +229,8 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 		p.advance()
 		a := &ast.Assign{Op: op.Text, LHS: lhs, Control: p.parseIntraControl()}
 		a.RHS = p.parseExpr()
-		if p.atMatches() {
-			return p.rawStatement(start)
-		}
 		p.expectSemi()
 		return finishStmt(p, start, a)
-	}
-	if p.atMatches() {
-		return p.rawStatement(start)
 	}
 	// A value alone is no statement (LRM A.6.4). Assigned to, it is left to
 	// the check of what can be.
@@ -247,10 +241,9 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 	return finishStmt(p, start, &ast.ExprStmt{X: lhs})
 }
 
-// atMatches reports whether the cursor is at "matches", which in an expression
-// begins a pattern ("x = v matches tagged A ? 1 : 2;"). Patterns are not
-// modeled in an expression statement, so such a statement is kept raw. (In an
-// "if" or "case" condition a pattern is parsed, see parseIfCond.)
+// atMatches reports whether the cursor is at "matches", which begins a pattern
+// ("x = v matches tagged A ? 1 : 2;" is parsed by tryMatchesCond; in an "if" or
+// "case" condition by parseIfCond).
 func (p *parser) atMatches() bool {
 	tok := p.peek()
 	return tok.Kind == token.KindKeyword && tok.Text == "matches"

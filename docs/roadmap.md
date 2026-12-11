@@ -1460,6 +1460,11 @@ header):
       integer atom was refused as a pattern target; it is a simple bit vector
       (LRM 6.11.1) of its width. A scalar `bit` or `logic` still is refused,
       as in slang.
+- [x] `bugfix/matches-in-conditional`: `x matches p [&&& g] ? a : b` (LRM
+      11.4.11) was a syntax error or kept raw in a statement. It is parsed,
+      and a leftover `matches` in a statement is an error. Its entry left
+      `invariants-baseline.txt` (13 stray cases). Left: the parenthesised
+      `(x matches p) ? a : b`, which is not in the BNF and slang rejects.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

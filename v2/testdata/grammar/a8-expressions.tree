@@ -83,3 +83,9 @@
 (package p
   (parameter A <int> = (pattern <int>' (item default 1)))
   (localparam B <byte> = (pattern <byte>' (item default 0))))
+//= matches in a conditional expression
+(module m
+  (continuous-assign
+    (assign = a (?: (matches t (pattern-tagged b .*)) 1'b1 1'b0)))
+  (continuous-assign
+    (assign = k (?: (&&& (matches t (pattern-tagged b .w)) (&&& (paren (> w 3)) (index w 0))) w 8'd0))))

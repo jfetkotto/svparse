@@ -20,13 +20,18 @@ func (p *parser) atTripleAnd() bool {
 // (LRM A.6.6 cond_predicate). An operand is an expression, or "expr matches
 // pattern" which binds more variables for the operands after it; a chain is
 // a left-nested "&&&" Binary.
-func (p *parser) parseGuard() ast.Expr {
+func (p *parser) parseGuard() ast.Expr { return p.parseGuardBP(bpLowest) }
+
+// parseGuardBP is parseGuard with its operands bound at minBP or tighter: a
+// condition in "x matches p &&& g ? a : b" ends at the '?', so g may not be a
+// conditional itself.
+func (p *parser) parseGuardBP(minBP int) ast.Expr {
 	var guard ast.Expr
 	for p.atTripleAnd() {
 		start := p.pos
 		p.advance()
 		p.advance()
-		op := p.withoutTripleAnd(p.parseExpr)
+		op := p.withoutTripleAnd(func() ast.Expr { return p.parseExprBP(minBP) })
 		if p.atMatches() {
 			p.advance()
 			op = finish(p, start, &ast.Binary{Op: "matches", X: op, Y: p.parsePattern()})
