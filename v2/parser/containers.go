@@ -177,6 +177,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "module", "macromodule":
 		return oneDecl(p.parseContainer(ast.KindModule, "endmodule"))
 	case "program":
+		if p.peekAt(1).Kind == token.KindSemi {
+			return p.parseAnonymousProgram()
+		}
 		return oneDecl(p.parseContainer(ast.KindProgram, "endprogram"))
 	case "interface":
 		if p.peekAt(1).Text == "class" {
@@ -752,6 +755,25 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 	p.rejectItems(body, "a package cannot contain a module, interface or program", func(d ast.Decl) bool { _, ok := d.(*ast.Container); return ok })
 	pkg.EndLine, pkg.EndCharacter = end.Line, end.Character
 	return pkg, true
+}
+
+// parseAnonymousProgram parses "program ; { item } endprogram" (LRM 24.6,
+// A.1.11), the cursor on "program". It declares no scope: its items share the
+// namespace of the package or compilation unit around it, so they are returned
+// to be placed there, as if written without the wrapper. Only tasks,
+// functions, classes and covergroups may be in one.
+func (p *parser) parseAnonymousProgram() ([]ast.Decl, bool) {
+	p.advance() // "program"
+	p.advance() // ";"
+	body, _, _ := p.parseBody("endprogram")
+	p.rejectItems(body, "an anonymous program holds only tasks, functions, classes and covergroups (LRM A.1.11)", func(d ast.Decl) bool {
+		switch d.(type) {
+		case *ast.Function, *ast.Task, *ast.Class, *ast.Covergroup:
+			return false
+		}
+		return true
+	})
+	return body, true
 }
 
 // parseModportDecl parses "modport name (direction port [, ...])

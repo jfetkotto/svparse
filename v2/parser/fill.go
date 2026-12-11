@@ -125,6 +125,11 @@ func fillExprs(root ast.Node) (errs []Error) {
 			// name there is a type-or-expression to be resolved later.
 			if n.Type.Name == "type" {
 				n.DefaultExpr = parseSpan(n.Default, true, &errs)
+			} else if lim, ok := pulseLimits(n); ok {
+				n.DefaultExpr = parseParamSpan(lim[0], &errs)
+				if len(lim) > 1 {
+					n.ErrorLimit = parseParamSpan(lim[1], &errs)
+				}
 			} else {
 				n.DefaultExpr = parseParamSpan(n.Default, &errs)
 			}
@@ -343,4 +348,21 @@ func deepCopy(v reflect.Value) reflect.Value {
 		return c
 	}
 	return v
+}
+
+// pulseLimits splits the value of a pulse control specparam,
+// "( reject_limit [, error_limit] )" (LRM 30.9, A.2.4), into its limits. A
+// specparam whose value is any other expression reports false and is parsed
+// as one expression.
+func pulseLimits(n *ast.Parameter) ([][]preprocessor.Token, bool) {
+	t := n.Default
+	if !n.IsSpecparam || len(t) < 3 || t[0].Kind != token.KindLParen || t[len(t)-1].Kind != token.KindRParen ||
+		t[len(t)-2].Kind == token.KindComma {
+		return nil, false
+	}
+	groups, end, closed := preprocessor.SplitBalancedArgs(t, 1)
+	if !closed || end != len(t) || len(groups) != 2 {
+		return nil, false
+	}
+	return groups, true
 }

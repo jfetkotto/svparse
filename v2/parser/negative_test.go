@@ -245,3 +245,15 @@ func TestBadTypedefQualifierIsReported(t *testing.T) {
 		"class c; rand typedef int t; endclass",
 	)
 }
+
+// An anonymous program holds tasks, functions, classes and covergroups only
+// (LRM A.1.11), and a pulse control specparam takes one or two limits.
+func TestBadAnonymousProgramAndPulseLimits(t *testing.T) {
+	mustReport(t,
+		"program; int x; endprogram",
+		"program; module m; endmodule endprogram",
+		"program; task t; endtask",
+		"module m; specify specparam PATHPULSE$a$b = (1, 2, 3); endspecify endmodule",
+		"module m; specify specparam PATHPULSE$a$b = (1, ); endspecify endmodule",
+	)
+}

@@ -36,3 +36,6 @@ package p; typedef virtual ifc vt1; typedef virtual interface ifc.mp vt2; typede
 module m; covergroup cg @(posedge clk); cp: coverpoint a { bins r5 = (1 [*5]); bins r24 = (1 [*2:4]), (2 [->3]); bins eq = (3 [=2]); } endgroup endmodule
 //= qualified typedefs in a class, and a chain of class scopes
 class w #(type T = int); typedef T inner_t; local typedef bit [3:0] lt; protected typedef w #(T) pt; endclass module m; w #(byte)::inner_t a; w #(byte)::pt::inner_t b; endmodule
+//= anonymous program and pulse control specparams
+program; task t; endtask function int f(); return 1; endfunction class c; endclass endprogram
+module m(input a, output b); specify specparam PATHPULSE$a$b = (3.0:3.1:3.2, 4.0:4.1:4.2); specparam PATHPULSE$ = (1.0); specparam tRise = (1.0:2.0:3.0); (a => b) = 1; endspecify endmodule

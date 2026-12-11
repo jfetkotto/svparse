@@ -75,6 +75,10 @@ type Parameter struct {
 	// Deprecated: use DefaultExpr.
 	Default     []preprocessor.Token
 	DefaultExpr Expr // parsed Default; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
+	// ErrorLimit is the second value of a pulse control specparam,
+	// "specparam PATHPULSE$a$b = (reject, error);" (LRM 30.9, A.2.4), whose
+	// first value is DefaultExpr. Nil otherwise.
+	ErrorLimit Expr
 	// Forward is the kind a type parameter is restricted to: "enum",
 	// "struct", "union", "class" or "interface class" (IEEE 1800-2023 6.20.3).
 	// Empty if unrestricted.
