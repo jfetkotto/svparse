@@ -310,8 +310,12 @@ func isBaseLetter(r rune) bool {
 }
 
 // backtickAfterBlanks reports whether a macro use follows at i, after any
-// blanks: the digits of a based literal may come from it.
+// blanks, or in a define body a name that may be a formal argument: the
+// digits of a based literal may come from either ("8'h k8", LRM 22.5.1).
 func (l *lexer) backtickAfterBlanks(i int) bool {
 	j := l.afterBlanks(i)
-	return j < len(l.runes) && l.runes[j] == '`'
+	if j >= len(l.runes) {
+		return false
+	}
+	return l.runes[j] == '`' || l.inDefine && isIdentStart(l.runes[j])
 }

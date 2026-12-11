@@ -30,3 +30,6 @@ module m; assign a = t matches tagged b .* ? 1'b1 : 1'b0; assign k = t matches t
 `define N 6
 `define H ff
 module m; localparam int a = 3'h`N, b = 8'h`H, c = 8'b `N, d = 4'd`N + 1; endmodule
+//= a macro formal as the digits of a based literal
+`define J(k8) {4'h1, 8'h k8}
+module m; localparam [11:0] a = `J(11); endmodule
