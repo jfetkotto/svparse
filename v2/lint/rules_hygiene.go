@@ -19,12 +19,11 @@ func init() {
 		Severity: diag.Warning,
 		Check:    checkShadowing,
 	})
-	Register(Rule{
+	registerOperandRule(Rule{
 		Name:     "sign-mixing",
 		Doc:      "an arithmetic or bitwise operator mixes signed and unsigned operands, so the signed one is silently read as unsigned (LRM 11.8.1)",
 		Severity: diag.Warning,
-		Check:    checkSignMixing,
-	})
+	}, signSensitiveOps, signMixing)
 }
 
 // ---- unreachable-code ----
@@ -133,18 +132,16 @@ var signSensitiveOps = map[string]bool{
 	"+": true, "-": true, "*": true, "/": true, "%": true, "&": true, "|": true, "^": true,
 }
 
-func checkSignMixing(c *Context) {
-	eachOperands(c, signSensitiveOps, func(w *operandWalker, op string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
-		if !signMixed(x, y, xt, yt) {
-			return false
-		}
-		signed, unsigned := xt, yt
-		if sema.IsSigned(yt) {
-			signed, unsigned = yt, xt
-		}
-		w.c.Report(at, "operator %s mixes signed %s with unsigned %s: the signed operand is read as unsigned", op, signed, unsigned)
-		return true
-	})
+func signMixing(w *operandWalker, op string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
+	if !signMixed(x, y, xt, yt) {
+		return false
+	}
+	signed, unsigned := xt, yt
+	if sema.IsSigned(yt) {
+		signed, unsigned = yt, xt
+	}
+	w.report(at, "operator %s mixes signed %s with unsigned %s: the signed operand is read as unsigned", op, signed, unsigned)
+	return true
 }
 
 // signMixed reports whether an operator's operands, of their own types xt

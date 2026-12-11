@@ -158,6 +158,10 @@ type shared struct {
 	// its analyses. They last as long as the run.
 	instances map[*elab.Node]*sema.Instance
 	defaults  *sema.Instance
+	// operands holds each operand rule's findings, once worked out, and off
+	// the rules the configuration turns off, which are not worked out.
+	operands map[string][]operandFinding
+	off      map[string]bool
 }
 
 // instanceFor is the run's Instance for n, which binds with n's parameter
@@ -317,7 +321,12 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 	ignore := cfg.ignoreMatcher()
 	model := in.Comp.Model()
 
-	sh := &shared{in: in}
+	sh := &shared{in: in, off: map[string]bool{}}
+	for _, r := range Rules() {
+		if _, off := cfg.level(r); off {
+			sh.off[r.Name] = true
+		}
+	}
 	var set diag.Set
 	for _, r := range Rules() {
 		if ctx != nil && ctx.Err() != nil {

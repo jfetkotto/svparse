@@ -7,12 +7,11 @@ import (
 )
 
 func init() {
-	Register(Rule{
+	registerOperandRule(Rule{
 		Name:     "sign-compare",
 		Doc:      "a comparison of a signed and an unsigned vector: both are compared as unsigned, so a negative value compares as a large one (LRM 11.8.1)",
 		Severity: diag.Warning,
-		Check:    checkSignCompare,
-	})
+	}, comparisonOps, signCompare)
 }
 
 // comparisonOps are the relational and equality operators (LRM 11.4.4, 11.4.5,
@@ -22,27 +21,25 @@ var comparisonOps = map[string]bool{
 	"===": true, "!==": true, "==?": true, "!=?": true,
 }
 
-// checkSignCompare reports a comparison whose operands are vectors of different
+// signCompare reports a comparison whose operands are vectors of different
 // signedness (LRM 11.8.1: the expression is then unsigned, so "i < n" with a
 // negative signed i is false). As slang does, an operand whose value would be
 // the same read either way does not count: a literal whose top bit is 0 ("5"),
 // '0 and '1, a comparison, and arithmetic of such operands. A genvar is never
 // negative where it is compared. Only built-in integral types and their
 // one-dimensional vectors are compared; enums, structs and arrays are not.
-func checkSignCompare(c *Context) {
-	eachOperands(c, comparisonOps, func(w *operandWalker, _ string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
-		if !simpleVector(xt) || !simpleVector(yt) || sema.IsSigned(xt) == sema.IsSigned(yt) {
-			return false
-		}
-		if genvarName(x) || genvarName(y) {
-			return false
-		}
-		if xs, ys := effectiveSign(x), effectiveSign(y); xs == signEither || ys == signEither || xs == ys {
-			return false
-		}
-		w.c.Report(at, "comparison of %s with %s, which differ in signedness: both are compared as unsigned", xt, yt)
-		return true
-	})
+func signCompare(w *operandWalker, _ string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool {
+	if !simpleVector(xt) || !simpleVector(yt) || sema.IsSigned(xt) == sema.IsSigned(yt) {
+		return false
+	}
+	if genvarName(x) || genvarName(y) {
+		return false
+	}
+	if xs, ys := effectiveSign(x), effectiveSign(y); xs == signEither || ys == signEither || xs == ys {
+		return false
+	}
+	w.report(at, "comparison of %s with %s, which differ in signedness: both are compared as unsigned", xt, yt)
+	return true
 }
 
 // simpleVector reports whether t is a built-in integral type or a

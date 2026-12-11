@@ -9,7 +9,8 @@ import (
 
 // operandCheck looks at a binary operator op, at "at", with operands x and y
 // whose own types, before the operator converts them (LRM 11.6, 11.8), are xt
-// and yt. It reports whether it reported, so one site is reported once.
+// and yt. It reports with w.report, and returns whether it did, so one site is
+// reported once.
 type operandCheck func(w *operandWalker, op string, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) bool
 
 // compoundOps maps an assignment operator to the binary operator it applies:
@@ -18,17 +19,79 @@ var compoundOps = map[string]string{
 	"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "&=": "&", "|=": "|", "^=": "^",
 }
 
-// eachOperands runs check on every operator in ops. An untyped parameter takes
-// the type of its value (LRM 6.20.2), so each specialization is checked with
-// its own values, generate conditions included; code no instance reaches is
-// checked with the defaults when there is no design, and otherwise only
-// outside modules, interfaces and programs (packages and $unit), since a
-// module no instance reaches is not elaborated.
-func eachOperands(c *Context, ops map[string]bool, check operandCheck) {
-	walkElaborated(c, operandWalker{ops: ops, check: check})
+// operandRule is a rule that checks the operands of the operators in ops.
+type operandRule struct {
+	name  string
+	ops   map[string]bool
+	check operandCheck
 }
 
-// eachNode runs f on every node of what is elaborated, as eachOperands
+// operandRules are the rules registered with registerOperandRule.
+var operandRules []operandRule
+
+// operandState is an operand rule's part of a walk: what it has reported, by
+// site, and its findings.
+type operandState struct {
+	operandRule
+	seen  map[ast.Position]bool
+	found []operandFinding
+}
+
+// operandFinding is one finding of an operand rule, kept until that rule runs.
+type operandFinding struct {
+	at     ast.Position
+	format string
+	args   []any
+}
+
+// registerOperandRule registers r to run check on every operator in ops. The
+// operand rules are worked out together by the first of them to run, in one
+// walk of the design that binds each expression once for all of them, as
+// slang binds an expression once for all its analyses; each rule keeps what
+// it has reported apart, and then reports its own findings.
+func registerOperandRule(r Rule, ops map[string]bool, check operandCheck) {
+	operandRules = append(operandRules, operandRule{r.Name, ops, check})
+	r.Check = func(c *Context) {
+		for _, f := range c.operandFindings()[c.rule.Name] {
+			c.Report(f.at, f.format, f.args...)
+		}
+	}
+	Register(r)
+}
+
+// operandFindings returns each enabled operand rule's findings, worked out on
+// first use. An untyped parameter takes the type of its value (LRM 6.20.2), so
+// each specialization is checked with its own values, generate conditions
+// included; code no instance reaches is checked with the defaults when there
+// is no design, and otherwise only outside modules, interfaces and programs
+// (packages and $unit), since a module no instance reaches is not elaborated.
+func (c *Context) operandFindings() map[string][]operandFinding {
+	if c.sh != nil && c.sh.operands != nil {
+		return c.sh.operands
+	}
+	var rules []*operandState
+	ops := map[string]bool{}
+	for _, r := range operandRules {
+		if c.sh != nil && c.sh.off[r.name] {
+			continue
+		}
+		rules = append(rules, &operandState{operandRule: r, seen: map[ast.Position]bool{}})
+		for op := range r.ops {
+			ops[op] = true
+		}
+	}
+	walkElaborated(c, operandWalker{ops: ops, rules: rules})
+	found := map[string][]operandFinding{}
+	for _, r := range rules {
+		found[r.name] = r.found
+	}
+	if c.sh != nil {
+		c.sh.operands = found
+	}
+	return found
+}
+
+// eachNode runs f on every node of what is elaborated, as operandFindings
 // describes, with the walker's scope and parameter values. f calls w.first to
 // look at each site once.
 func eachNode(c *Context, f func(w *operandWalker, n ast.Node)) {
@@ -36,7 +99,7 @@ func eachNode(c *Context, f func(w *operandWalker, n ast.Node)) {
 }
 
 // walkElaborated walks what is elaborated with a copy of proto, as
-// eachOperands describes.
+// operandFindings describes.
 func walkElaborated(c *Context, proto operandWalker) {
 	seen := map[ast.Position]bool{}
 	visited := map[ast.Node]bool{}
@@ -71,8 +134,9 @@ func walkElaborated(c *Context, proto operandWalker) {
 
 type operandWalker struct {
 	c       *Context
-	ops     map[string]bool
-	check   operandCheck
+	ops     map[string]bool // the operators any of rules checks
+	rules   []*operandState
+	cur     *operandState  // the rule whose check is running
 	inst    *sema.Instance // nil: the defaults
 	scope   *sema.Scope
 	seen    map[ast.Position]bool
@@ -148,6 +212,11 @@ func (w *operandWalker) Visit(n ast.Node) ast.Visitor {
 	return w
 }
 
+// report records a finding of the operand rule whose check is running.
+func (w *operandWalker) report(at ast.Position, format string, args ...any) {
+	w.cur.found = append(w.cur.found, operandFinding{at, format, args})
+}
+
 // generateConditions checks the conditions of a generate construct, which
 // are evaluated in the scope around it with its parameter values (LRM 27.5).
 func (w *operandWalker) generateConditions(n ast.Node) {
@@ -190,7 +259,7 @@ func (w *operandWalker) constant(be sema.BoundExpr) (sema.Const, bool) {
 // already converted both to their common type, which hides the difference.
 // opPos is where the operator is, if the parser recorded it.
 func (w *operandWalker) operands(n ast.Node, op string, xe, ye ast.Expr, opPos ast.Position) {
-	if w.scope == nil || xe == nil || ye == nil || w.seen[n.Pos()] || (w.rest && w.visited[n]) {
+	if w.scope == nil || xe == nil || ye == nil || (w.rest && w.visited[n]) || !w.wanted(op, n.Pos()) {
 		return
 	}
 	if !w.rest {
@@ -208,9 +277,32 @@ func (w *operandWalker) operands(n ast.Node, op string, xe, ye ast.Expr, opPos a
 	if at.File == "" {
 		at = between(n.Pos(), xe.Pos(), ye.Pos())
 	}
-	if w.check(w, op, at, x, y, x.Type(), y.Type()) {
-		w.seen[n.Pos()] = true
+	w.dispatch(op, n.Pos(), at, x, y, x.Type(), y.Type())
+}
+
+// wanted reports whether some rule checks op and has not reported at pos.
+func (w *operandWalker) wanted(op string, pos ast.Position) bool {
+	for _, r := range w.rules {
+		if r.ops[op] && !r.seen[pos] {
+			return true
+		}
 	}
+	return false
+}
+
+// dispatch runs the check of each rule that checks op and has not reported
+// at pos, the operator's site; a rule that reports there is done with it.
+func (w *operandWalker) dispatch(op string, pos, at ast.Position, x, y sema.BoundExpr, xt, yt sema.Type) {
+	for _, r := range w.rules {
+		if !r.ops[op] || r.seen[pos] {
+			continue
+		}
+		w.cur = r
+		if r.check(w, op, at, x, y, xt, yt) {
+			r.seen[pos] = true
+		}
+	}
+	w.cur = nil
 }
 
 // expression binds e, an operator outside any other the walker has bound, once
@@ -237,7 +329,7 @@ func (w *operandWalker) expression(e *ast.Binary) map[*ast.Binary]bool {
 			return true
 		}
 		covered[src] = true
-		if w.seen[src.Pos()] || (w.rest && w.visited[src]) || bb.X == nil || bb.Y == nil {
+		if (w.rest && w.visited[src]) || bb.X == nil || bb.Y == nil || !w.wanted(bb.Op, src.Pos()) {
 			return true
 		}
 		if !w.rest {
@@ -247,9 +339,7 @@ func (w *operandWalker) expression(e *ast.Binary) map[*ast.Binary]bool {
 		if at.File == "" {
 			at = between(src.Pos(), src.X.Pos(), src.Y.Pos())
 		}
-		if w.check(w, bb.Op, at, bb.X, bb.Y, bb.XSelf, bb.YSelf) {
-			w.seen[src.Pos()] = true
-		}
+		w.dispatch(bb.Op, src.Pos(), at, bb.X, bb.Y, bb.XSelf, bb.YSelf)
 		return true
 	})
 	return covered
