@@ -1,0 +1,6 @@
+// lrm: 9.4.2
+// expect: error
+// kind: syntax
+module m;
+  initial @();
+endmodule
