@@ -612,8 +612,8 @@ requiring identical `svparse elab` output and diagnostics.
         to 1,704 MB; output identical.
       - Tried and dropped: sharing a cloned node's generate variables with its
         parent's or its source's. It saved about 2% and broke the
-        sharing and incremental equivalence tests, since a clone's parent
-        environment is not final when it is cloned.
+        sharing and incremental equivalence tests (a node's `Vars` differed
+        from building it); the cause was not tracked down.
 - [x] `perf/elab-share-interface-ports`: a definition with interface ports is
       looked up once its ports are connected, and a body is copied when each port
       is connected to an instance of the same interface with the same overrides
