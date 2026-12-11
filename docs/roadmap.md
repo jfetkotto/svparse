@@ -900,12 +900,14 @@ Missed errors (slang rejects, svparse is silent):
       line that starts an item closes an open `'{` as it does `(` and `[`.
       Recovery limits lowered (`insert modport m (` and `insert specify (a[`
       3 to 2).
-- [ ] Decide: use before declaration. slang reports every forward reference
-      to a variable ("used before its declaration", about 190 SoomRV lines,
-      taxi `taxi_axi_interconnect_rd.sv:298`); svparse only where the use
-      would declare an implicit net (LRM 6.10). Find what the LRM requires
-      (6.18, 23.9) before choosing; at least a lint rule if it is not an
-      error.
+- [x] `bugfix/use-before-declaration`: a variable, net, parameter or enum
+      member read above its declaration is an error (LRM 6.5: data is
+      declared before it is used, apart from implicit nets; only task and
+      function names refer forward, 3.12.1 and 13.7), as in slang. A later
+      file of one compilation unit counts as later. SoomRV: 294 of slang's
+      296 sites, plus 3 slang reports with other tops or once per line; the
+      other 2 are inside `!|(...)`, which svparse does not parse. taxi 2 and
+      projf 1, matching slang.
 
 Lint false positives:
 
