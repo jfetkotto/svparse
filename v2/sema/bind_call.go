@@ -201,7 +201,46 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		}
 	}
 	n.typ = builtinMethodType(rt, f.Member)
+	b.checkBuiltinArity(e, rt, f.Member)
 	return n
+}
+
+// builtinArity is how many arguments the built-in methods of strings (LRM
+// 6.16) and enums (LRM 6.19.5) take, as a minimum and a maximum.
+var (
+	stringArity = map[string][2]int{
+		"len": {0, 0}, "putc": {2, 2}, "getc": {1, 1}, "toupper": {0, 0}, "tolower": {0, 0},
+		"compare": {1, 1}, "icompare": {1, 1}, "substr": {2, 2},
+		"atoi": {0, 0}, "atohex": {0, 0}, "atooct": {0, 0}, "atobin": {0, 0}, "atoreal": {0, 0},
+		"itoa": {1, 1}, "hextoa": {1, 1}, "octtoa": {1, 1}, "bintoa": {1, 1}, "realtoa": {1, 1},
+	}
+	enumArity = map[string][2]int{
+		"first": {0, 0}, "last": {0, 0}, "num": {0, 0}, "name": {0, 0}, "next": {0, 1}, "prev": {0, 1},
+	}
+)
+
+// checkBuiltinArity reports a call of a built-in string or enum method with
+// the wrong number of arguments.
+func (b *binder) checkBuiltinArity(e *ast.Call, recv Type, name string) {
+	var want [2]int
+	var ok bool
+	switch {
+	case recv == String:
+		want, ok = stringArity[name]
+	default:
+		if _, isEnum := recv.(*Enum); isEnum {
+			want, ok = enumArity[name]
+		}
+	}
+	if !ok {
+		return
+	}
+	switch got := len(e.Args); {
+	case got > want[1]:
+		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
+	case got < want[0]:
+		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+	}
 }
 
 // randomizeArgs binds the arguments of "obj.randomize(v, w)": names of the
