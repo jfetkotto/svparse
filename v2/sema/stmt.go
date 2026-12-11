@@ -283,7 +283,16 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 	case *ast.Return:
 		c.checkReturn(ctx, n)
+	case *ast.RandCase:
+		for i := range n.Items {
+			if x, _ := c.m.Query(ctx.scope, n.Items[i].Weight); x != nil && ctx.scope != nil && IsReal(x.Type()) {
+				c.errorf(diag.CodeInvalidExpression, n.Items[i].Weight.Pos(), "a randcase weight is an integral expression, not %s (LRM 18.16)", x.Type())
+			}
+		}
 	case *ast.Assign:
+		if m, ok := n.LHS.(*ast.MemberSelect); ok && (m.Member == "rand_mode" || m.Member == "constraint_mode") {
+			c.errorf(diag.CodeInvalidLValue, n.LHS.Pos(), "%s is a method and cannot be assigned (LRM 18.8, 18.9)", m.Member)
+		}
 		kind := "blocking"
 		if n.Nonblocking() {
 			kind = "nonblocking"

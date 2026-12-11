@@ -1,0 +1,168 @@
+package sema
+
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// randRules checks the random variables and constraints of a class against
+// LRM chapter 18: a variable is not both rand and randc, randc is integral, a
+// constraint prototype is defined, only random variables are ordered or have
+// their soft constraints disabled, and the expressions of a constraint use
+// operands and calls the constraint language allows.
+func (c *checker) randRules(cs *Scope, cl *ast.Class) {
+	rand := map[string]bool{}
+	member := map[string]bool{}
+	for _, d := range cl.Body {
+		switch n := d.(type) {
+		case *ast.Variable:
+			member[n.Name] = true
+			if n.IsRand || n.IsRandC {
+				rand[n.Name] = true
+			}
+			if n.IsRand && n.IsRandC {
+				c.errorf(diag.CodeClassRule, n.Pos(), "%q is both rand and randc (LRM 18.4)", n.Name)
+			}
+			if n.IsRandC && cs != nil {
+				if t, _ := c.m.ResolveType(cs, &n.Type); t != nil && !IsInvalid(t) && !unknownType(t) && len(n.UnpackedDims) == 0 && !IsIntegral(t) {
+					c.errorf(diag.CodeClassRule, n.Pos(), "randc variable %q is %s, but randc takes an integral type (LRM 18.4.2)", n.Name, t)
+				}
+			}
+		case *ast.Function:
+			if (n.Name == "pre_randomize" || n.Name == "post_randomize") && n.Scope == "" && n.ReturnType.Name != "" && n.ReturnType.Name != "void" {
+				c.errorf(diag.CodeClassRule, n.Pos(), "%s returns void (LRM 18.6.2)", n.Name)
+			}
+		}
+	}
+	if cs == nil {
+		return
+	}
+	notRand := func(e ast.Expr) (string, bool) {
+		id, ok := e.(*ast.Ident)
+		if !ok || rand[id.Name] || !member[id.Name] {
+			return "", false
+		}
+		return id.Name, true
+	}
+	for _, d := range cl.Body {
+		con, ok := d.(*ast.Constraint)
+		if !ok {
+			continue
+		}
+		for _, it := range con.Items {
+			ast.Inspect(it, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.ConstraintDisableSoft:
+					if v, bad := notRand(n.X); bad {
+						c.errorf(diag.CodeClassRule, n.Pos(), "%q is not a random variable (LRM 18.5.14.2)", v)
+					}
+				case *ast.ConstraintSolve:
+					for _, list := range [][]ast.Expr{n.Solve, n.Before} {
+						for _, e := range list {
+							if v, bad := notRand(e); bad {
+								c.errorf(diag.CodeClassRule, e.Pos(), "%q is not a random variable, so it cannot be ordered (LRM 18.5.10)", v)
+							}
+						}
+					}
+				case *ast.ConstraintImplies:
+					if x, _ := c.m.Query(cs, n.Cond); x != nil && IsReal(x.Type()) {
+						c.errorf(diag.CodeClassRule, n.Cond.Pos(), "the antecedent of an implication is integral, not %s (LRM 18.5.6)", x.Type())
+					}
+				case *ast.ConstraintUnique:
+					c.uniqueOperands(cs, n)
+				case *ast.ConstraintForeach:
+					c.foreachVars(cs, n)
+				case *ast.Dist:
+					for i := range n.Items {
+						if lit, ok := n.Items[i].Weight.(*ast.Literal); ok && lit.Kind == ast.LitReal {
+							c.errorf(diag.CodeClassRule, lit.Pos(), "a dist weight is integral (LRM 18.5.3)")
+						}
+					}
+				case *ast.Call:
+					c.constraintCall(cs, n)
+				}
+				return true
+			})
+		}
+	}
+}
+
+// uniqueOperands reports a unique list that mixes a real with other types: the
+// members must be of equivalent types (LRM 18.5.5).
+func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
+	reals, others := 0, 0
+	for _, e := range n.Exprs {
+		if _, isRange := e.(*ast.ValueRange); isRange {
+			others++
+			continue
+		}
+		x, _ := c.m.Query(cs, e)
+		if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {
+			return
+		}
+		if IsReal(x.Type()) {
+			reals++
+		} else {
+			others++
+		}
+	}
+	if reals > 0 && others > 0 {
+		c.errorf(diag.CodeClassRule, n.Pos(), "the members of a unique list have equivalent types (LRM 18.5.5)")
+	}
+}
+
+// foreachVars reports a constraint foreach with more loop variables than the
+// array has dimensions (LRM 18.5.8).
+func (c *checker) foreachVars(cs *Scope, n *ast.ConstraintForeach) {
+	if n.Array == nil {
+		return
+	}
+	x, _ := c.m.Query(cs, n.Array)
+	if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {
+		return
+	}
+	dims := 0
+	for t := Resolve(x.Type()); dims <= len(n.Vars); dims++ {
+		switch a := t.(type) {
+		case *UnpackedArray:
+			t = Resolve(a.Elem)
+		case *DynamicArray:
+			t = Resolve(a.Elem)
+		case *Queue:
+			t = Resolve(a.Elem)
+		case *AssocArray:
+			t = Resolve(a.Elem)
+		case *PackedArray:
+			t = Resolve(a.Elem)
+		default:
+			if len(n.Vars) > dims {
+				c.errorf(diag.CodeClassRule, n.Pos(), "foreach names %d index variables, but the array has %d dimensions (LRM 18.5.8)", len(n.Vars), dims)
+			}
+			return
+		}
+	}
+}
+
+// constraintCall checks a call inside a constraint: only a function that does
+// not have output or ref arguments can be called (LRM 18.5.11).
+func (c *checker) constraintCall(cs *Scope, n *ast.Call) {
+	id, ok := n.Func.(*ast.Ident)
+	if !ok {
+		return
+	}
+	sym := cs.Lookup(id.Name).Symbol
+	if sym == nil {
+		return
+	}
+	switch f := sym.Decl.(type) {
+	case *ast.Task:
+		c.errorf(diag.CodeClassRule, n.Pos(), "a constraint calls functions, but %q is a task (LRM 18.5.11)", id.Name)
+	case *ast.Function:
+		for i := range f.Args {
+			if d := f.Args[i].Direction; d == ast.DirOutput || d == ast.DirInout || d == ast.DirRef {
+				c.errorf(diag.CodeClassRule, n.Pos(), "function %q has %s argument %q, so a constraint cannot call it (LRM 18.5.11)", id.Name, d, f.Args[i].Name)
+				return
+			}
+		}
+	}
+}

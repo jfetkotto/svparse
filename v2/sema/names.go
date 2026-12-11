@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -51,8 +52,9 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 }
 
 type nameChecker struct {
-	m   *Model
-	set diag.Set
+	aggMember map[*ast.Variable]bool // members of a struct or union, which may be rand
+	m         *Model
+	set       diag.Set
 	// implicit holds, per design element or generate block, the names its
 	// connections and continuous assignments have declared implicitly so far
 	// (LRM 6.10): expressions after them in that scope, and in the blocks
@@ -749,6 +751,20 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
 		w.c.repeatedNames(n)
+		// rand and randc qualify the members of an unpacked struct (LRM 18.4).
+		var members []ast.Variable
+		switch a := n.(type) {
+		case *ast.Struct:
+			members = a.Members
+		case *ast.Union:
+			members = a.Members
+		}
+		for i := range members {
+			if w.c.aggMember == nil {
+				w.c.aggMember = map[*ast.Variable]bool{}
+			}
+			w.c.aggMember[&members[i]] = true
+		}
 		if d, ok := n.(ast.Decl); ok {
 			w.c.aggregateRules(w.scope, d)
 		}
@@ -772,6 +788,10 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.sizeBound(w.scope, n.UnpackedDims)
 		w.c.indexTypeRules(w.scope, n.UnpackedDims)
+		if (n.IsRand || n.IsRandC) && w.scope != nil && w.scope.Kind != ScopeClass && w.c.suppress == 0 && !w.c.aggMember[n] {
+			w.c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
+				Message: "rand and randc qualify class properties (LRM 18.4)"})
+		}
 		w.c.declared[n] = true
 		if n.TypeRefWithoutVar {
 			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
@@ -859,13 +879,18 @@ func implicitNetTarget(e ast.Expr) bool {
 // variables in scope (LRM 18.17).
 func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 	prods := map[string]bool{}
+	arity := map[string]int{}
 	for i := range n.Productions {
 		prods[n.Productions[i].Name] = true
+		arity[n.Productions[i].Name] = len(n.Productions[i].Args)
 	}
 	ast.Inspect(n, func(x ast.Node) bool {
 		if it, ok := x.(*ast.RandItem); ok && !prods[it.Name] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: it.Pos(),
 				Message: "production " + it.Name + " is not declared in this randsequence (LRM 18.17)"})
+		} else if ok && len(it.Args) > arity[it.Name] {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: it.Pos(),
+				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[it.Name]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + " (LRM 18.17.1)"})
 		}
 		return true
 	})
@@ -951,12 +976,28 @@ func (m *Model) hasOpenBase(cs *Scope) bool {
 // outside the class is C (LRM 18.5, 18.5.1).
 func (c *nameChecker) constraint(w *nameWalker, n *ast.Constraint) {
 	scope := w.scope
+	if n.Scope == "" && scope != nil && scope.Kind != ScopeClass && c.suppress == 0 {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
+			Message: "a constraint belongs in a class (LRM 18.5)"})
+	}
 	if n.Scope != "" {
 		csym := c.m.classOf(scope.Lookup(n.Scope).Symbol, 0)
 		if csym == nil || csym.Child == nil {
 			return
 		}
 		scope = csym.Child
+		if cl, ok := csym.Decl.(*ast.Class); ok && c.suppress == 0 {
+			declared := false
+			for _, d := range cl.Body {
+				if k, ok := d.(*ast.Constraint); ok && k.Name == n.Name && k.Prototype {
+					declared = true
+				}
+			}
+			if !declared && !c.m.hasOpenBase(csym.Child) {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
+					Message: "class " + n.Scope + " declares no constraint prototype " + n.Name + " (LRM 18.5.1)"})
+			}
+		}
 	}
 	if scope == nil {
 		return

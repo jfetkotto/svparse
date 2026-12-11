@@ -1057,6 +1057,9 @@ func (p *parser) parseRandCase(start int) ast.Stmt {
 		tok := p.peek()
 		switch {
 		case tok.Kind == token.KindKeyword && tok.Text == "endcase":
+			if len(n.Items) == 0 {
+				p.errorf(tok, "randcase needs at least one item (LRM 18.16)")
+			}
 			p.advance()
 			return finishStmt(p, start, n)
 		case tok.Kind == token.KindEOF:

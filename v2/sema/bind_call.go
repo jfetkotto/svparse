@@ -17,6 +17,9 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		// "randomize(v)" outside a class is the scope randomize function,
 		// whose "std::" may be left off (LRM 18.12).
 		if res.Symbol == nil && (classBuiltinMethods[f.Name] && b.scope.inClass() || f.Name == "randomize") {
+			if f.Name == "randomize" {
+				b.scopeRandomizeArgs(e)
+			}
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
@@ -31,6 +34,9 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		path, ok := scopedPath(f)
 		if !ok {
 			return bad(e)
+		}
+		if len(path) == 2 && path[0] == "std" && path[1] == "randomize" {
+			b.scopeRandomizeArgs(e)
 		}
 		res := b.scope.LookupQualified(path)
 		if res.Symbol == nil && b.unknowableScope(path) {
@@ -182,6 +188,9 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		args = b.bindArgsSelf(e.Args)
 	}
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: f.Member, Method: f.Member, Recv: recv, Args: args}
+	if _, isClass := rt.(*Class); !isClass && f.Member == "rand_mode" {
+		b.randModeRules(e, recv)
+	}
 	if cl, ok := rt.(*Class); ok {
 		if cs := b.scopeOfClass(cl); cs != nil {
 			sym, found := cs.syms[f.Member]
@@ -224,6 +233,10 @@ var (
 		"atoi": {0, 0}, "atohex": {0, 0}, "atooct": {0, 0}, "atobin": {0, 0}, "atoreal": {0, 0},
 		"itoa": {1, 1}, "hextoa": {1, 1}, "octtoa": {1, 1}, "bintoa": {1, 1}, "realtoa": {1, 1},
 	}
+	classArity = map[string][2]int{
+		"srandom": {1, 1}, "get_randstate": {0, 0}, "set_randstate": {1, 1},
+		"pre_randomize": {0, 0}, "post_randomize": {0, 0}, "constraint_mode": {0, 1},
+	}
 	enumArity = map[string][2]int{
 		"first": {0, 0}, "last": {0, 0}, "num": {0, 0}, "name": {0, 0}, "next": {0, 1}, "prev": {0, 1},
 	}
@@ -238,8 +251,11 @@ func (b *binder) checkBuiltinArity(e *ast.Call, recv Type, name string) {
 	case recv == String:
 		want, ok = stringArity[name]
 	default:
-		if _, isEnum := recv.(*Enum); isEnum {
+		switch recv.(type) {
+		case *Enum:
 			want, ok = enumArity[name]
+		case *Class:
+			want, ok = classArity[name]
 		}
 	}
 	if !ok {
@@ -265,6 +281,20 @@ func (b *binder) randomizeArgs(e *ast.Call, recv Type) []BoundExpr {
 	cs := b.scopeOfClass(cl)
 	if cs == nil {
 		return nil
+	}
+	if !cl.OpenBase {
+		// The arguments name properties of the object (LRM 18.11).
+		for _, a := range e.Args {
+			id, ok := a.(*ast.Ident)
+			if !ok {
+				continue
+			}
+			if _, found := cs.syms[id.Name]; !found && b.scope.Lookup(id.Name).Symbol != nil {
+				if _, found = b.m.inheritedMember(cs, id.Name, 0); !found {
+					b.errorf(diag.CodeInvalidExpression, id.Pos(), "%q is not a property of class %s, so randomize cannot make it random (LRM 18.11)", id.Name, cl.Name)
+				}
+			}
+		}
 	}
 	outer := b.scope
 	b.scope = cs
@@ -568,6 +598,37 @@ func (b *binder) systemArguments(name string, src []ast.Expr, args []BoundExpr) 
 			b.errorf(diag.CodeIncompatibleTypes, src[i].Pos(), "%s takes an integer file descriptor, not %s", name, a.Type())
 		case numeric && !IsNumeric(t):
 			b.errorf(diag.CodeIncompatibleTypes, src[i].Pos(), "%s takes a number, not %s", name, a.Type())
+		}
+	}
+}
+
+// randModeRules checks "obj.var.rand_mode(on)": it applies to a random
+// variable (LRM 18.8) and takes one argument.
+func (b *binder) randModeRules(e *ast.Call, recv BoundExpr) {
+	if len(e.Args) > 1 {
+		b.errorf(diag.CodeArgumentCount, e.Pos(), "rand_mode takes at most 1 argument, not %d (LRM 18.8)", len(e.Args))
+	}
+	var sym *Symbol
+	switch r := recv.(type) {
+	case *BMember:
+		sym = r.Sym
+	case *BName:
+		sym = r.Sym
+	}
+	if sym == nil {
+		return
+	}
+	if v, ok := sym.Decl.(*ast.Variable); ok && sym.Scope != nil && sym.Scope.Kind == ScopeClass && !v.IsRand && !v.IsRandC {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is not a random variable, so rand_mode does not apply (LRM 18.8)", v.Name)
+	}
+}
+
+// scopeRandomizeArgs checks the arguments of "std::randomize(v, w)": each is a
+// variable to give a random value (LRM 18.12).
+func (b *binder) scopeRandomizeArgs(e *ast.Call) {
+	for _, a := range e.Args {
+		if !isLvalueExpr(a) {
+			b.errorf(diag.CodeInvalidExpression, a.Pos(), "std::randomize takes variables, not an expression (LRM 18.12)")
 		}
 	}
 }
