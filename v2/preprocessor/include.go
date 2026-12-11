@@ -62,8 +62,10 @@ func (p *preprocessor) handleInclude(directiveTok Token, src *tokenSource) {
 	}
 	p.including[resolvedPath] = true
 
+	toks, file := p.lexInclude(resolvedPath, text)
 	p.stack = append(p.stack, &tokenSource{
-		toks:  p.lexInclude(resolvedPath, text),
+		toks:  toks,
+		file:  file,
 		onPop: func() { delete(p.including, resolvedPath) },
 	})
 }
