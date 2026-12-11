@@ -61,6 +61,7 @@ type write struct {
 	kind  string   // "continuous", "always_comb", "always_ff", "always_latch", "always", "initial", "final"
 	proc  ast.Node // the process or assignment; two writes from one proc are not a conflict
 	whole bool     // the whole variable, not a bit, part or element of it
+	path  []step   // which part, when not whole (see writePath)
 	at    ast.Position
 	scope *Scope // where the write is, for exclusiveBranches
 }
@@ -589,8 +590,35 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		if _, seen := c.writes[sym]; !seen {
 			c.order = append(c.order, sym)
 		}
-		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: lhs.Pos(), scope: s})
+		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: c.partPath(s, lhs, t), at: lhs.Pos(), scope: s})
 	}
+}
+
+// partPath is the path of the part of t.sym that lhs writes, or nil for a
+// write of the whole.
+func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
+	if t.whole {
+		return nil
+	}
+	leaf := lhs
+	if cc, ok := unparen(lhs).(*ast.Concat); ok {
+		leaf = nil
+		var find func(es []ast.Expr)
+		find = func(es []ast.Expr) {
+			for _, e := range es {
+				if inner, ok := unparen(e).(*ast.Concat); ok {
+					find(inner.Elems)
+				} else if id := rootIdent(e); id != nil && id.Name == t.sym.Name && leaf == nil {
+					leaf = e
+				}
+			}
+		}
+		find(cc.Elems)
+	}
+	if leaf == nil {
+		return nil
+	}
+	return c.writePath(s, leaf)
 }
 
 // ownsDrivers reports whether writes to the symbol are tracked for the driver
@@ -699,14 +727,14 @@ func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
 	}
 	for _, t := range ts {
 		if !t.hier {
-			c.recordWrite(t, proc, lhs.Pos(), s, false)
+			c.recordWrite(t, proc, lhs.Pos(), s, false, c.partPath(s, lhs, t))
 		}
 	}
 }
 
 // recordWrite records the write t by proc at position at, in scope s. shared
 // is set for a static function's own variable, which every call writes.
-func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scope, shared bool) {
+func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scope, shared bool, path []step) {
 	sym := t.sym
 	if !shared && (isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym)) {
 		return
@@ -717,7 +745,7 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scop
 	if _, seen := c.writes[sym]; !seen {
 		c.order = append(c.order, sym)
 	}
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: at, scope: s})
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, at: at, scope: s})
 }
 
 func exclusiveKind(kind string) bool {
@@ -867,8 +895,19 @@ func (m *Model) driverConflicts(ws []write) []conflict {
 		}
 		sort.SliceStable(idx, func(x, y int) bool { return before(ws[idx[x]].at, ws[idx[y]].at) })
 		var seen [driverClasses]firstTwo
+		var parts []write // the part writes so far, for partConflict
+		// A process's writes of the same extent are one driver (slang merges
+		// them too), so only the first of them is reported.
+		type extent struct {
+			proc ast.Node
+			key  string
+		}
+		driven := map[extent]bool{}
 		for _, i := range idx {
 			w := ws[i]
+			ext := extent{w.proc, extentKey(w)}
+			repeat := driven[ext]
+			driven[ext] = true
 			var best write
 			found := false
 			for _, class := range conflictsWith[driverClass(w)] {
@@ -876,13 +915,43 @@ func (m *Model) driverConflicts(ws []write) []conflict {
 					best, found = e, true
 				}
 			}
-			if found {
+			if !w.whole {
+				if e, ok := partConflict(parts, w); ok && (!found || before(e.at, best.at)) {
+					best, found = e, true
+				}
+			}
+			if found && !repeat {
 				out = append(out, conflict{late: w, early: best})
 			}
 			seen[driverClass(w)].add(w)
+			if !w.whole && len(w.path) > 0 && len(parts) < maxPartWrites {
+				parts = append(parts, w)
+			}
 		}
 	}
 	return out
+}
+
+// maxPartWrites bounds the part writes of a variable compared with each other.
+const maxPartWrites = 2048
+
+// partConflict is the earliest of the part writes before w that w conflicts
+// with: from another process, one of the two exclusive, and overlapping (LRM
+// 11.5.3).
+func partConflict(parts []write, w write) (write, bool) {
+	if len(w.path) == 0 {
+		return write{}, false
+	}
+	wExcl := driverClass(w) == driverExclPart
+	for _, e := range parts {
+		if e.proc == w.proc || !wExcl && driverClass(e) != driverExclPart {
+			continue
+		}
+		if overlap(e.path, w.path) {
+			return e, true
+		}
+	}
+	return write{}, false
 }
 
 func describeDriver(kind string) string {
