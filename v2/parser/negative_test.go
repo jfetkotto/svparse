@@ -364,3 +364,17 @@ func TestBadPrefixActualIsReported(t *testing.T) {
 		"module m; chk u(nexttime, b); endmodule",
 	)
 }
+
+// A based literal has a non-zero size, does not start its digits with an
+// underscore, and in decimal holds x, z or ? only alone (LRM 5.7.1).
+func TestBadBasedLiteralDigitsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; localparam a = 0'b1; endmodule",
+		"module m; localparam a = 00'd1; endmodule",
+		"module m; localparam a = 4'b_1010; endmodule",
+		"module m; localparam a = 'h_f; endmodule",
+		"module m; localparam a = 8'd1x; endmodule",
+		"module m; localparam a = 8'dx1; endmodule",
+		"module m; localparam a = 8'd1?; endmodule",
+	)
+}

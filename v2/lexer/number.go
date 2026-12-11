@@ -1,6 +1,10 @@
 package lexer
 
-import "github.com/jfetkotto/svparse/v2/token"
+import (
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/token"
+)
 
 // scanNumber handles every SV numeric literal form: plain/real decimal
 // numbers, based numbers ([size]'[s]base value), the unbased-unsized
@@ -124,7 +128,30 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 		// backtick exception). A sign belongs before the size (LRM 5.7.1).
 		l.errorf(startLine, startChar, "based literal %q has no digits", string(l.runes[start:l.i]))
 	}
+	l.checkBasedDigits(startLine, startChar, sizeText, base, digits)
 	l.emit(token.KindIntLiteral, string(l.runes[start:l.i]), startLine, startChar)
+}
+
+// checkBasedDigits reports what LRM 5.7.1 forbids in a based literal whose
+// digits run from index digits to the cursor: a size of zero, an underscore
+// as the first character of the digits, and in a decimal literal an x, z or ?
+// digit next to other digits (one alone stands for every bit).
+func (l *lexer) checkBasedDigits(line, char int, sizeText string, base rune, digits int) {
+	text := string(l.runes[digits:l.i])
+	if text == "" || strings.ContainsRune(text, '`') {
+		return
+	}
+	if sizeText != "" && strings.Trim(sizeText, "0_") == "" {
+		l.errorf(line, char, "the size of a literal must not be zero (LRM 5.7.1)")
+	}
+	if text[0] == '_' {
+		l.errorf(line, char, "an underscore cannot be the first character of a number (LRM 5.7.1)")
+	}
+	if base == 'd' || base == 'D' {
+		if rest := strings.ReplaceAll(text, "_", ""); len(rest) > 1 && strings.ContainsAny(rest, "xXzZ?") {
+			l.errorf(line, char, "a decimal literal's digits cannot include x, z or ? with other digits (LRM 5.7.1)")
+		}
+	}
 }
 
 // afterWhitespace returns the index of the first non-whitespace rune at or

@@ -39,10 +39,10 @@ tests/ch5/5.6.4-compiler-directive-define.sv	ok
 tests/ch5/5.6.4-undefined-macro.sv	ok	5.6.4-undefined-macro.sv:5:10: error[syntax-error]: expected an expression, found "NO_SUCH_MACRO"
 tests/ch5/5.7-numbers-in-expressions.sv	ok	
 tests/ch5/5.7.1-binary-digit-out-of-range.sv	ok	5.7.1-binary-digit-out-of-range.sv:5:24: error[syntax-error]: unexpected "20" in expression
-tests/ch5/5.7.1-decimal-x-with-digits.sv	false-accept	
+tests/ch5/5.7.1-decimal-x-with-digits.sv	ok	5.7.1-decimal-x-with-digits.sv:7:19: error[preprocessor-error]: a decimal literal's digits cannot include x, z or ? with other digits (LRM 5.7.1)
 tests/ch5/5.7.1-hex-digit-out-of-range.sv	ok	5.7.1-hex-digit-out-of-range.sv:5:23: error[syntax-error]: unexpected "G" in expression
 tests/ch5/5.7.1-integer-bases.sv	ok	
-tests/ch5/5.7.1-leading-underscore.sv	false-accept	
+tests/ch5/5.7.1-leading-underscore.sv	ok	5.7.1-leading-underscore.sv:6:19: error[preprocessor-error]: an underscore cannot be the first character of a number (LRM 5.7.1)
 tests/ch5/5.7.1-no-digits.sv	ok	5.7.1-no-digits.sv:5:19: error[preprocessor-error]: based literal "4'b" has no digits
 tests/ch5/5.7.1-octal-digit-out-of-range.sv	ok	5.7.1-octal-digit-out-of-range.sv:5:23: error[syntax-error]: unexpected "8" in expression
 tests/ch5/5.7.1-sign-before-size.sv	ok	
@@ -52,7 +52,7 @@ tests/ch5/5.7.1-truncate-and-extend.sv	ok
 tests/ch5/5.7.1-unbased-unsized.sv	ok	
 tests/ch5/5.7.1-unsized-and-signed.sv	ok	
 tests/ch5/5.7.1-x-z-digits.sv	ok	
-tests/ch5/5.7.1-zero-size.sv	false-accept	
+tests/ch5/5.7.1-zero-size.sv	ok	5.7.1-zero-size.sv:6:13: error[preprocessor-error]: the size of a literal must not be zero (LRM 5.7.1)
 tests/ch5/5.7.2-no-digit-after-point-exponent.sv	ok	5.7.2-no-digit-after-point-exponent.sv:5:12: error[undeclared-identifier]: integer has no member "E3"
 tests/ch5/5.7.2-no-digit-after-point.sv	ok	5.7.2-no-digit-after-point.sv:5:14: error[syntax-error]: expected a member name after '.', found end of input
 tests/ch5/5.7.2-no-digit-before-point-exponent.sv	ok	5.7.2-no-digit-before-point-exponent.sv:5:12: error[syntax-error]: expected an expression, found "."
@@ -63,7 +63,7 @@ tests/ch5/5.8-time-literal-bad-unit.sv	ok	5.8-time-literal-bad-unit.sv:6:13: err
 tests/ch5/5.8-time-literal-space-before-unit.sv	ok	5.8-time-literal-space-before-unit.sv:7:15: error[undeclared-identifier]: "ps" is not declared
 tests/ch5/5.8-time-literal-uppercase-unit.sv	ok	5.8-time-literal-uppercase-unit.sv:7:13: error[undeclared-identifier]: "NS" is not declared
 tests/ch5/5.8-time-literals.sv	ok	
-tests/ch5/5.9-string-continued-line.sv	false-reject	5.9-string-continued-line.sv:7:22: error[elaboration-task]: $error: continuation
+tests/ch5/5.9-string-continued-line.sv	ok	
 tests/ch5/5.9-string-literals.sv	ok	
 tests/ch5/5.9-string-no-nesting-of-quotes.sv	ok	5.9-string-no-nesting-of-quotes.sv:5:19: error[syntax-error]: unexpected "def" in expression
 tests/ch5/5.9-string-unterminated.sv	ok	5.9-string-unterminated.sv:6:14: error[preprocessor-error]: unterminated string literal
