@@ -17,6 +17,16 @@ func mustReport(t *testing.T, srcs ...string) {
 	}
 }
 
+// mustAccept fails for each source the parser reports a diagnostic for.
+func mustAccept(t *testing.T, srcs ...string) {
+	t.Helper()
+	for _, src := range srcs {
+		if _, n := parseSource("n.sv", src); n != 0 {
+			t.Errorf("rejected: %s", src)
+		}
+	}
+}
+
 // A captured expression that does not parse is an error like any other.
 func TestBadDeclarationExpressionsAreReported(t *testing.T) {
 	mustReport(t,
@@ -384,5 +394,21 @@ func TestBadBasedLiteralDigitsAreReported(t *testing.T) {
 func TestBodyPortDeclarationNeedsAHeaderEntry(t *testing.T) {
 	mustReport(t,
 		"module m (a); input a; output b; endmodule",
+	)
+}
+
+// Class header and member rules of LRM 8.13, 8.18 and 8.26.
+func TestClassDeclarationRules(t *testing.T) {
+	mustReport(t,
+		"class A; endclass class B; endclass class C extends A, B; endclass",
+		"class A; local protected int x; endclass",
+		"class A; virtual static function void f(); endfunction endclass",
+		"interface class I; virtual function void f(); endfunction endclass",
+		"interface class I; function void f(); endfunction endclass",
+	)
+	mustAccept(t,
+		"interface class I; pure virtual function void f(); endclass",
+		"interface class A; endclass interface class B; endclass interface class C extends A, B; endclass",
+		"class A; local int x; protected int y; endclass",
 	)
 }

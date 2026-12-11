@@ -38,6 +38,7 @@ type Variable struct {
 	IsRand      bool
 	IsRandC     bool
 	IsStatic    bool
+	Const       bool // a class property declared "const" (LRM 8.20)
 	// Automatic is set for a variable declared "automatic" (LRM 6.21), as a
 	// block-local one may be; IsStatic for one declared "static".
 	Automatic bool

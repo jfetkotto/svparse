@@ -68,6 +68,8 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 	if !abstract && cs != nil {
 		c.unimplemented(cs, cl)
 	}
+	c.extendsRules(cs, cl)
+	c.interfaceTargets(cs, cl)
 	c.randcRules(cl)
 	c.interfaceRules(cs, cl)
 	c.implementsAll(cs, cl)
@@ -209,11 +211,34 @@ func (c *checker) unimplemented(cs *Scope, cl *ast.Class) {
 // virtual (abstract) class or an interface class (LRM 8.21, 8.26.5).
 func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 	n, ok := unparen(e).(*ast.New)
-	if !ok || n.Scope != nil || n.Copy != nil || s == nil {
+	if !ok || s == nil {
+		return
+	}
+	if n.Copy != nil {
+		// "new x" copies a handle of a class the target can hold (LRM 8.12).
+		if x, _ := c.m.Query(s, n.Copy); x != nil {
+			if _, isClass := Resolve(x.Type()).(*Class); isClass && Assignment(t, x.Type()) == Incompatible {
+				c.errorf(diag.CodeClassRule, n.Pos(), "cannot copy a %s into a %s (LRM 8.12)", x.Type(), t)
+			}
+		}
+		return
+	}
+	if n.Scope != nil {
+		// "B::new" builds a B, which the target must be able to hold (LRM 8.8).
+		if id, ok := n.Scope.(*ast.Ident); ok {
+			ct, _ := c.m.ResolveType(s, &ast.Type{Position: id.Pos(), Name: id.Name})
+			if _, isClass := Resolve(ct).(*Class); isClass && Assignment(t, ct) == Incompatible {
+				c.errorf(diag.CodeClassRule, n.Pos(), "%s::new makes a %s, which cannot be assigned to a %s (LRM 8.8)", id.Name, ct, t)
+			}
+		}
 		return
 	}
 	cls, ok := Resolve(t).(*Class)
 	if !ok {
+		switch Resolve(t).(type) {
+		case *Integral, *Enum, *Struct, *Real:
+			c.errorf(diag.CodeClassRule, n.Pos(), "\"new\" makes an object of a class, but the target is a %s (LRM 8.4)", t)
+		}
 		return
 	}
 	sym := s.Lookup(cls.Name).Symbol
@@ -226,7 +251,30 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 			c.errorf(diag.CodeClassRule, n.Pos(), "interface class %q cannot be constructed (LRM 8.26.5)", cls.Name)
 		case decl.Virtual:
 			c.errorf(diag.CodeClassRule, n.Pos(), "virtual class %q is abstract and cannot be constructed (LRM 8.21)", cls.Name)
+		default:
+			c.constructorArgs(decl, n)
 		}
+	}
+}
+
+// constructorArgs reports "new" given fewer arguments than the constructor
+// of its class takes without a default (LRM 8.7).
+func (c *checker) constructorArgs(decl *ast.Class, n *ast.New) {
+	for _, d := range decl.Body {
+		f, ok := d.(*ast.Function)
+		if !ok || f.Name != "new" || f.Scope != "" || f.DefaultArgs {
+			continue
+		}
+		need := 0
+		for _, a := range inheritedArgs(f.Args) {
+			if a.DefaultExpr == nil && a.Default == nil {
+				need++
+			}
+		}
+		if len(n.Args) < need {
+			c.errorf(diag.CodeArgumentCount, n.Pos(), "the constructor of class %q needs %d argument(s), not %d (LRM 8.7)", decl.Name, need, len(n.Args))
+		}
+		return
 	}
 }
 
@@ -288,6 +336,12 @@ func (c *checker) overrides(cs *Scope, cl *ast.Class, name, scope string, ret as
 			return
 		case dir(args[i].Direction) != dir(bargs[i].Direction):
 			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q has a different direction from the method it overrides (LRM 8.20)", args[i].Name, name)
+			return
+		}
+	}
+	for i := range args {
+		if builtinReturn(args[i].Type) && builtinReturn(bargs[i].Type) && typeText(args[i].Type) != typeText(bargs[i].Type) {
+			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q is %s, not %s as in the method it overrides (LRM 8.20)", args[i].Name, name, typeText(args[i].Type), typeText(bargs[i].Type))
 			return
 		}
 	}
