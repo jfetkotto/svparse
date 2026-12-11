@@ -921,6 +921,17 @@ requiring identical `svparse elab` output and diagnostics.
         map) for each name; it now skips what comes later in place
         (`Scope.lookupIn`). `CheckNames` 78 ms to 75.5 ms and 62 MB to 60 MB
         per run on cva6; output identical.
+      - Tried and dropped: making an `Env`'s parameter maps when first
+        written (14,000 fewer allocations per run, no measurable time).
+      - Where it stands: cva6 `check` 112 ms to 105 ms over these changes,
+        `CheckNames` 86 ms to 76 ms on one thread; blackparrot and uvm
+        unchanged (elaboration and preprocessing set theirs). The flat
+        profile has no hot spot left (the collector's marking first, then
+        `bitsAt` at 2%); what remains is the allocation of bound trees that
+        `CheckNames` only reads for diagnostics. The next step is a design
+        change: a binding mode that checks names without building the tree,
+        or `CheckNames` over files in parallel again (dropped before because
+        it slowed uvm's elaboration through the build lock).
 
 ## Diagnostics against slang
 
