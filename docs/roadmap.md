@@ -623,12 +623,16 @@ requiring identical `svparse elab` output and diagnostics.
       - [x] The specialization key is appended with `strconv`, not formatted
         with `fmt` per value (same text): blackparrot `check` 0.56 s to
         0.52 s, 1,582 MB to 1,543 MB.
+      - [x] `perf/genvar-chain`: genvar values moved from `Env.Vars` (now a
+        constant function's locals only) to `Env.Genvars`, a chain each loop
+        iteration extends by one link and nested blocks share, where every
+        block used to copy its parent's map (a map of `Const` costs about
+        1.5 KB even with one entry). blackparrot `check` 0.44 s to 0.41 s,
+        1605 MB to 1541 MB allocated, peak 663 MB to 626 MB; output
+        identical on 13 designs. sigils does not read either field.
       - Left: the Node and Env structs of each copy (blackparrot: 62 MB of
-        Node, 30 MB of Env), and the loop blocks' `Vars` maps, each a full
-        copy of the parent's plus its own values (about 62 MB); a layered
-        `Vars` would change `sema.Env`, which sigils reads. On cva6 type
-        resolution is 88 MB of 475 MB allocated before the parallel check,
-        most of it during the build.
+        Node, 30 MB of Env). On cva6 type resolution is 88 MB of 475 MB
+        allocated before the parallel check, most of it during the build.
       - Tried and dropped: sharing a loop block's map with the block it is
         copied from when their parents' values match. It broke the sharing and
         incremental equivalence tests and almost never applied.

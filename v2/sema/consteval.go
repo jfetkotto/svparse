@@ -124,9 +124,12 @@ type Env struct {
 	// Params overrides the value of a parameter, as an instantiation's
 	// "#(.W(8))" does. The value is converted to the parameter's type.
 	Params map[*Symbol]Const
-	// Vars gives values to variables, such as an enclosing generate loop's
-	// genvar.
+	// Vars gives values to variables: a constant function's locals, or the
+	// iterators of a method's "with" clause.
 	Vars map[*Symbol]Const
+	// Genvars gives the genvars of the enclosing generate loops their values
+	// for this iteration. Elaboration sets it.
+	Genvars *Genvars
 	// Types gives type parameters their types, as "#(.T(logic [7:0]))" does,
 	// and an overridden value parameter declared with no type or range the
 	// type of its override, which it takes on (LRM 6.20.2). Type resolution
@@ -191,7 +194,7 @@ type Env struct {
 // class statics. A parameter evaluated in such an environment has the value
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
-	return len(env.Params) == 0 && len(env.Vars) == 0 && len(env.Types) == 0 &&
+	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
 		env.Instance == nil && env.Interface == nil && env.Hierarchy == nil &&
 		env.Missing == nil && len(env.statics) == 0
 }
@@ -522,6 +525,9 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 			return b.propertyValue(n.src, n.Sym)
 		}
 		if c, ok := env.Vars[n.Sym]; ok {
+			return c, true
+		}
+		if c, ok := env.Genvars.Lookup(n.Sym); ok {
 			return c, true
 		}
 	}

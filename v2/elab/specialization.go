@@ -50,12 +50,12 @@ func (n *Node) computeKey() string {
 		key uintptr
 		h   uint64
 	}
-	vals := make([]entry, 0, len(n.Env.Params)+len(n.Env.Vars)+len(n.Env.Types))
+	vals := make([]entry, 0, len(n.Env.Params)+n.Env.Genvars.Len()+len(n.Env.Types))
 	for sym, v := range n.Env.Params {
 		vals = append(vals, entry{'p', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
 	own := definitionOf(n.Scope)
-	for sym, v := range n.Env.Vars {
+	for sym, v := range n.Env.Genvars.All() {
 		// An instance carries the genvars of the loops around it, which its
 		// own definition cannot name. Keying on them would make every copy
 		// of a module in a loop look different.

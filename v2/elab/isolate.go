@@ -24,7 +24,7 @@ func (iso *isolation) env(r *sema.Env) *sema.Env {
 	if s, ok := iso.made[r]; ok {
 		return s
 	}
-	s := iso.e.newEnv(r.Params, r.Vars, r.Types)
+	s := iso.e.newEnv(r.Params, r.Genvars, r.Types)
 	iso.made[r] = s
 	s.Instance = iso.env(r.Instance)
 	iso.leads(s, r)
@@ -48,7 +48,7 @@ func (iso *isolation) leads(s, r *sema.Env) {
 // nodeEnv is elaborator.nodeEnv with copies: a scratch environment for checking
 // n, with n's values, whose instance's environment is a copy.
 func (iso *isolation) nodeEnv(n *Node) *sema.Env {
-	env := iso.e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
+	env := iso.e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
 	env.Instance = iso.env(instanceEnv(n.Env))
 	iso.leads(env, n.Env)
 	return env

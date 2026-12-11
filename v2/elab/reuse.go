@@ -209,18 +209,18 @@ func (e *elaborator) startReuse(binds bool) {
 // it, which a name in another definition cannot refer to, so only the loops of
 // definitions in the frame count: an edit to a module gives its loops new
 // symbols, and the instances it makes would otherwise never be taken over.
-func sameVars(a, b map[*sema.Symbol]sema.Const, f *frame) bool {
+func sameVars(a, b *sema.Genvars, f *frame) bool {
 	f.flatten()
-	for k, v := range a {
+	for k, v := range a.All() {
 		if !f.defs[definitionOf(k.Scope)] {
 			continue
 		}
-		if w, ok := b[k]; !ok || !v.Identical(w) {
+		if w, ok := b.Lookup(k); !ok || !v.Identical(w) {
 			return false
 		}
 	}
-	for k := range b {
-		if _, ok := a[k]; !ok && f.defs[definitionOf(k.Scope)] {
+	for k := range b.All() {
+		if _, ok := a.Lookup(k); !ok && f.defs[definitionOf(k.Scope)] {
 			return false
 		}
 	}
@@ -280,7 +280,7 @@ func (e *elaborator) tryTakeOver(n *Node, in *paramInputs, forwarded []defparam)
 	if ri == nil || old.Kind != KindInstance || old.Def != n.Def || old.sig != n.sig || old.Env == nil || n.Env == nil || isInterfaceInstance(old) {
 		return false
 	}
-	if !sameInputs(ri.inputs, inputsOf(in)) || !sameVars(old.Env.Vars, n.Env.Vars, ri.frame) {
+	if !sameInputs(ri.inputs, inputsOf(in)) || !sameVars(old.Env.Genvars, n.Env.Genvars, ri.frame) {
 		return false
 	}
 	var uses *ifaceUses

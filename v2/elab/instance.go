@@ -357,7 +357,7 @@ func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
 	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
-		n.Env.Vars = inheritedVars(n.Parent.Env, n.Def)
+		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
 	e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
 	n.sig = signature(n)
@@ -369,19 +369,27 @@ func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 // instance's body cannot name them (LRM 27.4), its specialization key already
 // ignores them, and copying every enclosing loop's genvar into every instance
 // and block below was most of what cloning a body allocated.
-func inheritedVars(env *sema.Env, def *sema.Definition) map[*sema.Symbol]sema.Const {
-	if env == nil || len(env.Vars) == 0 || def == nil {
+//
+// When every genvar around is def's own, the chain is shared as it is.
+func inheritedVars(env *sema.Env, def *sema.Definition) *sema.Genvars {
+	if env == nil || env.Genvars == nil || def == nil {
 		return nil
 	}
-	var out map[*sema.Symbol]sema.Const
-	for k, v := range env.Vars {
+	all := true
+	for k := range env.Genvars.All() {
 		if definitionOf(k.Scope) != def {
-			continue
+			all = false
+			break
 		}
-		if out == nil {
-			out = map[*sema.Symbol]sema.Const{}
+	}
+	if all {
+		return env.Genvars
+	}
+	var out *sema.Genvars
+	for k, v := range env.Genvars.All() {
+		if definitionOf(k.Scope) == def {
+			out = out.With(k, v)
 		}
-		out[k] = v
 	}
 	return out
 }
