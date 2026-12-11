@@ -873,6 +873,15 @@ requiring identical `svparse elab` output and diagnostics.
         workers were not on the critical path. The elab race test reports
         19 races when the workers bind with the nodes' own environments.
 
+- [x] `perf/width-skip-calls`: the width rules counted a right side of
+      constants as its value, so taxi's `wire [N-1:0] mask = lfsr_mask()`
+      ran the LFSR's constant function in each of 13 specializations (424 ms
+      of `width-extension`'s 454 ms). Such a side is only ever reported as
+      cut, and a call's value has no more bits than its type, so a call no
+      wider than its target is not run. taxi `lint` 0.66 s to 0.24 s; output
+      identical on 13 designs; testdata covers a call whose value is cut, one
+      whose value fits a narrower target, and one no wider than its target.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults
