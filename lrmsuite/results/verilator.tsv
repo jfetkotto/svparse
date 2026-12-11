@@ -222,6 +222,117 @@ tests/ch13/13.8-parameterized-subroutines.sv	ok	- V e r i l a t i o n   R e p o 
 tests/ch13/13.x-hierarchical-call-of-task.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch13/13.x-nested-subroutine-declaration.sv	ok	%Error: 13.x-nested-subroutine-declaration.sv:6:5: syntax error, unexpected function, expecting case or casex or casez or if
 tests/ch13/13.x-static-arg-and-local-variable-init.sv	ok	%Warning-IMPLICITSTATIC: 13.x-static-arg-and-local-variable-init.sv:6:16: Function/task's lifetime implicitly set to static; variables made static (IEEE 1800-20
+tests/ch14/14.10-clocking-event.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.11-cycle-delay-without-default-clocking.sv	ok	%Error: 14.11-cycle-delay-without-default-clocking.sv:6:11: Usage of cycle delays requires default clocking (IEEE 1800-2023 14.11)
+tests/ch14/14.11-cycle-delay.sv	false-reject	%Error: Internal Error: 14.11-cycle-delay.sv:10:5: ../V3AssertPre.cpp:453: Non-constant cycle delay in assertion: should have been caught by V3AssertNfa
+tests/ch14/14.12-default-clocking-reference.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.12-default-clocking-unknown.sv	ok	%Error: 14.12-default-clocking-unknown.sv:5:11: Can't find definition of clocking: 'nosuch'
+tests/ch14/14.12-default-clocking.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.12-default-disable.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.12-two-default-clockings.sv	ok	%Error: 14.12-two-default-clockings.sv:6:20: Only one default clocking block allowed per module (IEEE 1800-2023 14.12)
+tests/ch14/14.12-two-default-disable.sv	ok	%Error: 14.12-two-default-disable.sv:6:3: Only one 'default disable iff' allowed per module (IEEE 1800-2023 16.15)
+tests/ch14/14.14-global-clocking.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.14-two-global-clockings.sv	ok	%Error: 14.14-two-global-clockings.sv:6:19: Duplicate declaration of CLOCKING 'g1': '$global_clock'
+tests/ch14/14.16-blocking-drive-of-clockvar.sv	ok	%Error: 14.16-blocking-drive-of-clockvar.sv:8:14: Only non-blocking assignments can write to clockvars (IEEE 1800-2023 14.16)
+tests/ch14/14.16-drive-in-continuous-assignment.sv	ok	%Error: 14.16-drive-in-continuous-assignment.sv:7:13: Only non-blocking assignments can write to clockvars (IEEE 1800-2023 14.16)
+tests/ch14/14.16-drive-input-clockvar.sv	ok	%Error: 14.16-drive-input-clockvar.sv:7:14: Cannot write to input clockvar (IEEE 1800-2023 14.3)
+tests/ch14/14.16-synchronous-drive.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.3-clocking-block.sv	false-reject	%Error-UNSUPPORTED: 14.3-clocking-block.sv:11:12: Unsupported: clocking event edge override
+tests/ch14/14.3-clocking-duplicate-signal.sv	ok	%Error: 14.3-clocking-duplicate-signal.sv:6:40: Multiple clockvars with the same name not allowed
+tests/ch14/14.3-clocking-end-label-mismatch.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.3-clocking-unknown-signal.sv	ok	%Error: 14.3-clocking-unknown-signal.sv:5:37: Corresponding variable 'nosuch' does not exist
+tests/ch14/14.3-clocking-without-event.sv	ok	%Error: 14.3-clocking-without-event.sv:6:14: syntax error, unexpected ';', expecting '@'
+tests/ch14/14.4-negative-skew.sv	ok	%Error: 14.4-negative-skew.sv:6:39: Skew cannot be negative
+tests/ch14/14.4-skew-edge-on-input-and-output.sv	false-reject	%Error-UNSUPPORTED: 14.4-skew-edge-on-input-and-output.sv:6:11: Unsupported: clocking event edge override
+tests/ch14/14.4-skew-forms.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.5-clocking-expression-unreadable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.5-hierarchical-expression.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.6-signal-in-multiple-clocking-blocks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch14/14.7-clocking-block-scope.sv	ok	%Warning-WIDTHEXPAND: 14.7-clocking-block-scope.sv:8:7: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'a' generates 1 bits.
+tests/ch14/14.7-clocking-signal-unknown.sv	ok	%Error: 14.7-clocking-signal-unknown.sv:8:18: Can't find definition of variable/method: 'nosuch'
+tests/ch14/14.9-interface-clocking-block.sv	false-reject	%Error: 14.9-interface-clocking-block.sv:13:36: Found definition of 'i.cb.cb' as a MODPORTCLOCKINGREF but expected a variable/method
+tests/ch14/14.9-modport-unknown-clocking.sv	ok	%Error: No top level module found
+tests/ch15/15.3-semaphore-bad-method.sv	ok	%Error: 15.3-semaphore-bad-method.sv:6:13: Class method 'lock' not found in class 'semaphore'
+tests/ch15/15.3-semaphore-get-in-function.sv	ok	%Error-FUNCTIMECTL: 15.3-semaphore-get-in-function.sv:7:24: Functions cannot invoke tasks (IEEE 1800-2023 13.4)
+tests/ch15/15.3-semaphore.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch15/15.4-mailbox-bad-method.sv	ok	%Error: 15.4-mailbox-bad-method.sv:5:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
+tests/ch15/15.4-mailbox-negative-bound.sv	false-reject	%Error: 15.4-mailbox-negative-bound.sv:5:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
+tests/ch15/15.4-mailbox-put-without-argument.sv	ok	%Error: 15.4-mailbox-put-without-argument.sv:5:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
+tests/ch15/15.4-mailbox.sv	false-reject	%Error: 15.4-mailbox.sv:4:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
+tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch15/15.4-typed-mailbox-wrong-type.sv	ok	%Error: 15.4-typed-mailbox-wrong-type.sv:7:18: Ref argument requires matching types; port 'message' requires 'int' but connection is 'string'.
+tests/ch15/15.5-assign-to-triggered.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch15/15.5-event-initialization.sv	false-reject	%Error-UNSUPPORTED: 15.5-event-initialization.sv:4:13: Assignment to event in statically scheduled context.
+tests/ch15/15.5-events.sv	ok	%Warning-WIDTHEXPAND: 15.5-events.sv:15:7: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's CMETHODHARD 'isTriggered' generates 1 bits.
+tests/ch15/15.5-trigger-a-non-event.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch15/15.5-wait-triggered-of-non-event.sv	ok	%Error-UNSUPPORTED: 15.5-wait-triggered-of-non-event.sv:6:19: Unsupported: Member call on object 'VARREF 'x'' which is a 'BASICDTYPE 'int''
+tests/ch15/15.5.4-wait-order-non-event.sv	ok	%Error-UNSUPPORTED: 15.5.4-wait-order-non-event.sv:6:27: Unsupported: wait_order
+tests/ch15/15.5.4-wait-order-single-event.sv	false-reject	%Error-UNSUPPORTED: 15.5.4-wait-order-single-event.sv:5:24: Unsupported: wait_order
+tests/ch15/15.5.4-wait-order.sv	false-reject	%Error-UNSUPPORTED: 15.5.4-wait-order.sv:6:24: Unsupported: wait_order
+tests/ch15/15.5.5-event-arithmetic.sv	false-accept	%Warning-WIDTHEXPAND: 15.5.5-event-arithmetic.sv:7:17: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'a' generates 1 bits.
+tests/ch15/15.5.5-event-assigned-from-int.sv	ok	%Error-UNSUPPORTED: 15.5.5-event-assigned-from-int.sv:6:13: Assignment to and from event in statically scheduled context.
+tests/ch15/15.5.5-event-less-than.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch15/15.5.5-event-operations.sv	false-reject	%Error-UNSUPPORTED: 15.5.5-event-operations.sv:7:7: Assignment to and from event in statically scheduled context.
+tests/ch16/16.10-local-variable-use-before-assign.sv	false-reject	%Error: Internal Error: 16.10-local-variable-use-before-assign.sv:6:21: ../V3Width.cpp:7394: Invalid statement under AstSequence
+tests/ch16/16.10-local-variables.sv	false-reject	%Error: Internal Error: 16.10-local-variables.sv:5:17: ../V3Width.cpp:7394: Invalid statement under AstSequence
+tests/ch16/16.11-subroutine-on-match.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.12-property-declarations.sv	false-reject	%Error-UNSUPPORTED: 16.12-property-declarations.sv:7:15: Unsupported: property argument data type
+tests/ch16/16.12-property-end-label-mismatch.sv	ok	%Error-ENDLABEL: 16.12-property-end-label-mismatch.sv:5:32: End label 'q' does not match begin label 'p'
+tests/ch16/16.12-property-recursive-without-clock-advance.sv	ok	%Error-UNSUPPORTED: 16.12-property-recursive-without-clock-advance.sv:6:12: Unsupported: Recursive property call: 'p'
+tests/ch16/16.12-property-wrong-argument-count.sv	ok	%Error: 16.12-property-wrong-argument-count.sv:6:20: Missing argument on non-defaulted argument 'y' in function call to PROPERTY 'p'
+tests/ch16/16.12.10-always-unbounded-range-weak.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.12.10-eventually-without-range.sv	ok	%Error: 16.12.10-eventually-without-range.sv:6:26: syntax error, unexpected IDENTIFIER, expecting '['
+tests/ch16/16.12.10-s-always-unbounded.sv	ok	%Error: 16.12.10-s-always-unbounded.sv:6:27: s_always range must be bounded (IEEE 1800-2023 16.12.11)
+tests/ch16/16.12.10-temporal-properties.sv	false-reject	%Error-UNSUPPORTED: 16.12.10-temporal-properties.sv:4:16: Unsupported: nexttime (in property expression)
+tests/ch16/16.12.14-abort-properties.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.12.16-property-case.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.12.17-recursive-property.sv	false-reject	%Error-UNSUPPORTED: 16.12.17-recursive-property.sv:6:33: Unsupported: nexttime (in property expression)
+tests/ch16/16.12.18-property-argument-kind.sv	ok	%Error: 16.12.18-property-argument-kind.sv:7:24: syntax error, unexpected ##, expecting ')'
+tests/ch16/16.12.18-typed-property-arguments.sv	false-reject	%Error-UNSUPPORTED: 16.12.18-typed-property-arguments.sv:5:15: Unsupported: property port 'local'
+tests/ch16/16.12.2-property-operators.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.13-multiclock-with-overlapping-implication.sv	ok	%Error: 16.13-multiclock-with-overlapping-implication.sv:6:37: syntax error, unexpected '@', expecting IDENTIFIER-for-type
+tests/ch16/16.13-multiclock.sv	false-reject	%Error: 16.13-multiclock.sv:4:37: syntax error, unexpected '@', expecting IDENTIFIER-for-type
+tests/ch16/16.13-sequence-ended-method.sv	false-reject	%Error: 16.13-sequence-ended-method.sv:5:17: Can't find definition of variable/method: 'triggered'
+tests/ch16/16.13-sequence-method-unknown.sv	ok	%Error: 16.13-sequence-method-unknown.sv:6:17: Can't find definition of variable/method: 'nosuch'
+tests/ch16/16.14.6-procedural-concurrent-assertion.sv	false-reject	%Error: 16.14.6-procedural-concurrent-assertion.sv:7:23: Usage of cycle delays requires default clocking (IEEE 1800-2023 14.11)
+tests/ch16/16.14.7-inferred-clocking-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.14.7-no-clock-available.sv	ok	%Error: 16.14.7-no-clock-available.sv:7:3: Concurrent assertion has no clock (IEEE 1800-2023 16.16)
+tests/ch16/16.15-disable-iff-in-sequence.sv	ok	%Error: 16.15-disable-iff-in-sequence.sv:5:15: syntax error, unexpected disable, expecting IDENTIFIER-for-type
+tests/ch16/16.15-disable-iff-nested.sv	ok	%Error: 16.15-disable-iff-nested.sv:7:20: disable iff expression before property call and in its body is not legal
+tests/ch16/16.15-disable-iff.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.17-expect-in-function.sv	ok	%Error-UNSUPPORTED: 16.17-expect-in-function.sv:6:22: Unsupported: expect
+tests/ch16/16.17-expect-outside-procedure.sv	ok	%Error: 16.17-expect-outside-procedure.sv:5:3: syntax error, unexpected expect
+tests/ch16/16.17-expect.sv	false-reject	%Error-UNSUPPORTED: 16.17-expect.sv:6:5: Unsupported: expect
+tests/ch16/16.18-clocking-block-and-assertions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.3-assert-without-condition.sv	ok	%Error: 16.3-assert-without-condition.sv:5:19: syntax error, unexpected ')', expecting IDENTIFIER-for-type
+tests/ch16/16.3-cover-with-else.sv	ok	%Error: 16.3-cover-with-else.sv:6:38: syntax error, unexpected else
+tests/ch16/16.3-immediate-assert-on-sequence.sv	ok	%Error: 16.3-immediate-assert-on-sequence.sv:7:21: syntax error, unexpected ##
+tests/ch16/16.3-immediate-assertions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.4-deferred-assert-bad-delay.sv	ok	%Error: 16.4-deferred-assert-bad-delay.sv:6:19: Deferred assertions must use '#0' (IEEE 1800-2023 16.4)
+tests/ch16/16.4-deferred-assertions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.4.3-deferred-assertion-outside-procedure.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.5-assert-property-without-property.sv	ok	%Error: 16.5-assert-property-without-property.sv:5:20: syntax error, unexpected ')', expecting IDENTIFIER-for-type
+tests/ch16/16.5-concurrent-assertions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.5-cover-with-else.sv	ok	%Error: 16.5-cover-with-else.sv:5:52: syntax error, unexpected else
+tests/ch16/16.5-restrict-with-action-block.sv	ok	%Error: 16.5-restrict-with-action-block.sv:6:40: syntax error, unexpected $display, expecting ';'
+tests/ch16/16.7-delay-not-constant.sv	ok	%Error: 16.7-delay-not-constant.sv:6:17: Delay value is not a non-negative elaboration-time constant (IEEE 1800-2023 16.7)
+tests/ch16/16.7-delay-range-reversed.sv	ok	%Error: 16.7-delay-range-reversed.sv:5:17: Range delay maximum must be >= minimum (IEEE 1800-2023 16.7)
+tests/ch16/16.7-delay-without-operand.sv	ok	%Error: 16.7-delay-without-operand.sv:5:20: syntax error, unexpected ';', expecting IDENTIFIER-for-type
+tests/ch16/16.7-repetition-count-not-constant.sv	ok	%Error: 16.7-repetition-count-not-constant.sv:6:18: Expecting expression to be constant, but variable isn't const: 'n'
+tests/ch16/16.7-repetition-reversed-range.sv	ok	%Error: 16.7-repetition-reversed-range.sv:5:16: Consecutive repetition max count must be >= min count (IEEE 1800-2023 16.9.2)
+tests/ch16/16.7-sequence-operators.sv	false-reject	%Error: 16.7-sequence-operators.sv:26:20: Can't find definition of variable/method: 'triggered'
+tests/ch16/16.8-sequence-declarations.sv	false-reject	%Error-UNSUPPORTED: 16.8-sequence-declarations.sv:6:26: Unsupported: property variable default value
+tests/ch16/16.8-sequence-end-label-mismatch.sv	ok	%Error-ENDLABEL: 16.8-sequence-end-label-mismatch.sv:5:32: End label 't' does not match begin label 's'
+tests/ch16/16.8-sequence-recursive.sv	ok	%Error: Verilator internal fault, sorry. Suggest trying --debug --gdbbt
+tests/ch16/16.8-sequence-unknown-name.sv	ok	%Error: 16.8-sequence-unknown-name.sv:5:21: Can't find definition of variable: 'nosuch'
+tests/ch16/16.8-sequence-wrong-argument-count.sv	ok	%Error: 16.8-sequence-wrong-argument-count.sv:6:16: Missing argument on non-defaulted argument 'y' in function call to SEQUENCE 's1'
+tests/ch16/16.9.3-global-clocking-future-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.9.3-past-count-not-constant.sv	ok	%Error: 16.9.3-past-count-not-constant.sv:6:44: Expecting expression to be constant, but variable isn't const: 'n'
+tests/ch16/16.9.3-past-negative-count.sv	ok	%Error: 16.9.3-past-negative-count.sv:5:44: $past tick value must be >= 1 (IEEE 1800-2023 16.9.3)
+tests/ch16/16.9.3-rose-without-argument.sv	ok	%Error: 16.9.3-rose-without-argument.sv:5:41: syntax error, unexpected ')', expecting IDENTIFIER-for-type
+tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.9.3-sampled-value-functions.sv	false-reject	%Error-UNSUPPORTED: 16.9.3-sampled-value-functions.sv:9:35: Unsupported: $past expr2 and/or clock arguments
+tests/ch16/16.x-assertion-binding.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member

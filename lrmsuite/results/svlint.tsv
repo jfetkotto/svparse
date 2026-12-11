@@ -222,6 +222,117 @@ tests/ch13/13.8-parameterized-subroutines.sv	ok
 tests/ch13/13.x-hierarchical-call-of-task.sv	ok	
 tests/ch13/13.x-nested-subroutine-declaration.sv	ok	[91mError[97m: parse error
 tests/ch13/13.x-static-arg-and-local-variable-init.sv	ok	
+tests/ch14/14.10-clocking-event.sv	ok	
+tests/ch14/14.11-cycle-delay-without-default-clocking.sv	false-accept	
+tests/ch14/14.11-cycle-delay.sv	ok	
+tests/ch14/14.12-default-clocking-reference.sv	ok	
+tests/ch14/14.12-default-clocking-unknown.sv	false-accept	
+tests/ch14/14.12-default-clocking.sv	ok	
+tests/ch14/14.12-default-disable.sv	ok	
+tests/ch14/14.12-two-default-clockings.sv	false-accept	
+tests/ch14/14.12-two-default-disable.sv	false-accept	
+tests/ch14/14.14-global-clocking.sv	ok	
+tests/ch14/14.14-two-global-clockings.sv	false-accept	
+tests/ch14/14.16-blocking-drive-of-clockvar.sv	false-accept	
+tests/ch14/14.16-drive-in-continuous-assignment.sv	false-accept	
+tests/ch14/14.16-drive-input-clockvar.sv	false-accept	
+tests/ch14/14.16-synchronous-drive.sv	ok	
+tests/ch14/14.3-clocking-block.sv	ok	
+tests/ch14/14.3-clocking-duplicate-signal.sv	false-accept	
+tests/ch14/14.3-clocking-end-label-mismatch.sv	false-accept	
+tests/ch14/14.3-clocking-unknown-signal.sv	false-accept	
+tests/ch14/14.3-clocking-without-event.sv	ok	[91mError[97m: parse error
+tests/ch14/14.4-negative-skew.sv	false-accept	
+tests/ch14/14.4-skew-edge-on-input-and-output.sv	ok	
+tests/ch14/14.4-skew-forms.sv	ok	
+tests/ch14/14.5-clocking-expression-unreadable.sv	false-accept	
+tests/ch14/14.5-hierarchical-expression.sv	ok	
+tests/ch14/14.6-signal-in-multiple-clocking-blocks.sv	ok	
+tests/ch14/14.7-clocking-block-scope.sv	ok	
+tests/ch14/14.7-clocking-signal-unknown.sv	false-accept	
+tests/ch14/14.9-interface-clocking-block.sv	ok	
+tests/ch14/14.9-modport-unknown-clocking.sv	false-accept	
+tests/ch15/15.3-semaphore-bad-method.sv	false-accept	
+tests/ch15/15.3-semaphore-get-in-function.sv	false-accept	
+tests/ch15/15.3-semaphore.sv	ok	
+tests/ch15/15.4-mailbox-bad-method.sv	false-accept	
+tests/ch15/15.4-mailbox-negative-bound.sv	ok	
+tests/ch15/15.4-mailbox-put-without-argument.sv	false-accept	
+tests/ch15/15.4-mailbox.sv	ok	
+tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	
+tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	
+tests/ch15/15.5-assign-to-triggered.sv	false-accept	
+tests/ch15/15.5-event-initialization.sv	ok	
+tests/ch15/15.5-events.sv	false-reject	[91mError[97m: parse error
+tests/ch15/15.5-trigger-a-non-event.sv	false-accept	
+tests/ch15/15.5-wait-triggered-of-non-event.sv	false-accept	
+tests/ch15/15.5.4-wait-order-non-event.sv	false-accept	
+tests/ch15/15.5.4-wait-order-single-event.sv	ok	
+tests/ch15/15.5.4-wait-order.sv	ok	
+tests/ch15/15.5.5-event-arithmetic.sv	false-accept	
+tests/ch15/15.5.5-event-assigned-from-int.sv	false-accept	
+tests/ch15/15.5.5-event-less-than.sv	false-accept	
+tests/ch15/15.5.5-event-operations.sv	ok	
+tests/ch16/16.10-local-variable-use-before-assign.sv	ok	
+tests/ch16/16.10-local-variables.sv	ok	
+tests/ch16/16.11-subroutine-on-match.sv	ok	
+tests/ch16/16.12-property-declarations.sv	ok	
+tests/ch16/16.12-property-end-label-mismatch.sv	false-accept	
+tests/ch16/16.12-property-recursive-without-clock-advance.sv	false-accept	
+tests/ch16/16.12-property-wrong-argument-count.sv	false-accept	
+tests/ch16/16.12.10-always-unbounded-range-weak.sv	ok	
+tests/ch16/16.12.10-eventually-without-range.sv	ok	[91mError[97m: parse error
+tests/ch16/16.12.10-s-always-unbounded.sv	false-accept	
+tests/ch16/16.12.10-temporal-properties.sv	ok	
+tests/ch16/16.12.14-abort-properties.sv	ok	
+tests/ch16/16.12.16-property-case.sv	ok	
+tests/ch16/16.12.17-recursive-property.sv	ok	
+tests/ch16/16.12.18-property-argument-kind.sv	false-accept	
+tests/ch16/16.12.18-typed-property-arguments.sv	ok	
+tests/ch16/16.12.2-property-operators.sv	ok	
+tests/ch16/16.13-multiclock-with-overlapping-implication.sv	false-accept	
+tests/ch16/16.13-multiclock.sv	ok	
+tests/ch16/16.13-sequence-ended-method.sv	ok	
+tests/ch16/16.13-sequence-method-unknown.sv	false-accept	
+tests/ch16/16.14.6-procedural-concurrent-assertion.sv	ok	
+tests/ch16/16.14.7-inferred-clocking-functions.sv	ok	
+tests/ch16/16.14.7-no-clock-available.sv	false-accept	
+tests/ch16/16.15-disable-iff-in-sequence.sv	ok	[91mError[97m: parse error
+tests/ch16/16.15-disable-iff-nested.sv	false-accept	
+tests/ch16/16.15-disable-iff.sv	ok	
+tests/ch16/16.17-expect-in-function.sv	false-accept	
+tests/ch16/16.17-expect-outside-procedure.sv	ok	[91mError[97m: parse error
+tests/ch16/16.17-expect.sv	ok	
+tests/ch16/16.18-clocking-block-and-assertions.sv	ok	
+tests/ch16/16.3-assert-without-condition.sv	ok	[91mError[97m: parse error
+tests/ch16/16.3-cover-with-else.sv	ok	[91mError[97m: parse error
+tests/ch16/16.3-immediate-assert-on-sequence.sv	ok	[91mError[97m: parse error
+tests/ch16/16.3-immediate-assertions.sv	ok	
+tests/ch16/16.4-deferred-assert-bad-delay.sv	ok	[91mError[97m: parse error
+tests/ch16/16.4-deferred-assertions.sv	ok	
+tests/ch16/16.4.3-deferred-assertion-outside-procedure.sv	ok	
+tests/ch16/16.5-assert-property-without-property.sv	ok	[91mError[97m: parse error
+tests/ch16/16.5-concurrent-assertions.sv	ok	
+tests/ch16/16.5-cover-with-else.sv	ok	[91mError[97m: parse error
+tests/ch16/16.5-restrict-with-action-block.sv	ok	[91mError[97m: parse error
+tests/ch16/16.7-delay-not-constant.sv	false-accept	
+tests/ch16/16.7-delay-range-reversed.sv	false-accept	
+tests/ch16/16.7-delay-without-operand.sv	ok	[91mError[97m: parse error
+tests/ch16/16.7-repetition-count-not-constant.sv	false-accept	
+tests/ch16/16.7-repetition-reversed-range.sv	false-accept	
+tests/ch16/16.7-sequence-operators.sv	ok	
+tests/ch16/16.8-sequence-declarations.sv	ok	
+tests/ch16/16.8-sequence-end-label-mismatch.sv	false-accept	
+tests/ch16/16.8-sequence-recursive.sv	false-accept	
+tests/ch16/16.8-sequence-unknown-name.sv	false-accept	
+tests/ch16/16.8-sequence-wrong-argument-count.sv	false-accept	
+tests/ch16/16.9.3-global-clocking-future-functions.sv	ok	
+tests/ch16/16.9.3-past-count-not-constant.sv	false-accept	
+tests/ch16/16.9.3-past-negative-count.sv	false-accept	
+tests/ch16/16.9.3-rose-without-argument.sv	false-accept	
+tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	
+tests/ch16/16.9.3-sampled-value-functions.sv	ok	
+tests/ch16/16.x-assertion-binding.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	[91mError[97m: parse error
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	
