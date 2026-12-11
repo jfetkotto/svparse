@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -108,6 +109,11 @@ type Input struct {
 	// files is dropped. Findings in other files that the change affects are not
 	// refreshed; a run without Files does that.
 	Files map[string]bool
+	// RuleTime, if set, is called after each rule with its name and how long
+	// it took, for finding where time goes. A fact several rules share (such
+	// as Usage) is worked out by the first rule that asks for it, and counts
+	// in that rule's time.
+	RuleTime func(rule string, took time.Duration)
 }
 
 // Context is what a rule's Check gets: the design, and the way to report.
@@ -294,7 +300,11 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 		r.Severity = level
 		var found []diag.Diagnostic
 		c := &Context{Comp: in.Comp, Model: model, Design: in.Design, ctx: ctx, scope: in.Files, rule: &r, out: &found, sh: sh}
+		start := time.Now()
 		runRule(&r, c, &found)
+		if in.RuleTime != nil {
+			in.RuleTime(r.Name, time.Since(start))
+		}
 		c.closeGroups()
 		for _, d := range found {
 			if ignore(d.Range.File) || sup.Suppressed(d.Code, d.Range.File, d.Range.Line) {
