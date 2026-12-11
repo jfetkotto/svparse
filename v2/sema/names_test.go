@@ -44,6 +44,7 @@ func TestCheckNamesReportsUndeclaredNames(t *testing.T) {
 		{"in a function", "module m; function int f(int a); return a + nosuch; endfunction endmodule", "nosuch"},
 		{"generate condition", "module m; if (nosuch) begin : g end endmodule", "nosuch"},
 		{"package", "package p; localparam int X = nosuch; endpackage", "nosuch"},
+		{"pattern variable in the false branch", "module m; typedef union tagged { int I; void N; } u_t; u_t u; int r; initial r = u matches tagged I .n ? 1 : n; endmodule", "n"},
 		{"after a use before declaration of a different name", "module m(output b); assign b = later; logic other; endmodule", "later"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,7 +74,11 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 		{"gate terminal", "module m(input a); and g (o, a, a); assign y = o; endmodule"},
 		{"escaped identifier", "module m; reg \\cpu3 ; wire w = cpu3; endmodule"},
 		{"module name as hierarchical root", `module top; initial $dumpports(top, "f"); endmodule`},
+		{"scope argument of the time functions", `module top; time t; initial begin t = $timeunit(top); t = $timeprecision(top); t = $scale(top); end endmodule`},
 		{"std classes", "module m; process p; initial begin p = process::self(); if (p.status == process::FINISHED) p.kill(); end endmodule"},
+		{"pattern variables in a conditional expression", "module m; typedef union tagged { int I; void N; } u_t; u_t u; int r; initial begin r = u matches tagged I .n ? n : 0; r = u matches tagged I .n &&& (n > 1) ? n : -1; end endmodule"},
+		{"binsof of a coverpoint bin is not an upward reference", "module m(input logic clk, input logic [3:0] a); covergroup cg @(posedge clk); cp: coverpoint a { bins x = {1}; } cx: cross cp, cp { bins s = binsof(cp.x); } endgroup endmodule"},
+		{"process state type", "module m; process p; process::state s; initial begin s = p.status(); if (s == process::KILLED) p.kill(); end endmodule"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if ds := checkNames(t, tc.src); len(ds) != 0 {

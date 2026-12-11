@@ -1045,6 +1045,12 @@ func (c *nameChecker) covergroup(w *nameWalker, n *ast.Covergroup) {
 		}
 		return true
 	})
+	// Its names are looked up from the covergroup's own scope, where the
+	// coverpoint labels of "binsof(cp.bin)" are declared: from the enclosing
+	// design element a "cp.bin" would look like an upward reference (LRM 23.8).
+	if s, ok := c.m.ScopeOf(n); ok {
+		w = &nameWalker{c: c, scope: s}
+	}
 	if n.Event != nil {
 		ast.Walk(w, n.Event)
 	}
@@ -1079,7 +1085,7 @@ func (c *nameChecker) clocking(w *nameWalker, n *ast.Clocking) {
 var scopeTasks = map[string]bool{
 	"$dumpvars": true, "$dumpports": true, "$dumpportsoff": true, "$dumpportson": true,
 	"$dumpportsall": true, "$dumpportslimit": true, "$dumpportsflush": true,
-	"$printtimescale": true, "$asserton": true, "$assertoff": true, "$assertkill": true,
+	"$printtimescale": true, "$timeunit": true, "$timeprecision": true, "$scale": true, "$asserton": true, "$assertoff": true, "$assertkill": true,
 	"$assertcontrol": true, "$assertpasson": true, "$assertpassoff": true,
 	"$assertfailon": true, "$assertfailoff": true, "$assertnonvacuouson": true,
 	"$assertvacuousoff": true, "$sdf_annotate": true, "$list": true, "$scope": true,

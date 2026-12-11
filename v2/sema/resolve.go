@@ -362,6 +362,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 			return &VirtualInterface{Interface: def.Name, Modport: t.Modport}
 		}
 	}
+	if sym == nil && t.PackageQualifier == "process" && t.Name == "state" {
+		return processState
+	}
 	if sym == nil && (t.PackageQualifier == "" || t.PackageQualifier == "std") {
 		if c, ok := builtinClasses[t.Name]; ok {
 			return c // the std package's classes, by name or as std::name (LRM 9.7, 15.3, 15.4)
@@ -400,6 +403,16 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	b.errorf(diag.CodeInvalidType, t.Pos(), "%q is a %s, not a type", t.Name, sym.Kind)
 	return Invalid
 }
+
+// processState is the enumeration process::state (LRM 9.7): the value the
+// status method of a process returns.
+var processState = func() *Enum {
+	e := &Enum{Name: "process::state", Base: typeInt}
+	for i, n := range []string{"FINISHED", "RUNNING", "WAITING", "SUSPENDED", "KILLED"} {
+		e.Members = append(e.Members, EnumMember{Name: n, Value: svint.FromInt64(32, int64(i))})
+	}
+	return e
+}()
 
 // builtinClasses are the classes of the built-in std package.
 var builtinClasses = map[string]*Class{
