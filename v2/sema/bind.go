@@ -976,7 +976,7 @@ func (b *binder) bindUnary(e *ast.Unary) BoundExpr {
 			t = intT(1, false, IsFourState(xt))
 		}
 	}
-	if IsInvalid(t) && !IsInvalid(xt) {
+	if IsInvalid(t) && !IsInvalid(xt) && !isTypeParam(Resolve(xt)) {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s", e.Op, xt)
 	}
 	return &BUnary{exprInfo{t, e}, e.Op, x}
@@ -1094,7 +1094,9 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	default:
 		return n
 	}
-	if IsInvalid(n.typ) && !IsInvalid(xt) && !IsInvalid(yt) {
+	// A type parameter's type is not known where a class's types are named
+	// from outside it, "C #(shortint)::value_t" (see isTypeParam).
+	if IsInvalid(n.typ) && !IsInvalid(xt) && !IsInvalid(yt) && !isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
 	}
 	return n

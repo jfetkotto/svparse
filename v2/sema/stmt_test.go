@@ -386,3 +386,32 @@ endclass
 		t.Fatalf("got %v", ds)
 	}
 }
+
+// A type named through a parameterized class's scope, "C #(shortint)::value_t",
+// is the class's type parameter as the declaration gives it: its operators are
+// not reported (LRM 8.18, 6.18), as they are not inside the class. A type that
+// is known still is.
+func TestOperatorsOnTypeParameterAliases(t *testing.T) {
+	m, c := model(t, `class box #(type T = int); typedef T value_t; typedef int plain_t; endclass
+class n #(type T = int); typedef n #(T) next_t; typedef T value_t; endclass
+module top;
+  box #(shortint)::value_t a;
+  n #(byte)::next_t::value_t b;
+  string s;
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want int
+	}{
+		{"a + 1", 0},
+		{"-a", 0},
+		{"b * 2", 0},
+		{"s - 1", 1}, // a type that is known still has its rules
+	} {
+		_, ds := m.Bind(top, parseExprText(t, tc.expr))
+		if len(ds) != tc.want {
+			t.Errorf("%s: want %d diagnostics, got %v", tc.expr, tc.want, ds)
+		}
+	}
+}

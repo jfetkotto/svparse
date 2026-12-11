@@ -1416,6 +1416,15 @@ allows one hop) and a delay `#sub.delay`.
 - [x] `bugfix/randomize-with-identifier-list`: `x.randomize() with (a, b) {
       ... }` and `with () { ... }` were syntax errors (LRM 18.7). The
       variables are in `ast.Call.WithVars`; a list of one stays in `With`.
+- [x] `bugfix/class-typedef-qualifiers`: `local typedef` and `protected
+      typedef` in a class were syntax errors, and `C #(T)::D::t` stopped at
+      the second `::` (LRM A.1.9, A.2.2.1; verilator `t_class_*`). The
+      qualifier is kept in `ast.Typedef.Access`; `static`/`rand` on a typedef
+      is an error, as slang has it. Types named through `C #(X)::t` are the
+      class's type parameter as declared (the overrides are not applied), so
+      their arithmetic is no longer reported. Not done: the overrides
+      themselves (a class is one type per declaration, see `Class`), and
+      both `local` and `protected` on one declaration (LRM A.10 note 10).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

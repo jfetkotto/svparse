@@ -477,6 +477,23 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 			p.advance()
 		}
 		return oneDecl(p.parseConstraint())
+	case "typedef":
+		// "local typedef ..." / "protected typedef ..." in a class: a
+		// property_qualifier before a data_declaration (LRM A.1.9). Only
+		// those two mean anything for a type (LRM 8.18).
+		for i := range n {
+			if q := p.peekAt(i); q.Text != "local" && q.Text != "protected" {
+				p.errorf(q, "a typedef cannot be %s", q.Text)
+			}
+		}
+		for range n {
+			p.advance()
+		}
+		d, ok := p.parseTypedef()
+		if td, isTD := d.(*ast.Typedef); isTD {
+			td.Access = access(quals)
+		}
+		return oneDecl(d, ok)
 	}
 
 	if quals["virtual"] {

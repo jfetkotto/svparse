@@ -228,3 +228,15 @@
       (bins eq trans
         (trans
           (step [3] repeat= 2))))))
+//= qualified typedefs in a class, and a chain of class scopes
+(class w
+  (parameter T <type> = <int>)
+  (typedef inner_t
+    (type-alias <T>))
+  (typedef lt
+    (type-alias <bit [3:0]>))
+  (typedef pt
+    (type-alias <w #((type-or-expr T))>)))
+(module m
+  (variable a <w#(<byte>)::inner_t>)
+  (variable b <w::pt#(<byte>)::inner_t>))
