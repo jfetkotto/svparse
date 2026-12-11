@@ -741,6 +741,18 @@ tests/ch29/29.5-udp-two-edges-in-row.sv	ok	%Error: 29.5-udp-two-edges-in-row.sv:
 tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	%Warning-PINMISSING: 29.8-udp-instance-too-few-ports.sv:5:24: Instance has missing pin: 'b'
 tests/ch29/29.8-udp-instances.sv	false-reject	%Error: 29.8-udp-instances.sv:10:5: syntax error, unexpected (-for-strength, expecting '('
 tests/ch29/29.8-udp-three-delays.sv	ok	%Error-PINNOTFOUND: 29.8-udp-three-delays.sv:5:32: Parameter not found: '__paramNumber3'
+tests/ch3/3.11-hierarchy.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.12.1-compilation-unit-always.sv	ok	%Error: 3.12.1-compilation-unit-always.sv:6:1: syntax error, unexpected always
+tests/ch3/3.12.1-compilation-unit.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.13-name-spaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.13-same-name-in-one-space.sv	ok	%Error: 3.13-same-name-in-one-space.sv:6:8: Duplicate declaration of signal: 'a'
+tests/ch3/3.14-time-units.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14-timeprecision-coarser-than-unit.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14-timeunit-after-declaration.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14-timeunit-bad-magnitude.sv	ok	%Error: 3.14-timeunit-bad-magnitude.sv:4:20: timeunit illegal value
+tests/ch3/3.14-timeunit-twice.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.2-design-elements.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.8-subroutines.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch30/30.3-specify-blocks.sv	ok	%Warning-SPECIFYIGN: 30.3-specify-blocks.sv:5:16: Ignoring unsupported: specify block construct
 tests/ch30/30.3-specify-without-endspecify.sv	ok	%Error: 30.3-specify-without-endspecify.sv:7:1: syntax error, unexpected endmodule
 tests/ch30/30.4-ifnone-edge-path.sv	false-accept	%Warning-SPECIFYIGN: 30.4-ifnone-edge-path.sv:5:37: Ignoring unsupported: specify block construct
@@ -774,6 +786,23 @@ tests/ch33/33.4-config-unknown-design-cell.sv	ok	%Error: No top level module fou
 tests/ch33/33.4-config-use-without-target.sv	ok	%Error: No top level module found
 tests/ch33/33.4-config-without-design.sv	ok	%Error: 33.4-config-without-design.sv:5:3: syntax error, unexpected default, expecting design
 tests/ch33/33.4-configurations.sv	false-reject	%Error-UNSUPPORTED: 33.4-configurations.sv:11:24: Unsupported: 'config use' parameter assignment
+tests/ch34/34.4-protect-envelope.sv	false-reject	%Error-BADSTDPRAGMA: 34.4-protect-envelope.sv:10:1: BASE64 encoding (too short) in `pragma protect key_block/data_block
+tests/ch34/34.4-protect-pragmas.sv	false-reject	%Error-BADSTDPRAGMA: 34.4-protect-pragmas.sv:4:19: Unknown '`pragma protect' error
+tests/ch35/35.5-dpi-bad-return-type.sv	ok	%Error: 35.5-dpi-bad-return-type.sv:4:43: syntax error, unexpected '[', expecting ';' or /*verilator dpi_c_decl*/
+tests/ch35/35.5-dpi-duplicate-import.sv	ok	%Error: 35.5-dpi-duplicate-import.sv:7:37: Duplicate declaration of task: 'f'
+tests/ch35/35.5-dpi-import-bad-language.sv	ok	%Error-UNSUPPORTED: 35.5-dpi-import-bad-language.sv:4:11: Unsupported DPI type 'DPI-X': Use 'DPI-C' (IEEE 1800-2023 35.5.4)
+tests/ch35/35.5-dpi-imports.sv	ok	%Warning-SHORTREAL: 35.5-dpi-imports.sv:17:73: Unsupported: shortreal being promoted to real (suggest use real instead)
+tests/ch35/35.5-dpi-pure-task.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch35/35.7-dpi-export-twice.sv	ok	%Error: 35.7-dpi-export-twice.sv:7:27: Function was already DPI Exported, duplicate not allowed: 'f'
+tests/ch35/35.7-dpi-exports.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch35/35.9-disabling-dpi.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch36/36.3-system-call-unterminated.sv	ok	%Error: 36.3-system-call-unterminated.sv:4:32: syntax error, unexpected ';', expecting ')' or ','
+tests/ch36/36.3-system-name-without-name.sv	ok	%Error: 36.3-system-name-without-name.sv:4:20: syntax error, unexpected ';'
+tests/ch36/36.3-user-defined-system-tasks.sv	false-reject	%Error: 36.3-user-defined-system-tasks.sv:8:5: Unsupported or unknown PLI call: '$my_task'
+tests/ch4/4.4-observed-and-reactive.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch4/4.4-preponed-sampling.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch4/4.9-scheduling-constructs.sv	ok	%Warning-IEEEMAYDEPRECATE: 4.9-scheduling-constructs.sv:15:5: Feature may be deprecated in future IEEE standard
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member
@@ -1260,3 +1289,290 @@ tests/ch9/9.6.2-disable-variable.sv	ok	%Error: 9.6.2-disable-variable.sv:6:19: F
 tests/ch9/9.7-process-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.7-process-new.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.7-process-unknown-method.sv	ok	%Error: 9.7-process-unknown-method.sv:6:13: Class method 'pause' not found in class 'process'
+tests/chA/A.1-source-text.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.1.2-module-keywords.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.1.5-config-source.sv	false-reject	%Error-UNSUPPORTED: A.1.5-config-source.sv:5:3: Unsupported: config localparam declaration
+tests/chA/A.1.6-interface-items.sv	false-reject	%Error-UNSUPPORTED: A.1.6-interface-items.sv:14:1: Unsupported: program decls within interface decls
+tests/chA/A.1.9-class-items.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.10-bnf-clarifications.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.2.1-declarations.sv	false-reject	%Error-UNSUPPORTED: A.2.1-declarations.sv:18:3: Unsupported: nettype
+tests/chA/A.2.10-assertion-declarations.sv	false-reject	%Error-UNSUPPORTED: A.2.10-assertion-declarations.sv:7:15: Unsupported: property argument data type
+tests/chA/A.2.11-covergroup-declarations.sv	false-reject	%Error: Internal Error: A.2.11-covergroup-declarations.sv:10:12: ../V3Covergroup.cpp:615: buildBinCondition returned nullptr for non-ignore/non-illegal bin
+tests/chA/A.2.12-let-declarations.sv	false-reject	%Error-UNSUPPORTED: A.2.12-let-declarations.sv:8:9: Unsupported: let typed ports
+tests/chA/A.2.2-data-types.sv	false-reject	%Error-UNSUPPORTED: A.2.2-data-types.sv:9:41: Unsupported: trireg
+tests/chA/A.2.3-declaration-lists.sv	ok	%Warning-WIDTHTRUNC: A.2.3-declaration-lists.sv:5:29: Operator PATMEMBER expects 1 bits on the Pattern value, but Pattern value's CONST '?32?sh2' generates 32 o
+tests/chA/A.2.6-subroutine-declarations.sv	ok	%Warning-IMPLICITSTATIC: A.2.6-subroutine-declarations.sv:23:17: Function/task's lifetime implicitly set to static; variables made static (IEEE 1800-2023 6.21)
+tests/chA/A.2.9-interface-declarations.sv	false-reject	%Error: No top level module found
+tests/chA/A.3-primitive-instances.sv	false-reject	%Error-UNSUPPORTED: A.3-primitive-instances.sv:14:41: Unsupported: Verilog 1995 gate primitive: rmos
+tests/chA/A.4-instantiations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.5-udp-declarations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.6.1-statements-continuous.sv	false-reject	%Error: A.6.1-statements-continuous.sv:6:12: Wire inputs its own output, creating circular logic (wire x=x)
+tests/chA/A.6.11-clocking-and-randsequence.sv	false-reject	%Error-UNSUPPORTED: A.6.11-clocking-and-randsequence.sv:8:12: Unsupported: clocking event edge override
+tests/chA/A.6.4-statements.sv	false-reject	%Error-UNSUPPORTED: A.6.4-statements.sv:13:42: Unsupported: repeat event control
+tests/chA/A.6.7.1-patterns.sv	false-reject	%Error-UNSUPPORTED: A.6.7.1-patterns.sv:16:31: Unsupported: &&& expression
+tests/chA/A.7-specify-section.sv	ok	%Warning-SPECIFYIGN: A.7-specify-section.sv:7:16: Ignoring unsupported: specify block construct
+tests/chA/A.8-expressions.sv	ok	%Warning-ASSIGNEQEXPR: A.8-expressions.sv:24:25: Assignment '=' inside expression
+tests/chA/A.9-general.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.9.3-escaped-identifier-keyword.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.9.3-identifiers-bad.sv	ok	%Error: A.9.3-identifiers-bad.sv:5:9: syntax error, unexpected INTEGER NUMBER
+tests/chB/B-keyword-accept_on-as-identifier.sv	ok	%Error: B-keyword-accept_on-as-identifier.sv:6:7: syntax error, unexpected accept_on
+tests/chB/B-keyword-alias-as-identifier.sv	ok	%Error: B-keyword-alias-as-identifier.sv:6:7: syntax error, unexpected alias
+tests/chB/B-keyword-always-as-identifier.sv	ok	%Error: B-keyword-always-as-identifier.sv:6:7: syntax error, unexpected always
+tests/chB/B-keyword-always_comb-as-identifier.sv	ok	%Error: B-keyword-always_comb-as-identifier.sv:6:7: syntax error, unexpected always_comb
+tests/chB/B-keyword-always_ff-as-identifier.sv	ok	%Error: B-keyword-always_ff-as-identifier.sv:6:7: syntax error, unexpected always_ff
+tests/chB/B-keyword-always_latch-as-identifier.sv	ok	%Error: B-keyword-always_latch-as-identifier.sv:6:7: syntax error, unexpected always_latch
+tests/chB/B-keyword-and-as-identifier.sv	ok	%Error: B-keyword-and-as-identifier.sv:6:7: syntax error, unexpected and
+tests/chB/B-keyword-assert-as-identifier.sv	ok	%Error: B-keyword-assert-as-identifier.sv:6:7: syntax error, unexpected assert
+tests/chB/B-keyword-assign-as-identifier.sv	ok	%Error: B-keyword-assign-as-identifier.sv:6:7: syntax error, unexpected assign
+tests/chB/B-keyword-assume-as-identifier.sv	ok	%Error: B-keyword-assume-as-identifier.sv:6:7: syntax error, unexpected assume
+tests/chB/B-keyword-automatic-as-identifier.sv	ok	%Error: B-keyword-automatic-as-identifier.sv:6:7: syntax error, unexpected automatic
+tests/chB/B-keyword-before-as-identifier.sv	ok	%Error: B-keyword-before-as-identifier.sv:6:7: syntax error, unexpected before
+tests/chB/B-keyword-begin-as-identifier.sv	ok	%Error: B-keyword-begin-as-identifier.sv:6:7: syntax error, unexpected begin
+tests/chB/B-keyword-bind-as-identifier.sv	ok	%Error: B-keyword-bind-as-identifier.sv:6:7: syntax error, unexpected bind
+tests/chB/B-keyword-bins-as-identifier.sv	ok	%Error: B-keyword-bins-as-identifier.sv:6:7: syntax error, unexpected bins
+tests/chB/B-keyword-binsof-as-identifier.sv	ok	%Error: B-keyword-binsof-as-identifier.sv:6:7: syntax error, unexpected binsof
+tests/chB/B-keyword-bit-as-identifier.sv	ok	%Error: B-keyword-bit-as-identifier.sv:6:7: syntax error, unexpected bit
+tests/chB/B-keyword-break-as-identifier.sv	ok	%Error: B-keyword-break-as-identifier.sv:6:7: syntax error, unexpected break
+tests/chB/B-keyword-buf-as-identifier.sv	ok	%Error: B-keyword-buf-as-identifier.sv:6:7: syntax error, unexpected buf
+tests/chB/B-keyword-bufif0-as-identifier.sv	ok	%Error: B-keyword-bufif0-as-identifier.sv:6:7: syntax error, unexpected bufif0
+tests/chB/B-keyword-bufif1-as-identifier.sv	ok	%Error: B-keyword-bufif1-as-identifier.sv:6:7: syntax error, unexpected bufif1
+tests/chB/B-keyword-byte-as-identifier.sv	ok	%Error: B-keyword-byte-as-identifier.sv:6:7: syntax error, unexpected byte
+tests/chB/B-keyword-case-as-identifier.sv	ok	%Error: B-keyword-case-as-identifier.sv:6:7: syntax error, unexpected case
+tests/chB/B-keyword-casex-as-identifier.sv	ok	%Error: B-keyword-casex-as-identifier.sv:6:7: syntax error, unexpected casex
+tests/chB/B-keyword-casez-as-identifier.sv	ok	%Error: B-keyword-casez-as-identifier.sv:6:7: syntax error, unexpected casez
+tests/chB/B-keyword-cell-as-identifier.sv	ok	%Error: B-keyword-cell-as-identifier.sv:6:7: syntax error, unexpected cell
+tests/chB/B-keyword-chandle-as-identifier.sv	ok	%Error: B-keyword-chandle-as-identifier.sv:6:7: syntax error, unexpected chandle
+tests/chB/B-keyword-checker-as-identifier.sv	ok	%Error: B-keyword-checker-as-identifier.sv:6:7: syntax error, unexpected checker
+tests/chB/B-keyword-class-as-identifier.sv	ok	%Error: B-keyword-class-as-identifier.sv:6:7: syntax error, unexpected class
+tests/chB/B-keyword-clocking-as-identifier.sv	ok	%Error: B-keyword-clocking-as-identifier.sv:6:7: syntax error, unexpected clocking
+tests/chB/B-keyword-cmos-as-identifier.sv	ok	%Error: B-keyword-cmos-as-identifier.sv:6:7: syntax error, unexpected cmos
+tests/chB/B-keyword-config-as-identifier.sv	ok	%Error: B-keyword-config-as-identifier.sv:6:7: syntax error, unexpected config
+tests/chB/B-keyword-const-as-identifier.sv	ok	%Error: B-keyword-const-as-identifier.sv:6:7: syntax error, unexpected const
+tests/chB/B-keyword-constraint-as-identifier.sv	ok	%Error: B-keyword-constraint-as-identifier.sv:6:7: syntax error, unexpected constraint
+tests/chB/B-keyword-context-as-identifier.sv	ok	%Error: B-keyword-context-as-identifier.sv:6:7: syntax error, unexpected context
+tests/chB/B-keyword-continue-as-identifier.sv	ok	%Error: B-keyword-continue-as-identifier.sv:6:7: syntax error, unexpected continue
+tests/chB/B-keyword-cover-as-identifier.sv	ok	%Error: B-keyword-cover-as-identifier.sv:6:7: syntax error, unexpected cover
+tests/chB/B-keyword-covergroup-as-identifier.sv	ok	%Error: B-keyword-covergroup-as-identifier.sv:6:7: syntax error, unexpected covergroup
+tests/chB/B-keyword-coverpoint-as-identifier.sv	ok	%Error: B-keyword-coverpoint-as-identifier.sv:6:7: syntax error, unexpected coverpoint
+tests/chB/B-keyword-cross-as-identifier.sv	ok	%Error: B-keyword-cross-as-identifier.sv:6:7: syntax error, unexpected cross
+tests/chB/B-keyword-deassign-as-identifier.sv	ok	%Error: B-keyword-deassign-as-identifier.sv:6:7: syntax error, unexpected deassign
+tests/chB/B-keyword-default-as-identifier.sv	ok	%Error: B-keyword-default-as-identifier.sv:6:7: syntax error, unexpected default
+tests/chB/B-keyword-defparam-as-identifier.sv	ok	%Error: B-keyword-defparam-as-identifier.sv:6:7: syntax error, unexpected defparam
+tests/chB/B-keyword-design-as-identifier.sv	ok	%Error: B-keyword-design-as-identifier.sv:6:7: syntax error, unexpected design
+tests/chB/B-keyword-disable-as-identifier.sv	ok	%Error: B-keyword-disable-as-identifier.sv:6:7: syntax error, unexpected disable
+tests/chB/B-keyword-dist-as-identifier.sv	ok	%Error: B-keyword-dist-as-identifier.sv:6:7: syntax error, unexpected dist
+tests/chB/B-keyword-do-as-identifier.sv	ok	%Error: B-keyword-do-as-identifier.sv:6:7: Unexpected 'do': 'do' is a SystemVerilog keyword misused as an identifier.
+tests/chB/B-keyword-edge-as-identifier.sv	ok	%Error: B-keyword-edge-as-identifier.sv:6:7: syntax error, unexpected edge
+tests/chB/B-keyword-else-as-identifier.sv	ok	%Error: B-keyword-else-as-identifier.sv:6:7: syntax error, unexpected else
+tests/chB/B-keyword-end-as-identifier.sv	ok	%Error: B-keyword-end-as-identifier.sv:6:7: syntax error, unexpected end
+tests/chB/B-keyword-endcase-as-identifier.sv	ok	%Error: B-keyword-endcase-as-identifier.sv:6:7: syntax error, unexpected endcase
+tests/chB/B-keyword-endchecker-as-identifier.sv	ok	%Error: B-keyword-endchecker-as-identifier.sv:6:7: syntax error, unexpected endchecker
+tests/chB/B-keyword-endclass-as-identifier.sv	ok	%Error: B-keyword-endclass-as-identifier.sv:6:7: syntax error, unexpected endclass
+tests/chB/B-keyword-endclocking-as-identifier.sv	ok	%Error: B-keyword-endclocking-as-identifier.sv:6:7: syntax error, unexpected endclocking
+tests/chB/B-keyword-endconfig-as-identifier.sv	ok	%Error: B-keyword-endconfig-as-identifier.sv:6:7: syntax error, unexpected endconfig
+tests/chB/B-keyword-endfunction-as-identifier.sv	ok	%Error: B-keyword-endfunction-as-identifier.sv:6:7: syntax error, unexpected endfunction
+tests/chB/B-keyword-endgenerate-as-identifier.sv	ok	%Error: B-keyword-endgenerate-as-identifier.sv:6:7: syntax error, unexpected endgenerate
+tests/chB/B-keyword-endgroup-as-identifier.sv	ok	%Error: B-keyword-endgroup-as-identifier.sv:6:7: syntax error, unexpected endgroup
+tests/chB/B-keyword-endinterface-as-identifier.sv	ok	%Error: B-keyword-endinterface-as-identifier.sv:6:7: syntax error, unexpected endinterface
+tests/chB/B-keyword-endmodule-as-identifier.sv	ok	%Error: B-keyword-endmodule-as-identifier.sv:6:7: syntax error, unexpected endmodule
+tests/chB/B-keyword-endpackage-as-identifier.sv	ok	%Error: B-keyword-endpackage-as-identifier.sv:6:7: syntax error, unexpected endpackage
+tests/chB/B-keyword-endprimitive-as-identifier.sv	ok	%Error: B-keyword-endprimitive-as-identifier.sv:6:7: syntax error, unexpected endprimitive
+tests/chB/B-keyword-endprogram-as-identifier.sv	ok	%Error: B-keyword-endprogram-as-identifier.sv:6:7: syntax error, unexpected endprogram
+tests/chB/B-keyword-endproperty-as-identifier.sv	ok	%Error: B-keyword-endproperty-as-identifier.sv:6:7: syntax error, unexpected endproperty
+tests/chB/B-keyword-endsequence-as-identifier.sv	ok	%Error: B-keyword-endsequence-as-identifier.sv:6:7: syntax error, unexpected endsequence
+tests/chB/B-keyword-endspecify-as-identifier.sv	ok	%Error: B-keyword-endspecify-as-identifier.sv:6:7: syntax error, unexpected endspecify
+tests/chB/B-keyword-endtable-as-identifier.sv	ok	%Error: B-keyword-endtable-as-identifier.sv:6:7: Syntax error: 'endtable' outside of 'table'
+tests/chB/B-keyword-endtask-as-identifier.sv	ok	%Error: B-keyword-endtask-as-identifier.sv:6:7: syntax error, unexpected endtask
+tests/chB/B-keyword-enum-as-identifier.sv	ok	%Error: B-keyword-enum-as-identifier.sv:6:7: syntax error, unexpected enum
+tests/chB/B-keyword-event-as-identifier.sv	ok	%Error: B-keyword-event-as-identifier.sv:6:7: syntax error, unexpected event
+tests/chB/B-keyword-eventually-as-identifier.sv	ok	%Error: B-keyword-eventually-as-identifier.sv:6:7: syntax error, unexpected eventually
+tests/chB/B-keyword-expect-as-identifier.sv	ok	%Error: B-keyword-expect-as-identifier.sv:6:7: syntax error, unexpected expect
+tests/chB/B-keyword-export-as-identifier.sv	ok	%Error: B-keyword-export-as-identifier.sv:6:7: syntax error, unexpected export
+tests/chB/B-keyword-extends-as-identifier.sv	ok	%Error: B-keyword-extends-as-identifier.sv:6:7: syntax error, unexpected extends
+tests/chB/B-keyword-extern-as-identifier.sv	ok	%Error: B-keyword-extern-as-identifier.sv:6:7: syntax error, unexpected extern
+tests/chB/B-keyword-final-as-identifier.sv	ok	%Error: B-keyword-final-as-identifier.sv:6:7: Unexpected 'final': 'final' is a SystemVerilog keyword misused as an identifier.
+tests/chB/B-keyword-first_match-as-identifier.sv	ok	%Error: B-keyword-first_match-as-identifier.sv:6:7: syntax error, unexpected first_match
+tests/chB/B-keyword-for-as-identifier.sv	ok	%Error: B-keyword-for-as-identifier.sv:6:7: syntax error, unexpected for
+tests/chB/B-keyword-force-as-identifier.sv	ok	%Error: B-keyword-force-as-identifier.sv:6:7: syntax error, unexpected force
+tests/chB/B-keyword-foreach-as-identifier.sv	ok	%Error: B-keyword-foreach-as-identifier.sv:6:7: syntax error, unexpected foreach
+tests/chB/B-keyword-forever-as-identifier.sv	ok	%Error: B-keyword-forever-as-identifier.sv:6:7: syntax error, unexpected forever
+tests/chB/B-keyword-fork-as-identifier.sv	ok	%Error: B-keyword-fork-as-identifier.sv:6:7: syntax error, unexpected fork
+tests/chB/B-keyword-forkjoin-as-identifier.sv	ok	%Error: B-keyword-forkjoin-as-identifier.sv:6:7: syntax error, unexpected forkjoin
+tests/chB/B-keyword-function-as-identifier.sv	ok	%Error: B-keyword-function-as-identifier.sv:6:7: syntax error, unexpected function
+tests/chB/B-keyword-generate-as-identifier.sv	ok	%Error: B-keyword-generate-as-identifier.sv:6:7: syntax error, unexpected generate
+tests/chB/B-keyword-genvar-as-identifier.sv	ok	%Error: B-keyword-genvar-as-identifier.sv:6:7: syntax error, unexpected genvar
+tests/chB/B-keyword-global-as-identifier.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chB/B-keyword-highz0-as-identifier.sv	ok	%Error: B-keyword-highz0-as-identifier.sv:6:7: syntax error, unexpected highz0
+tests/chB/B-keyword-highz1-as-identifier.sv	ok	%Error: B-keyword-highz1-as-identifier.sv:6:7: syntax error, unexpected highz1
+tests/chB/B-keyword-if-as-identifier.sv	ok	%Error: B-keyword-if-as-identifier.sv:6:7: syntax error, unexpected if
+tests/chB/B-keyword-iff-as-identifier.sv	ok	%Error: B-keyword-iff-as-identifier.sv:6:7: syntax error, unexpected iff
+tests/chB/B-keyword-ifnone-as-identifier.sv	ok	%Error: B-keyword-ifnone-as-identifier.sv:6:7: syntax error, unexpected TIMING SPEC ELEMENT
+tests/chB/B-keyword-ignore_bins-as-identifier.sv	ok	%Error: B-keyword-ignore_bins-as-identifier.sv:6:7: syntax error, unexpected ignore_bins
+tests/chB/B-keyword-illegal_bins-as-identifier.sv	ok	%Error: B-keyword-illegal_bins-as-identifier.sv:6:7: syntax error, unexpected illegal_bins
+tests/chB/B-keyword-implements-as-identifier.sv	ok	%Error: B-keyword-implements-as-identifier.sv:6:7: syntax error, unexpected implements
+tests/chB/B-keyword-implies-as-identifier.sv	ok	%Error: B-keyword-implies-as-identifier.sv:6:7: syntax error, unexpected implies
+tests/chB/B-keyword-import-as-identifier.sv	ok	%Error: B-keyword-import-as-identifier.sv:6:7: syntax error, unexpected import
+tests/chB/B-keyword-incdir-as-identifier.sv	ok	%Error: B-keyword-incdir-as-identifier.sv:6:7: syntax error, unexpected incdir
+tests/chB/B-keyword-include-as-identifier.sv	ok	%Error-UNSUPPORTED: B-keyword-include-as-identifier.sv:6:7: Unsupported: IEEE 1800-2001-config lib.map reserved word not implemented: 'include'
+tests/chB/B-keyword-initial-as-identifier.sv	ok	%Error: B-keyword-initial-as-identifier.sv:6:7: syntax error, unexpected initial
+tests/chB/B-keyword-inout-as-identifier.sv	ok	%Error: B-keyword-inout-as-identifier.sv:6:7: syntax error, unexpected inout
+tests/chB/B-keyword-input-as-identifier.sv	ok	%Error: B-keyword-input-as-identifier.sv:6:7: syntax error, unexpected input
+tests/chB/B-keyword-inside-as-identifier.sv	ok	%Error: B-keyword-inside-as-identifier.sv:6:7: syntax error, unexpected inside
+tests/chB/B-keyword-instance-as-identifier.sv	ok	%Error: B-keyword-instance-as-identifier.sv:6:7: syntax error, unexpected instance
+tests/chB/B-keyword-int-as-identifier.sv	ok	%Error: B-keyword-int-as-identifier.sv:6:7: syntax error, unexpected int
+tests/chB/B-keyword-integer-as-identifier.sv	ok	%Error: B-keyword-integer-as-identifier.sv:6:7: syntax error, unexpected integer
+tests/chB/B-keyword-interconnect-as-identifier.sv	ok	%Error: B-keyword-interconnect-as-identifier.sv:6:7: syntax error, unexpected interconnect
+tests/chB/B-keyword-interface-as-identifier.sv	ok	%Error: B-keyword-interface-as-identifier.sv:6:7: syntax error, unexpected interface
+tests/chB/B-keyword-intersect-as-identifier.sv	ok	%Error: B-keyword-intersect-as-identifier.sv:6:7: syntax error, unexpected intersect
+tests/chB/B-keyword-join-as-identifier.sv	ok	%Error: B-keyword-join-as-identifier.sv:6:7: syntax error, unexpected join
+tests/chB/B-keyword-join_any-as-identifier.sv	ok	%Error: B-keyword-join_any-as-identifier.sv:6:7: syntax error, unexpected join_any
+tests/chB/B-keyword-join_none-as-identifier.sv	ok	%Error: B-keyword-join_none-as-identifier.sv:6:7: syntax error, unexpected join_none
+tests/chB/B-keyword-large-as-identifier.sv	ok	%Error: B-keyword-large-as-identifier.sv:6:7: syntax error, unexpected STRENGTH keyword (strong1/etc)
+tests/chB/B-keyword-let-as-identifier.sv	ok	%Error: B-keyword-let-as-identifier.sv:6:7: syntax error, unexpected let
+tests/chB/B-keyword-liblist-as-identifier.sv	ok	%Error: B-keyword-liblist-as-identifier.sv:6:7: syntax error, unexpected liblist
+tests/chB/B-keyword-library-as-identifier.sv	ok	%Error: B-keyword-library-as-identifier.sv:6:7: syntax error, unexpected library
+tests/chB/B-keyword-local-as-identifier.sv	ok	%Error: B-keyword-local-as-identifier.sv:6:7: syntax error, unexpected local
+tests/chB/B-keyword-localparam-as-identifier.sv	ok	%Error: B-keyword-localparam-as-identifier.sv:6:7: syntax error, unexpected localparam
+tests/chB/B-keyword-logic-as-identifier.sv	ok	%Error: B-keyword-logic-as-identifier.sv:6:7: syntax error, unexpected logic
+tests/chB/B-keyword-longint-as-identifier.sv	ok	%Error: B-keyword-longint-as-identifier.sv:6:7: syntax error, unexpected longint
+tests/chB/B-keyword-macromodule-as-identifier.sv	ok	%Error: B-keyword-macromodule-as-identifier.sv:6:7: syntax error, unexpected module
+tests/chB/B-keyword-matches-as-identifier.sv	ok	%Error: B-keyword-matches-as-identifier.sv:6:7: syntax error, unexpected matches
+tests/chB/B-keyword-medium-as-identifier.sv	ok	%Error: B-keyword-medium-as-identifier.sv:6:7: syntax error, unexpected STRENGTH keyword (strong1/etc)
+tests/chB/B-keyword-modport-as-identifier.sv	ok	%Error: B-keyword-modport-as-identifier.sv:6:7: syntax error, unexpected modport
+tests/chB/B-keyword-module-as-identifier.sv	ok	%Error: B-keyword-module-as-identifier.sv:6:7: syntax error, unexpected module
+tests/chB/B-keyword-nand-as-identifier.sv	ok	%Error: B-keyword-nand-as-identifier.sv:6:7: syntax error, unexpected nand
+tests/chB/B-keyword-negedge-as-identifier.sv	ok	%Error: B-keyword-negedge-as-identifier.sv:6:7: syntax error, unexpected negedge
+tests/chB/B-keyword-nettype-as-identifier.sv	ok	%Error: B-keyword-nettype-as-identifier.sv:6:7: syntax error, unexpected nettype
+tests/chB/B-keyword-new-as-identifier.sv	ok	%Error: B-keyword-new-as-identifier.sv:6:7: syntax error, unexpected new
+tests/chB/B-keyword-nexttime-as-identifier.sv	ok	%Error: B-keyword-nexttime-as-identifier.sv:6:7: syntax error, unexpected nexttime
+tests/chB/B-keyword-nmos-as-identifier.sv	ok	%Error: B-keyword-nmos-as-identifier.sv:6:7: syntax error, unexpected nmos
+tests/chB/B-keyword-nor-as-identifier.sv	ok	%Error: B-keyword-nor-as-identifier.sv:6:7: syntax error, unexpected nor
+tests/chB/B-keyword-noshowcancelled-as-identifier.sv	ok	%Error: B-keyword-noshowcancelled-as-identifier.sv:6:7: syntax error, unexpected TIMING SPEC ELEMENT
+tests/chB/B-keyword-not-as-identifier.sv	ok	%Error: B-keyword-not-as-identifier.sv:6:7: syntax error, unexpected not
+tests/chB/B-keyword-notif0-as-identifier.sv	ok	%Error: B-keyword-notif0-as-identifier.sv:6:7: syntax error, unexpected notif0
+tests/chB/B-keyword-notif1-as-identifier.sv	ok	%Error: B-keyword-notif1-as-identifier.sv:6:7: syntax error, unexpected notif1
+tests/chB/B-keyword-null-as-identifier.sv	ok	%Error: B-keyword-null-as-identifier.sv:6:7: syntax error, unexpected null
+tests/chB/B-keyword-or-as-identifier.sv	ok	%Error: B-keyword-or-as-identifier.sv:6:7: syntax error, unexpected or
+tests/chB/B-keyword-output-as-identifier.sv	ok	%Error: B-keyword-output-as-identifier.sv:6:7: syntax error, unexpected output
+tests/chB/B-keyword-package-as-identifier.sv	ok	%Error: B-keyword-package-as-identifier.sv:6:7: syntax error, unexpected package
+tests/chB/B-keyword-packed-as-identifier.sv	ok	%Error: B-keyword-packed-as-identifier.sv:6:7: syntax error, unexpected packed
+tests/chB/B-keyword-parameter-as-identifier.sv	ok	%Error: B-keyword-parameter-as-identifier.sv:6:7: syntax error, unexpected parameter
+tests/chB/B-keyword-pmos-as-identifier.sv	ok	%Error: B-keyword-pmos-as-identifier.sv:6:7: syntax error, unexpected pmos
+tests/chB/B-keyword-posedge-as-identifier.sv	ok	%Error: B-keyword-posedge-as-identifier.sv:6:7: syntax error, unexpected posedge
+tests/chB/B-keyword-primitive-as-identifier.sv	ok	%Error: B-keyword-primitive-as-identifier.sv:6:7: syntax error, unexpected primitive
+tests/chB/B-keyword-priority-as-identifier.sv	ok	%Error: B-keyword-priority-as-identifier.sv:6:7: syntax error, unexpected priority
+tests/chB/B-keyword-program-as-identifier.sv	ok	%Error: B-keyword-program-as-identifier.sv:6:7: syntax error, unexpected program
+tests/chB/B-keyword-property-as-identifier.sv	ok	%Error: B-keyword-property-as-identifier.sv:6:7: syntax error, unexpected property
+tests/chB/B-keyword-protected-as-identifier.sv	ok	%Error: B-keyword-protected-as-identifier.sv:6:7: syntax error, unexpected protected
+tests/chB/B-keyword-pull0-as-identifier.sv	ok	%Error: B-keyword-pull0-as-identifier.sv:6:7: syntax error, unexpected pull0
+tests/chB/B-keyword-pull1-as-identifier.sv	ok	%Error: B-keyword-pull1-as-identifier.sv:6:7: syntax error, unexpected pull1
+tests/chB/B-keyword-pulldown-as-identifier.sv	ok	%Error: B-keyword-pulldown-as-identifier.sv:6:7: syntax error, unexpected pulldown
+tests/chB/B-keyword-pullup-as-identifier.sv	ok	%Error: B-keyword-pullup-as-identifier.sv:6:7: syntax error, unexpected pullup
+tests/chB/B-keyword-pulsestyle_ondetect-as-identifier.sv	ok	%Error: B-keyword-pulsestyle_ondetect-as-identifier.sv:6:7: syntax error, unexpected TIMING SPEC ELEMENT
+tests/chB/B-keyword-pulsestyle_onevent-as-identifier.sv	ok	%Error: B-keyword-pulsestyle_onevent-as-identifier.sv:6:7: syntax error, unexpected TIMING SPEC ELEMENT
+tests/chB/B-keyword-pure-as-identifier.sv	ok	%Error: B-keyword-pure-as-identifier.sv:6:7: syntax error, unexpected pure
+tests/chB/B-keyword-rand-as-identifier.sv	ok	%Error: B-keyword-rand-as-identifier.sv:6:7: syntax error, unexpected rand
+tests/chB/B-keyword-randc-as-identifier.sv	ok	%Error: B-keyword-randc-as-identifier.sv:6:7: syntax error, unexpected randc
+tests/chB/B-keyword-randcase-as-identifier.sv	ok	%Error: B-keyword-randcase-as-identifier.sv:6:7: syntax error, unexpected randcase
+tests/chB/B-keyword-randsequence-as-identifier.sv	ok	%Error: B-keyword-randsequence-as-identifier.sv:6:7: syntax error, unexpected randsequence
+tests/chB/B-keyword-rcmos-as-identifier.sv	ok	%Error: B-keyword-rcmos-as-identifier.sv:6:7: syntax error, unexpected rcmos
+tests/chB/B-keyword-real-as-identifier.sv	ok	%Error: B-keyword-real-as-identifier.sv:6:7: syntax error, unexpected real
+tests/chB/B-keyword-realtime-as-identifier.sv	ok	%Error: B-keyword-realtime-as-identifier.sv:6:7: syntax error, unexpected realtime
+tests/chB/B-keyword-ref-as-identifier.sv	ok	%Error: B-keyword-ref-as-identifier.sv:6:7: syntax error, unexpected ref
+tests/chB/B-keyword-reg-as-identifier.sv	ok	%Error: B-keyword-reg-as-identifier.sv:6:7: syntax error, unexpected reg
+tests/chB/B-keyword-reject_on-as-identifier.sv	ok	%Error: B-keyword-reject_on-as-identifier.sv:6:7: syntax error, unexpected reject_on
+tests/chB/B-keyword-release-as-identifier.sv	ok	%Error: B-keyword-release-as-identifier.sv:6:7: syntax error, unexpected release
+tests/chB/B-keyword-repeat-as-identifier.sv	ok	%Error: B-keyword-repeat-as-identifier.sv:6:7: syntax error, unexpected repeat
+tests/chB/B-keyword-restrict-as-identifier.sv	ok	%Error: B-keyword-restrict-as-identifier.sv:6:7: syntax error, unexpected restrict
+tests/chB/B-keyword-return-as-identifier.sv	ok	%Error: B-keyword-return-as-identifier.sv:6:7: syntax error, unexpected return
+tests/chB/B-keyword-rnmos-as-identifier.sv	ok	%Error: B-keyword-rnmos-as-identifier.sv:6:7: syntax error, unexpected rnmos
+tests/chB/B-keyword-rpmos-as-identifier.sv	ok	%Error: B-keyword-rpmos-as-identifier.sv:6:7: syntax error, unexpected rpmos
+tests/chB/B-keyword-rtran-as-identifier.sv	ok	%Error: B-keyword-rtran-as-identifier.sv:6:7: syntax error, unexpected rtran
+tests/chB/B-keyword-rtranif0-as-identifier.sv	ok	%Error: B-keyword-rtranif0-as-identifier.sv:6:7: syntax error, unexpected rtranif0
+tests/chB/B-keyword-rtranif1-as-identifier.sv	ok	%Error: B-keyword-rtranif1-as-identifier.sv:6:7: syntax error, unexpected rtranif1
+tests/chB/B-keyword-s_always-as-identifier.sv	ok	%Error: B-keyword-s_always-as-identifier.sv:6:7: syntax error, unexpected s_always
+tests/chB/B-keyword-s_eventually-as-identifier.sv	ok	%Error: B-keyword-s_eventually-as-identifier.sv:6:7: syntax error, unexpected s_eventually
+tests/chB/B-keyword-s_nexttime-as-identifier.sv	ok	%Error: B-keyword-s_nexttime-as-identifier.sv:6:7: syntax error, unexpected s_nexttime
+tests/chB/B-keyword-s_until-as-identifier.sv	ok	%Error: B-keyword-s_until-as-identifier.sv:6:7: syntax error, unexpected s_until
+tests/chB/B-keyword-s_until_with-as-identifier.sv	ok	%Error: B-keyword-s_until_with-as-identifier.sv:6:7: syntax error, unexpected s_until_with
+tests/chB/B-keyword-scalared-as-identifier.sv	ok	%Error: B-keyword-scalared-as-identifier.sv:6:7: syntax error, unexpected scalared
+tests/chB/B-keyword-sequence-as-identifier.sv	ok	%Error: B-keyword-sequence-as-identifier.sv:6:7: syntax error, unexpected sequence
+tests/chB/B-keyword-shortint-as-identifier.sv	ok	%Error: B-keyword-shortint-as-identifier.sv:6:7: syntax error, unexpected shortint
+tests/chB/B-keyword-shortreal-as-identifier.sv	ok	%Error: B-keyword-shortreal-as-identifier.sv:6:7: syntax error, unexpected shortreal
+tests/chB/B-keyword-showcancelled-as-identifier.sv	ok	%Error: B-keyword-showcancelled-as-identifier.sv:6:7: syntax error, unexpected TIMING SPEC ELEMENT
+tests/chB/B-keyword-signed-as-identifier.sv	ok	%Error: B-keyword-signed-as-identifier.sv:6:13: syntax error, unexpected ';'
+tests/chB/B-keyword-small-as-identifier.sv	ok	%Error: B-keyword-small-as-identifier.sv:6:7: syntax error, unexpected STRENGTH keyword (strong1/etc)
+tests/chB/B-keyword-soft-as-identifier.sv	ok	%Error: B-keyword-soft-as-identifier.sv:6:7: syntax error, unexpected soft
+tests/chB/B-keyword-solve-as-identifier.sv	ok	%Error: B-keyword-solve-as-identifier.sv:6:7: syntax error, unexpected solve
+tests/chB/B-keyword-specify-as-identifier.sv	ok	%Error: B-keyword-specify-as-identifier.sv:6:7: syntax error, unexpected specify
+tests/chB/B-keyword-specparam-as-identifier.sv	ok	%Error: B-keyword-specparam-as-identifier.sv:6:7: syntax error, unexpected specparam
+tests/chB/B-keyword-static-as-identifier.sv	ok	%Error: B-keyword-static-as-identifier.sv:6:7: syntax error, unexpected static
+tests/chB/B-keyword-string-as-identifier.sv	ok	%Error: B-keyword-string-as-identifier.sv:6:7: syntax error, unexpected string
+tests/chB/B-keyword-strong-as-identifier.sv	ok	%Error: B-keyword-strong-as-identifier.sv:6:7: syntax error, unexpected strong
+tests/chB/B-keyword-strong0-as-identifier.sv	ok	%Error: B-keyword-strong0-as-identifier.sv:6:7: syntax error, unexpected strong0
+tests/chB/B-keyword-strong1-as-identifier.sv	ok	%Error: B-keyword-strong1-as-identifier.sv:6:7: syntax error, unexpected strong1
+tests/chB/B-keyword-struct-as-identifier.sv	ok	%Error: B-keyword-struct-as-identifier.sv:6:7: syntax error, unexpected struct
+tests/chB/B-keyword-super-as-identifier.sv	ok	%Error: B-keyword-super-as-identifier.sv:6:7: syntax error, unexpected super
+tests/chB/B-keyword-supply0-as-identifier.sv	ok	%Error: B-keyword-supply0-as-identifier.sv:6:7: syntax error, unexpected supply0
+tests/chB/B-keyword-supply1-as-identifier.sv	ok	%Error: B-keyword-supply1-as-identifier.sv:6:7: syntax error, unexpected supply1
+tests/chB/B-keyword-sync_accept_on-as-identifier.sv	ok	%Error: B-keyword-sync_accept_on-as-identifier.sv:6:7: syntax error, unexpected sync_accept_on
+tests/chB/B-keyword-sync_reject_on-as-identifier.sv	ok	%Error: B-keyword-sync_reject_on-as-identifier.sv:6:7: syntax error, unexpected sync_reject_on
+tests/chB/B-keyword-table-as-identifier.sv	ok	%Error: B-keyword-table-as-identifier.sv:6:7: syntax error, unexpected table
+tests/chB/B-keyword-tagged-as-identifier.sv	ok	%Error: B-keyword-tagged-as-identifier.sv:6:7: syntax error, unexpected tagged
+tests/chB/B-keyword-task-as-identifier.sv	ok	%Error: B-keyword-task-as-identifier.sv:6:7: syntax error, unexpected task
+tests/chB/B-keyword-this-as-identifier.sv	ok	%Error: B-keyword-this-as-identifier.sv:6:7: syntax error, unexpected this
+tests/chB/B-keyword-throughout-as-identifier.sv	ok	%Error: B-keyword-throughout-as-identifier.sv:6:7: syntax error, unexpected throughout
+tests/chB/B-keyword-time-as-identifier.sv	ok	%Error: B-keyword-time-as-identifier.sv:6:7: syntax error, unexpected time
+tests/chB/B-keyword-timeprecision-as-identifier.sv	ok	%Error: B-keyword-timeprecision-as-identifier.sv:6:7: syntax error, unexpected timeprecision
+tests/chB/B-keyword-timeunit-as-identifier.sv	ok	%Error: B-keyword-timeunit-as-identifier.sv:6:7: syntax error, unexpected timeunit
+tests/chB/B-keyword-tran-as-identifier.sv	ok	%Error: B-keyword-tran-as-identifier.sv:6:7: syntax error, unexpected tran
+tests/chB/B-keyword-tranif0-as-identifier.sv	ok	%Error: B-keyword-tranif0-as-identifier.sv:6:7: syntax error, unexpected tranif0
+tests/chB/B-keyword-tranif1-as-identifier.sv	ok	%Error: B-keyword-tranif1-as-identifier.sv:6:7: syntax error, unexpected tranif1
+tests/chB/B-keyword-tri-as-identifier.sv	ok	%Error: B-keyword-tri-as-identifier.sv:6:7: syntax error, unexpected tri
+tests/chB/B-keyword-tri0-as-identifier.sv	ok	%Error: B-keyword-tri0-as-identifier.sv:6:7: syntax error, unexpected tri0
+tests/chB/B-keyword-tri1-as-identifier.sv	ok	%Error: B-keyword-tri1-as-identifier.sv:6:7: syntax error, unexpected tri1
+tests/chB/B-keyword-triand-as-identifier.sv	ok	%Error: B-keyword-triand-as-identifier.sv:6:7: syntax error, unexpected triand
+tests/chB/B-keyword-trior-as-identifier.sv	ok	%Error: B-keyword-trior-as-identifier.sv:6:7: syntax error, unexpected trior
+tests/chB/B-keyword-trireg-as-identifier.sv	ok	%Error: B-keyword-trireg-as-identifier.sv:6:7: syntax error, unexpected trireg
+tests/chB/B-keyword-type-as-identifier.sv	ok	%Error: B-keyword-type-as-identifier.sv:6:7: syntax error, unexpected type
+tests/chB/B-keyword-typedef-as-identifier.sv	ok	%Error: B-keyword-typedef-as-identifier.sv:6:7: syntax error, unexpected typedef
+tests/chB/B-keyword-union-as-identifier.sv	ok	%Error: B-keyword-union-as-identifier.sv:6:7: syntax error, unexpected union
+tests/chB/B-keyword-unique-as-identifier.sv	ok	%Error: B-keyword-unique-as-identifier.sv:6:7: syntax error, unexpected unique
+tests/chB/B-keyword-unique0-as-identifier.sv	ok	%Error: B-keyword-unique0-as-identifier.sv:6:7: syntax error, unexpected unique0
+tests/chB/B-keyword-unsigned-as-identifier.sv	ok	%Error: B-keyword-unsigned-as-identifier.sv:6:15: syntax error, unexpected ';'
+tests/chB/B-keyword-until-as-identifier.sv	ok	%Error: B-keyword-until-as-identifier.sv:6:7: syntax error, unexpected until
+tests/chB/B-keyword-until_with-as-identifier.sv	ok	%Error: B-keyword-until_with-as-identifier.sv:6:7: syntax error, unexpected until_with
+tests/chB/B-keyword-untyped-as-identifier.sv	ok	%Error: B-keyword-untyped-as-identifier.sv:6:7: syntax error, unexpected untyped
+tests/chB/B-keyword-use-as-identifier.sv	ok	%Error: B-keyword-use-as-identifier.sv:6:7: syntax error, unexpected use
+tests/chB/B-keyword-uwire-as-identifier.sv	ok	%Error: B-keyword-uwire-as-identifier.sv:6:7: syntax error, unexpected wire
+tests/chB/B-keyword-var-as-identifier.sv	ok	%Error: B-keyword-var-as-identifier.sv:6:7: syntax error, unexpected var
+tests/chB/B-keyword-vectored-as-identifier.sv	ok	%Error: B-keyword-vectored-as-identifier.sv:6:7: syntax error, unexpected vectored
+tests/chB/B-keyword-virtual-as-identifier.sv	ok	%Error: B-keyword-virtual-as-identifier.sv:6:7: syntax error, unexpected virtual
+tests/chB/B-keyword-void-as-identifier.sv	ok	%Error: B-keyword-void-as-identifier.sv:6:7: syntax error, unexpected void
+tests/chB/B-keyword-wait-as-identifier.sv	ok	%Error: B-keyword-wait-as-identifier.sv:6:7: syntax error, unexpected wait
+tests/chB/B-keyword-wait_order-as-identifier.sv	ok	%Error: B-keyword-wait_order-as-identifier.sv:6:7: syntax error, unexpected wait_order
+tests/chB/B-keyword-wand-as-identifier.sv	ok	%Error: B-keyword-wand-as-identifier.sv:6:7: syntax error, unexpected wand
+tests/chB/B-keyword-weak-as-identifier.sv	ok	%Error: B-keyword-weak-as-identifier.sv:6:7: syntax error, unexpected weak
+tests/chB/B-keyword-weak0-as-identifier.sv	ok	%Error: B-keyword-weak0-as-identifier.sv:6:7: syntax error, unexpected weak0
+tests/chB/B-keyword-weak1-as-identifier.sv	ok	%Error: B-keyword-weak1-as-identifier.sv:6:7: syntax error, unexpected weak1
+tests/chB/B-keyword-while-as-identifier.sv	ok	%Error: B-keyword-while-as-identifier.sv:6:7: syntax error, unexpected while
+tests/chB/B-keyword-wildcard-as-identifier.sv	ok	%Error: B-keyword-wildcard-as-identifier.sv:6:7: syntax error, unexpected wildcard
+tests/chB/B-keyword-wire-as-identifier.sv	ok	%Error: B-keyword-wire-as-identifier.sv:6:7: syntax error, unexpected wire
+tests/chB/B-keyword-with-as-identifier.sv	ok	%Error: B-keyword-with-as-identifier.sv:6:7: syntax error, unexpected with
+tests/chB/B-keyword-within-as-identifier.sv	ok	%Error: B-keyword-within-as-identifier.sv:6:7: syntax error, unexpected within
+tests/chB/B-keyword-wor-as-identifier.sv	ok	%Error: B-keyword-wor-as-identifier.sv:6:7: syntax error, unexpected wor
+tests/chB/B-keyword-xnor-as-identifier.sv	ok	%Error: B-keyword-xnor-as-identifier.sv:6:7: syntax error, unexpected xnor
+tests/chB/B-keyword-xor-as-identifier.sv	ok	%Error: B-keyword-xor-as-identifier.sv:6:7: syntax error, unexpected xor
+tests/chB/B-keywords-as-escaped-identifiers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chB/B-keywords-in-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chC/C.2-ended-method-without-clock.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chC/C.2-sequence-ended-and-sampled.sv	false-reject	%Error: C.2-sequence-ended-and-sampled.sv:5:32: Can't find definition of variable/method: 'triggered'
+tests/chC/C.3-packed-data-access.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chC/C.4-deprecated-constructs-still-parse.sv	ok	%Warning-IEEEMAYDEPRECATE: C.4-deprecated-constructs-still-parse.sv:9:5: Feature may be deprecated in future IEEE standard
+tests/chD/D.2-optional-system-tasks.sv	false-reject	%Error: D.2-optional-system-tasks.sv:8:9: Unsupported or unknown PLI call: '$countdrivers'
+tests/chE/E.2-default-decay-time-without-value.sv	ok	%Error: E.2-default-decay-time-without-value.sv:4:1: Define or directive not defined: '`default_decay_time'
+tests/chE/E.2-optional-directives.sv	false-reject	%Error-UNSUPPORTED: E.2-optional-directives.sv:6:1: Unsupported: Verilog optional directive not implemented: '`default_trireg_strength 100'
+tests/chE/E.3-default-trireg-strength-out-of-range.sv	ok	%Error-UNSUPPORTED: E.3-default-trireg-strength-out-of-range.sv:4:1: Unsupported: Verilog optional directive not implemented: '`default_trireg_strength 300'
+tests/chG/G.3-semaphore-unknown-method.sv	ok	%Error: G.3-semaphore-unknown-method.sv:4:34: Class method 'acquire' not found in class 'semaphore'
+tests/chG/G.3-std-package-classes.sv	false-reject	%Error: G.3-std-package-classes.sv:8:3: Can't find typedef/interface: 'weak_reference'
+tests/chG/G.6-process-state-enum.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905

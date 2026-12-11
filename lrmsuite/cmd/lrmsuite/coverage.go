@@ -53,6 +53,37 @@ func chapterLess(a, b string) bool {
 	return a < b
 }
 
+// loadNotApplicable reads notapplicable.txt: clause numbers (a clause and
+// everything under it) that no SystemVerilog source test can cover, such as the
+// C headers and the VPI object model, each with the reason.
+func loadNotApplicable() ([]string, error) {
+	b, err := os.ReadFile("notapplicable.txt")
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		p, _, _ := strings.Cut(l, "\t")
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func notApplicable(c string, list []string) bool {
+	for _, p := range list {
+		if c == p || strings.HasPrefix(c, p+".") {
+			return true
+		}
+	}
+	return false
+}
+
 func cmdCoverage(args []string) error {
 	fs := flag.NewFlagSet("coverage", flag.ExitOnError)
 	chapter := fs.String("chapter", "", "only this chapter (or annex letter)")
@@ -66,6 +97,10 @@ func cmdCoverage(args []string) error {
 	if err != nil {
 		return err
 	}
+	na, err := loadNotApplicable()
+	if err != nil {
+		return err
+	}
 	count := map[string]int{}
 	for _, t := range tests {
 		for _, c := range t.Clauses {
@@ -73,6 +108,7 @@ func cmdCoverage(args []string) error {
 		}
 	}
 	total, covered := map[string]int{}, map[string]int{}
+	skipped := 0
 	var chapters []string
 	hasChildren := map[string]bool{}
 	for _, c := range order {
@@ -86,6 +122,10 @@ func cmdCoverage(args []string) error {
 			continue
 		}
 		if c == ch && hasChildren[ch] { // a heading with subclauses is not a clause of its own
+			continue
+		}
+		if notApplicable(c, na) {
+			skipped++
 			continue
 		}
 		if total[ch] == 0 {
@@ -105,6 +145,6 @@ func cmdCoverage(args []string) error {
 		all += total[ch]
 		got += covered[ch]
 	}
-	fmt.Printf("    %-52s %4d / %-4d (%d tests)\n", "total", got, all, len(tests))
+	fmt.Printf("    %-52s %4d / %-4d (%d tests, %d clauses not applicable)\n", "total", got, all, len(tests), skipped)
 	return nil
 }
