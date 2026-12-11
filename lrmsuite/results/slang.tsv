@@ -434,3 +434,53 @@ tests/ch8/8.8-typed-constructor.sv	ok
 tests/ch8/8.9-non-static-via-scope.sv	ok	8.9-non-static-via-scope.sv:7:11: error: invalid use of non-static class property 'n'
 tests/ch8/8.9-static-properties.sv	ok	
 tests/ch8/8.9-static-property-via-scope.sv	ok	
+tests/ch9/9.2.1-initial-in-package.sv	ok	9.2.1-initial-in-package.sv:7:3: error: member not allowed in package
+tests/ch9/9.2.1-initial.sv	ok	
+tests/ch9/9.2.2.1-always.sv	ok	
+tests/ch9/9.2.2.2-always-comb-and-assign.sv	ok	9.2.2.2-always-comb-and-assign.sv:7:10: error: cannot mix continuous and procedural assignments to variable 'y' [-Wmixed-var-assigns]
+tests/ch9/9.2.2.2-always-comb-and-initial.sv	ok	9.2.2.2-always-comb-and-initial.sv:6:15: error: variable 'y' driven by always_comb procedure cannot be written to by any other process [-Wmultiple-always-assign
+tests/ch9/9.2.2.2-always-comb-function-call.sv	ok	
+tests/ch9/9.2.2.2-always-comb-two-processes.sv	ok	9.2.2.2-always-comb-two-processes.sv:8:15: error: variable 'y' driven by always_comb procedure cannot be written to by any other process [-Wmultiple-always-assi
+tests/ch9/9.2.2.2-always-comb-wait.sv	ok	9.2.2.2-always-comb-wait.sv:6:21: error: statements that pass time are not allowed in this context
+tests/ch9/9.2.2.2-always-comb-with-timing.sv	ok	9.2.2.2-always-comb-with-timing.sv:7:21: error: statements that pass time are not allowed in this context
+tests/ch9/9.2.2.2-always-comb.sv	ok	
+tests/ch9/9.2.2.3-always-latch-two-processes.sv	ok	9.2.2.3-always-latch-two-processes.sv:7:25: error: variable 'q' driven by always_latch procedure cannot be written to by any other process [-Wmultiple-always-as
+tests/ch9/9.2.2.3-always-latch.sv	ok	
+tests/ch9/9.2.2.4-always-ff-blocking-timing.sv	ok	9.2.2.4-always-ff-blocking-timing.sv:6:34: error: always_ff procedures cannot have blocking timing controls
+tests/ch9/9.2.2.4-always-ff-two-processes.sv	ok	9.2.2.4-always-ff-two-processes.sv:7:28: error: variable 'q' driven by always_ff procedure cannot be written to by any other process [-Wmultiple-always-assigns]
+tests/ch9/9.2.2.4-always-ff-without-event.sv	ok	9.2.2.4-always-ff-without-event.sv:7:3: error: always_ff procedure must have one and only one event control
+tests/ch9/9.2.2.4-always-ff.sv	ok	
+tests/ch9/9.2.3-final-with-delay.sv	ok	9.2.3-final-with-delay.sv:6:15: error: statements that pass time are not allowed in this context
+tests/ch9/9.2.3-final-with-event.sv	ok	9.2.3-final-with-event.sv:6:15: error: statements that pass time are not allowed in this context
+tests/ch9/9.2.3-final.sv	ok	
+tests/ch9/9.3.1-block-end-label-mismatch.sv	ok	9.3.1-block-end-label-mismatch.sv:6:9: error: 'b' doesn't match previous name 'a'
+tests/ch9/9.3.1-block-end-label-without-begin-label.sv	ok	9.3.1-block-end-label-without-begin-label.sv:6:9: error: trailing name not allowed on previously unnamed block
+tests/ch9/9.3.1-sequential-block.sv	ok	
+tests/ch9/9.3.2-fork-unterminated.sv	ok	9.3.2-fork-unterminated.sv:6:22: error: expected 'join'
+tests/ch9/9.3.2-fork-with-declaration.sv	ok	9.3.2-fork-with-declaration.sv:5:9: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplicit-static]
+tests/ch9/9.3.2-join-with-wrong-keyword.sv	ok	9.3.2-join-with-wrong-keyword.sv:5:20: error: use of undeclared identifier 'join_all'
+tests/ch9/9.3.2-parallel-block.sv	ok	
+tests/ch9/9.3.4-block-names.sv	ok	
+tests/ch9/9.3.4-duplicate-block-name.sv	ok	9.3.4-duplicate-block-name.sv:6:19: error: redefinition of 'a' [-Wredefinition]
+tests/ch9/9.3.5-statement-label-before-declaration.sv	ok	9.3.5-statement-label-before-declaration.sv:6:10: error: expected expression
+tests/ch9/9.3.5-statement-labels.sv	ok	
+tests/ch9/9.4.1-delay-control.sv	ok	
+tests/ch9/9.4.1-delay-negative-literal.sv	ok	
+tests/ch9/9.4.1-delay-of-real-x.sv	ok	9.4.1-delay-of-real-x.sv:5:13: error: expected expression
+tests/ch9/9.4.2-edge-of-vector.sv	ok	9.4.2-edge-of-vector.sv:6:21: warning: edge of expression of type 'logic[3:0]' will only trigger on changes to the first bit [-Wmultibit-edge]
+tests/ch9/9.4.2-event-control-empty.sv	ok	9.4.2-event-control-empty.sv:5:13: error: expected expression
+tests/ch9/9.4.2-event-control.sv	ok	9.4.2-event-control.sv:13:30: warning: edge of expression of type 'logic[1:0]' will only trigger on changes to the first bit [-Wmultibit-edge]
+tests/ch9/9.4.2-posedge-without-expression.sv	ok	9.4.2-posedge-without-expression.sv:5:20: error: expected expression
+tests/ch9/9.4.2.3-conditional-event.sv	ok	
+tests/ch9/9.4.2.4-sequence-event.sv	ok	
+tests/ch9/9.4.3-wait-without-condition.sv	ok	9.4.3-wait-without-condition.sv:5:15: error: expected '('
+tests/ch9/9.4.3-wait.sv	ok	
+tests/ch9/9.4.5-intra-assignment.sv	ok	
+tests/ch9/9.4.5-repeat-in-assignment-without-event.sv	ok	9.4.5-repeat-in-assignment-without-event.sv:6:15: error: repeat control must be an event to count
+tests/ch9/9.6-process-control.sv	ok	
+tests/ch9/9.6.1-wait-fork-in-function.sv	ok	9.6.1-wait-fork-in-function.sv:6:22: error: statements that pass time are not allowed in this context
+tests/ch9/9.6.2-disable-unknown.sv	ok	9.6.2-disable-unknown.sv:5:19: error: use of undeclared identifier 'nosuch'
+tests/ch9/9.6.2-disable-variable.sv	ok	9.6.2-disable-variable.sv:6:19: error: disable statement must specify a task or block name
+tests/ch9/9.7-process-class.sv	ok	
+tests/ch9/9.7-process-new.sv	ok	9.7-process-new.sv:7:15: error: cannot create instance of virtual class 'process'
+tests/ch9/9.7-process-unknown-method.sv	ok	9.7-process-unknown-method.sv:6:13: error: no member named 'pause' in 'process'

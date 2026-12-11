@@ -8,4 +8,5 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 6 Data types | 171 | 148 | 47 | 171 | 142 | 90 |
 | 7 Aggregate data types | 92 | 65 | 42 | 90 | 79 | 48 |
 | 8 Classes | 101 | 70 | 41 | 101 | 87 | 47 |
-| **Total** | **436** | **355** | **157** | **433** | **373** | **248** |
+| 9 Processes | 50 | 38 | 24 | 50 | 36 | 31 |
+| **Total** | **486** | **393** | **181** | **483** | **409** | **279** |

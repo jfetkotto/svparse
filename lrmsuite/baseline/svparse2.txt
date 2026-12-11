@@ -82,3 +82,15 @@ tests/ch8/8.4-new-of-non-class.sv	false-accept	accepted, but illegal: 8.4-new-of
 tests/ch8/8.7-constructor-missing-argument.sv	false-accept	accepted, but illegal: 8.7-constructor-missing-argument.sv
 tests/ch8/8.8-typed-constructor-not-a-subclass.sv	false-accept	accepted, but illegal: 8.8-typed-constructor-not-a-subclass.sv
 tests/ch8/8.9-non-static-via-scope.sv	false-accept	accepted, but illegal: A non-static property cannot be named through the class.
+tests/ch9/9.2.1-initial-in-package.sv	false-accept	accepted, but illegal: A procedure belongs to a module, interface, program or checker.
+tests/ch9/9.2.2.2-always-comb-wait.sv	false-accept	accepted, but illegal: 9.2.2.2-always-comb-wait.sv
+tests/ch9/9.2.2.2-always-comb-with-timing.sv	false-accept	accepted, but illegal: always_comb has its own sensitivity and no blocking timing control.
+tests/ch9/9.2.2.4-always-ff-blocking-timing.sv	false-accept	accepted, but illegal: 9.2.2.4-always-ff-blocking-timing.sv
+tests/ch9/9.2.2.4-always-ff-without-event.sv	false-accept	accepted, but illegal: always_ff needs one and only one event control.
+tests/ch9/9.2.3-final-with-delay.sv	false-accept	accepted, but illegal: A final procedure takes no time: no delay, wait or event control.
+tests/ch9/9.2.3-final-with-event.sv	false-accept	accepted, but illegal: 9.2.3-final-with-event.sv
+tests/ch9/9.3.1-block-end-label-without-begin-label.sv	false-accept	accepted, but illegal: 9.3.1-block-end-label-without-begin-label.sv
+tests/ch9/9.6.2-disable-variable.sv	false-accept	accepted, but illegal: 9.6.2-disable-variable.sv
+tests/ch9/9.7-process-class.sv	false-reject	rejected, but legal: 9.7-process-class.sv
+tests/ch9/9.7-process-new.sv	false-accept	accepted, but illegal: A process object is made by running a process, never with new.
+tests/ch9/9.7-process-unknown-method.sv	false-accept	accepted, but illegal: 9.7-process-unknown-method.sv
