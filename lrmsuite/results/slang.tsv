@@ -333,6 +333,100 @@ tests/ch16/16.9.3-rose-without-argument.sv	ok	16.9.3-rose-without-argument.sv:5:
 tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	
 tests/ch16/16.9.3-sampled-value-functions.sv	ok	
 tests/ch16/16.x-assertion-binding.sv	ok	
+tests/ch17/17.2-checker-declaration.sv	ok	
+tests/ch17/17.2-checker-end-label-mismatch.sv	ok	17.2-checker-end-label-mismatch.sv:4:25: error: 'd' doesn't match previous name 'c'
+tests/ch17/17.2-checker-inout-port.sv	ok	17.2-checker-inout-port.sv:4:12: error: checker port direction cannot be 'inout'
+tests/ch17/17.2-checker-instantiates-module.sv	ok	17.2-checker-instantiates-module.sv:6:3: error: cannot instantiate a module in a checker
+tests/ch17/17.2-checker-with-always.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch17/17.2-checker-with-module-items.sv	ok	17.2-checker-with-module-items.sv:6:3: error: member not allowed in checker declaration
+tests/ch17/17.2-checker-with-ref-port.sv	ok	17.2-checker-with-ref-port.sv:4:12: error: assertion item port direction cannot be 'ref'
+tests/ch17/17.3-checker-instantiation.sv	ok	
+tests/ch17/17.3-checker-output-given-expression.sv	ok	17.3-checker-output-given-expression.sv:6:8: error: expression is not assignable
+tests/ch17/17.3-checker-recursive.sv	ok	17.3-checker-recursive.sv:5:5: fatal error: checker instantiation exceeded maximum depth of 64
+tests/ch17/17.3-checker-too-many-ports.sv	ok	17.3-checker-too-many-ports.sv:6:11: error: too many port connections given to instantiation of 'c' (2 given, expected 1)
+tests/ch17/17.3-checker-unknown-port.sv	ok	17.3-checker-unknown-port.sv:6:5: error: argument 'a' is missing a value
+tests/ch17/17.4-context-inference.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch17/17.4-inferred-clock-in-non-default.sv	ok	17.4-inferred-clock-in-non-default.sv:5:31: error: the $inferred_clock system function can only be used as the entire default value expression for a sequence or
+tests/ch17/17.6-covergroup-in-checker.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch17/17.7-checker-variable-blocking-in-always-ff.sv	ok	17.7-checker-variable-blocking-in-always-ff.sv:7:28: error: blocking assignments in checkers can only occur in always_comb and always_latch procedures
+tests/ch17/17.7-checker-variable-initial-and-always.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch17/17.7-checker-variables.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch17/17.8-functions-in-checkers.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch17/17.8-task-in-checker.sv	ok	17.8-task-in-checker.sv:5:3: error: member not allowed in checker declaration
+tests/ch18/18.10-dynamic-constraint-modification.sv	ok	
+tests/ch18/18.11-inline-random-variable-control.sv	ok	
+tests/ch18/18.12-std-randomize-of-non-variable.sv	ok	18.12-std-randomize-of-non-variable.sv:6:31: error: expression is not assignable
+tests/ch18/18.12-std-randomize.sv	ok	
+tests/ch18/18.13-random-functions.sv	ok	
+tests/ch18/18.13-srandom-without-argument.sv	ok	18.13-srandom-without-argument.sv:7:11: error: too few arguments for 'srandom'; expected 1 but 0 were provided
+tests/ch18/18.13-urandom-range-too-many-arguments.sv	ok	18.13-urandom-range-too-many-arguments.sv:6:36: error: too many arguments for '$urandom_range'; expected 2 but 3 were provided
+tests/ch18/18.16-randcase-weight-real.sv	ok	18.16-randcase-weight-real.sv:6:20: error: expression type 'real' is not integral
+tests/ch18/18.16-randcase-without-items.sv	false-accept	
+tests/ch18/18.16-randcase.sv	ok	
+tests/ch18/18.17-randsequence-duplicate-production.sv	ok	18.17-randsequence-duplicate-production.sv:8:5: error: redefinition of 'a' [-Wredefinition]
+tests/ch18/18.17-randsequence-production-argument-count.sv	ok	18.17-randsequence-production-argument-count.sv:6:9: error: too many arguments for 'a'; expected 1 but 2 were provided
+tests/ch18/18.17-randsequence-recursive.sv	ok	
+tests/ch18/18.17-randsequence-undefined-production.sv	ok	18.17-randsequence-undefined-production.sv:5:32: error: use of undeclared identifier 'nosuch'
+tests/ch18/18.17-randsequence-unknown-start.sv	ok	18.17-randsequence-unknown-start.sv:5:25: error: use of undeclared identifier 'nosuch'
+tests/ch18/18.17-randsequence-unterminated.sv	ok	18.17-randsequence-unterminated.sv:5:36: error: expected 'endsequence'
+tests/ch18/18.17-randsequence.sv	ok	
+tests/ch18/18.4-rand-and-randc.sv	ok	18.4-rand-and-randc.sv:5:17: error: qualifier 'randc' cannot be used together with 'rand' in a declaration
+tests/ch18/18.4-rand-on-real.sv	ok	
+tests/ch18/18.4-rand-outside-class.sv	ok	18.4-rand-outside-class.sv:5:3: error: member not allowed in module declaration
+tests/ch18/18.4-randc-on-real.sv	ok	18.4-randc-on-real.sv:5:23: error: 'real' is not a valid type for a 'randc' property
+tests/ch18/18.5-constraint-blocks.sv	ok	
+tests/ch18/18.5-constraint-duplicate-name.sv	ok	18.5-constraint-duplicate-name.sv:5:59: error: redefinition of 'c' [-Wredefinition]
+tests/ch18/18.5-constraint-end-label-mismatch.sv	ok	18.5-constraint-end-label-mismatch.sv:5:48: error: expected member
+tests/ch18/18.5-constraint-on-unknown-variable.sv	ok	18.5-constraint-on-unknown-variable.sv:5:39: error: use of undeclared identifier 'nosuch'
+tests/ch18/18.5-constraint-outside-class.sv	ok	18.5-constraint-outside-class.sv:6:3: error: constraint block can only be declared inside a class
+tests/ch18/18.5-constraint-prototype-never-defined.sv	false-accept	18.5-constraint-prototype-never-defined.sv:5:35: warning: no body for implicit constraint block 'c' [-Wconstraint-missing]
+tests/ch18/18.5-constraint-with-assignment.sv	ok	18.5-constraint-with-assignment.sv:6:39: error: assignment expressions are not allowed in this context
+tests/ch18/18.5-extern-constraint.sv	ok	
+tests/ch18/18.5-external-constraint-without-prototype.sv	ok	18.5-external-constraint-without-prototype.sv:6:14: error: out-of-block definition of 'c' does not match any declaration in 'C'
+tests/ch18/18.5.10-static-constraint-block.sv	ok	
+tests/ch18/18.5.11-function-with-output-in-constraint.sv	ok	18.5.11-function-with-output-in-constraint.sv:8:25: error: cannot call a function with ref or output arguments in constraints
+tests/ch18/18.5.11-functions-in-constraints.sv	ok	
+tests/ch18/18.5.11-task-in-constraint.sv	ok	18.5.11-task-in-constraint.sv:8:20: error: cannot invoke tasks in constraints
+tests/ch18/18.5.12-constraint-guards.sv	ok	
+tests/ch18/18.5.13-disable-soft-non-rand.sv	ok	18.5.13-disable-soft-non-rand.sv:5:47: error: target of 'disable soft' constraint must be a 'rand' variable
+tests/ch18/18.5.13-soft-constraints.sv	ok	
+tests/ch18/18.5.13-soft-on-randc.sv	ok	18.5.13-soft-on-randc.sv:5:51: error: 'randc' variables cannot be used in 'soft' constraints
+tests/ch18/18.5.13-soft-with-uniqueness.sv	ok	18.5.13-soft-with-uniqueness.sv:5:47: error: expected expression
+tests/ch18/18.5.2-constraint-inheritance.sv	ok	
+tests/ch18/18.5.3-dist-in-inside.sv	ok	18.5.3-dist-in-inside.sv:5:51: error: expected ','
+tests/ch18/18.5.3-dist-weight-not-integral.sv	ok	18.5.3-dist-weight-not-integral.sv:5:53: error: expression type 'real' is not integral
+tests/ch18/18.5.3-dist-without-weight.sv	ok	
+tests/ch18/18.5.3-distribution.sv	ok	
+tests/ch18/18.5.4-unique-constraint.sv	ok	
+tests/ch18/18.5.4-unique-of-mismatched-types.sv	ok	18.5.4-unique-of-mismatched-types.sv:8:31: error: type of 'r' is 'real' which is not equivalent to the type of other variables in the constraint (previously saw
+tests/ch18/18.5.4-unique-with-single-member.sv	ok	
+tests/ch18/18.5.5-implication-of-non-boolean.sv	ok	
+tests/ch18/18.5.5-implication-with-real-antecedent.sv	false-accept	
+tests/ch18/18.5.5-implication.sv	ok	
+tests/ch18/18.5.6-else-without-if.sv	ok	18.5.6-else-without-if.sv:5:39: error: expected member
+tests/ch18/18.5.7-array-reduction-unknown-method.sv	ok	18.5.7-array-reduction-unknown-method.sv:5:63: error: invalid operands to binary expression ('int$[$]' and 'int')
+tests/ch18/18.5.7-foreach-too-many-variables.sv	false-accept	
+tests/ch18/18.5.7-iterative-constraints.sv	ok	
+tests/ch18/18.5.8-global-constraint-on-nonrand-handle.sv	ok	
+tests/ch18/18.5.8-global-constraints.sv	ok	
+tests/ch18/18.5.9-solve-before-non-rand.sv	ok	18.5.9-solve-before-non-rand.sv:8:26: error: target of 'solve before' constraint must be a random variable
+tests/ch18/18.5.9-solve-before-randc.sv	ok	18.5.9-solve-before-randc.sv:9:26: error: 'randc' variables cannot be used in 'solve before' constraints
+tests/ch18/18.5.9-variable-ordering.sv	ok	
+tests/ch18/18.6-pre-randomize-with-return-value.sv	ok	18.6-pre-randomize-with-return-value.sv:5:25: error: override for 'pre_randomize' should be a public non-static function that returns void and takes no paramete
+tests/ch18/18.6-randomize-methods.sv	ok	
+tests/ch18/18.6-randomize-of-non-class.sv	ok	18.6-randomize-of-non-class.sv:6:18: error: invalid member access for type 'int'
+tests/ch18/18.6-randomize-override.sv	ok	18.6-randomize-override.sv:6:25: error: cannot override built-in method 'randomize'
+tests/ch18/18.6-randomize-unknown-variable.sv	ok	18.6-randomize-unknown-variable.sv:7:29: error: use of undeclared identifier 'nosuch'
+tests/ch18/18.6-randomize-with-non-member.sv	ok	18.6-randomize-with-non-member.sv:8:29: error: expected class property name
+tests/ch18/18.7-inline-constraint-assignment.sv	ok	18.7-inline-constraint-assignment.sv:7:38: error: assignment expressions are not allowed in this context
+tests/ch18/18.7-inline-constraints.sv	ok	
+tests/ch18/18.7-local-without-scope.sv	ok	18.7-local-without-scope.sv:7:49: error: use of undeclared identifier 'nosuch'
+tests/ch18/18.8-rand-mode-assign.sv	ok	18.8-rand-mode-assign.sv:7:25: error: expression is not assignable
+tests/ch18/18.8-rand-mode-on-non-rand.sv	ok	18.8-rand-mode-on-non-rand.sv:7:14: error: invalid member access for type 'int'
+tests/ch18/18.8-rand-mode-returns-void-use.sv	ok	18.8-rand-mode-returns-void-use.sv:8:25: error: too many arguments for 'rand_mode'; expected 1 but 2 were provided
+tests/ch18/18.8-rand-mode.sv	ok	
+tests/ch18/18.9-constraint-mode-on-variable.sv	ok	18.9-constraint-mode-on-variable.sv:7:14: error: invalid member access for type 'int'
+tests/ch18/18.9-constraint-mode.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key
