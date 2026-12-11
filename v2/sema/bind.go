@@ -1398,9 +1398,16 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	case *ast.TypeOrExpr:
 		if b.scope.ClassifyName(t) != NameType {
 			// "W'(x)" with W a parameter: a size, not a type (LRM 6.24.1).
-			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
-				n.Kind = CastSize
-				n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxElems {
+				if IsIntegral(x.Type()) {
+					n.Kind = CastSize
+					n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+					return n
+				}
+				if unknownType(x.Type()) {
+					return n // what is cast is not known, which is reported where it is
+				}
+				b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "a size cast needs an integral operand, not %s (LRM 6.24.1)", x.Type())
 				return n
 			}
 		}

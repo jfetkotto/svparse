@@ -415,3 +415,30 @@ endmodule`)
 		}
 	}
 }
+
+// A size cast "W'(x)" with a constant W and an operand whose own type is not
+// known says nothing of W, which is where the cascade came from; a known
+// operand that is not integral is reported as that (LRM 6.24.1).
+func TestSizeCastOfUnknownOperand(t *testing.T) {
+	m, c := model(t, `module top #(parameter int W = 8); real r; logic [7:0] v; endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		expr string
+		want []string // substrings of the diagnostics, in order
+	}{
+		{"W'(nosuch)", []string{"nosuch"}}, // only the undeclared name
+		{"W'(r)", []string{"integral operand"}},
+		{"W'(v)", nil},
+	} {
+		_, ds := m.Bind(top, parseExprText(t, tc.expr))
+		if len(ds) != len(tc.want) {
+			t.Errorf("%s: got %v, want %d diagnostics", tc.expr, ds, len(tc.want))
+			continue
+		}
+		for i, w := range tc.want {
+			if !strings.Contains(ds[i].Message, w) {
+				t.Errorf("%s: diagnostic %d is %q, want it to mention %q", tc.expr, i, ds[i].Message, w)
+			}
+		}
+	}
+}
