@@ -247,6 +247,18 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 	for {
 		tok := p.peek()
 
+		if tok.Kind == token.KindKeyword && tok.Text == "matches" && bpCond >= minBP {
+			// "x matches pattern [&&& guard] ? a : b" (LRM 11.4.11): a
+			// cond_predicate in front of '?'. Anywhere else (an if or case
+			// condition) the caller reads the pattern itself, so this is
+			// kept only when a '?' follows.
+			if cond, ok := p.tryMatchesCond(lhs, start); ok {
+				lhs = cond
+				continue
+			}
+			return lhs
+		}
+
 		if tok.Kind == token.KindQuest && bpCond >= minBP {
 			p.advance()
 			then := p.parseExprBP(bpLowest)
@@ -283,6 +295,26 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 		opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
 		lhs = finish(p, start, &ast.Binary{Op: tok.Text, X: lhs, Y: rhs, OpPos: opPos})
 	}
+}
+
+// tryMatchesCond parses "matches pattern { &&& guard }" after x when a '?'
+// follows, and returns the predicate as a matches Binary (the guards in an
+// "&&&" Binary, as parseGuard builds them). Otherwise it leaves the cursor
+// and the errors as they were and reports false.
+func (p *parser) tryMatchesCond(x ast.Expr, start int) (ast.Expr, bool) {
+	savePos, saveErrs := p.pos, len(p.errs)
+	tok := p.advance() // "matches"
+	el, ec := tok.End()
+	opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
+	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePattern(), OpPos: opPos}))
+	if guard := p.parseGuardBP(bpCond + 1); guard != nil {
+		cond = finish(p, start, &ast.Binary{Op: "&&&", X: cond, Y: guard})
+	}
+	if p.peek().Kind != token.KindQuest {
+		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		return nil, false
+	}
+	return cond, true
 }
 
 // parseInsideSet parses the "{ open_range_list }" of an inside expression

@@ -308,3 +308,13 @@ func TestBadIntegerAtomPatternIsReported(t *testing.T) {
 		"package p; parameter int A = int'{default: 1 endpackage",
 	)
 }
+
+// A conditional's "matches" predicate takes a pattern and then '?' (LRM
+// 11.4.11).
+func TestBadMatchesConditionalIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; assign a = t matches tagged b .* ? 1 ; endmodule",
+		"module m; assign a = t matches ? 1 : 0; endmodule",
+		"module m; assign a = t matches tagged b .w &&& ? 1 : 0; endmodule",
+	)
+}

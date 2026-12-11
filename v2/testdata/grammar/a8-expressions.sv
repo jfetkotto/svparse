@@ -24,3 +24,5 @@ module m; initial begin if (i matches tagged Jmp .j &&& j matches tagged JmpC '{
 module m; localparam int a = 8 'hff, b = 8'h ff, c = 4 'sd 9; endmodule
 //= an assignment pattern typed by an integer atom
 package p; parameter int A = int'{default: 1}; localparam byte B = byte'{default: 0}; endpackage
+//= matches in a conditional expression
+module m; assign a = t matches tagged b .* ? 1'b1 : 1'b0; assign k = t matches tagged b .w &&& (w > 3) &&& w[0] ? w : 8'd0; endmodule
