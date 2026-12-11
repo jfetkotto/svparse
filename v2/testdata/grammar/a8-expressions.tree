@@ -61,3 +61,10 @@
   (assertion
     (assert spec=(clocked @(posedge clk) (|| (|| (call $changed a (clock-arg @(clk))) (call $rose b (clock-arg @(posedge clk2)))) (call $past c 2 (empty) (clock-arg @(negedge clk)))))
       (null))))
+//= randomize with a variable list
+(module m
+  (initial
+    (block begin
+      (expr (cast <void> (call (. o randomize) with-vars x,y (constraints "x == 1 ;"))))
+      (expr (cast <void> (call (. o randomize) with-vars (constraints "y == 2 ;"))))
+      (expr (cast <void> (call (. o randomize) with (paren v) (constraints "v > 0 ;")))))))
