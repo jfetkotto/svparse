@@ -7,13 +7,31 @@ import (
 	"time"
 )
 
-// Every rule modelOnly names is registered: a misspelt name would leave the
-// rule meant with the rules that bind, which is safe but slower, and hide that
-// the list is wrong.
-func TestModelOnlyRulesExist(t *testing.T) {
+// Every rule of the package is in exactly one lane or in modelOnly, and
+// every name there is a rule: a misspelt or missing name would leave a rule to
+// run after the others, which is safe but slower, and hide that the lists are
+// wrong.
+func TestRuleLanes(t *testing.T) {
+	where := map[string]int{}
 	for name := range modelOnly {
+		where[name]++
+	}
+	for _, names := range lanes {
+		for _, name := range names {
+			where[name]++
+		}
+	}
+	for name, n := range where {
 		if _, ok := Lookup(name); !ok {
-			t.Errorf("modelOnly names %q, which is not a rule", name)
+			t.Errorf("%q is listed, but is not a rule", name)
+		}
+		if n > 1 {
+			t.Errorf("%q is listed %d times", name, n)
+		}
+	}
+	for _, r := range Rules() {
+		if where[r.Name] == 0 {
+			t.Errorf("rule %q is in no lane and not in modelOnly", r.Name)
 		}
 	}
 }

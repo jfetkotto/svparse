@@ -130,6 +130,7 @@ type Context struct {
 	rule  *Rule
 	out   *[]diag.Diagnostic
 	sh    *shared
+	lane  *lane // nil for a rule that only asks the Model
 	// groups gathers, for a rule with GroupExpansions, the findings of each
 	// macro use.
 	groups map[ast.Position]*expansionGroup
@@ -142,11 +143,10 @@ type expansionGroup struct {
 	messages map[string]bool
 }
 
-// shared holds analyses several rules need, computed once per run. Rules that
-// only ask the Model run on goroutines of their own (see modelOnly), so what
-// they share has a lock each: usageMu, packageMu and checkedMu. The rest is
-// for the rules that bind with the design's environments, which run one
-// after another on one goroutine.
+// shared holds analyses several rules need, computed once per run. Rules run
+// on several goroutines (see modelOnly and lanes), so what any rule may ask
+// for has a lock each: usageMu, packageMu and checkedMu. The rest belongs to
+// the rules of one lane, which run one after another on one goroutine.
 type shared struct {
 	in        Input
 	usageMu   sync.Mutex
@@ -161,52 +161,69 @@ type shared struct {
 	// checked is checkedDefinitions, once worked out.
 	checked     map[string]bool
 	checkedDone bool
-	// instances holds one sema.Instance per elaborated node, and defaults
-	// one for default parameter values, for every rule of the run: an
-	// Instance remembers what it was asked, so a body is bound once for all
-	// the rules that look at it, as slang binds each expression once for all
-	// its analyses. They last as long as the run.
-	instances map[*elab.Node]*sema.Instance
-	defaults  *sema.Instance
 	// operands holds each operand rule's findings, once worked out, and off
 	// the rules the configuration turns off, which are not worked out.
 	operands map[string][]operandFinding
 	off      map[string]bool
 }
 
-// instanceFor is the run's Instance for n, which binds with n's parameter
-// values. The rules run one after another, so sharing it is safe (an
-// Instance is for one goroutine at a time).
+// lane is what the rules of one lane share: they run one after another on
+// one goroutine, beside the other lanes. instances holds one sema.Instance
+// per elaborated node, and defaults one for default parameter values: an
+// Instance remembers what it was asked, so a body is bound once for all the
+// lane's rules that look at it, as slang binds each expression once for all
+// its analyses. Each binds under the lane's fork of the node's environment,
+// which reads what elaboration worked out but writes only its own, so the
+// lanes never share one (sema.EnvForks). They last as long as the run.
+type lane struct {
+	forks     *sema.EnvForks
+	instances map[*elab.Node]*sema.Instance
+	defaults  *sema.Instance
+}
+
+func newLane() *lane {
+	return &lane{forks: sema.NewEnvForks(), instances: map[*elab.Node]*sema.Instance{}}
+}
+
+// lanes groups the rules that bind with the design's environments by what
+// they share: the operand rules one walk, the conversion and width rules the
+// assignments they bind, the case rules their walk, and the driver and latch
+// rules little but their cost. A rule in neither this nor modelOnly (one
+// registered from outside the package) runs once the others are done.
+var lanes = [][]string{
+	{"arith-op-mismatch", "bitwise-op-mismatch", "sign-compare", "sign-mixing"},
+	{"implicit-conv", "packed-array-conv", "width-extension", "width-truncation"},
+	{"case-type", "case-redundant-default"},
+	{"overlapping-drivers", "latch-inferred"},
+}
+
+// instanceFor is the lane's Instance for n, which binds with n's parameter
+// values.
 func (c *Context) instanceFor(n *elab.Node) *sema.Instance {
 	c.mustSpecialize()
-	if in, ok := c.sh.instances[n]; ok {
+	if in, ok := c.lane.instances[n]; ok {
 		return in
 	}
-	if c.sh.instances == nil {
-		c.sh.instances = map[*elab.Node]*sema.Instance{}
-	}
-	in := c.Model.NewInstance(n.Env)
-	c.sh.instances[n] = in
+	in := c.Model.NewInstance(c.lane.forks.Env(n.Env))
+	c.lane.instances[n] = in
 	return in
 }
 
-// defaultInstance is the run's Instance for default parameter values.
+// defaultInstance is the lane's Instance for default parameter values.
 func (c *Context) defaultInstance() *sema.Instance {
 	c.mustSpecialize()
-	if c.sh.defaults == nil {
-		c.sh.defaults = c.Model.NewInstance(nil)
+	if c.lane.defaults == nil {
+		c.lane.defaults = c.Model.NewInstance(nil)
 	}
-	return c.sh.defaults
+	return c.lane.defaults
 }
 
 // modelOnly names the rules that only ask the Model, whose answers may be
 // read from several goroutines (sema/concurrent.go), and never bind with an
 // elaborated node's environment, which may not: an Env, and an Instance, are
-// for one goroutine. These run beside the others, on goroutines of their own,
-// as slang's AnalysisManager runs its analyses on a pool of threads. Any rule
-// not named, a rule registered from outside the package included, runs with
-// those that bind, one at a time; mustSpecialize stops a rule named here
-// that reaches for an environment.
+// for one goroutine. Each runs on a goroutine of its own beside the lanes, as
+// slang's AnalysisManager runs its analyses on a pool of threads;
+// mustSpecialize stops one that reaches for an environment.
 var modelOnly = map[string]bool{
 	"implicit-net": true, "unconnected-input": true, "unconnected-input-explicit": true,
 	"unconnected-input-default": true, "unconnected-output": true,
@@ -219,11 +236,15 @@ var modelOnly = map[string]bool{
 	"unused-wildcard-import": true,
 }
 
-// mustSpecialize panics if the running rule is one of modelOnly: it would bind
-// with an environment that another goroutine is using.
+// mustSpecialize panics if the running rule has no lane, as one of modelOnly
+// has not: it would bind with an environment that another goroutine is using.
 func (c *Context) mustSpecialize() {
-	if c.rule != nil && modelOnly[c.rule.Name] {
-		panic(fmt.Sprintf("rule %s is listed as asking only the Model, but binds with an elaborated node's environment", c.rule.Name))
+	if c.lane == nil {
+		name := ""
+		if c.rule != nil {
+			name = c.rule.Name
+		}
+		panic(fmt.Sprintf("rule %s is listed as asking only the Model, but binds with an elaborated node's environment", name))
 	}
 }
 
@@ -371,22 +392,28 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 		took  time.Duration
 	}
 	results := make([]result, len(all))
-	run := func(i int) {
+	run := func(i int, ln *lane) {
 		if ctx != nil && ctx.Err() != nil {
 			return
 		}
 		r := all[i]
 		var found []diag.Diagnostic
-		c := &Context{Comp: in.Comp, Model: model, Design: in.Design, ctx: ctx, scope: in.Files, rule: &r, out: &found, sh: sh}
+		c := &Context{Comp: in.Comp, Model: model, Design: in.Design, ctx: ctx, scope: in.Files, rule: &r, out: &found, sh: sh, lane: ln}
 		start := time.Now()
 		runRule(&r, c, &found)
 		c.closeGroups()
 		results[i] = result{true, found, time.Since(start)}
 	}
-	// The rules that bind with the design's environments are one task, run
-	// in order; each of the others is a task of its own.
-	var serial []int
-	var tasks []func()
+	// Each lane is a task, its rules run in order; each rule that only asks
+	// the Model is a task of its own; the rest run once those are done.
+	laneOf := map[string]int{}
+	for l, names := range lanes {
+		for _, name := range names {
+			laneOf[name] = l
+		}
+	}
+	inLane := make([][]int, len(lanes))
+	var models, rest []int
 	for i, r := range all {
 		level, off := cfg.level(r)
 		if off {
@@ -394,18 +421,35 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 			continue
 		}
 		all[i].Severity = level
-		if modelOnly[r.Name] {
-			tasks = append(tasks, func() { run(i) })
+		if l, ok := laneOf[r.Name]; ok {
+			inLane[l] = append(inLane[l], i)
+		} else if modelOnly[r.Name] {
+			models = append(models, i)
 		} else {
-			serial = append(serial, i)
+			rest = append(rest, i)
 		}
 	}
-	tasks = append([]func(){func() {
-		for _, i := range serial {
-			run(i)
+	var tasks []func()
+	for _, rules := range inLane {
+		if len(rules) > 0 {
+			tasks = append(tasks, func() {
+				ln := newLane()
+				for _, i := range rules {
+					run(i, ln)
+				}
+			})
 		}
-	}}, tasks...)
+	}
+	for _, i := range models {
+		tasks = append(tasks, func() { run(i, nil) })
+	}
 	runTasks(tasks)
+	if len(rest) > 0 {
+		ln := newLane()
+		for _, i := range rest {
+			run(i, ln)
+		}
+	}
 
 	var set diag.Set
 	for i, res := range results {

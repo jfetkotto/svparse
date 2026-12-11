@@ -849,6 +849,26 @@ requiring identical `svparse elab` output and diagnostics.
         rules do). Working out the keys cost more than the skipping saved
         (blackparrot lint stage 385 ms to 440 ms).
 
+- [x] `perf/lint-lanes`: the rules that bind with elaborated environments
+      run in four lanes beside each other and the model-only rules (operand
+      rules; conversion and width rules; case rules; driver and latch rules,
+      `lint.lanes`), each lane with its own Instances under
+      `sema.EnvForks`: a fork of an environment has its values and reads the
+      types its original worked out (`typeCache.base`), but keeps what it
+      works out itself, so the originals, which nothing writes once
+      elaboration is done, are read by every lane and written by none (slang
+      likewise analyses a frozen compilation from a thread pool).
+      `TestEnvForksConcurrent` reports 40 races without forks; the
+      shared-model race test now has an interface port and a generate loop
+      for the lanes to bind through. `lint`: cva6 0.22 s to 0.18 s (lint
+      stage 115 ms to 68 ms), blackparrot 0.70 s to 0.56 s (293 ms to
+      168 ms), uvm 0.22 s to 0.20 s, taxi 0.75 s to 0.67 s, rsd 0.10 s to
+      0.08 s; peak memory unchanged; output identical on 13 designs over 5
+      runs.
+      - Next: elaboration's assignment-check workers copy environments
+        that start with empty caches (`elab/isolate.go`); forks of the
+        finished build's environments would read what the build worked out.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults
