@@ -22,4 +22,8 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 20 Utility system tasks and system functions | 24 | 15 | 10 | 24 | 18 | 15 |
 | 21 Input/output system tasks and system functions | 8 | 6 | 6 | 8 | 6 | 5 |
 | 22 Compiler directives | 43 | 35 | 18 | 42 | 36 | 34 |
-| **Total** | **1015** | **756** | **385** | **1003** | **833** | **591** |
+| 23 Modules and hierarchy | 89 | 70 | 33 | 88 | 68 | 38 |
+| 24 Programs | 10 | 8 | 6 | 10 | 7 | 8 |
+| 25 Interfaces | 24 | 15 | 8 | 24 | 21 | 9 |
+| 26 Packages | 23 | 14 | 7 | 22 | 16 | 9 |
+| **Total** | **1161** | **863** | **439** | **1147** | **945** | **655** |

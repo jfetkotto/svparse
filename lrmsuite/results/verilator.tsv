@@ -365,7 +365,7 @@ tests/ch18/18.16-randcase-without-items.sv	ok	%Error: 18.16-randcase-without-ite
 tests/ch18/18.16-randcase.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.17-randsequence-duplicate-production.sv	ok	%Error: 18.17-randsequence-duplicate-production.sv:8:5: Duplicate declaration of randsequence production: 'a'
 tests/ch18/18.17-randsequence-production-argument-count.sv	ok	%Error: 18.17-randsequence-production-argument-count.sv:6:14: Too many arguments in call to task 'm.__Vrs0_a'
-tests/ch18/18.17-randsequence-recursive.sv	false-reject	%Error: Verilator threw signal 10. Suggest trying --debug --gdbbt
+tests/ch18/18.17-randsequence-recursive.sv	false-reject	%Error: Verilator internal fault, sorry. Suggest trying --debug --gdbbt
 tests/ch18/18.17-randsequence-undefined-production.sv	ok	%Error: 18.17-randsequence-undefined-production.sv:5:32: Production 'nosuch' not found
 tests/ch18/18.17-randsequence-unknown-start.sv	ok	%Error: 18.17-randsequence-unknown-start.sv:5:11: Production 'nosuch' not found
 tests/ch18/18.17-randsequence-unterminated.sv	ok	%Error: 18.17-randsequence-unterminated.sv:6:1: syntax error, unexpected endmodule, expecting '['
@@ -527,6 +527,152 @@ tests/ch22/22.8-default-nettype-none-implicit-net.sv	ok	%Error: 22.8-default-net
 tests/ch22/22.8-default-nettype.sv	false-reject	%Error-UNSUPPORTED: 22.8-default-nettype.sv:7:1: Unsupported: `default_nettype of other than none or wire: '`default_nettype tri'
 tests/ch22/22.9-unconnected-drive-bad-argument.sv	ok	%Error: 22.9-unconnected-drive-bad-argument.sv:4:1: Bad `unconnected_drive syntax
 tests/ch22/22.9-unconnected-drive.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.10-defparam-of-localparam.sv	ok	%Error: 23.10-defparam-of-localparam.sv:5:36: Instance attempts to override 'L' as a parameter, but it is a local parameter
+tests/ch23/23.10-defparam-unknown.sv	ok	%Error-PINNOTFOUND: 23.10-defparam-unknown.sv:5:36: Parameter not found: 'Q'
+tests/ch23/23.10-parameter-override-not-constant.sv	ok	%Error: 23.10-parameter-override-not-constant.sv:5:29: Expecting expression to be constant, but variable isn't const: 'x'
+tests/ch23/23.10-parameter-override-wrong-kind.sv	ok	%Error: 23.10-parameter-override-wrong-kind.sv:5:20: Parameter type pin value isn't a type: Param 'T' of 'u'
+tests/ch23/23.10-parameter-overrides.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.10-parameter-type-override.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.10.4-elaboration-order.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.10.4-parameter-cycle.sv	ok	%Error: 23.10.4-parameter-cycle.sv:6:17: Variable's initial value is circular: 'B'
+tests/ch23/23.11-bind-instance-name-clash.sv	ok	%Error: 23.11-bind-instance-name-clash.sv:6:19: Unsupported in C: Instance has the same name as variable: 'e'
+tests/ch23/23.11-bind-to-unknown-target.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.11-bind-unknown-module.sv	ok	%Error-MODMISSING: 23.11-bind-unknown-module.sv:5:13: Cannot find file containing module: 'nosuch'
+tests/ch23/23.11-bind.sv	false-reject	%Error: 23.11-bind.sv:10:9: syntax error, unexpected '.'
+tests/ch23/23.2-duplicate-module.sv	false-accept	%Warning-MODDUP: 23.2-duplicate-module.sv:5:8: Duplicate declaration of module: 'm'
+tests/ch23/23.2-module-end-label-mismatch.sv	ok	%Error-ENDLABEL: 23.2-module-end-label-mismatch.sv:4:23: End label 'other' does not match begin label 'm'
+tests/ch23/23.2-module-headers.sv	false-reject	%Error-UNSUPPORTED: 23.2-module-headers.sv:12:12: Unsupported: complex ports (IEEE 1800-2023 23.2.2.1/2)
+tests/ch23/23.2-module-nested-in-module-without-name.sv	ok	%Error: 23.2-module-nested-in-module-without-name.sv:5:10: syntax error, unexpected ';'
+tests/ch23/23.2-module-without-endmodule.sv	ok	%Error: 23.2-module-without-endmodule.sv:5:10: syntax error, unexpected $end
+tests/ch23/23.2.2-mixed-ansi-and-non-ansi.sv	ok	%Error: 23.2.2-mixed-ansi-and-non-ansi.sv:5:9: Input/output/inout does not appear in port list: 'c'
+tests/ch23/23.2.2-non-ansi-declaration-without-port.sv	ok	%Error: 23.2.2-non-ansi-declaration-without-port.sv:6:9: Input/output/inout does not appear in port list: 'b'
+tests/ch23/23.2.2-non-ansi-port-without-declaration.sv	ok	%Error: 23.2.2-non-ansi-port-without-declaration.sv:4:14: Input/output/inout declaration not found for port: 'b'
+tests/ch23/23.2.2-non-ansi-ports.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2-port-declared-twice.sv	ok	%Error: 23.2.2-port-declared-twice.sv:6:10: Duplicate declaration of signal: 'a'
+tests/ch23/23.2.2.3-inherited-direction.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2.3-inout-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2.3-port-kind-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2.3-ref-port-non-variable.sv	ok	%Error-UNSUPPORTED: 23.2.2.3-ref-port-non-variable.sv:4:20: Unsupported: ref/const ref as primary input/output: 'a'
+tests/ch23/23.2.2.4-default-on-inout.sv	ok	%Error-UNSUPPORTED: 23.2.2.4-default-on-inout.sv:4:22: Unsupported: Default value on module inout/ref/constref: 'a'
+tests/ch23/23.2.2.4-default-on-non-ansi.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2.4-default-on-output-net.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2.4-default-port-values.sv	ok	%Warning-PINMISSING: 23.2.2.4-default-port-values.sv:5:15: Instance has missing pin: 'c'
+tests/ch23/23.2.3-duplicate-parameter.sv	ok	%Error: 23.2.3-duplicate-parameter.sv:4:47: Duplicate declaration of signal: 'P'
+tests/ch23/23.2.3-localparam-in-header-overridden.sv	ok	%Error: 23.2.3-localparam-in-header-overridden.sv:5:18: Instance attempts to override 'L' as a parameter, but it is a local parameter
+tests/ch23/23.2.3-localparam-without-value.sv	ok	%Error-PARAMNODEFAULT: 23.2.3-localparam-without-value.sv:4:26: Parameter without default requires ANSI-style parameter list (IEEE 1800-2023 6.20.1): 'L'
+tests/ch23/23.2.3-parameter-without-default-not-given.sv	ok	%Error: 23.2.3-parameter-without-default-not-given.sv:4:28: Parameter without default value is never given value (IEEE 1800-2023 6.20.1): 'P'
+tests/ch23/23.2.3-parameter-without-default.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.3-parameterized-modules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.4-module-contents.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3-duplicate-instance-name.sv	ok	%Error: 23.3-duplicate-instance-name.sv:5:27: Duplicate declaration of instance: 'u'
+tests/ch23/23.3-implicit-named-port-type-mismatch.sv	false-accept	%Warning-WIDTHTRUNC: 23.3-implicit-named-port-type-mismatch.sv:5:36: Input port connection 'a' expects 4 bits on the pin connection, but pin connection's VARREF
+tests/ch23/23.3-implicit-named-port-without-signal.sv	ok	%Error: 23.3-implicit-named-port-without-signal.sv:5:21: Can't find definition of variable: 'a'
+tests/ch23/23.3-instance-mixed-positional-and-named.sv	ok	%Error: 23.3-instance-mixed-positional-and-named.sv:5:29: Mixing positional and .*/named instantiation connection (IEEE 1800-2023 23.3.2)
+tests/ch23/23.3-instance-of-unknown-module.sv	ok	%Error-MODMISSING: 23.3-instance-of-unknown-module.sv:4:13: Cannot find file containing module: 'nosuch'
+tests/ch23/23.3-instance-parameter-twice.sv	ok	%Error: 23.3-instance-parameter-twice.sv:5:27: Duplicate parameter connection: 'P'
+tests/ch23/23.3-instance-parameter-unknown.sv	ok	%Error-PINNOTFOUND: 23.3-instance-parameter-unknown.sv:5:20: Parameter not found: 'Q'
+tests/ch23/23.3-instance-port-connected-twice.sv	ok	%Error: 23.3-instance-port-connected-twice.sv:5:37: Duplicate pin connection: 'a'
+tests/ch23/23.3-instance-port-count.sv	ok	%Error-PINNOTFOUND: 23.3-instance-port-count.sv:5:35: Pin not found: '__pinNumber2'
+tests/ch23/23.3-instance-too-many-parameters.sv	ok	%Error-PINNOTFOUND: 23.3-instance-too-many-parameters.sv:5:22: Parameter not found: '__paramNumber2'
+tests/ch23/23.3-instance-unknown-named-port.sv	ok	%Error-PINNOTFOUND: 23.3-instance-unknown-named-port.sv:5:30: Pin not found: 'b'
+tests/ch23/23.3-instantiation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	ok	%Error: 23.3-wildcard-ports-with-missing-signal.sv:7:26: Can't find definition of variable: 'b'
+tests/ch23/23.3-wildcard-with-explicit-port.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-inout-to-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-output-connected-to-constant.sv	ok	%Error-PORTSHORT: 23.3.3-output-connected-to-constant.sv:5:21: Output port is connected to a constant pin, electrical short
+tests/ch23/23.3.3-output-connected-to-expression.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-output-to-variable-driven-elsewhere.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-port-connection-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-ref-port-connected-to-net.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-two-outputs-to-one-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3-width-mismatch-warns-only.sv	ok	%Warning-WIDTHTRUNC: 23.3.3-width-mismatch-warns-only.sv:6:36: Input port connection 'a' expects 4 bits on the pin connection, but pin connection's VARREF 'x' g
+tests/ch23/23.3.3.5-array-of-instances-ok.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3.5-array-of-instances-port-width.sv	ok	%Error: 23.3.3.5-array-of-instances-port-width.sv:6:42: Input port connection 'a' as part of a module instance array requires 2 or 6 bits, but connection's VARR
+tests/ch23/23.3.3.5-unpacked-array-port-size-mismatch.sv	ok	%Error: 23.3.3.5-unpacked-array-port-size-mismatch.sv:5:34: Illegal assignment: Unmatched array sizes in dimension 0 (4 vs 5)
+tests/ch23/23.3.3.5-unpacked-array-port.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3.6-uwire-two-drivers.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3.6-uwire.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3.7-interconnect.sv	false-reject	%Error-UNSUPPORTED: 23.3.3.7-interconnect.sv:5:3: Unsupported: interconnect
+tests/ch23/23.3.3.7-net-collapsing.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.3.3.8-signed-ports.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.4-nested-module-name-clash.sv	ok	%Error-UNSUPPORTED: 23.4-nested-module-name-clash.sv:6:3: Unsupported: module decls within module decls
+tests/ch23/23.4-nested-module-used-outside.sv	ok	%Error-UNSUPPORTED: 23.4-nested-module-used-outside.sv:6:1: Unsupported: module decls within module decls
+tests/ch23/23.4-nested-module-with-ref-to-outer-and-instantiated-elsewhere.sv	false-reject	%Error-UNSUPPORTED: 23.4-nested-module-with-ref-to-outer-and-instantiated-elsewhere.sv:6:3: Unsupported: module decls within module decls
+tests/ch23/23.4-nested-modules.sv	false-reject	%Error-UNSUPPORTED: 23.4-nested-modules.sv:9:3: Unsupported: module decls within module decls
+tests/ch23/23.5-extern-module-mismatch.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.5-extern-module-with-wildcard.sv	false-reject	%Error: 23.5-extern-module-with-wildcard.sv:4:11: syntax error, unexpected .*, expecting '['
+tests/ch23/23.5-extern-modules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.6-hierarchical-name-through-variable.sv	ok	%Error-UNSUPPORTED: 23.6-hierarchical-name-through-variable.sv:7:17: Unsupported: Member call on object 'VARREF 'a'' which is a 'BASICDTYPE 'logic''
+tests/ch23/23.6-hierarchical-name-unknown.sv	ok	%Error: 23.6-hierarchical-name-unknown.sv:8:17: Can't find definition of 'nosuch' in dotted variable/method: 'u.nosuch'
+tests/ch23/23.6-hierarchical-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.7-member-of-non-struct.sv	ok	%Error-UNSUPPORTED: 23.7-member-of-non-struct.sv:7:17: Unsupported: Member call on object 'VARREF 'a'' which is a 'BASICDTYPE 'int''
+tests/ch23/23.7-member-selects.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.7.1-scope-prefix-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.8-upwards-name-referencing.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.8-upwards-reference-through-instance-name.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.8.1-task-and-function-name-resolution.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.9-redeclaration-in-scope.sv	ok	%Error: 23.9-redeclaration-in-scope.sv:6:8: Duplicate declaration of signal: 'a'
+tests/ch23/23.9-scope-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.9-use-before-declaration.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.9-variable-declared-after-block-use.sv	ok	%Error: 23.9-variable-declared-after-block-use.sv:7:9: syntax error, unexpected IDENTIFIER, expecting "'{"
+tests/ch24/24.3-always-in-program.sv	ok	%Error: 24.3-always-in-program.sv:6:3: syntax error, unexpected always
+tests/ch24/24.3-program-assign-from-module-variable.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch24/24.3-program-contents.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch24/24.3-program-end-label-mismatch.sv	ok	%Error-ENDLABEL: 24.3-program-end-label-mismatch.sv:4:25: End label 'q' does not match begin label 'p'
+tests/ch24/24.3-program-instantiates-module.sv	ok	%Error: 24.3-program-instantiates-module.sv:6:3: syntax error, unexpected IDENTIFIER-for-instance
+tests/ch24/24.3-program.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch24/24.5-blocking-tasks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch24/24.6-anonymous-program-with-name.sv	false-reject	%Error-UNSUPPORTED: 24.6-anonymous-program-with-name.sv:5:1: Unsupported: program decls within module decls
+tests/ch24/24.6-anonymous-program.sv	false-reject	%Error-UNSUPPORTED: 24.6-anonymous-program.sv:4:1: Unsupported: Anonymous programs
+tests/ch24/24.6-program-nested-program-in-interface.sv	false-reject	%Error-UNSUPPORTED: 24.6-program-nested-program-in-interface.sv:5:1: Unsupported: program decls within interface decls
+tests/ch25/25.10-access-to-interface-objects.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.3-generic-interface-port.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.3-interface-end-label-mismatch.sv	ok	%Error: No top level module found
+tests/ch25/25.3-interface-member-unknown.sv	ok	%Error: 25.3-interface-member-unknown.sv:6:13: Can't find definition of 'nosuch' in dotted variable/method: 'i.nosuch'
+tests/ch25/25.3-interface-port-unconnected.sv	ok	%Error: 25.3-interface-port-unconnected.sv:5:11: Interface 'ifc' not connected as parent's interface not connected
+tests/ch25/25.3-interface-port-wrong-interface.sv	ok	%Error: 25.3-interface-port-wrong-interface.sv:6:11: Interface 'a' not connected as parent's interface not connected
+tests/ch25/25.3-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.5-modport-connection-incompatible.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.5-modport-direction-violation.sv	ok	%Error: 25.5-modport-direction-violation.sv:6:13: Attempt to drive input-only modport: 'req'
+tests/ch25/25.5-modport-duplicate-name.sv	ok	%Error: No top level module found
+tests/ch25/25.5-modport-hides-member.sv	ok	%Error: 25.5-modport-hides-member.sv:6:13: Can't find definition of 'ack' in dotted variable/method: 'b.ack'
+tests/ch25/25.5-modport-selected-does-not-exist.sv	ok	%Error: 25.5-modport-selected-does-not-exist.sv:5:15: Modport not found under interface 'bus': 'nosuch'
+tests/ch25/25.5-modport-unknown-signal.sv	ok	%Error: No top level module found
+tests/ch25/25.5-modport-with-ports-and-clocking.sv	false-reject	%Error: No top level module found
+tests/ch25/25.5-modports.sv	false-reject	%Error-UNSUPPORTED: 25.5-modports.sv:9:24: Unsupported: Modport expression with part select (IEEE 1800-2023 25.5.4)
+tests/ch25/25.7-export-without-definition.sv	ok	%Error: No top level module found
+tests/ch25/25.7-import-unknown.sv	ok	%Error: No top level module found
+tests/ch25/25.7-tasks-in-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.8-parameterized-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.9-virtual-interface-from-modport-to-no-modport.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.9-virtual-interface-modport-to-plain-assign.sv	ok	%Error: 25.9-virtual-interface-modport-to-plain-assign.sv:8:15: Operator ASSIGN expected no interface modport on Assign RHS but got 'm' modport.
+tests/ch25/25.9-virtual-interface-new.sv	ok	%Error: 25.9-virtual-interface-new.sv:7:15: new() assignment not legal to non-class data type 'IFACEREFDTYPE'
+tests/ch25/25.9-virtual-interface-wrong-type.sv	ok	%Error: 25.9-virtual-interface-wrong-type.sv:10:15: Operator ASSIGN expected 'a' interface on Assign RHS but 'bi' is a different interface ('b').
+tests/ch25/25.9-virtual-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.2-duplicate-package.sv	ok	%Error: No top level module found
+tests/ch26/26.2-package-end-label-mismatch.sv	ok	%Error-ENDLABEL: 26.2-package-end-label-mismatch.sv:4:25: End label 'q' does not match begin label 'p'
+tests/ch26/26.2-package-with-always.sv	ok	%Error: 26.2-package-with-always.sv:6:3: syntax error, unexpected always
+tests/ch26/26.2-package-with-hierarchical-reference.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.2-package-with-module.sv	ok	%Error: 26.2-package-with-module.sv:5:3: syntax error, unexpected module
+tests/ch26/26.2-package-with-net.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.2-packages.sv	ok	%Warning-WIDTHTRUNC: 26.2-packages.sv:14:16: Logical operator PROPSPEC expects 1 bit on the Property, but Property's VARREF 'v' generates 32 bits.
+tests/ch26/26.3-explicit-import-conflicts-with-local.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.3-import-after-use-wildcard.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.3-import-unknown-item.sv	ok	%Error: 26.3-import-unknown-item.sv:5:18: Import object not found: 'p'
+tests/ch26/26.3-import-unknown-package.sv	ok	%Error: 26.3-import-unknown-package.sv:4:18: Import package not found: 'nosuch'
+tests/ch26/26.3-local-declaration-wins-over-wildcard.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.3-referencing-package-items.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.3-scope-unknown-item.sv	ok	%Error: 26.3-scope-unknown-item.sv:5:33: Can't find definition of scope/variable/func: 'nosuch'
+tests/ch26/26.3-two-explicit-imports-conflict.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.3-wildcard-import-ambiguous.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.5-search-order.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.6-export-not-imported.sv	ok	%Error: Internal Error: 26.6-export-not-imported.sv:4:9: ../V3LinkDot.cpp:532: Module/etc never assigned a symbol entry?
+tests/ch26/26.6-export-unknown-package.sv	ok	%Error: 26.6-export-unknown-package.sv:5:18: Export package not found: 'nosuch'
+tests/ch26/26.6-export.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.7-std-package-import.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch26/26.7-std-package-unknown-item.sv	ok	%Error: 26.7-std-package-unknown-item.sv:5:8: Can't find typedef/interface: 'nosuch'
+tests/ch26/26.7-std-package.sv	false-reject	%Error: 26.7-std-package.sv:6:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member
