@@ -696,6 +696,10 @@ requiring identical `svparse elab` output and diagnostics.
         blackparrot 0.54 s to 0.51 s; output identical on 13 designs.
         Left: building the instance tree itself (blackparrot 286 ms), whose
         templates, limits and diagnostics capture are shared.
+      - Tried and dropped: the part-select check on the same pool. It was 10
+        to 20 ms slower on blackparrot and no faster on cva6: that pass
+        evaluated in the nodes' own environments, whose parameter caches the
+        build had filled, and the worker's copies start empty.
 
 ## Diagnostics against slang
 
