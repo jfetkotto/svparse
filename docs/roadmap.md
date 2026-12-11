@@ -1455,6 +1455,11 @@ header):
 
 - [x] `bugfix/macro-default-empty-call`: an empty actual, `` `D() `` or
       `` `D(, 3) ``, now takes the formal's default (LRM 22.5.1).
+- [x] `bugfix/keyword-cast-pattern`: `parameter int A = int'{default: 1};`
+      was a syntax error (a keyword type before `'{`, LRM A.8.4), and an
+      integer atom was refused as a pattern target; it is a simple bit vector
+      (LRM 6.11.1) of its width. A scalar `bit` or `logic` still is refused,
+      as in slang.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

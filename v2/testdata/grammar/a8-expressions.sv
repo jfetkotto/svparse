@@ -22,3 +22,5 @@ module m; initial begin void'(o.randomize() with (x, y) { x == 1; }); void'(o.ra
 module m; initial begin if (i matches tagged Jmp .j &&& j matches tagged JmpC '{cc:.c, addr:.a} &&& c > 0) r = a; end endmodule
 //= white space inside a based literal
 module m; localparam int a = 8 'hff, b = 8'h ff, c = 4 'sd 9; endmodule
+//= an assignment pattern typed by an integer atom
+package p; parameter int A = int'{default: 1}; localparam byte B = byte'{default: 0}; endpackage

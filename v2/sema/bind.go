@@ -1697,12 +1697,21 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	case *Integral:
 		// "bit [2:0] v = '{a, b, c}": a vector is a packed array of bits and
 		// takes a pattern as one, an item per bit (LRM 7.4.1, 10.9.1). An
-		// integer atom ("int", "byte") has no range written and takes none.
+		// integer atom ("int", "byte") is a simple bit vector too (LRM
+		// 6.11.1), of the width it has.
+		size := t.Range.Size()
 		if !t.HasRange {
-			return fail("an assignment pattern needs an array or struct, not %s", t)
+			w, ok := Bits(t)
+			if !ok {
+				return n
+			}
+			if w == 1 { // a scalar "bit" or "logic" is no vector
+				return fail("an assignment pattern needs an array or struct, not %s", t)
+			}
+			size = w
 		}
 		bit := &Integral{Base: t.Base}
-		for i := 0; i < t.Range.Size(); i++ {
+		for i := 0; i < size; i++ {
 			elemTypes = append(elemTypes, bit)
 		}
 	case *DynamicArray:

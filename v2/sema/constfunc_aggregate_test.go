@@ -358,3 +358,22 @@ endmodule`)
 		}
 	}
 }
+
+// An integer atom is a simple bit vector (LRM 6.11.1), so it takes an array
+// pattern as a vector with a range does, one item per bit (LRM 10.9.1); a
+// pattern with more items than bits is still an error.
+func TestPatternOnIntegerAtom(t *testing.T) {
+	m, c := model(t, `
+module top;
+  int a = int'{default: 1};
+  byte b = '{default: 0};
+  integer d = '{default: 1'b1};
+  int e = '{33{1'b0}};
+endmodule`)
+	top := defScope(t, m, c, "top")
+	_ = top
+	ds := m.CheckStatements()
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "33 items for 32 elements") {
+		t.Errorf("want one 33-for-32 diagnostic, got %v", ds)
+	}
+}

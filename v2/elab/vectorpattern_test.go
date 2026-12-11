@@ -40,7 +40,7 @@ endmodule`
 	for name, c := range map[string]struct{ decl, msg string }{
 		"too many": {"bit [1:0] v = '{1'b1, 1'b0, 1'b1}", "3 items"},
 		"too few":  {"bit [2:0] v = '{1'b1, 1'b0}", "no value for element 2"},
-		"an int":   {"int v = '{1'b1}", "needs an array or struct"},
+		"an int":   {"int v = '{1'b1}", "no value for element 1"}, // 32 bits (LRM 6.11.1)
 		"a bit":    {"bit v = '{1'b1}", "needs an array or struct"},
 	} {
 		_, ds := elaborate(t, "module top; localparam "+c.decl+"; endmodule", Options{})
