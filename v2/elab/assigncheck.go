@@ -23,6 +23,7 @@ import (
 // are left alone.
 func (e *elaborator) checkAssignments(d *Design) {
 	analysed := map[string]bool{}
+	sp := &specs{seen: map[string]bool{}}
 	d.Walk(func(n *Node) bool {
 		if e.cancelled() {
 			return false
@@ -36,16 +37,16 @@ func (e *elaborator) checkAssignments(d *Design) {
 		}
 		if e.replay(passAssignments, key) {
 			analysed[key] = true
+			// Its findings are kept, but the classes it names are found
+			// again: their checks are not.
+			c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(n)), specs: sp}
+			for _, decl := range nodeBody(n) {
+				c.noteTypes(n.Scope, decl)
+			}
 			return true
 		}
 		e.capture()
-		// A scratch environment, so the types worked out for the check are
-		// not kept with the design; parameter values still come from the
-		// instance's own.
-		env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
-		env.Instance = instanceEnv(n.Env)
-		env.Interface, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Hierarchy, n.Env.Missing
-		c := &assignChecker{e: e, inst: e.model.NewInstance(env)}
+		c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(n)), specs: sp}
 		for _, decl := range nodeBody(n) {
 			c.walk(n.Scope, decl)
 		}
@@ -57,6 +58,48 @@ func (e *elaborator) checkAssignments(d *Design) {
 		e.capturing = false
 		return true
 	})
+	e.checkOutsideDesign(sp)
+	e.checkSpecializations(sp)
+}
+
+// nodeEnv is a scratch environment for checking n, so the types worked out for
+// the check are not kept with the design; parameter values still come from the
+// instance's own.
+func (e *elaborator) nodeEnv(n *Node) *sema.Env {
+	env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
+	env.Instance = instanceEnv(n.Env)
+	env.Interface, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Hierarchy, n.Env.Missing
+	return env
+}
+
+// checkOutsideDesign checks the assignments that no instance elaborates: those
+// of packages and of the compilation unit, functions, tasks and classes
+// included (LRM 26.2, 3.12.1). Nothing there depends on an instance's
+// parameters, so one environment does for all.
+func (e *elaborator) checkOutsideDesign(sp *specs) {
+	c := &assignChecker{e: e, inst: e.model.NewInstance(e.newEnv(nil, nil, nil)), specs: sp}
+	for _, f := range e.comp.Files() {
+		if e.cancelled() {
+			return
+		}
+		us, _ := e.model.UnitScope(f.Path)
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.Package:
+				if ps, ok := e.model.ScopeOf(d); ok {
+					for _, item := range d.Body {
+						c.walk(ps, item)
+					}
+				}
+			case *ast.Container, *ast.UDP, *ast.ExternContainer, *ast.Config, *ast.Bind:
+				// Elaborated where it is instantiated, or nothing to check.
+			default:
+				if us != nil {
+					c.walk(us, decl)
+				}
+			}
+		}
+	}
 }
 
 // nodeBody is the declarations a node elaborates.
@@ -75,15 +118,19 @@ func nodeBody(n *Node) []ast.Decl {
 type assignChecker struct {
 	e    *elaborator
 	inst *sema.Instance
+	// specs collects the parameterized classes named, and spec is the one
+	// whose body this checker checks, if any (see classspec.go).
+	specs *specs
+	spec  *ast.Class
 }
 
 // walk checks the assignments under root, which is in scope s. Names are
 // looked up in the innermost scope that encloses them.
 func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 	switch root.(type) {
-	case *ast.Function, *ast.Task, ast.Stmt:
+	case *ast.Function, *ast.Task, *ast.Class, ast.Stmt:
 		if own, ok := c.e.model.ScopeOf(root); ok {
-			s = own // a subroutine or block's locals
+			s = own // a subroutine, class or block's own names
 		}
 	}
 	ast.Inspect(root, func(x ast.Node) bool {
@@ -101,7 +148,12 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 			return false // elaborated as nodes of their own
 		case *ast.Class:
-			return false // may be parameterised; not elaborated here
+			// A class with parameters is a type per specialization: its
+			// body is checked with their values (see classspec.go).
+			c.noteType(s, x)
+			return len(x.Params) == 0 || x == c.spec
+		case *ast.Arg, *ast.TypeAlias, *ast.TypeExpr:
+			c.noteType(s, x)
 		case *ast.ExprStmt:
 			if x.X != nil {
 				_, ds := c.inst.Bind(s, x.X)
@@ -125,6 +177,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.assign(s, name, x.DefaultExpr)
 			}
 		case *ast.Variable:
+			c.noteType(s, x)
 			// An initializer is an assignment to the variable (LRM 6.8).
 			if x.InitialExpr != nil && x.Name != "" {
 				name := &ast.Ident{Name: x.Name}
@@ -227,12 +280,13 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 			}
 		}
 	}
-	if len(ds) != 0 || sema.IsInvalid(l.Type()) || !typedByItself(rhs, l.Type()) {
+	// A typedef whose type could not be worked out is no surer than no type.
+	if len(ds) != 0 || sema.IsInvalid(sema.Resolve(l.Type())) || !typedByItself(rhs, l.Type()) {
 		return
 	}
 	r, ds := c.inst.Bind(s, rhs)
 	c.operands(ds)
-	if len(ds) != 0 || sema.IsInvalid(r.Type()) {
+	if len(ds) != 0 || sema.IsInvalid(sema.Resolve(r.Type())) {
 		return
 	}
 	switch sema.AssignmentOf(l.Type(), rhs, r.Type()) {
@@ -333,8 +387,13 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 }
 
 // hasMember reports whether a value of type t may have a member or method
-// called name. It says yes of any type whose members are not known here.
+// called name. It says yes of any type whose members are not known here, and
+// of rand_mode, which every random variable of a class has, whatever its type
+// (LRM 18.8).
 func hasMember(t sema.Type, name string) bool {
+	if name == "rand_mode" {
+		return true
+	}
 	switch t := t.(type) {
 	case *sema.Integral, *sema.Real:
 		return false
