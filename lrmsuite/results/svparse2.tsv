@@ -1,3 +1,45 @@
+tests/ch10/10.10-unpacked-array-concatenation.sv	ok	
+tests/ch10/10.10-unpacked-concatenation-with-replication-and-type.sv	ok	
+tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	false-accept	
+tests/ch10/10.11-alias-of-variable.sv	false-accept	
+tests/ch10/10.11-alias-single-net.sv	false-accept	
+tests/ch10/10.11-alias-width-mismatch.sv	false-accept	
+tests/ch10/10.11-alias-with-itself.sv	false-accept	
+tests/ch10/10.11-net-aliasing.sv	ok	
+tests/ch10/10.3-assign-dynamic-index.sv	false-accept	
+tests/ch10/10.3-assign-to-constant.sv	ok	10.3-assign-to-constant.sv:6:10: error[assign-to-constant]: parameter "P" is a constant
+tests/ch10/10.3-assign-to-expression.sv	ok	10.3-assign-to-expression.sv:6:12: error[syntax-error]: expected ';', found "+"
+tests/ch10/10.3-assign-to-part-select-of-variable-twice.sv	ok	
+tests/ch10/10.3-assign-unpacked-array-element.sv	ok	
+tests/ch10/10.3-continuous-assignments.sv	ok	
+tests/ch10/10.3-delay-forms.sv	ok	
+tests/ch10/10.3-delay-too-many-values.sv	ok	10.3-delay-too-many-values.sv:7:22: error[syntax-error]: a delay takes at most three values
+tests/ch10/10.3-net-declaration-assignment.sv	ok	
+tests/ch10/10.3-overlapping-continuous-assignments.sv	ok	10.3-overlapping-continuous-assignments.sv:7:10: error[multiple-drivers]: variable "v" is driven by a continuous assignment and by a continuous assignment
+tests/ch10/10.4-assign-to-net-procedurally.sv	ok	10.4-assign-to-net-procedurally.sv:6:11: error[procedural-assign-to-net]: net "w" cannot be assigned in a procedural statement; declare it as a variable
+tests/ch10/10.4-assignment-in-expression-no-parens.sv	ok	10.4-assignment-in-expression-no-parens.sv:6:17: error[syntax-error]: expected ';', found "="
+tests/ch10/10.4-assignment-in-expression.sv	ok	
+tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	
+tests/ch10/10.4-compound-assignment-of-real.sv	ok	
+tests/ch10/10.4-increment-of-net.sv	ok	10.4-increment-of-net.sv:6:11: error[procedural-assign-to-net]: net "w" cannot be assigned in a procedural statement; declare it as a variable
+tests/ch10/10.4-procedural-assignments.sv	ok	
+tests/ch10/10.4.1-blocking-assignment-timing.sv	ok	
+tests/ch10/10.4.2-nonblocking-in-function.sv	ok	
+tests/ch10/10.5-assign-statement-to-net.sv	false-accept	
+tests/ch10/10.5-force-to-expression.sv	ok	10.5-force-to-expression.sv:6:19: error[syntax-error]: expected '=', found "+"
+tests/ch10/10.5-procedural-continuous.sv	ok	
+tests/ch10/10.5-release-without-target.sv	ok	10.5-release-without-target.sv:5:18: error[syntax-error]: expected an expression, found ";"
+tests/ch10/10.7-assignment-extension-and-truncation.sv	false-reject	10.7-assignment-extension-and-truncation.sv:13:20: error[elaboration-task]: $error: a signed RHS sign extends whatever the LHS is
+tests/ch10/10.7-assignment-signed-context.sv	ok	
+tests/ch10/10.8-assignment-pattern-array-wrong-count.sv	ok	10.8-assignment-pattern-array-wrong-count.sv:5:15: error[incompatible-types]: the pattern gives no value for element 2
+tests/ch10/10.8-assignment-pattern-duplicate-index.sv	ok	10.8-assignment-pattern-duplicate-index.sv:5:23: error[incompatible-types]: index 0 is given twice in the pattern (LRM 10.9.1)
+tests/ch10/10.8-assignment-pattern-index-out-of-range.sv	ok	10.8-assignment-pattern-index-out-of-range.sv:5:17: error[incompatible-types]: index 5 is outside the array's range [0:2] (LRM 10.9.1)
+tests/ch10/10.8-assignment-pattern-mixed.sv	ok	10.8-assignment-pattern-mixed.sv:5:23: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
+tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	
+tests/ch10/10.8-assignment-patterns-array.sv	ok	
+tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	false-reject	10.9-assignment-pattern-member-and-type-keys.sv:7:7: error[not-constant]: no member "a" in this constant
+tests/ch10/10.9-assignment-pattern-nested.sv	ok	
+tests/ch10/10.9-assignment-pattern-typed.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:20: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error[incompatible-types]: the pattern has 3 items for 2 elements
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error[incompatible-types]: the pattern gives no value for element 1
