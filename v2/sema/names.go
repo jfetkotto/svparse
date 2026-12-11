@@ -494,7 +494,13 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
 		return
 	}
-	_, ds := c.m.ResolveType(s, t)
+	// The names in the packed dimensions are bound where the walker meets
+	// them, so only the type they apply to is resolved here: working out
+	// "[CVA6Cfg.XLEN-1:0]" again for every declaration was a third of the
+	// check's time on cva6.
+	base := *t
+	base.PackedDims = nil
+	_, ds := c.m.ResolveType(s, &base)
 	for _, d := range ds {
 		if d.Code == diag.CodeUndeclared {
 			c.set.Add(d)

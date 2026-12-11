@@ -898,6 +898,20 @@ requiring identical `svparse elab` output and diagnostics.
         include once: too little for the code. uvm's parse stage is that one
         file, preprocessed (76 ms) then parsed (27 ms) on one goroutine.
 
+- [ ] `perf/binder`: binding itself, now that little is bound twice. On one
+      thread (a benchmark that runs `CheckNames` on fresh compilations of
+      cva6's parsed files) `CheckNames` took 78 ms, 66 MB and 1.17 million
+      allocations per run, `CheckStatements` 48 ms; `CheckNames` is the
+      longest stage of cva6 `check`. The bound trees themselves (`BName`,
+      `BBinary`) and a binder per `Bind` are most of what it allocates.
+      - [x] `perf/names-type-base`: `CheckNames` resolved each declaration's
+        type with its packed ranges to look for undeclared names, evaluating
+        "[CVA6Cfg.XLEN-1:0]" again each time, though the walk binds the
+        names in the ranges itself. It now resolves the type without them.
+        `CheckNames` 86 ms to 79 ms on cva6; the names test covers names in
+        ranges of named types, second ranges, arguments and enum bases, each
+        reported once.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults

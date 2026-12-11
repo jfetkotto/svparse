@@ -28,6 +28,15 @@ func TestCheckNamesReportsUndeclaredNames(t *testing.T) {
 		{"condition", "module m; logic x; always_comb if (nosuch) x = 1; else x = 0; endmodule", "nosuch"},
 		{"index", "module m; logic [3:0] x; logic y; assign y = x[nosuch]; endmodule", "nosuch"},
 		{"range", "module m; logic [nosuch:0] x; endmodule", "nosuch"},
+		// A declared type is resolved without its packed ranges, whose names
+		// the walk binds: each is still reported, and once.
+		{"range of a named type", "package p; typedef logic t_t; endpackage module m; p::t_t [nosuch:0] x; endmodule", "nosuch"},
+		{"second range", "module m; logic [3:0][nosuch:0] x; endmodule", "nosuch"},
+		{"package name in a range", "package p; endpackage module m; logic [p::nosuch:0] x; endmodule", "nosuch"},
+		{"type in a range", "module m; logic [$bits(nosuch)-1:0] x; endmodule", "nosuch"},
+		{"argument range", "module m; function void f(logic [nosuch:0] a); endfunction endmodule", "nosuch"},
+		{"enum base range", "module m; typedef enum logic [nosuch:0] {A} e_t; endmodule", "nosuch"},
+		{"unknown type with a range", "module m; nosuch_t [3:0] x; endmodule", "nosuch_t"},
 		{"initialiser", "module m; logic x = nosuch; endmodule", "nosuch"},
 		{"port connection expression", "module m(input a); leaf u(.p(a & nosuch[0])); endmodule module leaf(input p); endmodule", "nosuch"},
 		{"parameter override", "module m; leaf #(.W(nosuch)) u(); endmodule module leaf #(parameter W = 1)(); endmodule", "nosuch"},
