@@ -70,3 +70,173 @@ tests/ch5/5.9-string-unterminated.sv	ok	%Error: 5.9-string-unterminated.sv:7:14:
 tests/ch5/5.9-triple-quoted-string.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch5/5.9.1-format-specifier-in-string.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch5/5.9.1-special-characters.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.10-default-nettype-none.sv	ok	%Error: 6.10-default-nettype-none.sv:7:10: Signal definition not found, and implicit disabled with `default_nettype: 'w'
+tests/ch6/6.10-default-nettype-tri.sv	false-reject	%Error-UNSUPPORTED: 6.10-default-nettype-tri.sv:3:1: Unsupported: `default_nettype of other than none or wire: '`default_nettype tri'
+tests/ch6/6.10-implicit-net-from-assign.sv	ok	%Warning-IMPLICIT: 6.10-implicit-net-from-assign.sv:7:10: Signal definition not found, creating implicitly: 'w'
+tests/ch6/6.10-implicit-net-from-port-connection.sv	ok	%Warning-IMPLICIT: 6.10-implicit-net-from-port-connection.sv:9:21: Signal definition not found, creating implicitly: 'implicit_net'
+tests/ch6/6.10-implicit-net-in-expression.sv	ok	%Error: 6.10-implicit-net-in-expression.sv:7:14: Can't find definition of variable: 'undeclared_net'
+tests/ch6/6.11-integer-atom-with-packed-dimension.sv	ok	%Error: 6.11-integer-atom-with-packed-dimension.sv:6:7: syntax error, unexpected '['
+tests/ch6/6.11-integer-signedness.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.11-integer-widths.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.11-two-state-and-four-state-types.sv	ok	%Warning-USERERROR: 6.11-two-state-and-four-state-types.sv:11:30: 2-state
+tests/ch6/6.11.1-integral-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.12-real-bit-select.sv	ok	%Error: 6.12-real-bit-select.sv:8:16: Illegal bit or array select; type does not have a bit range, or bad dimension: data type is 'real'
+tests/ch6/6.12-real-bitwise-operator.sv	false-accept	%Warning-REALCVT: 6.12-real-bitwise-operator.sv:7:15: Implicit conversion of real to integer; expected integral input to AND
+tests/ch6/6.12-real-modulus.sv	false-accept	%Warning-REALCVT: 6.12-real-modulus.sv:6:15: Implicit conversion of real to integer; expected integral input to MODDIV
+tests/ch6/6.12-real-types.sv	ok	8 |   if ($bits(shortreal) != 32) $error("shortreal");
+tests/ch6/6.12-real-with-packed-dimension.sv	ok	%Error: 6.12-real-with-packed-dimension.sv:5:8: syntax error, unexpected '['
+tests/ch6/6.12.1-conversion.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.13-void-function-in-expression.sv	ok	%Error: 6.13-void-function-in-expression.sv:8:15: Cannot call a task/void-function as a function: 'f'
+tests/ch6/6.13-void-variable.sv	ok	%Error: 6.13-void-variable.sv:6:3: syntax error, unexpected void
+tests/ch6/6.13-void.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.14-chandle-arithmetic.sv	false-accept	%Warning-WIDTHTRUNC: 6.14-chandle-arithmetic.sv:7:13: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's ADD generates 64 bits.
+tests/ch6/6.14-chandle-in-packed-struct.sv	ok	%Error: 6.14-chandle-in-packed-struct.sv:5:35: Unpacked data type 'chandle' in packed struct/union (IEEE 1800-2023 7.2.1)
+tests/ch6/6.14-chandle-integer-assign.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.14-chandle-net.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.14-chandle.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.15-class-handle.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.16-string-conversion-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.16-string-method-wrong-arguments.sv	ok	%Error: 6.16-string-method-wrong-arguments.sv:7:13: The 1 arguments passed to .putc method does not match its requiring 2 arguments
+tests/ch6/6.16-string-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.16-string-operators.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.16-string-plus.sv	ok	%Error: 6.16-string-plus.sv:7:17: Operator ADD is not legal on string data types (IEEE 1800-2023 6.16)
+tests/ch6/6.16-string-unknown-method.sv	ok	%Error: 6.16-string-unknown-method.sv:7:17: Unknown built-in string method 'length'
+tests/ch6/6.16.1-len-takes-no-arguments.sv	ok	%Error: 6.16.1-len-takes-no-arguments.sv:7:17: The 1 arguments passed to .len method does not match its requiring 0 arguments
+tests/ch6/6.17-event-arithmetic.sv	false-accept	%Warning-WIDTHEXPAND: 6.17-event-arithmetic.sv:7:17: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'e' generates 1 bits.
+tests/ch6/6.17-event-assigned-integer.sv	ok	%Error-UNSUPPORTED: 6.17-event-assigned-integer.sv:6:13: Assignment to and from event in statically scheduled context.
+tests/ch6/6.17-event.sv	false-reject	%Error-UNSUPPORTED: 6.17-event.sv:5:13: Assignment to and from event in statically scheduled context.
+tests/ch6/6.18-forward-typedef-never-defined.sv	ok	%Error: 6.18-forward-typedef-never-defined.sv:6:3: Can't find typedef/interface: 'e_t'
+tests/ch6/6.18-forward-typedef-wrong-kind.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.18-forward-typedef.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.18-typedef-in-package-and-import.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.18-typedef-redeclared.sv	ok	%Error: 6.18-typedef-redeclared.sv:6:16: Duplicate declaration of TYPEDEF 't': 't'
+tests/ch6/6.18-typedef-used-before-declaration.sv	ok	%Error: 6.18-typedef-used-before-declaration.sv:5:3: Reference to 't' before declaration (IEEE 1800-2023 6.18)
+tests/ch6/6.18-typedef.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19-enum-default-base-is-int.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19-enum-values.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.1-enum-base-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.1-enum-duplicate-name.sv	ok	%Error: 6.19.1-enum-duplicate-name.sv:5:24: Duplicate declaration of enum value: A
+tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	ok	%Error: 6.19.1-enum-duplicate-value-by-increment.sv:5:32: Overlapping enumeration value: 'C'
+tests/ch6/6.19.1-enum-duplicate-value.sv	ok	%Error: 6.19.1-enum-duplicate-value.sv:5:25: Overlapping enumeration value: 'B'
+tests/ch6/6.19.1-enum-increment-overflow.sv	ok	%Error: 6.19.1-enum-increment-overflow.sv:6:35: Enum value illegally wrapped around (IEEE 1800-2023 6.19)
+tests/ch6/6.19.1-enum-member-after-x.sv	ok	%Error: 6.19.1-enum-member-after-x.sv:6:40: Enum value that is unassigned cannot follow value with X/Zs (IEEE 1800-2023 6.19)
+tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	%Error: 6.19.1-enum-name-conflicts-with-variable.sv:7:18: Duplicate declaration of enum value: A
+tests/ch6/6.19.1-enum-non-integer-base.sv	ok	%Error: 6.19.1-enum-non-integer-base.sv:5:16: syntax error, unexpected real, expecting '['
+tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	false-accept	%Warning-WIDTHTRUNC: 6.19.1-enum-sized-value-wrong-size.sv:6:28: Operator ENUMITEM 'A' expects 2 bits on the Enum value, but Enum value's CONST '3'h1' generates
+tests/ch6/6.19.1-enum-value-out-of-range.sv	ok	%Error-ENUMITEMWIDTH: 6.19.1-enum-value-out-of-range.sv:5:32: Enum value exceeds width of enum type (IEEE 1800-2023 6.19)
+tests/ch6/6.19.1-enum-with-typedef-base.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.1-enum-x-and-z-values.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.1-enum-x-in-two-state.sv	ok	%Error: 6.19.1-enum-x-in-two-state.sv:6:28: Enum value with X/Zs cannot be assigned to non-fourstate type (IEEE 1800-2023 6.19)
+tests/ch6/6.19.2-enum-range-zero.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.2-enum-ranges.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.3-enum-arithmetic-result-assign.sv	ok	%Error-ENUMVALUE: 6.19.3-enum-arithmetic-result-assign.sv:8:17: Implicit conversion to enum 'enum{}m.e_t' from 'logic[31:0]' (IEEE 1800-2023 6.19.3)
+tests/ch6/6.19.3-enum-assign-int.sv	ok	%Error-ENUMVALUE: 6.19.3-enum-assign-int.sv:8:15: Implicit conversion to enum 'enum{}m.e_t' from 'bit[31:0]' (IEEE 1800-2023 6.19.3)
+tests/ch6/6.19.3-enum-assign-member-and-cast.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.3-enum-assign-other-enum-member.sv	ok	%Error-ENUMVALUE: 6.19.3-enum-assign-other-enum-member.sv:8:15: Implicit conversion to enum 'enum{}m.e1_t' from 'enum{}m.e2_t' (IEEE 1800-2023 6.19.3)
+tests/ch6/6.19.3-enum-assign-other-enum.sv	ok	%Error-ENUMVALUE: 6.19.3-enum-assign-other-enum.sv:9:15: Implicit conversion to enum 'enum{}m.e1_t' from 'enum{}m.e2_t' (IEEE 1800-2023 6.19.3)
+tests/ch6/6.19.4-enum-in-expressions.sv	ok	%Warning-WIDTHTRUNC: 6.19.4-enum-in-expressions.sv:12:7: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's REPLICATE generates 64 bits.
+tests/ch6/6.19.5-enum-method-too-many-arguments.sv	ok	%Error: 6.19.5-enum-method-too-many-arguments.sv:7:17: The 1 arguments passed to .first method does not match its requiring 0 arguments
+tests/ch6/6.19.5-enum-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.19.5-enum-num-takes-no-argument.sv	ok	%Error: 6.19.5-enum-num-takes-no-argument.sv:8:17: The 1 arguments passed to .num method does not match its requiring 0 arguments
+tests/ch6/6.19.5-enum-type-methods.sv	false-reject	%Error: 6.19.5-enum-type-methods.sv:9:11: Can't find definition of task/function: 'name'
+tests/ch6/6.20.1-parameter-forms.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.1-parameter-list-in-body.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.1-parameter-no-default-not-overridden.sv	ok	%Error: 6.20.1-parameter-no-default-not-overridden.sv:4:30: Parameter without default value is never given value (IEEE 1800-2023 6.20.1): 'P'
+tests/ch6/6.20.1-parameter-no-default-overridden.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.2-defparam.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.2-parameter-assigned.sv	ok	%Error: 6.20.2-parameter-assigned.sv:7:11: Storing to parameter variable 'P' in a context that is determined only at runtime
+tests/ch6/6.20.2-parameter-depends-on-itself.sv	ok	%Error: 6.20.2-parameter-depends-on-itself.sv:6:13: Variable's initial value is circular: 'B'
+tests/ch6/6.20.2-parameter-not-constant.sv	ok	%Error: 6.20.2-parameter-not-constant.sv:6:17: Expecting expression to be constant, but variable isn't const: 'x'
+tests/ch6/6.20.2-parameter-override-by-name-and-position.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.2-parameter-too-many-positional.sv	ok	%Error-PINNOTFOUND: 6.20.2-parameter-too-many-positional.sv:7:14: Parameter not found: '__paramNumber2'
+tests/ch6/6.20.2-parameter-type-and-range.sv	ok	%Warning-WIDTHTRUNC: 6.20.2-parameter-type-and-range.sv:5:54: Operator VAR 'Q' expects 4 bits on the Initial value, but Initial value's CONST '8'h35' generates 
+tests/ch6/6.20.2-parameter-unknown-name.sv	ok	%Error-PINNOTFOUND: 6.20.2-parameter-unknown-name.sv:7:12: Parameter not found: 'Z'
+tests/ch6/6.20.3-type-parameter-given-a-value.sv	ok	%Error: 6.20.3-type-parameter-given-a-value.sv:8:12: Parameter type pin value isn't a type: Param 'T' of 'c'
+tests/ch6/6.20.3-type-parameters.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.3-value-parameter-given-a-type.sv	ok	%Error: 6.20.3-value-parameter-given-a-type.sv:7:12: Can't convert defparam value to constant: Param 'P' of 'c'
+tests/ch6/6.20.4-localparam-defparam.sv	ok	%Error: 6.20.4-localparam-defparam.sv:9:16: Instance attempts to override 'L' as a parameter, but it is a local parameter
+tests/ch6/6.20.4-localparam-in-parameter-port-list-override.sv	ok	%Error: 6.20.4-localparam-in-parameter-port-list-override.sv:7:15: Instance attempts to override 'B' as a parameter, but it is a local parameter
+tests/ch6/6.20.4-localparam-in-parameter-port-list.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.4-localparam-needs-value.sv	ok	%Error-PARAMNODEFAULT: 6.20.4-localparam-needs-value.sv:5:18: Parameter without default requires ANSI-style parameter list (IEEE 1800-2023 6.20.1): 'L'
+tests/ch6/6.20.4-localparam-override.sv	ok	%Error: 6.20.4-localparam-override.sv:9:12: Instance attempts to override 'L' as a parameter, but it is a local parameter
+tests/ch6/6.20.4-localparam.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.5-specparam-in-parameter.sv	ok	%Error: 6.20.5-specparam-in-parameter.sv:7:17: Expecting expression to be constant, but variable isn't const: 'S'
+tests/ch6/6.20.5-specparam.sv	ok	%Warning-SPECIFYIGN: 6.20.5-specparam.sv:8:34: Ignoring unsupported: specify block construct
+tests/ch6/6.20.6-const-assigned.sv	ok	%Error-CONSTWRITTEN: 6.20.6-const-assigned.sv:6:11: Writing to 'const' data-typed variable 'C' (IEEE 1800-2023 6.20.6)
+tests/ch6/6.20.6-const-in-constant-expression.sv	ok	%Error: 6.20.6-const-in-constant-expression.sv:8:10: Expecting expression to be constant, but variable isn't const: 'C'
+tests/ch6/6.20.6-const-increment.sv	ok	%Error-CONSTWRITTEN: 6.20.6-const-increment.sv:6:11: Writing to 'const' data-typed variable 'C' (IEEE 1800-2023 6.20.6)
+tests/ch6/6.20.6-const-no-initializer.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20.6-const.sv	ok	%Warning-IMPLICITSTATIC: 6.20.6-const.sv:8:15: Variable's lifetime implicitly set to static (IEEE 1800-2023 6.21)
+tests/ch6/6.20.7-dollar-as-constant.sv	false-reject	%Error: 6.20.7-dollar-as-constant.sv:6:36: Range delay maximum is not a non-negative elaboration-time constant (IEEE 1800-2023 16.7)
+tests/ch6/6.20.7-dollar-in-arithmetic.sv	ok	%Error-UNSUPPORTED: 6.20.7-dollar-in-arithmetic.sv:5:22: Unsupported: Unbounded ('$') outside of queue or string operations
+tests/ch6/6.21-automatic-at-module-level.sv	ok	%Error: 6.21-automatic-at-module-level.sv:6:17: Module variables cannot have automatic lifetime (IEEE 1800-2023 6.21): 'x'
+tests/ch6/6.21-automatic-variable-hierarchical.sv	ok	%Error: Internal Error: 6.21-automatic-variable-hierarchical.sv:7:22: ../V3Scope.cpp:88: Can't locate varref scope
+tests/ch6/6.21-lifetime.sv	ok	%Warning-IMPLICITSTATIC: 6.21-lifetime.sv:13:9: Variable's lifetime implicitly set to static (IEEE 1800-2023 6.21)
+tests/ch6/6.21-module-lifetime.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.21-static-variable-hierarchical.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.1-matching-anonymous-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.1-matching-arrays.sv	ok	%Warning-USERERROR: 6.22.1-matching-arrays.sv:10:46: unpacked arrays
+tests/ch6/6.22.1-matching-bit-vectors.sv	ok	%Warning-USERERROR: 6.22.1-matching-bit-vectors.sv:8:33: BYTE matches byte
+tests/ch6/6.22.1-matching-built-in-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.1-matching-explicit-sign.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.1-matching-package-typedef.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.1-matching-struct-typedef.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.2-equivalent-packed.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.2-equivalent-unpacked-arrays.sv	ok	%Warning-ASCRANGE: 6.22.2-equivalent-unpacked-arrays.sv:7:7: Ascending bit range vector: left < right of bit range: [1:10]
+tests/ch6/6.22.2-equivalent-unpacked-struct-declaration.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.2-not-equivalent-array-of-one.sv	ok	%Error: 6.22.2-not-equivalent-array-of-one.sv:9:13: Illegal assignment: types are not assignment compatible (IEEE 1800-2023 7.6)
+tests/ch6/6.22.2-not-equivalent-different-struct.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.2-type-parameter-override-legal-part.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.2-type-parameter-override.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.3-assignment-compatible.sv	ok	%Warning-SHORTREAL: 6.22.3-assignment-compatible.sv:7:52: Unsupported: shortreal being promoted to real (suggest use real instead)
+tests/ch6/6.22.3-integer-to-enum.sv	ok	%Error-ENUMVALUE: 6.22.3-integer-to-enum.sv:9:15: Implicit conversion to enum 'enum{}m.e_t' from 'int' (IEEE 1800-2023 6.19.3)
+tests/ch6/6.22.4-cast-compatible.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.5-incompatible-class-handle.sv	ok	%Error: 6.22.5-incompatible-class-handle.sv:9:13: Assign RHS 'class{}C' cannot be assigned to non-class 'int'
+tests/ch6/6.22.5-incompatible-class-to-class.sv	ok	%Error: 6.22.5-incompatible-class-to-class.sv:9:13: Assign RHS expects a CLASSREFDTYPE 'C', got CLASSREFDTYPE 'D'
+tests/ch6/6.22.5-incompatible-struct-and-string.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.22.6-matching-nettypes.sv	false-reject	%Error-UNSUPPORTED: 6.22.6-matching-nettypes.sv:4:3: Unsupported: nettype
+tests/ch6/6.23-type-operator-bad-operand.sv	ok	%Error: 6.23-type-operator-bad-operand.sv:6:12: syntax error, unexpected ')', expecting IDENTIFIER-for-type
+tests/ch6/6.23-type-operator-in-generate.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.23-type-operator.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.24.1-cast-of-incompatible-type.sv	ok	%Error-UNSUPPORTED: 6.24.1-cast-of-incompatible-type.sv:8:18: Unsupported: static cast to 'int' from 'class{}C'
+tests/ch6/6.24.1-cast-operator.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.24.1-cast-sign-of-width.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.24.1-cast-size-zero.sv	ok	%Error: 6.24.1-cast-size-zero.sv:6:31: Size-changing cast to zero or negative size: 0
+tests/ch6/6.24.1-cast-without-parentheses.sv	ok	%Error: 6.24.1-cast-without-parentheses.sv:5:15: syntax error, unexpected INTEGER NUMBER, expecting '('
+tests/ch6/6.24.2-dollar-cast-class-handles.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.24.2-dollar-cast-destination-not-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	ok	%Error: 6.24.2-dollar-cast-wrong-argument-count.sv:6:24: syntax error, unexpected ')'
+tests/ch6/6.24.2-dollar-cast.sv	ok	%Warning-WIDTHTRUNC: 6.24.2-dollar-cast.sv:8:5: Logical operator IF expects 1 bit on the If, but If's COND generates 32 bits.
+tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	%Error-UNSUPPORTED: 6.24.3-bit-stream-cast-size-mismatch.sv:8:33: Unsupported: Size-changing cast on non-basic data type
+tests/ch6/6.24.3-bit-stream-cast.sv	false-reject	%Error-UNSUPPORTED: 6.24.3-bit-stream-cast.sv:9:31: Unsupported: Size-changing cast on non-basic data type
+tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	%Warning-SELRANGE: 6.25-parameterized-class-bad-index.sv:13:11: Selection index out of range: 8 outside 7:0
+tests/ch6/6.25-parameterized-class-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.3.1-four-state-and-two-state.sv	ok	%Warning-USERERROR: 6.3.1-four-state-and-two-state.sv:9:22: bit turns x and z into 0
+tests/ch6/6.3.2.1-charge-strength-on-wire.sv	ok	%Error: 6.3.2.1-charge-strength-on-wire.sv:6:9: syntax error, unexpected STRENGTH keyword (strong1/etc)
+tests/ch6/6.3.2.1-charge-strengths.sv	false-reject	%Error-UNSUPPORTED: 6.3.2.1-charge-strengths.sv:4:3: Unsupported: trireg
+tests/ch6/6.3.2.2-drive-strength-both-highz.sv	ok	%Error: 6.3.2.2-drive-strength-both-highz.sv:7:17: syntax error, unexpected highz1, expecting pull1 or strong1 or supply1 or weak1
+tests/ch6/6.3.2.2-drive-strength-same-value.sv	ok	%Error: 6.3.2.2-drive-strength-same-value.sv:7:18: syntax error, unexpected weak1
+tests/ch6/6.3.2.2-drive-strengths.sv	false-reject	%Error-UNSUPPORTED: 6.3.2.2-drive-strengths.sv:8:18: Unsupported: highz strength
+tests/ch6/6.5-net-assigned-procedurally.sv	ok	%Error-PROCASSWIRE: 6.5-net-assigned-procedurally.sv:7:11: Procedural assignment to wire, perhaps intended var (IEEE 1800-2023 6.5): 'w'
+tests/ch6/6.5-net-multiple-drivers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.5-variable-continuous-and-procedural.sv	ok	%Error-CONTASSINIT: 6.5-variable-continuous-and-procedural.sv:7:11: Continuous assignment to variable with initial value: 'v'
+tests/ch6/6.5-variable-two-continuous-assignments.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.5-variable-two-procedural-blocks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.6-net-types.sv	false-reject	%Error-UNSUPPORTED: 6.6-net-types.sv:5:38: Unsupported: trireg
+tests/ch6/6.6.2-uwire-one-driver.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.6.2-uwire-two-drivers.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.6.6-supply-nets.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.6.7-nettype-of-string.sv	ok	%Error-UNSUPPORTED: 6.6.7-nettype-of-string.sv:7:3: Unsupported: nettype
+tests/ch6/6.6.7-user-defined-nettype.sv	false-reject	%Error-UNSUPPORTED: 6.6.7-user-defined-nettype.sv:10:3: Unsupported: nettype
+tests/ch6/6.6.8-interconnect.sv	false-reject	%Error-UNSUPPORTED: 6.6.8-interconnect.sv:9:3: Unsupported: interconnect
+tests/ch6/6.7.1-net-declarations.sv	false-reject	%Error-UNSUPPORTED: 6.7.1-net-declarations.sv:10:31: Unsupported: Unable to resolve unequal strength specifier
+tests/ch6/6.7.1-net-of-real.sv	ok	%Error: 6.7.1-net-of-real.sv:6:13: Net 'w' data type must be 4-state integral or array/union/struct of such (IEEE 1800-2023 6.7.1)
+tests/ch6/6.7.1-net-of-two-state-type.sv	ok	%Error: 6.7.1-net-of-two-state-type.sv:6:12: Net 'w' data type must be 4-state integral or array/union/struct of such (IEEE 1800-2023 6.7.1)
+tests/ch6/6.8-var-implicit-type-is-logic.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.8-variable-declarations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.8-variable-redeclared.sv	ok	%Error: 6.8-variable-redeclared.sv:6:9: Duplicate declaration of signal: 'a'
+tests/ch6/6.9.1-vector-bit-select.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.9.1-vector-range-not-constant.sv	ok	%Error: 6.9.1-vector-range-not-constant.sv:6:10: Expecting expression to be constant, but variable isn't const: 'n'
+tests/ch6/6.9.1-vector-range-x.sv	ok	%Error: 6.9.1-vector-range-x.sv:6:10: left side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)
+tests/ch6/6.9.1-vector-ranges.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
