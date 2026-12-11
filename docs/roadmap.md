@@ -1575,7 +1575,8 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `feature/lrm-suite-ch12`: chapter 12, procedural programming statements (45 tests). slang agrees with all; svparse2 differs on about 12, baselined (empty case, jump statement context, foreach rules, pattern variables in expressions).
 - [x] `feature/lrm-suite-ch13`: chapter 13, tasks and functions (56 tests). slang agrees with all; svparse2 differs on about 13, baselined (function and constant function restrictions, argument binding and default rules, DPI export).
 - [x] `feature/lrm-suite-ch14`: chapters 14 to 16, clocking blocks, interprocess communication and assertions (111 tests). slang agrees with all but two; svparse2 differs on about 50, baselined (clocking block rules, built-in class method arguments, event rules, sequence and property checks).
-- [ ] Chapters 1 to 4, 17 to 42 and Annexes A to H, in order.
+- [x] `feature/lrm-suite-ch17`: chapters 17 and 18, checkers and constrained random (94 tests). slang agrees with all but four, where it is lenient; svparse2 differs on about 40, baselined (checker restrictions, constraint rules, rand_mode and constraint_mode, randsequence checks).
+- [ ] Chapters 1 to 4, 19 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
 

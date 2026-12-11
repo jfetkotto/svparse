@@ -16,4 +16,6 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 14 Clocking blocks | 30 | 17 | 13 | 30 | 24 | 15 |
 | 15 Interprocess synchronization and communication | 21 | 12 | 9 | 21 | 10 | 7 |
 | 16 Assertions | 60 | 38 | 26 | 59 | 47 | 39 |
-| **Total** | **821** | **630** | **303** | **815** | **682** | **473** |
+| 17 Checkers | 20 | 9 | 7 | 20 | 15 | 12 |
+| 18 Constrained random value generation | 74 | 47 | 31 | 70 | 60 | 39 |
+| **Total** | **915** | **686** | **341** | **905** | **757** | **524** |
