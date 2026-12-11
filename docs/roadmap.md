@@ -891,6 +891,12 @@ requiring identical `svparse elab` output and diagnostics.
       compares with handling the files in turn, under `-race`, with macros
       redefined and undefined while earlier files' expansions are parsed and
       an unreadable file part way.
+      - Tried and dropped: a per-run cache of include reads, missing files
+        included (blackparrot makes 2,588 includes and 7,285 failed opens,
+        124 ms over the parse workers). `check` went 399 ms to 395 ms on
+        blackparrot and was unchanged on uvm, whose `uvm_pkg.sv` reads each
+        include once: too little for the code. uvm's parse stage is that one
+        file, preprocessed (76 ms) then parsed (27 ms) on one goroutine.
 
 ## Diagnostics against slang
 
