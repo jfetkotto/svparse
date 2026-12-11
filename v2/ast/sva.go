@@ -68,7 +68,8 @@ type PropCaseItem struct {
 }
 
 // ClockedProp is "@(event) X", a clocking event applied to a sequence or
-// property (LRM 16.16).
+// property (LRM 16.16). X is nil for the bare event that a sampled value
+// function takes as an argument, "$rose(x, @(posedge clk))" (LRM 16.9.3).
 type ClockedProp struct {
 	exprBase
 	Event *TimingControl

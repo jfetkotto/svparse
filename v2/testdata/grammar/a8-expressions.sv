@@ -14,3 +14,5 @@ module m; initial x = int'(a) + 8'(b) + signed'(c) + (d + e)'(f) + 'h1F + 4'sb10
 module m; initial begin x = new; y = new(1, 2); z = new[4](z); w = new w; v = q.find(i) with (i > 0); u = a inside {1, [2:3], b}; t = tagged Valid 5; s = (c = d); r = f(* attr *)(1); p = $bits(logic [3:0]); o = randomize(g) with { g > 0; }; n = std::randomize(h); end endmodule
 //= constraints
 class c; constraint k { soft a == 1; unique {a, b}; a dist {0 := 1, [1:3] :/ 2}; b -> { c; } if (d) e; else if (f) { g; } foreach (h[i]) h[i] < 4; solve a before b; disable soft a; } endclass
+//= clocking event argument of a sampled value function
+module m; assert property (@(posedge clk) $changed(a, @clk) || $rose(b, @(posedge clk2)) || $past(c, 2, , @(negedge clk))); endmodule

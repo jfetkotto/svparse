@@ -1064,6 +1064,11 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 	case tok.Text == "default" && (p.peekAt(1).Kind == token.KindComma || p.peekAt(1).Kind == token.KindRParen || p.peekAt(1).Kind == token.KindEOF):
 		p.advance()
 		return finish(p, start, &ast.DefaultArgs{})
+	case tok.Kind == token.KindAt:
+		// "$rose(x, @(posedge clk))": the optional clocking event of a
+		// sampled value function (LRM 16.9.3), held as a ClockedProp with no
+		// operand. Nothing else starts an expression with '@'.
+		return finish(p, start, &ast.ClockedProp{Event: p.parseTimingControl()})
 	case tok.Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent:
 		p.advance() // '.'
 		na := &ast.NamedArg{Name: p.advance().Text}

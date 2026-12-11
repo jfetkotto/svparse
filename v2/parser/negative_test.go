@@ -218,3 +218,12 @@ func TestBadTransitionRepetitionIsReported(t *testing.T) {
 		"module m; covergroup cg; cp: coverpoint a { bins b = (1 [*2:]); } endgroup endmodule",
 	)
 }
+
+// The clocking event argument of a sampled value function (LRM 16.9.3) must
+// be a complete event.
+func TestBadClockingEventArgumentIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; assert property (@(posedge clk) $rose(a, @)); endmodule",
+		"module m; assert property (@(posedge clk) $rose(a, @(posedge)); endmodule",
+	)
+}

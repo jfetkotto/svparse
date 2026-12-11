@@ -56,3 +56,8 @@
       (constraint-expr (< (index h i) 4)))
     (solve [a] before [b])
     (disable-soft a)))
+//= clocking event argument of a sampled value function
+(module m
+  (assertion
+    (assert spec=(clocked @(posedge clk) (|| (|| (call $changed a (clock-arg @(clk))) (call $rose b (clock-arg @(posedge clk2)))) (call $past c 2 (empty) (clock-arg @(negedge clk)))))
+      (null))))
