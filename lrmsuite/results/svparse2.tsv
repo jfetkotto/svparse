@@ -166,6 +166,62 @@ tests/ch12/12.8-jump-statements.sv	ok
 tests/ch12/12.8-return-outside-subroutine.sv	ok	12.8-return-outside-subroutine.sv:5:11: error[return-outside-subroutine]: return is not inside a function or task
 tests/ch12/12.8-return-value-in-void.sv	ok	12.8-return-value-in-void.sv:5:22: error[return-value-in-void]: function "f" does not return a value
 tests/ch12/12.8-return-without-value-in-function.sv	ok	12.8-return-without-value-in-function.sv:5:21: error[missing-return-value]: function "f" must return a value
+tests/ch13/13.3-task-call-in-expression.sv	ok	13.3-task-call-in-expression.sv:7:15: error[incompatible-types]: cannot assign void to int
+tests/ch13/13.3-task-end-label-mismatch.sv	ok	13.3-task-end-label-mismatch.sv:5:21: error[syntax-error]: end label "u" does not match "t"
+tests/ch13/13.3-task-ref-argument-in-static.sv	false-accept	
+tests/ch13/13.3-task-with-return-value.sv	ok	13.3-task-with-return-value.sv:6:3: error[syntax-error]: unexpected token "task", skipping to the next declaration
+tests/ch13/13.3-tasks.sv	ok	
+tests/ch13/13.3.2-const-ref-assigned.sv	false-accept	
+tests/ch13/13.3.2-task-const-ref.sv	ok	
+tests/ch13/13.4-function-calls-task.sv	false-accept	
+tests/ch13/13.4-function-missing-return.sv	ok	
+tests/ch13/13.4-function-output-arg-direction.sv	ok	
+tests/ch13/13.4-function-output-given-constant.sv	false-accept	
+tests/ch13/13.4-function-with-event-control.sv	ok	13.4-function-with-event-control.sv:6:22: error[timing-in-function]: function "f" cannot contain a delay, event control or wait
+tests/ch13/13.4-function-with-timing.sv	ok	13.4-function-with-timing.sv:5:21: error[timing-in-function]: function "f" cannot contain a delay, event control or wait
+tests/ch13/13.4-functions.sv	ok	
+tests/ch13/13.4.1-return-type-struct.sv	ok	
+tests/ch13/13.4.1-void-function-in-expression.sv	ok	13.4.1-void-function-in-expression.sv:7:15: error[incompatible-types]: cannot assign void to int
+tests/ch13/13.4.1-void-function.sv	ok	
+tests/ch13/13.4.2-static-and-automatic-functions.sv	ok	
+tests/ch13/13.4.3-constant-function-forward-reference.sv	ok	
+tests/ch13/13.4.3-constant-function-recursion.sv	ok	
+tests/ch13/13.4.3-constant-function-uses-signal.sv	ok	13.4.3-constant-function-uses-signal.sv:6:28: error[not-constant]: "sig" is not a constant
+tests/ch13/13.4.3-constant-function-with-delay.sv	ok	13.4.3-constant-function-with-delay.sv:5:21: error[not-constant]: this statement cannot appear in a constant function
+tests/ch13/13.4.3-constant-function-with-hierarchical-reference.sv	ok	13.4.3-constant-function-with-hierarchical-reference.sv:6:28: error[not-constant]: "sig" is not a constant
+tests/ch13/13.4.3-constant-function-with-output-arg.sv	ok	13.4.3-constant-function-with-output-arg.sv:8:24: error[not-constant]: "x" is not a constant
+tests/ch13/13.4.3-constant-functions.sv	ok	
+tests/ch13/13.4.4-fork-join-in-function.sv	ok	13.4.4-fork-join-in-function.sv:6:22: error[invalid-statement]: function "f" can only contain fork ... join_none (LRM 13.4)
+tests/ch13/13.4.4-void-function-fork.sv	ok	
+tests/ch13/13.5-argument-passing.sv	ok	
+tests/ch13/13.5-argument-type-mismatch.sv	ok	13.5-argument-type-mismatch.sv:8:17: error[incompatible-types]: cannot assign struct {int a;} to string
+tests/ch13/13.5-too-few-arguments.sv	ok	13.5-too-few-arguments.sv:7:15: error[argument-count]: call of "f" leaves argument b without a value
+tests/ch13/13.5-too-many-arguments.sv	ok	13.5-too-many-arguments.sv:7:20: error[argument-count]: "f" takes 1 arguments, 2 given
+tests/ch13/13.5.1-input-argument-is-copied.sv	ok	
+tests/ch13/13.5.2-ref-argument-needs-variable.sv	false-accept	
+tests/ch13/13.5.2-ref-argument-of-net.sv	false-accept	
+tests/ch13/13.5.2-ref-argument-type-must-match.sv	false-accept	
+tests/ch13/13.5.3-default-argument-skipped-without-default.sv	ok	13.5.3-default-argument-skipped-without-default.sv:7:15: error[argument-count]: call of "f" leaves argument a without a value
+tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	
+tests/ch13/13.5.3-default-arguments.sv	ok	
+tests/ch13/13.5.4-argument-given-by-position-and-name.sv	ok	13.5.4-argument-given-by-position-and-name.sv:7:20: error[argument-count]: argument "a" of "f" is given more than once
+tests/ch13/13.5.4-named-argument-twice.sv	ok	13.5.4-named-argument-twice.sv:7:24: error[argument-count]: argument "a" of "f" is given more than once
+tests/ch13/13.5.4-named-argument-unknown.sv	ok	13.5.4-named-argument-unknown.sv:7:17: error[argument-count]: "f" has no argument "z"
+tests/ch13/13.5.4-named-arguments.sv	ok	
+tests/ch13/13.5.4-named-then-positional.sv	ok	13.5.4-named-then-positional.sv:7:24: error[argument-count]: a positional argument of "f" follows a named one
+tests/ch13/13.5.5-nonvoid-function-without-parentheses.sv	false-accept	
+tests/ch13/13.5.5-optional-argument-list.sv	ok	
+tests/ch13/13.6-export-unknown-function.sv	false-accept	
+tests/ch13/13.6-import-export.sv	ok	
+tests/ch13/13.7-duplicate-argument-names.sv	ok	13.7-duplicate-argument-names.sv:5:29: error[duplicate-declaration]: argument "a" is already declared in this scope
+tests/ch13/13.7-duplicate-subroutine-name.sv	ok	13.7-duplicate-subroutine-name.sv:6:8: error[duplicate-declaration]: task "f" is already declared in this scope
+tests/ch13/13.7-function-and-variable-same-name.sv	ok	13.7-function-and-variable-same-name.sv:6:16: error[duplicate-declaration]: function "f" is already declared in this scope
+tests/ch13/13.7-subroutine-names.sv	ok	
+tests/ch13/13.8-parameter-on-function-itself.sv	ok	13.8-parameter-on-function-itself.sv:6:3: error[syntax-error]: unexpected token "function", skipping to the next declaration
+tests/ch13/13.8-parameterized-subroutines.sv	ok	
+tests/ch13/13.x-hierarchical-call-of-task.sv	ok	
+tests/ch13/13.x-nested-subroutine-declaration.sv	ok	13.x-nested-subroutine-declaration.sv:6:5: error[syntax-error]: expected endtask before "function"
+tests/ch13/13.x-static-arg-and-local-variable-init.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:20: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error[incompatible-types]: the pattern has 3 items for 2 elements
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error[incompatible-types]: the pattern gives no value for element 1

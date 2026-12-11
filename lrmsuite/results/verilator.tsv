@@ -166,6 +166,62 @@ tests/ch12/12.8-jump-statements.sv	ok	%Warning-WIDTHTRUNC: 12.8-jump-statements.
 tests/ch12/12.8-return-outside-subroutine.sv	ok	%Error: 12.8-return-outside-subroutine.sv:5:11: Return isn't underneath a task or function
 tests/ch12/12.8-return-value-in-void.sv	ok	%Error: 12.8-return-value-in-void.sv:5:22: Return underneath a task shouldn't have return value
 tests/ch12/12.8-return-without-value-in-function.sv	ok	%Error: 12.8-return-without-value-in-function.sv:5:21: Return underneath a function should have return value
+tests/ch13/13.3-task-call-in-expression.sv	ok	%Error: 13.3-task-call-in-expression.sv:7:15: Cannot call a task/void-function as a function: 't'
+tests/ch13/13.3-task-end-label-mismatch.sv	ok	%Error-ENDLABEL: 13.3-task-end-label-mismatch.sv:5:21: End label 'u' does not match begin label 't'
+tests/ch13/13.3-task-ref-argument-in-static.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.3-task-with-return-value.sv	ok	%Error: 13.3-task-with-return-value.sv:6:8: syntax error, unexpected int
+tests/ch13/13.3-tasks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.3.2-const-ref-assigned.sv	ok	%Error: 13.3.2-const-ref-assigned.sv:5:38: Assigning to const ref variable: 'a'
+tests/ch13/13.3.2-task-const-ref.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4-function-calls-task.sv	ok	%Error-FUNCTIMECTL: 13.4-function-calls-task.sv:7:22: Functions cannot invoke tasks (IEEE 1800-2023 13.4)
+tests/ch13/13.4-function-missing-return.sv	ok	%Warning-NORETURN: 13.4-function-missing-return.sv:6:16: Non-void function 'f' has no return value
+tests/ch13/13.4-function-output-arg-direction.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4-function-output-given-constant.sv	ok	%Error: 13.4-function-output-given-constant.sv:6:13: Function/task output connected to constant instead of variable: 'b'
+tests/ch13/13.4-function-with-event-control.sv	ok	%Error-FUNCTIMECTL: 13.4-function-with-event-control.sv:6:22: Functions cannot contain time-controlling statements (IEEE 1800-2023 13.4)
+tests/ch13/13.4-function-with-timing.sv	ok	%Error: 13.4-function-with-timing.sv:5:21: Delays are not legal in functions. Suggest use a task (IEEE 1800-2023 13.4.4)
+tests/ch13/13.4-functions.sv	ok	%Warning-NORETURN: 13.4-functions.sv:18:30: Non-void function 'f14' has no return value
+tests/ch13/13.4.1-return-type-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4.1-void-function-in-expression.sv	ok	%Error: 13.4.1-void-function-in-expression.sv:7:15: Cannot call a task/void-function as a function: 'f'
+tests/ch13/13.4.1-void-function.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4.2-static-and-automatic-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4.3-constant-function-forward-reference.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4.3-constant-function-recursion.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4.3-constant-function-uses-signal.sv	ok	%Error: 13.4.3-constant-function-uses-signal.sv:7:22: Expecting expression to be constant, but can't determine constant for FUNCREF 'f'
+tests/ch13/13.4.3-constant-function-with-delay.sv	ok	%Error: 13.4.3-constant-function-with-delay.sv:5:21: Delays are not legal in functions. Suggest use a task (IEEE 1800-2023 13.4.4)
+tests/ch13/13.4.3-constant-function-with-hierarchical-reference.sv	ok	%Error: 13.4.3-constant-function-with-hierarchical-reference.sv:7:22: Expecting expression to be constant, but can't determine constant for FUNCREF 'f'
+tests/ch13/13.4.3-constant-function-with-output-arg.sv	ok	%Error: 13.4.3-constant-function-with-output-arg.sv:8:24: Expecting expression to be constant, but variable isn't const: 'x'
+tests/ch13/13.4.3-constant-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.4.4-fork-join-in-function.sv	ok	%Error-FUNCTIMECTL: 13.4.4-fork-join-in-function.sv:6:27: Functions cannot contain time-controlling statements (IEEE 1800-2023 13.4)
+tests/ch13/13.4.4-void-function-fork.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.5-argument-passing.sv	ok	%Warning-IMPLICITSTATIC: 13.5-argument-passing.sv:4:16: Function/task's lifetime implicitly set to static; variables made static (IEEE 1800-2023 6.21)
+tests/ch13/13.5-argument-type-mismatch.sv	ok	%Error: Verilator internal fault, sorry. Suggest trying --debug --gdbbt
+tests/ch13/13.5-too-few-arguments.sv	ok	%Error: 13.5-too-few-arguments.sv:7:15: Missing argument on non-defaulted argument 'b' in function call to FUNC 'f'
+tests/ch13/13.5-too-many-arguments.sv	ok	%Error: 13.5-too-many-arguments.sv:7:20: Too many arguments in call to function 'f'
+tests/ch13/13.5.1-input-argument-is-copied.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.5.2-ref-argument-needs-variable.sv	ok	%Error: 13.5.2-ref-argument-needs-variable.sv:6:13: Ref argument requires matching types; port 'a' requires 'int' but connection is 'bit[31:0]'.
+tests/ch13/13.5.2-ref-argument-of-net.sv	ok	%Error-PROCASSWIRE: 13.5.2-ref-argument-of-net.sv:7:13: Passed wire on output or inout subroutine argument, expected expression that is valid on the left hand s
+tests/ch13/13.5.2-ref-argument-type-must-match.sv	ok	%Error: 13.5.2-ref-argument-type-must-match.sv:7:13: Ref argument requires matching types; port 'a' requires 'int' but connection is 'logic[7:0]'.
+tests/ch13/13.5.3-default-argument-skipped-without-default.sv	ok	%Error: 13.5.3-default-argument-skipped-without-default.sv:7:15: Missing argument on non-defaulted argument 'a' in function call to FUNC 'f'
+tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	%Warning-WIDTHTRUNC: 13.5.3-default-argument-wrong-type.sv:5:22: Operator VAR 'a' expects 32 bits on the Initial value, but Initial value's CONST '72'h782079207
+tests/ch13/13.5.3-default-arguments.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.5.4-argument-given-by-position-and-name.sv	ok	%Error: 13.5.4-argument-given-by-position-and-name.sv:7:21: Duplicate argument 'a' in function call to FUNC 'f'
+tests/ch13/13.5.4-named-argument-twice.sv	ok	%Error: 13.5.4-named-argument-twice.sv:7:25: Duplicate argument 'a' in function call to FUNC 'f'
+tests/ch13/13.5.4-named-argument-unknown.sv	ok	%Error: 13.5.4-named-argument-unknown.sv:7:18: No such argument 'z' in call to function 'f'
+tests/ch13/13.5.4-named-arguments.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.5.4-named-then-positional.sv	ok	%Error: 13.5.4-named-then-positional.sv:7:24: syntax error, unexpected INTEGER NUMBER, expecting '.'
+tests/ch13/13.5.5-nonvoid-function-without-parentheses.sv	ok	%Error: 13.5.5-nonvoid-function-without-parentheses.sv:9:15: Found definition of 'f' as a FUNC but expected a variable
+tests/ch13/13.5.5-optional-argument-list.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.6-export-unknown-function.sv	ok	%Error: 13.6-export-unknown-function.sv:5:27: Can't find definition of exported task/function: 'nosuch'
+tests/ch13/13.6-import-export.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.7-duplicate-argument-names.sv	ok	%Error: 13.7-duplicate-argument-names.sv:5:29: Duplicate declaration of signal: 'a'
+tests/ch13/13.7-duplicate-subroutine-name.sv	ok	%Error: 13.7-duplicate-subroutine-name.sv:6:8: Unsupported in C: Task has the same name as function: 'f'
+tests/ch13/13.7-function-and-variable-same-name.sv	ok	%Error: 13.7-function-and-variable-same-name.sv:6:16: Unsupported in C: Function has the same name as variable: 'f'
+tests/ch13/13.7-subroutine-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.8-parameter-on-function-itself.sv	ok	%Error: 13.8-parameter-on-function-itself.sv:6:12: syntax error, unexpected '#', expecting IDENTIFIER-for-instance or IDENTIFIER-for-type
+tests/ch13/13.8-parameterized-subroutines.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.x-hierarchical-call-of-task.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch13/13.x-nested-subroutine-declaration.sv	ok	%Error: 13.x-nested-subroutine-declaration.sv:6:5: syntax error, unexpected function, expecting case or casex or casez or if
+tests/ch13/13.x-static-arg-and-local-variable-init.sv	ok	%Warning-IMPLICITSTATIC: 13.x-static-arg-and-local-variable-init.sv:6:16: Function/task's lifetime implicitly set to static; variables made static (IEEE 1800-20
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member
