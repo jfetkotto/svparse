@@ -320,6 +320,11 @@ func TestPartSelectBoundsAreConstant(t *testing.T) {
 		"argument":      "module m; function automatic logic [3:0] f(logic [7:0] v, int n); return v[n+3:n]; endfunction endmodule",
 		"indexed width": "module m(input [7:0] a, input int k, output [3:0] y); assign y = a[0 +: k]; endmodule",
 		"hierarchical":  "module c; localparam int N = 2; endmodule module m(input [7:0] a, output [3:0] y); c u (); assign y = a[u.N+3:u.N]; endmodule",
+		// Only a queue's slice may vary (LRM 7.10.1): a fixed or dynamic
+		// array's slice is as constant as a vector's (LRM 7.4.6, 11.5.1).
+		"fixed array slice":   "module m; int a[8]; int b[2]; int k; initial b = a[k:k+1]; endmodule",
+		"dynamic array slice": "module m; int a[]; int b[2]; int k; initial b = a[k:k+1]; endmodule",
+		"queue element slice": "module m; logic [7:0] q[$]; logic [3:0] y; int k; initial y = q[0][k+3:k]; endmodule",
 	}
 	for name, src := range reject {
 		t.Run(name, func(t *testing.T) {
@@ -341,6 +346,11 @@ func TestPartSelectBoundsAreConstant(t *testing.T) {
 		"type query":   "module m(input [7:0] a, output [7:0] y); assign y = a[$bits(a)-1:0]; endmodule",
 		"sequence":     "module m(input clk, input [7:0] a); sequence s(v, n); v[n+3:n] == 0; endsequence assert property (@(posedge clk) s(a, 2)); endmodule",
 		"interface":    "interface bus; localparam int N = 2; endinterface module m(bus b, input [7:0] a, output [3:0] y); assign y = a[b.N+3:b.N]; endmodule",
+		// A queue's slice bounds are any integral expressions (LRM 7.10.1).
+		"queue slice":                     "module m; int q[$]; int r[$]; int i, n; initial r = q[i:n-1]; endmodule",
+		"queue slices in a concatenation": "module m; int q[$]; int i, n; initial q = {q[0:i-1], 5, q[i+1:n-1]}; endmodule",
+		"queue member in a class":         "class c; int q[$]; function void f(int i, int n); q = {q[0:i-1], q[i+1:n-1]}; endfunction endclass",
+		"queue typedef":                   "module m; typedef int iq_t[$]; iq_t q; int i; initial q = q[0:i]; endmodule",
 	}
 	for name, src := range accept {
 		t.Run(name, func(t *testing.T) {
