@@ -1,0 +1,88 @@
+package sema
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+)
+
+// Instance.Query and EvalBound remember their answers: asked again, they give
+// the same tree and value, equal to what a fresh Instance works out.
+func TestInstanceQueryMemo(t *testing.T) {
+	m, c := model(t, "module top #(parameter W = 4); logic [W-1:0] v; logic [7:0] w; endmodule")
+	sc := defScope(t, m, c, "top")
+	env := &Env{Params: map[*Symbol]Const{sc.Lookup("W").Symbol: mustEval(t, m, sc, "6")}}
+	in := m.NewInstance(env)
+	for _, src := range []string{"v", "v + w", "W * 2", "nothere + 1", "$bits(v)"} {
+		e := parseExprText(t, src)
+		a, ads := in.Query(sc, e)
+		b, bds := in.Query(sc, e)
+		if a != b || fmt.Sprint(ads) != fmt.Sprint(bds) {
+			t.Errorf("%s: a second Query gave another answer", src)
+		}
+		fresh, fds := m.NewInstance(&Env{Params: env.Params}).Query(sc, e)
+		if a.Type().String() != fresh.Type().String() || fmt.Sprint(ads) != fmt.Sprint(fds) {
+			t.Errorf("%s: remembered %s %v, fresh %s %v", src, a.Type(), ads, fresh.Type(), fds)
+		}
+		c1, cds1 := in.EvalBound(a)
+		c2, cds2 := in.EvalBound(a)
+		if c1.String() != c2.String() || fmt.Sprint(cds1) != fmt.Sprint(cds2) {
+			t.Errorf("%s: a second EvalBound gave %v, first %v", src, c2, c1)
+		}
+	}
+}
+
+// Binding an expression in a context widens its operands (propagate), but a
+// remembered tree is never part of a larger one: querying an operand, then the
+// expression around it, leaves the operand's answer as it was.
+func TestInstanceQueryMemoUnchangedByContext(t *testing.T) {
+	m, c := model(t, "module top; logic [15:0] w; logic [3:0] n; endmodule")
+	sc := defScope(t, m, c, "top")
+	in := m.NewInstance(nil)
+	parent := parseExprText(t, "w + (n + '1)").(*ast.Binary)
+	child := parent.Y
+	before, _ := in.Query(sc, child)
+	want := before.Type().String()
+	whole, _ := in.Query(sc, parent)
+	if w, _ := Bits(whole.Type()); w != 16 {
+		t.Fatalf("the sum is %d bits, want 16", w)
+	}
+	after, _ := in.Query(sc, child)
+	if after != before || after.Type().String() != want {
+		t.Errorf("the operand's remembered tree changed: %s, then %s", want, after.Type())
+	}
+	if w, _ := Bits(after.Type()); w != 4 {
+		t.Errorf("the operand alone is %d bits, want 4", w)
+	}
+}
+
+// FuzzInstanceQueryMemo checks, for any expression, that a remembered answer
+// is the one a fresh Instance gives, and that nothing panics.
+func FuzzInstanceQueryMemo(f *testing.F) {
+	for _, s := range []string{"v", "v + w", "{v, w}", "w[3 -: 2]", "'1 + v", "v ? w : 1'b0", "$clog2(W)", "nothere.x"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		toks, _ := preprocessor.Preprocess("e.sv", src, nil)
+		e, errs := parser.ParseExpr(toks)
+		if len(errs) != 0 || e == nil {
+			return
+		}
+		m, c := model(t, "module top #(parameter W = 4); logic [W-1:0] v; logic [7:0] w; endmodule")
+		sc := defScope(t, m, c, "top")
+		in := m.NewInstance(nil)
+		a, ads := in.Query(sc, e)
+		b, bds := in.Query(sc, e)
+		fresh, fds := m.NewInstance(nil).Query(sc, e)
+		if a != b || fmt.Sprint(ads) != fmt.Sprint(bds) || a.Type().String() != fresh.Type().String() || fmt.Sprint(ads) != fmt.Sprint(fds) {
+			t.Errorf("%q: remembered %s %v, fresh %s %v", src, a.Type(), ads, fresh.Type(), fds)
+		}
+		c1, _ := in.EvalBound(a)
+		if c2, _ := in.EvalBound(a); c1.String() != c2.String() {
+			t.Errorf("%q: EvalBound gave %v then %v", src, c1, c2)
+		}
+	})
+}
