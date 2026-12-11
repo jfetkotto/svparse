@@ -412,3 +412,9 @@ func TestClassDeclarationRules(t *testing.T) {
 		"class A; local int x; protected int y; endclass",
 	)
 }
+
+// A randcase has at least one weighted item (LRM 18.16).
+func TestRandCaseNeedsAnItem(t *testing.T) {
+	mustReport(t, "module m; initial randcase endcase endmodule")
+	mustAccept(t, "module m; int a; initial randcase 1: a = 1; 2: a = 2; endcase endmodule")
+}

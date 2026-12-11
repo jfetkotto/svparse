@@ -2,5 +2,5 @@
 // expect: error
 // kind: semantic
 module m;
-  class C; rand int a; constraint c; endclass
+  class C; rand int a; extern constraint c; endclass
 endmodule

@@ -141,32 +141,7 @@ tests/ch17/17.3-checker-unknown-port.sv	false-accept	accepted, but illegal: 17.3
 tests/ch17/17.4-inferred-clock-in-non-default.sv	false-accept	accepted, but illegal: $inferred_clock is allowed only as the whole default value of a port.
 tests/ch17/17.7-checker-variable-blocking-in-always-ff.sv	false-accept	accepted, but illegal: A checker variable is assigned by nonblocking assignment in always_ff.
 tests/ch17/17.8-task-in-checker.sv	false-accept	accepted, but illegal: 17.8-task-in-checker.sv
-tests/ch18/18.12-std-randomize-of-non-variable.sv	false-accept	accepted, but illegal: 18.12-std-randomize-of-non-variable.sv
-tests/ch18/18.13-srandom-without-argument.sv	false-accept	accepted, but illegal: 18.13-srandom-without-argument.sv
-tests/ch18/18.13-urandom-range-too-many-arguments.sv	false-accept	accepted, but illegal: 18.13-urandom-range-too-many-arguments.sv
-tests/ch18/18.16-randcase-weight-real.sv	false-accept	accepted, but illegal: 18.16-randcase-weight-real.sv
-tests/ch18/18.16-randcase-without-items.sv	false-accept	accepted, but illegal: 18.16-randcase-without-items.sv
-tests/ch18/18.17-randsequence-production-argument-count.sv	false-accept	accepted, but illegal: 18.17-randsequence-production-argument-count.sv
-tests/ch18/18.4-rand-and-randc.sv	false-accept	accepted, but illegal: 18.4-rand-and-randc.sv
-tests/ch18/18.4-rand-outside-class.sv	false-accept	accepted, but illegal: 18.4-rand-outside-class.sv
-tests/ch18/18.4-randc-on-real.sv	false-accept	accepted, but illegal: 18.4-randc-on-real.sv
-tests/ch18/18.5-constraint-outside-class.sv	false-accept	accepted, but illegal: 18.5-constraint-outside-class.sv
-tests/ch18/18.5-constraint-prototype-never-defined.sv	false-accept	accepted, but illegal: 18.5-constraint-prototype-never-defined.sv
-tests/ch18/18.5-external-constraint-without-prototype.sv	false-accept	accepted, but illegal: 18.5-external-constraint-without-prototype.sv
-tests/ch18/18.5.11-function-with-output-in-constraint.sv	false-accept	accepted, but illegal: 18.5.11-function-with-output-in-constraint.sv
-tests/ch18/18.5.11-task-in-constraint.sv	false-accept	accepted, but illegal: 18.5.11-task-in-constraint.sv
-tests/ch18/18.5.13-disable-soft-non-rand.sv	false-accept	accepted, but illegal: 18.5.13-disable-soft-non-rand.sv
-tests/ch18/18.5.3-dist-weight-not-integral.sv	false-accept	accepted, but illegal: 18.5.3-dist-weight-not-integral.sv
-tests/ch18/18.5.4-unique-of-mismatched-types.sv	false-accept	accepted, but illegal: 18.5.4-unique-of-mismatched-types.sv
-tests/ch18/18.5.5-implication-with-real-antecedent.sv	false-accept	accepted, but illegal: 18.5.5-implication-with-real-antecedent.sv
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
-tests/ch18/18.5.7-foreach-too-many-variables.sv	false-accept	accepted, but illegal: 18.5.7-foreach-too-many-variables.sv
-tests/ch18/18.5.9-solve-before-non-rand.sv	false-accept	accepted, but illegal: 18.5.9-solve-before-non-rand.sv
-tests/ch18/18.6-pre-randomize-with-return-value.sv	false-accept	accepted, but illegal: 18.6-pre-randomize-with-return-value.sv
-tests/ch18/18.6-randomize-with-non-member.sv	false-accept	accepted, but illegal: 18.6-randomize-with-non-member.sv
-tests/ch18/18.8-rand-mode-assign.sv	false-accept	accepted, but illegal: 18.8-rand-mode-assign.sv
-tests/ch18/18.8-rand-mode-on-non-rand.sv	false-accept	accepted, but illegal: 18.8-rand-mode-on-non-rand.sv
-tests/ch18/18.8-rand-mode-returns-void-use.sv	false-accept	accepted, but illegal: rand_mode as a task takes one argument.
 tests/ch19/19.3-covergroup-end-label-mismatch.sv	false-accept	accepted, but illegal: 19.3-covergroup-end-label-mismatch.sv
 tests/ch19/19.4-covergroup-extends-unknown.sv	false-accept	accepted, but illegal: 19.4-covergroup-extends-unknown.sv
 tests/ch19/19.5-bins-count-not-constant.sv	false-accept	accepted, but illegal: 19.5-bins-count-not-constant.sv

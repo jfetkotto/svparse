@@ -71,6 +71,7 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 	c.extendsRules(cs, cl)
 	c.interfaceTargets(cs, cl)
 	c.randcRules(cl)
+	c.randRules(cs, cl)
 	c.interfaceRules(cs, cl)
 	c.implementsAll(cs, cl)
 	c.memberTypes(cs, cl)
