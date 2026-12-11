@@ -113,6 +113,10 @@ type Typedef struct {
 	// make the typedef an array of its underlying type (LRM 6.18, 7.4):
 	// "typedef rec_t list_t [3];".
 	UnpackedDims []Dim
+
+	// Access is "local" or "protected" for a typedef in a class written with
+	// that qualifier (LRM 8.18, A.1.9), else "".
+	Access string
 }
 
 // TypeAlias is a typedef's underlying type when it's a plain alias

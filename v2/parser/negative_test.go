@@ -237,3 +237,11 @@ func TestBadRandomizeVariableListIsReported(t *testing.T) {
 		"module m; initial void'(o.randomize() with (a, 1) { a == 1; }); endmodule",
 	)
 }
+
+// Only local and protected qualify a typedef in a class (LRM 8.18).
+func TestBadTypedefQualifierIsReported(t *testing.T) {
+	mustReport(t,
+		"class c; static typedef int t; endclass",
+		"class c; rand typedef int t; endclass",
+	)
+}
