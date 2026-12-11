@@ -957,10 +957,16 @@ Missed errors (slang rejects, svparse is silent):
       callers (LRM 13.4.2), so two such procedures calling it conflict. taxi:
       `bin2gray` at slang's site (`taxi_axis_async_fifo.sv:654`); its
       `gray2bin[i]` waits for `bugfix/driver-loop-overlap`.
-- [ ] `bugfix/driver-loop-overlap`: loops writing overlapping elements of
-      one variable from two processes; svparse takes a for or foreach
-      variable as a constant part, where slang unrolls the loop (rsd
-      `pipeReg`, `DCache.sv:954`).
+- [x] `bugfix/driver-loop-overlap`: writes of parts are compared by the
+      elements, ranges and members they cover (LRM 11.5.3), a for or foreach
+      variable taking every value its loop gives it, so two processes
+      writing the same part conflict and disjoint parts do not. A process's
+      writes of the same extent are one driver. rsd: the same 50
+      file/variable pairs as slang (was 39); SoomRV and taxi: slang's sites
+      (taxi `gray2bin` at `taxi_axis_async_fifo.sv:699`). Remaining
+      differences are which end of a pair is reported (slang merges a
+      process's adjacent parts) and SoomRV `ExternalAXISim.sv:261`, whose
+      always_ff slang drops after a use-before-declaration error in it.
 
 Lint false positives:
 

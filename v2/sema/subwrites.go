@@ -77,14 +77,14 @@ func (c *checker) functionWrites(fn *ast.Function, fs, s *Scope, root ast.Node, 
 			case t.sym.Kind == SymFunction:
 				// The function's name is its result (LRM 13.4.1).
 				if t.sym.Decl == ast.Node(fn) && !defaultAutomatic(fs) {
-					c.recordWrite(t, proc, site, procScope, true)
+					c.recordWrite(t, proc, site, procScope, true, c.partPath(s, lhs, t))
 				}
 			case inScope(t.sym.Scope, fs):
 				if sharedStatic(fs, t.sym) {
-					c.recordWrite(t, proc, site, procScope, true)
+					c.recordWrite(t, proc, site, procScope, true, c.partPath(s, lhs, t))
 				}
 			default:
-				c.recordWrite(t, proc, site, procScope, false)
+				c.recordWrite(t, proc, site, procScope, false, c.partPath(s, lhs, t))
 			}
 		}
 	})

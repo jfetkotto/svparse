@@ -152,6 +152,18 @@ func TestDriverRules(t *testing.T) {
 		{"constant elements then any bit", "module m; logic [7:0] q [4]; logic c; logic [2:0] a, b; always_ff @(posedge c) q[0][a] <= 1; always_ff @(posedge c) q[1][b] <= 0; endmodule", ""},
 		{"a type query is constant", "module m; logic [7:0] q, r; logic c; always_ff @(posedge c) q[1 +: $bits(r) - 1] <= 1; always_ff @(posedge c) q[0] <= 0; endmodule", ""},
 		{"output ports drive", "module s (input logic a, output logic b); assign b = a; endmodule module m; logic x, y, z; s u1 (.a(x), .b(y)); s u2 (.a(x), .b(y)); s u3 (x, z); assign z = 0; endmodule", "multiple-drivers,multiple-drivers"},
+		// Parts are compared by the indexes they write (LRM 11.5.3), loops
+		// taking every value they give their variable.
+		{"same bit twice", "module m; logic c; logic [7:0] a; always_ff @(posedge c) a[0] <= 1; always_ff @(posedge c) a[0] <= 0; endmodule", "multiple-drivers"},
+		{"different bits", "module m; logic c; logic [7:0] b; always_ff @(posedge c) b[0] <= 1; always_ff @(posedge c) b[1] <= 0; endmodule", ""},
+		{"overlapping ranges", "module m; logic c; logic [7:0] d, e; always_ff @(posedge c) d[3:0] <= 1; always_ff @(posedge c) d[5:2] <= 0; always_ff @(posedge c) e[3:0] <= 1; always_ff @(posedge c) e[7:4] <= 0; endmodule", "multiple-drivers"},
+		{"indexed part select", "module m; logic c; logic [7:0] g; always_ff @(posedge c) g[1+:2] <= 0; always_ff @(posedge c) g[3] <= 1; always_ff @(posedge c) g[2] <= 1; endmodule", "multiple-drivers"},
+		{"loop elements", "module m; logic c; logic [7:0] mm [4], n [4]; always_ff @(posedge c) for (int i = 0; i < 2; i++) mm[i] <= 0; always_ff @(posedge c) mm[1] <= 1; always_ff @(posedge c) for (int i = 0; i < 2; i++) n[i] <= 0; always_ff @(posedge c) for (integer i = 2; i < 4; i = i + 1) n[i] <= 1; endmodule", "multiple-drivers"},
+		{"foreach elements", "module m; logic c; logic [7:0] f; always_ff @(posedge c) foreach (f[i]) f[i] <= 0; always_ff @(posedge c) f[7] <= 1; endmodule", "multiple-drivers"},
+		{"members", "module m; logic c; typedef struct packed { logic v; logic [3:0] p; } s_t; s_t w [2]; initial for (int i = 0; i < 2; i++) w[i].p <= 1; always_ff @(posedge c) w[0].v <= 0; always_ff @(posedge c) w[1].p <= 0; endmodule", "multiple-drivers"},
+		{"initial and always_ff parts", "module m; logic c; logic [7:0] a; initial a[0] = 1; always_ff @(posedge c) a[0] <= 0; always @(c) a[1] = 0; initial a[1] = 0; endmodule", "multiple-drivers"},
+		// One process's writes of the same extent are one driver.
+		{"repeated writes in one process", "module m; logic c, r; logic [3:0] a, b; logic [3:0] mm [4]; initial begin a = 0; b[0] = 0; mm[1] = 0; end always_ff @(posedge c) begin a <= 1; if (r) a <= 2; b[0] <= 1; b[0] <= 0; mm[r] <= 1; mm[c] <= 0; end endmodule", "multiple-drivers,multiple-drivers,multiple-drivers"},
 		// Writes inside functions an always_comb, always_latch or always_ff
 		// calls are its own; inside tasks they are not (LRM 9.2.2.2).
 		{"function writes count", "module m; logic a, b, d; function automatic void fa(); a = 1; endfunction function automatic void fd(); d = 1; endfunction function automatic void outer(); fd(); endfunction always_comb fa(); assign a = 0; always_comb outer(); initial d = 0; endmodule", "multiple-drivers,multiple-drivers"},
