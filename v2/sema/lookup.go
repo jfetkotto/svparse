@@ -38,51 +38,40 @@ func (s *Scope) Lookup(name string) Result {
 		if before == 0 {
 			before = sc.ordinal
 		}
-		here := sc
-		if sc.Kind == ScopeUnit && before > 0 {
-			here = sc.upTo(name, before)
+		upTo := 0
+		if sc.Kind == ScopeUnit {
+			upTo = before
 		}
-		if r, ok := here.lookupHere(name); ok {
+		if r, ok := sc.lookupIn(name, upTo); ok {
 			return r
 		}
 	}
 	return Result{}
 }
 
-// upTo is the unit scope as it stands for a reference to name from the
-// declaration numbered before: without what comes later.
-func (s *Scope) upTo(name string, before int) *Scope {
-	if len(s.syms) == 0 && len(s.wildcards) == 0 && len(s.explicit) == 0 {
-		return s // the common case: nothing in $unit to hide
-	}
-	seen := &Scope{Kind: ScopeUnit, ref: s.ref, src: s.src, syms: map[string]*Symbol{}}
-	key := canonName(name)
-	if sym, ok := s.syms[key]; ok && (s.nameAt[key] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
-		seen.syms[key] = sym
-	}
-	if pkg, ok := s.explicit[name]; ok && s.explicitAt[name] <= before {
-		seen.explicit = map[string]string{name: pkg}
-	}
-	for i, pkg := range s.wildcards {
-		if i >= len(s.wildcardAt) || s.wildcardAt[i] <= before {
-			seen.wildcards = append(seen.wildcards, pkg)
-		}
-	}
-	return seen
-}
+func (s *Scope) lookupHere(name string) (Result, bool) { return s.lookupIn(name, 0) }
 
-func (s *Scope) lookupHere(name string) (Result, bool) {
-	if sym, ok := s.syms[canonName(name)]; ok {
+// lookupIn looks name up in s alone. A positive before, for the unit scope,
+// is the number of the declaration the reference is in: what the unit
+// declares or imports after it is not seen, tasks and functions excepted
+// (LRM 3.12.1). Filtering here, not on a copy of the scope, keeps a lookup
+// that reaches $unit from allocating.
+func (s *Scope) lookupIn(name string, before int) (Result, bool) {
+	key := canonName(name)
+	if sym, ok := s.syms[key]; ok && (before <= 0 || s.nameAt[key] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
 		return Result{Symbol: sym}, true
 	}
-	if pkg, ok := s.explicit[name]; ok {
+	if pkg, ok := s.explicit[name]; ok && (before <= 0 || s.explicitAt[name] <= before) {
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
 			return Result{Symbol: sym, Via: pkg}, true
 		}
 	}
 	var found []*Symbol
 	via := ""
-	for _, pkg := range s.wildcards {
+	for i, pkg := range s.wildcards {
+		if before > 0 && i < len(s.wildcardAt) && s.wildcardAt[i] > before {
+			continue
+		}
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
 			dup := false
 			for _, f := range found {
