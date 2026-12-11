@@ -89,3 +89,9 @@
     (assign = a (?: (matches t (pattern-tagged b .*)) 1'b1 1'b0)))
   (continuous-assign
     (assign = k (?: (&&& (matches t (pattern-tagged b .w)) (&&& (paren (> w 3)) (index w 0))) w 8'd0))))
+//= based literal digits given by a macro
+(module m
+  (localparam a <int> = 3'h6)
+  (localparam b <int> = 8'hff)
+  (localparam c <int> = 8'b6)
+  (localparam d <int> = (+ 4'd6 1)))
