@@ -43,7 +43,10 @@ type macroParam struct {
 // token.KindLineContinuation.
 func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 	nameTok, ok := p.next(src)
-	if !ok || (nameTok.Kind != token.KindIdent && !(nameTok.Kind == token.KindKeyword && compilerDirectives[nameTok.Text])) {
+	// A keyword may name a macro: designs define "assert" and "assume" for
+	// their own checks and use "`assert(x)", and a macro use is told from the
+	// keyword by its backtick. A directive name is reported below.
+	if !ok || (nameTok.Kind != token.KindIdent && nameTok.Kind != token.KindKeyword) {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "define not followed by a macro name")
 		return
 	}

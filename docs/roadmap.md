@@ -1473,6 +1473,9 @@ header):
       argument that starts with `not`, `##` or `disable iff`.
 - [x] `bugfix/assert-after-bare-control`: `always @* assert (c);` (also
       `@name` and `#5`) stopped the block before the assertion (LRM 16.3, 9.4).
+- [x] `bugfix/keyword-macro-name`: `` `define assert(c) ... `` (picorv32,
+      Yosys) was "define not followed by a macro name". A keyword may name a
+      macro, as in slang; a directive name is still an error.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
