@@ -14,3 +14,5 @@ module m; initial begin for (int i = 0, j = 1; i < 8; i++, j += 2) ; for (;;) br
 module m; initial begin #10 a = 1; #1.5ns; #(1:2:3); @(posedge a iff b or c) ; @* ; @(*) ; @ev; wait (x) y = 1; wait fork; wait_order (a, b) s = 1; else s = 0; -> ev; ->> #1 ev2; disable fork; disable blk; end endmodule
 //= calls and assertions
 module m; initial begin f(); obj.m(.a(1), .b()); void'(g(2)); $display("%0d", $time); assert (a) else $error; assume #0 (b); cover final (c) $info; expect (@(posedge clk) a ##1 b) ; a1: assert (d); end endmodule
+//= event, clocked and property expressions as actual arguments
+module m; property p(x, ev, y); @(ev) x |-> y; endproperty a1: assert property (p(a, posedge clk, b)); a2: assert property (p(a, negedge c or posedge d, b)); chk u(p(a, posedge clk, c), @(posedge clk) a ##1 b, .q(a |-> b)); endmodule
