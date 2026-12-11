@@ -442,3 +442,25 @@ func TestSizeCastOfUnknownOperand(t *testing.T) {
 		}
 	}
 }
+
+// "u.x.y = v" assigns a name inside an instance (LRM 23.6): when u's module is
+// not known, only that is reported, not that u "cannot be assigned to"; an
+// instance assigned as a whole still is.
+func TestAssignThroughUnknownInstance(t *testing.T) {
+	count := func(src string) int {
+		m, _ := model(t, src)
+		n := 0
+		for _, d := range m.CheckStatements() {
+			if d.Code == diag.CodeInvalidLValue {
+				n++
+			}
+		}
+		return n
+	}
+	if n := count("module top; missing u(); assign u.a.b = 1; initial u.c = 2; endmodule"); n != 0 {
+		t.Errorf("assigning through an unknown instance: %d invalid-lvalue errors, want 0", n)
+	}
+	if n := count("module sub; endmodule\nmodule top; sub u(); initial u = 1; endmodule"); n != 1 {
+		t.Errorf("assigning to an instance: %d invalid-lvalue errors, want 1", n)
+	}
+}

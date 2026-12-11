@@ -1501,6 +1501,9 @@ From elaborating whole repos (`lint` over every file, `~/proj/sigilsbench/more`)
       operand of unknown type said "W is a parameter, not a type" (opentitan
       `top_pkg::TL_AW'({dmi_req.addr, 2'b00})`). The operand is reported where
       it is; a known non-integral one gets its own message (LRM 6.24.1).
+- [x] `bugfix/hierarchical-assign-lvalue`: `assign u.a.b = 1;` into an
+      instance of an unknown module said "instance u cannot be assigned to"
+      (opentitan's `ASSERT_*` macros); only the missing module is reported.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
