@@ -16,14 +16,28 @@ func (p *parser) atTripleAnd() bool {
 		a.Line == b.Line && b.Character == a.Character+2
 }
 
-// parseGuard parses "&&& expr" after a pattern, if present.
+// parseGuard parses "&&& operand { &&& operand }" after a pattern, if present
+// (LRM A.6.6 cond_predicate). An operand is an expression, or "expr matches
+// pattern" which binds more variables for the operands after it; a chain is
+// a left-nested "&&&" Binary.
 func (p *parser) parseGuard() ast.Expr {
-	if !p.atTripleAnd() {
-		return nil
+	var guard ast.Expr
+	for p.atTripleAnd() {
+		start := p.pos
+		p.advance()
+		p.advance()
+		op := p.withoutTripleAnd(p.parseExpr)
+		if p.atMatches() {
+			p.advance()
+			op = finish(p, start, &ast.Binary{Op: "matches", X: op, Y: p.parsePattern()})
+		}
+		if guard == nil {
+			guard = op
+		} else {
+			guard = finish(p, start, &ast.Binary{Op: "&&&", X: guard, Y: op})
+		}
 	}
-	p.advance()
-	p.advance()
-	return p.withoutTripleAnd(p.parseExpr)
+	return guard
 }
 
 func (p *parser) withoutTripleAnd(f func() ast.Expr) ast.Expr {

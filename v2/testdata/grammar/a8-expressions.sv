@@ -18,3 +18,5 @@ class c; constraint k { soft a == 1; unique {a, b}; a dist {0 := 1, [1:3] :/ 2};
 module m; assert property (@(posedge clk) $changed(a, @clk) || $rose(b, @(posedge clk2)) || $past(c, 2, , @(negedge clk))); endmodule
 //= randomize with a variable list
 module m; initial begin void'(o.randomize() with (x, y) { x == 1; }); void'(o.randomize with () { y == 2; }); void'(o.randomize() with (v) { v > 0; }); end endmodule
+//= a chain of matches in a condition
+module m; initial begin if (i matches tagged Jmp .j &&& j matches tagged JmpC '{cc:.c, addr:.a} &&& c > 0) r = a; end endmodule

@@ -257,3 +257,21 @@ func TestBadAnonymousProgramAndPulseLimits(t *testing.T) {
 		"module m; specify specparam PATHPULSE$a$b = (1, ); endspecify endmodule",
 	)
 }
+
+// Each "&&&" in a condition takes an operand (LRM A.6.6).
+func TestBadGuardChainIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial if (i matches tagged A .j &&& ) r = 1; endmodule",
+		"module m; initial if (i matches tagged A .j &&& j matches ) r = 1; endmodule",
+	)
+}
+
+// A non-ANSI interface port is declared with the interface name and, after
+// a dot, a modport (LRM A.2.1.2); an unfinished one is reported.
+func TestBadNonANSIInterfacePortIsReported(t *testing.T) {
+	mustReport(t,
+		"module n(a); counter_if.mp a; counter_if.mp a; endmodule",
+		"module n(a); counter_if.mp ; endmodule",
+		"module n(a); counter_if. a; endmodule",
+	)
+}
