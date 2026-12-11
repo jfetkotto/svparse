@@ -158,12 +158,15 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// Copies of the environments the worker reaches: other workers
-			// read the same interface and instance nodes. They are kept for
-			// all its nodes, so what their caches resolve is resolved once.
-			iso := newIsolation(e)
+			// Forks of the environments the worker reaches: other workers
+			// read the same interface and instance nodes, and the build,
+			// which is done, wrote them. A fork reads the types the build
+			// worked out and keeps the check's own apart from the design;
+			// the worker keeps its forks for all its nodes, so what they
+			// resolve is resolved once (sema.EnvForks).
+			forks := sema.NewEnvForks()
 			for nc := range work {
-				c := &assignChecker{e: e, inst: e.model.NewInstance(iso.nodeEnv(nc.n)), specs: &nc.specs, node: nc.n, out: &nc.diags}
+				c := &assignChecker{e: e, inst: e.model.NewInstance(forks.Env(nc.n.Env)), specs: &nc.specs, node: nc.n, out: &nc.diags}
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
 				}
