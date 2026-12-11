@@ -98,6 +98,7 @@ func Walk(v Visitor, n Node) {
 		walkType(v, &n.Type)
 		walkDims(v, n.UnpackedDims)
 		walkExpr(v, n.DefaultExpr)
+		walkExpr(v, n.ErrorLimit)
 	case *Typedef:
 		if n.Underlying != nil {
 			Walk(v, n.Underlying)

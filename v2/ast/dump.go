@@ -144,7 +144,7 @@ func describe(n Node) (head string, kids []Node) {
 		if n.IsSpecparam {
 			kw = "specparam"
 		}
-		return kw + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		return kw + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default) + errorLimit(n.ErrorLimit), typeKids(n.Type)
 	case *Nettype:
 		h := "nettype " + n.Name + typeAttr(n.Type)
 		if n.ResolveFunc != "" {
@@ -659,4 +659,12 @@ func exprNodes(es ...Expr) []Node {
 		}
 	}
 	return out
+}
+
+// errorLimit is the second value of a pulse control specparam, if any.
+func errorLimit(e Expr) string {
+	if e == nil {
+		return ""
+	}
+	return " error-limit=" + exprText(e)
 }

@@ -1425,6 +1425,12 @@ allows one hop) and a delay `#sub.delay`.
       their arithmetic is no longer reported. Not done: the overrides
       themselves (a class is one type per declaration, see `Class`), and
       both `local` and `protected` on one declaration (LRM A.10 note 10).
+- [x] `bugfix/anonymous-program-pathpulse`: `program; ... endprogram` (LRM
+      24.6, A.1.11) and `specparam PATHPULSE$a$b = (reject, error);` (LRM
+      30.9) were syntax errors. An anonymous program's items go to the
+      enclosing scope; the error limit is in `ast.Parameter.ErrorLimit`.
+      Still open from the verilator scan: `t_tagged_if.v` (`matches` in an
+      `if` condition), `t_interface_modport.v`, `t_dpi_arg_inout_unpack.v`.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
