@@ -208,7 +208,7 @@ func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
 	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
-		n.Env.Vars = copyVars(n.Parent.Env)
+		n.Env.Vars = inheritedVars(n.Parent.Env, n.Def)
 	}
 	n.Params = t.root.Params
 	n.sig = t.root.sig
@@ -645,7 +645,12 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 	if src.Env != nil {
 		env := &sema.Env{Params: src.Env.Params, Types: src.Env.Types, MaxSteps: e.opts.MaxSteps}
 		if src.Kind == KindBlock {
-			if base := parent.Env.Vars; len(base)+len(src.delta) > 0 {
+			// A block with no loop value of its own has its parent's
+			// variables, and shares the map: no environment's is written
+			// once built (sema's withValues copies it).
+			if base := parent.Env.Vars; len(src.delta) == 0 {
+				env.Vars = base
+			} else if len(base)+len(src.delta) > 0 {
 				env.Vars = make(map[*sema.Symbol]sema.Const, len(base)+len(src.delta))
 				for k, v := range base {
 					env.Vars[k] = v
@@ -656,7 +661,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 			}
 			env.Instance = instanceEnv(parent.Env)
 		} else {
-			env.Vars = copyVars(parent.Env)
+			env.Vars = inheritedVars(parent.Env, src.Def)
 		}
 		env.Interface = e.interfaceLookup(c)
 		c.Env = env

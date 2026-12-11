@@ -357,18 +357,30 @@ func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
 	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
-		n.Env.Vars = copyVars(n.Parent.Env)
+		n.Env.Vars = inheritedVars(n.Parent.Env, n.Def)
 	}
 	e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
 	n.sig = signature(n)
 }
 
-func copyVars(env *sema.Env) map[*sema.Symbol]sema.Const {
-	if env == nil || len(env.Vars) == 0 {
+// inheritedVars is the genvars an instance of def takes from the loops around
+// it, in env: those of loops in def itself, which a recursive definition has
+// around its own instances. The loops of other definitions are left out: an
+// instance's body cannot name them (LRM 27.4), its specialization key already
+// ignores them, and copying every enclosing loop's genvar into every instance
+// and block below was most of what cloning a body allocated.
+func inheritedVars(env *sema.Env, def *sema.Definition) map[*sema.Symbol]sema.Const {
+	if env == nil || len(env.Vars) == 0 || def == nil {
 		return nil
 	}
-	out := make(map[*sema.Symbol]sema.Const, len(env.Vars))
+	var out map[*sema.Symbol]sema.Const
 	for k, v := range env.Vars {
+		if definitionOf(k.Scope) != def {
+			continue
+		}
+		if out == nil {
+			out = map[*sema.Symbol]sema.Const{}
+		}
 		out[k] = v
 	}
 	return out

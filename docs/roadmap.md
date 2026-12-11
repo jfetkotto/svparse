@@ -610,10 +610,18 @@ requiring identical `svparse elab` output and diagnostics.
         (`Model.literals`), not for every instance and query: cva6 `check`
         345 ms to 325 ms and 539 MB to 477 MB allocated, blackparrot 1,785 MB
         to 1,704 MB; output identical.
-      - Tried and dropped: sharing a cloned node's generate variables with its
-        parent's or its source's. It saved about 2% and broke the
-        sharing and incremental equivalence tests (a node's `Vars` differed
-        from building it); the cause was not tracked down.
+      - [x] An instance inherits only its own definition's genvars (those a
+        recursive definition has around its instances), not every enclosing
+        loop's: its body cannot name them and its key ignored them, but they
+        were copied into every instance and block below. 82% of the entries
+        cloning copied on blackparrot. A generate block with no loop value of
+        its own shares its parent's map, which `withValues` no longer writes
+        into. blackparrot `check` 0.61 s to 0.56 s, 1,706 MB to 1,579 MB
+        allocated, peak memory 828 MB to 707 MB; cva6 unchanged; output
+        identical on all 13 designs.
+      - Tried and dropped: sharing a loop block's map with the block it is
+        copied from when their parents' values match. It broke the sharing and
+        incremental equivalence tests and almost never applied.
 - [x] `perf/elab-share-interface-ports`: a definition with interface ports is
       looked up once its ports are connected, and a body is copied when each port
       is connected to an instance of the same interface with the same overrides
