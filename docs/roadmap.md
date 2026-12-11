@@ -1351,10 +1351,14 @@ clean in both tools. False errors:
       rest of the class (tnoc `env/common/tnoc_model_base.svh:103`, 7
       errors). The BNF puts `pure virtual` first (LRM 8.3, A.1.9), but slang
       and the simulators accept either order.
-- [ ] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
-      declared in a class is reported as assigning to a covergroup
-      (`invalid-lvalue`); it is how the class makes it (LRM 19.4).
-      riscv-dv: 296 errors, all of them this.
+- [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
+      declared in a class was reported as assigning to a covergroup
+      (`invalid-lvalue`); it is how the class's constructor makes it (LRM
+      19.4). Now allowed in that constructor (in the class or out of it) and
+      reported anywhere else, a derived class's constructor included, which
+      the LRM excludes ("the new() method of the parent class") and slang
+      allows. riscv-dv 296 errors to 12. Not caught, as before: assigning
+      one through a handle (`c.cg = new` from outside the class).
 - [ ] `bugfix/initial-and-always-ff`: a variable given its first value in an
       `initial` block and written by an `always_ff` is reported as
       `multiple-drivers` (cva5 `lfsr.sv:86`, `lutram_1w_1r.sv:44`, 10 in

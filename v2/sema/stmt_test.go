@@ -350,3 +350,39 @@ func TestPatternItemsNeedTheirElementType(t *testing.T) {
 		}
 	}
 }
+
+// A covergroup declared in a class is also a variable, which the class's
+// constructor makes with "new" and nothing else may assign (LRM 19.4).
+func TestEmbeddedCovergroupAssignment(t *testing.T) {
+	const class = `class C;
+  bit [3:0] x;
+  covergroup cg; coverpoint x; endgroup
+  covergroup cga (int a); coverpoint x; endgroup
+  extern function new(int p);
+  %s
+endclass
+`
+	for _, tc := range []struct{ name, body, outside, want string }{
+		{"in the constructor", "", "function C::new(int p); if (p > 0) begin cg = new(); end cga = new(p); endfunction", ""},
+		{"in the constructor, in the class", "function new(int p); cg = new; endfunction", "", ""},
+		{"in another method", "function void later(); cg = new(); endfunction", "function C::new(int p); endfunction", diag.CodeInvalidLValue},
+		{"in a derived class's constructor", "", "function C::new(int p); endfunction\nclass E extends C; function new(); super.new(1); cg = new(); endfunction endclass", diag.CodeInvalidLValue},
+		{"through this in the constructor", "function new(int p); this.cg = new; endfunction", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := strings.Replace(class, "%s", tc.body, 1) + tc.outside
+			if tc.body != "" {
+				src = strings.Replace(src, "  extern function new(int p);\n", "", 1)
+			}
+			ds := checkSrc(t, src)
+			if got := codes(ds); got != tc.want {
+				t.Fatalf("got %q, want %q: %v", got, tc.want, ds)
+			}
+		})
+	}
+	// A covergroup type declared outside a class names no variable.
+	ds := checkSrc(t, "module m; bit z; covergroup g; coverpoint z; endgroup initial g = new; endmodule")
+	if codes(ds) != diag.CodeInvalidLValue {
+		t.Fatalf("got %v", ds)
+	}
+}
