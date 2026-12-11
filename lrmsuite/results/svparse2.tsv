@@ -427,6 +427,106 @@ tests/ch18/18.8-rand-mode-returns-void-use.sv	false-accept
 tests/ch18/18.8-rand-mode.sv	ok	
 tests/ch18/18.9-constraint-mode-on-variable.sv	ok	18.9-constraint-mode-on-variable.sv:7:11: error[undeclared-identifier]: int has no member "constraint_mode"
 tests/ch18/18.9-constraint-mode.sv	ok	
+tests/ch19/19.3-covergroup-end-label-mismatch.sv	false-accept	
+tests/ch19/19.3-covergroup-event-and-sample.sv	ok	19.3-covergroup-event-and-sample.sv:6:75: error[undeclared-identifier]: "x" is not declared
+tests/ch19/19.3-covergroup-unknown-signal.sv	ok	19.3-covergroup-unknown-signal.sv:5:29: error[undeclared-identifier]: "nosuch" is not declared
+tests/ch19/19.3-covergroup-without-endgroup.sv	ok	19.3-covergroup-without-endgroup.sv:6:1: error[syntax-error]: expected endgroup before "endmodule"
+tests/ch19/19.3-covergroup.sv	ok	
+tests/ch19/19.4-covergroup-extends-unknown.sv	false-accept	
+tests/ch19/19.4-covergroup-in-class.sv	ok	
+tests/ch19/19.5-bins-count-not-constant.sv	false-accept	
+tests/ch19/19.5-bins-duplicate-name.sv	ok	19.5-bins-duplicate-name.sv:5:52: error[duplicate-declaration]: bin b is already declared here
+tests/ch19/19.5-coverpoint-bins.sv	ok	
+tests/ch19/19.5.2-transition-bins.sv	ok	
+tests/ch19/19.5.2-transition-without-arrow.sv	ok	19.5.2-transition-without-arrow.sv:5:45: error[syntax-error]: expected ')', found "2"
+tests/ch19/19.5.4-wildcard-bins.sv	ok	
+tests/ch19/19.5.5-ignore-and-illegal.sv	ok	
+tests/ch19/19.5.5-ignore-bins-with-default.sv	false-accept	
+tests/ch19/19.6-cross-coverage.sv	ok	
+tests/ch19/19.6-cross-of-non-coverpoint.sv	ok	19.6-cross-of-non-coverpoint.sv:5:41: error[undeclared-identifier]: "nosuch" is not declared
+tests/ch19/19.6-cross-single-item.sv	false-accept	
+tests/ch19/19.7-coverage-options.sv	ok	
+tests/ch19/19.7-type-option-as-instance-option.sv	false-accept	
+tests/ch19/19.7-unknown-option.sv	false-accept	
+tests/ch19/19.8-coverage-methods.sv	false-reject	19.8-coverage-methods.sv:13:9: error[undeclared-identifier]: function "cg::get_coverage" is not declared
+tests/ch19/19.8-covergroup-new-argument-count.sv	false-accept	
+tests/ch19/19.8-sample-argument-count.sv	false-accept	
+tests/ch19/19.8-unknown-method.sv	false-accept	
+tests/ch20/20.10-elaboration-fatal-fires.sv	ok	20.10-elaboration-fatal-fires.sv:6:15: error[elaboration-task]: $fatal: N must not be 0
+tests/ch20/20.10-severity-tasks.sv	ok	
+tests/ch20/20.11-assertion-control.sv	ok	
+tests/ch20/20.12-sampled-value-system-functions.sv	ok	
+tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	
+tests/ch20/20.14-distribution-functions.sv	ok	
+tests/ch20/20.15-stochastic-tasks.sv	ok	
+tests/ch20/20.16-pla-tasks.sv	ok	
+tests/ch20/20.17-misc-tasks.sv	ok	
+tests/ch20/20.17-unknown-system-task.sv	false-accept	
+tests/ch20/20.2-finish-with-string.sv	false-accept	
+tests/ch20/20.2-simulation-control.sv	ok	
+tests/ch20/20.3-time-functions.sv	false-reject	20.3-time-functions.sv:18:19: error[invalid-expression]: "m" is a module or an instance of one, not a value (LRM 23.6)
+tests/ch20/20.3-time-with-argument.sv	false-accept	
+tests/ch20/20.5-conversion-functions.sv	ok	
+tests/ch20/20.6-bits-of-dynamic.sv	ok	20.6-bits-of-dynamic.sv:7:22: error[not-constant]: $bits of int [] is not known at compile time
+tests/ch20/20.6-bits-of-nothing.sv	ok	20.6-bits-of-nothing.sv:5:18: error[not-constant]: parameter "N" has no value
+tests/ch20/20.6-data-query-functions.sv	false-reject	20.6-data-query-functions.sv:11:37: error[elaboration-task]: $error: typename %s
+tests/ch20/20.7-array-query-functions.sv	ok	
+tests/ch20/20.8-clog2-constant.sv	ok	
+tests/ch20/20.8-math-function-argument-count.sv	false-accept	
+tests/ch20/20.8-math-functions.sv	ok	
+tests/ch20/20.9-bit-vector-functions.sv	false-reject	20.9-bit-vector-functions.sv:6:7: error[not-constant]: $countbits is not a constant function
+tests/ch20/20.9-countones-of-real.sv	false-accept	
+tests/ch21/21.2-display-tasks.sv	ok	
+tests/ch21/21.2-monitor-strobe.sv	ok	
+tests/ch21/21.3-fclose-of-string.sv	ok	21.3-fclose-of-string.sv:6:19: error[incompatible-types]: $fclose takes an integer file descriptor, not struct {int a;}
+tests/ch21/21.3-file-io.sv	ok	
+tests/ch21/21.3-fopen-without-argument.sv	false-accept	
+tests/ch21/21.6-command-line.sv	ok	
+tests/ch21/21.6-value-plusargs-without-variable.sv	false-accept	
+tests/ch21/21.7-vcd.sv	ok	
+tests/ch22/22.10-celldefine.sv	ok	
+tests/ch22/22.11-pragma-without-name.sv	ok	22.11-pragma-without-name.sv:4:1: error[preprocessor-error]: `pragma needs a pragma name (LRM 22.11)
+tests/ch22/22.11-pragma.sv	ok	
+tests/ch22/22.12-line-directive-bad-level.sv	ok	22.12-line-directive-bad-level.sv:4:1: error[preprocessor-error]: `line: the level must be 0, 1 or 2 (LRM 22.12)
+tests/ch22/22.12-line-directive-without-file.sv	ok	22.12-line-directive-without-file.sv:4:1: error[preprocessor-error]: `line: expected a line number, a file name string and a level (LRM 22.12)
+tests/ch22/22.12-line-directive.sv	ok	
+tests/ch22/22.13-file-and-line.sv	ok	
+tests/ch22/22.14-begin-keywords-inside-module.sv	false-accept	
+tests/ch22/22.14-end-keywords-without-begin.sv	false-accept	
+tests/ch22/22.14-keywords.sv	ok	
+tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	
+tests/ch22/22.14-old-keyword-set-as-identifier.sv	ok	
+tests/ch22/22.14-unknown-keyword-set.sv	false-accept	
+tests/ch22/22.3-resetall.sv	ok	
+tests/ch22/22.4-include-with-macro.sv	ok	22.4-include-with-macro.sv:5:1: error[preprocessor-error]: `include "no_such_file_anywhere.svh": open no_such_file_anywhere.svh: no such file or directory
+tests/ch22/22.4-include-without-file.sv	ok	22.4-include-without-file.sv:4:1: error[preprocessor-error]: `include requires a quoted path (the <path> form is not supported)
+tests/ch22/22.4-include.sv	ok	22.4-include.sv:5:1: error[preprocessor-error]: `include "no_such_file_anywhere.svh": open no_such_file_anywhere.svh: no such file or directory
+tests/ch22/22.5-define-without-name.sv	false-accept	
+tests/ch22/22.5-define.sv	ok	
+tests/ch22/22.5-macro-argument-count.sv	ok	22.5-macro-argument-count.sv:4:23: error[syntax-error]: expected an expression, found ")"
+tests/ch22/22.5-macro-default-argument.sv	ok	
+tests/ch22/22.5-macro-expansion-order.sv	ok	
+tests/ch22/22.5-macro-in-string.sv	ok	
+tests/ch22/22.5-macro-recursion.sv	ok	22.5-macro-recursion.sv:4:11: error[syntax-error]: expected an expression, found "A"
+tests/ch22/22.5-macro-redefinition-different.sv	ok	
+tests/ch22/22.5-macro-unterminated-argument-list.sv	ok	22.5-macro-unterminated-argument-list.sv:6:9: error[syntax-error]: expected an expression after '='
+tests/ch22/22.5-undefined-macro.sv	ok	22.5-undefined-macro.sv:5:11: error[syntax-error]: expected an expression, found "NOSUCH"
+tests/ch22/22.6-conditional-compilation.sv	ok	
+tests/ch22/22.6-else-after-else.sv	false-accept	
+tests/ch22/22.6-elsif-after-else.sv	false-accept	
+tests/ch22/22.6-endif-without-ifdef.sv	ok	22.6-endif-without-ifdef.sv:5:1: error[preprocessor-error]: `endif with no matching `ifdef/`ifndef
+tests/ch22/22.6-ifdef-without-endif.sv	ok	22.6-ifdef-without-endif.sv:4:1: error[preprocessor-error]: unterminated `ifdef/`ifndef, expected `endif
+tests/ch22/22.6-ifdef-without-name.sv	ok	22.6-ifdef-without-name.sv:4:1: error[preprocessor-error]: `ifdef/`ifndef not followed by a macro name or a condition
+tests/ch22/22.7-timescale-bad-magnitude.sv	ok	22.7-timescale-bad-magnitude.sv:4:1: error[preprocessor-error]: `timescale: the magnitude must be 1, 10 or 100 (LRM 22.7)
+tests/ch22/22.7-timescale-bad-unit.sv	ok	22.7-timescale-bad-unit.sv:4:1: error[preprocessor-error]: `timescale: expected "unit / precision", e.g. 1ns / 1ps (LRM 22.7)
+tests/ch22/22.7-timescale-precision-coarser-than-unit.sv	ok	22.7-timescale-precision-coarser-than-unit.sv:4:1: error[preprocessor-error]: `timescale: the precision must be at least as fine as the time unit (LRM 22.7)
+tests/ch22/22.7-timescale-without-precision.sv	ok	22.7-timescale-without-precision.sv:4:1: error[preprocessor-error]: `timescale: expected "unit / precision", e.g. 1ns / 1ps (LRM 22.7)
+tests/ch22/22.7-timescale.sv	ok	
+tests/ch22/22.8-default-nettype-bad-type.sv	false-accept	
+tests/ch22/22.8-default-nettype-none-implicit-net.sv	ok	22.8-default-nettype-none-implicit-net.sv:6:10: error[undeclared-identifier]: "x" is not declared (`default_nettype none)
+tests/ch22/22.8-default-nettype.sv	ok	
+tests/ch22/22.9-unconnected-drive-bad-argument.sv	ok	22.9-unconnected-drive-bad-argument.sv:4:1: error[preprocessor-error]: `unconnected_drive takes pull0 or pull1 (LRM 22.9)
+tests/ch22/22.9-unconnected-drive.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:20: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error[incompatible-types]: the pattern has 3 items for 2 elements
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error[incompatible-types]: the pattern gives no value for element 1

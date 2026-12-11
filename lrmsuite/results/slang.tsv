@@ -427,6 +427,106 @@ tests/ch18/18.8-rand-mode-returns-void-use.sv	ok	18.8-rand-mode-returns-void-use
 tests/ch18/18.8-rand-mode.sv	ok	
 tests/ch18/18.9-constraint-mode-on-variable.sv	ok	18.9-constraint-mode-on-variable.sv:7:14: error: invalid member access for type 'int'
 tests/ch18/18.9-constraint-mode.sv	ok	
+tests/ch19/19.3-covergroup-end-label-mismatch.sv	ok	19.3-covergroup-end-label-mismatch.sv:5:29: error: 'other' doesn't match previous name 'cg'
+tests/ch19/19.3-covergroup-event-and-sample.sv	ok	19.3-covergroup-event-and-sample.sv:6:31: error: expected ';'
+tests/ch19/19.3-covergroup-unknown-signal.sv	ok	19.3-covergroup-unknown-signal.sv:5:29: error: use of undeclared identifier 'nosuch'
+tests/ch19/19.3-covergroup-without-endgroup.sv	ok	19.3-covergroup-without-endgroup.sv:6:1: error: unexpected 'endmodule' delimiter
+tests/ch19/19.3-covergroup.sv	ok	
+tests/ch19/19.4-covergroup-extends-unknown.sv	ok	19.4-covergroup-extends-unknown.sv:5:23: error: covergroup is marked 'extends' but is in a class that has no base class
+tests/ch19/19.4-covergroup-in-class.sv	ok	
+tests/ch19/19.5-bins-count-not-constant.sv	false-accept	
+tests/ch19/19.5-bins-duplicate-name.sv	ok	19.5-bins-duplicate-name.sv:5:52: error: redefinition of 'b' [-Wredefinition]
+tests/ch19/19.5-coverpoint-bins.sv	ok	
+tests/ch19/19.5.2-transition-bins.sv	ok	
+tests/ch19/19.5.2-transition-without-arrow.sv	ok	19.5.2-transition-without-arrow.sv:5:44: error: expected '=>'
+tests/ch19/19.5.4-wildcard-bins.sv	ok	
+tests/ch19/19.5.5-ignore-and-illegal.sv	ok	
+tests/ch19/19.5.5-ignore-bins-with-default.sv	ok	19.5.5-ignore-bins-with-default.sv:5:50: error: default coverage bins cannot be ignored
+tests/ch19/19.6-cross-coverage.sv	ok	
+tests/ch19/19.6-cross-of-non-coverpoint.sv	ok	19.6-cross-of-non-coverpoint.sv:5:41: error: use of undeclared identifier 'nosuch'
+tests/ch19/19.6-cross-single-item.sv	ok	19.6-cross-single-item.sv:5:44: error: cover cross declaration requires at least two coverage items
+tests/ch19/19.7-coverage-options.sv	ok	
+tests/ch19/19.7-type-option-as-instance-option.sv	ok	19.7-type-option-as-instance-option.sv:5:30: error: no member named 'per_instance' in 'struct{int weight, int goal, string comment, bit strobe, ...}'
+tests/ch19/19.7-unknown-option.sv	ok	19.7-unknown-option.sv:5:25: error: no member named 'nosuch' in 'struct{string name, int weight, int goal, string comment, ...}'
+tests/ch19/19.8-coverage-methods.sv	ok	
+tests/ch19/19.8-covergroup-new-argument-count.sv	ok	19.8-covergroup-new-argument-count.sv:6:10: error: too few arguments for 'new'; expected 1 but 0 were provided
+tests/ch19/19.8-sample-argument-count.sv	ok	19.8-sample-argument-count.sv:7:11: error: too few arguments for 'sample'; expected 1 but 0 were provided
+tests/ch19/19.8-unknown-method.sv	ok	19.8-unknown-method.sv:7:13: error: no member named 'nosuch' in 'cg'
+tests/ch20/20.10-elaboration-fatal-fires.sv	ok	20.10-elaboration-fatal-fires.sv:6:15: error: $fatal encountered: N must not be 0
+tests/ch20/20.10-severity-tasks.sv	ok	
+tests/ch20/20.11-assertion-control.sv	ok	
+tests/ch20/20.12-sampled-value-system-functions.sv	ok	20.12-sampled-value-system-functions.sv:5:19: warning: if statement has empty body (put the semicolon on a separate line to silence this warning) [-Wempty-body]
+tests/ch20/20.14-dist-seed-not-variable.sv	ok	20.14-dist-seed-not-variable.sv:6:29: error: expression is not assignable
+tests/ch20/20.14-distribution-functions.sv	ok	
+tests/ch20/20.15-stochastic-tasks.sv	ok	
+tests/ch20/20.16-pla-tasks.sv	ok	
+tests/ch20/20.17-misc-tasks.sv	ok	
+tests/ch20/20.17-unknown-system-task.sv	ok	20.17-unknown-system-task.sv:5:11: error: unknown system name '$nosuchtask' [-Wunknown-sys-name]
+tests/ch20/20.2-finish-with-string.sv	ok	20.2-finish-with-string.sv:5:24: error: too many arguments for '$finish'; expected 1 but 3 were provided
+tests/ch20/20.2-simulation-control.sv	ok	
+tests/ch20/20.3-time-functions.sv	ok	
+tests/ch20/20.3-time-with-argument.sv	ok	20.3-time-with-argument.sv:6:21: error: too many arguments for '$time'; expected 0 but 1 were provided
+tests/ch20/20.5-conversion-functions.sv	ok	
+tests/ch20/20.6-bits-of-dynamic.sv	ok	20.6-bits-of-dynamic.sv:7:28: error: reference to non-constant variable 'd' is not allowed in a constant expression
+tests/ch20/20.6-bits-of-nothing.sv	ok	20.6-bits-of-nothing.sv:5:22: error: too few arguments for '$bits'; expected 1 but 0 were provided
+tests/ch20/20.6-data-query-functions.sv	ok	
+tests/ch20/20.7-array-query-functions.sv	ok	
+tests/ch20/20.8-clog2-constant.sv	ok	
+tests/ch20/20.8-math-function-argument-count.sv	ok	20.8-math-function-argument-count.sv:6:15: error: too few arguments for '$pow'; expected 2 but 1 were provided
+tests/ch20/20.8-math-functions.sv	ok	
+tests/ch20/20.9-bit-vector-functions.sv	ok	
+tests/ch20/20.9-countones-of-real.sv	ok	20.9-countones-of-real.sv:7:26: error: invalid argument type 'real' to system function
+tests/ch21/21.2-display-tasks.sv	ok	
+tests/ch21/21.2-monitor-strobe.sv	ok	
+tests/ch21/21.3-fclose-of-string.sv	ok	21.3-fclose-of-string.sv:6:19: error: no implicit conversion from 'struct{int a}' to 'int'; explicit conversion exists, are you missing a cast?
+tests/ch21/21.3-file-io.sv	ok	
+tests/ch21/21.3-fopen-without-argument.sv	ok	21.3-fopen-without-argument.sv:6:16: error: too few arguments for '$fopen'; expected 1 but 0 were provided
+tests/ch21/21.6-command-line.sv	ok	
+tests/ch21/21.6-value-plusargs-without-variable.sv	ok	21.6-value-plusargs-without-variable.sv:6:15: error: too few arguments for '$value$plusargs'; expected 2 but 1 were provided
+tests/ch21/21.7-vcd.sv	ok	
+tests/ch22/22.10-celldefine.sv	ok	
+tests/ch22/22.11-pragma-without-name.sv	ok	22.11-pragma-without-name.sv:4:8: error: expected pragma name
+tests/ch22/22.11-pragma.sv	ok	22.11-pragma.sv:5:15: warning: unknown pragma 'foo' [-Wunknown-pragma]
+tests/ch22/22.12-line-directive-bad-level.sv	ok	22.12-line-directive-bad-level.sv:4:17: error: invalid level for `line directive, must be 0, 1, or 2
+tests/ch22/22.12-line-directive-without-file.sv	ok	22.12-line-directive-without-file.sv:4:9: error: expected string literal
+tests/ch22/22.12-line-directive.sv	ok	
+tests/ch22/22.13-file-and-line.sv	ok	
+tests/ch22/22.14-begin-keywords-inside-module.sv	ok	22.14-begin-keywords-inside-module.sv:6:1: error: directive is not allowed inside a design element
+tests/ch22/22.14-end-keywords-without-begin.sv	ok	22.14-end-keywords-without-begin.sv:5:1: error: no opening `begin_keywords directive
+tests/ch22/22.14-keywords.sv	ok	
+tests/ch22/22.14-new-keyword-in-old-set.sv	ok	22.14-new-keyword-in-old-set.sv:6:3: error: use of undeclared identifier 'logic'
+tests/ch22/22.14-old-keyword-set-as-identifier.sv	ok	
+tests/ch22/22.14-unknown-keyword-set.sv	ok	22.14-unknown-keyword-set.sv:4:17: error: unsupported keyword version specified for `begin_keywords
+tests/ch22/22.3-resetall.sv	ok	
+tests/ch22/22.4-include-with-macro.sv	ok	22.4-include-with-macro.sv:5:10: error: 'no_such_file_anywhere.svh': No such file or directory
+tests/ch22/22.4-include-without-file.sv	ok	22.4-include-without-file.sv:4:9: error: expected an include file name
+tests/ch22/22.4-include.sv	ok	22.4-include.sv:5:10: error: 'no_such_file_anywhere.svh': No such file or directory
+tests/ch22/22.5-define-without-name.sv	false-accept	warning: no top-level modules found in design [-Wmissing-top]
+tests/ch22/22.5-define.sv	ok	
+tests/ch22/22.5-macro-argument-count.sv	ok	22.5-macro-argument-count.sv:6:15: error: not enough arguments provided to function-like macro
+tests/ch22/22.5-macro-default-argument.sv	ok	
+tests/ch22/22.5-macro-expansion-order.sv	ok	
+tests/ch22/22.5-macro-in-string.sv	ok	
+tests/ch22/22.5-macro-recursion.sv	ok	22.5-macro-recursion.sv:6:11: error: expansion of macro '`A' is recursive
+tests/ch22/22.5-macro-redefinition-different.sv	ok	22.5-macro-redefinition-different.sv:5:9: warning: macro 'A' redefined [-Wredef-macro]
+tests/ch22/22.5-macro-unterminated-argument-list.sv	ok	22.5-macro-unterminated-argument-list.sv:6:10: error: expected expression
+tests/ch22/22.5-undefined-macro.sv	ok	22.5-undefined-macro.sv:5:11: error: unknown macro or compiler directive '`NOSUCH'
+tests/ch22/22.6-conditional-compilation.sv	ok	
+tests/ch22/22.6-else-after-else.sv	ok	22.6-else-after-else.sv:6:1: error: unexpected conditional directive
+tests/ch22/22.6-elsif-after-else.sv	ok	22.6-elsif-after-else.sv:6:1: error: unexpected conditional directive
+tests/ch22/22.6-endif-without-ifdef.sv	ok	22.6-endif-without-ifdef.sv:5:1: error: unexpected conditional directive
+tests/ch22/22.6-ifdef-without-endif.sv	ok	22.6-ifdef-without-endif.sv:4:1: error: missing `endif directive
+tests/ch22/22.6-ifdef-without-name.sv	ok	22.6-ifdef-without-name.sv:4:7: error: expected identifier
+tests/ch22/22.7-timescale-bad-magnitude.sv	ok	22.7-timescale-bad-magnitude.sv:4:12: error: time scale must have a value of 1, 10, or 100
+tests/ch22/22.7-timescale-bad-unit.sv	ok	22.7-timescale-bad-unit.sv:4:12: error: expected time literal
+tests/ch22/22.7-timescale-precision-coarser-than-unit.sv	ok	22.7-timescale-precision-coarser-than-unit.sv:4:16: error: time precision must be at least as precise as the time unit (i.e. it cannot be a longer unit of time)
+tests/ch22/22.7-timescale-without-precision.sv	ok	22.7-timescale-without-precision.sv:4:15: error: expected '/'
+tests/ch22/22.7-timescale.sv	ok	
+tests/ch22/22.8-default-nettype-bad-type.sv	ok	22.8-default-nettype-bad-type.sv:4:17: error: expected net type specifier
+tests/ch22/22.8-default-nettype-none-implicit-net.sv	ok	22.8-default-nettype-none-implicit-net.sv:6:10: error: use of undeclared identifier 'x'
+tests/ch22/22.8-default-nettype.sv	ok	
+tests/ch22/22.9-unconnected-drive-bad-argument.sv	ok	22.9-unconnected-drive-bad-argument.sv:4:19: error: expected pull1 or pull0 strength
+tests/ch22/22.9-unconnected-drive.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key

@@ -230,3 +230,33 @@ tests/ch18/18.6-randomize-with-non-member.sv	false-accept	accepted, but illegal:
 tests/ch18/18.8-rand-mode-assign.sv	false-accept	accepted, but illegal: 18.8-rand-mode-assign.sv
 tests/ch18/18.8-rand-mode-on-non-rand.sv	false-accept	accepted, but illegal: 18.8-rand-mode-on-non-rand.sv
 tests/ch18/18.8-rand-mode-returns-void-use.sv	false-accept	accepted, but illegal: rand_mode as a task takes one argument.
+tests/ch19/19.3-covergroup-end-label-mismatch.sv	false-accept	accepted, but illegal: 19.3-covergroup-end-label-mismatch.sv
+tests/ch19/19.4-covergroup-extends-unknown.sv	false-accept	accepted, but illegal: 19.4-covergroup-extends-unknown.sv
+tests/ch19/19.5-bins-count-not-constant.sv	false-accept	accepted, but illegal: 19.5-bins-count-not-constant.sv
+tests/ch19/19.5.5-ignore-bins-with-default.sv	false-accept	accepted, but illegal: 19.5.5-ignore-bins-with-default.sv
+tests/ch19/19.6-cross-single-item.sv	false-accept	accepted, but illegal: 19.6-cross-single-item.sv
+tests/ch19/19.7-type-option-as-instance-option.sv	false-accept	accepted, but illegal: 19.7-type-option-as-instance-option.sv
+tests/ch19/19.7-unknown-option.sv	false-accept	accepted, but illegal: 19.7-unknown-option.sv
+tests/ch19/19.8-coverage-methods.sv	false-reject	rejected, but legal: 19.8-coverage-methods.sv
+tests/ch19/19.8-covergroup-new-argument-count.sv	false-accept	accepted, but illegal: 19.8-covergroup-new-argument-count.sv
+tests/ch19/19.8-sample-argument-count.sv	false-accept	accepted, but illegal: 19.8-sample-argument-count.sv
+tests/ch19/19.8-unknown-method.sv	false-accept	accepted, but illegal: 19.8-unknown-method.sv
+tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	accepted, but illegal: 20.14-dist-seed-not-variable.sv
+tests/ch20/20.17-unknown-system-task.sv	false-accept	accepted, but illegal: 20.17-unknown-system-task.sv
+tests/ch20/20.2-finish-with-string.sv	false-accept	accepted, but illegal: 20.2-finish-with-string.sv
+tests/ch20/20.3-time-functions.sv	false-reject	rejected, but legal: 20.3-time-functions.sv
+tests/ch20/20.3-time-with-argument.sv	false-accept	accepted, but illegal: 20.3-time-with-argument.sv
+tests/ch20/20.6-data-query-functions.sv	false-reject	rejected, but legal: 20.6-data-query-functions.sv
+tests/ch20/20.8-math-function-argument-count.sv	false-accept	accepted, but illegal: 20.8-math-function-argument-count.sv
+tests/ch20/20.9-bit-vector-functions.sv	false-reject	rejected, but legal: 20.9-bit-vector-functions.sv
+tests/ch20/20.9-countones-of-real.sv	false-accept	accepted, but illegal: 20.9-countones-of-real.sv
+tests/ch21/21.3-fopen-without-argument.sv	false-accept	accepted, but illegal: 21.3-fopen-without-argument.sv
+tests/ch21/21.6-value-plusargs-without-variable.sv	false-accept	accepted, but illegal: 21.6-value-plusargs-without-variable.sv
+tests/ch22/22.14-begin-keywords-inside-module.sv	false-accept	accepted, but illegal: `begin_keywords may appear only outside a design element.
+tests/ch22/22.14-end-keywords-without-begin.sv	false-accept	accepted, but illegal: 22.14-end-keywords-without-begin.sv
+tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	accepted, but illegal: 22.14-new-keyword-in-old-set.sv
+tests/ch22/22.14-unknown-keyword-set.sv	false-accept	accepted, but illegal: 22.14-unknown-keyword-set.sv
+tests/ch22/22.5-define-without-name.sv	false-accept	accepted, but illegal: 22.5-define-without-name.sv
+tests/ch22/22.6-else-after-else.sv	false-accept	accepted, but illegal: 22.6-else-after-else.sv
+tests/ch22/22.6-elsif-after-else.sv	false-accept	accepted, but illegal: 22.6-elsif-after-else.sv
+tests/ch22/22.8-default-nettype-bad-type.sv	false-accept	accepted, but illegal: 22.8-default-nettype-bad-type.sv
