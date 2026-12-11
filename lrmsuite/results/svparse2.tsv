@@ -673,6 +673,107 @@ tests/ch26/26.6-export.sv	ok
 tests/ch26/26.7-std-package-import.sv	ok	
 tests/ch26/26.7-std-package-unknown-item.sv	ok	26.7-std-package-unknown-item.sv:5:3: error[undeclared-identifier]: unknown type "nosuch"
 tests/ch26/26.7-std-package.sv	ok	
+tests/ch27/27.3-endgenerate-without-generate.sv	ok	27.3-endgenerate-without-generate.sv:5:3: error[syntax-error]: "endgenerate" closes nothing
+tests/ch27/27.3-generate-constructs.sv	ok	
+tests/ch27/27.3-generate-region-nesting.sv	ok	27.3-generate-region-nesting.sv:6:5: error[syntax-error]: generate regions do not nest
+tests/ch27/27.4-generate-always-and-initial.sv	ok	
+tests/ch27/27.4-generate-instances.sv	ok	
+tests/ch27/27.4-genvar-assigned-in-procedure.sv	ok	27.4-genvar-assigned-in-procedure.sv:6:11: error[assign-to-constant]: genvar "i" cannot be assigned outside a generate loop header
+tests/ch27/27.4-genvar-block-name-clash.sv	ok	27.4-genvar-block-name-clash.sv:6:34: error[duplicate-declaration]: generate block "g" is already declared in this scope
+tests/ch27/27.4-genvar-bound-not-constant.sv	ok	27.4-genvar-bound-not-constant.sv:6:26: error[not-constant]: "n" is not a constant
+tests/ch27/27.4-genvar-declared-twice.sv	ok	27.4-genvar-declared-twice.sv:6:10: error[duplicate-declaration]: genvar "i" is already declared in this scope
+tests/ch27/27.4-genvar-in-expression.sv	ok	
+tests/ch27/27.4-genvar-loop-infinite.sv	ok	27.4-genvar-loop-infinite.sv:5:3: error[generate-limit]: generate loop over "i" ran more than 65536 iterations
+tests/ch27/27.4-genvar-loop-negative-step-direction.sv	false-accept	
+tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	
+tests/ch27/27.4-genvar-rules.sv	ok	
+tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	
+tests/ch27/27.4-genvar-zero-iterations.sv	ok	
+tests/ch27/27.5-case-generate-no-match.sv	ok	
+tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	
+tests/ch27/27.5-conditional-generate-not-constant.sv	ok	27.5-conditional-generate-not-constant.sv:6:7: error[not-constant]: "c" is not a constant
+tests/ch27/27.5-conditional-generate.sv	ok	
+tests/ch27/27.5-generate-block-declares-same-name-as-outer.sv	ok	
+tests/ch27/27.5-generate-block-duplicate-names.sv	ok	27.5-generate-block-duplicate-names.sv:6:10: error[duplicate-declaration]: generate block "g" is already declared in this scope
+tests/ch27/27.5-generate-block-end-label-mismatch.sv	ok	27.5-generate-block-end-label-mismatch.sv:5:26: error[syntax-error]: end label "h" does not match "g"
+tests/ch27/27.5-generate-block-with-statements.sv	ok	27.5-generate-block-with-statements.sv:7:7: error[syntax-error]: expected an identifier, found "="
+tests/ch27/27.5-generate-case-without-endcase.sv	ok	27.5-generate-case-without-endcase.sv:7:1: error[syntax-error]: expected endcase, found endmodule
+tests/ch27/27.6-external-names-for-unnamed-blocks.sv	ok	
+tests/ch27/27.6-generate-block-hierarchical-reference.sv	ok	
+tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	
+tests/ch28/28.11-charge-strength-on-wire.sv	false-accept	
+tests/ch28/28.11-net-strength-both-highz.sv	false-accept	
+tests/ch28/28.11-net-strength-same-polarity.sv	false-accept	
+tests/ch28/28.11-net-strengths.sv	ok	
+tests/ch28/28.16-gate-delays.sv	ok	
+tests/ch28/28.16-trireg-three-delays-only.sv	ok	
+tests/ch28/28.16-wire-with-three-delays-and-decay.sv	ok	
+tests/ch28/28.3-and-with-three-delays-bad.sv	false-accept	
+tests/ch28/28.3-buf-single-terminal.sv	false-accept	
+tests/ch28/28.3-bufif-two-delays-ok-three-delays.sv	ok	
+tests/ch28/28.3-cmos-two-terminals.sv	false-accept	
+tests/ch28/28.3-gate-declarations.sv	ok	
+tests/ch28/28.3-gate-instance-name-duplicate.sv	false-accept	
+tests/ch28/28.3-gate-range-reversed.sv	ok	
+tests/ch28/28.3-gate-strength-both-zero.sv	false-accept	
+tests/ch28/28.3-gate-strength-highz.sv	false-accept	
+tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	false-accept	
+tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	false-accept	
+tests/ch28/28.3-not-gate-too-many-delays.sv	ok	28.3-not-gate-too-many-delays.sv:4:38: error[syntax-error]: a delay takes at most three values
+tests/ch28/28.3-primitive-instance-without-terminals.sv	ok	28.3-primitive-instance-without-terminals.sv:4:16: error[syntax-error]: expected '(' to start the gate terminals, found ";"
+tests/ch28/28.3-pullup-with-input.sv	false-accept	
+tests/ch28/28.3-tran-three-terminals.sv	false-accept	
+tests/ch29/29.3-udp-bad-table-symbol.sv	ok	29.3-udp-bad-table-symbol.sv:4:40: error[syntax-error]: "2" is not a table symbol
+tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.3-udp-definition.sv	ok	
+tests/ch29/29.3-udp-end-label-mismatch.sv	ok	29.3-udp-end-label-mismatch.sv:4:71: error[syntax-error]: end label "q" does not match "p"
+tests/ch29/29.3-udp-no-table.sv	ok	29.3-udp-no-table.sv:4:34: error[syntax-error]: expected a table before endprimitive
+tests/ch29/29.3-udp-output-first.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.3-udp-table-row-too-short.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.3-udp-vector-port.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.3-udp-with-inout.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.5-sequential-udp.sv	ok	0 error(s), 1 warning(s)
+tests/ch29/29.5-udp-dash-in-input.sv	ok	29.5-udp-dash-in-input.sv:5:9: error[syntax-error]: "-" is not a table symbol
+tests/ch29/29.5-udp-initial-bad-value.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.5-udp-initial-on-combinational.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.5-udp-sequential-row-too-short.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch29/29.5-udp-two-edges-in-row.sv	ok	29.5-udp-two-edges-in-row.sv:5:9: error[syntax-error]: a row has at most one edge
+tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	
+tests/ch29/29.8-udp-instances.sv	ok	
+tests/ch29/29.8-udp-three-delays.sv	false-accept	
+tests/ch30/30.3-specify-blocks.sv	ok	
+tests/ch30/30.3-specify-without-endspecify.sv	ok	30.3-specify-without-endspecify.sv:7:1: error[syntax-error]: expected endspecify, found "endmodule"
+tests/ch30/30.4-ifnone-edge-path.sv	false-accept	
+tests/ch30/30.4-ifnone-without-conditional-paths.sv	ok	
+tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	
+tests/ch30/30.4-path-delay-count.sv	ok	30.4-path-delay-count.sv:5:22: error[syntax-error]: a path takes 1, 2, 3, 6 or 12 delays, not 4
+tests/ch30/30.4-path-delay-not-constant.sv	false-accept	
+tests/ch30/30.4-path-destination-not-output.sv	false-accept	
+tests/ch30/30.4-path-source-not-input.sv	false-accept	
+tests/ch30/30.4-path-unknown-signal.sv	ok	30.4-path-unknown-signal.sv:5:12: error[undeclared-identifier]: "nosuch" is not declared
+tests/ch30/30.4-specparam-assigned.sv	ok	30.4-specparam-assigned.sv:6:11: error[assign-to-constant]: parameter "D" is a constant
+tests/ch30/30.4-specparam-outside-specify.sv	ok	
+tests/ch30/30.5-pulsestyle-unknown-output.sv	ok	30.5-pulsestyle-unknown-output.sv:5:30: error[undeclared-identifier]: "nosuch" is not declared
+tests/ch30/30.5-pulsestyle.sv	ok	
+tests/ch31/31.3-timing-checks.sv	ok	
+tests/ch31/31.4-clock-and-control-checks.sv	ok	
+tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	false-accept	
+tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	
+tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	
+tests/ch31/31.4-timing-check-outside-specify.sv	ok	31.4-timing-check-outside-specify.sv:5:3: error[syntax-error]: unexpected token "$setup", skipping to the next declaration
+tests/ch31/31.4-timing-check-too-few-arguments.sv	ok	31.4-timing-check-too-few-arguments.sv:5:11: error[syntax-error]: $setup takes 3 to 4 arguments, not 2
+tests/ch31/31.4-timing-check-unknown-name.sv	ok	31.4-timing-check-unknown-name.sv:5:11: error[syntax-error]: $nosuchcheck is not a timing check
+tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	
+tests/ch32/32.8-sdf-annotate.sv	ok	
+tests/ch33/33.4-config-duplicate-name.sv	ok	33.4-config-duplicate-name.sv:6:8: error[duplicate-definition]: configuration "c" is already defined
+tests/ch33/33.4-config-end-label-mismatch.sv	ok	33.4-config-end-label-mismatch.sv:5:35: error[syntax-error]: end label "d" does not match "c"
+tests/ch33/33.4-config-hierarchical.sv	ok	
+tests/ch33/33.4-config-instance-without-clause.sv	ok	33.4-config-instance-without-clause.sv:4:23: error[syntax-error]: malformed instance rule
+tests/ch33/33.4-config-two-defaults.sv	false-accept	
+tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch33/33.4-config-use-without-target.sv	ok	33.4-config-use-without-target.sv:4:23: error[syntax-error]: malformed cell rule
+tests/ch33/33.4-config-without-design.sv	ok	33.4-config-without-design.sv:6:1: error[syntax-error]: expected a design statement before endconfig
+tests/ch33/33.4-configurations.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:20: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error[incompatible-types]: the pattern has 3 items for 2 elements
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error[incompatible-types]: the pattern gives no value for element 1

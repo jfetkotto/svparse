@@ -299,3 +299,42 @@ tests/ch26/26.3-import-unknown-package.sv	false-accept	accepted, but illegal: 26
 tests/ch26/26.3-two-explicit-imports-conflict.sv	false-accept	accepted, but illegal: 26.3-two-explicit-imports-conflict.sv
 tests/ch26/26.6-export-not-imported.sv	false-accept	accepted, but illegal: 26.6-export-not-imported.sv
 tests/ch26/26.6-export-unknown-package.sv	false-accept	accepted, but illegal: 26.6-export-unknown-package.sv
+tests/ch27/27.4-genvar-loop-negative-step-direction.sv	false-accept	accepted, but illegal: The loop variable in the step must be the genvar of the initial assignment.
+tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	accepted, but illegal: 27.4-genvar-nested-same-name.sv
+tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	accepted, but illegal: 27.4-genvar-used-outside-loop.sv
+tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	accepted, but illegal: 27.5-case-generate-two-defaults.sv
+tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
+tests/ch28/28.11-charge-strength-on-wire.sv	false-accept	accepted, but illegal: 28.11-charge-strength-on-wire.sv
+tests/ch28/28.11-net-strength-both-highz.sv	false-accept	accepted, but illegal: 28.11-net-strength-both-highz.sv
+tests/ch28/28.11-net-strength-same-polarity.sv	false-accept	accepted, but illegal: 28.11-net-strength-same-polarity.sv
+tests/ch28/28.3-and-with-three-delays-bad.sv	false-accept	accepted, but illegal: An and gate takes at most two delays (rise and fall), as it cannot go to
+tests/ch28/28.3-buf-single-terminal.sv	false-accept	accepted, but illegal: 28.3-buf-single-terminal.sv
+tests/ch28/28.3-cmos-two-terminals.sv	false-accept	accepted, but illegal: 28.3-cmos-two-terminals.sv
+tests/ch28/28.3-gate-instance-name-duplicate.sv	false-accept	accepted, but illegal: 28.3-gate-instance-name-duplicate.sv
+tests/ch28/28.3-gate-strength-both-zero.sv	false-accept	accepted, but illegal: 28.3-gate-strength-both-zero.sv
+tests/ch28/28.3-gate-strength-highz.sv	false-accept	accepted, but illegal: 28.3-gate-strength-highz.sv
+tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	false-accept	accepted, but illegal: pullup takes a strength1 only.
+tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	false-accept	accepted, but illegal: 28.3-gate-terminal-width-mismatch-in-array.sv
+tests/ch28/28.3-pullup-with-input.sv	false-accept	accepted, but illegal: 28.3-pullup-with-input.sv
+tests/ch28/28.3-tran-three-terminals.sv	false-accept	accepted, but illegal: 28.3-tran-three-terminals.sv
+tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	accepted, but illegal: 29.3-udp-conflicting-rows.sv
+tests/ch29/29.3-udp-output-first.sv	false-accept	accepted, but illegal: 29.3-udp-output-first.sv
+tests/ch29/29.3-udp-table-row-too-short.sv	false-accept	accepted, but illegal: 29.3-udp-table-row-too-short.sv
+tests/ch29/29.3-udp-vector-port.sv	false-accept	accepted, but illegal: 29.3-udp-vector-port.sv
+tests/ch29/29.3-udp-with-inout.sv	false-accept	accepted, but illegal: 29.3-udp-with-inout.sv
+tests/ch29/29.5-udp-initial-bad-value.sv	false-accept	accepted, but illegal: 29.5-udp-initial-bad-value.sv
+tests/ch29/29.5-udp-initial-on-combinational.sv	false-accept	accepted, but illegal: 29.5-udp-initial-on-combinational.sv
+tests/ch29/29.5-udp-sequential-row-too-short.sv	false-accept	accepted, but illegal: 29.5-udp-sequential-row-too-short.sv
+tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	accepted, but illegal: 29.8-udp-instance-too-few-ports.sv
+tests/ch29/29.8-udp-three-delays.sv	false-accept	accepted, but illegal: 29.8-udp-three-delays.sv
+tests/ch30/30.4-ifnone-edge-path.sv	false-accept	accepted, but illegal: 30.4-ifnone-edge-path.sv
+tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	accepted, but illegal: A parallel connection requires the same width at both ends.
+tests/ch30/30.4-path-delay-not-constant.sv	false-accept	accepted, but illegal: 30.4-path-delay-not-constant.sv
+tests/ch30/30.4-path-destination-not-output.sv	false-accept	accepted, but illegal: 30.4-path-destination-not-output.sv
+tests/ch30/30.4-path-source-not-input.sv	false-accept	accepted, but illegal: 30.4-path-source-not-input.sv
+tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	false-accept	accepted, but illegal: 31.4-timing-check-bad-edge-descriptor.sv
+tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	accepted, but illegal: 31.4-timing-check-limit-not-constant.sv
+tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	accepted, but illegal: 31.4-timing-check-notifier-not-variable.sv
+tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	accepted, but illegal: 32.8-sdf-annotate-without-file.sv
+tests/ch33/33.4-config-two-defaults.sv	false-accept	accepted, but illegal: 33.4-config-two-defaults.sv
+tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	accepted, but illegal: 33.4-config-unknown-design-cell.sv

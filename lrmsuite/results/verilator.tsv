@@ -365,7 +365,7 @@ tests/ch18/18.16-randcase-without-items.sv	ok	%Error: 18.16-randcase-without-ite
 tests/ch18/18.16-randcase.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.17-randsequence-duplicate-production.sv	ok	%Error: 18.17-randsequence-duplicate-production.sv:8:5: Duplicate declaration of randsequence production: 'a'
 tests/ch18/18.17-randsequence-production-argument-count.sv	ok	%Error: 18.17-randsequence-production-argument-count.sv:6:14: Too many arguments in call to task 'm.__Vrs0_a'
-tests/ch18/18.17-randsequence-recursive.sv	false-reject	%Error: Verilator internal fault, sorry. Suggest trying --debug --gdbbt
+tests/ch18/18.17-randsequence-recursive.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.17-randsequence-undefined-production.sv	ok	%Error: 18.17-randsequence-undefined-production.sv:5:32: Production 'nosuch' not found
 tests/ch18/18.17-randsequence-unknown-start.sv	ok	%Error: 18.17-randsequence-unknown-start.sv:5:11: Production 'nosuch' not found
 tests/ch18/18.17-randsequence-unterminated.sv	ok	%Error: 18.17-randsequence-unterminated.sv:6:1: syntax error, unexpected endmodule, expecting '['
@@ -673,6 +673,107 @@ tests/ch26/26.6-export.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.05
 tests/ch26/26.7-std-package-import.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch26/26.7-std-package-unknown-item.sv	ok	%Error: 26.7-std-package-unknown-item.sv:5:8: Can't find typedef/interface: 'nosuch'
 tests/ch26/26.7-std-package.sv	false-reject	%Error: 26.7-std-package.sv:6:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
+tests/ch27/27.3-endgenerate-without-generate.sv	ok	%Error: 27.3-endgenerate-without-generate.sv:5:3: syntax error, unexpected endgenerate
+tests/ch27/27.3-generate-constructs.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.3-generate-region-nesting.sv	ok	%Error: 27.3-generate-region-nesting.sv:6:5: syntax error, unexpected generate
+tests/ch27/27.4-generate-always-and-initial.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.4-generate-instances.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.4-genvar-assigned-in-procedure.sv	ok	%Error: 27.4-genvar-assigned-in-procedure.sv:6:11: Genvar 'i' used outside generate for loop (IEEE 1800-2023 27.4)
+tests/ch27/27.4-genvar-block-name-clash.sv	ok	%Error: 27.4-genvar-block-name-clash.sv:6:3: Unsupported in C: Generate block has the same name as variable: 'g'
+tests/ch27/27.4-genvar-bound-not-constant.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.4-genvar-declared-twice.sv	ok	%Error: 27.4-genvar-declared-twice.sv:6:10: Duplicate declaration of signal: 'i'
+tests/ch27/27.4-genvar-in-expression.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.4-genvar-loop-infinite.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.4-genvar-loop-negative-step-direction.sv	ok	%Error: 27.4-genvar-loop-negative-step-direction.sv:7:22: Genvar 'j' used outside generate for loop (IEEE 1800-2023 27.4)
+tests/ch27/27.4-genvar-nested-same-name.sv	ok	%Error-UNSUPPORTED: 27.4-genvar-nested-same-name.sv:6:3: Unsupported: Can't unroll generate for; genvar assigned *inside* loop
+tests/ch27/27.4-genvar-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.4-genvar-used-outside-loop.sv	ok	%Error: 27.4-genvar-used-outside-loop.sv:7:14: Genvar 'i' used outside generate for loop (IEEE 1800-2023 27.4)
+tests/ch27/27.4-genvar-zero-iterations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.5-case-generate-no-match.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.5-case-generate-two-defaults.sv	ok	%Error: 27.5-case-generate-two-defaults.sv:7:5: Multiple default statements in case statement.
+tests/ch27/27.5-conditional-generate-not-constant.sv	ok	%Error: 27.5-conditional-generate-not-constant.sv:6:7: Expecting expression to be constant, but variable isn't const: 'c'
+tests/ch27/27.5-conditional-generate.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.5-generate-block-declares-same-name-as-outer.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.5-generate-block-duplicate-names.sv	ok	%Error: 27.5-generate-block-duplicate-names.sv:6:18: Duplicate declaration of generate block: 'g'
+tests/ch27/27.5-generate-block-end-label-mismatch.sv	ok	%Error-ENDLABEL: 27.5-generate-block-end-label-mismatch.sv:5:26: End label 'h' does not match begin label 'g'
+tests/ch27/27.5-generate-block-with-statements.sv	ok	%Error: 27.5-generate-block-with-statements.sv:7:7: syntax error, unexpected '=', expecting '('
+tests/ch27/27.5-generate-case-without-endcase.sv	ok	%Error: 27.5-generate-case-without-endcase.sv:7:1: syntax error, unexpected endmodule, expecting IDENTIFIER-for-type
+tests/ch27/27.6-external-names-for-unnamed-blocks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.6-generate-block-hierarchical-reference.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch27/27.6-generate-block-select-out-of-range.sv	ok	%Error: 27.6-generate-block-select-out-of-range.sv:8:17: Can't find definition of 'w' in dotted signal: 'g__BRA__5__KET__.w'
+tests/ch28/28.11-charge-strength-on-wire.sv	ok	%Error: 28.11-charge-strength-on-wire.sv:4:17: syntax error, unexpected STRENGTH keyword (strong1/etc)
+tests/ch28/28.11-net-strength-both-highz.sv	ok	%Error: 28.11-net-strength-both-highz.sv:4:25: syntax error, unexpected highz1, expecting pull1 or strong1 or supply1 or weak1
+tests/ch28/28.11-net-strength-same-polarity.sv	ok	%Error: 28.11-net-strength-same-polarity.sv:4:26: syntax error, unexpected supply0
+tests/ch28/28.11-net-strengths.sv	false-reject	%Error-UNSUPPORTED: 28.11-net-strengths.sv:8:3: Unsupported: trireg
+tests/ch28/28.16-gate-delays.sv	false-reject	%Error-UNSUPPORTED: 28.16-gate-delays.sv:7:33: Unsupported tristate construct (not in propagation graph): BUFIF1
+tests/ch28/28.16-trireg-three-delays-only.sv	false-reject	%Error-UNSUPPORTED: 28.16-trireg-three-delays-only.sv:3:11: Unsupported: trireg
+tests/ch28/28.16-wire-with-three-delays-and-decay.sv	ok	%Warning-RISEFALLDLY: 28.16-wire-with-three-delays-and-decay.sv:3:24: Unsupported: turn-off delays. Ignoring the third delay
+tests/ch28/28.3-and-with-three-delays-bad.sv	false-accept	%Warning-RISEFALLDLY: 28.3-and-with-three-delays-bad.sv:6:37: Unsupported: turn-off delays. Ignoring the third delay
+tests/ch28/28.3-buf-single-terminal.sv	ok	%Error: 28.3-buf-single-terminal.sv:4:25: syntax error, unexpected ')', expecting ','
+tests/ch28/28.3-bufif-two-delays-ok-three-delays.sv	false-reject	%Error-UNSUPPORTED: 28.3-bufif-two-delays-ok-three-delays.sv:3:43: Unsupported tristate construct (not in propagation graph): BUFIF1
+tests/ch28/28.3-cmos-two-terminals.sv	ok	%Error-UNSUPPORTED: 28.3-cmos-two-terminals.sv:4:27: Unsupported: Verilog 1995 gate primitive: cmos
+tests/ch28/28.3-gate-declarations.sv	false-reject	%Error-UNSUPPORTED: 28.3-gate-declarations.sv:29:9: Unsupported: Verilog 1995 gate primitive: rmos
+tests/ch28/28.3-gate-instance-name-duplicate.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch28/28.3-gate-range-reversed.sv	ok	%Warning-ASCRANGE: 28.3-gate-range-reversed.sv:3:34: Ascending bit range vector: left < right of bit range: [0:3]
+tests/ch28/28.3-gate-strength-both-zero.sv	ok	%Error: 28.3-gate-strength-both-zero.sv:4:39: syntax error, unexpected weak0
+tests/ch28/28.3-gate-strength-highz.sv	ok	%Error: 28.3-gate-strength-highz.sv:4:38: syntax error, unexpected highz1, expecting pull1 or strong1 or supply1 or weak1
+tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	ok	%Error: 28.3-gate-strength-on-pullup-wrong.sv:5:34: syntax error, unexpected ')', expecting ','
+tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	ok	%Error: 28.3-gate-terminal-width-mismatch-in-array.sv:4:55: Gate primitive connection expects 4 bits or 1 bit on the gate port, but the connection generates 6 b
+tests/ch28/28.3-not-gate-too-many-delays.sv	ok	%Error: 28.3-not-gate-too-many-delays.sv:4:35: syntax error, unexpected ',', expecting ')'
+tests/ch28/28.3-primitive-instance-without-terminals.sv	ok	%Error: 28.3-primitive-instance-without-terminals.sv:4:16: syntax error, unexpected ';', expecting '('
+tests/ch28/28.3-pullup-with-input.sv	ok	%Error: 28.3-pullup-with-input.sv:4:31: syntax error, unexpected ',', expecting ')'
+tests/ch28/28.3-tran-three-terminals.sv	ok	%Error-UNSUPPORTED: 28.3-tran-three-terminals.sv:4:30: Unsupported: Verilog 1995 gate primitive: tran
+tests/ch29/29.3-udp-bad-table-symbol.sv	ok	%Error: 29.3-udp-bad-table-symbol.sv:4:40: Missing verilog.l rule: Default rule invoked in state 13 '2'
+tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch29/29.3-udp-definition.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch29/29.3-udp-end-label-mismatch.sv	ok	%Error-ENDLABEL: 29.3-udp-end-label-mismatch.sv:4:71: End label 'q' does not match begin label 'p'
+tests/ch29/29.3-udp-no-table.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch29/29.3-udp-output-first.sv	ok	%Error: 29.3-udp-output-first.sv:4:20: First UDP port must be the output port
+tests/ch29/29.3-udp-table-row-too-short.sv	ok	%Error: 29.3-udp-table-row-too-short.sv:4:43: Incorrect number of input values, expected 2, got 1
+tests/ch29/29.3-udp-vector-port.sv	false-accept	%Warning-WIDTHTRUNC: 29.3-udp-vector-port.sv:4:46: Logical operator LOGNOT expects 1 bit on the LHS, but LHS's VARREF 'a' generates 4 bits.
+tests/ch29/29.3-udp-with-inout.sv	ok	%Error: 29.3-udp-with-inout.sv:4:30: 2 output ports for UDP table, there must be one output port
+tests/ch29/29.5-sequential-udp.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch29/29.5-udp-dash-in-input.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch29/29.5-udp-initial-bad-value.sv	false-accept	%Warning-WIDTHTRUNC: 29.5-udp-initial-bad-value.sv:5:13: Operator ASSIGN expects 1 bits on the Assign RHS, but Assign RHS's CONST '?32?sh2' generates 32 or 2 bi
+tests/ch29/29.5-udp-initial-on-combinational.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch29/29.5-udp-sequential-row-too-short.sv	ok	%Error: 29.5-udp-sequential-row-too-short.sv:4:25: For combinational UDP, the output must not be a 'reg' data type
+tests/ch29/29.5-udp-two-edges-in-row.sv	ok	%Error: 29.5-udp-two-edges-in-row.sv:5:15: There can be only one edge trigger signal
+tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	%Warning-PINMISSING: 29.8-udp-instance-too-few-ports.sv:5:24: Instance has missing pin: 'b'
+tests/ch29/29.8-udp-instances.sv	false-reject	%Error: 29.8-udp-instances.sv:10:5: syntax error, unexpected (-for-strength, expecting '('
+tests/ch29/29.8-udp-three-delays.sv	ok	%Error-PINNOTFOUND: 29.8-udp-three-delays.sv:5:32: Parameter not found: '__paramNumber3'
+tests/ch30/30.3-specify-blocks.sv	ok	%Warning-SPECIFYIGN: 30.3-specify-blocks.sv:5:16: Ignoring unsupported: specify block construct
+tests/ch30/30.3-specify-without-endspecify.sv	ok	%Error: 30.3-specify-without-endspecify.sv:7:1: syntax error, unexpected endmodule
+tests/ch30/30.4-ifnone-edge-path.sv	false-accept	%Warning-SPECIFYIGN: 30.4-ifnone-edge-path.sv:5:37: Ignoring unsupported: specify block construct
+tests/ch30/30.4-ifnone-without-conditional-paths.sv	ok	%Warning-SPECIFYIGN: 30.4-ifnone-without-conditional-paths.sv:4:29: Ignoring unsupported: specify block construct
+tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	%Warning-SPECIFYIGN: 30.4-parallel-path-width-mismatch.sv:6:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4-path-delay-count.sv	false-accept	%Warning-SPECIFYIGN: 30.4-path-delay-count.sv:5:33: Ignoring unsupported: specify block construct
+tests/ch30/30.4-path-delay-not-constant.sv	false-accept	%Warning-SPECIFYIGN: 30.4-path-delay-not-constant.sv:6:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4-path-destination-not-output.sv	false-accept	%Warning-SPECIFYIGN: 30.4-path-destination-not-output.sv:5:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4-path-source-not-input.sv	false-accept	%Warning-SPECIFYIGN: 30.4-path-source-not-input.sv:5:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4-path-unknown-signal.sv	false-accept	%Warning-SPECIFYIGN: 30.4-path-unknown-signal.sv:5:27: Ignoring unsupported: specify block construct
+tests/ch30/30.4-specparam-assigned.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch30/30.4-specparam-outside-specify.sv	ok	%Warning-SPECIFYIGN: 30.4-specparam-outside-specify.sv:5:22: Ignoring unsupported: specify block construct
+tests/ch30/30.5-pulsestyle-unknown-output.sv	false-accept	%Warning-SPECIFYIGN: 30.5-pulsestyle-unknown-output.sv:5:30: Ignoring unsupported: specify block construct
+tests/ch30/30.5-pulsestyle.sv	ok	%Warning-SPECIFYIGN: 30.5-pulsestyle.sv:5:24: Ignoring unsupported: specify block construct
+tests/ch31/31.3-timing-checks.sv	ok	%Warning-SPECIFYIGN: 31.3-timing-checks.sv:7:29: Ignoring unsupported: specify block construct
+tests/ch31/31.4-clock-and-control-checks.sv	ok	%Warning-SPECIFYIGN: 31.4-clock-and-control-checks.sv:6:34: Ignoring unsupported: specify block construct
+tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	ok	%Error: 31.4-timing-check-bad-edge-descriptor.sv:5:27: Missing verilog.l rule: Default rule invoked in state 14 '2'
+tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	%Warning-SPECIFYIGN: 31.4-timing-check-limit-not-constant.sv:6:37: Ignoring unsupported: specify block construct
+tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	%Warning-SPECIFYIGN: 31.4-timing-check-notifier-not-variable.sv:6:40: Ignoring unsupported: specify block construct
+tests/ch31/31.4-timing-check-outside-specify.sv	ok	%Error: 31.4-timing-check-outside-specify.sv:5:3: syntax error, unexpected TIMING SPEC ELEMENT
+tests/ch31/31.4-timing-check-too-few-arguments.sv	false-accept	%Warning-SPECIFYIGN: 31.4-timing-check-too-few-arguments.sv:5:32: Ignoring unsupported: specify block construct
+tests/ch31/31.4-timing-check-unknown-name.sv	false-accept	%Warning-SPECIFYIGN: 31.4-timing-check-unknown-name.sv:5:41: Ignoring unsupported: specify block construct
+tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	%Warning-SPECIFYIGN: 32.8-sdf-annotate-without-file.sv:4:19: Ignoring unsupported: $sdf_annotate
+tests/ch32/32.8-sdf-annotate.sv	ok	%Warning-SPECIFYIGN: 32.8-sdf-annotate.sv:4:11: Ignoring unsupported: $sdf_annotate
+tests/ch33/33.4-config-duplicate-name.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch33/33.4-config-end-label-mismatch.sv	ok	%Error-ENDLABEL: 33.4-config-end-label-mismatch.sv:5:23: End label 'd' does not match begin label 'c'
+tests/ch33/33.4-config-hierarchical.sv	false-reject	%Error-UNSUPPORTED: 33.4-config-hierarchical.sv:8:18: Unsupported: hierarchical config rule
+tests/ch33/33.4-config-instance-without-clause.sv	ok	%Error: 33.4-config-instance-without-clause.sv:4:37: syntax error, unexpected ';', expecting liblist or use
+tests/ch33/33.4-config-two-defaults.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch33/33.4-config-unknown-design-cell.sv	ok	%Error: No top level module found
+tests/ch33/33.4-config-use-without-target.sv	ok	%Error: No top level module found
+tests/ch33/33.4-config-without-design.sv	ok	%Error: 33.4-config-without-design.sv:5:3: syntax error, unexpected default, expecting design
+tests/ch33/33.4-configurations.sv	false-reject	%Error-UNSUPPORTED: 33.4-configurations.sv:11:24: Unsupported: 'config use' parameter assignment
 tests/ch5/5.10-structure-literal-mixed.sv	ok	%Error: 5.10-structure-literal-mixed.sv:7:21: syntax error, unexpected '}', expecting ':'
 tests/ch5/5.10-structure-literal-too-many.sv	ok	%Error: 5.10-structure-literal-too-many.sv:6:20: Assignment pattern contains more entries than structure members
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	%Error: 5.10-structure-literal-unknown-member.sv:6:20: Assignment pattern key 'c' not found as member

@@ -1,0 +1,7 @@
+// lrm: 27.4
+// expect: error
+// kind: semantic
+module m;
+  genvar i;
+  genvar i;
+endmodule

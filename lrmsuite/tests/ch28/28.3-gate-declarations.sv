@@ -1,0 +1,44 @@
+// lrm: 28.3 28.3.1 28.3.2 28.3.3 28.3.4 28.3.5 28.3.6
+// expect: pass
+module m;
+  wire a, b, c, d, y, y2, y3;
+  wire [3:0] v, w;
+  and g1 (y, a, b);
+  and (y2, a, b, c);
+  and #1 g2 (y3, a, b);
+  and #(1, 2) g3 (y, a, b);
+  and (strong0, weak1) g5 (y, a, b);
+  and (strong1, weak0) #3 g6 (y, a, b);
+  and g7 [3:0] (v, w, v);
+  and g8 (y, a, b), g9 (y2, a, b);
+  nand n1 (y, a, b);
+  nor r1 (y, a, b);
+  or o1 (y, a, b);
+  xor x1 (y, a, b);
+  xnor xn1 (y, a, b);
+  buf b1 (y, a);
+  buf b2 (y, y2, a);
+  not nt (y, a);
+  not nt2 (y, y2, a);
+  bufif1 bi1 (y, a, b);
+  bufif0 bi0 (y, a, b);
+  notif1 ni1 (y, a, b);
+  notif0 ni0 (y, a, b);
+  nmos nm (y, a, b);
+  pmos pm (y, a, b);
+  rnmos rnm (y, a, b);
+  rpmos rpm (y, a, b);
+  cmos cm (y, a, b, c);
+  rcmos rcm (y, a, b, c);
+  tran t1 (a, b);
+  rtran rt1 (a, b);
+  tranif1 ti1 (a, b, c);
+  tranif0 ti0 (a, b, c);
+  rtranif1 rti1 (a, b, c);
+  rtranif0 rti0 (a, b, c);
+  pullup (y);
+  pulldown (y2);
+  pullup (strong1) pu (y3);
+  pulldown (weak0) pd (y3);
+  pullup p2 (y), p3 (y2);
+endmodule
