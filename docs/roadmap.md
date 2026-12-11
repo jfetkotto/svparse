@@ -442,6 +442,12 @@ into `devel`; `main` holds the released v0.1.x line until a `v2.0.0` release.
       Pending `v0.1.11` (merged into `main`, untagged and unpushed): an
       immediate assertion (`assert`, `assume`, `cover`, `restrict`) after an
       event control or `if`/`else` staying in its `always` block.
+- [ ] Backports to v0.1.x of the v2 parser and preprocessor fixes that apply
+      to the root module, each a `bugfix/` branch from `main` with a test
+      that fails on the previous tag: `bugfix/stringize-spacing` (macro
+      `` `" `` keeps the body's spacing) and `bugfix/trailing-comma-lists`
+      (an empty list entry reported at its comma). Needs a release and a
+      push, so it waits for approval.
 
 - [x] Lint performance (`perf/instance-binder`, `perf/shared-width-analysis`,
       `perf/specialization-dedupe`, `perf/parallel-parse`): on the 954k-line
@@ -906,8 +912,28 @@ Missed errors (slang rejects, svparse is silent):
       function names refer forward, 3.12.1 and 13.7), as in slang. A later
       file of one compilation unit counts as later. SoomRV: 294 of slang's
       296 sites, plus 3 slang reports with other tops or once per line; the
-      other 2 are inside `!|(...)`, which svparse does not parse. taxi 2 and
-      projf 1, matching slang.
+      other 2 are inside a `!|(...)` initializer (see
+      `bugfix/span-initializer-recovery`). taxi 2 and projf 1, matching slang.
+- [ ] `bugfix/span-initializer-recovery`: a declaration initializer is
+      parsed from its own token span (`parseSpan` in `parser/fill.go`), and
+      any error in it makes the whole initializer a `bad` node, even where
+      the parser recovered in place. `wire w = !|(a);` (illegal, LRM A.8.3:
+      a unary operator takes a primary; slang reports it at the same column)
+      keeps `!(|(a))` in an `assign` but loses it in a declaration, so
+      nothing inside is checked. Keep the tree when the parse recovered.
+      SoomRV `InstrAligner.sv:30`: slang's 2 remaining use-before-declaration
+      sites.
+- [ ] `bugfix/driver-wildcard-connections`: `.*` port connections are not
+      followed when counting drivers (LRM 23.3.2.4), so a variable driven
+      through `.*` and also by an `assign` or `always_comb` is not reported.
+- [ ] `bugfix/driver-subroutine-writes`: a write inside a function or task
+      called from an `always_comb`/`always_ff` drives what it writes from
+      that process (LRM 9.2.2.2.1); svparse does not count it (taxi
+      `bin2gray`).
+- [ ] `bugfix/driver-loop-overlap`: loops writing overlapping elements of
+      one variable from two processes; svparse takes a for or foreach
+      variable as a constant part, where slang unrolls the loop (rsd
+      `pipeReg`, `DCache.sv:954`).
 
 Lint false positives:
 
