@@ -261,3 +261,11 @@
   (port input clk)
   (port c_data <counter_if.counter_mp>)
   (port d2 <counter_if>))
+//= overrides after each class scope
+(class o
+  (parameter T <type> = <int>)
+  (class i
+    (parameter U <type> = <int>))
+  (variable a <o#((type-or-expr T))::i #(<bit [3:0]>)> = (new)))
+(module m
+  (variable b <o#(<byte>)::i #(<bit [14:0]>)> = (new)))

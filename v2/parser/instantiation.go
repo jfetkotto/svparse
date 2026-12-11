@@ -91,7 +91,9 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	if strength != nil || delay != nil {
 		p.errorf(typeNameTok, "expected an instance after the strength or delay")
 	}
-	typ.ParamOverrides = paramOverrides
+	if paramOverrides != nil {
+		typ.ParamOverrides = paramOverrides // else those of the last class of "C #(1)::D #(2)", already set
+	}
 	var decls []ast.Decl
 	for _, g := range groups {
 		if v, ok := p.parseVariableDeclarator(g, typ); ok {

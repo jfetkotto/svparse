@@ -41,3 +41,5 @@ program; task t; endtask function int f(); return 1; endfunction class c; endcla
 module m(input a, output b); specify specparam PATHPULSE$a$b = (3.0:3.1:3.2, 4.0:4.1:4.2); specparam PATHPULSE$ = (1.0); specparam tRise = (1.0:2.0:3.0); (a => b) = 1; endspecify endmodule
 //= non-ANSI interface ports
 module n(clk, c_data, d2); input clk; counter_if.counter_mp c_data; counter_if d2; endmodule
+//= overrides after each class scope
+class o #(type T = int); class i #(type U = int); endclass o #(T)::i #(bit [3:0]) a = new; endclass module m; o #(byte)::i #(bit [14:0]) b = new; endmodule

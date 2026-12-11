@@ -243,8 +243,21 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 	t.QualifierOverrides = overrides
 	t.Name = nameTok.Text
 	t.Position = p.namePosition(nameTok)
-	// Types nest: "C #(T)::D::t" (IEEE 1800-2023 A.2.2.1 class_scope).
-	for p.peek().Kind == token.KindColonColon && p.peekAt(1).Kind == token.KindIdent {
+	// Types nest, and each class in the chain may be parameterized:
+	// "C #(T)::D #(U)::t" (IEEE 1800-2023 A.2.2.1 class_type). Only the
+	// overrides of the first class are kept as QualifierOverrides, and of the
+	// last one as ParamOverrides; those between are not modelled.
+	for {
+		if p.peek().Kind == token.KindHash && p.peekAt(1).Kind == token.KindLParen {
+			ov := p.parseParamOverrideList()
+			if p.peek().Kind != token.KindColonColon || p.peekAt(1).Kind != token.KindIdent {
+				t.ParamOverrides = ov
+				break
+			}
+		}
+		if p.peek().Kind != token.KindColonColon || p.peekAt(1).Kind != token.KindIdent {
+			break
+		}
 		p.advance()
 		t.PackageQualifier += "::" + t.Name
 		t.Name = p.advance().Text

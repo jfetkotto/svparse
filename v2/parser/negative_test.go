@@ -275,3 +275,11 @@ func TestBadNonANSIInterfacePortIsReported(t *testing.T) {
 		"module n(a); counter_if. a; endmodule",
 	)
 }
+
+// A parameter list after a class scope must close (LRM A.2.2.1).
+func TestBadClassScopeOverridesAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; o #(byte)::i #(bit [3:0] b; endmodule",
+		"module m; o #(byte)::i #( ; endmodule",
+	)
+}
