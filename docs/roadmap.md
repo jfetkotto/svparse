@@ -1369,7 +1369,9 @@ clean in both tools. False errors:
       them: axi 7 more (its `*_intf` wrappers), rsd 4. cva5 27 errors to 21.
       Of cva5's others, `dcache_inv.sv`'s use before declaration (LRM 6.5)
       is real, slang not elaborating that file; the `not-constant` index at
-      `cva5.sv:624` and `cva5_config.sv:165` is the next item.
+      `cva5.sv:624` and `cva5_config.sv:165` went with the next item.
+      What is left of cva5 is real or elaboration-only: 17 errors, 10 of
+      them `multiple-drivers` (see "Not a bug" below).
 - [x] `bugfix/index-keyed-patterns`: an array pattern with index keys,
       `'{0: x, 2: y, default: z}`, was not bound: it was left alone and
       evaluated to an empty array, so a constant read from one was wrong
