@@ -333,3 +333,104 @@ tests/ch7/7.9.8-traversal-argument-not-variable.sv	ok	%Error-UNSUPPORTED: 7.9.8-
 tests/ch7/7.9.8-traversal-argument-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.9.9-associative-array-assign-different-index.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.9.9-associative-array-assignment.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.10-static-method-this.sv	ok	%Error: 8.10-static-method-this.sv:7:42: Cannot access non-static member variable 'x' from a static method 'f' without object (IEEE 1800-2023 8.10)
+tests/ch8/8.10-static-method-uses-instance-member.sv	ok	%Error: 8.10-static-method-uses-instance-member.sv:7:37: Cannot access non-static member variable 'inst' from a static method 'f' without object (IEEE 1800-2023
+tests/ch8/8.10-static-method-virtual.sv	ok	%Error: 8.10-static-method-virtual.sv:5:41: Static methods cannot be virtual
+tests/ch8/8.10-static-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.11-this-outside-class.sv	ok	%Error: 8.11-this-outside-class.sv:6:19: 'this' used outside class (IEEE 1800-2023 8.11)
+tests/ch8/8.11-this.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.12-assignment-and-copying.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.12-copy-of-different-class.sv	ok	%Error: 8.12-copy-of-different-class.sv:8:34: New-as-copier passed different data type 'CLASSREFDTYPE 'B'' than expected 'CLASSREFDTYPE 'A''
+tests/ch8/8.13-assign-base-to-derived.sv	ok	%Error: 8.13-assign-base-to-derived.sv:8:13: Assign RHS expects a CLASSREFDTYPE 'B', got CLASSREFDTYPE 'A'
+tests/ch8/8.13-extends-cycle.sv	crash	timeout
+tests/ch8/8.13-extends-non-class.sv	ok	%Error: 8.13-extends-non-class.sv:6:19: Class for 'extends' not found: 'myint'
+tests/ch8/8.13-extends-self.sv	ok	%Error: 8.13-extends-self.sv:5:19: Attempting to extend class 'A' from itself
+tests/ch8/8.13-inheritance.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.13-multiple-inheritance.sv	ok	%Error: 8.13-multiple-inheritance.sv:8:22: Multiple inheritance illegal on non-interface classes (IEEE 1800-2023 8.13)
+tests/ch8/8.14-overridden-members.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.14-override-with-different-signature.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.15-super-in-class-without-base.sv	ok	%Error: 8.15-super-in-class-without-base.sv:5:36: 'super' used on non-extended class (IEEE 1800-2023 8.15)
+tests/ch8/8.15-super-new-not-first.sv	ok	%Error: 8.15-super-new-not-first.sv:11:13: 'super.new' not first statement in new function (IEEE 1800-2023 8.15)
+tests/ch8/8.15-super.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.16-casting.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.17-chaining-constructors.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.17-chaining-missing-argument.sv	ok	%Error: 8.17-chaining-missing-argument.sv:7:31: Missing argument on non-defaulted argument 'a' in function call to FUNC 'new'
+tests/ch8/8.18-data-hiding.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.18-local-access-from-subclass.sv	ok	%Error-ENCAPSULATED: 8.18-local-access-from-subclass.sv:6:41: 'l' is hidden as 'local' within this context (IEEE 1800-2023 8.18)
+tests/ch8/8.18-local-access-outside.sv	ok	%Error-ENCAPSULATED: 8.18-local-access-outside.sv:7:13: 'l' is hidden as 'local' within this context (IEEE 1800-2023 8.18)
+tests/ch8/8.18-local-and-protected.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.18-protected-access-outside.sv	ok	%Error-ENCAPSULATED: 8.18-protected-access-outside.sv:7:13: 'p' is hidden as 'protected' within this context (IEEE 1800-2023 8.18)
+tests/ch8/8.19-const-assigned-after-new.sv	ok	%Error-CONSTWRITTEN: 8.19-const-assigned-after-new.sv:7:28: Writing to 'const' data-typed variable 'a' (IEEE 1800-2023 6.20.6)
+tests/ch8/8.19-const-assigned-in-method.sv	ok	%Error-CONSTWRITTEN: 8.19-const-assigned-in-method.sv:5:44: Writing to 'const' data-typed variable 'b' (IEEE 1800-2023 6.20.6)
+tests/ch8/8.19-const-assigned-twice.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.19-const-properties.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.20-virtual-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.20-virtual-on-property.sv	ok	%Error: 8.20-virtual-on-property.sv:5:24: Syntax error: 'virtual' not allowed before var declaration
+tests/ch8/8.20-virtual-outside-class.sv	ok	%Error: 8.20-virtual-outside-class.sv:5:3: syntax error, unexpected virtual
+tests/ch8/8.20-virtual-override-argument-count.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.20-virtual-override-direction.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.20-virtual-override-return-type.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.21-abstract-class-instantiation.sv	ok	%Error: 8.21-abstract-class-instantiation.sv:7:15: Illegal to call 'new' using an abstract virtual class 'A' (IEEE 1800-2023 8.21)
+tests/ch8/8.21-abstract-classes.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.21-pure-virtual-in-concrete-class.sv	ok	%Error: 8.21-pure-virtual-in-concrete-class.sv:5:39: Illegal to have 'pure virtual' in non-virtual class (IEEE 1800-2023 8.21)
+tests/ch8/8.21-pure-virtual-not-implemented.sv	ok	%Error: 8.21-pure-virtual-not-implemented.sv:7:3: Class 'B' extends 'A' but is missing implementation for 'f' (IEEE 1800-2023 8.26)
+tests/ch8/8.21-pure-virtual-with-body.sv	ok	%Error: 8.21-pure-virtual-with-body.sv:5:52: syntax error, unexpected endfunction
+tests/ch8/8.22-polymorphism.sv	ok	%Warning-IMPLICITSTATIC: 8.22-polymorphism.sv:16:12: Variable's lifetime implicitly set to static (IEEE 1800-2023 6.21)
+tests/ch8/8.23-class-scope-resolution.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.23-scope-through-instance.sv	ok	%Error: 8.23-scope-through-instance.sv:9:15: Package/class for ':: reference' not found: 'c'
+tests/ch8/8.23-scope-unknown-member.sv	ok	%Error: 8.23-scope-unknown-member.sv:7:18: Can't find definition of scope/variable/func: 'nosuch'
+tests/ch8/8.24-extern-never-defined.sv	ok	%Error-PROTOTYPEMIS: 8.24-extern-never-defined.sv:5:32: Definition not found for extern prototype 'f'
+tests/ch8/8.24-out-of-block-return-mismatch.sv	ok	%Error-PROTOTYPEMIS: 8.24-out-of-block-return-mismatch.sv:5:28: In prototype for 'f', return data type does not match out-of-block declaration data-type (IEEE 1
+tests/ch8/8.24-out-of-block-signature-mismatch.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.24-out-of-block-without-prototype.sv	ok	%Error: 8.24-out-of-block-without-prototype.sv:6:16: extern not found that declares 'f'
+tests/ch8/8.24-out-of-block.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.25-parameter-without-default-not-given.sv	ok	%Error: 8.25-parameter-without-default-not-given.sv:6:3: Class parameter type without default value is never given value (IEEE 1800-2023 6.20.1): 'T'
+tests/ch8/8.25-parameter-without-default.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.25-parameterized-class-different-specializations.sv	ok	%Error: 8.25-parameterized-class-different-specializations.sv:9:28: Assign RHS expects a CLASSREFDTYPE 'Box__N2', got CLASSREFDTYPE 'Box'
+tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.25-parameterized-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.25-same-specialization-is-same-type.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.25-too-many-parameters.sv	ok	%Error-PINNOTFOUND: 8.25-too-many-parameters.sv:6:12: Parameter not found: '__paramNumber2'
+tests/ch8/8.25.1-parameterized-class-scope-bare.sv	ok	%Error: 8.25.1-parameterized-class-scope-bare.sv:8:15: Reference to parameterized class without #() (IEEE 1800-2023 8.25.1)
+tests/ch8/8.25.1-parameterized-class-scope-default.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.25.1-parameterized-class-scope.sv	false-reject	%Error: Internal Error: 8.25.1-parameterized-class-scope.sv:9:17: ../V3AstNodes.cpp:1097: REFDTYPE 'elem_t' not linked to type
+tests/ch8/8.26-extends-and-implements.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26-implements-a-class.sv	ok	%Error: 8.26-implements-a-class.sv:7:22: Attempting to implement from non-interface class 'A'
+tests/ch8/8.26-implements-not-implemented.sv	ok	%Error: 8.26-implements-not-implemented.sv:6:3: Class 'C' implements 'I' but is missing implementation for 'f' (IEEE 1800-2023 8.26)
+tests/ch8/8.26-interface-class-extends-class.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26-interface-class-instantiated.sv	ok	%Error: 8.26-interface-class-instantiated.sv:7:15: Illegal to call 'new' using an abstract virtual class 'I' (IEEE 1800-2023 8.21)
+tests/ch8/8.26-interface-class-with-body.sv	ok	%Error: 8.26-interface-class-with-body.sv:5:44: Interface class functions must be pure virtual (IEEE 1800-2023 8.26): 'f'
+tests/ch8/8.26-interface-class-with-property.sv	ok	%Error: 8.26-interface-class-with-property.sv:5:26: Interface class cannot contain non-parameter members (IEEE 1800-2023 8.26): 'x'
+tests/ch8/8.26-interface-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26-partial-implementation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.3-interface-class-type-access.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.5-interface-class-assigned-to-class.sv	ok	%Error: 8.26.5-interface-class-assigned-to-class.sv:8:13: Assign RHS expects a CLASSREFDTYPE 'C', got CLASSREFDTYPE 'I'
+tests/ch8/8.26.5-interface-class-assignment.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.6-diamond.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.6-method-name-conflict.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.27-typedef-class-never-defined.sv	ok	%Error: 8.27-typedef-class-never-defined.sv:6:3: Can't find typedef/interface: 'Ghost'
+tests/ch8/8.27-typedef-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.28-classes-and-structures.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.29-memory-management.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.3-class-declaration.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.3-class-duplicate-property.sv	ok	%Error: 8.3-class-duplicate-property.sv:5:24: Duplicate declaration of signal: 'a'
+tests/ch8/8.3-class-end-label-mismatch.sv	ok	%Error-ENDLABEL: 8.3-class-end-label-mismatch.sv:5:23: End label 'B' does not match begin label 'A'
+tests/ch8/8.3-class-in-package.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.3-class-method-and-property-same-name.sv	ok	%Error: 8.3-class-method-and-property-same-name.sv:5:32: Unsupported in C: Function has the same name as variable: 'a'
+tests/ch8/8.30-weak-references.sv	false-reject	%Error: 8.30-weak-references.sv:6:3: Can't find typedef/interface: 'weak_reference'
+tests/ch8/8.4-new-of-non-class.sv	ok	%Error: 8.4-new-of-non-class.sv:6:15: new() assignment not legal to non-class data type 'int'
+tests/ch8/8.4-null-property-access-compile.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.4-object-creation.sv	ok	%Warning-IMPLICITSTATIC: 8.4-object-creation.sv:7:7: Variable's lifetime implicitly set to static (IEEE 1800-2023 6.21)
+tests/ch8/8.5-property-access-unknown.sv	ok	%Error: 8.5-property-access-unknown.sv:7:13: Member 'b' not found in class 'C'
+tests/ch8/8.5-property-initializers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.6-method-call-wrong-arguments.sv	ok	%Error: 8.6-method-call-wrong-arguments.sv:8:22: Too many arguments in call to function 'f'
+tests/ch8/8.6-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.7-constructor-is-a-function-not-task.sv	ok	%Error: 8.7-constructor-is-a-function-not-task.sv:5:17: syntax error, unexpected new-then-paren
+tests/ch8/8.7-constructor-missing-argument.sv	ok	%Error: 8.7-constructor-missing-argument.sv:7:15: Missing argument on non-defaulted argument 'v' in function call to FUNC 'new'
+tests/ch8/8.7-constructor-return-type.sv	ok	%Error: 8.7-constructor-return-type.sv:6:25: syntax error, unexpected new-then-paren
+tests/ch8/8.7-constructor.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.8-typed-constructor-not-a-subclass.sv	ok	%Error: 8.8-typed-constructor-not-a-subclass.sv:8:13: Assign RHS expects a CLASSREFDTYPE 'A', got CLASSREFDTYPE 'B'
+tests/ch8/8.8-typed-constructor.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.9-non-static-via-scope.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.9-static-properties.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.9-static-property-via-scope.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
