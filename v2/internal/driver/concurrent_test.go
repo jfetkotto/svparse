@@ -21,8 +21,8 @@ import (
 // parameterized classes specialized by modules, virtual interfaces with
 // parameters, typedefs of structs and enums, package parameters, constant
 // functions with compound assignments, array methods, defaults, upward and
-// member names, and module parameter defaults kept for the model (one of them
-// circular).
+// member names, module parameter defaults kept for the model (one of them
+// circular), and struct type overrides, whose fingerprints the structs keep.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -65,7 +65,9 @@ endmodule
 	for i := range n {
 		fmt.Fprintf(&b, "  m%d u%d (.a('0), .o());\n", i, i)
 	}
-	b.WriteString("  m0 u (.a('0), .o());\nendmodule\n")
+	// Type overrides: elaboration keys these instances by the fingerprint
+	// of a package's struct, which the struct keeps.
+	b.WriteString("  m0 u (.a('0), .o());\n  m0 #(.X(p0::s_t)) tx0 (.a('0), .o());\n  m1 #(.X(p0::s_t)) tx1 (.a('0), .o());\nendmodule\n")
 	return b.String()
 }
 

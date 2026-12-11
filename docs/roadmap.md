@@ -726,6 +726,18 @@ requiring identical `svparse elab` output and diagnostics.
         705 MB), cva6 0.17 s to 0.16 s (195 MB to 222 MB), uvm 0.18 s to
         0.17 s (239 MB to 286 MB).
 
+- [ ] `perf/cva6`: cva6 is the largest gap left (`check` 0.17 s against
+      slang's 0.06 s, 2.7x; blackparrot is 1.4x). Elaboration is the longest
+      stage (132 ms) and runs beside `CheckNames` (73 ms) and
+      `CheckStatements` (50 ms), so it sets the wall time.
+      - [x] `perf/fingerprint-memo`: a struct, union or enum keeps its
+        `sema.Fingerprint` (atomically: it is published), and an aggregate
+        inside another type is hashed as its own kept value. Specialization
+        keys asked for 137 types 12,543 times on cva6 (191 types 231,433
+        times on blackparrot), walking wide configuration structs through
+        `fmt` each time. cva6 `check` 0.16 s to 0.11 s (elaboration 132 ms to
+        88 ms); others unchanged; output identical on 13 designs.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults
