@@ -1444,8 +1444,8 @@ allows one hop) and a delay `#sub.delay`.
 - [x] `bugfix/port-attributes-spaced-literal`: `(* attr *)` before an ANSI
       port (LRM A.1.3) was a syntax error (wb2axip), and `8 'hff` with white
       space between size and base (LRM 5.7.1) gave "invalid literal size".
-      Not a bug: `32'd` followed by a macro that expands to the digits is
-      rejected by slang too (riscv, biriscv); LRM 22.5.1 substitutes tokens.
+      (`32'd` followed by a macro that gives the digits: see
+      `bugfix/macro-supplied-digits` below.)
 - [x] `bugfix/attribute-only-port`: `module m((* a *));` was accepted; an
       attribute with no port after it is an error (LRM A.1.3).
 
@@ -1479,6 +1479,11 @@ header):
 - [x] `bugfix/delay-then-based-literal`: `dat = #1 'h10;` and `#100'b0` were
       read as a literal sized 1 or 100 (LRM A.2.2.3: a delay is an unsigned
       number). After `#` or `##` a number is not joined with the base.
+- [x] `bugfix/macro-supplied-digits`: `3'h`N` and `8'b `N`, a base whose digits
+      come from a macro (riscv, biriscv, or1200), were syntax errors. The
+      parser joins them; LRM 22.5.1 substitutes text and 5.7.1 allows white
+      space after the base. This replaces the earlier "not a bug" note:
+      slang rejects it, the designs rely on it.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

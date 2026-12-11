@@ -345,3 +345,11 @@ func TestBadDelayWithoutValueIsReported(t *testing.T) {
 		"module m; initial dat = # 'h1 ; endmodule",
 	)
 }
+
+// A base with no digits is an error unless a macro supplies them (LRM 5.7.1).
+func TestBadBaseWithoutDigitsIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; localparam int a = 8'h; endmodule",
+		"module m; localparam int a = 8'b + 1; endmodule",
+	)
+}

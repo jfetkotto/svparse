@@ -119,7 +119,7 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 	}
 	digits := l.i
 	l.consumeBaseDigits(base)
-	if l.i == digits && (l.i >= len(l.runes) || l.runes[l.i] != '`') {
+	if l.i == digits && !l.backtickAfterBlanks(l.i) {
 		// "8'd-6": the digits are missing (a macro may supply them, hence the
 		// backtick exception). A sign belongs before the size (LRM 5.7.1).
 		l.errorf(startLine, startChar, "based literal %q has no digits", string(l.runes[start:l.i]))
@@ -307,4 +307,11 @@ func isBaseLetter(r rune) bool {
 		return true
 	}
 	return false
+}
+
+// backtickAfterBlanks reports whether a macro use follows at i, after any
+// blanks: the digits of a based literal may come from it.
+func (l *lexer) backtickAfterBlanks(i int) bool {
+	j := l.afterBlanks(i)
+	return j < len(l.runes) && l.runes[j] == '`'
 }

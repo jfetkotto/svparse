@@ -407,6 +407,14 @@ func (p *parser) parsePrimary() ast.Expr {
 			p.advance()
 			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text})
 		}
+		if nx := p.peekAt(1); digitlessBased(tok.Text) && (nx.Kind == token.KindIntLiteral && !strings.HasPrefix(nx.Text, "'") || nx.Kind == token.KindIdent) {
+			// "3'h`N": the lexer leaves a base with no digits when a macro
+			// may give them (LRM 22.5.1 substitutes text, and 5.7.1 allows
+			// white space between the base and the value).
+			p.advance()
+			p.advance()
+			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text})
+		}
 		return p.literal(start, ast.LitInt)
 	case token.KindRealLiteral:
 		return p.literal(start, ast.LitReal)
@@ -438,6 +446,17 @@ func (p *parser) parsePrimary() ast.Expr {
 		return p.parseKeywordPrimary()
 	}
 	return p.badPrimary()
+}
+
+// digitlessBased reports whether text is a based literal cut off before its
+// digits, "8'h" or "3'sb".
+func digitlessBased(text string) bool {
+	i := strings.IndexByte(text, '\'')
+	if i < 0 || i+1 >= len(text) || !strings.ContainsRune("bBoOdDhH", rune(text[len(text)-1])) {
+		return false
+	}
+	rest := strings.TrimLeft(text[i+1:], "sS")
+	return len(rest) == 1
 }
 
 // isDecimalSize reports whether text is a plain decimal number, the shape of
