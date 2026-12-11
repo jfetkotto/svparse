@@ -714,6 +714,11 @@ requiring identical `svparse elab` output and diagnostics.
         so their type caches are filled once (as the shared ones were before
         the check ran in parallel). Allocated: blackparrot 1639 MB to 1605
         MB, cva6 537 MB to 496 MB; times unchanged, output identical.
+      - [x] `perf/cli-gc-percent`: the `svparse` command sets the collector's
+        target to 200 unless `GOGC` is set (a library caller, such as sigils,
+        is unaffected). `check`: blackparrot 0.49 s to 0.44 s (peak 646 MB to
+        705 MB), cva6 0.17 s to 0.16 s (195 MB to 222 MB), uvm 0.18 s to
+        0.17 s (239 MB to 286 MB).
 
 ## Diagnostics against slang
 
