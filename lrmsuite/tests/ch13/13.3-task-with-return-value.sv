@@ -1,0 +1,7 @@
+// lrm: 13.3
+// expect: error
+// kind: semantic
+// A task returns nothing.
+module m;
+  task int t(); return 1; endtask
+endmodule

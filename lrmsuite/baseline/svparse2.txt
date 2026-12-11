@@ -138,3 +138,13 @@ tests/ch12/12.7.3-foreach-of-scalar.sv	false-accept	accepted, but illegal: 12.7.
 tests/ch12/12.7.3-foreach-too-many-variables.sv	false-accept	accepted, but illegal: 12.7.3-foreach-too-many-variables.sv
 tests/ch12/12.7.3-foreach-variable-shadows-array.sv	false-accept	accepted, but illegal: 12.7.3-foreach-variable-shadows-array.sv
 tests/ch12/12.8-break-in-fork.sv	false-accept	accepted, but illegal: A jump cannot leave a fork block.
+tests/ch13/13.3-task-ref-argument-in-static.sv	false-accept	accepted, but illegal: 13.3-task-ref-argument-in-static.sv
+tests/ch13/13.3.2-const-ref-assigned.sv	false-accept	accepted, but illegal: 13.3.2-const-ref-assigned.sv
+tests/ch13/13.4-function-calls-task.sv	false-accept	accepted, but illegal: A function cannot call a task, since a task may block.
+tests/ch13/13.4-function-output-given-constant.sv	false-accept	accepted, but illegal: 13.4-function-output-given-constant.sv
+tests/ch13/13.5.2-ref-argument-needs-variable.sv	false-accept	accepted, but illegal: 13.5.2-ref-argument-needs-variable.sv
+tests/ch13/13.5.2-ref-argument-of-net.sv	false-accept	accepted, but illegal: 13.5.2-ref-argument-of-net.sv
+tests/ch13/13.5.2-ref-argument-type-must-match.sv	false-accept	accepted, but illegal: 13.5.2-ref-argument-type-must-match.sv
+tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	accepted, but illegal: 13.5.3-default-argument-wrong-type.sv
+tests/ch13/13.5.5-nonvoid-function-without-parentheses.sv	false-accept	accepted, but illegal: Empty parentheses are optional for void functions, tasks and class methods,
+tests/ch13/13.6-export-unknown-function.sv	false-accept	accepted, but illegal: 13.6-export-unknown-function.sv

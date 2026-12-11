@@ -166,6 +166,62 @@ tests/ch12/12.8-jump-statements.sv	ok
 tests/ch12/12.8-return-outside-subroutine.sv	false-accept	
 tests/ch12/12.8-return-value-in-void.sv	false-accept	
 tests/ch12/12.8-return-without-value-in-function.sv	false-accept	
+tests/ch13/13.3-task-call-in-expression.sv	false-accept	
+tests/ch13/13.3-task-end-label-mismatch.sv	false-accept	
+tests/ch13/13.3-task-ref-argument-in-static.sv	false-accept	
+tests/ch13/13.3-task-with-return-value.sv	ok	13.3-task-with-return-value.sv:5:7: error: expected an identifier, found "int"
+tests/ch13/13.3-tasks.sv	ok	
+tests/ch13/13.3.2-const-ref-assigned.sv	ok	13.3.2-const-ref-assigned.sv:4:19: error: expected an identifier, found "const"
+tests/ch13/13.3.2-task-const-ref.sv	false-reject	13.3.2-task-const-ref.sv:3:19: error: expected an identifier, found "const"
+tests/ch13/13.4-function-calls-task.sv	false-accept	
+tests/ch13/13.4-function-missing-return.sv	ok	
+tests/ch13/13.4-function-output-arg-direction.sv	ok	
+tests/ch13/13.4-function-output-given-constant.sv	false-accept	
+tests/ch13/13.4-function-with-event-control.sv	false-accept	
+tests/ch13/13.4-function-with-timing.sv	false-accept	
+tests/ch13/13.4-functions.sv	false-reject	13.4-functions.sv:17:11: error: expected an identifier, found "struct"
+tests/ch13/13.4.1-return-type-struct.sv	ok	
+tests/ch13/13.4.1-void-function-in-expression.sv	false-accept	
+tests/ch13/13.4.1-void-function.sv	ok	
+tests/ch13/13.4.2-static-and-automatic-functions.sv	ok	
+tests/ch13/13.4.3-constant-function-forward-reference.sv	false-reject	13.4.3-constant-function-forward-reference.sv:5:14: error: unexpected token "$error", skipping to the next declaration
+tests/ch13/13.4.3-constant-function-recursion.sv	false-reject	13.4.3-constant-function-recursion.sv:7:15: error: unexpected token "$error", skipping to the next declaration
+tests/ch13/13.4.3-constant-function-uses-signal.sv	false-accept	
+tests/ch13/13.4.3-constant-function-with-delay.sv	false-accept	
+tests/ch13/13.4.3-constant-function-with-hierarchical-reference.sv	false-accept	
+tests/ch13/13.4.3-constant-function-with-output-arg.sv	false-accept	
+tests/ch13/13.4.3-constant-functions.sv	false-reject	13.4.3-constant-functions.sv:11:14: error: unexpected token "$error", skipping to the next declaration
+tests/ch13/13.4.4-fork-join-in-function.sv	false-accept	
+tests/ch13/13.4.4-void-function-fork.sv	ok	
+tests/ch13/13.5-argument-passing.sv	ok	
+tests/ch13/13.5-argument-type-mismatch.sv	ok	13.5-argument-type-mismatch.sv:5:2: error: unexpected token "struct", skipping to the next declaration
+tests/ch13/13.5-too-few-arguments.sv	false-accept	
+tests/ch13/13.5-too-many-arguments.sv	false-accept	
+tests/ch13/13.5.1-input-argument-is-copied.sv	ok	
+tests/ch13/13.5.2-ref-argument-needs-variable.sv	false-accept	
+tests/ch13/13.5.2-ref-argument-of-net.sv	false-accept	
+tests/ch13/13.5.2-ref-argument-type-must-match.sv	false-accept	
+tests/ch13/13.5.3-default-argument-skipped-without-default.sv	false-accept	
+tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	
+tests/ch13/13.5.3-default-arguments.sv	ok	
+tests/ch13/13.5.4-argument-given-by-position-and-name.sv	false-accept	
+tests/ch13/13.5.4-named-argument-twice.sv	false-accept	
+tests/ch13/13.5.4-named-argument-unknown.sv	false-accept	
+tests/ch13/13.5.4-named-arguments.sv	ok	
+tests/ch13/13.5.4-named-then-positional.sv	false-accept	
+tests/ch13/13.5.5-nonvoid-function-without-parentheses.sv	false-accept	
+tests/ch13/13.5.5-optional-argument-list.sv	ok	
+tests/ch13/13.6-export-unknown-function.sv	false-accept	
+tests/ch13/13.6-import-export.sv	false-reject	13.6-import-export.sv:7:17: error: expected function or task after DPI import
+tests/ch13/13.7-duplicate-argument-names.sv	false-accept	
+tests/ch13/13.7-duplicate-subroutine-name.sv	false-accept	
+tests/ch13/13.7-function-and-variable-same-name.sv	false-accept	
+tests/ch13/13.7-subroutine-names.sv	ok	
+tests/ch13/13.8-parameter-on-function-itself.sv	ok	13.8-parameter-on-function-itself.sv:5:11: error: expected an identifier, found "#"
+tests/ch13/13.8-parameterized-subroutines.sv	ok	
+tests/ch13/13.x-hierarchical-call-of-task.sv	ok	
+tests/ch13/13.x-nested-subroutine-declaration.sv	ok	13.x-nested-subroutine-declaration.sv:5:32: error: expected endtask before "endfunction"
+tests/ch13/13.x-static-arg-and-local-variable-init.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	false-accept	
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	
