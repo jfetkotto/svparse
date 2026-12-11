@@ -82,6 +82,9 @@ func exprText(e Expr) string {
 		return sexpr("cast", exprText(e.Type), exprText(e.X))
 	case *Call:
 		parts := append([]string{exprText(e.Func)}, exprTexts(e.Args)...)
+		if e.WithParens {
+			parts = append(parts, "with-vars", strings.Join(exprTexts(e.WithVars), ","))
+		}
 		if e.With != nil {
 			parts = append(parts, "with", exprText(e.With))
 		}

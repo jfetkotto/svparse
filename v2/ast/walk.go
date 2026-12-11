@@ -383,6 +383,7 @@ func Walk(v Visitor, n Node) {
 	case *Call:
 		walkExpr(v, n.Func)
 		walkExprs(v, n.Args)
+		walkExprs(v, n.WithVars)
 		walkExpr(v, n.With)
 		if n.Constraints != nil {
 			Walk(v, n.Constraints)

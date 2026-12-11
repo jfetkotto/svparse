@@ -1406,6 +1406,16 @@ clean in both tools. False errors:
       never closed and the statement after the macro was lost. In a
       stringized text a backslash and a quote are an escaped quote (LRM
       22.5.1).
+
+From the second corpus (`~/proj/sigilsbench/more`: PULP, opentitan, caliptra,
+basejump, verilator's `test_regress`, ...). Checked against the BNF first:
+verilator's tests include extensions that slang and the LRM reject, such as a
+type reached through two instances (`typedef io.types.a_t t;`, LRM A.2.1.3
+allows one hop) and a delay `#sub.delay`.
+
+- [x] `bugfix/randomize-with-identifier-list`: `x.randomize() with (a, b) {
+      ... }` and `with () { ... }` were syntax errors (LRM 18.7). The
+      variables are in `ast.Call.WithVars`; a list of one stays in `With`.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

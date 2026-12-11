@@ -262,6 +262,12 @@ type Call struct {
 	// Constraints is the inline constraint block of a randomize call, "x.randomize()
 	// with { ... }" or "with (v) { ... }" (LRM 18.7); nil if absent.
 	Constraints *ConstraintBlock
+	// WithVars is the identifier list of "x.randomize() with (a, b) { ... }"
+	// and WithParens says a list was written, even an empty one, "with () {
+	// ... }" (LRM 18.7). A list of one, "with (v) { ... }", is in With as
+	// before.
+	WithVars   []Expr
+	WithParens bool
 }
 
 // ConstraintBlock holds the braces of an inline constraint block, "{ x > 0; x <

@@ -227,3 +227,13 @@ func TestBadClockingEventArgumentIsReported(t *testing.T) {
 		"module m; assert property (@(posedge clk) $rose(a, @(posedge)); endmodule",
 	)
 }
+
+// The variable list of "randomize() with (a, b) { ... }" (LRM 18.7) holds
+// identifiers only.
+func TestBadRandomizeVariableListIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial void'(o.randomize() with (a b) { a == 1; }); endmodule",
+		"module m; initial void'(o.randomize() with (a, ) { a == 1; }); endmodule",
+		"module m; initial void'(o.randomize() with (a, 1) { a == 1; }); endmodule",
+	)
+}

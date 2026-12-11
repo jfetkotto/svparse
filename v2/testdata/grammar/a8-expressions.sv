@@ -16,3 +16,5 @@ module m; initial begin x = new; y = new(1, 2); z = new[4](z); w = new w; v = q.
 class c; constraint k { soft a == 1; unique {a, b}; a dist {0 := 1, [1:3] :/ 2}; b -> { c; } if (d) e; else if (f) { g; } foreach (h[i]) h[i] < 4; solve a before b; disable soft a; } endclass
 //= clocking event argument of a sampled value function
 module m; assert property (@(posedge clk) $changed(a, @clk) || $rose(b, @(posedge clk2)) || $past(c, 2, , @(negedge clk))); endmodule
+//= randomize with a variable list
+module m; initial begin void'(o.randomize() with (x, y) { x == 1; }); void'(o.randomize with () { y == 2; }); void'(o.randomize() with (v) { v > 0; }); end endmodule

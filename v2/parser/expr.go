@@ -989,6 +989,29 @@ func (p *parser) parseWithClause(c *ast.Call) {
 	switch p.peekAt(1).Kind {
 	case token.KindLParen:
 		p.advance() // "with"
+		if after := p.skipBalanced(0); p.peekAt(after).Kind == token.KindLBrace &&
+			!(p.peekAt(1).Kind == token.KindIdent && p.peekAt(2).Kind == token.KindRParen) {
+			// "randomize() with (a, b) { ... }" or "with () { ... }": the
+			// variables the constraints may name (LRM 18.7).
+			p.advance() // '('
+			c.WithParens = true
+			for p.peek().Kind == token.KindIdent {
+				id := p.advance()
+				ident := &ast.Ident{Name: id.Text}
+				ident.SetPos(p.namePosition(id))
+				c.WithVars = append(c.WithVars, ident)
+				if p.peek().Kind != token.KindComma {
+					break
+				}
+				p.advance()
+				if p.peek().Kind != token.KindIdent {
+					p.errorf(p.peek(), "expected a variable name after ',', found %s", describeTok(p.peek()))
+				}
+			}
+			p.expectKind(token.KindRParen, "')' to close the variable list")
+			c.Constraints = p.parseConstraintBlock()
+			return
+		}
 		c.With = p.parseParen()
 		if p.peek().Kind == token.KindLBrace {
 			c.Constraints = p.parseConstraintBlock()

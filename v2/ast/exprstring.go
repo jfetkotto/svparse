@@ -85,6 +85,9 @@ func exprSource(e Expr) string {
 		return exprSource(e.Type) + "'(" + exprSource(e.X) + ")"
 	case *Call:
 		s := exprSource(e.Func) + "(" + exprListSource(e.Args) + ")"
+		if e.WithParens {
+			s += " with (" + exprListSource(e.WithVars) + ")"
+		}
 		if e.With != nil {
 			s += " with " + exprSource(e.With)
 		}
