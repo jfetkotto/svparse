@@ -351,7 +351,7 @@ func (p *parser) parseUnary() ast.Expr {
 		// same, so the tree is what was meant.
 		p.skipAttributeInstances()
 		if next := p.peek(); isUnaryOp(next.Kind) || next.Kind == token.KindInc || next.Kind == token.KindDec {
-			p.errorf(next, "%q after %q needs parentheses", next.Text, tok.Text)
+			p.softErrorf(next, "%q after %q needs parentheses", next.Text, tok.Text)
 		}
 	}
 	x := p.parseUnary()
@@ -728,7 +728,7 @@ func (p *parser) parsePatternItem() ast.Expr {
 		if te, ok := e.(*ast.TypeExpr); ok && (len(te.Type.PackedDims) > 0 || te.Type.Inline != nil) {
 			// A type key is a simple type: a type keyword or name, with
 			// no dimensions or body (LRM A.6.7.1 assignment_pattern_key).
-			p.errorf(p.toks[start], "a pattern key is a member name, a simple type or a constant, not %q: name the type with a typedef", ast.ExprString(te))
+			p.softErrorf(p.toks[start], "a pattern key is a member name, a simple type or a constant, not %q: name the type with a typedef", ast.ExprString(te))
 		}
 		p.advance()
 		return finish(p, start, &ast.PatternItem{Key: e, Value: p.parseExpr()})

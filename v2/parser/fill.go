@@ -259,6 +259,11 @@ func parseArgSpan(toks []preprocessor.Token, errs *[]Error) []ast.Expr {
 // spanFailed reports whether p, having parsed a captured span, failed to read
 // all of it cleanly, and adds the reason to errs.
 func (p *parser) spanFailed(errs *[]Error) bool {
+	if p.soft > 0 && p.soft == len(p.errs) && len(p.suppressed) == 0 && p.peek().Kind == token.KindEOF {
+		// Read whole: keep the tree, and report every error.
+		*errs = append(*errs, p.errs...)
+		return false
+	}
 	if len(p.errs) == 0 && len(p.suppressed) == 0 {
 		t := p.peek()
 		if t.Kind == token.KindEOF {

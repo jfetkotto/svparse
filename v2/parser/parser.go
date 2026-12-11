@@ -56,6 +56,9 @@ type parser struct {
 	toks []preprocessor.Token
 	pos  int
 	errs []Error
+	// soft counts the errors of errs raised by softErrorf: the construct was
+	// read whole all the same, so the tree is what was written.
+	soft int
 
 	// fallback positions eofToken when toks is empty -- see newSubParser.
 	fallback preprocessor.Token
@@ -217,6 +220,14 @@ func (p *parser) expectIdent() (preprocessor.Token, bool) {
 
 func (p *parser) errorf(tok preprocessor.Token, format string, args ...any) {
 	p.errs = append(p.errs, Error{File: tok.File, Line: tok.Line, Character: tok.Character, Message: fmt.Sprintf(format, args...)})
+}
+
+// softErrorf is errorf for an error the parser reads past without losing
+// anything, such as "!!a" for "!(!a)": an expression parsed from its own span
+// keeps its tree when its only errors are these (see spanFailed).
+func (p *parser) softErrorf(tok preprocessor.Token, format string, args ...any) {
+	p.errorf(tok, format, args...)
+	p.soft++
 }
 
 // namePosition returns the ast.Position a declaration's Position field
