@@ -137,6 +137,8 @@ func checkUnusedTypedefs(c *Context) {
 // checkedDefinitions names the definitions slang looks into (see
 // checkedDefinitions in usage.go), nil for all.
 func (c *Context) checkedDefinitions() map[string]bool {
+	c.sh.checkedMu.Lock()
+	defer c.sh.checkedMu.Unlock()
 	if !c.sh.checkedDone {
 		c.sh.checked, c.sh.checkedDone = checkedDefinitions(c.Comp, c.Design), true
 	}
@@ -148,6 +150,8 @@ func (c *Context) checkedDefinitions() map[string]bool {
 // package declares is used from anywhere, and slang counts only what is
 // elaborated.
 func (c *Context) packageUsage() *Usage {
+	c.sh.packageMu.Lock()
+	defer c.sh.packageMu.Unlock()
 	if c.sh.packageUsage == nil {
 		c.sh.packageUsage = buildElaboratedUsage(c.Comp, c.Model, c.Design)
 	}

@@ -16,6 +16,7 @@ package lint
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -109,10 +110,12 @@ type Input struct {
 	// files is dropped. Findings in other files that the change affects are not
 	// refreshed; a run without Files does that.
 	Files map[string]bool
-	// RuleTime, if set, is called after each rule with its name and how long
-	// it took, for finding where time goes. A fact several rules share (such
-	// as Usage) is worked out by the first rule that asks for it, and counts
-	// in that rule's time.
+	// RuleTime, if set, is called for each rule that ran with its name and
+	// how long it took, for finding where time goes, once all have run and
+	// from Run's goroutine. A fact several rules share (such as Usage) is
+	// worked out by the first rule that asks for it, and counts in that
+	// rule's time. Rules run side by side (see modelOnly), so the times add
+	// up to more than the run took.
 	RuleTime func(rule string, took time.Duration)
 }
 
@@ -139,11 +142,18 @@ type expansionGroup struct {
 	messages map[string]bool
 }
 
-// shared holds analyses several rules need, computed once per run.
+// shared holds analyses several rules need, computed once per run. Rules that
+// only ask the Model run on goroutines of their own (see modelOnly), so what
+// they share has a lock each: usageMu, packageMu and checkedMu. The rest is
+// for the rules that bind with the design's environments, which run one
+// after another on one goroutine.
 type shared struct {
-	in     Input
-	usage  *Usage
-	widths *widthFacts
+	in        Input
+	usageMu   sync.Mutex
+	packageMu sync.Mutex
+	checkedMu sync.Mutex
+	usage     *Usage
+	widths    *widthFacts
 	// conversions is a pointer so that none found is told from not yet looked.
 	conversions *[]convFact
 	// packageUsage is usage over every file, in what is elaborated.
@@ -168,6 +178,7 @@ type shared struct {
 // values. The rules run one after another, so sharing it is safe (an
 // Instance is for one goroutine at a time).
 func (c *Context) instanceFor(n *elab.Node) *sema.Instance {
+	c.mustSpecialize()
 	if in, ok := c.sh.instances[n]; ok {
 		return in
 	}
@@ -181,15 +192,46 @@ func (c *Context) instanceFor(n *elab.Node) *sema.Instance {
 
 // defaultInstance is the run's Instance for default parameter values.
 func (c *Context) defaultInstance() *sema.Instance {
+	c.mustSpecialize()
 	if c.sh.defaults == nil {
 		c.sh.defaults = c.Model.NewInstance(nil)
 	}
 	return c.sh.defaults
 }
 
+// modelOnly names the rules that only ask the Model, whose answers may be
+// read from several goroutines (sema/concurrent.go), and never bind with an
+// elaborated node's environment, which may not: an Env, and an Instance, are
+// for one goroutine. These run beside the others, on goroutines of their own,
+// as slang's AnalysisManager runs its analyses on a pool of threads. Any rule
+// not named, a rule registered from outside the package included, runs with
+// those that bind, one at a time; mustSpecialize stops a rule named here
+// that reaches for an environment.
+var modelOnly = map[string]bool{
+	"implicit-net": true, "unconnected-input": true, "unconnected-input-explicit": true,
+	"unconnected-input-default": true, "unconnected-output": true,
+	"unreachable-code": true, "shadowed-declaration": true,
+	"blocking-in-sequential": true, "nonblocking-in-combinational": true,
+	"case-no-default": true, "incomplete-sensitivity": true,
+	"unused-signal": true, "undriven-signal": true, "unused-port": true,
+	"undriven-port": true, "unused-parameter": true,
+	"unused-def": true, "unused-typedef": true, "unused-package-parameter": true,
+	"unused-wildcard-import": true,
+}
+
+// mustSpecialize panics if the running rule is one of modelOnly: it would bind
+// with an environment that another goroutine is using.
+func (c *Context) mustSpecialize() {
+	if c.rule != nil && modelOnly[c.rule.Name] {
+		panic(fmt.Sprintf("rule %s is listed as asking only the Model, but binds with an elaborated node's environment", c.rule.Name))
+	}
+}
+
 // Usage returns which signals, ports and parameters of the design are read and
 // written (computed on first use).
 func (c *Context) Usage() *Usage {
+	c.sh.usageMu.Lock()
+	defer c.sh.usageMu.Unlock()
 	if c.sh.usage == nil {
 		c.sh.usage = buildUsage(c.Comp, c.Model, c.Design, c.scope)
 	}
@@ -322,30 +364,58 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 	model := in.Comp.Model()
 
 	sh := &shared{in: in, off: map[string]bool{}}
-	for _, r := range Rules() {
-		if _, off := cfg.level(r); off {
-			sh.off[r.Name] = true
-		}
+	all := Rules()
+	type result struct {
+		ran   bool
+		found []diag.Diagnostic
+		took  time.Duration
 	}
-	var set diag.Set
-	for _, r := range Rules() {
+	results := make([]result, len(all))
+	run := func(i int) {
 		if ctx != nil && ctx.Err() != nil {
-			break
+			return
 		}
-		level, off := cfg.level(r)
-		if off {
-			continue
-		}
-		r.Severity = level
+		r := all[i]
 		var found []diag.Diagnostic
 		c := &Context{Comp: in.Comp, Model: model, Design: in.Design, ctx: ctx, scope: in.Files, rule: &r, out: &found, sh: sh}
 		start := time.Now()
 		runRule(&r, c, &found)
-		if in.RuleTime != nil {
-			in.RuleTime(r.Name, time.Since(start))
-		}
 		c.closeGroups()
-		for _, d := range found {
+		results[i] = result{true, found, time.Since(start)}
+	}
+	// The rules that bind with the design's environments are one task, run
+	// in order; each of the others is a task of its own.
+	var serial []int
+	var tasks []func()
+	for i, r := range all {
+		level, off := cfg.level(r)
+		if off {
+			sh.off[r.Name] = true
+			continue
+		}
+		all[i].Severity = level
+		if modelOnly[r.Name] {
+			tasks = append(tasks, func() { run(i) })
+		} else {
+			serial = append(serial, i)
+		}
+	}
+	tasks = append([]func(){func() {
+		for _, i := range serial {
+			run(i)
+		}
+	}}, tasks...)
+	runTasks(tasks)
+
+	var set diag.Set
+	for i, res := range results {
+		if !res.ran {
+			continue
+		}
+		if in.RuleTime != nil {
+			in.RuleTime(all[i].Name, res.took)
+		}
+		for _, d := range res.found {
 			if ignore(d.Range.File) || sup.Suppressed(d.Code, d.Range.File, d.Range.Line) {
 				continue
 			}
@@ -353,6 +423,34 @@ func Run(ctx context.Context, in Input, cfg Config) []diag.Diagnostic {
 		}
 	}
 	return set.Sorted()
+}
+
+// runTasks runs tasks on up to GOMAXPROCS goroutines, the first first, and
+// returns when all are done.
+func runTasks(tasks []func()) {
+	workers := min(runtime.GOMAXPROCS(0), len(tasks))
+	if workers <= 1 {
+		for _, t := range tasks {
+			t()
+		}
+		return
+	}
+	next := make(chan func())
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for t := range next {
+				t()
+			}
+		}()
+	}
+	for _, t := range tasks {
+		next <- t
+	}
+	close(next)
+	wg.Wait()
 }
 
 // runRule runs one rule, turning a panic into a diagnostic.

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -24,6 +25,12 @@ import (
 var lintTop = regexp.MustCompile(`(?m)^// lint-top: (\w+)$`)
 
 func analyze(t testing.TB, path, src string, cfg Config) []diag.Diagnostic {
+	t.Helper()
+	return analyzeWith(t, path, src, cfg, nil)
+}
+
+// analyzeWith is analyze with Input.RuleTime set to timed.
+func analyzeWith(t testing.TB, path, src string, cfg Config, timed func(string, time.Duration)) []diag.Diagnostic {
 	t.Helper()
 	res := preprocessor.PreprocessDetailed(path, src, nil, preprocessor.Options{KeepComments: true})
 	file, errs := parser.Parse(path, res.Tokens)
@@ -39,7 +46,7 @@ func analyze(t testing.TB, path, src string, cfg Config) []diag.Diagnostic {
 		tops = append(tops, m[1])
 	}
 	design, _ := elab.Elaborate(context.Background(), comp, elab.Options{Tops: tops})
-	return Run(context.Background(), Input{Comp: comp, Design: design, Comments: res.Comments}, cfg)
+	return Run(context.Background(), Input{Comp: comp, Design: design, Comments: res.Comments, RuleTime: timed}, cfg)
 }
 
 // implicitOnly is Config{} for the framework tests, which are about one rule:

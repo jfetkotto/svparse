@@ -829,6 +829,26 @@ requiring identical `svparse elab` output and diagnostics.
         work, where `CheckNames`, `CheckStatements` and elaboration also bind
         much of the same code.
 
+- [x] `perf/lint-parallel-rules`: the lint stage ran on one core with the
+      rest idle (cva6 198 ms on one thread against 160 ms on all; blackparrot
+      380 ms either way), while slang's `AnalysisManager` runs its analyses on
+      a thread pool. The rules that only ask the Model (20 of 32, listed in
+      `lint.modelOnly`) now run on goroutines of their own beside the rules
+      that bind with elaborated environments, which stay one task in order
+      (an Env and an Instance are for one goroutine). A listed rule that
+      reaches for an environment panics, which Run reports as that rule's
+      internal error, so a wrong listing cannot race; a rule registered from
+      outside the package runs with the binding ones. Shared facts (usage,
+      elaborated usage, checked definitions) have a lock each, findings are
+      gathered in rule order, and `RuleTime` is called afterwards from Run's
+      goroutine. `lint`: cva6 0.27 s to 0.22 s, blackparrot 0.79 s to 0.70 s,
+      uvm 0.28 s to 0.22 s, taxi 0.78 s to 0.74 s, rsd 0.12 s to 0.10 s;
+      output identical on 13 designs over 5 runs.
+      - Tried and dropped: skipping a generate block in the operand walk when
+        one with its specialization key was walked already (as the width
+        rules do). Working out the keys cost more than the skipping saved
+        (blackparrot lint stage 385 ms to 440 ms).
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults

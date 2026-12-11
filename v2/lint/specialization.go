@@ -37,6 +37,7 @@ type specNode struct {
 // specNode.inst using Query and EvalBound, never Bind, so that what it finds
 // does not depend on what was asked before.
 func (c *Context) eachSpecialization(f func(owner *elab.Node, nodes []specNode)) {
+	c.mustSpecialize()
 	if c.Design == nil {
 		return
 	}
