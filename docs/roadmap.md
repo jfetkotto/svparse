@@ -916,6 +916,11 @@ requiring identical `svparse elab` output and diagnostics.
         `CheckNames` allocations 1.11 million to 994,000 per run on cva6; cva6
         `check` 110 ms to 105 ms with the change before it. `FuzzSmallDecimal`
         compares with the `big.Int` reading.
+      - [x] `perf/unit-lookup`: a lookup that reaches `$unit` from a later
+        declaration filtered the unit by building a copy of it (a Scope and a
+        map) for each name; it now skips what comes later in place
+        (`Scope.lookupIn`). `CheckNames` 78 ms to 75.5 ms and 62 MB to 60 MB
+        per run on cva6; output identical.
 
 ## Diagnostics against slang
 
