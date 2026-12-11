@@ -151,6 +151,36 @@ type shared struct {
 	// checked is checkedDefinitions, once worked out.
 	checked     map[string]bool
 	checkedDone bool
+	// instances holds one sema.Instance per elaborated node, and defaults
+	// one for default parameter values, for every rule of the run: an
+	// Instance remembers what it was asked, so a body is bound once for all
+	// the rules that look at it, as slang binds each expression once for all
+	// its analyses. They last as long as the run.
+	instances map[*elab.Node]*sema.Instance
+	defaults  *sema.Instance
+}
+
+// instanceFor is the run's Instance for n, which binds with n's parameter
+// values. The rules run one after another, so sharing it is safe (an
+// Instance is for one goroutine at a time).
+func (c *Context) instanceFor(n *elab.Node) *sema.Instance {
+	if in, ok := c.sh.instances[n]; ok {
+		return in
+	}
+	if c.sh.instances == nil {
+		c.sh.instances = map[*elab.Node]*sema.Instance{}
+	}
+	in := c.Model.NewInstance(n.Env)
+	c.sh.instances[n] = in
+	return in
+}
+
+// defaultInstance is the run's Instance for default parameter values.
+func (c *Context) defaultInstance() *sema.Instance {
+	if c.sh.defaults == nil {
+		c.sh.defaults = c.Model.NewInstance(nil)
+	}
+	return c.sh.defaults
 }
 
 // Usage returns which signals, ports and parameters of the design are read and

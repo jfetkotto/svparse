@@ -103,5 +103,5 @@ func (c *Context) specNodes(nodes []specNode, n *elab.Node) []specNode {
 			}
 		}
 	}
-	return append(nodes, specNode{node: n, body: body, params: params, inst: c.Model.NewInstance(n.Env)})
+	return append(nodes, specNode{node: n, body: body, params: params, inst: c.instanceFor(n)})
 }
