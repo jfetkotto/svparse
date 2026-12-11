@@ -737,6 +737,21 @@ requiring identical `svparse elab` output and diagnostics.
         times on blackparrot), walking wide configuration structs through
         `fmt` each time. cva6 `check` 0.16 s to 0.11 s (elaboration 132 ms to
         88 ms); others unchanged; output identical on 13 designs.
+      - Where cva6 stands after it (wall about 0.11 s, 0.37 s of work on
+        one thread): parse 20 ms, then at once `CheckStatements` 50 ms,
+        `CheckNames` 77 ms and elaboration 88 ms (build 55 ms, assignment
+        check 27 ms on the pool, part-selects 6 ms). Waiting on claims is
+        about 3 ms in all, so the stages do not hold each other up. The
+        build allocates 51 MB of the run's 482 MB, preprocessing 131 MB (the
+        lexer's rune copy and token buffer are 36 MB of it, each file lexed
+        once). No collector setting beats GOGC=200 (400, and off up to a
+        1 GiB limit, were tried).
+      - Next, in order: the build (55 ms, one goroutine; type resolution
+        and constant evaluation of each specialization's parameters and
+        types), then `CheckNames` on a pool of files once elaboration is
+        shorter than it. A file's checker needs the compilation-unit
+        declarations of the files before it seeded into `declared`
+        (`checkOrder`), including those from headers they include.
 
 ## Diagnostics against slang
 
