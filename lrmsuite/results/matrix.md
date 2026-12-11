@@ -17,5 +17,9 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 15 Interprocess synchronization and communication | 21 | 12 | 9 | 21 | 10 | 7 |
 | 16 Assertions | 60 | 38 | 26 | 59 | 47 | 39 |
 | 17 Checkers | 20 | 9 | 7 | 20 | 15 | 12 |
-| 18 Constrained random value generation | 74 | 47 | 31 | 70 | 60 | 39 |
-| **Total** | **915** | **686** | **341** | **905** | **757** | **524** |
+| 18 Constrained random value generation | 74 | 47 | 31 | 70 | 59 | 39 |
+| 19 Functional coverage | 25 | 14 | 10 | 24 | 17 | 13 |
+| 20 Utility system tasks and system functions | 24 | 15 | 10 | 24 | 18 | 15 |
+| 21 Input/output system tasks and system functions | 8 | 6 | 6 | 8 | 6 | 5 |
+| 22 Compiler directives | 43 | 35 | 18 | 42 | 36 | 34 |
+| **Total** | **1015** | **756** | **385** | **1003** | **833** | **591** |
