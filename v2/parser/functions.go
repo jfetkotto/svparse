@@ -568,6 +568,13 @@ func (p *parser) isProceduralAssign(tok preprocessor.Token) bool {
 		return p.closesStatementHeader()
 	case token.KindKeyword:
 		return prev.Text == "else" || prev.Text == "begin" || prev.Text == "fork"
+	case token.KindMul, token.KindIdent, token.KindIntLiteral:
+		// "always @* assert (a);", "@clk assert (a);", "#5 assert (a);": the
+		// end of an event or delay control that has no parentheses (LRM 9.4).
+		if p.pos >= 2 {
+			before := p.toks[p.pos-2].Kind
+			return before == token.KindAt || (prev.Kind == token.KindIntLiteral && before == token.KindHash)
+		}
 	}
 	return false
 }

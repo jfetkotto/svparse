@@ -328,3 +328,12 @@ func TestBadEventActualIsReported(t *testing.T) {
 		"module m; chk u(.q(a |-> )); endmodule",
 	)
 }
+
+// An assertion after an unparenthesised control is its statement; after a
+// statement with no ';' it is the next item (LRM 16.3, 9.4).
+func TestBadAssertionAfterControlIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; always @* o = i\n assert property (o); endmodule",
+		"module m; always @* assert (o endmodule",
+	)
+}

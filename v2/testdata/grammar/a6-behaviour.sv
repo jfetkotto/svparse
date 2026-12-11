@@ -16,3 +16,5 @@ module m; initial begin #10 a = 1; #1.5ns; #(1:2:3); @(posedge a iff b or c) ; @
 module m; initial begin f(); obj.m(.a(1), .b()); void'(g(2)); $display("%0d", $time); assert (a) else $error; assume #0 (b); cover final (c) $info; expect (@(posedge clk) a ##1 b) ; a1: assert (d); end endmodule
 //= event, clocked and property expressions as actual arguments
 module m; property p(x, ev, y); @(ev) x |-> y; endproperty a1: assert property (p(a, posedge clk, b)); a2: assert property (p(a, negedge c or posedge d, b)); chk u(p(a, posedge clk, c), @(posedge clk) a ##1 b, .q(a |-> b)); endmodule
+//= an immediate assertion after an event or delay control without parentheses
+module m; always @* assert (o == i); always @clk assume (o); always #5 cover (o); endmodule
