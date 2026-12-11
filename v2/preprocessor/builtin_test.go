@@ -38,6 +38,18 @@ func TestStringizeEscapedQuote(t *testing.T) {
 	}
 }
 
+// A backslash and a quote inside stringized text are an escaped quote (LRM
+// 22.5.1): the escape must not run on into the closing quote, as an escaped
+// identifier would, as svunit's fail macros write it.
+func TestStringizeWithBackslashQuote(t *testing.T) {
+	src := "`define f(x) $display(`\"\\\"%s\\\" == \\\"%s\\\"`\", x)\n`f(q);"
+	toks, errs := Preprocess("a.sv", src, nil)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "$display", "(", `"\"%s\" == \"%s\""`, ",", "q", ")", ";")
+}
+
 func TestStringizeKeepsTouchingTokensTogether(t *testing.T) {
 	toks, _ := Preprocess("a.sv", "`define s(x) `\"x`\"\n`s(a.b c)", nil)
 	assertTexts(t, toks, `"a.b c"`)

@@ -246,7 +246,18 @@ func (l *lexer) scanEscapedIdent() {
 		return
 	}
 
+	if l.inMacroString && l.i < len(l.runes) && l.runes[l.i] == '"' {
+		// In a stringized macro text, `"a \"b\" c`", a backslash and a quote
+		// are an escaped quote of the string (LRM 22.5.1), not the start of an
+		// identifier that would run into the closing `".
+		l.advance()
+		l.emit(token.KindIdent, `\"`, startLine, startChar)
+		return
+	}
 	for l.i < len(l.runes) && !isWhitespace(l.runes[l.i]) {
+		if l.inMacroString && l.runes[l.i] == '`' && l.peek(1) == '"' {
+			break // the closing quote of the stringized text is not part of the name
+		}
 		l.advance()
 	}
 	if l.i == start+1 {
