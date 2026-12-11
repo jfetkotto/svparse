@@ -98,7 +98,6 @@ func computeConversions(c *Context) *[]convFact {
 		return &facts
 	}
 	seen := map[ast.Position]bool{}
-	parents := map[*elab.Node]*sema.Instance{}
 	c.Design.Walk(func(n *elab.Node) bool {
 		if c.Cancelled() {
 			return false
@@ -119,12 +118,7 @@ func computeConversions(c *Context) *[]convFact {
 				if b.Direction == ast.DirOutput {
 					return nil
 				}
-				in := parents[n.Parent]
-				if in == nil {
-					in = c.Model.NewInstance(n.Parent.Env)
-					parents[n.Parent] = in
-				}
-				be, _ := in.Query(n.Parent.Scope, b.Expr)
+				be, _ := c.instanceFor(n.Parent).Query(n.Parent.Scope, b.Expr)
 				return be
 			}
 			kind := convNone

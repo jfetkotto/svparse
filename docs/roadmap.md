@@ -792,6 +792,15 @@ requiring identical `svparse elab` output and diagnostics.
         widen it (`TestInstanceQueryMemoUnchangedByContext`, which fails when
         the tree is widened). `FuzzInstanceQueryMemo` compares with a fresh
         Instance. No change on its own: each rule still makes its own.
+      - [x] `perf/lint-shared-specializations`: a lint run keeps one Instance
+        per elaborated node, and one for default values, for all its rules,
+        so a rule finds what an earlier one bound. Lint stage: cva6 213 ms
+        to 199 ms (`lint` 0.33 s to 0.30 s), blackparrot 518 ms to 474 ms
+        (0.94 s to 0.89 s); `width-extension` 30 ms to 13 ms on cva6.
+      - Next: the four operand rules ask for different trees (each binds the
+        outermost expression of its own operators), so they barely share; one
+        walk with the union of their operators, keeping each rule's findings
+        and `seen` apart, as the conversion and width facts do.
 
 ## Diagnostics against slang
 

@@ -506,7 +506,7 @@ func checkLatches(c *Context) {
 			}
 		}
 	})
-	defaults := c.Model.NewInstance(nil)
+	defaults := c.defaultInstance()
 	eachProcess(c, func(p *process) {
 		if !elaborated[p.node] {
 			latches(p, folder{defaults, p.scope})

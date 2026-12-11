@@ -178,7 +178,7 @@ func (w *operandWalker) constant(be sema.BoundExpr) (sema.Const, bool) {
 	inst := w.inst
 	if inst == nil {
 		if *w.dflt == nil {
-			*w.dflt = w.c.Model.NewInstance(nil)
+			*w.dflt = w.c.defaultInstance()
 		}
 		inst = *w.dflt
 	}
