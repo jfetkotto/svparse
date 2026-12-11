@@ -961,6 +961,23 @@ requiring identical `svparse elab` output and diagnostics.
         written once into the string's own buffer, with up to 32 values on
         the stack. Build 354 ms to 328 ms and 472 MB to 430 MB on one thread;
         blackparrot `check` 364 ms to 345 ms; output identical on 13 designs.
+      - Tried and dropped: argument groups (`SplitBalancedArgs`) as capped
+        slices of the tokens they came from rather than copies, as the
+        parser keeps them in the tree (33 MB held at exit on blackparrot).
+        The heap at exit grew from 344 MB to 378 MB instead: a group kept
+        alive the whole token array of a sub-parser or expansion it was cut
+        from, which would otherwise be freed.
+      - Where it stands: blackparrot `check` 0.35 s against slang's 0.30 s
+        (1.2x). With the collector off the build takes 218 ms instead of
+        328 ms on one thread; what it keeps is mostly the nodes themselves
+        (96 MB at exit). uvm's elaboration is the assignment check outside
+        the design (`checkOutsideDesign`, about half) and of class
+        specializations, both on one goroutine, but spreading them would
+        not help: after parsing uvm has about 185 ms of work for this
+        machine's two performance cores, and elaboration already ends at
+        about 90 ms. As on cva6, what is left is that `CheckNames` and the
+        assignment check bind the same package code under default
+        parameters.
 
 ## Diagnostics against slang
 
