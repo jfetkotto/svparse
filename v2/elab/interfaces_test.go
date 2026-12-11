@@ -51,6 +51,7 @@ func TestInterfacePortArrays(t *testing.T) {
   many  u_whole (.b(bus));
   up4   u_rev   (.b(bus));
   pair  u_slice (.p(grid[1]));
+  pair  u_part  (.p(bus[2:1].mi));
   sq    u_two   (.q(grid));
   relay u_relay (.r(bus));
   for (genvar k = 0; k < 2; k++) begin : gs
@@ -62,6 +63,8 @@ endmodule`, Options{})
 		// Left to right: b[0] takes bus[3], the leftmost element.
 		{"top.u_rev", "b", "b[0]=top.bus[3] b[1]=top.bus[2] b[2]=top.bus[1] b[3]=top.bus[0]"},
 		{"top.u_slice", "p", "p[1]=top.grid[1][1] p[0]=top.grid[1][0]"},
+		// A modport chosen on a slice applies to each element (LRM 25.5).
+		{"top.u_part", "p", "p[1]=top.bus[2] p[0]=top.bus[1]"},
 		{"top.u_two", "q", "q[1][1]=top.grid[1][1] q[1][0]=top.grid[1][0] q[0][1]=top.grid[0][1] q[0][0]=top.grid[0][0]"},
 		{"top.u_relay.m", "b", "b[3]=top.bus[3] b[2]=top.bus[2] b[1]=top.bus[1] b[0]=top.bus[0]"},
 		{"top.gs[0].u", "p", "p[1]=top.grid[0][1] p[0]=top.grid[0][0]"},
@@ -110,6 +113,8 @@ func TestInterfacePortArrayErrors(t *testing.T) {
 		{"wrong interface", "many u (.b(others));", diag.CodeInterfacePortMismatch, `expects interface "bus_if", not "other_if"`},
 		{"not an interface", "logic [3:0] w; many u (.b(w));", diag.CodeInterfacePortMismatch, `"w" is not an array of interface instances`},
 		{"no such modport on array", "any_modport u (.b(bus.nope));", diag.CodeInterfacePortMismatch, `interface "bus_if" has no modport "nope"`},
+		{"no such modport on a slice", "pair u (.p(bus[1:0].nope));", diag.CodeInterfacePortMismatch, `interface "bus_if" has no modport "nope"`},
+		{"slice with modport, wrong size", "pair u (.p(bus[2:0].mi));", diag.CodeInterfacePortMismatch, "is an array of [2] interfaces, but bus[2 : 0].mi is [3]"},
 		{"port element out of range", "bad_use u (.b(bus));", diag.CodeInterfacePortMismatch, "index 7 is outside b[3:0]"},
 		{"no knock-on below", "relay u (.r(half));", diag.CodeInterfacePortMismatch, "but half is [2]"},
 		{"fine", "many u (.b(bus));", "", ""},

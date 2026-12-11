@@ -329,7 +329,8 @@ func (e *elaborator) checkInRange(arr *ifaceArray, base string, at []int64, fail
 
 // bindInterfaceArray connects an interface port that is an array of
 // interfaces (LRM 25.5) to a whole array of interface instances, a slice of
-// one, or an interface port of the same kind passed down. Elements pair up
+// one, or an interface port of the same kind passed down, any of them with
+// a modport selected. Elements pair up
 // left to right, as in an assignment between unpacked arrays (LRM 7.6), so
 // the two sides must have the same shape.
 //
@@ -352,6 +353,14 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		return
 	}
 	ref := unparen(b.Expr)
+	// "bus[0:1].mp": a modport chosen for each element of a slice (LRM
+	// 25.5), checked by modportOf as for a whole array.
+	sliceModport := ""
+	if m, isSel := ref.(*ast.MemberSelect); isSel {
+		if s, isRange := unparen(m.X).(*ast.RangeSelect); isRange && s.Kind == ast.RangeColon {
+			sliceModport, ref = m.Member, s
+		}
+	}
 	slice, isSlice := ref.(*ast.RangeSelect)
 	if isSlice && slice.Kind == ast.RangeColon {
 		ref = slice.X // "bus[0:1]": a slice of the array (LRM 7.4.6)
@@ -359,6 +368,9 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		slice = nil
 	}
 	base, idx, modport, ok := interfaceRef(ref)
+	if sliceModport != "" {
+		modport = sliceModport
+	}
 	if !ok {
 		fail("interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return

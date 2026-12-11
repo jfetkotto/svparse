@@ -1353,6 +1353,13 @@ clean in both tools. False errors:
       (`env/common/tnoc_model_base.svh:103`). It is now reported once and
       parsed as the prototype it is, its qualifiers kept. tnoc 7 errors to
       3. Not checked yet, as slang does: `static` with `virtual`.
+- [x] `bugfix/interface-slice-modport`: a slice of an interface array with
+      a modport chosen, `bus[a:b].mp`, connected to an interface array port
+      was `interface-port-mismatch` (tnoc `env/fabric/top.sv:68,80`). A
+      modport may be chosen in the connection (LRM 25.5) and a slice may be
+      connected (LRM 7.4.6, 23.3.3.5); both were accepted alone. The
+      modport is checked as for a whole array. tnoc 3 errors to 1, the
+      qualifier order above, which slang reports too.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
