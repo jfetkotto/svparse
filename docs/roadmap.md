@@ -603,7 +603,7 @@ requiring identical `svparse elab` output and diagnostics.
         is not reused, since binds are applied to the finished tree.
       - [x] sigils: `NewCompilationFrom(s.comp, ...)` and `Options.Previous`
         (sigils e3aedb6, `internal/semantic/semantic.go`).
-- [ ] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
+- [x] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
       `evalParams`, bound literals and binaries; a node copy is about 720 bytes,
       the Node and Env structs are most of it). cva6 (0.2 s for 8,557 nodes) and
       demosoc (1.1 s for 69k nodes, 15k distinct bodies) are bound by this.
@@ -630,9 +630,11 @@ requiring identical `svparse elab` output and diagnostics.
         1.5 KB even with one entry). blackparrot `check` 0.44 s to 0.41 s,
         1605 MB to 1541 MB allocated, peak 663 MB to 626 MB; output
         identical on 13 designs. sigils does not read either field.
-      - Left: the Node and Env structs of each copy (blackparrot: 62 MB of
-        Node, 30 MB of Env). On cva6 type resolution is 88 MB of 475 MB
-        allocated before the parallel check, most of it during the build.
+      - Not pursued: the Node (352 bytes) and Env (184 bytes) of each of
+        about 175,000 copies on blackparrot. Moving the rarely set Node
+        fields behind a pointer would save about 20 MB of 1541 MB, about 1%.
+        On cva6 type resolution is 88 MB of 475 MB allocated before the
+        parallel check, most of it during the build.
       - Tried and dropped: sharing a loop block's map with the block it is
         copied from when their parents' values match. It broke the sharing and
         incremental equivalence tests and almost never applied.
@@ -682,7 +684,7 @@ requiring identical `svparse elab` output and diagnostics.
       latter now evaluates selects with `Query` and `EvalBound`, not `Eval`, so
       it records no upward references. `lint` output identical on blackparrot
       and cva6, times unchanged.
-- [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
+- [x] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
       elaboration of independent specializations.
       - [x] `perf/parallel-checks`: `Analyze` runs `CheckStatements`,
         `CheckNames` and elaboration at once on the shared model; findings are
