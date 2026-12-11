@@ -131,13 +131,52 @@ func (p *preprocessor) emit(tok Token) {
 		}
 	}
 	p.trackDesignElement(tok)
-	if len(p.out) == cap(p.out) {
-		// Doubled, not the quarter append adds to a large slice: a file
-		// that is mostly includes (uvm_pkg.sv, 278,000 tokens of 88 bytes)
-		// otherwise copies its output about five times over.
-		grown := make([]Token, len(p.out), max(2*cap(p.out), 1024))
-		copy(grown, p.out)
-		p.out = grown
+	p.put(tok)
+}
+
+// outChunk is the number of tokens in each chunk of output after the first.
+const outChunk = 16384
+
+// put appends tok to the output. The first chunk has room for the file's own
+// tokens, which is all most files make; one that fills up is set aside and a
+// new one started, and output joins them once at the end. Growing one slice
+// instead copied what was already there each time: a file that is mostly
+// includes (uvm_pkg.sv, 278,000 tokens of 88 bytes) copied its output about
+// five times over by append's growth, twice by doubling.
+func (p *preprocessor) put(tok Token) {
+	if len(p.out) == cap(p.out) && cap(p.out) > 0 {
+		p.done = append(p.done, p.out)
+		p.out = make([]Token, 0, outChunk)
 	}
 	p.out = append(p.out, tok)
+}
+
+// last is the token put last, if any.
+func (p *preprocessor) last() (Token, bool) {
+	if n := len(p.out); n > 0 {
+		return p.out[n-1], true
+	}
+	if n := len(p.done); n > 0 {
+		c := p.done[n-1]
+		return c[len(c)-1], true
+	}
+	return Token{}, false
+}
+
+// output is every token put, in one slice.
+func (p *preprocessor) output() []Token {
+	if len(p.done) == 0 {
+		return p.out
+	}
+	n := len(p.out)
+	for _, c := range p.done {
+		n += len(c)
+	}
+	all := make([]Token, 0, n)
+	for _, c := range p.done {
+		all = append(all, c...)
+	}
+	all = append(all, p.out...)
+	p.done = nil
+	return all
 }

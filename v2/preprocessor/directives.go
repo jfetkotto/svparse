@@ -116,8 +116,8 @@ func (p *preprocessor) trackDesignElement(tok Token) {
 		return
 	}
 	prev := ""
-	if n := len(p.out); n > 0 {
-		prev = p.out[n-1].Text
+	if last, ok := p.last(); ok {
+		prev = last.Text
 	}
 	switch tok.Text {
 	case "module", "macromodule", "program", "package", "primitive":
