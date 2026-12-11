@@ -154,8 +154,12 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	}
 	if len(n.DriveStrength) == 2 {
 		a, b := n.DriveStrength[0], n.DriveStrength[1]
-		zero := func(x string) bool { return x == "supply0" || x == "strong0" || x == "pull0" || x == "weak0" || x == "highz0" }
-		one := func(x string) bool { return x == "supply1" || x == "strong1" || x == "pull1" || x == "weak1" || x == "highz1" }
+		zero := func(x string) bool {
+			return x == "supply0" || x == "strong0" || x == "pull0" || x == "weak0" || x == "highz0"
+		}
+		one := func(x string) bool {
+			return x == "supply1" || x == "strong1" || x == "pull1" || x == "weak1" || x == "highz1"
+		}
 		switch {
 		case a == "highz0" && b == "highz1" || a == "highz1" && b == "highz0":
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),

@@ -1585,6 +1585,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-data-types`: chapter 7 false-accepts (packed and unpacked aggregate rules, packed dimensions, associative index and literal rules, built-in array method arguments, locator `with` clauses, system function arity, negative array sizes); all 26 fixed.
 - [x] `bugfix/lrm-randomization`: chapter 18 false-accepts (rand and randc placement, constraint operands and calls, randomize and rand_mode arguments, randcase, randsequence arity); 25 fixed.
 - [x] `bugfix/lrm-types-literals`: chapter 6 false-accepts (net data types and strengths, const, chandle, nettype, parameter kind overrides, `$cast`, real operands); 14 fixed.
+- [x] `bugfix/lrm-assertions`: chapter 16 false-accepts (end labels, recursion, instance arguments, delay and repetition constants and ranges, temporal operator ranges, disable iff, missing clock, expect, sampled-value arguments); 22 fixed.
 - [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption

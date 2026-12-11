@@ -100,7 +100,7 @@ var sysArity = map[string][2]int{
 	"$signed": {1, 1}, "$unsigned": {1, 1}, "$itor": {1, 1}, "$rtoi": {1, 1},
 	"$sqrt": {1, 1}, "$ln": {1, 1}, "$log10": {1, 1}, "$exp": {1, 1}, "$floor": {1, 1}, "$ceil": {1, 1},
 	"$sin": {1, 1}, "$cos": {1, 1}, "$tan": {1, 1}, "$pow": {2, 2}, "$atan2": {2, 2}, "$hypot": {2, 2},
-	"$countbits": {2, 1 << 20}, "$urandom_range": {1, 2}, "$cast": {2, 2}, "$urandom": {0, 1}, "$random": {0, 1},
+	"$countbits": {2, 1 << 20}, "$urandom_range": {1, 2}, "$cast": {2, 2}, "$rose": {1, 2}, "$fell": {1, 2}, "$stable": {1, 2}, "$changed": {1, 2}, "$sampled": {1, 1}, "$past": {1, 4}, "$urandom": {0, 1}, "$random": {0, 1},
 }
 
 // systemArity reports a call of a system function with the wrong number of

@@ -385,7 +385,7 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 		end = toks[n-1]
 		toks = toks[:n-1]
 	}
-	p.skipEndLabel("")
+	p.skipEndLabel(name.Text)
 
 	sub := p.newSubParser(toks)
 	for sub.peek().Kind != token.KindEOF && sub.atBlockDeclaration() {

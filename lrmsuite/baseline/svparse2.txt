@@ -89,28 +89,6 @@ tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	accepted, but illegal: 
 tests/ch15/15.5-assign-to-triggered.sv	false-accept	accepted, but illegal: 15.5-assign-to-triggered.sv
 tests/ch15/15.5-trigger-a-non-event.sv	false-accept	accepted, but illegal: 15.5-trigger-a-non-event.sv
 tests/ch15/15.5.4-wait-order-non-event.sv	false-accept	accepted, but illegal: 15.5.4-wait-order-non-event.sv
-tests/ch16/16.12-property-end-label-mismatch.sv	false-accept	accepted, but illegal: 16.12-property-end-label-mismatch.sv
-tests/ch16/16.12-property-recursive-without-clock-advance.sv	false-accept	accepted, but illegal: A recursive property needs a clock advance before the recursive call.
-tests/ch16/16.12-property-wrong-argument-count.sv	false-accept	accepted, but illegal: 16.12-property-wrong-argument-count.sv
-tests/ch16/16.12.10-eventually-without-range.sv	false-accept	accepted, but illegal: The weak eventually operator needs a bounded range.
-tests/ch16/16.12.10-s-always-unbounded.sv	false-accept	accepted, but illegal: The strong always operator needs a bounded range.
-tests/ch16/16.12.18-property-argument-kind.sv	false-accept	accepted, but illegal: A sequence cannot be passed where a typed (logic) argument is wanted.
-tests/ch16/16.13-multiclock-with-overlapping-implication.sv	false-accept	accepted, but illegal: A multiclocked property cannot use the overlapping |-> across clocks.
-tests/ch16/16.13-sequence-method-unknown.sv	false-accept	accepted, but illegal: 16.13-sequence-method-unknown.sv
-tests/ch16/16.14.7-no-clock-available.sv	false-accept	accepted, but illegal: A concurrent assertion outside procedural code needs a clock from itself or
-tests/ch16/16.15-disable-iff-in-sequence.sv	false-accept	accepted, but illegal: 16.15-disable-iff-in-sequence.sv
-tests/ch16/16.15-disable-iff-nested.sv	false-accept	accepted, but illegal: disable iff cannot be nested within a property that already has one.
-tests/ch16/16.17-expect-in-function.sv	false-accept	accepted, but illegal: expect blocks, so a function cannot contain it.
-tests/ch16/16.7-delay-not-constant.sv	false-accept	accepted, but illegal: 16.7-delay-not-constant.sv
-tests/ch16/16.7-delay-range-reversed.sv	false-accept	accepted, but illegal: 16.7-delay-range-reversed.sv
-tests/ch16/16.7-repetition-count-not-constant.sv	false-accept	accepted, but illegal: 16.7-repetition-count-not-constant.sv
-tests/ch16/16.7-repetition-reversed-range.sv	false-accept	accepted, but illegal: 16.7-repetition-reversed-range.sv
-tests/ch16/16.8-sequence-end-label-mismatch.sv	false-accept	accepted, but illegal: 16.8-sequence-end-label-mismatch.sv
-tests/ch16/16.8-sequence-recursive.sv	false-accept	accepted, but illegal: A sequence cannot instantiate itself.
-tests/ch16/16.8-sequence-wrong-argument-count.sv	false-accept	accepted, but illegal: 16.8-sequence-wrong-argument-count.sv
-tests/ch16/16.9.3-past-count-not-constant.sv	false-accept	accepted, but illegal: 16.9.3-past-count-not-constant.sv
-tests/ch16/16.9.3-past-negative-count.sv	false-accept	accepted, but illegal: 16.9.3-past-negative-count.sv
-tests/ch16/16.9.3-rose-without-argument.sv	false-accept	accepted, but illegal: 16.9.3-rose-without-argument.sv
 tests/ch17/17.2-checker-inout-port.sv	false-accept	accepted, but illegal: 17.2-checker-inout-port.sv
 tests/ch17/17.2-checker-instantiates-module.sv	false-accept	accepted, but illegal: 17.2-checker-instantiates-module.sv
 tests/ch17/17.2-checker-with-module-items.sv	false-accept	accepted, but illegal: A checker has no nets, ports of its own kind, or module instantiations.
