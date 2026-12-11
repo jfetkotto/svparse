@@ -20,4 +20,8 @@ module top #(parameter W = 8, parameter DEPTH = 16) (input clk, input [7:0] narr
   assign w = narrow;
   assign w = {4'b0, r};
   logic [7:0] init = 8'hFF;
+  function automatic [15:0] small_mask(); return 16'h00F0; endfunction
+  function automatic [7:0] same_mask(); return 8'hFF; endfunction
+  wire [7:0] fits = small_mask(); // the value fits, though the function's type is wider
+  wire [7:0] same = same_mask();  // no wider than its target: never cut, so not run
 endmodule

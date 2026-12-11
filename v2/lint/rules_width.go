@@ -150,6 +150,16 @@ func (w *widthWalker) assignment(lhs, rhs ast.Expr, at ast.Position) {
 	if !ok {
 		return
 	}
+	// A right side of constants is never reported as padded (constantValue),
+	// only as cut, and a call's value has no more bits than its type: a call
+	// of a constant function no wider than its target has nothing to report,
+	// so it is not run (an LFSR's mask function, "wire [N-1:0] mask =
+	// lfsr_mask()", took 32 ms in each instance, LRM 13.4.3).
+	if _, call := rb.(*sema.BCall); call && isLiteralLike(rb) {
+		if dw, ok := sema.Bits(rb.Type()); ok && dw <= lw {
+			return
+		}
+	}
 	rw, ok := w.effectiveWidth(rb, true)
 	if !ok {
 		return

@@ -10,4 +10,6 @@ module top #(parameter W = 16) (input clk, input [15:0] wide, input [7:0] narrow
   end
   assign w = wide & 16'hFFFF;    // want
   logic [3:0] init = narrow;     // want
+  function automatic [15:0] big_mask(); return 16'hFF00; endfunction
+  wire [7:0] cut = big_mask();   // want
 endmodule
