@@ -29,6 +29,11 @@ type Definition struct {
 	Name string
 	Decl ast.Decl
 	File string
+
+	// nested is the scope of a module, interface or program declared inside
+	// another design element (LRM 23.4); nil for a top-level definition, whose
+	// scope the Model keeps in defs.
+	nested *Scope
 }
 
 // Pos is the position of the definition's name.

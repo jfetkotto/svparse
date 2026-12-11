@@ -1220,7 +1220,15 @@ func BadComparison(e BoundExpr) bool {
 }
 
 func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
-	c, t, f := b.bindSelf(e.Cond), b.bindSelf(e.Then), b.bindSelf(e.Else)
+	var c, t, f BoundExpr
+	if s, ok := b.m.ScopeOf(e); ok {
+		// The variables of a "matches" condition are seen by its guards and
+		// the true branch, not by the false one (LRM 12.6.3).
+		b.withScope(s, func() { c, t = b.bindSelf(e.Cond), b.bindSelf(e.Then) })
+		f = b.bindSelf(e.Else)
+	} else {
+		c, t, f = b.bindSelf(e.Cond), b.bindSelf(e.Then), b.bindSelf(e.Else)
+	}
 	if c == nil || t == nil || f == nil {
 		return bad(e)
 	}

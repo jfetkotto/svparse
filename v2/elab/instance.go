@@ -492,7 +492,10 @@ func forwardedFor(n *Node, child string) []defparam {
 
 // instantiate elaborates the instances of one instantiation statement.
 func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiation) {
-	def, ok := e.lookup(inst.ModuleType)
+	def, ok := e.model.NestedDefinition(sc, inst.ModuleType)
+	if !ok {
+		def, ok = e.lookup(inst.ModuleType)
+	}
 	if !ok && e.comp.IsChecker(inst.ModuleType) {
 		return
 	}

@@ -138,6 +138,9 @@ type Scope struct {
 	explicit  map[string]string // name -> package, from "import pkg::name"
 	exports   []exportItem
 	anon      int // unnamed generate blocks seen so far, for genblkN names
+	// nestedDef is the Definition of a module, interface or program declared
+	// inside another design element, which this scope opens.
+	nestedDef *Definition
 	// formals is a subroutine's argument list with LRM 13.3 inheritance
 	// applied (see inheritedArgs).
 	formals []ast.Arg
@@ -277,8 +280,23 @@ func (m *Model) UnitScope(path string) (*Scope, bool) {
 // DefinitionScope returns the scope a module, interface, program or package
 // opens.
 func (m *Model) DefinitionScope(d *Definition) (*Scope, bool) {
+	if d.nested != nil {
+		return d.nested, true
+	}
 	s, ok := m.defs[d]
 	return s, ok
+}
+
+// NestedDefinition finds the module, interface or program name that scope from
+// can see declared inside an enclosing design element. A nested definition is
+// visible only within the element that declares it (LRM 23.4), and hides a
+// top-level one of the same name there.
+func (m *Model) NestedDefinition(from *Scope, name string) (*Definition, bool) {
+	sym := from.Lookup(name).Symbol
+	if sym == nil || sym.Child == nil || sym.Child.nestedDef == nil {
+		return nil, false
+	}
+	return sym.Child.nestedDef, true
 }
 
 // ScopeOf returns the scope opened by a declaration or statement node: a
@@ -699,6 +717,14 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 			kind, skind = SymProgram, ScopeProgram
 		}
 		child := m.newScope(skind, n.Name, s, n)
+		dk := DefModule
+		switch n.ContainerKind {
+		case ast.KindInterface:
+			dk = DefInterface
+		case ast.KindProgram:
+			dk = DefProgram
+		}
+		child.nestedDef = &Definition{Kind: dk, Name: n.Name, Decl: n, File: m.cur, nested: child}
 		m.fillContainer(child, n)
 		m.declare(s, kind, n.Name, n, child)
 	case *ast.Class:
@@ -1023,6 +1049,37 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 		v.m.declarePattern(child, v.scope, n.Cond, n.Pattern)
 		inner := &stmtScanner{m: v.m, scope: child}
 		ast.Walk(inner, n.Then)
+		ast.Walk(v, n.Else)
+		return nil
+	case *ast.Conditional:
+		// "x matches p ? a : b" (LRM 12.6.3, A.6.6 cond_predicate): the
+		// pattern's variables are seen by the guards after it and by a.
+		var matches []*ast.Binary
+		for c := n.Cond; c != nil; {
+			b, ok := c.(*ast.Binary)
+			if !ok {
+				break
+			}
+			if b.Op == "matches" {
+				matches = append(matches, b)
+				break
+			}
+			if b.Op != "&&&" {
+				break
+			}
+			if y, ok := b.Y.(*ast.Binary); ok && y.Op == "matches" {
+				matches = append(matches, y)
+			}
+			c = b.X
+		}
+		if len(matches) == 0 {
+			return v
+		}
+		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		for i := len(matches) - 1; i >= 0; i-- {
+			v.m.declarePattern(child, v.scope, matches[i].X, matches[i].Y)
+		}
+		ast.Walk(&stmtScanner{m: v.m, scope: child}, n.Then)
 		ast.Walk(v, n.Else)
 		return nil
 	case *ast.Case:
