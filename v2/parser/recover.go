@@ -75,7 +75,8 @@ func isDeclBoundaryKeyword(text string) bool {
 
 // isTypeCastKeyword reports whether tok is a builtin type keyword
 // immediately followed by "'" -- a type/sign cast ("int'(x)",
-// "signed'(y)", LRM 6.24.1), not a new declaration starting with that
+// "signed'(y)", LRM 6.24.1) or a pattern typed by an integer atom
+// ("int'{default: 1}", LRM A.8.4), not a new declaration starting with that
 // type keyword. Without this, a cast legitimately appearing inside an
 // expression that a decl-boundary-aware scan passes over without
 // interpreting (a parameter's default value, or the extent of a procedural
@@ -83,7 +84,7 @@ func isDeclBoundaryKeyword(text string) bool {
 // mid-expression -- the same same-text-different-role ambiguity
 // isWaitOrDisableFork resolves for "fork" via one token of lookahead.
 func isTypeCastKeyword(tok, next preprocessor.Token) bool {
-	return tok.Kind == token.KindKeyword && dataTypeKeywords[tok.Text] && next.Kind == token.KindTick
+	return tok.Kind == token.KindKeyword && dataTypeKeywords[tok.Text] && (next.Kind == token.KindTick || next.Kind == token.KindTickLBrace)
 }
 
 // recover skips tokens -- tracking ( { [ depth so a ';' nested inside

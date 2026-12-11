@@ -79,3 +79,7 @@
   (localparam a <int> = 8 'hff)
   (localparam b <int> = 8'h ff)
   (localparam c <int> = 4 'sd 9))
+//= an assignment pattern typed by an integer atom
+(package p
+  (parameter A <int> = (pattern <int>' (item default 1)))
+  (localparam B <byte> = (pattern <byte>' (item default 0))))

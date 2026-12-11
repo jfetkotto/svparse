@@ -300,3 +300,11 @@ func TestBadSpacedLiteralIsReported(t *testing.T) {
 		"module m; localparam int a = 8 'q 1; endmodule",
 	)
 }
+
+// A pattern typed by a keyword type must be finished (LRM A.8.4).
+func TestBadIntegerAtomPatternIsReported(t *testing.T) {
+	mustReport(t,
+		"package p; parameter int A = int'{default: ; endpackage",
+		"package p; parameter int A = int'{default: 1 endpackage",
+	)
+}
