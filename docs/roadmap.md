@@ -802,12 +802,20 @@ requiring identical `svparse elab` output and diagnostics.
         profile blamed that gathering for much of the zeroing in the operand
         rules, but `lint` was no faster over 15 runs (blackparrot 0.89 s to
         0.90 s, cva6 and taxi unchanged).
-      - Next: the four operand rules each walk every specialization's body
-        (about 10 to 60 ms each), and their binding is a minority of that.
-        One traversal could drive the four rules' walkers in step, each with
-        its own state (covered, seen, visited), so each makes the same
-        decisions as now. The first operand rule would keep the others'
-        findings for them to report.
+      - [x] `perf/lint-operand-walk`: the four operand rules are worked out
+        in one walk, by the first to run, with the union of their operators:
+        each expression is bound once at its outermost such operator and
+        every operator in it goes to the rules that check it, each keeping
+        its own reported sites and findings (`registerOperandRule`). Rules
+        the configuration turns off are left out. Driving four walkers in
+        step through one traversal was tried first and gained nothing: each
+        still bound its own outermost expressions. The operand rules on
+        blackparrot went 167 ms to 98 ms; `lint` 0.87 s to 0.79 s
+        (cva6 0.29 s to 0.27 s, uvm 0.30 s to 0.28 s, taxi 0.83 s to
+        0.79 s, rsd 0.13 s to 0.12 s). Output identical on 13 designs, and
+        on 24,000 random expressions mixing widths, signs, constants and
+        conditionals (binding inside a larger expression could in principle
+        change an operand's effective width; it did not).
 
 ## Diagnostics against slang
 

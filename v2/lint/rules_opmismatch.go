@@ -8,22 +8,16 @@ import (
 )
 
 func init() {
-	Register(Rule{
+	registerOperandRule(Rule{
 		Name:     "arith-op-mismatch",
 		Doc:      "an arithmetic operator on operands of different types, so the narrower one is silently extended (LRM 11.6.1)",
 		Severity: diag.Hint,
-		Check: func(c *Context) {
-			eachOperands(c, arithOps, opMismatch("arithmetic"))
-		},
-	})
-	Register(Rule{
+	}, arithOps, opMismatch("arithmetic"))
+	registerOperandRule(Rule{
 		Name:     "bitwise-op-mismatch",
 		Doc:      "a bitwise operator on operands of different types, so the narrower one is silently extended (LRM 11.6.1)",
 		Severity: diag.Hint,
-		Check: func(c *Context) {
-			eachOperands(c, bitwiseOps, opMismatch("bitwise"))
-		},
-	})
+	}, bitwiseOps, opMismatch("bitwise"))
 }
 
 var (
@@ -51,7 +45,7 @@ func opMismatch(kind string) operandCheck {
 		if genvarName(x) || genvarName(y) || signMixed(x, y, xt, yt) || !w.mismatch(x, y, xt, yt, true) {
 			return false
 		}
-		w.c.Report(at, "%s operator %s on operands of different types, %s and %s", kind, op, xt, yt)
+		w.report(at, "%s operator %s on operands of different types, %s and %s", kind, op, xt, yt)
 		return true
 	}
 }
