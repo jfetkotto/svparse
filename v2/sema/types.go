@@ -340,6 +340,7 @@ type Struct struct {
 	Signed  bool
 	Members []Member
 	decl    ast.Node // the declaration, for sameDeclaration
+	fp      fingerprintMemo
 }
 
 func (t *Struct) isType() {}
@@ -355,6 +356,7 @@ type Union struct {
 	Tagged  bool
 	Members []Member
 	decl    ast.Node
+	fp      fingerprintMemo
 }
 
 func (t *Union) isType() {}
@@ -400,6 +402,7 @@ type Enum struct {
 	Base    Type
 	Members []EnumMember
 	decl    ast.Node
+	fp      fingerprintMemo
 }
 
 func (t *Enum) isType() {}
