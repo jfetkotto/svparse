@@ -756,9 +756,16 @@ requiring identical `svparse elab` output and diagnostics.
         which the shared cache had merged. cva6 elaboration 88 ms to 62 ms;
         output identical on 13 designs. `CheckNames` (80 ms) is now the
         longest stage, so the wall time is unchanged until it is shorter.
-      - Next: `CheckNames` on a pool of files. A file's checker needs the
-        compilation-unit declarations of the files before it seeded into
-        `declared` (`checkOrder`), including those from headers they include.
+      - Tried and dropped: `CheckNames` on a pool of files, one checker each,
+        seeded with the unit-level variables of the files before it (the only
+        state `checkOrder` carries across files). Output was identical on 13
+        designs over 10 runs, but cva6 went 0.11 s to 0.10 s while uvm went
+        0.17 s to 0.18 s, even with two workers: on this machine's two
+        performance cores, more goroutines filling the model's cache (one
+        build lock) slow the elaboration that is uvm's critical path.
+      - What is left is the total work (0.37 s on one thread against slang's
+        0.06 s), not how it is spread: `CheckNames` 80 ms, `CheckStatements`
+        50 ms and elaboration 62 ms each bind much of the same code.
 
 ## Diagnostics against slang
 
