@@ -2,8 +2,8 @@ package parser
 
 import (
 	"fmt"
-
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
@@ -235,23 +235,27 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 		t.ParamOverrides = overrides // keep what was parsed; the error is recorded
 		return true
 	}
-	qualifier := t.Name
+	// segs are the classes before the name, each with its overrides.
+	var segs []string
 	if t.PackageQualifier != "" {
-		qualifier = t.PackageQualifier + "::" + t.Name
+		segs = strings.Split(t.PackageQualifier, "::")
 	}
-	t.PackageQualifier = qualifier
+	segs = append(segs, t.Name)
+	scope := make([][]ast.ParamOverride, len(segs))
+	t.QualifierSegment = len(segs) - 1
 	t.QualifierOverrides = overrides
 	t.Name = nameTok.Text
 	t.Position = p.namePosition(nameTok)
 	// Types nest, and each class in the chain may be parameterized:
-	// "C #(T)::D #(U)::t" (IEEE 1800-2023 A.2.2.1 class_type). Only the
-	// overrides of the first class are kept as QualifierOverrides, and of the
-	// last one as ParamOverrides; those between are not modelled.
+	// "C #(T)::D #(U)::t" (IEEE 1800-2023 A.2.2.1 class_type). The overrides
+	// of the first class are QualifierOverrides, those of the others are
+	// ScopeOverrides, and those of the last one ParamOverrides.
+	var own []ast.ParamOverride // the overrides of the class t.Name now is
 	for {
 		if p.peek().Kind == token.KindHash && p.peekAt(1).Kind == token.KindLParen {
-			ov := p.parseParamOverrideList()
+			own = p.parseParamOverrideList()
 			if p.peek().Kind != token.KindColonColon || p.peekAt(1).Kind != token.KindIdent {
-				t.ParamOverrides = ov
+				t.ParamOverrides = own
 				break
 			}
 		}
@@ -259,8 +263,16 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 			break
 		}
 		p.advance()
-		t.PackageQualifier += "::" + t.Name
+		segs = append(segs, t.Name)
+		scope = append(scope, own)
+		own = nil
 		t.Name = p.advance().Text
+	}
+	t.PackageQualifier = strings.Join(segs, "::")
+	for i, o := range scope {
+		if len(o) > 0 && i != t.QualifierSegment {
+			t.ScopeOverrides = scope
+		}
 	}
 	return true
 }

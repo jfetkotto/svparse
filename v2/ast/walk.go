@@ -169,6 +169,9 @@ func Walk(v Visitor, n Node) {
 			Walk(v, n.TypeRef)
 		}
 		walkValues(v, n.QualifierOverrides)
+		for _, so := range n.ScopeOverrides {
+			walkValues(v, so)
+		}
 		walkValues(v, n.ParamOverrides)
 		walkDims(v, n.InterfaceSelect)
 		walkDims(v, n.PackedDims)
@@ -665,7 +668,7 @@ func (t *Type) isZero() bool {
 	return t.Position == (Position{}) && !t.Signed && !t.Unsigned &&
 		t.PackageQualifier == "" && t.Modport == "" && t.Name == "" &&
 		len(t.PackedDims) == 0 && len(t.ParamOverrides) == 0 &&
-		len(t.QualifierOverrides) == 0 && t.Inline == nil && t.TypeRef == nil && !t.Virtual && t.InterfacePort == ""
+		len(t.QualifierOverrides) == 0 && len(t.ScopeOverrides) == 0 && t.Inline == nil && t.TypeRef == nil && !t.Virtual && t.InterfacePort == ""
 }
 
 type inspector func(Node) bool

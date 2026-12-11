@@ -1504,6 +1504,12 @@ From elaborating whole repos (`lint` over every file, `~/proj/sigilsbench/more`)
 - [x] `bugfix/hierarchical-assign-lvalue`: `assign u.a.b = 1;` into an
       instance of an unknown module said "instance u cannot be assigned to"
       (opentitan's `ASSERT_*` macros); only the missing module is reported.
+- [x] `feature/class-scope-overrides`: a type named through parameterized
+      classes, `A #(4)::B #(byte)::t` (LRM 8.25), takes each class's overrides.
+      The AST keeps every class's list (`Type.ScopeOverrides`, `QualifierSegment`)
+      and sema resolves the typedef under an `Env` built from the chain, with
+      un-overridden type parameters at their defaults. Before, the overrides
+      were parsed and then ignored, even for one class.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

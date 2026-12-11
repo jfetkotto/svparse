@@ -482,7 +482,7 @@ func typeString(t Type) string {
 		name = exprText(t.TypeRef)
 	}
 	if t.PackageQualifier != "" {
-		name = t.PackageQualifier + overridesText(t.QualifierOverrides) + "::" + name
+		name = qualifierText(t) + "::" + name
 	}
 	if t.InterfacePort != "" {
 		name = t.InterfacePort + dims(t.InterfaceSelect) + "." + name
@@ -667,4 +667,24 @@ func errorLimit(e Expr) string {
 		return ""
 	}
 	return " error-limit=" + exprText(e)
+}
+
+// qualifierText is the scope of a type with each class's overrides after its
+// name: "a #(1)::b #(2)".
+func qualifierText(t Type) string {
+	segs := strings.Split(t.PackageQualifier, "::")
+	var sb strings.Builder
+	for i, seg := range segs {
+		if i > 0 {
+			sb.WriteString("::")
+		}
+		sb.WriteString(seg)
+		switch {
+		case i == t.QualifierSegment:
+			sb.WriteString(overridesText(t.QualifierOverrides))
+		case i < len(t.ScopeOverrides):
+			sb.WriteString(overridesText(t.ScopeOverrides[i]))
+		}
+	}
+	return sb.String()
 }
