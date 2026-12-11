@@ -684,6 +684,18 @@ requiring identical `svparse elab` output and diagnostics.
         0.71 s to 0.62 s, cva6 0.32 s to 0.23 s, uvm 0.23 s to 0.18 s. The
         checks now finish inside elaboration, so splitting them by file would
         not shorten the run; elaboration is what is left.
+      - [x] `perf/parallel-elaboration`: the assignment check, the largest
+        pass after the tree is built (blackparrot 114 ms, cva6 100 ms of
+        elaboration), checks the distinct specializations on a pool of
+        goroutines. Each has copies of every environment it reaches
+        (`elab/isolate.go`): checkers on the same interface instance raced on
+        its `Env` without them. Nodes of a key are taken in rounds, so the
+        ones checked and the merged findings and class specializations are
+        those of checking in turn (`TestParallelAssignmentCheckMatchesSerial`,
+        which races without the copies). `check`: cva6 0.23 s to 0.18 s,
+        blackparrot 0.54 s to 0.51 s; output identical on 13 designs.
+        Left: building the instance tree itself (blackparrot 286 ms), whose
+        templates, limits and diagnostics capture are shared.
 
 ## Diagnostics against slang
 

@@ -1,8 +1,11 @@
 package elab
 
 import (
+	"fmt"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -22,8 +25,35 @@ import (
 // "new", a concatenation into an unpacked array, a streaming concatenation),
 // are left alone.
 func (e *elaborator) checkAssignments(d *Design) {
-	analysed := map[string]bool{}
 	sp := &specs{seen: map[string]bool{}}
+	e.checkNodes(d, sp)
+	e.checkOutsideDesign(sp)
+	e.checkSpecializations(sp)
+}
+
+// nodeCheck is what checking one node found, kept until every node is checked
+// and then taken in the order the walk met the nodes.
+type nodeCheck struct {
+	n        *Node
+	key      string
+	replayed bool // its findings came from the last elaboration
+	diags    []diag.Diagnostic
+	specs    specs
+	upward   bool // it read a hierarchical name, so others of its key are checked too
+}
+
+// checkNodes checks the body of each node with a distinct specialization key,
+// once, on a pool of goroutines: each binds with an Instance of its own on the
+// shared model (sema/concurrent.go) and keeps what it finds to itself. Which
+// nodes are checked is what checking them in turn decides: the first of a key,
+// and the next one while those before it read a hierarchical name (their
+// findings may depend on where they are). So the nodes of each key are taken
+// in rounds, and what was found is merged in walk order, the same as checking
+// them one after another.
+func (e *elaborator) checkNodes(d *Design, sp *specs) {
+	var all, seq []*nodeCheck // the unkeyed ones; every one, in walk order
+	byKey := map[string][]*nodeCheck{}
+	var keys []string
 	d.Walk(func(n *Node) bool {
 		if e.cancelled() {
 			return false
@@ -31,35 +61,114 @@ func (e *elaborator) checkAssignments(d *Design) {
 		if n.Scope == nil || n.Env == nil {
 			return true
 		}
-		key := n.SpecializationKey()
-		if key != "" && analysed[key] {
+		nc := &nodeCheck{n: n, key: n.SpecializationKey()}
+		nc.specs.seen = map[string]bool{}
+		seq = append(seq, nc)
+		if nc.key == "" {
+			all = append(all, nc)
 			return true
 		}
-		if e.replay(passAssignments, key) {
-			analysed[key] = true
-			// Its findings are kept, but the classes it names are found
-			// again: their checks are not.
-			c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(n)), specs: sp}
-			for _, decl := range nodeBody(n) {
-				c.noteTypes(n.Scope, decl)
-			}
-			return true
+		if _, ok := byKey[nc.key]; !ok {
+			keys = append(keys, nc.key)
 		}
-		e.capture()
-		c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(n)), specs: sp, node: n}
-		for _, decl := range nodeBody(n) {
-			c.walk(n.Scope, decl)
-		}
-		// One that names something elsewhere in the design is its own case.
-		if key != "" && !c.inst.UsedHierarchy() {
-			analysed[key] = true
-			e.store(passAssignments, key, n)
-		}
-		e.capturing = false
+		byKey[nc.key] = append(byKey[nc.key], nc)
 		return true
 	})
-	e.checkOutsideDesign(sp)
-	e.checkSpecializations(sp)
+	// A key whose findings are kept from the last elaboration is replayed for
+	// its first node; the classes the node names are noted again.
+	run := map[*nodeCheck]bool{}
+	for _, nc := range all {
+		run[nc] = true
+	}
+	// take is the node of a key to check next: none if the findings of the
+	// key are replayed for it instead.
+	take := func(nc *nodeCheck) bool {
+		run[nc] = true
+		if !e.replay(passAssignments, nc.key) {
+			return true
+		}
+		nc.replayed = true
+		c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(nc.n)), specs: &nc.specs}
+		for _, decl := range nodeBody(nc.n) {
+			c.noteTypes(nc.n.Scope, decl)
+		}
+		return false
+	}
+	var round []*nodeCheck
+	next := map[string]int{}
+	for _, k := range keys {
+		next[k] = 1
+		if first := byKey[k][0]; take(first) {
+			round = append(round, first)
+		}
+	}
+	round = append(round, all...)
+	for len(round) > 0 && !e.cancelled() {
+		e.checkInParallel(round)
+		var more []*nodeCheck
+		for _, nc := range round {
+			if nc.key == "" || !nc.upward {
+				continue
+			}
+			if i := next[nc.key]; i < len(byKey[nc.key]) {
+				next[nc.key] = i + 1
+				if nn := byKey[nc.key][i]; take(nn) {
+					more = append(more, nn)
+				}
+			}
+		}
+		round = more
+	}
+	for _, nc := range seq {
+		if !run[nc] {
+			continue
+		}
+		sp.merge(&nc.specs)
+		if nc.replayed {
+			continue
+		}
+		for _, dg := range nc.diags {
+			e.emit(dg)
+		}
+		if nc.key != "" && !nc.upward {
+			e.storeFindings(passAssignments, nc.key, nc.n, nc.diags)
+		}
+	}
+}
+
+// checkWorkers, if positive, is how many goroutines check nodes; tests set it
+// to 1 to compare with checking them in turn.
+var checkWorkers = 0
+
+// checkInParallel checks each node of round on a pool of goroutines.
+func (e *elaborator) checkInParallel(round []*nodeCheck) {
+	work := make(chan *nodeCheck)
+	var wg sync.WaitGroup
+	workers := runtime.GOMAXPROCS(0)
+	if checkWorkers > 0 {
+		workers = checkWorkers
+	}
+	for w := min(workers, len(round)); w > 0; w-- {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for nc := range work {
+				// Copies of the environments it reaches: other workers
+				// read the same interface and instance nodes.
+				iso := newIsolation(e)
+				c := &assignChecker{e: e, inst: e.model.NewInstance(iso.nodeEnv(nc.n)), specs: &nc.specs, node: nc.n, out: &nc.diags}
+				for _, decl := range nodeBody(nc.n) {
+					c.walk(nc.n.Scope, decl)
+				}
+				nc.upward = c.inst.UsedHierarchy()
+			}
+		}()
+	}
+	for _, nc := range round {
+		work <- nc
+	}
+	close(work)
+	wg.Wait()
 }
 
 // nodeEnv is a scratch environment for checking n, so the types worked out for
@@ -125,6 +234,22 @@ type assignChecker struct {
 	// node is the instance or block checked, if any: its instances give
 	// the parameter values virtualInterfaceParams compares.
 	node *Node
+	// out, if set, collects what is reported, for a checker on a worker
+	// goroutine (see checkNodes); otherwise it goes to the elaborator.
+	out *[]diag.Diagnostic
+}
+
+// report records a finding of the check.
+func (c *assignChecker) report(d diag.Diagnostic) {
+	if c.out != nil {
+		*c.out = append(*c.out, d)
+		return
+	}
+	c.e.emit(d)
+}
+
+func (c *assignChecker) errorf(code string, at ast.Position, format string, args ...any) {
+	c.report(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
 }
 
 // walk checks the assignments under root, which is in scope s. Names are
@@ -248,7 +373,7 @@ func (c *assignChecker) comparison(s *sema.Scope, e *ast.Binary) {
 	be, _ := c.inst.Bind(s, e)
 	if sema.BadComparison(be) {
 		b := be.(*sema.BBinary)
-		c.e.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", b.X.Type(), b.Y.Type())
+		c.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", b.X.Type(), b.Y.Type())
 	}
 }
 
@@ -275,11 +400,11 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return m.Name == tg.Member })
 			switch {
 			case i < 0:
-				c.e.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
+				c.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
 			case u.Members[i].Type == sema.Void && tg.X != nil:
-				c.e.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s is void and takes no value", tg.Member, u)
+				c.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s is void and takes no value", tg.Member, u)
 			case u.Members[i].Type != sema.Void && tg.X == nil:
-				c.e.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s needs a value", tg.Member, u)
+				c.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s needs a value", tg.Member, u)
 			}
 		}
 	}
@@ -305,9 +430,9 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		if c.inst.OpenBase(r.Type()) {
 			return // it may derive from the target by way of what is missing
 		}
-		c.e.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
+		c.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
 	case sema.CastRequired:
-		c.e.errorf(diag.CodeCastRequired, rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
+		c.errorf(diag.CodeCastRequired, rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
 	default:
 		c.virtualInterfaceParams(s, rhs, l.Type(), r.Type())
 	}
@@ -362,7 +487,7 @@ func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
 		return
 	}
 	if t := sema.Resolve(x.Type()); !hasMember(t, e.Member) {
-		c.e.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", t, e.Member)
+		c.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", t, e.Member)
 	}
 }
 
@@ -395,7 +520,7 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 	l, lok := bound(e.Left)
 	r, rok := bound(e.Right)
 	if lok && rok && l != r && of.Left != of.Right && (l > r) != (of.Left > of.Right) {
-		c.e.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
+		c.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
 	}
 }
 
@@ -453,7 +578,7 @@ var (
 func (c *assignChecker) operands(ds []diag.Diagnostic) {
 	for _, d := range ds {
 		if d.Code == diag.CodeIncompatibleTypes {
-			c.e.emit(d)
+			c.report(d)
 		}
 	}
 }
@@ -485,7 +610,7 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 		return false // a member of a variable
 	}
 	if c.inst.MissingName(path) {
-		c.e.errorf(diag.CodeUndeclared, e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
+		c.errorf(diag.CodeUndeclared, e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
 	}
 	return true
 }

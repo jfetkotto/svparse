@@ -24,12 +24,27 @@ type classSpec struct {
 	decl  *ast.Class
 	scope *sema.Scope
 	env   *sema.Env
+	key   string // what tells specializations apart (see noteClass)
 }
 
 // specs is the specializations found so far, each once.
 type specs struct {
 	seen map[string]bool
 	list []classSpec
+}
+
+// merge adds the specializations of o that sp has not seen, in o's order, up
+// to the bound: as if they had been noted into sp in that order.
+func (sp *specs) merge(o *specs) {
+	for _, cs := range o.list {
+		if len(sp.list) >= maxSpecializations {
+			return
+		}
+		if !sp.seen[cs.key] {
+			sp.seen[cs.key] = true
+			sp.list = append(sp.list, cs)
+		}
+	}
 }
 
 // noteTypes notes the specializations named by the types within root.
@@ -150,7 +165,7 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		return
 	}
 	c.specs.seen[key.String()] = true
-	c.specs.list = append(c.specs.list, classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types)})
+	c.specs.list = append(c.specs.list, classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types), key: key.String()})
 }
 
 // checkSpecializations checks the body of each specialization found, noting

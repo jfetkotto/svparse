@@ -109,10 +109,15 @@ func (e *elaborator) capture() { e.captured = e.captured[:0]; e.capturing = true
 // store keeps what was reported since capture as the findings for key.
 func (e *elaborator) store(p pass, key string, n *Node) {
 	e.capturing = false
+	e.storeFindings(p, key, n, e.captured)
+}
+
+// storeFindings keeps diags as the findings of pass p for key, found on n.
+func (e *elaborator) storeFindings(p pass, key string, n *Node, diags []diag.Diagnostic) {
 	if key == "" || e.stop {
 		return
 	}
-	ent := &passEntry{diags: append([]diag.Diagnostic(nil), e.captured...)}
+	ent := &passEntry{diags: append([]diag.Diagnostic(nil), diags...)}
 	seen := map[*sema.Definition]bool{}
 	var add func(n *Node)
 	add = func(n *Node) {
