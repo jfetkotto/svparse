@@ -567,7 +567,16 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			}
 			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
-		case SymTask, SymModule, SymInterface, SymProgram, SymClass, SymTypedef, SymInstance, SymBlock,
+		case SymInstance:
+			if _, bare := lhs.(*ast.Ident); !bare {
+				// "u.x.y = v": a name inside an instance, which is not
+				// looked at when the instance's module is not known
+				// (LRM 23.6); the missing module is what is reported.
+				continue
+			}
+			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
+			continue
+		case SymTask, SymModule, SymInterface, SymProgram, SymClass, SymTypedef, SymBlock,
 			SymGenerateBlock, SymModport, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
 			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
