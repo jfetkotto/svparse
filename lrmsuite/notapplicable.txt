@@ -1,0 +1,32 @@
+# Clauses (with everything under them) that no SystemVerilog source test can
+# cover. Each line: clause, TAB, reason.
+36.1	PLI/VPI is a C interface, not source text
+36.2	history of the PLI
+36.6	C application code
+36.7	C include files
+36.8	C application routines
+36.9	C registration
+36.10	C routines
+36.11	C routines
+36.12	C compatibility modes
+37	VPI object model (C API)
+38	VPI routine definitions (C API)
+39	assertion API (C API)
+40	coverage control API (C API)
+41	data read API (C API)
+F	formal semantics, mathematics rather than source constructs
+H	DPI C layer (C code)
+I	svdpi.h (C header)
+J	foreign language code inclusion (C build rules)
+K	vpi_user.h (C header)
+L	vpi_compatibility.h (C header)
+M	sv_vpi_user.h (C header)
+N	algorithm for the probabilistic distribution functions (C code)
+O	encryption flow (tool behaviour, not source)
+P	glossary
+Q	bibliography
+1	overview, no testable requirement
+2	normative references
+4.4.3	PLI regions (C API callbacks)
+4.10	PLI callback control points
+34.5	protect pragma keywords are tool-processed text, tested together in 34.4

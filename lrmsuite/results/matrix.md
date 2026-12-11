@@ -4,6 +4,8 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 
 | Chapter | Tests | svparse2 | svparse0 | slang | verilator | svlint |
 |---|---:|---:|---:|---:|---:|---:|
+| 3 Design and verification building blocks | 12 | 7 | 5 | 12 | 9 | 7 |
+| 4 Scheduling semantics | 3 | 3 | 3 | 3 | 3 | 3 |
 | 5 Lexical conventions | 72 | 72 | 27 | 71 | 65 | 63 |
 | 6 Data types | 171 | 148 | 47 | 171 | 142 | 90 |
 | 7 Aggregate data types | 92 | 65 | 42 | 90 | 79 | 48 |
@@ -33,4 +35,13 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 31 Timing checks | 8 | 5 | 3 | 8 | 4 | 5 |
 | 32 Backannotation using the standard delay format | 2 | 1 | 1 | 2 | 1 | 1 |
 | 33 Configuring the contents of a design | 9 | 7 | 7 | 8 | 5 | 4 |
-| **Total** | **1262** | **925** | **488** | **1246** | **1012** | **713** |
+| 34 Protected envelopes | 2 | 1 | 1 | 2 | 0 | 1 |
+| 35 Direct programming interface | 9 | 5 | 4 | 9 | 7 | 6 |
+| 36 Programming language interface (PLI/VPI) overview | 3 | 2 | 2 | 2 | 2 | 3 |
+| A Formal syntax | 26 | 24 | 17 | 26 | 13 | 24 |
+| B Keywords | 250 | 250 | 250 | 250 | 249 | 250 |
+| C Deprecation | 4 | 4 | 4 | 4 | 3 | 4 |
+| D Optional system tasks and system functions | 1 | 0 | 1 | 1 | 0 | 1 |
+| E Optional compiler directives | 3 | 2 | 2 | 2 | 2 | 2 |
+| G Std package | 3 | 1 | 2 | 3 | 2 | 2 |
+| **Total** | **1578** | **1224** | **779** | **1560** | **1302** | **1016** |

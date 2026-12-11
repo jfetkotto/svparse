@@ -741,6 +741,18 @@ tests/ch29/29.5-udp-two-edges-in-row.sv	ok	29.5-udp-two-edges-in-row.sv:5:14: er
 tests/ch29/29.8-udp-instance-too-few-ports.sv	ok	29.8-udp-instance-too-few-ports.sv:5:26: error: wrong number of port connections for 'p' instance (2 given, expected 3)
 tests/ch29/29.8-udp-instances.sv	ok	
 tests/ch29/29.8-udp-three-delays.sv	ok	29.8-udp-three-delays.sv:5:32: error: instances of user-defined primitives can have a maximum of two delay values
+tests/ch3/3.11-hierarchy.sv	ok	
+tests/ch3/3.12.1-compilation-unit-always.sv	ok	3.12.1-compilation-unit-always.sv:6:1: error: member not allowed at compilation unit scope
+tests/ch3/3.12.1-compilation-unit.sv	ok	
+tests/ch3/3.13-name-spaces.sv	ok	
+tests/ch3/3.13-same-name-in-one-space.sv	ok	3.13-same-name-in-one-space.sv:6:8: error: redefinition of 'a' with a different type: 'logic' vs 'int' [-Wredefinition-different-type]
+tests/ch3/3.14-time-units.sv	ok	
+tests/ch3/3.14-timeprecision-coarser-than-unit.sv	ok	3.14-timeprecision-coarser-than-unit.sv:4:39: error: time precision must be at least as precise as the time unit (i.e. it cannot be a longer unit of time)
+tests/ch3/3.14-timeunit-after-declaration.sv	ok	3.14-timeunit-after-declaration.sv:6:12: error: time scale declaration must come before all other items in scope
+tests/ch3/3.14-timeunit-bad-magnitude.sv	ok	3.14-timeunit-bad-magnitude.sv:4:20: error: time scale must have a value of 1, 10, or 100
+tests/ch3/3.14-timeunit-twice.sv	ok	3.14-timeunit-twice.sv:4:34: error: duplicate time scale declaration must match previous value
+tests/ch3/3.2-design-elements.sv	ok	
+tests/ch3/3.8-subroutines.sv	ok	
 tests/ch30/30.3-specify-blocks.sv	ok	30.3-specify-blocks.sv:6:6: warning: duplicate timing path [-Wdup-timing-path]
 tests/ch30/30.3-specify-without-endspecify.sv	ok	30.3-specify-without-endspecify.sv:7:1: error: unexpected 'endmodule' delimiter
 tests/ch30/30.4-ifnone-edge-path.sv	false-accept	
@@ -774,6 +786,23 @@ tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	warning: no top-level
 tests/ch33/33.4-config-use-without-target.sv	ok	33.4-config-use-without-target.sv:4:35: error: expected identifier
 tests/ch33/33.4-config-without-design.sv	ok	33.4-config-without-design.sv:4:10: error: expected 'design'
 tests/ch33/33.4-configurations.sv	ok	
+tests/ch34/34.4-protect-envelope.sv	ok	34.4-protect-envelope.sv:9:1: warning: protected envelopes cannot be decrypted and will be skipped entirely [-Wprotected-envelope]
+tests/ch34/34.4-protect-pragmas.sv	ok	
+tests/ch35/35.5-dpi-bad-return-type.sv	ok	35.5-dpi-bad-return-type.sv:4:42: error: expected ';'
+tests/ch35/35.5-dpi-duplicate-import.sv	ok	35.5-dpi-duplicate-import.sv:7:37: error: redefinition of 'f' [-Wredefinition]
+tests/ch35/35.5-dpi-import-bad-language.sv	ok	35.5-dpi-import-bad-language.sv:4:18: error: expected DPI spec string
+tests/ch35/35.5-dpi-imports.sv	ok	
+tests/ch35/35.5-dpi-pure-task.sv	ok	35.5-dpi-pure-task.sv:4:31: error: DPI tasks cannot be marked 'pure' [-Wdpi-pure-task]
+tests/ch35/35.5-dpi-pure-with-output.sv	ok	35.5-dpi-pure-with-output.sv:5:45: error: DPI imports marked 'pure' cannot return 'void'
+tests/ch35/35.7-dpi-export-twice.sv	ok	35.7-dpi-export-twice.sv:7:27: error: duplicate export of 'f'
+tests/ch35/35.7-dpi-exports.sv	ok	
+tests/ch35/35.9-disabling-dpi.sv	ok	
+tests/ch36/36.3-system-call-unterminated.sv	ok	36.3-system-call-unterminated.sv:4:19: error: unknown system name '$my_task' [-Wunknown-sys-name]
+tests/ch36/36.3-system-name-without-name.sv	ok	36.3-system-name-without-name.sv:4:19: error: unbounded literal '$' not allowed here
+tests/ch36/36.3-user-defined-system-tasks.sv	false-reject	36.3-user-defined-system-tasks.sv:8:5: error: unknown system name '$my_task' [-Wunknown-sys-name]
+tests/ch4/4.4-observed-and-reactive.sv	ok	
+tests/ch4/4.4-preponed-sampling.sv	ok	
+tests/ch4/4.9-scheduling-constructs.sv	ok	4.9-scheduling-constructs.sv:19:20: warning: output net port 'w' coerced to 'inout' [-Wport-coercion]
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:7:12: error: member 'b' is not covered by any assignment pattern key
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:6:12: error: assignment pattern for 'ab_t' requires 2 elements but 3 were provided
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:6:12: error: member 'b' is not covered by any assignment pattern key
@@ -1260,3 +1289,290 @@ tests/ch9/9.6.2-disable-variable.sv	ok	9.6.2-disable-variable.sv:6:19: error: di
 tests/ch9/9.7-process-class.sv	ok	
 tests/ch9/9.7-process-new.sv	ok	9.7-process-new.sv:7:15: error: cannot create instance of virtual class 'process'
 tests/ch9/9.7-process-unknown-method.sv	ok	9.7-process-unknown-method.sv:6:13: error: no member named 'pause' in 'process'
+tests/chA/A.1-source-text.sv	ok	
+tests/chA/A.1.2-module-keywords.sv	ok	
+tests/chA/A.1.5-config-source.sv	ok	
+tests/chA/A.1.6-interface-items.sv	ok	
+tests/chA/A.1.9-class-items.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/chA/A.10-bnf-clarifications.sv	ok	
+tests/chA/A.2.1-declarations.sv	ok	
+tests/chA/A.2.10-assertion-declarations.sv	ok	
+tests/chA/A.2.11-covergroup-declarations.sv	ok	
+tests/chA/A.2.12-let-declarations.sv	ok	
+tests/chA/A.2.2-data-types.sv	ok	
+tests/chA/A.2.3-declaration-lists.sv	ok	
+tests/chA/A.2.6-subroutine-declarations.sv	ok	A.2.6-subroutine-declarations.sv:23:72: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplicit-static
+tests/chA/A.2.9-interface-declarations.sv	ok	warning: no top-level modules found in design [-Wmissing-top]
+tests/chA/A.3-primitive-instances.sv	ok	
+tests/chA/A.4-instantiations.sv	ok	
+tests/chA/A.5-udp-declarations.sv	ok	
+tests/chA/A.6.1-statements-continuous.sv	ok	
+tests/chA/A.6.11-clocking-and-randsequence.sv	ok	
+tests/chA/A.6.4-statements.sv	ok	A.6.4-statements.sv:23:33: warning: for loop has empty body (put the semicolon on a separate line to silence this warning) [-Wempty-body]
+tests/chA/A.6.7.1-patterns.sv	ok	A.6.7.1-patterns.sv:7:29: warning: if statement has empty body (put the semicolon on a separate line to silence this warning) [-Wempty-body]
+tests/chA/A.7-specify-section.sv	ok	A.7-specify-section.sv:8:6: warning: duplicate timing path [-Wdup-timing-path]
+tests/chA/A.8-expressions.sv	ok	
+tests/chA/A.9-general.sv	ok	
+tests/chA/A.9.3-escaped-identifier-keyword.sv	ok	
+tests/chA/A.9.3-identifiers-bad.sv	ok	A.9.3-identifiers-bad.sv:5:9: error: expected a declaration name
+tests/chB/B-keyword-accept_on-as-identifier.sv	ok	B-keyword-accept_on-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-alias-as-identifier.sv	ok	B-keyword-alias-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-always-as-identifier.sv	ok	B-keyword-always-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-always_comb-as-identifier.sv	ok	B-keyword-always_comb-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-always_ff-as-identifier.sv	ok	B-keyword-always_ff-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-always_latch-as-identifier.sv	ok	B-keyword-always_latch-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-and-as-identifier.sv	ok	B-keyword-and-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-assert-as-identifier.sv	ok	B-keyword-assert-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-assign-as-identifier.sv	ok	B-keyword-assign-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-assume-as-identifier.sv	ok	B-keyword-assume-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-automatic-as-identifier.sv	ok	B-keyword-automatic-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-before-as-identifier.sv	ok	B-keyword-before-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-begin-as-identifier.sv	ok	B-keyword-begin-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-bind-as-identifier.sv	ok	B-keyword-bind-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-bins-as-identifier.sv	ok	B-keyword-bins-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-binsof-as-identifier.sv	ok	B-keyword-binsof-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-bit-as-identifier.sv	ok	B-keyword-bit-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-break-as-identifier.sv	ok	B-keyword-break-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-buf-as-identifier.sv	ok	B-keyword-buf-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-bufif0-as-identifier.sv	ok	B-keyword-bufif0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-bufif1-as-identifier.sv	ok	B-keyword-bufif1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-byte-as-identifier.sv	ok	B-keyword-byte-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-case-as-identifier.sv	ok	B-keyword-case-as-identifier.sv:6:7: error: case generate has no items
+tests/chB/B-keyword-casex-as-identifier.sv	ok	B-keyword-casex-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-casez-as-identifier.sv	ok	B-keyword-casez-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-cell-as-identifier.sv	ok	B-keyword-cell-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-chandle-as-identifier.sv	ok	B-keyword-chandle-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-checker-as-identifier.sv	ok	B-keyword-checker-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-class-as-identifier.sv	ok	B-keyword-class-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-clocking-as-identifier.sv	ok	B-keyword-clocking-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-cmos-as-identifier.sv	ok	B-keyword-cmos-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-config-as-identifier.sv	ok	B-keyword-config-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-const-as-identifier.sv	ok	B-keyword-const-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-constraint-as-identifier.sv	ok	B-keyword-constraint-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-context-as-identifier.sv	ok	B-keyword-context-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-continue-as-identifier.sv	ok	B-keyword-continue-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-cover-as-identifier.sv	ok	B-keyword-cover-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-covergroup-as-identifier.sv	ok	B-keyword-covergroup-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-coverpoint-as-identifier.sv	ok	B-keyword-coverpoint-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-cross-as-identifier.sv	ok	B-keyword-cross-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-deassign-as-identifier.sv	ok	B-keyword-deassign-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-default-as-identifier.sv	ok	B-keyword-default-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-defparam-as-identifier.sv	ok	B-keyword-defparam-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-design-as-identifier.sv	ok	B-keyword-design-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-disable-as-identifier.sv	ok	B-keyword-disable-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-dist-as-identifier.sv	ok	B-keyword-dist-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-do-as-identifier.sv	ok	B-keyword-do-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-edge-as-identifier.sv	ok	B-keyword-edge-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-else-as-identifier.sv	ok	B-keyword-else-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-end-as-identifier.sv	ok	B-keyword-end-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endcase-as-identifier.sv	ok	B-keyword-endcase-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endchecker-as-identifier.sv	ok	B-keyword-endchecker-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endclass-as-identifier.sv	ok	B-keyword-endclass-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endclocking-as-identifier.sv	ok	B-keyword-endclocking-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endconfig-as-identifier.sv	ok	B-keyword-endconfig-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endfunction-as-identifier.sv	ok	B-keyword-endfunction-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endgenerate-as-identifier.sv	ok	B-keyword-endgenerate-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endgroup-as-identifier.sv	ok	B-keyword-endgroup-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endinterface-as-identifier.sv	ok	B-keyword-endinterface-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endmodule-as-identifier.sv	ok	B-keyword-endmodule-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endpackage-as-identifier.sv	ok	B-keyword-endpackage-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endprimitive-as-identifier.sv	ok	B-keyword-endprimitive-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endprogram-as-identifier.sv	ok	B-keyword-endprogram-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endproperty-as-identifier.sv	ok	B-keyword-endproperty-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endsequence-as-identifier.sv	ok	B-keyword-endsequence-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endspecify-as-identifier.sv	ok	B-keyword-endspecify-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endtable-as-identifier.sv	ok	B-keyword-endtable-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-endtask-as-identifier.sv	ok	B-keyword-endtask-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-enum-as-identifier.sv	ok	B-keyword-enum-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-event-as-identifier.sv	ok	B-keyword-event-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-eventually-as-identifier.sv	ok	B-keyword-eventually-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-expect-as-identifier.sv	ok	B-keyword-expect-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-export-as-identifier.sv	ok	B-keyword-export-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-extends-as-identifier.sv	ok	B-keyword-extends-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-extern-as-identifier.sv	ok	B-keyword-extern-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-final-as-identifier.sv	ok	B-keyword-final-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-first_match-as-identifier.sv	ok	B-keyword-first_match-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-for-as-identifier.sv	ok	B-keyword-for-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-force-as-identifier.sv	ok	B-keyword-force-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-foreach-as-identifier.sv	ok	B-keyword-foreach-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-forever-as-identifier.sv	ok	B-keyword-forever-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-fork-as-identifier.sv	ok	B-keyword-fork-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-forkjoin-as-identifier.sv	ok	B-keyword-forkjoin-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-function-as-identifier.sv	ok	B-keyword-function-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-generate-as-identifier.sv	ok	B-keyword-generate-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-genvar-as-identifier.sv	ok	B-keyword-genvar-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-global-as-identifier.sv	ok	B-keyword-global-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-highz0-as-identifier.sv	ok	B-keyword-highz0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-highz1-as-identifier.sv	ok	B-keyword-highz1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-if-as-identifier.sv	ok	B-keyword-if-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-iff-as-identifier.sv	ok	B-keyword-iff-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-ifnone-as-identifier.sv	ok	B-keyword-ifnone-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-ignore_bins-as-identifier.sv	ok	B-keyword-ignore_bins-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-illegal_bins-as-identifier.sv	ok	B-keyword-illegal_bins-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-implements-as-identifier.sv	ok	B-keyword-implements-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-implies-as-identifier.sv	ok	B-keyword-implies-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-import-as-identifier.sv	ok	B-keyword-import-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-incdir-as-identifier.sv	ok	B-keyword-incdir-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-include-as-identifier.sv	ok	B-keyword-include-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-initial-as-identifier.sv	ok	B-keyword-initial-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-inout-as-identifier.sv	ok	B-keyword-inout-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-input-as-identifier.sv	ok	B-keyword-input-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-inside-as-identifier.sv	ok	B-keyword-inside-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-instance-as-identifier.sv	ok	B-keyword-instance-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-int-as-identifier.sv	ok	B-keyword-int-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-integer-as-identifier.sv	ok	B-keyword-integer-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-interconnect-as-identifier.sv	ok	B-keyword-interconnect-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-interface-as-identifier.sv	ok	B-keyword-interface-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-intersect-as-identifier.sv	ok	B-keyword-intersect-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-join-as-identifier.sv	ok	B-keyword-join-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-join_any-as-identifier.sv	ok	B-keyword-join_any-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-join_none-as-identifier.sv	ok	B-keyword-join_none-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-large-as-identifier.sv	ok	B-keyword-large-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-let-as-identifier.sv	ok	B-keyword-let-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-liblist-as-identifier.sv	ok	B-keyword-liblist-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-library-as-identifier.sv	ok	B-keyword-library-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-local-as-identifier.sv	ok	B-keyword-local-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-localparam-as-identifier.sv	ok	B-keyword-localparam-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-logic-as-identifier.sv	ok	B-keyword-logic-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-longint-as-identifier.sv	ok	B-keyword-longint-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-macromodule-as-identifier.sv	ok	B-keyword-macromodule-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-matches-as-identifier.sv	ok	B-keyword-matches-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-medium-as-identifier.sv	ok	B-keyword-medium-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-modport-as-identifier.sv	ok	B-keyword-modport-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-module-as-identifier.sv	ok	B-keyword-module-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-nand-as-identifier.sv	ok	B-keyword-nand-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-negedge-as-identifier.sv	ok	B-keyword-negedge-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-nettype-as-identifier.sv	ok	B-keyword-nettype-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-new-as-identifier.sv	ok	B-keyword-new-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-nexttime-as-identifier.sv	ok	B-keyword-nexttime-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-nmos-as-identifier.sv	ok	B-keyword-nmos-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-nor-as-identifier.sv	ok	B-keyword-nor-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-noshowcancelled-as-identifier.sv	ok	B-keyword-noshowcancelled-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-not-as-identifier.sv	ok	B-keyword-not-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-notif0-as-identifier.sv	ok	B-keyword-notif0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-notif1-as-identifier.sv	ok	B-keyword-notif1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-null-as-identifier.sv	ok	B-keyword-null-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-or-as-identifier.sv	ok	B-keyword-or-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-output-as-identifier.sv	ok	B-keyword-output-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-package-as-identifier.sv	ok	B-keyword-package-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-packed-as-identifier.sv	ok	B-keyword-packed-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-parameter-as-identifier.sv	ok	B-keyword-parameter-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pmos-as-identifier.sv	ok	B-keyword-pmos-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-posedge-as-identifier.sv	ok	B-keyword-posedge-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-primitive-as-identifier.sv	ok	B-keyword-primitive-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-priority-as-identifier.sv	ok	B-keyword-priority-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-program-as-identifier.sv	ok	B-keyword-program-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-property-as-identifier.sv	ok	B-keyword-property-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-protected-as-identifier.sv	ok	B-keyword-protected-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pull0-as-identifier.sv	ok	B-keyword-pull0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pull1-as-identifier.sv	ok	B-keyword-pull1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pulldown-as-identifier.sv	ok	B-keyword-pulldown-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pullup-as-identifier.sv	ok	B-keyword-pullup-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pulsestyle_ondetect-as-identifier.sv	ok	B-keyword-pulsestyle_ondetect-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pulsestyle_onevent-as-identifier.sv	ok	B-keyword-pulsestyle_onevent-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-pure-as-identifier.sv	ok	B-keyword-pure-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rand-as-identifier.sv	ok	B-keyword-rand-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-randc-as-identifier.sv	ok	B-keyword-randc-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-randcase-as-identifier.sv	ok	B-keyword-randcase-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-randsequence-as-identifier.sv	ok	B-keyword-randsequence-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rcmos-as-identifier.sv	ok	B-keyword-rcmos-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-real-as-identifier.sv	ok	B-keyword-real-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-realtime-as-identifier.sv	ok	B-keyword-realtime-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-ref-as-identifier.sv	ok	B-keyword-ref-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-reg-as-identifier.sv	ok	B-keyword-reg-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-reject_on-as-identifier.sv	ok	B-keyword-reject_on-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-release-as-identifier.sv	ok	B-keyword-release-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-repeat-as-identifier.sv	ok	B-keyword-repeat-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-restrict-as-identifier.sv	ok	B-keyword-restrict-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-return-as-identifier.sv	ok	B-keyword-return-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rnmos-as-identifier.sv	ok	B-keyword-rnmos-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rpmos-as-identifier.sv	ok	B-keyword-rpmos-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rtran-as-identifier.sv	ok	B-keyword-rtran-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rtranif0-as-identifier.sv	ok	B-keyword-rtranif0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-rtranif1-as-identifier.sv	ok	B-keyword-rtranif1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-s_always-as-identifier.sv	ok	B-keyword-s_always-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-s_eventually-as-identifier.sv	ok	B-keyword-s_eventually-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-s_nexttime-as-identifier.sv	ok	B-keyword-s_nexttime-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-s_until-as-identifier.sv	ok	B-keyword-s_until-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-s_until_with-as-identifier.sv	ok	B-keyword-s_until_with-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-scalared-as-identifier.sv	ok	B-keyword-scalared-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-sequence-as-identifier.sv	ok	B-keyword-sequence-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-shortint-as-identifier.sv	ok	B-keyword-shortint-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-shortreal-as-identifier.sv	ok	B-keyword-shortreal-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-showcancelled-as-identifier.sv	ok	B-keyword-showcancelled-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-signed-as-identifier.sv	ok	B-keyword-signed-as-identifier.sv:6:13: error: expected a declaration name
+tests/chB/B-keyword-small-as-identifier.sv	ok	B-keyword-small-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-soft-as-identifier.sv	ok	B-keyword-soft-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-solve-as-identifier.sv	ok	B-keyword-solve-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-specify-as-identifier.sv	ok	B-keyword-specify-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-specparam-as-identifier.sv	ok	B-keyword-specparam-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-static-as-identifier.sv	ok	B-keyword-static-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-string-as-identifier.sv	ok	B-keyword-string-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-strong-as-identifier.sv	ok	B-keyword-strong-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-strong0-as-identifier.sv	ok	B-keyword-strong0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-strong1-as-identifier.sv	ok	B-keyword-strong1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-struct-as-identifier.sv	ok	B-keyword-struct-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-super-as-identifier.sv	ok	B-keyword-super-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-supply0-as-identifier.sv	ok	B-keyword-supply0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-supply1-as-identifier.sv	ok	B-keyword-supply1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-sync_accept_on-as-identifier.sv	ok	B-keyword-sync_accept_on-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-sync_reject_on-as-identifier.sv	ok	B-keyword-sync_reject_on-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-table-as-identifier.sv	ok	B-keyword-table-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tagged-as-identifier.sv	ok	B-keyword-tagged-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-task-as-identifier.sv	ok	B-keyword-task-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-this-as-identifier.sv	ok	B-keyword-this-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-throughout-as-identifier.sv	ok	B-keyword-throughout-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-time-as-identifier.sv	ok	B-keyword-time-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-timeprecision-as-identifier.sv	ok	B-keyword-timeprecision-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-timeunit-as-identifier.sv	ok	B-keyword-timeunit-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tran-as-identifier.sv	ok	B-keyword-tran-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tranif0-as-identifier.sv	ok	B-keyword-tranif0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tranif1-as-identifier.sv	ok	B-keyword-tranif1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tri-as-identifier.sv	ok	B-keyword-tri-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tri0-as-identifier.sv	ok	B-keyword-tri0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-tri1-as-identifier.sv	ok	B-keyword-tri1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-triand-as-identifier.sv	ok	B-keyword-triand-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-trior-as-identifier.sv	ok	B-keyword-trior-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-trireg-as-identifier.sv	ok	B-keyword-trireg-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-type-as-identifier.sv	ok	B-keyword-type-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-typedef-as-identifier.sv	ok	B-keyword-typedef-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-union-as-identifier.sv	ok	B-keyword-union-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-unique-as-identifier.sv	ok	B-keyword-unique-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-unique0-as-identifier.sv	ok	B-keyword-unique0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-unsigned-as-identifier.sv	ok	B-keyword-unsigned-as-identifier.sv:6:15: error: expected a declaration name
+tests/chB/B-keyword-until-as-identifier.sv	ok	B-keyword-until-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-until_with-as-identifier.sv	ok	B-keyword-until_with-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-untyped-as-identifier.sv	ok	B-keyword-untyped-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-use-as-identifier.sv	ok	B-keyword-use-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-uwire-as-identifier.sv	ok	B-keyword-uwire-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-var-as-identifier.sv	ok	B-keyword-var-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-vectored-as-identifier.sv	ok	B-keyword-vectored-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-virtual-as-identifier.sv	ok	B-keyword-virtual-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-void-as-identifier.sv	ok	B-keyword-void-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-wait-as-identifier.sv	ok	B-keyword-wait-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-wait_order-as-identifier.sv	ok	B-keyword-wait_order-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-wand-as-identifier.sv	ok	B-keyword-wand-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-weak-as-identifier.sv	ok	B-keyword-weak-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-weak0-as-identifier.sv	ok	B-keyword-weak0-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-weak1-as-identifier.sv	ok	B-keyword-weak1-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-while-as-identifier.sv	ok	B-keyword-while-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-wildcard-as-identifier.sv	ok	B-keyword-wildcard-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-wire-as-identifier.sv	ok	B-keyword-wire-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-with-as-identifier.sv	ok	B-keyword-with-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-within-as-identifier.sv	ok	B-keyword-within-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-wor-as-identifier.sv	ok	B-keyword-wor-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-xnor-as-identifier.sv	ok	B-keyword-xnor-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keyword-xor-as-identifier.sv	ok	B-keyword-xor-as-identifier.sv:6:7: error: expected a declaration name
+tests/chB/B-keywords-as-escaped-identifiers.sv	ok	
+tests/chB/B-keywords-in-names.sv	ok	
+tests/chC/C.2-ended-method-without-clock.sv	ok	
+tests/chC/C.2-sequence-ended-and-sampled.sv	ok	
+tests/chC/C.3-packed-data-access.sv	ok	
+tests/chC/C.4-deprecated-constructs-still-parse.sv	ok	
+tests/chD/D.2-optional-system-tasks.sv	ok	D.2-optional-system-tasks.sv:8:29: warning: 'n' is modified more than once in the same expression; the order of evaluation is undefined [-Wmulti-write]
+tests/chE/E.2-default-decay-time-without-value.sv	ok	E.2-default-decay-time-without-value.sv:4:20: error: expected integer literal
+tests/chE/E.2-optional-directives.sv	ok	
+tests/chE/E.3-default-trireg-strength-out-of-range.sv	false-accept	
+tests/chG/G.3-semaphore-unknown-method.sv	ok	G.3-semaphore-unknown-method.sv:4:34: error: no member named 'acquire' in 'semaphore'
+tests/chG/G.3-std-package-classes.sv	ok	
+tests/chG/G.6-process-state-enum.sv	ok	G.6-process-state-enum.sv:9:63: warning: if statement has empty body (put the semicolon on a separate line to silence this warning) [-Wempty-body]

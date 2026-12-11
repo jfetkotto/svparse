@@ -741,6 +741,18 @@ tests/ch29/29.5-udp-two-edges-in-row.sv	ok	[91mError[97m: parse error
 tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	
 tests/ch29/29.8-udp-instances.sv	ok	
 tests/ch29/29.8-udp-three-delays.sv	false-accept	
+tests/ch3/3.11-hierarchy.sv	ok	
+tests/ch3/3.12.1-compilation-unit-always.sv	ok	[91mError[97m: parse error
+tests/ch3/3.12.1-compilation-unit.sv	ok	
+tests/ch3/3.13-name-spaces.sv	ok	
+tests/ch3/3.13-same-name-in-one-space.sv	false-accept	
+tests/ch3/3.14-time-units.sv	ok	
+tests/ch3/3.14-timeprecision-coarser-than-unit.sv	false-accept	
+tests/ch3/3.14-timeunit-after-declaration.sv	false-accept	
+tests/ch3/3.14-timeunit-bad-magnitude.sv	false-accept	
+tests/ch3/3.14-timeunit-twice.sv	false-accept	
+tests/ch3/3.2-design-elements.sv	ok	
+tests/ch3/3.8-subroutines.sv	ok	
 tests/ch30/30.3-specify-blocks.sv	false-reject	[91mError[97m: parse error
 tests/ch30/30.3-specify-without-endspecify.sv	ok	[91mError[97m: parse error
 tests/ch30/30.4-ifnone-edge-path.sv	ok	[91mError[97m: parse error
@@ -774,6 +786,23 @@ tests/ch33/33.4-config-unknown-design-cell.sv	false-accept
 tests/ch33/33.4-config-use-without-target.sv	ok	[91mError[97m: parse error
 tests/ch33/33.4-config-without-design.sv	ok	[91mError[97m: parse error
 tests/ch33/33.4-configurations.sv	false-reject	[91mError[97m: parse error
+tests/ch34/34.4-protect-envelope.sv	false-reject	[91mError[97m: parse error
+tests/ch34/34.4-protect-pragmas.sv	ok	
+tests/ch35/35.5-dpi-bad-return-type.sv	ok	[91mError[97m: parse error
+tests/ch35/35.5-dpi-duplicate-import.sv	false-accept	
+tests/ch35/35.5-dpi-import-bad-language.sv	ok	[91mError[97m: parse error
+tests/ch35/35.5-dpi-imports.sv	ok	
+tests/ch35/35.5-dpi-pure-task.sv	ok	[91mError[97m: parse error
+tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	
+tests/ch35/35.7-dpi-export-twice.sv	false-accept	
+tests/ch35/35.7-dpi-exports.sv	ok	
+tests/ch35/35.9-disabling-dpi.sv	ok	
+tests/ch36/36.3-system-call-unterminated.sv	ok	[91mError[97m: parse error
+tests/ch36/36.3-system-name-without-name.sv	ok	[91mError[97m: parse error
+tests/ch36/36.3-user-defined-system-tasks.sv	ok	
+tests/ch4/4.4-observed-and-reactive.sv	ok	
+tests/ch4/4.4-preponed-sampling.sv	ok	
+tests/ch4/4.9-scheduling-constructs.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	[91mError[97m: parse error
 tests/ch5/5.10-structure-literal-too-many.sv	false-accept	
 tests/ch5/5.10-structure-literal-unknown-member.sv	false-accept	
@@ -1260,3 +1289,290 @@ tests/ch9/9.6.2-disable-variable.sv	false-accept
 tests/ch9/9.7-process-class.sv	ok	
 tests/ch9/9.7-process-new.sv	false-accept	
 tests/ch9/9.7-process-unknown-method.sv	false-accept	
+tests/chA/A.1-source-text.sv	ok	
+tests/chA/A.1.2-module-keywords.sv	ok	
+tests/chA/A.1.5-config-source.sv	ok	
+tests/chA/A.1.6-interface-items.sv	ok	
+tests/chA/A.1.9-class-items.sv	ok	
+tests/chA/A.10-bnf-clarifications.sv	ok	
+tests/chA/A.2.1-declarations.sv	ok	
+tests/chA/A.2.10-assertion-declarations.sv	ok	
+tests/chA/A.2.11-covergroup-declarations.sv	ok	
+tests/chA/A.2.12-let-declarations.sv	ok	
+tests/chA/A.2.2-data-types.sv	ok	
+tests/chA/A.2.3-declaration-lists.sv	false-reject	[91mError[97m: parse error
+tests/chA/A.2.6-subroutine-declarations.sv	ok	
+tests/chA/A.2.9-interface-declarations.sv	ok	
+tests/chA/A.3-primitive-instances.sv	ok	
+tests/chA/A.4-instantiations.sv	ok	
+tests/chA/A.5-udp-declarations.sv	ok	
+tests/chA/A.6.1-statements-continuous.sv	ok	
+tests/chA/A.6.11-clocking-and-randsequence.sv	ok	
+tests/chA/A.6.4-statements.sv	ok	
+tests/chA/A.6.7.1-patterns.sv	ok	
+tests/chA/A.7-specify-section.sv	false-reject	[91mError[97m: parse error
+tests/chA/A.8-expressions.sv	ok	
+tests/chA/A.9-general.sv	ok	
+tests/chA/A.9.3-escaped-identifier-keyword.sv	ok	
+tests/chA/A.9.3-identifiers-bad.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-accept_on-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-alias-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-always-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-always_comb-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-always_ff-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-always_latch-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-and-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-assert-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-assign-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-assume-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-automatic-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-before-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-begin-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-bind-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-bins-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-binsof-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-bit-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-break-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-buf-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-bufif0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-bufif1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-byte-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-case-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-casex-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-casez-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-cell-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-chandle-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-checker-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-class-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-clocking-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-cmos-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-config-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-const-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-constraint-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-context-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-continue-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-cover-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-covergroup-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-coverpoint-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-cross-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-deassign-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-default-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-defparam-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-design-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-disable-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-dist-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-do-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-edge-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-else-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-end-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endcase-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endchecker-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endclass-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endclocking-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endconfig-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endfunction-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endgenerate-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endgroup-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endinterface-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endmodule-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endpackage-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endprimitive-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endprogram-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endproperty-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endsequence-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endspecify-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endtable-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-endtask-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-enum-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-event-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-eventually-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-expect-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-export-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-extends-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-extern-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-final-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-first_match-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-for-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-force-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-foreach-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-forever-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-fork-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-forkjoin-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-function-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-generate-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-genvar-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-global-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-highz0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-highz1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-if-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-iff-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-ifnone-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-ignore_bins-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-illegal_bins-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-implements-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-implies-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-import-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-incdir-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-include-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-initial-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-inout-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-input-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-inside-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-instance-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-int-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-integer-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-interconnect-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-interface-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-intersect-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-join-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-join_any-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-join_none-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-large-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-let-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-liblist-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-library-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-local-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-localparam-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-logic-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-longint-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-macromodule-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-matches-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-medium-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-modport-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-module-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-nand-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-negedge-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-nettype-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-new-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-nexttime-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-nmos-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-nor-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-noshowcancelled-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-not-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-notif0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-notif1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-null-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-or-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-output-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-package-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-packed-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-parameter-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pmos-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-posedge-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-primitive-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-priority-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-program-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-property-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-protected-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pull0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pull1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pulldown-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pullup-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pulsestyle_ondetect-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pulsestyle_onevent-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-pure-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rand-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-randc-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-randcase-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-randsequence-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rcmos-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-real-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-realtime-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-ref-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-reg-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-reject_on-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-release-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-repeat-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-restrict-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-return-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rnmos-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rpmos-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rtran-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rtranif0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-rtranif1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-s_always-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-s_eventually-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-s_nexttime-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-s_until-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-s_until_with-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-scalared-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-sequence-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-shortint-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-shortreal-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-showcancelled-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-signed-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-small-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-soft-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-solve-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-specify-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-specparam-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-static-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-string-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-strong-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-strong0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-strong1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-struct-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-super-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-supply0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-supply1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-sync_accept_on-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-sync_reject_on-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-table-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tagged-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-task-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-this-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-throughout-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-time-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-timeprecision-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-timeunit-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tran-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tranif0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tranif1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tri-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tri0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-tri1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-triand-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-trior-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-trireg-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-type-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-typedef-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-union-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-unique-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-unique0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-unsigned-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-until-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-until_with-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-untyped-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-use-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-uwire-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-var-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-vectored-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-virtual-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-void-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-wait-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-wait_order-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-wand-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-weak-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-weak0-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-weak1-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-while-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-wildcard-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-wire-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-with-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-within-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-wor-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-xnor-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keyword-xor-as-identifier.sv	ok	[91mError[97m: parse error
+tests/chB/B-keywords-as-escaped-identifiers.sv	ok	
+tests/chB/B-keywords-in-names.sv	ok	
+tests/chC/C.2-ended-method-without-clock.sv	ok	
+tests/chC/C.2-sequence-ended-and-sampled.sv	ok	
+tests/chC/C.3-packed-data-access.sv	ok	
+tests/chC/C.4-deprecated-constructs-still-parse.sv	ok	
+tests/chD/D.2-optional-system-tasks.sv	ok	
+tests/chE/E.2-default-decay-time-without-value.sv	ok	[91mError[97m: macro 'default_decay_time' is not defined(B[m
+tests/chE/E.2-optional-directives.sv	false-reject	[91mError[97m: macro 'default_decay_time' is not defined(B[m
+tests/chE/E.3-default-trireg-strength-out-of-range.sv	ok	[91mError[97m: macro 'default_trireg_strength' is not defined(B[m
+tests/chG/G.3-semaphore-unknown-method.sv	false-accept	
+tests/chG/G.3-std-package-classes.sv	ok	
+tests/chG/G.6-process-state-enum.sv	ok	
