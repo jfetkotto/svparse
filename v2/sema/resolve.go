@@ -848,6 +848,11 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 		return b.typeFromName(e.X)
 	case *ast.TypeExpr:
 		return b.resolveType(&e.Type)
+	case *ast.TypeRef:
+		// "parameter type T = type(a)" (LRM 6.23).
+		if tr, ok := b.bindSelf(e).(*BTypeRef); ok {
+			return tr.T
+		}
 	}
 	return Invalid
 }
