@@ -1388,6 +1388,13 @@ clean in both tools. False errors:
       allowed before named and ordered connections (LRM A.4.1.1) and is
       dropped like one before a declaration. A comma inside an attribute no
       longer splits macro arguments or connections (LRM 22.5.1).
+- [x] `bugfix/coverage-transition-repeat`: a coverage transition that is
+      only a repetition, `bins b = (1 [*5]);` (also `[->n]`, `[=n]`), was
+      taken for a parenthesised expression and was a syntax error (caliptra,
+      opentitan). A transition set also no longer scans past `;` or into the
+      next declaration, and a covergroup header stops at the next module or
+      package; the truncation limit in `recovery_test.go` goes from 11 to 1.
+      Still accepted, though illegal: `[*]` with no count in a transition.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
