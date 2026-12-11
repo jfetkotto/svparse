@@ -59,7 +59,7 @@ func (c *assignChecker) virtualInterfaceParams(s *sema.Scope, rhs ast.Expr, lt, 
 	}
 	for _, sym := range want.order {
 		if msg, differ := paramDiffers(sym, want, have); differ {
-			c.e.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s: %s", what, lv, msg)
+			c.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s: %s", what, lv, msg)
 			return
 		}
 	}
