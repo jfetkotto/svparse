@@ -76,6 +76,10 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 	return n, true
 }
 
+// unitStartKeywords begin a design element, which nothing inside another
+// construct can hold.
+var unitStartKeywords = map[string]bool{"module": true, "macromodule": true, "program": true, "package": true}
+
 // covergroupHeader consumes the covergroup header through its ';' and returns
 // its tokens without the ';'. It stops, reporting the missing ';', at the first
 // token that can only start a covergroup item or end the group.
@@ -87,6 +91,11 @@ func (p *parser) covergroupHeader() []preprocessor.Token {
 		switch {
 		case tok.Kind == token.KindEOF:
 			p.errorf(tok, "unexpected end of file, expected ';'")
+			return p.toks[start:p.pos]
+		case tok.Kind == token.KindKeyword && (isEndKeyword(tok.Text) || unitStartKeywords[tok.Text]):
+			// Whatever depth an unfinished "@(" left, a module or package is
+			// not part of the header.
+			p.errorf(tok, "unexpected %q in a covergroup header", tok.Text)
 			return p.toks[start:p.pos]
 		case tok.Kind == token.KindSemi && depth == 0:
 			hdr := p.toks[start:p.pos]
@@ -314,14 +323,24 @@ func (p *parser) parseBinHead() *ast.CoverBin {
 }
 
 // atTransition reports whether the "(" under the cursor opens a transition
-// list, "(a => b)", rather than a parenthesised set expression: a "=>" occurs
-// directly inside the group.
+// list, "(a => b)", rather than a parenthesised set expression: a "=>" or a
+// repetition, "[*", "[->" or "[=", occurs directly inside the group.
 func (p *parser) atTransition() bool {
 	depth := 0
 	for i := p.pos; i < len(p.toks); i++ {
 		t := p.toks[i]
 		switch t.Kind {
-		case token.KindLParen, token.KindLBrack, token.KindLBrace:
+		case token.KindLBrack:
+			// "(1 [*5])": a single step with a repetition (LRM A.2.9
+			// trans_range_list) has no "=>" in it.
+			if depth == 1 && i+1 < len(p.toks) {
+				switch p.toks[i+1].Kind {
+				case token.KindMul, token.KindArrow, token.KindAssign:
+					return true
+				}
+			}
+			depth++
+		case token.KindLParen, token.KindLBrace:
 			depth++
 		case token.KindRParen, token.KindRBrack, token.KindRBrace:
 			depth--
@@ -345,6 +364,33 @@ func isTransArrow(a, b preprocessor.Token) bool {
 	return a.Kind == token.KindAssign && b.Kind == token.KindGt && a.Line == b.Line && b.Character == a.Character+1
 }
 
+// collectTransSet consumes the tokens of a transition set up to its closing
+// ')', not consumed. A set holds only values, ranges, "=>" and repetitions,
+// so the scan stops at a ';', "endgroup" or the start of another declaration:
+// an unfinished set must not take the rest of the file with it.
+func (p *parser) collectTransSet() {
+	depth := 0
+	for {
+		tok := p.peek()
+		switch tok.Kind {
+		case token.KindEOF, token.KindSemi:
+			return
+		case token.KindKeyword:
+			if tok.Text == "endgroup" || isDeclBoundaryKeyword(tok.Text) && !isTypeCastKeyword(tok, p.peekAt(1)) {
+				return
+			}
+		case token.KindLParen, token.KindLBrace, token.KindLBrack:
+			depth++
+		case token.KindRParen, token.KindRBrace, token.KindRBrack:
+			if depth == 0 {
+				return
+			}
+			depth--
+		}
+		p.advance()
+	}
+}
+
 // parseTransSet parses "( step {=> step} )" (LRM 19.5.1.1), the cursor on '('.
 func (p *parser) parseTransSet() ast.TransSet {
 	start := p.pos
@@ -354,7 +400,7 @@ func (p *parser) parseTransSet() ast.TransSet {
 		return set
 	}
 	open := p.pos
-	p.collectUntil(token.KindRParen)
+	p.collectTransSet()
 	toks := p.toks[open:p.pos]
 	p.expectKind(token.KindRParen, "')'")
 

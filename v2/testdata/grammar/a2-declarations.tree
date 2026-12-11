@@ -213,3 +213,18 @@
       (arg input v4 <virtual ifc #(8)> [2]))
     (function get <virtual ifc #(4)>
       (return h))))
+//= transitions that are only a repetition
+(module m
+  (covergroup cg event=@(posedge clk)
+    (coverpoint cp a
+      (bins r5 trans
+        (trans
+          (step [1] repeat* 5)))
+      (bins r24 trans
+        (trans
+          (step [1] repeat* 2:4))
+        (trans
+          (step [2] repeat-> 3)))
+      (bins eq trans
+        (trans
+          (step [3] repeat= 2))))))

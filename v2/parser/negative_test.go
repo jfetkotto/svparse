@@ -210,3 +210,11 @@ func TestBadAttributeOnPortConnectionIsReported(t *testing.T) {
 		"module m; leaf u ((* a .a(x)); endmodule",
 	)
 }
+
+// A transition repetition (LRM A.2.9) needs its closing bracket and a count.
+func TestBadTransitionRepetitionIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; covergroup cg; cp: coverpoint a { bins b = (1 [*5); } endgroup endmodule",
+		"module m; covergroup cg; cp: coverpoint a { bins b = (1 [*2:]); } endgroup endmodule",
+	)
+}
