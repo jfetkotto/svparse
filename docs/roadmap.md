@@ -619,6 +619,12 @@ requiring identical `svparse elab` output and diagnostics.
         into. blackparrot `check` 0.61 s to 0.56 s, 1,706 MB to 1,579 MB
         allocated, peak memory 828 MB to 707 MB; cva6 unchanged; output
         identical on all 13 designs.
+      - [x] The specialization key is appended with `strconv`, not formatted
+        with `fmt` per value (same text): blackparrot `check` 0.56 s to
+        0.52 s, 1,582 MB to 1,543 MB.
+      - Left: the Node and Env structs of each copy, and on cva6 the types
+        each node's fresh type cache builds again (`members`, `buildEnum`);
+        sharing caches between nodes of one key is the next step.
       - Tried and dropped: sharing a loop block's map with the block it is
         copied from when their parents' values match. It broke the sharing and
         incremental equivalence tests and almost never applied.

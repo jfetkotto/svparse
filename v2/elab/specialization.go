@@ -1,9 +1,10 @@
 package elab
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
-	"strings"
+	"slices"
+	"strconv"
 	"unsafe"
 
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -66,16 +67,22 @@ func (n *Node) computeKey() string {
 	for sym, t := range n.Env.Types {
 		vals = append(vals, entry{'t', uintptr(unsafe.Pointer(sym)), sema.Fingerprint(t)})
 	}
-	sort.Slice(vals, func(i, j int) bool {
-		if vals[i].tag != vals[j].tag {
-			return vals[i].tag < vals[j].tag
+	slices.SortFunc(vals, func(a, b entry) int {
+		if c := cmp.Compare(a.tag, b.tag); c != 0 {
+			return c
 		}
-		return vals[i].key < vals[j].key
+		return cmp.Compare(a.key, b.key)
 	})
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "%p|", decl)
+	// The text "%p|" then "%c%x=%x," per value, appended rather than
+	// formatted: every node is keyed.
+	buf := make([]byte, 0, 24+len(vals)*36)
+	buf = fmt.Appendf(buf, "%p|", decl)
 	for _, v := range vals {
-		fmt.Fprintf(&sb, "%c%x=%x,", v.tag, v.key, v.h)
+		buf = append(buf, v.tag)
+		buf = strconv.AppendUint(buf, uint64(v.key), 16)
+		buf = append(buf, '=')
+		buf = strconv.AppendUint(buf, v.h, 16)
+		buf = append(buf, ',')
 	}
 	// The ports are those of the instance, for a block inside it too.
 	inst := n
@@ -95,9 +102,9 @@ func (n *Node) computeKey() string {
 		if key == "" {
 			return ""
 		}
-		fmt.Fprintf(&sb, "i%d=(%s),", i, key)
+		buf = fmt.Appendf(buf, "i%d=(%s),", i, key)
 	}
-	return sb.String()
+	return string(buf)
 }
 
 // definitionOf is the definition whose scope holds s, or nil.
