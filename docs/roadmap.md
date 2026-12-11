@@ -833,10 +833,17 @@ False errors (`check` rejects code slang and the LRM accept):
       package may not depend on one): types, typedefs, `extends`, values,
       calls and member access roots, also inside its classes and functions.
       Same 7 sites as slang on the probe; no corpus change.
-- [ ] `feature/virtual-interface-parameters`: a virtual interface type's
-      `#(...)` does not reach the interface's typedefs, so `vif.sig` of a type
-      like `logic [W-1:0]` is unknown and nothing about it is checked (axi
-      `axi_driver`).
+- [x] `feature/virtual-interface-parameters`: a virtual interface type
+      keeps the values of its `#(...)`, worked out where it is written (a
+      class's parameters included), and a member reached through it has the
+      type those values make (LRM 25.9): `vif.tv = 1` for a type parameter
+      given an enum, and the width of `vif.w_user`, match slang. No corpus
+      change (axi's `axi_driver` members are now typed and clean).
+- [ ] `bugfix/virtual-interface-assignment-parameters`: assigning an
+      interface instance to a virtual interface whose `#(...)` values differ
+      is an error (LRM 25.9), which slang reports and svparse does not: an
+      instance's type does not carry its parameter values, and virtual
+      interface types match by name.
 - [x] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox`,
       `std::process` and `std::weak_reference` (LRM 15.3, 15.4, 9.7, 8.30)
       resolve through the `std` qualifier as the bare names do. axi: 3 false

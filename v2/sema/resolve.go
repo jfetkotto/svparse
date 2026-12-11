@@ -234,7 +234,7 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 		}
 	}
 	if t.Virtual || t.Modport != "" {
-		return &VirtualInterface{Interface: t.Name, Modport: t.Modport}
+		return b.virtualInterface(t.Name, t)
 	}
 	return b.resolveNamed(t)
 }
