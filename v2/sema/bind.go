@@ -1631,20 +1631,24 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	var positional []ast.Expr
 	var defaultValue ast.Expr
 	named := map[string]ast.Expr{}
+	var indexed []ast.PatternItem // "'{1: x}" for an array of a fixed size
+	rng, fixed := fixedArrayRange(t)
 	for _, it := range p.Items {
 		switch it := it.(type) {
 		case *ast.PatternItem:
+			id, isID := it.Key.(*ast.Ident)
 			switch {
 			case it.IsDefault:
 				defaultValue = it.Value
+			case isID && b.typeKey(t, id.Name):
+				// A type key ("'{int: 0}", "'{e_t: A}"): not modelled, so
+				// say nothing about the pattern.
+				return n
+			case fixed && it.Key != nil:
+				indexed = append(indexed, *it)
+			case !isID:
+				return n // an index key of an array whose size the value decides
 			default:
-				id, ok := it.Key.(*ast.Ident)
-				if !ok || b.typeKey(t, id.Name) {
-					// An index ("'{1: x}") or a type ("'{int: 0}", "'{e_t:
-					// A}") key: not modelled, so say nothing about the
-					// pattern.
-					return n
-				}
 				named[id.Name] = it.Value
 			}
 		case *ast.Replicate:
@@ -1718,6 +1722,10 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	if len(positional) > len(elemTypes) {
 		return fail("the pattern has %d items for %d elements", len(positional), len(elemTypes))
 	}
+	byIndex, ok := b.patternIndexes(indexed, rng, len(positional) > 0)
+	if !ok {
+		return n
+	}
 	if len(named) > 0 && len(names) == 0 {
 		return fail("a named pattern item needs a struct")
 	}
@@ -1726,6 +1734,8 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		switch {
 		case i < len(positional):
 			value = positional[i]
+		case byIndex[i] != nil:
+			value = byIndex[i]
 		case names != nil && named[names[i]] != nil:
 			value = named[names[i]]
 			delete(named, names[i])
@@ -1749,6 +1759,57 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	}
 	n.typ = t
 	return n
+}
+
+// fixedArrayRange is the range of t if it is an array of a fixed size: a
+// packed or unpacked array, or a vector, whose pattern items are listed from
+// the left bound (LRM 10.9.1).
+func fixedArrayRange(t Type) (Range, bool) {
+	switch t := t.(type) {
+	case *PackedArray:
+		return t.Range, true
+	case *UnpackedArray:
+		return t.Range, true
+	case *Integral:
+		return t.Range, t.HasRange
+	}
+	return Range{}, false
+}
+
+// patternIndexes places the index:value items of an array pattern (LRM
+// 10.9.1) by position from the left bound of rng. An index outside rng, or
+// given twice, is an error. ok is false if the pattern cannot be modelled:
+// an index that is not known here, or index keys mixed with positional items,
+// which the grammar does not allow (LRM A.6.7.1) and is reported elsewhere.
+func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional bool) (map[int]ast.Expr, bool) {
+	if len(items) == 0 {
+		return nil, true
+	}
+	if positional {
+		return nil, false
+	}
+	out := make(map[int]ast.Expr, len(items))
+	for _, it := range items {
+		idx, ok := b.constInt(it.Key)
+		if !ok {
+			return nil, false
+		}
+		lo, hi := min(rng.Left, rng.Right), max(rng.Left, rng.Right)
+		if idx < int64(lo) || idx > int64(hi) {
+			b.errorf(diag.CodeIncompatibleTypes, it.Key.Pos(), "index %d is outside the array's range [%d:%d] (LRM 10.9.1)", idx, rng.Left, rng.Right)
+			return nil, false
+		}
+		pos := int(idx) - rng.Left
+		if rng.Left > rng.Right {
+			pos = rng.Left - int(idx)
+		}
+		if out[pos] != nil {
+			b.errorf(diag.CodeIncompatibleTypes, it.Key.Pos(), "index %d is given twice in the pattern (LRM 10.9.1)", idx)
+			return nil, false
+		}
+		out[pos] = it.Value
+	}
+	return out, true
 }
 
 // typeKey reports whether pattern key name, given for target t, names a type

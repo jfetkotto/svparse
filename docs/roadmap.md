@@ -1369,8 +1369,17 @@ clean in both tools. False errors:
       them: axi 7 more (its `*_intf` wrappers), rsd 4. cva5 27 errors to 21.
       Of cva5's others, `dcache_inv.sv`'s use before declaration (LRM 6.5)
       is real, slang not elaborating that file; the `not-constant` index at
-      `cva5.sv:624` and `cva5_config.sv:165` (slang: index out of bounds)
-      still needs looking at.
+      `cva5.sv:624` and `cva5_config.sv:165` is the next item.
+- [x] `bugfix/index-keyed-patterns`: an array pattern with index keys,
+      `'{0: x, 2: y, default: z}`, was not bound: it was left alone and
+      evaluated to an empty array, so a constant read from one was wrong
+      with no diagnostic, and indexing it (`CONFIG.WB_GROUP[i][j]`, cva5)
+      was `not-constant`. Index keys of a fixed-size array are now placed
+      from its left bound, an index outside it or given twice is an error
+      (LRM 10.9.1; slang agrees), and the items are bound as an assignment
+      to the element. Not modelled still: type keys on an array, and a
+      `default` value given to a packed subarray of a packed array (LRM
+      10.9.1 applies it to each element in turn).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

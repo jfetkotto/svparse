@@ -209,6 +209,71 @@ endpackage`)
 	}
 }
 
+// TestIndexKeyedPatternConstant evaluates array patterns with index keys
+// (LRM 10.9.1): an index:value item sets that element and default the rest,
+// counted from the left bound, at any depth, as cva5 writes its writeback
+// groups inside a struct parameter.
+func TestIndexKeyedPatternConstant(t *testing.T) {
+	m, c := model(t, `
+package p;
+  typedef enum logic [3:0] {A, B, C} e_t;
+  typedef e_t [2:0][1:0] g_t;
+  typedef struct packed { int unsigned N; g_t G; } cfg_t;
+  typedef struct { int unsigned N; g_t G; } ucfg_t;
+  localparam g_t G = '{0: '{0: B, default: A}, 1: '{1: C, default: A}, default: '{default: A}};
+  localparam cfg_t D = '{N: 2, G: '{0: '{0: B, default: A}, 1: '{1: C, default: A}, default: '{default: A}}};
+  localparam ucfg_t UD = '{N: 2, G: G};
+  localparam int UP [0:3] = '{2: 7, 0: 5, default: 1};
+  localparam int DOWN [3:0] = '{2: 7, 0: 5, default: 1};
+  localparam logic [7:0] BITS = '{7: 1, 0: 1, default: 0};
+  localparam int K = 3;
+  localparam int BYNAME [4] = '{K: 9, default: 0};
+  function automatic int count(input g_t ids);
+    count = 0;
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 2; j++)
+        if (ids[i][j] != A) count++;
+  endfunction
+endpackage`)
+	pkg := defScope(t, m, c, "p")
+	for _, tc := range []struct{ expr, want string }{
+		{"G", "24'h002001"}, // G[2] all A, G[1][1] = C, G[0][0] = B
+		{"G[1][1]", "4'h2"},
+		{"G[0][0]", "4'h1"},
+		{"D.G", "24'h002001"},
+		{"D.G[1][1]", "4'h2"},
+		{"UD.G[0][0]", "4'h1"},
+		{"count(D.G)", "32'sh00000002"},
+		{"UP[0] * 100 + UP[1] * 10 + UP[2]", "32'sh00000205"}, // 500 + 10 + 7
+		{"DOWN[0] * 100 + DOWN[1] * 10 + DOWN[2]", "32'sh00000205"},
+		{"BITS", "8'h81"},
+		{"BYNAME[3] + BYNAME[0]", "32'sh00000009"},
+	} {
+		got, ds := m.Eval(pkg, parseExprText(t, tc.expr), nil)
+		if len(ds) != 0 {
+			t.Errorf("%s: diagnostics %v", tc.expr, ds)
+			continue
+		}
+		if got.Kind != ConstInt || got.Int.String() != tc.want {
+			t.Errorf("%s = %v, want %s", tc.expr, got, tc.want)
+		}
+	}
+	// An index outside the array, or given twice, is an error (LRM 10.9.1).
+	for src, msg := range map[string]string{
+		"module m; int a [0:3]; initial a = '{4: 1, default: 0}; endmodule": "index 4 is outside the array's range [0:3]",
+		"module m; logic [3:0] v = '{1: 1, 1: 0, default: 0}; endmodule":    "index 1 is given twice",
+	} {
+		m, _ := model(t, src)
+		found := false
+		for _, d := range m.CheckStatements() {
+			found = found || strings.Contains(d.Message, msg)
+		}
+		if !found {
+			t.Errorf("%s: no error containing %q", src, msg)
+		}
+	}
+}
+
 // TestConditionalPatternConstant evaluates "c ? '{...} : '{...}", each branch
 // a pattern of the target's type (LRM 11.4.11), as black-parrot picks its
 // network coordinate layout.
