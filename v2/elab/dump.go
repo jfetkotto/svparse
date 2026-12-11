@@ -80,7 +80,7 @@ func Dump(d *Design, ds []diag.Diagnostic) string {
 			for s, c := range n.Env.Params {
 				params[s] = c.String()
 			}
-			for s, c := range n.Env.Vars {
+			for s, c := range n.Env.Genvars.All() {
 				vars[s] = c.String()
 			}
 			for s, t := range n.Env.Types {

@@ -413,17 +413,10 @@ func (e *elaborator) addAll(ds []diag.Diagnostic) {
 }
 
 // newEnv makes the evaluation environment of a node: it shares the overrides
-// and starts with fresh caches, so a parameter is evaluated once per node, and
-// copies the values of the enclosing generate variables.
-func (e *elaborator) newEnv(params map[*sema.Symbol]sema.Const, vars map[*sema.Symbol]sema.Const, types map[*sema.Symbol]sema.Type) *sema.Env {
-	env := &sema.Env{Params: params, Types: types, MaxSteps: e.opts.MaxSteps}
-	if len(vars) > 0 {
-		env.Vars = make(map[*sema.Symbol]sema.Const, len(vars)+1)
-		for k, v := range vars {
-			env.Vars[k] = v
-		}
-	}
-	return env
+// and the values of the enclosing generate variables, and starts with fresh
+// caches, so a parameter is evaluated once per node.
+func (e *elaborator) newEnv(params map[*sema.Symbol]sema.Const, vars *sema.Genvars, types map[*sema.Symbol]sema.Type) *sema.Env {
+	return &sema.Env{Params: params, Genvars: vars, Types: types, MaxSteps: e.opts.MaxSteps}
 }
 
 // reserve counts a new node against the limit. It reports false, after a

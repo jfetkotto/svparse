@@ -38,7 +38,7 @@ endmodule
 			t.Fatalf("no node %s", path)
 		}
 		var names []string
-		for sym := range n.Env.Vars {
+		for sym := range n.Env.Genvars.All() {
 			names = append(names, sym.Name)
 		}
 		sort.Strings(names)

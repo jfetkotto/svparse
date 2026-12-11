@@ -208,7 +208,7 @@ func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
 	n.Env.Interface = e.interfaceLookup(n)
 	if n.Parent != nil {
-		n.Env.Vars = inheritedVars(n.Parent.Env, n.Def)
+		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
 	n.Params = t.root.Params
 	n.sig = t.root.sig
@@ -418,8 +418,8 @@ func hasInterfacePort(n *Node) bool {
 // it inherits from its parent's.
 func varsAdded(parent, env *sema.Env) []loopVar {
 	var out []loopVar
-	for sym, v := range env.Vars {
-		if pv, ok := parent.Vars[sym]; !ok || !pv.Identical(v) {
+	for sym, v := range env.Genvars.All() {
+		if pv, ok := parent.Genvars.Lookup(sym); !ok || !pv.Identical(v) {
 			out = append(out, loopVar{sym, v})
 		}
 	}
@@ -439,9 +439,9 @@ func (e *elaborator) snapshot(t *template) bool {
 	var fixes []fix
 	orig := map[*Node]*Node{} // live node to its snapshot
 	defs := map[*sema.Definition]struct{}{}
-	var above map[*sema.Symbol]sema.Const // the genvars the root inherits
+	var above *sema.Genvars // the genvars the root inherits
 	if live.Parent != nil && live.Parent.Env != nil {
-		above = live.Parent.Env.Vars
+		above = live.Parent.Env.Genvars
 	}
 	var copyNode func(src, parent *Node, level int) *Node
 	copyNode = func(src, parent *Node, level int) *Node {
@@ -526,13 +526,13 @@ func (e *elaborator) snapshot(t *template) bool {
 // ownsOuterVar reports whether n's key would hold a genvar of a loop outside
 // the template, one of the definition n is an instance of: a copy placed
 // elsewhere may not have it.
-func ownsOuterVar(n *Node, outer map[*sema.Symbol]sema.Const) bool {
-	if len(outer) == 0 {
+func ownsOuterVar(n *Node, outer *sema.Genvars) bool {
+	if outer == nil {
 		return false
 	}
 	own := definitionOf(n.Scope)
-	for sym := range n.Env.Vars {
-		if _, ok := outer[sym]; ok && definitionOf(sym.Scope) == own {
+	for sym := range n.Env.Genvars.All() {
+		if _, ok := outer.Lookup(sym); ok && definitionOf(sym.Scope) == own {
 			return true
 		}
 	}
@@ -582,7 +582,7 @@ func (e *elaborator) cloneBelow(n *Node, t *template, uses *ifaceUses) {
 	// The keys are those of the template unless a loop above n belongs to a
 	// definition in the body, whose genvar they would hold.
 	keys := true
-	for sym := range n.Env.Vars {
+	for sym := range n.Env.Genvars.All() {
 		if _, ok := t.defs[definitionOf(sym.Scope)]; ok {
 			keys = false
 			break
@@ -645,23 +645,15 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 	if src.Env != nil {
 		env := &sema.Env{Params: src.Env.Params, Types: src.Env.Types, MaxSteps: e.opts.MaxSteps}
 		if src.Kind == KindBlock {
-			// A block with no loop value of its own has its parent's
-			// variables, and shares the map: no environment's is written
-			// once built (sema's withValues copies it).
-			if base := parent.Env.Vars; len(src.delta) == 0 {
-				env.Vars = base
-			} else if len(base)+len(src.delta) > 0 {
-				env.Vars = make(map[*sema.Symbol]sema.Const, len(base)+len(src.delta))
-				for k, v := range base {
-					env.Vars[k] = v
-				}
-				for _, lv := range src.delta {
-					env.Vars[lv.sym] = lv.val
-				}
+			// A block has its parent's genvars, shared, and its own loop
+			// values in front of them.
+			env.Genvars = parent.Env.Genvars
+			for _, lv := range src.delta {
+				env.Genvars = env.Genvars.With(lv.sym, lv.val)
 			}
 			env.Instance = instanceEnv(parent.Env)
 		} else {
-			env.Vars = inheritedVars(parent.Env, src.Def)
+			env.Genvars = inheritedVars(parent.Env, src.Def)
 		}
 		env.Interface = e.interfaceLookup(c)
 		c.Env = env

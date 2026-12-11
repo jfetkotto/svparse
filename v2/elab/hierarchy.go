@@ -51,7 +51,7 @@ func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []st
 		}
 		// An environment of the caller's own: an Env is not safe to share, and
 		// the nodes' may be read by several queries at once.
-		env := e.newEnv(at.Env.Params, at.Env.Vars, at.Env.Types)
+		env := e.newEnv(at.Env.Params, at.Env.Genvars, at.Env.Types)
 		env.Instance, env.Interface, env.Hierarchy = instanceEnv(at.Env), at.Env.Interface, at.Env.Hierarchy
 		return sym, path[i+1:], env, true
 	}

@@ -166,12 +166,8 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 			e.errorf(diag.CodeGenerateLimit, g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
 			return
 		}
-		iterEnv := e.newEnv(env.Params, env.Vars, env.Types)
+		iterEnv := e.newEnv(env.Params, env.Genvars.With(gv, cur), env.Types)
 		iterEnv.Instance = instanceEnv(env)
-		if iterEnv.Vars == nil {
-			iterEnv.Vars = map[*sema.Symbol]sema.Const{}
-		}
-		iterEnv.Vars[gv] = cur
 		cond, ok := e.evalIn(n, bodyScope, g.Cond, iterEnv)
 		if !ok || !truthy(cond) {
 			return
@@ -265,14 +261,11 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 		e.errorf(diag.CodeInstantiationDepth, blk.Pos(), "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, node.Path())
 		return
 	}
-	node.Env = e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
+	node.Env = e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
 	node.Env.Instance = instanceEnv(n.Env)
 	node.Env.Interface = e.interfaceLookup(node)
 	if loop != nil {
-		if node.Env.Vars == nil {
-			node.Env.Vars = map[*sema.Symbol]sema.Const{}
-		}
-		node.Env.Vars[loop.sym] = loop.val
+		node.Env.Genvars = node.Env.Genvars.With(loop.sym, loop.val)
 	}
 	e.evalParams(node, bs, paramSymbols(bs), nil, nil)
 	e.collectDefparams(node, bs, blk.Body)

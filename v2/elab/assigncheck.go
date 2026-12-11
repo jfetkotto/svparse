@@ -182,7 +182,7 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 // the check are not kept with the design; parameter values still come from the
 // instance's own.
 func (e *elaborator) nodeEnv(n *Node) *sema.Env {
-	env := e.newEnv(n.Env.Params, n.Env.Vars, n.Env.Types)
+	env := e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
 	env.Instance = instanceEnv(n.Env)
 	env.Interface, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Hierarchy, n.Env.Missing
 	return env
