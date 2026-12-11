@@ -164,6 +164,9 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 	if c.specs.seen[key.String()] {
 		return
 	}
+	if c.specs.seen == nil {
+		c.specs.seen = map[string]bool{}
+	}
 	c.specs.seen[key.String()] = true
 	c.specs.list = append(c.specs.list, classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types), key: key.String()})
 }
