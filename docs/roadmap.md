@@ -949,10 +949,14 @@ Missed errors (slang rejects, svparse is silent):
       and inout port not connected by name, the signal of the port's name
       (LRM 23.3.2.4), so it counts as a driver like `.name`. Same 3 sites as
       slang on the probe; no corpus change.
-- [ ] `bugfix/driver-subroutine-writes`: a write inside a function or task
-      called from an `always_comb`/`always_ff` drives what it writes from
-      that process (LRM 9.2.2.2.1); svparse does not count it (taxi
-      `bin2gray`).
+- [x] `bugfix/driver-subroutine-writes`: what the functions an
+      `always_comb`, `always_latch` or `always_ff` calls write, nested calls
+      included, is written by that procedure, at the call (LRM 9.2.2.2,
+      9.2.2.4); tasks are not followed, nor are `initial` or `always`. A
+      static function's result and static locals are shared by all its
+      callers (LRM 13.4.2), so two such procedures calling it conflict. taxi:
+      `bin2gray` at slang's site (`taxi_axis_async_fifo.sv:654`); its
+      `gray2bin[i]` waits for `bugfix/driver-loop-overlap`.
 - [ ] `bugfix/driver-loop-overlap`: loops writing overlapping elements of
       one variable from two processes; svparse takes a for or foreach
       variable as a constant part, where slang unrolls the loop (rsd

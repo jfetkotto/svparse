@@ -157,6 +157,9 @@ func (c *checker) scopeOf(n ast.Node, fallback *Scope) *Scope {
 func (c *checker) process(s *Scope, p *procInfo, body ast.Stmt) {
 	if body != nil {
 		ast.Walk(&stmtWalker{c: c, ctx: stmtCtx{scope: s, proc: p}}, body)
+		if exclusiveKind(p.kind) {
+			c.calledWrites(s, p, body)
+		}
 	}
 }
 
@@ -609,8 +612,8 @@ func (c *checker) ownsDrivers(sym *Symbol) bool {
 // portDrivers records what each output or inout port connection of an
 // instantiation drives: like a continuous assignment, it may be the only
 // driver of a variable (LRM 6.5, 23.3.3). Each connection is its own driver,
-// so a variable on the outputs of two instances has two. A ".*" connection is
-// not followed.
+// so a variable on the outputs of two instances has two. A ".*" connection
+// drives the signals of the ports' names (see wildcardDrivers).
 func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 	def, ok := c.m.comp.Lookup(n.ModuleType)
 	if !ok || def.Kind != DefModule && def.Kind != DefInterface && def.Kind != DefProgram {
@@ -695,18 +698,26 @@ func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
 		return
 	}
 	for _, t := range ts {
-		sym := t.sym
-		if t.hier || isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym) {
-			continue
+		if !t.hier {
+			c.recordWrite(t, proc, lhs.Pos(), s, false)
 		}
-		if sym.Kind == SymPort && sym.Port != nil && sym.Port.Direction == ast.DirInput {
-			continue // reported, if at all, as an input driven from inside
-		}
-		if _, seen := c.writes[sym]; !seen {
-			c.order = append(c.order, sym)
-		}
-		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: lhs.Pos(), scope: s})
 	}
+}
+
+// recordWrite records the write t by proc at position at, in scope s. shared
+// is set for a static function's own variable, which every call writes.
+func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scope, shared bool) {
+	sym := t.sym
+	if !shared && (isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym)) {
+		return
+	}
+	if sym.Kind == SymPort && sym.Port != nil && sym.Port.Direction == ast.DirInput {
+		return // reported, if at all, as an input driven from inside
+	}
+	if _, seen := c.writes[sym]; !seen {
+		c.order = append(c.order, sym)
+	}
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, at: at, scope: s})
 }
 
 func exclusiveKind(kind string) bool {
