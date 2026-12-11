@@ -88,25 +88,17 @@ func (b *binder) withValues(n *BCall, elems, index []Const) ([]Const, bool) {
 	if n.With == nil {
 		return elems, true
 	}
+	// The iterator's values go in a copy of the variables: the map given may
+	// be shared with other environments (an elaborated generate block shares
+	// its parent's), and is never written.
 	env := b.environment()
-	if env.Vars == nil {
-		env.Vars = map[*Symbol]Const{}
-		defer func() { env.Vars = nil }()
+	saved := env.Vars
+	vars := make(map[*Symbol]Const, len(saved)+2)
+	for k, v := range saved {
+		vars[k] = v
 	}
-	oldItem, hadItem := env.Vars[n.Iter]
-	oldIdx, hadIdx := env.Vars[n.IterIndex]
-	defer func() {
-		if hadItem {
-			env.Vars[n.Iter] = oldItem
-		} else {
-			delete(env.Vars, n.Iter)
-		}
-		if hadIdx {
-			env.Vars[n.IterIndex] = oldIdx
-		} else {
-			delete(env.Vars, n.IterIndex)
-		}
-	}()
+	env.Vars = vars
+	defer func() { env.Vars = saved }()
 	out := make([]Const, len(elems))
 	for i, e := range elems {
 		env.Vars[n.Iter] = e
