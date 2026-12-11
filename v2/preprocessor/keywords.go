@@ -131,5 +131,13 @@ func (p *preprocessor) emit(tok Token) {
 		}
 	}
 	p.trackDesignElement(tok)
+	if len(p.out) == cap(p.out) {
+		// Doubled, not the quarter append adds to a large slice: a file
+		// that is mostly includes (uvm_pkg.sv, 278,000 tokens of 88 bytes)
+		// otherwise copies its output about five times over.
+		grown := make([]Token, len(p.out), max(2*cap(p.out), 1024))
+		copy(grown, p.out)
+		p.out = grown
+	}
 	p.out = append(p.out, tok)
 }

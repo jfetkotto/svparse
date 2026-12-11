@@ -978,6 +978,26 @@ requiring identical `svparse elab` output and diagnostics.
         about 90 ms. As on cva6, what is left is that `CheckNames` and the
         assignment check bind the same package code under default
         parameters.
+      - Not taken for now: a memo shared by `CheckNames` and the assignment
+        check outside the design. On uvm 99% of the expression nodes that
+        check binds are bound by `CheckNames` too, but only 62% of its calls
+        are on a root `CheckNames` also binds, and those take about 27 ms of
+        one thread (10 to 13 ms of wall time on two cores); nothing on cva6
+        or blackparrot. It would need a memo per `Analyze` run shared by two
+        goroutines, options on `CheckNames` and `Elaborate`, and `Model.Bind`
+        and `Instance.Bind` to give the same trees and diagnostics.
+
+- [ ] `perf/uvm-parse`: uvm's parse stage is 71 ms of its 0.18 s (slang
+      0.11 s), nearly all of it `uvm_pkg.sv`, which includes the whole
+      library: on one thread, preprocessing it takes 56 ms and 247 MB for
+      278,000 tokens, parsing them 31 ms and 32 MB.
+      - [x] `perf/preprocessor-out-growth`: the output starts with room for
+        the top file's own tokens and grew by the quarter `append` adds to a
+        large slice, copying 278,000 tokens of 88 bytes about five times
+        over. It now doubles. Preprocessing `uvm_pkg.sv` 56 ms to 47 ms and
+        247 MB to 204 MB; uvm `check` 175 ms to 172 ms; peak memory within
+        its run-to-run spread; output identical on 13 designs. Copying the
+        result to its exact size afterwards cost 2 ms and changed no peak.
 
 ## Diagnostics against slang
 
