@@ -97,3 +97,16 @@ func TestEmptyActualTakesDefault(t *testing.T) {
 		assertTexts(t, toks, c.want...)
 	}
 }
+
+// A keyword may name a macro, as designs do for "assert" and "assume"; a
+// compiler directive may not (LRM 22.5.1).
+func TestKeywordAsMacroName(t *testing.T) {
+	toks, errs := Preprocess("a.sv", "`define assert(c) chk(c)\n`define begin x\n`assert(a);", nil)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "chk", "(", "a", ")", ";")
+	if _, errs := Preprocess("a.sv", "`define ifdef x\n", nil); len(errs) == 0 {
+		t.Error("a directive name was accepted as a macro name")
+	}
+}
