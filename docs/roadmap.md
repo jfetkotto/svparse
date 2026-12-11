@@ -828,9 +828,11 @@ False errors (`check` rejects code slang and the LRM accept):
       11.4.11), `rand_mode` on any random variable (LRM 18.8), and a typedef
       whose type cannot be worked out counts as unknown. Matches slang on
       every probe; no corpus change.
-- [ ] `bugfix/package-unit-reference`: a package that names a compilation-unit
-      item (`$unit` class or variable) is an error (LRM 26.2), which slang
-      reports and svparse does not.
+- [x] `bugfix/package-unit-reference`: a package that names a
+      compilation-unit item is an error (LRM 26.2: shared among units, a
+      package may not depend on one): types, typedefs, `extends`, values,
+      calls and member access roots, also inside its classes and functions.
+      Same 7 sites as slang on the probe; no corpus change.
 - [ ] `feature/virtual-interface-parameters`: a virtual interface type's
       `#(...)` does not reach the interface's typedefs, so `vif.sig` of a type
       like `logic [W-1:0]` is unknown and nothing about it is checked (axi
