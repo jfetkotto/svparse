@@ -1469,8 +1469,10 @@ header):
       clk) a ##1 b)` and `.q(a |-> b)` as actual arguments were syntax errors
       (LRM 16.8.1, 17.3, A.2.5). Event expressions are held as a `ClockedProp`
       with no operand; a property or sequence is read again as one when an
-      operator only those have follows the first expression. Not done: an
-      argument that starts with `not`, `##` or `disable iff`.
+      operator only those have follows the first expression.
+- [x] `bugfix/property-prefix-actual`: an actual argument that starts with
+      `not`, `##`, `nexttime`, `always`, `eventually`, `first_match`, `strong`
+      and the like, `p(not a)` (LRM 16.8.1, A.2.10).
 - [x] `bugfix/assert-after-bare-control`: `always @* assert (c);` (also
       `@name` and `#5`) stopped the block before the assertion (LRM 16.3, 9.4).
 - [x] `bugfix/keyword-macro-name`: `` `define assert(c) ... `` (picorv32,

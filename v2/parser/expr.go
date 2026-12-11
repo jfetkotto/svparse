@@ -1164,6 +1164,10 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 			break
 		}
 		return finish(p, start, &ast.ClockedProp{Event: finishStmt(p, start, ctl)})
+	case tok.Kind == token.KindHashHash || tok.Kind == token.KindKeyword && propPrefixKeywords[tok.Text]:
+		// "p(not a)", "s(##1 b)": a property or sequence actual argument that
+		// starts with an operator (LRM 16.8.1, A.2.10).
+		return p.parsePropExpr()
 	case tok.Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent:
 		p.advance() // '.'
 		na := &ast.NamedArg{Name: p.advance().Text}
@@ -1190,6 +1194,14 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 		return p.parsePropExpr()
 	}
 	return e
+}
+
+// propPrefixKeywords start a property expression and no other expression.
+var propPrefixKeywords = map[string]bool{
+	"not": true, "nexttime": true, "s_nexttime": true, "always": true, "s_always": true,
+	"eventually": true, "s_eventually": true, "first_match": true, "strong": true, "weak": true,
+	"accept_on": true, "reject_on": true, "sync_accept_on": true, "sync_reject_on": true,
+	"disable": true,
 }
 
 func isScope(e ast.Expr) bool {
