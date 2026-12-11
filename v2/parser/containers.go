@@ -202,35 +202,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 			p.advance() // "pure"
 			return oneDecl(markPure(p.parseConstraintPrototype()))
 		}
-		// "pure virtual function/task ...;" -- an abstract class method,
-		// grammatically a prototype (no possible body) the same way extern
-		// and a DPI import are, just spelled differently.
-		// Qualifiers may follow: "pure virtual protected function ..." (LRM
-		// 8.21: pure virtual { class_item_qualifier } method_prototype).
-		if p.peekAt(1).Text != "virtual" {
-			return nil, false
-		}
-		quals := map[string]bool{"pure": true, "virtual": true}
-		n := 2
-		for q := p.peekAt(n).Text; q == "static" || q == "protected" || q == "local"; q = p.peekAt(n).Text {
-			quals[q] = true
-			n++
-		}
-		var parse func(bool) (ast.Decl, bool)
-		switch p.peekAt(n).Text {
-		case "function":
-			parse = p.parseFunction
-		case "task":
-			parse = p.parseTask
-		default:
-			return nil, false
-		}
-		for range n {
-			p.advance()
-		}
-		d, ok := markPure(parse(true))
-		setMethodQuals(quals, d)
-		return oneDecl(d, ok)
+		return p.parsePureVirtual(map[string]bool{})
 	case "package":
 		return oneDecl(p.parsePackage())
 	case "typedef":
@@ -440,6 +412,17 @@ func isTypeRefStart(tok, next preprocessor.Token) bool {
 // an ordinary (possibly rand/randc/static-qualified) variable/net
 // declaration. The cursor is expected to be at the first qualifier
 // keyword -- parseDecl's dispatch already confirmed that.
+// onlyClassItemQualifiers reports whether every qualifier in quals is one a
+// pure virtual method's prototype may carry.
+func onlyClassItemQualifiers(quals map[string]bool) bool {
+	for q := range quals {
+		if !classItemQualifiers[q] {
+			return false
+		}
+	}
+	return len(quals) > 0
+}
+
 func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// "virtual class"/"virtual interface class" (a class DECLARATION, not
 	// a class MEMBER) only ever starts with "virtual" as the very first
@@ -463,6 +446,20 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 		n++
 	}
 	next := p.peekAt(n)
+
+	// "protected pure virtual function f();": the BNF puts "pure virtual"
+	// first (LRM A.1.9: pure virtual { class_item_qualifier }
+	// method_prototype), but slang and simulators take the qualifiers on
+	// either side. Reported once, and parsed as the prototype it is, so the
+	// rest of the class is not disturbed.
+	if p.pureVirtualAt(n) && onlyClassItemQualifiers(quals) {
+		first := p.peek()
+		p.errorf(first, "%q is written before \"pure virtual\", which comes first in a pure virtual method's prototype (LRM A.1.9)", first.Text)
+		for range n {
+			p.advance()
+		}
+		return p.parsePureVirtual(quals)
+	}
 
 	switch next.Text {
 	case "function":
@@ -1077,6 +1074,53 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 		p.advance()
 	}
 }
+
+// parsePureVirtual parses "pure virtual function/task ...;" at "pure": an
+// abstract class method, grammatically a prototype (no possible body) the same
+// way extern and a DPI import are, just spelled differently. Qualifiers may
+// follow: "pure virtual protected function ..." (LRM 8.21, A.1.9: pure virtual
+// { class_item_qualifier } method_prototype). quals holds those written before
+// "pure", already consumed and reported. ok is false, with nothing consumed, if
+// what follows is not that shape.
+func (p *parser) parsePureVirtual(quals map[string]bool) ([]ast.Decl, bool) {
+	if !p.pureVirtualAt(0) {
+		return nil, false
+	}
+	quals["pure"], quals["virtual"] = true, true
+	n := 2
+	for q := p.peekAt(n).Text; classItemQualifiers[q]; q = p.peekAt(n).Text {
+		quals[q] = true
+		n++
+	}
+	parse := p.parseFunction
+	if p.peekAt(n).Text == "task" {
+		parse = p.parseTask
+	}
+	for range n {
+		p.advance()
+	}
+	d, ok := markPure(parse(true))
+	setMethodQuals(quals, d)
+	return oneDecl(d, ok)
+}
+
+// pureVirtualAt reports whether the tokens from k on are "pure virtual",
+// class item qualifiers, then "function" or "task".
+func (p *parser) pureVirtualAt(k int) bool {
+	if p.peekAt(k).Text != "pure" || p.peekAt(k+1).Text != "virtual" {
+		return false
+	}
+	k += 2
+	for classItemQualifiers[p.peekAt(k).Text] {
+		k++
+	}
+	t := p.peekAt(k).Text
+	return t == "function" || t == "task"
+}
+
+// classItemQualifiers are the qualifiers a pure virtual method's prototype
+// may carry, after "pure virtual" (LRM A.1.9).
+var classItemQualifiers = map[string]bool{"static": true, "protected": true, "local": true}
 
 // markPure flags a just-parsed prototype as "pure" (LRM 8.21, 18.5.2).
 // markMethod records a method's "virtual" and "static" qualifiers.

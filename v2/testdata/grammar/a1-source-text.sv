@@ -16,6 +16,8 @@ package p; import q::a, q::b; export q::a; export *::*; endpackage
 virtual class automatic c #(type T = int) extends b #(T) (1, 2) implements i1, i2 #(8); endclass
 //= interface class
 interface class ic extends a, b; pure virtual function void f(); typedef int t; localparam P = 1; endclass
+//= pure virtual methods with class item qualifiers after
+virtual class c; pure virtual protected function int f(int a); pure virtual static local task t(); int after; endclass
 //= config
 config cfg; localparam S = 1; design lib.top other; default liblist a b; cell lib.c use d.e : config; instance top.u liblist f; endconfig
 //= bind
