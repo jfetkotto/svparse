@@ -191,3 +191,11 @@
     (timed #5
       (cover cond=o
         (null)))))
+//= a delay followed by an unsized literal
+(module m
+  (initial
+    (block begin
+      (assign = dat 'h00010203 ctl=#1)
+      (assign = dat 'b0 ctl=#100)
+      (assign = dat 'b0 ctl=#100)
+      (assign = dat 8 'h4 ctl=#2))))

@@ -295,6 +295,11 @@ func (p *parser) parseDelayValue() ast.Expr {
 		return p.parseParen()
 	}
 	start := p.pos
+	if tok := p.peek(); tok.Kind == token.KindIntLiteral && isDecimalSize(tok.Text) {
+		// A plain number is the delay, not the size of a literal that follows:
+		// "#1 'h10" is a delay and then 'h10 (LRM A.2.2.3 delay_value).
+		return p.literal(start, ast.LitInt)
+	}
 	e := p.parsePrimary()
 	// A package-scoped name, "#pkg::delay" (a ps_identifier, LRM A.2.2.3).
 	for {

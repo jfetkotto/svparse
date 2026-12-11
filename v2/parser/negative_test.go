@@ -337,3 +337,11 @@ func TestBadAssertionAfterControlIsReported(t *testing.T) {
 		"module m; always @* assert (o endmodule",
 	)
 }
+
+// The value after a delay is still needed (LRM 10.4).
+func TestBadDelayWithoutValueIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial dat = #1 ; endmodule",
+		"module m; initial dat = # 'h1 ; endmodule",
+	)
+}

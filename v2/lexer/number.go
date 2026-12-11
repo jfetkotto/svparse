@@ -21,11 +21,15 @@ func (l *lexer) scanNumber() {
 	l.consumeDecimalDigits()
 	sizeText := string(l.runes[start:l.i])
 
-	if l.i < len(l.runes) && l.runes[l.i] == '\'' {
+	// After '#' or '##' the number is a delay, an unsigned number (LRM A.2.2.3
+	// delay_value), never the size of a literal: "#1 'h10" and "#100'b0" are
+	// a delay and then a literal.
+	afterDelay := len(l.toks) > 0 && (l.toks[len(l.toks)-1].Kind == token.KindHash || l.toks[len(l.toks)-1].Kind == token.KindHashHash)
+	if !afterDelay && l.i < len(l.runes) && l.runes[l.i] == '\'' {
 		l.scanTickPrefixedLiteral(startLine, startChar, start, sizeText)
 		return
 	}
-	if j := l.afterWhitespace(l.i); j > l.i && l.isBasePrefixAt(j) {
+	if j := l.afterWhitespace(l.i); !afterDelay && j > l.i && l.isBasePrefixAt(j) {
 		// "32 'd 1": LRM 5.7.1 allows white space between the size and the
 		// base. The whole spelling, spaces included, is one token.
 		l.advanceTo(j)
