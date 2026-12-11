@@ -152,6 +152,14 @@ func TestDriverRules(t *testing.T) {
 		{"constant elements then any bit", "module m; logic [7:0] q [4]; logic c; logic [2:0] a, b; always_ff @(posedge c) q[0][a] <= 1; always_ff @(posedge c) q[1][b] <= 0; endmodule", ""},
 		{"a type query is constant", "module m; logic [7:0] q, r; logic c; always_ff @(posedge c) q[1 +: $bits(r) - 1] <= 1; always_ff @(posedge c) q[0] <= 0; endmodule", ""},
 		{"output ports drive", "module s (input logic a, output logic b); assign b = a; endmodule module m; logic x, y, z; s u1 (.a(x), .b(y)); s u2 (.a(x), .b(y)); s u3 (x, z); assign z = 0; endmodule", "multiple-drivers,multiple-drivers"},
+		// Writes inside functions an always_comb, always_latch or always_ff
+		// calls are its own; inside tasks they are not (LRM 9.2.2.2).
+		{"function writes count", "module m; logic a, b, d; function automatic void fa(); a = 1; endfunction function automatic void fd(); d = 1; endfunction function automatic void outer(); fd(); endfunction always_comb fa(); assign a = 0; always_comb outer(); initial d = 0; endmodule", "multiple-drivers,multiple-drivers"},
+		{"task and local writes do not", "module m; logic c, e; task automatic te(); e <= 1; endtask function automatic int f(int x); int t; t = x; begin logic e; e = 1; end return t; endfunction always_ff @(posedge c) te(); always_ff @(posedge c) e <= 0; always_comb c = f(1); initial te(); endmodule", ""},
+		{"initial and always do not follow calls", "module m; logic g; function automatic void fg(); g = 1; endfunction initial fg(); always @(g) fg(); always_comb g = 0; endmodule", ""},
+		// A static function's result and static locals are shared by its
+		// callers (LRM 13.4.2); an automatic one's are not.
+		{"static function result", "module m; logic c; logic [3:0] a, b, x, y; function [3:0] g(input [3:0] v); g = v; endfunction function automatic [3:0] h(input [3:0] v); h = v; endfunction always_ff @(posedge c) x <= g(a); always_ff @(posedge c) y <= g(b); always_comb a = h(x); always_comb b = h(y); endmodule", "multiple-drivers"},
 		// ".*" connects the ports not named to signals of their names (LRM 23.3.2.4).
 		{"wildcard outputs drive", "module s (input logic i, output logic o, output logic p); assign o = i; assign p = i; endmodule module m; logic i, o, p; s u (.*); assign o = 0; s v (.p(), .*); always_comb p = 1; endmodule", "multiple-drivers,multiple-drivers,multiple-drivers"},
 		{"wildcard inputs and missing names", "module s (input logic i, output logic o, output logic q); assign o = i; assign q = i; endmodule module m; logic i, o; s u (.*, .q()); initial i = 0; endmodule", ""},
