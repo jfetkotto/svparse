@@ -54,7 +54,13 @@ def tools(sv, svlint_cfg):
         return lambda d, top: [sv, cmd, "-f", "files.f", "--top", top] + svparse_args(d)
 
     def slang(extra):
-        return lambda d, top: ["slang", "-f", "files.f", "--top", top, "-q", "--error-limit=0"] + slang_args(d) + extra
+        # Given twice, --error-limit=0 makes slang 12.2 print no errors at all
+        # (rsd's slang.args has it already).
+        def argv(d, top):
+            own = slang_args(d)
+            limit = [] if any(a.startswith("--error-limit") for a in own) else ["--error-limit=0"]
+            return ["slang", "-f", "files.f", "--top", top, "-q"] + limit + own + extra
+        return argv
 
     def svlint(cfg):
         return lambda d, top: ["svlint", "-c", cfg, "-f", "files.f"]
