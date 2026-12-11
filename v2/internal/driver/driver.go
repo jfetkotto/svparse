@@ -51,6 +51,8 @@ type Options struct {
 	// Stage, if set, is called as each stage of Analyze finishes with its name
 	// and how long it took (parse, compile, statements, names, elaborate,
 	// lint). It is for finding where time goes and does not change the result.
+	// Statements, names and elaborate run at the same time, so each reports
+	// its own time and they overlap. Stage is called from Analyze's goroutine.
 	Stage func(name string, took time.Duration)
 }
 
@@ -115,17 +117,52 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 	model := res.Comp.Model()
 	set.AddAll(model.Diagnostics())
 	stage("compile")
-	set.AddAll(model.CheckStatements())
-	stage("statements")
-	set.AddAll(model.CheckNames())
-	stage("names")
 
-	if opts.Elaborate || opts.Lint {
-		design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true})
-		res.Design = design
-		set.AddAll(ds)
-		stage("elaborate")
+	// The statement and name checks and elaboration only read the model,
+	// which is safe from several goroutines once Model has returned
+	// (sema/concurrent.go), and each finds what it reports itself, so they
+	// run at once and their findings do not depend on which ran first.
+	type finished struct {
+		name string
+		ds   []diag.Diagnostic
+		took time.Duration
 	}
+	checks := []struct {
+		name string
+		run  func() []diag.Diagnostic
+	}{
+		{"statements", model.CheckStatements},
+		{"names", model.CheckNames},
+	}
+	if opts.Elaborate || opts.Lint {
+		checks = append(checks, struct {
+			name string
+			run  func() []diag.Diagnostic
+		}{"elaborate", func() []diag.Diagnostic {
+			design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true})
+			res.Design = design
+			return ds
+		}})
+	}
+	done := make([]finished, len(checks))
+	var wg sync.WaitGroup
+	for i, ch := range checks {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			ds := ch.run()
+			done[i] = finished{ch.name, ds, time.Since(start)}
+		}()
+	}
+	wg.Wait()
+	for _, f := range done {
+		set.AddAll(f.ds)
+		if opts.Stage != nil {
+			opts.Stage(f.name, f.took)
+		}
+	}
+	lastStage = time.Now()
 	if opts.Lint {
 		set.AddAll(lint.Run(ctx, lint.Input{Comp: res.Comp, Design: res.Design, Comments: res.Comments}, opts.LintConfig))
 		stage("lint")

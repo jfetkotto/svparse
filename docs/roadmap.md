@@ -662,6 +662,13 @@ requiring identical `svparse elab` output and diagnostics.
       and cva6, times unchanged.
 - [ ] Serial `CheckStatements`/`CheckNames` on a worker pool; parallel
       elaboration of independent specializations.
+      - [x] `perf/parallel-checks`: `Analyze` runs `CheckStatements`,
+        `CheckNames` and elaboration at once on the shared model; findings are
+        identical (13 designs, 10 runs each; `TestAnalyzeStagesMatchOneByOne`
+        compares with running them in turn). `check` wall time: blackparrot
+        0.71 s to 0.62 s, cva6 0.32 s to 0.23 s, uvm 0.23 s to 0.18 s. The
+        checks now finish inside elaboration, so splitting them by file would
+        not shorten the run; elaboration is what is left.
 
 ## Diagnostics against slang
 
