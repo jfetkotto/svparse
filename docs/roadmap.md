@@ -797,10 +797,17 @@ requiring identical `svparse elab` output and diagnostics.
         so a rule finds what an earlier one bound. Lint stage: cva6 213 ms
         to 199 ms (`lint` 0.33 s to 0.30 s), blackparrot 518 ms to 474 ms
         (0.94 s to 0.89 s); `width-extension` 30 ms to 13 ms on cva6.
-      - Next: the four operand rules ask for different trees (each binds the
-        outermost expression of its own operators), so they barely share; one
-        walk with the union of their operators, keeping each rule's findings
-        and `seen` apart, as the conversion and width facts do.
+      - Tried and dropped: gathering each instance's nodes for
+        `eachSpecialization` once per run instead of once per rule. The
+        profile blamed that gathering for much of the zeroing in the operand
+        rules, but `lint` was no faster over 15 runs (blackparrot 0.89 s to
+        0.90 s, cva6 and taxi unchanged).
+      - Next: the four operand rules each walk every specialization's body
+        (about 10 to 60 ms each), and their binding is a minority of that.
+        One traversal could drive the four rules' walkers in step, each with
+        its own state (covered, seen, visited), so each makes the same
+        decisions as now. The first operand rule would keep the others'
+        findings for them to report.
 
 ## Diagnostics against slang
 
