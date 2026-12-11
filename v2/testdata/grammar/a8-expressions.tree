@@ -95,3 +95,6 @@
   (localparam b <int> = 8'hff)
   (localparam c <int> = 8'b6)
   (localparam d <int> = (+ 4'd6 1)))
+//= a macro formal as the digits of a based literal
+(module m
+  (localparam a <[11:0]> = (concat 4'h1 8'h11)))

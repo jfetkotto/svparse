@@ -1484,6 +1484,9 @@ header):
       parser joins them; LRM 22.5.1 substitutes text and 5.7.1 allows white
       space after the base. This replaces the earlier "not a bug" note:
       slang rejects it, the designs rely on it.
+- [x] `bugfix/base-formal-argument`: `{4'h1, 8'h k8}` in a macro body, a formal
+      as the digits of a based literal (verilator `t_sv_cpu_code`), reported
+      "has no digits" before the formal was substituted.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

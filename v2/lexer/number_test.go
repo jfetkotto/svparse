@@ -348,3 +348,16 @@ func TestLexDelayThenBasedLiteral(t *testing.T) {
 		}
 	}
 }
+
+// In a macro body the digits of a based literal may be a formal argument,
+// "8'h k" (LRM 22.5.1); outside one they may not.
+func TestLexBaseWithFormalArgument(t *testing.T) {
+	if _, errs := Lex("`define J(k) {4'h1, 8'h k}\n"); len(errs) != 0 {
+		t.Errorf("a formal after the base: %+v", errs)
+	}
+	for _, src := range []string{"8'h k;", "`define J(k) 8'h ;\n", "`define J(k) 8'h\n"} {
+		if _, errs := Lex(src); len(errs) == 0 {
+			t.Errorf("Lex(%q): no error for a base without digits", src)
+		}
+	}
+}
