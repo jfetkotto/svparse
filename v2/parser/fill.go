@@ -172,7 +172,7 @@ func fillExprs(root ast.Node) (errs []Error) {
 					n.Edge, n.Expr = t, n.Expr[1:]
 				}
 			}
-			n.ConnExpr = parseSpan(n.Expr, false, &errs)
+			n.ConnExpr = parseConnSpan(n.Expr, &errs)
 		case *ast.Class:
 			n.ExtendsArgExprs = parseArgSpan(n.ExtendsArgs, &errs)
 		}
@@ -222,6 +222,21 @@ func parseSpan(toks []preprocessor.Token, wrap bool, errs *[]Error) ast.Expr {
 	}
 	if wrap {
 		e = markTypeOrExpr(e)
+	}
+	return e
+}
+
+// parseConnSpan parses a port connection. As an actual argument of a checker
+// instance it may also be a sequence or property expression, with or without
+// a clocking event (LRM 17.3), which parseArg reads.
+func parseConnSpan(toks []preprocessor.Token, errs *[]Error) ast.Expr {
+	if len(toks) == 0 {
+		return nil
+	}
+	p := &parser{toks: toks}
+	e := p.parseArg(false)
+	if p.spanFailed(errs) {
+		return p.badSpan(toks)
 	}
 	return e
 }

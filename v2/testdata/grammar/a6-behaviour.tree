@@ -158,3 +158,22 @@
       (labeled a1
         (assert cond=d
           (null))))))
+//= event, clocked and property expressions as actual arguments
+(module m
+  (property p body=(clocked @(ev) (|-> x y))
+    (arg x)
+    (arg ev)
+    (arg y))
+  (assertion
+    (labeled a1
+      (assert spec=(call p a (clock-arg @(posedge clk)) b)
+        (null))))
+  (assertion
+    (labeled a2
+      (assert spec=(call p a (clock-arg @(negedge c or posedge d)) b)
+        (null))))
+  (instantiation chk
+    (instance u
+      (connection . (call p a (clock-arg @(posedge clk)) c))
+      (connection . (clocked @(posedge clk) (## a 1 b)))
+      (connection .q (|-> a b)))))

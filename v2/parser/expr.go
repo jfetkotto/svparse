@@ -1123,7 +1123,28 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 		// "$rose(x, @(posedge clk))": the optional clocking event of a
 		// sampled value function (LRM 16.9.3), held as a ClockedProp with no
 		// operand. Nothing else starts an expression with '@'.
-		return finish(p, start, &ast.ClockedProp{Event: p.parseTimingControl()})
+		ctl := p.parseTimingControl()
+		cp := &ast.ClockedProp{Event: ctl}
+		if k := p.peek().Kind; k != token.KindComma && k != token.KindRParen && k != token.KindEOF {
+			// "chk(@(posedge clk) a ##1 b)": a sequence or property actual
+			// argument with its clocking event (LRM 17.3, A.2.5).
+			cp.X = p.parsePropExpr()
+		}
+		return finish(p, start, cp)
+	case tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):
+		// "p(a, posedge clk)": an event expression as an actual argument
+		// (LRM 16.8.1, sequence_actual_arg), held as a ClockedProp with no
+		// operand like the clocking event above.
+		ctl := &ast.TimingControl{}
+		for {
+			ctl.Events = append(ctl.Events, p.parseEventTerm())
+			if nx := p.peek(); nx.Kind == token.KindKeyword && nx.Text == "or" {
+				p.advance()
+				continue
+			}
+			break
+		}
+		return finish(p, start, &ast.ClockedProp{Event: finishStmt(p, start, ctl)})
 	case tok.Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent:
 		p.advance() // '.'
 		na := &ast.NamedArg{Name: p.advance().Text}
@@ -1140,7 +1161,16 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 	case maybeType:
 		return p.parseExprOrType()
 	}
-	return p.parseExpr()
+	savePos, saveErrs := p.pos, len(p.errs)
+	e := p.parseExpr()
+	if _, _, _, _, ok := p.propInfix(); ok {
+		// "chk(.p(a |-> b))", "s(a ##1 b)": a property or sequence expression
+		// as an actual argument (LRM 16.8.1, A.2.5). An operator only those
+		// have follows, so read the argument again as one.
+		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		return p.parsePropExpr()
+	}
+	return e
 }
 
 func isScope(e ast.Expr) bool {

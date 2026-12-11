@@ -1465,6 +1465,12 @@ header):
       and a leftover `matches` in a statement is an error. Its entry left
       `invariants-baseline.txt` (13 stray cases). Left: the parenthesised
       `(x matches p) ? a : b`, which is not in the BNF and slang rejects.
+- [x] `bugfix/event-expression-actual`: `p(a, posedge clk)`, `chk(@(posedge
+      clk) a ##1 b)` and `.q(a |-> b)` as actual arguments were syntax errors
+      (LRM 16.8.1, 17.3, A.2.5). Event expressions are held as a `ClockedProp`
+      with no operand; a property or sequence is read again as one when an
+      operator only those have follows the first expression. Not done: an
+      argument that starts with `not`, `##` or `disable iff`.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

@@ -318,3 +318,13 @@ func TestBadMatchesConditionalIsReported(t *testing.T) {
 		"module m; assign a = t matches tagged b .w &&& ? 1 : 0; endmodule",
 	)
 }
+
+// An event or clocked sequence given as an actual argument must be complete
+// (LRM 16.8.1, 17.3).
+func TestBadEventActualIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; a1: assert property (p(a, posedge, b)); endmodule",
+		"module m; chk u(@(posedge clk a ##1 b); endmodule",
+		"module m; chk u(.q(a |-> )); endmodule",
+	)
+}
