@@ -175,10 +175,34 @@ func (c *nameChecker) integerBound(e ast.Expr) {
 }
 
 // sizeBound reports "[0]" or "[-1]" where the number of elements is given.
-func (c *nameChecker) sizeBound(dims []ast.Dim) {
+func (c *nameChecker) sizeBound(s *Scope, dims []ast.Dim) {
 	for i := range dims {
 		d := &dims[i]
+		if lit, ok := d.LeftExpr.(*ast.Literal); ok && lit.Kind == ast.LitUnbounded && d.RightExpr != nil {
+			// "[$:-1]": the bound of a queue is not negative (LRM 7.10.5).
+			if l := literalOf(d.RightExpr); l != nil {
+				if u, ok := d.RightExpr.(*ast.Unary); ok && u.Op == "-" && strings.Trim(l.Text, "0_") != "" {
+					c.badBound(d.RightExpr, "the bound of a queue cannot be negative")
+				}
+			}
+			continue
+		}
 		if d.RightExpr != nil || d.LeftExpr == nil {
+			continue
+		}
+		size := d.LeftExpr
+		if toe, ok := size.(*ast.TypeOrExpr); ok {
+			if s != nil && s.ClassifyName(toe) == NameType {
+				continue // an associative array's index type
+			}
+			size = toe.X
+		}
+		if c.localConstant(s, size) {
+			if v, _ := c.m.Eval(s, size, nil); v.Kind == ConstInt {
+				if n, ok := v.Int64(); ok && n <= 0 {
+					c.badBound(d.LeftExpr, "the size of an array must be positive")
+				}
+			}
 			continue
 		}
 		e, negative := d.LeftExpr, false
@@ -216,4 +240,37 @@ func (c *nameChecker) badBound(at ast.Expr, format string, args ...any) {
 	if c.suppress == 0 {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
 	}
+}
+
+// localConstant reports whether e is built only from literals and local
+// parameters, whose values no instance can override, so that it can be
+// evaluated where it is written.
+func (c *nameChecker) localConstant(s *Scope, e ast.Expr) bool {
+	if s == nil {
+		return false
+	}
+	named := false
+	ok := true
+	ast.Inspect(e, func(n ast.Node) bool {
+		if n == nil {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.Ident:
+			sym := s.Lookup(x.Name).Symbol
+			p, isParam := (*ast.Parameter)(nil), false
+			if sym != nil {
+				p, isParam = sym.Decl.(*ast.Parameter)
+			}
+			if !isParam || !p.IsLocal || sym.Kind != SymParameter {
+				ok = false
+			}
+			named = true
+		case *ast.Literal, *ast.Unary, *ast.Binary, *ast.Paren, *ast.TypeOrExpr:
+		default:
+			ok = false
+		}
+		return ok
+	})
+	return ok && named
 }

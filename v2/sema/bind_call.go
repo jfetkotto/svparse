@@ -171,6 +171,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		return bad(e)
 	}
 	if n := b.arrayMethodWith(e, f, recv); n != nil {
+		b.checkArrayMethod(e, f.Member, recv.Type(), nil)
 		return n
 	}
 	rt := Resolve(recv.Type())
@@ -210,6 +211,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	}
 	n.typ = builtinMethodType(rt, f.Member)
 	b.checkBuiltinArity(e, rt, f.Member)
+	b.checkArrayMethod(e, f.Member, rt, args)
 	return n
 }
 
@@ -345,6 +347,7 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 		}
 	}
 	b.systemArguments(name, args, n.Args)
+	b.systemArity(e, name, len(args))
 	switch name {
 	case "$signed", "$unsigned":
 		if IsIntegral(first) {

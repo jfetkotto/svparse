@@ -1,8 +1,7 @@
 // lrm: 7.8.5
 // expect: error
 // kind: semantic
-// The index of an associative array is not a real, a handle, or an
-// unpacked aggregate.
+// A real or shortreal is an illegal index type.
 module m;
   int a [real];
 endmodule

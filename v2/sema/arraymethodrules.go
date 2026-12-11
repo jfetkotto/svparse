@@ -1,0 +1,123 @@
+package sema
+
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// arrayArity is how many arguments the built-in methods of each kind of array
+// take, as a minimum and a maximum (LRM 7.5.2, 7.8, 7.9, 7.10, 7.11, 7.12).
+var (
+	queueArity = map[string][2]int{
+		"size": {0, 0}, "insert": {2, 2}, "delete": {0, 1}, "pop_front": {0, 0}, "pop_back": {0, 0},
+		"push_front": {1, 1}, "push_back": {1, 1},
+	}
+	dynamicArity = map[string][2]int{"size": {0, 0}, "delete": {0, 0}}
+	fixedArity   = map[string][2]int{"size": {0, 0}}
+	assocArity   = map[string][2]int{
+		"num": {0, 0}, "size": {0, 0}, "delete": {0, 1}, "exists": {1, 1},
+		"first": {1, 1}, "last": {1, 1}, "next": {1, 1}, "prev": {1, 1},
+	}
+	// locators need a "with" clause, and these methods take none (LRM 7.12).
+	needsWith = map[string]bool{
+		"find": true, "find_index": true, "find_first": true, "find_first_index": true,
+		"find_last": true, "find_last_index": true,
+	}
+	noWith = map[string]bool{"reverse": true, "shuffle": true, "size": true, "delete": true}
+)
+
+// checkArrayMethod reports a call of a built-in array method with the wrong
+// number of arguments, an argument that does not fit, a missing or unwanted
+// "with" clause, or a reduction over elements that cannot be reduced.
+func (b *binder) checkArrayMethod(e *ast.Call, name string, recv Type, args []BoundExpr) {
+	var table map[string][2]int
+	var elem Type
+	switch t := Resolve(recv).(type) {
+	case *Queue:
+		table, elem = queueArity, t.Elem
+	case *DynamicArray:
+		table, elem = dynamicArity, t.Elem
+	case *UnpackedArray:
+		table, elem = fixedArity, t.Elem
+	case *AssocArray:
+		table, elem = assocArity, t.Elem
+	default:
+		return
+	}
+	if want, ok := table[name]; ok {
+		switch got := len(e.Args); {
+		case got > want[1]:
+			b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
+			return
+		case got < want[0]:
+			b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+			return
+		}
+	}
+	if needsWith[name] && e.With == nil {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%s needs a with clause (LRM 7.12.1)", name)
+	}
+	if noWith[name] && e.With != nil {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%s takes no with clause (LRM 7.12.2)", name)
+	}
+	switch name {
+	case "push_back", "push_front", "insert":
+		if _, isQueue := Resolve(recv).(*Queue); isQueue && len(args) > 0 && !unknownType(elem) {
+			a := args[len(args)-1]
+			if !unknownType(a.Type()) && Assignment(elem, a.Type()) == Incompatible {
+				b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot put a %s in a queue of %s", a.Type(), elem)
+			}
+		}
+	case "sum", "product", "and", "or", "xor":
+		if r := Resolve(elem); r == String || (name != "sum" && name != "product" && IsReal(r)) {
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "%s cannot reduce elements of type %s (LRM 7.12.3)", name, elem)
+		}
+	case "first", "last", "next", "prev":
+		if _, assoc := Resolve(recv).(*AssocArray); assoc && len(e.Args) == 1 && !isLvalueExpr(e.Args[0]) {
+			b.errorf(diag.CodeInvalidExpression, e.Args[0].Pos(), "the argument of %s receives the index and must be a variable (LRM 7.9)", name)
+		}
+	}
+}
+
+// isLvalueExpr reports whether e can be written to: a name, a select or a
+// member of one.
+func isLvalueExpr(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident, *ast.ScopedName:
+		return true
+	case *ast.MemberSelect:
+		return isLvalueExpr(x.X)
+	case *ast.Index:
+		return isLvalueExpr(x.X)
+	case *ast.Paren:
+		return isLvalueExpr(x.X)
+	}
+	return false
+}
+
+// sysArity is how many arguments the system functions take that have a fixed
+// count, as a minimum and a maximum (LRM 20.5 to 20.9, 20.8).
+var sysArity = map[string][2]int{
+	"$clog2": {1, 1}, "$bits": {1, 1}, "$dimensions": {1, 1}, "$unpacked_dimensions": {1, 1},
+	"$size": {1, 2}, "$left": {1, 2}, "$right": {1, 2}, "$low": {1, 2}, "$high": {1, 2}, "$increment": {1, 2},
+	"$countones": {1, 1}, "$onehot": {1, 1}, "$onehot0": {1, 1}, "$isunknown": {1, 1},
+	"$signed": {1, 1}, "$unsigned": {1, 1}, "$itor": {1, 1}, "$rtoi": {1, 1},
+	"$sqrt": {1, 1}, "$ln": {1, 1}, "$log10": {1, 1}, "$exp": {1, 1}, "$floor": {1, 1}, "$ceil": {1, 1},
+	"$sin": {1, 1}, "$cos": {1, 1}, "$tan": {1, 1}, "$pow": {2, 2}, "$atan2": {2, 2}, "$hypot": {2, 2},
+	"$countbits": {2, 1 << 20},
+}
+
+// systemArity reports a call of a system function with the wrong number of
+// arguments.
+func (b *binder) systemArity(e ast.Expr, name string, got int) {
+	want, ok := sysArity[name]
+	if !ok {
+		return
+	}
+	switch {
+	case got > want[1]:
+		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
+	case got < want[0]:
+		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+	}
+}

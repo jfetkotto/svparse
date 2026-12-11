@@ -505,7 +505,8 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	// check's time on cva6.
 	base := *t
 	base.PackedDims = nil
-	_, ds := c.m.ResolveType(s, &base)
+	bt, ds := c.m.ResolveType(s, &base)
+	c.packedDimRules(bt, t)
 	for _, d := range ds {
 		if d.Code == diag.CodeUndeclared || d.Code == diag.CodeClassRule {
 			c.set.Add(d)
@@ -748,6 +749,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
 		w.c.repeatedNames(n)
+		if d, ok := n.(ast.Decl); ok {
+			w.c.aggregateRules(w.scope, d)
+		}
 		return w
 	case *ast.EnumMember:
 		w.c.declared[n] = true
@@ -766,7 +770,8 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Variable:
 		w.c.noteDeclConcat(w.scope, n.Name, n.InitialExpr)
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
-		w.c.sizeBound(n.UnpackedDims)
+		w.c.sizeBound(w.scope, n.UnpackedDims)
+		w.c.indexTypeRules(w.scope, n.UnpackedDims)
 		w.c.declared[n] = true
 		if n.TypeRefWithoutVar {
 			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)

@@ -918,7 +918,21 @@ func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 		t = xt.Elem
 	case *AssocArray:
 		t = xt.Elem
+		if xt.Index != nil && !unknownType(idx.Type()) {
+			ix := Resolve(xt.Index)
+			switch {
+			case ix == String && IsIntegral(idx.Type()) && !LiteralString(e.Index):
+				b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an array indexed by string takes a string index, not %s (LRM 7.8.2)", idx.Type())
+			case IsIntegral(ix) && Resolve(idx.Type()) == String:
+				b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an array indexed by %s takes an integral index, not a string (LRM 7.8.4)", xt.Index)
+			}
+		}
 	case *Integral, *Enum, *Struct, *Union:
+		if in, ok := xt.(*Integral); ok && !in.HasRange && (in.Base == BaseBit || in.Base == BaseLogic) {
+			if _, selected := x.(*BIndex); selected {
+				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a single bit has nothing to select (LRM 7.4.5, 11.5.1)")
+			}
+		}
 		if IsIntegral(xt) {
 			t = intT(1, false, IsFourState(xt))
 		}
@@ -1699,6 +1713,12 @@ func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
 // type. Anything else ("default:", positional items, a "[*]" array) is left
 // unmodelled.
 func (b *binder) bindAssocPattern(aa *AssocArray, p *ast.AssignPattern, n *BAssignPattern) BoundExpr {
+	for _, it := range p.Items {
+		if pi, ok := it.(*ast.PatternItem); !ok || (!pi.IsDefault && pi.Key == nil) {
+			b.errorf(diag.CodeIncompatibleTypes, it.Pos(), "an associative array literal gives index:value pairs (LRM 7.9.11)")
+			return n
+		}
+	}
 	if aa.Index == nil {
 		return n
 	}
