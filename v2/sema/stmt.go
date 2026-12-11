@@ -555,8 +555,20 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			}
 			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "function %q cannot be assigned to", sym.Name)
 			continue
+		case SymCovergroup:
+			if sym.Scope != nil && sym.Scope.Kind == ScopeClass {
+				// A covergroup declared in a class also declares a variable
+				// of its type, which the class's constructor makes by
+				// assigning it "new" and nothing else may assign (LRM 19.4).
+				if sub == nil || sub.name != "new" || sub.sym == nil || sub.sym.Scope != sym.Scope {
+					c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "embedded covergroup %q can only be assigned in the constructor of its class (LRM 19.4)", sym.Name)
+				}
+				continue
+			}
+			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
+			continue
 		case SymTask, SymModule, SymInterface, SymProgram, SymClass, SymTypedef, SymInstance, SymBlock,
-			SymGenerateBlock, SymModport, SymCovergroup, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
+			SymGenerateBlock, SymModport, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
 			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
 		}
