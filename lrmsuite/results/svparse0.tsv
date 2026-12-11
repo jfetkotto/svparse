@@ -333,3 +333,104 @@ tests/ch7/7.9.8-traversal-argument-not-variable.sv	false-accept
 tests/ch7/7.9.8-traversal-argument-types.sv	ok	
 tests/ch7/7.9.9-associative-array-assign-different-index.sv	false-accept	
 tests/ch7/7.9.9-associative-array-assignment.sv	ok	
+tests/ch8/8.10-static-method-this.sv	false-accept	
+tests/ch8/8.10-static-method-uses-instance-member.sv	false-accept	
+tests/ch8/8.10-static-method-virtual.sv	false-accept	
+tests/ch8/8.10-static-methods.sv	ok	
+tests/ch8/8.11-this-outside-class.sv	false-accept	
+tests/ch8/8.11-this.sv	ok	
+tests/ch8/8.12-assignment-and-copying.sv	ok	
+tests/ch8/8.12-copy-of-different-class.sv	false-accept	
+tests/ch8/8.13-assign-base-to-derived.sv	false-accept	
+tests/ch8/8.13-extends-cycle.sv	false-accept	
+tests/ch8/8.13-extends-non-class.sv	false-accept	
+tests/ch8/8.13-extends-self.sv	false-accept	
+tests/ch8/8.13-inheritance.sv	ok	
+tests/ch8/8.13-multiple-inheritance.sv	ok	8.13-multiple-inheritance.sv:7:19: error: expected ';' after class header
+tests/ch8/8.14-overridden-members.sv	ok	
+tests/ch8/8.14-override-with-different-signature.sv	false-accept	
+tests/ch8/8.15-super-in-class-without-base.sv	false-accept	
+tests/ch8/8.15-super-new-not-first.sv	false-accept	
+tests/ch8/8.15-super.sv	ok	
+tests/ch8/8.16-casting.sv	ok	
+tests/ch8/8.17-chaining-constructors.sv	ok	
+tests/ch8/8.17-chaining-missing-argument.sv	false-accept	
+tests/ch8/8.18-data-hiding.sv	ok	
+tests/ch8/8.18-local-access-from-subclass.sv	false-accept	
+tests/ch8/8.18-local-access-outside.sv	false-accept	
+tests/ch8/8.18-local-and-protected.sv	false-accept	
+tests/ch8/8.18-protected-access-outside.sv	false-accept	
+tests/ch8/8.19-const-assigned-after-new.sv	false-accept	
+tests/ch8/8.19-const-assigned-in-method.sv	false-accept	
+tests/ch8/8.19-const-assigned-twice.sv	false-accept	
+tests/ch8/8.19-const-properties.sv	ok	
+tests/ch8/8.20-virtual-methods.sv	ok	
+tests/ch8/8.20-virtual-on-property.sv	ok	8.20-virtual-on-property.sv:4:11: error: unexpected token "virtual", skipping to the next declaration
+tests/ch8/8.20-virtual-outside-class.sv	false-accept	
+tests/ch8/8.20-virtual-override-argument-count.sv	false-accept	
+tests/ch8/8.20-virtual-override-direction.sv	false-accept	
+tests/ch8/8.20-virtual-override-return-type.sv	false-accept	
+tests/ch8/8.21-abstract-class-instantiation.sv	false-accept	
+tests/ch8/8.21-abstract-classes.sv	ok	
+tests/ch8/8.21-pure-virtual-in-concrete-class.sv	false-accept	
+tests/ch8/8.21-pure-virtual-not-implemented.sv	false-accept	
+tests/ch8/8.21-pure-virtual-with-body.sv	ok	8.21-pure-virtual-with-body.sv:4:51: error: expected endclass, found endfunction
+tests/ch8/8.22-polymorphism.sv	ok	
+tests/ch8/8.23-class-scope-resolution.sv	false-reject	8.23-class-scope-resolution.sv:7:4: error: unexpected token "enum", skipping to the next declaration
+tests/ch8/8.23-scope-through-instance.sv	false-accept	
+tests/ch8/8.23-scope-unknown-member.sv	false-accept	
+tests/ch8/8.24-extern-never-defined.sv	false-accept	
+tests/ch8/8.24-out-of-block-return-mismatch.sv	false-accept	
+tests/ch8/8.24-out-of-block-signature-mismatch.sv	false-accept	
+tests/ch8/8.24-out-of-block-without-prototype.sv	false-accept	
+tests/ch8/8.24-out-of-block.sv	false-reject	8.24-out-of-block.sv:15:14: error: expected an identifier, found "new"
+tests/ch8/8.25-parameter-without-default-not-given.sv	false-accept	
+tests/ch8/8.25-parameter-without-default.sv	ok	
+tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	
+tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	
+tests/ch8/8.25-parameterized-class.sv	ok	
+tests/ch8/8.25-same-specialization-is-same-type.sv	ok	
+tests/ch8/8.25-too-many-parameters.sv	false-accept	
+tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	
+tests/ch8/8.25.1-parameterized-class-scope-default.sv	ok	
+tests/ch8/8.25.1-parameterized-class-scope.sv	false-reject	8.25.1-parameterized-class-scope.sv:8:14: error: expected an identifier, found "::"
+tests/ch8/8.26-extends-and-implements.sv	ok	
+tests/ch8/8.26-implements-a-class.sv	false-accept	
+tests/ch8/8.26-implements-not-implemented.sv	false-accept	
+tests/ch8/8.26-interface-class-extends-class.sv	false-accept	
+tests/ch8/8.26-interface-class-instantiated.sv	false-accept	
+tests/ch8/8.26-interface-class-with-body.sv	false-accept	
+tests/ch8/8.26-interface-class-with-property.sv	false-accept	
+tests/ch8/8.26-interface-class.sv	false-reject	8.26-interface-class.sv:9:36: error: expected ';' after class header
+tests/ch8/8.26-partial-implementation.sv	ok	
+tests/ch8/8.26.3-interface-class-type-access.sv	ok	
+tests/ch8/8.26.5-interface-class-assigned-to-class.sv	false-accept	
+tests/ch8/8.26.5-interface-class-assignment.sv	ok	
+tests/ch8/8.26.6-diamond.sv	ok	
+tests/ch8/8.26.6-method-name-conflict.sv	false-accept	
+tests/ch8/8.27-typedef-class-never-defined.sv	false-accept	
+tests/ch8/8.27-typedef-class.sv	ok	
+tests/ch8/8.28-classes-and-structures.sv	ok	
+tests/ch8/8.29-memory-management.sv	ok	
+tests/ch8/8.3-class-declaration.sv	ok	
+tests/ch8/8.3-class-duplicate-property.sv	false-accept	
+tests/ch8/8.3-class-end-label-mismatch.sv	false-accept	
+tests/ch8/8.3-class-in-package.sv	ok	
+tests/ch8/8.3-class-method-and-property-same-name.sv	false-accept	
+tests/ch8/8.30-weak-references.sv	ok	
+tests/ch8/8.4-new-of-non-class.sv	false-accept	
+tests/ch8/8.4-null-property-access-compile.sv	ok	
+tests/ch8/8.4-object-creation.sv	ok	
+tests/ch8/8.5-property-access-unknown.sv	false-accept	
+tests/ch8/8.5-property-initializers.sv	ok	
+tests/ch8/8.6-method-call-wrong-arguments.sv	false-accept	
+tests/ch8/8.6-methods.sv	ok	
+tests/ch8/8.7-constructor-is-a-function-not-task.sv	ok	8.7-constructor-is-a-function-not-task.sv:4:16: error: expected an identifier, found "new"
+tests/ch8/8.7-constructor-missing-argument.sv	false-accept	
+tests/ch8/8.7-constructor-return-type.sv	ok	8.7-constructor-return-type.sv:5:20: error: expected an identifier, found "int"
+tests/ch8/8.7-constructor.sv	ok	
+tests/ch8/8.8-typed-constructor-not-a-subclass.sv	false-accept	
+tests/ch8/8.8-typed-constructor.sv	ok	
+tests/ch8/8.9-non-static-via-scope.sv	false-accept	
+tests/ch8/8.9-static-properties.sv	ok	
+tests/ch8/8.9-static-property-via-scope.sv	ok	

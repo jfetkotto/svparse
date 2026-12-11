@@ -333,3 +333,104 @@ tests/ch7/7.9.8-traversal-argument-not-variable.sv	ok	7.9.8-traversal-argument-n
 tests/ch7/7.9.8-traversal-argument-types.sv	ok	
 tests/ch7/7.9.9-associative-array-assign-different-index.sv	ok	7.9.9-associative-array-assign-different-index.sv:7:13: error: value of type 'int$[int]' cannot be assigned to type 'int$[string]'
 tests/ch7/7.9.9-associative-array-assignment.sv	ok	
+tests/ch8/8.10-static-method-this.sv	ok	8.10-static-method-this.sv:7:37: error: invalid use of 'this' outside of a non-static method
+tests/ch8/8.10-static-method-uses-instance-member.sv	ok	8.10-static-method-uses-instance-member.sv:7:37: error: invalid use of non-static class property 'inst'
+tests/ch8/8.10-static-method-virtual.sv	ok	8.10-static-method-virtual.sv:5:20: error: qualifier 'static' cannot be used together with 'virtual' in a declaration
+tests/ch8/8.10-static-methods.sv	ok	
+tests/ch8/8.11-this-outside-class.sv	ok	8.11-this-outside-class.sv:6:15: error: invalid use of 'this' outside of a non-static method
+tests/ch8/8.11-this.sv	ok	
+tests/ch8/8.12-assignment-and-copying.sv	ok	
+tests/ch8/8.12-copy-of-different-class.sv	ok	8.12-copy-of-different-class.sv:8:28: error: value of type 'A' cannot be assigned to type 'B'
+tests/ch8/8.13-assign-base-to-derived.sv	ok	8.13-assign-base-to-derived.sv:8:13: error: value of type 'A' cannot be assigned to type 'B'
+tests/ch8/8.13-extends-cycle.sv	ok	8.13-extends-cycle.sv:6:11: error: circular dependency in inheritance chain for class 'A'
+tests/ch8/8.13-extends-non-class.sv	ok	8.13-extends-non-class.sv:6:19: error: 'myint' is not a class type
+tests/ch8/8.13-extends-self.sv	ok	8.13-extends-self.sv:5:11: error: circular dependency in inheritance chain for class 'A'
+tests/ch8/8.13-inheritance.sv	ok	
+tests/ch8/8.13-multiple-inheritance.sv	ok	8.13-multiple-inheritance.sv:8:20: error: expected ';'
+tests/ch8/8.14-overridden-members.sv	ok	
+tests/ch8/8.14-override-with-different-signature.sv	ok	8.14-override-with-different-signature.sv:7:50: error: virtual method argument 'a' is of type 'real' which differs from 'int' given in its superclass method
+tests/ch8/8.15-super-in-class-without-base.sv	ok	8.15-super-in-class-without-base.sv:5:31: error: class 'A' does not have a super class
+tests/ch8/8.15-super-new-not-first.sv	ok	8.15-super-new-not-first.sv:7:11: error: class 'B' must provide arguments for constructing base class 'A' via 'super.new' or the 'extends' clause
+tests/ch8/8.15-super.sv	ok	
+tests/ch8/8.16-casting.sv	ok	
+tests/ch8/8.17-chaining-constructors.sv	ok	
+tests/ch8/8.17-chaining-missing-argument.sv	ok	8.17-chaining-missing-argument.sv:7:11: error: class 'B' must provide arguments for constructing base class 'A' via 'super.new' or the 'extends' clause
+tests/ch8/8.18-data-hiding.sv	ok	
+tests/ch8/8.18-local-access-from-subclass.sv	ok	8.18-local-access-from-subclass.sv:6:41: error: 'l' is a local member of 'A'
+tests/ch8/8.18-local-access-outside.sv	ok	8.18-local-access-outside.sv:7:13: error: 'l' is a local member of 'A'
+tests/ch8/8.18-local-and-protected.sv	ok	8.18-local-and-protected.sv:5:18: error: qualifier 'protected' cannot be used together with 'local' in a declaration
+tests/ch8/8.18-protected-access-outside.sv	ok	8.18-protected-access-outside.sv:7:13: error: 'p' is a protected member of 'A'
+tests/ch8/8.19-const-assigned-after-new.sv	ok	8.19-const-assigned-after-new.sv:7:30: error: cannot assign to read-only variable 'a'
+tests/ch8/8.19-const-assigned-in-method.sv	ok	8.19-const-assigned-in-method.sv:5:46: error: cannot assign to read-only variable 'b'
+tests/ch8/8.19-const-assigned-twice.sv	ok	8.19-const-assigned-twice.sv:6:47: error: cannot assign to read-only variable 'a'
+tests/ch8/8.19-const-properties.sv	ok	
+tests/ch8/8.20-virtual-methods.sv	ok	
+tests/ch8/8.20-virtual-on-property.sv	ok	8.20-virtual-on-property.sv:5:12: error: expected member
+tests/ch8/8.20-virtual-outside-class.sv	ok	8.20-virtual-outside-class.sv:5:3: error: qualifiers are not allowed on out-of-block method definitions [-Wqualifiers-on-out-of-block]
+tests/ch8/8.20-virtual-override-argument-count.sv	ok	8.20-virtual-override-argument-count.sv:6:44: error: virtual method 'f' has different number of arguments from its superclass method
+tests/ch8/8.20-virtual-override-direction.sv	ok	8.20-virtual-override-direction.sv:6:57: error: direction of virtual method argument 'a' differs from the direction given in its superclass method
+tests/ch8/8.20-virtual-override-return-type.sv	ok	8.20-virtual-override-return-type.sv:6:39: error: return type 'string' of virtual method 'f' does not match 'int' declared in its superclass
+tests/ch8/8.21-abstract-class-instantiation.sv	ok	8.21-abstract-class-instantiation.sv:7:15: error: cannot create instance of virtual class 'A'
+tests/ch8/8.21-abstract-classes.sv	ok	
+tests/ch8/8.21-pure-virtual-in-concrete-class.sv	ok	8.21-pure-virtual-in-concrete-class.sv:5:39: error: pure virtual methods can only be declared in virtual classes
+tests/ch8/8.21-pure-virtual-not-implemented.sv	ok	8.21-pure-virtual-not-implemented.sv:7:11: error: 'B' cannot inherit from virtual class 'A' without providing an implementation for pure virtual method 'f'
+tests/ch8/8.21-pure-virtual-with-body.sv	ok	8.21-pure-virtual-with-body.sv:5:52: error: unexpected 'endfunction' delimiter
+tests/ch8/8.22-polymorphism.sv	ok	8.22-polymorphism.sv:16:12: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplicit-static]
+tests/ch8/8.23-class-scope-resolution.sv	ok	
+tests/ch8/8.23-scope-through-instance.sv	ok	8.23-scope-through-instance.sv:9:15: error: unknown class or package 'c'
+tests/ch8/8.23-scope-unknown-member.sv	ok	8.23-scope-unknown-member.sv:7:16: error: no member named 'nosuch' in class 'C'
+tests/ch8/8.24-extern-never-defined.sv	ok	8.24-extern-never-defined.sv:5:32: error: implementation not found in parent scope for 'f' [-Wmember-impl-not-found]
+tests/ch8/8.24-out-of-block-return-mismatch.sv	ok	8.24-out-of-block-return-mismatch.sv:5:28: error: return type 'string' of method 'f' does not match 'int' declared in its prototype
+tests/ch8/8.24-out-of-block-signature-mismatch.sv	ok	8.24-out-of-block-signature-mismatch.sv:6:26: error: method argument 'a' is of type 'real' which differs from 'int' given in its prototype
+tests/ch8/8.24-out-of-block-without-prototype.sv	ok	8.24-out-of-block-without-prototype.sv:6:16: error: out-of-block definition of 'f' does not match any declaration in 'C'
+tests/ch8/8.24-out-of-block.sv	ok	
+tests/ch8/8.25-parameter-without-default-not-given.sv	ok	8.25-parameter-without-default-not-given.sv:6:7: error: instance of 'Box' does not provide a value for parameter 'T' and it does not have a default value
+tests/ch8/8.25-parameter-without-default.sv	ok	
+tests/ch8/8.25-parameterized-class-different-specializations.sv	ok	8.25-parameterized-class-different-specializations.sv:9:28: error: value of type 'Box#(1)' cannot be assigned to type 'Box#(2)'
+tests/ch8/8.25-parameterized-class-wrong-type.sv	ok	8.25-parameterized-class-wrong-type.sv:7:30: error: no implicit conversion from 'int' to 'T' (aka 'string'); explicit conversion exists, are you missing a cast?
+tests/ch8/8.25-parameterized-class.sv	ok	
+tests/ch8/8.25-same-specialization-is-same-type.sv	ok	
+tests/ch8/8.25-too-many-parameters.sv	ok	8.25-too-many-parameters.sv:6:12: error: too many parameter assignments given for 'Box' (2 given, expected 1)
+tests/ch8/8.25.1-parameterized-class-scope-bare.sv	ok	8.25.1-parameterized-class-scope-bare.sv:8:15: error: cannot refer to generic class with '::' without providing parameter assignments
+tests/ch8/8.25.1-parameterized-class-scope-default.sv	ok	
+tests/ch8/8.25.1-parameterized-class-scope.sv	ok	
+tests/ch8/8.26-extends-and-implements.sv	ok	
+tests/ch8/8.26-implements-a-class.sv	ok	8.26-implements-a-class.sv:7:22: error: cannot implement non-interface class 'A'
+tests/ch8/8.26-implements-not-implemented.sv	ok	8.26-implements-not-implemented.sv:6:22: error: class 'C' must provide an implementation for method 'f' specified in interface class 'I'
+tests/ch8/8.26-interface-class-extends-class.sv	ok	8.26-interface-class-extends-class.sv:6:29: error: an interface class cannot extend non-interface class 'A'
+tests/ch8/8.26-interface-class-instantiated.sv	ok	8.26-interface-class-instantiated.sv:7:15: error: cannot create instance of interface class 'I'
+tests/ch8/8.26-interface-class-with-body.sv	ok	8.26-interface-class-with-body.sv:5:30: error: method in interface class must be marked 'pure'
+tests/ch8/8.26-interface-class-with-property.sv	ok	8.26-interface-class-with-property.sv:5:22: error: member not allowed in interface class declaration
+tests/ch8/8.26-interface-class.sv	ok	
+tests/ch8/8.26-partial-implementation.sv	ok	
+tests/ch8/8.26.3-interface-class-type-access.sv	ok	
+tests/ch8/8.26.5-interface-class-assigned-to-class.sv	ok	8.26.5-interface-class-assigned-to-class.sv:8:13: error: value of type 'I' cannot be assigned to type 'C'
+tests/ch8/8.26.5-interface-class-assignment.sv	ok	
+tests/ch8/8.26.6-diamond.sv	ok	
+tests/ch8/8.26.6-method-name-conflict.sv	ok	8.26.6-method-name-conflict.sv:10:22: error: return type 'int' of virtual method 'f' does not match 'string' declared in its superclass
+tests/ch8/8.27-typedef-class-never-defined.sv	ok	8.27-typedef-class-never-defined.sv:5:17: error: forward typedef 'Ghost' does not resolve to a data type
+tests/ch8/8.27-typedef-class.sv	ok	
+tests/ch8/8.28-classes-and-structures.sv	ok	
+tests/ch8/8.29-memory-management.sv	ok	
+tests/ch8/8.3-class-declaration.sv	ok	
+tests/ch8/8.3-class-duplicate-property.sv	ok	8.3-class-duplicate-property.sv:5:24: error: redefinition of 'a' with a different type: 'real' vs 'int' [-Wredefinition-different-type]
+tests/ch8/8.3-class-end-label-mismatch.sv	ok	8.3-class-end-label-mismatch.sv:5:23: error: 'B' doesn't match previous name 'A'
+tests/ch8/8.3-class-in-package.sv	ok	
+tests/ch8/8.3-class-method-and-property-same-name.sv	ok	8.3-class-method-and-property-same-name.sv:5:32: error: redefinition of 'a' [-Wredefinition]
+tests/ch8/8.30-weak-references.sv	ok	
+tests/ch8/8.4-new-of-non-class.sv	ok	8.4-new-of-non-class.sv:6:15: error: new class expression can only be used in an assignment to a class type
+tests/ch8/8.4-null-property-access-compile.sv	ok	
+tests/ch8/8.4-object-creation.sv	ok	8.4-object-creation.sv:7:7: warning: initializing a static variable in a procedural context requires an explicit 'static' keyword [-Wexplicit-static]
+tests/ch8/8.5-property-access-unknown.sv	ok	8.5-property-access-unknown.sv:7:13: error: no member named 'b' in 'C'
+tests/ch8/8.5-property-initializers.sv	ok	
+tests/ch8/8.6-method-call-wrong-arguments.sv	ok	8.6-method-call-wrong-arguments.sv:8:15: error: too many arguments for 'f'; expected 1 but 2 were provided
+tests/ch8/8.6-methods.sv	ok	
+tests/ch8/8.7-constructor-is-a-function-not-task.sv	ok	8.7-constructor-is-a-function-not-task.sv:5:12: error: class constructors cannot be tasks
+tests/ch8/8.7-constructor-missing-argument.sv	ok	8.7-constructor-missing-argument.sv:7:15: error: too few arguments for 'new'; expected 1 but 0 were provided
+tests/ch8/8.7-constructor-return-type.sv	ok	8.7-constructor-return-type.sv:6:25: error: class constructors cannot declare a return type
+tests/ch8/8.7-constructor.sv	ok	
+tests/ch8/8.8-typed-constructor-not-a-subclass.sv	ok	8.8-typed-constructor-not-a-subclass.sv:8:13: error: value of type 'B' cannot be assigned to type 'A'
+tests/ch8/8.8-typed-constructor.sv	ok	
+tests/ch8/8.9-non-static-via-scope.sv	ok	8.9-non-static-via-scope.sv:7:11: error: invalid use of non-static class property 'n'
+tests/ch8/8.9-static-properties.sv	ok	
+tests/ch8/8.9-static-property-via-scope.sv	ok	

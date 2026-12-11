@@ -1568,7 +1568,8 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
       of 60 clauses). slang agrees with 89; svparse2 differs on 27, baselined
       (packed struct and union member rules, queue and associative array
       method arguments, array shape checks).
-- [ ] Chapters 1 to 4, 8 to 42 and Annexes A to H, in order.
+- [x] `feature/lrm-suite-ch8`: chapter 8, classes (101 tests, 40 of 48 clauses). slang agrees with all; svparse2 differs on 31, baselined (virtual override signatures, abstract and interface class rules, extern definitions, constructor chaining).
+- [ ] Chapters 1 to 4, 9 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
 
