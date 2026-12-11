@@ -1559,6 +1559,11 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
       `===`, `!==`) is a constant that is 1 when the types match (LRM 6.23);
       a vector ranged `[w-1:0]` matches the atom of that width (6.22.1 e);
       `parameter type T = type(x)`. LRM suite baseline 42 to 32.
+- [x] `bugfix/enum-member-values`: an enum member's value must fit the base
+      type, no two members share a value (increments and ranged members
+      included), the base type is integral (LRM 6.19); string and enum
+      built-in methods check their argument count (6.16, 6.19.5). LRM suite
+      baseline 32 to 22.
 - [ ] Chapters 1 to 4, 7 to 42 and Annexes A to H, in order.
 
 ## M9: sigilsv2 adoption
