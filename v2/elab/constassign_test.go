@@ -66,3 +66,18 @@ func TestArrayMethodElementTypes(t *testing.T) {
 		}
 	}
 }
+
+// A parameter takes a value and a type parameter a type (LRM 6.20.3).
+func TestParameterKindOverrides(t *testing.T) {
+	for src, want := range map[string]bool{
+		"module c #(parameter type T = int) (); endmodule module m; c #(.T(5 + 5)) u (); endmodule": true,
+		"module c #(parameter int P = 1) (); endmodule module m; c #(.P(int)) u (); endmodule":      true,
+		"module c #(parameter type T = int) (); endmodule module m; c #(.T(logic)) u (); endmodule": false,
+		"module c #(parameter int P = 1) (); endmodule module m; c #(.P(3)) u (); endmodule":        false,
+	} {
+		_, ds := elaborate(t, src, Options{})
+		if got := len(ds) > 0; got != want {
+			t.Errorf("%s: diagnostics %v, want error: %v", src, ds, want)
+		}
+	}
+}

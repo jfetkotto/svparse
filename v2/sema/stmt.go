@@ -626,6 +626,14 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
 		}
+		if v, isVar := sym.Decl.(*ast.Variable); isVar && v.Const && sym.Scope != nil && sym.Scope.Kind != ScopeClass && kind != "force" {
+			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "%q is declared const and cannot be assigned (LRM 6.20.6)", sym.Name)
+			continue
+		}
+		if v, isVar := sym.Decl.(*ast.Variable); isVar && kind == "continuous" && v.Type.Name == "chandle" {
+			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a chandle cannot be driven by a continuous assignment (LRM 6.14)")
+			continue
+		}
 		if t.hier {
 			continue
 		}

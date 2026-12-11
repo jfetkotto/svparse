@@ -1113,6 +1113,12 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 			return n
 		}
 	}
+	switch e.Op {
+	case "%", "&", "|", "^", "~^", "^~", "<<", ">>", "<<<", ">>>", "&&&":
+		if (IsReal(xt) || IsReal(yt)) && e.Op != "&&&" {
+			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.3.1)", e.Op)
+		}
+	}
 	switch {
 	case arithOps[e.Op]:
 		u := unify(xt, yt)

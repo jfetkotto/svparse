@@ -295,7 +295,16 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			continue
 		}
 		overridden[sym] = true
-		if sym.Kind == sema.SymTypeParam || e.model.IsTypeExpr(ov.scope, ov.expr) {
+		isType := e.model.IsTypeExpr(ov.scope, ov.expr)
+		switch {
+		case sym.Kind != sema.SymTypeParam && isType:
+			e.errorf(diag.CodeInvalidExpression, ov.at, "parameter %q takes a value, not a type (LRM 6.20.3)", sym.Name)
+			continue
+		case sym.Kind == sema.SymTypeParam && !isType && valueShaped(ov.expr):
+			e.errorf(diag.CodeInvalidExpression, ov.at, "type parameter %q takes a type, not an expression (LRM 6.20.3)", sym.Name)
+			continue
+		}
+		if sym.Kind == sema.SymTypeParam || isType {
 			// In the instantiating scope's instance, so a type there that
 			// depends on its parameters has their values.
 			t, ds := e.model.NewInstance(ov.env).ResolveTypeExpr(ov.scope, ov.expr)
@@ -672,4 +681,14 @@ func abs(n int64) int64 {
 func hasPortExpressions(def *sema.Definition) bool {
 	c, ok := def.Decl.(*ast.Container)
 	return ok && slices.ContainsFunc(c.Ports, func(p ast.Port) bool { return p.Explicit || p.Ref != nil })
+}
+
+// valueShaped reports an expression that is plainly a value and cannot name a
+// type: a literal or an operator applied to operands.
+func valueShaped(e ast.Expr) bool {
+	switch e.(type) {
+	case *ast.Literal, *ast.Binary, *ast.Unary, *ast.Concat:
+		return true
+	}
+	return false
 }

@@ -783,11 +783,15 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.ParamOverride:
 		w.c.noHierarchy(w.scope, n.ValueExpr)
 		return w
+	case *ast.Nettype:
+		w.c.nettypeRules(w.scope, n)
+		return w
 	case *ast.Variable:
 		w.c.noteDeclConcat(w.scope, n.Name, n.InitialExpr)
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.sizeBound(w.scope, n.UnpackedDims)
 		w.c.indexTypeRules(w.scope, n.UnpackedDims)
+		w.c.netRules(w.scope, n)
 		if (n.IsRand || n.IsRandC) && w.scope != nil && w.scope.Kind != ScopeClass && w.c.suppress == 0 && !w.c.aggMember[n] {
 			w.c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
 				Message: "rand and randc qualify class properties (LRM 18.4)"})

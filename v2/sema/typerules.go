@@ -118,3 +118,93 @@ func (c *nameChecker) indexTypeRules(s *Scope, dims []ast.Dim) {
 		}
 	}
 }
+
+// builtinNets are the net types of LRM 6.6.
+var builtinNets = map[string]bool{
+	"wire": true, "tri": true, "wand": true, "wor": true, "triand": true, "trior": true,
+	"tri0": true, "tri1": true, "supply0": true, "supply1": true, "uwire": true, "trireg": true,
+}
+
+// netRules checks a variable declaration that declares a net: the data type
+// of a built-in net is 4-state integral (LRM 6.7.1), a charge strength belongs
+// to a trireg, and a drive strength pairs a 0 strength with a 1 strength,
+// neither of them highz together (LRM 6.3.2). A "const" variable has a value
+// (LRM 6.20.6).
+func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
+	if c.suppress > 0 || s == nil {
+		return
+	}
+	if n.Const && n.InitialExpr == nil && s.Kind != ScopeClass {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+			Message: "a const variable needs an initial value (LRM 6.20.6)"})
+	}
+	net := n.NetType
+	if net == "" && builtinNets[n.Type.Name] {
+		net = n.Type.Name
+	}
+	if !builtinNets[net] {
+		return
+	}
+	if net != "trireg" && len(n.DriveStrength) == 1 {
+		switch n.DriveStrength[0] {
+		case "small", "medium", "large":
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+				Message: "a charge strength applies to a trireg, not a " + net + " (LRM 6.3.2.1)"})
+		}
+	}
+	if len(n.DriveStrength) == 2 {
+		a, b := n.DriveStrength[0], n.DriveStrength[1]
+		zero := func(x string) bool { return x == "supply0" || x == "strong0" || x == "pull0" || x == "weak0" || x == "highz0" }
+		one := func(x string) bool { return x == "supply1" || x == "strong1" || x == "pull1" || x == "weak1" || x == "highz1" }
+		switch {
+		case a == "highz0" && b == "highz1" || a == "highz1" && b == "highz0":
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+				Message: "a drive strength cannot be highz for both values (LRM 6.3.2.2)"})
+		case zero(a) && zero(b) || one(a) && one(b):
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+				Message: "a drive strength gives one strength for 0 and one for 1 (LRM 6.3.2.2)"})
+		}
+	}
+	if n.Type.Name == "" || builtinNets[n.Type.Name] {
+		return
+	}
+	t, _ := c.m.ResolveType(s, &n.Type)
+	if t == nil || IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
+		return
+	}
+	if !IsIntegral(t) || !IsFourState(t) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+			Message: "the data type of a " + net + " is 4-state integral, not " + t.String() + " (LRM 6.7.1)"})
+	}
+}
+
+// nettypeRules checks the data type of a user-defined nettype: 4-state
+// integral, real, or an unpacked array or struct of these (LRM 6.6.7).
+func (c *nameChecker) nettypeRules(s *Scope, n *ast.Nettype) {
+	if s == nil || c.suppress > 0 || n.Type.Name == "" {
+		return
+	}
+	t, _ := c.m.ResolveType(s, &n.Type)
+	if t == nil || IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
+		return
+	}
+	var ok func(t Type, depth int) bool
+	ok = func(t Type, depth int) bool {
+		if depth > 8 {
+			return true
+		}
+		switch r := Resolve(t).(type) {
+		case *Real:
+			return true
+		case *UnpackedArray:
+			return ok(r.Elem, depth+1)
+		case *Struct:
+			return true
+		}
+		return IsIntegral(t) && IsFourState(t)
+	}
+	if !ok(t, 0) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+			Message: "the data type of a nettype cannot be " + t.String() + " (LRM 6.6.7)"})
+	}
+}

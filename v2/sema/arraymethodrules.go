@@ -79,20 +79,16 @@ func (b *binder) checkArrayMethod(e *ast.Call, name string, recv Type, args []Bo
 	}
 }
 
-// isLvalueExpr reports whether e can be written to: a name, a select or a
-// member of one.
+// isLvalueExpr reports whether e is plainly not a variable (a literal or an
+// operator on operands); anything else may be one.
 func isLvalueExpr(e ast.Expr) bool {
 	switch x := e.(type) {
-	case *ast.Ident, *ast.ScopedName:
-		return true
-	case *ast.MemberSelect:
-		return isLvalueExpr(x.X)
-	case *ast.Index:
-		return isLvalueExpr(x.X)
+	case *ast.Literal, *ast.Binary, *ast.Unary:
+		return false
 	case *ast.Paren:
 		return isLvalueExpr(x.X)
 	}
-	return false
+	return true
 }
 
 // sysArity is how many arguments the system functions take that have a fixed
@@ -104,7 +100,7 @@ var sysArity = map[string][2]int{
 	"$signed": {1, 1}, "$unsigned": {1, 1}, "$itor": {1, 1}, "$rtoi": {1, 1},
 	"$sqrt": {1, 1}, "$ln": {1, 1}, "$log10": {1, 1}, "$exp": {1, 1}, "$floor": {1, 1}, "$ceil": {1, 1},
 	"$sin": {1, 1}, "$cos": {1, 1}, "$tan": {1, 1}, "$pow": {2, 2}, "$atan2": {2, 2}, "$hypot": {2, 2},
-	"$countbits": {2, 1 << 20}, "$urandom_range": {1, 2}, "$urandom": {0, 1}, "$random": {0, 1},
+	"$countbits": {2, 1 << 20}, "$urandom_range": {1, 2}, "$cast": {2, 2}, "$urandom": {0, 1}, "$random": {0, 1},
 }
 
 // systemArity reports a call of a system function with the wrong number of
