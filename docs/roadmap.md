@@ -932,10 +932,14 @@ requiring identical `svparse elab` output and diagnostics.
         unchanged (elaboration and preprocessing set theirs). The flat
         profile has no hot spot left (the collector's marking first, then
         `bitsAt` at 2%); what remains is the allocation of bound trees that
-        `CheckNames` only reads for diagnostics. The next step is a design
-        change: a binding mode that checks names without building the tree,
-        or `CheckNames` over files in parallel again (dropped before because
-        it slowed uvm's elaboration through the build lock).
+        `CheckNames` only reads for diagnostics.
+      - Dropped: a binding mode that checks names without building the tree.
+        With the collector off `CheckNames` falls from 72 ms to 53 ms on
+        cva6, and tree nodes are about 20% of what it allocates, so the mode
+        would save about 5 ms of it (2 to 3 ms of `check`). It would be a
+        second path through the binder for nearly every expression, with
+        diagnostics kept in step with `Bind`'s, and would still build trees
+        wherever a constant is evaluated.
 
 ## Diagnostics against slang
 
