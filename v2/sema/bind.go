@@ -237,6 +237,14 @@ func (b *binder) bindOperands(es ...ast.Expr) {
 func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 	switch e.Kind {
 	case ast.LitInt, ast.LitUnbasedUnsized:
+		// Shared by every binder of the model: nothing changes a bound
+		// literal but propagate, and that only an unbased unsized one, which
+		// is not kept (LRM 5.7.1).
+		if e.Kind == ast.LitInt {
+			if lit, ok := b.m.literals.Load(e); ok {
+				return lit.(*BLiteral)
+			}
+		}
 		v, err := svint.ParseLiteral(e.Text)
 		if err != nil {
 			b.errorf(diag.CodeInvalidType, e.Pos(), "%v", err)
@@ -254,7 +262,12 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 		default:
 			t = intT(v.Width(), v.Signed(), true)
 		}
-		return &BLiteral{exprInfo: exprInfo{t, e}, Kind: e.Kind, Value: v}
+		lit := &BLiteral{exprInfo: exprInfo{t, e}, Kind: e.Kind, Value: v}
+		if e.Kind == ast.LitInt {
+			kept, _ := b.m.literals.LoadOrStore(e, lit)
+			return kept.(*BLiteral)
+		}
+		return lit
 	case ast.LitReal, ast.LitTime:
 		num := strings.ReplaceAll(e.Text, "_", "")
 		unit := ""
