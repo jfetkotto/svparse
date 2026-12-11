@@ -123,6 +123,14 @@ add a case to `v2/testdata/grammar/`, run `go test ./parser -run GrammarTrees
 committing it. Pair every newly accepted form with the broken forms that must
 still be reported (`parser/negative_test.go`).
 
+## LRM suite
+
+`lrmsuite/` holds hand-written tests tied to LRM clauses, run through every
+parser we can reach. A change that fixes a case in `lrmsuite/baseline/svparse2.txt`
+removes its line; `cd lrmsuite && go run ./cmd/lrmsuite check -tool svparse2`
+must pass before merging. A new construct gets a test there too, with its
+clause cited.
+
 ## Before merging
 
 Run what CI runs, from `v2/` (and `go build ./... && go test ./...` at the

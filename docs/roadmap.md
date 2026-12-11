@@ -1537,6 +1537,18 @@ From elaborating whole repos (`lint` over every file, `~/proj/sigilsbench/more`)
   other svparse-only errors (7 `interface-port-mismatch`, 4
   `not-constant`, 5 `undeclared-identifier`) still need looking at.
 
+## LRM suite (`lrmsuite/`)
+
+Hand-written tests for every clause of IEEE 1800-2023, run through svparse v2,
+the v0/v1 module, slang, Verilator and svlint (see `lrmsuite/README.md`).
+`go run ./cmd/lrmsuite coverage` is the progress report. One branch per
+chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
+
+- [x] `feature/lrm-suite`: runner, clause index, baseline, chapter 5 (72 tests).
+      svparse2 disagrees on 4 (zero-size literal, leading underscore, x mixed
+      into decimal digits, backslash-newline in a string).
+- [ ] Chapters 1 to 4, 6 to 42 and Annexes A to H, in order.
+
 ## M9: sigilsv2 adoption
 
 - [x] After M1: bump svparse, no behaviour change (sigilsv2 imports the v2 module path; `chore/svparse-v2`)
