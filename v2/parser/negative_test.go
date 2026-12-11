@@ -288,6 +288,7 @@ func TestBadClassScopeOverridesAreReported(t *testing.T) {
 func TestBadPortAttributeIsReported(t *testing.T) {
 	mustReport(t,
 		"module m(input a, (* keep *)); endmodule",
+		"module m((* keep *)); endmodule",
 		"module m(input a, (* keep input b); endmodule",
 	)
 }

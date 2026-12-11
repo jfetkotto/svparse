@@ -1446,6 +1446,8 @@ allows one hop) and a delay `#sub.delay`.
       space between size and base (LRM 5.7.1) gave "invalid literal size".
       Not a bug: `32'd` followed by a macro that expands to the digits is
       rejected by slang too (riscv, biriscv); LRM 22.5.1 substitutes tokens.
+- [x] `bugfix/attribute-only-port`: `module m((* a *));` was accepted; an
+      attribute with no port after it is an error (LRM A.1.3).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

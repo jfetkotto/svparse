@@ -54,7 +54,12 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	empty, declared := -1, false
 	for i, group := range groups {
 		// "{ attribute_instance } ansi_port_declaration" (LRM A.1.3).
-		group = p.dropAttributes(group)
+		if bare := p.dropAttributes(group); len(bare) == 0 && len(group) > 0 {
+			p.errorf(group[0], "an attribute must be followed by a port declaration")
+			continue
+		} else {
+			group = bare
+		}
 		if len(group) == 0 {
 			if empty < 0 {
 				empty = i // judged below, once the kind of list is known
