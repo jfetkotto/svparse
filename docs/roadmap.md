@@ -1435,6 +1435,12 @@ allows one hop) and a delay `#sub.delay`.
       A.6.6) and non-ANSI interface ports, `ifc.mp name;` and `ifc name;`
       in the body (LRM 23.2.2.3, A.2.1.2), were errors; the second also made
       a duplicate-declaration error. The type is attached to the header port.
+- [x] `bugfix/class-scope-param-override`: `Outer#(T)::Inner #(U) x;` was a
+      syntax error; each class in a scope chain may be parameterized (LRM
+      A.2.2.1). The last class's overrides are in `Type.ParamOverrides`; those
+      between are not modelled. Not a bug, from the same scan:
+      `t_constraint_dist_foreach_if.v` writes `(a dist {...})`, and `dist`
+      is not allowed inside parentheses by A.1.10.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
