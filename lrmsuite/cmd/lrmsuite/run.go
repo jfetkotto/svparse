@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -135,12 +136,17 @@ type outcome struct {
 
 func (t *tool) run(test *Test) outcome {
 	abs, _ := filepath.Abs(test.Path)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	argv := t.argv(test, abs)
 	bin := t.bin
 	cmd := exec.CommandContext(ctx, bin, argv...)
 	cmd.Dir = filepath.Dir(abs)
+	// A tool may start helpers (verilator is a wrapper around verilator_bin):
+	// run them as one group so a timeout ends them all.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 2 * time.Second
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()
