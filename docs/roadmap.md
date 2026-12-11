@@ -865,9 +865,13 @@ requiring identical `svparse elab` output and diagnostics.
       168 ms), uvm 0.22 s to 0.20 s, taxi 0.75 s to 0.67 s, rsd 0.10 s to
       0.08 s; peak memory unchanged; output identical on 13 designs over 5
       runs.
-      - Next: elaboration's assignment-check workers copy environments
-        that start with empty caches (`elab/isolate.go`); forks of the
-        finished build's environments would read what the build worked out.
+      - [x] `perf/elab-check-forks`: elaboration's assignment-check workers
+        bind under forks of the finished build's environments in place of
+        `elab/isolate.go`'s copies, which started with empty caches; the
+        isolation code is gone. Output identical on 13 designs; wall time
+        and memory unchanged (cva6 allocation 429 MB to 426 MB), since the
+        workers were not on the critical path. The elab race test reports
+        19 races when the workers bind with the nodes' own environments.
 
 ## Diagnostics against slang
 
