@@ -152,6 +152,9 @@ func TestDriverRules(t *testing.T) {
 		{"constant elements then any bit", "module m; logic [7:0] q [4]; logic c; logic [2:0] a, b; always_ff @(posedge c) q[0][a] <= 1; always_ff @(posedge c) q[1][b] <= 0; endmodule", ""},
 		{"a type query is constant", "module m; logic [7:0] q, r; logic c; always_ff @(posedge c) q[1 +: $bits(r) - 1] <= 1; always_ff @(posedge c) q[0] <= 0; endmodule", ""},
 		{"output ports drive", "module s (input logic a, output logic b); assign b = a; endmodule module m; logic x, y, z; s u1 (.a(x), .b(y)); s u2 (.a(x), .b(y)); s u3 (x, z); assign z = 0; endmodule", "multiple-drivers,multiple-drivers"},
+		// ".*" connects the ports not named to signals of their names (LRM 23.3.2.4).
+		{"wildcard outputs drive", "module s (input logic i, output logic o, output logic p); assign o = i; assign p = i; endmodule module m; logic i, o, p; s u (.*); assign o = 0; s v (.p(), .*); always_comb p = 1; endmodule", "multiple-drivers,multiple-drivers,multiple-drivers"},
+		{"wildcard inputs and missing names", "module s (input logic i, output logic o, output logic q); assign o = i; assign q = i; endmodule module m; logic i, o; s u (.*, .q()); initial i = 0; endmodule", ""},
 		{"output ports and processes", "module s (input logic a, output logic b); assign b = a; endmodule module m; logic x, w, v; s u1 (.a(x), .b(w)); always_comb w = 1; s u2 (.a(x), .b(v)); initial v = 0; endmodule", "multiple-drivers,multiple-drivers"},
 		{"outputs into parts and nets", "module s (input logic a, output logic b); assign b = a; endmodule module m; logic x; logic [1:0] p; wire n; s u1 (.a(x), .b(p[0])); s u2 (.a(x), .b(p[1])); s u3 (.a(x), .b(n)); s u4 (.a(x), .b(n)); endmodule", ""},
 		{"loop variables select parts", "module m; logic [7:0] q [4]; logic c; always_ff @(posedge c) for (int i = 0; i < 2; i++) q[i] <= 1; always_ff @(posedge c) q[3] <= 0; endmodule", ""},
