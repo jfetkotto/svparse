@@ -1395,6 +1395,11 @@ clean in both tools. False errors:
       next declaration, and a covergroup header stops at the next module or
       package; the truncation limit in `recovery_test.go` goes from 11 to 1.
       Still accepted, though illegal: `[*]` with no count in a transition.
+- [x] `bugfix/sampled-function-clocking-event`: the optional clocking event
+      of a sampled value function, `$changed(x, @clk)`, `$past(x, 2, ,
+      @(posedge clk))`, was a syntax error (opentitan `prim_alert_rxtx`
+      assertions). It is held as an `ast.ClockedProp` with no operand (LRM
+      16.9.3). Not checked: that only a sampled value function takes one.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

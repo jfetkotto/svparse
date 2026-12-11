@@ -202,6 +202,9 @@ func exprText(e Expr) string {
 		}
 		return sexpr("prop-case", parts...)
 	case *ClockedProp:
+		if e.X == nil {
+			return sexpr("clock-arg", timingText(e.Event))
+		}
 		return sexpr("clocked", timingText(e.Event), exprText(e.X))
 	case *DisableIff:
 		return sexpr("disable-iff", exprText(e.Cond), exprText(e.X))

@@ -220,6 +220,9 @@ func exprSource(e Expr) string {
 		}
 		return s + " endcase"
 	case *ClockedProp:
+		if e.X == nil {
+			return timingSource(e.Event)
+		}
 		return timingSource(e.Event) + " " + exprSource(e.X)
 	case *DisableIff:
 		return "disable iff (" + exprSource(e.Cond) + ") " + exprSource(e.X)
