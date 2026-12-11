@@ -181,6 +181,8 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return b.bindConcat(e)
 	case *ast.Replicate:
 		return b.bindReplicate(e)
+	case *ast.Streaming:
+		return b.bindStreaming(e)
 	case *ast.Cast:
 		return b.bindCast(e)
 	case *ast.Call:
@@ -224,6 +226,10 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 	case *ast.Dist:
 		b.bindOperands(e.X)
 		for i := range e.Items {
+			if id, ok := e.Items[i].Value.(*ast.Ident); ok && id.Name == "default" {
+				b.bindOperands(e.Items[i].Weight) // "default :/ w" (LRM 18.5.3) names no value
+				continue
+			}
 			b.bindOperands(e.Items[i].Value, e.Items[i].Weight)
 		}
 		return &BBad{exprInfo{intT(1, false, false), e}}
@@ -1219,6 +1225,41 @@ func BadComparison(e BoundExpr) bool {
 	return isAggregate(x) && isAggregate(y) && !comparableOperands(x, y)
 }
 
+// bindStreaming binds a streaming concatenation whose operands are plain
+// integral values and whose slice size is a number or a built-in type (LRM
+// 11.4.14); any other form is left unbound, as it has no type of its own.
+func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
+	n := &BStream{exprInfo: exprInfo{Invalid, e}, Left: e.Op == "<<", Slice: 1}
+	switch s := e.SliceSize.(type) {
+	case nil:
+	case *ast.Literal:
+		w, ok := b.constInt(s)
+		if !ok || w < 1 || w > maxElems {
+			return bad(e)
+		}
+		n.Slice = int(w)
+	case *ast.TypeExpr:
+		w, ok := Bits(b.resolveType(&s.Type))
+		if !ok || w < 1 {
+			return bad(e)
+		}
+		n.Slice = w
+	default:
+		return bad(e)
+	}
+	for _, el := range e.Elems {
+		if _, ok := el.(*ast.WithRange); ok {
+			return bad(e)
+		}
+		x := b.bindSelf(el)
+		if x == nil || !IsIntegral(x.Type()) {
+			return bad(e)
+		}
+		n.Elems = append(n.Elems, x)
+	}
+	return n
+}
+
 func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	var c, t, f BoundExpr
 	if s, ok := b.m.ScopeOf(e); ok {
@@ -1427,6 +1468,10 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	case *ast.TypeExpr:
 		if t.Type.Name == "" && len(t.Type.PackedDims) == 0 && (t.Type.Signed || t.Type.Unsigned) {
 			return b.signCast(n, t.Type.Signed)
+		}
+		if t.Type.Name == "const" && len(t.Type.PackedDims) == 0 {
+			n.typ = x.Type() // const'(x) keeps x's type and makes it a constant (LRM 6.24.1)
+			return n
 		}
 		n.typ = b.resolveType(&t.Type)
 	case *ast.TypeOrExpr:
@@ -1675,6 +1720,13 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	var defaultValue ast.Expr
 	named := map[string]ast.Expr{}
 	var indexed []ast.PatternItem // "'{1: x}" for an array of a fixed size
+	// Type keys ("'{int: 0}"): what each gives the elements of its type, after
+	// the member and index keys and before default (LRM 10.9.2).
+	type typedValue struct {
+		t     Type
+		value ast.Expr
+	}
+	var typed []typedValue
 	rng, fixed := fixedArrayRange(t)
 	for _, it := range p.Items {
 		switch it := it.(type) {
@@ -1684,9 +1736,17 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			case it.IsDefault:
 				defaultValue = it.Value
 			case isID && b.typeKey(t, id.Name):
-				// A type key ("'{int: 0}", "'{e_t: A}"): not modelled, so
-				// say nothing about the pattern.
-				return n
+				kt := b.typeFromName(id)
+				if IsInvalid(kt) {
+					return n // a type that cannot be worked out: say nothing about the pattern
+				}
+				typed = append(typed, typedValue{kt, it.Value})
+			case isTypeExpr(it.Key):
+				kt := b.resolveType(&it.Key.(*ast.TypeExpr).Type)
+				if IsInvalid(kt) {
+					return n
+				}
+				typed = append(typed, typedValue{kt, it.Value})
 			case fixed && it.Key != nil:
 				indexed = append(indexed, *it)
 			case !isID:
@@ -1781,6 +1841,14 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	if len(named) > 0 && len(names) == 0 {
 		return fail("a named pattern item needs a struct")
 	}
+	typedKey := func(et Type) ast.Expr {
+		for _, tv := range typed {
+			if Matches(et, tv.t) {
+				return tv.value
+			}
+		}
+		return nil
+	}
 	for i, et := range elemTypes {
 		var value ast.Expr
 		switch {
@@ -1791,6 +1859,8 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		case names != nil && named[names[i]] != nil:
 			value = named[names[i]]
 			delete(named, names[i])
+		case typedKey(et) != nil:
+			value = typedKey(et)
 		case defaultValue != nil:
 			value = defaultValue
 			if isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
@@ -1867,6 +1937,11 @@ func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional b
 // typeKey reports whether pattern key name, given for target t, names a type
 // rather than a member: t has no member of that name and it is a type in
 // scope (LRM 10.9.2).
+func isTypeExpr(e ast.Expr) bool {
+	_, ok := e.(*ast.TypeExpr)
+	return ok
+}
+
 func (b *binder) typeKey(t Type, name string) bool {
 	if st, ok := t.(*Struct); ok {
 		for _, m := range st.Members {

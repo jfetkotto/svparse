@@ -405,10 +405,22 @@ var knownArgumentDirectives = map[string]bool{
 	"celldefine":          true,
 	"endcelldefine":       true,
 	"resetall":            true,
+	// The optional directives of Annex E, read and dropped: they steer a
+	// simulator's delay and charge-decay models, which nothing here uses.
+	"default_decay_time":      true,
+	"default_trireg_strength": true,
+	"delay_mode_distributed":  true,
+	"delay_mode_path":         true,
+	"delay_mode_unit":         true,
+	"delay_mode_zero":         true,
 }
 
-// bareDirectives are the ones of those that take no argument (LRM 22.3, 22.10).
-var bareDirectives = map[string]bool{"resetall": true, "celldefine": true, "endcelldefine": true}
+// bareDirectives are the ones of those that take no argument (LRM 22.3, 22.10,
+// E.5).
+var bareDirectives = map[string]bool{
+	"resetall": true, "celldefine": true, "endcelldefine": true,
+	"delay_mode_distributed": true, "delay_mode_path": true, "delay_mode_unit": true, "delay_mode_zero": true,
+}
 
 // handleDirective dispatches a KindDirective token by name. Every SV
 // macro invocation is ALSO a KindDirective token at the lexical level
@@ -479,6 +491,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				p.checkDirective(tok, args)
 				p.trackNettype(tok, args)
 				p.trackDrive(tok, args)
+				p.skipProtectedText(tok, args, src)
 				return
 			}
 			if v, ok := coverageConstants[tok.Text]; ok {
@@ -506,6 +519,28 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			// `defined), not a line-level directive.
 			p.put(tok)
 		}
+	}
+}
+
+// skipProtectedText drops the encrypted text that follows a "`pragma protect
+// data_block" (or key_block, digest_block) line, up to the next directive: it
+// is base64 or similar text, not SystemVerilog, and its characters would
+// otherwise reach the parser as tokens (LRM 34.4, 34.5).
+func (p *preprocessor) skipProtectedText(tok Token, args []Token, src *tokenSource) {
+	if tok.Text != "pragma" || len(args) < 2 || args[0].Text != "protect" {
+		return
+	}
+	switch args[1].Text {
+	case "data_block", "key_block", "digest_block":
+	default:
+		return
+	}
+	for src.pos < len(src.toks) {
+		t := src.toks[src.pos]
+		if t.Kind == token.KindEOF || t.Kind == token.KindDirective {
+			return
+		}
+		src.pos++
 	}
 }
 

@@ -902,6 +902,11 @@ func Assignment(dst, src Type) Compat {
 		if src == Null {
 			return Assignable
 		}
+		// An instance, or a virtual interface, of the interface as a whole
+		// may be assigned to one that selects a modport of it (LRM 25.9).
+		if s, ok := src.(*VirtualInterface); ok && s.Interface == d.Interface && s.Modport == "" {
+			return Assignable
+		}
 	case *UnpackedArray, *DynamicArray, *Queue:
 		if elemEquivalent(elemOf(d), elemOf(src)) && isSequence(src) && !sizesDiffer(d, src) {
 			return Assignable

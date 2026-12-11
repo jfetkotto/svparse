@@ -174,7 +174,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		}
 		ft := b.typeOfSymbol(fsym)
 		if actual[i] != nil {
-			it.vars[fsym] = b.conv(*actual[i], ft)
+			it.vars[fsym] = b.convAssign(*actual[i], ft)
 			continue
 		}
 		if formal.DefaultExpr == nil {
@@ -388,7 +388,7 @@ func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 	defer func() { it.b.effect = saved }()
 	c, ok := it.b.eval(be)
 	if ok && target != nil {
-		c = it.b.conv(c, target)
+		c = it.b.convAssign(c, target)
 	}
 	return c, ok
 }
@@ -1559,7 +1559,7 @@ func (it *interp) rhsValue(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 			return it.evalIn(sc, e, target)
 		}
 		if ok && target != nil {
-			val = it.b.conv(val, target)
+			val = it.b.convAssign(val, target)
 		}
 		return val, ok
 	}

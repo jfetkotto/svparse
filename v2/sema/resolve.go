@@ -533,12 +533,12 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	}
 	switch n := d.(type) {
 	case *ast.Struct:
-		st := &Struct{Name: name, Packed: n.Packed, decl: d}
+		st := &Struct{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, decl: d}
 		keep(b, tc, byPos, key, Type(st))
 		st.Members = b.members(n.Members)
 		return st
 	case *ast.Union:
-		un := &Union{Name: name, Packed: n.Packed, Tagged: n.Tagged, decl: d}
+		un := &Union{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, Tagged: n.Tagged, decl: d}
 		keep(b, tc, byPos, key, Type(un))
 		un.Members = b.members(n.Members)
 		return un

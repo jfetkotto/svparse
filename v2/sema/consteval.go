@@ -273,7 +273,7 @@ func (m *Model) EvalAssign(s *Scope, target Type, e ast.Expr, env *Env) (Const, 
 	}
 	c, ok := b.eval(be)
 	if ok && !IsInvalid(target) {
-		c = b.conv(c, target)
+		c = b.convAssign(c, target)
 	}
 	return c, b.diags()
 }
@@ -422,6 +422,8 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		return b.evalCond(n)
 	case *BConcat:
 		return b.evalConcat(n)
+	case *BStream:
+		return b.evalStream(n)
 	case *BArrayConcat:
 		return b.evalArrayConcat(n)
 	case *BReplicate:
@@ -598,7 +600,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if hasObject(c) {
 		return b.notConst(decl.DefaultExpr, "a class object cannot leave the constant function that made it (LRM 8.4)")
 	}
-	c = b.conv(c, info.typ)
+	c = b.convAssign(c, info.typ)
 	env.cache[sym] = c
 	if shared {
 		// The same in every environment: evaluate it once (black-parrot's
@@ -686,6 +688,20 @@ func (b *binder) conv(c Const, t Type) Const {
 		}
 	}
 	return c
+}
+
+// convAssign converts the value of an assignment's right side to the type of
+// its left. The left side takes no part in the right's type (LRM 11.8.1), so a
+// narrower signed value is extended with its sign even into an unsigned target
+// (LRM 10.7), which conv, converting to the type an expression was given, does
+// not do.
+func (b *binder) convAssign(c Const, t Type) Const {
+	if c.Kind == ConstInt && c.Int.Signed() && IsIntegral(Resolve(t)) {
+		if w := widthOf(Resolve(t)); w > c.Int.Width() {
+			c.Int = c.Int.Resize(w)
+		}
+	}
+	return b.conv(c, t)
 }
 
 // twoState replaces the x and z bits of v with 0.
@@ -1058,6 +1074,44 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		return b.notConst(n.src, "concatenation is too wide")
 	}
 	return intConst(v), true
+}
+
+// evalStream evaluates a streaming concatenation of constants: "<<" takes
+// slices of Slice bits from the right of the joined operands and writes them
+// in that order, each keeping its own bit order; ">>" keeps the order (LRM
+// 11.4.14.1, 11.4.14.2).
+func (b *binder) evalStream(n *BStream) (Const, bool) {
+	parts := make([]svint.Value, 0, len(n.Elems))
+	for _, el := range n.Elems {
+		c, ok := b.eval(el)
+		if !ok {
+			return Const{}, false
+		}
+		if c.Kind != ConstInt {
+			return b.notConst(n.src, "only integral operands can be streamed in a constant expression")
+		}
+		parts = append(parts, c.Int)
+	}
+	if len(parts) == 0 {
+		return b.notConst(n.src, "a streaming concatenation needs an operand")
+	}
+	all := svint.Concat(parts...)
+	if !all.Valid() {
+		return b.notConst(n.src, "streaming concatenation is too wide")
+	}
+	if !n.Left {
+		return intConst(all.AsUnsigned()), true
+	}
+	var out []svint.Value
+	w := all.Width()
+	for lo := 0; lo < w; lo += n.Slice {
+		hi := lo + n.Slice - 1
+		if hi >= w {
+			hi = w - 1
+		}
+		out = append(out, svint.Slice(all, hi, lo))
+	}
+	return intConst(svint.Concat(out...).AsUnsigned()), true
 }
 
 func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {

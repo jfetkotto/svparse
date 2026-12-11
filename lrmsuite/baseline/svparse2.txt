@@ -21,7 +21,6 @@ tests/ch6/6.3.2.1-charge-strength-on-wire.sv	false-accept	a charge strength on a
 tests/ch6/6.3.2.2-drive-strength-both-highz.sv	false-accept	an invalid drive strength pair is not rejected (6.3.2.2, 28.11)
 tests/ch6/6.3.2.2-drive-strength-same-value.sv	false-accept	an invalid drive strength pair is not rejected (6.3.2.2, 28.11)
 tests/ch6/6.6.7-nettype-of-string.sv	false-accept	a nettype of an illegal data type is not rejected (6.6.7)
-tests/ch6/6.6.7-user-defined-nettype.sv	false-reject	a net of a user-defined nettype is treated as a variable for multiple drivers (6.6.7)
 tests/ch6/6.7.1-net-of-real.sv	false-accept	a net declared with a real or 2-state data type is not rejected (6.7.1)
 tests/ch6/6.7.1-net-of-two-state-type.sv	false-accept	a net declared with a real or 2-state data type is not rejected (6.7.1)
 tests/ch7/7.10.2-queue-method-arguments.sv	false-accept	queue method arguments (count and element type) are not checked (7.10.2)
@@ -34,7 +33,6 @@ tests/ch7/7.12.2-reverse-with-clause.sv	false-accept	a with clause on reverse is
 tests/ch7/7.12.3-reduction-on-strings.sv	false-accept	a reduction method on a string array is not rejected (7.12.3)
 tests/ch7/7.2-struct-empty.sv	false-accept	an empty struct is not rejected (7.2, A.2.2.1)
 tests/ch7/7.2.1-packed-struct-real-member.sv	false-accept	a real member of a packed struct is not rejected (7.2.1)
-tests/ch7/7.2.1-packed-struct-signed.sv	false-reject	a packed signed struct compares as unsigned in a constant expression (7.2.1)
 tests/ch7/7.2.1-packed-struct-string-member.sv	false-accept	a string member of a packed struct is not rejected (7.2.1)
 tests/ch7/7.2.1-packed-struct-unpacked-member.sv	false-accept	an unpacked member of a packed struct is not rejected (7.2.1)
 tests/ch7/7.3.1-packed-union-different-widths.sv	false-accept	members of different widths in a hard packed union are not rejected (7.3.1)
@@ -101,9 +99,7 @@ tests/ch10/10.11-alias-with-itself.sv	false-accept	accepted, but illegal: 10.11-
 tests/ch10/10.3-assign-dynamic-index.sv	false-accept	accepted, but illegal: A continuous assignment to a variable needs a constant index.
 tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	accepted, but illegal: 10.4-bitwise-compound-of-real.sv
 tests/ch10/10.5-assign-statement-to-net.sv	false-accept	accepted, but illegal: The procedural "assign" statement applies to variables; force applies to nets.
-tests/ch10/10.7-assignment-extension-and-truncation.sv	false-reject	rejected, but legal: The right side is extended with zeros or its sign, or truncated, to the
 tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but illegal: A pattern has no type of its own; it needs one from its context.
-tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	false-reject	rejected, but legal: A member key takes precedence over a type key, which takes precedence over default.
 tests/ch11/11.12-let-recursive.sv	false-accept	accepted, but illegal: 11.12-let-recursive.sv
 tests/ch11/11.12-let-unknown-in-body.sv	false-accept	accepted, but illegal: 11.12-let-unknown-in-body.sv
 tests/ch11/11.12-let-wrong-argument-count.sv	false-accept	accepted, but illegal: 11.12-let-wrong-argument-count.sv
@@ -116,7 +112,6 @@ tests/ch11/11.4.12.1-replication-not-constant.sv	false-accept	accepted, but ille
 tests/ch11/11.4.12.1-replication-x.sv	false-accept	accepted, but illegal: 11.4.12.1-replication-x.sv
 tests/ch11/11.4.12.1-replication-zero-alone.sv	false-accept	accepted, but illegal: A zero replication is legal only inside a larger concatenation.
 tests/ch11/11.4.13-inside-empty-set.sv	false-accept	accepted, but illegal: 11.4.13-inside-empty-set.sv
-tests/ch11/11.4.14-streaming-bit-reverse.sv	false-reject	rejected, but legal: 11.4.14-streaming-bit-reverse.sv
 tests/ch11/11.4.14-streaming-of-real.sv	false-accept	accepted, but illegal: 11.4.14-streaming-of-real.sv
 tests/ch11/11.4.14-streaming-slice-size-not-constant.sv	false-accept	accepted, but illegal: 11.4.14-streaming-slice-size-not-constant.sv
 tests/ch11/11.4.14-streaming-slice-size-zero.sv	false-accept	accepted, but illegal: 11.4.14-streaming-slice-size-zero.sv
@@ -217,7 +212,6 @@ tests/ch18/18.5.11-function-with-output-in-constraint.sv	false-accept	accepted, 
 tests/ch18/18.5.11-task-in-constraint.sv	false-accept	accepted, but illegal: 18.5.11-task-in-constraint.sv
 tests/ch18/18.5.13-disable-soft-non-rand.sv	false-accept	accepted, but illegal: 18.5.13-disable-soft-non-rand.sv
 tests/ch18/18.5.3-dist-weight-not-integral.sv	false-accept	accepted, but illegal: 18.5.3-dist-weight-not-integral.sv
-tests/ch18/18.5.3-distribution.sv	false-reject	rejected, but legal: 18.5.3-distribution.sv
 tests/ch18/18.5.4-unique-of-mismatched-types.sv	false-accept	accepted, but illegal: 18.5.4-unique-of-mismatched-types.sv
 tests/ch18/18.5.5-implication-with-real-antecedent.sv	false-accept	accepted, but illegal: 18.5.5-implication-with-real-antecedent.sv
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
@@ -235,7 +229,6 @@ tests/ch19/19.5.5-ignore-bins-with-default.sv	false-accept	accepted, but illegal
 tests/ch19/19.6-cross-single-item.sv	false-accept	accepted, but illegal: 19.6-cross-single-item.sv
 tests/ch19/19.7-type-option-as-instance-option.sv	false-accept	accepted, but illegal: 19.7-type-option-as-instance-option.sv
 tests/ch19/19.7-unknown-option.sv	false-accept	accepted, but illegal: 19.7-unknown-option.sv
-tests/ch19/19.8-coverage-methods.sv	false-reject	rejected, but legal: 19.8-coverage-methods.sv
 tests/ch19/19.8-covergroup-new-argument-count.sv	false-accept	accepted, but illegal: 19.8-covergroup-new-argument-count.sv
 tests/ch19/19.8-sample-argument-count.sv	false-accept	accepted, but illegal: 19.8-sample-argument-count.sv
 tests/ch19/19.8-unknown-method.sv	false-accept	accepted, but illegal: 19.8-unknown-method.sv
@@ -243,9 +236,7 @@ tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	accepted, but illegal: 2
 tests/ch20/20.17-unknown-system-task.sv	false-accept	accepted, but illegal: 20.17-unknown-system-task.sv
 tests/ch20/20.2-finish-with-string.sv	false-accept	accepted, but illegal: 20.2-finish-with-string.sv
 tests/ch20/20.3-time-with-argument.sv	false-accept	accepted, but illegal: 20.3-time-with-argument.sv
-tests/ch20/20.6-data-query-functions.sv	false-reject	rejected, but legal: 20.6-data-query-functions.sv
 tests/ch20/20.8-math-function-argument-count.sv	false-accept	accepted, but illegal: 20.8-math-function-argument-count.sv
-tests/ch20/20.9-bit-vector-functions.sv	false-reject	rejected, but legal: 20.9-bit-vector-functions.sv
 tests/ch20/20.9-countones-of-real.sv	false-accept	accepted, but illegal: 20.9-countones-of-real.sv
 tests/ch21/21.3-fopen-without-argument.sv	false-accept	accepted, but illegal: 21.3-fopen-without-argument.sv
 tests/ch21/21.6-value-plusargs-without-variable.sv	false-accept	accepted, but illegal: 21.6-value-plusargs-without-variable.sv
@@ -273,7 +264,6 @@ tests/ch23/23.3.3-inout-to-variable.sv	false-accept	accepted, but illegal: 23.3.
 tests/ch23/23.3.3-ref-port-connected-to-net.sv	false-accept	accepted, but illegal: 23.3.3-ref-port-connected-to-net.sv
 tests/ch23/23.3.3.5-array-of-instances-port-width.sv	false-accept	accepted, but illegal: Each element of an array of instances gets 1/N of a bit-wide connection.
 tests/ch23/23.5-extern-module-mismatch.sv	false-accept	accepted, but illegal: 23.5-extern-module-mismatch.sv
-tests/ch23/23.5-extern-module-with-wildcard.sv	false-reject	rejected, but legal: 23.5-extern-module-with-wildcard.sv
 tests/ch24/24.3-always-in-program.sv	false-accept	accepted, but illegal: 24.3-always-in-program.sv
 tests/ch24/24.3-program-instantiates-module.sv	false-accept	accepted, but illegal: 24.3-program-instantiates-module.sv
 tests/ch25/25.3-interface-member-unknown.sv	false-accept	accepted, but illegal: 25.3-interface-member-unknown.sv
@@ -281,10 +271,8 @@ tests/ch25/25.3-interface-port-unconnected.sv	false-accept	accepted, but illegal
 tests/ch25/25.5-modport-unknown-signal.sv	false-accept	accepted, but illegal: 25.5-modport-unknown-signal.sv
 tests/ch25/25.7-export-without-definition.sv	false-accept	accepted, but illegal: 25.7-export-without-definition.sv
 tests/ch25/25.7-import-unknown.sv	false-accept	accepted, but illegal: 25.7-import-unknown.sv
-tests/ch25/25.9-virtual-interface-from-modport-to-no-modport.sv	false-reject	rejected, but legal: 25.9-virtual-interface-from-modport-to-no-modport.sv
 tests/ch25/25.9-virtual-interface-new.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-new.sv
 tests/ch25/25.9-virtual-interface-wrong-type.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-wrong-type.sv
-tests/ch25/25.9-virtual-interfaces.sv	false-reject	rejected, but legal: 25.9-virtual-interfaces.sv
 tests/ch26/26.2-package-with-always.sv	false-accept	accepted, but illegal: 26.2-package-with-always.sv
 tests/ch26/26.2-package-with-hierarchical-reference.sv	false-accept	accepted, but illegal: 26.2-package-with-hierarchical-reference.sv
 tests/ch26/26.2-package-with-net.sv	false-accept	accepted, but illegal: 26.2-package-with-net.sv
@@ -338,12 +326,9 @@ tests/ch3/3.14-timeprecision-coarser-than-unit.sv	false-accept	accepted, but ill
 tests/ch3/3.14-timeunit-after-declaration.sv	false-accept	accepted, but illegal: 3.14-timeunit-after-declaration.sv
 tests/ch3/3.14-timeunit-bad-magnitude.sv	false-accept	accepted, but illegal: 3.14-timeunit-bad-magnitude.sv
 tests/ch3/3.14-timeunit-twice.sv	false-accept	accepted, but illegal: 3.14-timeunit-twice.sv
-tests/ch34/34.4-protect-envelope.sv	false-reject	rejected, but legal: A protected envelope hides its encrypted text from the parser.
 tests/ch35/35.5-dpi-import-bad-language.sv	false-accept	accepted, but illegal: 35.5-dpi-import-bad-language.sv
 tests/ch35/35.5-dpi-pure-task.sv	false-accept	accepted, but illegal: 35.5-dpi-pure-task.sv
 tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	accepted, but illegal: A pure function has no output or inout arguments, and returns a value.
 tests/ch35/35.7-dpi-export-twice.sv	false-accept	accepted, but illegal: 35.7-dpi-export-twice.sv
 tests/ch36/36.3-system-name-without-name.sv	false-accept	accepted, but illegal: 36.3-system-name-without-name.sv
-tests/chA/A.8-expressions.sv	false-reject	rejected, but legal: A.8-expressions.sv
-tests/chE/E.2-optional-directives.sv	false-reject	rejected, but legal: E.2-optional-directives.sv
 tests/chG/G.3-semaphore-unknown-method.sv	false-accept	accepted, but illegal: G.3-semaphore-unknown-method.sv

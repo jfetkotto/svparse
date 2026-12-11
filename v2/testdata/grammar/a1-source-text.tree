@@ -84,3 +84,9 @@
   (port input a)
   (port output f <reg [3:0]>)
   (port input b))
+(extern module wc_m
+  (port input a)
+  (port output b))
+(module wc_m .*
+  (port-decl input a)
+  (port-decl output b))

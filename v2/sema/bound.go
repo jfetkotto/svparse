@@ -87,6 +87,18 @@ type BCond struct {
 	Cond, Then, Else BoundExpr
 }
 
+// BStream is a streaming concatenation "{<< n {a, b}}" (LRM 11.4.14) of
+// integral operands, kept so that a constant one can be evaluated. Its type is
+// Invalid: it takes its width from where it is assigned, so nothing reports
+// a mismatch against it. Slice is the slice size in bits, 1 when none is
+// written.
+type BStream struct {
+	exprInfo
+	Left  bool // "<<": slices are taken from the right and reversed
+	Slice int
+	Elems []BoundExpr
+}
+
 // BConcat is "{a, b, ...}".
 type BConcat struct {
 	exprInfo
@@ -275,6 +287,8 @@ func WalkBound(e BoundExpr, f func(BoundExpr) bool) {
 		WalkBound(n.Then, f)
 		WalkBound(n.Else, f)
 	case *BConcat:
+		each(n.Elems)
+	case *BStream:
 		each(n.Elems)
 	case *BArrayConcat:
 		each(n.Elems)

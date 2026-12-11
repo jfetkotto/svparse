@@ -26,3 +26,8 @@ module m; bind target_mod : i1, i2 chk #(.W(8)) c1 (.*); bind top.u chk c2 (a); 
 module m; $fatal(1, "x"); $error("y"); $warning; $info(); endmodule
 //= attribute instances on ANSI ports
 module m(input a, (* anyconst *) output reg [3:0] f, (* keep, x = 1 *) input b); endmodule
+
+// LRM 23.5: a "(.*)" header takes its ports from the extern declaration, and
+// the body may declare them in the non-ANSI style.
+extern module wc_m (input a, output b);
+module wc_m (.*); input a; output b; endmodule

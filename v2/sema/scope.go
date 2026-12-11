@@ -580,10 +580,23 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	for i := range params {
 		m.declare(s, paramKind(&params[i]), params[i].Name, &params[i], nil)
 	}
+	// A body that declares a port itself, as the non-ANSI style does, takes
+	// the place of the extern declaration's entry for it (LRM 23.5).
+	inBody := map[string]bool{}
+	if n.WildcardPorts {
+		for _, d := range n.Body {
+			if pd, ok := d.(*ast.PortDecl); ok {
+				inBody[pd.Name] = true
+			}
+		}
+	}
 	var prev *ast.Port
 	for i := range ports {
 		p := m.inheritedPort(&ports[i], prev)
 		prev = p
+		if inBody[ports[i].Name] {
+			continue
+		}
 		if ports[i].Explicit || ports[i].Repeated {
 			continue // ".a(x)" names the port outside only
 		}

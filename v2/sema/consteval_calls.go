@@ -97,6 +97,25 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			return Const{}, false
 		}
 		return intConst(svint.FromInt64(32, int64(args[0].Int.OnesCount()))), true
+	case "$countbits":
+		// "$countbits(x, c1, ...)" counts the bits of x equal to any control
+		// bit (LRM 20.9).
+		if !need(2) || args[0].Kind != ConstInt {
+			return Const{}, false
+		}
+		count := 0
+		for i := 0; i < args[0].Int.Width(); i++ {
+			for _, c := range args[1:] {
+				if c.Kind != ConstInt || c.Int.Width() < 1 {
+					return Const{}, false
+				}
+				if args[0].Int.Bit(i) == c.Int.Bit(0) {
+					count++
+					break
+				}
+			}
+		}
+		return intConst(svint.FromInt64(32, int64(count))), true
 	case "$onehot", "$onehot0":
 		if !need(1) || args[0].Kind != ConstInt {
 			return Const{}, false

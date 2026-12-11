@@ -159,9 +159,9 @@ func describe(n Node) (head string, kids []Node) {
 	case *TypeAlias:
 		return "type-alias" + typeAttr(n.Type), typeKids(n.Type)
 	case *Struct:
-		return "struct" + flag(n.Packed, "packed"), values(n.Members)
+		return "struct" + flag(n.Packed, "packed") + flag(n.Signed, "signed"), values(n.Members)
 	case *Union:
-		return "union" + flag(n.Soft, "soft") + flag(n.Tagged, "tagged") + flag(n.Packed, "packed"), values(n.Members)
+		return "union" + flag(n.Soft, "soft") + flag(n.Tagged, "tagged") + flag(n.Packed, "packed") + flag(n.Signed, "signed"), values(n.Members)
 	case *Enum:
 		return "enum" + typeAttr(n.BaseType), values(n.Members)
 	case *EnumMember:

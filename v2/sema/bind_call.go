@@ -37,6 +37,14 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
+		if res.Symbol == nil && len(path) == 2 && path[1] == "get_coverage" {
+			// "cg::get_coverage()" asks the covergroup type for its overall
+			// coverage (LRM 19.8).
+			if cg := b.scope.Lookup(path[0]).Symbol; cg != nil && cg.Kind == SymCovergroup {
+				b.bindArgsSelf(e.Args)
+				return &BBad{exprInfo{typeReal, e}}
+			}
+		}
 		if res.Symbol == nil {
 			b.errorf(diag.CodeUndeclared, f.Pos(), "function %q is not declared", strings.Join(path, "::"))
 			b.bindArgsSelf(e.Args)

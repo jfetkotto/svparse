@@ -149,6 +149,7 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 			s.Packed = true
 		}
 		t.Signed, t.Unsigned = p.consumeSignedUnsigned()
+		s.Signed = t.Signed
 		members, ok := p.parseStructUnionBody()
 		if !ok {
 			return t, false
@@ -172,6 +173,7 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 			u.Packed = true
 		}
 		t.Signed, t.Unsigned = p.consumeSignedUnsigned()
+		u.Signed = t.Signed
 		members, ok := p.parseStructUnionBody()
 		if !ok {
 			return t, false
