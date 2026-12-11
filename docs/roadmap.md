@@ -1471,6 +1471,8 @@ header):
       with no operand; a property or sequence is read again as one when an
       operator only those have follows the first expression. Not done: an
       argument that starts with `not`, `##` or `disable iff`.
+- [x] `bugfix/assert-after-bare-control`: `always @* assert (c);` (also
+      `@name` and `#5`) stopped the block before the assertion (LRM 16.3, 9.4).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

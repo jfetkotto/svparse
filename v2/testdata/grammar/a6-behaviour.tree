@@ -177,3 +177,17 @@
       (connection . (call p a (clock-arg @(posedge clk)) c))
       (connection . (clocked @(posedge clk) (## a 1 b)))
       (connection .q (|-> a b)))))
+//= an immediate assertion after an event or delay control without parentheses
+(module m
+  (always
+    (timed @*
+      (assert cond=(== o i)
+        (null))))
+  (always
+    (timed @(clk)
+      (assume cond=o
+        (null))))
+  (always
+    (timed #5
+      (cover cond=o
+        (null)))))
