@@ -560,7 +560,11 @@ func withSign(v svint.Value, signed bool) svint.Value {
 
 // classType resolves a class declaration to its Type once, with its base class.
 func (b *binder) classType(sym *Symbol) Type {
-	tc := b.cache()
+	// A class is one type per declaration whatever an instance's parameters
+	// (see Class), so it lives in the shared cache even when b resolves into
+	// a private one: a handle type given as a type parameter's value then
+	// derives from the same classes everywhere.
+	tc := b.m.cache()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
 	}

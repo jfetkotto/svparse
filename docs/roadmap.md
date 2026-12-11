@@ -814,12 +814,27 @@ False errors (`check` rejects code slang and the LRM accept):
       rather than after it, a line starting `class` or `typedef` ends an
       unfinished item, and an empty declarator says what it found. axi: 25
       false errors gone (30 to 5); uvm: 10 gone (14 to 4).
-- [ ] `bugfix/class-assignment-checks`: assignments inside a class are not
-      checked for type compatibility at all: `k o = 5;` as a property, or
-      `x = 3;` for a virtual interface `x` in a method, pass where slang
-      reports them (found with `feature/virtual-interface-everywhere`). Find
-      where module assignments are checked and apply it to class bodies,
-      parameterized classes per specialization.
+- [x] `bugfix/class-assignment-checks`: the elaboration assignment check
+      now covers class bodies, packages and the compilation unit (it only
+      walked instances), and each parameterized class once per distinct
+      specialization the design names, with its parameter values worked out
+      where it is named (`elab/classspec.go`, at most 10000; uvm has 721).
+      A member reached through another handle of a class being specialized
+      has an unknown type, as a class is one type for all its
+      specializations. Class types are kept in the shared cache, so a class
+      given as a type parameter derives from the same classes everywhere.
+      Fixed on the way: `==` between related class handles (LRM 8.4), `?:`
+      over related handles and over a string literal and a string (LRM
+      11.4.11), `rand_mode` on any random variable (LRM 18.8), and a typedef
+      whose type cannot be worked out counts as unknown. Matches slang on
+      every probe; no corpus change.
+- [ ] `bugfix/package-unit-reference`: a package that names a compilation-unit
+      item (`$unit` class or variable) is an error (LRM 26.2), which slang
+      reports and svparse does not.
+- [ ] `feature/virtual-interface-parameters`: a virtual interface type's
+      `#(...)` does not reach the interface's typedefs, so `vif.sig` of a type
+      like `logic [W-1:0]` is unknown and nothing about it is checked (axi
+      `axi_driver`).
 - [x] `bugfix/std-qualified-builtins`: `std::semaphore`, `std::mailbox`,
       `std::process` and `std::weak_reference` (LRM 15.3, 15.4, 9.7, 8.30)
       resolve through the `std` qualifier as the bare names do. axi: 3 false

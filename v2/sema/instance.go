@@ -117,6 +117,16 @@ func (in *Instance) MissingName(path []string) bool {
 // so that what it derives from is not known.
 func (in *Instance) OpenBase(t Type) bool { return in.binder(nil).openClass(t) }
 
+// ClassScope is the scope of the class t is a handle of, or nil if t is not
+// one.
+func (in *Instance) ClassScope(t Type) *Scope {
+	cl, ok := Resolve(t).(*Class)
+	if !ok {
+		return nil
+	}
+	return in.binder(nil).scopeOfClass(cl)
+}
+
 func (b *binder) openClass(t Type) bool {
 	cl, ok := Resolve(t).(*Class)
 	if !ok {

@@ -182,6 +182,10 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			if found {
 				b.checkAccess(f, sym)
 			}
+			if found && b.otherSpecialization(recv, sym) {
+				n.Sym = sym // its result and arguments' types are not known here
+				return n
+			}
 			if found && sym.Kind == SymFunction {
 				n.Sym = sym
 				n.typ = b.returnType(sym)

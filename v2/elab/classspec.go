@@ -1,0 +1,164 @@
+package elab
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
+
+// A parameterized class is a type per specialization (LRM 8.25): what its
+// body assigns may be right for one set of parameter values and wrong for
+// another. The assignment check notes each specialization the design names,
+// with the values of its parameters worked out where it is named, and checks
+// the class body once for each distinct one (checkSpecializations).
+
+// maxSpecializations bounds how many specializations are checked, against a
+// class that names itself with ever larger parameters.
+const maxSpecializations = 10000
+
+// classSpec is one specialization: the class, its scope and the environment
+// that gives its parameters their values.
+type classSpec struct {
+	decl  *ast.Class
+	scope *sema.Scope
+	env   *sema.Env
+}
+
+// specs is the specializations found so far, each once.
+type specs struct {
+	seen map[string]bool
+	list []classSpec
+}
+
+// noteTypes notes the specializations named by the types within root.
+func (c *assignChecker) noteTypes(s *sema.Scope, root ast.Node) {
+	ast.Inspect(root, func(x ast.Node) bool {
+		if x != root {
+			if inner, ok := c.e.model.ScopeOf(x); ok && inner != s {
+				switch x.(type) {
+				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
+					return false
+				}
+				c.noteTypes(inner, x)
+				return false
+			}
+		}
+		switch x := x.(type) {
+		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
+			return false
+		case *ast.Class:
+			return len(x.Params) == 0 || x == c.spec
+		}
+		c.noteType(s, x)
+		return true
+	})
+}
+
+// noteType notes the specialization x names, if its type is a parameterized
+// class.
+func (c *assignChecker) noteType(s *sema.Scope, x ast.Node) {
+	switch x := x.(type) {
+	case *ast.Variable:
+		c.noteClass(s, &x.Type)
+	case *ast.Arg:
+		c.noteClass(s, &x.Type)
+	case *ast.TypeAlias:
+		c.noteClass(s, &x.Type)
+	case *ast.TypeExpr:
+		c.noteClass(s, &x.Type)
+	case *ast.Class:
+		for i := range x.ExtendsTypes {
+			c.noteClass(s, &x.ExtendsTypes[i])
+		}
+	}
+}
+
+// noteClass adds the specialization t names, written in scope s. One whose
+// parameter values cannot be worked out is left alone.
+func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
+	if c.specs == nil || t.Name == "" || len(c.specs.list) >= maxSpecializations {
+		return
+	}
+	if t.PackageQualifier == "" {
+		if sym := s.Lookup(t.Name).Symbol; sym == nil || sym.Kind != sema.SymClass {
+			return
+		}
+	}
+	te := &ast.TypeExpr{Type: *t}
+	te.SetPos(t.Position)
+	typ, ds := c.inst.ResolveTypeExpr(s, te)
+	if len(ds) != 0 {
+		return
+	}
+	cs := c.inst.ClassScope(typ)
+	if cs == nil {
+		return
+	}
+	decl, ok := cs.Node.(*ast.Class)
+	if !ok || len(decl.Params) == 0 {
+		return
+	}
+	var (
+		params map[*sema.Symbol]sema.Const
+		types  map[*sema.Symbol]sema.Type
+		key    strings.Builder
+	)
+	fmt.Fprintf(&key, "%p", decl)
+	for i, po := range t.ParamOverrides {
+		name := po.Name
+		if name == "" {
+			if i >= len(decl.Params) {
+				return
+			}
+			name = decl.Params[i].Name
+		}
+		var p *ast.Parameter
+		for j := range decl.Params {
+			if decl.Params[j].Name == name {
+				p = &decl.Params[j]
+			}
+		}
+		sym := cs.Lookup(name).Symbol
+		if p == nil || sym == nil || sym.Scope != cs || po.ValueExpr == nil {
+			return
+		}
+		if p.Type.Name == "type" {
+			v, ds := c.inst.ResolveTypeExpr(s, po.ValueExpr)
+			if len(ds) != 0 || sema.IsInvalid(v) {
+				return
+			}
+			if types == nil {
+				types = map[*sema.Symbol]sema.Type{}
+			}
+			types[sym] = v
+			fmt.Fprintf(&key, " %s=%s", name, v)
+			continue
+		}
+		v, ds := c.inst.Eval(s, po.ValueExpr)
+		if len(ds) != 0 {
+			return
+		}
+		if params == nil {
+			params = map[*sema.Symbol]sema.Const{}
+		}
+		params[sym] = v
+		fmt.Fprintf(&key, " %s=%s", name, v)
+	}
+	if c.specs.seen[key.String()] {
+		return
+	}
+	c.specs.seen[key.String()] = true
+	c.specs.list = append(c.specs.list, classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types)})
+}
+
+// checkSpecializations checks the body of each specialization found, noting
+// the ones its body names in turn.
+func (e *elaborator) checkSpecializations(sp *specs) {
+	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
+		spec := sp.list[i]
+		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl}
+		c.walk(spec.scope, spec.decl)
+	}
+}

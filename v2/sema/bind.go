@@ -87,7 +87,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 		rw, _ := Bits(rt)
 		propagate(r, intT(max(tw, rw), IsSigned(rt), IsFourState(rt)))
 	}
-	if IsInvalid(target) || IsInvalid(rt) {
+	if unknownType(target) || unknownType(rt) {
 		return r
 	}
 	switch AssignmentOf(target, e, rt) {
@@ -98,6 +98,11 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	}
 	return r
 }
+
+// unknownType reports whether t is not known: Invalid, or a typedef of a type
+// that could not be worked out, such as one of an interface whose parameters
+// are not known here. Nothing is reported about such a type.
+func unknownType(t Type) bool { return IsInvalid(t) || IsInvalid(Resolve(t)) }
 
 // needsTarget reports whether e takes its type from what it is assigned to:
 // an assignment pattern, a tagged union expression, "new", or a conditional
@@ -754,6 +759,9 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			}
 			if ok {
 				b.checkAccess(e, sym)
+				if b.otherSpecialization(x, sym) {
+					return &BMember{exprInfo{Invalid, e}, x, name, sym}
+				}
 				ty := b.typeOfSymbol(sym)
 				if sym.Kind == SymFunction {
 					ty = b.returnType(sym)
@@ -786,6 +794,37 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		}
 	}
 	return &BMember{exprInfo{Invalid, e}, x, name, nil}
+}
+
+// otherSpecialization reports whether sym, a member reached through the handle
+// recv, is declared in a class whose parameters b's environment gives values,
+// and recv is not this or super. The values are those of the specialization
+// being checked, and a class is one type for all of them (see Class), so recv
+// may be another specialization: the member's type is not known.
+func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
+	if b.env == nil || len(b.env.Params)+len(b.env.Types) == 0 || sym.Scope == nil {
+		return false
+	}
+	if _, ok := recv.(*BThis); ok {
+		return false
+	}
+	cl, ok := sym.Scope.Node.(*ast.Class)
+	if !ok {
+		return false
+	}
+	for i := range cl.Params {
+		p := sym.Scope.syms[cl.Params[i].Name]
+		if p == nil {
+			continue
+		}
+		if _, ok := b.env.Types[p]; ok {
+			return true
+		}
+		if _, ok := b.env.Params[p]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member) BoundExpr {
@@ -1020,7 +1059,9 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		}
 		propagate(x, u)
 		propagate(y, u)
-		if IsInvalid(u) && !IsInvalid(xt) && !IsInvalid(yt) && !b.openClass(xt) && !b.openClass(yt) {
+		// A type parameter's type is not known here (see isTypeParam).
+		if IsInvalid(u) && !unknownType(xt) && !unknownType(yt) && !b.openClass(xt) && !b.openClass(yt) &&
+			!isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
 			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", xt, yt)
 		}
 		return n
@@ -1081,7 +1122,32 @@ func comparableOperands(a, b Type) bool {
 	if isAggregate(a) && isAggregate(b) {
 		return Equivalent(a, b) // LRM 11.2.2: the ranges may differ
 	}
+	if ac, ok := a.(*Class); ok {
+		// Handles compare when one is assignment compatible with the other
+		// (LRM 8.4, 11.4.5).
+		if bc, ok := b.(*Class); ok {
+			return ac.DerivesFrom(bc) || bc.DerivesFrom(ac)
+		}
+	}
 	return Matches(a, b) || (a == String && b == String)
+}
+
+// condClass is the type of a conditional whose branches are handles of tc and
+// fc (LRM 11.4.11): the one the other is assignment compatible with, or else
+// the closest class both derive from; nil if there is none.
+func condClass(t, f Type, tc, fc *Class) Type {
+	switch {
+	case tc.DerivesFrom(fc):
+		return f
+	case fc.DerivesFrom(tc):
+		return t
+	}
+	for a := tc.Super; a != nil; a = a.Super {
+		if fc.DerivesFrom(a) {
+			return a
+		}
+	}
+	return nil
 }
 
 // isAggregate reports whether t is an unpacked array or unpacked struct, which
@@ -1116,13 +1182,27 @@ func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	if _, ok := Resolve(t.Type()).(*Enum); ok && Matches(t.Type(), f.Type()) {
 		u = t.Type() // both branches are the same enum: the result is that enum (LRM 6.19.3)
 	}
-	if IsInvalid(u) && comparableOperands(t.Type(), f.Type()) {
+	tt, ft := Resolve(t.Type()), Resolve(f.Type())
+	tc, tok := tt.(*Class)
+	fc, fok := ft.(*Class)
+	switch {
+	case !IsInvalid(u):
+	case tok && fok:
+		if c := condClass(t.Type(), f.Type(), tc, fc); c != nil {
+			u = c
+		}
+	case tt == String && LiteralString(e.Else), ft == String && LiteralString(e.Then):
+		// A string literal beside a string is a string (LRM 6.16), as in an
+		// assignment to one; slang takes it so.
+		u = String
+	case comparableOperands(t.Type(), f.Type()):
 		u = t.Type()
-		if Resolve(u) == Null {
+		if tt == Null {
 			u = f.Type()
 		}
 	}
-	if IsInvalid(u) && !IsInvalid(t.Type()) && !IsInvalid(f.Type()) {
+	if IsInvalid(u) && !unknownType(t.Type()) && !unknownType(f.Type()) && !isTypeParam(tt) && !isTypeParam(ft) &&
+		!b.openClass(tt) && !b.openClass(ft) {
 		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the branches of ?: have types %s and %s", t.Type(), f.Type())
 	}
 	propagate(t, u)

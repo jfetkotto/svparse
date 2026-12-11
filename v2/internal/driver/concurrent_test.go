@@ -18,9 +18,10 @@ import (
 )
 
 // concurrentSource has what the model works out lazily: recursive classes,
-// typedefs of structs and enums, package parameters, constant functions with
-// compound assignments, array methods, defaults, upward and member names, and
-// module parameter defaults kept for the model (one of them circular).
+// parameterized classes specialized by modules, typedefs of structs and enums,
+// package parameters, constant functions with compound assignments, array
+// methods, defaults, upward and member names, and module parameter defaults
+// kept for the model (one of them circular).
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -28,6 +29,8 @@ func concurrentSource(n int) string {
   typedef class node;
   typedef struct { node n; int v; } link_t;
   class node; link_t next; node self; function int f(int a = 1); return a; endfunction endclass
+  class sub extends node; endclass
+  class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
   typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
   function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
@@ -43,7 +46,7 @@ endpackage
 module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
   localparam int D = sum(W) + 1;
   localparam int M1 = M2, M2 = M1;
-  X x; s_t s[4]; link_t l; int q[$]; node h;
+  X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd;
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
   assign w = sized(a) + $bits(e_t) + T[1].d;
