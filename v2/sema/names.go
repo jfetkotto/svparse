@@ -699,11 +699,16 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.covergroup(w, n)
 		return nil
 	case *ast.PropertyDecl:
+		w.c.assertionRules(w.scope, n)
 		w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
 		return nil
 	case *ast.SequenceDecl:
+		w.c.assertionRules(w.scope, n)
 		w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
 		return nil
+	case *ast.ConcurrentAssert:
+		w.c.assertionRules(w.scope, n)
+		return w
 	case *ast.ValueRange, *ast.Streaming, *ast.WithRange:
 		return w // the binder does not look inside these; their operands are ordinary expressions
 	case *ast.SeqDelay, *ast.SeqRepeat, *ast.PropPrefix, *ast.PropIf, *ast.PropCase,

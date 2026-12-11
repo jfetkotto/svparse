@@ -418,3 +418,12 @@ func TestRandCaseNeedsAnItem(t *testing.T) {
 	mustReport(t, "module m; initial randcase endcase endmodule")
 	mustAccept(t, "module m; int a; initial randcase 1: a = 1; 2: a = 2; endcase endmodule")
 }
+
+// The end label of a sequence or property repeats its name (LRM 16.8, 16.12).
+func TestAssertionDeclEndLabels(t *testing.T) {
+	mustReport(t,
+		"module m (input logic a); sequence s; a; endsequence : t endmodule",
+		"module m (input logic a); property p; a; endproperty : q endmodule",
+	)
+	mustAccept(t, "module m (input logic a); sequence s; a; endsequence : s property p; a; endproperty : p endmodule")
+}

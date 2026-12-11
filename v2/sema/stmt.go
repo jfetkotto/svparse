@@ -130,6 +130,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		c.process(s, &procInfo{n.Kind, n}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.AssertionItem:
+		c.clockRule(s, n)
 		c.process(s, &procInfo{"assertion", n}, n.Body)
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {
@@ -283,6 +284,10 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 	case *ast.Return:
 		c.checkReturn(ctx, n)
+	case *ast.ConcurrentAssert:
+		if n.Kind == "expect" && ctx.sub != nil && ctx.sub.kind == "function" {
+			c.errorf(diag.CodeInvalidExpression, n.Pos(), "expect blocks, so it is allowed in a task and not in a function (LRM 16.17)")
+		}
 	case *ast.RandCase:
 		for i := range n.Items {
 			if x, _ := c.m.Query(ctx.scope, n.Items[i].Weight); x != nil && ctx.scope != nil && IsReal(x.Type()) {
