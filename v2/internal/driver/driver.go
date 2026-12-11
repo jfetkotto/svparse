@@ -215,20 +215,33 @@ type parsedFile struct {
 func parseFiles(opts Options) []parsedFile {
 	opts.lexed = &preprocessor.LexCache{}
 	out := make([]parsedFile, len(opts.Files))
+	workers := min(runtime.GOMAXPROCS(0), len(opts.Files))
 	if opts.SingleUnit {
-		// In order, each file starting from the macros the one before left.
+		// Preprocessed in order, each file starting from the macros the one
+		// before left (LRM 3.12.1); each is parsed on a goroutine of its own
+		// meanwhile, as parsing needs only the file's tokens.
 		var macros *preprocessor.Macros
+		var wg sync.WaitGroup
+		slots := make(chan struct{}, max(workers-1, 1))
 		for i, path := range opts.Files {
-			out[i], macros = parseFile(opts, path, macros)
+			var pre *preprocessor.Result
+			pre, macros, out[i].err = preprocessFile(opts, path, macros)
 			if out[i].err != nil {
 				break
 			}
+			wg.Add(1)
+			slots <- struct{}{}
+			go func() {
+				defer wg.Done()
+				out[i] = parsePreprocessed(path, pre)
+				<-slots
+			}()
 		}
+		wg.Wait()
 		return out
 	}
 	var wg sync.WaitGroup
 	next := make(chan int)
-	workers := min(runtime.GOMAXPROCS(0), len(opts.Files))
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
 		go func() {
@@ -249,16 +262,31 @@ func parseFiles(opts Options) []parsedFile {
 // parseFile handles one file, starting from macros (nil for a file that starts
 // a compilation unit), and returns the macros in force at its end.
 func parseFile(opts Options, path string, macros *preprocessor.Macros) (parsedFile, *preprocessor.Macros) {
-	data, err := os.ReadFile(path)
+	pre, macros, err := preprocessFile(opts, path, macros)
 	if err != nil {
 		return parsedFile{err: err}, macros
+	}
+	return parsePreprocessed(path, pre), macros
+}
+
+// preprocessFile reads and preprocesses one file, starting from macros, and
+// returns the result and the macros in force at its end.
+func preprocessFile(opts Options, path string, macros *preprocessor.Macros) (*preprocessor.Result, *preprocessor.Macros, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, macros, err
 	}
 	pre := preprocessor.PreprocessDetailed(path, string(data),
 		includeResolver{dirs: opts.IncludeDirs},
 		preprocessor.Options{InitialMacros: opts.Defines, Macros: macros, KeepComments: true, Lexed: opts.lexed})
+	return &pre, pre.Macros, nil
+}
+
+// parsePreprocessed parses what preprocessFile made of path.
+func parsePreprocessed(path string, pre *preprocessor.Result) parsedFile {
 	file, perrs := parser.Parse(path, pre.Tokens)
 	var set diag.Set
 	set.AddAll(diag.FromPreprocessor(pre.Errors))
 	set.AddAll(diag.FromParser(perrs))
-	return parsedFile{file: file, diags: set.Sorted(), comments: pre.Comments}, pre.Macros
+	return parsedFile{file: file, diags: set.Sorted(), comments: pre.Comments}
 }

@@ -882,6 +882,16 @@ requiring identical `svparse elab` output and diagnostics.
       identical on 13 designs; testdata covers a call whose value is cut, one
       whose value fits a narrower target, and one no wider than its target.
 
+- [x] `perf/mfcu-parse-pipeline`: with `-mfcu` the files were read,
+      preprocessed and parsed one after another, as each file's preprocessing
+      starts from the macros the one before left (LRM 3.12.1). Only
+      preprocessing needs that order: each file is now parsed on a goroutine
+      of its own while the next is preprocessed. soomrv `check` 58 ms to
+      47 ms (slang 0.02 s); output identical. `TestSingleUnitPipelineMatchesSequential`
+      compares with handling the files in turn, under `-race`, with macros
+      redefined and undefined while earlier files' expansions are parsed and
+      an unreadable file part way.
+
 ## Diagnostics against slang
 
 `scripts/cmp.py` pairs svparse `check` and `lint` with slang 12.2's defaults
