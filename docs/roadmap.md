@@ -563,7 +563,7 @@ requiring identical `svparse elab` output and diagnostics.
       Little gain where definitions are instantiated once with distinct values
       (cva6: 29 of 146 bodies reused; demosoc: 912 definitions have interface
       ports): that cost is per distinct specialization (next item).
-- [ ] `perf/elab-incremental`: keep what elaboration built across edits so sigils
+- [x] `perf/elab-incremental`: keep what elaboration built across edits so sigils
       re-elaborates only what an edit changed. Route chosen: stable identity.
       Done so far:
       - [x] `sema.NewCompilationFrom(prev, opts)` keeps the Definitions and
@@ -601,7 +601,8 @@ requiring identical `svparse elab` output and diagnostics.
         design intact; the previous design is consumed by a completed run).
         Diagnostics the subtree's build raised are replayed. A design with binds
         is not reused, since binds are applied to the finished tree.
-      - [ ] sigils: `NewCompilationFrom(s.comp, ...)` and `Options.Previous`.
+      - [x] sigils: `NewCompilationFrom(s.comp, ...)` and `Options.Previous`
+        (sigils e3aedb6, `internal/semantic/semantic.go`).
 - [ ] `perf/alloc-evalparams`: fewer allocations per specialization (`newEnv`,
       `evalParams`, bound literals and binaries; a node copy is about 720 bytes,
       the Node and Env structs are most of it). cva6 (0.2 s for 8,557 nodes) and
