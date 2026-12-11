@@ -911,6 +911,11 @@ requiring identical `svparse elab` output and diagnostics.
         `CheckNames` 86 ms to 79 ms on cva6; the names test covers names in
         ranges of named types, second ranges, arguments and enum bases, each
         reported once.
+      - [x] `perf/svint-small-decimal`: a decimal of up to 18 digits is read
+        without `big.Int`, and without copying it when it has no "_".
+        `CheckNames` allocations 1.11 million to 994,000 per run on cva6; cva6
+        `check` 110 ms to 105 ms with the change before it. `FuzzSmallDecimal`
+        compares with the `big.Int` reading.
 
 ## Diagnostics against slang
 

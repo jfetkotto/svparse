@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"math/bits"
 	"strings"
 )
 
@@ -94,7 +95,13 @@ func parseSize(s string) (int, error) {
 
 // parseDecimal reads a plain decimal number: signed, at least 32 bits.
 func parseDecimal(text string) (Value, error) {
-	digits := strings.ReplaceAll(text, "_", "")
+	digits := text
+	if strings.IndexByte(text, '_') >= 0 {
+		digits = strings.ReplaceAll(text, "_", "")
+	}
+	if u, ok := smallDecimal(digits); ok {
+		return FromInt64(max(32, bits.Len64(u)+1), int64(u)), nil
+	}
 	n, ok := new(big.Int).SetString(digits, 10)
 	if !ok || n.Sign() < 0 || digits[0] == '+' || digits[0] == '-' {
 		return Value{}, errors.New("invalid decimal literal " + quote(text))
@@ -104,6 +111,24 @@ func parseDecimal(text string) (Value, error) {
 		return Value{}, errors.New("decimal literal too wide: " + quote(text))
 	}
 	return FromBig(width, true, n), nil
+}
+
+// smallDecimal reads digits, decimal digits only, as a number below 10^18,
+// which fits an int64: most literals are, and reading them needs no big.Int.
+// It reports false for anything else, which the general path reads.
+func smallDecimal(digits string) (uint64, bool) {
+	if len(digits) == 0 || len(digits) > 18 {
+		return 0, false
+	}
+	var u uint64
+	for i := 0; i < len(digits); i++ {
+		c := digits[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		u = u*10 + uint64(c-'0')
+	}
+	return u, true
 }
 
 // parseBasedDecimal reads the digits of 'd. They are one number, or a single
@@ -116,6 +141,22 @@ func parseBasedDecimal(digits string, width int, sized, signed bool) (Value, err
 		case 'z', 'Z', '?':
 			return Z(width, signed), nil
 		}
+	}
+	if u, ok := smallDecimal(digits); ok {
+		if !sized {
+			width = max(32, bits.Len64(u))
+			if signed {
+				width = max(32, bits.Len64(u)+1)
+			}
+		}
+		v := FromUint64(width, u)
+		if signed {
+			v = FromInt64(width, int64(u))
+		}
+		if !v.Valid() {
+			return Value{}, errors.New("literal too wide")
+		}
+		return v, nil
 	}
 	n, ok := new(big.Int).SetString(digits, 10)
 	if !ok || n.Sign() < 0 || digits[0] == '+' || digits[0] == '-' {
