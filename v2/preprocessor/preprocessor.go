@@ -81,6 +81,9 @@ type tokenSource struct {
 	toks  []Token
 	pos   int
 	onPop func() // e.g. clearing include-cycle or macro-self-reference tracking
+	// file is the cached lexing toks come from, for an included file read
+	// from a LexCache; nil otherwise.
+	file *lexedFile
 }
 
 type preprocessor struct {

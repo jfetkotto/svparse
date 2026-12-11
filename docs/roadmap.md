@@ -618,8 +618,16 @@ requiring identical `svparse elab` output and diagnostics.
       generated bus fabric (11k nodes) elaborates 3.3x faster with 2.6x less
       memory. demosoc is unchanged: its 912 interface-port definitions are each
       instantiated once, so there is nothing to copy there.
-- [ ] `perf/preprocessor-include-cache`: do not process the same header's
-      `define`s again for every file (60% of allocated bytes).
+- [x] `perf/preprocessor-include-cache`: a header's `define`s are read
+      again for every file that includes it, and each body was copied. A
+      body on one line is now a capped subslice of the cached tokens, and one
+      that spans lines is collected once per cached file (`lexedFile.bodies`);
+      an expansion with no `` `" `` is not copied by `mergeStringize`.
+      blackparrot: `define` handling 436 MB to 73 MB, all allocation 2,254 MB
+      to 1,787 MB, parse 157 ms to 108 ms; cva6, uvm, axi a little less; `lint`
+      output identical. What is left is output tokens and expansions at each
+      use; caching a header's whole effect would depend on the macros in force
+      where it is included.
 - [x] `perf/param-default-cache`: a module parameter's default was evaluated
       again for every expression `CheckNames` binds, since each `Model.Bind`
       starts a fresh `Env` (cva6: 7,930 constant-function calls, `build_config`

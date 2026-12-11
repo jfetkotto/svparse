@@ -1,6 +1,7 @@
 package preprocessor
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/lexer"
@@ -128,15 +129,34 @@ func parseParamGroup(group []Token) (macroParam, bool) {
 // not included in the result) -- used for a define's replacement list,
 // which ends at the first real (non-continued) line break, or at end of
 // input.
+//
+// A body with no continuation is the source's own tokens, a capped subslice of
+// them, not a copy: a header's defines are read again for every file that
+// includes it, from the tokens lexInclude keeps, and copying them was most of
+// what preprocessing allocated. Nothing writes to a body (substitute copies
+// what it takes), so sharing them is safe.
 func (p *preprocessor) collectLogicalLine(src *tokenSource, startLine int) []Token {
+	start := src.pos
+	if src.file != nil {
+		if v, ok := src.file.bodies.Load(start); ok {
+			l := v.(logicalLine)
+			src.pos = l.end
+			return l.toks
+		}
+	}
 	currentLine := startLine
-	var out []Token
+	var out []Token // only once a continuation is met
+	continued := false
 	for src.pos < len(src.toks) {
 		tok := src.toks[src.pos]
 		if tok.Kind == token.KindEOF {
 			break
 		}
 		if tok.Kind == token.KindLineContinuation {
+			if !continued {
+				continued = true
+				out = append(out, src.toks[start:src.pos]...)
+			}
 			// Counted from the continuation itself: a block comment before
 			// it may span lines whose own backslashes it took as text.
 			src.pos++
@@ -146,10 +166,23 @@ func (p *preprocessor) collectLogicalLine(src *tokenSource, startLine int) []Tok
 		if tok.Line != currentLine {
 			break
 		}
-		out = append(out, tok)
+		if continued {
+			out = append(out, tok)
+		}
 		src.pos++
 	}
-	return out
+	if continued {
+		if src.file != nil {
+			// startLine is where the body starts, so the same index gives
+			// the same body every time.
+			src.file.bodies.Store(start, logicalLine{toks: out, end: src.pos})
+		}
+		return out
+	}
+	if src.pos == start {
+		return nil
+	}
+	return src.toks[start:src.pos:src.pos]
 }
 
 func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
@@ -441,6 +474,9 @@ func pastedComment(toks []Token, idx int) (int, bool) {
 // treated as closing at end of input, same tolerant spirit as the rest of
 // this package.
 func mergeStringize(toks []Token) []Token {
+	if !slices.ContainsFunc(toks, func(t Token) bool { return t.Kind == token.KindMacroQuote }) {
+		return toks // most expansions: nothing to merge, and no copy to make
+	}
 	var out []Token
 	for i := 0; i < len(toks); i++ {
 		if toks[i].Kind != token.KindMacroQuote {
