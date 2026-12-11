@@ -68,3 +68,9 @@
       (expr (cast <void> (call (. o randomize) with-vars x,y (constraints "x == 1 ;"))))
       (expr (cast <void> (call (. o randomize) with-vars (constraints "y == 2 ;"))))
       (expr (cast <void> (call (. o randomize) with (paren v) (constraints "v > 0 ;")))))))
+//= a chain of matches in a condition
+(module m
+  (initial
+    (block begin
+      (if cond=i matches=(pattern-tagged Jmp .j) guard=(&&& (matches j (pattern-tagged JmpC (pattern-struct cc:.c addr:.a))) (> c 0))
+        (assign = r a)))))

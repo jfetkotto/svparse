@@ -161,6 +161,10 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// check is narrow enough to only ever fire here.
 		return p.parseAssertionItem()
 	}
+	if tok.Kind == token.KindIdent && p.peekAt(1).Kind == token.KindDot && p.peekAt(2).Kind == token.KindIdent &&
+		p.peekAt(3).Kind == token.KindIdent {
+		return p.parseInterfacePortDecl()
+	}
 	if tok.Kind == token.KindIdent {
 		return p.parseVariableOrInstantiation()
 	}
@@ -659,6 +663,30 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	return c, true
 }
 
+// attachInterfacePort gives the header port named like v the type of v, and
+// reports whether it did. "counter_if.mp c;" and "counter_if c;" in a non-ANSI
+// module body declare an interface port (LRM 23.2.2.3, A.2.1.2), which has no
+// direction: so only a port still without one, and a user type name, match.
+func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
+	if v.Type.Name == "" || token.Keywords[v.Type.Name] || v.NetType != "" || v.Initial != nil {
+		return false
+	}
+	for i := range ports {
+		if ports[i].Name == v.Name && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
+			p.errorf(preprocessor.Token{Token: token.Token{Line: v.Line, Character: v.Character}, File: v.Position.File},
+				"port %q is declared twice", v.Name)
+			return true
+		}
+		if ports[i].Name == v.Name && !ports[i].Explicit && ports[i].Ref == nil && !declaresPort(ports[i]) && !ports[i].FromBody {
+			ports[i].Type = v.Type
+			ports[i].UnpackedDims = v.UnpackedDims
+			ports[i].FromBody = true
+			return true
+		}
+	}
+	return false
+}
+
 // mergeNonANSIPortDecls attaches each non-ANSI input/output/inout body
 // declaration's direction and type onto the header's own Port entry of
 // the same name (LRM 23.2.2.3) -- ports is c.Ports, mutated in place --
@@ -696,6 +724,9 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
 		if !ok {
+			if v, isVar := d.(*ast.Variable); isVar && p.attachInterfacePort(ports, v) {
+				continue
+			}
 			kept = append(kept, d)
 			continue
 		}

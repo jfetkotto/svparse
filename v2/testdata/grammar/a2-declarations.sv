@@ -39,3 +39,5 @@ class w #(type T = int); typedef T inner_t; local typedef bit [3:0] lt; protecte
 //= anonymous program and pulse control specparams
 program; task t; endtask function int f(); return 1; endfunction class c; endclass endprogram
 module m(input a, output b); specify specparam PATHPULSE$a$b = (3.0:3.1:3.2, 4.0:4.1:4.2); specparam PATHPULSE$ = (1.0); specparam tRise = (1.0:2.0:3.0); (a => b) = 1; endspecify endmodule
+//= non-ANSI interface ports
+module n(clk, c_data, d2); input clk; counter_if.counter_mp c_data; counter_if d2; endmodule

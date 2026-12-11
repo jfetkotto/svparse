@@ -1429,8 +1429,12 @@ allows one hop) and a delay `#sub.delay`.
       24.6, A.1.11) and `specparam PATHPULSE$a$b = (reject, error);` (LRM
       30.9) were syntax errors. An anonymous program's items go to the
       enclosing scope; the error limit is in `ast.Parameter.ErrorLimit`.
-      Still open from the verilator scan: `t_tagged_if.v` (`matches` in an
-      `if` condition), `t_interface_modport.v`, `t_dpi_arg_inout_unpack.v`.
+      Still open from the verilator scan: `t_dpi_arg_inout_unpack.v` (a macro
+      formal named `var`, not legal).
+- [x] `bugfix/tagged-if-matches`: `a matches p &&& b matches q` (LRM 12.6,
+      A.6.6) and non-ANSI interface ports, `ifc.mp name;` and `ifc name;`
+      in the body (LRM 23.2.2.3, A.2.1.2), were errors; the second also made
+      a duplicate-declaration error. The type is attached to the header port.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

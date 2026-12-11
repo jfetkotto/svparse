@@ -392,6 +392,23 @@ func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
 		p.pos, p.errs = save, p.errs[:saveErrs]
 		return nil, false
 	}
+	return p.declareInterfaceNames(typ)
+}
+
+// parseInterfacePortDecl parses "ifc.modport name [, name ...];" (LRM 23.2.2.3,
+// A.2.1.2 interface_port_declaration), the declaration of a non-ANSI
+// interface port, the cursor on the interface name. mergeNonANSIPortDecls
+// attaches the type to the header's port of that name.
+func (p *parser) parseInterfacePortDecl() ([]ast.Decl, bool) {
+	typ := p.parseTypeBase()
+	p.advance() // '.'
+	typ.Modport = p.advance().Text
+	return p.declareInterfaceNames(typ)
+}
+
+// declareInterfaceNames parses the declarators after an interface-typed
+// declaration's type, through the ';'.
+func (p *parser) declareInterfaceNames(typ ast.Type) ([]ast.Decl, bool) {
 	typ.PackedDims = p.parseDims()
 
 	groups, closed := p.splitDeclaratorsToSemi()
