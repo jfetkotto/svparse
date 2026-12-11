@@ -49,37 +49,9 @@ tests/ch7/7.9.1-num-with-argument.sv	false-accept	associative array method argum
 tests/ch7/7.9.11-associative-array-literal-positional.sv	false-accept	a positional associative array literal is not rejected (7.9.11)
 tests/ch7/7.9.3-exists-without-argument.sv	false-accept	associative array method arguments are not checked (7.9)
 tests/ch7/7.9.8-traversal-argument-not-variable.sv	false-accept	associative array method arguments are not checked (7.9)
-tests/ch8/8.10-static-method-this.sv	false-accept	accepted, but illegal: 8.10-static-method-this.sv
-tests/ch8/8.10-static-method-uses-instance-member.sv	false-accept	accepted, but illegal: 8.10-static-method-uses-instance-member.sv
-tests/ch8/8.10-static-method-virtual.sv	false-accept	accepted, but illegal: 8.10-static-method-virtual.sv
-tests/ch8/8.11-this-outside-class.sv	false-accept	accepted, but illegal: 8.11-this-outside-class.sv
-tests/ch8/8.12-copy-of-different-class.sv	false-accept	accepted, but illegal: 8.12-copy-of-different-class.sv
-tests/ch8/8.13-extends-cycle.sv	false-accept	accepted, but illegal: 8.13-extends-cycle.sv
-tests/ch8/8.13-extends-non-class.sv	false-accept	accepted, but illegal: 8.13-extends-non-class.sv
-tests/ch8/8.13-extends-self.sv	false-accept	accepted, but illegal: 8.13-extends-self.sv
-tests/ch8/8.13-multiple-inheritance.sv	false-accept	accepted, but illegal: A class extends one class.
-tests/ch8/8.14-override-with-different-signature.sv	false-accept	accepted, but illegal: A virtual method's override must have a matching signature.
-tests/ch8/8.15-super-in-class-without-base.sv	false-accept	accepted, but illegal: 8.15-super-in-class-without-base.sv
-tests/ch8/8.17-chaining-missing-argument.sv	false-accept	accepted, but illegal: The base constructor needs an argument that the derived one does not give.
-tests/ch8/8.18-local-and-protected.sv	false-accept	accepted, but illegal: 8.18-local-and-protected.sv
-tests/ch8/8.19-const-assigned-after-new.sv	false-accept	accepted, but illegal: 8.19-const-assigned-after-new.sv
-tests/ch8/8.19-const-assigned-in-method.sv	false-accept	accepted, but illegal: 8.19-const-assigned-in-method.sv
-tests/ch8/8.19-const-assigned-twice.sv	false-accept	accepted, but illegal: A const with an initializer cannot be assigned again in the constructor.
-tests/ch8/8.20-virtual-outside-class.sv	false-accept	accepted, but illegal: 8.20-virtual-outside-class.sv
-tests/ch8/8.24-out-of-block-return-mismatch.sv	false-accept	accepted, but illegal: 8.24-out-of-block-return-mismatch.sv
-tests/ch8/8.24-out-of-block-signature-mismatch.sv	false-accept	accepted, but illegal: 8.24-out-of-block-signature-mismatch.sv
-tests/ch8/8.25-parameter-without-default-not-given.sv	false-accept	accepted, but illegal: 8.25-parameter-without-default-not-given.sv
 tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	accepted, but illegal: Each specialization is its own type.
 tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	accepted, but illegal: 8.25-parameterized-class-wrong-type.sv
-tests/ch8/8.25-too-many-parameters.sv	false-accept	accepted, but illegal: 8.25-too-many-parameters.sv
 tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	accepted, but illegal: Without #() a parameterized class cannot be the scope.
-tests/ch8/8.26-implements-a-class.sv	false-accept	accepted, but illegal: "implements" names interface classes.
-tests/ch8/8.26-interface-class-extends-class.sv	false-accept	accepted, but illegal: 8.26-interface-class-extends-class.sv
-tests/ch8/8.26-interface-class-with-body.sv	false-accept	accepted, but illegal: 8.26-interface-class-with-body.sv
-tests/ch8/8.4-new-of-non-class.sv	false-accept	accepted, but illegal: 8.4-new-of-non-class.sv
-tests/ch8/8.7-constructor-missing-argument.sv	false-accept	accepted, but illegal: 8.7-constructor-missing-argument.sv
-tests/ch8/8.8-typed-constructor-not-a-subclass.sv	false-accept	accepted, but illegal: 8.8-typed-constructor-not-a-subclass.sv
-tests/ch8/8.9-non-static-via-scope.sv	false-accept	accepted, but illegal: A non-static property cannot be named through the class.
 tests/ch9/9.2.1-initial-in-package.sv	false-accept	accepted, but illegal: A procedure belongs to a module, interface, program or checker.
 tests/ch9/9.2.2.2-always-comb-wait.sv	false-accept	accepted, but illegal: 9.2.2.2-always-comb-wait.sv
 tests/ch9/9.2.2.2-always-comb-with-timing.sv	false-accept	accepted, but illegal: always_comb has its own sensitivity and no blocking timing control.

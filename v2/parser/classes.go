@@ -71,6 +71,10 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 		}
 	}
 
+	if len(cls.ExtendsTypes) > 1 && !cls.IsInterfaceClass {
+		p.errorf(p.peek(), "a class extends one class, not %d (LRM 8.13)", len(cls.ExtendsTypes))
+	}
+
 	if p.peek().Text == "implements" {
 		p.advance()
 		for {
@@ -99,6 +103,16 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 	if cls.IsInterfaceClass {
 		// It has no data of its own (LRM 8.26.2).
 		p.rejectItems(body, "a data member is not allowed in an interface class", func(d ast.Decl) bool { _, ok := d.(*ast.Variable); return ok })
+		// Its methods are pure virtual prototypes (LRM 8.26.2).
+		p.rejectItems(body, "a method of an interface class is a pure virtual prototype, without a body", func(d ast.Decl) bool {
+			switch n := d.(type) {
+			case *ast.Function:
+				return !n.Pure
+			case *ast.Task:
+				return !n.Pure
+			}
+			return false
+		})
 	}
 	cls.EndLine, cls.EndCharacter = end.Line, end.Character
 	return cls, true

@@ -453,6 +453,12 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 		n++
 	}
 	next := p.peekAt(n)
+	if quals["virtual"] && quals["static"] && (next.Text == "function" || next.Text == "task") {
+		p.errorf(p.peek(), "a static method cannot be virtual (LRM 8.10)")
+	}
+	if quals["local"] && quals["protected"] {
+		p.errorf(p.peek(), "a member cannot be both local and protected (LRM 8.18)")
+	}
 
 	// "protected pure virtual function f();": the BNF puts "pure virtual"
 	// first (LRM A.1.9: pure virtual { class_item_qualifier }
@@ -540,11 +546,12 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	if !quals["var"] {
 		markNoVar(decls)
 	}
-	if a := access(quals); a != "" || quals["automatic"] {
+	if a := access(quals); a != "" || quals["automatic"] || quals["const"] {
 		for _, d := range decls {
 			if v, isVar := d.(*ast.Variable); isVar {
 				v.Access = a
 				v.Automatic = quals["automatic"]
+				v.Const = quals["const"]
 			}
 		}
 	}

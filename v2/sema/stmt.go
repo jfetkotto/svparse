@@ -101,15 +101,34 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 	case *ast.Function:
 		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
 		c.subroutine(c.scopeOf(n, s), "function", n.Name, n.Scope, n.ReturnType, n.Stmts)
+		if n.Scope == "" {
+			c.thisRules(c.scopeOf(n, s), n.Static, n.Stmts)
+			if n.Virtual && enclosingClass(s) == nil {
+				c.errorf(diag.CodeClassRule, n.Pos(), "\"virtual\" belongs to a class method (LRM 8.20)")
+			}
+		} else if !n.Prototype {
+			c.outOfBlockRules(s, n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
+		}
 	case *ast.Task:
 		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
 		c.subroutine(c.scopeOf(n, s), "task", n.Name, n.Scope, ast.Type{}, n.Stmts)
+		if n.Scope == "" {
+			c.thisRules(c.scopeOf(n, s), n.Static, n.Stmts)
+			if n.Virtual && enclosingClass(s) == nil {
+				c.errorf(diag.CodeClassRule, n.Pos(), "\"virtual\" belongs to a class method (LRM 8.20)")
+			}
+		} else if !n.Prototype {
+			c.outOfBlockRules(s, n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
+		}
 	case *ast.Initial:
 		c.process(s, &procInfo{"initial", n}, n.Body)
+		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.Final:
 		c.process(s, &procInfo{"final", n}, n.Body)
+		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.Always:
 		c.process(s, &procInfo{n.Kind, n}, n.Body)
+		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.AssertionItem:
 		c.process(s, &procInfo{"assertion", n}, n.Body)
 	case *ast.ContinuousAssign:
@@ -274,6 +293,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			c.dynamicElement(ctx.scope, n.LHS)
 		}
 		c.checkEnumAssign(ctx.scope, n)
+		c.checkConstProperty(&ctx, n)
 		if st, ok := n.RHS.(*ast.Streaming); ok && n.Op == "=" && ctx.scope != nil {
 			if lhs, _ := c.m.Bind(ctx.scope, n.LHS); lhs != nil {
 				c.checkStream(ctx.scope, lhs.Type(), st)

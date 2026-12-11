@@ -507,7 +507,7 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	base.PackedDims = nil
 	_, ds := c.m.ResolveType(s, &base)
 	for _, d := range ds {
-		if d.Code == diag.CodeUndeclared {
+		if d.Code == diag.CodeUndeclared || d.Code == diag.CodeClassRule {
 			c.set.Add(d)
 		}
 	}

@@ -1,0 +1,387 @@
+package sema
+
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// This file checks where "this", "super" and the members of an instance may
+// be named: LRM 8.10 (static methods), 8.11 (this), 8.13 (extends) and 8.15
+// (super).
+
+// enclosingClass is the scope of the class around s, or nil.
+func enclosingClass(s *Scope) *Scope {
+	for i := 0; s != nil && i < 10000; s, i = s.Parent, i+1 {
+		if s.Kind == ScopeClass {
+			return s
+		}
+	}
+	return nil
+}
+
+// extendsRules checks the "extends" clause of a class: what it names is a
+// class, other than the class itself, and the chain of bases does not lead
+// back to it (LRM 8.13). It also reports "super" in a class with no base
+// (LRM 8.15).
+func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
+	if cs == nil || cs.Parent == nil {
+		return
+	}
+	if cl.Extends == "" {
+		if !cl.IsInterfaceClass {
+			c.noSuper(cl)
+		}
+		return
+	}
+	if cl.IsInterfaceClass || len(cl.ExtendsTypes) == 0 || len(cl.ExtendsTypes[0].PackageQualifier) > 0 {
+		return
+	}
+	t := cl.ExtendsTypes[0]
+	sym := cs.Parent.Lookup(t.Name).Symbol
+	switch {
+	case sym == nil || sym.Kind == SymTypeParam:
+		return
+	case sym.Child == cs:
+		c.errorf(diag.CodeClassRule, cl.Pos(), "class %q extends itself (LRM 8.13)", cl.Name)
+		return
+	case c.m.classOf(sym, 0) == nil:
+		c.errorf(diag.CodeClassRule, cl.Pos(), "class %q extends %q, which is not a class (LRM 8.13)", cl.Name, t.Name)
+		return
+	}
+	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 256; sc, i = c.m.superScope(sc), i+1 {
+		if sc == cs {
+			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q is its own base class through its chain of bases (LRM 8.13)", cl.Name)
+			return
+		}
+	}
+	c.chaining(cs, cl)
+}
+
+// constructor is the "new" a class declares, or nil.
+func constructor(cl *ast.Class) *ast.Function {
+	for _, d := range cl.Body {
+		if f, ok := d.(*ast.Function); ok && f.Name == "new" && f.Scope == "" {
+			return f
+		}
+	}
+	return nil
+}
+
+// chaining reports a class whose base constructor takes arguments that the
+// derived constructor does not pass on: neither "extends Base(args)" nor a
+// "super.new(args)" call supplies them (LRM 8.17).
+func (c *checker) chaining(cs *Scope, cl *ast.Class) {
+	base, ok := c.m.superScope(cs).Node.(*ast.Class)
+	if !ok || len(cl.ExtendsArgs) > 0 || len(cl.ExtendsArgExprs) > 0 {
+		return
+	}
+	bnew := constructor(base)
+	if bnew == nil || bnew.DefaultArgs {
+		return
+	}
+	need := false
+	for _, a := range inheritedArgs(bnew.Args) {
+		if a.DefaultExpr == nil && a.Default == nil {
+			need = true
+		}
+	}
+	if !need {
+		return
+	}
+	dnew := constructor(cl)
+	if dnew != nil && (dnew.DefaultArgs || dnew.Prototype) {
+		return // an extern constructor has its body, and its super.new, elsewhere
+	}
+	if dnew != nil {
+		called := false
+		for _, st := range dnew.Stmts {
+			ast.Inspect(st, func(x ast.Node) bool {
+				if m, ok := x.(*ast.MemberSelect); ok && m.Member == "new" {
+					if _, isSuper := m.X.(*ast.Super); isSuper {
+						called = true
+					}
+				}
+				return !called
+			})
+		}
+		if called {
+			return
+		}
+	}
+	at := cl.Pos()
+	if dnew != nil {
+		at = dnew.Pos()
+	}
+	c.errorf(diag.CodeArgumentCount, at, "the constructor of base class %q needs arguments that class %q does not pass (LRM 8.17)", base.Name, cl.Name)
+}
+
+// noSuper reports each "super" in the methods of a class that has no base.
+func (c *checker) noSuper(cl *ast.Class) {
+	for _, d := range cl.Body {
+		var body []ast.Stmt
+		switch n := d.(type) {
+		case *ast.Function:
+			body = n.Stmts
+		case *ast.Task:
+			body = n.Stmts
+		default:
+			continue
+		}
+		for _, st := range body {
+			ast.Inspect(st, func(x ast.Node) bool {
+				if _, nested := x.(*ast.Class); nested {
+					return false
+				}
+				if _, ok := x.(*ast.Super); ok {
+					c.errorf(diag.CodeClassRule, x.Pos(), "\"super\" is used in class %q, which has no base class (LRM 8.15)", cl.Name)
+				}
+				return true
+			})
+		}
+	}
+}
+
+// thisRules reports "this" outside a class method, or in a static one (LRM
+// 8.11, 8.10), and an instance property named in a static method.
+func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
+	cls := enclosingClass(s)
+	if cls == nil || static {
+		for _, st := range body {
+			ast.Inspect(st, func(x ast.Node) bool {
+				if _, ok := x.(*ast.This); ok {
+					if cls == nil {
+						c.errorf(diag.CodeClassRule, x.Pos(), "\"this\" is only available inside a class method (LRM 8.11)")
+					} else {
+						c.errorf(diag.CodeClassRule, x.Pos(), "\"this\" is not available in a static method (LRM 8.10)")
+					}
+				}
+				return true
+			})
+		}
+	}
+	if cls == nil || !static {
+		return
+	}
+	// Names declared inside the method hide a property of the same name.
+	local := map[string]bool{}
+	for _, st := range body {
+		ast.Inspect(st, func(x ast.Node) bool {
+			switch v := x.(type) {
+			case *ast.Variable:
+				local[v.Name] = true
+			case *ast.Foreach:
+				for _, name := range v.Vars {
+					local[name] = true
+				}
+			}
+			return true
+		})
+	}
+	for _, st := range body {
+		ast.Inspect(st, func(x ast.Node) bool {
+			switch v := x.(type) {
+			case *ast.PatternItem:
+				if v.Key != nil {
+					return false // a member key is a name, not a use
+				}
+			case *ast.NamedArg:
+				return false
+			case *ast.Ident:
+				if local[v.Name] {
+					return true
+				}
+				sym := s.Lookup(v.Name).Symbol
+				if sym == nil || sym.Scope != cls || sym.Kind != SymVariable {
+					return true
+				}
+				if d, ok := sym.Decl.(*ast.Variable); ok && !d.IsStatic && d.InitialExpr == nil {
+					c.errorf(diag.CodeClassRule, v.Pos(), "static method uses the instance property %q (LRM 8.10)", v.Name)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// interfaceTargets reports an "implements" that names a class which is not an
+// interface class, and an interface class that extends a class which is not
+// one (LRM 8.26).
+func (c *checker) interfaceTargets(cs *Scope, cl *ast.Class) {
+	if cs == nil || cs.Parent == nil {
+		return
+	}
+	for _, ref := range cl.ImplementsTypes {
+		if _, bc := c.classRef(cs.Parent, ref); bc != nil && !bc.IsInterfaceClass {
+			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q implements %q, which is not an interface class (LRM 8.26)", cl.Name, ref.Name)
+		}
+	}
+	if !cl.IsInterfaceClass {
+		return
+	}
+	for _, ref := range cl.ExtendsTypes {
+		if _, bc := c.classRef(cs.Parent, ref); bc != nil && !bc.IsInterfaceClass {
+			c.errorf(diag.CodeClassRule, cl.Pos(), "interface class %q extends %q, which is not an interface class (LRM 8.26.2)", cl.Name, ref.Name)
+		}
+	}
+}
+
+// checkConstProperty reports an assignment to a "const" class property other
+// than the one the constructor makes of a property declared without a value
+// (LRM 8.20).
+func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
+	s := ctx.scope
+	if s == nil || a.LHS == nil {
+		return
+	}
+	var name string
+	var owner *Scope
+	own := false // the target is a property of the class the code is in
+	switch l := a.LHS.(type) {
+	case *ast.Ident:
+		name = l.Name
+		if sym := s.Lookup(name).Symbol; sym != nil && sym.Scope != nil && sym.Scope.Kind == ScopeClass {
+			owner, own = sym.Scope, true
+		}
+	case *ast.MemberSelect:
+		name = l.Member
+		if _, ok := l.X.(*ast.This); ok {
+			owner, own = enclosingClass(s), true
+			break
+		}
+		x, _ := c.m.Query(s, l.X)
+		if x == nil {
+			return
+		}
+		cls, ok := Resolve(x.Type()).(*Class)
+		if !ok {
+			return
+		}
+		if sym := s.Lookup(cls.Name).Symbol; sym != nil {
+			owner = sym.Child
+		}
+	}
+	if owner == nil {
+		return
+	}
+	var prop *ast.Variable
+	for sc, i := owner, 0; sc != nil && prop == nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+		if cl, ok := sc.Node.(*ast.Class); ok {
+			for _, d := range cl.Body {
+				if v, ok := d.(*ast.Variable); ok && v.Name == name {
+					prop = v
+				}
+			}
+		}
+	}
+	if prop == nil || !prop.Const {
+		return
+	}
+	inCtor := ctx.sub != nil && ctx.sub.name == "new" && own && enclosingClass(s) == owner
+	if inCtor && prop.InitialExpr == nil {
+		return
+	}
+	c.errorf(diag.CodeAssignToConstant, a.Pos(), "%q is a const property and cannot be assigned here (LRM 8.20)", name)
+}
+
+// outOfBlockRules checks a method defined outside its class, "function int
+// C::f(...)", against the extern prototype in the class: the same return type,
+// and the same number of arguments with the same names, directions and types
+// (LRM 8.24). Types that are not built in are left to the type check.
+func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, args []ast.Arg, isFunc bool, at ast.Position) {
+	sym := s.Lookup(class).Symbol
+	if sym == nil {
+		return
+	}
+	csym := c.m.classOf(sym, 0)
+	if csym == nil {
+		return
+	}
+	decl, ok := csym.Decl.(*ast.Class)
+	if !ok {
+		return
+	}
+	for _, d := range decl.Body {
+		var pArgs []ast.Arg
+		var pRet ast.Type
+		switch p := d.(type) {
+		case *ast.Function:
+			if p.Name != name || !p.Prototype || p.Scope != "" || !isFunc {
+				continue
+			}
+			pArgs, pRet = p.Args, p.ReturnType
+		case *ast.Task:
+			if p.Name != name || !p.Prototype || p.Scope != "" || isFunc {
+				continue
+			}
+			pArgs = p.Args
+		default:
+			continue
+		}
+		if isFunc && builtinReturn(ret) && builtinReturn(pRet) && typeText(ret) != typeText(pRet) {
+			c.errorf(diag.CodeClassRule, at, "%s::%s returns %s, not %s as its extern declaration does (LRM 8.24)", class, name, typeText(ret), typeText(pRet))
+			return
+		}
+		pArgs, args = inheritedArgs(pArgs), inheritedArgs(args)
+		if len(pArgs) != len(args) {
+			c.errorf(diag.CodeClassRule, at, "%s::%s has %d arguments, not the %d of its extern declaration (LRM 8.24)", class, name, len(args), len(pArgs))
+			return
+		}
+		for i := range args {
+			switch {
+			case args[i].Name != pArgs[i].Name:
+				c.errorf(diag.CodeClassRule, at, "argument %q of %s::%s is %q in its extern declaration (LRM 8.24)", args[i].Name, class, name, pArgs[i].Name)
+				return
+			case dir(args[i].Direction) != dir(pArgs[i].Direction):
+				c.errorf(diag.CodeClassRule, at, "argument %q of %s::%s has a different direction from its extern declaration (LRM 8.24)", args[i].Name, class, name)
+				return
+			case builtinReturn(args[i].Type) && builtinReturn(pArgs[i].Type) && typeText(args[i].Type) != typeText(pArgs[i].Type):
+				c.errorf(diag.CodeClassRule, at, "argument %q of %s::%s is %s, not %s as in its extern declaration (LRM 8.24)", args[i].Name, class, name, typeText(args[i].Type), typeText(pArgs[i].Type))
+				return
+			}
+		}
+		return
+	}
+}
+
+// checkSpecialisation reports a class type written with more parameter values
+// than the class has, or with none for a parameter that has no default (LRM
+// 8.25). Inside the class itself, or one derived from it, the bare name stands
+// for the specialisation being built and is left alone.
+func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
+	cl, ok := sym.Decl.(*ast.Class)
+	if !ok || b.quiet {
+		return
+	}
+	var params []*ast.Parameter
+	for i := range cl.Params {
+		if !cl.Params[i].IsLocal {
+			params = append(params, &cl.Params[i])
+		}
+	}
+	if len(t.ParamOverrides) > len(params) {
+		b.errorf(diag.CodeClassRule, t.Pos(), "class %q has %d parameters, not %d (LRM 8.25)", cl.Name, len(params), len(t.ParamOverrides))
+		return
+	}
+	given := map[string]bool{}
+	for i, po := range t.ParamOverrides {
+		if po.Name != "" {
+			given[po.Name] = true
+		} else if i < len(params) {
+			given[params[i].Name] = true
+		}
+	}
+	for _, p := range params {
+		if p.DefaultExpr != nil || given[p.Name] {
+			continue
+		}
+		for s := b.scope; s != nil; s = s.Parent {
+			for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+				if k.Node == ast.Node(cl) {
+					return
+				}
+			}
+		}
+		b.errorf(diag.CodeClassRule, t.Pos(), "parameter %q of class %q has no default and is not given a value (LRM 8.25)", p.Name, cl.Name)
+		return
+	}
+}

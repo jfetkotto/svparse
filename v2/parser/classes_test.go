@@ -253,8 +253,9 @@ func TestClassWithStaticProtectedVariable(t *testing.T) {
 	}
 }
 
-func TestClassWithStaticVirtualMethod(t *testing.T) {
-	cls := classDecl(t, "class driver;\nstatic virtual function void f();\nendfunction\nendclass")
+func TestClassWithStaticMethodOnly(t *testing.T) {
+	// "static virtual" is illegal (LRM 8.10) and reported: see negative_test.go.
+	cls := classDecl(t, "class driver;\nstatic function void f();\nendfunction\nendclass")
 	if len(cls.Body) != 1 {
 		t.Fatalf("expected 1 member, got %+v", cls.Body)
 	}

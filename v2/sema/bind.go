@@ -446,7 +446,24 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	}
 	b.checkUnspecialised(e, res.Symbol)
 	b.checkAccess(e, res.Symbol)
+	b.checkStaticMember(e, res.Symbol)
 	return b.nameOf(e, res.Symbol)
+}
+
+// checkStaticMember reports "C::n" outside any class where n is a property
+// that belongs to each object: only a static one is named through the class
+// (LRM 8.9, 8.10).
+func (b *binder) checkStaticMember(e *ast.ScopedName, member *Symbol) {
+	id, ok := e.Scope.(*ast.Ident)
+	if !ok || member.Kind != SymVariable || member.Scope == nil || member.Scope.Kind != ScopeClass || enclosingClass(b.scope) != nil {
+		return
+	}
+	if csym := b.scope.Lookup(id.Name).Symbol; csym == nil || csym.Kind != SymClass {
+		return
+	}
+	if v, ok := member.Decl.(*ast.Variable); ok && !v.IsStatic && !(v.Const && v.InitialExpr != nil) {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is a property of each object of class %q; only a static one is named through the class (LRM 8.9)", e.Name, id.Name)
+	}
 }
 
 // unknowableScope reports whether a scoped name starts in a scope whose

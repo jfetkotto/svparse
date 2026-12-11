@@ -392,6 +392,7 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		}
 		return b.typedefType(sym)
 	case SymClass:
+		b.checkSpecialisation(t, sym)
 		return b.classType(sym)
 	case SymTypeParam:
 		return b.typeParamType(sym)
