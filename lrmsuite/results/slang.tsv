@@ -123,6 +123,7 @@ tests/ch6/6.19.1-enum-member-after-x.sv	ok	6.19.1-enum-member-after-x.sv:6:40: e
 tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	6.19.1-enum-name-conflicts-with-variable.sv:7:18: error: redefinition of 'A' [-Wredefinition]
 tests/ch6/6.19.1-enum-non-integer-base.sv	ok	6.19.1-enum-non-integer-base.sv:5:16: error: expected enum base type
 tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	ok	6.19.1-enum-sized-value-wrong-size.sv:6:32: error: expression width of 3 does not exactly match declared enum type width of 2
+tests/ch6/6.19.1-enum-value-cast-keeps-bits.sv	ok	
 tests/ch6/6.19.1-enum-value-out-of-range.sv	ok	6.19.1-enum-value-out-of-range.sv:5:32: error: enum value 4 is out of range for base type 'bit[1:0]'
 tests/ch6/6.19.1-enum-with-typedef-base.sv	ok	
 tests/ch6/6.19.1-enum-x-and-z-values.sv	ok	
@@ -240,3 +241,95 @@ tests/ch6/6.9.1-vector-bit-select.sv	ok
 tests/ch6/6.9.1-vector-range-not-constant.sv	ok	6.9.1-vector-range-not-constant.sv:6:10: error: reference to non-constant variable 'n' is not allowed in a constant expression
 tests/ch6/6.9.1-vector-range-x.sv	ok	6.9.1-vector-range-x.sv:6:10: error: value must not have any unknown bits
 tests/ch6/6.9.1-vector-ranges.sv	ok	
+tests/ch7/7.10-queues.sv	ok	
+tests/ch7/7.10.2-queue-method-arguments.sv	ok	7.10.2-queue-method-arguments.sv:6:11: error: too few arguments for 'insert'; expected 2 but 1 were provided
+tests/ch7/7.10.2-queue-methods.sv	ok	
+tests/ch7/7.10.2-queue-pop-with-argument.sv	ok	7.10.2-queue-pop-with-argument.sv:7:15: error: too many arguments for 'pop_front'; expected 0 but 1 were provided
+tests/ch7/7.10.2-queue-push-wrong-type.sv	ok	7.10.2-queue-push-wrong-type.sv:7:23: error: no implicit conversion from 'struct{int a}' to 'string'; explicit conversion exists, are you missing a cast?
+tests/ch7/7.10.3-queue-references.sv	ok	
+tests/ch7/7.10.4-queue-assignment-and-concatenation.sv	ok	
+tests/ch7/7.10.5-bounded-queue-bound-negative.sv	ok	7.10.5-bounded-queue-bound-negative.sv:6:12: error: value must be positive
+tests/ch7/7.10.5-bounded-queue-bound-not-constant.sv	ok	7.10.5-bounded-queue-bound-not-constant.sv:6:12: error: reference to non-constant variable 'n' is not allowed in a constant expression
+tests/ch7/7.10.5-bounded-queues.sv	ok	
+tests/ch7/7.11-array-querying-functions.sv	ok	
+tests/ch7/7.11-querying-dimension-out-of-range.sv	false-reject	7.11-querying-dimension-out-of-range.sv:6:31: error: 3 is not a valid dimension for 'logic[7:0]'
+tests/ch7/7.11-querying-too-many-arguments.sv	ok	7.11-querying-too-many-arguments.sv:6:34: error: too many arguments for '$size'; expected 2 but 3 were provided
+tests/ch7/7.11-querying-type-argument.sv	ok	
+tests/ch7/7.12.1-locator-methods.sv	ok	
+tests/ch7/7.12.1-locator-without-with.sv	ok	7.12.1-locator-without-with.sv:8:15: error: 'find' requires 'with' expression for searching
+tests/ch7/7.12.2-ordering-methods.sv	ok	
+tests/ch7/7.12.2-reverse-with-clause.sv	ok	7.12.2-reverse-with-clause.sv:7:21: error: cannot use 'with' expression with 'reverse'
+tests/ch7/7.12.3-reduction-methods.sv	ok	
+tests/ch7/7.12.3-reduction-on-strings.sv	ok	7.12.3-reduction-on-strings.sv:8:15: error: array method 'sum' can only be called on unpacked arrays of integral values
+tests/ch7/7.12.4-iterator-index-query.sv	ok	
+tests/ch7/7.12.4-iterator-name-conflict.sv	ok	7.12.4-iterator-name-conflict.sv:8:36: error: use of undeclared identifier 'y'
+tests/ch7/7.12.5-array-mapping.sv	ok	
+tests/ch7/7.2-struct-declaration.sv	ok	
+tests/ch7/7.2-struct-duplicate-member.sv	ok	7.2-struct-duplicate-member.sv:5:24: error: redefinition of 'a' with a different type: 'byte' vs 'int' [-Wredefinition-different-type]
+tests/ch7/7.2-struct-empty.sv	ok	7.2-struct-empty.sv:5:12: error: expected member
+tests/ch7/7.2-struct-member-initializer.sv	ok	
+tests/ch7/7.2-struct-unknown-member.sv	ok	7.2-struct-unknown-member.sv:7:17: error: no member named 'b' in 'struct{int a}'
+tests/ch7/7.2.1-packed-struct-4-state.sv	ok	
+tests/ch7/7.2.1-packed-struct-member-initializer.sv	ok	7.2.1-packed-struct-member-initializer.sv:6:33: error: packed members can not have initializers
+tests/ch7/7.2.1-packed-struct-of-packed-struct.sv	ok	
+tests/ch7/7.2.1-packed-struct-real-member.sv	ok	7.2.1-packed-struct-real-member.sv:5:19: error: packed members must be of integral type (not 'real')
+tests/ch7/7.2.1-packed-struct-signed.sv	ok	
+tests/ch7/7.2.1-packed-struct-string-member.sv	ok	7.2.1-packed-struct-string-member.sv:5:19: error: packed members must be of integral type (not 'string')
+tests/ch7/7.2.1-packed-struct-unpacked-member.sv	ok	7.2.1-packed-struct-unpacked-member.sv:6:23: error: packed members must be of integral type (not 'int$[2]')
+tests/ch7/7.2.1-packed-struct.sv	ok	
+tests/ch7/7.2.2-assign-struct-to-different-struct.sv	ok	7.2.2-assign-struct-to-different-struct.sv:8:13: error: no implicit conversion from 't_t' to 's_t'; explicit conversion exists, are you missing a cast?
+tests/ch7/7.2.2-assign-to-struct.sv	ok	
+tests/ch7/7.2.2-struct-pattern-missing-member.sv	ok	7.2.2-struct-pattern-missing-member.sv:8:15: error: member 'b' is not covered by any assignment pattern key
+tests/ch7/7.3-union.sv	ok	
+tests/ch7/7.3.1-packed-union-different-widths.sv	ok	7.3.1-packed-union-different-widths.sv:5:53: error: all members of a packed union must have the same width; 'b' has width of 4, previously seen width was 8
+tests/ch7/7.3.1-packed-union-soft.sv	ok	
+tests/ch7/7.3.1-packed-union-unpacked-member.sv	ok	7.3.1-packed-union-unpacked-member.sv:5:22: error: packed members must be of integral type (not 'int$[2]')
+tests/ch7/7.3.1-packed-union.sv	ok	
+tests/ch7/7.3.2-tagged-union.sv	ok	
+tests/ch7/7.4.1-packed-array-element-types.sv	ok	
+tests/ch7/7.4.1-packed-array-of-int.sv	ok	7.4.1-packed-array-of-int.sv:6:7: error: packed dimensions not allowed on predefined integer type 'int'
+tests/ch7/7.4.1-packed-array-of-real.sv	ok	7.4.1-packed-array-of-real.sv:6:7: error: packed array elements must be of integral type (not 'r_t' (aka 'real'))
+tests/ch7/7.4.1-packed-array-of-string.sv	ok	7.4.1-packed-array-of-string.sv:6:7: error: packed array elements must be of integral type (not 's_t' (aka 'string'))
+tests/ch7/7.4.1-packed-arrays.sv	ok	
+tests/ch7/7.4.2-unpacked-array-negative-size.sv	ok	7.4.2-unpacked-array-negative-size.sv:6:10: error: value must be positive
+tests/ch7/7.4.2-unpacked-array-size-zero.sv	ok	7.4.2-unpacked-array-size-zero.sv:5:10: error: value must be positive
+tests/ch7/7.4.2-unpacked-arrays.sv	ok	
+tests/ch7/7.4.3-memories.sv	ok	
+tests/ch7/7.4.3-memory-whole-assign-to-vector.sv	ok	7.4.3-memory-whole-assign-to-vector.sv:8:13: error: no implicit conversion from 'logic[7:0]$[4]' to 'logic[31:0]'; explicit conversion exists, are you missing a
+tests/ch7/7.4.4-multidimensional.sv	ok	
+tests/ch7/7.4.5-constant-index-out-of-range.sv	false-reject	7.4.5-constant-index-out-of-range.sv:8:17: error: cannot refer to element 9 of 'logic[7:0]$[4]' [-Windex-oob]
+tests/ch7/7.4.5-index-of-non-array.sv	ok	7.4.5-index-of-non-array.sv:6:17: error: value of type 'real' cannot be indexed
+tests/ch7/7.4.5-indexing-and-slicing.sv	ok	
+tests/ch7/7.4.5-slice-width-not-constant.sv	ok	7.4.5-slice-width-not-constant.sv:9:17: error: reference to non-constant variable 'w' is not allowed in a constant expression
+tests/ch7/7.4.5-too-many-indices.sv	ok	7.4.5-too-many-indices.sv:7:23: error: scalar type cannot be indexed [-Wcannot-index-scalar]
+tests/ch7/7.4.6-array-arithmetic.sv	ok	7.4.6-array-arithmetic.sv:7:17: error: invalid operands to binary expression ('int$[4]' and 'int$[4]')
+tests/ch7/7.4.6-array-compare-different-size.sv	ok	7.4.6-array-compare-different-size.sv:7:19: error: invalid operands to binary expression ('int$[4]' and 'int$[5]')
+tests/ch7/7.4.6-array-operations.sv	ok	
+tests/ch7/7.5-dynamic-array-in-packed.sv	ok	7.5-dynamic-array-in-packed.sv:6:9: error: dimension requires a constant range
+tests/ch7/7.5-dynamic-array-new-on-fixed.sv	ok	7.5-dynamic-array-new-on-fixed.sv:6:15: error: new array expression can only be used in an assignment to a dynamic array type
+tests/ch7/7.5-dynamic-arrays.sv	ok	
+tests/ch7/7.5.2-size-of-dynamic-array.sv	ok	
+tests/ch7/7.6-array-assignment-different-element.sv	ok	7.6-array-assignment-different-element.sv:7:13: error: no implicit conversion from 'string$[3]' to 'int$[3]'; explicit conversion exists, are you missing a cast
+tests/ch7/7.6-array-assignment.sv	ok	
+tests/ch7/7.6-fixed-array-different-size.sv	ok	7.6-fixed-array-different-size.sv:6:13: error: value of type 'int$[4]' cannot be assigned to type 'int$[3]'
+tests/ch7/7.7-array-argument-wrong-size.sv	ok	7.7-array-argument-wrong-size.sv:8:19: error: value of type 'int$[5]' cannot be assigned to type 'int$[4]'
+tests/ch7/7.7-arrays-as-arguments.sv	ok	
+tests/ch7/7.8-associative-arrays.sv	ok	
+tests/ch7/7.8.1-wildcard-index.sv	ok	
+tests/ch7/7.8.2-string-index-with-integer.sv	ok	7.8.2-string-index-with-integer.sv:6:13: error: no implicit conversion from 'int' to 'string'; explicit conversion exists, are you missing a cast?
+tests/ch7/7.8.2-string-index.sv	ok	
+tests/ch7/7.8.3-class-index.sv	ok	
+tests/ch7/7.8.4-integral-index.sv	ok	
+tests/ch7/7.8.5-index-of-unpacked-struct.sv	ok	
+tests/ch7/7.8.5-other-index-types.sv	ok	7.8.5-other-index-types.sv:7:10: error: index type cannot be or contain floating point types
+tests/ch7/7.8.6-invalid-index-read.sv	ok	
+tests/ch7/7.9-associative-array-methods.sv	ok	
+tests/ch7/7.9.1-num-with-argument.sv	ok	7.9.1-num-with-argument.sv:7:15: error: too many arguments for 'num'; expected 0 but 1 were provided
+tests/ch7/7.9.11-associative-array-literal-bad-key.sv	ok	7.9.11-associative-array-literal-bad-key.sv:5:22: error: no implicit conversion from 'int' to 'string'; explicit conversion exists, are you missing a cast?
+tests/ch7/7.9.11-associative-array-literal-positional.sv	ok	7.9.11-associative-array-literal-positional.sv:6:20: error: assignment pattern for associative array must specify key:value pairs
+tests/ch7/7.9.11-associative-array-literals.sv	ok	
+tests/ch7/7.9.3-exists-without-argument.sv	ok	7.9.3-exists-without-argument.sv:7:15: error: too few arguments for 'exists'; expected 1 but 0 were provided
+tests/ch7/7.9.8-traversal-argument-not-variable.sv	ok	7.9.8-traversal-argument-not-variable.sv:7:23: error: invalid expression for pass by reference; only variables, class properties, and members of unpacked struct
+tests/ch7/7.9.8-traversal-argument-types.sv	ok	
+tests/ch7/7.9.9-associative-array-assign-different-index.sv	ok	7.9.9-associative-array-assign-different-index.sv:7:13: error: value of type 'int$[int]' cannot be assigned to type 'int$[string]'
+tests/ch7/7.9.9-associative-array-assignment.sv	ok	
