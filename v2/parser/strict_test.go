@@ -72,6 +72,8 @@ func TestRejectsWhatTheGrammarDoes(t *testing.T) {
 		{"module m; initial j = !!a; endmodule", false},
 		{"module m; initial j = - -a; endmodule", false},
 		{"module m; initial j = !&a; endmodule", false},
+		{"module m; wire j = !|(a); endmodule", false},
+		{"module m; localparam P = !!1; endmodule", false},
 		{"module m; initial j = !++i; endmodule", false},
 		{"module m; initial j = ! (* x *) !a; endmodule", false},
 		{"extern module a (a, , b);", true},

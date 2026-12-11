@@ -1,6 +1,11 @@
 package parser
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+)
 
 // mustReport fails for each source the parser accepts without a diagnostic.
 func mustReport(t *testing.T, srcs ...string) {
@@ -163,4 +168,27 @@ func TestBadVirtualInterfaceTypesAreReported(t *testing.T) {
 		"package p; class c; function void f(virtual ifc #(4 v); endfunction endclass endpackage",
 		"package p; class c; virtual ifc #(4) ; endclass endpackage",
 	)
+}
+
+// An expression the parser reads whole past an error, such as "!|(a)" for
+// "!(|(a))" (LRM A.8.3), keeps its tree in a declaration, as it does in an
+// assignment, so what is inside is still checked; every such error is reported.
+func TestDeclarationKeepsARecoveredExpression(t *testing.T) {
+	src := "module m; wire w = !|(a & b); logic v = !&a + !!b; s_t q = '{logic [1:0]: 0}; initial j = !|(a); endmodule"
+	toks, _ := preprocessor.Preprocess("k.sv", src, nil)
+	f, errs := Parse("k.sv", toks)
+	if len(errs) != 5 {
+		t.Errorf("%d errors, want 5: %v", len(errs), errs)
+	}
+	want := map[string]string{"w": "! | (a & b)", "v": "! & a + ! ! b", "q": "'{logic [1:0] : 0}"}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if v, ok := n.(*ast.Variable); ok && want[v.Name] != "" {
+			if _, bad := v.InitialExpr.(*ast.BadExpr); bad || v.InitialExpr == nil {
+				t.Errorf("%s: initializer lost: %#v", v.Name, v.InitialExpr)
+			} else if got := ast.ExprString(v.InitialExpr); got != want[v.Name] {
+				t.Errorf("%s: %q, want %q", v.Name, got, want[v.Name])
+			}
+		}
+		return true
+	})
 }

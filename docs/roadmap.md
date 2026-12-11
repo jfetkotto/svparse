@@ -912,17 +912,15 @@ Missed errors (slang rejects, svparse is silent):
       function names refer forward, 3.12.1 and 13.7), as in slang. A later
       file of one compilation unit counts as later. SoomRV: 294 of slang's
       296 sites, plus 3 slang reports with other tops or once per line; the
-      other 2 are inside a `!|(...)` initializer (see
-      `bugfix/span-initializer-recovery`). taxi 2 and projf 1, matching slang.
-- [ ] `bugfix/span-initializer-recovery`: a declaration initializer is
-      parsed from its own token span (`parseSpan` in `parser/fill.go`), and
-      any error in it makes the whole initializer a `bad` node, even where
-      the parser recovered in place. `wire w = !|(a);` (illegal, LRM A.8.3:
-      a unary operator takes a primary; slang reports it at the same column)
-      keeps `!(|(a))` in an `assign` but loses it in a declaration, so
-      nothing inside is checked. Keep the tree when the parse recovered.
-      SoomRV `InstrAligner.sv:30`: slang's 2 remaining use-before-declaration
-      sites.
+      other 2 came with `bugfix/span-initializer-recovery`. taxi 2 and projf 1, matching slang.
+- [x] `bugfix/span-initializer-recovery`: an error the parser reads past
+      without losing anything (a unary operator after another, `!|(a)` for
+      `!(|(a))`, LRM A.8.3; a pattern key with dimensions) is a soft error,
+      and an expression parsed from its own span (a declaration initializer,
+      a parameter value, a connection) keeps its tree when its only errors
+      are soft, reporting each of them, as an assignment already did.
+      SoomRV `InstrAligner.sv:30`: slang's last 2 use-before-declaration
+      sites, so all 296 now match.
 - [ ] `bugfix/driver-wildcard-connections`: `.*` port connections are not
       followed when counting drivers (LRM 23.3.2.4), so a variable driven
       through `.*` and also by an `assign` or `always_comb` is not reported.
