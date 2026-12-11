@@ -51,6 +51,19 @@ func (p *preprocessor) checkDirective(tok Token, args []Token) {
 		if len(args) == 0 || args[0].Kind != token.KindIdent && args[0].Kind != token.KindKeyword {
 			bad("`pragma needs a pragma name (LRM 22.11)")
 		}
+	case "default_decay_time":
+		if len(args) != 1 || (args[0].Kind != token.KindIntLiteral && args[0].Kind != token.KindRealLiteral && args[0].Text != "infinite") {
+			bad("`default_decay_time takes an integer, a real or infinite (LRM E.2)")
+		}
+	case "default_trireg_strength":
+		ok := len(args) == 1 && args[0].Kind == token.KindIntLiteral
+		if ok {
+			n, err := strconv.Atoi(args[0].Text)
+			ok = err == nil && n >= 0 && n <= 250
+		}
+		if !ok {
+			bad("`default_trireg_strength takes an integer from 0 to 250 (LRM E.3)")
+		}
 	case "line":
 		if msg := checkLine(args); msg != "" {
 			bad("`line: %s (LRM 22.12)", msg)

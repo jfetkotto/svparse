@@ -655,7 +655,13 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 
 	p.closing = c.Name
 	body, end, _ := p.parseBody(endKeyword)
-	c.Body = p.mergeNonANSIPortDecls(c.Ports, append(headerImports, body...))
+	c.Body = append(headerImports, body...)
+	if !c.WildcardPorts {
+		// With "(.*)" the ports come from the extern declaration, and the body
+		// may declare them as in the non-ANSI style (LRM 23.5), so there is no
+		// header list to attach them to.
+		c.Body = p.mergeNonANSIPortDecls(c.Ports, c.Body)
+	}
 	if kind != ast.KindInterface {
 		p.rejectItems(c.Body, "a modport belongs in an interface", func(d ast.Decl) bool { _, ok := d.(*ast.Modport); return ok })
 	}

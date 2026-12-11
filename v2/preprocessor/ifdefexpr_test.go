@@ -28,10 +28,12 @@ func TestIfdefExpressions(t *testing.T) {
 // single `" closes the string it opened even with two quotes after it.
 func TestDirectiveLeftovers(t *testing.T) {
 	for src, want := range map[string][]string{
-		"`resetall zz":                                   {"zz"},
-		"`celldefine zz\n`endcelldefine y":               {"zz", "y"},
-		"`begin_keywords \"1800-2017\"\n`end_keywords z": {"z"},
-		"`define M `\"a`\"\"\"\n`M":                      {`"a"`, `""`},
+		"`resetall zz":                                                               {"zz"},
+		"`celldefine zz\n`endcelldefine y":                                           {"zz", "y"},
+		"`delay_mode_path zz\n`default_decay_time 10\ny":                             {"zz", "y"}, // the optional directives of Annex E
+		"`begin_keywords \"1800-2017\"\n`end_keywords z":                             {"z"},
+		"`pragma protect data_block\nQUJD==\n%% (\n`pragma protect end_protected\ny": {"y"}, // encrypted text is not source (LRM 34.4)
+		"`define M `\"a`\"\"\"\n`M":                                                  {`"a"`, `""`},
 	} {
 		toks, _ := Preprocess("c.sv", src, nil)
 		var got []string

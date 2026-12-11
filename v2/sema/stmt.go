@@ -509,6 +509,12 @@ func isNetSymbol(sym *Symbol) bool {
 	switch sym.Kind {
 	case SymNet:
 		return true
+	case SymVariable:
+		// "rsumnet b;" declares a net whose data type is user-defined (LRM
+		// 6.6.7): several drivers are resolved, not an error.
+		if v, ok := sym.Decl.(*ast.Variable); ok && v.NetType == "" {
+			return namesNettype(sym.Scope, v.Type.Name)
+		}
 	case SymPort:
 		p := sym.Port
 		if p == nil {
@@ -523,9 +529,19 @@ func isNetSymbol(sym *Symbol) bool {
 		if p.Var {
 			return false
 		}
-		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name)
+		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, p.Type.Name)
 	}
 	return false
+}
+
+// namesNettype reports whether name, seen from s, is a user-defined nettype
+// (LRM 6.6.7).
+func namesNettype(s *Scope, name string) bool {
+	if s == nil || name == "" {
+		return false
+	}
+	sym := s.Lookup(name).Symbol
+	return sym != nil && sym.Kind == SymNettype
 }
 
 // assignTarget checks the target of one assignment. kind is "blocking",

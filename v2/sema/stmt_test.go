@@ -123,6 +123,7 @@ func TestDriverRules(t *testing.T) {
 	cases := []struct {
 		name, src, want string
 	}{
+		{"a net of a user-defined nettype is resolved", "module m; nettype real rn; rn n; assign n = 1.5; assign n = 2.5; endmodule", ""},
 		{"two continuous drivers of a variable", "module m; logic v; assign v = 1; assign v = 0; endmodule", "multiple-drivers"},
 		{"nets may have many", "module m; wire w; assign w = 1; assign w = 0; endmodule", ""},
 		{"continuous and procedural", "module m; logic v; assign v = 1; initial v = 0; endmodule", "multiple-drivers"},

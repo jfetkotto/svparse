@@ -48,7 +48,7 @@
       (enum-member B [2])
       (enum-member C [3:4] = 5)))
   (typedef s_t
-    (struct packed
+    (struct packed signed
       (variable a <logic [3:0]>)
       (variable b <logic [3:0]>)))
   (typedef u_t

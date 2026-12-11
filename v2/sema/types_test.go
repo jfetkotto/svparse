@@ -314,6 +314,9 @@ func TestAssignment(t *testing.T) {
 		{Event, Null, Assignable},
 		{&VirtualInterface{Interface: "b"}, Null, Assignable},
 		{&VirtualInterface{Interface: "b"}, &VirtualInterface{Interface: "c"}, Incompatible},
+		{&VirtualInterface{Interface: "b", Modport: "m"}, &VirtualInterface{Interface: "b"}, Assignable}, // the whole interface to a modport view (LRM 25.9)
+		{&VirtualInterface{Interface: "b", Modport: "m"}, &VirtualInterface{Interface: "c"}, Incompatible},
+		{&VirtualInterface{Interface: "b", Modport: "m"}, &VirtualInterface{Interface: "b", Modport: "n"}, Incompatible},
 		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &UnpackedArray{Elem: tInt, Range: Range{3, 0}}, Assignable},
 		{&UnpackedArray{Elem: tInt, Range: Range{0, 3}}, &UnpackedArray{Elem: tInt, Range: Range{0, 4}}, Incompatible}, // fixed sizes must agree (LRM 7.6)
 		{&DynamicArray{Elem: tInt}, &UnpackedArray{Elem: tInt, Range: Range{0, 3}}, Assignable},

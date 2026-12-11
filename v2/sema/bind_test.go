@@ -108,6 +108,8 @@ func TestSelfDeterminedEvaluation(t *testing.T) {
 		{"$bits(int)", "32'sh00000020"},
 		{"$bits(real)", "32'sh00000040"},
 		{"$countones(8'hF3)", "32'sh00000006"},
+		{"$countbits(8'b1100_0x0z, 1'b1, 1'bx)", "32'sh00000003"},
+		{"$countbits(8'b1100_0000, 1'b0)", "32'sh00000006"},
 		{"$onehot(4'b0100)", "1'b1"},
 		{"$onehot0(4'b0000)", "1'b1"},
 		{"$isunknown(4'b01x0)", "1'b1"},

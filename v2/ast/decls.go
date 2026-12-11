@@ -138,6 +138,7 @@ type TypeAlias struct {
 type Struct struct {
 	declBase
 	Packed  bool
+	Signed  bool // "struct packed signed": the whole vector is signed (LRM 7.2.1)
 	Members []Variable
 }
 
@@ -145,6 +146,7 @@ type Union struct {
 	declBase
 	Soft    bool // "union soft": packed, with members of any width
 	Packed  bool
+	Signed  bool // "union packed signed" (LRM 7.3.1)
 	Tagged  bool // "union tagged", LRM 7.3.2
 	Members []Variable
 }

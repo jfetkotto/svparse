@@ -1580,7 +1580,8 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `feature/lrm-suite-ch23`: chapters 23 to 26, modules, programs, interfaces and packages (146 tests). slang agrees with all but two; svparse2 differs on about 50, baselined (port rules, nested modules, hierarchical constants, virtual interface assignment, package rules).
 - [x] `feature/lrm-suite-ch27`: chapters 27 to 33, generate, primitives, UDPs, specify, timing checks, SDF and configurations (101 tests). slang agrees with all but two lenient cases; svparse2 differs on about 39, baselined (genvar and generate rules, gate and UDP checks, specify checks, config checks).
 - [x] `feature/lrm-suite-ch34`: chapters 3, 4, 34 to 36 and Annexes A to E and G (about 330 tests, including one per reserved keyword). Chapters 1 and 2 and the C and VPI chapters and annexes are listed in lrmsuite/notapplicable.txt. slang agrees with all but a few lenient cases; svparse2 differs on the baselined entries.
-- [ ] Fix the svparse2 baseline gaps in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
+- [x] `bugfix/lrm-false-rejects-1` and `-2`: all 24 false-rejects fixed (nested modules, process::state, pattern variables in ?:, constant streaming and $countbits, sign extension into unsigned parameters, signed packed structs, type keys in assignment patterns, virtual interface assignment, Annex E directives, protected envelopes, extern (.*) modules, user-defined nettype drivers, dist default, const cast, cg::get_coverage). svparse2 now differs only on the 331 false-accepts.
+- [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption
 

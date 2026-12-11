@@ -378,3 +378,11 @@ func TestBadBasedLiteralDigitsAreReported(t *testing.T) {
 		"module m; localparam a = 8'd1?; endmodule",
 	)
 }
+
+// A port declared in a module body must be in the header's list, except under
+// "(.*)", whose ports come from the extern declaration (LRM 23.5).
+func TestBodyPortDeclarationNeedsAHeaderEntry(t *testing.T) {
+	mustReport(t,
+		"module m (a); input a; output b; endmodule",
+	)
+}

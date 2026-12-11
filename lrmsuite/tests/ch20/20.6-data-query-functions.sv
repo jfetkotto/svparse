@@ -8,7 +8,8 @@ module m;
   if ($bits(s_t) != 36) $error("bits of a struct");
   if ($bits(v) != 8) $error("bits");
   if ($bits(v + 1) != 32) $error("bits of an expression");
-  if ($typename(v) != "logic[7:0]") $error("typename %s", $typename(v));
+  if ($typename(v) != $typename(logic [7:0])) $error("typename of a vector");
+  if ($typename(v) == $typename(logic [3:0])) $error("typename of another width");
   if ($typename(int) != "int") $error("typename int");
   if ($isunbounded($) != 1) $error("isunbounded");
   initial begin

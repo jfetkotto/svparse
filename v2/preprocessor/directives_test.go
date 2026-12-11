@@ -32,6 +32,12 @@ func TestDirectiveArgumentChecks(t *testing.T) {
 		{"`resetall\nmodule m; endmodule\n`resetall\n", ""},
 		{"module m;\n`resetall\nendmodule\n", "design element"},
 		{"interface class c; endclass\n`resetall\n", ""},
+		{"`default_decay_time 10\n`default_decay_time infinite\n`default_decay_time 1.5\n", ""},
+		{"`default_decay_time\n", "integer, a real or infinite"},
+		{"`default_decay_time abc\n", "integer, a real or infinite"},
+		{"`default_trireg_strength 0\n`default_trireg_strength 250\n", ""},
+		{"`default_trireg_strength 300\n", "0 to 250"},
+		{"`default_trireg_strength\n", "0 to 250"},
 		{"`define include 1\n", "cannot be redefined"},
 		{"`define W 8\n", ""},
 	}

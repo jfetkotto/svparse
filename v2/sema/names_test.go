@@ -78,6 +78,8 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 		{"std classes", "module m; process p; initial begin p = process::self(); if (p.status == process::FINISHED) p.kill(); end endmodule"},
 		{"pattern variables in a conditional expression", "module m; typedef union tagged { int I; void N; } u_t; u_t u; int r; initial begin r = u matches tagged I .n ? n : 0; r = u matches tagged I .n &&& (n > 1) ? n : -1; end endmodule"},
 		{"binsof of a coverpoint bin is not an upward reference", "module m(input logic clk, input logic [3:0] a); covergroup cg @(posedge clk); cp: coverpoint a { bins x = {1}; } cx: cross cp, cp { bins s = binsof(cp.x); } endgroup endmodule"},
+		{"dist default and const cast", "module m; class c; rand int a; constraint k { a dist { 1 := 1, default :/ 2 }; } endclass int x; initial x = const'(x); endmodule"},
+		{"covergroup type method", "module m(input logic clk, input logic [3:0] a); covergroup cg @(posedge clk); coverpoint a; endgroup real r; initial r = cg::get_coverage(); endmodule"},
 		{"process state type", "module m; process p; process::state s; initial begin s = p.status(); if (s == process::KILLED) p.kill(); end endmodule"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
