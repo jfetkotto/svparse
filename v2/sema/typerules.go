@@ -212,3 +212,25 @@ func (c *nameChecker) nettypeRules(s *Scope, n *ast.Nettype) {
 			Message: "the data type of a nettype cannot be " + t.String() + " (LRM 6.6.7)"})
 	}
 }
+
+// letRules resolves the names in the body of a let, whose formal arguments are
+// in scope in it, and reports a let that uses itself (LRM 11.12).
+func (c *nameChecker) letRules(w *nameWalker, n *ast.Let) {
+	if n.Body == nil {
+		return
+	}
+	if c.suppress == 0 && refersTo(n.Body, n.Name) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: n.Pos(),
+			Message: "let " + n.Name + " uses itself (LRM 11.12)"})
+	}
+	saved := c.ignore
+	c.ignore = map[string]bool{}
+	for k := range saved {
+		c.ignore[k] = true
+	}
+	for _, p := range n.Ports {
+		c.ignore[p.Name] = true
+	}
+	ast.Walk(w, n.Body)
+	c.ignore = saved
+}

@@ -83,7 +83,10 @@ type binder struct {
 	set   diag.Set
 	env   *Env
 	depth int
-	tc    *typeCache // private cache for per-instance resolution, or nil
+	// zeroOK holds the replications that are operands of a larger
+	// concatenation, where a count of zero is allowed (LRM 11.4.12.1).
+	zeroOK map[*ast.Replicate]bool
+	tc     *typeCache // private cache for per-instance resolution, or nil
 	// dollar, when set, is the value of "$" in an index of a queue: its
 	// last index (LRM 7.10.1).
 	dollar *int64

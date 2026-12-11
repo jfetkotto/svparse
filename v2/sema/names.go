@@ -638,8 +638,11 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			w.c.bind(w.scope, a)
 		}
 		return nil
+	case *ast.Let:
+		w.c.letRules(w, n)
+		return nil
 	case *ast.ConstraintBlock, *ast.UDP,
-		*ast.Defparam, *ast.Bind, *ast.Let, *ast.Alias, *ast.Export:
+		*ast.Defparam, *ast.Bind, *ast.Alias, *ast.Export:
 		return nil
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {

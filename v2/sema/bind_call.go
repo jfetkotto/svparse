@@ -89,6 +89,22 @@ func (b *binder) bindArgsSelf(args []ast.Expr) []BoundExpr {
 // userCall binds a call of a declared function: each argument is assigned to
 // its formal, positionally or by name.
 func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
+	if l, ok := sym.Decl.(*ast.Let); ok && sym.Kind == SymLet {
+		named, required := false, 0
+		for _, a := range e.Args {
+			if _, isNamed := a.(*ast.NamedArg); isNamed {
+				named = true
+			}
+		}
+		for _, p := range l.Ports {
+			if p.DefaultExpr == nil && len(p.Default) == 0 {
+				required++
+			}
+		}
+		if !named && (len(e.Args) > len(l.Ports) || len(e.Args) < required) {
+			b.errorf(diag.CodeArgumentCount, e.Pos(), "let %s takes %d argument(s), not %d (LRM 11.12)", l.Name, len(l.Ports), len(e.Args))
+		}
+	}
 	if sym.Kind != SymFunction {
 		b.bindArgsSelf(e.Args)
 		if sym.Kind == SymTask {

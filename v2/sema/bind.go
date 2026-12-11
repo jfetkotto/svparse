@@ -902,6 +902,7 @@ func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 	}
 	var t Type = Invalid
 	b.checkVectored(e.X, e.Pos())
+	b.selectOfExpression(e.X, e.Pos())
 	if IsReal(x.Type()) {
 		b.errorf(diag.CodeInvalidExpression, e.Pos(), "a real value cannot be indexed (LRM 6.12)")
 	} else if _, assoc := Resolve(x.Type()).(*AssocArray); !assoc && IsReal(idx.Type()) {
@@ -929,7 +930,12 @@ func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 		}
 	case *Integral, *Enum, *Struct, *Union:
 		if in, ok := xt.(*Integral); ok && !in.HasRange && (in.Base == BaseBit || in.Base == BaseLogic) {
-			if _, selected := x.(*BIndex); selected {
+			_, selected := x.(*BIndex)
+			named := false
+			if bn, ok := x.(*BName); ok && bn.Sym != nil {
+				named = scalarDecl(bn.Sym)
+			}
+			if selected || named {
 				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a single bit has nothing to select (LRM 7.4.5, 11.5.1)")
 			}
 		}
@@ -965,6 +971,7 @@ func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 	}
 	var t Type = Invalid
 	b.checkVectored(e.X, e.Pos())
+	b.selectOfExpression(e.X, e.Pos())
 	if IsReal(x.Type()) {
 		b.errorf(diag.CodeInvalidExpression, e.Pos(), "a real value cannot be part-selected (LRM 6.12)")
 	}
@@ -1114,6 +1121,10 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		}
 	}
 	switch e.Op {
+	case "==?", "!=?":
+		if IsReal(xt) || IsReal(yt) {
+			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.4.6)", e.Op)
+		}
 	case "%", "&", "|", "^", "~^", "^~", "<<", ">>", "<<<", ">>>", "&&&":
 		if (IsReal(xt) || IsReal(yt)) && e.Op != "&&&" {
 			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.3.1)", e.Op)
@@ -1271,6 +1282,9 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 	case nil:
 	case *ast.Literal:
 		w, ok := b.constInt(s)
+		if ok && w < 1 {
+			b.errorf(diag.CodeInvalidExpression, s.Pos(), "the slice size of a streaming operator is positive (LRM 11.4.14.1)")
+		}
 		if !ok || w < 1 || w > maxElems {
 			return bad(e)
 		}
@@ -1282,6 +1296,9 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		}
 		n.Slice = w
 	default:
+		if b.nonConstName(e.SliceSize) {
+			b.errorf(diag.CodeInvalidExpression, e.SliceSize.Pos(), "the slice size of a streaming operator is constant (LRM 11.4.14.1)")
+		}
 		return bad(e)
 	}
 	for _, el := range e.Elems {
@@ -1289,6 +1306,9 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 			return bad(e)
 		}
 		x := b.bindSelf(el)
+		if x != nil && IsReal(x.Type()) {
+			b.errorf(diag.CodeInvalidExpression, el.Pos(), "a real value cannot be streamed (LRM 11.4.14)")
+		}
 		if x == nil || !IsIntegral(x.Type()) {
 			return bad(e)
 		}
@@ -1385,6 +1405,16 @@ func concatType(elems []BoundExpr) Type {
 }
 
 func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
+	if len(e.Elems) > 1 {
+		for _, el := range e.Elems {
+			if r, ok := el.(*ast.Replicate); ok {
+				if b.zeroOK == nil {
+					b.zeroOK = map[*ast.Replicate]bool{}
+				}
+				b.zeroOK[r] = true
+			}
+		}
+	}
 	elems, _ := b.bindList(e.Elems)
 	for i, el := range elems {
 		// A real, a handle or null is no operand of a concatenation (LRM 11.4.12).
@@ -1464,6 +1494,19 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 	elems, _ := b.bindList(e.Elems)
 	count := b.bindSelf(e.Count)
 	n := &BReplicate{exprInfo: exprInfo{Invalid, e}, Count: count, Elems: elems}
+	if !e.Pattern {
+		if b.nonConstName(e.Count) && !holdsString(elems) {
+			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count is a constant expression (LRM 11.4.12.1)")
+		}
+		if lit, ok := e.Count.(*ast.Literal); ok && strings.ContainsAny(strings.ToLower(lit.Text), "xz") {
+			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count cannot be x or z (LRM 11.4.12.1)")
+		}
+		if cnt, ok := b.constInt(e.Count); ok && cnt < 0 && literalOnly(e.Count) {
+			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count is not negative (LRM 11.4.12.1)")
+		} else if ok && cnt == 0 && !b.zeroOK[e] && literalOnly(e.Count) {
+			b.errorf(diag.CodeInvalidExpression, e.Pos(), "a replication of zero is only allowed inside a larger concatenation (LRM 11.4.12.1)")
+		}
+	}
 	cnt, ok := b.constInt(e.Count)
 	if !ok || cnt < 0 {
 		return n
@@ -1565,6 +1608,9 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 	x := b.bindSelf(e.X)
 	if x == nil {
 		return bad(e)
+	}
+	if len(e.Ranges) == 0 {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "an inside set has at least one value (LRM 11.4.13)")
 	}
 	n := &BInside{exprInfo: exprInfo{intT(1, false, true), e}, X: x}
 	for _, r := range e.Ranges {
@@ -2019,3 +2065,74 @@ func LiteralString(e ast.Expr) bool {
 }
 
 func isClass(t Type) bool { _, ok := t.(*Class); return ok }
+
+// selectOfExpression reports a bit-select or part-select of an operator's
+// result: only a name or a concatenation can be selected from (LRM 11.5.1).
+func (b *binder) selectOfExpression(x ast.Expr, at ast.Position) {
+	switch unparen(x).(type) {
+	case *ast.Binary, *ast.Unary, *ast.Conditional:
+		b.errorf(diag.CodeInvalidExpression, at, "a select applies to a name, not to an expression (LRM 11.5.1)")
+	}
+}
+
+// nonConstName reports an expression that names a variable or net, so it is
+// not a constant.
+func (b *binder) nonConstName(e ast.Expr) bool {
+	bad := false
+	ast.Inspect(e, func(x ast.Node) bool {
+		if call, ok := x.(*ast.Call); ok {
+			if id, ok := call.Func.(*ast.Ident); ok && strings.HasPrefix(id.Name, "$") {
+				return false // $bits(v), $size(v) and the like take a name but are constant
+			}
+		}
+		if id, ok := x.(*ast.Ident); ok {
+			if sym := b.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
+					bad = true
+				}
+			}
+		}
+		return !bad
+	})
+	return bad
+}
+
+// scalarDecl reports a variable or net declared as a single bit, with no
+// packed or unpacked dimension, which has no bits to select (LRM 11.5.1).
+func scalarDecl(sym *Symbol) bool {
+	switch d := sym.Decl.(type) {
+	case *ast.Variable:
+		return len(d.UnpackedDims) == 0 && len(d.Type.PackedDims) == 0 && (d.Type.Name == "logic" || d.Type.Name == "bit" || d.Type.Name == "reg" || d.Type.Name == "" && d.NetType != "")
+	case *ast.Port:
+		return len(d.UnpackedDims) == 0 && len(d.Type.PackedDims) == 0 && (d.Type.Name == "logic" || d.Type.Name == "bit" || d.Type.Name == "reg")
+	}
+	return false
+}
+
+// literalOnly reports an expression with no names in it, whose value does not
+// depend on any parameter an instance overrides.
+func literalOnly(e ast.Expr) bool {
+	only := true
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x.(type) {
+		case *ast.Ident, *ast.ScopedName, *ast.Call, *ast.MemberSelect:
+			only = false
+		}
+		return only
+	})
+	return only
+}
+
+// holdsString reports a replication of a string, whose count may be variable
+// (LRM 11.4.12.2).
+func holdsString(elems []BoundExpr) bool {
+	for _, el := range elems {
+		if Resolve(el.Type()) == String {
+			return true
+		}
+		if lit, ok := el.(*BLiteral); ok && lit.Kind == ast.LitString {
+			return true
+		}
+	}
+	return false
+}
