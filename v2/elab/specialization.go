@@ -2,9 +2,10 @@ package elab
 
 import (
 	"cmp"
-	"fmt"
+	"encoding/binary"
+	"reflect"
 	"slices"
-	"strconv"
+	"strings"
 	"unsafe"
 
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -50,7 +51,9 @@ func (n *Node) computeKey() string {
 		key uintptr
 		h   uint64
 	}
-	vals := make([]entry, 0, len(n.Env.Params)+n.Env.Genvars.Len()+len(n.Env.Types))
+	// Most nodes have few values: those stay on the stack.
+	var room [32]entry
+	vals := room[:0]
 	for sym, v := range n.Env.Params {
 		vals = append(vals, entry{'p', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
@@ -73,16 +76,19 @@ func (n *Node) computeKey() string {
 		}
 		return cmp.Compare(a.key, b.key)
 	})
-	// The text "%p|" then "%c%x=%x," per value, appended rather than
-	// formatted: every node is keyed.
-	buf := make([]byte, 0, 24+len(vals)*36)
-	buf = fmt.Appendf(buf, "%p|", decl)
+	// The key is bytes, not text, built in the one buffer the string keeps
+	// (every node is keyed): the declaration's address, then per value its
+	// tag and two fixed-width numbers, then per interface port "i", the
+	// port's number and the length of the interface's key before the key.
+	// Each part starts with its tag and has a known length, so two different
+	// environments never write the same bytes.
+	var sb strings.Builder
+	sb.Grow(8 + len(vals)*17)
+	putKey(&sb, uint64(reflect.ValueOf(decl).Pointer()))
 	for _, v := range vals {
-		buf = append(buf, v.tag)
-		buf = strconv.AppendUint(buf, uint64(v.key), 16)
-		buf = append(buf, '=')
-		buf = strconv.AppendUint(buf, v.h, 16)
-		buf = append(buf, ',')
+		sb.WriteByte(v.tag)
+		putKey(&sb, uint64(v.key))
+		putKey(&sb, v.h)
 	}
 	// The ports are those of the instance, for a block inside it too.
 	inst := n
@@ -102,9 +108,19 @@ func (n *Node) computeKey() string {
 		if key == "" {
 			return ""
 		}
-		buf = fmt.Appendf(buf, "i%d=(%s),", i, key)
+		sb.WriteByte('i')
+		putKey(&sb, uint64(i))
+		putKey(&sb, uint64(len(key)))
+		sb.WriteString(key)
 	}
-	return string(buf)
+	return sb.String()
+}
+
+// putKey appends x to a key as eight bytes.
+func putKey(sb *strings.Builder, x uint64) {
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], x)
+	sb.Write(b[:])
 }
 
 // definitionOf is the definition whose scope holds s, or nil.

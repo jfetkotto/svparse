@@ -955,6 +955,12 @@ requiring identical `svparse elab` output and diagnostics.
         FNV-1a itself. Build 386 ms to 351 ms on one thread (600,000 fewer
         allocations); blackparrot `check` 391 ms to 362 ms; output identical
         on 13 designs.
+      - [x] `perf/elab-key-binary`: a specialization key was hex text built in
+        one buffer and copied into a string, with its values in a slice of
+        their own. It is now bytes (each part tagged and of known length)
+        written once into the string's own buffer, with up to 32 values on
+        the stack. Build 354 ms to 328 ms and 472 MB to 430 MB on one thread;
+        blackparrot `check` 364 ms to 345 ms; output identical on 13 designs.
 
 ## Diagnostics against slang
 
