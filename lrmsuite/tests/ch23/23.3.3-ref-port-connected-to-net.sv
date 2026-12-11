@@ -1,0 +1,5 @@
+// lrm: 23.3.3
+// expect: error
+// kind: semantic
+module sub (ref logic a); endmodule
+module top; wire w; sub u (.a(w)); endmodule

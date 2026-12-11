@@ -260,3 +260,42 @@ tests/ch22/22.5-define-without-name.sv	false-accept	accepted, but illegal: 22.5-
 tests/ch22/22.6-else-after-else.sv	false-accept	accepted, but illegal: 22.6-else-after-else.sv
 tests/ch22/22.6-elsif-after-else.sv	false-accept	accepted, but illegal: 22.6-elsif-after-else.sv
 tests/ch22/22.8-default-nettype-bad-type.sv	false-accept	accepted, but illegal: 22.8-default-nettype-bad-type.sv
+tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	accepted, but illegal: A defparam in a generate block cannot reach a parameter outside it.
+tests/ch23/23.10-parameter-override-wrong-kind.sv	false-accept	accepted, but illegal: 23.10-parameter-override-wrong-kind.sv
+tests/ch23/23.11-bind-instance-name-clash.sv	false-accept	accepted, but illegal: 23.11-bind-instance-name-clash.sv
+tests/ch23/23.2.2-non-ansi-port-without-declaration.sv	false-accept	accepted, but illegal: 23.2.2-non-ansi-port-without-declaration.sv
+tests/ch23/23.2.2.3-inout-variable.sv	false-accept	accepted, but illegal: 23.2.2.3-inout-variable.sv
+tests/ch23/23.2.2.4-default-on-inout.sv	false-accept	accepted, but illegal: 23.2.2.4-default-on-inout.sv
+tests/ch23/23.2.2.4-default-on-non-ansi.sv	false-accept	accepted, but illegal: 23.2.2.4-default-on-non-ansi.sv
+tests/ch23/23.2.2.4-default-on-output-net.sv	false-accept	accepted, but illegal: 23.2.2.4-default-on-output-net.sv
+tests/ch23/23.3-implicit-named-port-type-mismatch.sv	false-accept	accepted, but illegal: 23.3-implicit-named-port-type-mismatch.sv
+tests/ch23/23.3-implicit-named-port-without-signal.sv	false-accept	accepted, but illegal: 23.3-implicit-named-port-without-signal.sv
+tests/ch23/23.3-instance-parameter-twice.sv	false-accept	accepted, but illegal: 23.3-instance-parameter-twice.sv
+tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	accepted, but illegal: A port with no matching signal is an error under .* (LRM 23.3.2.4).
+tests/ch23/23.3.3-inout-to-variable.sv	false-accept	accepted, but illegal: 23.3.3-inout-to-variable.sv
+tests/ch23/23.3.3-ref-port-connected-to-net.sv	false-accept	accepted, but illegal: 23.3.3-ref-port-connected-to-net.sv
+tests/ch23/23.3.3.5-array-of-instances-port-width.sv	false-accept	accepted, but illegal: Each element of an array of instances gets 1/N of a bit-wide connection.
+tests/ch23/23.4-nested-module-with-ref-to-outer-and-instantiated-elsewhere.sv	false-reject	rejected, but legal: A nested module is visible only inside its enclosing module.
+tests/ch23/23.4-nested-modules.sv	false-reject	rejected, but legal: 23.4-nested-modules.sv
+tests/ch23/23.5-extern-module-mismatch.sv	false-accept	accepted, but illegal: 23.5-extern-module-mismatch.sv
+tests/ch23/23.5-extern-module-with-wildcard.sv	false-reject	rejected, but legal: 23.5-extern-module-with-wildcard.sv
+tests/ch24/24.3-always-in-program.sv	false-accept	accepted, but illegal: 24.3-always-in-program.sv
+tests/ch24/24.3-program-instantiates-module.sv	false-accept	accepted, but illegal: 24.3-program-instantiates-module.sv
+tests/ch25/25.3-interface-member-unknown.sv	false-accept	accepted, but illegal: 25.3-interface-member-unknown.sv
+tests/ch25/25.3-interface-port-unconnected.sv	false-accept	accepted, but illegal: 25.3-interface-port-unconnected.sv
+tests/ch25/25.5-modport-unknown-signal.sv	false-accept	accepted, but illegal: 25.5-modport-unknown-signal.sv
+tests/ch25/25.7-export-without-definition.sv	false-accept	accepted, but illegal: 25.7-export-without-definition.sv
+tests/ch25/25.7-import-unknown.sv	false-accept	accepted, but illegal: 25.7-import-unknown.sv
+tests/ch25/25.9-virtual-interface-from-modport-to-no-modport.sv	false-reject	rejected, but legal: 25.9-virtual-interface-from-modport-to-no-modport.sv
+tests/ch25/25.9-virtual-interface-new.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-new.sv
+tests/ch25/25.9-virtual-interface-wrong-type.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-wrong-type.sv
+tests/ch25/25.9-virtual-interfaces.sv	false-reject	rejected, but legal: 25.9-virtual-interfaces.sv
+tests/ch26/26.2-package-with-always.sv	false-accept	accepted, but illegal: 26.2-package-with-always.sv
+tests/ch26/26.2-package-with-hierarchical-reference.sv	false-accept	accepted, but illegal: 26.2-package-with-hierarchical-reference.sv
+tests/ch26/26.2-package-with-net.sv	false-accept	accepted, but illegal: 26.2-package-with-net.sv
+tests/ch26/26.3-explicit-import-conflicts-with-local.sv	false-accept	accepted, but illegal: 26.3-explicit-import-conflicts-with-local.sv
+tests/ch26/26.3-import-unknown-item.sv	false-accept	accepted, but illegal: 26.3-import-unknown-item.sv
+tests/ch26/26.3-import-unknown-package.sv	false-accept	accepted, but illegal: 26.3-import-unknown-package.sv
+tests/ch26/26.3-two-explicit-imports-conflict.sv	false-accept	accepted, but illegal: 26.3-two-explicit-imports-conflict.sv
+tests/ch26/26.6-export-not-imported.sv	false-accept	accepted, but illegal: 26.6-export-not-imported.sv
+tests/ch26/26.6-export-unknown-package.sv	false-accept	accepted, but illegal: 26.6-export-unknown-package.sv
