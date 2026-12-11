@@ -74,3 +74,8 @@
     (block begin
       (if cond=i matches=(pattern-tagged Jmp .j) guard=(&&& (matches j (pattern-tagged JmpC (pattern-struct cc:.c addr:.a))) (> c 0))
         (assign = r a)))))
+//= white space inside a based literal
+(module m
+  (localparam a <int> = 8 'hff)
+  (localparam b <int> = 8'h ff)
+  (localparam c <int> = 4 'sd 9))

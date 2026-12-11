@@ -24,3 +24,5 @@ config cfg; localparam S = 1; design lib.top other; default liblist a b; cell li
 module m; bind target_mod : i1, i2 chk #(.W(8)) c1 (.*); bind top.u chk c2 (a); endmodule
 //= elaboration tasks
 module m; $fatal(1, "x"); $error("y"); $warning; $info(); endmodule
+//= attribute instances on ANSI ports
+module m(input a, (* anyconst *) output reg [3:0] f, (* keep, x = 1 *) input b); endmodule

@@ -46,6 +46,8 @@ func TestParseLiteral(t *testing.T) {
 		{"4'b1010", 4, false, "1010"},
 		{"4'B10_10", 4, false, "1010"},
 		{"8'hFF", 8, false, "11111111"},
+		{"8 'hFF", 8, false, "11111111"}, // white space before the base (LRM 5.7.1)
+		{"4 'sd 9", 4, true, "1001"},
 		{"8'hf", 8, false, "00001111"},
 		{"8'sh80", 8, true, "10000000"},
 		{"4'o17", 4, false, "1111"}, // 001 111 truncated to the low four bits
