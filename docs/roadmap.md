@@ -1400,6 +1400,12 @@ clean in both tools. False errors:
       @(posedge clk))`, was a syntax error (opentitan `prim_alert_rxtx`
       assertions). It is held as an `ast.ClockedProp` with no operand (LRM
       16.9.3). Not checked: that only a sampled value function takes one.
+- [x] `bugfix/macro-stringify-escaped-quote`: `` `"\"%s\" == \"%s\"`" ``
+      in a macro body (svunit's `FAIL_IF_STR_EQUAL`) lexed `\"%s\"`"` as one
+      escaped identifier, which ran into the closing `` `" ``: the string
+      never closed and the statement after the macro was lost. In a
+      stringized text a backslash and a quote are an escaped quote (LRM
+      22.5.1).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM
