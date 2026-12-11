@@ -1476,6 +1476,9 @@ header):
 - [x] `bugfix/keyword-macro-name`: `` `define assert(c) ... `` (picorv32,
       Yosys) was "define not followed by a macro name". A keyword may name a
       macro, as in slang; a directive name is still an error.
+- [x] `bugfix/delay-then-based-literal`: `dat = #1 'h10;` and `#100'b0` were
+      read as a literal sized 1 or 100 (LRM A.2.2.3: a delay is an unsigned
+      number). After `#` or `##` a number is not joined with the base.
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

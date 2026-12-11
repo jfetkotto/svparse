@@ -322,3 +322,29 @@ func TestLexCastTickWithSpaces(t *testing.T) {
 		t.Errorf("\"' x\": expected an error")
 	}
 }
+
+// After '#' a number is a delay, not the size of the literal after it (LRM
+// A.2.2.3 delay_value), spaced or not; elsewhere "8 'h1" is one literal (LRM
+// 5.7.1).
+func TestLexDelayThenBasedLiteral(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want []string
+	}{
+		{"#1 'h10", []string{"#", "1", "'h10"}},
+		{"# 100 'b0", []string{"#", "100", "'b0"}},
+		{"#100'b0", []string{"#", "100", "'b0"}},
+		{"##2 'd3", []string{"##", "2", "'d3"}},
+		{"x = 8 'h1", []string{"x", "=", "8 'h1"}},
+		{"#(8'h1)", []string{"#", "(", "8'h1", ")"}},
+	} {
+		toks, _ := Lex(c.src)
+		var got []string
+		for _, tk := range toks[:len(toks)-1] {
+			got = append(got, tk.Text)
+		}
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("Lex(%q) = %q, want %q", c.src, got, c.want)
+		}
+	}
+}

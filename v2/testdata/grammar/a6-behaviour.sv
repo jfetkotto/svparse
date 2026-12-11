@@ -18,3 +18,5 @@ module m; initial begin f(); obj.m(.a(1), .b()); void'(g(2)); $display("%0d", $t
 module m; property p(x, ev, y); @(ev) x |-> y; endproperty a1: assert property (p(a, posedge clk, b)); a2: assert property (p(a, negedge c or posedge d, b)); chk u(p(a, posedge clk, c), @(posedge clk) a ##1 b, .q(a |-> b)); endmodule
 //= an immediate assertion after an event or delay control without parentheses
 module m; always @* assert (o == i); always @clk assume (o); always #5 cover (o); endmodule
+//= a delay followed by an unsized literal
+module m; initial begin dat = #1 'h00010203; dat = # 100 'b0; dat = #100'b0; dat = #2 8 'h4; end endmodule
