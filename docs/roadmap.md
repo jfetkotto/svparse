@@ -1382,6 +1382,12 @@ clean in both tools. False errors:
       to the element. Not modelled still: type keys on an array, and a
       `default` value given to a packed subarray of a packed array (LRM
       10.9.1 applies it to each element in turn).
+- [x] `bugfix/attributes-on-port-connections`: an attribute before a port
+      connection, `(* async *) .port(sig)`, was a syntax error (common_cells
+      `cdc_2phase_clearable`, core-v-mcu; 104 errors in common_cells). It is
+      allowed before named and ordered connections (LRM A.4.1.1) and is
+      dropped like one before a declaration. A comma inside an attribute no
+      longer splits macro arguments or connections (LRM 22.5.1).
 - [x] `bugfix/embedded-covergroup-new`: `cg = new();` for a covergroup
       declared in a class was reported as assigning to a covergroup
       (`invalid-lvalue`); it is how the class's constructor makes it (LRM

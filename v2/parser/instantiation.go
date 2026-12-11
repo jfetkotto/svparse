@@ -264,6 +264,9 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	if !closed {
 		p.errorf(nameTok, "unterminated port connection list for instance %q", nameTok.Text)
 	}
+	for i, g := range connGroups {
+		connGroups[i] = p.dropAttributes(g)
+	}
 	if !isEmptyGroups(connGroups) {
 		// A position may be left empty, but a list of names has no gaps
 		// (LRM 23.3.2.1, 23.3.2.2): an empty entry among names is reported at
@@ -294,6 +297,25 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	}
 	p.mergeErrors(sub)
 	return inst, true
+}
+
+// dropAttributes removes the attribute instances, "(* name [= value] *)",
+// that lead a port connection (LRM A.4.1.1: { attribute_instance } before a
+// named or an ordered connection). Like those before a declaration, they
+// are not kept; their shape is checked as skipAttributeInstances does.
+func (p *parser) dropAttributes(g []preprocessor.Token) []preprocessor.Token {
+	for len(g) > 0 && g[0].Kind == token.KindAttrOpen {
+		end := slices.IndexFunc(g, func(t preprocessor.Token) bool { return t.Kind == token.KindAttrClose })
+		if end < 0 {
+			p.errorf(g[0], "unterminated attribute")
+			return nil
+		}
+		if !attributeList(g[1:end]) {
+			p.errorf(g[0], "expected \"name [= value]\" in an attribute")
+		}
+		g = g[end+1:]
+	}
+	return g
 }
 
 // parsePortConnectionGroup parses one already-isolated port connection:

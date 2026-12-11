@@ -201,3 +201,12 @@ func TestQualifierBeforePureVirtualIsReported(t *testing.T) {
 		"virtual class c; static local pure virtual task t(); endclass",
 	)
 }
+
+// An attribute before a port connection (LRM A.4.1.1) must be well formed.
+func TestBadAttributeOnPortConnectionIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; leaf u ((* *) .a(x)); endmodule",
+		"module m; leaf u ((* a = *) .a(x)); endmodule",
+		"module m; leaf u ((* a .a(x)); endmodule",
+	)
+}
