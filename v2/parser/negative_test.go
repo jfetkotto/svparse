@@ -353,3 +353,12 @@ func TestBadBaseWithoutDigitsIsReported(t *testing.T) {
 		"module m; localparam int a = 8'b + 1; endmodule",
 	)
 }
+
+// An operator that starts an actual argument needs its operand (LRM 16.8.1).
+func TestBadPrefixActualIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; a1: assert property (p(not)); endmodule",
+		"module m; a1: assert property (p(##1)); endmodule",
+		"module m; chk u(nexttime, b); endmodule",
+	)
+}

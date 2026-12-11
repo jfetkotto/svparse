@@ -199,3 +199,17 @@
       (assign = dat 'b0 ctl=#100)
       (assign = dat 'b0 ctl=#100)
       (assign = dat 8 'h4 ctl=#2))))
+//= property and sequence actual arguments that start with an operator
+(module m
+  (assertion
+    (labeled a1
+      (assert spec=(call p (not a))
+        (null))))
+  (assertion
+    (labeled a2
+      (assert spec=(call p (## _ 1 a) (nexttime b) (s_eventually c) (first_match (## a 1 b)))
+        (null))))
+  (instantiation chk
+    (instance u
+      (connection . (not a))
+      (connection . (## _ 1 b)))))
