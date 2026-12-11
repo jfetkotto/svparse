@@ -29,22 +29,7 @@ tests/ch10/10.3-assign-dynamic-index.sv	false-accept	accepted, but illegal: A co
 tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	accepted, but illegal: 10.4-bitwise-compound-of-real.sv
 tests/ch10/10.5-assign-statement-to-net.sv	false-accept	accepted, but illegal: The procedural "assign" statement applies to variables; force applies to nets.
 tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but illegal: A pattern has no type of its own; it needs one from its context.
-tests/ch11/11.12-let-recursive.sv	false-accept	accepted, but illegal: 11.12-let-recursive.sv
-tests/ch11/11.12-let-unknown-in-body.sv	false-accept	accepted, but illegal: 11.12-let-unknown-in-body.sv
-tests/ch11/11.12-let-wrong-argument-count.sv	false-accept	accepted, but illegal: 11.12-let-wrong-argument-count.sv
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
-tests/ch11/11.4.12.1-replication-negative.sv	false-accept	accepted, but illegal: 11.4.12.1-replication-negative.sv
-tests/ch11/11.4.12.1-replication-not-constant.sv	false-accept	accepted, but illegal: 11.4.12.1-replication-not-constant.sv
-tests/ch11/11.4.12.1-replication-x.sv	false-accept	accepted, but illegal: 11.4.12.1-replication-x.sv
-tests/ch11/11.4.12.1-replication-zero-alone.sv	false-accept	accepted, but illegal: A zero replication is legal only inside a larger concatenation.
-tests/ch11/11.4.13-inside-empty-set.sv	false-accept	accepted, but illegal: 11.4.13-inside-empty-set.sv
-tests/ch11/11.4.14-streaming-of-real.sv	false-accept	accepted, but illegal: 11.4.14-streaming-of-real.sv
-tests/ch11/11.4.14-streaming-slice-size-not-constant.sv	false-accept	accepted, but illegal: 11.4.14-streaming-slice-size-not-constant.sv
-tests/ch11/11.4.14-streaming-slice-size-zero.sv	false-accept	accepted, but illegal: 11.4.14-streaming-slice-size-zero.sv
-tests/ch11/11.4.2-increment-in-continuous-assignment.sv	false-accept	accepted, but illegal: 11.4.2-increment-in-continuous-assignment.sv
-tests/ch11/11.4.6-wildcard-equality-of-real.sv	false-accept	accepted, but illegal: 11.4.6-wildcard-equality-of-real.sv
-tests/ch11/11.5.1-bit-select-of-scalar.sv	false-accept	accepted, but illegal: 11.5.1-bit-select-of-scalar.sv
-tests/ch11/11.5.1-select-of-expression.sv	false-accept	accepted, but illegal: 11.5.1-select-of-expression.sv
 tests/ch12/12.4-condition-of-string.sv	false-accept	accepted, but illegal: A condition is an expression evaluated as true or false; an aggregate is not.
 tests/ch12/12.4.2-unique-if-in-else-chain.sv	false-accept	accepted, but illegal: The qualifier applies to the first if of a chain, not to a later else if.
 tests/ch12/12.5-case-no-items.sv	false-accept	accepted, but illegal: A case statement has at least one item (A.6.7 case_item).
