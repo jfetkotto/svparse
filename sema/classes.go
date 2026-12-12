@@ -58,10 +58,10 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 			c.overrides(cs, cl, n.Name, n.Scope, ast.Type{}, n.Args, n.Pos())
 		case *ast.Constraint:
 			if n.Pure && !abstract {
-				c.errorf(diag.CodeClassRule, n.Pos(), "pure constraint %q is in class %q, which is not virtual (LRM 18.5.2)", n.Name, cl.Name)
+				c.errorf(diag.CodeClassRule, "18.5.2", n.Pos(), "pure constraint %q is in class %q, which is not virtual", n.Name, cl.Name)
 			}
 			if n.Extern && n.Scope == "" && !c.externalDefinitions()[cl.Name+"::"+n.Name] {
-				c.errorf(diag.CodeClassRule, n.Pos(), "constraint %q of class %q is declared extern but never defined (LRM 18.5.1)", n.Name, cl.Name)
+				c.errorf(diag.CodeClassRule, "18.5.1", n.Pos(), "constraint %q of class %q is declared extern but never defined", n.Name, cl.Name)
 			}
 		}
 	}
@@ -111,18 +111,18 @@ func (c *checker) randcRules(cl *ast.Class) {
 				case *ast.ConstraintExpr:
 					if n.Soft {
 						if v := uses(n.X); v != "" {
-							c.errorf(diag.CodeClassRule, n.Pos(), "soft constraint on randc variable %q (LRM 18.5.13)", v)
+							c.errorf(diag.CodeClassRule, "18.5.13", n.Pos(), "soft constraint on randc variable %q", v)
 						}
 					}
 				case *ast.Dist:
 					if v := uses(n.X); v != "" {
-						c.errorf(diag.CodeClassRule, n.Pos(), "distribution on randc variable %q (LRM 18.5.4)", v)
+						c.errorf(diag.CodeClassRule, "18.5.4", n.Pos(), "distribution on randc variable %q", v)
 					}
 				case *ast.ConstraintSolve:
 					for _, list := range [][]ast.Expr{n.Solve, n.Before} {
 						for _, e := range list {
 							if v := uses(e); v != "" {
-								c.errorf(diag.CodeClassRule, e.Pos(), "randc variable %q cannot be ordered with solve ... before (LRM 18.5.9)", v)
+								c.errorf(diag.CodeClassRule, "18.5.9", e.Pos(), "randc variable %q cannot be ordered with solve ... before", v)
 							}
 						}
 					}
@@ -138,10 +138,10 @@ func (c *checker) memberRules(cl *ast.Class, abstract bool, name, scope string, 
 		return
 	}
 	if builtinMethods[name] {
-		c.errorf(diag.CodeClassRule, at, "%q is a built-in method of every class and cannot be redefined (LRM 18.6.3)", name)
+		c.errorf(diag.CodeClassRule, "18.6.3", at, "%q is a built-in method of every class and cannot be redefined", name)
 	}
 	if pure && !abstract {
-		c.errorf(diag.CodeClassRule, at, "pure virtual method %q is in class %q, which is not virtual (LRM 8.21)", name, cl.Name)
+		c.errorf(diag.CodeClassRule, "8.21", at, "pure virtual method %q is in class %q, which is not virtual", name, cl.Name)
 	}
 }
 
@@ -200,7 +200,7 @@ func (c *checker) unimplemented(cs *Scope, cl *ast.Class) {
 				if what == "constraint" {
 					name = key[len("constraint "):]
 				}
-				c.errorf(diag.CodeClassRule, cl.Pos(), "class %q is not virtual but does not implement the pure %s %q of %q (LRM 8.21)", cl.Name, what, name, base.Name)
+				c.errorf(diag.CodeClassRule, "8.21", cl.Pos(), "class %q is not virtual but does not implement the pure %s %q of %q", cl.Name, what, name, base.Name)
 				defined[key] = true // once per member
 			}
 		}
@@ -215,7 +215,7 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 		// "new[n]" gives a dynamic array a size (LRM 7.5.1).
 		switch Resolve(t).(type) {
 		case *UnpackedArray, *Queue, *AssocArray, *Integral, *PackedArray, *Enum, *Struct:
-			c.errorf(diag.CodeClassRule, na.Pos(), "\"new[]\" sizes a dynamic array, but the target is a %s (LRM 7.5.1)", t)
+			c.errorf(diag.CodeClassRule, "7.5.1", na.Pos(), "\"new[]\" sizes a dynamic array, but the target is a %s", t)
 		}
 		return
 	}
@@ -224,14 +224,14 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 		return
 	}
 	if cl, isClass := Resolve(t).(*Class); isClass && cl.Name == "process" && builtinClasses["process"] == cl {
-		c.errorf(diag.CodeClassRule, n.Pos(), "a process object is made by running a process, not with new (LRM 9.7)")
+		c.errorf(diag.CodeClassRule, "9.7", n.Pos(), "a process object is made by running a process, not with new")
 		return
 	}
 	if n.Copy != nil {
 		// "new x" copies a handle of a class the target can hold (LRM 8.12).
 		if x, _ := c.m.Query(s, n.Copy); x != nil {
 			if _, isClass := Resolve(x.Type()).(*Class); isClass && Assignment(t, x.Type()) == Incompatible {
-				c.errorf(diag.CodeClassRule, n.Pos(), "cannot copy a %s into a %s (LRM 8.12)", x.Type(), t)
+				c.errorf(diag.CodeClassRule, "8.12", n.Pos(), "cannot copy a %s into a %s", x.Type(), t)
 			}
 		}
 		return
@@ -241,7 +241,7 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 		if id, ok := n.Scope.(*ast.Ident); ok {
 			ct, _ := c.m.ResolveType(s, &ast.Type{Position: id.Pos(), Name: id.Name})
 			if _, isClass := Resolve(ct).(*Class); isClass && Assignment(t, ct) == Incompatible {
-				c.errorf(diag.CodeClassRule, n.Pos(), "%s::new makes a %s, which cannot be assigned to a %s (LRM 8.8)", id.Name, ct, t)
+				c.errorf(diag.CodeClassRule, "8.8", n.Pos(), "%s::new makes a %s, which cannot be assigned to a %s", id.Name, ct, t)
 			}
 		}
 		return
@@ -250,7 +250,7 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 	if !ok {
 		switch Resolve(t).(type) {
 		case *Integral, *Enum, *Struct, *Real:
-			c.errorf(diag.CodeClassRule, n.Pos(), "\"new\" makes an object of a class, but the target is a %s (LRM 8.4)", t)
+			c.errorf(diag.CodeClassRule, "8.4", n.Pos(), "\"new\" makes an object of a class, but the target is a %s", t)
 		}
 		return
 	}
@@ -261,9 +261,9 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 	if decl, ok := sym.Decl.(*ast.Class); ok {
 		switch {
 		case decl.IsInterfaceClass:
-			c.errorf(diag.CodeClassRule, n.Pos(), "interface class %q cannot be constructed (LRM 8.26.5)", cls.Name)
+			c.errorf(diag.CodeClassRule, "8.26.5", n.Pos(), "interface class %q cannot be constructed", cls.Name)
 		case decl.Virtual:
-			c.errorf(diag.CodeClassRule, n.Pos(), "virtual class %q is abstract and cannot be constructed (LRM 8.21)", cls.Name)
+			c.errorf(diag.CodeClassRule, "8.21", n.Pos(), "virtual class %q is abstract and cannot be constructed", cls.Name)
 		default:
 			c.constructorArgs(decl, n)
 		}
@@ -285,7 +285,7 @@ func (c *checker) constructorArgs(decl *ast.Class, n *ast.New) {
 			}
 		}
 		if len(n.Args) < need {
-			c.errorf(diag.CodeArgumentCount, n.Pos(), "the constructor of class %q needs %d argument(s), not %d (LRM 8.7)", decl.Name, need, len(n.Args))
+			c.errorf(diag.CodeArgumentCount, "8.7", n.Pos(), "the constructor of class %q needs %d argument(s), not %d", decl.Name, need, len(n.Args))
 		}
 		return
 	}
@@ -295,7 +295,7 @@ func (c *checker) constructorArgs(decl *ast.Class, n *ast.New) {
 // declaration gives a body (LRM 8.24).
 func (c *checker) externBody(cl *ast.Class, name, scope string, prototype, pure bool, at ast.Position) {
 	if prototype && !pure && scope == "" && !c.externalDefinitions()[cl.Name+"::"+name] {
-		c.errorf(diag.CodeClassRule, at, "method %q of class %q is declared extern but never defined (LRM 8.24)", name, cl.Name)
+		c.errorf(diag.CodeClassRule, "8.24", at, "method %q of class %q is declared extern but never defined", name, cl.Name)
 	}
 }
 
@@ -339,27 +339,27 @@ func (c *checker) overrides(cs *Scope, cl *ast.Class, name, scope string, ret as
 	}
 	bargs, args = inheritedArgs(bargs), inheritedArgs(args)
 	if len(bargs) != len(args) {
-		c.errorf(diag.CodeClassRule, at, "virtual method %q has %d arguments, not the %d of the method it overrides (LRM 8.20)", name, len(args), len(bargs))
+		c.errorf(diag.CodeClassRule, "8.20", at, "virtual method %q has %d arguments, not the %d of the method it overrides", name, len(args), len(bargs))
 		return
 	}
 	for i := range args {
 		switch {
 		case args[i].Name != bargs[i].Name:
-			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q is %q in the method it overrides (LRM 8.20)", args[i].Name, name, bargs[i].Name)
+			c.errorf(diag.CodeClassRule, "8.20", at, "argument %q of virtual method %q is %q in the method it overrides", args[i].Name, name, bargs[i].Name)
 			return
 		case dir(args[i].Direction) != dir(bargs[i].Direction):
-			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q has a different direction from the method it overrides (LRM 8.20)", args[i].Name, name)
+			c.errorf(diag.CodeClassRule, "8.20", at, "argument %q of virtual method %q has a different direction from the method it overrides", args[i].Name, name)
 			return
 		}
 	}
 	for i := range args {
 		if builtinReturn(args[i].Type) && builtinReturn(bargs[i].Type) && typeText(args[i].Type) != typeText(bargs[i].Type) {
-			c.errorf(diag.CodeClassRule, at, "argument %q of virtual method %q is %s, not %s as in the method it overrides (LRM 8.20)", args[i].Name, name, typeText(args[i].Type), typeText(bargs[i].Type))
+			c.errorf(diag.CodeClassRule, "8.20", at, "argument %q of virtual method %q is %s, not %s as in the method it overrides", args[i].Name, name, typeText(args[i].Type), typeText(bargs[i].Type))
 			return
 		}
 	}
 	if base != nil && builtinReturn(ret) && builtinReturn(bret) && typeText(ret) != typeText(bret) {
-		c.errorf(diag.CodeClassRule, at, "virtual method %q returns %s, not %s as the method it overrides does (LRM 8.20)", name, typeText(ret), typeText(bret))
+		c.errorf(diag.CodeClassRule, "8.20", at, "virtual method %q returns %s, not %s as the method it overrides does", name, typeText(ret), typeText(bret))
 	}
 }
 

@@ -132,7 +132,7 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			out = append(make([]preprocessor.Token, 0, len(toks)+len(missing)), toks[:i]...)
 		}
 		first := missing[0]
-		errs = append(errs, Error{File: first.File, Line: first.Line, Character: first.Character, Message: "unclosed " + describeTok(first)})
+		errs = append(errs, Error{Clause: "A.1", File: first.File, Line: first.Line, Character: first.Character, Message: "unclosed " + describeTok(first)})
 		for j := len(missing) - 1; j >= 0; j-- {
 			out = append(out, closer(missing[j], at))
 		}
@@ -168,7 +168,7 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 					out = append(make([]preprocessor.Token, 0, len(toks)+1), toks[:i]...)
 				}
 				prev := toks[i-1]
-				errs = append(errs, Error{File: prev.File, Line: prev.Line, Character: prev.Character, Message: "unfinished item after " + describeTok(prev)})
+				errs = append(errs, Error{Clause: "A.1", File: prev.File, Line: prev.Line, Character: prev.Character, Message: "unfinished item after " + describeTok(prev)})
 				out = append(out, semi(t))
 			}
 		}

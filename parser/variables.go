@@ -55,7 +55,7 @@ func isVariableStartKeyword(text string) bool {
 // keyword starts the statement.
 func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
 	if s := p.peek(); s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
-		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+		p.errorf(s, "6.8", "a declaration needs a type or \"var\" before %q", s.Text)
 	}
 	return p.parseVariableDeclQualified(false, false, false, false)
 }
@@ -87,7 +87,7 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 
 	groups, closed := p.splitDeclaratorsToSemi()
 	if !closed {
-		p.errorf(p.peek(), "unterminated variable declaration, expected ';'")
+		p.errorf(p.peek(), "6.8", "unterminated variable declaration, expected ';'")
 	}
 
 	var decls []ast.Decl
@@ -140,13 +140,13 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 			strength = p.parseStrength()
 		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
 			if qualifier != "" {
-				p.errorf(tok, "%q follows %q: a net has one", tok.Text, qualifier)
+				p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, qualifier)
 			}
 			qualifier = tok.Text
 			p.advance()
 		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
 			if typ.Signed || typ.Unsigned {
-				p.errorf(tok, "the signing is given twice")
+				p.errorf(tok, "6.7", "the signing is given twice")
 			}
 			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
 		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
@@ -168,7 +168,7 @@ func (p *parser) parseStrength() []string {
 		tok := p.peek()
 		if tok.Kind != token.KindKeyword || !strengthKeywords[tok.Text] {
 			if afterComma {
-				p.errorf(tok, "expected a strength after ',', found %s", describeTok(tok))
+				p.errorf(tok, "10.3.4", "expected a strength after ',', found %s", describeTok(tok))
 			}
 			break
 		}
@@ -180,7 +180,7 @@ func (p *parser) parseStrength() []string {
 		p.advance()
 		afterComma = true
 	}
-	p.expectKind(token.KindRParen, "')' to close the drive strength")
+	p.expectKind("10.3.4", token.KindRParen, "')' to close the drive strength")
 	return out
 }
 
@@ -200,9 +200,9 @@ func (p *parser) parseDelay3() []ast.Expr {
 		}
 		p.advance()
 	}
-	p.expectKind(token.KindRParen, "')' to close the delay")
+	p.expectKind("28.16", token.KindRParen, "')' to close the delay")
 	if len(out) > 3 {
-		p.errorf(p.toks[p.pos-1], "a delay takes at most three values")
+		p.errorf(p.toks[p.pos-1], "28.16", "a delay takes at most three values")
 	}
 	return out
 }
@@ -217,7 +217,7 @@ func (p *parser) parseMinTypMax() ast.Expr {
 	p.advance()
 	typ := p.parseExpr()
 	var max ast.Expr
-	if p.expectKind(token.KindColon, "':' in a min:typ:max delay") {
+	if p.expectKind("11.11", token.KindColon, "':' in a min:typ:max delay") {
 		max = p.parseExpr()
 	} else {
 		max = p.emptyBad()
@@ -234,7 +234,7 @@ func (p *parser) parseNettype() (ast.Decl, bool) {
 		return nil, false
 	}
 	if typ.Name == "" && typ.Inline == nil && typ.TypeRef == nil {
-		p.errorf(nameTok, "expected a data type before the net type name %q", nameTok.Text)
+		p.errorf(nameTok, "6.6.7", "expected a data type before the net type name %q", nameTok.Text)
 	}
 	nt := &ast.Nettype{Name: nameTok.Text, Type: typ}
 	nt.Position = p.namePosition(nameTok)
@@ -243,7 +243,7 @@ func (p *parser) parseNettype() (ast.Decl, bool) {
 		p.advance()
 		// The resolution function may be package-qualified: pkg::resolve.
 		for {
-			fn, ok := p.expectIdent()
+			fn, ok := p.expectIdent("6.6.7")
 			if !ok {
 				break
 			}
@@ -258,7 +258,7 @@ func (p *parser) parseNettype() (ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after net type declaration")
+		p.errorf(p.peek(), "6.6.7", "expected ';' after net type declaration")
 	}
 	return nt, true
 }
@@ -270,11 +270,11 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 	if len(group) == 0 && p.pos > 0 {
 		// "T ;" or "T a, ;": the separator stands where the name should.
 		at := p.toks[p.pos-1]
-		p.errorf(at, "expected a name to declare, found %q", at.Text)
+		p.errorf(at, nameClause(at, "6.8"), "expected a name to declare, found %q", at.Text)
 		return nil, false
 	}
 	sub := p.newSubParser(group)
-	nameTok, ok := sub.expectIdent()
+	nameTok, ok := sub.expectIdent("6.8")
 	if !ok {
 		p.mergeErrors(sub)
 		return nil, false
@@ -294,7 +294,7 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 		// group-splitting model this parser uses throughout otherwise
 		// has no other way to notice trailing garbage within one already-
 		// isolated declarator.
-		p.errorf(sub.peek(), "unexpected trailing tokens after declaration of %q", nameTok.Text)
+		p.errorf(sub.peek(), "6.8", "unexpected trailing tokens after declaration of %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return v, true
@@ -350,7 +350,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 
 	for p.peek().Kind == token.KindComma {
 		p.advance()
-		nt, ok := p.expectIdent()
+		nt, ok := p.expectIdent("6.20.1")
 		if !ok {
 			break
 		}
@@ -368,7 +368,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after parameter declaration")
+		p.errorf(p.peek(), "6.20.1", "expected ';' after parameter declaration")
 	}
 	return decls, true
 }
@@ -416,7 +416,7 @@ func (p *parser) declareInterfaceNames(typ ast.Type) ([]ast.Decl, bool) {
 
 	groups, closed := p.splitDeclaratorsToSemi()
 	if !closed {
-		p.errorf(p.peek(), "unterminated variable declaration, expected ';'")
+		p.errorf(p.peek(), "25.3", "unterminated variable declaration, expected ';'")
 	}
 
 	var decls []ast.Decl
@@ -446,7 +446,7 @@ func (p *parser) parseParamTypeAndName() (typ ast.Type, name preprocessor.Token,
 			if forward == "interface class" {
 				p.advance()
 			}
-			name, ok = p.expectIdent()
+			name, ok = p.expectIdent("6.20.1")
 			return typ, name, forward, ok
 		}
 	}

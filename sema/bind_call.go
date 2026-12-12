@@ -24,7 +24,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			return bad(e)
 		}
 		if res.Symbol == nil {
-			b.errorf(diag.CodeUndeclared, f.Pos(), "function %q is not declared", f.Name)
+			b.errorf(diag.CodeUndeclared, "13.5", f.Pos(), "function %q is not declared", f.Name)
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
@@ -52,7 +52,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			}
 		}
 		if res.Symbol == nil {
-			b.errorf(diag.CodeUndeclared, f.Pos(), "function %q is not declared", strings.Join(path, "::"))
+			b.errorf(diag.CodeUndeclared, "13.5", f.Pos(), "function %q is not declared", strings.Join(path, "::"))
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
@@ -103,7 +103,7 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 			}
 		}
 		if !named && (len(e.Args) > len(l.Ports) || len(e.Args) < required) {
-			b.errorf(diag.CodeArgumentCount, e.Pos(), "let %s takes %d argument(s), not %d (LRM 11.12)", l.Name, len(l.Ports), len(e.Args))
+			b.errorf(diag.CodeArgumentCount, "11.12", e.Pos(), "let %s takes %d argument(s), not %d", l.Name, len(l.Ports), len(e.Args))
 		}
 	}
 	if sym.Kind != SymFunction {
@@ -236,7 +236,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		}
 	}
 	if cl, isClass := rt.(*Class); isClass && builtinClasses["process"] == cl && !processMethods[f.Member] {
-		b.errorf(diag.CodeInvalidExpression, f.Pos(), "process has no method %q (LRM 9.7)", f.Member)
+		b.errorf(diag.CodeInvalidExpression, "9.7", f.Pos(), "process has no method %q", f.Member)
 	}
 	n.typ = builtinMethodType(rt, f.Member)
 	b.checkBuiltinArity(e, rt, f.Member)
@@ -283,9 +283,9 @@ func (b *binder) checkBuiltinArity(e *ast.Call, recv Type, name string) {
 	}
 	switch got := len(e.Args); {
 	case got > want[1]:
-		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
+		b.errorf(diag.CodeArgumentCount, methodClause(recv, name), e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
 	case got < want[0]:
-		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+		b.errorf(diag.CodeArgumentCount, methodClause(recv, name), e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
 	}
 }
 
@@ -311,7 +311,7 @@ func (b *binder) randomizeArgs(e *ast.Call, recv Type) []BoundExpr {
 			}
 			if _, found := cs.syms[id.Name]; !found && b.scope.Lookup(id.Name).Symbol != nil {
 				if _, found = b.m.inheritedMember(cs, id.Name, 0); !found {
-					b.errorf(diag.CodeInvalidExpression, id.Pos(), "%q is not a property of class %s, so randomize cannot make it random (LRM 18.11)", id.Name, cl.Name)
+					b.errorf(diag.CodeInvalidExpression, "18.11", id.Pos(), "%q is not a property of class %s, so randomize cannot make it random", id.Name, cl.Name)
 				}
 			}
 		}
@@ -408,7 +408,7 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 			}
 		}
 		if bad {
-			b.errorf(diag.CodeInvalidExpression, dest.Pos(), "the destination of $cast is a variable (LRM 6.24.2)")
+			b.errorf(diag.CodeInvalidExpression, "6.24.2", dest.Pos(), "the destination of $cast is a variable")
 		}
 	}
 	switch name {
@@ -633,9 +633,9 @@ func (b *binder) systemArguments(name string, src []ast.Expr, args []BoundExpr) 
 		}
 		switch {
 		case file && !IsIntegral(t):
-			b.errorf(diag.CodeIncompatibleTypes, src[i].Pos(), "%s takes an integer file descriptor, not %s", name, a.Type())
+			b.errorf(diag.CodeIncompatibleTypes, "21.3", src[i].Pos(), "%s takes an integer file descriptor, not %s", name, a.Type())
 		case numeric && !IsNumeric(t):
-			b.errorf(diag.CodeIncompatibleTypes, src[i].Pos(), "%s takes a number, not %s", name, a.Type())
+			b.errorf(diag.CodeIncompatibleTypes, "20.8", src[i].Pos(), "%s takes a number, not %s", name, a.Type())
 		}
 	}
 }
@@ -644,7 +644,7 @@ func (b *binder) systemArguments(name string, src []ast.Expr, args []BoundExpr) 
 // variable (LRM 18.8) and takes one argument.
 func (b *binder) randModeRules(e *ast.Call, recv BoundExpr) {
 	if len(e.Args) > 1 {
-		b.errorf(diag.CodeArgumentCount, e.Pos(), "rand_mode takes at most 1 argument, not %d (LRM 18.8)", len(e.Args))
+		b.errorf(diag.CodeArgumentCount, "18.8", e.Pos(), "rand_mode takes at most 1 argument, not %d", len(e.Args))
 	}
 	var sym *Symbol
 	switch r := recv.(type) {
@@ -657,7 +657,7 @@ func (b *binder) randModeRules(e *ast.Call, recv BoundExpr) {
 		return
 	}
 	if v, ok := sym.Decl.(*ast.Variable); ok && sym.Scope != nil && sym.Scope.Kind == ScopeClass && !v.IsRand && !v.IsRandC {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is not a random variable, so rand_mode does not apply (LRM 18.8)", v.Name)
+		b.errorf(diag.CodeInvalidExpression, "18.8", e.Pos(), "%q is not a random variable, so rand_mode does not apply", v.Name)
 	}
 }
 
@@ -666,7 +666,7 @@ func (b *binder) randModeRules(e *ast.Call, recv BoundExpr) {
 func (b *binder) scopeRandomizeArgs(e *ast.Call) {
 	for _, a := range e.Args {
 		if !isLvalueExpr(a) {
-			b.errorf(diag.CodeInvalidExpression, a.Pos(), "std::randomize takes variables, not an expression (LRM 18.12)")
+			b.errorf(diag.CodeInvalidExpression, "18.12", a.Pos(), "std::randomize takes variables, not an expression")
 		}
 	}
 }

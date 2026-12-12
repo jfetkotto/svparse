@@ -684,7 +684,7 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 			m.diagsBy = map[string][]diag.Diagnostic{}
 		}
 		m.diagsBy[m.cur] = append(m.diagsBy[m.cur], diag.Diagnostic{
-			Code:     diag.CodeDuplicateDeclaration,
+			Code: diag.CodeDuplicateDeclaration, Clause: "3.13",
 			Severity: diag.Error,
 			Range:    decl.Pos(),
 			Message:  fmt.Sprintf("%s %q is already declared in this scope", kind, name),

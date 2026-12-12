@@ -34,6 +34,10 @@ type Rule struct {
 	Name string
 	// Doc is a one-line description.
 	Doc string
+	// Clause is the IEEE 1800-2023 clause its findings cite: the one that
+	// states the rule, or, for a matter of style, the one that defines the
+	// construct it is about.
+	Clause string
 	// Severity is the default severity; configuration can change it.
 	Severity diag.Severity
 	// Check inspects the design and reports through c.
@@ -346,6 +350,7 @@ func (c *Context) ReportRelated(at ast.Position, related []diag.Related, format 
 		Range:    at,
 		Message:  message,
 		Related:  related,
+		Clause:   c.rule.Clause,
 	})
 }
 

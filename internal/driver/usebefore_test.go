@@ -74,7 +74,7 @@ func TestUseBeforeDeclarationAcrossFiles(t *testing.T) {
 	}
 	var got []string
 	for _, d := range res.Diagnostics {
-		got = append(got, filepath.Base(d.Range.File)+" "+d.Message)
+		got = append(got, filepath.Base(d.Range.File)+" "+d.Text())
 	}
 	want := []string{`a.sv "Q" is used before its declaration (LRM 6.5)`}
 	if !slices.Equal(got, want) {

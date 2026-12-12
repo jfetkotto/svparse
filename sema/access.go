@@ -33,7 +33,7 @@ func (b *binder) checkAccess(at ast.Node, sym *Symbol) {
 	if access == "" || b.scope == nil || b.m.canAccess(b.scope, sym.Scope, access) {
 		return
 	}
-	b.errorf(diag.CodeClassRule, at.Pos(), "%s member %q of class %s is not visible here (LRM 8.18)", access, sym.Name, sym.Scope.Name)
+	b.errorf(diag.CodeClassRule, "8.18", at.Pos(), "%s member %q of class %s is not visible here", access, sym.Name, sym.Scope.Name)
 }
 
 // canAccess says whether code in scope from may use a member with the given

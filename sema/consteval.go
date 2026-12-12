@@ -255,7 +255,7 @@ func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) 
 	}
 	c, ok := b.eval(be)
 	if ok && hasObject(c) {
-		b.notConst(e, "a class object cannot leave the constant function that made it (LRM 8.4)")
+		b.notConst("8.4", e, "a class object cannot leave the constant function that made it")
 		return Const{}, b.diags()
 	}
 	return c, b.diags()
@@ -367,12 +367,12 @@ func (b *binder) evaluation() func() {
 }
 
 // notConst reports that an expression is not constant.
-func (b *binder) notConst(at ast.Expr, format string, args ...any) (Const, bool) {
+func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any) (Const, bool) {
 	var pos ast.Position
 	if at != nil {
 		pos = at.Pos()
 	}
-	b.errorf(diag.CodeNotConstant, pos, format, args...)
+	b.errorf(diag.CodeNotConstant, clause, pos, format, args...)
 	return Const{}, false
 }
 
@@ -389,7 +389,7 @@ func (b *binder) eval(be BoundExpr) (Const, bool) {
 		if be.Source() != nil {
 			pos = be.Source().Pos()
 		}
-		b.errorf(diag.CodeConstantLimit, pos, "constant evaluation exceeded %d steps", env.MaxSteps)
+		b.errorf(diag.CodeConstantLimit, "", pos, "constant evaluation exceeded %d steps", env.MaxSteps)
 		return Const{}, false
 	}
 	c, ok := b.evalNode(be)
@@ -452,7 +452,7 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		if n.Kind == CastType && Assignment(n.typ, from) == Incompatible && (bitStreamCast(n.typ, from) || handle && !toHandle) {
 			out, ok := b.castStream(x, n.typ, from)
 			if !ok {
-				return b.notConst(n.src, "cannot cast the value of %s to %s", from, n.typ)
+				return b.notConst("11.2.1", n.src, "cannot cast the value of %s to %s", from, n.typ)
 			}
 			return out, true
 		}
@@ -468,7 +468,7 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 	case *BNew:
 		return b.evalNew(n)
 	}
-	return b.notConst(be.Source(), "expression is not constant")
+	return b.notConst("11.2.1", be.Source(), "expression is not constant")
 }
 
 func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
@@ -497,7 +497,7 @@ func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
 
 func (b *binder) evalName(n *BName) (Const, bool) {
 	if n.Hierarchical {
-		return b.notConst(n.src, "a hierarchical name is not a constant (LRM 6.20.2)")
+		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
 	if n.Via == nil {
 		return b.evalSymbol(n)
@@ -533,7 +533,7 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 			return c, true
 		}
 	}
-	return b.notConst(n.src, "%q is not a constant", n.Sym.Name)
+	return b.notConst("11.2.1", n.src, "%q is not a constant", n.Sym.Name)
 }
 
 // paramValue evaluates a parameter: its override if env has one, else its
@@ -567,7 +567,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	if env.active[sym] {
-		b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)
+		b.errorf(diag.CodeCircularParameter, "6.20.1", sym.Pos(), "parameter %q depends on itself", sym.Name)
 		return Const{}, false
 	}
 	env.active[sym] = true
@@ -586,7 +586,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		return c, true
 	}
 	if decl.DefaultExpr == nil {
-		b.errorf(diag.CodeNotConstant, sym.Pos(), "parameter %q has no value", sym.Name)
+		b.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 		return Const{}, false
 	}
 	info := b.paramBound(sym, decl)
@@ -598,7 +598,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		return Const{}, false
 	}
 	if hasObject(c) {
-		return b.notConst(decl.DefaultExpr, "a class object cannot leave the constant function that made it (LRM 8.4)")
+		return b.notConst("8.4", decl.DefaultExpr, "a class object cannot leave the constant function that made it")
 	}
 	c = b.convAssign(c, info.typ)
 	env.cache[sym] = c
@@ -720,10 +720,10 @@ func (b *binder) operand(at ast.Expr, cs ...Const) bool {
 	for _, c := range cs {
 		switch c.Kind {
 		case ConstUnbounded, ConstArray, ConstAssoc:
-			b.notConst(at, "an unbounded value or aggregate cannot be an operand here")
+			b.notConst("6.20.7", at, "an unbounded value or aggregate cannot be an operand here")
 			return false
 		case ConstNull, ConstObject:
-			b.notConst(at, "a handle or null can only be compared for equality here")
+			b.notConst("8.4", at, "a handle or null can only be compared for equality here")
 			return false
 		}
 	}
@@ -763,7 +763,7 @@ func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 		case "!":
 			return intConst(svint.FromBool(x.Real == 0)), true
 		}
-		return b.notConst(n.src, "operator %s does not apply to a real", n.Op)
+		return b.notConst("11.3", n.src, "operator %s does not apply to a real", n.Op)
 	}
 	v := x.Int
 	if n.Op == "+" || n.Op == "-" || n.Op == "~" {
@@ -791,7 +791,7 @@ func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 	case "~^", "^~":
 		return intConst(svint.RedXnor(v)), true
 	}
-	return b.notConst(n.src, "operator %s is not supported in constant expressions", n.Op)
+	return b.notConst("11.3", n.src, "operator %s is not supported in constant expressions", n.Op)
 }
 
 func (b *binder) evalBinary(n *BBinary) (Const, bool) {
@@ -836,7 +836,7 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 		return b.evalRel(n, x, y)
 	case shiftOps[op] && op != "**":
 		if x.Kind != ConstInt || y.Kind != ConstInt {
-			return b.notConst(n.src, "shift operands must be integral")
+			return b.notConst("11.4.10", n.src, "shift operands must be integral")
 		}
 		xv := b.conv(x, n.typ).Int
 		fn := map[string]func(a, c svint.Value) svint.Value{"<<": svint.Shl, ">>": svint.Shr, "<<<": svint.Sshl, ">>>": svint.Sshr}[op]
@@ -868,7 +868,7 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	case "**":
 		return intConst(svint.Pow(xv, y.Int)), true
 	}
-	return b.notConst(n.src, "operator %s is not supported in constant expressions", op)
+	return b.notConst("11.3", n.src, "operator %s is not supported in constant expressions", op)
 }
 
 func (b *binder) evalRealArith(n *BBinary, x, y Const) (Const, bool) {
@@ -885,7 +885,7 @@ func (b *binder) evalRealArith(n *BBinary, x, y Const) (Const, bool) {
 	case "**":
 		return realConst(math.Pow(a, c)), true
 	}
-	return b.notConst(n.src, "operator %s does not apply to reals", n.Op)
+	return b.notConst("11.3.1", n.src, "operator %s does not apply to reals", n.Op)
 }
 
 func truth(c Const) svint.Value {
@@ -1012,7 +1012,7 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 		return intConst(svint.FromBool(r)), true
 	}
 	if IsInvalid(ot) || x.Kind != ConstInt || y.Kind != ConstInt {
-		return b.notConst(n.src, "operands of %s are not constant values", n.Op)
+		return b.notConst("11.2.1", n.src, "operands of %s are not constant values", n.Op)
 	}
 	xv, yv := b.conv(x, ot).Int, b.conv(y, ot).Int
 	fn := map[string]func(a, c svint.Value) svint.Value{
@@ -1054,7 +1054,7 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 			return Const{}, false
 		}
 		if c.Kind == ConstReal {
-			return b.notConst(n.src, "a real cannot be concatenated")
+			return b.notConst("11.4.12", n.src, "a real cannot be concatenated")
 		}
 		sb.WriteString(c.Str)
 		if allString && c.Kind == ConstInt {
@@ -1067,11 +1067,11 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		return strConst(sb.String()), true
 	}
 	if len(parts) == 0 {
-		return b.notConst(n.src, "a concatenation needs an operand with bits (LRM 11.4.12.1)")
+		return b.notConst("11.4.12.1", n.src, "a concatenation needs an operand with bits")
 	}
 	v := svint.Concat(parts...)
 	if !v.Valid() {
-		return b.notConst(n.src, "concatenation is too wide")
+		return b.notConst("11.4.12", n.src, "concatenation is too wide")
 	}
 	return intConst(v), true
 }
@@ -1088,16 +1088,16 @@ func (b *binder) evalStream(n *BStream) (Const, bool) {
 			return Const{}, false
 		}
 		if c.Kind != ConstInt {
-			return b.notConst(n.src, "only integral operands can be streamed in a constant expression")
+			return b.notConst("11.4.14", n.src, "only integral operands can be streamed in a constant expression")
 		}
 		parts = append(parts, c.Int)
 	}
 	if len(parts) == 0 {
-		return b.notConst(n.src, "a streaming concatenation needs an operand")
+		return b.notConst("11.4.14", n.src, "a streaming concatenation needs an operand")
 	}
 	all := svint.Concat(parts...)
 	if !all.Valid() {
-		return b.notConst(n.src, "streaming concatenation is too wide")
+		return b.notConst("11.4.14", n.src, "streaming concatenation is too wide")
 	}
 	if !n.Left {
 		return intConst(all.AsUnsigned()), true
@@ -1125,7 +1125,7 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 	case *Queue:
 		elem, bound = t.Elem, t.Bound
 	default:
-		return b.notConst(n.src, "expression is not constant")
+		return b.notConst("10.10", n.src, "expression is not constant")
 	}
 	env := b.environment()
 	out := Const{Kind: ConstArray, Elems: []Const{}}
@@ -1140,12 +1140,12 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 		items := []Const{c}
 		if n.Spread[i] {
 			if c.Kind != ConstArray {
-				return b.notConst(el.Source(), "expected an array value")
+				return b.notConst("10.10", el.Source(), "expected an array value")
 			}
 			items = c.Elems
 		}
 		if len(out.Elems)+len(items) > maxElems {
-			return b.notConst(n.src, "the concatenation has too many elements")
+			return b.notConst("10.10", n.src, "the concatenation has too many elements")
 		}
 		for _, it := range items {
 			if isUnpackedAggregate(elem) {
@@ -1158,7 +1158,7 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 		env.steps += len(items) / 16
 	}
 	if size >= 0 && len(out.Elems) != size {
-		return b.notConst(n.src, "the concatenation has %d elements for %d (LRM 10.10)", len(out.Elems), size)
+		return b.notConst("10.10", n.src, "the concatenation has %d elements for %d", len(out.Elems), size)
 	}
 	if bound >= 0 && len(out.Elems) > bound+1 {
 		out.Elems = out.Elems[:bound+1] // a bounded queue drops the rest
@@ -1173,7 +1173,7 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	}
 	k, ok := cnt.Int64()
 	if !ok || k < 1 {
-		return b.notConst(n.src, "replication count must be a positive constant")
+		return b.notConst("11.4.12.1", n.src, "replication count must be a positive constant")
 	}
 	parts := make([]svint.Value, 0, len(n.Elems))
 	for _, el := range n.Elems {
@@ -1185,7 +1185,7 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	}
 	v := svint.Replicate(int(k), svint.Concat(parts...))
 	if !v.Valid() {
-		return b.notConst(n.src, "replication is too wide")
+		return b.notConst("11.4.12.1", n.src, "replication is too wide")
 	}
 	return intConst(v), true
 }
@@ -1361,7 +1361,7 @@ func (b *binder) evalIndex(n *BIndex) (Const, bool) {
 		return b.assocElement(n, x)
 	}
 	if !ok || x.Kind != ConstInt {
-		return b.notConst(n.src, "only a constant vector can be indexed in a constant expression")
+		return b.notConst("11.5.1", n.src, "only a constant vector can be indexed in a constant expression")
 	}
 	i, ok := b.eval(n.Index)
 	if !ok {
@@ -1373,7 +1373,7 @@ func (b *binder) evalIndex(n *BIndex) (Const, bool) {
 	}
 	r, ew, ok := packedLayout(n.X.Type())
 	if !ok {
-		return b.notConst(n.src, "cannot index this type in a constant expression")
+		return b.notConst("11.5.1", n.src, "cannot index this type in a constant expression")
 	}
 	lo := bitPosition(r, ew, idx)
 	if lo < 0 || lo >= int64(x.Int.Width()) {
@@ -1388,7 +1388,7 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 		return b.evalSlice(n, x)
 	}
 	if !ok || x.Kind != ConstInt {
-		return b.notConst(n.src, "only a constant vector or unpacked array can be selected in a constant expression")
+		return b.notConst("11.5.1", n.src, "only a constant vector or unpacked array can be selected in a constant expression")
 	}
 	l, ok1 := b.evalInt(n.Left)
 	rr, ok2 := b.evalInt(n.Right)
@@ -1397,7 +1397,7 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 		return Const{}, false
 	}
 	if !ok3 {
-		return b.notConst(n.src, "cannot select bits of a %s", n.X.Type())
+		return b.notConst("11.5.1", n.src, "cannot select bits of a %s", n.X.Type())
 	}
 	var first, last int64 // source indices of the two ends
 	switch n.Kind {
@@ -1428,7 +1428,7 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 	t, ok := Resolve(n.X.Type()).(*UnpackedArray)
 	if !ok {
-		return b.notConst(n.src, "cannot slice a %s in a constant expression", n.X.Type())
+		return b.notConst("7.4.6", n.src, "cannot slice a %s in a constant expression", n.X.Type())
 	}
 	l, ok1 := b.evalInt(n.Left)
 	r, ok2 := b.evalInt(n.Right)
@@ -1441,7 +1441,7 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 	case ast.RangeColon:
 		lo, hi = min(l, r), max(l, r)
 		if l != r && t.Range.Left != t.Range.Right && (l > r) != down {
-			return b.notConst(n.src, "the slice [%d:%d] runs the other way from the array's range", l, r)
+			return b.notConst("7.4.6", n.src, "the slice [%d:%d] runs the other way from the array's range", l, r)
 		}
 	case ast.RangePlus:
 		lo, hi = l, l+r-1
@@ -1450,7 +1450,7 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 	}
 	count := hi - lo + 1
 	if count < 1 || count > maxElems {
-		return b.notConst(n.src, "the slice does not select a valid number of elements")
+		return b.notConst("7.4.6", n.src, "the slice does not select a valid number of elements")
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
 	for i := range out.Elems {
@@ -1464,7 +1464,7 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 		}
 		d, ok := defaultValue(t.Elem)
 		if !ok {
-			return b.notConst(n.src, "index %d is outside the array", idx)
+			return b.notConst("7.4.6", n.src, "index %d is outside the array", idx)
 		}
 		out.Elems[i] = d
 	}
@@ -1479,7 +1479,7 @@ func (b *binder) evalInt(be BoundExpr) (int64, bool) {
 	}
 	v, ok := c.Int64()
 	if !ok {
-		b.notConst(be.Source(), "expected a constant integer")
+		b.notConst("11.2.1", be.Source(), "expected a constant integer")
 	}
 	return v, ok
 }
@@ -1531,7 +1531,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 		b.dollar = &last
 		defer func() { b.dollar = saved }()
 	default:
-		return b.notConst(n.src, "cannot index this value in a constant expression")
+		return b.notConst("7.4.6", n.src, "cannot index this value in a constant expression")
 	}
 	i, ok := b.eval(n.Index)
 	if !ok {
@@ -1539,7 +1539,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	}
 	idx, ok := i.Int64()
 	if !ok {
-		return b.notConst(n.src, "the index is not a known integer")
+		return b.notConst("7.4.6", n.src, "the index is not a known integer")
 	}
 	pos, in := idx, idx >= 0 && idx < int64(len(arr.Elems))
 	if rng != nil {
@@ -1554,7 +1554,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 			}
 			return d, true
 		}
-		return b.notConst(n.src, "index %d is outside the array", idx)
+		return b.notConst("7.4.6", n.src, "index %d is outside the array", idx)
 	}
 	return arr.Elems[pos], true
 }
@@ -1603,7 +1603,7 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 		}
 	}
 	if x.Kind != ConstArray {
-		return b.notConst(n.src, "only a constant struct has members in a constant expression")
+		return b.notConst("7.2", n.src, "only a constant struct has members in a constant expression")
 	}
 	var members []Member
 	switch t := Resolve(n.X.Type()).(type) {
@@ -1620,7 +1620,7 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 			return x.Elems[i], true
 		}
 	}
-	return b.notConst(n.src, "no member %q in this constant", n.Field)
+	return b.notConst("7.2", n.src, "no member %q in this constant", n.Field)
 }
 
 // evalPattern evaluates a bound assignment pattern to an aggregate constant.
@@ -1683,7 +1683,7 @@ func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
 	xt, ok1 := known(x.T)
 	yt, ok2 := known(y.T)
 	if !ok1 || !ok2 {
-		return b.notConst(n.src, "the type compared here is not known at compile time")
+		return b.notConst("6.23", n.src, "the type compared here is not known at compile time")
 	}
 	same := Matches(xt, yt)
 	if n.Op == "!=" || n.Op == "!==" {

@@ -36,6 +36,8 @@ type Error struct {
 	Line      int
 	Character int
 	Message   string
+	// Clause is the IEEE 1800-2023 clause that states the rule, "" for none.
+	Clause string
 }
 
 type parser struct {
@@ -207,25 +209,34 @@ func (p *parser) advance() preprocessor.Token {
 // expectIdent consumes the current token if it's an identifier, else
 // records an error and leaves the cursor where it is (so the caller's
 // error-recovery path can decide what to skip).
-func (p *parser) expectIdent() (preprocessor.Token, bool) {
+func (p *parser) expectIdent(clause string) (preprocessor.Token, bool) {
 	tok := p.peek()
 	if tok.Kind != token.KindIdent {
-		p.errorf(tok, "expected an identifier, found %q", tok.Text)
+		p.errorf(tok, nameClause(tok, clause), "expected an identifier, found %q", tok.Text)
 		return tok, false
 	}
 	p.advance()
 	return tok, true
 }
 
-func (p *parser) errorf(tok preprocessor.Token, format string, args ...any) {
-	p.errs = append(p.errs, Error{File: tok.File, Line: tok.Line, Character: tok.Character, Message: fmt.Sprintf(format, args...)})
+// nameClause is the clause for a missing name at tok: a reserved word written
+// there is the matter of 5.6.2 and Annex B, whatever was being declared.
+func nameClause(tok preprocessor.Token, clause string) string {
+	if tok.Kind == token.KindKeyword {
+		return "5.6.2, B"
+	}
+	return clause
+}
+
+func (p *parser) errorf(tok preprocessor.Token, clause, format string, args ...any) {
+	p.errs = append(p.errs, Error{Clause: clause, File: tok.File, Line: tok.Line, Character: tok.Character, Message: fmt.Sprintf(format, args...)})
 }
 
 // softErrorf is errorf for an error the parser reads past without losing
 // anything, such as "!!a" for "!(!a)": an expression parsed from its own span
 // keeps its tree when its only errors are these (see spanFailed).
-func (p *parser) softErrorf(tok preprocessor.Token, format string, args ...any) {
-	p.errorf(tok, format, args...)
+func (p *parser) softErrorf(tok preprocessor.Token, clause, format string, args ...any) {
+	p.errorf(tok, clause, format, args...)
 	p.soft++
 }
 

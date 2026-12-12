@@ -18,7 +18,7 @@ func parseProp(t *testing.T, src string) (ast.Expr, []Error) {
 	p := &parser{toks: toks}
 	e := p.parsePropExpr()
 	if tok := p.peek(); tok.Kind != token.KindEOF && len(p.errs) == 0 {
-		p.errorf(tok, "trailing %q", tok.Text)
+		p.errorf(tok, "16.12", "trailing %q", tok.Text)
 	}
 	return e, p.errs
 }

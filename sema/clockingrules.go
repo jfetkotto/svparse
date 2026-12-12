@@ -20,8 +20,8 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 	if !ok || s == nil {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	defaults, disables, globals := 0, 0, 0
 	clockings := map[string]*ast.Clocking{}
@@ -34,29 +34,29 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 			if k.Default {
 				defaults++
 				if defaults > 1 {
-					add(k.Pos(), "a scope has one default clocking (LRM 14.12)")
+					add("14.12", k.Pos(), "a scope has one default clocking")
 				}
 			}
 			if k.Global {
 				globals++
 				if globals > 1 {
-					add(k.Pos(), "a scope has one global clocking (LRM 14.14)")
+					add("14.14", k.Pos(), "a scope has one global clocking")
 				}
 			}
 			if k.Event == nil {
-				add(k.Pos(), "a clocking block has a clocking event (LRM 14.3)")
+				add("14.3", k.Pos(), "a clocking block has a clocking event")
 			}
 			for i := range k.Items {
 				it := &k.Items[i]
 				for _, skew := range []string{it.InputSkew, it.OutputSkew} {
 					if strings.HasPrefix(skew, "#-") || strings.HasPrefix(skew, "#(-") {
-						add(it.Pos(), "a clocking skew is not negative (LRM 14.4)")
+						add("14.4", it.Pos(), "a clocking skew is not negative")
 					}
 				}
 				if strings.Contains(it.Direction, "output") || it.Direction == "inout" {
 					for _, sg := range it.Signals {
 						if sg.Expr != nil && !isLvalueExpr(sg.Expr) {
-							add(sg.Pos(), "the expression of an output clockvar can be driven (LRM 14.5)")
+							add("14.5", sg.Pos(), "the expression of an output clockvar can be driven")
 						}
 					}
 				}
@@ -64,21 +64,21 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 		case *ast.DefaultClocking:
 			defaults++
 			if defaults > 1 {
-				add(k.Pos(), "a scope has one default clocking (LRM 14.12)")
+				add("14.12", k.Pos(), "a scope has one default clocking")
 			}
 			if sym := s.Lookup(k.Name).Symbol; sym == nil || sym.Kind != SymClocking {
-				add(k.Pos(), "default clocking names "+k.Name+", which is not a clocking block (LRM 14.12)")
+				add("14.12", k.Pos(), "default clocking names "+k.Name+", which is not a clocking block")
 			}
 		case *ast.DefaultDisable:
 			disables++
 			if disables > 1 {
-				add(k.Pos(), "a scope has one default disable iff (LRM 16.15)")
+				add("16.15", k.Pos(), "a scope has one default disable iff")
 			}
 		case *ast.Modport:
 			for _, o := range k.Others {
 				if o.Kind == "clocking" {
 					if sym := s.Lookup(o.Name).Symbol; sym == nil || sym.Kind != SymClocking {
-						add(o.Pos(), "modport "+k.Name+" names "+o.Name+", which is not a clocking block (LRM 14.9)")
+						add("14.9", o.Pos(), "modport "+k.Name+" names "+o.Name+", which is not a clocking block")
 					}
 				}
 			}
@@ -115,7 +115,7 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 		case *ast.MemberSelect:
 			if k, member := cb(v); k != nil {
 				if _, found := direction(k, member); !found && !hasDefaultItem(k, member) {
-					add(v.Pos(), "clocking block "+k.Name+" has no signal "+member+" (LRM 14.7)")
+					add("14.7", v.Pos(), "clocking block "+k.Name+" has no signal "+member+"")
 				}
 			}
 		case *ast.Assign:
@@ -124,15 +124,15 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 				switch {
 				case !found:
 				case v.Op != "<=":
-					add(v.LHS.Pos(), "a clocking drive is a nonblocking assignment (LRM 14.16)")
+					add("14.16", v.LHS.Pos(), "a clocking drive is a nonblocking assignment")
 				case dir == "input":
-					add(v.LHS.Pos(), "clockvar "+member+" is an input and cannot be driven (LRM 14.16)")
+					add("14.16", v.LHS.Pos(), "clockvar "+member+" is an input and cannot be driven")
 				}
 			}
 		case *ast.ContinuousAssign:
 			for i := range v.Assigns {
 				if k, _ := cb(v.Assigns[i].LHS); k != nil {
-					add(v.Assigns[i].LHS.Pos(), "a clocking drive is a procedural nonblocking assignment, not a continuous one (LRM 14.16)")
+					add("14.16", v.Assigns[i].LHS.Pos(), "a clocking drive is a procedural nonblocking assignment, not a continuous one")
 				}
 			}
 			return false
@@ -148,7 +148,7 @@ func hasDefaultItem(k *ast.Clocking, name string) bool { return false }
 
 // cycleDelays reports "##n" in a procedural statement of a scope that has no
 // default clocking (LRM 14.11).
-func (c *nameChecker) cycleDelays(n *ast.Container, add func(ast.Position, string)) {
+func (c *nameChecker) cycleDelays(n *ast.Container, add func(clause string, at ast.Position, msg string)) {
 	for sc, ok := c.m.ScopeOf(n); ok && sc != nil; sc = sc.Parent {
 		if hasDefaultClocking(sc.Node) {
 			return
@@ -156,7 +156,7 @@ func (c *nameChecker) cycleDelays(n *ast.Container, add func(ast.Position, strin
 	}
 	ast.Inspect(n, func(x ast.Node) bool {
 		if t, ok := x.(*ast.TimingControl); ok && t.CycleDelay {
-			add(t.Pos(), "a cycle delay needs a default clocking (LRM 14.11)")
+			add("14.11", t.Pos(), "a cycle delay needs a default clocking")
 		}
 		return true
 	})

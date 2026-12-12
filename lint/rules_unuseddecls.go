@@ -9,26 +9,30 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "unused-def",
-		Doc:      "a module, interface or program that nothing instantiates and that is not a top of the design (LRM 23.3)",
+		Clause:   "23.3",
+		Doc:      "a module, interface or program that nothing instantiates and that is not a top of the design",
 		Severity: diag.Info,
 		Check:    checkUnusedDefs,
 	})
 	Register(Rule{
 		Name:            "unused-typedef",
-		Doc:             "a typedef in a module, interface, program or subroutine that nothing names (LRM 6.18)",
+		Clause:          "6.18",
+		Doc:             "a typedef in a module, interface, program or subroutine that nothing names",
 		Severity:        diag.Info,
 		Check:           checkUnusedTypedefs,
 		GroupExpansions: true,
 	})
 	Register(Rule{
 		Name:     "unused-package-parameter",
-		Doc:      "a parameter or localparam of a package that nothing in the design references (LRM 26.2)",
+		Clause:   "26.2",
+		Doc:      "a parameter or localparam of a package that nothing in the design references",
 		Severity: diag.Info,
 		Check:    checkUnusedPackageParams,
 	})
 	Register(Rule{
 		Name:     "unused-wildcard-import",
-		Doc:      "an \"import pkg::*\" through which no name is found (LRM 26.3)",
+		Clause:   "26.3",
+		Doc:      "an \"import pkg::*\" through which no name is found",
 		Severity: diag.Info,
 		Check:    checkUnusedWildcardImports,
 	})

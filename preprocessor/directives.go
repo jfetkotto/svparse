@@ -29,15 +29,17 @@ func (p *preprocessor) checkDirective(tok Token, args []Token) {
 			return
 		}
 	}
-	bad := func(format string, a ...any) { p.errorf(tok.File, tok.Line, tok.Character, format, a...) }
+	bad := func(clause string, format string, a ...any) {
+		p.errorf(tok.File, tok.Line, tok.Character, clause, format, a...)
+	}
 	switch tok.Text {
 	case "resetall":
 		if p.designDepth > 0 {
-			bad("`resetall is illegal inside a design element (LRM 22.3)")
+			bad("22.3", "`resetall is illegal inside a design element")
 		}
 	case "timescale":
 		if msg := checkTimescale(args); msg != "" {
-			bad("`timescale: %s (LRM 22.7)", msg)
+			bad("22.7", "`timescale: %s", msg)
 		}
 	case "default_nettype":
 		valid := len(args) == 1 && args[0].Text == "none"
@@ -45,23 +47,23 @@ func (p *preprocessor) checkDirective(tok Token, args []Token) {
 			valid = valid || args[0].Text == nettypes[i]
 		}
 		if !valid {
-			bad("`default_nettype takes a net type or none (LRM 22.8)")
+			bad("22.8", "`default_nettype takes a net type or none")
 		}
 	case "unconnected_drive":
 		if len(args) != 1 || (args[0].Text != "pull0" && args[0].Text != "pull1") {
-			bad("`unconnected_drive takes pull0 or pull1 (LRM 22.9)")
+			bad("22.9", "`unconnected_drive takes pull0 or pull1")
 		}
 	case "nounconnected_drive":
 		if len(args) != 0 {
-			bad("`nounconnected_drive takes no argument (LRM 22.9)")
+			bad("22.9", "`nounconnected_drive takes no argument")
 		}
 	case "pragma":
 		if len(args) == 0 || args[0].Kind != token.KindIdent && args[0].Kind != token.KindKeyword {
-			bad("`pragma needs a pragma name (LRM 22.11)")
+			bad("22.11", "`pragma needs a pragma name")
 		}
 	case "default_decay_time":
 		if len(args) != 1 || (args[0].Kind != token.KindIntLiteral && args[0].Kind != token.KindRealLiteral && args[0].Text != "infinite") {
-			bad("`default_decay_time takes an integer, a real or infinite (LRM E.2)")
+			bad("E.2", "`default_decay_time takes an integer, a real or infinite")
 		}
 	case "default_trireg_strength":
 		ok := len(args) == 1 && args[0].Kind == token.KindIntLiteral
@@ -70,11 +72,11 @@ func (p *preprocessor) checkDirective(tok Token, args []Token) {
 			ok = err == nil && n >= 0 && n <= 250
 		}
 		if !ok {
-			bad("`default_trireg_strength takes an integer from 0 to 250 (LRM E.3)")
+			bad("E.3", "`default_trireg_strength takes an integer from 0 to 250")
 		}
 	case "line":
 		if msg := checkLine(args); msg != "" {
-			bad("`line: %s (LRM 22.12)", msg)
+			bad("22.12", "`line: %s", msg)
 		}
 	}
 }

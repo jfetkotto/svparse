@@ -73,7 +73,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	}
 	if depth >= e.opts.MaxDepth {
 		e.events++
-		e.errorf(diag.CodeInstantiationDepth, at, "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, n.Path())
+		e.errorf(diag.CodeInstantiationDepth, "", at, "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, n.Path())
 		return n
 	}
 
@@ -105,7 +105,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 
 	if e.recursive(n) {
 		e.events++
-		e.errorf(diag.CodeRecursiveInstantiation, at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
+		e.errorf(diag.CodeRecursiveInstantiation, "23.3", at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
 		return n
 	}
 	if connect != nil {
@@ -288,7 +288,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			continue
 		}
 		if isLocal(scope, sym) {
-			e.errorf(diag.CodeLocalParameterOverride, ov.at, "parameter %q of %s cannot be overridden", sym.Name, n.Def.Name)
+			e.errorf(diag.CodeLocalParameterOverride, "6.20.4", ov.at, "parameter %q of %s cannot be overridden", sym.Name, n.Def.Name)
 			continue
 		}
 		if ov.expr == nil {
@@ -298,10 +298,10 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 		isType := e.model.IsTypeExpr(ov.scope, ov.expr)
 		switch {
 		case sym.Kind != sema.SymTypeParam && isType:
-			e.errorf(diag.CodeInvalidExpression, ov.at, "parameter %q takes a value, not a type (LRM 6.20.3)", sym.Name)
+			e.errorf(diag.CodeInvalidExpression, "6.20.3", ov.at, "parameter %q takes a value, not a type", sym.Name)
 			continue
 		case sym.Kind == sema.SymTypeParam && !isType && valueShaped(ov.expr):
-			e.errorf(diag.CodeInvalidExpression, ov.at, "type parameter %q takes a type, not an expression (LRM 6.20.3)", sym.Name)
+			e.errorf(diag.CodeInvalidExpression, "6.20.3", ov.at, "type parameter %q takes a type, not an expression", sym.Name)
 			continue
 		}
 		if sym.Kind == sema.SymTypeParam || isType {
@@ -335,7 +335,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 	}
 	for name, ov := range overrides {
 		if _, ok := bySym[name]; !ok {
-			e.errorf(diag.CodeUnknownParameter, ov.at, "module %q has no parameter %q", n.Def.Name, name)
+			e.errorf(diag.CodeUnknownParameter, "23.10", ov.at, "module %q has no parameter %q", n.Def.Name, name)
 		}
 	}
 
@@ -429,7 +429,7 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 			e.addAll(ds)
 			p.Value, p.Valid = c, len(ds) == 0 && !c.Invalid()
 			if len(ds) == 0 && c.Invalid() && !e.defaultFails(n, sym) {
-				e.errorf(diag.CodeNotConstant, sym.Pos(), "parameter %q has no value", sym.Name)
+				e.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 			}
 		}
 		n.Params = append(n.Params, p)
@@ -509,7 +509,7 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 		return
 	}
 	if !ok {
-		e.errorf(diag.CodeUnknownModule, inst.Pos(), "module, interface or program %q is not defined", inst.ModuleType)
+		e.errorf(diag.CodeUnknownModule, "23.3.2", inst.Pos(), "module, interface or program %q is not defined", inst.ModuleType)
 		if e.opts.KeepUnresolved {
 			e.unresolved(n, sc, inst)
 		}
@@ -522,11 +522,11 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 	// Only a primitive instance may lack a name or have a strength or delay
 	// (LRM 23.3.2, 29.8).
 	if inst.Strength != nil || inst.Delay != nil {
-		e.errorf(diag.CodeInvalidInstance, inst.Pos(), "%q is not a primitive: its instances take no strength or delay", inst.ModuleType)
+		e.errorf(diag.CodeInvalidInstance, "23.3.2, 29.8", inst.Pos(), "%q is not a primitive: its instances take no strength or delay", inst.ModuleType)
 	}
 	for i := range inst.Instances {
 		if in := &inst.Instances[i]; in.Name == "" {
-			e.errorf(diag.CodeInvalidInstance, in.Pos(), "an instance of %q needs a name", inst.ModuleType)
+			e.errorf(diag.CodeInvalidInstance, "23.3.2", in.Pos(), "an instance of %q needs a name", inst.ModuleType)
 			return
 		}
 	}
@@ -569,13 +569,13 @@ func (e *elaborator) overridesOf(n *Node, sc *sema.Scope, def *sema.Definition, 
 		name := po.Name
 		if name == "" {
 			if i >= len(names) {
-				e.errorf(diag.CodeTooManyParameters, po.Pos(), "%q has %d overridable parameters, not %d", def.Name, len(names), len(inst.ParamOverrides))
+				e.errorf(diag.CodeTooManyParameters, "23.10.2.1", po.Pos(), "%q has %d overridable parameters, not %d", def.Name, len(names), len(inst.ParamOverrides))
 				break
 			}
 			name = names[i]
 		}
 		if _, dup := ov[name]; dup {
-			e.errorf(diag.CodeDuplicatePortConnection, po.Pos(), "parameter %q of %q is overridden more than once (LRM 23.10)", name, def.Name)
+			e.errorf(diag.CodeDuplicatePortConnection, "23.10", po.Pos(), "parameter %q of %q is overridden more than once", name, def.Name)
 		}
 		ov[name] = override{expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
 	}
@@ -617,7 +617,7 @@ func (e *elaborator) elements(n *Node, sc *sema.Scope, in *ast.Instance) ([]elem
 			for j, k := range idx {
 				next = append(next, element{name: base.name + "[" + strconv.Itoa(k) + "]", pos: append(append([]int{}, base.pos...), j)})
 				if len(next) > e.opts.MaxInstances {
-					e.errorf(diag.CodeInstanceLimit, in.Pos(), "instance array %q is larger than the instance limit", in.Name)
+					e.errorf(diag.CodeInstanceLimit, "", in.Pos(), "instance array %q is larger than the instance limit", in.Name)
 					return nil, nil
 				}
 			}
@@ -630,7 +630,7 @@ func (e *elaborator) elements(n *Node, sc *sema.Scope, in *ast.Instance) ([]elem
 // indexes lists the indices of one array dimension, in declaration order.
 func (e *elaborator) indexes(sc *sema.Scope, env *sema.Env, d *ast.Dim, at ast.Position) ([]int, bool) {
 	if d.LeftExpr == nil {
-		e.errorf(diag.CodeNotConstant, at, "an instance array needs a size")
+		e.errorf(diag.CodeNotConstant, "23.3.2", at, "an instance array needs a size")
 		return nil, false
 	}
 	evalInt := func(x ast.Expr) (int64, bool) {
@@ -638,7 +638,7 @@ func (e *elaborator) indexes(sc *sema.Scope, env *sema.Env, d *ast.Dim, at ast.P
 		e.addAll(ds)
 		v, ok := c.Int64()
 		if !ok && len(ds) == 0 {
-			e.errorf(diag.CodeNotConstant, x.Pos(), "an array bound must be a constant integer")
+			e.errorf(diag.CodeNotConstant, "23.3.2", x.Pos(), "an array bound must be a constant integer")
 		}
 		return v, ok
 	}
@@ -656,7 +656,7 @@ func (e *elaborator) indexes(sc *sema.Scope, env *sema.Env, d *ast.Dim, at ast.P
 		size = abs(l-r) + 1
 	}
 	if size < 0 || size > int64(e.opts.MaxInstances) {
-		e.errorf(diag.CodeInstanceLimit, at, "instance array of %d elements exceeds the limit", size)
+		e.errorf(diag.CodeInstanceLimit, "", at, "instance array of %d elements exceeds the limit", size)
 		return nil, false
 	}
 	out := make([]int, 0, size)
@@ -705,12 +705,12 @@ func (e *elaborator) checkUDPInstance(def *sema.Definition, inst *ast.Instantiat
 		return
 	}
 	if d := max(len(inst.Delay), len(inst.ParamOverrides)); d > 2 {
-		e.errorf(diag.CodeInvalidInstance, inst.Pos(), "a primitive instance takes at most two delays, not %d (LRM 29.8)", d)
+		e.errorf(diag.CodeInvalidInstance, "29.8", inst.Pos(), "a primitive instance takes at most two delays, not %d", d)
 	}
 	for i := range inst.Instances {
 		in := &inst.Instances[i]
 		if len(in.Connections) != len(u.Ports) {
-			e.errorf(diag.CodeTooManyPorts, in.Pos(), "primitive %q has %d terminals, not %d (LRM 29.8)", def.Name, len(u.Ports), len(in.Connections))
+			e.errorf(diag.CodeTooManyPorts, "29.8", in.Pos(), "primitive %q has %d terminals, not %d", def.Name, len(u.Ports), len(in.Connections))
 		}
 	}
 }

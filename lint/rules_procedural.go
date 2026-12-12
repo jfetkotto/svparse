@@ -13,30 +13,35 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "blocking-in-sequential",
+		Clause:   "9.2.2.4, 10.4",
 		Doc:      "a blocking assignment to a signal in a clocked always block: use <= so all flip-flops update together",
 		Severity: diag.Warning,
 		Check:    checkBlockingInSequential,
 	})
 	Register(Rule{
 		Name:     "nonblocking-in-combinational",
+		Clause:   "9.2.2.2, 10.4",
 		Doc:      "a nonblocking assignment in always_comb or always @*: use = so the block settles in order",
 		Severity: diag.Warning,
 		Check:    checkNonblockingInCombinational,
 	})
 	Register(Rule{
 		Name:     "case-no-default",
+		Clause:   "12.5",
 		Doc:      "a case statement with no default item and no unique or priority qualifier leaves some values unhandled",
 		Severity: diag.Warning,
 		Check:    checkCaseDefault,
 	})
 	Register(Rule{
 		Name:     "latch-inferred",
+		Clause:   "9.2.2.2, 9.2.2.3",
 		Doc:      "a signal is not assigned on every path of a combinational block, so synthesis infers a latch",
 		Severity: diag.Warning,
 		Check:    checkLatches,
 	})
 	Register(Rule{
 		Name:     "incomplete-sensitivity",
+		Clause:   "9.4.2",
 		Doc:      "a signal read by an always @(list) block is missing from its sensitivity list, so simulation and synthesis disagree",
 		Severity: diag.Warning,
 		Check:    checkSensitivity,

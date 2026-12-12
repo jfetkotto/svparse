@@ -7,7 +7,7 @@ import (
 )
 
 // TestElabTasks reports the elaboration system tasks of the scopes that are
-// elaborated (LRM 20.11): $fatal and $error as errors, $warning as a warning,
+// elaborated (LRM 20.10.1): $fatal and $error as errors, $warning as a warning,
 // $info not at all, and nothing from a generate branch no instance takes.
 func TestElabTasks(t *testing.T) {
 	src := `

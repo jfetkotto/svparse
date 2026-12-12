@@ -10,12 +10,14 @@ import (
 func init() {
 	registerOperandRule(Rule{
 		Name:     "arith-op-mismatch",
-		Doc:      "an arithmetic operator on operands of different types, so the narrower one is silently extended (LRM 11.6.1)",
+		Clause:   "11.6.1",
+		Doc:      "an arithmetic operator on operands of different types, so the narrower one is silently extended",
 		Severity: diag.Hint,
 	}, arithOps, opMismatch("arithmetic"))
 	registerOperandRule(Rule{
 		Name:     "bitwise-op-mismatch",
-		Doc:      "a bitwise operator on operands of different types, so the narrower one is silently extended (LRM 11.6.1)",
+		Clause:   "11.6.1",
+		Doc:      "a bitwise operator on operands of different types, so the narrower one is silently extended",
 		Severity: diag.Hint,
 	}, bitwiseOps, opMismatch("bitwise"))
 }

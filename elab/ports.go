@@ -147,12 +147,12 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 		}
 	}
 	if positional > 0 && named > 0 {
-		e.errorf(diag.CodeMixedPortConnections, in.Pos(), "instance %q mixes positional and named port connections", in.Name)
+		e.errorf(diag.CodeMixedPortConnections, "23.3.2", in.Pos(), "instance %q mixes positional and named port connections", in.Name)
 	}
 
 	for i := range in.Connections {
 		if c := &in.Connections[i]; c.Edge != "" {
-			e.errorf(diag.CodeInvalidInstance, c.Pos(), "%q is not a checker: an event cannot be connected to it", inst.Def.Name)
+			e.errorf(diag.CodeInvalidInstance, "17.3", c.Pos(), "%q is not a checker: an event cannot be connected to it", inst.Def.Name)
 		}
 	}
 
@@ -166,7 +166,7 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 			wildcard = true
 		case c.Name == "":
 			if pos >= len(ports) {
-				e.errorf(diag.CodeTooManyPorts, c.Pos(), "%q has %d ports, not %d", inst.Def.Name, len(ports), positional)
+				e.errorf(diag.CodeTooManyPorts, "23.3.2.1", c.Pos(), "%q has %d ports, not %d", inst.Def.Name, len(ports), positional)
 				pos++
 				continue
 			}
@@ -179,11 +179,11 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 		default:
 			idx, ok := byName[c.Name]
 			if !ok {
-				e.errorf(diag.CodeUnknownPort, c.Pos(), "module %q has no port %q", inst.Def.Name, c.Name)
+				e.errorf(diag.CodeUnknownPort, "23.3.2.2", c.Pos(), "module %q has no port %q", inst.Def.Name, c.Name)
 				continue
 			}
 			if connected[idx] {
-				e.errorf(diag.CodeDuplicatePortConnection, c.Pos(), "port %q of %q is connected more than once", c.Name, inst.Def.Name)
+				e.errorf(diag.CodeDuplicatePortConnection, "23.3.2.2", c.Pos(), "port %q of %q is connected more than once", c.Name, inst.Def.Name)
 				continue
 			}
 			connected[idx] = true
@@ -210,7 +210,7 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 				id.SetPos(in.Pos())
 				bindings[i].Kind, bindings[i].Expr = ConnWildcard, id
 			} else if bindings[i].Port != nil && !portHasDefault(bindings[i].Port) {
-				e.errorf(diag.CodeInvalidInstance, in.Pos(), "port %q of %q has no signal of its name for \".*\" to connect (LRM 23.3.2.4)", name, inst.Def.Name)
+				e.errorf(diag.CodeInvalidInstance, "23.3.2.4", in.Pos(), "port %q of %q has no signal of its name for \".*\" to connect", name, inst.Def.Name)
 			}
 		}
 	}
@@ -236,7 +236,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	b.ExprType = sema.Invalid
 	if b.Expr == nil {
 		if _, ok := sema.Resolve(pt).(*sema.VirtualInterface); ok || interfaceArrayType(pt) != nil {
-			e.errorf(diag.CodeInvalidInstance, in.Pos(), "interface port %q of %q is not connected (LRM 25.3)", b.Name, inst.Def.Name)
+			e.errorf(diag.CodeInvalidInstance, "25.3", in.Pos(), "interface port %q of %q is not connected", b.Name, inst.Def.Name)
 		}
 		return
 	}
@@ -251,13 +251,13 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 
 	// "sub u (.a)" connects the signal a, which must exist (LRM 23.3.2.3).
 	if id, ok := b.Expr.(*ast.Ident); ok && b.Kind == ConnImplicit && sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
-		e.errorf(diag.CodeUndeclared, id.Pos(), "the implicit connection .%s has no signal %q in scope (LRM 23.3.2.3)", id.Name, id.Name)
+		e.errorf(diag.CodeUndeclared, "23.3.2.3", id.Pos(), "the implicit connection .%s has no signal %q in scope", id.Name, id.Name)
 		return
 	}
 	// A bare name that is declared nowhere is an implicit net (LRM 6.10).
 	if id, ok := b.Expr.(*ast.Ident); ok && sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
 		if e.noImplicitNets(parent) {
-			e.errorf(diag.CodeUndeclared, id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
+			e.errorf(diag.CodeUndeclared, "6.10, 22.8", id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
 			return
 		}
 		w, _ := sema.Bits(pt)
@@ -300,34 +300,34 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	switch b.Direction {
 	case ast.DirOutput:
 		if !isLvalue(b.Expr) {
-			e.errorf(diag.CodeInvalidOutputConnection, b.Expr.Pos(), "output port %q of %q is connected to an expression that cannot be driven", b.Name, inst.Def.Name)
+			e.errorf(diag.CodeInvalidOutputConnection, "23.3.3", b.Expr.Pos(), "output port %q of %q is connected to an expression that cannot be driven", b.Name, inst.Def.Name)
 			return
 		}
 		if sema.Assignment(b.ExprType, pt) == sema.Incompatible {
-			e.errorf(diag.CodeIncompatibleTypes, b.Expr.Pos(), "output port %q (%s) cannot drive %s", b.Name, pt, b.ExprType)
+			e.errorf(diag.CodeIncompatibleTypes, "23.3.3", b.Expr.Pos(), "output port %q (%s) cannot drive %s", b.Name, pt, b.ExprType)
 			return
 		}
 	case ast.DirInout, ast.DirRef:
 		if !isLvalue(b.Expr) {
-			e.errorf(diag.CodeInvalidInoutConnection, b.Expr.Pos(), "%s port %q of %q needs a net or variable", b.Direction, b.Name, inst.Def.Name)
+			e.errorf(diag.CodeInvalidInoutConnection, "23.3.3", b.Expr.Pos(), "%s port %q of %q needs a net or variable", b.Direction, b.Name, inst.Def.Name)
 			return
 		}
 		if id, ok := unparen(b.Expr).(*ast.Ident); ok {
 			if v, ok := declOf(sc.Lookup(id.Name).Symbol).(*ast.Variable); ok {
 				isNet := v.NetType != "" || netKeywords[v.Type.Name]
 				if b.Direction == ast.DirInout && !isNet && v.Type.Name != "" {
-					e.errorf(diag.CodeInvalidInoutConnection, b.Expr.Pos(), "inout port %q of %q connects to a net, but %q is a variable (LRM 23.3.3)", b.Name, inst.Def.Name, id.Name)
+					e.errorf(diag.CodeInvalidInoutConnection, "23.3.3", b.Expr.Pos(), "inout port %q of %q connects to a net, but %q is a variable", b.Name, inst.Def.Name, id.Name)
 					return
 				}
 				if b.Direction == ast.DirRef && isNet {
-					e.errorf(diag.CodeInvalidInoutConnection, b.Expr.Pos(), "ref port %q of %q connects to a variable, but %q is a net (LRM 23.3.3.3)", b.Name, inst.Def.Name, id.Name)
+					e.errorf(diag.CodeInvalidInoutConnection, "23.3.3.3", b.Expr.Pos(), "ref port %q of %q connects to a variable, but %q is a net", b.Name, inst.Def.Name, id.Name)
 					return
 				}
 			}
 		}
 	default:
 		if sema.Assignment(pt, b.ExprType) == sema.Incompatible {
-			e.errorf(diag.CodeIncompatibleTypes, b.Expr.Pos(), "%s cannot be connected to input port %q (%s)", b.ExprType, b.Name, pt)
+			e.errorf(diag.CodeIncompatibleTypes, "23.3.3", b.Expr.Pos(), "%s cannot be connected to input port %q (%s)", b.ExprType, b.Name, pt)
 			return
 		}
 	}
@@ -339,7 +339,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 	if copies > 1 && !sliced && ok1 && ok2 && ew != pw && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) {
-		e.errorf(diag.CodePortWidthMismatch, b.Expr.Pos(), "port %q is %d bits, so %d instances take %d bits or one connection of %d bits, not %d (LRM 23.3.3.5)", b.Name, pw, copies, pw*copies, pw, ew)
+		e.errorf(diag.CodePortWidthMismatch, "23.3.3.5", b.Expr.Pos(), "port %q is %d bits, so %d instances take %d bits or one connection of %d bits, not %d", b.Name, pw, copies, pw*copies, pw, ew)
 		return
 	}
 	// '0, '1, 'x and 'z fill whatever they are connected to (LRM 5.7.1), so
@@ -348,12 +348,12 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 	if ok1 && ok2 && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) && pw != ew && (b.Kind == ConnImplicit || b.Kind == ConnWildcard) {
-		e.errorf(diag.CodeIncompatibleTypes, b.Expr.Pos(), "port %q is %d bits, but the implicitly connected signal is %d bits (LRM 23.3.2.3)", b.Name, pw, ew)
+		e.errorf(diag.CodeIncompatibleTypes, "23.3.2.3", b.Expr.Pos(), "port %q is %d bits, but the implicitly connected signal is %d bits", b.Name, pw, ew)
 		return
 	}
 	if ok1 && ok2 && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) && pw != ew {
 		e.emit(diag.Diagnostic{
-			Code: diag.CodePortWidthMismatch, Severity: diag.Warning, Range: b.Expr.Pos(),
+			Code: diag.CodePortWidthMismatch, Clause: "23.3.3", Severity: diag.Warning, Range: b.Expr.Pos(),
 			Message: fmt.Sprintf("port %q is %d bits but is connected to %d bits", b.Name, pw, ew),
 		})
 	}
@@ -404,7 +404,7 @@ func (e *elaborator) implicitNets(n *Node, scope *sema.Scope, decls []ast.Decl) 
 					continue
 				}
 				if e.noImplicitNets(n) {
-					e.errorf(diag.CodeUndeclared, id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
+					e.errorf(diag.CodeUndeclared, "6.10, 22.8", id.Pos(), "%q is not declared (`default_nettype none)", id.Name)
 					continue
 				}
 				n.ImplicitNets = append(n.ImplicitNets, ImplicitNet{Name: id.Name, At: id.Pos(), Width: 1})

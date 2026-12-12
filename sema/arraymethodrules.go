@@ -47,34 +47,34 @@ func (b *binder) checkArrayMethod(e *ast.Call, name string, recv Type, args []Bo
 	if want, ok := table[name]; ok {
 		switch got := len(e.Args); {
 		case got > want[1]:
-			b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
+			b.errorf(diag.CodeArgumentCount, methodClause(recv, name), e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
 			return
 		case got < want[0]:
-			b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+			b.errorf(diag.CodeArgumentCount, methodClause(recv, name), e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
 			return
 		}
 	}
 	if needsWith[name] && e.With == nil {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%s needs a with clause (LRM 7.12.1)", name)
+		b.errorf(diag.CodeInvalidExpression, "7.12.1", e.Pos(), "%s needs a with clause", name)
 	}
 	if noWith[name] && e.With != nil {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%s takes no with clause (LRM 7.12.2)", name)
+		b.errorf(diag.CodeInvalidExpression, "7.12.2", e.Pos(), "%s takes no with clause", name)
 	}
 	switch name {
 	case "push_back", "push_front", "insert":
 		if _, isQueue := Resolve(recv).(*Queue); isQueue && len(args) > 0 && !unknownType(elem) {
 			a := args[len(args)-1]
 			if !unknownType(a.Type()) && Assignment(elem, a.Type()) == Incompatible {
-				b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot put a %s in a queue of %s", a.Type(), elem)
+				b.errorf(diag.CodeIncompatibleTypes, "7.10", e.Pos(), "cannot put a %s in a queue of %s", a.Type(), elem)
 			}
 		}
 	case "sum", "product", "and", "or", "xor":
 		if r := Resolve(elem); r == String || (name != "sum" && name != "product" && IsReal(r)) {
-			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "%s cannot reduce elements of type %s (LRM 7.12.3)", name, elem)
+			b.errorf(diag.CodeIncompatibleTypes, "7.12.3", e.Pos(), "%s cannot reduce elements of type %s", name, elem)
 		}
 	case "first", "last", "next", "prev":
 		if _, assoc := Resolve(recv).(*AssocArray); assoc && len(e.Args) == 1 && !isLvalueExpr(e.Args[0]) {
-			b.errorf(diag.CodeInvalidExpression, e.Args[0].Pos(), "the argument of %s receives the index and must be a variable (LRM 7.9)", name)
+			b.errorf(diag.CodeInvalidExpression, "7.9", e.Args[0].Pos(), "the argument of %s receives the index and must be a variable", name)
 		}
 	}
 }
@@ -112,8 +112,8 @@ func (b *binder) systemArity(e ast.Expr, name string, got int) {
 	}
 	switch {
 	case got > want[1]:
-		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
+		b.errorf(diag.CodeArgumentCount, systemClause(name), e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
 	case got < want[0]:
-		b.errorf(diag.CodeArgumentCount, e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+		b.errorf(diag.CodeArgumentCount, systemClause(name), e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
 	}
 }

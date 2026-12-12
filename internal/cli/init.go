@@ -78,7 +78,7 @@ func defaultConfig() string {
 rules:
 `)
 	for _, r := range lint.Rules() {
-		fmt.Fprintf(&sb, "  # %s\n  %s: %s\n", r.Doc, r.Name, r.Severity)
+		fmt.Fprintf(&sb, "  # %s (LRM %s)\n  %s: %s\n", r.Doc, r.Clause, r.Name, r.Severity)
 	}
 	sb.WriteString(`
 # Findings in files matching these globs are dropped. "*" matches within a path

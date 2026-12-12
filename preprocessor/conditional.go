@@ -36,7 +36,7 @@ func (p *preprocessor) active() bool {
 func (p *preprocessor) handleIfdef(directiveTok Token, src *tokenSource, negate bool) {
 	defined, ok := p.condition(src, false)
 	if !ok {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`ifdef/`ifndef not followed by a macro name or a condition")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`ifdef/`ifndef not followed by a macro name or a condition")
 		// Still push a frame -- an `endif later in the file must balance
 		// against SOMETHING, even for malformed input.
 		p.cond = append(p.cond, condFrame{
@@ -68,22 +68,22 @@ func (p *preprocessor) handleIfdef(directiveTok Token, src *tokenSource, negate 
 // conditional is still being typed.
 func (p *preprocessor) reportUnterminatedConditionals() {
 	for _, frame := range p.cond {
-		p.errorf(frame.file, frame.line, frame.character, "unterminated `ifdef/`ifndef, expected `endif")
+		p.errorf(frame.file, frame.line, frame.character, "22.6", "unterminated `ifdef/`ifndef, expected `endif")
 	}
 }
 
 func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 	if len(p.cond) == 0 {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif with no matching `ifdef/`ifndef")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`elsif with no matching `ifdef/`ifndef")
 		return
 	}
 	top := &p.cond[len(p.cond)-1]
 	if top.sawElse {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif after `else (LRM 22.6)")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`elsif after `else")
 	}
 	defined, ok := p.condition(src, top.anyBranchTaken)
 	if !ok {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif not followed by a macro name or a condition")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`elsif not followed by a macro name or a condition")
 		// A malformed `elsif's condition is treated as false (not taken),
 		// same as a well-formed one naming an undefined macro -- it must
 		// NOT leave the frame's active/anyBranchTaken untouched, or the
@@ -107,12 +107,12 @@ func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 
 func (p *preprocessor) handleElse(directiveTok Token) {
 	if len(p.cond) == 0 {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`else with no matching `ifdef/`ifndef")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`else with no matching `ifdef/`ifndef")
 		return
 	}
 	top := &p.cond[len(p.cond)-1]
 	if top.sawElse {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`else after `else (LRM 22.6)")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`else after `else")
 	}
 	top.sawElse = true
 	if top.anyBranchTaken {
@@ -125,7 +125,7 @@ func (p *preprocessor) handleElse(directiveTok Token) {
 
 func (p *preprocessor) handleEndif(directiveTok Token) {
 	if len(p.cond) == 0 {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`endif with no matching `ifdef/`ifndef")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`endif with no matching `ifdef/`ifndef")
 		return
 	}
 	p.cond = p.cond[:len(p.cond)-1]

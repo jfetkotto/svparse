@@ -92,17 +92,17 @@ func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource)
 	arg := p.collectLogicalLine(src, directiveTok.Line)
 	var set func(string) bool
 	if p.designDepth > 0 {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`begin_keywords is illegal inside a design element (LRM 22.14)")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`begin_keywords is illegal inside a design element")
 	}
 	if len(arg) == 1 && arg[0].Kind == token.KindStringLiteral {
 		if v, ok := unquote(arg[0].Text); ok {
 			set = reservedWords(v)
 			if !knownKeywordVersions[v] {
-				p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`begin_keywords names no keyword set: %q (LRM 22.14)", v)
+				p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`begin_keywords names no keyword set: %q", v)
 			}
 		}
 	} else {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`begin_keywords takes a version string (LRM 22.14)")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`begin_keywords takes a version string")
 	}
 	p.keywords = append(p.keywords, set)
 }
@@ -111,7 +111,7 @@ func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource)
 // It takes no argument, so anything after it on the line is ordinary source.
 func (p *preprocessor) handleEndKeywords(directiveTok Token) {
 	if len(p.keywords) == 0 {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`end_keywords with no matching `begin_keywords (LRM 22.14)")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`end_keywords with no matching `begin_keywords")
 		return
 	}
 	p.keywords = p.keywords[:len(p.keywords)-1]

@@ -215,7 +215,7 @@ func TestInterfaceArraysAcrossInstanceArrayErrors(t *testing.T) {
 			continue
 		}
 		for _, x := range ds {
-			if x.Code != diag.CodeInterfacePortMismatch || !strings.Contains(x.Message, c.msg) {
+			if x.Code != diag.CodeInterfacePortMismatch || !strings.Contains(x.Text(), c.msg) {
 				t.Errorf("%s: %v, want every diagnostic to say %q", c.name, x, c.msg)
 			}
 		}
@@ -333,7 +333,7 @@ func TestTopInterfacePorts(t *testing.T) {
 			t.Errorf("%s: got [%s], want [%s]\n%v", c.name, got, c.want, ds)
 			continue
 		}
-		if c.msg != "" && (!strings.Contains(ds[0].Message, c.msg) || ds[0].Range.Line != 3) {
+		if c.msg != "" && (!strings.Contains(ds[0].Text(), c.msg) || ds[0].Range.Line != 3) {
 			t.Errorf("%s: %v, want it on line 4 and to contain %q", c.name, ds[0], c.msg)
 		}
 	}

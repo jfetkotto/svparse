@@ -8,7 +8,8 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "implicit-net",
-		Doc:      "a net is declared by use: a misspelt name in a port connection or assign silently becomes a wire (LRM 6.10)",
+		Clause:   "6.10",
+		Doc:      "a net is declared by use: a misspelt name in a port connection or assign silently becomes a wire",
 		Severity: diag.Warning,
 		Check:    checkImplicitNets,
 	})

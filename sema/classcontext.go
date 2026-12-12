@@ -42,15 +42,15 @@ func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 	case sym == nil || sym.Kind == SymTypeParam:
 		return
 	case sym.Child == cs:
-		c.errorf(diag.CodeClassRule, cl.Pos(), "class %q extends itself (LRM 8.13)", cl.Name)
+		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends itself", cl.Name)
 		return
 	case c.m.classOf(sym, 0) == nil:
-		c.errorf(diag.CodeClassRule, cl.Pos(), "class %q extends %q, which is not a class (LRM 8.13)", cl.Name, t.Name)
+		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends %q, which is not a class", cl.Name, t.Name)
 		return
 	}
 	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 256; sc, i = c.m.superScope(sc), i+1 {
 		if sc == cs {
-			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q is its own base class through its chain of bases (LRM 8.13)", cl.Name)
+			c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q is its own base class through its chain of bases", cl.Name)
 			return
 		}
 	}
@@ -112,7 +112,7 @@ func (c *checker) chaining(cs *Scope, cl *ast.Class) {
 	if dnew != nil {
 		at = dnew.Pos()
 	}
-	c.errorf(diag.CodeArgumentCount, at, "the constructor of base class %q needs arguments that class %q does not pass (LRM 8.17)", base.Name, cl.Name)
+	c.errorf(diag.CodeArgumentCount, "8.17", at, "the constructor of base class %q needs arguments that class %q does not pass", base.Name, cl.Name)
 }
 
 // noSuper reports each "super" in the methods of a class that has no base.
@@ -133,7 +133,7 @@ func (c *checker) noSuper(cl *ast.Class) {
 					return false
 				}
 				if _, ok := x.(*ast.Super); ok {
-					c.errorf(diag.CodeClassRule, x.Pos(), "\"super\" is used in class %q, which has no base class (LRM 8.15)", cl.Name)
+					c.errorf(diag.CodeClassRule, "8.15", x.Pos(), "\"super\" is used in class %q, which has no base class", cl.Name)
 				}
 				return true
 			})
@@ -150,9 +150,9 @@ func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
 			ast.Inspect(st, func(x ast.Node) bool {
 				if _, ok := x.(*ast.This); ok {
 					if cls == nil {
-						c.errorf(diag.CodeClassRule, x.Pos(), "\"this\" is only available inside a class method (LRM 8.11)")
+						c.errorf(diag.CodeClassRule, "8.11", x.Pos(), "\"this\" is only available inside a class method")
 					} else {
-						c.errorf(diag.CodeClassRule, x.Pos(), "\"this\" is not available in a static method (LRM 8.10)")
+						c.errorf(diag.CodeClassRule, "8.10", x.Pos(), "\"this\" is not available in a static method")
 					}
 				}
 				return true
@@ -195,7 +195,7 @@ func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
 					return true
 				}
 				if d, ok := sym.Decl.(*ast.Variable); ok && !d.IsStatic && d.InitialExpr == nil {
-					c.errorf(diag.CodeClassRule, v.Pos(), "static method uses the instance property %q (LRM 8.10)", v.Name)
+					c.errorf(diag.CodeClassRule, "8.10", v.Pos(), "static method uses the instance property %q", v.Name)
 				}
 			}
 			return true
@@ -212,7 +212,7 @@ func (c *checker) interfaceTargets(cs *Scope, cl *ast.Class) {
 	}
 	for _, ref := range cl.ImplementsTypes {
 		if _, bc := c.classRef(cs.Parent, ref); bc != nil && !bc.IsInterfaceClass {
-			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q implements %q, which is not an interface class (LRM 8.26)", cl.Name, ref.Name)
+			c.errorf(diag.CodeClassRule, "8.26", cl.Pos(), "class %q implements %q, which is not an interface class", cl.Name, ref.Name)
 		}
 	}
 	if !cl.IsInterfaceClass {
@@ -220,7 +220,7 @@ func (c *checker) interfaceTargets(cs *Scope, cl *ast.Class) {
 	}
 	for _, ref := range cl.ExtendsTypes {
 		if _, bc := c.classRef(cs.Parent, ref); bc != nil && !bc.IsInterfaceClass {
-			c.errorf(diag.CodeClassRule, cl.Pos(), "interface class %q extends %q, which is not an interface class (LRM 8.26.2)", cl.Name, ref.Name)
+			c.errorf(diag.CodeClassRule, "8.26.2", cl.Pos(), "interface class %q extends %q, which is not an interface class", cl.Name, ref.Name)
 		}
 	}
 }
@@ -280,7 +280,7 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 	if inCtor && prop.InitialExpr == nil {
 		return
 	}
-	c.errorf(diag.CodeAssignToConstant, a.Pos(), "%q is a const property and cannot be assigned here (LRM 8.19)", name)
+	c.errorf(diag.CodeAssignToConstant, "8.19", a.Pos(), "%q is a const property and cannot be assigned here", name)
 }
 
 // outOfBlockRules checks a method defined outside its class, "function int
@@ -318,24 +318,24 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 			continue
 		}
 		if isFunc && builtinReturn(ret) && builtinReturn(pRet) && typeText(ret) != typeText(pRet) {
-			c.errorf(diag.CodeClassRule, at, "%s::%s returns %s, not %s as its extern declaration does (LRM 8.24)", class, name, typeText(ret), typeText(pRet))
+			c.errorf(diag.CodeClassRule, "8.24", at, "%s::%s returns %s, not %s as its extern declaration does", class, name, typeText(ret), typeText(pRet))
 			return
 		}
 		pArgs, args = inheritedArgs(pArgs), inheritedArgs(args)
 		if len(pArgs) != len(args) {
-			c.errorf(diag.CodeClassRule, at, "%s::%s has %d arguments, not the %d of its extern declaration (LRM 8.24)", class, name, len(args), len(pArgs))
+			c.errorf(diag.CodeClassRule, "8.24", at, "%s::%s has %d arguments, not the %d of its extern declaration", class, name, len(args), len(pArgs))
 			return
 		}
 		for i := range args {
 			switch {
 			case args[i].Name != pArgs[i].Name:
-				c.errorf(diag.CodeClassRule, at, "argument %q of %s::%s is %q in its extern declaration (LRM 8.24)", args[i].Name, class, name, pArgs[i].Name)
+				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %q in its extern declaration", args[i].Name, class, name, pArgs[i].Name)
 				return
 			case dir(args[i].Direction) != dir(pArgs[i].Direction):
-				c.errorf(diag.CodeClassRule, at, "argument %q of %s::%s has a different direction from its extern declaration (LRM 8.24)", args[i].Name, class, name)
+				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s has a different direction from its extern declaration", args[i].Name, class, name)
 				return
 			case builtinReturn(args[i].Type) && builtinReturn(pArgs[i].Type) && typeText(args[i].Type) != typeText(pArgs[i].Type):
-				c.errorf(diag.CodeClassRule, at, "argument %q of %s::%s is %s, not %s as in its extern declaration (LRM 8.24)", args[i].Name, class, name, typeText(args[i].Type), typeText(pArgs[i].Type))
+				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %s, not %s as in its extern declaration", args[i].Name, class, name, typeText(args[i].Type), typeText(pArgs[i].Type))
 				return
 			}
 		}
@@ -359,7 +359,7 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 		}
 	}
 	if len(t.ParamOverrides) > len(params) {
-		b.errorf(diag.CodeClassRule, t.Pos(), "class %q has %d parameters, not %d (LRM 8.25)", cl.Name, len(params), len(t.ParamOverrides))
+		b.errorf(diag.CodeClassRule, "8.25", t.Pos(), "class %q has %d parameters, not %d", cl.Name, len(params), len(t.ParamOverrides))
 		return
 	}
 	given := map[string]bool{}
@@ -381,7 +381,7 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 				}
 			}
 		}
-		b.errorf(diag.CodeClassRule, t.Pos(), "parameter %q of class %q has no default and is not given a value (LRM 8.25)", p.Name, cl.Name)
+		b.errorf(diag.CodeClassRule, "8.25", t.Pos(), "parameter %q of class %q has no default and is not given a value", p.Name, cl.Name)
 		return
 	}
 }

@@ -33,7 +33,7 @@ func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
 	p := &parser{toks: toks}
 	e := p.parseExpr()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
-		p.errorf(tok, "unexpected %s after expression", describeTok(tok))
+		p.errorf(tok, "11.2", "unexpected %s after expression", describeTok(tok))
 	}
 	return e, p.errs
 }
@@ -184,13 +184,13 @@ func describeTok(tok preprocessor.Token) string {
 
 // expectKind consumes a token of the given kind or records an error and
 // leaves the cursor alone.
-func (p *parser) expectKind(kind token.Kind, what string) bool {
+func (p *parser) expectKind(clause string, kind token.Kind, what string) bool {
 	tok := p.peek()
 	if tok.Kind == kind {
 		p.advance()
 		return true
 	}
-	p.errorf(tok, "expected %s, found %s", what, describeTok(tok))
+	p.errorf(tok, clause, "expected %s, found %s", what, describeTok(tok))
 	return false
 }
 
@@ -263,7 +263,7 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			p.advance()
 			then := p.parseExprBP(bpLowest)
 			var els ast.Expr
-			if p.expectKind(token.KindColon, "':' in conditional expression") {
+			if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
 				els = p.parseExprBP(bpCond) // right-associative
 			} else {
 				els = p.emptyBad()
@@ -320,7 +320,7 @@ func (p *parser) tryMatchesCond(x ast.Expr, start int) (ast.Expr, bool) {
 // parseInsideSet parses the "{ open_range_list }" of an inside expression
 // (LRM 11.4.13): value expressions and "[lo:hi]" ranges.
 func (p *parser) parseInsideSet() []ast.Expr {
-	if !p.expectKind(token.KindLBrace, "'{' after inside") {
+	if !p.expectKind("11.4.13", token.KindLBrace, "'{' after inside") {
 		return nil
 	}
 	var items []ast.Expr
@@ -333,7 +333,7 @@ func (p *parser) parseInsideSet() []ast.Expr {
 			p.advance()
 		}
 	}
-	p.expectKind(token.KindRBrace, "'}' to close the inside set")
+	p.expectKind("11.4.13", token.KindRBrace, "'}' to close the inside set")
 	return items
 }
 
@@ -351,12 +351,12 @@ func (p *parser) parseRangeOrValue() ast.Expr {
 	if k := p.peek().Kind; k == token.KindPlusSlashMinus || k == token.KindPlusPercentMinus {
 		tolerance = p.advance().Text
 		hi = p.parseExpr()
-	} else if p.expectKind(token.KindColon, "':' in a value range") {
+	} else if p.expectKind("11.4.13", token.KindColon, "':' in a value range") {
 		hi = p.parseExpr()
 	} else {
 		hi = p.emptyBad()
 	}
-	p.expectKind(token.KindRBrack, "']' to close the value range")
+	p.expectKind("11.4.13", token.KindRBrack, "']' to close the value range")
 	return finish(p, start, &ast.ValueRange{Lo: lo, Hi: hi, Tolerance: tolerance})
 }
 
@@ -383,7 +383,7 @@ func (p *parser) parseUnary() ast.Expr {
 		// same, so the tree is what was meant.
 		p.skipAttributeInstances()
 		if next := p.peek(); isUnaryOp(next.Kind) || next.Kind == token.KindInc || next.Kind == token.KindDec {
-			p.softErrorf(next, "%q after %q needs parentheses", next.Text, tok.Text)
+			p.softErrorf(next, "11.3.2", "%q after %q needs parentheses", next.Text, tok.Text)
 		}
 	}
 	x := p.parseUnary()
@@ -533,7 +533,7 @@ func (p *parser) parseTypeOperand() ast.Expr {
 		// declaration the token after "signed" might still be the declared
 		// name. Here there is no declarator, and only built-in integer
 		// types take a sign (LRM 6.11).
-		p.errorf(first, "signed/unsigned cannot qualify the user-defined type %q", t.Name)
+		p.errorf(first, "6.23", "signed/unsigned cannot qualify the user-defined type %q", t.Name)
 	}
 	t.PackedDims = p.parseTypeDims()
 	return finish(p, start, &ast.TypeExpr{Type: t})
@@ -564,7 +564,7 @@ func (p *parser) parseTypeDims() []ast.Dim {
 				d.LeftExpr = markTypeOrExpr(d.LeftExpr) // a lone name: size or index type
 			}
 		}
-		p.expectKind(token.KindRBrack, "']'")
+		p.expectKind("7.4", token.KindRBrack, "']'")
 		dims = append(dims, d)
 	}
 	return dims
@@ -618,14 +618,14 @@ func (p *parser) parseParen() ast.Expr {
 		p.advance()
 		typ := p.parseExpr()
 		var max ast.Expr
-		if p.expectKind(token.KindColon, "':' in a min:typ:max triple") {
+		if p.expectKind("11.11", token.KindColon, "':' in a min:typ:max triple") {
 			max = p.parseExpr()
 		} else {
 			max = p.emptyBad()
 		}
 		inner = finish(p, innerStart, &ast.MinTypMax{Min: inner, Typ: typ, Max: max})
 	}
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("11.11", token.KindRParen, "')'")
 	return finish(p, start, &ast.Paren{X: inner})
 }
 
@@ -647,8 +647,8 @@ func (p *parser) parseBraced() ast.Expr {
 	if p.peek().Kind == token.KindLBrace { // "{ count { elems } }"
 		p.advance()
 		elems := p.parseExprList()
-		p.expectKind(token.KindRBrace, "'}' to close the replicated list")
-		p.expectKind(token.KindRBrace, "'}' to close the replication")
+		p.expectKind("11.4.12.1", token.KindRBrace, "'}' to close the replicated list")
+		p.expectKind("11.4.12.1", token.KindRBrace, "'}' to close the replication")
 		return finish(p, start, &ast.Replicate{Count: first, Elems: elems})
 	}
 
@@ -657,7 +657,7 @@ func (p *parser) parseBraced() ast.Expr {
 		p.advance()
 		elems = append(elems, p.parseExpr())
 	}
-	p.expectKind(token.KindRBrace, "'}' to close the concatenation")
+	p.expectKind("11.4.12", token.KindRBrace, "'}' to close the concatenation")
 	return finish(p, start, &ast.Concat{Elems: elems})
 }
 
@@ -685,7 +685,7 @@ func (p *parser) parseStreaming(start int) ast.Expr {
 	if p.peek().Kind != token.KindLBrace {
 		s.SliceSize = p.parseExprOrType()
 	}
-	if p.expectKind(token.KindLBrace, "'{' to open the streamed list") {
+	if p.expectKind("11.4.14", token.KindLBrace, "'{' to open the streamed list") {
 		for {
 			elemStart := p.pos
 			elem := p.parseExpr()
@@ -698,9 +698,9 @@ func (p *parser) parseStreaming(start int) ast.Expr {
 			}
 			p.advance()
 		}
-		p.expectKind(token.KindRBrace, "'}' to close the streamed list")
+		p.expectKind("11.4.14", token.KindRBrace, "'}' to close the streamed list")
 	}
-	p.expectKind(token.KindRBrace, "'}' to close the streaming concatenation")
+	p.expectKind("11.4.14", token.KindRBrace, "'}' to close the streaming concatenation")
 	return finish(p, start, s)
 }
 
@@ -716,7 +716,7 @@ func (p *parser) parseWithRange(x ast.Expr, start int) ast.Expr {
 		w.Kind = rangeKindOf(tok.Kind)
 		w.Right = p.parseExpr()
 	}
-	p.expectKind(token.KindRBrack, "']'")
+	p.expectKind("11.4.14.4", token.KindRBrack, "']'")
 	return finish(p, start, w)
 }
 
@@ -753,11 +753,11 @@ func (p *parser) parseAssignPattern(typ ast.Expr, start int) ast.Expr {
 		_, firstRepeats := ap.Items[0].(*ast.Replicate)
 		if keyed != first || firstRepeats && repeats {
 			pos := it.Pos()
-			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: "an assignment pattern has keys throughout or nowhere, or one replication"})
+			p.errs = append(p.errs, Error{Clause: "10.9", File: pos.File, Line: pos.Line, Character: pos.Character, Message: "an assignment pattern has keys throughout or nowhere, or one replication"})
 			break
 		}
 	}
-	p.expectKind(token.KindRBrace, "'}' to close the assignment pattern")
+	p.expectKind("10.9", token.KindRBrace, "'}' to close the assignment pattern")
 	return finish(p, start, ap)
 }
 
@@ -774,14 +774,14 @@ func (p *parser) parsePatternItem() ast.Expr {
 		if te, ok := e.(*ast.TypeExpr); ok && (len(te.Type.PackedDims) > 0 || te.Type.Inline != nil) {
 			// A type key is a simple type: a type keyword or name, with
 			// no dimensions or body (LRM A.6.7.1 assignment_pattern_key).
-			p.softErrorf(p.toks[start], "a pattern key is a member name, a simple type or a constant, not %q: name the type with a typedef", ast.ExprString(te))
+			p.softErrorf(p.toks[start], "10.9", "a pattern key is a member name, a simple type or a constant, not %q: name the type with a typedef", ast.ExprString(te))
 		}
 		p.advance()
 		return finish(p, start, &ast.PatternItem{Key: e, Value: p.parseExpr()})
 	case token.KindLBrace: // "count { elems }"
 		p.advance()
 		elems := p.parseExprList()
-		p.expectKind(token.KindRBrace, "'}' to close the replicated list")
+		p.expectKind("10.9", token.KindRBrace, "'}' to close the replicated list")
 		return finish(p, start, &ast.Replicate{Count: e, Elems: elems, Pattern: true})
 	}
 	return e
@@ -795,11 +795,11 @@ func (p *parser) parseNew(scope ast.Expr, start int) ast.Expr {
 	case tok.Kind == token.KindLBrack:
 		p.advance()
 		n := &ast.NewArray{Size: p.parseExpr()}
-		p.expectKind(token.KindRBrack, "']'")
+		p.expectKind("7.5.1", token.KindRBrack, "']'")
 		if p.peek().Kind == token.KindLParen {
 			p.advance()
 			n.Init = p.parseExpr()
-			p.expectKind(token.KindRParen, "')'")
+			p.expectKind("8.7", token.KindRParen, "')'")
 		}
 		return finish(p, start, n)
 	case tok.Kind == token.KindLParen:
@@ -807,7 +807,7 @@ func (p *parser) parseNew(scope ast.Expr, start int) ast.Expr {
 		return finish(p, start, &ast.New{Scope: scope, Args: p.parseCallArgs(false)})
 	case startsExpr(tok):
 		if tok.Text == "new" {
-			p.errorf(tok, "expected the object to copy, found \"new\"")
+			p.errorf(tok, "8.12", "expected the object to copy, found \"new\"")
 		}
 		return finish(p, start, &ast.New{Scope: scope, Copy: p.parseExpr()})
 	}
@@ -824,7 +824,7 @@ func (p *parser) parseTagged() ast.Expr {
 		p.advance()
 		t.Member = tok.Text
 	} else {
-		p.expectKind(token.KindIdent, "a union member name after 'tagged'")
+		p.expectKind("11.9", token.KindIdent, "a union member name after 'tagged'")
 	}
 	if startsPrimary(p.peek()) {
 		// The operand recurses without passing through parseExprBP, so it
@@ -845,9 +845,9 @@ func (p *parser) parseTypeRef() ast.Expr {
 	start := p.pos
 	p.advance() // "type"
 	r := &ast.TypeRef{}
-	if p.expectKind(token.KindLParen, "'(' after type") {
+	if p.expectKind("6.23", token.KindLParen, "'(' after type") {
 		r.X = p.parseExprOrType()
-		p.expectKind(token.KindRParen, "')'")
+		p.expectKind("6.23", token.KindRParen, "')'")
 	} else {
 		r.X = p.emptyBad()
 	}
@@ -870,7 +870,7 @@ func (p *parser) parseParamValueList() []ast.ParamOverride {
 			p.advance()
 		}
 	}
-	p.expectKind(token.KindRParen, "')' to close the parameter value list")
+	p.expectKind("8.25", token.KindRParen, "')' to close the parameter value list")
 	return out
 }
 
@@ -882,11 +882,11 @@ func (p *parser) parseParamValue() ast.ParamOverride {
 		nameTok := p.advance()
 		o.Name = nameTok.Text
 		o.Position = p.namePosition(nameTok)
-		if p.expectKind(token.KindLParen, "'(' after the parameter name") {
+		if p.expectKind("8.25", token.KindLParen, "'(' after the parameter name") {
 			if p.peek().Kind != token.KindRParen {
 				o.ValueExpr = p.parseExprOrType()
 			}
-			p.expectKind(token.KindRParen, "')'")
+			p.expectKind("8.25", token.KindRParen, "')'")
 		}
 		return o
 	}
@@ -912,7 +912,7 @@ func (p *parser) parsePostfix(lhs ast.Expr, start int) ast.Expr {
 			p.advance()
 			member := p.peek()
 			if member.Kind != token.KindIdent && member.Kind != token.KindKeyword {
-				p.errorf(member, "expected a member name after '.', found %s", describeTok(member))
+				p.errorf(member, "23.7", "expected a member name after '.', found %s", describeTok(member))
 				return finish(p, start, &ast.MemberSelect{X: lhs})
 			}
 			p.advance()
@@ -936,7 +936,7 @@ func (p *parser) parsePostfix(lhs ast.Expr, start int) ast.Expr {
 					lhs = finish(p, start, &ast.ScopedName{Scope: lhs, Name: member.Text})
 				}
 			default:
-				p.errorf(member, "expected a name after '::', found %s", describeTok(member))
+				p.errorf(member, "8.23", "expected a name after '::', found %s", describeTok(member))
 				return finish(p, start, &ast.ScopedName{Scope: lhs})
 			}
 
@@ -962,7 +962,7 @@ func (p *parser) parsePostfix(lhs ast.Expr, start int) ast.Expr {
 			p.advance() // '
 			p.advance() // (
 			x := p.parseExpr()
-			p.expectKind(token.KindRParen, "')' to close the cast")
+			p.expectKind("6.24.1", token.KindRParen, "')' to close the cast")
 			lhs = finish(p, start, &ast.Cast{Type: markTypeOrExpr(lhs), X: x})
 
 		case token.KindTickLBrace:
@@ -1004,10 +1004,10 @@ func (p *parser) parseSelect(lhs ast.Expr, start int) ast.Expr {
 	case token.KindColon, token.KindPlusColon, token.KindMinusColon:
 		p.advance()
 		right := p.parseExpr()
-		p.expectKind(token.KindRBrack, "']'")
+		p.expectKind("11.5.1", token.KindRBrack, "']'")
 		return finish(p, start, &ast.RangeSelect{X: lhs, Kind: rangeKindOf(tok.Kind), Left: left, Right: right})
 	}
-	p.expectKind(token.KindRBrack, "']'")
+	p.expectKind("11.5.1", token.KindRBrack, "']'")
 	return finish(p, start, &ast.Index{X: lhs, Index: left})
 }
 
@@ -1048,10 +1048,10 @@ func (p *parser) parseWithClause(c *ast.Call) {
 				}
 				p.advance()
 				if p.peek().Kind != token.KindIdent {
-					p.errorf(p.peek(), "expected a variable name after ',', found %s", describeTok(p.peek()))
+					p.errorf(p.peek(), "18.7", "expected a variable name after ',', found %s", describeTok(p.peek()))
 				}
 			}
-			p.expectKind(token.KindRParen, "')' to close the variable list")
+			p.expectKind("7.12", token.KindRParen, "')' to close the variable list")
 			c.Constraints = p.parseConstraintBlock()
 			return
 		}
@@ -1079,7 +1079,7 @@ scan:
 		tok := p.peek()
 		switch {
 		case tok.Kind == token.KindEOF, isStmtStop(tok):
-			p.errorf(tok, "unterminated constraint block, expected '}'")
+			p.errorf(tok, "18.7", "unterminated constraint block, expected '}'")
 			b := &ast.ConstraintBlock{Tokens: p.toks[from:p.pos]}
 			b.Items = p.parseConstraintItems(b.Tokens)
 			b.SetPos(p.spanFrom(start))
@@ -1117,7 +1117,7 @@ func (p *parser) parseCallArgs(typeFirst bool) []ast.Expr {
 		}
 		p.advance()
 	}
-	p.expectKind(token.KindRParen, "')' to close the argument list")
+	p.expectKind("13.5", token.KindRParen, "')' to close the argument list")
 	return args
 }
 
@@ -1168,9 +1168,9 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 			if p.peek().Kind != token.KindRParen {
 				na.Value = p.parseExpr()
 			}
-			p.expectKind(token.KindRParen, "')'")
+			p.expectKind("13.5.4", token.KindRParen, "')'")
 		} else {
-			p.errorf(p.peek(), "expected '(' after the name of an argument")
+			p.errorf(p.peek(), "13.5.4", "expected '(' after the name of an argument")
 		}
 		return finish(p, start, na)
 	case maybeType:
@@ -1236,7 +1236,7 @@ func isLvalueShape(e ast.Expr) bool {
 func (p *parser) badPrimary() ast.Expr {
 	start := p.pos
 	tok := p.peek()
-	p.errorf(tok, "expected an expression, found %s", describeTok(tok))
+	p.errorf(tok, "11.2", "expected an expression, found %s", describeTok(tok))
 	if !exprStopper(tok) {
 		p.advance()
 	}
@@ -1270,7 +1270,7 @@ func (p *parser) leaveExpr() { p.exprDepth-- }
 // so the recursion unwinds instead of continuing to descend.
 func (p *parser) tooDeep() ast.Expr {
 	start := p.pos
-	p.errorf(p.peek(), "expression nested more than %d levels deep", maxExprDepth)
+	p.errorf(p.peek(), "", "expression nested more than %d levels deep", maxExprDepth)
 	depth := 0
 scan:
 	for {

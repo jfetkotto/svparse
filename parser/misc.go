@@ -12,8 +12,8 @@ import (
 // tokens without the terminating ';'. Like skipHeaderToSemiStrict, which it
 // uses, it reports a missing ';' and stops before the next declaration rather
 // than eating it.
-func (p *parser) headerTokens() []preprocessor.Token {
-	return p.headerTokensVia(p.skipHeaderToSemiStrict)
+func (p *parser) headerTokens(clause string) []preprocessor.Token {
+	return p.headerTokensVia(func() { p.skipHeaderToSemiStrict(clause) })
 }
 
 // headerTokensVia is headerTokens with the skip chosen by the caller, for
@@ -73,14 +73,14 @@ func splitTop(toks []preprocessor.Token, sep token.Kind) [][]preprocessor.Token 
 func (p *parser) parseTimeUnit() ([]ast.Decl, bool) {
 	start := p.pos
 	n := &ast.TimeUnit{Keyword: p.advance().Text}
-	parts := splitTop(p.headerTokens(), token.KindQuo)
+	parts := splitTop(p.headerTokens("3.14.2.2"), token.KindQuo)
 	// Each is one time literal, and only timeunit takes a divisor.
 	if most := map[string]int{"timeunit": 2, "timeprecision": 1}[n.Keyword]; len(parts) > most {
-		p.errorf(p.toks[start], "%s takes no '/' divisor", n.Keyword)
+		p.errorf(p.toks[start], "3.14.2.2", "%s takes no '/' divisor", n.Keyword)
 	}
 	for _, part := range parts {
 		if len(part) != 1 || part[0].Kind != token.KindTimeLiteral {
-			p.errorf(p.toks[start], "expected one time literal and ';' after %s", n.Keyword)
+			p.errorf(p.toks[start], "3.14.2.2", "expected one time literal and ';' after %s", n.Keyword)
 			break
 		}
 	}
@@ -98,7 +98,7 @@ func (p *parser) parseDefparam() ([]ast.Decl, bool) {
 	start := p.pos
 	p.advance()
 	n := &ast.Defparam{}
-	sub := p.newSubParser(p.headerTokens())
+	sub := p.newSubParser(p.headerTokens("23.10.1"))
 	n.Assigns = sub.parseAssignItems()
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	n.Position = p.spanFrom(start)
@@ -109,16 +109,16 @@ func (p *parser) parseDefparam() ([]ast.Decl, bool) {
 func (p *parser) parseLet() ([]ast.Decl, bool) {
 	p.advance()
 	n := &ast.Let{}
-	sub := p.newSubParser(p.headerTokens())
+	sub := p.newSubParser(p.headerTokens("11.12"))
 	nameTok := sub.peek()
 	if nameTok.Kind != token.KindIdent {
-		p.errorf(nameTok, "expected a name after let, found %s", describeTok(nameTok))
+		p.errorf(nameTok, "11.12", "expected a name after let, found %s", describeTok(nameTok))
 		return nil, true
 	}
 	sub.advance()
 	n.Name = nameTok.Text
 	n.Ports = sub.parsePortList()
-	if sub.expectKind(token.KindAssign, "'=' in a let declaration") {
+	if sub.expectKind("11.12", token.KindAssign, "'=' in a let declaration") {
 		n.Body = parseSpan(sub.toks[sub.pos:], false, &p.suppressed)
 	}
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
@@ -131,7 +131,7 @@ func (p *parser) parseAlias() ([]ast.Decl, bool) {
 	start := p.pos
 	p.advance()
 	n := &ast.Alias{}
-	for _, part := range splitTop(p.headerTokens(), token.KindAssign) {
+	for _, part := range splitTop(p.headerTokens("10.11"), token.KindAssign) {
 		if e := parseSpan(part, false, &p.suppressed); e != nil {
 			n.Nets = append(n.Nets, e)
 		}
@@ -149,11 +149,11 @@ func (p *parser) parseExport() ([]ast.Decl, bool) {
 		return p.parseDPIExport(start)
 	}
 	var out []ast.Decl
-	parts := splitTop(p.headerTokens(), token.KindComma)
+	parts := splitTop(p.headerTokens("26.6"), token.KindComma)
 	if !exportAll(parts) {
 		for _, part := range parts {
 			if !exportItem(part) {
-				p.errorf(p.toks[start], "expected \"package::name\", \"package::*\" or \"*::*\" alone after export")
+				p.errorf(p.toks[start], "26.6", "expected \"package::name\", \"package::*\" or \"*::*\" alone after export")
 				break
 			}
 		}
@@ -175,7 +175,7 @@ func (p *parser) parseDPIExport(start int) ([]ast.Decl, bool) {
 	n := &ast.DPIExport{Spec: strings.Trim(p.advance().Text, `"`)}
 	toks := p.headerTokensVia(p.skipHeaderToSemi)
 	if !dpiExport(toks) {
-		p.errorf(p.toks[start], "expected \"[c_name =] function|task name\" in a DPI export")
+		p.errorf(p.toks[start], "35.7", "expected \"[c_name =] function|task name\" in a DPI export")
 	}
 	if len(toks) >= 2 && toks[1].Kind == token.KindAssign {
 		n.CName = toks[0].Text
@@ -197,7 +197,7 @@ func (p *parser) parseDefaultItem() ([]ast.Decl, bool) {
 	case "disable":
 		p.advance()
 		p.advance()
-		toks := p.headerTokens()
+		toks := p.headerTokens("16.15")
 		if len(toks) > 0 && toks[0].Text == "iff" {
 			toks = toks[1:]
 		}
@@ -227,7 +227,7 @@ func (p *parser) parseBind() ([]ast.Decl, bool) {
 	n := &ast.Bind{}
 	var ok bool
 	if n.Target, ok = p.hierNameText(); !ok {
-		p.skipHeaderToSemiStrict()
+		p.skipHeaderToSemiStrict("23.11")
 		n.Position = p.spanFrom(start)
 		return []ast.Decl{n}, true
 	}
@@ -253,7 +253,7 @@ func (p *parser) parseBind() ([]ast.Decl, bool) {
 			}
 		}
 	} else {
-		p.skipHeaderToSemiStrict()
+		p.skipHeaderToSemiStrict("23.11")
 	}
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
@@ -286,13 +286,13 @@ func (p *parser) hierNameText() (string, bool) {
 	}
 }
 
-// elabTaskNames are the elaboration system tasks LRM 20.11 allows as module
+// elabTaskNames are the elaboration system tasks LRM 20.10.1 allows as module
 // and generate items.
 var elabTaskNames = map[string]bool{"$fatal": true, "$error": true, "$warning": true, "$info": true}
 
 // parseElabTask parses "$fatal [(finish_number [, args])];" or "$error",
 // "$warning", "$info" with optional arguments, written where a module or
-// generate item goes (LRM 20.11).
+// generate item goes (LRM 20.10.1).
 func (p *parser) parseElabTask() *ast.ElabTask {
 	start := p.pos
 	name := p.peek().Text
@@ -301,7 +301,7 @@ func (p *parser) parseElabTask() *ast.ElabTask {
 	if call, ok := parseSpan(p.toks[start:p.pos], false, &p.suppressed).(*ast.Call); ok {
 		n.Args = call.Args
 	}
-	p.expectKind(token.KindSemi, "';'")
+	p.expectKind("20.10.1", token.KindSemi, "';'")
 	n.Position = p.spanFrom(start)
 	return n
 }

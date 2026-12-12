@@ -73,7 +73,7 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 				this = env.cur.this
 			}
 			if this == nil {
-				return b.notConst(n.src, "method %q needs an object", n.Name)
+				return b.notConst("8.6", n.src, "method %q needs an object", n.Name)
 			}
 		} else {
 			if t, ok := n.Recv.(*BThis); ok && t.Super {
@@ -84,7 +84,7 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 				return Const{}, false
 			}
 			if v.Kind != ConstObject {
-				return b.notConst(n.src, "method %q is called through a null handle", n.Name)
+				return b.notConst("8.4", n.src, "method %q is called through a null handle", n.Name)
 			}
 			this = v.obj
 		}
@@ -100,10 +100,10 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	env := b.environment()
 	fn, ok := sym.Decl.(*ast.Function)
 	if !ok || fn.Prototype || sym.Child == nil {
-		return b.notConst(n.src, "function %q has no body to evaluate", n.Name)
+		return b.notConst("13.4.3", n.src, "function %q has no body to evaluate", n.Name)
 	}
 	if env.depth >= maxCallDepth {
-		b.errorf(diag.CodeConstantLimit, n.src.Pos(), "constant function calls nested more than %d deep", maxCallDepth)
+		b.errorf(diag.CodeConstantLimit, "", n.src.Pos(), "constant function calls nested more than %d deep", maxCallDepth)
 		env.limit = true
 		return Const{}, false
 	}
@@ -115,7 +115,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this}
 	b.withScope(sym.Scope, func() { it.retType = b.returnType(sym) })
 	if IsInvalid(it.retType) && fn.ReturnType.Name != "void" && !ctor {
-		return b.notConst(n.src, "the return type of %q is unknown", n.Name)
+		return b.notConst("13.4.3", n.src, "the return type of %q is unknown", n.Name)
 	}
 
 	// Actual arguments are evaluated in the caller's frame, before the callee's
@@ -127,7 +127,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 			fi = n.Formals[i]
 		}
 		if fi >= len(fn.Args) {
-			return b.notConst(n.src, "too many arguments in the call of %q", n.Name)
+			return b.notConst("13.4.3", n.src, "too many arguments in the call of %q", n.Name)
 		}
 		c, ok := b.eval(a)
 		if !ok {
@@ -149,7 +149,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 			env.steps++ // a loop of cached calls still pays for them
 			if env.steps > env.MaxSteps {
 				env.limit = true
-				b.errorf(diag.CodeConstantLimit, n.src.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
+				b.errorf(diag.CodeConstantLimit, "", n.src.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
 				return Const{}, false
 			}
 			return res, true
@@ -165,7 +165,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	for i := range formals {
 		formal := &formals[i]
 		if formal.Direction == ast.DirOutput || formal.Direction == ast.DirInout || formal.Direction == ast.DirRef {
-			return b.notConst(n.src, "constant function %q has an %s argument", n.Name, formal.Direction)
+			return b.notConst("13.4.3", n.src, "constant function %q has an %s argument", n.Name, formal.Direction)
 		}
 		fsym, ok := scope.Own(formal.Name)
 		if !ok {
@@ -177,7 +177,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 			continue
 		}
 		if formal.DefaultExpr == nil {
-			return b.notConst(n.src, "argument %q of %q has no value", formal.Name, n.Name)
+			return b.notConst("13.4.3", n.src, "argument %q of %q has no value", formal.Name, n.Name)
 		}
 		c, ok := it.evalIn(scope, formal.DefaultExpr, ft)
 		if !ok {
@@ -330,14 +330,14 @@ func (it *interp) tick(at ast.Node) bool {
 	env.steps++
 	if env.steps > env.MaxSteps {
 		env.limit = true
-		it.b.errorf(diag.CodeConstantLimit, at.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
+		it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
 		return false
 	}
 	return true
 }
 
-func (it *interp) fail(at ast.Node, format string, args ...any) bool {
-	it.b.errorf(diag.CodeNotConstant, at.Pos(), format, args...)
+func (it *interp) fail(clause string, at ast.Node, format string, args ...any) bool {
+	it.b.errorf(diag.CodeNotConstant, clause, at.Pos(), format, args...)
 	return false
 }
 
@@ -408,7 +408,7 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 		t := it.b.typeOfSymbol(sym)
 		val, ok := defaultValue(t)
 		if !ok {
-			return it.fail(v, "variable %q has type %s, which a constant function cannot hold", v.Name, t)
+			return it.fail("13.4.3", v, "variable %q has type %s, which a constant function cannot hold", v.Name, t)
 		}
 		if v.InitialExpr != nil {
 			if val, ok = it.evalIn(sc, v.InitialExpr, t); !ok {
@@ -445,7 +445,7 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 		return it.exec(sc, s.Body)
 	case *ast.Block:
 		if s.Fork {
-			return flowNext, it.fail(s, "fork is not allowed in a constant function")
+			return flowNext, it.fail("13.4.3", s, "fork is not allowed in a constant function")
 		}
 		inner := sc
 		if bs, ok := it.b.m.ScopeOf(s); ok {
@@ -463,7 +463,7 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 		return flowNext, true
 	case *ast.Assign:
 		if s.Op == "<=" || s.Control != nil {
-			return flowNext, it.fail(s, "a constant function cannot use nonblocking assignments or delays")
+			return flowNext, it.fail("13.4.3", s, "a constant function cannot use nonblocking assignments or delays")
 		}
 		return flowNext, it.assign(sc, s, s.LHS, s.RHS, s.Op)
 	case *ast.ExprStmt:
@@ -499,7 +499,7 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 		}
 		n, ok := c.Int64()
 		if !ok {
-			return flowNext, it.fail(s, "the repeat count is not a known integer")
+			return flowNext, it.fail("13.4.3", s, "the repeat count is not a known integer")
 		}
 		for i := int64(0); i < n; i++ {
 			fl, ok := it.exec(sc, s.Body)
@@ -527,7 +527,7 @@ func (it *interp) exec(sc *Scope, s ast.Stmt) (flow, bool) {
 	case *ast.ImmediateAssert:
 		return flowNext, true
 	}
-	return flowNext, it.fail(s, "this statement cannot appear in a constant function")
+	return flowNext, it.fail("13.4.3", s, "this statement cannot appear in a constant function")
 }
 
 // loop runs "while", "do ... while" and "forever" loops and the loop part of a
@@ -616,7 +616,7 @@ func (it *interp) exprStmt(sc *Scope, s *ast.ExprStmt) bool {
 			}
 		}
 	}
-	return it.fail(s, "this expression statement cannot appear in a constant function")
+	return it.fail("13.4.3", s, "this expression statement cannot appear in a constant function")
 }
 
 // syntheticOne is the literal 1 standing in for the operand of ++ and --. It is
@@ -701,7 +701,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 	case *ast.Ident:
 		sym := sc.Lookup(e.Name).Symbol
 		if sym == nil {
-			return nil, it.fail(e, "%q is not declared", e.Name)
+			return nil, it.fail("13.4.3", e, "%q is not declared", e.Name)
 		}
 		if sym == it.sym {
 			return &lval{sym: sym, leafT: it.retType, isReturn: true}, true
@@ -710,7 +710,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			return it.propertyLvalue(e, sym, it.this)
 		}
 		if _, local := it.vars[sym]; !local {
-			return nil, it.fail(e, "%q is not a local variable of the constant function", e.Name)
+			return nil, it.fail("13.4.3", e, "%q is not a local variable of the constant function", e.Name)
 		}
 		return &lval{sym: sym, leafT: it.b.typeOfSymbol(sym)}, true
 	case *ast.Index:
@@ -719,7 +719,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			return nil, false
 		}
 		if l.grow {
-			return nil, it.fail(e, "cannot select into a queue element that does not exist yet")
+			return nil, it.fail("13.4.3", e, "cannot select into a queue element that does not exist yet")
 		}
 		if !l.packed {
 			switch t := Resolve(l.leafT).(type) {
@@ -747,15 +747,15 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 				return l, true
 			}
 			if !l.enterPacked() {
-				return nil, it.fail(e, "cannot index %s in a constant function", l.leafT)
+				return nil, it.fail("13.4.3", e, "cannot index %s in a constant function", l.leafT)
 			}
 		}
 		if l.bitT == nil {
-			return nil, it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+			return nil, it.fail("13.4.3", e, "only a single bit or part of a variable can be assigned in a constant function")
 		}
 		r, ew, ok := packedLayout(l.bitT)
 		if !ok {
-			return nil, it.fail(e, "cannot index %s in a constant function", l.bitT)
+			return nil, it.fail("13.4.3", e, "cannot index %s in a constant function", l.bitT)
 		}
 		l.bits(bitPosition(r, ew, idx), int64(ew))
 		if pa, isArr := Resolve(l.bitT).(*PackedArray); isArr {
@@ -770,14 +770,14 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			return nil, false
 		}
 		if !l.packed && !l.enterPacked() {
-			return nil, it.fail(e, "cannot select part of %s in a constant function", l.leafT)
+			return nil, it.fail("13.4.3", e, "cannot select part of %s in a constant function", l.leafT)
 		}
 		if l.bitT == nil {
-			return nil, it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+			return nil, it.fail("13.4.3", e, "only a single bit or part of a variable can be assigned in a constant function")
 		}
 		r, ew, ok := packedLayout(l.bitT)
 		if !ok {
-			return nil, it.fail(e, "cannot select part of %s in a constant function", l.bitT)
+			return nil, it.fail("13.4.3", e, "cannot select part of %s in a constant function", l.bitT)
 		}
 		left, ok1 := it.index(sc, e.Left)
 		right, ok2 := it.index(sc, e.Right)
@@ -799,7 +799,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			return nil, false
 		}
 		if l.grow {
-			return nil, it.fail(e, "cannot select into a queue element that does not exist yet")
+			return nil, it.fail("13.4.3", e, "cannot select into a queue element that does not exist yet")
 		}
 		if !l.packed {
 			var members []Member
@@ -825,27 +825,27 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 						return l, true
 					}
 				}
-				return nil, it.fail(e, "no member %q in %s", e.Member, l.leafT)
+				return nil, it.fail("7.2", e, "no member %q in %s", e.Member, l.leafT)
 			}
 			if !l.enterPacked() {
-				return nil, it.fail(e, "%s has no members to assign in a constant function", l.leafT)
+				return nil, it.fail("13.4.3", e, "%s has no members to assign in a constant function", l.leafT)
 			}
 		}
 		if l.bitT == nil {
-			return nil, it.fail(e, "only a single bit or part of a variable can be assigned in a constant function")
+			return nil, it.fail("13.4.3", e, "only a single bit or part of a variable can be assigned in a constant function")
 		}
 		lo, w, mt, found, ok := packedMember(l.bitT, e.Member)
 		switch {
 		case !ok:
-			return nil, it.fail(e, "%s has no members to assign in a constant function", l.bitT)
+			return nil, it.fail("13.4.3", e, "%s has no members to assign in a constant function", l.bitT)
 		case !found:
-			return nil, it.fail(e, "no member %q in %s", e.Member, l.bitT)
+			return nil, it.fail("7.2", e, "no member %q in %s", e.Member, l.bitT)
 		}
 		l.bits(lo, w)
 		l.bitT = mt
 		return l, true
 	}
-	return nil, it.fail(e, "this target cannot be assigned in a constant function")
+	return nil, it.fail("13.4.3", e, "this target cannot be assigned in a constant function")
 }
 
 // dynIndex selects an element of a dynamic array (bound -2) or a queue (bound
@@ -921,7 +921,7 @@ func (it *interp) index(sc *Scope, e ast.Expr) (int64, bool) {
 	}
 	n, ok := c.Int64()
 	if !ok {
-		return 0, it.fail(e, "the index is not a known integer")
+		return 0, it.fail("13.4.3", e, "the index is not a known integer")
 	}
 	return n, true
 }
@@ -1036,12 +1036,12 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 	leaf := func(cur Const) (Const, bool) {
 		if !l.packed {
 			if ua, ok := Resolve(l.leafT).(*UnpackedArray); ok && val.Kind == ConstArray && len(val.Elems) != ua.Range.Size() {
-				return Const{}, it.fail(at, "cannot assign %d elements to %s, which has %d (LRM 7.6)", len(val.Elems), l.leafT, ua.Range.Size())
+				return Const{}, it.fail("7.6", at, "cannot assign %d elements to %s, which has %d", len(val.Elems), l.leafT, ua.Range.Size())
 			}
 			return it.b.conv(val, l.leafT), true
 		}
 		if cur.Kind != ConstInt {
-			return Const{}, it.fail(at, "only an integral value can be partly assigned")
+			return Const{}, it.fail("13.4.3", at, "only an integral value can be partly assigned")
 		}
 		w := int64(cur.Int.Width())
 		hi, lo := l.lo+l.w-1, l.lo
@@ -1196,7 +1196,7 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 	}
 	subj, ok := it.evalIn(sc, s.Subject, nil)
 	if !ok || subj.Kind != ConstInt {
-		return flowNext, ok && it.fail(s, "the case subject is not an integral value")
+		return flowNext, ok && it.fail("12.5", s, "the case subject is not an integral value")
 	}
 	var deflt ast.Stmt
 	haveDefault := false
@@ -1225,7 +1225,7 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 func (it *interp) caseMatches(sc *Scope, s *ast.Case, subj Const, e ast.Expr) (bool, bool) {
 	if vr, ok := e.(*ast.ValueRange); ok && s.Inside {
 		if vr.Tolerance != "" {
-			return false, it.fail(e, "tolerance ranges are not evaluated yet")
+			return false, it.fail("12.5", e, "tolerance ranges are not evaluated yet")
 		}
 		lo, ok1 := it.evalIn(sc, vr.Lo, nil)
 		hi, ok2 := it.evalIn(sc, vr.Hi, nil)
@@ -1237,7 +1237,7 @@ func (it *interp) caseMatches(sc *Scope, s *ast.Case, subj Const, e ast.Expr) (b
 	}
 	c, ok := it.evalIn(sc, e, nil)
 	if !ok || c.Kind != ConstInt {
-		return false, ok && it.fail(e, "a case item is not an integral value")
+		return false, ok && it.fail("12.5", e, "a case item is not an integral value")
 	}
 	a, b := subj.Int.AsUnsigned(), c.Int.AsUnsigned()
 	w := max(a.Width(), b.Width())
@@ -1284,10 +1284,10 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 		return Const{}, it.order(sc, call, l)
 	}
 	if call.With != nil {
-		return Const{}, it.fail(call, "%s takes no with clause", m.Member)
+		return Const{}, it.fail("13.4.3", call, "%s takes no with clause", m.Member)
 	}
 	if l.packed || l.grow {
-		return Const{}, it.fail(call, "%s needs a dynamic array or queue", m.Member)
+		return Const{}, it.fail("13.4.3", call, "%s needs a dynamic array or queue", m.Member)
 	}
 	var elem Type
 	bound, isQueue := -1, false
@@ -1295,14 +1295,14 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 	case *DynamicArray:
 		elem = t.Elem
 		if m.Member != "delete" {
-			return Const{}, it.fail(call, "a dynamic array has no method %s (LRM 7.5)", m.Member)
+			return Const{}, it.fail("7.5", call, "a dynamic array has no method %s", m.Member)
 		}
 	case *Queue:
 		elem, bound, isQueue = t.Elem, t.Bound, true
 	case *AssocArray:
 		return it.assocDelete(sc, call, l, t)
 	default:
-		return Const{}, it.fail(call, "cannot call %s on %s in a constant function", m.Member, l.leafT)
+		return Const{}, it.fail("13.4.3", call, "cannot call %s on %s in a constant function", m.Member, l.leafT)
 	}
 	args := make([]Const, len(call.Args))
 	for i, a := range call.Args {
@@ -1319,13 +1319,13 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 	argInt := func(i int) (int64, bool) {
 		n, ok := args[i].Int64()
 		if !ok {
-			return 0, it.fail(call.Args[i], "the index is not a known integer")
+			return 0, it.fail("13.4.3", call.Args[i], "the index is not a known integer")
 		}
 		return n, true
 	}
 	want := map[string]int{"delete": -1, "push_back": 1, "push_front": 1, "insert": 2, "pop_front": 0, "pop_back": 0}[m.Member]
 	if (want >= 0 && len(args) != want) || (want < 0 && len(args) > 1) {
-		return Const{}, it.fail(call, "wrong number of arguments to %s", m.Member)
+		return Const{}, it.fail("13.4.3", call, "wrong number of arguments to %s", m.Member)
 	}
 	if l.skip {
 		return Const{}, true
@@ -1340,7 +1340,7 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 				return Const{Kind: ConstArray}, true
 			}
 			if !isQueue {
-				return Const{}, it.fail(call, "a dynamic array's delete takes no index (LRM 7.5.3)")
+				return Const{}, it.fail("7.5.3", call, "a dynamic array's delete takes no index")
 			}
 			i, ok := argInt(0)
 			if !ok {
@@ -1393,14 +1393,14 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 func (it *interp) newArray(sc *Scope, e *ast.NewArray, target Type) (Const, bool) {
 	da, ok := Resolve(target).(*DynamicArray)
 	if !ok {
-		return Const{}, it.fail(e, "new[] makes a dynamic array, not %s", target)
+		return Const{}, it.fail("7.5.1", e, "new[] makes a dynamic array, not %s", target)
 	}
 	sz, ok := it.index(sc, e.Size)
 	if !ok {
 		return Const{}, false
 	}
 	if sz < 0 || sz > maxElems {
-		return Const{}, it.fail(e, "new[%d] is not a size a constant function can hold", sz)
+		return Const{}, it.fail("7.5.1", e, "new[%d] is not a size a constant function can hold", sz)
 	}
 	var src Const
 	if e.Init != nil {
@@ -1410,7 +1410,7 @@ func (it *interp) newArray(sc *Scope, e *ast.NewArray, target Type) (Const, bool
 	}
 	d, ok := defaultValue(da.Elem)
 	if !ok {
-		return Const{}, it.fail(e, "%s cannot be held in a constant function", da.Elem)
+		return Const{}, it.fail("7.5.1", e, "%s cannot be held in a constant function", da.Elem)
 	}
 	out := make([]Const, sz)
 	for i := range out {
@@ -1487,7 +1487,7 @@ func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
 			// The bits of a packed value, as the last dimension.
 			r, _, ok := packedLayout(t)
 			if !ok || dim != len(s.Vars)-1 {
-				return flowNext, it.fail(s, "foreach cannot walk %s in a constant function", t)
+				return flowNext, it.fail("12.7.3", s, "foreach cannot walk %s in a constant function", t)
 			}
 			idx = rangeIndices(r)
 		}
@@ -1606,7 +1606,7 @@ func (it *interp) assocIndex(sc *Scope, e *ast.Index, l *lval, aa *AssocArray) (
 	if !found {
 		d, ok := defaultValue(aa.Elem)
 		if !ok {
-			return nil, it.fail(e, "%s cannot be held in a constant function", aa.Elem)
+			return nil, it.fail("7.8", e, "%s cannot be held in a constant function", aa.Elem)
 		}
 		mapL := *l
 		if !it.update(e, &mapL, func(m Const) (Const, bool) {
@@ -1626,10 +1626,10 @@ func (it *interp) assocIndex(sc *Scope, e *ast.Index, l *lval, aa *AssocArray) (
 func (it *interp) assocDelete(sc *Scope, call *ast.Call, l *lval, aa *AssocArray) (Const, bool) {
 	m := call.Func.(*ast.MemberSelect)
 	if m.Member != "delete" {
-		return Const{}, it.fail(call, "an associative array has no method %s that changes it (LRM 7.9)", m.Member)
+		return Const{}, it.fail("7.9", call, "an associative array has no method %s that changes it", m.Member)
 	}
 	if len(call.Args) > 1 {
-		return Const{}, it.fail(call, "delete takes at most one key")
+		return Const{}, it.fail("7.9.2", call, "delete takes at most one key")
 	}
 	var key Const
 	valid := true
@@ -1663,10 +1663,10 @@ func (it *interp) keyWalk(sc *Scope, call *ast.Call) (Const, bool) {
 	}
 	aa, isAssoc := Resolve(be.Type()).(*AssocArray)
 	if !isAssoc {
-		return Const{}, it.fail(call, "%s needs an associative array", m.Member)
+		return Const{}, it.fail("7.9", call, "%s needs an associative array", m.Member)
 	}
 	if len(call.Args) != 1 {
-		return Const{}, it.fail(call, "%s takes one key variable", m.Member)
+		return Const{}, it.fail("7.9", call, "%s takes one key variable", m.Member)
 	}
 	arr, ok := it.evalIn(sc, m.X, nil)
 	if !ok {
@@ -1722,7 +1722,7 @@ func (it *interp) keyWalk(sc *Scope, call *ast.Call) (Const, bool) {
 func (it *interp) order(sc *Scope, call *ast.Call, l *lval) bool {
 	be, ok := it.bound(sc, call, nil).(*BCall)
 	if !ok || l.packed || l.grow {
-		return it.fail(call, "cannot order this value in a constant function")
+		return it.fail("7.12.2", call, "cannot order this value in a constant function")
 	}
 	if l.skip {
 		return true
@@ -1749,13 +1749,13 @@ func (it *interp) taggedLvalue(e *ast.MemberSelect, l *lval, u *Union) (*lval, b
 			continue
 		}
 		if i != tag || m.Type == Void {
-			return nil, it.fail(e, "member %s of %s can only be set by a tagged expression while the union holds another member (LRM 7.3.2)", m.Name, l.leafT)
+			return nil, it.fail("7.3.2", e, "member %s of %s can only be set by a tagged expression while the union holds another member", m.Name, l.leafT)
 		}
 		l.path = append(l.path, 1)
 		l.leafT = m.Type
 		return l, true
 	}
-	return nil, it.fail(e, "no member %q in %s", e.Member, l.leafT)
+	return nil, it.fail("7.3.2", e, "no member %q in %s", e.Member, l.leafT)
 }
 
 // match reports whether value v of type t matches pattern p (LRM 12.6),
@@ -1777,7 +1777,7 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 	case *ast.PatternTagged:
 		u, ok := Resolve(t).(*Union)
 		if !ok || !u.Tagged {
-			return false, it.fail(p, "a tagged pattern needs a tagged union, not %s", t)
+			return false, it.fail("12.6", p, "a tagged pattern needs a tagged union, not %s", t)
 		}
 		tag, known := taggedTag(v)
 		for i, m := range u.Members {
@@ -1792,11 +1792,11 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 			}
 			return it.match(outer, inner, p.Sub, v.Elems[1], m.Type, binds)
 		}
-		return false, it.fail(p, "%s has no member %s", t, p.Member)
+		return false, it.fail("12.6", p, "%s has no member %s", t, p.Member)
 	case *ast.PatternStruct:
 		st, ok := Resolve(t).(*Struct)
 		if !ok || st.Packed || v.Kind != ConstArray || len(v.Elems) != len(st.Members) {
-			return false, it.fail(p, "a struct pattern needs an unpacked struct, not %s", t)
+			return false, it.fail("12.6", p, "a struct pattern needs an unpacked struct, not %s", t)
 		}
 		for k, item := range p.Items {
 			idx := k
@@ -1809,7 +1809,7 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 				}
 			}
 			if idx < 0 || idx >= len(st.Members) {
-				return false, it.fail(p, "no member %q in %s", p.Names[k], t)
+				return false, it.fail("12.6", p, "no member %q in %s", p.Names[k], t)
 			}
 			ok, good := it.match(outer, inner, item, v.Elems[idx], st.Members[idx].Type, binds)
 			if !good || !ok {

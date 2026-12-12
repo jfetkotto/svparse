@@ -21,16 +21,16 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 				rand[n.Name] = true
 			}
 			if n.IsRand && n.IsRandC {
-				c.errorf(diag.CodeClassRule, n.Pos(), "%q is both rand and randc (LRM 18.4)", n.Name)
+				c.errorf(diag.CodeClassRule, "18.4", n.Pos(), "%q is both rand and randc", n.Name)
 			}
 			if n.IsRandC && cs != nil {
 				if t, _ := c.m.ResolveType(cs, &n.Type); t != nil && !IsInvalid(t) && !unknownType(t) && len(n.UnpackedDims) == 0 && !IsIntegral(t) {
-					c.errorf(diag.CodeClassRule, n.Pos(), "randc variable %q is %s, but randc takes an integral type (LRM 18.4.2)", n.Name, t)
+					c.errorf(diag.CodeClassRule, "18.4.2", n.Pos(), "randc variable %q is %s, but randc takes an integral type", n.Name, t)
 				}
 			}
 		case *ast.Function:
 			if (n.Name == "pre_randomize" || n.Name == "post_randomize") && n.Scope == "" && n.ReturnType.Name != "" && n.ReturnType.Name != "void" {
-				c.errorf(diag.CodeClassRule, n.Pos(), "%s returns void (LRM 18.6.2)", n.Name)
+				c.errorf(diag.CodeClassRule, "18.6.2", n.Pos(), "%s returns void", n.Name)
 			}
 		}
 	}
@@ -54,13 +54,13 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 				switch n := n.(type) {
 				case *ast.ConstraintDisableSoft:
 					if v, bad := notRand(n.X); bad {
-						c.errorf(diag.CodeClassRule, n.Pos(), "%q is not a random variable (LRM 18.5.13.2)", v)
+						c.errorf(diag.CodeClassRule, "18.5.13.2", n.Pos(), "%q is not a random variable", v)
 					}
 				case *ast.ConstraintSolve:
 					for _, list := range [][]ast.Expr{n.Solve, n.Before} {
 						for _, e := range list {
 							if v, bad := notRand(e); bad {
-								c.errorf(diag.CodeClassRule, e.Pos(), "%q is not a random variable, so it cannot be ordered (LRM 18.5.9)", v)
+								c.errorf(diag.CodeClassRule, "18.5.9", e.Pos(), "%q is not a random variable, so it cannot be ordered", v)
 							}
 						}
 					}
@@ -71,7 +71,7 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 				case *ast.Dist:
 					for i := range n.Items {
 						if lit, ok := n.Items[i].Weight.(*ast.Literal); ok && lit.Kind == ast.LitReal {
-							c.errorf(diag.CodeClassRule, lit.Pos(), "a dist weight is integral (LRM 18.5.3)")
+							c.errorf(diag.CodeClassRule, "18.5.3", lit.Pos(), "a dist weight is integral")
 						}
 					}
 				case *ast.Call:
@@ -103,7 +103,7 @@ func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
 		}
 	}
 	if reals > 0 && others > 0 {
-		c.errorf(diag.CodeClassRule, n.Pos(), "the members of a unique list have equivalent types (LRM 18.5.4)")
+		c.errorf(diag.CodeClassRule, "18.5.4", n.Pos(), "the members of a unique list have equivalent types")
 	}
 }
 
@@ -123,7 +123,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 	if id := rootIdent(array); id != nil {
 		for _, v := range vars {
 			if v == id.Name {
-				c.errorf(diag.CodeClassRule, at, "foreach variable %q has the name of the array (LRM 12.7.3)", v)
+				c.errorf(diag.CodeClassRule, "12.7.3", at, "foreach variable %q has the name of the array", v)
 			}
 		}
 	}
@@ -152,7 +152,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 		case *Integral:
 			if !a.HasRange {
 				if len(n.Vars) > dims {
-					c.errorf(diag.CodeClassRule, pos, "foreach names %d index variables, but %s has %d dimensions (LRM 12.7.3)", len(n.Vars), x.Type(), dims)
+					c.errorf(diag.CodeClassRule, "12.7.3", pos, "foreach names %d index variables, but %s has %d dimensions", len(n.Vars), x.Type(), dims)
 				}
 				return
 			}
@@ -163,7 +163,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 				continue
 			}
 			if len(n.Vars) > dims {
-				c.errorf(diag.CodeClassRule, pos, "foreach names %d index variables, but the array has %d dimensions (LRM 18.5.7.1)", len(n.Vars), dims)
+				c.errorf(diag.CodeClassRule, "18.5.7.1", pos, "foreach names %d index variables, but the array has %d dimensions", len(n.Vars), dims)
 			}
 			return
 		}
@@ -183,11 +183,11 @@ func (c *checker) constraintCall(cs *Scope, n *ast.Call) {
 	}
 	switch f := sym.Decl.(type) {
 	case *ast.Task:
-		c.errorf(diag.CodeClassRule, n.Pos(), "a constraint calls functions, but %q is a task (LRM 18.5.11)", id.Name)
+		c.errorf(diag.CodeClassRule, "18.5.11", n.Pos(), "a constraint calls functions, but %q is a task", id.Name)
 	case *ast.Function:
 		for i := range f.Args {
 			if d := f.Args[i].Direction; d == ast.DirOutput || d == ast.DirInout || d == ast.DirRef {
-				c.errorf(diag.CodeClassRule, n.Pos(), "function %q has %s argument %q, so a constraint cannot call it (LRM 18.5.11)", id.Name, d, f.Args[i].Name)
+				c.errorf(diag.CodeClassRule, "18.5.11", n.Pos(), "function %q has %s argument %q, so a constraint cannot call it", id.Name, d, f.Args[i].Name)
 				return
 			}
 		}

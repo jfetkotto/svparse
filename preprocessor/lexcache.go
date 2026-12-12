@@ -42,7 +42,7 @@ func (p *preprocessor) lexInclude(file, text string) (toks []Token, f *lexedFile
 				p.comments = append(p.comments, f.comments...)
 			}
 			for _, e := range f.errs {
-				p.errorf(file, e.Line, e.Character, "%s", e.Message)
+				p.errorf(file, e.Line, e.Character, e.Clause, "%s", e.Message)
 			}
 			return f.toks, f
 		}
@@ -53,7 +53,7 @@ func (p *preprocessor) lexInclude(file, text string) (toks []Token, f *lexedFile
 	f = &lexedFile{text: text, toks: toks}
 	f.comments = append(f.comments, p.comments[nc:]...)
 	for _, e := range p.errs[before:] {
-		f.errs = append(f.errs, lexer.Error{Line: e.Line, Character: e.Character, Message: e.Message})
+		f.errs = append(f.errs, lexer.Error{Line: e.Line, Character: e.Character, Message: e.Message, Clause: e.Clause})
 	}
 	p.lexed.files.Store(file, f)
 	return toks, f

@@ -389,7 +389,7 @@ func loadConfig(path string) (lint.Config, error) {
 
 func listRules(w io.Writer) int {
 	for _, r := range lint.Rules() {
-		fmt.Fprintf(w, "%-24s %-8s %s\n", r.Name, r.Severity, r.Doc)
+		fmt.Fprintf(w, "%-24s %-8s %s (LRM %s)\n", r.Name, r.Severity, r.Doc, r.Clause)
 	}
 	return 0
 }

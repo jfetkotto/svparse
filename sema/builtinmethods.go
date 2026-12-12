@@ -44,7 +44,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
 			return b.effect(call)
 		}
-		return b.notConst(n.src, "%s changes the string, so it can only run as a statement of a constant function (LRM 13.4.3)", n.Method)
+		return b.notConst("13.4.3", n.src, "%s changes the string, so it can only run as a statement of a constant function", n.Method)
 	}
 	recv, ok := b.eval(n.Recv)
 	if !ok {
@@ -76,7 +76,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 	case "getc":
 		i, ok := intArg(0)
 		if !ok {
-			return b.notConst(n.src, "the index of getc is not a known integer")
+			return b.notConst("6.16", n.src, "the index of getc is not a known integer")
 		}
 		var c byte
 		if i >= 0 && i < int64(len(s)) {
@@ -90,7 +90,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 	case "compare", "icompare":
 		t, ok := strArg(0)
 		if !ok {
-			return b.notConst(n.src, "%s needs a string", n.Method)
+			return b.notConst("6.16", n.src, "%s needs a string", n.Method)
 		}
 		if n.Method == "icompare" {
 			s, t = strings.Map(asciiLower, s), strings.Map(asciiLower, t)
@@ -100,7 +100,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 		i, ok1 := intArg(0)
 		j, ok2 := intArg(1)
 		if !ok1 || !ok2 {
-			return b.notConst(n.src, "the positions of substr are not known integers")
+			return b.notConst("6.16", n.src, "the positions of substr are not known integers")
 		}
 		if i < 0 || j < i || j >= int64(len(s)) {
 			return strConst(""), true
@@ -112,7 +112,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 	case "atoreal":
 		return realConst(scanReal(s)), true
 	}
-	return b.notConst(n.src, "a call of %q is not a constant expression", n.Method)
+	return b.notConst("6.16", n.src, "a call of %q is not a constant expression", n.Method)
 }
 
 func asciiUpper(r rune) rune {
@@ -166,7 +166,7 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 		return intConst(svint.FromInt64(32, int64(len(t.Members))).AsSigned()), true
 	case "first", "last":
 		if len(t.Members) == 0 {
-			return b.notConst(n.src, "the enum has no members")
+			return b.notConst("6.19.5", n.src, "the enum has no members")
 		}
 		if n.Method == "first" {
 			return member(0), true
@@ -174,7 +174,7 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 		return member(len(t.Members) - 1), true
 	case "name", "next", "prev":
 	default:
-		return b.notConst(n.src, "a call of %q is not a constant expression", n.Method)
+		return b.notConst("6.19.5", n.src, "a call of %q is not a constant expression", n.Method)
 	}
 	recv, ok := b.eval(n.Recv)
 	if !ok {
@@ -200,7 +200,7 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 		}
 		v, known := b.conv(c, typeInt).Int.Int64()
 		if !known {
-			return b.notConst(n.src, "the count of %s is not a known integer", n.Method)
+			return b.notConst("6.19.5", n.src, "the count of %s is not a known integer", n.Method)
 		}
 		step = int64(uint32(v)) // N is an int unsigned (LRM 6.19.5.3)
 	}
@@ -238,7 +238,7 @@ func (it *interp) setString(sc *Scope, call *ast.Call) (Const, bool) {
 		want = 2
 	}
 	if len(call.Args) != want {
-		return Const{}, it.fail(call, "wrong number of arguments to %s", m.Member)
+		return Const{}, it.fail("6.16", call, "wrong number of arguments to %s", m.Member)
 	}
 	args := make([]Const, len(call.Args))
 	for i, a := range call.Args {
@@ -256,7 +256,7 @@ func (it *interp) setString(sc *Scope, call *ast.Call) (Const, bool) {
 			i, ok1 := b.conv(args[0], typeInt).Int.Int64()
 			c, ok2 := b.conv(args[1], NewIntegral(BaseByte)).Int.Int64()
 			if !ok1 || !ok2 {
-				return Const{}, it.fail(call, "the arguments of putc are not known integers")
+				return Const{}, it.fail("6.16", call, "the arguments of putc are not known integers")
 			}
 			if i < 0 || i >= int64(len(s)) || c == 0 {
 				return strConst(s), true // LRM 6.16.2: the string is unchanged
@@ -268,7 +268,7 @@ func (it *interp) setString(sc *Scope, call *ast.Call) (Const, bool) {
 		if m.Member == "realtoa" {
 			r := b.conv(args[0], typeReal)
 			if r.Kind != ConstReal {
-				return Const{}, it.fail(call, "the argument of realtoa is not a known real")
+				return Const{}, it.fail("6.16", call, "the argument of realtoa is not a known real")
 			}
 			return strConst(strconv.FormatFloat(r.Real, 'g', -1, 64)), true
 		}

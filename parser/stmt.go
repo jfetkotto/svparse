@@ -28,7 +28,7 @@ func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
 	p := &parser{toks: toks}
 	s := p.parseStatement()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
-		p.errorf(tok, "unexpected %s after statement", describeTok(tok))
+		p.errorf(tok, "12.3", "unexpected %s after statement", describeTok(tok))
 	}
 	ownTypes(s)
 	p.errs = append(p.errs, fillExprs(s)...)
@@ -154,10 +154,10 @@ func (p *parser) parseKeywordStatement(start int) ast.Stmt {
 			p.advance()
 			d.Cond = p.parseParenCond()
 		} else {
-			p.errorf(p.peek(), "expected 'while' after the body of do, found %s", describeTok(p.peek()))
+			p.errorf(p.peek(), "12.7.5", "expected 'while' after the body of do, found %s", describeTok(p.peek()))
 			d.Cond = p.emptyBad()
 		}
-		p.expectSemi()
+		p.expectSemi("12.7")
 		return finishStmt(p, start, d)
 	case "repeat":
 		p.advance()
@@ -176,15 +176,15 @@ func (p *parser) parseKeywordStatement(start int) ast.Stmt {
 		if p.peek().Kind != token.KindSemi {
 			r.Value = p.parseExpr()
 		}
-		p.expectSemi()
+		p.expectSemi("12.7")
 		return finishStmt(p, start, r)
 	case "break":
 		p.advance()
-		p.expectSemi()
+		p.expectSemi("12.7")
 		return finishStmt(p, start, &ast.Break{})
 	case "continue":
 		p.advance()
-		p.expectSemi()
+		p.expectSemi("12.7")
 		return finishStmt(p, start, &ast.Continue{})
 	case "disable":
 		p.advance()
@@ -195,7 +195,7 @@ func (p *parser) parseKeywordStatement(start int) ast.Stmt {
 		} else {
 			d.Target = p.parseUnary()
 		}
-		p.expectSemi()
+		p.expectSemi("12.7")
 		return finishStmt(p, start, d)
 	case "assign", "force":
 		return p.parseProcAssign(start, true)
@@ -229,18 +229,18 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 		p.advance()
 		a := &ast.Assign{Op: op.Text, LHS: lhs, Control: p.parseIntraControl()}
 		a.RHS = p.parseExpr()
-		p.expectSemi()
+		p.expectSemi("12.3")
 		return finishStmt(p, start, a)
 	}
 	// A value alone is no statement (LRM A.6.4). Assigned to, it is left to
 	// the check of what can be.
 	if isUnaryOp(tok.Kind) || tok.Kind == token.KindIntLiteral || tok.Kind == token.KindStringLiteral {
-		p.errorf(tok, "expected a statement, found %s", describeTok(tok))
+		p.errorf(tok, "12.3", "expected a statement, found %s", describeTok(tok))
 	}
 	if lit, ok := lhs.(*ast.Literal); ok && lit.Kind == ast.LitUnbounded {
-		p.errorf(tok, "a system task name follows the $ (LRM 20.1)")
+		p.errorf(tok, "20.1", "a system task name follows the $")
 	}
-	p.expectSemi()
+	p.expectSemi("12.3")
 	return finishStmt(p, start, &ast.ExprStmt{X: lhs})
 }
 
@@ -286,7 +286,7 @@ func (p *parser) parseTimingControl() *ast.TimingControl {
 		p.advance()
 		p.parseEventControl(c)
 	default:
-		p.errorf(tok, "expected a delay or event control, found %s", describeTok(tok))
+		p.errorf(tok, "9.4", "expected a delay or event control, found %s", describeTok(tok))
 	}
 	return finishStmt(p, start, c)
 }
@@ -348,7 +348,7 @@ func (p *parser) parseEventControl(c *ast.TimingControl) {
 			}
 			break
 		}
-		p.expectKind(token.KindRParen, "')' to close the event expression")
+		p.expectKind("9.4.2", token.KindRParen, "')' to close the event expression")
 	default:
 		// "@clk", "@pkg::ev", "@obj.ev"
 		termStart := p.pos
@@ -381,7 +381,7 @@ func (p *parser) parseEventTrigger(start int) ast.Stmt {
 		t.Control = p.parseIntraControl()
 	}
 	t.Event = p.parseUnary()
-	p.expectSemi()
+	p.expectSemi("15.5.1")
 	return finishStmt(p, start, t)
 }
 
@@ -392,7 +392,7 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 	b := &ast.Block{Fork: p.advance().Text == "fork"}
 	if p.peek().Kind == token.KindColon {
 		p.advance()
-		if name, ok := p.expectIdent(); ok {
+		if name, ok := p.expectIdent("9.3.1"); ok {
 			b.Label = name.Text
 		}
 	}
@@ -402,7 +402,7 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 		tok := p.peek()
 		switch {
 		case tok.Kind == token.KindEOF:
-			p.errorf(tok, "unterminated %s block, expected %s", blockKeyword(b), blockCloser(b))
+			p.errorf(tok, endClause(blockCloser(b)), "unterminated %s block, expected %s", blockKeyword(b), blockCloser(b))
 			return finishStmt(p, start, b)
 		case tok.Kind == token.KindKeyword && closesBlock(b, tok.Text):
 			p.advance()
@@ -411,10 +411,10 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 			}
 			if p.peek().Kind == token.KindColon {
 				p.advance()
-				if name, ok := p.expectIdent(); ok {
+				if name, ok := p.expectIdent("9.3.1"); ok {
 					b.EndLabel = name.Text
 					if b.Label != "" && name.Text != b.Label {
-						p.errorf(name, "end label %q does not match %q", name.Text, b.Label)
+						p.errorf(name, "9.3.4", "end label %q does not match %q", name.Text, b.Label)
 					}
 				}
 			}
@@ -422,11 +422,11 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 		case isStmtStop(tok):
 			// A different closer: the block's own is missing. Leave it for
 			// whatever it belongs to.
-			p.errorf(tok, "expected %s before %q", blockCloser(b), tok.Text)
+			p.errorf(tok, "9.3.1", "expected %s before %q", blockCloser(b), tok.Text)
 			return finishStmt(p, start, b)
 		case p.atBlockDeclaration():
 			if len(b.Stmts) > 0 {
-				p.errorf(tok, "declarations come before the statements of a block")
+				p.errorf(tok, "9.3.1", "declarations come before the statements of a block")
 			}
 			b.Decls = append(b.Decls, p.parseBlockDeclaration()...)
 		default:
@@ -539,7 +539,7 @@ func (p *parser) parseBlockDeclaration() []ast.Decl {
 		}
 	}
 	if !ok {
-		p.errorf(p.peek(), "expected a declaration, found %s", describeTok(p.peek()))
+		p.errorf(p.peek(), "6.21", "expected a declaration, found %s", describeTok(p.peek()))
 		p.recover()
 	}
 	if p.pos == before {
@@ -580,7 +580,7 @@ func (p *parser) parseIf(start int, qualifier string) ast.Stmt {
 		if q, ok := p.atIf(); ok {
 			curStart, curQualifier = p.pos, q
 			if q != "" {
-				p.errorf(p.peek(), "%q qualifies the first if of a chain, not a later else if (LRM 12.4.2)", q)
+				p.errorf(p.peek(), "12.4.2", "%q qualifies the first if of a chain, not a later else if", q)
 				p.advance() // the qualifier; parseIf's loop consumes "if"
 			}
 			continue
@@ -622,18 +622,18 @@ func (p *parser) atIf() (qualifier string, ok bool) {
 
 // parseParenCond parses "( expr )", the condition of if, while, repeat, wait.
 func (p *parser) parseParenCond() ast.Expr {
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("12.4", token.KindLParen, "'('") {
 		return p.emptyBad()
 	}
 	e := p.parseExpr()
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("12.4", token.KindRParen, "')'")
 	return e
 }
 
 // parseIfCond is parseParenCond for an if. It parses "(cond)" or "(cond matches pattern [&&& guard])" (LRM
 // 12.4, 12.6.2).
 func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("12.4", token.KindLParen, "'('") {
 		return p.emptyBad(), nil, nil
 	}
 	e := p.parseExpr()
@@ -642,7 +642,7 @@ func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 		pattern = p.parsePattern()
 		guard = p.parseGuard()
 	}
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("12.4", token.KindRParen, "')'")
 	return e, pattern, guard
 }
 
@@ -652,11 +652,11 @@ func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 	kw := p.advance()
 	c := &ast.Case{Qualifier: qualifier, Kind: kw.Text}
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("12.5", token.KindLParen, "'('") {
 		c.Subject = p.emptyBad()
 	} else {
 		c.Subject = p.parseExpr()
-		p.expectKind(token.KindRParen, "')'")
+		p.expectKind("12.5", token.KindRParen, "')'")
 	}
 	if tok := p.peek(); tok.Kind == token.KindKeyword {
 		switch tok.Text {
@@ -669,7 +669,7 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 		}
 	}
 	if c.Inside && kw.Text != "case" {
-		p.errorf(kw, "%s has no inside form (LRM 12.5.4)", kw.Text)
+		p.errorf(kw, "12.5.4", "%s has no inside form", kw.Text)
 	}
 	defaults := 0
 	for {
@@ -677,7 +677,7 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 		switch {
 		case tok.Kind == token.KindKeyword && tok.Text == "endcase":
 			if len(c.Items) == 0 {
-				p.errorf(tok, "a case statement has at least one item (LRM 12.5)")
+				p.errorf(tok, "12.5", "a case statement has at least one item")
 			}
 			for i := range c.Items {
 				if c.Items[i].Default {
@@ -685,15 +685,15 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 				}
 			}
 			if defaults > 1 {
-				p.errorf(tok, "a case statement has one default item (LRM 12.5)")
+				p.errorf(tok, "12.5", "a case statement has one default item")
 			}
 			p.advance()
 			return finishStmt(p, start, c)
 		case tok.Kind == token.KindEOF:
-			p.errorf(tok, "unterminated case statement, expected endcase")
+			p.errorf(tok, "12.5", "unterminated case statement, expected endcase")
 			return finishStmt(p, start, c)
 		case isStmtStop(tok):
-			p.errorf(tok, "expected endcase before %q", tok.Text)
+			p.errorf(tok, "12.5", "expected endcase before %q", tok.Text)
 			return finishStmt(p, start, c)
 		}
 		before := p.pos
@@ -718,7 +718,7 @@ func (p *parser) parseCaseItem(inside, matches bool) ast.CaseItem {
 		// "pattern [&&& guard] : stmt" (LRM 12.6.1).
 		item.Exprs = []ast.Expr{p.parsePattern()}
 		item.Guard = p.parseGuard()
-		p.expectKind(token.KindColon, "':' after the case item")
+		p.expectKind("12.5", token.KindColon, "':' after the case item")
 	} else {
 		for {
 			if inside {
@@ -731,7 +731,7 @@ func (p *parser) parseCaseItem(inside, matches bool) ast.CaseItem {
 			}
 			p.advance()
 		}
-		p.expectKind(token.KindColon, "':' after the case item")
+		p.expectKind("12.5", token.KindColon, "':' after the case item")
 	}
 	item.Body = p.parseStatement()
 	return *finishStmt(p, start, item)
@@ -743,7 +743,7 @@ func (p *parser) parseCaseItem(inside, matches bool) ast.CaseItem {
 func (p *parser) parseFor(start int) ast.Stmt {
 	p.advance() // "for"
 	n := &ast.For{}
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("12.7.1", token.KindLParen, "'('") {
 		n.Body = p.parseStatement()
 		return finishStmt(p, start, n)
 	}
@@ -752,7 +752,7 @@ func (p *parser) parseFor(start int) ast.Stmt {
 	h.parseForHeader(n)
 	p.mergeErrors(h)
 	p.pos = end
-	p.expectKind(token.KindRParen, "')' to close the for header")
+	p.expectKind("12.7.1", token.KindRParen, "')' to close the for header")
 	n.Body = p.parseStatement()
 	return finishStmt(p, start, n)
 }
@@ -801,7 +801,7 @@ func (p *parser) parseForHeader(n *ast.For) {
 			(tok.Kind == token.KindIdent && p.looksLikeTypedDeclaration()) {
 			groups, closed := p.splitByComma(token.KindSemi, false)
 			if !closed {
-				p.errorf(p.peek(), "expected ';' after the for initialisation")
+				p.errorf(p.peek(), "12.7.1", "expected ';' after the for initialisation")
 			}
 			// "int i = 0, j = 1" shares one type; "int i = 0, bit c = 1" starts
 			// a new declaration (LRM 12.7.1), recognised by a group that begins
@@ -829,7 +829,7 @@ func (p *parser) parseForHeader(n *ast.For) {
 			}
 		} else {
 			n.Init = p.parseAssignList(token.KindSemi)
-			p.expectKind(token.KindSemi, "';' after the for initialisation")
+			p.expectKind("12.7.1", token.KindSemi, "';' after the for initialisation")
 		}
 	} else {
 		p.advance()
@@ -838,13 +838,13 @@ func (p *parser) parseForHeader(n *ast.For) {
 	if p.peek().Kind != token.KindSemi && p.peek().Kind != token.KindEOF {
 		n.Cond = p.parseExpr()
 	}
-	p.expectKind(token.KindSemi, "';' after the for condition")
+	p.expectKind("12.7.1", token.KindSemi, "';' after the for condition")
 	// step
 	if p.peek().Kind != token.KindEOF {
 		n.Step = p.parseAssignList(token.KindEOF)
 	}
 	if tok := p.peek(); tok.Kind != token.KindEOF {
-		p.errorf(tok, "unexpected %s in the for header", describeTok(tok))
+		p.errorf(tok, "12.7.1", "unexpected %s in the for header", describeTok(tok))
 	}
 }
 
@@ -888,7 +888,7 @@ func (p *parser) parseAssignList(stop token.Kind) []ast.Stmt {
 		}
 		comma := p.advance()
 		if k := p.peek().Kind; k == stop || k == token.KindEOF {
-			p.errorf(comma, "expected an assignment after ','")
+			p.errorf(comma, "12.7.1", "expected an assignment after ','")
 		}
 	}
 }
@@ -897,13 +897,13 @@ func (p *parser) parseAssignList(stop token.Kind) []ast.Stmt {
 func (p *parser) parseForeach(start int) ast.Stmt {
 	p.advance() // "foreach"
 	n := &ast.Foreach{}
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("12.7.3", token.KindLParen, "'('") {
 		n.Array = p.emptyBad()
 		n.Body = p.parseStatement()
 		return finishStmt(p, start, n)
 	}
 	n.Array = p.foreachArray()
-	if p.expectKind(token.KindLBrack, "'[' before the loop variables") {
+	if p.expectKind("12.7.3", token.KindLBrack, "'[' before the loop variables") {
 		for {
 			if tok := p.peek(); tok.Kind == token.KindIdent {
 				n.Vars = append(n.Vars, tok.Text)
@@ -916,9 +916,9 @@ func (p *parser) parseForeach(start int) ast.Stmt {
 			}
 			p.advance()
 		}
-		p.expectKind(token.KindRBrack, "']'")
+		p.expectKind("12.7.3", token.KindRBrack, "']'")
 	}
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("12.7.3", token.KindRParen, "')'")
 	n.Body = p.parseStatement()
 	return finishStmt(p, start, n)
 }
@@ -952,7 +952,7 @@ scan:
 	sub := p.newSubParser(p.toks[start:last])
 	e := sub.parseExpr()
 	if tok := sub.peek(); tok.Kind != token.KindEOF {
-		sub.errorf(tok, "expected '[' before the loop variables, found %s", describeTok(tok))
+		sub.errorf(tok, "12.7.3", "expected '[' before the loop variables, found %s", describeTok(tok))
 	}
 	p.mergeErrors(sub)
 	p.pos = last
@@ -964,7 +964,7 @@ scan:
 func (p *parser) parseHierName(start int) ast.Expr {
 	tok := p.peek()
 	if tok.Kind != token.KindIdent && tok.Kind != token.KindSystemIdent {
-		p.errorf(tok, "expected a name, found %s", describeTok(tok))
+		p.errorf(tok, "23.6", "expected a name, found %s", describeTok(tok))
 		return p.emptyBad()
 	}
 	p.advance()
@@ -995,7 +995,7 @@ func (p *parser) parseWait(start int) ast.Stmt {
 	p.advance() // "wait"
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "fork" {
 		p.advance()
-		p.expectSemi()
+		p.expectSemi("9.4.3")
 		return finishStmt(p, start, &ast.WaitFork{})
 	}
 	cond := p.parseParenCond()
@@ -1006,7 +1006,7 @@ func (p *parser) parseWait(start int) ast.Stmt {
 func (p *parser) parseWaitOrder(start int) ast.Stmt {
 	p.advance() // "wait_order"
 	n := &ast.WaitOrder{}
-	if p.expectKind(token.KindLParen, "'('") {
+	if p.expectKind("15.5.4", token.KindLParen, "'('") {
 		for {
 			n.Events = append(n.Events, p.parseUnary())
 			if p.peek().Kind != token.KindComma {
@@ -1014,7 +1014,7 @@ func (p *parser) parseWaitOrder(start int) ast.Stmt {
 			}
 			p.advance()
 		}
-		p.expectKind(token.KindRParen, "')'")
+		p.expectKind("15.5.4", token.KindRParen, "')'")
 	}
 	if tok := p.peek(); !(tok.Kind == token.KindKeyword && tok.Text == "else") {
 		n.Then = p.parseStatement()
@@ -1032,10 +1032,10 @@ func (p *parser) parseProcAssign(start int, withValue bool) ast.Stmt {
 	n := &ast.ProcAssign{Kind: p.advance().Text}
 	n.LHS = p.parseUnary()
 	if withValue {
-		p.expectKind(token.KindAssign, "'='")
+		p.expectKind("10.6", token.KindAssign, "'='")
 		n.RHS = p.parseExpr()
 	}
-	p.expectSemi()
+	p.expectSemi("10.6")
 	return finishStmt(p, start, n)
 }
 
@@ -1077,20 +1077,20 @@ func (p *parser) parseRandCase(start int) ast.Stmt {
 		switch {
 		case tok.Kind == token.KindKeyword && tok.Text == "endcase":
 			if len(n.Items) == 0 {
-				p.errorf(tok, "randcase needs at least one item (LRM 18.16)")
+				p.errorf(tok, "18.16", "randcase needs at least one item")
 			}
 			p.advance()
 			return finishStmt(p, start, n)
 		case tok.Kind == token.KindEOF:
-			p.errorf(tok, "unterminated randcase, expected endcase")
+			p.errorf(tok, "18.16", "unterminated randcase, expected endcase")
 			return finishStmt(p, start, n)
 		case isStmtStop(tok):
-			p.errorf(tok, "expected endcase before %q", tok.Text)
+			p.errorf(tok, "18.16", "expected endcase before %q", tok.Text)
 			return finishStmt(p, start, n)
 		}
 		itemStart := p.pos
 		item := &ast.RandCaseItem{Weight: p.parseExpr()}
-		p.expectKind(token.KindColon, "':' after the randcase weight")
+		p.expectKind("18.16", token.KindColon, "':' after the randcase weight")
 		item.Body = p.parseStatement()
 		n.Items = append(n.Items, *finishStmt(p, itemStart, item))
 		if p.pos == itemStart {
@@ -1103,13 +1103,13 @@ func (p *parser) parseRandCase(start int) ast.Stmt {
 // records an error and skips to the next ';' (consumed) so the rest of the bad
 // statement is not read as new ones, stopping unconsumed at a block end or at
 // a keyword that begins a statement, which the missing ';' most likely preceded.
-func (p *parser) expectSemi() {
+func (p *parser) expectSemi(clause string) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 		return
 	}
 	tok := p.peek()
-	p.errorf(tok, "expected ';', found %s", describeTok(tok))
+	p.errorf(tok, clause, "expected ';', found %s", describeTok(tok))
 	p.syncStatement()
 }
 
@@ -1149,10 +1149,10 @@ func (p *parser) syncStatement() {
 func (p *parser) badStatement(start int) ast.Stmt {
 	tok := p.peek()
 	if isStmtStop(tok) || tok.Kind == token.KindEOF {
-		p.errorf(tok, "expected a statement, found %s", describeTok(tok))
+		p.errorf(tok, "12.3", "expected a statement, found %s", describeTok(tok))
 		return p.badStmt(start)
 	}
-	p.errorf(tok, "expected a statement, found %s", describeTok(tok))
+	p.errorf(tok, "12.3", "expected a statement, found %s", describeTok(tok))
 	p.advance()
 	p.syncStatement()
 	return p.badStmt(start)
@@ -1192,7 +1192,7 @@ func (p *parser) rawStatement(start int) ast.Stmt {
 // stmtTooDeep keeps a statement nested more than maxStmtDepth levels deep as a
 // BadStmt, reporting it once, so the recursion unwinds.
 func (p *parser) stmtTooDeep(start int) ast.Stmt {
-	p.errorf(p.peek(), "statements nested more than %d levels deep", maxStmtDepth)
+	p.errorf(p.peek(), "", "statements nested more than %d levels deep", maxStmtDepth)
 	p.rawStatement(start)
 	return p.badStmt(start)
 }
@@ -1221,7 +1221,7 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		switch tok := body.peek(); {
 		case tok.Kind == token.KindKeyword && isTFPortDirection(tok.Text):
 			if len(stmts) > 0 {
-				body.errorf(tok, "declarations come before the statements of a body")
+				body.errorf(tok, "13.3, 13.4", "declarations come before the statements of a body")
 			}
 			ports, _ := body.parsePortDecl()
 			for _, d := range ports {
@@ -1232,7 +1232,7 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 			}
 		case body.atBlockDeclaration():
 			if len(stmts) > 0 {
-				body.errorf(body.peek(), "declarations come before the statements of a body")
+				body.errorf(body.peek(), "13.3, 13.4", "declarations come before the statements of a body")
 			}
 			decls = append(decls, body.parseBlockDeclaration()...)
 		default:
