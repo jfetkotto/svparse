@@ -826,6 +826,11 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 				m.declare(child, SymCoverpoint, it.Name, it, nil)
 			}
 		}
+		for _, item := range n.Items {
+			if it, ok := item.(*ast.CoverCross); ok {
+				m.crossScope(child, n, it)
+			}
+		}
 		m.declare(s, SymCovergroup, n.Name, n, child)
 	case *ast.PropertyDecl:
 		child := m.newScope(ScopeProperty, n.Name, s, n)
@@ -1255,4 +1260,51 @@ func (s *Symbol) Formals() []ast.Arg { return formalArgs(s) }
 func declaredByHeader(sym *Symbol) bool {
 	p, ok := sym.Decl.(*ast.Port)
 	return ok && !p.FromBody && sym.Port != nil && sym.Port.Direction != ast.DirUnspecified
+}
+
+// crossScope makes the scope of a cross's body, where the types of its
+// tuples are declared as if by "typedef struct { ... } CrossValType;" and
+// "typedef CrossValType CrossQueueType[$];" (LRM 19.6.1.3): a member for
+// each coverpoint, named after it and of its type.
+func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
+	cs := m.newScope(ScopeCovergroup, x.Name, cg, x)
+	points := map[string]*ast.CoverPoint{}
+	for _, item := range n.Items {
+		if cp, ok := item.(*ast.CoverPoint); ok && cp.Name != "" {
+			points[cp.Name] = cp
+		}
+	}
+	tuple := &ast.Struct{}
+	tuple.Position = x.Position
+	for _, e := range x.Items {
+		id, ok := e.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		mem := ast.Variable{Name: id.Name}
+		mem.Position = id.Pos()
+		var of ast.Expr = id
+		switch cp := points[id.Name]; {
+		case cp != nil && cp.Type.Name != "":
+			mem.Type = cp.Type
+		case cp != nil:
+			of = cp.X
+			fallthrough
+		default:
+			ref := &ast.TypeRef{X: of}
+			ref.Position = id.Pos()
+			mem.Type = ast.Type{Position: id.Pos(), Name: "type", TypeRef: ref}
+		}
+		tuple.Members = append(tuple.Members, mem)
+	}
+	val := &ast.Typedef{Name: "CrossValType", Underlying: tuple}
+	val.Position = x.Position
+	dollar := &ast.Literal{Kind: ast.LitUnbounded, Text: "$"}
+	dollar.Position = x.Position
+	queue := &ast.Typedef{Name: "CrossQueueType", Underlying: &ast.TypeAlias{Type: ast.Type{Position: x.Position, Name: "CrossValType"}},
+		UnpackedDims: []ast.Dim{{LeftExpr: dollar}}}
+	queue.Position = x.Position
+	m.declare(cs, SymTypedef, val.Name, val, nil)
+	m.declare(cs, SymTypedef, queue.Name, queue, nil)
+	m.declareAll(cs, x.Body)
 }
