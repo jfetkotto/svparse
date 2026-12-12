@@ -110,7 +110,7 @@ func (c *nameChecker) nonConstant(s *Scope, e ast.Expr, formals map[string]bool)
 	bad := false
 	ast.Inspect(e, func(x ast.Node) bool {
 		if id, ok := x.(*ast.Ident); ok && !formals[id.Name] {
-			if sym := s.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+			if sym := s.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymPort) {
 				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
 					bad = true
 				}

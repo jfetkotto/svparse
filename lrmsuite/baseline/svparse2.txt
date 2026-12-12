@@ -29,28 +29,7 @@ tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	accepted, but illegal: 
 tests/ch15/15.5-assign-to-triggered.sv	false-accept	accepted, but illegal: 15.5-assign-to-triggered.sv
 tests/ch15/15.5-trigger-a-non-event.sv	false-accept	accepted, but illegal: 15.5-trigger-a-non-event.sv
 tests/ch15/15.5.4-wait-order-non-event.sv	false-accept	accepted, but illegal: 15.5.4-wait-order-non-event.sv
-tests/ch17/17.2-checker-inout-port.sv	false-accept	accepted, but illegal: 17.2-checker-inout-port.sv
-tests/ch17/17.2-checker-instantiates-module.sv	false-accept	accepted, but illegal: 17.2-checker-instantiates-module.sv
-tests/ch17/17.2-checker-with-module-items.sv	false-accept	accepted, but illegal: A checker has no nets, ports of its own kind, or module instantiations.
-tests/ch17/17.2-checker-with-ref-port.sv	false-accept	accepted, but illegal: 17.2-checker-with-ref-port.sv
-tests/ch17/17.3-checker-output-given-expression.sv	false-accept	accepted, but illegal: 17.3-checker-output-given-expression.sv
-tests/ch17/17.3-checker-recursive.sv	false-accept	accepted, but illegal: 17.3-checker-recursive.sv
-tests/ch17/17.3-checker-too-many-ports.sv	false-accept	accepted, but illegal: 17.3-checker-too-many-ports.sv
-tests/ch17/17.3-checker-unknown-port.sv	false-accept	accepted, but illegal: 17.3-checker-unknown-port.sv
-tests/ch17/17.4-inferred-clock-in-non-default.sv	false-accept	accepted, but illegal: $inferred_clock is allowed only as the whole default value of a port.
-tests/ch17/17.7-checker-variable-blocking-in-always-ff.sv	false-accept	accepted, but illegal: A checker variable is assigned by nonblocking assignment in always_ff.
-tests/ch17/17.8-task-in-checker.sv	false-accept	accepted, but illegal: 17.8-task-in-checker.sv
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
-tests/ch19/19.3-covergroup-end-label-mismatch.sv	false-accept	accepted, but illegal: 19.3-covergroup-end-label-mismatch.sv
-tests/ch19/19.4-covergroup-extends-unknown.sv	false-accept	accepted, but illegal: 19.4-covergroup-extends-unknown.sv
-tests/ch19/19.5-bins-count-not-constant.sv	false-accept	accepted, but illegal: 19.5-bins-count-not-constant.sv
-tests/ch19/19.5.5-ignore-bins-with-default.sv	false-accept	accepted, but illegal: 19.5.5-ignore-bins-with-default.sv
-tests/ch19/19.6-cross-single-item.sv	false-accept	accepted, but illegal: 19.6-cross-single-item.sv
-tests/ch19/19.7-type-option-as-instance-option.sv	false-accept	accepted, but illegal: 19.7-type-option-as-instance-option.sv
-tests/ch19/19.7-unknown-option.sv	false-accept	accepted, but illegal: 19.7-unknown-option.sv
-tests/ch19/19.8-covergroup-new-argument-count.sv	false-accept	accepted, but illegal: 19.8-covergroup-new-argument-count.sv
-tests/ch19/19.8-sample-argument-count.sv	false-accept	accepted, but illegal: 19.8-sample-argument-count.sv
-tests/ch19/19.8-unknown-method.sv	false-accept	accepted, but illegal: 19.8-unknown-method.sv
 tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	accepted, but illegal: 20.14-dist-seed-not-variable.sv
 tests/ch20/20.17-unknown-system-task.sv	false-accept	accepted, but illegal: 20.17-unknown-system-task.sv
 tests/ch20/20.2-finish-with-string.sv	false-accept	accepted, but illegal: 20.2-finish-with-string.sv
@@ -91,16 +70,6 @@ tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	accepted, but illegal: 2
 tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	accepted, but illegal: 27.4-genvar-used-outside-loop.sv
 tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	accepted, but illegal: 27.5-case-generate-two-defaults.sv
 tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
-tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	accepted, but illegal: 29.3-udp-conflicting-rows.sv
-tests/ch29/29.3-udp-output-first.sv	false-accept	accepted, but illegal: 29.3-udp-output-first.sv
-tests/ch29/29.3-udp-table-row-too-short.sv	false-accept	accepted, but illegal: 29.3-udp-table-row-too-short.sv
-tests/ch29/29.3-udp-vector-port.sv	false-accept	accepted, but illegal: 29.3-udp-vector-port.sv
-tests/ch29/29.3-udp-with-inout.sv	false-accept	accepted, but illegal: 29.3-udp-with-inout.sv
-tests/ch29/29.5-udp-initial-bad-value.sv	false-accept	accepted, but illegal: 29.5-udp-initial-bad-value.sv
-tests/ch29/29.5-udp-initial-on-combinational.sv	false-accept	accepted, but illegal: 29.5-udp-initial-on-combinational.sv
-tests/ch29/29.5-udp-sequential-row-too-short.sv	false-accept	accepted, but illegal: 29.5-udp-sequential-row-too-short.sv
-tests/ch29/29.8-udp-instance-too-few-ports.sv	false-accept	accepted, but illegal: 29.8-udp-instance-too-few-ports.sv
-tests/ch29/29.8-udp-three-delays.sv	false-accept	accepted, but illegal: 29.8-udp-three-delays.sv
 tests/ch30/30.4-ifnone-edge-path.sv	false-accept	accepted, but illegal: 30.4-ifnone-edge-path.sv
 tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	accepted, but illegal: A parallel connection requires the same width at both ends.
 tests/ch30/30.4-path-delay-not-constant.sv	false-accept	accepted, but illegal: 30.4-path-delay-not-constant.sv

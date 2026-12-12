@@ -40,7 +40,7 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 		n.EndLine, n.EndCharacter = body[k-1].Line, body[k-1].Character
 		body = body[:k-1]
 	}
-	p.skipEndLabel("")
+	p.skipEndLabel(nameTok.Text)
 
 	sub := p.newSubParser(hdr)
 	if sub.peek().Kind == token.KindLParen {

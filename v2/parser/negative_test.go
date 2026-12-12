@@ -441,3 +441,9 @@ func TestProceduralStatementRules(t *testing.T) {
 		"module m; int a, b; initial unique if (a) b = 1; else if (b) a = 2; endmodule",
 	)
 }
+
+// The end label of a covergroup repeats its name (LRM 19.3).
+func TestCovergroupEndLabel(t *testing.T) {
+	mustReport(t, "module m; covergroup cg; endgroup : other endmodule")
+	mustAccept(t, "module m; covergroup cg; endgroup : cg endmodule")
+}
