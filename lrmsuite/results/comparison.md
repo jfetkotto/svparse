@@ -5,7 +5,7 @@ IEEE 1800-2023, each with at least one dedicated test (one that cites at most
 two clauses). Each test says whether a conforming tool must accept it
 (`expect: pass`) or report an error (`expect: error`, on the line named by
 `error-line:`). Run on svparse `devel` at 23429ce with slang 12.2.0, Verilator
-5.052, svlint 0.9.5 and the v0/v1 parser (svparse0). Per-test verdicts are in
+5.052 and svlint 0.9.5. Per-test verdicts are in
 `results/<tool>.tsv`, the per-chapter table is `results/matrix.md`.
 
 ## Totals
@@ -16,7 +16,6 @@ two clauses). Each test says whether a conforming tool must accept it
 | slang | 1,971 | 99.1% | 8 | 9 | 0 | 0 |
 | verilator | 1,598 | 80.4% | 212 | 171 | 6 | 1 |
 | svlint | 1,412 | 71.0% | 34 | 542 | 0 | 0 |
-| svparse0 | 784 | 39.4% | 286 | 626 | 292 | 0 |
 
 False-reject: the tool reports an error on legal code. False-accept: it
 accepts code the LRM says is illegal. Wrong error: it rejects an illegal file,
@@ -51,28 +50,23 @@ is not held to it. Crash includes a timeout.
 - **svlint** is a style linter with a parser, not a checker, so it accepts most
   semantic errors (542 false-accepts, 80 in chapter 6, 57 in chapter 8, 52 in
   chapter 23, 43 in chapter 7). Its parse errors are right: 34 false-rejects.
-- **svparse0** (the v0/v1 parser) is syntax only. Its 626 false-accepts are
-  the semantic tests it cannot see, and its 286 false-rejects are grammar it
-  does not cover (chapter 6 73, chapter 11 37, chapter 7 31). Most of its
-  wrong errors (208) are in Annex B: it rejects a keyword used as an
-  identifier, but not on that line.
 
 ## By chapter
 
 Tests each tool agrees with the LRM on. Chapters where a tool is not at the
 chapter total are marked in the full table in `matrix.md`; the largest gaps:
 
-| Chapter | Tests | svparse2 | slang | verilator | svlint | svparse0 |
-|---|---:|---:|---:|---:|---:|---:|
-| 6 Data types | 199 | 199 | 199 | 157 | 115 | 38 |
-| 7 Aggregate data types | 109 | 109 | 103 | 78 | 64 | 33 |
-| 8 Classes | 114 | 114 | 114 | 94 | 57 | 47 |
-| 23 Modules and hierarchy | 97 | 97 | 97 | 73 | 45 | 35 |
-| 16 Assertions | 90 | 90 | 90 | 65 | 70 | 54 |
-| 18 Constrained random | 88 | 88 | 86 | 76 | 54 | 40 |
-| 15 Interprocess communication | 33 | 33 | 33 | 18 | 19 | 20 |
-| A Formal syntax | 84 | 84 | 84 | 61 | 81 | 62 |
-| Total | 1,988 | 1,988 | 1,971 | 1,598 | 1,412 | 784 |
+| Chapter | Tests | svparse2 | slang | verilator | svlint |
+|---|---:|---:|---:|---:|---:|
+| 6 Data types | 199 | 199 | 199 | 157 | 115 |
+| 7 Aggregate data types | 109 | 109 | 103 | 78 | 64 |
+| 8 Classes | 114 | 114 | 114 | 94 | 57 |
+| 23 Modules and hierarchy | 97 | 97 | 97 | 73 | 45 |
+| 16 Assertions | 90 | 90 | 90 | 65 | 70 |
+| 18 Constrained random | 88 | 88 | 86 | 76 | 54 |
+| 15 Interprocess communication | 33 | 33 | 33 | 18 | 19 |
+| A Formal syntax | 84 | 84 | 84 | 61 | 81 |
+| Total | 1,988 | 1,988 | 1,971 | 1,598 | 1,412 |
 
 ## Caveats
 

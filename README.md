@@ -1,16 +1,15 @@
-# svparse v2
+# svparse
 
 An error-tolerant SystemVerilog front end for Go, built for language-server
 style tooling: it never panics or stops on malformed or mid-edit source.
-
-This is the `github.com/jfetkotto/svparse/v2` module. It is a pre-release
-(there is no `v2.0.0` tag); the released declaration-grade parser is the v0.1 line
-in the parent directory. The [top-level README](../README.md) compares the two
-and explains how to move from one to the other.
+It parses the whole language (IEEE 1800-2023), resolves names and types,
+elaborates a design and lints it, as a library (`github.com/jfetkotto/svparse/v2`)
+or a command-line tool. The [sigils](https://github.com/jfetkotto/sigils)
+language server is built on it.
 
 ## Capabilities
 
-From source text svparse v2 produces:
+From source text svparse produces:
 
 - a **syntax tree** of the whole language (`ast`, `parser`): declarations,
   expressions, statements, `always`/`initial`/`assign`, generate constructs,
@@ -46,7 +45,7 @@ From source text svparse v2 produces:
 ## Command line
 
 ```sh
-go install github.com/jfetkotto/svparse/v2/cmd/svparse@latest   # once v2.0.0 is released
+go install github.com/jfetkotto/svparse/v2/cmd/svparse@latest
 
 svparse check    [flags] files...   syntax, semantic checks and elaboration
 svparse lint     [flags] files...   check, plus lint rules
@@ -211,33 +210,32 @@ findings := lint.Run(ctx, lint.Input{Comp: comp, Design: design, Comments: comme
 - `elab.Elaborate` and `lint.Run` take a `context.Context` and stop early when
   it is cancelled.
 
-## Status
-
-svparse v2 is being built toward `v2.0.0`; [docs/roadmap.md](../docs/roadmap.md)
-records each step and the conformance count at each. Known limits: `defparam`
-paths with indices are not followed, and the name check does not look into
-primitives (UDPs) or checkers.
-
 ## Known differences
 
-Not reported, though the LRM does not allow it:
+Accepted, though the LRM does not allow it (the
+[roadmap](docs/roadmap.md) tracks the fixes):
 
+- An output port or output argument of an integral type driving an enum
+  variable.
+- A queue given to `$readmemh`, a string given to `$urandom_range`, a bad
+  `$dumpvars` argument, and `s.putc(null, ...)`.
+- A member of a type name (`st.a` where `st` is a typedef), a member of an
+  `int` iterator item (`item.zz`), and an unknown `std::` name.
+- A public method overriding a protected virtual one.
 - A dimension that is not constant is found from the names in it: a variable, a
   net, or a hierarchical name into a module. Anything else that stops it being
   constant is found only if something uses the type.
 - A hierarchical name inside `$bits` and the other type queries, where a
   constant is wanted.
-- A good many semantic errors, among them: system functions given arguments of
-  the wrong type (`$cosh(null)`), implicit conversions slang asks for a cast
-  on (a number into a `string`), constant indexes out of bounds, unresolved
-  hierarchical paths, and operands an operator cannot take outside assignments
-  and conditions.
-- Some rarer syntax: a repeated name in a checker's formals, a dimension left
-  empty after a typedef name, `default` among a constructor call's other
-  arguments, and declarations among an interface class's members.
+- Some rarer syntax: a repeated name in a checker's formals, `super.new( ,
+  default)`, and `default` among a constructor's other formals.
+- Undeclared names inside primitives (UDPs) and checkers.
+
+`defparam` paths with indices are not followed.
 
 Where svparse and slang disagree and svparse follows the LRM:
 
+- A constant index out of bounds is accepted: it is not an error (LRM 7.4.6).
 - `` `ifdef (!!B)`` is accepted: LRM 22.6 allows `!` before any condition.
 - A value on its own after a delay, `#1 1;`, is rejected: no statement is a
   bare value (LRM A.6.4).
@@ -263,6 +261,29 @@ arbitrary input, and two corpus tests over the vendored sv-tests files under
 checked-in baseline, and `internal/conformance` runs each file through the
 stage its metadata asks for (parsing, elaboration) and compares with the
 expected result, against `testdata/conformance-baseline.txt`.
+
+## Upgrading from v0.1.x
+
+`v0.1.x` parsed declarations only. To move to v2:
+
+- Add `/v2` to every import path.
+- Expressions and statements are trees (`ast.Expr`, `ast.Stmt`). The raw token
+  span fields (`Variable.Initial`, `Parameter.Default`, `Dim.Left` and the
+  like) are gone: use `InitialExpr`, `DefaultExpr`, `LeftExpr` and so on, and
+  print one with `ast.ExprString`.
+- Containers hold more kinds of declaration. A switch over declaration types
+  should ignore the ones it does not know.
+- `parser.Parse` also reports errors inside bodies and expressions, so a file
+  that parsed without errors before may report some now.
+
+## Releases
+
+`v2.0.0` is the first release of the full front end: a syntax tree of the whole
+language, a semantic model, elaboration, lint and the `svparse` command. It
+passes its own [LRM test suite](lrmsuite/README.md) of 1,988 cases.
+
+Releases are tagged on `main`; development happens on `devel`, one branch per
+change, merged with a merge commit.
 
 ## License
 

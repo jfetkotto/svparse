@@ -1,6 +1,6 @@
 # Speed and memory: svparse against the other tools
 
-Measured on 2026-12-12 with `v2/scripts/tools.py --runs 3` (median of 3), svparse
+Measured on 2026-12-12 with `scripts/tools.py --runs 3` (median of 3), svparse
 `devel` at 7123d39, slang 12.2.0, Verilator 5.052, svlint 0.9.5, on an Apple
 Silicon Mac. The 18 designs are the real projects in `~/proj/sigilsbench` (7k to
 96k lines; blackparrot, cva6, uvm, taxi and riscv-dv are the largest). Time is
@@ -17,8 +17,6 @@ What each column runs:
 | svparse-lint | `svparse lint` | check plus every lint rule |
 | slang-all | `slang -Weverything` | every slang warning |
 | svlint-all | `svlint`, every rule on | parse plus 170 style rules |
-
-svparse0 (the v0/v1 parser) has no command-line tool, so it is not measured.
 
 ## Summary
 
