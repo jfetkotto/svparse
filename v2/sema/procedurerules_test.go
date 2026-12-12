@@ -34,3 +34,46 @@ func TestProceduralRules(t *testing.T) {
 		}
 	}
 }
+
+// Procedure and subroutine rules of LRM chapters 9 and 13.
+func TestProcedureAndSubroutineRules(t *testing.T) {
+	cases := []struct {
+		name, src, want string
+	}{
+		{"initial in a package", "package p; int x; initial x = 1; endpackage", "invalid-statement"},
+		{"always_comb with wait", "module m; logic a, y; always_comb begin wait (a); y = a; end endmodule", "invalid-statement"},
+		{"always_comb with a delay", "module m; logic a, y; always_comb begin #1 y = a; end endmodule", "invalid-statement"},
+		{"always_ff with a delay", "module m; logic clk, d, q; always_ff @(posedge clk) begin #1 q <= d; end endmodule", "invalid-statement"},
+		{"always_ff without an event", "module m; logic d, q; always_ff q <= d; endmodule", "invalid-statement"},
+		{"always_ff", "module m; logic clk, d, q; always_ff @(posedge clk) q <= d; endmodule", ""},
+		{"final with a delay", "module m; final begin #1 $display(\"x\"); end endmodule", "invalid-statement"},
+		{"final with an event", "module m; logic clk; final begin @(posedge clk); end endmodule", "invalid-statement"},
+		{"end label without a begin label", "module m; initial begin end : a endmodule", "invalid-statement"},
+		{"end label after a statement label", "module m; initial name: begin end : name endmodule", ""},
+		{"disable of a variable", "module m; int x; initial disable x; endmodule", "invalid-statement"},
+		{"process new", "module m; process p; initial p = new; endmodule", "class-rule"},
+		{"process method", "module m; process p; initial p.pause(); endmodule", "invalid-expression"},
+		{"process self", "module m; process p; initial p = process::self(); endmodule", ""},
+		{"ref in a static task", "module m; task t(ref int a); endtask endmodule", "invalid-statement"},
+		{"ref in an automatic task", "module m; task automatic t(ref int a); endtask endmodule", ""},
+		{"const ref assigned", "module m; task automatic t(const ref int a); a = 1; endtask endmodule", "assign-to-constant"},
+		{"function calls a task", "module m; task t; #1; endtask function void f(); t(); endfunction endmodule", "invalid-statement"},
+		{"output given a constant", "module m; function void f(output int b); b = 1; endfunction initial f(5); endmodule", "invalid-expression"},
+		{"ref given a constant", "module m; function automatic void f(ref int a); a = 1; endfunction initial f(5); endmodule", "invalid-expression"},
+		{"ref given a net", "module m; wire w; function automatic void f(ref logic a); endfunction initial f(w); endmodule", "invalid-expression"},
+		{"non-void function without parentheses", "module m; function int f(); return 1; endfunction int n; initial n = f; endmodule", "invalid-expression"},
+		{"export of an unknown function", "module m; export \"DPI-C\" function nosuch; endmodule", "undeclared-identifier"},
+	}
+	for _, c := range cases {
+		got := codes(checkSrc(t, c.src))
+		if ds := checkNames(t, c.src); len(ds) > 0 {
+			if got != "" {
+				got += ","
+			}
+			got += codes(ds)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

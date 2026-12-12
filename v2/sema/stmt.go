@@ -49,7 +49,9 @@ func (m *Model) CheckStatementsIn(files map[string]bool) []diag.Diagnostic {
 }
 
 type checker struct {
-	m        *Model
+	m       *Model
+	labeled map[*ast.Block]bool // blocks that a statement label names
+
 	set      diag.Set
 	writes   map[*Symbol][]write
 	external map[string]bool // see externalDefinitions
@@ -99,6 +101,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		c.classRules(cs, n)
 		c.decls(cs, n.Body)
 	case *ast.Function:
+		c.argumentRules(s, n.Lifetime, n.Args, n.Scope != "" || n.Prototype)
 		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
 		c.subroutine(c.scopeOf(n, s), "function", n.Name, n.Scope, n.ReturnType, n.Stmts)
 		if n.Scope == "" {
@@ -110,6 +113,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 			c.outOfBlockRules(s, n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
 		}
 	case *ast.Task:
+		c.argumentRules(s, n.Lifetime, n.Args, n.Scope != "" || n.Prototype)
 		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
 		c.subroutine(c.scopeOf(n, s), "task", n.Name, n.Scope, ast.Type{}, n.Stmts)
 		if n.Scope == "" {
@@ -121,12 +125,15 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 			c.outOfBlockRules(s, n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
 		}
 	case *ast.Initial:
+		c.procedureRules(s, n)
 		c.process(s, &procInfo{"initial", n}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.Final:
+		c.procedureRules(s, n)
 		c.process(s, &procInfo{"final", n}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.Always:
+		c.procedureRules(s, n)
 		c.process(s, &procInfo{n.Kind, n}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.AssertionItem:
@@ -246,7 +253,17 @@ func (w *stmtWalker) with(f func(*stmtCtx)) *stmtWalker {
 func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	c, ctx := w.c, w.ctx
 	switch n := n.(type) {
+	case *ast.Labeled:
+		if b, ok := n.Body.(*ast.Block); ok {
+			if c.labeled == nil {
+				c.labeled = map[*ast.Block]bool{}
+			}
+			c.labeled[b] = true
+		}
 	case *ast.Block:
+		if n.EndLabel != "" && n.Label == "" && !c.labeled[n] {
+			c.errorf(diag.CodeInvalidStatement, n.Pos(), "end label %q has no matching label on the block (LRM 9.3.4)", n.EndLabel)
+		}
 		if n.Fork && ctx.sub != nil && ctx.sub.kind == "function" && n.Join != "join_none" {
 			c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q can only contain fork ... join_none (LRM 13.4)", ctx.sub.name)
 		}
@@ -355,7 +372,20 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, "blocking")
 	case *ast.IncDec:
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.X, "blocking")
+	case *ast.Disable:
+		if id, ok := n.Target.(*ast.Ident); ok && ctx.scope != nil {
+			if sym := ctx.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymParameter) {
+				c.errorf(diag.CodeInvalidStatement, n.Pos(), "disable names a block or a task, not the %s %q (LRM 9.6.2)", sym.Kind, id.Name)
+			}
+		}
 	case *ast.ExprStmt:
+		if call, ok := n.X.(*ast.Call); ok && ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned && ctx.scope != nil {
+			if id, ok := call.Func.(*ast.Ident); ok {
+				if sym := ctx.scope.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymTask {
+					c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q calls the task %q, which may block (LRM 13.4)", ctx.sub.name, id.Name)
+				}
+			}
+		}
 		// $readmemh and $readmemb write the memory they load (LRM 21.4).
 		if call, ok := n.X.(*ast.Call); ok && len(call.Args) >= 2 {
 			if id, ok := call.Func.(*ast.Ident); ok && (id.Name == "$readmemh" || id.Name == "$readmemb") {
@@ -618,6 +648,11 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 	for _, t := range ts {
 		sym := t.sym
 		switch sym.Kind {
+		case SymArg:
+			if a, isArg := sym.Decl.(*ast.Arg); isArg && a.Const && a.Direction == ast.DirRef {
+				c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "%q is a const ref argument and cannot be assigned (LRM 13.5.2)", sym.Name)
+				continue
+			}
 		case SymLoopVar:
 			if _, bare := unparen(lhs).(*ast.Ident); !bare {
 				continue // a member of an object the variable holds

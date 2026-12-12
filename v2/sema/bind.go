@@ -426,6 +426,17 @@ func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 		})
 		return &BTypeRef{exprInfo{Invalid, e}, t}
 	case sym.Kind == SymFunction:
+		if fn, ok := sym.Decl.(*ast.Function); ok && fn.ReturnType.Name != "void" && fn.ReturnType.Name != "" && sym.Scope != nil && sym.Scope.Kind != ScopeClass && len(fn.Args) == 0 && !fn.Prototype {
+			inside := false
+			for s := b.scope; s != nil; s = s.Parent {
+				if s.Node == ast.Node(fn) {
+					inside = true
+				}
+			}
+			if !inside {
+				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a call of the non-void function %q needs parentheses (LRM 13.5.5)", sym.Name)
+			}
+		}
 		return &BCall{exprInfo: exprInfo{b.returnType(sym), e}, Name: sym.Name, Sym: sym}
 	}
 	return &BName{exprInfo: exprInfo{Invalid, e}, Sym: sym}

@@ -643,6 +643,14 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Let:
 		w.c.letRules(w, n)
 		return nil
+	case *ast.DPIExport:
+		if w.scope != nil && w.c.suppress == 0 {
+			if sym := w.scope.Lookup(n.Name).Symbol; sym == nil || sym.Kind != SymFunction && sym.Kind != SymTask {
+				w.c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: n.Pos(),
+					Message: "export names " + n.Name + ", which is not a " + n.Kind + " in this scope (LRM 35.7)"})
+			}
+		}
+		return nil
 	case *ast.ConstraintBlock, *ast.UDP,
 		*ast.Defparam, *ast.Bind, *ast.Alias, *ast.Export:
 		return nil

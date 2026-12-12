@@ -143,13 +143,14 @@ func TestClassMethodDeclarations(t *testing.T) {
 	}
 }
 
-// A function with arguments to give is not named alone (LRM 13.3).
+// A function with arguments to give is not named alone (LRM 13.3), and a
+// non-void function outside a class is called with parentheses (LRM 13.5.5).
 func TestBareFunctionNames(t *testing.T) {
 	for src, want := range map[string]int{
 		"module m; int a; function int f(int v); return v; endfunction initial a = f; endmodule":     1,
 		"module m; int a; function int f(int v); return v; endfunction initial a = f(1); endmodule":  0,
 		"module m; int a; function int f(int v = 1); return v; endfunction initial a = f; endmodule": 0,
-		"module m; int a; function int f(); return 1; endfunction initial a = f; endmodule":          0,
+		"module m; int a; function int f(); return 1; endfunction initial a = f; endmodule":          1,
 		"module m; function int f(int v); f = v; if (v > 0) f = f + 1; endfunction endmodule":        0,
 		"module m; int a; function int f(int v); return v; endfunction initial a = f(f); endmodule":  1,
 	} {

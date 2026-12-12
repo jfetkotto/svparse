@@ -9,17 +9,6 @@ tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	an index past the e
 tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	accepted, but illegal: Each specialization is its own type.
 tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	accepted, but illegal: 8.25-parameterized-class-wrong-type.sv
 tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	accepted, but illegal: Without #() a parameterized class cannot be the scope.
-tests/ch9/9.2.1-initial-in-package.sv	false-accept	accepted, but illegal: A procedure belongs to a module, interface, program or checker.
-tests/ch9/9.2.2.2-always-comb-wait.sv	false-accept	accepted, but illegal: 9.2.2.2-always-comb-wait.sv
-tests/ch9/9.2.2.2-always-comb-with-timing.sv	false-accept	accepted, but illegal: always_comb has its own sensitivity and no blocking timing control.
-tests/ch9/9.2.2.4-always-ff-blocking-timing.sv	false-accept	accepted, but illegal: 9.2.2.4-always-ff-blocking-timing.sv
-tests/ch9/9.2.2.4-always-ff-without-event.sv	false-accept	accepted, but illegal: always_ff needs one and only one event control.
-tests/ch9/9.2.3-final-with-delay.sv	false-accept	accepted, but illegal: A final procedure takes no time: no delay, wait or event control.
-tests/ch9/9.2.3-final-with-event.sv	false-accept	accepted, but illegal: 9.2.3-final-with-event.sv
-tests/ch9/9.3.1-block-end-label-without-begin-label.sv	false-accept	accepted, but illegal: 9.3.1-block-end-label-without-begin-label.sv
-tests/ch9/9.6.2-disable-variable.sv	false-accept	accepted, but illegal: 9.6.2-disable-variable.sv
-tests/ch9/9.7-process-new.sv	false-accept	accepted, but illegal: A process object is made by running a process, never with new.
-tests/ch9/9.7-process-unknown-method.sv	false-accept	accepted, but illegal: 9.7-process-unknown-method.sv
 tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	false-accept	accepted, but illegal: 10.10-unpacked-concatenation-wrong-count.sv
 tests/ch10/10.11-alias-of-variable.sv	false-accept	accepted, but illegal: 10.11-alias-of-variable.sv
 tests/ch10/10.11-alias-single-net.sv	false-accept	accepted, but illegal: 10.11-alias-single-net.sv
@@ -30,16 +19,7 @@ tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	accepted, but illegal: 
 tests/ch10/10.5-assign-statement-to-net.sv	false-accept	accepted, but illegal: The procedural "assign" statement applies to variables; force applies to nets.
 tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but illegal: A pattern has no type of its own; it needs one from its context.
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
-tests/ch13/13.3-task-ref-argument-in-static.sv	false-accept	accepted, but illegal: 13.3-task-ref-argument-in-static.sv
-tests/ch13/13.3.2-const-ref-assigned.sv	false-accept	accepted, but illegal: 13.3.2-const-ref-assigned.sv
-tests/ch13/13.4-function-calls-task.sv	false-accept	accepted, but illegal: A function cannot call a task, since a task may block.
-tests/ch13/13.4-function-output-given-constant.sv	false-accept	accepted, but illegal: 13.4-function-output-given-constant.sv
-tests/ch13/13.5.2-ref-argument-needs-variable.sv	false-accept	accepted, but illegal: 13.5.2-ref-argument-needs-variable.sv
-tests/ch13/13.5.2-ref-argument-of-net.sv	false-accept	accepted, but illegal: 13.5.2-ref-argument-of-net.sv
-tests/ch13/13.5.2-ref-argument-type-must-match.sv	false-accept	accepted, but illegal: 13.5.2-ref-argument-type-must-match.sv
 tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	accepted, but illegal: 13.5.3-default-argument-wrong-type.sv
-tests/ch13/13.5.5-nonvoid-function-without-parentheses.sv	false-accept	accepted, but illegal: Empty parentheses are optional for void functions, tasks and class methods,
-tests/ch13/13.6-export-unknown-function.sv	false-accept	accepted, but illegal: 13.6-export-unknown-function.sv
 tests/ch15/15.3-semaphore-bad-method.sv	false-accept	accepted, but illegal: 15.3-semaphore-bad-method.sv
 tests/ch15/15.3-semaphore-get-in-function.sv	false-accept	accepted, but illegal: get blocks, so a function cannot call it.
 tests/ch15/15.4-mailbox-bad-method.sv	false-accept	accepted, but illegal: 15.4-mailbox-bad-method.sv
@@ -98,7 +78,6 @@ tests/ch25/25.7-export-without-definition.sv	false-accept	accepted, but illegal:
 tests/ch25/25.7-import-unknown.sv	false-accept	accepted, but illegal: 25.7-import-unknown.sv
 tests/ch25/25.9-virtual-interface-new.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-new.sv
 tests/ch25/25.9-virtual-interface-wrong-type.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-wrong-type.sv
-tests/ch26/26.2-package-with-always.sv	false-accept	accepted, but illegal: 26.2-package-with-always.sv
 tests/ch26/26.2-package-with-hierarchical-reference.sv	false-accept	accepted, but illegal: 26.2-package-with-hierarchical-reference.sv
 tests/ch26/26.2-package-with-net.sv	false-accept	accepted, but illegal: 26.2-package-with-net.sv
 tests/ch26/26.3-explicit-import-conflicts-with-local.sv	false-accept	accepted, but illegal: 26.3-explicit-import-conflicts-with-local.sv
