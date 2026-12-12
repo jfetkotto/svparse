@@ -1,4 +1,4 @@
-// lrm: 23.3 23.3.1 23.3.2
+// lrm: 23.3 23.3.2
 // expect: pass
 module sub #(parameter int P = 1) (input logic a, output wire b); endmodule
 module top;

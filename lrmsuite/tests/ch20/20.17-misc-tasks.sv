@@ -1,4 +1,4 @@
-// lrm: 20.17 20.17.1 20.17.2
+// lrm: 20.17
 // expect: pass
 module m;
   int n;

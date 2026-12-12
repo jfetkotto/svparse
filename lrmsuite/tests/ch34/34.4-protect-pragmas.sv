@@ -1,4 +1,4 @@
-// lrm: 34.1 34.2 34.3 34.4 34.5
+// lrm: 34.4 34.5
 // expect: pass
 module m;
   `pragma protect begin

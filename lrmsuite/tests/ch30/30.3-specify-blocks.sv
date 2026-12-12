@@ -1,4 +1,4 @@
-// lrm: 30.3 30.4 30.4.2 30.4.5
+// lrm: 30.3 30.4.5
 // expect: pass
 module m (input a, b, c, input [3:0] v, output y, z, output [3:0] w);
   specify

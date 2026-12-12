@@ -1,4 +1,4 @@
-// lrm: 15.3 15.3.1 15.3.2 15.3.3 15.3.4
+// lrm: 15.3
 // expect: pass
 module m;
   semaphore s;

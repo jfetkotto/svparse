@@ -14,3 +14,8 @@ tests/ch5/5.7.1-decimal-x-with-digits.sv	false-accept	slang lenient: a decimal x
 tests/ch7/7.11-querying-dimension-out-of-range.sv	false-reject	slang strict: an out-of-range dimension argument returns 'x (20.7)
 tests/ch7/7.4.5-constant-index-out-of-range.sv	false-reject	slang strict: reading an invalid index returns the Table 7-1 value; tools may only warn (7.4.6)
 tests/chE/E.3-default-trireg-strength-out-of-range.sv	false-accept	slang lenient: the integer constant shall be between 0 and 250 (E.3)
+tests/ch7/7.9.4-assoc-first.sv	false-reject	slang strict: a constant function may call any built-in method on its own variables (13.4.3); slang refuses the associative array traversal methods
+tests/ch7/7.9.5-assoc-last.sv	false-reject	slang strict: a constant function may call any built-in method on its own variables (13.4.3); slang refuses the associative array traversal methods
+tests/ch7/7.9.6-assoc-next.sv	false-reject	slang strict: a constant function may call any built-in method on its own variables (13.4.3); slang refuses the associative array traversal methods
+tests/ch7/7.9.7-assoc-prev.sv	false-reject	slang strict: a constant function may call any built-in method on its own variables (13.4.3); slang refuses the associative array traversal methods
+tests/ch36/36.5-user-defined-function-types.sv	false-reject	slang strict: a PLI application may register any $name (36.3, 36.5); slang needs it known

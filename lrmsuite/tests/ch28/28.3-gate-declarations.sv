@@ -1,4 +1,4 @@
-// lrm: 28.3 28.3.1 28.3.2 28.3.3 28.3.4 28.3.5 28.3.6
+// lrm: 28.3
 // expect: pass
 module m;
   wire a, b, c, d, y, y2, y3;

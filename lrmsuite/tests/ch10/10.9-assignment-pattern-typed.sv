@@ -1,4 +1,4 @@
-// lrm: 10.9 10.9.1 10.9.2
+// lrm: 10.9
 // expect: pass
 module m;
   typedef int arr_t [3];

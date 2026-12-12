@@ -1,4 +1,4 @@
-// lrm: 19.7 19.7.1 19.10
+// lrm: 19.7
 // expect: pass
 module m (input logic [3:0] a, input logic clk);
   covergroup cg @(posedge clk);

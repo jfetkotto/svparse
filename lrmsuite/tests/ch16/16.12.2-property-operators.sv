@@ -1,4 +1,4 @@
-// lrm: 16.12.2 16.12.3 16.12.4 16.12.5 16.12.6 16.12.7 16.12.8
+// lrm: 16.12.2
 // expect: pass
 module m (input logic clk, a, b, c);
   property p1; a ##1 b; endproperty

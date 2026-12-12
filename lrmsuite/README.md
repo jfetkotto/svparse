@@ -5,13 +5,18 @@ Hand-written tests, one file per idea, each tied to the clause of IEEE
 (`svparse2`), the v0/v1 module (`svparse0`), slang, Verilator and svlint.
 The aim is to cover everything the LRM says about what source text is legal
 and what it means at elaboration time. `clauses.txt` lists every clause
-(about 1,700, from the headings); `lrmsuite coverage` shows which have a test.
+(about 1,700, from the headings); `lrmsuite coverage` shows which have a test,
+and which have a dedicated one: a test that cites at most two clauses, so its
+verdict is about them. A clause cited only by a test listing many is just shown
+to be writable alongside the others, so each clause gets a dedicated test, and
+`coverage -shared` lists the ones still without.
 
 The tests are original. They are not copied from the LRM.
 
 ## A test
 
-`tests/ch<N>/<clause>-<slug>.sv`, starting with comment lines:
+`tests/ch<N>/<clause>-<slug>.sv`, named for a clause it cites or a parent of one,
+starting with comment lines:
 
 ```
 // lrm: 5.7.1 5.7      clauses checked (at least one, from clauses.txt)
@@ -51,7 +56,8 @@ go run ./cmd/lrmsuite run [-tool t] [-chapter N] [-v]
                                             run; writes results/<tool>.tsv
 go run ./cmd/lrmsuite check -tool svparse2,slang
                                             fail if a tool differs from baseline/<tool>.txt
-go run ./cmd/lrmsuite coverage [-missing]   clause coverage
+go run ./cmd/lrmsuite coverage [-missing|-shared]
+                                            clauses cited and with a dedicated test
 go run ./cmd/lrmsuite matrix                results/matrix.md
 ```
 

@@ -1,4 +1,4 @@
-// lrm: 16.13 16.13.1 16.13.2
+// lrm: 16.13
 // expect: pass
 module m (input logic clk1, clk2, a, b, c);
   sequence s; @(posedge clk1) a ##1 @(posedge clk2) b; endsequence

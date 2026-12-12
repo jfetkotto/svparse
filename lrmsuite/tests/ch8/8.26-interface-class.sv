@@ -1,4 +1,4 @@
-// lrm: 8.26 8.26.1 8.26.2
+// lrm: 8.26
 // expect: pass
 module m;
   interface class IPut;

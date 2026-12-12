@@ -1,4 +1,4 @@
-// lrm: 25.7 25.7.1 25.7.2 25.7.3 25.7.4
+// lrm: 25.7 25.7.3
 // expect: pass
 interface bus;
   logic [7:0] d;

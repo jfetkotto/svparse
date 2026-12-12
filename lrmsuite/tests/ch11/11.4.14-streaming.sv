@@ -1,4 +1,4 @@
-// lrm: 11.4.14 11.4.14.1 11.4.14.2
+// lrm: 11.4.14
 // expect: pass
 module m;
   logic [7:0] a, b;

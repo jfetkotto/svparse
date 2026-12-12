@@ -1,4 +1,4 @@
-// lrm: 21.2 21.2.1 21.2.1.1 21.2.1.2 21.2.1.3 21.2.1.4 21.2.1.5 21.2.1.6 21.2.1.7
+// lrm: 21.2 21.2.1
 // expect: pass
 module m;
   int i; real r; logic [7:0] v; string s; time t; logic [3:0] x;

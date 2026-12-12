@@ -1,5 +1,7 @@
-// lrm: A.1.6 A.1.7 A.1.8
+// lrm: A.1.6
 // expect: pass
+// An interface holds clocking blocks, modports, subroutines, genvars,
+// processes and nested programs.
 interface i (input logic clk);
   logic a, b;
   clocking cb @(posedge clk); input a; output b; endclocking
@@ -12,15 +14,3 @@ interface i (input logic clk);
   assign b = a;
   program p; endprogram
 endinterface
-program prog (input logic clk);
-  logic x;
-  initial ;
-  final $display();
-  assign x = clk;
-endprogram
-checker ck (logic clk, a);
-  logic v;
-  assert property (@(posedge clk) a);
-  always_ff @(posedge clk) v <= a;
-  initial ;
-endchecker

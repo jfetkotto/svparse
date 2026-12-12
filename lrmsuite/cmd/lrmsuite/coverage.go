@@ -84,10 +84,15 @@ func notApplicable(c string, list []string) bool {
 	return false
 }
 
+// dedicatedMax is the most clauses a test may cite and still count as a test
+// of each of them.
+const dedicatedMax = 2
+
 func cmdCoverage(args []string) error {
 	fs := flag.NewFlagSet("coverage", flag.ExitOnError)
 	chapter := fs.String("chapter", "", "only this chapter (or annex letter)")
 	missing := fs.Bool("missing", false, "list the clauses without a test")
+	shared := fs.Bool("shared", false, "list the clauses cited only by tests that cite more than two clauses")
 	fs.Parse(args)
 	titles, order, err := loadClauses()
 	if err != nil {
@@ -101,13 +106,19 @@ func cmdCoverage(args []string) error {
 	if err != nil {
 		return err
 	}
-	count := map[string]int{}
+	// A test citing at most dedicatedMax clauses is one of their own: it
+	// shows the clause works, where a test citing many shows only that the
+	// clauses can be written together.
+	count, dedicated := map[string]int{}, map[string]int{}
 	for _, t := range tests {
 		for _, c := range t.Clauses {
 			count[c]++
+			if len(t.Clauses) <= dedicatedMax {
+				dedicated[c]++
+			}
 		}
 	}
-	total, covered := map[string]int{}, map[string]int{}
+	total, covered, own := map[string]int{}, map[string]int{}, map[string]int{}
 	skipped := 0
 	var chapters []string
 	hasChildren := map[string]bool{}
@@ -137,14 +148,24 @@ func cmdCoverage(args []string) error {
 		} else if *missing {
 			fmt.Printf("%s\t%s\n", c, titles[c])
 		}
+		if dedicated[c] > 0 {
+			own[ch]++
+		} else if *shared && count[c] > 0 {
+			fmt.Printf("%s\t%s\n", c, titles[c])
+		}
 	}
 	sort.Slice(chapters, func(i, j int) bool { return chapterLess(chapters[i], chapters[j]) })
-	all, got := 0, 0
+	if *missing || *shared {
+		return nil
+	}
+	all, got, mine := 0, 0, 0
+	fmt.Printf("%-3s %-52s %6s %9s %6s\n", "", "", "cited", "dedicated", "of")
 	for _, ch := range chapters {
-		fmt.Printf("%-3s %-52s %4d / %-4d\n", ch, titles[ch], covered[ch], total[ch])
+		fmt.Printf("%-3s %-52s %6d %9d %6d\n", ch, titles[ch], covered[ch], own[ch], total[ch])
 		all += total[ch]
 		got += covered[ch]
+		mine += own[ch]
 	}
-	fmt.Printf("    %-52s %4d / %-4d (%d tests, %d clauses not applicable)\n", "total", got, all, len(tests), skipped)
+	fmt.Printf("    %-52s %6d %9d %6d (%d tests, %d clauses not applicable)\n", "total", got, mine, all, len(tests), skipped)
 	return nil
 }

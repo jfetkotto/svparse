@@ -1,4 +1,4 @@
-// lrm: 25.9 25.9.1 25.9.2
+// lrm: 25.9
 // expect: pass
 interface bus (input logic clk);
   logic [7:0] data;

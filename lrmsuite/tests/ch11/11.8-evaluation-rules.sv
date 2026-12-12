@@ -1,4 +1,4 @@
-// lrm: 11.8 11.8.1 11.8.2 11.8.3
+// lrm: 11.8 11.8.1
 // expect: pass
 module m;
   localparam logic [3:0] A = 4'd9;

@@ -1,4 +1,4 @@
-// lrm: 20.8 20.8.1 20.8.2
+// lrm: 20.8 20.8.1
 // expect: pass
 module m;
   real r;

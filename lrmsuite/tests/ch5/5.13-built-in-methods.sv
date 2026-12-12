@@ -1,4 +1,4 @@
-// lrm: 5.13 6.16 7.5
+// lrm: 5.13
 // expect: pass
 // A built-in method is called like a class method, with a dot: string, array
 // and enum types have them.

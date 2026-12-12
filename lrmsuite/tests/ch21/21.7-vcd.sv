@@ -1,4 +1,4 @@
-// lrm: 21.7 21.7.1 21.7.3
+// lrm: 21.7
 // expect: pass
 module m;
   logic a;

@@ -1,4 +1,4 @@
-// lrm: 8.3 8.5 8.6
+// lrm: 8.3
 // expect: pass
 module m;
   class Packet;
