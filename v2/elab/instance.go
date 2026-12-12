@@ -573,6 +573,9 @@ func (e *elaborator) overridesOf(n *Node, sc *sema.Scope, def *sema.Definition, 
 			}
 			name = names[i]
 		}
+		if _, dup := ov[name]; dup {
+			e.errorf(diag.CodeDuplicatePortConnection, po.Pos(), "parameter %q of %q is overridden more than once (LRM 23.10)", name, def.Name)
+		}
 		ov[name] = override{expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
 	}
 	return ov
