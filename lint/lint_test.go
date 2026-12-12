@@ -146,22 +146,30 @@ func TestRegisterRejectsBadRules(t *testing.T) {
 }
 
 func TestConfigLoadAndValidate(t *testing.T) {
-	cfg, err := LoadConfig(strings.NewReader(`{"rules": {"implicit-net": "error"}, "ignore": ["third_party/**"]}`))
+	cfg, err := LoadConfig(strings.NewReader("rules:\n  implicit-net: error\n  unused-signal: off\nignore:\n  - third_party/**\n"))
 	if err != nil || cfg.Rules["implicit-net"] != "error" || len(cfg.Ignore) != 1 {
 		t.Fatalf("%+v %v", cfg, err)
 	}
+	// Unquoted, "off" is still the word and not a boolean.
+	if cfg.Rules["unused-signal"] != "off" {
+		t.Fatalf("off: %q", cfg.Rules["unused-signal"])
+	}
 	for name, src := range map[string]string{
-		"unknown rule":  `{"rules": {"nonsense": "off"}}`,
-		"unknown level": `{"rules": {"implicit-net": "loud"}}`,
-		"unknown key":   `{"rulez": {}}`,
-		"bad json":      `{"rules": `,
+		"unknown rule":   "rules:\n  nonsense: off\n",
+		"unknown level":  "rules:\n  implicit-net: loud\n",
+		"unknown key":    "rulez: {}\n",
+		"malformed":      "rules: [\n",
+		"wrong type":     "rules:\n  - implicit-net\n",
+		"unquoted alias": "ignore:\n  - **/*.sv\n",
 	} {
 		if _, err := LoadConfig(strings.NewReader(src)); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
-	if cfg, err := LoadConfig(strings.NewReader("")); err != nil || len(cfg.Rules) != 0 {
-		t.Errorf("an empty config is valid: %v %v", cfg, err)
+	for _, src := range []string{"", "# nothing set\n"} {
+		if cfg, err := LoadConfig(strings.NewReader(src)); err != nil || len(cfg.Rules) != 0 {
+			t.Errorf("%q is a valid empty config: %v %v", src, cfg, err)
+		}
 	}
 }
 
@@ -336,8 +344,9 @@ func TestPositionsAreWithinTheirFile(t *testing.T) {
 }
 
 func FuzzLoadConfig(f *testing.F) {
-	f.Add(`{"rules": {"implicit-net": "off"}, "ignore": ["a/**", "*.sv", "x?y"]}`)
+	f.Add("rules:\n  implicit-net: off\nignore: [a/**, \"*.sv\", x?y]\n")
 	f.Add(`{"ignore": ["(((", "**/**", "\\"]}`)
+	f.Add("a: &a [x, x]\nb: &b [*a, *a]\nignore: *b\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		cfg, err := LoadConfig(strings.NewReader(src))
 		if err == nil {

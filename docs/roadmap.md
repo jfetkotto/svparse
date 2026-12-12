@@ -2,9 +2,9 @@
 
 Each checkbox is one branch. Take the next unchecked item and tick it when it
 merges. If a session stops partway through an item, leave a short "Status:"
-note under it. The history of how v2.0.0 was built is in git.
+note under it. The history of how v2.0.1 was built is in git.
 
-## In v2.0.0
+## In v2.0.1
 
 - A parser for the whole language (IEEE 1800-2023), error tolerant and fuzzed.
 - A semantic model: types, scopes, name lookup, typed expressions, constant

@@ -59,7 +59,7 @@ svparse dump-ast [flags] files...   print the syntax tree
 | `-D name[=value]` | define a macro (repeatable) |
 | `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
 | `-f listfile` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list |
-| `--config file` | lint configuration (default: `.svparse.json` if present) |
+| `--config file` | lint configuration (default: `.svparse.yaml` if present) |
 | `--format text\|json` | output format |
 | `--werror` | warnings fail the run |
 | `--mfcu` | make the files one compilation unit: one `$unit` scope, and macros carry from file to file |
@@ -115,11 +115,16 @@ svparse lint --top soc_top -f filelists/soc.f
 | `unconnected-output` | warning | an instance leaving an output or inout out of its connection list (`.port()` leaves one open on purpose) |
 
 A configuration maps a rule to `error`, `warning`, `info`, `hint` or `off`, and
-lists ignore globs (`**` crosses directories):
+lists ignore globs (`**` crosses directories). The command reads it from
+`.svparse.yaml`, or the file `--config` names:
 
-```json
-{"rules": {"implicit-net": "error", "unused-signal": "off"},
- "ignore": ["third_party/**"]}
+```yaml
+rules:
+  implicit-net: error
+  unused-signal: off
+ignore:
+  - third_party/**
+  - "**/generated/*.sv" # a glob starting with * has to be quoted
 ```
 
 A single finding is silenced in the source with `// svparse: disable=<rule>`
@@ -278,9 +283,10 @@ expected result, against `testdata/conformance-baseline.txt`.
 
 ## Releases
 
-`v2.0.0` is the first release of the full front end: a syntax tree of the whole
-language, a semantic model, elaboration, lint and the `svparse` command. It
-passes its own [LRM test suite](lrmsuite/README.md) of 1,988 cases.
+`v2.0.1` is the first release of the full front end (`v2.0.0` was tagged in
+error and is retracted): a syntax tree of the whole language, a semantic model,
+elaboration, lint and the `svparse` command. It passes its own [LRM test
+suite](lrmsuite/README.md) of 1,988 cases.
 
 Releases are tagged on `main`; development happens on `devel`, one branch per
 change, merged with a merge commit.

@@ -32,6 +32,10 @@ The repository is one Go module, `github.com/jfetkotto/svparse/v2`, at the
 root; `lrmsuite/` is a separate module that tests it. Releases are tagged
 `v2.x.y`.
 
+Packages that other modules import sit at the top level and everything else
+goes under `internal/`, as the Go module layout guidance has it; there is no
+`pkg/`.
+
 ## Writing style
 
 Never use the em-dash character in any output: prose, docs, commit messages,
