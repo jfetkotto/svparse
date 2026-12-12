@@ -677,6 +677,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			return
 		}
 	}
+	c.m.modportWrite(&c.set, s, lhs)
 	ts, ok := c.lvalues(s, lhs, true)
 	if !ok {
 		c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "this expression cannot be assigned to")

@@ -251,6 +251,9 @@ func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
 	if p.Direction == ast.DirInout && p.Var {
 		add("an inout port is a net, not a variable (LRM 23.2.2.3)")
 	}
+	if p.Direction == ast.DirRef && (p.NetType != "" || builtinNets[p.Type.Name]) {
+		add("a ref port is a variable, not a net (LRM 23.2.2.3)")
+	}
 	if p.DefaultExpr != nil {
 		isNet := p.NetType != "" || p.Type.Name == "wire"
 		switch {
@@ -268,7 +271,11 @@ func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
 // must declare (LRM 23.2.2.1). A header with any direction or type is ANSI,
 // where a bare name takes the direction and type before it.
 func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
-	if s == nil || c.suppress > 0 || n.WildcardPorts {
+	if s == nil || c.suppress > 0 {
+		return
+	}
+	if n.WildcardPorts {
+		c.externAnsiRedeclared(n)
 		return
 	}
 	if ex := c.m.comp.index().externs[n.Name]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
@@ -286,6 +293,34 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 		if !p.FromBody && !p.Explicit && !p.Repeated && p.Name != "" {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: p.Pos(),
 				Message: "port " + p.Name + " is listed in the header but declared nowhere (LRM 23.2.2.1)"})
+		}
+	}
+}
+
+// externAnsiRedeclared checks "module m (.*);" against an ANSI extern
+// declaration: (.*) places the extern's ports on the module as they are
+// written there (LRM 23.5), so the module has an ANSI header, and its body
+// cannot declare those ports again (LRM 23.2.2.2). With a non-ANSI extern the
+// body declares them, as the clause's example does.
+func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
+	ex := c.m.comp.index().externs[n.Name]
+	if ex == nil {
+		return
+	}
+	ansi := map[string]bool{}
+	for i := range ex.Ports {
+		p := &ex.Ports[i]
+		if p.Direction != "" || p.Type.Name != "" || len(p.Type.PackedDims) > 0 || p.Var || p.NetType != "" {
+			ansi[p.Name] = true
+		}
+	}
+	if len(ansi) == 0 {
+		return
+	}
+	for _, d := range n.Body {
+		if pd, ok := d.(*ast.PortDecl); ok && ansi[pd.Name] {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: pd.Pos(),
+				Message: "port " + pd.Name + " comes from the ANSI extern declaration, so it cannot be declared again (LRM 23.5)"})
 		}
 	}
 }

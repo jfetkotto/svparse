@@ -1412,6 +1412,9 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 	ast.Inspect(e, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.MemberSelect:
+			if r := rootSelect(x); r != nil {
+				c.m.modportMember(&c.set, s, r)
+			}
 			// The way to something; a value it starts from is still read, and
 			// so are the indexes on the way.
 			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[id.Name] {
