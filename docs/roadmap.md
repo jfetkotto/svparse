@@ -1590,6 +1590,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-hierarchy`: chapter 23 false-accepts (non-ANSI port declarations, port defaults, inout and ref connection kinds, implicit named connections, repeated overrides, instance array widths, extern module ports); 12 fixed.
 - [x] `bugfix/lrm-gates`: chapter 28 false-accepts (gate delay and terminal counts, strengths, duplicate instance names, instance array widths); 10 fixed.
 - [x] `bugfix/lrm-sequential`: chapter 14 false-accepts (clocking blocks: defaults, events, skews, drives, clockvar names, cycle delays); 13 fixed.
+- [x] `bugfix/lrm-procedural`: chapter 12 false-accepts (if conditions, qualifiers on else if, case items and defaults, matches patterns, foreach variables and dimensions, break in fork); 12 fixed.
 - [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption

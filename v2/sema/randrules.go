@@ -114,9 +114,28 @@ func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
 // foreachVars reports a constraint foreach with more loop variables than the
 // array has dimensions (LRM 18.5.8).
 func (c *checker) foreachVars(cs *Scope, n *ast.ConstraintForeach) {
-	if n.Array == nil {
+	c.foreachDims(cs, n.Array, n.Vars, n.Pos())
+}
+
+// foreachDims reports a foreach with more loop variables than the array has
+// dimensions, over something that is not an array, or with a variable named as
+// the array (LRM 12.7.3).
+func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.Position) {
+	if array == nil {
 		return
 	}
+	if id := rootIdent(array); id != nil {
+		for _, v := range vars {
+			if v == id.Name {
+				c.errorf(diag.CodeClassRule, at, "foreach variable %q has the name of the array (LRM 12.7.3)", v)
+			}
+		}
+	}
+	n := struct {
+		Array ast.Expr
+		Vars  []string
+	}{array, vars}
+	pos := at
 	x, _ := c.m.Query(cs, n.Array)
 	if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {
 		return
@@ -134,9 +153,21 @@ func (c *checker) foreachVars(cs *Scope, n *ast.ConstraintForeach) {
 			t = Resolve(a.Elem)
 		case *PackedArray:
 			t = Resolve(a.Elem)
+		case *Integral:
+			if !a.HasRange {
+				if len(n.Vars) > dims {
+					c.errorf(diag.CodeClassRule, pos, "foreach names %d index variables, but %s has %d dimensions (LRM 12.7.3)", len(n.Vars), x.Type(), dims)
+				}
+				return
+			}
+			t = typeBit // a vector's bits
 		default:
+			if t == String {
+				t = typeBit
+				continue
+			}
 			if len(n.Vars) > dims {
-				c.errorf(diag.CodeClassRule, n.Pos(), "foreach names %d index variables, but the array has %d dimensions (LRM 18.5.8)", len(n.Vars), dims)
+				c.errorf(diag.CodeClassRule, pos, "foreach names %d index variables, but the array has %d dimensions (LRM 18.5.8)", len(n.Vars), dims)
 			}
 			return
 		}
