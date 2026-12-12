@@ -1606,7 +1606,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-review-1`: multiclocked `|->` accepted (16.13.2), real constraint antecedents accepted (18.5.5), nets allowed in packages unless they carry an implicit continuous assignment (26.2), a wildcard import is not seen by references above it and a later declaration of a name it supplied is an error (26.3). LRM suite baseline 12 to 8.
 - [x] `bugfix/lrm-review-2`: through a modport only the listed members are reachable (parameters and types excepted) and its inputs cannot be written (25.5); a ref port cannot be a net (23.2.2.3); `(.*)` with an ANSI extern declaration makes the header ANSI, so the body cannot declare those ports again (23.5). LRM suite baseline 8 to 4.
 - [x] `bugfix/lrm-review-3`: errors placed on the construct at fault (an end label with no begin label, 9.3.4; a port default, 23.2.2.4; the second default of a case generate, 27.5); a recursive macro is reported at its use (22.5.1). svparse2 passes all 1,713 LRM suite tests with error lines checked, empty baseline.
-- [ ] `chore/lrm-clause-citations`: svparse2 diagnostics cite 1800-2023 clause numbers.
+- [x] `chore/lrm-clause-citations`: the 418 diagnostics that cite a clause were scored against the 1800-2023 text of the clause they name; 29 pointed at the wrong clause (alias 10.11, const properties 8.19, solve-before 18.5.9, soft constraints 18.5.13, timing check edges and notifiers 31.5 and 31.6, UDP initial values 29.3.3, gate terminals by gate kind, and others) and now cite the right one.
 - [ ] `chore/lrmsuite-dedicated`: coverage counts clauses with a test of their own; omnibus tests split; elaboration checks where the answer can be computed.
 
 ## M9: sigilsv2 adoption

@@ -306,7 +306,7 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 	for _, m := range all {
 		if !have[m.name] {
 			have[m.name] = true
-			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q does not provide the method %q of interface class %q (LRM 8.26.5)", cl.Name, m.name, m.owner.Name)
+			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q does not provide the method %q of interface class %q (LRM 8.26.2)", cl.Name, m.name, m.owner.Name)
 		}
 	}
 }

@@ -111,7 +111,7 @@ func (c *checker) randcRules(cl *ast.Class) {
 				case *ast.ConstraintExpr:
 					if n.Soft {
 						if v := uses(n.X); v != "" {
-							c.errorf(diag.CodeClassRule, n.Pos(), "soft constraint on randc variable %q (LRM 18.5.14)", v)
+							c.errorf(diag.CodeClassRule, n.Pos(), "soft constraint on randc variable %q (LRM 18.5.13)", v)
 						}
 					}
 				case *ast.Dist:
@@ -122,7 +122,7 @@ func (c *checker) randcRules(cl *ast.Class) {
 					for _, list := range [][]ast.Expr{n.Solve, n.Before} {
 						for _, e := range list {
 							if v := uses(e); v != "" {
-								c.errorf(diag.CodeClassRule, e.Pos(), "randc variable %q cannot be ordered with solve ... before (LRM 18.5.10)", v)
+								c.errorf(diag.CodeClassRule, e.Pos(), "randc variable %q cannot be ordered with solve ... before (LRM 18.5.9)", v)
 							}
 						}
 					}

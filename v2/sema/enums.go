@@ -84,7 +84,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 		names := mem.Names()
 		if mem.ValueExpr == nil {
 			if afterUnknown {
-				c.errorf(diag.CodeInvalidEnumValue, mem.Pos(), "enum member %q follows a member with an x or z value and needs a value of its own (LRM 6.19.2)", mem.Name)
+				c.errorf(diag.CodeInvalidEnumValue, mem.Pos(), "enum member %q follows a member with an x or z value and needs a value of its own (LRM 6.19)", mem.Name)
 				continue
 			}
 			for _, name := range names {

@@ -280,7 +280,7 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 	if inCtor && prop.InitialExpr == nil {
 		return
 	}
-	c.errorf(diag.CodeAssignToConstant, a.Pos(), "%q is a const property and cannot be assigned here (LRM 8.20)", name)
+	c.errorf(diag.CodeAssignToConstant, a.Pos(), "%q is a const property and cannot be assigned here (LRM 8.19)", name)
 }
 
 // outOfBlockRules checks a method defined outside its class, "function int

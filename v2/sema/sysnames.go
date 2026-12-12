@@ -17,7 +17,7 @@ func (b *binder) systemNameRules(e ast.Expr, name string, src []ast.Expr, args [
 		}
 	case "$dist_uniform", "$dist_normal", "$dist_exponential", "$dist_poisson", "$dist_chi_square", "$dist_t", "$dist_erlang":
 		if len(src) > 0 && !isLvalueExpr(src[0]) {
-			b.errorf(diag.CodeInvalidExpression, src[0].Pos(), "the seed of %s is a variable (LRM 20.15)", name)
+			b.errorf(diag.CodeInvalidExpression, src[0].Pos(), "the seed of %s is a variable (LRM 20.14)", name)
 		}
 	}
 }

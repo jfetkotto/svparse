@@ -227,7 +227,7 @@ func (c *nameChecker) assertionCalls(s *Scope, e ast.Expr, formals map[string]bo
 			}
 			switch a.(type) {
 			case *ast.SeqDelay, *ast.SeqRepeat:
-				c.assertErr(a.Pos(), "a sequence cannot be the argument of the typed formal "+ports[i].Name+" (LRM 16.8.2)")
+				c.assertErr(a.Pos(), "a sequence cannot be the argument of the typed formal "+ports[i].Name+" (LRM 16.8.1)")
 			}
 		}
 		return true

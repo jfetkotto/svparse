@@ -70,7 +70,7 @@ func (c *nameChecker) timingCheckRules(s *Scope, n *ast.TimingCheck) {
 	for i := range n.Args {
 		for _, d := range n.Args[i].Descriptors {
 			if !edgeDescriptor.MatchString(d) || d[0] == d[1] {
-				add(n.Args[i].Pos(), "an edge descriptor is two different values of 0, 1, x and z, not "+d+" (LRM 31.4)")
+				add(n.Args[i].Pos(), "an edge descriptor is two different values of 0, 1, x and z, not "+d+" (LRM 31.5)")
 			}
 		}
 	}
@@ -103,7 +103,7 @@ func (c *nameChecker) timingCheckRules(s *Scope, n *ast.TimingCheck) {
 	}
 	if id, ok := arg(notifier).(*ast.Ident); ok {
 		if sym := s.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymNet {
-			add(id.Pos(), "the notifier of a timing check is a variable, and "+id.Name+" is a net (LRM 31.5)")
+			add(id.Pos(), "the notifier of a timing check is a variable, and "+id.Name+" is a net (LRM 31.6)")
 		}
 	}
 }
