@@ -1,0 +1,1697 @@
+package sema
+
+import (
+	"fmt"
+	"math"
+	"math/big"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/svint"
+)
+
+// ConstKind says which field of a Const holds the value.
+type ConstKind uint8
+
+const (
+	ConstInt ConstKind = iota
+	ConstReal
+	ConstString
+	// ConstUnbounded is the value "$" (LRM 6.20.2.1): a parameter with no upper
+	// limit. Nothing can be computed from it; $isunbounded tests for it.
+	ConstUnbounded
+	// ConstArray is an unpacked array or struct value: Elems holds one constant
+	// per element or member, in declaration order.
+	ConstArray
+	// ConstAssoc is an associative array value (LRM 7.8): Keys, in index
+	// order, and Elems, the value for each key.
+	ConstAssoc
+	// ConstNull is the null literal, and the only value a chandle holds at
+	// compile time (LRM 6.14).
+	ConstNull
+	// ConstObject is a handle to a class object a constant function made
+	// (LRM 8.4): copies of the handle share the object.
+	ConstObject
+)
+
+// Const is the value of a constant expression (LRM 11.2.1): an integral value
+// of any width, a real, or a string. A string also keeps its bytes as an
+// integral Int, as a string literal is one.
+type Const struct {
+	Kind ConstKind
+	Int  svint.Value
+	Real float64
+	Str  string
+	// Elems are the elements of a ConstArray. They are never changed in
+	// place: a value is shared freely (between parameters, arguments and the
+	// variables of a constant function), and a store into one copies the
+	// elements on its way down (copy-on-write). The one exception is a slice
+	// that a running constant function made and has not shared, which it
+	// writes in place (see interp.setPath).
+	Elems []Const
+	// Keys are a ConstAssoc's keys, sorted by assocCmp; never changed in
+	// place either.
+	Keys []Const
+	// obj is the object of a ConstObject.
+	obj *object
+}
+
+func intConst(v svint.Value) Const { return Const{Kind: ConstInt, Int: v} }
+func realConst(f float64) Const    { return Const{Kind: ConstReal, Real: f} }
+func strConst(s string) Const      { return Const{Kind: ConstString, Str: s, Int: svint.FromString(s)} }
+
+// Int64 returns an integral constant as a Go integer. It fails for a real, a
+// string, a value with x or z bits, or one that does not fit.
+func (c Const) Int64() (int64, bool) {
+	if c.Kind != ConstInt {
+		return 0, false
+	}
+	return c.Int.Int64()
+}
+
+// Invalid reports whether c is the zero value that evaluation returns when it
+// computed nothing, or an aggregate made of such values. A parameter with such
+// a value has no usable value, whatever diagnostics came with it. An aggregate
+// is judged by its first and last elements, a few levels down, because a value
+// that evaluation gave up on is invalid throughout, and a large table (or one
+// whose elements share structure) must stay cheap to test.
+func (c Const) Invalid() bool { return c.invalid(0) }
+
+func (c Const) invalid(depth int) bool {
+	switch c.Kind {
+	case ConstInt:
+		return !c.Int.Valid()
+	case ConstArray, ConstAssoc:
+		if depth >= 4 || len(c.Elems) == 0 {
+			return false
+		}
+		return c.Elems[0].invalid(depth+1) || c.Elems[len(c.Elems)-1].invalid(depth+1)
+	}
+	return false
+}
+
+func (c Const) String() string {
+	switch c.Kind {
+	case ConstUnbounded:
+		return "$"
+	case ConstArray:
+		parts := make([]string, len(c.Elems))
+		for i, e := range c.Elems {
+			parts[i] = e.String()
+		}
+		return "'{" + strings.Join(parts, ", ") + "}"
+	case ConstReal:
+		return fmt.Sprint(c.Real)
+	case ConstString:
+		return fmt.Sprintf("%q", c.Str)
+	case ConstNull:
+		return "null"
+	case ConstObject:
+		return "object of class " + c.obj.class.Name
+	}
+	return c.Int.String()
+}
+
+// Env is the state a constant evaluation reads and writes: parameter values
+// that override their defaults, values of loop variables and constant-function
+// locals, and the step budget that guarantees it ends. The zero value is ready
+// to use; use one Env per elaborated instance. Types resolved under an Env
+// follow its Params and Types (an array dimension "[W-1:0]" takes an
+// override of W), and each Env keeps its own cache of them. Without an Env
+// (nil) types are resolved once with the parameters' default values.
+type Env struct {
+	// Params overrides the value of a parameter, as an instantiation's
+	// "#(.W(8))" does. The value is converted to the parameter's type.
+	Params map[*Symbol]Const
+	// Vars gives values to variables: a constant function's locals, or the
+	// iterators of a method's "with" clause.
+	Vars map[*Symbol]Const
+	// Genvars gives the genvars of the enclosing generate loops their values
+	// for this iteration. Elaboration sets it.
+	Genvars *Genvars
+	// Types gives type parameters their types, as "#(.T(logic [7:0]))" does,
+	// and an overridden value parameter declared with no type or range the
+	// type of its override, which it takes on (LRM 6.20.2). Type resolution
+	// under this Env reads it.
+	Types map[*Symbol]Type
+	// MaxSteps bounds the number of expression nodes one top-level
+	// evaluation may spend (see binder.evaluation); the default is ten
+	// million, which real configuration code needs and which still stops a
+	// runaway loop in seconds. Exceeding it is reported as a constant-limit error.
+	MaxSteps int
+
+	steps int
+	depth int // nesting of constant function calls
+	// cur is the constant function call running now, statics the values of
+	// the static class properties, and objects how many objects exist.
+	cur     *interp
+	statics map[*Symbol]Const
+	objects int
+	cache   map[*Symbol]Const
+	// tc holds the types resolved with these values: a typedef whose size
+	// names a parameter differs from one environment to the next.
+	tc     *typeCache
+	active map[*Symbol]bool
+	limit  bool
+	// nest counts the top-level evaluations running on this environment, and
+	// entrySteps and entryObjects are the counters when the outermost began
+	// (see binder.evaluation).
+	nest         int
+	entrySteps   int
+	entryObjects int
+	// memo holds the values of constant function calls already made (see
+	// callMemo); effects counts the writes to class statics and the objects
+	// made, which a call that did either must not be remembered across.
+	memo    map[callMemo][]callResult
+	effects int
+	// Instance is the environment of the module instance that a generate
+	// block or loop iteration's environment belongs to, or nil. A parameter
+	// declared at the instance's own level cannot see a genvar, so it has one
+	// value for every block of the instance: it is evaluated and cached there,
+	// not again in each block.
+	Instance *Env
+	// Interface, if set, gives the environment of the interface instance
+	// behind sym, an interface port or an interface instance visible here, or
+	// nil if it does not know it. A member or type read through sym then has
+	// what that instance's parameters give it (LRM 25.3); without it, what
+	// the interface's default parameters do. Elaboration sets it.
+	Interface func(sym *Symbol) *Env
+	// Hierarchy, if set, finds what the hierarchical name path reaches from
+	// where the environment is: the symbol, the components of path left over
+	// (members of its value) and the environment of the instance declaring it
+	// (LRM 23.6, 23.8). Without it, or when it does not know, such a name is
+	// typed by the declaring module's default parameters, if at all.
+	// Elaboration sets it.
+	Hierarchy func(path []string) (sym *Symbol, rest []string, env *Env, ok bool)
+	// Missing, if set, reports whether path starts at a place of the elaborated
+	// design and then names something that place does not have.
+	Missing func(path []string) bool
+}
+
+// plain reports whether env sets nothing a parameter's default could read: no
+// overrides, variables, types, enclosing instance, interfaces, hierarchy or
+// class statics. A parameter evaluated in such an environment has the value
+// its declaration gives it in every other such environment (LRM 6.20.2).
+func (env *Env) plain() bool {
+	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
+		env.Instance == nil && env.Interface == nil && env.Hierarchy == nil &&
+		env.Missing == nil && len(env.statics) == 0
+}
+
+// reached is what path reaches according to env.Hierarchy.
+func (env *Env) reached(path []string) (*Symbol, []string, *Env, bool) {
+	for ; env != nil; env = env.Instance {
+		if env.Hierarchy != nil {
+			return env.Hierarchy(path)
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil, nil, nil, false
+}
+
+// connected is the environment of the interface instance behind sym, or nil.
+func (env *Env) connected(sym *Symbol) *Env {
+	for ; env != nil; env = env.Instance {
+		if env.Interface != nil {
+			if ie := env.Interface(sym); ie != nil {
+				return ie
+			}
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil
+}
+
+const defaultMaxSteps = 10_000_000
+
+// types is the type cache of the environment, created on first use, or nil
+// (the model's own cache) for a nil Env.
+func (env *Env) types() *typeCache {
+	if env == nil {
+		return nil
+	}
+	if env.tc == nil {
+		env.tc = newTypeCache()
+	}
+	return env.tc
+}
+
+// Eval binds and evaluates e as a constant expression in scope s. The result
+// has the expression's self-determined type. Problems come back as
+// diagnostics: undeclared names (from binding), and not-constant,
+// circular-parameter and constant-limit errors (from evaluation).
+func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
+	be := b.bindSelf(e)
+	if be == nil || IsInvalid(be.Type()) {
+		return Const{}, b.diags()
+	}
+	c, ok := b.eval(be)
+	if ok && hasObject(c) {
+		b.notConst(e, "a class object cannot leave the constant function that made it (LRM 8.4)")
+		return Const{}, b.diags()
+	}
+	return c, b.diags()
+}
+
+// EvalAssign binds e as the right side of an assignment to target, evaluates
+// it, and converts the value to target, as a parameter's default is.
+func (m *Model) EvalAssign(s *Scope, target Type, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
+	be := b.bindAssign(target, e)
+	if be == nil || IsInvalid(be.Type()) {
+		return Const{}, b.diags()
+	}
+	c, ok := b.eval(be)
+	if ok && !IsInvalid(target) {
+		c = b.convAssign(c, target)
+	}
+	return c, b.diags()
+}
+
+// ResolveTypeExpr resolves an expression that names a type, such as the value
+// of a "#(.T(int))" override or the default of "parameter type T = int", to a
+// Type. It is Invalid if the expression is not a type.
+func (m *Model) ResolveTypeExpr(s *Scope, e ast.Expr) (Type, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	t := b.typeFromName(e)
+	return t, b.diags()
+}
+
+// IsTypeExpr reports whether e, as seen from scope s, names a type rather than
+// a value.
+func (m *Model) IsTypeExpr(s *Scope, e ast.Expr) bool {
+	switch e.(type) {
+	case *ast.TypeExpr:
+		return true
+	}
+	return s.ClassifyName(e) == NameType
+}
+
+// EvalBound evaluates an already bound expression.
+func (m *Model) EvalBound(be BoundExpr, env *Env) (Const, []diag.Diagnostic) {
+	b := m.newBinder(m.rootScope())
+	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
+	c, _ := b.eval(be)
+	return c, b.diags()
+}
+
+// ParamValue returns the value of a parameter symbol, converted to its type,
+// honouring overrides in env.
+func (m *Model) ParamValue(sym *Symbol, env *Env) (Const, []diag.Diagnostic) {
+	b := m.newBinder(sym.Scope)
+	b.env, b.tc = env, env.types()
+	defer b.evaluation()()
+	c, _ := b.paramValue(sym)
+	return c, b.diags()
+}
+
+func (m *Model) rootScope() *Scope {
+	for _, s := range m.units {
+		return s
+	}
+	return nil
+}
+
+// paramInfo remembers a parameter's bound default.
+type paramInfo struct {
+	bound BoundExpr
+	typ   Type
+}
+
+func (b *binder) environment() *Env {
+	if b.env == nil {
+		b.env = &Env{}
+	}
+	e := b.env
+	if e.cache == nil {
+		e.cache = map[*Symbol]Const{}
+		e.active = map[*Symbol]bool{}
+	}
+	if e.MaxSteps <= 0 {
+		e.MaxSteps = defaultMaxSteps
+	}
+	return e
+}
+
+// evaluation marks the start of a top-level evaluation on the binder's
+// environment and returns the function that ends it. The environment is shared
+// by every parameter of an instance and by the overrides written in its body,
+// so what one evaluation spends or trips must not decide another: when the
+// outermost one ends, the step and object counters go back to where it began
+// and a tripped limit is cleared. The limit is reported where it trips; the
+// flag only stops the frames unwinding from it running on.
+func (b *binder) evaluation() func() {
+	env := b.environment()
+	if env.nest == 0 {
+		env.entrySteps, env.entryObjects = env.steps, env.objects
+	}
+	env.nest++
+	return func() {
+		env.nest--
+		if env.nest == 0 {
+			env.steps, env.objects = env.entrySteps, env.entryObjects
+			env.limit = false
+		}
+	}
+}
+
+// notConst reports that an expression is not constant.
+func (b *binder) notConst(at ast.Expr, format string, args ...any) (Const, bool) {
+	var pos ast.Position
+	if at != nil {
+		pos = at.Pos()
+	}
+	b.errorf(diag.CodeNotConstant, pos, format, args...)
+	return Const{}, false
+}
+
+// eval evaluates a bound expression and converts the result to its type.
+func (b *binder) eval(be BoundExpr) (Const, bool) {
+	env := b.environment()
+	if env.limit {
+		return Const{}, false
+	}
+	env.steps++
+	if env.steps > env.MaxSteps {
+		env.limit = true
+		var pos ast.Position
+		if be.Source() != nil {
+			pos = be.Source().Pos()
+		}
+		b.errorf(diag.CodeConstantLimit, pos, "constant evaluation exceeded %d steps", env.MaxSteps)
+		return Const{}, false
+	}
+	c, ok := b.evalNode(be)
+	if !ok {
+		return Const{}, false
+	}
+	if c.Kind == ConstArray {
+		switch be.(type) {
+		case *BName, *BIndex, *BMember:
+			// A value read back from a name already has its type: parameters
+			// are converted when cached, variables when stored, arguments at
+			// the call. Converting again copies the whole aggregate.
+			return c, true
+		}
+	}
+	return b.conv(c, be.Type()), true
+}
+
+func (b *binder) evalNode(be BoundExpr) (Const, bool) {
+	switch n := be.(type) {
+	case *BLiteral:
+		return b.evalLiteral(n)
+	case *BName:
+		return b.evalName(n)
+	case *BUnary:
+		return b.evalUnary(n)
+	case *BBinary:
+		return b.evalBinary(n)
+	case *BCond:
+		return b.evalCond(n)
+	case *BConcat:
+		return b.evalConcat(n)
+	case *BStream:
+		return b.evalStream(n)
+	case *BArrayConcat:
+		return b.evalArrayConcat(n)
+	case *BReplicate:
+		return b.evalReplicate(n)
+	case *BIndex:
+		return b.evalIndex(n)
+	case *BPartSelect:
+		return b.evalPartSelect(n)
+	case *BMember:
+		return b.evalMember(n)
+	case *BAssignPattern:
+		return b.evalPattern(n)
+	case *BCast:
+		x, ok := b.eval(n.X)
+		if !ok {
+			return Const{}, false
+		}
+		if n.Kind == CastSign {
+			if x.Kind == ConstInt {
+				x.Int = withSign(x.Int, IsSigned(n.typ))
+			}
+		}
+		from := n.X.Type()
+		_, handle := Resolve(from).(*Class)
+		_, toHandle := Resolve(n.typ).(*Class)
+		if n.Kind == CastType && Assignment(n.typ, from) == Incompatible && (bitStreamCast(n.typ, from) || handle && !toHandle) {
+			out, ok := b.castStream(x, n.typ, from)
+			if !ok {
+				return b.notConst(n.src, "cannot cast the value of %s to %s", from, n.typ)
+			}
+			return out, true
+		}
+		return x, true
+	case *BInside:
+		return b.evalInside(n)
+	case *BCall:
+		return b.evalCall(n)
+	case *BTagged:
+		return b.evalTagged(n)
+	case *BThis:
+		return b.evalThis(n)
+	case *BNew:
+		return b.evalNew(n)
+	}
+	return b.notConst(be.Source(), "expression is not constant")
+}
+
+func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
+	switch n.Kind {
+	case ast.LitInt:
+		return intConst(n.Value), true
+	case ast.LitUnbasedUnsized:
+		w := widthOf(n.typ)
+		if w == 0 {
+			w = 1
+		}
+		return intConst(svint.Fill(n.Value.Bit(0), w, false)), true
+	case ast.LitReal, ast.LitTime:
+		return realConst(n.Real), true
+	case ast.LitString:
+		return strConst(n.Str), true
+	}
+	if n.Kind == ast.LitUnbounded {
+		if b.dollar != nil {
+			return intConst(svint.FromInt64(32, *b.dollar).AsSigned()), true
+		}
+		return Const{Kind: ConstUnbounded}, true
+	}
+	return Const{Kind: ConstNull}, true
+}
+
+func (b *binder) evalName(n *BName) (Const, bool) {
+	if n.Hierarchical {
+		return b.notConst(n.src, "a hierarchical name is not a constant (LRM 6.20.2)")
+	}
+	if n.Via == nil {
+		return b.evalSymbol(n)
+	}
+	var c Const
+	var ok bool
+	b.inInterface(n.Via, func() { c, ok = b.evalSymbol(n) })
+	return c, ok
+}
+
+// evalSymbol is the value of n's symbol in the current environment.
+func (b *binder) evalSymbol(n *BName) (Const, bool) {
+	env := b.environment()
+	switch n.Sym.Kind {
+	case SymParameter:
+		return b.paramValue(n.Sym)
+	case SymEnumMember:
+		if en, ok := Resolve(n.typ).(*Enum); ok {
+			for _, m := range en.Members {
+				if m.Name == n.Sym.Name {
+					return intConst(m.Value), true
+				}
+			}
+		}
+	case SymGenvar, SymLoopVar, SymVariable, SymArg:
+		if isProperty(n.Sym) {
+			return b.propertyValue(n.src, n.Sym)
+		}
+		if c, ok := env.Vars[n.Sym]; ok {
+			return c, true
+		}
+		if c, ok := env.Genvars.Lookup(n.Sym); ok {
+			return c, true
+		}
+	}
+	return b.notConst(n.src, "%q is not a constant", n.Sym.Name)
+}
+
+// paramValue evaluates a parameter: its override if env has one, else its
+// default, in either case converted to the parameter's type. A parameter whose
+// value depends on itself is an error.
+func (b *binder) paramValue(sym *Symbol) (Const, bool) {
+	env := b.environment()
+	if c, ok := env.cache[sym]; ok {
+		return c, true
+	}
+	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
+	if v, ok := b.m.pkgParams.Load(sym); ok && shared {
+		return v.(Const), true
+	}
+	byDefault := !shared && env.plain() && sym.Scope != nil &&
+		(sym.Scope.Kind == ScopeModule || sym.Scope.Kind == ScopeInterface || sym.Scope.Kind == ScopeProgram)
+	if byDefault {
+		if v, ok := b.m.defaultParams.Load(sym); ok {
+			env.cache[sym] = v.(Const)
+			return v.(Const), true
+		}
+	}
+	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
+		switch sym.Scope.Kind {
+		case ScopeModule, ScopeInterface, ScopeProgram:
+			savedEnv, savedTC := b.env, b.tc
+			b.env, b.tc = in, in.types()
+			defer func() { b.env, b.tc = savedEnv, savedTC }()
+			defer b.evaluation()()
+			return b.paramValue(sym)
+		}
+	}
+	if env.active[sym] {
+		b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)
+		return Const{}, false
+	}
+	env.active[sym] = true
+	defer delete(env.active, sym)
+
+	decl, ok := sym.Decl.(*ast.Parameter)
+	if !ok {
+		return Const{}, false
+	}
+	if ov, ok := env.Params[sym]; ok {
+		c := ov
+		if decl.Type.Name != "" || len(decl.Type.PackedDims) > 0 || decl.Type.Signed || decl.Type.Unsigned {
+			c = b.conv(ov, b.typeOfSymbol(sym)) // a typed parameter converts its override
+		} // an untyped one takes the type of the value it is given (LRM 6.20.2)
+		env.cache[sym] = c
+		return c, true
+	}
+	if decl.DefaultExpr == nil {
+		b.errorf(diag.CodeNotConstant, sym.Pos(), "parameter %q has no value", sym.Name)
+		return Const{}, false
+	}
+	info := b.paramBound(sym, decl)
+	if info.bound == nil {
+		return Const{}, false
+	}
+	c, ok := b.eval(info.bound)
+	if !ok {
+		return Const{}, false
+	}
+	if hasObject(c) {
+		return b.notConst(decl.DefaultExpr, "a class object cannot leave the constant function that made it (LRM 8.4)")
+	}
+	c = b.convAssign(c, info.typ)
+	env.cache[sym] = c
+	if shared {
+		// The same in every environment: evaluate it once (black-parrot's
+		// configuration table is a 128-entry array of wide structs).
+		b.m.pkgParams.Store(sym, c)
+	}
+	if byDefault && env.plain() {
+		// Every parameter takes its default here, so the value is the
+		// definition's own: CheckNames binds each expression in a fresh
+		// environment, and cva6 would otherwise evaluate the default of
+		// CVA6Cfg, a call of build_config, once for each of its 227 uses.
+		b.m.defaultParams.Store(sym, c)
+	}
+	return c, true
+}
+
+func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
+	tc := b.cache()
+	if info, ok := cached(b, tc, paramInfos, sym); ok {
+		return info
+	}
+	defer b.claim(tc)()
+	if info, ok := cached(b, tc, paramInfos, sym); ok {
+		return info
+	}
+	info := &paramInfo{}
+	keep(b, tc, paramInfos, sym, info)
+	b.withScope(sym.Scope, func() {
+		info.typ = b.typeOfSymbol(sym)
+		if IsInvalid(info.typ) {
+			return
+		}
+		if decl.Type.Name == "" && len(decl.Type.PackedDims) == 0 {
+			info.bound = b.bindSelf(decl.DefaultExpr)
+		} else {
+			info.bound = b.bindAssign(info.typ, decl.DefaultExpr)
+		}
+	})
+	return info
+}
+
+// conv converts a constant to type t: widening or narrowing an integer by its
+// own signedness, rounding a real to an integer, turning an integer into a
+// real, or reading a string as its bytes (LRM 11.8.2, 6.12.2).
+func (b *binder) conv(c Const, t Type) Const {
+	if c.Kind == ConstUnbounded || c.Kind == ConstNull || c.Kind == ConstObject {
+		return c
+	}
+	if c.Kind == ConstArray || isUnpackedAggregate(t) {
+		return b.convAggregate(c, t, 0)
+	}
+	t = Resolve(t)
+	switch {
+	case IsReal(t):
+		switch c.Kind {
+		case ConstInt:
+			f, _ := c.Int.Float64()
+			return realConst(f)
+		case ConstString:
+			return c
+		}
+		return c
+	case IsIntegral(t):
+		w, signed, four := widthOf(t), IsSigned(t), IsFourState(t)
+		var v svint.Value
+		switch c.Kind {
+		case ConstReal:
+			v = svint.FromFloat64(c.Real, w, signed)
+		default:
+			v = c.Int
+			if !signed {
+				v = v.AsUnsigned()
+			}
+			v = v.Resize(w)
+		}
+		v = withSign(v, signed)
+		if !four && !v.IsKnown() {
+			v = twoState(v)
+		}
+		return intConst(v)
+	case t == String:
+		if c.Kind == ConstInt {
+			s, _ := c.Int.Text()
+			return strConst(s)
+		}
+	}
+	return c
+}
+
+// convAssign converts the value of an assignment's right side to the type of
+// its left. The left side takes no part in the right's type (LRM 11.8.1), so a
+// narrower signed value is extended with its sign even into an unsigned target
+// (LRM 10.7), which conv, converting to the type an expression was given, does
+// not do.
+func (b *binder) convAssign(c Const, t Type) Const {
+	if c.Kind == ConstInt && c.Int.Signed() && IsIntegral(Resolve(t)) {
+		if w := widthOf(Resolve(t)); w > c.Int.Width() {
+			c.Int = c.Int.Resize(w)
+		}
+	}
+	return b.conv(c, t)
+}
+
+// twoState replaces the x and z bits of v with 0.
+func twoState(v svint.Value) svint.Value {
+	n := new(big.Int)
+	for i := 0; i < v.Width(); i++ {
+		if v.Bit(i) == svint.Bit1 {
+			n.SetBit(n, i, 1)
+		}
+	}
+	return svint.FromBig(v.Width(), v.Signed(), n)
+}
+
+// operand rejects values an operator cannot use: "$" and aggregates.
+func (b *binder) operand(at ast.Expr, cs ...Const) bool {
+	for _, c := range cs {
+		switch c.Kind {
+		case ConstUnbounded, ConstArray, ConstAssoc:
+			b.notConst(at, "an unbounded value or aggregate cannot be an operand here")
+			return false
+		case ConstNull, ConstObject:
+			b.notConst(at, "a handle or null can only be compared for equality here")
+			return false
+		}
+	}
+	return true
+}
+
+// handleCompare evaluates ==, !=, === and !== when an operand is a handle:
+// null, the only value a chandle holds at compile time (LRM 6.14, 11.4.5).
+func handleCompare(op string, x, y Const) (Const, bool) {
+	handle := func(c Const) bool { return c.Kind == ConstNull || c.Kind == ConstObject }
+	if !handle(x) && !handle(y) {
+		return Const{}, false
+	}
+	switch op {
+	case "==", "===", "!=", "!==":
+	default:
+		return Const{}, false
+	}
+	same := x.Kind == y.Kind && x.obj == y.obj
+	if op == "!=" || op == "!==" {
+		same = !same
+	}
+	return intConst(svint.FromBool(same)), true
+}
+
+func (b *binder) evalUnary(n *BUnary) (Const, bool) {
+	x, ok := b.eval(n.X)
+	if !ok || !b.operand(n.src, x) {
+		return Const{}, false
+	}
+	if x.Kind == ConstReal {
+		switch n.Op {
+		case "+":
+			return x, true
+		case "-":
+			return realConst(-x.Real), true
+		case "!":
+			return intConst(svint.FromBool(x.Real == 0)), true
+		}
+		return b.notConst(n.src, "operator %s does not apply to a real", n.Op)
+	}
+	v := x.Int
+	if n.Op == "+" || n.Op == "-" || n.Op == "~" {
+		v = b.conv(x, n.typ).Int
+	}
+	switch n.Op {
+	case "+":
+		return intConst(v), true
+	case "-":
+		return intConst(svint.Neg(v)), true
+	case "~":
+		return intConst(svint.Not(v)), true
+	case "!":
+		return intConst(svint.LogicalNot(v)), true
+	case "&":
+		return intConst(svint.RedAnd(v)), true
+	case "|":
+		return intConst(svint.RedOr(v)), true
+	case "^":
+		return intConst(svint.RedXor(v)), true
+	case "~&":
+		return intConst(svint.RedNand(v)), true
+	case "~|":
+		return intConst(svint.RedNor(v)), true
+	case "~^", "^~":
+		return intConst(svint.RedXnor(v)), true
+	}
+	return b.notConst(n.src, "operator %s is not supported in constant expressions", n.Op)
+}
+
+func (b *binder) evalBinary(n *BBinary) (Const, bool) {
+	if xt, ok := n.X.(*BTypeRef); ok {
+		if yt, ok := n.Y.(*BTypeRef); ok {
+			return b.compareTypes(n, xt, yt)
+		}
+	}
+	x, ok := b.eval(n.X)
+	if !ok {
+		return Const{}, false
+	}
+	// && and || do not evaluate their right operand once the left decides
+	// the result (LRM 11.4.7), nor -> once its left is false (LRM 11.4.7).
+	if x.Kind == ConstInt || x.Kind == ConstString || x.Kind == ConstReal {
+		switch t := svint.Truth(truth(x)); {
+		case n.Op == "&&" && t == svint.Bit0:
+			return intConst(svint.FromBit(svint.Bit0)), true
+		case n.Op == "||" && t == svint.Bit1:
+			return intConst(svint.FromBit(svint.Bit1)), true
+		case n.Op == "->" && t == svint.Bit0:
+			return intConst(svint.FromBit(svint.Bit1)), true
+		}
+	}
+	y, ok := b.eval(n.Y)
+	if ok {
+		if c, isHandle := handleCompare(n.Op, x, y); isHandle {
+			return c, true
+		}
+	}
+	if ok && equalityOps[n.Op] && x.Kind == ConstArray && y.Kind == ConstArray {
+		return b.evalAggregateEquality(n, x, y)
+	}
+	if !ok || !b.operand(n.src, x, y) {
+		return Const{}, false
+	}
+	op := n.Op
+	switch {
+	case logicOps[op]:
+		return b.evalLogic(n, x, y)
+	case relOps[op]:
+		return b.evalRel(n, x, y)
+	case shiftOps[op] && op != "**":
+		if x.Kind != ConstInt || y.Kind != ConstInt {
+			return b.notConst(n.src, "shift operands must be integral")
+		}
+		xv := b.conv(x, n.typ).Int
+		fn := map[string]func(a, c svint.Value) svint.Value{"<<": svint.Shl, ">>": svint.Shr, "<<<": svint.Sshl, ">>>": svint.Sshr}[op]
+		return intConst(fn(xv, y.Int.AsUnsigned())), true
+	}
+	if IsReal(n.typ) {
+		return b.evalRealArith(n, x, y)
+	}
+	xv, yv := b.conv(x, n.typ).Int, b.conv(y, n.typ).Int
+	switch op {
+	case "+":
+		return intConst(svint.Add(xv, yv)), true
+	case "-":
+		return intConst(svint.Sub(xv, yv)), true
+	case "*":
+		return intConst(svint.Mul(xv, yv)), true
+	case "/":
+		return intConst(svint.Div(xv, yv)), true
+	case "%":
+		return intConst(svint.Mod(xv, yv)), true
+	case "&":
+		return intConst(svint.And(xv, yv)), true
+	case "|":
+		return intConst(svint.Or(xv, yv)), true
+	case "^":
+		return intConst(svint.Xor(xv, yv)), true
+	case "~^", "^~":
+		return intConst(svint.Xnor(xv, yv)), true
+	case "**":
+		return intConst(svint.Pow(xv, y.Int)), true
+	}
+	return b.notConst(n.src, "operator %s is not supported in constant expressions", op)
+}
+
+func (b *binder) evalRealArith(n *BBinary, x, y Const) (Const, bool) {
+	a, c := b.conv(x, typeReal).Real, b.conv(y, typeReal).Real
+	switch n.Op {
+	case "+":
+		return realConst(a + c), true
+	case "-":
+		return realConst(a - c), true
+	case "*":
+		return realConst(a * c), true
+	case "/":
+		return realConst(a / c), true
+	case "**":
+		return realConst(math.Pow(a, c)), true
+	}
+	return b.notConst(n.src, "operator %s does not apply to reals", n.Op)
+}
+
+func truth(c Const) svint.Value {
+	switch c.Kind {
+	case ConstNull:
+		return svint.FromBool(false) // a null handle is false (LRM 12.4)
+	case ConstObject:
+		return svint.FromBool(true)
+	case ConstReal:
+		return svint.FromBool(c.Real != 0)
+	case ConstString:
+		return svint.FromBool(c.Str != "")
+	}
+	return c.Int
+}
+
+func (b *binder) evalLogic(n *BBinary, x, y Const) (Const, bool) {
+	a, c := truth(x), truth(y)
+	switch n.Op {
+	case "&&":
+		return intConst(svint.LogicalAnd(a, c)), true
+	case "||":
+		return intConst(svint.LogicalOr(a, c)), true
+	case "->":
+		return intConst(svint.Implies(a, c)), true
+	}
+	return intConst(svint.Equiv(a, c)), true
+}
+
+// evalAggregateEquality evaluates ==, !=, === or !== on two unpacked arrays
+// or unpacked structs: they are equal when every pair of elements is (LRM
+// 7.4.3, 11.2.2). With == and != an unknown element comparison makes the
+// result unknown unless another pair already differs.
+func (b *binder) evalAggregateEquality(n *BBinary, x, y Const) (Const, bool) {
+	op := "=="
+	if n.Op == "===" || n.Op == "!==" {
+		op = "==="
+	}
+	r, ok := b.aggregateEqual(n, op, Resolve(n.OperandType), x, y)
+	if !ok {
+		return Const{}, false
+	}
+	if n.Op == "!=" || n.Op == "!==" {
+		r = svint.Not(r)
+	}
+	return intConst(r), true
+}
+
+func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svint.Value, bool) {
+	if x.Kind != ConstArray || y.Kind != ConstArray {
+		leaf := &BBinary{exprInfo: n.exprInfo, Op: op, X: n.X, Y: n.Y, OperandType: t, XSelf: n.XSelf, YSelf: n.YSelf}
+		c, ok := b.evalRel(leaf, x, y)
+		return c.Int, ok
+	}
+	if len(x.Elems) != len(y.Elems) {
+		return svint.FromBool(false), true
+	}
+	elem := func(i int) Type {
+		switch t := t.(type) {
+		case *UnpackedArray:
+			return t.Elem
+		case *DynamicArray:
+			return t.Elem
+		case *Queue:
+			return t.Elem
+		case *Struct:
+			if i < len(t.Members) {
+				return t.Members[i].Type
+			}
+		}
+		return Invalid
+	}
+	r := svint.FromBool(true)
+	for i := range x.Elems {
+		e, ok := b.aggregateEqual(n, op, Resolve(elem(i)), x.Elems[i], y.Elems[i])
+		if !ok {
+			return svint.Value{}, false
+		}
+		r = svint.LogicalAnd(r, e)
+		if svint.Truth(r) == svint.Bit0 {
+			break
+		}
+	}
+	return r, true
+}
+
+func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
+	ot := Resolve(n.OperandType)
+	if ot == String || x.Kind == ConstString && y.Kind == ConstString && IsInvalid(ot) {
+		var r bool
+		switch n.Op {
+		case "==", "===", "==?":
+			r = x.Str == y.Str
+		case "!=", "!==", "!=?":
+			r = x.Str != y.Str
+		case "<":
+			r = x.Str < y.Str
+		case "<=":
+			r = x.Str <= y.Str
+		case ">":
+			r = x.Str > y.Str
+		default:
+			r = x.Str >= y.Str
+		}
+		return intConst(svint.FromBool(r)), true
+	}
+	if IsReal(ot) {
+		a, c := b.conv(x, typeReal).Real, b.conv(y, typeReal).Real
+		var r bool
+		switch n.Op {
+		case "==", "===", "==?":
+			r = a == c
+		case "!=", "!==", "!=?":
+			r = a != c
+		case "<":
+			r = a < c
+		case "<=":
+			r = a <= c
+		case ">":
+			r = a > c
+		default:
+			r = a >= c
+		}
+		return intConst(svint.FromBool(r)), true
+	}
+	if IsInvalid(ot) || x.Kind != ConstInt || y.Kind != ConstInt {
+		return b.notConst(n.src, "operands of %s are not constant values", n.Op)
+	}
+	xv, yv := b.conv(x, ot).Int, b.conv(y, ot).Int
+	fn := map[string]func(a, c svint.Value) svint.Value{
+		"==": svint.Eq, "!=": svint.Ne, "===": svint.CaseEq, "!==": svint.CaseNe, "==?": svint.WildEq, "!=?": svint.WildNe,
+		"<": svint.Lt, "<=": svint.Le, ">": svint.Gt, ">=": svint.Ge,
+	}[n.Op]
+	return intConst(fn(xv, yv)), true
+}
+
+func (b *binder) evalCond(n *BCond) (Const, bool) {
+	c, ok := b.eval(n.Cond)
+	if !ok || (c.Kind != ConstNull && c.Kind != ConstObject && !b.operand(n.src, c)) {
+		return Const{}, false
+	}
+	switch svint.Truth(truth(c)) {
+	case svint.Bit1:
+		return b.eval(n.Then)
+	case svint.Bit0:
+		return b.eval(n.Else)
+	}
+	t, ok1 := b.eval(n.Then)
+	f, ok2 := b.eval(n.Else)
+	if !ok1 || !ok2 || t.Kind != ConstInt || f.Kind != ConstInt {
+		return Const{}, false
+	}
+	return intConst(svint.Cond(svint.FromBit(svint.BitX), t.Int, f.Int)), true
+}
+
+func (b *binder) evalConcat(n *BConcat) (Const, bool) {
+	parts := make([]svint.Value, 0, len(n.Elems))
+	var sb strings.Builder
+	allString := Resolve(n.typ) == String
+	for _, el := range n.Elems {
+		if r, ok := el.(*BReplicate); ok && r.Zero {
+			continue // no bits (LRM 11.4.12.1)
+		}
+		c, ok := b.eval(el)
+		if !ok {
+			return Const{}, false
+		}
+		if c.Kind == ConstReal {
+			return b.notConst(n.src, "a real cannot be concatenated")
+		}
+		sb.WriteString(c.Str)
+		if allString && c.Kind == ConstInt {
+			s, _ := c.Int.Text()
+			sb.WriteString(s)
+		}
+		parts = append(parts, c.Int)
+	}
+	if allString {
+		return strConst(sb.String()), true
+	}
+	if len(parts) == 0 {
+		return b.notConst(n.src, "a concatenation needs an operand with bits (LRM 11.4.12.1)")
+	}
+	v := svint.Concat(parts...)
+	if !v.Valid() {
+		return b.notConst(n.src, "concatenation is too wide")
+	}
+	return intConst(v), true
+}
+
+// evalStream evaluates a streaming concatenation of constants: "<<" takes
+// slices of Slice bits from the right of the joined operands and writes them
+// in that order, each keeping its own bit order; ">>" keeps the order (LRM
+// 11.4.14.1, 11.4.14.2).
+func (b *binder) evalStream(n *BStream) (Const, bool) {
+	parts := make([]svint.Value, 0, len(n.Elems))
+	for _, el := range n.Elems {
+		c, ok := b.eval(el)
+		if !ok {
+			return Const{}, false
+		}
+		if c.Kind != ConstInt {
+			return b.notConst(n.src, "only integral operands can be streamed in a constant expression")
+		}
+		parts = append(parts, c.Int)
+	}
+	if len(parts) == 0 {
+		return b.notConst(n.src, "a streaming concatenation needs an operand")
+	}
+	all := svint.Concat(parts...)
+	if !all.Valid() {
+		return b.notConst(n.src, "streaming concatenation is too wide")
+	}
+	if !n.Left {
+		return intConst(all.AsUnsigned()), true
+	}
+	var out []svint.Value
+	w := all.Width()
+	for lo := 0; lo < w; lo += n.Slice {
+		hi := lo + n.Slice - 1
+		if hi >= w {
+			hi = w - 1
+		}
+		out = append(out, svint.Slice(all, hi, lo))
+	}
+	return intConst(svint.Concat(out...).AsUnsigned()), true
+}
+
+func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
+	var elem Type
+	var size, bound = -1, -1
+	switch t := Resolve(n.typ).(type) {
+	case *UnpackedArray:
+		elem, size = t.Elem, t.Range.Size()
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem, bound = t.Elem, t.Bound
+	default:
+		return b.notConst(n.src, "expression is not constant")
+	}
+	env := b.environment()
+	out := Const{Kind: ConstArray, Elems: []Const{}}
+	for i, el := range n.Elems {
+		c, ok := b.eval(el)
+		if !ok {
+			return Const{}, false
+		}
+		if env.cur != nil {
+			env.cur.disown(c) // the result may share what it holds
+		}
+		items := []Const{c}
+		if n.Spread[i] {
+			if c.Kind != ConstArray {
+				return b.notConst(el.Source(), "expected an array value")
+			}
+			items = c.Elems
+		}
+		if len(out.Elems)+len(items) > maxElems {
+			return b.notConst(n.src, "the concatenation has too many elements")
+		}
+		for _, it := range items {
+			if isUnpackedAggregate(elem) {
+				it = b.convAggregate(it, elem, 0)
+			} else {
+				it = b.conv(it, elem)
+			}
+			out.Elems = append(out.Elems, it)
+		}
+		env.steps += len(items) / 16
+	}
+	if size >= 0 && len(out.Elems) != size {
+		return b.notConst(n.src, "the concatenation has %d elements for %d (LRM 10.10)", len(out.Elems), size)
+	}
+	if bound >= 0 && len(out.Elems) > bound+1 {
+		out.Elems = out.Elems[:bound+1] // a bounded queue drops the rest
+	}
+	return out, true
+}
+
+func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
+	cnt, ok := b.eval(n.Count)
+	if !ok {
+		return Const{}, false
+	}
+	k, ok := cnt.Int64()
+	if !ok || k < 1 {
+		return b.notConst(n.src, "replication count must be a positive constant")
+	}
+	parts := make([]svint.Value, 0, len(n.Elems))
+	for _, el := range n.Elems {
+		c, ok := b.eval(el)
+		if !ok || c.Kind == ConstReal {
+			return Const{}, false
+		}
+		parts = append(parts, c.Int)
+	}
+	v := svint.Replicate(int(k), svint.Concat(parts...))
+	if !v.Valid() {
+		return b.notConst(n.src, "replication is too wide")
+	}
+	return intConst(v), true
+}
+
+func isUnpackedAggregate(t Type) bool {
+	switch t := Resolve(t).(type) {
+	case *Struct:
+		return !t.Packed
+	case *Union:
+		return !t.Packed && !t.Tagged
+	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+		return true
+	}
+	return false
+}
+
+// convAggregate converts an unpacked struct or array value to t member by
+// member or element by element, so each takes its own width and signedness
+// (LRM 7.6). A single integral value, such as '0, fills every member and
+// element, each array's elements sharing one converted value (see
+// Const.Elems). A value whose shape does not match t, or a type nested more
+// than maxDepth deep, is returned unchanged.
+func (b *binder) convAggregate(c Const, t Type, depth int) Const {
+	if depth > maxDepth {
+		return c
+	}
+	var key convKey
+	switch {
+	case c.Kind == ConstInt:
+		key = convKey{nil, t} // a fill: the same value all the way down
+	case (c.Kind == ConstArray || c.Kind == ConstAssoc) && len(c.Elems) > 0:
+		key = convKey{&c.Elems[0], t}
+	default:
+		return b.convValue(c, t, depth)
+	}
+	if depth == 0 {
+		saved := b.converted
+		b.converted = map[convKey]Const{}
+		defer func() { b.converted = saved }()
+	} else if b.converted == nil {
+		return b.convValue(c, t, depth) // not inside a top-level conversion
+	}
+	if v, ok := b.converted[key]; ok {
+		return v
+	}
+	v := b.convValue(c, t, depth)
+	b.converted[key] = v
+	return v
+}
+
+// convValue is convAggregate without the fill cache.
+func (b *binder) convValue(c Const, t Type, depth int) Const {
+	if aa, ok := Resolve(t).(*AssocArray); ok {
+		if c.Kind != ConstAssoc {
+			return c
+		}
+		return b.convAssoc(c, aa, depth)
+	}
+	sub := func(e Const, et Type) Const {
+		if e.Kind == ConstArray || isUnpackedAggregate(et) {
+			return b.convAggregate(e, et, depth+1)
+		}
+		return b.conv(e, et)
+	}
+	var elemT func(i int) Type
+	n := 0
+	switch rt := Resolve(t).(type) {
+	case *Struct:
+		if rt.Packed {
+			return c
+		}
+		n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }
+	case *Union:
+		if rt.Packed || rt.Tagged {
+			return c
+		}
+		n, elemT = len(rt.Members), func(i int) Type { return rt.Members[i].Type }
+	case *UnpackedArray:
+		n, elemT = rt.Range.Size(), func(int) Type { return rt.Elem }
+	case *DynamicArray, *Queue:
+		// The value decides the length (LRM 7.6); a bounded queue keeps
+		// only the elements up to its bound (LRM 7.10).
+		if c.Kind != ConstArray {
+			return c
+		}
+		n = len(c.Elems)
+		el := Type(nil)
+		if q, ok := rt.(*Queue); ok {
+			el = q.Elem
+			if q.Bound >= 0 && n > q.Bound+1 {
+				n = q.Bound + 1
+				c = Const{Kind: ConstArray, Elems: c.Elems[:n:n]}
+			}
+		} else {
+			el = rt.(*DynamicArray).Elem
+		}
+		elemT = func(int) Type { return el }
+	default:
+		return c
+	}
+	switch c.Kind {
+	case ConstArray:
+		if len(c.Elems) != n {
+			return c
+		}
+		// Converting a large value is real work: it counts against the step
+		// budget, so a loop that copies one cannot run free.
+		b.environment().steps += n / 16
+		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
+		for i, e := range c.Elems {
+			out.Elems[i] = sub(e, elemT(i))
+		}
+		return out
+	case ConstInt:
+		if n < 1 || n > maxElems {
+			return c
+		}
+		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
+		if _, isArr := Resolve(t).(*UnpackedArray); isArr {
+			e := sub(c, elemT(0))
+			for i := range out.Elems {
+				out.Elems[i] = e
+			}
+			return out
+		}
+		for i := range out.Elems {
+			out.Elems[i] = sub(c, elemT(i))
+		}
+		return out
+	}
+	return c
+}
+
+// packedLayout gives the declared range of a packed type and the width of one
+// element of its outermost dimension.
+func packedLayout(t Type) (Range, int, bool) {
+	switch t := Resolve(t).(type) {
+	case *Integral:
+		if t.HasRange {
+			return t.Range, 1, true
+		}
+		if w := t.Width(); w > 1 {
+			return Range{w - 1, 0}, 1, true
+		}
+	case *PackedArray:
+		ew, _ := Bits(t.Elem)
+		return t.Range, ew, true
+	case *Enum:
+		return packedLayout(t.Base)
+	case *Struct, *Union:
+		if w, ok := Bits(t); ok && IsIntegral(t) {
+			return Range{w - 1, 0}, 1, true
+		}
+	}
+	return Range{}, 0, false
+}
+
+// bitPosition maps a source index to a bit offset from the least significant
+// end, given the dimension's range and element width.
+func bitPosition(r Range, ew int, idx int64) int64 {
+	if r.Left >= r.Right {
+		return (idx - int64(r.Right)) * int64(ew)
+	}
+	return (int64(r.Right) - idx) * int64(ew)
+}
+
+func (b *binder) evalIndex(n *BIndex) (Const, bool) {
+	x, ok := b.eval(n.X)
+	if ok && x.Kind == ConstArray {
+		return b.arrayElement(n, x)
+	}
+	if ok && x.Kind == ConstAssoc {
+		return b.assocElement(n, x)
+	}
+	if !ok || x.Kind != ConstInt {
+		return b.notConst(n.src, "only a constant vector can be indexed in a constant expression")
+	}
+	i, ok := b.eval(n.Index)
+	if !ok {
+		return Const{}, false
+	}
+	idx, ok := i.Int64()
+	if !ok {
+		return intConst(svint.X(max(widthOf(n.typ), 1), false)), true
+	}
+	r, ew, ok := packedLayout(n.X.Type())
+	if !ok {
+		return b.notConst(n.src, "cannot index this type in a constant expression")
+	}
+	lo := bitPosition(r, ew, idx)
+	if lo < 0 || lo >= int64(x.Int.Width()) {
+		return intConst(svint.X(ew, false)), true
+	}
+	return intConst(svint.Slice(x.Int, int(lo)+ew-1, int(lo))), true
+}
+
+func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
+	x, ok := b.eval(n.X)
+	if ok && x.Kind == ConstArray {
+		return b.evalSlice(n, x)
+	}
+	if !ok || x.Kind != ConstInt {
+		return b.notConst(n.src, "only a constant vector or unpacked array can be selected in a constant expression")
+	}
+	l, ok1 := b.evalInt(n.Left)
+	rr, ok2 := b.evalInt(n.Right)
+	r, ew, ok3 := packedLayout(n.X.Type())
+	if !ok1 || !ok2 {
+		return Const{}, false
+	}
+	if !ok3 {
+		return b.notConst(n.src, "cannot select bits of a %s", n.X.Type())
+	}
+	var first, last int64 // source indices of the two ends
+	switch n.Kind {
+	case ast.RangeColon:
+		first, last = l, rr
+	case ast.RangePlus:
+		first, last = l, l+rr-1
+		if r.Left >= r.Right {
+			first, last = l+rr-1, l
+		}
+	default:
+		first, last = l, l-rr+1
+		if r.Left < r.Right {
+			first, last = l-rr+1, l
+		}
+	}
+	p1, p2 := bitPosition(r, ew, first), bitPosition(r, ew, last)
+	hi, lo := max(p1, p2)+int64(ew)-1, min(p1, p2)
+	if hi-lo+1 != int64(widthOf(n.typ)) {
+		return intConst(svint.X(max(widthOf(n.typ), 1), false)), true
+	}
+	return intConst(svint.Slice(x.Int, int(hi), int(lo))), true
+}
+
+// evalSlice selects contiguous elements of a fixed-size unpacked array (LRM
+// 7.4.6). The elements are copied, as the source may later be written in place.
+// An index outside the array reads the element type's default (Table 7-1).
+func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
+	t, ok := Resolve(n.X.Type()).(*UnpackedArray)
+	if !ok {
+		return b.notConst(n.src, "cannot slice a %s in a constant expression", n.X.Type())
+	}
+	l, ok1 := b.evalInt(n.Left)
+	r, ok2 := b.evalInt(n.Right)
+	if !ok1 || !ok2 {
+		return Const{}, false
+	}
+	down := t.Range.Left >= t.Range.Right
+	var lo, hi int64 // the lowest and highest index selected
+	switch n.Kind {
+	case ast.RangeColon:
+		lo, hi = min(l, r), max(l, r)
+		if l != r && t.Range.Left != t.Range.Right && (l > r) != down {
+			return b.notConst(n.src, "the slice [%d:%d] runs the other way from the array's range", l, r)
+		}
+	case ast.RangePlus:
+		lo, hi = l, l+r-1
+	default:
+		lo, hi = l-r+1, l
+	}
+	count := hi - lo + 1
+	if count < 1 || count > maxElems {
+		return b.notConst(n.src, "the slice does not select a valid number of elements")
+	}
+	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
+	for i := range out.Elems {
+		idx := lo + int64(i)
+		if down {
+			idx = hi - int64(i)
+		}
+		if p, in := elemPos(t.Range, idx); in && p < len(arr.Elems) {
+			out.Elems[i] = arr.Elems[p]
+			continue
+		}
+		d, ok := defaultValue(t.Elem)
+		if !ok {
+			return b.notConst(n.src, "index %d is outside the array", idx)
+		}
+		out.Elems[i] = d
+	}
+	b.environment().steps += int(count) / 16
+	return out, true
+}
+
+func (b *binder) evalInt(be BoundExpr) (int64, bool) {
+	c, ok := b.eval(be)
+	if !ok {
+		return 0, false
+	}
+	v, ok := c.Int64()
+	if !ok {
+		b.notConst(be.Source(), "expected a constant integer")
+	}
+	return v, ok
+}
+
+func (b *binder) evalInside(n *BInside) (Const, bool) {
+	x, ok := b.eval(n.X)
+	if !ok || x.Kind != ConstInt {
+		return Const{}, false
+	}
+	result := svint.FromBit(svint.Bit0)
+	for _, r := range n.Ranges {
+		var m svint.Value
+		if rg, ok := r.(*BRange); ok {
+			lo, ok1 := b.eval(rg.Lo)
+			hi, ok2 := b.eval(rg.Hi)
+			if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
+				return Const{}, false
+			}
+			m = svint.LogicalAnd(svint.Ge(x.Int, lo.Int), svint.Le(x.Int, hi.Int))
+		} else {
+			v, ok := b.eval(r)
+			if !ok || v.Kind != ConstInt {
+				return Const{}, false
+			}
+			m = svint.WildEq(x.Int, v.Int)
+		}
+		result = svint.LogicalOr(result, m)
+	}
+	return intConst(result), true
+}
+
+// arrayElement selects an element of a constant unpacked array, dynamic
+// array or queue. The first element of a fixed-size array belongs to the left
+// bound of its dimension; a dynamic array or queue counts from 0, and "$" in
+// the index of a queue is its last index (LRM 7.4, 7.5, 7.10.1). An index
+// outside the array reads the element type's default (LRM 7.4.6).
+func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
+	var elem Type
+	var rng *Range
+	switch t := Resolve(n.X.Type()).(type) {
+	case *UnpackedArray:
+		elem, rng = t.Elem, &t.Range
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem = t.Elem
+		last := int64(len(arr.Elems)) - 1
+		saved := b.dollar
+		b.dollar = &last
+		defer func() { b.dollar = saved }()
+	default:
+		return b.notConst(n.src, "cannot index this value in a constant expression")
+	}
+	i, ok := b.eval(n.Index)
+	if !ok {
+		return Const{}, false
+	}
+	idx, ok := i.Int64()
+	if !ok {
+		return b.notConst(n.src, "the index is not a known integer")
+	}
+	pos, in := idx, idx >= 0 && idx < int64(len(arr.Elems))
+	if rng != nil {
+		p, inRange := elemPos(*rng, idx)
+		pos, in = int64(p), inRange && p < len(arr.Elems)
+	}
+	if !in {
+		d, _ := defaultValue(elem)
+		if d.Kind == ConstInt || d.Kind == ConstReal || d.Kind == ConstString {
+			if d.Kind == ConstInt {
+				d = intConst(svint.X(max(d.Int.Width(), 1), false)) // out of range reads x (LRM 7.4.6)
+			}
+			return d, true
+		}
+		return b.notConst(n.src, "index %d is outside the array", idx)
+	}
+	return arr.Elems[pos], true
+}
+
+// interfaceBehind returns the port or instance that n reads a parameter
+// through, as "p.W" or "pa[i].W" do (LRM 25.10), or nil if n is not such a
+// read.
+func interfaceBehind(n *BMember) *Symbol {
+	if n.Sym == nil || n.Sym.Kind != SymParameter {
+		return nil
+	}
+	if _, ok := Resolve(n.X.Type()).(*VirtualInterface); !ok {
+		return nil
+	}
+	x := n.X
+	for ix, ok := x.(*BIndex); ok; ix, ok = x.(*BIndex) {
+		x = ix.X
+	}
+	if bn, ok := x.(*BName); ok && (bn.Sym.Kind == SymPort || bn.Sym.Kind == SymInstance) {
+		return bn.Sym
+	}
+	return nil
+}
+
+func (b *binder) evalMember(n *BMember) (Const, bool) {
+	if n.Sym != nil && isProperty(n.Sym) && isStaticProperty(n.Sym) {
+		return b.staticValue(n.src, n.Sym)
+	}
+	if inst := interfaceBehind(n); inst != nil {
+		var c Const
+		var ok bool
+		b.inInterface(inst, func() { c, ok = b.paramValue(n.Sym) })
+		return c, ok
+	}
+	x, ok := b.eval(n.X)
+	if !ok {
+		return Const{}, false
+	}
+	if x.Kind == ConstObject || x.Kind == ConstNull {
+		return b.fieldValue(n, x)
+	}
+	if x.Kind == ConstInt {
+		// A member of a packed struct or union is a slice of its bits.
+		if lo, w, mt, found, ok := packedMember(n.X.Type(), n.Field); ok && found && w > 0 && lo+w <= int64(x.Int.Width()) {
+			return b.conv(intConst(svint.Slice(x.Int, int(lo+w-1), int(lo))), mt), true
+		}
+	}
+	if x.Kind != ConstArray {
+		return b.notConst(n.src, "only a constant struct has members in a constant expression")
+	}
+	var members []Member
+	switch t := Resolve(n.X.Type()).(type) {
+	case *Struct:
+		members = t.Members
+	case *Union:
+		if t.Tagged {
+			return b.taggedMember(n, t, x)
+		}
+		members = t.Members
+	}
+	for i, m := range members {
+		if m.Name == n.Field && i < len(x.Elems) {
+			return x.Elems[i], true
+		}
+	}
+	return b.notConst(n.src, "no member %q in this constant", n.Field)
+}
+
+// evalPattern evaluates a bound assignment pattern to an aggregate constant.
+func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
+	if aa, ok := Resolve(n.typ).(*AssocArray); ok {
+		return b.evalAssocPattern(n, aa)
+	}
+	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
+	for i, it := range n.Items {
+		c, ok := b.eval(it)
+		if !ok {
+			return Const{}, false
+		}
+		out.Elems = append(out.Elems, b.conv(c, n.ElemTypes[i]))
+	}
+	if isPackedType(n.typ) {
+		// A pattern of a packed struct or array is one vector, its first
+		// item the most significant (LRM 10.9).
+		parts := make([]svint.Value, len(out.Elems))
+		for i, e := range out.Elems {
+			if e.Kind != ConstInt {
+				return out, true
+			}
+			parts[i] = e.Int
+		}
+		if v := svint.Concat(parts...); v.Valid() {
+			return b.conv(intConst(v), n.typ), true
+		}
+	}
+	return out, true
+}
+
+// isPackedType reports whether t is a packed struct, union, array or vector:
+// one integral value made of its parts.
+func isPackedType(t Type) bool {
+	switch r := Resolve(t).(type) {
+	case *Struct, *Union, *PackedArray:
+		return IsIntegral(t)
+	case *Integral:
+		return r.HasRange
+	}
+	return false
+}
+
+// compareTypes evaluates "type(a) == type(b)" and its three relatives (LRM
+// 6.23): 1 when the types match (LRM 6.22.1), else 0. A type parameter takes
+// the type its environment gives it, and one with none is not known.
+func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
+	known := func(t Type) (Type, bool) {
+		if tp, ok := Resolve(t).(*TypeParam); ok {
+			if b.env != nil && tp.sym != nil {
+				if v, ok := b.env.Types[tp.sym]; ok {
+					return v, true
+				}
+			}
+			return nil, false
+		}
+		return t, !IsInvalid(t)
+	}
+	xt, ok1 := known(x.T)
+	yt, ok2 := known(y.T)
+	if !ok1 || !ok2 {
+		return b.notConst(n.src, "the type compared here is not known at compile time")
+	}
+	same := Matches(xt, yt)
+	if n.Op == "!=" || n.Op == "!==" {
+		same = !same
+	}
+	bit := svint.Bit0
+	if same {
+		bit = svint.Bit1
+	}
+	return intConst(svint.FromBit(bit)), true
+}

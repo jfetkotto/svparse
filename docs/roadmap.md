@@ -1,0 +1,57 @@
+# Roadmap
+
+Each checkbox is one branch. Take the next unchecked item and tick it when it
+merges. If a session stops partway through an item, leave a short "Status:"
+note under it. The history of how v2.0.0 was built is in git.
+
+## In v2.0.0
+
+- A parser for the whole language (IEEE 1800-2023), error tolerant and fuzzed.
+- A semantic model: types, scopes, name lookup, typed expressions, constant
+  evaluation, statement and name checks.
+- Elaboration: the instance hierarchy, parameters, generate, ports,
+  interfaces and `bind`.
+- Lint rules with configuration and suppression, and the `svparse` command.
+- An LRM test suite (`lrmsuite/`) that svparse passes, with a test of its own
+  for every applicable clause.
+
+## Next
+
+- [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
+      integral type may drive an enum variable without a diagnostic (LRM
+      6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
+- [ ] `bugfix/check-nondeterminism`: `check` on
+      `testdata/grammar/a2-declarations.sv` drops the undeclared-identifier
+      error for `top.sig` about once in 600 runs.
+- [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
+      LRM by clause. The suite covers every clause, which is not every rule.
+- [ ] `chore/lrmsuite-context-matrix`: test each type and assignment rule in
+      every context it applies to (assignment, port, argument, return,
+      initializer, pattern), generated rather than picked by hand.
+- [ ] `chore/differential-testing`: compare with slang on mutated files and on
+      real designs, including the damaged-file cases that passed silently
+      (about 28 when last counted; not re-checked since). Every disagreement
+      becomes a test or a ruling.
+- [ ] `bugfix/system-argument-types`: `$readmemh` with a queue, strings given
+      to `$urandom_range`, a bad `$dumpvars` argument and `s.putc(null, ...)`
+      are accepted.
+- [ ] `bugfix/member-access`: a member of a type name (`st.a` where `st` is a
+      typedef), a member of an `int` iterator item (`item.zz`) and an unknown
+      `std::` name are accepted.
+- [ ] `bugfix/super-new-default`: `super.new( , default)` is accepted.
+- [ ] `bugfix/override-visibility`: a public method may override a protected
+      virtual one, though LRM 8.20 requires identical qualifiers.
+
+## Decisions to make
+
+- Reject hierarchical names in `$bits` and `$size`, as slang does? The LRM
+  forbids them only in `type()` (6.23).
+- Report unused parameters declared at `$unit` scope, as slang does?
+- Add a `shift-count-overflow` rule?
+- Are the `latch-inferred` sites only svparse reports right? There are 31 in
+  cvw and 11 in rsd that nobody has checked (`scripts/cmp.py`).
+
+## Performance
+
+- [ ] `perf`: close the gap to slang on large designs
+      (`docs/speed-memory-comparison.md`; cva6 `check` 0.12 s against 0.07 s).

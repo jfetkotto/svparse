@@ -1,0 +1,361 @@
+package elab
+
+import (
+	"context"
+	"fmt"
+	"math/rand"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
+
+// editor stands for what an editor does: keep the trees of the files that did
+// not change, parse the ones that did, continue the compilation and elaborate
+// with what the last elaboration kept.
+type editor struct {
+	srcs  map[string]string
+	trees map[string]*ast.File
+	text  map[*ast.File]string
+	comp  *sema.Compilation
+	last  *Design
+}
+
+func newEditor(srcs map[string]string) *editor {
+	e := &editor{srcs: map[string]string{}, trees: map[string]*ast.File{}, text: map[*ast.File]string{}}
+	for k, v := range srcs {
+		e.srcs[k] = v
+	}
+	return e
+}
+
+func (ed *editor) files() []*ast.File {
+	var names []string
+	for n := range ed.srcs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []*ast.File
+	for _, n := range names {
+		f := ed.trees[n]
+		if f == nil || ed.text[f] != ed.srcs[n] {
+			toks, _ := preprocessor.Preprocess(n, ed.srcs[n], nil)
+			f, _ = parser.Parse(n, toks)
+			ed.trees[n], ed.text[f] = f, ed.srcs[n]
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// elaborate elaborates the files as they are, continuing the last compilation
+// and design, and also from nothing, and returns both.
+func (ed *editor) elaborate(opts Options) (inc *Design, incDiags []diag.Diagnostic, scratch *Design, scratchDiags []diag.Diagnostic) {
+	files := ed.files()
+	c := sema.NewCompilationFrom(ed.comp, sema.Options{})
+	s := sema.NewCompilation(sema.Options{})
+	for _, f := range files {
+		c.AddFile(f)
+		s.AddFile(f)
+	}
+	o := opts
+	o.Previous = ed.last
+	inc, incDiags = Elaborate(context.Background(), c, o)
+	scratch, scratchDiags = Elaborate(context.Background(), s, opts)
+	ed.comp, ed.last = c, inc
+	return
+}
+
+func splitModules(src string) map[string]string {
+	out := map[string]string{}
+	for i, part := range strings.SplitAfter(src, "endmodule\n") {
+		if strings.TrimSpace(part) != "" {
+			out[fmt.Sprintf("f%02d.sv", i)] = part
+		}
+	}
+	return out
+}
+
+var moduleEdits = []func(string, *rand.Rand) string{
+	func(s string, _ *rand.Rand) string { return strings.Replace(s, "endmodule", "logic zz; endmodule", 1) },
+	func(s string, _ *rand.Rand) string {
+		return strings.Replace(s, "endmodule", "localparam int QQ = 3; endmodule", 1)
+	},
+	func(s string, _ *rand.Rand) string {
+		return strings.Replace(s, "endmodule", "assign v = v; wire w9 = v[0 +: 0]; endmodule", 1)
+	},
+	func(s string, _ *rand.Rand) string {
+		return strings.Replace(s, "endmodule", "logic [3:0] p4; logic [7:0] p8; assign p4 = p8 & p4; endmodule", 1)
+	},
+	func(s string, r *rand.Rand) string {
+		return strings.Replace(s, "parameter int C = 1", fmt.Sprintf("parameter int C = %d", r.Intn(4)), 1)
+	},
+	func(s string, _ *rand.Rand) string {
+		return strings.Replace(s, "endmodule", "wire w8 = v[0 +: p::K - 2]; endmodule", 1)
+	},
+	func(s string, _ *rand.Rand) string { return strings.Replace(s, "wire w8 = v[0 +: p::K - 2];", "", 1) },
+	func(s string, _ *rand.Rand) string { return strings.Replace(s, "logic zz; ", "", 1) },
+	func(s string, _ *rand.Rand) string { return strings.Replace(s, "wire w9 = v[0 +: 0];", "", 1) },
+}
+
+// TestIncrementalElaborationMatchesScratch edits a design a file at a time and
+// requires each elaboration, which takes what the last found, to give the design
+// and diagnostics that elaborating from nothing does.
+func TestIncrementalElaborationMatchesScratch(t *testing.T) {
+	replayed, taken := 0, 0
+	for seed := int64(0); seed < 60; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		srcs := splitModules(randomDesign(rng))
+		srcs["pkg.sv"] = "package p; parameter int K = 3; endpackage\n"
+		srcs["gh.sv"] = "module ghosty #(parameter int G = 1)(); ghost g(); endmodule\n"
+		srcs["top0.sv"] = "module top0; ghosty a(); ghosty b(); endmodule\n"
+		ed := newEditor(srcs)
+		opts := Options{CheckAssignments: seed%2 == 0}
+		switch seed % 7 {
+		case 3:
+			opts.MaxDepth = 3 + rng.Intn(3)
+		case 5:
+			opts.MaxInstances = 40 + rng.Intn(120)
+		}
+		for step := 0; step < 8; step++ {
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("seed %d step %d: incremental elaboration differs from scratch:\n%s", seed, step, firstDifference(b, a))
+			}
+			checkLinks(t, fmt.Sprintf("seed %d step %d", seed, step), inc)
+			replayed += inc.replayed
+			taken += inc.taken
+			// Edit one file; or two, or add and remove one.
+			names := make([]string, 0, len(ed.srcs))
+			for n := range ed.srcs {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			n := names[rng.Intn(len(names))]
+			switch {
+			case rng.Intn(9) == 0 && len(names) > 3 && n != "pkg.sv":
+				delete(ed.srcs, n)
+			case n == "gh.sv" || n == "top0.sv":
+				if _, there := ed.srcs["ghost.sv"]; there {
+					delete(ed.srcs, "ghost.sv")
+				} else {
+					ed.srcs["ghost.sv"] = "module ghost; endmodule\n"
+				}
+			case n == "pkg.sv":
+				ed.srcs[n] = fmt.Sprintf("package p; parameter int K = %d; endpackage\n", rng.Intn(5))
+			default:
+				ed.srcs[n] = moduleEdits[rng.Intn(len(moduleEdits))](ed.srcs[n], rng)
+			}
+		}
+	}
+	if replayed == 0 {
+		t.Error("nothing was taken from the elaboration before")
+	}
+	if taken == 0 {
+		t.Error("no instance took its children from the elaboration before")
+	}
+	t.Logf("%d bodies replayed, %d instances took their children", replayed, taken)
+}
+
+// A design left by other options says nothing about what these find.
+func TestIncrementalElaborationIgnoresOtherOptions(t *testing.T) {
+	src := "module a; logic [3:0] x; logic [7:0] y; assign x = y & x; wire w = x[0 +: 0]; endmodule\nmodule top; a u(); a v(); endmodule\n"
+	ed := newEditor(map[string]string{"a.sv": src})
+	ed.elaborate(Options{CheckAssignments: false})
+	inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true})
+	if a, b := Dump(inc, ids), Dump(scr, sds); a != b || inc.replayed != 0 {
+		t.Fatalf("replayed %d bodies found with other options:\n%s", inc.replayed, firstDifference(b, a))
+	}
+}
+
+func splitDesign(src string) map[string]string {
+	out := map[string]string{}
+	rest, i := src, 0
+	for strings.TrimSpace(rest) != "" {
+		cut := len(rest)
+		for _, end := range []string{"endmodule\n", "endinterface\n"} {
+			if k := strings.Index(rest, end); k >= 0 && k+len(end) < cut {
+				cut = k + len(end)
+			}
+		}
+		out[fmt.Sprintf("g%02d.sv", i)] = rest[:cut]
+		rest, i = rest[cut:], i+1
+	}
+	return out
+}
+
+// The same, for designs whose modules take interface ports, which are connected
+// to instances that change from one edit to the next.
+func TestIncrementalElaborationWithInterfaces(t *testing.T) {
+	edits := []func(string, *rand.Rand) string{
+		func(s string, _ *rand.Rand) string { return strings.Replace(s, "endmodule", "logic zz; endmodule", 1) },
+		func(s string, _ *rand.Rand) string {
+			return strings.Replace(s, "parameter int P = ", "parameter int P = 1 + ", 1)
+		},
+		func(s string, r *rand.Rand) string {
+			return strings.Replace(s, "parameter int DW = 64", fmt.Sprintf("parameter int DW = %d", 8<<r.Intn(3)), 1)
+		},
+		func(s string, _ *rand.Rand) string {
+			return strings.Replace(s, "logic [AW-1:0] addr;", "logic [AW-1:0] addr; logic extra;", 1)
+		},
+		func(s string, _ *rand.Rand) string {
+			return strings.Replace(s, "endmodule", "wire w9 = s.addr[0 +: 0]; endmodule", 1)
+		},
+	}
+	taken := 0
+	for seed := int64(0); seed < 60; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		ed := newEditor(splitDesign(randomInterfaceDesign(rng)))
+		opts := Options{CheckAssignments: seed%2 == 0}
+		for step := 0; step < 8; step++ {
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("seed %d step %d: incremental elaboration differs from scratch:\n%s", seed, step, firstDifference(b, a))
+			}
+			checkLinks(t, fmt.Sprintf("seed %d step %d scratch", seed, step), scr)
+			checkLinks(t, fmt.Sprintf("seed %d step %d", seed, step), inc)
+			taken += inc.taken
+			names := make([]string, 0, len(ed.srcs))
+			for n := range ed.srcs {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			n := names[rng.Intn(len(names))]
+			ed.srcs[n] = edits[rng.Intn(len(edits))](ed.srcs[n], rng)
+		}
+	}
+	if taken == 0 {
+		t.Error("no instance took its children from the elaboration before")
+	}
+	t.Logf("%d instances took their children", taken)
+}
+
+// checkLinks requires the pointers of a design to stay inside it: a child's
+// parent is the node that holds it, a generate block's instance environment is
+// that of the instance around it, and a port connected to an interface instance
+// is connected to one of the design.
+func checkLinks(t *testing.T, name string, d *Design) {
+	t.Helper()
+	in := map[*Node]bool{}
+	d.Walk(func(n *Node) bool { in[n] = true; return true })
+	bad := 0
+	report := func(format string, args ...any) {
+		if bad++; bad <= 3 {
+			t.Errorf("%s: "+format, append([]any{name}, args...)...)
+		}
+	}
+	d.Walk(func(n *Node) bool {
+		for _, c := range n.Children {
+			if c.Parent != n {
+				report("%s is held by %s but has another parent", c.Path(), n.Path())
+			}
+		}
+		if n.Kind == KindBlock && n.Env != nil {
+			inst := n.Parent
+			for inst != nil && inst.Kind == KindBlock {
+				inst = inst.Parent
+			}
+			if inst != nil && inst.Env != nil && n.Env.Instance != inst.Env {
+				report("%s has the environment of another instance", n.Path())
+			}
+		}
+		for i := range n.Ports {
+			b := &n.Ports[i]
+			if b.Interface != nil && !in[b.Interface] {
+				report("port %s of %s is connected to an interface instance that is not in the design", b.Name, n.Path())
+			}
+			for _, el := range b.Elements {
+				if el.Interface != nil && !in[el.Interface] {
+					report("port %s of %s is connected to an interface instance that is not in the design", el.Name, n.Path())
+				}
+			}
+		}
+		return true
+	})
+}
+
+// afterCalls is a context that ends after its Err has been asked n times.
+type afterCalls struct {
+	context.Context
+	n int
+}
+
+func (c *afterCalls) Err() error {
+	if c.n--; c.n < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// An elaboration that is stopped midway leaves the design it was given as it
+// was, and that design can still be given to the next.
+func TestIncrementalElaborationStoppedLeavesThePreviousWhole(t *testing.T) {
+	stopped := 0
+	for seed := int64(0); seed < 30; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		ed := newEditor(splitModules(randomDesign(rng)))
+		opts := Options{CheckAssignments: true}
+		first, fds, _, _ := ed.elaborate(opts)
+		before := Dump(first, fds)
+		// Edit one file, then stop the elaboration after some number of checks.
+		names := make([]string, 0, len(ed.srcs))
+		for n := range ed.srcs {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		n := names[rng.Intn(len(names))]
+		ed.srcs[n] = moduleEdits[0](ed.srcs[n], rng)
+		files := ed.files()
+		c := sema.NewCompilationFrom(ed.comp, sema.Options{})
+		for _, f := range files {
+			c.AddFile(f)
+		}
+		o := opts
+		o.Previous = first
+		d, _ := Elaborate(&afterCalls{context.Background(), 5 + rng.Intn(60)}, c, o)
+		if d.Count == 0 {
+			continue
+		}
+		stopped++
+		if after := Dump(first, fds); after != before {
+			t.Fatalf("seed %d: a stopped elaboration changed the design it was given:\n%s", seed, firstDifference(before, after))
+		}
+		checkLinks(t, fmt.Sprintf("seed %d previous", seed), first)
+		ed.comp, ed.last = c, first
+		inc, ids, scr, sds := ed.elaborate(opts)
+		if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+			t.Fatalf("seed %d: elaborating after a stopped elaboration differs from scratch:\n%s", seed, firstDifference(b, a))
+		}
+	}
+	if stopped == 0 {
+		t.Error("no elaboration was stopped")
+	}
+}
+
+// A subtree that fitted in the instance limit where it was may not where it is
+// after something before it grew.
+func TestIncrementalElaborationRespectsTheInstanceLimit(t *testing.T) {
+	leaf := "module leaf; endmodule\n"
+	a := func(n int) string {
+		return fmt.Sprintf("module a; for (genvar i = 0; i < %d; i++) begin : g leaf l(); end endmodule\n", n)
+	}
+	b := "module b; leaf x(); leaf y(); endmodule\n"
+	top := "module top; a u1(); b u2(); endmodule\n"
+	for limit := 5; limit <= 12; limit++ {
+		ed := newEditor(map[string]string{"leaf.sv": leaf, "a.sv": a(1), "b.sv": b, "top.sv": top})
+		opts := Options{MaxInstances: limit}
+		ed.elaborate(opts)
+		for _, n := range []int{3, 1, 4} {
+			ed.srcs["a.sv"] = a(n)
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if x, y := Dump(inc, ids), Dump(scr, sds); x != y {
+				t.Fatalf("limit %d, a has %d: incremental differs from scratch:\n%s", limit, n, firstDifference(y, x))
+			}
+		}
+	}
+}

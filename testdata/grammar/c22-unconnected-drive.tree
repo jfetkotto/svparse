@@ -1,0 +1,13 @@
+//= unconnected_drive is recorded on each design element declared while it is in force (LRM 22.9)
+(module before_any
+  (port input a <logic>))
+(module pulled_up drive=pull1
+  (port input a <logic>))
+(interface pulled_if drive=pull1)
+(module after_no
+  (port input a <logic>))
+//= pull0, ended by resetall (LRM 22.3)
+(module pulled_down drive=pull0
+  (port input a <logic>))
+(module after_reset
+  (port input a <logic>))

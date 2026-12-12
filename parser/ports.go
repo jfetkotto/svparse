@@ -1,37 +1,135 @@
 package parser
 
 import (
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
-// parsePortList parses a module/interface/program's ANSI port list. Only
-// ANSI-style port lists are supported -- the same scope limit sigils's own
-// scanPortList already has (see internal/sv/scan.go there) -- carried
-// forward deliberately, not a new limitation.
+// parsePortList parses a parenthesised port list as parsePortEntries reads it:
+// ANSI declarations, bare names and port expressions (LRM 23.2.1, 23.2.2). It
+// serves the forms whose ports are all declared in the list itself (checker,
+// UDP, extern and let headers); a module, interface or program header goes
+// through parseHeaderPorts, which also tracks body-declared ports.
 func (p *parser) parsePortList() []ast.Port {
+	ports, _ := p.parsePortEntries()
+	return ports
+}
+
+// parseHeaderPorts parses the port list of a module, interface or program. One
+// that begins with a bare name or port expression names ports declared in the
+// body, and no later entry may declare one (LRM 23.2.1).
+func (p *parser) parseHeaderPorts() []ast.Port {
+	ports, starts := p.parsePortEntries()
+	if len(ports) > 0 && !declaresPort(ports[0]) {
+		for i := 1; i < len(ports); i++ {
+			if declaresPort(ports[i]) {
+				p.errorf(starts[i], "expected a port name: this list began without declarations")
+				break
+			}
+		}
+	}
+	return ports
+}
+
+// parsePortEntries parses a port list, and returns the first token of each
+// entry beside it.
+func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Token) {
 	if p.peek().Kind != token.KindLParen {
-		return nil
+		return nil, nil
 	}
 	p.advance() // '('
 
 	groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
+	ends := groupEnds(p.toks[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
 		p.errorf(p.peek(), "unterminated port list")
 	}
 	if isEmptyGroups(groups) {
-		return nil
+		return nil, nil
 	}
 
-	var ports []ast.Port
-	for _, group := range groups {
-		if port, ok := p.parsePortEntry(group); ok {
+	var entries [][]preprocessor.Token // the tokens of each of ports
+	empty, declared := -1, false
+	for i, group := range groups {
+		// "{ attribute_instance } ansi_port_declaration" (LRM A.1.3).
+		if bare := p.dropAttributes(group); len(bare) == 0 && len(group) > 0 {
+			p.errorf(group[0], "an attribute must be followed by a port declaration")
+			continue
+		} else {
+			group = bare
+		}
+		if len(group) == 0 {
+			if empty < 0 {
+				empty = i // judged below, once the kind of list is known
+			}
+			continue
+		}
+		port, ok := p.parsePortExpression(group)
+		if !ok {
+			port, ok = p.parsePortEntry(group)
+		}
+		if ok {
 			ports = append(ports, port)
+			entries = append(entries, group)
+			declared = declared || port.Direction != ast.DirUnspecified || port.Type.Name != ""
 		}
 	}
-	return ports
+	if !declared {
+		// In a list of bare names "d[3:0]" selects what the port connects
+		// to; it is not a dimension of a port called d.
+		for i := range ports {
+			if len(ports[i].UnpackedDims) > 0 {
+				ref := ast.Port{Ref: parseSpan(entries[i], false, &p.suppressed)}
+				ref.Position = p.tokensSpan(entries[i])
+				ports[i] = ref
+			}
+		}
+	}
+	// A list of bare port names may skip one (LRM 23.2.1); a list of
+	// declarations may not.
+	if empty >= 0 && declared {
+		p.errorf(separatorOf(ends, empty), "empty entry in the port list")
+	}
+	for _, e := range entries {
+		starts = append(starts, e[0])
+	}
+	return ports, starts
+}
+
+// declaresPort reports whether a port list entry says anything of the port
+// beyond naming it.
+func declaresPort(port ast.Port) bool {
+	t := port.Type
+	return port.Direction != ast.DirUnspecified || port.Var || port.NetType != "" ||
+		t.Name != "" || t.Signed || len(t.PackedDims) > 0 || port.DefaultExpr != nil
+}
+
+// parsePortExpression parses the port list entries that are not a declaration:
+// "[direction] .name([expr])" and a concatenation "{a, b}" (LRM 23.2.2.1,
+// 23.2.2.2). ok is false for anything else.
+func (p *parser) parsePortExpression(group []preprocessor.Token) (ast.Port, bool) {
+	sub := p.newSubParser(group)
+	dir, isVar := sub.consumeDirectionVar()
+	port := ast.Port{Direction: dir, Var: isVar}
+	rest := group[sub.pos:]
+	switch n := len(rest); {
+	case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
+		rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
+		port.Explicit, port.Name = true, rest[1].Text
+		port.Position = p.namePosition(rest[1])
+		if n > 4 {
+			port.Ref = parseSpan(rest[3:n-1], false, &p.suppressed)
+		}
+	case n > 0 && rest[0].Kind == token.KindLBrace:
+		port.Position = p.tokensSpan(rest)
+		port.Ref = parseSpan(rest, false, &p.suppressed)
+	default:
+		return ast.Port{}, false
+	}
+	p.mergeErrors(sub) // a doubled direction
+	return port, true
 }
 
 // parsePortEntry parses one already-comma-isolated port list entry:
@@ -41,7 +139,7 @@ func (p *parser) parsePortList() []ast.Port {
 // parser doesn't resolve LRM direction inheritance itself.
 func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 	sub := p.newSubParser(group)
-	dir := sub.consumeDirection()
+	dir, isVar := sub.consumeDirectionVar()
 
 	typ, nameTok, ok := sub.parseInterfacePortHeader()
 	if !ok {
@@ -52,20 +150,21 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 		return ast.Port{}, false
 	}
 
-	port := ast.Port{Direction: dir, Type: typ, Name: nameTok.Text}
-	port.Position = namePosition(nameTok)
+	port := ast.Port{NetType: sub.netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
+	port.Position = p.namePosition(nameTok)
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
-		port.Default = sub.remainingTokens()
+		eq := sub.advance()
+		value := sub.remainingTokens()
+		port.DefaultExpr = deferSpan(value)
+		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. stray trailing tokens from a shape this parser
-		// doesn't recognize (see parseInterfacePortHeader, added
-		// specifically because this check used to be entirely absent: an
-		// interface port like "simple_bus.slave sb" silently discarded
-		// ".slave sb" and misparsed "simple_bus" itself as the port name,
-		// with no error to notice it by). Recorded rather than silently
+		// doesn't recognize (see parseInterfacePortHeader: without this
+		// check an interface port like "simple_bus.slave sb" would silently
+		// discard ".slave sb" and misparse "simple_bus" itself as the port
+		// name, with no error to notice it by). Recorded rather than silently
 		// discarded, same reasoning as parseVariableDeclarator's identical
 		// check.
 		p.errorf(sub.peek(), "unexpected trailing tokens after port %q", nameTok.Text)
@@ -104,7 +203,7 @@ func (sub *parser) parseInterfacePortHeader() (ast.Type, preprocessor.Token, boo
 	default:
 		return ast.Type{}, preprocessor.Token{}, false
 	}
-	typ := ast.Type{Position: namePosition(typeTok), Name: typeName}
+	typ := ast.Type{Position: sub.namePosition(typeTok), Name: typeName}
 
 	if sub.peek().Kind == token.KindDot && sub.peekAt(1).Kind == token.KindIdent {
 		sub.advance() // '.'
@@ -127,6 +226,13 @@ func (sub *parser) parseInterfacePortHeader() (ast.Type, preprocessor.Token, boo
 }
 
 func (p *parser) consumeDirection() ast.Direction {
+	dir, _ := p.consumeDirectionVar()
+	return dir
+}
+
+// consumeDirectionVar consumes a port direction and the "var" after it, and
+// reports whether "var" was there.
+func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 	var dir ast.Direction
 	switch p.peek().Text {
 	case "input":
@@ -138,13 +244,19 @@ func (p *parser) consumeDirection() ast.Direction {
 	case "ref":
 		dir = ast.DirRef
 	default:
-		return ast.DirUnspecified
+		return ast.DirUnspecified, false
 	}
 	p.advance()
-	if p.peek().Text == "var" { // "ref var" / an explicit variable-port modifier -- consumed, not separately tracked
+	isVar := p.peek().Text == "var" // "output var q": a variable port (LRM 23.2.2.3)
+	if isVar {
 		p.advance()
 	}
-	return dir
+	switch next := p.peek(); next.Text {
+	case "input", "output", "inout", "ref":
+		p.errorf(next, "a port has one direction, found %q", next.Text)
+		p.advance()
+	}
+	return dir, isVar
 }
 
 // parsePortDecl parses a non-ANSI port declaration (LRM 23.2.2.3):
@@ -165,21 +277,33 @@ func (p *parser) consumeDirection() ast.Direction {
 // by parseContainer, not modeled as ports themselves -- see PortDecl's
 // doc comment.
 func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
-	dir := p.consumeDirection()
+	dir, isVar := p.consumeDirectionVar()
 
+	p.netType = ""
 	typ, nameTok, ok := p.parseTypeAndName()
+	netType := p.netType
 	if !ok {
 		return nil, false
 	}
 
 	makePort := func(nameTok preprocessor.Token) *ast.PortDecl {
-		pd := &ast.PortDecl{Direction: dir, Type: typ, Name: nameTok.Text}
-		pd.Position = namePosition(nameTok)
+		pd := &ast.PortDecl{NetType: netType, Direction: dir, Var: isVar, Type: typ, Name: nameTok.Text}
+		pd.Position = p.namePosition(nameTok)
 		return pd
 	}
 
+	initial := func(pd *ast.PortDecl) {
+		if p.peek().Kind != token.KindAssign {
+			return
+		}
+		eq := p.advance()
+		value := p.collectExprUntil(token.KindComma, token.KindSemi)
+		pd.DefaultExpr = deferSpan(value)
+		p.requireValue(eq, value)
+	}
 	first := makePort(nameTok)
 	first.UnpackedDims = p.parseDims()
+	initial(first)
 	decls := []ast.Decl{first}
 
 	for p.peek().Kind == token.KindComma {
@@ -190,6 +314,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 		}
 		next := makePort(nt)
 		next.UnpackedDims = p.parseDims()
+		initial(next)
 		decls = append(decls, next)
 	}
 
@@ -215,6 +340,7 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 	p.advance() // '('
 
 	groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
+	ends := groupEnds(p.toks[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
 		p.errorf(p.peek(), "unterminated parameter port list")
@@ -224,7 +350,13 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 	}
 
 	var params []ast.Parameter
-	for _, group := range groups {
+	for i, group := range groups {
+		if len(group) == 0 {
+			// Every entry declares a parameter (LRM A.1.3), so "#(int A = 1,)"
+			// is reported at its comma.
+			p.errorf(separatorOf(ends, i), "empty entry in the parameter port list")
+			continue
+		}
 		param, ok := p.parseParamPortEntry(group)
 		if ok {
 			params = append(params, param)
@@ -249,18 +381,22 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 		isLocal = true
 	}
 
-	typ, nameTok, ok := sub.parseTypeAndName()
+	typ, nameTok, forward, ok := sub.parseParamTypeAndName()
 	if !ok {
 		p.mergeErrors(sub)
 		return ast.Parameter{}, false
 	}
 
-	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text}
-	param.Position = namePosition(nameTok)
+	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
+	param.Position = p.namePosition(nameTok)
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
-		param.Default = sub.remainingTokens()
+		eq := sub.advance()
+		value := sub.remainingTokens()
+		param.DefaultExpr = deferSpan(value)
+		sub.requireValue(eq, value)
+	} else if sub.pos < len(sub.toks) {
+		p.errorf(sub.peek(), "unexpected trailing tokens after parameter %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return param, true

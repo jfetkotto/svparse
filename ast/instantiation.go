@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/jfetkotto/svparse/preprocessor"
-
 // Import is a package import: "import pkg::name;" or "import pkg::*;"
 // (Member == "*").
 type Import struct {
@@ -15,7 +13,11 @@ type Import struct {
 // and one set of parameter overrides ("leaf u0(...), u1(...);").
 type Instantiation struct {
 	declBase
-	ModuleType     string
+	ModuleType string
+	// Strength and Delay are those of a UDP instantiation, "u (strong0,
+	// strong1) #5 (q, d);" (LRM 29.8).
+	Strength       []string
+	Delay          []Expr
 	ParamOverrides []ParamOverride
 	Instances      []Instance
 }
@@ -25,10 +27,15 @@ type Instantiation struct {
 // Position is the override's own name token for a named override (not
 // the preceding "."), matching PortConnection's own convention; for a
 // positional override it spans the value's tokens.
+//
+// ValueExpr is the parsed form of Value (a *TypeExpr, *TypeOrExpr or other
+// expression, since an override may be a type); nil until the parser fills
+// it, and Value stays populated alongside it. Because a named override is
+// positioned on its name alone, ValueExpr lies outside Position there.
 type ParamOverride struct {
 	Position
-	Name  string
-	Value []preprocessor.Token
+	Name      string
+	ValueExpr Expr
 }
 
 // Instance is one instance name within an Instantiation, e.g. the u0 in
@@ -51,8 +58,11 @@ type Instance struct {
 // expression's tokens for a positional connection.
 type PortConnection struct {
 	Position
+	// Edge is the "posedge", "negedge" or "edge" before an event connected to
+	// a checker (LRM 17.3); Expr and ConnExpr are what follows it.
+	Edge     string
 	Name     string
 	Wildcard bool
 	Implicit bool
-	Expr     []preprocessor.Token
+	ConnExpr Expr // nil for ".*", ".name" and an empty ".name()"
 }

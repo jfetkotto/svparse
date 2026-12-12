@@ -1,9 +1,11 @@
 package preprocessor
 
 import (
+	"slices"
 	"strings"
 
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/lexer"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // macroDef is a stored define. params/isFunctionLike distinguish a
@@ -41,11 +43,17 @@ type macroParam struct {
 // token.KindLineContinuation.
 func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 	nameTok, ok := p.next(src)
-	if !ok || nameTok.Kind != token.KindIdent {
+	// A keyword may name a macro: designs define "assert" and "assume" for
+	// their own checks and use "`assert(x)", and a macro use is told from the
+	// keyword by its backtick. A directive name is reported below.
+	if !ok || nameTok.Line != directiveTok.Line || (nameTok.Kind != token.KindIdent && nameTok.Kind != token.KindKeyword) {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "define not followed by a macro name")
 		return
 	}
 
+	if compilerDirectives[nameTok.Text] {
+		p.errorf(nameTok.File, nameTok.Line, nameTok.Character, "%q is a compiler directive and cannot be redefined as a macro (LRM 22.5.1)", nameTok.Text)
+	}
 	var params []macroParam
 	isFunctionLike := false
 	bodyStartLine := nameTok.Line
@@ -62,17 +70,19 @@ func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 	}
 
 	body := p.collectLogicalLine(src, bodyStartLine)
-	p.macros[nameTok.Text] = &macroDef{
+	p.note(nameTok.Text)
+	p.macros = p.macros.set(nameTok.Text, &macroDef{
 		name: nameTok.Text, isFunctionLike: isFunctionLike, params: params,
 		body: body, defFile: directiveTok.File,
-	}
+	})
 }
 
 // isAdjacent reports whether b starts exactly where a's text ends, with
 // no gap -- derivable purely from position data, without the lexer
 // needing to preserve whitespace as tokens.
 func isAdjacent(a, b Token) bool {
-	return a.Line == b.Line && b.Character == a.Character+token.UTF16Len(a.Text)
+	endLine, endChar := a.End()
+	return b.Line == endLine && b.Character == endChar
 }
 
 // parseMacroParams parses a define's parameter list, the caller having
@@ -122,26 +132,60 @@ func parseParamGroup(group []Token) (macroParam, bool) {
 // not included in the result) -- used for a define's replacement list,
 // which ends at the first real (non-continued) line break, or at end of
 // input.
+//
+// A body with no continuation is the source's own tokens, a capped subslice of
+// them, not a copy: a header's defines are read again for every file that
+// includes it, from the tokens lexInclude keeps, and copying them was most of
+// what preprocessing allocated. Nothing writes to a body (substitute copies
+// what it takes), so sharing them is safe.
 func (p *preprocessor) collectLogicalLine(src *tokenSource, startLine int) []Token {
+	start := src.pos
+	if src.file != nil {
+		if v, ok := src.file.bodies.Load(start); ok {
+			l := v.(logicalLine)
+			src.pos = l.end
+			return l.toks
+		}
+	}
 	currentLine := startLine
-	var out []Token
+	var out []Token // only once a continuation is met
+	continued := false
 	for src.pos < len(src.toks) {
 		tok := src.toks[src.pos]
 		if tok.Kind == token.KindEOF {
 			break
 		}
 		if tok.Kind == token.KindLineContinuation {
+			if !continued {
+				continued = true
+				out = append(out, src.toks[start:src.pos]...)
+			}
+			// Counted from the continuation itself: a block comment before
+			// it may span lines whose own backslashes it took as text.
 			src.pos++
-			currentLine++
+			currentLine = tok.Line + 1
 			continue
 		}
 		if tok.Line != currentLine {
 			break
 		}
-		out = append(out, tok)
+		if continued {
+			out = append(out, tok)
+		}
 		src.pos++
 	}
-	return out
+	if continued {
+		if src.file != nil {
+			// startLine is where the body starts, so the same index gives
+			// the same body every time.
+			src.file.bodies.Store(start, logicalLine{toks: out, end: src.pos})
+		}
+		return out
+	}
+	if src.pos == start {
+		return nil
+	}
+	return src.toks[start:src.pos:src.pos]
 }
 
 func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
@@ -150,7 +194,8 @@ func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "undef not followed by a macro name")
 		return
 	}
-	delete(p.macros, nameTok.Text)
+	p.note(nameTok.Text)
+	p.macros = p.macros.delete(nameTok.Text)
 }
 
 // expandMacro expands one macro invocation: for a function-like macro,
@@ -174,7 +219,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		if !ok || next.Kind != token.KindLParen {
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
 				"function-like macro %q referenced without arguments", def.name)
-			p.out = append(p.out, invocationTok)
+			p.put(invocationTok)
 			return
 		}
 		src.pos++ // consume '('
@@ -219,19 +264,108 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 // paste/stringize are evaluated" order.
 func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation *Token) []Token {
 	var expansion []Token
-	for _, bodyTok := range def.body {
+	for i, bodyTok := range def.body {
+		if bodyTok.Kind == token.KindPaste && spacedPaste(def.body, i) {
+			// "localparam ``n``_x": white space beside a paste keeps the
+			// tokens on that side apart, so this one joins nothing (LRM
+			// 22.5.1: `` delimits without introducing white space, it does
+			// not remove any that is written).
+			continue
+		}
 		if def.isFunctionLike && bodyTok.Kind == token.KindIdent {
 			if argToks, isParam := p.argFor(def, argGroups, bodyTok.Text, invocation); isParam {
+				if n := tickBefore(def.body, i, expansion); n > 0 && len(argToks) > 0 {
+					// "'_V_": the tick and the actual's first token are
+					// one token in the expanded text ("'{", "'1", "'hF").
+					tick := expansion[n-1]
+					tick.Text += argToks[0].Text
+					joined := relexPasted(tick)
+					if len(joined) == 1 {
+						if toks, errs := lexer.Lex(tick.Text); len(errs) == 0 && len(toks) > 0 {
+							joined[0].Kind = toks[0].Kind
+						}
+					}
+					expansion = append(append(expansion[:n-1], joined...), argToks[1:]...)
+					continue
+				}
+				n := len(expansion)
 				expansion = append(expansion, argToks...)
+				markSpacing(expansion[n:], gapBefore(def.body, i))
 				continue
 			}
 		}
 		t := bodyTok
 		t.MacroName = def.name
 		t.InvokedFrom = invocation
+		t.spaced = gapBefore(def.body, i)
 		expansion = append(expansion, t)
 	}
-	return mergeStringize(mergeTokenPaste(expansion))
+	out := mergeStringize(mergeTokenPaste(expansion))
+	for i := range out {
+		out[i].spaced = false // only for mergeStringize: it does not leave the expansion
+	}
+	for i, t := range out {
+		// A tick the body wrote against a name that was not a formal
+		// argument ("'q"): no argument completed it.
+		// Likewise a tick joined to an argument that made no token of it.
+		switch {
+		case t.Kind != token.KindTick:
+		case len(t.Text) > 1:
+			p.errorf(t.File, t.Line, t.Character, "malformed numeric literal %q", t.Text)
+		case i+1 < len(out) && out[i+1].Kind == token.KindIdent && isAdjacent(t, out[i+1]):
+			p.errorf(t.File, t.Line, t.Character, "malformed numeric literal %q", t.Text+out[i+1].Text)
+		}
+	}
+	return out
+}
+
+// gapBefore reports whether the macro body has white space before body[i].
+// Body tokens keep their positions in the definition, so the gap is what was
+// written there.
+func gapBefore(body []Token, i int) bool {
+	return i > 0 && !(body[i-1].File == body[i].File && isAdjacent(body[i-1], body[i]))
+}
+
+// markSpacing marks the tokens of one actual argument substituted for a
+// formal: the first has the gap the body has before the formal, and the rest
+// the gaps written in the argument, so its own leading and trailing white
+// space are dropped.
+func markSpacing(arg []Token, first bool) {
+	for k := range arg {
+		if k == 0 {
+			arg[k].spaced = first
+		} else {
+			arg[k].spaced = !(arg[k-1].File == arg[k].File && isAdjacent(arg[k-1], arg[k]))
+		}
+	}
+}
+
+// tickBefore returns the length of expansion up to and including the tick
+// written against the formal argument body[i], directly ("'v") or across a
+// paste delimiter, or 0 if there is none.
+func tickBefore(body []Token, i int, expansion []Token) int {
+	n := len(expansion)
+	if i >= 2 && body[i-1].Kind == token.KindPaste && !spacedPaste(body, i-1) {
+		i, n = i-1, n-1 // step back over the paste, which joins nothing else
+	}
+	if i < 1 || n < 1 || body[i-1].Kind != token.KindTick || !isAdjacent(body[i-1], body[i]) {
+		return 0
+	}
+	return n
+}
+
+// spacedPaste reports whether the paste body[i] has white space between it
+// and a neighbour in the macro definition. Body tokens keep their positions in
+// the definition, so a gap between them is written white space.
+func spacedPaste(body []Token, i int) bool {
+	apart := func(a, b Token) bool {
+		width := token.UTF16Len(a.Text)
+		if a.Kind == token.KindDirective {
+			width++ // the backtick, which a macro use's Text leaves out
+		}
+		return a.Line != b.Line || a.Character+width < b.Character
+	}
+	return (i > 0 && apart(body[i-1], body[i])) || (i+1 < len(body) && apart(body[i], body[i+1]))
 }
 
 // mergeTokenPaste resolves every paste (two adjacent backticks,
@@ -261,6 +395,13 @@ func mergeTokenPaste(toks []Token) []Token {
 		haveLeft := idx > 0
 		haveRight := idx+1 < len(toks)
 
+		if end, ok := pastedComment(toks, idx); ok {
+			// "/``* text *``/" pastes a comment together (common_cells'
+			// synopsys pragmas): it and everything in it go.
+			toks = append(append([]Token(nil), toks[:idx-1]...), toks[end:]...)
+			continue
+		}
+
 		var merged []Token
 		merged = append(merged, toks[:idx]...)
 		if haveLeft {
@@ -283,9 +424,23 @@ func mergeTokenPaste(toks []Token) []Token {
 			pasted := base
 			pasted.Text = leftText + rightText
 			if looksLikeIdentifier(pasted.Text) {
-				pasted.Kind = token.KindIdent
+				// Pasting onto a macro use ("`m_``TYPE``_resize") names a
+				// macro, which is then expanded; anything else is an
+				// identifier.
+				if !haveLeft || base.Kind != token.KindDirective {
+					pasted.Kind = token.KindIdent
+				}
+				merged = append(merged, pasted)
+			} else {
+				// A macro use pasted to punctuation (",``op``}" with op a
+				// "`NAME") stays a macro use: relex it with its backtick.
+				if haveLeft && toks[idx-1].Kind == token.KindDirective {
+					pasted.Text = "`" + pasted.Text
+				} else if haveRight && toks[idx+1].Kind == token.KindDirective {
+					pasted.Text = leftText + "`" + rightText
+				}
+				merged = append(merged, relexPasted(pasted)...)
 			}
-			merged = append(merged, pasted)
 		}
 
 		rest := idx + 1
@@ -297,16 +452,34 @@ func mergeTokenPaste(toks []Token) []Token {
 	}
 }
 
+// pastedComment reports whether the paste toks[idx] joins "/" and "*" into the
+// start of a comment closed by a later "*" pasted to "/", and returns the index
+// just past that closing "/".
+func pastedComment(toks []Token, idx int) (int, bool) {
+	if idx == 0 || idx+1 >= len(toks) || toks[idx-1].Text != "/" || toks[idx+1].Text != "*" {
+		return 0, false
+	}
+	for j := idx + 2; j+2 < len(toks); j++ {
+		if toks[j].Text == "*" && toks[j+1].Kind == token.KindPaste && toks[j+2].Text == "/" {
+			return j + 3, true
+		}
+	}
+	return 0, false
+}
+
 // mergeStringize resolves every matched “ `" “ (KindMacroQuote) pair in
 // toks into a single KindStringLiteral token positioned at the opening
-// quote, whose text is a double-quoted, space-joined rendering of
-// whatever tokens fell between the pair (an approximation, not exact
-// whitespace fidelity -- the same simplification joinTokenText/formatType
-// already make elsewhere for a re-rendered token span). An unmatched
+// quote, whose text is a double-quoted rendering of whatever tokens fell
+// between the pair: one space where the body has white space before a token
+// (Token.spaced), and none where it does not, so “ `"dir/file`" “ stays
+// "dir/file" with arguments substituted (LRM 22.5.1). An unmatched
 // trailing KindMacroQuote (no closing partner before the body ends) is
 // treated as closing at end of input, same tolerant spirit as the rest of
 // this package.
 func mergeStringize(toks []Token) []Token {
+	if !slices.ContainsFunc(toks, func(t Token) bool { return t.Kind == token.KindMacroQuote }) {
+		return toks // most expansions: nothing to merge, and no copy to make
+	}
 	var out []Token
 	for i := 0; i < len(toks); i++ {
 		if toks[i].Kind != token.KindMacroQuote {
@@ -322,15 +495,31 @@ func mergeStringize(toks []Token) []Token {
 			j++
 		}
 
+		// `""" makes a triple-quoted string, whose lines are kept.
+		quote := strings.TrimPrefix(open.Text, "`")
 		var text strings.Builder
-		text.WriteByte('"')
+		text.WriteString(quote)
 		for k, t := range inner {
-			if k > 0 {
-				text.WriteByte(' ')
+			switch {
+			case k == 0:
+				if t.spaced {
+					text.WriteByte(' ') // `" a`": the gap after the opening quote is kept
+				}
+			case len(quote) == 3 && inner[k-1].File == t.File && t.Line > inner[k-1].Line:
+				text.WriteByte('\n')
+			case t.spaced:
+				text.WriteByte(' ') // tokens written without a gap stay together ("dummy_include.sv")
+			}
+			if t.Kind == token.KindMacroEscQuote {
+				text.WriteString(`\"`) // LRM 22.5.1: `\`" stands for \" in the string
+				continue
 			}
 			text.WriteString(t.Text)
 		}
-		text.WriteByte('"')
+		if j < len(toks) && len(inner) > 0 && toks[j].spaced {
+			text.WriteByte(' ') // and so is the gap before the closing one
+		}
+		text.WriteString(quote)
 
 		str := open
 		str.Kind = token.KindStringLiteral
@@ -338,6 +527,35 @@ func mergeStringize(toks []Token) []Token {
 		out = append(out, str)
 
 		i = j // if toks[j] is the closing KindMacroQuote, the loop's own i++ skips past it; if j reached the end, this just ends the loop
+	}
+	return out
+}
+
+// relexPasted splits a pasted token whose text is more than one token, as
+// pasting "q" to ".value" makes "q.value" (LRM 22.5.1 pastes text, which is
+// then read as source). Each piece keeps the pasted token's origin. Text that lexes as a
+// single token, or not cleanly, is left as it was.
+func relexPasted(pasted Token) []Token {
+	toks, errs := lexer.Lex(pasted.Text)
+	if len(errs) != 0 {
+		return []Token{pasted}
+	}
+	var out []Token
+	for _, t := range toks {
+		if t.Kind == token.KindEOF {
+			continue
+		}
+		if t.Line != 0 {
+			return []Token{pasted}
+		}
+		piece := pasted
+		piece.Kind, piece.Text = t.Kind, t.Text
+		piece.Character += t.Character
+		piece.spaced = pasted.spaced && len(out) == 0
+		out = append(out, piece)
+	}
+	if len(out) < 2 {
+		return []Token{pasted}
 	}
 	return out
 }
@@ -369,9 +587,11 @@ func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName stri
 		if param.name != paramName {
 			continue
 		}
-		if i < len(argGroups) {
+		if i < len(argGroups) && !(param.hasDefault && onlySpace(argGroups[i])) {
 			return argGroups[i], true
 		}
+		// An actual that is empty or white space only takes the default too
+		// (LRM 22.5.1): "`D()" and "`D(, 3)".
 		if param.hasDefault {
 			return param.defaultToks, true
 		}
@@ -381,3 +601,6 @@ func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName stri
 	}
 	return nil, false
 }
+
+// onlySpace reports whether an actual argument has no token.
+func onlySpace(toks []Token) bool { return len(toks) == 0 }

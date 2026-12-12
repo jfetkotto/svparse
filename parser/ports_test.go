@@ -3,17 +3,8 @@ package parser
 import (
 	"testing"
 
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
+	"github.com/jfetkotto/svparse/v2/ast"
 )
-
-func tokenTexts(toks []preprocessor.Token) []string {
-	out := make([]string, len(toks))
-	for i, t := range toks {
-		out[i] = t.Text
-	}
-	return out
-}
 
 func moduleWithPorts(t *testing.T, src string) *ast.Container {
 	t.Helper()
@@ -47,10 +38,10 @@ func TestPortsExplicitTypeAndDirection(t *testing.T) {
 	if len(data.Type.PackedDims) != 1 {
 		t.Fatalf("expected 1 packed dim, got %+v", data.Type.PackedDims)
 	}
-	if len(data.Type.PackedDims[0].Left) != 1 || data.Type.PackedDims[0].Left[0].Text != "7" {
+	if src(data.Type.PackedDims[0].LeftExpr) != "7" {
 		t.Fatalf("unexpected packed dim: %+v", data.Type.PackedDims[0])
 	}
-	if len(data.Type.PackedDims[0].Right) != 1 || data.Type.PackedDims[0].Right[0].Text != "0" {
+	if src(data.Type.PackedDims[0].RightExpr) != "0" {
 		t.Fatalf("unexpected packed dim: %+v", data.Type.PackedDims[0])
 	}
 }
@@ -101,7 +92,7 @@ func TestPortsUnpackedDimension(t *testing.T) {
 	if len(port.Type.PackedDims) != 1 {
 		t.Fatalf("expected 1 packed dim, got %+v", port.Type.PackedDims)
 	}
-	if len(port.UnpackedDims) != 1 || len(port.UnpackedDims[0].Left) != 1 || port.UnpackedDims[0].Left[0].Text != "4" {
+	if len(port.UnpackedDims) != 1 || src(port.UnpackedDims[0].LeftExpr) != "4" {
 		t.Fatalf("expected 1 unpacked dim [4], got %+v", port.UnpackedDims)
 	}
 }
@@ -109,8 +100,8 @@ func TestPortsUnpackedDimension(t *testing.T) {
 func TestPortsDefaultValue(t *testing.T) {
 	c := moduleWithPorts(t, "module top(input logic en = 1); endmodule")
 	port := c.Ports[0]
-	if len(port.Default) != 1 || port.Default[0].Text != "1" {
-		t.Fatalf("unexpected default: %+v", port.Default)
+	if src(port.DefaultExpr) != "1" {
+		t.Fatalf("unexpected default: %q", src(port.DefaultExpr))
 	}
 }
 
@@ -152,15 +143,8 @@ func TestPortsDimensionWithFunctionCallExpression(t *testing.T) {
 	c := moduleWithPorts(t, "module top(input logic [$clog2(WIDTH)-1:0] addr); endmodule")
 	port := c.Ports[0]
 	dim := port.Type.PackedDims[0]
-	leftTexts := tokenTexts(dim.Left)
-	want := []string{"$clog2", "(", "WIDTH", ")", "-", "1"}
-	if len(leftTexts) != len(want) {
-		t.Fatalf("Left = %v, want %v", leftTexts, want)
-	}
-	for i := range want {
-		if leftTexts[i] != want[i] {
-			t.Fatalf("Left = %v, want %v", leftTexts, want)
-		}
+	if got, want := src(dim.LeftExpr), "$clog2(WIDTH)-1"; got != want {
+		t.Fatalf("Left = %q, want %q", got, want)
 	}
 }
 
@@ -170,7 +154,7 @@ func TestParamPortList(t *testing.T) {
 		t.Fatalf("expected 2 params, got %+v", c.Params)
 	}
 	w := c.Params[0]
-	if w.Name != "WIDTH" || w.Type.Name != "int" || len(w.Default) != 1 || w.Default[0].Text != "8" {
+	if w.Name != "WIDTH" || w.Type.Name != "int" || src(w.DefaultExpr) != "8" {
 		t.Fatalf("unexpected WIDTH param: %+v", w)
 	}
 	h := c.Params[1]
@@ -192,12 +176,11 @@ func TestParamPortListLocalparam(t *testing.T) {
 func TestParamPortListWithUnpackedDim(t *testing.T) {
 	c := moduleWithPorts(t, "module top #(parameter int W[1:0] = '0) (); endmodule")
 	w := c.Params[0]
-	if w.Name != "W" || len(w.UnpackedDims) != 1 || len(w.UnpackedDims[0].Left) != 1 ||
-		w.UnpackedDims[0].Left[0].Text != "1" || len(w.UnpackedDims[0].Right) != 1 || w.UnpackedDims[0].Right[0].Text != "0" {
+	if w.Name != "W" || len(w.UnpackedDims) != 1 || src(w.UnpackedDims[0].LeftExpr) != "1" || src(w.UnpackedDims[0].RightExpr) != "0" {
 		t.Fatalf("unexpected W param: %+v", w)
 	}
-	if len(w.Default) != 1 || w.Default[0].Text != "'0" {
-		t.Fatalf("unexpected default: %+v", w.Default)
+	if src(w.DefaultExpr) != "'0" {
+		t.Fatalf("unexpected default: %q", src(w.DefaultExpr))
 	}
 }
 
@@ -266,8 +249,8 @@ func TestPortsInterfaceWithModportAndUnpackedDim(t *testing.T) {
 }
 
 func TestPortsTrailingGarbageIsRecordedAsAnError(t *testing.T) {
-	// Two names with no separating comma is malformed -- previously
-	// silently discarded after the first name; now recorded.
+	// Two names with no separating comma is malformed, and is recorded
+	// rather than silently discarded after the first name.
 	_, errs := parseSrc(t, "module top(logic clk extra); endmodule")
 	if len(errs) != 1 {
 		t.Fatalf("expected exactly 1 error for the trailing garbage, got %+v", errs)
@@ -295,9 +278,9 @@ func TestPortsMalformedEntryDoesNotBlockOthers(t *testing.T) {
 }
 
 // The reported real-world shape: a port written "direction net_type
-// data_type name" (LRM 23.2.2.3's net_port_type) used to fail
-// parseTypeAndName outright and be dropped from the port list entirely,
-// leaving only a generic "expected an identifier, found \"wire\"" behind.
+// data_type name" (LRM 23.2.2.3's net_port_type) must parse, not be dropped
+// from the port list with only a generic "expected an identifier, found
+// \"wire\"" behind.
 func TestPortsNetTypeKeywordBeforeDataType(t *testing.T) {
 	c := moduleWithPorts(t, "module leaf(input wire logic clk, input logic rst, output var logic data, input wire logic [3:0] requestBuff_a); endmodule")
 	if len(c.Ports) != 4 {

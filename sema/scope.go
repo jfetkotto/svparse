@@ -1,0 +1,1310 @@
+package sema
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+	"sync/atomic"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// SymKind says what a Symbol names.
+type SymKind uint8
+
+const (
+	SymModule SymKind = iota
+	SymInterface
+	SymProgram
+	SymUDP
+	SymClass
+	SymTypedef
+	SymTypeParam
+	SymVariable
+	SymNet
+	SymGenvar
+	SymParameter
+	SymPort
+	SymArg
+	SymFunction
+	SymTask
+	SymInstance
+	SymEnumMember
+	SymGenerateBlock
+	SymBlock
+	SymLoopVar
+	SymModport
+	SymCovergroup
+	SymCoverpoint
+	SymProperty
+	SymSequence
+	SymLet
+	SymNettype
+	SymClocking
+	SymClockingSignal
+	SymConstraint
+)
+
+var symKindNames = [...]string{"module", "interface", "program", "primitive", "class", "typedef", "type parameter",
+	"variable", "net", "genvar", "parameter", "port", "argument", "function", "task", "instance", "enum member",
+	"generate block", "block", "loop variable", "modport", "covergroup", "coverpoint", "property", "sequence",
+	"let", "nettype", "clocking block", "clocking signal", "constraint"}
+
+func (k SymKind) String() string {
+	if int(k) >= len(symKindNames) {
+		return "?"
+	}
+	return symKindNames[k]
+}
+
+// IsType reports whether a symbol of this kind names a data type.
+func (k SymKind) IsType() bool {
+	switch k {
+	case SymClass, SymTypedef, SymTypeParam, SymNettype:
+		return true
+	}
+	return false
+}
+
+// Symbol is a named declaration in a scope.
+type Symbol struct {
+	Name string
+	Kind SymKind
+	// Decl is the declaring node: an ast.Decl, an *ast.Instance, or an
+	// *ast.Arg. For a symbol that merges a port with its variable declaration
+	// it is the port.
+	Decl ast.Node
+	// Scope is the scope the symbol is declared in.
+	Scope *Scope
+	// Child is the scope the symbol opens (a module, class, function, named
+	// block, ...), or nil.
+	Child *Scope
+	// Owner is the *ast.Enum that declares an enum member.
+	Owner ast.Node
+	// Target is the module, interface or program type an instance symbol
+	// instantiates.
+	Target string
+	// Redeclared is the variable or net that re-declares a port by the same
+	// name ("output q; reg q;"), or nil.
+	Redeclared ast.Node
+	// Port is a port's declaration as it applies: a port written with no
+	// direction, port kind or data type after another in an ANSI list has
+	// that port's direction and data type (LRM 23.2.2.3), and keeps its own
+	// name, position and unpacked dimensions. It is Decl for any other port,
+	// and nil for a symbol that is not a port.
+	Port *ast.Port
+}
+
+// Pos is the position of the declaration's name.
+func (s *Symbol) Pos() ast.Position { return s.Decl.Pos() }
+
+// ScopeKind says what opens a Scope.
+type ScopeKind uint8
+
+const (
+	ScopeUnit ScopeKind = iota
+	ScopePackage
+	ScopeModule
+	ScopeInterface
+	ScopeProgram
+	ScopeClass
+	ScopeSubroutine
+	ScopeBlock
+	ScopeGenerate
+	ScopeCovergroup
+	ScopeProperty
+	ScopeClocking
+)
+
+// Scope is a region of source in which names are declared (LRM 3.13). Scopes
+// nest; looking a name up walks outward through Parent.
+type Scope struct {
+	Kind   ScopeKind
+	Name   string // "" for an unnamed scope
+	Parent *Scope
+	Node   ast.Node // the declaration or statement that opens it; nil for $unit
+	Def    *Definition
+
+	// ref finds the Model the scope is looked up through: the newest of the
+	// models that share this scope (see modelRef).
+	ref *modelRef
+	// src is the path of the file whose tree the scope is in, so that what a
+	// rebuild keeps can be told from what it replaces.
+	src       string
+	syms      map[string]*Symbol
+	order     []*Symbol
+	wildcards []string          // packages imported with "import pkg::*"
+	explicit  map[string]string // name -> package, from "import pkg::name"
+	exports   []exportItem
+	anon      int // unnamed generate blocks seen so far, for genblkN names
+	// nestedDef is the Definition of a module, interface or program declared
+	// inside another design element, which this scope opens.
+	nestedDef *Definition
+	// formals is a subroutine's argument list with LRM 13.3 inheritance
+	// applied (see inheritedArgs).
+	formals []ast.Arg
+	// A name in the compilation-unit scope is seen only after it is declared
+	// (LRM 3.12.1). ordinal numbers a scope written directly in a unit by its
+	// place there, 0 for any other; the rest, in the unit's own scope, say
+	// where each name, wildcard import and explicit import comes.
+	ordinal    int
+	nameAt     map[string]int
+	wildcardAt []int
+	explicitAt map[string]int
+}
+
+type exportItem struct{ pkg, name string }
+
+// model is the Model the scope is looked up through.
+func (s *Scope) model() *Model { return s.ref.p.Load() }
+
+// modelRef is shared by the scopes of a line of models, each built from the one
+// before (see NewCompilationFrom): a scope kept from an earlier model is looked
+// up through the newest, so that it sees the packages and the compilation the
+// newest has. Nothing a scope is looked up through differs between the models
+// of a line, because a model reuses scopes only when no file that declares
+// anything another file can see besides its design elements has changed.
+type modelRef struct{ p atomic.Pointer[Model] }
+
+// Symbols returns the scope's own symbols in declaration order.
+func (s *Scope) Symbols() []*Symbol { return append([]*Symbol(nil), s.order...) }
+
+// Own returns the symbol declared directly in the scope under name, ignoring
+// imports and enclosing scopes.
+func (s *Scope) Own(name string) (*Symbol, bool) {
+	if s == nil {
+		return nil, false
+	}
+	sym, ok := s.syms[canonName(name)]
+	return sym, ok
+}
+
+// Path is the hierarchical name of the scope, such as "top.g[0].u" without
+// indices: names joined by dots, skipping $unit and unnamed scopes.
+func (s *Scope) Path() string {
+	if s == nil {
+		return ""
+	}
+	p := s.Parent.Path()
+	if s.Name == "" || s.Kind == ScopeUnit {
+		return p
+	}
+	if p == "" {
+		return s.Name
+	}
+	return p + "." + s.Name
+}
+
+// Model is the scope tree of a Compilation, built from its syntax trees.
+type Model struct {
+	comp *Compilation
+	// ref is shared with the models this one was built from, if it reuses
+	// their scopes; cur is the file being declared while it is built.
+	ref *modelRef
+	cur string
+	// reused is how many files' scopes were kept from the model before.
+	reused int
+	// ordinal is the place in its unit of the declaration being opened.
+	ordinal int
+	// pkgParams holds the values of parameters declared in a package or
+	// $unit, which no instance can override; see paramValue.
+	pkgParams sync.Map // *Symbol to Const
+	// defaultParams holds the default values of parameters declared in a
+	// module, interface or program, as an environment that sets nothing
+	// evaluates them; see paramValue and Env.plain.
+	defaultParams sync.Map // *Symbol to Const
+	// literals holds the bound form of each integer literal with a size or a
+	// base, which depends on its text alone and is bound again for every
+	// instance and query that reads it; see bindLiteral.
+	literals sync.Map // *ast.Literal to *BLiteral
+	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
+	// and upMu upward (see sharing).
+	iterMu, madeMu, upMu sync.Mutex
+	units                map[*Unit]*Scope
+	defs                 map[*Definition]*Scope
+	nodes                map[ast.Node]*Scope
+	diagsBy              map[string][]diag.Diagnostic // by the file they come from
+	pending              []pendingMethod
+	tc                   *typeCache
+	// construct numbers the generate construct a generate block symbol belongs to.
+	construct map[*Symbol]int
+	// upward holds the hierarchical names whose first component is not
+	// visible where they are written; see UpwardRefs.
+	upward map[ast.Expr]UpwardRef
+
+	// conditional holds the scopes of generate blocks that are a branch of a
+	// generate if or case: whether they exist depends on the parameters.
+	conditional map[*Scope]bool
+
+	// synthetic and the maps after it cache what the constant function
+	// interpreter makes, so loops make it once.
+	synthetic    map[ast.Node]ast.Expr // the 1 of ++ and --, by statement
+	syntheticOps map[ast.Node]ast.Expr // "lhs op rhs" of a compound assignment, by statement
+	defaultPats  map[ast.Expr]ast.Expr // "'{default: v}" for a default that descends, by v
+	iterScopes   map[*ast.Call]*Scope  // the scope of an array method's with clause, by call
+	iterIndex    map[*Symbol]*Symbol   // the "item.index" of an iterator symbol
+	patternVars  map[*ast.PatternBind]patternVar
+}
+
+// pendingMethod is an out-of-block method definition "function C::m", whose
+// scope nests in class C's scope once every class has been declared.
+type pendingMethod struct {
+	scope *Scope
+	class string
+}
+
+// Model returns the scope tree of the compilation, building it on first use
+// and again after files change.
+func (c *Compilation) Model() *Model {
+	if c.model == nil {
+		c.model = buildModel(c)
+	}
+	return c.model
+}
+
+// ReusedFiles is how many files' scopes the model kept from the compilation
+// it continues (see NewCompilationFrom); 0 for one built from nothing.
+func (m *Model) ReusedFiles() int { return m.reused }
+
+// UnitScope returns the $unit scope for the file with the given path.
+func (m *Model) UnitScope(path string) (*Scope, bool) {
+	u, ok := m.comp.Unit(path)
+	if !ok {
+		return nil, false
+	}
+	s, ok := m.units[u]
+	return s, ok
+}
+
+// DefinitionScope returns the scope a module, interface, program or package
+// opens.
+func (m *Model) DefinitionScope(d *Definition) (*Scope, bool) {
+	if d.nested != nil {
+		return d.nested, true
+	}
+	s, ok := m.defs[d]
+	return s, ok
+}
+
+// NestedDefinition finds the module, interface or program name that scope from
+// can see declared inside an enclosing design element. A nested definition is
+// visible only within the element that declares it (LRM 23.4), and hides a
+// top-level one of the same name there.
+func (m *Model) NestedDefinition(from *Scope, name string) (*Definition, bool) {
+	sym := from.Lookup(name).Symbol
+	if sym == nil || sym.Child == nil || sym.Child.nestedDef == nil {
+		return nil, false
+	}
+	return sym.Child.nestedDef, true
+}
+
+// ScopeOf returns the scope opened by a declaration or statement node: a
+// container, package, class, function, task, named block, generate block,
+// covergroup, property, sequence or clocking block.
+func (m *Model) ScopeOf(n ast.Node) (*Scope, bool) {
+	s, ok := m.nodes[n]
+	return s, ok
+}
+
+// Diagnostics returns the duplicate-declaration problems found inside design
+// elements, packages, classes and subroutines. Those among top-level names are
+// reported by the Compilation.
+func (m *Model) Diagnostics() []diag.Diagnostic {
+	var set diag.Set
+	for _, ds := range m.diagsBy {
+		set.AddAll(ds)
+	}
+	return set.Sorted()
+}
+
+// reusableModel is the model before this one and the paths of the files that
+// are not what that model was built from, if what it built can be kept: no
+// file that changed, appeared or went away declares anything another file can
+// see besides its design elements (see localOnly). A file is what it was if it is the same tree.
+func (c *Compilation) reusableModel() (*Model, map[string]bool) {
+	prev := c.prev
+	if prev == nil || prev.model == nil || c.opts.SingleUnit || prev.opts.SingleUnit {
+		return nil, nil
+	}
+	old := make(map[string]*ast.File, len(prev.files))
+	for _, f := range prev.files {
+		old[f.Path] = f
+	}
+	changed := map[string]bool{}
+	for _, f := range c.files {
+		o := old[f.Path]
+		delete(old, f.Path)
+		if o == f {
+			continue
+		}
+		changed[f.Path] = true
+		if !localOnly(f) || o != nil && !localOnly(o) {
+			return nil, nil
+		}
+	}
+	for path, o := range old {
+		changed[path] = true // gone
+		if !localOnly(o) {
+			return nil, nil
+		}
+	}
+	return prev.model, changed
+}
+
+func buildModel(c *Compilation) *Model {
+	idx := c.index()
+	pm, changed := c.reusableModel()
+	if pm != nil {
+		// A definition of a file that did not change, that had no scope before
+		// (it was shadowed by one that is gone) would be numbered afresh among
+		// the declarations of its unit, which were numbered before.
+		for _, def := range idx.defs {
+			if idx.design[def.Name] != def && idx.packages[def.Name] != def && idx.configs[def.Name] != def || def.Kind == DefConfig || def.Kind == DefUDP {
+				continue
+			}
+			if _, ok := pm.defs[def]; !ok && !changed[def.File] {
+				pm, changed = nil, nil
+				break
+			}
+		}
+	}
+	c.prev = nil // what is kept is kept; the rest can be freed
+	m := &Model{tc: newSharedCache(),
+		comp:  c,
+		units: map[*Unit]*Scope{},
+		defs:  map[*Definition]*Scope{},
+		nodes: map[ast.Node]*Scope{},
+	}
+	if pm != nil {
+		m.ref = pm.ref
+	} else {
+		m.ref = &modelRef{}
+		m.ref.p.Store(m) // scopes are looked up while the model is built
+	}
+	if pm != nil {
+		// Keep what the files that did not change declared.
+		keep := func(s *Scope) bool { return s == nil || !changed[s.src] }
+		for n, s := range pm.nodes {
+			if keep(s) {
+				m.nodes[n] = s
+			}
+		}
+		for sym, k := range pm.construct {
+			if keep(sym.Scope) {
+				if m.construct == nil {
+					m.construct = map[*Symbol]int{}
+				}
+				m.construct[sym] = k
+			}
+		}
+		for s := range pm.conditional {
+			if keep(s) {
+				if m.conditional == nil {
+					m.conditional = map[*Scope]bool{}
+				}
+				m.conditional[s] = true
+			}
+		}
+		for p, v := range pm.patternVars {
+			if keep(v.outer) {
+				if m.patternVars == nil {
+					m.patternVars = map[*ast.PatternBind]patternVar{}
+				}
+				m.patternVars[p] = v
+			}
+		}
+		// A hierarchical name whose first component is not visible where it is
+		// written is so from the scope alone, so one noted in a file that did not
+		// change is still one. It is noted again when something binds it, but
+		// elaboration may not, having kept what it found (see elab.passcache).
+		pm.upMu.Lock()
+		for e, r := range pm.upward {
+			if keep(r.Scope) {
+				if m.upward == nil {
+					m.upward = map[ast.Expr]UpwardRef{}
+				}
+				m.upward[e] = r
+			}
+		}
+		pm.upMu.Unlock()
+		for path, ds := range pm.diagsBy {
+			if !changed[path] {
+				if m.diagsBy == nil {
+					m.diagsBy = map[string][]diag.Diagnostic{}
+				}
+				m.diagsBy[path] = ds
+			}
+		}
+	}
+	// $unit scopes hold the unit-level declarations, which Compilation already
+	// de-duplicated; each file's classes and subroutines open their own scopes.
+	unitScopes := map[string]*Scope{}
+	for _, u := range idx.units {
+		var us *Scope
+		if pm != nil && !changed[u.Files[0]] {
+			if old, ok := pm.comp.index().unitOf[u.Files[0]]; ok {
+				us = pm.units[old]
+			}
+		}
+		if us == nil {
+			us = &Scope{Kind: ScopeUnit, Name: "", ref: m.ref, src: u.Files[0], syms: map[string]*Symbol{}}
+		} else {
+			m.reused++
+		}
+		m.units[u] = us
+		for _, p := range u.Files {
+			unitScopes[p] = us
+		}
+	}
+	ordinals := map[ast.Decl]int{}
+	n := 0
+	for _, f := range c.files {
+		us := unitScopes[f.Path]
+		fresh := pm == nil || changed[f.Path]
+		for _, d := range f.Decls {
+			n++
+			if definitionOf(d, f.Path) != nil {
+				ordinals[d] = n
+				continue
+			}
+			if fresh {
+				m.cur, m.ordinal = f.Path, n
+				m.declareInUnit(us, d)
+			}
+		}
+	}
+	for _, def := range idx.defs {
+		if idx.design[def.Name] != def && idx.packages[def.Name] != def && idx.configs[def.Name] != def {
+			continue // a shadowed duplicate has no scope of its own
+		}
+		if def.Kind == DefConfig || def.Kind == DefUDP {
+			continue
+		}
+		if pm != nil && !changed[def.File] {
+			if s, ok := pm.defs[def]; ok {
+				m.defs[def] = s
+				continue
+			}
+		}
+		m.cur, m.ordinal = def.File, ordinals[def.Decl]
+		m.defs[def] = m.openDefinition(def, unitScopes[def.File])
+	}
+	m.resolvePending()
+	m.ref.p.Store(m)
+	return m
+}
+
+// declareInUnit declares d in the unit scope us, noting where in the unit the
+// names it adds come.
+func (m *Model) declareInUnit(us *Scope, d ast.Decl) {
+	symbols, wildcards := len(us.order), len(us.wildcards)
+	m.declareIn(us, d)
+	if us.nameAt == nil {
+		us.nameAt, us.explicitAt = map[string]int{}, map[string]int{}
+	}
+	// A forward typedef declares nothing yet, but its name may be used from
+	// here (LRM 6.18).
+	if t, ok := d.(*ast.Typedef); ok && (t.ForwardKind != "" || t.Underlying == nil) {
+		if name := canonName(t.Name); us.nameAt[name] == 0 {
+			us.nameAt[name] = m.ordinal
+		}
+	}
+	for _, sym := range us.order[symbols:] {
+		if name := canonName(sym.Name); us.nameAt[name] == 0 {
+			us.nameAt[name] = m.ordinal
+		}
+	}
+	for range us.wildcards[wildcards:] {
+		us.wildcardAt = append(us.wildcardAt, m.ordinal)
+	}
+	if imp, ok := d.(*ast.Import); ok && us.explicit[imp.Member] != "" && us.explicitAt[imp.Member] == 0 {
+		us.explicitAt[imp.Member] = m.ordinal
+	}
+}
+
+// shadowedDefinition reports whether n is a module, interface, program or
+// package declared again under a name already taken: the clash is reported,
+// and its body, having no scope, is not checked against another's.
+func shadowedDefinition(m *Model, n ast.Node) bool {
+	switch n.(type) {
+	case *ast.Container, *ast.Package:
+		_, ok := m.ScopeOf(n)
+		return !ok
+	}
+	return false
+}
+
+func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
+	switch n := def.Decl.(type) {
+	case *ast.Container:
+		kind := ScopeModule
+		switch n.ContainerKind {
+		case ast.KindInterface:
+			kind = ScopeInterface
+		case ast.KindProgram:
+			kind = ScopeProgram
+		}
+		s := m.newScope(kind, n.Name, unit, n)
+		s.Def = def
+		m.fillContainer(s, n)
+		return s
+	case *ast.Package:
+		s := m.newScope(ScopePackage, n.Name, unit, n)
+		s.Def = def
+		m.declareAll(s, n.Body)
+		return s
+	}
+	return nil
+}
+
+func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
+	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[string]*Symbol{}}
+	if parent != nil && parent.Kind == ScopeUnit {
+		s.ordinal = m.ordinal
+	}
+	if node != nil {
+		m.nodes[node] = s
+	}
+	return s
+}
+
+func (m *Model) fillContainer(s *Scope, n *ast.Container) {
+	params, ports := n.Params, n.Ports
+	if n.WildcardPorts {
+		// "module m(.*);" has the extern declaration's (LRM 23.5).
+		if ext := m.comp.index().externs[n.Name]; ext != nil {
+			params, ports = ext.Params, ext.Ports
+		}
+	}
+	for i := range params {
+		m.declare(s, paramKind(&params[i]), params[i].Name, &params[i], nil)
+	}
+	// A body that declares a port itself, as the non-ANSI style does, takes
+	// the place of the extern declaration's entry for it (LRM 23.5).
+	inBody := map[string]bool{}
+	if n.WildcardPorts {
+		for _, d := range n.Body {
+			if pd, ok := d.(*ast.PortDecl); ok {
+				inBody[pd.Name] = true
+			}
+		}
+	}
+	var prev *ast.Port
+	for i := range ports {
+		p := m.inheritedPort(&ports[i], prev)
+		prev = p
+		if inBody[ports[i].Name] {
+			continue
+		}
+		if ports[i].Explicit || ports[i].Repeated {
+			continue // ".a(x)" names the port outside only
+		}
+		if sym := m.declare(s, SymPort, ports[i].Name, &ports[i], nil); sym != nil {
+			sym.Port = p
+		}
+	}
+	m.declareAll(s, n.Body)
+}
+
+// inheritedPort is p with what it inherits from prev, the port before it as it
+// applies (LRM 23.2.2.3). A port with no direction, port kind or data type of
+// its own takes all three of prev's, "var" included. One that writes a kind or
+// a data type but no direction ("output R d, logic ov") takes only prev's
+// direction: its kind and type are its own or their defaults. A non-ANSI
+// header port is never bare here: the parser has given it its body
+// declaration's direction and type. An interface port has no direction
+// (LRM 25.5) and takes none.
+func (m *Model) inheritedPort(p, prev *ast.Port) *ast.Port {
+	if prev == nil || p.Direction != ast.DirUnspecified || prev.Direction == ast.DirUnspecified && barePort(prev) ||
+		!barePort(p) && m.interfacePort(p) {
+		return p
+	}
+	q := *p
+	q.Direction = prev.Direction
+	if barePort(p) {
+		q.Var, q.NetType, q.Type = prev.Var, prev.NetType, prev.Type
+	} else if q.Direction == ast.DirUnspecified {
+		return p // prev is the first port and has no direction either
+	}
+	return &q
+}
+
+// interfacePort reports whether p is written as an interface port, "bus_if
+// b", "bus_if.mp b" or "interface b" (LRM 25.5): its type is a bare name that
+// names an interface. A typedef of the same name is not looked for: the
+// body's declarations are not in scope yet.
+func (m *Model) interfacePort(p *ast.Port) bool {
+	t := p.Type
+	if t.Name == "interface" {
+		return true
+	}
+	if p.Var || p.NetType != "" || t.PackageQualifier != "" || t.Inline != nil || len(t.PackedDims) != 0 || t.Signed || t.Unsigned || t.TypeRef != nil {
+		return false
+	}
+	def, ok := m.comp.Lookup(t.Name)
+	return ok && def.Kind == DefInterface
+}
+
+// barePort reports whether p writes no direction, port kind or data type.
+func barePort(p *ast.Port) bool {
+	return p.Direction == ast.DirUnspecified && !p.Var && p.NetType == "" && bareType(p.Type)
+}
+
+// bareType reports whether t is the zero type: nothing written.
+func bareType(t ast.Type) bool {
+	return t.Name == "" && t.Inline == nil && len(t.PackedDims) == 0 && !t.Signed && !t.Unsigned && t.TypeRef == nil
+}
+
+func paramKind(p *ast.Parameter) SymKind {
+	if p.Type.Name == "type" {
+		return SymTypeParam
+	}
+	return SymParameter
+}
+
+// declare adds a symbol to s, reporting a clash with an earlier one in the
+// same scope. A variable or net that re-declares a port by the same name
+// ("output q; reg q;", LRM 23.2.2.3) is folded into the port's symbol.
+func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, child *Scope) *Symbol {
+	if name == "" {
+		return nil
+	}
+	key := canonName(name)
+	if prev, dup := s.syms[key]; dup {
+		if _, ok := prev.Decl.(*ast.PortDecl); ok && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) {
+			prev.Redeclared = decl // "output x; reg x;"
+			return prev
+		}
+		if prev.Kind == SymPort && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) && !declaredByHeader(prev) {
+			prev.Redeclared = decl
+			return prev
+		}
+		if m.diagsBy == nil {
+			m.diagsBy = map[string][]diag.Diagnostic{}
+		}
+		m.diagsBy[m.cur] = append(m.diagsBy[m.cur], diag.Diagnostic{
+			Code:     diag.CodeDuplicateDeclaration,
+			Severity: diag.Error,
+			Range:    decl.Pos(),
+			Message:  fmt.Sprintf("%s %q is already declared in this scope", kind, name),
+			Related:  []diag.Related{{Range: prev.Decl.Pos(), Message: "first declared here"}},
+		})
+		return nil
+	}
+	sym := &Symbol{Name: name, Kind: kind, Decl: decl, Scope: s, Child: child}
+	s.syms[key] = sym
+	s.order = append(s.order, sym)
+	return sym
+}
+
+func (m *Model) declareAll(s *Scope, decls []ast.Decl) {
+	for _, d := range decls {
+		m.declareIn(s, d)
+	}
+}
+
+// isNet reports whether a declaration whose net type is netType ("wire" in
+// "wire logic a", LRM 6.7.1) and data type typeName declares a net: either is
+// a net type.
+func isNet(netType, typeName string) bool {
+	return netType != "" || netTypes[typeName]
+}
+
+var netTypes = map[string]bool{
+	"wire": true, "uwire": true, "tri": true, "triand": true, "trior": true, "tri0": true, "tri1": true,
+	"wand": true, "wor": true, "trireg": true, "supply0": true, "supply1": true, "interconnect": true,
+}
+
+// declareIn adds the names one declaration contributes to scope s, opening
+// child scopes for the declarations that have bodies.
+func (m *Model) declareIn(s *Scope, d ast.Decl) {
+	switch n := d.(type) {
+	case *ast.Container: // a nested module, interface or program
+		kind := SymModule
+		skind := ScopeModule
+		switch n.ContainerKind {
+		case ast.KindInterface:
+			kind, skind = SymInterface, ScopeInterface
+		case ast.KindProgram:
+			kind, skind = SymProgram, ScopeProgram
+		}
+		child := m.newScope(skind, n.Name, s, n)
+		dk := DefModule
+		switch n.ContainerKind {
+		case ast.KindInterface:
+			dk = DefInterface
+		case ast.KindProgram:
+			dk = DefProgram
+		}
+		child.nestedDef = &Definition{Kind: dk, Name: n.Name, Decl: n, File: m.cur, nested: child}
+		m.fillContainer(child, n)
+		m.declare(s, kind, n.Name, n, child)
+	case *ast.Class:
+		child := m.newScope(ScopeClass, n.Name, s, n)
+		for i := range n.Params {
+			m.declare(child, paramKind(&n.Params[i]), n.Params[i].Name, &n.Params[i], nil)
+		}
+		m.declareAll(child, n.Body)
+		m.declare(s, SymClass, n.Name, n, child)
+	case *ast.Typedef:
+		if n.ForwardKind != "" || n.Underlying == nil {
+			return
+		}
+		m.declare(s, SymTypedef, n.Name, n, nil)
+		if e, ok := n.Underlying.(*ast.Enum); ok {
+			m.declareEnum(s, e)
+		}
+	case *ast.Specify:
+		// specparams are names of the module (LRM 6.20.5).
+		for _, item := range n.Items {
+			if _, ok := item.(*ast.Parameter); ok {
+				m.declareAll(s, []ast.Decl{item})
+			}
+		}
+	case *ast.PortDecl:
+		// One kept in a body declares something a port expression connects to.
+		m.declare(s, SymVariable, n.Name, n, nil)
+	case *ast.Variable:
+		kind := SymVariable
+		switch {
+		case n.Type.Name == "genvar":
+			kind = SymGenvar
+		case isNet(n.NetType, n.Type.Name):
+			kind = SymNet
+		}
+		m.declare(s, kind, n.Name, n, nil)
+		if e, ok := n.Type.Inline.(*ast.Enum); ok {
+			m.declareEnum(s, e)
+		}
+	case *ast.Parameter:
+		m.declare(s, paramKind(n), n.Name, n, nil)
+	case *ast.Nettype:
+		m.declare(s, SymNettype, n.Name, n, nil)
+	case *ast.Function:
+		m.declareSubroutine(s, SymFunction, n, n.Name, n.Scope, n.Interface, n.Args, n.Decls, n.Stmts)
+	case *ast.Task:
+		m.declareSubroutine(s, SymTask, n, n.Name, n.Scope, n.Interface, n.Args, n.Decls, n.Stmts)
+	case *ast.Constraint:
+		if n.Scope == "" && !n.Prototype {
+			m.declare(s, SymConstraint, n.Name, n, nil)
+		}
+	case *ast.Instantiation:
+		for i := range n.Instances {
+			if sym := m.declare(s, SymInstance, n.Instances[i].Name, &n.Instances[i], nil); sym != nil {
+				sym.Target = n.ModuleType
+			}
+		}
+	case *ast.Modport:
+		m.declare(s, SymModport, n.Name, n, nil)
+	case *ast.Import:
+		if n.Member == "*" {
+			s.wildcards = append(s.wildcards, n.Package)
+		} else if n.Member != "" {
+			if s.explicit == nil {
+				s.explicit = map[string]string{}
+			}
+			if _, dup := s.explicit[n.Member]; !dup {
+				s.explicit[n.Member] = n.Package
+			}
+		}
+	case *ast.Export:
+		s.exports = append(s.exports, exportItem{n.Package, n.Member})
+	case *ast.Covergroup:
+		child := m.newScope(ScopeCovergroup, n.Name, s, n)
+		for i := range n.Ports {
+			m.declare(child, SymArg, n.Ports[i].Name, &n.Ports[i], nil)
+		}
+		for i := range n.SamplePorts {
+			m.declare(child, SymArg, n.SamplePorts[i].Name, &n.SamplePorts[i], nil)
+		}
+		for _, item := range n.Items {
+			switch it := item.(type) {
+			case *ast.CoverPoint:
+				m.declare(child, SymCoverpoint, it.Name, it, nil)
+			case *ast.CoverCross:
+				m.declare(child, SymCoverpoint, it.Name, it, nil)
+			}
+		}
+		for _, item := range n.Items {
+			if it, ok := item.(*ast.CoverCross); ok {
+				m.crossScope(child, n, it)
+			}
+		}
+		m.declare(s, SymCovergroup, n.Name, n, child)
+	case *ast.PropertyDecl:
+		child := m.newScope(ScopeProperty, n.Name, s, n)
+		m.declareArgs(child, n.Ports)
+		m.declareAll(child, n.Decls)
+		m.declare(s, SymProperty, n.Name, n, child)
+	case *ast.SequenceDecl:
+		child := m.newScope(ScopeProperty, n.Name, s, n)
+		m.declareArgs(child, n.Ports)
+		m.declareAll(child, n.Decls)
+		m.declare(s, SymSequence, n.Name, n, child)
+	case *ast.Let:
+		m.declare(s, SymLet, n.Name, n, nil)
+	case *ast.Clocking:
+		child := m.newScope(ScopeClocking, n.Name, s, n)
+		for _, it := range n.Items {
+			for i := range it.Signals {
+				m.declare(child, SymClockingSignal, it.Signals[i].Name, &it.Signals[i], nil)
+			}
+		}
+		if n.Name != "" {
+			m.declare(s, SymClocking, n.Name, n, child)
+		}
+	case *ast.GenerateRegion:
+		m.declareAll(s, n.Body) // a region only brackets items
+	case *ast.GenerateBlock:
+		m.genConstruct(s, n)
+	case *ast.GenerateIf:
+		m.genConstruct(s, n)
+	case *ast.GenerateFor:
+		m.genConstruct(s, n)
+	case *ast.GenerateCase:
+		m.genConstruct(s, n)
+	case *ast.Initial:
+		m.scanStmt(s, n.Body)
+	case *ast.Final:
+		m.scanStmt(s, n.Body)
+	case *ast.Always:
+		m.scanStmt(s, n.Body)
+	case *ast.AssertionItem:
+		m.scanStmt(s, n.Body)
+	}
+}
+
+func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
+	for i := range e.Members {
+		mem := &e.Members[i]
+		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,
+		// at the same source position: the second copy is not a clash.
+		for _, name := range mem.Names() {
+			if prev, ok := s.syms[name]; ok && prev.Kind == SymEnumMember && prev.Decl.Pos() == mem.Pos() {
+				continue
+			}
+			if sym := m.declare(s, SymEnumMember, name, mem, nil); sym != nil {
+				sym.Owner = e
+			}
+		}
+	}
+}
+
+// inheritedArgs is args with what each formal takes from the one before it
+// (LRM 13.3): a formal with no direction of its own has the previous formal's
+// direction, and one with neither a direction nor a data type has its data
+// type too. The first formal, and one with a direction but no type, keep the
+// defaults (input, logic). Unpacked dimensions belong to each name. args is
+// returned as it is when nothing is inherited.
+func inheritedArgs(args []ast.Arg) []ast.Arg {
+	out := args
+	for i := 1; i < len(args); i++ {
+		if args[i].Direction != ast.DirUnspecified {
+			continue
+		}
+		prev := out[i-1]
+		bare := bareType(args[i].Type)
+		if prev.Direction == ast.DirUnspecified && (!bare || bareType(prev.Type)) {
+			continue
+		}
+		if &out[0] == &args[0] {
+			out = append([]ast.Arg(nil), args...)
+		}
+		out[i].Direction, out[i].Const = prev.Direction, prev.Const
+		if bare {
+			out[i].Type = prev.Type
+		}
+	}
+	return out
+}
+
+// formalArgs is the formals of the function or task sym, with LRM 13.3
+// inheritance applied.
+func formalArgs(sym *Symbol) []ast.Arg {
+	if sym.Child != nil && sym.Child.formals != nil {
+		return sym.Child.formals
+	}
+	switch fn := sym.Decl.(type) {
+	case *ast.Function:
+		return inheritedArgs(fn.Args)
+	case *ast.Task:
+		return inheritedArgs(fn.Args)
+	}
+	return nil
+}
+
+// inheritedArg is d, a formal declared in subroutine scope s, with what it
+// inherits from the formals before it.
+func inheritedArg(s *Scope, d *ast.Arg) *ast.Arg {
+	if s == nil {
+		return d
+	}
+	var args []ast.Arg
+	switch fn := s.Node.(type) {
+	case *ast.Function:
+		args = fn.Args
+	case *ast.Task:
+		args = fn.Args
+	}
+	for i := range args {
+		if &args[i] == d && i < len(s.formals) {
+			return &s.formals[i]
+		}
+	}
+	return d
+}
+
+func (m *Model) declareArgs(s *Scope, args []ast.Arg) {
+	for i := range args {
+		m.declare(s, SymArg, args[i].Name, &args[i], nil)
+	}
+}
+
+// declareSubroutine opens a function or task scope. A definition qualified with
+// a class ("C::m") is not a member name of the enclosing scope; its scope nests
+// in the class once classes are known.
+func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, class, iface string, args []ast.Arg, decls []ast.Decl, stmts []ast.Stmt) {
+	child := m.newScope(ScopeSubroutine, name, s, n)
+	child.formals = inheritedArgs(args)
+	m.declareArgs(child, args)
+	m.declareAll(child, decls)
+	for _, st := range stmts {
+		m.scanStmt(child, st)
+	}
+	if class != "" {
+		m.pending = append(m.pending, pendingMethod{child, class})
+		return
+	}
+	if iface != "" {
+		return // "p.name" is the interface's member, not one of this scope
+	}
+	// A prototype ("extern", DPI) names the member too; its body, if any, is
+	// declared elsewhere.
+	m.declare(s, kind, name, n, child)
+}
+
+// genConstruct declares the blocks of one generate construct (an if chain, a
+// case, a loop or a bare block). Unnamed blocks are called genblkN, where N
+// counts the generate constructs of the enclosing scope (LRM 27.6), so every
+// branch of one construct shares the number. The branches are alternatives, so
+// two of them having the same name is not a clash.
+func (m *Model) genConstruct(s *Scope, d ast.Decl) {
+	s.anon++
+	k := s.anon
+	var walk func(d ast.Decl, branch bool)
+	walk = func(d ast.Decl, branch bool) {
+		switch n := d.(type) {
+		case *ast.GenerateBlock:
+			m.openGenerate(s, n, n.Label, k, nil)
+			if child := m.nodes[n]; branch && child != nil {
+				if m.conditional == nil {
+					m.conditional = map[*Scope]bool{}
+				}
+				m.conditional[child] = true
+			}
+		case *ast.GenerateIf:
+			walk(n.Then, true)
+			if n.Else != nil {
+				walk(n.Else, true)
+			}
+		case *ast.GenerateCase:
+			for i := range n.Items {
+				walk(n.Items[i].Body, true)
+			}
+		case *ast.GenerateFor:
+			m.openGenerate(s, n.Body, n.Body.Label, k, n)
+		}
+	}
+	walk(d, false)
+}
+
+// openGenerate opens the scope of one generate block of construct k; loop is
+// the generate for it belongs to, whose "genvar" it declares.
+func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int, loop *ast.GenerateFor) {
+	name := label
+	if name == "" {
+		name = fmt.Sprintf("genblk%d", k)
+	}
+	child := m.newScope(ScopeGenerate, name, s, b)
+	if loop != nil && loop.Genvar && loop.Var != "" {
+		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
+	}
+	m.declareAll(child, b.Body)
+	if prev, dup := s.syms[name]; dup && prev.Kind == SymGenerateBlock && m.construct[prev] == k {
+		return // another branch of the same construct
+	}
+	if sym := m.declare(s, SymGenerateBlock, name, b, child); sym != nil {
+		if m.construct == nil {
+			m.construct = map[*Symbol]int{}
+		}
+		m.construct[sym] = k
+	}
+}
+
+// scanStmt opens scopes for the blocks and loops inside a statement.
+func (m *Model) scanStmt(s *Scope, st ast.Stmt) {
+	if st == nil {
+		return
+	}
+	ast.Walk(&stmtScanner{m: m, scope: s}, st)
+}
+
+type stmtScanner struct {
+	m     *Model
+	scope *Scope
+}
+
+func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
+	switch n := n.(type) {
+	case *ast.If:
+		if n.Pattern == nil {
+			return v
+		}
+		// The pattern's variables are seen by its guard and the then branch
+		// (LRM 12.6.2).
+		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		v.m.declarePattern(child, v.scope, n.Cond, n.Pattern)
+		inner := &stmtScanner{m: v.m, scope: child}
+		ast.Walk(inner, n.Then)
+		ast.Walk(v, n.Else)
+		return nil
+	case *ast.Conditional:
+		// "x matches p ? a : b" (LRM 12.6.3, A.6.6 cond_predicate): the
+		// pattern's variables are seen by the guards after it and by a.
+		var matches []*ast.Binary
+		for c := n.Cond; c != nil; {
+			b, ok := c.(*ast.Binary)
+			if !ok {
+				break
+			}
+			if b.Op == "matches" {
+				matches = append(matches, b)
+				break
+			}
+			if b.Op != "&&&" {
+				break
+			}
+			if y, ok := b.Y.(*ast.Binary); ok && y.Op == "matches" {
+				matches = append(matches, y)
+			}
+			c = b.X
+		}
+		if len(matches) == 0 {
+			return v
+		}
+		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		for i := len(matches) - 1; i >= 0; i-- {
+			v.m.declarePattern(child, v.scope, matches[i].X, matches[i].Y)
+		}
+		ast.Walk(&stmtScanner{m: v.m, scope: child}, n.Then)
+		ast.Walk(v, n.Else)
+		return nil
+	case *ast.Case:
+		if !n.Matches {
+			return v
+		}
+		for i := range n.Items {
+			it := &n.Items[i]
+			child := v.m.newScope(ScopeBlock, "", v.scope, it)
+			for _, p := range it.Exprs {
+				v.m.declarePattern(child, v.scope, n.Subject, p)
+			}
+			ast.Walk(&stmtScanner{m: v.m, scope: child}, it.Body)
+		}
+		return nil
+	case *ast.Block:
+		if n.Label == "" && len(n.Decls) == 0 {
+			return v
+		}
+		child := v.m.newScope(ScopeBlock, n.Label, v.scope, n)
+		v.m.declareAll(child, n.Decls)
+		if n.Label != "" {
+			v.m.declare(v.scope, SymBlock, n.Label, n, child)
+		}
+		return &stmtScanner{m: v.m, scope: child}
+	case *ast.For:
+		if len(n.InitDecls) == 0 {
+			return v
+		}
+		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		v.m.declareAll(child, n.InitDecls)
+		return &stmtScanner{m: v.m, scope: child}
+	case *ast.Foreach:
+		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		for _, name := range n.Vars {
+			if name != "" {
+				v.m.declare(child, SymLoopVar, name, n, nil)
+			}
+		}
+		return &stmtScanner{m: v.m, scope: child}
+	}
+	return v
+}
+
+// resolvePending nests each out-of-block method in its class's scope.
+func (m *Model) resolvePending() {
+	for _, p := range m.pending {
+		res := p.scope.Parent.Lookup(p.class)
+		if res.Symbol != nil && res.Symbol.Child != nil && res.Symbol.Kind == SymClass {
+			p.scope.Parent = res.Symbol.Child
+		}
+	}
+	m.pending = nil
+}
+
+// canonName is the name an identifier is looked up by. An escaped identifier
+// names the same thing as the plain one spelled without the backslash (LRM
+// 5.6.1: "\cpu3 " and "cpu3" are identical).
+func canonName(name string) string {
+	if len(name) > 1 && name[0] == '\\' {
+		return name[1:]
+	}
+	return name
+}
+
+// patternVar is where a pattern variable (".name", LRM 12.6) gets its type:
+// the subject the pattern is matched against, in the scope around it, and the
+// steps from the subject to the variable.
+type patternVar struct {
+	subject ast.Expr
+	outer   *Scope
+	steps   []patternStep
+}
+
+// patternStep is one step into a value: a tagged union's member or a struct's
+// member, by name, or a struct member by position.
+type patternStep struct {
+	member string
+	pos    int
+}
+
+// declarePattern declares in s the variables pattern p binds, matched
+// against subject, which is seen from outer.
+func (m *Model) declarePattern(s, outer *Scope, subject, p ast.Expr) {
+	var walk func(p ast.Expr, steps []patternStep)
+	walk = func(p ast.Expr, steps []patternStep) {
+		switch p := p.(type) {
+		case *ast.PatternBind:
+			if m.declare(s, SymVariable, p.Name, p, nil) != nil {
+				if m.patternVars == nil {
+					m.patternVars = map[*ast.PatternBind]patternVar{}
+				}
+				m.patternVars[p] = patternVar{subject, outer, append([]patternStep(nil), steps...)}
+			}
+		case *ast.PatternTagged:
+			if p.Sub != nil {
+				walk(p.Sub, append(steps, patternStep{member: p.Member}))
+			}
+		case *ast.PatternStruct:
+			for i, it := range p.Items {
+				walk(it, append(steps, patternStep{member: p.Names[i], pos: i}))
+			}
+		}
+	}
+	walk(p, nil)
+}
+
+// UpwardRef is a hierarchical name "a.b.c" whose first component is not
+// declared where it is written. It may be an upward reference (LRM 23.8),
+// found through the instances above the one it is in, which only elaboration
+// can check.
+type UpwardRef struct {
+	Scope *Scope   // where the name is written
+	Path  []string // its components, {"a", "b", "c"}
+	At    ast.Position
+}
+
+func (m *Model) noteUpward(s *Scope, e ast.Expr, path []string) {
+	m.upMu.Lock()
+	defer m.upMu.Unlock()
+	if m.upward == nil {
+		m.upward = map[ast.Expr]UpwardRef{}
+	}
+	if _, seen := m.upward[e]; !seen {
+		m.upward[e] = UpwardRef{Scope: s, Path: path, At: e.Pos()}
+	}
+}
+
+// UpwardRefs returns the hierarchical names bound so far whose first component
+// is not visible where they are written, in source order. Binding does not
+// report them; the elaborator checks each in the instances it reaches.
+func (m *Model) UpwardRefs() []UpwardRef {
+	m.upMu.Lock()
+	defer m.upMu.Unlock()
+	out := make([]UpwardRef, 0, len(m.upward))
+	for _, r := range m.upward {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].At, out[j].At
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		return a.Character < b.Character
+	})
+	return out
+}
+
+// Formals is the argument list of a function or task symbol with LRM 13.3
+// inheritance applied, so "output int a, b" makes b an output int too. It is
+// nil for any other symbol.
+func (s *Symbol) Formals() []ast.Arg { return formalArgs(s) }
+
+// declaredByHeader reports whether a module header gave the port its whole
+// declaration, ANSI style, so the body may not declare it again (LRM
+// 23.2.2.2).
+func declaredByHeader(sym *Symbol) bool {
+	p, ok := sym.Decl.(*ast.Port)
+	return ok && !p.FromBody && sym.Port != nil && sym.Port.Direction != ast.DirUnspecified
+}
+
+// crossScope makes the scope of a cross's body, where the types of its
+// tuples are declared as if by "typedef struct { ... } CrossValType;" and
+// "typedef CrossValType CrossQueueType[$];" (LRM 19.6.1.3): a member for
+// each coverpoint, named after it and of its type.
+func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
+	cs := m.newScope(ScopeCovergroup, x.Name, cg, x)
+	points := map[string]*ast.CoverPoint{}
+	for _, item := range n.Items {
+		if cp, ok := item.(*ast.CoverPoint); ok && cp.Name != "" {
+			points[cp.Name] = cp
+		}
+	}
+	tuple := &ast.Struct{}
+	tuple.Position = x.Position
+	for _, e := range x.Items {
+		id, ok := e.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		mem := ast.Variable{Name: id.Name}
+		mem.Position = id.Pos()
+		var of ast.Expr = id
+		switch cp := points[id.Name]; {
+		case cp != nil && cp.Type.Name != "":
+			mem.Type = cp.Type
+		case cp != nil:
+			of = cp.X
+			fallthrough
+		default:
+			ref := &ast.TypeRef{X: of}
+			ref.Position = id.Pos()
+			mem.Type = ast.Type{Position: id.Pos(), Name: "type", TypeRef: ref}
+		}
+		tuple.Members = append(tuple.Members, mem)
+	}
+	val := &ast.Typedef{Name: "CrossValType", Underlying: tuple}
+	val.Position = x.Position
+	dollar := &ast.Literal{Kind: ast.LitUnbounded, Text: "$"}
+	dollar.Position = x.Position
+	queue := &ast.Typedef{Name: "CrossQueueType", Underlying: &ast.TypeAlias{Type: ast.Type{Position: x.Position, Name: "CrossValType"}},
+		UnpackedDims: []ast.Dim{{LeftExpr: dollar}}}
+	queue.Position = x.Position
+	m.declare(cs, SymTypedef, val.Name, val, nil)
+	m.declare(cs, SymTypedef, queue.Name, queue, nil)
+	m.declareAll(cs, x.Body)
+}

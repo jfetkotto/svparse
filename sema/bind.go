@@ -1,0 +1,2198 @@
+package sema
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/svint"
+)
+
+// maxBindDepth bounds how deep an expression is bound, so a hostile program
+// cannot overflow the stack.
+const maxBindDepth = 400
+
+// Bind types the expression e as seen from scope s, resolving its names. The
+// result is the expression's self-determined form (LRM 11.6): each operator's
+// operands already carry the width and signedness the operator gives them.
+// The diagnostics list undeclared names and illegal operand types. An
+// expression that cannot be typed becomes a *BBad with type Invalid, which
+// causes no further diagnostics.
+func (m *Model) Bind(s *Scope, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	r := b.bindSelf(e)
+	if r == nil {
+		r = &BBad{exprInfo{Invalid, e}}
+	}
+	return r, b.diags()
+}
+
+// BindAssign types e as the right side of an assignment to something of type
+// target (LRM 10.7, 11.8.1): its operands are widened to the larger of the two
+// sides before the operators apply, so "a + b" assigned to a wider variable
+// does not overflow at its own width. It also reports whether the value can be
+// assigned to target at all.
+func (m *Model) BindAssign(s *Scope, target Type, e ast.Expr) (BoundExpr, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	r := b.bindAssign(target, e)
+	return r, b.diags()
+}
+
+func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
+	inner := e
+	for {
+		p, ok := inner.(*ast.Paren)
+		if !ok {
+			break
+		}
+		inner = p.X
+	}
+	if pat, ok := inner.(*ast.AssignPattern); ok {
+		return b.bindPattern(target, pat)
+	}
+	if tg, ok := inner.(*ast.Tagged); ok {
+		return b.bindTagged(target, tg)
+	}
+	if cc, ok := inner.(*ast.Concat); ok {
+		// Braces assigned to an array are an unpacked array concatenation,
+		// and otherwise a vector or string concatenation (LRM 10.10.2).
+		switch Resolve(target).(type) {
+		case *UnpackedArray, *DynamicArray, *Queue:
+			return b.bindArrayConcat(target, cc)
+		case *AssocArray:
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "an array concatenation cannot be assigned to %s (LRM 10.10)", target)
+			return bad(e)
+		}
+	}
+	if nw, ok := inner.(*ast.New); ok {
+		return b.bindNew(target, nw)
+	}
+	if ce, ok := inner.(*ast.Conditional); ok && (needsTarget(ce.Then) || needsTarget(ce.Else)) {
+		// "c ? '{1, 2} : '{3, 4}": each branch takes the target's type, as
+		// a pattern has none of its own (LRM 10.9, 11.4.11).
+		c := b.bindSelf(ce.Cond)
+		if c == nil {
+			return bad(e)
+		}
+		return &BCond{exprInfo{target, e}, c, b.bindAssign(target, ce.Then), b.bindAssign(target, ce.Else)}
+	}
+	r := b.bindSelf(e)
+	if r == nil {
+		return &BBad{exprInfo{Invalid, e}}
+	}
+	rt := r.Type()
+	if IsIntegral(target) && IsIntegral(rt) {
+		tw, _ := Bits(target)
+		rw, _ := Bits(rt)
+		propagate(r, intT(max(tw, rw), IsSigned(rt), IsFourState(rt)))
+	}
+	if unknownType(target) || unknownType(rt) {
+		return r
+	}
+	switch AssignmentOf(target, e, rt) {
+	case Incompatible:
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot assign %s to %s", rt, target)
+	case CastRequired:
+		b.errorf(diag.CodeCastRequired, e.Pos(), "assigning %s to %s needs a cast", rt, target)
+	}
+	return r
+}
+
+// unknownType reports whether t is not known: Invalid, or a typedef of a type
+// that could not be worked out, such as one of an interface whose parameters
+// are not known here. Nothing is reported about such a type.
+func unknownType(t Type) bool { return IsInvalid(t) || IsInvalid(Resolve(t)) }
+
+// needsTarget reports whether e takes its type from what it is assigned to:
+// an assignment pattern, a tagged union expression, "new", or a conditional
+// with such a branch.
+func needsTarget(e ast.Expr) bool {
+	for i := 0; i < maxBindDepth; i++ {
+		switch x := e.(type) {
+		case *ast.Paren:
+			e = x.X
+			continue
+		case *ast.AssignPattern, *ast.Tagged, *ast.New:
+			return true
+		case *ast.Conditional:
+			return needsTarget(x.Then) || needsTarget(x.Else)
+		}
+		return false
+	}
+	return false
+}
+
+func bad(e ast.Expr) *BBad { return &BBad{exprInfo{Invalid, e}} }
+
+// bindSelf binds an expression in its self-determined form.
+func (b *binder) bindSelf(e ast.Expr) BoundExpr {
+	if e == nil {
+		return nil
+	}
+	if b.depth >= maxBindDepth {
+		b.errorf(diag.CodeConstantLimit, e.Pos(), "expression nested more than %d deep", maxBindDepth)
+		return bad(e)
+	}
+	b.depth++
+	defer func() { b.depth-- }()
+
+	switch e := e.(type) {
+	case *ast.AssignPattern:
+		if e.Type != nil {
+			// "T'{...}" has a type of its own (LRM 10.9).
+			return b.bindPattern(Invalid, e)
+		}
+	case *ast.Literal:
+		return b.bindLiteral(e)
+	case *ast.Ident:
+		return b.bindIdent(e)
+	case *ast.Paren:
+		return b.bindSelf(e.X)
+	case *ast.This:
+		return b.bindThis(e, false)
+	case *ast.Super:
+		return b.bindThis(e, true)
+	case *ast.New:
+		if e.Copy != nil {
+			return b.bindNew(nil, e)
+		}
+		return bad(e)
+	case *ast.ScopedName:
+		return b.bindScoped(e)
+	case *ast.ParameterizedName:
+		if e.Scope == nil {
+			return b.bindIdent(&ast.Ident{Name: e.Name})
+		}
+		return b.bindScoped(&ast.ScopedName{Scope: e.Scope, Name: e.Name})
+	case *ast.MemberSelect:
+		return b.bindMember(e)
+	case *ast.Index:
+		return b.bindIndex(e)
+	case *ast.RangeSelect:
+		return b.bindPartSelect(e)
+	case *ast.Unary:
+		return b.bindUnary(e)
+	case *ast.Binary:
+		return b.bindBinary(e)
+	case *ast.Conditional:
+		return b.bindCond(e)
+	case *ast.Concat:
+		return b.bindConcat(e)
+	case *ast.Replicate:
+		return b.bindReplicate(e)
+	case *ast.Streaming:
+		return b.bindStreaming(e)
+	case *ast.Cast:
+		return b.bindCast(e)
+	case *ast.Call:
+		return b.bindCall(e)
+	case *ast.Inside:
+		return b.bindInside(e)
+	case *ast.TypeOrExpr:
+		if b.scope.ClassifyName(e) == NameType {
+			return &BTypeRef{exprInfo{Invalid, e}, b.typeFromName(e.X)}
+		}
+		return b.bindSelf(e.X)
+	case *ast.TypeExpr:
+		return &BTypeRef{exprInfo{Invalid, e}, b.resolveType(&e.Type)}
+	case *ast.TypeRef:
+		// "type(x)" is the type of an expression, or of a data type (LRM 6.23).
+		x := b.bindSelf(e.X)
+		if x == nil {
+			return bad(e)
+		}
+		if tr, ok := x.(*BTypeRef); ok {
+			return &BTypeRef{exprInfo{Invalid, e}, tr.T}
+		}
+		return &BTypeRef{exprInfo{Invalid, e}, x.Type()}
+	case *ast.AssignExpr:
+		lhs, rhs := b.bindSelf(e.LHS), b.bindSelf(e.RHS)
+		if lhs == nil || rhs == nil {
+			return bad(e)
+		}
+		return &BAssign{exprInfo{lhs.Type(), e}, e.Op, lhs, rhs}
+	case *ast.IncDec:
+		x := b.bindSelf(e.X)
+		if x == nil {
+			return bad(e)
+		}
+		return &BIncDec{exprInfo{x.Type(), e}, e.Op, e.Prefix, x}
+	case *ast.MinTypMax:
+		return b.bindSelf(e.Typ)
+	case *ast.NewArray:
+		b.bindOperands(e.Size, e.Init)
+		return bad(e)
+	case *ast.Dist:
+		b.bindOperands(e.X)
+		for i := range e.Items {
+			if id, ok := e.Items[i].Value.(*ast.Ident); ok && id.Name == "default" {
+				b.bindOperands(e.Items[i].Weight) // "default :/ w" (LRM 18.5.3) names no value
+				continue
+			}
+			b.bindOperands(e.Items[i].Value, e.Items[i].Weight)
+		}
+		return &BBad{exprInfo{intT(1, false, false), e}}
+	case *ast.ValueRange:
+		b.bindOperands(e.Lo, e.Hi)
+		return bad(e)
+	}
+	return bad(e)
+}
+
+// bindOperands binds the operands of an expression that has no value of a type
+// to give, for the names and errors in them.
+func (b *binder) bindOperands(es ...ast.Expr) {
+	for _, e := range es {
+		if e != nil {
+			b.bindSelf(e)
+		}
+	}
+}
+
+func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
+	switch e.Kind {
+	case ast.LitInt, ast.LitUnbasedUnsized:
+		// Shared by every binder of the model: nothing changes a bound
+		// literal but propagate, and that only an unbased unsized one, which
+		// is not kept (LRM 5.7.1).
+		if e.Kind == ast.LitInt {
+			if lit, ok := b.m.literals.Load(e); ok {
+				return lit.(*BLiteral)
+			}
+		}
+		v, err := svint.ParseLiteral(e.Text)
+		if err != nil {
+			b.errorf(diag.CodeInvalidType, e.Pos(), "%v", err)
+			return bad(e)
+		}
+		var t Type
+		switch {
+		case e.Kind == ast.LitUnbasedUnsized:
+			t = typeLogic
+		case !strings.Contains(e.Text, "'"):
+			t = intT(v.Width(), true, true)
+			if v.Width() == 32 {
+				t = typeInteger
+			}
+		default:
+			t = intT(v.Width(), v.Signed(), true)
+		}
+		lit := &BLiteral{exprInfo: exprInfo{t, e}, Kind: e.Kind, Value: v}
+		if e.Kind == ast.LitInt {
+			kept, _ := b.m.literals.LoadOrStore(e, lit)
+			return kept.(*BLiteral)
+		}
+		return lit
+	case ast.LitReal, ast.LitTime:
+		num := strings.ReplaceAll(e.Text, "_", "")
+		unit := ""
+		if e.Kind == ast.LitTime {
+			i := len(num)
+			for i > 0 && (num[i-1] < '0' || num[i-1] > '9') && num[i-1] != '.' {
+				i--
+			}
+			num, unit = num[:i], num[i:]
+		}
+		f, err := strconv.ParseFloat(num, 64)
+		if err != nil {
+			b.errorf(diag.CodeInvalidType, e.Pos(), "invalid real literal %q", e.Text)
+			return bad(e)
+		}
+		t := typeReal
+		if e.Kind == ast.LitTime {
+			t = typeRealt
+		}
+		return &BLiteral{exprInfo: exprInfo{t, e}, Kind: e.Kind, Real: f, Str: unit}
+	case ast.LitString:
+		s := unquote(e.Text)
+		v := svint.FromString(s)
+		return &BLiteral{exprInfo: exprInfo{intT(v.Width(), false, false), e}, Kind: e.Kind, Value: v, Str: s}
+	case ast.LitNull:
+		return &BLiteral{exprInfo: exprInfo{Null, e}, Kind: e.Kind}
+	case ast.LitUnbounded:
+		return &BLiteral{exprInfo: exprInfo{typeInt, e}, Kind: e.Kind}
+	}
+	return bad(e)
+}
+
+// unquote strips the quotes of a string literal and decodes its escapes (LRM
+// 5.9).
+func unquote(s string) string {
+	if len(s) >= 6 && strings.HasPrefix(s, `"""`) && strings.HasSuffix(s, `"""`) {
+		s = s[3 : len(s)-3]
+	} else if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		s = s[1 : len(s)-1]
+	}
+	var sb strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			sb.WriteByte(c)
+			continue
+		}
+		i++
+		switch s[i] {
+		case '\n':
+			// A backslash before a newline continues the string on the next
+			// line; both are dropped (LRM 5.9).
+		case '\r':
+			if i+1 < len(s) && s[i+1] == '\n' {
+				i++ // the CRLF form
+			}
+		case 'n':
+			sb.WriteByte('\n')
+		case 't':
+			sb.WriteByte('\t')
+		case '\\':
+			sb.WriteByte('\\')
+		case '"':
+			sb.WriteByte('"')
+		case 'v':
+			sb.WriteByte('\v')
+		case 'f':
+			sb.WriteByte('\f')
+		case 'a':
+			sb.WriteByte('\a')
+		case 'x':
+			if i+2 < len(s) {
+				if n, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+					sb.WriteByte(byte(n))
+					i += 2
+					continue
+				}
+			}
+			sb.WriteByte('x')
+		case '0', '1', '2', '3', '4', '5', '6', '7':
+			j := i
+			for j < len(s) && j < i+3 && s[j] >= '0' && s[j] <= '7' {
+				j++
+			}
+			n, _ := strconv.ParseUint(s[i:j], 8, 16)
+			sb.WriteByte(byte(n))
+			i = j - 1
+		default:
+			sb.WriteByte(s[i])
+		}
+	}
+	return sb.String()
+}
+
+// isValueKind reports whether symbols of the kind can appear as operands.
+func isValueKind(k SymKind) bool {
+	switch k {
+	case SymVariable, SymNet, SymGenvar, SymParameter, SymPort, SymArg, SymEnumMember, SymLoopVar, SymClockingSignal:
+		return true
+	}
+	return false
+}
+
+func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
+	if strings.HasPrefix(e.Name, "$") {
+		return b.systemCall(e, e.Name, nil)
+	}
+	res := b.scope.Lookup(e.Name)
+	if res.Symbol == nil {
+		if len(res.Ambiguous) > 0 {
+			b.errorf(diag.CodeUndeclared, e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
+		} else if _, root := b.m.comp.Lookup(e.Name); !root {
+			// A design element's own name is the root of hierarchical names
+			// (LRM 23.7), as in $dumpports(top, ...): not a variable, but not
+			// undeclared either.
+			b.errorf(diag.CodeUndeclared, e.Pos(), "%q is not declared", e.Name)
+		}
+		return bad(e)
+	}
+	b.checkAccess(e, res.Symbol)
+	return b.nameOf(e, res.Symbol)
+}
+
+// nameOf turns a resolved symbol into an operand.
+func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
+	switch {
+	case isValueKind(sym.Kind):
+		return &BName{exprInfo: exprInfo{b.typeOfSymbol(sym), e}, Sym: sym}
+	case sym.Kind.IsType():
+		var t Type = Invalid
+		b.withScope(sym.Scope, func() {
+			switch sym.Kind {
+			case SymTypedef:
+				t = b.typedefType(sym)
+			case SymClass:
+				t = b.classType(sym)
+			case SymTypeParam:
+				t = b.typeParamType(sym)
+			}
+		})
+		return &BTypeRef{exprInfo{Invalid, e}, t}
+	case sym.Kind == SymFunction:
+		if fn, ok := sym.Decl.(*ast.Function); ok && fn.ReturnType.Name != "void" && fn.ReturnType.Name != "" && sym.Scope != nil && sym.Scope.Kind != ScopeClass && len(fn.Args) == 0 && !fn.Prototype {
+			inside := false
+			for s := b.scope; s != nil; s = s.Parent {
+				if s.Node == ast.Node(fn) {
+					inside = true
+				}
+			}
+			if !inside {
+				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a call of the non-void function %q needs parentheses (LRM 13.5.5)", sym.Name)
+			}
+		}
+		return &BCall{exprInfo: exprInfo{b.returnType(sym), e}, Name: sym.Name, Sym: sym}
+	}
+	return &BName{exprInfo: exprInfo{Invalid, e}, Sym: sym}
+}
+
+func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
+	path, ok := scopedPath(e)
+	if !ok {
+		return bad(e)
+	}
+	res := b.scope.LookupQualified(path)
+	if res.Symbol == nil && b.unknowableScope(path) {
+		return bad(e)
+	}
+	if res.Symbol == nil {
+		b.errorf(diag.CodeUndeclared, e.Pos(), "%q is not declared", strings.Join(path, "::"))
+		return bad(e)
+	}
+	b.checkUnspecialised(e, res.Symbol)
+	b.checkAccess(e, res.Symbol)
+	b.checkStaticMember(e, res.Symbol)
+	return b.nameOf(e, res.Symbol)
+}
+
+// checkStaticMember reports "C::n" outside any class where n is a property
+// that belongs to each object: only a static one is named through the class
+// (LRM 8.9, 8.10).
+func (b *binder) checkStaticMember(e *ast.ScopedName, member *Symbol) {
+	id, ok := e.Scope.(*ast.Ident)
+	if !ok || member.Kind != SymVariable || member.Scope == nil || member.Scope.Kind != ScopeClass || enclosingClass(b.scope) != nil {
+		return
+	}
+	if csym := b.scope.Lookup(id.Name).Symbol; csym == nil || csym.Kind != SymClass {
+		return
+	}
+	if v, ok := member.Decl.(*ast.Variable); ok && !v.IsStatic && !(v.Const && v.InitialExpr != nil) {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is a property of each object of class %q; only a static one is named through the class (LRM 8.9)", e.Name, id.Name)
+	}
+}
+
+// unknowableScope reports whether a scoped name starts in a scope whose
+// members are not known here: the built-in std package and its classes, or a
+// type parameter ("TYPE::type_name"), whose members are those of the type it
+// takes in each specialisation (LRM 8.25).
+func (b *binder) unknowableScope(path []string) bool {
+	if builtinScope(path) {
+		return true
+	}
+	if len(path) < 2 {
+		return false
+	}
+	sym := b.scope.Lookup(path[0]).Symbol
+	return sym != nil && sym.Kind == SymTypeParam
+}
+
+// checkUnspecialised reports "C::name" where C is a class with parameters,
+// written without "#(...)", outside C and its subclasses: the scope of a
+// parameterised class is one of its specialisations, so C must say which, and
+// "C#()::name" selects the default one (LRM 8.25.1). Only data and parameters
+// are checked; static method calls through the bare name are widely accepted.
+func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
+	id, ok := e.Scope.(*ast.Ident)
+	if !ok {
+		return
+	}
+	csym := b.scope.Lookup(id.Name).Symbol
+	if csym == nil || csym.Kind != SymClass {
+		return
+	}
+	cl, ok := csym.Decl.(*ast.Class)
+	if !ok || len(cl.Params) == 0 {
+		return
+	}
+	for s := b.scope; s != nil; s = s.Parent {
+		for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+			if k.Node == ast.Node(cl) {
+				return
+			}
+		}
+	}
+	b.errorf(diag.CodeInvalidExpression, e.Pos(), "class %q has parameters: write %s#()::%s to use its default specialisation (LRM 8.25.1)", cl.Name, cl.Name, e.Name)
+}
+
+// returnType resolves a function's declared return type.
+// returnKey marks a function whose return type is being resolved.
+type returnKey struct{ sym *Symbol }
+
+func (b *binder) returnType(sym *Symbol) Type {
+	fn, ok := sym.Decl.(*ast.Function)
+	if !ok {
+		return Invalid
+	}
+	// A return type whose size calls the function itself has no type: stop
+	// there rather than resolve it again at every level.
+	tc, key := b.cache(), returnKey{sym}
+	defer b.claim(tc)()
+	busy := tc.working()
+	if busy[key] {
+		return Invalid
+	}
+	busy[key] = true
+	defer delete(busy, key)
+	var t Type = Invalid
+	b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
+	// With nothing written before the name the function returns one bit; a
+	// range or "signed" alone makes it a logic vector (LRM 13.4.1).
+	if rt := &fn.ReturnType; rt.Name == "" && len(rt.PackedDims) == 0 && !rt.Signed {
+		return typeLogic
+	}
+	return t
+}
+
+// definitionScope is the scope of the module, interface or program that s is
+// in, or nil.
+func definitionScope(s *Scope) *Scope {
+	for ; s != nil; s = s.Parent {
+		if s.Def != nil {
+			return s
+		}
+	}
+	return nil
+}
+
+// dottedPath returns the names of a chain of member selects over an identifier.
+func dottedPath(e ast.Expr) ([]string, bool) {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return []string{e.Name}, true
+	case *ast.MemberSelect:
+		p, ok := dottedPath(e.X)
+		if !ok {
+			return nil, false
+		}
+		return append(p, e.Member), true
+	}
+	return nil, false
+}
+
+func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
+	if id, ok := e.X.(*ast.Ident); ok {
+		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
+			if idx := b.m.indexOf(it); idx != nil && idx.Name == id.Name+"."+e.Member {
+				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
+			}
+		}
+	}
+	if path, ok := dottedPath(e); ok {
+		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
+			// A hierarchical name through instances and blocks.
+			sym, rest := b.scope.LookupPath(path)
+			if sym != nil && sym.Kind == SymVariable && b.automaticMember(first, sym) {
+				b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is an automatic variable and cannot be named hierarchically (LRM 6.21)", sym.Name)
+			}
+			var reached *Env
+			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if b.hierarchical != nil {
+					*b.hierarchical = true
+				}
+				if s, r, env, ok := b.env.reached(path); ok {
+					if sym == nil && !b.quiet {
+						b.m.noteUpward(b.scope, e, path) // still to be checked
+					}
+					sym, rest, reached = s, r, env
+				}
+			}
+			if sym != nil {
+				nb := b
+				if reached != nil || definitionScope(sym.Scope) != definitionScope(b.scope) {
+					// Into another instance (LRM 23.6): its parameters are
+					// that instance's, which only elaboration knows. It says
+					// for an interface instance; otherwise the name is typed
+					// by the definition's defaults, and what they would
+					// report is left to the instance itself.
+					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical}
+					if reached != nil {
+						nb.env, nb.tc = reached, reached.types()
+					} else if first != nil {
+						if ie := b.env.connected(first); ie != nil {
+							nb.env, nb.tc = ie, ie.types()
+						}
+					}
+				}
+				// "f.m" inside function f reads its return variable (LRM
+				// 13.4.1), so the call is bound to the name alone and only
+				// then is the member taken from its value.
+				head := ast.Expr(e)
+				if sym.Kind == SymFunction {
+					for range rest {
+						head = head.(*ast.MemberSelect).X
+					}
+				}
+				var x BoundExpr = nb.nameOf(head, sym)
+				if bn, ok := x.(*BName); ok && nb != b && sym.Kind == SymParameter {
+					// Only the parameters of an interface instance's own
+					// can be read through its name: elaboration says what
+					// they are. Any other's value is not known here.
+					if first != nil && b.m.interfaceOwns(first, sym) {
+						bn.Via = first
+					} else {
+						bn.Hierarchical = true
+					}
+				}
+				for _, f := range rest {
+					x = b.memberOf(e, x, f)
+				}
+				if bn, ok := x.(*BName); ok && len(rest) == 0 && len(path) > 1 {
+					bn.typ = b.ownedType(bn.typ, sym, strings.Join(path[:len(path)-1], "."))
+				}
+				return x
+			}
+			if first == nil {
+				// Perhaps an upward reference (LRM 23.8): "a.b" with a an
+				// instance or module above whatever instantiates this one.
+				// Only elaboration can tell; see UpwardRefs.
+				// Computing a shared entry the text is a declaration's own, whoever asked.
+				if !b.quiet || b.building {
+					b.m.noteUpward(b.scope, e, path)
+				}
+				return bad(e)
+			}
+		}
+	}
+	if x := b.elementParameter(e); x != nil {
+		return x
+	}
+	if x := b.indexedHierarchical(e); x != nil {
+		return x
+	}
+	x := b.bindSelf(e.X)
+	if x == nil {
+		return bad(e)
+	}
+	return b.memberOf(e, x, e.Member)
+}
+
+// indexedHierarchical binds a hierarchical name that picks out an element of an
+// instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
+// when the environment knows what it reaches. It returns nil otherwise.
+func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
+	var path []string
+	var indexed bool
+	var walk func(x ast.Expr) bool
+	walk = func(x ast.Expr) bool {
+		switch x := x.(type) {
+		case *ast.Ident:
+			path = append(path, x.Name)
+			s := b.scope.Lookup(x.Name).Symbol
+			return s == nil || !isValueKind(s.Kind) && !s.Kind.IsType() && s.Kind != SymPort
+		case *ast.MemberSelect:
+			if !walk(x.X) {
+				return false
+			}
+			path = append(path, x.Member)
+			return true
+		case *ast.Index:
+			if !walk(x.X) {
+				return false
+			}
+			n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+			be := n.bindSelf(x.Index)
+			if be == nil || IsInvalid(be.Type()) {
+				return false
+			}
+			c, ok := n.eval(be)
+			if !ok {
+				return false
+			}
+			v, ok := c.Int64()
+			if !ok {
+				return false
+			}
+			path[len(path)-1] += "[" + strconv.FormatInt(v, 10) + "]"
+			indexed = true
+			return true
+		}
+		return false
+	}
+	if b.env == nil || !walk(e) || !indexed {
+		return nil
+	}
+	if b.hierarchical != nil {
+		*b.hierarchical = true
+	}
+	sym, rest, env, ok := b.env.reached(path)
+	// A parameter is not a constant read this way, and an interface's has its
+	// own rules (see elementParameter).
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+		return nil
+	}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
+	var x BoundExpr = nb.nameOf(e, sym)
+	for _, f := range rest {
+		x = b.memberOf(e, x, f)
+	}
+	b.set.AddAll(nb.diags())
+	return x
+}
+
+// interfaceOwns reports whether sym is declared by the interface that inst is
+// an instance of.
+func (m *Model) interfaceOwns(inst, sym *Symbol) bool {
+	if inst.Kind != SymInstance {
+		return false
+	}
+	def, ok := m.comp.Lookup(inst.Target)
+	if !ok || def.Kind != DefInterface {
+		return false
+	}
+	d := definitionScope(sym.Scope)
+	return d != nil && d.Def == def
+}
+
+// elementParameter binds "arr[1].W", a parameter of an element of an array of
+// interface instances, or returns nil if e is not one. The elements share their
+// parameters, so which is selected does not matter to the value.
+func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
+	x, selects := e.X, 0
+	for ix, ok := x.(*ast.Index); ok; ix, ok = x.(*ast.Index) {
+		x, selects = ix.X, selects+1
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok || selects == 0 {
+		return nil
+	}
+	inst := b.scope.Lookup(id.Name).Symbol
+	if inst == nil || inst.Kind != SymInstance {
+		return nil
+	}
+	if in, ok := inst.Decl.(*ast.Instance); !ok || len(in.UnpackedDims) != selects {
+		return nil
+	}
+	if def, ok := b.m.comp.Lookup(inst.Target); !ok || def.Kind != DefInterface {
+		return nil
+	}
+	sym, rest := b.scope.LookupPath([]string{id.Name, e.Member})
+	if sym == nil || len(rest) > 0 || sym.Kind != SymParameter {
+		return nil
+	}
+	var t Type
+	b.inInterface(inst, func() { t = b.typeOfSymbol(sym) })
+	return &BName{exprInfo: exprInfo{t, e}, Sym: sym, Via: inst}
+}
+
+// interfaceMemberType is the type of sym, a member of the interface that x (an
+// interface port, or an element of an array of them) is connected to: with the
+// parameters of the instance connected when the environment knows it, and the
+// interface's defaults otherwise.
+func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
+	for {
+		ix, ok := x.(*BIndex)
+		if !ok {
+			break
+		}
+		x = ix.X
+	}
+	var t Type
+	if n, ok := x.(*BName); ok {
+		if ie := b.env.connected(n.Sym); ie != nil {
+			b.inInterface(n.Sym, func() { t = b.typeOfSymbol(sym) })
+			return t
+		}
+	}
+	// A virtual interface written with "#(...)": its members' types follow
+	// those values (LRM 25.9).
+	b.inVirtualInterface(x.Type(), func() { t = b.typeOfSymbol(sym) })
+	return t
+}
+
+// modportExpression is the type of the modport expression port name of
+// modport mp in interface scope sc, ".name(expr)" (LRM 25.5.4): the type of
+// expr as the interface sees it, Invalid for ".name()". ok is false when mp
+// has no such port. Problems in expr are reported where the modport is
+// declared, so a sub-binder binds it and its diagnostics are dropped.
+func (b *binder) modportExpression(sc *Scope, mp, name string) (Type, bool) {
+	if mp == "" {
+		return nil, false
+	}
+	msym, ok := sc.Own(mp)
+	if !ok {
+		return nil, false
+	}
+	decl, ok := msym.Decl.(*ast.Modport)
+	if !ok {
+		return nil, false
+	}
+	for _, o := range decl.Others {
+		if o.Kind != "expression" || o.Name != name {
+			continue
+		}
+		if o.Expr == nil {
+			return Invalid, true
+		}
+		sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building}
+		if be := sub.bindSelf(o.Expr); be != nil {
+			return be.Type(), true
+		}
+		return Invalid, true
+	}
+	return nil, false
+}
+
+// inInterface runs f with the values and types of the interface instance
+// behind sym, if the environment knows it.
+func (b *binder) inInterface(sym *Symbol, f func()) {
+	if ie := b.env.connected(sym); ie != nil {
+		env, tc := b.env, b.tc
+		b.env, b.tc = ie, ie.types()
+		defer func() { b.env, b.tc = env, tc }()
+	}
+	f()
+}
+
+// memberOf selects field name of x by x's type.
+func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
+	if IsInvalid(x.Type()) {
+		return &BMember{exprInfo{Invalid, e}, x, name, nil}
+	}
+	switch t := Resolve(x.Type()).(type) {
+	case *Struct:
+		return b.fieldOf(e, x, name, t.Members)
+	case *Union:
+		return b.fieldOf(e, x, name, t.Members)
+	case *Class:
+		if cs := b.scopeOfClass(t); cs != nil {
+			sym, ok := cs.syms[name]
+			if !ok {
+				sym, ok = b.m.inheritedMember(cs, name, 0)
+			}
+			if ok {
+				b.checkAccess(e, sym)
+				spec := len(t.params)+len(t.types) > 0
+				if !spec && b.otherSpecialization(x, sym) {
+					return &BMember{exprInfo{Invalid, e}, x, name, sym}
+				}
+				var ty Type
+				b.inSpecialization(t, func() {
+					ty = b.typeOfSymbol(sym)
+					if sym.Kind == SymFunction {
+						ty = b.returnType(sym)
+					}
+				})
+				return &BMember{exprInfo{ty, e}, x, name, sym}
+			}
+		}
+		if builtinClasses[t.Name] == t {
+			// The members of the built-in std classes are not modelled.
+			return &BMember{exprInfo{Invalid, e}, x, name, nil}
+		}
+		// A base that cannot be found, in a library that is not part of the
+		// compilation, may well have the member.
+		if cs := b.scopeOfClass(t); cs == nil || !b.m.hasOpenBase(cs) {
+			b.errorf(diag.CodeUndeclared, e.Pos(), "class %s has no member %q", t.Name, name)
+		}
+		return &BMember{exprInfo{Invalid, e}, x, name, nil}
+	case *VirtualInterface:
+		if def, ok := b.m.comp.Lookup(t.Interface); ok {
+			if sc, ok := b.m.defs[def]; ok {
+				if sym, ok := sc.syms[name]; ok {
+					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
+				}
+				if ty, ok := b.modportExpression(sc, t.Modport, name); ok {
+					return &BMember{exprInfo{ty, e}, x, name, nil}
+				}
+				if sym := sc.Lookup(name).Symbol; sym == nil {
+					b.errorf(diag.CodeUndeclared, e.Pos(), "interface %s has no member %q (LRM 25.3)", t.Interface, name)
+				}
+			}
+		}
+		return &BMember{exprInfo{Invalid, e}, x, name, nil}
+	case *Enum:
+		if name == "name" {
+			return &BMember{exprInfo{String, e}, x, name, nil}
+		}
+	}
+	return &BMember{exprInfo{Invalid, e}, x, name, nil}
+}
+
+// otherSpecialization reports whether sym, a member reached through the handle
+// recv, is declared in a class whose parameters b's environment gives values,
+// and recv is not this or super. The values are those of the specialization
+// being checked, and a class is one type for all of them (see Class), so recv
+// may be another specialization: the member's type is not known.
+func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
+	if b.env == nil || len(b.env.Params)+len(b.env.Types) == 0 || sym.Scope == nil {
+		return false
+	}
+	if _, ok := recv.(*BThis); ok {
+		return false
+	}
+	cl, ok := sym.Scope.Node.(*ast.Class)
+	if !ok {
+		return false
+	}
+	for i := range cl.Params {
+		p := sym.Scope.syms[cl.Params[i].Name]
+		if p == nil {
+			continue
+		}
+		if _, ok := b.env.Types[p]; ok {
+			return true
+		}
+		if _, ok := b.env.Params[p]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member) BoundExpr {
+	for _, m := range members {
+		if m.Name == name {
+			return &BMember{exprInfo{m.Type, e}, x, name, nil}
+		}
+	}
+	b.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", x.Type(), name)
+	return &BMember{exprInfo{Invalid, e}, x, name, nil}
+}
+
+func (b *binder) bindIndex(e *ast.Index) BoundExpr {
+	x, idx := b.bindSelf(e.X), b.bindSelf(e.Index)
+	if x == nil || idx == nil {
+		return bad(e)
+	}
+	var t Type = Invalid
+	b.checkVectored(e.X, e.Pos())
+	b.selectOfExpression(e.X, e.Pos())
+	if IsReal(x.Type()) {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "a real value cannot be indexed (LRM 6.12)")
+	} else if _, assoc := Resolve(x.Type()).(*AssocArray); !assoc && IsReal(idx.Type()) {
+		b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an index cannot be real (LRM 11.5.1)")
+	}
+	switch xt := Resolve(x.Type()).(type) {
+	case *PackedArray:
+		t = xt.Elem
+	case *UnpackedArray:
+		t = xt.Elem
+	case *DynamicArray:
+		t = xt.Elem
+	case *Queue:
+		t = xt.Elem
+	case *AssocArray:
+		t = xt.Elem
+		if xt.Index != nil && !unknownType(idx.Type()) {
+			ix := Resolve(xt.Index)
+			switch {
+			case ix == String && IsIntegral(idx.Type()) && !LiteralString(e.Index):
+				b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an array indexed by string takes a string index, not %s (LRM 7.8.2)", idx.Type())
+			case IsIntegral(ix) && Resolve(idx.Type()) == String:
+				b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an array indexed by %s takes an integral index, not a string (LRM 7.8.4)", xt.Index)
+			}
+		}
+	case *Integral, *Enum, *Struct, *Union:
+		if in, ok := xt.(*Integral); ok && !in.HasRange && (in.Base == BaseBit || in.Base == BaseLogic) {
+			_, selected := x.(*BIndex)
+			named := false
+			if bn, ok := x.(*BName); ok && bn.Sym != nil {
+				named = scalarDecl(bn.Sym)
+			}
+			if selected || named {
+				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a single bit has nothing to select (LRM 7.4.5, 11.5.1)")
+			}
+		}
+		if IsIntegral(xt) {
+			t = intT(1, false, IsFourState(xt))
+		}
+	default:
+		if xt == String {
+			t = NewIntegral(BaseByte)
+		}
+	}
+	return &BIndex{exprInfo{t, e}, x, idx}
+}
+
+// checkVectored reports a bit-select or part-select of a net declared
+// "vectored", which hides its bits (LRM 6.9.2).
+func (b *binder) checkVectored(x ast.Expr, at ast.Position) {
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		return
+	}
+	if sym := b.scope.Lookup(id.Name).Symbol; sym != nil {
+		if v, ok := sym.Decl.(*ast.Variable); ok && v.NetQualifier == "vectored" {
+			b.errorf(diag.CodeInvalidExpression, at, "%q is a vectored net and cannot be bit-selected or part-selected (LRM 6.9.2)", id.Name)
+		}
+	}
+}
+
+func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
+	x, l, r := b.bindSelf(e.X), b.bindSelf(e.Left), b.bindSelf(e.Right)
+	if x == nil || l == nil || r == nil {
+		return bad(e)
+	}
+	var t Type = Invalid
+	b.checkVectored(e.X, e.Pos())
+	b.selectOfExpression(e.X, e.Pos())
+	if IsReal(x.Type()) {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "a real value cannot be part-selected (LRM 6.12)")
+	}
+	// w is the number of elements selected: bits of a vector, elements of an
+	// array (LRM 11.5.1, 7.4.3).
+	w := 0
+	switch e.Kind {
+	case ast.RangeColon:
+		lv, ok1 := b.constInt(e.Left)
+		rv, ok2 := b.constInt(e.Right)
+		if ok1 && ok2 {
+			w = int(abs64(lv-rv)) + 1
+		}
+	default:
+		if n, ok := b.constInt(e.Right); ok && n > 0 {
+			w = int(n)
+		}
+	}
+	if w > 0 && w <= maxElems {
+		switch xt := Resolve(x.Type()).(type) {
+		case *PackedArray:
+			// A slice of "logic [N-1:0][7:0]" is still an array of bytes, so
+			// its width is the element count times the element width.
+			t = &PackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
+		case *UnpackedArray:
+			t = &UnpackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
+		default:
+			if IsIntegral(x.Type()) {
+				t = intT(w, false, IsFourState(x.Type()))
+			}
+		}
+	}
+	return &BPartSelect{exprInfo{t, e}, x, e.Kind, l, r}
+}
+
+func abs64(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+func (b *binder) bindUnary(e *ast.Unary) BoundExpr {
+	x := b.bindSelf(e.X)
+	if x == nil {
+		return bad(e)
+	}
+	xt := x.Type()
+	var t Type = Invalid
+	switch e.Op {
+	case "+", "-":
+		if IsNumeric(xt) {
+			t = xt
+		}
+	case "~":
+		if IsIntegral(xt) {
+			t = xt
+		}
+	case "!":
+		t = intT(1, false, IsFourState(xt))
+	case "&", "|", "^", "~&", "~|", "~^", "^~":
+		if IsIntegral(xt) {
+			t = intT(1, false, IsFourState(xt))
+		}
+	}
+	if IsInvalid(t) && !IsInvalid(xt) && !isTypeParam(Resolve(xt)) {
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s", e.Op, xt)
+	}
+	return &BUnary{exprInfo{t, e}, e.Op, x}
+}
+
+var (
+	arithOps = map[string]bool{"+": true, "-": true, "*": true, "/": true, "%": true, "&": true, "|": true, "^": true, "~^": true, "^~": true}
+	shiftOps = map[string]bool{"<<": true, ">>": true, "<<<": true, ">>>": true, "**": true}
+	relOps   = map[string]bool{"<": true, "<=": true, ">": true, ">=": true, "==": true, "!=": true, "===": true, "!==": true, "==?": true, "!=?": true}
+	logicOps = map[string]bool{"&&": true, "||": true, "->": true, "<->": true}
+)
+
+// unify is the type two operands are brought to (LRM 11.8.1): real if either
+// is real, else integral with the larger width, signed only if both are.
+func unify(a, b Type) Type {
+	a, b = Resolve(a), Resolve(b)
+	if IsInvalid(a) || IsInvalid(b) {
+		return Invalid
+	}
+	if IsReal(a) || IsReal(b) {
+		if IsNumeric(a) && IsNumeric(b) {
+			ra, okA := a.(*Real)
+			rb, okB := b.(*Real)
+			if okA && okB && ra.Kind == KindShortreal && rb.Kind == KindShortreal {
+				return typeShortr
+			}
+			return typeReal
+		}
+		return Invalid
+	}
+	if IsIntegral(a) && IsIntegral(b) {
+		wa, _ := Bits(a)
+		wb, _ := Bits(b)
+		return intT(max(wa, wb), IsSigned(a) && IsSigned(b), IsFourState(a) || IsFourState(b))
+	}
+	if a == String && b == String {
+		return String
+	}
+	return Invalid
+}
+
+func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
+	var x, y BoundExpr
+	switch {
+	case equalityOps[e.Op] && needsTarget(e.Y) && !needsTarget(e.X):
+		// "A !== '{1, 2}": the pattern has no type of its own and takes
+		// the other operand's, as in an assignment (LRM 10.9).
+		x = b.bindSelf(e.X)
+		if x != nil {
+			y = b.bindAssign(x.Type(), e.Y)
+		}
+	case equalityOps[e.Op] && needsTarget(e.X) && !needsTarget(e.Y):
+		y = b.bindSelf(e.Y)
+		if y != nil {
+			x = b.bindAssign(y.Type(), e.X)
+		}
+	default:
+		x, y = b.bindSelf(e.X), b.bindSelf(e.Y)
+	}
+	if x == nil || y == nil {
+		return bad(e)
+	}
+	// Compared with a string, a string literal is one too (LRM 6.16).
+	if relOps[e.Op] {
+		switch {
+		case Resolve(x.Type()) == String && LiteralString(e.Y):
+			y = &BCast{exprInfo{String, e.Y}, CastType, y}
+		case Resolve(y.Type()) == String && LiteralString(e.X):
+			x = &BCast{exprInfo{String, e.X}, CastType, x}
+		}
+	}
+	xt, yt := x.Type(), y.Type()
+	n := &BBinary{exprInfo: exprInfo{Invalid, e}, Op: e.Op, X: x, Y: y, OperandType: Invalid, XSelf: xt, YSelf: yt}
+	if _, ok := x.(*BTypeRef); ok && equalityOps[e.Op] {
+		if _, ok := y.(*BTypeRef); ok {
+			// "type(a) == type(b)": one bit, 1 if the two types match
+			// (LRM 6.23, 6.22.1). It is a constant, so it picks a generate
+			// branch.
+			n.typ = intT(1, false, false)
+			return n
+		}
+	}
+	switch e.Op {
+	case "==?", "!=?":
+		if IsReal(xt) || IsReal(yt) {
+			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.4.6)", e.Op)
+		}
+	case "%", "&", "|", "^", "~^", "^~", "<<", ">>", "<<<", ">>>", "&&&":
+		if (IsReal(xt) || IsReal(yt)) && e.Op != "&&&" {
+			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.3.1)", e.Op)
+		}
+	}
+	switch {
+	case arithOps[e.Op]:
+		u := unify(xt, yt)
+		if u == String {
+			u = Invalid // strings have no arithmetic
+		}
+		n.typ, n.OperandType = u, u
+		propagate(x, u)
+		propagate(y, u)
+	case relOps[e.Op]:
+		u := unify(xt, yt)
+		n.OperandType = u
+		four := IsFourState(xt) || IsFourState(yt)
+		if equalityOps[e.Op] {
+			// An aggregate with a four-state element can compare unknown.
+			four = four || holdsFourState(xt, 0) || holdsFourState(yt, 0)
+		}
+		if e.Op == "===" || e.Op == "!==" {
+			four = false
+		}
+		n.typ = intT(1, false, four)
+		if IsInvalid(u) && (e.Op == "==" || e.Op == "!=" || e.Op == "===" || e.Op == "!==") && comparableOperands(xt, yt) {
+			u = xt // handles, strings, enums of one type: compared as they are
+			n.OperandType = u
+		}
+		propagate(x, u)
+		propagate(y, u)
+		// A type parameter's type is not known here (see isTypeParam).
+		if IsInvalid(u) && !unknownType(xt) && !unknownType(yt) && !b.openClass(xt) && !b.openClass(yt) &&
+			!isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", xt, yt)
+		}
+		return n
+	case shiftOps[e.Op]:
+		if IsNumeric(xt) && IsNumeric(yt) {
+			n.typ = xt
+			n.OperandType = xt
+		}
+	case logicOps[e.Op]:
+		n.typ = intT(1, false, IsFourState(xt) || IsFourState(yt))
+		return n
+	default:
+		return n
+	}
+	// A type parameter's type is not known where a class's types are named
+	// from outside it, "C #(shortint)::value_t" (see isTypeParam).
+	if IsInvalid(n.typ) && !IsInvalid(xt) && !IsInvalid(yt) && !isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
+	}
+	return n
+}
+
+// equalityOps are the operators that compare two values for (in)equality,
+// whole aggregates included (LRM 7.4.3, 11.2.2).
+var equalityOps = map[string]bool{"==": true, "!=": true, "===": true, "!==": true}
+
+// holdsFourState reports whether an unpacked array or struct has a four-state
+// value somewhere in it.
+func holdsFourState(t Type, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray:
+		return holdsFourState(t.Elem, depth+1)
+	case *DynamicArray:
+		return holdsFourState(t.Elem, depth+1)
+	case *Queue:
+		return holdsFourState(t.Elem, depth+1)
+	case *Struct:
+		if !t.Packed {
+			for _, m := range t.Members {
+				if holdsFourState(m.Type, depth+1) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return IsFourState(t)
+}
+
+// comparableOperands reports whether two non-numeric operands can be compared
+// with == because they have the same type: class handles, strings, events.
+func comparableOperands(a, b Type) bool {
+	a, b = Resolve(a), Resolve(b)
+	if a == Null || b == Null {
+		return true
+	}
+	if isAggregate(a) && isAggregate(b) {
+		return Equivalent(a, b) // LRM 11.2.2: the ranges may differ
+	}
+	if ac, ok := a.(*Class); ok {
+		// Handles compare when one is assignment compatible with the other
+		// (LRM 8.4, 11.4.5).
+		if bc, ok := b.(*Class); ok {
+			return ac.DerivesFrom(bc) || bc.DerivesFrom(ac)
+		}
+	}
+	return Matches(a, b) || (a == String && b == String)
+}
+
+// condClass is the type of a conditional whose branches are handles of tc and
+// fc (LRM 11.4.11): the one the other is assignment compatible with, or else
+// the closest class both derive from; nil if there is none.
+func condClass(t, f Type, tc, fc *Class) Type {
+	switch {
+	case tc.DerivesFrom(fc):
+		return f
+	case fc.DerivesFrom(tc):
+		return t
+	}
+	for a := tc.Super; a != nil; a = a.Super {
+		if fc.DerivesFrom(a) {
+			return a
+		}
+	}
+	return nil
+}
+
+// isAggregate reports whether t is an unpacked array or unpacked struct, which
+// compares as a whole with another of an equivalent type (LRM 11.2.2).
+func isAggregate(t Type) bool {
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+		return true
+	case *Struct:
+		return !t.Packed
+	}
+	return false
+}
+
+// BadComparison reports whether e compares aggregates that may not be compared:
+// they are not of equivalent type (LRM 11.2.2).
+func BadComparison(e BoundExpr) bool {
+	n, ok := e.(*BBinary)
+	if !ok || !equalityOps[n.Op] {
+		return false
+	}
+	x, y := n.X.Type(), n.Y.Type()
+	return isAggregate(x) && isAggregate(y) && !comparableOperands(x, y)
+}
+
+// bindStreaming binds a streaming concatenation whose operands are plain
+// integral values and whose slice size is a number or a built-in type (LRM
+// 11.4.14); any other form is left unbound, as it has no type of its own.
+func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
+	n := &BStream{exprInfo: exprInfo{Invalid, e}, Left: e.Op == "<<", Slice: 1}
+	switch s := e.SliceSize.(type) {
+	case nil:
+	case *ast.Literal:
+		w, ok := b.constInt(s)
+		if ok && w < 1 {
+			b.errorf(diag.CodeInvalidExpression, s.Pos(), "the slice size of a streaming operator is positive (LRM 11.4.14.1)")
+		}
+		if !ok || w < 1 || w > maxElems {
+			return bad(e)
+		}
+		n.Slice = int(w)
+	case *ast.TypeExpr:
+		w, ok := Bits(b.resolveType(&s.Type))
+		if !ok || w < 1 {
+			return bad(e)
+		}
+		n.Slice = w
+	default:
+		if b.nonConstName(e.SliceSize) {
+			b.errorf(diag.CodeInvalidExpression, e.SliceSize.Pos(), "the slice size of a streaming operator is constant (LRM 11.4.14.1)")
+		}
+		return bad(e)
+	}
+	for _, el := range e.Elems {
+		if _, ok := el.(*ast.WithRange); ok {
+			return bad(e)
+		}
+		x := b.bindSelf(el)
+		if x != nil && IsReal(x.Type()) {
+			b.errorf(diag.CodeInvalidExpression, el.Pos(), "a real value cannot be streamed (LRM 11.4.14)")
+		}
+		if x == nil || !IsIntegral(x.Type()) {
+			return bad(e)
+		}
+		n.Elems = append(n.Elems, x)
+	}
+	return n
+}
+
+func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
+	var c, t, f BoundExpr
+	if s, ok := b.m.ScopeOf(e); ok {
+		// The variables of a "matches" condition are seen by its guards and
+		// the true branch, not by the false one (LRM 12.6.3).
+		b.withScope(s, func() { c, t = b.bindSelf(e.Cond), b.bindSelf(e.Then) })
+		f = b.bindSelf(e.Else)
+	} else {
+		c, t, f = b.bindSelf(e.Cond), b.bindSelf(e.Then), b.bindSelf(e.Else)
+	}
+	if c == nil || t == nil || f == nil {
+		return bad(e)
+	}
+	u := unify(t.Type(), f.Type())
+	if _, ok := Resolve(t.Type()).(*Enum); ok && Matches(t.Type(), f.Type()) {
+		u = t.Type() // both branches are the same enum: the result is that enum (LRM 6.19.3)
+	}
+	tt, ft := Resolve(t.Type()), Resolve(f.Type())
+	tc, tok := tt.(*Class)
+	fc, fok := ft.(*Class)
+	switch {
+	case !IsInvalid(u):
+	case tok && fok:
+		if c := condClass(t.Type(), f.Type(), tc, fc); c != nil {
+			u = c
+		}
+	case tt == String && LiteralString(e.Else), ft == String && LiteralString(e.Then):
+		// A string literal beside a string is a string (LRM 6.16), as in an
+		// assignment to one; slang takes it so.
+		u = String
+	case comparableOperands(t.Type(), f.Type()):
+		u = t.Type()
+		if tt == Null {
+			u = f.Type()
+		}
+	}
+	if IsInvalid(u) && !unknownType(t.Type()) && !unknownType(f.Type()) && !isTypeParam(tt) && !isTypeParam(ft) &&
+		!b.openClass(tt) && !b.openClass(ft) {
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the branches of ?: have types %s and %s", t.Type(), f.Type())
+	}
+	propagate(t, u)
+	propagate(f, u)
+	return &BCond{exprInfo{u, e}, c, t, f}
+}
+
+func (b *binder) bindList(list []ast.Expr) ([]BoundExpr, bool) {
+	out := make([]BoundExpr, 0, len(list))
+	ok := true
+	for _, x := range list {
+		be := b.bindSelf(x)
+		if be == nil {
+			ok = false
+			continue
+		}
+		out = append(out, be)
+	}
+	return out, ok
+}
+
+// concatType is the type of a concatenation of the given operands: a string if
+// any is one, else an unsigned vector as wide as they are together.
+func concatType(elems []BoundExpr) Type {
+	total, four := 0, false
+	for _, el := range elems {
+		if r, ok := el.(*BReplicate); ok && r.Zero {
+			continue // ignored beside other operands (LRM 11.4.12.1)
+		}
+		t := Resolve(el.Type())
+		if t == String {
+			return String
+		}
+		w, ok := Bits(t)
+		if !ok || !IsIntegral(t) {
+			return Invalid
+		}
+		total += w
+		four = four || IsFourState(t)
+		if total > maxElems {
+			return Invalid
+		}
+	}
+	if total == 0 {
+		return Invalid
+	}
+	return intT(total, false, four)
+}
+
+func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
+	if len(e.Elems) > 1 {
+		for _, el := range e.Elems {
+			if r, ok := el.(*ast.Replicate); ok {
+				if b.zeroOK == nil {
+					b.zeroOK = map[*ast.Replicate]bool{}
+				}
+				b.zeroOK[r] = true
+			}
+		}
+	}
+	elems, _ := b.bindList(e.Elems)
+	for i, el := range elems {
+		// A real, a handle or null is no operand of a concatenation (LRM 11.4.12).
+		switch t := Resolve(el.Type()); {
+		case IsInvalid(t) || isTypeParam(t):
+		case IsReal(t) || t == Null || t == Chandle || t == Event || isClass(t):
+			if _, isType := el.(*BTypeRef); !isType && i < len(e.Elems) {
+				b.errorf(diag.CodeIncompatibleTypes, e.Elems[i].Pos(), "%s is no operand of a concatenation (LRM 11.4.12)", el.Type())
+			}
+		}
+	}
+	return &BConcat{exprInfo{concatType(elems), e}, elems}
+}
+
+// bindArrayConcat binds the items of an unpacked array concatenation (LRM
+// 10.10): each has its own type and is one element of target, or an array of
+// them.
+func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
+	var elem Type
+	switch t := Resolve(target).(type) {
+	case *UnpackedArray:
+		elem = t.Elem
+	case *DynamicArray:
+		elem = t.Elem
+	case *Queue:
+		elem = t.Elem
+	}
+	n := &BArrayConcat{exprInfo: exprInfo{Invalid, e}}
+	ok := !IsInvalid(elem)
+	count, counted := 0, true // the elements, where that is already known
+	for _, item := range e.Elems {
+		x := unparen(item)
+		if p, isPattern := x.(*ast.AssignPattern); isPattern && p.Type == nil {
+			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "an assignment pattern has no type of its own in an array concatenation (LRM 10.10)")
+			ok = false
+			continue
+		}
+		be := b.bindSelf(item)
+		if be == nil {
+			be = bad(item)
+		}
+		t := be.Type()
+		spread := false
+		switch {
+		case IsInvalid(t) || IsInvalid(elem):
+			ok = false
+		case Resolve(t) == Null && Assignment(elem, t) != Assignable:
+			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "null cannot be an element of %s", target)
+			ok = false
+		case AssignmentOf(elem, item, t) == Assignable:
+			count++
+		case isSequence(Resolve(t)) && Assignment(elem, elemOf(Resolve(t))) == Assignable:
+			spread = true
+			if ua, fixed := Resolve(t).(*UnpackedArray); fixed {
+				count += ua.Range.Size()
+			} else {
+				counted = false
+			}
+		default:
+			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "%s is neither an element of %s nor an array of them (LRM 10.10)", t, target)
+			ok = false
+		}
+		n.Elems = append(n.Elems, be)
+		n.Spread = append(n.Spread, spread)
+	}
+	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && count != ua.Range.Size() {
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the concatenation has %d elements for %d (LRM 10.10)", count, ua.Range.Size())
+		ok = false
+	}
+	if ok {
+		n.typ = target
+	}
+	return n
+}
+
+func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
+	elems, _ := b.bindList(e.Elems)
+	count := b.bindSelf(e.Count)
+	n := &BReplicate{exprInfo: exprInfo{Invalid, e}, Count: count, Elems: elems}
+	if !e.Pattern {
+		if b.nonConstName(e.Count) && !holdsString(elems) {
+			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count is a constant expression (LRM 11.4.12.1)")
+		}
+		if lit, ok := e.Count.(*ast.Literal); ok && strings.ContainsAny(strings.ToLower(lit.Text), "xz") {
+			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count cannot be x or z (LRM 11.4.12.1)")
+		}
+		if cnt, ok := b.constInt(e.Count); ok && cnt < 0 && literalOnly(e.Count) {
+			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count is not negative (LRM 11.4.12.1)")
+		} else if ok && cnt == 0 && !b.zeroOK[e] && literalOnly(e.Count) {
+			b.errorf(diag.CodeInvalidExpression, e.Pos(), "a replication of zero is only allowed inside a larger concatenation (LRM 11.4.12.1)")
+		}
+	}
+	cnt, ok := b.constInt(e.Count)
+	if !ok || cnt < 0 {
+		return n
+	}
+	n.Zero = cnt == 0
+	one := concatType(elems)
+	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxElems/w) && one != String {
+		n.typ = intT(int(cnt)*w, false, IsFourState(one))
+	}
+	return n
+}
+
+func (b *binder) bindCast(e *ast.Cast) BoundExpr {
+	x := b.bindSelf(e.X)
+	if x == nil {
+		return bad(e)
+	}
+	n := &BCast{exprInfo{Invalid, e}, CastType, x}
+	switch t := e.Type.(type) {
+	case *ast.Literal:
+		n.Kind = CastSize
+		if w, ok := b.constInt(t); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+		}
+		return n
+	case *ast.Paren, *ast.Binary, *ast.Ident, *ast.ScopedName, *ast.MemberSelect, *ast.Call:
+		// A size may be any constant expression, "cfg.W'(x)" and
+		// "$clog2(N)'(x)" among them (LRM 6.24.1).
+		if id, ok := t.(*ast.Ident); ok && (id.Name == "signed" || id.Name == "unsigned") {
+			return b.signCast(n, id.Name == "signed")
+		}
+		if b.scope.ClassifyName(t) == NameType {
+			n.typ = b.typeFromName(t)
+		} else if w, ok := b.constInt(t); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+			n.Kind = CastSize // "N'(x)" with a constant expression N
+			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+			return n
+		}
+	case *ast.TypeExpr:
+		if t.Type.Name == "" && len(t.Type.PackedDims) == 0 && (t.Type.Signed || t.Type.Unsigned) {
+			return b.signCast(n, t.Type.Signed)
+		}
+		if t.Type.Name == "const" && len(t.Type.PackedDims) == 0 {
+			n.typ = x.Type() // const'(x) keeps x's type and makes it a constant (LRM 6.24.1)
+			return n
+		}
+		n.typ = b.resolveType(&t.Type)
+	case *ast.TypeOrExpr:
+		if b.scope.ClassifyName(t) != NameType {
+			// "W'(x)" with W a parameter: a size, not a type (LRM 6.24.1).
+			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxElems {
+				if IsIntegral(x.Type()) {
+					n.Kind = CastSize
+					n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+					return n
+				}
+				if unknownType(x.Type()) {
+					return n // what is cast is not known, which is reported where it is
+				}
+				b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "a size cast needs an integral operand, not %s (LRM 6.24.1)", x.Type())
+				return n
+			}
+		}
+		n.typ = b.typeFromName(t.X)
+	default:
+		return n
+	}
+	// void'(f()) throws a value away, of any type (LRM 13.4.1).
+	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && Resolve(n.typ) != Void && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
+		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
+	}
+	return n
+}
+
+// classCast reports whether x is a class handle that converts to dst as a bit
+// stream.
+func (b *binder) classCast(dst Type, x BoundExpr) bool {
+	cl, ok := Resolve(x.Type()).(*Class)
+	if !ok {
+		return false
+	}
+	if _, isClass := Resolve(dst).(*Class); isClass {
+		return false
+	}
+	_, this := x.(*BThis)
+	return b.classStreamCast(dst, cl, this)
+}
+
+func (b *binder) signCast(n *BCast, signed bool) BoundExpr {
+	n.Kind = CastSign
+	if xt := n.X.Type(); IsIntegral(xt) {
+		w, _ := Bits(xt)
+		n.typ = intT(w, signed, IsFourState(xt))
+	}
+	return n
+}
+
+func (b *binder) bindInside(e *ast.Inside) BoundExpr {
+	x := b.bindSelf(e.X)
+	if x == nil {
+		return bad(e)
+	}
+	if len(e.Ranges) == 0 {
+		b.errorf(diag.CodeInvalidExpression, e.Pos(), "an inside set has at least one value (LRM 11.4.13)")
+	}
+	n := &BInside{exprInfo: exprInfo{intT(1, false, true), e}, X: x}
+	for _, r := range e.Ranges {
+		if vr, ok := r.(*ast.ValueRange); ok {
+			if vr.Tolerance != "" {
+				return bad(e) // a tolerance range is not evaluated: better unknown than wrong
+			}
+			lo, hi := b.bindSelf(vr.Lo), b.bindSelf(vr.Hi)
+			if lo != nil && hi != nil {
+				n.Ranges = append(n.Ranges, &BRange{exprInfo{Invalid, r}, lo, hi})
+			}
+			continue
+		}
+		if be := b.bindSelf(r); be != nil {
+			n.Ranges = append(n.Ranges, be)
+		}
+	}
+	return n
+}
+
+// ---- width and sign propagation (LRM 11.8) ----
+
+// propagate applies a context type t to a context-determined operand: the
+// operators that take their type from the surrounding expression pass it on to
+// their own context-determined operands. Everything else (names, literals of
+// fixed size, selects, concatenations, calls, comparisons) keeps its own type
+// and is converted at the use. Real contexts do not change integral operands.
+//
+// A node is bound with its operands already given its own type, so when t
+// leaves the node's width, signedness and four-state-ness as they are, nothing
+// below it changes either and the descent stops. Without that, a chain of n
+// operators ("a + b + c + ...") walked its whole subtree at every level: n^2
+// (LRM 11.6.1 gives the rule, 11.8 the types).
+func propagate(n BoundExpr, t Type) {
+	if IsInvalid(t) || !IsIntegral(t) {
+		return
+	}
+	// setType gives the node the context's width and signedness. ok is false
+	// for a node that is not integral; changed is false when the node already
+	// had that shape, so its operands have it too.
+	setType := func(info *exprInfo) (ok, changed bool) {
+		if IsInvalid(info.typ) || !IsIntegral(info.typ) {
+			return false, false
+		}
+		w, signed, four := widthOf(t), IsSigned(t), IsFourState(info.typ) || IsFourState(t)
+		changed = widthOf(info.typ) != w || IsSigned(info.typ) != signed || IsFourState(info.typ) != four
+		info.typ = intT(w, signed, four)
+		return true, changed
+	}
+	switch n := n.(type) {
+	case *BLiteral:
+		if n.Kind == ast.LitUnbasedUnsized {
+			setType(&n.exprInfo)
+		}
+	case *BUnary:
+		if n.Op == "+" || n.Op == "-" || n.Op == "~" {
+			if ok, changed := setType(&n.exprInfo); ok && changed {
+				propagate(n.X, n.typ)
+			}
+		}
+	case *BBinary:
+		switch {
+		case arithOps[n.Op]:
+			if ok, changed := setType(&n.exprInfo); ok {
+				n.OperandType = n.typ
+				if changed {
+					propagate(n.X, n.typ)
+					propagate(n.Y, n.typ)
+				}
+			}
+		case shiftOps[n.Op]:
+			if ok, changed := setType(&n.exprInfo); ok {
+				n.OperandType = n.typ
+				if changed {
+					propagate(n.X, n.typ)
+				}
+			}
+		}
+	case *BCond:
+		if ok, changed := setType(&n.exprInfo); ok && changed {
+			propagate(n.Then, n.typ)
+			propagate(n.Else, n.typ)
+		}
+	}
+}
+
+func widthOf(t Type) int { w, _ := Bits(t); return w }
+
+// bindTagged binds "tagged Member [X]" against the tagged union it is
+// assigned to (LRM 7.3.2, 11.9).
+func (b *binder) bindTagged(target Type, e *ast.Tagged) BoundExpr {
+	u, ok := Resolve(target).(*Union)
+	if !ok || !u.Tagged {
+		if !IsInvalid(target) {
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "a tagged expression needs a tagged union, not %s", target)
+		}
+		return bad(e)
+	}
+	for i, m := range u.Members {
+		if m.Name != e.Member {
+			continue
+		}
+		n := &BTagged{exprInfo: exprInfo{target, e}, Member: i}
+		switch {
+		case m.Type == Void && e.X != nil:
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "member %s of %s is void and takes no value", m.Name, target)
+			return bad(e)
+		case m.Type != Void && e.X == nil:
+			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "member %s of %s needs a value", m.Name, target)
+			return bad(e)
+		case e.X != nil:
+			n.X = b.bindAssign(m.Type, e.X)
+		}
+		return n
+	}
+	b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "%s has no member %s", target, e.Member)
+	return bad(e)
+}
+
+// wholeValue reports whether a default pattern value is a whole struct or
+// array (a pattern, or a value of an unpacked aggregate type), rather than a
+// value for the leaves of one.
+func (b *binder) wholeValue(v ast.Expr) bool {
+	if _, ok := v.(*ast.AssignPattern); ok {
+		return true
+	}
+	return isUnpackedAggregate(b.bindSelf(v).Type())
+}
+
+// defaultPattern is "'{default: v}", made once per v so that its bound form
+// can be cached like any other expression.
+func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
+	m := b.m
+	m.madeMu.Lock()
+	defer m.madeMu.Unlock()
+	if m.defaultPats == nil {
+		m.defaultPats = map[ast.Expr]ast.Expr{}
+	}
+	if p, ok := m.defaultPats[v]; ok {
+		return p
+	}
+	item := &ast.PatternItem{IsDefault: true, Value: v}
+	item.SetPos(v.Pos())
+	p := &ast.AssignPattern{Items: []ast.Expr{item}}
+	p.SetPos(v.Pos())
+	m.defaultPats[v] = p
+	return p
+}
+
+// bindAssocPattern binds "'{k: v, ...}" for an associative array (LRM
+// 10.9.2): each key against the index type, each value against the element
+// type. Anything else ("default:", positional items, a "[*]" array) is left
+// unmodelled.
+func (b *binder) bindAssocPattern(aa *AssocArray, p *ast.AssignPattern, n *BAssignPattern) BoundExpr {
+	for _, it := range p.Items {
+		if pi, ok := it.(*ast.PatternItem); !ok || (!pi.IsDefault && pi.Key == nil) {
+			b.errorf(diag.CodeIncompatibleTypes, it.Pos(), "an associative array literal gives index:value pairs (LRM 7.9.11)")
+			return n
+		}
+	}
+	if aa.Index == nil {
+		return n
+	}
+	for _, it := range p.Items {
+		pi, ok := it.(*ast.PatternItem)
+		if !ok || pi.IsDefault || pi.Key == nil {
+			return n
+		}
+		n.Keys = append(n.Keys, b.bindAssign(aa.Index, pi.Key))
+		n.Items = append(n.Items, b.bindAssign(aa.Elem, pi.Value))
+		n.ElemTypes = append(n.ElemTypes, aa.Elem)
+	}
+	n.typ = aa
+	return n
+}
+
+// bindPattern binds an assignment pattern against the type it is assigned to
+// (LRM 10.9.1): the items of an unpacked array or the members of an unpacked
+// struct, matched up by position, by member name or by "default".
+func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
+	t := Resolve(target)
+	if p.Type != nil {
+		t = Resolve(b.typeFromName(p.Type))
+	}
+	n := &BAssignPattern{exprInfo: exprInfo{Invalid, p}}
+	if aa, ok := t.(*AssocArray); ok {
+		return b.bindAssocPattern(aa, p, n)
+	}
+	fail := func(format string, args ...any) BoundExpr {
+		if !IsInvalid(t) {
+			b.errorf(diag.CodeIncompatibleTypes, p.Pos(), format, args...)
+		}
+		return n
+	}
+	var positional []ast.Expr
+	var defaultValue ast.Expr
+	named := map[string]ast.Expr{}
+	var indexed []ast.PatternItem // "'{1: x}" for an array of a fixed size
+	// Type keys ("'{int: 0}"): what each gives the elements of its type, after
+	// the member and index keys and before default (LRM 10.9.2).
+	type typedValue struct {
+		t     Type
+		value ast.Expr
+	}
+	var typed []typedValue
+	rng, fixed := fixedArrayRange(t)
+	for _, it := range p.Items {
+		switch it := it.(type) {
+		case *ast.PatternItem:
+			id, isID := it.Key.(*ast.Ident)
+			switch {
+			case it.IsDefault:
+				defaultValue = it.Value
+			case isID && b.typeKey(t, id.Name):
+				kt := b.typeFromName(id)
+				if IsInvalid(kt) {
+					return n // a type that cannot be worked out: say nothing about the pattern
+				}
+				typed = append(typed, typedValue{kt, it.Value})
+			case isTypeExpr(it.Key):
+				kt := b.resolveType(&it.Key.(*ast.TypeExpr).Type)
+				if IsInvalid(kt) {
+					return n
+				}
+				typed = append(typed, typedValue{kt, it.Value})
+			case fixed && it.Key != nil:
+				indexed = append(indexed, *it)
+			case !isID:
+				return n // an index key of an array whose size the value decides
+			default:
+				named[id.Name] = it.Value
+			}
+		case *ast.Replicate:
+			if !it.Pattern {
+				// "{4{1'b1}}" written as an item is one vector value.
+				positional = append(positional, it)
+				break
+			}
+			count, ok := b.constInt(it.Count)
+			if !ok || count < 0 || count > maxElems {
+				return n
+			}
+			for k := int64(0); k < count; k++ {
+				positional = append(positional, it.Elems...)
+				if len(positional) > maxElems {
+					return n
+				}
+			}
+		default:
+			positional = append(positional, it)
+		}
+	}
+
+	var elemTypes []Type
+	var names []string
+	switch t := t.(type) {
+	case *AssocArray:
+		return n // any keys and any number of entries
+	case *TypeParam:
+		return n // a type parameter's value is known per specialisation
+	case *PackedArray:
+		// "logic [1:0][7:0] v = '{a, b}": a packed array takes a pattern as
+		// an unpacked one does (LRM 10.9.1).
+		if t.Range.Size() > maxElems {
+			return n
+		}
+		for i := 0; i < t.Range.Size(); i++ {
+			elemTypes = append(elemTypes, t.Elem)
+		}
+	case *UnpackedArray:
+		for i := 0; i < t.Range.Size(); i++ {
+			elemTypes = append(elemTypes, t.Elem)
+		}
+	case *Integral:
+		// "bit [2:0] v = '{a, b, c}": a vector is a packed array of bits and
+		// takes a pattern as one, an item per bit (LRM 7.4.1, 10.9.1). An
+		// integer atom ("int", "byte") is a simple bit vector too (LRM
+		// 6.11.1), of the width it has.
+		size := t.Range.Size()
+		if !t.HasRange {
+			w, ok := Bits(t)
+			if !ok {
+				return n
+			}
+			if w == 1 { // a scalar "bit" or "logic" is no vector
+				return fail("an assignment pattern needs an array or struct, not %s", t)
+			}
+			size = w
+		}
+		bit := &Integral{Base: t.Base}
+		for i := 0; i < size; i++ {
+			elemTypes = append(elemTypes, bit)
+		}
+	case *DynamicArray:
+		for range positional {
+			elemTypes = append(elemTypes, t.Elem)
+		}
+	case *Queue:
+		for range positional {
+			elemTypes = append(elemTypes, t.Elem)
+		}
+	case *Struct:
+		for _, m := range t.Members {
+			elemTypes = append(elemTypes, m.Type)
+			names = append(names, m.Name)
+		}
+	default:
+		return fail("an assignment pattern needs an array or struct, not %s", t)
+	}
+	if len(positional) > len(elemTypes) {
+		return fail("the pattern has %d items for %d elements", len(positional), len(elemTypes))
+	}
+	byIndex, ok := b.patternIndexes(indexed, rng, len(positional) > 0)
+	if !ok {
+		return n
+	}
+	if len(named) > 0 && len(names) == 0 {
+		return fail("a named pattern item needs a struct")
+	}
+	typedKey := func(et Type) ast.Expr {
+		for _, tv := range typed {
+			if Matches(et, tv.t) {
+				return tv.value
+			}
+		}
+		return nil
+	}
+	for i, et := range elemTypes {
+		var value ast.Expr
+		switch {
+		case i < len(positional):
+			value = positional[i]
+		case byIndex[i] != nil:
+			value = byIndex[i]
+		case names != nil && named[names[i]] != nil:
+			value = named[names[i]]
+			delete(named, names[i])
+		case typedKey(et) != nil:
+			value = typedKey(et)
+		case defaultValue != nil:
+			value = defaultValue
+			if isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
+				// A default that is not a value of the member's own type
+				// applies to the member's members and elements in turn
+				// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
+				value = b.defaultPattern(defaultValue)
+			}
+		default:
+			return fail("the pattern gives no value for element %d", i)
+		}
+		item := b.bindAssign(et, value)
+		n.Items = append(n.Items, item)
+		n.ElemTypes = append(n.ElemTypes, et)
+	}
+	for name := range named {
+		return fail("the struct has no member %q", name)
+	}
+	n.typ = t
+	return n
+}
+
+// fixedArrayRange is the range of t if it is an array of a fixed size: a
+// packed or unpacked array, or a vector, whose pattern items are listed from
+// the left bound (LRM 10.9.1).
+func fixedArrayRange(t Type) (Range, bool) {
+	switch t := t.(type) {
+	case *PackedArray:
+		return t.Range, true
+	case *UnpackedArray:
+		return t.Range, true
+	case *Integral:
+		return t.Range, t.HasRange
+	}
+	return Range{}, false
+}
+
+// patternIndexes places the index:value items of an array pattern (LRM
+// 10.9.1) by position from the left bound of rng. An index outside rng, or
+// given twice, is an error. ok is false if the pattern cannot be modelled:
+// an index that is not known here, or index keys mixed with positional items,
+// which the grammar does not allow (LRM A.6.7.1) and is reported elsewhere.
+func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional bool) (map[int]ast.Expr, bool) {
+	if len(items) == 0 {
+		return nil, true
+	}
+	if positional {
+		return nil, false
+	}
+	out := make(map[int]ast.Expr, len(items))
+	for _, it := range items {
+		idx, ok := b.constInt(it.Key)
+		if !ok {
+			return nil, false
+		}
+		lo, hi := min(rng.Left, rng.Right), max(rng.Left, rng.Right)
+		if idx < int64(lo) || idx > int64(hi) {
+			b.errorf(diag.CodeIncompatibleTypes, it.Key.Pos(), "index %d is outside the array's range [%d:%d] (LRM 10.9.1)", idx, rng.Left, rng.Right)
+			return nil, false
+		}
+		pos := int(idx) - rng.Left
+		if rng.Left > rng.Right {
+			pos = rng.Left - int(idx)
+		}
+		if out[pos] != nil {
+			b.errorf(diag.CodeIncompatibleTypes, it.Key.Pos(), "index %d is given twice in the pattern (LRM 10.9.1)", idx)
+			return nil, false
+		}
+		out[pos] = it.Value
+	}
+	return out, true
+}
+
+// typeKey reports whether pattern key name, given for target t, names a type
+// rather than a member: t has no member of that name and it is a type in
+// scope (LRM 10.9.2).
+func isTypeExpr(e ast.Expr) bool {
+	_, ok := e.(*ast.TypeExpr)
+	return ok
+}
+
+func (b *binder) typeKey(t Type, name string) bool {
+	if st, ok := t.(*Struct); ok {
+		for _, m := range st.Members {
+			if m.Name == name {
+				return false
+			}
+		}
+	}
+	sym := b.scope.Lookup(name).Symbol
+	return sym != nil && (sym.Kind == SymTypedef || sym.Kind == SymTypeParam || sym.Kind == SymClass)
+}
+
+// LiteralString reports whether e is a string literal, or only parentheses,
+// concatenations and conditions of them.
+func LiteralString(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Literal:
+		return x.Kind == ast.LitString
+	case *ast.Paren:
+		return LiteralString(x.X)
+	case *ast.Conditional:
+		return LiteralString(x.Then) && LiteralString(x.Else)
+	case *ast.Concat:
+		for _, el := range x.Elems {
+			if !LiteralString(el) {
+				return false
+			}
+		}
+		return len(x.Elems) > 0
+	}
+	return false
+}
+
+func isClass(t Type) bool { _, ok := t.(*Class); return ok }
+
+// selectOfExpression reports a bit-select or part-select of an operator's
+// result: only a name or a concatenation can be selected from (LRM 11.5.1).
+func (b *binder) selectOfExpression(x ast.Expr, at ast.Position) {
+	switch unparen(x).(type) {
+	case *ast.Binary, *ast.Unary, *ast.Conditional:
+		b.errorf(diag.CodeInvalidExpression, at, "a select applies to a name, not to an expression (LRM 11.5.1)")
+	}
+}
+
+// nonConstName reports an expression that names a variable or net, so it is
+// not a constant.
+func (b *binder) nonConstName(e ast.Expr) bool {
+	bad := false
+	ast.Inspect(e, func(x ast.Node) bool {
+		if call, ok := x.(*ast.Call); ok {
+			if id, ok := call.Func.(*ast.Ident); ok && strings.HasPrefix(id.Name, "$") {
+				return false // $bits(v), $size(v) and the like take a name but are constant
+			}
+		}
+		if id, ok := x.(*ast.Ident); ok {
+			if sym := b.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
+					bad = true
+				}
+			}
+		}
+		return !bad
+	})
+	return bad
+}
+
+// scalarDecl reports a variable or net declared as a single bit, with no
+// packed or unpacked dimension, which has no bits to select (LRM 11.5.1).
+func scalarDecl(sym *Symbol) bool {
+	switch d := sym.Decl.(type) {
+	case *ast.Variable:
+		return len(d.UnpackedDims) == 0 && len(d.Type.PackedDims) == 0 && (d.Type.Name == "logic" || d.Type.Name == "bit" || d.Type.Name == "reg" || d.Type.Name == "" && d.NetType != "")
+	case *ast.Port:
+		return len(d.UnpackedDims) == 0 && len(d.Type.PackedDims) == 0 && (d.Type.Name == "logic" || d.Type.Name == "bit" || d.Type.Name == "reg")
+	}
+	return false
+}
+
+// literalOnly reports an expression with no names in it, whose value does not
+// depend on any parameter an instance overrides.
+func literalOnly(e ast.Expr) bool {
+	only := true
+	ast.Inspect(e, func(x ast.Node) bool {
+		switch x.(type) {
+		case *ast.Ident, *ast.ScopedName, *ast.Call, *ast.MemberSelect:
+			only = false
+		}
+		return only
+	})
+	return only
+}
+
+// holdsString reports a replication of a string, whose count may be variable
+// (LRM 11.4.12.2).
+func holdsString(elems []BoundExpr) bool {
+	for _, el := range elems {
+		if Resolve(el.Type()) == String {
+			return true
+		}
+		if lit, ok := el.(*BLiteral); ok && lit.Kind == ast.LitString {
+			return true
+		}
+	}
+	return false
+}

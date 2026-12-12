@@ -1,0 +1,477 @@
+package parser
+
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+)
+
+// mustReport fails for each source the parser accepts without a diagnostic.
+func mustReport(t *testing.T, srcs ...string) {
+	t.Helper()
+	for _, src := range srcs {
+		if _, n := parseSource("n.sv", src); n == 0 {
+			t.Errorf("accepted without a diagnostic: %s", src)
+		}
+	}
+}
+
+// mustAccept fails for each source the parser reports a diagnostic for.
+func mustAccept(t *testing.T, srcs ...string) {
+	t.Helper()
+	for _, src := range srcs {
+		if _, n := parseSource("n.sv", src); n != 0 {
+			t.Errorf("rejected: %s", src)
+		}
+	}
+}
+
+// A captured expression that does not parse is an error like any other.
+func TestBadDeclarationExpressionsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; int a = ; endmodule",
+		"module m; int a = 1 + ; endmodule",
+		"module m; int a = 1 ); endmodule",
+		"module m; wire c = 1 d = 0; endmodule",
+		"module m; logic [3 0] a; endmodule",
+		"module m; logic [1):0] a; endmodule",
+		"module m; localparam int W = (4 * 2; endmodule",
+		"module m; localparam A = ; endmodule",
+		"module m; typedef enum {A B} e; endmodule",
+		"module m; typedef enum {A = } e; endmodule",
+		"module m #(parameter int W = 8 8) (); endmodule",
+		"module m #(parameter W = ) (); endmodule",
+		"module m (input logic [7::0] a); endmodule",
+		"module m (input a = ); endmodule",
+		"module m; function f(int a = ); endfunction endmodule",
+		"module m; and g (o, a,); endmodule",
+	)
+}
+
+// Nothing between a construct and its terminator is skipped without a word.
+func TestSkippedTokensAreReported(t *testing.T) {
+	mustReport(t,
+		"module m ); endmodule",
+		"module m (input a) ); endmodule",
+		"package p ); endpackage",
+		"module m (input a,); endmodule",
+		"module m; sub u (.a(x),); endmodule",
+		"module m; sub u (.a(x) .b(y)); endmodule",
+		"module m; sub u (a) v (b); endmodule",
+		"module m; endmodule : n",
+		"package p; endpackage : q",
+		"class c; endclass : d",
+		"module m; function f(); endfunction : g endmodule",
+		"module m; task t(); endtask : u endmodule",
+		"module m; initial begin : a end : b endmodule",
+		"module m; if (1) begin : a end : b endmodule",
+	)
+}
+
+func TestJunkAfterATypedefIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; typedef int t ); endmodule",
+		"module m; typedef enum {a} e ); endmodule",
+		"module m; typedef TYPE ) ; endmodule",
+	)
+}
+
+func TestBadRandsequenceAndClockingAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial randsequence (main) main: @ ; endsequence endmodule",
+		"module m; initial begin randsequence ) (main) main: a; a: {}; endsequence end endmodule",
+		"module m; initial begin randsequence (main) main: a; a: { x = ; }; endsequence end endmodule",
+		"module m; clocking c @(posedge k) ); endclocking endmodule",
+		"module m; clocking c @(posedge k); input a ); endclocking endmodule",
+		"module m; clocking c @(posedge k); default input #1 ); endclocking endmodule",
+	)
+}
+
+// randsequence is a block of its own, wherever it is.
+func TestRandsequenceExtent(t *testing.T) {
+	for _, src := range []string{
+		"module m; initial randsequence(main) main : a := 2; a : {}; endsequence endmodule",
+		"module m; initial randsequence(main) main : rand join (0.5) a b; a : {}; b : {}; endsequence endmodule",
+		"module m; initial begin randsequence(main) main : rand join a b; a : {}; b : {}; endsequence end endmodule",
+		"module m; function void f(); randsequence(main) main : rand join a b; a : {}; b : {}; endsequence endfunction endmodule",
+	} {
+		if _, n := parseSource("r.sv", src); n != 0 {
+			t.Errorf("%d errors: %s", n, src)
+		}
+	}
+}
+
+// An error found in something nested inside a body reaches the caller.
+func TestNestedErrorsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial begin f = o.randomize() with (x) { ) x > 0; }; end endmodule",
+		"module m; function void g(); f = o.randomize() with { x > ; }; endfunction endmodule",
+		"module m; task t(); void'(std::randomize(a) with { ) }); endtask endmodule",
+		"class c; function void g(); if (1) begin assert(randomize() with { a < ; }); end endfunction endclass",
+		"module m; let ) op(x) = x; endmodule",
+	)
+}
+
+func TestStructuralErrorsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; logic [3:] a; endmodule",
+		"module m; if (a) begin end else begin end else begin end endmodule",
+		"module m; end endmodule",
+		"module m; endgenerate endmodule",
+		"module m; assign #(1,2,3,4) a = b; endmodule",
+		"package p; module m; endmodule endpackage",
+		"module m; modport mp (input a); endmodule",
+		"module m; generate generate endgenerate endgenerate endmodule",
+		"module m; initial begin int a; a = 1; int b; end endmodule",
+		"module m; function void f(); g(); int b; endfunction endmodule",
+	)
+}
+
+func TestBadModportEntriesAreReported(t *testing.T) {
+	mustReport(t,
+		"interface i; modport m (a); endinterface",
+		"interface i; modport m (input a b); endinterface",
+		"interface i; modport m (import ); endinterface",
+		"interface i; modport m (clocking ); endinterface",
+		"interface i; modport m (input a, ) ); endinterface",
+	)
+}
+
+// A virtual interface type is a data type wherever one is written (LRM 25.9);
+// its broken forms are still reported.
+// TestEmptyOverridesAndNamedConnectionsAreReported: only an ordered port
+// connection may be left empty (LRM 23.3.2.1, A.4.1.1).
+func TestEmptyOverridesAndNamedConnectionsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; sub #(.A(1),) u0 (); endmodule",
+		"module m; sub #(1,) u0 (); endmodule",
+		"module m; sub #(,1) u0 (); endmodule",
+		"module m; sub #(1,,2) u0 (); endmodule",
+		"module m; sub u0 (.a(x),); endmodule",
+		"module m; sub u0 (, .a(x)); endmodule",
+		"module m; sub u0 (.a(x),, .b(y)); endmodule",
+		"module m #(parameter A = 1,) (); endmodule",
+		"module m #(, parameter A = 1) (); endmodule",
+		"class c #(type T = int,); endclass",
+		"module m (input a,); endmodule",
+	)
+}
+
+// TestPatternKeyWithDimensionsIsReported: a type key is a simple type (LRM
+// A.6.7.1), so one with dimensions or a body is not one.
+func TestPatternKeyWithDimensionsIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; s_t a = '{logic [3:0]: 0}; endmodule",
+		"module m; s_t a = '{bit [1:0][3:0]: 0, default: 1}; endmodule",
+		"module m; s_t a = '{struct packed {logic x;}: 0}; endmodule",
+	)
+}
+
+func TestBadVirtualInterfaceTypesAreReported(t *testing.T) {
+	mustReport(t,
+		"package p; typedef virtual; endpackage",
+		"package p; typedef virtual ifc; endpackage",
+		"package p; typedef virtual ifc #(.W(4) t; endpackage",
+		"package p; typedef virtual ifc. t; endpackage",
+		"package p; class c; function void f(virtual v); endfunction endclass endpackage",
+		"package p; class c; function void f(virtual ifc #(4 v); endfunction endclass endpackage",
+		"package p; class c; virtual ifc #(4) ; endclass endpackage",
+	)
+}
+
+// An expression the parser reads whole past an error, such as "!|(a)" for
+// "!(|(a))" (LRM A.8.3), keeps its tree in a declaration, as it does in an
+// assignment, so what is inside is still checked; every such error is reported.
+func TestDeclarationKeepsARecoveredExpression(t *testing.T) {
+	src := "module m; wire w = !|(a & b); logic v = !&a + !!b; s_t q = '{logic [1:0]: 0}; initial j = !|(a); endmodule"
+	toks, _ := preprocessor.Preprocess("k.sv", src, nil)
+	f, errs := Parse("k.sv", toks)
+	if len(errs) != 5 {
+		t.Errorf("%d errors, want 5: %v", len(errs), errs)
+	}
+	want := map[string]string{"w": "! | (a & b)", "v": "! & a + ! ! b", "q": "'{logic [1:0] : 0}"}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if v, ok := n.(*ast.Variable); ok && want[v.Name] != "" {
+			if _, bad := v.InitialExpr.(*ast.BadExpr); bad || v.InitialExpr == nil {
+				t.Errorf("%s: initializer lost: %#v", v.Name, v.InitialExpr)
+			} else if got := ast.ExprString(v.InitialExpr); got != want[v.Name] {
+				t.Errorf("%s: %q, want %q", v.Name, got, want[v.Name])
+			}
+		}
+		return true
+	})
+}
+
+// A class item qualifier before "pure virtual" (LRM A.1.9 puts "pure
+// virtual" first) is reported, though parsed as the prototype it is.
+func TestQualifierBeforePureVirtualIsReported(t *testing.T) {
+	mustReport(t,
+		"virtual class c; protected pure virtual function void f(); endclass",
+		"virtual class c; static local pure virtual task t(); endclass",
+	)
+}
+
+// An attribute before a port connection (LRM A.4.1.1) must be well formed.
+func TestBadAttributeOnPortConnectionIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; leaf u ((* *) .a(x)); endmodule",
+		"module m; leaf u ((* a = *) .a(x)); endmodule",
+		"module m; leaf u ((* a .a(x)); endmodule",
+	)
+}
+
+// A transition repetition (LRM A.2.9) needs its closing bracket and a count.
+func TestBadTransitionRepetitionIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; covergroup cg; cp: coverpoint a { bins b = (1 [*5); } endgroup endmodule",
+		"module m; covergroup cg; cp: coverpoint a { bins b = (1 [*2:]); } endgroup endmodule",
+	)
+}
+
+// The clocking event argument of a sampled value function (LRM 16.9.3) must
+// be a complete event.
+func TestBadClockingEventArgumentIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; assert property (@(posedge clk) $rose(a, @)); endmodule",
+		"module m; assert property (@(posedge clk) $rose(a, @(posedge)); endmodule",
+	)
+}
+
+// The variable list of "randomize() with (a, b) { ... }" (LRM 18.7) holds
+// identifiers only.
+func TestBadRandomizeVariableListIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial void'(o.randomize() with (a b) { a == 1; }); endmodule",
+		"module m; initial void'(o.randomize() with (a, ) { a == 1; }); endmodule",
+		"module m; initial void'(o.randomize() with (a, 1) { a == 1; }); endmodule",
+	)
+}
+
+// Only local and protected qualify a typedef in a class (LRM 8.18).
+func TestBadTypedefQualifierIsReported(t *testing.T) {
+	mustReport(t,
+		"class c; static typedef int t; endclass",
+		"class c; rand typedef int t; endclass",
+	)
+}
+
+// An anonymous program holds tasks, functions, classes and covergroups only
+// (LRM A.1.11), and a pulse control specparam takes one or two limits.
+func TestBadAnonymousProgramAndPulseLimits(t *testing.T) {
+	mustReport(t,
+		"program; int x; endprogram",
+		"program; module m; endmodule endprogram",
+		"program; task t; endtask",
+		"module m; specify specparam PATHPULSE$a$b = (1, 2, 3); endspecify endmodule",
+		"module m; specify specparam PATHPULSE$a$b = (1, ); endspecify endmodule",
+	)
+}
+
+// Each "&&&" in a condition takes an operand (LRM A.6.6).
+func TestBadGuardChainIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial if (i matches tagged A .j &&& ) r = 1; endmodule",
+		"module m; initial if (i matches tagged A .j &&& j matches ) r = 1; endmodule",
+	)
+}
+
+// A non-ANSI interface port is declared with the interface name and, after
+// a dot, a modport (LRM A.2.1.2); an unfinished one is reported.
+func TestBadNonANSIInterfacePortIsReported(t *testing.T) {
+	mustReport(t,
+		"module n(a); counter_if.mp a; counter_if.mp a; endmodule",
+		"module n(a); counter_if.mp ; endmodule",
+		"module n(a); counter_if. a; endmodule",
+	)
+}
+
+// A parameter list after a class scope must close (LRM A.2.2.1).
+func TestBadClassScopeOverridesAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; o #(byte)::i #(bit [3:0] b; endmodule",
+		"module m; o #(byte)::i #( ; endmodule",
+		"module m; a #(1)::b #(byte::t x; endmodule",
+		"module m; a #(1)::b #(::t x; endmodule",
+	)
+}
+
+// An attribute in a port list belongs to a port (LRM A.1.3), and must close.
+func TestBadPortAttributeIsReported(t *testing.T) {
+	mustReport(t,
+		"module m(input a, (* keep *)); endmodule",
+		"module m((* keep *)); endmodule",
+		"module m(input a, (* keep input b); endmodule",
+	)
+}
+
+// A based literal needs digits, however it is spaced (LRM 5.7.1).
+func TestBadSpacedLiteralIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; localparam int a = 8 'h ; endmodule",
+		"module m; localparam int a = 8 'q 1; endmodule",
+	)
+}
+
+// A pattern typed by a keyword type must be finished (LRM A.8.4).
+func TestBadIntegerAtomPatternIsReported(t *testing.T) {
+	mustReport(t,
+		"package p; parameter int A = int'{default: ; endpackage",
+		"package p; parameter int A = int'{default: 1 endpackage",
+	)
+}
+
+// A conditional's "matches" predicate takes a pattern and then '?' (LRM
+// 11.4.11).
+func TestBadMatchesConditionalIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; assign a = t matches tagged b .* ? 1 ; endmodule",
+		"module m; assign a = t matches ? 1 : 0; endmodule",
+		"module m; assign a = t matches tagged b .w &&& ? 1 : 0; endmodule",
+	)
+}
+
+// An event or clocked sequence given as an actual argument must be complete
+// (LRM 16.8.1, 17.3).
+func TestBadEventActualIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; a1: assert property (p(a, posedge, b)); endmodule",
+		"module m; chk u(@(posedge clk a ##1 b); endmodule",
+		"module m; chk u(.q(a |-> )); endmodule",
+	)
+}
+
+// An assertion after an unparenthesised control is its statement; after a
+// statement with no ';' it is the next item (LRM 16.3, 9.4).
+func TestBadAssertionAfterControlIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; always @* o = i\n assert property (o); endmodule",
+		"module m; always @* assert (o endmodule",
+	)
+}
+
+// The value after a delay is still needed (LRM 10.4).
+func TestBadDelayWithoutValueIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; initial dat = #1 ; endmodule",
+		"module m; initial dat = # 'h1 ; endmodule",
+	)
+}
+
+// A base with no digits is an error unless a macro supplies them (LRM 5.7.1).
+func TestBadBaseWithoutDigitsIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; localparam int a = 8'h; endmodule",
+		"module m; localparam int a = 8'b + 1; endmodule",
+	)
+}
+
+// An operator that starts an actual argument needs its operand (LRM 16.8.1).
+func TestBadPrefixActualIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; a1: assert property (p(not)); endmodule",
+		"module m; a1: assert property (p(##1)); endmodule",
+		"module m; chk u(nexttime, b); endmodule",
+	)
+}
+
+// A based literal has a non-zero size, does not start its digits with an
+// underscore, and in decimal holds x, z or ? only alone (LRM 5.7.1).
+func TestBadBasedLiteralDigitsAreReported(t *testing.T) {
+	mustReport(t,
+		"module m; localparam a = 0'b1; endmodule",
+		"module m; localparam a = 00'd1; endmodule",
+		"module m; localparam a = 4'b_1010; endmodule",
+		"module m; localparam a = 'h_f; endmodule",
+		"module m; localparam a = 8'd1x; endmodule",
+		"module m; localparam a = 8'dx1; endmodule",
+		"module m; localparam a = 8'd1?; endmodule",
+	)
+}
+
+// A port declared in a module body must be in the header's list, except under
+// "(.*)", whose ports come from the extern declaration (LRM 23.5).
+func TestBodyPortDeclarationNeedsAHeaderEntry(t *testing.T) {
+	mustReport(t,
+		"module m (a); input a; output b; endmodule",
+	)
+}
+
+// Class header and member rules of LRM 8.13, 8.18 and 8.26.
+func TestClassDeclarationRules(t *testing.T) {
+	mustReport(t,
+		"class A; endclass class B; endclass class C extends A, B; endclass",
+		"class A; local protected int x; endclass",
+		"class A; virtual static function void f(); endfunction endclass",
+		"interface class I; virtual function void f(); endfunction endclass",
+		"interface class I; function void f(); endfunction endclass",
+	)
+	mustAccept(t,
+		"interface class I; pure virtual function void f(); endclass",
+		"interface class A; endclass interface class B; endclass interface class C extends A, B; endclass",
+		"class A; local int x; protected int y; endclass",
+	)
+}
+
+// A randcase has at least one weighted item (LRM 18.16).
+func TestRandCaseNeedsAnItem(t *testing.T) {
+	mustReport(t, "module m; initial randcase endcase endmodule")
+	mustAccept(t, "module m; int a; initial randcase 1: a = 1; 2: a = 2; endcase endmodule")
+}
+
+// The end label of a sequence or property repeats its name (LRM 16.8, 16.12).
+func TestAssertionDeclEndLabels(t *testing.T) {
+	mustReport(t,
+		"module m (input logic a); sequence s; a; endsequence : t endmodule",
+		"module m (input logic a); property p; a; endproperty : q endmodule",
+	)
+	mustAccept(t, "module m (input logic a); sequence s; a; endsequence : s property p; a; endproperty : p endmodule")
+}
+
+// Statement forms of LRM chapter 12 that are not allowed.
+func TestProceduralStatementRules(t *testing.T) {
+	mustReport(t,
+		"module m; int a, b; initial if (a) b = 1; else unique if (b) a = 2; endmodule",
+		"module m; int s; initial case (s) endcase endmodule",
+		"module m; int r, s; initial case (s) default: r = 0; default: r = 1; endcase endmodule",
+		"module m; int a, r; initial casex (a) inside 1: r = 1; endcase endmodule",
+	)
+	mustAccept(t,
+		"module m; int a, r; initial case (a) inside 1: r = 1; default: r = 0; endcase endmodule",
+		"module m; int a, b; initial unique if (a) b = 1; else if (b) a = 2; endmodule",
+	)
+}
+
+// The end label of a covergroup repeats its name (LRM 19.3).
+func TestCovergroupEndLabel(t *testing.T) {
+	mustReport(t, "module m; covergroup cg; endgroup : other endmodule")
+	mustAccept(t, "module m; covergroup cg; endgroup : cg endmodule")
+}
+
+// DPI imports and the lone dollar of LRM 35.5 and 20.1.
+func TestDPIImportAndSystemNameRules(t *testing.T) {
+	mustReport(t, `module m; import "DPI-X" function void f(); endmodule`)
+	mustReport(t, `module m; import "DPI-C" pure task t(); endmodule`)
+	mustReport(t, `module m; import "DPI-C" pure function void f(); endmodule`)
+	mustReport(t, `module m; import "DPI-C" pure function int f(output int a); endmodule`)
+	mustReport(t, "module m; initial $; endmodule")
+	mustAccept(t, `module m; import "DPI-C" pure function int f(input int a); endmodule`)
+	mustAccept(t, `module m; import "DPI-C" context task t(); endmodule`)
+}
+
+// always and final take a statement that is not null; initial takes
+// statement_or_null (LRM A.6.2).
+func TestEmptyAlwaysAndFinal(t *testing.T) {
+	mustReport(t,
+		"module m; always ; endmodule",
+		"module m; always_comb ; endmodule",
+		"module m; final ; endmodule",
+	)
+	mustAccept(t,
+		"module m; initial ; endmodule",
+		"module m; always @(a) ; endmodule",
+		"module m; always_ff @(posedge c) ; endmodule",
+		"module m; always begin end endmodule",
+		"module m; final begin end endmodule",
+	)
+}

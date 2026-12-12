@@ -1,9 +1,10 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
-	"github.com/jfetkotto/svparse/ast"
+	"github.com/jfetkotto/svparse/v2/ast"
 )
 
 func classDecl(t *testing.T, src string) *ast.Class {
@@ -41,15 +42,12 @@ func TestClassExtendsWithConstructorArgs(t *testing.T) {
 	if cls.Extends != "base_packet" {
 		t.Fatalf("unexpected extends: %+v", cls)
 	}
-	got := tokenTexts(cls.ExtendsArgs)
-	want := []string{"1", ",", "2"}
-	if len(got) != len(want) {
-		t.Fatalf("ExtendsArgs = %v, want %v", got, want)
+	var args []string
+	for _, a := range cls.ExtendsArgExprs {
+		args = append(args, src(a))
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("ExtendsArgs = %v, want %v", got, want)
-		}
+	if got, want := strings.Join(args, ","), "1,2"; got != want {
+		t.Fatalf("extends arguments = %q, want %q", got, want)
 	}
 }
 
@@ -181,7 +179,7 @@ func TestClassWithStaticMember(t *testing.T) {
 func TestClassWithLocalMember(t *testing.T) {
 	cls := classDecl(t, "class packet;\nlocal int a_loc;\nendclass")
 	v := cls.Body[0].(*ast.Variable)
-	if v.Name != "a_loc" {
+	if v.Name != "a_loc" || v.Access != "local" {
 		t.Fatalf("unexpected member: %+v", v)
 	}
 }
@@ -189,21 +187,21 @@ func TestClassWithLocalMember(t *testing.T) {
 func TestClassWithProtectedMember(t *testing.T) {
 	cls := classDecl(t, "class packet;\nprotected int a_prot;\nendclass")
 	v := cls.Body[0].(*ast.Variable)
-	if v.Name != "a_prot" {
+	if v.Name != "a_prot" || v.Access != "protected" {
 		t.Fatalf("unexpected member: %+v", v)
 	}
 }
 
 func TestClassWithProtectedVirtualMethod(t *testing.T) {
 	// The standard UVM method-visibility pattern -- qualifiers in any
-	// order must not corrupt the parse (parseTypeBase used to consume a
+	// order must not corrupt the parse (parseTypeBase must not consume a
 	// stray qualifier keyword as though it were the property's type).
 	cls := classDecl(t, "class driver;\nprotected virtual function void f();\nendfunction\nendclass")
 	if len(cls.Body) != 1 {
 		t.Fatalf("expected 1 member, got %+v", cls.Body)
 	}
 	fn, ok := cls.Body[0].(*ast.Function)
-	if !ok || fn.Name != "f" {
+	if !ok || fn.Name != "f" || fn.Access != "protected" || !fn.Virtual {
 		t.Fatalf("unexpected member: %+v", cls.Body[0])
 	}
 }
@@ -231,9 +229,8 @@ func TestClassWithProtectedStaticFunction(t *testing.T) {
 }
 
 func TestClassWithLocalStaticVariable(t *testing.T) {
-	// "local static int count;" -- previously corrupted the class body
-	// through end-of-file (the "int" type name got mistaken for the
-	// declarator name during a botched recovery).
+	// "local static int count;" must not corrupt the class body through
+	// end-of-file (by taking the "int" type name for the declarator name).
 	cls := classDecl(t, "class counter;\nlocal static int count;\nendclass")
 	if len(cls.Body) != 1 {
 		t.Fatalf("expected 1 member, got %+v", cls.Body)
@@ -245,9 +242,8 @@ func TestClassWithLocalStaticVariable(t *testing.T) {
 }
 
 func TestClassWithStaticProtectedVariable(t *testing.T) {
-	// "static protected int count;" -- previously parsed but silently
-	// dropped IsStatic (the "static" case only ever looked at the token
-	// immediately after itself).
+	// "static protected int count;" must keep IsStatic, which a dispatch
+	// looking only at the token right after "static" would drop.
 	cls := classDecl(t, "class counter;\nstatic protected int count;\nendclass")
 	v := cls.Body[0].(*ast.Variable)
 	if v.Name != "count" || !v.IsStatic {
@@ -255,8 +251,9 @@ func TestClassWithStaticProtectedVariable(t *testing.T) {
 	}
 }
 
-func TestClassWithStaticVirtualMethod(t *testing.T) {
-	cls := classDecl(t, "class driver;\nstatic virtual function void f();\nendfunction\nendclass")
+func TestClassWithStaticMethodOnly(t *testing.T) {
+	// "static virtual" is illegal (LRM 8.10) and reported: see negative_test.go.
+	cls := classDecl(t, "class driver;\nstatic function void f();\nendfunction\nendclass")
 	if len(cls.Body) != 1 {
 		t.Fatalf("expected 1 member, got %+v", cls.Body)
 	}
@@ -503,5 +500,60 @@ func TestConstraintBodyWithAssignmentPattern(t *testing.T) {
 	v, ok := cls.Body[1].(*ast.Variable)
 	if !ok || v.Name != "after" {
 		t.Fatalf("expected variable after, got %+v", cls.Body[1])
+	}
+}
+
+func TestClassLocalTaskAccess(t *testing.T) {
+	cls := classDecl(t, "class driver;\nstatic local task t();\nendtask\nendclass")
+	tk, ok := cls.Body[0].(*ast.Task)
+	if !ok || tk.Access != "local" || !tk.Static {
+		t.Fatalf("unexpected member: %+v", cls.Body[0])
+	}
+}
+
+// TestPureVirtualWithQualifiers parses "pure virtual" followed by class item
+// qualifiers (LRM 8.21), as UVM writes "pure virtual protected function".
+func TestPureVirtualWithQualifiers(t *testing.T) {
+	cls := classDecl(t, "virtual class c;\npure virtual protected function void f();\npure virtual static local task t();\nint after;\nendclass")
+	if len(cls.Body) != 3 {
+		t.Fatalf("expected 3 members, got %+v", cls.Body)
+	}
+	fn, ok := cls.Body[0].(*ast.Function)
+	if !ok || fn.Name != "f" || !fn.Pure || !fn.Virtual || !fn.Prototype || fn.Access != "protected" {
+		t.Fatalf("unexpected function: %+v", cls.Body[0])
+	}
+	tk, ok := cls.Body[1].(*ast.Task)
+	if !ok || tk.Name != "t" || !tk.Pure || !tk.Prototype || !tk.Static || tk.Access != "local" {
+		t.Fatalf("unexpected task: %+v", cls.Body[1])
+	}
+	if v, ok := cls.Body[2].(*ast.Variable); !ok || v.Name != "after" {
+		t.Fatalf("unexpected member after the prototypes: %+v", cls.Body[2])
+	}
+}
+
+// TestQualifiersBeforePureVirtual: "protected pure virtual function" puts a
+// class item qualifier before "pure virtual", which the BNF puts first (LRM
+// A.1.9). It is reported once, as slang does, and parsed as the prototype it
+// is, its qualifiers kept, so the members after it are not disturbed.
+func TestQualifiersBeforePureVirtual(t *testing.T) {
+	src := "virtual class c;\nprotected pure virtual function int f(int a);\nlocal static pure virtual task t();\nint after;\nfunction void h(); after = 1; endfunction\nendclass"
+	file, errs := parseSrc(t, src)
+	if len(errs) != 2 || errs[0].Line != 1 || errs[1].Line != 2 { // lines count from 0
+		t.Fatalf("want one error on each of lines 2 and 3, got %v", errs)
+	}
+	cls := file.Decls[0].(*ast.Class)
+	if len(cls.Body) != 4 {
+		t.Fatalf("expected 4 members, got %+v", cls.Body)
+	}
+	fn, ok := cls.Body[0].(*ast.Function)
+	if !ok || fn.Name != "f" || !fn.Pure || !fn.Virtual || !fn.Prototype || fn.Access != "protected" {
+		t.Fatalf("unexpected function: %+v", cls.Body[0])
+	}
+	tk, ok := cls.Body[1].(*ast.Task)
+	if !ok || tk.Name != "t" || !tk.Pure || !tk.Prototype || !tk.Static || tk.Access != "local" {
+		t.Fatalf("unexpected task: %+v", cls.Body[1])
+	}
+	if v, ok := cls.Body[2].(*ast.Variable); !ok || v.Name != "after" {
+		t.Fatalf("unexpected member after the prototypes: %+v", cls.Body[2])
 	}
 }

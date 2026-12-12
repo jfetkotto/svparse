@@ -2,8 +2,8 @@ package token
 
 // Kind identifies a token's lexical category. It's a bounded enum of
 // categories, not one constant per keyword: SV has 240+ reserved words
-// (see Keywords), and a Go constant per keyword is a commitment a future
-// parser should make only if it actually needs kind-based dispatch on
+// (see Keywords), and a Go constant per keyword is a commitment the
+// parser would need only for kind-based dispatch on
 // specific keywords -- plain string comparison against Token.Text within
 // KindKeyword works fine at the scale a hand-written recursive-descent
 // parser operates at.
@@ -24,8 +24,8 @@ const (
 	KindStringLiteral         // "..."
 
 	// Compiler directive: `` `name `` (backtick immediately followed by an
-	// identifier). Text excludes the backtick. Not interpreted here -- a
-	// future preprocessor consumes these from the token stream.
+	// identifier). Text excludes the backtick. Not interpreted here -- the
+	// preprocessor consumes these from the token stream.
 	KindDirective
 
 	// Line continuation: '\' immediately followed by '\n', used inside a
@@ -90,38 +90,40 @@ const (
 	KindDollar // $ (standalone, e.g. queue[$] -- see $identifier -> KindSystemIdent)
 
 	// Punctuation/operators, 2 characters.
-	KindEq          // ==
-	KindNe          // !=
-	KindLe          // <=
-	KindGe          // >=
-	KindAndAnd      // &&
-	KindOrOr        // ||
-	KindStarStar    // **
-	KindShl         // <<
-	KindShr         // >>
-	KindInc         // ++
-	KindDec         // --
-	KindAddAssign   // +=
-	KindSubAssign   // -=
-	KindMulAssign   // *=
-	KindQuoAssign   // /=
-	KindRemAssign   // %=
-	KindAndAssign   // &=
-	KindOrAssign    // |=
-	KindXorAssign   // ^=
-	KindColonColon  // ::
-	KindHashHash    // ##
-	KindTickLBrace  // '{
-	KindDotStar     // .*
-	KindArrow       // ->
-	KindPlusColon   // +:
-	KindMinusColon  // -:
-	KindColonAssign // := (dist weight)
-	KindColonSlash  // :/ (dist weight)
-	KindNand        // ~&
-	KindNor         // ~|
-	KindXnor        // ~^
-	KindXnorAlt     // ^~
+	KindEq               // ==
+	KindNe               // !=
+	KindLe               // <=
+	KindGe               // >=
+	KindAndAnd           // &&
+	KindOrOr             // ||
+	KindStarStar         // **
+	KindShl              // <<
+	KindShr              // >>
+	KindInc              // ++
+	KindDec              // --
+	KindAddAssign        // +=
+	KindSubAssign        // -=
+	KindMulAssign        // *=
+	KindQuoAssign        // /=
+	KindRemAssign        // %=
+	KindAndAssign        // &=
+	KindOrAssign         // |=
+	KindXorAssign        // ^=
+	KindColonColon       // ::
+	KindHashHash         // ##
+	KindTickLBrace       // '{
+	KindDotStar          // .*
+	KindArrow            // ->
+	KindPlusColon        // +:
+	KindPlusSlashMinus   // +/-
+	KindPlusPercentMinus // +%-
+	KindMinusColon       // -:
+	KindColonAssign      // := (dist weight)
+	KindColonSlash       // :/ (dist weight)
+	KindNand             // ~&
+	KindNor              // ~|
+	KindXnor             // ~^
+	KindXnorAlt          // ^~
 
 	// Punctuation/operators, 3 characters.
 	KindCaseEq          // ===
@@ -139,6 +141,16 @@ const (
 	// Punctuation/operators, 4 characters.
 	KindAShlAssign // <<<=
 	KindAShrAssign // >>>=
+
+	// Appended after the length groups above rather than inserted into
+	// the 3-character group, so no existing Kind value shifts.
+	KindEquiv // <-> (logical equivalence, LRM 11.4.7)
+
+	// Macro escaped quote: a backtick, a backslash, a backtick and a double
+	// quote. Inside a stringized macro argument it stands for a literal
+	// backslash-quote pair in the string (LRM 22.5.1). Meaningless outside a
+	// `define body, like KindPaste.
+	KindMacroEscQuote
 )
 
 var kindNames = map[Kind]string{
@@ -149,7 +161,7 @@ var kindNames = map[Kind]string{
 	KindUnbasedUnsizedLiteral: "UnbasedUnsizedLiteral", KindStringLiteral: "StringLiteral",
 
 	KindDirective: "Directive", KindLineContinuation: "LineContinuation",
-	KindPaste: "``", KindMacroQuote: "`\"",
+	KindPaste: "``", KindMacroQuote: "`\"", KindMacroEscQuote: "`\\`\"",
 	KindAttrOpen: "AttrOpen", KindAttrClose: "AttrClose",
 
 	KindAdd: "+", KindSub: "-", KindMul: "*", KindQuo: "/", KindRem: "%",
@@ -165,7 +177,7 @@ var kindNames = map[Kind]string{
 	KindAddAssign: "+=", KindSubAssign: "-=", KindMulAssign: "*=", KindQuoAssign: "/=", KindRemAssign: "%=",
 	KindAndAssign: "&=", KindOrAssign: "|=", KindXorAssign: "^=",
 	KindColonColon: "::", KindHashHash: "##", KindTickLBrace: "'{", KindDotStar: ".*",
-	KindArrow: "->", KindPlusColon: "+:", KindMinusColon: "-:",
+	KindArrow: "->", KindPlusSlashMinus: "+/-", KindPlusPercentMinus: "+%-", KindPlusColon: "+:", KindMinusColon: "-:",
 	KindColonAssign: ":=", KindColonSlash: ":/",
 	KindNand: "~&", KindNor: "~|", KindXnor: "~^", KindXnorAlt: "^~",
 
@@ -174,6 +186,8 @@ var kindNames = map[Kind]string{
 	KindNonblockTrigger: "->>", KindImplies: "|->", KindImpliesNext: "|=>",
 
 	KindAShlAssign: "<<<=", KindAShrAssign: ">>>=",
+
+	KindEquiv: "<->",
 }
 
 // String returns a human-readable name for k, primarily for debugging and

@@ -1,0 +1,3 @@
+# Tests where svparse2 disagrees with the LRM. path<TAB>verdict<TAB>reason.
+# An entry may only be removed (by a fix with its own tests), never added to
+# make a run pass without a reason that names the gap.

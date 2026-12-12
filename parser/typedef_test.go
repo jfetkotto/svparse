@@ -3,7 +3,7 @@ package parser
 import (
 	"testing"
 
-	"github.com/jfetkotto/svparse/ast"
+	"github.com/jfetkotto/svparse/v2/ast"
 )
 
 func TestTypedefPlainAlias(t *testing.T) {
@@ -161,7 +161,7 @@ func TestTypedefEnumWithBaseTypeAndValues(t *testing.T) {
 	if len(e.Members) != 3 {
 		t.Fatalf("expected 3 members, got %+v", e.Members)
 	}
-	if e.Members[1].Name != "BUSY" || len(e.Members[1].Value) != 1 || e.Members[1].Value[0].Text != "1" {
+	if e.Members[1].Name != "BUSY" || src(e.Members[1].ValueExpr) != "1" {
 		t.Fatalf("unexpected BUSY member: %+v", e.Members[1])
 	}
 }
@@ -169,13 +169,13 @@ func TestTypedefEnumWithBaseTypeAndValues(t *testing.T) {
 func TestTypedefEnumMemberWithoutValue(t *testing.T) {
 	body := moduleBody(t, "typedef enum { A, B = 5, C } e_t;")
 	e := body[0].(*ast.Typedef).Underlying.(*ast.Enum)
-	if len(e.Members[0].Value) != 0 {
+	if e.Members[0].ValueExpr != nil {
 		t.Fatalf("expected A to have no explicit value, got %+v", e.Members[0])
 	}
-	if len(e.Members[1].Value) != 1 || e.Members[1].Value[0].Text != "5" {
+	if src(e.Members[1].ValueExpr) != "5" {
 		t.Fatalf("unexpected B: %+v", e.Members[1])
 	}
-	if len(e.Members[2].Value) != 0 {
+	if e.Members[2].ValueExpr != nil {
 		t.Fatalf("expected C to have no explicit value, got %+v", e.Members[2])
 	}
 }

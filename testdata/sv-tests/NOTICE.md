@@ -5,21 +5,36 @@ The `.sv` files under this directory are copied, unmodified, from
 (ISC license), a test suite designed to check tool compliance with the
 SystemVerilog standard.
 
-- **Source commit:** `682f19035fc21c85b653661d8e1a6e4fe1acbf08` (2026-07-25)
+- **Source commit:** `d8906a62b81b514f6c005242fe7d889e4d5ed9bc` (2026-12-05)
 - **License:** ISC (see below) - each vendored file also carries its own
   copyright/license header, unmodified, satisfying the notice-preservation
   requirement per file.
-- **Selection:** every single-file test under `tests/chapter-{5,6,7,8,13,22,23,24,25,26}/`
-  in the source repo (lexical conventions, data types, aggregate types,
-  classes, tasks/functions, compiler directives, modules, programs,
-  interfaces, packages) - the chapters relevant to svparse's declaration-grade
-  scope. Chapters covering procedural statements, expressions, assertions,
-  randomization, and system tasks/functions (9-12, 14-16, 18, 20-21), and the
-  large multi-file `uvm`/`testbenches` directories, were deliberately not
-  vendored - out of scope for a single-file, declaration-grade parser. This
-  is a one-time snapshot, not fetched at build/test time.
+- **Selection:** three tiers, all from the source commit.
+  - *Declaration-grade core* (388 files): every single-file test under
+    `tests/chapter-{5,6,7,8,13,22,23,24,25,26}/` (lexical conventions, data
+    types, aggregate types, classes, tasks/functions, compiler directives,
+    modules, programs, interfaces, packages). `parser/corpus_test.go` checks
+    these against `testdata/sv-tests-baseline.txt` by exact error count.
+  - *Full-front-end set*: every test under `tests/chapter-{9,10,11,12,14,15,16,18,20,21}/`
+    (procedural code, operators and expressions, assertions, randomization,
+    system tasks and functions) and `tests/generic/`, vendored as the
+    conformance target of the full front end. The source commit has no other
+    chapter directories.
+    These are exercised by the conformance harness, not by the count baseline.
+  - *Generated* (554 files, under `generated/`): the output, unmodified, of
+    upstream's `generators/template_generator` run over
+    `conf/generators/templates/*.json` at the source commit (keywords,
+    operators, nets, encapsulation, ...). Upstream generates these at build
+    time rather than committing them; the generated files carry no header of
+    their own and are covered by the ISC licence below. The `uvm_classes_*`
+    outputs are left out, since they need the UVM library. Also exercised by
+    the conformance harness.
 
-This directory is used by `svparse/parser`'s corpus tests
+  The multi-file `uvm`/`testbenches` directories and the top-level
+  `sanity.sv` are not vendored. This is a one-time snapshot, not fetched at
+  build/test time.
+
+The core tier is used by `svparse/parser`'s corpus tests
 (`corpus_test.go`) to validate the parser against real, spec-representative
 SystemVerilog, as a complement to its existing fuzz testing.
 

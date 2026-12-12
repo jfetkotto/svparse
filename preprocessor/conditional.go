@@ -1,7 +1,5 @@
 package preprocessor
 
-import "github.com/jfetkotto/svparse/token"
-
 // condFrame tracks one open “ `ifdef “/“ `ifndef “ chain: parentActive
 // records whether the enclosing scope was already active when this frame
 // opened (so a nested conditional correctly stays inactive throughout if
@@ -13,6 +11,7 @@ import "github.com/jfetkotto/svparse/token"
 type condFrame struct {
 	parentActive   bool
 	anyBranchTaken bool
+	sawElse        bool // a "`else" has come: nothing may follow it but "`endif"
 	active         bool
 
 	// Where the chain opened, so an unterminated one can be reported
@@ -35,9 +34,9 @@ func (p *preprocessor) active() bool {
 }
 
 func (p *preprocessor) handleIfdef(directiveTok Token, src *tokenSource, negate bool) {
-	nameTok, ok := p.next(src)
-	if !ok || nameTok.Kind != token.KindIdent {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`ifdef/`ifndef not followed by a macro name")
+	defined, ok := p.condition(src, false)
+	if !ok {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`ifdef/`ifndef not followed by a macro name or a condition")
 		// Still push a frame -- an `endif later in the file must balance
 		// against SOMETHING, even for malformed input.
 		p.cond = append(p.cond, condFrame{
@@ -47,7 +46,6 @@ func (p *preprocessor) handleIfdef(directiveTok Token, src *tokenSource, negate 
 		return
 	}
 
-	_, defined := p.macros[nameTok.Text]
 	if negate {
 		defined = !defined
 	}
@@ -80,9 +78,12 @@ func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 		return
 	}
 	top := &p.cond[len(p.cond)-1]
-	nameTok, ok := p.next(src)
-	if !ok || nameTok.Kind != token.KindIdent {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif not followed by a macro name")
+	if top.sawElse {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif after `else (LRM 22.6)")
+	}
+	defined, ok := p.condition(src, top.anyBranchTaken)
+	if !ok {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif not followed by a macro name or a condition")
 		// A malformed `elsif's condition is treated as false (not taken),
 		// same as a well-formed one naming an undefined macro -- it must
 		// NOT leave the frame's active/anyBranchTaken untouched, or the
@@ -98,7 +99,6 @@ func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 		top.active = false
 		return
 	}
-	_, defined := p.macros[nameTok.Text]
 	top.active = top.parentActive && defined
 	if defined {
 		top.anyBranchTaken = true
@@ -111,6 +111,10 @@ func (p *preprocessor) handleElse(directiveTok Token) {
 		return
 	}
 	top := &p.cond[len(p.cond)-1]
+	if top.sawElse {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`else after `else (LRM 22.6)")
+	}
+	top.sawElse = true
 	if top.anyBranchTaken {
 		top.active = false
 		return
