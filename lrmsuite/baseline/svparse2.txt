@@ -137,16 +137,6 @@ tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	accepted, but illegal: 2
 tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	accepted, but illegal: 27.4-genvar-used-outside-loop.sv
 tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	accepted, but illegal: 27.5-case-generate-two-defaults.sv
 tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
-tests/ch28/28.3-and-with-three-delays-bad.sv	false-accept	accepted, but illegal: An and gate takes at most two delays (rise and fall), as it cannot go to
-tests/ch28/28.3-buf-single-terminal.sv	false-accept	accepted, but illegal: 28.3-buf-single-terminal.sv
-tests/ch28/28.3-cmos-two-terminals.sv	false-accept	accepted, but illegal: 28.3-cmos-two-terminals.sv
-tests/ch28/28.3-gate-instance-name-duplicate.sv	false-accept	accepted, but illegal: 28.3-gate-instance-name-duplicate.sv
-tests/ch28/28.3-gate-strength-both-zero.sv	false-accept	accepted, but illegal: 28.3-gate-strength-both-zero.sv
-tests/ch28/28.3-gate-strength-highz.sv	false-accept	accepted, but illegal: 28.3-gate-strength-highz.sv
-tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	false-accept	accepted, but illegal: pullup takes a strength1 only.
-tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	false-accept	accepted, but illegal: 28.3-gate-terminal-width-mismatch-in-array.sv
-tests/ch28/28.3-pullup-with-input.sv	false-accept	accepted, but illegal: 28.3-pullup-with-input.sv
-tests/ch28/28.3-tran-three-terminals.sv	false-accept	accepted, but illegal: 28.3-tran-three-terminals.sv
 tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	accepted, but illegal: 29.3-udp-conflicting-rows.sv
 tests/ch29/29.3-udp-output-first.sv	false-accept	accepted, but illegal: 29.3-udp-output-first.sv
 tests/ch29/29.3-udp-table-row-too-short.sv	false-accept	accepted, but illegal: 29.3-udp-table-row-too-short.sv

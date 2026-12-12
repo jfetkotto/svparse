@@ -52,6 +52,7 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 }
 
 type nameChecker struct {
+	gateNames map[*Scope]map[string]bool
 	aggMember map[*ast.Variable]bool // members of a struct or union, which may be rand
 	m         *Model
 	set       diag.Set
@@ -627,6 +628,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		return nil
 	case *ast.GateInstantiation:
+		w.c.gateRules(w.scope, n)
 		for i := range n.Instances {
 			for _, t := range n.Instances[i].Terminals {
 				w.c.note(w.scope, t)
