@@ -59,7 +59,7 @@ func (c *nameChecker) specifyRules(s *Scope, n *ast.Specify) {
 			continue
 		}
 		if p.IfNone && p.Edge != "" {
-			add(p.Pos(), "ifnone applies to a simple path, not an edge-sensitive one (LRM 30.4.5)")
+			add(p.Pos(), "ifnone applies to a simple path, not an edge-sensitive one (LRM 30.4.4.4)")
 		}
 		for _, in := range p.Inputs {
 			if pt := portOf(in); pt != nil && pt.Direction != "" && pt.Direction != ast.DirInput && pt.Direction != ast.DirInout {
@@ -75,7 +75,7 @@ func (c *nameChecker) specifyRules(s *Scope, n *ast.Specify) {
 			wi, oki := c.terminalWidth(s, p.Inputs[0])
 			wo, oko := c.terminalWidth(s, p.Outputs[0])
 			if oki && oko && wi != wo {
-				add(p.Pos(), "a parallel path joins terminals of one width, not "+itoaWidth(wi)+" and "+itoaWidth(wo)+" (LRM 30.4.2)")
+				add(p.Pos(), "a parallel path joins terminals of one width, not "+itoaWidth(wi)+" and "+itoaWidth(wo)+" (LRM 30.4.5)")
 			}
 		}
 		for _, dl := range p.Delays {

@@ -72,7 +72,7 @@ func (c *checker) continuousIndexRule(s *Scope, lhs ast.Expr) {
 }
 
 // aliasRules checks "alias a = b = c;": at least two nets, each a net, of the
-// same width and not the same one twice (LRM 10.12).
+// same width and not the same one twice (LRM 10.11).
 func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 	if c.suppress > 0 || s == nil {
 		return
@@ -81,7 +81,7 @@ func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: at, Message: msg})
 	}
 	if len(n.Nets) < 2 {
-		add(n.Pos(), "an alias names at least two nets (LRM 10.12)")
+		add(n.Pos(), "an alias names at least two nets (LRM 10.11)")
 	}
 	seen := map[*Symbol]bool{}
 	width := -1
@@ -97,18 +97,18 @@ func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 		}
 		if sym.Kind != SymNet && !(sym.Kind == SymPort && sym.Decl != nil) {
 			if sym.Kind == SymVariable {
-				add(e.Pos(), "alias takes nets, but "+id.Name+" is a variable (LRM 10.12)")
+				add(e.Pos(), "alias takes nets, but "+id.Name+" is a variable (LRM 10.11)")
 			}
 			continue
 		}
 		if seen[sym] {
-			add(e.Pos(), id.Name+" is aliased with itself (LRM 10.12)")
+			add(e.Pos(), id.Name+" is aliased with itself (LRM 10.11)")
 		}
 		seen[sym] = true
 		if t, ds := c.m.TypeOf(sym); t != nil && len(ds) == 0 {
 			if w, ok := Bits(t); ok {
 				if width >= 0 && w != width {
-					add(e.Pos(), "the nets of an alias have the same width (LRM 10.12)")
+					add(e.Pos(), "the nets of an alias have the same width (LRM 10.11)")
 				}
 				width = w
 			}

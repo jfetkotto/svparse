@@ -54,13 +54,13 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 				switch n := n.(type) {
 				case *ast.ConstraintDisableSoft:
 					if v, bad := notRand(n.X); bad {
-						c.errorf(diag.CodeClassRule, n.Pos(), "%q is not a random variable (LRM 18.5.14.2)", v)
+						c.errorf(diag.CodeClassRule, n.Pos(), "%q is not a random variable (LRM 18.5.13.2)", v)
 					}
 				case *ast.ConstraintSolve:
 					for _, list := range [][]ast.Expr{n.Solve, n.Before} {
 						for _, e := range list {
 							if v, bad := notRand(e); bad {
-								c.errorf(diag.CodeClassRule, e.Pos(), "%q is not a random variable, so it cannot be ordered (LRM 18.5.10)", v)
+								c.errorf(diag.CodeClassRule, e.Pos(), "%q is not a random variable, so it cannot be ordered (LRM 18.5.9)", v)
 							}
 						}
 					}
@@ -103,7 +103,7 @@ func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
 		}
 	}
 	if reals > 0 && others > 0 {
-		c.errorf(diag.CodeClassRule, n.Pos(), "the members of a unique list have equivalent types (LRM 18.5.5)")
+		c.errorf(diag.CodeClassRule, n.Pos(), "the members of a unique list have equivalent types (LRM 18.5.4)")
 	}
 }
 
@@ -163,7 +163,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 				continue
 			}
 			if len(n.Vars) > dims {
-				c.errorf(diag.CodeClassRule, pos, "foreach names %d index variables, but the array has %d dimensions (LRM 18.5.8)", len(n.Vars), dims)
+				c.errorf(diag.CodeClassRule, pos, "foreach names %d index variables, but the array has %d dimensions (LRM 18.5.7.1)", len(n.Vars), dims)
 			}
 			return
 		}

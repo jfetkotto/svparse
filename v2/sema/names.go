@@ -985,7 +985,7 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 				Message: "production " + it.Name + " is not declared in this randsequence (LRM 18.17)"})
 		} else if ok && len(it.Args) > arity[it.Name] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: it.Pos(),
-				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[it.Name]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + " (LRM 18.17.1)"})
+				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[it.Name]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + " (LRM 18.17.7)"})
 		}
 		return true
 	})

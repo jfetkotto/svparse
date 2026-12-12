@@ -31,7 +31,7 @@ func (c *nameChecker) coverageRules(s *Scope, n *ast.Covergroup) {
 	if n.Extends != "" {
 		if cs := enclosingClass(s); cs != nil {
 			if _, found := c.m.inheritedMember(cs, n.Name, 0); !found {
-				add(n.Pos(), "covergroup extends "+n.Name+", but no base class has one (LRM 19.5.1)")
+				add(n.Pos(), "covergroup extends "+n.Name+", but no base class has one (LRM 19.4.1)")
 			}
 		}
 	}
@@ -95,7 +95,7 @@ func (c *nameChecker) covergroupNew(s *Scope, v *ast.Variable) {
 	}
 	if len(n.Args) > len(cg.Ports) || len(n.Args) < required {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: n.Pos(),
-			Message: "covergroup " + cg.Name + " takes " + strconv.Itoa(len(cg.Ports)) + " argument(s), not " + strconv.Itoa(len(n.Args)) + " (LRM 19.4)"})
+			Message: "covergroup " + cg.Name + " takes " + strconv.Itoa(len(cg.Ports)) + " argument(s), not " + strconv.Itoa(len(n.Args)) + " (LRM 19.3)"})
 	}
 }
 

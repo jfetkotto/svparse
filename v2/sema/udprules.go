@@ -50,11 +50,11 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 	for _, d := range n.Body {
 		if in, ok := d.(*ast.Initial); ok {
 			if !seqOutput && !n.Sequential {
-				add(in.Pos(), "only a sequential primitive has an initial value (LRM 29.5)")
+				add(in.Pos(), "only a sequential primitive has an initial value (LRM 29.3.3)")
 			}
 			if a, ok := in.Body.(*ast.Assign); ok {
 				if lit, ok := a.RHS.(*ast.Literal); ok && !validUDPInitial(lit.Text) {
-					add(lit.Pos(), "the initial value of a primitive is 0, 1 or x (LRM 29.5)")
+					add(lit.Pos(), "the initial value of a primitive is 0, 1 or x (LRM 29.3.3)")
 				}
 			}
 		}
@@ -64,11 +64,11 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 	for i := range n.Rows {
 		r := &n.Rows[i]
 		if len(r.Inputs) != inputs {
-			add(r.Pos(), "a table row has "+strconv.Itoa(inputs)+" input field(s), not "+strconv.Itoa(len(r.Inputs))+" (LRM 29.3)")
+			add(r.Pos(), "a table row has "+strconv.Itoa(inputs)+" input field(s), not "+strconv.Itoa(len(r.Inputs))+" (LRM 29.3.4)")
 			continue
 		}
 		if seqOutput && r.Current == "" {
-			add(r.Pos(), "a sequential primitive row has a current state field (LRM 29.5)")
+			add(r.Pos(), "a sequential primitive row has a current state field (LRM 29.3.4)")
 		}
 		if !seqOutput && r.Current != "" {
 			add(r.Pos(), "a combinational primitive row has no current state field (LRM 29.3)")

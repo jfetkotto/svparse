@@ -64,7 +64,7 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 			}
 			for _, x := range st {
 				if !want(x) {
-					add(n.Pos(), "a "+n.Gate+" takes one strength for "+map[bool]string{true: "1", false: "0"}[n.Gate == "pullup"]+" (LRM 28.8)")
+					add(n.Pos(), "a "+n.Gate+" takes one strength for "+map[bool]string{true: "1", false: "0"}[n.Gate == "pullup"]+" (LRM 28.10)")
 				}
 			}
 		case len(st) == 2 && n.Gate != "pullup" && n.Gate != "pulldown":
@@ -80,7 +80,7 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 	for i := range n.Instances {
 		in := &n.Instances[i]
 		if len(in.Terminals) < shape.minTerms || len(in.Terminals) > shape.maxTerms {
-			add(in.Pos(), "a "+n.Gate+" has "+terminalRange(shape)+" terminal(s), not "+strconv.Itoa(len(in.Terminals))+" (LRM 28.4)")
+			add(in.Pos(), "a "+n.Gate+" has "+terminalRange(shape)+" terminal(s), not "+strconv.Itoa(len(in.Terminals))+" (LRM "+gateClause(n.Gate)+")")
 		}
 		if in.Name != "" {
 			if names == nil {
@@ -91,7 +91,7 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 				c.gateNames[s] = names
 			}
 			if names[in.Name] {
-				add(in.Pos(), "instance name "+in.Name+" is already used (LRM 28.3.2)")
+				add(in.Pos(), "instance name "+in.Name+" is already used (LRM 28.3.4)")
 			}
 			names[in.Name] = true
 		}
@@ -139,4 +139,23 @@ func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance, add func(a
 			add(t.Pos(), "a terminal of an array of "+strconv.Itoa(count)+" gates is 1 or "+strconv.Itoa(count)+" bits, not "+strconv.Itoa(w)+" (LRM 28.3.5)")
 		}
 	}
+}
+
+// gateClause is the clause that describes the terminals of a gate kind.
+func gateClause(gate string) string {
+	switch gate {
+	case "buf", "not":
+		return "28.5"
+	case "bufif0", "bufif1", "notif0", "notif1":
+		return "28.6"
+	case "nmos", "pmos", "rnmos", "rpmos":
+		return "28.7"
+	case "tran", "rtran", "tranif0", "tranif1", "rtranif0", "rtranif1":
+		return "28.8"
+	case "cmos", "rcmos":
+		return "28.9"
+	case "pullup", "pulldown":
+		return "28.10"
+	}
+	return "28.4"
 }
