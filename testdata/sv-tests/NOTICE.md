@@ -18,8 +18,8 @@ SystemVerilog standard.
   - *Full-front-end set*: every test under `tests/chapter-{9,10,11,12,14,15,16,18,20,21}/`
     (procedural code, operators and expressions, assertions, randomization,
     system tasks and functions) and `tests/generic/`, vendored as the
-    conformance target for growing svparse into a full front end (see
-    `docs/roadmap.md`). The source commit has no other chapter directories.
+    conformance target of the full front end. The source commit has no other
+    chapter directories.
     These are exercised by the conformance harness, not by the count baseline.
   - *Generated* (554 files, under `generated/`): the output, unmodified, of
     upstream's `generators/template_generator` run over

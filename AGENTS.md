@@ -1,10 +1,9 @@
 # Agent instructions
 
 These rules apply to every coding agent and contributor working in this
-repository. The long-term direction (full grammar, semantic model,
-elaboration, lint) is tracked in [docs/roadmap.md](docs/roadmap.md): read it
-at the start of every session, take the next unchecked item, and tick it off
-(with the conformance count) when it merges.
+repository. What is left to do is tracked in
+[docs/roadmap.md](docs/roadmap.md): read it at the start of every session, take
+the next unchecked item, and tick it off when it merges.
 
 ## Git commits
 
