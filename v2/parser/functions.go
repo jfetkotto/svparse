@@ -199,9 +199,12 @@ func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.
 // The property is consumed and not kept.
 func (p *parser) parseDPIImport() (ast.Decl, bool) {
 	p.advance() // "import"
-	p.advance() // the DPI spec string literal, e.g. "DPI-C"
+	if spec := p.advance(); spec.Text != `"DPI-C"` && spec.Text != `"DPI"` {
+		p.errorf(spec, "a DPI import names the language \"DPI-C\", not %s (LRM 35.5)", spec.Text)
+	}
+	property := ""
 	if p.peek().Text == "context" || p.peek().Text == "pure" {
-		p.advance()
+		property = p.advance().Text
 	}
 	cname := ""
 	if p.peekAt(1).Kind == token.KindAssign {
@@ -213,9 +216,24 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		d, ok := p.parseFunction(true)
 		if f, isFunc := d.(*ast.Function); isFunc {
 			f.CName = cname
+			if property == "pure" {
+				// A pure function's result depends on its inputs alone (LRM 35.5.2).
+				if void := f.ReturnType.Name == "void"; void {
+					p.errorf(p.peek(), "a pure DPI function returns a value (LRM 35.5.2)")
+				}
+				for i := range f.Args {
+					if d := f.Args[i].Direction; d == ast.DirOutput || d == ast.DirInout {
+						p.errorf(p.peek(), "a pure DPI function has input arguments only (LRM 35.5.2)")
+						break
+					}
+				}
+			}
 		}
 		return d, ok
 	case "task":
+		if property == "pure" {
+			p.errorf(p.peek(), "a DPI task cannot be pure (LRM 35.5.2)")
+		}
 		d, ok := p.parseTask(true)
 		if t, isTask := d.(*ast.Task); isTask {
 			t.CName = cname

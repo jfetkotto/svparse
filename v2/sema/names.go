@@ -54,6 +54,7 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 type nameChecker struct {
 	gateNames map[*Scope]map[string]bool
 	imports   map[*Scope]map[string]string // explicit imports seen, name to package
+	exported  map[*Scope]map[string]bool   // DPI exports seen
 	aggMember map[*ast.Variable]bool       // members of a struct or union, which may be rand
 	m         *Model
 	set       diag.Set
@@ -646,6 +647,17 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.DPIExport:
 		if w.scope != nil && w.c.suppress == 0 {
+			if w.c.exported == nil {
+				w.c.exported = map[*Scope]map[string]bool{}
+			}
+			if w.c.exported[w.scope] == nil {
+				w.c.exported[w.scope] = map[string]bool{}
+			}
+			if w.c.exported[w.scope][n.Name] {
+				w.c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Severity: diag.Error, Range: n.Pos(),
+					Message: n.Name + " is exported twice (LRM 35.7)"})
+			}
+			w.c.exported[w.scope][n.Name] = true
 			if sym := w.scope.Lookup(n.Name).Symbol; sym == nil || sym.Kind != SymFunction && sym.Kind != SymTask {
 				w.c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: n.Pos(),
 					Message: "export names " + n.Name + ", which is not a " + n.Kind + " in this scope (LRM 35.7)"})
@@ -664,6 +676,12 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Specify:
 		w.c.specifyRules(w.scope, n)
 		return w
+	case *ast.TimingCheck:
+		w.c.timingCheckRules(w.scope, n)
+		return nil
+	case *ast.Config:
+		w.c.configRules(n)
+		return nil
 	case *ast.Export:
 		w.c.exportRules(w.scope, n)
 		return nil
@@ -700,9 +718,6 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.Instantiation:
 		w.c.checkerInstance(n)
-	case *ast.TimingCheck:
-		// Its delayed signals are implicit nets (LRM 31.9).
-		return nil
 	case *ast.ExternContainer:
 		// Its names are resolved where the module that takes them is.
 		return nil
@@ -768,6 +783,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Container:
 		w.c.headerPorts(w.scope, n)
+		w.c.programRules(n)
 		w.c.clockingRules(n)
 		w.c.timeRules(n.Body)
 	case *ast.Port:

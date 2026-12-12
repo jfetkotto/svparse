@@ -237,6 +237,9 @@ func (p *parser) parseSimpleStatement(start int) ast.Stmt {
 	if isUnaryOp(tok.Kind) || tok.Kind == token.KindIntLiteral || tok.Kind == token.KindStringLiteral {
 		p.errorf(tok, "expected a statement, found %s", describeTok(tok))
 	}
+	if lit, ok := lhs.(*ast.Literal); ok && lit.Kind == ast.LitUnbounded {
+		p.errorf(tok, "a system task name follows the $ (LRM 20.1)")
+	}
 	p.expectSemi()
 	return finishStmt(p, start, &ast.ExprStmt{X: lhs})
 }

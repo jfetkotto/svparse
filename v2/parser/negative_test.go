@@ -447,3 +447,14 @@ func TestCovergroupEndLabel(t *testing.T) {
 	mustReport(t, "module m; covergroup cg; endgroup : other endmodule")
 	mustAccept(t, "module m; covergroup cg; endgroup : cg endmodule")
 }
+
+// DPI imports and the lone dollar of LRM 35.5 and 20.1.
+func TestDPIImportAndSystemNameRules(t *testing.T) {
+	mustReport(t, `module m; import "DPI-X" function void f(); endmodule`)
+	mustReport(t, `module m; import "DPI-C" pure task t(); endmodule`)
+	mustReport(t, `module m; import "DPI-C" pure function void f(); endmodule`)
+	mustReport(t, `module m; import "DPI-C" pure function int f(output int a); endmodule`)
+	mustReport(t, "module m; initial $; endmodule")
+	mustAccept(t, `module m; import "DPI-C" pure function int f(input int a); endmodule`)
+	mustAccept(t, `module m; import "DPI-C" context task t(); endmodule`)
+}
