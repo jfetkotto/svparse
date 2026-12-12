@@ -737,9 +737,12 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			w.c.noHierarchy(w.scope, n.DefaultExpr)
 		}
 		return w
+	case *ast.Container:
+		w.c.headerPorts(w.scope, n)
 	case *ast.Port:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.portType(w.scope, n)
+		w.c.portRules(w.scope, n)
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)

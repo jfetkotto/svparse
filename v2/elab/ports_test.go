@@ -134,7 +134,8 @@ func TestPortConnectionErrors(t *testing.T) {
 		{"unsized fill literal", "leaf u(.d('0), .q(a));", ""},
 		{"parenthesised fill literal", "leaf u(.d(('1)), .q(a));", ""},
 		{"sized zero is still checked", "leaf u(.d(1'b0), .q(a));", diag.CodePortWidthMismatch},
-		{"inout to a net", "wide u(.p(w16));", ""},
+		{"inout to a net", "wire [15:0] n16; wide u(.p(n16));", ""},
+		{"inout to a variable", "wide u(.p(w16));", diag.CodeInvalidInoutConnection},
 	}
 	for _, c := range cases {
 		src := `module top; logic [7:0] a; logic [15:0] w16;` + c.body + `
@@ -336,7 +337,7 @@ func TestInstanceArrayPortsTakeSlices(t *testing.T) {
 endmodule
 module bit1(input d, output q); endmodule`
 	_, ds := elaborate(t, src, Options{})
-	if len(ds) != 1 || ds[0].Code != diag.CodePortWidthMismatch || !strings.Contains(ds[0].Message, `connected to 4 bits`) {
+	if len(ds) != 1 || ds[0].Code != diag.CodePortWidthMismatch || !strings.Contains(ds[0].Message, `not 4`) {
 		t.Errorf("only the 4-bit bus on 8 instances is a mismatch: %v", ds)
 	}
 }
@@ -694,5 +695,36 @@ module top; ifc i[2] (); sub u (.p(i)); endmodule`
 	slices.Sort(got)
 	if want := "4:not-constant"; strings.Join(got, " ") != want {
 		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+// Connection rules of LRM 23.3: implicit names, inout and ref kinds, repeated
+// parameter overrides and instance array widths.
+func TestConnectionRulesOfChapter23(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      bool
+	}{
+		{"implicit port without a signal", "module sub (input a); endmodule module top; sub u (.a); endmodule", true},
+		{"implicit port with a signal", "module sub (input a); endmodule module top; logic a; sub u (.a); endmodule", false},
+		{"implicit port of another width", "module sub (input logic [3:0] a); endmodule module top; logic [7:0] a; sub u (.a); endmodule", true},
+		{"repeated override", "module sub #(parameter int P = 1) (); endmodule module top; sub #(.P(1), .P(2)) u (); endmodule", true},
+		{"inout to a variable", "module sub (inout wire c); endmodule module top; logic y; sub u (.c(y)); endmodule", true},
+		{"inout to a net", "module sub (inout wire c); endmodule module top; wire y; sub u (.c(y)); endmodule", false},
+		{"ref to a net", "module sub (ref logic a); endmodule module top; wire w; sub u (.a(w)); endmodule", true},
+		{"instance array width", "module sub (input logic [1:0] a); endmodule module top; logic [4:0] x; sub u [2:0] (.a(x)); endmodule", true},
+		{"instance array slices", "module sub (input logic [1:0] a); endmodule module top; logic [5:0] x; sub u [2:0] (.a(x)); endmodule", false},
+	}
+	for _, c := range cases {
+		_, ds := elaborate(t, c.src, Options{})
+		errs := 0
+		for _, d := range ds {
+			if d.Severity == diag.Error {
+				errs++
+			}
+		}
+		if (errs > 0) != c.want {
+			t.Errorf("%s: %v, want error: %v", c.name, ds, c.want)
+		}
 	}
 }

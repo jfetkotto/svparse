@@ -244,6 +244,11 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		return
 	}
 
+	// "sub u (.a)" connects the signal a, which must exist (LRM 23.3.2.3).
+	if id, ok := b.Expr.(*ast.Ident); ok && b.Kind == ConnImplicit && sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
+		e.errorf(diag.CodeUndeclared, id.Pos(), "the implicit connection .%s has no signal %q in scope (LRM 23.3.2.3)", id.Name, id.Name)
+		return
+	}
 	// A bare name that is declared nowhere is an implicit net (LRM 6.10).
 	if id, ok := b.Expr.(*ast.Ident); ok && sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
 		if e.noImplicitNets(parent) {
@@ -302,6 +307,19 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 			e.errorf(diag.CodeInvalidInoutConnection, b.Expr.Pos(), "%s port %q of %q needs a net or variable", b.Direction, b.Name, inst.Def.Name)
 			return
 		}
+		if id, ok := unparen(b.Expr).(*ast.Ident); ok {
+			if v, ok := declOf(sc.Lookup(id.Name).Symbol).(*ast.Variable); ok {
+				isNet := v.NetType != "" || netKeywords[v.Type.Name]
+				if b.Direction == ast.DirInout && !isNet && v.Type.Name != "" {
+					e.errorf(diag.CodeInvalidInoutConnection, b.Expr.Pos(), "inout port %q of %q connects to a net, but %q is a variable (LRM 23.3.3)", b.Name, inst.Def.Name, id.Name)
+					return
+				}
+				if b.Direction == ast.DirRef && isNet {
+					e.errorf(diag.CodeInvalidInoutConnection, b.Expr.Pos(), "ref port %q of %q connects to a variable, but %q is a net (LRM 23.3.3.3)", b.Name, inst.Def.Name, id.Name)
+					return
+				}
+			}
+		}
 	default:
 		if sema.Assignment(pt, b.ExprType) == sema.Incompatible {
 			e.errorf(diag.CodeIncompatibleTypes, b.Expr.Pos(), "%s cannot be connected to input port %q (%s)", b.ExprType, b.Name, pt)
@@ -315,9 +333,17 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	if copies > 1 && ew == pw*copies && !sliced {
 		return
 	}
+	if copies > 1 && !sliced && ok1 && ok2 && ew != pw && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) {
+		e.errorf(diag.CodePortWidthMismatch, b.Expr.Pos(), "port %q is %d bits, so %d instances take %d bits or one connection of %d bits, not %d (LRM 23.3.3.5)", b.Name, pw, copies, pw*copies, pw, ew)
+		return
+	}
 	// '0, '1, 'x and 'z fill whatever they are connected to (LRM 5.7.1), so
 	// they have no width of their own to disagree with the port's.
 	if lit, ok := unparen(b.Expr).(*ast.Literal); ok && lit.Kind == ast.LitUnbasedUnsized {
+		return
+	}
+	if ok1 && ok2 && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) && pw != ew && (b.Kind == ConnImplicit || b.Kind == ConnWildcard) {
+		e.errorf(diag.CodeIncompatibleTypes, b.Expr.Pos(), "port %q is %d bits, but the implicitly connected signal is %d bits (LRM 23.3.2.3)", b.Name, pw, ew)
 		return
 	}
 	if ok1 && ok2 && sema.IsIntegral(pt) && sema.IsIntegral(b.ExprType) && pw != ew {
@@ -438,4 +464,18 @@ func unparen(e ast.Expr) ast.Expr {
 		}
 		e = p.X
 	}
+}
+
+// declOf is the declaration of a symbol, or nil for none.
+func declOf(s *sema.Symbol) ast.Node {
+	if s == nil {
+		return nil
+	}
+	return s.Decl
+}
+
+// netKeywords are the built-in net types (LRM 6.6).
+var netKeywords = map[string]bool{
+	"wire": true, "tri": true, "wand": true, "wor": true, "triand": true, "trior": true,
+	"tri0": true, "tri1": true, "supply0": true, "supply1": true, "uwire": true, "trireg": true,
 }

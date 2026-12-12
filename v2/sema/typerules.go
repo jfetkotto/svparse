@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"strconv"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -233,4 +235,57 @@ func (c *nameChecker) letRules(w *nameWalker, n *ast.Let) {
 	}
 	ast.Walk(w, n.Body)
 	c.ignore = saved
+}
+
+// portRules checks a port declaration: an inout port is a net, a default value
+// belongs to an input or a variable output of an ANSI header, and a port named
+// in a non-ANSI header is declared in the body (LRM 23.2.2).
+func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
+	if s == nil || c.suppress > 0 {
+		return
+	}
+	at := p.Pos()
+	add := func(msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	}
+	if p.Direction == ast.DirInout && p.Var {
+		add("an inout port is a net, not a variable (LRM 23.2.2.3)")
+	}
+	if p.DefaultExpr != nil {
+		isNet := p.NetType != "" || p.Type.Name == "wire"
+		switch {
+		case p.Direction == ast.DirInout:
+			add("an inout port cannot have a default value (LRM 23.2.2.4)")
+		case p.Direction == ast.DirOutput && isNet:
+			add("an output net port cannot have a default value (LRM 23.2.2.4)")
+		case p.FromBody:
+			add("a default value is written in an ANSI port declaration, not a non-ANSI one (LRM 23.2.2.4)")
+		}
+	}
+}
+
+// headerPorts checks a container whose header lists only names, which the body
+// must declare (LRM 23.2.2.1). A header with any direction or type is ANSI,
+// where a bare name takes the direction and type before it.
+func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
+	if s == nil || c.suppress > 0 || n.WildcardPorts {
+		return
+	}
+	if ex := c.m.comp.index().externs[n.Name]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
+			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)) + " (LRM 23.5)"})
+	}
+	for i := range n.Ports {
+		p := &n.Ports[i]
+		if !p.FromBody && (p.Direction != "" || p.Type.Name != "" || len(p.Type.PackedDims) > 0 || p.Var || p.NetType != "") {
+			return
+		}
+	}
+	for i := range n.Ports {
+		p := &n.Ports[i]
+		if !p.FromBody && !p.Explicit && !p.Repeated && p.Name != "" {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: p.Pos(),
+				Message: "port " + p.Name + " is listed in the header but declared nowhere (LRM 23.2.2.1)"})
+		}
+	}
 }
