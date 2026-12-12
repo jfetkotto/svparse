@@ -1,38 +1,42 @@
 package lint
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
 	"sort"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/jfetkotto/svparse/v2/diag"
 )
 
-// Config selects and tunes the rules. It is read from JSON:
+// Config selects and tunes the rules. It is read from YAML:
 //
-//	{
-//	  "rules":  {"unused-signal": "off", "implicit-net": "error"},
-//	  "ignore": ["third_party/**", "**/generated/*.sv"]
-//	}
+//	rules:
+//	  unused-signal: off
+//	  implicit-net: error
+//	ignore:
+//	  - third_party/**
+//	  - "**/generated/*.sv"
 //
 // A rule maps to "error", "warning", "info", "hint" (its severity) or "off".
 // A rule not listed keeps its default severity. ignore lists globs of files
 // whose findings are dropped: "*" matches within a path segment, "**" across
-// segments, "?" one character.
+// segments, "?" one character. A glob that starts with "*" has to be quoted, or
+// YAML reads it as an alias.
 type Config struct {
-	Rules  map[string]string `json:"rules"`
-	Ignore []string          `json:"ignore"`
+	Rules  map[string]string `yaml:"rules"`
+	Ignore []string          `yaml:"ignore"`
 }
 
 // LoadConfig reads a Config and checks it: an unknown rule name or level is an
 // error, so a typo does not silently disable nothing.
 func LoadConfig(r io.Reader) (Config, error) {
 	var cfg Config
-	dec := json.NewDecoder(r)
-	dec.DisallowUnknownFields()
+	dec := yaml.NewDecoder(r)
+	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil && err != io.EOF {
 		return Config{}, fmt.Errorf("lint config: %w", err)
 	}

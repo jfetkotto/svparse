@@ -12,7 +12,7 @@
 //	--top name        elaborate this module as a root (repeatable)
 //	-f listfile       read a file list: sources, -f lists, +incdir+, +define+;
 //	                  paths are relative to the list
-//	--config file     lint configuration (default: .svparse.json if present)
+//	--config file     lint configuration (default: .svparse.yaml if present)
 //	--format text|json
 //	--werror          make warnings fail the run
 //	--mfcu            one compilation unit: shared $unit and macros

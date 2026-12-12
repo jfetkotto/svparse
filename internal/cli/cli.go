@@ -38,7 +38,7 @@ flags:
   --top name          elaborate this module as a root (repeatable)
   -f listfile         read a file list: sources, -f lists, +incdir+, +define+;
                       paths are relative to the list
-  --config file       lint configuration (default: .svparse.json if present)
+  --config file       lint configuration (default: .svparse.yaml if present)
   --format text|json  output format (default text)
   --werror            warnings fail the run
   --mfcu              one compilation unit: shared $unit and macros
@@ -363,14 +363,14 @@ func readListInto(path string, out *fileList, active map[string]bool, depth int)
 	return sc.Err()
 }
 
-// loadConfig reads the named lint configuration, or .svparse.json in the
+// loadConfig reads the named lint configuration, or .svparse.yaml in the
 // current directory if none is named and the file exists.
 func loadConfig(path string) (lint.Config, error) {
 	if path == "" {
-		if _, err := os.Stat(".svparse.json"); err != nil {
+		if _, err := os.Stat(".svparse.yaml"); err != nil {
 			return lint.Config{}, nil
 		}
-		path = ".svparse.json"
+		path = ".svparse.yaml"
 	}
 	f, err := os.Open(path)
 	if err != nil {

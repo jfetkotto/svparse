@@ -185,8 +185,8 @@ func TestLintConfigAndRules(t *testing.T) {
 	if _, out, _ := run(t, "check", warn); strings.Contains(out, "implicit-net") {
 		t.Errorf("check ran lint:\n%s", out)
 	}
-	// .svparse.json in the working directory is the default.
-	write(t, dir, ".svparse.json", `{"rules": {"implicit-net": "off"}}`)
+	// .svparse.yaml in the working directory is the default.
+	write(t, dir, ".svparse.yaml", "rules:\n  implicit-net: off\n")
 	old, _ := os.Getwd()
 	defer os.Chdir(old)
 	os.Chdir(dir)
