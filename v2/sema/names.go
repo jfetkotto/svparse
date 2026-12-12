@@ -499,6 +499,11 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if t.PackageQualifier == "" {
 		c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
 	}
+	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: t.Position,
+			Message: fmt.Sprintf("type %q is used before its declaration (LRM 6.18)", t.Name)})
+		return
+	}
 	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
 			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
@@ -542,6 +547,7 @@ func (c *nameChecker) typedef(s *Scope, t *ast.Typedef) {
 	if s == nil {
 		return
 	}
+	c.forwardKind(s, t)
 	switch u := t.Underlying.(type) {
 	case *ast.TypeAlias:
 		c.typeName(s, &u.Type)
@@ -673,6 +679,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Import:
 		w.c.importRules(w.scope, n)
 		return nil
+	case *ast.Bind:
+		w.c.bindRules(n)
+		return nil
 	case *ast.Specify:
 		w.c.specifyRules(w.scope, n)
 		return w
@@ -686,7 +695,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.exportRules(w.scope, n)
 		return nil
 	case *ast.ConstraintBlock,
-		*ast.Defparam, *ast.Bind:
+		*ast.Defparam:
 		return nil
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {
@@ -840,6 +849,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Typedef:
 		w.c.constantDims(w.scope, n.UnpackedDims)
 		w.c.typedef(w.scope, n)
+		if w.c.declared != nil {
+			w.c.declared[n] = true
+		}
 		return w
 	case *ast.ParamOverride:
 		w.c.noHierarchy(w.scope, n.ValueExpr)

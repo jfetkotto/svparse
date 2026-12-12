@@ -86,6 +86,9 @@ func (c *checker) argumentRules(s *Scope, lifetime string, args []ast.Arg, outOf
 		if a.DefaultExpr != nil && a.Type.Name != "" {
 			ft, _ := c.m.ResolveType(s, &a.Type)
 			x, _ := c.m.Query(s, a.DefaultExpr)
+			if lit, isLit := unparen(a.DefaultExpr).(*ast.Literal); isLit && ft == String && (lit.Kind == ast.LitInt || lit.Kind == ast.LitReal) {
+				c.errorf(diag.CodeIncompatibleTypes, a.DefaultExpr.Pos(), "the default of %q is a number, but the argument is a string (LRM 13.5.3)", a.Name)
+			}
 			if ft != nil && x != nil && !IsInvalid(ft) && !IsInvalid(x.Type()) && !unknownType(ft) && !unknownType(x.Type()) && !isTypeParam(Resolve(ft)) && len(a.UnpackedDims) == 0 {
 				if Assignment(ft, x.Type()) == Incompatible {
 					c.errorf(diag.CodeIncompatibleTypes, a.DefaultExpr.Pos(), "the default of %q is %s, which does not convert to %s (LRM 13.5.3)", a.Name, x.Type(), ft)

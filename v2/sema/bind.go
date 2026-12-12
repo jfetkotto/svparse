@@ -587,6 +587,9 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
 			// A hierarchical name through instances and blocks.
 			sym, rest := b.scope.LookupPath(path)
+			if sym != nil && sym.Kind == SymVariable && b.automaticMember(first, sym) {
+				b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is an automatic variable and cannot be named hierarchically (LRM 6.21)", sym.Name)
+			}
 			var reached *Env
 			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
 				if b.hierarchical != nil {
