@@ -178,3 +178,28 @@ endmodule
 		}
 	}
 }
+
+// A modport expression port, ".name(expr)", is reached by its own name
+// through the modport, with the modport's direction (LRM 25.5.4).
+func TestModportExpressionPorts(t *testing.T) {
+	const bus = "interface bus; logic [7:0] data; logic ack; modport low (input .lo(data[3:0]), output .done(ack)); endinterface\n"
+	cases := []struct {
+		name, src, want string
+	}{
+		{"read and write", bus + "module dev (bus.low b); logic x; assign x = b.lo[0]; assign b.done = x; endmodule", ""},
+		{"write an input", bus + "module dev (bus.low b); assign b.lo = 4'd1; endmodule", "assign-to-input"},
+		{"unknown name", bus + "module dev (bus.low b); logic x; assign x = b.nope; endmodule", "undeclared-identifier"},
+	}
+	for _, c := range cases {
+		got := codes(checkSrc(t, c.src))
+		if ds := checkNames(t, c.src); len(ds) > 0 {
+			if got != "" {
+				got += ","
+			}
+			got += codes(ds)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

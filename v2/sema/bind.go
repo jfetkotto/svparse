@@ -805,6 +805,39 @@ func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
 	return t
 }
 
+// modportExpression is the type of the modport expression port name of
+// modport mp in interface scope sc, ".name(expr)" (LRM 25.5.4): the type of
+// expr as the interface sees it, Invalid for ".name()". ok is false when mp
+// has no such port. Problems in expr are reported where the modport is
+// declared, so a sub-binder binds it and its diagnostics are dropped.
+func (b *binder) modportExpression(sc *Scope, mp, name string) (Type, bool) {
+	if mp == "" {
+		return nil, false
+	}
+	msym, ok := sc.Own(mp)
+	if !ok {
+		return nil, false
+	}
+	decl, ok := msym.Decl.(*ast.Modport)
+	if !ok {
+		return nil, false
+	}
+	for _, o := range decl.Others {
+		if o.Kind != "expression" || o.Name != name {
+			continue
+		}
+		if o.Expr == nil {
+			return Invalid, true
+		}
+		sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building}
+		if be := sub.bindSelf(o.Expr); be != nil {
+			return be.Type(), true
+		}
+		return Invalid, true
+	}
+	return nil, false
+}
+
 // inInterface runs f with the values and types of the interface instance
 // behind sym, if the environment knows it.
 func (b *binder) inInterface(sym *Symbol, f func()) {
@@ -863,6 +896,9 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			if sc, ok := b.m.defs[def]; ok {
 				if sym, ok := sc.syms[name]; ok {
 					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
+				}
+				if ty, ok := b.modportExpression(sc, t.Modport, name); ok {
+					return &BMember{exprInfo{ty, e}, x, name, nil}
 				}
 				if sym := sc.Lookup(name).Symbol; sym == nil {
 					b.errorf(diag.CodeUndeclared, e.Pos(), "interface %s has no member %q (LRM 25.3)", t.Interface, name)

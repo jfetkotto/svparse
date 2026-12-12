@@ -24,7 +24,8 @@ import (
 // member names, module parameter defaults kept for the model (one of them
 // circular), struct type overrides, whose fingerprints the structs keep, and
 // an interface port with a generate block, which the lint lanes bind through
-// their forks of the instance's and the interface's environments.
+// their forks of the instance's and the interface's environments, and a
+// modport expression port read through its modport.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -46,7 +47,8 @@ func concurrentSource(n int) string {
   typedef struct packed { logic [nope:0] x; bad_t y; } worse_t;
   typedef enum { E0%[1]d = nothing, E1%[1]d = E0%[1]d } oops_t;
 endpackage
-interface ifc%[1]d #(parameter int IW = 2, parameter type IT = logic) (); typedef logic [IW-1:0] w_t; w_t s; IT t; endinterface
+interface ifc%[1]d #(parameter int IW = 2, parameter type IT = logic) (); typedef logic [IW-1:0] w_t; w_t s; IT t; modport mx (input .lo(s[IW-1:1])); endinterface
+module mx%[1]d (ifc%[1]d.mx port); logic [3:0] y; assign y = port.lo; endmodule
 module mi%[1]d #(parameter int G = 2) (ifc%[1]d port);
   logic [7:0] r;
   for (genvar g = 0; g < G; g++) begin : gen
@@ -74,6 +76,7 @@ endmodule
 	for i := range n {
 		fmt.Fprintf(&b, "  m%d u%d (.a('0), .o());\n", i, i)
 		fmt.Fprintf(&b, "  ifc%d #(.IW(5)) i%d ();\n  mi%d #(.G(3)) ui%d (.port(i%d));\n", i, i, i, i, i)
+		fmt.Fprintf(&b, "  mx%d ux%d (.port(i%d.mx));\n", i, i, i)
 	}
 	// Type overrides: elaboration keys these instances by the fingerprint
 	// of a package's struct, which the struct keeps.
