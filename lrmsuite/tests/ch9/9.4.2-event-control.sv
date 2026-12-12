@@ -1,4 +1,4 @@
-// lrm: 9.4.2 9.4.2.1 9.4.2.2
+// lrm: 9.4.2
 // expect: pass
 module m;
   logic clk, b, c;

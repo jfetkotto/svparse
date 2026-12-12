@@ -1,4 +1,4 @@
-// lrm: 17.7 17.7.1 17.7.2 17.7.3
+// lrm: 17.7
 // expect: pass
 checker c (logic clk, a);
   bit [3:0] cnt = 0;

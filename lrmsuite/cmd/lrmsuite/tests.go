@@ -128,6 +128,9 @@ func cmdLint() error {
 		for _, k := range t.Repeated {
 			problems = append(problems, k+": given more than once")
 		}
+		if pre := namedClause(t.Path); pre != "" && !namesCited(pre, t.Clauses) {
+			problems = append(problems, "the file is named for "+pre+", which it does not cite (nor a subclause of it)")
+		}
 		switch t.Expect {
 		case "pass":
 			if t.Kind != "" {
@@ -161,4 +164,26 @@ func cmdLint() error {
 	}
 	fmt.Printf("%d tests, headers ok\n", len(tests))
 	return nil
+}
+
+// namedClause is the clause a test's file name starts with: "7.9.4" of
+// "tests/ch7/7.9.4-assoc-first.sv", or "" when it has none.
+func namedClause(path string) string {
+	name := path[strings.LastIndex(path, "/")+1:]
+	pre, _, ok := strings.Cut(name, "-")
+	if !ok || pre == "" || !strings.ContainsAny(pre[len(pre)-1:], "0123456789") {
+		return ""
+	}
+	return pre
+}
+
+// namesCited reports whether a file named for clause pre cites it or one of
+// its subclauses, so the name leads to what the test is about.
+func namesCited(pre string, clauses []string) bool {
+	for _, c := range clauses {
+		if c == pre || strings.HasPrefix(c, pre+".") {
+			return true
+		}
+	}
+	return false
 }

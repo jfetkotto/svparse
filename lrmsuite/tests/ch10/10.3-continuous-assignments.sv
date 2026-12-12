@@ -1,4 +1,4 @@
-// lrm: 10.3 10.3.1 10.3.2 10.3.3
+// lrm: 10.3
 // expect: pass
 module m;
   logic a, b;

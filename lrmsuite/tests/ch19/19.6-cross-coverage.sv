@@ -1,4 +1,4 @@
-// lrm: 19.6 19.6.1 19.6.1.1 19.6.1.2 19.6.1.3 19.6.1.4 19.6.2 19.6.3
+// lrm: 19.6
 // expect: pass
 module m (input logic [3:0] a, b, input logic en);
   covergroup cg;

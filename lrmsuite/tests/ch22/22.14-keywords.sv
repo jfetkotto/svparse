@@ -1,4 +1,4 @@
-// lrm: 22.14 22.14.1 22.14.2 22.14.3 22.14.5 22.14.9
+// lrm: 22.14 22.14.2
 // expect: pass
 `begin_keywords "1364-1995"
 module a; reg logic_v; wire [3:0] w; endmodule

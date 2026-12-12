@@ -1,4 +1,4 @@
-// lrm: 18.5.7 18.5.7.1 18.5.7.2
+// lrm: 18.5.7
 // expect: pass
 module m;
   class C;

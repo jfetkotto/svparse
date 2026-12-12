@@ -1,4 +1,4 @@
-// lrm: 31.3 31.3.1 31.3.2 31.3.3 31.3.4 31.3.5 31.3.6
+// lrm: 31.3 31.3.1
 // expect: pass
 module m (input d, clk, rst, output q);
   reg ntf;

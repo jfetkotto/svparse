@@ -1,4 +1,4 @@
-// lrm: 20.6 20.6.1 20.6.2 20.6.3
+// lrm: 20.6 20.6.2
 // expect: pass
 module m;
   typedef struct { int a; bit [3:0] b; } s_t;

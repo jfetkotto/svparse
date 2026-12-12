@@ -1,4 +1,4 @@
-// lrm: 23.10 23.10.1 23.10.2 23.10.3
+// lrm: 23.10 23.10.1
 // expect: pass
 module sub #(parameter int P = 1, parameter int Q = P * 2) (); endmodule
 module top;

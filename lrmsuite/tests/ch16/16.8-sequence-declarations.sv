@@ -1,4 +1,4 @@
-// lrm: 16.8 16.8.1 16.8.2
+// lrm: 16.8
 // expect: pass
 module m (input logic clk, a, b);
   sequence s0; a; endsequence

@@ -1,4 +1,4 @@
-// lrm: 35.2 35.5 35.5.1 35.5.2 35.5.3 35.5.4 35.5.5 35.5.6
+// lrm: 35.5 35.5.4
 // expect: pass
 module m;
   import "DPI-C" function void f0();

@@ -1,4 +1,4 @@
-// lrm: 27.3 27.4 27.5
+// lrm: 27.3
 // expect: pass
 module m #(parameter int N = 4, parameter bit EN = 1);
   genvar i, j;

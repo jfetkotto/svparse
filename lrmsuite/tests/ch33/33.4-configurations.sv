@@ -1,4 +1,4 @@
-// lrm: 33.4 33.4.1 33.4.1.1 33.4.1.2 33.4.1.3 33.4.1.4 33.4.1.5 33.4.1.6 33.4.2 33.4.3
+// lrm: 33.4
 // expect: pass
 module top; sub u (); sub2 v (); endmodule
 module sub; endmodule

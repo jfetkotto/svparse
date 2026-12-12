@@ -1,4 +1,4 @@
-// lrm: 22.5 22.5.1 22.5.2 22.5.3
+// lrm: 22.5 22.5.1
 // expect: pass
 `define W 8
 `define ADD(a, b) ((a) + (b))

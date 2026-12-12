@@ -1,4 +1,4 @@
-// lrm: 5.2 5.4 5.5 5.6 5.7 5.9
+// lrm: 5.2
 // expect: pass
 // White space, comments, operators, numbers, string literals, identifiers
 // and keywords, in one declaration.

@@ -4,10 +4,10 @@ tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	ok	10.10-unpacked-concate
 tests/ch10/10.10.1-unpacked-concatenation-vs-pattern.sv	ok	
 tests/ch10/10.10.2-unpacked-concatenation-with-other-syntax.sv	ok	
 tests/ch10/10.10.3-unpacked-concatenation-nesting.sv	ok	
-tests/ch10/10.11-alias-of-variable.sv	ok	10.11-alias-of-variable.sv:8:9: error[invalid-expression]: alias takes nets, but a is a variable (LRM 10.12)
-tests/ch10/10.11-alias-single-net.sv	ok	10.11-alias-single-net.sv:7:3: error[invalid-expression]: an alias names at least two nets (LRM 10.12)
-tests/ch10/10.11-alias-width-mismatch.sv	ok	10.11-alias-width-mismatch.sv:8:13: error[invalid-expression]: the nets of an alias have the same width (LRM 10.12)
-tests/ch10/10.11-alias-with-itself.sv	ok	10.11-alias-with-itself.sv:7:13: error[invalid-expression]: a is aliased with itself (LRM 10.12)
+tests/ch10/10.11-alias-of-variable.sv	ok	10.11-alias-of-variable.sv:8:9: error[invalid-expression]: alias takes nets, but a is a variable (LRM 10.11)
+tests/ch10/10.11-alias-single-net.sv	ok	10.11-alias-single-net.sv:7:3: error[invalid-expression]: an alias names at least two nets (LRM 10.11)
+tests/ch10/10.11-alias-width-mismatch.sv	ok	10.11-alias-width-mismatch.sv:8:13: error[invalid-expression]: the nets of an alias have the same width (LRM 10.11)
+tests/ch10/10.11-alias-with-itself.sv	ok	10.11-alias-with-itself.sv:7:13: error[invalid-expression]: a is aliased with itself (LRM 10.11)
 tests/ch10/10.11-net-aliasing.sv	ok	
 tests/ch10/10.3-assign-to-constant.sv	ok	10.3-assign-to-constant.sv:7:10: error[assign-to-constant]: parameter "P" is a constant
 tests/ch10/10.3-assign-to-expression.sv	ok	10.3-assign-to-expression.sv:7:12: error[syntax-error]: expected ';', found "+"
@@ -16,8 +16,8 @@ tests/ch10/10.3-assign-unpacked-array-element.sv	ok
 tests/ch10/10.3-continuous-assignments.sv	ok	
 tests/ch10/10.3-delay-forms.sv	ok	
 tests/ch10/10.3-delay-too-many-values.sv	ok	10.3-delay-too-many-values.sv:8:22: error[syntax-error]: a delay takes at most three values
-tests/ch10/10.3-net-declaration-assignment.sv	ok	
 tests/ch10/10.3-overlapping-continuous-assignments.sv	ok	10.3-overlapping-continuous-assignments.sv:8:10: error[multiple-drivers]: variable "v" is driven by a continuous assignment and by a continuous assignment
+tests/ch10/10.3.1-net-declaration-assignment.sv	ok	
 tests/ch10/10.3.4-continuous-assign-strength.sv	ok	
 tests/ch10/10.4-assignment-in-expression-no-parens.sv	ok	10.4-assignment-in-expression-no-parens.sv:7:17: error[syntax-error]: expected ';', found "="
 tests/ch10/10.4-assignment-in-expression.sv	ok	
@@ -27,27 +27,31 @@ tests/ch10/10.4-increment-of-net.sv	ok	10.4-increment-of-net.sv:7:11: error[proc
 tests/ch10/10.4-procedural-assignments.sv	ok	
 tests/ch10/10.4.1-blocking-assignment-timing.sv	ok	
 tests/ch10/10.4.2-nonblocking-in-function.sv	ok	
-tests/ch10/10.5-assign-statement-to-net.sv	ok	10.5-assign-statement-to-net.sv:8:18: error[invalid-lvalue]: "w" is a net: "assign" applies to variables, use force (LRM 10.6.1)
-tests/ch10/10.5-force-to-expression.sv	ok	10.5-force-to-expression.sv:7:19: error[syntax-error]: expected '=', found "+"
 tests/ch10/10.5-procedural-continuous.sv	ok	
-tests/ch10/10.5-release-without-target.sv	ok	10.5-release-without-target.sv:6:18: error[syntax-error]: expected an expression, found ";"
+tests/ch10/10.6.1-assign-statement-to-net.sv	ok	10.6.1-assign-statement-to-net.sv:8:18: error[invalid-lvalue]: "w" is a net: "assign" applies to variables, use force (LRM 10.6.1)
+tests/ch10/10.6.2-force-to-expression.sv	ok	10.6.2-force-to-expression.sv:7:19: error[syntax-error]: expected '=', found "+"
+tests/ch10/10.6.2-release-without-target.sv	ok	10.6.2-release-without-target.sv:6:18: error[syntax-error]: expected an expression, found ";"
 tests/ch10/10.7-assignment-extension-and-truncation.sv	ok	
 tests/ch10/10.7-assignment-signed-context.sv	ok	
-tests/ch10/10.8-assignment-pattern-duplicate-index.sv	ok	10.8-assignment-pattern-duplicate-index.sv:6:23: error[incompatible-types]: index 0 is given twice in the pattern (LRM 10.9.1)
-tests/ch10/10.8-assignment-pattern-index-out-of-range.sv	ok	10.8-assignment-pattern-index-out-of-range.sv:6:17: error[incompatible-types]: index 5 is outside the array's range [0:2] (LRM 10.9.1)
-tests/ch10/10.8-assignment-pattern-mixed.sv	ok	10.8-assignment-pattern-mixed.sv:6:23: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
-tests/ch10/10.8-assignment-pattern-without-type.sv	ok	10.8-assignment-pattern-without-type.sv:7:20: error[invalid-expression]: an assignment pattern needs a type from its context (LRM 10.9.1)
 tests/ch10/10.8-assignment-patterns-array.sv	ok	
 tests/ch10/10.9-assignment-pattern-member-and-type-keys.sv	ok	
 tests/ch10/10.9-assignment-pattern-nested.sv	ok	
 tests/ch10/10.9-assignment-pattern-typed.sv	ok	
-tests/ch11/11.10-string-literal-expressions.sv	ok	
+tests/ch10/10.9-assignment-pattern-without-type.sv	ok	10.9-assignment-pattern-without-type.sv:7:20: error[invalid-expression]: an assignment pattern needs a type from its context (LRM 10.9.1)
+tests/ch10/10.9.1-assignment-pattern-duplicate-index.sv	ok	10.9.1-assignment-pattern-duplicate-index.sv:6:23: error[incompatible-types]: index 0 is given twice in the pattern (LRM 10.9.1)
+tests/ch10/10.9.1-assignment-pattern-index-out-of-range.sv	ok	10.9.1-assignment-pattern-index-out-of-range.sv:6:17: error[incompatible-types]: index 5 is outside the array's range [0:2] (LRM 10.9.1)
+tests/ch10/10.9.1-assignment-pattern-mixed.sv	ok	10.9.1-assignment-pattern-mixed.sv:6:23: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
+tests/ch11/11.10-string-literal-is-packed.sv	ok	
+tests/ch11/11.10.1-string-literal-operations.sv	ok	
+tests/ch11/11.10.2-string-literal-padding.sv	ok	
+tests/ch11/11.10.3-empty-string-literal.sv	ok	
 tests/ch11/11.11-min-typ-max-without-all-three.sv	ok	11.11-min-typ-max-without-all-three.sv:7:16: error[syntax-error]: expected ':' in a min:typ:max triple, found ")"
 tests/ch11/11.11-min-typ-max.sv	ok	
 tests/ch11/11.12-let-construct.sv	ok	
 tests/ch11/11.12-let-recursive.sv	ok	11.12-let-recursive.sv:6:7: error[invalid-expression]: let f uses itself (LRM 11.12)
 tests/ch11/11.12-let-unknown-in-body.sv	ok	11.12-let-unknown-in-body.sv:6:18: error[undeclared-identifier]: "nosuch" is not declared
 tests/ch11/11.12-let-wrong-argument-count.sv	ok	11.12-let-wrong-argument-count.sv:8:15: error[argument-count]: let f takes 2 argument(s), not 1 (LRM 11.12)
+tests/ch11/11.2.1-constant-builtin-method-calls.sv	ok	
 tests/ch11/11.2.1-constant-expressions.sv	ok	
 tests/ch11/11.2.1-non-constant-in-localparam.sv	ok	11.2.1-non-constant-in-localparam.sv:7:22: error[not-constant]: "v" is not a constant
 tests/ch11/11.2.2-aggregate-expressions.sv	ok	
@@ -87,6 +91,7 @@ tests/ch11/11.4.14-streaming-slice-size-not-constant.sv	ok	11.4.14-streaming-sli
 tests/ch11/11.4.14-streaming-slice-size-zero.sv	ok	11.4.14-streaming-slice-size-zero.sv:7:19: error[invalid-expression]: the slice size of a streaming operator is positive (LRM 11.4.14.1)
 tests/ch11/11.4.14-streaming-wider-than-target.sv	ok	11.4.14-streaming-wider-than-target.sv:8:15: error[invalid-expression]: the stream is 8 bits wide and does not fit the 4-bit target (LRM 11.4.14.3)
 tests/ch11/11.4.14-streaming.sv	ok	
+tests/ch11/11.4.14.1-concatenated-stream-expressions.sv	ok	
 tests/ch11/11.4.14.3-streaming-as-target.sv	ok	
 tests/ch11/11.4.14.4-streaming-dynamic.sv	ok	
 tests/ch11/11.4.2-increment-decrement.sv	ok	
@@ -121,6 +126,8 @@ tests/ch11/11.6.3-self-determined-example.sv	ok
 tests/ch11/11.7-signed-expressions.sv	ok	
 tests/ch11/11.7-sized-literal-signedness.sv	ok	
 tests/ch11/11.8-evaluation-rules.sv	ok	
+tests/ch11/11.8.2-real-operator-self-determined-operand.sv	ok	
+tests/ch11/11.8.3-assignment-sign-extension.sv	ok	
 tests/ch11/11.8.4-x-in-signed.sv	ok	
 tests/ch11/11.9-tagged-expression-unknown-member.sv	ok	11.9-tagged-expression-unknown-member.sv:8:15: error[undeclared-identifier]: u_t has no member "B"
 tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	11.9-tagged-expression-wrong-type.sv:8:28: error[syntax-error]: expected ')', found ","
@@ -140,12 +147,12 @@ tests/ch12/12.5-case-two-defaults.sv	ok	12.5-case-two-defaults.sv:7:52: error[sy
 tests/ch12/12.5-case-without-endcase.sv	ok	12.5-case-without-endcase.sv:7:29: error[syntax-error]: unterminated case statement, expected endcase
 tests/ch12/12.5-case-x-matching.sv	ok	
 tests/ch12/12.5-case.sv	ok	
-tests/ch12/12.5.1-case-inside-with-casex.sv	ok	12.5.1-case-inside-with-casex.sv:8:11: error[syntax-error]: casex has no inside form (LRM 12.5.4)
-tests/ch12/12.5.1-case-inside.sv	ok	
 tests/ch12/12.5.2-constant-case-expression.sv	ok	
 tests/ch12/12.5.3-unique-case-duplicate-constant.sv	ok	
 tests/ch12/12.5.3-unique-priority-case.sv	ok	
-tests/ch12/12.5.4-case-matches.sv	ok	
+tests/ch12/12.5.4-case-inside-with-casex.sv	ok	12.5.4-case-inside-with-casex.sv:8:11: error[syntax-error]: casex has no inside form (LRM 12.5.4)
+tests/ch12/12.5.4-case-inside.sv	ok	
+tests/ch12/12.6-case-matches.sv	ok	
 tests/ch12/12.6-pattern-forms.sv	ok	
 tests/ch12/12.6-pattern-unknown-tag.sv	ok	12.6-pattern-unknown-tag.sv:8:25: error[invalid-expression]: "Q" is not a member of the tagged union (LRM 12.6)
 tests/ch12/12.6-pattern-variable-scope.sv	ok	12.6-pattern-variable-scope.sv:10:48: error[undeclared-identifier]: "n" is not declared
@@ -174,15 +181,13 @@ tests/ch12/12.8-return-value-in-void.sv	ok	12.8-return-value-in-void.sv:6:22: er
 tests/ch12/12.8-return-without-value-in-function.sv	ok	12.8-return-without-value-in-function.sv:6:21: error[missing-return-value]: function "f" must return a value
 tests/ch13/13.3-task-call-in-expression.sv	ok	13.3-task-call-in-expression.sv:8:15: error[incompatible-types]: cannot assign void to int
 tests/ch13/13.3-task-end-label-mismatch.sv	ok	13.3-task-end-label-mismatch.sv:6:21: error[syntax-error]: end label "u" does not match "t"
-tests/ch13/13.3-task-ref-argument-in-static.sv	ok	13.3-task-ref-argument-in-static.sv:6:18: error[invalid-statement]: ref argument "a" needs an automatic subroutine (LRM 13.5.2)
 tests/ch13/13.3-task-with-return-value.sv	ok	13.3-task-with-return-value.sv:7:3: error[syntax-error]: unexpected token "task", skipping to the next declaration
 tests/ch13/13.3-tasks.sv	ok	
-tests/ch13/13.3.2-const-ref-assigned.sv	ok	13.3.2-const-ref-assigned.sv:6:38: error[assign-to-constant]: "a" is a const ref argument and cannot be assigned (LRM 13.5.2)
-tests/ch13/13.3.2-task-const-ref.sv	ok	
+tests/ch13/13.3.2-automatic-task-variable-nonblocking.sv	ok	13.3.2-automatic-task-variable-nonblocking.sv:10:5: error[invalid-lvalue]: a nonblocking assignment cannot write the automatic variable "x" (LRM 10.4.2)
+tests/ch13/13.3.2-static-task-variable-persists.sv	ok	
 tests/ch13/13.4-function-calls-task.sv	ok	13.4-function-calls-task.sv:8:22: error[invalid-statement]: function "f" calls the task "t", which may block (LRM 13.4)
 tests/ch13/13.4-function-missing-return.sv	ok	
 tests/ch13/13.4-function-output-arg-direction.sv	ok	
-tests/ch13/13.4-function-output-given-constant.sv	ok	13.4-function-output-given-constant.sv:7:13: error[invalid-expression]: the output argument "b" of "f" takes a variable (LRM 13.5)
 tests/ch13/13.4-function-with-event-control.sv	ok	13.4-function-with-event-control.sv:7:22: error[timing-in-function]: function "f" cannot contain a delay, event control or wait
 tests/ch13/13.4-function-with-timing.sv	ok	13.4-function-with-timing.sv:6:21: error[timing-in-function]: function "f" cannot contain a delay, event control or wait
 tests/ch13/13.4-functions.sv	ok	
@@ -190,6 +195,7 @@ tests/ch13/13.4.1-return-type-struct.sv	ok
 tests/ch13/13.4.1-void-function-in-expression.sv	ok	13.4.1-void-function-in-expression.sv:8:15: error[incompatible-types]: cannot assign void to int
 tests/ch13/13.4.1-void-function.sv	ok	
 tests/ch13/13.4.2-static-and-automatic-functions.sv	ok	
+tests/ch13/13.4.3-constant-function-builtin-methods.sv	ok	
 tests/ch13/13.4.3-constant-function-forward-reference.sv	ok	
 tests/ch13/13.4.3-constant-function-recursion.sv	ok	
 tests/ch13/13.4.3-constant-function-uses-signal.sv	ok	13.4.3-constant-function-uses-signal.sv:7:28: error[not-constant]: "sig" is not a constant
@@ -201,12 +207,16 @@ tests/ch13/13.4.4-fork-join-in-function.sv	ok	13.4.4-fork-join-in-function.sv:7:
 tests/ch13/13.4.4-void-function-fork.sv	ok	
 tests/ch13/13.5-argument-passing.sv	ok	
 tests/ch13/13.5-argument-type-mismatch.sv	ok	13.5-argument-type-mismatch.sv:9:17: error[incompatible-types]: cannot assign struct {int a;} to string
+tests/ch13/13.5-function-output-given-constant.sv	ok	13.5-function-output-given-constant.sv:7:13: error[invalid-expression]: the output argument "b" of "f" takes a variable (LRM 13.5)
 tests/ch13/13.5-too-few-arguments.sv	ok	13.5-too-few-arguments.sv:8:15: error[argument-count]: call of "f" leaves argument b without a value
 tests/ch13/13.5-too-many-arguments.sv	ok	13.5-too-many-arguments.sv:8:20: error[argument-count]: "f" takes 1 arguments, 2 given
 tests/ch13/13.5.1-input-argument-is-copied.sv	ok	
+tests/ch13/13.5.2-const-ref-assigned.sv	ok	13.5.2-const-ref-assigned.sv:6:38: error[assign-to-constant]: "a" is a const ref argument and cannot be assigned (LRM 13.5.2)
 tests/ch13/13.5.2-ref-argument-needs-variable.sv	ok	13.5.2-ref-argument-needs-variable.sv:7:13: error[invalid-expression]: the ref argument "a" of "f" takes a variable (LRM 13.5)
 tests/ch13/13.5.2-ref-argument-of-net.sv	ok	13.5.2-ref-argument-of-net.sv:8:13: error[invalid-expression]: the ref argument "a" of "f" takes a variable, but "w" is a net (LRM 13.5.2)
 tests/ch13/13.5.2-ref-argument-type-must-match.sv	ok	13.5.2-ref-argument-type-must-match.sv:8:13: error[incompatible-types]: the ref argument "a" of "f" is int, but logic [7:0] was given (LRM 13.5.2)
+tests/ch13/13.5.2-task-const-ref.sv	ok	
+tests/ch13/13.5.2-task-ref-argument-in-static.sv	ok	13.5.2-task-ref-argument-in-static.sv:6:18: error[invalid-statement]: ref argument "a" needs an automatic subroutine (LRM 13.5.2)
 tests/ch13/13.5.3-default-argument-skipped-without-default.sv	ok	13.5.3-default-argument-skipped-without-default.sv:8:15: error[argument-count]: call of "f" leaves argument a without a value
 tests/ch13/13.5.3-default-argument-wrong-type.sv	ok	13.5.3-default-argument-wrong-type.sv:7:29: error[incompatible-types]: the default of "a" is a number, but the argument is a string (LRM 13.5.3)
 tests/ch13/13.5.3-default-arguments.sv	ok	
@@ -245,6 +255,8 @@ tests/ch14/14.16-blocking-drive-of-clockvar.sv	ok	14.16-blocking-drive-of-clockv
 tests/ch14/14.16-drive-in-continuous-assignment.sv	ok	14.16-drive-in-continuous-assignment.sv:8:10: error[invalid-type]: a clocking drive is a procedural nonblocking assignment, not a continuous one (LRM 14.16)
 tests/ch14/14.16-drive-input-clockvar.sv	ok	14.16-drive-input-clockvar.sv:8:11: error[invalid-type]: clockvar a is an input and cannot be driven (LRM 14.16)
 tests/ch14/14.16-synchronous-drive.sv	ok	
+tests/ch14/14.16.1-drive-of-inout-clockvar.sv	ok	
+tests/ch14/14.16.2-drive-with-cycle-delay.sv	ok	
 tests/ch14/14.3-clocking-block.sv	ok	
 tests/ch14/14.3-clocking-duplicate-signal.sv	ok	14.3-clocking-duplicate-signal.sv:7:47: error[duplicate-declaration]: clocking signal "a" is already declared in this scope
 tests/ch14/14.3-clocking-end-label-mismatch.sv	ok	14.3-clocking-end-label-mismatch.sv:6:45: error[syntax-error]: end label "other" does not match "cb"
@@ -264,17 +276,27 @@ tests/ch14/14.9-modport-unknown-clocking.sv	ok	14.9-modport-unknown-clocking.sv:
 tests/ch15/15.3-semaphore-bad-method.sv	ok	15.3-semaphore-bad-method.sv:7:11: error[invalid-expression]: semaphore has no method "lock" (LRM 15)
 tests/ch15/15.3-semaphore-get-in-function.sv	ok	15.3-semaphore-get-in-function.sv:8:22: error[invalid-statement]: function "f" calls a method that blocks (LRM 15.3, 15.4)
 tests/ch15/15.3-semaphore.sv	ok	
+tests/ch15/15.3.1-semaphore-new.sv	ok	
+tests/ch15/15.3.2-semaphore-put.sv	ok	
+tests/ch15/15.3.4-semaphore-try-get.sv	ok	
 tests/ch15/15.4-mailbox-bad-method.sv	ok	15.4-mailbox-bad-method.sv:7:11: error[invalid-expression]: mailbox has no method "push" (LRM 15)
 tests/ch15/15.4-mailbox-negative-bound.sv	ok	
 tests/ch15/15.4-mailbox-put-without-argument.sv	ok	15.4-mailbox-put-without-argument.sv:7:11: error[argument-count]: mailbox.put takes 1 to 1 argument(s), not 0 (LRM 15)
 tests/ch15/15.4-mailbox.sv	ok	
 tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	ok	15.4-typed-mailbox-put-wrong-type.sv:8:18: error[incompatible-types]: struct {int a;} cannot be put in a mailbox of int (LRM 15.4)
 tests/ch15/15.4-typed-mailbox-wrong-type.sv	ok	15.4-typed-mailbox-wrong-type.sv:8:18: error[incompatible-types]: a mailbox of int gives its message to a variable of that type, not string (LRM 15.4)
+tests/ch15/15.4.2-mailbox-num.sv	ok	
+tests/ch15/15.4.4-mailbox-try-put.sv	ok	
+tests/ch15/15.4.5-mailbox-get.sv	ok	
+tests/ch15/15.4.6-mailbox-try-get.sv	ok	
+tests/ch15/15.4.7-mailbox-peek.sv	ok	
+tests/ch15/15.4.8-mailbox-try-peek.sv	ok	
 tests/ch15/15.5-assign-to-triggered.sv	ok	15.5-assign-to-triggered.sv:7:11: error[assign-to-constant]: "triggered" is a property of an event and cannot be assigned (LRM 15.5.3)
 tests/ch15/15.5-event-initialization.sv	ok	
 tests/ch15/15.5-events.sv	ok	
 tests/ch15/15.5-trigger-a-non-event.sv	ok	15.5-trigger-a-non-event.sv:7:14: error[incompatible-types]: the event trigger operand is int, not an event (LRM 15.5)
 tests/ch15/15.5-wait-triggered-of-non-event.sv	ok	15.5-wait-triggered-of-non-event.sv:7:17: error[undeclared-identifier]: int has no member "triggered"
+tests/ch15/15.5.2-wait-for-event.sv	ok	
 tests/ch15/15.5.4-wait-order-non-event.sv	ok	15.5.4-wait-order-non-event.sv:7:26: error[incompatible-types]: the wait_order operand is int, not an event (LRM 15.5)
 tests/ch15/15.5.4-wait-order-single-event.sv	ok	
 tests/ch15/15.5.4-wait-order.sv	ok	
@@ -282,6 +304,8 @@ tests/ch15/15.5.5-event-arithmetic.sv	ok	15.5.5-event-arithmetic.sv:8:15: error[
 tests/ch15/15.5.5-event-assigned-from-int.sv	ok	15.5.5-event-assigned-from-int.sv:7:15: error[incompatible-types]: cannot assign integer to event
 tests/ch15/15.5.5-event-less-than.sv	ok	15.5.5-event-less-than.sv:8:15: error[incompatible-types]: cannot compare event with event
 tests/ch15/15.5.5-event-operations.sv	ok	
+tests/ch15/15.5.5.1-merging-events.sv	ok	
+tests/ch15/15.5.5.2-reclaiming-events.sv	ok	
 tests/ch16/16.10-local-variable-use-before-assign.sv	ok	
 tests/ch16/16.10-local-variables.sv	ok	
 tests/ch16/16.11-subroutine-on-match.sv	ok	
@@ -289,29 +313,43 @@ tests/ch16/16.12-property-declarations.sv	ok
 tests/ch16/16.12-property-end-label-mismatch.sv	ok	16.12-property-end-label-mismatch.sv:6:32: error[syntax-error]: end label "q" does not match "p"
 tests/ch16/16.12-property-recursive-without-clock-advance.sv	ok	16.12-property-recursive-without-clock-advance.sv:7:12: error[invalid-expression]: recursive property p needs a clock advance before the recursive call (LRM 16.
 tests/ch16/16.12-property-wrong-argument-count.sv	ok	16.12-property-wrong-argument-count.sv:7:20: error[invalid-expression]: p takes 2 argument(s), not 1 (LRM 16.8.2)
-tests/ch16/16.12.10-always-unbounded-range-weak.sv	ok	
-tests/ch16/16.12.10-eventually-without-range.sv	ok	16.12.10-eventually-without-range.sv:7:15: error[invalid-expression]: the weak eventually operator needs a bounded range (LRM 16.12.13)
-tests/ch16/16.12.10-s-always-unbounded.sv	ok	16.12.10-s-always-unbounded.sv:7:15: error[invalid-expression]: the strong always operator needs a bounded range (LRM 16.12.11)
+tests/ch16/16.12.10-nexttime.sv	ok	
 tests/ch16/16.12.10-temporal-properties.sv	ok	
+tests/ch16/16.12.11-always-unbounded-range-weak.sv	ok	
+tests/ch16/16.12.11-s-always-unbounded.sv	ok	16.12.11-s-always-unbounded.sv:7:15: error[invalid-expression]: the strong always operator needs a bounded range (LRM 16.12.11)
+tests/ch16/16.12.12-until.sv	ok	
+tests/ch16/16.12.13-eventually-without-range.sv	ok	16.12.13-eventually-without-range.sv:7:15: error[invalid-expression]: the weak eventually operator needs a bounded range (LRM 16.12.13)
 tests/ch16/16.12.14-abort-properties.sv	ok	
+tests/ch16/16.12.15-strong-and-weak.sv	ok	
 tests/ch16/16.12.16-property-case.sv	ok	
 tests/ch16/16.12.17-recursive-property.sv	ok	
-tests/ch16/16.12.18-property-argument-kind.sv	ok	16.12.18-property-argument-kind.sv:8:22: error[invalid-expression]: a sequence cannot be the argument of the typed formal x (LRM 16.8.2)
+tests/ch16/16.12.18-property-argument-kind.sv	ok	16.12.18-property-argument-kind.sv:8:22: error[invalid-expression]: a sequence cannot be the argument of the typed formal x (LRM 16.8.1)
 tests/ch16/16.12.18-typed-property-arguments.sv	ok	
 tests/ch16/16.12.2-property-operators.sv	ok	
+tests/ch16/16.12.2-sequence-property.sv	ok	
 tests/ch16/16.12.20-property-examples.sv	ok	
+tests/ch16/16.12.3-negation-property.sv	ok	
+tests/ch16/16.12.4-disjunction-property.sv	ok	
+tests/ch16/16.12.5-conjunction-property.sv	ok	
+tests/ch16/16.12.6-if-else-property.sv	ok	
+tests/ch16/16.12.7-implication.sv	ok	
+tests/ch16/16.12.8-implies-and-iff.sv	ok	
 tests/ch16/16.12.9-followed-by-property.sv	ok	
 tests/ch16/16.13-multiclock.sv	ok	
 tests/ch16/16.13-sequence-ended-method.sv	ok	
 tests/ch16/16.13-sequence-method-unknown.sv	ok	16.13-sequence-method-unknown.sv:7:15: error[invalid-expression]: a sequence has the methods triggered and matched, not nosuch (LRM 16.13.6)
-tests/ch16/16.13.2-multiclock-overlapping-implication.sv	false-reject	16.13.2-multiclock-overlapping-implication.sv:6:31: error[invalid-expression]: a multiclocked property uses |=> where the clock changes (LRM 16.13)
+tests/ch16/16.13.1-multiclocked-sequence.sv	ok	
+tests/ch16/16.13.2-multiclock-overlapping-implication.sv	ok	
 tests/ch16/16.13.4-clock-flow-examples.sv	ok	
 tests/ch16/16.13.7-local-variable-initialization.sv	ok	
+tests/ch16/16.14.1-assert-property-without-property.sv	ok	16.14.1-assert-property-without-property.sv:6:3: error[invalid-expression]: this assertion has no clock: write one or declare a default clocking (LRM 16.14.7)
 tests/ch16/16.14.2-assume-statement.sv	ok	
 tests/ch16/16.14.2-assume-with-action-block.sv	ok	16.14.2-assume-with-action-block.sv:7:59: error[syntax-error]: expected ';', found "else"
+tests/ch16/16.14.3-cover-with-else.sv	ok	16.14.3-cover-with-else.sv:6:52: error[syntax-error]: "else" without an "if"
+tests/ch16/16.14.4-restrict-with-action-block.sv	ok	16.14.4-restrict-with-action-block.sv:7:40: error[syntax-error]: expected ';', found "$display"
+tests/ch16/16.14.6-no-clock-available.sv	ok	16.14.6-no-clock-available.sv:8:3: error[invalid-expression]: this assertion has no clock: write one or declare a default clocking (LRM 16.14.7)
 tests/ch16/16.14.6-procedural-concurrent-assertion.sv	ok	
 tests/ch16/16.14.7-inferred-clocking-functions.sv	ok	
-tests/ch16/16.14.7-no-clock-available.sv	ok	16.14.7-no-clock-available.sv:8:3: error[invalid-expression]: this assertion has no clock: write one or declare a default clocking (LRM 16.14.7)
 tests/ch16/16.15-disable-iff-in-sequence.sv	ok	16.15-disable-iff-in-sequence.sv:6:15: error[invalid-expression]: disable iff is not allowed in a sequence (LRM 16.15)
 tests/ch16/16.15-disable-iff-nested.sv	ok	16.15-disable-iff-nested.sv:8:53: error[invalid-expression]: disable iff cannot be nested in property p, which has its own (LRM 16.15)
 tests/ch16/16.15-disable-iff.sv	ok	
@@ -326,33 +364,32 @@ tests/ch16/16.3-immediate-assertions.sv	ok
 tests/ch16/16.4-deferred-assert-bad-delay.sv	ok	16.4-deferred-assert-bad-delay.sv:7:18: error[syntax-error]: expected '(', found "#"
 tests/ch16/16.4-deferred-assertions.sv	ok	
 tests/ch16/16.4.3-deferred-assertion-outside-procedure.sv	ok	
-tests/ch16/16.5-assert-property-without-property.sv	ok	16.5-assert-property-without-property.sv:6:3: error[invalid-expression]: this assertion has no clock: write one or declare a default clocking (LRM 16.14.7)
 tests/ch16/16.5-concurrent-assertions.sv	ok	
-tests/ch16/16.5-cover-with-else.sv	ok	16.5-cover-with-else.sv:6:52: error[syntax-error]: "else" without an "if"
-tests/ch16/16.5-restrict-with-action-block.sv	ok	16.5-restrict-with-action-block.sv:7:40: error[syntax-error]: expected ';', found "$display"
 tests/ch16/16.5.1-assertion-sampling.sv	ok	
 tests/ch16/16.5.2-assertion-clock.sv	ok	
 tests/ch16/16.6-boolean-expressions.sv	ok	
-tests/ch16/16.7-delay-not-constant.sv	ok	16.7-delay-not-constant.sv:7:19: error[invalid-expression]: a cycle delay is a constant expression (LRM 16.7)
-tests/ch16/16.7-delay-range-reversed.sv	ok	16.7-delay-range-reversed.sv:6:15: error[invalid-expression]: the range of a cycle delay runs from low to high (LRM 16.7)
 tests/ch16/16.7-delay-without-operand.sv	ok	16.7-delay-without-operand.sv:6:20: error[syntax-error]: expected an expression, found ";"
-tests/ch16/16.7-repetition-count-not-constant.sv	ok	16.7-repetition-count-not-constant.sv:7:18: error[invalid-expression]: a repetition count is a constant expression (LRM 16.9.2)
-tests/ch16/16.7-repetition-reversed-range.sv	ok	16.7-repetition-reversed-range.sv:6:15: error[invalid-expression]: the range of a repetition runs from low to high (LRM 16.9.2)
 tests/ch16/16.7-sequence-operators.sv	ok	
 tests/ch16/16.8-sequence-declarations.sv	ok	
 tests/ch16/16.8-sequence-end-label-mismatch.sv	ok	16.8-sequence-end-label-mismatch.sv:6:32: error[syntax-error]: end label "t" does not match "s"
 tests/ch16/16.8-sequence-recursive.sv	ok	16.8-sequence-recursive.sv:7:12: error[invalid-expression]: sequence s instantiates itself (LRM 16.8.2)
 tests/ch16/16.8-sequence-unknown-name.sv	ok	16.8-sequence-unknown-name.sv:6:21: error[undeclared-identifier]: "nosuch" is not declared
 tests/ch16/16.8-sequence-wrong-argument-count.sv	ok	16.8-sequence-wrong-argument-count.sv:7:16: error[invalid-expression]: s1 takes 2 argument(s), not 1 (LRM 16.8.2)
+tests/ch16/16.8.1-typed-sequence-formals.sv	ok	
+tests/ch16/16.8.2-local-variable-formal.sv	ok	
+tests/ch16/16.9.1-delay-not-constant.sv	ok	16.9.1-delay-not-constant.sv:7:19: error[invalid-expression]: a cycle delay is a constant expression (LRM 16.7)
+tests/ch16/16.9.1-delay-range-reversed.sv	ok	16.9.1-delay-range-reversed.sv:6:15: error[invalid-expression]: the range of a cycle delay runs from low to high (LRM 16.7)
 tests/ch16/16.9.10-sequence-within.sv	ok	
 tests/ch16/16.9.11-composing-sequences.sv	ok	
+tests/ch16/16.9.2-repetition-count-not-constant.sv	ok	16.9.2-repetition-count-not-constant.sv:7:18: error[invalid-expression]: a repetition count is a constant expression (LRM 16.9.2)
+tests/ch16/16.9.2-repetition-reversed-range.sv	ok	16.9.2-repetition-reversed-range.sv:6:15: error[invalid-expression]: the range of a repetition runs from low to high (LRM 16.9.2)
 tests/ch16/16.9.2.1-repetition-and-empty-matches.sv	ok	
-tests/ch16/16.9.3-global-clocking-future-functions.sv	ok	
 tests/ch16/16.9.3-past-count-not-constant.sv	ok	16.9.3-past-count-not-constant.sv:7:44: error[invalid-expression]: the number of ticks of $past is a constant expression (LRM 16.9.3)
 tests/ch16/16.9.3-past-negative-count.sv	ok	16.9.3-past-negative-count.sv:6:44: error[invalid-expression]: the number of ticks of $past is at least 1 (LRM 16.9.3)
 tests/ch16/16.9.3-rose-without-argument.sv	ok	16.9.3-rose-without-argument.sv:6:35: error[argument-count]: $rose takes at least 1 argument(s), not 0
 tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	
 tests/ch16/16.9.3-sampled-value-functions.sv	ok	
+tests/ch16/16.9.4-global-clocking-future-functions.sv	ok	
 tests/ch16/16.9.5-sequence-and.sv	ok	
 tests/ch16/16.9.6-sequence-intersect.sv	ok	
 tests/ch16/16.9.7-sequence-or.sv	ok	
@@ -363,7 +400,6 @@ tests/ch17/17.2-checker-declaration.sv	ok
 tests/ch17/17.2-checker-end-label-mismatch.sv	ok	17.2-checker-end-label-mismatch.sv:5:25: error[syntax-error]: end label "d" does not match "c"
 tests/ch17/17.2-checker-inout-port.sv	ok	17.2-checker-inout-port.sv:5:24: error[invalid-type]: a checker port is an input or an output, not inout (LRM 17.2)
 tests/ch17/17.2-checker-instantiates-module.sv	ok	17.2-checker-instantiates-module.sv:7:3: error[invalid-type]: a checker instantiates checkers, not sub (LRM 17.2)
-tests/ch17/17.2-checker-with-always.sv	ok	
 tests/ch17/17.2-checker-with-module-items.sv	ok	17.2-checker-with-module-items.sv:7:8: error[invalid-type]: a checker declares no nets (LRM 17.2)
 tests/ch17/17.2-checker-with-ref-port.sv	ok	17.2-checker-with-ref-port.sv:5:22: error[invalid-type]: a checker port is an input or an output, not ref (LRM 17.2)
 tests/ch17/17.3-checker-instantiation.sv	ok	
@@ -373,10 +409,13 @@ tests/ch17/17.3-checker-too-many-ports.sv	ok	17.3-checker-too-many-ports.sv:7:11
 tests/ch17/17.3-checker-unknown-port.sv	ok	17.3-checker-unknown-port.sv:7:9: error[invalid-instance]: checker c has no port nosuch
 tests/ch17/17.4-context-inference.sv	ok	
 tests/ch17/17.4-inferred-clock-in-non-default.sv	ok	17.4-inferred-clock-in-non-default.sv:6:31: error[invalid-type]: $inferred_clock is only the whole default value of a port (LRM 17.4)
+tests/ch17/17.5-checker-with-always.sv	ok	
 tests/ch17/17.6-covergroup-in-checker.sv	ok	
 tests/ch17/17.7-checker-variable-blocking-in-always-ff.sv	ok	17.7-checker-variable-blocking-in-always-ff.sv:8:28: error[invalid-type]: a checker variable is assigned by nonblocking assignment in always_ff (LRM 17.7.1)
 tests/ch17/17.7-checker-variable-initial-and-always.sv	ok	
 tests/ch17/17.7-checker-variables.sv	ok	
+tests/ch17/17.7.2-checker-random-variable.sv	ok	
+tests/ch17/17.7.3-checker-variable-scheduling.sv	ok	
 tests/ch17/17.8-functions-in-checkers.sv	ok	
 tests/ch17/17.8-task-in-checker.sv	ok	17.8-task-in-checker.sv:6:8: error[invalid-type]: a checker declares no tasks (LRM 17.2)
 tests/ch17/17.9-complex-checker-example.sv	ok	
@@ -387,16 +426,25 @@ tests/ch18/18.12-std-randomize.sv	ok
 tests/ch18/18.13-random-functions.sv	ok	
 tests/ch18/18.13-srandom-without-argument.sv	ok	18.13-srandom-without-argument.sv:8:11: error[argument-count]: srandom takes at least 1 argument(s), not 0
 tests/ch18/18.13-urandom-range-too-many-arguments.sv	ok	18.13-urandom-range-too-many-arguments.sv:7:15: error[argument-count]: $urandom_range takes at most 2 argument(s), not 3
+tests/ch18/18.13.1-urandom.sv	ok	
+tests/ch18/18.13.4-get-randstate.sv	ok	
+tests/ch18/18.13.5-set-randstate.sv	ok	
 tests/ch18/18.16-randcase-weight-real.sv	ok	18.16-randcase-weight-real.sv:7:20: error[invalid-expression]: a randcase weight is an integral expression, not real (LRM 18.16)
 tests/ch18/18.16-randcase-without-items.sv	ok	18.16-randcase-without-items.sv:6:20: error[syntax-error]: randcase needs at least one item (LRM 18.16)
 tests/ch18/18.16-randcase.sv	ok	
 tests/ch18/18.17-randsequence-duplicate-production.sv	ok	18.17-randsequence-duplicate-production.sv:9:5: error[duplicate-declaration]: production a is already declared here
-tests/ch18/18.17-randsequence-production-argument-count.sv	ok	18.17-randsequence-production-argument-count.sv:7:9: error[argument-count]: production a takes 1 argument(s), not 2 (LRM 18.17.1)
+tests/ch18/18.17-randsequence-production-argument-count.sv	ok	18.17-randsequence-production-argument-count.sv:7:9: error[argument-count]: production a takes 1 argument(s), not 2 (LRM 18.17.7)
 tests/ch18/18.17-randsequence-recursive.sv	ok	
 tests/ch18/18.17-randsequence-undefined-production.sv	ok	18.17-randsequence-undefined-production.sv:6:32: error[undeclared-identifier]: production nosuch is not declared in this randsequence (LRM 18.17)
 tests/ch18/18.17-randsequence-unknown-start.sv	ok	18.17-randsequence-unknown-start.sv:6:11: error[undeclared-identifier]: production nosuch is not declared in this randsequence (LRM 18.17)
 tests/ch18/18.17-randsequence-unterminated.sv	ok	18.17-randsequence-unterminated.sv:6:36: error[syntax-error]: unexpected end of input in randsequence
 tests/ch18/18.17-randsequence.sv	ok	
+tests/ch18/18.17.1-randsequence-weights.sv	ok	
+tests/ch18/18.17.2-randsequence-if-else.sv	ok	
+tests/ch18/18.17.3-randsequence-case.sv	ok	
+tests/ch18/18.17.4-randsequence-repeat.sv	ok	
+tests/ch18/18.17.5-randsequence-rand-join.sv	ok	
+tests/ch18/18.17.6-randsequence-break-and-return.sv	ok	
 tests/ch18/18.3-randomization-concepts.sv	ok	
 tests/ch18/18.4-rand-and-randc.sv	ok	18.4-rand-and-randc.sv:6:27: error[class-rule]: "a" is both rand and randc (LRM 18.4)
 tests/ch18/18.4-rand-on-real.sv	ok	
@@ -418,29 +466,31 @@ tests/ch18/18.5.11-function-with-output-in-constraint.sv	ok	18.5.11-function-wit
 tests/ch18/18.5.11-functions-in-constraints.sv	ok	
 tests/ch18/18.5.11-task-in-constraint.sv	ok	18.5.11-task-in-constraint.sv:9:20: error[class-rule]: a constraint calls functions, but "t" is a task (LRM 18.5.11)
 tests/ch18/18.5.12-constraint-guards.sv	ok	
-tests/ch18/18.5.13-disable-soft-non-rand.sv	ok	18.5.13-disable-soft-non-rand.sv:6:34: error[class-rule]: "n" is not a random variable (LRM 18.5.14.2)
+tests/ch18/18.5.13-disable-soft-non-rand.sv	ok	18.5.13-disable-soft-non-rand.sv:6:34: error[class-rule]: "n" is not a random variable (LRM 18.5.13.2)
 tests/ch18/18.5.13-soft-constraints.sv	ok	
-tests/ch18/18.5.13-soft-on-randc.sv	ok	18.5.13-soft-on-randc.sv:6:46: error[class-rule]: soft constraint on randc variable "a" (LRM 18.5.14)
+tests/ch18/18.5.13-soft-on-randc.sv	ok	18.5.13-soft-on-randc.sv:6:46: error[class-rule]: soft constraint on randc variable "a" (LRM 18.5.13)
 tests/ch18/18.5.13-soft-with-uniqueness.sv	ok	18.5.13-soft-with-uniqueness.sv:6:47: error[syntax-error]: expected an expression, found "unique"
+tests/ch18/18.5.13.1-soft-priority.sv	ok	
 tests/ch18/18.5.2-constraint-inheritance.sv	ok	
 tests/ch18/18.5.3-dist-in-inside.sv	ok	18.5.3-dist-in-inside.sv:6:52: error[syntax-error]: expected ';', found ":="
 tests/ch18/18.5.3-dist-weight-not-integral.sv	ok	18.5.3-dist-weight-not-integral.sv:6:53: error[class-rule]: a dist weight is integral (LRM 18.5.3)
 tests/ch18/18.5.3-dist-without-weight.sv	ok	
 tests/ch18/18.5.3-distribution.sv	ok	
 tests/ch18/18.5.4-unique-constraint.sv	ok	
-tests/ch18/18.5.4-unique-of-mismatched-types.sv	ok	18.5.4-unique-of-mismatched-types.sv:9:20: error[class-rule]: the members of a unique list have equivalent types (LRM 18.5.5)
+tests/ch18/18.5.4-unique-of-mismatched-types.sv	ok	18.5.4-unique-of-mismatched-types.sv:9:20: error[class-rule]: the members of a unique list have equivalent types (LRM 18.5.4)
 tests/ch18/18.5.4-unique-with-single-member.sv	ok	
 tests/ch18/18.5.5-implication-of-non-boolean.sv	ok	
-tests/ch18/18.5.5-implication-with-real-antecedent.sv	false-reject	18.5.5-implication-with-real-antecedent.sv:6:47: error[class-rule]: the antecedent of an implication is integral, not real (LRM 18.5.6)
+tests/ch18/18.5.5-implication-with-real-antecedent.sv	ok	
 tests/ch18/18.5.5-implication.sv	ok	
 tests/ch18/18.5.6-else-without-if.sv	ok	18.5.6-else-without-if.sv:6:39: error[syntax-error]: expected an expression, found "else"
+tests/ch18/18.5.7-array-iteration-constraints.sv	ok	
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	ok	18.5.7-array-reduction-unknown-method.sv:6:43: error[incompatible-types]: cannot compare int [$] with integer
 tests/ch18/18.5.7-foreach-too-many-variables.sv	ok	18.5.7-foreach-too-many-variables.sv:6:43: error[class-rule]: foreach names 2 index variables, but int [0:3] has 1 dimensions (LRM 12.7.3)
 tests/ch18/18.5.7-iterative-constraints.sv	ok	
 tests/ch18/18.5.8-global-constraint-on-nonrand-handle.sv	ok	
 tests/ch18/18.5.8-global-constraints.sv	ok	
-tests/ch18/18.5.9-solve-before-non-rand.sv	ok	18.5.9-solve-before-non-rand.sv:9:26: error[class-rule]: "n" is not a random variable, so it cannot be ordered (LRM 18.5.10)
-tests/ch18/18.5.9-solve-before-randc.sv	ok	18.5.9-solve-before-randc.sv:10:26: error[class-rule]: randc variable "r" cannot be ordered with solve ... before (LRM 18.5.10)
+tests/ch18/18.5.9-solve-before-non-rand.sv	ok	18.5.9-solve-before-non-rand.sv:9:26: error[class-rule]: "n" is not a random variable, so it cannot be ordered (LRM 18.5.9)
+tests/ch18/18.5.9-solve-before-randc.sv	ok	18.5.9-solve-before-randc.sv:10:26: error[class-rule]: randc variable "r" cannot be ordered with solve ... before (LRM 18.5.9)
 tests/ch18/18.5.9-variable-ordering.sv	ok	
 tests/ch18/18.6-pre-randomize-with-return-value.sv	ok	18.6-pre-randomize-with-return-value.sv:6:25: error[class-rule]: pre_randomize returns void (LRM 18.6.2)
 tests/ch18/18.6-randomize-methods.sv	ok	
@@ -457,16 +507,20 @@ tests/ch18/18.8-rand-mode-returns-void-use.sv	ok	18.8-rand-mode-returns-void-use
 tests/ch18/18.8-rand-mode.sv	ok	
 tests/ch18/18.9-constraint-mode-on-variable.sv	ok	18.9-constraint-mode-on-variable.sv:8:11: error[undeclared-identifier]: int has no member "constraint_mode"
 tests/ch18/18.9-constraint-mode.sv	ok	
+tests/ch19/19.10-option-members.sv	ok	
 tests/ch19/19.3-covergroup-end-label-mismatch.sv	ok	19.3-covergroup-end-label-mismatch.sv:6:29: error[syntax-error]: end label "other" does not match "cg"
 tests/ch19/19.3-covergroup-event-and-sample.sv	ok	19.3-covergroup-event-and-sample.sv:7:75: error[undeclared-identifier]: "x" is not declared
+tests/ch19/19.3-covergroup-new-argument-count.sv	ok	19.3-covergroup-new-argument-count.sv:7:10: error[argument-count]: covergroup cg takes 1 argument(s), not 0 (LRM 19.3)
 tests/ch19/19.3-covergroup-unknown-signal.sv	ok	19.3-covergroup-unknown-signal.sv:6:29: error[undeclared-identifier]: "nosuch" is not declared
 tests/ch19/19.3-covergroup-without-endgroup.sv	ok	19.3-covergroup-without-endgroup.sv:7:1: error[syntax-error]: expected endgroup before "endmodule"
 tests/ch19/19.3-covergroup.sv	ok	
-tests/ch19/19.4-covergroup-extends-unknown.sv	ok	19.4-covergroup-extends-unknown.sv:6:31: error[invalid-type]: covergroup extends nosuch, but no base class has one (LRM 19.5.1)
+tests/ch19/19.4-covergroup-extends-unknown.sv	ok	19.4-covergroup-extends-unknown.sv:6:31: error[invalid-type]: covergroup extends nosuch, but no base class has one (LRM 19.4.1)
 tests/ch19/19.4-covergroup-in-class.sv	ok	
 tests/ch19/19.5-bins-count-not-constant.sv	ok	19.5-bins-count-not-constant.sv:6:40: error[invalid-type]: the number of bins is a constant expression (LRM 19.5.1.2)
 tests/ch19/19.5-bins-duplicate-name.sv	ok	19.5-bins-duplicate-name.sv:6:52: error[duplicate-declaration]: bin b is already declared here
 tests/ch19/19.5-coverpoint-bins.sv	ok	
+tests/ch19/19.5.1.1-bin-with-expression.sv	ok	
+tests/ch19/19.5.1.2-bin-set-expression.sv	ok	
 tests/ch19/19.5.2-transition-bins.sv	ok	
 tests/ch19/19.5.2-transition-without-arrow.sv	ok	19.5.2-transition-without-arrow.sv:6:45: error[syntax-error]: expected ')', found "2"
 tests/ch19/19.5.3-auto-bins.sv	ok	
@@ -477,25 +531,44 @@ tests/ch19/19.5.7-value-resolution.sv	ok
 tests/ch19/19.6-cross-coverage.sv	ok	
 tests/ch19/19.6-cross-of-non-coverpoint.sv	ok	19.6-cross-of-non-coverpoint.sv:6:41: error[undeclared-identifier]: "nosuch" is not declared
 tests/ch19/19.6-cross-single-item.sv	ok	19.6-cross-single-item.sv:6:36: error[invalid-type]: a cross has at least two coverpoints (LRM 19.6)
+tests/ch19/19.6.1-cross-bins.sv	ok	
+tests/ch19/19.6.1.1-cross-select-expressions.sv	ok	
+tests/ch19/19.6.1.2-cross-bin-with.sv	ok	
+tests/ch19/19.6.1.3-cross-auto-types.sv	ok	
+tests/ch19/19.6.1.4-cross-set-expression.sv	ok	
+tests/ch19/19.6.2-ignore-bins.sv	ok	
+tests/ch19/19.6.3-illegal-bins.sv	ok	
 tests/ch19/19.7-coverage-options.sv	ok	
 tests/ch19/19.7-type-option-as-instance-option.sv	ok	19.7-type-option-as-instance-option.sv:6:18: error[invalid-type]: per_instance is not a type_option (LRM 19.7.1)
 tests/ch19/19.7-unknown-option.sv	ok	19.7-unknown-option.sv:6:18: error[invalid-type]: nosuch is not an option (LRM 19.7)
+tests/ch19/19.7.1-type-options.sv	ok	
 tests/ch19/19.8-coverage-methods.sv	ok	
-tests/ch19/19.8-covergroup-new-argument-count.sv	ok	19.8-covergroup-new-argument-count.sv:7:10: error[argument-count]: covergroup cg takes 1 argument(s), not 0 (LRM 19.4)
 tests/ch19/19.8-sample-argument-count.sv	ok	19.8-sample-argument-count.sv:8:11: error[argument-count]: sample takes 1 argument(s), not 0 (LRM 19.8.1)
 tests/ch19/19.8-unknown-method.sv	ok	19.8-unknown-method.sv:8:11: error[invalid-expression]: a covergroup has no method "nosuch" (LRM 19.8)
+tests/ch19/19.9-coverage-system-functions.sv	ok	
 tests/ch20/20.10-elaboration-fatal-fires.sv	ok	20.10-elaboration-fatal-fires.sv:7:15: error[elaboration-task]: $fatal: N must not be 0
 tests/ch20/20.10-severity-tasks.sv	ok	
 tests/ch20/20.11-assertion-control.sv	ok	
 tests/ch20/20.12-sampled-value-system-functions.sv	ok	
-tests/ch20/20.14-dist-seed-not-variable.sv	ok	20.14-dist-seed-not-variable.sv:7:29: error[invalid-expression]: the seed of $dist_uniform is a variable (LRM 20.15)
+tests/ch20/20.13-coverage-system-functions.sv	ok	
+tests/ch20/20.14-dist-seed-not-variable.sv	ok	20.14-dist-seed-not-variable.sv:7:29: error[invalid-expression]: the seed of $dist_uniform is a variable (LRM 20.14)
 tests/ch20/20.14-distribution-functions.sv	ok	
 tests/ch20/20.14.1-random-function.sv	ok	
 tests/ch20/20.14.2-distribution-functions.sv	ok	
-tests/ch20/20.15-stochastic-tasks.sv	ok	
-tests/ch20/20.16-pla-tasks.sv	ok	
+tests/ch20/20.15.1-q-initialize.sv	ok	
+tests/ch20/20.15.2-q-add.sv	ok	
+tests/ch20/20.15.3-q-remove.sv	ok	
+tests/ch20/20.15.4-q-full.sv	ok	
+tests/ch20/20.15.5-q-exam.sv	ok	
+tests/ch20/20.15.6-status-codes.sv	ok	
+tests/ch20/20.16.1-pla-array-types.sv	ok	
+tests/ch20/20.16.2-pla-array-logic-types.sv	ok	
+tests/ch20/20.16.3-pla-personality-loading.sv	ok	
+tests/ch20/20.16.4-pla-personality-formats.sv	ok	
 tests/ch20/20.17-misc-tasks.sv	ok	
 tests/ch20/20.17-system-task-used-as-function.sv	ok	20.17-system-task-used-as-function.sv:9:15: error[incompatible-types]: cannot assign void to int
+tests/ch20/20.17.1-system.sv	ok	
+tests/ch20/20.17.2-stacktrace.sv	ok	
 tests/ch20/20.2-finish-with-string.sv	ok	20.2-finish-with-string.sv:6:11: error[argument-count]: $finish takes at most 1 argument(s), not 3
 tests/ch20/20.2-simulation-control.sv	ok	
 tests/ch20/20.3-time-functions.sv	ok	
@@ -510,21 +583,39 @@ tests/ch20/20.5-conversion-functions.sv	ok
 tests/ch20/20.6-bits-of-dynamic.sv	ok	20.6-bits-of-dynamic.sv:8:22: error[not-constant]: $bits of int [] is not known at compile time
 tests/ch20/20.6-bits-of-nothing.sv	ok	20.6-bits-of-nothing.sv:6:22: error[argument-count]: $bits takes at least 1 argument(s), not 0
 tests/ch20/20.6-data-query-functions.sv	ok	
+tests/ch20/20.6.1-typename.sv	ok	
+tests/ch20/20.6.3-isunbounded.sv	ok	
 tests/ch20/20.7-array-query-functions.sv	ok	
 tests/ch20/20.8-clog2-constant.sv	ok	
 tests/ch20/20.8-math-function-argument-count.sv	ok	20.8-math-function-argument-count.sv:7:15: error[argument-count]: $pow takes at least 2 argument(s), not 1
 tests/ch20/20.8-math-functions.sv	ok	
+tests/ch20/20.8.2-real-math-functions.sv	ok	
 tests/ch20/20.9-bit-vector-functions.sv	ok	
 tests/ch20/20.9-countones-of-real.sv	ok	20.9-countones-of-real.sv:8:26: error[incompatible-types]: $countones takes a bit vector, not real (LRM 20.9)
+tests/ch21/21.2-display-and-write.sv	ok	
 tests/ch21/21.2-display-tasks.sv	ok	
 tests/ch21/21.2-monitor-strobe.sv	ok	
+tests/ch21/21.2.1.1-format-specifications.sv	ok	
+tests/ch21/21.2.1.2-size-of-displayed-data.sv	ok	
+tests/ch21/21.2.1.3-unknown-values.sv	ok	
+tests/ch21/21.2.1.4-strength-format.sv	ok	
+tests/ch21/21.2.1.5-hierarchical-name-format.sv	ok	
+tests/ch21/21.2.1.6-assignment-pattern-format.sv	ok	
+tests/ch21/21.2.1.7-string-format.sv	ok	
 tests/ch21/21.3-fclose-of-string.sv	ok	21.3-fclose-of-string.sv:7:19: error[incompatible-types]: $fclose takes an integer file descriptor, not struct {int a;}
 tests/ch21/21.3-file-io.sv	ok	
 tests/ch21/21.3-fopen-without-argument.sv	ok	21.3-fopen-without-argument.sv:7:16: error[argument-count]: $fopen takes at least 1 argument(s), not 0
+tests/ch21/21.3.2-file-output.sv	ok	
+tests/ch21/21.3.3-format-to-string.sv	ok	
+tests/ch21/21.3.4-reading-data.sv	ok	
 tests/ch21/21.3.4.1-read-a-character.sv	ok	
 tests/ch21/21.3.4.2-read-a-line.sv	ok	
 tests/ch21/21.3.4.3-read-formatted.sv	ok	
 tests/ch21/21.3.4.4-read-binary.sv	ok	
+tests/ch21/21.3.5-file-positioning.sv	ok	
+tests/ch21/21.3.6-flushing-output.sv	ok	
+tests/ch21/21.3.7-io-error-status.sv	ok	
+tests/ch21/21.3.8-detecting-eof.sv	ok	
 tests/ch21/21.4-load-memory.sv	ok	
 tests/ch21/21.4.1-load-packed-data.sv	ok	
 tests/ch21/21.4.2-load-two-state-data.sv	ok	
@@ -536,6 +627,8 @@ tests/ch21/21.5.3-write-with-addresses.sv	ok
 tests/ch21/21.6-command-line.sv	ok	
 tests/ch21/21.6-value-plusargs-without-variable.sv	ok	21.6-value-plusargs-without-variable.sv:7:15: error[argument-count]: $value$plusargs takes at least 2 argument(s), not 1
 tests/ch21/21.7-vcd.sv	ok	
+tests/ch21/21.7.1-four-state-vcd.sv	ok	
+tests/ch21/21.7.3-extended-vcd.sv	ok	
 tests/ch22/22.10-celldefine.sv	ok	
 tests/ch22/22.11-pragma-without-name.sv	ok	22.11-pragma-without-name.sv:5:1: error[preprocessor-error]: `pragma needs a pragma name (LRM 22.11)
 tests/ch22/22.11-pragma.sv	ok	
@@ -549,10 +642,14 @@ tests/ch22/22.14-keywords.sv	ok
 tests/ch22/22.14-new-keyword-in-old-set.sv	ok	22.14-new-keyword-in-old-set.sv:7:3: error[undeclared-identifier]: unknown type "logic"
 tests/ch22/22.14-old-keyword-set-as-identifier.sv	ok	
 tests/ch22/22.14-unknown-keyword-set.sv	ok	22.14-unknown-keyword-set.sv:5:1: error[preprocessor-error]: `begin_keywords names no keyword set: "9999-0000" (LRM 22.14)
+tests/ch22/22.14.1-logic-as-identifier.sv	ok	
+tests/ch22/22.14.3-begin-keywords-1364-2001.sv	ok	
 tests/ch22/22.14.4-begin-keywords-1364-2001-noconfig.sv	ok	
+tests/ch22/22.14.5-begin-keywords-1364-2005.sv	ok	
 tests/ch22/22.14.6-begin-keywords-1800-2005.sv	ok	
 tests/ch22/22.14.7-begin-keywords-1800-2009.sv	ok	
 tests/ch22/22.14.8-begin-keywords-1800-2012.sv	ok	
+tests/ch22/22.14.9-begin-keywords-1800-2023.sv	ok	
 tests/ch22/22.3-resetall.sv	ok	
 tests/ch22/22.4-include-with-macro.sv	ok	22.4-include-with-macro.sv:6:1: error[preprocessor-error]: `include "no_such_file_anywhere.svh": open no_such_file_anywhere.svh: no such file or directory
 tests/ch22/22.4-include-without-file.sv	ok	22.4-include-without-file.sv:5:1: error[preprocessor-error]: `include requires a quoted path (the <path> form is not supported)
@@ -563,11 +660,13 @@ tests/ch22/22.5-macro-argument-count.sv	ok	22.5-macro-argument-count.sv:5:23: er
 tests/ch22/22.5-macro-default-argument.sv	ok	
 tests/ch22/22.5-macro-expansion-order.sv	ok	
 tests/ch22/22.5-macro-in-string.sv	ok	
-tests/ch22/22.5-macro-recursion.sv	wrong-error	22.5-macro-recursion.sv:5:11: error[syntax-error]: expected an expression, found "A"
+tests/ch22/22.5-macro-recursion.sv	ok	22.5-macro-recursion.sv:5:11: error[syntax-error]: expected an expression, found "A"
 tests/ch22/22.5-macro-redefinition-different.sv	ok	
 tests/ch22/22.5-macro-unterminated-argument-list.sv	ok	22.5-macro-unterminated-argument-list.sv:7:9: error[syntax-error]: expected an expression after '='
 tests/ch22/22.5-undefined-macro.sv	ok	22.5-undefined-macro.sv:6:11: error[syntax-error]: expected an expression, found "NOSUCH"
 tests/ch22/22.5.1-macro-self-use-in-argument.sv	ok	
+tests/ch22/22.5.2-undef.sv	ok	
+tests/ch22/22.5.3-undefineall.sv	ok	
 tests/ch22/22.6-conditional-compilation.sv	ok	
 tests/ch22/22.6-else-after-else.sv	ok	22.6-else-after-else.sv:7:1: error[preprocessor-error]: `else after `else (LRM 22.6)
 tests/ch22/22.6-elsif-after-else.sv	ok	22.6-elsif-after-else.sv:7:1: error[preprocessor-error]: `elsif after `else (LRM 22.6)
@@ -591,6 +690,10 @@ tests/ch23/23.10-parameter-override-not-constant.sv	ok	23.10-parameter-override-
 tests/ch23/23.10-parameter-override-wrong-kind.sv	ok	23.10-parameter-override-wrong-kind.sv:6:20: error[invalid-expression]: type parameter "T" takes a type, not an expression (LRM 6.20.3)
 tests/ch23/23.10-parameter-overrides.sv	ok	
 tests/ch23/23.10-parameter-type-override.sv	ok	
+tests/ch23/23.10.2.1-instance-too-many-parameters.sv	ok	23.10.2.1-instance-too-many-parameters.sv:6:22: error[too-many-parameters]: "sub" has 1 overridable parameters, not 2
+tests/ch23/23.10.2.2-instance-parameter-twice.sv	ok	23.10.2.2-instance-parameter-twice.sv:6:27: error[duplicate-port-connection]: parameter "P" of "sub" is overridden more than once (LRM 23.10)
+tests/ch23/23.10.2.2-instance-parameter-unknown.sv	ok	23.10.2.2-instance-parameter-unknown.sv:6:20: error[unknown-parameter]: module "sub" has no parameter "Q"
+tests/ch23/23.10.3-parameter-dependence.sv	ok	
 tests/ch23/23.10.4-elaboration-order.sv	ok	
 tests/ch23/23.10.4-parameter-cycle.sv	ok	23.10.4-parameter-cycle.sv:6:17: error[circular-parameter]: parameter "A" depends on itself
 tests/ch23/23.11-bind-instance-name-clash.sv	ok	23.11-bind-instance-name-clash.sv:7:19: error[duplicate-declaration]: the bound instance e clashes with a name in target (LRM 23.11)
@@ -600,7 +703,6 @@ tests/ch23/23.11-bind.sv	ok
 tests/ch23/23.2-duplicate-module.sv	ok	23.2-duplicate-module.sv:6:8: error[duplicate-definition]: module "m" is already defined
 tests/ch23/23.2-module-end-label-mismatch.sv	ok	23.2-module-end-label-mismatch.sv:5:23: error[syntax-error]: end label "other" does not match "m"
 tests/ch23/23.2-module-headers.sv	ok	
-tests/ch23/23.2-module-nested-in-module-without-name.sv	ok	23.2-module-nested-in-module-without-name.sv:6:3: error[syntax-error]: unexpected token "module", skipping to the next declaration
 tests/ch23/23.2-module-without-endmodule.sv	ok	23.2-module-without-endmodule.sv:6:11: error[syntax-error]: unexpected end of file, expected endmodule
 tests/ch23/23.2.2-mixed-ansi-and-non-ansi.sv	ok	23.2.2-mixed-ansi-and-non-ansi.sv:6:9: error[syntax-error]: "c" is not a port declared in the header port list
 tests/ch23/23.2.2-non-ansi-declaration-without-port.sv	ok	23.2.2-non-ansi-declaration-without-port.sv:7:9: error[syntax-error]: "b" is not a port declared in the header port list
@@ -612,10 +714,10 @@ tests/ch23/23.2.2.2-ansi-port-direction-inheritance.sv	ok
 tests/ch23/23.2.2.3-inherited-direction.sv	ok	
 tests/ch23/23.2.2.3-inout-variable.sv	ok	23.2.2.3-inout-variable.sv:5:27: error[invalid-type]: an inout port is a net, not a variable (LRM 23.2.2.3)
 tests/ch23/23.2.2.3-port-kind-rules.sv	ok	
-tests/ch23/23.2.2.3-ref-port-non-variable.sv	false-accept	
-tests/ch23/23.2.2.4-default-on-inout.sv	ok	23.2.2.4-default-on-inout.sv:5:22: error[invalid-type]: an inout port cannot have a default value (LRM 23.2.2.4)
-tests/ch23/23.2.2.4-default-on-non-ansi.sv	wrong-error	23.2.2.4-default-on-non-ansi.sv:5:11: error[invalid-type]: a default value is written in an ANSI port declaration, not a non-ANSI one (LRM 23.2.2.4)
-tests/ch23/23.2.2.4-default-on-output-net.sv	ok	23.2.2.4-default-on-output-net.sv:5:23: error[invalid-type]: an output net port cannot have a default value (LRM 23.2.2.4)
+tests/ch23/23.2.2.3-ref-port-non-variable.sv	ok	23.2.2.3-ref-port-non-variable.sv:6:20: error[invalid-type]: a ref port is a variable, not a net (LRM 23.2.2.3)
+tests/ch23/23.2.2.4-default-on-inout.sv	ok	23.2.2.4-default-on-inout.sv:5:26: error[invalid-type]: an inout port cannot have a default value (LRM 23.2.2.4)
+tests/ch23/23.2.2.4-default-on-non-ansi.sv	ok	23.2.2.4-default-on-non-ansi.sv:6:13: error[invalid-type]: a default value is written in an ANSI port declaration, not a non-ANSI one (LRM 23.2.2.4)
+tests/ch23/23.2.2.4-default-on-output-net.sv	ok	23.2.2.4-default-on-output-net.sv:5:27: error[invalid-type]: an output net port cannot have a default value (LRM 23.2.2.4)
 tests/ch23/23.2.2.4-default-port-values.sv	ok	
 tests/ch23/23.2.3-duplicate-parameter.sv	ok	23.2.3-duplicate-parameter.sv:5:47: error[duplicate-declaration]: parameter "P" is already declared in this scope
 tests/ch23/23.2.3-localparam-in-header-overridden.sv	ok	23.2.3-localparam-in-header-overridden.sv:6:18: error[local-parameter-override]: parameter "L" of sub cannot be overridden
@@ -628,15 +730,13 @@ tests/ch23/23.3-implicit-named-port-type-mismatch.sv	ok	23.3-implicit-named-port
 tests/ch23/23.3-implicit-named-port-without-signal.sv	ok	23.3-implicit-named-port-without-signal.sv:6:21: error[undeclared-identifier]: the implicit connection .a has no signal "a" in scope (LRM 23.3.2.3)
 tests/ch23/23.3-instance-mixed-positional-and-named.sv	ok	23.3-instance-mixed-positional-and-named.sv:6:26: error[mixed-port-connections]: instance "u" mixes positional and named port connections
 tests/ch23/23.3-instance-of-unknown-module.sv	ok	23.3-instance-of-unknown-module.sv:5:13: error[unknown-module]: module, interface or program "nosuch" is not defined
-tests/ch23/23.3-instance-parameter-twice.sv	ok	23.3-instance-parameter-twice.sv:6:27: error[duplicate-port-connection]: parameter "P" of "sub" is overridden more than once (LRM 23.10)
-tests/ch23/23.3-instance-parameter-unknown.sv	ok	23.3-instance-parameter-unknown.sv:6:20: error[unknown-parameter]: module "sub" has no parameter "Q"
 tests/ch23/23.3-instance-port-connected-twice.sv	ok	23.3-instance-port-connected-twice.sv:6:37: error[duplicate-port-connection]: port "a" of "sub" is connected more than once
 tests/ch23/23.3-instance-port-count.sv	ok	23.3-instance-port-count.sv:6:35: error[too-many-ports]: "sub" has 1 ports, not 2
-tests/ch23/23.3-instance-too-many-parameters.sv	ok	23.3-instance-too-many-parameters.sv:6:22: error[too-many-parameters]: "sub" has 1 overridable parameters, not 2
 tests/ch23/23.3-instance-unknown-named-port.sv	ok	23.3-instance-unknown-named-port.sv:6:30: error[unknown-port]: module "sub" has no port "b"
 tests/ch23/23.3-instantiation.sv	ok	
 tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	ok	23.3-wildcard-ports-with-missing-signal.sv:9:26: error[invalid-instance]: port "b" of "sub" has no signal of its name for ".*" to connect (LRM 23.3.2.4)
 tests/ch23/23.3-wildcard-with-explicit-port.sv	ok	
+tests/ch23/23.3.1-root.sv	ok	
 tests/ch23/23.3.3-inout-to-variable.sv	ok	23.3.3-inout-to-variable.sv:8:13: error[invalid-inout-connection]: inout port "c" of "sub" connects to a net, but "y" is a variable (LRM 23.3.3)
 tests/ch23/23.3.3-output-connected-to-constant.sv	ok	23.3.3-output-connected-to-constant.sv:6:23: error[invalid-output-connection]: output port "b" of "sub" is connected to an expression that cannot be driven
 tests/ch23/23.3.3-output-connected-to-expression.sv	ok	23.3.3-output-connected-to-expression.sv:8:13: error[invalid-output-connection]: output port "b" of "sub" is connected to an expression that cannot be driven
@@ -645,6 +745,8 @@ tests/ch23/23.3.3-port-connection-rules.sv	ok
 tests/ch23/23.3.3-ref-port-connected-to-net.sv	ok	23.3.3-ref-port-connected-to-net.sv:6:31: error[invalid-inout-connection]: ref port "a" of "sub" connects to a variable, but "w" is a net (LRM 23.3.3.3)
 tests/ch23/23.3.3-two-outputs-to-one-variable.sv	ok	23.3.3-two-outputs-to-one-variable.sv:9:14: error[multiple-drivers]: variable "y" is driven by an output port connection and by an output port connection
 tests/ch23/23.3.3-width-mismatch-warns-only.sv	ok	0 error(s), 1 warning(s)
+tests/ch23/23.3.3.1-port-coercion.sv	ok	0 error(s), 1 warning(s)
+tests/ch23/23.3.3.3-net-port-connections.sv	ok	
 tests/ch23/23.3.3.4-interface-port-connected-to-wrong-type.sv	ok	23.3.3.4-interface-port-connected-to-wrong-type.sv:9:10: error[interface-port-mismatch]: "x" is not an interface instance
 tests/ch23/23.3.3.4-interface-port-connection-rules.sv	ok	
 tests/ch23/23.3.3.5-array-of-instances-ok.sv	ok	
@@ -656,11 +758,12 @@ tests/ch23/23.3.3.6-uwire.sv	ok
 tests/ch23/23.3.3.7-interconnect.sv	ok	
 tests/ch23/23.3.3.7-net-collapsing.sv	ok	
 tests/ch23/23.3.3.8-signed-ports.sv	ok	
+tests/ch23/23.4-module-nested-in-module-without-name.sv	ok	23.4-module-nested-in-module-without-name.sv:6:3: error[syntax-error]: unexpected token "module", skipping to the next declaration
 tests/ch23/23.4-nested-module-name-clash.sv	ok	23.4-nested-module-name-clash.sv:7:10: error[duplicate-declaration]: module "inner" is already declared in this scope
 tests/ch23/23.4-nested-module-used-outside.sv	ok	23.4-nested-module-used-outside.sv:9:3: error[unknown-module]: module, interface or program "inner" is not defined
 tests/ch23/23.4-nested-module-with-ref-to-outer-and-instantiated-elsewhere.sv	ok	
 tests/ch23/23.4-nested-modules.sv	ok	
-tests/ch23/23.5-extern-ansi-with-wildcard-redeclared.sv	false-accept	
+tests/ch23/23.5-extern-ansi-with-wildcard-redeclared.sv	ok	23.5-extern-ansi-with-wildcard-redeclared.sv:8:22: error[invalid-type]: port a comes from the ANSI extern declaration, so it cannot be declared again (LRM 23.5)
 tests/ch23/23.5-extern-module-mismatch.sv	ok	23.5-extern-module-mismatch.sv:6:8: error[invalid-type]: module m has 1 port(s), but its extern declaration has 2 (LRM 23.5)
 tests/ch23/23.5-extern-module-with-wildcard.sv	ok	
 tests/ch23/23.5-extern-modules.sv	ok	
@@ -682,12 +785,12 @@ tests/ch24/24.3-program-assign-from-module-variable.sv	ok
 tests/ch24/24.3-program-contents.sv	ok	
 tests/ch24/24.3-program-end-label-mismatch.sv	ok	24.3-program-end-label-mismatch.sv:5:25: error[syntax-error]: end label "q" does not match "p"
 tests/ch24/24.3-program-instantiates-module.sv	ok	24.3-program-instantiates-module.sv:7:3: error[invalid-instance]: a program instantiates programs, not the module m (LRM 24.3)
+tests/ch24/24.3-program-nested-program-in-interface.sv	ok	
 tests/ch24/24.3-program.sv	ok	
 tests/ch24/24.3.2-program-ports-without-clocking.sv	ok	
 tests/ch24/24.5-blocking-tasks.sv	ok	
 tests/ch24/24.6-anonymous-program-with-name.sv	ok	
 tests/ch24/24.6-anonymous-program.sv	ok	
-tests/ch24/24.6-program-nested-program-in-interface.sv	ok	
 tests/ch25/25.10-access-to-interface-objects.sv	ok	
 tests/ch25/25.3-generic-interface-port.sv	ok	
 tests/ch25/25.3-interface-end-label-mismatch.sv	ok	25.3-interface-end-label-mismatch.sv:5:29: error[syntax-error]: end label "j" does not match "i"
@@ -698,35 +801,44 @@ tests/ch25/25.3-interfaces.sv	ok
 tests/ch25/25.3.1-example-without-interfaces.sv	ok	
 tests/ch25/25.3.2-named-bundle-interface.sv	ok	
 tests/ch25/25.5-modport-connection-incompatible.sv	ok	25.5-modport-connection-incompatible.sv:7:28: error[interface-port-mismatch]: port "x" of "m" is declared with modport "a", but is connected with "b"
-tests/ch25/25.5-modport-direction-violation.sv	false-accept	
+tests/ch25/25.5-modport-direction-violation.sv	ok	25.5-modport-direction-violation.sv:8:11: error[assign-to-input]: "req" is an input of modport slave and cannot be written through it (LRM 25.5)
 tests/ch25/25.5-modport-duplicate-name.sv	ok	25.5-modport-duplicate-name.sv:5:58: error[duplicate-declaration]: modport "a" is already declared in this scope
-tests/ch25/25.5-modport-hides-member.sv	false-accept	
+tests/ch25/25.5-modport-hides-member.sv	ok	25.5-modport-hides-member.sv:8:11: error[invalid-expression]: "ack" is not listed in modport master, so it cannot be reached through it (LRM 25.5)
 tests/ch25/25.5-modport-listed-member-access.sv	ok	
 tests/ch25/25.5-modport-selected-does-not-exist.sv	ok	25.5-modport-selected-does-not-exist.sv:10:11: error[interface-port-mismatch]: interface "bus" has no modport "nosuch"
 tests/ch25/25.5-modport-unknown-signal.sv	ok	25.5-modport-unknown-signal.sv:5:50: error[undeclared-identifier]: modport master lists nosuch, which the interface does not declare (LRM 25.5)
 tests/ch25/25.5-modport-with-ports-and-clocking.sv	ok	
 tests/ch25/25.5-modports.sv	ok	
+tests/ch25/25.5.1-named-port-bundle.sv	ok	
+tests/ch25/25.5.3-generic-interface-with-modport.sv	ok	
+tests/ch25/25.5.4-modport-expressions.sv	ok	
 tests/ch25/25.6-specify-with-interface-port.sv	ok	
 tests/ch25/25.7-export-without-definition.sv	ok	25.7-export-without-definition.sv:6:21: error[undeclared-identifier]: modport m exports nosuch, which is not declared (LRM 25.7)
 tests/ch25/25.7-import-unknown.sv	ok	25.7-import-unknown.sv:6:21: error[undeclared-identifier]: modport m imports nosuch, which is not declared (LRM 25.7)
 tests/ch25/25.7-tasks-in-interfaces.sv	ok	
+tests/ch25/25.7.1-tasks-in-interface.sv	ok	
+tests/ch25/25.7.2-tasks-in-modports.sv	ok	
+tests/ch25/25.7.4-multiple-task-exports.sv	ok	
 tests/ch25/25.8-parameterized-interfaces.sv	ok	
 tests/ch25/25.9-virtual-interface-from-modport-to-no-modport.sv	ok	
 tests/ch25/25.9-virtual-interface-modport-to-plain-assign.sv	ok	25.9-virtual-interface-modport-to-plain-assign.sv:9:15: error[incompatible-types]: cannot assign virtual bus.m to virtual bus
 tests/ch25/25.9-virtual-interface-new.sv	ok	25.9-virtual-interface-new.sv:8:15: error[class-rule]: a virtual interface holds an interface instance, it is not made with new (LRM 25.9)
 tests/ch25/25.9-virtual-interface-wrong-type.sv	ok	25.9-virtual-interface-wrong-type.sv:11:15: error[incompatible-types]: interface b cannot be assigned to a virtual a (LRM 25.9)
 tests/ch25/25.9-virtual-interfaces.sv	ok	
+tests/ch25/25.9.1-virtual-interface-clocking.sv	ok	
+tests/ch25/25.9.2-virtual-interface-modport-clocking.sv	ok	
 tests/ch26/26.2-duplicate-package.sv	ok	26.2-duplicate-package.sv:6:9: error[duplicate-definition]: package "p" is already defined
 tests/ch26/26.2-package-end-label-mismatch.sv	ok	26.2-package-end-label-mismatch.sv:5:25: error[syntax-error]: end label "q" does not match "p"
-tests/ch26/26.2-package-net-with-assignment.sv	ok	26.2-package-net-with-assignment.sv:8:8: error[invalid-type]: a package declares no nets: "w" is a net (LRM 26.2)
+tests/ch26/26.2-package-net-with-assignment.sv	ok	26.2-package-net-with-assignment.sv:8:12: error[invalid-type]: net "w" in a package cannot have an implicit continuous assignment (LRM 26.2)
 tests/ch26/26.2-package-with-always.sv	ok	26.2-package-with-always.sv:7:3: error[invalid-statement]: a package or the compilation unit holds no procedures (LRM 3.12.1, 9.2)
 tests/ch26/26.2-package-with-hierarchical-reference.sv	ok	26.2-package-with-hierarchical-reference.sv:7:11: error[invalid-expression]: a package cannot refer to "top" in the design hierarchy (LRM 26.2)
 tests/ch26/26.2-package-with-module.sv	ok	26.2-package-with-module.sv:6:10: error[syntax-error]: a package cannot contain a module, interface or program
-tests/ch26/26.2-package-with-net.sv	false-reject	26.2-package-with-net.sv:5:8: error[invalid-type]: a package declares no nets: "w" is a net (LRM 26.2)
+tests/ch26/26.2-package-with-net.sv	ok	0 error(s), 1 warning(s)
 tests/ch26/26.2-packages.sv	ok	
-tests/ch26/26.3-declaration-after-wildcard-import-used.sv	ok	26.3-declaration-after-wildcard-import-used.sv:10:11: error[undeclared-identifier]: "a" is used before its declaration (LRM 6.5)
+tests/ch26/26.3-declaration-after-wildcard-import-used.sv	ok	26.3-declaration-after-wildcard-import-used.sv:11:7: error[duplicate-declaration]: "a" is declared after a reference made p::a visible here (LRM 26.3)
 tests/ch26/26.3-explicit-import-conflicts-with-local.sv	ok	26.3-explicit-import-conflicts-with-local.sv:8:10: error[undeclared-identifier]: import of p::a conflicts with the declaration of a in this scope (LRM 26.3)
-tests/ch26/26.3-import-after-use-wildcard.sv	false-accept	
+tests/ch26/26.3-import-after-use-finds-outer.sv	ok	
+tests/ch26/26.3-import-after-use-wildcard.sv	ok	26.3-import-after-use-wildcard.sv:9:11: error[undeclared-identifier]: "a" is used before the import of p::* that supplies it (LRM 26.3)
 tests/ch26/26.3-import-unknown-item.sv	ok	26.3-import-unknown-item.sv:6:18: error[undeclared-identifier]: package p declares no nosuch (LRM 26.3)
 tests/ch26/26.3-import-unknown-package.sv	ok	26.3-import-unknown-package.sv:5:18: error[undeclared-identifier]: package nosuch is not defined (LRM 26.3)
 tests/ch26/26.3-local-declaration-wins-over-wildcard.sv	ok	
@@ -758,7 +870,7 @@ tests/ch27/27.4-genvar-rules.sv	ok
 tests/ch27/27.4-genvar-used-outside-loop.sv	ok	27.4-genvar-used-outside-loop.sv:8:14: error[invalid-expression]: genvar "i" is used outside a generate loop (LRM 27.4)
 tests/ch27/27.4-genvar-zero-iterations.sv	ok	
 tests/ch27/27.5-case-generate-no-match.sv	ok	
-tests/ch27/27.5-case-generate-two-defaults.sv	wrong-error	27.5-case-generate-two-defaults.sv:6:3: error[invalid-statement]: a case generate has one default item (LRM 27.5)
+tests/ch27/27.5-case-generate-two-defaults.sv	ok	27.5-case-generate-two-defaults.sv:8:5: error[invalid-statement]: a case generate has one default item (LRM 27.5)
 tests/ch27/27.5-conditional-generate-not-constant.sv	ok	27.5-conditional-generate-not-constant.sv:7:7: error[not-constant]: "c" is not a constant
 tests/ch27/27.5-conditional-generate.sv	ok	
 tests/ch27/27.5-generate-block-declares-same-name-as-outer.sv	ok	
@@ -769,32 +881,34 @@ tests/ch27/27.5-generate-case-without-endcase.sv	ok	27.5-generate-case-without-e
 tests/ch27/27.6-external-names-for-unnamed-blocks.sv	ok	
 tests/ch27/27.6-generate-block-hierarchical-reference.sv	ok	
 tests/ch27/27.6-generate-block-select-out-of-range.sv	ok	27.6-generate-block-select-out-of-range.sv:9:12: error[invalid-expression]: generate block "g" has no iteration 5: the loop makes 0 to 1 (LRM 27.6)
-tests/ch28/28.11-charge-strength-on-wire.sv	ok	28.11-charge-strength-on-wire.sv:5:24: error[invalid-type]: a charge strength applies to a trireg, not a wire (LRM 6.3.2.1)
-tests/ch28/28.11-net-strength-both-highz.sv	ok	28.11-net-strength-both-highz.sv:5:33: error[invalid-type]: a drive strength cannot be highz for both values (LRM 6.3.2.2)
-tests/ch28/28.11-net-strength-same-polarity.sv	ok	28.11-net-strength-same-polarity.sv:5:35: error[invalid-type]: a drive strength gives one strength for 0 and one for 1 (LRM 6.3.2.2)
+tests/ch28/28.10-gate-strength-on-pullup-wrong.sv	ok	28.10-gate-strength-on-pullup-wrong.sv:6:19: error[invalid-type]: a pullup takes one strength for 1 (LRM 28.10)
+tests/ch28/28.10-pullup-with-input.sv	ok	28.10-pullup-with-input.sv:5:29: error[invalid-type]: a pullup has 1 terminal(s), not 2 (LRM 28.10)
 tests/ch28/28.11-net-strengths.sv	ok	
+tests/ch28/28.15.2-charge-strength-on-wire.sv	ok	28.15.2-charge-strength-on-wire.sv:5:24: error[invalid-type]: a charge strength applies to a trireg, not a wire (LRM 6.3.2.1)
 tests/ch28/28.16-gate-delays.sv	ok	
 tests/ch28/28.16-trireg-three-delays-only.sv	ok	
 tests/ch28/28.16-wire-with-three-delays-and-decay.sv	ok	
 tests/ch28/28.3-and-with-three-delays-bad.sv	ok	28.3-and-with-three-delays-bad.sv:7:25: error[invalid-type]: a and takes at most 2 delay(s), not 3 (LRM 28.3.3)
-tests/ch28/28.3-buf-single-terminal.sv	ok	28.3-buf-single-terminal.sv:5:23: error[invalid-type]: a buf has at least 2 terminal(s), not 1 (LRM 28.4)
 tests/ch28/28.3-bufif-two-delays-ok-three-delays.sv	ok	
-tests/ch28/28.3-cmos-two-terminals.sv	ok	28.3-cmos-two-terminals.sv:5:27: error[invalid-type]: a cmos has 4 terminal(s), not 2 (LRM 28.4)
 tests/ch28/28.3-gate-declarations.sv	ok	
-tests/ch28/28.3-gate-instance-name-duplicate.sv	ok	28.3-gate-instance-name-duplicate.sv:5:45: error[invalid-type]: instance name g is already used (LRM 28.3.2)
+tests/ch28/28.3-gate-instance-name-duplicate.sv	ok	28.3-gate-instance-name-duplicate.sv:5:45: error[invalid-type]: instance name g is already used (LRM 28.3.4)
 tests/ch28/28.3-gate-range-reversed.sv	ok	
 tests/ch28/28.3-gate-strength-both-zero.sv	ok	28.3-gate-strength-both-zero.sv:5:25: error[invalid-type]: a drive strength gives one strength for 0 and one for 1 (LRM 28.3.2)
 tests/ch28/28.3-gate-strength-highz.sv	ok	28.3-gate-strength-highz.sv:5:25: error[invalid-type]: a drive strength cannot be highz for both values (LRM 28.3.2)
-tests/ch28/28.3-gate-strength-on-pullup-wrong.sv	ok	28.3-gate-strength-on-pullup-wrong.sv:6:19: error[invalid-type]: a pullup takes one strength for 1 (LRM 28.8)
 tests/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	ok	28.3-gate-terminal-width-mismatch-in-array.sv:5:55: error[invalid-type]: a terminal of an array of 4 gates is 1 or 4 bits, not 6 (LRM 28.3.5)
 tests/ch28/28.3-not-gate-too-many-delays.sv	ok	28.3-not-gate-too-many-delays.sv:5:22: error[invalid-type]: a and takes at most 2 delay(s), not 4 (LRM 28.3.3)
 tests/ch28/28.3-primitive-instance-without-terminals.sv	ok	28.3-primitive-instance-without-terminals.sv:5:16: error[syntax-error]: expected '(' to start the gate terminals, found ";"
-tests/ch28/28.3-pullup-with-input.sv	ok	28.3-pullup-with-input.sv:5:29: error[invalid-type]: a pullup has 1 terminal(s), not 2 (LRM 28.4)
-tests/ch28/28.3-tran-three-terminals.sv	ok	28.3-tran-three-terminals.sv:5:30: error[invalid-type]: a tran has 2 terminal(s), not 3 (LRM 28.4)
+tests/ch28/28.3.1-gate-type.sv	ok	
+tests/ch28/28.3.2-net-strength-both-highz.sv	ok	28.3.2-net-strength-both-highz.sv:5:33: error[invalid-type]: a drive strength cannot be highz for both values (LRM 6.3.2.2)
+tests/ch28/28.3.2-net-strength-same-polarity.sv	ok	28.3.2-net-strength-same-polarity.sv:5:35: error[invalid-type]: a drive strength gives one strength for 0 and one for 1 (LRM 6.3.2.2)
+tests/ch28/28.3.6-connection-list.sv	ok	
 tests/ch28/28.4-and-or-xor-gates.sv	ok	
-tests/ch28/28.6-tristate-gate-two-terminals.sv	ok	28.6-tristate-gate-two-terminals.sv:7:10: error[invalid-type]: a bufif1 has 3 terminal(s), not 2 (LRM 28.4)
+tests/ch28/28.5-buf-single-terminal.sv	ok	28.5-buf-single-terminal.sv:5:23: error[invalid-type]: a buf has at least 2 terminal(s), not 1 (LRM 28.5)
+tests/ch28/28.6-tristate-gate-two-terminals.sv	ok	28.6-tristate-gate-two-terminals.sv:7:10: error[invalid-type]: a bufif1 has 3 terminal(s), not 2 (LRM 28.6)
 tests/ch28/28.6-tristate-gates.sv	ok	
 tests/ch28/28.7-mos-switches.sv	ok	
+tests/ch28/28.8-tran-three-terminals.sv	ok	28.8-tran-three-terminals.sv:5:30: error[invalid-type]: a tran has 2 terminal(s), not 3 (LRM 28.8)
+tests/ch28/28.9-cmos-two-terminals.sv	ok	28.9-cmos-two-terminals.sv:5:27: error[invalid-type]: a cmos has 4 terminal(s), not 2 (LRM 28.9)
 tests/ch29/29.10-level-sensitive-dominance.sv	ok	0 error(s), 1 warning(s)
 tests/ch29/29.3-udp-bad-table-symbol.sv	ok	29.3-udp-bad-table-symbol.sv:5:40: error[syntax-error]: "2" is not a table symbol
 tests/ch29/29.3-udp-conflicting-rows.sv	ok	29.3-udp-conflicting-rows.sv:5:47: error[invalid-type]: this row and an earlier one have the same inputs but different outputs (LRM 29.3)
@@ -802,25 +916,29 @@ tests/ch29/29.3-udp-definition.sv	ok
 tests/ch29/29.3-udp-end-label-mismatch.sv	ok	29.3-udp-end-label-mismatch.sv:5:71: error[syntax-error]: end label "q" does not match "p"
 tests/ch29/29.3-udp-no-table.sv	ok	29.3-udp-no-table.sv:5:34: error[syntax-error]: expected a table before endprimitive
 tests/ch29/29.3-udp-output-first.sv	ok	29.3-udp-output-first.sv:5:30: error[invalid-type]: the output of a primitive is its first port (LRM 29.3)
-tests/ch29/29.3-udp-table-row-too-short.sv	ok	29.3-udp-table-row-too-short.sv:5:43: error[invalid-type]: a table row has 2 input field(s), not 1 (LRM 29.3)
+tests/ch29/29.3-udp-table-row-too-short.sv	ok	29.3-udp-table-row-too-short.sv:5:43: error[invalid-type]: a table row has 2 input field(s), not 1 (LRM 29.3.4)
 tests/ch29/29.3-udp-vector-port.sv	ok	29.3-udp-vector-port.sv:5:36: error[invalid-type]: a primitive port is a scalar (LRM 29.3)
 tests/ch29/29.3-udp-with-inout.sv	ok	29.3-udp-with-inout.sv:5:30: error[invalid-type]: a primitive has inputs and one output, not an inout (LRM 29.3)
+tests/ch29/29.3.3-udp-initial-bad-value.sv	ok	29.3.3-udp-initial-bad-value.sv:6:15: error[invalid-type]: the initial value of a primitive is 0, 1 or x (LRM 29.3.3)
+tests/ch29/29.3.3-udp-initial-on-combinational.sv	ok	29.3.3-udp-initial-on-combinational.sv:6:3: error[invalid-type]: only a sequential primitive has an initial value (LRM 29.3.3)
+tests/ch29/29.3.4-udp-sequential-row-too-short.sv	ok	29.3.4-udp-sequential-row-too-short.sv:6:9: error[invalid-type]: a sequential primitive row has a current state field (LRM 29.3.4)
 tests/ch29/29.3.5-z-in-udp-table.sv	ok	0 error(s), 1 warning(s)
-tests/ch29/29.5-sequential-udp.sv	ok	0 error(s), 1 warning(s)
-tests/ch29/29.5-udp-dash-in-input.sv	ok	29.5-udp-dash-in-input.sv:6:9: error[syntax-error]: "-" is not a table symbol
-tests/ch29/29.5-udp-initial-bad-value.sv	ok	29.5-udp-initial-bad-value.sv:6:15: error[invalid-type]: the initial value of a primitive is 0, 1 or x (LRM 29.5)
-tests/ch29/29.5-udp-initial-on-combinational.sv	ok	29.5-udp-initial-on-combinational.sv:6:3: error[invalid-type]: only a sequential primitive has an initial value (LRM 29.5)
-tests/ch29/29.5-udp-sequential-row-too-short.sv	ok	29.5-udp-sequential-row-too-short.sv:6:9: error[invalid-type]: a sequential primitive row has a current state field (LRM 29.5)
-tests/ch29/29.5-udp-two-edges-in-row.sv	ok	29.5-udp-two-edges-in-row.sv:6:9: error[syntax-error]: a row has at most one edge
+tests/ch29/29.3.6-udp-dash-in-input.sv	ok	29.3.6-udp-dash-in-input.sv:6:9: error[syntax-error]: "-" is not a table symbol
+tests/ch29/29.4-combinational-udp.sv	ok	
+tests/ch29/29.5-level-sensitive-udp.sv	ok	
+tests/ch29/29.6-sequential-udps.sv	ok	0 error(s), 1 warning(s)
+tests/ch29/29.6-udp-two-edges-in-row.sv	ok	29.6-udp-two-edges-in-row.sv:6:9: error[syntax-error]: a row has at most one edge
+tests/ch29/29.7-sequential-udp-initialization.sv	ok	
 tests/ch29/29.8-udp-instance-too-few-ports.sv	ok	29.8-udp-instance-too-few-ports.sv:6:24: error[too-many-ports]: primitive "p" has 3 terminals, not 2 (LRM 29.8)
 tests/ch29/29.8-udp-instances.sv	ok	
 tests/ch29/29.8-udp-three-delays.sv	ok	29.8-udp-three-delays.sv:6:22: error[invalid-instance]: a primitive instance takes at most two delays, not 3 (LRM 29.8)
+tests/ch29/29.9-mixed-level-and-edge.sv	ok	
+tests/ch3/3.10-configuration.sv	ok	
 tests/ch3/3.11-hierarchy.sv	ok	
 tests/ch3/3.12.1-compilation-unit-always.sv	ok	3.12.1-compilation-unit-always.sv:7:1: error[invalid-statement]: a package or the compilation unit holds no procedures (LRM 3.12.1, 9.2)
 tests/ch3/3.12.1-compilation-unit.sv	ok	
 tests/ch3/3.13-name-spaces.sv	ok	
 tests/ch3/3.13-same-name-in-one-space.sv	ok	3.13-same-name-in-one-space.sv:7:8: error[duplicate-declaration]: net "a" is already declared in this scope
-tests/ch3/3.14-time-units.sv	ok	
 tests/ch3/3.14-timeprecision-coarser-than-unit.sv	ok	3.14-timeprecision-coarser-than-unit.sv:5:25: error[invalid-type]: the time precision is no coarser than the time unit (LRM 3.14.2.2)
 tests/ch3/3.14-timeunit-after-declaration.sv	ok	3.14-timeunit-after-declaration.sv:7:3: error[invalid-type]: timeunit comes before the other items of its element (LRM 3.14.2.2)
 tests/ch3/3.14-timeunit-bad-magnitude.sv	ok	3.14-timeunit-bad-magnitude.sv:5:11: error[invalid-type]: timeunit takes a magnitude of 1, 10 or 100 and a time unit (LRM 3.14.2.2)
@@ -828,21 +946,29 @@ tests/ch3/3.14-timeunit-twice.sv	ok	3.14-timeunit-twice.sv:5:25: error[invalid-t
 tests/ch3/3.14.1-time-value-rounding.sv	ok	
 tests/ch3/3.14.2-timeunit-and-precision.sv	ok	
 tests/ch3/3.14.2.1-timescale-directive.sv	ok	
+tests/ch3/3.14.2.2-timeunit-in-each-element.sv	ok	
+tests/ch3/3.14.2.3-timeunit-overrides-timescale.sv	ok	
 tests/ch3/3.14.3-simulation-time-unit.sv	ok	
 tests/ch3/3.2-design-elements.sv	ok	
+tests/ch3/3.3-module.sv	ok	
+tests/ch3/3.4-program.sv	ok	
+tests/ch3/3.5-interface.sv	ok	
+tests/ch3/3.6-checker.sv	ok	
+tests/ch3/3.7-primitive.sv	ok	
 tests/ch3/3.8-subroutines.sv	ok	
+tests/ch3/3.9-package.sv	ok	
 tests/ch30/30.3-specify-blocks.sv	ok	
 tests/ch30/30.3-specify-without-endspecify.sv	ok	30.3-specify-without-endspecify.sv:8:1: error[syntax-error]: expected endspecify, found "endmodule"
-tests/ch30/30.4-ifnone-edge-path.sv	ok	30.4-ifnone-edge-path.sv:6:11: error[invalid-expression]: ifnone applies to a simple path, not an edge-sensitive one (LRM 30.4.5)
+tests/ch30/30.3-specparam-assigned.sv	ok	30.3-specparam-assigned.sv:7:11: error[assign-to-constant]: parameter "D" is a constant
+tests/ch30/30.3-specparam-outside-specify.sv	ok	
+tests/ch30/30.4-ifnone-edge-path.sv	ok	30.4-ifnone-edge-path.sv:6:11: error[invalid-expression]: ifnone applies to a simple path, not an edge-sensitive one (LRM 30.4.4.4)
 tests/ch30/30.4-ifnone-without-conditional-paths.sv	ok	
-tests/ch30/30.4-parallel-path-width-mismatch.sv	ok	30.4-parallel-path-width-mismatch.sv:7:11: error[invalid-expression]: a parallel path joins terminals of one width, not 4 and 2 (LRM 30.4.2)
-tests/ch30/30.4-path-delay-count.sv	ok	30.4-path-delay-count.sv:6:22: error[syntax-error]: a path takes 1, 2, 3, 6 or 12 delays, not 4
-tests/ch30/30.4-path-delay-not-constant.sv	ok	30.4-path-delay-not-constant.sv:7:22: error[invalid-expression]: a path delay is a constant expression, and d is not (LRM 30.5)
+tests/ch30/30.4-module-path.sv	ok	
+tests/ch30/30.4-parallel-path-width-mismatch.sv	ok	30.4-parallel-path-width-mismatch.sv:7:11: error[invalid-expression]: a parallel path joins terminals of one width, not 4 and 2 (LRM 30.4.5)
 tests/ch30/30.4-path-destination-not-output.sv	ok	30.4-path-destination-not-output.sv:6:17: error[invalid-expression]: a path destination is an output or inout port (LRM 30.4)
 tests/ch30/30.4-path-source-not-input.sv	ok	30.4-path-source-not-input.sv:6:12: error[invalid-expression]: a path source is an input or inout port (LRM 30.4)
 tests/ch30/30.4-path-unknown-signal.sv	ok	30.4-path-unknown-signal.sv:6:12: error[undeclared-identifier]: "nosuch" is not declared
-tests/ch30/30.4-specparam-assigned.sv	ok	30.4-specparam-assigned.sv:7:11: error[assign-to-constant]: parameter "D" is a constant
-tests/ch30/30.4-specparam-outside-specify.sv	ok	
+tests/ch30/30.4.2-simple-module-paths.sv	ok	
 tests/ch30/30.4.3-edge-sensitive-paths.sv	ok	
 tests/ch30/30.4.4-state-dependent-paths.sv	ok	
 tests/ch30/30.4.4.1-state-dependent-path-conditional-expression.sv	ok	
@@ -853,23 +979,36 @@ tests/ch30/30.4.7-path-polarity.sv	ok
 tests/ch30/30.4.7.1-unknown-polarity.sv	ok	
 tests/ch30/30.4.7.2-positive-polarity.sv	ok	
 tests/ch30/30.4.7.3-negative-polarity.sv	ok	
-tests/ch30/30.5-pulsestyle-unknown-output.sv	ok	30.5-pulsestyle-unknown-output.sv:6:30: error[undeclared-identifier]: "nosuch" is not declared
-tests/ch30/30.5-pulsestyle.sv	ok	
+tests/ch30/30.5-path-delay-count.sv	ok	30.5-path-delay-count.sv:6:22: error[syntax-error]: a path takes 1, 2, 3, 6 or 12 delays, not 4
+tests/ch30/30.5-path-delay-not-constant.sv	ok	30.5-path-delay-not-constant.sv:7:22: error[invalid-expression]: a path delay is a constant expression, and d is not (LRM 30.5)
 tests/ch30/30.5.1-transition-delay-count.sv	ok	30.5.1-transition-delay-count.sv:6:22: error[syntax-error]: a path takes 1, 2, 3, 6 or 12 delays, not 5
 tests/ch30/30.5.1-transition-delays.sv	ok	
 tests/ch30/30.5.2-x-transition-delays.sv	ok	
+tests/ch30/30.7-pulsestyle.sv	ok	
+tests/ch30/30.7.1-pulsestyle-unknown-output.sv	ok	30.7.1-pulsestyle-unknown-output.sv:6:30: error[undeclared-identifier]: "nosuch" is not declared
+tests/ch31/31.3-timing-check-limit-not-constant.sv	ok	31.3-timing-check-limit-not-constant.sv:7:34: error[invalid-expression]: a timing check limit is a constant expression, and lim is not (LRM 31.3)
+tests/ch31/31.3-timing-check-outside-specify.sv	ok	31.3-timing-check-outside-specify.sv:6:3: error[syntax-error]: unexpected token "$setup", skipping to the next declaration
+tests/ch31/31.3-timing-check-unknown-name.sv	ok	31.3-timing-check-unknown-name.sv:6:11: error[syntax-error]: $nosuchcheck is not a timing check
 tests/ch31/31.3-timing-checks.sv	ok	
+tests/ch31/31.3.1-timing-check-too-few-arguments.sv	ok	31.3.1-timing-check-too-few-arguments.sv:6:11: error[syntax-error]: $setup takes 3 to 4 arguments, not 2
+tests/ch31/31.3.2-hold.sv	ok	
+tests/ch31/31.3.3-setuphold.sv	ok	
+tests/ch31/31.3.4-removal.sv	ok	
+tests/ch31/31.3.5-recovery.sv	ok	
+tests/ch31/31.3.6-recrem.sv	ok	
 tests/ch31/31.4-clock-and-control-checks.sv	ok	
-tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	ok	31.4-timing-check-bad-edge-descriptor.sv:6:21: error[invalid-expression]: an edge descriptor is two different values of 0, 1, x and z, not 22 (LRM 31.4)
-tests/ch31/31.4-timing-check-limit-not-constant.sv	ok	31.4-timing-check-limit-not-constant.sv:7:34: error[invalid-expression]: a timing check limit is a constant expression, and lim is not (LRM 31.3)
-tests/ch31/31.4-timing-check-notifier-not-variable.sv	ok	31.4-timing-check-notifier-not-variable.sv:7:37: error[invalid-expression]: the notifier of a timing check is a variable, and ntf is a net (LRM 31.5)
-tests/ch31/31.4-timing-check-outside-specify.sv	ok	31.4-timing-check-outside-specify.sv:6:3: error[syntax-error]: unexpected token "$setup", skipping to the next declaration
-tests/ch31/31.4-timing-check-too-few-arguments.sv	ok	31.4-timing-check-too-few-arguments.sv:6:11: error[syntax-error]: $setup takes 3 to 4 arguments, not 2
-tests/ch31/31.4-timing-check-unknown-name.sv	ok	31.4-timing-check-unknown-name.sv:6:11: error[syntax-error]: $nosuchcheck is not a timing check
+tests/ch31/31.4.1-skew.sv	ok	
+tests/ch31/31.4.2-timeskew.sv	ok	
+tests/ch31/31.4.3-fullskew.sv	ok	
+tests/ch31/31.4.4-width.sv	ok	
+tests/ch31/31.4.5-period.sv	ok	
+tests/ch31/31.4.6-nochange.sv	ok	
+tests/ch31/31.5-timing-check-bad-edge-descriptor.sv	ok	31.5-timing-check-bad-edge-descriptor.sv:6:21: error[invalid-expression]: an edge descriptor is two different values of 0, 1, x and z, not 22 (LRM 31.5)
+tests/ch31/31.6-timing-check-notifier-not-variable.sv	ok	31.6-timing-check-notifier-not-variable.sv:7:37: error[invalid-expression]: the notifier of a timing check is a variable, and ntf is a net (LRM 31.6)
 tests/ch31/31.7-conditioned-events.sv	ok	
 tests/ch31/31.8-vector-signals-in-timing-checks.sv	ok	
-tests/ch32/32.8-sdf-annotate-without-file.sv	ok	32.8-sdf-annotate-without-file.sv:5:19: error[argument-count]: $sdf_annotate takes at least 1 argument(s), not 0
-tests/ch32/32.8-sdf-annotate.sv	ok	
+tests/ch32/32.9-sdf-annotate-without-file.sv	ok	32.9-sdf-annotate-without-file.sv:5:19: error[argument-count]: $sdf_annotate takes at least 1 argument(s), not 0
+tests/ch32/32.9-sdf-annotate.sv	ok	
 tests/ch33/33.4-config-duplicate-name.sv	ok	33.4-config-duplicate-name.sv:7:8: error[duplicate-definition]: configuration "c" is already defined
 tests/ch33/33.4-config-end-label-mismatch.sv	ok	33.4-config-end-label-mismatch.sv:6:35: error[syntax-error]: end label "d" does not match "c"
 tests/ch33/33.4-config-hierarchical.sv	ok	
@@ -878,31 +1017,51 @@ tests/ch33/33.4-config-two-defaults.sv	ok	33.4-config-two-defaults.sv:6:42: erro
 tests/ch33/33.4-config-use-without-target.sv	ok	33.4-config-use-without-target.sv:5:23: error[syntax-error]: malformed cell rule
 tests/ch33/33.4-config-without-design.sv	ok	33.4-config-without-design.sv:7:1: error[syntax-error]: expected a design statement before endconfig
 tests/ch33/33.4-configurations.sv	ok	
+tests/ch33/33.4.1-configuration-syntax.sv	ok	
+tests/ch33/33.4.1.4-cell-clause.sv	ok	
+tests/ch33/33.4.1.5-liblist-clause.sv	ok	
+tests/ch33/33.4.3-config-parameters.sv	ok	
 tests/ch33/33.6-configuration-examples.sv	ok	
 tests/ch33/33.6.1-config-default-configuration.sv	ok	
 tests/ch33/33.6.2-config-default-clause.sv	ok	
 tests/ch33/33.6.3-config-cell-clause.sv	ok	
 tests/ch33/33.6.4-config-instance-clause.sv	ok	
 tests/ch33/33.6.5-hierarchical-config.sv	ok	
-tests/ch34/34.4-protect-envelope.sv	ok	
+tests/ch34/34.1-protected-envelope-overview.sv	ok	
+tests/ch34/34.3-protect-envelope.sv	ok	
 tests/ch34/34.4-protect-pragmas.sv	ok	
+tests/ch35/35.2-dpi-overview.sv	ok	
+tests/ch35/35.4-dpi-duplicate-import.sv	ok	35.4-dpi-duplicate-import.sv:8:37: error[duplicate-declaration]: function "f" is already declared in this scope
 tests/ch35/35.5-dpi-bad-return-type.sv	ok	35.5-dpi-bad-return-type.sv:5:43: error[syntax-error]: expected ';' after function signature
-tests/ch35/35.5-dpi-duplicate-import.sv	ok	35.5-dpi-duplicate-import.sv:8:37: error[duplicate-declaration]: function "f" is already declared in this scope
 tests/ch35/35.5-dpi-import-bad-language.sv	ok	35.5-dpi-import-bad-language.sv:5:18: error[syntax-error]: a DPI import names the language "DPI-C", not "DPI-X" (LRM 35.5)
 tests/ch35/35.5-dpi-imports.sv	ok	
 tests/ch35/35.5-dpi-pure-task.sv	ok	35.5-dpi-pure-task.sv:5:31: error[syntax-error]: a DPI task cannot be pure (LRM 35.5.2)
 tests/ch35/35.5-dpi-pure-with-output.sv	ok	35.5-dpi-pure-with-output.sv:6:62: error[syntax-error]: a pure DPI function has input arguments only (LRM 35.5.2)
+tests/ch35/35.5.1-import-semantic-constraints.sv	ok	
 tests/ch35/35.5.1.2-dpi-input-output-inout-arguments.sv	ok	
+tests/ch35/35.5.3-context-functions.sv	ok	
+tests/ch35/35.5.6-formal-argument-types.sv	ok	
 tests/ch35/35.5.6.1-dpi-open-arrays.sv	ok	
 tests/ch35/35.7-dpi-export-twice.sv	ok	35.7-dpi-export-twice.sv:8:3: error[duplicate-declaration]: f is exported twice (LRM 35.7)
 tests/ch35/35.7-dpi-exports.sv	ok	
 tests/ch35/35.9-disabling-dpi.sv	ok	
-tests/ch36/36.3-system-call-unterminated.sv	ok	36.3-system-call-unterminated.sv:5:32: error[syntax-error]: expected ')' to close the argument list, found ";"
 tests/ch36/36.3-system-name-without-name.sv	ok	36.3-system-name-without-name.sv:5:19: error[syntax-error]: a system task name follows the $ (LRM 20.1)
 tests/ch36/36.3-user-defined-system-tasks.sv	ok	
-tests/ch4/4.4-observed-and-reactive.sv	ok	
+tests/ch36/36.3.2-override-builtin-name.sv	ok	
+tests/ch36/36.4-system-call-unterminated.sv	ok	36.4-system-call-unterminated.sv:5:32: error[syntax-error]: expected ')' to close the argument list, found ";"
+tests/ch36/36.5-user-defined-function-types.sv	ok	
 tests/ch4/4.4-preponed-sampling.sv	ok	
-tests/ch4/4.9-scheduling-constructs.sv	ok	
+tests/ch4/4.4.2.4-nba-region.sv	ok	
+tests/ch4/4.4.2.5-observed-region.sv	ok	
+tests/ch4/4.4.2.6-reactive-region.sv	ok	
+tests/ch4/4.4.2.7-re-inactive-region.sv	ok	
+tests/ch4/4.4.2.8-re-nba-region.sv	ok	
+tests/ch4/4.4.2.9-postponed-region.sv	ok	
+tests/ch4/4.9.1-continuous-assignment-event.sv	ok	
+tests/ch4/4.9.3-blocking-assignment-event.sv	ok	
+tests/ch4/4.9.4-nonblocking-assignment-event.sv	ok	
+tests/ch4/4.9.6-port-connection-event.sv	ok	
+tests/ch4/4.9.7-subroutine-event.sv	ok	
 tests/ch5/5.10-structure-literal-mixed.sv	ok	5.10-structure-literal-mixed.sv:8:20: error[syntax-error]: an assignment pattern has keys throughout or nowhere, or one replication
 tests/ch5/5.10-structure-literal-too-many.sv	ok	5.10-structure-literal-too-many.sv:7:12: error[incompatible-types]: the pattern has 3 items for 2 elements
 tests/ch5/5.10-structure-literal-unknown-member.sv	ok	5.10-structure-literal-unknown-member.sv:7:12: error[incompatible-types]: the pattern gives no value for element 1
@@ -941,7 +1100,7 @@ tests/ch5/5.6.2-keywords-lower-case-only.sv	ok
 tests/ch5/5.6.3-system-names.sv	ok	
 tests/ch5/5.6.4-compiler-directive-define.sv	ok	
 tests/ch5/5.6.4-undefined-macro.sv	ok	5.6.4-undefined-macro.sv:6:10: error[syntax-error]: expected an expression, found "NO_SUCH_MACRO"
-tests/ch5/5.7-numbers-in-expressions.sv	ok	
+tests/ch5/5.7-integer-and-real-numbers-mix.sv	ok	
 tests/ch5/5.7.1-binary-digit-out-of-range.sv	ok	5.7.1-binary-digit-out-of-range.sv:6:24: error[syntax-error]: unexpected "20" in expression
 tests/ch5/5.7.1-decimal-x-with-digits.sv	ok	5.7.1-decimal-x-with-digits.sv:8:19: error[preprocessor-error]: a decimal literal's digits cannot include x, z or ? with other digits (LRM 5.7.1)
 tests/ch5/5.7.1-hex-digit-out-of-range.sv	ok	5.7.1-hex-digit-out-of-range.sv:6:23: error[syntax-error]: unexpected "G" in expression
@@ -999,13 +1158,26 @@ tests/ch6/6.14-chandle-integer-assign.sv	ok	6.14-chandle-integer-assign.sv:8:15:
 tests/ch6/6.14-chandle-net.sv	ok	6.14-chandle-net.sv:8:10: error[invalid-lvalue]: a chandle cannot be driven by a continuous assignment (LRM 6.14)
 tests/ch6/6.14-chandle.sv	ok	
 tests/ch6/6.15-class-handle.sv	ok	
-tests/ch6/6.16-string-conversion-methods.sv	ok	
 tests/ch6/6.16-string-method-wrong-arguments.sv	ok	6.16-string-method-wrong-arguments.sv:8:11: error[argument-count]: putc takes at least 2 argument(s), not 1
-tests/ch6/6.16-string-methods.sv	ok	
 tests/ch6/6.16-string-operators.sv	ok	
 tests/ch6/6.16-string-plus.sv	ok	6.16-string-plus.sv:8:15: error[incompatible-types]: operator + does not apply to string and string
 tests/ch6/6.16-string-unknown-method.sv	ok	6.16-string-unknown-method.sv:8:15: error[undeclared-identifier]: string has no member "length"
 tests/ch6/6.16.1-len-takes-no-arguments.sv	ok	6.16.1-len-takes-no-arguments.sv:8:15: error[argument-count]: len takes at most 0 argument(s), not 1
+tests/ch6/6.16.1-string-len.sv	ok	
+tests/ch6/6.16.10-string-atoreal.sv	ok	
+tests/ch6/6.16.11-string-itoa.sv	ok	
+tests/ch6/6.16.12-string-hextoa.sv	ok	
+tests/ch6/6.16.13-string-octtoa.sv	ok	
+tests/ch6/6.16.14-string-bintoa.sv	ok	
+tests/ch6/6.16.15-string-realtoa.sv	ok	
+tests/ch6/6.16.2-string-putc.sv	ok	
+tests/ch6/6.16.3-string-getc.sv	ok	
+tests/ch6/6.16.4-string-toupper.sv	ok	
+tests/ch6/6.16.5-string-tolower.sv	ok	
+tests/ch6/6.16.6-string-compare.sv	ok	
+tests/ch6/6.16.7-string-icompare.sv	ok	
+tests/ch6/6.16.8-string-substr.sv	ok	
+tests/ch6/6.16.9-string-atoi-atohex-atooct-atobin.sv	ok	
 tests/ch6/6.17-event-arithmetic.sv	ok	6.17-event-arithmetic.sv:8:15: error[incompatible-types]: operator + does not apply to event and event
 tests/ch6/6.17-event-assigned-integer.sv	ok	6.17-event-assigned-integer.sv:7:15: error[incompatible-types]: cannot assign integer to event
 tests/ch6/6.17-event.sv	ok	
@@ -1023,7 +1195,7 @@ tests/ch6/6.19.1-enum-duplicate-name.sv	ok	6.19.1-enum-duplicate-name.sv:6:24: e
 tests/ch6/6.19.1-enum-duplicate-value-by-increment.sv	ok	6.19.1-enum-duplicate-value-by-increment.sv:6:32: error[invalid-enum-value]: enum member "C" has the same value 2 as "A" (LRM 6.19)
 tests/ch6/6.19.1-enum-duplicate-value.sv	ok	6.19.1-enum-duplicate-value.sv:6:29: error[invalid-enum-value]: enum member "B" has the same value 1 as "A" (LRM 6.19)
 tests/ch6/6.19.1-enum-increment-overflow.sv	ok	6.19.1-enum-increment-overflow.sv:7:35: error[invalid-enum-value]: the value 4 of enum member "B" does not fit the base type, which holds 0 to 3 (LRM 6.19)
-tests/ch6/6.19.1-enum-member-after-x.sv	ok	6.19.1-enum-member-after-x.sv:7:40: error[invalid-enum-value]: enum member "V" follows a member with an x or z value and needs a value of its own (LRM 6.19.2)
+tests/ch6/6.19.1-enum-member-after-x.sv	ok	6.19.1-enum-member-after-x.sv:7:40: error[invalid-enum-value]: enum member "V" follows a member with an x or z value and needs a value of its own (LRM 6.19)
 tests/ch6/6.19.1-enum-name-conflicts-with-variable.sv	ok	6.19.1-enum-name-conflicts-with-variable.sv:8:18: error[duplicate-declaration]: enum member "A" is already declared in this scope
 tests/ch6/6.19.1-enum-non-integer-base.sv	ok	6.19.1-enum-non-integer-base.sv:6:16: error[invalid-enum-value]: the base type of an enum must be an integral type, not real (LRM 6.19)
 tests/ch6/6.19.1-enum-sized-value-wrong-size.sv	ok	6.19.1-enum-sized-value-wrong-size.sv:7:32: error[invalid-enum-value]: the value of enum member "A" is 3 bits wide, the base type is 2 (LRM 6.19)
@@ -1041,10 +1213,15 @@ tests/ch6/6.19.3-enum-assign-other-enum-member.sv	ok	6.19.3-enum-assign-other-en
 tests/ch6/6.19.3-enum-assign-other-enum.sv	ok	6.19.3-enum-assign-other-enum.sv:10:15: error[cast-required]: assigning e2_t to e1_t needs a cast
 tests/ch6/6.19.4-enum-in-expressions.sv	ok	
 tests/ch6/6.19.5-enum-method-too-many-arguments.sv	ok	6.19.5-enum-method-too-many-arguments.sv:8:15: error[argument-count]: first takes at most 0 argument(s), not 1
-tests/ch6/6.19.5-enum-methods.sv	ok	
 tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	
 tests/ch6/6.19.5-enum-num-takes-no-argument.sv	ok	6.19.5-enum-num-takes-no-argument.sv:9:15: error[argument-count]: num takes at most 0 argument(s), not 1
 tests/ch6/6.19.5-enum-type-methods.sv	ok	
+tests/ch6/6.19.5.1-enum-first.sv	ok	
+tests/ch6/6.19.5.2-enum-last.sv	ok	
+tests/ch6/6.19.5.3-enum-next.sv	ok	
+tests/ch6/6.19.5.4-enum-prev.sv	ok	
+tests/ch6/6.19.5.5-enum-num.sv	ok	
+tests/ch6/6.19.5.6-enum-name.sv	ok	
 tests/ch6/6.20-const-without-initializer.sv	ok	6.20-const-without-initializer.sv:6:13: error[invalid-type]: a const variable needs an initial value (LRM 6.20.6)
 tests/ch6/6.20-constant-kinds.sv	ok	
 tests/ch6/6.20.1-parameter-forms.sv	ok	
@@ -1059,9 +1236,9 @@ tests/ch6/6.20.2-parameter-override-by-name-and-position.sv	ok
 tests/ch6/6.20.2-parameter-too-many-positional.sv	ok	6.20.2-parameter-too-many-positional.sv:8:14: error[too-many-parameters]: "child" has 1 overridable parameters, not 2
 tests/ch6/6.20.2-parameter-type-and-range.sv	ok	
 tests/ch6/6.20.2-parameter-unknown-name.sv	ok	6.20.2-parameter-unknown-name.sv:8:12: error[unknown-parameter]: module "child" has no parameter "Z"
+tests/ch6/6.20.2-value-parameter-given-a-type.sv	ok	6.20.2-value-parameter-given-a-type.sv:8:12: error[invalid-expression]: parameter "P" takes a value, not a type (LRM 6.20.3)
 tests/ch6/6.20.3-type-parameter-given-a-value.sv	ok	6.20.3-type-parameter-given-a-value.sv:9:12: error[invalid-expression]: type parameter "T" takes a type, not an expression (LRM 6.20.3)
 tests/ch6/6.20.3-type-parameters.sv	ok	
-tests/ch6/6.20.3-value-parameter-given-a-type.sv	ok	6.20.3-value-parameter-given-a-type.sv:8:12: error[invalid-expression]: parameter "P" takes a value, not a type (LRM 6.20.3)
 tests/ch6/6.20.4-localparam-defparam.sv	ok	6.20.4-localparam-defparam.sv:10:12: error[local-parameter-override]: parameter "L" of child cannot be overridden
 tests/ch6/6.20.4-localparam-in-parameter-port-list-override.sv	ok	6.20.4-localparam-in-parameter-port-list-override.sv:8:15: error[local-parameter-override]: parameter "B" of m cannot be overridden
 tests/ch6/6.20.4-localparam-in-parameter-port-list.sv	ok	
@@ -1132,9 +1309,11 @@ tests/ch6/6.5-net-multiple-drivers.sv	ok
 tests/ch6/6.5-variable-continuous-and-procedural.sv	ok	6.5-variable-continuous-and-procedural.sv:8:11: error[multiple-drivers]: variable "v" is driven by a continuous assignment and by initial
 tests/ch6/6.5-variable-two-continuous-assignments.sv	ok	6.5-variable-two-continuous-assignments.sv:9:10: error[multiple-drivers]: variable "v" is driven by a continuous assignment and by a continuous assignment
 tests/ch6/6.5-variable-two-procedural-blocks.sv	ok	
-tests/ch6/6.6-net-types.sv	ok	
+tests/ch6/6.6-net-type-keywords.sv	ok	
 tests/ch6/6.6.2-uwire-one-driver.sv	ok	
 tests/ch6/6.6.2-uwire-two-drivers.sv	ok	6.6.2-uwire-two-drivers.sv:10:10: error[multiple-drivers]: uwire net "w" is driven by a continuous assignment and by a continuous assignment
+tests/ch6/6.6.3-wired-and-or.sv	ok	
+tests/ch6/6.6.5-tri0-tri1-undriven.sv	ok	
 tests/ch6/6.6.6-supply-nets.sv	ok	
 tests/ch6/6.6.7-nettype-of-string.sv	ok	6.6.7-nettype-of-string.sv:8:18: error[invalid-type]: the data type of a nettype cannot be string (LRM 6.6.7)
 tests/ch6/6.6.7-user-defined-nettype.sv	ok	
@@ -1155,9 +1334,15 @@ tests/ch6/6.9.1-vector-ranges.sv	ok
 tests/ch6/6.9.2-vectored-and-scalared.sv	ok	
 tests/ch7/7.10-queues.sv	ok	
 tests/ch7/7.10.2-queue-method-arguments.sv	ok	7.10.2-queue-method-arguments.sv:7:11: error[argument-count]: insert takes at least 2 argument(s), not 1
-tests/ch7/7.10.2-queue-methods.sv	ok	
 tests/ch7/7.10.2-queue-pop-with-argument.sv	ok	7.10.2-queue-pop-with-argument.sv:8:15: error[argument-count]: pop_front takes at most 0 argument(s), not 1
 tests/ch7/7.10.2-queue-push-wrong-type.sv	ok	7.10.2-queue-push-wrong-type.sv:8:11: error[incompatible-types]: cannot put a struct {int a;} in a queue of string
+tests/ch7/7.10.2.1-queue-size.sv	ok	
+tests/ch7/7.10.2.2-queue-insert.sv	ok	
+tests/ch7/7.10.2.3-queue-delete.sv	ok	
+tests/ch7/7.10.2.4-queue-pop-front.sv	ok	
+tests/ch7/7.10.2.5-queue-pop-back.sv	ok	
+tests/ch7/7.10.2.6-queue-push-front.sv	ok	
+tests/ch7/7.10.2.7-queue-push-back.sv	ok	
 tests/ch7/7.10.3-queue-references.sv	ok	
 tests/ch7/7.10.4-queue-assignment-and-concatenation.sv	ok	
 tests/ch7/7.10.5-bounded-queue-bound-negative.sv	ok	7.10.5-bounded-queue-bound-negative.sv:7:12: error[invalid-type]: the bound of a queue cannot be negative
@@ -1183,7 +1368,6 @@ tests/ch7/7.2-struct-empty.sv	ok	7.2-struct-empty.sv:6:3: error[invalid-type]: a
 tests/ch7/7.2-struct-member-initializer.sv	ok	
 tests/ch7/7.2-struct-unknown-member.sv	ok	7.2-struct-unknown-member.sv:8:15: error[undeclared-identifier]: struct {int a;} has no member "b"
 tests/ch7/7.2.1-packed-struct-4-state.sv	ok	
-tests/ch7/7.2.1-packed-struct-member-initializer.sv	ok	7.2.1-packed-struct-member-initializer.sv:7:31: error[invalid-type]: member "a" of a packed structure cannot have a default value (LRM 7.2.2)
 tests/ch7/7.2.1-packed-struct-of-packed-struct.sv	ok	
 tests/ch7/7.2.1-packed-struct-real-member.sv	ok	7.2.1-packed-struct-real-member.sv:6:24: error[invalid-type]: member r of a packed aggregate is real, which is not a packed type (LRM 7.2.1)
 tests/ch7/7.2.1-packed-struct-signed.sv	ok	
@@ -1192,6 +1376,7 @@ tests/ch7/7.2.1-packed-struct-unpacked-member.sv	ok	7.2.1-packed-struct-unpacked
 tests/ch7/7.2.1-packed-struct.sv	ok	
 tests/ch7/7.2.2-assign-struct-to-different-struct.sv	ok	7.2.2-assign-struct-to-different-struct.sv:9:15: error[incompatible-types]: cannot assign t_t to s_t
 tests/ch7/7.2.2-assign-to-struct.sv	ok	
+tests/ch7/7.2.2-packed-struct-member-initializer.sv	ok	7.2.2-packed-struct-member-initializer.sv:7:31: error[invalid-type]: member "a" of a packed structure cannot have a default value (LRM 7.2.2)
 tests/ch7/7.2.2-struct-pattern-missing-member.sv	ok	7.2.2-struct-pattern-missing-member.sv:9:15: error[incompatible-types]: the pattern gives no value for element 1
 tests/ch7/7.3-union.sv	ok	
 tests/ch7/7.3.1-packed-union-different-widths.sv	ok	7.3.1-packed-union-different-widths.sv:6:53: error[invalid-type]: member b of a packed union has a different width from a (LRM 7.3.1)
@@ -1219,16 +1404,18 @@ tests/ch7/7.4.5-too-many-indices.sv	ok	7.4.5-too-many-indices.sv:8:15: error[inv
 tests/ch7/7.4.6-array-arithmetic.sv	ok	7.4.6-array-arithmetic.sv:8:15: error[incompatible-types]: operator + does not apply to int [0:3] and int [0:3]
 tests/ch7/7.4.6-array-compare-different-size.sv	ok	7.4.6-array-compare-different-size.sv:8:17: error[incompatible-types]: cannot compare int [0:3] with int [0:4]
 tests/ch7/7.4.6-array-operations.sv	ok	
+tests/ch7/7.5-dynamic-array-declaration.sv	ok	
 tests/ch7/7.5-dynamic-array-in-packed.sv	ok	7.5-dynamic-array-in-packed.sv:7:3: error[invalid-type]: a packed dimension needs a range (LRM 7.4.1)
 tests/ch7/7.5-dynamic-array-new-on-fixed.sv	ok	7.5-dynamic-array-new-on-fixed.sv:7:15: error[class-rule]: "new[]" sizes a dynamic array, but the target is a int [0:3] (LRM 7.5.1)
-tests/ch7/7.5-dynamic-arrays.sv	ok	
+tests/ch7/7.5.1-new-with-initializer.sv	ok	
 tests/ch7/7.5.2-size-of-dynamic-array.sv	ok	
+tests/ch7/7.5.3-delete-dynamic-array.sv	ok	
 tests/ch7/7.6-array-assignment-different-element.sv	ok	7.6-array-assignment-different-element.sv:8:15: error[incompatible-types]: cannot assign string [0:2] to int [0:2]
 tests/ch7/7.6-array-assignment.sv	ok	
 tests/ch7/7.6-fixed-array-different-size.sv	ok	7.6-fixed-array-different-size.sv:7:15: error[incompatible-types]: cannot assign int [0:3] to int [0:2]
 tests/ch7/7.7-array-argument-wrong-size.sv	ok	7.7-array-argument-wrong-size.sv:9:19: error[incompatible-types]: cannot assign int [0:4] to int [0:3]
 tests/ch7/7.7-arrays-as-arguments.sv	ok	
-tests/ch7/7.8-associative-arrays.sv	ok	
+tests/ch7/7.8-associative-array-declaration.sv	ok	
 tests/ch7/7.8.1-wildcard-index.sv	ok	
 tests/ch7/7.8.2-string-index-with-integer.sv	ok	7.8.2-string-index-with-integer.sv:7:13: error[invalid-expression]: an array indexed by string takes a string index, not integer (LRM 7.8.2)
 tests/ch7/7.8.2-string-index.sv	ok	
@@ -1238,12 +1425,18 @@ tests/ch7/7.8.5-index-of-unpacked-struct.sv	ok
 tests/ch7/7.8.5-other-index-types.sv	ok	7.8.5-other-index-types.sv:7:10: error[invalid-type]: an associative array cannot be indexed by real (LRM 7.8.5)
 tests/ch7/7.8.6-invalid-index-read.sv	ok	
 tests/ch7/7.8.7-associative-element-allocation.sv	ok	
-tests/ch7/7.9-associative-array-methods.sv	ok	
+tests/ch7/7.9.1-assoc-num-and-size.sv	ok	
 tests/ch7/7.9.1-num-with-argument.sv	ok	7.9.1-num-with-argument.sv:8:15: error[argument-count]: num takes at most 0 argument(s), not 1
 tests/ch7/7.9.11-associative-array-literal-bad-key.sv	ok	7.9.11-associative-array-literal-bad-key.sv:6:22: error[cast-required]: assigning integer to string needs a cast
 tests/ch7/7.9.11-associative-array-literal-positional.sv	ok	7.9.11-associative-array-literal-positional.sv:7:22: error[incompatible-types]: an associative array literal gives index:value pairs (LRM 7.9.11)
 tests/ch7/7.9.11-associative-array-literals.sv	ok	
+tests/ch7/7.9.2-assoc-delete.sv	ok	
+tests/ch7/7.9.3-assoc-exists.sv	ok	
 tests/ch7/7.9.3-exists-without-argument.sv	ok	7.9.3-exists-without-argument.sv:8:15: error[argument-count]: exists takes at least 1 argument(s), not 0
+tests/ch7/7.9.4-assoc-first.sv	ok	
+tests/ch7/7.9.5-assoc-last.sv	ok	
+tests/ch7/7.9.6-assoc-next.sv	ok	
+tests/ch7/7.9.7-assoc-prev.sv	ok	
 tests/ch7/7.9.8-traversal-argument-not-variable.sv	ok	7.9.8-traversal-argument-not-variable.sv:8:23: error[invalid-expression]: the argument of first receives the index and must be a variable (LRM 7.9)
 tests/ch7/7.9.8-traversal-argument-types.sv	ok	
 tests/ch7/7.9.9-associative-array-assign-different-index.sv	ok	7.9.9-associative-array-assign-different-index.sv:8:15: error[incompatible-types]: cannot assign int [int] to int [string]
@@ -1275,9 +1468,9 @@ tests/ch8/8.18-local-access-from-subclass.sv	ok	8.18-local-access-from-subclass.
 tests/ch8/8.18-local-access-outside.sv	ok	8.18-local-access-outside.sv:8:11: error[class-rule]: local member "l" of class A is not visible here (LRM 8.18)
 tests/ch8/8.18-local-and-protected.sv	ok	8.18-local-and-protected.sv:6:12: error[syntax-error]: a member cannot be both local and protected (LRM 8.18)
 tests/ch8/8.18-protected-access-outside.sv	ok	8.18-protected-access-outside.sv:8:11: error[class-rule]: protected member "p" of class A is not visible here (LRM 8.18)
-tests/ch8/8.19-const-assigned-after-new.sv	ok	8.19-const-assigned-after-new.sv:8:26: error[assign-to-constant]: "a" is a const property and cannot be assigned here (LRM 8.20)
-tests/ch8/8.19-const-assigned-in-method.sv	ok	8.19-const-assigned-in-method.sv:6:44: error[assign-to-constant]: "b" is a const property and cannot be assigned here (LRM 8.20)
-tests/ch8/8.19-const-assigned-twice.sv	ok	8.19-const-assigned-twice.sv:7:45: error[assign-to-constant]: "a" is a const property and cannot be assigned here (LRM 8.20)
+tests/ch8/8.19-const-assigned-after-new.sv	ok	8.19-const-assigned-after-new.sv:8:26: error[assign-to-constant]: "a" is a const property and cannot be assigned here (LRM 8.19)
+tests/ch8/8.19-const-assigned-in-method.sv	ok	8.19-const-assigned-in-method.sv:6:44: error[assign-to-constant]: "b" is a const property and cannot be assigned here (LRM 8.19)
+tests/ch8/8.19-const-assigned-twice.sv	ok	8.19-const-assigned-twice.sv:7:45: error[assign-to-constant]: "a" is a const property and cannot be assigned here (LRM 8.19)
 tests/ch8/8.19-const-properties.sv	ok	
 tests/ch8/8.20-virtual-methods.sv	ok	
 tests/ch8/8.20-virtual-on-property.sv	ok	8.20-virtual-on-property.sv:6:12: error[syntax-error]: unexpected token "virtual", skipping to the next declaration
@@ -1311,13 +1504,15 @@ tests/ch8/8.25.1-parameterized-class-scope-default.sv	ok
 tests/ch8/8.25.1-parameterized-class-scope.sv	ok	
 tests/ch8/8.26-extends-and-implements.sv	ok	
 tests/ch8/8.26-implements-a-class.sv	ok	8.26-implements-a-class.sv:8:9: error[class-rule]: class "B" implements "A", which is not an interface class (LRM 8.26)
-tests/ch8/8.26-implements-not-implemented.sv	ok	8.26-implements-not-implemented.sv:7:9: error[class-rule]: class "C" does not provide the method "f" of interface class "I" (LRM 8.26.5)
+tests/ch8/8.26-implements-not-implemented.sv	ok	8.26-implements-not-implemented.sv:7:9: error[class-rule]: class "C" does not provide the method "f" of interface class "I" (LRM 8.26.2)
 tests/ch8/8.26-interface-class-extends-class.sv	ok	8.26-interface-class-extends-class.sv:7:19: error[class-rule]: interface class "I" extends "A", which is not an interface class (LRM 8.26.2)
 tests/ch8/8.26-interface-class-instantiated.sv	ok	8.26-interface-class-instantiated.sv:8:15: error[class-rule]: interface class "I" cannot be constructed (LRM 8.26.5)
 tests/ch8/8.26-interface-class-with-body.sv	ok	8.26-interface-class-with-body.sv:6:44: error[syntax-error]: a method of an interface class is a pure virtual prototype, without a body
 tests/ch8/8.26-interface-class-with-property.sv	ok	8.26-interface-class-with-property.sv:6:26: error[syntax-error]: a data member is not allowed in an interface class
 tests/ch8/8.26-interface-class.sv	ok	
 tests/ch8/8.26-partial-implementation.sv	ok	
+tests/ch8/8.26.1-interface-class-syntax.sv	ok	
+tests/ch8/8.26.2-extends-and-implements.sv	ok	
 tests/ch8/8.26.3-interface-class-type-access.sv	ok	
 tests/ch8/8.26.4-interface-class-as-handle-type.sv	ok	
 tests/ch8/8.26.4-interface-class-new.sv	ok	8.26.4-interface-class-new.sv:11:9: error[class-rule]: interface class "ic" cannot be constructed (LRM 8.26.5)
@@ -1339,8 +1534,11 @@ tests/ch8/8.3-class-duplicate-property.sv	ok	8.3-class-duplicate-property.sv:6:2
 tests/ch8/8.3-class-end-label-mismatch.sv	ok	8.3-class-end-label-mismatch.sv:6:23: error[syntax-error]: end label "B" does not match "A"
 tests/ch8/8.3-class-in-package.sv	ok	
 tests/ch8/8.3-class-method-and-property-same-name.sv	ok	8.3-class-method-and-property-same-name.sv:6:32: error[duplicate-declaration]: function "a" is already declared in this scope
-tests/ch8/8.30-weak-references.sv	ok	
 tests/ch8/8.30.1-weak-reference-overview.sv	ok	
+tests/ch8/8.30.2-weak-reference-new.sv	ok	
+tests/ch8/8.30.3-weak-reference-get.sv	ok	
+tests/ch8/8.30.4-weak-reference-clear.sv	ok	
+tests/ch8/8.30.5-weak-reference-get-id.sv	ok	
 tests/ch8/8.4-new-of-non-class.sv	ok	8.4-new-of-non-class.sv:7:15: error[class-rule]: "new" makes an object of a class, but the target is a int (LRM 8.4)
 tests/ch8/8.4-null-property-access-compile.sv	ok	
 tests/ch8/8.4-object-creation.sv	ok	
@@ -1360,6 +1558,7 @@ tests/ch8/8.9-static-property-via-scope.sv	ok
 tests/ch9/9.2.1-initial-in-package.sv	ok	9.2.1-initial-in-package.sv:8:3: error[invalid-statement]: a package or the compilation unit holds no procedures (LRM 3.12.1, 9.2)
 tests/ch9/9.2.1-initial.sv	ok	
 tests/ch9/9.2.2-always-forms.sv	ok	
+tests/ch9/9.2.2-always-with-empty-statement.sv	ok	9.2.2-always-with-empty-statement.sv:7:15: error[syntax-error]: always_comb takes a statement, not an empty one (LRM A.6.2)
 tests/ch9/9.2.2.1-always.sv	ok	
 tests/ch9/9.2.2.2-always-comb-and-assign.sv	ok	9.2.2.2-always-comb-and-assign.sv:8:10: error[multiple-drivers]: variable "y" is driven by always_comb and by a continuous assignment
 tests/ch9/9.2.2.2-always-comb-and-initial.sv	ok	9.2.2.2-always-comb-and-initial.sv:8:11: error[multiple-drivers]: variable "y" is driven by always_comb and by initial
@@ -1376,16 +1575,17 @@ tests/ch9/9.2.2.4-always-ff-two-processes.sv	ok	9.2.2.4-always-ff-two-processes.
 tests/ch9/9.2.2.4-always-ff-without-event.sv	ok	9.2.2.4-always-ff-without-event.sv:8:3: error[invalid-statement]: always_ff has an event control (LRM 9.2.2.4)
 tests/ch9/9.2.2.4-always-ff.sv	ok	
 tests/ch9/9.2.3-final-with-delay.sv	ok	9.2.3-final-with-delay.sv:7:15: error[invalid-statement]: a final procedure takes no time (LRM 9.2.3)
+tests/ch9/9.2.3-final-with-empty-statement.sv	ok	9.2.3-final-with-empty-statement.sv:7:9: error[syntax-error]: final takes a statement, not an empty one (LRM A.6.2)
 tests/ch9/9.2.3-final-with-event.sv	ok	9.2.3-final-with-event.sv:7:15: error[invalid-statement]: a final procedure takes no time (LRM 9.2.3)
 tests/ch9/9.2.3-final.sv	ok	
 tests/ch9/9.3-block-statements.sv	ok	
-tests/ch9/9.3.1-block-end-label-mismatch.sv	ok	9.3.1-block-end-label-mismatch.sv:7:9: error[syntax-error]: end label "b" does not match "a"
-tests/ch9/9.3.1-block-end-label-without-begin-label.sv	wrong-error	9.3.1-block-end-label-without-begin-label.sv:6:11: error[invalid-statement]: end label "a" has no matching label on the block (LRM 9.3.4)
 tests/ch9/9.3.1-sequential-block.sv	ok	
 tests/ch9/9.3.2-fork-unterminated.sv	ok	9.3.2-fork-unterminated.sv:7:22: error[syntax-error]: unterminated fork block, expected join
 tests/ch9/9.3.2-fork-with-declaration.sv	ok	
 tests/ch9/9.3.2-join-with-wrong-keyword.sv	ok	9.3.2-join-with-wrong-keyword.sv:6:20: error[undeclared-identifier]: "join_all" is not declared
 tests/ch9/9.3.2-parallel-block.sv	ok	
+tests/ch9/9.3.4-block-end-label-mismatch.sv	ok	9.3.4-block-end-label-mismatch.sv:7:9: error[syntax-error]: end label "b" does not match "a"
+tests/ch9/9.3.4-block-end-label-without-begin-label.sv	ok	9.3.4-block-end-label-without-begin-label.sv:7:9: error[invalid-statement]: end label "a" has no matching label on the block (LRM 9.3.4)
 tests/ch9/9.3.4-block-names.sv	ok	
 tests/ch9/9.3.4-duplicate-block-name.sv	ok	9.3.4-duplicate-block-name.sv:7:11: error[duplicate-declaration]: block "a" is already declared in this scope
 tests/ch9/9.3.5-statement-label-before-declaration.sv	ok	9.3.5-statement-label-before-declaration.sv:7:14: error[syntax-error]: expected ';', found "x"
@@ -1398,6 +1598,8 @@ tests/ch9/9.4.2-edge-of-vector.sv	ok
 tests/ch9/9.4.2-event-control-empty.sv	ok	9.4.2-event-control-empty.sv:6:13: error[syntax-error]: expected an expression, found ")"
 tests/ch9/9.4.2-event-control.sv	ok	
 tests/ch9/9.4.2-posedge-without-expression.sv	ok	9.4.2-posedge-without-expression.sv:6:20: error[syntax-error]: expected an expression, found ")"
+tests/ch9/9.4.2.1-event-or-operator.sv	ok	
+tests/ch9/9.4.2.2-implicit-event-list.sv	ok	
 tests/ch9/9.4.2.3-conditional-event.sv	ok	
 tests/ch9/9.4.2.4-sequence-event.sv	ok	
 tests/ch9/9.4.3-wait-without-condition.sv	ok	9.4.3-wait-without-condition.sv:6:15: error[syntax-error]: expected '(', found ";"
@@ -1405,49 +1607,99 @@ tests/ch9/9.4.3-wait.sv	ok
 tests/ch9/9.4.4-level-sensitive-sequence-control.sv	ok	
 tests/ch9/9.4.5-intra-assignment.sv	ok	
 tests/ch9/9.4.5-repeat-in-assignment-without-event.sv	ok	9.4.5-repeat-in-assignment-without-event.sv:7:26: error[syntax-error]: expected a delay or event control, found "b"
-tests/ch9/9.6-process-control.sv	ok	
 tests/ch9/9.6.1-wait-fork-in-function.sv	ok	9.6.1-wait-fork-in-function.sv:7:22: error[timing-in-function]: function "f" cannot contain a delay, event control or wait
+tests/ch9/9.6.1-wait-fork.sv	ok	
+tests/ch9/9.6.2-disable-named-block-and-task.sv	ok	
 tests/ch9/9.6.2-disable-unknown.sv	ok	9.6.2-disable-unknown.sv:6:19: error[undeclared-identifier]: "nosuch" is not declared
 tests/ch9/9.6.2-disable-variable.sv	ok	9.6.2-disable-variable.sv:7:11: error[invalid-statement]: disable names a block or a task, not the variable "x" (LRM 9.6.2)
+tests/ch9/9.6.3-disable-fork.sv	ok	
 tests/ch9/9.7-process-class.sv	ok	
 tests/ch9/9.7-process-new.sv	ok	9.7-process-new.sv:8:15: error[class-rule]: a process object is made by running a process, not with new (LRM 9.7)
 tests/ch9/9.7-process-unknown-method.sv	ok	9.7-process-unknown-method.sv:7:11: error[invalid-expression]: process has no method "pause" (LRM 9.7)
 tests/chA/A.1-source-text-productions.sv	ok	
-tests/chA/A.1-source-text.sv	ok	
+tests/chA/A.1.1-library-source-text.sv	ok	
+tests/chA/A.1.10-constraints.sv	ok	
+tests/chA/A.1.11-package-items.sv	ok	0 error(s), 1 warning(s)
 tests/chA/A.1.2-module-keywords.sv	ok	
+tests/chA/A.1.3-module-parameters-and-ports.sv	ok	
+tests/chA/A.1.4-module-items.sv	ok	
 tests/chA/A.1.5-config-source.sv	ok	
 tests/chA/A.1.6-interface-items.sv	ok	
-tests/chA/A.1.9-class-items.sv	ok	0 error(s), 1 warning(s)
+tests/chA/A.1.7-program-items.sv	ok	
+tests/chA/A.1.8-checker-items.sv	ok	
+tests/chA/A.1.9-class-items.sv	ok	
 tests/chA/A.10-bnf-clarifications.sv	ok	
 tests/chA/A.2-declaration-productions.sv	ok	
-tests/chA/A.2.1-declarations.sv	ok	
+tests/chA/A.2.1-declaration-types.sv	ok	
+tests/chA/A.2.1.1-module-parameter-declarations.sv	ok	
+tests/chA/A.2.1.2-port-declarations.sv	ok	
+tests/chA/A.2.1.3-type-declarations.sv	ok	
 tests/chA/A.2.10-assertion-declarations.sv	ok	
 tests/chA/A.2.11-covergroup-declarations.sv	ok	
 tests/chA/A.2.12-let-declarations.sv	ok	
-tests/chA/A.2.2-data-types.sv	ok	
 tests/chA/A.2.2-declaration-data-type-productions.sv	ok	
+tests/chA/A.2.2.1-net-and-variable-types.sv	ok	
+tests/chA/A.2.2.2-strengths.sv	ok	
+tests/chA/A.2.2.3-delays.sv	ok	
 tests/chA/A.2.3-declaration-lists.sv	ok	
-tests/chA/A.2.6-subroutine-declarations.sv	ok	
+tests/chA/A.2.4-declaration-assignments.sv	ok	
+tests/chA/A.2.5-declaration-ranges.sv	ok	
+tests/chA/A.2.6-function-declarations.sv	ok	
+tests/chA/A.2.7-task-declarations.sv	ok	
+tests/chA/A.2.8-block-item-declarations.sv	ok	
 tests/chA/A.2.9-interface-declarations.sv	ok	
 tests/chA/A.3-primitive-instance-productions.sv	ok	
-tests/chA/A.3-primitive-instances.sv	ok	
+tests/chA/A.3.1-primitive-instantiation.sv	ok	
+tests/chA/A.3.2-primitive-strengths.sv	ok	
+tests/chA/A.3.3-primitive-terminals.sv	ok	
+tests/chA/A.3.4-gate-and-switch-types.sv	ok	
 tests/chA/A.4-instantiation-productions.sv	ok	
-tests/chA/A.4-instantiations.sv	ok	
-tests/chA/A.5-udp-declarations.sv	ok	
+tests/chA/A.4.1-instantiation.sv	ok	
+tests/chA/A.4.1.1-module-instantiation.sv	ok	
+tests/chA/A.4.1.2-interface-instantiation.sv	ok	
+tests/chA/A.4.1.3-program-instantiation.sv	ok	
+tests/chA/A.4.1.4-checker-instantiation.sv	ok	
+tests/chA/A.4.2-generated-instantiation.sv	ok	
 tests/chA/A.5-udp-productions.sv	ok	
+tests/chA/A.5.1-udp-declaration.sv	ok	0 error(s), 1 warning(s)
+tests/chA/A.5.2-udp-ports.sv	ok	0 error(s), 1 warning(s)
+tests/chA/A.5.3-udp-body.sv	ok	0 error(s), 1 warning(s)
+tests/chA/A.5.4-udp-instantiation.sv	ok	
 tests/chA/A.6-behavioral-statement-productions.sv	ok	
-tests/chA/A.6.1-statements-continuous.sv	ok	
+tests/chA/A.6.1-continuous-assignment-and-alias.sv	ok	
 tests/chA/A.6.11-clocking-and-randsequence.sv	ok	
+tests/chA/A.6.2-procedural-blocks.sv	ok	
+tests/chA/A.6.3-parallel-and-sequential-blocks.sv	ok	
 tests/chA/A.6.4-statements.sv	ok	
+tests/chA/A.6.5-timing-control-statements.sv	ok	
+tests/chA/A.6.6-conditional-statements.sv	ok	
+tests/chA/A.6.7-case-statements.sv	ok	
 tests/chA/A.6.7.1-patterns.sv	ok	
+tests/chA/A.6.8-looping-statements.sv	ok	
+tests/chA/A.6.9-subroutine-call-statements.sv	ok	
 tests/chA/A.7-specify-section-productions.sv	ok	
-tests/chA/A.7-specify-section.sv	ok	
+tests/chA/A.7.1-specify-block.sv	ok	
+tests/chA/A.7.2-specify-path-declarations.sv	ok	
+tests/chA/A.7.3-specify-terminals.sv	ok	
+tests/chA/A.7.4-specify-path-delays.sv	ok	
+tests/chA/A.7.5-system-timing-checks.sv	ok	
+tests/chA/A.7.5.1-timing-check-commands.sv	ok	
+tests/chA/A.7.5.2-timing-check-arguments.sv	ok	
+tests/chA/A.7.5.3-timing-check-events.sv	ok	
 tests/chA/A.8-expression-productions.sv	ok	
-tests/chA/A.8-expressions.sv	ok	
+tests/chA/A.8.1-concatenations.sv	ok	
+tests/chA/A.8.2-subroutine-calls.sv	ok	
+tests/chA/A.8.3-expressions.sv	ok	
+tests/chA/A.8.4-primaries.sv	ok	
+tests/chA/A.8.5-lvalues.sv	ok	
+tests/chA/A.8.6-operators.sv	ok	
+tests/chA/A.8.7-numbers.sv	ok	
+tests/chA/A.8.8-strings.sv	ok	
 tests/chA/A.9-general-productions.sv	ok	
-tests/chA/A.9-general.sv	ok	
+tests/chA/A.9.2-comments.sv	ok	
 tests/chA/A.9.3-escaped-identifier-keyword.sv	ok	
 tests/chA/A.9.3-identifiers-bad.sv	ok	A.9.3-identifiers-bad.sv:6:9: error[syntax-error]: expected an identifier, found "1"
+tests/chA/A.9.4-white-space.sv	ok	
 tests/chB/B-keyword-accept_on-as-identifier.sv	ok	B-keyword-accept_on-as-identifier.sv:7:7: error[syntax-error]: expected an identifier, found "accept_on"
 tests/chB/B-keyword-alias-as-identifier.sv	ok	B-keyword-alias-as-identifier.sv:7:7: error[syntax-error]: expected an identifier, found "alias"
 tests/chB/B-keyword-always-as-identifier.sv	ok	B-keyword-always-as-identifier.sv:7:3: error[syntax-error]: expected a name to declare, found "int"
@@ -1702,11 +1954,35 @@ tests/chC/C.2-deprecated-constructs-overview.sv	ok
 tests/chC/C.2-ended-method-without-clock.sv	ok	
 tests/chC/C.2-sequence-ended-and-sampled.sv	ok	
 tests/chC/C.3-packed-data-access.sv	ok	
-tests/chC/C.4-deprecated-constructs-still-parse.sv	ok	
-tests/chD/D.2-optional-system-tasks.sv	ok	
+tests/chC/C.4-deprecated-but-legal.sv	ok	
+tests/chC/C.4.1-defparam.sv	ok	
+tests/chC/C.4.2-procedural-assign.sv	ok	
+tests/chD/D.10-scale.sv	ok	
+tests/chD/D.11-scope.sv	ok	
+tests/chD/D.12-showscopes.sv	ok	
+tests/chD/D.13-showvars.sv	ok	
+tests/chD/D.14-sreadmemb-sreadmemh.sv	ok	
+tests/chD/D.2-countdrivers.sv	ok	
+tests/chD/D.3-getpattern.sv	ok	
+tests/chD/D.4-input.sv	ok	
+tests/chD/D.5-key-and-nokey.sv	ok	
+tests/chD/D.6-list.sv	ok	
+tests/chD/D.7-log-and-nolog.sv	ok	
+tests/chD/D.8-reset.sv	ok	
+tests/chD/D.9-save-restart-incsave.sv	ok	
 tests/chE/E.2-default-decay-time-without-value.sv	ok	E.2-default-decay-time-without-value.sv:5:1: error[preprocessor-error]: `default_decay_time takes an integer, a real or infinite (LRM E.2)
-tests/chE/E.2-optional-directives.sv	ok	
+tests/chE/E.2-default-decay-time.sv	ok	
 tests/chE/E.3-default-trireg-strength-out-of-range.sv	ok	E.3-default-trireg-strength-out-of-range.sv:5:1: error[preprocessor-error]: `default_trireg_strength takes an integer from 0 to 250 (LRM E.3)
+tests/chE/E.3-default-trireg-strength.sv	ok	
+tests/chE/E.4-delay-mode-distributed.sv	ok	
+tests/chE/E.5-delay-mode-path.sv	ok	
+tests/chE/E.6-delay-mode-unit.sv	ok	
+tests/chE/E.7-delay-mode-zero.sv	ok	
+tests/chG/G.1-std-package.sv	ok	
+tests/chG/G.3-semaphore-class.sv	ok	
 tests/chG/G.3-semaphore-unknown-method.sv	ok	G.3-semaphore-unknown-method.sv:5:32: error[invalid-expression]: semaphore has no method "acquire" (LRM 15)
-tests/chG/G.3-std-package-classes.sv	ok	
+tests/chG/G.4-mailbox-class.sv	ok	
+tests/chG/G.5-std-randomize.sv	ok	
+tests/chG/G.6-process-class.sv	ok	
 tests/chG/G.6-process-state-enum.sv	ok	
+tests/chG/G.7-weak-reference-class.sv	ok	

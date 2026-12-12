@@ -1,4 +1,4 @@
-// lrm: 3.2 3.3 3.4 3.5 3.6 3.7 3.9 3.10
+// lrm: 3.2
 // expect: pass
 module m; endmodule
 program p; endprogram

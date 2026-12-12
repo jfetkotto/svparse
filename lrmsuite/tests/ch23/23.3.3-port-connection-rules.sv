@@ -1,4 +1,4 @@
-// lrm: 23.3.3 23.3.3.1 23.3.3.2 23.3.3.3
+// lrm: 23.3.3 23.3.3.2
 // expect: pass
 module sub (input wire a, output logic b, inout wire c, input logic [3:0] v, output wire [3:0] w);
 endmodule

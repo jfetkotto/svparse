@@ -1,4 +1,4 @@
-// lrm: 13.3 13.3.1 13.3.2
+// lrm: 13.3 13.3.1
 // expect: pass
 module m;
   int n;

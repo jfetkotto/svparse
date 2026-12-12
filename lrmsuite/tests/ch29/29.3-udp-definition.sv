@@ -1,4 +1,4 @@
-// lrm: 29.3 29.3.1 29.3.2 29.3.4 29.4
+// lrm: 29.3 29.3.1
 // expect: pass
 primitive and2 (output y, input a, b);
   table

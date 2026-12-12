@@ -1,4 +1,4 @@
-// lrm: 15.5 15.5.1 15.5.2 15.5.3
+// lrm: 15.5 15.5.1
 // expect: pass
 module m;
   event e, f;

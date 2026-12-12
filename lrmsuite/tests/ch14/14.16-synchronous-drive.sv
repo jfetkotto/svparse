@@ -1,4 +1,4 @@
-// lrm: 14.16 14.16.1 14.16.2
+// lrm: 14.16
 // expect: pass
 module m (input logic clk);
   logic a, b;

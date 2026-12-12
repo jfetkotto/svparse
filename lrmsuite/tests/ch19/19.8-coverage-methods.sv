@@ -1,4 +1,4 @@
-// lrm: 19.8 19.9 20.13
+// lrm: 19.8
 // expect: pass
 module m (input logic [3:0] a);
   covergroup cg; cp: coverpoint a; endgroup
