@@ -1,6 +1,10 @@
 package sema
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+)
 
 // Rules of LRM clauses 16.13.2, 18.5.5, 26.2 and 26.3 that the LRM suite review
 // found svparse getting wrong.
@@ -68,6 +72,31 @@ func TestLRMReviewRules2(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestLRMReviewPositions checks that an error sits on the construct that is out
+// of place (0-based line and UTF-16 column of its start).
+func TestLRMReviewPositions(t *testing.T) {
+	cases := []struct {
+		name, src  string
+		line, char int
+	}{
+		{"end label without begin label (9.3.4)", "module m;\n  initial begin\n  end : a\nendmodule", 2, 8},
+		{"second default of a case generate (27.5)", "module m;\n  case (1)\n    default: wire a;\n    default: wire b;\n  endcase\nendmodule", 3, 4},
+		{"default on a non-ANSI port (23.2.2.4)", "module m (a);\n  input a = 1;\nendmodule", 1, 12},
+	}
+	for _, c := range cases {
+		ds := append(checkSrc(t, c.src), checkNames(t, c.src)...)
+		var errs []diag.Diagnostic
+		for _, d := range ds {
+			if d.Severity == diag.Error {
+				errs = append(errs, d)
+			}
+		}
+		if len(errs) != 1 || errs[0].Range.Line != c.line || errs[0].Range.Character != c.char {
+			t.Errorf("%s: got %+v, want one error at %d:%d", c.name, errs, c.line, c.char)
 		}
 	}
 }

@@ -255,6 +255,7 @@ func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
 		add("a ref port is a variable, not a net (LRM 23.2.2.3)")
 	}
 	if p.DefaultExpr != nil {
+		at = p.DefaultExpr.Pos() // the default is what is out of place
 		isNet := p.NetType != "" || p.Type.Name == "wire"
 		switch {
 		case p.Direction == ast.DirInout:

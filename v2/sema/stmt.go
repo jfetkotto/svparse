@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -182,10 +183,10 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		for i := range n.Items {
 			if n.Items[i].Default {
 				defaults++
+				if defaults == 2 {
+					c.errorf(diag.CodeInvalidStatement, n.Items[i].Pos(), "a case generate has one default item (LRM 27.5)")
+				}
 			}
-		}
-		if defaults > 1 {
-			c.errorf(diag.CodeInvalidStatement, n.Pos(), "a case generate has one default item (LRM 27.5)")
 		}
 		for i := range n.Items {
 			c.decl(s, n.Items[i].Body)
@@ -279,7 +280,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 	case *ast.Block:
 		if n.EndLabel != "" && n.Label == "" && !c.labeled[n] {
-			c.errorf(diag.CodeInvalidStatement, n.Pos(), "end label %q has no matching label on the block (LRM 9.3.4)", n.EndLabel)
+			c.errorf(diag.CodeInvalidStatement, endLabelPos(n), "end label %q has no matching label on the block (LRM 9.3.4)", n.EndLabel)
 		}
 		if n.Fork && ctx.sub != nil && ctx.sub.kind == "function" && n.Join != "join_none" {
 			c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q can only contain fork ... join_none (LRM 13.4)", ctx.sub.name)
@@ -1356,4 +1357,15 @@ func (c *checker) checkPattern12(t Type, p ast.Expr) {
 			c.errorf(diag.CodeInvalidExpression, pat.Pos(), "the pattern has %d item(s), but the struct has %d members (LRM 12.6)", len(pat.Items), len(st.Members))
 		}
 	}
+}
+
+// endLabelPos is the span of the end label of b, "a" of "end : a": the last
+// characters of the block. A block whose span ends elsewhere gives its own.
+func endLabelPos(b *ast.Block) ast.Position {
+	at := b.Pos()
+	n := len(utf16.Encode([]rune(b.EndLabel)))
+	if at.EndLine < at.Line || at.EndCharacter < n || b.EndLabel == "" {
+		return at
+	}
+	return ast.Position{File: at.File, Line: at.EndLine, Character: at.EndCharacter - n, EndLine: at.EndLine, EndCharacter: at.EndCharacter, Expansion: at.Expansion}
 }
