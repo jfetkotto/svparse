@@ -257,6 +257,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 					x.scope = s
 				}
 				if n.Fork {
+					x.loops = 0 // a jump cannot leave a fork (LRM 9.3.2)
 					x.forks++
 					x.spawned = x.spawned || n.Join == "join_none"
 				}
@@ -270,6 +271,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		})
 	case *ast.Foreach:
+		if ctx.scope != nil {
+			c.foreachDims(ctx.scope, n.Array, n.Vars, n.Pos())
+		}
 		return w.with(func(x *stmtCtx) {
 			x.loops++
 			if s, ok := c.m.ScopeOf(n); ok {
@@ -291,6 +295,20 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 	case *ast.Return:
 		c.checkReturn(ctx, n)
+	case *ast.If:
+		if n.Pattern != nil && ctx.scope != nil {
+			if x, _ := c.m.Query(ctx.scope, n.Cond); x != nil {
+				c.checkPattern12(x.Type(), n.Pattern)
+			}
+		}
+		if x, _ := c.m.Query(ctx.scope, n.Cond); x != nil && ctx.scope != nil && n.Pattern == nil {
+			switch Resolve(x.Type()).(type) {
+			case *Struct, *Union, *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+				if !IsIntegral(x.Type()) {
+					c.errorf(diag.CodeInvalidExpression, n.Cond.Pos(), "the condition of an if is a value that is true or false, not %s (LRM 12.4)", x.Type())
+				}
+			}
+		}
 	case *ast.ConcurrentAssert:
 		if n.Kind == "expect" && ctx.sub != nil && ctx.sub.kind == "function" {
 			c.errorf(diag.CodeInvalidExpression, n.Pos(), "expect blocks, so it is allowed in a task and not in a function (LRM 16.17)")
@@ -600,6 +618,12 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 	for _, t := range ts {
 		sym := t.sym
 		switch sym.Kind {
+		case SymLoopVar:
+			if _, bare := unparen(lhs).(*ast.Ident); !bare {
+				continue // a member of an object the variable holds
+			}
+			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "foreach variable %q is read only (LRM 12.7.3)", sym.Name)
+			continue
 		case SymParameter, SymEnumMember, SymTypeParam:
 			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "%s %q is a constant", sym.Kind, sym.Name)
 			continue
@@ -1226,4 +1250,37 @@ func defaultAutomatic(s *Scope) bool {
 		}
 	}
 	return false
+}
+
+// checkPattern12 checks a "matches" pattern against the type it is matched
+// with: a tagged pattern names a member of the tagged union, and a struct
+// pattern has an item for every member (LRM 12.6).
+func (c *checker) checkPattern12(t Type, p ast.Expr) {
+	switch pat := p.(type) {
+	case *ast.PatternTagged:
+		u, ok := Resolve(t).(*Union)
+		if !ok || !u.Tagged {
+			return
+		}
+		for _, m := range u.Members {
+			if m.Name == pat.Member {
+				return
+			}
+		}
+		c.errorf(diag.CodeInvalidExpression, pat.Pos(), "%q is not a member of the tagged union (LRM 12.6)", pat.Member)
+	case *ast.PatternStruct:
+		st, ok := Resolve(t).(*Struct)
+		if !ok {
+			return
+		}
+		positional := true
+		for _, n := range pat.Names {
+			if n != "" {
+				positional = false
+			}
+		}
+		if positional && len(pat.Items) != len(st.Members) {
+			c.errorf(diag.CodeInvalidExpression, pat.Pos(), "the pattern has %d item(s), but the struct has %d members (LRM 12.6)", len(pat.Items), len(st.Members))
+		}
+	}
 }

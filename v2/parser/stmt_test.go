@@ -351,8 +351,8 @@ func FuzzParseStmtNeverPanics(f *testing.F) {
 
 func TestElseIfChainLinks(t *testing.T) {
 	cases := []struct{ name, src, want string }{
-		{"qualifiers on later links", "if (a) x = 1; else unique if (b) x = 2; else priority if (c) x = 3; else x = 4;",
-			"(if cond=a\n  (assign = x 1)\n  (if unique cond=b\n    (assign = x 2)\n    (if priority cond=c\n      (assign = x 3)\n      (assign = x 4))))\n"},
+		{"a three link chain", "unique if (a) x = 1; else if (b) x = 2; else if (c) x = 3; else x = 4;",
+			"(if unique cond=a\n  (assign = x 1)\n  (if cond=b\n    (assign = x 2)\n    (if cond=c\n      (assign = x 3)\n      (assign = x 4))))\n"},
 		{"chain ending without else", "if (a) x = 1; else if (b) x = 2;",
 			"(if cond=a\n  (assign = x 1)\n  (if cond=b\n    (assign = x 2)))\n"},
 		{"a block as the else keeps nesting honest", "if (a) x = 1; else begin if (b) x = 2; end",

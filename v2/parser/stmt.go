@@ -577,6 +577,7 @@ func (p *parser) parseIf(start int, qualifier string) ast.Stmt {
 		if q, ok := p.atIf(); ok {
 			curStart, curQualifier = p.pos, q
 			if q != "" {
+				p.errorf(p.peek(), "%q qualifies the first if of a chain, not a later else if (LRM 12.4.2)", q)
 				p.advance() // the qualifier; parseIf's loop consumes "if"
 			}
 			continue
@@ -664,10 +665,25 @@ func (p *parser) parseCase(start int, qualifier string) ast.Stmt {
 			c.Matches = true
 		}
 	}
+	if c.Inside && kw.Text != "case" {
+		p.errorf(kw, "%s has no inside form (LRM 12.5.4)", kw.Text)
+	}
+	defaults := 0
 	for {
 		tok := p.peek()
 		switch {
 		case tok.Kind == token.KindKeyword && tok.Text == "endcase":
+			if len(c.Items) == 0 {
+				p.errorf(tok, "a case statement has at least one item (LRM 12.5)")
+			}
+			for i := range c.Items {
+				if c.Items[i].Default {
+					defaults++
+				}
+			}
+			if defaults > 1 {
+				p.errorf(tok, "a case statement has one default item (LRM 12.5)")
+			}
 			p.advance()
 			return finishStmt(p, start, c)
 		case tok.Kind == token.KindEOF:

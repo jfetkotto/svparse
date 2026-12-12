@@ -427,3 +427,17 @@ func TestAssertionDeclEndLabels(t *testing.T) {
 	)
 	mustAccept(t, "module m (input logic a); sequence s; a; endsequence : s property p; a; endproperty : p endmodule")
 }
+
+// Statement forms of LRM chapter 12 that are not allowed.
+func TestProceduralStatementRules(t *testing.T) {
+	mustReport(t,
+		"module m; int a, b; initial if (a) b = 1; else unique if (b) a = 2; endmodule",
+		"module m; int s; initial case (s) endcase endmodule",
+		"module m; int r, s; initial case (s) default: r = 0; default: r = 1; endcase endmodule",
+		"module m; int a, r; initial casex (a) inside 1: r = 1; endcase endmodule",
+	)
+	mustAccept(t,
+		"module m; int a, r; initial case (a) inside 1: r = 1; default: r = 0; endcase endmodule",
+		"module m; int a, b; initial unique if (a) b = 1; else if (b) a = 2; endmodule",
+	)
+}

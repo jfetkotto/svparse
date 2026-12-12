@@ -30,18 +30,6 @@ tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	accepted, but illegal: 
 tests/ch10/10.5-assign-statement-to-net.sv	false-accept	accepted, but illegal: The procedural "assign" statement applies to variables; force applies to nets.
 tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but illegal: A pattern has no type of its own; it needs one from its context.
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
-tests/ch12/12.4-condition-of-string.sv	false-accept	accepted, but illegal: A condition is an expression evaluated as true or false; an aggregate is not.
-tests/ch12/12.4.2-unique-if-in-else-chain.sv	false-accept	accepted, but illegal: The qualifier applies to the first if of a chain, not to a later else if.
-tests/ch12/12.5-case-no-items.sv	false-accept	accepted, but illegal: A case statement has at least one item (A.6.7 case_item).
-tests/ch12/12.5-case-two-defaults.sv	false-accept	accepted, but illegal: 12.5-case-two-defaults.sv
-tests/ch12/12.5.1-case-inside-with-casex.sv	false-accept	accepted, but illegal: inside is a form of case, casex and casez have no set membership form.
-tests/ch12/12.6-pattern-unknown-tag.sv	false-accept	accepted, but illegal: 12.6-pattern-unknown-tag.sv
-tests/ch12/12.6-pattern-wrong-arity.sv	false-accept	accepted, but illegal: 12.6-pattern-wrong-arity.sv
-tests/ch12/12.7.3-foreach-assign-loop-variable.sv	false-accept	accepted, but illegal: The loop variable is read only.
-tests/ch12/12.7.3-foreach-of-scalar.sv	false-accept	accepted, but illegal: 12.7.3-foreach-of-scalar.sv
-tests/ch12/12.7.3-foreach-too-many-variables.sv	false-accept	accepted, but illegal: 12.7.3-foreach-too-many-variables.sv
-tests/ch12/12.7.3-foreach-variable-shadows-array.sv	false-accept	accepted, but illegal: 12.7.3-foreach-variable-shadows-array.sv
-tests/ch12/12.8-break-in-fork.sv	false-accept	accepted, but illegal: A jump cannot leave a fork block.
 tests/ch13/13.3-task-ref-argument-in-static.sv	false-accept	accepted, but illegal: 13.3-task-ref-argument-in-static.sv
 tests/ch13/13.3.2-const-ref-assigned.sv	false-accept	accepted, but illegal: 13.3.2-const-ref-assigned.sv
 tests/ch13/13.4-function-calls-task.sv	false-accept	accepted, but illegal: A function cannot call a task, since a task may block.
