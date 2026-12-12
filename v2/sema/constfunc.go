@@ -380,8 +380,11 @@ func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 	saved := it.b.effect
 	it.b.effect = func(call *ast.Call) (Const, bool) {
 		m, _ := call.Func.(*ast.MemberSelect)
-		if m != nil && keyWalks[m.Member] {
+		if m != nil && keyWalks[m.Member] && it.assocReceiver(sc, m.X) {
 			return it.keyWalk(sc, call)
+		}
+		if m != nil && stringSetters[m.Member] {
+			return it.setString(sc, call)
 		}
 		return it.mutate(sc, call)
 	}
@@ -592,7 +595,13 @@ func (it *interp) exprStmt(sc *Scope, s *ast.ExprStmt) bool {
 		if id, ok := x.Func.(*ast.Ident); ok && len(id.Name) > 0 && id.Name[0] == '$' {
 			return true // system tasks like $display do not affect the value
 		}
-		if m, ok := x.Func.(*ast.MemberSelect); ok && (mutating[m.Member] || keyWalks[m.Member]) {
+		if m, ok := x.Func.(*ast.MemberSelect); ok && stringSetters[m.Member] {
+			if be := it.bound(sc, m.X, nil); be != nil && Resolve(be.Type()) == String {
+				_, ok := it.setString(sc, x)
+				return ok
+			}
+		}
+		if m, ok := x.Func.(*ast.MemberSelect); ok && (mutating[m.Member] || keyWalks[m.Member] && it.assocReceiver(sc, m.X)) {
 			_, ok := it.rhsValue(sc, x, nil)
 			return ok
 		}
@@ -1553,7 +1562,7 @@ func (it *interp) rhsValue(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 		switch {
 		case isMethod && mutating[m.Member]:
 			val, ok = it.mutate(sc, r)
-		case isMethod && keyWalks[m.Member]:
+		case isMethod && keyWalks[m.Member] && it.assocReceiver(sc, m.X):
 			val, ok = it.keyWalk(sc, r)
 		default:
 			return it.evalIn(sc, e, target)
@@ -1564,6 +1573,18 @@ func (it *interp) rhsValue(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 		return val, ok
 	}
 	return it.evalIn(sc, e, target)
+}
+
+// assocReceiver reports whether x is an associative array, whose first,
+// last, next and prev set a key variable; an enum's methods of those names
+// only return a value (LRM 6.19.5).
+func (it *interp) assocReceiver(sc *Scope, x ast.Expr) bool {
+	be := it.bound(sc, x, nil)
+	if be == nil {
+		return true // keyWalk reports it
+	}
+	_, isEnum := Resolve(be.Type()).(*Enum)
+	return !isEnum
 }
 
 // assocIndex selects m[k] of an associative array as an assignment target.

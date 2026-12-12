@@ -23,6 +23,9 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 	}
 	if n.Sym == nil && n.Method != "" && n.Recv != nil {
+		if c, ok, handled := b.evalValueMethod(n); handled {
+			return c, ok
+		}
 		return b.evalMethod(n)
 	}
 	if n.Sym != nil || n.Method != "" || len(n.Name) == 0 || n.Name[0] != '$' {
