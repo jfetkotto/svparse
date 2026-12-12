@@ -58,7 +58,7 @@ func TestPortConnectionForms(t *testing.T) {
   leaf sparse(.clk(clk), .d(), .q());
   leaf short(clk);
   leaf imp(.clk, .d(a), .q);
-  leaf wild(.*);
+  leaf wild(.*, .d());
   leaf mixed_wild(.*, .d(b), .q());
   leaf bits(.clk(clk), .d(a[3:0]), .q(n));
   leaf cat(.clk(clk), .d({a[3:0], b[3:0]}), .q({n, n}));
@@ -155,7 +155,7 @@ func TestImplicitNets(t *testing.T) {
   leaf u(.d(known), .q(out_net));
   leaf v(.d(in_net), .q());
   assign driven = known[0];
-  leaf w(.*);
+  leaf w(.*, .d(), .q());
 endmodule
 module leaf(input [3:0] d, output [3:0] q); endmodule`, Options{})
 	var got []string
@@ -344,7 +344,7 @@ module bit1(input d, output q); endmodule`
 
 func TestOmittedPortsAreToldFromOpenOnes(t *testing.T) {
 	d := mustElab(t, `module top(input a, output y);
-  logic o;
+  logic o, d, q, dbg;
   leaf named (.d(a), .q(y));
   leaf open (.d(a), .q(y), .dbg());
   leaf pos (a, y);
@@ -360,7 +360,7 @@ module leaf(input d, output q, output dbg); endmodule`, Options{})
 		}
 		return strings.Join(names, ",")
 	}
-	for path, want := range map[string]string{"top.named": "dbg", "top.open": "", "top.pos": "dbg", "top.wild": "d,q,dbg"} {
+	for path, want := range map[string]string{"top.named": "dbg", "top.open": "", "top.pos": "dbg", "top.wild": ""} {
 		if got := omitted(path); got != want {
 			t.Errorf("%s: omitted [%s], want [%s]", path, got, want)
 		}
@@ -748,4 +748,18 @@ func TestPrimitiveInstances(t *testing.T) {
 			t.Errorf("%s: %v, want error: %v", src, ds, want)
 		}
 	}
+}
+
+// ".*" connects a port to the signal of its name; with none, the port's
+// default value is used, and a port without one is an error (LRM 23.3.2.4).
+func TestWildcardNeedsASignalOrDefault(t *testing.T) {
+	_, ds := elaborate(t, `module top; logic a; leaf u(.*); endmodule
+module leaf(input a, input b); endmodule`, Options{})
+	if len(ds) != 1 || ds[0].Severity != diag.Error || !strings.Contains(ds[0].Message, `"b"`) {
+		t.Errorf("a port with no signal and no default: %v", ds)
+	}
+	mustElabLenient(t, `module top; logic a; leaf u(.*); endmodule
+module leaf(input a, input b = 1'b0); endmodule`)
+	mustElabLenient(t, `module top; logic a; leaf u(.*, .b()); endmodule
+module leaf(input a, input b); endmodule`)
 }

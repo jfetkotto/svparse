@@ -272,12 +272,8 @@ func TestCheckNamesElabTaskArgs(t *testing.T) {
 func TestUnsizedConcat(t *testing.T) {
 	warn := map[string]string{
 		"unbased unsized": "module m(input [3:0] a, output [7:0] y); assign y = {'0, a}; endmodule",
-		"decimal":         "module m(input [3:0] a, output [35:0] y); assign y = {1, a}; endmodule",
-		"based":           "module m(input [3:0] a, output [35:0] y); assign y = {'hF, a}; endmodule",
-		"replicated":      "module m(output [65:0] y); assign y = {2{1'b0, 1}}; endmodule",
 		"procedural":      "module m(input [3:0] a); logic [7:0] y; always_comb y = {'0, a}; endmodule",
 		"initializer":     "module m(input [3:0] a); logic [7:0] y = {'0, a}; endmodule",
-		"twice":           "module m(input [3:0] a, output [67:0] y); assign y = {1, 2, a}; endmodule",
 	}
 	for name, src := range warn {
 		t.Run(name, func(t *testing.T) {
@@ -289,6 +285,26 @@ func TestUnsizedConcat(t *testing.T) {
 			}
 			if len(got) != 1 || got[0].Severity != diag.Warning {
 				t.Fatalf("got %v, want one unsized-concat warning", got)
+			}
+		})
+	}
+	// An unsized number is illegal (LRM 11.4.12); '0 and '1 are tolerated.
+	illegal := map[string]string{
+		"decimal":    "module m(input [3:0] a, output [35:0] y); assign y = {1, a}; endmodule",
+		"based":      "module m(input [3:0] a, output [35:0] y); assign y = {'hF, a}; endmodule",
+		"replicated": "module m(output [65:0] y); assign y = {2{1'b0, 1}}; endmodule",
+		"twice":      "module m(input [3:0] a, output [67:0] y); assign y = {1, 2, a}; endmodule",
+	}
+	for name, src := range illegal {
+		t.Run("illegal "+name, func(t *testing.T) {
+			var got []diag.Diagnostic
+			for _, d := range checkNames(t, src) {
+				if d.Code == diag.CodeUnsizedConcat {
+					got = append(got, d)
+				}
+			}
+			if len(got) != 1 || got[0].Severity != diag.Error {
+				t.Fatalf("got %v, want one unsized-concat error", got)
 			}
 		})
 	}

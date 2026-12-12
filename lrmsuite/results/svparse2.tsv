@@ -73,7 +73,7 @@ tests/ch11/11.4.1-assignment-operators.sv	ok
 tests/ch11/11.4.10-shift.sv	ok	
 tests/ch11/11.4.11-conditional-with-incompatible-types.sv	ok	11.4.11-conditional-with-incompatible-types.sv:9:15: error[incompatible-types]: the branches of ?: have types s_t and int
 tests/ch11/11.4.11-conditional.sv	ok	
-tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	0 error(s), 1 warning(s)
+tests/ch11/11.4.12-concatenation-unsized-operand.sv	ok	11.4.12-concatenation-unsized-operand.sv:7:16: error[unsized-concat]: unsized constant 1 in a concatenation is taken as 32 bit(s) wide (LRM 11.4.12)
 tests/ch11/11.4.12-concatenation.sv	ok	
 tests/ch11/11.4.12.1-replication-negative.sv	ok	11.4.12.1-replication-negative.sv:6:16: error[invalid-expression]: a replication count is not negative (LRM 11.4.12.1)
 tests/ch11/11.4.12.1-replication-not-constant.sv	ok	11.4.12.1-replication-not-constant.sv:7:16: error[invalid-expression]: a replication count is a constant expression (LRM 11.4.12.1)
@@ -271,8 +271,8 @@ tests/ch15/15.4-mailbox-bad-method.sv	ok	15.4-mailbox-bad-method.sv:6:11: error[
 tests/ch15/15.4-mailbox-negative-bound.sv	ok	
 tests/ch15/15.4-mailbox-put-without-argument.sv	ok	15.4-mailbox-put-without-argument.sv:6:11: error[argument-count]: mailbox.put takes 1 to 1 argument(s), not 0 (LRM 15)
 tests/ch15/15.4-mailbox.sv	ok	
-tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	
-tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	
+tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	ok	15.4-typed-mailbox-put-wrong-type.sv:7:18: error[incompatible-types]: struct {int a;} cannot be put in a mailbox of int (LRM 15.4)
+tests/ch15/15.4-typed-mailbox-wrong-type.sv	ok	15.4-typed-mailbox-wrong-type.sv:7:18: error[incompatible-types]: a mailbox of int gives its message to a variable of that type, not string (LRM 15.4)
 tests/ch15/15.5-assign-to-triggered.sv	ok	15.5-assign-to-triggered.sv:6:11: error[assign-to-constant]: "triggered" is a property of an event and cannot be assigned (LRM 15.5.3)
 tests/ch15/15.5-event-initialization.sv	ok	
 tests/ch15/15.5-events.sv	ok	
@@ -437,7 +437,7 @@ tests/ch18/18.5.5-implication-of-non-boolean.sv	ok
 tests/ch18/18.5.5-implication-with-real-antecedent.sv	ok	18.5.5-implication-with-real-antecedent.sv:5:47: error[class-rule]: the antecedent of an implication is integral, not real (LRM 18.5.6)
 tests/ch18/18.5.5-implication.sv	ok	
 tests/ch18/18.5.6-else-without-if.sv	ok	18.5.6-else-without-if.sv:5:39: error[syntax-error]: expected an expression, found "else"
-tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	
+tests/ch18/18.5.7-array-reduction-unknown-method.sv	ok	18.5.7-array-reduction-unknown-method.sv:5:43: error[incompatible-types]: cannot compare int [$] with integer
 tests/ch18/18.5.7-foreach-too-many-variables.sv	ok	18.5.7-foreach-too-many-variables.sv:5:43: error[class-rule]: foreach names 2 index variables, but int [0:3] has 1 dimensions (LRM 12.7.3)
 tests/ch18/18.5.7-iterative-constraints.sv	ok	
 tests/ch18/18.5.8-global-constraint-on-nonrand-handle.sv	ok	
@@ -498,7 +498,7 @@ tests/ch20/20.14.2-distribution-functions.sv	ok
 tests/ch20/20.15-stochastic-tasks.sv	ok	
 tests/ch20/20.16-pla-tasks.sv	ok	
 tests/ch20/20.17-misc-tasks.sv	ok	
-tests/ch20/20.17-unknown-system-task.sv	false-accept	
+tests/ch20/20.17-system-task-used-as-function.sv	ok	20.17-system-task-used-as-function.sv:8:15: error[incompatible-types]: cannot assign void to int
 tests/ch20/20.2-finish-with-string.sv	ok	20.2-finish-with-string.sv:5:11: error[argument-count]: $finish takes at most 1 argument(s), not 3
 tests/ch20/20.2-simulation-control.sv	ok	
 tests/ch20/20.3-time-functions.sv	ok	
@@ -549,7 +549,7 @@ tests/ch22/22.13-file-and-line.sv	ok
 tests/ch22/22.14-begin-keywords-inside-module.sv	ok	22.14-begin-keywords-inside-module.sv:6:1: error[preprocessor-error]: `begin_keywords is illegal inside a design element (LRM 22.14)
 tests/ch22/22.14-end-keywords-without-begin.sv	ok	22.14-end-keywords-without-begin.sv:5:1: error[preprocessor-error]: `end_keywords with no matching `begin_keywords (LRM 22.14)
 tests/ch22/22.14-keywords.sv	ok	
-tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	
+tests/ch22/22.14-new-keyword-in-old-set.sv	ok	22.14-new-keyword-in-old-set.sv:6:3: error[undeclared-identifier]: unknown type "logic"
 tests/ch22/22.14-old-keyword-set-as-identifier.sv	ok	
 tests/ch22/22.14-unknown-keyword-set.sv	ok	22.14-unknown-keyword-set.sv:4:1: error[preprocessor-error]: `begin_keywords names no keyword set: "9999-0000" (LRM 22.14)
 tests/ch22/22.14.4-begin-keywords-1364-2001-noconfig.sv	ok	
@@ -586,7 +586,7 @@ tests/ch22/22.8-default-nettype-none-implicit-net.sv	ok	22.8-default-nettype-non
 tests/ch22/22.8-default-nettype.sv	ok	
 tests/ch22/22.9-unconnected-drive-bad-argument.sv	ok	22.9-unconnected-drive-bad-argument.sv:4:1: error[preprocessor-error]: `unconnected_drive takes pull0 or pull1 (LRM 22.9)
 tests/ch22/22.9-unconnected-drive.sv	ok	
-tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	
+tests/ch23/23.10-defparam-in-generate-above.sv	ok	23.10-defparam-in-generate-above.sv:9:14: error[invalid-expression]: a defparam in a generate block cannot reach "top", which the block does not hold (LRM 23.10
 tests/ch23/23.10-defparam-of-localparam.sv	ok	23.10-defparam-of-localparam.sv:5:32: error[local-parameter-override]: parameter "L" of sub cannot be overridden
 tests/ch23/23.10-defparam-unknown.sv	ok	23.10-defparam-unknown.sv:5:32: error[undeclared-identifier]: could not resolve the hierarchical name u.Q
 tests/ch23/23.10-parameter-override-not-constant.sv	ok	23.10-parameter-override-not-constant.sv:5:29: error[not-constant]: "x" is not a constant
@@ -638,7 +638,7 @@ tests/ch23/23.3-instance-port-count.sv	ok	23.3-instance-port-count.sv:5:35: erro
 tests/ch23/23.3-instance-too-many-parameters.sv	ok	23.3-instance-too-many-parameters.sv:5:22: error[too-many-parameters]: "sub" has 1 overridable parameters, not 2
 tests/ch23/23.3-instance-unknown-named-port.sv	ok	23.3-instance-unknown-named-port.sv:5:30: error[unknown-port]: module "sub" has no port "b"
 tests/ch23/23.3-instantiation.sv	ok	
-tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	
+tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	ok	23.3-wildcard-ports-with-missing-signal.sv:7:26: error[invalid-instance]: port "b" of "sub" has no signal of its name for ".*" to connect (LRM 23.3.2.4)
 tests/ch23/23.3-wildcard-with-explicit-port.sv	ok	
 tests/ch23/23.3.3-inout-to-variable.sv	ok	23.3.3-inout-to-variable.sv:7:13: error[invalid-inout-connection]: inout port "c" of "sub" connects to a net, but "y" is a variable (LRM 23.3.3)
 tests/ch23/23.3.3-output-connected-to-constant.sv	ok	23.3.3-output-connected-to-constant.sv:5:23: error[invalid-output-connection]: output port "b" of "sub" is connected to an expression that cannot be driven
@@ -767,7 +767,7 @@ tests/ch27/27.5-generate-block-with-statements.sv	ok	27.5-generate-block-with-st
 tests/ch27/27.5-generate-case-without-endcase.sv	ok	27.5-generate-case-without-endcase.sv:7:1: error[syntax-error]: expected endcase, found endmodule
 tests/ch27/27.6-external-names-for-unnamed-blocks.sv	ok	
 tests/ch27/27.6-generate-block-hierarchical-reference.sv	ok	
-tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	
+tests/ch27/27.6-generate-block-select-out-of-range.sv	ok	27.6-generate-block-select-out-of-range.sv:8:12: error[invalid-expression]: generate block "g" has no iteration 5: the loop makes 0 to 1 (LRM 27.6)
 tests/ch28/28.11-charge-strength-on-wire.sv	ok	28.11-charge-strength-on-wire.sv:4:24: error[invalid-type]: a charge strength applies to a trireg, not a wire (LRM 6.3.2.1)
 tests/ch28/28.11-net-strength-both-highz.sv	ok	28.11-net-strength-both-highz.sv:4:33: error[invalid-type]: a drive strength cannot be highz for both values (LRM 6.3.2.2)
 tests/ch28/28.11-net-strength-same-polarity.sv	ok	28.11-net-strength-same-polarity.sv:4:35: error[invalid-type]: a drive strength gives one strength for 0 and one for 1 (LRM 6.3.2.2)
@@ -1096,7 +1096,7 @@ tests/ch6/6.22.2-equivalent-unpacked-struct-declaration.sv	ok
 tests/ch6/6.22.2-not-equivalent-array-of-one.sv	ok	6.22.2-not-equivalent-array-of-one.sv:9:15: error[incompatible-types]: cannot assign int to anint
 tests/ch6/6.22.2-not-equivalent-different-struct.sv	ok	6.22.2-not-equivalent-different-struct.sv:7:17: error[incompatible-types]: cannot assign struct {int A; int B;} to struct {int A; int B;}
 tests/ch6/6.22.2-type-parameter-override-legal-part.sv	ok	
-tests/ch6/6.22.2-type-parameter-override.sv	false-accept	
+tests/ch6/6.22.2-type-parameter-override.sv	ok	6.22.2-type-parameter-override.sv:26:13: error[incompatible-types]: cannot assign t_5 to t_5
 tests/ch6/6.22.3-assignment-compatible.sv	ok	
 tests/ch6/6.22.3-integer-to-enum.sv	ok	6.22.3-integer-to-enum.sv:9:15: error[cast-required]: assigning int to e_t needs a cast
 tests/ch6/6.22.4-cast-compatible.sv	ok	
@@ -1119,7 +1119,7 @@ tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	ok	6.24.2-dollar-cast-wrong
 tests/ch6/6.24.2-dollar-cast.sv	ok	
 tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	6.24.3-bit-stream-cast-size-mismatch.sv:9:31: error[incompatible-types]: cannot assign s_t to logic [11:0]
 tests/ch6/6.24.3-bit-stream-cast.sv	ok	
-tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	
+tests/ch6/6.25-parameterized-class-index.sv	ok	
 tests/ch6/6.25-parameterized-class-types.sv	ok	
 tests/ch6/6.3-value-set-four-states.sv	ok	
 tests/ch6/6.3.1-four-state-and-two-state.sv	ok	
@@ -1302,12 +1302,12 @@ tests/ch8/8.24-out-of-block-without-prototype.sv	ok	8.24-out-of-block-without-pr
 tests/ch8/8.24-out-of-block.sv	ok	
 tests/ch8/8.25-parameter-without-default-not-given.sv	ok	8.25-parameter-without-default-not-given.sv:6:3: error[class-rule]: parameter "T" of class "Box" has no default and is not given a value (LRM 8.25)
 tests/ch8/8.25-parameter-without-default.sv	ok	
-tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	
-tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	
+tests/ch8/8.25-parameterized-class-different-specializations.sv	ok	8.25-parameterized-class-different-specializations.sv:9:30: error[incompatible-types]: cannot assign Box#(N=32'sh00000001) to Box#(N=32'sh00000002)
+tests/ch8/8.25-parameterized-class-wrong-type.sv	ok	8.25-parameterized-class-wrong-type.sv:7:32: error[cast-required]: assigning integer to string needs a cast
 tests/ch8/8.25-parameterized-class.sv	ok	
 tests/ch8/8.25-same-specialization-is-same-type.sv	ok	
 tests/ch8/8.25-too-many-parameters.sv	ok	8.25-too-many-parameters.sv:6:3: error[class-rule]: class "Box" has 1 parameters, not 2 (LRM 8.25)
-tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	
+tests/ch8/8.25.1-parameterized-class-scope-bare.sv	ok	8.25.1-parameterized-class-scope-bare.sv:8:15: error[invalid-expression]: class "C" has parameters: write C#()::f to use its default specialisation (LRM 8.25.1)
 tests/ch8/8.25.1-parameterized-class-scope-default.sv	ok	
 tests/ch8/8.25.1-parameterized-class-scope.sv	ok	
 tests/ch8/8.26-extends-and-implements.sv	ok	
