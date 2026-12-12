@@ -13,6 +13,9 @@ import (
 // module above, a child of one, or a declaration in one. A module that is
 // never instantiated is not checked, since what is above it is unknown.
 func (e *elaborator) checkUpward(d *Design) {
+	if !e.awaitBound() {
+		return
+	}
 	refs := e.model.UpwardRefs()
 	if len(refs) == 0 {
 		return
@@ -35,6 +38,24 @@ func (e *elaborator) checkUpward(d *Design) {
 				break
 			}
 		}
+	}
+}
+
+// awaitBound waits for Options.Bound, and reports false if the context was
+// cancelled first.
+func (e *elaborator) awaitBound() bool {
+	if e.opts.Bound == nil {
+		return true
+	}
+	var cancelled <-chan struct{}
+	if e.ctx != nil {
+		cancelled = e.ctx.Done()
+	}
+	select {
+	case <-e.opts.Bound:
+		return true
+	case <-cancelled:
+		return false
 	}
 }
 

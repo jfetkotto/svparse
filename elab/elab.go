@@ -57,6 +57,12 @@ type Options struct {
 	// The switch is there to compare the two ways when changing elaboration, and
 	// as a way out for a consumer that suspects a difference.
 	DisableSharing bool
+	// Bound, if not nil, is waited for before the upward hierarchical names
+	// (LRM 23.8) are checked. Those are the names noted by whatever has bound
+	// them (sema.Model.UpwardRefs), and only the name check binds some, so a
+	// caller running the model's checks alongside elaboration closes Bound
+	// when they are done. A cancelled context ends the wait.
+	Bound <-chan struct{}
 	// Previous is the design of an earlier elaboration of the compilation this
 	// one continues (sema.NewCompilationFrom), or nil. It supplies two things:
 	// what its checks found for each body that has not changed, which is then
