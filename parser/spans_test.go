@@ -1,42 +1,23 @@
 package parser
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
 
-// forEachInstantiation calls f for every instantiation in the declarations,
-// descending into containers, classes and packages.
-func forEachInstantiation(decls []ast.Decl, f func(*ast.Instantiation)) {
-	for _, d := range decls {
-		switch d := d.(type) {
-		case *ast.Instantiation:
-			f(d)
-		case *ast.Container:
-			forEachInstantiation(d.Body, f)
-		case *ast.Class:
-			forEachInstantiation(d.Body, f)
-		case *ast.Package:
-			forEachInstantiation(d.Body, f)
-		}
-	}
-}
-
-func backwards(p ast.Position) bool {
-	return p.EndLine < p.Line || (p.EndLine == p.Line && p.EndCharacter < p.Character)
-}
-
-// A parameter override or a port connection used to set only a start, so its
-// end was 0:0, a backwards range. Every one in the vendored corpus must now
-// have a span that does not end before it starts.
-func TestOverrideAndConnectionSpansAreWellFormedAcrossTheCorpus(t *testing.T) {
-	checked := 0
+// TestEveryNodeSpanIsWellFormedAcrossTheCorpus checks every node Walk can
+// reach, in all vendored files: its end must not precede its start. The older
+// TestSVTestsCorpusSpansAreWellFormed only looks at declarations, which let
+// ParamOverride and PortConnection through with a zero End for a long time.
+func TestEveryNodeSpanIsWellFormedAcrossTheCorpus(t *testing.T) {
+	nodes := 0
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
@@ -48,65 +29,109 @@ func TestOverrideAndConnectionSpansAreWellFormedAcrossTheCorpus(t *testing.T) {
 		rel, _ := filepath.Rel(corpusDir, path)
 		toks, _ := preprocessor.Preprocess(rel, string(data), corpusIncludeResolver{})
 		f, _ := Parse(rel, toks)
-		forEachInstantiation(f.Decls, func(in *ast.Instantiation) {
-			for _, o := range in.ParamOverrides {
-				checked++
-				if backwards(o.Position) {
-					t.Errorf("%s: override %q has a backwards span %+v", rel, o.Name, o.Position)
-				}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				return true
 			}
-			for _, inst := range in.Instances {
-				for _, c := range inst.Connections {
-					checked++
-					if backwards(c.Position) {
-						t.Errorf("%s: connection %q has a backwards span %+v", rel, c.Name, c.Position)
-					}
-				}
+			nodes++
+			p := n.Pos()
+			if p.EndLine < p.Line || (p.EndLine == p.Line && p.EndCharacter < p.Character) {
+				t.Errorf("%s: %T has a backwards span %d:%d to %d:%d", rel, n, p.Line, p.Character, p.EndLine, p.EndCharacter)
 			}
+			return true
 		})
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checked < 5 {
-		t.Fatalf("only %d overrides and connections checked: the walk is broken", checked)
+	if nodes < 5000 {
+		t.Fatalf("only %d nodes checked: the walk is broken", nodes)
 	}
 }
 
-// textAt returns the source text a single-line position covers.
+// textAt returns the source text a position covers (single-line ASCII source).
 func textAt(src string, p ast.Position) string {
 	lines := strings.Split(src, "\n")
 	if p.Line != p.EndLine || p.Line >= len(lines) || p.EndCharacter > len(lines[p.Line]) {
-		return "<not on one line>"
+		return fmt.Sprintf("<span %d:%d-%d:%d is not on one line>", p.Line, p.Character, p.EndLine, p.EndCharacter)
 	}
 	return lines[p.Line][p.Character:p.EndCharacter]
 }
 
-func TestOverrideAndConnectionSpansCoverTheRightText(t *testing.T) {
-	src := "module top; leaf #(8, .W(4)) u(.clk, .d(x[3:0]), .*, a + 1, .e()); endmodule"
-	toks, _ := preprocessor.Preprocess("t.sv", src, nil)
-	f, errs := Parse("t.sv", toks)
+// TestSubNodeSpansCoverTheirSourceText pins what each sub-node's Position
+// covers, using the source text itself so a wrong offset cannot hide. By
+// convention a named override or connection is positioned on its name alone;
+// positional and wildcard forms cover their tokens.
+func TestSubNodeSpansCoverTheirSourceText(t *testing.T) {
+	const src = "module m; leaf #(8, .W(16 + 1), .T(int)) u [3] (.*, .a(x), .b, .c(), y + 1); endmodule"
+	f, errs := parseDecls(t, src)
 	if len(errs) != 0 {
-		t.Fatalf("parse errors: %+v", errs)
+		t.Fatal(errs)
 	}
-	var in *ast.Instantiation
-	forEachInstantiation(f.Decls, func(i *ast.Instantiation) { in = i })
-	if in == nil {
-		t.Fatal("no instantiation")
+	inst, _ := find[*ast.Instantiation](f)
+
+	var got []string
+	for _, o := range inst.ParamOverrides {
+		got = append(got, "override:"+textAt(src, o.Pos()))
 	}
-	var overrides, conns []string
-	for _, o := range in.ParamOverrides {
-		overrides = append(overrides, textAt(src, o.Position))
+	i := inst.Instances[0]
+	got = append(got, "instance:"+textAt(src, i.Pos()))
+	for _, c := range i.Connections {
+		got = append(got, "connection:"+textAt(src, c.Pos()))
 	}
-	for _, c := range in.Instances[0].Connections {
-		conns = append(conns, textAt(src, c.Position))
+	want := []string{
+		"override:8", // positional: its tokens
+		"override:W", // named: the name token only, not the dot or the value
+		"override:T",
+		"instance:u", // the instance name, not its dimensions or connections
+		"connection:.*",
+		"connection:a",
+		"connection:b",
+		"connection:c",
+		"connection:y + 1", // positional: all its tokens
 	}
-	// A named entry covers its name alone; a positional one covers its tokens.
-	if got := strings.Join(overrides, "|"); got != "8|W" {
-		t.Errorf("overrides cover %q", got)
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("spans cover\n got: %q\nwant: %q", got, want)
 	}
-	if got := strings.Join(conns, "|"); got != "clk|d|.*|a + 1|e" {
-		t.Errorf("connections cover %q", got)
+}
+
+func TestModportPortSpansCoverTheirNames(t *testing.T) {
+	// The corpus has no modports, so this is the only check on their spans.
+	const src = "interface i; modport mp (input a, b, output c); endinterface"
+	f, errs := parseDecls(t, src)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	mp, _ := find[*ast.Modport](f)
+	var got []string
+	for _, p := range mp.Ports {
+		got = append(got, textAt(src, p.Pos()))
+	}
+	if strings.Join(got, ",") != "a,b,c" {
+		t.Errorf("modport port spans cover %q, want a,b,c", got)
+	}
+}
+
+func TestSubNodeSpansWithMultiLineAndMalformedInput(t *testing.T) {
+	// A positional connection that spans lines still gets a forward span, and
+	// malformed groups (a stray comma, an unclosed list) never get a backwards one.
+	for _, src := range []string{
+		"module m; leaf u (a +\n  b, c); endmodule",
+		"module m; leaf #(,) u (,); endmodule",
+		"module m; leaf #(.W( u (.a(; endmodule",
+		"module m; leaf #(1 u (",
+	} {
+		f, _ := parseDecls(t, src)
+		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				return true
+			}
+			p := n.Pos()
+			if p.EndLine < p.Line || (p.EndLine == p.Line && p.EndCharacter < p.Character) {
+				t.Errorf("%q: %T has a backwards span %+v", src, n, p)
+			}
+			return true
+		})
 	}
 }

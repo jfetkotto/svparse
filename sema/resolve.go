@@ -1,0 +1,1101 @@
+package sema
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/svint"
+)
+
+// posKey identifies an anonymous aggregate by where it is written. "struct {int
+// x;} a, b;" gives each declarator its own copy of the aggregate at the same
+// position, and they must resolve to one type.
+type posKey struct {
+	kind string
+	pos  ast.Position
+	// unit is the compilation unit the declaration is read in: a header
+	// included by two separately compiled files declares its types once in
+	// each, and they are different types (LRM 3.12.1, 6.22) at one position.
+	unit *Scope
+}
+
+// typeCache is the part of the Model that remembers resolved types, so a
+// typedef or class is one Type however many times it is mentioned.
+type typeCache struct {
+	byNode   map[ast.Node]Type
+	byPos    map[posKey]Type
+	classes  map[*Class]*Scope
+	symTypes map[*Symbol]Type
+	busy     map[any]bool
+	// params holds parameter defaults bound with these types.
+	params map[*Symbol]*paramInfo
+	// boundExprs caches what the constant function interpreter binds, so
+	// loops bind their bodies once. It is kept with the types it was bound
+	// with, and not on the model: an instance's parameters can give a name in
+	// a function's body another type ("bit [N-1:0] p"). Made when first
+	// needed, as most instances call no function.
+	boundExprs map[boundKey]BoundExpr
+	// shared is set for the model's own cache, which goroutines share.
+	shared *sharing
+	// base, for the cache of a forked environment (see EnvForks), is the
+	// cache of the environment it was forked from, which nothing writes
+	// any more: what is found there is read, and what is not is worked out
+	// and kept here.
+	base *typeCache
+}
+
+func newTypeCache() *typeCache {
+	return &typeCache{
+		byNode:   map[ast.Node]Type{},
+		byPos:    map[posKey]Type{},
+		classes:  map[*Class]*Scope{},
+		symTypes: map[*Symbol]Type{},
+		busy:     map[any]bool{},
+		params:   map[*Symbol]*paramInfo{},
+	}
+}
+
+// newSharedCache is the model's cache, made with the model.
+func newSharedCache() *typeCache {
+	tc := newTypeCache()
+	tc.shared = &sharing{staged: &typeCache{busy: map[any]bool{}}}
+	return tc
+}
+
+func (m *Model) cache() *typeCache { return m.tc }
+
+// cache is the type cache this call resolves into: the model's shared one, or a
+// private one when types are being resolved for a particular instance.
+func (b *binder) cache() *typeCache {
+	if b.tc != nil {
+		return b.tc
+	}
+	return b.m.cache()
+}
+
+// binder carries the state of one resolve or bind call: the scope names are
+// looked up in and the diagnostics found.
+type binder struct {
+	m     *Model
+	scope *Scope
+	set   diag.Set
+	env   *Env
+	depth int
+	// zeroOK holds the replications that are operands of a larger
+	// concatenation, where a count of zero is allowed (LRM 11.4.12.1).
+	zeroOK map[*ast.Replicate]bool
+	tc     *typeCache // private cache for per-instance resolution, or nil
+	// dollar, when set, is the value of "$" in an index of a queue: its
+	// last index (LRM 7.10.1).
+	dollar *int64
+	// effect, when set, runs a method call that changes a variable of the
+	// running constant function (pop_front, next and the like) where it
+	// appears inside an expression; see interp.evalIn.
+	effect func(*ast.Call) (Const, bool)
+	// converted holds, during one top-level convAggregate, each part already
+	// converted, so a value whose parts are shared (a fill such as '0, which
+	// shares one element across an array, or a type that contains itself in
+	// erroneous code) is converted once per part, not once per path to it.
+	converted map[convKey]Const
+	// building is set while this binder computes entries of the model's cache
+	// (see claim), and quiet keeps it from noting upward references.
+	building, quiet bool
+	// hierarchical, if set, is told that a name leading into another
+	// instance was bound (see Instance.UsedHierarchy).
+	hierarchical *bool
+}
+
+type convKey struct {
+	elems *Const // the first element of the value's Elems; nil for a fill
+	t     Type
+}
+
+func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
+
+func (b *binder) errorf(code string, at ast.Position, format string, args ...any) {
+	b.set.Add(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+}
+
+func (b *binder) diags() []diag.Diagnostic { return b.set.Sorted() }
+
+// withScope runs f with name lookup switched to s.
+func (b *binder) withScope(s *Scope, f func()) {
+	saved := b.scope
+	b.scope = s
+	defer func() { b.scope = saved }()
+	f()
+}
+
+// ResolveType turns a type as written in source into a Type, looking names up
+// from scope s. The second result lists the problems: undeclared type names
+// and packed dimensions that are not constant.
+func (m *Model) ResolveType(s *Scope, t *ast.Type) (Type, []diag.Diagnostic) {
+	b := m.newBinder(s)
+	r := b.resolveType(t)
+	return r, b.diags()
+}
+
+// TypeOf returns the declared type of a value symbol: a variable, net, port,
+// argument, parameter, enum constant, genvar or loop variable. It is Invalid
+// for symbols that are not values.
+func (m *Model) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
+	b := m.newBinder(sym.Scope)
+	r := b.typeOfSymbol(sym)
+	return r, b.diags()
+}
+
+// TypeOfIn is TypeOf for one instance: array bounds and anything else that
+// depends on a parameter use the values in env (overrides and defparams)
+// instead of the defaults. What it resolves is cached on env, so calls
+// with the same Env reuse it.
+func (m *Model) TypeOfIn(sym *Symbol, env *Env) (Type, []diag.Diagnostic) {
+	return m.NewInstance(env).TypeOf(sym)
+}
+
+// BindIn is Bind for one instance: parameters take their values from env, and
+// the types are resolved once per Env. A caller binding many expressions of one
+// instance can hold an Instance instead (see NewInstance), which saves
+// making one for each call.
+func (m *Model) BindIn(s *Scope, e ast.Expr, env *Env) (BoundExpr, []diag.Diagnostic) {
+	return m.NewInstance(env).Bind(s, e)
+}
+
+func intT(width int, signed, four bool) Type {
+	base := BaseBit
+	if four {
+		base = BaseLogic
+	}
+	if width <= 1 {
+		return &Integral{Base: base, Signed: signed}
+	}
+	t := Vector(base, signed, Range{width - 1, 0})
+	return t
+}
+
+var (
+	typeInt     Type = NewIntegral(BaseInt)
+	typeInteger Type = NewIntegral(BaseInteger)
+	typeLogic   Type = NewIntegral(BaseLogic)
+	typeBit     Type = NewIntegral(BaseBit)
+	typeReal    Type = &Real{KindReal}
+	typeRealt   Type = &Real{KindRealtime}
+	typeShortr  Type = &Real{KindShortreal}
+	typeTime    Type = NewIntegral(BaseTime)
+)
+
+// resolveType implements ResolveType.
+func (b *binder) resolveType(t *ast.Type) Type {
+	if t == nil {
+		return Invalid
+	}
+	base := b.resolveBase(t)
+	if IsInvalid(base) || len(t.PackedDims) == 0 {
+		return base
+	}
+	return b.applyPackedDims(base, t)
+}
+
+func (b *binder) resolveBase(t *ast.Type) Type {
+	if t.InterfacePort != "" {
+		return b.interfacePortType(t)
+	}
+	if t.Plain && t.PackageQualifier == "" {
+		// A keyword of a newer version used as a name (LRM 22.14).
+		return b.resolveNamed(t)
+	}
+	switch t.Name {
+	case "":
+		// An implicit type, "[7:0] x" or "signed x": logic.
+		return b.integral(BaseLogic, t)
+	case "bit", "logic", "reg", "byte", "shortint", "int", "longint", "integer", "time":
+		base, _ := ParseBase(t.Name)
+		return b.integral(base, t)
+	case "wire", "uwire", "tri", "triand", "trior", "tri0", "tri1", "wand", "wor", "trireg", "supply0", "supply1", "interconnect":
+		return b.integral(BaseLogic, t)
+	case "interface":
+		return &VirtualInterface{Modport: t.Modport} // a generic interface port: any interface
+	case "genvar":
+		return typeInt
+	case "real":
+		return typeReal
+	case "shortreal":
+		return typeShortr
+	case "realtime":
+		return typeRealt
+	case "string":
+		return String
+	case "chandle":
+		return Chandle
+	case "event":
+		return Event
+	case "void":
+		return Void
+	case "type":
+		if t.TypeRef != nil {
+			if be := b.bindSelf(t.TypeRef.X); be != nil {
+				return be.Type()
+			}
+		}
+		return Invalid
+	case "struct", "union", "enum":
+		return b.resolveInline(t)
+	}
+	if t.Virtual {
+		// "virtual [interface] name" names an interface (LRM 25.9).
+		if def, ok := b.m.comp.Lookup(t.Name); (!ok || def.Kind != DefInterface) && !inParameterizedClass(b.scope) {
+			b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not an interface, so \"virtual %s\" is not a type (LRM 25.9)", t.Name, t.Name)
+			return Invalid
+		}
+	}
+	if t.Virtual || t.Modport != "" {
+		return b.virtualInterface(t.Name, t)
+	}
+	return b.resolveNamed(t)
+}
+
+// inParameterizedClass reports whether s is inside a parameterized class,
+// whose parameter defaults and body are checked once the class is specialized
+// (LRM 8.25): an interface a virtual type there names is not looked for, as
+// slang does not, so "class c #(type T = virtual x_if)" stands without x_if.
+func inParameterizedClass(s *Scope) bool {
+	for ; s != nil; s = s.Parent {
+		if cl, ok := s.Node.(*ast.Class); ok && len(cl.Params) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// integral builds a built-in integral type without its packed dimensions,
+// which applyPackedDims applies for every base.
+func (b *binder) integral(base Base, t *ast.Type) Type {
+	signed := base.defaultSigned()
+	if t.Signed {
+		signed = true
+	}
+	if t.Unsigned {
+		signed = false
+	}
+	return &Integral{Base: base, Signed: signed}
+}
+
+func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
+	ranges := make([]Range, 0, len(t.PackedDims))
+	for i := range t.PackedDims {
+		r, ok := b.dimRange(&t.PackedDims[i], t.Position)
+		if !ok {
+			return Invalid
+		}
+		ranges = append(ranges, r)
+	}
+	// logic [3:0][7:0]: the last dimension is the vector, the earlier ones
+	// wrap it as packed arrays, outermost first.
+	cur := base
+	rest := ranges
+	if in, ok := base.(*Integral); ok && in.Base.vector() && !in.HasRange {
+		last := ranges[len(ranges)-1]
+		cur = Vector(in.Base, in.Signed, last)
+		rest = ranges[:len(ranges)-1]
+	}
+	for i := len(rest) - 1; i >= 0; i-- {
+		if rest[i].Size() > maxElems {
+			return Invalid
+		}
+		cur = &PackedArray{Elem: cur, Range: rest[i]}
+	}
+	return cur
+}
+
+// dimRange evaluates a packed dimension [l:r] or [n] to a Range.
+func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
+	if d.LeftExpr == nil {
+		b.errorf(diag.CodeInvalidType, at, "packed dimension has no bounds")
+		return Range{}, false
+	}
+	l, ok := b.constInt(d.LeftExpr)
+	if !ok {
+		return Range{}, false
+	}
+	if d.RightExpr == nil {
+		if l < 1 || l > maxElems {
+			b.errorf(diag.CodeInvalidType, d.LeftExpr.Pos(), "array size %d is out of range", l)
+			return Range{}, false
+		}
+		return Range{0, int(l) - 1}, true // "[N]" is [0:N-1]
+	}
+	r, ok := b.constInt(d.RightExpr)
+	if !ok {
+		return Range{}, false
+	}
+	if l > maxElems || l < -maxElems || r > maxElems || r < -maxElems {
+		b.errorf(diag.CodeInvalidType, d.LeftExpr.Pos(), "range [%d:%d] is too large", l, r)
+		return Range{}, false
+	}
+	return Range{int(l), int(r)}, true
+}
+
+// constInt evaluates e as a constant integer in the binder's scope.
+func (b *binder) constInt(e ast.Expr) (int64, bool) {
+	be := b.bindSelf(e)
+	if be == nil || IsInvalid(be.Type()) {
+		return 0, false
+	}
+	c, ok := b.eval(be)
+	if !ok {
+		return 0, false
+	}
+	n, ok := c.Int64()
+	if !ok {
+		b.errorf(diag.CodeNotConstant, e.Pos(), "expected a constant integer")
+		return 0, false
+	}
+	return n, true
+}
+
+// resolveNamed looks up a user type name: a typedef, class or type parameter.
+func (b *binder) resolveNamed(t *ast.Type) Type {
+	var res Result
+	if t.PackageQualifier != "" {
+		res = b.scope.LookupQualified(append(splitQual(t.PackageQualifier), t.Name))
+	} else {
+		res = b.scope.Lookup(t.Name)
+	}
+	sym := res.Symbol
+	if sym == nil && t.PackageQualifier == "" {
+		// An interface used as a port type, "bus ifc" or "bus.mp ifc".
+		if def, ok := b.m.comp.Lookup(t.Name); ok && def.Kind == DefInterface {
+			return &VirtualInterface{Interface: def.Name, Modport: t.Modport}
+		}
+	}
+	if sym == nil && t.PackageQualifier == "process" && t.Name == "state" {
+		return processState
+	}
+	if sym == nil && (t.PackageQualifier == "" || t.PackageQualifier == "std") {
+		if c, ok := builtinClasses[t.Name]; ok {
+			if c.Name == "mailbox" && len(t.ParamOverrides) == 1 && t.ParamOverrides[0].ValueExpr != nil {
+				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
+					spec := *c
+					spec.Generic, spec.key, spec.Elem = c, et.String(), et
+					return &spec
+				}
+			}
+			return c // the std package's classes, by name or as std::name (LRM 9.7, 15.3, 15.4)
+		}
+	}
+	if sym == nil && strings.Contains(t.PackageQualifier, "::") {
+		// "T::a::b" under a type parameter: what T stands for is not known
+		// until it is overridden.
+		if first := b.scope.Lookup(splitQual(t.PackageQualifier)[0]).Symbol; first != nil && first.Kind == SymTypeParam {
+			return Invalid
+		}
+	}
+	if sym == nil {
+		if len(res.Ambiguous) > 0 {
+			b.errorf(diag.CodeUndeclared, t.Pos(), "type name %q is ambiguous: imported from several packages", t.Name)
+		} else {
+			b.errorf(diag.CodeUndeclared, t.Pos(), "unknown type %q", t.Name)
+		}
+		return Invalid
+	}
+	switch sym.Kind {
+	case SymTypedef:
+		if typ, ok := b.overriddenTypedef(t, sym); ok {
+			return typ
+		}
+		return b.typedefType(sym)
+	case SymClass:
+		b.checkSpecialisation(t, sym)
+		return b.specialize(sym, b.classType(sym), t)
+	case SymTypeParam:
+		return b.typeParamType(sym)
+	case SymNettype:
+		return typeLogic
+	case SymInterface:
+		return &VirtualInterface{Interface: sym.Name, Modport: t.Modport}
+	}
+	b.errorf(diag.CodeInvalidType, t.Pos(), "%q is a %s, not a type", t.Name, sym.Kind)
+	return Invalid
+}
+
+// processState is the enumeration process::state (LRM 9.7): the value the
+// status method of a process returns.
+var processState = func() *Enum {
+	e := &Enum{Name: "process::state", Base: typeInt}
+	for i, n := range []string{"FINISHED", "RUNNING", "WAITING", "SUSPENDED", "KILLED"} {
+		e.Members = append(e.Members, EnumMember{Name: n, Value: svint.FromInt64(32, int64(i))})
+	}
+	return e
+}()
+
+// builtinClasses are the classes of the built-in std package.
+var builtinClasses = map[string]*Class{
+	"process":   {Name: "process"},
+	"mailbox":   {Name: "mailbox"},
+	"semaphore": {Name: "semaphore"},
+	// IEEE 1800-2023 8.30.
+	"weak_reference": {Name: "weak_reference"},
+}
+
+// builtinScope reports whether a scoped name starts in the built-in std
+// package or one of its classes (process::self, std::randomize, ...), whose
+// members are not modelled.
+func builtinScope(path []string) bool {
+	if len(path) < 2 {
+		return false
+	}
+	_, class := builtinClasses[path[0]]
+	return class || path[0] == "std" || path[0] == "local" || path[0] == "super"
+}
+
+func splitQual(q string) []string {
+	var out []string
+	start := 0
+	for i := 0; i+1 < len(q); i++ {
+		if q[i] == ':' && q[i+1] == ':' {
+			out = append(out, q[start:i])
+			start = i + 2
+			i++
+		}
+	}
+	return append(out, q[start:])
+}
+
+// typedefType resolves a typedef once and wraps the result in an Alias.
+func (b *binder) typedefType(sym *Symbol) Type {
+	// A typedef of a package or of the compilation unit names nothing an
+	// instance's environment gives a value: its parameters cannot be
+	// overridden (LRM 26.2), and genvars, type parameters and hierarchical
+	// names are not visible there. So it is one type, resolved once in the
+	// model's cache, not again in every instance's private one: cva6 asks
+	// for its configuration struct in each generate block's condition.
+	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) {
+		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
+		t := sub.typedefType(sym)
+		b.set.AddAll(sub.set.Sorted())
+		return t
+	}
+	tc := b.cache()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	td, ok := sym.Decl.(*ast.Typedef)
+	busy := tc.working()
+	if !ok || busy[sym] {
+		return Invalid
+	}
+	busy[sym] = true
+	defer delete(busy, sym)
+	alias := &Alias{Name: td.Name}
+	keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias)) // a recursive mention (a class holding a handle to itself) finds the alias
+	b.withScope(sym.Scope, func() {
+		switch u := td.Underlying.(type) {
+		case *ast.TypeAlias:
+			alias.Target = b.resolveType(&u.Type)
+		case *ast.Struct, *ast.Union, *ast.Enum:
+			alias.Target = b.aggregate(u, td.Name)
+		default:
+			alias.Target = Invalid
+		}
+		// "typedef rec_t list_t [3];" is an array of rec_t (LRM 6.18).
+		if alias.Target != nil {
+			alias.Target = b.wrapUnpacked(alias.Target, td.UnpackedDims, td.Position)
+		}
+	})
+	if alias.Target == nil {
+		alias.Target = Invalid
+	}
+	return alias
+}
+
+// unitOf is the compilation-unit scope around s, or nil.
+func unitOf(s *Scope) *Scope {
+	for ; s != nil; s = s.Parent {
+		if s.Kind == ScopeUnit {
+			return s
+		}
+	}
+	return nil
+}
+
+// resolveInline resolves an anonymous struct, union or enum written in place.
+func (b *binder) resolveInline(t *ast.Type) Type {
+	if t.Inline == nil {
+		return Invalid
+	}
+	return b.aggregate(t.Inline, "")
+}
+
+// aggregate builds the Type of a struct, union or enum declaration, once per
+// source position.
+func (b *binder) aggregate(d ast.Decl, name string) Type {
+	tc := b.cache()
+	key := posKey{fmt.Sprintf("%T", d), d.Pos(), unitOf(b.scope)}
+	if name != "" {
+		key.kind += ":" + name
+	}
+	if t, ok := cached(b, tc, byPos, key); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byPos, key); ok {
+		return t
+	}
+	switch n := d.(type) {
+	case *ast.Struct:
+		st := &Struct{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, decl: d}
+		keep(b, tc, byPos, key, Type(st))
+		st.Members = b.members(n.Members)
+		return st
+	case *ast.Union:
+		un := &Union{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, Tagged: n.Tagged, decl: d}
+		keep(b, tc, byPos, key, Type(un))
+		un.Members = b.members(n.Members)
+		return un
+	case *ast.Enum:
+		en := &Enum{Name: name, decl: d}
+		keep(b, tc, byPos, key, Type(en))
+		b.buildEnum(en, n)
+		return en
+	}
+	return Invalid
+}
+
+func (b *binder) members(vars []ast.Variable) []Member {
+	out := make([]Member, 0, len(vars))
+	for i := range vars {
+		out = append(out, Member{Name: vars[i].Name, Type: b.varType(&vars[i].Type, vars[i].UnpackedDims)})
+	}
+	return out
+}
+
+// buildEnum fills in an enum's base type and members. A member without a value
+// is one more than the previous (LRM 6.19.2).
+func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
+	en.Base = typeInt
+	if n.BaseType.Name != "" || len(n.BaseType.PackedDims) > 0 {
+		en.Base = b.resolveType(&n.BaseType)
+		// An integer type (LRM 6.19). An enum would do for neither, and could
+		// be this one, named as its own base.
+		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
+			b.errorf(diag.CodeInvalidType, n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
+			en.Base = typeInt
+		}
+	}
+	w, signed, four := 32, true, false
+	if bits, ok := Bits(en.Base); ok {
+		w, signed, four = bits, IsSigned(en.Base), IsFourState(en.Base)
+	}
+	_ = four
+	next := svint.FromInt64(w, 0).Resize(w)
+	next = withSign(next, signed)
+	for i := range n.Members {
+		mem := &n.Members[i]
+		val := next
+		if mem.ValueExpr != nil {
+			if be := b.bindSelf(mem.ValueExpr); be != nil && !IsInvalid(be.Type()) {
+				if c, ok := b.eval(be); ok && c.Kind == ConstInt {
+					val = withSign(c.Int.AsUnsigned().Resize(w), signed)
+				}
+			}
+		}
+		// A range declares consecutive values from the one given.
+		for _, name := range mem.Names() {
+			en.Members = append(en.Members, EnumMember{Name: name, Value: val})
+			val = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+		}
+		next = val
+	}
+}
+
+func withSign(v svint.Value, signed bool) svint.Value {
+	if signed {
+		return v.AsSigned()
+	}
+	return v.AsUnsigned()
+}
+
+// classType resolves a class declaration to its Type once, with its base class.
+func (b *binder) classType(sym *Symbol) Type {
+	// A class is one type per declaration whatever an instance's parameters
+	// (see Class), so it lives in the shared cache even when b resolves into
+	// a private one: a handle type given as a type parameter's value then
+	// derives from the same classes everywhere.
+	tc := b.m.cache()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	cl := &Class{Name: sym.Name, OpenBase: extendsTypeParam(sym)}
+	keep(b, tc, byNode, ast.Node(sym.Decl), Type(cl))
+	keep(b, tc, classScopes, cl, sym.Child)
+	if sc := b.m.superScope(sym.Child); sc != nil {
+		if sup, ok := sc.Node.(*ast.Class); ok {
+			if ssym, ok := sc.Parent.Own(sup.Name); ok {
+				if st, ok := b.classType(ssym).(*Class); ok {
+					cl.Super = st
+				}
+			}
+		}
+	}
+	cl.Interfaces = b.interfaceTypes(sym.Child)
+	return cl
+}
+
+// extendsTypeParam reports whether the class sym declares extends one of its
+// own type parameters, "class c #(type BASE) extends BASE" (LRM 8.25).
+func extendsTypeParam(sym *Symbol) bool {
+	cl, ok := sym.Decl.(*ast.Class)
+	if !ok || cl.Extends == "" || sym.Child == nil {
+		return false
+	}
+	name := cl.Extends
+	if len(cl.ExtendsTypes) > 0 {
+		if t := cl.ExtendsTypes[0]; t.PackageQualifier == "" {
+			name = t.Name
+		} else {
+			return false
+		}
+	}
+	p, ok := sym.Child.Own(name)
+	return ok && p.Kind == SymTypeParam
+}
+
+// interfaceTypes is the interface classes the class of scope cs names besides
+// its base class: what it implements, and for an interface class the further
+// ones it extends.
+func (b *binder) interfaceTypes(cs *Scope) []*Class {
+	if cs == nil || cs.Parent == nil {
+		return nil
+	}
+	decl, ok := cs.Node.(*ast.Class)
+	if !ok {
+		return nil
+	}
+	refs := decl.ImplementsTypes
+	if decl.IsInterfaceClass && len(decl.ExtendsTypes) > 1 {
+		refs = append(append([]ast.Type(nil), refs...), decl.ExtendsTypes[1:]...)
+	}
+	var out []*Class
+	for _, t := range refs {
+		var res Result
+		if t.PackageQualifier != "" {
+			res = cs.Parent.LookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name))
+		} else {
+			res = cs.Parent.Lookup(t.Name)
+		}
+		if sym := b.m.classOf(res.Symbol, 0); sym != nil && sym.Child != cs {
+			if it, ok := b.classType(sym).(*Class); ok {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
+}
+
+func (b *binder) typeParamType(sym *Symbol) Type {
+	if b.tc != nil && b.env != nil {
+		if t, ok := b.env.Types[sym]; ok {
+			return t
+		}
+	}
+	tc := b.cache()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
+		return t
+	}
+	p := &TypeParam{Name: sym.Name, sym: sym}
+	keep(b, tc, byNode, ast.Node(sym.Decl), Type(p))
+	return p
+}
+
+// interfacePortType resolves "port.type_t", a type declared in the interface
+// an interface port connects to, or "instance.type_t" of an interface instance
+// (LRM 6.18). It has the parameters of the instance that is there when the
+// environment knows it, and the interface's defaults otherwise.
+func (b *binder) interfacePortType(t *ast.Type) Type {
+	port := b.scope.Lookup(t.InterfacePort).Symbol
+	if port == nil {
+		b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not declared", t.InterfacePort)
+		return Invalid
+	}
+	// dims counts the array dimensions the selects must go through. Which
+	// element is chosen does not matter: they share their parameters.
+	var iface string
+	dims := 0
+	switch port.Kind {
+	case SymPort:
+		pt := Resolve(b.typeOfSymbol(port))
+		for a, ok := pt.(*UnpackedArray); ok; a, ok = pt.(*UnpackedArray) {
+			pt, dims = Resolve(a.Elem), dims+1
+		}
+		if vi, ok := pt.(*VirtualInterface); ok {
+			iface = vi.Interface
+		}
+	case SymInstance:
+		if def, ok := b.m.comp.Lookup(port.Target); ok && def.Kind == DefInterface {
+			iface = def.Name
+		}
+		if in, ok := port.Decl.(*ast.Instance); ok {
+			dims = len(in.UnpackedDims)
+		}
+	}
+	if iface == "" {
+		b.errorf(diag.CodeInvalidType, t.Pos(), "%q is not an interface port or instance", t.InterfacePort)
+		return Invalid
+	}
+	if len(t.InterfaceSelect) != dims {
+		b.errorf(diag.CodeInvalidType, t.Pos(), "%q has %d array dimensions, and %d are selected", t.InterfacePort, dims, len(t.InterfaceSelect))
+		return Invalid
+	}
+	def, ok := b.m.comp.Lookup(iface)
+	if !ok {
+		return Invalid // the unknown interface is reported where the port is declared
+	}
+	ds, ok := b.m.DefinitionScope(def)
+	if !ok {
+		return Invalid
+	}
+	sym, ok := ds.Own(t.Name)
+	if !ok || sym.Kind != SymTypedef {
+		b.errorf(diag.CodeUndeclared, t.Pos(), "interface %s has no type %q", iface, t.Name)
+		return Invalid
+	}
+	var out Type
+	b.inInterface(port, func() { out = b.typedefType(sym) })
+	return out
+}
+
+// varType resolves a declaration's type together with its unpacked dimensions.
+func (b *binder) varType(t *ast.Type, dims []ast.Dim) Type {
+	return b.wrapUnpacked(b.resolveType(t), dims, t.Position)
+}
+
+// wrapUnpacked wraps elem in unpacked dimensions, the last one innermost, so
+// "[2][3]" is two arrays of three (LRM 7.4.2).
+func (b *binder) wrapUnpacked(elem Type, dims []ast.Dim, at ast.Position) Type {
+	if IsInvalid(elem) {
+		return elem
+	}
+	for i := len(dims) - 1; i >= 0; i-- {
+		elem = b.unpacked(elem, &dims[i], at)
+		if IsInvalid(elem) {
+			return elem
+		}
+	}
+	return elem
+}
+
+// unpacked wraps elem in the unpacked dimension d: fixed [n] or [l:r], dynamic
+// [], queue [$], associative [type] or [*].
+func (b *binder) unpacked(elem Type, d *ast.Dim, at ast.Position) Type {
+	switch {
+	case d.Wildcard:
+		return &AssocArray{Elem: elem}
+	case d.LeftExpr == nil:
+		return &DynamicArray{Elem: elem}
+	}
+	if lit, ok := d.LeftExpr.(*ast.Literal); ok && lit.Kind == ast.LitUnbounded {
+		bound := -1
+		if d.RightExpr != nil {
+			if n, ok := b.constInt(d.RightExpr); ok {
+				bound = int(n)
+			}
+		}
+		return &Queue{Elem: elem, Bound: bound}
+	}
+	if d.RightExpr == nil {
+		// "[N]" is a size, but "[T]" is an associative array indexed by T.
+		if toe, ok := d.LeftExpr.(*ast.TypeOrExpr); ok && b.scope.ClassifyName(toe) == NameType {
+			return &AssocArray{Elem: elem, Index: b.typeFromName(toe.X)}
+		}
+		if te, ok := d.LeftExpr.(*ast.TypeExpr); ok {
+			return &AssocArray{Elem: elem, Index: b.resolveType(&te.Type)}
+		}
+	}
+	r, ok := b.dimRange(d, at)
+	if !ok {
+		return Invalid
+	}
+	return &UnpackedArray{Elem: elem, Range: r}
+}
+
+// typeFromName resolves a name-shaped expression that is known to be a type.
+func (b *binder) typeFromName(e ast.Expr) Type {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+	case *ast.ScopedName:
+		if path, ok := scopedPath(e); ok && len(path) >= 2 {
+			t := &ast.Type{Position: e.Pos(), Name: path[len(path)-1]}
+			for i, p := range path[:len(path)-1] {
+				if i > 0 {
+					t.PackageQualifier += "::"
+				}
+				t.PackageQualifier += p
+			}
+			if ovs := scopedOverrides(e); len(ovs) == len(path) {
+				// "A #(1)::B #(2)::t" written as an expression, as inside
+				// $bits(): the classes' overrides go where the declaration
+				// form puts them (see ast.Type.ScopeOverrides).
+				t.QualifierSegment = -1
+				scope := make([][]ast.ParamOverride, len(path)-1)
+				for i := range scope {
+					if len(ovs[i]) == 0 {
+						continue
+					}
+					if t.QualifierSegment < 0 {
+						t.QualifierSegment, t.QualifierOverrides = i, ovs[i]
+						continue
+					}
+					scope[i] = ovs[i]
+					t.ScopeOverrides = scope
+				}
+				if t.QualifierSegment < 0 {
+					t.QualifierSegment = 0
+				}
+			}
+			return b.resolveType(t)
+		}
+	case *ast.ParameterizedName:
+		if e.Scope == nil {
+			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+		}
+	case *ast.TypeOrExpr:
+		return b.typeFromName(e.X)
+	case *ast.TypeExpr:
+		return b.resolveType(&e.Type)
+	case *ast.TypeRef:
+		// "parameter type T = type(a)" (LRM 6.23).
+		if tr, ok := b.bindSelf(e).(*BTypeRef); ok {
+			return tr.T
+		}
+	}
+	return Invalid
+}
+
+// typeOfSymbol returns the declared type of a value symbol.
+func (b *binder) typeOfSymbol(sym *Symbol) Type {
+	tc := b.cache()
+	if t, ok := cached(b, tc, symTypes, sym); ok {
+		return t
+	}
+	defer b.claim(tc)()
+	if t, ok := cached(b, tc, symTypes, sym); ok {
+		return t
+	}
+	busy := tc.working()
+	if busy[sym] {
+		if sym.Kind == SymParameter {
+			b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)
+		}
+		return Invalid
+	}
+	busy[sym] = true
+	defer delete(busy, sym)
+
+	var t Type = Invalid
+	b.withScope(sym.Scope, func() {
+		switch d := sym.Decl.(type) {
+		case *ast.PatternBind:
+			t = b.patternVarType(d)
+		case *ast.Variable:
+			t = b.varType(&d.Type, d.UnpackedDims)
+		case *ast.PortDecl:
+			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" && len(d.Type.PackedDims) == 0 {
+				t = b.varType(&rv.Type, rv.UnpackedDims)
+			} else {
+				t = b.varType(&d.Type, d.UnpackedDims)
+			}
+		case *ast.Port:
+			if sym.Port != nil {
+				d = sym.Port // with an inherited type
+			}
+			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" {
+				t = b.varType(&rv.Type, append(append([]ast.Dim(nil), rv.UnpackedDims...), d.UnpackedDims...))
+			} else {
+				t = b.varType(&d.Type, d.UnpackedDims)
+			}
+		case *ast.Arg:
+			a := inheritedArg(sym.Scope, d)
+			t = b.varType(&a.Type, a.UnpackedDims)
+		case *ast.Parameter:
+			t = b.parameterType(sym, d)
+		case *ast.EnumMember:
+			if e, ok := sym.Owner.(*ast.Enum); ok {
+				t = b.aggregate(e, "")
+				if td := typedefOwning(sym.Scope, e); td != nil {
+					t = b.typedefType(td)
+				}
+			}
+		case *ast.Foreach:
+			t = b.foreachVarType(sym, d)
+		case *ast.GenerateFor:
+			t = typeInt
+		case *ast.ClockingSignal:
+			t = typeLogic
+		}
+	})
+	keep(b, tc, symTypes, sym, t)
+	return t
+}
+
+// typedefOwning finds the typedef in scope s whose body is the enum e.
+func typedefOwning(s *Scope, e *ast.Enum) *Symbol {
+	for _, sym := range s.order {
+		if td, ok := sym.Decl.(*ast.Typedef); ok && td.Underlying == ast.Decl(e) {
+			return sym
+		}
+	}
+	return nil
+}
+
+// parameterType is the type of a parameter: the declared one, or for an untyped
+// parameter the type of its value (LRM 6.20.2).
+func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
+	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
+		if p.Type.Name == "type" {
+			return Invalid
+		}
+		return b.varType(&p.Type, p.UnpackedDims)
+	}
+	// An override is the final value, so the type is its type, not the
+	// default's: "parameter N = '0" given 5 is 32 bits.
+	if b.env != nil && len(p.UnpackedDims) == 0 {
+		if t, ok := b.env.Types[sym]; ok {
+			return signedAs(&p.Type, b.overrideType(p, t))
+		}
+	}
+	if p.DefaultExpr == nil {
+		return typeInteger
+	}
+	be := b.bindSelf(p.DefaultExpr)
+	if be == nil {
+		return Invalid
+	}
+	return signedAs(&p.Type, be.Type())
+}
+
+// overrideType is the type an untyped parameter takes from an override of type
+// t: an integral value makes it "a logic vector of the same size" (LRM 6.20.2),
+// so an enum or struct given to it is not one inside. A parameter whose default
+// already is an enum or aggregate keeps the override's, as that code reads its
+// names and members.
+func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
+	if !IsIntegral(t) {
+		return t
+	}
+	if p.DefaultExpr != nil {
+		if be := b.bindSelf(p.DefaultExpr); be != nil {
+			switch Resolve(be.Type()).(type) {
+			case *Enum, *Struct, *Union:
+				return t
+			}
+		}
+	}
+	if w, ok := Bits(t); ok {
+		return intT(w, IsSigned(t), true)
+	}
+	return t
+}
+
+// signedAs applies the "signed" or "unsigned" of a parameter declared with no
+// type or range to t, the type of its value (LRM 6.20.2).
+func signedAs(decl *ast.Type, t Type) Type {
+	if !decl.Signed && !decl.Unsigned || !IsIntegral(t) {
+		return t
+	}
+	if w, ok := Bits(t); ok {
+		return intT(w, decl.Signed, IsFourState(t))
+	}
+	return t
+}
+
+// foreachVarType is the type of a foreach loop variable (LRM 12.7.3): the
+// index type of an associative array's dimension, int for any other.
+func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
+	if sym.Scope == nil || sym.Scope.Parent == nil || b.depth > maxDepth {
+		return typeInt
+	}
+	var at Type
+	b.depth++
+	b.withScope(sym.Scope.Parent, func() {
+		if be := b.bindSelf(f.Array); be != nil {
+			at = be.Type()
+		}
+	})
+	b.depth--
+	for _, name := range f.Vars {
+		switch t := Resolve(at).(type) {
+		case *UnpackedArray:
+			at = t.Elem
+		case *DynamicArray:
+			at = t.Elem
+		case *Queue:
+			at = t.Elem
+		case *AssocArray:
+			if name == sym.Name {
+				if t.Index != nil {
+					return t.Index
+				}
+				return typeInt
+			}
+			at = t.Elem
+		default:
+			return typeInt
+		}
+		if name == sym.Name {
+			return typeInt
+		}
+	}
+	return typeInt
+}
+
+// patternVarType is the type of a pattern variable: the type of the part of
+// the subject it binds (LRM 12.6).
+func (b *binder) patternVarType(p *ast.PatternBind) Type {
+	pv, ok := b.m.patternVars[p]
+	if !ok {
+		return Invalid
+	}
+	var t Type = Invalid
+	b.withScope(pv.outer, func() {
+		if be := b.bindSelf(pv.subject); be != nil {
+			t = be.Type()
+		}
+	})
+	for _, st := range pv.steps {
+		var members []Member
+		switch r := Resolve(t).(type) {
+		case *Union:
+			members = r.Members
+		case *Struct:
+			members = r.Members
+		default:
+			return Invalid
+		}
+		found := false
+		for i, m := range members {
+			if (st.member != "" && m.Name == st.member) || (st.member == "" && i == st.pos) {
+				t, found = m.Type, true
+				break
+			}
+		}
+		if !found {
+			return Invalid
+		}
+	}
+	return t
+}

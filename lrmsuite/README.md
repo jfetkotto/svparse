@@ -1,8 +1,8 @@
 # LRM test suite
 
 Hand-written tests, one file per idea, each tied to the clause of IEEE
-1800-2023 it checks, run through every parser we can reach: svparse v2
-(`svparse2`), the v0/v1 module (`svparse0`), slang, Verilator and svlint.
+1800-2023 it checks, run through every parser we can reach: svparse
+(`svparse2`), slang, Verilator and svlint.
 The aim is to cover everything the LRM says about what source text is legal
 and what it means at elaboration time. `clauses.txt` lists every clause
 (about 1,700, from the headings); `lrmsuite coverage` shows which have a test,
@@ -80,5 +80,3 @@ against the LRM text ("slang lenient", "slang strict"). slang is the
 independent check on the tests: a new disagreement fails `check -tool slang`
 until it has a ruling or the test is fixed. The other tools are reported on in
 `results/` and are not held to a baseline.
-`svparse0` only reads declarations, so it rejects or ignores much of what the
-suite checks; its column shows how much of the language it covers.

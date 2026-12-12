@@ -1,21 +1,19 @@
 package parser
 
 import (
-	"github.com/jfetkotto/svparse/preprocessor"
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
-// endKeywords are the container/member end keywords this parser's
-// grammar covers -- used both to detect "this container is done" and,
+// endKeywords are the container/member end keywords that close a body parsed
+// by parseBody -- used both to detect "this container is done" and,
 // in recover, "stop skipping, something structurally recognizable is
-// here." Deliberately doesn't include end keywords for constructs this
-// parser only recognizes well enough to skip whole (covergroup/property/
-// sequence/clocking/checker's endgroup/endproperty/endsequence/
-// endclocking/endchecker, handled directly by parseDecl's own dispatch
-// via skipToKeyword rather than through parseBody's endKeyword mechanism
-// -- see containers.go) or that remain fully out of scope (endconfig,
-// endprimitive, endtable) -- the latter are unrecognized tokens like any
-// other, handled by recover's generic skip.
+// here." Deliberately doesn't include the end keywords of constructs that
+// close themselves: covergroup, property, sequence, clocking and checker
+// (endgroup, endproperty, endsequence, endclocking, endchecker, found by
+// their own parsers, often via skipToKeyword, see containers.go) and config
+// and UDP (endconfig, endprimitive, endtable) -- those are unrecognized
+// tokens like any other to recover's generic skip.
 var endKeywords = map[string]bool{
 	"endmodule": true, "endinterface": true, "endprogram": true,
 	"endclass": true, "endpackage": true, "endfunction": true, "endtask": true,
@@ -29,6 +27,7 @@ var containerStartKeywords = map[string]bool{
 	"class": true, "package": true, "virtual": true,
 	"typedef": true, "parameter": true, "localparam": true,
 	"function": true, "task": true, "extern": true, "import": true,
+	"nettype": true, "specparam": true,
 	"constraint": true, "static": true, "rand": true, "randc": true,
 }
 
@@ -39,11 +38,11 @@ func isEndKeyword(text string) bool { return endKeywords[text] }
 // builtin data-type keywords a variable/net declaration can start with
 // (dataTypeKeywords, defined in variables.go).
 func isDeclStartKeyword(text string) bool {
-	return containerStartKeywords[text] || dataTypeKeywords[text]
+	return containerStartKeywords[text] || dataTypeKeywords[text] || aggregateKeywords[text]
 }
 
 // proceduralStartKeywords are the keywords that begin a procedural block
-// or statement recognized (but never parsed) at container scope --
+// or statement at container scope (parsed by parseProceduralItem) --
 // initial/always*/final (LRM 9.2) or a continuous assignment (LRM 10.3).
 // Concurrent assertions (LRM 16.14) reuse concurrentAssertionKeywords,
 // already defined in containers.go for parseDecl's own dispatch/labeled-
@@ -76,15 +75,16 @@ func isDeclBoundaryKeyword(text string) bool {
 
 // isTypeCastKeyword reports whether tok is a builtin type keyword
 // immediately followed by "'" -- a type/sign cast ("int'(x)",
-// "signed'(y)", LRM 6.24.1), not a new declaration starting with that
+// "signed'(y)", LRM 6.24.1) or a pattern typed by an integer atom
+// ("int'{default: 1}", LRM A.8.4), not a new declaration starting with that
 // type keyword. Without this, a cast legitimately appearing inside an
-// expression this parser otherwise never inspects (a parameter's default
-// value, or any other unparsed content a decl-boundary-aware scan passes
-// over) would be misread as the next declaration beginning and cut short
+// expression that a decl-boundary-aware scan passes over without
+// interpreting (a parameter's default value, or the extent of a procedural
+// item) would be misread as the next declaration beginning and cut short
 // mid-expression -- the same same-text-different-role ambiguity
 // isWaitOrDisableFork resolves for "fork" via one token of lookahead.
 func isTypeCastKeyword(tok, next preprocessor.Token) bool {
-	return tok.Kind == token.KindKeyword && dataTypeKeywords[tok.Text] && next.Kind == token.KindTick
+	return tok.Kind == token.KindKeyword && dataTypeKeywords[tok.Text] && (next.Kind == token.KindTick || next.Kind == token.KindTickLBrace)
 }
 
 // recover skips tokens -- tracking ( { [ depth so a ';' nested inside
@@ -143,4 +143,27 @@ func (p *parser) recover() {
 		updateDepth(tok.Kind)
 		p.advance()
 	}
+}
+
+// atModuleItem reports whether the cursor is at the first line of something
+// that only a module, interface, program or class holds, so that whatever is
+// being scanned was left unfinished: a procedural block, and, where
+// subroutines cannot nest, a function or task.
+func (p *parser) atModuleItem(subroutines bool) bool {
+	tok := p.peek()
+	switch tok.Text {
+	case "always_comb", "always_ff", "always_latch":
+	case "initial":
+	case "function", "task":
+		if !subroutines {
+			return false
+		}
+	default:
+		return false
+	}
+	if tok.Kind != token.KindKeyword {
+		return false
+	}
+	// At the start of its line: "function :initial" and the like are not.
+	return p.pos == 0 || p.toks[p.pos-1].Line != tok.Line || p.toks[p.pos-1].File != tok.File
 }

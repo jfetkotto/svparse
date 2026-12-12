@@ -1,122 +1,147 @@
 # svparse
 
-An error-tolerant SystemVerilog/Verilog front end for Go, built for
-language-server-style tooling: it never panics or stops on malformed or
-mid-edit source.
-
-This repository holds two Go modules side by side. They share a name, a lexer
-lineage and a design goal, but they do very different amounts of work, so pick
-the one that matches what you need.
-
-| | **v0.1** (this directory) | **v2** ([`v2/`](v2/)) |
-|---|---|---|
-| Import path | `github.com/jfetkotto/svparse` | `github.com/jfetkotto/svparse/v2` |
-| Status | Released; latest `v0.1.11`. Bug fixes only. | In development on the `devel` branch; not yet tagged `v2.0.0`. |
-| What it parses | **Declarations** only: ports, nets and variables, parameters, typedefs, struct/enum, function and task signatures, class members, imports, containers, instantiations. | **The whole language**: also expressions, statements, `always`/`initial`/`assign`, generate constructs, gate and UDP primitives, assertions and sequences, constraints, covergroups, clocking blocks, `bind`, `defparam`, configurations. |
-| Expressions and statements | Skipped by balanced-token matching and kept as raw token spans. | Parsed into trees (`ast.Expr`, `ast.Stmt`); the raw spans stay populated but are deprecated. |
-| Errors reported | Syntax errors in declarations. Errors inside skipped bodies are invisible. | Also errors inside bodies, procedural items and expressions. |
-| Semantic model | None. | `sema`: types, scopes and name lookup, typed expressions with width and sign propagation, constant evaluation, statement checks, undeclared-name checks. |
-| Elaboration | None. | `elab`: instance hierarchy, parameter overrides, generate unrolling, port bindings, interfaces, `bind`. |
-| Lint | None. | `lint`: 19 rules with per-rule severity, ignore globs and `// svparse: disable=rule` comments. |
-| Command line | None. | `svparse check`, `lint`, `elab` and `dump-ast`. |
-| Packages | `token`, `lexer`, `preprocessor`, `parser`, `ast` | The same five, plus `svint`, `sema`, `elab`, `lint` and `diag`. |
-| Conformance | A 387-file baseline of the sv-tests corpus (parse stage). | The whole sv-tests corpus (1,014 files) through elaboration, with a checked-in baseline of what is not yet handled. |
-| Used by | The released [sigils](https://github.com/jfetkotto/sigils) language server. | The development version of sigils, which uses it for hover, diagnostics, lint, navigation and semantic tokens. |
-
-Both modules keep the same promise: no public function panics, a malformed
-construct is reported and the next one still parses, and positions are UTF-16
-columns so they can go straight into the Language Server Protocol.
-
-## Which one should I use?
-
-- **Use v0.1** if you only need the outline of a design (what modules, ports,
-  parameters, types and instances exist) and want the smallest, most
-  conservative dependency. It is stable and only receives bug fixes.
-- **Use v2** if you need what is inside the bodies (expressions and
-  statements), meaning of names (types, widths, constant values), the
-  instance tree with resolved parameters, or lint findings. It is a larger
-  surface that is still changing until `v2.0.0`.
-
-## Moving from v0.1 to v2
-
-The packages you already use keep their roles and most of their API, so the
-change is mostly mechanical:
-
-- **Import path**: add `/v2` (`github.com/jfetkotto/svparse/v2/parser`, and so
-  on). Go requires the suffix for a major version above 1.
-- **New node types in old places**: containers now hold more kinds of
-  declaration (`Always`, `Initial`, `ContinuousAssign`, `Generate*`,
-  `GateInstantiation`, `AssertionItem`, `Covergroup`, ...). Code that switches
-  on declaration types should ignore the ones it does not know.
-- **Raw token spans are deprecated**: `Variable.Initial`, `Parameter.Default`,
-  `Dim.Left` and `Dim.Right`, `EnumMember.Value`, `ParamOverride.Value`,
-  `PortConnection.Expr`, `Port.Default`, `Arg.Default` and `Class.ExtendsArgs`
-  still work, but each has a parsed sibling (`InitialExpr`, `DefaultExpr`,
-  `LeftExpr`, `ValueExpr`, `ConnExpr`, ...) to use instead. Print one with
-  `ast.ExprString`.
-- **More errors**: `parser.Parse` now reports errors from inside function and
-  task bodies, procedural blocks and expressions, so a file that parsed without
-  errors before may report some now.
-- **Lexer**: `32 'd 1` is one literal, `8'(x)` is a size cast, `<->` is a token,
-  and `token.Token` has an `End` method.
-- **Comments on request**: `lexer.LexWithComments` and
-  `preprocessor.PreprocessDetailed` can return the comments they skip, for doc
-  text and lint suppression.
-- **New entry points**: `ast.Walk`, `ast.Inspect` and `ast.Dump`; `parser.ParseExpr`
-  and `parser.ParseStmt`; and the `sema`, `elab` and `lint` packages.
-
-The details are in [v2/README.md](v2/README.md) and
-[docs/roadmap.md](docs/roadmap.md).
-
-## Branches and releases
-
-- `main` holds released code: the v0.1 line (`v0.1.11`), and later the v2
-  release.
-- `devel` is where development happens. Each change is made on its own branch
-  and merged into `devel` with a merge commit.
-- A fix that also applies to v0.1 is made on a `bugfix/` branch cut from `main`,
-  released as the next `v0.1.x`, and merged back into `devel`. New features are
-  v2 only.
-- Tags `v0.1.x` belong to the root module. A future `v2.0.0` will belong to the
-  module in `v2/`.
-
----
-
-# v0.1 (this directory)
+An error-tolerant SystemVerilog front end for Go, built for language-server
+style tooling: it never panics or stops on malformed or mid-edit source.
+It parses the whole language (IEEE 1800-2023), resolves names and types,
+elaborates a design and lints it, as a library (`github.com/jfetkotto/svparse/v2`)
+or a command-line tool. The [sigils](https://github.com/jfetkotto/sigils)
+language server is built on it.
 
 ## Capabilities
 
-svparse v0.1 is **declaration-grade**, not a full expression/statement parser:
+From source text svparse produces:
 
-- Parsed for real: ports, nets/variables, parameters, `typedef`/struct/enum,
-  function/task signatures, class members, package imports, containers
-  (`module`/`interface`/`program`), and instantiations.
-- Intentionally *not* parsed: expression and statement grammar, and
-  procedural block bodies (`always`, function/task bodies, constraint
-  blocks). These are recognized and skipped via balanced-token matching,
-  and kept as raw token spans on the AST rather than an expression tree.
-
-The pipeline is layered across four packages:
+- a **syntax tree** of the whole language (`ast`, `parser`): declarations,
+  expressions, statements, `always`/`initial`/`assign`, generate constructs,
+  gate and UDP primitives, assertions and sequences, constraints, covergroups,
+  clocking blocks, `bind`, `defparam` and configurations. Declaration
+  boundaries and error recovery are the same as in earlier versions, so a
+  malformed construct is reported and the next one still parses. Errors inside
+  function and task bodies, procedural blocks and expressions are reported too;
+- a **semantic model** (`sema`): types and their LRM 6.22 relations, scopes and
+  name lookup (imports, packages, classes, hierarchy), typed expressions with
+  width and sign propagation, constant evaluation (parameters, system
+  functions, constant functions), statement checks (assignable targets,
+  break/continue/return, timing in functions, driver conflicts) and a check for
+  names that are not declared;
+- an **elaborated design** (`elab`): the instance hierarchy with resolved
+  parameters, generate unrolling, port bindings, interfaces, `bind`,
+  hierarchical names and implicit nets;
+- **lint diagnostics** (`lint`): 19 rules with per-rule severity, ignore globs
+  and `// svparse: disable=rule` comments, all reported as `diag.Diagnostic`.
 
 | Package        | Role                                                             |
 |----------------|-------------------------------------------------------------------|
 | `token`        | Token vocabulary (`Token{Kind, Text, Line, Character}`)          |
 | `lexer`        | Scans source into a token stream                                 |
 | `preprocessor` | Macro expansion, conditional compilation, `` `include`` resolution, with source maps back to real positions |
-| `parser`       | Builds the `ast.File` declaration tree                           |
+| `parser`, `ast`| The syntax tree, with `Walk`, `Inspect`, `Dump` and expression/statement printers |
+| `svint`        | Arbitrary-width four-state integers with the LRM 11 operators    |
+| `sema`         | Types, scopes, binding, constant evaluation, statement and name checks |
+| `elab`         | Instance hierarchy, parameters, generate, ports                  |
+| `lint`         | Rule framework, configuration, suppression                       |
+| `diag`         | The diagnostic type every stage reports                          |
+
+## Command line
+
+```sh
+go install github.com/jfetkotto/svparse/v2/cmd/svparse@latest
+
+svparse check    [flags] files...   syntax, semantic checks and elaboration
+svparse lint     [flags] files...   check, plus lint rules
+svparse elab     [flags] files...   print the elaborated instance hierarchy
+svparse dump-ast [flags] files...   print the syntax tree
+```
+
+| Flag | Meaning |
+|---|---|
+| `-I dir` | add an include directory (repeatable) |
+| `-D name[=value]` | define a macro (repeatable) |
+| `--top module` | elaborate this module as a root (repeatable); by default every module nothing instantiates |
+| `-f listfile` | read a file list: sources, nested `-f` lists, `+incdir+` and `+define+`; paths are relative to the list |
+| `--config file` | lint configuration (default: `.svparse.json` if present) |
+| `--format text\|json` | output format |
+| `--werror` | warnings fail the run |
+| `--mfcu` | make the files one compilation unit: one `$unit` scope, and macros carry from file to file |
+| `--default-nettype wire\|none` | the default net type |
+| `--keep-unresolved` | keep an instance of an undefined module as a black box (`elab` prints it as `(name, unresolved)`); the error is still reported |
+| `--list-rules` | (`lint`) print the available rules and exit |
+
+The exit status is 0 without errors, 1 with errors, 2 for a usage or file
+problem. Files are read and parsed in parallel (one at a time, in order, with
+`--mfcu`).
+
+```sh
+svparse lint --top soc_top -f filelists/soc.f
+```
+
+### Lint
+
+`svparse lint --list-rules` prints every rule. The default levels are:
+
+| Rule | Level | Finds |
+|---|---|---|
+| `blocking-in-sequential` | warning | a blocking assignment in a clocked `always` block |
+| `nonblocking-in-combinational` | warning | a nonblocking assignment in `always_comb` or `always @*` |
+| `case-no-default` | warning | a `case` with no `default` and no `unique` or `priority` |
+| `latch-inferred` | warning | a signal not assigned on every path of a combinational block |
+| `incomplete-sensitivity` | warning | a signal read by `always @(list)` but missing from the list |
+| `unreachable-code` | warning | statements after `return`, `break`, `continue` or `disable` |
+| `unused-signal` | warning | a net or variable never read, or assigned but never read |
+| `undriven-signal` | warning | a net or variable read but never driven |
+| `unused-port` | warning | an input never read, or an inout never used, inside its module |
+| `undriven-port` | warning | an output never driven, or an inout read but never driven, inside its module |
+| `unused-parameter` | info | a parameter or localparam never referenced |
+| `width-truncation` | warning | an assignment that drops the upper bits of a wider value |
+| `width-extension` | info | an assignment that pads a narrower value to a wider target |
+| `sign-mixing` | warning | an arithmetic or bitwise operator mixing signed and unsigned operands |
+| `sign-compare` | warning | a comparison of signed and unsigned vectors, which compares both as unsigned |
+| `arith-op-mismatch` | hint | an arithmetic operator on operands of different types, where one value does not fit the other's width |
+| `bitwise-op-mismatch` | hint | a bitwise operator on operands of different types, where one value does not fit the other's width |
+| `case-type` | hint | a case or inside item whose type differs from the expression it is compared with |
+| `case-redundant-default` | info | a unique or priority case with a default item |
+| `packed-array-conv` | hint | an assignment or port connection between packed arrays of different shape |
+| `implicit-conv` | info | an assignment or port connection between unrelated enums, packed structs or unions |
+| `unused-def` | info | a module, interface or program nothing instantiates that is not a top |
+| `unused-typedef` | info | a typedef in a module, interface or program that nothing names |
+| `unused-package-parameter` | info | a package parameter nothing elaborated references |
+| `unused-wildcard-import` | info | an `import pkg::*` through which no name is found |
+| `implicit-net` | warning | a net declared by use, such as a misspelt name in a port connection |
+| `overlapping-drivers` | warning | two processes driving overlapping bits of one variable |
+| `shadowed-declaration` | warning | a declaration hiding one in an enclosing scope |
+| `unconnected-input` | error | an instance leaving an input with no default value out of its connection list, outside `` `unconnected_drive ``: it floats |
+| `unconnected-input-explicit` | warning | an instance connecting an input to nothing with `.port()`: it floats (or is pulled by `` `unconnected_drive ``), and a default value is not used |
+| `unconnected-input-default` | info | an instance leaving out an input that has a default value, which it then takes, or that `` `unconnected_drive `` pulls |
+| `unconnected-output` | warning | an instance leaving an output or inout out of its connection list (`.port()` leaves one open on purpose) |
+
+A configuration maps a rule to `error`, `warning`, `info`, `hint` or `off`, and
+lists ignore globs (`**` crosses directories):
+
+```json
+{"rules": {"implicit-net": "error", "unused-signal": "off"},
+ "ignore": ["third_party/**"]}
+```
+
+A single finding is silenced in the source with `// svparse: disable=<rule>`
+on its line, `disable-next-line=<rule>` or `disable-file=<rule>`.
+
+A finding in the body of a macro is reported where the macro was used, with
+the place in the `` `define `` as a related note, so each use is reported (and
+suppressed) on its own. The unused-declaration rules fold all a macro use
+leaves unused into one finding that counts them.
 
 ## Install
 
 ```sh
-go get github.com/jfetkotto/svparse
+go get github.com/jfetkotto/svparse/v2
 ```
 
 ## Usage
 
 ```go
 import (
-    "github.com/jfetkotto/svparse/parser"
-    "github.com/jfetkotto/svparse/preprocessor"
+    "github.com/jfetkotto/svparse/v2/parser"
+    "github.com/jfetkotto/svparse/v2/preprocessor"
 )
 
 toks, ppErrs := preprocessor.Preprocess(path, text, resolver)
@@ -128,12 +153,100 @@ file, parseErrs := parser.Parse(path, toks)
   tokenize, expand macros, and resolve `` `include``s. `PreprocessWithOptions`
   takes an `Options` struct for finer control.
 - `parser.Parse(path string, toks []preprocessor.Token) (*ast.File, []Error)`:
-  parse preprocessed tokens into an `ast.File`.
+  parse preprocessed tokens into an `ast.File`. The errors include those found
+  inside bodies and expressions.
 - `parser.ParseTokens(path string, toks []token.Token) (*ast.File, []Error)`:
   parse raw lexer tokens directly, skipping preprocessing.
+- `parser.ParseExpr(toks)` and `parser.ParseStmt(toks)`: parse tokens as one
+  expression or one statement. Each returns a tree that is never nil: what it
+  cannot read becomes a `BadExpr` or `BadStmt` plus an error, and parsing
+  carries on. `ast.ExprString` and `ast.StmtString` print a tree back as
+  source.
+- `ast.Walk`, `ast.Inspect` and `ast.Dump`: traverse a tree in source order, or
+  print it as a compact S-expression.
+- `lexer.LexWithComments(src)`: `Lex` that also returns the comments it skipped
+  (`token.Comment`: text, position, and whether it sits alone on its line).
+- `preprocessor.PreprocessDetailed(path, text, resolver, opts)`: like
+  `PreprocessWithOptions` but returns a `Result` that includes `Comments`
+  (set `Options.KeepComments`), with file attribution through `` `include``.
+  `preprocessor.NewCommentIndex(result.Comments)` answers "what doc comment is
+  above line N" (`Leading`) and "what trails line N" (`Trailing`); `DocText`
+  joins comment bodies. Keeping comments never changes the tokens.
 
 None of these functions ever panic; malformed input is recorded in the
 returned `[]Error` and parsing/lexing continues.
+
+### Semantic analysis, elaboration and lint
+
+```go
+import (
+    "context"
+
+    "github.com/jfetkotto/svparse/v2/elab"
+    "github.com/jfetkotto/svparse/v2/lint"
+    "github.com/jfetkotto/svparse/v2/sema"
+)
+
+comp := sema.NewCompilation(sema.Options{})
+comp.AddFile(file) // for each parsed file
+
+model := comp.Model()
+diags := append(comp.Diagnostics(), model.Diagnostics()...)
+diags = append(diags, model.CheckStatements()...)
+diags = append(diags, model.CheckNames()...)
+
+design, elabDiags := elab.Elaborate(ctx, comp, elab.Options{Tops: []string{"top"}})
+findings := lint.Run(ctx, lint.Input{Comp: comp, Design: design, Comments: comments}, lint.Config{})
+```
+
+- Every stage reports `diag.Diagnostic` values (code, severity, range, message,
+  related locations) with stable kebab-case codes such as `undeclared-identifier`.
+- `model.Bind` types an expression in a scope, `model.Eval` evaluates a
+  constant one, and `model.NewInstance(env)` binds many expressions of one
+  elaborated instance, resolving parameter-dependent types once.
+- `model.CheckNamesIn(files)`, `model.CheckStatementsIn(files)` and
+  `lint.Input.Files` limit the work and the findings to some files, for an
+  editor that has changed one file of a large design.
+- `elab.Elaborate` and `lint.Run` take a `context.Context` and stop early when
+  it is cancelled.
+
+## Known differences
+
+Accepted, though the LRM does not allow it (the
+[roadmap](docs/roadmap.md) tracks the fixes):
+
+- An output port or output argument of an integral type driving an enum
+  variable.
+- A queue given to `$readmemh`, a string given to `$urandom_range`, a bad
+  `$dumpvars` argument, and `s.putc(null, ...)`.
+- A member of a type name (`st.a` where `st` is a typedef), a member of an
+  `int` iterator item (`item.zz`), and an unknown `std::` name.
+- A public method overriding a protected virtual one.
+- A dimension that is not constant is found from the names in it: a variable, a
+  net, or a hierarchical name into a module. Anything else that stops it being
+  constant is found only if something uses the type.
+- A hierarchical name inside `$bits` and the other type queries, where a
+  constant is wanted.
+- Some rarer syntax: a repeated name in a checker's formals, `super.new( ,
+  default)`, and `default` among a constructor's other formals.
+- Undeclared names inside primitives (UDPs) and checkers.
+
+`defparam` paths with indices are not followed.
+
+Where svparse and slang disagree and svparse follows the LRM:
+
+- A constant index out of bounds is accepted: it is not an error (LRM 7.4.6).
+- `` `ifdef (!!B)`` is accepted: LRM 22.6 allows `!` before any condition.
+- A value on its own after a delay, `#1 1;`, is rejected: no statement is a
+  bare value (LRM A.6.4).
+- An undeclared name in the parameters of a base class is reported even if the
+  class is never used.
+
+Where svparse follows slang and other tools beyond the LRM:
+
+- `$sformatf` and `$psprintf` are constant functions when their arguments are
+  (`LoggerName($sformatf("m_%0d", i))`), though LRM 11.2.1 does not list
+  them. `%m`, `%v`, `%u`, `%z`, `%p` and `%l` still need a simulation.
 
 ## Testing
 
@@ -141,43 +254,36 @@ returned `[]Error` and parsing/lexing continues.
 go test ./...
 ```
 
-This runs unit and integration tests for every package, fuzz tests
-asserting the lexer/preprocessor/parser never panic on arbitrary input,
-and a corpus test (`parser/corpus_test.go`) that runs the parser over a
-vendored real-world SystemVerilog corpus under `testdata/sv-tests/`
-against a checked-in baseline.
+This runs unit and integration tests for every package, fuzz tests asserting
+that the lexer, preprocessor, parser and the semantic stages never panic on
+arbitrary input, and two corpus tests over the vendored sv-tests files under
+`testdata/sv-tests/`: `parser/corpus_test.go` checks the parser against a
+checked-in baseline, and `internal/conformance` runs each file through the
+stage its metadata asks for (parsing, elaboration) and compares with the
+expected result, against `testdata/conformance-baseline.txt`.
+
+## Upgrading from v0.1.x
+
+`v0.1.x` parsed declarations only. To move to v2:
+
+- Add `/v2` to every import path.
+- Expressions and statements are trees (`ast.Expr`, `ast.Stmt`). The raw token
+  span fields (`Variable.Initial`, `Parameter.Default`, `Dim.Left` and the
+  like) are gone: use `InitialExpr`, `DefaultExpr`, `LeftExpr` and so on, and
+  print one with `ast.ExprString`.
+- Containers hold more kinds of declaration. A switch over declaration types
+  should ignore the ones it does not know.
+- `parser.Parse` also reports errors inside bodies and expressions, so a file
+  that parsed without errors before may report some now.
 
 ## Releases
 
-`v0.1.11` is a bug-fix release of the declaration-grade parser.
+`v2.0.0` is the first release of the full front end: a syntax tree of the whole
+language, a semantic model, elaboration, lint and the `svparse` command. It
+passes its own [LRM test suite](lrmsuite/README.md) of 1,988 cases.
 
-- An immediate assertion (`assert`, `assume`, `cover`, `restrict`) after an event
-  control or an `if`/`else` stays in its `always` block, as in
-  `always @(posedge clk) assert (a);`. It used to report "expected ';' before
-  assert".
-
-`v0.1.10` fixed:
-
-- Size casts such as `16'(a)` and `8'(N)` lex as a size literal and a cast tick
-  instead of a "malformed numeric literal" error.
-- `ast.ParamOverride` and `ast.PortConnection` have real spans: they used to end
-  at 0:0, before their start.
-- A procedural `assign` after `else`, an `if`/`while` header, a label or `begin`
-  stays in its `always` block instead of reporting "expected ';' before assign".
-
----
-
-# v2 ([`v2/`](v2/))
-
-The full front end: syntax tree of the whole language, semantic model,
-elaboration and lint, with a command-line tool. See [v2/README.md](v2/README.md)
-for its API and CLI, and [docs/roadmap.md](docs/roadmap.md) for how it got
-here and what is left.
-
-```sh
-go install github.com/jfetkotto/svparse/v2/cmd/svparse@latest   # once v2.0.0 is released
-svparse lint --top top -f files.f
-```
+Releases are tagged on `main`; development happens on `devel`, one branch per
+change, merged with a merge commit.
 
 ## License
 

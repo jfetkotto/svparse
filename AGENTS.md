@@ -1,10 +1,9 @@
 # Agent instructions
 
 These rules apply to every coding agent and contributor working in this
-repository. The long-term direction (full grammar, semantic model,
-elaboration, lint) is tracked in [docs/roadmap.md](docs/roadmap.md): read it
-at the start of every session, take the next unchecked item, and tick it off
-(with the conformance count) when it merges.
+repository. What is left to do is tracked in
+[docs/roadmap.md](docs/roadmap.md): read it at the start of every session, take
+the next unchecked item, and tick it off when it merges.
 
 ## Git commits
 
@@ -27,16 +26,11 @@ into `devel` with a merge commit (`git merge --no-ff`) once it is ready. One
 roadmap item per branch. `main` holds released code only: it receives merges
 from `devel` at a release, which is then tagged.
 
-## Modules
+## Module
 
-The repository holds two Go modules. The root is the v0/v1 module (latest
-`v0.1.10`); it takes bug fixes only, never features. A fix that also applies
-there goes in as a `bugfix/<slug>` branch cut from `main`, with a test that
-fails on the previous tag, merged into `main` and released as the next
-`v0.1.x`; then `main` is merged into `devel` so the root copy stays in step.
-All development is in `v2/`
-(`github.com/jfetkotto/svparse/v2`), so run every command below from `v2/`.
-Releases are tagged `v2.x.y`.
+The repository is one Go module, `github.com/jfetkotto/svparse/v2`, at the
+root; `lrmsuite/` is a separate module that tests it. Releases are tagged
+`v2.x.y`.
 
 ## Writing style
 
@@ -64,16 +58,14 @@ reference for every parser change.
   (`namePosition`/`endOfName` in `parser/parser.go`), never a zero-width or
   backwards range.
 - Compatibility: sigils consumes `ast`/`parser`/`preprocessor`. Evolve in
-  place: add new fields and node types beside existing ones, keep raw
-  `[]preprocessor.Token` spans populated, and only mark them `Deprecated`
-  once sigils no longer reads them.
+  place: add new fields and node types beside existing ones.
 
 ## Concurrent Model
 
 sigils answers requests from the same `sema.Model` its diagnostics pass is
 using, so a Model is safe to read from several goroutines once
 `Compilation.Model` has returned it (the contract is in
-`v2/sema/concurrent.go`). Not safe: `Compilation.AddFile` while the Model is
+`sema/concurrent.go`). Not safe: `Compilation.AddFile` while the Model is
 in use, and sharing an `Instance` or `Env`. Results already worked out are
 read in parallel; a missing one is computed by one goroutine at a time and
 published only when everything it needs is complete.
@@ -109,16 +101,16 @@ that `TestSharedModel` builds, or the race detector never reaches it.
 
 ## Baselines
 
-`v2/testdata/sv-tests-baseline.txt` (and the conformance baseline once it
+`testdata/sv-tests-baseline.txt` (and the conformance baseline once it
 exists) only change on purpose. Every entry carries a reason; removing one
 means a fix landed with its own tests. Never regenerate a baseline wholesale.
 
-`v2/testdata/invariants-baseline.txt` lists where the corpus still shows a
+`testdata/invariants-baseline.txt` lists where the corpus still shows a
 token dropped from the tree or skipped without a diagnostic
 (`parser.TestInvariants`). It may only get shorter.
 
 A parsing change also needs its tree checked, not only the absence of errors:
-add a case to `v2/testdata/grammar/`, run `go test ./parser -run GrammarTrees
+add a case to `testdata/grammar/`, run `go test ./parser -run GrammarTrees
 -update-grammar`, and read the difference in the `.tree` file before
 committing it. Pair every newly accepted form with the broken forms that must
 still be reported (`parser/negative_test.go`).
@@ -137,13 +129,11 @@ slang disagreement is a prompt to re-read the clause, and gets a ruling in
 
 ## Before merging
 
-Run what CI runs, from `v2/` (and `go build ./... && go test ./...` at the
-root, which must stay green and unchanged):
+Run what CI runs:
 
 ```sh
-cd v2
 go build ./... && go vet ./... && go mod tidy -diff && go test ./... -race && test -z "$(gofmt -l .)"
 ```
 
 Also run the sibling sigils checkout's tests against this tree (it uses a
-local `go.work` pointing at `v2/` here) to catch API breaks early.
+local `go.work` pointing here) to catch API breaks early.

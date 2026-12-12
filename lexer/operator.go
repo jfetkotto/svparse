@@ -3,7 +3,7 @@ package lexer
 import (
 	"sort"
 
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // multiCharOperators lists every operator/punctuation lexeme longer than
@@ -27,6 +27,8 @@ var multiCharOperators = []struct {
 	{"<<<", token.KindAShl}, {">>>", token.KindAShr},
 	{"->>", token.KindNonblockTrigger},
 	{"|->", token.KindImplies}, {"|=>", token.KindImpliesNext},
+	{"<->", token.KindEquiv},
+	{"+/-", token.KindPlusSlashMinus}, {"+%-", token.KindPlusPercentMinus},
 
 	{"==", token.KindEq}, {"!=", token.KindNe}, {"<=", token.KindLe}, {">=", token.KindGe},
 	{"&&", token.KindAndAnd}, {"||", token.KindOrOr}, {"**", token.KindStarStar},
@@ -48,8 +50,8 @@ var multiCharOperators = []struct {
 // match instead of all of them.
 //
 // The most frequent punctuation in SystemVerilog -- ';' ',' '(' ')' '.' --
-// starts no multi-character operator at all, and each used to fail every
-// entry in the table before reaching the single-character map. That is the
+// starts no multi-character operator at all; without the buckets each would
+// fail every entry in the table before reaching the single-character map. That is the
 // hottest loop in the lexer, and the lexer runs over every file on every
 // rescan.
 var multiCharByFirstRune map[rune][]struct {
@@ -96,8 +98,21 @@ func isOperatorStart(r rune) bool {
 func (l *lexer) scanOperator() {
 	startLine, startChar := l.line, l.char
 
+	// "(*)" is the all-signals event control "@(*)" (LRM 9.4.2.2), not the
+	// start of an attribute: an attribute needs content, and reading it as
+	// "(*" ")" would make every "always @(*)" malformed. Emitted as three tokens.
+	if l.matchesAt("(*)") {
+		l.advance()
+		l.emit(token.KindLParen, "(", startLine, startChar)
+		l.advance()
+		l.emit(token.KindMul, "*", startLine, startChar+1)
+		l.advance()
+		l.emit(token.KindRParen, ")", startLine, startChar+2)
+		return
+	}
+
 	for _, op := range multiCharByFirstRune[l.runes[l.i]] {
-		if l.matchesAt(op.text) {
+		if l.matchesAt(op.text) && !l.slashStartsComment(l.i+len(op.text)-1) {
 			l.advanceN(len(op.text))
 			l.emit(op.kind, op.text, startLine, startChar)
 			return
@@ -131,4 +146,11 @@ func (l *lexer) advanceN(n int) {
 	for range n {
 		l.advance()
 	}
+}
+
+// slashStartsComment reports whether the rune at i is a '/' that begins a
+// comment ("//" or "/*"), which no operator may take: "a ? b ://c" is a colon
+// and a comment, not the ":/" of a dist weight.
+func (l *lexer) slashStartsComment(i int) bool {
+	return i >= 0 && i+1 < len(l.runes) && l.runes[i] == '/' && (l.runes[i+1] == '/' || l.runes[i+1] == '*')
 }

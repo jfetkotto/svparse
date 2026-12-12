@@ -3,10 +3,10 @@ package parser
 import (
 	"testing"
 
-	"github.com/jfetkotto/svparse/ast"
+	"github.com/jfetkotto/svparse/v2/ast"
 )
 
-func TestCovergroupIsSkippedCleanly(t *testing.T) {
+func TestCovergroupDoesNotDisturbSurroundingDecls(t *testing.T) {
 	body := moduleBody(t, `logic before_marker;
 		covergroup cg @(posedge clk);
 			coverpoint state {
@@ -22,11 +22,14 @@ func TestCovergroupWithBlockLabel(t *testing.T) {
 	body := moduleBody(t, `covergroup cg @(posedge clk);
 	endgroup : cg
 logic done;`)
-	if len(body) != 1 {
-		t.Fatalf("expected 1 decl, got %+v", body)
+	if len(body) != 2 {
+		t.Fatalf("expected the covergroup and done, got %+v", body)
 	}
-	if v, ok := body[0].(*ast.Variable); !ok || v.Name != "done" {
-		t.Fatalf("expected variable done, got %+v", body[0])
+	if cg, ok := body[0].(*ast.Covergroup); !ok || cg.Name != "cg" {
+		t.Fatalf("expected covergroup cg, got %+v", body[0])
+	}
+	if v, ok := body[1].(*ast.Variable); !ok || v.Name != "done" {
+		t.Fatalf("expected variable done, got %+v", body[1])
 	}
 }
 
@@ -92,8 +95,8 @@ func TestSpecifyBlockIsSkippedCleanly(t *testing.T) {
 }
 
 // assertSurroundingVariables checks that body contains exactly the given
-// variable names, in order -- used across this file to confirm a skipped
-// verification construct didn't disturb the ordinary declarations before
+// variable names, in order -- used across this file to confirm a verification
+// construct's extent scan didn't disturb the ordinary declarations before
 // and after it.
 func assertSurroundingVariables(t *testing.T, body []ast.Decl, names ...string) {
 	t.Helper()
