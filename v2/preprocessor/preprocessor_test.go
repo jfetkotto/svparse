@@ -413,3 +413,22 @@ func TestMacrosCarryToTheNextFile(t *testing.T) {
 		t.Errorf("an `undef carries too: %+v", d.Tokens)
 	}
 }
+
+// TestRecursiveMacroIsAnError reports a macro whose expansion uses itself,
+// directly or through another macro, at the use written in the source (LRM
+// 22.5.1). A use of a macro in its own argument is not recursion.
+func TestRecursiveMacroIsAnError(t *testing.T) {
+	for _, src := range []string{"`define FOO `FOO\n\n`FOO", "`define A `B\n`define B `A\n`A"} {
+		_, errs := pp(t, src)
+		last := strings.Count(src, "\n")
+		if len(errs) != 1 || errs[0].Line != last || !strings.Contains(errs[0].Message, "LRM 22.5.1") {
+			t.Errorf("%q: got %+v, want one 22.5.1 error on line %d", src, errs, last)
+		}
+	}
+	if _, errs := pp(t, "`define D(x) ((x)*2)\n`D(`D(3))"); len(errs) != 0 {
+		t.Errorf("a use in an argument: unexpected errors %+v", errs)
+	}
+	if _, errs := pp(t, "`define FOO `FOO\n"); len(errs) != 0 {
+		t.Errorf("an unused definition: unexpected errors %+v", errs)
+	}
+}

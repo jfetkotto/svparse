@@ -472,8 +472,18 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			t.Kind, t.Text = token.KindIntLiteral, strconv.Itoa(tok.Line+1)
 			p.emit(t)
 		default:
-			if def, ok := p.lookup(tok.Text); ok && !withinOwnExpansion(tok) {
-				p.expandMacro(def, tok, src)
+			if def, ok := p.lookup(tok.Text); ok {
+				if !withinOwnExpansion(tok) {
+					p.expandMacro(def, tok, src)
+					return
+				}
+				// A macro whose expansion contains a use of itself is an
+				// error (LRM 22.5.1), reported at the use written in the
+				// source. The inner use passes through as a token, as an
+				// undefined macro's does.
+				root := outermostUse(tok)
+				p.errorf(root.File, root.Line, root.Character, "macro `%s expands to a use of itself (LRM 22.5.1)", tok.Text)
+				p.put(tok)
 				return
 			}
 			if knownArgumentDirectives[tok.Text] {
@@ -595,6 +605,16 @@ func withinOwnExpansion(tok Token) bool {
 		}
 	}
 	return false
+}
+
+// outermostUse is the macro use written in the source that tok's expansion
+// started from: the end of its chain of invocations.
+func outermostUse(tok Token) Token {
+	t := tok
+	for i := 0; t.InvokedFrom != nil && i < maxMacroChain; i++ {
+		t = *t.InvokedFrom
+	}
+	return t
 }
 
 // maxMacroChain bounds the walk up a token's chain of invocations.
