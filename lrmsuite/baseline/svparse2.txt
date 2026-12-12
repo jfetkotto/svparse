@@ -9,26 +9,10 @@ tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	an index past the e
 tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	accepted, but illegal: Each specialization is its own type.
 tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	accepted, but illegal: 8.25-parameterized-class-wrong-type.sv
 tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	accepted, but illegal: Without #() a parameterized class cannot be the scope.
-tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	false-accept	accepted, but illegal: 10.10-unpacked-concatenation-wrong-count.sv
-tests/ch10/10.11-alias-of-variable.sv	false-accept	accepted, but illegal: 10.11-alias-of-variable.sv
-tests/ch10/10.11-alias-single-net.sv	false-accept	accepted, but illegal: 10.11-alias-single-net.sv
-tests/ch10/10.11-alias-width-mismatch.sv	false-accept	accepted, but illegal: 10.11-alias-width-mismatch.sv
-tests/ch10/10.11-alias-with-itself.sv	false-accept	accepted, but illegal: 10.11-alias-with-itself.sv
-tests/ch10/10.3-assign-dynamic-index.sv	false-accept	accepted, but illegal: A continuous assignment to a variable needs a constant index.
-tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	accepted, but illegal: 10.4-bitwise-compound-of-real.sv
-tests/ch10/10.5-assign-statement-to-net.sv	false-accept	accepted, but illegal: The procedural "assign" statement applies to variables; force applies to nets.
-tests/ch10/10.8-assignment-pattern-without-type.sv	false-accept	accepted, but illegal: A pattern has no type of its own; it needs one from its context.
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
 tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	accepted, but illegal: 13.5.3-default-argument-wrong-type.sv
-tests/ch15/15.3-semaphore-bad-method.sv	false-accept	accepted, but illegal: 15.3-semaphore-bad-method.sv
-tests/ch15/15.3-semaphore-get-in-function.sv	false-accept	accepted, but illegal: get blocks, so a function cannot call it.
-tests/ch15/15.4-mailbox-bad-method.sv	false-accept	accepted, but illegal: 15.4-mailbox-bad-method.sv
-tests/ch15/15.4-mailbox-put-without-argument.sv	false-accept	accepted, but illegal: 15.4-mailbox-put-without-argument.sv
 tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-put-wrong-type.sv
 tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-wrong-type.sv
-tests/ch15/15.5-assign-to-triggered.sv	false-accept	accepted, but illegal: 15.5-assign-to-triggered.sv
-tests/ch15/15.5-trigger-a-non-event.sv	false-accept	accepted, but illegal: 15.5-trigger-a-non-event.sv
-tests/ch15/15.5.4-wait-order-non-event.sv	false-accept	accepted, but illegal: 15.5.4-wait-order-non-event.sv
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
 tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	accepted, but illegal: 20.14-dist-seed-not-variable.sv
 tests/ch20/20.17-unknown-system-task.sv	false-accept	accepted, but illegal: 20.17-unknown-system-task.sv
@@ -57,14 +41,6 @@ tests/ch25/25.7-export-without-definition.sv	false-accept	accepted, but illegal:
 tests/ch25/25.7-import-unknown.sv	false-accept	accepted, but illegal: 25.7-import-unknown.sv
 tests/ch25/25.9-virtual-interface-new.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-new.sv
 tests/ch25/25.9-virtual-interface-wrong-type.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-wrong-type.sv
-tests/ch26/26.2-package-with-hierarchical-reference.sv	false-accept	accepted, but illegal: 26.2-package-with-hierarchical-reference.sv
-tests/ch26/26.2-package-with-net.sv	false-accept	accepted, but illegal: 26.2-package-with-net.sv
-tests/ch26/26.3-explicit-import-conflicts-with-local.sv	false-accept	accepted, but illegal: 26.3-explicit-import-conflicts-with-local.sv
-tests/ch26/26.3-import-unknown-item.sv	false-accept	accepted, but illegal: 26.3-import-unknown-item.sv
-tests/ch26/26.3-import-unknown-package.sv	false-accept	accepted, but illegal: 26.3-import-unknown-package.sv
-tests/ch26/26.3-two-explicit-imports-conflict.sv	false-accept	accepted, but illegal: 26.3-two-explicit-imports-conflict.sv
-tests/ch26/26.6-export-not-imported.sv	false-accept	accepted, but illegal: 26.6-export-not-imported.sv
-tests/ch26/26.6-export-unknown-package.sv	false-accept	accepted, but illegal: 26.6-export-unknown-package.sv
 tests/ch27/27.4-genvar-loop-negative-step-direction.sv	false-accept	accepted, but illegal: The loop variable in the step must be the genvar of the initial assignment.
 tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	accepted, but illegal: 27.4-genvar-nested-same-name.sv
 tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	accepted, but illegal: 27.4-genvar-used-outside-loop.sv
@@ -91,4 +67,3 @@ tests/ch35/35.5-dpi-pure-task.sv	false-accept	accepted, but illegal: 35.5-dpi-pu
 tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	accepted, but illegal: A pure function has no output or inout arguments, and returns a value.
 tests/ch35/35.7-dpi-export-twice.sv	false-accept	accepted, but illegal: 35.7-dpi-export-twice.sv
 tests/ch36/36.3-system-name-without-name.sv	false-accept	accepted, but illegal: 36.3-system-name-without-name.sv
-tests/chG/G.3-semaphore-unknown-method.sv	false-accept	accepted, but illegal: G.3-semaphore-unknown-method.sv
