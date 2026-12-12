@@ -100,3 +100,31 @@ func TestLRMReviewPositions(t *testing.T) {
 		}
 	}
 }
+
+// A nonblocking assignment cannot write an automatic variable (LRM 10.4.2),
+// but may write a static one, a member of an automatic struct's static
+// counterpart, or a property reached through an automatic handle.
+func TestNonblockingToAutomatic(t *testing.T) {
+	cases := []struct {
+		name, src, want string
+	}{
+		{"automatic task variable", "module m; task automatic t; int x; x <= 1; endtask endmodule", "invalid-lvalue"},
+		{"automatic function argument", "module m; function automatic void f(output int o); o <= 1; endfunction endmodule", "invalid-lvalue"},
+		{"variable declared automatic", "module m; initial begin automatic int x; x <= 1; end endmodule", "invalid-lvalue"},
+		{"select of an automatic vector", "module m; task automatic t; logic [3:0] v; v[1] <= 1; endtask endmodule", "invalid-lvalue"},
+		{"loop variable", "module m; initial for (int i = 0; i < 2; i++) i <= 1; endmodule", "invalid-lvalue"},
+		{"class method local", "module m; class C; task t; int x; x <= 1; endtask endclass endmodule", "invalid-lvalue"},
+		{"static task variable", "module m; task t; int x; x <= 1; endtask endmodule", ""},
+		{"module variable from an automatic task", "module m; int x; task automatic t; x <= 1; endtask endmodule", ""},
+		{"static variable in an automatic task", "module m; task automatic t; static int x; x <= 1; endtask endmodule", ""},
+		{"property through an automatic handle", "module m; class C; int p; endclass task automatic t; C h; h.p <= 1; endtask endmodule", ""},
+		{"class property from a method", "module m; class C; int p; task t; p <= 1; endtask endclass endmodule", ""},
+		{"block variable in an always block", "module m; logic clk; always @(posedge clk) begin int x; x <= 1; end endmodule", ""},
+	}
+	for _, c := range cases {
+		got := codes(checkSrc(t, c.src))
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
