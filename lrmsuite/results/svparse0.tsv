@@ -1,6 +1,9 @@
 tests/ch10/10.10-unpacked-array-concatenation.sv	ok	
 tests/ch10/10.10-unpacked-concatenation-with-replication-and-type.sv	ok	
 tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	false-accept	
+tests/ch10/10.10.1-unpacked-concatenation-vs-pattern.sv	ok	
+tests/ch10/10.10.2-unpacked-concatenation-with-other-syntax.sv	ok	
+tests/ch10/10.10.3-unpacked-concatenation-nesting.sv	ok	
 tests/ch10/10.11-alias-of-variable.sv	false-accept	
 tests/ch10/10.11-alias-single-net.sv	false-accept	
 tests/ch10/10.11-alias-width-mismatch.sv	false-accept	
@@ -16,6 +19,7 @@ tests/ch10/10.3-delay-forms.sv	ok
 tests/ch10/10.3-delay-too-many-values.sv	false-accept	
 tests/ch10/10.3-net-declaration-assignment.sv	false-reject	10.3-net-declaration-assignment.sv:5:7: error: expected an identifier, found "#"
 tests/ch10/10.3-overlapping-continuous-assignments.sv	false-accept	
+tests/ch10/10.3.4-continuous-assign-strength.sv	ok	
 tests/ch10/10.4-assign-to-net-procedurally.sv	false-accept	
 tests/ch10/10.4-assignment-in-expression-no-parens.sv	false-accept	
 tests/ch10/10.4-assignment-in-expression.sv	ok	
@@ -63,6 +67,7 @@ tests/ch11/11.3.2-power-associativity.sv	false-reject	11.3.2-power-associativity
 tests/ch11/11.3.3-integer-literals-in-expressions.sv	false-reject	11.3.3-integer-literals-in-expressions.sv:7:23: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.3.4-four-state-operations.sv	false-reject	11.3.4-four-state-operations.sv:4:25: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.3.5-short-circuit.sv	false-reject	11.3.5-short-circuit.sv:8:36: error: unexpected token "$error", skipping to the next declaration
+tests/ch11/11.4-operator-categories.sv	ok	
 tests/ch11/11.4.1-assignment-operator-on-constant.sv	false-accept	
 tests/ch11/11.4.1-assignment-operators.sv	ok	
 tests/ch11/11.4.10-shift.sv	false-reject	11.4.10-shift.sv:5:33: error: unexpected token "$error", skipping to the next declaration
@@ -102,6 +107,7 @@ tests/ch11/11.4.6-wildcard-equality.sv	false-reject	11.4.6-wildcard-equality.sv:
 tests/ch11/11.4.7-logical.sv	false-reject	11.4.7-logical.sv:3:68: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.4.8-bitwise.sv	false-reject	11.4.8-bitwise.sv:3:39: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.4.9-reduction.sv	false-reject	11.4.9-reduction.sv:3:44: error: unexpected token "$error", skipping to the next declaration
+tests/ch11/11.5-operand-kinds.sv	ok	
 tests/ch11/11.5.1-bit-and-part-select.sv	ok	
 tests/ch11/11.5.1-bit-select-of-scalar.sv	false-accept	
 tests/ch11/11.5.1-indexed-part-select-width-not-constant.sv	false-accept	
@@ -114,6 +120,7 @@ tests/ch11/11.5.3-longest-static-prefix.sv	ok
 tests/ch11/11.6-expression-bit-lengths.sv	false-reject	11.6-expression-bit-lengths.sv:9:20: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.6.1-self-determined-operands.sv	false-reject	11.6.1-self-determined-operands.sv:11:19: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.6.2-expression-bit-length-problem.sv	false-reject	11.6.2-expression-bit-length-problem.sv:9:25: error: unexpected token "$error", skipping to the next declaration
+tests/ch11/11.6.3-self-determined-example.sv	ok	
 tests/ch11/11.7-signed-expressions.sv	false-reject	11.7-signed-expressions.sv:8:20: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.7-sized-literal-signedness.sv	false-reject	11.7-sized-literal-signedness.sv:3:28: error: unexpected token "$error", skipping to the next declaration
 tests/ch11/11.8-evaluation-rules.sv	false-reject	11.8-evaluation-rules.sv:9:48: error: unexpected token "$error", skipping to the next declaration
@@ -121,6 +128,7 @@ tests/ch11/11.8.4-x-in-signed.sv	false-reject	11.8.4-x-in-signed.sv:5:26: error:
 tests/ch11/11.9-tagged-expression-unknown-member.sv	false-accept	
 tests/ch11/11.9-tagged-expression-wrong-type.sv	false-accept	
 tests/ch11/11.9-tagged-union-expressions.sv	ok	
+tests/ch12/12.3-syntax-of-conditional-statement.sv	ok	
 tests/ch12/12.4-condition-of-real.sv	ok	
 tests/ch12/12.4-condition-of-string.sv	ok	12.4-condition-of-string.sv:5:2: error: unexpected token "struct", skipping to the next declaration
 tests/ch12/12.4-else-without-if.sv	false-accept	
@@ -146,6 +154,7 @@ tests/ch12/12.6-pattern-unknown-tag.sv	false-accept
 tests/ch12/12.6-pattern-variable-scope.sv	false-accept	
 tests/ch12/12.6-pattern-wrong-arity.sv	false-accept	
 tests/ch12/12.6.3-pattern-in-conditional-expression.sv	ok	
+tests/ch12/12.7-loop-statements.sv	ok	
 tests/ch12/12.7.1-for-loop-declared-variable-scope.sv	false-accept	
 tests/ch12/12.7.1-for-loop-missing-semicolon.sv	false-accept	
 tests/ch12/12.7.1-for-loop.sv	ok	
@@ -231,8 +240,10 @@ tests/ch14/14.12-default-clocking.sv	false-reject	14.12-default-clocking.sv:4:47
 tests/ch14/14.12-default-disable.sv	ok	
 tests/ch14/14.12-two-default-clockings.sv	ok	14.12-two-default-clockings.sv:4:38: error: unexpected token "endclocking", skipping to the next declaration
 tests/ch14/14.12-two-default-disable.sv	false-accept	
+tests/ch14/14.13-input-sampling.sv	ok	
 tests/ch14/14.14-global-clocking.sv	ok	
 tests/ch14/14.14-two-global-clockings.sv	false-accept	
+tests/ch14/14.15-synchronous-events.sv	ok	
 tests/ch14/14.16-blocking-drive-of-clockvar.sv	false-accept	
 tests/ch14/14.16-drive-in-continuous-assignment.sv	false-accept	
 tests/ch14/14.16-drive-input-clockvar.sv	false-accept	
@@ -250,6 +261,7 @@ tests/ch14/14.5-hierarchical-expression.sv	ok
 tests/ch14/14.6-signal-in-multiple-clocking-blocks.sv	ok	
 tests/ch14/14.7-clocking-block-scope.sv	ok	
 tests/ch14/14.7-clocking-signal-unknown.sv	false-accept	
+tests/ch14/14.8-multiple-clocking-blocks.sv	ok	
 tests/ch14/14.9-interface-clocking-block.sv	ok	
 tests/ch14/14.9-modport-unknown-clocking.sv	false-accept	
 tests/ch15/15.3-semaphore-bad-method.sv	false-accept	
@@ -290,10 +302,16 @@ tests/ch16/16.12.17-recursive-property.sv	ok
 tests/ch16/16.12.18-property-argument-kind.sv	false-accept	
 tests/ch16/16.12.18-typed-property-arguments.sv	ok	
 tests/ch16/16.12.2-property-operators.sv	ok	
+tests/ch16/16.12.20-property-examples.sv	ok	
+tests/ch16/16.12.9-followed-by-property.sv	ok	
 tests/ch16/16.13-multiclock-with-overlapping-implication.sv	false-accept	
 tests/ch16/16.13-multiclock.sv	ok	
 tests/ch16/16.13-sequence-ended-method.sv	ok	
 tests/ch16/16.13-sequence-method-unknown.sv	false-accept	
+tests/ch16/16.13.4-clock-flow-examples.sv	ok	
+tests/ch16/16.13.7-local-variable-initialization.sv	ok	
+tests/ch16/16.14.2-assume-statement.sv	ok	
+tests/ch16/16.14.2-assume-with-action-block.sv	false-accept	
 tests/ch16/16.14.6-procedural-concurrent-assertion.sv	ok	
 tests/ch16/16.14.7-inferred-clocking-functions.sv	false-reject	16.14.7-inferred-clocking-functions.sv:3:38: error: unexpected token "endclocking", skipping to the next declaration
 tests/ch16/16.14.7-no-clock-available.sv	false-accept	
@@ -315,6 +333,9 @@ tests/ch16/16.5-assert-property-without-property.sv	false-accept
 tests/ch16/16.5-concurrent-assertions.sv	ok	
 tests/ch16/16.5-cover-with-else.sv	false-accept	
 tests/ch16/16.5-restrict-with-action-block.sv	false-accept	
+tests/ch16/16.5.1-assertion-sampling.sv	ok	
+tests/ch16/16.5.2-assertion-clock.sv	false-reject	16.5.2-assertion-clock.sv:4:35: error: unexpected token "endclocking", skipping to the next declaration
+tests/ch16/16.6-boolean-expressions.sv	ok	
 tests/ch16/16.7-delay-not-constant.sv	false-accept	
 tests/ch16/16.7-delay-range-reversed.sv	false-accept	
 tests/ch16/16.7-delay-without-operand.sv	false-accept	
@@ -326,12 +347,20 @@ tests/ch16/16.8-sequence-end-label-mismatch.sv	false-accept
 tests/ch16/16.8-sequence-recursive.sv	false-accept	
 tests/ch16/16.8-sequence-unknown-name.sv	false-accept	
 tests/ch16/16.8-sequence-wrong-argument-count.sv	false-accept	
+tests/ch16/16.9.10-sequence-within.sv	ok	
+tests/ch16/16.9.11-composing-sequences.sv	ok	
+tests/ch16/16.9.2.1-repetition-and-empty-matches.sv	ok	
 tests/ch16/16.9.3-global-clocking-future-functions.sv	ok	
 tests/ch16/16.9.3-past-count-not-constant.sv	false-accept	
 tests/ch16/16.9.3-past-negative-count.sv	false-accept	
 tests/ch16/16.9.3-rose-without-argument.sv	false-accept	
 tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	
 tests/ch16/16.9.3-sampled-value-functions.sv	ok	
+tests/ch16/16.9.5-sequence-and.sv	ok	
+tests/ch16/16.9.6-sequence-intersect.sv	ok	
+tests/ch16/16.9.7-sequence-or.sv	ok	
+tests/ch16/16.9.8-first-match.sv	ok	
+tests/ch16/16.9.9-conditions-over-sequences.sv	ok	
 tests/ch16/16.x-assertion-binding.sv	ok	
 tests/ch17/17.2-checker-declaration.sv	ok	
 tests/ch17/17.2-checker-end-label-mismatch.sv	false-accept	
@@ -353,6 +382,7 @@ tests/ch17/17.7-checker-variable-initial-and-always.sv	ok
 tests/ch17/17.7-checker-variables.sv	ok	
 tests/ch17/17.8-functions-in-checkers.sv	false-reject	17.8-functions-in-checkers.sv:3:52: error: expected endchecker before "endfunction"
 tests/ch17/17.8-task-in-checker.sv	ok	17.8-task-in-checker.sv:4:10: error: expected endchecker before "endtask"
+tests/ch17/17.9-complex-checker-example.sv	ok	
 tests/ch18/18.10-dynamic-constraint-modification.sv	ok	
 tests/ch18/18.11-inline-random-variable-control.sv	ok	
 tests/ch18/18.12-std-randomize-of-non-variable.sv	false-accept	
@@ -370,16 +400,19 @@ tests/ch18/18.17-randsequence-undefined-production.sv	ok	18.17-randsequence-unde
 tests/ch18/18.17-randsequence-unknown-start.sv	ok	18.17-randsequence-unknown-start.sv:4:41: error: unexpected token "endsequence", skipping to the next declaration
 tests/ch18/18.17-randsequence-unterminated.sv	false-accept	
 tests/ch18/18.17-randsequence.sv	false-reject	18.17-randsequence.sv:16:6: error: expected an identifier, found ":"
+tests/ch18/18.3-randomization-concepts.sv	ok	
 tests/ch18/18.4-rand-and-randc.sv	false-accept	
 tests/ch18/18.4-rand-on-real.sv	ok	
 tests/ch18/18.4-rand-outside-class.sv	false-accept	
 tests/ch18/18.4-randc-on-real.sv	false-accept	
+tests/ch18/18.4.1-rand-modifier.sv	ok	
+tests/ch18/18.4.1-rand-on-a-local-var-of-task.sv	false-accept	
 tests/ch18/18.5-constraint-blocks.sv	false-reject	18.5-constraint-blocks.sv:10:17: error: expected '{' to start block
 tests/ch18/18.5-constraint-duplicate-name.sv	false-accept	
 tests/ch18/18.5-constraint-end-label-mismatch.sv	ok	18.5-constraint-end-label-mismatch.sv:4:47: error: unexpected token ":", skipping to the next declaration
 tests/ch18/18.5-constraint-on-unknown-variable.sv	false-accept	
 tests/ch18/18.5-constraint-outside-class.sv	false-accept	
-tests/ch18/18.5-constraint-prototype-never-defined.sv	ok	18.5-constraint-prototype-never-defined.sv:4:35: error: expected '{' to start block
+tests/ch18/18.5-constraint-prototype-never-defined.sv	false-accept	
 tests/ch18/18.5-constraint-with-assignment.sv	false-accept	
 tests/ch18/18.5-extern-constraint.sv	false-reject	18.5-extern-constraint.sv:6:16: error: expected '{' to start block
 tests/ch18/18.5-external-constraint-without-prototype.sv	false-accept	
@@ -439,9 +472,11 @@ tests/ch19/19.5-bins-duplicate-name.sv	false-accept
 tests/ch19/19.5-coverpoint-bins.sv	ok	
 tests/ch19/19.5.2-transition-bins.sv	ok	
 tests/ch19/19.5.2-transition-without-arrow.sv	false-accept	
+tests/ch19/19.5.3-auto-bins.sv	ok	
 tests/ch19/19.5.4-wildcard-bins.sv	ok	
 tests/ch19/19.5.5-ignore-and-illegal.sv	ok	
 tests/ch19/19.5.5-ignore-bins-with-default.sv	false-accept	
+tests/ch19/19.5.7-value-resolution.sv	ok	
 tests/ch19/19.6-cross-coverage.sv	ok	
 tests/ch19/19.6-cross-of-non-coverpoint.sv	false-accept	
 tests/ch19/19.6-cross-single-item.sv	false-accept	
@@ -458,6 +493,8 @@ tests/ch20/20.11-assertion-control.sv	ok
 tests/ch20/20.12-sampled-value-system-functions.sv	ok	
 tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	
 tests/ch20/20.14-distribution-functions.sv	ok	
+tests/ch20/20.14.1-random-function.sv	ok	
+tests/ch20/20.14.2-distribution-functions.sv	ok	
 tests/ch20/20.15-stochastic-tasks.sv	ok	
 tests/ch20/20.16-pla-tasks.sv	ok	
 tests/ch20/20.17-misc-tasks.sv	ok	
@@ -466,6 +503,12 @@ tests/ch20/20.2-finish-with-string.sv	false-accept
 tests/ch20/20.2-simulation-control.sv	ok	
 tests/ch20/20.3-time-functions.sv	ok	
 tests/ch20/20.3-time-with-argument.sv	false-accept	
+tests/ch20/20.3.1-time-function.sv	ok	
+tests/ch20/20.3.2-stime-function.sv	ok	
+tests/ch20/20.3.3-realtime-function.sv	ok	
+tests/ch20/20.4.1-timescale-retrieval.sv	ok	
+tests/ch20/20.4.2-printtimescale.sv	ok	
+tests/ch20/20.4.3-timeformat.sv	ok	
 tests/ch20/20.5-conversion-functions.sv	ok	
 tests/ch20/20.6-bits-of-dynamic.sv	false-accept	
 tests/ch20/20.6-bits-of-nothing.sv	false-accept	
@@ -481,6 +524,18 @@ tests/ch21/21.2-monitor-strobe.sv	ok
 tests/ch21/21.3-fclose-of-string.sv	ok	21.3-fclose-of-string.sv:4:2: error: unexpected token "struct", skipping to the next declaration
 tests/ch21/21.3-file-io.sv	ok	
 tests/ch21/21.3-fopen-without-argument.sv	false-accept	
+tests/ch21/21.3.4.1-read-a-character.sv	ok	
+tests/ch21/21.3.4.2-read-a-line.sv	ok	
+tests/ch21/21.3.4.3-read-formatted.sv	ok	
+tests/ch21/21.3.4.4-read-binary.sv	ok	
+tests/ch21/21.4-load-memory.sv	ok	
+tests/ch21/21.4.1-load-packed-data.sv	ok	
+tests/ch21/21.4.2-load-two-state-data.sv	ok	
+tests/ch21/21.4.3-load-multidimensional-array.sv	ok	
+tests/ch21/21.5-write-memory.sv	ok	
+tests/ch21/21.5.1-write-packed-data.sv	ok	
+tests/ch21/21.5.2-write-two-state-data.sv	ok	
+tests/ch21/21.5.3-write-with-addresses.sv	ok	
 tests/ch21/21.6-command-line.sv	ok	
 tests/ch21/21.6-value-plusargs-without-variable.sv	false-accept	
 tests/ch21/21.7-vcd.sv	ok	
@@ -497,6 +552,10 @@ tests/ch22/22.14-keywords.sv	ok
 tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	
 tests/ch22/22.14-old-keyword-set-as-identifier.sv	false-reject	22.14-old-keyword-set-as-identifier.sv:5:6: error: unterminated variable declaration, expected ';'
 tests/ch22/22.14-unknown-keyword-set.sv	false-accept	
+tests/ch22/22.14.4-begin-keywords-1364-2001-noconfig.sv	false-reject	22.14.4-begin-keywords-1364-2001-noconfig.sv:4:7: error: expected an identifier, found "design"
+tests/ch22/22.14.6-begin-keywords-1800-2005.sv	false-reject	22.14.6-begin-keywords-1800-2005.sv:4:7: error: expected an identifier, found "soft"
+tests/ch22/22.14.7-begin-keywords-1800-2009.sv	false-reject	22.14.7-begin-keywords-1800-2009.sv:4:7: error: expected an identifier, found "interconnect"
+tests/ch22/22.14.8-begin-keywords-1800-2012.sv	ok	
 tests/ch22/22.3-resetall.sv	ok	
 tests/ch22/22.4-include-with-macro.sv	ok	22.4-include-with-macro.sv:4:0: error: `include requires a quoted path (the <path> form is not supported)
 tests/ch22/22.4-include-without-file.sv	ok	22.4-include-without-file.sv:3:0: error: `include requires a quoted path (the <path> form is not supported)
@@ -550,6 +609,8 @@ tests/ch23/23.2.2-non-ansi-declaration-without-port.sv	ok	23.2.2-non-ansi-declar
 tests/ch23/23.2.2-non-ansi-port-without-declaration.sv	false-accept	
 tests/ch23/23.2.2-non-ansi-ports.sv	ok	
 tests/ch23/23.2.2-port-declared-twice.sv	false-accept	
+tests/ch23/23.2.2.2-ansi-port-declaration-list.sv	ok	
+tests/ch23/23.2.2.2-ansi-port-direction-inheritance.sv	ok	
 tests/ch23/23.2.2.3-inherited-direction.sv	ok	
 tests/ch23/23.2.2.3-inout-variable.sv	false-accept	
 tests/ch23/23.2.2.3-port-kind-rules.sv	ok	
@@ -587,6 +648,8 @@ tests/ch23/23.3.3-port-connection-rules.sv	ok
 tests/ch23/23.3.3-ref-port-connected-to-net.sv	false-accept	
 tests/ch23/23.3.3-two-outputs-to-one-variable.sv	false-accept	
 tests/ch23/23.3.3-width-mismatch-warns-only.sv	ok	
+tests/ch23/23.3.3.4-interface-port-connected-to-wrong-type.sv	false-accept	
+tests/ch23/23.3.3.4-interface-port-connection-rules.sv	ok	
 tests/ch23/23.3.3.5-array-of-instances-ok.sv	ok	
 tests/ch23/23.3.3.5-array-of-instances-port-width.sv	false-accept	
 tests/ch23/23.3.3.5-unpacked-array-port-size-mismatch.sv	false-accept	
@@ -622,6 +685,7 @@ tests/ch24/24.3-program-contents.sv	ok
 tests/ch24/24.3-program-end-label-mismatch.sv	false-accept	
 tests/ch24/24.3-program-instantiates-module.sv	false-accept	
 tests/ch24/24.3-program.sv	ok	
+tests/ch24/24.3.2-program-ports-without-clocking.sv	ok	
 tests/ch24/24.5-blocking-tasks.sv	ok	
 tests/ch24/24.6-anonymous-program-with-name.sv	ok	
 tests/ch24/24.6-anonymous-program.sv	false-reject	24.6-anonymous-program.sv:3:7: error: expected an identifier, found ";"
@@ -633,6 +697,8 @@ tests/ch25/25.3-interface-member-unknown.sv	false-accept
 tests/ch25/25.3-interface-port-unconnected.sv	false-accept	
 tests/ch25/25.3-interface-port-wrong-interface.sv	false-accept	
 tests/ch25/25.3-interfaces.sv	ok	
+tests/ch25/25.3.1-example-without-interfaces.sv	ok	
+tests/ch25/25.3.2-named-bundle-interface.sv	ok	
 tests/ch25/25.5-modport-connection-incompatible.sv	false-accept	
 tests/ch25/25.5-modport-direction-violation.sv	false-accept	
 tests/ch25/25.5-modport-duplicate-name.sv	false-accept	
@@ -641,6 +707,7 @@ tests/ch25/25.5-modport-selected-does-not-exist.sv	false-accept
 tests/ch25/25.5-modport-unknown-signal.sv	false-accept	
 tests/ch25/25.5-modport-with-ports-and-clocking.sv	ok	
 tests/ch25/25.5-modports.sv	ok	
+tests/ch25/25.6-specify-with-interface-port.sv	ok	
 tests/ch25/25.7-export-without-definition.sv	false-accept	
 tests/ch25/25.7-import-unknown.sv	false-accept	
 tests/ch25/25.7-tasks-in-interfaces.sv	ok	
@@ -723,6 +790,11 @@ tests/ch28/28.3-not-gate-too-many-delays.sv	false-accept
 tests/ch28/28.3-primitive-instance-without-terminals.sv	false-accept	
 tests/ch28/28.3-pullup-with-input.sv	false-accept	
 tests/ch28/28.3-tran-three-terminals.sv	false-accept	
+tests/ch28/28.4-and-or-xor-gates.sv	ok	
+tests/ch28/28.6-tristate-gate-two-terminals.sv	false-accept	
+tests/ch28/28.6-tristate-gates.sv	ok	
+tests/ch28/28.7-mos-switches.sv	ok	
+tests/ch29/29.10-level-sensitive-dominance.sv	false-reject	29.10-level-sensitive-dominance.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.3-udp-bad-table-symbol.sv	ok	29.3-udp-bad-table-symbol.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.3-udp-conflicting-rows.sv	ok	29.3-udp-conflicting-rows.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.3-udp-definition.sv	false-reject	29.3-udp-definition.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
@@ -732,6 +804,7 @@ tests/ch29/29.3-udp-output-first.sv	ok	29.3-udp-output-first.sv:3:0: error: unex
 tests/ch29/29.3-udp-table-row-too-short.sv	ok	29.3-udp-table-row-too-short.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.3-udp-vector-port.sv	ok	29.3-udp-vector-port.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.3-udp-with-inout.sv	ok	29.3-udp-with-inout.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
+tests/ch29/29.3.5-z-in-udp-table.sv	false-reject	29.3.5-z-in-udp-table.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.5-sequential-udp.sv	false-reject	29.5-sequential-udp.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.5-udp-dash-in-input.sv	ok	29.5-udp-dash-in-input.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch29/29.5-udp-initial-bad-value.sv	ok	29.5-udp-initial-bad-value.sv:3:0: error: unexpected token "primitive", skipping to the next declaration
@@ -751,6 +824,10 @@ tests/ch3/3.14-timeprecision-coarser-than-unit.sv	false-accept
 tests/ch3/3.14-timeunit-after-declaration.sv	false-accept	
 tests/ch3/3.14-timeunit-bad-magnitude.sv	false-accept	
 tests/ch3/3.14-timeunit-twice.sv	false-accept	
+tests/ch3/3.14.1-time-value-rounding.sv	ok	
+tests/ch3/3.14.2-timeunit-and-precision.sv	ok	
+tests/ch3/3.14.2.1-timescale-directive.sv	ok	
+tests/ch3/3.14.3-simulation-time-unit.sv	ok	
 tests/ch3/3.2-design-elements.sv	false-reject	3.2-design-elements.sv:6:0: error: unexpected token "primitive", skipping to the next declaration
 tests/ch3/3.8-subroutines.sv	ok	
 tests/ch30/30.3-specify-blocks.sv	ok	
@@ -765,8 +842,21 @@ tests/ch30/30.4-path-source-not-input.sv	false-accept
 tests/ch30/30.4-path-unknown-signal.sv	false-accept	
 tests/ch30/30.4-specparam-assigned.sv	ok	30.4-specparam-assigned.sv:4:2: error: unexpected token "specparam", skipping to the next declaration
 tests/ch30/30.4-specparam-outside-specify.sv	false-reject	30.4-specparam-outside-specify.sv:3:2: error: unexpected token "specparam", skipping to the next declaration
+tests/ch30/30.4.3-edge-sensitive-paths.sv	ok	
+tests/ch30/30.4.4-state-dependent-paths.sv	ok	
+tests/ch30/30.4.4.1-state-dependent-path-conditional-expression.sv	ok	
+tests/ch30/30.4.4.2-simple-state-dependent-path.sv	ok	
+tests/ch30/30.4.4.3-edge-sensitive-state-dependent-path.sv	ok	
+tests/ch30/30.4.6-several-paths-in-one-statement.sv	ok	
+tests/ch30/30.4.7-path-polarity.sv	ok	
+tests/ch30/30.4.7.1-unknown-polarity.sv	ok	
+tests/ch30/30.4.7.2-positive-polarity.sv	ok	
+tests/ch30/30.4.7.3-negative-polarity.sv	ok	
 tests/ch30/30.5-pulsestyle-unknown-output.sv	false-accept	
 tests/ch30/30.5-pulsestyle.sv	ok	
+tests/ch30/30.5.1-transition-delay-count.sv	false-accept	
+tests/ch30/30.5.1-transition-delays.sv	ok	
+tests/ch30/30.5.2-x-transition-delays.sv	ok	
 tests/ch31/31.3-timing-checks.sv	ok	
 tests/ch31/31.4-clock-and-control-checks.sv	ok	
 tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	false-accept	
@@ -775,6 +865,8 @@ tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept
 tests/ch31/31.4-timing-check-outside-specify.sv	ok	31.4-timing-check-outside-specify.sv:4:2: error: unexpected token "$setup", skipping to the next declaration
 tests/ch31/31.4-timing-check-too-few-arguments.sv	false-accept	
 tests/ch31/31.4-timing-check-unknown-name.sv	false-accept	
+tests/ch31/31.7-conditioned-events.sv	ok	
+tests/ch31/31.8-vector-signals-in-timing-checks.sv	ok	
 tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	
 tests/ch32/32.8-sdf-annotate.sv	ok	
 tests/ch33/33.4-config-duplicate-name.sv	ok	33.4-config-duplicate-name.sv:4:0: error: unexpected token "config", skipping to the next declaration
@@ -786,6 +878,12 @@ tests/ch33/33.4-config-unknown-design-cell.sv	ok	33.4-config-unknown-design-cell
 tests/ch33/33.4-config-use-without-target.sv	ok	33.4-config-use-without-target.sv:3:0: error: unexpected token "config", skipping to the next declaration
 tests/ch33/33.4-config-without-design.sv	ok	33.4-config-without-design.sv:3:0: error: unexpected token "config", skipping to the next declaration
 tests/ch33/33.4-configurations.sv	false-reject	33.4-configurations.sv:5:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.6-configuration-examples.sv	false-reject	33.6-configuration-examples.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.6.1-config-default-configuration.sv	false-reject	33.6.1-config-default-configuration.sv:3:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.6.2-config-default-clause.sv	false-reject	33.6.2-config-default-clause.sv:3:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.6.3-config-cell-clause.sv	false-reject	33.6.3-config-cell-clause.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.6.4-config-instance-clause.sv	false-reject	33.6.4-config-instance-clause.sv:4:0: error: unexpected token "config", skipping to the next declaration
+tests/ch33/33.6.5-hierarchical-config.sv	false-reject	33.6.5-hierarchical-config.sv:4:0: error: unexpected token "config", skipping to the next declaration
 tests/ch34/34.4-protect-envelope.sv	false-reject	34.4-protect-envelope.sv:10:0: error: unterminated declaration, expected ';'
 tests/ch34/34.4-protect-pragmas.sv	ok	
 tests/ch35/35.5-dpi-bad-return-type.sv	ok	35.5-dpi-bad-return-type.sv:3:42: error: expected ';' after function signature
@@ -794,6 +892,8 @@ tests/ch35/35.5-dpi-import-bad-language.sv	false-accept
 tests/ch35/35.5-dpi-imports.sv	false-reject	35.5-dpi-imports.sv:14:17: error: expected function or task after DPI import
 tests/ch35/35.5-dpi-pure-task.sv	false-accept	
 tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	
+tests/ch35/35.5.1.2-dpi-input-output-inout-arguments.sv	ok	
+tests/ch35/35.5.6.1-dpi-open-arrays.sv	ok	
 tests/ch35/35.7-dpi-export-twice.sv	false-accept	
 tests/ch35/35.7-dpi-exports.sv	ok	
 tests/ch35/35.9-disabling-dpi.sv	ok	
@@ -946,6 +1046,8 @@ tests/ch6/6.19.5-enum-methods.sv	ok
 tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	
 tests/ch6/6.19.5-enum-num-takes-no-argument.sv	false-accept	
 tests/ch6/6.19.5-enum-type-methods.sv	ok	
+tests/ch6/6.20-const-without-initializer.sv	false-accept	
+tests/ch6/6.20-constant-kinds.sv	false-reject	6.20-constant-kinds.sv:5:2: error: unexpected token "specparam", skipping to the next declaration
 tests/ch6/6.20.1-parameter-forms.sv	false-reject	6.20.1-parameter-forms.sv:3:21: error: expected an identifier, found "signed"
 tests/ch6/6.20.1-parameter-list-in-body.sv	false-reject	6.20.1-parameter-list-in-body.sv:6:14: error: unexpected token "$error", skipping to the next declaration
 tests/ch6/6.20.1-parameter-no-default-not-overridden.sv	false-accept	
@@ -1005,6 +1107,7 @@ tests/ch6/6.22.6-matching-nettypes.sv	false-reject	6.22.6-matching-nettypes.sv:3
 tests/ch6/6.23-type-operator-bad-operand.sv	ok	6.23-type-operator-bad-operand.sv:5:10: error: expected an identifier, found "("
 tests/ch6/6.23-type-operator-in-generate.sv	false-reject	6.23-type-operator-in-generate.sv:6:4: error: unexpected token "$error", skipping to the next declaration
 tests/ch6/6.23-type-operator.sv	false-reject	6.23-type-operator.sv:6:10: error: expected an identifier, found "("
+tests/ch6/6.24-casting-forms.sv	ok	
 tests/ch6/6.24.1-cast-of-incompatible-type.sv	false-accept	
 tests/ch6/6.24.1-cast-operator.sv	false-reject	6.24.1-cast-operator.sv:7:22: error: unexpected token "$error", skipping to the next declaration
 tests/ch6/6.24.1-cast-sign-of-width.sv	false-reject	6.24.1-cast-sign-of-width.sv:6:30: error: unexpected token "$error", skipping to the next declaration
@@ -1018,6 +1121,7 @@ tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	false-accept
 tests/ch6/6.24.3-bit-stream-cast.sv	false-reject	6.24.3-bit-stream-cast.sv:9:19: error: unexpected token "$error", skipping to the next declaration
 tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	
 tests/ch6/6.25-parameterized-class-types.sv	ok	
+tests/ch6/6.3-value-set-four-states.sv	ok	
 tests/ch6/6.3.1-four-state-and-two-state.sv	false-reject	6.3.1-four-state-and-two-state.sv:7:21: error: unexpected token "$error", skipping to the next declaration
 tests/ch6/6.3.2.1-charge-strength-on-wire.sv	ok	6.3.2.1-charge-strength-on-wire.sv:5:7: error: expected an identifier, found "("
 tests/ch6/6.3.2.1-charge-strengths.sv	false-reject	6.3.2.1-charge-strengths.sv:3:9: error: expected an identifier, found "("
@@ -1036,16 +1140,20 @@ tests/ch6/6.6.6-supply-nets.sv	ok
 tests/ch6/6.6.7-nettype-of-string.sv	ok	6.6.7-nettype-of-string.sv:6:2: error: unexpected token "nettype", skipping to the next declaration
 tests/ch6/6.6.7-user-defined-nettype.sv	false-reject	6.6.7-user-defined-nettype.sv:9:2: error: unexpected token "nettype", skipping to the next declaration
 tests/ch6/6.6.8-interconnect.sv	false-reject	6.6.8-interconnect.sv:8:2: error: unexpected token "interconnect", skipping to the next declaration
+tests/ch6/6.7-net-declarations.sv	ok	
 tests/ch6/6.7.1-net-declarations.sv	false-reject	6.7.1-net-declarations.sv:5:7: error: expected an identifier, found "#"
 tests/ch6/6.7.1-net-of-real.sv	false-accept	
 tests/ch6/6.7.1-net-of-two-state-type.sv	false-accept	
+tests/ch6/6.7.3-nettype-initialization.sv	false-reject	6.7.3-nettype-initialization.sv:3:2: error: unexpected token "nettype", skipping to the next declaration
 tests/ch6/6.8-var-implicit-type-is-logic.sv	false-reject	6.8-var-implicit-type-is-logic.sv:5:2: error: expected an identifier, found ""
 tests/ch6/6.8-variable-declarations.sv	false-reject	6.8-variable-declarations.sv:6:2: error: expected an identifier, found ""
 tests/ch6/6.8-variable-redeclared.sv	false-accept	
+tests/ch6/6.9-vector-declarations.sv	ok	
 tests/ch6/6.9.1-vector-bit-select.sv	false-reject	6.9.1-vector-bit-select.sv:5:55: error: unexpected token "$error", skipping to the next declaration
 tests/ch6/6.9.1-vector-range-not-constant.sv	false-accept	
 tests/ch6/6.9.1-vector-range-x.sv	false-accept	
 tests/ch6/6.9.1-vector-ranges.sv	false-reject	6.9.1-vector-ranges.sv:8:55: error: unexpected token "$error", skipping to the next declaration
+tests/ch6/6.9.2-vectored-and-scalared.sv	false-reject	6.9.2-vectored-and-scalared.sv:3:7: error: expected an identifier, found "scalared"
 tests/ch7/7.10-queues.sv	ok	
 tests/ch7/7.10.2-queue-method-arguments.sv	false-accept	
 tests/ch7/7.10.2-queue-methods.sv	ok	
@@ -1060,6 +1168,7 @@ tests/ch7/7.11-array-querying-functions.sv	false-reject	7.11-array-querying-func
 tests/ch7/7.11-querying-dimension-out-of-range.sv	ok	
 tests/ch7/7.11-querying-too-many-arguments.sv	false-accept	
 tests/ch7/7.11-querying-type-argument.sv	false-reject	7.11-querying-type-argument.sv:6:27: error: unexpected token "$error", skipping to the next declaration
+tests/ch7/7.12-array-manipulation-methods.sv	ok	
 tests/ch7/7.12.1-locator-methods.sv	ok	
 tests/ch7/7.12.1-locator-without-with.sv	false-accept	
 tests/ch7/7.12.2-ordering-methods.sv	ok	
@@ -1091,6 +1200,7 @@ tests/ch7/7.3.1-packed-union-soft.sv	false-reject	7.3.1-packed-union-soft.sv:4:1
 tests/ch7/7.3.1-packed-union-unpacked-member.sv	ok	7.3.1-packed-union-unpacked-member.sv:4:2: error: unexpected token "union", skipping to the next declaration
 tests/ch7/7.3.1-packed-union.sv	false-reject	7.3.1-packed-union.sv:4:47: error: expected an identifier, found "packed"
 tests/ch7/7.3.2-tagged-union.sv	ok	
+tests/ch7/7.4-packed-and-unpacked-arrays.sv	ok	
 tests/ch7/7.4.1-packed-array-element-types.sv	false-reject	7.4.1-packed-array-element-types.sv:8:40: error: unexpected token "$error", skipping to the next declaration
 tests/ch7/7.4.1-packed-array-of-int.sv	false-accept	
 tests/ch7/7.4.1-packed-array-of-real.sv	false-accept	
@@ -1128,6 +1238,7 @@ tests/ch7/7.8.4-integral-index.sv	ok
 tests/ch7/7.8.5-index-of-unpacked-struct.sv	ok	
 tests/ch7/7.8.5-other-index-types.sv	false-accept	
 tests/ch7/7.8.6-invalid-index-read.sv	ok	
+tests/ch7/7.8.7-associative-element-allocation.sv	ok	
 tests/ch7/7.9-associative-array-methods.sv	ok	
 tests/ch7/7.9.1-num-with-argument.sv	false-accept	
 tests/ch7/7.9.11-associative-array-literal-bad-key.sv	false-accept	
@@ -1209,10 +1320,17 @@ tests/ch8/8.26-interface-class-with-property.sv	false-accept
 tests/ch8/8.26-interface-class.sv	false-reject	8.26-interface-class.sv:9:36: error: expected ';' after class header
 tests/ch8/8.26-partial-implementation.sv	ok	
 tests/ch8/8.26.3-interface-class-type-access.sv	ok	
+tests/ch8/8.26.4-interface-class-as-handle-type.sv	ok	
+tests/ch8/8.26.4-interface-class-new.sv	false-accept	
 tests/ch8/8.26.5-interface-class-assigned-to-class.sv	false-accept	
 tests/ch8/8.26.5-interface-class-assignment.sv	ok	
+tests/ch8/8.26.6-conflict-resolved-by-override.sv	ok	
 tests/ch8/8.26.6-diamond.sv	ok	
+tests/ch8/8.26.6-inherited-method-name-conflict.sv	false-accept	
 tests/ch8/8.26.6-method-name-conflict.sv	false-accept	
+tests/ch8/8.26.6.2-parameter-inheritance-conflict.sv	ok	8.26.6.2-parameter-inheritance-conflict.sv:7:28: error: expected ';' after class header
+tests/ch8/8.26.8-method-default-argument.sv	ok	
+tests/ch8/8.26.9-interface-class-constraint.sv	false-accept	
 tests/ch8/8.27-typedef-class-never-defined.sv	false-accept	
 tests/ch8/8.27-typedef-class.sv	ok	
 tests/ch8/8.28-classes-and-structures.sv	ok	
@@ -1223,6 +1341,7 @@ tests/ch8/8.3-class-end-label-mismatch.sv	false-accept
 tests/ch8/8.3-class-in-package.sv	ok	
 tests/ch8/8.3-class-method-and-property-same-name.sv	false-accept	
 tests/ch8/8.30-weak-references.sv	ok	
+tests/ch8/8.30.1-weak-reference-overview.sv	ok	
 tests/ch8/8.4-new-of-non-class.sv	false-accept	
 tests/ch8/8.4-null-property-access-compile.sv	ok	
 tests/ch8/8.4-object-creation.sv	ok	
@@ -1241,6 +1360,7 @@ tests/ch8/8.9-static-properties.sv	ok
 tests/ch8/8.9-static-property-via-scope.sv	ok	
 tests/ch9/9.2.1-initial-in-package.sv	false-accept	
 tests/ch9/9.2.1-initial.sv	ok	
+tests/ch9/9.2.2-always-forms.sv	ok	
 tests/ch9/9.2.2.1-always.sv	ok	
 tests/ch9/9.2.2.2-always-comb-and-assign.sv	false-accept	
 tests/ch9/9.2.2.2-always-comb-and-initial.sv	false-accept	
@@ -1249,6 +1369,7 @@ tests/ch9/9.2.2.2-always-comb-two-processes.sv	false-accept
 tests/ch9/9.2.2.2-always-comb-wait.sv	false-accept	
 tests/ch9/9.2.2.2-always-comb-with-timing.sv	false-accept	
 tests/ch9/9.2.2.2-always-comb.sv	ok	
+tests/ch9/9.2.2.2.2-always-comb-versus-always-star.sv	ok	
 tests/ch9/9.2.2.3-always-latch-two-processes.sv	false-accept	
 tests/ch9/9.2.2.3-always-latch.sv	ok	
 tests/ch9/9.2.2.4-always-ff-blocking-timing.sv	false-accept	
@@ -1258,6 +1379,7 @@ tests/ch9/9.2.2.4-always-ff.sv	ok
 tests/ch9/9.2.3-final-with-delay.sv	false-accept	
 tests/ch9/9.2.3-final-with-event.sv	false-accept	
 tests/ch9/9.2.3-final.sv	ok	
+tests/ch9/9.3-block-statements.sv	ok	
 tests/ch9/9.3.1-block-end-label-mismatch.sv	false-accept	
 tests/ch9/9.3.1-block-end-label-without-begin-label.sv	false-accept	
 tests/ch9/9.3.1-sequential-block.sv	ok	
@@ -1269,6 +1391,7 @@ tests/ch9/9.3.4-block-names.sv	ok
 tests/ch9/9.3.4-duplicate-block-name.sv	false-accept	
 tests/ch9/9.3.5-statement-label-before-declaration.sv	false-accept	
 tests/ch9/9.3.5-statement-labels.sv	ok	
+tests/ch9/9.4-procedural-timing-controls.sv	ok	
 tests/ch9/9.4.1-delay-control.sv	ok	
 tests/ch9/9.4.1-delay-negative-literal.sv	ok	
 tests/ch9/9.4.1-delay-of-real-x.sv	false-accept	
@@ -1280,6 +1403,7 @@ tests/ch9/9.4.2.3-conditional-event.sv	ok
 tests/ch9/9.4.2.4-sequence-event.sv	ok	
 tests/ch9/9.4.3-wait-without-condition.sv	false-accept	
 tests/ch9/9.4.3-wait.sv	ok	
+tests/ch9/9.4.4-level-sensitive-sequence-control.sv	ok	
 tests/ch9/9.4.5-intra-assignment.sv	ok	
 tests/ch9/9.4.5-repeat-in-assignment-without-event.sv	false-accept	
 tests/ch9/9.6-process-control.sv	ok	
@@ -1289,29 +1413,39 @@ tests/ch9/9.6.2-disable-variable.sv	false-accept
 tests/ch9/9.7-process-class.sv	ok	
 tests/ch9/9.7-process-new.sv	false-accept	
 tests/ch9/9.7-process-unknown-method.sv	false-accept	
+tests/chA/A.1-source-text-productions.sv	false-reject	A.1-source-text-productions.sv:8:0: error: unexpected token "primitive", skipping to the next declaration
 tests/chA/A.1-source-text.sv	false-reject	A.1-source-text.sv:16:0: error: unexpected token "extern", skipping to the next declaration
 tests/chA/A.1.2-module-keywords.sv	false-reject	A.1.2-module-keywords.sv:8:0: error: unexpected token "primitive", skipping to the next declaration
 tests/chA/A.1.5-config-source.sv	false-reject	A.1.5-config-source.sv:3:0: error: unexpected token "config", skipping to the next declaration
 tests/chA/A.1.6-interface-items.sv	ok	
 tests/chA/A.1.9-class-items.sv	ok	
 tests/chA/A.10-bnf-clarifications.sv	ok	
+tests/chA/A.2-declaration-productions.sv	ok	
 tests/chA/A.2.1-declarations.sv	false-reject	A.2.1-declarations.sv:6:2: error: unexpected token "specparam", skipping to the next declaration
 tests/chA/A.2.10-assertion-declarations.sv	false-reject	A.2.10-assertion-declarations.sv:3:35: error: unexpected token "endclocking", skipping to the next declaration
 tests/chA/A.2.11-covergroup-declarations.sv	ok	
 tests/chA/A.2.12-let-declarations.sv	ok	
 tests/chA/A.2.2-data-types.sv	false-reject	A.2.2-data-types.sv:5:7: error: expected an identifier, found "("
+tests/chA/A.2.2-declaration-data-type-productions.sv	ok	
 tests/chA/A.2.3-declaration-lists.sv	ok	
 tests/chA/A.2.6-subroutine-declarations.sv	ok	
 tests/chA/A.2.9-interface-declarations.sv	ok	
+tests/chA/A.3-primitive-instance-productions.sv	ok	
 tests/chA/A.3-primitive-instances.sv	ok	
+tests/chA/A.4-instantiation-productions.sv	ok	
 tests/chA/A.4-instantiations.sv	ok	
 tests/chA/A.5-udp-declarations.sv	false-reject	A.5-udp-declarations.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
+tests/chA/A.5-udp-productions.sv	false-reject	A.5-udp-productions.sv:2:0: error: unexpected token "primitive", skipping to the next declaration
+tests/chA/A.6-behavioral-statement-productions.sv	ok	
 tests/chA/A.6.1-statements-continuous.sv	ok	
 tests/chA/A.6.11-clocking-and-randsequence.sv	false-reject	A.6.11-clocking-and-randsequence.sv:16:90: error: unexpected token "(", skipping to the next declaration
 tests/chA/A.6.4-statements.sv	ok	
 tests/chA/A.6.7.1-patterns.sv	false-reject	A.6.7.1-patterns.sv:3:39: error: expected an identifier, found "{"
+tests/chA/A.7-specify-section-productions.sv	false-reject	A.7-specify-section-productions.sv:3:2: error: unexpected token "specparam", skipping to the next declaration
 tests/chA/A.7-specify-section.sv	ok	
+tests/chA/A.8-expression-productions.sv	ok	
 tests/chA/A.8-expressions.sv	ok	
+tests/chA/A.9-general-productions.sv	ok	
 tests/chA/A.9-general.sv	ok	
 tests/chA/A.9.3-escaped-identifier-keyword.sv	ok	
 tests/chA/A.9.3-identifiers-bad.sv	ok	A.9.3-identifiers-bad.sv:4:8: error: expected an identifier, found "1"
@@ -1565,6 +1699,7 @@ tests/chB/B-keyword-xnor-as-identifier.sv	ok	B-keyword-xnor-as-identifier.sv:5:6
 tests/chB/B-keyword-xor-as-identifier.sv	ok	B-keyword-xor-as-identifier.sv:5:6: error: expected an identifier, found "xor"
 tests/chB/B-keywords-as-escaped-identifiers.sv	ok	
 tests/chB/B-keywords-in-names.sv	ok	
+tests/chC/C.2-deprecated-constructs-overview.sv	ok	
 tests/chC/C.2-ended-method-without-clock.sv	ok	
 tests/chC/C.2-sequence-ended-and-sampled.sv	ok	
 tests/chC/C.3-packed-data-access.sv	ok	

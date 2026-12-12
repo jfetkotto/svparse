@@ -1,6 +1,9 @@
 tests/ch10/10.10-unpacked-array-concatenation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch10/10.10-unpacked-concatenation-with-replication-and-type.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch10/10.10-unpacked-concatenation-wrong-count.sv	ok	%Error: 10.10-unpacked-concatenation-wrong-count.sv:6:17: Assignment pattern missed initializing elements: 2
+tests/ch10/10.10.1-unpacked-concatenation-vs-pattern.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.10.2-unpacked-concatenation-with-other-syntax.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.10.3-unpacked-concatenation-nesting.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch10/10.11-alias-of-variable.sv	ok	%Error: 10.11-alias-of-variable.sv:7:9: Only nets are allowed in alias (IEEE 1800-2023 10.11): 'a'
 tests/ch10/10.11-alias-single-net.sv	ok	%Error: 10.11-alias-single-net.sv:6:10: syntax error, unexpected ';', expecting '='
 tests/ch10/10.11-alias-width-mismatch.sv	ok	%Error: 10.11-alias-width-mismatch.sv:7:13: Incompatible data types of nets used for net alias. First operand has the type 'logic[3:0]', other has 'logic[7:0]'
@@ -16,6 +19,7 @@ tests/ch10/10.3-delay-forms.sv	ok	%Warning-RISEFALLDLY: 10.3-delay-forms.sv:8:18
 tests/ch10/10.3-delay-too-many-values.sv	ok	%Error: 10.3-delay-too-many-values.sv:7:19: syntax error, unexpected ',', expecting ')'
 tests/ch10/10.3-net-declaration-assignment.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch10/10.3-overlapping-continuous-assignments.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch10/10.3.4-continuous-assign-strength.sv	false-reject	%Error-UNSUPPORTED: 10.3.4-continuous-assign-strength.sv:6:29: Unsupported: Unable to resolve unequal strength specifier
 tests/ch10/10.4-assign-to-net-procedurally.sv	ok	%Error-PROCASSWIRE: 10.4-assign-to-net-procedurally.sv:6:11: Procedural assignment to wire, perhaps intended var (IEEE 1800-2023 6.5): 'w'
 tests/ch10/10.4-assignment-in-expression-no-parens.sv	ok	%Error: 10.4-assignment-in-expression-no-parens.sv:6:17: syntax error, unexpected '=', expecting ';'
 tests/ch10/10.4-assignment-in-expression.sv	ok	%Warning-ASSIGNEQEXPR: 10.4-assignment-in-expression.sv:7:12: Assignment '=' inside expression
@@ -63,6 +67,7 @@ tests/ch11/11.3.2-power-associativity.sv	ok	- V e r i l a t i o n   R e p o r t:
 tests/ch11/11.3.3-integer-literals-in-expressions.sv	ok	%Warning-WIDTHCONCAT: 11.3.3-integer-literals-in-expressions.sv:6:36: Unsized numbers/parameters not allowed in concatenations.
 tests/ch11/11.3.4-four-state-operations.sv	ok	5 |   if ((X + 1) !== 32'bx) $error("arith with x gives all x");
 tests/ch11/11.3.5-short-circuit.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch11/11.4-operator-categories.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch11/11.4.1-assignment-operator-on-constant.sv	ok	%Error: 11.4.1-assignment-operator-on-constant.sv:6:11: Storing to parameter variable 'P' in a context that is determined only at runtime
 tests/ch11/11.4.1-assignment-operators.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch11/11.4.10-shift.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -102,6 +107,7 @@ tests/ch11/11.4.6-wildcard-equality.sv	ok	- V e r i l a t i o n   R e p o r t: V
 tests/ch11/11.4.7-logical.sv	ok	4 |   if ((2 && 3) !== 1 || (0 || 0) !== 0 || (!5) !== 0 || (!0) !== 1) $error("basic");
 tests/ch11/11.4.8-bitwise.sv	ok	11 |   if ((4'b11 & 8'hFF) !== 8'h03) $error("operands extend");
 tests/ch11/11.4.9-reduction.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch11/11.5-operand-kinds.sv	ok	%Warning-WIDTHEXPAND: 11.5-operand-kinds.sv:10:7: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's SEL generates 1 bits.
 tests/ch11/11.5.1-bit-and-part-select.sv	ok	%Warning-ASCRANGE: 11.5.1-bit-and-part-select.sv:5:9: Ascending bit range vector: left < right of bit range: [0:7]
 tests/ch11/11.5.1-bit-select-of-scalar.sv	ok	%Error: 11.5.1-bit-select-of-scalar.sv:6:16: Illegal bit or array select; type does not have a bit range, or bad dimension: data type is 'logic'
 tests/ch11/11.5.1-indexed-part-select-width-not-constant.sv	ok	%Error: 11.5.1-indexed-part-select-width-not-constant.sv:8:22: Expecting expression to be constant, but variable isn't const: 'w'
@@ -114,6 +120,7 @@ tests/ch11/11.5.3-longest-static-prefix.sv	ok	- V e r i l a t i o n   R e p o r 
 tests/ch11/11.6-expression-bit-lengths.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch11/11.6.1-self-determined-operands.sv	ok	%Warning-WIDTHEXPAND: 11.6.1-self-determined-operands.sv:7:32: Operator SHIFTL expects 8 bits on the LHS, but LHS's VARREF 'A' generates 4 bits.
 tests/ch11/11.6.2-expression-bit-length-problem.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch11/11.6.3-self-determined-example.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch11/11.7-signed-expressions.sv	ok	%Warning-WIDTHEXPAND: 11.7-signed-expressions.sv:6:33: Operator VAR 'SX' expects 8 bits on the Initial value, but Initial value's VARREF 'S' generates 4 bits.
 tests/ch11/11.7-sized-literal-signedness.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch11/11.8-evaluation-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -121,6 +128,7 @@ tests/ch11/11.8.4-x-in-signed.sv	ok	%Warning-WIDTHEXPAND: 11.8.4-x-in-signed.sv:
 tests/ch11/11.9-tagged-expression-unknown-member.sv	ok	%Error-UNSUPPORTED: 11.9-tagged-expression-unknown-member.sv:7:15: Unsupported: tagged union
 tests/ch11/11.9-tagged-expression-wrong-type.sv	ok	%Error: 11.9-tagged-expression-wrong-type.sv:7:28: syntax error, unexpected ','
 tests/ch11/11.9-tagged-union-expressions.sv	false-reject	%Error-UNSUPPORTED: 11.9-tagged-union-expressions.sv:4:26: Unsupported: void (for tagged unions)
+tests/ch12/12.3-syntax-of-conditional-statement.sv	ok	%Warning-WIDTHTRUNC: 12.3-syntax-of-conditional-statement.sv:7:10: Logical operator IF expects 1 bit on the If, but If's VARREF 'b' generates 32 bits.
 tests/ch12/12.4-condition-of-real.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch12/12.4-condition-of-string.sv	ok	%Error: 12.4-condition-of-string.sv:7:11: Logical operator IF expects a non-complex data type on the If.
 tests/ch12/12.4-else-without-if.sv	ok	%Error: 12.4-else-without-if.sv:6:11: syntax error, unexpected else, expecting case or casex or casez or if
@@ -146,6 +154,7 @@ tests/ch12/12.6-pattern-unknown-tag.sv	ok	%Error-UNSUPPORTED: 12.6-pattern-unkno
 tests/ch12/12.6-pattern-variable-scope.sv	ok	%Error-UNSUPPORTED: 12.6-pattern-variable-scope.sv:9:11: Unsupported: matches operator
 tests/ch12/12.6-pattern-wrong-arity.sv	ok	%Error-UNSUPPORTED: 12.6-pattern-wrong-arity.sv:7:17: Unsupported: matches operator
 tests/ch12/12.6.3-pattern-in-conditional-expression.sv	false-reject	%Error-UNSUPPORTED: 12.6.3-pattern-in-conditional-expression.sv:8:31: Unsupported: &&& expression
+tests/ch12/12.7-loop-statements.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch12/12.7.1-for-loop-declared-variable-scope.sv	ok	%Error: 12.7.1-for-loop-declared-variable-scope.sv:8:9: Can't find definition of variable: 'k'
 tests/ch12/12.7.1-for-loop-missing-semicolon.sv	ok	%Error: 12.7.1-for-loop-missing-semicolon.sv:6:28: syntax error, unexpected ')', expecting ';'
 tests/ch12/12.7.1-for-loop.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -231,8 +240,10 @@ tests/ch14/14.12-default-clocking.sv	ok	- V e r i l a t i o n   R e p o r t: Ver
 tests/ch14/14.12-default-disable.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch14/14.12-two-default-clockings.sv	ok	%Error: 14.12-two-default-clockings.sv:6:20: Only one default clocking block allowed per module (IEEE 1800-2023 14.12)
 tests/ch14/14.12-two-default-disable.sv	ok	%Error: 14.12-two-default-disable.sv:6:3: Only one 'default disable iff' allowed per module (IEEE 1800-2023 16.15)
+tests/ch14/14.13-input-sampling.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch14/14.14-global-clocking.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch14/14.14-two-global-clockings.sv	ok	%Error: 14.14-two-global-clockings.sv:6:19: Duplicate declaration of CLOCKING 'g1': '$global_clock'
+tests/ch14/14.15-synchronous-events.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch14/14.16-blocking-drive-of-clockvar.sv	ok	%Error: 14.16-blocking-drive-of-clockvar.sv:8:14: Only non-blocking assignments can write to clockvars (IEEE 1800-2023 14.16)
 tests/ch14/14.16-drive-in-continuous-assignment.sv	ok	%Error: 14.16-drive-in-continuous-assignment.sv:7:13: Only non-blocking assignments can write to clockvars (IEEE 1800-2023 14.16)
 tests/ch14/14.16-drive-input-clockvar.sv	ok	%Error: 14.16-drive-input-clockvar.sv:7:14: Cannot write to input clockvar (IEEE 1800-2023 14.3)
@@ -250,6 +261,7 @@ tests/ch14/14.5-hierarchical-expression.sv	ok	- V e r i l a t i o n   R e p o r 
 tests/ch14/14.6-signal-in-multiple-clocking-blocks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch14/14.7-clocking-block-scope.sv	ok	%Warning-WIDTHEXPAND: 14.7-clocking-block-scope.sv:8:7: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'a' generates 1 bits.
 tests/ch14/14.7-clocking-signal-unknown.sv	ok	%Error: 14.7-clocking-signal-unknown.sv:8:18: Can't find definition of variable/method: 'nosuch'
+tests/ch14/14.8-multiple-clocking-blocks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch14/14.9-interface-clocking-block.sv	false-reject	%Error: 14.9-interface-clocking-block.sv:13:36: Found definition of 'i.cb.cb' as a MODPORTCLOCKINGREF but expected a variable/method
 tests/ch14/14.9-modport-unknown-clocking.sv	ok	%Error: No top level module found
 tests/ch15/15.3-semaphore-bad-method.sv	ok	%Error: 15.3-semaphore-bad-method.sv:6:13: Class method 'lock' not found in class 'semaphore'
@@ -290,10 +302,16 @@ tests/ch16/16.12.17-recursive-property.sv	false-reject	%Error-UNSUPPORTED: 16.12
 tests/ch16/16.12.18-property-argument-kind.sv	ok	%Error: 16.12.18-property-argument-kind.sv:7:24: syntax error, unexpected ##, expecting ')'
 tests/ch16/16.12.18-typed-property-arguments.sv	false-reject	%Error-UNSUPPORTED: 16.12.18-typed-property-arguments.sv:5:15: Unsupported: property port 'local'
 tests/ch16/16.12.2-property-operators.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.12.20-property-examples.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.12.9-followed-by-property.sv	false-reject	%Error-UNSUPPORTED: 16.12.9-followed-by-property.sv:5:42: Unsupported: sequence expression as antecedent of followed-by (#-# / #=#) (IEEE 1800-2023 16.12.9)
 tests/ch16/16.13-multiclock-with-overlapping-implication.sv	ok	%Error: 16.13-multiclock-with-overlapping-implication.sv:6:37: syntax error, unexpected '@', expecting IDENTIFIER-for-type
 tests/ch16/16.13-multiclock.sv	false-reject	%Error: 16.13-multiclock.sv:4:37: syntax error, unexpected '@', expecting IDENTIFIER-for-type
 tests/ch16/16.13-sequence-ended-method.sv	false-reject	%Error: 16.13-sequence-ended-method.sv:5:17: Can't find definition of variable/method: 'triggered'
 tests/ch16/16.13-sequence-method-unknown.sv	ok	%Error: 16.13-sequence-method-unknown.sv:6:17: Can't find definition of variable/method: 'nosuch'
+tests/ch16/16.13.4-clock-flow-examples.sv	false-reject	%Error: 16.13.4-clock-flow-examples.sv:5:46: syntax error, unexpected '@', expecting IDENTIFIER-for-type
+tests/ch16/16.13.7-local-variable-initialization.sv	false-reject	%Error: Internal Error: 16.13.7-local-variable-initialization.sv:6:13: ../V3Width.cpp:7394: Invalid statement under AstSequence
+tests/ch16/16.14.2-assume-statement.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.14.2-assume-with-action-block.sv	ok	%Error: 16.14.2-assume-with-action-block.sv:6:59: syntax error, unexpected else, expecting ';'
 tests/ch16/16.14.6-procedural-concurrent-assertion.sv	false-reject	%Error: 16.14.6-procedural-concurrent-assertion.sv:7:23: Usage of cycle delays requires default clocking (IEEE 1800-2023 14.11)
 tests/ch16/16.14.7-inferred-clocking-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch16/16.14.7-no-clock-available.sv	ok	%Error: 16.14.7-no-clock-available.sv:7:3: Concurrent assertion has no clock (IEEE 1800-2023 16.16)
@@ -315,6 +333,9 @@ tests/ch16/16.5-assert-property-without-property.sv	ok	%Error: 16.5-assert-prope
 tests/ch16/16.5-concurrent-assertions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch16/16.5-cover-with-else.sv	ok	%Error: 16.5-cover-with-else.sv:5:52: syntax error, unexpected else
 tests/ch16/16.5-restrict-with-action-block.sv	ok	%Error: 16.5-restrict-with-action-block.sv:6:40: syntax error, unexpected $display, expecting ';'
+tests/ch16/16.5.1-assertion-sampling.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.5.2-assertion-clock.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.6-boolean-expressions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch16/16.7-delay-not-constant.sv	ok	%Error: 16.7-delay-not-constant.sv:6:17: Delay value is not a non-negative elaboration-time constant (IEEE 1800-2023 16.7)
 tests/ch16/16.7-delay-range-reversed.sv	ok	%Error: 16.7-delay-range-reversed.sv:5:17: Range delay maximum must be >= minimum (IEEE 1800-2023 16.7)
 tests/ch16/16.7-delay-without-operand.sv	ok	%Error: 16.7-delay-without-operand.sv:5:20: syntax error, unexpected ';', expecting IDENTIFIER-for-type
@@ -326,12 +347,20 @@ tests/ch16/16.8-sequence-end-label-mismatch.sv	ok	%Error-ENDLABEL: 16.8-sequence
 tests/ch16/16.8-sequence-recursive.sv	ok	%Error: Verilator internal fault, sorry. Suggest trying --debug --gdbbt
 tests/ch16/16.8-sequence-unknown-name.sv	ok	%Error: 16.8-sequence-unknown-name.sv:5:21: Can't find definition of variable: 'nosuch'
 tests/ch16/16.8-sequence-wrong-argument-count.sv	ok	%Error: 16.8-sequence-wrong-argument-count.sv:6:16: Missing argument on non-defaulted argument 'y' in function call to SEQUENCE 's1'
+tests/ch16/16.9.10-sequence-within.sv	false-reject	%Error-UNSUPPORTED: 16.9.10-sequence-within.sv:5:25: Unsupported: within with ranged cycle-delay operand
+tests/ch16/16.9.11-composing-sequences.sv	false-reject	%Error-UNSUPPORTED: 16.9.11-composing-sequences.sv:7:19: Unsupported: multi-cycle sequence expression inside consecutive repetition (IEEE 1800-2023 16.9.2)
+tests/ch16/16.9.2.1-repetition-and-empty-matches.sv	false-reject	%Error-UNSUPPORTED: 16.9.2.1-repetition-and-empty-matches.sv:6:19: Unsupported: [*0] consecutive repetition
 tests/ch16/16.9.3-global-clocking-future-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch16/16.9.3-past-count-not-constant.sv	ok	%Error: 16.9.3-past-count-not-constant.sv:6:44: Expecting expression to be constant, but variable isn't const: 'n'
 tests/ch16/16.9.3-past-negative-count.sv	ok	%Error: 16.9.3-past-negative-count.sv:5:44: $past tick value must be >= 1 (IEEE 1800-2023 16.9.3)
 tests/ch16/16.9.3-rose-without-argument.sv	ok	%Error: 16.9.3-rose-without-argument.sv:5:41: syntax error, unexpected ')', expecting IDENTIFIER-for-type
 tests/ch16/16.9.3-sampled-in-procedural-code.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch16/16.9.3-sampled-value-functions.sv	false-reject	%Error-UNSUPPORTED: 16.9.3-sampled-value-functions.sv:9:35: Unsupported: $past expr2 and/or clock arguments
+tests/ch16/16.9.5-sequence-and.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.9.6-sequence-intersect.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.9.7-sequence-or.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.9.8-first-match.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch16/16.9.9-conditions-over-sequences.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch16/16.x-assertion-binding.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch17/17.2-checker-declaration.sv	false-reject	%Error-UNSUPPORTED: 17.2-checker-declaration.sv:8:28: Unsupported: property argument data type
 tests/ch17/17.2-checker-end-label-mismatch.sv	ok	%Error-ENDLABEL: 17.2-checker-end-label-mismatch.sv:4:25: End label 'd' does not match begin label 'c'
@@ -353,6 +382,7 @@ tests/ch17/17.7-checker-variable-initial-and-always.sv	ok	- V e r i l a t i o n 
 tests/ch17/17.7-checker-variables.sv	false-reject	%Error-UNSUPPORTED: 17.7-checker-variables.sv:5:3: Unsupported: checker rand
 tests/ch17/17.8-functions-in-checkers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch17/17.8-task-in-checker.sv	ok	%Error: 17.8-task-in-checker.sv:5:3: syntax error, unexpected task, expecting endchecker
+tests/ch17/17.9-complex-checker-example.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.10-dynamic-constraint-modification.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.11-inline-random-variable-control.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.12-std-randomize-of-non-variable.sv	ok	%Error: 18.12-std-randomize-of-non-variable.sv:6:31: Non-variable arguments for 'std::randomize()'.
@@ -370,16 +400,19 @@ tests/ch18/18.17-randsequence-undefined-production.sv	ok	%Error: 18.17-randseque
 tests/ch18/18.17-randsequence-unknown-start.sv	ok	%Error: 18.17-randsequence-unknown-start.sv:5:11: Production 'nosuch' not found
 tests/ch18/18.17-randsequence-unterminated.sv	ok	%Error: 18.17-randsequence-unterminated.sv:6:1: syntax error, unexpected endmodule, expecting '['
 tests/ch18/18.17-randsequence.sv	ok	%Warning-WIDTHTRUNC: 18.17-randsequence.sv:21:9: Logical operator IF expects 1 bit on the If, but If's VARREF 'flag' generates 32 bits.
+tests/ch18/18.3-randomization-concepts.sv	ok	11 |     if (!p.randomize()) $error("fail");
 tests/ch18/18.4-rand-and-randc.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.4-rand-on-real.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.4-rand-outside-class.sv	ok	%Error: 18.4-rand-outside-class.sv:5:3: syntax error, unexpected rand
 tests/ch18/18.4-randc-on-real.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch18/18.4.1-rand-modifier.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch18/18.4.1-rand-on-a-local-var-of-task.sv	ok	%Error: 18.4.1-rand-on-a-local-var-of-task.sv:6:5: syntax error, unexpected rand
 tests/ch18/18.5-constraint-blocks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.5-constraint-duplicate-name.sv	ok	%Error: 18.5-constraint-duplicate-name.sv:5:59: Duplicate declaration of constraint: 'c'
 tests/ch18/18.5-constraint-end-label-mismatch.sv	ok	%Error: 18.5-constraint-end-label-mismatch.sv:5:48: syntax error, unexpected ':'
 tests/ch18/18.5-constraint-on-unknown-variable.sv	ok	%Error: 18.5-constraint-on-unknown-variable.sv:5:39: Can't find definition of variable: 'nosuch'
 tests/ch18/18.5-constraint-outside-class.sv	ok	%Error: 18.5-constraint-outside-class.sv:6:14: extern not found that declares 'c'
-tests/ch18/18.5-constraint-prototype-never-defined.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch18/18.5-constraint-prototype-never-defined.sv	ok	%Error-PROTOTYPEMIS: 18.5-constraint-prototype-never-defined.sv:5:42: Definition not found for extern prototype 'c'
 tests/ch18/18.5-constraint-with-assignment.sv	ok	%Error: 18.5-constraint-with-assignment.sv:6:41: syntax error, unexpected '='
 tests/ch18/18.5-extern-constraint.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch18/18.5-external-constraint-without-prototype.sv	ok	%Error: 18.5-external-constraint-without-prototype.sv:6:17: extern not found that declares 'c'
@@ -439,9 +472,11 @@ tests/ch19/19.5-bins-duplicate-name.sv	false-accept	- V e r i l a t i o n   R e 
 tests/ch19/19.5-coverpoint-bins.sv	false-reject	%Error: 19.5-coverpoint-bins.sv:14:20: Non-constant expression in bin range; range bounds must be constants
 tests/ch19/19.5.2-transition-bins.sv	false-reject	%Error: 19.5.2-transition-bins.sv:9:12: Transition set without items
 tests/ch19/19.5.2-transition-without-arrow.sv	ok	%Error: 19.5.2-transition-without-arrow.sv:5:45: syntax error, unexpected INTEGER NUMBER, expecting ')' or =>
+tests/ch19/19.5.3-auto-bins.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch19/19.5.4-wildcard-bins.sv	ok	%Warning-COVERIGN: 19.5.4-wildcard-bins.sv:8:7: Unsupported: 'wildcard' transition list in cover bin
 tests/ch19/19.5.5-ignore-and-illegal.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch19/19.5.5-ignore-bins-with-default.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch19/19.5.7-value-resolution.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch19/19.6-cross-coverage.sv	ok	%Warning-COVERIGN: 19.6-cross-coverage.sv:10:22: Unsupported: 'binsof' in coverage select expression
 tests/ch19/19.6-cross-of-non-coverpoint.sv	false-accept	%Warning-COVERIGN: 19.6-cross-of-non-coverpoint.sv:5:41: Unsupported: cross of 'nosuch' which is not a coverpoint (implicit coverpoint)
 tests/ch19/19.6-cross-single-item.sv	ok	%Error: 19.6-cross-single-item.sv:5:44: syntax error, unexpected ';', expecting ','
@@ -458,6 +493,8 @@ tests/ch20/20.11-assertion-control.sv	ok	- V e r i l a t i o n   R e p o r t: Ve
 tests/ch20/20.12-sampled-value-system-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch20/20.14-distribution-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch20/20.14.1-random-function.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch20/20.14.2-distribution-functions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch20/20.15-stochastic-tasks.sv	false-reject	%Error-UNSUPPORTED: 20.15-stochastic-tasks.sv:6:5: Unsupported: IEEE 1364-1995 reserved word not implemented: '$q_initialize'
 tests/ch20/20.16-pla-tasks.sv	false-reject	%Error: 20.16-pla-tasks.sv:8:5: Unsupported or unknown PLI call: '$async$and$array'
 tests/ch20/20.17-misc-tasks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -466,6 +503,12 @@ tests/ch20/20.2-finish-with-string.sv	ok	%Error: 20.2-finish-with-string.sv:5:22
 tests/ch20/20.2-simulation-control.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch20/20.3-time-functions.sv	false-reject	%Error: 20.3-time-functions.sv:14:16: syntax error, unexpected ';', expecting '('
 tests/ch20/20.3-time-with-argument.sv	ok	%Error: 20.3-time-with-argument.sv:6:21: syntax error, unexpected INTEGER NUMBER, expecting ')'
+tests/ch20/20.3.1-time-function.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch20/20.3.2-stime-function.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch20/20.3.3-realtime-function.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch20/20.4.1-timescale-retrieval.sv	false-reject	%Error: 20.4.1-timescale-retrieval.sv:9:29: syntax error, unexpected ')', expecting '.'
+tests/ch20/20.4.2-printtimescale.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch20/20.4.3-timeformat.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch20/20.5-conversion-functions.sv	ok	%Warning-SHORTREAL: 20.5-conversion-functions.sv:8:3: Unsupported: shortreal being promoted to real (suggest use real instead)
 tests/ch20/20.6-bits-of-dynamic.sv	ok	%Error-UNSUPPORTED: 20.6-bits-of-dynamic.sv:7:22: Unsupported: $bits for dynamic array
 tests/ch20/20.6-bits-of-nothing.sv	ok	%Error: 20.6-bits-of-nothing.sv:5:28: syntax error, unexpected ')', expecting IDENTIFIER-for-type
@@ -481,6 +524,18 @@ tests/ch21/21.2-monitor-strobe.sv	ok	- V e r i l a t i o n   R e p o r t: Verila
 tests/ch21/21.3-fclose-of-string.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch21/21.3-file-io.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch21/21.3-fopen-without-argument.sv	ok	%Error: 21.3-fopen-without-argument.sv:6:23: syntax error, unexpected ')', expecting IDENTIFIER-for-type
+tests/ch21/21.3.4.1-read-a-character.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.3.4.2-read-a-line.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.3.4.3-read-formatted.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.3.4.4-read-binary.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.4-load-memory.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.4.1-load-packed-data.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.4.2-load-two-state-data.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.4.3-load-multidimensional-array.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.5-write-memory.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.5.1-write-packed-data.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.5.2-write-two-state-data.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch21/21.5.3-write-with-addresses.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch21/21.6-command-line.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch21/21.6-value-plusargs-without-variable.sv	ok	%Error: 21.6-value-plusargs-without-variable.sv:6:37: syntax error, unexpected ')'
 tests/ch21/21.7-vcd.sv	false-reject	%Error: 21.7-vcd.sv:16:15: syntax error, unexpected ';', expecting '('
@@ -497,6 +552,10 @@ tests/ch22/22.14-keywords.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5
 tests/ch22/22.14-new-keyword-in-old-set.sv	ok	%Error: 22.14-new-keyword-in-old-set.sv:6:3: Can't find typedef/interface: 'logic'
 tests/ch22/22.14-old-keyword-set-as-identifier.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch22/22.14-unknown-keyword-set.sv	ok	%Error: 22.14-unknown-keyword-set.sv:4:1: Define or directive not defined: '`begin_keywords'
+tests/ch22/22.14.4-begin-keywords-1364-2001-noconfig.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch22/22.14.6-begin-keywords-1800-2005.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch22/22.14.7-begin-keywords-1800-2009.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch22/22.14.8-begin-keywords-1800-2012.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch22/22.3-resetall.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch22/22.4-include-with-macro.sv	ok	%Error: 22.4-include-with-macro.sv:5:12: Cannot find include file: 'no_such_file_anywhere.svh'
 tests/ch22/22.4-include-without-file.sv	ok	%Error: 22.4-include-without-file.sv:5:1: Expecting include filename. Found: SYMBOL
@@ -550,6 +609,8 @@ tests/ch23/23.2.2-non-ansi-declaration-without-port.sv	ok	%Error: 23.2.2-non-ans
 tests/ch23/23.2.2-non-ansi-port-without-declaration.sv	ok	%Error: 23.2.2-non-ansi-port-without-declaration.sv:4:14: Input/output/inout declaration not found for port: 'b'
 tests/ch23/23.2.2-non-ansi-ports.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.2.2-port-declared-twice.sv	ok	%Error: 23.2.2-port-declared-twice.sv:6:10: Duplicate declaration of signal: 'a'
+tests/ch23/23.2.2.2-ansi-port-declaration-list.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch23/23.2.2.2-ansi-port-direction-inheritance.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.2.2.3-inherited-direction.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.2.2.3-inout-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.2.2.3-port-kind-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -587,6 +648,8 @@ tests/ch23/23.3.3-port-connection-rules.sv	ok	- V e r i l a t i o n   R e p o r 
 tests/ch23/23.3.3-ref-port-connected-to-net.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.3.3-two-outputs-to-one-variable.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.3.3-width-mismatch-warns-only.sv	ok	%Warning-WIDTHTRUNC: 23.3.3-width-mismatch-warns-only.sv:6:36: Input port connection 'a' expects 4 bits on the pin connection, but pin connection's VARREF 'x' g
+tests/ch23/23.3.3.4-interface-port-connected-to-wrong-type.sv	ok	%Error: 23.3.3.4-interface-port-connected-to-wrong-type.sv:5:13: Interface 'ifc' not connected as parent's interface not connected
+tests/ch23/23.3.3.4-interface-port-connection-rules.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.3.3.5-array-of-instances-ok.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch23/23.3.3.5-array-of-instances-port-width.sv	ok	%Error: 23.3.3.5-array-of-instances-port-width.sv:6:42: Input port connection 'a' as part of a module instance array requires 2 or 6 bits, but connection's VARR
 tests/ch23/23.3.3.5-unpacked-array-port-size-mismatch.sv	ok	%Error: 23.3.3.5-unpacked-array-port-size-mismatch.sv:5:34: Illegal assignment: Unmatched array sizes in dimension 0 (4 vs 5)
@@ -622,6 +685,7 @@ tests/ch24/24.3-program-contents.sv	ok	- V e r i l a t i o n   R e p o r t: Veri
 tests/ch24/24.3-program-end-label-mismatch.sv	ok	%Error-ENDLABEL: 24.3-program-end-label-mismatch.sv:4:25: End label 'q' does not match begin label 'p'
 tests/ch24/24.3-program-instantiates-module.sv	ok	%Error: 24.3-program-instantiates-module.sv:6:3: syntax error, unexpected IDENTIFIER-for-instance
 tests/ch24/24.3-program.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch24/24.3.2-program-ports-without-clocking.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch24/24.5-blocking-tasks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch24/24.6-anonymous-program-with-name.sv	false-reject	%Error-UNSUPPORTED: 24.6-anonymous-program-with-name.sv:5:1: Unsupported: program decls within module decls
 tests/ch24/24.6-anonymous-program.sv	false-reject	%Error-UNSUPPORTED: 24.6-anonymous-program.sv:4:1: Unsupported: Anonymous programs
@@ -633,6 +697,8 @@ tests/ch25/25.3-interface-member-unknown.sv	ok	%Error: 25.3-interface-member-unk
 tests/ch25/25.3-interface-port-unconnected.sv	ok	%Error: 25.3-interface-port-unconnected.sv:5:11: Interface 'ifc' not connected as parent's interface not connected
 tests/ch25/25.3-interface-port-wrong-interface.sv	ok	%Error: 25.3-interface-port-wrong-interface.sv:6:11: Interface 'a' not connected as parent's interface not connected
 tests/ch25/25.3-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.3.1-example-without-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch25/25.3.2-named-bundle-interface.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch25/25.5-modport-connection-incompatible.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch25/25.5-modport-direction-violation.sv	ok	%Error: 25.5-modport-direction-violation.sv:6:13: Attempt to drive input-only modport: 'req'
 tests/ch25/25.5-modport-duplicate-name.sv	ok	%Error: No top level module found
@@ -641,6 +707,7 @@ tests/ch25/25.5-modport-selected-does-not-exist.sv	ok	%Error: 25.5-modport-selec
 tests/ch25/25.5-modport-unknown-signal.sv	ok	%Error: No top level module found
 tests/ch25/25.5-modport-with-ports-and-clocking.sv	false-reject	%Error: No top level module found
 tests/ch25/25.5-modports.sv	false-reject	%Error-UNSUPPORTED: 25.5-modports.sv:9:24: Unsupported: Modport expression with part select (IEEE 1800-2023 25.5.4)
+tests/ch25/25.6-specify-with-interface-port.sv	ok	%Warning-SPECIFYIGN: 25.6-specify-with-interface-port.sv:10:45: Ignoring unsupported: specify block construct
 tests/ch25/25.7-export-without-definition.sv	ok	%Error: No top level module found
 tests/ch25/25.7-import-unknown.sv	ok	%Error: No top level module found
 tests/ch25/25.7-tasks-in-interfaces.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -723,6 +790,11 @@ tests/ch28/28.3-not-gate-too-many-delays.sv	ok	%Error: 28.3-not-gate-too-many-de
 tests/ch28/28.3-primitive-instance-without-terminals.sv	ok	%Error: 28.3-primitive-instance-without-terminals.sv:4:16: syntax error, unexpected ';', expecting '('
 tests/ch28/28.3-pullup-with-input.sv	ok	%Error: 28.3-pullup-with-input.sv:4:31: syntax error, unexpected ',', expecting ')'
 tests/ch28/28.3-tran-three-terminals.sv	ok	%Error-UNSUPPORTED: 28.3-tran-three-terminals.sv:4:30: Unsupported: Verilog 1995 gate primitive: tran
+tests/ch28/28.4-and-or-xor-gates.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch28/28.6-tristate-gate-two-terminals.sv	ok	%Error: 28.6-tristate-gate-two-terminals.sv:6:17: syntax error, unexpected ')', expecting ','
+tests/ch28/28.6-tristate-gates.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch28/28.7-mos-switches.sv	false-reject	%Error-UNSUPPORTED: 28.7-mos-switches.sv:7:9: Unsupported: Verilog 1995 gate primitive: rmos
+tests/ch29/29.10-level-sensitive-dominance.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch29/29.3-udp-bad-table-symbol.sv	ok	%Error: 29.3-udp-bad-table-symbol.sv:4:40: Missing verilog.l rule: Default rule invoked in state 13 '2'
 tests/ch29/29.3-udp-conflicting-rows.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch29/29.3-udp-definition.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -732,6 +804,7 @@ tests/ch29/29.3-udp-output-first.sv	ok	%Error: 29.3-udp-output-first.sv:4:20: Fi
 tests/ch29/29.3-udp-table-row-too-short.sv	ok	%Error: 29.3-udp-table-row-too-short.sv:4:43: Incorrect number of input values, expected 2, got 1
 tests/ch29/29.3-udp-vector-port.sv	false-accept	%Warning-WIDTHTRUNC: 29.3-udp-vector-port.sv:4:46: Logical operator LOGNOT expects 1 bit on the LHS, but LHS's VARREF 'a' generates 4 bits.
 tests/ch29/29.3-udp-with-inout.sv	ok	%Error: 29.3-udp-with-inout.sv:4:30: 2 output ports for UDP table, there must be one output port
+tests/ch29/29.3.5-z-in-udp-table.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch29/29.5-sequential-udp.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch29/29.5-udp-dash-in-input.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch29/29.5-udp-initial-bad-value.sv	false-accept	%Warning-WIDTHTRUNC: 29.5-udp-initial-bad-value.sv:5:13: Operator ASSIGN expects 1 bits on the Assign RHS, but Assign RHS's CONST '?32?sh2' generates 32 or 2 bi
@@ -751,6 +824,10 @@ tests/ch3/3.14-timeprecision-coarser-than-unit.sv	false-accept	- V e r i l a t i
 tests/ch3/3.14-timeunit-after-declaration.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch3/3.14-timeunit-bad-magnitude.sv	ok	%Error: 3.14-timeunit-bad-magnitude.sv:4:20: timeunit illegal value
 tests/ch3/3.14-timeunit-twice.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14.1-time-value-rounding.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14.2-timeunit-and-precision.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14.2.1-timescale-directive.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch3/3.14.3-simulation-time-unit.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch3/3.2-design-elements.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch3/3.8-subroutines.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch30/30.3-specify-blocks.sv	ok	%Warning-SPECIFYIGN: 30.3-specify-blocks.sv:5:16: Ignoring unsupported: specify block construct
@@ -765,8 +842,21 @@ tests/ch30/30.4-path-source-not-input.sv	false-accept	%Warning-SPECIFYIGN: 30.4-
 tests/ch30/30.4-path-unknown-signal.sv	false-accept	%Warning-SPECIFYIGN: 30.4-path-unknown-signal.sv:5:27: Ignoring unsupported: specify block construct
 tests/ch30/30.4-specparam-assigned.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch30/30.4-specparam-outside-specify.sv	ok	%Warning-SPECIFYIGN: 30.4-specparam-outside-specify.sv:5:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4.3-edge-sensitive-paths.sv	ok	%Warning-SPECIFYIGN: 30.4.3-edge-sensitive-paths.sv:5:33: Ignoring unsupported: specify block construct
+tests/ch30/30.4.4-state-dependent-paths.sv	ok	%Warning-SPECIFYIGN: 30.4.4-state-dependent-paths.sv:5:24: Ignoring unsupported: specify block construct
+tests/ch30/30.4.4.1-state-dependent-path-conditional-expression.sv	ok	%Warning-SPECIFYIGN: 30.4.4.1-state-dependent-path-conditional-expression.sv:5:27: Ignoring unsupported: specify block construct
+tests/ch30/30.4.4.2-simple-state-dependent-path.sv	ok	%Warning-SPECIFYIGN: 30.4.4.2-simple-state-dependent-path.sv:5:24: Ignoring unsupported: specify block construct
+tests/ch30/30.4.4.3-edge-sensitive-state-dependent-path.sv	ok	%Warning-SPECIFYIGN: 30.4.4.3-edge-sensitive-state-dependent-path.sv:5:40: Ignoring unsupported: specify block construct
+tests/ch30/30.4.6-several-paths-in-one-statement.sv	ok	%Warning-SPECIFYIGN: 30.4.6-several-paths-in-one-statement.sv:5:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4.7-path-polarity.sv	ok	%Warning-SPECIFYIGN: 30.4.7-path-polarity.sv:5:16: Ignoring unsupported: specify block construct
+tests/ch30/30.4.7.1-unknown-polarity.sv	ok	%Warning-SPECIFYIGN: 30.4.7.1-unknown-polarity.sv:4:22: Ignoring unsupported: specify block construct
+tests/ch30/30.4.7.2-positive-polarity.sv	ok	%Warning-SPECIFYIGN: 30.4.7.2-positive-polarity.sv:4:23: Ignoring unsupported: specify block construct
+tests/ch30/30.4.7.3-negative-polarity.sv	ok	%Warning-SPECIFYIGN: 30.4.7.3-negative-polarity.sv:4:23: Ignoring unsupported: specify block construct
 tests/ch30/30.5-pulsestyle-unknown-output.sv	false-accept	%Warning-SPECIFYIGN: 30.5-pulsestyle-unknown-output.sv:5:30: Ignoring unsupported: specify block construct
 tests/ch30/30.5-pulsestyle.sv	ok	%Warning-SPECIFYIGN: 30.5-pulsestyle.sv:5:24: Ignoring unsupported: specify block construct
+tests/ch30/30.5.1-transition-delay-count.sv	false-accept	%Warning-SPECIFYIGN: 30.5.1-transition-delay-count.sv:5:36: Ignoring unsupported: specify block construct
+tests/ch30/30.5.1-transition-delays.sv	ok	%Warning-SPECIFYIGN: 30.5.1-transition-delays.sv:5:21: Ignoring unsupported: specify block construct
+tests/ch30/30.5.2-x-transition-delays.sv	ok	%Warning-SPECIFYIGN: 30.5.2-x-transition-delays.sv:4:39: Ignoring unsupported: specify block construct
 tests/ch31/31.3-timing-checks.sv	ok	%Warning-SPECIFYIGN: 31.3-timing-checks.sv:7:29: Ignoring unsupported: specify block construct
 tests/ch31/31.4-clock-and-control-checks.sv	ok	%Warning-SPECIFYIGN: 31.4-clock-and-control-checks.sv:6:34: Ignoring unsupported: specify block construct
 tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	ok	%Error: 31.4-timing-check-bad-edge-descriptor.sv:5:27: Missing verilog.l rule: Default rule invoked in state 14 '2'
@@ -775,6 +865,8 @@ tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	%Warning-SPEC
 tests/ch31/31.4-timing-check-outside-specify.sv	ok	%Error: 31.4-timing-check-outside-specify.sv:5:3: syntax error, unexpected TIMING SPEC ELEMENT
 tests/ch31/31.4-timing-check-too-few-arguments.sv	false-accept	%Warning-SPECIFYIGN: 31.4-timing-check-too-few-arguments.sv:5:32: Ignoring unsupported: specify block construct
 tests/ch31/31.4-timing-check-unknown-name.sv	false-accept	%Warning-SPECIFYIGN: 31.4-timing-check-unknown-name.sv:5:41: Ignoring unsupported: specify block construct
+tests/ch31/31.7-conditioned-events.sv	ok	%Warning-SPECIFYIGN: 31.7-conditioned-events.sv:5:36: Ignoring unsupported: specify block construct
+tests/ch31/31.8-vector-signals-in-timing-checks.sv	ok	%Warning-SPECIFYIGN: 31.8-vector-signals-in-timing-checks.sv:5:29: Ignoring unsupported: specify block construct
 tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	%Warning-SPECIFYIGN: 32.8-sdf-annotate-without-file.sv:4:19: Ignoring unsupported: $sdf_annotate
 tests/ch32/32.8-sdf-annotate.sv	ok	%Warning-SPECIFYIGN: 32.8-sdf-annotate.sv:4:11: Ignoring unsupported: $sdf_annotate
 tests/ch33/33.4-config-duplicate-name.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -786,6 +878,12 @@ tests/ch33/33.4-config-unknown-design-cell.sv	ok	%Error: No top level module fou
 tests/ch33/33.4-config-use-without-target.sv	ok	%Error: No top level module found
 tests/ch33/33.4-config-without-design.sv	ok	%Error: 33.4-config-without-design.sv:5:3: syntax error, unexpected default, expecting design
 tests/ch33/33.4-configurations.sv	false-reject	%Error-UNSUPPORTED: 33.4-configurations.sv:11:24: Unsupported: 'config use' parameter assignment
+tests/ch33/33.6-configuration-examples.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch33/33.6.1-config-default-configuration.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch33/33.6.2-config-default-clause.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch33/33.6.3-config-cell-clause.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch33/33.6.4-config-instance-clause.sv	false-reject	%Error: Can't find top-level module for instance path: 'top.u'
+tests/ch33/33.6.5-hierarchical-config.sv	false-reject	%Error-UNSUPPORTED: 33.6.5-hierarchical-config.sv:12:18: Unsupported: hierarchical config rule
 tests/ch34/34.4-protect-envelope.sv	false-reject	%Error-BADSTDPRAGMA: 34.4-protect-envelope.sv:10:1: BASE64 encoding (too short) in `pragma protect key_block/data_block
 tests/ch34/34.4-protect-pragmas.sv	false-reject	%Error-BADSTDPRAGMA: 34.4-protect-pragmas.sv:4:19: Unknown '`pragma protect' error
 tests/ch35/35.5-dpi-bad-return-type.sv	ok	%Error: 35.5-dpi-bad-return-type.sv:4:43: syntax error, unexpected '[', expecting ';' or /*verilator dpi_c_decl*/
@@ -794,6 +892,8 @@ tests/ch35/35.5-dpi-import-bad-language.sv	ok	%Error-UNSUPPORTED: 35.5-dpi-impor
 tests/ch35/35.5-dpi-imports.sv	ok	%Warning-SHORTREAL: 35.5-dpi-imports.sv:17:73: Unsupported: shortreal being promoted to real (suggest use real instead)
 tests/ch35/35.5-dpi-pure-task.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch35/35.5.1.2-dpi-input-output-inout-arguments.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch35/35.5.6.1-dpi-open-arrays.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch35/35.7-dpi-export-twice.sv	ok	%Error: 35.7-dpi-export-twice.sv:7:27: Function was already DPI Exported, duplicate not allowed: 'f'
 tests/ch35/35.7-dpi-exports.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch35/35.9-disabling-dpi.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -946,6 +1046,8 @@ tests/ch6/6.19.5-enum-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilat
 tests/ch6/6.19.5-enum-name-of-unknown-value.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.19.5-enum-num-takes-no-argument.sv	ok	%Error: 6.19.5-enum-num-takes-no-argument.sv:8:17: The 1 arguments passed to .num method does not match its requiring 0 arguments
 tests/ch6/6.19.5-enum-type-methods.sv	false-reject	%Error: 6.19.5-enum-type-methods.sv:9:11: Can't find definition of task/function: 'name'
+tests/ch6/6.20-const-without-initializer.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.20-constant-kinds.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.20.1-parameter-forms.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.20.1-parameter-list-in-body.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.20.1-parameter-no-default-not-overridden.sv	ok	%Error: 6.20.1-parameter-no-default-not-overridden.sv:4:30: Parameter without default value is never given value (IEEE 1800-2023 6.20.1): 'P'
@@ -1005,6 +1107,7 @@ tests/ch6/6.22.6-matching-nettypes.sv	false-reject	%Error-UNSUPPORTED: 6.22.6-ma
 tests/ch6/6.23-type-operator-bad-operand.sv	ok	%Error: 6.23-type-operator-bad-operand.sv:6:12: syntax error, unexpected ')', expecting IDENTIFIER-for-type
 tests/ch6/6.23-type-operator-in-generate.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.23-type-operator.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.24-casting-forms.sv	ok	%Warning-WIDTHEXPAND: 6.24-casting-forms.sv:6:16: Operator ASSIGN expects 16 bits on the Assign RHS, but Assign RHS's SIGNED generates 8 bits.
 tests/ch6/6.24.1-cast-of-incompatible-type.sv	ok	%Error-UNSUPPORTED: 6.24.1-cast-of-incompatible-type.sv:8:18: Unsupported: static cast to 'int' from 'class{}C'
 tests/ch6/6.24.1-cast-operator.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.24.1-cast-sign-of-width.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1018,6 +1121,7 @@ tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	%Error-UNSUPPORTED: 6.24.3-
 tests/ch6/6.24.3-bit-stream-cast.sv	false-reject	%Error-UNSUPPORTED: 6.24.3-bit-stream-cast.sv:9:31: Unsupported: Size-changing cast on non-basic data type
 tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	%Warning-SELRANGE: 6.25-parameterized-class-bad-index.sv:13:11: Selection index out of range: 8 outside 7:0
 tests/ch6/6.25-parameterized-class-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.3-value-set-four-states.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.3.1-four-state-and-two-state.sv	ok	%Warning-USERERROR: 6.3.1-four-state-and-two-state.sv:9:22: bit turns x and z into 0
 tests/ch6/6.3.2.1-charge-strength-on-wire.sv	ok	%Error: 6.3.2.1-charge-strength-on-wire.sv:6:9: syntax error, unexpected STRENGTH keyword (strong1/etc)
 tests/ch6/6.3.2.1-charge-strengths.sv	false-reject	%Error-UNSUPPORTED: 6.3.2.1-charge-strengths.sv:4:3: Unsupported: trireg
@@ -1036,16 +1140,20 @@ tests/ch6/6.6.6-supply-nets.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator
 tests/ch6/6.6.7-nettype-of-string.sv	ok	%Error-UNSUPPORTED: 6.6.7-nettype-of-string.sv:7:3: Unsupported: nettype
 tests/ch6/6.6.7-user-defined-nettype.sv	false-reject	%Error-UNSUPPORTED: 6.6.7-user-defined-nettype.sv:10:3: Unsupported: nettype
 tests/ch6/6.6.8-interconnect.sv	false-reject	%Error-UNSUPPORTED: 6.6.8-interconnect.sv:9:3: Unsupported: interconnect
+tests/ch6/6.7-net-declarations.sv	false-reject	%Error-UNSUPPORTED: 6.7-net-declarations.sv:11:3: Unsupported: trireg
 tests/ch6/6.7.1-net-declarations.sv	false-reject	%Error-UNSUPPORTED: 6.7.1-net-declarations.sv:10:31: Unsupported: Unable to resolve unequal strength specifier
 tests/ch6/6.7.1-net-of-real.sv	ok	%Error: 6.7.1-net-of-real.sv:6:13: Net 'w' data type must be 4-state integral or array/union/struct of such (IEEE 1800-2023 6.7.1)
 tests/ch6/6.7.1-net-of-two-state-type.sv	ok	%Error: 6.7.1-net-of-two-state-type.sv:6:12: Net 'w' data type must be 4-state integral or array/union/struct of such (IEEE 1800-2023 6.7.1)
+tests/ch6/6.7.3-nettype-initialization.sv	false-reject	%Error-UNSUPPORTED: 6.7.3-nettype-initialization.sv:4:3: Unsupported: nettype
 tests/ch6/6.8-var-implicit-type-is-logic.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.8-variable-declarations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.8-variable-redeclared.sv	ok	%Error: 6.8-variable-redeclared.sv:6:9: Duplicate declaration of signal: 'a'
+tests/ch6/6.9-vector-declarations.sv	ok	%Warning-ASCRANGE: 6.9-vector-declarations.sv:6:9: Ascending bit range vector: left < right of bit range: [0:3]
 tests/ch6/6.9.1-vector-bit-select.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.9.1-vector-range-not-constant.sv	ok	%Error: 6.9.1-vector-range-not-constant.sv:6:10: Expecting expression to be constant, but variable isn't const: 'n'
 tests/ch6/6.9.1-vector-range-x.sv	ok	%Error: 6.9.1-vector-range-x.sv:6:10: left side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)
 tests/ch6/6.9.1-vector-ranges.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch6/6.9.2-vectored-and-scalared.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.10-queues.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.10.2-queue-method-arguments.sv	ok	%Error: 7.10.2-queue-method-arguments.sv:6:13: The 1 arguments passed to .insert method does not match its requiring 2 arguments
 tests/ch7/7.10.2-queue-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1060,6 +1168,7 @@ tests/ch7/7.11-array-querying-functions.sv	ok	- V e r i l a t i o n   R e p o r 
 tests/ch7/7.11-querying-dimension-out-of-range.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.11-querying-too-many-arguments.sv	ok	%Error: 7.11-querying-too-many-arguments.sv:6:32: syntax error, unexpected ','
 tests/ch7/7.11-querying-type-argument.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.12-array-manipulation-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.12.1-locator-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.12.1-locator-without-with.sv	ok	%Error: 7.12.1-locator-without-with.sv:8:17: 'with' statement is required for .find method
 tests/ch7/7.12.2-ordering-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1091,6 +1200,7 @@ tests/ch7/7.3.1-packed-union-soft.sv	ok	- V e r i l a t i o n   R e p o r t: Ver
 tests/ch7/7.3.1-packed-union-unpacked-member.sv	ok	%Error: 7.3.1-packed-union-unpacked-member.sv:5:22: Unpacked data type 'int$[0:1]' in packed struct/union (IEEE 1800-2023 7.2.1)
 tests/ch7/7.3.1-packed-union.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.3.2-tagged-union.sv	false-reject	%Error-UNSUPPORTED: 7.3.2-tagged-union.sv:13:35: Unsupported: &&& expression
+tests/ch7/7.4-packed-and-unpacked-arrays.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.4.1-packed-array-element-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.4.1-packed-array-of-int.sv	ok	%Error: 7.4.1-packed-array-of-int.sv:6:7: syntax error, unexpected '['
 tests/ch7/7.4.1-packed-array-of-real.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1128,6 +1238,7 @@ tests/ch7/7.8.4-integral-index.sv	ok	- V e r i l a t i o n   R e p o r t: Verila
 tests/ch7/7.8.5-index-of-unpacked-struct.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.8.5-other-index-types.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.8.6-invalid-index-read.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch7/7.8.7-associative-element-allocation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.9-associative-array-methods.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch7/7.9.1-num-with-argument.sv	ok	%Error: 7.9.1-num-with-argument.sv:7:17: The 1 arguments passed to .num method does not match its requiring 0 arguments
 tests/ch7/7.9.11-associative-array-literal-bad-key.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1209,10 +1320,17 @@ tests/ch8/8.26-interface-class-with-property.sv	ok	%Error: 8.26-interface-class-
 tests/ch8/8.26-interface-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.26-partial-implementation.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.26.3-interface-class-type-access.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.4-interface-class-as-handle-type.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.4-interface-class-new.sv	ok	%Error: 8.26.4-interface-class-new.sv:10:9: Illegal to call 'new' using an abstract virtual class 'ic' (IEEE 1800-2023 8.21)
 tests/ch8/8.26.5-interface-class-assigned-to-class.sv	ok	%Error: 8.26.5-interface-class-assigned-to-class.sv:8:13: Assign RHS expects a CLASSREFDTYPE 'C', got CLASSREFDTYPE 'I'
 tests/ch8/8.26.5-interface-class-assignment.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.6-conflict-resolved-by-override.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.26.6-diamond.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.6-inherited-method-name-conflict.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.26.6-method-name-conflict.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.6.2-parameter-inheritance-conflict.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.8-method-default-argument.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch8/8.26.9-interface-class-constraint.sv	ok	%Error: 8.26.9-interface-class-constraint.sv:5:12: Interface class cannot contain non-parameter members (IEEE 1800-2023 8.26): 'x'
 tests/ch8/8.27-typedef-class-never-defined.sv	ok	%Error: 8.27-typedef-class-never-defined.sv:6:3: Can't find typedef/interface: 'Ghost'
 tests/ch8/8.27-typedef-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.28-classes-and-structures.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1223,6 +1341,7 @@ tests/ch8/8.3-class-end-label-mismatch.sv	ok	%Error-ENDLABEL: 8.3-class-end-labe
 tests/ch8/8.3-class-in-package.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.3-class-method-and-property-same-name.sv	ok	%Error: 8.3-class-method-and-property-same-name.sv:5:32: Unsupported in C: Function has the same name as variable: 'a'
 tests/ch8/8.30-weak-references.sv	false-reject	%Error: 8.30-weak-references.sv:6:3: Can't find typedef/interface: 'weak_reference'
+tests/ch8/8.30.1-weak-reference-overview.sv	false-reject	%Error: 8.30.1-weak-reference-overview.sv:8:3: Can't find typedef/interface: 'weak_reference'
 tests/ch8/8.4-new-of-non-class.sv	ok	%Error: 8.4-new-of-non-class.sv:6:15: new() assignment not legal to non-class data type 'int'
 tests/ch8/8.4-null-property-access-compile.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch8/8.4-object-creation.sv	ok	%Warning-IMPLICITSTATIC: 8.4-object-creation.sv:7:7: Variable's lifetime implicitly set to static (IEEE 1800-2023 6.21)
@@ -1241,6 +1360,7 @@ tests/ch8/8.9-static-properties.sv	ok	- V e r i l a t i o n   R e p o r t: Veril
 tests/ch8/8.9-static-property-via-scope.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.1-initial-in-package.sv	ok	%Error: 9.2.1-initial-in-package.sv:7:3: syntax error, unexpected initial
 tests/ch9/9.2.1-initial.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch9/9.2.2-always-forms.sv	ok	%Warning-COMBDLY: 9.2.2-always-forms.sv:7:28: Non-blocking assignment '<=' in combinational logic process
 tests/ch9/9.2.2.1-always.sv	ok	%Warning-MULTIDRIVEN: 9.2.2.1-always.sv:4:17: Bit [0] of signal 'm.b' have multiple combinational drivers. This can cause performance degradation.
 tests/ch9/9.2.2.2-always-comb-and-assign.sv	false-accept	%Warning-MULTIDRIVEN: 9.2.2.2-always-comb-and-assign.sv:7:10: Variable also written to in always_comb (IEEE 1800-2023 9.2.2.2): 'y'
 tests/ch9/9.2.2.2-always-comb-and-initial.sv	false-accept	%Warning-MULTIDRIVEN: 9.2.2.2-always-comb-and-initial.sv:7:11: Variable also written to in always_comb (IEEE 1800-2023 9.2.2.2): 'y'
@@ -1249,6 +1369,7 @@ tests/ch9/9.2.2.2-always-comb-two-processes.sv	false-accept	%Warning-MULTIDRIVEN
 tests/ch9/9.2.2.2-always-comb-wait.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.2.2-always-comb-with-timing.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.2.2-always-comb.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch9/9.2.2.2.2-always-comb-versus-always-star.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.2.3-always-latch-two-processes.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.2.3-always-latch.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.2.4-always-ff-blocking-timing.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1258,6 +1379,7 @@ tests/ch9/9.2.2.4-always-ff.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator
 tests/ch9/9.2.3-final-with-delay.sv	ok	%Error: 9.2.3-final-with-delay.sv:6:15: Delays are not legal in final blocks (IEEE 1800-2023 9.2.3)
 tests/ch9/9.2.3-final-with-event.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.2.3-final.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch9/9.3-block-statements.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.3.1-block-end-label-mismatch.sv	ok	%Error-ENDLABEL: 9.3.1-block-end-label-mismatch.sv:6:9: End label 'b' does not match begin label 'a'
 tests/ch9/9.3.1-block-end-label-without-begin-label.sv	ok	%Error-ENDLABEL: 9.3.1-block-end-label-without-begin-label.sv:6:9: End label 'a' does not match begin label ''
 tests/ch9/9.3.1-sequential-block.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1269,6 +1391,7 @@ tests/ch9/9.3.4-block-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator
 tests/ch9/9.3.4-duplicate-block-name.sv	ok	%Error: 9.3.4-duplicate-block-name.sv:6:11: Duplicate declaration of block: 'a'
 tests/ch9/9.3.5-statement-label-before-declaration.sv	ok	%Error: 9.3.5-statement-label-before-declaration.sv:6:14: syntax error, unexpected IDENTIFIER, expecting "'{"
 tests/ch9/9.3.5-statement-labels.sv	ok	%Warning-WIDTHTRUNC: 9.3.5-statement-labels.sv:7:11: Logical operator IF expects 1 bit on the If, but If's VARREF 'x' generates 32 bits.
+tests/ch9/9.4-procedural-timing-controls.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.4.1-delay-control.sv	ok	%Warning-MINTYPMAXDLY: 9.4.1-delay-control.sv:11:9: Unsupported: minimum/typical/maximum delay expressions. Using the typical delay
 tests/ch9/9.4.1-delay-negative-literal.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.4.1-delay-of-real-x.sv	ok	%Error: 9.4.1-delay-of-real-x.sv:5:13: syntax error, unexpected ';'
@@ -1280,6 +1403,7 @@ tests/ch9/9.4.2.3-conditional-event.sv	ok	- V e r i l a t i o n   R e p o r t: V
 tests/ch9/9.4.2.4-sequence-event.sv	false-reject	%Error: 9.4.2.4-sequence-event.sv:9:13: Can't find definition of variable/method: 'triggered'
 tests/ch9/9.4.3-wait-without-condition.sv	ok	%Error: 9.4.3-wait-without-condition.sv:5:15: syntax error, unexpected ';', expecting '(' or fork
 tests/ch9/9.4.3-wait.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/ch9/9.4.4-level-sensitive-sequence-control.sv	false-reject	%Error: 9.4.4-level-sensitive-sequence-control.sv:9:13: Can't find definition of variable/method: 'triggered'
 tests/ch9/9.4.5-intra-assignment.sv	false-reject	%Error-UNSUPPORTED: 9.4.5-intra-assignment.sv:10:9: Unsupported: repeat event control
 tests/ch9/9.4.5-repeat-in-assignment-without-event.sv	ok	%Error: 9.4.5-repeat-in-assignment-without-event.sv:6:26: syntax error, unexpected IDENTIFIER, expecting '@'
 tests/ch9/9.6-process-control.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
@@ -1289,29 +1413,39 @@ tests/ch9/9.6.2-disable-variable.sv	ok	%Error: 9.6.2-disable-variable.sv:6:19: F
 tests/ch9/9.7-process-class.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.7-process-new.sv	false-accept	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch9/9.7-process-unknown-method.sv	ok	%Error: 9.7-process-unknown-method.sv:6:13: Class method 'pause' not found in class 'process'
+tests/chA/A.1-source-text-productions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.1-source-text.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.1.2-module-keywords.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.1.5-config-source.sv	false-reject	%Error-UNSUPPORTED: A.1.5-config-source.sv:5:3: Unsupported: config localparam declaration
 tests/chA/A.1.6-interface-items.sv	false-reject	%Error-UNSUPPORTED: A.1.6-interface-items.sv:14:1: Unsupported: program decls within interface decls
 tests/chA/A.1.9-class-items.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.10-bnf-clarifications.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.2-declaration-productions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.2.1-declarations.sv	false-reject	%Error-UNSUPPORTED: A.2.1-declarations.sv:18:3: Unsupported: nettype
 tests/chA/A.2.10-assertion-declarations.sv	false-reject	%Error-UNSUPPORTED: A.2.10-assertion-declarations.sv:7:15: Unsupported: property argument data type
 tests/chA/A.2.11-covergroup-declarations.sv	false-reject	%Error: Internal Error: A.2.11-covergroup-declarations.sv:10:12: ../V3Covergroup.cpp:615: buildBinCondition returned nullptr for non-ignore/non-illegal bin
 tests/chA/A.2.12-let-declarations.sv	false-reject	%Error-UNSUPPORTED: A.2.12-let-declarations.sv:8:9: Unsupported: let typed ports
 tests/chA/A.2.2-data-types.sv	false-reject	%Error-UNSUPPORTED: A.2.2-data-types.sv:9:41: Unsupported: trireg
+tests/chA/A.2.2-declaration-data-type-productions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.2.3-declaration-lists.sv	ok	%Warning-WIDTHTRUNC: A.2.3-declaration-lists.sv:5:29: Operator PATMEMBER expects 1 bits on the Pattern value, but Pattern value's CONST '?32?sh2' generates 32 o
 tests/chA/A.2.6-subroutine-declarations.sv	ok	%Warning-IMPLICITSTATIC: A.2.6-subroutine-declarations.sv:23:17: Function/task's lifetime implicitly set to static; variables made static (IEEE 1800-2023 6.21)
 tests/chA/A.2.9-interface-declarations.sv	false-reject	%Error: No top level module found
+tests/chA/A.3-primitive-instance-productions.sv	false-reject	%Error-UNSUPPORTED: A.3-primitive-instance-productions.sv:9:8: Unsupported: Verilog 1995 gate primitive: tran
 tests/chA/A.3-primitive-instances.sv	false-reject	%Error-UNSUPPORTED: A.3-primitive-instances.sv:14:41: Unsupported: Verilog 1995 gate primitive: rmos
+tests/chA/A.4-instantiation-productions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.4-instantiations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.5-udp-declarations.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.5-udp-productions.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chA/A.6-behavioral-statement-productions.sv	ok	%Warning-WIDTHTRUNC: A.6-behavioral-statement-productions.sv:8:5: Logical operator IF expects 1 bit on the If, but If's VARREF 'a' generates 32 bits.
 tests/chA/A.6.1-statements-continuous.sv	false-reject	%Error: A.6.1-statements-continuous.sv:6:12: Wire inputs its own output, creating circular logic (wire x=x)
 tests/chA/A.6.11-clocking-and-randsequence.sv	false-reject	%Error-UNSUPPORTED: A.6.11-clocking-and-randsequence.sv:8:12: Unsupported: clocking event edge override
 tests/chA/A.6.4-statements.sv	false-reject	%Error-UNSUPPORTED: A.6.4-statements.sv:13:42: Unsupported: repeat event control
 tests/chA/A.6.7.1-patterns.sv	false-reject	%Error-UNSUPPORTED: A.6.7.1-patterns.sv:16:31: Unsupported: &&& expression
+tests/chA/A.7-specify-section-productions.sv	ok	%Warning-SPECIFYIGN: A.7-specify-section-productions.sv:6:16: Ignoring unsupported: specify block construct
 tests/chA/A.7-specify-section.sv	ok	%Warning-SPECIFYIGN: A.7-specify-section.sv:7:16: Ignoring unsupported: specify block construct
+tests/chA/A.8-expression-productions.sv	ok	%Warning-WIDTHTRUNC: A.8-expression-productions.sv:8:11: Logical operator COND expects 1 bit on the Conditional Test, but Conditional Test's VARREF 'a' generate
 tests/chA/A.8-expressions.sv	ok	%Warning-ASSIGNEQEXPR: A.8-expressions.sv:24:25: Assignment '=' inside expression
+tests/chA/A.9-general-productions.sv	ok	%Warning-WIDTHEXPAND: A.9-general-productions.sv:6:16: Operator ADD expects 32 bits on the RHS, but RHS's CONST '8'h7' generates 8 bits.
 tests/chA/A.9-general.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.9.3-escaped-identifier-keyword.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chA/A.9.3-identifiers-bad.sv	ok	%Error: A.9.3-identifiers-bad.sv:5:9: syntax error, unexpected INTEGER NUMBER
@@ -1565,6 +1699,7 @@ tests/chB/B-keyword-xnor-as-identifier.sv	ok	%Error: B-keyword-xnor-as-identifie
 tests/chB/B-keyword-xor-as-identifier.sv	ok	%Error: B-keyword-xor-as-identifier.sv:6:7: syntax error, unexpected xor
 tests/chB/B-keywords-as-escaped-identifiers.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chB/B-keywords-in-names.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+tests/chC/C.2-deprecated-constructs-overview.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chC/C.2-ended-method-without-clock.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/chC/C.2-sequence-ended-and-sampled.sv	false-reject	%Error: C.2-sequence-ended-and-sampled.sv:5:32: Can't find definition of variable/method: 'triggered'
 tests/chC/C.3-packed-data-access.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
