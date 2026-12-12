@@ -130,6 +130,7 @@ func (p *preprocessor) emit(tok Token) {
 	if tok.Kind == token.KindKeyword && len(p.keywords) > 0 {
 		if set := p.keywords[len(p.keywords)-1]; set != nil && !set(tok.Text) {
 			tok.Kind = token.KindIdent
+			tok.Demoted = true
 		}
 	}
 	if tok.Kind == token.KindKeyword {

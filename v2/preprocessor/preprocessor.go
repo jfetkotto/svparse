@@ -44,6 +44,10 @@ type Token struct {
 	// Drive is, on the same keywords, the `unconnected_drive in force there
 	// (LRM 22.9).
 	Drive Drive
+	// Demoted is set on a word that is a keyword of the language but not of
+	// the `begin_keywords set in force, so it is an ordinary identifier there
+	// (LRM 22.14).
+	Demoted bool
 	// spaced is set, only while a macro is being expanded, on a token written
 	// with white space before it as the macro's body lays it out: an
 	// argument's first token takes the gap before the formal it replaces.

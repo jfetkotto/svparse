@@ -118,6 +118,11 @@ type Type struct {
 	Name             string
 	PackedDims       []Dim
 
+	// Plain is set when Name was written as an ordinary identifier although
+	// it spells a built-in type: a keyword that `begin_keywords left out of the
+	// set in force (LRM 22.14). It then names a type only if one is declared.
+	Plain bool
+
 	// Inline is the anonymous aggregate this type is, or nil for every other
 	// type. Name is "struct", "union" or "enum" when it is set.
 	Inline Decl

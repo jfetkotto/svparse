@@ -201,6 +201,10 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	if t.InterfacePort != "" {
 		return b.interfacePortType(t)
 	}
+	if t.Plain && t.PackageQualifier == "" {
+		// A keyword of a newer version used as a name (LRM 22.14).
+		return b.resolveNamed(t)
+	}
 	switch t.Name {
 	case "":
 		// An implicit type, "[7:0] x" or "signed x": logic.
