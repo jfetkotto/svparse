@@ -128,3 +128,28 @@ func TestNonblockingToAutomatic(t *testing.T) {
 		}
 	}
 }
+
+// A cross declares CrossValType, a struct with a member per coverpoint, and
+// CrossQueueType, a queue of them, visible only in its body (LRM 19.6.1.3).
+func TestCrossTypes(t *testing.T) {
+	const head = "module m (input logic [3:0] a, input logic [7:0] b); covergroup cg; ca: coverpoint a; cb: coverpoint b; "
+	cases := []struct {
+		name, src, want string
+	}{
+		{"members", head + "x: cross ca, cb { function CrossQueueType f(); CrossValType t; t.ca = 1; t.cb = 2; f.push_back(t); endfunction bins s = f(); } endgroup endmodule", ""},
+		{"unknown member", head + "x: cross ca, cb { function void f(); CrossValType t; t.cc = 1; endfunction } endgroup endmodule", "undeclared-identifier"},
+		{"outside the cross", head + "x: cross ca, cb; endgroup CrossValType v; endmodule", "undeclared-identifier"},
+	}
+	for _, c := range cases {
+		got := codes(checkSrc(t, c.src))
+		if ds := checkNames(t, c.src); len(ds) > 0 {
+			if got != "" {
+				got += ","
+			}
+			got += codes(ds)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
