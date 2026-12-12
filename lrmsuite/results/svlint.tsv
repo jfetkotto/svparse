@@ -9,7 +9,6 @@ tests/ch10/10.11-alias-single-net.sv	ok	[91mError[97m: parse error
 tests/ch10/10.11-alias-width-mismatch.sv	false-accept	
 tests/ch10/10.11-alias-with-itself.sv	false-accept	
 tests/ch10/10.11-net-aliasing.sv	ok	
-tests/ch10/10.3-assign-dynamic-index.sv	false-accept	
 tests/ch10/10.3-assign-to-constant.sv	false-accept	
 tests/ch10/10.3-assign-to-expression.sv	ok	[91mError[97m: parse error
 tests/ch10/10.3-assign-to-part-select-of-variable-twice.sv	ok	
@@ -20,7 +19,6 @@ tests/ch10/10.3-delay-too-many-values.sv	ok	[91mError[97m: parse error
 tests/ch10/10.3-net-declaration-assignment.sv	ok	
 tests/ch10/10.3-overlapping-continuous-assignments.sv	false-accept	
 tests/ch10/10.3.4-continuous-assign-strength.sv	ok	
-tests/ch10/10.4-assign-to-net-procedurally.sv	false-accept	
 tests/ch10/10.4-assignment-in-expression-no-parens.sv	ok	[91mError[97m: parse error
 tests/ch10/10.4-assignment-in-expression.sv	ok	
 tests/ch10/10.4-bitwise-compound-of-real.sv	false-accept	
@@ -35,7 +33,6 @@ tests/ch10/10.5-procedural-continuous.sv	ok
 tests/ch10/10.5-release-without-target.sv	ok	[91mError[97m: parse error
 tests/ch10/10.7-assignment-extension-and-truncation.sv	ok	
 tests/ch10/10.7-assignment-signed-context.sv	ok	
-tests/ch10/10.8-assignment-pattern-array-wrong-count.sv	false-accept	
 tests/ch10/10.8-assignment-pattern-duplicate-index.sv	false-accept	
 tests/ch10/10.8-assignment-pattern-index-out-of-range.sv	false-accept	
 tests/ch10/10.8-assignment-pattern-mixed.sv	ok	[91mError[97m: parse error
@@ -304,10 +301,10 @@ tests/ch16/16.12.18-typed-property-arguments.sv	ok
 tests/ch16/16.12.2-property-operators.sv	ok	
 tests/ch16/16.12.20-property-examples.sv	ok	
 tests/ch16/16.12.9-followed-by-property.sv	ok	
-tests/ch16/16.13-multiclock-with-overlapping-implication.sv	false-accept	
 tests/ch16/16.13-multiclock.sv	ok	
 tests/ch16/16.13-sequence-ended-method.sv	ok	
 tests/ch16/16.13-sequence-method-unknown.sv	false-accept	
+tests/ch16/16.13.2-multiclock-overlapping-implication.sv	ok	
 tests/ch16/16.13.4-clock-flow-examples.sv	ok	
 tests/ch16/16.13.7-local-variable-initialization.sv	ok	
 tests/ch16/16.14.2-assume-statement.sv	ok	
@@ -434,7 +431,7 @@ tests/ch18/18.5.4-unique-constraint.sv	ok
 tests/ch18/18.5.4-unique-of-mismatched-types.sv	false-accept	
 tests/ch18/18.5.4-unique-with-single-member.sv	ok	
 tests/ch18/18.5.5-implication-of-non-boolean.sv	ok	
-tests/ch18/18.5.5-implication-with-real-antecedent.sv	false-accept	
+tests/ch18/18.5.5-implication-with-real-antecedent.sv	ok	
 tests/ch18/18.5.5-implication.sv	ok	
 tests/ch18/18.5.6-else-without-if.sv	ok	[91mError[97m: parse error
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	
@@ -570,6 +567,7 @@ tests/ch22/22.5-macro-recursion.sv	ok	[91mError[97m: Exceed recursive limit(B
 tests/ch22/22.5-macro-redefinition-different.sv	ok	
 tests/ch22/22.5-macro-unterminated-argument-list.sv	ok	[91mError[97m: macro 'F' requires arguments(B[m
 tests/ch22/22.5-undefined-macro.sv	ok	[91mError[97m: macro 'NOSUCH' is not defined(B[m
+tests/ch22/22.5.1-macro-self-use-in-argument.sv	ok	
 tests/ch22/22.6-conditional-compilation.sv	false-reject	[91mError[97m: preprocess error
 tests/ch22/22.6-else-after-else.sv	ok	[91mError[97m: preprocess error
 tests/ch22/22.6-elsif-after-else.sv	ok	[91mError[97m: preprocess error
@@ -621,7 +619,6 @@ tests/ch23/23.2.2.4-default-on-output-net.sv	false-accept
 tests/ch23/23.2.2.4-default-port-values.sv	ok	
 tests/ch23/23.2.3-duplicate-parameter.sv	false-accept	
 tests/ch23/23.2.3-localparam-in-header-overridden.sv	false-accept	
-tests/ch23/23.2.3-localparam-without-value.sv	false-accept	
 tests/ch23/23.2.3-parameter-without-default-not-given.sv	false-accept	
 tests/ch23/23.2.3-parameter-without-default.sv	ok	
 tests/ch23/23.2.3-parameterized-modules.sv	ok	
@@ -663,6 +660,7 @@ tests/ch23/23.4-nested-module-name-clash.sv	false-accept
 tests/ch23/23.4-nested-module-used-outside.sv	false-accept	
 tests/ch23/23.4-nested-module-with-ref-to-outer-and-instantiated-elsewhere.sv	ok	
 tests/ch23/23.4-nested-modules.sv	ok	
+tests/ch23/23.5-extern-ansi-with-wildcard-redeclared.sv	false-accept	
 tests/ch23/23.5-extern-module-mismatch.sv	false-accept	
 tests/ch23/23.5-extern-module-with-wildcard.sv	ok	
 tests/ch23/23.5-extern-modules.sv	ok	
@@ -703,6 +701,7 @@ tests/ch25/25.5-modport-connection-incompatible.sv	false-accept
 tests/ch25/25.5-modport-direction-violation.sv	false-accept	
 tests/ch25/25.5-modport-duplicate-name.sv	false-accept	
 tests/ch25/25.5-modport-hides-member.sv	false-accept	
+tests/ch25/25.5-modport-listed-member-access.sv	ok	
 tests/ch25/25.5-modport-selected-does-not-exist.sv	false-accept	
 tests/ch25/25.5-modport-unknown-signal.sv	false-accept	
 tests/ch25/25.5-modport-with-ports-and-clocking.sv	ok	
@@ -719,11 +718,13 @@ tests/ch25/25.9-virtual-interface-wrong-type.sv	false-accept
 tests/ch25/25.9-virtual-interfaces.sv	ok	
 tests/ch26/26.2-duplicate-package.sv	false-accept	
 tests/ch26/26.2-package-end-label-mismatch.sv	false-accept	
+tests/ch26/26.2-package-net-with-assignment.sv	false-accept	
 tests/ch26/26.2-package-with-always.sv	ok	[91mError[97m: parse error
 tests/ch26/26.2-package-with-hierarchical-reference.sv	false-accept	
 tests/ch26/26.2-package-with-module.sv	ok	[91mError[97m: parse error
-tests/ch26/26.2-package-with-net.sv	false-accept	
+tests/ch26/26.2-package-with-net.sv	ok	
 tests/ch26/26.2-packages.sv	ok	
+tests/ch26/26.3-declaration-after-wildcard-import-used.sv	false-accept	
 tests/ch26/26.3-explicit-import-conflicts-with-local.sv	false-accept	
 tests/ch26/26.3-import-after-use-wildcard.sv	false-accept	
 tests/ch26/26.3-import-unknown-item.sv	false-accept	
@@ -874,7 +875,6 @@ tests/ch33/33.4-config-end-label-mismatch.sv	false-accept
 tests/ch33/33.4-config-hierarchical.sv	ok	
 tests/ch33/33.4-config-instance-without-clause.sv	ok	[91mError[97m: parse error
 tests/ch33/33.4-config-two-defaults.sv	false-accept	
-tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	
 tests/ch33/33.4-config-use-without-target.sv	ok	[91mError[97m: parse error
 tests/ch33/33.4-config-without-design.sv	ok	[91mError[97m: parse error
 tests/ch33/33.4-configurations.sv	false-reject	[91mError[97m: parse error
@@ -936,7 +936,6 @@ tests/ch5/5.6.1-escaped-identifiers.sv	ok
 tests/ch5/5.6.1-escaped-keyword.sv	ok	
 tests/ch5/5.6.1-escaped-needs-white-space.sv	ok	[91mError[97m: parse error
 tests/ch5/5.6.1-escaped-same-as-simple.sv	ok	
-tests/ch5/5.6.2-keyword-as-identifier-sv.sv	ok	[91mError[97m: parse error
 tests/ch5/5.6.2-keyword-as-identifier.sv	ok	[91mError[97m: parse error
 tests/ch5/5.6.2-keywords-lower-case-only.sv	ok	
 tests/ch5/5.6.3-system-names.sv	ok	

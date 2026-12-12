@@ -1,6 +1,7 @@
 // lrm: 10.3.3
 // expect: error
 // kind: syntax
+// error-line: 8
 module m;
   logic a;
   wire w;

@@ -1,6 +1,7 @@
 // lrm: 16.3
 // expect: error
-// kind: semantic
+// kind: syntax
+// error-line: 8
 // An immediate assertion takes an expression, not a sequence.
 module m;
   logic a, b;

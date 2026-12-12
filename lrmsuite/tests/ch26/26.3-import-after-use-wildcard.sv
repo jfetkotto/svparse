@@ -1,11 +1,11 @@
 // lrm: 26.3
 // expect: error
 // kind: semantic
-// A wildcard import does not take effect for a name already used locally
-// before the import.
+// error-line: 9
+// A wildcard import makes a name potentially visible only after the import, so
+// a reference before it finds nothing.
 package p; int a; endpackage
 module m;
   initial a = 1;
   import p::*;
-  int a;
 endmodule

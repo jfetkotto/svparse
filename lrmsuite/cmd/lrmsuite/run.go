@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,6 +25,9 @@ const (
 	vFalseReject = "false-reject" // rejects a legal file
 	vFalseAccept = "false-accept" // accepts an illegal file
 	vCrash       = "crash"        // killed, panicked or timed out
+	// vWrongError: an illegal file is rejected, but not on any line its
+	// error-line: names, so the tool objects to something else.
+	vWrongError = "wrong-error"
 )
 
 // A tool is one parser or compiler the suite runs. accepts reports how it
@@ -34,6 +38,12 @@ type tool struct {
 	prepare func(dir string) (bool, error)
 	argv    func(t *Test, abs string) []string
 	bin     string
+	// rejected reports, from the output, a rejection the exit status does
+	// not show (nil: the exit status alone decides).
+	rejected func(out string) bool
+	// locates is set for a tool that gives every error a line: one that
+	// rejects a file without naming a line is then wrong-error too.
+	locates bool
 }
 
 func tools() []*tool {
@@ -44,6 +54,7 @@ func tools() []*tool {
 			prepare: func(dir string) (bool, error) {
 				return buildGo(dir, "svparse2", "github.com/jfetkotto/svparse/v2/cmd/svparse")
 			},
+			locates: true,
 			argv: func(t *Test, abs string) []string {
 				a := []string{"check"}
 				if t.Top != "" {
@@ -68,6 +79,7 @@ func tools() []*tool {
 				_, err := exec.LookPath("slang")
 				return err == nil, nil
 			},
+			locates: true,
 			argv: func(t *Test, abs string) []string {
 				a := []string{"-q", "--std", "1800-2023"}
 				if t.Top != "" {
@@ -86,6 +98,9 @@ func tools() []*tool {
 				return err == nil, nil
 			},
 			argv: func(t *Test, abs string) []string {
+				// -Wno-fatal keeps style warnings from failing legal files, but
+				// it also demotes an elaboration $error (LRM 20.11) to the
+				// USERERROR warning: rejected counts that one as an error.
 				a := []string{"--lint-only", "--language", "1800-2023", "-Wno-fatal", "-Wno-MULTITOP", "-Wno-DECLFILENAME"}
 				if t.Top != "" {
 					a = append(a, "--top-module", t.Top)
@@ -94,6 +109,9 @@ func tools() []*tool {
 					a = append(a, "-D"+d)
 				}
 				return append(a, abs)
+			},
+			rejected: func(out string) bool {
+				return strings.Contains(out, "%Warning-USERERROR") || strings.Contains(out, "%Warning-USERFATAL")
 			},
 		},
 		{
@@ -164,9 +182,16 @@ func (t *tool) run(test *Test) outcome {
 		o.verdict, o.note = vCrash, err.Error()
 		return o
 	}
-	accepted := err == nil
+	accepted := err == nil && (t.rejected == nil || !t.rejected(out))
 	o.note = firstLine(strings.ReplaceAll(out, filepath.Dir(abs)+string(filepath.Separator), ""))
 	switch {
+	case test.Expect == "error" && !accepted && len(test.ErrorLines) > 0:
+		lines := errorLines(out, filepath.Base(abs))
+		if len(lines) == 0 && !t.locates || anyIn(lines, test.ErrorLines) {
+			o.verdict = vOK
+		} else {
+			o.verdict = vWrongError
+		}
 	case test.Expect == "pass" && accepted, test.Expect == "error" && !accepted:
 		o.verdict = vOK
 	case test.Expect == "pass":
@@ -175,6 +200,42 @@ func (t *tool) run(test *Test) outcome {
 		o.verdict = vFalseAccept
 	}
 	return o
+}
+
+// errorLines are the line numbers of the errors out reports in file name:
+// the lines that mention "name:<line>" and say error (or fatal).
+func errorLines(out, name string) []int {
+	var res []int
+	for _, l := range strings.Split(out, "\n") {
+		low := strings.ToLower(l)
+		if !strings.Contains(low, "error") && !strings.Contains(low, "fatal") {
+			continue
+		}
+		i := strings.Index(l, name+":")
+		if i < 0 {
+			continue
+		}
+		rest := l[i+len(name)+1:]
+		n := 0
+		for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+			n++
+		}
+		if v, err := strconv.Atoi(rest[:n]); err == nil {
+			res = append(res, v)
+		}
+	}
+	return res
+}
+
+func anyIn(got, want []int) bool {
+	for _, g := range got {
+		for _, w := range want {
+			if g == w {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // firstLine is the first line of s that says something, trimmed for a table.
@@ -251,8 +312,8 @@ func cmdRun(args []string, check bool) error {
 		for _, o := range res {
 			counts[o.verdict]++
 		}
-		fmt.Printf("%-10s %4d tests: %d ok, %d false-reject, %d false-accept, %d crash\n",
-			t.name, len(res), counts[vOK], counts[vFalseReject], counts[vFalseAccept], counts[vCrash])
+		fmt.Printf("%-10s %4d tests: %d ok, %d false-reject, %d false-accept, %d wrong-error, %d crash\n",
+			t.name, len(res), counts[vOK], counts[vFalseReject], counts[vFalseAccept], counts[vWrongError], counts[vCrash])
 		if *verbose {
 			for _, o := range res {
 				if o.verdict != vOK {

@@ -1602,6 +1602,12 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-remaining-3`: generate block selects past the loop (27.6), defparams in a generate block that reach outside it (23.10.1), keywords left out by `begin_keywords` used as type names (22.14); svparse2 1,711 ok, 2 false-accepts remain (11.4.12 and 23.3, kept lenient on purpose).
 - [x] `bugfix/lrm-remaining-4`: unsized numbers in a concatenation (11.4.12) and `.*` with no signal and no default (23.3.2.4) are errors; `'0` and `'1` in a concatenation stay a warning. svparse2 passes all 1,713 LRM suite tests, with an empty baseline.
 - [x] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
+- [x] `chore/lrmsuite-review`: the suite review's test and runner fixes. Four tests expected the wrong outcome (16.13.2, 18.5.5, 26.2, 23.5) and now follow the LRM; modport and ref port tests instantiate their module; unclear and duplicate tests removed; `error-line:` on every negative test and a `wrong-error` verdict; Verilator's elaboration `$error` counts; `baseline/slang.txt` rules on every slang disagreement. svparse2 1,700 of 1,712 ok, 12 baselined.
+- [ ] `bugfix/lrm-review-1`: the svparse2 gaps the review exposed: multiclocked `|->` (16.13.2), real constraint antecedents (18.5.5), nets in packages (26.2), wildcard import order (26.3).
+- [ ] `bugfix/lrm-review-2`: modport member hiding and directions (25.5), ref ports of net type (23.2.2.3), ANSI ports from an extern under `(.*)` (23.5).
+- [ ] `bugfix/lrm-review-3`: error positions (9.3.4 end labels, 23.2.2.4 port defaults, 27.5 case generate defaults) and macro recursion reported where it expands (22.5.1).
+- [ ] `chore/lrm-clause-citations`: svparse2 diagnostics cite 1800-2023 clause numbers.
+- [ ] `chore/lrmsuite-dedicated`: coverage counts clauses with a test of their own; omnibus tests split; elaboration checks where the answer can be computed.
 
 ## M9: sigilsv2 adoption
 

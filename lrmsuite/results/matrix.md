@@ -6,42 +6,42 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 |---|---:|---:|---:|---:|---:|---:|
 | 3 Design and verification building blocks | 16 | 16 | 9 | 16 | 13 | 11 |
 | 4 Scheduling semantics | 3 | 3 | 3 | 3 | 3 | 3 |
-| 5 Lexical conventions | 72 | 72 | 27 | 71 | 65 | 63 |
-| 6 Data types | 179 | 179 | 51 | 179 | 148 | 98 |
-| 7 Aggregate data types | 95 | 95 | 45 | 93 | 82 | 50 |
-| 8 Classes | 109 | 109 | 46 | 109 | 92 | 52 |
-| 9 Processes | 55 | 55 | 29 | 55 | 40 | 36 |
-| 10 Assignment statements | 46 | 46 | 19 | 45 | 39 | 30 |
-| 11 Operators and expressions | 84 | 84 | 21 | 83 | 69 | 54 |
-| 12 Procedural programming statements | 47 | 47 | 22 | 47 | 38 | 32 |
-| 13 Tasks and functions (subroutines) | 56 | 56 | 21 | 56 | 54 | 26 |
-| 14 Clocking blocks | 33 | 33 | 16 | 33 | 27 | 18 |
-| 15 Interprocess synchronization and communication | 21 | 21 | 9 | 21 | 10 | 7 |
-| 16 Assertions | 77 | 77 | 41 | 76 | 58 | 56 |
-| 17 Checkers | 21 | 21 | 8 | 21 | 16 | 13 |
-| 18 Constrained random value generation | 77 | 77 | 32 | 74 | 64 | 42 |
-| 19 Functional coverage | 27 | 27 | 12 | 26 | 19 | 15 |
-| 20 Utility system tasks and system functions | 32 | 32 | 18 | 32 | 25 | 23 |
-| 21 Input/output system tasks and system functions | 20 | 20 | 18 | 20 | 18 | 17 |
-| 22 Compiler directives | 47 | 47 | 19 | 46 | 40 | 38 |
-| 23 Modules and hierarchy | 93 | 93 | 36 | 92 | 72 | 41 |
+| 5 Lexical conventions | 71 | 71 | 20 | 70 | 63 | 62 |
+| 6 Data types | 179 | 179 | 39 | 179 | 140 | 98 |
+| 7 Aggregate data types | 95 | 95 | 37 | 93 | 82 | 50 |
+| 8 Classes | 109 | 109 | 43 | 109 | 92 | 52 |
+| 9 Processes | 55 | 54 | 29 | 55 | 38 | 36 |
+| 10 Assignment statements | 43 | 43 | 19 | 42 | 37 | 30 |
+| 11 Operators and expressions | 84 | 84 | 20 | 83 | 68 | 54 |
+| 12 Procedural programming statements | 47 | 47 | 21 | 47 | 36 | 32 |
+| 13 Tasks and functions (subroutines) | 56 | 56 | 19 | 56 | 52 | 26 |
+| 14 Clocking blocks | 33 | 33 | 15 | 33 | 27 | 18 |
+| 15 Interprocess synchronization and communication | 21 | 21 | 8 | 21 | 8 | 7 |
+| 16 Assertions | 77 | 76 | 41 | 77 | 57 | 57 |
+| 17 Checkers | 21 | 21 | 7 | 21 | 16 | 13 |
+| 18 Constrained random value generation | 77 | 76 | 30 | 75 | 64 | 43 |
+| 19 Functional coverage | 27 | 27 | 11 | 26 | 19 | 15 |
+| 20 Utility system tasks and system functions | 32 | 32 | 17 | 32 | 26 | 23 |
+| 21 Input/output system tasks and system functions | 20 | 20 | 17 | 20 | 18 | 17 |
+| 22 Compiler directives | 48 | 47 | 12 | 47 | 38 | 39 |
+| 23 Modules and hierarchy | 93 | 90 | 32 | 93 | 68 | 41 |
 | 24 Programs | 11 | 11 | 7 | 11 | 8 | 9 |
-| 25 Interfaces | 27 | 27 | 11 | 27 | 24 | 12 |
-| 26 Packages | 23 | 23 | 7 | 22 | 16 | 9 |
-| 27 Generate constructs | 28 | 28 | 12 | 28 | 26 | 13 |
-| 28 Gate-level and switch-level modeling | 26 | 26 | 9 | 26 | 18 | 23 |
-| 29 User-defined primitives | 20 | 20 | 15 | 20 | 12 | 14 |
-| 30 Specify blocks | 27 | 27 | 17 | 26 | 17 | 16 |
-| 31 Timing checks | 10 | 10 | 5 | 10 | 6 | 7 |
+| 25 Interfaces | 28 | 26 | 12 | 28 | 23 | 13 |
+| 26 Packages | 25 | 23 | 8 | 25 | 16 | 10 |
+| 27 Generate constructs | 28 | 27 | 11 | 28 | 25 | 13 |
+| 28 Gate-level and switch-level modeling | 26 | 26 | 6 | 26 | 18 | 23 |
+| 29 User-defined primitives | 20 | 20 | 2 | 20 | 11 | 14 |
+| 30 Specify blocks | 27 | 27 | 15 | 26 | 17 | 16 |
+| 31 Timing checks | 10 | 10 | 4 | 10 | 6 | 7 |
 | 32 Backannotation using the standard delay format | 2 | 2 | 1 | 2 | 1 | 1 |
-| 33 Configuring the contents of a design | 15 | 15 | 7 | 14 | 9 | 10 |
+| 33 Configuring the contents of a design | 14 | 14 | 1 | 14 | 7 | 10 |
 | 34 Protected envelopes | 2 | 2 | 1 | 2 | 0 | 1 |
-| 35 Direct programming interface | 11 | 11 | 6 | 11 | 9 | 8 |
-| 36 Programming language interface (PLI/VPI) overview | 3 | 3 | 2 | 2 | 2 | 3 |
-| A Formal syntax | 36 | 36 | 24 | 36 | 22 | 34 |
-| B Keywords | 250 | 250 | 250 | 250 | 249 | 250 |
+| 35 Direct programming interface | 11 | 11 | 5 | 11 | 9 | 8 |
+| 36 Programming language interface (PLI/VPI) overview | 3 | 3 | 1 | 2 | 2 | 3 |
+| A Formal syntax | 36 | 36 | 23 | 36 | 22 | 34 |
+| B Keywords | 250 | 250 | 42 | 250 | 249 | 250 |
 | C Deprecation | 5 | 5 | 5 | 5 | 4 | 5 |
 | D Optional system tasks and system functions | 1 | 1 | 1 | 1 | 0 | 1 |
-| E Optional compiler directives | 3 | 3 | 2 | 2 | 2 | 2 |
+| E Optional compiler directives | 3 | 3 | 0 | 2 | 2 | 2 |
 | G Std package | 3 | 3 | 2 | 3 | 2 | 2 |
-| **Total** | **1713** | **1713** | **886** | **1696** | **1419** | **1145** |
+| **Total** | **1712** | **1700** | **596** | **1700** | **1387** | **1149** |
