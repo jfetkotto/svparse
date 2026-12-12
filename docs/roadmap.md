@@ -20,9 +20,9 @@ note under it. The history of how v2.0.0 was built is in git.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
-- [ ] `bugfix/check-nondeterminism`: `check` on
-      `testdata/grammar/a2-declarations.sv` drops the undeclared-identifier
-      error for `top.sig` about once in 600 runs.
+- [x] `bugfix/check-nondeterminism`: elaboration waits for the name checks
+      before it checks upward names, so `check` no longer drops the error for
+      one now and then.
 - [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
       LRM by clause. The suite covers every clause, which is not every rule.
 - [ ] `chore/lrmsuite-context-matrix`: test each type and assignment rule in
