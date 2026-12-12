@@ -53,7 +53,8 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 
 type nameChecker struct {
 	gateNames map[*Scope]map[string]bool
-	aggMember map[*ast.Variable]bool // members of a struct or union, which may be rand
+	imports   map[*Scope]map[string]string // explicit imports seen, name to package
+	aggMember map[*ast.Variable]bool       // members of a struct or union, which may be rand
 	m         *Model
 	set       diag.Set
 	// implicit holds, per design element or generate block, the names its
@@ -654,8 +655,17 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.UDP:
 		w.c.udpRules(n)
 		return nil
+	case *ast.Alias:
+		w.c.aliasRules(w.scope, n)
+		return nil
+	case *ast.Import:
+		w.c.importRules(w.scope, n)
+		return nil
+	case *ast.Export:
+		w.c.exportRules(w.scope, n)
+		return nil
 	case *ast.ConstraintBlock,
-		*ast.Defparam, *ast.Bind, *ast.Alias, *ast.Export:
+		*ast.Defparam, *ast.Bind:
 		return nil
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {

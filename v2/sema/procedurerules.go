@@ -94,3 +94,66 @@ func (c *checker) argumentRules(s *Scope, lifetime string, args []ast.Arg, outOf
 		}
 	}
 }
+
+// eventOperand reports an event trigger or wait_order operand that is not an
+// event (LRM 15.5.1, 15.5.4). An operand whose type is unknown passes.
+func (c *checker) eventOperand(s *Scope, e ast.Expr, what string) {
+	if s == nil || e == nil {
+		return
+	}
+	x, ds := c.m.Query(s, e)
+	if len(ds) > 0 || x == nil || IsInvalid(x.Type()) || unknownType(x.Type()) {
+		return
+	}
+	switch Resolve(x.Type()).(type) {
+	case *Integral, *PackedArray, *Enum, *Struct, *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+		c.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the %s operand is %s, not an event (LRM 15.5)", what, x.Type())
+	}
+}
+
+// interprocessMethods are the methods of the built-in semaphore and mailbox
+// classes with their argument counts, and whether they may block (LRM 15.3,
+// 15.4).
+var interprocessMethods = map[string]map[string]struct {
+	lo, hi int
+	blocks bool
+}{
+	"semaphore": {
+		"new": {0, 1, false}, "put": {0, 1, false}, "get": {0, 1, true}, "try_get": {0, 1, false},
+	},
+	"mailbox": {
+		"new": {0, 1, false}, "num": {0, 0, false}, "put": {1, 1, false}, "try_put": {1, 1, false},
+		"get": {1, 1, true}, "try_get": {1, 1, false}, "peek": {1, 1, true}, "try_peek": {1, 1, false},
+	},
+}
+
+// interprocessCall checks "s.method(args)" on a semaphore or mailbox: the
+// method exists and takes that many arguments. It reports whether the method
+// may block (LRM 15.3, 15.4).
+func (c *checker) interprocessCall(s *Scope, call *ast.Call) (blocks, found bool) {
+	m, ok := call.Func.(*ast.MemberSelect)
+	if !ok || s == nil {
+		return false, false
+	}
+	x, ds := c.m.Query(s, m.X)
+	if len(ds) > 0 || x == nil || x.Type() == nil {
+		return false, false
+	}
+	cl, ok := Resolve(x.Type()).(*Class)
+	if !ok || builtinClasses[cl.Name] != cl {
+		return false, false
+	}
+	methods := interprocessMethods[cl.Name]
+	if methods == nil {
+		return false, false
+	}
+	sig, known := methods[m.Member]
+	if !known {
+		c.errorf(diag.CodeInvalidExpression, m.Pos(), "%s has no method %q (LRM 15)", cl.Name, m.Member)
+		return false, true
+	}
+	if n := len(call.Args); n < sig.lo || n > sig.hi {
+		c.errorf(diag.CodeArgumentCount, call.Pos(), "%s.%s takes %d to %d argument(s), not %d (LRM 15)", cl.Name, m.Member, sig.lo, sig.hi, n)
+	}
+	return sig.blocks, true
+}

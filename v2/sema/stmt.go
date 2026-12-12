@@ -95,6 +95,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 	case *ast.Container:
 		c.decls(c.scopeOf(n, s), n.Body)
 	case *ast.Package:
+		c.packageRules(c.scopeOf(n, s), n)
 		c.decls(c.scopeOf(n, s), n.Body)
 	case *ast.Class:
 		cs := c.scopeOf(n, s)
@@ -143,6 +144,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
 			c.assignTarget(s, nil, &procInfo{"continuous", a}, a.LHS, "continuous")
+			c.continuousIndexRule(s, a.LHS)
 			ast.Inspect(a.RHS, func(x ast.Node) bool {
 				switch x.(type) {
 				case *ast.IncDec, *ast.AssignExpr:
@@ -344,6 +346,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		if n.Nonblocking() {
 			kind = "nonblocking"
 		}
+		c.assignOpRules(ctx.scope, n)
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, kind)
 		if kind == "nonblocking" {
 			c.dynamicElement(ctx.scope, n.LHS)
@@ -367,6 +370,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 	case *ast.ProcAssign:
+		c.procAssignRules(ctx.scope, n)
 		c.assignTarget(ctx.scope, ctx.sub, nil, n.LHS, "force")
 	case *ast.AssignExpr:
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, "blocking")
@@ -381,6 +385,10 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.ExprStmt:
 		if call, ok := n.X.(*ast.Call); ok {
 			c.covergroupCall(ctx.scope, call)
+			c.untypedPatternArg(call)
+			if blocks, _ := c.interprocessCall(ctx.scope, call); blocks && ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned {
+				c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q calls a method that blocks (LRM 15.3, 15.4)", ctx.sub.name)
+			}
 		}
 		if call, ok := n.X.(*ast.Call); ok && ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned && ctx.scope != nil {
 			if id, ok := call.Func.(*ast.Ident); ok {
@@ -403,6 +411,11 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.timing(ctx, n.Pos())
 	case *ast.WaitOrder:
 		c.timing(ctx, n.Pos())
+		for _, e := range n.Events {
+			c.eventOperand(ctx.scope, e, "wait_order")
+		}
+	case *ast.EventTrigger:
+		c.eventOperand(ctx.scope, n.Event, "event trigger")
 	}
 	return w
 }
@@ -642,6 +655,12 @@ func namesNettype(s *Scope, name string) bool {
 func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.Expr, kind string) {
 	if lhs == nil || s == nil {
 		return
+	}
+	if m, isMember := unparen(lhs).(*ast.MemberSelect); isMember && m.Member == "triggered" {
+		if x, ds := c.m.Query(s, m.X); len(ds) == 0 && x != nil && x.Type() == Event {
+			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "\"triggered\" is a property of an event and cannot be assigned (LRM 15.5.3)")
+			return
+		}
 	}
 	ts, ok := c.lvalues(s, lhs, true)
 	if !ok {
