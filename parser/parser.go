@@ -1,26 +1,33 @@
-// Package parser implements an error-tolerant, declaration-grade
-// recursive-descent parser for SystemVerilog, producing an svparse/ast
-// tree from a token stream. Error-tolerant means what it does throughout
-// svparse: a malformed declaration is recorded and skipped (see
-// recover.go), never fatal -- a language server has to make sense of
-// source that's broken mid-edit far more often than a batch tool does.
+// Package parser implements an error-tolerant recursive-descent parser for
+// SystemVerilog (IEEE 1800-2023, Annex A), producing an svparse/ast tree
+// from a token stream. Error-tolerant means what it does throughout
+// svparse: a malformed construct is recorded and recovery happens at the
+// smallest enclosing unit (see recover.go), never fatal -- a language
+// server has to make sense of source that's broken mid-edit far more often
+// than a batch tool does.
 //
-// Declaration-grade means ports, nets/variables, parameters, typedef/
-// struct/enum, function/task signatures, class members, package
-// imports, containers, and instantiations are parsed for real;
-// procedural block bodies (inside always, function/task bodies,
-// constraint blocks) are recognized and skipped via balanced-token
-// matching, never parsed -- expression and statement grammar is
-// entirely out of scope. See each unparsed field's doc comment in
-// package ast for exactly what's kept as a raw token span instead.
+// The grammar covers declarations (ports, nets and variables, parameters,
+// typedefs, subroutines, classes, containers, instantiations, gates and
+// UDPs), expressions (ParseExpr), statements (ParseStmt), procedural and
+// generate constructs, assertions, constraints and covergroups.
+//
+// A construct's extent is found first by a balanced-token scan (the skip*
+// helpers), which is what keeps recovery local: an unclosed block cannot
+// swallow the rest of the file. The tokens inside that extent are then
+// parsed by a bounded sub-parser that cannot read past it. Errors found
+// there are collected and reported by Parse after the declaration errors.
+// Expression spans of declarations are also kept as raw token spans
+// (deprecated) next to their parsed siblings, which fillExprs fills at the
+// end of Parse.
 package parser
 
 import (
 	"fmt"
+	"strings"
 
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // Error is a non-fatal problem noticed while parsing. Parse never stops
@@ -33,12 +40,63 @@ type Error struct {
 }
 
 type parser struct {
+	// expansions holds the Expansion made for each macro use, by the token
+	// of its name (see expansionOf).
+	expansions map[*preprocessor.Token]*ast.Expansion
+	// closing is the name that the body about to be parsed may repeat after
+	// its closing keyword.
+	closing string
+	// inRegion is set inside "generate ... endgenerate".
+	inRegion bool
+	// defaultArgs is set by parseArgList when it meets "default".
+	defaultArgs bool
+	// netType is the net type last read before a data type.
+	netType string
+
 	toks []preprocessor.Token
 	pos  int
 	errs []Error
+	// soft counts the errors of errs raised by softErrorf: the construct was
+	// read whole all the same, so the tree is what was written.
+	soft int
 
 	// fallback positions eofToken when toks is empty -- see newSubParser.
 	fallback preprocessor.Token
+
+	// exprDepth is the current expression-recursion depth, bounded by
+	// maxExprDepth -- see expr.go.
+	exprDepth int
+
+	// stmtDepth is the current statement nesting depth, bounded by
+	// maxStmtDepth -- see stmt.go.
+	stmtDepth int
+
+	// stopTripleAnd makes expressions end before "&&&", which separates a
+	// pattern from its guard -- see pattern.go.
+	stopTripleAnd bool
+
+	// genDepth is the current generate nesting depth, bounded by
+	// maxGenDepth -- see generate.go.
+	genDepth int
+
+	// inProp is positive while a property or sequence expression is being
+	// parsed, which changes how a parenthesised group is read -- see sva.go.
+	inProp int
+
+	// suppressed holds errors found while parsing the contents of a
+	// construct whose extent the declaration parser found without looking
+	// inside: the body of a function or task, a procedural item, a
+	// generate header and so on. They are kept apart from errs so the
+	// extent scan's own errors are unaffected, and Parse reports them after
+	// the declaration errors (see reported).
+	suppressed []Error
+
+	// zeroWidth* remember the most recent zero-width expression node (a
+	// placeholder for something missing) so enclosing spans can widen to
+	// contain it -- see spanFrom.
+	zeroWidthSet                bool
+	zeroWidthAt                 int // token index it was created at
+	zeroWidthLine, zeroWidthCol int
 }
 
 // Parse parses toks. preprocessor.Token is the canonical input -- not
@@ -56,10 +114,32 @@ type parser struct {
 // always look the same to the parser regardless of which producer built
 // toks.
 func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
-	p := &parser{toks: toks}
+	toks, unclosed := closeUnbalanced(toks)
+	p := &parser{toks: toks, errs: unclosed, expansions: map[*preprocessor.Token]*ast.Expansion{}}
 	f := &ast.File{Path: path}
 	f.Decls, _, _ = p.parseBody("")
-	return f, p.errs
+	ownTypes(f)
+	p.suppressed = append(p.suppressed, fillExprs(f)...)
+	return f, p.reported()
+}
+
+// reported returns the parse errors: the declaration errors, then those
+// found inside bodies, procedural items and other constructs parsed after
+// their extent was found (LRM Annex A.6, A.8). An error seen by both the
+// extent scan and the sub-parser is reported once.
+func (p *parser) reported() []Error {
+	if len(p.suppressed) == 0 {
+		return p.errs
+	}
+	all := make([]Error, 0, len(p.errs)+len(p.suppressed))
+	seen := make(map[Error]bool, cap(all))
+	for _, e := range append(append(all, p.errs...), p.suppressed...) {
+		if !seen[e] {
+			seen[e] = true
+			all = append(all, e)
+		}
+	}
+	return all
 }
 
 // ParseTokens is a convenience entry point for callers that skip
@@ -84,7 +164,7 @@ func (p *parser) peek() preprocessor.Token {
 // Parse's doc comment), it always returns a synthetic KindEOF rather
 // than clamping to whatever the last real token happens to be: clamping
 // would let a caller mistake "ran off the end" for "found another real
-// token here," which previously caused an infinite loop when
+// token here," which would cause an infinite loop when
 // preprocessor.Preprocess's EOF-less output left the cursor parked on a
 // real keyword token forever instead of ever reaching a recognizable
 // end of input.
@@ -108,8 +188,9 @@ func (p *parser) eofToken() preprocessor.Token {
 		}
 	}
 	last := p.toks[len(p.toks)-1]
+	endLine, endChar := last.End()
 	return preprocessor.Token{
-		Token: token.Token{Kind: token.KindEOF, Line: last.Line, Character: last.Character + token.UTF16Len(last.Text)},
+		Token: token.Token{Kind: token.KindEOF, Line: endLine, Character: endChar},
 		File:  last.File,
 	}
 }
@@ -141,6 +222,14 @@ func (p *parser) errorf(tok preprocessor.Token, format string, args ...any) {
 	p.errs = append(p.errs, Error{File: tok.File, Line: tok.Line, Character: tok.Character, Message: fmt.Sprintf(format, args...)})
 }
 
+// softErrorf is errorf for an error the parser reads past without losing
+// anything, such as "!!a" for "!(!a)": an expression parsed from its own span
+// keeps its tree when its only errors are these (see spanFailed).
+func (p *parser) softErrorf(tok preprocessor.Token, format string, args ...any) {
+	p.errorf(tok, format, args...)
+	p.soft++
+}
+
 // namePosition returns the ast.Position a declaration's Position field
 // should start with, given the token that names it -- spanning the name
 // itself, so a declaration with no body to span still has a usable range.
@@ -155,12 +244,92 @@ func (p *parser) errorf(tok preprocessor.Token, format string, args ...any) {
 // on Position/End fails for those, and an LSP documentSymbol whose
 // range.end precedes its range.start is protocol-invalid. Declarations
 // that do span a body simply overwrite what this sets.
-func namePosition(nameTok preprocessor.Token) ast.Position {
+func (p *parser) namePosition(nameTok preprocessor.Token) ast.Position {
 	endLine, endCharacter := endOfName(nameTok)
 	return ast.Position{
 		File: nameTok.File, Line: nameTok.Line, Character: nameTok.Character,
 		EndLine: endLine, EndCharacter: endCharacter,
+		Expansion: p.expansionOf(nameTok),
 	}
+}
+
+// expansionOf is the macro use tok was expanded from, nil if it was not. The
+// Expansion is made once per use, so every node from one use shares it.
+func (p *parser) expansionOf(tok preprocessor.Token) *ast.Expansion {
+	var chain []*preprocessor.Token
+	for t := tok.InvokedFrom; t != nil && len(chain) < maxExpansionChain; t = t.InvokedFrom {
+		if _, ok := p.expansions[t]; ok {
+			break
+		}
+		chain = append(chain, t)
+	}
+	if p.expansions == nil && len(chain) > 0 {
+		p.expansions = map[*preprocessor.Token]*ast.Expansion{}
+	}
+	// Make the outermost first, so each inner use can point at it.
+	for i := len(chain) - 1; i >= 0; i-- {
+		use := chain[i]
+		name := strings.TrimPrefix(use.Text, "`")
+		// The use spans the tick and the name, "`NAME".
+		el, ec := use.Line, use.Character+1+token.UTF16Len(name)
+		var outer *ast.Expansion
+		if use.InvokedFrom != nil {
+			outer = p.expansions[use.InvokedFrom]
+		}
+		p.expansions[use] = &ast.Expansion{
+			Macro: name,
+			Use:   ast.Position{File: use.File, Line: use.Line, Character: use.Character, EndLine: el, EndCharacter: ec, Expansion: outer},
+		}
+	}
+	if tok.InvokedFrom == nil {
+		return nil
+	}
+	return p.expansions[tok.InvokedFrom]
+}
+
+// maxExpansionChain bounds the walk out through nested macro uses.
+const maxExpansionChain = 10000
+
+// parenGroupEnd returns the index of the ')' that closes the parenthesized
+// group the cursor is inside (the cursor is just past its '('), or, if that
+// ')' is missing, the index of the first ';' or the end of input.
+//
+// In a declaration-level list (a parameter value list, a constructor argument
+// list) a ';' can never appear inside the parentheses, so meeting one means the
+// ')' is missing, and the list must stop there instead of running on through
+// the declarations that follow. The scan only bounds; it consumes nothing.
+func (p *parser) parenGroupEnd() int {
+	depth := 0
+	for i := p.pos; i < len(p.toks); i++ {
+		switch p.toks[i].Kind {
+		case token.KindLParen, token.KindLBrack, token.KindLBrace, token.KindTickLBrace:
+			depth++
+		case token.KindRBrack, token.KindRBrace:
+			if depth > 0 {
+				depth--
+			}
+		case token.KindRParen:
+			if depth == 0 {
+				return i
+			}
+			depth--
+		case token.KindSemi:
+			return i
+		}
+	}
+	return len(p.toks)
+}
+
+// parenGroupLimit is the exclusive upper bound of the tokens a parenthesized
+// list may use: through its closing ')', or up to but NOT including the ';' or
+// end of input that stands in for a missing one, so the terminator is left
+// for the enclosing construct to consume.
+func (p *parser) parenGroupLimit() int {
+	end := p.parenGroupEnd()
+	if end < len(p.toks) && p.toks[end].Kind == token.KindRParen {
+		return end + 1
+	}
+	return end
 }
 
 // tokensSpan is the span from the start of toks[0] through the end of the last
@@ -168,10 +337,10 @@ func namePosition(nameTok preprocessor.Token) ast.Position {
 // positional override or connection, a wildcard). End is clamped so it never
 // precedes Start (tokens from a macro expansion can be positioned out of order
 // relative to their invocation). toks must not be empty.
-func tokensSpan(toks []preprocessor.Token) ast.Position {
+func (p *parser) tokensSpan(toks []preprocessor.Token) ast.Position {
 	first := toks[0]
-	pos := ast.Position{File: first.File, Line: first.Line, Character: first.Character}
-	pos.EndLine, pos.EndCharacter = endOfName(toks[len(toks)-1])
+	pos := ast.Position{File: first.File, Line: first.Line, Character: first.Character, Expansion: p.expansionOf(first)}
+	pos.EndLine, pos.EndCharacter = toks[len(toks)-1].End()
 	if pos.EndLine < pos.Line || (pos.EndLine == pos.Line && pos.EndCharacter < pos.Character) {
 		pos.EndLine, pos.EndCharacter = pos.Line, pos.Character
 	}
@@ -188,11 +357,11 @@ func tokensSpan(toks []preprocessor.Token) ast.Position {
 // declaration's span contain nothing at all, including the name's own
 // first column, which breaks every half-open "is this position inside that
 // declaration" test a consumer builds on Position/End -- sigils' hover and
-// goto-definition on a file-scope DPI import used to find nothing for
+// goto-definition on a file-scope DPI import would find nothing for
 // exactly this reason. It also makes an LSP documentSymbol's selectionRange
 // (the name) fall outside its range (the declaration), which the protocol
 // forbids. Matching the convention every other name-only declaration here
-// already follows (a typedef, an enum member, a variable) costs nothing and
+// follows (a typedef, an enum member, a variable) costs nothing and
 // avoids both.
 func endOfName(nameTok preprocessor.Token) (endLine, endCharacter int) {
 	return nameTok.Line, nameTok.Character + token.UTF16Len(nameTok.Text)

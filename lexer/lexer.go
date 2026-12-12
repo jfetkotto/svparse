@@ -9,7 +9,7 @@ package lexer
 import (
 	"fmt"
 
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // Error is a non-fatal problem noticed while lexing (an unrecognized
@@ -23,13 +23,32 @@ type Error struct {
 }
 
 // Lex tokenizes src in full. The returned token slice always ends with
-// exactly one token.KindEOF token, so a caller (a future parser, chiefly)
+// exactly one token.KindEOF token, so a caller (the parser, chiefly)
 // never needs a separate end-of-input check.
 func Lex(src string) ([]token.Token, []Error) {
-	l := &lexer{runes: []rune(src)}
+	l := newLexer(src)
 	l.run()
 	return l.toks, l.errs
 }
+
+// LexWithComments is Lex that also returns the comments it skipped, in source
+// order. The tokens and errors are exactly what Lex returns for the same
+// source: keeping comments never changes the token stream.
+func LexWithComments(src string) ([]token.Token, []token.Comment, []Error) {
+	l := newLexer(src)
+	l.keepComments = true
+	l.run()
+	return l.toks, l.comments, l.errs
+}
+
+// newLexer makes room for the tokens of src at the outset, from the length of
+// a typical one with its space: growing the slice token by token copied it
+// several times over.
+func newLexer(src string) *lexer {
+	return &lexer{runes: []rune(src), toks: make([]token.Token, 0, len(src)/bytesPerToken+1)}
+}
+
+const bytesPerToken = 6
 
 type lexer struct {
 	runes []rune
@@ -39,6 +58,28 @@ type lexer struct {
 
 	toks []token.Token
 	errs []Error
+
+	// keepComments makes skipLineComment and skipBlockComment record what they
+	// skip into comments; otherwise they only skip.
+	keepComments bool
+	comments     []token.Comment
+
+	// inDefine is set from a `define directive to the end of its logical
+	// line: there a line comment ending in '\' leaves the backslash to
+	// continue the macro text (see skipLineComment).
+	inDefine bool
+
+	// brokeLine is set when a block comment inside a define spanned lines.
+	// The define goes on only if a continuation is the next token, which
+	// emit decides, as collectLogicalLine does in the preprocessor.
+	brokeLine bool
+
+	// inMacroString is set between a macro body's “ `" “ quotes, where the
+	// text is stringized rather than read as code: a lone "'" there is a
+	// tick, not a malformed number ("`"callback 'METHOD'`"" in UVM).
+	inMacroString bool
+	// macroTriple is set when that string was opened by `""".
+	macroTriple bool
 }
 
 func (l *lexer) run() {
@@ -46,6 +87,9 @@ func (l *lexer) run() {
 		r := l.runes[l.i]
 		switch {
 		case isWhitespace(r):
+			if r == '\n' {
+				l.inDefine, l.brokeLine, l.inMacroString = false, false, false
+			}
 			l.advance()
 		case r == '/' && l.peek(1) == '/':
 			l.skipLineComment()
@@ -105,6 +149,10 @@ func (l *lexer) peek(offset int) rune {
 }
 
 func (l *lexer) emit(kind token.Kind, text string, line, char int) {
+	if l.brokeLine {
+		l.brokeLine = false
+		l.inDefine = kind == token.KindLineContinuation
+	}
 	l.toks = append(l.toks, token.Token{Kind: kind, Text: text, Line: line, Character: char})
 }
 
@@ -113,24 +161,55 @@ func (l *lexer) errorf(line, char int, format string, args ...any) {
 }
 
 func (l *lexer) skipLineComment() {
+	start, line, char := l.i, l.line, l.char
 	for l.i < len(l.runes) && l.runes[l.i] != '\n' {
+		if l.inDefine && l.runes[l.i] == '\\' && (l.peek(1) == '\n' || (l.peek(1) == '\r' && l.peek(2) == '\n')) {
+			// "a // note \" inside a macro body: the comment is dropped but
+			// the backslash still continues the macro onto the next line,
+			// as tools treat it (basejump's bsg_sync_sync does this).
+			break
+		}
 		l.advance()
 	}
+	l.recordComment(start, line, char)
+}
+
+// recordComment saves the comment that began at rune index start (line, char)
+// and ends at the cursor, if comments are being kept. OwnLine is whether the
+// last token ended on an earlier line, i.e. nothing but white space precedes
+// the comment on its line.
+func (l *lexer) recordComment(start, line, char int) {
+	if !l.keepComments {
+		return
+	}
+	own := true
+	if n := len(l.toks); n > 0 {
+		endLine, _ := l.toks[n-1].End()
+		own = endLine < line
+	}
+	l.comments = append(l.comments, token.Comment{
+		Text: string(l.runes[start:l.i]), Line: line, Character: char, OwnLine: own,
+	})
 }
 
 func (l *lexer) skipBlockComment() {
-	startLine, startChar := l.line, l.char
+	start, startLine, startChar := l.i, l.line, l.char
 	l.advance() // '/'
 	l.advance() // '*'
 	for l.i < len(l.runes) {
 		if l.runes[l.i] == '*' && l.peek(1) == '/' {
 			l.advance() // '*'
 			l.advance() // '/'
+			l.recordComment(start, startLine, startChar)
+			if l.inDefine && l.line != startLine {
+				l.brokeLine = true
+			}
 			return
 		}
 		l.advance()
 	}
 	l.errorf(startLine, startChar, "unterminated block comment")
+	l.recordComment(start, startLine, startChar) // runs to the end of the file
 }
 
 // scanEscapedIdent scans a backslash-escaped identifier: '\' followed by
@@ -167,7 +246,18 @@ func (l *lexer) scanEscapedIdent() {
 		return
 	}
 
+	if l.inMacroString && l.i < len(l.runes) && l.runes[l.i] == '"' {
+		// In a stringized macro text, `"a \"b\" c`", a backslash and a quote
+		// are an escaped quote of the string (LRM 22.5.1), not the start of an
+		// identifier that would run into the closing `".
+		l.advance()
+		l.emit(token.KindIdent, `\"`, startLine, startChar)
+		return
+	}
 	for l.i < len(l.runes) && !isWhitespace(l.runes[l.i]) {
+		if l.inMacroString && l.runes[l.i] == '`' && l.peek(1) == '"' {
+			break // the closing quote of the stringized text is not part of the name
+		}
 		l.advance()
 	}
 	if l.i == start+1 {
@@ -218,7 +308,7 @@ func (l *lexer) emitInvalid() {
 }
 
 func isWhitespace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
 }
 
 // isIdentStart/isIdentChar are the SV grammar's ASCII-only identifier

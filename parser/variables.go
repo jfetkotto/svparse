@@ -1,16 +1,15 @@
 package parser
 
 import (
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // dataTypeKeywords are the builtin type keywords that can start a
 // variable/net declaration at the dispatch level (parseDecl) -- an
 // identifier starting a declaration is ambiguous with a module
-// instantiation and isn't handled until that disambiguation exists (a
-// later commit).
+// instantiation and is resolved by parseVariableOrInstantiation.
 var dataTypeKeywords = map[string]bool{
 	"logic": true, "bit": true, "reg": true,
 	"wire": true, "tri": true, "tri0": true, "tri1": true, "triand": true, "trior": true, "trireg": true,
@@ -18,7 +17,8 @@ var dataTypeKeywords = map[string]bool{
 	"int": true, "integer": true, "byte": true, "shortint": true, "longint": true,
 	"real": true, "shortreal": true, "realtime": true, "time": true,
 	"string": true, "chandle": true, "event": true,
-	"signed": true, "unsigned": true,
+	"interconnect": true, // LRM 6.6.8 -- a net with no data type, only for connecting ports
+	"signed":       true, "unsigned": true,
 	"genvar": true, // LRM 27.4 -- a generate for-loop's index variable, declared like any other variable outside the loop header itself
 }
 
@@ -44,7 +44,7 @@ var nonTypeNameQualifiers = map[string]bool{
 }
 
 func isVariableStartKeyword(text string) bool {
-	return dataTypeKeywords[text]
+	return dataTypeKeywords[text] || aggregateKeywords[text]
 }
 
 // parseVariableDecl parses a net/variable declaration statement, which
@@ -54,7 +54,10 @@ func isVariableStartKeyword(text string) bool {
 // parseDecl only calls this once it has already confirmed a builtin type
 // keyword starts the statement.
 func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
-	return p.parseVariableDeclQualified(false, false, false)
+	if s := p.peek(); s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
+		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+	}
+	return p.parseVariableDeclQualified(false, false, false, false)
 }
 
 // parseVariableDeclQualified is parseVariableDecl generalized with
@@ -64,12 +67,23 @@ func (p *parser) parseVariableDecl() ([]ast.Decl, bool) {
 // class/typedef name, e.g. "rand packet_t pkt;") -- parseTypeBase
 // already accepts either generically, and a qualifier keyword is itself
 // an unambiguous enough signal (never a module instantiation) that this
-// doesn't need to wait for the general identifier-vs-instantiation
-// disambiguation a later commit adds.
-func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic bool) ([]ast.Decl, bool) {
-	p.consumeNetTypeQualifier()
-	typ := p.parseTypeBase()
-	typ.PackedDims = p.parseDims()
+// doesn't need the general identifier-vs-instantiation disambiguation
+// parseVariableOrInstantiation performs.
+func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitType bool) ([]ast.Decl, bool) {
+	netType := p.peek().Text
+	isNet := p.consumeNetTypeQualifier()
+	if !isNet {
+		netType = ""
+	}
+	var typ ast.Type
+	if implicitType {
+		typ = ast.Type{Position: p.namePosition(p.peek())}
+		typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
+	} else {
+		typ = p.parseDataType()
+	}
+	isNet = isNet || netTypeKeywords[typ.Name] || typ.Name == "interconnect"
+	qualifier, strength, delay := p.parseNetSuffix(&typ, isNet)
 
 	groups, closed := p.splitDeclaratorsToSemi()
 	if !closed {
@@ -82,6 +96,15 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic bool) ([]a
 			v.IsRand = isRand
 			v.IsRandC = isRandC
 			v.IsStatic = isStatic
+			v.NetType = netType
+			v.NetQualifier = qualifier
+			v.DriveStrength = strength
+			// One delay serves every name in the statement, but each Variable
+			// owns its copy so the tree has no shared nodes.
+			v.Delay = delay
+			if len(decls) > 0 {
+				v.Delay = cloneExprs(delay)
+			}
 			decls = append(decls, v)
 		}
 	}
@@ -95,10 +118,161 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic bool) ([]a
 	return decls, true
 }
 
+// strengthKeywords are the drive strengths (LRM 28.11) and charge strengths
+// (LRM 28.16) that can appear in a net declaration's "( ... )".
+var strengthKeywords = map[string]bool{
+	"supply0": true, "strong0": true, "pull0": true, "weak0": true, "highz0": true,
+	"supply1": true, "strong1": true, "pull1": true, "weak1": true, "highz1": true,
+	"small": true, "medium": true, "large": true,
+}
+
+// parseNetSuffix parses what may follow a net declaration's type name, in
+// any order (LRM 6.7): a drive or charge strength "(strong0, pull1)", the
+// "vectored" or "scalared" qualifier, packed dimensions that come after one of
+// those ("tri1 scalared [15:0] a"), and a delay "#10" or "#(1, 2, 3)".
+// Strength and delay only follow a net type (isNet); the qualifier is accepted
+// anywhere, since whether it suits the type is a semantic question.
+func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, strength []string, delay []ast.Expr) {
+	for {
+		tok := p.peek()
+		switch {
+		case isNet && tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
+			strength = p.parseStrength()
+		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
+			if qualifier != "" {
+				p.errorf(tok, "%q follows %q: a net has one", tok.Text, qualifier)
+			}
+			qualifier = tok.Text
+			p.advance()
+		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
+			if typ.Signed || typ.Unsigned {
+				p.errorf(tok, "the signing is given twice")
+			}
+			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
+		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
+			typ.PackedDims = p.parseDims()
+		case isNet && tok.Kind == token.KindHash:
+			delay = p.parseDelay3()
+		default:
+			return qualifier, strength, delay
+		}
+	}
+}
+
+// parseStrength parses "(strong0, pull1)" or "(small)", the cursor on '('.
+func (p *parser) parseStrength() []string {
+	p.advance() // '('
+	var out []string
+	afterComma := false
+	for {
+		tok := p.peek()
+		if tok.Kind != token.KindKeyword || !strengthKeywords[tok.Text] {
+			if afterComma {
+				p.errorf(tok, "expected a strength after ',', found %s", describeTok(tok))
+			}
+			break
+		}
+		out = append(out, tok.Text)
+		p.advance()
+		if p.peek().Kind != token.KindComma {
+			break
+		}
+		p.advance()
+		afterComma = true
+	}
+	p.expectKind(token.KindRParen, "')' to close the drive strength")
+	return out
+}
+
+// parseDelay3 parses "#10", "#d", "#1.5ns", or "#(rise, fall, turnoff)" (LRM
+// 28.16), the cursor on '#'. A parenthesised value may be a min:typ:max triple.
+func (p *parser) parseDelay3() []ast.Expr {
+	p.advance() // '#'
+	if p.peek().Kind != token.KindLParen {
+		return []ast.Expr{p.parsePrimary()} // a plain delay value, not an expression: "#10 w" must stop before w
+	}
+	p.advance() // '('
+	var out []ast.Expr
+	for {
+		out = append(out, p.parseMinTypMax())
+		if p.peek().Kind != token.KindComma {
+			break
+		}
+		p.advance()
+	}
+	p.expectKind(token.KindRParen, "')' to close the delay")
+	if len(out) > 3 {
+		p.errorf(p.toks[p.pos-1], "a delay takes at most three values")
+	}
+	return out
+}
+
+// parseMinTypMax parses an expression or "min : typ : max" (LRM 11.11).
+func (p *parser) parseMinTypMax() ast.Expr {
+	start := p.pos
+	e := p.parseExpr()
+	if p.peek().Kind != token.KindColon {
+		return e
+	}
+	p.advance()
+	typ := p.parseExpr()
+	var max ast.Expr
+	if p.expectKind(token.KindColon, "':' in a min:typ:max delay") {
+		max = p.parseExpr()
+	} else {
+		max = p.emptyBad()
+	}
+	return finish(p, start, &ast.MinTypMax{Min: e, Typ: typ, Max: max})
+}
+
+// parseNettype parses a user-defined net type declaration (LRM 6.6.7):
+// "nettype data_type name [with resolve_function];", the cursor on "nettype".
+func (p *parser) parseNettype() (ast.Decl, bool) {
+	p.advance() // "nettype"
+	typ, nameTok, ok := p.parseTypeAndName()
+	if !ok {
+		return nil, false
+	}
+	if typ.Name == "" && typ.Inline == nil && typ.TypeRef == nil {
+		p.errorf(nameTok, "expected a data type before the net type name %q", nameTok.Text)
+	}
+	nt := &ast.Nettype{Name: nameTok.Text, Type: typ}
+	nt.Position = p.namePosition(nameTok)
+
+	if p.peek().Kind == token.KindKeyword && p.peek().Text == "with" {
+		p.advance()
+		// The resolution function may be package-qualified: pkg::resolve.
+		for {
+			fn, ok := p.expectIdent()
+			if !ok {
+				break
+			}
+			nt.ResolveFunc += fn.Text
+			if p.peek().Kind != token.KindColonColon {
+				break
+			}
+			p.advance()
+			nt.ResolveFunc += "::"
+		}
+	}
+	if p.peek().Kind == token.KindSemi {
+		p.advance()
+	} else {
+		p.errorf(p.peek(), "expected ';' after net type declaration")
+	}
+	return nt, true
+}
+
 // parseVariableDeclarator parses one already-comma-isolated declarator:
 // name {unpacked-dims} [= initial]. Shared with struct/union member
 // parsing (see typedef.go), which has the identical shape.
 func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Type) (*ast.Variable, bool) {
+	if len(group) == 0 && p.pos > 0 {
+		// "T ;" or "T a, ;": the separator stands where the name should.
+		at := p.toks[p.pos-1]
+		p.errorf(at, "expected a name to declare, found %q", at.Text)
+		return nil, false
+	}
 	sub := p.newSubParser(group)
 	nameTok, ok := sub.expectIdent()
 	if !ok {
@@ -106,11 +280,12 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 		return nil, false
 	}
 	v := &ast.Variable{Type: typ, Name: nameTok.Text}
-	v.Position = namePosition(nameTok)
+	v.Position = p.namePosition(nameTok)
 	v.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		v.Initial = sub.remainingTokens()
+		sub.requireValue(eq, v.Initial)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. a stray extra identifier with no separating
@@ -135,9 +310,10 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 // independent entry in a parameter port list has its own.
 func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	isLocal := p.peek().Text == "localparam"
-	p.advance() // "parameter"/"localparam"
+	isSpec := p.peek().Text == "specparam"
+	p.advance() // "parameter"/"localparam"/"specparam"
 
-	typ, nameTok, ok := p.parseTypeAndName()
+	typ, nameTok, forward, ok := p.parseParamTypeAndName()
 	if !ok {
 		return nil, false
 	}
@@ -156,16 +332,17 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	}
 
 	makeParam := func(nameTok preprocessor.Token) *ast.Parameter {
-		param := &ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text}
-		param.Position = namePosition(nameTok)
+		param := &ast.Parameter{IsLocal: isLocal, IsSpecparam: isSpec, Type: typ, Name: nameTok.Text, Forward: forward}
+		param.Position = p.namePosition(nameTok)
 		return param
 	}
 
 	first := makeParam(nameTok)
 	first.UnpackedDims = p.parseDims()
 	if p.peek().Kind == token.KindAssign {
-		p.advance()
+		eq := p.advance()
 		first.Default = collectDefault(token.KindComma, token.KindSemi)
+		p.requireValue(eq, first.Default)
 	}
 	decls := []ast.Decl{first}
 
@@ -178,8 +355,9 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 		next := makeParam(nt)
 		next.UnpackedDims = p.parseDims()
 		if p.peek().Kind == token.KindAssign {
-			p.advance()
+			eq := p.advance()
 			next.Default = collectDefault(token.KindComma, token.KindSemi)
+			p.requireValue(eq, next.Default)
 		}
 		decls = append(decls, next)
 	}
@@ -208,21 +386,29 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 // dot-qualification is otherwise never legal directly after a type name
 // this parser recognizes.
 func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
-	p.advance() // "virtual"
-	if p.peek().Text == "interface" {
-		p.advance() // optional -- "virtual my_if vif;" is equally legal with it omitted
-	}
-
-	typ := p.parseTypeBase()
+	save, saveErrs := p.pos, len(p.errs)
+	typ := p.parseVirtualInterfaceType()
 	if typ.Name == "" {
+		p.pos, p.errs = save, p.errs[:saveErrs]
 		return nil, false
 	}
-	if p.peek().Kind == token.KindDot && p.peekAt(1).Kind == token.KindIdent {
-		p.advance() // '.'
-		modportTok := p.peek()
-		p.advance() // modport name
-		typ.Modport = modportTok.Text
-	}
+	return p.declareInterfaceNames(typ)
+}
+
+// parseInterfacePortDecl parses "ifc.modport name [, name ...];" (LRM 23.2.2.3,
+// A.2.1.2 interface_port_declaration), the declaration of a non-ANSI
+// interface port, the cursor on the interface name. mergeNonANSIPortDecls
+// attaches the type to the header's port of that name.
+func (p *parser) parseInterfacePortDecl() ([]ast.Decl, bool) {
+	typ := p.parseTypeBase()
+	p.advance() // '.'
+	typ.Modport = p.advance().Text
+	return p.declareInterfaceNames(typ)
+}
+
+// declareInterfaceNames parses the declarators after an interface-typed
+// declaration's type, through the ';'.
+func (p *parser) declareInterfaceNames(typ ast.Type) ([]ast.Decl, bool) {
 	typ.PackedDims = p.parseDims()
 
 	groups, closed := p.splitDeclaratorsToSemi()
@@ -237,4 +423,30 @@ func (p *parser) parseVirtualInterfaceDecl() ([]ast.Decl, bool) {
 		}
 	}
 	return decls, true // consumed through ';' -- see parseVariableDeclQualified
+}
+
+// parseParamTypeAndName is parseTypeAndName for a parameter, whose "type" may
+// be restricted to a kind of type: "parameter type enum E" (IEEE 1800-2023
+// 6.20.3).
+func (p *parser) parseParamTypeAndName() (typ ast.Type, name preprocessor.Token, forward string, ok bool) {
+	if tok := p.peek(); tok.Text == "type" {
+		switch kind := p.peekAt(1).Text; {
+		case kind == "enum" || kind == "struct" || kind == "union" || kind == "class":
+			forward = kind
+		case kind == "interface" && p.peekAt(2).Text == "class":
+			forward = "interface class"
+		}
+		if forward != "" {
+			typ = ast.Type{Name: "type"}
+			typ.Position = p.namePosition(p.advance())
+			p.advance()
+			if forward == "interface class" {
+				p.advance()
+			}
+			name, ok = p.expectIdent()
+			return typ, name, forward, ok
+		}
+	}
+	typ, name, ok = p.parseTypeAndName()
+	return typ, name, "", ok
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var matrixTools = []string{"svparse2", "svparse0", "slang", "verilator", "svlint"}
+var matrixTools = []string{"svparse2", "slang", "verilator", "svlint"}
 
 // cmdMatrix writes results/matrix.md: for each chapter, how many tests each
 // tool agrees with the LRM on.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 func pp(t *testing.T, src string) ([]Token, []Error) {
@@ -225,9 +225,8 @@ func TestKnownArgumentDirectiveDiscardsRestOfLine(t *testing.T) {
 }
 
 func TestKnownArgumentDirectiveDoesNotLeakIntoFollowingDeclaration(t *testing.T) {
-	// Regression case for the exact motivating bug: `default_nettype wire`
-	// used to leave a dangling "wire" token in front of the module that
-	// followed it.
+	// `default_nettype wire` must not leave a dangling "wire" token in front
+	// of the module that follows it.
 	toks, errs := pp(t, "`default_nettype wire\nmodule top; endmodule")
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %+v", errs)
@@ -337,9 +336,9 @@ func TestPreprocessNeverPanicsOnArbitraryInput(t *testing.T) {
 }
 
 // The mirror of TestUnbalancedEndifIsIgnoredNotFatal. An unterminated
-// conditional used to be the quietest possible failure: every token after
-// it is skipped, so the file reaches the parser with its declarations
-// gone, and errs was EMPTY -- nothing anywhere explained why.
+// conditional skips every token after it, so the file reaches the parser
+// with its declarations gone; without an error nothing anywhere would
+// explain why.
 func TestUnterminatedIfdefIsReported(t *testing.T) {
 	toks, errs := pp(t, "`ifdef FOO\nmodule top;\nendmodule\n")
 	assertTexts(t, toks)
@@ -394,4 +393,42 @@ func TestRunawayMacroExpansionIsBounded(t *testing.T) {
 		}
 	}
 	t.Fatalf("expected the expansion budget to stop this, got %+v", p.errs)
+}
+
+// TestMacrosCarryToTheNextFile starts two files from the macros a first one
+// left: each sees them, and one's `undef does not reach the other.
+func TestMacrosCarryToTheNextFile(t *testing.T) {
+	first := PreprocessDetailed("a.sv", "`define W 7\n", nil, Options{})
+	opts := Options{Macros: first.Macros}
+	b := PreprocessDetailed("b.sv", "`undef W\n", nil, opts)
+	if len(b.Errors) != 0 || b.Macros == first.Macros {
+		t.Fatalf("b: %+v", b.Errors)
+	}
+	c := PreprocessDetailed("c.sv", "`W", nil, opts)
+	if len(c.Errors) != 0 || len(c.Tokens) != 1 || c.Tokens[0].Text != "7" {
+		t.Fatalf("c: %+v %+v", c.Tokens, c.Errors)
+	}
+	d := PreprocessDetailed("d.sv", "`ifdef W\nx\n`endif\n", nil, Options{Macros: b.Macros})
+	if len(d.Tokens) != 0 {
+		t.Errorf("an `undef carries too: %+v", d.Tokens)
+	}
+}
+
+// TestRecursiveMacroIsAnError reports a macro whose expansion uses itself,
+// directly or through another macro, at the use written in the source (LRM
+// 22.5.1). A use of a macro in its own argument is not recursion.
+func TestRecursiveMacroIsAnError(t *testing.T) {
+	for _, src := range []string{"`define FOO `FOO\n\n`FOO", "`define A `B\n`define B `A\n`A"} {
+		_, errs := pp(t, src)
+		last := strings.Count(src, "\n")
+		if len(errs) != 1 || errs[0].Line != last || !strings.Contains(errs[0].Message, "LRM 22.5.1") {
+			t.Errorf("%q: got %+v, want one 22.5.1 error on line %d", src, errs, last)
+		}
+	}
+	if _, errs := pp(t, "`define D(x) ((x)*2)\n`D(`D(3))"); len(errs) != 0 {
+		t.Errorf("a use in an argument: unexpected errors %+v", errs)
+	}
+	if _, errs := pp(t, "`define FOO `FOO\n"); len(errs) != 0 {
+		t.Errorf("an unused definition: unexpected errors %+v", errs)
+	}
 }

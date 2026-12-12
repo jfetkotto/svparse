@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// The module lives at the /v2 import path because the work since v0.1.9 broke
-// the v0 API (Go modules, "Go Modules: v2 and Beyond"). This test keeps the
-// path and every import of it from drifting back to the unversioned one.
+// The module lives at the /v2 import path because its API breaks with the
+// earlier releases (Go modules, "Go Modules: v2 and Beyond"). This test keeps
+// the path and every import of it from drifting back to the unversioned one.
 func TestModulePathIsV2(t *testing.T) {
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {

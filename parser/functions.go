@@ -3,9 +3,9 @@ package parser
 import (
 	"maps"
 
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // parseFunction parses a function declaration: [lifetime] [return-type]
@@ -27,8 +27,13 @@ import (
 // so that case is special-cased before delegating to it.
 func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "function"
+	override, final := p.overrideSpecifiers()
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance() // lifetime qualifier -- consumed, not tracked
+		lifetime = p.advance().Text
+		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
+			p.errorf(t, "a subroutine has one lifetime")
+		}
 	}
 
 	var returnType ast.Type
@@ -42,11 +47,16 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
-	nameTok = p.resolveQualifiedName(nameTok)
+	nameTok, iface := p.interfaceQualifier(nameTok)
+	nameTok, scope := p.resolveQualifiedName(nameTok)
+	p.defaultArgs = false
 	args := p.parseArgList()
+	if p.defaultArgs && nameTok.Text != "new" {
+		p.errorf(nameTok, "only a constructor takes \"default\" in its arguments")
+	}
 
-	fn := &ast.Function{Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype}
-	fn.Position = namePosition(nameTok)
+	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype, Lifetime: lifetime}
+	fn.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
@@ -59,11 +69,20 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 		return fn, true
 	}
 
+	bodyStart := p.pos
 	end, found := p.skipBody("endfunction")
+	var extra []ast.Arg
+	var suppressed []Error
+	fn.Decls, fn.Stmts, extra, suppressed = p.parseSubroutineBody(p.toks[bodyStart:p.pos])
+	if fn.Name == "new" {
+		p.checkChaining(fn.Stmts)
+	}
+	fn.Args = append(fn.Args, extra...)
+	p.suppressed = append(p.suppressed, suppressed...)
 	fn.EndLine, fn.EndCharacter = end.Line, end.Character
 	if found {
 		p.advance() // "endfunction"
-		p.skipEndLabel()
+		p.skipEndLabel(fn.Name)
 	}
 	return fn, true
 }
@@ -72,19 +91,25 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 // have one.
 func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	p.advance() // "task"
+	override, final := p.overrideSpecifiers()
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance()
+		lifetime = p.advance().Text
+		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
+			p.errorf(t, "a subroutine has one lifetime")
+		}
 	}
 
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	nameTok = p.resolveQualifiedName(nameTok)
+	nameTok, iface := p.interfaceQualifier(nameTok)
+	nameTok, scope := p.resolveQualifiedName(nameTok)
 	args := p.parseArgList()
 
-	task := &ast.Task{Name: nameTok.Text, Args: args, Prototype: isPrototype}
-	task.Position = namePosition(nameTok)
+	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype, Lifetime: lifetime}
+	task.Position = p.namePosition(nameTok)
 
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
@@ -97,13 +122,49 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 		return task, true
 	}
 
+	bodyStart := p.pos
 	end, found := p.skipBody("endtask")
+	var extra []ast.Arg
+	var suppressed []Error
+	task.Decls, task.Stmts, extra, suppressed = p.parseSubroutineBody(p.toks[bodyStart:p.pos])
+	task.Args = append(task.Args, extra...)
+	p.suppressed = append(p.suppressed, suppressed...)
 	task.EndLine, task.EndCharacter = end.Line, end.Character
 	if found {
 		p.advance() // "endtask"
-		p.skipEndLabel()
+		p.skipEndLabel(task.Name)
 	}
 	return task, true
+}
+
+// overrideSpecifiers consumes ":initial" or ":extends", and ":final".
+func (p *parser) overrideSpecifiers() (override string, final bool) {
+	for p.peek().Kind == token.KindColon {
+		at := p.peekAt(1)
+		switch {
+		case (at.Text == "initial" || at.Text == "extends") && override == "" && !final:
+			override = at.Text
+		case at.Text == "final" && !final:
+			final = true
+		default:
+			p.errorf(at, "unexpected %s after ':'", describeTok(at))
+		}
+		p.advance()
+		p.advance()
+	}
+	return override, final
+}
+
+// interfaceQualifier splits "p.name" (LRM 25.7), nameTok being "p".
+func (p *parser) interfaceQualifier(nameTok preprocessor.Token) (preprocessor.Token, string) {
+	if p.peek().Kind != token.KindDot {
+		return nameTok, ""
+	}
+	p.advance() // "."
+	if name, ok := p.expectIdent(); ok {
+		return name, nameTok.Text
+	}
+	return nameTok, ""
 }
 
 // resolveQualifiedName checks for a "::" immediately after a
@@ -114,37 +175,70 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 // declaration support). If present, consumes the "::" and the real name
 // that follows, returning that as the effective name. The class
 // qualifier itself isn't retained -- ast.Function/Task have no field for
-// it; unifying an out-of-class body back with its class's extern
-// prototype is a future phase's job, not this one's.
-func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) preprocessor.Token {
+// it in the name; it is returned separately and recorded as Scope on the
+// Function/Task/Constraint, so a definition "C::m" is not mistaken for a
+// free subroutine "m". Unifying it with its class's extern prototype is the
+// semantic layer's job.
+func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.Token, string) {
 	if p.peek().Kind != token.KindColonColon {
-		return nameTok
+		return nameTok, ""
 	}
 	p.advance() // "::"
-	if realName, ok := p.expectIdent(); ok {
-		return realName
+	if p.peek().Kind == token.KindKeyword && p.peek().Text == "new" {
+		// An out-of-block constructor, "function C::new(...)" (LRM 8.24).
+		return p.advance(), nameTok.Text
 	}
-	return nameTok
+	if realName, ok := p.expectIdent(); ok {
+		return realName, nameTok.Text
+	}
+	return nameTok, ""
 }
 
-// parseDPIImport parses "import <string-literal> [context|pure]
-// function/task ...;" -- the cursor is expected to be at "import", with
-// the following token already confirmed to be a string literal (see the
-// parseDecl dispatch). Always a prototype -- DPI imports never have a
-// body. The optional "c_identifier =" foreign-name-mapping form isn't
-// handled -- a rare feature; encountering one produces a recorded error
-// via the fallback below rather than being silently misparsed.
+// parseDPIImport parses 'import "DPI-C" [context|pure] [c_name =]
+// function|task ...;' (LRM 35.4), the cursor on "import". Always a prototype.
+// The property is consumed and not kept.
 func (p *parser) parseDPIImport() (ast.Decl, bool) {
 	p.advance() // "import"
-	p.advance() // the DPI spec string literal, e.g. "DPI-C"
+	if spec := p.advance(); spec.Text != `"DPI-C"` && spec.Text != `"DPI"` {
+		p.errorf(spec, "a DPI import names the language \"DPI-C\", not %s (LRM 35.5)", spec.Text)
+	}
+	property := ""
 	if p.peek().Text == "context" || p.peek().Text == "pure" {
-		p.advance() // DPI qualifier -- consumed, not tracked
+		property = p.advance().Text
+	}
+	cname := ""
+	if p.peekAt(1).Kind == token.KindAssign {
+		cname = p.advance().Text
+		p.advance() // "="
 	}
 	switch p.peek().Text {
 	case "function":
-		return p.parseFunction(true)
+		d, ok := p.parseFunction(true)
+		if f, isFunc := d.(*ast.Function); isFunc {
+			f.CName = cname
+			if property == "pure" {
+				// A pure function's result depends on its inputs alone (LRM 35.5.2).
+				if void := f.ReturnType.Name == "void"; void {
+					p.errorf(p.peek(), "a pure DPI function returns a value (LRM 35.5.2)")
+				}
+				for i := range f.Args {
+					if d := f.Args[i].Direction; d == ast.DirOutput || d == ast.DirInout {
+						p.errorf(p.peek(), "a pure DPI function has input arguments only (LRM 35.5.2)")
+						break
+					}
+				}
+			}
+		}
+		return d, ok
 	case "task":
-		return p.parseTask(true)
+		if property == "pure" {
+			p.errorf(p.peek(), "a DPI task cannot be pure (LRM 35.5.2)")
+		}
+		d, ok := p.parseTask(true)
+		if t, isTask := d.(*ast.Task); isTask {
+			t.CName = cname
+		}
+		return d, ok
 	}
 	p.errorf(p.peek(), "expected function or task after DPI import")
 	return nil, false
@@ -171,6 +265,10 @@ func (p *parser) parseArgList() []ast.Arg {
 
 	var args []ast.Arg
 	for _, group := range groups {
+		if len(group) == 1 && group[0].Text == "default" {
+			p.defaultArgs = true
+			continue
+		}
 		if arg, ok := p.parseArgEntry(group); ok {
 			args = append(args, arg)
 		}
@@ -180,7 +278,16 @@ func (p *parser) parseArgList() []ast.Arg {
 
 func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 	sub := p.newSubParser(group)
+	isConst := false
+	if sub.peek().Text == "const" && sub.peekAt(1).Text == "ref" {
+		sub.advance() // "const ref" (LRM 13.5.2)
+		isConst = true
+	}
 	dir := sub.consumeDirection()
+	static := dir == ast.DirRef && sub.peek().Text == "static"
+	if static {
+		sub.advance()
+	}
 
 	typ, nameTok, ok := sub.parseTypeAndName()
 	if !ok {
@@ -188,12 +295,13 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		return ast.Arg{}, false
 	}
 
-	arg := ast.Arg{Direction: dir, Type: typ, Name: nameTok.Text}
-	arg.Position = namePosition(nameTok)
+	arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: typ, Name: nameTok.Text}
+	arg.Position = p.namePosition(nameTok)
 	arg.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
-		sub.advance()
+		eq := sub.advance()
 		arg.Default = sub.remainingTokens()
+		sub.requireValue(eq, arg.Default)
 	} else if sub.pos < len(sub.toks) {
 		// Same trailing-garbage backstop as parsePortEntry/
 		// parseVariableDeclarator -- anything left unconsumed here isn't
@@ -214,10 +322,7 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 // same as "case"/"casex"/"casez" (and, like them, has no block label of
 // its own to skip).
 // caseOpenKeywords are the case-family openers alone -- the subset of
-// blockOpenKeywords that "endcase" closes. skipToKeyword needs them
-// separately: it tracks one construct's nesting at a time, and a generate
-// case's body can contain a nested procedural case whose own "endcase"
-// must not be mistaken for the outer one's.
+// blockOpenKeywords that "endcase" closes.
 var caseOpenKeywords = map[string]bool{"case": true, "casex": true, "casez": true, "randcase": true}
 
 var blockOpenKeywords = func() map[string]bool {
@@ -229,7 +334,7 @@ var blockCloseKeywords = map[string]bool{"end": true, "join": true, "join_any": 
 
 // isWaitOrDisableFork reports whether tok ("wait"/"disable") is
 // immediately followed by "fork" -- the standalone "wait fork;"/
-// "disable fork;" statements (LRM 9.6.1/9.6.2), which have nothing to do
+// "disable fork;" statements (LRM 9.6.1, 9.6.3), which have nothing to do
 // with the fork/join block-delimiter pair skipBody/skipProceduralConstruct
 // otherwise track via blockOpenKeywords/blockCloseKeywords. Neither of
 // those maps, which key purely off a token's own text, can tell this
@@ -242,8 +347,10 @@ func isWaitOrDisableFork(text string, next preprocessor.Token) bool {
 	return (text == "wait" || text == "disable") && next.Kind == token.KindKeyword && next.Text == "fork"
 }
 
-// skipBody consumes a function/task's body -- never parsed, since
-// statement/expression grammar is entirely out of scope for this parser.
+// skipBody consumes a function/task's body to find where it ends, without
+// interpreting what is inside: the caller parses the consumed tokens
+// afterwards with parseSubroutineBody, so the extent (and with it recovery)
+// does not depend on the statement grammar.
 // It returns the token it stopped at, left unconsumed, and whether that
 // token is endKeyword ("endfunction"/"endtask") itself: false means the
 // body ran out before its own terminator (end of file, or an enclosing
@@ -262,10 +369,10 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			// begin/fork/case, so reaching one means the block nesting is
 			// already broken -- almost always an unclosed "begin", the
 			// single most common mid-edit state there is. Gating this on
-			// depth zero (as every stop condition here used to be) leaves
+			// depth zero, like the other stop conditions, would leave
 			// depth stuck above zero with nothing able to lower it again,
-			// so the scan runs to end of file and every declaration after
-			// this one silently vanishes from the parse result. Same
+			// so the scan would run to end of file and every declaration after
+			// this one would silently vanish from the parse result. Same
 			// failure isWaitOrDisableFork already prevents for "wait
 			// fork;", generalized.
 			if tok.Text != endKeyword {
@@ -277,7 +384,17 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			}
 			return tok, true
 		}
+		if p.atModuleItem(true) {
+			p.errorf(tok, "expected %s before %q", endKeyword, tok.Text)
+			return tok, false
+		}
 		if tok.Kind == token.KindKeyword {
+			if tok.Text == "randsequence" && p.hasEndsequence() {
+				// Delimited by endsequence; the "join" of "rand join" inside
+				// closes nothing (LRM 18.17).
+				p.skipToKeyword("endsequence", nil)
+				continue
+			}
 			if isWaitOrDisableFork(tok.Text, p.peekAt(1)) {
 				p.advance() // "wait"/"disable"
 				p.advance() // "fork"
@@ -298,8 +415,9 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 
 // skipProceduralConstruct consumes one `initial`/`always`/`always_comb`/
 // `always_ff`/`always_latch`/`final` construct's statement (the keyword
-// itself already consumed by the caller) -- never parsed, same reasoning
-// as skipBody, but with no single terminating end-keyword the way a
+// itself already consumed by the caller) to find where it ends, without
+// interpreting it (the callers parse the consumed tokens afterwards, same
+// division of labour as skipBody), but with no single terminating end-keyword the way a
 // function/task body has: it ends at a ';' at depth zero (a single
 // statement, e.g. "initial $display(...);") or at the matching close of
 // an opening begin/fork/case (a block, e.g. "initial begin ... end"),
@@ -308,7 +426,7 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // block-keyword depth (reusing blockOpen/blockCloseKeywords) in the same
 // pass. Once a statement/block at depth zero completes, continueAfterStatement
 // checks for a trailing "while (cond);" (a do-while's own terminator,
-// LRM 12.7.2 -- the do-while's body, a single statement or begin/end
+// LRM 12.7.6 -- the do-while's body, a single statement or begin/end
 // block, is otherwise indistinguishable from any other statement/block at
 // the point this reaches depth zero again) and/or a following "else" (an
 // if/else chain's next branch), continuing to skip those as part of the
@@ -316,11 +434,9 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // container scope, where they'd otherwise misparse as their own bad
 // declaration.
 //
-// If the real terminator is missing entirely, this used to run silently
-// to end of file, quietly deleting every following declaration from the
-// parse result with no diagnostic at all (unlike skipBody, which already
-// errors on EOF); it now records the same "unexpected end of file" error
-// skipBody does. Similarly, a keyword that plausibly starts a new
+// If the real terminator is missing entirely, the scan records the same
+// "unexpected end of file" error skipBody does, rather than silently
+// deleting every following declaration from the parse result. Similarly, a keyword that plausibly starts a new
 // declaration (isDeclBoundaryKeyword) reached at depth zero is treated
 // as a sign the real terminator was skipped over already: an error is
 // recorded and the scan stops immediately, the boundary token itself
@@ -328,8 +444,8 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // its own declaration next, instead of it being silently swallowed as
 // more of this one. A builtin type keyword immediately followed by "'"
 // is excluded (isTypeCastKeyword) -- an "int'(x)"-style cast (LRM
-// 6.24.1) is ordinary, legal content of an unparsed expression here, not
-// a sign the next declaration has begun. The keyword immediately
+// 6.24.1) is ordinary, legal expression content that this scan does not
+// interpret, not a sign the next declaration has begun. The keyword immediately
 // following the already-consumed initial/always*/final/assign/assert/
 // assume/cover/restrict keyword is exempted too (atStatementStart) --
 // LRM 10.4.1/16.14 permit a procedural continuous assignment or
@@ -338,9 +454,9 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 // unambiguously part of THIS construct, not a new one starting; a
 // decl-boundary keyword reappearing any deeper into an unwrapped single
 // statement (e.g. a bare if/else with a nested "assign" in each branch)
-// isn't similarly protected -- rare enough, and precisely handling it
-// would mean tracking if/else statement structure this parser otherwise
-// never looks at, accepted here as a known gap rather than solved.
+// isn't similarly protected: the scan is deliberately blind to if/else
+// structure, so a construct split off this way is handed back by
+// giveBackElse or reported as a missing terminator.
 func (p *parser) skipProceduralConstruct() {
 	blockDepth := 0
 	parenDepth := 0
@@ -359,7 +475,7 @@ func (p *parser) skipProceduralConstruct() {
 				parenDepth--
 			}
 		case token.KindKeyword:
-			if isEndKeyword(tok.Text) {
+			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] || !atStatementStart && p.atModuleItem(true) {
 				// Checked before the depth-gated branches below, and at
 				// any depth -- see skipBody for why. "endcase" is not an
 				// isEndKeyword, so the blockCloseKeywords branch still
@@ -370,6 +486,18 @@ func (p *parser) skipProceduralConstruct() {
 					p.errorf(tok, "expected ';' before %q", tok.Text)
 				}
 				return
+			}
+			if tok.Text == "randsequence" && p.hasEndsequence() {
+				p.skipToKeyword("endsequence", nil)
+				if blockDepth == 0 && parenDepth == 0 {
+					if p.continueAfterStatement() {
+						atStatementStart = true
+						continue
+					}
+					return
+				}
+				atStatementStart = false
+				continue
 			}
 			if isWaitOrDisableFork(tok.Text, p.peekAt(1)) {
 				p.advance() // "wait"/"disable"
@@ -387,7 +515,7 @@ func (p *parser) skipProceduralConstruct() {
 					// just introduced BEFORE the block's contents here
 					// instead of after. "case"/"casex"/"casez"/"randcase"
 					// have no such label.
-					p.skipEndLabel()
+					p.skipEndLabel("")
 				}
 				atStatementStart = false
 				continue
@@ -399,7 +527,7 @@ func (p *parser) skipProceduralConstruct() {
 						// "end : label" / "join[_any|_none] : label" --
 						// closing half of the same named-block feature;
 						// "endcase" has no label to match.
-						p.skipEndLabel()
+						p.skipEndLabel("")
 					}
 					if blockDepth == 0 && parenDepth == 0 {
 						if p.continueAfterStatement() {
@@ -458,6 +586,13 @@ func (p *parser) isProceduralAssign(tok preprocessor.Token) bool {
 		return p.closesStatementHeader()
 	case token.KindKeyword:
 		return prev.Text == "else" || prev.Text == "begin" || prev.Text == "fork"
+	case token.KindMul, token.KindIdent, token.KindIntLiteral:
+		// "always @* assert (a);", "@clk assert (a);", "#5 assert (a);": the
+		// end of an event or delay control that has no parentheses (LRM 9.4).
+		if p.pos >= 2 {
+			before := p.toks[p.pos-2].Kind
+			return before == token.KindAt || (prev.Kind == token.KindIntLiteral && before == token.KindHash)
+		}
 	}
 	return false
 }
@@ -507,7 +642,7 @@ func (p *parser) closesStatementHeader() bool {
 // "else if ... else ..." chain of any length, since each "else"/"if" this
 // consumes just leaves the next branch to be discovered the same way).
 // A bare "while (cond);" with no following "else" means the whole
-// construct is now fully consumed, so it must NOT itself signal "keep
+// construct is fully consumed, so it must NOT itself signal "keep
 // scanning" -- doing so would resume the generic per-token loop with
 // nothing left to bound it, consuming whatever unrelated declaration
 // follows.
@@ -524,4 +659,41 @@ func (p *parser) continueAfterStatement() bool {
 		return true
 	}
 	return false
+}
+
+// hasEndsequence reports whether the randsequence at the cursor is closed
+// before the end of whatever holds it. One that is not, as while it is being
+// typed, is skipped like any statement, so that it takes no more with it.
+func (p *parser) hasEndsequence() bool {
+	for i := 1; ; i++ {
+		switch t := p.peekAt(i); {
+		case t.Kind == token.KindEOF:
+			return false
+		case t.Kind == token.KindKeyword && t.Text == "endsequence":
+			return true
+		case t.Kind == token.KindKeyword && (t.Text == "randsequence" || isEndKeyword(t.Text) || outsideBrackets[t.Text]):
+			return false
+		}
+	}
+}
+
+// checkChaining reports a call of the base class's constructor that is not the
+// first statement of this one (LRM 8.15).
+func (p *parser) checkChaining(stmts []ast.Stmt) {
+	for _, s := range stmts[min(1, len(stmts)):] {
+		x, ok := s.(*ast.ExprStmt)
+		if !ok {
+			continue
+		}
+		e := x.X
+		if c, ok := e.(*ast.Call); ok {
+			e = c.Func
+		}
+		if m, ok := e.(*ast.MemberSelect); ok && m.Member == "new" {
+			if _, ok := m.X.(*ast.Super); ok {
+				pos := s.Pos()
+				p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: "super.new must be the first statement of a constructor"})
+			}
+		}
+	}
 }

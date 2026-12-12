@@ -67,13 +67,6 @@ func tools() []*tool {
 			},
 		},
 		{
-			name: "svparse0",
-			prepare: func(dir string) (bool, error) {
-				return buildGo(dir, "svparse0", "github.com/jfetkotto/svparse/lrmsuite/cmd/rootparse")
-			},
-			argv: func(t *Test, abs string) []string { return []string{abs} },
-		},
-		{
 			name: "slang",
 			prepare: func(string) (bool, error) {
 				_, err := exec.LookPath("slang")

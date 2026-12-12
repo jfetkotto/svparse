@@ -1,9 +1,11 @@
 package parser
 
 import (
-	"github.com/jfetkotto/svparse/ast"
-	"github.com/jfetkotto/svparse/preprocessor"
-	"github.com/jfetkotto/svparse/token"
+	"slices"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // externMethodQualifierKeywords are the method qualifiers that can appear
@@ -18,11 +20,9 @@ var externMethodQualifierKeywords = map[string]bool{
 // gatePrimitiveKeywords are the built-in gate/switch primitive names (LRM
 // 28.3, 28.4, 28.6, 28.12) that can start a primitive instantiation at
 // module scope ("and g1 (y, a, b);") -- structurally similar to a module
-// instantiation, but never modeled as one: a gate has no declaration of
-// its own to resolve against (there's no "module and" anywhere to jump
-// to), so its instances are recognized only well enough to be skipped
-// without corrupting whatever declaration follows, same reasoning as
-// "modport"/"defparam" above.
+// instantiation, but modeled as an ast.GateInstantiation (parseGateInstantiation)
+// rather than an Instance: a gate has no declaration of its own to resolve
+// against (there's no "module and" anywhere to jump to).
 var gatePrimitiveKeywords = map[string]bool{
 	"and": true, "nand": true, "or": true, "nor": true, "xor": true, "xnor": true,
 	"buf": true, "not": true, "bufif0": true, "bufif1": true, "notif0": true, "notif1": true,
@@ -71,6 +71,8 @@ var concurrentAssertionKeywords = map[string]bool{
 // container, so parsing simply runs to EOF and end/matched are
 // meaningless to the caller.
 func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocessor.Token, matched bool) {
+	closing := p.closing // for the end label; the bodies within have their own
+	p.closing = ""
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
@@ -82,7 +84,7 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 		if endKeyword != "" && tok.Kind == token.KindKeyword {
 			if tok.Text == endKeyword {
 				p.advance()
-				p.skipEndLabel()
+				p.skipEndLabel(closing)
 				return decls, tok, true
 			}
 			if isEndKeyword(tok.Text) {
@@ -108,12 +110,12 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 			// recover() only applies when parseDecl honored its "ok=false
 			// means the cursor didn't move" contract. A parse function that
 			// consumed part (or all) of a malformed declaration before
-			// giving up has already made forward progress, and the cursor
-			// now sits at whatever follows -- very often the NEXT
+			// giving up has made forward progress, and the cursor
+			// sits at whatever follows -- very often the NEXT
 			// declaration's first token. recover() unconditionally consumes
 			// the token it starts on and then skips to the following ';',
 			// so running it there deletes that next declaration outright
-			// (a half-typed "logic" above a module used to take the whole
+			// (a half-typed "logic" above a module would take the whole
 			// module with it). Skipping recover() can't spin the loop:
 			// either the cursor moved here, or recover() runs and consumes
 			// at least one token.
@@ -154,17 +156,23 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// isn't a name/dims/paren, so it fails there instead). A bare
 		// "Ident Colon" has no other legal meaning at this dispatch level
 		// -- everything else that could produce one (a case-statement
-		// label, a ternary expression) only occurs inside an
-		// already-skipped procedural/generate-case construct -- so this
+		// label, a ternary expression) only occurs inside a procedural
+		// body or case item, which this dispatch does not reach -- so this
 		// check is narrow enough to only ever fire here.
-		p.advance() // label
-		p.advance() // ":"
-		p.advance() // "assert"/"assume"/"cover"/"restrict"
-		p.skipProceduralConstruct()
-		return nil, true
+		return p.parseAssertionItem()
+	}
+	if tok.Kind == token.KindIdent && p.peekAt(1).Kind == token.KindDot && p.peekAt(2).Kind == token.KindIdent &&
+		p.peekAt(3).Kind == token.KindIdent {
+		return p.parseInterfacePortDecl()
 	}
 	if tok.Kind == token.KindIdent {
 		return p.parseVariableOrInstantiation()
+	}
+	if tok.Kind == token.KindSystemIdent && tok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
+		return p.parseVariableOrInstantiation()
+	}
+	if tok.Kind == token.KindSystemIdent && elabTaskNames[tok.Text] {
+		return oneDecl(p.parseElabTask(), true)
 	}
 	if tok.Kind != token.KindKeyword {
 		return nil, false
@@ -173,6 +181,9 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "module", "macromodule":
 		return oneDecl(p.parseContainer(ast.KindModule, "endmodule"))
 	case "program":
+		if p.peekAt(1).Kind == token.KindSemi {
+			return p.parseAnonymousProgram()
+		}
 		return oneDecl(p.parseContainer(ast.KindProgram, "endprogram"))
 	case "interface":
 		if p.peekAt(1).Text == "class" {
@@ -184,11 +195,11 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "virtual", "static", "rand", "randc", "const", "var", "local", "protected":
 		// A class member or module-scope variable introduced by one or
 		// more of these qualifiers, in any order -- see parseQualifiedDecl
-		// and memberQualifierKeywords for why a single unified lookahead
-		// replaces what used to be one case per keyword (each of which
-		// only checked ONE fixed following token, so a qualifier
-		// combination in an unexpected order either corrupted the parse or
-		// silently dropped a flag).
+		// and memberQualifierKeywords for why this is a single unified
+		// lookahead rather than one case per keyword (each of which would
+		// check only ONE fixed following token, so a qualifier
+		// combination in an unexpected order would corrupt the parse or
+		// silently drop a flag).
 		return p.parseQualifiedDecl()
 	case "pure":
 		// "pure constraint name;" (LRM 18.5.2, an abstract class's
@@ -196,31 +207,17 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// in it at all, unlike "pure virtual function/task ...;" below.
 		if p.peekAt(1).Text == "constraint" {
 			p.advance() // "pure"
-			return oneDecl(p.parseConstraintPrototype())
+			return oneDecl(markPure(p.parseConstraintPrototype()))
 		}
-		// "pure virtual function/task ...;" -- an abstract class method,
-		// grammatically a prototype (no possible body) the same way extern
-		// and a DPI import are, just spelled differently.
-		if p.peekAt(1).Text != "virtual" {
-			return nil, false
-		}
-		switch p.peekAt(2).Text {
-		case "function":
-			p.advance() // "pure"
-			p.advance() // "virtual"
-			return oneDecl(p.parseFunction(true))
-		case "task":
-			p.advance()
-			p.advance()
-			return oneDecl(p.parseTask(true))
-		}
-		return nil, false
+		return p.parsePureVirtual(map[string]bool{})
 	case "package":
 		return oneDecl(p.parsePackage())
 	case "typedef":
 		return oneDecl(p.parseTypedef())
-	case "parameter", "localparam":
+	case "parameter", "localparam", "specparam":
 		return p.parseParameterDecl()
+	case "nettype":
+		return oneDecl(p.parseNettype())
 	case "input", "output", "inout":
 		// A non-ANSI port declaration (LRM 23.2.2.3), giving direction/type
 		// to a name the container's header port list already declared bare
@@ -243,6 +240,21 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		// malformed "extern" followed by neither a qualifier nor function/
 		// task/constraint still consumes nothing, matching this function's
 		// "ok=false means the cursor didn't move" contract.
+		switch p.peekAt(1).Text {
+		case "module", "macromodule", "interface", "program", "primitive":
+			return oneDecl(p.parseExternContainer())
+		case "forkjoin":
+			if p.peekAt(2).Text != "task" {
+				return nil, false
+			}
+			p.advance() // "extern"
+			p.advance() // "forkjoin"
+			d, ok := p.parseTask(true)
+			if t, isTask := d.(*ast.Task); isTask {
+				t.ForkJoin = true
+			}
+			return oneDecl(d, ok)
+		}
 		lookahead := 1
 		for externMethodQualifierKeywords[p.peekAt(lookahead).Text] {
 			lookahead++
@@ -250,22 +262,28 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		switch p.peekAt(lookahead).Text {
 		case "function":
 			p.advance() // "extern"
+			quals := map[string]bool{}
 			for externMethodQualifierKeywords[p.peek().Text] {
-				p.advance() // virtual/static/protected/local/pure -- consumed, not tracked, same treatment as elsewhere in this parser
+				quals[p.advance().Text] = true
 			}
-			return oneDecl(p.parseFunction(true))
+			return markMethod(quals)(p.parseFunction(true))
 		case "task":
 			p.advance() // "extern"
+			quals := map[string]bool{}
 			for externMethodQualifierKeywords[p.peek().Text] {
-				p.advance()
+				quals[p.advance().Text] = true
 			}
-			return oneDecl(p.parseTask(true))
+			return markMethod(quals)(p.parseTask(true))
 		case "constraint":
 			p.advance() // "extern"
 			for externMethodQualifierKeywords[p.peek().Text] {
 				p.advance()
 			}
-			return oneDecl(p.parseConstraintPrototype())
+			d, ok := p.parseConstraintPrototype()
+			if c, isC := d.(*ast.Constraint); isC {
+				c.Extern = true
+			}
+			return oneDecl(d, ok)
 		}
 		return nil, false
 	case "import":
@@ -276,253 +294,121 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "initial", "always", "always_comb", "always_ff", "always_latch", "final", "assign":
 		// A procedural block, or a continuous assignment ("assign a = b;",
 		// LRM 10.3 -- grammatically a statement too, not a procedural
-		// block, but the exact same "one semicolon-terminated statement,
-		// content never parsed" shape skipProceduralConstruct already
-		// handles), at container scope -- never parsed, same declaration-
-		// grade reasoning as a function/task body (see
-		// skipProceduralConstruct), just without a keyword of its own
-		// introducing a name to record. Recognizing and skipping these
-		// explicitly, rather than falling through to the generic
-		// unrecognized-token recovery, avoids that recovery cascading into
-		// several spurious errors for one ordinary, extremely common
-		// construct (every statement inside an unrecognized "initial
-		// begin ... end" otherwise looks like its own bad top-level
-		// declaration once recover() -- which doesn't understand begin/end
-		// nesting -- stops at the first semicolon it finds).
-		p.advance()
-		p.skipProceduralConstruct()
-		return nil, true
+		// block, but the same "one semicolon-terminated statement"
+		// shape skipProceduralConstruct handles), at container scope.
+		// parseProceduralItem takes the extent from
+		// skipProceduralConstruct and parses the tokens in it as
+		// statements. Taking the extent first, rather than falling through
+		// to the generic unrecognized-token recovery, keeps that recovery
+		// from cascading into several spurious errors for one ordinary,
+		// extremely common construct (every statement inside an
+		// "initial begin ... end" otherwise looks like its own bad
+		// top-level declaration once recover() -- which doesn't
+		// understand begin/end nesting -- stops at the first semicolon it
+		// finds).
+		return []ast.Decl{p.parseProceduralItem()}, true
 	case "assert", "assume", "cover", "restrict":
-		// A module-scope concurrent assertion statement (LRM 16.14),
-		// e.g. "assert property (@(posedge clk) req |-> ##1 ack) else
-		// $error(...);" -- same "recognized and skipped, statement/
-		// expression grammar out of scope" treatment as "assign" above,
-		// and the identical skipProceduralConstruct shape handles its
-		// action_block (an ordinary statement, ending at a top-level ';',
-		// optionally itself starting with "else") with no changes needed.
-		// A labeled form ("a1: assert property (...);") is dispatched
-		// separately, before parseVariableOrInstantiation ever sees the
-		// label -- see parseDecl's KindIdent check above.
-		p.advance()
-		p.skipProceduralConstruct()
-		return nil, true
+		return p.parseAssertionItem()
+	case "primitive":
+		return oneDecl(p.parseUDP())
 	case "constraint":
 		return oneDecl(p.parseConstraint())
 	case "covergroup":
-		// A covergroup declaration (LRM 19.3): "covergroup name [(...)]
-		// [@(...) | @@(...)]; coverpoint/cross/option items... endgroup [:
-		// name]" -- never parsed, out of declaration-grade scope
-		// (coverpoint/bins expression grammar is entirely out of scope,
-		// same reasoning as a constraint block's body). Skipped wholesale,
-		// header included, rather than trying to parse just the header the
-		// way a container does, since the header's own "(...)"/"@(...)"
-		// hold expression content this parser doesn't model either.
-		p.advance()
-		p.skipToKeyword("endgroup", nil)
-		p.skipEndLabel()
-		return nil, true
+		return oneDecl(p.parseCovergroup())
 	case "property":
-		// A property declaration (LRM 16.6): "property name [(...)]; ...
-		// endproperty [: name]" -- assertion expression grammar is entirely
-		// out of scope, so the whole thing is skipped wholesale, same
-		// treatment as "covergroup" above. Unambiguous with "assert
-		// property (...)" (LRM 16.14's concurrent assertion statement,
-		// found only inside/via a procedural construct or the also-skipped
-		// "assert"/"assume"/"cover" module items), since that form always
-		// starts with "assert"/"assume"/"cover", never with a bare
-		// "property" token reaching this dispatch.
-		p.advance()
-		p.skipToKeyword("endproperty", nil)
-		p.skipEndLabel()
-		return nil, true
+		return oneDecl(p.parsePropertyDecl())
 	case "sequence":
-		// A sequence declaration (LRM 16.11): "sequence name [(...)]; ...
-		// endsequence [: name]" -- same treatment as "property" above.
-		p.advance()
-		p.skipToKeyword("endsequence", nil)
-		p.skipEndLabel()
-		return nil, true
+		return oneDecl(p.parseSequenceDecl())
 	case "clocking":
-		// A clocking block (LRM 14.3): "clocking [name] @(...); ...
-		// endclocking [: name]" -- skipped wholesale, header (including its
-		// clocking-event expression) and all, same reasoning as
-		// "covergroup"/"property" above. "default clocking name;" -- a
-		// one-line reference to an already-declared clocking block, not a
-		// declaration of its own -- is a different shape entirely, starting
-		// with "default", not "clocking"; see the "default" case below.
-		p.advance()
-		p.skipToKeyword("endclocking", nil)
-		p.skipEndLabel()
-		return nil, true
+		return oneDecl(p.parseClocking(p.pos, false, false))
 	case "default":
-		// "default clocking name;" (LRM 14.3, a reference to an
-		// already-declared clocking block) / "default disable iff expr;"
-		// (LRM 16.15.2) -- both one-line statements ending at ';', not a
-		// body of their own. ("default input|output ...;" skew
-		// declarations exist too, LRM 14.3, but only ever appear nested
-		// inside a clocking block's own body, which "clocking" above
-		// already skips wholesale -- they never reach this dispatch
-		// directly.) Anything else starting with "default" (e.g. a bare
-		// "default:" case-statement label) only occurs inside a
-		// procedural/generate-case construct already skipped before
-		// parseDecl ever sees it, so no other shape reaches here.
-		if p.peekAt(1).Text != "clocking" && p.peekAt(1).Text != "disable" {
-			return nil, false
-		}
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		// Module-level "default clocking" / "default disable iff" (LRM 14.12,
+		// 16.15); a bare "default:" label never reaches this dispatch.
+		return p.parseDefaultItem()
 	case "checker":
-		// A checker declaration (LRM 17.2): "checker name [(...)]; ...
-		// endchecker [: name]" -- structurally a lot like a class/module (it
-		// can contain some of the same declarations), but modeling that
-		// overlap precisely is out of scope; skipped wholesale like the
-		// other verification constructs above.
-		p.advance()
-		p.skipToKeyword("endchecker", nil)
-		p.skipEndLabel()
-		return nil, true
+		return oneDecl(p.parseChecker())
 	case "specify":
-		// A specify block (LRM 31.2): "specify ... endspecify" -- timing
-		// checks/path delays, entirely out of scope. No block label to
-		// consume ("endspecify" has none, unlike the constructs above).
-		p.advance()
-		p.skipToKeyword("endspecify", nil)
-		return nil, true
+		return p.parseSpecify()
 	case "defparam":
-		// "defparam u1.WIDTH = 8;" (LRM 23.10, legacy pre-parameter-override
-		// hierarchical parameter assignment) -- never parsed, out of
-		// declaration-grade scope (its target is a hierarchical path, not a
-		// name this package's model resolves), skipped explicitly rather
-		// than falling through to the generic unrecognized-token recovery.
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseDefparam()
 	case "modport":
 		return p.parseModportDecl()
 	case "bind":
-		// "bind target_scope [#(...)] bind_instantiation ...;" (LRM 23.11) --
-		// a hierarchical binding directive (commonly used to attach
-		// verification checkers to an existing instance), never parsed, out
-		// of declaration-grade scope for the same reason "defparam" is
-		// (its target is a hierarchical reference, not a declaration).
-		// skipHeaderToSemi handles whatever shape follows uniformly: it's
-		// depth-aware, so the bind_instantiation's own port-connection
-		// parens don't confuse it.
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseBind()
 	case "timeunit", "timeprecision":
-		// "timeunit 1ns [/ 1ps];" / "timeprecision 1ps;" (LRM 3.14.2, a
-		// module/interface/package/program/checker time-unit declaration)
-		// -- never parsed, out of declaration-grade scope (timing metadata,
-		// same reasoning as "'timescale"), skipped like every other
-		// header-only construct here.
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseTimeUnit()
 	case "export":
-		// "export pkg::name;" / "export pkg::*;" (LRM 26.4, re-exporting an
-		// imported package member) or "export \"DPI-C\" ... ;" (a DPI
-		// export) -- neither introduces a declaration this package models
-		// (the former references an existing import; DPI export's own
-		// name/signature duplicates a function/task already declared
-		// elsewhere), skipped like "import"'s DPI form's own qualifiers are
-		// consumed-but-untracked elsewhere in this parser.
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseExport()
 	case "let":
-		// "let name(args) = expr;" (LRM 11.12, a macro-like expression
-		// shorthand) -- never parsed, expression grammar out of scope same
-		// as everywhere else in this parser; skipped explicitly rather
-		// than falling through to the generic unrecognized-token recovery.
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseLet()
 	case "alias":
-		// "alias w1 = w2;" (LRM 10.11, a net alias) -- never parsed, same
-		// reasoning as "let" above.
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseAlias()
+	case "config":
+		return oneDecl(p.parseConfig())
 	case "global":
 		// "global clocking [name] @(...); ... endclocking" (LRM 14.14) --
 		// only recognized in this specific "global clocking" shape (unlike
-		// "clocking" above, "global" has other legitimate uses this parser
-		// never reaches -- e.g. inside an already-skipped procedural/
+		// "clocking" above, "global" has other legitimate uses this
+		// dispatch never reaches -- e.g. inside a procedural body or
 		// generate construct -- so it's deliberately not treated as a
 		// standalone recognized keyword the way "clocking" itself is).
 		if p.peekAt(1).Text != "clocking" {
 			return nil, false
 		}
+		start := p.pos
 		p.advance() // "global"
-		p.advance() // "clocking"
-		p.skipToKeyword("endclocking", nil)
-		p.skipEndLabel()
-		return nil, true
-	case "generate", "endgenerate":
-		// "generate"/"endgenerate" (LRM 27.3) are pure scope brackets around
-		// an otherwise ordinary run of module items (instantiations,
-		// variable/parameter declarations, generate for/if/case
-		// constructs, ...) -- consumed as no-ops so everything between them
-		// parses exactly as it would outside a generate region.
+		return oneDecl(p.parseClocking(start, false, true))
+	case "generate":
+		return p.parseGenerateRegion()
+	case "endgenerate", "end":
+		// The construct that owns a closer consumes it, so this one has no
+		// opener.
+		p.errorf(tok, "%q closes nothing", tok.Text)
 		p.advance()
+		p.skipEndLabel("")
 		return nil, true
-	case "begin", "end":
-		// A generate block's own delimiters (LRM 27.3's "generate_block" ::
-		// begin [ : name ] ... end [ : name ]), reached here only at
-		// container/generate scope -- a procedural block's begin/end is
-		// already consumed whole by skipProceduralConstruct/skipBody before
-		// parseDecl ever sees it. Consumed as a no-op (plus an optional
-		// ": name" block label) so a generate block's contents parse as
-		// ordinary declarations, same reasoning as "generate"/"endgenerate"
-		// above.
-		p.advance()
-		p.skipEndLabel()
-		return nil, true
+	case "begin":
+		// A bare generate block at item scope (LRM 27.3).
+		n := p.parseGenerateBlock()
+		return []ast.Decl{n}, true
 	case "else":
-		// A generate-if's "else" (LRM 27.5): consumed as a no-op. What
-		// follows -- "begin"/"if"/a bare single item -- is left for the
-		// next parseBody iteration to dispatch on normally, which is what
-		// naturally chains an "else if" and reaches the "begin"/"if" cases
-		// above/below without this case needing to recurse.
+		// parseGenerateIf consumes the "else" of its "if".
+		p.errorf(tok, "\"else\" without an \"if\"")
 		p.advance()
 		return nil, true
-	case "for", "if":
-		// A generate for-loop or generate-if's condition/header (LRM 27.4,
-		// 27.5) -- never parsed, same "declaration-grade, not full
-		// expression/statement grammar" reasoning as everywhere else in
-		// this parser. Skipped as a single balanced "(...)" group; what
-		// follows (a "begin ... end" generate block, or -- LRM allows it --
-		// a single bare generate item with no begin/end) is left for the
-		// next parseBody iteration, which reaches the "begin" case above
-		// or parses the single item as an ordinary declaration.
-		p.advance()
-		p.skipParenGroup()
-		return nil, true
-	case "case", "casex", "casez":
-		// A generate-case construct (LRM 27.5): unlike for/if, its per-item
-		// "expr : item" / "default : item" shape (item possibly a bare
-		// statement with no begin/end at all) doesn't fit this parser's
-		// declaration-oriented dispatch loop cleanly, so it's skipped
-		// wholesale -- header and body together -- down to the matching
-		// "endcase", rather than letting its items parse individually the
-		// way for/if's do.
-		p.advance()
-		p.skipParenGroup()
-		p.skipToKeyword("endcase", caseOpenKeywords)
-		return nil, true
+	case "if":
+		return p.parseGenerateIf()
+	case "for":
+		return p.parseGenerateFor()
+	case "case":
+		return p.parseGenerateCase()
 	}
 	if gatePrimitiveKeywords[tok.Text] {
-		p.advance()
-		p.skipHeaderToSemi()
-		return nil, true
+		return p.parseGateInstantiation()
 	}
-	if isVariableStartKeyword(tok.Text) {
-		return p.parseVariableDecl()
+	if isVariableStartKeyword(tok.Text) || isTypeRefStart(tok, p.peekAt(1)) {
+		decls, ok := p.parseVariableDecl()
+		markNoVar(decls)
+		return decls, ok
 	}
 	return nil, false
+}
+
+// markNoVar records the variables among decls that a type reference declares,
+// for declarations written without "var".
+func markNoVar(decls []ast.Decl) {
+	for _, d := range decls {
+		if v, ok := d.(*ast.Variable); ok && v.Type.TypeRef != nil {
+			v.TypeRefWithoutVar = true
+		}
+	}
+}
+
+// isTypeRefStart reports whether tok and next open a type reference,
+// "type(expr)" (LRM 6.23), which is a data_type (A.2.2.1) and so can begin
+// a data declaration: "type(P) debug_P = P;".
+func isTypeRefStart(tok, next preprocessor.Token) bool {
+	return tok.Kind == token.KindKeyword && tok.Text == "type" && next.Kind == token.KindLParen
 }
 
 // parseQualifiedDecl parses a class member or module-scope variable
@@ -533,6 +419,17 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 // an ordinary (possibly rand/randc/static-qualified) variable/net
 // declaration. The cursor is expected to be at the first qualifier
 // keyword -- parseDecl's dispatch already confirmed that.
+// onlyClassItemQualifiers reports whether every qualifier in quals is one a
+// pure virtual method's prototype may carry.
+func onlyClassItemQualifiers(quals map[string]bool) bool {
+	for q := range quals {
+		if !classItemQualifiers[q] {
+			return false
+		}
+	}
+	return len(quals) > 0
+}
+
 func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// "virtual class"/"virtual interface class" (a class DECLARATION, not
 	// a class MEMBER) only ever starts with "virtual" as the very first
@@ -546,28 +443,70 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 
 	quals := make(map[string]bool)
 	n := 0
-	for memberQualifierKeywords[p.peekAt(n).Text] {
+	// A lifetime may follow "const" and "var" ("var automatic int x"; LRM
+	// A.2.1.3).
+	for memberQualifierKeywords[p.peekAt(n).Text] || p.peekAt(n).Text == "automatic" && (quals["var"] || quals["const"]) {
+		if t := p.peekAt(n); quals[t.Text] {
+			p.errorf(t, "%q is written twice", t.Text)
+		}
 		quals[p.peekAt(n).Text] = true
 		n++
 	}
 	next := p.peekAt(n)
+	if quals["virtual"] && quals["static"] && (next.Text == "function" || next.Text == "task") {
+		p.errorf(p.peek(), "a static method cannot be virtual (LRM 8.10)")
+	}
+	if quals["local"] && quals["protected"] {
+		p.errorf(p.peek(), "a member cannot be both local and protected (LRM 8.18)")
+	}
+
+	// "protected pure virtual function f();": the BNF puts "pure virtual"
+	// first (LRM A.1.9: pure virtual { class_item_qualifier }
+	// method_prototype), but slang and simulators take the qualifiers on
+	// either side. Reported once, and parsed as the prototype it is, so the
+	// rest of the class is not disturbed.
+	if p.pureVirtualAt(n) && onlyClassItemQualifiers(quals) {
+		first := p.peek()
+		p.errorf(first, "%q is written before \"pure virtual\", which comes first in a pure virtual method's prototype (LRM A.1.9)", first.Text)
+		for range n {
+			p.advance()
+		}
+		return p.parsePureVirtual(quals)
+	}
 
 	switch next.Text {
 	case "function":
 		for range n {
-			p.advance() // qualifiers -- consumed, not tracked (rand/randc/const/var/local/protected never combine with a method; virtual/static do, same treatment as before this dispatch was unified)
+			p.advance() // qualifiers: virtual, static, local and protected are kept
 		}
-		return oneDecl(p.parseFunction(false))
+		return markMethod(quals)(p.parseFunction(false))
 	case "task":
 		for range n {
 			p.advance()
 		}
-		return oneDecl(p.parseTask(false))
+		return markMethod(quals)(p.parseTask(false))
 	case "constraint":
 		for range n {
 			p.advance()
 		}
 		return oneDecl(p.parseConstraint())
+	case "typedef":
+		// "local typedef ..." / "protected typedef ..." in a class: a
+		// property_qualifier before a data_declaration (LRM A.1.9). Only
+		// those two mean anything for a type (LRM 8.18).
+		for i := range n {
+			if q := p.peekAt(i); q.Text != "local" && q.Text != "protected" {
+				p.errorf(q, "a typedef cannot be %s", q.Text)
+			}
+		}
+		for range n {
+			p.advance()
+		}
+		d, ok := p.parseTypedef()
+		if td, isTD := d.(*ast.Typedef); isTD {
+			td.Access = access(quals)
+		}
+		return oneDecl(d, ok)
 	}
 
 	if quals["virtual"] {
@@ -592,7 +531,31 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	for range n {
 		p.advance()
 	}
-	return p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"])
+	// "var c;", "var e = 0;": var with an implicit data type (LRM 6.8,
+	// data_type_or_implicit), so the name after it is the declared name,
+	// not a type, unless a second name follows ("var my_t x;").
+	implicit := quals["var"] && p.peek().Kind == token.KindIdent && !p.looksLikeTypedDeclaration()
+	// "var signed b;": likewise, with only the signing written.
+	if s := p.peek().Text; quals["var"] && (s == "signed" || s == "unsigned") && p.peekAt(1).Kind == token.KindIdent {
+		implicit = true
+	}
+	if s := p.peek(); !quals["var"] && s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
+		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+	}
+	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
+	if !quals["var"] {
+		markNoVar(decls)
+	}
+	if a := access(quals); a != "" || quals["automatic"] || quals["const"] {
+		for _, d := range decls {
+			if v, isVar := d.(*ast.Variable); isVar {
+				v.Access = a
+				v.Automatic = quals["automatic"]
+				v.Const = quals["const"]
+			}
+		}
+	}
+	return decls, ok
 }
 
 // oneDecl adapts a single-Decl parse function's result to parseDecl's
@@ -605,61 +568,70 @@ func oneDecl(d ast.Decl, ok bool) ([]ast.Decl, bool) {
 }
 
 // skipAttributeInstances consumes zero or more "(* name [= value], ... *)"
-// attribute instance groups (LRM 5.12) preceding a declaration --
-// synthesis/tool metadata, entirely out of scope for a declaration-grade
-// parser, recognized only well enough to be skipped without corrupting
-// the declaration that follows. The lexer already tokenizes "(*"/"*)" as
+// attribute instance groups (LRM 5.12) preceding a declaration. Attributes
+// are synthesis/tool metadata that the AST does not keep: each group's shape
+// ("name [= value], ...") is checked and its values are parsed so that errors
+// in them are reported, then the group is dropped so the declaration that
+// follows is unaffected. The lexer already tokenizes "(*"/"*)" as
 // their own fixed KindAttrOpen/KindAttrClose kinds (never confused with a
 // regular '(' / ')', e.g. in an attribute value like "attr = foo(bar)"),
 // so finding the matching close is just a scan to the next KindAttrClose,
 // no depth tracking needed.
 func (p *parser) skipAttributeInstances() {
 	for p.peek().Kind == token.KindAttrOpen {
-		p.advance() // "(*"
+		open := p.advance() // "(*"
+		from := p.pos
 		for p.peek().Kind != token.KindAttrClose && p.peek().Kind != token.KindEOF {
 			p.advance()
 		}
 		if p.peek().Kind == token.KindAttrClose {
+			if !attributeList(p.toks[from:p.pos]) {
+				p.errorf(open, "expected \"name [= value]\" in an attribute")
+			} else {
+				for _, part := range splitTop(p.toks[from:p.pos], token.KindComma) {
+					if len(part) > 2 {
+						parseSpan(part[2:], false, &p.suppressed) // reports a value that does not parse
+					}
+				}
+			}
 			p.advance() // "*)"
 		}
 	}
 }
 
-// skipEndLabel consumes an optional ": identifier" suffix immediately
-// following an already-consumed end keyword (LRM's "block identifiers" --
-// endmodule/endinterface/endprogram/endpackage/endclass/endfunction/
-// endtask may all optionally repeat the declaration's name after the
-// closing keyword, e.g. "endmodule : top", purely for readability). This
-// parser doesn't check that the repeated name actually matches the
-// declaration's own -- purely syntactic, same as everywhere else -- it
-// only needs to consume the suffix so it doesn't corrupt whatever
-// declaration follows.
-func (p *parser) skipEndLabel() {
+// skipEndLabel consumes the optional ": name" after a closing keyword
+// ("endmodule : top"), which must repeat the name of what it closes (LRM
+// 9.3.4, and the same for each declaration). name is "" where it isn't known.
+func (p *parser) skipEndLabel(name string) {
 	if p.peek().Kind != token.KindColon {
 		return
 	}
 	p.advance() // ":"
-	// The label is ordinarily a plain identifier, except for a class
-	// constructor's "endfunction : new" -- "new" is lexed as a keyword
-	// (it's the reserved new operator everywhere else), same dual-role
-	// case parseFunction already special-cases when parsing the name
-	// itself.
-	if next := p.peek(); next.Kind == token.KindIdent || (next.Kind == token.KindKeyword && next.Text == "new") {
-		p.advance()
+	// "new" is a keyword, but is also the name of a class constructor.
+	next := p.peek()
+	if next.Kind != token.KindIdent && !(next.Kind == token.KindKeyword && next.Text == "new") {
+		p.errorf(next, "expected a name after ':', found %s", describeTok(next))
+		return
+	}
+	p.advance()
+	if name != "" && next.Text != name {
+		p.errorf(next, "end label %q does not match %q", next.Text, name)
 	}
 }
 
 func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.Decl, bool) {
+	nettype, drive := p.peek().Nettype.String(), p.peek().Drive.String()
 	p.advance() // "module"/"macromodule"/"interface"/"program"
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance() // optional lifetime qualifier (LRM 23.2.1/24.3/26.2) -- consumed, not tracked, same treatment as a function/task's own lifetime qualifier
+		lifetime = p.advance().Text // LRM 23.2.1, 24.3, 25.3
 	}
 	nameTok, ok := p.expectIdent()
 	if !ok {
 		return nil, false
 	}
-	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text}
-	c.Position = namePosition(nameTok)
+	c := &ast.Container{ContainerKind: kind, Name: nameTok.Text, DefaultNettype: nettype, UnconnectedDrive: drive, Lifetime: lifetime}
+	c.Position = p.namePosition(nameTok)
 
 	// A "package_import_declaration" (LRM 26.3) may appear directly in a
 	// module/interface/program header, before the parameter/port lists
@@ -678,13 +650,54 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	}
 
 	c.Params = p.parseParamPortList()
-	c.Ports = p.parsePortList()
-	p.skipHeaderToSemiStrict() // consumes the header's trailing ';' (and, defensively, anything unexpected still remaining before it)
+	if p.peek().Kind == token.KindLParen && p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
+		p.advance()
+		p.advance()
+		p.advance()
+		c.WildcardPorts = true
+	} else {
+		c.Ports = p.parseHeaderPorts()
+	}
+	p.endHeader()
 
+	p.closing = c.Name
 	body, end, _ := p.parseBody(endKeyword)
-	c.Body = p.mergeNonANSIPortDecls(c.Ports, append(headerImports, body...))
+	c.Body = append(headerImports, body...)
+	if !c.WildcardPorts {
+		// With "(.*)" the ports come from the extern declaration, and the body
+		// may declare them as in the non-ANSI style (LRM 23.5), so there is no
+		// header list to attach them to.
+		c.Body = p.mergeNonANSIPortDecls(c.Ports, c.Body)
+	}
+	if kind != ast.KindInterface {
+		p.rejectItems(c.Body, "a modport belongs in an interface", func(d ast.Decl) bool { _, ok := d.(*ast.Modport); return ok })
+	}
 	c.EndLine, c.EndCharacter = end.Line, end.Character
 	return c, true
+}
+
+// attachInterfacePort gives the header port named like v the type of v, and
+// reports whether it did. "counter_if.mp c;" and "counter_if c;" in a non-ANSI
+// module body declare an interface port (LRM 23.2.2.3, A.2.1.2), which has no
+// direction: so only a port still without one, and a user type name, match.
+func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
+	if v.Type.Name == "" || token.Keywords[v.Type.Name] || v.NetType != "" || v.Initial != nil {
+		return false
+	}
+	for i := range ports {
+		if ports[i].Name == v.Name && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
+			p.errorf(preprocessor.Token{Token: token.Token{Line: v.Line, Character: v.Character}, File: v.Position.File},
+				"port %q is declared twice", v.Name)
+			return true
+		}
+		if ports[i].Name == v.Name && !ports[i].Explicit && ports[i].Ref == nil && !declaresPort(ports[i]) && !ports[i].FromBody {
+			ports[i].Type = v.Type
+			ports[i].UnpackedDims = v.UnpackedDims
+			ports[i].FromBody = true
+			return true
+		}
+	}
+	return false
 }
 
 // mergeNonANSIPortDecls attaches each non-ANSI input/output/inout body
@@ -699,22 +712,64 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 // header's non-ANSI style entirely) is recorded as an error and dropped
 // the same way -- there is no declared port for it to attach to.
 func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.Decl {
+	// What the port expressions connect to is declared in the body under its
+	// own name, so those declarations stay.
+	referenced := map[string][]int{}
+	for i := range ports {
+		if ports[i].Ref != nil {
+			ast.Inspect(ports[i].Ref, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					referenced[id.Name] = append(referenced[id.Name], i)
+				}
+				return true
+			})
+		}
+	}
+	listed := map[string]bool{}
+	for i := range ports {
+		if !declaresPort(ports[i]) && !ports[i].Explicit && ports[i].Ref == nil {
+			ports[i].Repeated = listed[ports[i].Name]
+			listed[ports[i].Name] = true
+		}
+	}
+	declared := map[string]bool{}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
 		if !ok {
+			if v, isVar := d.(*ast.Variable); isVar && p.attachInterfacePort(ports, v) {
+				continue
+			}
 			kept = append(kept, d)
 			continue
 		}
 		matched := false
+		if listed[pd.Name] {
+			if declared[pd.Name] {
+				p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
+					"port %q is declared twice", pd.Name)
+				continue
+			}
+			declared[pd.Name] = true
+		}
 		for i := range ports {
-			if ports[i].Name == pd.Name {
+			if ports[i].Name == pd.Name && !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
+				ports[i].Var = pd.Var
+				ports[i].NetType = pd.NetType
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
+				ports[i].Default = pd.Default
+				ports[i].FromBody = true
 				matched = true
-				break
 			}
+		}
+		if used := referenced[pd.Name]; !matched && len(used) > 0 {
+			for _, i := range used {
+				ports[i].Direction = pd.Direction
+			}
+			kept = append(kept, pd)
+			continue
 		}
 		if !matched {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
@@ -734,14 +789,35 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 		return nil, false
 	}
 	pkg := &ast.Package{Name: nameTok.Text}
-	pkg.Position = namePosition(nameTok)
+	pkg.Position = p.namePosition(nameTok)
 
-	p.skipHeaderToSemiStrict()
+	p.endHeader()
 
+	p.closing = pkg.Name
 	body, end, _ := p.parseBody("endpackage")
 	pkg.Body = body
+	p.rejectItems(body, "a package cannot contain a module, interface or program", func(d ast.Decl) bool { _, ok := d.(*ast.Container); return ok })
 	pkg.EndLine, pkg.EndCharacter = end.Line, end.Character
 	return pkg, true
+}
+
+// parseAnonymousProgram parses "program ; { item } endprogram" (LRM 24.6,
+// A.1.11), the cursor on "program". It declares no scope: its items share the
+// namespace of the package or compilation unit around it, so they are returned
+// to be placed there, as if written without the wrapper. Only tasks,
+// functions, classes and covergroups may be in one.
+func (p *parser) parseAnonymousProgram() ([]ast.Decl, bool) {
+	p.advance() // "program"
+	p.advance() // ";"
+	body, _, _ := p.parseBody("endprogram")
+	p.rejectItems(body, "an anonymous program holds only tasks, functions, classes and covergroups (LRM A.1.11)", func(d ast.Decl) bool {
+		switch d.(type) {
+		case *ast.Function, *ast.Task, *ast.Class, *ast.Covergroup:
+			return false
+		}
+		return true
+	})
+	return body, true
 }
 
 // parseModportDecl parses "modport name (direction port [, ...])
@@ -773,8 +849,8 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 		}
 
 		mp := &ast.Modport{Name: nameTok.Text}
-		mp.Position = namePosition(nameTok)
-		mp.Ports = p.parseModportPortList(groups)
+		mp.Position = p.namePosition(nameTok)
+		mp.Ports, mp.Others = p.parseModportPortList(groups)
 		decls = append(decls, mp)
 
 		if p.peek().Kind != token.KindComma {
@@ -793,64 +869,111 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 }
 
 // parseModportPortList parses the comma-isolated entries of one modport's
-// own "(...)" list. Only the simple "direction port_identifier" form
-// (LRM 25.5's modport_simple_ports_declaration) is modeled: an
-// import/export task-based port, a clocking-block port, or an explicit
-// ".name(expr)" connection is skipped without recording an error, so an
-// otherwise-valid modport statement using one of those forms still
-// produces zero diagnostics (pinned by sigils'
-// TestScanConstructsPreviouslyReportedSpuriousDiagnostics and this
-// package's own modport tests). A direction keyword, once seen, covers
-// every subsequent identifier until the next direction keyword appears
-// (LRM 25.5: "modport master (input req, ready, output gnt, data);" --
-// req/ready are both input).
-func (p *parser) parseModportPortList(groups [][]preprocessor.Token) []ast.ModportPort {
+// "(...)" list (LRM 25.5). A direction, "import" or "export" covers every
+// following entry until the next one: "modport m (input a, b, import f, g);".
+func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []ast.ModportPort, others []ast.ModportItem) {
 	if isEmptyGroups(groups) {
-		return nil
+		return nil, nil
 	}
-	var ports []ast.ModportPort
-	currentDir := ast.DirUnspecified
-	sawDir := false
+	currentDir, currentKind := ast.DirUnspecified, ""
 	for _, group := range groups {
 		sub := p.newSubParser(group)
-
-		if dir := sub.consumeDirection(); dir != ast.DirUnspecified {
-			currentDir = dir
-			sawDir = true
-		} else if !sawDir {
-			// No direction keyword yet at all -- an out-of-scope shape
-			// (import/export/clocking/".name(expr)"/etc.), not a bare
-			// identifier this modport-ports grammar allows on its own.
-			// Skip silently; do not merge sub's errors.
+		sub.skipAttributeInstances()
+		at := sub.peek()
+		switch at.Text {
+		case "import", "export":
+			sub.advance()
+			currentDir, currentKind = ast.DirUnspecified, at.Text
+		case "clocking":
+			sub.advance()
+			currentDir, currentKind = ast.DirUnspecified, ""
+			if name, ok := sub.expectIdent(); ok {
+				item := ast.ModportItem{Kind: "clocking", Name: name.Text}
+				item.Position = p.namePosition(name)
+				others = append(others, item)
+				sub.expectEnd("',' or ')'")
+			}
+			p.suppressed = append(p.suppressed, sub.allErrors()...)
 			continue
+		default:
+			if dir := sub.consumeDirection(); dir != ast.DirUnspecified {
+				currentDir, currentKind = dir, ""
+			}
 		}
 
-		nameTok := sub.peek()
-		if nameTok.Kind != token.KindIdent || sub.pos+1 != len(sub.toks) {
-			// Not a bare "[direction] identifier" entry -- skip silently,
-			// same reasoning as above.
-			continue
+		rest := sub.toks[sub.pos:]
+		switch n := len(rest); {
+		case currentKind != "":
+			// A name, or a prototype: "task t(input a)", "function int f()".
+			if name, ok := subroutineName(rest); ok {
+				item := ast.ModportItem{Kind: currentKind, Name: name.Text}
+				item.Position = p.namePosition(name)
+				others = append(others, item)
+			} else {
+				sub.errorf(at, "expected a subroutine name or prototype")
+			}
+		case currentDir == ast.DirUnspecified:
+			sub.errorf(at, "expected a direction, import, export or clocking in a modport")
+		case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
+			rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
+			item := ast.ModportItem{Kind: "expression", Direction: currentDir, Name: rest[1].Text}
+			item.Position = p.namePosition(rest[1])
+			if n > 4 {
+				item.Expr = parseSpan(rest[3:n-1], false, &p.suppressed)
+			}
+			others = append(others, item)
+		case n == 1 && rest[0].Kind == token.KindIdent:
+			ports = append(ports, ast.ModportPort{Position: p.namePosition(rest[0]), Direction: currentDir, Name: rest[0].Text})
+		default:
+			sub.errorf(at, "expected a port name in a modport")
 		}
-		sub.advance()
-		ports = append(ports, ast.ModportPort{
-			Position:  namePosition(nameTok),
-			Direction: currentDir,
-			Name:      nameTok.Text,
-		})
+		p.suppressed = append(p.suppressed, sub.allErrors()...)
 	}
-	return ports
+	return ports, others
+}
+
+// subroutineName is the name in a modport's import or export entry: the whole
+// entry, or the last identifier before a prototype's argument list.
+func subroutineName(toks []preprocessor.Token) (preprocessor.Token, bool) {
+	if len(toks) == 1 {
+		return toks[0], toks[0].Kind == token.KindIdent
+	}
+	if len(toks) == 0 || toks[0].Text != "task" && toks[0].Text != "function" {
+		return preprocessor.Token{}, false
+	}
+	end := slices.IndexFunc(toks, func(t preprocessor.Token) bool { return t.Kind == token.KindLParen })
+	if end < 0 {
+		end = len(toks)
+	}
+	if end < 2 || toks[end-1].Kind != token.KindIdent {
+		return preprocessor.Token{}, false
+	}
+	// Nothing follows the argument list, no ';' or '=' is loose in it, and a
+	// task has no type before its name.
+	if end < len(toks) {
+		if toks[len(toks)-1].Kind != token.KindRParen || end+1 < len(toks) && toks[end+1].Kind == token.KindAssign {
+			return preprocessor.Token{}, false
+		}
+		if slices.ContainsFunc(toks[end:], func(t preprocessor.Token) bool { return t.Kind == token.KindSemi }) {
+			return preprocessor.Token{}, false
+		}
+		if args := toks[end+1 : len(toks)-1]; len(args) > 0 && (args[0].Kind == token.KindComma || args[len(args)-1].Kind == token.KindComma) {
+			return preprocessor.Token{}, false
+		}
+	}
+	if toks[0].Text == "task" && end != 2 && !(end == 3 && (toks[1].Text == "static" || toks[1].Text == "automatic")) && !slices.ContainsFunc(toks[1:end], func(t preprocessor.Token) bool { return t.Kind == token.KindColonColon }) {
+		return preprocessor.Token{}, false
+	}
+	return toks[end-1], true
 }
 
 // skipHeaderToSemi consumes tokens up to and including the next top-
-// level ';'. Shared by every header-only or single-statement construct
-// this parser recognizes but doesn't parse -- "default clocking"/
-// "disable iff", defparam, bind, timeunit/timeprecision, export, let,
-// alias, and gate/switch primitive instantiations (see their own cases in
-// parseDecl's switch below), plus a malformed modport declaration's
-// recovery path (parseModportDecl) -- whose remaining content can
+// level ';'. Used where the skipped tokens are not kept: a malformed
+// modport declaration's recovery path (parseModportDecl), the covergroup
+// bin and option forms that carry nothing the AST models (coverage.go),
+// and the specify block's items (specify.go). Their remaining content can
 // legitimately itself start with what would otherwise look like a new
-// declaration: e.g. an "export \"DPI-C\" function name;" DPI re-export's
-// own required "function"/"task" keyword. This deliberately has no
+// declaration. This deliberately has no
 // isDeclBoundaryKeyword awareness for that reason -- see
 // skipHeaderToSemiStrict below for the narrower variant used where no
 // such legitimate content is possible. Depth-aware ( { [ regardless, so
@@ -879,6 +1002,16 @@ func (p *parser) skipHeaderToSemi() {
 	}
 }
 
+// endHeader consumes the ';' that ends a header. Anything else before it is
+// reported, then skipped so that the body still parses.
+func (p *parser) endHeader() {
+	if tok := p.peek(); tok.Kind != token.KindSemi && tok.Kind != token.KindEOF &&
+		!(tok.Kind == token.KindKeyword && isDeclBoundaryKeyword(tok.Text)) {
+		p.errorf(tok, "expected ';', found %s", describeTok(tok))
+	}
+	p.skipHeaderToSemiStrict()
+}
+
 // skipHeaderToSemiStrict is skipHeaderToSemi generalized with awareness
 // of isDeclBoundaryKeyword, for the subset of skipHeaderToSemi's callers
 // -- parseContainer's header, parsePackage (which has no header content
@@ -887,12 +1020,12 @@ func (p *parser) skipHeaderToSemi() {
 // legitimately contain (ports, parameter ports, header imports, the
 // typedef's own name) has already been parsed, so nothing besides the
 // terminator itself or malformed trailing content can remain. Without
-// this, a missing ';' here silently runs straight through the next
-// declaration's own tokens and steals them -- the same failure mode
-// skipProceduralConstruct had, fixed the same way: a decl-boundary
+// this, a missing ';' here would silently run straight through the next
+// declaration's own tokens and steal them -- the same failure mode
+// skipProceduralConstruct guards against, the same way: a decl-boundary
 // keyword at depth zero stops the scan (unconsumed, left for the next
 // parseBody iteration to parse fresh) and records an error, and EOF with
-// no ';' ever found is now an error too, rather than returning silently.
+// no ';' ever found is an error too, rather than returning silently.
 // No isTypeCastKeyword guard is needed here (contrast collectExprUntil)
 // -- nothing expression-shaped, and so nothing that could contain a
 // cast, is ever legitimately left for this to scan over.
@@ -926,11 +1059,22 @@ func (p *parser) skipHeaderToSemiStrict() {
 	}
 }
 
+// expectHeaderSemi takes the ';' that must come next. Anything else is reported, and
+// skipped as far as the next one.
+func (p *parser) expectHeaderSemi() {
+	if t := p.peek(); t.Kind == token.KindSemi {
+		p.advance()
+		return
+	} else if t.Kind != token.KindEOF && !(t.Kind == token.KindKeyword && isDeclBoundaryKeyword(t.Text)) {
+		p.errorf(t, "expected ';', found %s", describeTok(t))
+	}
+	p.skipHeaderToSemiStrict()
+}
+
 // skipParenGroup consumes a single balanced "(...)" group, the cursor
-// expected to be at the opening '('. Used for a generate for/if/case
-// construct's condition/header (LRM 27.4, 27.5) -- never parsed, same
-// "declaration-grade, not full expression grammar" reasoning as
-// everywhere else in this parser. A no-op if the cursor isn't at '(' at
+// expected to be at the opening '('. Used for the condition after a
+// do-while's closing "while" (LRM 12.7.6, see continueAfterStatement), which
+// the enclosing statement parser reads again from the same tokens. A no-op if the cursor isn't at '(' at
 // all (a malformed "for"/"if"/"case" with no header), left for whatever
 // follows to fail its own dispatch and recover normally.
 func (p *parser) skipParenGroup() {
@@ -945,14 +1089,14 @@ func (p *parser) skipParenGroup() {
 }
 
 // skipToKeyword consumes tokens up to and including the next occurrence
-// of keyword at bracket/paren/brace depth zero. Used for a generate-case
-// construct's body (see the "case" dispatch in parseDecl) and for the
-// verification constructs (covergroup/property/sequence/clocking/
-// specify/checker) parseDecl recognizes only well enough to skip --
-// none of them are parsed item-by-item, matching skipBody's own
-// "declaration-grade, not full grammar" treatment of a function/task
-// body, including its same unexpected-EOF error if keyword is never
-// reached.
+// of keyword at bracket/paren/brace depth zero. It finds the extent of a
+// covergroup (endgroup), of a property or sequence declaration, of a property
+// or sequence skipped inside a clocking block, and of a randsequence; the
+// callers that build nodes parse the consumed tokens afterwards, as skipBody
+// does for a function/task body. It records the same unexpected-EOF error if
+// keyword is never reached. Each keyword in openers that appears at depth
+// zero starts a nested construct of the same kind, whose own end keyword
+// then does not close this one; a nil set means no such nesting.
 func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 	depth := 0
 	nested := 0
@@ -963,6 +1107,16 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 			return
 		}
 		if tok.Kind == token.KindKeyword {
+			if keyword == "endgroup" && tok.Text == "function" {
+				// A cross body may declare functions (LRM 19.6.1.3).
+				p.advance()
+				p.skipToKeyword("endfunction", nil)
+				continue
+			}
+			if outsideBrackets[tok.Text] && tok.Text != keyword && !isEndKeyword(tok.Text) || p.atModuleItem(keyword != "endgroup") {
+				p.errorf(tok, "expected %s before %q", keyword, tok.Text)
+				return
+			}
 			if openers[tok.Text] {
 				// A construct of the same kind opening inside this one, so
 				// the next matching end keyword closes THAT, not this. Only
@@ -1001,5 +1155,149 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 			}
 		}
 		p.advance()
+	}
+}
+
+// parsePureVirtual parses "pure virtual function/task ...;" at "pure": an
+// abstract class method, grammatically a prototype (no possible body) the same
+// way extern and a DPI import are, just spelled differently. Qualifiers may
+// follow: "pure virtual protected function ..." (LRM 8.21, A.1.9: pure virtual
+// { class_item_qualifier } method_prototype). quals holds those written before
+// "pure", already consumed and reported. ok is false, with nothing consumed, if
+// what follows is not that shape.
+func (p *parser) parsePureVirtual(quals map[string]bool) ([]ast.Decl, bool) {
+	if !p.pureVirtualAt(0) {
+		return nil, false
+	}
+	quals["pure"], quals["virtual"] = true, true
+	n := 2
+	for q := p.peekAt(n).Text; classItemQualifiers[q]; q = p.peekAt(n).Text {
+		quals[q] = true
+		n++
+	}
+	parse := p.parseFunction
+	if p.peekAt(n).Text == "task" {
+		parse = p.parseTask
+	}
+	for range n {
+		p.advance()
+	}
+	d, ok := markPure(parse(true))
+	setMethodQuals(quals, d)
+	return oneDecl(d, ok)
+}
+
+// pureVirtualAt reports whether the tokens from k on are "pure virtual",
+// class item qualifiers, then "function" or "task".
+func (p *parser) pureVirtualAt(k int) bool {
+	if p.peekAt(k).Text != "pure" || p.peekAt(k+1).Text != "virtual" {
+		return false
+	}
+	k += 2
+	for classItemQualifiers[p.peekAt(k).Text] {
+		k++
+	}
+	t := p.peekAt(k).Text
+	return t == "function" || t == "task"
+}
+
+// classItemQualifiers are the qualifiers a pure virtual method's prototype
+// may carry, after "pure virtual" (LRM A.1.9).
+var classItemQualifiers = map[string]bool{"static": true, "protected": true, "local": true}
+
+// markPure flags a just-parsed prototype as "pure" (LRM 8.21, 18.5.2).
+// markMethod records a method's "virtual" and "static" qualifiers.
+func markMethod(quals map[string]bool) func(ast.Decl, bool) ([]ast.Decl, bool) {
+	return func(d ast.Decl, ok bool) ([]ast.Decl, bool) {
+		setMethodQuals(quals, d)
+		return oneDecl(d, ok)
+	}
+}
+
+func setMethodQuals(quals map[string]bool, d ast.Decl) {
+	switch n := d.(type) {
+	case *ast.Function:
+		n.Virtual, n.Static, n.Access = quals["virtual"] || quals["pure"], quals["static"], access(quals)
+	case *ast.Task:
+		n.Virtual, n.Static, n.Access = quals["virtual"] || quals["pure"], quals["static"], access(quals)
+	}
+}
+
+// access is the visibility a run of member qualifiers gives (LRM 8.18):
+// "local", "protected", or "" for a public member.
+func access(quals map[string]bool) string {
+	switch {
+	case quals["local"]:
+		return "local"
+	case quals["protected"]:
+		return "protected"
+	}
+	return ""
+}
+
+func markPure(d ast.Decl, ok bool) (ast.Decl, bool) {
+	switch n := d.(type) {
+	case *ast.Function:
+		n.Pure, n.Virtual = true, true
+	case *ast.Task:
+		n.Pure, n.Virtual = true, true
+	case *ast.Constraint:
+		n.Pure = true
+	}
+	return d, ok
+}
+
+// parseExternContainer parses "extern module name [#(params)] [(ports)];" and
+// the interface, program and primitive forms (LRM 23.5), the cursor on
+// "extern".
+func (p *parser) parseExternContainer() (ast.Decl, bool) {
+	p.advance() // "extern"
+	n := &ast.ExternContainer{Kind: p.advance().Text}
+	if n.Kind == "macromodule" {
+		n.Kind = "module"
+	}
+	if t := p.peek().Text; t == "automatic" || t == "static" {
+		p.advance()
+	}
+	name, ok := p.expectIdent()
+	if !ok {
+		return nil, false
+	}
+	n.Name, n.Position = name.Text, p.namePosition(name)
+	n.Params = p.parseParamPortList()
+	n.Ports = p.parsePortList()
+	p.endHeader()
+	return n, true
+}
+
+// parseChecker parses "checker name [(ports)]; ... endchecker [: name]" (LRM
+// 17.2), the cursor on "checker".
+func (p *parser) parseChecker() (ast.Decl, bool) {
+	p.advance()
+	name, ok := p.expectIdent()
+	if !ok {
+		return nil, false
+	}
+	n := &ast.Checker{Name: name.Text}
+	n.Position = p.namePosition(name)
+	if p.peek().Kind == token.KindLParen {
+		n.Ports = p.parseAssertionPorts(p.parenGroup())
+	}
+	p.endHeader()
+	p.closing = n.Name
+	body, end, _ := p.parseBody("endchecker")
+	n.Body = body
+	n.EndLine, n.EndCharacter = end.Line, end.Character
+	return n, true
+}
+
+// rejectItems reports each of body that is not allowed where it is. It stays in
+// the tree.
+func (p *parser) rejectItems(body []ast.Decl, message string, bad func(ast.Decl) bool) {
+	for _, d := range body {
+		if bad(d) {
+			pos := d.Pos()
+			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
+		}
 	}
 }

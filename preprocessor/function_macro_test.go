@@ -113,9 +113,9 @@ func TestFunctionLikeMacroExpansionTaggedWithInvocation(t *testing.T) {
 	}
 }
 
-// The too-few-arguments direction has always been reported; the surplus
-// direction used to be dropped silently, so "`F(1,2)" on a one-parameter
-// macro expanded to "1" with nothing said about the 2. LRM 22.5.1 makes
+// Both directions are reported: too few arguments, and a surplus, which
+// would otherwise be dropped silently, so "`F(1,2)" on a one-parameter
+// macro would expand to "1" with nothing said about the 2. LRM 22.5.1 makes
 // it an error, and sv-tests pins it (chapter-22/22.5.1--define-expansion_8).
 func TestFunctionLikeMacroWithTooManyArgumentsIsReported(t *testing.T) {
 	toks, errs := pp(t, "`define F(a) a\n`F(1,2)\n")
@@ -133,4 +133,14 @@ func TestFunctionLikeMacroWithExactArgumentsIsNotReported(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("expected no errors, got %+v", errs)
 	}
+}
+
+// TestMacroBodyWithLineComments keeps a macro going past a line comment that
+// ends in a backslash, and drops the comment (LRM 22.5.1).
+func TestMacroBodyWithLineComments(t *testing.T) {
+	toks, errs := pp(t, "`define M(n) \\\n  input n // the input \\\n  , output o\n`M(a)")
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %+v", errs)
+	}
+	assertTexts(t, toks, "input", "a", ",", "output", "o")
 }

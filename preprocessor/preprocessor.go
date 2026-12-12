@@ -18,9 +18,12 @@ package preprocessor
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 
-	"github.com/jfetkotto/svparse/lexer"
-	"github.com/jfetkotto/svparse/token"
+	"github.com/jfetkotto/svparse/v2/lexer"
+	"github.com/jfetkotto/svparse/v2/token"
 )
 
 // Token is one preprocessed token. Kind/Text/Line/Character (embedded
@@ -35,6 +38,21 @@ type Token struct {
 	File        string
 	MacroName   string
 	InvokedFrom *Token
+	// Nettype is, on the keyword that opens a module, interface or program,
+	// the `default_nettype in force there (LRM 22.8).
+	Nettype Nettype
+	// Drive is, on the same keywords, the `unconnected_drive in force there
+	// (LRM 22.9).
+	Drive Drive
+	// Demoted is set on a word that is a keyword of the language but not of
+	// the `begin_keywords set in force, so it is an ordinary identifier there
+	// (LRM 22.14).
+	Demoted bool
+	// spaced is set, only while a macro is being expanded, on a token written
+	// with white space before it as the macro's body lays it out: an
+	// argument's first token takes the gap before the formal it replaces.
+	// A stringized “ `"...`" “ keeps exactly those gaps (LRM 22.5.1).
+	spaced bool
 }
 
 // Error is a non-fatal problem noticed while preprocessing (a malformed
@@ -67,17 +85,38 @@ type tokenSource struct {
 	toks  []Token
 	pos   int
 	onPop func() // e.g. clearing include-cycle or macro-self-reference tracking
+	// file is the cached lexing toks come from, for an included file read
+	// from a LexCache; nil otherwise.
+	file *lexedFile
 }
 
 type preprocessor struct {
-	stack     []*tokenSource
-	macros    map[string]*macroDef
-	expanding map[string]bool
-	including map[string]bool // resolved paths currently on the active include stack -- see handleInclude
-	cond      []condFrame
-	resolver  IncludeResolver
+	keepComments bool
+	comments     []Comment // see Options.KeepComments
+	lexed        *LexCache
 
+	stack  []*tokenSource
+	macros *macroTable
+	// references collects the names looked up, when it is wanted.
+	references map[string]bool
+	// written collects the names defined or undefined, along with references;
+	// cleared is set by `undefineall.
+	written     map[string]bool
+	cleared     bool
+	expanding   map[string]bool
+	including   map[string]bool // resolved paths currently on the active include stack -- see handleInclude
+	cond        []condFrame
+	resolver    IncludeResolver
+	nettype     Nettype             // the last `default_nettype, for emit
+	drive       Drive               // the `unconnected_drive in force, for emit
+	designDepth int                 // open module/interface/... declarations, for `resetall
+	condDepth   int                 // parentheses open in a conditional expression
+	keywords    []func(string) bool // open `begin_keywords regions; nil = every keyword is reserved
+
+	// out is the output so far: done holds the chunks already filled, in
+	// order, and out the one being filled (see put).
 	out  []Token
+	done [][]Token
 	errs []Error
 
 	// steps counts main-loop iterations, i.e. tokens consumed from any
@@ -122,18 +161,115 @@ type Options struct {
 	// function-like macro this way, matching +define+'s own CLI-level
 	// semantics -- it only ever defines a name to a flat token sequence.
 	InitialMacros map[string]string
+
+	// Macros are definitions in force before the file's first token: the
+	// Result.Macros of the file before it, when the files make one
+	// compilation unit and directives carry from one to the next (LRM
+	// 3.12.1). nil starts a unit: empty, then InitialMacros, which are not
+	// applied again to a file that continues one.
+	Macros *Macros
+
+	// KeepComments makes PreprocessDetailed return the comments of the file and
+	// of everything it includes. It has no effect on PreprocessWithOptions,
+	// which has nowhere to return them, and it never changes the tokens.
+	KeepComments bool
+
+	// Lexed, if set, keeps what lexing each included file gave, so that a file
+	// read by many of the files of a design is lexed once. It may be shared
+	// by concurrent calls. The tokens are shared and never written.
+	Lexed *LexCache
+
+	// RecordReferences makes PreprocessDetailed return Result.References,
+	// Result.Written and Result.Cleared.
+	RecordReferences bool
+}
+
+// Comment is a source comment with the file it is in. Its position is its true
+// position in File, like a Token's.
+type Comment struct {
+	token.Comment
+	File string
+}
+
+// Result is everything a preprocessing run produces.
+type Result struct {
+	Tokens   []Token
+	Errors   []Error
+	Comments []Comment // only with Options.KeepComments, in the order the sources were read
+	// Macros are the definitions in force at the end of the file, to hand to
+	// the next file of the same compilation unit (Options.Macros). It is
+	// Options.Macros itself when the file changed nothing.
+	Macros *Macros
+	// References are, in order and only with Options.RecordReferences, the
+	// names whose definitions the result depended on, defined or not: macros
+	// used, tested by `ifdef and the like, or undefined, and "`default_nettype"
+	// if a design element took its setting from the starting set. A change to the
+	// starting set that touches none of them changes nothing but Macros.
+	References []string
+	// Written are, likewise, the names the file defined or undefined, whether
+	// or not that changed them, and "`default_nettype" if it set that. With References it says what another starting
+	// set would do: a file that refers to none of the differences leaves that
+	// set Updated, from Macros, with these.
+	Written []string
+	// Cleared is set, likewise, if the file removed every definition
+	// (`undefineall), whatever it started from.
+	Cleared bool
+}
+
+// Macros is a set of macro definitions carried from one file to the next,
+// along with the `default_nettype and `unconnected_drive in force, which
+// carry as they do. It
+// is immutable, so one value may start several files, at once if need be, and
+// sets made one from another share what they have in common.
+type Macros struct {
+	root    *macroTable
+	nettype Nettype
+	drive   Drive
+}
+
+// PreprocessDetailed is PreprocessWithOptions that returns a Result, so it can
+// also hand back the comments (see Options.KeepComments). The tokens and errors
+// are exactly what PreprocessWithOptions returns.
+//
+// Comments come from every source text read: the file, and each `include in
+// the order it was reached. A comment inside an inactive `ifdef branch is
+// still returned, since it is still in the file; one inside a `define body is
+// returned once, where it is written, not once per expansion. A file that is
+// included twice has its comments returned twice; see CommentIndex.
+func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
+	p := newPreprocessor(resolver)
+	p.keepComments = opts.KeepComments
+	p.lexed = opts.Lexed
+	if opts.RecordReferences {
+		p.references, p.written = map[string]bool{}, map[string]bool{}
+	}
+	if opts.Macros != nil {
+		p.macros, p.nettype, p.drive = opts.Macros.root, opts.Macros.nettype, opts.Macros.drive
+	} else {
+		p.seedInitialMacros(opts.InitialMacros)
+	}
+	p.including[path] = true
+	p.pushFile(path, text)
+	p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
+	p.run()
+	p.reportUnterminatedConditionals()
+	macros := opts.Macros
+	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype || macros.drive != p.drive {
+		macros = &Macros{root: p.macros, nettype: p.nettype, drive: p.drive}
+	}
+	return Result{Tokens: p.output(), Errors: p.errs, Comments: p.comments, Macros: macros,
+		References: slices.Sorted(maps.Keys(p.references)),
+		Written:    slices.Sorted(maps.Keys(p.written)),
+		Cleared:    p.references != nil && p.cleared}
 }
 
 // PreprocessWithOptions is Preprocess with additional configuration -- see
 // Options.
 func PreprocessWithOptions(path, text string, resolver IncludeResolver, opts Options) ([]Token, []Error) {
-	p := newPreprocessor(resolver)
-	p.seedInitialMacros(opts.InitialMacros)
-	p.including[path] = true // seeds cycle detection for the root file too; never explicitly cleared, since nothing needs to re-include root after the run completes
-	p.pushFile(path, text)
-	p.run()
-	p.reportUnterminatedConditionals()
-	return p.out, p.errs
+	// Comments have nowhere to go here, so don't spend time collecting them.
+	opts.KeepComments = false
+	r := PreprocessDetailed(path, text, resolver, opts)
+	return r.Tokens, r.Errors
 }
 
 // newPreprocessor builds a preprocessor with the default step budget.
@@ -142,7 +278,6 @@ func PreprocessWithOptions(path, text string, resolver IncludeResolver, opts Opt
 // budget works.
 func newPreprocessor(resolver IncludeResolver) *preprocessor {
 	return &preprocessor{
-		macros:    make(map[string]*macroDef),
 		expanding: make(map[string]bool),
 		including: make(map[string]bool),
 		resolver:  resolver,
@@ -167,11 +302,11 @@ func (p *preprocessor) seedInitialMacros(macros map[string]string) {
 		if n := len(body); n > 0 && body[n-1].Kind == token.KindEOF {
 			body = body[:n-1]
 		}
-		p.macros[name] = &macroDef{
+		p.macros = p.macros.set(name, &macroDef{
 			name:    name,
 			body:    body,
 			defFile: initialMacroFile,
-		}
+		})
 	}
 }
 
@@ -181,7 +316,17 @@ func (p *preprocessor) seedInitialMacros(macros map[string]string) {
 // source (a macro expansion's source is built by substitution instead,
 // see expandMacro).
 func (p *preprocessor) lexToTokens(file, text string) []Token {
-	lexToks, lexErrs := lexer.Lex(text)
+	var lexToks []token.Token
+	var lexErrs []lexer.Error
+	if p.keepComments && file != initialMacroFile {
+		var comments []token.Comment
+		lexToks, comments, lexErrs = lexer.LexWithComments(text)
+		for _, c := range comments {
+			p.comments = append(p.comments, Comment{Comment: c, File: file})
+		}
+	} else {
+		lexToks, lexErrs = lexer.Lex(text)
+	}
 	for _, e := range lexErrs {
 		p.errorf(file, e.Line, e.Character, "%s", e.Message)
 	}
@@ -224,7 +369,7 @@ func (p *preprocessor) run() {
 			// (lexer.Lex always appends one) -- never emitted.
 		case tok.Kind == token.KindDirective:
 			p.handleDirective(tok, src)
-		case tok.Kind == token.KindPaste || tok.Kind == token.KindMacroQuote:
+		case tok.Kind == token.KindPaste || tok.Kind == token.KindMacroQuote || tok.Kind == token.KindMacroEscQuote:
 			// A “ `` “/“ `" “ reaching the main loop directly (rather than
 			// via expandMacro pushing a macroDef.body -- see substitute,
 			// which always resolves these away before the result is
@@ -238,16 +383,16 @@ func (p *preprocessor) run() {
 				p.errorf(tok.File, tok.Line, tok.Character, "%q is only meaningful inside a `define body", tok.Text)
 			}
 		case p.active():
-			p.out = append(p.out, tok)
+			p.emit(tok)
 		}
 	}
 }
 
 // knownArgumentDirectives are compiler directives (LRM chapter 22) this
-// preprocessor recognizes by name but doesn't parse the argument grammar
-// of -- synthesis/tool/timing metadata, entirely out of scope for a
-// declaration-grade parser, same reasoning as skipAttributeInstances in
-// the parser package. Recognizing them by name (rather than treating them
+// preprocessor recognizes by name and removes from the output: their
+// arguments are validated by checkDirective, and `default_nettype is tracked
+// (trackNettype), but none of them reaches the parser as tokens. Recognizing
+// them by name (rather than treating them
 // like any other backtick-prefixed token) is what lets handleDirective
 // safely discard the rest of their line: an unrecognized backtick-
 // prefixed token might just be an inline reference to an undefined macro
@@ -264,8 +409,21 @@ var knownArgumentDirectives = map[string]bool{
 	"celldefine":          true,
 	"endcelldefine":       true,
 	"resetall":            true,
-	"begin_keywords":      true,
-	"end_keywords":        true,
+	// The optional directives of Annex E, read and dropped: they steer a
+	// simulator's delay and charge-decay models, which nothing here uses.
+	"default_decay_time":      true,
+	"default_trireg_strength": true,
+	"delay_mode_distributed":  true,
+	"delay_mode_path":         true,
+	"delay_mode_unit":         true,
+	"delay_mode_zero":         true,
+}
+
+// bareDirectives are the ones of those that take no argument (LRM 22.3, 22.10,
+// E.5).
+var bareDirectives = map[string]bool{
+	"resetall": true, "celldefine": true, "endcelldefine": true,
+	"delay_mode_distributed": true, "delay_mode_path": true, "delay_mode_unit": true, "delay_mode_zero": true,
 }
 
 // handleDirective dispatches a KindDirective token by name. Every SV
@@ -296,17 +454,41 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 		case "undef":
 			p.handleUndef(tok, src)
 		case "undefineall":
-			p.macros = make(map[string]*macroDef)
+			p.macros, p.cleared = nil, true
 		case "include":
 			p.handleInclude(tok, src)
+		case "begin_keywords":
+			p.handleBeginKeywords(tok, src)
+		case "end_keywords":
+			p.handleEndKeywords(tok)
+		case "__FILE__":
+			// LRM 22.13: the name of the file being compiled, as a string.
+			t := tok
+			t.Kind, t.Text = token.KindStringLiteral, `"`+tok.File+`"`
+			p.emit(t)
+		case "__LINE__":
+			// LRM 22.13: the line number, counted from 1.
+			t := tok
+			t.Kind, t.Text = token.KindIntLiteral, strconv.Itoa(tok.Line+1)
+			p.emit(t)
 		default:
-			if def, ok := p.macros[tok.Text]; ok && !p.expanding[tok.Text] {
-				p.expandMacro(def, tok, src)
+			if def, ok := p.lookup(tok.Text); ok {
+				if !withinOwnExpansion(tok) {
+					p.expandMacro(def, tok, src)
+					return
+				}
+				// A macro whose expansion contains a use of itself is an
+				// error (LRM 22.5.1), reported at the use written in the
+				// source. The inner use passes through as a token, as an
+				// undefined macro's does.
+				root := outermostUse(tok)
+				p.errorf(root.File, root.Line, root.Character, "macro `%s expands to a use of itself (LRM 22.5.1)", tok.Text)
+				p.put(tok)
 				return
 			}
 			if knownArgumentDirectives[tok.Text] {
-				// A recognized directive whose argument grammar this
-				// preprocessor doesn't parse, but whose name and argument
+				// A recognized directive whose arguments checkDirective
+				// validates and which produces no output, so its name and argument
 				// tokens (the rest of this logical line, possibly empty --
 				// e.g. `resetall`/`celldefine` take none) still shouldn't
 				// leak into the output stream, where a parser has no way to
@@ -314,7 +496,31 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// `default_nettype wire`). Consistent with every
 				// conditional/macro-handled directive above, none of which
 				// produce output tokens of their own either.
-				p.collectLogicalLine(src, tok.Line)
+				var args []Token
+				// What follows one that takes no argument is ordinary source,
+				// and reported there if it makes no sense.
+				if !bareDirectives[tok.Text] {
+					args = p.collectLogicalLine(src, tok.Line)
+				}
+				p.checkDirective(tok, args)
+				p.trackNettype(tok, args)
+				p.trackDrive(tok, args)
+				p.skipProtectedText(tok, args, src)
+				return
+			}
+			if v, ok := coverageConstants[tok.Text]; ok {
+				// LRM 20.14 predefines these; emitted at the reference's own
+				// position, as a literal, so the tokens sit inside whatever
+				// expression holds them. A macro of the same name wins (above).
+				if v < 0 {
+					minus := tok
+					minus.Kind, minus.Text = token.KindSub, "-"
+					p.emit(minus)
+					v = -v
+				}
+				num := tok
+				num.Kind, num.Text = token.KindIntLiteral, strconv.Itoa(v)
+				p.emit(num)
 				return
 			}
 			// A truly unrecognized directive, or a bare reference to an
@@ -325,8 +531,30 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			// might just be an inline macro reference inside a larger
 			// expression ("logic [`WIDTH-1:0] data;" with WIDTH never
 			// `defined), not a line-level directive.
-			p.out = append(p.out, tok)
+			p.put(tok)
 		}
+	}
+}
+
+// skipProtectedText drops the encrypted text that follows a "`pragma protect
+// data_block" (or key_block, digest_block) line, up to the next directive: it
+// is base64 or similar text, not SystemVerilog, and its characters would
+// otherwise reach the parser as tokens (LRM 34.4, 34.5).
+func (p *preprocessor) skipProtectedText(tok Token, args []Token, src *tokenSource) {
+	if tok.Text != "pragma" || len(args) < 2 || args[0].Text != "protect" {
+		return
+	}
+	switch args[1].Text {
+	case "data_block", "key_block", "digest_block":
+	default:
+		return
+	}
+	for src.pos < len(src.toks) {
+		t := src.toks[src.pos]
+		if t.Kind == token.KindEOF || t.Kind == token.KindDirective {
+			return
+		}
+		src.pos++
 	}
 }
 
@@ -355,4 +583,54 @@ func (p *preprocessor) peek(src *tokenSource) (tok Token, ok bool) {
 
 func (p *preprocessor) errorf(file string, line, char int, format string, args ...any) {
 	p.errs = append(p.errs, Error{File: file, Line: line, Character: char, Message: fmt.Sprintf(format, args...)})
+}
+
+// coverageConstants are the constants of the coverage control system functions
+// (LRM 20.14, "Coverage system functions").
+var coverageConstants = map[string]int{
+	"SV_COV_START": 0, "SV_COV_STOP": 1, "SV_COV_RESET": 2, "SV_COV_CHECK": 3,
+	"SV_COV_MODULE": 10, "SV_COV_HIER": 11,
+	"SV_COV_ASSERTION": 20, "SV_COV_FSM_STATE": 21, "SV_COV_STATEMENT": 22, "SV_COV_TOGGLE": 23,
+	"SV_COV_ERROR": -2, "SV_COV_NOCOV": -1, "SV_COV_OK": 0, "SV_COV_PARTIAL": 2,
+}
+
+// withinOwnExpansion reports whether a macro use came from the body of the
+// macro it names, directly or through the macros that body used: expanding
+// it again would never end. A use written in an argument keeps the origin of
+// where the argument was written, so "`MAX(a, `MAX(b, c))" expands both.
+func withinOwnExpansion(tok Token) bool {
+	for t, i := &tok, 0; t != nil && i < maxMacroChain; t, i = t.InvokedFrom, i+1 {
+		if t.MacroName == tok.Text {
+			return true
+		}
+	}
+	return false
+}
+
+// outermostUse is the macro use written in the source that tok's expansion
+// started from: the end of its chain of invocations.
+func outermostUse(tok Token) Token {
+	t := tok
+	for i := 0; t.InvokedFrom != nil && i < maxMacroChain; i++ {
+		t = *t.InvokedFrom
+	}
+	return t
+}
+
+// maxMacroChain bounds the walk up a token's chain of invocations.
+const maxMacroChain = 10000
+
+// lookup is the definition of name in force, noting that it was asked for.
+func (p *preprocessor) lookup(name string) (*macroDef, bool) {
+	if p.references != nil {
+		p.references[name] = true
+	}
+	return p.macros.get(name)
+}
+
+// note records that name was defined or undefined.
+func (p *preprocessor) note(name string) {
+	if p.written != nil {
+		p.written[name] = true
+	}
 }

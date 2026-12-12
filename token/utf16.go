@@ -1,6 +1,6 @@
 // Package token holds the lexer's token kinds and shared position
-// helpers. It exists as its own package (rather than living inside a
-// future parser package) because both a lexer and anything downstream of
+// helpers. It exists as its own package (rather than living inside the
+// parser package) because both a lexer and anything downstream of
 // it need to agree on how positions are represented.
 package token
 
