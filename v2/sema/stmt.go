@@ -365,7 +365,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.assignOpRules(ctx.scope, n)
 		c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), n.LHS, kind)
 		if kind == "nonblocking" {
-			c.dynamicElement(ctx.scope, n.LHS)
+			c.nonblockingTarget(ctx.scope, n.LHS)
 		}
 		c.checkEnumAssign(ctx.scope, n)
 		c.checkConstProperty(&ctx, n)
@@ -1183,9 +1183,10 @@ func inputIsNet(sym *Symbol) bool {
 	return sym.Port != nil && !sym.Port.Var
 }
 
-// dynamicElement reports a nonblocking assignment to an element of a dynamic
-// array, queue or associative array (LRM 10.4.2).
-func (c *checker) dynamicElement(s *Scope, lhs ast.Expr) {
+// nonblockingTarget reports a nonblocking assignment to an element of a
+// dynamic array, queue or associative array, or to an automatic variable
+// (LRM 10.4.2): either may no longer exist when the update is made.
+func (c *checker) nonblockingTarget(s *Scope, lhs ast.Expr) {
 	if s == nil {
 		return
 	}
@@ -1194,6 +1195,11 @@ func (c *checker) dynamicElement(s *Scope, lhs ast.Expr) {
 		case *ast.Paren:
 			e = x.X
 		case *ast.MemberSelect:
+			if b, _ := c.m.Query(s, x.X); b != nil {
+				if _, handle := Resolve(b.Type()).(*Class); handle {
+					return // a property of an object, which outlives any call
+				}
+			}
 			e = x.X
 		case *ast.RangeSelect:
 			e = x.X
@@ -1206,6 +1212,13 @@ func (c *checker) dynamicElement(s *Scope, lhs ast.Expr) {
 				}
 			}
 			e = x.X
+		case *ast.Ident:
+			// An automatic variable may be gone by the time the update is
+			// made (LRM 10.4.2, 13.3.2).
+			if sym := s.Lookup(x.Name).Symbol; sym != nil && automaticSymbol(sym) {
+				c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a nonblocking assignment cannot write the automatic variable %q (LRM 10.4.2)", x.Name)
+			}
+			return
 		default:
 			return
 		}
