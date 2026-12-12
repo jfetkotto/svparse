@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/jfetkotto/svparse/v2/preprocessor"
-
 // ContainerKind distinguishes the three container shapes that are
 // otherwise structurally identical (ports, parameter ports, a body).
 type ContainerKind int
@@ -38,10 +36,9 @@ type Container struct {
 	UnconnectedDrive string
 }
 
-// Class is a class declaration. Extends/ExtendsArgs describe an "extends
-// Base(args)" clause (ExtendsArgs is the deprecated raw constructor-call
-// argument list to super, empty unless explicit args were written, and
-// ExtendsArgExprs its parsed form);
+// Class is a class declaration. Extends and ExtendsArgExprs describe an
+// "extends Base(args)" clause (ExtendsArgExprs is the constructor arguments
+// passed to super, empty unless written);
 // Implements lists any interface classes implemented. IsInterfaceClass
 // distinguishes "interface class Foo;" (which shares this same shape --
 // extends/params/body -- rather than a container's ports/body shape)
@@ -61,9 +58,7 @@ type Class struct {
 	Extends      string
 	ExtendsTypes []Type
 
-	// Deprecated: use ExtendsArgExprs.
-	ExtendsArgs     []preprocessor.Token
-	ExtendsArgExprs []Expr // parsed ExtendsArgs, one per argument (as in a Call's Args)
+	ExtendsArgExprs []Expr // one per argument (as in a Call's Args)
 
 	// Implements lists the implemented interface classes' bare names, and
 	// ImplementsTypes their full references, in the same order.

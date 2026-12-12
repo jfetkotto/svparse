@@ -5,23 +5,13 @@
 // sibling token/lexer split for the same reasoning: vocabulary and algorithm
 // stay separate.
 //
-// A sub-expression of a declaration -- a default value, an array-dimension
-// bound, a parameter override's value, a port-connection expression -- is
-// held twice: as the raw []preprocessor.Token span exactly as written, and as
-// a parsed sibling field (InitialExpr, DefaultExpr, LeftExpr, ...) holding
-// the expression tree. The raw spans are deprecated; use the parsed sibling
-// (and ExprString to print it). They are kept populated because module
-// versions that read them must keep working and the parser's own recovery
-// uses them. A parsed sibling is nil when its span is empty, and a *BadExpr
-// over the whole span when the span did not parse. A parsed sibling can also
-// be set directly, with no raw span, by the statement parser (a for-loop
-// declaration's initializer).
+// A sub-expression of a declaration (a default value, a dimension bound, a
+// parameter override's value, a port-connection expression) is nil when it is
+// absent, and a *BadExpr over its tokens when it did not parse.
 //
 // Walk and Inspect traverse a tree in source order (go/ast style), and Dump
 // renders one as a compact S-expression for golden tests and debugging.
 package ast
-
-import "github.com/jfetkotto/svparse/v2/preprocessor"
 
 // Position is embedded in every node. Line/Character mark the node's
 // name (or, where there's no name, its start); EndLine/EndCharacter mark
@@ -173,20 +163,15 @@ type Type struct {
 	InterfaceSelect []Dim
 }
 
-// Dim is one array/bit-range dimension: [Left:Right] (a range) or
-// [Left] alone (an unsized/queue-style dimension, Right nil). Left/Right
-// are raw expression token spans -- see the package doc comment.
+// Dim is one array/bit-range dimension: [LeftExpr:RightExpr] (a range) or
+// [LeftExpr] alone (RightExpr nil), with both nil for "[]".
 //
-// LeftExpr and RightExpr are the parsed forms of Left and Right: nil when the
-// bound is absent, a *BadExpr covering the tokens if they did not parse. A
+// A bound is a *BadExpr covering its tokens if they did not parse. A
 // lone bound that is just a name ("[N]") is wrapped in a *TypeOrExpr, since in
 // a declarator it is a size or, for an associative array, an index type.
 // Wildcard marks the "[*]" index of a wildcard associative array (LRM 7.8.1),
-// which is not an expression; Left holds its "*" token and LeftExpr is nil.
+// which is not an expression, so LeftExpr is nil.
 type Dim struct {
-	// Deprecated: use LeftExpr and RightExpr (and Wildcard for "[*]").
-	Left, Right []preprocessor.Token
-
 	LeftExpr, RightExpr Expr
 	Wildcard            bool
 }

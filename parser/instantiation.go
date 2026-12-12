@@ -226,11 +226,11 @@ func (p *parser) parseParamOverrideGroup(group []preprocessor.Token) ast.ParamOv
 		name := group[1].Text
 		namePos := p.namePosition(group[1])
 		if len(group) >= 4 && group[2].Kind == token.KindLParen && group[len(group)-1].Kind == token.KindRParen {
-			return ast.ParamOverride{Position: namePos, Name: name, Value: group[3 : len(group)-1]}
+			return ast.ParamOverride{Position: namePos, Name: name, ValueExpr: deferSpan(group[3 : len(group)-1])}
 		}
 		return ast.ParamOverride{Position: namePos, Name: name}
 	}
-	return ast.ParamOverride{Position: p.tokensSpan(group), Value: group}
+	return ast.ParamOverride{Position: p.tokensSpan(group), ValueExpr: deferSpan(group)}
 }
 
 // parseInstanceGroup parses one already-comma-isolated instance:
@@ -338,16 +338,16 @@ func (p *parser) parsePortConnectionGroup(group []preprocessor.Token) ast.PortCo
 		name := group[1].Text
 		namePos := p.namePosition(group[1])
 		if len(group) >= 4 && group[2].Kind == token.KindLParen && group[len(group)-1].Kind == token.KindRParen {
-			return ast.PortConnection{Position: namePos, Name: name, Expr: group[3 : len(group)-1]}
+			return ast.PortConnection{Position: namePos, Name: name, ConnExpr: deferSpan(group[3 : len(group)-1])}
 		}
 		if len(group) >= 3 && group[2].Kind == token.KindLParen {
 			// A '(' with no clean matching trailing ')' detected (malformed) --
 			// treat everything after '(' as the expression anyway, tolerant.
-			return ast.PortConnection{Position: namePos, Name: name, Expr: group[3:]}
+			return ast.PortConnection{Position: namePos, Name: name, ConnExpr: deferSpan(group[3:])}
 		}
 		return ast.PortConnection{Position: namePos, Name: name, Implicit: true}
 	}
-	return ast.PortConnection{Position: p.tokensSpan(group), Expr: group}
+	return ast.PortConnection{Position: p.tokensSpan(group), ConnExpr: deferSpan(group)}
 }
 
 // namedEntry reports what stands between the name of ".name(...)" and its

@@ -43,8 +43,8 @@ var exprCases = []struct {
 	{"scoped", &ast.ScopedName{Scope: id("pkg"), Name: "x"}, "(:: pkg x)\n"},
 	{"scoped nests left", &ast.ScopedName{Scope: &ast.ScopedName{Scope: id("pkg"), Name: "C"}, Name: "x"}, "(:: (:: pkg C) x)\n"},
 	{"parameterized name", &ast.ParameterizedName{Name: "C", Overrides: []ast.ParamOverride{
-		{ValueExpr: lit("8")}, {Name: "W", ValueExpr: lit("2")}, {Value: tk("4")}}},
-		"(param-name C 8 .W 2 \"4\")\n"},
+		{ValueExpr: lit("8")}, {Name: "W", ValueExpr: lit("2")}, {ValueExpr: lit("4")}}},
+		"(param-name C 8 .W 2 4)\n"},
 	{"package-qualified parameterized name", &ast.ParameterizedName{Scope: id("pkg"), Name: "C", Overrides: []ast.ParamOverride{{ValueExpr: lit("8")}}},
 		"(param-name pkg::C 8)\n"},
 	{"member select nests left", &ast.MemberSelect{X: &ast.MemberSelect{X: id("a"), Member: "b"}, Member: "c"}, "(. (. a b) c)\n"},
@@ -91,7 +91,7 @@ var exprCases = []struct {
 	{"pattern tagged", &ast.PatternTagged{Member: "Valid", Sub: &ast.PatternBind{Name: "n"}}, "(pattern-tagged Valid .n)\n"},
 	{"pattern struct", &ast.PatternStruct{Names: []string{"a", ""}, Items: []ast.Expr{&ast.PatternWild{}, lit("1")}}, "(pattern-struct a:.* 1)\n"},
 	{"type reference", &ast.TypeRef{X: id("x")}, "(typeof x)\n"},
-	{"data type in expression position", &ast.TypeExpr{Type: ast.Type{Name: "logic", PackedDims: []ast.Dim{{Left: tk("7"), Right: tk("0")}}}}, "<logic [7:0]>\n"},
+	{"data type in expression position", &ast.TypeExpr{Type: ast.Type{Name: "logic", PackedDims: []ast.Dim{{LeftExpr: lit("7"), RightExpr: lit("0")}}}}, "<logic [7:0]>\n"},
 	{"type or expr", &ast.TypeOrExpr{X: id("T")}, "(type-or-expr T)\n"},
 	{"prefix incdec", &ast.IncDec{Op: "++", Prefix: true, X: id("i")}, "(pre++ i)\n"},
 	{"postfix incdec", &ast.IncDec{Op: "--", X: id("i")}, "(post-- i)\n"},
@@ -277,9 +277,9 @@ func TestExprStringExamples(t *testing.T) {
 		{&ast.RangeSelect{X: id("a"), Kind: ast.RangePlus, Left: id("i"), Right: lit("4")}, "a[i +: 4]"},
 		{&ast.Streaming{Op: ">>", Elems: []ast.Expr{id("a")}}, "{>> {a}}"},
 		{&ast.Ident{Name: `\a+b`}, `\a+b `},
-		{&ast.TypeExpr{Type: ast.Type{Name: "bit", PackedDims: []ast.Dim{{Left: adjacentToks("0", "'", "(", "0", ")")}}}}, "bit [0'(0)]"},
+		{&ast.TypeExpr{Type: ast.Type{Name: "bit", PackedDims: []ast.Dim{{LeftExpr: &ast.Cast{Type: lit("0"), X: lit("0")}}}}}, "bit [0'(0)]"},
 		{&ast.BadExpr{Tokens: tk("a", "+")}, "a +"},
-		{&ast.TypeExpr{Type: ast.Type{Name: "bit", PackedDims: []ast.Dim{{Left: tk(`\esc`)}}}}, `bit [\esc ]`},
+		{&ast.TypeExpr{Type: ast.Type{Name: "bit", PackedDims: []ast.Dim{{LeftExpr: id(`\esc`)}}}}, `bit [\esc ]`},
 	}
 	for _, c := range cases {
 		if got := ast.ExprString(c.expr); got != c.want {

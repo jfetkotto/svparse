@@ -98,7 +98,7 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 			}
 		}
 		for _, p := range l.Ports {
-			if p.DefaultExpr == nil && len(p.Default) == 0 {
+			if p.DefaultExpr == nil {
 				required++
 			}
 		}

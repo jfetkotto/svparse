@@ -256,18 +256,14 @@ func sexpr(head string, parts ...string) string {
 	return b.String()
 }
 
-// overrideText is one "#( ... )" entry: ".name value" or just "value", using
-// the parsed expression when present and the raw span otherwise.
+// overrideText is one "#( ... )" entry: ".name value" or just "value".
 func overrideText(o ParamOverride) string {
 	var parts []string
 	if o.Name != "" {
 		parts = append(parts, "."+o.Name)
 	}
-	switch {
-	case o.ValueExpr != nil:
+	if o.ValueExpr != nil {
 		parts = append(parts, exprText(o.ValueExpr))
-	case len(o.Value) > 0:
-		parts = append(parts, span(o.Value))
 	}
 	return strings.Join(parts, " ")
 }

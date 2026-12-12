@@ -16,9 +16,8 @@
 // swallow the rest of the file. The tokens inside that extent are then
 // parsed by a bounded sub-parser that cannot read past it. Errors found
 // there are collected and reported by Parse after the declaration errors.
-// Expression spans of declarations are also kept as raw token spans
-// (deprecated) next to their parsed siblings, which fillExprs fills at the
-// end of Parse.
+// Expression spans of declarations are captured the same way and parsed by
+// fillExprs at the end of Parse.
 package parser
 
 import (

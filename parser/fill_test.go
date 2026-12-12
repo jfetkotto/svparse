@@ -1,106 +1,16 @@
 package parser
 
 import (
-	goast "go/ast"
-	goparser "go/parser"
-	gotoken "go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
-
-// rawSpanSiblings maps every raw expression span field in package ast to the
-// field holding its parsed form. TestEveryRawSpanFieldHasASibling fails if a
-// new []preprocessor.Token field appears in ast without an entry here, so a
-// new raw span cannot ship without fillExprs (and this file) learning it.
-var rawSpanSiblings = map[string]string{
-	"Dim.Left":            "Dim.LeftExpr",
-	"Dim.Right":           "Dim.RightExpr",
-	"Variable.Initial":    "Variable.InitialExpr",
-	"Parameter.Default":   "Parameter.DefaultExpr",
-	"EnumMember.Value":    "EnumMember.ValueExpr",
-	"Port.Default":        "Port.DefaultExpr",
-	"PortDecl.Default":    "PortDecl.DefaultExpr",
-	"Arg.Default":         "Arg.DefaultExpr",
-	"Class.ExtendsArgs":   "Class.ExtendsArgExprs",
-	"ParamOverride.Value": "ParamOverride.ValueExpr",
-	"PortConnection.Expr": "PortConnection.ConnExpr",
-}
-
-// notDeclarationSpans are []preprocessor.Token fields that are not raw
-// expression spans of a declaration.
-var notDeclarationSpans = map[string]bool{
-	"BadExpr.Tokens": true, // the tokens a BadExpr stands for
-	"RawStmt.Tokens": true, // the tokens a recognised-but-unmodeled statement stands for
-	"BadStmt.Tokens": true, // the tokens a BadStmt stands for
-	// An inline constraint block keeps its text beside the parsed Items, and a
-	// constraint item that could not be parsed keeps what it covered.
-	"ConstraintBlock.Tokens": true,
-	"ConstraintRaw.Tokens":   true,
-}
-
-func TestEveryRawSpanFieldHasASibling(t *testing.T) {
-	files, err := filepath.Glob("../ast/*.go")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no ast sources found: %v", err)
-	}
-	var found []string
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		f, err := goparser.ParseFile(gotoken.NewFileSet(), file, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, d := range f.Decls {
-			gd, ok := d.(*goast.GenDecl)
-			if !ok {
-				continue
-			}
-			for _, spec := range gd.Specs {
-				ts, ok := spec.(*goast.TypeSpec)
-				if !ok {
-					continue
-				}
-				st, ok := ts.Type.(*goast.StructType)
-				if !ok {
-					continue
-				}
-				for _, field := range st.Fields.List {
-					arr, ok := field.Type.(*goast.ArrayType)
-					if !ok {
-						continue
-					}
-					sel, ok := arr.Elt.(*goast.SelectorExpr)
-					if !ok || sel.Sel.Name != "Token" {
-						continue
-					}
-					for _, name := range field.Names {
-						found = append(found, ts.Name.Name+"."+name.Name)
-					}
-				}
-			}
-		}
-	}
-	sort.Strings(found)
-	if len(found) < len(rawSpanSiblings) {
-		t.Fatalf("scan found only %v: it is broken", found)
-	}
-	for _, f := range found {
-		if _, ok := rawSpanSiblings[f]; !ok && !notDeclarationSpans[f] {
-			t.Errorf("ast field %s is a raw token span with no parsed sibling in rawSpanSiblings", f)
-		}
-	}
-}
 
 // parseDecls preprocesses and parses src, returning every preprocessor and
 // parser error together.
@@ -129,43 +39,10 @@ func find[T ast.Node](f *ast.File) (found T, ok bool) {
 	return found, ok
 }
 
-// spanOracle checks a raw span against its parsed sibling: present exactly
-// when the span is non-empty, and a BadExpr over the whole span exactly when
-// ParseExpr rejects it.
-func spanOracle(t *testing.T, where string, raw []preprocessor.Token, got ast.Expr, wildcard bool) {
-	t.Helper()
-	if len(raw) == 0 {
-		if got != nil {
-			t.Errorf("%s: empty span but sibling is %T", where, got)
-		}
-		return
-	}
-	if wildcard {
-		if got != nil {
-			t.Errorf("%s: wildcard dimension should have no expression, got %T", where, got)
-		}
-		return
-	}
-	if got == nil {
-		t.Errorf("%s: span %q has no parsed sibling", where, strings.Join(tokenTexts(raw), " "))
-		return
-	}
-	_, errs := ParseExpr(raw)
-	bad, isBad := got.(*ast.BadExpr)
-	switch {
-	case len(errs) > 0 && !isBad:
-		t.Errorf("%s: ParseExpr rejects %q but the sibling is %T", where, tokenTexts(raw), got)
-	case len(errs) == 0 && isBad:
-		t.Errorf("%s: ParseExpr accepts %q but the sibling is a BadExpr", where, strings.Join(tokenTexts(raw), " "))
-	case isBad && len(bad.Tokens) != len(raw):
-		t.Errorf("%s: BadExpr covers %d of %d tokens", where, len(bad.Tokens), len(raw))
-	}
-}
-
-// TestFillExprsCoversEveryRawSpanInTheCorpus walks all 1014 vendored files:
-// every raw span must have its sibling, parsed or BadExpr as ParseExpr says.
-func TestFillExprsCoversEveryRawSpanInTheCorpus(t *testing.T) {
-	slots := 0
+// TestNoPendingSpanInTheCorpus walks every vendored file: fillExprs must have
+// replaced each placeholder the declaration parser left.
+func TestNoPendingSpanInTheCorpus(t *testing.T) {
+	exprs := 0
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
@@ -177,48 +54,12 @@ func TestFillExprsCoversEveryRawSpanInTheCorpus(t *testing.T) {
 		rel, _ := filepath.Rel(corpusDir, path)
 		toks, _ := preprocessor.Preprocess(rel, string(data), corpusIncludeResolver{})
 		f, _ := Parse(rel, toks)
-
 		ast.Inspect(f, func(n ast.Node) bool {
-			if n == nil {
-				return true
+			if _, ok := n.(*pendingSpan); ok {
+				t.Errorf("%s:%d: a captured span was never parsed", rel, n.Pos().Line+1)
 			}
-			at := func(kind string) string { return rel + ":" + strconv.Itoa(n.Pos().Line+1) + " " + kind }
-			check := func(kind string, raw []preprocessor.Token, e ast.Expr) {
-				slots++
-				spanOracle(t, at(kind), raw, e, false)
-			}
-			dims := func(kind string, ds []ast.Dim) {
-				for _, d := range ds {
-					slots += 2
-					spanOracle(t, at(kind+" Left"), d.Left, d.LeftExpr, d.Wildcard)
-					spanOracle(t, at(kind+" Right"), d.Right, d.RightExpr, false)
-				}
-			}
-			switch n := n.(type) {
-			case *ast.Variable:
-				check("Variable.Initial", n.Initial, n.InitialExpr)
-				dims("Variable dim", n.UnpackedDims)
-			case *ast.Parameter:
-				check("Parameter.Default", n.Default, n.DefaultExpr)
-				dims("Parameter dim", n.UnpackedDims)
-			case *ast.EnumMember:
-				check("EnumMember.Value", n.Value, n.ValueExpr)
-			case *ast.Port:
-				check("Port.Default", n.Default, n.DefaultExpr)
-				dims("Port dim", n.UnpackedDims)
-			case *ast.PortDecl:
-				dims("PortDecl dim", n.UnpackedDims)
-			case *ast.Arg:
-				check("Arg.Default", n.Default, n.DefaultExpr)
-				dims("Arg dim", n.UnpackedDims)
-			case *ast.Instance:
-				dims("Instance dim", n.UnpackedDims)
-			case *ast.Type:
-				dims("Type dim", n.PackedDims)
-			case *ast.ParamOverride:
-				check("ParamOverride.Value", n.Value, n.ValueExpr)
-			case *ast.PortConnection:
-				check("PortConnection.Expr", n.Expr, n.ConnExpr)
+			if _, ok := n.(ast.Expr); ok {
+				exprs++
 			}
 			return true
 		})
@@ -227,8 +68,8 @@ func TestFillExprsCoversEveryRawSpanInTheCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slots < 3000 {
-		t.Fatalf("only %d span slots checked: the walk is broken", slots)
+	if exprs < 3000 {
+		t.Fatalf("only %d expressions seen: the walk is broken", exprs)
 	}
 }
 
@@ -246,19 +87,11 @@ func TestFillMalformedSpanBecomesBadExprAndIsReported(t *testing.T) {
 	if !isBad {
 		t.Fatalf("DefaultExpr = %T, want *ast.BadExpr", p.DefaultExpr)
 	}
-	if len(bad.Tokens) != 4 || len(p.Default) != 4 {
-		t.Errorf("BadExpr covers %d tokens, raw span has %d, want both 4", len(bad.Tokens), len(p.Default))
+	if len(bad.Tokens) != 4 {
+		t.Fatalf("BadExpr covers %d tokens, want 4", len(bad.Tokens))
 	}
-	if bad.Pos().Character != p.Default[0].Character {
-		t.Errorf("BadExpr starts at %d, want the span start %d", bad.Pos().Character, p.Default[0].Character)
-	}
-}
-
-func TestFillKeepsRawSpansAlongsideParsedOnes(t *testing.T) {
-	f, _ := parseDecls(t, "module m; localparam int P = 1 + 2; endmodule")
-	p, _ := find[*ast.Parameter](f)
-	if len(p.Default) != 3 || p.DefaultExpr == nil {
-		t.Errorf("raw span has %d tokens, DefaultExpr = %v: both must be populated", len(p.Default), p.DefaultExpr)
+	if bad.Pos().Character != bad.Tokens[0].Character {
+		t.Errorf("BadExpr starts at %d, want the span start %d", bad.Pos().Character, bad.Tokens[0].Character)
 	}
 }
 
@@ -285,7 +118,7 @@ endmodule`)
 	}
 
 	w, _ := find[*ast.Variable](f)
-	if !w.UnpackedDims[0].Wildcard || w.UnpackedDims[0].LeftExpr != nil || len(w.UnpackedDims[0].Left) != 1 {
+	if !w.UnpackedDims[0].Wildcard || w.UnpackedDims[0].LeftExpr != nil {
 		t.Errorf("wildcard dimension = %+v: want Wildcard with no expression and the raw * kept", w.UnpackedDims[0])
 	}
 }

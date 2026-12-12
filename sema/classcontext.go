@@ -72,7 +72,7 @@ func constructor(cl *ast.Class) *ast.Function {
 // "super.new(args)" call supplies them (LRM 8.17).
 func (c *checker) chaining(cs *Scope, cl *ast.Class) {
 	base, ok := c.m.superScope(cs).Node.(*ast.Class)
-	if !ok || len(cl.ExtendsArgs) > 0 || len(cl.ExtendsArgExprs) > 0 {
+	if !ok || len(cl.ExtendsArgExprs) > 0 {
 		return
 	}
 	bnew := constructor(base)
@@ -81,7 +81,7 @@ func (c *checker) chaining(cs *Scope, cl *ast.Class) {
 	}
 	need := false
 	for _, a := range inheritedArgs(bnew.Args) {
-		if a.DefaultExpr == nil && a.Default == nil {
+		if a.DefaultExpr == nil {
 			need = true
 		}
 	}

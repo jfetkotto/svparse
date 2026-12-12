@@ -97,8 +97,8 @@ func TestParameterizedClassValuesAreParsed(t *testing.T) {
 	if got := strings.TrimSpace(ast.Dump(ov[0].ValueExpr)); got != "(+ 5 1)" {
 		t.Errorf("first value = %s, want (+ 5 1)", got)
 	}
-	if ov[1].Name != "W" || len(ov[1].Value) != 1 {
-		t.Errorf("second override = %+v: raw value should be kept", ov[1])
+	if ov[1].Name != "W" || ov[1].ValueExpr == nil {
+		t.Errorf("second override = %+v: the value should be kept", ov[1])
 	}
 }
 

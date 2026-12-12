@@ -10,8 +10,8 @@ import (
 // "virtual interface class", consuming whichever prefix is actually
 // present, then a parameter port list, an "extends" clause (each base is a
 // class reference with an optional package qualifier and parameter list, see
-// parseClassTypeRef, then an optional constructor argument list, kept as the
-// deprecated raw span ast.Class.ExtendsArgs and parsed into ExtendsArgExprs), and an "implements" clause.
+// parseClassTypeRef, then an optional constructor argument list), and an
+// "implements" clause.
 func (p *parser) parseClass() (ast.Decl, bool) {
 	virtual := false
 	if p.peek().Text == "virtual" {
@@ -57,7 +57,9 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 				if p.peek().Kind == token.KindLParen {
 					p.advance()
 					end := p.parenGroupEnd()
-					cls.ExtendsArgs = p.toks[p.pos:end]
+					if args := deferSpan(p.toks[p.pos:end]); args != nil {
+						cls.ExtendsArgExprs = []ast.Expr{args}
+					}
 					p.pos = end
 					if !p.expectKind(token.KindRParen, "')' to close the constructor arguments") {
 						break // the header is broken; what follows is the class body or the next declaration

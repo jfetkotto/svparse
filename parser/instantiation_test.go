@@ -24,10 +24,10 @@ func TestInstantiationBasic(t *testing.T) {
 	if len(conns) != 2 {
 		t.Fatalf("expected 2 connections, got %+v", conns)
 	}
-	if conns[0].Name != "clk" || len(conns[0].Expr) != 1 || conns[0].Expr[0].Text != "clk" {
+	if conns[0].Name != "clk" || src(conns[0].ConnExpr) != "clk" {
 		t.Fatalf("unexpected clk connection: %+v", conns[0])
 	}
-	if conns[1].Name != "rst_n" || len(conns[1].Expr) != 1 || conns[1].Expr[0].Text != "rst_n" {
+	if conns[1].Name != "rst_n" || src(conns[1].ConnExpr) != "rst_n" {
 		t.Fatalf("unexpected rst_n connection: %+v", conns[1])
 	}
 }
@@ -57,7 +57,7 @@ func TestInstantiationPositionalConnection(t *testing.T) {
 	body := moduleBody(t, "leaf u_leaf(clk, rst_n);")
 	inst := body[0].(*ast.Instantiation)
 	conns := inst.Instances[0].Connections
-	if conns[0].Name != "" || len(conns[0].Expr) != 1 || conns[0].Expr[0].Text != "clk" {
+	if conns[0].Name != "" || src(conns[0].ConnExpr) != "clk" {
 		t.Fatalf("unexpected positional connection: %+v", conns[0])
 	}
 }
@@ -74,7 +74,7 @@ func TestInstantiationExplicitlyUnconnectedPort(t *testing.T) {
 	body := moduleBody(t, "leaf u_leaf(.unused());")
 	inst := body[0].(*ast.Instantiation)
 	conns := inst.Instances[0].Connections
-	if conns[0].Name != "unused" || conns[0].Implicit || len(conns[0].Expr) != 0 {
+	if conns[0].Name != "unused" || conns[0].Implicit || conns[0].ConnExpr != nil {
 		t.Fatalf("unexpected connection: %+v", conns[0])
 	}
 }
@@ -85,10 +85,10 @@ func TestInstantiationParamOverridesNamed(t *testing.T) {
 	if len(inst.ParamOverrides) != 2 {
 		t.Fatalf("expected 2 param overrides, got %+v", inst.ParamOverrides)
 	}
-	if inst.ParamOverrides[0].Name != "WIDTH" || tokenTexts(inst.ParamOverrides[0].Value)[0] != "8" {
+	if inst.ParamOverrides[0].Name != "WIDTH" || src(inst.ParamOverrides[0].ValueExpr) != "8" {
 		t.Fatalf("unexpected WIDTH override: %+v", inst.ParamOverrides[0])
 	}
-	if inst.ParamOverrides[1].Name != "DEPTH" || tokenTexts(inst.ParamOverrides[1].Value)[0] != "16" {
+	if inst.ParamOverrides[1].Name != "DEPTH" || src(inst.ParamOverrides[1].ValueExpr) != "16" {
 		t.Fatalf("unexpected DEPTH override: %+v", inst.ParamOverrides[1])
 	}
 }
@@ -99,7 +99,7 @@ func TestInstantiationParamOverridesPositional(t *testing.T) {
 	if len(inst.ParamOverrides) != 2 {
 		t.Fatalf("expected 2 param overrides, got %+v", inst.ParamOverrides)
 	}
-	if inst.ParamOverrides[0].Name != "" || tokenTexts(inst.ParamOverrides[0].Value)[0] != "8" {
+	if inst.ParamOverrides[0].Name != "" || src(inst.ParamOverrides[0].ValueExpr) != "8" {
 		t.Fatalf("unexpected first override: %+v", inst.ParamOverrides[0])
 	}
 }
@@ -153,7 +153,7 @@ func TestInstantiationInstanceArray(t *testing.T) {
 	body := moduleBody(t, "leaf u_leaf[4](.clk(clk));")
 	inst := body[0].(*ast.Instantiation)
 	instance := inst.Instances[0]
-	if len(instance.UnpackedDims) != 1 || instance.UnpackedDims[0].Left[0].Text != "4" {
+	if len(instance.UnpackedDims) != 1 || src(instance.UnpackedDims[0].LeftExpr) != "4" {
 		t.Fatalf("unexpected instance array dims: %+v", instance)
 	}
 }
@@ -162,15 +162,8 @@ func TestInstantiationConnectionExpressionWithNestedCall(t *testing.T) {
 	body := moduleBody(t, "leaf u_leaf(.data(foo(1,2)));")
 	inst := body[0].(*ast.Instantiation)
 	conn := inst.Instances[0].Connections[0]
-	got := tokenTexts(conn.Expr)
-	want := []string{"foo", "(", "1", ",", "2", ")"}
-	if len(got) != len(want) {
-		t.Fatalf("Expr = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("Expr = %v, want %v", got, want)
-		}
+	if got, want := src(conn.ConnExpr), "foo(1,2)"; got != want {
+		t.Fatalf("Expr = %q, want %q", got, want)
 	}
 }
 
@@ -187,7 +180,7 @@ func TestVariableDeclarationUsingTypedefStillWorks(t *testing.T) {
 func TestVariableDeclarationUsingTypedefWithInitializer(t *testing.T) {
 	body := moduleBody(t, "my_type_t x = DEFAULT;")
 	v := body[0].(*ast.Variable)
-	if len(v.Initial) != 1 || v.Initial[0].Text != "DEFAULT" {
+	if src(v.InitialExpr) != "DEFAULT" {
 		t.Fatalf("unexpected variable: %+v", v)
 	}
 }
@@ -206,7 +199,7 @@ func TestVariableDeclarationUsingTypedefWithUnpackedArray(t *testing.T) {
 	// "x[4]" with no '(' after -- an array of my_type_t, not an instance.
 	body := moduleBody(t, "my_type_t x[4];")
 	v := body[0].(*ast.Variable)
-	if len(v.UnpackedDims) != 1 || v.UnpackedDims[0].Left[0].Text != "4" {
+	if len(v.UnpackedDims) != 1 || src(v.UnpackedDims[0].LeftExpr) != "4" {
 		t.Fatalf("unexpected variable: %+v", v)
 	}
 }
@@ -288,7 +281,7 @@ func TestEmptyListEntries(t *testing.T) {
 		t.Errorf("empty entries kept: %+v %+v", named, ordered)
 	}
 	conns := ordered.Instances[0].Connections
-	if len(conns) != 3 || len(conns[2].Expr) != 0 {
+	if len(conns) != 3 || conns[2].ConnExpr != nil {
 		t.Fatalf("ordered connections: %+v", conns)
 	}
 	if p := conns[2].Pos(); p.Line != 2 || p.Character != 25 || p.EndCharacter != 26 {

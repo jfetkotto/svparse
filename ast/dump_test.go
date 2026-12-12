@@ -2,18 +2,11 @@ package ast
 
 import (
 	"testing"
-
-	"github.com/jfetkotto/svparse/v2/preprocessor"
-	"github.com/jfetkotto/svparse/v2/token"
 )
 
-func tk(texts ...string) []preprocessor.Token {
-	toks := make([]preprocessor.Token, len(texts))
-	for i, s := range texts {
-		toks[i] = preprocessor.Token{Token: token.Token{Text: s}}
-	}
-	return toks
-}
+func num(text string) Expr { return &Literal{Kind: LitInt, Text: text} }
+
+func id(name string) Expr { return &Ident{Name: name} }
 
 func TestDumpNodes(t *testing.T) {
 	cases := []struct {
@@ -21,7 +14,7 @@ func TestDumpNodes(t *testing.T) {
 		node Node
 		want string
 	}{
-		{"port-decl", &PortDecl{Direction: DirInout, Name: "p", Type: Type{Name: "wire"}, UnpackedDims: []Dim{{Left: tk("3")}}},
+		{"port-decl", &PortDecl{Direction: DirInout, Name: "p", Type: Type{Name: "wire"}, UnpackedDims: []Dim{{LeftExpr: num("3")}}},
 			"(port-decl inout p <wire> [3])\n"},
 		{"unknown container kind never panics", &Container{ContainerKind: 9, Name: "x"},
 			"(container?9 x)\n"},
@@ -30,21 +23,21 @@ func TestDumpNodes(t *testing.T) {
 		{"task with qualified parameterized arg type",
 			&Task{Name: "t", Prototype: true, Args: []Arg{{Direction: DirRef, Name: "r", Type: Type{
 				PackageQualifier: "p", Name: "c",
-				ParamOverrides: []ParamOverride{{Name: "W", Value: tk("8")}, {Value: tk("2")}},
+				ParamOverrides: []ParamOverride{{Name: "W", ValueExpr: num("8")}, {ValueExpr: num("2")}},
 			}}}},
 			`(task t prototype
-  (arg ref r <p::c #(.W "8", "2")>))
+  (arg ref r <p::c #(.W 8, 2)>))
 `},
 		{"type with modport", &Type{Name: "bus", Modport: "mp", Unsigned: true},
 			"(type bus.mp unsigned)\n"},
-		{"unsized and queue dims", &Variable{Name: "q", UnpackedDims: []Dim{{Left: tk("$")}, {}}},
+		{"unsized and queue dims", &Variable{Name: "q", UnpackedDims: []Dim{{LeftExpr: &Literal{Kind: LitUnbounded, Text: "$"}}, {}}},
 			"(variable q [$] [])\n"},
-		{"range dims keep token spacing normalised", &Variable{Name: "w", Type: Type{Name: "logic", PackedDims: []Dim{{Left: tk("N", "-", "1"), Right: tk("0")}}}},
-			"(variable w <logic [N - 1:0]>)\n"},
-		{"class flags", &Class{Name: "c", Virtual: true, IsInterfaceClass: true, Extends: "b", ExtendsArgs: tk("1"), Implements: []string{"i", "j"}},
-			`(class c virtual interface extends=b extends-args="1" implements=i,j)` + "\n"},
-		{"untyped localparam", &Parameter{IsLocal: true, Name: "M", Default: tk("1")},
-			`(localparam M = "1")` + "\n"},
+		{"range dims print their trees", &Variable{Name: "w", Type: Type{Name: "logic", PackedDims: []Dim{{LeftExpr: &Binary{Op: "-", X: id("N"), Y: num("1")}, RightExpr: num("0")}}}},
+			"(variable w <logic [(- N 1):0]>)\n"},
+		{"class flags", &Class{Name: "c", Virtual: true, IsInterfaceClass: true, Extends: "b", ExtendsArgExprs: []Expr{num("1")}, Implements: []string{"i", "j"}},
+			`(class c virtual interface extends=b extends-args=[1] implements=i,j)` + "\n"},
+		{"untyped localparam", &Parameter{IsLocal: true, Name: "M", DefaultExpr: num("1")},
+			"(localparam M = 1)" + "\n"},
 		{"port with no direction or type", &Port{Name: "a"},
 			"(port a)\n"},
 		{"forward typedef", &Typedef{Name: "fwd"},

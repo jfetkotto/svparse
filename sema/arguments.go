@@ -72,10 +72,7 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
 	}
 	var missing []string
 	for k, f := range formals {
-		// The tokens say a default is written even when its expression did
-		// not parse.
-		//lint:ignore SA1019 Default is the only record of an unparsed default
-		if !given[k] && f.DefaultExpr == nil && len(f.Default) == 0 {
+		if !given[k] && f.DefaultExpr == nil {
 			missing = append(missing, f.Name)
 		}
 	}

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -41,15 +42,12 @@ func TestClassExtendsWithConstructorArgs(t *testing.T) {
 	if cls.Extends != "base_packet" {
 		t.Fatalf("unexpected extends: %+v", cls)
 	}
-	got := tokenTexts(cls.ExtendsArgs)
-	want := []string{"1", ",", "2"}
-	if len(got) != len(want) {
-		t.Fatalf("ExtendsArgs = %v, want %v", got, want)
+	var args []string
+	for _, a := range cls.ExtendsArgExprs {
+		args = append(args, src(a))
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("ExtendsArgs = %v, want %v", got, want)
-		}
+	if got, want := strings.Join(args, ","), "1,2"; got != want {
+		t.Fatalf("extends arguments = %q, want %q", got, want)
 	}
 }
 

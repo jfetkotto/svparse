@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/jfetkotto/svparse/v2/preprocessor"
-
 // Direction is a port or function/task argument's direction.
 // DirUnspecified means no direction was written -- the LRM gives this a
 // resolved meaning (inheriting the previous port/arg's direction, with
@@ -32,13 +30,11 @@ type Variable struct {
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
-	// Deprecated: use InitialExpr.
-	Initial     []preprocessor.Token // nil unless "= expr"
-	InitialExpr Expr                 // parsed Initial, or set directly (no Initial) by the statement parser
-	IsRand      bool
-	IsRandC     bool
-	IsStatic    bool
-	Const       bool // a class property declared "const" (LRM 8.20)
+	InitialExpr  Expr // nil unless "= expr", or a for loop's initializer
+	IsRand       bool
+	IsRandC      bool
+	IsStatic     bool
+	Const        bool // a class property declared "const" (LRM 8.20)
 	// Automatic is set for a variable declared "automatic" (LRM 6.21), as a
 	// block-local one may be; IsStatic for one declared "static".
 	Automatic bool
@@ -73,9 +69,7 @@ type Parameter struct {
 	Type         Type // zero value if untyped ("parameter WIDTH = 8" -- Type.Name is "")
 	Name         string
 	UnpackedDims []Dim
-	// Deprecated: use DefaultExpr.
-	Default     []preprocessor.Token
-	DefaultExpr Expr // parsed Default; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
+	DefaultExpr  Expr // nil without one; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
 	// ErrorLimit is the second value of a pulse control specparam,
 	// "specparam PATHPULSE$a$b = (reject, error);" (LRM 30.9, A.2.4), whose
 	// first value is DefaultExpr. Nil otherwise.
@@ -166,11 +160,8 @@ type EnumMember struct {
 	Name string
 	// Range is the "[N]" or "[N:M]" after the name, which makes the member
 	// stand for several constants (see Names); nil without one.
-	Range *Dim
-	// Deprecated: use ValueExpr.
-	Value []preprocessor.Token // nil unless "= expr"
-
-	ValueExpr Expr // parsed Value
+	Range     *Dim
+	ValueExpr Expr // nil unless "= expr"
 }
 
 // Port is one entry in a container's own header port list: an ANSI
@@ -194,9 +185,7 @@ type Port struct {
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
-	// Deprecated: use DefaultExpr.
-	Default     []preprocessor.Token
-	DefaultExpr Expr // parsed Default
+	DefaultExpr  Expr // nil without one
 	// Ref is what a non-ANSI port expression connects to inside the module:
 	// ".a(x)", "{b, c}" or "d[3:0]" (LRM 23.2.2.1). It is nil for an ordinary
 	// port and for ".p()". A port that is not written ".name(...)" has no Name.
@@ -234,9 +223,8 @@ type PortDecl struct {
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
-	// Default is the initial value of "output reg q = 0;" (LRM 23.2.2.1). A
+	// DefaultExpr is the initial value of "output reg q = 0;" (LRM 23.2.2.1). A
 	// declaration that completes a header port hands it to that Port.
-	Default     []preprocessor.Token
 	DefaultExpr Expr
 }
 
@@ -287,9 +275,7 @@ type Arg struct {
 	Type         Type
 	Name         string
 	UnpackedDims []Dim
-	// Deprecated: use DefaultExpr.
-	Default     []preprocessor.Token
-	DefaultExpr Expr // parsed Default
+	DefaultExpr  Expr // nil without one
 }
 
 // Function and Task are near-identical: a name, an argument list, and

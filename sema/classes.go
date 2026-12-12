@@ -280,7 +280,7 @@ func (c *checker) constructorArgs(decl *ast.Class, n *ast.New) {
 		}
 		need := 0
 		for _, a := range inheritedArgs(f.Args) {
-			if a.DefaultExpr == nil && a.Default == nil {
+			if a.DefaultExpr == nil {
 				need++
 			}
 		}

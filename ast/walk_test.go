@@ -126,7 +126,7 @@ func TestWalkTypedefDescendsIntoUnderlying(t *testing.T) {
 }
 
 func TestWalkVisitsTypeParamOverrides(t *testing.T) {
-	v := &Variable{Name: "o", Type: Type{Name: "cls", ParamOverrides: []ParamOverride{{Value: nil}, {Name: "N"}}}}
+	v := &Variable{Name: "o", Type: Type{Name: "cls", ParamOverrides: []ParamOverride{{}, {Name: "N"}}}}
 	var n int
 	Inspect(v, func(node Node) bool {
 		if _, ok := node.(*ParamOverride); ok {

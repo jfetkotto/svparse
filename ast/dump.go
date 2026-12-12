@@ -89,8 +89,6 @@ func describe(n Node) (head string, kids []Node) {
 		}
 		if len(n.ExtendsArgExprs) > 0 {
 			h += " extends-args=[" + strings.Join(exprTexts(n.ExtendsArgExprs), " ") + "]"
-		} else if len(n.ExtendsArgs) > 0 {
-			h += " extends-args=" + span(n.ExtendsArgs)
 		}
 		if len(n.ImplementsTypes) > 0 {
 			h += " implements=" + strings.Join(typeStrings(n.ImplementsTypes), ", ")
@@ -133,7 +131,7 @@ func describe(n Node) (head string, kids []Node) {
 		if len(n.Delay) > 0 {
 			h += " delay=[" + strings.Join(exprTexts(n.Delay), " ") + "]"
 		}
-		h += valueAttr(n.InitialExpr, n.Initial)
+		h += valueAttr(n.InitialExpr)
 		h += flag(n.IsRand, "rand") + flag(n.IsRandC, "randc") + flag(n.IsStatic, "static") + flag(n.Automatic, "automatic") + flag(n.Access != "", n.Access)
 		return h, typeKids(n.Type)
 	case *Parameter:
@@ -144,7 +142,7 @@ func describe(n Node) (head string, kids []Node) {
 		if n.IsSpecparam {
 			kw = "specparam"
 		}
-		return kw + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default) + errorLimit(n.ErrorLimit), typeKids(n.Type)
+		return kw + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr) + errorLimit(n.ErrorLimit), typeKids(n.Type)
 	case *Nettype:
 		h := "nettype " + n.Name + typeAttr(n.Type)
 		if n.ResolveFunc != "" {
@@ -169,15 +167,15 @@ func describe(n Node) (head string, kids []Node) {
 		if n.Range != nil {
 			r = []Dim{*n.Range}
 		}
-		return "enum-member " + n.Name + dims(r) + valueAttr(n.ValueExpr, n.Value), nil
+		return "enum-member " + n.Name + dims(r) + valueAttr(n.ValueExpr), nil
 	case *Port:
 		var ref []Node
 		if n.Ref != nil {
 			ref = []Node{n.Ref}
 		}
-		return "port" + direction(n.Direction) + attr("net", n.NetType) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), concat(typeKids(n.Type), ref)
+		return "port" + direction(n.Direction) + attr("net", n.NetType) + flag(n.Var, "var") + flag(n.Explicit, "explicit") + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr), concat(typeKids(n.Type), ref)
 	case *PortDecl:
-		return "port-decl" + direction(n.Direction) + attr("net", n.NetType) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		return "port-decl" + direction(n.Direction) + attr("net", n.NetType) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr), typeKids(n.Type)
 	case *Checker:
 		return "checker " + n.Name, concat(values(n.Ports), decls(n.Body))
 	case *Specify:
@@ -209,7 +207,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *ModportPort:
 		return "modport-port" + direction(n.Direction) + " " + n.Name, nil
 	case *Arg:
-		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr, n.Default), typeKids(n.Type)
+		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr), typeKids(n.Type)
 	case *Function:
 		return "function " + scoped(n.Scope, n.Name) + flag(n.Lifetime != "", n.Lifetime) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.DefaultArgs, "default-args") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
 			concat(typeKids(n.ReturnType), values(n.Args), decls(n.Decls), stmts(n.Stmts...))
@@ -391,7 +389,10 @@ func describe(n Node) (head string, kids []Node) {
 		if n.ConnExpr != nil {
 			return "connection ." + n.Name + attr("edge", n.Edge) + " " + exprText(n.ConnExpr), nil
 		}
-		return "connection" + namedValue(n.Name, n.Expr), nil
+		if n.Name != "" {
+			return "connection ." + n.Name, nil
+		}
+		return "connection", nil
 	}
 	if h, kids, ok := describeStmt(n); ok {
 		return h, kids
@@ -563,10 +564,12 @@ func dims(ds []Dim) string {
 		case dim.Wildcard:
 			b.WriteByte('*')
 		default:
-			b.WriteString(boundText(dim.LeftExpr, dim.Left))
-			if dim.Right != nil {
+			if dim.LeftExpr != nil {
+				b.WriteString(exprText(dim.LeftExpr))
+			}
+			if dim.RightExpr != nil {
 				b.WriteByte(':')
-				b.WriteString(boundText(dim.RightExpr, dim.Right))
+				b.WriteString(exprText(dim.RightExpr))
 			}
 		}
 		b.WriteByte(']')
@@ -574,41 +577,13 @@ func dims(ds []Dim) string {
 	return b.String()
 }
 
-// boundText is one dimension bound: the parsed expression if present, else
-// its raw tokens.
-func boundText(e Expr, raw []preprocessor.Token) string {
-	if e != nil {
-		return exprText(e)
-	}
-	return tokenText(raw)
-}
-
 // valueAttr is " = value" for a variable's initializer, a default, or an enum
-// value: the parsed expression if present, else the raw span quoted.
-func valueAttr(e Expr, raw []preprocessor.Token) string {
-	if e != nil {
-		return " = " + exprText(e)
-	}
-	return initial(raw)
-}
-
-func initial(toks []preprocessor.Token) string {
-	if len(toks) == 0 {
+// value, "" when there is none.
+func valueAttr(e Expr) string {
+	if e == nil {
 		return ""
 	}
-	return " = " + span(toks)
-}
-
-// namedValue is " .name "value"" with either half omitted when absent.
-func namedValue(name string, toks []preprocessor.Token) string {
-	var s string
-	if name != "" {
-		s += " ." + name
-	}
-	if len(toks) > 0 {
-		s += " " + span(toks)
-	}
-	return s
+	return " = " + exprText(e)
 }
 
 func span(toks []preprocessor.Token) string {

@@ -415,8 +415,6 @@ func declSource(d Decl) string {
 		out := kw + " " + typeSource(d.Type) + " " + identSource(d.Name) + dimsSource(d.UnpackedDims)
 		if d.DefaultExpr != nil {
 			out += " = " + exprSource(d.DefaultExpr)
-		} else if len(d.Default) > 0 {
-			out += " = " + tokenSource(d.Default)
 		}
 		return out + ";"
 	case *Typedef:
@@ -440,8 +438,6 @@ func declaratorSource(v *Variable) string {
 	switch {
 	case v.InitialExpr != nil:
 		out += " = " + exprSource(v.InitialExpr)
-	case len(v.Initial) > 0:
-		out += " = " + tokenSource(v.Initial)
 	}
 	return out
 }

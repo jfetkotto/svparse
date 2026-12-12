@@ -1292,7 +1292,7 @@ func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bo
 
 func needsArguments(fn *ast.Function) bool {
 	for i := range fn.Args {
-		if len(fn.Args[i].Default) == 0 && fn.Args[i].DefaultExpr == nil {
+		if fn.Args[i].DefaultExpr == nil {
 			return true
 		}
 	}

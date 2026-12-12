@@ -300,8 +300,9 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 	arg.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
-		arg.Default = sub.remainingTokens()
-		sub.requireValue(eq, arg.Default)
+		value := sub.remainingTokens()
+		arg.DefaultExpr = deferSpan(value)
+		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
 		// Same trailing-garbage backstop as parsePortEntry/
 		// parseVariableDeclarator -- anything left unconsumed here isn't

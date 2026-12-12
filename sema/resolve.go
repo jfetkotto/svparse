@@ -804,7 +804,7 @@ func (b *binder) unpacked(elem Type, d *ast.Dim, at ast.Position) Type {
 	switch {
 	case d.Wildcard:
 		return &AssocArray{Elem: elem}
-	case d.LeftExpr == nil && len(d.Left) == 0:
+	case d.LeftExpr == nil:
 		return &DynamicArray{Elem: elem}
 	}
 	if lit, ok := d.LeftExpr.(*ast.Literal); ok && lit.Kind == ast.LitUnbounded {

@@ -209,7 +209,7 @@ func (c *nameChecker) assertionCalls(s *Scope, e ast.Expr, formals map[string]bo
 		}
 		required := 0
 		for _, p := range ports {
-			if p.DefaultExpr == nil && len(p.Default) == 0 {
+			if p.DefaultExpr == nil {
 				required++
 			}
 		}

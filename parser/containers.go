@@ -681,7 +681,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 // module body declare an interface port (LRM 23.2.2.3, A.2.1.2), which has no
 // direction: so only a port still without one, and a user type name, match.
 func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
-	if v.Type.Name == "" || token.Keywords[v.Type.Name] || v.NetType != "" || v.Initial != nil {
+	if v.Type.Name == "" || token.Keywords[v.Type.Name] || v.NetType != "" || v.InitialExpr != nil {
 		return false
 	}
 	for i := range ports {
@@ -759,7 +759,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 				ports[i].NetType = pd.NetType
 				ports[i].Type = pd.Type
 				ports[i].UnpackedDims = pd.UnpackedDims
-				ports[i].Default = pd.Default
+				ports[i].DefaultExpr = pd.DefaultExpr
 				ports[i].FromBody = true
 				matched = true
 			}

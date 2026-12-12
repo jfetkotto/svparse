@@ -54,8 +54,8 @@ func ownTypes(root ast.Node) {
 }
 
 // cloneAggregate deep-copies an anonymous struct, union, or enum, including
-// aggregates nested in its members. It runs before fillExprs, so only raw
-// token spans (never mutated, so safe to share) need no copying.
+// aggregates nested in its members. It runs before fillExprs, so the
+// placeholders it shares (never mutated) need no copying.
 func cloneAggregate(d ast.Decl) ast.Decl {
 	switch d := d.(type) {
 	case *ast.Struct:
@@ -107,29 +107,57 @@ func cloneType(t ast.Type) ast.Type {
 	return t
 }
 
-// fillExprs populates the parsed-expression sibling of every raw expression
-// span in f: Variable.InitialExpr from Initial, Dim.LeftExpr from Dim.Left,
-// and so on (see the field docs in package ast). The raw spans are left
-// untouched.
+// pendingSpan stands in an expression field for a span the declaration parser
+// captured and fillExprs has yet to parse. It embeds BadExpr to be an
+// ast.Expr that Walk treats as a leaf. None is left in a finished tree.
+type pendingSpan struct{ ast.BadExpr }
+
+// deferSpan is a placeholder for toks, or nil for an empty span.
+func deferSpan(toks []preprocessor.Token) ast.Expr {
+	if len(toks) == 0 {
+		return nil
+	}
+	return &pendingSpan{ast.BadExpr{Tokens: toks}}
+}
+
+// spanOf returns the tokens of a span still to be parsed, nil for any other
+// expression.
+func spanOf(e ast.Expr) []preprocessor.Token {
+	if s, ok := e.(*pendingSpan); ok {
+		return s.Tokens
+	}
+	return nil
+}
+
+// resolve parses e with parse if it is a placeholder, and otherwise returns
+// it: expression-position parsing sets some of these fields directly.
+func resolve(e ast.Expr, parse func([]preprocessor.Token) ast.Expr) ast.Expr {
+	if s, ok := e.(*pendingSpan); ok {
+		return parse(s.Tokens)
+	}
+	return e
+}
+
+// fillExprs parses every expression span the declaration parser captured.
 //
 // It is a pass over the finished declaration tree rather than a change to each
-// place the declaration parser captures a span. The declaration parser finds
-// the span boundaries, so recovery does not depend on the expression grammar;
-// this pass only interprets what was captured.
+// place a span is captured. The declaration parser finds the span boundaries,
+// so recovery does not depend on the expression grammar; this pass only
+// interprets what was captured.
 //
 // A span that does not parse completely and cleanly becomes a *ast.BadExpr
 // over the whole span, so a consumer can still tell it was there, and its
 // first error is returned. Parse reports that error after the declaration
 // errors.
 func fillExprs(root ast.Node) (errs []Error) {
+	// span parses a plain expression, typed one that may also be a data type.
+	span := func(t []preprocessor.Token) ast.Expr { return parseSpan(t, false, &errs) }
+	typed := func(t []preprocessor.Token) ast.Expr { return parseSpan(t, true, &errs) }
+	param := func(t []preprocessor.Token) ast.Expr { return parseParamSpan(t, &errs) }
 	ast.Inspect(root, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Variable:
-			// A statement parser may have set the initializer directly (a for
-			// loop's declarations); keep it.
-			if n.InitialExpr == nil {
-				n.InitialExpr = parseSpan(n.Initial, false, &errs)
-			}
+			n.InitialExpr = resolve(n.InitialExpr, span)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Typedef:
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
@@ -137,34 +165,35 @@ func fillExprs(root ast.Node) (errs []Error) {
 			// A "parameter type T = ..." default is a data type, so a bare
 			// name there is a type-or-expression to be resolved later.
 			if n.Type.Name == "type" {
-				n.DefaultExpr = parseSpan(n.Default, true, &errs)
-			} else if lim, ok := pulseLimits(n); ok {
-				n.DefaultExpr = parseParamSpan(lim[0], &errs)
+				n.DefaultExpr = resolve(n.DefaultExpr, typed)
+			} else if lim, ok := pulseLimits(n.IsSpecparam, spanOf(n.DefaultExpr)); ok {
+				n.DefaultExpr = param(lim[0])
 				if len(lim) > 1 {
-					n.ErrorLimit = parseParamSpan(lim[1], &errs)
+					n.ErrorLimit = param(lim[1])
 				}
 			} else {
-				n.DefaultExpr = parseParamSpan(n.Default, &errs)
+				n.DefaultExpr = resolve(n.DefaultExpr, param)
 			}
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.EnumMember:
 			if n.Range != nil {
+				count := spanOf(n.Range.LeftExpr)
 				r := filledDims([]ast.Dim{*n.Range}, &errs)[0]
 				n.Range = &r
-				if names := n.Names(); len(names) == 1 && names[0] == n.Name && len(n.Range.Left) > 0 {
-					t := n.Range.Left[0]
+				if names := n.Names(); len(names) == 1 && names[0] == n.Name && len(count) > 0 {
+					t := count[0]
 					errs = append(errs, Error{File: t.File, Line: t.Line, Character: t.Character, Message: "an enum member range takes positive numbers"})
 				}
 			}
-			n.ValueExpr = parseSpan(n.Value, false, &errs)
+			n.ValueExpr = resolve(n.ValueExpr, span)
 		case *ast.Port:
-			n.DefaultExpr = parseSpan(n.Default, false, &errs)
+			n.DefaultExpr = resolve(n.DefaultExpr, span)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.PortDecl:
-			n.DefaultExpr = parseSpan(n.Default, false, &errs)
+			n.DefaultExpr = resolve(n.DefaultExpr, span)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Arg:
-			n.DefaultExpr = parseSpan(n.Default, false, &errs)
+			n.DefaultExpr = resolve(n.DefaultExpr, span)
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
 		case *ast.Instance:
 			n.UnpackedDims = filledDims(n.UnpackedDims, &errs)
@@ -174,20 +203,24 @@ func fillExprs(root ast.Node) (errs []Error) {
 			n.PackedDims = filledDims(n.PackedDims, &errs)
 			n.InterfaceSelect = filledDims(n.InterfaceSelect, &errs)
 		case *ast.ParamOverride:
-			// An override value may be a type. Overrides built by the
-			// expression parser already carry theirs.
-			if n.ValueExpr == nil {
-				n.ValueExpr = parseSpan(n.Value, true, &errs)
-			}
+			// An override value may be a type.
+			n.ValueExpr = resolve(n.ValueExpr, typed)
 		case *ast.PortConnection:
-			if len(n.Expr) > 1 && n.Expr[0].Kind == token.KindKeyword {
-				if t := n.Expr[0].Text; t == "posedge" || t == "negedge" || t == "edge" {
-					n.Edge, n.Expr = t, n.Expr[1:]
+			toks := spanOf(n.ConnExpr)
+			if len(toks) > 1 && toks[0].Kind == token.KindKeyword {
+				if t := toks[0].Text; t == "posedge" || t == "negedge" || t == "edge" {
+					n.Edge, toks = t, toks[1:]
 				}
 			}
-			n.ConnExpr = parseConnSpan(n.Expr, &errs)
+			if toks != nil {
+				n.ConnExpr = parseConnSpan(toks, &errs)
+			}
 		case *ast.Class:
-			n.ExtendsArgExprs = parseArgSpan(n.ExtendsArgs, &errs)
+			if len(n.ExtendsArgExprs) == 1 {
+				if toks := spanOf(n.ExtendsArgExprs[0]); toks != nil {
+					n.ExtendsArgExprs = parseArgSpan(toks, &errs)
+				}
+			}
 		}
 		return true
 	})
@@ -198,7 +231,7 @@ func fillExprs(root ast.Node) (errs []Error) {
 // copies because dimension arrays are shared: "logic [7:0] a, b, c;" yields
 // three Variables whose Types hold the same slice, and parsing in place would
 // hang one set of expression nodes under all three, turning the tree into a
-// graph. The raw token spans stay shared (they are never mutated).
+// graph.
 func filledDims(ds []ast.Dim, errs *[]Error) []ast.Dim {
 	if len(ds) == 0 {
 		return ds
@@ -206,21 +239,22 @@ func filledDims(ds []ast.Dim, errs *[]Error) []ast.Dim {
 	out := slices.Clone(ds)
 	for i := range out {
 		d := &out[i]
-		if d.LeftExpr != nil || d.Wildcard {
-			continue // already parsed (an expression-position type's are)
+		left, right := spanOf(d.LeftExpr), spanOf(d.RightExpr)
+		if left == nil && right == nil {
+			continue // "[]", or already parsed (an expression-position type's are)
 		}
-		if len(d.Left) == 1 && d.Left[0].Kind == token.KindMul && len(d.Right) == 0 {
-			d.Wildcard = true // "[*]", a wildcard associative array index (LRM 7.8.1)
+		if len(left) == 1 && left[0].Kind == token.KindMul && right == nil {
+			d.Wildcard, d.LeftExpr = true, nil // "[*]", a wildcard associative array index (LRM 7.8.1)
 			continue
 		}
 		// A lone name, "[N]", is a size or an associative array's index type.
-		d.LeftExpr = parseSpan(d.Left, len(d.Right) == 0, errs)
-		d.RightExpr = parseSpan(d.Right, false, errs)
+		d.LeftExpr = parseSpan(left, right == nil, errs)
+		d.RightExpr = parseSpan(right, false, errs)
 	}
 	return out
 }
 
-// parseSpan parses a raw span as one expression: nil for an empty span, the
+// parseSpan parses a captured span as one expression: nil for an empty span, the
 // tree if the whole span parsed without error, otherwise a BadExpr over all of
 // it, with its first error added to errs. If wrap, a name-shaped result is
 // marked as type-or-expression.
@@ -382,9 +416,8 @@ func deepCopy(v reflect.Value) reflect.Value {
 // "( reject_limit [, error_limit] )" (LRM 30.9, A.2.4), into its limits. A
 // specparam whose value is any other expression reports false and is parsed
 // as one expression.
-func pulseLimits(n *ast.Parameter) ([][]preprocessor.Token, bool) {
-	t := n.Default
-	if !n.IsSpecparam || len(t) < 3 || t[0].Kind != token.KindLParen || t[len(t)-1].Kind != token.KindRParen ||
+func pulseLimits(isSpecparam bool, t []preprocessor.Token) ([][]preprocessor.Token, bool) {
+	if !isSpecparam || len(t) < 3 || t[0].Kind != token.KindLParen || t[len(t)-1].Kind != token.KindRParen ||
 		t[len(t)-2].Kind == token.KindComma {
 		return nil, false
 	}

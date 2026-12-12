@@ -489,5 +489,5 @@ var netKeywords = map[string]bool{
 // has a default value (LRM 23.2.2.4).
 func portHasDefault(p *sema.Symbol) bool {
 	d, ok := p.Decl.(*ast.Port)
-	return ok && d.Default != nil
+	return ok && d.DefaultExpr != nil
 }

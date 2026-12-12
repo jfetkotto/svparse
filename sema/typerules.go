@@ -74,7 +74,7 @@ func (c *nameChecker) packedDimRules(base Type, t *ast.Type) {
 	}
 	for i := range t.PackedDims {
 		d := &t.PackedDims[i]
-		if d.LeftExpr == nil && !d.Wildcard && len(d.Left) == 0 {
+		if d.LeftExpr == nil && !d.Wildcard {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
 				Message: "a packed dimension needs a range (LRM 7.4.1)"})
 			return

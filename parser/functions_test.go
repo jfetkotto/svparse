@@ -96,7 +96,7 @@ func TestFunctionArgDirectionsAndDefault(t *testing.T) {
 	if fn.Args[0].Direction != ast.DirInput || fn.Args[1].Direction != ast.DirOutput {
 		t.Fatalf("unexpected directions: %+v", fn.Args[:2])
 	}
-	if fn.Args[2].Direction != ast.DirUnspecified || len(fn.Args[2].Default) != 1 || fn.Args[2].Default[0].Text != "5" {
+	if fn.Args[2].Direction != ast.DirUnspecified || src(fn.Args[2].DefaultExpr) != "5" {
 		t.Fatalf("unexpected arg c: %+v", fn.Args[2])
 	}
 }

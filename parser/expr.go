@@ -549,22 +549,17 @@ func (p *parser) parseVirtualTypeOperand(start int) ast.Expr {
 
 // parseTypeDims parses zero or more "[expr]", "[expr:expr]" or "[]"
 // dimensions. Each bound is parsed as an expression, so it is validated and
-// any error reported; the tree is stored in LeftExpr/RightExpr and the raw
-// tokens are kept on the ast.Dim as the declaration parser does.
+// any error reported.
 func (p *parser) parseTypeDims() []ast.Dim {
 	var dims []ast.Dim
 	for p.peek().Kind == token.KindLBrack {
 		p.advance() // '['
 		var d ast.Dim
 		if p.peek().Kind != token.KindRBrack {
-			from := p.pos
 			d.LeftExpr = p.parseExpr()
-			d.Left = p.toks[from:p.pos]
 			if p.peek().Kind == token.KindColon {
 				p.advance()
-				from = p.pos
 				d.RightExpr = p.parseExpr()
-				d.Right = p.toks[from:p.pos]
 			} else {
 				d.LeftExpr = markTypeOrExpr(d.LeftExpr) // a lone name: size or index type
 			}
@@ -889,16 +884,13 @@ func (p *parser) parseParamValue() ast.ParamOverride {
 		o.Position = p.namePosition(nameTok)
 		if p.expectKind(token.KindLParen, "'(' after the parameter name") {
 			if p.peek().Kind != token.KindRParen {
-				valStart := p.pos
 				o.ValueExpr = p.parseExprOrType()
-				o.Value = p.toks[valStart:p.pos]
 			}
 			p.expectKind(token.KindRParen, "')'")
 		}
 		return o
 	}
 	o.ValueExpr = p.parseExprOrType()
-	o.Value = p.toks[itemStart:p.pos]
 	o.Position = p.spanFrom(itemStart)
 	return o
 }

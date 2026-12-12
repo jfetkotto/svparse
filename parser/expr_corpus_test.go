@@ -12,8 +12,8 @@ import (
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
 
-// knownRejectedSpans lists every raw expression span in the vendored corpus
-// that ParseExpr rejects, as "path [kind] tokens", one line per occurrence
+// knownRejectedSpans lists every declaration's expression in the vendored
+// corpus that does not parse, as "path [kind] tokens", one line per occurrence
 // (a repeated line means the same span appears more than once in that file).
 // Like the other baselines in this repository it changes only on purpose: a
 // new line is a regression in the expression parser, a vanished one means a
@@ -25,18 +25,11 @@ import (
 //   - a macro that was never defined (it needs the file's :defines: metadata).
 var knownRejectedSpans = []string{
 	"chapter-5/5.6.4--compiler-directives-preprocessor-macro_1.sv [var-init] VAR_1 + VAR_2",
-	"chapter-7/arrays/associative/other.sv [dim] *",
-	"chapter-7/arrays/associative/wildcard.sv [dim] *",
-	"generic/class/class_test_55.sv [dim] *",
-	"generic/class/class_test_55.sv [dim] *",
-	"generic/class/class_test_55.sv [dim] *",
-	"generic/class/class_test_55.sv [dim] *",
 }
 
-// TestParseExprOnCorpusSpans runs ParseExpr over every expression the
-// declaration parser captured as a raw span (initializers, defaults,
-// dimension bounds, overrides, port connections) across the whole vendored
-// corpus: real expressions written by real authors, which no hand-written
+// TestParseExprOnCorpusSpans checks every expression the declaration parser
+// captures (initializers, defaults, dimension bounds, overrides, port
+// connections) across the whole vendored corpus: real expressions written by real authors, which no hand-written
 // table covers.
 func TestParseExprOnCorpusSpans(t *testing.T) {
 	var rejected []string
@@ -54,48 +47,44 @@ func TestParseExprOnCorpusSpans(t *testing.T) {
 		toks, _ := preprocessor.Preprocess(rel, string(data), corpusIncludeResolver{})
 		f, _ := Parse(rel, toks)
 
-		check := func(kind string, span []preprocessor.Token) {
-			if len(span) == 0 {
+		check := func(kind string, e ast.Expr) {
+			if e == nil {
 				return
 			}
 			total++
-			e, errs := ParseExpr(span)
-			if e == nil {
-				t.Errorf("%s [%s]: nil tree", rel, kind)
-			}
-			if len(errs) > 0 {
-				texts := make([]string, len(span))
-				for i, tok := range span {
+			if bad, ok := e.(*ast.BadExpr); ok {
+				texts := make([]string, len(bad.Tokens))
+				for i, tok := range bad.Tokens {
 					texts[i] = tok.Text
 				}
 				rejected = append(rejected, rel+" ["+kind+"] "+strings.Join(texts, " "))
 			}
 		}
-		dims := func(kind string, ds []ast.Dim) {
+		dims := func(ds []ast.Dim) {
 			for _, d := range ds {
-				check(kind, d.Left)
-				check(kind, d.Right)
+				check("dim", d.LeftExpr)
+				check("dim", d.RightExpr)
 			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.Variable:
-				check("var-init", n.Initial)
-				dims("dim", n.UnpackedDims)
+				check("var-init", n.InitialExpr)
+				dims(n.UnpackedDims)
 			case *ast.Parameter:
-				check("param-default", n.Default)
+				check("param-default", n.DefaultExpr)
 			case *ast.EnumMember:
-				check("enum-value", n.Value)
+				check("enum-value", n.ValueExpr)
 			case *ast.Port:
-				check("port-default", n.Default)
+				check("port-default", n.DefaultExpr)
 			case *ast.Arg:
-				check("arg-default", n.Default)
+				check("arg-default", n.DefaultExpr)
 			case *ast.ParamOverride:
-				check("override", n.Value)
+				check("override", n.ValueExpr)
 			case *ast.PortConnection:
-				check("connection", n.Expr)
+				check("connection", n.ConnExpr)
 			case *ast.Type:
-				dims("dim", n.PackedDims)
+				dims(n.PackedDims)
 			}
 			return true
 		})

@@ -326,8 +326,9 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 	}
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
-		m.Value = sub.remainingTokens()
-		sub.requireValue(eq, m.Value)
+		value := sub.remainingTokens()
+		m.ValueExpr = deferSpan(value)
+		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
 		sub.errorf(sub.peek(), "unexpected trailing tokens after enum member %q", m.Name)
 	}

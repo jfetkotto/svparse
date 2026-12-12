@@ -89,7 +89,7 @@ func (c *nameChecker) covergroupNew(s *Scope, v *ast.Variable) {
 	}
 	required := 0
 	for _, p := range cg.Ports {
-		if p.DefaultExpr == nil && len(p.Default) == 0 {
+		if p.DefaultExpr == nil {
 			required++
 		}
 	}

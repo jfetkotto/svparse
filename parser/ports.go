@@ -103,7 +103,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 func declaresPort(port ast.Port) bool {
 	t := port.Type
 	return port.Direction != ast.DirUnspecified || port.Var || port.NetType != "" ||
-		t.Name != "" || t.Signed || len(t.PackedDims) > 0 || port.Default != nil
+		t.Name != "" || t.Signed || len(t.PackedDims) > 0 || port.DefaultExpr != nil
 }
 
 // parsePortExpression parses the port list entries that are not a declaration:
@@ -155,8 +155,9 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 	port.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
-		port.Default = sub.remainingTokens()
-		sub.requireValue(eq, port.Default)
+		value := sub.remainingTokens()
+		port.DefaultExpr = deferSpan(value)
+		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. stray trailing tokens from a shape this parser
@@ -296,8 +297,9 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 			return
 		}
 		eq := p.advance()
-		pd.Default = p.collectExprUntil(token.KindComma, token.KindSemi)
-		p.requireValue(eq, pd.Default)
+		value := p.collectExprUntil(token.KindComma, token.KindSemi)
+		pd.DefaultExpr = deferSpan(value)
+		p.requireValue(eq, value)
 	}
 	first := makePort(nameTok)
 	first.UnpackedDims = p.parseDims()
@@ -390,8 +392,9 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
-		param.Default = sub.remainingTokens()
-		sub.requireValue(eq, param.Default)
+		value := sub.remainingTokens()
+		param.DefaultExpr = deferSpan(value)
+		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
 		p.errorf(sub.peek(), "unexpected trailing tokens after parameter %q", nameTok.Text)
 	}

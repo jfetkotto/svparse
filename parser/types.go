@@ -366,7 +366,7 @@ func (p *parser) parseDims() []ast.Dim {
 		if p.peek().Kind == token.KindRBrack {
 			p.advance()
 		}
-		dims = append(dims, ast.Dim{Left: left, Right: right})
+		dims = append(dims, ast.Dim{LeftExpr: deferSpan(left), RightExpr: deferSpan(right)})
 	}
 	return dims
 }

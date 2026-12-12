@@ -276,11 +276,8 @@ func overridesSource(os []ParamOverride) string {
 	parts := make([]string, len(os))
 	for i, o := range os {
 		val := ""
-		switch {
-		case o.ValueExpr != nil:
+		if o.ValueExpr != nil {
 			val = exprSource(o.ValueExpr)
-		case len(o.Value) > 0:
-			val = tokenSource(o.Value)
 		}
 		if o.Name != "" {
 			val = "." + identSource(o.Name) + "(" + val + ")"
@@ -325,16 +322,20 @@ func typeSource(t Type) string {
 	return strings.Join(parts, " ")
 }
 
-// dimsSource is "[l:r][l]...", with each bound's raw tokens printed by
-// tokenSource.
+// dimsSource is "[l:r][l]...", "[*]" for a wildcard index.
 func dimsSource(ds []Dim) string {
 	var b strings.Builder
 	for _, d := range ds {
 		b.WriteByte('[')
-		b.WriteString(tokenSource(d.Left))
-		if d.Right != nil {
+		switch {
+		case d.Wildcard:
+			b.WriteByte('*')
+		case d.LeftExpr != nil:
+			b.WriteString(exprSource(d.LeftExpr))
+		}
+		if d.RightExpr != nil {
 			b.WriteByte(':')
-			b.WriteString(tokenSource(d.Right))
+			b.WriteString(exprSource(d.RightExpr))
 		}
 		b.WriteByte(']')
 	}

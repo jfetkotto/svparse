@@ -91,7 +91,7 @@ func TestVariableMultiNameSharesOneType(t *testing.T) {
 func TestVariableWithInitialValue(t *testing.T) {
 	body := moduleBody(t, "int count = 0;")
 	v := body[0].(*ast.Variable)
-	if v.Name != "count" || len(v.Initial) != 1 || v.Initial[0].Text != "0" {
+	if v.Name != "count" || src(v.InitialExpr) != "0" {
 		t.Fatalf("unexpected variable: %+v", v)
 	}
 }
@@ -102,7 +102,7 @@ func TestVariableWithUnpackedArrayDim(t *testing.T) {
 	if len(v.Type.PackedDims) != 1 || len(v.UnpackedDims) != 1 {
 		t.Fatalf("unexpected variable: %+v", v)
 	}
-	if v.UnpackedDims[0].Left[0].Text != "256" {
+	if src(v.UnpackedDims[0].LeftExpr) != "256" {
 		t.Fatalf("unexpected unpacked dim: %+v", v.UnpackedDims[0])
 	}
 }
@@ -113,13 +113,13 @@ func TestVariableMixedInitializersInOneStatement(t *testing.T) {
 		t.Fatalf("expected 3 decls, got %+v", body)
 	}
 	a, b, c := body[0].(*ast.Variable), body[1].(*ast.Variable), body[2].(*ast.Variable)
-	if len(a.Initial) != 1 || a.Initial[0].Text != "1" {
+	if src(a.InitialExpr) != "1" {
 		t.Fatalf("unexpected a: %+v", a)
 	}
-	if len(b.Initial) != 0 {
+	if b.InitialExpr != nil {
 		t.Fatalf("unexpected b: %+v", b)
 	}
-	if len(c.Initial) != 1 || c.Initial[0].Text != "3" {
+	if src(c.InitialExpr) != "3" {
 		t.Fatalf("unexpected c: %+v", c)
 	}
 }
@@ -130,11 +130,11 @@ func TestParameterDeclImplicitTypeSharedAcrossNames(t *testing.T) {
 		t.Fatalf("expected 2 decls, got %+v", body)
 	}
 	w := body[0].(*ast.Parameter)
-	if w.Name != "WIDTH" || w.Type.Name != "" || len(w.Default) != 1 || w.Default[0].Text != "8" {
+	if w.Name != "WIDTH" || w.Type.Name != "" || src(w.DefaultExpr) != "8" {
 		t.Fatalf("unexpected WIDTH: %+v", w)
 	}
 	d := body[1].(*ast.Parameter)
-	if d.Name != "DEPTH" || len(d.Default) != 1 || d.Default[0].Text != "4" {
+	if d.Name != "DEPTH" || src(d.DefaultExpr) != "4" {
 		t.Fatalf("unexpected DEPTH: %+v", d)
 	}
 }
@@ -154,21 +154,14 @@ func TestParameterDeclNestedCommaInDefaultNotSplit(t *testing.T) {
 		t.Fatalf("expected 2 decls, got %+v", body)
 	}
 	a := body[0].(*ast.Parameter)
-	if tokenTexts(a.Default) == nil {
+	if a.DefaultExpr == nil {
 		t.Fatalf("expected a default value for A")
 	}
-	want := []string{"foo", "(", "1", ",", "2", ")"}
-	got := tokenTexts(a.Default)
-	if len(got) != len(want) {
-		t.Fatalf("A.Default = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("A.Default = %v, want %v", got, want)
-		}
+	if got, want := src(a.DefaultExpr), "foo(1,2)"; got != want {
+		t.Fatalf("Default = %q, want %q", got, want)
 	}
 	b := body[1].(*ast.Parameter)
-	if b.Name != "B" || len(b.Default) != 1 || b.Default[0].Text != "3" {
+	if b.Name != "B" || src(b.DefaultExpr) != "3" {
 		t.Fatalf("unexpected B: %+v", b)
 	}
 }
@@ -189,11 +182,11 @@ endpackage`)
 	if !ok || a.Name != "WIDTH_A" {
 		t.Fatalf("expected WIDTH_A first, got %+v", pkg.Body[0])
 	}
-	if len(a.Default) != 1 || a.Default[0].Text != "8" {
-		t.Fatalf("expected WIDTH_A's default to be just \"8\" (not tokens stolen from WIDTH_B), got %+v", a.Default)
+	if src(a.DefaultExpr) != "8" {
+		t.Fatalf("expected WIDTH_A's default to be just \"8\" (not tokens stolen from WIDTH_B), got %q", src(a.DefaultExpr))
 	}
 	b, ok := pkg.Body[1].(*ast.Parameter)
-	if !ok || b.Name != "WIDTH_B" || len(b.Default) != 1 || b.Default[0].Text != "16" {
+	if !ok || b.Name != "WIDTH_B" || src(b.DefaultExpr) != "16" {
 		t.Fatalf("expected WIDTH_B to be parsed independently, got %+v", pkg.Body[1])
 	}
 }
@@ -205,15 +198,8 @@ func TestParameterDeclDefaultWithTypeCastIsNotMistakenForNextDecl(t *testing.T) 
 	// operator of this parameter's own default value expression.
 	body := moduleBody(t, "parameter int W = int'(x);")
 	w := body[0].(*ast.Parameter)
-	want := []string{"int", "'", "(", "x", ")"}
-	got := tokenTexts(w.Default)
-	if len(got) != len(want) {
-		t.Fatalf("W.Default = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("W.Default = %v, want %v", got, want)
-		}
+	if got, want := src(w.DefaultExpr), "int'(x)"; got != want {
+		t.Fatalf("Default = %q, want %q", got, want)
 	}
 }
 
@@ -232,8 +218,8 @@ func TestParameterDeclTypeParameterDefaultIsBareTypeKeyword(t *testing.T) {
 	if !ok || p.Name != "testtype" || p.Type.Name != "type" {
 		t.Fatalf("unexpected testtype param: %+v", body[0])
 	}
-	if len(p.Default) != 1 || p.Default[0].Text != "logic" {
-		t.Fatalf("expected testtype's default to be the bare keyword \"logic\", got %+v", p.Default)
+	if src(p.DefaultExpr) != "logic" {
+		t.Fatalf("expected testtype's default to be the bare keyword \"logic\", got %q", src(p.DefaultExpr))
 	}
 	v, ok := body[1].(*ast.Variable)
 	if !ok || v.Name != "t" {
@@ -261,12 +247,12 @@ func TestParameterDeclWithUnpackedDim(t *testing.T) {
 	if p.Type.PackageQualifier != "pa_FooBar" || p.Type.Name != "ty_Baz" {
 		t.Fatalf("unexpected type: %+v", p.Type)
 	}
-	if len(p.UnpackedDims) != 1 || len(p.UnpackedDims[0].Left) != 1 || p.UnpackedDims[0].Left[0].Text != "1" ||
-		len(p.UnpackedDims[0].Right) != 1 || p.UnpackedDims[0].Right[0].Text != "0" {
+	if len(p.UnpackedDims) != 1 || src(p.UnpackedDims[0].LeftExpr) != "1" ||
+		src(p.UnpackedDims[0].RightExpr) != "0" {
 		t.Fatalf("unexpected unpacked dim: %+v", p.UnpackedDims)
 	}
-	if len(p.Default) != 1 || p.Default[0].Text != "'0" {
-		t.Fatalf("unexpected default: %+v", p.Default)
+	if src(p.DefaultExpr) != "'0" {
+		t.Fatalf("unexpected default: %q", src(p.DefaultExpr))
 	}
 }
 
@@ -283,7 +269,7 @@ func TestParameterDeclWithUnpackedDimMultipleNames(t *testing.T) {
 	if len(b.UnpackedDims) != 0 {
 		t.Fatalf("expected B to have no unpacked dims, got %+v", b.UnpackedDims)
 	}
-	if b.Name != "B" || len(b.Default) != 1 || b.Default[0].Text != "1" {
+	if b.Name != "B" || src(b.DefaultExpr) != "1" {
 		t.Fatalf("unexpected B: %+v", b)
 	}
 }

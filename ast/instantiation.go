@@ -1,7 +1,5 @@
 package ast
 
-import "github.com/jfetkotto/svparse/v2/preprocessor"
-
 // Import is a package import: "import pkg::name;" or "import pkg::*;"
 // (Member == "*").
 type Import struct {
@@ -36,9 +34,7 @@ type Instantiation struct {
 // positioned on its name alone, ValueExpr lies outside Position there.
 type ParamOverride struct {
 	Position
-	Name string
-	// Deprecated: use ValueExpr.
-	Value     []preprocessor.Token
+	Name      string
 	ValueExpr Expr
 }
 
@@ -68,7 +64,5 @@ type PortConnection struct {
 	Name     string
 	Wildcard bool
 	Implicit bool
-	// Deprecated: use ConnExpr.
-	Expr     []preprocessor.Token
-	ConnExpr Expr // parsed Expr; nil for ".*", ".name" and an empty ".name()"
+	ConnExpr Expr // nil for ".*", ".name" and an empty ".name()"
 }
