@@ -95,3 +95,36 @@ func (c *checker) packageRules(s *Scope, n *ast.Package) {
 		}
 	}
 }
+
+// modportRules checks that each name a modport lists is declared in its
+// interface, and that an exported subroutine is defined and an imported one
+// declared there (LRM 25.5, 25.7).
+func (c *nameChecker) modportRules(s *Scope, n *ast.Modport) {
+	if c.suppress > 0 || s == nil {
+		return
+	}
+	add := func(at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: at, Message: msg})
+	}
+	for _, p := range n.Ports {
+		if s.Lookup(p.Name).Symbol == nil {
+			add(p.Pos(), "modport "+n.Name+" lists "+p.Name+", which the interface does not declare (LRM 25.5)")
+		}
+	}
+	for i := range n.Others {
+		o := &n.Others[i]
+		switch o.Kind {
+		case "import", "export":
+			if o.Name == "" {
+				continue
+			}
+			if sym := s.Lookup(o.Name).Symbol; sym == nil {
+				add(o.Pos(), "modport "+n.Name+" "+o.Kind+"s "+o.Name+", which is not declared (LRM 25.7)")
+			}
+		case "clocking":
+			if sym := s.Lookup(o.Name).Symbol; sym == nil {
+				add(o.Pos(), "modport "+n.Name+" names clocking block "+o.Name+", which is not declared (LRM 25.5)")
+			}
+		}
+	}
+}

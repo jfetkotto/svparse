@@ -1594,6 +1594,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-misc-1`: chapter 9 and 13 false-accepts (procedure contents, end labels, disable targets, process class, ref and output actuals, static ref, const ref, parentheses of non-void calls, DPI exports); 21 fixed.
 - [x] `bugfix/lrm-checkers-udps`: chapter 17, 29 and 19 false-accepts (checker ports, bodies and instances; primitive ports, tables and instances; covergroup options, bins, crosses and instance methods); 31 fixed.
 - [x] `bugfix/lrm-misc-2`: chapter 10, 15 and 26 false-accepts (alias, procedural assign, compound real operators, interprocess classes, event operands, package imports, exports and contents).
+- [x] `bugfix/lrm-misc-3`: chapter 3, 20, 22, 25, 27 and 30 false-accepts (time units, preprocessor directives, modports and virtual interfaces, path declarations, generate loops); 34 remain.
 - [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption

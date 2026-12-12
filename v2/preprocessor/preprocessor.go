@@ -456,7 +456,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 		case "begin_keywords":
 			p.handleBeginKeywords(tok, src)
 		case "end_keywords":
-			p.handleEndKeywords()
+			p.handleEndKeywords(tok)
 		case "__FILE__":
 			// LRM 22.13: the name of the file being compiled, as a string.
 			t := tok

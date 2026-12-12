@@ -34,8 +34,8 @@ func timedIn(st ast.Stmt) ast.Stmt {
 func (c *checker) procedureRules(s *Scope, d ast.Decl) {
 	switch d.(type) {
 	case *ast.Initial, *ast.Always, *ast.Final:
-		if s != nil && s.Kind == ScopePackage {
-			c.errorf(diag.CodeInvalidStatement, d.Pos(), "a package holds no procedures (LRM 9.2)")
+		if s != nil && (s.Kind == ScopePackage || s.Kind == ScopeUnit) {
+			c.errorf(diag.CodeInvalidStatement, d.Pos(), "a package or the compilation unit holds no procedures (LRM 3.12.1, 9.2)")
 		}
 	}
 	switch n := d.(type) {

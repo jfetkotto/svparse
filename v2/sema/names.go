@@ -661,6 +661,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Import:
 		w.c.importRules(w.scope, n)
 		return nil
+	case *ast.Specify:
+		w.c.specifyRules(w.scope, n)
+		return w
 	case *ast.Export:
 		w.c.exportRules(w.scope, n)
 		return nil
@@ -766,6 +769,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Container:
 		w.c.headerPorts(w.scope, n)
 		w.c.clockingRules(n)
+		w.c.timeRules(n.Body)
 	case *ast.Port:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.portType(w.scope, n)
@@ -788,6 +792,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.typeName(w.scope, &n.Type)
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
+		if mp, ok := n.(*ast.Modport); ok {
+			w.c.modportRules(w.scope, mp)
+		}
 		w.c.repeatedNames(n)
 		// rand and randc qualify the members of an unpacked struct (LRM 18.4).
 		var members []ast.Variable

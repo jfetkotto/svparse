@@ -39,6 +39,14 @@ func (p *preprocessor) checkDirective(tok Token, args []Token) {
 		if msg := checkTimescale(args); msg != "" {
 			bad("`timescale: %s (LRM 22.7)", msg)
 		}
+	case "default_nettype":
+		valid := len(args) == 1 && args[0].Text == "none"
+		for i := 1; i < len(nettypes) && len(args) == 1; i++ {
+			valid = valid || args[0].Text == nettypes[i]
+		}
+		if !valid {
+			bad("`default_nettype takes a net type or none (LRM 22.8)")
+		}
 	case "unconnected_drive":
 		if len(args) != 1 || (args[0].Text != "pull0" && args[0].Text != "pull1") {
 			bad("`unconnected_drive takes pull0 or pull1 (LRM 22.9)")

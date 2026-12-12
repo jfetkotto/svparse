@@ -153,3 +153,28 @@ func (c *checker) untypedPatternArg(call *ast.Call) {
 		}
 	}
 }
+
+// virtualInterfaceAssign checks what is put in a virtual interface: an
+// instance or virtual interface of the same interface, or null, and never
+// "new" (LRM 25.9).
+func (c *checker) virtualInterfaceAssign(s *Scope, lhs Type, rhs ast.Expr) {
+	vi, ok := Resolve(lhs).(*VirtualInterface)
+	if !ok || vi.Interface == "" {
+		return
+	}
+	if n, isNew := unparen(rhs).(*ast.New); isNew {
+		c.errorf(diag.CodeClassRule, n.Pos(), "a virtual interface holds an interface instance, it is not made with new (LRM 25.9)")
+		return
+	}
+	id, ok := unparen(rhs).(*ast.Ident)
+	if !ok {
+		return
+	}
+	sym := s.Lookup(id.Name).Symbol
+	if sym == nil || sym.Kind != SymInstance {
+		return
+	}
+	if def, ok := c.m.comp.Lookup(sym.Target); ok && def.Kind == DefInterface && def.Name != vi.Interface {
+		c.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "interface %s cannot be assigned to a virtual %s (LRM 25.9)", def.Name, vi.Interface)
+	}
+}

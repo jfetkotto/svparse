@@ -854,6 +854,9 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 				if sym, ok := sc.syms[name]; ok {
 					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
 				}
+				if sym := sc.Lookup(name).Symbol; sym == nil {
+					b.errorf(diag.CodeUndeclared, e.Pos(), "interface %s has no member %q (LRM 25.3)", t.Interface, name)
+				}
 			}
 		}
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}

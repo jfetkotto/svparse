@@ -14,56 +14,24 @@ tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	accepted, but ille
 tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-put-wrong-type.sv
 tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-wrong-type.sv
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
-tests/ch20/20.14-dist-seed-not-variable.sv	false-accept	accepted, but illegal: 20.14-dist-seed-not-variable.sv
-tests/ch20/20.17-unknown-system-task.sv	false-accept	accepted, but illegal: 20.17-unknown-system-task.sv
-tests/ch20/20.2-finish-with-string.sv	false-accept	accepted, but illegal: 20.2-finish-with-string.sv
-tests/ch20/20.3-time-with-argument.sv	false-accept	accepted, but illegal: 20.3-time-with-argument.sv
-tests/ch20/20.9-countones-of-real.sv	false-accept	accepted, but illegal: 20.9-countones-of-real.sv
 tests/ch21/21.3-fopen-without-argument.sv	false-accept	accepted, but illegal: 21.3-fopen-without-argument.sv
 tests/ch21/21.6-value-plusargs-without-variable.sv	false-accept	accepted, but illegal: 21.6-value-plusargs-without-variable.sv
-tests/ch22/22.14-begin-keywords-inside-module.sv	false-accept	accepted, but illegal: `begin_keywords may appear only outside a design element.
-tests/ch22/22.14-end-keywords-without-begin.sv	false-accept	accepted, but illegal: 22.14-end-keywords-without-begin.sv
 tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	accepted, but illegal: 22.14-new-keyword-in-old-set.sv
-tests/ch22/22.14-unknown-keyword-set.sv	false-accept	accepted, but illegal: 22.14-unknown-keyword-set.sv
-tests/ch22/22.5-define-without-name.sv	false-accept	accepted, but illegal: 22.5-define-without-name.sv
-tests/ch22/22.6-else-after-else.sv	false-accept	accepted, but illegal: 22.6-else-after-else.sv
-tests/ch22/22.6-elsif-after-else.sv	false-accept	accepted, but illegal: 22.6-elsif-after-else.sv
-tests/ch22/22.8-default-nettype-bad-type.sv	false-accept	accepted, but illegal: 22.8-default-nettype-bad-type.sv
 tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	accepted, but illegal: A defparam in a generate block cannot reach a parameter outside it.
 tests/ch23/23.11-bind-instance-name-clash.sv	false-accept	accepted, but illegal: 23.11-bind-instance-name-clash.sv
 tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	accepted, but illegal: A port with no matching signal is an error under .* (LRM 23.3.2.4).
 tests/ch24/24.3-always-in-program.sv	false-accept	accepted, but illegal: 24.3-always-in-program.sv
 tests/ch24/24.3-program-instantiates-module.sv	false-accept	accepted, but illegal: 24.3-program-instantiates-module.sv
-tests/ch25/25.3-interface-member-unknown.sv	false-accept	accepted, but illegal: 25.3-interface-member-unknown.sv
-tests/ch25/25.3-interface-port-unconnected.sv	false-accept	accepted, but illegal: 25.3-interface-port-unconnected.sv
-tests/ch25/25.5-modport-unknown-signal.sv	false-accept	accepted, but illegal: 25.5-modport-unknown-signal.sv
-tests/ch25/25.7-export-without-definition.sv	false-accept	accepted, but illegal: 25.7-export-without-definition.sv
-tests/ch25/25.7-import-unknown.sv	false-accept	accepted, but illegal: 25.7-import-unknown.sv
-tests/ch25/25.9-virtual-interface-new.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-new.sv
-tests/ch25/25.9-virtual-interface-wrong-type.sv	false-accept	accepted, but illegal: 25.9-virtual-interface-wrong-type.sv
-tests/ch27/27.4-genvar-loop-negative-step-direction.sv	false-accept	accepted, but illegal: The loop variable in the step must be the genvar of the initial assignment.
-tests/ch27/27.4-genvar-nested-same-name.sv	false-accept	accepted, but illegal: 27.4-genvar-nested-same-name.sv
-tests/ch27/27.4-genvar-used-outside-loop.sv	false-accept	accepted, but illegal: 27.4-genvar-used-outside-loop.sv
-tests/ch27/27.5-case-generate-two-defaults.sv	false-accept	accepted, but illegal: 27.5-case-generate-two-defaults.sv
 tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
-tests/ch30/30.4-ifnone-edge-path.sv	false-accept	accepted, but illegal: 30.4-ifnone-edge-path.sv
-tests/ch30/30.4-parallel-path-width-mismatch.sv	false-accept	accepted, but illegal: A parallel connection requires the same width at both ends.
-tests/ch30/30.4-path-delay-not-constant.sv	false-accept	accepted, but illegal: 30.4-path-delay-not-constant.sv
-tests/ch30/30.4-path-destination-not-output.sv	false-accept	accepted, but illegal: 30.4-path-destination-not-output.sv
-tests/ch30/30.4-path-source-not-input.sv	false-accept	accepted, but illegal: 30.4-path-source-not-input.sv
 tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	false-accept	accepted, but illegal: 31.4-timing-check-bad-edge-descriptor.sv
 tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	accepted, but illegal: 31.4-timing-check-limit-not-constant.sv
 tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	accepted, but illegal: 31.4-timing-check-notifier-not-variable.sv
 tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	accepted, but illegal: 32.8-sdf-annotate-without-file.sv
 tests/ch33/33.4-config-two-defaults.sv	false-accept	accepted, but illegal: 33.4-config-two-defaults.sv
 tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	accepted, but illegal: 33.4-config-unknown-design-cell.sv
-tests/ch3/3.12.1-compilation-unit-always.sv	false-accept	accepted, but illegal: A procedure is not allowed in the compilation unit scope.
-tests/ch3/3.14-timeprecision-coarser-than-unit.sv	false-accept	accepted, but illegal: 3.14-timeprecision-coarser-than-unit.sv
-tests/ch3/3.14-timeunit-after-declaration.sv	false-accept	accepted, but illegal: 3.14-timeunit-after-declaration.sv
-tests/ch3/3.14-timeunit-bad-magnitude.sv	false-accept	accepted, but illegal: 3.14-timeunit-bad-magnitude.sv
-tests/ch3/3.14-timeunit-twice.sv	false-accept	accepted, but illegal: 3.14-timeunit-twice.sv
 tests/ch35/35.5-dpi-import-bad-language.sv	false-accept	accepted, but illegal: 35.5-dpi-import-bad-language.sv
 tests/ch35/35.5-dpi-pure-task.sv	false-accept	accepted, but illegal: 35.5-dpi-pure-task.sv
 tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	accepted, but illegal: A pure function has no output or inout arguments, and returns a value.
 tests/ch35/35.7-dpi-export-twice.sv	false-accept	accepted, but illegal: 35.7-dpi-export-twice.sv
 tests/ch36/36.3-system-name-without-name.sv	false-accept	accepted, but illegal: 36.3-system-name-without-name.sv
+tests/ch20/20.17-unknown-system-task.sv	false-accept	not reported: a PLI application may define the task, which the tool cannot see (LRM 36.3)

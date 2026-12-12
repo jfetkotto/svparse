@@ -49,8 +49,9 @@ func (m *Model) CheckStatementsIn(files map[string]bool) []diag.Diagnostic {
 }
 
 type checker struct {
-	m       *Model
-	labeled map[*ast.Block]bool // blocks that a statement label names
+	m        *Model
+	genLoops []string            // the genvars of the generate loops being walked
+	labeled  map[*ast.Block]bool // blocks that a statement label names
 
 	set      diag.Set
 	writes   map[*Symbol][]write
@@ -143,6 +144,8 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
+			c.genvarUse(s, a.LHS)
+			c.genvarUse(s, a.RHS)
 			c.assignTarget(s, nil, &procInfo{"continuous", a}, a.LHS, "continuous")
 			c.continuousIndexRule(s, a.LHS)
 			ast.Inspect(a.RHS, func(x ast.Node) bool {
@@ -170,8 +173,20 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 			c.decl(s, n.Else)
 		}
 	case *ast.GenerateFor:
+		c.generateForRules(n)
+		c.genLoops = append(c.genLoops, n.Var)
 		c.decl(s, n.Body)
+		c.genLoops = c.genLoops[:len(c.genLoops)-1]
 	case *ast.GenerateCase:
+		defaults := 0
+		for i := range n.Items {
+			if n.Items[i].Default {
+				defaults++
+			}
+		}
+		if defaults > 1 {
+			c.errorf(diag.CodeInvalidStatement, n.Pos(), "a case generate has one default item (LRM 27.5)")
+		}
 		for i := range n.Items {
 			c.decl(s, n.Items[i].Body)
 		}
