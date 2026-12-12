@@ -59,6 +59,8 @@ go run ./cmd/lrmsuite check -tool svparse2,slang
 go run ./cmd/lrmsuite coverage [-missing|-shared]
                                             clauses cited and with a dedicated test
 go run ./cmd/lrmsuite matrix                results/matrix.md
+go run ./cmd/lrmsuite clauses [-v]          the clause svparse cites for each negative
+                                            test against its lrm: header
 ```
 
 A tool that is not installed is skipped. A verdict is `ok`, `false-reject`
@@ -69,6 +71,10 @@ lines) or `crash` (killed, panicked or timed out). Verilator runs with
 the runner counts that warning as a rejection.
 
 ## Baselines
+
+`baseline/clauses-cited.txt` lists where the clause svparse cites for a
+negative test is not one the test names (nor a clause or subclause of one),
+each with why the cited one stands.
 
 `baseline/svparse2.txt` lists where svparse2 still differs from the LRM, each
 with its reason. It may only get shorter: a fix removes its line, and a test

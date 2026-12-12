@@ -32,7 +32,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		lifetime = p.advance().Text
 		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
-			p.errorf(t, "a subroutine has one lifetime")
+			p.errorf(t, "13.4.2", "a subroutine has one lifetime")
 		}
 	}
 
@@ -52,7 +52,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	p.defaultArgs = false
 	args := p.parseArgList()
 	if p.defaultArgs && nameTok.Text != "new" {
-		p.errorf(nameTok, "only a constructor takes \"default\" in its arguments")
+		p.errorf(nameTok, "8.7", "only a constructor takes \"default\" in its arguments")
 	}
 
 	fn := &ast.Function{DefaultArgs: p.defaultArgs, Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, ReturnType: returnType, Args: args, Prototype: isPrototype, Lifetime: lifetime}
@@ -61,7 +61,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after function signature")
+		p.errorf(p.peek(), "13.4", "expected ';' after function signature")
 	}
 
 	if isPrototype {
@@ -96,11 +96,11 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		lifetime = p.advance().Text
 		if t := p.peek(); t.Text == "automatic" || t.Text == "static" {
-			p.errorf(t, "a subroutine has one lifetime")
+			p.errorf(t, "13.3.1", "a subroutine has one lifetime")
 		}
 	}
 
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("13.3")
 	if !ok {
 		return nil, false
 	}
@@ -114,7 +114,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after task signature")
+		p.errorf(p.peek(), "13.3", "expected ';' after task signature")
 	}
 
 	if isPrototype {
@@ -147,7 +147,7 @@ func (p *parser) overrideSpecifiers() (override string, final bool) {
 		case at.Text == "final" && !final:
 			final = true
 		default:
-			p.errorf(at, "unexpected %s after ':'", describeTok(at))
+			p.errorf(at, "8.20", "unexpected %s after ':'", describeTok(at))
 		}
 		p.advance()
 		p.advance()
@@ -161,7 +161,7 @@ func (p *parser) interfaceQualifier(nameTok preprocessor.Token) (preprocessor.To
 		return nameTok, ""
 	}
 	p.advance() // "."
-	if name, ok := p.expectIdent(); ok {
+	if name, ok := p.expectIdent("25.7"); ok {
 		return name, nameTok.Text
 	}
 	return nameTok, ""
@@ -188,7 +188,7 @@ func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.
 		// An out-of-block constructor, "function C::new(...)" (LRM 8.24).
 		return p.advance(), nameTok.Text
 	}
-	if realName, ok := p.expectIdent(); ok {
+	if realName, ok := p.expectIdent("8.24"); ok {
 		return realName, nameTok.Text
 	}
 	return nameTok, ""
@@ -200,7 +200,7 @@ func (p *parser) resolveQualifiedName(nameTok preprocessor.Token) (preprocessor.
 func (p *parser) parseDPIImport() (ast.Decl, bool) {
 	p.advance() // "import"
 	if spec := p.advance(); spec.Text != `"DPI-C"` && spec.Text != `"DPI"` {
-		p.errorf(spec, "a DPI import names the language \"DPI-C\", not %s (LRM 35.5)", spec.Text)
+		p.errorf(spec, "35.5", "a DPI import names the language \"DPI-C\", not %s", spec.Text)
 	}
 	property := ""
 	if p.peek().Text == "context" || p.peek().Text == "pure" {
@@ -219,11 +219,11 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 			if property == "pure" {
 				// A pure function's result depends on its inputs alone (LRM 35.5.2).
 				if void := f.ReturnType.Name == "void"; void {
-					p.errorf(p.peek(), "a pure DPI function returns a value (LRM 35.5.2)")
+					p.errorf(p.peek(), "35.5.2", "a pure DPI function returns a value")
 				}
 				for i := range f.Args {
 					if d := f.Args[i].Direction; d == ast.DirOutput || d == ast.DirInout {
-						p.errorf(p.peek(), "a pure DPI function has input arguments only (LRM 35.5.2)")
+						p.errorf(p.peek(), "35.5.2", "a pure DPI function has input arguments only")
 						break
 					}
 				}
@@ -232,7 +232,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		return d, ok
 	case "task":
 		if property == "pure" {
-			p.errorf(p.peek(), "a DPI task cannot be pure (LRM 35.5.2)")
+			p.errorf(p.peek(), "35.5.2", "a DPI task cannot be pure")
 		}
 		d, ok := p.parseTask(true)
 		if t, isTask := d.(*ast.Task); isTask {
@@ -240,7 +240,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		}
 		return d, ok
 	}
-	p.errorf(p.peek(), "expected function or task after DPI import")
+	p.errorf(p.peek(), "35.4", "expected function or task after DPI import")
 	return nil, false
 }
 
@@ -257,7 +257,7 @@ func (p *parser) parseArgList() []ast.Arg {
 	groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
 	p.pos = newPos
 	if !closed {
-		p.errorf(p.peek(), "unterminated argument list")
+		p.errorf(p.peek(), "13.3, 13.4", "unterminated argument list")
 	}
 	if isEmptyGroups(groups) {
 		return nil
@@ -308,7 +308,7 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 		// parseVariableDeclarator -- anything left unconsumed here isn't
 		// a '[' or '=', so it's malformed and would otherwise vanish
 		// silently.
-		p.errorf(sub.peek(), "unexpected trailing tokens after argument %q", nameTok.Text)
+		p.errorf(sub.peek(), "13.3, 13.4", "unexpected trailing tokens after argument %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return arg, true
@@ -361,7 +361,7 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected %s", endKeyword)
+			p.errorf(tok, endClause(endKeyword), "unexpected end of file, expected %s", endKeyword)
 			return tok, false
 		}
 		if tok.Kind == token.KindKeyword && isEndKeyword(tok.Text) {
@@ -377,16 +377,16 @@ func (p *parser) skipBody(endKeyword string) (preprocessor.Token, bool) {
 			// failure isWaitOrDisableFork already prevents for "wait
 			// fork;", generalized.
 			if tok.Text != endKeyword {
-				p.errorf(tok, "expected %s before %q", endKeyword, tok.Text)
+				p.errorf(tok, endClause(endKeyword), "expected %s before %q", endKeyword, tok.Text)
 				return tok, false // left unconsumed: it belongs to an enclosing construct
 			}
 			if depth > 0 {
-				p.errorf(tok, "expected \"end\" before %q", tok.Text)
+				p.errorf(tok, endClause(endKeyword), "expected \"end\" before %q", tok.Text)
 			}
 			return tok, true
 		}
 		if p.atModuleItem(true) {
-			p.errorf(tok, "expected %s before %q", endKeyword, tok.Text)
+			p.errorf(tok, endClause(endKeyword), "expected %s before %q", endKeyword, tok.Text)
 			return tok, false
 		}
 		if tok.Kind == token.KindKeyword {
@@ -465,7 +465,7 @@ func (p *parser) skipProceduralConstruct() {
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected ';'")
+			p.errorf(tok, "9.2", "unexpected end of file, expected ';'")
 			return
 		}
 		switch tok.Kind {
@@ -482,9 +482,9 @@ func (p *parser) skipProceduralConstruct() {
 				// isEndKeyword, so the blockCloseKeywords branch still
 				// owns it.
 				if blockDepth > 0 {
-					p.errorf(tok, "expected \"end\" before %q", tok.Text)
+					p.errorf(tok, "9.2", "expected \"end\" before %q", tok.Text)
 				} else {
-					p.errorf(tok, "expected ';' before %q", tok.Text)
+					p.errorf(tok, "9.2", "expected ';' before %q", tok.Text)
 				}
 				return
 			}
@@ -543,7 +543,7 @@ func (p *parser) skipProceduralConstruct() {
 			} else if !atStatementStart && blockDepth == 0 && parenDepth == 0 &&
 				isDeclBoundaryKeyword(tok.Text) && !isTypeCastKeyword(tok, p.peekAt(1)) &&
 				!p.isProceduralAssign(tok) {
-				p.errorf(tok, "expected ';' before %q", tok.Text)
+				p.errorf(tok, "9.2", "expected ';' before %q", tok.Text)
 				return
 			}
 		case token.KindSemi:
@@ -693,7 +693,7 @@ func (p *parser) checkChaining(stmts []ast.Stmt) {
 		if m, ok := e.(*ast.MemberSelect); ok && m.Member == "new" {
 			if _, ok := m.X.(*ast.Super); ok {
 				pos := s.Pos()
-				p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: "super.new must be the first statement of a constructor"})
+				p.errs = append(p.errs, Error{Clause: "8.17", File: pos.File, Line: pos.Line, Character: pos.Character, Message: "super.new must be the first statement of a constructor"})
 			}
 		}
 	}

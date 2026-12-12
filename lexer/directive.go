@@ -46,7 +46,7 @@ func (l *lexer) scanDirective() {
 	}
 
 	if l.i >= len(l.runes) || !isIdentStart(l.runes[l.i]) {
-		l.errorf(startLine, startChar, "'`' not followed by a directive name")
+		l.errorf(startLine, startChar, "22.5.1", "'`' not followed by a directive name")
 		l.emit(token.KindInvalid, "`", startLine, startChar)
 		return
 	}

@@ -124,7 +124,7 @@ func (p *parser) parseDelayBound() (min, max ast.Expr, sugar string) {
 			max = p.parseExpr()
 		}
 	}
-	p.expectKind(token.KindRBrack, "']' to close the cycle delay")
+	p.expectKind("16.7", token.KindRBrack, "']' to close the cycle delay")
 	return min, max, sugar
 }
 
@@ -167,7 +167,7 @@ func (p *parser) parseRepeat(x ast.Expr, start int) ast.Expr {
 			n.Max = p.parseExpr()
 		}
 	}
-	p.expectKind(token.KindRBrack, "']' to close the repetition")
+	p.expectKind("16.9.2", token.KindRBrack, "']' to close the repetition")
 	return finish(p, start, n)
 }
 
@@ -219,7 +219,7 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 		if p.peek().Kind == token.KindLBrack {
 			p.advance()
 			n.Arg = p.parseExpr()
-			p.expectKind(token.KindRBrack, "']'")
+			p.expectKind("16.12", token.KindRBrack, "']'")
 		}
 		n.X = p.parsePropBP(pbpNot)
 		return finish(p, start, n)
@@ -234,7 +234,7 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 				n.Max = p.parseExpr()
 				n.Range = true
 			}
-			p.expectKind(token.KindRBrack, "']'")
+			p.expectKind("16.12", token.KindRBrack, "']'")
 		}
 		n.X = p.parsePropBP(pbpImpl)
 		return finish(p, start, n)
@@ -256,7 +256,7 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 				n.Items = append(n.Items, p.parseMatchItem())
 			}
 		}
-		p.expectKind(token.KindRParen, "')'")
+		p.expectKind("16.12", token.KindRParen, "')'")
 		e := ast.Expr(finish(p, start, n))
 		for p.atRepeat() {
 			e = p.parseRepeat(e, start)
@@ -300,10 +300,10 @@ func (p *parser) parsePropCase(start int) ast.Expr {
 			p.advance()
 			return finish(p, start, n)
 		case tok.Kind == token.KindEOF:
-			p.errorf(tok, "unterminated property case, expected endcase")
+			p.errorf(tok, "16.12.16", "unterminated property case, expected endcase")
 			return finish(p, start, n)
 		case isStmtStop(tok):
-			p.errorf(tok, "expected endcase before %q", tok.Text)
+			p.errorf(tok, "16.12.16", "expected endcase before %q", tok.Text)
 			return finish(p, start, n)
 		}
 		itemStart := p.pos
@@ -320,7 +320,7 @@ func (p *parser) parsePropCase(start int) ast.Expr {
 				p.advance()
 				item.Exprs = append(item.Exprs, p.parseExpr())
 			}
-			p.expectKind(token.KindColon, "':' after the case item")
+			p.expectKind("16.12.16", token.KindColon, "':' after the case item")
 		}
 		item.Body = p.parsePropBP(pbpLowest)
 		if p.peek().Kind == token.KindSemi {
@@ -366,7 +366,7 @@ func (p *parser) parseSequenceDecl() (ast.Decl, bool) {
 
 func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token, ports []ast.Arg, decls []ast.Decl, body ast.Expr, end preprocessor.Token, ok bool) {
 	p.advance() // "property"/"sequence"
-	name, ok = p.expectIdent()
+	name, ok = p.expectIdent("16.8, 16.12")
 	if !ok {
 		return
 	}
@@ -376,7 +376,7 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after the %s header", endKeyword[len("end"):])
+		p.errorf(p.peek(), "16.8, 16.12", "expected ';' after the %s header", endKeyword[len("end"):])
 	}
 	bodyStart := p.pos
 	p.skipToKeyword(endKeyword, nil)
@@ -397,7 +397,7 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 			sub.advance()
 		}
 		if tok := sub.peek(); tok.Kind != token.KindEOF {
-			sub.errorf(tok, "unexpected %s after the %s body", describeTok(tok), endKeyword[len("end"):])
+			sub.errorf(tok, "16.8, 16.12", "unexpected %s after the %s body", describeTok(tok), endKeyword[len("end"):])
 		}
 	}
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
@@ -413,7 +413,7 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		if len(group) == 0 {
 			// "()" is a list of none; an empty place in a longer one is not.
 			if len(groups) > 1 {
-				p.errorf(toks[min(i, len(toks)-1)], "empty entry in the port list")
+				p.errorf(toks[min(i, len(toks)-1)], "16.8", "empty entry in the port list")
 			}
 			continue
 		}
@@ -432,7 +432,7 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 			rest = append(rest, t)
 		}
 		if typeName != "" && len(rest) >= 2 && rest[0].Kind == token.KindIdent && rest[1].Kind == token.KindIdent {
-			p.errorf(rest[1], "expected ','")
+			p.errorf(rest[1], "16.8", "expected ','")
 		}
 		arg, ok := p.parseArgEntry(rest)
 		if !ok {
@@ -455,14 +455,14 @@ func (p *parser) parseConcurrentAssert(start int) ast.Stmt {
 		n.Sequence = p.peek().Text == "sequence"
 		p.advance() // "property"/"sequence"
 	}
-	if p.expectKind(token.KindLParen, "'('") {
+	if p.expectKind("16.14", token.KindLParen, "'('") {
 		n.Spec = p.parsePropExpr()
-		p.expectKind(token.KindRParen, "')'")
+		p.expectKind("16.14", token.KindRParen, "')'")
 	} else {
 		n.Spec = p.emptyBad()
 	}
 	if n.Kind == "restrict" {
-		p.expectSemi()
+		p.expectSemi("16.14")
 		return finishStmt(p, start, n)
 	}
 	if tok := p.peek(); !(tok.Kind == token.KindKeyword && tok.Text == "else") {

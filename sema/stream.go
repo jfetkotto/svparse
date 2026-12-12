@@ -36,7 +36,7 @@ func (c *checker) checkStream(s *Scope, target Type, st *ast.Streaming) {
 		total += w
 	}
 	if total > tw {
-		c.errorf(diag.CodeInvalidExpression, st.Pos(), "the stream is %d bits wide and does not fit the %d-bit target (LRM 11.4.14.3)", total, tw)
+		c.errorf(diag.CodeInvalidExpression, "11.4.14.3", st.Pos(), "the stream is %d bits wide and does not fit the %d-bit target", total, tw)
 	}
 }
 
@@ -57,7 +57,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 		v, ds := c.m.Eval(s, sz, nil)
 		if len(ds) == 0 && !v.Invalid() && v.Kind == ConstInt {
 			if n, ok := v.Int64(); ok && n < 1 {
-				c.errorf(diag.CodeInvalidExpression, sz.Pos(), "the slice size of a streaming operator is positive (LRM 11.4.14.1)")
+				c.errorf(diag.CodeInvalidExpression, "11.4.14.1", sz.Pos(), "the slice size of a streaming operator is positive")
 			}
 		} else {
 			nonConst := false
@@ -70,7 +70,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 				return !nonConst
 			})
 			if nonConst {
-				c.errorf(diag.CodeInvalidExpression, sz.Pos(), "the slice size of a streaming operator is constant (LRM 11.4.14.1)")
+				c.errorf(diag.CodeInvalidExpression, "11.4.14.1", sz.Pos(), "the slice size of a streaming operator is constant")
 			}
 		}
 	}
@@ -79,7 +79,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 			continue
 		}
 		if be, _ := c.m.Bind(s, el); be != nil && IsReal(be.Type()) {
-			c.errorf(diag.CodeInvalidExpression, el.Pos(), "a real value cannot be streamed (LRM 11.4.14)")
+			c.errorf(diag.CodeInvalidExpression, "11.4.14", el.Pos(), "a real value cannot be streamed")
 		}
 	}
 }

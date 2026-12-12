@@ -68,7 +68,7 @@ func (p *parser) parsePattern() ast.Expr {
 	case tok.Kind == token.KindLParen:
 		p.advance()
 		pat := p.parsePattern()
-		p.expectKind(token.KindRParen, "')' to close the pattern")
+		p.expectKind("12.6", token.KindRParen, "')' to close the pattern")
 		return pat
 	case tok.Kind == token.KindDot:
 		p.advance()
@@ -76,7 +76,7 @@ func (p *parser) parsePattern() ast.Expr {
 			p.advance()
 			return finish(p, start, &ast.PatternWild{})
 		}
-		name, ok := p.expectIdent()
+		name, ok := p.expectIdent("12.6")
 		if !ok {
 			return p.emptyBad()
 		}
@@ -86,7 +86,7 @@ func (p *parser) parsePattern() ast.Expr {
 		return finish(p, start, &ast.PatternWild{})
 	case tok.Kind == token.KindKeyword && tok.Text == "tagged":
 		p.advance()
-		name, ok := p.expectIdent()
+		name, ok := p.expectIdent("12.6")
 		if !ok {
 			return p.emptyBad()
 		}
@@ -115,7 +115,7 @@ func (p *parser) parsePattern() ast.Expr {
 				break
 			}
 		}
-		p.expectKind(token.KindRBrace, "'}' to close the pattern")
+		p.expectKind("12.6", token.KindRBrace, "'}' to close the pattern")
 		return finish(p, start, s)
 	}
 	return p.withoutTripleAnd(p.parseExpr)

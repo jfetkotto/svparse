@@ -2,6 +2,7 @@ package parser
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
@@ -77,7 +78,7 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
 			if endKeyword != "" {
-				p.errorf(tok, "unexpected end of file, expected %s", endKeyword)
+				p.errorf(tok, endClause(endKeyword), "unexpected end of file, expected %s", endKeyword)
 			}
 			return decls, tok, false
 		}
@@ -88,7 +89,7 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 				return decls, tok, true
 			}
 			if isEndKeyword(tok.Text) {
-				p.errorf(tok, "expected %s, found %s", endKeyword, tok.Text)
+				p.errorf(tok, endClause(endKeyword), "expected %s, found %s", endKeyword, tok.Text)
 				return decls, tok, false
 			}
 		}
@@ -106,7 +107,7 @@ func (p *parser) parseBody(endKeyword string) (decls []ast.Decl, end preprocesso
 			// double-reporting one syntax problem is a minor cosmetic
 			// cost, worth it for guaranteeing every recovery has some
 			// recorded error rather than silently skipping.
-			p.errorf(tok, "unexpected token %q, skipping to the next declaration", tok.Text)
+			p.errorf(tok, "A.1", "unexpected token %q, skipping to the next declaration", tok.Text)
 			// recover() only applies when parseDecl honored its "ok=false
 			// means the cursor didn't move" contract. A parse function that
 			// consumed part (or all) of a malformed declaration before
@@ -363,7 +364,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 	case "endgenerate", "end":
 		// The construct that owns a closer consumes it, so this one has no
 		// opener.
-		p.errorf(tok, "%q closes nothing", tok.Text)
+		p.errorf(tok, endClause(tok.Text), "%q closes nothing", tok.Text)
 		p.advance()
 		p.skipEndLabel("")
 		return nil, true
@@ -373,7 +374,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return []ast.Decl{n}, true
 	case "else":
 		// parseGenerateIf consumes the "else" of its "if".
-		p.errorf(tok, "\"else\" without an \"if\"")
+		p.errorf(tok, "27.5", "\"else\" without an \"if\"")
 		p.advance()
 		return nil, true
 	case "if":
@@ -447,17 +448,17 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// A.2.1.3).
 	for memberQualifierKeywords[p.peekAt(n).Text] || p.peekAt(n).Text == "automatic" && (quals["var"] || quals["const"]) {
 		if t := p.peekAt(n); quals[t.Text] {
-			p.errorf(t, "%q is written twice", t.Text)
+			p.errorf(t, "A.2.1", "%q is written twice", t.Text)
 		}
 		quals[p.peekAt(n).Text] = true
 		n++
 	}
 	next := p.peekAt(n)
 	if quals["virtual"] && quals["static"] && (next.Text == "function" || next.Text == "task") {
-		p.errorf(p.peek(), "a static method cannot be virtual (LRM 8.10)")
+		p.errorf(p.peek(), "8.10", "a static method cannot be virtual")
 	}
 	if quals["local"] && quals["protected"] {
-		p.errorf(p.peek(), "a member cannot be both local and protected (LRM 8.18)")
+		p.errorf(p.peek(), "8.18", "a member cannot be both local and protected")
 	}
 
 	// "protected pure virtual function f();": the BNF puts "pure virtual"
@@ -467,7 +468,7 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 	// rest of the class is not disturbed.
 	if p.pureVirtualAt(n) && onlyClassItemQualifiers(quals) {
 		first := p.peek()
-		p.errorf(first, "%q is written before \"pure virtual\", which comes first in a pure virtual method's prototype (LRM A.1.9)", first.Text)
+		p.errorf(first, "A.1.9", "%q is written before \"pure virtual\", which comes first in a pure virtual method's prototype", first.Text)
 		for range n {
 			p.advance()
 		}
@@ -496,7 +497,7 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 		// those two mean anything for a type (LRM 8.18).
 		for i := range n {
 			if q := p.peekAt(i); q.Text != "local" && q.Text != "protected" {
-				p.errorf(q, "a typedef cannot be %s", q.Text)
+				p.errorf(q, "8.18", "a typedef cannot be %s", q.Text)
 			}
 		}
 		for range n {
@@ -540,7 +541,7 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 		implicit = true
 	}
 	if s := p.peek(); !quals["var"] && s.Kind == token.KindKeyword && (s.Text == "signed" || s.Text == "unsigned") {
-		p.errorf(s, "a declaration needs a type or \"var\" before %q", s.Text)
+		p.errorf(s, "6.8", "a declaration needs a type or \"var\" before %q", s.Text)
 	}
 	decls, ok := p.parseVariableDeclQualified(quals["rand"], quals["randc"], quals["static"], implicit)
 	if !quals["var"] {
@@ -586,7 +587,7 @@ func (p *parser) skipAttributeInstances() {
 		}
 		if p.peek().Kind == token.KindAttrClose {
 			if !attributeList(p.toks[from:p.pos]) {
-				p.errorf(open, "expected \"name [= value]\" in an attribute")
+				p.errorf(open, "5.12", "expected \"name [= value]\" in an attribute")
 			} else {
 				for _, part := range splitTop(p.toks[from:p.pos], token.KindComma) {
 					if len(part) > 2 {
@@ -606,16 +607,21 @@ func (p *parser) skipEndLabel(name string) {
 	if p.peek().Kind != token.KindColon {
 		return
 	}
+	// The rule on an end label is that of the construct it closes.
+	clause := "9.3.4"
+	if end := p.toks[max(p.pos-1, 0)].Text; end != "end" && strings.HasPrefix(end, "end") {
+		clause = endClause(end)
+	}
 	p.advance() // ":"
 	// "new" is a keyword, but is also the name of a class constructor.
 	next := p.peek()
 	if next.Kind != token.KindIdent && !(next.Kind == token.KindKeyword && next.Text == "new") {
-		p.errorf(next, "expected a name after ':', found %s", describeTok(next))
+		p.errorf(next, clause, "expected a name after ':', found %s", describeTok(next))
 		return
 	}
 	p.advance()
 	if name != "" && next.Text != name {
-		p.errorf(next, "end label %q does not match %q", next.Text, name)
+		p.errorf(next, clause, "end label %q does not match %q", next.Text, name)
 	}
 }
 
@@ -626,7 +632,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		lifetime = p.advance().Text // LRM 23.2.1, 24.3, 25.3
 	}
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("23.2.1")
 	if !ok {
 		return nil, false
 	}
@@ -658,7 +664,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	} else {
 		c.Ports = p.parseHeaderPorts()
 	}
-	p.endHeader()
+	p.endHeader("23.2.1")
 
 	p.closing = c.Name
 	body, end, _ := p.parseBody(endKeyword)
@@ -670,7 +676,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		c.Body = p.mergeNonANSIPortDecls(c.Ports, c.Body)
 	}
 	if kind != ast.KindInterface {
-		p.rejectItems(c.Body, "a modport belongs in an interface", func(d ast.Decl) bool { _, ok := d.(*ast.Modport); return ok })
+		p.rejectItems(c.Body, "25.5", "a modport belongs in an interface", func(d ast.Decl) bool { _, ok := d.(*ast.Modport); return ok })
 	}
 	c.EndLine, c.EndCharacter = end.Line, end.Character
 	return c, true
@@ -687,7 +693,7 @@ func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
 	for i := range ports {
 		if ports[i].Name == v.Name && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: v.Line, Character: v.Character}, File: v.Position.File},
-				"port %q is declared twice", v.Name)
+				"23.2.2", "port %q is declared twice", v.Name)
 			return true
 		}
 		if ports[i].Name == v.Name && !ports[i].Explicit && ports[i].Ref == nil && !declaresPort(ports[i]) && !ports[i].FromBody {
@@ -747,7 +753,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 		if listed[pd.Name] {
 			if declared[pd.Name] {
 				p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
-					"port %q is declared twice", pd.Name)
+					"23.2.2", "port %q is declared twice", pd.Name)
 				continue
 			}
 			declared[pd.Name] = true
@@ -773,7 +779,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 		}
 		if !matched {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
-				"%q is not a port declared in the header port list", pd.Name)
+				"23.2.2", "%q is not a port declared in the header port list", pd.Name)
 		}
 	}
 	return kept
@@ -784,19 +790,19 @@ func (p *parser) parsePackage() (ast.Decl, bool) {
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
 		p.advance() // optional lifetime qualifier (LRM 26.2) -- consumed, not tracked
 	}
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("26.2")
 	if !ok {
 		return nil, false
 	}
 	pkg := &ast.Package{Name: nameTok.Text}
 	pkg.Position = p.namePosition(nameTok)
 
-	p.endHeader()
+	p.endHeader("26.2")
 
 	p.closing = pkg.Name
 	body, end, _ := p.parseBody("endpackage")
 	pkg.Body = body
-	p.rejectItems(body, "a package cannot contain a module, interface or program", func(d ast.Decl) bool { _, ok := d.(*ast.Container); return ok })
+	p.rejectItems(body, "26.2", "a package cannot contain a module, interface or program", func(d ast.Decl) bool { _, ok := d.(*ast.Container); return ok })
 	pkg.EndLine, pkg.EndCharacter = end.Line, end.Character
 	return pkg, true
 }
@@ -810,7 +816,7 @@ func (p *parser) parseAnonymousProgram() ([]ast.Decl, bool) {
 	p.advance() // "program"
 	p.advance() // ";"
 	body, _, _ := p.parseBody("endprogram")
-	p.rejectItems(body, "an anonymous program holds only tasks, functions, classes and covergroups (LRM A.1.11)", func(d ast.Decl) bool {
+	p.rejectItems(body, "A.1.11", "an anonymous program holds only tasks, functions, classes and covergroups", func(d ast.Decl) bool {
 		switch d.(type) {
 		case *ast.Function, *ast.Task, *ast.Class, *ast.Covergroup:
 			return false
@@ -831,13 +837,13 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 
 	var decls []ast.Decl
 	for {
-		nameTok, ok := p.expectIdent()
+		nameTok, ok := p.expectIdent("25.5")
 		if !ok {
 			p.skipHeaderToSemi()
 			return decls, true
 		}
 		if p.peek().Kind != token.KindLParen {
-			p.errorf(p.peek(), "expected '(' after modport name %q", nameTok.Text)
+			p.errorf(p.peek(), "25.5", "expected '(' after modport name %q", nameTok.Text)
 			p.skipHeaderToSemi()
 			return decls, true
 		}
@@ -845,7 +851,7 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 		groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
 		p.pos = newPos
 		if !closed {
-			p.errorf(p.peek(), "unterminated modport port list")
+			p.errorf(p.peek(), "25.5", "unterminated modport port list")
 		}
 
 		mp := &ast.Modport{Name: nameTok.Text}
@@ -862,7 +868,7 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after modport declaration")
+		p.errorf(p.peek(), "25.5", "expected ';' after modport declaration")
 		p.skipHeaderToSemi()
 	}
 	return decls, true
@@ -887,11 +893,11 @@ func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []as
 		case "clocking":
 			sub.advance()
 			currentDir, currentKind = ast.DirUnspecified, ""
-			if name, ok := sub.expectIdent(); ok {
+			if name, ok := sub.expectIdent("25.5"); ok {
 				item := ast.ModportItem{Kind: "clocking", Name: name.Text}
 				item.Position = p.namePosition(name)
 				others = append(others, item)
-				sub.expectEnd("',' or ')'")
+				sub.expectEnd("25.5", "',' or ')'")
 			}
 			p.suppressed = append(p.suppressed, sub.allErrors()...)
 			continue
@@ -910,10 +916,10 @@ func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []as
 				item.Position = p.namePosition(name)
 				others = append(others, item)
 			} else {
-				sub.errorf(at, "expected a subroutine name or prototype")
+				sub.errorf(at, "25.5", "expected a subroutine name or prototype")
 			}
 		case currentDir == ast.DirUnspecified:
-			sub.errorf(at, "expected a direction, import, export or clocking in a modport")
+			sub.errorf(at, "25.5", "expected a direction, import, export or clocking in a modport")
 		case n >= 4 && rest[0].Kind == token.KindDot && rest[1].Kind == token.KindIdent &&
 			rest[2].Kind == token.KindLParen && rest[n-1].Kind == token.KindRParen:
 			item := ast.ModportItem{Kind: "expression", Direction: currentDir, Name: rest[1].Text}
@@ -925,7 +931,7 @@ func (p *parser) parseModportPortList(groups [][]preprocessor.Token) (ports []as
 		case n == 1 && rest[0].Kind == token.KindIdent:
 			ports = append(ports, ast.ModportPort{Position: p.namePosition(rest[0]), Direction: currentDir, Name: rest[0].Text})
 		default:
-			sub.errorf(at, "expected a port name in a modport")
+			sub.errorf(at, "25.5", "expected a port name in a modport")
 		}
 		p.suppressed = append(p.suppressed, sub.allErrors()...)
 	}
@@ -1004,12 +1010,12 @@ func (p *parser) skipHeaderToSemi() {
 
 // endHeader consumes the ';' that ends a header. Anything else before it is
 // reported, then skipped so that the body still parses.
-func (p *parser) endHeader() {
+func (p *parser) endHeader(clause string) {
 	if tok := p.peek(); tok.Kind != token.KindSemi && tok.Kind != token.KindEOF &&
 		!(tok.Kind == token.KindKeyword && isDeclBoundaryKeyword(tok.Text)) {
-		p.errorf(tok, "expected ';', found %s", describeTok(tok))
+		p.errorf(tok, clause, "expected ';', found %s", describeTok(tok))
 	}
-	p.skipHeaderToSemiStrict()
+	p.skipHeaderToSemiStrict(clause)
 }
 
 // skipHeaderToSemiStrict is skipHeaderToSemi generalized with awareness
@@ -1029,12 +1035,12 @@ func (p *parser) endHeader() {
 // No isTypeCastKeyword guard is needed here (contrast collectExprUntil)
 // -- nothing expression-shaped, and so nothing that could contain a
 // cast, is ever legitimately left for this to scan over.
-func (p *parser) skipHeaderToSemiStrict() {
+func (p *parser) skipHeaderToSemiStrict(clause string) {
 	depth := 0
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected ';'")
+			p.errorf(tok, clause, "unexpected end of file, expected ';'")
 			return
 		}
 		switch tok.Kind {
@@ -1051,7 +1057,7 @@ func (p *parser) skipHeaderToSemiStrict() {
 			}
 		case token.KindKeyword:
 			if depth == 0 && isDeclBoundaryKeyword(tok.Text) {
-				p.errorf(tok, "expected ';' before %q", tok.Text)
+				p.errorf(tok, clause, "expected ';' before %q", tok.Text)
 				return
 			}
 		}
@@ -1061,14 +1067,14 @@ func (p *parser) skipHeaderToSemiStrict() {
 
 // expectHeaderSemi takes the ';' that must come next. Anything else is reported, and
 // skipped as far as the next one.
-func (p *parser) expectHeaderSemi() {
+func (p *parser) expectHeaderSemi(clause string) {
 	if t := p.peek(); t.Kind == token.KindSemi {
 		p.advance()
 		return
 	} else if t.Kind != token.KindEOF && !(t.Kind == token.KindKeyword && isDeclBoundaryKeyword(t.Text)) {
-		p.errorf(t, "expected ';', found %s", describeTok(t))
+		p.errorf(t, clause, "expected ';', found %s", describeTok(t))
 	}
-	p.skipHeaderToSemiStrict()
+	p.skipHeaderToSemiStrict(clause)
 }
 
 // skipParenGroup consumes a single balanced "(...)" group, the cursor
@@ -1103,7 +1109,7 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected %s", keyword)
+			p.errorf(tok, endClause(keyword), "unexpected end of file, expected %s", keyword)
 			return
 		}
 		if tok.Kind == token.KindKeyword {
@@ -1114,7 +1120,7 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 				continue
 			}
 			if outsideBrackets[tok.Text] && tok.Text != keyword && !isEndKeyword(tok.Text) || p.atModuleItem(keyword != "endgroup") {
-				p.errorf(tok, "expected %s before %q", keyword, tok.Text)
+				p.errorf(tok, endClause(keyword), "expected %s before %q", keyword, tok.Text)
 				return
 			}
 			if openers[tok.Text] {
@@ -1142,7 +1148,7 @@ func (p *parser) skipToKeyword(keyword string, openers map[string]bool) {
 				// this construct's own terminator was never reached -- see
 				// skipBody, same reasoning and same failure if it runs on.
 				// Left unconsumed for the caller's dispatch.
-				p.errorf(tok, "expected %s before %q", keyword, tok.Text)
+				p.errorf(tok, endClause(keyword), "expected %s before %q", keyword, tok.Text)
 				return
 			}
 		}
@@ -1259,14 +1265,14 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 	if t := p.peek().Text; t == "automatic" || t == "static" {
 		p.advance()
 	}
-	name, ok := p.expectIdent()
+	name, ok := p.expectIdent("23.5")
 	if !ok {
 		return nil, false
 	}
 	n.Name, n.Position = name.Text, p.namePosition(name)
 	n.Params = p.parseParamPortList()
 	n.Ports = p.parsePortList()
-	p.endHeader()
+	p.endHeader("23.5")
 	return n, true
 }
 
@@ -1274,7 +1280,7 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 // 17.2), the cursor on "checker".
 func (p *parser) parseChecker() (ast.Decl, bool) {
 	p.advance()
-	name, ok := p.expectIdent()
+	name, ok := p.expectIdent("17.2")
 	if !ok {
 		return nil, false
 	}
@@ -1283,7 +1289,7 @@ func (p *parser) parseChecker() (ast.Decl, bool) {
 	if p.peek().Kind == token.KindLParen {
 		n.Ports = p.parseAssertionPorts(p.parenGroup())
 	}
-	p.endHeader()
+	p.endHeader("17.2")
 	p.closing = n.Name
 	body, end, _ := p.parseBody("endchecker")
 	n.Body = body
@@ -1293,11 +1299,11 @@ func (p *parser) parseChecker() (ast.Decl, bool) {
 
 // rejectItems reports each of body that is not allowed where it is. It stays in
 // the tree.
-func (p *parser) rejectItems(body []ast.Decl, message string, bad func(ast.Decl) bool) {
+func (p *parser) rejectItems(body []ast.Decl, clause, message string, bad func(ast.Decl) bool) {
 	for _, d := range body {
 		if bad(d) {
 			pos := d.Pos()
-			p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
+			p.errs = append(p.errs, Error{Clause: clause, File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
 		}
 	}
 }

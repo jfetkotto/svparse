@@ -20,6 +20,8 @@ type Error struct {
 	Line      int
 	Character int
 	Message   string
+	// Clause is the IEEE 1800-2023 clause that states the rule, "" for none.
+	Clause string
 }
 
 // Lex tokenizes src in full. The returned token slice always ends with
@@ -156,8 +158,8 @@ func (l *lexer) emit(kind token.Kind, text string, line, char int) {
 	l.toks = append(l.toks, token.Token{Kind: kind, Text: text, Line: line, Character: char})
 }
 
-func (l *lexer) errorf(line, char int, format string, args ...any) {
-	l.errs = append(l.errs, Error{Line: line, Character: char, Message: fmt.Sprintf(format, args...)})
+func (l *lexer) errorf(line, char int, clause, format string, args ...any) {
+	l.errs = append(l.errs, Error{Clause: clause, Line: line, Character: char, Message: fmt.Sprintf(format, args...)})
 }
 
 func (l *lexer) skipLineComment() {
@@ -208,7 +210,7 @@ func (l *lexer) skipBlockComment() {
 		}
 		l.advance()
 	}
-	l.errorf(startLine, startChar, "unterminated block comment")
+	l.errorf(startLine, startChar, "5.4", "unterminated block comment")
 	l.recordComment(start, startLine, startChar) // runs to the end of the file
 }
 
@@ -261,7 +263,7 @@ func (l *lexer) scanEscapedIdent() {
 		l.advance()
 	}
 	if l.i == start+1 {
-		l.errorf(startLine, startChar, "'\\' not followed by an identifier character")
+		l.errorf(startLine, startChar, "5.6.1", "'\\' not followed by an identifier character")
 		l.emit(token.KindInvalid, string(l.runes[start:l.i]), startLine, startChar)
 		return
 	}
@@ -304,7 +306,7 @@ func (l *lexer) emitInvalid() {
 	startLine, startChar := l.line, l.char
 	r := l.advance()
 	l.emit(token.KindInvalid, string(r), startLine, startChar)
-	l.errorf(startLine, startChar, "unrecognized character %q", r)
+	l.errorf(startLine, startChar, "5.2", "unrecognized character %q", r)
 }
 
 func isWhitespace(r rune) bool {

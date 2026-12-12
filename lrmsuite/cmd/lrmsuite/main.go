@@ -6,6 +6,7 @@
 //	lrmsuite coverage [-chapter N] [-missing]            clauses with and without a test
 //	lrmsuite matrix                                      results/matrix.md from results/*.tsv
 //	lrmsuite lint                                        validate every test header
+//	lrmsuite clauses  [-v]                               the clause svparse2 cites against the test's
 //
 // Run it from the lrmsuite directory. A test file starts with comment lines
 // "// key: value" (see README.md): lrm (clause, repeatable), expect (pass or
@@ -33,6 +34,8 @@ func main() {
 		err = cmdMatrix()
 	case "lint":
 		err = cmdLint()
+	case "clauses":
+		err = cmdClauses(os.Args[2:])
 	default:
 		usage()
 	}
@@ -43,6 +46,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: lrmsuite run|check|coverage|matrix|lint [flags]")
+	fmt.Fprintln(os.Stderr, "usage: lrmsuite run|check|coverage|matrix|lint|clauses [flags]")
 	os.Exit(2)
 }

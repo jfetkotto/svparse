@@ -34,7 +34,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 			nameTok := p.advance()
 			td := &ast.Typedef{Name: nameTok.Text, ForwardKind: kw.Text}
 			td.Position = p.namePosition(nameTok)
-			p.endHeader()
+			p.endHeader("6.18")
 			return td, true
 		}
 		return p.parseTypedefAggregate()
@@ -55,7 +55,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		alias := &ast.TypeAlias{Type: ast.Type{Position: p.namePosition(typeTok), Name: typeTok.Text, InterfacePort: port.Text, InterfaceSelect: selects}}
 		alias.Position = td.Position
 		td.Underlying = alias
-		p.endHeader()
+		p.endHeader("6.18")
 		return td, true
 	}
 
@@ -77,7 +77,7 @@ func (p *parser) parseTypedef() (ast.Decl, bool) {
 		td.ForwardKind = forwardKind
 	}
 	td.UnpackedDims = p.parseDims()
-	p.endHeader()
+	p.endHeader("6.18")
 	return td, true
 }
 
@@ -90,7 +90,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 		return nil, false
 	}
 	t.PackedDims = p.parseDims()
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("6.18")
 	if !ok {
 		return nil, false
 	}
@@ -113,7 +113,7 @@ func (p *parser) parseTypedefAggregate() (ast.Decl, bool) {
 		td.Underlying = alias
 	}
 	td.UnpackedDims = p.parseDims()
-	p.endHeader()
+	p.endHeader("6.18")
 	return td, true
 }
 
@@ -186,7 +186,7 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 		e := &ast.Enum{}
 		if p.peek().Kind != token.KindLBrace {
 			if t := p.peek(); aggregateKeywords[t.Text] {
-				p.errorf(t, "%q cannot be the base type of an enum", t.Text)
+				p.errorf(t, "6.19", "%q cannot be the base type of an enum", t.Text)
 			}
 			e.BaseType = p.parseTypeBase()
 			e.BaseType.PackedDims = p.parseDims()
@@ -228,7 +228,7 @@ var structBodyStopKeywords = func() map[string]bool {
 // comma-separated group of names.
 func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 	if p.peek().Kind != token.KindLBrace {
-		p.errorf(p.peek(), "expected '{' to start struct/union body")
+		p.errorf(p.peek(), "7.2", "expected '{' to start struct/union body")
 		return nil, false
 	}
 	p.advance() // '{'
@@ -238,7 +238,7 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 		if tok := p.peek(); tok.Kind == token.KindEOF || (tok.Kind == token.KindKeyword && structBodyStopKeywords[tok.Text]) {
 			// Missing '}': stop here, unconsumed, so whatever follows (the
 			// rest of the module, the next module) is not read as members.
-			p.errorf(tok, "unterminated struct/union body, expected '}'")
+			p.errorf(tok, "7.2", "unterminated struct/union body, expected '}'")
 			return members, false
 		}
 		// An optional random qualifier (LRM 7.2): "rand bit i;".
@@ -255,12 +255,12 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 			break
 		}
 		if t := p.peek(); t.Kind == token.KindLBrack {
-			p.errorf(t, "a struct or union member needs a data type before its dimensions")
+			p.errorf(t, "7.2", "a struct or union member needs a data type before its dimensions")
 		}
 		typ := p.parseDataType() // a member may itself be an anonymous struct/union/enum
 		groups, closed := p.splitDeclaratorsToSemi()
 		if !closed {
-			p.errorf(p.peek(), "unterminated struct/union member, expected ';'")
+			p.errorf(p.peek(), "7.2", "unterminated struct/union member, expected ';'")
 			break
 		}
 		for _, group := range groups {
@@ -271,7 +271,7 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 		}
 	}
 	if added(p.peek()) {
-		p.errorf(p.peek(), "unterminated struct/union body, expected '}'")
+		p.errorf(p.peek(), "7.2", "unterminated struct/union body, expected '}'")
 		p.advance()
 		return members, false
 	}
@@ -284,7 +284,7 @@ func (p *parser) parseStructUnionBody() ([]ast.Variable, bool) {
 // parseEnumBody parses an enum's "{ A, B = value, ... }" body.
 func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 	if p.peek().Kind != token.KindLBrace {
-		p.errorf(p.peek(), "expected '{' to start enum body")
+		p.errorf(p.peek(), "6.19", "expected '{' to start enum body")
 		return nil, false
 	}
 	p.advance() // '{'
@@ -293,7 +293,7 @@ func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 	// not carry the member list through the declarations that follow.
 	groups, closed := p.splitByComma(token.KindRBrace, true)
 	if !closed || added(p.toks[p.pos-1]) {
-		p.errorf(p.peek(), "unterminated enum body, expected '}'")
+		p.errorf(p.peek(), "6.19", "unterminated enum body, expected '}'")
 	}
 	var members []ast.EnumMember
 	for _, group := range groups {
@@ -308,7 +308,7 @@ func (p *parser) parseEnumBody() ([]ast.EnumMember, bool) {
 // name [range] [= value].
 func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMember, bool) {
 	sub := p.newSubParser(group)
-	nameTok, ok := sub.expectIdent()
+	nameTok, ok := sub.expectIdent("6.19")
 	if !ok {
 		p.mergeErrors(sub)
 		return ast.EnumMember{}, false
@@ -321,7 +321,7 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 		if len(ds) == 1 {
 			m.Range = &ds[0]
 		} else {
-			sub.errorf(at, "an enum member takes one range")
+			sub.errorf(at, "6.19.2", "an enum member takes one range")
 		}
 	}
 	if sub.peek().Kind == token.KindAssign {
@@ -330,7 +330,7 @@ func (p *parser) parseEnumMemberGroup(group []preprocessor.Token) (ast.EnumMembe
 		m.ValueExpr = deferSpan(value)
 		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
-		sub.errorf(sub.peek(), "unexpected trailing tokens after enum member %q", m.Name)
+		sub.errorf(sub.peek(), "6.19", "unexpected trailing tokens after enum member %q", m.Name)
 	}
 	p.mergeErrors(sub)
 	return m, true

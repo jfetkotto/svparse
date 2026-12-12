@@ -51,7 +51,7 @@ func (p *parser) parseConstraintSet() ast.ConstraintItem {
 			break
 		}
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unterminated constraint set, expected '}'")
+			p.errorf(tok, "18.5", "unterminated constraint set, expected '}'")
 			break
 		}
 		before := p.pos
@@ -92,7 +92,7 @@ func (p *parser) parseConstraintItem() ast.ConstraintItem {
 			p.advance()
 			n := &ast.ConstraintExpr{Soft: true}
 			n.X = p.parseConstraintExpr()
-			p.expectSemi()
+			p.expectSemi("18.5")
 			return finishItem(p, start, n)
 		case "solve":
 			return p.parseSolve(start)
@@ -101,7 +101,7 @@ func (p *parser) parseConstraintItem() ast.ConstraintItem {
 				p.advance()
 				p.advance()
 				n := &ast.ConstraintDisableSoft{X: p.parseExpr()}
-				p.expectSemi()
+				p.expectSemi("18.5")
 				return finishItem(p, start, n)
 			}
 		case "unique":
@@ -136,7 +136,7 @@ func (p *parser) parseConstraintItem() ast.ConstraintItem {
 		cond = finish(p, start, &ast.Binary{Op: next.Text, X: cond, Y: p.parseExpr()})
 	}
 	n := &ast.ConstraintExpr{X: p.withDist(cond, start)}
-	p.expectSemi()
+	p.expectSemi("18.5")
 	return finishItem(p, start, n)
 }
 
@@ -154,7 +154,7 @@ func (p *parser) withDist(x ast.Expr, start int) ast.Expr {
 	}
 	p.advance()
 	d := &ast.Dist{X: x}
-	if !p.expectKind(token.KindLBrace, "'{' after dist") {
+	if !p.expectKind("18.5.3", token.KindLBrace, "'{' after dist") {
 		return finish(p, start, d)
 	}
 	for p.peek().Kind != token.KindRBrace && p.peek().Kind != token.KindEOF {
@@ -181,7 +181,7 @@ func (p *parser) withDist(x ast.Expr, start int) ast.Expr {
 		}
 		p.advance()
 	}
-	p.expectKind(token.KindRBrace, "'}' to close the dist")
+	p.expectKind("18.5.3", token.KindRBrace, "'}' to close the dist")
 	return finish(p, start, d)
 }
 
@@ -194,9 +194,9 @@ func (p *parser) parseSolve(start int) ast.ConstraintItem {
 		p.advance()
 		n.Before = p.parseExprList()
 	} else {
-		p.errorf(t, "expected 'before' in a solve constraint, found %s", describeTok(t))
+		p.errorf(t, "18.5.9", "expected 'before' in a solve constraint, found %s", describeTok(t))
 	}
-	p.expectSemi()
+	p.expectSemi("18.5.9")
 	return finishItem(p, start, n)
 }
 
@@ -212,8 +212,8 @@ func (p *parser) parseUniqueConstraint(start int) ast.ConstraintItem {
 		}
 		p.advance()
 	}
-	p.expectKind(token.KindRBrace, "'}' to close the unique list")
-	p.expectSemi()
+	p.expectKind("18.5.4", token.KindRBrace, "'}' to close the unique list")
+	p.expectSemi("18.5.4")
 	return finishItem(p, start, n)
 }
 
@@ -221,13 +221,13 @@ func (p *parser) parseUniqueConstraint(start int) ast.ConstraintItem {
 func (p *parser) parseConstraintForeach(start int) ast.ConstraintItem {
 	p.advance() // "foreach"
 	n := &ast.ConstraintForeach{}
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("18.5.7.1", token.KindLParen, "'('") {
 		n.Array = p.emptyBad()
 		n.Body = p.parseConstraintSet()
 		return finishItem(p, start, n)
 	}
 	n.Array = p.foreachArray()
-	if p.expectKind(token.KindLBrack, "'[' before the loop variables") {
+	if p.expectKind("18.5.7.1", token.KindLBrack, "'[' before the loop variables") {
 		for {
 			if tok := p.peek(); tok.Kind == token.KindIdent {
 				n.Vars = append(n.Vars, tok.Text)
@@ -240,9 +240,9 @@ func (p *parser) parseConstraintForeach(start int) ast.ConstraintItem {
 			}
 			p.advance()
 		}
-		p.expectKind(token.KindRBrack, "']' after the loop variables")
+		p.expectKind("18.5.7.1", token.KindRBrack, "']' after the loop variables")
 	}
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("18.5.7.1", token.KindRParen, "')'")
 	n.Body = p.parseConstraintSet()
 	return finishItem(p, start, n)
 }

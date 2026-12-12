@@ -63,6 +63,8 @@ type Error struct {
 	Line      int
 	Character int
 	Message   string
+	// Clause is the IEEE 1800-2023 clause that states the rule, "" for none.
+	Clause string
 }
 
 // IncludeResolver resolves an “ `include “d path (as written in source)
@@ -328,7 +330,7 @@ func (p *preprocessor) lexToTokens(file, text string) []Token {
 		lexToks, lexErrs = lexer.Lex(text)
 	}
 	for _, e := range lexErrs {
-		p.errorf(file, e.Line, e.Character, "%s", e.Message)
+		p.errorf(file, e.Line, e.Character, e.Clause, "%s", e.Message)
 	}
 	toks := make([]Token, len(lexToks))
 	for i, t := range lexToks {
@@ -355,7 +357,7 @@ func (p *preprocessor) run() {
 		if p.steps > p.maxSteps {
 			tok := src.toks[src.pos]
 			p.errorf(tok.File, tok.Line, tok.Character,
-				"preprocessing exceeded %d tokens; giving up (runaway macro expansion?)", p.maxSteps)
+				"22.5.1", "preprocessing exceeded %d tokens; giving up (runaway macro expansion?)", p.maxSteps)
 			p.stack = nil
 			return
 		}
@@ -380,7 +382,7 @@ func (p *preprocessor) run() {
 			// than silently passed through to a parser that has never
 			// heard of either kind.
 			if p.active() {
-				p.errorf(tok.File, tok.Line, tok.Character, "%q is only meaningful inside a `define body", tok.Text)
+				p.errorf(tok.File, tok.Line, tok.Character, "22.5.1", "%q is only meaningful inside a `define body", tok.Text)
 			}
 		case p.active():
 			p.emit(tok)
@@ -482,7 +484,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// source. The inner use passes through as a token, as an
 				// undefined macro's does.
 				root := outermostUse(tok)
-				p.errorf(root.File, root.Line, root.Character, "macro `%s expands to a use of itself (LRM 22.5.1)", tok.Text)
+				p.errorf(root.File, root.Line, root.Character, "22.5.1", "macro `%s expands to a use of itself", tok.Text)
 				p.put(tok)
 				return
 			}
@@ -581,8 +583,8 @@ func (p *preprocessor) peek(src *tokenSource) (tok Token, ok bool) {
 	return src.toks[src.pos], true
 }
 
-func (p *preprocessor) errorf(file string, line, char int, format string, args ...any) {
-	p.errs = append(p.errs, Error{File: file, Line: line, Character: char, Message: fmt.Sprintf(format, args...)})
+func (p *preprocessor) errorf(file string, line, char int, clause, format string, args ...any) {
+	p.errs = append(p.errs, Error{Clause: clause, File: file, Line: line, Character: char, Message: fmt.Sprintf(format, args...)})
 }
 
 // coverageConstants are the constants of the coverage control system functions

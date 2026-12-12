@@ -19,8 +19,8 @@ func (c *nameChecker) timeRules(body []ast.Decl) {
 	if c.suppress > 0 {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	exponent := func(lit string) (int, bool) {
 		m := timeLiteral.FindStringSubmatch(strings.ReplaceAll(lit, " ", ""))
@@ -39,16 +39,16 @@ func (c *nameChecker) timeRules(body []ast.Decl) {
 			continue
 		}
 		if other {
-			add(t.Pos(), t.Keyword+" comes before the other items of its element (LRM 3.14.2.2)")
+			add("3.14.2.2", t.Pos(), t.Keyword+" comes before the other items of its element")
 		}
 		e, ok := exponent(t.Value)
 		if !ok {
-			add(t.Pos(), t.Keyword+" takes a magnitude of 1, 10 or 100 and a time unit (LRM 3.14.2.2)")
+			add("3.14.2.2", t.Pos(), t.Keyword+" takes a magnitude of 1, 10 or 100 and a time unit")
 			continue
 		}
 		switch {
 		case t.Keyword == "timeunit" && haveUnit, t.Keyword == "timeprecision" && havePrec:
-			add(t.Pos(), t.Keyword+" is declared twice in one element (LRM 3.14.2.2)")
+			add("3.14.2.2", t.Pos(), t.Keyword+" is declared twice in one element")
 			continue
 		case t.Keyword == "timeunit":
 			unit, haveUnit = e, true
@@ -61,7 +61,7 @@ func (c *nameChecker) timeRules(body []ast.Decl) {
 			prec, havePrec = e, true
 		}
 		if haveUnit && havePrec && prec > unit {
-			add(t.Pos(), "the time precision is no coarser than the time unit (LRM 3.14.2.2)")
+			add("3.14.2.2", t.Pos(), "the time precision is no coarser than the time unit")
 		}
 	}
 }

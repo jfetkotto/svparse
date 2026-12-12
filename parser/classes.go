@@ -26,13 +26,13 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 	p.advance() // "class"
 	override, final := p.overrideSpecifiers()
 	if override != "" {
-		p.errorf(p.peek(), "a class takes no \":%s\"", override)
+		p.errorf(p.peek(), "8.3", "a class takes no \":%s\"", override)
 	}
 
 	if t := p.peek().Text; t == "automatic" || t == "static" {
 		p.advance() // lifetime (LRM A.1.2), not kept
 	}
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("8.3")
 	if !ok {
 		return nil, false
 	}
@@ -61,7 +61,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 						cls.ExtendsArgExprs = []ast.Expr{args}
 					}
 					p.pos = end
-					if !p.expectKind(token.KindRParen, "')' to close the constructor arguments") {
+					if !p.expectKind("8.3", token.KindRParen, "')' to close the constructor arguments") {
 						break // the header is broken; what follows is the class body or the next declaration
 					}
 				}
@@ -74,7 +74,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 	}
 
 	if len(cls.ExtendsTypes) > 1 && !cls.IsInterfaceClass {
-		p.errorf(p.peek(), "a class extends one class, not %d (LRM 8.13)", len(cls.ExtendsTypes))
+		p.errorf(p.peek(), "8.13", "a class extends one class, not %d", len(cls.ExtendsTypes))
 	}
 
 	if p.peek().Text == "implements" {
@@ -96,7 +96,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after class header")
+		p.errorf(p.peek(), "8.3", "expected ';' after class header")
 	}
 
 	p.closing = cls.Name
@@ -104,9 +104,9 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 	cls.Body = body
 	if cls.IsInterfaceClass {
 		// It has no data of its own (LRM 8.26.2).
-		p.rejectItems(body, "a data member is not allowed in an interface class", func(d ast.Decl) bool { _, ok := d.(*ast.Variable); return ok })
+		p.rejectItems(body, "8.26", "a data member is not allowed in an interface class", func(d ast.Decl) bool { _, ok := d.(*ast.Variable); return ok })
 		// Its methods are pure virtual prototypes (LRM 8.26.2).
-		p.rejectItems(body, "a method of an interface class is a pure virtual prototype, without a body", func(d ast.Decl) bool {
+		p.rejectItems(body, "8.26.1", "a method of an interface class is a pure virtual prototype, without a body", func(d ast.Decl) bool {
 			switch n := d.(type) {
 			case *ast.Function:
 				return !n.Pure
@@ -127,7 +127,7 @@ func (p *parser) parseClass() (ast.Decl, bool) {
 // raw form an instantiation uses, so unusual expressions inside it never add a
 // header error; the fill pass parses them.
 func (p *parser) parseClassTypeRef() (ast.Type, bool) {
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("8.25")
 	if !ok {
 		return ast.Type{}, false
 	}
@@ -135,7 +135,7 @@ func (p *parser) parseClassTypeRef() (ast.Type, bool) {
 	t.Position = p.namePosition(nameTok)
 	for p.peek().Kind == token.KindColonColon {
 		p.advance()
-		next, ok := p.expectIdent()
+		next, ok := p.expectIdent("8.25")
 		if !ok {
 			return t, true
 		}
@@ -168,7 +168,7 @@ func (p *parser) parseConstraint() (ast.Decl, bool) {
 	p.advance() // "constraint"
 	override, final := p.overrideSpecifiers()
 
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("18.5")
 	if !ok {
 		return nil, false
 	}
@@ -211,7 +211,7 @@ func (p *parser) parseConstraintPrototype() (ast.Decl, bool) {
 	p.advance() // "constraint"
 	override, final := p.overrideSpecifiers()
 
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("18.5.1")
 	if !ok {
 		return nil, false
 	}
@@ -222,7 +222,7 @@ func (p *parser) parseConstraintPrototype() (ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after constraint prototype")
+		p.errorf(p.peek(), "18.5.1", "expected ';' after constraint prototype")
 	}
 	return c, true
 }
@@ -232,14 +232,14 @@ func (p *parser) parseConstraintPrototype() (ast.Decl, bool) {
 // closing '}' (or wherever scanning stopped, if unterminated).
 func (p *parser) skipBracedBlock() (closeTok preprocessor.Token) {
 	if p.peek().Kind != token.KindLBrace {
-		p.errorf(p.peek(), "expected '{' to start block")
+		p.errorf(p.peek(), "18.5", "expected '{' to start block")
 		return p.peek()
 	}
 	depth := 0
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unterminated block, expected '}'")
+			p.errorf(tok, "18.5", "unterminated block, expected '}'")
 			return tok
 		}
 		switch tok.Kind {

@@ -30,7 +30,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return b.evalMethod(n)
 	}
 	if n.Sym != nil || n.Method != "" || len(n.Name) == 0 || n.Name[0] != '$' {
-		return b.notConst(n.src, "a call of %q is not a constant expression", n.Name)
+		return b.notConst("20.8", n.src, "a call of %q is not a constant expression", n.Name)
 	}
 	switch n.Name {
 	case "$bits":
@@ -53,7 +53,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	args := make([]Const, len(n.Args))
 	for i, a := range n.Args {
 		if _, isType := a.(*BTypeRef); isType {
-			return b.notConst(n.src, "%s does not take a type", n.Name)
+			return b.notConst("20.8", n.src, "%s does not take a type", n.Name)
 		}
 		c, ok := b.eval(a)
 		if !ok {
@@ -63,7 +63,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	need := func(k int) bool {
 		if len(args) < k {
-			b.notConst(n.src, "%s needs %d argument(s)", n.Name, k)
+			b.notConst("20.8", n.src, "%s needs %d argument(s)", n.Name, k)
 			return false
 		}
 		return true
@@ -88,12 +88,12 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return intConst(svint.FromBool(args[0].Kind == ConstUnbounded)), true
 	case "$clog2":
 		if !need(1) || args[0].Kind != ConstInt {
-			return b.notConst(n.src, "$clog2 needs an integral argument")
+			return b.notConst("20.8", n.src, "$clog2 needs an integral argument")
 		}
 		return intConst(svint.Clog2(args[0].Int)), true
 	case "$signed", "$unsigned":
 		if !need(1) || args[0].Kind != ConstInt {
-			return b.notConst(n.src, "%s needs an integral argument", n.Name)
+			return b.notConst("20.8", n.src, "%s needs an integral argument", n.Name)
 		}
 		return intConst(withSign(args[0].Int, n.Name == "$signed")), true
 	case "$countones":
@@ -200,13 +200,13 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if args[0].Kind != ConstString {
 			text, ok := args[0].Int.Text()
 			if args[0].Kind != ConstInt || !ok {
-				return b.notConst(n.src, "the format of %s must be a constant string", n.Name)
+				return b.notConst("20.8", n.src, "the format of %s must be a constant string", n.Name)
 			}
 			format = text
 		}
 		text, ok := formatConst(format, args[1:])
 		if !ok {
-			return b.notConst(n.src, "%s with this format and these arguments is not a constant (LRM 21.2.1)", n.Name)
+			return b.notConst("21.2.1", n.src, "%s with this format and these arguments is not a constant", n.Name)
 		}
 		return strConst(text), true
 	case "$pow":
@@ -216,7 +216,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	case "$hypot":
 		return real2(math.Hypot)
 	}
-	return b.notConst(n.src, "%s is not a constant function", n.Name)
+	return b.notConst("11.2.1", n.src, "%s is not a constant function", n.Name)
 }
 
 // argType is the type of a call's first argument: the type itself for a type
@@ -245,7 +245,7 @@ func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
 	}
 	v, ok := f(t)
 	if !ok {
-		return b.notConst(n.src, "%s of %s is not known at compile time", n.Name, t)
+		return b.notConst("20.6", n.src, "%s of %s is not known at compile time", n.Name, t)
 	}
 	return intConst(svint.FromInt64(32, v)), true
 }
@@ -302,7 +302,7 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 			return Const{}, false
 		}
 		if dim, ok = c.Int64(); !ok {
-			return b.notConst(n.src, "the dimension must be a constant integer")
+			return b.notConst("20.7", n.src, "the dimension must be a constant integer")
 		}
 	}
 	dims, _, ok := dimensionsOf(t)
@@ -322,7 +322,7 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 	}
 	if dim < 1 || dim > int64(len(dims)) || (!ok && dim > int64(len(dims))) {
 		if !ok {
-			return b.notConst(n.src, "%s of %s is not known at compile time", n.Name, t)
+			return b.notConst("20.7", n.src, "%s of %s is not known at compile time", n.Name, t)
 		}
 		return intConst(svint.X(32, true)), true
 	}
@@ -396,22 +396,22 @@ func (b *binder) evalAssocMethod(n *BCall, aa *AssocArray) (Const, bool) {
 		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
 			return b.effect(call)
 		}
-		return b.notConst(n.src, "%s assigns its argument, so it can only run in a constant function", n.Method)
+		return b.notConst("7.9", n.src, "%s assigns its argument, so it can only run in a constant function", n.Method)
 	default:
-		return b.notConst(n.src, "the associative array method %s is not supported in a constant expression", n.Method)
+		return b.notConst("7.9", n.src, "the associative array method %s is not supported in a constant expression", n.Method)
 	}
 	v, ok := b.eval(n.Recv)
 	if !ok {
 		return Const{}, false
 	}
 	if v.Kind != ConstAssoc {
-		return b.notConst(n.src, "the array has no constant value")
+		return b.notConst("7.9", n.src, "the array has no constant value")
 	}
 	if n.Method != "exists" {
 		return intConst(svint.FromInt64(32, int64(len(v.Keys))).AsSigned()), true
 	}
 	if len(n.Args) != 1 {
-		return b.notConst(n.src, "exists takes one key")
+		return b.notConst("7.9", n.src, "exists takes one key")
 	}
 	k, ok := b.eval(n.Args[0])
 	if !ok {

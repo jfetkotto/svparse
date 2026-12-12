@@ -19,7 +19,7 @@ func (p *parser) parseRandSequence(start int) ast.Stmt {
 		first = p.errs[errs]
 	} else {
 		t := p.peek()
-		first = Error{File: t.File, Line: t.Line, Character: t.Character, Message: "unexpected " + describeTok(t) + " in randsequence"}
+		first = Error{Clause: "18.17", File: t.File, Line: t.Line, Character: t.Character, Message: "unexpected " + describeTok(t) + " in randsequence"}
 	}
 	p.errs = p.errs[:errs]
 	raw := p.rawStatement(start)
@@ -30,13 +30,13 @@ func (p *parser) parseRandSequence(start int) ast.Stmt {
 func (p *parser) readRandSequence(start int) *ast.RandSequence {
 	p.advance() // "randsequence"
 	n := &ast.RandSequence{}
-	if !p.expectKind(token.KindLParen, "'(' after randsequence") {
+	if !p.expectKind("18.17", token.KindLParen, "'(' after randsequence") {
 		return nil
 	}
 	if p.peek().Kind == token.KindIdent {
 		n.Start = p.advance().Text
 	}
-	if !p.expectKind(token.KindRParen, "')' after the randsequence start") {
+	if !p.expectKind("18.17", token.KindRParen, "')' after the randsequence start") {
 		return nil
 	}
 	for {
@@ -66,7 +66,7 @@ func (p *parser) readRandProduction() *ast.RandProduction {
 	if next := p.peekAt(1).Kind; p.peek().Kind != token.KindIdent || (next != token.KindColon && next != token.KindLParen) {
 		prod.ReturnType = p.parseDataType()
 	}
-	name, ok := p.expectIdent()
+	name, ok := p.expectIdent("18.17")
 	if !ok {
 		return nil
 	}
@@ -74,7 +74,7 @@ func (p *parser) readRandProduction() *ast.RandProduction {
 	if p.peek().Kind == token.KindLParen {
 		prod.Args = p.parseArgList()
 	}
-	if !p.expectKind(token.KindColon, "':' after the production name") {
+	if !p.expectKind("18.17", token.KindColon, "':' after the production name") {
 		return nil
 	}
 	for {
@@ -176,7 +176,7 @@ func (p *parser) readRandWeight(start int, rule *ast.RandRule) *ast.RandRule {
 // readRandItem reads "name" or "name(args)".
 func (p *parser) readRandItem() *ast.RandItem {
 	start := p.pos
-	name, ok := p.expectIdent()
+	name, ok := p.expectIdent("18.17")
 	if !ok {
 		return nil
 	}
@@ -221,11 +221,11 @@ scan:
 }
 
 func (p *parser) readParenExpr() (ast.Expr, bool) {
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("18.17", token.KindLParen, "'('") {
 		return nil, false
 	}
 	e := p.parseExpr()
-	return e, p.expectKind(token.KindRParen, "')'")
+	return e, p.expectKind("18.17", token.KindRParen, "')'")
 }
 
 func (p *parser) readRandIf() *ast.RandIf {
@@ -295,11 +295,11 @@ func (p *parser) readRandCase() *ast.RandSeqCase {
 				}
 				p.advance()
 			}
-			if !p.expectKind(token.KindColon, "':' in the case item") {
+			if !p.expectKind("18.17", token.KindColon, "':' in the case item") {
 				return nil
 			}
 		}
-		if item.Item = p.readRandItem(); item.Item == nil || !p.expectKind(token.KindSemi, "';' after the case item") {
+		if item.Item = p.readRandItem(); item.Item == nil || !p.expectKind("18.17", token.KindSemi, "';' after the case item") {
 			return nil
 		}
 		n.Items = append(n.Items, *finishStmt(p, itemStart, item))

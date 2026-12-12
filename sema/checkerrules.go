@@ -16,13 +16,13 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 	if c.suppress > 0 {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	for i := range n.Ports {
 		p := &n.Ports[i]
 		if p.Direction == ast.DirInout || p.Direction == ast.DirRef {
-			add(p.Pos(), "a checker port is an input or an output, not "+string(p.Direction)+" (LRM 17.2)")
+			add("17.2", p.Pos(), "a checker port is an input or an output, not "+string(p.Direction)+"")
 		}
 		if p.DefaultExpr != nil {
 			if id, ok := p.DefaultExpr.(*ast.Ident); !ok || id.Name != "$inferred_clock" && id.Name != "$inferred_disable" {
@@ -34,7 +34,7 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 					return !found
 				})
 				if found {
-					add(p.DefaultExpr.Pos(), "$inferred_clock is only the whole default value of a port (LRM 17.4)")
+					add("17.4", p.DefaultExpr.Pos(), "$inferred_clock is only the whole default value of a port")
 				}
 			}
 		}
@@ -44,17 +44,17 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 		switch v := d.(type) {
 		case *ast.Variable:
 			if v.NetType != "" || builtinNets[v.Type.Name] {
-				add(v.Pos(), "a checker declares no nets (LRM 17.2)")
+				add("17.2", v.Pos(), "a checker declares no nets")
 			} else {
 				vars[v.Name] = true
 			}
 		case *ast.Task:
-			add(v.Pos(), "a checker declares no tasks (LRM 17.2)")
+			add("17.2", v.Pos(), "a checker declares no tasks")
 		case *ast.Instantiation:
 			if !c.m.comp.index().checkers[v.ModuleType] {
-				add(v.Pos(), "a checker instantiates checkers, not "+v.ModuleType+" (LRM 17.2)")
+				add("17.2", v.Pos(), "a checker instantiates checkers, not "+v.ModuleType+"")
 			} else if v.ModuleType == n.Name {
-				add(v.Pos(), "checker "+n.Name+" instantiates itself (LRM 17.3)")
+				add("17.3", v.Pos(), "checker "+n.Name+" instantiates itself")
 			}
 		case *ast.Always:
 			if v.Kind != "always_ff" {
@@ -63,7 +63,7 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 			ast.Inspect(v.Body, func(x ast.Node) bool {
 				if a, ok := x.(*ast.Assign); ok && a.Op == "=" {
 					if id, ok := a.LHS.(*ast.Ident); ok && vars[id.Name] {
-						add(a.Pos(), "a checker variable is assigned by nonblocking assignment in always_ff (LRM 17.7.1)")
+						add("17.7.1", a.Pos(), "a checker variable is assigned by nonblocking assignment in always_ff")
 					}
 				}
 				return true
@@ -83,8 +83,8 @@ func (c *nameChecker) checkerInstance(n *ast.Instantiation) {
 	if ck == nil {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidInstance, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidInstance, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	for i := range n.Instances {
 		in := &n.Instances[i]
@@ -99,7 +99,7 @@ func (c *nameChecker) checkerInstance(n *ast.Instantiation) {
 				if positional < len(ck.Ports) {
 					port = &ck.Ports[positional]
 				} else {
-					add(cn.Pos(), "checker "+n.ModuleType+" has "+strconv.Itoa(len(ck.Ports))+" ports, not "+strconv.Itoa(positional+1))
+					add("17.3", cn.Pos(), "checker "+n.ModuleType+" has "+strconv.Itoa(len(ck.Ports))+" ports, not "+strconv.Itoa(positional+1))
 				}
 				positional++
 			default:
@@ -109,11 +109,11 @@ func (c *nameChecker) checkerInstance(n *ast.Instantiation) {
 					}
 				}
 				if port == nil {
-					add(cn.Pos(), "checker "+n.ModuleType+" has no port "+cn.Name)
+					add("17.3", cn.Pos(), "checker "+n.ModuleType+" has no port "+cn.Name)
 				}
 			}
 			if port != nil && port.Direction == ast.DirOutput && cn.ConnExpr != nil && !isLvalueExpr(cn.ConnExpr) {
-				add(cn.Pos(), "output port "+port.Name+" of checker "+n.ModuleType+" takes a variable (LRM 17.3)")
+				add("17.3", cn.Pos(), "output port "+port.Name+" of checker "+n.ModuleType+" takes a variable")
 			}
 		}
 	}

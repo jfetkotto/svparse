@@ -127,6 +127,8 @@
 6.10	Implicit declarations
 6.11	Integer data types
 6.11.1	Integral types
+6.11.2	2-state (two-value) and 4-state (four-value) data types
+6.11.3	Signed and unsigned integer types
 6.12	Real, shortreal, and realtime data types
 6.12.1	Conversion
 6.13	Void data type
@@ -434,6 +436,8 @@
 12.7.2	The repeat loop
 12.7.3	The foreach-loop
 12.7.4	The while-loop
+12.7.5	The do...while-loop
+12.7.6	The forever-loop
 12.8	Jump statements
 13	Tasks and functions (subroutines)
 13.1	General
@@ -780,6 +784,7 @@
 21.7.2.1	Syntax of 4-state VCD file
 21.7.2.2	Formats of variable values
 21.7.2.3	Description of keyword commands
+21.7.2.4	4-state VCD file format example
 21.7.3	Creating extended VCD file
 21.7.3.1	Specifying dump file name and ports to be dumped ($dumpports)
 21.7.3.2	Stopping and resuming the dump ($dumpportsoff/$dumpportson)

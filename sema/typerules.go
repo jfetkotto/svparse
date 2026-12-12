@@ -29,7 +29,7 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		return
 	}
 	if len(members) == 0 && !isUnion {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: d.Pos(), Message: "a struct needs at least one member (LRM 7.2)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2", Severity: diag.Error, Range: d.Pos(), Message: "a struct needs at least one member"})
 		return
 	}
 	if !packed {
@@ -39,8 +39,8 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 	for i := range members {
 		m := &members[i]
 		if len(m.UnpackedDims) > 0 {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: m.Pos(),
-				Message: "member " + m.Name + " of a packed aggregate cannot be an unpacked array (LRM 7.2.1)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2.1", Severity: diag.Error, Range: m.Pos(),
+				Message: "member " + m.Name + " of a packed aggregate cannot be an unpacked array"})
 			continue
 		}
 		t, _ := c.m.ResolveType(s, &m.Type)
@@ -48,8 +48,8 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 			continue
 		}
 		if !IsIntegral(t) {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: m.Pos(),
-				Message: "member " + m.Name + " of a packed aggregate is " + t.String() + ", which is not a packed type (LRM 7.2.1)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2.1", Severity: diag.Error, Range: m.Pos(),
+				Message: "member " + m.Name + " of a packed aggregate is " + t.String() + ", which is not a packed type"})
 			continue
 		}
 		if isUnion && !soft && !tagged {
@@ -59,8 +59,8 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 			case width < 0:
 				width, widthOf = w, m.Name
 			case w != width:
-				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: m.Pos(),
-					Message: "member " + m.Name + " of a packed union has a different width from " + widthOf + " (LRM 7.3.1)"})
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.3.1", Severity: diag.Error, Range: m.Pos(),
+					Message: "member " + m.Name + " of a packed union has a different width from " + widthOf + ""})
 			}
 		}
 	}
@@ -75,8 +75,8 @@ func (c *nameChecker) packedDimRules(base Type, t *ast.Type) {
 	for i := range t.PackedDims {
 		d := &t.PackedDims[i]
 		if d.LeftExpr == nil && !d.Wildcard {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
-				Message: "a packed dimension needs a range (LRM 7.4.1)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.4.1", Severity: diag.Error, Range: t.Position,
+				Message: "a packed dimension needs a range"})
 			return
 		}
 	}
@@ -85,8 +85,8 @@ func (c *nameChecker) packedDimRules(base Type, t *ast.Type) {
 	}
 	switch r := Resolve(base); {
 	case r == String, IsReal(r):
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
-			Message: "a packed array cannot be made of " + base.String() + " (LRM 7.4.1)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.4.1", Severity: diag.Error, Range: t.Position,
+			Message: "a packed array cannot be made of " + base.String() + ""})
 	}
 }
 
@@ -115,8 +115,8 @@ func (c *nameChecker) indexTypeRules(s *Scope, dims []ast.Dim) {
 			continue
 		}
 		if r, ok := Resolve(idx).(*Real); ok {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: d.LeftExpr.Pos(),
-				Message: "an associative array cannot be indexed by " + r.String() + " (LRM 7.8.5)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.8.5", Severity: diag.Error, Range: d.LeftExpr.Pos(),
+				Message: "an associative array cannot be indexed by " + r.String() + ""})
 		}
 	}
 }
@@ -137,8 +137,8 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 		return
 	}
 	if n.Const && n.InitialExpr == nil && s.Kind != ScopeClass {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-			Message: "a const variable needs an initial value (LRM 6.20.6)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.20.6", Severity: diag.Error, Range: n.Pos(),
+			Message: "a const variable needs an initial value"})
 	}
 	net := n.NetType
 	if net == "" && builtinNets[n.Type.Name] {
@@ -150,8 +150,8 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	if net != "trireg" && len(n.DriveStrength) == 1 {
 		switch n.DriveStrength[0] {
 		case "small", "medium", "large":
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-				Message: "a charge strength applies to a trireg, not a " + net + " (LRM 6.3.2.1)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.1", Severity: diag.Error, Range: n.Pos(),
+				Message: "a charge strength applies to a trireg, not a " + net + ""})
 		}
 	}
 	if len(n.DriveStrength) == 2 {
@@ -164,11 +164,11 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 		}
 		switch {
 		case a == "highz0" && b == "highz1" || a == "highz1" && b == "highz0":
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-				Message: "a drive strength cannot be highz for both values (LRM 6.3.2.2)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.2", Severity: diag.Error, Range: n.Pos(),
+				Message: "a drive strength cannot be highz for both values"})
 		case zero(a) && zero(b) || one(a) && one(b):
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-				Message: "a drive strength gives one strength for 0 and one for 1 (LRM 6.3.2.2)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.3.2.2", Severity: diag.Error, Range: n.Pos(),
+				Message: "a drive strength gives one strength for 0 and one for 1"})
 		}
 	}
 	if n.Type.Name == "" || builtinNets[n.Type.Name] {
@@ -179,8 +179,8 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 		return
 	}
 	if !IsIntegral(t) || !IsFourState(t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-			Message: "the data type of a " + net + " is 4-state integral, not " + t.String() + " (LRM 6.7.1)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
+			Message: "the data type of a " + net + " is 4-state integral, not " + t.String() + ""})
 	}
 }
 
@@ -210,8 +210,8 @@ func (c *nameChecker) nettypeRules(s *Scope, n *ast.Nettype) {
 		return IsIntegral(t) && IsFourState(t)
 	}
 	if !ok(t, 0) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-			Message: "the data type of a nettype cannot be " + t.String() + " (LRM 6.6.7)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.6.7", Severity: diag.Error, Range: n.Pos(),
+			Message: "the data type of a nettype cannot be " + t.String() + ""})
 	}
 }
 
@@ -222,8 +222,8 @@ func (c *nameChecker) letRules(w *nameWalker, n *ast.Let) {
 		return
 	}
 	if c.suppress == 0 && refersTo(n.Body, n.Name) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: n.Pos(),
-			Message: "let " + n.Name + " uses itself (LRM 11.12)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "11.12", Severity: diag.Error, Range: n.Pos(),
+			Message: "let " + n.Name + " uses itself"})
 	}
 	saved := c.ignore
 	c.ignore = map[string]bool{}
@@ -245,25 +245,25 @@ func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
 		return
 	}
 	at := p.Pos()
-	add := func(msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	if p.Direction == ast.DirInout && p.Var {
-		add("an inout port is a net, not a variable (LRM 23.2.2.3)")
+		add("23.2.2.3", "an inout port is a net, not a variable")
 	}
 	if p.Direction == ast.DirRef && (p.NetType != "" || builtinNets[p.Type.Name]) {
-		add("a ref port is a variable, not a net (LRM 23.2.2.3)")
+		add("23.2.2.3", "a ref port is a variable, not a net")
 	}
 	if p.DefaultExpr != nil {
 		at = p.DefaultExpr.Pos() // the default is what is out of place
 		isNet := p.NetType != "" || p.Type.Name == "wire"
 		switch {
 		case p.Direction == ast.DirInout:
-			add("an inout port cannot have a default value (LRM 23.2.2.4)")
+			add("23.2.2.4", "an inout port cannot have a default value")
 		case p.Direction == ast.DirOutput && isNet:
-			add("an output net port cannot have a default value (LRM 23.2.2.4)")
+			add("23.2.2.4", "an output net port cannot have a default value")
 		case p.FromBody:
-			add("a default value is written in an ANSI port declaration, not a non-ANSI one (LRM 23.2.2.4)")
+			add("23.2.2.4", "a default value is written in an ANSI port declaration, not a non-ANSI one")
 		}
 	}
 }
@@ -280,8 +280,8 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 		return
 	}
 	if ex := c.m.comp.index().externs[n.Name]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: n.Pos(),
-			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)) + " (LRM 23.5)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
+			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)) + ""})
 	}
 	for i := range n.Ports {
 		p := &n.Ports[i]
@@ -292,8 +292,8 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 	for i := range n.Ports {
 		p := &n.Ports[i]
 		if !p.FromBody && !p.Explicit && !p.Repeated && p.Name != "" {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: p.Pos(),
-				Message: "port " + p.Name + " is listed in the header but declared nowhere (LRM 23.2.2.1)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.2.2.1", Severity: diag.Error, Range: p.Pos(),
+				Message: "port " + p.Name + " is listed in the header but declared nowhere"})
 		}
 	}
 }
@@ -320,8 +320,8 @@ func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
 	}
 	for _, d := range n.Body {
 		if pd, ok := d.(*ast.PortDecl); ok && ansi[pd.Name] {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: pd.Pos(),
-				Message: "port " + pd.Name + " comes from the ANSI extern declaration, so it cannot be declared again (LRM 23.5)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: pd.Pos(),
+				Message: "port " + pd.Name + " comes from the ANSI extern declaration, so it cannot be declared again"})
 		}
 	}
 }

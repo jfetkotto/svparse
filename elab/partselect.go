@@ -54,7 +54,7 @@ func (e *elaborator) checkPartSelects(d *Design) {
 					c, ds := inst.Eval(n.Scope, x.Right)
 					if len(ds) == 0 && c.Kind == sema.ConstInt && c.Int.IsKnown() {
 						if w, ok := c.Int64(); ok && w <= 0 {
-							e.errorf(diag.CodeInvalidExpression, x.Right.Pos(), "the width of an indexed part-select must be positive, it is %d here (LRM 11.5.1)", w)
+							e.errorf(diag.CodeInvalidExpression, "11.5.1", x.Right.Pos(), "the width of an indexed part-select must be positive, it is %d here", w)
 						}
 					}
 				}

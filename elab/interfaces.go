@@ -118,9 +118,9 @@ func (e *elaborator) topInterfacePorts(top *Node) {
 	}
 	switch {
 	case len(names) == 1:
-		e.errorf(diag.CodeInterfacePortMismatch, first.Pos(), "top-level %s %q has the interface port %s, which nothing connects (LRM 23.3.3.4)", top.Def.Kind, top.Def.Name, names[0])
+		e.errorf(diag.CodeInterfacePortMismatch, "23.3.3.4", first.Pos(), "top-level %s %q has the interface port %s, which nothing connects", top.Def.Kind, top.Def.Name, names[0])
 	case len(names) > 1:
-		e.errorf(diag.CodeInterfacePortMismatch, first.Pos(), "top-level %s %q has the interface ports %s, which nothing connects (LRM 23.3.3.4)", top.Def.Kind, top.Def.Name, strings.Join(names, ", "))
+		e.errorf(diag.CodeInterfacePortMismatch, "23.3.3.4", first.Pos(), "top-level %s %q has the interface ports %s, which nothing connects", top.Def.Kind, top.Def.Name, strings.Join(names, ", "))
 	}
 }
 
@@ -281,7 +281,7 @@ func (e *elaborator) evalIndices(parent *Node, sc *sema.Scope, base string, idx 
 		v, isInt := c.Int64()
 		if len(ds) > 0 || !isInt {
 			if len(ds) == 0 {
-				e.errorf(diag.CodeNotConstant, x.Pos(), "the index of interface array %q must be a constant integer", base)
+				e.errorf(diag.CodeNotConstant, "23.3.3.5", x.Pos(), "the index of interface array %q must be a constant integer", base)
 			}
 			return nil, false
 		}
@@ -297,13 +297,13 @@ func (e *elaborator) evalIndices(parent *Node, sc *sema.Scope, base string, idx 
 // In an instance array, an interface array whose shape matches the instance
 // array's is split across it, one element to each instance (LRM 23.3.3.5).
 func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface, place *arrayPlace) {
-	fail := func(format string, args ...any) {
-		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), format, args...)
+	fail := func(clause string, format string, args ...any) {
+		e.errorf(diag.CodeInterfacePortMismatch, clause, b.Expr.Pos(), format, args...)
 		b.Failed = true
 	}
 	base, idx, modport, ok := interfaceRef(b.Expr)
 	if !ok {
-		fail("interface port %q of %q must be connected to an interface instance", b.Name, inst.Def.Name)
+		fail("25.3", "interface port %q of %q must be connected to an interface instance", b.Name, inst.Def.Name)
 		return
 	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
@@ -320,7 +320,7 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		}
 		ext, ok := splitAcross(srcDims, at, place, nil)
 		if !ok {
-			fail("instance array %q is %s, but %s is %s", place.name, shapeText(place.dims), ast.ExprString(b.Expr), shapeText(srcDims[len(at):]))
+			fail("25.3", "instance array %q is %s, but %s is %s", place.name, shapeText(place.dims), ast.ExprString(b.Expr), shapeText(srcDims[len(at):]))
 			return
 		}
 		ifc = src.elem(indexedName(base, ext))
@@ -334,7 +334,7 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		return
 	}
 	if want.Interface != "" && ifc.Def.Name != want.Interface {
-		fail("port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
+		fail("25.3", "port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
 		return
 	}
 	modport, ok = e.modportOf(inst, b, ifc, want, modport, fail)
@@ -348,31 +348,31 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 // missingInterface reports why a connection to a single interface port names
 // no interface instance: it is not one, it is an array used whole or in part,
 // or an index is outside the array.
-func (e *elaborator) missingInterface(parent *Node, b *PortBinding, base string, at []int64, fail func(string, ...any)) {
+func (e *elaborator) missingInterface(parent *Node, b *PortBinding, base string, at []int64, fail func(string, string, ...any)) {
 	arr := findInterfaceArray(parent, base)
 	switch {
 	case arr == nil:
-		fail("%q is not an interface instance", ast.ExprString(b.Expr))
+		fail("23.3.3.4", "%q is not an interface instance", ast.ExprString(b.Expr))
 	case len(at) < len(arr.dims):
-		fail("port %q is a single interface, but %s is an array of interfaces", b.Name, ast.ExprString(b.Expr))
+		fail("23.3.3.4", "port %q is a single interface, but %s is an array of interfaces", b.Name, ast.ExprString(b.Expr))
 	case len(at) > len(arr.dims):
-		fail("interface array %q has %d dimensions, not %d", base, len(arr.dims), len(at))
+		fail("23.3.3.4", "interface array %q has %d dimensions, not %d", base, len(arr.dims), len(at))
 	default:
 		if !e.checkInRange(arr, base, at, fail) {
 			return
 		}
-		fail("%q is not an interface instance", ast.ExprString(b.Expr))
+		fail("23.3.3.4", "%q is not an interface instance", ast.ExprString(b.Expr))
 	}
 }
 
 // checkInRange reports the first index outside its dimension of arr.
-func (e *elaborator) checkInRange(arr *ifaceArray, base string, at []int64, fail func(string, ...any)) bool {
+func (e *elaborator) checkInRange(arr *ifaceArray, base string, at []int64, fail func(string, string, ...any)) bool {
 	for i, v := range at {
 		ks, ok := e.indexes(arr.scope, arr.env, &arr.dims[i], arr.at)
 		if !ok || containsIndex(ks, v) {
 			continue
 		}
-		fail("index %d is outside %s%s", v, base, dimText(&arr.dims[i]))
+		fail("23.3.3.5", "index %d is outside %s%s", v, base, dimText(&arr.dims[i]))
 		return false
 	}
 	return true
@@ -389,13 +389,13 @@ func (e *elaborator) checkInRange(arr *ifaceArray, base string, at []int64, fail
 // array's dimensions followed by the port's: each instance then takes its
 // own part (LRM 23.3.3.5).
 func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node, b *PortBinding, want *sema.VirtualInterface, place *arrayPlace) {
-	fail := func(format string, args ...any) {
-		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), format, args...)
+	fail := func(clause string, format string, args ...any) {
+		e.errorf(diag.CodeInterfacePortMismatch, clause, b.Expr.Pos(), format, args...)
 		b.Failed = true
 	}
 	p, ok := b.Port.Decl.(*ast.Port)
 	if !ok || len(p.UnpackedDims) == 0 {
-		fail("interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
+		fail("23.3.3.5", "interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return
 	}
 	portDims, ok := e.arrayIndexes(&ifaceArray{dims: p.UnpackedDims, scope: inst.Scope, env: inst.Env, at: p.Pos()})
@@ -423,7 +423,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		modport = sliceModport
 	}
 	if !ok {
-		fail("interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
+		fail("23.3.3.5", "interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return
 	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
@@ -437,9 +437,9 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		case e.failedInterfacePort(parent, base):
 			b.Failed = true // reported where that port was connected
 		case e.siblingInterface(parent, indexedName(base, at)) != nil:
-			fail("port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
+			fail("23.3.3.5", "port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
 		default:
-			fail("%q is not an array of interface instances", ast.ExprString(b.Expr))
+			fail("23.3.3.5", "%q is not an array of interface instances", ast.ExprString(b.Expr))
 		}
 		return
 	}
@@ -450,10 +450,10 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	}
 	switch {
 	case len(at) > len(srcDims):
-		fail("interface array %q has %d dimensions, not %d", base, len(srcDims), len(at))
+		fail("23.3.3.5", "interface array %q has %d dimensions, not %d", base, len(srcDims), len(at))
 		return
 	case len(at) == len(srcDims):
-		fail("port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
+		fail("23.3.3.5", "port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
 		return
 	}
 	if !e.checkInRange(src, base, at, fail) {
@@ -473,15 +473,15 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		case ok:
 			at, rest = ext, srcDims[len(ext):]
 		case place != nil:
-			fail("port %q is an array of %s interfaces and instance array %q is %s, but %s is %s", b.Name, shapeText(portDims), place.name, shapeText(place.dims), ast.ExprString(b.Expr), shapeText(rest))
+			fail("23.3.3.5", "port %q is an array of %s interfaces and instance array %q is %s, but %s is %s", b.Name, shapeText(portDims), place.name, shapeText(place.dims), ast.ExprString(b.Expr), shapeText(rest))
 			return
 		default:
-			fail("port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
+			fail("23.3.3.5", "port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
 			return
 		}
 	}
 	if slice != nil && !sameShape(rest, portDims) {
-		fail("port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
+		fail("23.3.3.5", "port %q is an array of %s interfaces, but %s is %s", b.Name, shapeText(portDims), ast.ExprString(b.Expr), shapeText(rest))
 		return
 	}
 	srcNames := elementNames(indexedName(base, at), rest)
@@ -490,7 +490,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	for i, nm := range srcNames {
 		n := src.elem(nm)
 		if n == nil {
-			fail("%q is not an interface instance", nm)
+			fail("23.3.3.5", "%q is not an interface instance", nm)
 			return
 		}
 		elems[i] = InterfaceElement{Name: portNames[i], Interface: n}
@@ -498,7 +498,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	if len(elems) > 0 {
 		first := elems[0].Interface
 		if want.Interface != "" && first.Def.Name != want.Interface {
-			fail("port %q expects interface %q, not %q", b.Name, want.Interface, first.Def.Name)
+			fail("23.3.3.5", "port %q expects interface %q, not %q", b.Name, want.Interface, first.Def.Name)
 			return
 		}
 		modport, ok = e.modportOf(inst, b, first, want, modport, fail)
@@ -517,13 +517,13 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 // given they shall be identical). After the second the port is still bound,
 // with the modport it declares, so that what is below it is still seen with
 // the interface that is there.
-func (e *elaborator) modportOf(inst *Node, b *PortBinding, ifc *Node, want *sema.VirtualInterface, connected string, fail func(string, ...any)) (string, bool) {
+func (e *elaborator) modportOf(inst *Node, b *PortBinding, ifc *Node, want *sema.VirtualInterface, connected string, fail func(string, string, ...any)) (string, bool) {
 	for _, name := range []string{connected, want.Modport} {
 		if name == "" {
 			continue
 		}
 		if sym, ok := ifc.Scope.Own(name); !ok || sym.Kind != sema.SymModport {
-			fail("interface %q has no modport %q", ifc.Def.Name, name)
+			fail("25.5", "interface %q has no modport %q", ifc.Def.Name, name)
 			return "", false
 		}
 	}
@@ -531,7 +531,7 @@ func (e *elaborator) modportOf(inst *Node, b *PortBinding, ifc *Node, want *sema
 	case connected == "":
 		return want.Modport, true
 	case want.Modport != "" && connected != want.Modport:
-		e.errorf(diag.CodeInterfacePortMismatch, b.Expr.Pos(), "port %q of %q is declared with modport %q, but is connected with %q", b.Name, inst.Def.Name, want.Modport, connected)
+		e.errorf(diag.CodeInterfacePortMismatch, "25.5", b.Expr.Pos(), "port %q of %q is declared with modport %q, but is connected with %q", b.Name, inst.Def.Name, want.Modport, connected)
 		return want.Modport, true
 	}
 	return connected, true
@@ -539,14 +539,14 @@ func (e *elaborator) modportOf(inst *Node, b *PortBinding, ifc *Node, want *sema
 
 // sliceIndices evaluates the bounds of a slice "[l:r]" of an interface array
 // dimension with indices dim, and lists the indices it selects from l to r.
-func (e *elaborator) sliceIndices(parent *Node, sc *sema.Scope, base string, s *ast.RangeSelect, dim []int, fail func(string, ...any)) ([]int, bool) {
+func (e *elaborator) sliceIndices(parent *Node, sc *sema.Scope, base string, s *ast.RangeSelect, dim []int, fail func(string, string, ...any)) ([]int, bool) {
 	bounds, ok := e.evalIndices(parent, sc, base, []ast.Expr{s.Left, s.Right})
 	if !ok {
 		return nil, false
 	}
 	l, r := bounds[0], bounds[1]
 	if !containsIndex(dim, l) || !containsIndex(dim, r) {
-		fail("slice [%d:%d] is outside interface array %q", l, r, base)
+		fail("23.3.3.5", "slice [%d:%d] is outside interface array %q", l, r, base)
 		return nil, false
 	}
 	step := int64(1)

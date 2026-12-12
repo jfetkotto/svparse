@@ -14,7 +14,7 @@ func (c *checker) procAssignRules(s *Scope, n *ast.ProcAssign) {
 	}
 	if id, ok := unparen(n.LHS).(*ast.Ident); ok {
 		if sym := s.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymNet {
-			c.errorf(diag.CodeInvalidLValue, n.LHS.Pos(), "%q is a net: \"%s\" applies to variables, use force (LRM 10.6.1)", id.Name, n.Kind)
+			c.errorf(diag.CodeInvalidLValue, "10.6.1", n.LHS.Pos(), "%q is a net: \"%s\" applies to variables, use force", id.Name, n.Kind)
 		}
 	}
 }
@@ -39,7 +39,7 @@ func (c *checker) assignOpRules(s *Scope, n *ast.Assign) {
 		return
 	}
 	if _, isReal := Resolve(x.Type()).(*Real); isReal {
-		c.errorf(diag.CodeInvalidExpression, n.Pos(), "%q does not apply to a real target (LRM 11.3.1)", n.Op)
+		c.errorf(diag.CodeInvalidExpression, "11.3.1", n.Pos(), "%q does not apply to a real target", n.Op)
 	}
 }
 
@@ -67,7 +67,7 @@ func (c *checker) continuousIndexRule(s *Scope, lhs ast.Expr) {
 		return !dynamic
 	})
 	if dynamic {
-		c.errorf(diag.CodeInvalidLValue, ix.Pos(), "a continuous assignment to variable %q needs a constant index (LRM 10.3.2)", base.Name)
+		c.errorf(diag.CodeInvalidLValue, "10.3.2", ix.Pos(), "a continuous assignment to variable %q needs a constant index", base.Name)
 	}
 }
 
@@ -77,11 +77,11 @@ func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 	if c.suppress > 0 || s == nil {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	if len(n.Nets) < 2 {
-		add(n.Pos(), "an alias names at least two nets (LRM 10.11)")
+		add("10.11", n.Pos(), "an alias names at least two nets")
 	}
 	seen := map[*Symbol]bool{}
 	width := -1
@@ -97,18 +97,18 @@ func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 		}
 		if sym.Kind != SymNet && !(sym.Kind == SymPort && sym.Decl != nil) {
 			if sym.Kind == SymVariable {
-				add(e.Pos(), "alias takes nets, but "+id.Name+" is a variable (LRM 10.11)")
+				add("10.11", e.Pos(), "alias takes nets, but "+id.Name+" is a variable")
 			}
 			continue
 		}
 		if seen[sym] {
-			add(e.Pos(), id.Name+" is aliased with itself (LRM 10.11)")
+			add("10.11", e.Pos(), id.Name+" is aliased with itself")
 		}
 		seen[sym] = true
 		if t, ds := c.m.TypeOf(sym); t != nil && len(ds) == 0 {
 			if w, ok := Bits(t); ok {
 				if width >= 0 && w != width {
-					add(e.Pos(), "the nets of an alias have the same width (LRM 10.11)")
+					add("10.11", e.Pos(), "the nets of an alias have the same width")
 				}
 				width = w
 			}
@@ -130,7 +130,7 @@ func (c *checker) unpackedConcatCount(s *Scope, lhs ast.Expr, cc *ast.Concat) {
 	}
 	if ua, ok := Resolve(x.Type()).(*UnpackedArray); ok {
 		if _, nested := Resolve(ua.Elem).(*Integral); nested && ua.Range.Size() != len(cc.Elems) {
-			c.errorf(diag.CodeInvalidExpression, cc.Pos(), "the concatenation has %d item(s) for an array of %d (LRM 10.10)", len(cc.Elems), ua.Range.Size())
+			c.errorf(diag.CodeInvalidExpression, "10.10", cc.Pos(), "the concatenation has %d item(s) for an array of %d", len(cc.Elems), ua.Range.Size())
 		}
 	}
 }
@@ -149,7 +149,7 @@ func (c *checker) untypedPatternArg(call *ast.Call) {
 	}
 	for _, a := range call.Args {
 		if p, ok := unparen(a).(*ast.AssignPattern); ok && p.Type == nil {
-			c.errorf(diag.CodeInvalidExpression, p.Pos(), "an assignment pattern needs a type from its context (LRM 10.9.1)")
+			c.errorf(diag.CodeInvalidExpression, "10.9.1", p.Pos(), "an assignment pattern needs a type from its context")
 		}
 	}
 }
@@ -163,7 +163,7 @@ func (c *checker) virtualInterfaceAssign(s *Scope, lhs Type, rhs ast.Expr) {
 		return
 	}
 	if n, isNew := unparen(rhs).(*ast.New); isNew {
-		c.errorf(diag.CodeClassRule, n.Pos(), "a virtual interface holds an interface instance, it is not made with new (LRM 25.9)")
+		c.errorf(diag.CodeClassRule, "25.9", n.Pos(), "a virtual interface holds an interface instance, it is not made with new")
 		return
 	}
 	id, ok := unparen(rhs).(*ast.Ident)
@@ -175,6 +175,6 @@ func (c *checker) virtualInterfaceAssign(s *Scope, lhs Type, rhs ast.Expr) {
 		return
 	}
 	if def, ok := c.m.comp.Lookup(sym.Target); ok && def.Kind == DefInterface && def.Name != vi.Interface {
-		c.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "interface %s cannot be assigned to a virtual %s (LRM 25.9)", def.Name, vi.Interface)
+		c.errorf(diag.CodeIncompatibleTypes, "25.9", rhs.Pos(), "interface %s cannot be assigned to a virtual %s", def.Name, vi.Interface)
 	}
 }

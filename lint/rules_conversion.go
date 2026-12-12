@@ -10,13 +10,15 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "packed-array-conv",
-		Doc:      "an assignment or port connection between packed arrays of different shape, which reinterprets the bits even where the widths agree (LRM 7.4.1, 10.7)",
+		Clause:   "7.4.1, 10.7",
+		Doc:      "an assignment or port connection between packed arrays of different shape, which reinterprets the bits even where the widths agree",
 		Severity: diag.Hint,
 		Check:    func(c *Context) { checkConversions(c, convPacked) },
 	})
 	Register(Rule{
 		Name:     "implicit-conv",
-		Doc:      "an assignment or port connection between unrelated enums, packed structs or packed unions, which reinterprets the bits as another type (LRM 6.22.3, 10.7)",
+		Clause:   "6.22.3, 10.7",
+		Doc:      "an assignment or port connection between unrelated enums, packed structs or packed unions, which reinterprets the bits as another type",
 		Severity: diag.Info,
 		Check:    func(c *Context) { checkConversions(c, convUnrelated) },
 	})

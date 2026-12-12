@@ -109,7 +109,7 @@ func (e *elaborator) applyBinds(d *Design) {
 		}
 		targets := e.bindTargets(d, b)
 		if len(targets) == 0 {
-			e.errorf(diag.CodeUnknownBindTarget, b.Pos(), "bind target %q matches no module or instance", b.Target)
+			e.errorf(diag.CodeUnknownBindTarget, "23.11", b.Pos(), "bind target %q matches no module or instance", b.Target)
 			continue
 		}
 		for _, t := range targets {

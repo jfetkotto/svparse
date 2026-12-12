@@ -28,11 +28,11 @@ func (c *checker) generateForRules(n *ast.GenerateFor) {
 		}
 	}
 	if id, ok := unparen(target).(*ast.Ident); ok && id.Name != n.Var {
-		c.errorf(diag.CodeInvalidStatement, id.Pos(), "the step of this loop changes %q, but its genvar is %q (LRM 27.4)", id.Name, n.Var)
+		c.errorf(diag.CodeInvalidStatement, "27.4", id.Pos(), "the step of this loop changes %q, but its genvar is %q", id.Name, n.Var)
 	}
 	ast.Inspect(n.Body, func(x ast.Node) bool {
 		if in, ok := x.(*ast.GenerateFor); ok && in != n && in.Var == n.Var {
-			c.errorf(diag.CodeInvalidStatement, in.Pos(), "genvar %q is already the variable of an enclosing loop (LRM 27.4)", n.Var)
+			c.errorf(diag.CodeInvalidStatement, "27.4", in.Pos(), "genvar %q is already the variable of an enclosing loop", n.Var)
 		}
 		return true
 	})
@@ -58,7 +58,7 @@ func (c *checker) genvarUse(s *Scope, e ast.Expr) {
 				return true
 			}
 		}
-		c.errorf(diag.CodeInvalidExpression, id.Pos(), "genvar %q is used outside a generate loop (LRM 27.4)", id.Name)
+		c.errorf(diag.CodeInvalidExpression, "27.4", id.Pos(), "genvar %q is used outside a generate loop", id.Name)
 		return true
 	})
 }
@@ -111,8 +111,8 @@ func (c *nameChecker) genBlockIndex(s *Scope, n *ast.Index) {
 		hi++
 	}
 	if k < lo || k >= hi {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: n.Pos(),
-			Message: fmt.Sprintf("generate block %q has no iteration %d: the loop makes %d to %d (LRM 27.6)", id.Name, k, lo, hi-1)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "27.6", Severity: diag.Error, Range: n.Pos(),
+			Message: fmt.Sprintf("generate block %q has no iteration %d: the loop makes %d to %d", id.Name, k, lo, hi-1)})
 	}
 }
 
@@ -186,8 +186,8 @@ func (c *nameChecker) defparamInGenerate(s *Scope, n *ast.Defparam) {
 			continue
 		}
 		if _, here := s.syms[id.Name]; !here {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: id.Pos(),
-				Message: fmt.Sprintf("a defparam in a generate block cannot reach %q, which the block does not hold (LRM 23.10.1)", id.Name)})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "23.10.1", Severity: diag.Error, Range: id.Pos(),
+				Message: fmt.Sprintf("a defparam in a generate block cannot reach %q, which the block does not hold", id.Name)})
 		}
 	}
 }

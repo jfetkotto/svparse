@@ -12,12 +12,12 @@ func (b *binder) systemNameRules(e ast.Expr, name string, src []ast.Expr, args [
 	case "$countones", "$onehot", "$onehot0", "$isunknown", "$countbits":
 		if len(args) > 0 {
 			if _, isReal := Resolve(args[0].Type()).(*Real); isReal {
-				b.errorf(diag.CodeIncompatibleTypes, src[0].Pos(), "%s takes a bit vector, not %s (LRM 20.9)", name, args[0].Type())
+				b.errorf(diag.CodeIncompatibleTypes, "20.9", src[0].Pos(), "%s takes a bit vector, not %s", name, args[0].Type())
 			}
 		}
 	case "$dist_uniform", "$dist_normal", "$dist_exponential", "$dist_poisson", "$dist_chi_square", "$dist_t", "$dist_erlang":
 		if len(src) > 0 && !isLvalueExpr(src[0]) {
-			b.errorf(diag.CodeInvalidExpression, src[0].Pos(), "the seed of %s is a variable (LRM 20.14)", name)
+			b.errorf(diag.CodeInvalidExpression, "20.14", src[0].Pos(), "the seed of %s is a variable", name)
 		}
 	}
 }

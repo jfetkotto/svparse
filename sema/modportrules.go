@@ -92,8 +92,8 @@ func (m *Model) modportMember(set *diag.Set, s *Scope, e *ast.MemberSelect) {
 		return
 	}
 	if _, listed := modportDirection(mp, e.Member); !listed {
-		set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: e.Pos(),
-			Message: fmt.Sprintf("%q is not listed in modport %s, so it cannot be reached through it (LRM 25.5)", e.Member, mp.Name)})
+		set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "25.5", Severity: diag.Error, Range: e.Pos(),
+			Message: fmt.Sprintf("%q is not listed in modport %s, so it cannot be reached through it", e.Member, mp.Name)})
 	}
 }
 
@@ -111,8 +111,8 @@ func (m *Model) modportWrite(set *diag.Set, s *Scope, lhs ast.Expr) {
 		case *ast.MemberSelect:
 			if mp, _ := m.throughModport(s, x.X); mp != nil {
 				if dir, listed := modportDirection(mp, x.Member); listed && dir == ast.DirInput {
-					set.Add(diag.Diagnostic{Code: diag.CodeAssignToInput, Severity: diag.Error, Range: x.Pos(),
-						Message: fmt.Sprintf("%q is an input of modport %s and cannot be written through it (LRM 25.5)", x.Member, mp.Name)})
+					set.Add(diag.Diagnostic{Code: diag.CodeAssignToInput, Clause: "25.5", Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("%q is an input of modport %s and cannot be written through it", x.Member, mp.Name)})
 				}
 				return // whether it is listed at all is checked with every name (valueNames)
 			}

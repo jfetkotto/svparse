@@ -26,7 +26,7 @@ func (p *parser) parseImport() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after import")
+		p.errorf(p.peek(), "26.3", "expected ';' after import")
 	}
 	if len(decls) == 0 {
 		return nil, false
@@ -35,7 +35,7 @@ func (p *parser) parseImport() ([]ast.Decl, bool) {
 }
 
 func (p *parser) parseImportItem() (*ast.Import, bool) {
-	pkgTok, ok := p.expectIdent()
+	pkgTok, ok := p.expectIdent("26.3")
 	if !ok {
 		return nil, false
 	}
@@ -43,14 +43,14 @@ func (p *parser) parseImportItem() (*ast.Import, bool) {
 	imp.Position = p.namePosition(pkgTok)
 
 	if p.peek().Kind != token.KindColonColon {
-		p.errorf(p.peek(), "expected '::' after package name in import")
+		p.errorf(p.peek(), "26.3", "expected '::' after package name in import")
 		return imp, true
 	}
 	p.advance() // "::"
 	if p.peek().Kind == token.KindMul {
 		p.advance()
 		imp.Member = "*"
-	} else if memberTok, ok := p.expectIdent(); ok {
+	} else if memberTok, ok := p.expectIdent("26.3"); ok {
 		imp.Member = memberTok.Text
 	}
 	return imp, true

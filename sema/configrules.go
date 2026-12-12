@@ -17,12 +17,12 @@ func (c *nameChecker) programRules(n *ast.Container) {
 	for _, d := range n.Body {
 		switch v := d.(type) {
 		case *ast.Always:
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidStatement, Severity: diag.Error, Range: v.Pos(),
-				Message: "a program holds no always procedure (LRM 24.3)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidStatement, Clause: "24.3", Severity: diag.Error, Range: v.Pos(),
+				Message: "a program holds no always procedure"})
 		case *ast.Instantiation:
 			if def, ok := c.m.comp.Lookup(v.ModuleType); ok && def.Kind == DefModule {
-				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidInstance, Severity: diag.Error, Range: v.Pos(),
-					Message: "a program instantiates programs, not the module " + v.ModuleType + " (LRM 24.3)"})
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidInstance, Clause: "24.3", Severity: diag.Error, Range: v.Pos(),
+					Message: "a program instantiates programs, not the module " + v.ModuleType + ""})
 			}
 		}
 	}
@@ -39,8 +39,8 @@ func (c *nameChecker) configRules(n *ast.Config) {
 		if r.Kind == "default" {
 			defaults++
 			if defaults == 2 {
-				c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Severity: diag.Error, Range: r.Pos(),
-					Message: "a configuration has one default clause (LRM 33.4.1)"})
+				c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "33.4.1", Severity: diag.Error, Range: r.Pos(),
+					Message: "a configuration has one default clause"})
 			}
 		}
 	}
@@ -49,8 +49,8 @@ func (c *nameChecker) configRules(n *ast.Config) {
 			continue // library.cell: the library is not part of this compilation
 		}
 		if _, ok := c.m.comp.Lookup(cell); !ok {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeUnknownModule, Severity: diag.Error, Range: n.Pos(),
-				Message: "the design names " + cell + ", which is not defined (LRM 33.3)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUnknownModule, Clause: "33.3", Severity: diag.Error, Range: n.Pos(),
+				Message: "the design names " + cell + ", which is not defined"})
 		}
 	}
 }
@@ -64,13 +64,13 @@ func (c *nameChecker) timingCheckRules(s *Scope, n *ast.TimingCheck) {
 	if c.suppress > 0 || s == nil {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	for i := range n.Args {
 		for _, d := range n.Args[i].Descriptors {
 			if !edgeDescriptor.MatchString(d) || d[0] == d[1] {
-				add(n.Args[i].Pos(), "an edge descriptor is two different values of 0, 1, x and z, not "+d+" (LRM 31.5)")
+				add("31.5", n.Args[i].Pos(), "an edge descriptor is two different values of 0, 1, x and z, not "+d+"")
 			}
 		}
 	}
@@ -95,7 +95,7 @@ func (c *nameChecker) timingCheckRules(s *Scope, n *ast.TimingCheck) {
 		ast.Inspect(e, func(x ast.Node) bool {
 			if id, ok := x.(*ast.Ident); ok {
 				if sym := s.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymPort) {
-					add(id.Pos(), "a timing check limit is a constant expression, and "+id.Name+" is not (LRM 31.3)")
+					add("31.3", id.Pos(), "a timing check limit is a constant expression, and "+id.Name+" is not")
 				}
 			}
 			return true
@@ -103,7 +103,7 @@ func (c *nameChecker) timingCheckRules(s *Scope, n *ast.TimingCheck) {
 	}
 	if id, ok := arg(notifier).(*ast.Ident); ok {
 		if sym := s.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymNet {
-			add(id.Pos(), "the notifier of a timing check is a variable, and "+id.Name+" is a net (LRM 31.6)")
+			add("31.6", id.Pos(), "the notifier of a timing check is a variable, and "+id.Name+" is a net")
 		}
 	}
 }

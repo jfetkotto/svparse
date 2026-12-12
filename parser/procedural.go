@@ -53,7 +53,7 @@ func (p *parser) parseProceduralItem() ast.Decl {
 // statement_or_null (LRM A.6.2, 9.2.2, 9.2.3).
 func (p *parser) rejectNull(at preprocessor.Token, kw string, body ast.Stmt) {
 	if _, null := body.(*ast.Null); null {
-		p.errorf(at, "%s takes a statement, not an empty one (LRM A.6.2)", kw)
+		p.errorf(at, "A.6.2", "%s takes a statement, not an empty one", kw)
 	}
 }
 
@@ -100,7 +100,7 @@ func (p *parser) parseContinuousAssign() *ast.ContinuousAssign {
 		n.Delay = p.parseDelay3()
 	}
 	n.Assigns = p.parseAssignItems()
-	p.expectSemi()
+	p.expectSemi("10.3.2")
 	return n
 }
 
@@ -112,7 +112,7 @@ func (p *parser) parseAssignItems() []ast.Assign {
 		start := p.pos
 		lhs := p.parseUnary()
 		a := ast.Assign{Op: "=", LHS: lhs}
-		if p.expectKind(token.KindAssign, "'=' in an assignment") {
+		if p.expectKind("10.3.2", token.KindAssign, "'=' in an assignment") {
 			a.RHS = p.parseExpr()
 		} else {
 			a.RHS = p.emptyBad()

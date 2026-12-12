@@ -9,25 +9,29 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "unconnected-input",
-		Doc:      "an instance leaves an input port with no default value out of its connection list, and no `unconnected_drive pulls it: the input floats (LRM 23.3.2)",
+		Clause:   "23.3.2",
+		Doc:      "an instance leaves an input port with no default value out of its connection list, and no `unconnected_drive pulls it: the input floats",
 		Severity: diag.Error,
 		Check:    func(c *Context) { checkUnconnected(c, inputOmitted) },
 	})
 	Register(Rule{
 		Name:     "unconnected-input-explicit",
-		Doc:      "an instance connects an input port to nothing with .port(): the input floats, or is pulled by `unconnected_drive, and a default value is not used (LRM 23.3.2.2, 22.9)",
+		Clause:   "23.3.2.2, 22.9",
+		Doc:      "an instance connects an input port to nothing with .port(): the input floats, or is pulled by `unconnected_drive, and a default value is not used",
 		Severity: diag.Warning,
 		Check:    func(c *Context) { checkUnconnected(c, inputExplicit) },
 	})
 	Register(Rule{
 		Name:     "unconnected-input-default",
-		Doc:      "an instance leaves out an input port that has a default value, which the port then takes, or that `unconnected_drive pulls (LRM 23.2.2.4, 22.9)",
+		Clause:   "23.2.2.4, 22.9",
+		Doc:      "an instance leaves out an input port that has a default value, which the port then takes, or that `unconnected_drive pulls",
 		Severity: diag.Info,
 		Check:    func(c *Context) { checkUnconnected(c, inputDefaulted) },
 	})
 	Register(Rule{
 		Name:     "unconnected-output",
-		Doc:      "an instance leaves an output or inout port out of its connection list; write .port() to leave one open on purpose (LRM 23.3.2)",
+		Clause:   "23.3.2",
+		Doc:      "an instance leaves an output or inout port out of its connection list; write .port() to leave one open on purpose",
 		Severity: diag.Warning,
 		Check:    func(c *Context) { checkUnconnected(c, outputOmitted) },
 	})

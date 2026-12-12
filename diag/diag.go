@@ -71,12 +71,25 @@ type Diagnostic struct {
 	Range    ast.Position
 	Message  string
 	Related  []Related
+	// Clause is the IEEE 1800-2023 clause that states the rule, for a reader
+	// to look it up: "6.19.3", or several separated by ", ". It is empty for
+	// a limit of this tool, which the standard does not speak of.
+	Clause string
 }
 
-// String formats d as "file:line:col: severity[code]: message" with one-based
+// Text is the message followed by the clause that states the rule, as
+// "cannot assign real to string (LRM 6.22.3)".
+func (d Diagnostic) Text() string {
+	if d.Clause == "" {
+		return d.Message
+	}
+	return d.Message + " (LRM " + d.Clause + ")"
+}
+
+// String formats d as "file:line:col: severity[code]: text" with one-based
 // line and column, the form compilers print.
 func (d Diagnostic) String() string {
-	return fmt.Sprintf("%s:%d:%d: %s[%s]: %s", d.Range.File, d.Range.Line+1, d.Range.Character+1, d.Severity, d.Code, d.Message)
+	return fmt.Sprintf("%s:%d:%d: %s[%s]: %s", d.Range.File, d.Range.Line+1, d.Range.Character+1, d.Severity, d.Code, d.Text())
 }
 
 // Codes of the diagnostics the preprocessor, parser, semantic analysis and
@@ -186,7 +199,7 @@ var Known = map[string]string{
 	CodeGenerateLimit:          "a generate loop runs more iterations than the limit",
 	CodeUnknownTop:             "a requested top module is not defined",
 	CodeNoTop:                  "the design has no module that nothing instantiates",
-	CodeElaborationTask:        "an elaboration system task ($fatal, $error, $warning) in an elaborated scope (LRM 20.11)",
+	CodeElaborationTask:        "an elaboration system task ($fatal, $error, $warning) in an elaborated scope",
 
 	CodeUnknownPort:             "a named port connection names a port the module does not have",
 	CodeUnconnectedRefPort:      "a top-level module has a ref port, which nothing can connect",

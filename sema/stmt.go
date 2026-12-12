@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf16"
@@ -82,8 +83,8 @@ type subInfo struct {
 	returns bool // a function whose return gives a value
 }
 
-func (c *checker) errorf(code string, at ast.Position, format string, args ...any) {
-	c.set.Add(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+func (c *checker) errorf(code, clause string, at ast.Position, format string, args ...any) {
+	c.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
 }
 
 // decl checks one declaration found in scope s.
@@ -110,7 +111,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		if n.Scope == "" {
 			c.thisRules(c.scopeOf(n, s), n.Static, n.Stmts)
 			if n.Virtual && enclosingClass(s) == nil {
-				c.errorf(diag.CodeClassRule, n.Pos(), "\"virtual\" belongs to a class method (LRM 8.20)")
+				c.errorf(diag.CodeClassRule, "8.20", n.Pos(), "\"virtual\" belongs to a class method")
 			}
 		} else if !n.Prototype {
 			c.outOfBlockRules(s, n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
@@ -122,7 +123,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		if n.Scope == "" {
 			c.thisRules(c.scopeOf(n, s), n.Static, n.Stmts)
 			if n.Virtual && enclosingClass(s) == nil {
-				c.errorf(diag.CodeClassRule, n.Pos(), "\"virtual\" belongs to a class method (LRM 8.20)")
+				c.errorf(diag.CodeClassRule, "8.20", n.Pos(), "\"virtual\" belongs to a class method")
 			}
 		} else if !n.Prototype {
 			c.outOfBlockRules(s, n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
@@ -152,7 +153,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 			ast.Inspect(a.RHS, func(x ast.Node) bool {
 				switch x.(type) {
 				case *ast.IncDec, *ast.AssignExpr:
-					c.errorf(diag.CodeInvalidExpression, x.Pos(), "a continuous assignment cannot change a variable in its expression (LRM 11.4.2)")
+					c.errorf(diag.CodeInvalidExpression, "11.4.2", x.Pos(), "a continuous assignment cannot change a variable in its expression")
 				}
 				return true
 			})
@@ -184,7 +185,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 			if n.Items[i].Default {
 				defaults++
 				if defaults == 2 {
-					c.errorf(diag.CodeInvalidStatement, n.Items[i].Pos(), "a case generate has one default item (LRM 27.5)")
+					c.errorf(diag.CodeInvalidStatement, "27.5", n.Items[i].Pos(), "a case generate has one default item")
 				}
 			}
 		}
@@ -280,10 +281,10 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 	case *ast.Block:
 		if n.EndLabel != "" && n.Label == "" && !c.labeled[n] {
-			c.errorf(diag.CodeInvalidStatement, endLabelPos(n), "end label %q has no matching label on the block (LRM 9.3.4)", n.EndLabel)
+			c.errorf(diag.CodeInvalidStatement, "9.3.4", endLabelPos(n), "end label %q has no matching label on the block", n.EndLabel)
 		}
 		if n.Fork && ctx.sub != nil && ctx.sub.kind == "function" && n.Join != "join_none" {
-			c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q can only contain fork ... join_none (LRM 13.4)", ctx.sub.name)
+			c.errorf(diag.CodeInvalidStatement, "13.4", n.Pos(), "function %q can only contain fork ... join_none", ctx.sub.name)
 		}
 		s, hasScope := c.m.ScopeOf(n)
 		if hasScope || n.Fork {
@@ -322,11 +323,11 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		return w.with(func(x *stmtCtx) { x.loops++; x.randSeq = true })
 	case *ast.Break:
 		if ctx.loops == 0 {
-			c.errorf(diag.CodeBreakOutsideLoop, n.Pos(), "break is not inside a loop")
+			c.errorf(diag.CodeBreakOutsideLoop, "12.8", n.Pos(), "break is not inside a loop")
 		}
 	case *ast.Continue:
 		if ctx.loops == 0 {
-			c.errorf(diag.CodeContinueOutsideLoop, n.Pos(), "continue is not inside a loop")
+			c.errorf(diag.CodeContinueOutsideLoop, "12.8", n.Pos(), "continue is not inside a loop")
 		}
 	case *ast.Return:
 		c.checkReturn(ctx, n)
@@ -340,23 +341,23 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			switch Resolve(x.Type()).(type) {
 			case *Struct, *Union, *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
 				if !IsIntegral(x.Type()) {
-					c.errorf(diag.CodeInvalidExpression, n.Cond.Pos(), "the condition of an if is a value that is true or false, not %s (LRM 12.4)", x.Type())
+					c.errorf(diag.CodeInvalidExpression, "12.4", n.Cond.Pos(), "the condition of an if is a value that is true or false, not %s", x.Type())
 				}
 			}
 		}
 	case *ast.ConcurrentAssert:
 		if n.Kind == "expect" && ctx.sub != nil && ctx.sub.kind == "function" {
-			c.errorf(diag.CodeInvalidExpression, n.Pos(), "expect blocks, so it is allowed in a task and not in a function (LRM 16.17)")
+			c.errorf(diag.CodeInvalidExpression, "16.17", n.Pos(), "expect blocks, so it is allowed in a task and not in a function")
 		}
 	case *ast.RandCase:
 		for i := range n.Items {
 			if x, _ := c.m.Query(ctx.scope, n.Items[i].Weight); x != nil && ctx.scope != nil && IsReal(x.Type()) {
-				c.errorf(diag.CodeInvalidExpression, n.Items[i].Weight.Pos(), "a randcase weight is an integral expression, not %s (LRM 18.16)", x.Type())
+				c.errorf(diag.CodeInvalidExpression, "18.16", n.Items[i].Weight.Pos(), "a randcase weight is an integral expression, not %s", x.Type())
 			}
 		}
 	case *ast.Assign:
 		if m, ok := n.LHS.(*ast.MemberSelect); ok && (m.Member == "rand_mode" || m.Member == "constraint_mode") {
-			c.errorf(diag.CodeInvalidLValue, n.LHS.Pos(), "%s is a method and cannot be assigned (LRM 18.8, 18.9)", m.Member)
+			c.errorf(diag.CodeInvalidLValue, "18.8, 18.9", n.LHS.Pos(), "%s is a method and cannot be assigned", m.Member)
 		}
 		kind := "blocking"
 		if n.Nonblocking() {
@@ -395,7 +396,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Disable:
 		if id, ok := n.Target.(*ast.Ident); ok && ctx.scope != nil {
 			if sym := ctx.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymParameter) {
-				c.errorf(diag.CodeInvalidStatement, n.Pos(), "disable names a block or a task, not the %s %q (LRM 9.6.2)", sym.Kind, id.Name)
+				c.errorf(diag.CodeInvalidStatement, "9.6.2", n.Pos(), "disable names a block or a task, not the %s %q", sym.Kind, id.Name)
 			}
 		}
 	case *ast.ExprStmt:
@@ -403,13 +404,13 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			c.covergroupCall(ctx.scope, call)
 			c.untypedPatternArg(call)
 			if blocks, _ := c.interprocessCall(ctx.scope, call); blocks && ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned {
-				c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q calls a method that blocks (LRM 15.3, 15.4)", ctx.sub.name)
+				c.errorf(diag.CodeInvalidStatement, "15.3, 15.4", n.Pos(), "function %q calls a method that blocks", ctx.sub.name)
 			}
 		}
 		if call, ok := n.X.(*ast.Call); ok && ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned && ctx.scope != nil {
 			if id, ok := call.Func.(*ast.Ident); ok {
 				if sym := ctx.scope.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymTask {
-					c.errorf(diag.CodeInvalidStatement, n.Pos(), "function %q calls the task %q, which may block (LRM 13.4)", ctx.sub.name, id.Name)
+					c.errorf(diag.CodeInvalidStatement, "13.4", n.Pos(), "function %q calls the task %q, which may block", ctx.sub.name, id.Name)
 				}
 			}
 		}
@@ -440,7 +441,7 @@ func (ctx stmtCtx) procFor() *procInfo { return ctx.proc }
 
 func (c *checker) timing(ctx stmtCtx, at ast.Position) {
 	if ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned {
-		c.errorf(diag.CodeTimingInFunction, at, "function %q cannot contain a delay, event control or wait", ctx.sub.name)
+		c.errorf(diag.CodeTimingInFunction, "13.4", at, "function %q cannot contain a delay, event control or wait", ctx.sub.name)
 	}
 }
 
@@ -449,15 +450,15 @@ func (c *checker) checkReturn(ctx stmtCtx, n *ast.Return) {
 		return // leaves the production, and may give its value
 	}
 	if ctx.forks > 0 {
-		c.errorf(diag.CodeInvalidStatement, n.Pos(), "return cannot leave a fork ... join block (LRM 9.3.2)")
+		c.errorf(diag.CodeInvalidStatement, "9.3.2", n.Pos(), "return cannot leave a fork ... join block")
 	}
 	switch {
 	case ctx.sub == nil:
-		c.errorf(diag.CodeReturnOutsideSubroutine, n.Pos(), "return is not inside a function or task")
+		c.errorf(diag.CodeReturnOutsideSubroutine, "12.8", n.Pos(), "return is not inside a function or task")
 	case n.Value != nil && !ctx.sub.returns:
-		c.errorf(diag.CodeReturnValueInVoid, n.Pos(), "%s %q does not return a value", ctx.sub.kind, ctx.sub.name)
+		c.errorf(diag.CodeReturnValueInVoid, "13.4.1", n.Pos(), "%s %q does not return a value", ctx.sub.kind, ctx.sub.name)
 	case n.Value == nil && ctx.sub.returns:
-		c.errorf(diag.CodeMissingReturnValue, n.Pos(), "function %q must return a value", ctx.sub.name)
+		c.errorf(diag.CodeMissingReturnValue, "13.4.1", n.Pos(), "function %q must return a value", ctx.sub.name)
 	}
 }
 
@@ -674,14 +675,14 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 	}
 	if m, isMember := unparen(lhs).(*ast.MemberSelect); isMember && m.Member == "triggered" {
 		if x, ds := c.m.Query(s, m.X); len(ds) == 0 && x != nil && x.Type() == Event {
-			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "\"triggered\" is a property of an event and cannot be assigned (LRM 15.5.3)")
+			c.errorf(diag.CodeAssignToConstant, "15.5.3", lhs.Pos(), "\"triggered\" is a property of an event and cannot be assigned")
 			return
 		}
 	}
 	c.m.modportWrite(&c.set, s, lhs)
 	ts, ok := c.lvalues(s, lhs, true)
 	if !ok {
-		c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "this expression cannot be assigned to")
+		c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "this expression cannot be assigned to")
 		return
 	}
 	for _, t := range ts {
@@ -689,26 +690,26 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		switch sym.Kind {
 		case SymArg:
 			if a, isArg := sym.Decl.(*ast.Arg); isArg && a.Const && a.Direction == ast.DirRef {
-				c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "%q is a const ref argument and cannot be assigned (LRM 13.5.2)", sym.Name)
+				c.errorf(diag.CodeAssignToConstant, "13.5.2", lhs.Pos(), "%q is a const ref argument and cannot be assigned", sym.Name)
 				continue
 			}
 		case SymLoopVar:
 			if _, bare := unparen(lhs).(*ast.Ident); !bare {
 				continue // a member of an object the variable holds
 			}
-			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "foreach variable %q is read only (LRM 12.7.3)", sym.Name)
+			c.errorf(diag.CodeAssignToConstant, "12.7.3", lhs.Pos(), "foreach variable %q is read only", sym.Name)
 			continue
 		case SymParameter, SymEnumMember, SymTypeParam:
-			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "%s %q is a constant", sym.Kind, sym.Name)
+			c.errorf(diag.CodeAssignToConstant, "6.20", lhs.Pos(), "%s %q is a constant", sym.Kind, sym.Name)
 			continue
 		case SymGenvar:
-			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "genvar %q cannot be assigned outside a generate loop header", sym.Name)
+			c.errorf(diag.CodeAssignToConstant, "27.4", lhs.Pos(), "genvar %q cannot be assigned outside a generate loop header", sym.Name)
 			continue
 		case SymFunction:
 			if sub != nil && sub.sym == sym {
 				continue // "f = value;" sets a function's return value
 			}
-			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "function %q cannot be assigned to", sym.Name)
+			c.errorf(diag.CodeInvalidLValue, "13.4.1", lhs.Pos(), "function %q cannot be assigned to", sym.Name)
 			continue
 		case SymCovergroup:
 			if sym.Scope != nil && sym.Scope.Kind == ScopeClass {
@@ -716,11 +717,11 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 				// of its type, which the class's constructor makes by
 				// assigning it "new" and nothing else may assign (LRM 19.4).
 				if sub == nil || sub.name != "new" || sub.sym == nil || sub.sym.Scope != sym.Scope {
-					c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "embedded covergroup %q can only be assigned in the constructor of its class (LRM 19.4)", sym.Name)
+					c.errorf(diag.CodeInvalidLValue, "19.4", lhs.Pos(), "embedded covergroup %q can only be assigned in the constructor of its class", sym.Name)
 				}
 				continue
 			}
-			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
+			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
 		case SymInstance:
 			if _, bare := lhs.(*ast.Ident); !bare {
@@ -729,19 +730,19 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 				// (LRM 23.6); the missing module is what is reported.
 				continue
 			}
-			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
+			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
 		case SymTask, SymModule, SymInterface, SymProgram, SymClass, SymTypedef, SymBlock,
 			SymGenerateBlock, SymModport, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
-			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
+			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
 		}
 		if v, isVar := sym.Decl.(*ast.Variable); isVar && v.Const && sym.Scope != nil && sym.Scope.Kind != ScopeClass && kind != "force" {
-			c.errorf(diag.CodeAssignToConstant, lhs.Pos(), "%q is declared const and cannot be assigned (LRM 6.20.6)", sym.Name)
+			c.errorf(diag.CodeAssignToConstant, "6.20.6", lhs.Pos(), "%q is declared const and cannot be assigned", sym.Name)
 			continue
 		}
 		if v, isVar := sym.Decl.(*ast.Variable); isVar && kind == "continuous" && v.Type.Name == "chandle" {
-			c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a chandle cannot be driven by a continuous assignment (LRM 6.14)")
+			c.errorf(diag.CodeInvalidLValue, "6.14", lhs.Pos(), "a chandle cannot be driven by a continuous assignment")
 			continue
 		}
 		if t.hier {
@@ -752,17 +753,17 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 				// An input net driven from inside is coerced to inout, with a
 				// warning; an input variable cannot be (LRM 23.3.3).
 				if kind == "continuous" && inputIsNet(sym) {
-					c.set.Add(diag.Diagnostic{Code: diag.CodeAssignToInput, Severity: diag.Warning, Range: lhs.Pos(),
-						Message: fmt.Sprintf("input port %q is assigned inside its module, which makes it an inout (LRM 23.3.3)", sym.Name)})
+					c.set.Add(diag.Diagnostic{Code: diag.CodeAssignToInput, Clause: "23.3.3", Severity: diag.Warning, Range: lhs.Pos(),
+						Message: fmt.Sprintf("input port %q is assigned inside its module, which makes it an inout", sym.Name)})
 				} else {
-					c.errorf(diag.CodeAssignToInput, lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
+					c.errorf(diag.CodeAssignToInput, "23.3.3", lhs.Pos(), "input port %q cannot be assigned inside its module", sym.Name)
 				}
 				continue
 			}
 		}
 		net := isNetSymbol(sym)
 		if net && (kind == "blocking" || kind == "nonblocking") {
-			c.errorf(diag.CodeProceduralNet, lhs.Pos(), "net %q cannot be assigned in a procedural statement; declare it as a variable", sym.Name)
+			c.errorf(diag.CodeProceduralNet, "10.4", lhs.Pos(), "net %q cannot be assigned in a procedural statement; declare it as a variable", sym.Name)
 			continue
 		}
 		if net && !isUwire(sym) || proc == nil || kind == "force" || proc.kind == "assertion" {
@@ -955,7 +956,7 @@ func (c *checker) drivers() {
 	for _, sym := range c.order {
 		for _, cf := range c.m.driverConflicts(c.writes[sym]) {
 			c.set.Add(diag.Diagnostic{
-				Code:     diag.CodeMultipleDrivers,
+				Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
 				Severity: diag.Error,
 				Range:    cf.late.at,
 				Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
@@ -963,6 +964,34 @@ func (c *checker) drivers() {
 			})
 		}
 	}
+}
+
+// driverClause is the clause on drivers, with those of the kinds of driver
+// that conflict.
+func driverClause(sym *Symbol, early, late string) string {
+	if isUwire(sym) {
+		return "6.5, 6.6.2"
+	}
+	clauses := []string{"6.5"}
+	for _, kind := range []string{late, early} {
+		c := ""
+		switch kind {
+		case "continuous":
+			c = "10.3.2"
+		case "port":
+			c = "23.3.3.2"
+		case "always_comb":
+			c = "9.2.2.2"
+		case "always_latch":
+			c = "9.2.2.3"
+		case "always_ff":
+			c = "9.2.2.4"
+		}
+		if c != "" && !slices.Contains(clauses, c) {
+			clauses = append(clauses, c)
+		}
+	}
+	return strings.Join(clauses, ", ")
 }
 
 // conflict is a write and the earliest earlier write it cannot coexist with.
@@ -1207,7 +1236,7 @@ func (c *checker) nonblockingTarget(s *Scope, lhs ast.Expr) {
 			if b, _ := c.m.Query(s, x.X); b != nil {
 				switch Resolve(b.Type()).(type) {
 				case *DynamicArray, *Queue, *AssocArray:
-					c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a nonblocking assignment cannot write an element of a dynamically sized array (LRM 10.4.2)")
+					c.errorf(diag.CodeInvalidLValue, "10.4.2", lhs.Pos(), "a nonblocking assignment cannot write an element of a dynamically sized array")
 					return
 				}
 			}
@@ -1216,7 +1245,7 @@ func (c *checker) nonblockingTarget(s *Scope, lhs ast.Expr) {
 			// An automatic variable may be gone by the time the update is
 			// made (LRM 10.4.2, 13.3.2).
 			if sym := s.Lookup(x.Name).Symbol; sym != nil && automaticSymbol(sym) {
-				c.errorf(diag.CodeInvalidLValue, lhs.Pos(), "a nonblocking assignment cannot write the automatic variable %q (LRM 10.4.2)", x.Name)
+				c.errorf(diag.CodeInvalidLValue, "10.4.2", lhs.Pos(), "a nonblocking assignment cannot write the automatic variable %q", x.Name)
 			}
 			return
 		default:
@@ -1272,7 +1301,7 @@ func (c *checker) automaticRead(s *Scope, v *ast.Variable, n ast.Node) {
 		return
 	}
 	if sym := s.Lookup(id.Name).Symbol; sym != nil && automaticSymbol(sym) {
-		c.errorf(diag.CodeInvalidStatement, id.Pos(), "the initializer of static variable %q cannot read automatic %q (LRM 6.21)", v.Name, id.Name)
+		c.errorf(diag.CodeInvalidStatement, "6.21", id.Pos(), "the initializer of static variable %q cannot read automatic %q", v.Name, id.Name)
 	}
 }
 
@@ -1354,7 +1383,7 @@ func (c *checker) checkPattern12(t Type, p ast.Expr) {
 				return
 			}
 		}
-		c.errorf(diag.CodeInvalidExpression, pat.Pos(), "%q is not a member of the tagged union (LRM 12.6)", pat.Member)
+		c.errorf(diag.CodeInvalidExpression, "12.6", pat.Pos(), "%q is not a member of the tagged union", pat.Member)
 	case *ast.PatternStruct:
 		st, ok := Resolve(t).(*Struct)
 		if !ok {
@@ -1367,7 +1396,7 @@ func (c *checker) checkPattern12(t Type, p ast.Expr) {
 			}
 		}
 		if positional && len(pat.Items) != len(st.Members) {
-			c.errorf(diag.CodeInvalidExpression, pat.Pos(), "the pattern has %d item(s), but the struct has %d members (LRM 12.6)", len(pat.Items), len(st.Members))
+			c.errorf(diag.CodeInvalidExpression, "12.6", pat.Pos(), "the pattern has %d item(s), but the struct has %d members", len(pat.Items), len(st.Members))
 		}
 	}
 }

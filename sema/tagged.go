@@ -57,7 +57,7 @@ func (b *binder) evalTagged(n *BTagged) (Const, bool) {
 func (b *binder) taggedMember(n *BMember, u *Union, x Const) (Const, bool) {
 	tag, ok := taggedTag(x)
 	if !ok {
-		return b.notConst(n.src, "the tagged union has no constant value")
+		return b.notConst("7.3.2", n.src, "the tagged union has no constant value")
 	}
 	for i, m := range u.Members {
 		if m.Name != n.Field {
@@ -68,12 +68,12 @@ func (b *binder) taggedMember(n *BMember, u *Union, x Const) (Const, bool) {
 			if tag >= 0 && tag < len(u.Members) {
 				held = u.Members[tag].Name
 			}
-			return b.notConst(n.src, "the union holds member %s, not %s (LRM 7.3.2)", held, m.Name)
+			return b.notConst("7.3.2", n.src, "the union holds member %s, not %s", held, m.Name)
 		}
 		if m.Type == Void {
-			return b.notConst(n.src, "member %s is void and has no value", m.Name)
+			return b.notConst("7.3.2", n.src, "member %s is void and has no value", m.Name)
 		}
 		return x.Elems[1], true
 	}
-	return b.notConst(n.src, "no member %q in this constant", n.Field)
+	return b.notConst("7.3.2", n.src, "no member %q in this constant", n.Field)
 }

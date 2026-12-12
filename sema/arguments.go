@@ -31,9 +31,9 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
 	}
 	reported := false
 	given := make([]bool, len(formals))
-	fail := func(at ast.Position, format string, args ...any) {
+	fail := func(clause string, at ast.Position, format string, args ...any) {
 		reported = true
-		b.errorf(diag.CodeArgumentCount, at, format, args...)
+		b.errorf(diag.CodeArgumentCount, clause, at, format, args...)
 	}
 	named, tooMany := false, false
 	for i, a := range e.Args {
@@ -43,27 +43,27 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
 			k := formalIndex(formals, a.Name)
 			switch {
 			case k < 0:
-				fail(a.Pos(), "%q has no argument %q", sym.Name, a.Name)
+				fail("13.5.4", a.Pos(), "%q has no argument %q", sym.Name, a.Name)
 			case given[k]:
-				fail(a.Pos(), "argument %q of %q is given more than once", a.Name, sym.Name)
+				fail("13.5.4", a.Pos(), "argument %q of %q is given more than once", a.Name, sym.Name)
 			default:
 				given[k] = a.Value != nil
 			}
 		case *ast.Empty:
 			if named {
-				fail(a.Pos(), "a positional argument of %q follows a named one", sym.Name)
+				fail("13.5.4", a.Pos(), "a positional argument of %q follows a named one", sym.Name)
 			} else if i >= len(formals) && !tooMany {
 				tooMany = true
-				fail(a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
+				fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
 			}
 		default:
 			switch {
 			case named:
-				fail(a.Pos(), "a positional argument of %q follows a named one", sym.Name)
+				fail("13.5.4", a.Pos(), "a positional argument of %q follows a named one", sym.Name)
 			case i >= len(formals):
 				if !tooMany {
 					tooMany = true
-					fail(a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
+					fail("13.5", a.Pos(), "%q takes %d arguments, %d given", sym.Name, len(formals), len(e.Args))
 				}
 			default:
 				given[i] = true
@@ -77,7 +77,7 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
 		}
 	}
 	if len(missing) > 0 && !reported {
-		b.errorf(diag.CodeArgumentCount, e.Pos(), "call of %q leaves argument %s without a value", sym.Name, strings.Join(missing, ", "))
+		b.errorf(diag.CodeArgumentCount, "13.5.3", e.Pos(), "call of %q leaves argument %s without a value", sym.Name, strings.Join(missing, ", "))
 	}
 	if !reported {
 		b.checkActuals(e, sym)
@@ -114,7 +114,7 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 			continue
 		}
 		if !isLvalueExpr(value) {
-			b.errorf(diag.CodeInvalidExpression, value.Pos(), "the %s argument %q of %q takes a variable (LRM 13.5)", f.Direction, f.Name, sym.Name)
+			b.errorf(diag.CodeInvalidExpression, "13.5", value.Pos(), "the %s argument %q of %q takes a variable", f.Direction, f.Name, sym.Name)
 			continue
 		}
 		if f.Direction != ast.DirRef {
@@ -122,7 +122,7 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 		}
 		if id, ok := unparen(value).(*ast.Ident); ok {
 			if s := b.scope.Lookup(id.Name).Symbol; s != nil && isNetSymbol(s) {
-				b.errorf(diag.CodeInvalidExpression, value.Pos(), "the ref argument %q of %q takes a variable, but %q is a net (LRM 13.5.2)", f.Name, sym.Name, id.Name)
+				b.errorf(diag.CodeInvalidExpression, "13.5.2", value.Pos(), "the ref argument %q of %q takes a variable, but %q is a net", f.Name, sym.Name, id.Name)
 				continue
 			}
 		}
@@ -135,7 +135,7 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 			continue
 		}
 		if len(f.UnpackedDims) == 0 && IsIntegral(ft) && IsIntegral(x.Type()) && !Equivalent(ft, x.Type()) {
-			b.errorf(diag.CodeIncompatibleTypes, value.Pos(), "the ref argument %q of %q is %s, but %s was given (LRM 13.5.2)", f.Name, sym.Name, ft, x.Type())
+			b.errorf(diag.CodeIncompatibleTypes, "13.5.2", value.Pos(), "the ref argument %q of %q is %s, but %s was given", f.Name, sym.Name, ft, x.Type())
 		}
 	}
 }

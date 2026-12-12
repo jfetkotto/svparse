@@ -258,8 +258,8 @@ func (c *assignChecker) report(d diag.Diagnostic) {
 	c.e.emit(d)
 }
 
-func (c *assignChecker) errorf(code string, at ast.Position, format string, args ...any) {
-	c.report(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+func (c *assignChecker) errorf(code, clause string, at ast.Position, format string, args ...any) {
+	c.report(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
 }
 
 // walk checks the assignments under root, which is in scope s. Names are
@@ -398,7 +398,7 @@ func (c *assignChecker) comparison(s *sema.Scope, e *ast.Binary) {
 	be, _ := c.inst.Bind(s, e)
 	if sema.BadComparison(be) {
 		b := be.(*sema.BBinary)
-		c.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", b.X.Type(), b.Y.Type())
+		c.errorf(diag.CodeIncompatibleTypes, "11.2.2", e.Pos(), "cannot compare %s with %s", b.X.Type(), b.Y.Type())
 	}
 }
 
@@ -425,11 +425,11 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return m.Name == tg.Member })
 			switch {
 			case i < 0:
-				c.errorf(diag.CodeUndeclared, tg.Pos(), "%s has no member %q", u, tg.Member)
+				c.errorf(diag.CodeUndeclared, sema.MemberClause(u), tg.Pos(), "%s has no member %q", u, tg.Member)
 			case u.Members[i].Type == sema.Void && tg.X != nil:
-				c.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s is void and takes no value", tg.Member, u)
+				c.errorf(diag.CodeIncompatibleTypes, "13.4.1", tg.Pos(), "member %q of %s is void and takes no value", tg.Member, u)
 			case u.Members[i].Type != sema.Void && tg.X == nil:
-				c.errorf(diag.CodeIncompatibleTypes, tg.Pos(), "member %q of %s needs a value", tg.Member, u)
+				c.errorf(diag.CodeIncompatibleTypes, "13.4.1", tg.Pos(), "member %q of %s needs a value", tg.Member, u)
 			}
 		}
 	}
@@ -455,9 +455,9 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		if c.inst.OpenBase(r.Type()) {
 			return // it may derive from the target by way of what is missing
 		}
-		c.errorf(diag.CodeIncompatibleTypes, rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
+		c.errorf(diag.CodeIncompatibleTypes, sema.AssignClause(l.Type(), r.Type()), rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
 	case sema.CastRequired:
-		c.errorf(diag.CodeCastRequired, rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
+		c.errorf(diag.CodeCastRequired, sema.CastClause(l.Type()), rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
 	default:
 		c.virtualInterfaceParams(s, rhs, l.Type(), r.Type())
 	}
@@ -512,7 +512,7 @@ func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
 		return
 	}
 	if t := sema.Resolve(x.Type()); !hasMember(t, e.Member) {
-		c.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", t, e.Member)
+		c.errorf(diag.CodeUndeclared, sema.MemberClause(t), e.Pos(), "%s has no member %q", t, e.Member)
 	}
 }
 
@@ -545,7 +545,7 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 	l, lok := bound(e.Left)
 	r, rok := bound(e.Right)
 	if lok && rok && l != r && of.Left != of.Right && (l > r) != (of.Left > of.Right) {
-		c.errorf(diag.CodeInvalidExpression, e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d] (LRM 11.5.1)", l, r, of.Left, of.Right)
+		c.errorf(diag.CodeInvalidExpression, "11.5.1", e.Pos(), "part-select [%d:%d] runs the other way to [%d:%d]", l, r, of.Left, of.Right)
 	}
 }
 
@@ -653,7 +653,7 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 		return false // a member of a variable
 	}
 	if c.inst.MissingName(path) {
-		c.errorf(diag.CodeUndeclared, e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
+		c.errorf(diag.CodeUndeclared, "23.6", e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
 	}
 	return true
 }

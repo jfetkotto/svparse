@@ -61,7 +61,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 		case *UnpackedArray, *DynamicArray, *Queue:
 			return b.bindArrayConcat(target, cc)
 		case *AssocArray:
-			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "an array concatenation cannot be assigned to %s (LRM 10.10)", target)
+			b.errorf(diag.CodeIncompatibleTypes, "10.10", e.Pos(), "an array concatenation cannot be assigned to %s", target)
 			return bad(e)
 		}
 	}
@@ -92,9 +92,9 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	}
 	switch AssignmentOf(target, e, rt) {
 	case Incompatible:
-		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot assign %s to %s", rt, target)
+		b.errorf(diag.CodeIncompatibleTypes, AssignClause(target, rt), e.Pos(), "cannot assign %s to %s", rt, target)
 	case CastRequired:
-		b.errorf(diag.CodeCastRequired, e.Pos(), "assigning %s to %s needs a cast", rt, target)
+		b.errorf(diag.CodeCastRequired, CastClause(target), e.Pos(), "assigning %s to %s needs a cast", rt, target)
 	}
 	return r
 }
@@ -131,7 +131,7 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		return nil
 	}
 	if b.depth >= maxBindDepth {
-		b.errorf(diag.CodeConstantLimit, e.Pos(), "expression nested more than %d deep", maxBindDepth)
+		b.errorf(diag.CodeConstantLimit, "", e.Pos(), "expression nested more than %d deep", maxBindDepth)
 		return bad(e)
 	}
 	b.depth++
@@ -263,7 +263,7 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 		}
 		v, err := svint.ParseLiteral(e.Text)
 		if err != nil {
-			b.errorf(diag.CodeInvalidType, e.Pos(), "%v", err)
+			b.errorf(diag.CodeInvalidType, "5.7.1", e.Pos(), "%v", err)
 			return bad(e)
 		}
 		var t Type
@@ -296,7 +296,7 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 		}
 		f, err := strconv.ParseFloat(num, 64)
 		if err != nil {
-			b.errorf(diag.CodeInvalidType, e.Pos(), "invalid real literal %q", e.Text)
+			b.errorf(diag.CodeInvalidType, "5.7.2", e.Pos(), "invalid real literal %q", e.Text)
 			return bad(e)
 		}
 		t := typeReal
@@ -394,12 +394,12 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 	res := b.scope.Lookup(e.Name)
 	if res.Symbol == nil {
 		if len(res.Ambiguous) > 0 {
-			b.errorf(diag.CodeUndeclared, e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
+			b.errorf(diag.CodeUndeclared, "26.3", e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
 		} else if _, root := b.m.comp.Lookup(e.Name); !root {
 			// A design element's own name is the root of hierarchical names
 			// (LRM 23.7), as in $dumpports(top, ...): not a variable, but not
 			// undeclared either.
-			b.errorf(diag.CodeUndeclared, e.Pos(), "%q is not declared", e.Name)
+			b.errorf(diag.CodeUndeclared, "23.9", e.Pos(), "%q is not declared", e.Name)
 		}
 		return bad(e)
 	}
@@ -434,7 +434,7 @@ func (b *binder) nameOf(e ast.Expr, sym *Symbol) BoundExpr {
 				}
 			}
 			if !inside {
-				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a call of the non-void function %q needs parentheses (LRM 13.5.5)", sym.Name)
+				b.errorf(diag.CodeInvalidExpression, "13.5.5", e.Pos(), "a call of the non-void function %q needs parentheses", sym.Name)
 			}
 		}
 		return &BCall{exprInfo: exprInfo{b.returnType(sym), e}, Name: sym.Name, Sym: sym}
@@ -452,7 +452,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 		return bad(e)
 	}
 	if res.Symbol == nil {
-		b.errorf(diag.CodeUndeclared, e.Pos(), "%q is not declared", strings.Join(path, "::"))
+		b.errorf(diag.CodeUndeclared, "26.3", e.Pos(), "%q is not declared", strings.Join(path, "::"))
 		return bad(e)
 	}
 	b.checkUnspecialised(e, res.Symbol)
@@ -473,7 +473,7 @@ func (b *binder) checkStaticMember(e *ast.ScopedName, member *Symbol) {
 		return
 	}
 	if v, ok := member.Decl.(*ast.Variable); ok && !v.IsStatic && !(v.Const && v.InitialExpr != nil) {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is a property of each object of class %q; only a static one is named through the class (LRM 8.9)", e.Name, id.Name)
+		b.errorf(diag.CodeInvalidExpression, "8.9", e.Pos(), "%q is a property of each object of class %q; only a static one is named through the class", e.Name, id.Name)
 	}
 }
 
@@ -517,7 +517,7 @@ func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
 			}
 		}
 	}
-	b.errorf(diag.CodeInvalidExpression, e.Pos(), "class %q has parameters: write %s#()::%s to use its default specialisation (LRM 8.25.1)", cl.Name, cl.Name, e.Name)
+	b.errorf(diag.CodeInvalidExpression, "8.25.1", e.Pos(), "class %q has parameters: write %s#()::%s to use its default specialisation", cl.Name, cl.Name, e.Name)
 }
 
 // returnType resolves a function's declared return type.
@@ -588,7 +588,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 			// A hierarchical name through instances and blocks.
 			sym, rest := b.scope.LookupPath(path)
 			if sym != nil && sym.Kind == SymVariable && b.automaticMember(first, sym) {
-				b.errorf(diag.CodeInvalidExpression, e.Pos(), "%q is an automatic variable and cannot be named hierarchically (LRM 6.21)", sym.Name)
+				b.errorf(diag.CodeInvalidExpression, "6.21", e.Pos(), "%q is an automatic variable and cannot be named hierarchically", sym.Name)
 			}
 			var reached *Env
 			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
@@ -888,7 +888,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		// A base that cannot be found, in a library that is not part of the
 		// compilation, may well have the member.
 		if cs := b.scopeOfClass(t); cs == nil || !b.m.hasOpenBase(cs) {
-			b.errorf(diag.CodeUndeclared, e.Pos(), "class %s has no member %q", t.Name, name)
+			b.errorf(diag.CodeUndeclared, "8.5", e.Pos(), "class %s has no member %q", t.Name, name)
 		}
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	case *VirtualInterface:
@@ -901,7 +901,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 					return &BMember{exprInfo{ty, e}, x, name, nil}
 				}
 				if sym := sc.Lookup(name).Symbol; sym == nil {
-					b.errorf(diag.CodeUndeclared, e.Pos(), "interface %s has no member %q (LRM 25.3)", t.Interface, name)
+					b.errorf(diag.CodeUndeclared, "25.3", e.Pos(), "interface %s has no member %q", t.Interface, name)
 				}
 			}
 		}
@@ -951,7 +951,7 @@ func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member)
 			return &BMember{exprInfo{m.Type, e}, x, name, nil}
 		}
 	}
-	b.errorf(diag.CodeUndeclared, e.Pos(), "%s has no member %q", x.Type(), name)
+	b.errorf(diag.CodeUndeclared, MemberClause(x.Type()), e.Pos(), "%s has no member %q", x.Type(), name)
 	return &BMember{exprInfo{Invalid, e}, x, name, nil}
 }
 
@@ -964,9 +964,9 @@ func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 	b.checkVectored(e.X, e.Pos())
 	b.selectOfExpression(e.X, e.Pos())
 	if IsReal(x.Type()) {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "a real value cannot be indexed (LRM 6.12)")
+		b.errorf(diag.CodeInvalidExpression, "6.12", e.Pos(), "a real value cannot be indexed")
 	} else if _, assoc := Resolve(x.Type()).(*AssocArray); !assoc && IsReal(idx.Type()) {
-		b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an index cannot be real (LRM 11.5.1)")
+		b.errorf(diag.CodeInvalidExpression, "11.5.1", e.Index.Pos(), "an index cannot be real")
 	}
 	switch xt := Resolve(x.Type()).(type) {
 	case *PackedArray:
@@ -983,9 +983,9 @@ func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 			ix := Resolve(xt.Index)
 			switch {
 			case ix == String && IsIntegral(idx.Type()) && !LiteralString(e.Index):
-				b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an array indexed by string takes a string index, not %s (LRM 7.8.2)", idx.Type())
+				b.errorf(diag.CodeInvalidExpression, "7.8.2", e.Index.Pos(), "an array indexed by string takes a string index, not %s", idx.Type())
 			case IsIntegral(ix) && Resolve(idx.Type()) == String:
-				b.errorf(diag.CodeInvalidExpression, e.Index.Pos(), "an array indexed by %s takes an integral index, not a string (LRM 7.8.4)", xt.Index)
+				b.errorf(diag.CodeInvalidExpression, "7.8.4", e.Index.Pos(), "an array indexed by %s takes an integral index, not a string", xt.Index)
 			}
 		}
 	case *Integral, *Enum, *Struct, *Union:
@@ -996,7 +996,7 @@ func (b *binder) bindIndex(e *ast.Index) BoundExpr {
 				named = scalarDecl(bn.Sym)
 			}
 			if selected || named {
-				b.errorf(diag.CodeInvalidExpression, e.Pos(), "a single bit has nothing to select (LRM 7.4.5, 11.5.1)")
+				b.errorf(diag.CodeInvalidExpression, "7.4.5, 11.5.1", e.Pos(), "a single bit has nothing to select")
 			}
 		}
 		if IsIntegral(xt) {
@@ -1019,7 +1019,7 @@ func (b *binder) checkVectored(x ast.Expr, at ast.Position) {
 	}
 	if sym := b.scope.Lookup(id.Name).Symbol; sym != nil {
 		if v, ok := sym.Decl.(*ast.Variable); ok && v.NetQualifier == "vectored" {
-			b.errorf(diag.CodeInvalidExpression, at, "%q is a vectored net and cannot be bit-selected or part-selected (LRM 6.9.2)", id.Name)
+			b.errorf(diag.CodeInvalidExpression, "6.9.2", at, "%q is a vectored net and cannot be bit-selected or part-selected", id.Name)
 		}
 	}
 }
@@ -1033,7 +1033,7 @@ func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 	b.checkVectored(e.X, e.Pos())
 	b.selectOfExpression(e.X, e.Pos())
 	if IsReal(x.Type()) {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "a real value cannot be part-selected (LRM 6.12)")
+		b.errorf(diag.CodeInvalidExpression, "6.12", e.Pos(), "a real value cannot be part-selected")
 	}
 	// w is the number of elements selected: bits of a vector, elements of an
 	// array (LRM 11.5.1, 7.4.3).
@@ -1098,7 +1098,7 @@ func (b *binder) bindUnary(e *ast.Unary) BoundExpr {
 		}
 	}
 	if IsInvalid(t) && !IsInvalid(xt) && !isTypeParam(Resolve(xt)) {
-		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s", e.Op, xt)
+		b.errorf(diag.CodeIncompatibleTypes, "11.3", e.Pos(), "operator %s does not apply to %s", e.Op, xt)
 	}
 	return &BUnary{exprInfo{t, e}, e.Op, x}
 }
@@ -1183,11 +1183,11 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	switch e.Op {
 	case "==?", "!=?":
 		if IsReal(xt) || IsReal(yt) {
-			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.4.6)", e.Op)
+			b.errorf(diag.CodeInvalidExpression, "11.4.6", e.Pos(), "operator %s does not take a real operand", e.Op)
 		}
 	case "%", "&", "|", "^", "~^", "^~", "<<", ">>", "<<<", ">>>", "&&&":
 		if (IsReal(xt) || IsReal(yt)) && e.Op != "&&&" {
-			b.errorf(diag.CodeInvalidExpression, e.Pos(), "operator %s does not take a real operand (LRM 11.3.1)", e.Op)
+			b.errorf(diag.CodeInvalidExpression, "11.3.1", e.Pos(), "operator %s does not take a real operand", e.Op)
 		}
 	}
 	switch {
@@ -1220,7 +1220,7 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		// A type parameter's type is not known here (see isTypeParam).
 		if IsInvalid(u) && !unknownType(xt) && !unknownType(yt) && !b.openClass(xt) && !b.openClass(yt) &&
 			!isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
-			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot compare %s with %s", xt, yt)
+			b.errorf(diag.CodeIncompatibleTypes, "11.4.5", e.Pos(), "cannot compare %s with %s", xt, yt)
 		}
 		return n
 	case shiftOps[e.Op]:
@@ -1237,7 +1237,7 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	// A type parameter's type is not known where a class's types are named
 	// from outside it, "C #(shortint)::value_t" (see isTypeParam).
 	if IsInvalid(n.typ) && !IsInvalid(xt) && !IsInvalid(yt) && !isTypeParam(Resolve(xt)) && !isTypeParam(Resolve(yt)) {
-		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
+		b.errorf(diag.CodeIncompatibleTypes, "11.3", e.Pos(), "operator %s does not apply to %s and %s", e.Op, xt, yt)
 	}
 	return n
 }
@@ -1343,7 +1343,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 	case *ast.Literal:
 		w, ok := b.constInt(s)
 		if ok && w < 1 {
-			b.errorf(diag.CodeInvalidExpression, s.Pos(), "the slice size of a streaming operator is positive (LRM 11.4.14.1)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", s.Pos(), "the slice size of a streaming operator is positive")
 		}
 		if !ok || w < 1 || w > maxElems {
 			return bad(e)
@@ -1357,7 +1357,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		n.Slice = w
 	default:
 		if b.nonConstName(e.SliceSize) {
-			b.errorf(diag.CodeInvalidExpression, e.SliceSize.Pos(), "the slice size of a streaming operator is constant (LRM 11.4.14.1)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", e.SliceSize.Pos(), "the slice size of a streaming operator is constant")
 		}
 		return bad(e)
 	}
@@ -1367,7 +1367,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		}
 		x := b.bindSelf(el)
 		if x != nil && IsReal(x.Type()) {
-			b.errorf(diag.CodeInvalidExpression, el.Pos(), "a real value cannot be streamed (LRM 11.4.14)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14", el.Pos(), "a real value cannot be streamed")
 		}
 		if x == nil || !IsIntegral(x.Type()) {
 			return bad(e)
@@ -1415,7 +1415,7 @@ func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	}
 	if IsInvalid(u) && !unknownType(t.Type()) && !unknownType(f.Type()) && !isTypeParam(tt) && !isTypeParam(ft) &&
 		!b.openClass(tt) && !b.openClass(ft) {
-		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the branches of ?: have types %s and %s", t.Type(), f.Type())
+		b.errorf(diag.CodeIncompatibleTypes, "11.4.11", e.Pos(), "the branches of ?: have types %s and %s", t.Type(), f.Type())
 	}
 	propagate(t, u)
 	propagate(f, u)
@@ -1482,7 +1482,7 @@ func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
 		case IsInvalid(t) || isTypeParam(t):
 		case IsReal(t) || t == Null || t == Chandle || t == Event || isClass(t):
 			if _, isType := el.(*BTypeRef); !isType && i < len(e.Elems) {
-				b.errorf(diag.CodeIncompatibleTypes, e.Elems[i].Pos(), "%s is no operand of a concatenation (LRM 11.4.12)", el.Type())
+				b.errorf(diag.CodeIncompatibleTypes, "11.4.12", e.Elems[i].Pos(), "%s is no operand of a concatenation", el.Type())
 			}
 		}
 	}
@@ -1508,7 +1508,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 	for _, item := range e.Elems {
 		x := unparen(item)
 		if p, isPattern := x.(*ast.AssignPattern); isPattern && p.Type == nil {
-			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "an assignment pattern has no type of its own in an array concatenation (LRM 10.10)")
+			b.errorf(diag.CodeIncompatibleTypes, "10.10", item.Pos(), "an assignment pattern has no type of its own in an array concatenation")
 			ok = false
 			continue
 		}
@@ -1522,7 +1522,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 		case IsInvalid(t) || IsInvalid(elem):
 			ok = false
 		case Resolve(t) == Null && Assignment(elem, t) != Assignable:
-			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "null cannot be an element of %s", target)
+			b.errorf(diag.CodeIncompatibleTypes, "10.10", item.Pos(), "null cannot be an element of %s", target)
 			ok = false
 		case AssignmentOf(elem, item, t) == Assignable:
 			count++
@@ -1534,14 +1534,14 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 				counted = false
 			}
 		default:
-			b.errorf(diag.CodeIncompatibleTypes, item.Pos(), "%s is neither an element of %s nor an array of them (LRM 10.10)", t, target)
+			b.errorf(diag.CodeIncompatibleTypes, "10.10", item.Pos(), "%s is neither an element of %s nor an array of them", t, target)
 			ok = false
 		}
 		n.Elems = append(n.Elems, be)
 		n.Spread = append(n.Spread, spread)
 	}
 	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && count != ua.Range.Size() {
-		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the concatenation has %d elements for %d (LRM 10.10)", count, ua.Range.Size())
+		b.errorf(diag.CodeIncompatibleTypes, "10.10", e.Pos(), "the concatenation has %d elements for %d", count, ua.Range.Size())
 		ok = false
 	}
 	if ok {
@@ -1556,15 +1556,15 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 	n := &BReplicate{exprInfo: exprInfo{Invalid, e}, Count: count, Elems: elems}
 	if !e.Pattern {
 		if b.nonConstName(e.Count) && !holdsString(elems) {
-			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count is a constant expression (LRM 11.4.12.1)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is a constant expression")
 		}
 		if lit, ok := e.Count.(*ast.Literal); ok && strings.ContainsAny(strings.ToLower(lit.Text), "xz") {
-			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count cannot be x or z (LRM 11.4.12.1)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count cannot be x or z")
 		}
 		if cnt, ok := b.constInt(e.Count); ok && cnt < 0 && literalOnly(e.Count) {
-			b.errorf(diag.CodeInvalidExpression, e.Count.Pos(), "a replication count is not negative (LRM 11.4.12.1)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is not negative")
 		} else if ok && cnt == 0 && !b.zeroOK[e] && literalOnly(e.Count) {
-			b.errorf(diag.CodeInvalidExpression, e.Pos(), "a replication of zero is only allowed inside a larger concatenation (LRM 11.4.12.1)")
+			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Pos(), "a replication of zero is only allowed inside a larger concatenation")
 		}
 	}
 	cnt, ok := b.constInt(e.Count)
@@ -1626,7 +1626,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 				if unknownType(x.Type()) {
 					return n // what is cast is not known, which is reported where it is
 				}
-				b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "a size cast needs an integral operand, not %s (LRM 6.24.1)", x.Type())
+				b.errorf(diag.CodeIncompatibleTypes, "6.24.1", e.Pos(), "a size cast needs an integral operand, not %s", x.Type())
 				return n
 			}
 		}
@@ -1636,7 +1636,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	}
 	// void'(f()) throws a value away, of any type (LRM 13.4.1).
 	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && Resolve(n.typ) != Void && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
-		b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
+		b.errorf(diag.CodeIncompatibleTypes, "6.24.1", e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
 	}
 	return n
 }
@@ -1670,7 +1670,7 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 		return bad(e)
 	}
 	if len(e.Ranges) == 0 {
-		b.errorf(diag.CodeInvalidExpression, e.Pos(), "an inside set has at least one value (LRM 11.4.13)")
+		b.errorf(diag.CodeInvalidExpression, "11.4.13", e.Pos(), "an inside set has at least one value")
 	}
 	n := &BInside{exprInfo: exprInfo{intT(1, false, true), e}, X: x}
 	for _, r := range e.Ranges {
@@ -1765,7 +1765,7 @@ func (b *binder) bindTagged(target Type, e *ast.Tagged) BoundExpr {
 	u, ok := Resolve(target).(*Union)
 	if !ok || !u.Tagged {
 		if !IsInvalid(target) {
-			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "a tagged expression needs a tagged union, not %s", target)
+			b.errorf(diag.CodeIncompatibleTypes, "11.9", e.Pos(), "a tagged expression needs a tagged union, not %s", target)
 		}
 		return bad(e)
 	}
@@ -1776,17 +1776,17 @@ func (b *binder) bindTagged(target Type, e *ast.Tagged) BoundExpr {
 		n := &BTagged{exprInfo: exprInfo{target, e}, Member: i}
 		switch {
 		case m.Type == Void && e.X != nil:
-			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "member %s of %s is void and takes no value", m.Name, target)
+			b.errorf(diag.CodeIncompatibleTypes, "11.9", e.Pos(), "member %s of %s is void and takes no value", m.Name, target)
 			return bad(e)
 		case m.Type != Void && e.X == nil:
-			b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "member %s of %s needs a value", m.Name, target)
+			b.errorf(diag.CodeIncompatibleTypes, "11.9", e.Pos(), "member %s of %s needs a value", m.Name, target)
 			return bad(e)
 		case e.X != nil:
 			n.X = b.bindAssign(m.Type, e.X)
 		}
 		return n
 	}
-	b.errorf(diag.CodeIncompatibleTypes, e.Pos(), "%s has no member %s", target, e.Member)
+	b.errorf(diag.CodeIncompatibleTypes, "11.9", e.Pos(), "%s has no member %s", target, e.Member)
 	return bad(e)
 }
 
@@ -1827,7 +1827,7 @@ func (b *binder) defaultPattern(v ast.Expr) ast.Expr {
 func (b *binder) bindAssocPattern(aa *AssocArray, p *ast.AssignPattern, n *BAssignPattern) BoundExpr {
 	for _, it := range p.Items {
 		if pi, ok := it.(*ast.PatternItem); !ok || (!pi.IsDefault && pi.Key == nil) {
-			b.errorf(diag.CodeIncompatibleTypes, it.Pos(), "an associative array literal gives index:value pairs (LRM 7.9.11)")
+			b.errorf(diag.CodeIncompatibleTypes, "7.9.11", it.Pos(), "an associative array literal gives index:value pairs")
 			return n
 		}
 	}
@@ -1859,9 +1859,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	if aa, ok := t.(*AssocArray); ok {
 		return b.bindAssocPattern(aa, p, n)
 	}
-	fail := func(format string, args ...any) BoundExpr {
+	fail := func(clause string, format string, args ...any) BoundExpr {
 		if !IsInvalid(t) {
-			b.errorf(diag.CodeIncompatibleTypes, p.Pos(), format, args...)
+			b.errorf(diag.CodeIncompatibleTypes, clause, p.Pos(), format, args...)
 		}
 		return n
 	}
@@ -1956,7 +1956,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				return n
 			}
 			if w == 1 { // a scalar "bit" or "logic" is no vector
-				return fail("an assignment pattern needs an array or struct, not %s", t)
+				return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
 			}
 			size = w
 		}
@@ -1978,17 +1978,17 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			names = append(names, m.Name)
 		}
 	default:
-		return fail("an assignment pattern needs an array or struct, not %s", t)
+		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
 	}
 	if len(positional) > len(elemTypes) {
-		return fail("the pattern has %d items for %d elements", len(positional), len(elemTypes))
+		return fail("10.9", "the pattern has %d items for %d elements", len(positional), len(elemTypes))
 	}
 	byIndex, ok := b.patternIndexes(indexed, rng, len(positional) > 0)
 	if !ok {
 		return n
 	}
 	if len(named) > 0 && len(names) == 0 {
-		return fail("a named pattern item needs a struct")
+		return fail("10.9", "a named pattern item needs a struct")
 	}
 	typedKey := func(et Type) ast.Expr {
 		for _, tv := range typed {
@@ -2019,14 +2019,14 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				value = b.defaultPattern(defaultValue)
 			}
 		default:
-			return fail("the pattern gives no value for element %d", i)
+			return fail("10.9", "the pattern gives no value for element %d", i)
 		}
 		item := b.bindAssign(et, value)
 		n.Items = append(n.Items, item)
 		n.ElemTypes = append(n.ElemTypes, et)
 	}
 	for name := range named {
-		return fail("the struct has no member %q", name)
+		return fail("10.9", "the struct has no member %q", name)
 	}
 	n.typ = t
 	return n
@@ -2067,7 +2067,7 @@ func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional b
 		}
 		lo, hi := min(rng.Left, rng.Right), max(rng.Left, rng.Right)
 		if idx < int64(lo) || idx > int64(hi) {
-			b.errorf(diag.CodeIncompatibleTypes, it.Key.Pos(), "index %d is outside the array's range [%d:%d] (LRM 10.9.1)", idx, rng.Left, rng.Right)
+			b.errorf(diag.CodeIncompatibleTypes, "10.9.1", it.Key.Pos(), "index %d is outside the array's range [%d:%d]", idx, rng.Left, rng.Right)
 			return nil, false
 		}
 		pos := int(idx) - rng.Left
@@ -2075,7 +2075,7 @@ func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional b
 			pos = rng.Left - int(idx)
 		}
 		if out[pos] != nil {
-			b.errorf(diag.CodeIncompatibleTypes, it.Key.Pos(), "index %d is given twice in the pattern (LRM 10.9.1)", idx)
+			b.errorf(diag.CodeIncompatibleTypes, "10.9.1", it.Key.Pos(), "index %d is given twice in the pattern", idx)
 			return nil, false
 		}
 		out[pos] = it.Value
@@ -2131,7 +2131,7 @@ func isClass(t Type) bool { _, ok := t.(*Class); return ok }
 func (b *binder) selectOfExpression(x ast.Expr, at ast.Position) {
 	switch unparen(x).(type) {
 	case *ast.Binary, *ast.Unary, *ast.Conditional:
-		b.errorf(diag.CodeInvalidExpression, at, "a select applies to a name, not to an expression (LRM 11.5.1)")
+		b.errorf(diag.CodeInvalidExpression, "11.5.1", at, "a select applies to a name, not to an expression")
 	}
 }
 

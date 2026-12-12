@@ -10,26 +10,26 @@ import (
 // elaboration.
 func (p *parser) parseConfig() (ast.Decl, bool) {
 	p.advance() // "config"
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("33.4")
 	if !ok {
 		return nil, false
 	}
 	n := &ast.Config{Name: nameTok.Text}
 	n.Position = p.namePosition(nameTok)
-	p.expectHeaderSemi()
+	p.expectHeaderSemi("33.4")
 
 	designs, rules := 0, 0
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected endconfig")
+			p.errorf(tok, "33.4", "unexpected end of file, expected endconfig")
 			return n, true
 		}
 		if tok.Kind == token.KindKeyword {
 			switch tok.Text {
 			case "endconfig":
 				if designs == 0 {
-					p.errorf(tok, "expected a design statement before endconfig")
+					p.errorf(tok, "33.4", "expected a design statement before endconfig")
 				}
 				n.EndLine, n.EndCharacter = tok.Line, tok.Character
 				p.advance()
@@ -38,11 +38,11 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 			case "design":
 				p.advance()
 				prevDot := false
-				toks := p.headerTokens()
+				toks := p.headerTokens("33.4")
 				if designs++; designs > 1 || rules > 0 {
-					p.errorf(tok, "a configuration has one design statement, before its rules")
+					p.errorf(tok, "33.4", "a configuration has one design statement, before its rules")
 				} else if !designList(toks) {
-					p.errorf(tok, "expected \"[library.]cell\" names after design")
+					p.errorf(tok, "33.4", "expected \"[library.]cell\" names after design")
 				}
 				for _, t := range toks {
 					switch {
@@ -61,9 +61,9 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 				start := p.pos
 				p.advance()
 				rule := ast.ConfigRule{Kind: tok.Text}
-				toks := p.headerTokens()
+				toks := p.headerTokens("33.4")
 				if rules++; !configRule(tok.Text, toks) {
-					p.errorf(tok, "malformed %s rule", tok.Text)
+					p.errorf(tok, "33.4.1", "malformed %s rule", tok.Text)
 				}
 				rule.Text = textOf(toks)
 				rule.Position = p.spanFrom(start)
@@ -76,13 +76,13 @@ func (p *parser) parseConfig() (ast.Decl, bool) {
 				continue
 			}
 			if isEndKeyword(tok.Text) || udpBoundaryKeywords[tok.Text] || outsideBrackets[tok.Text] && tok.Text != "endconfig" && tok.Text != "endprimitive" {
-				p.errorf(tok, "expected endconfig, found %s", tok.Text)
+				p.errorf(tok, "33.4", "expected endconfig, found %s", tok.Text)
 				return n, true
 			}
 		}
 		before := p.pos
-		p.errorf(tok, "unexpected token %q in a configuration", tok.Text)
-		p.skipHeaderToSemiStrict()
+		p.errorf(tok, "33.4", "unexpected token %q in a configuration", tok.Text)
+		p.skipHeaderToSemiStrict("33.4")
 		if p.pos == before {
 			p.advance()
 		}

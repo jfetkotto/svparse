@@ -28,7 +28,7 @@ func checkSource(t *testing.T, src string) []string {
 		if d.Severity == diag.Warning {
 			sev = "warning"
 		}
-		out = append(out, sev+" "+d.Code+" "+d.Message)
+		out = append(out, sev+" "+d.Code+" "+d.Text())
 	}
 	return out
 }

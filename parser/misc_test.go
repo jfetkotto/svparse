@@ -156,7 +156,7 @@ func TestMissingSemicolonOnMiscItemDoesNotEatNextDecl(t *testing.T) {
 }
 
 // TestElabTaskItems parses elaboration system tasks as module items and as a
-// bare generate item (LRM 20.11), and the item after them is still found.
+// bare generate item (LRM 20.10.1), and the item after them is still found.
 func TestElabTaskItems(t *testing.T) {
 	body := moduleBody(t, "$info;\n$warning(\"w\");\nif (P == 0) $fatal(1, \"bad %0d\", P);\nlogic after;")
 	if len(body) != 4 {
