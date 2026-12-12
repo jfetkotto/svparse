@@ -340,6 +340,7 @@ type Struct struct {
 	Signed  bool
 	Members []Member
 	decl    ast.Node // the declaration, for sameDeclaration
+	owner   string   // the instance a type declared in it was reached through (LRM 6.22.1)
 	fp      fingerprintMemo
 }
 
@@ -356,6 +357,7 @@ type Union struct {
 	Tagged  bool
 	Members []Member
 	decl    ast.Node
+	owner   string // see Struct
 	fp      fingerprintMemo
 }
 
@@ -402,6 +404,7 @@ type Enum struct {
 	Base    Type
 	Members []EnumMember
 	decl    ast.Node
+	owner   string // see Struct
 	fp      fingerprintMemo
 }
 
@@ -428,10 +431,49 @@ type Class struct {
 	// the base is a type parameter, so what the class derives from depends
 	// on the specialization and Super is nil.
 	OpenBase bool
+
+	// Generic, key, params and types describe a specialization of a
+	// parameterized class (LRM 8.25): Generic is the declared class, key the
+	// values of all its parameters, and params and types those values for the
+	// environment its members are typed in. They are set once, when the
+	// specialization is made, and never changed. A class that is not a
+	// specialization has none, and matches every specialization of itself.
+	Generic *Class
+	key     string
+	params  map[*Symbol]Const
+	types   map[*Symbol]Type
+
+	// Elem is the type a "mailbox #(T)" carries, nil for an untyped one (LRM 15.4).
+	Elem Type
 }
 
-func (t *Class) isType()        {}
-func (t *Class) String() string { return t.Name }
+// declared is the class a specialization was made from, or t itself.
+func (t *Class) declared() *Class {
+	if t.Generic != nil {
+		return t.Generic
+	}
+	return t
+}
+
+// sameClass reports whether a and b are one class: the same declaration, and
+// the same specialization unless one of them is not known to be any (LRM 8.25).
+func sameClass(a, b *Class) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil || a.declared() != b.declared() {
+		return false
+	}
+	return a.key == "" || b.key == "" || a.key == b.key
+}
+
+func (t *Class) isType() {}
+func (t *Class) String() string {
+	if t.key != "" {
+		return t.Name + "#(" + t.key + ")"
+	}
+	return t.Name
+}
 
 // DerivesFrom reports whether t is base, inherits from it or implements it,
 // directly or not: a handle of t can be assigned to a variable of base.
@@ -444,7 +486,7 @@ func (t *Class) DerivesFrom(base *Class) bool {
 	for len(todo) > 0 {
 		c := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
-		if c == base {
+		if sameClass(c, base) {
 			return true
 		}
 		if c == nil || seen[c] {
@@ -671,6 +713,9 @@ func Matches(a, b Type) bool {
 		return true
 	}
 	switch a := a.(type) {
+	case *Class:
+		b, ok := b.(*Class)
+		return ok && sameClass(a, b)
 	case *Integral:
 		b, ok := b.(*Integral)
 		if !ok {
@@ -705,13 +750,13 @@ func Matches(a, b Type) bool {
 		return ok && a.Interface == b.Interface && a.Modport == b.Modport
 	case *Struct:
 		b, ok := b.(*Struct)
-		return ok && sameDeclaration(a.decl, b.decl) && a.Packed == b.Packed && a.Signed == b.Signed && membersMatch(a.Members, b.Members)
+		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatch(a.Members, b.Members)
 	case *Union:
 		b, ok := b.(*Union)
-		return ok && sameDeclaration(a.decl, b.decl) && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatch(a.Members, b.Members)
+		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatch(a.Members, b.Members)
 	case *Enum:
 		b, ok := b.(*Enum)
-		if !ok || !sameDeclaration(a.decl, b.decl) || !Matches(a.Base, b.Base) || len(a.Members) != len(b.Members) {
+		if !ok || !sameDeclaration(a.decl, b.decl) || a.owner != b.owner || !Matches(a.Base, b.Base) || len(a.Members) != len(b.Members) {
 			return false
 		}
 		for i := range a.Members {

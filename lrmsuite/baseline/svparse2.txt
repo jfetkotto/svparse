@@ -1,17 +1,8 @@
 # Tests where svparse2 disagrees with the LRM. path<TAB>verdict<TAB>reason.
 # An entry may only be removed (by a fix with its own tests), never added to
 # make a run pass without a reason that names the gap.
-tests/ch6/6.22.2-type-parameter-override.sv	false-accept	types declared inside two instances are treated as one type (6.22.2 rule 4)
-tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	an index past the end of a specialization-sized array is not rejected (6.25, 8.25)
-tests/ch8/8.25-parameterized-class-different-specializations.sv	false-accept	accepted, but illegal: Each specialization is its own type.
-tests/ch8/8.25-parameterized-class-wrong-type.sv	false-accept	accepted, but illegal: 8.25-parameterized-class-wrong-type.sv
-tests/ch8/8.25.1-parameterized-class-scope-bare.sv	false-accept	accepted, but illegal: Without #() a parameterized class cannot be the scope.
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
-tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-put-wrong-type.sv
-tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-wrong-type.sv
-tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
 tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	accepted, but illegal: 22.14-new-keyword-in-old-set.sv
 tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	accepted, but illegal: A defparam in a generate block cannot reach a parameter outside it.
 tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	accepted, but illegal: A port with no matching signal is an error under .* (LRM 23.3.2.4).
 tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
-tests/ch20/20.17-unknown-system-task.sv	false-accept	not reported: a PLI application may define the task, which the tool cannot see (LRM 36.3)

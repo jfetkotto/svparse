@@ -499,7 +499,7 @@ func (b *binder) unknowableScope(path []string) bool {
 // are checked; static method calls through the bare name are widely accepted.
 func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
 	id, ok := e.Scope.(*ast.Ident)
-	if !ok || (member.Kind != SymParameter && member.Kind != SymVariable) {
+	if !ok {
 		return
 	}
 	csym := b.scope.Lookup(id.Name).Symbol
@@ -641,6 +641,9 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				}
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
+				}
+				if bn, ok := x.(*BName); ok && len(rest) == 0 && len(path) > 1 {
+					bn.typ = b.ownedType(bn.typ, sym, strings.Join(path[:len(path)-1], "."))
 				}
 				return x
 			}
@@ -831,13 +834,17 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			}
 			if ok {
 				b.checkAccess(e, sym)
-				if b.otherSpecialization(x, sym) {
+				spec := len(t.params)+len(t.types) > 0
+				if !spec && b.otherSpecialization(x, sym) {
 					return &BMember{exprInfo{Invalid, e}, x, name, sym}
 				}
-				ty := b.typeOfSymbol(sym)
-				if sym.Kind == SymFunction {
-					ty = b.returnType(sym)
-				}
+				var ty Type
+				b.inSpecialization(t, func() {
+					ty = b.typeOfSymbol(sym)
+					if sym.Kind == SymFunction {
+						ty = b.returnType(sym)
+					}
+				})
 				return &BMember{exprInfo{ty, e}, x, name, sym}
 			}
 		}

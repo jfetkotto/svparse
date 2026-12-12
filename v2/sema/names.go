@@ -778,6 +778,18 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.ConstraintForeach:
 		w.c.constraintForeach(w, n)
 		return nil
+	case *ast.ConstraintExpr:
+		if w.scope != nil && w.c.suppress == 0 {
+			// A constraint compares values: an aggregate has no ordering (LRM 18.5).
+			if _, ds := w.c.m.Query(w.scope, n.X); len(ds) > 0 {
+				for _, d := range ds {
+					if d.Code == diag.CodeIncompatibleTypes && strings.HasPrefix(d.Message, "cannot compare") {
+						w.c.set.Add(d)
+					}
+				}
+			}
+		}
+		return w
 	case *ast.RandSequence:
 		w.c.repeatedNames(n)
 		w.c.randSequence(w, n)

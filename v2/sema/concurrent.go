@@ -164,6 +164,6 @@ func (m *Model) indexOf(iter *Symbol) *Symbol {
 
 // scopeOfClass is the scope of the class type cl.
 func (b *binder) scopeOfClass(cl *Class) *Scope {
-	s, _ := cached(b, b.m.cache(), classScopes, cl) // kept by classType
+	s, _ := cached(b, b.m.cache(), classScopes, cl.declared()) // kept by classType
 	return s
 }
