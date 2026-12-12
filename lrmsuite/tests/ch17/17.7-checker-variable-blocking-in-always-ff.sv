@@ -1,6 +1,7 @@
 // lrm: 17.7.1
 // expect: error
 // kind: semantic
+// error-line: 8
 // A checker variable is assigned by nonblocking assignment in always_ff.
 checker c (logic clk, a);
   bit v;

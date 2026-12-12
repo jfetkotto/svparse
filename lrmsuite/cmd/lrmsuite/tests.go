@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -17,7 +18,12 @@ type Test struct {
 	Kind    string   // "syntax" or "semantic" (expect: error only)
 	Top     string
 	Defines []string
-	Chapter string // first path element under tests/ without its "ch" prefix
+	// ErrorLines (error-line:, expect: error only) are the lines on which the
+	// error the test is about may be reported. A tool that rejects the file
+	// only elsewhere rejects it for some other reason.
+	ErrorLines []int
+	Chapter    string   // first path element under tests/ without its "ch" prefix
+	Repeated   []string // header keys that may appear once but appear again
 }
 
 // loadTests reads every .sv and .v file under tests/ in path order.
@@ -56,6 +62,7 @@ func readHeader(p string) (*Test, error) {
 		t.Chapter = strings.TrimPrefix(parts[1], "ch")
 	}
 	sc := bufio.NewScanner(f)
+	seen := map[string]bool{}
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -69,7 +76,12 @@ func readHeader(p string) (*Test, error) {
 			continue
 		}
 		v = strings.TrimSpace(v)
-		switch strings.TrimSpace(k) {
+		k = strings.TrimSpace(k)
+		if seen[k] && (k == "expect" || k == "kind" || k == "top" || k == "error-line") {
+			t.Repeated = append(t.Repeated, k)
+		}
+		seen[k] = true
+		switch k {
 		case "lrm":
 			t.Clauses = append(t.Clauses, strings.Fields(strings.ReplaceAll(v, ",", " "))...)
 		case "expect":
@@ -80,6 +92,14 @@ func readHeader(p string) (*Test, error) {
 			t.Top = v
 		case "define":
 			t.Defines = append(t.Defines, v)
+		case "error-line":
+			for _, f := range strings.Fields(strings.ReplaceAll(v, ",", " ")) {
+				n, err := strconv.Atoi(f)
+				if err != nil || n < 1 {
+					n = -1 // reported by lint
+				}
+				t.ErrorLines = append(t.ErrorLines, n)
+			}
 		}
 	}
 	return t, sc.Err()
@@ -105,14 +125,28 @@ func cmdLint() error {
 				problems = append(problems, "unknown clause "+c)
 			}
 		}
+		for _, k := range t.Repeated {
+			problems = append(problems, k+": given more than once")
+		}
 		switch t.Expect {
 		case "pass":
 			if t.Kind != "" {
 				problems = append(problems, "kind: only applies to expect: error")
 			}
+			if len(t.ErrorLines) > 0 {
+				problems = append(problems, "error-line: only applies to expect: error")
+			}
 		case "error":
 			if t.Kind != "syntax" && t.Kind != "semantic" {
 				problems = append(problems, "expect: error needs kind: syntax or semantic")
+			}
+			if len(t.ErrorLines) == 0 {
+				problems = append(problems, "expect: error needs error-line: the line of the error")
+			}
+			for _, n := range t.ErrorLines {
+				if n < 1 {
+					problems = append(problems, "error-line: takes line numbers")
+				}
 			}
 		default:
 			problems = append(problems, "expect: must be pass or error")

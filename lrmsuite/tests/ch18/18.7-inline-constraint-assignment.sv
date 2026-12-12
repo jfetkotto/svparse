@@ -1,6 +1,7 @@
 // lrm: 18.7
 // expect: error
-// kind: semantic
+// kind: syntax
+// error-line: 8
 module m;
   class C; rand int a; endclass
   C c;

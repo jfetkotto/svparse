@@ -1,6 +1,7 @@
 // lrm: 8.26.6
 // expect: error
 // kind: semantic
+// error-line: 11 12
 interface class a;
   pure virtual function void f();
 endclass

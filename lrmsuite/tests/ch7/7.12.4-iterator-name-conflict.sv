@@ -1,6 +1,7 @@
 // lrm: 7.12.4
 // expect: error
 // kind: semantic
+// error-line: 9
 module m;
   int a [] = '{1, 2};
   int x;

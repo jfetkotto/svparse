@@ -1,6 +1,7 @@
 // lrm: 7.10.2.4
 // expect: error
 // kind: semantic
+// error-line: 8
 module m;
   int q [$];
   int n;

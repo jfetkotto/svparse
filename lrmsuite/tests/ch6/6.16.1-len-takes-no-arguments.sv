@@ -1,6 +1,7 @@
 // lrm: 6.16.1
 // expect: error
 // kind: semantic
+// error-line: 8
 module m;
   string s = "abc";
   int n;

@@ -1,6 +1,7 @@
 // lrm: 12.7.1
 // expect: error
 // kind: semantic
+// error-line: 9
 module m;
   int n;
   initial begin

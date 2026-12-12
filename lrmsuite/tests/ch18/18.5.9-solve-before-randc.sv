@@ -1,6 +1,7 @@
 // lrm: 18.5.9
 // expect: error
 // kind: semantic
+// error-line: 10
 // randc variables cannot be named in solve before.
 module m;
   class C;

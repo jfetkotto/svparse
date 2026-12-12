@@ -127,9 +127,13 @@ still be reported (`parser/negative_test.go`).
 
 `lrmsuite/` holds hand-written tests tied to LRM clauses, run through every
 parser we can reach. A change that fixes a case in `lrmsuite/baseline/svparse2.txt`
-removes its line; `cd lrmsuite && go run ./cmd/lrmsuite check -tool svparse2`
+removes its line; `cd lrmsuite && go run ./cmd/lrmsuite check -tool svparse2,slang`
 must pass before merging. A new construct gets a test there too, with its
-clause cited.
+clause cited and, for a negative test, the `error-line:` of its error. A test
+is never changed to match svparse2: when svparse2 and the LRM disagree, the
+test follows the LRM text and the gap goes in the svparse2 baseline. A new
+slang disagreement is a prompt to re-read the clause, and gets a ruling in
+`baseline/slang.txt`.
 
 ## Before merging
 
