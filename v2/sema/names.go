@@ -741,6 +741,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Container:
 		w.c.headerPorts(w.scope, n)
+		w.c.clockingRules(n)
 	case *ast.Port:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.portType(w.scope, n)

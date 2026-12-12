@@ -52,19 +52,6 @@ tests/ch13/13.5.2-ref-argument-type-must-match.sv	false-accept	accepted, but ill
 tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	accepted, but illegal: 13.5.3-default-argument-wrong-type.sv
 tests/ch13/13.5.5-nonvoid-function-without-parentheses.sv	false-accept	accepted, but illegal: Empty parentheses are optional for void functions, tasks and class methods,
 tests/ch13/13.6-export-unknown-function.sv	false-accept	accepted, but illegal: 13.6-export-unknown-function.sv
-tests/ch14/14.11-cycle-delay-without-default-clocking.sv	false-accept	accepted, but illegal: ## in a procedural block needs a default clocking.
-tests/ch14/14.12-default-clocking-unknown.sv	false-accept	accepted, but illegal: 14.12-default-clocking-unknown.sv
-tests/ch14/14.12-two-default-clockings.sv	false-accept	accepted, but illegal: 14.12-two-default-clockings.sv
-tests/ch14/14.12-two-default-disable.sv	false-accept	accepted, but illegal: 14.12-two-default-disable.sv
-tests/ch14/14.14-two-global-clockings.sv	false-accept	accepted, but illegal: 14.14-two-global-clockings.sv
-tests/ch14/14.16-blocking-drive-of-clockvar.sv	false-accept	accepted, but illegal: A clocking drive is a nonblocking assignment.
-tests/ch14/14.16-drive-in-continuous-assignment.sv	false-accept	accepted, but illegal: 14.16-drive-in-continuous-assignment.sv
-tests/ch14/14.16-drive-input-clockvar.sv	false-accept	accepted, but illegal: 14.16-drive-input-clockvar.sv
-tests/ch14/14.3-clocking-without-event.sv	false-accept	accepted, but illegal: 14.3-clocking-without-event.sv
-tests/ch14/14.4-negative-skew.sv	false-accept	accepted, but illegal: 14.4-negative-skew.sv
-tests/ch14/14.5-clocking-expression-unreadable.sv	false-accept	accepted, but illegal: An output clockvar is assigned, so its expression must be an lvalue.
-tests/ch14/14.7-clocking-signal-unknown.sv	false-accept	accepted, but illegal: 14.7-clocking-signal-unknown.sv
-tests/ch14/14.9-modport-unknown-clocking.sv	false-accept	accepted, but illegal: 14.9-modport-unknown-clocking.sv
 tests/ch15/15.3-semaphore-bad-method.sv	false-accept	accepted, but illegal: 15.3-semaphore-bad-method.sv
 tests/ch15/15.3-semaphore-get-in-function.sv	false-accept	accepted, but illegal: get blocks, so a function cannot call it.
 tests/ch15/15.4-mailbox-bad-method.sv	false-accept	accepted, but illegal: 15.4-mailbox-bad-method.sv
