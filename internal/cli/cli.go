@@ -31,6 +31,7 @@ commands:
   lint       everything check does, plus lint rules
   elab       print the elaborated instance hierarchy
   dump-ast   print the syntax tree
+  init       write a default .svparse.yaml: svparse init [--force] [--print] [dir]
 
 flags:
   -I dir              add an include directory (repeatable)
@@ -75,6 +76,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	cmd := args[0]
 	switch cmd {
+	case "init":
+		return runInit(args[1:], stdout, stderr)
 	case "check", "lint", "elab", "dump-ast":
 	default:
 		fmt.Fprintf(stderr, "svparse: unknown command %q\n\n%s", cmd, usage)
@@ -367,10 +370,10 @@ func readListInto(path string, out *fileList, active map[string]bool, depth int)
 // current directory if none is named and the file exists.
 func loadConfig(path string) (lint.Config, error) {
 	if path == "" {
-		if _, err := os.Stat(".svparse.yaml"); err != nil {
+		if _, err := os.Stat(configFile); err != nil {
 			return lint.Config{}, nil
 		}
-		path = ".svparse.yaml"
+		path = configFile
 	}
 	f, err := os.Open(path)
 	if err != nil {
