@@ -7,7 +7,7 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 3 Design and verification building blocks | 16 | 16 | 9 | 16 | 13 | 11 |
 | 4 Scheduling semantics | 3 | 3 | 3 | 3 | 3 | 3 |
 | 5 Lexical conventions | 72 | 72 | 27 | 71 | 65 | 63 |
-| 6 Data types | 179 | 179 | 51 | 178 | 147 | 97 |
+| 6 Data types | 179 | 179 | 51 | 179 | 148 | 98 |
 | 7 Aggregate data types | 95 | 95 | 45 | 93 | 82 | 50 |
 | 8 Classes | 109 | 109 | 46 | 109 | 92 | 52 |
 | 9 Processes | 55 | 55 | 29 | 55 | 40 | 36 |
@@ -21,7 +21,7 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | 17 Checkers | 21 | 21 | 8 | 21 | 16 | 13 |
 | 18 Constrained random value generation | 77 | 77 | 32 | 74 | 64 | 42 |
 | 19 Functional coverage | 27 | 27 | 12 | 26 | 19 | 15 |
-| 20 Utility system tasks and system functions | 32 | 32 | 18 | 31 | 24 | 23 |
+| 20 Utility system tasks and system functions | 32 | 32 | 18 | 32 | 25 | 23 |
 | 21 Input/output system tasks and system functions | 20 | 20 | 18 | 20 | 18 | 17 |
 | 22 Compiler directives | 47 | 47 | 19 | 46 | 40 | 38 |
 | 23 Modules and hierarchy | 93 | 93 | 36 | 92 | 72 | 41 |
@@ -44,4 +44,4 @@ Tests each tool agrees with the LRM on, by chapter. Written by `lrmsuite matrix`
 | D Optional system tasks and system functions | 1 | 1 | 1 | 1 | 0 | 1 |
 | E Optional compiler directives | 3 | 3 | 2 | 2 | 2 | 2 |
 | G Std package | 3 | 3 | 2 | 3 | 2 | 2 |
-| **Total** | **1713** | **1713** | **886** | **1694** | **1417** | **1144** |
+| **Total** | **1713** | **1713** | **886** | **1696** | **1419** | **1145** |
