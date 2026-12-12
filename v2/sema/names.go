@@ -1415,8 +1415,10 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			// The way to something; a value it starts from is still read, and
 			// so are the indexes on the way.
 			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[id.Name] {
-				c.fromPackage(s, s.Lookup(id.Name).Symbol, id.Pos())
-				if sym := s.Lookup(id.Name).Symbol; sym != nil && c.declaredLater(s, id, sym) {
+				res := s.Lookup(id.Name)
+				c.fromPackage(s, res.Symbol, id.Pos())
+				c.importedAfterUse(s, id, res)
+				if sym := res.Symbol; sym != nil && c.declaredLater(s, id, sym) && !c.declaredAfterImportUse(id, sym) {
 					c.set.Add(usedBefore(id))
 				}
 				c.selectIndexes(s, x, hier)
@@ -1456,7 +1458,10 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			}
 			res := s.Lookup(x.Name)
 			c.fromPackage(s, res.Symbol, x.Pos())
-			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) {
+			if hier {
+				c.importedAfterUse(s, x, res)
+			}
+			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) && !c.declaredAfterImportUse(x, res.Symbol) {
 				c.set.Add(usedBefore(x))
 			}
 			if hier {

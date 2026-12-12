@@ -33,7 +33,7 @@ func TestAssertionRules(t *testing.T) {
 		{"clock written", hdr + "assert property (@(posedge clk) a |-> b); endmodule", ""},
 		{"default clocking", hdr + "default clocking @(posedge clk); endclocking assert property (a |-> b); endmodule", ""},
 		{"expect in a function", hdr + "function void f(); expect (@(posedge clk) a); endfunction endmodule", "invalid-expression"},
-		{"overlapping across clocks", "module m (input logic c1, c2, a, b); property p; @(posedge c1) a |-> @(posedge c2) b; endproperty endmodule", "invalid-expression"},
+		{"overlapping across clocks (16.13.2)", "module m (input logic c1, c2, a, b); property p; @(posedge c1) a |-> @(posedge c2) b; endproperty endmodule", ""},
 	}
 	for _, c := range cases {
 		got := codes(checkSrc(t, c.src))

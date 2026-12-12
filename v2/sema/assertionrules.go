@@ -15,12 +15,6 @@ func (c *nameChecker) assertionRules(s *Scope, n ast.Node) {
 	if s == nil || c.suppress > 0 {
 		return
 	}
-	if d, ok := n.(*ast.ConcurrentAssert); ok && d.Spec != nil {
-		ast.Inspect(d.Spec, func(x ast.Node) bool {
-			c.overlapAcrossClocks(x)
-			return true
-		})
-	}
 	switch d := n.(type) {
 	case *ast.SequenceDecl:
 		formals := portNames(d.Ports)
@@ -36,10 +30,6 @@ func (c *nameChecker) assertionRules(s *Scope, n ast.Node) {
 			c.assertErr(d.Pos(), "sequence "+d.Name+" instantiates itself (LRM 16.8.2)")
 		}
 	case *ast.PropertyDecl:
-		ast.Inspect(d.Body, func(x ast.Node) bool {
-			c.overlapAcrossClocks(x)
-			return true
-		})
 		formals := portNames(d.Ports)
 		c.sequenceOperators(s, d.Body, formals)
 		c.assertionCalls(s, d.Body, formals)
@@ -376,14 +366,4 @@ func hasDefaultClocking(n ast.Node) bool {
 		}
 	}
 	return false
-}
-
-// overlapAcrossClocks reports "a |-> @(clk2) b": an overlapping implication
-// cannot change the clock between its sides (LRM 16.13).
-func (c *nameChecker) overlapAcrossClocks(x ast.Node) {
-	if b, ok := x.(*ast.Binary); ok && (b.Op == "|->" || b.Op == "->") {
-		if _, clocked := b.Y.(*ast.ClockedProp); clocked && b.Op == "|->" {
-			c.assertErr(b.Pos(), "a multiclocked property uses |=> where the clock changes (LRM 16.13)")
-		}
-	}
 }

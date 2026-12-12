@@ -34,7 +34,7 @@ func TestInterprocessAssignAndPackageRules(t *testing.T) {
 		{"two imports conflict", "package p; int a; endpackage package q; int a; endpackage module m; import p::a; import q::a; endmodule", "undeclared-identifier"},
 		{"export not imported", "package p1; int a; endpackage package p2; export p1::a; endpackage", "undeclared-identifier"},
 		{"export imported", "package p1; int a; endpackage package p2; import p1::a; export p1::a; endpackage", ""},
-		{"net in a package", "package p; wire w; endpackage", "invalid-type"},
+		{"net with an assignment in a package", "package p; wire w = 1'b0; endpackage", "invalid-type"},
 		{"hierarchical reference in a package", "module top; int x; endmodule package p; int y = top.x; endpackage", "invalid-expression"},
 	}
 	for _, c := range cases {

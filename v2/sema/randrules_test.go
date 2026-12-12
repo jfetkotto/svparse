@@ -16,7 +16,7 @@ func TestRandomizationRules(t *testing.T) {
 		{"implicit prototype is not an error", "module m; class C; rand int a; constraint c; endclass endmodule", ""},
 		{"disable soft of a plain variable", "module m; class C; int n; constraint c { disable soft n; } endclass endmodule", "class-rule"},
 		{"solve before a plain variable", "module m; class C; int n; rand bit s; constraint c { solve n before s; } endclass endmodule", "class-rule"},
-		{"real antecedent", "module m; class C; real r; rand int b; constraint c { r -> b == 1; } endclass endmodule", "class-rule"},
+		{"real antecedent (18.5.5)", "module m; class C; real r; rand int b; constraint c { r -> b == 1; } endclass endmodule", ""},
 		{"unique of a real and a vector", "module m; class C; rand bit [3:0] a; rand real r; constraint u { unique {a, r}; } endclass endmodule", "class-rule"},
 		{"real dist weight", "module m; class C; rand int a; constraint c { a dist { 1 := 1.5 }; } endclass endmodule", "class-rule"},
 		{"foreach with too many variables", "module m; class C; rand int a [4]; constraint c { foreach (a[i, j]) a[i] > 0; } endclass endmodule", "class-rule"},
