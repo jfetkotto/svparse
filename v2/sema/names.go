@@ -694,8 +694,10 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Export:
 		w.c.exportRules(w.scope, n)
 		return nil
-	case *ast.ConstraintBlock,
-		*ast.Defparam:
+	case *ast.Defparam:
+		w.c.defparamInGenerate(w.scope, n)
+		return nil
+	case *ast.ConstraintBlock:
 		return nil
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {
@@ -935,6 +937,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			return nil
 		}
 	case ast.Expr:
+		w.c.genBlockSelects(w.scope, n)
 		w.c.bind(w.scope, n)
 		return nil
 	}

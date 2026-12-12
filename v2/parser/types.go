@@ -299,6 +299,7 @@ func (p *parser) parseTypeBase() ast.Type {
 		}
 		p.advance()
 		t.Name = nameTok.Text
+		t.Plain = nameTok.Demoted
 		if p.peek().Kind == token.KindColonColon {
 			p.advance()
 			qual := p.peek()

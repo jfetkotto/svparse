@@ -2,7 +2,4 @@
 # An entry may only be removed (by a fix with its own tests), never added to
 # make a run pass without a reason that names the gap.
 tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
-tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	accepted, but illegal: 22.14-new-keyword-in-old-set.sv
-tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	accepted, but illegal: A defparam in a generate block cannot reach a parameter outside it.
 tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	accepted, but illegal: A port with no matching signal is an error under .* (LRM 23.3.2.4).
-tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
