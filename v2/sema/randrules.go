@@ -64,10 +64,6 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 							}
 						}
 					}
-				case *ast.ConstraintImplies:
-					if x, _ := c.m.Query(cs, n.Cond); x != nil && IsReal(x.Type()) {
-						c.errorf(diag.CodeClassRule, n.Cond.Pos(), "the antecedent of an implication is integral, not %s (LRM 18.5.6)", x.Type())
-					}
 				case *ast.ConstraintUnique:
 					c.uniqueOperands(cs, n)
 				case *ast.ConstraintForeach:

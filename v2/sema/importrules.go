@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"fmt"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -72,8 +74,9 @@ func (c *nameChecker) exportRules(s *Scope, n *ast.Export) {
 	add("export of " + n.Package + "::" + n.Member + ", which this package does not import (LRM 26.6)")
 }
 
-// packageRules checks what a package may hold: no nets and no hierarchical
-// references into the design (LRM 26.2).
+// packageRules checks what a package may hold (LRM 26.2): nets, but none
+// with an implicit continuous assignment, since a package has no processes;
+// and no hierarchical references into the design.
 func (c *checker) packageRules(s *Scope, n *ast.Package) {
 	if s == nil {
 		return
@@ -83,8 +86,8 @@ func (c *checker) packageRules(s *Scope, n *ast.Package) {
 		if !ok {
 			continue
 		}
-		if v.NetType != "" || builtinNets[v.Type.Name] {
-			c.errorf(diag.CodeInvalidType, v.Pos(), "a package declares no nets: %q is a net (LRM 26.2)", v.Name)
+		if (v.NetType != "" || builtinNets[v.Type.Name]) && v.InitialExpr != nil {
+			c.errorf(diag.CodeInvalidType, v.InitialExpr.Pos(), "net %q in a package cannot have an implicit continuous assignment (LRM 26.2)", v.Name)
 		}
 		if m, ok := unparen(v.InitialExpr).(*ast.MemberSelect); ok {
 			if id, ok := m.X.(*ast.Ident); ok && s.Lookup(id.Name).Symbol == nil {
@@ -127,4 +130,91 @@ func (c *nameChecker) modportRules(s *Scope, n *ast.Modport) {
 			}
 		}
 	}
+}
+
+// writtenBefore reports whether a is written before b in the same file. Positions in
+// different files, or written by a macro, are not ordered here.
+func writtenBefore(a, b ast.Position) bool {
+	if a.Expansion != nil || b.Expansion != nil || a.File != b.File {
+		return false
+	}
+	return a.Line < b.Line || a.Line == b.Line && a.Character < b.Character
+}
+
+// wildcardImports lists the "import pkg::*" of the design element or package
+// sc opens whose package supplies name, with the symbol each gives.
+func (c *nameChecker) wildcardImports(sc *Scope, name string) ([]*ast.Import, []*Symbol) {
+	ct, ok := sc.Node.(*ast.Container)
+	if !ok || len(sc.wildcards) == 0 {
+		return nil, nil
+	}
+	var imps []*ast.Import
+	var syms []*Symbol
+	for _, d := range ct.Body {
+		imp, ok := d.(*ast.Import)
+		if !ok || imp.Member != "*" {
+			continue
+		}
+		if sym, ok := c.m.packageMember(imp.Package, name, nil); ok {
+			imps = append(imps, imp)
+			syms = append(syms, sym)
+		}
+	}
+	return imps, syms
+}
+
+// importedAfterUse reports a name that resolves through a wildcard import
+// written after the reference: a wildcard import makes a name potentially
+// visible only from the import on (LRM 26.3), so the reference finds nothing
+// there. When an enclosing scope declares the name the reference is legal (it
+// means that one), and nothing is reported.
+func (c *nameChecker) importedAfterUse(s *Scope, id *ast.Ident, res Result) {
+	if res.Symbol == nil || res.Via == "" || c.suppress > 0 {
+		return
+	}
+	name := canonName(id.Name)
+	for sc := s; sc != nil; sc = sc.Parent {
+		if _, own := sc.syms[name]; own {
+			return
+		}
+		if _, ok := sc.explicit[id.Name]; ok || sc.Kind == ScopeUnit {
+			return // the unit orders its imports itself (lookupIn)
+		}
+		imps, syms := c.wildcardImports(sc, id.Name)
+		if len(imps) == 0 {
+			continue
+		}
+		for i, imp := range imps {
+			if syms[i] == res.Symbol && !writtenBefore(id.Pos(), imp.Pos()) {
+				return // an import at or before the reference supplies it
+			}
+		}
+		if sc.Parent != nil && sc.Parent.Lookup(id.Name).Symbol != nil {
+			return
+		}
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: id.Pos(),
+			Message: fmt.Sprintf("%q is used before the import of %s::* that supplies it (LRM 26.3)", id.Name, res.Via)})
+		return
+	}
+}
+
+// declaredAfterImportUse handles a reference to sym, a declaration below it in
+// the same scope, when a wildcard import above the reference supplies the
+// name. The reference finds no local declaration yet, so it binds to the
+// package's item and makes it locally visible; the later declaration of the
+// name is then illegal (LRM 26.3). It reports that and returns true.
+func (c *nameChecker) declaredAfterImportUse(id *ast.Ident, sym *Symbol) bool {
+	sc := sym.Scope
+	if sc == nil || sym.Decl == nil {
+		return false
+	}
+	imps, _ := c.wildcardImports(sc, id.Name)
+	for _, imp := range imps {
+		if writtenBefore(imp.Pos(), id.Pos()) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Severity: diag.Error, Range: sym.Decl.Pos(),
+				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here (LRM 26.3)", id.Name, imp.Package, id.Name)})
+			return true
+		}
+	}
+	return false
 }
