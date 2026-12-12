@@ -117,11 +117,13 @@ func (c *nameChecker) unsizedConcats(e ast.Expr) {
 		}
 		for _, el := range elems {
 			if lit, ok := el.(*ast.Literal); ok && unsizedLiteral(lit) {
-				width := 32
+				// '0 and '1 are used so widely, and fill to one bit here, that they
+				// stay a warning; an unsized number is plainly illegal.
+				width, sev := 32, diag.Error
 				if lit.Kind == ast.LitUnbasedUnsized {
-					width = 1
+					width, sev = 1, diag.Warning
 				}
-				c.set.Add(diag.Diagnostic{Code: diag.CodeUnsizedConcat, Severity: diag.Warning, Range: lit.Pos(),
+				c.set.Add(diag.Diagnostic{Code: diag.CodeUnsizedConcat, Severity: sev, Range: lit.Pos(),
 					Message: fmt.Sprintf("unsized constant %s in a concatenation is taken as %d bit(s) wide (LRM 11.4.12)", lit.Text, width)})
 				break
 			}

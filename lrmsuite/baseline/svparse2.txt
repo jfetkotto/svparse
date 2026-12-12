@@ -1,5 +1,3 @@
 # Tests where svparse2 disagrees with the LRM. path<TAB>verdict<TAB>reason.
 # An entry may only be removed (by a fix with its own tests), never added to
 # make a run pass without a reason that names the gap.
-tests/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	accepted, but illegal: Every operand of a concatenation has a size.
-tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	accepted, but illegal: A port with no matching signal is an error under .* (LRM 23.3.2.4).

@@ -209,6 +209,8 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 				id := &ast.Ident{Name: name}
 				id.SetPos(in.Pos())
 				bindings[i].Kind, bindings[i].Expr = ConnWildcard, id
+			} else if bindings[i].Port != nil && !portHasDefault(bindings[i].Port) {
+				e.errorf(diag.CodeInvalidInstance, in.Pos(), "port %q of %q has no signal of its name for \".*\" to connect (LRM 23.3.2.4)", name, inst.Def.Name)
 			}
 		}
 	}
@@ -481,4 +483,11 @@ func declOf(s *sema.Symbol) ast.Node {
 var netKeywords = map[string]bool{
 	"wire": true, "tri": true, "wand": true, "wor": true, "triand": true, "trior": true,
 	"tri0": true, "tri1": true, "supply0": true, "supply1": true, "uwire": true, "trireg": true,
+}
+
+// portHasDefault reports whether the port can be left unconnected by ".*": it
+// has a default value (LRM 23.2.2.4).
+func portHasDefault(p *sema.Symbol) bool {
+	d, ok := p.Decl.(*ast.Port)
+	return ok && d.Default != nil
 }
