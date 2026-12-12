@@ -283,9 +283,10 @@ expected result, against `testdata/conformance-baseline.txt`.
 
 ## Releases
 
-`v2.0.0` is the first release of the full front end: a syntax tree of the whole
-language, a semantic model, elaboration, lint and the `svparse` command. It
-passes its own [LRM test suite](lrmsuite/README.md) of 1,988 cases.
+`v2.0.1` is the first release of the full front end (`v2.0.0` was tagged in
+error and is retracted): a syntax tree of the whole language, a semantic model,
+elaboration, lint and the `svparse` command. It passes its own [LRM test
+suite](lrmsuite/README.md) of 1,988 cases.
 
 Releases are tagged on `main`; development happens on `devel`, one branch per
 change, merged with a merge commit.
