@@ -4,7 +4,7 @@ The suite is 1,988 hand-written tests covering all 984 applicable clauses of
 IEEE 1800-2023, each with at least one dedicated test (one that cites at most
 two clauses). Each test says whether a conforming tool must accept it
 (`expect: pass`) or report an error (`expect: error`, on the line named by
-`error-line:`). Run on svparse `devel` at 23429ce with slang 12.2.0, Verilator
+`error-line:`). Run on svparse at a7b0949 with slang 12.2.0, Verilator
 5.052 and svlint 0.9.5. Per-test verdicts are in
 `results/<tool>.tsv`, the per-chapter table is `results/matrix.md`.
 
