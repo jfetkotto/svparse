@@ -651,7 +651,10 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 		return nil
-	case *ast.ConstraintBlock, *ast.UDP,
+	case *ast.UDP:
+		w.c.udpRules(n)
+		return nil
+	case *ast.ConstraintBlock,
 		*ast.Defparam, *ast.Bind, *ast.Alias, *ast.Export:
 		return nil
 	case *ast.ContinuousAssign:
@@ -680,7 +683,10 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.Checker:
 		// A checker's own scope is not modelled, so its names are not checked.
+		w.c.checkerRules(n)
 		return nil
+	case *ast.Instantiation:
+		w.c.checkerInstance(n)
 	case *ast.TimingCheck:
 		// Its delayed signals are implicit nets (LRM 31.9).
 		return nil
@@ -814,6 +820,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.sizeBound(w.scope, n.UnpackedDims)
 		w.c.indexTypeRules(w.scope, n.UnpackedDims)
 		w.c.netRules(w.scope, n)
+		w.c.covergroupNew(w.scope, n)
 		if (n.IsRand || n.IsRandC) && w.scope != nil && w.scope.Kind != ScopeClass && w.c.suppress == 0 && !w.c.aggMember[n] {
 			w.c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
 				Message: "rand and randc qualify class properties (LRM 18.4)"})
@@ -1087,6 +1094,7 @@ func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.
 // clause are in scope inside it, and binsof/intersect are part of the language
 // (LRM 19).
 func (c *nameChecker) covergroup(w *nameWalker, n *ast.Covergroup) {
+	c.coverageRules(w.scope, n)
 	c.coverage++
 	defer func() { c.coverage-- }()
 	saved := c.ignore

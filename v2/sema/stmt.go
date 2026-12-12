@@ -379,6 +379,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 	case *ast.ExprStmt:
+		if call, ok := n.X.(*ast.Call); ok {
+			c.covergroupCall(ctx.scope, call)
+		}
 		if call, ok := n.X.(*ast.Call); ok && ctx.sub != nil && ctx.sub.kind == "function" && !ctx.spawned && ctx.scope != nil {
 			if id, ok := call.Func.(*ast.Ident); ok {
 				if sym := ctx.scope.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymTask {

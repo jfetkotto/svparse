@@ -516,6 +516,7 @@ func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiatio
 		return
 	}
 	if def.Kind == sema.DefUDP {
+		e.checkUDPInstance(def, inst)
 		return // a primitive instance has no hierarchy below it
 	}
 	// Only a primitive instance may lack a name or have a strength or delay
@@ -694,4 +695,22 @@ func valueShaped(e ast.Expr) bool {
 		return true
 	}
 	return false
+}
+
+// checkUDPInstance checks an instance of a primitive: a terminal for each of
+// its ports, and at most two delays (LRM 29.8).
+func (e *elaborator) checkUDPInstance(def *sema.Definition, inst *ast.Instantiation) {
+	u, ok := def.Decl.(*ast.UDP)
+	if !ok {
+		return
+	}
+	if d := max(len(inst.Delay), len(inst.ParamOverrides)); d > 2 {
+		e.errorf(diag.CodeInvalidInstance, inst.Pos(), "a primitive instance takes at most two delays, not %d (LRM 29.8)", d)
+	}
+	for i := range inst.Instances {
+		in := &inst.Instances[i]
+		if len(in.Connections) != len(u.Ports) {
+			e.errorf(diag.CodeTooManyPorts, in.Pos(), "primitive %q has %d terminals, not %d (LRM 29.8)", def.Name, len(u.Ports), len(in.Connections))
+		}
+	}
 }

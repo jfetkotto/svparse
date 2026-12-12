@@ -728,3 +728,24 @@ func TestConnectionRulesOfChapter23(t *testing.T) {
 		}
 	}
 }
+
+// An instance of a primitive has a terminal for each port and at most two
+// delays (LRM 29.8).
+func TestPrimitiveInstances(t *testing.T) {
+	for src, want := range map[string]bool{
+		"primitive p (output y, input a, b); table 0 0 : 0; endtable endprimitive module m; wire a, y; p u (y, a); endmodule":       true,
+		"primitive p (output y, input a); table 0 : 1; endtable endprimitive module m; wire a, y; p #(1, 2, 3) u (y, a); endmodule": true,
+		"primitive p (output y, input a); table 0 : 1; endtable endprimitive module m; wire a, y; p #(1, 2) u (y, a); endmodule":    false,
+	} {
+		_, ds := elaborate(t, src, Options{})
+		errs := 0
+		for _, d := range ds {
+			if d.Severity == diag.Error {
+				errs++
+			}
+		}
+		if (errs > 0) != want {
+			t.Errorf("%s: %v, want error: %v", src, ds, want)
+		}
+	}
+}

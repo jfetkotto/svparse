@@ -100,6 +100,7 @@ type index struct {
 	instantiated map[string]bool
 	externs      map[string]*ast.ExternContainer // by name, the first wins
 	checkers     map[string]bool
+	checkerDecls map[string]*ast.Checker
 	diags        []diag.Diagnostic
 	byDecl       map[ast.Decl]*Definition
 }
@@ -257,6 +258,7 @@ func (c *Compilation) build() *index {
 		instantiated: map[string]bool{},
 		externs:      map[string]*ast.ExternContainer{},
 		checkers:     map[string]bool{},
+		checkerDecls: map[string]*ast.Checker{},
 		byDecl:       map[ast.Decl]*Definition{},
 	}
 	var before map[ast.Decl]*Definition
@@ -304,6 +306,9 @@ func (c *Compilation) build() *index {
 				}
 			case *ast.Checker:
 				idx.checkers[x.Name] = true
+				if idx.checkerDecls[x.Name] == nil {
+					idx.checkerDecls[x.Name] = x
+				}
 			}
 			return true
 		})
