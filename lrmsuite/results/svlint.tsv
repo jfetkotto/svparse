@@ -498,7 +498,7 @@ tests/ch20/20.14.2-distribution-functions.sv	ok
 tests/ch20/20.15-stochastic-tasks.sv	ok	
 tests/ch20/20.16-pla-tasks.sv	ok	
 tests/ch20/20.17-misc-tasks.sv	ok	
-tests/ch20/20.17-unknown-system-task.sv	false-accept	
+tests/ch20/20.17-system-task-used-as-function.sv	false-accept	
 tests/ch20/20.2-finish-with-string.sv	false-accept	
 tests/ch20/20.2-simulation-control.sv	ok	
 tests/ch20/20.3-time-functions.sv	ok	
@@ -1119,7 +1119,7 @@ tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	false-accept
 tests/ch6/6.24.2-dollar-cast.sv	ok	
 tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	false-accept	
 tests/ch6/6.24.3-bit-stream-cast.sv	ok	
-tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	
+tests/ch6/6.25-parameterized-class-index.sv	ok	
 tests/ch6/6.25-parameterized-class-types.sv	ok	
 tests/ch6/6.3-value-set-four-states.sv	ok	
 tests/ch6/6.3.1-four-state-and-two-state.sv	ok	

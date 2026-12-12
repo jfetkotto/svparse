@@ -498,7 +498,7 @@ tests/ch20/20.14.2-distribution-functions.sv	ok	- V e r i l a t i o n   R e p o 
 tests/ch20/20.15-stochastic-tasks.sv	false-reject	%Error-UNSUPPORTED: 20.15-stochastic-tasks.sv:6:5: Unsupported: IEEE 1364-1995 reserved word not implemented: '$q_initialize'
 tests/ch20/20.16-pla-tasks.sv	false-reject	%Error: 20.16-pla-tasks.sv:8:5: Unsupported or unknown PLI call: '$async$and$array'
 tests/ch20/20.17-misc-tasks.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
-tests/ch20/20.17-unknown-system-task.sv	ok	%Error: 20.17-unknown-system-task.sv:5:11: Unsupported or unknown PLI call: '$nosuchtask'
+tests/ch20/20.17-system-task-used-as-function.sv	ok	%Error: 20.17-system-task-used-as-function.sv:8:15: syntax error, unexpected $display, expecting IDENTIFIER-for-type
 tests/ch20/20.2-finish-with-string.sv	ok	%Error: 20.2-finish-with-string.sv:5:22: syntax error, unexpected ','
 tests/ch20/20.2-simulation-control.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch20/20.3-time-functions.sv	false-reject	%Error: 20.3-time-functions.sv:14:16: syntax error, unexpected ';', expecting '('
@@ -1119,7 +1119,7 @@ tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	ok	%Error: 6.24.2-dollar-ca
 tests/ch6/6.24.2-dollar-cast.sv	ok	%Warning-WIDTHTRUNC: 6.24.2-dollar-cast.sv:8:5: Logical operator IF expects 1 bit on the If, but If's COND generates 32 bits.
 tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	%Error-UNSUPPORTED: 6.24.3-bit-stream-cast-size-mismatch.sv:8:33: Unsupported: Size-changing cast on non-basic data type
 tests/ch6/6.24.3-bit-stream-cast.sv	false-reject	%Error-UNSUPPORTED: 6.24.3-bit-stream-cast.sv:9:31: Unsupported: Size-changing cast on non-basic data type
-tests/ch6/6.25-parameterized-class-bad-index.sv	false-accept	%Warning-SELRANGE: 6.25-parameterized-class-bad-index.sv:13:11: Selection index out of range: 8 outside 7:0
+tests/ch6/6.25-parameterized-class-index.sv	ok	%Warning-USERERROR: 6.25-parameterized-class-index.sv:12:27: specialization size
 tests/ch6/6.25-parameterized-class-types.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.3-value-set-four-states.sv	ok	- V e r i l a t i o n   R e p o r t: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 tests/ch6/6.3.1-four-state-and-two-state.sv	ok	%Warning-USERERROR: 6.3.1-four-state-and-two-state.sv:9:22: bit turns x and z into 0

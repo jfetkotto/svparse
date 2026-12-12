@@ -498,7 +498,7 @@ tests/ch20/20.14.2-distribution-functions.sv	ok
 tests/ch20/20.15-stochastic-tasks.sv	ok	
 tests/ch20/20.16-pla-tasks.sv	ok	
 tests/ch20/20.17-misc-tasks.sv	ok	
-tests/ch20/20.17-unknown-system-task.sv	ok	20.17-unknown-system-task.sv:5:11: error: unknown system name '$nosuchtask' [-Wunknown-sys-name]
+tests/ch20/20.17-system-task-used-as-function.sv	ok	20.17-system-task-used-as-function.sv:8:13: error: value of type 'void' cannot be assigned to type 'int'
 tests/ch20/20.2-finish-with-string.sv	ok	20.2-finish-with-string.sv:5:24: error: too many arguments for '$finish'; expected 1 but 3 were provided
 tests/ch20/20.2-simulation-control.sv	ok	
 tests/ch20/20.3-time-functions.sv	ok	
@@ -1119,7 +1119,7 @@ tests/ch6/6.24.2-dollar-cast-wrong-argument-count.sv	ok	6.24.2-dollar-cast-wrong
 tests/ch6/6.24.2-dollar-cast.sv	ok	
 tests/ch6/6.24.3-bit-stream-cast-size-mismatch.sv	ok	6.24.3-bit-stream-cast-size-mismatch.sv:8:33: error: cannot change width or signedness of non-integral expression (type is 's_t')
 tests/ch6/6.24.3-bit-stream-cast.sv	ok	
-tests/ch6/6.25-parameterized-class-bad-index.sv	ok	6.25-parameterized-class-bad-index.sv:13:12: error: cannot refer to element 8 of 'int$[8]' [-Windex-oob]
+tests/ch6/6.25-parameterized-class-index.sv	ok	
 tests/ch6/6.25-parameterized-class-types.sv	ok	
 tests/ch6/6.3-value-set-four-states.sv	ok	
 tests/ch6/6.3.1-four-state-and-two-state.sv	ok	
