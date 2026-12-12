@@ -153,3 +153,28 @@ func TestCrossTypes(t *testing.T) {
 		}
 	}
 }
+
+// $typename resolves a typedef back to the type it names, also inside an
+// array (LRM 20.6.1).
+func TestTypenameResolvesTypedefs(t *testing.T) {
+	m, c := model(t, `
+module top;
+  typedef bit node;
+  typedef logic [7:0] byte_t;
+  node [2:0] x;
+  byte_t q [$];
+endmodule
+`)
+	top := defScope(t, m, c, "top")
+	for expr, want := range map[string]string{
+		"$typename(node)":   "bit",
+		"$typename(x)":      "bit [2:0]",
+		"$typename(byte_t)": "logic [7:0]",
+		"$typename(q)":      "logic [7:0] [$]",
+	} {
+		got, ds := m.Eval(top, parseExprText(t, expr), nil)
+		if len(ds) != 0 || got.Str != want {
+			t.Errorf("%s = %q %v, want %q", expr, got.Str, ds, want)
+		}
+	}
+}
