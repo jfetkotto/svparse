@@ -234,6 +234,9 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			}
 		}
 	}
+	if cl, isClass := rt.(*Class); isClass && builtinClasses["process"] == cl && !processMethods[f.Member] {
+		b.errorf(diag.CodeInvalidExpression, f.Pos(), "process has no method %q (LRM 9.7)", f.Member)
+	}
 	n.typ = builtinMethodType(rt, f.Member)
 	b.checkBuiltinArity(e, rt, f.Member)
 	b.checkArrayMethod(e, f.Member, rt, args)
@@ -659,4 +662,10 @@ func (b *binder) scopeRandomizeArgs(e *ast.Call) {
 			b.errorf(diag.CodeInvalidExpression, a.Pos(), "std::randomize takes variables, not an expression (LRM 18.12)")
 		}
 	}
+}
+
+// processMethods are the methods of the built-in process class (LRM 9.7).
+var processMethods = map[string]bool{
+	"self": true, "status": true, "kill": true, "await": true, "suspend": true, "resume": true,
+	"srandom": true, "get_randstate": true, "set_randstate": true,
 }

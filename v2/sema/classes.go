@@ -223,6 +223,10 @@ func (c *checker) checkNew(s *Scope, t Type, e ast.Expr) {
 	if !ok || s == nil {
 		return
 	}
+	if cl, isClass := Resolve(t).(*Class); isClass && cl.Name == "process" && builtinClasses["process"] == cl {
+		c.errorf(diag.CodeClassRule, n.Pos(), "a process object is made by running a process, not with new (LRM 9.7)")
+		return
+	}
 	if n.Copy != nil {
 		// "new x" copies a handle of a class the target can hold (LRM 8.12).
 		if x, _ := c.m.Query(s, n.Copy); x != nil {

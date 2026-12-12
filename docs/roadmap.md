@@ -1591,6 +1591,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-gates`: chapter 28 false-accepts (gate delay and terminal counts, strengths, duplicate instance names, instance array widths); 10 fixed.
 - [x] `bugfix/lrm-sequential`: chapter 14 false-accepts (clocking blocks: defaults, events, skews, drives, clockvar names, cycle delays); 13 fixed.
 - [x] `bugfix/lrm-procedural`: chapter 12 false-accepts (if conditions, qualifiers on else if, case items and defaults, matches patterns, foreach variables and dimensions, break in fork); 12 fixed.
+- [x] `bugfix/lrm-misc-1`: chapter 9 and 13 false-accepts (procedure contents, end labels, disable targets, process class, ref and output actuals, static ref, const ref, parentheses of non-void calls, DPI exports); 21 fixed.
 - [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption

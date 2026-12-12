@@ -82,6 +82,65 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
 	if len(missing) > 0 && !reported {
 		b.errorf(diag.CodeArgumentCount, e.Pos(), "call of %q leaves argument %s without a value", sym.Name, strings.Join(missing, ", "))
 	}
+	if !reported {
+		b.checkActuals(e, sym)
+	}
+}
+
+// checkActuals checks the actual arguments against the directions of the
+// formals: an output, inout or ref formal takes a variable, a ref formal not a
+// net, and a ref formal of the same type (LRM 13.5.1, 13.5.2).
+func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
+	formals := formalArgs(sym)
+	for i, a := range e.Args {
+		var f *ast.Arg
+		value := a
+		switch v := a.(type) {
+		case *ast.NamedArg:
+			if k := formalIndex(formals, v.Name); k >= 0 {
+				f = &formals[k]
+			}
+			value = v.Value
+		case *ast.Empty:
+			continue
+		default:
+			if i < len(formals) {
+				f = &formals[i]
+			}
+		}
+		if f == nil || value == nil {
+			continue
+		}
+		switch f.Direction {
+		case ast.DirOutput, ast.DirInout, ast.DirRef:
+		default:
+			continue
+		}
+		if !isLvalueExpr(value) {
+			b.errorf(diag.CodeInvalidExpression, value.Pos(), "the %s argument %q of %q takes a variable (LRM 13.5)", f.Direction, f.Name, sym.Name)
+			continue
+		}
+		if f.Direction != ast.DirRef {
+			continue
+		}
+		if id, ok := unparen(value).(*ast.Ident); ok {
+			if s := b.scope.Lookup(id.Name).Symbol; s != nil && isNetSymbol(s) {
+				b.errorf(diag.CodeInvalidExpression, value.Pos(), "the ref argument %q of %q takes a variable, but %q is a net (LRM 13.5.2)", f.Name, sym.Name, id.Name)
+				continue
+			}
+		}
+		if f.Type.Name == "" || sym.Scope == nil {
+			continue
+		}
+		ft, _ := b.m.ResolveType(sym.Scope, &f.Type)
+		x := b.bindSelf(value)
+		if ft == nil || x == nil || IsInvalid(ft) || IsInvalid(x.Type()) || unknownType(ft) || unknownType(x.Type()) || isTypeParam(Resolve(ft)) || isTypeParam(Resolve(x.Type())) {
+			continue
+		}
+		if len(f.UnpackedDims) == 0 && IsIntegral(ft) && IsIntegral(x.Type()) && !Equivalent(ft, x.Type()) {
+			b.errorf(diag.CodeIncompatibleTypes, value.Pos(), "the ref argument %q of %q is %s, but %s was given (LRM 13.5.2)", f.Name, sym.Name, ft, x.Type())
+		}
+	}
 }
 
 func formalIndex(formals []ast.Arg, name string) int {
