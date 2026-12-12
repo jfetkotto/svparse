@@ -4,16 +4,7 @@ import (
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
-	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
-
-func tokenTexts(toks []preprocessor.Token) []string {
-	out := make([]string, len(toks))
-	for i, t := range toks {
-		out[i] = t.Text
-	}
-	return out
-}
 
 func moduleWithPorts(t *testing.T, src string) *ast.Container {
 	t.Helper()

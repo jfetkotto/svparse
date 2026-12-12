@@ -586,10 +586,6 @@ func valueAttr(e Expr) string {
 	return " = " + exprText(e)
 }
 
-func span(toks []preprocessor.Token) string {
-	return strconv.Quote(tokenText(toks))
-}
-
 func tokenText(toks []preprocessor.Token) string {
 	texts := make([]string, len(toks))
 	for i, t := range toks {

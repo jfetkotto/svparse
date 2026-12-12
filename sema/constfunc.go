@@ -44,7 +44,6 @@ type interp struct {
 	sym     *Symbol
 	retType Type
 	ret     Const
-	haveRet bool
 	vars    map[*Symbol]Const
 	// owned holds the element slices (by their first element) that this
 	// call made and that no other value refers to: a store writes them in

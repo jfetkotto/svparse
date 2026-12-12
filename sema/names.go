@@ -212,17 +212,6 @@ func (c *nameChecker) noHierarchy(s *Scope, e ast.Expr) {
 	})
 }
 
-// element is the design element scope s is part of.
-func element(s *Scope) *Scope {
-	for ; s != nil; s = s.Parent {
-		switch s.Kind {
-		case ScopeModule, ScopeInterface, ScopeProgram:
-			return s
-		}
-	}
-	return nil
-}
-
 // netScope is the scope an implicit net referred to in s belongs to: the
 // generate block, or else the design element (LRM 6.10).
 func netScope(s *Scope) *Scope {

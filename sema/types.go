@@ -627,19 +627,6 @@ func IsFourState(t Type) bool {
 	return false
 }
 
-// IsAggregate reports whether t is an unpacked struct, union or array.
-func IsAggregate(t Type) bool {
-	switch t := Resolve(t).(type) {
-	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
-		return true
-	case *Struct:
-		return !t.Packed
-	case *Union:
-		return !t.Packed
-	}
-	return false
-}
-
 // Bits is the static size of t in bits, as $bits (LRM 20.6.2) reports it. It
 // fails for types with no static size: strings, classes, dynamic arrays,
 // queues, associative arrays, chandles, events, void.

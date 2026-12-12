@@ -66,7 +66,7 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	// From here on the statement has been consumed, so every exit reports
 	// ok=true even when nothing could be built from it -- see
 	// parseVariableDeclQualified for why "consumed but empty" must not look
-	// like "didn't recognize anything here". splitByCommaUntil always
+	// like "didn't recognize anything here". splitByComma always
 	// flushes at least one group, so groups[0] is safe to index.
 	// firstGroupLooksLikeInstance is authoritative on its own: a "#( ... )"
 	// prefix does NOT settle the question, because a parameterized class

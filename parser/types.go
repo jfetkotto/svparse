@@ -483,18 +483,7 @@ func (p *parser) collectExprUntil(stopKinds ...token.Kind) []preprocessor.Token 
 	}
 }
 
-// splitByCommaUntil splits tokens from the cursor into comma-separated
-// groups (depth-aware across ( { [ '{ , same as collectUntil) until a
-// top-level token of stopKind is consumed, or input runs out. The
-// counterpart to preprocessor.SplitBalancedArgs for lists that aren't
-// terminated by an unmatched ')' -- a multi-name variable declaration
-// ("logic a, b, c;", stopKind Semi) or an enum body ("{A, B, C}",
-// stopKind RBrace).
-func (p *parser) splitByCommaUntil(stopKind token.Kind) (groups [][]preprocessor.Token, closed bool) {
-	return p.splitByComma(stopKind, false)
-}
-
-// splitDeclaratorsToSemi is splitByCommaUntil(Semi) with the same
+// splitDeclaratorsToSemi is splitByComma(Semi) with the same
 // isDeclBoundaryKeyword awareness collectExprUntil has, for the callers
 // whose list is terminated by the declaration's own ';' rather than by a
 // bracket the same construct just opened -- a variable/net declaration, a

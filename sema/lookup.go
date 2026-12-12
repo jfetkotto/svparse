@@ -49,8 +49,6 @@ func (s *Scope) Lookup(name string) Result {
 	return Result{}
 }
 
-func (s *Scope) lookupHere(name string) (Result, bool) { return s.lookupIn(name, 0) }
-
 // lookupIn looks name up in s alone. A positive before, for the unit scope,
 // is the number of the declaration the reference is in: what the unit
 // declares or imports after it is not seen, tasks and functions excepted
