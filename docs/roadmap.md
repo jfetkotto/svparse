@@ -1612,6 +1612,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/cross-types`: a cross body declares CrossValType and CrossQueueType (LRM 19.6.1.3). lrmsuite 1717/1717.
 - [x] `bugfix/typename-typedefs`: $typename resolves a typedef to the type it names, also inside arrays (LRM 20.6.1). lrmsuite 1718/1718.
 - [x] `bugfix/modport-expression-ports`: a modport expression port, `.name(expr)`, is reached by its name through the modport (LRM 25.5.4). lrmsuite 1719/1719.
+- [x] `bugfix/empty-always-final`: an always or final block whose statement is a lone `;` is an error (LRM A.6.2). lrmsuite 1721/1721.
 - [ ] `chore/lrmsuite-dedicated`: coverage counts clauses with a test of their own; omnibus tests split; elaboration checks where the answer can be computed.
 
 ## M9: sigilsv2 adoption

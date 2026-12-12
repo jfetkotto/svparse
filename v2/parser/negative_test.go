@@ -458,3 +458,20 @@ func TestDPIImportAndSystemNameRules(t *testing.T) {
 	mustAccept(t, `module m; import "DPI-C" pure function int f(input int a); endmodule`)
 	mustAccept(t, `module m; import "DPI-C" context task t(); endmodule`)
 }
+
+// always and final take a statement that is not null; initial takes
+// statement_or_null (LRM A.6.2).
+func TestEmptyAlwaysAndFinal(t *testing.T) {
+	mustReport(t,
+		"module m; always ; endmodule",
+		"module m; always_comb ; endmodule",
+		"module m; final ; endmodule",
+	)
+	mustAccept(t,
+		"module m; initial ; endmodule",
+		"module m; always @(a) ; endmodule",
+		"module m; always_ff @(posedge c) ; endmodule",
+		"module m; always begin end endmodule",
+		"module m; final begin end endmodule",
+	)
+}

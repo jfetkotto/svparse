@@ -2,6 +2,7 @@ package parser
 
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
 )
 
@@ -27,19 +28,33 @@ func (p *parser) parseProceduralItem() ast.Decl {
 		n := &ast.Initial{Body: sub.parseItemBody()}
 		d, setPos = n, func(pos ast.Position) { n.Position = pos }
 	case "final":
+		at := sub.peek()
 		n := &ast.Final{Body: sub.parseItemBody()}
+		sub.rejectNull(at, kw.Text, n.Body)
 		d, setPos = n, func(pos ast.Position) { n.Position = pos }
 	case "assign":
 		n := sub.parseContinuousAssign()
 		d, setPos = n, func(pos ast.Position) { n.Position = pos }
 	default:
+		at := sub.peek()
 		n := &ast.Always{Kind: kw.Text, Body: sub.parseItemBody()}
+		sub.rejectNull(at, kw.Text, n.Body)
 		d, setPos = n, func(pos ast.Position) { n.Position = pos }
 	}
 	p.giveBackElse(sub, bodyStart, errsBefore)
 	setPos(p.spanFrom(start))
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return d
+}
+
+// rejectNull reports an always or final block whose statement is a lone ";":
+// always_construct takes a statement and final_construct a
+// function_statement, neither of which may be null, unlike initial's
+// statement_or_null (LRM A.6.2, 9.2.2, 9.2.3).
+func (p *parser) rejectNull(at preprocessor.Token, kw string, body ast.Stmt) {
+	if _, null := body.(*ast.Null); null {
+		p.errorf(at, "%s takes a statement, not an empty one (LRM A.6.2)", kw)
+	}
 }
 
 // giveBackElse undoes the skip's treatment of a following "else" as the
