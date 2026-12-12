@@ -51,6 +51,7 @@ svparse check    [flags] files...   syntax, semantic checks and elaboration
 svparse lint     [flags] files...   check, plus lint rules
 svparse elab     [flags] files...   print the elaborated instance hierarchy
 svparse dump-ast [flags] files...   print the syntax tree
+svparse init     [flags] [dir]      write a default .svparse.yaml
 ```
 
 | Flag | Meaning |
@@ -116,7 +117,9 @@ svparse lint --top soc_top -f filelists/soc.f
 
 A configuration maps a rule to `error`, `warning`, `info`, `hint` or `off`, and
 lists ignore globs (`**` crosses directories). The command reads it from
-`.svparse.yaml`, or the file `--config` names:
+`.svparse.yaml`, or the file `--config` names. `svparse init [dir]` writes one
+with every rule at its default level (`--print` shows it instead, and
+`--force` replaces an existing file):
 
 ```yaml
 rules:

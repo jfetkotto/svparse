@@ -4,6 +4,7 @@
 //	svparse lint      [flags] files...   everything check does, plus lint rules
 //	svparse elab      [flags] files...   print the elaborated instance hierarchy
 //	svparse dump-ast  [flags] files...   print the syntax tree
+//	svparse init      [--force] [--print] [dir]   write a default .svparse.yaml
 //
 // Flags:
 //
