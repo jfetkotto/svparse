@@ -1,0 +1,119 @@
+package sema
+
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
+
+// typedefLater reports a type name used in the scope that declares it, above
+// its typedef and with no forward declaration before the use (LRM 6.18). A use
+// in a subroutine or class, whose items are resolved later, is not reported.
+func (c *nameChecker) typedefLater(s *Scope, sym *Symbol, t *ast.Type) bool {
+	td, ok := sym.Decl.(*ast.Typedef)
+	if !ok || sym.Kind != SymTypedef || sym.Scope != s || t.Position.Expansion != nil {
+		return false
+	}
+	if s.Kind != ScopeModule && s.Kind != ScopePackage {
+		return false
+	}
+	if c.declared == nil || c.declared[td] {
+		return false
+	}
+	// The walk meets a scope's items in order, so a typedef it has not reached
+	// is declared below the use; a forward declaration it has reached lets the
+	// use stand.
+	for _, d := range scopeBody(s) {
+		if f, ok := d.(*ast.Typedef); ok && f != td && f.Name == td.Name && (f.ForwardKind != "" || f.Underlying == nil) && c.declared[f] {
+			return false
+		}
+	}
+	return true
+}
+
+func scopeBody(s *Scope) []ast.Decl {
+	switch n := s.Node.(type) {
+	case *ast.Container:
+		return n.Body
+	case *ast.Package:
+		return n.Body
+	}
+	return nil
+}
+
+// forwardKind checks that a typedef completes the forward declaration of its
+// name with the kind of type the forward declaration promised (LRM 6.18).
+func (c *nameChecker) forwardKind(s *Scope, t *ast.Typedef) {
+	if c.suppress > 0 || t.ForwardKind != "" || t.Underlying == nil {
+		return
+	}
+	var kind string
+	switch t.Underlying.(type) {
+	case *ast.Enum:
+		kind = "enum"
+	case *ast.Struct:
+		kind = "struct"
+	case *ast.Union:
+		kind = "union"
+	case *ast.Class:
+		kind = "class"
+	default:
+		return
+	}
+	for _, d := range scopeBody(s) {
+		f, ok := d.(*ast.Typedef)
+		if !ok || f == t || f.Name != t.Name || f.ForwardKind == "" {
+			continue
+		}
+		if f.ForwardKind != kind {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Pos(),
+				Message: "typedef " + t.Name + " is declared forward as " + f.ForwardKind + " but defined as " + kind + " (LRM 6.18)"})
+		}
+	}
+}
+
+// automaticMember reports whether sym, reached by a hierarchical name that
+// starts at the subroutine first, is a variable of an automatic subroutine
+// that was not declared static (LRM 6.21).
+func (b *binder) automaticMember(first, sym *Symbol) bool {
+	if first == nil || first.Kind != SymTask && first.Kind != SymFunction {
+		return false
+	}
+	lifetime := ""
+	switch n := first.Decl.(type) {
+	case *ast.Task:
+		lifetime = n.Lifetime
+	case *ast.Function:
+		lifetime = n.Lifetime
+	}
+	if lifetime != "automatic" {
+		return false
+	}
+	v, ok := sym.Decl.(*ast.Variable)
+	return ok && !v.IsStatic
+}
+
+// bindRules checks that an instance a bind adds takes a name its target does
+// not already use (LRM 23.11).
+func (c *nameChecker) bindRules(n *ast.Bind) {
+	if c.suppress > 0 || n.Inst == nil || n.Target == "" {
+		return
+	}
+	def, ok := c.m.comp.Lookup(n.Target)
+	if !ok {
+		return
+	}
+	ts, ok := c.m.DefinitionScope(def)
+	if !ok {
+		return
+	}
+	for i := range n.Inst.Instances {
+		name := n.Inst.Instances[i].Name
+		if name == "" {
+			continue
+		}
+		if _, taken := ts.Own(name); taken {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Severity: diag.Error, Range: n.Inst.Instances[i].Pos(),
+				Message: "the bound instance " + name + " clashes with a name in " + n.Target + " (LRM 23.11)"})
+		}
+	}
+}
