@@ -123,8 +123,9 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 
 	// The statement and name checks and elaboration only read the model,
 	// which is safe from several goroutines once Model has returned
-	// (sema/concurrent.go), and each finds what it reports itself, so they
-	// run at once and their findings do not depend on which ran first.
+	// (sema/concurrent.go), so they run at once. Each finds what it reports
+	// itself, except that elaboration checks the upward names the other two
+	// bind, so it waits for them before that check (elab.Options.Bound).
 	type finished struct {
 		name string
 		ds   []diag.Diagnostic
@@ -137,12 +138,20 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 		{"statements", model.CheckStatements},
 		{"names", model.CheckNames},
 	}
+	bound := make(chan struct{})
+	var binding sync.WaitGroup
+	binding.Add(len(checks))
+	go func() {
+		binding.Wait()
+		close(bound)
+	}()
+	binders := len(checks)
 	if opts.Elaborate || opts.Lint {
 		checks = append(checks, struct {
 			name string
 			run  func() []diag.Diagnostic
 		}{"elaborate", func() []diag.Diagnostic {
-			design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true})
+			design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true, Bound: bound})
 			res.Design = design
 			return ds
 		}})
@@ -153,6 +162,9 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if i < binders {
+				defer binding.Done()
+			}
 			start := time.Now()
 			ds := ch.run()
 			done[i] = finished{ch.name, ds, time.Since(start)}
