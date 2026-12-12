@@ -14,24 +14,9 @@ tests/ch13/13.5.3-default-argument-wrong-type.sv	false-accept	accepted, but ille
 tests/ch15/15.4-typed-mailbox-put-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-put-wrong-type.sv
 tests/ch15/15.4-typed-mailbox-wrong-type.sv	false-accept	accepted, but illegal: 15.4-typed-mailbox-wrong-type.sv
 tests/ch18/18.5.7-array-reduction-unknown-method.sv	false-accept	accepted, but illegal: 18.5.7-array-reduction-unknown-method.sv
-tests/ch21/21.3-fopen-without-argument.sv	false-accept	accepted, but illegal: 21.3-fopen-without-argument.sv
-tests/ch21/21.6-value-plusargs-without-variable.sv	false-accept	accepted, but illegal: 21.6-value-plusargs-without-variable.sv
 tests/ch22/22.14-new-keyword-in-old-set.sv	false-accept	accepted, but illegal: 22.14-new-keyword-in-old-set.sv
 tests/ch23/23.10-defparam-in-generate-above.sv	false-accept	accepted, but illegal: A defparam in a generate block cannot reach a parameter outside it.
 tests/ch23/23.11-bind-instance-name-clash.sv	false-accept	accepted, but illegal: 23.11-bind-instance-name-clash.sv
 tests/ch23/23.3-wildcard-ports-with-missing-signal.sv	false-accept	accepted, but illegal: A port with no matching signal is an error under .* (LRM 23.3.2.4).
-tests/ch24/24.3-always-in-program.sv	false-accept	accepted, but illegal: 24.3-always-in-program.sv
-tests/ch24/24.3-program-instantiates-module.sv	false-accept	accepted, but illegal: 24.3-program-instantiates-module.sv
 tests/ch27/27.6-generate-block-select-out-of-range.sv	false-accept	accepted, but illegal: 27.6-generate-block-select-out-of-range.sv
-tests/ch31/31.4-timing-check-bad-edge-descriptor.sv	false-accept	accepted, but illegal: 31.4-timing-check-bad-edge-descriptor.sv
-tests/ch31/31.4-timing-check-limit-not-constant.sv	false-accept	accepted, but illegal: 31.4-timing-check-limit-not-constant.sv
-tests/ch31/31.4-timing-check-notifier-not-variable.sv	false-accept	accepted, but illegal: 31.4-timing-check-notifier-not-variable.sv
-tests/ch32/32.8-sdf-annotate-without-file.sv	false-accept	accepted, but illegal: 32.8-sdf-annotate-without-file.sv
-tests/ch33/33.4-config-two-defaults.sv	false-accept	accepted, but illegal: 33.4-config-two-defaults.sv
-tests/ch33/33.4-config-unknown-design-cell.sv	false-accept	accepted, but illegal: 33.4-config-unknown-design-cell.sv
-tests/ch35/35.5-dpi-import-bad-language.sv	false-accept	accepted, but illegal: 35.5-dpi-import-bad-language.sv
-tests/ch35/35.5-dpi-pure-task.sv	false-accept	accepted, but illegal: 35.5-dpi-pure-task.sv
-tests/ch35/35.5-dpi-pure-with-output.sv	false-accept	accepted, but illegal: A pure function has no output or inout arguments, and returns a value.
-tests/ch35/35.7-dpi-export-twice.sv	false-accept	accepted, but illegal: 35.7-dpi-export-twice.sv
-tests/ch36/36.3-system-name-without-name.sv	false-accept	accepted, but illegal: 36.3-system-name-without-name.sv
 tests/ch20/20.17-unknown-system-task.sv	false-accept	not reported: a PLI application may define the task, which the tool cannot see (LRM 36.3)
