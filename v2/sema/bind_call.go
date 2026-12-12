@@ -57,6 +57,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			return bad(e)
 		}
 		b.checkAccess(f, res.Symbol)
+		b.checkUnspecialised(f, res.Symbol)
 		return b.userCall(e, res.Symbol)
 	case *ast.MemberSelect:
 		return b.methodCall(e, f)
@@ -423,6 +424,11 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 		if name == "$onehot" || name == "$onehot0" || name == "$isunknown" || name == "$isunbounded" {
 			n.typ = intT(1, false, false)
 		}
+	case "$display", "$displayb", "$displayh", "$displayo", "$write", "$writeb", "$writeh", "$writeo",
+		"$strobe", "$strobeb", "$strobeh", "$strobeo", "$monitor", "$monitorb", "$monitorh", "$monitoro",
+		"$fdisplay", "$fdisplayb", "$fdisplayh", "$fdisplayo", "$fwrite", "$fwriteb", "$fwriteh", "$fwriteo",
+		"$finish", "$stop", "$exit", "$readmemb", "$readmemh", "$writememb", "$writememh", "$fclose", "$fflush":
+		n.typ = Void // system tasks, which give no value (LRM 20.1)
 	case "$random":
 		n.typ = typeInt
 	case "$urandom", "$urandom_range":

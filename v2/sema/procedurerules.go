@@ -143,7 +143,7 @@ func (c *checker) interprocessCall(s *Scope, call *ast.Call) (blocks, found bool
 		return false, false
 	}
 	cl, ok := Resolve(x.Type()).(*Class)
-	if !ok || builtinClasses[cl.Name] != cl {
+	if !ok || builtinClasses[cl.Name] != cl.declared() {
 		return false, false
 	}
 	methods := interprocessMethods[cl.Name]
@@ -157,6 +157,21 @@ func (c *checker) interprocessCall(s *Scope, call *ast.Call) (blocks, found bool
 	}
 	if n := len(call.Args); n < sig.lo || n > sig.hi {
 		c.errorf(diag.CodeArgumentCount, call.Pos(), "%s.%s takes %d to %d argument(s), not %d (LRM 15)", cl.Name, m.Member, sig.lo, sig.hi, n)
+	} else if cl.Elem != nil && len(call.Args) == 1 {
+		// A typed mailbox carries one type: a message put in it converts to it,
+		// and one taken out is read into a variable of that type (LRM 15.4).
+		if a, ds := c.m.Query(s, call.Args[0]); len(ds) == 0 && a != nil && !unknownType(a.Type()) && !isTypeParam(Resolve(a.Type())) {
+			switch m.Member {
+			case "put", "try_put":
+				if Assignment(cl.Elem, a.Type()) == Incompatible {
+					c.errorf(diag.CodeIncompatibleTypes, call.Args[0].Pos(), "%s cannot be put in a mailbox of %s (LRM 15.4)", a.Type(), cl.Elem)
+				}
+			default:
+				if !Equivalent(cl.Elem, a.Type()) {
+					c.errorf(diag.CodeIncompatibleTypes, call.Args[0].Pos(), "a mailbox of %s gives its message to a variable of that type, not %s (LRM 15.4)", cl.Elem, a.Type())
+				}
+			}
+		}
 	}
 	return sig.blocks, true
 }

@@ -1598,6 +1598,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `bugfix/lrm-misc-4`: chapter 21, 24, 31, 32, 33, 35 and 36 false-accepts (DPI imports and exports, programs, configurations, timing checks, system call arity); 19 remain, each needing a larger design.
 - [x] `bugfix/lrm-remaining-1`: forward typedef kinds, typedef use before declaration, automatic variables by hierarchical name, string argument defaults, bind name clashes; 14 false-accepts remain.
 - [x] `chore/lrmsuite-coverage`: 135 more LRM suite tests and the descriptive clauses marked not applicable, so every clause is covered (984 / 984, 1,713 tests, svparse2 1,699 ok).
+- [x] `bugfix/lrm-remaining-2`: class specializations are distinct types (8.25, typed mailboxes 15.4, bare `C::f()`), instance-owned struct types (6.22.2), array method comparisons in constraints (18.5.7), system tasks give no value (20.17); svparse2 1,708 ok, 5 false-accepts remain.
 - [ ] Fix the svparse2 false-accepts in groups, each on its own bugfix branch, and cover the clauses that still have no test (lrmsuite coverage -missing).
 
 ## M9: sigilsv2 adoption

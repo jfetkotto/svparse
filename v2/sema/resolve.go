@@ -370,6 +370,14 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	}
 	if sym == nil && (t.PackageQualifier == "" || t.PackageQualifier == "std") {
 		if c, ok := builtinClasses[t.Name]; ok {
+			if c.Name == "mailbox" && len(t.ParamOverrides) == 1 && t.ParamOverrides[0].ValueExpr != nil {
+				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
+					spec := *c
+					spec.Generic, spec.key, spec.Elem = c, et.String(), et
+					return &spec
+				}
+			}
 			return c // the std package's classes, by name or as std::name (LRM 9.7, 15.3, 15.4)
 		}
 	}
@@ -396,7 +404,7 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		return b.typedefType(sym)
 	case SymClass:
 		b.checkSpecialisation(t, sym)
-		return b.classType(sym)
+		return b.specialize(sym, b.classType(sym), t)
 	case SymTypeParam:
 		return b.typeParamType(sym)
 	case SymNettype:
