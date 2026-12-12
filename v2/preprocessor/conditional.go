@@ -11,6 +11,7 @@ package preprocessor
 type condFrame struct {
 	parentActive   bool
 	anyBranchTaken bool
+	sawElse        bool // a "`else" has come: nothing may follow it but "`endif"
 	active         bool
 
 	// Where the chain opened, so an unterminated one can be reported
@@ -77,6 +78,9 @@ func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 		return
 	}
 	top := &p.cond[len(p.cond)-1]
+	if top.sawElse {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif after `else (LRM 22.6)")
+	}
 	defined, ok := p.condition(src, top.anyBranchTaken)
 	if !ok {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`elsif not followed by a macro name or a condition")
@@ -107,6 +111,10 @@ func (p *preprocessor) handleElse(directiveTok Token) {
 		return
 	}
 	top := &p.cond[len(p.cond)-1]
+	if top.sawElse {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`else after `else (LRM 22.6)")
+	}
+	top.sawElse = true
 	if top.anyBranchTaken {
 		top.active = false
 		return

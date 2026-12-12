@@ -233,6 +233,9 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	b.PortType = pt
 	b.ExprType = sema.Invalid
 	if b.Expr == nil {
+		if _, ok := sema.Resolve(pt).(*sema.VirtualInterface); ok || interfaceArrayType(pt) != nil {
+			e.errorf(diag.CodeInvalidInstance, in.Pos(), "interface port %q of %q is not connected (LRM 25.3)", b.Name, inst.Def.Name)
+		}
 		return
 	}
 	if vi, ok := sema.Resolve(pt).(*sema.VirtualInterface); ok {

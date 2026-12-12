@@ -91,20 +91,37 @@ func legacyKeywords(version string) map[string]bool {
 func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource) {
 	arg := p.collectLogicalLine(src, directiveTok.Line)
 	var set func(string) bool
+	if p.designDepth > 0 {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`begin_keywords is illegal inside a design element (LRM 22.14)")
+	}
 	if len(arg) == 1 && arg[0].Kind == token.KindStringLiteral {
 		if v, ok := unquote(arg[0].Text); ok {
 			set = reservedWords(v)
+			if !knownKeywordVersions[v] {
+				p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`begin_keywords names no keyword set: %q (LRM 22.14)", v)
+			}
 		}
+	} else {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`begin_keywords takes a version string (LRM 22.14)")
 	}
 	p.keywords = append(p.keywords, set)
 }
 
 // handleEndKeywords ends the innermost `begin_keywords region.
 // It takes no argument, so anything after it on the line is ordinary source.
-func (p *preprocessor) handleEndKeywords() {
-	if len(p.keywords) > 0 {
-		p.keywords = p.keywords[:len(p.keywords)-1]
+func (p *preprocessor) handleEndKeywords(directiveTok Token) {
+	if len(p.keywords) == 0 {
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`end_keywords with no matching `begin_keywords (LRM 22.14)")
+		return
 	}
+	p.keywords = p.keywords[:len(p.keywords)-1]
+}
+
+// knownKeywordVersions are the version strings `begin_keywords accepts (LRM
+// 22.14, Table 22-1 and the legacy sets).
+var knownKeywordVersions = map[string]bool{
+	"1364-1995": true, "1364-2001": true, "1364-2001-noconfig": true, "1364-2005": true,
+	"1800-2005": true, "1800-2009": true, "1800-2012": true, "1800-2017": true, "1800-2023": true,
 }
 
 // emit appends tok to the output, demoting a keyword that the current
