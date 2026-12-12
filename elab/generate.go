@@ -36,7 +36,7 @@ func (e *elaborator) items(n *Node, sc *sema.Scope, decls []ast.Decl) {
 }
 
 // elabTask reports an elaboration system task in a scope being elaborated
-// (LRM 20.11): $fatal and $error are errors, $warning a warning, and $info
+// (LRM 20.10.1): $fatal and $error are errors, $warning a warning, and $info
 // says nothing. The message is the task's format string, unformatted.
 func (e *elaborator) elabTask(t *ast.ElabTask) {
 	sev := diag.Error
@@ -60,7 +60,7 @@ func (e *elaborator) elabTask(t *ast.ElabTask) {
 			}
 		}
 	}
-	e.emit(diag.Diagnostic{Code: diag.CodeElaborationTask, Severity: sev, Range: t.Pos(), Message: msg})
+	e.emit(diag.Diagnostic{Code: diag.CodeElaborationTask, Clause: "20.10.1", Severity: sev, Range: t.Pos(), Message: msg})
 }
 
 // evalIn evaluates a constant expression in the node's environment.
@@ -149,7 +149,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		gv = sc.Lookup(g.Var).Symbol
 	}
 	if gv == nil || gv.Kind != sema.SymGenvar {
-		e.errorf(diag.CodeUndeclared, g.Pos(), "%q is not a genvar", g.Var)
+		e.errorf(diag.CodeUndeclared, "27.4", g.Pos(), "%q is not a genvar", g.Var)
 		return
 	}
 	env := n.Env
@@ -163,7 +163,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 			return
 		}
 		if iter >= e.opts.MaxGenerateIters {
-			e.errorf(diag.CodeGenerateLimit, g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
+			e.errorf(diag.CodeGenerateLimit, "", g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
 			return
 		}
 		iterEnv := e.newEnv(env.Params, env.Genvars.With(gv, cur), env.Types)
@@ -174,7 +174,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		}
 		idx, ok := cur.Int64()
 		if !ok {
-			e.errorf(diag.CodeNotConstant, g.Pos(), "genvar %q is not a known integer", g.Var)
+			e.errorf(diag.CodeNotConstant, "27.4", g.Pos(), "genvar %q is not a known integer", g.Var)
 			return
 		}
 		e.block(n, sc, g.Body, &loopVar{gv, cur}, "["+strconv.FormatInt(idx, 10)+"]")
@@ -218,7 +218,7 @@ func (e *elaborator) step(n *Node, sc *sema.Scope, g *ast.GenerateFor, gv *sema.
 		}
 	}
 	if expr == nil {
-		e.errorf(diag.CodeNotConstant, g.Pos(), "the iteration of a generate loop must assign its genvar")
+		e.errorf(diag.CodeNotConstant, "27.4", g.Pos(), "the iteration of a generate loop must assign its genvar")
 		return sema.Const{}, false
 	}
 	c, ok := e.evalIn(n, sc, expr, env)
@@ -258,7 +258,7 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 	}
 	if depth >= e.opts.MaxDepth {
 		e.events++
-		e.errorf(diag.CodeInstantiationDepth, blk.Pos(), "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, node.Path())
+		e.errorf(diag.CodeInstantiationDepth, "", blk.Pos(), "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, node.Path())
 		return
 	}
 	node.Env = e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)

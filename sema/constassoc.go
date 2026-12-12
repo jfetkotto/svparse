@@ -76,7 +76,7 @@ func assocDelete(m Const, k Const) Const {
 func (b *binder) assocElement(n *BIndex, m Const) (Const, bool) {
 	aa, ok := Resolve(n.X.Type()).(*AssocArray)
 	if !ok {
-		return b.notConst(n.src, "cannot index this value in a constant expression")
+		return b.notConst("7.8", n.src, "cannot index this value in a constant expression")
 	}
 	k, ok := b.eval(n.Index)
 	if !ok {
@@ -90,7 +90,7 @@ func (b *binder) assocElement(n *BIndex, m Const) (Const, bool) {
 		}
 	}
 	if !held {
-		return b.notConst(n.src, "%s cannot be held in a constant expression", aa.Elem)
+		return b.notConst("7.8", n.src, "%s cannot be held in a constant expression", aa.Elem)
 	}
 	return d, true
 }
@@ -127,7 +127,7 @@ func (b *binder) evalAssocPattern(n *BAssignPattern, aa *AssocArray) (Const, boo
 		}
 		k, valid := b.assocKey(kc, aa)
 		if !valid {
-			return b.notConst(n.Keys[i].Source(), "the key is not a known value")
+			return b.notConst("10.9.2", n.Keys[i].Source(), "the key is not a known value")
 		}
 		v, ok := b.eval(item)
 		if !ok {

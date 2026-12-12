@@ -31,7 +31,7 @@ func (p *parser) parseGateInstantiation() ([]ast.Decl, bool) {
 	for {
 		inst, ok := p.parseGateInstance()
 		if !ok {
-			p.skipHeaderToSemiStrict()
+			p.skipHeaderToSemiStrict("28.3")
 			n.Position = p.spanFrom(start)
 			return []ast.Decl{n}, true
 		}
@@ -41,7 +41,7 @@ func (p *parser) parseGateInstantiation() ([]ast.Decl, bool) {
 		}
 		p.advance()
 	}
-	p.expectHeaderSemi()
+	p.expectHeaderSemi("28.3")
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
 }
@@ -68,7 +68,7 @@ func (p *parser) parseGateInstance() (ast.GateInstance, bool) {
 		inst.Position = p.namePosition(open)
 	}
 	if open.Kind != token.KindLParen {
-		p.errorf(open, "expected '(' to start the gate terminals, found %s", describeTok(open))
+		p.errorf(open, "28.3", "expected '(' to start the gate terminals, found %s", describeTok(open))
 		return inst, false
 	}
 	inst.Terminals = p.splitExprs(p.parenGroup())
@@ -88,27 +88,27 @@ var udpBoundaryKeywords = map[string]bool{
 //	primitive name (ports); {port and reg declarations} [initial ...] table ... endtable endprimitive
 func (p *parser) parseUDP() (ast.Decl, bool) {
 	p.advance() // "primitive"
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("29.3")
 	if !ok {
 		return nil, false
 	}
 	u := &ast.UDP{Name: nameTok.Text}
 	u.Position = p.namePosition(nameTok)
 	if p.peek().Kind != token.KindLParen {
-		p.errorf(p.peek(), "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
+		p.errorf(p.peek(), "29.3", "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
 	}
 	open := p.pos
 	u.Ports = p.parsePortList()
 	if p.pos >= 2 && p.pos > open && p.toks[p.pos-2].Kind == token.KindComma {
-		p.errorf(p.toks[p.pos-2], "empty entry in the primitive's ports")
+		p.errorf(p.toks[p.pos-2], "29.3", "empty entry in the primitive's ports")
 	}
-	p.expectHeaderSemi()
+	p.expectHeaderSemi("29.3")
 	// A port of a primitive has no type to name (LRM 29.3).
 	for _, port := range u.Ports {
 		if port.Type.Name != "" && port.Type.Name != "reg" {
 			var at preprocessor.Token
 			at.File, at.Line, at.Character = port.File, port.Line, port.Character
-			p.errorf(at, "expected ',' or ')' in the primitive's ports")
+			p.errorf(at, "29.3", "expected ',' or ')' in the primitive's ports")
 			break
 		}
 	}
@@ -118,13 +118,13 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected endprimitive")
+			p.errorf(tok, "29.3", "unexpected end of file, expected endprimitive")
 			break
 		}
 		if tok.Kind == token.KindKeyword {
 			if tok.Text == "endprimitive" {
 				if tables == 0 {
-					p.errorf(tok, "expected a table before endprimitive")
+					p.errorf(tok, "29.3", "expected a table before endprimitive")
 				}
 				u.EndLine, u.EndCharacter = tok.Line, tok.Character
 				p.advance()
@@ -133,18 +133,18 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 			}
 			if tok.Text == "table" {
 				if tables++; tables > 1 {
-					p.errorf(tok, "a primitive has one table")
+					p.errorf(tok, "29.3", "a primitive has one table")
 				}
 				p.parseUDPTable(u)
 				continue
 			}
 			if isEndKeyword(tok.Text) || udpBoundaryKeywords[tok.Text] || outsideBrackets[tok.Text] && tok.Text != "endconfig" && tok.Text != "endprimitive" {
-				p.errorf(tok, "expected endprimitive, found %s", tok.Text)
+				p.errorf(tok, "29.3", "expected endprimitive, found %s", tok.Text)
 				break
 			}
 		}
 		if tok.Kind == token.KindSemi {
-			p.errorf(tok, "expected a port declaration, initial or table, found ';'")
+			p.errorf(tok, "29.3", "expected a port declaration, initial or table, found ';'")
 			p.advance()
 			continue
 		}
@@ -153,14 +153,14 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 		if ok {
 			for _, d := range decls {
 				if pd, isPort := d.(*ast.PortDecl); isPort && pd.Type.Name != "" && pd.Type.Name != "reg" {
-					p.errorf(tok, "expected ',' or ';' in the primitive's port declaration")
+					p.errorf(tok, "29.3", "expected ',' or ';' in the primitive's port declaration")
 					break
 				}
 			}
 			body = append(body, decls...)
 			continue
 		}
-		p.errorf(tok, "unexpected token %q, skipping to the next declaration", tok.Text)
+		p.errorf(tok, "29.3", "unexpected token %q, skipping to the next declaration", tok.Text)
 		if p.pos == before {
 			p.recover()
 		}
@@ -177,7 +177,7 @@ func (p *parser) parseUDPTable(u *ast.UDP) {
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected endtable")
+			p.errorf(tok, "29.3", "unexpected end of file, expected endtable")
 			return
 		}
 		if tok.Kind == token.KindKeyword {
@@ -186,7 +186,7 @@ func (p *parser) parseUDPTable(u *ast.UDP) {
 				return
 			}
 			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] {
-				p.errorf(tok, "expected endtable, found %s", tok.Text)
+				p.errorf(tok, "29.3", "expected endtable, found %s", tok.Text)
 				return
 			}
 		}
@@ -200,19 +200,23 @@ func (p *parser) parseUDPTable(u *ast.UDP) {
 		row, ok := p.udpRow(p.toks[start:p.pos])
 		if ok {
 			if why := badUDPRow(row, len(u.Rows) > 0, u.Sequential); why != "" {
-				p.errorf(tok, "%s", why)
+				clause := "29.3"
+				if strings.Contains(why, "edge") {
+					clause = "29.6"
+				}
+				p.errorf(tok, clause, "%s", why)
 			}
 			u.Rows = append(u.Rows, row)
 			if row.Current != "" {
 				u.Sequential = true
 			}
 		} else {
-			p.errorf(tok, "expected a table row \"inputs : [current :] next\"")
+			p.errorf(tok, "29.3", "expected a table row \"inputs : [current :] next\"")
 		}
 		if p.peek().Kind == token.KindSemi {
 			p.advance()
 		} else if ok {
-			p.errorf(p.peek(), "expected ';' after a table row")
+			p.errorf(p.peek(), "29.3", "expected ';' after a table row")
 		}
 		if p.pos == start {
 			p.advance() // never stand still

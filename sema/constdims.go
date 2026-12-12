@@ -41,7 +41,7 @@ func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
 		switch x := x.(type) {
 		case *ast.Ident:
 			if sym := s.Lookup(x.Name).Symbol; sym != nil && neverConstant(sym) {
-				c.notConstant(x, "%q is not a constant", x.Name)
+				c.notConstant("11.2.1", x, "%q is not a constant", x.Name)
 			}
 		case *ast.Call:
 			if id, ok := x.Func.(*ast.Ident); ok && typeQueries[id.Name] || x.With != nil {
@@ -140,20 +140,20 @@ func (c *nameChecker) constantMember(s *Scope, e *ast.MemberSelect) {
 	switch {
 	case sym == nil:
 		if def, ok := c.m.comp.Lookup(id.Name); ok && def.Kind == DefModule {
-			c.notConstant(e, "a hierarchical name is not a constant (LRM 6.20.2)")
+			c.notConstant("6.20.2", e, "a hierarchical name is not a constant")
 		}
 	case sym.Kind == SymVariable || sym.Kind == SymNet:
-		c.notConstant(id, "%q is not a constant", id.Name)
+		c.notConstant("11.2.1", id, "%q is not a constant", id.Name)
 	case sym.Kind == SymInstance:
 		if def, ok := c.m.comp.Lookup(sym.Target); ok && def.Kind == DefModule {
-			c.notConstant(e, "a hierarchical name is not a constant (LRM 6.20.2)")
+			c.notConstant("6.20.2", e, "a hierarchical name is not a constant")
 		}
 	}
 }
 
-func (c *nameChecker) notConstant(at ast.Expr, format string, args ...any) {
+func (c *nameChecker) notConstant(clause string, at ast.Expr, format string, args ...any) {
 	if c.suppress == 0 {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeNotConstant, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeNotConstant, Clause: clause, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
 	}
 }
 
@@ -166,10 +166,10 @@ func (c *nameChecker) integerBound(e ast.Expr) {
 	}
 	switch lit.Kind {
 	case ast.LitReal, ast.LitTime, ast.LitNull:
-		c.badBound(lit, "%s is not an integer", lit.Text)
+		c.badBound("7.4.2", lit, "%s is not an integer", lit.Text)
 	case ast.LitInt, ast.LitUnbasedUnsized:
 		if _, digits, based := strings.Cut(lit.Text, "'"); based && strings.ContainsAny(strings.TrimLeft(digits, "sSbBoOdDhH"), "xXzZ?") {
-			c.badBound(lit, "%s has unknown bits", lit.Text)
+			c.badBound("7.4.2", lit, "%s has unknown bits", lit.Text)
 		}
 	}
 }
@@ -182,7 +182,7 @@ func (c *nameChecker) sizeBound(s *Scope, dims []ast.Dim) {
 			// "[$:-1]": the bound of a queue is not negative (LRM 7.10.5).
 			if l := literalOf(d.RightExpr); l != nil {
 				if u, ok := d.RightExpr.(*ast.Unary); ok && u.Op == "-" && strings.Trim(l.Text, "0_") != "" {
-					c.badBound(d.RightExpr, "the bound of a queue cannot be negative")
+					c.badBound("7.10", d.RightExpr, "the bound of a queue cannot be negative")
 				}
 			}
 			continue
@@ -200,7 +200,7 @@ func (c *nameChecker) sizeBound(s *Scope, dims []ast.Dim) {
 		if c.localConstant(s, size) {
 			if v, _ := c.m.Eval(s, size, nil); v.Kind == ConstInt {
 				if n, ok := v.Int64(); ok && n <= 0 {
-					c.badBound(d.LeftExpr, "the size of an array must be positive")
+					c.badBound("7.4.2", d.LeftExpr, "the size of an array must be positive")
 				}
 			}
 			continue
@@ -211,7 +211,7 @@ func (c *nameChecker) sizeBound(s *Scope, dims []ast.Dim) {
 		}
 		if lit, ok := e.(*ast.Literal); ok && lit.Kind == ast.LitInt && !strings.Contains(lit.Text, "'") {
 			if zero := strings.Trim(lit.Text, "0_") == ""; zero || negative {
-				c.badBound(d.LeftExpr, "the size of an array must be positive")
+				c.badBound("7.4.2", d.LeftExpr, "the size of an array must be positive")
 			}
 		}
 	}
@@ -236,9 +236,9 @@ func literalOf(e ast.Expr) *ast.Literal {
 	}
 }
 
-func (c *nameChecker) badBound(at ast.Expr, format string, args ...any) {
+func (c *nameChecker) badBound(clause string, at ast.Expr, format string, args ...any) {
 	if c.suppress == 0 {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at.Pos(), Message: fmt.Sprintf(format, args...)})
 	}
 }
 

@@ -363,7 +363,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		for _, name := range opts.Tops {
 			def, ok := comp.Lookup(name)
 			if !ok || def.Kind == sema.DefUDP {
-				e.emit(diag.Diagnostic{Code: diag.CodeUnknownTop, Severity: diag.Error, Message: fmt.Sprintf("top module %q is not defined", name)})
+				e.emit(diag.Diagnostic{Code: diag.CodeUnknownTop, Clause: "", Severity: diag.Error, Message: fmt.Sprintf("top module %q is not defined", name)})
 				continue
 			}
 			tops = append(tops, def)
@@ -371,7 +371,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	} else {
 		tops = comp.Tops()
 		if len(tops) == 0 && len(comp.Definitions()) > 0 {
-			e.emit(diag.Diagnostic{Code: diag.CodeNoTop, Severity: diag.Warning, Message: "the design has no top-level module"})
+			e.emit(diag.Diagnostic{Code: diag.CodeNoTop, Clause: "", Severity: diag.Warning, Message: "the design has no top-level module"})
 		}
 	}
 	for _, def := range tops {
@@ -409,8 +409,8 @@ func (e *elaborator) cancelled() bool {
 	return e.stop
 }
 
-func (e *elaborator) errorf(code string, at ast.Position, format string, args ...any) {
-	e.emit(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+func (e *elaborator) errorf(code, clause string, at ast.Position, format string, args ...any) {
+	e.emit(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
 }
 
 // addAll records diagnostics from the semantic layer.
@@ -434,7 +434,7 @@ func (e *elaborator) reserve(at ast.Position) bool {
 	if e.count > e.opts.MaxInstances {
 		e.events++
 		if !e.stop {
-			e.errorf(diag.CodeInstanceLimit, at, "the design has more than %d instances and generate blocks", e.opts.MaxInstances)
+			e.errorf(diag.CodeInstanceLimit, "", at, "the design has more than %d instances and generate blocks", e.opts.MaxInstances)
 		}
 		e.stop = true
 		return false
@@ -456,7 +456,7 @@ func (e *elaborator) refPorts(def *sema.Definition) {
 			dir = p.Direction
 		}
 		if dir == ast.DirRef && !p.Explicit && p.Name != "" {
-			e.errorf(diag.CodeUnconnectedRefPort, p.Pos(), "top-level module %q has the ref port %q, which nothing can connect (LRM 23.3.3.3)", def.Name, p.Name)
+			e.errorf(diag.CodeUnconnectedRefPort, "23.3.3.3", p.Pos(), "top-level module %q has the ref port %q, which nothing can connect", def.Name, p.Name)
 		}
 	}
 }

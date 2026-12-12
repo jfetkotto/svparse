@@ -34,7 +34,7 @@ func (e *elaborator) checkUpward(d *Design) {
 		}
 		for _, n := range at {
 			if !n.seesUpward(r.Path[0]) {
-				e.errorf(diag.CodeUndeclared, r.At, "%q is not declared, and no %q is visible above %s (LRM 23.8)", strings.Join(r.Path, "."), r.Path[0], n.Path())
+				e.errorf(diag.CodeUndeclared, "23.8", r.At, "%q is not declared, and no %q is visible above %s", strings.Join(r.Path, "."), r.Path[0], n.Path())
 				break
 			}
 		}

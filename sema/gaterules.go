@@ -46,11 +46,11 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 	if !ok || s == nil || c.suppress > 0 {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	if len(n.Delay) > shape.delays {
-		add(n.Pos(), "a "+n.Gate+" takes at most "+strconv.Itoa(shape.delays)+" delay(s), not "+strconv.Itoa(len(n.Delay))+" (LRM 28.3.3)")
+		add("28.3.3", n.Pos(), "a "+n.Gate+" takes at most "+strconv.Itoa(shape.delays)+" delay(s), not "+strconv.Itoa(len(n.Delay))+"")
 	}
 	if len(n.DriveStrength) > 0 {
 		zero := func(x string) bool { return len(x) > 1 && x[len(x)-1] == '0' }
@@ -64,15 +64,15 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 			}
 			for _, x := range st {
 				if !want(x) {
-					add(n.Pos(), "a "+n.Gate+" takes one strength for "+map[bool]string{true: "1", false: "0"}[n.Gate == "pullup"]+" (LRM 28.10)")
+					add("28.10", n.Pos(), "a "+n.Gate+" takes one strength for "+map[bool]string{true: "1", false: "0"}[n.Gate == "pullup"]+"")
 				}
 			}
 		case len(st) == 2 && n.Gate != "pullup" && n.Gate != "pulldown":
 			switch {
 			case st[0] == "highz0" && st[1] == "highz1" || st[0] == "highz1" && st[1] == "highz0":
-				add(n.Pos(), "a drive strength cannot be highz for both values (LRM 28.3.2)")
+				add("28.3.2", n.Pos(), "a drive strength cannot be highz for both values")
 			case zero(st[0]) && zero(st[1]) || one(st[0]) && one(st[1]):
-				add(n.Pos(), "a drive strength gives one strength for 0 and one for 1 (LRM 28.3.2)")
+				add("28.3.2", n.Pos(), "a drive strength gives one strength for 0 and one for 1")
 			}
 		}
 	}
@@ -80,7 +80,7 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 	for i := range n.Instances {
 		in := &n.Instances[i]
 		if len(in.Terminals) < shape.minTerms || len(in.Terminals) > shape.maxTerms {
-			add(in.Pos(), "a "+n.Gate+" has "+terminalRange(shape)+" terminal(s), not "+strconv.Itoa(len(in.Terminals))+" (LRM "+gateClause(n.Gate)+")")
+			add(gateClause(n.Gate), in.Pos(), "a "+n.Gate+" has "+terminalRange(shape)+" terminal(s), not "+strconv.Itoa(len(in.Terminals)))
 		}
 		if in.Name != "" {
 			if names == nil {
@@ -91,7 +91,7 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 				c.gateNames[s] = names
 			}
 			if names[in.Name] {
-				add(in.Pos(), "instance name "+in.Name+" is already used (LRM 28.3.4)")
+				add("28.3.4", in.Pos(), "instance name "+in.Name+" is already used")
 			}
 			names[in.Name] = true
 		}
@@ -113,7 +113,7 @@ func terminalRange(g gateShape) string {
 
 // gateArrayWidths checks that each terminal of an array of gates is one bit or
 // as wide as the array (LRM 28.3.5).
-func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance, add func(ast.Position, string)) {
+func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance, add func(clause string, at ast.Position, msg string)) {
 	d := &in.UnpackedDims[0]
 	if d.LeftExpr == nil || d.RightExpr == nil {
 		return
@@ -136,7 +136,7 @@ func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance, add func(a
 			continue
 		}
 		if w, ok := Bits(x.Type()); ok && IsIntegral(x.Type()) && w != 1 && w != count {
-			add(t.Pos(), "a terminal of an array of "+strconv.Itoa(count)+" gates is 1 or "+strconv.Itoa(count)+" bits, not "+strconv.Itoa(w)+" (LRM 28.3.5)")
+			add("28.3.6", t.Pos(), "a terminal of an array of "+strconv.Itoa(count)+" gates is 1 or "+strconv.Itoa(count)+" bits, not "+strconv.Itoa(w)+"")
 		}
 	}
 }

@@ -23,26 +23,26 @@ func (b *binder) evalMethod(n *BCall) (Const, bool) {
 		return b.evalAssocMethod(n, aa)
 	}
 	if _, _, ok := arrayElemIndex(n.Recv.Type()); !ok {
-		return b.notConst(n.src, "a call of %q is not a constant expression", n.Name)
+		return b.notConst("13.4.3", n.src, "a call of %q is not a constant expression", n.Name)
 	}
 	switch n.Method {
 	case "pop_front", "pop_back":
 		if call, ok := n.src.(*ast.Call); ok && b.effect != nil {
 			return b.effect(call)
 		}
-		return b.notConst(n.src, "%s changes the array, so it can only run in a constant function", n.Method)
+		return b.notConst("13.4.3", n.src, "%s changes the array, so it can only run in a constant function", n.Method)
 	case "delete", "push_back", "push_front", "insert", "sort", "rsort", "reverse", "shuffle":
-		return b.notConst(n.src, "%s returns no value: in a constant function, use it as a statement", n.Method)
+		return b.notConst("13.4.3", n.src, "%s returns no value: in a constant function, use it as a statement", n.Method)
 	case "size", "num":
 		if len(n.Args) != 0 {
-			return b.notConst(n.src, "%s takes no arguments", n.Method)
+			return b.notConst("13.4.3", n.src, "%s takes no arguments", n.Method)
 		}
 		v, ok := b.eval(n.Recv)
 		if !ok {
 			return Const{}, false
 		}
 		if v.Kind != ConstArray {
-			return b.notConst(n.src, "the array has no constant value")
+			return b.notConst("13.4.3", n.src, "the array has no constant value")
 		}
 		return intConst(svint.FromInt64(32, int64(len(v.Elems))).AsSigned()), true
 	}
@@ -184,12 +184,12 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 	needsWith := strings.HasPrefix(n.Method, "find")
 	switch {
 	case needsWith && n.With == nil:
-		return b.notConst(n.src, "%s needs a with clause (LRM 7.12.1)", n.Method)
+		return b.notConst("7.12.1", n.src, "%s needs a with clause", n.Method)
 	case n.Method == "shuffle":
-		return b.notConst(n.src, "shuffle is random, so it is not constant")
+		return b.notConst("7.12", n.src, "shuffle is random, so it is not constant")
 	}
 	if n.With == nil && len(n.Args) != 0 {
-		return b.notConst(n.src, "%s takes no arguments here", n.Method)
+		return b.notConst("7.12", n.src, "%s takes no arguments here", n.Method)
 	}
 	v, ok := b.eval(n.Recv)
 	if !ok {
@@ -197,7 +197,7 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 	}
 	elems, index, ok := arrayItems(n.Recv.Type(), v)
 	if !ok {
-		return b.notConst(n.src, "the array has no constant value")
+		return b.notConst("7.12", n.src, "the array has no constant value")
 	}
 	b.environment().steps += len(elems)
 	vals, ok := b.withValues(n, elems, index)
@@ -240,7 +240,7 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 			rt = n.With.Type()
 		}
 		if !IsIntegral(rt) {
-			return b.notConst(n.src, "%s needs integral values", n.Method)
+			return b.notConst("7.12", n.src, "%s needs integral values", n.Method)
 		}
 		op := map[string]func(x, y svint.Value) svint.Value{"sum": svint.Add, "product": svint.Mul, "and": svint.And, "or": svint.Or, "xor": svint.Xor}[n.Method]
 		var acc Const
@@ -254,7 +254,7 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 		}
 		for _, e := range vals {
 			if e.Kind != ConstInt {
-				return b.notConst(n.src, "%s needs integral values", n.Method)
+				return b.notConst("7.12", n.src, "%s needs integral values", n.Method)
 			}
 			acc = b.conv(intConst(op(acc.Int, e.Int)), rt)
 		}
@@ -274,7 +274,7 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 			}
 			c, ok := constCmp(vals[i], vals[best])
 			if !ok {
-				return b.notConst(n.src, "%s needs values that can be ordered", n.Method)
+				return b.notConst("7.12", n.src, "%s needs values that can be ordered", n.Method)
 			}
 			if (n.Method == "min" && c < 0) || (n.Method == "max" && c > 0) {
 				best = i
@@ -293,21 +293,21 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 			return true
 		}, false, false))
 	}
-	return b.notConst(n.src, "the array method %s is not supported in a constant expression", n.Method)
+	return b.notConst("7.12", n.src, "the array method %s is not supported in a constant expression", n.Method)
 }
 
 // orderArray runs sort, rsort or reverse on an array value (LRM 7.12.2):
 // sort and rsort are stable and order by the with clause when there is one.
 func (b *binder) orderArray(n *BCall, t Type, v Const) (Const, bool) {
 	if n.Method == "shuffle" {
-		return b.notConst(n.src, "shuffle is random, so it is not constant")
+		return b.notConst("7.12.2", n.src, "shuffle is random, so it is not constant")
 	}
 	if _, isAssoc := Resolve(t).(*AssocArray); isAssoc {
-		return b.notConst(n.src, "an associative array cannot be %sed (LRM 7.12.2)", strings.TrimSuffix(n.Method, "e"))
+		return b.notConst("7.12.2", n.src, "an associative array cannot be %sed", strings.TrimSuffix(n.Method, "e"))
 	}
 	elems, index, ok := arrayItems(t, v)
 	if !ok {
-		return b.notConst(n.src, "the array has no constant value")
+		return b.notConst("7.12.2", n.src, "the array has no constant value")
 	}
 	out := append([]Const(nil), elems...)
 	if n.Method == "reverse" {
@@ -337,7 +337,7 @@ func (b *binder) orderArray(n *BCall, t Type, v Const) (Const, bool) {
 		return c < 0
 	})
 	if bad {
-		return b.notConst(n.src, "%s needs values that can be ordered", n.Method)
+		return b.notConst("7.12.2", n.src, "%s needs values that can be ordered", n.Method)
 	}
 	sorted := make([]Const, len(out))
 	for i, k := range order {

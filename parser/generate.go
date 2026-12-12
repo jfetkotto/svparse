@@ -20,7 +20,7 @@ func (p *parser) parseGenerateRegion() ([]ast.Decl, bool) {
 	}
 	defer p.leaveGen()
 	if p.inRegion {
-		p.errorf(p.peek(), "generate regions do not nest")
+		p.errorf(p.peek(), "27.3", "generate regions do not nest")
 	}
 	defer func(outer bool) { p.inRegion = outer }(p.inRegion)
 	p.inRegion = true
@@ -33,7 +33,7 @@ func (p *parser) parseGenerateRegion() ([]ast.Decl, bool) {
 
 func (p *parser) enterGen() bool {
 	if p.genDepth >= maxGenDepth {
-		p.errorf(p.peek(), "generate constructs nested more than %d deep", maxGenDepth)
+		p.errorf(p.peek(), "", "generate constructs nested more than %d deep", maxGenDepth)
 		return false
 	}
 	p.genDepth++
@@ -85,7 +85,7 @@ func (p *parser) parseGenerateBranch() *ast.GenerateBlock {
 	defer p.leaveGen()
 	body, ok := p.parseDecl()
 	if !ok {
-		p.errorf(p.peek(), "expected a generate item, found %s", describeTok(p.peek()))
+		p.errorf(p.peek(), "27.5", "expected a generate item, found %s", describeTok(p.peek()))
 	}
 	n.Body = body
 	n.Position = p.spanFrom(start)
@@ -95,13 +95,13 @@ func (p *parser) parseGenerateBranch() *ast.GenerateBlock {
 // parenGroup consumes "( ... )" and returns the tokens between the
 // parentheses. A missing parenthesis is reported and yields what was seen.
 func (p *parser) parenGroup() []preprocessor.Token {
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("27.5", token.KindLParen, "'('") {
 		return nil
 	}
 	open := p.pos
 	p.collectUntil(token.KindRParen)
 	end := p.pos
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("27.5", token.KindRParen, "')'")
 	return p.toks[open:end]
 }
 
@@ -154,23 +154,23 @@ func (p *parser) parseGenerateFor() ([]ast.Decl, bool) {
 		n.Var = tok.Text
 		hdr.advance()
 	} else {
-		hdr.errorf(tok, "expected the loop variable")
+		hdr.errorf(tok, "27.4", "expected the loop variable")
 	}
-	if hdr.expectKind(token.KindAssign, "'='") {
+	if hdr.expectKind("27.4", token.KindAssign, "'='") {
 		n.Init = hdr.parseExpr()
 	}
-	hdr.expectKind(token.KindSemi, "';'")
+	hdr.expectKind("27.4", token.KindSemi, "';'")
 	n.Cond = hdr.parseExpr()
-	hdr.expectKind(token.KindSemi, "';'")
+	hdr.expectKind("27.4", token.KindSemi, "';'")
 	steps := hdr.parseAssignList(token.KindEOF)
 	if len(steps) > 0 {
 		n.Step = steps[0]
 	}
 	switch {
 	case len(steps) != 1 || !stepsVariable(steps[0]):
-		hdr.errorf(hdr.peek(), "expected one assignment, ++ or -- as the loop step")
+		hdr.errorf(hdr.peek(), "27.4", "expected one assignment, ++ or -- as the loop step")
 	case hdr.pos < len(hdr.toks):
-		hdr.errorf(hdr.peek(), "unexpected %s after the loop step", describeTok(hdr.peek()))
+		hdr.errorf(hdr.peek(), "27.4", "unexpected %s after the loop step", describeTok(hdr.peek()))
 	}
 	p.suppressed = append(p.suppressed, hdr.allErrors()...)
 	n.Body = p.parseGenerateBranch()
@@ -192,7 +192,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected endcase")
+			p.errorf(tok, "27.5", "unexpected end of file, expected endcase")
 			break
 		}
 		if tok.Kind == token.KindKeyword && tok.Text == "endcase" {
@@ -200,7 +200,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 			break
 		}
 		if tok.Kind == token.KindKeyword && (isEndKeyword(tok.Text) || outsideBrackets[tok.Text]) {
-			p.errorf(tok, "expected endcase, found %s", tok.Text)
+			p.errorf(tok, "27.5", "expected endcase, found %s", tok.Text)
 			break
 		}
 		itemStart := p.pos
@@ -215,7 +215,7 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 			item.Exprs = p.splitExprs(toks)
 			p.advance() // ':'
 		} else {
-			p.errorf(tok, "expected a case item, found %s", describeTok(tok))
+			p.errorf(tok, "27.5", "expected a case item, found %s", describeTok(tok))
 			p.advance() // never stand still
 			continue
 		}
@@ -277,7 +277,7 @@ func (p *parser) splitExprs(toks []preprocessor.Token) []ast.Expr {
 			out = append(out, e)
 		} else if len(toks) > 0 {
 			at := toks[min(to, len(toks)-1)]
-			p.suppressed = append(p.suppressed, Error{File: at.File, Line: at.Line, Character: at.Character, Message: "expected an expression in the list"})
+			p.suppressed = append(p.suppressed, Error{Clause: "27.5", File: at.File, Line: at.Line, Character: at.Character, Message: "expected an expression in the list"})
 		}
 	}
 	for i, tok := range toks {

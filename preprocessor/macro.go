@@ -47,12 +47,12 @@ func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 	// their own checks and use "`assert(x)", and a macro use is told from the
 	// keyword by its backtick. A directive name is reported below.
 	if !ok || nameTok.Line != directiveTok.Line || (nameTok.Kind != token.KindIdent && nameTok.Kind != token.KindKeyword) {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "define not followed by a macro name")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.5.1", "define not followed by a macro name")
 		return
 	}
 
 	if compilerDirectives[nameTok.Text] {
-		p.errorf(nameTok.File, nameTok.Line, nameTok.Character, "%q is a compiler directive and cannot be redefined as a macro (LRM 22.5.1)", nameTok.Text)
+		p.errorf(nameTok.File, nameTok.Line, nameTok.Character, "22.5.1", "%q is a compiler directive and cannot be redefined as a macro", nameTok.Text)
 	}
 	var params []macroParam
 	isFunctionLike := false
@@ -92,7 +92,7 @@ func isAdjacent(a, b Token) bool {
 func (p *preprocessor) parseMacroParams(directiveTok Token, src *tokenSource) ([]macroParam, bool) {
 	groups, closed := p.splitBalancedArgs(src)
 	if !closed {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "define parameter list missing closing ')'")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.5.1", "define parameter list missing closing ')'")
 		return nil, false
 	}
 	if isEmptyParenGroups(groups) {
@@ -103,7 +103,7 @@ func (p *preprocessor) parseMacroParams(directiveTok Token, src *tokenSource) ([
 	for _, g := range groups {
 		param, ok := parseParamGroup(g)
 		if !ok {
-			p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "malformed macro parameter")
+			p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.5.1", "malformed macro parameter")
 			continue
 		}
 		params = append(params, param)
@@ -191,7 +191,7 @@ func (p *preprocessor) collectLogicalLine(src *tokenSource, startLine int) []Tok
 func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
 	nameTok, ok := p.next(src)
 	if !ok || nameTok.Kind != token.KindIdent {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "undef not followed by a macro name")
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.5.2", "undef not followed by a macro name")
 		return
 	}
 	p.note(nameTok.Text)
@@ -218,7 +218,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		next, ok := p.peek(src)
 		if !ok || next.Kind != token.KindLParen {
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
-				"function-like macro %q referenced without arguments", def.name)
+				"22.5.1", "function-like macro %q referenced without arguments", def.name)
 			p.put(invocationTok)
 			return
 		}
@@ -226,7 +226,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		groups, closed := p.splitBalancedArgs(src)
 		if !closed {
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
-				"unterminated argument list for macro %q", def.name)
+				"22.5.1", "unterminated argument list for macro %q", def.name)
 			return
 		}
 		if !(isEmptyParenGroups(groups) && len(def.params) == 0) {
@@ -239,7 +239,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 			// dropped, so "`define F(a) a" invoked as "`F(1,2)" expanded to
 			// "1" with nothing said about the 2.
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
-				"macro %q invoked with %d arguments, expects %d", def.name, len(argGroups), len(def.params))
+				"22.5.1", "macro %q invoked with %d arguments, expects %d", def.name, len(argGroups), len(def.params))
 		}
 	}
 
@@ -311,9 +311,9 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		switch {
 		case t.Kind != token.KindTick:
 		case len(t.Text) > 1:
-			p.errorf(t.File, t.Line, t.Character, "malformed numeric literal %q", t.Text)
+			p.errorf(t.File, t.Line, t.Character, "22.5.1", "malformed numeric literal %q", t.Text)
 		case i+1 < len(out) && out[i+1].Kind == token.KindIdent && isAdjacent(t, out[i+1]):
-			p.errorf(t.File, t.Line, t.Character, "malformed numeric literal %q", t.Text+out[i+1].Text)
+			p.errorf(t.File, t.Line, t.Character, "22.5.1", "malformed numeric literal %q", t.Text+out[i+1].Text)
 		}
 	}
 	return out
@@ -596,7 +596,7 @@ func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName stri
 			return param.defaultToks, true
 		}
 		p.errorf(invocation.File, invocation.Line, invocation.Character,
-			"macro %q invoked without required argument %q", def.name, paramName)
+			"22.5.1", "macro %q invoked without required argument %q", def.name, paramName)
 		return nil, true
 	}
 	return nil, false

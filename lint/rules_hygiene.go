@@ -9,19 +9,22 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "unreachable-code",
+		Clause:   "12.8",
 		Doc:      "statements follow a return, break, continue or disable in the same block and can never run",
 		Severity: diag.Warning,
 		Check:    checkUnreachable,
 	})
 	Register(Rule{
 		Name:     "shadowed-declaration",
+		Clause:   "23.9",
 		Doc:      "a declaration hides one of the same name in an enclosing scope, so a use means a different thing than it looks",
 		Severity: diag.Warning,
 		Check:    checkShadowing,
 	})
 	registerOperandRule(Rule{
 		Name:     "sign-mixing",
-		Doc:      "an arithmetic or bitwise operator mixes signed and unsigned operands, so the signed one is silently read as unsigned (LRM 11.8.1)",
+		Clause:   "11.8.1",
+		Doc:      "an arithmetic or bitwise operator mixes signed and unsigned operands, so the signed one is silently read as unsigned",
 		Severity: diag.Warning,
 	}, signSensitiveOps, signMixing)
 }

@@ -291,7 +291,7 @@ func (c *Compilation) build() *index {
 			}
 			for _, name := range declaredNames(d) {
 				if prev, dup := u.members[name.name]; dup {
-					set.Add(duplicate(diag.CodeDuplicateDeclaration, "declaration", name.name, name.decl, prev))
+					set.Add(duplicate(diag.CodeDuplicateDeclaration, "3.13", "declaration", name.name, name.decl, prev))
 					continue
 				}
 				u.members[name.name] = name.decl
@@ -338,15 +338,15 @@ func (idx *index) add(def *Definition, set *diag.Set) {
 		space = idx.configs
 	}
 	if prev, dup := space[def.Name]; dup {
-		set.Add(duplicate(diag.CodeDuplicateDefinition, def.Kind.String(), def.Name, def.Decl, prev.Decl))
+		set.Add(duplicate(diag.CodeDuplicateDefinition, "3.13", def.Kind.String(), def.Name, def.Decl, prev.Decl))
 		return
 	}
 	space[def.Name] = def
 }
 
-func duplicate(code, what, name string, at, first ast.Decl) diag.Diagnostic {
+func duplicate(code, clause, what, name string, at, first ast.Decl) diag.Diagnostic {
 	return diag.Diagnostic{
-		Code:     code,
+		Code: code, Clause: clause,
 		Severity: diag.Error,
 		Range:    at.Pos(),
 		Message:  fmt.Sprintf("%s %q is already defined", what, name),

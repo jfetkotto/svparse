@@ -24,7 +24,7 @@ func (p *parser) parseHeaderPorts() []ast.Port {
 	if len(ports) > 0 && !declaresPort(ports[0]) {
 		for i := 1; i < len(ports); i++ {
 			if declaresPort(ports[i]) {
-				p.errorf(starts[i], "expected a port name: this list began without declarations")
+				p.errorf(starts[i], "23.2.2", "expected a port name: this list began without declarations")
 				break
 			}
 		}
@@ -44,7 +44,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	ends := groupEnds(p.toks[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
-		p.errorf(p.peek(), "unterminated port list")
+		p.errorf(p.peek(), "23.2.2", "unterminated port list")
 	}
 	if isEmptyGroups(groups) {
 		return nil, nil
@@ -55,7 +55,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	for i, group := range groups {
 		// "{ attribute_instance } ansi_port_declaration" (LRM A.1.3).
 		if bare := p.dropAttributes(group); len(bare) == 0 && len(group) > 0 {
-			p.errorf(group[0], "an attribute must be followed by a port declaration")
+			p.errorf(group[0], "23.2.2", "an attribute must be followed by a port declaration")
 			continue
 		} else {
 			group = bare
@@ -90,7 +90,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	// A list of bare port names may skip one (LRM 23.2.1); a list of
 	// declarations may not.
 	if empty >= 0 && declared {
-		p.errorf(separatorOf(ends, empty), "empty entry in the port list")
+		p.errorf(separatorOf(ends, empty), "23.2.2", "empty entry in the port list")
 	}
 	for _, e := range entries {
 		starts = append(starts, e[0])
@@ -167,7 +167,7 @@ func (p *parser) parsePortEntry(group []preprocessor.Token) (ast.Port, bool) {
 		// name, with no error to notice it by). Recorded rather than silently
 		// discarded, same reasoning as parseVariableDeclarator's identical
 		// check.
-		p.errorf(sub.peek(), "unexpected trailing tokens after port %q", nameTok.Text)
+		p.errorf(sub.peek(), "23.2.2", "unexpected trailing tokens after port %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return port, true
@@ -253,7 +253,7 @@ func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 	}
 	switch next := p.peek(); next.Text {
 	case "input", "output", "inout", "ref":
-		p.errorf(next, "a port has one direction, found %q", next.Text)
+		p.errorf(next, "23.2.2.3", "a port has one direction, found %q", next.Text)
 		p.advance()
 	}
 	return dir, isVar
@@ -308,7 +308,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 
 	for p.peek().Kind == token.KindComma {
 		p.advance()
-		nt, ok := p.expectIdent()
+		nt, ok := p.expectIdent("23.2.2.1")
 		if !ok {
 			break
 		}
@@ -321,7 +321,7 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindSemi {
 		p.advance()
 	} else {
-		p.errorf(p.peek(), "expected ';' after port declaration")
+		p.errorf(p.peek(), "23.2.2.1", "expected ';' after port declaration")
 	}
 	return decls, true
 }
@@ -334,7 +334,7 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 	}
 	p.advance() // '#'
 	if p.peek().Kind != token.KindLParen {
-		p.errorf(p.peek(), "expected '(' after '#'")
+		p.errorf(p.peek(), "23.2.3", "expected '(' after '#'")
 		return nil
 	}
 	p.advance() // '('
@@ -343,7 +343,7 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 	ends := groupEnds(p.toks[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
-		p.errorf(p.peek(), "unterminated parameter port list")
+		p.errorf(p.peek(), "23.2.3", "unterminated parameter port list")
 	}
 	if isEmptyGroups(groups) {
 		return nil
@@ -354,7 +354,7 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 		if len(group) == 0 {
 			// Every entry declares a parameter (LRM A.1.3), so "#(int A = 1,)"
 			// is reported at its comma.
-			p.errorf(separatorOf(ends, i), "empty entry in the parameter port list")
+			p.errorf(separatorOf(ends, i), "23.2.3", "empty entry in the parameter port list")
 			continue
 		}
 		param, ok := p.parseParamPortEntry(group)
@@ -396,7 +396,7 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 		param.DefaultExpr = deferSpan(value)
 		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {
-		p.errorf(sub.peek(), "unexpected trailing tokens after parameter %q", nameTok.Text)
+		p.errorf(sub.peek(), "23.2.3", "unexpected trailing tokens after parameter %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return param, true

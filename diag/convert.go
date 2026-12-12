@@ -11,7 +11,7 @@ import (
 func FromParser(errs []parser.Error) []Diagnostic {
 	out := make([]Diagnostic, len(errs))
 	for i, e := range errs {
-		out[i] = point(CodeSyntaxError, e.File, e.Line, e.Character, e.Message)
+		out[i] = point(CodeSyntaxError, e.Clause, e.File, e.Line, e.Character, e.Message)
 	}
 	return out
 }
@@ -21,16 +21,17 @@ func FromParser(errs []parser.Error) []Diagnostic {
 func FromPreprocessor(errs []preprocessor.Error) []Diagnostic {
 	out := make([]Diagnostic, len(errs))
 	for i, e := range errs {
-		out[i] = point(CodePreprocessorError, e.File, e.Line, e.Character, e.Message)
+		out[i] = point(CodePreprocessorError, e.Clause, e.File, e.Line, e.Character, e.Message)
 	}
 	return out
 }
 
-func point(code, file string, line, char int, msg string) Diagnostic {
+func point(code, clause, file string, line, char int, msg string) Diagnostic {
 	return Diagnostic{
 		Code:     code,
 		Severity: Error,
 		Range:    ast.Position{File: file, Line: line, Character: char, EndLine: line, EndCharacter: char},
 		Message:  msg,
+		Clause:   clause,
 	}
 }

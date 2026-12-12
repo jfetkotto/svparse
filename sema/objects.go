@@ -170,7 +170,7 @@ func (b *binder) bindNew(target Type, e *ast.New) BoundExpr {
 func (b *binder) evalThis(n *BThis) (Const, bool) {
 	env := b.environment()
 	if env.cur == nil || env.cur.this == nil {
-		return b.notConst(n.src, "this is only an object inside a method (LRM 8.11)")
+		return b.notConst("8.11", n.src, "this is only an object inside a method")
 	}
 	return Const{Kind: ConstObject, obj: env.cur.this}, true
 }
@@ -182,7 +182,7 @@ func (b *binder) evalNew(n *BNew) (Const, bool) {
 			return Const{}, false
 		}
 		if x.Kind != ConstObject {
-			return b.notConst(n.src, "new can only copy an object, not null (LRM 8.12)")
+			return b.notConst("8.12", n.src, "new can only copy an object, not null")
 		}
 		o, ok := b.allocate(n.src, x.obj.class, x.obj.scope)
 		if !ok {
@@ -196,10 +196,10 @@ func (b *binder) evalNew(n *BNew) (Const, bool) {
 	cs := b.scopeOfClass(n.Class)
 	cl, _ := cs.nodeClass()
 	if cl == nil || len(cl.Params) > 0 {
-		return b.notConst(n.src, "class %s cannot be built in a constant function", n.Class)
+		return b.notConst("8.7", n.src, "class %s cannot be built in a constant function", n.Class)
 	}
 	if cl.Virtual || cl.IsInterfaceClass {
-		return b.notConst(n.src, "class %s is abstract and cannot be built (LRM 8.21)", n.Class)
+		return b.notConst("8.21", n.src, "class %s is abstract and cannot be built", n.Class)
 	}
 	o, ok := b.allocate(n.src, n.Class, cs)
 	if !ok {
@@ -227,14 +227,14 @@ func (b *binder) allocate(at ast.Expr, cl *Class, cs *Scope) (*object, bool) {
 	env.objects++
 	env.effect()
 	if env.objects > maxElems {
-		b.errorf(diag.CodeConstantLimit, at.Pos(), "constant evaluation made more than %d objects", maxElems)
+		b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation made more than %d objects", maxElems)
 		env.limit = true
 		return nil, false
 	}
 	o := &object{class: cl, scope: cs, fields: map[*Symbol]Const{}}
 	for s, depth := cs, 0; s != nil && depth <= maxDepth; s, depth = b.m.superScope(s), depth+1 {
 		if cl, ok := s.nodeClass(); !ok || len(cl.Params) > 0 {
-			return nil, b.fail(at, "class %s cannot be built in a constant function", o.class)
+			return nil, b.fail("13.4.3", at, "class %s cannot be built in a constant function", o.class)
 		}
 		for _, sym := range s.order {
 			if !isProperty(sym) || isStaticProperty(sym) {
@@ -243,7 +243,7 @@ func (b *binder) allocate(at ast.Expr, cl *Class, cs *Scope) (*object, bool) {
 			t := b.typeOfSymbol(sym)
 			v, ok := defaultValue(t)
 			if !ok {
-				return nil, b.fail(at, "property %q has type %s, which a constant function cannot hold", sym.Name, t)
+				return nil, b.fail("13.4.3", at, "property %q has type %s, which a constant function cannot hold", sym.Name, t)
 			}
 			o.fields[sym] = v
 		}
@@ -256,7 +256,7 @@ func (b *binder) allocate(at ast.Expr, cl *Class, cs *Scope) (*object, bool) {
 // initialisers (LRM 8.7, 8.17).
 func (b *binder) construct(at ast.Expr, o *object, cs *Scope, ctor *Symbol, args []BoundExpr, formals []int, depth int) bool {
 	if depth > maxDepth {
-		return b.fail(at, "class %s inherits from itself", o.class)
+		return b.fail("8.13", at, "class %s inherits from itself", o.class)
 	}
 	if ctor != nil {
 		call := &BCall{exprInfo: exprInfo{Void, at}, Name: "new", Sym: ctor, Args: args, Formals: formals}
@@ -264,13 +264,13 @@ func (b *binder) construct(at ast.Expr, o *object, cs *Scope, ctor *Symbol, args
 		return ok
 	}
 	if len(args) > 0 {
-		return b.fail(at, "class %s has no constructor taking arguments", cs.Name)
+		return b.fail("8.7", at, "class %s has no constructor taking arguments", cs.Name)
 	}
 	return b.implicitSuperNew(at, o, cs, depth) && b.initFields(o, cs)
 }
 
-func (b *binder) fail(at ast.Expr, format string, args ...any) bool {
-	b.notConst(at, format, args...)
+func (b *binder) fail(clause string, at ast.Expr, format string, args ...any) bool {
+	b.notConst(clause, at, format, args...)
 	return false
 }
 
@@ -299,11 +299,11 @@ func (b *binder) superNew(n *BCall) (Const, bool) {
 	env := b.environment()
 	cur := env.cur
 	if cur == nil || cur.this == nil || cur.fn == nil || cur.fn.Name != "new" {
-		return b.notConst(n.src, "super.new can only be called in a constructor (LRM 8.15)")
+		return b.notConst("8.15", n.src, "super.new can only be called in a constructor")
 	}
 	base := b.m.superScope(cur.sym.Scope)
 	if base == nil {
-		return b.notConst(n.src, "the class has no base class to call super.new on")
+		return b.notConst("8.15", n.src, "the class has no base class to call super.new on")
 	}
 	ctor, ok := base.syms["new"]
 	if !ok || ctor.Kind != SymFunction {
@@ -368,7 +368,7 @@ func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 	t := b.typeOfSymbol(sym)
 	v, ok := defaultValue(t)
 	if !ok {
-		return b.notConst(at, "property %q has type %s, which a constant function cannot hold", sym.Name, t)
+		return b.notConst("8.9", at, "property %q has type %s, which a constant function cannot hold", sym.Name, t)
 	}
 	if env.statics == nil {
 		env.statics = map[*Symbol]Const{}
@@ -394,11 +394,11 @@ func (b *binder) propertyValue(at ast.Expr, sym *Symbol) (Const, bool) {
 	}
 	env := b.environment()
 	if env.cur == nil || env.cur.this == nil {
-		return b.notConst(at, "property %q needs an object", sym.Name)
+		return b.notConst("8.5", at, "property %q needs an object", sym.Name)
 	}
 	v, ok := env.cur.this.fields[sym]
 	if !ok {
-		return b.notConst(at, "the object has no property %q", sym.Name)
+		return b.notConst("8.5", at, "the object has no property %q", sym.Name)
 	}
 	return v, true
 }
@@ -406,14 +406,14 @@ func (b *binder) propertyValue(at ast.Expr, sym *Symbol) (Const, bool) {
 // fieldValue reads property n.Field of the object x.
 func (b *binder) fieldValue(n *BMember, x Const) (Const, bool) {
 	if x.Kind == ConstNull {
-		return b.notConst(n.src, "property %q is read through a null handle", n.Field)
+		return b.notConst("8.4", n.src, "property %q is read through a null handle", n.Field)
 	}
 	if n.Sym == nil || !isProperty(n.Sym) {
-		return b.notConst(n.src, "%q is not a property", n.Field)
+		return b.notConst("8.5", n.src, "%q is not a property", n.Field)
 	}
 	v, ok := x.obj.fields[n.Sym]
 	if !ok {
-		return b.notConst(n.src, "the object has no property %q", n.Field)
+		return b.notConst("8.5", n.src, "the object has no property %q", n.Field)
 	}
 	return v, true
 }
@@ -463,10 +463,10 @@ func (it *interp) propertyLvalue(at ast.Expr, sym *Symbol, o *object) (*lval, bo
 		return &lval{sym: sym, static: true, leafT: t}, true
 	}
 	if o == nil {
-		return nil, it.fail(at, "property %q needs an object", sym.Name)
+		return nil, it.fail("8.5", at, "property %q needs an object", sym.Name)
 	}
 	if _, ok := o.fields[sym]; !ok {
-		return nil, it.fail(at, "the object has no property %q", sym.Name)
+		return nil, it.fail("8.5", at, "the object has no property %q", sym.Name)
 	}
 	return &lval{sym: sym, obj: o, leafT: t}, true
 }
@@ -475,7 +475,7 @@ func (it *interp) propertyLvalue(at ast.Expr, sym *Symbol, o *object) (*lval, bo
 func (it *interp) memberLvalue(sc *Scope, e *ast.MemberSelect, cl *Class) (*lval, bool) {
 	sym := it.b.classMember(cl, e.Member)
 	if sym == nil || !isProperty(sym) {
-		return nil, it.fail(e, "class %s has no property %q", cl, e.Member)
+		return nil, it.fail("8.5", e, "class %s has no property %q", cl, e.Member)
 	}
 	if isStaticProperty(sym) {
 		return it.propertyLvalue(e, sym, nil)
@@ -485,7 +485,7 @@ func (it *interp) memberLvalue(sc *Scope, e *ast.MemberSelect, cl *Class) (*lval
 		return nil, false
 	}
 	if v.Kind != ConstObject {
-		return nil, it.fail(e, "property %q is written through a null handle", e.Member)
+		return nil, it.fail("8.4", e, "property %q is written through a null handle", e.Member)
 	}
 	return it.propertyLvalue(e, sym, v.obj)
 }

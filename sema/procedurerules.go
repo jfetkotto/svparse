@@ -35,7 +35,7 @@ func (c *checker) procedureRules(s *Scope, d ast.Decl) {
 	switch d.(type) {
 	case *ast.Initial, *ast.Always, *ast.Final:
 		if s != nil && (s.Kind == ScopePackage || s.Kind == ScopeUnit) {
-			c.errorf(diag.CodeInvalidStatement, d.Pos(), "a package or the compilation unit holds no procedures (LRM 3.12.1, 9.2)")
+			c.errorf(diag.CodeInvalidStatement, "3.12.1, 9.2", d.Pos(), "a package or the compilation unit holds no procedures")
 		}
 	}
 	switch n := d.(type) {
@@ -43,21 +43,21 @@ func (c *checker) procedureRules(s *Scope, d ast.Decl) {
 		switch n.Kind {
 		case "always_comb", "always_latch":
 			if t := timedIn(n.Body); t != nil {
-				c.errorf(diag.CodeInvalidStatement, t.Pos(), "%s has no blocking timing control (LRM 9.2.2.2)", n.Kind)
+				c.errorf(diag.CodeInvalidStatement, "9.2.2.2", t.Pos(), "%s has no blocking timing control", n.Kind)
 			}
 		case "always_ff":
 			ts, ok := n.Body.(*ast.TimedStmt)
 			if !ok || ts.Control == nil || !ts.Control.Star && len(ts.Control.Events) == 0 {
-				c.errorf(diag.CodeInvalidStatement, n.Pos(), "always_ff has an event control (LRM 9.2.2.4)")
+				c.errorf(diag.CodeInvalidStatement, "9.2.2.4", n.Pos(), "always_ff has an event control")
 				return
 			}
 			if t := timedIn(ts.Body); t != nil {
-				c.errorf(diag.CodeInvalidStatement, t.Pos(), "always_ff has no blocking timing control after its event control (LRM 9.2.2.4)")
+				c.errorf(diag.CodeInvalidStatement, "9.2.2.4", t.Pos(), "always_ff has no blocking timing control after its event control")
 			}
 		}
 	case *ast.Final:
 		if t := timedIn(n.Body); t != nil {
-			c.errorf(diag.CodeInvalidStatement, t.Pos(), "a final procedure takes no time (LRM 9.2.3)")
+			c.errorf(diag.CodeInvalidStatement, "9.2.3", t.Pos(), "a final procedure takes no time")
 		}
 	}
 }
@@ -81,17 +81,17 @@ func (c *checker) argumentRules(s *Scope, lifetime string, args []ast.Arg, outOf
 	for i := range args {
 		a := &args[i]
 		if a.Direction == ast.DirRef && !automatic {
-			c.errorf(diag.CodeInvalidStatement, a.Pos(), "ref argument %q needs an automatic subroutine (LRM 13.5.2)", a.Name)
+			c.errorf(diag.CodeInvalidStatement, "13.5.2", a.Pos(), "ref argument %q needs an automatic subroutine", a.Name)
 		}
 		if a.DefaultExpr != nil && a.Type.Name != "" {
 			ft, _ := c.m.ResolveType(s, &a.Type)
 			x, _ := c.m.Query(s, a.DefaultExpr)
 			if lit, isLit := unparen(a.DefaultExpr).(*ast.Literal); isLit && ft == String && (lit.Kind == ast.LitInt || lit.Kind == ast.LitReal) {
-				c.errorf(diag.CodeIncompatibleTypes, a.DefaultExpr.Pos(), "the default of %q is a number, but the argument is a string (LRM 13.5.3)", a.Name)
+				c.errorf(diag.CodeIncompatibleTypes, "13.5.3", a.DefaultExpr.Pos(), "the default of %q is a number, but the argument is a string", a.Name)
 			}
 			if ft != nil && x != nil && !IsInvalid(ft) && !IsInvalid(x.Type()) && !unknownType(ft) && !unknownType(x.Type()) && !isTypeParam(Resolve(ft)) && len(a.UnpackedDims) == 0 {
 				if Assignment(ft, x.Type()) == Incompatible {
-					c.errorf(diag.CodeIncompatibleTypes, a.DefaultExpr.Pos(), "the default of %q is %s, which does not convert to %s (LRM 13.5.3)", a.Name, x.Type(), ft)
+					c.errorf(diag.CodeIncompatibleTypes, "13.5.3", a.DefaultExpr.Pos(), "the default of %q is %s, which does not convert to %s", a.Name, x.Type(), ft)
 				}
 			}
 		}
@@ -110,7 +110,7 @@ func (c *checker) eventOperand(s *Scope, e ast.Expr, what string) {
 	}
 	switch Resolve(x.Type()).(type) {
 	case *Integral, *PackedArray, *Enum, *Struct, *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
-		c.errorf(diag.CodeIncompatibleTypes, e.Pos(), "the %s operand is %s, not an event (LRM 15.5)", what, x.Type())
+		c.errorf(diag.CodeIncompatibleTypes, "15.5", e.Pos(), "the %s operand is %s, not an event", what, x.Type())
 	}
 }
 
@@ -152,11 +152,11 @@ func (c *checker) interprocessCall(s *Scope, call *ast.Call) (blocks, found bool
 	}
 	sig, known := methods[m.Member]
 	if !known {
-		c.errorf(diag.CodeInvalidExpression, m.Pos(), "%s has no method %q (LRM 15)", cl.Name, m.Member)
+		c.errorf(diag.CodeInvalidExpression, syncClause(cl.Name), m.Pos(), "%s has no method %q", cl.Name, m.Member)
 		return false, true
 	}
 	if n := len(call.Args); n < sig.lo || n > sig.hi {
-		c.errorf(diag.CodeArgumentCount, call.Pos(), "%s.%s takes %d to %d argument(s), not %d (LRM 15)", cl.Name, m.Member, sig.lo, sig.hi, n)
+		c.errorf(diag.CodeArgumentCount, syncClause(cl.Name), call.Pos(), "%s.%s takes %d to %d argument(s), not %d", cl.Name, m.Member, sig.lo, sig.hi, n)
 	} else if cl.Elem != nil && len(call.Args) == 1 {
 		// A typed mailbox carries one type: a message put in it converts to it,
 		// and one taken out is read into a variable of that type (LRM 15.4).
@@ -164,14 +164,22 @@ func (c *checker) interprocessCall(s *Scope, call *ast.Call) (blocks, found bool
 			switch m.Member {
 			case "put", "try_put":
 				if Assignment(cl.Elem, a.Type()) == Incompatible {
-					c.errorf(diag.CodeIncompatibleTypes, call.Args[0].Pos(), "%s cannot be put in a mailbox of %s (LRM 15.4)", a.Type(), cl.Elem)
+					c.errorf(diag.CodeIncompatibleTypes, "15.4", call.Args[0].Pos(), "%s cannot be put in a mailbox of %s", a.Type(), cl.Elem)
 				}
 			default:
 				if !Equivalent(cl.Elem, a.Type()) {
-					c.errorf(diag.CodeIncompatibleTypes, call.Args[0].Pos(), "a mailbox of %s gives its message to a variable of that type, not %s (LRM 15.4)", cl.Elem, a.Type())
+					c.errorf(diag.CodeIncompatibleTypes, "15.4", call.Args[0].Pos(), "a mailbox of %s gives its message to a variable of that type, not %s", cl.Elem, a.Type())
 				}
 			}
 		}
 	}
 	return sig.blocks, true
+}
+
+// syncClause is the clause of the built-in class name, semaphore or mailbox.
+func syncClause(name string) string {
+	if name == "semaphore" {
+		return "15.3"
+	}
+	return "15.4"
 }

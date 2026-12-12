@@ -87,9 +87,9 @@ type nameChecker struct {
 	coverage int
 }
 
-func (c *nameChecker) warnf(at ast.Position, format string, args ...any) {
+func (c *nameChecker) warnf(clause string, at ast.Position, format string, args ...any) {
 	if c.suppress == 0 {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeNonStandard, Severity: diag.Warning, Range: at, Message: fmt.Sprintf(format, args...)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeNonStandard, Clause: clause, Severity: diag.Warning, Range: at, Message: fmt.Sprintf(format, args...)})
 	}
 }
 
@@ -123,8 +123,8 @@ func (c *nameChecker) unsizedConcats(e ast.Expr) {
 				if lit.Kind == ast.LitUnbasedUnsized {
 					width, sev = 1, diag.Warning
 				}
-				c.set.Add(diag.Diagnostic{Code: diag.CodeUnsizedConcat, Severity: sev, Range: lit.Pos(),
-					Message: fmt.Sprintf("unsized constant %s in a concatenation is taken as %d bit(s) wide (LRM 11.4.12)", lit.Text, width)})
+				c.set.Add(diag.Diagnostic{Code: diag.CodeUnsizedConcat, Clause: "11.4.12", Severity: sev, Range: lit.Pos(),
+					Message: fmt.Sprintf("unsized constant %s in a concatenation is taken as %d bit(s) wide", lit.Text, width)})
 				break
 			}
 		}
@@ -206,7 +206,7 @@ func (c *nameChecker) noHierarchy(s *Scope, e ast.Expr) {
 			return true
 		}
 		if def, ok := c.m.comp.Lookup(inst.Target); ok && def.Kind == DefInterface {
-			c.warnf(m.Pos(), "%q is read through the hierarchy in a parameter value (LRM 6.20.2)", id.Name+"."+m.Member)
+			c.warnf("6.20.2", m.Pos(), "%q is read through the hierarchy in a parameter value", id.Name+"."+m.Member)
 		}
 		return true
 	})
@@ -274,7 +274,8 @@ func (c *nameChecker) checkOrder(s *Scope, id *ast.Ident, sym *Symbol) {
 		if sc == sym.Scope {
 			if around {
 				d.Severity = diag.Warning
-				d.Message = fmt.Sprintf("%q is declared later, outside this generate block: here it is a different, implicit net (LRM 6.10)", id.Name)
+				d.Message = fmt.Sprintf("%q is declared later, outside this generate block: here it is a different, implicit net", id.Name)
+				d.Clause = "6.10"
 			}
 			c.set.Add(d)
 			return
@@ -287,8 +288,8 @@ func (c *nameChecker) checkOrder(s *Scope, id *ast.Ident, sym *Symbol) {
 // declared before it is used, apart from implicit nets (LRM 6.5); only task
 // and function names may refer forward (LRM 3.12.1, 13.7).
 func usedBefore(id *ast.Ident) diag.Diagnostic {
-	return diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: id.Pos(),
-		Message: fmt.Sprintf("%q is used before its declaration (LRM 6.5)", id.Name)}
+	return diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.5", Severity: diag.Error, Range: id.Pos(),
+		Message: fmt.Sprintf("%q is used before its declaration", id.Name)}
 }
 
 // declaredLater reports whether sym, which id in scope s resolves to, is a
@@ -473,8 +474,8 @@ func (c *nameChecker) noSpecparams(s *Scope, p *ast.Parameter) {
 		if id, ok := n.(*ast.Ident); ok {
 			if sym := s.Lookup(id.Name).Symbol; sym != nil {
 				if sp, ok := sym.Decl.(*ast.Parameter); ok && sp.IsSpecparam {
-					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: id.Pos(),
-						Message: "specparam " + id.Name + " cannot be used in the value of a parameter (LRM 6.20.5)"})
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.20.5", Severity: diag.Error, Range: id.Pos(),
+						Message: "specparam " + id.Name + " cannot be used in the value of a parameter"})
 				}
 			}
 		}
@@ -491,12 +492,12 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 		c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
 	}
 	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: t.Position,
-			Message: fmt.Sprintf("type %q is used before its declaration (LRM 6.18)", t.Name)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+			Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
 		return
 	}
 	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Position,
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Position,
 			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
 		return
 	}
@@ -524,8 +525,8 @@ func (c *nameChecker) fromPackage(s *Scope, sym *Symbol, at ast.Position) {
 	}
 	for k := s; k != nil; k = k.Parent {
 		if k.Kind == ScopePackage {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: at,
-				Message: fmt.Sprintf("package %s refers to %q of the compilation unit (LRM 26.2)", k.Name, sym.Name)})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "26.2", Severity: diag.Error, Range: at,
+				Message: fmt.Sprintf("package %s refers to %q of the compilation unit", k.Name, sym.Name)})
 			return
 		}
 	}
@@ -544,8 +545,8 @@ func (c *nameChecker) typedef(s *Scope, t *ast.Typedef) {
 		c.typeName(s, &u.Type)
 	case nil:
 		if t.ForwardKind == "" && s.Lookup(t.Name).Symbol == nil {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: t.Pos(),
-				Message: "forward typedef " + t.Name + " is never defined (LRM 6.18)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Pos(),
+				Message: "forward typedef " + t.Name + " is never defined"})
 		}
 	}
 }
@@ -559,8 +560,8 @@ func (c *nameChecker) edgeTerm(s *Scope, t *ast.EventTerm) {
 		return
 	}
 	if be, _ := c.m.Bind(s, t.X); be != nil && IsReal(be.Type()) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: t.X.Pos(),
-			Message: "a real value has no " + t.Edge + " (LRM 6.12)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.12", Severity: diag.Error, Range: t.X.Pos(),
+			Message: "a real value has no " + t.Edge + ""})
 	}
 }
 
@@ -651,13 +652,13 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 				w.c.exported[w.scope] = map[string]bool{}
 			}
 			if w.c.exported[w.scope][n.Name] {
-				w.c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Severity: diag.Error, Range: n.Pos(),
-					Message: n.Name + " is exported twice (LRM 35.7)"})
+				w.c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "35.7", Severity: diag.Error, Range: n.Pos(),
+					Message: n.Name + " is exported twice"})
 			}
 			w.c.exported[w.scope][n.Name] = true
 			if sym := w.scope.Lookup(n.Name).Symbol; sym == nil || sym.Kind != SymFunction && sym.Kind != SymTask {
-				w.c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: n.Pos(),
-					Message: "export names " + n.Name + ", which is not a " + n.Kind + " in this scope (LRM 35.7)"})
+				w.c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "35.7", Severity: diag.Error, Range: n.Pos(),
+					Message: "export names " + n.Name + ", which is not a " + n.Kind + " in this scope"})
 			}
 		}
 		return nil
@@ -872,12 +873,12 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.netRules(w.scope, n)
 		w.c.covergroupNew(w.scope, n)
 		if (n.IsRand || n.IsRandC) && w.scope != nil && w.scope.Kind != ScopeClass && w.c.suppress == 0 && !w.c.aggMember[n] {
-			w.c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
-				Message: "rand and randc qualify class properties (LRM 18.4)"})
+			w.c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Clause: "18.4", Severity: diag.Error, Range: n.Pos(),
+				Message: "rand and randc qualify class properties"})
 		}
 		w.c.declared[n] = true
 		if n.TypeRefWithoutVar {
-			w.c.warnf(n.Pos(), "%q is declared by a type reference without \"var\" (LRM 6.23)", n.Name)
+			w.c.warnf("6.23", n.Pos(), "%q is declared by a type reference without \"var\"", n.Name)
 		}
 		w.c.typeName(w.scope, &n.Type)
 		return w
@@ -970,17 +971,17 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 	}
 	ast.Inspect(n, func(x ast.Node) bool {
 		if it, ok := x.(*ast.RandItem); ok && !prods[it.Name] {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: it.Pos(),
-				Message: "production " + it.Name + " is not declared in this randsequence (LRM 18.17)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "18.17", Severity: diag.Error, Range: it.Pos(),
+				Message: "production " + it.Name + " is not declared in this randsequence"})
 		} else if ok && len(it.Args) > arity[it.Name] {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: it.Pos(),
-				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[it.Name]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + " (LRM 18.17.7)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Clause: "18.17.7", Severity: diag.Error, Range: it.Pos(),
+				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[it.Name]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + ""})
 		}
 		return true
 	})
 	if n.Start != "" && !prods[n.Start] {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: n.Pos(),
-			Message: "production " + n.Start + " is not declared in this randsequence (LRM 18.17)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "18.17", Severity: diag.Error, Range: n.Pos(),
+			Message: "production " + n.Start + " is not declared in this randsequence"})
 	}
 	saved := c.ignore
 	defer func() { c.ignore = saved }()
@@ -1061,8 +1062,8 @@ func (m *Model) hasOpenBase(cs *Scope) bool {
 func (c *nameChecker) constraint(w *nameWalker, n *ast.Constraint) {
 	scope := w.scope
 	if n.Scope == "" && scope != nil && scope.Kind != ScopeClass && c.suppress == 0 {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
-			Message: "a constraint belongs in a class (LRM 18.5)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Clause: "18.5", Severity: diag.Error, Range: n.Pos(),
+			Message: "a constraint belongs in a class"})
 	}
 	if n.Scope != "" {
 		csym := c.m.classOf(scope.Lookup(n.Scope).Symbol, 0)
@@ -1078,8 +1079,8 @@ func (c *nameChecker) constraint(w *nameWalker, n *ast.Constraint) {
 				}
 			}
 			if !declared && !c.m.hasOpenBase(csym.Child) {
-				c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: n.Pos(),
-					Message: "class " + n.Scope + " declares no constraint prototype " + n.Name + " (LRM 18.5.1)"})
+				c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Clause: "18.5.1", Severity: diag.Error, Range: n.Pos(),
+					Message: "class " + n.Scope + " declares no constraint prototype " + n.Name + ""})
 			}
 		}
 	}
@@ -1204,7 +1205,7 @@ func (c *nameChecker) clocking(w *nameWalker, n *ast.Clocking) {
 			case s.Expr != nil:
 				c.bind(w.scope, s.Expr)
 			case w.scope != nil && w.scope.Lookup(s.Name).Symbol == nil:
-				c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: s.Pos(),
+				c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "14.3", Severity: diag.Error, Range: s.Pos(),
 					Message: "\"" + s.Name + "\" is not declared"})
 			}
 		}
@@ -1258,8 +1259,8 @@ func (c *nameChecker) baseIsClass(s *Scope, cl *ast.Class) {
 		what = "module"
 	}
 	if what != "" {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: cl.Pos(),
-			Message: fmt.Sprintf("class %q extends %q, which is a %s, not a class (LRM 8.13)", cl.Name, cl.Extends, what)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Clause: "8.13", Severity: diag.Error, Range: cl.Pos(),
+			Message: fmt.Sprintf("class %q extends %q, which is a %s, not a class", cl.Name, cl.Extends, what)})
 	}
 }
 
@@ -1274,8 +1275,8 @@ func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bo
 		return
 	}
 	if _, ok := csym.Child.syms[canonName(name)]; !ok {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Severity: diag.Error, Range: at,
-			Message: fmt.Sprintf("class %q declares no method %q for this definition (LRM 8.24)", class, name)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Clause: "8.24", Severity: diag.Error, Range: at,
+			Message: fmt.Sprintf("class %q declares no method %q for this definition", class, name)})
 	}
 }
 
@@ -1298,8 +1299,8 @@ func (c *nameChecker) valueAsStatement(s *Scope, n *ast.ExprStmt) {
 	if sym := s.Lookup(id.Name).Symbol; sym != nil {
 		switch sym.Kind {
 		case SymVariable, SymNet, SymParameter, SymEnumMember, SymGenvar:
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: id.Pos(),
-				Message: fmt.Sprintf("%q is a value and not a statement (LRM A.6.4)", id.Name)})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "A.6.4", Severity: diag.Error, Range: id.Pos(),
+				Message: fmt.Sprintf("%q is a value and not a statement", id.Name)})
 		}
 	}
 }
@@ -1373,7 +1374,7 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 			ast.Inspect(it, func(y ast.Node) bool {
 				if sn, ok := y.(*ast.ScopedName); ok && c.suppress == 0 {
 					if path, isPath := scopedPath(sn); isPath && len(path) == 2 && path[0] == "local" && s.Lookup(path[1]).Symbol == nil && !c.isImplicit(s, path[1]) {
-						c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Severity: diag.Error, Range: sn.Pos(),
+						c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "18.7.1", Severity: diag.Error, Range: sn.Pos(),
 							Message: fmt.Sprintf("%q is not declared", path[1])})
 					}
 				}
@@ -1465,14 +1466,14 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 					def, _ = c.m.comp.Lookup(res.Symbol.Target)
 				}
 				if def != nil && def.Kind == DefModule {
-					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: x.Pos(),
-						Message: fmt.Sprintf("%q is a module or an instance of one, not a value (LRM 23.6)", x.Name)})
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "23.6", Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("%q is a module or an instance of one, not a value", x.Name)})
 				}
 			}
 			if res.Symbol != nil && res.Symbol.Kind == SymFunction {
 				if fn, ok := res.Symbol.Decl.(*ast.Function); ok && needsArguments(fn) && !within(s, res.Symbol, fn) {
-					c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: x.Pos(),
-						Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses (LRM 13.3)", x.Name)})
+					c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Clause: "13.3", Severity: diag.Error, Range: x.Pos(),
+						Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses", x.Name)})
 				}
 			}
 		}
@@ -1524,14 +1525,14 @@ func (c *nameChecker) noHierarchyInType(s *Scope, t *ast.TypeRef) {
 		}
 		if id, ok := root.(*ast.Ident); ok && !c.isImplicit(s, id.Name) {
 			if sym := s.Lookup(id.Name).Symbol; sym != nil && !isValueKind(sym.Kind) {
-				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: ms.Pos(),
-					Message: "a type() operand cannot contain a hierarchical name (LRM 6.23)"})
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.23", Severity: diag.Error, Range: ms.Pos(),
+					Message: "a type() operand cannot contain a hierarchical name"})
 				return false
 			}
 			if sym := s.Lookup(id.Name).Symbol; sym == nil {
 				if _, isDef := c.m.comp.Lookup(id.Name); isDef {
-					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: ms.Pos(),
-						Message: "a type() operand cannot contain a hierarchical name (LRM 6.23)"})
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.23", Severity: diag.Error, Range: ms.Pos(),
+						Message: "a type() operand cannot contain a hierarchical name"})
 					return false
 				}
 			}

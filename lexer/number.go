@@ -111,7 +111,7 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 			l.emit(token.KindTick, text, startLine, startChar)
 			return
 		}
-		l.errorf(startLine, startChar, "malformed numeric literal %q", text)
+		l.errorf(startLine, startChar, "5.7.1", "malformed numeric literal %q", text)
 		l.emit(token.KindInvalid, text, startLine, startChar)
 		return
 	}
@@ -126,7 +126,7 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 	if l.i == digits && !l.backtickAfterBlanks(l.i) {
 		// "8'd-6": the digits are missing (a macro may supply them, hence the
 		// backtick exception). A sign belongs before the size (LRM 5.7.1).
-		l.errorf(startLine, startChar, "based literal %q has no digits", string(l.runes[start:l.i]))
+		l.errorf(startLine, startChar, "5.7.1", "based literal %q has no digits", string(l.runes[start:l.i]))
 	}
 	l.checkBasedDigits(startLine, startChar, sizeText, base, digits)
 	l.emit(token.KindIntLiteral, string(l.runes[start:l.i]), startLine, startChar)
@@ -142,14 +142,14 @@ func (l *lexer) checkBasedDigits(line, char int, sizeText string, base rune, dig
 		return
 	}
 	if sizeText != "" && strings.Trim(sizeText, "0_") == "" {
-		l.errorf(line, char, "the size of a literal must not be zero (LRM 5.7.1)")
+		l.errorf(line, char, "5.7.1", "the size of a literal must not be zero")
 	}
 	if text[0] == '_' {
-		l.errorf(line, char, "an underscore cannot be the first character of a number (LRM 5.7.1)")
+		l.errorf(line, char, "5.7.1", "an underscore cannot be the first character of a number")
 	}
 	if base == 'd' || base == 'D' {
 		if rest := strings.ReplaceAll(text, "_", ""); len(rest) > 1 && strings.ContainsAny(rest, "xXzZ?") {
-			l.errorf(line, char, "a decimal literal's digits cannot include x, z or ? with other digits (LRM 5.7.1)")
+			l.errorf(line, char, "5.7.1", "a decimal literal's digits cannot include x, z or ? with other digits")
 		}
 	}
 }

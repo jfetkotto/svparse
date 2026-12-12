@@ -22,14 +22,14 @@ func (p *parser) parseSpecify() ([]ast.Decl, bool) {
 			n.Position = p.spanFrom(start)
 			return []ast.Decl{n}, true
 		case tok.Kind == token.KindEOF || tok.Kind == token.KindKeyword && isEndKeyword(tok.Text):
-			p.errorf(tok, "expected endspecify, found %s", describeTok(tok))
+			p.errorf(tok, "30.3", "expected endspecify, found %s", describeTok(tok))
 			n.Position = p.spanFrom(start)
 			return []ast.Decl{n}, true
 		case tok.Kind == token.KindKeyword && tok.Text != "specparam" && tok.Text != "if" && tok.Text != "ifnone" &&
 			(isDeclStartKeyword(tok.Text) || proceduralStartKeywords[tok.Text] || tok.Text == "assign"):
 			// A module item: "endspecify" is missing, as while it is being
 			// typed. What follows is read as the items it is.
-			p.errorf(tok, "expected endspecify before %q", tok.Text)
+			p.errorf(tok, "30.3", "expected endspecify before %q", tok.Text)
 			n.Position = p.spanFrom(start)
 			return []ast.Decl{n}, true
 		}
@@ -53,7 +53,7 @@ func (p *parser) parseSpecifyItem() []ast.Decl {
 		tok.Text == "showcancelled" || tok.Text == "noshowcancelled":
 		p.advance()
 		n := &ast.PulseStyle{Keyword: tok.Text, Outputs: p.pathTerminals()}
-		p.expectSemi()
+		p.expectSemi("30.3")
 		n.Position = p.spanFrom(start)
 		return []ast.Decl{n}
 	case tok.Kind == token.KindLParen || tok.Text == "if" || tok.Text == "ifnone":
@@ -73,7 +73,7 @@ func (p *parser) parseSpecifyItem() []ast.Decl {
 		p.advance()
 		return nil
 	}
-	p.errorf(tok, "unexpected %s in a specify block", describeTok(tok))
+	p.errorf(tok, "30.3", "unexpected %s in a specify block", describeTok(tok))
 	p.skipHeaderToSemi()
 	return nil
 }
@@ -82,12 +82,12 @@ func (p *parser) parseSpecifyItem() []ast.Decl {
 // select (LRM A.7.3).
 func (p *parser) pathTerminal() ast.Expr {
 	start := p.pos
-	if _, ok := p.expectIdent(); !ok {
+	if _, ok := p.expectIdent("30.4"); !ok {
 		return p.emptyBad()
 	}
 	if p.peek().Kind == token.KindDot {
 		p.advance()
-		p.expectIdent()
+		p.expectIdent("30.4")
 	}
 	if p.peek().Kind == token.KindLBrack {
 		depth := 0
@@ -133,11 +133,11 @@ func (p *parser) pathConnection(n *ast.PathDecl) bool {
 	case (t == "+=" || t == "-=") && n.Polarity == "":
 		n.Polarity = t[:1]
 	default:
-		p.errorf(p.peek(), "expected '=>' or '*>', found %s", describeTok(p.peek()))
+		p.errorf(p.peek(), "30.4", "expected '=>' or '*>', found %s", describeTok(p.peek()))
 		return false
 	}
 	p.advance()
-	return p.expectKind(token.KindGt, "'>' to complete the path operator")
+	return p.expectKind("30.4", token.KindGt, "'>' to complete the path operator")
 }
 
 // parsePathDecl parses a module path declaration, state dependent or not (LRM
@@ -152,7 +152,7 @@ func (p *parser) parsePathDecl() *ast.PathDecl {
 		p.advance()
 		n.Cond, _ = p.readParenExpr()
 	}
-	if !p.expectKind(token.KindLParen, "'(' to open the path") {
+	if !p.expectKind("30.4", token.KindLParen, "'(' to open the path") {
 		return nil
 	}
 	if t := p.peek().Text; t == "posedge" || t == "negedge" || t == "edge" {
@@ -171,18 +171,18 @@ func (p *parser) parsePathDecl() *ast.PathDecl {
 			n.DataPolarity = p.advance().Text[:1]
 		default:
 			n.DataPolarity = p.polarity()
-			if !p.expectKind(token.KindColon, "':' before the data source") {
+			if !p.expectKind("30.4", token.KindColon, "':' before the data source") {
 				return nil
 			}
 		}
 		n.DataSource = p.parseExpr()
-		if !p.expectKind(token.KindRParen, "')' after the data source") {
+		if !p.expectKind("30.4", token.KindRParen, "')' after the data source") {
 			return nil
 		}
 	} else {
 		n.Outputs = p.pathTerminals()
 	}
-	if !p.expectKind(token.KindRParen, "')' to close the path") || !p.expectKind(token.KindAssign, "'=' before the path delays") {
+	if !p.expectKind("30.4", token.KindRParen, "')' to close the path") || !p.expectKind("30.4", token.KindAssign, "'=' before the path delays") {
 		return nil
 	}
 	at := p.peek()
@@ -198,59 +198,62 @@ func (p *parser) parsePathDecl() *ast.PathDecl {
 		}
 		p.advance()
 	}
-	if paren && !p.expectKind(token.KindRParen, "')' to close the path delays") {
+	if paren && !p.expectKind("30.4", token.KindRParen, "')' to close the path delays") {
 		return nil
 	}
 	switch len(n.Delays) {
 	case 1, 2, 3, 6, 12:
 	default:
-		p.errorf(at, "a path takes 1, 2, 3, 6 or 12 delays, not %d", len(n.Delays))
+		p.errorf(at, "30.5", "a path takes 1, 2, 3, 6 or 12 delays, not %d", len(n.Delays))
 	}
-	p.expectSemi()
+	p.expectSemi("30.4")
 	return n
 }
 
 // timingChecks gives, for each system timing check, how many leading
 // arguments are events, and the fewest and most arguments (LRM A.7.5.1).
-var timingChecks = map[string]struct{ events, min, max int }{
-	"$setup": {2, 3, 4}, "$hold": {2, 3, 4}, "$setuphold": {2, 4, 9},
-	"$recovery": {2, 3, 4}, "$removal": {2, 3, 4}, "$recrem": {2, 4, 9},
-	"$skew": {2, 3, 4}, "$timeskew": {2, 3, 6}, "$fullskew": {2, 4, 7},
-	"$period": {1, 2, 3}, "$width": {1, 2, 4}, "$nochange": {2, 4, 5},
+var timingChecks = map[string]struct {
+	events, min, max int
+	clause           string
+}{
+	"$setup": {2, 3, 4, "31.3.1"}, "$hold": {2, 3, 4, "31.3.2"}, "$setuphold": {2, 4, 9, "31.3.3"},
+	"$removal": {2, 3, 4, "31.3.4"}, "$recovery": {2, 3, 4, "31.3.5"}, "$recrem": {2, 4, 9, "31.3.6"},
+	"$skew": {2, 3, 4, "31.4.1"}, "$timeskew": {2, 3, 6, "31.4.2"}, "$fullskew": {2, 4, 7, "31.4.3"},
+	"$width": {1, 2, 4, "31.4.4"}, "$period": {1, 2, 3, "31.4.5"}, "$nochange": {2, 4, 5, "31.4.6"},
 }
 
 func (p *parser) parseTimingCheck() *ast.TimingCheck {
 	name := p.advance()
 	shape, known := timingChecks[name.Text]
 	if !known {
-		p.errorf(name, "%s is not a timing check", name.Text)
+		p.errorf(name, "31.2", "%s is not a timing check", name.Text)
 		p.skipHeaderToSemi()
 		return nil
 	}
 	n := &ast.TimingCheck{Name: name.Text}
-	if !p.expectKind(token.KindLParen, "'(' after "+name.Text) {
+	if !p.expectKind("31.2", token.KindLParen, "'(' after "+name.Text) {
 		p.skipHeaderToSemi()
 		return nil
 	}
 	groups, end, closed := preprocessor.SplitBalancedArgs(p.toks[:p.parenGroupLimit()], p.pos)
 	p.pos = end
 	if !closed {
-		p.errorf(name, "unterminated argument list of %s", name.Text)
+		p.errorf(name, "31.2", "unterminated argument list of %s", name.Text)
 	}
 	if len(groups) < shape.min || len(groups) > shape.max {
-		p.errorf(name, "%s takes %d to %d arguments, not %d", name.Text, shape.min, shape.max, len(groups))
+		p.errorf(name, shape.clause, "%s takes %d to %d arguments, not %d", name.Text, shape.min, shape.max, len(groups))
 	}
 	for i, group := range groups {
 		arg := p.timingArg(group, i < shape.events)
 		if arg.X == nil {
 			arg.Position = p.namePosition(name)
 			if i < shape.min {
-				p.errorf(name, "argument %d of %s is required", i+1, name.Text)
+				p.errorf(name, "31.2", "argument %d of %s is required", i+1, name.Text)
 			}
 		}
 		n.Args = append(n.Args, arg)
 	}
-	p.expectSemi()
+	p.expectSemi("31.2")
 	return n
 }
 
@@ -278,7 +281,7 @@ func (p *parser) timingArg(group []preprocessor.Token, event bool) ast.TimingArg
 				}
 			}
 			a.Descriptors = append(a.Descriptors, text.String())
-			sub.expectKind(token.KindRBrack, "']' to close the edge descriptors")
+			sub.expectKind("31.5", token.KindRBrack, "']' to close the edge descriptors")
 		}
 	}
 	a.X = sub.withoutTripleAnd(sub.parseMinTypMax)
@@ -288,7 +291,7 @@ func (p *parser) timingArg(group []preprocessor.Token, event bool) ast.TimingArg
 		}
 		a.Cond = sub.parseExpr()
 	}
-	sub.expectEnd("',' or ')' after the argument")
+	sub.expectEnd("31.5", "',' or ')' after the argument")
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return a
 }

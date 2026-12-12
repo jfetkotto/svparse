@@ -421,7 +421,7 @@ func TestRecursiveMacroIsAnError(t *testing.T) {
 	for _, src := range []string{"`define FOO `FOO\n\n`FOO", "`define A `B\n`define B `A\n`A"} {
 		_, errs := pp(t, src)
 		last := strings.Count(src, "\n")
-		if len(errs) != 1 || errs[0].Line != last || !strings.Contains(errs[0].Message, "LRM 22.5.1") {
+		if len(errs) != 1 || errs[0].Line != last || errs[0].Clause != "22.5.1" {
 			t.Errorf("%q: got %+v, want one 22.5.1 error on line %d", src, errs, last)
 		}
 	}

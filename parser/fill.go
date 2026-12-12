@@ -182,7 +182,7 @@ func fillExprs(root ast.Node) (errs []Error) {
 				n.Range = &r
 				if names := n.Names(); len(names) == 1 && names[0] == n.Name && len(count) > 0 {
 					t := count[0]
-					errs = append(errs, Error{File: t.File, Line: t.Line, Character: t.Character, Message: "an enum member range takes positive numbers"})
+					errs = append(errs, Error{Clause: "6.19.2", File: t.File, Line: t.Line, Character: t.Character, Message: "an enum member range takes positive numbers"})
 				}
 			}
 			n.ValueExpr = resolve(n.ValueExpr, span)
@@ -336,7 +336,7 @@ func (p *parser) spanFailed(errs *[]Error) bool {
 		if t.Kind == token.KindEOF {
 			return false
 		}
-		p.errorf(t, "unexpected %q in expression", t.Text)
+		p.errorf(t, "11.2", "unexpected %q in expression", t.Text)
 	}
 	*errs = append(*errs, append(p.errs, p.suppressed...)[0])
 	return true

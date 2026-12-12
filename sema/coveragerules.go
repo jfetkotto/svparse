@@ -25,13 +25,13 @@ func (c *nameChecker) coverageRules(s *Scope, n *ast.Covergroup) {
 	if c.suppress > 0 || s == nil {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	if n.Extends != "" {
 		if cs := enclosingClass(s); cs != nil {
 			if _, found := c.m.inheritedMember(cs, n.Name, 0); !found {
-				add(n.Pos(), "covergroup extends "+n.Name+", but no base class has one (LRM 19.4.1)")
+				add("19.4.1", n.Pos(), "covergroup extends "+n.Name+", but no base class has one")
 			}
 		}
 	}
@@ -40,20 +40,20 @@ func (c *nameChecker) coverageRules(s *Scope, n *ast.Covergroup) {
 		case *ast.CoverOption:
 			switch {
 			case v.Type && !typeOptions[v.Name]:
-				add(v.Pos(), v.Name+" is not a type_option (LRM 19.7.1)")
+				add("19.7.1", v.Pos(), v.Name+" is not a type_option")
 			case !v.Type && !instanceOptions[v.Name]:
-				add(v.Pos(), v.Name+" is not an option (LRM 19.7)")
+				add("19.7", v.Pos(), v.Name+" is not an option")
 			}
 		case *ast.CoverBin:
 			if v.Size != nil && c.nonConstant(s, v.Size, nil) {
-				add(v.Size.Pos(), "the number of bins is a constant expression (LRM 19.5.1.2)")
+				add("19.5.1.2", v.Size.Pos(), "the number of bins is a constant expression")
 			}
 			if v.Keyword == "ignore_bins" && (v.Kind == "default" || v.Kind == "default sequence") {
-				add(v.Pos(), "ignore_bins has no default bin (LRM 19.5.5)")
+				add("19.5.5", v.Pos(), "ignore_bins has no default bin")
 			}
 		case *ast.CoverCross:
 			if len(v.Items) < 2 {
-				add(v.Pos(), "a cross has at least two coverpoints (LRM 19.6)")
+				add("19.6", v.Pos(), "a cross has at least two coverpoints")
 			}
 		}
 		return true
@@ -94,8 +94,8 @@ func (c *nameChecker) covergroupNew(s *Scope, v *ast.Variable) {
 		}
 	}
 	if len(n.Args) > len(cg.Ports) || len(n.Args) < required {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Severity: diag.Error, Range: n.Pos(),
-			Message: "covergroup " + cg.Name + " takes " + strconv.Itoa(len(cg.Ports)) + " argument(s), not " + strconv.Itoa(len(n.Args)) + " (LRM 19.3)"})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Clause: "19.3", Severity: diag.Error, Range: n.Pos(),
+			Message: "covergroup " + cg.Name + " takes " + strconv.Itoa(len(cg.Ports)) + " argument(s), not " + strconv.Itoa(len(n.Args)) + ""})
 	}
 }
 
@@ -122,12 +122,12 @@ func (c *checker) covergroupCall(s *Scope, call *ast.Call) {
 		return
 	}
 	if !covergroupMethods[m.Member] {
-		c.errorf(diag.CodeInvalidExpression, m.Pos(), "a covergroup has no method %q (LRM 19.8)", m.Member)
+		c.errorf(diag.CodeInvalidExpression, "19.8", m.Pos(), "a covergroup has no method %q", m.Member)
 		return
 	}
 	if m.Member == "sample" && cg.Event == nil {
 		if len(call.Args) != len(cg.SamplePorts) {
-			c.errorf(diag.CodeArgumentCount, call.Pos(), "sample takes %d argument(s), not %d (LRM 19.8.1)", len(cg.SamplePorts), len(call.Args))
+			c.errorf(diag.CodeArgumentCount, "19.8.1", call.Pos(), "sample takes %d argument(s), not %d", len(cg.SamplePorts), len(call.Args))
 		}
 	}
 }

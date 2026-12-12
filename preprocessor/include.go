@@ -32,22 +32,22 @@ func (p *preprocessor) handleInclude(directiveTok Token, src *tokenSource) {
 	}
 	if !ok || pathTok.Kind != token.KindStringLiteral {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character,
-			"`include requires a quoted path (the <path> form is not supported)")
+			"22.4", "`include requires a quoted path (the <path> form is not supported)")
 		return
 	}
 	path, ok := unquote(pathTok.Text)
 	if !ok {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "malformed `include path %s", pathTok.Text)
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.4", "malformed `include path %s", pathTok.Text)
 		return
 	}
 
 	if p.resolver == nil {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`include %q: no IncludeResolver configured", path)
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.4", "`include %q: no IncludeResolver configured", path)
 		return
 	}
 	text, resolvedPath, err := p.resolver.Resolve(path, directiveTok.File)
 	if err != nil {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "`include %q: %s", path, err)
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.4", "`include %q: %s", path, err)
 		return
 	}
 
@@ -57,7 +57,7 @@ func (p *preprocessor) handleInclude(directiveTok Token, src *tokenSource) {
 	// two unrelated places, or guarded by its own `ifndef, must still
 	// work.
 	if p.including[resolvedPath] {
-		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "cyclic `include of %q", resolvedPath)
+		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.4", "cyclic `include of %q", resolvedPath)
 		return
 	}
 	p.including[resolvedPath] = true

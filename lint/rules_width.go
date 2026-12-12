@@ -13,12 +13,14 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "width-truncation",
-		Doc:      "an assignment drops the upper bits of a wider value (LRM 10.7)",
+		Clause:   "10.7",
+		Doc:      "an assignment drops the upper bits of a wider value",
 		Severity: diag.Warning,
 		Check:    func(c *Context) { reportWidths(c, true) },
 	})
 	Register(Rule{
 		Name:     "width-extension",
+		Clause:   "10.7",
 		Doc:      "an assignment pads a narrower signal to a wider target",
 		Severity: diag.Info,
 		Check:    func(c *Context) { reportWidths(c, false) },

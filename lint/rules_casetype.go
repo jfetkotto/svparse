@@ -8,13 +8,15 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "case-type",
-		Doc:      "a case or inside item whose type differs from the expression it is compared with, so one is silently converted to the other (LRM 12.5, 11.4.13)",
+		Clause:   "12.5, 11.4.13",
+		Doc:      "a case or inside item whose type differs from the expression it is compared with, so one is silently converted to the other",
 		Severity: diag.Hint,
 		Check:    checkCaseType,
 	})
 	Register(Rule{
 		Name:     "case-redundant-default",
-		Doc:      "a unique or priority case with a default item, though the qualifier says the items cover every value (LRM 12.5.3)",
+		Clause:   "12.5.3",
+		Doc:      "a unique or priority case with a default item, though the qualifier says the items cover every value",
 		Severity: diag.Info,
 		Check:    checkRedundantDefault,
 	})

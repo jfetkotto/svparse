@@ -114,8 +114,8 @@ type convKey struct {
 
 func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
 
-func (b *binder) errorf(code string, at ast.Position, format string, args ...any) {
-	b.set.Add(diag.Diagnostic{Code: code, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+func (b *binder) errorf(code, clause string, at ast.Position, format string, args ...any) {
+	b.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
 }
 
 func (b *binder) diags() []diag.Diagnostic { return b.set.Sorted() }
@@ -245,7 +245,7 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	if t.Virtual {
 		// "virtual [interface] name" names an interface (LRM 25.9).
 		if def, ok := b.m.comp.Lookup(t.Name); (!ok || def.Kind != DefInterface) && !inParameterizedClass(b.scope) {
-			b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not an interface, so \"virtual %s\" is not a type (LRM 25.9)", t.Name, t.Name)
+			b.errorf(diag.CodeUndeclared, "25.9", t.Pos(), "%q is not an interface, so \"virtual %s\" is not a type", t.Name, t.Name)
 			return Invalid
 		}
 	}
@@ -311,7 +311,7 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 // dimRange evaluates a packed dimension [l:r] or [n] to a Range.
 func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 	if d.LeftExpr == nil {
-		b.errorf(diag.CodeInvalidType, at, "packed dimension has no bounds")
+		b.errorf(diag.CodeInvalidType, "7.4.2", at, "packed dimension has no bounds")
 		return Range{}, false
 	}
 	l, ok := b.constInt(d.LeftExpr)
@@ -320,7 +320,7 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 	}
 	if d.RightExpr == nil {
 		if l < 1 || l > maxElems {
-			b.errorf(diag.CodeInvalidType, d.LeftExpr.Pos(), "array size %d is out of range", l)
+			b.errorf(diag.CodeInvalidType, "7.4.2", d.LeftExpr.Pos(), "array size %d is out of range", l)
 			return Range{}, false
 		}
 		return Range{0, int(l) - 1}, true // "[N]" is [0:N-1]
@@ -330,7 +330,7 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 		return Range{}, false
 	}
 	if l > maxElems || l < -maxElems || r > maxElems || r < -maxElems {
-		b.errorf(diag.CodeInvalidType, d.LeftExpr.Pos(), "range [%d:%d] is too large", l, r)
+		b.errorf(diag.CodeInvalidType, "7.4.2", d.LeftExpr.Pos(), "range [%d:%d] is too large", l, r)
 		return Range{}, false
 	}
 	return Range{int(l), int(r)}, true
@@ -348,7 +348,7 @@ func (b *binder) constInt(e ast.Expr) (int64, bool) {
 	}
 	n, ok := c.Int64()
 	if !ok {
-		b.errorf(diag.CodeNotConstant, e.Pos(), "expected a constant integer")
+		b.errorf(diag.CodeNotConstant, "11.2.1", e.Pos(), "expected a constant integer")
 		return 0, false
 	}
 	return n, true
@@ -394,9 +394,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	}
 	if sym == nil {
 		if len(res.Ambiguous) > 0 {
-			b.errorf(diag.CodeUndeclared, t.Pos(), "type name %q is ambiguous: imported from several packages", t.Name)
+			b.errorf(diag.CodeUndeclared, "26.3", t.Pos(), "type name %q is ambiguous: imported from several packages", t.Name)
 		} else {
-			b.errorf(diag.CodeUndeclared, t.Pos(), "unknown type %q", t.Name)
+			b.errorf(diag.CodeUndeclared, "6.18", t.Pos(), "unknown type %q", t.Name)
 		}
 		return Invalid
 	}
@@ -416,7 +416,7 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	case SymInterface:
 		return &VirtualInterface{Interface: sym.Name, Modport: t.Modport}
 	}
-	b.errorf(diag.CodeInvalidType, t.Pos(), "%q is a %s, not a type", t.Name, sym.Kind)
+	b.errorf(diag.CodeInvalidType, "6.18", t.Pos(), "%q is a %s, not a type", t.Name, sym.Kind)
 	return Invalid
 }
 
@@ -584,7 +584,7 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 		// An integer type (LRM 6.19). An enum would do for neither, and could
 		// be this one, named as its own base.
 		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
-			b.errorf(diag.CodeInvalidType, n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
+			b.errorf(diag.CodeInvalidType, "6.19", n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
 			en.Base = typeInt
 		}
 	}
@@ -728,7 +728,7 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 func (b *binder) interfacePortType(t *ast.Type) Type {
 	port := b.scope.Lookup(t.InterfacePort).Symbol
 	if port == nil {
-		b.errorf(diag.CodeUndeclared, t.Pos(), "%q is not declared", t.InterfacePort)
+		b.errorf(diag.CodeUndeclared, "23.9", t.Pos(), "%q is not declared", t.InterfacePort)
 		return Invalid
 	}
 	// dims counts the array dimensions the selects must go through. Which
@@ -753,11 +753,11 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 		}
 	}
 	if iface == "" {
-		b.errorf(diag.CodeInvalidType, t.Pos(), "%q is not an interface port or instance", t.InterfacePort)
+		b.errorf(diag.CodeInvalidType, "25.3", t.Pos(), "%q is not an interface port or instance", t.InterfacePort)
 		return Invalid
 	}
 	if len(t.InterfaceSelect) != dims {
-		b.errorf(diag.CodeInvalidType, t.Pos(), "%q has %d array dimensions, and %d are selected", t.InterfacePort, dims, len(t.InterfaceSelect))
+		b.errorf(diag.CodeInvalidType, "25.3", t.Pos(), "%q has %d array dimensions, and %d are selected", t.InterfacePort, dims, len(t.InterfaceSelect))
 		return Invalid
 	}
 	def, ok := b.m.comp.Lookup(iface)
@@ -770,7 +770,7 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 	}
 	sym, ok := ds.Own(t.Name)
 	if !ok || sym.Kind != SymTypedef {
-		b.errorf(diag.CodeUndeclared, t.Pos(), "interface %s has no type %q", iface, t.Name)
+		b.errorf(diag.CodeUndeclared, "6.18", t.Pos(), "interface %s has no type %q", iface, t.Name)
 		return Invalid
 	}
 	var out Type
@@ -899,7 +899,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	busy := tc.working()
 	if busy[sym] {
 		if sym.Kind == SymParameter {
-			b.errorf(diag.CodeCircularParameter, sym.Pos(), "parameter %q depends on itself", sym.Name)
+			b.errorf(diag.CodeCircularParameter, "6.20", sym.Pos(), "parameter %q depends on itself", sym.Name)
 		}
 		return Invalid
 	}

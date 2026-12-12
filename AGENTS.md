@@ -61,6 +61,11 @@ reference for every parser change.
 - Positions are UTF-16 columns; a declaration with no body spans its name
   (`namePosition`/`endOfName` in `parser/parser.go`), never a zero-width or
   backwards range.
+- Every diagnostic states the IEEE 1800-2023 clause of its rule, for a reader
+  to look up: the `Clause` field (or `lint.Rule.Clause`), never the message
+  text. Cite the clause that states the rule, read from the LRM, and leave it
+  empty only for a limit of this tool. `diag.TestEveryDiagnosticCitesAClause`
+  holds the form of this and `lrmsuite clauses` the choice.
 - Compatibility: sigils consumes `ast`/`parser`/`preprocessor`. Evolve in
   place: add new fields and node types beside existing ones.
 
@@ -129,7 +134,10 @@ clause cited and, for a negative test, the `error-line:` of its error. A test
 is never changed to match svparse2: when svparse2 and the LRM disagree, the
 test follows the LRM text and the gap goes in the svparse2 baseline. A new
 slang disagreement is a prompt to re-read the clause, and gets a ruling in
-`baseline/slang.txt`.
+`baseline/slang.txt`. `go run ./cmd/lrmsuite clauses` must pass too: it
+compares the clause svparse cites on each negative test's `error-line` with
+the test's `lrm:` header. Fix the cited clause, or list the difference in
+`baseline/clauses-cited.txt` with why the cited one stands.
 
 ## Before merging
 

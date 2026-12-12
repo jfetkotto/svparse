@@ -13,7 +13,8 @@ import (
 func init() {
 	Register(Rule{
 		Name:     "overlapping-drivers",
-		Doc:      "two processes drive overlapping bits or elements of one variable, where one is a continuous assignment or an always_comb, always_latch or always_ff (LRM 6.5, 9.2.2)",
+		Clause:   "6.5, 9.2.2",
+		Doc:      "two processes drive overlapping bits or elements of one variable, where one is a continuous assignment or an always_comb, always_latch or always_ff",
 		Severity: diag.Warning,
 		Check:    checkMultipleDrivers,
 	})

@@ -36,7 +36,7 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 		if t.Name == "" {
 			return t, p.peek(), false
 		}
-		nameTok, ok := p.expectIdent()
+		nameTok, ok := p.expectIdent("6.8")
 		return t, nameTok, ok
 	}
 
@@ -52,7 +52,7 @@ func (p *parser) parseTypeAndName() (ast.Type, preprocessor.Token, bool) {
 		t.Signed, t.Unsigned = p.consumeSignedUnsigned()
 		return t, p.advance(), true
 	}
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("6.8")
 	return ast.Type{}, nameTok, ok
 }
 
@@ -76,7 +76,7 @@ func (p *parser) netTypeAndName() (ast.Type, preprocessor.Token, bool) {
 	savePos, saveErrs := p.pos, len(p.errs)
 	p.advance() // the net-type keyword
 	if next := p.peek(); netTypeKeywords[next.Text] {
-		p.errorf(next, "%q is a net type, not a data type", next.Text)
+		p.errorf(next, "6.7", "%q is a net type, not a data type", next.Text)
 		saveErrs++ // stands, whatever the probe goes on to find
 	}
 
@@ -119,7 +119,7 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	// A keyword cannot be the net's name, so it is its data type.
 	if next.Kind == token.KindKeyword {
 		if netTypeKeywords[next.Text] {
-			p.errorf(next, "%q is a net type, not a data type", next.Text)
+			p.errorf(next, "6.7", "%q is a net type, not a data type", next.Text)
 		}
 		p.advance()
 		return true
@@ -162,7 +162,7 @@ func (p *parser) parseDataType() ast.Type {
 	t.PackedDims = p.parseDims()
 	if len(t.PackedDims) > 0 && unpackableTypes[t.Name] {
 		pos := t.Position
-		p.errs = append(p.errs, Error{File: pos.File, Line: pos.Line, Character: pos.Character, Message: fmt.Sprintf("%q takes no packed dimensions", t.Name)})
+		p.errs = append(p.errs, Error{Clause: "6.9", File: pos.File, Line: pos.Line, Character: pos.Character, Message: fmt.Sprintf("%q takes no packed dimensions", t.Name)})
 	}
 	return t
 }
@@ -180,7 +180,7 @@ func (p *parser) parseVirtualInterfaceType() ast.Type {
 	if p.peek().Kind != token.KindIdent {
 		// Only an identifier names an interface; a keyword here is the next
 		// item ("typedef virtual" left unfinished above "logic x;").
-		p.errorf(p.peek(), "expected an interface name after 'virtual', found %s", describeTok(p.peek()))
+		p.errorf(p.peek(), "25.9", "expected an interface name after 'virtual', found %s", describeTok(p.peek()))
 		return ast.Type{Position: p.namePosition(p.peek()), Virtual: true}
 	}
 	t := p.parseTypeBase()
@@ -230,7 +230,7 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 		return false
 	}
 	p.advance() // "::"
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("8.23")
 	if !ok {
 		t.ParamOverrides = overrides // keep what was parsed; the error is recorded
 		return true
@@ -289,13 +289,13 @@ func (p *parser) parseTypeBase() ast.Type {
 	if (t.Signed || t.Unsigned) && nameTok.Kind == token.KindIdent && p.peekAt(1).Kind != token.KindColonColon {
 		// Only an integer type has a signing (LRM 6.11.3). If this name turns
 		// out to be the declared one, the whole attempt is rewound.
-		p.errorf(nameTok, "signed/unsigned cannot qualify the user-defined type %q", nameTok.Text)
+		p.errorf(nameTok, "6.11.3", "signed/unsigned cannot qualify the user-defined type %q", nameTok.Text)
 	}
 	if isTypeNameToken(nameTok) || nameTok.Text == "$unit" && p.peekAt(1).Kind == token.KindColonColon {
 		// Any keyword is taken as the name, so that what follows is read as
 		// it would be; one that closes a block can never be a type.
 		if nameTok.Kind == token.KindKeyword && (nameTok.Text == "end" || isEndKeyword(nameTok.Text)) {
-			p.errorf(nameTok, "expected a type, found %q", nameTok.Text)
+			p.errorf(nameTok, "6.11.3", "expected a type, found %q", nameTok.Text)
 		}
 		p.advance()
 		t.Name = nameTok.Text
@@ -320,7 +320,7 @@ func (p *parser) parseTypeBase() ast.Type {
 	if s, u := p.consumeSignedUnsigned(); s || u {
 		t.Signed, t.Unsigned = s, u
 		if next := p.peek(); next.Text == "signed" || next.Text == "unsigned" {
-			p.errorf(next, "a type has one signing, found %q", next.Text)
+			p.errorf(next, "6.11.3", "a type has one signing, found %q", next.Text)
 			p.advance()
 		}
 	}
@@ -355,12 +355,12 @@ func (p *parser) parseDims() []ast.Dim {
 		var right []preprocessor.Token
 		if p.peek().Kind == token.KindColon {
 			if len(left) == 0 {
-				p.errorf(p.peek(), "expected an expression before ':'")
+				p.errorf(p.peek(), "7.4", "expected an expression before ':'")
 			}
 			colon := p.advance()
 			right = p.collectUntil(token.KindRBrack)
 			if len(right) == 0 {
-				p.errorf(colon, "expected an expression after ':'")
+				p.errorf(colon, "7.4", "expected an expression after ':'")
 			}
 		}
 		if p.peek().Kind == token.KindRBrack {
@@ -428,7 +428,7 @@ func (p *parser) collectUntil(stopKinds ...token.Kind) []preprocessor.Token {
 // requireValue reports an "=" that nothing follows.
 func (p *parser) requireValue(eq preprocessor.Token, value []preprocessor.Token) {
 	if len(value) == 0 {
-		p.errorf(eq, "expected an expression after '='")
+		p.errorf(eq, "6.8", "expected an expression after '='")
 	}
 }
 

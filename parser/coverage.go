@@ -22,7 +22,7 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 		p.advance()
 		extends = true
 	}
-	nameTok, ok := p.expectIdent()
+	nameTok, ok := p.expectIdent("19.3")
 	if !ok {
 		return nil, false
 	}
@@ -90,12 +90,12 @@ func (p *parser) covergroupHeader() []preprocessor.Token {
 		tok := p.peek()
 		switch {
 		case tok.Kind == token.KindEOF:
-			p.errorf(tok, "unexpected end of file, expected ';'")
+			p.errorf(tok, "19.3", "unexpected end of file, expected ';'")
 			return p.toks[start:p.pos]
 		case tok.Kind == token.KindKeyword && (isEndKeyword(tok.Text) || unitStartKeywords[tok.Text]):
 			// Whatever depth an unfinished "@(" left, a module or package is
 			// not part of the header.
-			p.errorf(tok, "unexpected %q in a covergroup header", tok.Text)
+			p.errorf(tok, "19.3", "unexpected %q in a covergroup header", tok.Text)
 			return p.toks[start:p.pos]
 		case tok.Kind == token.KindSemi && depth == 0:
 			hdr := p.toks[start:p.pos]
@@ -103,7 +103,7 @@ func (p *parser) covergroupHeader() []preprocessor.Token {
 			return hdr
 		case tok.Kind == token.KindKeyword && depth == 0 &&
 			(tok.Text == "coverpoint" || tok.Text == "cross" || tok.Text == "endgroup" || isEndKeyword(tok.Text)):
-			p.errorf(tok, "expected ';' before %q", tok.Text)
+			p.errorf(tok, "19.3", "expected ';' before %q", tok.Text)
 			return p.toks[start:p.pos]
 		case tok.Kind == token.KindLParen || tok.Kind == token.KindLBrack || tok.Kind == token.KindLBrace:
 			depth++
@@ -146,7 +146,7 @@ scan:
 		}
 	}
 	if idx < 0 {
-		p.errorf(tok, "unexpected %s in a covergroup", describeTok(tok))
+		p.errorf(tok, "19.3", "unexpected %s in a covergroup", describeTok(tok))
 		p.skipHeaderToSemi()
 		return nil
 	}
@@ -178,15 +178,15 @@ func (p *parser) parseCoverOption() ast.Decl {
 	p.advance() // '.'
 	n := &ast.CoverOption{Type: kw.Text == "type_option"}
 	n.Position = p.namePosition(kw)
-	if name, ok := p.expectIdent(); ok {
+	if name, ok := p.expectIdent("19.7"); ok {
 		n.Name = name.Text
 	}
-	if p.expectKind(token.KindAssign, "'='") {
+	if p.expectKind("19.7", token.KindAssign, "'='") {
 		n.Value = p.parseExpr()
 	} else {
 		n.Value = p.emptyBad()
 	}
-	p.expectSemi()
+	p.expectSemi("19.7")
 	return n
 }
 
@@ -205,7 +205,7 @@ func (p *parser) parseCoverPoint(label string, typ ast.Type, pos ast.Position) a
 		p.advance()
 		return n
 	}
-	if !p.expectKind(token.KindLBrace, "'{' or ';' after the coverpoint") {
+	if !p.expectKind("19.5", token.KindLBrace, "'{' or ';' after the coverpoint") {
 		return n
 	}
 	for {
@@ -215,7 +215,7 @@ func (p *parser) parseCoverPoint(label string, typ ast.Type, pos ast.Position) a
 			break
 		}
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unterminated coverpoint, expected '}'")
+			p.errorf(tok, "19.5", "unterminated coverpoint, expected '}'")
 			break
 		}
 		before := p.pos
@@ -244,12 +244,12 @@ func (p *parser) parseBinOrOption() ast.Decl {
 		return p.parseCoverOption()
 	}
 	if !(isBinsKeyword(tok) || (tok.Kind == token.KindKeyword && tok.Text == "wildcard")) {
-		p.errorf(tok, "expected a bins declaration, found %s", describeTok(tok))
+		p.errorf(tok, "19.5.1", "expected a bins declaration, found %s", describeTok(tok))
 		p.skipHeaderToSemi()
 		return nil
 	}
 	b := p.parseBinHead()
-	if !p.expectKind(token.KindAssign, "'=' in a bins declaration") {
+	if !p.expectKind("19.5.1", token.KindAssign, "'=' in a bins declaration") {
 		p.skipHeaderToSemi()
 		return b
 	}
@@ -290,7 +290,7 @@ func (p *parser) parseBinOrOption() ast.Decl {
 		p.advance()
 		b.Iff = p.parseParenCond()
 	}
-	p.expectSemi()
+	p.expectSemi("19.5.1")
 	return b
 }
 
@@ -317,7 +317,7 @@ func (p *parser) parseBinHead() *ast.CoverBin {
 		if p.peek().Kind != token.KindRBrack {
 			b.Size = p.parseExpr()
 		}
-		p.expectKind(token.KindRBrack, "']'")
+		p.expectKind("19.5.1", token.KindRBrack, "']'")
 	}
 	return b
 }
@@ -395,14 +395,14 @@ func (p *parser) collectTransSet() {
 func (p *parser) parseTransSet() ast.TransSet {
 	start := p.pos
 	set := ast.TransSet{}
-	if !p.expectKind(token.KindLParen, "'('") {
+	if !p.expectKind("19.5.2", token.KindLParen, "'('") {
 		set.Position = p.spanFrom(start)
 		return set
 	}
 	open := p.pos
 	p.collectTransSet()
 	toks := p.toks[open:p.pos]
-	p.expectKind(token.KindRParen, "')'")
+	p.expectKind("19.5.2", token.KindRParen, "')'")
 
 	from, depth := 0, 0
 	flush := func(to int) {
@@ -449,7 +449,7 @@ func (p *parser) parseTransStep(toks []preprocessor.Token) ast.TransStep {
 		}
 	}
 	if tok := sub.peek(); tok.Kind != token.KindEOF {
-		sub.errorf(tok, "unexpected %s in a transition step", describeTok(tok))
+		sub.errorf(tok, "19.5.2", "unexpected %s in a transition step", describeTok(tok))
 	}
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	return step
@@ -476,7 +476,7 @@ func (p *parser) parseCoverCross(label string, pos ast.Position) ast.Decl {
 		p.advance()
 		return n
 	}
-	if !p.expectKind(token.KindLBrace, "'{' or ';' after the cross") {
+	if !p.expectKind("19.6", token.KindLBrace, "'{' or ';' after the cross") {
 		return n
 	}
 	for {
@@ -486,7 +486,7 @@ func (p *parser) parseCoverCross(label string, pos ast.Position) ast.Decl {
 			break
 		}
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unterminated cross, expected '}'")
+			p.errorf(tok, "19.6", "unterminated cross, expected '}'")
 			break
 		}
 		before := p.pos
@@ -499,7 +499,7 @@ func (p *parser) parseCoverCross(label string, pos ast.Position) ast.Decl {
 			if decls, ok := p.parseDecl(); ok {
 				n.Body = append(n.Body, decls...)
 			} else {
-				p.errorf(tok, "unexpected %s in a cross body", describeTok(tok))
+				p.errorf(tok, "19.6", "unexpected %s in a cross body", describeTok(tok))
 			}
 		}
 		if p.pos == before {
@@ -517,14 +517,14 @@ func (p *parser) parseCoverCross(label string, pos ast.Position) ast.Decl {
 func (p *parser) parseBinsSelection() ast.Decl {
 	b := p.parseBinHead()
 	b.Kind = "select"
-	if p.expectKind(token.KindAssign, "'='") {
+	if p.expectKind("19.6.1", token.KindAssign, "'='") {
 		b.Source = p.parseSelectOr()
 	}
 	if t := p.peek(); t.Kind == token.KindKeyword && t.Text == "iff" {
 		p.advance()
 		b.Iff = p.parseParenCond()
 	}
-	p.expectSemi()
+	p.expectSemi("19.6.1")
 	return b
 }
 
@@ -566,15 +566,15 @@ func (p *parser) parseSelectUnary() ast.Expr {
 	case tok.Kind == token.KindLParen:
 		p.advance()
 		inner := p.parseSelectOr()
-		p.expectKind(token.KindRParen, "')'")
+		p.expectKind("19.6.1", token.KindRParen, "')'")
 		e = finish(p, start, &ast.Paren{X: inner})
 	case tok.Kind == token.KindKeyword && tok.Text == "binsof":
 		p.advance()
 		fn := finish(p, start, &ast.Ident{Name: "binsof"})
 		call := &ast.Call{Func: fn}
-		if p.expectKind(token.KindLParen, "'(' after binsof") {
+		if p.expectKind("19.6.1", token.KindLParen, "'(' after binsof") {
 			call.Args = []ast.Expr{p.parseExpr()}
-			p.expectKind(token.KindRParen, "')'")
+			p.expectKind("19.6.1", token.KindRParen, "')'")
 		}
 		e = finish(p, start, call)
 	default:

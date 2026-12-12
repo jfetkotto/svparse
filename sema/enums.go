@@ -31,7 +31,7 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 		if st, ok := n.(*ast.Struct); ok && st.Packed {
 			for i := range st.Members {
 				if m := &st.Members[i]; m.InitialExpr != nil {
-					c.errorf(diag.CodeInvalidType, m.Pos(), "member %q of a packed structure cannot have a default value (LRM 7.2.2)", m.Name)
+					c.errorf(diag.CodeInvalidType, "7.2.2", m.Pos(), "member %q of a packed structure cannot have a default value", m.Name)
 				}
 			}
 		}
@@ -47,7 +47,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 	if e.BaseType.Name != "" || len(e.BaseType.PackedDims) > 0 {
 		base = b.resolveType(&e.BaseType)
 		if !IsInvalid(base) && !IsIntegral(base) {
-			c.errorf(diag.CodeInvalidEnumValue, e.BaseType.Pos(), "the base type of an enum must be an integral type, not %s (LRM 6.19)", base)
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", e.BaseType.Pos(), "the base type of an enum must be an integral type, not %s", base)
 			return
 		}
 	}
@@ -72,10 +72,10 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 	seen := map[int64]string{}
 	record := func(mem *ast.EnumMember, name string, v int64, at ast.Position, checkRange bool) {
 		if bounded && checkRange && (v < lo || v > hi) {
-			c.errorf(diag.CodeInvalidEnumValue, at, "the value %d of enum member %q does not fit the base type, which holds %d to %d (LRM 6.19)", v, name, lo, hi)
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "the value %d of enum member %q does not fit the base type, which holds %d to %d", v, name, lo, hi)
 		}
 		if other, dup := seen[v]; dup {
-			c.errorf(diag.CodeInvalidEnumValue, at, "enum member %q has the same value %d as %q (LRM 6.19)", name, v, other)
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "enum member %q has the same value %d as %q", name, v, other)
 		}
 		seen[v] = name
 	}
@@ -84,7 +84,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 		names := mem.Names()
 		if mem.ValueExpr == nil {
 			if afterUnknown {
-				c.errorf(diag.CodeInvalidEnumValue, mem.Pos(), "enum member %q follows a member with an x or z value and needs a value of its own (LRM 6.19)", mem.Name)
+				c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.Pos(), "enum member %q follows a member with an x or z value and needs a value of its own", mem.Name)
 				continue
 			}
 			for _, name := range names {
@@ -99,7 +99,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 		if lit, ok := unparen(mem.ValueExpr).(*ast.Literal); ok && lit.Kind == ast.LitInt {
 			if m := sizedLiteral.FindStringSubmatch(lit.Text); m != nil {
 				if size, _ := strconv.Atoi(m[1]); size != width {
-					c.errorf(diag.CodeInvalidEnumValue, lit.Pos(), "the value of enum member %q is %d bits wide, the base type is %d (LRM 6.19)", mem.Name, size, width)
+					c.errorf(diag.CodeInvalidEnumValue, "6.19", lit.Pos(), "the value of enum member %q is %d bits wide, the base type is %d", mem.Name, size, width)
 				}
 			}
 		}
@@ -115,7 +115,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 		if !v.Int.IsKnown() {
 			afterUnknown = true
 			if twoState {
-				c.errorf(diag.CodeInvalidEnumValue, mem.ValueExpr.Pos(), "enum member %q has an x or z value but the base type is 2-state (LRM 6.19)", mem.Name)
+				c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.ValueExpr.Pos(), "enum member %q has an x or z value but the base type is 2-state", mem.Name)
 			}
 			continue
 		}
@@ -126,7 +126,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 			// unsigned 32-bit base but not a 4-bit one.
 			var fits bool
 			if n, fits = enumCast(v.Int, width, IsSigned(base)); !fits {
-				c.errorf(diag.CodeInvalidEnumValue, mem.ValueExpr.Pos(), "the value of enum member %q does not fit the base type, which holds %d to %d (LRM 6.19)", mem.Name, lo, hi)
+				c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.ValueExpr.Pos(), "the value of enum member %q does not fit the base type, which holds %d to %d", mem.Name, lo, hi)
 				continue
 			}
 		} else if n, ok = v.Int64(); !ok {
@@ -182,7 +182,7 @@ func (c *checker) checkEnumAssign(s *Scope, a *ast.Assign) {
 			}
 		}
 	default:
-		c.errorf(diag.CodeCastRequired, a.Pos(), "%q on an enum variable needs a cast: write v = type'(v op x) (LRM 6.19.4)", a.Op)
+		c.errorf(diag.CodeCastRequired, "6.19.4", a.Pos(), "%q on an enum variable needs a cast: write v = type'(v op x)", a.Op)
 	}
 }
 

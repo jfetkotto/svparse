@@ -28,6 +28,7 @@ func writeDiagnostics(w io.Writer, ds []diag.Diagnostic, format string) {
 			Severity  string    `json:"severity"`
 			Code      string    `json:"code"`
 			Message   string    `json:"message"`
+			Clause    string    `json:"clause,omitempty"`
 			Related   []related `json:"related,omitempty"`
 		}
 		out := make([]item, 0, len(ds))
@@ -35,7 +36,7 @@ func writeDiagnostics(w io.Writer, ds []diag.Diagnostic, format string) {
 			it := item{
 				File: d.Range.File, Line: d.Range.Line + 1, Column: d.Range.Character + 1,
 				EndLine: d.Range.EndLine + 1, EndColumn: d.Range.EndCharacter + 1,
-				Severity: d.Severity.String(), Code: d.Code, Message: d.Message,
+				Severity: d.Severity.String(), Code: d.Code, Message: d.Message, Clause: d.Clause,
 			}
 			for _, r := range d.Related {
 				it.Related = append(it.Related, related{r.Range.File, r.Range.Line + 1, r.Range.Character + 1, r.Message})

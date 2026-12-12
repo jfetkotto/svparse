@@ -32,7 +32,7 @@ func (l *lexer) scanStringLiteral() {
 			// consume it -- leave it for the main loop's ordinary newline
 			// handling so line/column tracking doesn't skew, and report
 			// what we have as unterminated.
-			l.errorf(startLine, startChar, "unterminated string literal")
+			l.errorf(startLine, startChar, "5.9", "unterminated string literal")
 			l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
 			return
 		case '\\':
@@ -42,7 +42,7 @@ func (l *lexer) scanStringLiteral() {
 		}
 	}
 
-	l.errorf(startLine, startChar, "unterminated string literal")
+	l.errorf(startLine, startChar, "5.9", "unterminated string literal")
 	l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
 }
 
@@ -87,7 +87,7 @@ func (l *lexer) scanTripleQuoted() {
 			l.advance()
 		}
 	}
-	l.errorf(startLine, startChar, "unterminated string literal")
+	l.errorf(startLine, startChar, "5.9", "unterminated string literal")
 	l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
 }
 

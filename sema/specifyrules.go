@@ -16,8 +16,8 @@ func (c *nameChecker) specifyRules(s *Scope, n *ast.Specify) {
 	if c.suppress > 0 || s == nil {
 		return
 	}
-	add := func(at ast.Position, msg string) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Severity: diag.Error, Range: at, Message: msg})
+	add := func(clause string, at ast.Position, msg string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	portOf := func(e ast.Expr) *ast.Port {
 		for {
@@ -59,30 +59,30 @@ func (c *nameChecker) specifyRules(s *Scope, n *ast.Specify) {
 			continue
 		}
 		if p.IfNone && p.Edge != "" {
-			add(p.Pos(), "ifnone applies to a simple path, not an edge-sensitive one (LRM 30.4.4.4)")
+			add("30.4.4.4", p.Pos(), "ifnone applies to a simple path, not an edge-sensitive one")
 		}
 		for _, in := range p.Inputs {
 			if pt := portOf(in); pt != nil && pt.Direction != "" && pt.Direction != ast.DirInput && pt.Direction != ast.DirInout {
-				add(in.Pos(), "a path source is an input or inout port (LRM 30.4)")
+				add("30.4", in.Pos(), "a path source is an input or inout port")
 			}
 		}
 		for _, out := range p.Outputs {
 			if pt := portOf(out); pt != nil && pt.Direction != "" && pt.Direction != ast.DirOutput && pt.Direction != ast.DirInout {
-				add(out.Pos(), "a path destination is an output or inout port (LRM 30.4)")
+				add("30.4", out.Pos(), "a path destination is an output or inout port")
 			}
 		}
 		if !p.Full && len(p.Inputs) == 1 && len(p.Outputs) == 1 {
 			wi, oki := c.terminalWidth(s, p.Inputs[0])
 			wo, oko := c.terminalWidth(s, p.Outputs[0])
 			if oki && oko && wi != wo {
-				add(p.Pos(), "a parallel path joins terminals of one width, not "+itoaWidth(wi)+" and "+itoaWidth(wo)+" (LRM 30.4.5)")
+				add("30.4.5", p.Pos(), "a parallel path joins terminals of one width, not "+itoaWidth(wi)+" and "+itoaWidth(wo)+"")
 			}
 		}
 		for _, dl := range p.Delays {
 			ast.Inspect(dl, func(x ast.Node) bool {
 				if id, ok := x.(*ast.Ident); ok {
 					if sym := s.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymPort) {
-						add(id.Pos(), "a path delay is a constant expression, and "+id.Name+" is not (LRM 30.5)")
+						add("30.5", id.Pos(), "a path delay is a constant expression, and "+id.Name+" is not")
 					}
 				}
 				return true

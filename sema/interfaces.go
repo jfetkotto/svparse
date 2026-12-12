@@ -141,7 +141,7 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 	for _, t := range cl.ImplementsTypes {
 		if t.PackageQualifier == "" {
 			if sym := cs.Lookup(t.Name).Symbol; sym != nil && sym.Kind == SymTypeParam {
-				c.errorf(diag.CodeClassRule, t.Pos(), "class %q cannot implement the type parameter %q (LRM 8.26)", cl.Name, t.Name)
+				c.errorf(diag.CodeClassRule, "8.26", t.Pos(), "class %q cannot implement the type parameter %q", cl.Name, t.Name)
 			}
 		}
 	}
@@ -174,7 +174,7 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 			}
 			if conflict {
 				reported[a.name] = true
-				c.errorf(diag.CodeClassRule, cl.Pos(), "class %q inherits two different prototypes of method %q (%s, %s) (LRM 8.26.6)", cl.Name, a.name, a.owner.Name, b.owner.Name)
+				c.errorf(diag.CodeClassRule, "8.26.6", cl.Pos(), "class %q inherits two different prototypes of method %q (%s, %s)", cl.Name, a.name, a.owner.Name, b.owner.Name)
 			}
 		}
 	}
@@ -232,7 +232,7 @@ func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 		for name, node := range decls {
 			if prev, ok := seen[name]; ok && prev != node && !own[name] && !reported[name] {
 				reported[name] = true
-				c.errorf(diag.CodeClassRule, cl.Pos(), "class %q inherits a different %q from each base; declare %q in the class to resolve it (LRM 8.26.6.2)", cl.Name, name, name)
+				c.errorf(diag.CodeClassRule, "8.26.6.2", cl.Pos(), "class %q inherits a different %q from each base; declare %q in the class to resolve it", cl.Name, name, name)
 			}
 			seen[name] = node
 		}
@@ -306,7 +306,7 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 	for _, m := range all {
 		if !have[m.name] {
 			have[m.name] = true
-			c.errorf(diag.CodeClassRule, cl.Pos(), "class %q does not provide the method %q of interface class %q (LRM 8.26.2)", cl.Name, m.name, m.owner.Name)
+			c.errorf(diag.CodeClassRule, "8.26.2", cl.Pos(), "class %q does not provide the method %q of interface class %q", cl.Name, m.name, m.owner.Name)
 		}
 	}
 }

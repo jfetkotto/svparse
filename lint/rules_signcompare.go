@@ -9,7 +9,8 @@ import (
 func init() {
 	registerOperandRule(Rule{
 		Name:     "sign-compare",
-		Doc:      "a comparison of a signed and an unsigned vector: both are compared as unsigned, so a negative value compares as a large one (LRM 11.8.1)",
+		Clause:   "11.8.1",
+		Doc:      "a comparison of a signed and an unsigned vector: both are compared as unsigned, so a negative value compares as a large one",
 		Severity: diag.Warning,
 	}, comparisonOps, signCompare)
 }

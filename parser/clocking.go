@@ -23,19 +23,19 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 		n.Name = tok.Text
 		n.Position = p.namePosition(tok)
 	} else if !isDefault && !isGlobal {
-		p.errorf(tok, "only a default clocking block may be unnamed") // LRM 14.3
+		p.errorf(tok, "14.3", "only a default clocking block may be unnamed") // LRM 14.3
 	}
-	sub := p.newSubParser(p.headerTokens())
+	sub := p.newSubParser(p.headerTokens("14.3"))
 	if sub.peek().Kind == token.KindAt {
 		n.Event = sub.parseTimingControl()
 	}
-	sub.expectEnd("';' after the clocking event")
+	sub.expectEnd("14.3", "';' after the clocking event")
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
 
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
-			p.errorf(tok, "unexpected end of file, expected endclocking")
+			p.errorf(tok, "14.3", "unexpected end of file, expected endclocking")
 			return n, true
 		}
 		if tok.Kind == token.KindKeyword {
@@ -57,19 +57,19 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 				continue
 			case "let":
 				p.advance()
-				p.skipHeaderToSemiStrict()
+				p.skipHeaderToSemiStrict("14.3")
 				continue
 			}
 			if isEndKeyword(tok.Text) || outsideBrackets[tok.Text] || p.atModuleItem(true) {
-				p.errorf(tok, "expected endclocking, found %s", tok.Text)
+				p.errorf(tok, "14.3", "expected endclocking, found %s", tok.Text)
 				return n, true
 			}
 		}
 		itemStart := p.pos
 		if isGlobal {
-			p.errorf(tok, "a global clocking block declares no items")
+			p.errorf(tok, "14.14", "a global clocking block declares no items")
 		} else if tok.Kind == token.KindSemi {
-			p.errorf(tok, "expected a clocking item, found ';'")
+			p.errorf(tok, "14.3", "expected a clocking item, found ';'")
 		}
 		if item, ok := p.parseClockingItem(); ok {
 			n.Items = append(n.Items, item)
@@ -85,7 +85,7 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 	var item ast.ClockingItem
 	first := p.peek()
-	toks := p.headerTokens()
+	toks := p.headerTokens("14.3")
 	if len(toks) == 0 {
 		return item, false
 	}
@@ -116,12 +116,12 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 		}
 	}
 	if item.Direction == "" && !item.Default {
-		p.suppressed = append(p.suppressed, Error{File: first.File, Line: first.Line, Character: first.Character, Message: "expected a clocking direction"})
+		p.suppressed = append(p.suppressed, Error{Clause: "14.3", File: first.File, Line: first.Line, Character: first.Character, Message: "expected a clocking direction"})
 		return item, true
 	}
 	if item.Default {
 		item.Direction = ""
-		sub.expectEnd("';' after the default skews")
+		sub.expectEnd("14.3", "';' after the default skews")
 		p.suppressed = append(p.suppressed, sub.allErrors()...)
 		return item, true
 	}
@@ -131,7 +131,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 			if len(part) > 0 {
 				at = part[0]
 			}
-			sub.errorf(at, "expected a clocking signal name")
+			sub.errorf(at, "14.3", "expected a clocking signal name")
 			continue
 		}
 		sig := ast.ClockingSignal{Name: part[0].Text, Position: p.namePosition(part[0])}
@@ -139,7 +139,7 @@ func (p *parser) parseClockingItem() (ast.ClockingItem, bool) {
 		case len(part) > 2 && part[1].Kind == token.KindAssign:
 			sig.Expr = parseSpan(part[2:], false, &p.suppressed)
 		case len(part) > 1:
-			sub.errorf(part[1], "unexpected %s after clocking signal %q", describeTok(part[1]), part[0].Text)
+			sub.errorf(part[1], "14.3", "unexpected %s after clocking signal %q", describeTok(part[1]), part[0].Text)
 		}
 		item.Signals = append(item.Signals, sig)
 	}
@@ -173,8 +173,8 @@ func (p *parser) clockingSkew() string {
 }
 
 // expectEnd reports anything left of a header that has been read in full.
-func (p *parser) expectEnd(wanted string) {
+func (p *parser) expectEnd(clause, wanted string) {
 	if t := p.peek(); t.Kind != token.KindEOF {
-		p.errorf(t, "expected %s, found %s", wanted, describeTok(t))
+		p.errorf(t, clause, "expected %s, found %s", wanted, describeTok(t))
 	}
 }

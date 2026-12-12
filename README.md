@@ -209,6 +209,9 @@ findings := lint.Run(ctx, lint.Input{Comp: comp, Design: design, Comments: comme
 
 - Every stage reports `diag.Diagnostic` values (code, severity, range, message,
   related locations) with stable kebab-case codes such as `undeclared-identifier`.
+  `Clause` names the IEEE 1800-2023 clause to look the rule up in; `String()`
+  and the command line end each one with it, as `(LRM 6.22.3)`, and
+  `--format json` gives it as `clause`. Only the tool's own limits have none.
 - `model.Bind` types an expression in a scope, `model.Eval` evaluates a
   constant one, and `model.NewInstance(env)` binds many expressions of one
   elaborated instance, resolving parameter-dependent types once.

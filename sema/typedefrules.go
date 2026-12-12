@@ -65,8 +65,8 @@ func (c *nameChecker) forwardKind(s *Scope, t *ast.Typedef) {
 			continue
 		}
 		if f.ForwardKind != kind {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Severity: diag.Error, Range: t.Pos(),
-				Message: "typedef " + t.Name + " is declared forward as " + f.ForwardKind + " but defined as " + kind + " (LRM 6.18)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Pos(),
+				Message: "typedef " + t.Name + " is declared forward as " + f.ForwardKind + " but defined as " + kind + ""})
 		}
 	}
 }
@@ -112,8 +112,8 @@ func (c *nameChecker) bindRules(n *ast.Bind) {
 			continue
 		}
 		if _, taken := ts.Own(name); taken {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Severity: diag.Error, Range: n.Inst.Instances[i].Pos(),
-				Message: "the bound instance " + name + " clashes with a name in " + n.Target + " (LRM 23.11)"})
+			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "23.11", Severity: diag.Error, Range: n.Inst.Instances[i].Pos(),
+				Message: "the bound instance " + name + " clashes with a name in " + n.Target + ""})
 		}
 	}
 }

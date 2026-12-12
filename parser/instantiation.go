@@ -60,7 +60,7 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 
 	groups, closed := p.splitDeclaratorsToSemi()
 	if !closed {
-		p.errorf(p.peek(), "unterminated declaration, expected ';'")
+		p.errorf(p.peek(), "6.8", "unterminated declaration, expected ';'")
 	}
 
 	// From here on the statement has been consumed, so every exit reports
@@ -89,7 +89,7 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	}
 
 	if strength != nil || delay != nil {
-		p.errorf(typeNameTok, "expected an instance after the strength or delay")
+		p.errorf(typeNameTok, "28.3", "expected an instance after the strength or delay")
 	}
 	if paramOverrides != nil {
 		typ.ParamOverrides = paramOverrides // else those of the last class of "C #(1)::D #(2)", already set
@@ -140,7 +140,7 @@ func firstGroupLooksLikeInstance(group []preprocessor.Token) bool {
 func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 	p.advance() // '#'
 	if p.peek().Kind != token.KindLParen {
-		p.errorf(p.peek(), "expected '(' after '#'")
+		p.errorf(p.peek(), "23.10.2", "expected '(' after '#'")
 		return nil
 	}
 	p.advance() // '('
@@ -153,7 +153,7 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 	ends := groupEnds(limit[p.pos:newPos], len(groups))
 	p.pos = newPos
 	if !closed {
-		p.errorf(p.peek(), "unterminated parameter override list")
+		p.errorf(p.peek(), "23.10.2", "unterminated parameter override list")
 	}
 	if isEmptyGroups(groups) {
 		return nil
@@ -163,7 +163,7 @@ func (p *parser) parseParamOverrideList() []ast.ParamOverride {
 		if len(g) == 0 {
 			// No override may be left out (LRM A.4.1.1), so the entry is
 			// dropped rather than counted as one.
-			p.errorf(separatorOf(ends, i), "empty entry in the parameter overrides")
+			p.errorf(separatorOf(ends, i), "23.10.2", "empty entry in the parameter overrides")
 			continue
 		}
 		p.namedEntry(g)
@@ -243,7 +243,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	nameTok := sub.peek()
 	if !unnamed {
 		var ok bool
-		if nameTok, ok = sub.expectIdent(); !ok {
+		if nameTok, ok = sub.expectIdent("23.3.2"); !ok {
 			p.mergeErrors(sub)
 			return ast.Instance{}, false
 		}
@@ -255,7 +255,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	inst.UnpackedDims = sub.parseDims() // instance array, e.g. "u_leaf[3]"
 
 	if sub.peek().Kind != token.KindLParen {
-		p.errorf(nameTok, "expected '(' to start port connections for instance %q", nameTok.Text)
+		p.errorf(nameTok, "23.3.2", "expected '(' to start port connections for instance %q", nameTok.Text)
 		p.mergeErrors(sub)
 		return inst, true // tolerant -- return what was parsed so far
 	}
@@ -264,7 +264,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 	ends := groupEnds(sub.toks[sub.pos:newPos], len(connGroups))
 	sub.pos = newPos
 	if !closed {
-		p.errorf(nameTok, "unterminated port connection list for instance %q", nameTok.Text)
+		p.errorf(nameTok, "23.3.2", "unterminated port connection list for instance %q", nameTok.Text)
 	}
 	for i, g := range connGroups {
 		connGroups[i] = p.dropAttributes(g)
@@ -277,12 +277,12 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 			return len(g) > 0 && (g[0].Kind == token.KindDot || g[0].Kind == token.KindDotStar)
 		})
 		if named && unnamed {
-			p.errorf(nameTok, "an instance with named connections needs a name")
+			p.errorf(nameTok, "23.3.2.2", "an instance with named connections needs a name")
 		}
 		inst.Connections = make([]ast.PortConnection, 0, len(connGroups))
 		for i, cg := range connGroups {
 			if len(cg) == 0 && named {
-				p.errorf(separatorOf(ends, i), "empty entry in the named port connections of instance %q", nameTok.Text)
+				p.errorf(separatorOf(ends, i), "23.3.2.2", "empty entry in the named port connections of instance %q", nameTok.Text)
 				continue
 			}
 			p.namedEntry(cg)
@@ -295,7 +295,7 @@ func (p *parser) parseInstanceGroup(group []preprocessor.Token) (ast.Instance, b
 		}
 	}
 	if closed && sub.pos < len(sub.toks) {
-		sub.errorf(sub.peek(), "expected ',' or ';' after instance %q", nameTok.Text)
+		sub.errorf(sub.peek(), "23.3.2", "expected ',' or ';' after instance %q", nameTok.Text)
 	}
 	p.mergeErrors(sub)
 	return inst, true
@@ -309,11 +309,11 @@ func (p *parser) dropAttributes(g []preprocessor.Token) []preprocessor.Token {
 	for len(g) > 0 && g[0].Kind == token.KindAttrOpen {
 		end := slices.IndexFunc(g, func(t preprocessor.Token) bool { return t.Kind == token.KindAttrClose })
 		if end < 0 {
-			p.errorf(g[0], "unterminated attribute")
+			p.errorf(g[0], "5.12", "unterminated attribute")
 			return nil
 		}
 		if !attributeList(g[1:end]) {
-			p.errorf(g[0], "expected \"name [= value]\" in an attribute")
+			p.errorf(g[0], "5.12", "expected \"name [= value]\" in an attribute")
 		}
 		g = g[end+1:]
 	}
@@ -354,6 +354,6 @@ func (p *parser) parsePortConnectionGroup(group []preprocessor.Token) ast.PortCo
 // parenthesis, in a port connection or a parameter override (LRM A.4.1.1).
 func (p *parser) namedEntry(g []preprocessor.Token) {
 	if len(g) >= 3 && g[0].Kind == token.KindDot && g[1].Kind == token.KindIdent && g[2].Kind != token.KindLParen {
-		p.errorf(g[2], "expected '(' after the name %q, found %q", g[1].Text, g[2].Text)
+		p.errorf(g[2], "23.3.2.2", "expected '(' after the name %q, found %q", g[1].Text, g[2].Text)
 	}
 }
