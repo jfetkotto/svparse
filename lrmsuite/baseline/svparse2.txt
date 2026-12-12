@@ -1,10 +1,6 @@
 # Tests where svparse2 disagrees with the LRM. path<TAB>verdict<TAB>reason.
 # An entry may only be removed (by a fix with its own tests), never added to
 # make a run pass without a reason that names the gap.
-tests/ch23/23.2.2.3-ref-port-non-variable.sv	false-accept	no check that a ref port is a variable
-tests/ch23/23.5-extern-ansi-with-wildcard-redeclared.sv	false-accept	(.*) with an ANSI extern does not make the ports ANSI, so body redeclarations pass
-tests/ch25/25.5-modport-direction-violation.sv	false-accept	no check of writes to modport inputs
-tests/ch25/25.5-modport-hides-member.sv	false-accept	no check that a modport hides the members it does not list
 tests/ch22/22.5-macro-recursion.sv	wrong-error	a recursive macro is reported as a syntax error at its definition, not as recursion where it expands
 tests/ch23/23.2.2.4-default-on-non-ansi.sv	wrong-error	the error is placed on the header port, not the initializer
 tests/ch27/27.5-case-generate-two-defaults.sv	wrong-error	the error is placed on the case, not the second default

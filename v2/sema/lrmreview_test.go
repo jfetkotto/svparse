@@ -36,3 +36,38 @@ func TestLRMReviewRules1(t *testing.T) {
 		}
 	}
 }
+
+// Rules of LRM clauses 25.5, 23.2.2.3 and 23.5 that the LRM suite review found
+// svparse not checking.
+func TestLRMReviewRules2(t *testing.T) {
+	const bus = "interface bus #(parameter int W = 4); logic req, ack; modport master (output req, input ack); modport mon (input req); endinterface\n"
+	top := func(mod string) string { return "module top; bus i (); " + mod + " u (.b(i)); endmodule\n" }
+	cases := []struct {
+		name, src, want string
+	}{
+		{"listed member", bus + "module m (bus.master b); initial b.req = b.ack; endmodule\n" + top("m"), ""},
+		{"hidden member", bus + "module m (bus.mon b); logic x; initial x = b.ack; endmodule\n" + top("m"), "invalid-expression"},
+		{"hidden member written", bus + "module m (bus.mon b); initial b.ack = 1; endmodule\n" + top("m"), "invalid-expression"},
+		{"input written", bus + "module m (bus.master b); initial b.ack = 1; endmodule\n" + top("m"), "assign-to-input"},
+		{"input written continuously", bus + "module m (bus.master b); assign b.ack = 1; endmodule\n" + top("m"), "assign-to-input"},
+		{"parameter through modport", bus + "module m (bus.mon b); localparam int X = b.W; endmodule\n" + top("m"), ""},
+		{"no modport sees all", bus + "module m (bus b); initial b.ack = 1; endmodule\n" + top("m"), ""},
+		{"ref variable port", "module m (ref logic a); endmodule", ""},
+		{"ref net port", "module m (ref wire a); endmodule", "invalid-type"},
+		{"non-ANSI extern with (.*)", "extern module m (a, b); module m (.*); input a; output b; endmodule", ""},
+		{"ANSI extern with (.*)", "extern module m (input a, output b); module m (.*); endmodule", ""},
+		{"ANSI extern with (.*) redeclared", "extern module m (input a); module m (.*); input a; endmodule", "invalid-type"},
+	}
+	for _, c := range cases {
+		got := codes(checkSrc(t, c.src))
+		if ds := checkNames(t, c.src); len(ds) > 0 {
+			if got != "" {
+				got += ","
+			}
+			got += codes(ds)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
