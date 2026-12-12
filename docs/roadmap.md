@@ -1610,6 +1610,7 @@ chapter or annex; each ends by fixing or baselining what svparse2 gets wrong.
 - [x] `feature/const-value-methods`: string and enum methods are evaluated as constant built-in method calls (LRM 11.2.1) and inside constant functions, including the string setters (LRM 13.4.3). lrmsuite 1715/1715.
 - [x] `bugfix/automatic-nonblocking`: a nonblocking assignment to an automatic variable is an error (LRM 10.4.2, 13.3.2). lrmsuite 1716/1716.
 - [x] `bugfix/cross-types`: a cross body declares CrossValType and CrossQueueType (LRM 19.6.1.3). lrmsuite 1717/1717.
+- [x] `bugfix/typename-typedefs`: $typename resolves a typedef to the type it names, also inside arrays (LRM 20.6.1). lrmsuite 1718/1718.
 - [ ] `chore/lrmsuite-dedicated`: coverage counts clauses with a test of their own; omnibus tests split; elaboration checks where the answer can be computed.
 
 ## M9: sigilsv2 adoption

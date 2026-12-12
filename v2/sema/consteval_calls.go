@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/svint"
@@ -46,7 +47,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return b.evalDimQuery(n)
 	case "$typename":
 		t := b.argType(n)
-		return strConst(t.String()), true
+		return strConst(typeName(t)), true
 	}
 
 	args := make([]Const, len(n.Args))
@@ -425,4 +426,30 @@ func (b *binder) evalAssocMethod(n *BCall, aa *AssocArray) (Const, bool) {
 		r = 1
 	}
 	return intConst(svint.FromInt64(32, r).AsSigned()), true
+}
+
+// typeName is the name $typename gives a type: a typedef that makes an
+// equivalent type is resolved back to the type it names, also as the element
+// of an array (LRM 20.6.1 step a).
+func typeName(t Type) string {
+	switch t := Resolve(t).(type) {
+	case *PackedArray:
+		return typeName(t.Elem) + " " + t.Range.String()
+	case *UnpackedArray:
+		return typeName(t.Elem) + " " + t.Range.String()
+	case *DynamicArray:
+		return typeName(t.Elem) + " []"
+	case *Queue:
+		if t.Bound >= 0 {
+			return typeName(t.Elem) + " [$:" + strconv.Itoa(t.Bound) + "]"
+		}
+		return typeName(t.Elem) + " [$]"
+	case *AssocArray:
+		if t.Index == nil {
+			return typeName(t.Elem) + " [*]"
+		}
+		return typeName(t.Elem) + " [" + typeName(t.Index) + "]"
+	default:
+		return t.String()
+	}
 }
