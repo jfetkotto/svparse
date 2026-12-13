@@ -399,6 +399,25 @@ func sameNested(a, b *Node) bool {
 	return true
 }
 
+// withNested lists each interface instance of targets followed by those inside
+// it: a body may connect to any of them ("p.i"), so a copy of it has to be
+// moved to the matching one. The lists of targets that sameUses accepts match
+// one to one.
+func withNested(targets []*Node) []*Node {
+	var out []*Node
+	var add func(n *Node)
+	add = func(n *Node) {
+		out = append(out, n)
+		for _, c := range nestedIn(n) {
+			add(c)
+		}
+	}
+	for _, t := range targets {
+		add(t)
+	}
+	return out
+}
+
 // nestedIn lists the interface instances directly in n.
 func nestedIn(n *Node) []*Node {
 	var out []*Node
@@ -530,7 +549,7 @@ func (e *elaborator) snapshot(t *template) bool {
 		// the root's own ports are connected to, which a copy replaces.
 		outside := map[*Node]bool{}
 		if t.uses != nil {
-			for _, x := range t.uses.targets {
+			for _, x := range withNested(t.uses.targets) {
 				outside[x] = true
 			}
 		}
@@ -627,8 +646,9 @@ func (e *elaborator) cloneBelow(n *Node, t *template, uses *ifaceUses) {
 	if uses != nil || t.ifaces {
 		cl.to = map[*Node]*Node{}
 		if uses != nil {
-			for i, x := range t.uses.targets {
-				cl.to[x] = uses.targets[i]
+			to := withNested(uses.targets)
+			for i, x := range withNested(t.uses.targets) {
+				cl.to[x] = to[i]
 			}
 		}
 	}
