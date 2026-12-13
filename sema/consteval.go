@@ -177,6 +177,10 @@ type Env struct {
 	// what that instance's parameters give it (LRM 25.3); without it, what
 	// the interface's default parameters do. Elaboration sets it.
 	Interface func(sym *Symbol) *Env
+	// Definition, if set, is what the instance the environment belongs to is an
+	// instance of. It is what tells which interface is behind a generic
+	// "interface p" port (LRM 25.3.3). Elaboration sets it.
+	Definition *Definition
 	// Block, if set, gives the generate block called name, "g" or "f[1]",
 	// directly inside what the environment belongs to: its environment and
 	// scope, or nils if there is none. It is how "p.g.W" reaches a parameter
