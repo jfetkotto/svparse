@@ -139,3 +139,24 @@ func TestIncrementalElaborationSeesANestedInterfaceEdit(t *testing.T) {
 		t.Errorf("N = %s after the edit, want 5", got)
 	}
 }
+
+// Modules connected to interfaces whose nested interfaces differ are different
+// specializations: what is checked for one says nothing about the other.
+func TestNestedInterfacesAreInTheSpecializationKey(t *testing.T) {
+	d := mustElab(t, `
+interface inner #(parameter int W = 4) (); endinterface
+interface outer (); inner i (); endinterface
+module us (outer p); endmodule
+module top;
+  outer a (); outer b ();
+  defparam b.i.W = 6;
+  us u (.p(a)); us v (.p(b)); us w (.p(a));
+endmodule`, Options{Tops: []string{"top"}})
+	key := func(path string) string { return d.Find(path).SpecializationKey() }
+	if key("top.u") == key("top.v") {
+		t.Error("u and v share a key though b.i.W differs")
+	}
+	if key("top.u") != key("top.w") {
+		t.Error("u and w have different keys though both are connected to a")
+	}
+}
