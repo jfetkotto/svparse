@@ -1,0 +1,2 @@
+go test fuzz v1
+string("pacKage p typedef struct{A A;A A;}A\x14 typeA0 tA A0 typed0f A\x00\x00\x02k0 localparam A C=ef A\x00\x00\x02\x00age module A;if(p::C.A!=C")
