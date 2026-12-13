@@ -570,9 +570,45 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 func (b *binder) members(vars []ast.Variable) []Member {
 	out := make([]Member, 0, len(vars))
 	for i := range vars {
-		out = append(out, Member{Name: vars[i].Name, Type: b.varType(&vars[i].Type, vars[i].UnpackedDims)})
+		t := b.varType(&vars[i].Type, vars[i].UnpackedDims)
+		if unfinished(t) != nil {
+			// The member holds the type being declared. Leaving it without a
+			// type keeps the type from being a cycle, which whatever walks
+			// one would never come out of. containmentRules reports it.
+			t = Invalid
+		}
+		out = append(out, Member{Name: vars[i].Name, Type: t})
 	}
 	return out
+}
+
+// unfinished is the typedef still being resolved that a value of type t would
+// hold, or nil. A class is held by handle, so what it declares is not looked at.
+func unfinished(t Type) *Alias {
+	for {
+		switch u := t.(type) {
+		case *Alias:
+			if u.Target == nil {
+				return u
+			}
+			t = u.Target
+		case *UnpackedArray:
+			t = u.Elem
+		case *DynamicArray:
+			t = u.Elem
+		case *Queue:
+			t = u.Elem
+		case *AssocArray:
+			if a := unfinished(u.Index); a != nil {
+				return a
+			}
+			t = u.Elem
+		case *PackedArray:
+			t = u.Elem
+		default:
+			return nil
+		}
+	}
 }
 
 // buildEnum fills in an enum's base type and members. A member without a value

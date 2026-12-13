@@ -32,6 +32,7 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2", Severity: diag.Error, Range: d.Pos(), Message: "a struct needs at least one member"})
 		return
 	}
+	c.containmentRules(s, d, members)
 	if !packed {
 		return
 	}
@@ -64,6 +65,92 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 			}
 		}
 	}
+}
+
+// containmentRules reports a member of the struct or union d whose value holds
+// a value of d. That cannot be: a type is declared before it is referred to,
+// and a forward typedef cannot make structures refer to each other either, as
+// there are no handles to them (LRM 6.18). It goes by the declarations, not the
+// resolved types, so what it reports does not depend on which was asked first.
+func (c *nameChecker) containmentRules(s *Scope, d ast.Decl, members []ast.Variable) {
+	for i := range members {
+		m := &members[i]
+		if c.holds(s, &m.Type, m.UnpackedDims, d, map[*Symbol]bool{}) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: m.Pos(),
+				Message: "member " + m.Name + " holds the type it is a member of, which a struct or union cannot"})
+		}
+	}
+}
+
+// holds reports whether a value of the type t with the unpacked dimensions
+// dims, written in scope s, holds a value of the struct or union d. A class is
+// held by handle, so what it declares is not looked at.
+func (c *nameChecker) holds(s *Scope, t *ast.Type, dims []ast.Dim, d ast.Decl, seen map[*Symbol]bool) bool {
+	for i := range dims {
+		// The index type of an associative array, "[T]".
+		switch x := dims[i].LeftExpr.(type) {
+		case *ast.TypeExpr:
+			if dims[i].RightExpr == nil && c.holds(s, &x.Type, nil, d, seen) {
+				return true
+			}
+		case *ast.TypeOrExpr:
+			if id, ok := x.X.(*ast.Ident); ok && dims[i].RightExpr == nil && c.holdsNamed(s, "", id.Name, d, seen) {
+				return true
+			}
+		}
+	}
+	switch {
+	case t.Inline != nil:
+		return c.holdsAggregate(s, t.Inline, d, seen)
+	case t.InterfacePort != "" || t.Name == "":
+		return false
+	}
+	return c.holdsNamed(s, t.PackageQualifier, t.Name, d, seen)
+}
+
+// holdsNamed is holds for a type given by name.
+func (c *nameChecker) holdsNamed(s *Scope, qualifier, name string, d ast.Decl, seen map[*Symbol]bool) bool {
+	var sym *Symbol
+	if qualifier != "" {
+		sym = s.LookupQualified(append(splitQual(qualifier), name)).Symbol
+	} else {
+		sym = s.Lookup(name).Symbol
+	}
+	if sym == nil || seen[sym] {
+		return false
+	}
+	seen[sym] = true
+	td, ok := sym.Decl.(*ast.Typedef)
+	if !ok {
+		return false
+	}
+	switch u := td.Underlying.(type) {
+	case *ast.TypeAlias:
+		return c.holds(sym.Scope, &u.Type, td.UnpackedDims, d, seen)
+	case *ast.Struct, *ast.Union:
+		return c.holdsAggregate(sym.Scope, u, d, seen)
+	}
+	return false
+}
+
+// holdsAggregate is holds for the struct or union a, declared in scope s.
+func (c *nameChecker) holdsAggregate(s *Scope, a, d ast.Decl, seen map[*Symbol]bool) bool {
+	if a == d {
+		return true
+	}
+	var members []ast.Variable
+	switch n := a.(type) {
+	case *ast.Struct:
+		members = n.Members
+	case *ast.Union:
+		members = n.Members
+	}
+	for i := range members {
+		if c.holds(s, &members[i].Type, members[i].UnpackedDims, d, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 // packedDimRules checks the packed dimensions of a type: each has a range, and

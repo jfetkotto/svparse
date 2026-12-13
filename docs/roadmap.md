@@ -50,10 +50,12 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/procedural-continuous-targets`: `force` of a variable's bit and
       `assign` or `force` of an unpacked array are accepted (LRM 10.6.1, 10.6.2).
 - [x] `bugfix/pattern-bare-replication`: `'{1, 2{2}}` is accepted (LRM 10.9).
-- [ ] `bugfix/recursive-struct-crash`: a struct with a member of its own type
+- [x] `bugfix/recursive-struct-crash`: a struct with a member of its own type
       (`typedef struct { s_t x; } s_t; localparam s_t A = '{default: 0};`)
       overflows the stack, and with two such members can hang in
       `holdsFourState`. Both stop `FuzzElaborate`.
+- [ ] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on `for({0`
+      because `unsized-concat` is missing from the codes it allows.
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
