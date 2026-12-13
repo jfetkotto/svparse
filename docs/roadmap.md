@@ -43,7 +43,7 @@ note under it. The history of how v2.0.1 was built is in git.
       virtual one, though LRM 8.20 requires identical qualifiers.
 - [x] `bugfix/missing-semicolon-identifier-decl`: after a missing `;`, an item
       that starts with a name (`my_t b;`, `sub u();`) is dropped from the tree.
-- [ ] `bugfix/macro-string-apostrophe`: `` `"it's here`" `` in a macro is read
+- [x] `bugfix/macro-string-apostrophe`: `` `"it's here`" `` in a macro is read
       as a malformed number (LRM 22.5.1).
 - [ ] `bugfix/interface-parameter-through-port`: a nested interface's parameter
       (`p.i.W`) and a type parameter (`$bits(p.T)`) are rejected through a port.
