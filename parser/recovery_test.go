@@ -215,7 +215,7 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 func TestUnterminatedItemKeepsNamedItem(t *testing.T) {
 	nexts := map[string]string{
 		"my_t b;": "b", "p::my_t b;": "b", "my_t [1:0] b;": "b",
-		"sub b();": "b", "sub #(.W(2)) b();": "b",
+		"sub b();": "b", "sub #(.W(2)) b();": "b", "logic b;": "b", "int b;": "b",
 	}
 	for _, line := range []string{
 		"logic a", "logic a = 1", "wire a", "my_t a", "my_t [1:0] a", "p::my_t a", "sub s0()",
@@ -223,6 +223,9 @@ func TestUnterminatedItemKeepsNamedItem(t *testing.T) {
 		"genvar i", "event e", "int q [$]", "string s = \"x\"", "assign c = d", "initial c = 1",
 		"initial c <= #1 1", "always @* c = 1", "defparam s0.W = 2", "let f = 1",
 		"default disable iff 0", "timeunit 1ns",
+		"localparam type T = logic", "parameter type T = int unsigned", "localparam type T = logic signed",
+		"localparam type T = logic [3:0]", "localparam type T = my_t", "localparam type T = p::my_t",
+		"localparam type T = bit, U = int", "localparam type T = struct packed { logic f; }",
 	} {
 		for next, name := range nexts {
 			src := "module m;\n  " + line + "\n  " + next + "\nendmodule\n"
