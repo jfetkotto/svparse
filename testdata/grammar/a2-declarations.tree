@@ -278,3 +278,19 @@
 (module mchain
   (variable c <ca#(2)::cb#(<byte>)::inner_t>)
   (variable d <ca#(2)::cb::inner_t>))
+//= names on successive lines
+(module m
+  (typedef my_t
+    (type-alias <logic>))
+  (variable a <my_t>)
+  (variable b <p::my_t>)
+  (variable c <my_t [1:0]>)
+  (variable d <my_t [1:0]>)
+  (variable e <my_t> net=wire)
+  (instantiation sub
+    (param-override .W 2)
+    (instance u0
+      (connection .i a)))
+  (continuous-assign
+    (assign = e a))
+  (localparam N <int> = W0))
