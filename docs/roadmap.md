@@ -57,7 +57,7 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/interface-generate-parameter-through-port`: a parameter of a
       generate block of an interface (`p.g.G`) is "not a constant" through a
       port.
-- [ ] `bugfix/nested-interface-connection`: passing a nested interface on
+- [x] `bugfix/nested-interface-connection`: passing a nested interface on
       through a port (`.b(p.i)`) reports the outer interface's type (LRM 25.3).
 
 ## Decisions to make

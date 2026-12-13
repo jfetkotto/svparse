@@ -328,9 +328,10 @@ func (e *elaborator) commitTakeovers() {
 		}
 		instanceBelow(a.n.Children, a.n.Env)
 		if a.old.ri.uses != nil && a.uses != nil {
-			to := make(map[*Node]*Node, len(a.uses.targets))
-			for i, x := range a.old.ri.uses.targets {
-				to[x] = a.uses.targets[i]
+			now := withNested(a.uses.targets)
+			to := make(map[*Node]*Node, len(now))
+			for i, x := range withNested(a.old.ri.uses.targets) {
+				to[x] = now[i]
 			}
 			for _, h := range a.old.ri.holdersOf(a.old) {
 				h.Ports = mapPorts(h.Ports, func(p *Node) *Node {
@@ -366,7 +367,7 @@ func (ri *reuseInfo) holdersOf(old *Node) []*Node {
 	}
 	if !ri.holders.done {
 		ext := map[*Node]bool{}
-		for _, x := range ri.uses.targets {
+		for _, x := range withNested(ri.uses.targets) {
 			ext[x] = true
 		}
 		var walk func(n *Node)
