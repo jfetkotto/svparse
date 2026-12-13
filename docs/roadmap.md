@@ -41,6 +41,17 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/super-new-default`: `super.new( , default)` is accepted.
 - [ ] `bugfix/override-visibility`: a public method may override a protected
       virtual one, though LRM 8.20 requires identical qualifiers.
+- [ ] `bugfix/missing-semicolon-identifier-decl`: after a missing `;`, an item
+      that starts with a name (`my_t b;`, `sub u();`) is dropped from the tree.
+- [ ] `bugfix/macro-string-apostrophe`: `` `"it's here`" `` in a macro is read
+      as a malformed number (LRM 22.5.1).
+- [ ] `bugfix/interface-parameter-through-port`: a nested interface's parameter
+      (`p.i.W`) and a type parameter (`$bits(p.T)`) are rejected through a port.
+- [ ] `bugfix/procedural-continuous-targets`: `force` of a variable's bit and
+      `assign` or `force` of an unpacked array are accepted (LRM 10.6.1, 10.6.2).
+- [ ] `bugfix/pattern-bare-replication`: `'{1, 2{2}}` is accepted (LRM 10.9).
+- [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
+      constant functions have no value (LRM 7.10.1).
 
 ## Decisions to make
 
