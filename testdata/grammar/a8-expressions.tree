@@ -98,3 +98,8 @@
 //= a macro formal as the digits of a based literal
 (module m
   (localparam a <[11:0]> = (concat 4'h1 8'h11)))
+//= a replicated concatenation as an assignment pattern item
+(module m
+  (variable b <bit [3:0]> [2] = (pattern (repeat 4 1'b1) (repeat 4 1'b0)))
+  (variable c <bit [3:0]> [2] = (pattern 4'd0 (repeat 2 2'b01)))
+  (variable d <bit [3:0]> [2] = (pattern (repeat 2 (repeat 4 1'b1)))))
