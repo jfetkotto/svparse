@@ -45,13 +45,20 @@ note under it. The history of how v2.0.1 was built is in git.
       that starts with a name (`my_t b;`, `sub u();`) is dropped from the tree.
 - [x] `bugfix/macro-string-apostrophe`: `` `"it's here`" `` in a macro is read
       as a malformed number (LRM 22.5.1).
-- [ ] `bugfix/interface-parameter-through-port`: a nested interface's parameter
+- [x] `bugfix/interface-parameter-through-port`: a nested interface's parameter
       (`p.i.W`) and a type parameter (`$bits(p.T)`) are rejected through a port.
 - [x] `bugfix/procedural-continuous-targets`: `force` of a variable's bit and
       `assign` or `force` of an unpacked array are accepted (LRM 10.6.1, 10.6.2).
 - [x] `bugfix/pattern-bare-replication`: `'{1, 2{2}}` is accepted (LRM 10.9).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
+- [ ] `bugfix/generic-interface-port-parameter`: a parameter read through a
+      generic `interface p` port is "not a constant" (LRM 25.3).
+- [ ] `bugfix/interface-generate-parameter-through-port`: a parameter of a
+      generate block of an interface (`p.g.G`) is "not a constant" through a
+      port.
+- [ ] `bugfix/nested-interface-connection`: passing a nested interface on
+      through a port (`.b(p.i)`) reports the outer interface's type (LRM 25.3).
 
 ## Decisions to make
 

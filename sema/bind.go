@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -781,27 +782,91 @@ func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
 }
 
 // interfaceMemberType is the type of sym, a member of the interface that x (an
-// interface port, or an element of an array of them) is connected to: with the
-// parameters of the instance connected when the environment knows it, and the
-// interface's defaults otherwise.
+// interface port, an instance nested in one, or an element of an array of
+// them) reaches: with the parameters of the instance there when the
+// environment knows it, and the interface's defaults otherwise. A typedef or
+// type parameter has the type it names (LRM 6.18).
 func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
-	for {
-		ix, ok := x.(*BIndex)
-		if !ok {
-			break
-		}
-		x = ix.X
-	}
 	var t Type
-	if n, ok := x.(*BName); ok {
-		if ie := b.env.connected(n.Sym); ie != nil {
-			b.inInterface(n.Sym, func() { t = b.typeOfSymbol(sym) })
-			return t
-		}
+	typ := func() { t = b.memberType(sym) }
+	if chain := interfaceChain(x); chain != nil && b.env.connected(chain[0]) != nil {
+		b.inInterfaces(chain, typ)
+		return t
 	}
 	// A virtual interface written with "#(...)": its members' types follow
 	// those values (LRM 25.9).
-	b.inVirtualInterface(x.Type(), func() { t = b.typeOfSymbol(sym) })
+	b.inVirtualInterface(x.Type(), typ)
+	return t
+}
+
+// memberType is the type a member of an interface has: the one a typedef or
+// type parameter names, and the declared type of anything else.
+func (b *binder) memberType(sym *Symbol) Type {
+	switch sym.Kind {
+	case SymTypedef:
+		return b.typedefType(sym)
+	case SymTypeParam:
+		return b.typeParamType(sym)
+	}
+	return b.typeOfSymbol(sym)
+}
+
+// interfaceChain lists what x goes through to reach an interface: an interface
+// port or instance, then the instances nested in it, as "p.i.arr[1]" does. It
+// is nil if x is not such a name, as a virtual interface variable is not.
+func interfaceChain(x BoundExpr) []*Symbol {
+	var chain []*Symbol
+	for {
+		switch n := x.(type) {
+		case *BIndex:
+			x = n.X
+		case *BMember:
+			if n.Sym == nil || n.Sym.Kind != SymInstance {
+				return nil
+			}
+			chain, x = append(chain, n.Sym), n.X
+		case *BName:
+			if n.Sym.Kind != SymPort && n.Sym.Kind != SymInstance {
+				return nil
+			}
+			chain = append(chain, n.Sym)
+			slices.Reverse(chain)
+			return chain
+		default:
+			return nil
+		}
+	}
+}
+
+// inInterfaces runs f in the environment of the last interface of chain, each
+// found from the one before it.
+func (b *binder) inInterfaces(chain []*Symbol, f func()) {
+	if len(chain) == 0 {
+		f()
+		return
+	}
+	b.inInterface(chain[0], func() { b.inInterfaces(chain[1:], f) })
+}
+
+// nestedInterface is the type of sym, an interface instance inside the
+// interface that x reaches ("p.i", LRM 25.3), so that its members can be named
+// in turn; nil if sym is not one or x is not a port or instance.
+func (b *binder) nestedInterface(x BoundExpr, sym *Symbol) Type {
+	chain := interfaceChain(x)
+	if sym.Kind != SymInstance || chain == nil {
+		return nil
+	}
+	def, ok := b.m.comp.Lookup(sym.Target)
+	in, isInst := sym.Decl.(*ast.Instance)
+	if !ok || !isInst || def.Kind != DefInterface {
+		return nil
+	}
+	var t Type
+	b.inInterfaces(chain, func() {
+		b.withScope(sym.Scope, func() {
+			t = b.wrapUnpacked(&VirtualInterface{Interface: def.Name}, in.UnpackedDims, in.Pos())
+		})
+	})
 	return t
 }
 
@@ -895,6 +960,9 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		if def, ok := b.m.comp.Lookup(t.Interface); ok {
 			if sc, ok := b.m.defs[def]; ok {
 				if sym, ok := sc.syms[name]; ok {
+					if t := b.nestedInterface(x, sym); t != nil {
+						return &BMember{exprInfo{t, e}, x, name, sym}
+					}
 					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
 				}
 				if ty, ok := b.modportExpression(sc, t.Modport, name); ok {
