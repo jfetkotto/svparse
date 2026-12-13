@@ -372,3 +372,17 @@ func TestBasedLiteralDigitsThatAreLegal(t *testing.T) {
 		}
 	}
 }
+
+// In the stringized text of a macro, a "'" that begins no base is a tick.
+func TestApostropheInMacroString(t *testing.T) {
+	for _, text := range []string{"it's", "'sx", "4's", "4' x", "a 's' b"} {
+		if _, errs := Lex("`define P `\"" + text + "`\""); len(errs) != 0 {
+			t.Errorf("%q: %v", text, errs)
+		}
+	}
+	for _, text := range []string{"x = 's;", "x = 4's;"} {
+		if _, errs := Lex(text); len(errs) == 0 {
+			t.Errorf("%q outside a macro string: no error", text)
+		}
+	}
+}

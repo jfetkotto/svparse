@@ -40,6 +40,18 @@ func (e *elaborator) interfaceLookup(n *Node) func(*sema.Symbol) *sema.Env {
 	}
 }
 
+// blockLookup is sema.Env.Block for the environment of n.
+func blockLookup(n *Node) func(string) (*sema.Env, *sema.Scope) {
+	return func(name string) (*sema.Env, *sema.Scope) {
+		for _, c := range n.Children {
+			if c.Kind == KindBlock && c.Name == name && c.Env != nil {
+				return c.Env, c.Scope
+			}
+		}
+		return nil, nil
+	}
+}
+
 // portInterfaceEnv is the environment of the interface instance connected to
 // the interface port sym of the instance m, the first element's for an array
 // (the elements of one instance array share their parameters), or nil.
@@ -113,18 +125,18 @@ func (e *elaborator) namedInterface(parent *Node, sc *sema.Scope, x ast.Expr) *N
 	if s, ok := x.(*ast.RangeSelect); ok {
 		x = s.X
 	}
-	base, idx, _, ok := interfaceRef(x)
-	if !ok {
+	in, base, idx, _, ok, reached := e.interfaceRef(parent, sc, x)
+	if !ok || !reached {
 		return nil
 	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
 	if !ok {
 		return nil
 	}
-	if ifc := e.siblingInterface(parent, indexedName(base, at)); ifc != nil {
+	if ifc := e.siblingInterface(in, indexedName(base, at)); ifc != nil {
 		return ifc
 	}
-	arr := findInterfaceArray(parent, base)
+	arr := findInterfaceArray(in, base)
 	if arr == nil {
 		return nil
 	}

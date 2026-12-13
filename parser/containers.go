@@ -1014,6 +1014,9 @@ func (p *parser) endHeader(clause string) {
 	if tok := p.peek(); tok.Kind != token.KindSemi && tok.Kind != token.KindEOF &&
 		!(tok.Kind == token.KindKeyword && isDeclBoundaryKeyword(tok.Text)) {
 		p.errorf(tok, clause, "expected ';', found %s", describeTok(tok))
+		if startsNamedItem(p.toks, p.pos) {
+			return
+		}
 	}
 	p.skipHeaderToSemiStrict(clause)
 }
@@ -1036,11 +1039,22 @@ func (p *parser) endHeader(clause string) {
 // -- nothing expression-shaped, and so nothing that could contain a
 // cast, is ever legitimately left for this to scan over.
 func (p *parser) skipHeaderToSemiStrict(clause string) {
+	p.skipHeader(clause, false)
+}
+
+// skipHeader is skipHeaderToSemiStrict, also stopping at a name-led item on a
+// new line when named is set. Only a header made of expressions may set it:
+// "bind top" followed by "sub u();" and the clauses of a config are legal.
+func (p *parser) skipHeader(clause string, named bool) {
 	depth := 0
 	for {
 		tok := p.peek()
 		if tok.Kind == token.KindEOF {
 			p.errorf(tok, clause, "unexpected end of file, expected ';'")
+			return
+		}
+		if named && depth == 0 && startsNamedItem(p.toks, p.pos) {
+			p.errorf(tok, clause, "expected ';' before %q", tok.Text)
 			return
 		}
 		switch tok.Kind {

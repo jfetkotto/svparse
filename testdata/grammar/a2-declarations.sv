@@ -45,3 +45,42 @@ module n(clk, c_data, d2); input clk; counter_if.counter_mp c_data; counter_if d
 class o #(type T = int); class i #(type U = int); endclass o #(T)::i #(bit [3:0]) a = new; endclass module m; o #(byte)::i #(bit [14:0]) b = new; endmodule
 class ca #(int N = 1); class cb #(type U = int); typedef U inner_t; endclass endclass
 module mchain; ca #(2)::cb #(byte)::inner_t c; ca #(2)::cb::inner_t d; endmodule
+//= names on successive lines
+module m;
+  typedef
+    logic
+    my_t;
+  my_t
+    a;
+  p::my_t
+    b;
+  my_t [1:0]
+    c,
+    d;
+  wire
+    my_t
+    e;
+  sub
+    #(.W(2))
+    u0
+    (.i(a));
+  assign e =
+    a;
+  localparam int N =
+    W0;
+  localparam type T1 =
+    logic;
+  localparam type T2 = logic
+    signed
+    [3:0];
+  localparam type T3 = int
+    unsigned,
+    T4 = p
+    ::my_t;
+  localparam type T5 = virtual
+    interface
+    ifc;
+  localparam type T6 = enum
+    logic [1:0]
+    {A, B};
+endmodule

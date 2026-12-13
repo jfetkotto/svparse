@@ -263,7 +263,7 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 	}
 	node.Env = e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
 	node.Env.Instance = instanceEnv(n.Env)
-	node.Env.Interface = e.interfaceLookup(node)
+	node.Env.Interface, node.Env.Block = e.interfaceLookup(node), blockLookup(node)
 	if loop != nil {
 		node.Env.Genvars = node.Env.Genvars.With(loop.sym, loop.val)
 	}

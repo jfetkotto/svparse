@@ -101,9 +101,10 @@ func FuzzCheckNames(f *testing.F) {
 		c.AddFile(file)
 		for _, d := range c.Model().CheckNames() {
 			// Besides undeclared names it reports the few expressions that are
-			// never legal, and types that cannot be (see CheckNames).
+			// never legal, unsized constants in concatenations (LRM 11.4.12), and
+			// types that cannot be (see CheckNames).
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
-				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount {
+				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

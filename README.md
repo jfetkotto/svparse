@@ -247,6 +247,8 @@ Accepted, though the LRM does not allow it (the
 Where svparse and slang disagree and svparse follows the LRM:
 
 - A constant index out of bounds is accepted: it is not an error (LRM 7.4.6).
+- `assign` and `force` of a whole unpacked array are rejected: it is not a
+  singular variable (LRM 6.4, 10.6).
 - `` `ifdef (!!B)`` is accepted: LRM 22.6 allows `!` before any condition.
 - A value on its own after a delay, `#1 1;`, is rejected: no statement is a
   bare value (LRM A.6.4).
@@ -258,6 +260,9 @@ Where svparse follows slang and other tools beyond the LRM:
 - `$sformatf` and `$psprintf` are constant functions when their arguments are
   (`LoggerName($sformatf("m_%0d", i))`), though LRM 11.2.1 does not list
   them. `%m`, `%v`, `%u`, `%z`, `%p` and `%l` still need a simulation.
+- A type reached through an interface port can be used where it stands,
+  `$bits(p.T)` or `$bits(p.i.u_t)`, though LRM 6.18 asks for a `typedef` of it
+  first.
 
 ## Testing
 
@@ -293,6 +298,13 @@ expected result, against `testdata/conformance-baseline.txt`.
 error and is retracted): a syntax tree of the whole language, a semantic model,
 elaboration, lint and the `svparse` command. It passes its own [LRM test
 suite](lrmsuite/README.md) of 1,988 cases.
+
+`v2.1.0` reads parameters, types and nested interfaces through interface ports.
+It also reports errors that earlier versions missed (types that contain or refer
+to themselves, illegal `force` and `assign` targets, a bare replication among
+assignment pattern items), so a file that was clean before may report some now,
+and lint may warn about signals reached through those ports. `sema.Env` has two
+new fields, `Definition` and `Block`.
 
 Releases are tagged on `main`; development happens on `devel`, one branch per
 change, merged with a merge commit.

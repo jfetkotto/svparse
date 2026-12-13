@@ -33,3 +33,5 @@ module m; localparam int a = 3'h`N, b = 8'h`H, c = 8'b `N, d = 4'd`N + 1; endmod
 //= a macro formal as the digits of a based literal
 `define J(k8) {4'h1, 8'h k8}
 module m; localparam [11:0] a = `J(11); endmodule
+//= a replicated concatenation as an assignment pattern item
+module m; bit [3:0] b [2] = '{{4{1'b1}}, {4{1'b0}}}, c [2] = '{4'd0, {2{2'b01}}}, d [2] = '{2{{4{1'b1}}}}; endmodule

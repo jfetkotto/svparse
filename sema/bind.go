@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -662,6 +663,9 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if x := b.elementParameter(e); x != nil {
 		return x
 	}
+	if x := b.loopIteration(e.X); x != nil {
+		return b.memberOf(e, x, e.Member)
+	}
 	if x := b.indexedHierarchical(e); x != nil {
 		return x
 	}
@@ -781,27 +785,243 @@ func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
 }
 
 // interfaceMemberType is the type of sym, a member of the interface that x (an
-// interface port, or an element of an array of them) is connected to: with the
-// parameters of the instance connected when the environment knows it, and the
-// interface's defaults otherwise.
+// interface port, an instance nested in one, or an element of an array of
+// them) reaches: with the parameters of the instance there when the
+// environment knows it, and the interface's defaults otherwise. A typedef or
+// type parameter has the type it names (LRM 6.18).
 func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
-	for {
-		ix, ok := x.(*BIndex)
-		if !ok {
-			break
-		}
-		x = ix.X
-	}
 	var t Type
-	if n, ok := x.(*BName); ok {
-		if ie := b.env.connected(n.Sym); ie != nil {
-			b.inInterface(n.Sym, func() { t = b.typeOfSymbol(sym) })
-			return t
-		}
+	typ := func() { t = b.memberType(sym) }
+	if chain := interfaceChain(x); chain != nil && b.env.connected(chain[0].sym) != nil {
+		b.inInterfaces(chain, typ)
+		return t
 	}
 	// A virtual interface written with "#(...)": its members' types follow
 	// those values (LRM 25.9).
-	b.inVirtualInterface(x.Type(), func() { t = b.typeOfSymbol(sym) })
+	b.inVirtualInterface(x.Type(), typ)
+	return t
+}
+
+// memberType is the type a member of an interface has: the one a typedef or
+// type parameter names, and the declared type of anything else.
+func (b *binder) memberType(sym *Symbol) Type {
+	switch sym.Kind {
+	case SymTypedef:
+		return b.typedefType(sym)
+	case SymTypeParam:
+		return b.typeParamType(sym)
+	}
+	return b.typeOfSymbol(sym)
+}
+
+// interfaceHop is one step of a name into an interface: the port or instance
+// sym, or the generate block called block.
+type interfaceHop struct {
+	sym   *Symbol
+	block string
+}
+
+// isBlockStep reports whether x names a generate block of the interface behind
+// a port, "p.g" or "p.f[1]": a BMember whose Field is the block's name and
+// whose Sym is the block (see blockStep).
+func isBlockStep(x BoundExpr) bool {
+	m, ok := x.(*BMember)
+	return ok && m.Sym != nil && m.Sym.Kind == SymGenerateBlock
+}
+
+// interfaceChain lists what x goes through to reach an interface: an interface
+// port or instance, then the instances and generate blocks in it, as
+// "p.g.i.arr[1]" does. It is nil if x is not such a name, as a virtual
+// interface variable is not.
+func interfaceChain(x BoundExpr) []interfaceHop {
+	var chain []interfaceHop
+	for {
+		switch n := x.(type) {
+		case *BIndex:
+			x = n.X
+		case *BMember:
+			switch {
+			case isBlockStep(n):
+				chain = append(chain, interfaceHop{block: n.Field})
+			case n.Sym != nil && n.Sym.Kind == SymInstance:
+				chain = append(chain, interfaceHop{sym: n.Sym})
+			default:
+				return nil
+			}
+			x = n.X
+		case *BName:
+			if n.Sym.Kind != SymPort && n.Sym.Kind != SymInstance {
+				return nil
+			}
+			chain = append(chain, interfaceHop{sym: n.Sym})
+			slices.Reverse(chain)
+			return chain
+		default:
+			return nil
+		}
+	}
+}
+
+// inInterfaces runs f in the environment at the end of chain, each step found
+// from the one before it.
+func (b *binder) inInterfaces(chain []interfaceHop, f func()) {
+	if len(chain) == 0 {
+		f()
+		return
+	}
+	rest := func() { b.inInterfaces(chain[1:], f) }
+	if chain[0].block == "" {
+		b.inInterface(chain[0].sym, rest)
+		return
+	}
+	if b.env != nil && b.env.Block != nil {
+		if be, _ := b.env.Block(chain[0].block); be != nil {
+			env, tc := b.env, b.tc
+			b.env, b.tc = be, be.types()
+			defer func() { b.env, b.tc = env, tc }()
+		}
+	}
+	rest()
+}
+
+// generated is the scope of the generate block called name where chain ends,
+// or nil if the environment knows of none.
+func (b *binder) generated(chain []interfaceHop, name string) *Scope {
+	if len(chain) == 0 || b.env.connected(chain[0].sym) == nil {
+		return nil
+	}
+	var sc *Scope
+	b.inInterfaces(chain, func() {
+		if b.env != nil && b.env.Block != nil {
+			_, sc = b.env.Block(name)
+		}
+	})
+	return sc
+}
+
+// blockStep binds e, the generate block sym called name where x reaches, or
+// returns nil if the instance there has not generated it. Which blocks there
+// are depends on its parameters, so only elaboration knows.
+func (b *binder) blockStep(e ast.Expr, x BoundExpr, name string, sym *Symbol) BoundExpr {
+	if b.generated(interfaceChain(x), name) == nil {
+		return nil
+	}
+	return &BMember{exprInfo{Invalid, e}, x, name, sym}
+}
+
+// blockMember selects name in the generate block x names (LRM 23.6). A type
+// declared in a block cannot be reached through a port (LRM 6.18).
+func (b *binder) blockMember(e ast.Expr, x *BMember, name string) BoundExpr {
+	none := &BMember{exprInfo{Invalid, e}, x, name, nil}
+	chain := interfaceChain(x)
+	if len(chain) == 0 {
+		return none
+	}
+	sc := b.generated(chain[:len(chain)-1], x.Field)
+	if sc == nil {
+		return none
+	}
+	sym, ok := sc.Own(name)
+	switch {
+	case !ok:
+		b.errorf(diag.CodeUndeclared, "25.3", e.Pos(), "generate block %s has no member %q", x.Field, name)
+	case sym.Kind == SymGenerateBlock:
+		if step := b.blockStep(e, x, name, sym); step != nil {
+			return step
+		}
+	case sym.Kind == SymInstance:
+		if t := b.nestedInterface(x, sym); t != nil {
+			return &BMember{exprInfo{t, e}, x, name, sym}
+		}
+	case !sym.Kind.IsType():
+		return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
+	}
+	return none
+}
+
+// loopIteration binds "p.f[1]", an iteration of a generate loop of the
+// interface behind a port, or returns nil if x is not one.
+func (b *binder) loopIteration(x ast.Expr) BoundExpr {
+	ix, ok := x.(*ast.Index)
+	if !ok {
+		return nil
+	}
+	ms, ok := ix.X.(*ast.MemberSelect)
+	if !ok {
+		return nil
+	}
+	head := ast.Expr(ms)
+	for {
+		if m, ok := head.(*ast.MemberSelect); ok {
+			head = m.X
+		} else if i, ok := head.(*ast.Index); ok {
+			head = i.X
+		} else {
+			break
+		}
+	}
+	id, ok := head.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	if s := b.scope.Lookup(id.Name).Symbol; s == nil || s.Kind != SymPort {
+		return nil
+	}
+	base := b.bindSelf(ms.X)
+	chain := interfaceChain(base)
+	if chain == nil {
+		return nil
+	}
+	var parent *Scope
+	if last := chain[len(chain)-1]; last.block != "" {
+		parent = b.generated(chain[:len(chain)-1], last.block)
+	} else if vi, ok := Resolve(base.Type()).(*VirtualInterface); ok {
+		if def, ok := b.interfaceDefinition(base, vi); ok {
+			parent = b.m.defs[def]
+		}
+	}
+	if parent == nil {
+		return nil
+	}
+	sym, ok := parent.Own(ms.Member)
+	if !ok || sym.Kind != SymGenerateBlock {
+		return nil
+	}
+	n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+	be := n.bindSelf(ix.Index)
+	if be == nil || IsInvalid(be.Type()) {
+		return nil
+	}
+	c, ok := n.eval(be)
+	if !ok {
+		return nil
+	}
+	v, ok := c.Int64()
+	if !ok {
+		return nil
+	}
+	return b.blockStep(ix, base, ms.Member+"["+strconv.FormatInt(v, 10)+"]", sym)
+}
+
+// nestedInterface is the type of sym, an interface instance inside the
+// interface that x reaches ("p.i", LRM 25.3), so that its members can be named
+// in turn; nil if sym is not one or x is not a port or instance.
+func (b *binder) nestedInterface(x BoundExpr, sym *Symbol) Type {
+	chain := interfaceChain(x)
+	if sym.Kind != SymInstance || chain == nil {
+		return nil
+	}
+	def, ok := b.m.comp.Lookup(sym.Target)
+	in, isInst := sym.Decl.(*ast.Instance)
+	if !ok || !isInst || def.Kind != DefInterface {
+		return nil
+	}
+	var t Type
+	b.inInterfaces(chain, func() {
+		b.withScope(sym.Scope, func() {
+			t = b.wrapUnpacked(&VirtualInterface{Interface: def.Name}, in.UnpackedDims, in.Pos())
+		})
+	})
 	return t
 }
 
@@ -849,8 +1069,27 @@ func (b *binder) inInterface(sym *Symbol, f func()) {
 	f()
 }
 
+// interfaceDefinition is the interface that x, of type t, reaches: the one t
+// names, or, for a generic "interface p" port, the one the environment has
+// connected to it (LRM 25.3.3).
+func (b *binder) interfaceDefinition(x BoundExpr, t *VirtualInterface) (*Definition, bool) {
+	if t.Interface != "" {
+		return b.m.comp.Lookup(t.Interface)
+	}
+	chain := interfaceChain(x)
+	if len(chain) == 0 || b.env.connected(chain[0].sym) == nil {
+		return nil, false
+	}
+	var def *Definition
+	b.inInterfaces(chain, func() { def = b.env.Definition })
+	return def, def != nil
+}
+
 // memberOf selects field name of x by x's type.
 func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
+	if isBlockStep(x) {
+		return b.blockMember(e, x.(*BMember), name)
+	}
 	if IsInvalid(x.Type()) {
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	}
@@ -892,16 +1131,25 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		}
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	case *VirtualInterface:
-		if def, ok := b.m.comp.Lookup(t.Interface); ok {
+		if def, ok := b.interfaceDefinition(x, t); ok {
 			if sc, ok := b.m.defs[def]; ok {
 				if sym, ok := sc.syms[name]; ok {
+					if sym.Kind == SymGenerateBlock {
+						if step := b.blockStep(e, x, name, sym); step != nil {
+							return step
+						}
+						return &BMember{exprInfo{Invalid, e}, x, name, nil}
+					}
+					if t := b.nestedInterface(x, sym); t != nil {
+						return &BMember{exprInfo{t, e}, x, name, sym}
+					}
 					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
 				}
 				if ty, ok := b.modportExpression(sc, t.Modport, name); ok {
 					return &BMember{exprInfo{ty, e}, x, name, nil}
 				}
 				if sym := sc.Lookup(name).Symbol; sym == nil {
-					b.errorf(diag.CodeUndeclared, "25.3", e.Pos(), "interface %s has no member %q", t.Interface, name)
+					b.errorf(diag.CodeUndeclared, "25.3", e.Pos(), "interface %s has no member %q", def.Name, name)
 				}
 			}
 		}

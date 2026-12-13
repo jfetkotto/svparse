@@ -570,9 +570,45 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 func (b *binder) members(vars []ast.Variable) []Member {
 	out := make([]Member, 0, len(vars))
 	for i := range vars {
-		out = append(out, Member{Name: vars[i].Name, Type: b.varType(&vars[i].Type, vars[i].UnpackedDims)})
+		t := b.varType(&vars[i].Type, vars[i].UnpackedDims)
+		if unfinished(t) != nil {
+			// The member holds the type being declared. Leaving it without a
+			// type keeps the type from being a cycle, which whatever walks
+			// one would never come out of. containmentRules reports it.
+			t = Invalid
+		}
+		out = append(out, Member{Name: vars[i].Name, Type: t})
 	}
 	return out
+}
+
+// unfinished is the typedef still being resolved that a value of type t would
+// hold, or nil. A class is held by handle, so what it declares is not looked at.
+func unfinished(t Type) *Alias {
+	for {
+		switch u := t.(type) {
+		case *Alias:
+			if u.Target == nil {
+				return u
+			}
+			t = u.Target
+		case *UnpackedArray:
+			t = u.Elem
+		case *DynamicArray:
+			t = u.Elem
+		case *Queue:
+			t = u.Elem
+		case *AssocArray:
+			if a := unfinished(u.Index); a != nil {
+				return a
+			}
+			t = u.Elem
+		case *PackedArray:
+			t = u.Elem
+		default:
+			return nil
+		}
+	}
 }
 
 // buildEnum fills in an enum's base type and members. A member without a value
@@ -743,6 +779,15 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 		}
 		if vi, ok := pt.(*VirtualInterface); ok {
 			iface = vi.Interface
+			if iface == "" {
+				// A generic port: whatever elaboration connected to it, and
+				// nothing to check against without that.
+				ie := b.env.connected(port)
+				if ie == nil || ie.Definition == nil {
+					return Invalid
+				}
+				iface = ie.Definition.Name
+			}
 		}
 	case SymInstance:
 		if def, ok := b.m.comp.Lookup(port.Target); ok && def.Kind == DefInterface {
@@ -769,12 +814,12 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 		return Invalid
 	}
 	sym, ok := ds.Own(t.Name)
-	if !ok || sym.Kind != SymTypedef {
+	if !ok || sym.Kind != SymTypedef && sym.Kind != SymTypeParam {
 		b.errorf(diag.CodeUndeclared, "6.18", t.Pos(), "interface %s has no type %q", iface, t.Name)
 		return Invalid
 	}
 	var out Type
-	b.inInterface(port, func() { out = b.typedefType(sym) })
+	b.inInterface(port, func() { out = b.memberType(sym) })
 	return out
 }
 

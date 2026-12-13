@@ -206,7 +206,7 @@ func (e *elaborator) fits(t *template, n *Node, depth int) bool {
 // useTemplate gives n the parameters and environment that building them would.
 func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
-	n.Env.Interface = e.interfaceLookup(n)
+	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
@@ -368,11 +368,65 @@ func sameUses(a, b *ifaceUses) bool {
 	}
 	for i := range a.list {
 		x, y := &a.list[i], &b.list[i]
-		if x.port != y.port || x.elem != y.elem || x.def != y.def || x.modport != y.modport || x.alias != y.alias || !sameEnv(x.env, y.env) {
+		if x.port != y.port || x.elem != y.elem || x.def != y.def || x.modport != y.modport || x.alias != y.alias || !sameEnv(x.env, y.env) || !sameNested(a.targets[i], b.targets[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// sameNested is whether the interface instances and generate blocks inside two
+// instances of one interface read the same. A module reads their parameters through a port
+// ("p.i.W"), and a defparam or an edit to their definition can change them
+// while the outer parameters stay equal (LRM 23.10.1).
+func sameNested(a, b *Node) bool {
+	if a == b {
+		return true
+	}
+	x, y := nestedIn(a), nestedIn(b)
+	if len(x) != len(y) {
+		return false
+	}
+	for i, p := range x {
+		q := y[i]
+		if p.Name != q.Name || p.Def != q.Def || (p.Env == nil) != (q.Env == nil) {
+			return false
+		}
+		if p.Env != nil && !sameEnv(p.Env, q.Env) || !sameNested(p, q) {
+			return false
+		}
+	}
+	return true
+}
+
+// withNested lists each interface instance of targets followed by those inside
+// it: a body may connect to any of them ("p.i"), so a copy of it has to be
+// moved to the matching one. The lists of targets that sameUses accepts match
+// one to one.
+func withNested(targets []*Node) []*Node {
+	var out []*Node
+	var add func(n *Node)
+	add = func(n *Node) {
+		out = append(out, n)
+		for _, c := range nestedIn(n) {
+			add(c)
+		}
+	}
+	for _, t := range targets {
+		add(t)
+	}
+	return out
+}
+
+// nestedIn lists the interface instances and generate blocks directly in n.
+func nestedIn(n *Node) []*Node {
+	var out []*Node
+	for _, c := range n.Children {
+		if c.Kind == KindBlock || isInterfaceInstance(c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // sameEnv is whether two instances of one interface read the same: their
@@ -495,7 +549,7 @@ func (e *elaborator) snapshot(t *template) bool {
 		// the root's own ports are connected to, which a copy replaces.
 		outside := map[*Node]bool{}
 		if t.uses != nil {
-			for _, x := range t.uses.targets {
+			for _, x := range withNested(t.uses.targets) {
 				outside[x] = true
 			}
 		}
@@ -592,8 +646,9 @@ func (e *elaborator) cloneBelow(n *Node, t *template, uses *ifaceUses) {
 	if uses != nil || t.ifaces {
 		cl.to = map[*Node]*Node{}
 		if uses != nil {
-			for i, x := range t.uses.targets {
-				cl.to[x] = uses.targets[i]
+			to := withNested(uses.targets)
+			for i, x := range withNested(t.uses.targets) {
+				cl.to[x] = to[i]
 			}
 		}
 	}
@@ -655,7 +710,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		} else {
 			env.Genvars = inheritedVars(parent.Env, src.Def)
 		}
-		env.Interface = e.interfaceLookup(c)
+		env.Interface, env.Block, env.Definition = e.interfaceLookup(c), blockLookup(c), src.Def
 		c.Env = env
 	}
 	if len(src.Children) > 0 {

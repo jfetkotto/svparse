@@ -318,18 +318,12 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	if !ok {
 		return nil, false
 	}
-	// A "type" parameter (LRM 6.20.4, "parameter type name = logic;")
-	// legitimately has a bare type/user keyword as its default value --
-	// parseTypeBase's isTypeNameToken accepts any keyword as a type name,
-	// so the bare "type" keyword itself parses as typ.Name here, and
-	// what follows "=" is a type, not an expression. collectExprUntil's
-	// isDeclBoundaryKeyword check would misread that value (e.g. the
-	// builtin keyword "logic") as the next declaration already starting;
-	// collectUntil, with no such awareness, is the correct, deliberate
-	// choice for this one case.
+	// A "type" parameter (LRM 6.20.3, "parameter type name = logic;") has a
+	// type as its default, often a keyword, which collectExprUntil would take
+	// for the next declaration.
 	collectDefault := p.collectExprUntil
 	if typ.Name == "type" {
-		collectDefault = p.collectUntil
+		collectDefault = p.collectTypeDefault
 	}
 
 	makeParam := func(nameTok preprocessor.Token) *ast.Parameter {

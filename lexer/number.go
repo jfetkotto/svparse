@@ -84,6 +84,16 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 		return
 	}
 
+	if l.inMacroString && !l.baseAhead() {
+		// Stringized text is not code (LRM 22.5.1): "it's" and "4's" hold an
+		// apostrophe, and the letter after it is read on its own.
+		if sizeText != "" {
+			l.emit(token.KindIntLiteral, sizeText, startLine, startChar)
+		}
+		l.emit(token.KindTick, "'", startLine, startChar+token.UTF16Len(sizeText))
+		return
+	}
+
 	if l.i < len(l.runes) && (l.runes[l.i] == 's' || l.runes[l.i] == 'S') {
 		l.advance()
 	}
@@ -103,7 +113,7 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 			l.emit(token.KindTick, "'", startLine, startChar+token.UTF16Len(sizeText))
 			return
 		}
-		if text == "'" && (l.inMacroString || (l.inDefine && l.i < len(l.runes) && (isIdentStart(l.runes[l.i]) || l.runes[l.i] == '`' && l.peek(1) == '`'))) {
+		if text == "'" && l.inDefine && l.i < len(l.runes) && (isIdentStart(l.runes[l.i]) || l.runes[l.i] == '`' && l.peek(1) == '`') {
 			// In a macro body, "'NAME" is a tick before a formal argument
 			// ("'_VERIFIED_" or "'``_VERIFIED_", with the actual "{1, 2}"
 			// reading "'{1, 2}"):
@@ -130,6 +140,16 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 	}
 	l.checkBasedDigits(startLine, startChar, sizeText, base, digits)
 	l.emit(token.KindIntLiteral, string(l.runes[start:l.i]), startLine, startChar)
+}
+
+// baseAhead reports whether the cursor, just past a "'", is at the base of a
+// based literal, with or without its signing "s" (LRM 5.7.1).
+func (l *lexer) baseAhead() bool {
+	i := l.i
+	if i < len(l.runes) && (l.runes[i] == 's' || l.runes[i] == 'S') {
+		i++
+	}
+	return i < len(l.runes) && isBaseLetter(l.runes[i])
 }
 
 // checkBasedDigits reports what LRM 5.7.1 forbids in a based literal whose

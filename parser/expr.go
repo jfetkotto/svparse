@@ -744,14 +744,13 @@ func (p *parser) parseAssignPattern(typ ast.Expr, start int) ast.Expr {
 			p.advance()
 		}
 	}
-	// Every item has a key or none does, and a replication stands alone (LRM
-	// A.6.7.1).
+	// Every item has a key or none does, and a replication is the whole
+	// pattern, not one item among others (LRM 10.9, A.6.7.1). A braced
+	// "{n{x}}" is an ordinary item, told apart by Pattern.
 	for _, it := range ap.Items[min(1, len(ap.Items)):] {
 		_, keyed := it.(*ast.PatternItem)
 		_, first := ap.Items[0].(*ast.PatternItem)
-		_, repeats := it.(*ast.Replicate)
-		_, firstRepeats := ap.Items[0].(*ast.Replicate)
-		if keyed != first || firstRepeats && repeats {
+		if keyed != first || isPatternReplication(it) || isPatternReplication(ap.Items[0]) {
 			pos := it.Pos()
 			p.errs = append(p.errs, Error{Clause: "10.9", File: pos.File, Line: pos.Line, Character: pos.Character, Message: "an assignment pattern has keys throughout or nowhere, or one replication"})
 			break
@@ -759,6 +758,12 @@ func (p *parser) parseAssignPattern(typ ast.Expr, start int) ast.Expr {
 	}
 	p.expectKind("10.9", token.KindRBrace, "'}' to close the assignment pattern")
 	return finish(p, start, ap)
+}
+
+// isPatternReplication reports whether an item is the unbraced "n{...}".
+func isPatternReplication(e ast.Expr) bool {
+	r, ok := e.(*ast.Replicate)
+	return ok && r.Pattern
 }
 
 func (p *parser) parsePatternItem() ast.Expr {

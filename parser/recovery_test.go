@@ -209,3 +209,43 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 		}
 	}
 }
+
+// An item led by a name, after one lacking its ';', stays in the tree: its
+// keyword cannot mark where it starts, so its two names on a new line do.
+func TestUnterminatedItemKeepsNamedItem(t *testing.T) {
+	nexts := map[string]string{
+		"my_t b;": "b", "p::my_t b;": "b", "my_t [1:0] b;": "b",
+		"sub b();": "b", "sub #(.W(2)) b();": "b", "logic b;": "b", "int b;": "b",
+	}
+	for _, line := range []string{
+		"logic a", "logic a = 1", "wire a", "my_t a", "my_t [1:0] a", "p::my_t a", "sub s0()",
+		"typedef logic t2", "typedef enum {A} t2", "localparam int N = 1", "parameter N = 1",
+		"genvar i", "event e", "int q [$]", "string s = \"x\"", "assign c = d", "initial c = 1",
+		"initial c <= #1 1", "always @* c = 1", "defparam s0.W = 2", "let f = 1",
+		"default disable iff 0", "timeunit 1ns",
+		"localparam type T = logic", "parameter type T = int unsigned", "localparam type T = logic signed",
+		"localparam type T = logic [3:0]", "localparam type T = my_t", "localparam type T = p::my_t",
+		"localparam type T = bit, U = int", "localparam type T = struct packed { logic f; }",
+	} {
+		for next, name := range nexts {
+			src := "module m;\n  " + line + "\n  " + next + "\nendmodule\n"
+			toks, _ := preprocessor.Preprocess("r.sv", src, nil)
+			f, errs := Parse("r.sv", toks)
+			found := false
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.Variable:
+					found = found || n.Name == name
+				case *ast.Instantiation:
+					for _, i := range n.Instances {
+						found = found || i.Name == name
+					}
+				}
+				return !found
+			})
+			if !found || len(errs) == 0 {
+				t.Errorf("%q then %q: kept %v, %d errors", line, next, found, len(errs))
+			}
+		}
+	}
+}

@@ -87,6 +87,70 @@ func isTypeCastKeyword(tok, next preprocessor.Token) bool {
 	return tok.Kind == token.KindKeyword && dataTypeKeywords[tok.Text] && (next.Kind == token.KindTick || next.Kind == token.KindTickLBrace)
 }
 
+// startsNamedItem reports whether toks[i] begins, on a new line, an item led by
+// a name: "my_t b", "p::my_t b", "sub u (" or "sub #(". Juxtaposed names have
+// no place in a declarator (LRM 6.8) or a continuous assignment (LRM 10.3), so
+// finding them in one means its ';' is missing. It is only for use there:
+// elsewhere, as in a randsequence production (LRM 18.17) or a liblist clause
+// (LRM 33.4), names on successive lines are legal.
+func startsNamedItem(toks []preprocessor.Token, i int) bool {
+	if i <= 0 || i >= len(toks) || toks[i].Kind != token.KindIdent {
+		return false
+	}
+	prev := toks[i-1]
+	if onSameLine(prev, toks[i]) {
+		return false
+	}
+	// After anything but the end of an operand the name may be the operand
+	// that is wanted.
+	switch prev.Kind {
+	case token.KindIdent, token.KindIntLiteral, token.KindRealLiteral, token.KindTimeLiteral,
+		token.KindUnbasedUnsizedLiteral, token.KindStringLiteral,
+		token.KindRParen, token.KindRBrack, token.KindRBrace:
+	default:
+		return false
+	}
+	return namedItemShape(toks, i)
+}
+
+func onSameLine(a, b preprocessor.Token) bool { return a.File == b.File && a.Line == b.Line }
+
+// namedItemShape reports whether toks[i:] reads as a name-led item: "my_t b",
+// "p::my_t b", "my_t [3:0] b" or "sub #(".
+func namedItemShape(toks []preprocessor.Token, i int) bool {
+	if toks[i].Kind != token.KindIdent {
+		return false
+	}
+	at := func(j int) token.Kind {
+		if j < len(toks) {
+			return toks[j].Kind
+		}
+		return token.KindEOF
+	}
+	j := i + 1
+	for at(j) == token.KindColonColon && at(j+1) == token.KindIdent {
+		j += 2
+	}
+	if at(j) == token.KindHash {
+		return at(j+1) == token.KindLParen
+	}
+	for at(j) == token.KindLBrack { // the packed dimensions of "my_t [3:0] b"
+		depth := 0
+		for ; j < len(toks); j++ {
+			if k := at(j); k == token.KindLBrack {
+				depth++
+			} else if k == token.KindRBrack {
+				depth--
+				if depth == 0 {
+					j++
+					break
+				}
+			}
+		}
+	}
+	return at(j) == token.KindIdent
+}
+
 // recover skips tokens -- tracking ( { [ depth so a ';' nested inside
 // (e.g. a struct body) isn't mistaken for the enclosing, malformed
 // declaration's own terminator -- until a top-level ';' (consumed) or a

@@ -248,27 +248,83 @@ func interfaceArrayType(t sema.Type) *sema.VirtualInterface {
 	return vi
 }
 
-// interfaceRef splits an interface port connection into the instance name,
-// its element indices (outermost first) and the modport, if any: "x",
-// "x.mp", "x[i][j]" or "x[i][j].mp".
-func interfaceRef(x ast.Expr) (base string, idx []ast.Expr, modport string, ok bool) {
-	x = unparen(x)
-	if m, isSel := x.(*ast.MemberSelect); isSel {
-		modport, x = m.Member, unparen(m.X)
-	}
+// connPart is one name of an interface port connection with the selects on it.
+type connPart struct {
+	name string
+	idx  []ast.Expr // outermost first
+}
+
+// connParts splits "x[i].y.mp" into its names, or reports false if x is not a
+// dotted name.
+func connParts(x ast.Expr) ([]connPart, bool) {
+	var idx []ast.Expr
 	for {
-		ix, isIdx := x.(*ast.Index)
-		if !isIdx {
+		switch n := unparen(x).(type) {
+		case *ast.Index:
+			idx = append([]ast.Expr{n.Index}, idx...)
+			x = n.X
+		case *ast.MemberSelect:
+			head, ok := connParts(n.X)
+			return append(head, connPart{n.Member, idx}), ok
+		case *ast.Ident:
+			return []connPart{{n.Name, idx}}, true
+		default:
+			return nil, false
+		}
+	}
+}
+
+// interfaceRef splits an interface port connection into the node to look in,
+// the instance name there, its element indices (outermost first) and the
+// modport, if any: "x", "x.mp", "x[i][j]" or "x[i][j].mp". The node is parent,
+// or, for an instance inside another interface ("p.i", "a.i.mp", LRM 25.3),
+// that interface. ok is false if x has none of these forms, and reached is
+// false if an index on the way to the node has no value, which is reported.
+func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, x ast.Expr) (in *Node, base string, idx []ast.Expr, modport string, ok, reached bool) {
+	parts, ok := connParts(x)
+	if !ok {
+		return nil, "", nil, "", false, true
+	}
+	in = parent
+	for ; len(parts) > 1; parts = parts[1:] {
+		// "bus.mp" is a modport unless bus holds an interface called mp.
+		p := parts[0]
+		if e.siblingInterface(in, p.name) == nil && findInterfaceArray(in, p.name) == nil {
 			break
 		}
-		idx = append([]ast.Expr{ix.Index}, idx...)
-		x = unparen(ix.X)
+		at, ok := e.evalIndices(parent, sc, p.name, p.idx)
+		if !ok {
+			return nil, "", nil, "", true, false
+		}
+		next := e.siblingInterface(in, indexedName(p.name, at))
+		if next == nil || !holdsInterface(next, parts[1].name) {
+			break
+		}
+		in = next
 	}
-	id, isID := x.(*ast.Ident)
-	if !isID {
-		return "", nil, "", false
+	switch {
+	case len(parts) == 2 && len(parts[1].idx) == 0:
+		modport = parts[1].name
+	case len(parts) != 1:
+		return nil, "", nil, "", false, true
 	}
-	return id.Name, idx, modport, true
+	return in, parts[0].name, parts[0].idx, modport, true, true
+}
+
+// holdsInterface reports whether the interface instance n has an interface, or
+// an array of them, called name.
+func holdsInterface(n *Node, name string) bool {
+	for _, c := range n.Children {
+		if in, ok := c.Decl.(*ast.Instance); ok && in.Name == name && isInterfaceInstance(c) {
+			return true
+		}
+	}
+	for i := range n.Ports {
+		if b := &n.Ports[i]; b.Name == name && (b.Interface != nil || len(b.Elements) > 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // evalIndices evaluates the indices of a connection to an interface array
@@ -301,9 +357,13 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		e.errorf(diag.CodeInterfacePortMismatch, clause, b.Expr.Pos(), format, args...)
 		b.Failed = true
 	}
-	base, idx, modport, ok := interfaceRef(b.Expr)
+	in, base, idx, modport, ok, reached := e.interfaceRef(parent, sc, b.Expr)
 	if !ok {
 		fail("25.3", "interface port %q of %q must be connected to an interface instance", b.Name, inst.Def.Name)
+		return
+	}
+	if !reached {
+		b.Failed = true
 		return
 	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
@@ -311,8 +371,8 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		b.Failed = true
 		return
 	}
-	ifc := e.siblingInterface(parent, indexedName(base, at))
-	if src := findInterfaceArray(parent, base); ifc == nil && place != nil && src != nil && len(at) < len(src.dims) {
+	ifc := e.siblingInterface(in, indexedName(base, at))
+	if src := findInterfaceArray(in, base); ifc == nil && place != nil && src != nil && len(at) < len(src.dims) {
 		srcDims, ok := e.arrayIndexes(src)
 		if !ok || !e.checkInRange(src, base, at, fail) {
 			b.Failed = true
@@ -326,11 +386,11 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		ifc = src.elem(indexedName(base, ext))
 	}
 	if ifc == nil {
-		if e.failedInterfacePort(parent, base) {
+		if e.failedInterfacePort(in, base) {
 			b.Failed = true // reported where that port was connected
 			return
 		}
-		e.missingInterface(parent, b, base, at, fail)
+		e.missingInterface(in, b, base, at, fail)
 		return
 	}
 	if want.Interface != "" && ifc.Def.Name != want.Interface {
@@ -418,7 +478,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	} else {
 		slice = nil
 	}
-	base, idx, modport, ok := interfaceRef(ref)
+	in, base, idx, modport, ok, reached := e.interfaceRef(parent, sc, ref)
 	if sliceModport != "" {
 		modport = sliceModport
 	}
@@ -426,17 +486,21 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		fail("23.3.3.5", "interface port %q of %q must be connected to an array of interface instances", b.Name, inst.Def.Name)
 		return
 	}
+	if !reached {
+		b.Failed = true
+		return
+	}
 	at, ok := e.evalIndices(parent, sc, base, idx)
 	if !ok {
 		b.Failed = true
 		return
 	}
-	src := findInterfaceArray(parent, base)
+	src := findInterfaceArray(in, base)
 	if src == nil {
 		switch {
-		case e.failedInterfacePort(parent, base):
+		case e.failedInterfacePort(in, base):
 			b.Failed = true // reported where that port was connected
-		case e.siblingInterface(parent, indexedName(base, at)) != nil:
+		case e.siblingInterface(in, indexedName(base, at)) != nil:
 			fail("23.3.3.5", "port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
 		default:
 			fail("23.3.3.5", "%q is not an array of interface instances", ast.ExprString(b.Expr))

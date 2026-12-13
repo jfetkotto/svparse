@@ -66,6 +66,132 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 	}
 }
 
+// selfReferenceRules reports a typedef whose definition leads back to itself,
+// through the types it names or through the expressions in them, as in
+// "logic [$bits(s_t)-1:0] x" inside s_t. A type is declared before it is
+// referred to, and a forward typedef does not complete it: there are no handles
+// to structures (LRM 6.18). It goes by the declarations, not the resolved types,
+// so what it reports does not depend on which was asked first. A class is held
+// by handle and is not a typedef, so what it declares is not looked at.
+func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
+	if s == nil || c.suppress > 0 {
+		return
+	}
+	sym := s.Lookup(td.Name).Symbol
+	if sym == nil || sym.Decl != ast.Decl(td) {
+		return // a forward declaration of a type checked where it is defined
+	}
+	if !c.reachesCycle(sym) {
+		return // nearly every type, settled once however many refer to it
+	}
+	var members []ast.Variable
+	switch u := td.Underlying.(type) {
+	case *ast.Struct:
+		members = u.Members
+	case *ast.Union:
+		members = u.Members
+	case *ast.TypeAlias:
+		if u.Type.PackageQualifier == "" && u.Type.Name == td.Name {
+			return // "typedef a_t a_t;" is reported as a use before declaration
+		}
+	}
+	report := func(at ast.Position, message string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: at, Message: message})
+	}
+	if members == nil {
+		if c.leadsTo(sym.Scope, td, sym, map[*Symbol]bool{}) {
+			report(td.Pos(), "type "+td.Name+" is defined in terms of itself")
+		}
+		return
+	}
+	// Each member of a struct or union that does so, where it is written.
+	for i := range members {
+		if c.leadsTo(sym.Scope, &members[i], sym, map[*Symbol]bool{}) {
+			report(members[i].Pos(), "member "+members[i].Name+" depends on "+td.Name+", the type it is a member of")
+		}
+	}
+	for i := range td.UnpackedDims {
+		d := &td.UnpackedDims[i]
+		for _, x := range []ast.Expr{d.LeftExpr, d.RightExpr} {
+			if x != nil && c.leadsTo(sym.Scope, x, sym, map[*Symbol]bool{}) {
+				report(td.Pos(), "type "+td.Name+" is defined in terms of itself")
+				return
+			}
+		}
+	}
+}
+
+// reachesCycle reports whether the definition of the typedef sym leads to a
+// typedef that is defined in terms of itself, sym or another.
+func (c *nameChecker) reachesCycle(sym *Symbol) bool {
+	if r, ok := c.cyclic[sym]; ok {
+		return r
+	}
+	if c.cyclic == nil {
+		c.cyclic = map[*Symbol]bool{}
+	}
+	c.cyclic[sym] = true // what it says to a walk that comes back to it
+	r := false
+	for _, ref := range typedefRefs(sym.Scope, sym.Decl) {
+		r = c.reachesCycle(ref) || r
+	}
+	c.cyclic[sym] = r
+	return r
+}
+
+// leadsTo reports whether n, written in scope s, refers to the typedef target,
+// directly or through the definitions of other typedefs.
+func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Symbol]bool) bool {
+	for _, ref := range typedefRefs(s, n) {
+		if ref == target {
+			return true
+		}
+		// One that reaches no cycle cannot lead back to target.
+		if !seen[ref] && c.reachesCycle(ref) {
+			seen[ref] = true
+			if c.leadsTo(ref.Scope, ref.Decl, target, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typedefRefs are the typedefs that n, written in scope s, names as a type or in
+// an expression.
+func typedefRefs(s *Scope, n ast.Node) []*Symbol {
+	var out []*Symbol
+	refer := func(sym *Symbol) {
+		if sym == nil {
+			return
+		}
+		if _, ok := sym.Decl.(*ast.Typedef); ok {
+			out = append(out, sym)
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Type:
+			switch {
+			case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
+			case x.PackageQualifier != "":
+				refer(s.LookupQualified(append(splitQual(x.PackageQualifier), x.Name)).Symbol)
+			default:
+				refer(s.Lookup(x.Name).Symbol)
+			}
+		case *ast.Ident:
+			refer(s.Lookup(x.Name).Symbol)
+		case *ast.ScopedName:
+			if pkg, ok := x.Scope.(*ast.Ident); ok {
+				refer(s.LookupQualified([]string{pkg.Name, x.Name}).Symbol)
+				return false
+			}
+		}
+		return true
+	})
+	return out
+}
+
 // packedDimRules checks the packed dimensions of a type: each has a range, and
 // they apply to an integral type, not to a real or a string (LRM 7.4.1).
 func (c *nameChecker) packedDimRules(base Type, t *ast.Type) {

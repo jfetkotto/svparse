@@ -364,7 +364,7 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 // the override.
 func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
-	n.Env.Interface = e.interfaceLookup(n)
+	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}

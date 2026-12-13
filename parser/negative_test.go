@@ -168,6 +168,18 @@ func TestPatternKeyWithDimensionsIsReported(t *testing.T) {
 	)
 }
 
+// TestPatternReplicationAmongItemsIsReported: "'{n{...}}" is a whole pattern,
+// never one item of a list (LRM A.6.7.1 assignment_pattern).
+func TestPatternReplicationAmongItemsIsReported(t *testing.T) {
+	mustReport(t,
+		"module m; int a [3] = '{1, 2{2}}; endmodule",
+		"module m; int a [3] = '{2{1}, 3}; endmodule",
+		"module m; int a [4] = '{2{1}, 2{2}}; endmodule",
+		"module m; int a [3] = '{0: 1, 2{2}}; endmodule",
+		"module m; int a [3] = '{{2{1}}, 2{2}}; endmodule",
+	)
+}
+
 func TestBadVirtualInterfaceTypesAreReported(t *testing.T) {
 	mustReport(t,
 		"package p; typedef virtual; endpackage",

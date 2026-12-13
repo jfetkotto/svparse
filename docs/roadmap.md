@@ -41,6 +41,33 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/super-new-default`: `super.new( , default)` is accepted.
 - [ ] `bugfix/override-visibility`: a public method may override a protected
       virtual one, though LRM 8.20 requires identical qualifiers.
+- [x] `bugfix/missing-semicolon-identifier-decl`: after a missing `;`, an item
+      that starts with a name (`my_t b;`, `sub u();`) is dropped from the tree.
+- [x] `bugfix/macro-string-apostrophe`: `` `"it's here`" `` in a macro is read
+      as a malformed number (LRM 22.5.1).
+- [x] `bugfix/interface-parameter-through-port`: a nested interface's parameter
+      (`p.i.W`) and a type parameter (`$bits(p.T)`) are rejected through a port.
+- [x] `bugfix/procedural-continuous-targets`: `force` of a variable's bit and
+      `assign` or `force` of an unpacked array are accepted (LRM 10.6.1, 10.6.2).
+- [x] `bugfix/pattern-bare-replication`: `'{1, 2{2}}` is accepted (LRM 10.9).
+- [x] `bugfix/recursive-struct-crash`: a struct with a member of its own type
+      (`typedef struct { s_t x; } s_t; localparam s_t A = '{default: 0};`)
+      overflows the stack, and with two such members can hang in
+      `holdsFourState`. Both stop `FuzzElaborate`.
+- [x] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on `for({0`
+      because `unsized-concat` is missing from the codes it allows.
+- [x] `bugfix/type-used-in-own-declaration`: a typedef whose dimensions,
+      casts or values refer to itself (`logic [$bits(s_t)-1:0] x` inside `s_t`)
+      is accepted.
+- [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
+      constant functions have no value (LRM 7.10.1).
+- [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
+      generic `interface p` port is "not a constant" (LRM 25.3).
+- [x] `bugfix/interface-generate-parameter-through-port`: a parameter of a
+      generate block of an interface (`p.g.G`) is "not a constant" through a
+      port.
+- [x] `bugfix/nested-interface-connection`: passing a nested interface on
+      through a port (`.b(p.i)`) reports the outer interface's type (LRM 25.3).
 
 ## Decisions to make
 
