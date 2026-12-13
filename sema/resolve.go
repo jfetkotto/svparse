@@ -743,6 +743,15 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 		}
 		if vi, ok := pt.(*VirtualInterface); ok {
 			iface = vi.Interface
+			if iface == "" {
+				// A generic port: whatever elaboration connected to it, and
+				// nothing to check against without that.
+				ie := b.env.connected(port)
+				if ie == nil || ie.Definition == nil {
+					return Invalid
+				}
+				iface = ie.Definition.Name
+			}
 		}
 	case SymInstance:
 		if def, ok := b.m.comp.Lookup(port.Target); ok && def.Kind == DefInterface {

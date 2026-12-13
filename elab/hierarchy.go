@@ -53,6 +53,7 @@ func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []st
 		// the nodes' may be read by several queries at once.
 		env := e.newEnv(at.Env.Params, at.Env.Genvars, at.Env.Types)
 		env.Instance, env.Interface, env.Block, env.Hierarchy = instanceEnv(at.Env), at.Env.Interface, at.Env.Block, at.Env.Hierarchy
+		env.Definition = at.Env.Definition
 		return sym, path[i+1:], env, true
 	}
 }

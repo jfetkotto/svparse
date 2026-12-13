@@ -206,7 +206,7 @@ func (e *elaborator) fits(t *template, n *Node, depth int) bool {
 // useTemplate gives n the parameters and environment that building them would.
 func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
-	n.Env.Interface, n.Env.Block = e.interfaceLookup(n), blockLookup(n)
+	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
@@ -710,7 +710,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		} else {
 			env.Genvars = inheritedVars(parent.Env, src.Def)
 		}
-		env.Interface, env.Block = e.interfaceLookup(c), blockLookup(c)
+		env.Interface, env.Block, env.Definition = e.interfaceLookup(c), blockLookup(c), src.Def
 		c.Env = env
 	}
 	if len(src.Children) > 0 {

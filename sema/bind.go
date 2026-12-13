@@ -976,7 +976,7 @@ func (b *binder) loopIteration(x ast.Expr) BoundExpr {
 	if last := chain[len(chain)-1]; last.block != "" {
 		parent = b.generated(chain[:len(chain)-1], last.block)
 	} else if vi, ok := Resolve(base.Type()).(*VirtualInterface); ok {
-		if def, ok := b.m.comp.Lookup(vi.Interface); ok {
+		if def, ok := b.interfaceDefinition(base, vi); ok {
 			parent = b.m.defs[def]
 		}
 	}
@@ -1069,6 +1069,22 @@ func (b *binder) inInterface(sym *Symbol, f func()) {
 	f()
 }
 
+// interfaceDefinition is the interface that x, of type t, reaches: the one t
+// names, or, for a generic "interface p" port, the one the environment has
+// connected to it (LRM 25.3.3).
+func (b *binder) interfaceDefinition(x BoundExpr, t *VirtualInterface) (*Definition, bool) {
+	if t.Interface != "" {
+		return b.m.comp.Lookup(t.Interface)
+	}
+	chain := interfaceChain(x)
+	if len(chain) == 0 || b.env.connected(chain[0].sym) == nil {
+		return nil, false
+	}
+	var def *Definition
+	b.inInterfaces(chain, func() { def = b.env.Definition })
+	return def, def != nil
+}
+
 // memberOf selects field name of x by x's type.
 func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	if isBlockStep(x) {
@@ -1115,7 +1131,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		}
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	case *VirtualInterface:
-		if def, ok := b.m.comp.Lookup(t.Interface); ok {
+		if def, ok := b.interfaceDefinition(x, t); ok {
 			if sc, ok := b.m.defs[def]; ok {
 				if sym, ok := sc.syms[name]; ok {
 					if sym.Kind == SymGenerateBlock {
@@ -1133,7 +1149,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 					return &BMember{exprInfo{ty, e}, x, name, nil}
 				}
 				if sym := sc.Lookup(name).Symbol; sym == nil {
-					b.errorf(diag.CodeUndeclared, "25.3", e.Pos(), "interface %s has no member %q", t.Interface, name)
+					b.errorf(diag.CodeUndeclared, "25.3", e.Pos(), "interface %s has no member %q", def.Name, name)
 				}
 			}
 		}

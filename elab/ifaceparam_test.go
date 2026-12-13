@@ -225,3 +225,42 @@ endmodule`, Options{Tops: []string{"top"}})
 		t.Error("u and v share a key though b.g.i.W differs")
 	}
 }
+
+// A generic "interface p" port reaches whatever is connected to it: its
+// parameters, types and members are that interface's (LRM 25.3.3).
+func TestGenericInterfacePortReads(t *testing.T) {
+	d := mustElab(t, `
+interface inner #(parameter int W = 1) (); endinterface
+interface ifx #(parameter int N = 7, parameter type T = logic [N-1:0]) ();
+  logic [N-1:0] s;
+  inner #(.W(N)) i ();
+  if (1) begin : g localparam int G = N * 2; end
+endinterface
+interface ify (); localparam int N = 3; typedef logic [2:0] T; logic [2:0] s;
+  inner #(.W(N)) i (); if (1) begin : g localparam int G = 1; end
+endinterface
+module leaf #(parameter int N = 0) (); endmodule
+module us (interface p);
+  typedef p.T x_t;
+  leaf #(.N(p.N)) n ();
+  leaf #(.N(p.i.W)) w ();
+  leaf #(.N(p.g.G)) g ();
+  leaf #(.N($bits(x_t))) t ();
+  leaf #(.N($bits(p.s))) s ();
+endmodule
+module top;
+  ifx a (); ify b ();
+  us u (.p(a)); us v (.p(b)); us x (.p(a));
+endmodule`, Options{Tops: []string{"top"}})
+	for path, want := range map[string]map[string]int{
+		"top.u": {"n": 7, "w": 7, "g": 14, "t": 7, "s": 7},
+		"top.v": {"n": 3, "w": 3, "g": 1, "t": 3, "s": 3},
+		"top.x": {"n": 7, "w": 7, "g": 14, "t": 7, "s": 7},
+	} {
+		for name, v := range want {
+			if got, w := paramStr(d.Find(path+"."+name), "N"), fmt.Sprintf("32'sh%08x", v); got != w {
+				t.Errorf("%s.%s: N = %s, want %s", path, name, got, w)
+			}
+		}
+	}
+}

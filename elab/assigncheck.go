@@ -188,6 +188,7 @@ func (e *elaborator) nodeEnv(n *Node) *sema.Env {
 	env := e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
 	env.Instance = instanceEnv(n.Env)
 	env.Interface, env.Block, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Block, n.Env.Hierarchy, n.Env.Missing
+	env.Definition = n.Env.Definition
 	return env
 }
 
@@ -290,7 +291,10 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			// body is checked with their values (see classspec.go).
 			c.noteType(s, x)
 			return len(x.Params) == 0 || x == c.spec
-		case *ast.Arg, *ast.TypeAlias, *ast.TypeExpr:
+		case *ast.TypeAlias:
+			c.noteType(s, x)
+			c.interfaceTypedef(s, x)
+		case *ast.Arg, *ast.TypeExpr:
 			c.noteType(s, x)
 		case *ast.ExprStmt:
 			if x.X != nil {
@@ -623,6 +627,21 @@ func (c *assignChecker) operands(ds []diag.Diagnostic) {
 		if d.Code == diag.CodeIncompatibleTypes {
 			c.report(d)
 		}
+	}
+}
+
+// interfaceTypedef reports what is wrong with "typedef p.T t;" for the
+// interface connected to p (LRM 6.18). Behind a generic "interface p" port only
+// the elaborated design says which interface that is.
+func (c *assignChecker) interfaceTypedef(s *sema.Scope, x *ast.TypeAlias) {
+	if x.Type.InterfacePort == "" {
+		return
+	}
+	te := &ast.TypeExpr{Type: x.Type}
+	te.SetPos(x.Type.Position)
+	_, ds := c.inst.ResolveTypeExpr(s, te)
+	for _, d := range ds {
+		c.report(d)
 	}
 }
 
