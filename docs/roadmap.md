@@ -56,6 +56,9 @@ note under it. The history of how v2.0.1 was built is in git.
       `holdsFourState`. Both stop `FuzzElaborate`.
 - [x] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on `for({0`
       because `unsized-concat` is missing from the codes it allows.
+- [x] `bugfix/type-used-in-own-declaration`: a typedef whose dimensions,
+      casts or values refer to itself (`logic [$bits(s_t)-1:0] x` inside `s_t`)
+      is accepted.
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
