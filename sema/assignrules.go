@@ -1,22 +1,125 @@
 package sema
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
 
-// procAssignRules checks the procedural continuous assignments: "assign" and
-// "deassign" apply to variables, "force" and "release" to nets and variables
-// (LRM 10.6).
+// procAssignRules checks the left side of the procedural continuous
+// assignments (LRM 10.6): "assign" and "deassign" take singular variables,
+// "force" and "release" also nets and constant selects of vector nets, each
+// alone or in a concatenation. A struct member and an element of an unpacked
+// array are variables in their own right, and pass.
 func (c *checker) procAssignRules(s *Scope, n *ast.ProcAssign) {
-	if s == nil || n.Kind != "assign" && n.Kind != "deassign" {
+	if s == nil {
 		return
 	}
-	if id, ok := unparen(n.LHS).(*ast.Ident); ok {
-		if sym := s.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymNet {
-			c.errorf(diag.CodeInvalidLValue, "10.6.1", n.LHS.Pos(), "%q is a net: \"%s\" applies to variables, use force", id.Name, n.Kind)
+	c.procAssignTarget(s, n.Kind, n.LHS)
+}
+
+func (c *checker) procAssignTarget(s *Scope, kind string, lhs ast.Expr) {
+	if cc, ok := unparen(lhs).(*ast.Concat); ok {
+		for _, e := range cc.Elems {
+			c.procAssignTarget(s, kind, e)
+		}
+		return
+	}
+	id := rootIdent(lhs)
+	if id == nil {
+		return
+	}
+	sym := s.Lookup(id.Name).Symbol
+	if sym == nil || sym.Kind != SymVariable && sym.Kind != SymNet && sym.Kind != SymPort || !c.memberChain(s, lhs) {
+		return
+	}
+	variableOnly := kind == "assign" || kind == "deassign"
+	clause := "10.6.2"
+	if variableOnly {
+		clause = "10.6.1"
+	}
+	net := isNetSymbol(sym)
+	if net && variableOnly {
+		c.errorf(diag.CodeInvalidLValue, clause, lhs.Pos(), "%q is a net: \"%s\" applies to variables, use force", id.Name, kind)
+		return
+	}
+	if x, ds := c.m.Query(s, lhs); !net && len(ds) == 0 && x != nil && x.Type() != nil && isUnpackedAggregate(x.Type()) {
+		c.errorf(diag.CodeInvalidLValue, clause, lhs.Pos(), "\"%s\" takes a singular variable, and this is an unpacked one", kind)
+		return
+	}
+	// Each select down to the name must be of an unpacked array, or for a net
+	// be constant.
+	for e := unparen(lhs); ; {
+		var base ast.Expr
+		var bounds []ast.Expr
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = unparen(x.X)
+			continue
+		case *ast.Index:
+			base, bounds = x.X, []ast.Expr{x.Index}
+		case *ast.RangeSelect:
+			base, bounds = x.X, []ast.Expr{x.Left, x.Right}
+		default:
+			return
+		}
+		e = unparen(base)
+		b, ds := c.m.Query(s, base)
+		if len(ds) > 0 || b == nil || b.Type() == nil || !IsIntegral(b.Type()) {
+			continue // an element of an array, or a type that is not known
+		}
+		switch {
+		case !net:
+			c.errorf(diag.CodeInvalidLValue, clause, lhs.Pos(), "\"%s\" cannot take a bit-select or part-select of the variable %q", kind, id.Name)
+		case userNettype(sym):
+			c.errorf(diag.CodeInvalidLValue, clause, lhs.Pos(), "\"%s\" cannot take a select of %q, a net of a user-defined nettype", kind, id.Name)
+		case slices.ContainsFunc(bounds, func(e ast.Expr) bool { return !staticSelect(s, e) }):
+			c.errorf(diag.CodeInvalidLValue, clause, lhs.Pos(), "a select of a net in \"%s\" must be constant", kind)
+		default:
+			continue
+		}
+		return
+	}
+}
+
+// memberChain reports whether every member access in lhs is into a struct or
+// union. Anything else is a name reached through an interface, an instance or
+// an object, whose kind the name it starts from does not tell.
+func (c *checker) memberChain(s *Scope, lhs ast.Expr) bool {
+	for e := unparen(lhs); ; {
+		switch x := e.(type) {
+		case *ast.Index:
+			e = unparen(x.X)
+		case *ast.RangeSelect:
+			e = unparen(x.X)
+		case *ast.MemberSelect:
+			b, ds := c.m.Query(s, x.X)
+			if len(ds) > 0 || b == nil || b.Type() == nil {
+				return false
+			}
+			switch Resolve(b.Type()).(type) {
+			case *Struct, *Union:
+			default:
+				return false
+			}
+			e = unparen(x.X)
+		default:
+			return true
 		}
 	}
+}
+
+// userNettype reports whether sym is a net of a user-defined nettype (LRM
+// 6.6.7).
+func userNettype(sym *Symbol) bool {
+	switch d := sym.Decl.(type) {
+	case *ast.Variable:
+		return namesNettype(sym.Scope, d.Type.Name)
+	case *ast.Port:
+		return sym.Port != nil && namesNettype(sym.Scope, sym.Port.Type.Name)
+	}
+	return false
 }
 
 // assignOpRules checks the operator of an assignment against its target: the

@@ -247,6 +247,8 @@ Accepted, though the LRM does not allow it (the
 Where svparse and slang disagree and svparse follows the LRM:
 
 - A constant index out of bounds is accepted: it is not an error (LRM 7.4.6).
+- `assign` and `force` of a whole unpacked array are rejected: it is not a
+  singular variable (LRM 6.4, 10.6).
 - `` `ifdef (!!B)`` is accepted: LRM 22.6 allows `!` before any condition.
 - A value on its own after a delay, `#1 1;`, is rejected: no statement is a
   bare value (LRM A.6.4).

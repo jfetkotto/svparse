@@ -50,3 +50,14 @@ func TestInterprocessAssignAndPackageRules(t *testing.T) {
 		}
 	}
 }
+
+// A select reached through an interface port or an instance is not judged by
+// the name it starts from (LRM 10.6).
+func TestForceThroughAHierarchicalName(t *testing.T) {
+	src := `interface ifc; wire [3:0] w; logic s; endinterface
+module sub; wire [3:0] w; endmodule
+module m(ifc p); sub u(); initial begin force p.w[0] = 1; force u.w[1] = 1; release p.w[0]; force p.s = 1; end endmodule`
+	if got := codes(checkSrc(t, src)); got != "" {
+		t.Errorf("got %q", got)
+	}
+}
