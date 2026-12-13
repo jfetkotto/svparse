@@ -131,6 +131,8 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	}
 	after := p.peekAt(i)
 	switch {
+	case startsNamedItem(p.toks, p.pos+i): // "wire a" lacking its ';'
+		return false
 	case after.Kind == token.KindIdent, after.Kind == token.KindHash,
 		i == 2 && after.Kind == token.KindColonColon:
 		p.advance()
@@ -469,6 +471,9 @@ func (p *parser) collectExprUntil(stopKinds ...token.Kind) []preprocessor.Token 
 			if tok.Kind == token.KindKeyword && isDeclBoundaryKeyword(tok.Text) && !isTypeCastKeyword(tok, p.peekAt(1)) {
 				return out
 			}
+			if len(out) > 0 && startsNamedItem(p.toks, p.pos) {
+				return out
+			}
 		}
 		switch tok.Kind {
 		case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace:
@@ -522,6 +527,10 @@ func (p *parser) splitByComma(stopKind token.Kind, stopAtDeclBoundary bool) (gro
 		}
 		if stopAtDeclBoundary && depth == 0 && tok.Kind == token.KindKeyword &&
 			isDeclBoundaryKeyword(tok.Text) && !isTypeCastKeyword(tok, p.peekAt(1)) {
+			flush()
+			return groups, false
+		}
+		if stopAtDeclBoundary && depth == 0 && len(current) > 0 && startsNamedItem(p.toks, p.pos) {
 			flush()
 			return groups, false
 		}

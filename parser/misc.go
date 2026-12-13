@@ -30,6 +30,12 @@ func (p *parser) headerTokensVia(skip func()) []preprocessor.Token {
 	return toks
 }
 
+// exprHeaderTokens is headerTokens for a header made of expressions, which a
+// name-led item on a new line therefore ends.
+func (p *parser) exprHeaderTokens(clause string) []preprocessor.Token {
+	return p.headerTokensVia(func() { p.skipHeader(clause, true) })
+}
+
 // textOf joins tokens back into source-like text, keeping a single space
 // wherever the source had any gap between two tokens.
 func textOf(toks []preprocessor.Token) string {
@@ -73,7 +79,7 @@ func splitTop(toks []preprocessor.Token, sep token.Kind) [][]preprocessor.Token 
 func (p *parser) parseTimeUnit() ([]ast.Decl, bool) {
 	start := p.pos
 	n := &ast.TimeUnit{Keyword: p.advance().Text}
-	parts := splitTop(p.headerTokens("3.14.2.2"), token.KindQuo)
+	parts := splitTop(p.exprHeaderTokens("3.14.2.2"), token.KindQuo)
 	// Each is one time literal, and only timeunit takes a divisor.
 	if most := map[string]int{"timeunit": 2, "timeprecision": 1}[n.Keyword]; len(parts) > most {
 		p.errorf(p.toks[start], "3.14.2.2", "%s takes no '/' divisor", n.Keyword)
@@ -98,7 +104,7 @@ func (p *parser) parseDefparam() ([]ast.Decl, bool) {
 	start := p.pos
 	p.advance()
 	n := &ast.Defparam{}
-	sub := p.newSubParser(p.headerTokens("23.10.1"))
+	sub := p.newSubParser(p.exprHeaderTokens("23.10.1"))
 	n.Assigns = sub.parseAssignItems()
 	p.suppressed = append(p.suppressed, sub.allErrors()...)
 	n.Position = p.spanFrom(start)
@@ -109,7 +115,7 @@ func (p *parser) parseDefparam() ([]ast.Decl, bool) {
 func (p *parser) parseLet() ([]ast.Decl, bool) {
 	p.advance()
 	n := &ast.Let{}
-	sub := p.newSubParser(p.headerTokens("11.12"))
+	sub := p.newSubParser(p.exprHeaderTokens("11.12"))
 	nameTok := sub.peek()
 	if nameTok.Kind != token.KindIdent {
 		p.errorf(nameTok, "11.12", "expected a name after let, found %s", describeTok(nameTok))
@@ -197,7 +203,7 @@ func (p *parser) parseDefaultItem() ([]ast.Decl, bool) {
 	case "disable":
 		p.advance()
 		p.advance()
-		toks := p.headerTokens("16.15")
+		toks := p.exprHeaderTokens("16.15")
 		if len(toks) > 0 && toks[0].Text == "iff" {
 			toks = toks[1:]
 		}

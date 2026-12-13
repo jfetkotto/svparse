@@ -468,6 +468,10 @@ func (p *parser) skipProceduralConstruct() {
 			p.errorf(tok, "9.2", "unexpected end of file, expected ';'")
 			return
 		}
+		if !atStatementStart && blockDepth == 0 && parenDepth == 0 && startsNamedItem(p.toks, p.pos) {
+			p.errorf(tok, "9.2", "expected ';' before %q", tok.Text)
+			return
+		}
 		switch tok.Kind {
 		case token.KindLParen, token.KindLBrack, token.KindLBrace, token.KindTickLBrace:
 			parenDepth++
