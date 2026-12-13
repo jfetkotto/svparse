@@ -293,4 +293,10 @@
       (connection .i a)))
   (continuous-assign
     (assign = e a))
-  (localparam N <int> = W0))
+  (localparam N <int> = W0)
+  (localparam T1 <type> = <logic>)
+  (localparam T2 <type> = <logic signed [3:0]>)
+  (localparam T3 <type> = <int unsigned>)
+  (localparam T4 <type> = (type-or-expr (:: p my_t)))
+  (localparam T5 <type> = <virtual ifc>)
+  (localparam T6 <type> = <enum>))

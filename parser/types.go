@@ -427,6 +427,55 @@ func (p *parser) collectUntil(stopKinds ...token.Kind) []preprocessor.Token {
 	}
 }
 
+// collectTypeDefault collects the data type a type parameter is given (LRM
+// 6.20.3), up to its ',' or ';'. The type may itself be a keyword, so unlike
+// collectExprUntil only a keyword or a name on a later line is taken for the
+// next item, the ';' being missing.
+func (p *parser) collectTypeDefault(stopKinds ...token.Kind) []preprocessor.Token {
+	depth := 0
+	var out []preprocessor.Token
+	for {
+		tok := p.peek()
+		if tok.Kind == token.KindEOF {
+			return out
+		}
+		if depth == 0 {
+			if slices.Contains(stopKinds, tok.Kind) {
+				return out
+			}
+			if len(out) > 0 && p.startsItemAfterType() {
+				return out
+			}
+		}
+		switch tok.Kind {
+		case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace:
+			depth++
+		case token.KindRParen, token.KindRBrace, token.KindRBrack:
+			if depth > 0 {
+				depth--
+			}
+		}
+		out = append(out, tok)
+		p.advance()
+	}
+}
+
+// startsItemAfterType reports whether the token under the cursor, in or just
+// after a data type, begins the next item. A type may go on across lines:
+// "virtual" to "interface", "enum" to its base type, a type to its signing.
+func (p *parser) startsItemAfterType() bool {
+	tok, prev := p.peek(), p.toks[p.pos-1]
+	if onSameLine(prev, tok) || prev.Text == "virtual" || prev.Text == "enum" || tok.Text == "signed" || tok.Text == "unsigned" {
+		return false
+	}
+	if tok.Kind == token.KindKeyword {
+		return isDeclBoundaryKeyword(tok.Text) && !isTypeCastKeyword(tok, p.peekAt(1))
+	}
+	// A built-in type ends in its keyword, a dimension or a signing.
+	builtin := prev.Kind == token.KindKeyword && (dataTypeKeywords[prev.Text] || prev.Text == "signed" || prev.Text == "unsigned")
+	return builtin && namedItemShape(p.toks, p.pos) || startsNamedItem(p.toks, p.pos)
+}
+
 // requireValue reports an "=" that nothing follows.
 func (p *parser) requireValue(eq preprocessor.Token, value []preprocessor.Token) {
 	if len(value) == 0 {

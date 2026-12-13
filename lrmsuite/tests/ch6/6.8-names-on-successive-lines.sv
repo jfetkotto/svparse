@@ -1,9 +1,12 @@
-// lrm: 6.8 18.17 23.11 33.4
+// lrm: 6.8 6.20.3 18.17 23.11 33.4
 // expect: pass
 // Line breaks carry no meaning: names may follow one another across lines.
 package p;
   typedef logic my_t;
 endpackage
+
+interface ifc;
+endinterface
 
 module sub #(parameter int W = 1) (input logic i);
 endmodule
@@ -21,6 +24,25 @@ module top;
   my_t [1:0]
     c,
     d;
+  localparam type T1 =
+    logic;
+  localparam type T2 = logic
+    signed
+    [3:0];
+  localparam type T3 = int
+    unsigned,
+    T4 = p
+    ::my_t;
+  localparam type T5 = virtual
+    interface
+    ifc;
+  localparam type T6 = struct packed
+  {
+    logic f;
+  };
+  localparam type T7 = enum
+    logic [1:0]
+    {A, B};
   wire my_t
     e;
   wire

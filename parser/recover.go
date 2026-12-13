@@ -98,7 +98,7 @@ func startsNamedItem(toks []preprocessor.Token, i int) bool {
 		return false
 	}
 	prev := toks[i-1]
-	if prev.File == toks[i].File && prev.Line == toks[i].Line {
+	if onSameLine(prev, toks[i]) {
 		return false
 	}
 	// After anything but the end of an operand the name may be the operand
@@ -108,6 +108,17 @@ func startsNamedItem(toks []preprocessor.Token, i int) bool {
 		token.KindUnbasedUnsizedLiteral, token.KindStringLiteral,
 		token.KindRParen, token.KindRBrack, token.KindRBrace:
 	default:
+		return false
+	}
+	return namedItemShape(toks, i)
+}
+
+func onSameLine(a, b preprocessor.Token) bool { return a.File == b.File && a.Line == b.Line }
+
+// namedItemShape reports whether toks[i:] reads as a name-led item: "my_t b",
+// "p::my_t b", "my_t [3:0] b" or "sub #(".
+func namedItemShape(toks []preprocessor.Token, i int) bool {
+	if toks[i].Kind != token.KindIdent {
 		return false
 	}
 	at := func(j int) token.Kind {

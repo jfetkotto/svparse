@@ -68,4 +68,19 @@ module m;
     a;
   localparam int N =
     W0;
+  localparam type T1 =
+    logic;
+  localparam type T2 = logic
+    signed
+    [3:0];
+  localparam type T3 = int
+    unsigned,
+    T4 = p
+    ::my_t;
+  localparam type T5 = virtual
+    interface
+    ifc;
+  localparam type T6 = enum
+    logic [1:0]
+    {A, B};
 endmodule
