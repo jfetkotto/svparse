@@ -104,16 +104,33 @@ func (n *Node) computeKey() string {
 		if ifc == nil {
 			continue
 		}
-		key := ifc.SpecializationKey()
-		if key == "" {
-			return ""
-		}
 		sb.WriteByte('i')
 		putKey(&sb, uint64(i))
-		putKey(&sb, uint64(len(key)))
-		sb.WriteString(key)
+		if !putInterfaceKey(&sb, ifc) {
+			return ""
+		}
 	}
 	return sb.String()
+}
+
+// putInterfaceKey appends the key of the interface instance ifc and of those
+// inside it, which a module reads through its port ("p.i.W") and a defparam can
+// set apart (LRM 23.10.1). It reports false if one of them has no key.
+func putInterfaceKey(sb *strings.Builder, ifc *Node) bool {
+	key := ifc.SpecializationKey()
+	if key == "" {
+		return false
+	}
+	putKey(sb, uint64(len(key)))
+	sb.WriteString(key)
+	nested := nestedIn(ifc)
+	putKey(sb, uint64(len(nested)))
+	for _, c := range nested {
+		if !putInterfaceKey(sb, c) {
+			return false
+		}
+	}
+	return true
 }
 
 // putKey appends x to a key as eight bytes.
