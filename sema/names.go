@@ -85,6 +85,8 @@ type nameChecker struct {
 	// coverage is positive inside a covergroup, where braces hold value range
 	// lists (bins, "intersect {1}"), not concatenations (LRM 19.5, 19.6).
 	coverage int
+	// cyclic is what reachesCycle has worked out for each typedef.
+	cyclic map[*Symbol]bool
 }
 
 func (c *nameChecker) warnf(clause string, at ast.Position, format string, args ...any) {
@@ -855,6 +857,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Typedef:
 		w.c.constantDims(w.scope, n.UnpackedDims)
 		w.c.typedef(w.scope, n)
+		w.c.selfReferenceRules(w.scope, n)
 		if w.c.declared != nil {
 			w.c.declared[n] = true
 		}

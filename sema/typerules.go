@@ -32,7 +32,6 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2", Severity: diag.Error, Range: d.Pos(), Message: "a struct needs at least one member"})
 		return
 	}
-	c.containmentRules(s, d, members)
 	if !packed {
 		return
 	}
@@ -67,90 +66,130 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 	}
 }
 
-// containmentRules reports a member of the struct or union d whose value holds
-// a value of d. That cannot be: a type is declared before it is referred to,
-// and a forward typedef cannot make structures refer to each other either, as
-// there are no handles to them (LRM 6.18). It goes by the declarations, not the
-// resolved types, so what it reports does not depend on which was asked first.
-func (c *nameChecker) containmentRules(s *Scope, d ast.Decl, members []ast.Variable) {
-	for i := range members {
-		m := &members[i]
-		if c.holds(s, &m.Type, m.UnpackedDims, d, map[*Symbol]bool{}) {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: m.Pos(),
-				Message: "member " + m.Name + " holds the type it is a member of, which a struct or union cannot"})
-		}
+// selfReferenceRules reports a typedef whose definition leads back to itself,
+// through the types it names or through the expressions in them, as in
+// "logic [$bits(s_t)-1:0] x" inside s_t. A type is declared before it is
+// referred to, and a forward typedef does not complete it: there are no handles
+// to structures (LRM 6.18). It goes by the declarations, not the resolved types,
+// so what it reports does not depend on which was asked first. A class is held
+// by handle and is not a typedef, so what it declares is not looked at.
+func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
+	if s == nil || c.suppress > 0 {
+		return
 	}
-}
-
-// holds reports whether a value of the type t with the unpacked dimensions
-// dims, written in scope s, holds a value of the struct or union d. A class is
-// held by handle, so what it declares is not looked at.
-func (c *nameChecker) holds(s *Scope, t *ast.Type, dims []ast.Dim, d ast.Decl, seen map[*Symbol]bool) bool {
-	for i := range dims {
-		// The index type of an associative array, "[T]".
-		switch x := dims[i].LeftExpr.(type) {
-		case *ast.TypeExpr:
-			if dims[i].RightExpr == nil && c.holds(s, &x.Type, nil, d, seen) {
-				return true
-			}
-		case *ast.TypeOrExpr:
-			if id, ok := x.X.(*ast.Ident); ok && dims[i].RightExpr == nil && c.holdsNamed(s, "", id.Name, d, seen) {
-				return true
-			}
-		}
+	sym := s.Lookup(td.Name).Symbol
+	if sym == nil || sym.Decl != ast.Decl(td) {
+		return // a forward declaration of a type checked where it is defined
 	}
-	switch {
-	case t.Inline != nil:
-		return c.holdsAggregate(s, t.Inline, d, seen)
-	case t.InterfacePort != "" || t.Name == "":
-		return false
-	}
-	return c.holdsNamed(s, t.PackageQualifier, t.Name, d, seen)
-}
-
-// holdsNamed is holds for a type given by name.
-func (c *nameChecker) holdsNamed(s *Scope, qualifier, name string, d ast.Decl, seen map[*Symbol]bool) bool {
-	var sym *Symbol
-	if qualifier != "" {
-		sym = s.LookupQualified(append(splitQual(qualifier), name)).Symbol
-	} else {
-		sym = s.Lookup(name).Symbol
-	}
-	if sym == nil || seen[sym] {
-		return false
-	}
-	seen[sym] = true
-	td, ok := sym.Decl.(*ast.Typedef)
-	if !ok {
-		return false
-	}
-	switch u := td.Underlying.(type) {
-	case *ast.TypeAlias:
-		return c.holds(sym.Scope, &u.Type, td.UnpackedDims, d, seen)
-	case *ast.Struct, *ast.Union:
-		return c.holdsAggregate(sym.Scope, u, d, seen)
-	}
-	return false
-}
-
-// holdsAggregate is holds for the struct or union a, declared in scope s.
-func (c *nameChecker) holdsAggregate(s *Scope, a, d ast.Decl, seen map[*Symbol]bool) bool {
-	if a == d {
-		return true
+	if !c.reachesCycle(sym) {
+		return // nearly every type, settled once however many refer to it
 	}
 	var members []ast.Variable
-	switch n := a.(type) {
+	switch u := td.Underlying.(type) {
 	case *ast.Struct:
-		members = n.Members
+		members = u.Members
 	case *ast.Union:
-		members = n.Members
+		members = u.Members
+	case *ast.TypeAlias:
+		if u.Type.PackageQualifier == "" && u.Type.Name == td.Name {
+			return // "typedef a_t a_t;" is reported as a use before declaration
+		}
 	}
+	report := func(at ast.Position, message string) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: at, Message: message})
+	}
+	if members == nil {
+		if c.leadsTo(sym.Scope, td, sym, map[*Symbol]bool{}) {
+			report(td.Pos(), "type "+td.Name+" is defined in terms of itself")
+		}
+		return
+	}
+	// Each member of a struct or union that does so, where it is written.
 	for i := range members {
-		if c.holds(s, &members[i].Type, members[i].UnpackedDims, d, seen) {
+		if c.leadsTo(sym.Scope, &members[i], sym, map[*Symbol]bool{}) {
+			report(members[i].Pos(), "member "+members[i].Name+" depends on "+td.Name+", the type it is a member of")
+		}
+	}
+	for i := range td.UnpackedDims {
+		d := &td.UnpackedDims[i]
+		for _, x := range []ast.Expr{d.LeftExpr, d.RightExpr} {
+			if x != nil && c.leadsTo(sym.Scope, x, sym, map[*Symbol]bool{}) {
+				report(td.Pos(), "type "+td.Name+" is defined in terms of itself")
+				return
+			}
+		}
+	}
+}
+
+// reachesCycle reports whether the definition of the typedef sym leads to a
+// typedef that is defined in terms of itself, sym or another.
+func (c *nameChecker) reachesCycle(sym *Symbol) bool {
+	if r, ok := c.cyclic[sym]; ok {
+		return r
+	}
+	if c.cyclic == nil {
+		c.cyclic = map[*Symbol]bool{}
+	}
+	c.cyclic[sym] = true // what it says to a walk that comes back to it
+	r := false
+	for _, ref := range typedefRefs(sym.Scope, sym.Decl) {
+		r = c.reachesCycle(ref) || r
+	}
+	c.cyclic[sym] = r
+	return r
+}
+
+// leadsTo reports whether n, written in scope s, refers to the typedef target,
+// directly or through the definitions of other typedefs.
+func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Symbol]bool) bool {
+	for _, ref := range typedefRefs(s, n) {
+		if ref == target {
 			return true
+		}
+		// One that reaches no cycle cannot lead back to target.
+		if !seen[ref] && c.reachesCycle(ref) {
+			seen[ref] = true
+			if c.leadsTo(ref.Scope, ref.Decl, target, seen) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// typedefRefs are the typedefs that n, written in scope s, names as a type or in
+// an expression.
+func typedefRefs(s *Scope, n ast.Node) []*Symbol {
+	var out []*Symbol
+	refer := func(sym *Symbol) {
+		if sym == nil {
+			return
+		}
+		if _, ok := sym.Decl.(*ast.Typedef); ok {
+			out = append(out, sym)
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Type:
+			switch {
+			case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
+			case x.PackageQualifier != "":
+				refer(s.LookupQualified(append(splitQual(x.PackageQualifier), x.Name)).Symbol)
+			default:
+				refer(s.Lookup(x.Name).Symbol)
+			}
+		case *ast.Ident:
+			refer(s.Lookup(x.Name).Symbol)
+		case *ast.ScopedName:
+			if pkg, ok := x.Scope.(*ast.Ident); ok {
+				refer(s.LookupQualified([]string{pkg.Name, x.Name}).Symbol)
+				return false
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // packedDimRules checks the packed dimensions of a type: each has a range, and
