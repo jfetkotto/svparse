@@ -54,7 +54,7 @@ note under it. The history of how v2.0.1 was built is in git.
       (`typedef struct { s_t x; } s_t; localparam s_t A = '{default: 0};`)
       overflows the stack, and with two such members can hang in
       `holdsFourState`. Both stop `FuzzElaborate`.
-- [ ] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on `for({0`
+- [x] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on `for({0`
       because `unsized-concat` is missing from the codes it allows.
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
