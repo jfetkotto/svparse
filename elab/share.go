@@ -206,7 +206,7 @@ func (e *elaborator) fits(t *template, n *Node, depth int) bool {
 // useTemplate gives n the parameters and environment that building them would.
 func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
-	n.Env.Interface = e.interfaceLookup(n)
+	n.Env.Interface, n.Env.Block = e.interfaceLookup(n), blockLookup(n)
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
@@ -375,8 +375,8 @@ func sameUses(a, b *ifaceUses) bool {
 	return true
 }
 
-// sameNested is whether the interface instances inside two instances of one
-// interface read the same. A module reads their parameters through a port
+// sameNested is whether the interface instances and generate blocks inside two
+// instances of one interface read the same. A module reads their parameters through a port
 // ("p.i.W"), and a defparam or an edit to their definition can change them
 // while the outer parameters stay equal (LRM 23.10.1).
 func sameNested(a, b *Node) bool {
@@ -418,11 +418,11 @@ func withNested(targets []*Node) []*Node {
 	return out
 }
 
-// nestedIn lists the interface instances directly in n.
+// nestedIn lists the interface instances and generate blocks directly in n.
 func nestedIn(n *Node) []*Node {
 	var out []*Node
 	for _, c := range n.Children {
-		if isInterfaceInstance(c) {
+		if c.Kind == KindBlock || isInterfaceInstance(c) {
 			out = append(out, c)
 		}
 	}
@@ -710,7 +710,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		} else {
 			env.Genvars = inheritedVars(parent.Env, src.Def)
 		}
-		env.Interface = e.interfaceLookup(c)
+		env.Interface, env.Block = e.interfaceLookup(c), blockLookup(c)
 		c.Env = env
 	}
 	if len(src.Children) > 0 {

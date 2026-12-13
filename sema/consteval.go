@@ -177,6 +177,12 @@ type Env struct {
 	// what that instance's parameters give it (LRM 25.3); without it, what
 	// the interface's default parameters do. Elaboration sets it.
 	Interface func(sym *Symbol) *Env
+	// Block, if set, gives the generate block called name, "g" or "f[1]",
+	// directly inside what the environment belongs to: its environment and
+	// scope, or nils if there is none. It is how "p.g.W" reaches a parameter
+	// of a block of the interface behind a port (LRM 23.6). Elaboration sets
+	// it.
+	Block func(name string) (*Env, *Scope)
 	// Hierarchy, if set, finds what the hierarchical name path reaches from
 	// where the environment is: the symbol, the components of path left over
 	// (members of its value) and the environment of the instance declaring it
@@ -195,7 +201,7 @@ type Env struct {
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
 	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
-		env.Instance == nil && env.Interface == nil && env.Hierarchy == nil &&
+		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil &&
 		env.Missing == nil && len(env.statics) == 0
 }
 
@@ -1559,13 +1565,14 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	return arr.Elems[pos], true
 }
 
-// interfaceBehind returns the interfaces that n reads a parameter through, as
-// "p.W", "pa[i].W" or "p.i.W" do (LRM 25.3), or nil if n is not such a read.
-func interfaceBehind(n *BMember) []*Symbol {
+// interfaceBehind returns the way to the interface or generate block that n
+// reads a parameter from, as "p.W", "pa[i].W", "p.i.W" or "p.g.W" do (LRM
+// 25.3), or nil if n is not such a read.
+func interfaceBehind(n *BMember) []interfaceHop {
 	if n.Sym == nil || n.Sym.Kind != SymParameter {
 		return nil
 	}
-	if _, ok := Resolve(n.X.Type()).(*VirtualInterface); !ok {
+	if _, ok := Resolve(n.X.Type()).(*VirtualInterface); !ok && !isBlockStep(n.X) {
 		return nil
 	}
 	return interfaceChain(n.X)

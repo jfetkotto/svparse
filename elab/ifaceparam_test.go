@@ -160,3 +160,68 @@ endmodule`, Options{Tops: []string{"top"}})
 		t.Error("u and w have different keys though both are connected to a")
 	}
 }
+
+// A parameter or signal of a generate block of an interface is read through a
+// port from the block the instance there generated (LRM 23.6, A.8.4).
+func TestInterfaceGenerateBlockReadsThroughAPort(t *testing.T) {
+	d := mustElab(t, `
+interface inner #(parameter int W = 1) (); endinterface
+interface outer #(parameter int N = 1) ();
+  if (N > 4) begin : g
+    localparam int G = N * 2;
+    logic [N-1:0] s;
+    inner #(.W(N)) i ();
+    if (N > 1) begin : h localparam int H = N + 1; end
+  end else begin : g
+    localparam int G = 99;
+  end
+  for (genvar k = 0; k < 2; k++) begin : f localparam int F = N + k; end
+endinterface
+module us (outer p);
+  localparam int G = p.g.G;
+  localparam int F = p.f[1].F;
+endmodule
+module wide (outer p);
+  localparam int H = p.g.h.H;
+  localparam int IW = p.g.i.W;
+  localparam int SB = $bits(p.g.s);
+endmodule
+module top;
+  outer #(.N(7)) a (); outer #(.N(3)) b ();
+  us u (.p(a)); us v (.p(b)); wide w (.p(a));
+endmodule`, Options{Tops: []string{"top"}})
+	for path, want := range map[string]map[string]int{
+		"top.u": {"G": 14, "F": 8},
+		"top.v": {"G": 99, "F": 4},
+		"top.w": {"H": 8, "IW": 7, "SB": 7},
+	} {
+		for name, v := range want {
+			if got, w := paramStr(d.Find(path), name), fmt.Sprintf("32'sh%08x", v); got != w {
+				t.Errorf("%s: %s = %s, want %s", path, name, got, w)
+			}
+		}
+	}
+}
+
+// A defparam into a generate block of an interface keeps the modules connected
+// to it apart from those connected to one like it (LRM 23.10.1).
+func TestDefparamInAnInterfaceBlockIsNotShared(t *testing.T) {
+	d := mustElab(t, `
+interface inner #(parameter int W = 1) (); endinterface
+interface outer (); if (1) begin : g inner i (); end endinterface
+module leaf #(parameter int N = 0) (); endmodule
+module us (outer p); leaf #(.N(p.g.i.W)) l (); endmodule
+module top;
+  outer a (); outer b ();
+  defparam b.g.i.W = 3;
+  us u (.p(a)); us v (.p(b)); us w (.p(a));
+endmodule`, Options{Tops: []string{"top"}})
+	for path, v := range map[string]int{"top.u": 1, "top.v": 3, "top.w": 1} {
+		if got, w := paramStr(d.Find(path+".l"), "N"), fmt.Sprintf("32'sh%08x", v); got != w {
+			t.Errorf("%s.l: N = %s, want %s", path, got, w)
+		}
+	}
+	if d.Find("top.u").SpecializationKey() == d.Find("top.v").SpecializationKey() {
+		t.Error("u and v share a key though b.g.i.W differs")
+	}
+}
