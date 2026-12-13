@@ -49,7 +49,7 @@ note under it. The history of how v2.0.1 was built is in git.
       (`p.i.W`) and a type parameter (`$bits(p.T)`) are rejected through a port.
 - [x] `bugfix/procedural-continuous-targets`: `force` of a variable's bit and
       `assign` or `force` of an unpacked array are accepted (LRM 10.6.1, 10.6.2).
-- [ ] `bugfix/pattern-bare-replication`: `'{1, 2{2}}` is accepted (LRM 10.9).
+- [x] `bugfix/pattern-bare-replication`: `'{1, 2{2}}` is accepted (LRM 10.9).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 
