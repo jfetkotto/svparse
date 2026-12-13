@@ -769,12 +769,12 @@ func (b *binder) interfacePortType(t *ast.Type) Type {
 		return Invalid
 	}
 	sym, ok := ds.Own(t.Name)
-	if !ok || sym.Kind != SymTypedef {
+	if !ok || sym.Kind != SymTypedef && sym.Kind != SymTypeParam {
 		b.errorf(diag.CodeUndeclared, "6.18", t.Pos(), "interface %s has no type %q", iface, t.Name)
 		return Invalid
 	}
 	var out Type
-	b.inInterface(port, func() { out = b.typedefType(sym) })
+	b.inInterface(port, func() { out = b.memberType(sym) })
 	return out
 }
 

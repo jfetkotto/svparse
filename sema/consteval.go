@@ -1559,34 +1559,26 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	return arr.Elems[pos], true
 }
 
-// interfaceBehind returns the port or instance that n reads a parameter
-// through, as "p.W" or "pa[i].W" do (LRM 25.10), or nil if n is not such a
-// read.
-func interfaceBehind(n *BMember) *Symbol {
+// interfaceBehind returns the interfaces that n reads a parameter through, as
+// "p.W", "pa[i].W" or "p.i.W" do (LRM 25.3), or nil if n is not such a read.
+func interfaceBehind(n *BMember) []*Symbol {
 	if n.Sym == nil || n.Sym.Kind != SymParameter {
 		return nil
 	}
 	if _, ok := Resolve(n.X.Type()).(*VirtualInterface); !ok {
 		return nil
 	}
-	x := n.X
-	for ix, ok := x.(*BIndex); ok; ix, ok = x.(*BIndex) {
-		x = ix.X
-	}
-	if bn, ok := x.(*BName); ok && (bn.Sym.Kind == SymPort || bn.Sym.Kind == SymInstance) {
-		return bn.Sym
-	}
-	return nil
+	return interfaceChain(n.X)
 }
 
 func (b *binder) evalMember(n *BMember) (Const, bool) {
 	if n.Sym != nil && isProperty(n.Sym) && isStaticProperty(n.Sym) {
 		return b.staticValue(n.src, n.Sym)
 	}
-	if inst := interfaceBehind(n); inst != nil {
+	if chain := interfaceBehind(n); chain != nil {
 		var c Const
 		var ok bool
-		b.inInterface(inst, func() { c, ok = b.paramValue(n.Sym) })
+		b.inInterfaces(chain, func() { c, ok = b.paramValue(n.Sym) })
 		return c, ok
 	}
 	x, ok := b.eval(n.X)

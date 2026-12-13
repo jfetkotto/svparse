@@ -368,11 +368,46 @@ func sameUses(a, b *ifaceUses) bool {
 	}
 	for i := range a.list {
 		x, y := &a.list[i], &b.list[i]
-		if x.port != y.port || x.elem != y.elem || x.def != y.def || x.modport != y.modport || x.alias != y.alias || !sameEnv(x.env, y.env) {
+		if x.port != y.port || x.elem != y.elem || x.def != y.def || x.modport != y.modport || x.alias != y.alias || !sameEnv(x.env, y.env) || !sameNested(a.targets[i], b.targets[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// sameNested is whether the interface instances inside two instances of one
+// interface read the same. A module reads their parameters through a port
+// ("p.i.W"), and a defparam or an edit to their definition can change them
+// while the outer parameters stay equal (LRM 23.10.1).
+func sameNested(a, b *Node) bool {
+	if a == b {
+		return true
+	}
+	x, y := nestedIn(a), nestedIn(b)
+	if len(x) != len(y) {
+		return false
+	}
+	for i, p := range x {
+		q := y[i]
+		if p.Name != q.Name || p.Def != q.Def || (p.Env == nil) != (q.Env == nil) {
+			return false
+		}
+		if p.Env != nil && !sameEnv(p.Env, q.Env) || !sameNested(p, q) {
+			return false
+		}
+	}
+	return true
+}
+
+// nestedIn lists the interface instances directly in n.
+func nestedIn(n *Node) []*Node {
+	var out []*Node
+	for _, c := range n.Children {
+		if isInterfaceInstance(c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // sameEnv is whether two instances of one interface read the same: their

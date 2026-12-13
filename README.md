@@ -260,6 +260,9 @@ Where svparse follows slang and other tools beyond the LRM:
 - `$sformatf` and `$psprintf` are constant functions when their arguments are
   (`LoggerName($sformatf("m_%0d", i))`), though LRM 11.2.1 does not list
   them. `%m`, `%v`, `%u`, `%z`, `%p` and `%l` still need a simulation.
+- A type reached through an interface port can be used where it stands,
+  `$bits(p.T)` or `$bits(p.i.u_t)`, though LRM 6.18 asks for a `typedef` of it
+  first.
 
 ## Testing
 
