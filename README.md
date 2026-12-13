@@ -299,6 +299,13 @@ error and is retracted): a syntax tree of the whole language, a semantic model,
 elaboration, lint and the `svparse` command. It passes its own [LRM test
 suite](lrmsuite/README.md) of 1,988 cases.
 
+`v2.1.0` reads parameters, types and nested interfaces through interface ports.
+It also reports errors that earlier versions missed (types that contain or refer
+to themselves, illegal `force` and `assign` targets, a bare replication among
+assignment pattern items), so a file that was clean before may report some now,
+and lint may warn about signals reached through those ports. `sema.Env` has two
+new fields, `Definition` and `Block`.
+
 Releases are tagged on `main`; development happens on `devel`, one branch per
 change, merged with a merge commit.
 
