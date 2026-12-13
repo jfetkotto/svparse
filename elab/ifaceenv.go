@@ -40,6 +40,18 @@ func (e *elaborator) interfaceLookup(n *Node) func(*sema.Symbol) *sema.Env {
 	}
 }
 
+// blockLookup is sema.Env.Block for the environment of n.
+func blockLookup(n *Node) func(string) (*sema.Env, *sema.Scope) {
+	return func(name string) (*sema.Env, *sema.Scope) {
+		for _, c := range n.Children {
+			if c.Kind == KindBlock && c.Name == name && c.Env != nil {
+				return c.Env, c.Scope
+			}
+		}
+		return nil, nil
+	}
+}
+
 // portInterfaceEnv is the environment of the interface instance connected to
 // the interface port sym of the instance m, the first element's for an array
 // (the elements of one instance array share their parameters), or nil.

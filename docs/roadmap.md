@@ -54,7 +54,7 @@ note under it. The history of how v2.0.1 was built is in git.
       constant functions have no value (LRM 7.10.1).
 - [ ] `bugfix/generic-interface-port-parameter`: a parameter read through a
       generic `interface p` port is "not a constant" (LRM 25.3).
-- [ ] `bugfix/interface-generate-parameter-through-port`: a parameter of a
+- [x] `bugfix/interface-generate-parameter-through-port`: a parameter of a
       generate block of an interface (`p.g.G`) is "not a constant" through a
       port.
 - [x] `bugfix/nested-interface-connection`: passing a nested interface on

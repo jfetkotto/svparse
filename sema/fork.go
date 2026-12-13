@@ -39,6 +39,12 @@ func (f *EnvForks) Env(r *Env) *Env {
 	if lookup := r.Interface; lookup != nil {
 		s.Interface = func(sym *Symbol) *Env { return f.Env(lookup(sym)) }
 	}
+	if block := r.Block; block != nil {
+		s.Block = func(name string) (*Env, *Scope) {
+			env, sc := block(name)
+			return f.Env(env), sc
+		}
+	}
 	if h := r.Hierarchy; h != nil {
 		s.Hierarchy = func(path []string) (*Symbol, []string, *Env, bool) {
 			sym, rest, env, ok := h(path)
