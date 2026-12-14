@@ -239,7 +239,10 @@ func TestStatementChecksAreDeterministic(t *testing.T) {
 func TestCorpusStatementChecks(t *testing.T) {
 	counts := map[string]int{}
 	var examples = map[string]string{}
-	err := filepath.WalkDir("../testdata/sv-tests", func(path string, d fs.DirEntry, err error) error {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
+	err := filepath.WalkDir("../compliance/suites/sv-tests", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
 		}
@@ -254,7 +257,7 @@ func TestCorpusStatementChecks(t *testing.T) {
 		for _, d := range c.Model().CheckStatements() {
 			counts[d.Code]++
 			if examples[d.Code] == "" {
-				examples[d.Code] = strings.TrimPrefix(d.String(), "../testdata/sv-tests/")
+				examples[d.Code] = strings.TrimPrefix(d.String(), "../compliance/suites/sv-tests/")
 			}
 		}
 		return nil

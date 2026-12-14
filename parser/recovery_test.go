@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/splice"
 	"github.com/jfetkotto/svparse/v2/lexer"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
@@ -46,11 +47,12 @@ func declares(src string, inContainer bool) bool {
 // conditional directive left open is not here: skipping what follows it is
 // what the preprocessor must do.
 func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
+	needCorpus(t)
 	limits := map[string]int{"truncate": 1, "insert modport m (": 2, "insert specify (a[": 2, "insert specify": 2}
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
 		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}
-	files, err := filepath.Glob("../testdata/grammar/*.sv")
+	files, err := filepath.Glob("../compliance/suites/grammar/*.sv")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)
 	}
@@ -67,11 +69,11 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 		}
 		for _, c := range strings.Split(string(data), "//= ")[1:] {
 			_, src, _ := strings.Cut(c, "\n")
-			for _, s := range splices(src) {
-				check("truncate", src[:s.end])
-				check("delete", src[:s.start]+src[s.end:])
+			for _, s := range splice.Tokens(src) {
+				check("truncate", src[:s.End])
+				check("delete", src[:s.Start]+src[s.End:])
 				for _, ins := range inserts {
-					check("insert "+ins, src[:s.end]+"\n"+ins+"\n"+src[s.end:])
+					check("insert "+ins, src[:s.End]+"\n"+ins+"\n"+src[s.End:])
 				}
 			}
 		}

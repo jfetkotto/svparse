@@ -581,7 +581,10 @@ func TestWalkBound(t *testing.T) {
 // constructs this layer does not model).
 func TestCorpusTypesAndParameters(t *testing.T) {
 	var typed, invalid, params, paramOK int
-	err := filepath.WalkDir("../testdata/sv-tests", func(path string, d fs.DirEntry, err error) error {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
+	err := filepath.WalkDir("../compliance/suites/sv-tests", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
 		}

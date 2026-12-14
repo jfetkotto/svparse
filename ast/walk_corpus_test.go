@@ -15,7 +15,7 @@ import (
 	"github.com/jfetkotto/svparse/v2/token"
 )
 
-const corpusDir = "../testdata/sv-tests"
+const corpusDir = "../compliance/suites/sv-tests"
 
 var (
 	nodeType  = reflect.TypeOf((*ast.Node)(nil)).Elem()
@@ -68,6 +68,9 @@ func reachableNodes(v reflect.Value, out map[ast.Node]bool) {
 
 func walkCorpus(t *testing.T, fn func(t *testing.T, rel string, f *ast.File)) {
 	t.Helper()
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

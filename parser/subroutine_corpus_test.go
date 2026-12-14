@@ -26,6 +26,7 @@ var undefinedUVMMacro = regexp.MustCompile(`^expected a statement, found "uvm_[a
 // 5.6.2); every body must be a well-formed tree.
 func TestSubroutineBodiesOnCorpus(t *testing.T) {
 	bodies, nonEmpty := 0, 0
+	needCorpus(t)
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err

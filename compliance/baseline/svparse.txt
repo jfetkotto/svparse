@@ -1,0 +1,1099 @@
+# Every known difference between svparse and what a suite expects, for
+# "go run . verify". case<TAB>verdict<TAB>reason. See ../README.md for the
+# verdicts and the rules: a line goes only when a fix lands, and none is added
+# without a real reason.
+
+# ---- sv-tests: outcomes ----
+
+# --- Negative tests whose error needs a semantic or lint rule that is not implemented yet (0) ---
+
+# --- Needs the UVM library, which is not vendored (89) ---
+sv-tests/chapter-16/16.10--property-local-var-uvm.sv	false-reject extra=19,20,65,69,70,73,76,78,82,98,102,110	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.10--sequence-local-var-uvm.sv	false-reject extra=19,20,65,69,70,73,76,78,82,98,102,110	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.11--sequence-subroutine-uvm.sv	false-reject extra=19,20,65,69,70,73,76,78,82,98,102,110	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.12--property-interface-prec-uvm.sv	false-reject extra=19,20,69,76,80,81,84,87,89,93,107,110	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.12--property-interface-uvm.sv	false-reject extra=19,20,69,76,80,81,84,87,89,93,107,110	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.12--property-prec-uvm.sv	false-reject extra=19,20,74,78,79,82,85,87,91,105,108,111	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.12--property-uvm.sv	false-reject extra=19,20,74,78,79,82,85,87,91,105,108,111	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.13--sequence-multiclock-uvm.sv	false-reject extra=19,20,58,62,63,66,69,71,75,89,93,100	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.14--assume-property-uvm.sv	false-reject extra=19,20,74,78,79,82,85,87,91,105,108,111	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.15--property-iff-uvm.sv	false-reject extra=19,20,54,58,59,62,65,67,71,85,89	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.17--expect-uvm.sv	false-reject extra=19,20,74,78,79,82,85,87,91,105,108,112	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.2--assert-final-uvm.sv	false-reject extra=19,20,43,47,48,51,54,56,63,77,79	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.2--assert-uvm.sv	false-reject extra=19,20,49,53,54,57,60,62,70,72,86,89	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.2--assert0-uvm.sv	false-reject extra=19,20,43,47,48,51,54,56,63,77,79	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.2--assume-uvm.sv	false-reject extra=19,20,49,53,54,57,60,62,70,72,86,89	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.7--sequence-and-range-uvm.sv	false-reject extra=19,20,78,82,83,86,89,91,95,109,112,123	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.7--sequence-and-uvm.sv	false-reject extra=19,20,78,82,83,86,89,91,95,109,112,124	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.7--sequence-intersect-uvm.sv	false-reject extra=19,20,78,82,83,86,89,91,95,109,112,123	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.7--sequence-or-uvm.sv	false-reject extra=19,20,78,82,83,86,89,91,95,109,112,123	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.7--sequence-throughout-uvm.sv	false-reject extra=19,20,75,79,80,83,86,88,92,106,109,120	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.7--sequence-uvm.sv	false-reject extra=19,20,74,78,79,82,85,87,91,105,108,115	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.9--sequence-changed-uvm.sv	false-reject extra=19,20,60,64,65,68,71,73,77,93,96,104	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.9--sequence-fell-uvm.sv	false-reject extra=19,20,60,64,65,68,71,73,77,93,96,104	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.9--sequence-past-uvm.sv	false-reject extra=19,20,60,64,65,68,71,73,77,93,96,104	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.9--sequence-rose-uvm.sv	false-reject extra=19,20,60,64,65,68,71,73,77,93,96,104	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-16/16.9--sequence-stable-uvm.sv	false-reject extra=19,20,43,47,48,51,54,56,60,76,79,86	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.10--dynamic-constraint-modification_0.sv	false-reject extra=18,19,31,35,41,43,57	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.11--in-line-random-variable-control_0.sv	false-reject extra=18,19,32,36,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.11--in-line-random-variable-control_1.sv	false-reject extra=18,19,32,36,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.11.1--in-line-constraint-checker_0.sv	false-reject extra=18,19,34,38,46,48,62	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.11.1--in-line-constraint-checker_1.sv	false-reject extra=18,19,34,38,46,48,62	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.12--randomization-of-scope-variables_1.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.12.1--adding-constraints-to-scope-variables_1.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.1--urandom_1.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.1--urandom_3.sv	false-reject extra=18,19,35,39,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.2--urandom_range_1.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.2--urandom_range_2.sv	false-reject extra=18,19,34,38,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.2--urandom_range_3.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.3--srandom_0.sv	false-reject extra=18,19,31,35,44,46,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.4--get_randstate_0.sv	false-reject extra=18,19,31,35,42,44,58	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.13.5--set_randstate_0.sv	false-reject extra=18,19,31,35,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14--random-stability_0.sv	false-reject extra=18,19,26,30,40,42,56	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14--random-stability_1.sv	false-reject extra=18,19,27,31,41,43,57	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14--random-stability_2.sv	false-reject extra=18,19,24,28,38,40,54	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14--random-stability_3.sv	false-reject extra=18,19,26,30,53,55,69	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14.2--thread-stability_0.sv	false-reject extra=18,19,25,29,47,49,63	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14.2--thread-stability_1.sv	false-reject extra=18,19,26,30,48,50,64	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14.3--object-stability_0.sv	false-reject extra=18,19,34,38,47,49,63	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.14.3--object-stability_1.sv	false-reject extra=18,19,40,44,53,55,69	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.15--manually-seeding-randomize_1.sv	false-reject extra=18,19,32,36,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5--constraint-blocks_1.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.1--explicit-external-constraint_2.sv	false-reject extra=18,19,32,36,41,43,57	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.1--implicit-external-constraint_2.sv	false-reject extra=18,19,32,36,41,43,57	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.11--static-constraint-blocks_1.sv	false-reject extra=18,19,33,39,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.12--functions-in-constraint_1.sv	false-reject extra=18,19,35,39,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.13--constraint-guards_1.sv	false-reject extra=18,19,36,40,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14--soft-constraints_1.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14.1--soft-constraint-priorities_1.sv	false-reject extra=18,19,37,41,46,48,62	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14.1--soft-constraint-priorities_3.sv	false-reject extra=18,19,40,44,49,51,65	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14.1--soft-constraint-priorities_4.sv	false-reject extra=18,19,41,45,50,52,66	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14.2--discarding-soft-constraints_1.sv	false-reject extra=18,19,36,40,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14.2--discarding-soft-constraints_3.sv	false-reject extra=18,19,36,40,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.14.2--discarding-soft-constraints_5.sv	false-reject extra=18,19,36,40,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.2--constraint-inheritance_1.sv	false-reject extra=18,19,35,39,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.2--pure-constraint_1.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.3--set-membership_1.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.4--distribution_1.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.5--uniqueness-constraints_1.sv	false-reject extra=18,19,32,36,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.6--implication_1.sv	false-reject extra=18,19,31,35,40,42,56	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.7--if-else-constraints_4.sv	false-reject extra=18,19,34,38,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.8.1--foreach-iterative-constraints_1.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.8.2--array-reduction-iterative-constraints_1.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.5.9--global-constraints_1.sv	false-reject extra=18,19,35,39,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.6.1--randomize-method_0.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.6.2--post-randomize_method_1.sv	false-reject extra=18,19,35,39,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.6.2--pre-randomize-method_1.sv	false-reject extra=18,19,35,39,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.6.3--behavior-of-randomization-methods_1.sv	false-reject extra=18,19,31,35,40,42,47,49,64	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.6.3--behavior-of-randomization-methods_2.sv	false-reject extra=18,19,33,37,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.6.3--behavior-of-randomization-methods_3.sv	false-reject extra=18,19,37,41,47,49,63	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.7--in-line-constraints--randomize_0.sv	false-reject extra=18,19,30,34,39,41,55	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.7--in-line-constraints--randomize_2.sv	false-reject extra=18,19,41,45,53,55,69	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.7--in-line-constraints--randomize_4.sv	false-reject extra=18,19,34,38,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.7--in-line-constraints--randomize_6.sv	false-reject extra=18,19,35,39,45,47,61	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.7.1--local-scope-resolution_1.sv	false-reject extra=18,19,34,38,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.8--disabling-random-variables-with-rand_mode_0.sv	false-reject extra=18,19,31,35,42,44,58	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.8--disabling-random-variables-with-rand_mode_1.sv	false-reject extra=18,19,31,35,42,44,58	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.8--disabling-random-variables-with-rand_mode_2.sv	false-reject extra=18,19,31,35,43,45,59	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.8--disabling-random-variables-with-rand_mode_3.sv	false-reject extra=18,19,32,36,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+sv-tests/chapter-18/18.9--controlling-constraints-with-constraint_mode_0.sv	false-reject extra=18,19,32,36,44,46,60	needs the UVM library (tag uvm; a git submodule upstream, not vendored): `include "uvm_macros.svh" unresolved
+
+# ---- sv-tests: errors from lexing and parsing alone ----
+
+# --- Intentional sv-tests negative tests (:should_fail_because:) ---
+sv-tests/chapter-22/22.11--pragma-invalid.sv	parse-errors 1	should_fail_because: The pragma specification is identified by the pragma_name, which follows the `pragma directive.
+sv-tests/chapter-22/22.12--line-illegal-1.sv	parse-errors 1	should_fail_because: The level parameter shall be 0, 1, or 2
+sv-tests/chapter-22/22.12--line-illegal-2.sv	parse-errors 1	should_fail_because: The filename parameter shall be a string literal
+sv-tests/chapter-22/22.12--line-illegal-3.sv	parse-errors 1	should_fail_because: The number parameter shall be a positive integer that specifies the new line number
+sv-tests/chapter-22/22.12--line-illegal-4.sv	parse-errors 1	should_fail_because: The level parameter shall be 0, 1, or 2
+sv-tests/chapter-22/22.12--line-illegal-5.sv	parse-errors 1	should_fail_because: Missing filename
+sv-tests/chapter-22/22.3--resetall_illegal.sv	parse-errors 1	should_fail_because: It shall be illegal for the `resetall directive to be specified within a design element.
+sv-tests/chapter-22/22.5.1--define-expansion_12.sv	parse-errors 1	should_fail_because: fewer actual than formal macro args with no default for the rest
+sv-tests/chapter-22/22.5.1--define-expansion_18.sv	parse-errors 2	should_fail_because: function-like macro invoked without parentheses
+sv-tests/chapter-22/22.5.1--define-expansion_21.sv	parse-errors 5	should_fail_because: macro text split across string literals; the unterminated string corrupts the initial statement's own token stream too, reported as "expected ';' before \"endmodule\"" -- was 4 while the statement skip ran to EOF (taking endmodule with it, so the container reported its own unexpected-EOF as well); now 5 with the two body errors the statement parser reports at the corrupted line
+sv-tests/chapter-22/22.5.1--define-expansion_23.sv	parse-errors 1	should_fail_because: All compiler directives shall be considered predefined macro names; it shall be illegal to redefine a compiler directive as a macro name.
+sv-tests/chapter-22/22.5.1--define-expansion_6.sv	parse-errors 1	should_fail_because: fewer actual than formal macro args with no default for the rest
+sv-tests/chapter-22/22.5.1--define-expansion_7.sv	parse-errors 1	should_fail_because: function-like macro invoked without parentheses
+sv-tests/chapter-22/22.5.1--define-expansion_8.sv	parse-errors 1	should_fail_because: more actual than formal macro args -- newly detected; svparse used to drop the surplus silently, so this file sat outside the baseline entirely
+sv-tests/chapter-22/22.7--timescale-basic-3.sv	parse-errors 1	should_fail_because: The integers in `timescale arguments specify an order of magnitude for the size of the value; the valid integers are 1, 10, and 100
+sv-tests/chapter-22/22.7--timescale-basic-4.sv	parse-errors 1	should_fail_because: The time_precision argument shall be at least as precise as the time_unit argument; it cannot specify a longerunit of time than time_unit.
+sv-tests/chapter-22/22.9--unconnected_drive-invalid-1.sv	parse-errors 1	should_fail_because: The directive `unconnected_drive takes one of two arguments - pull1 or pull0.
+sv-tests/chapter-22/22.9--unconnected_drive-invalid-2.sv	parse-errors 1	should_fail_because: The directive `unconnected_drive takes one of two arguments - pull1 or pull0
+sv-tests/chapter-22/22.9--unconnected_drive-invalid-3.sv	parse-errors 1	should_fail_because: use a strength keyword with `nounconnected_drive macro
+sv-tests/chapter-5/5.6--wrong-identifiers.sv	parse-errors 2	should_fail_because: identifiers starting with a digit or $
+sv-tests/chapter-5/5.7.1--integers-signed-illegal.sv	parse-errors 1	should_fail_because: illegal negative decimal syntax, proper one is -8'd6
+sv-tests/chapter-5/5.7.1--integers-unsized-illegal.sv	parse-errors 1	should_fail_because: hexadecimal format requires 'h; reported from the statement body (feature/expr-diagnostics)
+sv-tests/chapter-5/5.7.2-real-constants-illegal.sv	parse-errors 5	should_fail_because: real literals need a digit on each side of the point; reported from the statement body (feature/expr-diagnostics)
+
+# --- Out of scope: preprocessor macro operators this preprocessor doesn't implement ---
+
+# --- Out of scope: `include forms this preprocessor doesn't resolve ---
+sv-tests/chapter-5/5.6.4--compiler-directives-include.sv	parse-errors 1	`include "/dev/null" -- absolute path outside the vendored corpus, platform-specific, not resolved by this harness's relative resolver
+
+# --- Out of scope: `begin_keywords/`end_keywords dynamic keyword-set switching (LRM 22.11) ---
+
+# --- Out of scope: this harness has no :defines: metadata support ---
+sv-tests/chapter-5/5.6.4--compiler-directives-preprocessor-macro_0.sv	parse-errors 2	requires :defines: TEST_VAR (an external +define+, not something in the source itself); without it the file's own `else branch is (intentionally) invalid placeholder text
+
+# Macros come from the file's ":defines:" metadata, which this count does not
+# pass to the preprocessor (the outcome check does).
+sv-tests/chapter-5/5.6.4--compiler-directives-preprocessor-macro_1.sv	parse-errors 1	`VAR_1 and `VAR_2 undefined here
+
+# ---- slang: "missing" lines only slang reports, "extra" lines only svparse
+# reports. The reason names notes in the issues repository. ----
+slang/assertion/abort-property-condition-restrictions	false-accept missing=11	slang-corpus/disable-iff-and-abort-conditions
+slang/assertion/assertion-clocking-events-can-t-reference-auto-vars	false-accept missing=5	slang-corpus/automatic-variable-references
+slang/assertion/assertion-instance-arg-expansion	false-accept missing=5,6,7,8,11,15,19,23	slang-corpus/initializer-not-constant, slang-corpus/assertion-formal-argument-types, slang-corpus/operator-operand-types and 2 more
+slang/assertion/assertion-instance-arg-type-checking	wrong-line missing=4,5,17	slang-corpus/assertion-formal-argument-types, slang-corpus/cycle-delay-range-rules
+slang/assertion/assertion-local-var-in-event-expression	false-accept missing=4	slang-corpus/sequence-local-variable-flow
+slang/assertion/assertion-repetition-error-checking-regress-gh-1004	false-accept missing=7	svparse-undeclared-names-not-reported
+slang/assertion/concurrent-assertion-expression-errors	wrong-line missing=20	svparse-assertion-without-clock-not-reported, slang-corpus/output-argument-function-outside-procedure
+slang/assertion/default-instances-don-t-use-overridable-default-argument-val	false-accept missing=7,11	slang-corpus/empty-match-rules
+slang/assertion/disable-iff-condition-restrictions	false-accept missing=10	slang-corpus/disable-iff-and-abort-conditions
+slang/assertion/event-argument-to-sequence-instance	false-reject extra=16,17,18,22,23,24	svparse-event-expression-argument-to-sequence-rejected, slang-corpus/escaped-identifier-as-macro-name
+slang/assertion/explicit-clocks-specified-in-seq-prop-in-clocking-block	false-accept missing=5,9	slang-corpus/clocking-block-assertion-declarations
+slang/assertion/formal-arg-types-for-sequence-delay-abbrev	false-accept missing=4	slang-corpus/assertion-formal-argument-types
+slang/assertion/global-clocking-in-checker-actual-arguments-is-resolved-in-t	false-accept missing=14,15	slang-corpus/global-clocking-rules
+slang/assertion/global-clocking-in-named-properties-is-resolved-where-the-as	false-accept missing=13	slang-corpus/global-clocking-rules
+slang/assertion/hierarchical-access-to-assertion-ports	false-accept missing=7	svparse-too-few-or-many-arguments-not-reported
+slang/assertion/illegal-disable-iff-instantiations	false-accept missing=9,13	slang-corpus/disable-iff-and-abort-conditions
+slang/assertion/illegal-property-recursion-cases	wrong-line missing=4,12,17,22,41 extra=21	slang-corpus/recursive-property-rules
+slang/assertion/inferred-value-system-function-errors	false-accept missing=3,4,8,12	slang-corpus/inferred-value-functions-misplaced, slang-corpus/assertion-formal-argument-types
+slang/assertion/invalid-assertion-instance-repetitions	wrong-line missing=6,7	svparse-assertion-without-clock-not-reported, slang-corpus/assertion-repetition-on-an-instance
+slang/assertion/invalid-assertion-port-array-types	false-accept missing=2	slang-corpus/sequence-and-property-formal-rules
+slang/assertion/let-instances-can-t-be-assigned-to	false-reject extra=9,10,11	slang-corpus/member-assignment-through-function-result
+slang/assertion/let-must-be-declared-before-use-with-call-syntax	false-reject extra=3,9	svparse-enum-declared-in-header-not-constant
+slang/assertion/local-var-formal-arg-errors	false-accept missing=12,16,18,19,20,21,24,27,29	slang-corpus/sequence-and-property-formal-rules, slang-corpus/sequence-local-variable-flow, slang-corpus/assertion-formal-argument-types
+slang/assertion/local-vars-default-values	false-accept missing=4,5,7	svparse-assertion-without-clock-not-reported, svparse-undeclared-names-not-reported, slang-corpus/sequence-local-variable-flow
+slang/assertion/local-vars-in-assertions	wrong-line missing=4,5,10,17,20	svparse-assertion-without-clock-not-reported, slang-corpus/sequence-local-variable-flow
+slang/assertion/match-items-empty-match	false-accept missing=6	slang-corpus/empty-match-rules
+slang/assertion/matched-method-can-only-be-used-in-a-sequence	false-accept missing=8	slang-corpus/assertion-constructs-outside-assertions
+slang/assertion/nondegeneracy-of-sequence-and-property-arguments-is-checked	wrong-line missing=11	slang-corpus/empty-match-rules
+slang/assertion/parenthesized-sequence-and-property-operators-in-event-expr	false-accept missing=8,9,10,11	slang-corpus/assertion-formal-argument-types
+slang/assertion/past-gclk-and-future-gclk-return-the-argument-type	false-reject extra=8,9	svparse-module-without-parameter-default-elaborated-as-top
+slang/assertion/prop-expressions-inside-sequences	false-accept missing=5,10,11	svparse-assertion-without-clock-not-reported, slang-corpus/assertion-formal-argument-types
+slang/assertion/property-case-item-type-checking	wrong-line missing=8,9,10 extra=13,14	slang-corpus/operator-operand-types, slang-corpus/void-used-as-value, slang-corpus/assertion-formal-argument-types and 3 more
+slang/assertion/property-expansion-stack-overflow-regress	false-accept missing=2	svparse-recursive-default-argument-not-reported
+slang/assertion/property-formal-references-are-checked-in-uninstantiated-dec	false-reject extra=12	slang-corpus/sequence-method-on-formal-argument
+slang/assertion/property-in-event-expression-error	false-accept missing=5	slang-corpus/event-expression-operand-types
+slang/assertion/recursive-property-after-a-multi-cycle-antecedent	wrong-line missing=4,5,7,8	slang-corpus/recursive-property-rules
+slang/assertion/recursive-property-instance-passed-as-argument-still-checked	wrong-line missing=4,16,24 extra=15,23	slang-corpus/recursive-property-rules, slang-corpus/recursive-sequence-or-property
+slang/assertion/recursive-sequence-expansion	false-accept missing=4,8,11	svparse-assertion-without-clock-not-reported, slang-corpus/recursive-sequence-or-property
+slang/assertion/sequence-event-expr-errors	wrong-line missing=14,18,21,24,25,26	svparse-assertion-without-clock-not-reported, slang-corpus/event-expression-operand-types, slang-corpus/recursive-property-rules and 1 more
+slang/assertion/sequence-local-variable-same-as-formal-argument-declaration	wrong-line missing=13,18	svparse-assertion-without-clock-not-reported, slang-corpus/sequence-local-variable-flow
+slang/assertion/sequence-match-items-follow-assertion-expression-restriction	false-accept missing=25,27	slang-corpus/sequence-local-variable-flow, svparse-sequence-match-item-not-checked
+slang/assertion/sequence-nondegeneracy-tests-4	false-accept missing=8,9	svparse-assertion-without-clock-not-reported
+slang/assertion/sequence-properties-with-empty-matches	false-accept missing=8	slang-corpus/empty-match-rules
+slang/assertion/sequence-ranges-with-lower-bounds-that-fail-to-evaluate	false-accept missing=3,9	slang-corpus/cycle-delay-range-rules
+slang/assertion/sequence-triggered-local-vars	wrong-line missing=24	slang-corpus/sequence-local-variable-flow
+slang/assertion/sequence-triggered-method	false-reject extra=22	svparse-module-without-parameter-default-elaborated-as-top
+slang/assertion/sequence-with-dist-expression	false-reject extra=4	svparse-dist-in-assume-property-rejected
+slang/assertion/sequence-with-property-port	false-accept missing=2	slang-corpus/sequence-and-property-formal-rules
+slang/assertion/subroutine-match-items	false-accept missing=14,15	svparse-sequence-match-item-not-checked
+slang/assertionanalysis/assertion-local-var-formal-arg-multiple-drivers	false-accept missing=8	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/assertion-local-var-rules-when-passing-to-triggered	false-accept missing=4,17	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/assertion-variable-blocked-flow-corner-cases	false-accept missing=10	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/assertion-variable-flow-through-repetition-zero-operators	false-accept missing=5,19	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/assertions-clock-resolution-rules-with-clocking-blocks	wrong-line missing=14,20 extra=7,17,23	svparse-clocking-block-property-not-found, slang-corpus/clocking-block-assertion-declarations
+slang/assertionanalysis/assertions-missing-clocks	wrong-line missing=10,11,22,76,108,110,117,129 extra=61	svparse-assertion-without-clock-not-reported, slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/checker-inferred-clock-default-uses-instantiation-context	false-accept missing=9	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/clock-changes-back-after-a-multiclocked-or-differently-clock	false-accept missing=14	slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/clock-inference-ignores-references-in-immediate-assertion-co	false-accept missing=6,10	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/clock-resolution-tests-10	wrong-line missing=23,31,32 extra=62	svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found, slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/clock-resolution-tests-11	wrong-line missing=1042 extra=64	svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found
+slang/assertionanalysis/clock-resolution-tests-13	wrong-line missing=1239,1252,1264,1296,1305 extra=43,55,73	svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found
+slang/assertionanalysis/clock-resolution-tests-14-checkers-tests	wrong-line missing=1380,1381,1419,1434,1447,1453,1463 extra=85	svparse-assertion-without-clock-not-reported, slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/clock-resolution-tests-15	false-accept missing=1572,1574	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/clock-resolution-tests-16	false-accept missing=4	slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/clock-resolution-tests-4	false-accept missing=19,21,28,37,69,70,71,74,75	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/clock-resolution-tests-5	false-accept missing=49,50	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/clock-resolution-tests-7	false-accept missing=55,56	slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/clock-resolution-tests-9	false-accept missing=915,922,923,924,925,926,927,928,932,933	svparse-assertion-without-clock-not-reported, slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/expect-statement-in-task-is-analyzed	false-accept missing=15	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/global-future-sampled-value-func-with-seq-match-items	false-accept missing=12	slang-corpus/global-clocking-rules
+slang/assertionanalysis/inferred-clock-default-on-event-typed-sequence-formal	false-accept missing=7,8	slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/inferred-clock-resolution	wrong-line missing=12 extra=30	slang-corpus/multiclocked-sequence-rules, svparse-assertion-without-clock-not-reported, svparse-event-control-star-with-space-rejected and 1 more
+slang/assertionanalysis/local-variable-flow-is-checked-in-uninstantiated-declaration	false-accept missing=6	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/matched-allows-a-different-end-clock	false-accept missing=5,6	slang-corpus/unsure
+slang/assertionanalysis/multiclocked-sequences-with-invalid-concat-binary-ops	false-accept missing=8,12,17,18,26,32	slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/sampled-value-clock-resolution	false-accept missing=4,7,10,13,16	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/sequence-method-operands-are-clocked-by-the-calling-context	wrong-line missing=8,9,10,13 extra=7	slang-corpus/multiclocked-sequence-rules, svparse-module-without-parameter-default-elaborated-as-top
+slang/assertionanalysis/sequence-methods-and-sample-functions-inside-disable-conditi	false-accept missing=15,18,20	svparse-assertion-without-clock-not-reported
+slang/assertionanalysis/sequences-local-variable-flow-through-operators	false-accept missing=7,13,27	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/sequences-with-uninitialized-local-variables	false-accept missing=5,10,12	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/sequences-with-uninitialized-output-locals	false-accept missing=4	slang-corpus/sequence-local-variable-flow
+slang/assertionanalysis/triggered-matched-clock-resolution	false-accept missing=11,14,16,18,20,31,32,33	svparse-assertion-without-clock-not-reported, slang-corpus/unsure
+slang/checker/assertion-ports-invalid-directions	wrong-line missing=3	slang-corpus/sequence-and-property-formal-rules
+slang/checker/binding-checker-errors	false-accept missing=14	slang-corpus/bind-rules
+slang/checker/checker-dynamic-access-restrictions	false-accept missing=16,17,20	slang-corpus/checker-reference-restrictions
+slang/checker/checker-formal-port-error-checking	false-accept missing=2	slang-corpus/checker-formal-rules, slang-corpus/sequence-and-property-formal-rules
+slang/checker/checker-function-restrictions	false-accept missing=19	slang-corpus/checker-body-rules
+slang/checker/checker-instance-array-exceeds-maximum-size	false-accept missing=5	slang-corpus/not-bugs
+slang/checker/checker-invalid-instantiations	wrong-line missing=21,26	slang-corpus/checker-instantiation-context
+slang/checker/checker-output-port-initializers-use-the-port-type	false-accept missing=4,7	slang-corpus/unsure
+slang/checker/checker-port-connection-errors	wrong-line missing=19,21,28	slang-corpus/implicit-port-connection-from-import, slang-corpus/connection-list-rules, slang-corpus/self-referencing-declarations
+slang/checker/checker-port-connections	false-reject extra=12	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
+slang/checker/checker-timing-control-must-use-event-control	false-accept missing=5	slang-corpus/checker-body-rules
+slang/checker/checker-variable-errors	false-accept missing=4,6,10	slang-corpus/checker-body-rules
+slang/checker/checker-variables-in-generate-blocks-within-checkers	wrong-line missing=4,8,11	slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/checker/checkers-diagnostic-expansion-stack	false-accept missing=11,17,25	svparse-assertion-without-clock-not-reported, slang-corpus/operator-operand-types, slang-corpus/cycle-delay-range-rules
+slang/checker/error-checking-for-procedures-inside-checkers	wrong-line missing=12,15,16,17,30,31,35,38	slang-corpus/checker-body-rules
+slang/checker/hierarchical-lookup-into-checkers-disallowed	wrong-line missing=9	slang-corpus/checker-reference-restrictions
+slang/checker/invalid-instantiations-inside-checkers	wrong-line missing=9,12,23	svparse-undeclared-names-not-reported, slang-corpus/instantiation-in-wrong-scope, slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/checker/invalid-statement-in-checker-procedure	false-accept missing=4	slang-corpus/checker-body-rules
+slang/checker/rules-for-checker-args-with-automatic-vars-const-casts	false-accept missing=18	slang-corpus/checker-reference-restrictions
+slang/checker/udnt-decl-in-checker	false-accept missing=4	slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/class/access-visibility	wrong-line missing=39 extra=27	slang-corpus/class-member-visibility, slang-corpus/implicit-return-type-of-out-of-block-method
+slang/class/automatic-class-property	false-reject extra=3	slang-corpus/unsure
+slang/class/bitstreams-of-classes	false-accept missing=19,20,31,33,34	slang-corpus/cast-operand-types, slang-corpus/system-task-argument-types, slang-corpus/query-function-arguments
+slang/class/built-in-class-methods	wrong-line missing=18,37,38,39	svparse-too-few-or-many-arguments-not-reported, slang-corpus/randomize-method-override, svparse-enum-port-connections-not-checked
+slang/class/call-expressions-record-class-scope-qualifiers	false-reject extra=18	svparse-this-super-local-this-rejected
+slang/class/class-bistream-restrictions	wrong-line missing=16,17,18,19,22 extra=7	slang-corpus/streaming-operator-rules, slang-corpus/cast-to-specialised-class-ignores-parameters
+slang/class/class-bitstream-of-this-with-inaccessible-base-class-members	wrong-line missing=10,11,12	slang-corpus/streaming-operator-rules
+slang/class/class-constraint-block-out-of-band-definitions	wrong-line missing=2,20,27,33,37 extra=17,24	slang-corpus/pure-method-and-constraint-bodies, slang-corpus/out-of-block-declaration-rules, slang-corpus/subroutine-prototype-mismatch and 3 more
+slang/class/class-constructor-calls	false-accept missing=11,12,19,20,21,23	svparse-too-few-or-many-arguments-not-reported, slang-corpus/new-expression-rules, slang-corpus/weak-reference-type-argument
+slang/class/class-cycles-with-arrays-regress-gh-1639	false-accept missing=6	svparse-enum-port-connections-not-checked
+slang/class/class-inheritance-circular-dependency	wrong-line extra=7,10	the same damage, reported on other lines (slang-corpus/README)
+slang/class/class-prototypes-allow-missing-arg-names-gh-1273	false-reject extra=3,6	svparse-prototype-argument-without-name-rejected
+slang/class/class-qualifier-error-checking	wrong-line missing=5,17,18,27,31,34	slang-corpus/out-of-block-declaration-rules, slang-corpus/default-in-constructor-arguments, slang-corpus/class-method-qualifiers and 2 more
+slang/class/class-randomize-can-t-access-protected-members	false-accept missing=11	slang-corpus/class-member-visibility
+slang/class/class-resolution-incomplete-typedef	false-accept missing=4	slang-corpus/forward-typedef-scope-resolution
+slang/class/class-specializations-on-types-declared-per-elaboration-are	false-accept missing=36,38	slang-corpus/not-bugs, svparse-enum-port-connections-not-checked
+slang/class/class-specializations-with-matching-integral-type-arguments	false-accept missing=15,16,17	slang-corpus/type-identity-across-specialisations
+slang/class/class-typedefs	false-accept missing=11	slang-corpus/forward-typedef-rules
+slang/class/classes-disallowed-in-constant-contexts	wrong-line extra=17	slang-corpus/unsure
+slang/class/constant-class-properties	wrong-line missing=3	slang-corpus/constant-property-rules
+slang/class/constraint-comparisons-can-be-any-type-as-long-as-no-rand-va	false-accept missing=7	slang-corpus/constraint-contents
+slang/class/constraint-items	wrong-line missing=10,11,15,62,63,80	slang-corpus/constraint-contents
+slang/class/constraint-qualifiers	wrong-line missing=3,10,20	slang-corpus/this-super-and-static-context, slang-corpus/class-method-qualifiers
+slang/class/constructor-access-visibility	wrong-line missing=13,18,27,36,37	slang-corpus/class-member-visibility
+slang/class/copy-class-expressions	false-accept missing=8	slang-corpus/new-expression-rules
+slang/class/defaulted-super-arg-name-clash-is-reported-at-the-derived-ar	false-accept missing=3	slang-corpus/default-in-constructor-arguments
+slang/class/derived-class-default-argument-list	false-reject extra=22	slang-corpus/default-in-constructor-arguments
+slang/class/derived-class-default-argument-list-errors	wrong-line missing=12,17,29,41,52	slang-corpus/default-in-constructor-arguments, slang-corpus/this-super-and-static-context
+slang/class/dist-range-with-real-values-requires-a-weight	false-accept missing=5	slang-corpus/constraint-contents
+slang/class/empty-parameter-assignment-for-non-generic-class-can-be-down	wrong-line missing=9,10,12	slang-corpus/class-specialisation-required
+slang/class/enum-value-initializers-can-refer-to-this-in-methods	false-accept missing=12,17	slang-corpus/this-super-and-static-context
+slang/class/extend-from-final-class	false-accept missing=5	slang-corpus/final-specifier-rules
+slang/class/generic-class-names	wrong-line missing=34 extra=8	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/class-specialisation-required
+slang/class/generic-class-scope-resolution-without-parameters-can-be-dow	wrong-line extra=8	svparse-module-without-parameter-default-elaborated-as-top
+slang/class/generic-class-typedefs	false-reject extra=11	svparse-enum-declared-in-header-not-constant
+slang/class/inherit-with-out-of-band-constructor	wrong-line missing=6 extra=7	slang-corpus/base-constructor-arguments-required
+slang/class/inheritance	false-reject extra=16	svparse-this-super-local-this-rejected
+slang/class/instance-constants-can-only-be-assigned-by-their-own-class-c	false-reject extra=25,26,34,35	slang-corpus/not-bugs
+slang/class/interface-class-basics	false-reject extra=27	slang-corpus/not-bugs
+slang/class/interface-class-errors	wrong-line missing=5,16	slang-corpus/interface-class-member-conflicts
+slang/class/interface-class-impl-errors	wrong-line missing=9,14	slang-corpus/interface-class-member-conflicts, slang-corpus/virtual-method-override-signature
+slang/class/interface-class-methods-implemented-with-derived-class-retur	false-accept missing=12,19	slang-corpus/virtual-method-override-signature
+slang/class/interface-class-name-conflict-with-inherited-enum-value	false-accept missing=13,16	slang-corpus/interface-class-member-conflicts, slang-corpus/virtual-method-override-signature
+slang/class/interface-class-name-conflicts	wrong-line missing=42	slang-corpus/class-member-redeclaration
+slang/class/interface-class-qualifier-error-checking	wrong-line missing=4,5,7,8	slang-corpus/class-method-qualifiers, slang-corpus/interface-class-member-conflicts
+slang/class/interface-class-redeclaring-pre-randomize	false-accept missing=3	slang-corpus/randomize-method-override
+slang/class/interface-class-type-usage-restrictions	wrong-line missing=11,15	slang-corpus/interface-class-member-conflicts
+slang/class/invalid-rand-qualifiers-on-methods-don-t-crash	false-accept missing=3,4	slang-corpus/class-method-qualifiers
+slang/class/invalid-recursive-generic-class-specialization	false-accept missing=2,3	slang-corpus/unsure
+slang/class/local-member-access-through-a-scoped-name-reported-once	wrong-line missing=9	slang-corpus/class-member-visibility
+slang/class/method-with-extends-specifier-and-missing-name-regress	wrong-line extra=5	slang-corpus/unsure
+slang/class/misplaced-new-expressions-gh-2099	false-accept missing=22,23	svparse-too-few-or-many-arguments-not-reported, slang-corpus/increment-of-non-variable, slang-corpus/unsure
+slang/class/nominal-types-from-distinct-instantiated-specializations-sti	false-accept missing=8,9	slang-corpus/type-identity-across-specialisations
+slang/class/non-public-pre-post-randomize-overrides	wrong-line missing=3,9	slang-corpus/randomize-method-override
+slang/class/non-rand-unpacked-struct-members-in-constraints	false-accept missing=5,6,9	slang-corpus/constraint-contents
+slang/class/non-static-member-access-from-classes-with-missing-names-reg	wrong-line missing=18 extra=10,16,20	slang-corpus/this-super-and-static-context, slang-corpus/unsure
+slang/class/non-static-members-accessed-via-class-scope-from-unrelated-c	false-accept missing=21,22	slang-corpus/this-super-and-static-context
+slang/class/out-of-block-class-method-with-static-lifetime	false-accept missing=8	slang-corpus/class-method-qualifiers
+slang/class/out-of-block-default-value	false-reject extra=4	slang-corpus/outer-name-hidden-by-later-declaration
+slang/class/out-of-block-default-values-that-need-conversion-to-the-argu	false-accept missing=10,13	slang-corpus/subroutine-prototype-mismatch
+slang/class/out-of-block-error-cases	wrong-line missing=3,11,26,29,32,40,43,55,58,61 extra=14	slang-corpus/out-of-block-declaration-rules, slang-corpus/subroutine-prototype-mismatch, slang-corpus/not-bugs and 1 more
+slang/class/out-of-order-pure-extern-qualifiers-can-be-downgraded	wrong-line extra=5	the same damage, reported on other lines (slang-corpus/README)
+slang/class/package-import-inside-class	false-accept missing=8	slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/class/packed-struct-members-and-selects-are-random-variables-in-co	wrong-line missing=13,14,15,16,17 extra=18	slang-corpus/constraint-contents, slang-corpus/not-bugs
+slang/class/process-objects-cannot-be-created-with-new	false-accept missing=3	slang-corpus/new-expression-rules
+slang/class/pure-virtual-method-calls-through-super-or-a-superclass-scop	false-reject extra=11	svparse-this-super-local-this-rejected
+slang/class/pure-virtual-method-errors	wrong-line missing=10	slang-corpus/pure-method-and-constraint-bodies
+slang/class/rand-mode-and-constraint-mode-forms	false-accept missing=14,15,24	svparse-too-few-or-many-arguments-not-reported
+slang/class/rand-qualifiers	wrong-line missing=12,13	slang-corpus/rand-property-types
+slang/class/randomize-arguments-must-be-simple-names-of-target-propertie	wrong-line missing=13,15,18,19,20,21,22	slang-corpus/randomize-argument-rules
+slang/class/randomize-constraint-variable-shadow-warning-no-false-positi	false-reject extra=19	slang-corpus/unsure
+slang/class/randomize-dotted-names-bind-to-the-class-if-the-first-name-i	false-accept missing=22,23,24	slang-corpus/unsure, svparse-undeclared-names-not-reported, slang-corpus/member-access-through-wrong-kind
+slang/class/randomize-object-handle-is-not-a-random-variable	false-accept missing=9	slang-corpus/constraint-contents
+slang/class/randomize-with-clauses	wrong-line extra=39,40,41,44,45	slang-corpus/escaped-identifier-as-macro-name
+slang/class/range-items-in-uniqueness-constraints	false-accept missing=4	slang-corpus/constraint-contents
+slang/class/re-entrant-getbaseconstructorcall-during-forceelaborate-regr	false-reject extra=19	slang-corpus/unsure
+slang/class/recursive-generic-class-specialization-via-property	false-accept missing=3	slang-corpus/unsure
+slang/class/selecting-a-type-through-a-type-parameter-or-interface-based	false-reject extra=11,15,28,29,30	slang-corpus/protected-envelope-not-skipped
+slang/class/state-variables-in-uniqueness-constraints	false-accept missing=8,9,10	slang-corpus/constraint-contents
+slang/class/static-class-lookups	false-accept missing=7,10,15,18	slang-corpus/this-super-and-static-context
+slang/class/std-randomize-with-hierarchical-reference-error	false-accept missing=9	slang-corpus/system-task-argument-types
+slang/class/streaming-unpack-into-class-handles	wrong-line missing=17,19	slang-corpus/streaming-operator-rules
+slang/class/string-type-not-valid-in-constraint-expression	false-accept missing=4	slang-corpus/constraint-contents
+slang/class/super-handle-and-class-randomize-used-from-static-contexts	wrong-line missing=10	slang-corpus/this-super-and-static-context
+slang/class/super-handle-errors	wrong-line missing=25	slang-corpus/this-super-and-static-context
+slang/class/super-in-randomize-with-on-array-element-doesn-t-crash-gh-18	false-accept missing=12	slang-corpus/this-super-and-static-context
+slang/class/super-new-error-checking	wrong-line missing=14,18	svparse-too-few-or-many-arguments-not-reported, slang-corpus/base-constructor-arguments-required
+slang/class/super-new-inside-begin-end-blocks	false-accept missing=7,15,28,32,40,43	slang-corpus/base-constructor-arguments-required, slang-corpus/super-new-placement
+slang/class/this-handle-in-the-type-of-a-class-property-is-not-a-constan	false-accept missing=9,10	slang-corpus/unsure
+slang/class/undeclared-names-in-classes-derived-from-an-invalid-base	wrong-line missing=7,8,9	svparse-undeclared-names-not-reported
+slang/class/uninstantiated-generic-class-with-type-parameter-base-member	false-accept missing=16,17,27	svparse-undeclared-names-not-reported
+slang/class/uniqueness-constraint-item-types-come-from-the-item-expressi	false-accept missing=7	slang-corpus/constraint-contents
+slang/class/using-this-keyword-in-class-property-intializer	false-accept missing=12,17,18	slang-corpus/this-super-and-static-context
+slang/class/v1800-2023-class-constraint-override-specifiers	false-accept missing=10,11,12	slang-corpus/final-specifier-rules
+slang/class/v1800-2023-class-method-override-specifiers	false-accept missing=18,26,29,34,37,43	slang-corpus/final-specifier-rules
+slang/class/v1800-2023-constraints-with-reals	wrong-line missing=27,29	slang-corpus/operator-operand-types, slang-corpus/not-bugs
+slang/class/v1800-2023-extern-constraint-blocks-must-match-specifiers	false-accept missing=7	slang-corpus/final-specifier-rules
+slang/class/v1800-2023-non-integral-subexpressions-without-random-variab	false-accept missing=5,8,10,11	slang-corpus/rand-property-types, slang-corpus/constraint-contents
+slang/class/v1800-2023-solve-before-with-reals-array-sizes	false-accept missing=8	slang-corpus/constraint-contents
+slang/class/virtual-class-errors	false-accept missing=7	slang-corpus/new-expression-rules
+slang/class/virtual-method-checking	wrong-line missing=23,27	slang-corpus/virtual-method-override-signature
+slang/class/virtual-method-qualifier-mismatch	false-accept missing=8	slang-corpus/virtual-method-override-signature
+slang/class/virtual-method-with-derived-return-type	false-accept missing=13	slang-corpus/virtual-method-override-signature
+slang/class/virtualness-from-out-of-band-override	false-accept missing=11,20	slang-corpus/virtual-method-override-signature
+slang/config/config-block-error-missing-module	false-reject extra=2	slang-corpus/not-bugs
+slang/config/config-cell-overrides-with-param-assignments	false-reject extra=8,11	svparse-module-without-parameter-default-elaborated-as-top
+slang/config/config-instance-path-with-generate-loop-select	wrong-line missing=16	slang-corpus/not-bugs
+slang/config/config-override-top-cell-with-specific-target-lib	false-reject extra=t0:2	svparse-module-without-parameter-default-elaborated-as-top
+slang/config/configs-with-instance-caching	false-reject extra=18	svparse-module-without-parameter-default-elaborated-as-top
+slang/config/duplicate-config-blocks	wrong-line extra=2	the same damage, reported on other lines (slang-corpus/README)
+slang/cover/cover-cross-filter-bin-selections	false-reject extra=20,21,22	slang-corpus/unsure
+slang/cover/cover-cross-illegal-matches-expr	false-accept missing=18	slang-corpus/covergroup-bins-rules
+slang/cover/cover-cross-with-dotted-member-access	false-accept missing=12,13	svparse-hierarchical-cross-item-accepted, slang-corpus/covergroup-bins-rules
+slang/cover/cover-points	wrong-line missing=9,16,30,31	slang-corpus/real-coverpoint-rules, slang-corpus/operator-operand-types, slang-corpus/covergroup-bins-rules
+slang/cover/coverage-bin-and-repeat-counts-must-be-covergroup-constants	false-reject extra=10,27	slang-corpus/not-bugs
+slang/cover/coverage-option-structures-hold-their-fields	false-reject extra=10,11,12	svparse-covergroup-scope-names-not-found
+slang/cover/coverage-options	wrong-line missing=6,7,8,33 extra=29,38,39	svparse-covergroup-scope-names-not-found, slang-corpus/covergroup-option-rules, slang-corpus/automatic-variable-references and 1 more
+slang/cover/covergroup-basic-errors	wrong-line missing=3,13 extra=8,12	slang-corpus/unsure, slang-corpus/covergroup-argument-rules
+slang/cover/covergroup-block-events-on-methods-through-class-handles	false-accept missing=14,21,23	slang-corpus/covergroup-block-event
+slang/cover/covergroup-built-in-methods	false-reject extra=17	svparse-covergroup-scope-names-not-found
+slang/cover/covergroup-coverage-events	false-accept missing=13,14	svparse-undeclared-names-not-reported, slang-corpus/covergroup-block-event
+slang/cover/covergroup-coverage-expr-forward-reference-errors	wrong-line missing=4	svparse-undeclared-names-not-reported
+slang/cover/covergroup-coverage-expr-references-later-class-member	false-reject extra=4	slang-corpus/outer-name-hidden-by-later-declaration
+slang/cover/covergroup-formals-are-const	false-accept missing=8,14	slang-corpus/covergroup-argument-rules
+slang/cover/covergroup-instance-methods-called-through-the-type	false-reject extra=7,21,22,23,24,25,26,29	svparse-covergroup-scope-names-not-found, svparse-let-in-statement-block-rejected
+slang/cover/covergroup-missing-base	wrong-line missing=7	slang-corpus/covergroup-inheritance-rules
+slang/cover/covergroup-overriding-sample-method-errors	false-accept missing=3,5,9	slang-corpus/covergroup-argument-rules
+slang/cover/coverpoint-bins	wrong-line missing=7,11,12,14,15,19,21	slang-corpus/covergroup-bins-rules, slang-corpus/event-expression-operand-types, slang-corpus/operator-operand-types
+slang/cover/cross-identifier-in-binsof-strict-mode-error	false-accept missing=10	svparse-hierarchical-cross-item-accepted
+slang/cover/definition-only-coverage-options-via-ref-args-and-whole-stru	false-reject extra=20,29	svparse-covergroup-scope-names-not-found
+slang/cover/embedded-covergroup-variable-assigned-outside-parent-constru	wrong-line extra=17	slang-corpus/not-bugs
+slang/cover/invalid-binsof-target	wrong-line missing=7	slang-corpus/covergroup-bins-rules
+slang/cover/this-handle-in-covergroups-embedded-in-classes	false-accept missing=6,7,9,10,20	slang-corpus/this-super-and-static-context
+slang/cover/v1800-2023-covergroups-with-real-values	false-reject extra=19	svparse-type-option-real-interval-rejected
+slang/cover/v1800-2023-derived-covergroups	false-reject extra=28,29	slang-corpus/not-bugs
+slang/cover/v1800-2023-real-coverpoint-errors	false-accept missing=4,7,8,9,12	slang-corpus/real-coverpoint-rules
+slang/cover/void-values-and-coverage-members-as-display-arguments	false-accept missing=11,22,23	svparse-undeclared-names-not-reported
+slang/cover/zero-length-transition-bins	false-reject extra=8	svparse-event-expression-argument-to-sequence-rejected, slang-corpus/escaped-identifier-as-macro-name
+slang/dfa/always-comb-task-call-with-delay	false-accept missing=4	slang-corpus/timing-reached-through-task-call
+slang/dfa/always-with-intra-assignment-timing-controls-2	false-accept missing=4	slang-corpus/not-bugs
+slang/dfa/always-without-timing-control-analysis	false-accept missing=5,13,31	slang-corpus/not-bugs
+slang/dfa/data-flow-with-class-members	false-reject extra=14,15	slang-corpus/member-assignment-through-function-result
+slang/dfa/dfa-unsequenced-expression-with-class-members	false-accept missing=15	slang-corpus/unsure
+slang/dfa/for-loop-with-a-non-constant-stop-condition-may-execute-its	false-reject extra=8	slang-corpus/not-bugs
+slang/diagnostic/diag-include-stack	wrong-line missing=6 extra=4	slang-corpus/increment-of-non-variable
+slang/diagnostic/diag-macro-single-range-split-across-macros	wrong-line missing=8 extra=4	slang-corpus/unsure, svparse-constant-evaluation-pattern-match-and-casts
+slang/diagnostic/diagnostic-pragma-state-is-cleared-by-reset-and-resetall	false-accept missing=9,15,18	slang-corpus/not-bugs
+slang/diagnostic/diagnostic-pragmas	false-accept missing=9	slang-corpus/not-bugs
+slang/diagnostic/multiple-ranges-split-between-macro-and-not	false-accept missing=6	select-of-scalar-not-reported, slang-corpus/not-bugs
+slang/eval/associative-array-default-value-is-converted-to-the-element	false-accept missing=5	svparse-enum-port-connections-not-checked
+slang/eval/constant-evaluation-of-x-z-indices-into-dynamic-arrays	wrong-line missing=14,15	slang-corpus/not-bugs
+slang/eval/constant-function-default-arguments-referencing-earlier-form	wrong-line missing=7	slang-corpus/constant-function-restrictions, slang-corpus/initializer-not-constant
+slang/eval/eval-if-else-if-chains-stop-at-the-first-match-unless-unique	wrong-line missing=32,38 extra=12,16	slang-corpus/not-bugs, svparse-enum-declared-in-header-not-constant
+slang/eval/memoized-constant-function-calls-with-call-site-dependence	false-accept missing=9,17	slang-corpus/constant-function-restrictions
+slang/eval/pattern-variables-in-conditional-expressions-in-constant-fun	false-reject extra=6	svparse-constant-evaluation-pattern-match-and-casts
+slang/eval/required-constant-eval-still-reports-diagnostics-from-functi	false-accept missing=4	slang-corpus/not-bugs
+slang/eval/speculative-eval-doesn-t-fold-calls-that-issue-diagnostics	false-accept missing=5,15,16	slang-corpus/not-bugs
+slang/expression/array-method-with-clause-plumbing	wrong-line missing=9,10,11,13,16,22,23,24,25	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types, slang-corpus/unsure and 2 more
+slang/expression/array-select-out-of-bounds-invalid	false-accept missing=6,7,9,10,12,13	slang-corpus/not-bugs
+slang/expression/assigning-void-in-expressions-is-illegal	wrong-line missing=11,12	slang-corpus/type-reference-to-void
+slang/expression/assignment-error-checking	wrong-line missing=19	slang-corpus/system-task-argument-types
+slang/expression/assignment-pattern-expressions	false-reject extra=11	slang-corpus/unsure
+slang/expression/assignment-pattern-unused-default-is-still-error-checked	wrong-line missing=5,9	svparse-undeclared-names-not-reported, slang-corpus/covergroup-bins-rules
+slang/expression/assignment-pattern-with-type-references	false-reject extra=4	svparse-constant-evaluation-pattern-match-and-casts
+slang/expression/assignment-patterns-as-lvalues	false-reject extra=7,17,26	slang-corpus/pattern-lvalue-in-constant-function
+slang/expression/assignments-in-timing-controls-disallowed	false-accept missing=4	slang-corpus/assignment-operator-where-not-allowed
+slang/expression/bad-concatenation-expressions	wrong-line missing=8,9	slang-corpus/operator-operand-types, slang-corpus/concatenation-rules
+slang/expression/bad-conversion-diagnostic-in-lvalue	false-accept missing=8	svparse-enum-port-connections-not-checked
+slang/expression/bad-integer-cast-of-non-integral-expression	false-accept missing=5	slang-corpus/cast-operand-types
+slang/expression/bad-integer-cast-with-signed-cast-of-non-integral	false-accept missing=5	slang-corpus/cast-operand-types
+slang/expression/bad-value-range-with-non-numeric-bounds	false-accept missing=5	slang-corpus/operator-operand-types
+slang/expression/bad-value-range-with-non-numeric-tolerance-bounds	false-accept missing=5	slang-corpus/operator-operand-types
+slang/expression/bare-associative-pattern-in-unpacked-array-concat-without-op	wrong-line missing=8	slang-corpus/unsure, slang-corpus/not-bugs
+slang/expression/bits-of-non-bitstream-types-is-an-error	false-accept missing=11	slang-corpus/system-task-argument-types
+slang/expression/casts-to-a-predefined-type-with-a-signing-keyword	false-reject extra=19	slang-corpus/cast-to-specialised-class-ignores-parameters
+slang/expression/chained-method-calls-require-parentheses	false-accept missing=3	slang-corpus/select-of-method-result-without-parentheses
+slang/expression/chandle-errors	wrong-line missing=2,7	slang-corpus/port-type-not-a-type, slang-corpus/union-member-types
+slang/expression/chandles	false-reject extra=22	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/checking-for-required-constant-subexpressions	wrong-line missing=6 extra=11,12,13	slang-corpus/constant-function-restrictions
+slang/expression/class-copy-not-allowed-in-constant-expression	false-accept missing=8	slang-corpus/unsure
+slang/expression/compound-assignment-checking	false-accept missing=6,7	slang-corpus/operator-operand-types
+slang/expression/consteval-infinite-recursion-checking	wrong-line missing=2 extra=7	slang-corpus/not-bugs
+slang/expression/consteval-max-value-size-via-new	false-reject extra=7	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/consteval-string-replication-exceeds-max-size	false-reject extra=9,10	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/dynamic-array-new-with-assignment-pattern-default	false-reject extra=14,15	slang-corpus/unsure
+slang/expression/empty-argument-not-allowed-in-builtin-method	false-accept missing=5	svparse-too-few-or-many-arguments-not-reported
+slang/expression/empty-array-concatenations	wrong-line missing=3,4,5,10	slang-corpus/assignment-pattern-rules, slang-corpus/concatenation-rules, slang-corpus/unpacked-array-concatenation-rules
+slang/expression/empty-concat-error	false-accept missing=3	slang-corpus/concatenation-rules
+slang/expression/event-data-type	false-reject extra=26	slang-corpus/unsure
+slang/expression/expression-bad-name-references	wrong-line missing=6,8	slang-corpus/unsure
+slang/expression/expression-bad-use-of-data-type	wrong-line missing=7,8,9	slang-corpus/increment-of-non-variable, slang-corpus/unsure
+slang/expression/fixed-dynamic-array-assignments-with-inner-dimensions	wrong-line extra=15,16	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/implicit-param-string-literal-propagation	false-reject extra=4	slang-corpus/not-bugs
+slang/expression/index-out-of-bounds-during-constant-eval	false-accept missing=7	slang-corpus/not-bugs
+slang/expression/indexed-part-select-with-constant-unknown-base	wrong-line missing=4,5	slang-corpus/not-bugs
+slang/expression/indexing-with-unknowns-has-reasonable-diagnostic-printing	false-accept missing=3	slang-corpus/not-bugs
+slang/expression/inside-ranges-with-unbounded-bounds-in-constant-functions	false-reject extra=7	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/integer-literal-corner-cases	wrong-line missing=9 extra=2,3	slang-corpus/not-bugs, slang-corpus/based-literal-split-across-a-macro, svparse-constant-evaluation-pattern-match-and-casts
+slang/expression/invalid-assigment-pattern-lvalues	false-accept missing=7,13	slang-corpus/unsure, slang-corpus/system-task-argument-types
+slang/expression/invalid-class-member-access	false-accept missing=9	slang-corpus/member-access-through-wrong-kind
+slang/expression/invalid-property-expression-in-normal-subroutine-call	wrong-line missing=4	slang-corpus/assertion-constructs-outside-assertions
+slang/expression/invalid-select-after-range-select	false-accept missing=6,7	slang-corpus/select-after-range-select
+slang/expression/invalid-specparam-regress-gh-417	false-accept missing=2	slang-corpus/dimension-rules, slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/expression/lhs-assignment-pattern-bit-width-checking	false-reject extra=4,12,19	slang-corpus/pattern-lvalue-in-constant-function
+slang/expression/named-argument-not-allowed-in-builtin-method	false-accept missing=5	slang-corpus/unsure
+slang/expression/new-array-expression	wrong-line missing=10,11	svparse-enum-port-connections-not-checked, slang-corpus/event-expression-operand-types
+slang/expression/no-range-select-ordering-error-for-single-bit-value	false-accept missing=4	slang-corpus/not-bugs
+slang/expression/nonstandard-string-concatenation-with-and-operators	wrong-line extra=16,18,19	slang-corpus/not-bugs, slang-corpus/unsure
+slang/expression/out-of-bounds-element-selects-in-consteval	wrong-line missing=11,15,17	slang-corpus/not-bugs, slang-corpus/constant-function-restrictions
+slang/expression/out-of-bounds-range-selects-in-consteval	wrong-line missing=4,12,13,14,31 extra=27	slang-corpus/not-bugs, slang-corpus/select-of-a-string-associative-array-or-vectored-net
+slang/expression/out-of-range-select-regress	false-accept missing=3	slang-corpus/not-bugs
+slang/expression/range-select-out-of-bounds	false-accept missing=5	slang-corpus/not-bugs
+slang/expression/range-select-out-of-bounds-during-constant-eval	false-accept missing=6	slang-corpus/not-bugs
+slang/expression/range-select-overflow	wrong-line missing=4,5,8,14,21 extra=17	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/not-bugs
+slang/expression/referring-to-instance-array-in-expression-gh-1314	wrong-line missing=10	slang-corpus/unsure
+slang/expression/replication-width-overflowing-32-bits-gh-2130	false-accept missing=3,4	slang-corpus/not-bugs
+slang/expression/reversed-range-selects-are-treated-as-out-of-bounds	wrong-line missing=33,41 extra=15,47	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/port-expression-rules, slang-corpus/not-bugs
+slang/expression/scoped-type-names-as-struct-assignment-pattern-keys	false-accept missing=13,14	slang-corpus/unsure
+slang/expression/selecting-from-a-method-call-requires-parentheses	false-reject extra=9,10	slang-corpus/not-bugs, slang-corpus/constant-method-result-not-usable
+slang/expression/selects-of-vectored-nets	wrong-line missing=4,5,15 extra=3,9	slang-corpus/select-of-a-string-associative-array-or-vectored-net, slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
+slang/expression/set-membership-can-use-unbounded-literals	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/size-cast-of-streaming-concatenation	false-accept missing=4,5,6	slang-corpus/cast-operand-types
+slang/expression/static-casts-propagate-type-correctly-and-don-t-truncate	false-reject extra=9	slang-corpus/unsure
+slang/expression/stream-operator-size-overflow	wrong-line missing=5,9,14,17,23,30 extra=34,42	slang-corpus/streaming-operator-rules, slang-corpus/not-bugs
+slang/expression/string-out-of-bounds-accesses	wrong-line missing=4 extra=9	slang-corpus/select-of-a-string-associative-array-or-vectored-net, slang-corpus/compound-assignment-to-a-string-index-in-constant-function
+slang/expression/string-replication-count-invalid-in-constant-expression	wrong-line missing=4 extra=6	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/concatenation-rules
+slang/expression/string-replication-count-zero	wrong-line missing=11	slang-corpus/concatenation-rules
+slang/expression/tagged-union-expression-errors	wrong-line missing=6,10	slang-corpus/unsure, slang-corpus/tagged-union-expression-rules
+slang/expression/type-reference-expressions	false-reject extra=19	svparse-module-without-parameter-default-elaborated-as-top
+slang/expression/unbounded-queue-access	wrong-line missing=22,23,24,25	slang-corpus/cycle-delay-range-rules
+slang/expression/unpacked-array-concatentions	wrong-line missing=14,16,19 extra=24	slang-corpus/unsure, slang-corpus/operator-operand-types, slang-corpus/type-identity-across-specialisations and 1 more
+slang/expression/unsized-integer-in-replication-count-concat-does-not-warn	false-reject extra=11,13,14,15,16,17	slang-corpus/not-bugs
+slang/expression/untyped-assignment-pattern-in-comparison-infers-type-from-ot	wrong-line missing=9,10,11	slang-corpus/unsure
+slang/expression/v1800-2023-clarification-non-blocking-assignments-to-element	wrong-line extra=11,12	the same damage, reported on other lines (slang-corpus/README)
+slang/expression/v1800-2023-clarification-static-casts-are-assignment-like-co	false-reject extra=4	svparse-constant-evaluation-pattern-match-and-casts
+slang/expression/v1800-2023-nonblocking-assignment-to-ref-static	false-reject extra=3	slang-corpus/ref-static-argument-treated-as-automatic
+slang/expression/v1800-2023-ref-static-arguments	false-reject extra=3	slang-corpus/ref-static-argument-treated-as-automatic
+slang/expression/v1800-2023-ref-static-arguments-can-be-traced-by-monitor	false-accept missing=4,7	slang-corpus/automatic-variable-references
+slang/expression/v1800-2023-ref-static-arguments-from-struct-members	false-accept missing=8,9,10	slang-corpus/ref-argument-restrictions
+slang/expression/v1800-2023-ref-static-errors	false-accept missing=19,20	slang-corpus/ref-argument-restrictions
+slang/expression/virtual-interface-array-concat-errors	false-accept missing=12	slang-corpus/operator-operand-types
+slang/expression/virtual-interface-data-type	false-reject extra=13	slang-corpus/unsure
+slang/expression/virtual-interface-lvalue-errors	false-accept missing=11	slang-corpus/procedural-assignment-to-net
+slang/expression/void-calls-used-as-values	false-accept missing=17	slang-corpus/void-used-as-value
+slang/expression/wildcard-equality-requires-integral-operands	wrong-line extra=17,18,19,20	slang-corpus/unsure
+slang/expressionparsing/attributes-disallowed-on-assignment-operators	false-accept missing=3	slang-corpus/attribute-placement
+slang/expressionparsing/attributes-disallowed-on-system-subroutine-calls	false-reject extra=7	slang-corpus/escaped-identifier-as-macro-name
+slang/expressionparsing/decimal-literals-with-unknown-digits	wrong-line extra=4,6	slang-corpus/not-bugs
+slang/expressionparsing/dist-expression-parsing-in-disallowed-contexts	wrong-line extra=7	svparse-dist-in-assume-property-rejected, slang-corpus/escaped-identifier-as-macro-name
+slang/expressionparsing/event-control-parsing	false-reject extra=6,9	svparse-event-control-star-with-space-rejected
+slang/expressionparsing/invalid-timing-control-parsing	false-accept missing=7,11	slang-corpus/event-trigger-rules, slang-corpus/assertion-constructs-outside-assertions
+slang/expressionparsing/parsing-select-of-a-literal-error	wrong-line missing=6 extra=7	slang-corpus/not-bugs, slang-corpus/escaped-identifier-as-macro-name
+slang/expressionparsing/pattern-expression-parsing	wrong-line extra=5,7,8,15,18,19	slang-corpus/not-bugs
+slang/expressionparsing/property-expression-parsing	wrong-line missing=8,9,10,12	svparse-undeclared-names-not-reported
+slang/expressionparsing/trailing-comma-after-a-single-concatenation-or-pattern-eleme	wrong-line extra=7,9,10,11	svparse-enum-declared-in-header-not-constant, slang-corpus/escaped-identifier-as-macro-name
+slang/hierarchy/accessing-program-objects-from-modules-is-disallowed	false-accept missing=7	slang-corpus/program-rules
+slang/hierarchy/anonymous-programs	wrong-line missing=29,30,34,39,41	slang-corpus/program-rules
+slang/hierarchy/bind-directives	false-reject extra=18	slang-corpus/bound-instance-not-visible-by-name
+slang/hierarchy/bind-targets-must-be-modules-or-interfaces-programs-cannot-b	false-reject extra=15	slang-corpus/bind-target-nested-module
+slang/hierarchy/bind-type-param-that-only-resolves-in-the-target-scope	false-accept missing=14	slang-corpus/unsure
+slang/hierarchy/bind-underneath-another-bind	false-accept missing=14	slang-corpus/bind-rules
+slang/hierarchy/binds-exclude-type-references-from-generic-class-defaults	false-reject extra=16	slang-corpus/bind-target-nested-module
+slang/hierarchy/binds-with-invalid-qualified-type-params	false-accept missing=24,25	slang-corpus/unsure
+slang/hierarchy/binds-with-invalid-type-params	false-accept missing=16	slang-corpus/unsure
+slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37	slang-corpus/bind-target-nested-module
+slang/hierarchy/defparam-fork-bomb-mitigation	wrong-line missing=3,7 extra=5	slang-corpus/infinitely-recursive-instantiation, slang-corpus/not-bugs
+slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=14 extra=7,12,16,20	slang-corpus/concatenation-rules, slang-corpus/not-bugs, svparse-module-without-parameter-default-elaborated-as-top
+slang/hierarchy/extern-module-missing-impl-errors	wrong-line missing=2,3,4,6,7 extra=12,14,16,18,19	slang-corpus/unsure, slang-corpus/extern-module-rules, slang-corpus/bind-target-nested-module and 1 more
+slang/hierarchy/extern-module-primitive-mismatch-errors	wrong-line missing=4,5,11,16,17	slang-corpus/extern-module-rules
+slang/hierarchy/extern-module-primitive-redefinition-errors	wrong-line missing=3,6,10	slang-corpus/default-in-constructor-arguments
+slang/hierarchy/generate-block-external-names	false-reject extra=12,13	slang-corpus/unnamed-generate-name-collision
+slang/hierarchy/generate-block-external-names-collide-with-imports-and-forwa	false-reject extra=7,13	slang-corpus/unnamed-generate-name-collision
+slang/hierarchy/invalid-instance-parents	false-accept missing=17,19	slang-corpus/instantiation-in-wrong-scope
+slang/hierarchy/loop-generate-errors	wrong-line missing=21,23,28 extra=30	slang-corpus/constant-function-restrictions, slang-corpus/generate-loop-value-with-unknown-bits, slang-corpus/block-label-and-name and 1 more
+slang/hierarchy/m-in-constant-evaluation-prevents-instance-caching	false-reject extra=3,4,24	slang-corpus/constant-sformatf-format-not-supported
+slang/hierarchy/manually-specify-top-modules	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
+slang/hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors	wrong-line extra=7,10	svparse-module-without-parameter-default-elaborated-as-top
+slang/hierarchy/module-children-case-generate	false-reject extra=5,7	svparse-labelled-block-in-case-generate-rejected, slang-corpus/protected-envelope-not-skipped
+slang/hierarchy/module-children-conditional-generate	false-reject extra=11	slang-corpus/not-bugs
+slang/hierarchy/more-bind-examples	false-reject extra=38	slang-corpus/bind-target-nested-module
+slang/hierarchy/name-conflict-bug	wrong-line missing=8	slang-corpus/system-task-argument-types
+slang/hierarchy/nested-modules-with-binds-parameterized-info-task	false-reject extra=7	slang-corpus/bind-target-nested-module
+slang/hierarchy/nested-modules-with-infinite-recursion-regress	wrong-line missing=4	slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/hierarchy/program-items-cannot-be-referenced-from-modules-except-by-de	false-accept missing=26,27,28	slang-corpus/program-rules
+slang/hierarchy/streaming-op-in-uninstantiated-module-regress	false-reject extra=2,4	svparse-module-without-parameter-default-elaborated-as-top
+slang/hierarchy/untaken-generate-block-instantiation	false-reject extra=3,6,22,23	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/unsure
+slang/hierarchy/virtual-interface-invalid-due-to-defaram-to-target-instance	wrong-line missing=17,18 extra=21	slang-corpus/virtual-interface-restrictions, slang-corpus/bind-target-nested-module
+slang/hierarchy/wildcard-module-port-list	false-reject extra=9,10,11,12,19	slang-corpus/udp-wildcard-port-list, slang-corpus/protected-envelope-not-skipped
+slang/hierarchy/wildcard-port-list-errors	wrong-line missing=5 extra=9	slang-corpus/extern-module-rules, slang-corpus/udp-wildcard-port-list
+slang/interface/arrayed-interface-port-cache-regress-gh-1947	false-accept missing=12	svparse-undeclared-names-not-reported
+slang/interface/explicit-modport-expression-issues	false-accept missing=10,11	slang-corpus/modport-member-rules
+slang/interface/explicit-modport-expressions	wrong-line missing=5,12	svparse-enum-port-connections-not-checked, slang-corpus/port-connection-net-rules
+slang/interface/extern-and-export-methods-with-instance-caching	false-accept missing=9	slang-corpus/interface-exported-subroutine-rules
+slang/interface/extern-interface-method-bodies-are-checked	false-reject extra=10	slang-corpus/not-bugs
+slang/interface/extern-prototypes-in-interface-generate-blocks	false-accept missing=4,5,11	slang-corpus/interface-exported-subroutine-missing, slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/interface/iface-array-explicit-modport-actually-restricts-lookup	wrong-line missing=13	slang-corpus/modport-access-rules
+slang/interface/interface-containing-virtual-interface-infinite-loop-regress	false-accept missing=3	slang-corpus/virtual-interface-restrictions
+slang/interface/interface-containing-virtual-interface-items-in-generate-blo	false-accept missing=10	slang-corpus/virtual-interface-restrictions
+slang/interface/mismatched-modport-import-prototypes-don-t-cascade-to-access	false-accept missing=5,7,8	slang-corpus/subroutine-prototype-mismatch, slang-corpus/modport-access-rules
+slang/interface/modport-direction-checking	wrong-line missing=5	slang-corpus/port-connection-net-rules, slang-corpus/modport-member-rules
+slang/interface/modport-export-followed-by-a-modport-without-exports	false-reject extra=4	slang-corpus/modport-subroutine-prototype-needs-declaration
+slang/interface/modport-export-prototypes-only-need-an-implementation-when-c	wrong-line missing=5	slang-corpus/interface-exported-subroutine-missing
+slang/interface/modport-import-subroutine-consteval-rules	wrong-line extra=13	slang-corpus/not-bugs
+slang/interface/modport-port-lookup-location	false-accept missing=4	slang-corpus/self-referencing-declarations
+slang/interface/modport-subroutine-export	false-reject extra=6,7,8	slang-corpus/modport-subroutine-prototype-needs-declaration
+slang/interface/nested-interfaces	false-accept missing=12	slang-corpus/interface-port-type-mismatch
+slang/interface/selecting-modport-from-modport-ed-iface-port	false-accept missing=12,13	slang-corpus/modport-access-rules
+slang/interface/self-referential-interface-ports	false-reject extra=6	svparse-interface-instance-by-hierarchical-name-rejected
+slang/interface/top-level-module-with-interface-ports	wrong-line extra=9,13,18	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/not-bugs
+slang/interface/uninstantiated-virtual-interface-param-regress-gh-679	false-reject extra=12	svparse-module-without-parameter-default-elaborated-as-top
+slang/interface/virtual-interface-consteval-should-fail	false-accept missing=8	slang-corpus/constant-function-restrictions
+slang/interface/virtual-interface-declaration-errors	false-accept missing=16,18	slang-corpus/virtual-interface-restrictions
+slang/interface/virtual-interface-upward-refs-without-a-usable-source-range	wrong-line missing=7,21	slang-corpus/virtual-interface-restrictions
+slang/interface/wildcard-connection-to-generic-interface-port	false-accept missing=10	slang-corpus/implicit-port-connection-from-import
+slang/lookup/bind-instantiation-can-t-see-into-unit-can-t-import	wrong-line missing=25 extra=12	svparse-module-without-parameter-default-elaborated-as-top, svparse-undeclared-names-not-reported, slang-corpus/implicit-port-connection-from-import
+slang/lookup/class-member-access	wrong-line missing=30 extra=25	slang-corpus/this-super-and-static-context, slang-corpus/protected-envelope-not-skipped
+slang/lookup/enum-base-type-cycles	false-accept missing=3,7,11,12,14	svparse-undeclared-names-not-reported, slang-corpus/package-import-export-rules
+slang/lookup/enum-initializer-cycle	wrong-line missing=8	slang-corpus/constant-function-restrictions
+slang/lookup/enum-method-lookup	false-reject extra=6,8	svparse-enum-method-on-variable-not-constant
+slang/lookup/enums-dependent-on-param	false-reject extra=2	svparse-module-without-parameter-default-elaborated-as-top
+slang/lookup/error-for-dotting-into-instance-array	false-accept missing=8	slang-corpus/hierarchical-name-rules
+slang/lookup/error-for-hierarchical-reference-to-automatic-variable	false-accept missing=7	slang-corpus/automatic-variable-references
+slang/lookup/explicit-exports-of-the-same-name-from-different-packages-co	false-accept missing=14	slang-corpus/package-import-export-rules
+slang/lookup/genblk-access-not-allowed	false-accept missing=7	slang-corpus/unnamed-generate-block-referenced
+slang/lookup/generate-array-indexing-errors	false-accept missing=7,8	slang-corpus/hierarchical-name-rules
+slang/lookup/hierarchical-name-inside-unused-module	false-reject extra=2,3,4	svparse-module-without-parameter-default-elaborated-as-top
+slang/lookup/hierarchical-names-in-constant-functions	wrong-line missing=13 extra=16	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/constant-function-restrictions
+slang/lookup/hierarchical-reference-in-ce	wrong-line missing=16,21 extra=11	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
+slang/lookup/import-collision-on-a-dotted-name-reported-once	wrong-line extra=10	the same damage, reported on other lines (slang-corpus/README)
+slang/lookup/instance-array-indexing-errors	wrong-line missing=11,13,17,20,22,24	slang-corpus/not-bugs, slang-corpus/select-after-range-select, slang-corpus/hierarchical-name-rules
+slang/lookup/invalid-look-up-of-definition-instead-of-variable	wrong-line missing=10	slang-corpus/module-name-used-as-a-type-or-value
+slang/lookup/invalid-name-component-lookup-handling	wrong-line missing=7,13	slang-corpus/new-expression-rules, slang-corpus/out-of-block-declaration-rules
+slang/lookup/lookup-various-corner-cases-and-error-detection	wrong-line missing=33 extra=36	slang-corpus/not-bugs
+slang/lookup/malformed-name-syntax	wrong-line missing=4,5,8,13	slang-corpus/this-super-and-static-context, slang-corpus/new-expression-rules, slang-corpus/not-bugs
+slang/lookup/method-lookup-within-parent-modules	false-reject extra=16,21,22	svparse-upward-task-call-not-declared, svparse-let-in-statement-block-rejected
+slang/lookup/modport-lookup-restrictions	wrong-line missing=7	slang-corpus/modport-member-rules
+slang/lookup/non-const-name-selector	false-accept missing=10	slang-corpus/initializer-not-constant
+slang/lookup/package-cannot-refer-to-unit-or-have-hierarchical-ref	wrong-line missing=6	slang-corpus/package-scope-rules
+slang/lookup/package-export-lookup	wrong-line missing=43,95	slang-corpus/default-in-constructor-arguments, slang-corpus/package-import-export-rules
+slang/lookup/package-export-must-name-the-package-the-declaration-was-imp	false-reject extra=15,21	slang-corpus/not-bugs
+slang/lookup/package-references	wrong-line missing=11	svparse-undeclared-names-not-reported
+slang/lookup/package-references-2	wrong-line missing=37	slang-corpus/package-import-export-rules
+slang/lookup/package-self-import-loop	wrong-line missing=4 extra=5	slang-corpus/package-import-export-rules, slang-corpus/protected-envelope-not-skipped
+slang/lookup/recursive-package-import-regress	wrong-line extra=4	the same damage, reported on other lines (slang-corpus/README)
+slang/lookup/scoped-name-with-a-non-class-type-prefix	wrong-line missing=5	slang-corpus/unsure
+slang/lookup/scoped-references-to-a-symbol-from-within-its-own-type	false-accept missing=3,7,8,12,18	svparse-recursive-default-argument-not-reported
+slang/lookup/selector-of-dotted-interface-array-access	false-reject extra=10	svparse-interface-instance-by-hierarchical-name-rejected
+slang/lookup/star-export-doesn-t-re-export-names-owned-by-an-unexported-p	false-accept missing=18	slang-corpus/package-import-export-rules
+slang/lookup/subroutine-lookup	false-reject extra=6	slang-corpus/outer-name-hidden-by-later-declaration
+slang/lookup/unit-does-not-allow-forward-references	wrong-line missing=5	slang-corpus/self-referencing-declarations
+slang/lookup/unit-scope-names-declared-after-a-definition	wrong-line missing=16 extra=6	slang-corpus/self-referencing-declarations, svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
+slang/lookup/unqualified-genblk-collision	false-reject extra=8	slang-corpus/unnamed-generate-name-collision
+slang/lookup/upward-downward-lookup-corner-cases	wrong-line missing=71,72,79,81 extra=76,80,84	svparse-undeclared-names-not-reported, slang-corpus/member-access-through-wrong-kind, slang-corpus/hierarchical-name-rules and 2 more
+slang/lookup/upward-hierarchical-name-warning	false-reject extra=13	svparse-upward-task-call-not-declared
+slang/lookup/upward-lookup-of-sequences-properties-and-lets	wrong-line extra=5,6,7,8	svparse-let-in-statement-block-rejected
+slang/lookup/upward-sequence-and-property-with-different-resolutions-gh-1	false-accept missing=16,17	svparse-assertion-without-clock-not-reported, svparse-undeclared-names-not-reported
+slang/lookup/useful-error-when-lookup-before-declared-in-parent-scope	wrong-line missing=7	slang-corpus/self-referencing-declarations
+slang/lookup/wildcard-import-lookup-3	false-reject extra=13	slang-corpus/unsure
+slang/lookup/wildcard-import-lookup-4	false-reject extra=18	svparse-upward-task-call-not-declared, svparse-enum-declared-in-header-not-constant
+slang/lookup/wildcard-imported-name-stays-visible-after-a-later-conflicti	wrong-line extra=7	svparse-enum-declared-in-header-not-constant
+slang/lookup/wildcard-lookup-doesn-t-import-from-packages	false-accept missing=11	slang-corpus/implicit-port-connection-from-import
+slang/member/always-comb-always-ff-restrictions	wrong-line missing=11,24 extra=19,23,27	slang-corpus/fork-in-always-comb-not-reported, slang-corpus/not-bugs
+slang/member/always-ff-timing-control-restrictions	wrong-line missing=10,11 extra=8	slang-corpus/always-ff-second-event-control-inside-a-block, slang-corpus/checker-body-rules
+slang/member/blocking-statements-in-always-ff	wrong-line extra=5,9	svparse is right: wait blocks in always_ff, and line 9 writes an always_ff variable (LRM 9.2.2.4)
+slang/member/clocking-block-errors	wrong-line missing=8,9,11,12,23	slang-corpus/initializer-not-constant, slang-corpus/global-clocking-rules, slang-corpus/clocking-signal-rules
+slang/member/driving-whole-elements-of-arrays-of-user-defined-nettype-net	wrong-line missing=20,21,24,27 extra=4	slang-corpus/net-type-and-data-type-rules, svparse-nettype-of-int-rejected
+slang/member/elaboration-task-non-const-args	false-accept missing=4	slang-corpus/initializer-not-constant
+slang/member/hierarchical-paths-with-collided-unnamed-generate-arrays	false-reject extra=7	slang-corpus/unnamed-generate-name-collision
+slang/member/instance-comparison	false-accept missing=11	slang-corpus/operator-operand-types
+slang/member/interconnect-nets	wrong-line missing=16,17 extra=21,26	slang-corpus/interconnect-rules, slang-corpus/not-bugs, slang-corpus/unsure
+slang/member/invalid-clocking-skew-and-cycle-delay-values	false-reject extra=8,9	slang-corpus/not-bugs
+slang/member/invalid-continuous-assign	wrong-line missing=9,14,22,27,31,34,38	slang-corpus/initializer-not-constant, slang-corpus/net-delay-rules, slang-corpus/automatic-variable-references
+slang/member/invalid-nets	wrong-line missing=6,10	slang-corpus/not-bugs, slang-corpus/net-delay-rules
+slang/member/invalid-user-defined-nettypes	wrong-line missing=7,14,26 extra=11	slang-corpus/net-type-and-data-type-rules, slang-corpus/net-delay-rules, svparse-nettype-of-int-rejected
+slang/member/let-declaration-errors	wrong-line missing=3,19	slang-corpus/let-formal-types, slang-corpus/let-rules
+slang/member/let-typed-formals-accept-bit-stream-castable-actuals	wrong-line missing=14,15 extra=6,7	slang-corpus/assertion-formal-argument-types, svparse-module-without-parameter-default-elaborated-as-top
+slang/member/let-with-invalid-typed-argument-in-constant-expression	wrong-line extra=5	svparse-module-without-parameter-default-elaborated-as-top
+slang/member/module-parameter-in-state-dependent-path-condition	false-accept missing=5,6	slang-corpus/specify-block-rules
+slang/member/multi-value-delays-on-assignments-to-user-defined-nettype-ne	false-reject extra=12,13,14,15,16	slang-corpus/not-bugs
+slang/member/net-alias-directives	false-reject extra=37,38,39,40,41,42	slang-corpus/implicit-net-from-connection-not-seen-by-wildcard, slang-corpus/not-bugs
+slang/member/net-alias-errors	wrong-line missing=9	slang-corpus/system-task-argument-types
+slang/member/net-alias-mixing-interconnect-and-regular-nets	false-accept missing=5	slang-corpus/net-alias-rules
+slang/member/net-alias-of-a-select-by-hierarchical-name	false-accept missing=5	slang-corpus/net-alias-rules
+slang/member/net-alias-of-struct-member-selects	wrong-line missing=8,9,11	slang-corpus/net-alias-rules
+slang/member/net-alias-overlap	wrong-line missing=3,5,11,12,15,22,23,24,29,36,42 extra=4,8	slang-corpus/net-alias-rules, slang-corpus/not-bugs
+slang/member/net-types-can-be-unpacked-unions	false-reject extra=4	svparse-net-of-unpacked-union-rejected
+slang/member/package-export-with-missing-member-name-regress	wrong-line extra=5	svparse-event-control-star-with-space-rejected
+slang/member/package-import-export-from-self	wrong-line missing=6,7,11	slang-corpus/package-import-export-rules
+slang/member/pathpulse-specparams	false-accept missing=6,8,9,10,11,12,13	slang-corpus/specify-block-rules
+slang/member/repeated-time-units-declarations-cannot-add-values	false-reject extra=4,15,16,21,22	slang-corpus/timeunit-repeated-declaration
+slang/member/single-bit-vectored-and-scalared-nets-with-a-packed-dimensio	wrong-line missing=5,6,9	slang-corpus/not-bugs
+slang/member/specify-path-errors	wrong-line missing=18,20,22,23,24,26,30,31,32,33,34	slang-corpus/specify-block-rules
+slang/member/specify-pulsestyle-directives	false-accept missing=4	slang-corpus/specify-block-rules
+slang/member/static-assert-elab-task	wrong-line missing=18 extra=13	slang-corpus/not-bugs, slang-corpus/unsure
+slang/member/static-assert-with-type-comparison-doesn-t-crash	wrong-line extra=4,6	slang-corpus/unsure
+slang/member/system-timing-check-delayed-signal-arguments	false-accept missing=12	slang-corpus/system-task-argument-types
+slang/member/system-timing-check-errors	wrong-line missing=15,16,17,20,21	slang-corpus/specify-block-rules, svparse-enum-port-connections-not-checked, slang-corpus/operator-operand-types
+slang/member/system-timing-check-invalid-event-terminals	false-accept missing=5,6	slang-corpus/specify-block-rules
+slang/member/time-units-declarations	false-reject extra=9,10,11	slang-corpus/timeunit-repeated-declaration
+slang/member/time-units-error-cases	wrong-line missing=21	slang-corpus/mixed-timescales
+slang/member/timescale-missing-on-some-elems	false-accept missing=2,5	slang-corpus/mixed-timescales
+slang/member/user-defined-net-examples	false-reject extra=56,57	slang-corpus/unsure
+slang/member/user-defined-nettypes	false-reject extra=t0:11,t0:16,t0:19,t0:20	svparse-nettype-of-int-rejected, slang-corpus/delay-on-user-defined-nettype-declaration, svparse-constant-evaluation-pattern-match-and-casts and 1 more
+slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=7,8,11,12	svparse-scalared-before-data-type-rejected, slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
+slang/member/virtual-interfaces-of-different-types-comparison	wrong-line missing=19	slang-corpus/operator-operand-types
+slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4	slang-corpus/define-inside-define-with-continuation
+slang/memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items	wrong-line extra=5,8,10	svparse-event-control-star-with-space-rejected, slang-corpus/not-bugs
+slang/memberparsing/attributes-on-generate-regions-are-allowed	false-accept missing=3	slang-corpus/attribute-placement
+slang/memberparsing/attributes-on-interface-extern-method-prototypes	false-accept missing=3,4	slang-corpus/interface-exported-subroutine-missing, slang-corpus/attribute-placement
+slang/memberparsing/bind-directive-parsing	wrong-line missing=6	the same damage, reported on other lines (slang-corpus/README)
+slang/memberparsing/checker-declaration-parsing	false-accept missing=3,4,5,8,11,15	svparse-undeclared-names-not-reported, slang-corpus/checker-body-rules, slang-corpus/checker-formal-rules
+slang/memberparsing/class-lifetime-is-allowed-but-ignored-in-1800-2017	false-accept missing=2	slang-corpus/class-lifetime-keyword
+slang/memberparsing/class-lifetime-is-error-in-1800-2023	false-accept missing=2	slang-corpus/class-lifetime-keyword
+slang/memberparsing/class-method-override-specifier-parsing	wrong-line missing=8,14,17,21	slang-corpus/subroutine-prototype-mismatch, slang-corpus/final-specifier-rules, slang-corpus/class-method-qualifiers
+slang/memberparsing/clocking-block-parser-errors	wrong-line missing=4,5,6	slang-corpus/clocking-signal-rules
+slang/memberparsing/config-parsing-errors	wrong-line missing=3,6,8	slang-corpus/configuration-rules
+slang/memberparsing/config-specific-parse-error-for-extraneous-commas	wrong-line extra=2	the same damage, reported on other lines (slang-corpus/README)
+slang/memberparsing/constraint-override-specifier-parsing	wrong-line missing=4,6	slang-corpus/final-specifier-rules, slang-corpus/class-method-qualifiers
+slang/memberparsing/constructor-defaulted-arg-list-errors	wrong-line missing=2	svparse-undeclared-names-not-reported
+slang/memberparsing/covergroup-inheritance-parsing-errors	wrong-line missing=7	slang-corpus/covergroup-inheritance-rules
+slang/memberparsing/covergroup-parsing	wrong-line extra=12	slang-corpus/not-bugs
+slang/memberparsing/decl-modifier-errors	wrong-line missing=4,5	slang-corpus/automatic-variable-references, slang-corpus/declaration-qualifier-rules
+slang/memberparsing/error-for-disallowed-members	wrong-line missing=3,9,12,25	slang-corpus/port-expression-rules, slang-corpus/item-in-a-scope-that-cannot-hold-it
+slang/memberparsing/error-for-empty-struct-union	wrong-line missing=4	slang-corpus/not-bugs
+slang/memberparsing/errors-for-directives-inside-design-elements	wrong-line missing=9	slang-corpus/directive-inside-design-element
+slang/memberparsing/errors-for-directives-inside-primitives-checkers-and-configs	wrong-line extra=3	slang-corpus/not-bugs
+slang/memberparsing/extern-interface-method-parsing	wrong-line missing=4	slang-corpus/interface-exported-subroutine-missing
+slang/memberparsing/extern-module-primitive-parsing	wrong-line missing=2 extra=3,5	slang-corpus/extern-module-rules, slang-corpus/unsure
+slang/memberparsing/gate-misplaced-strength-and-extra-delay-recovery	wrong-line missing=3	slang-corpus/gate-and-switch-rules, slang-corpus/not-bugs
+slang/memberparsing/gate-strength-errors	wrong-line missing=3,4	slang-corpus/gate-and-switch-rules
+slang/memberparsing/genblock-parsing-regress	wrong-line missing=4	slang-corpus/not-bugs
+slang/memberparsing/interconnect-strength-and-expansion-hint-errors	false-accept missing=5,6	slang-corpus/net-type-and-data-type-rules
+slang/memberparsing/misplaced-wire-keyword-in-data-type	false-accept missing=2	slang-corpus/subroutine-port-net-type
+slang/memberparsing/missing-semicolon-error-recovery	wrong-line missing=3 extra=4	slang-corpus/not-bugs, svparse-const-ref-in-body-declaration-rejected
+slang/memberparsing/net-alias-with-a-single-net	false-reject extra=3	slang-corpus/not-bugs
+slang/memberparsing/net-decl-errors	wrong-line missing=3,4	slang-corpus/net-type-and-data-type-rules
+slang/memberparsing/override-specifiers-on-class-constructor	false-accept missing=3	slang-corpus/final-specifier-rules
+slang/memberparsing/parameters-with-implicit-types-must-use-keyword	false-accept missing=2,8,14	slang-corpus/implicit-type-in-parameter-port-list
+slang/memberparsing/parser-list-error-recovery	wrong-line missing=12,18 extra=13,17	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/memberparsing/pathpulse-specparam-errors	false-accept missing=3,6	slang-corpus/specify-block-rules
+slang/memberparsing/pathpulse-specparams	false-accept missing=5	svparse-undeclared-names-not-reported
+slang/memberparsing/specify-block-parsing	wrong-line missing=17,18,19	svparse-undeclared-names-not-reported
+slang/memberparsing/specify-edge-identifiers-require-a-data-source	wrong-line extra=6	the same damage, reported on other lines (slang-corpus/README)
+slang/memberparsing/struct-member-invalid-token	wrong-line extra=4	svparse-const-ref-in-body-declaration-rejected
+slang/memberparsing/subroutine-prototype-errors	false-accept missing=3	slang-corpus/dpi-export-rules
+slang/memberparsing/super-new-inside-begin-end-block-not-first-statement	false-accept missing=11	slang-corpus/super-new-placement
+slang/memberparsing/super-new-parsing	wrong-line missing=7 extra=13	svparse-this-super-local-this-rejected, slang-corpus/this-super-and-static-context, slang-corpus/super-new-placement
+slang/memberparsing/task-constructor-parse-errors	wrong-line missing=15,19 extra=3,6,10,13,17	slang-corpus/weak-reference-type-argument, slang-corpus/out-of-block-declaration-rules, slang-corpus/unsure
+slang/memberparsing/trailing-block-names-errors	wrong-line missing=8,10,11 extra=5	slang-corpus/not-bugs, slang-corpus/end-name-mismatch-in-assertion-declarations, slang-corpus/unsure
+slang/memberparsing/trailing-block-names-ok	wrong-line extra=7	svparse-labelled-block-in-case-generate-rejected
+slang/memberparsing/type-operator-data-decl-without-var-error	false-accept missing=5	slang-corpus/type-reference-without-var
+slang/memberparsing/type-reference-local-variable-declaration-without-var	false-accept missing=5	slang-corpus/type-reference-without-var
+slang/memberparsing/typo-keyword-in-expected-location	wrong-line extra=6	the same damage, reported on other lines (slang-corpus/README)
+slang/memberparsing/typo-keyword-in-parsemember-alwasy-close-to-always	wrong-line extra=4	slang-corpus/protected-envelope-not-skipped
+slang/memberparsing/udp-ansi-ports-with-attributes	false-accept missing=2,3,7	slang-corpus/not-bugs
+slang/memberparsing/v1800-2023-timescale-not-allowed-in-design-element	false-accept missing=3	slang-corpus/directive-inside-design-element
+slang/multiassign/always-comb-drivers-within-nested-functions	wrong-line missing=10 extra=14	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/assign-to-invalid-mod-instance-in-interface-instance	false-accept missing=7	slang-corpus/instantiation-in-wrong-scope
+slang/multiassign/assigning-to-input-ports	wrong-line missing=4,10,16 extra=2	svparse-multiple-drivers-only-seen-locally, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
+slang/multiassign/assigning-to-modport-through-modport	false-accept missing=12	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/assigning-to-output-clock-var	false-accept missing=4	slang-corpus/clocking-output-continuously-assigned
+slang/multiassign/driver-checking-applied-to-subroutine-ref-args	false-accept missing=15	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/function-arg-defaults-with-multi-driver-checking	false-accept missing=4	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/hierarchical-driver-errors	false-accept missing=14	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/iface-connection-multi-driven-through-array-errors	false-accept missing=15,19,23	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/instance-caching-with-downward-names	false-accept missing=4	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/instance-caching-with-root-scope-upward-names	false-accept missing=3	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/invalid-selection-driver-bounds-regress-gh-1141	false-accept missing=6	slang-corpus/not-bugs
+slang/multiassign/malformed-literal-checker-arg-driver-crash-regress-gh-1884	wrong-line missing=7	svparse-assertion-without-clock-not-reported
+slang/multiassign/modport-multi-driven-errors	false-accept missing=8,18	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-complicated-modport-expressions	wrong-line missing=18,21	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-for-output-port-variable-with-initializer	false-accept missing=3	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-from-non-procedural-contexts	wrong-line missing=30,31,32,43,48	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-from-various-syscalls	false-accept missing=6,9	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-through-ref-port-expressions-with-non-literal-s	wrong-line missing=41 extra=4,10,16,22,27,33	svparse-multiple-drivers-only-seen-locally, slang-corpus/outer-name-hidden-by-later-declaration
+slang/multiassign/multi-assign-through-ref-ports	false-accept missing=6,33	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-through-ref-ports-2	wrong-line missing=5,10,15,24,29 extra=2,3,8,13,22,27	svparse-multiple-drivers-only-seen-locally, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
+slang/multiassign/multi-assign-through-ref-ports-3	wrong-line missing=4,8,13 extra=2	svparse-multiple-drivers-only-seen-locally, slang-corpus/outer-name-hidden-by-later-declaration
+slang/multiassign/multi-assign-through-ref-ports-4	wrong-line extra=2,3	slang-corpus/non-ansi-ref-port-declaration-not-recognised, slang-corpus/unsure
+slang/multiassign/multi-assign-through-the-with-range-of-a-streaming-unpack	false-accept missing=5,6,10,14	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-via-mutually-referential-interfaces	wrong-line extra=4	svparse-interface-instance-by-hierarchical-name-rejected
+slang/multiassign/multi-assign-with-procedural-assign-force-events	false-accept missing=16	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-driven-errors-through-call-expressions-from-normal-alw	false-accept missing=11	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-ports-with-output-segments-register-drivers-correctly	false-accept missing=11	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multiple-always-assigns	wrong-line missing=10 extra=23	svparse-multiple-drivers-only-seen-locally, slang-corpus/not-bugs
+slang/multiassign/multiple-driver-errors	wrong-line missing=18,24,28	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multiple-layers-of-interface-ports-and-cache-interaction	false-accept missing=7	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/nettype-aliases-are-the-same-nettype	false-accept missing=8,21	svparse-multiple-drivers-only-seen-locally, slang-corpus/nettype-port-connection-mismatch
+slang/multiassign/udnt-resolution-func-driven-arg	false-accept missing=6	slang-corpus/nettype-resolution-function
+slang/numeric/svint-operator-crash-regression-gh-469	wrong-line missing=3,4,5,6	slang-corpus/not-bugs
+slang/parameter/constant-function-calls-by-hierarchical-or-upward-name	false-reject extra=22,28	svparse-upward-task-call-not-declared, slang-corpus/not-bugs, svparse-enum-declared-in-header-not-constant
+slang/parameter/defparam-conflicting-resolution	false-accept missing=8	slang-corpus/defparam-rules
+slang/parameter/defparam-in-loop-regress-gh-1081	false-reject extra=14	slang-corpus/defparam-own-generate-block-by-name
+slang/parameter/defparam-on-implicitly-typed-parameter-with-unsupported-valu	false-reject extra=6	slang-corpus/not-bugs
+slang/parameter/defparam-target-must-be-a-parameter	false-accept missing=4	slang-corpus/defparam-rules
+slang/parameter/defparam-target-outside-bind-hierarchy	false-accept missing=3	slang-corpus/defparam-rules
+slang/parameter/defparam-with-instance-array-ports	false-accept missing=6	slang-corpus/defparam-rules
+slang/parameter/defparams-targeting-parameters-in-blocks-and-subroutines	false-accept missing=28,29,30,31,32,33	slang-corpus/defparam-rules
+slang/parameter/implicit-param-with-unpacked-dimensions	false-accept missing=3	slang-corpus/parameter-type-rules
+slang/parameter/invalid-param-assign-regress-gh-420	wrong-line missing=6	slang-corpus/not-bugs
+slang/parameter/invalid-param-override-option-handling	false-reject extra=2	svparse-module-without-parameter-default-elaborated-as-top
+slang/parameter/module-parameterization-errors	wrong-line missing=3,10 extra=19	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/connection-list-rules, slang-corpus/parameter-without-value-at-instantiation
+slang/parameter/multiple-type-parameters-in-declaration-list-regress	false-reject extra=34,48,73,78	svparse-module-without-parameter-default-elaborated-as-top, svparse-type-parameter-list-continuation-taken-as-value
+slang/parameter/options-to-override-top-level-params	false-reject extra=6	svparse-module-without-parameter-default-elaborated-as-top
+slang/parameter/package-type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
+slang/parameter/package-value-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
+slang/parameter/param-initialize-self-reference	false-accept missing=2	slang-corpus/self-referencing-declarations
+slang/parameter/parameter-default-checking-spurious-error-regress	false-reject extra=6	svparse-type-parameter-list-continuation-taken-as-value
+slang/parameter/parameter-port-with-package-scoped-type-regress	false-reject extra=6	svparse-module-without-parameter-default-elaborated-as-top
+slang/parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach	false-reject extra=74	slang-corpus/constant-associative-array-parameter-not-indexed
+slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=47,56	slang-corpus/not-bugs
+slang/parameter/recursive-parameter-function	wrong-line missing=5,20 extra=3,10,17	svparse-recursive-default-argument-not-reported, slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
+slang/parameter/top-level-params	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
+slang/parameter/type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
+slang/parameter/type-parameters-unset-bad	false-accept missing=9	slang-corpus/parameter-without-value-at-instantiation
+slang/parameter/unused-param-defaults-are-still-checked-for-correctness	wrong-line missing=13,16	svparse-undeclared-names-not-reported
+slang/parameter/v1800-2023-type-parameter-with-type-restriction-errors	false-accept missing=11	slang-corpus/type-parameter-restriction-not-checked
+slang/port/additional-explicit-port-expression-checks	false-accept missing=4	slang-corpus/initializer-not-constant, slang-corpus/port-expression-rules
+slang/port/ansi-enum-port-followed-by-struct-port	false-reject extra=4,5	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
+slang/port/ansi-port-initializers	false-accept missing=6	slang-corpus/initializer-not-constant, slang-corpus/port-default-value-rules
+slang/port/clocking-blocks-in-modports	false-reject extra=43	svparse-clocking-block-property-not-found
+slang/port/concatenations-of-interconnect-nets-in-port-connections	wrong-line missing=8,9,11,13	slang-corpus/operator-operand-types, slang-corpus/interconnect-rules
+slang/port/duplicate-port-names	false-reject extra=2,3,4	slang-corpus/outer-name-hidden-by-later-declaration
+slang/port/empty-non-ansi-port	wrong-line extra=7	slang-corpus/not-bugs
+slang/port/explicit-ansi-ports	wrong-line missing=11	slang-corpus/connection-list-rules
+slang/port/external-modport-connection	wrong-line missing=15,16	slang-corpus/modport-connection-mismatch, slang-corpus/modport-access-rules
+slang/port/generic-interface-ports	wrong-line missing=15	slang-corpus/modport-access-rules
+slang/port/hierarchical-interface-port-connection	false-reject extra=3,4	svparse-interface-instance-by-hierarchical-name-rejected
+slang/port/implicit-named-port-connection-to-implicit-net-from-later-co	false-reject extra=6,9	slang-corpus/implicit-net-from-connection-not-seen-by-wildcard, slang-corpus/not-bugs
+slang/port/implicit-net-creation-with-missing-identifier-in-port-connec	false-accept missing=6	slang-corpus/increment-of-non-variable
+slang/port/implicit-nets-not-created-for-locally-bound-names-in-port-co	false-accept missing=10,11	slang-corpus/automatic-variable-references
+slang/port/inout-port-conn-to-variable	false-accept missing=7,8	slang-corpus/port-connection-net-rules
+slang/port/inout-ports-cannot-have-defaults	false-accept missing=3	slang-corpus/port-default-value-rules
+slang/port/inout-uwire-port-errors	false-accept missing=3,6,9,20	slang-corpus/net-type-and-data-type-rules, slang-corpus/port-expression-rules, slang-corpus/port-connection-net-rules
+slang/port/instance-array-port-connection-errors	wrong-line missing=26	slang-corpus/instance-array-connection-types
+slang/port/instance-array-port-connections	false-reject extra=26	slang-corpus/instance-array-port-connection-across-packed-dimensions
+slang/port/interconnect-ports	wrong-line missing=2,6,24 extra=12,13	slang-corpus/interconnect-rules
+slang/port/malformed-interface-instance	wrong-line missing=6 extra=7	slang-corpus/interface-instance-without-parentheses
+slang/port/modport-conn-mismatches	false-accept missing=9,10	slang-corpus/modport-connection-mismatch
+slang/port/module-ansi-interface-ports	wrong-line missing=10,12	slang-corpus/not-bugs, slang-corpus/port-type-not-a-type
+slang/port/module-as-interface-port-def	false-accept missing=5	slang-corpus/not-bugs, slang-corpus/port-type-not-a-type
+slang/port/module-non-ansi-inout-ports-with-only-a-data-type	wrong-line missing=4,5,6,7 extra=3	svparse-multiple-drivers-only-seen-locally, slang-corpus/net-type-and-data-type-rules
+slang/port/module-non-ansi-ports	wrong-line missing=8,12,15,16,24 extra=2,29	slang-corpus/signing-of-a-non-integral-type, slang-corpus/net-type-and-data-type-rules, slang-corpus/port-expression-rules and 2 more
+slang/port/module-port-connections	wrong-line missing=14,27,36 extra=54	slang-corpus/connection-list-rules, slang-corpus/self-referencing-declarations
+slang/port/more-port-connection-tests	wrong-line missing=53,73 extra=66	slang-corpus/interface-port-left-unconnected, slang-corpus/connection-list-rules
+slang/port/multi-port-connection-conversion-error-with-user-defined-net	wrong-line missing=12 extra=3	slang-corpus/type-identity-across-specialisations, svparse-nettype-of-int-rejected
+slang/port/non-ansi-interface-port-dimensions-see-body-declarations	wrong-line missing=6	slang-corpus/self-referencing-declarations
+slang/port/non-ansi-port-errors	wrong-line missing=29 extra=43,47	slang-corpus/operator-operand-types, slang-corpus/not-bugs, slang-corpus/unsure
+slang/port/non-ansi-port-locations	false-reject extra=12,13	svparse-nettype-of-int-rejected, slang-corpus/delay-on-user-defined-nettype-declaration
+slang/port/ref-port-cannot-be-left-unconnected	false-accept missing=6	slang-corpus/ref-port-connection-rules
+slang/port/typed-input-port-with-non-net-data-type-gh-1853-2	false-accept missing=2	slang-corpus/net-type-and-data-type-rules
+slang/port/unconnected-ref-port-errors	wrong-line missing=10,11 extra=2,3	slang-corpus/ref-port-connection-rules, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
+slang/portanalysis/inconsistent-port-collapsing	wrong-line missing=14 extra=2	slang-corpus/implicit-connection-net-type-mismatch, slang-corpus/outer-name-hidden-by-later-declaration
+slang/portanalysis/interconnect-port-connected-to-variable	false-accept missing=7	slang-corpus/interconnect-rules
+slang/portanalysis/multi-port-with-an-invalid-component-still-resolves-all-port	false-accept missing=2	slang-corpus/port-expression-rules
+slang/portanalysis/user-defined-nettype-port-connection-errors	wrong-line missing=26,30,32,34,39 extra=17	slang-corpus/nettype-port-connection-mismatch, slang-corpus/outer-name-hidden-by-later-declaration
+slang/preprocessor/conditional-ifdef-expression	wrong-line missing=16,24	slang-corpus/not-bugs
+slang/preprocessor/conditional-ifdef-expression-followed-by-a-directive-on-the	wrong-line missing=5,7 extra=6,9,11	slang-corpus/preprocessor-diagnostics-missing, svparse-scalared-before-data-type-rejected, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/conditional-ifdef-expression-nested-negation	wrong-line missing=4,7,10,13,18,19 extra=5,11,16	slang-corpus/class-lifetime-keyword, slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/conditional-ifdef-expression-precedence	wrong-line missing=9	slang-corpus/not-bugs
+slang/preprocessor/coverage-control-macros-can-be-redefined-and-undefined	wrong-line missing=3,7	slang-corpus/not-bugs
+slang/preprocessor/directive-in-the-middle-of-another-directive	false-reject extra=13	slang-corpus/directive-followed-on-same-line
+slang/preprocessor/directives-in-macro-definitions-don-t-end-skipped-blocks	wrong-line missing=4,10,16,19	svparse-undeclared-names-not-reported, slang-corpus/not-bugs
+slang/preprocessor/escaped-identifier-that-turns-into-triple-quoted-macro-strin	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/triple-quoted-string-in-macro
+slang/preprocessor/escaped-macro-with-arguments	false-reject extra=5,6	slang-corpus/escaped-identifier-as-macro-name
+slang/preprocessor/escaped-name-at-end-of-macro-stringify-is-a-continuation	wrong-line missing=4,8 extra=2,3,6	slang-corpus/class-lifetime-keyword, slang-corpus/not-bugs, slang-corpus/preprocessor-diagnostics-missing and 2 more
+slang/preprocessor/file-location-of-macro-body-and-macro-argument-tokens	wrong-line extra=2,5	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/invalid-macro-concatenation-regress-gh-1484	wrong-line missing=4 extra=2	svparse-undeclared-names-not-reported, slang-corpus/not-bugs
+slang/preprocessor/line-directive-split-across-lines	false-reject extra=2,3,4	slang-corpus/unsure
+slang/preprocessor/macro-arg-concat-with-multiple-adjacent-tokens	false-reject extra=4,10	slang-corpus/escaped-identifier-as-macro-name, svparse-macro-paste-leaves-parts-unexpanded, slang-corpus/triple-quoted-string-in-macro and 1 more
+slang/preprocessor/macro-arg-implicit-concat-after-expansion	false-reject extra=3	svparse-macro-paste-leaves-parts-unexpanded, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
+slang/preprocessor/macro-bonkers-arg-substitution	wrong-line missing=5 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/macro-concat-into-block-comment-missing-terminator	wrong-line missing=12 extra=4	slang-corpus/preprocessor-diagnostics-missing, slang-corpus/unsure
+slang/preprocessor/macro-concat-into-line-comment	false-reject extra=2	slang-corpus/unsure
+slang/preprocessor/macro-concat-whitespace-bug	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-consecutive-pastes	wrong-line missing=5,6 extra=2	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/preprocessor-diagnostics-missing and 1 more
+slang/preprocessor/macro-defining-new-macro-with-newlines	false-reject extra=4,13	svparse-define-of-a-formal-name-rejected, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/unsure
+slang/preprocessor/macro-directive-token-substitution-via-arg	wrong-line missing=5 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/macro-expansion-with-asterisks-regress	wrong-line missing=3 extra=5	slang-corpus/not-bugs
+slang/preprocessor/macro-indirect-ifdef-branch	wrong-line missing=5 extra=4,7	slang-corpus/unsure, slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-inside-an-escaped-identifier	false-reject extra=4	svparse-macro-paste-leaves-parts-unexpanded
+slang/preprocessor/macro-invalid-argument-handling	wrong-line missing=7,8	the same damage, reported on other lines (slang-corpus/README)
+slang/preprocessor/macro-meta-repetition	wrong-line missing=11 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/macro-missing-arg-with-stringification-crash-regress	wrong-line missing=8	slang-corpus/not-bugs
+slang/preprocessor/macro-named-with-keyword	wrong-line missing=3 extra=2	slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
+slang/preprocessor/macro-string-expansions	wrong-line missing=7,8,9,10,11,16,17,18,21,22,23,25,26 extra=2,3,4,5	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure
+slang/preprocessor/macro-string-expansions-2	wrong-line missing=7,8 extra=4	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-stringify-escapes-are-processed-correctly	false-accept missing=4,5	slang-corpus/elaboration-severity-from-macro
+slang/preprocessor/macro-stringify-missing-quote	wrong-line missing=3 extra=2	the same damage, reported on other lines (slang-corpus/README)
+slang/preprocessor/macro-triple-quoted-stringify	false-reject extra=5,7	slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-usage-of-nested-define-within-same-expansion-gh-2030	false-reject extra=4,8,9	slang-corpus/define-inside-define-with-continuation, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/unsure
+slang/preprocessor/macro-with-block-comment	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-with-line-comment	wrong-line missing=5 extra=2	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-with-line-comment-with-continuation	wrong-line missing=5 extra=2,3	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/macro-with-nested-ifdef-regress-gh-1677	wrong-line extra=11	svparse-define-of-a-formal-name-rejected, slang-corpus/unsure
+slang/preprocessor/mismatch-macro-stringification-delimiters	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/triple-quoted-string-in-macro
+slang/preprocessor/nested-ifdef-and-macros	wrong-line missing=9 extra=2	slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/nested-macro-with-different-body-locations	wrong-line missing=9 extra=4	svparse-define-of-a-formal-name-rejected, slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/nested-token-paste-in-parameterized-macro-gh-1782	false-reject extra=4,18,31,52,53	slang-corpus/triple-quoted-string-in-macro, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/newline-handling-in-macros-with-comments-and-triple-quoted-s	wrong-line missing=3,9,13 extra=12	svparse-undeclared-names-not-reported, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure
+slang/preprocessor/non-macro-replacement-with-backtick-crash-regress	wrong-line missing=4 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/not-recursive-macros	wrong-line missing=6 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/pragma-expressions-errors	wrong-line missing=3,5,8,10,11,12,13,16,20	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure and 1 more
+slang/preprocessor/pragma-number-parsing-regression-2	false-accept missing=2	slang-corpus/unsure
+slang/preprocessor/pragma-protect-base64	wrong-line extra=3,4	svparse-scalared-before-data-type-rejected, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-base64-errors	false-reject extra=3,4	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-error-handling	wrong-line missing=24	slang-corpus/unsure
+slang/preprocessor/pragma-protect-lrm-example	false-reject extra=9,12,14,15,18,20,25	slang-corpus/triple-quoted-string-in-macro, slang-corpus/unsure, svparse-scalared-before-data-type-rejected and 1 more
+slang/preprocessor/pragma-protect-raw-data-with-a-byte-count-that-overruns-the	wrong-line missing=7 extra=5	svparse-undeclared-names-not-reported, slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-uuencode	wrong-line missing=6 extra=3,4	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/unsure
+slang/preprocessor/pragma-protect-uuencode-errors	false-reject extra=4	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-with-multiline-macro-expansion	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-wrong-block-byte-count	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-wrong-line-byte-count	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/preproc-stringify-assertion-regress-gh-451	false-reject extra=2	slang-corpus/unsure
+slang/preprocessor/recursive-macros	wrong-line missing=9 extra=2	slang-corpus/preprocessor-diagnostics-missing, slang-corpus/unsure
+slang/preprocessor/recursive-macros-passed-as-arguments-from-their-own-body	wrong-line missing=15 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/spurious-errors-inside-stringified-macro-expansion-regressio	wrong-line extra=2,4,5,6	slang-corpus/preprocessor-diagnostics-missing, slang-corpus/escaped-identifier-as-macro-name
+slang/preprocessor/triple-quoted-macro-stringification-not-allowed-in-2017	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/triple-quoted-string-in-macro
+slang/preprocessor/triple-quoted-string-inside-macro-stringification	wrong-line missing=3 extra=2	slang-corpus/not-bugs
+slang/preprocessor/trying-to-redefine-built-in-macro	false-accept missing=2	slang-corpus/not-bugs
+slang/preprocessor/two-expansions-of-same-macro	wrong-line missing=4,7 extra=2	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/undef-builtin	false-accept missing=2	slang-corpus/not-bugs
+slang/preprocessor/unknown-function-like-macro	wrong-line missing=3	the same damage, reported on other lines (slang-corpus/README)
+slang/preprocessor/unknown-macro-as-arg-not-an-error	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/triple-quoted-string-in-macro and 1 more
+slang/primitive/bidirectional-switch-arrays-slice-their-terminals	wrong-line extra=10	slang-corpus/not-bugs
+slang/primitive/more-udp-error-cases	wrong-line missing=4	slang-corpus/primitive-rules
+slang/primitive/more-udp-overlapping-row-errors	false-accept missing=6,8,9,20,22,34	slang-corpus/primitive-rules
+slang/primitive/most-gates-can-t-attach-to-user-defined-nettypes	wrong-line missing=13,19,27,31	slang-corpus/gate-and-switch-rules
+slang/primitive/udp-all-x-rows-that-keep-an-x-state	false-accept missing=4,10,16	slang-corpus/primitive-rules
+slang/primitive/udp-errors	wrong-line missing=3,11,26,33,39,42,47,56,63,104,112 extra=4,12,19,50	slang-corpus/primitive-rules, slang-corpus/not-bugs, slang-corpus/udp-wildcard-port-list
+slang/primitive/udp-initial-values-must-use-init-val-forms	false-reject extra=2,3,4,5	slang-corpus/not-bugs
+slang/primitive/udp-instances-error-checking	wrong-line missing=10,11 extra=14	slang-corpus/net-delay-rules, svparse-constant-evaluation-pattern-match-and-casts
+slang/primitive/udp-uppercase-b-in-output-field	false-reject extra=6,16	slang-corpus/not-bugs
+slang/primitive/udp-with-wildcard-ports-from-an-extern-declaration	wrong-line extra=3,12,14,15,20,22,27,38,39,40,41	slang-corpus/udp-wildcard-port-list, slang-corpus/protected-envelope-not-skipped
+slang/sensitivity/sensitivity-list-always-comb-static-class-prop-function-call	false-reject extra=13	slang-corpus/member-assignment-through-function-result
+slang/serializer/json-dump	false-reject extra=48	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
+slang/serializer/json-dump-sequence-with-iff-clause	false-reject extra=9	slang-corpus/escaped-identifier-as-macro-name, svparse-event-expression-argument-to-sequence-rejected
+slang/statement/additional-statement-block-items	false-reject extra=5,6,7	svparse-let-in-statement-block-rejected, slang-corpus/nettype-declaration-in-a-block
+slang/statement/assertion-at-compile-time	false-accept missing=6	slang-corpus/constant-function-severity-and-assertions
+slang/statement/assertion-statements	wrong-line missing=12	slang-corpus/operator-operand-types
+slang/statement/bad-statements-leaving-nested-blocks-unbound	wrong-line missing=14	slang-corpus/assertion-statement-placement
+slang/statement/case-statement-unevaluated-items-invalid	false-accept missing=11,18,19,31	slang-corpus/not-bugs
+slang/statement/case-statements	wrong-line missing=10,19,24,29,41,50,55	slang-corpus/not-bugs, slang-corpus/operator-operand-types, slang-corpus/void-used-as-value
+slang/statement/clocking-block-as-event-control	false-accept missing=12	slang-corpus/event-expression-operand-types
+slang/statement/concurrent-assertions-not-allowed-in-tasks	false-accept missing=4	slang-corpus/assertion-statement-placement
+slang/statement/conditional-statement-expression-pattern-matching	wrong-line extra=6,7,36	slang-corpus/not-bugs
+slang/statement/const-eval-of-timed-statements-is-not-constant	wrong-line missing=4	slang-corpus/constant-function-restrictions
+slang/statement/deferred-assertion-error-cases	false-accept missing=12,13,14,15,16	slang-corpus/deferred-assertion-action-rules
+slang/statement/delay-statements	wrong-line missing=12 extra=15	slang-corpus/net-delay-rules, svparse-scalared-before-data-type-rejected
+slang/statement/disable-statements	wrong-line missing=26	slang-corpus/disable-target-rules
+slang/statement/disallowed-fork-join-with-nested-blocks-in-multi-statement-f	wrong-line missing=10,16,28,33 extra=6,14,22	slang-corpus/fork-in-always-comb-not-reported, slang-corpus/timing-reached-through-task-call
+slang/statement/event-control-statements	wrong-line missing=26,30 extra=11	slang-corpus/output-argument-function-outside-procedure, slang-corpus/operator-operand-types, svparse-event-expression-argument-to-sequence-rejected and 2 more
+slang/statement/expression-scoped-iterators-in-contexts-that-disallow-automa	false-accept missing=5,7,11,12	slang-corpus/automatic-variable-references
+slang/statement/for-loop-expression-error-checking	wrong-line missing=6	slang-corpus/net-type-and-data-type-rules
+slang/statement/foreach-loop-errors	wrong-line missing=12	slang-corpus/foreach-rules
+slang/statement/foreach-loop-iterator-regression-410	false-reject extra=3,4	svparse-module-without-parameter-default-elaborated-as-top
+slang/statement/foreach-loop-variables-can-t-exceed-the-array-dimensions-for	false-reject extra=9,10,20,21,23,25	slang-corpus/foreach-over-packed-dimensions, slang-corpus/not-bugs
+slang/statement/foreach-loop-with-function-call-as-array-name	false-accept missing=23,31	slang-corpus/foreach-rules
+slang/statement/foreach-over-wildcard-associative-array	false-accept missing=4	slang-corpus/foreach-rules
+slang/statement/if-statement-unevaluated-branches-invalid	wrong-line missing=12	slang-corpus/not-bugs
+slang/statement/immediate-assertions-not-allowed-at-module-level-gh-1789	false-accept missing=4,5,6	slang-corpus/assertion-statement-placement
+slang/statement/loop-statement-errors	wrong-line missing=5,7,8	slang-corpus/operator-operand-types, slang-corpus/repeat-event-control-rules
+slang/statement/nested-patterns-on-void-tagged-union-members	false-accept missing=9	svparse-enum-port-connections-not-checked
+slang/statement/non-blocking-event-control-reference-to-auto	false-accept missing=6,7	slang-corpus/automatic-variable-references
+slang/statement/nonblocking-assignment-in-a-constant-function-call	false-reject extra=6	slang-corpus/unsure
+slang/statement/nonblocking-event-triggers-with-timing-don-t-block	wrong-line missing=8,9,14,17,20 extra=13	slang-corpus/always-ff-second-event-control-inside-a-block, slang-corpus/checker-body-rules, slang-corpus/timing-reached-through-task-call
+slang/statement/null-edge-event-expression	false-accept missing=4,8	slang-corpus/event-expression-operand-types
+slang/statement/parallel-blocks-invalid-in-constexpr	wrong-line missing=6 extra=5	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
+slang/statement/pattern-case-statement-invalid-filter	false-accept missing=7	slang-corpus/operator-operand-types
+slang/statement/pattern-matching-error-cases	wrong-line missing=7,9,10,13,14	slang-corpus/pattern-matching-types, svparse-undeclared-names-not-reported
+slang/statement/procedural-assign-deassign-errors	wrong-line missing=14,15,19,20,21 extra=9	svparse-nettype-of-int-rejected, slang-corpus/unsure, slang-corpus/automatic-variable-references and 1 more
+slang/statement/procedural-checker-statement-restrictions	false-accept missing=7,12	slang-corpus/checker-instantiation-context
+slang/statement/randcase-statements	false-accept missing=11	slang-corpus/event-expression-operand-types
+slang/statement/randsequence-code-blocks-follow-the-rules-of-the-enclosing-p	false-reject extra=6,7,8,9	slang-corpus/not-bugs
+slang/statement/randsequence-constant-negative-weights-and-rand-join-bias-ou	false-accept missing=7,8,9,10,11,12	slang-corpus/unsure, slang-corpus/default-in-constructor-arguments, slang-corpus/not-bugs
+slang/statement/randsequence-errors	wrong-line missing=7,8,9,12	slang-corpus/randsequence-rules, slang-corpus/event-expression-operand-types, slang-corpus/not-bugs and 1 more
+slang/statement/recursive-function-default-arg-crash-regress-gh-1485	false-accept missing=2	svparse-recursive-default-argument-not-reported
+slang/statement/ref-args-in-fork-join-blocks	false-accept missing=6	slang-corpus/ref-argument-restrictions
+slang/statement/repeat-event-controls	wrong-line missing=9,10	slang-corpus/repeat-event-control-rules
+slang/statement/statement-block-with-label-and-name	false-accept missing=3	slang-corpus/block-label-and-name
+slang/statement/statement-context-error-handling-regress-gh-1480	wrong-line extra=23,24,25	the same damage, reported on other lines (slang-corpus/README)
+slang/statement/statement-restrictions-inside-final-blocks	wrong-line missing=7,8,9,10,11	slang-corpus/timing-reached-through-task-call
+slang/statement/statement-restrictions-inside-functions	wrong-line missing=11 extra=8,28	slang-corpus/timing-reached-through-task-call
+slang/statement/synchronous-drives	wrong-line missing=15,18,19,23,31	slang-corpus/clocking-output-continuously-assigned, slang-corpus/clocking-signal-rules
+slang/statement/tagged-pattern-error-handling-regress-gh-1483	wrong-line extra=18,22	svparse-macro-paste-leaves-parts-unexpanded
+slang/statement/unnecessary-block-warning	wrong-line extra=86	the same damage, reported on other lines (slang-corpus/README)
+slang/statement/void-casted-function-call-statement-diags	wrong-line missing=11	slang-corpus/void-cast-of-a-non-call
+slang/statement/wait-statements	false-accept missing=10	slang-corpus/operator-operand-types
+slang/statementparsing/randsequence-parsing-error-cases	wrong-line missing=5,7,8,11	svparse-undeclared-names-not-reported, slang-corpus/default-in-constructor-arguments, slang-corpus/case-default-repeated-in-randsequence and 1 more
+slang/subroutine/dpi-exports	wrong-line missing=12,14,15,21,25,28,30	slang-corpus/dpi-export-rules, slang-corpus/dpi-types
+slang/subroutine/dpi-import-with-unnamed-formal-arguments-missing-values	wrong-line missing=6,7 extra=3	svparse-prototype-argument-without-name-rejected, svparse-too-few-or-many-arguments-not-reported, slang-corpus/protected-envelope-not-skipped
+slang/subroutine/dpi-imports	wrong-line missing=6,7 extra=3	svparse-prototype-argument-without-name-rejected, slang-corpus/dpi-types, slang-corpus/protected-envelope-not-skipped
+slang/subroutine/dpi-integer-time-return-type-invalid	false-accept missing=3,4,11,12,13,14	slang-corpus/dpi-types
+slang/subroutine/dpi-signature-checking	false-accept missing=5,7,14,19,24,32	slang-corpus/dpi-export-rules
+slang/subroutine/dpi-signature-mismatch-between-packed-and-unpacked-open-arra	false-reject extra=3	svparse-dpi-open-array-rejected
+slang/subroutine/expected-subroutine-port-with-net-header	false-accept missing=4	slang-corpus/subroutine-port-net-type
+slang/subroutine/extern-iface-method-for-iface-array	false-accept missing=3,7,14,17	slang-corpus/interface-exported-subroutine-missing, slang-corpus/interface-exported-subroutine-rules
+slang/subroutine/extern-interface-method-errors	wrong-line missing=3,14,15,16,17,21,25,34,37 extra=7,9	slang-corpus/interface-exported-subroutine-missing, slang-corpus/interface-exported-subroutine-rules, slang-corpus/nettype-resolution-function and 1 more
+slang/subroutine/function-non-ansi-port-defaults-are-illegal	false-accept missing=3	slang-corpus/not-bugs
+slang/subroutine/functions-body-params	false-reject extra=6,7,15	svparse-const-ref-in-body-declaration-rejected, slang-corpus/body-port-redeclared-with-a-type
+slang/subroutine/functions-body-params-port-merging	wrong-line missing=9,11,13 extra=6,8,10,12,14	slang-corpus/port-expression-rules, slang-corpus/body-port-redeclared-with-a-type
+slang/subroutine/functions-mixed-param-types	false-accept missing=4	slang-corpus/subroutine-port-declaration-styles-mixed
+slang/subroutine/method-return-type-does-not-match-prototype	wrong-line missing=3 extra=6	the same damage, reported on other lines (slang-corpus/README)
+slang/subroutine/non-const-subroutine-check-failures	wrong-line missing=18,24 extra=3	slang-corpus/constant-function-restrictions, slang-corpus/protected-envelope-not-skipped
+slang/subroutine/subroutine-ref-argument-errors	wrong-line extra=5	svparse-const-ref-in-body-declaration-rejected
+slang/subroutine/subroutine-ref-arguments	false-reject extra=5,17	svparse-const-ref-in-body-declaration-rejected
+slang/subroutine/subroutine-referring-to-itself-in-return-type	false-accept missing=2,6,9	svparse-recursive-default-argument-not-reported, svparse-undeclared-names-not-reported
+slang/subroutine/subroutine-return-lookup-location-regress	false-reject extra=5	slang-corpus/outer-name-hidden-by-later-declaration
+slang/systemfunc/annex-d-option-system-tasks-and-functions	false-accept missing=22,41,42,43,44	slang-corpus/system-task-argument-types
+slang/systemfunc/array-locator-minmax-unique-method-errors	wrong-line missing=9,10,11,12	slang-corpus/array-method-element-types
+slang/systemfunc/array-map-method-errors-and-null-eval	wrong-line missing=6,7	slang-corpus/array-method-element-types
+slang/systemfunc/array-query-function-hierarchical-reference	false-accept missing=3,4	slang-corpus/not-bugs
+slang/systemfunc/array-query-functions-errors	wrong-line missing=21,35,47 extra=5,42	slang-corpus/system-task-argument-types, slang-corpus/query-function-arguments, slang-corpus/query-of-a-fixed-dimension-behind-dynamic-ones
+slang/systemfunc/array-query-functions-on-instance-arrays	wrong-line missing=10,11,35 extra=33	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/unsure
+slang/systemfunc/array-reduction-method-errors	false-accept missing=5,6	slang-corpus/array-method-element-types
+slang/systemfunc/array-sort-reverse-method-errors	false-accept missing=7,8,9	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types
+slang/systemfunc/assert-control-functions-referencing-instances	false-reject extra=20	slang-corpus/assertion-control-of-a-named-property
+slang/systemfunc/assertcontrol	false-accept missing=9,10,11,16	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
+slang/systemfunc/assertcontrol-allows-empty-optional-arguments	false-accept missing=4,5,6,7,8	svparse-too-few-or-many-arguments-not-reported
+slang/systemfunc/assertion-control-of-sequence-and-property-declarations	wrong-line missing=12 extra=13	svparse-too-few-or-many-arguments-not-reported, slang-corpus/not-bugs
+slang/systemfunc/associative-array-method-errors	wrong-line missing=9,16,21	slang-corpus/array-method-element-types, slang-corpus/system-task-argument-types
+slang/systemfunc/associative-array-non-const-methods	false-accept missing=10	slang-corpus/array-method-element-types
+slang/systemfunc/conversion-system-function-argument-errors	wrong-line missing=5	slang-corpus/system-task-argument-types
+slang/systemfunc/countdrivers-argument-checking	false-accept missing=16,17,18,19,24,25,26,29,30	slang-corpus/system-task-argument-types
+slang/systemfunc/coverage-function-non-string-value-argument-error	false-accept missing=6	slang-corpus/system-task-argument-types
+slang/systemfunc/coverage-system-functions	wrong-line missing=2,23,24,36,37	slang-corpus/type-identity-across-specialisations, slang-corpus/not-bugs, slang-corpus/system-task-argument-types
+slang/systemfunc/deposit-system-task-errors	false-accept missing=7,8,9	svparse-too-few-or-many-arguments-not-reported, slang-corpus/type-identity-across-specialisations
+slang/systemfunc/dumpvars-dumpports	false-accept missing=17,18,19,27,28,29	slang-corpus/system-task-argument-types
+slang/systemfunc/file-i-o-functions	wrong-line missing=17,19,20,22,23,24,25,27,28,29,30,32,33,34,35,36,37	slang-corpus/system-task-argument-types, slang-corpus/format-string-checks
+slang/systemfunc/format-arg-errors-don-t-invalidate-the-call	false-accept missing=6,7	slang-corpus/format-string-checks
+slang/systemfunc/format-args-with-type-parameter-types-are-not-checked-gh-217	false-accept missing=5,6,7,12	slang-corpus/format-string-checks
+slang/systemfunc/format-string-errors	false-accept missing=13,14,15,17,18,19,21,22,23,24,25,27,29,30,32,34,35	slang-corpus/format-string-checks
+slang/systemfunc/fread-into-unpacked-structs-and-unions	false-accept missing=11,12,13,14,15	slang-corpus/system-task-argument-types
+slang/systemfunc/global-clock-sys-func	false-accept missing=10,19	slang-corpus/global-clocking-rules
+slang/systemfunc/global-clocking-in-cached-instance	false-accept missing=21	slang-corpus/global-clocking-rules
+slang/systemfunc/hierarchical-reference-in-bits	false-accept missing=3	slang-corpus/not-bugs
+slang/systemfunc/invalid-clocking-argument	false-accept missing=4,5	slang-corpus/assertion-constructs-outside-assertions, slang-corpus/sampled-value-function-arguments
+slang/systemfunc/invalid-string-argument-to-formatting-function	false-accept missing=5	slang-corpus/format-string-checks
+slang/systemfunc/invalid-string-argument-to-swrite-and-sformat	false-accept missing=5,6	slang-corpus/format-string-checks
+slang/systemfunc/invalid-string-argument-to-value-plusargs	false-accept missing=5	slang-corpus/format-string-checks
+slang/systemfunc/isunbounded-argument-errors	false-accept missing=5,6	svparse-too-few-or-many-arguments-not-reported
+slang/systemfunc/iterator-index-method-errors	false-accept missing=6,7,8	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types, slang-corpus/system-task-argument-types
+slang/systemfunc/iterator-index-on-wildcard-associative-array	false-accept missing=5	slang-corpus/array-method-element-types
+slang/systemfunc/math-system-function-argument-errors	wrong-line missing=5,8	slang-corpus/system-task-argument-types
+slang/systemfunc/methods-allowed-in-constant-context	false-reject extra=4	svparse-enum-method-on-variable-not-constant
+slang/systemfunc/p-formatting-of-empty-associative-arrays-and-untagged-unions	false-reject extra=5,15,16	slang-corpus/constant-sformatf-format-not-supported
+slang/systemfunc/pla-system-tasks	false-accept missing=19,20,21,22,23,24,25,26,27	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
+slang/systemfunc/printtimescale-timeunit-timeprecision	false-accept missing=15,16,17,24,26,27	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
+slang/systemfunc/queue-insert-and-delete-index-argument-conversion	wrong-line missing=9	slang-corpus/system-task-argument-types
+slang/systemfunc/queue-method-errors	wrong-line missing=9,11,12	slang-corpus/system-task-argument-types
+slang/systemfunc/raw-format-specifiers-on-unpacked-unions-use-the-first-membe	wrong-line missing=24,25	slang-corpus/format-string-checks
+slang/systemfunc/readmem-error-cases	wrong-line missing=10,12,13,14,15,16,17	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
+slang/systemfunc/restriction-on-automatic-variables-in-past	false-accept missing=5	slang-corpus/automatic-variable-references
+slang/systemfunc/sampled-value-functions	false-accept missing=14,15,16,21,32,35	slang-corpus/global-clocking-rules, slang-corpus/sampled-value-function-arguments
+slang/systemfunc/scale-takes-a-time-value-from-another-module	wrong-line missing=14,15,17,18	slang-corpus/system-task-argument-types
+slang/systemfunc/scanf-format-string-checking	false-accept missing=41	svparse-too-few-or-many-arguments-not-reported
+slang/systemfunc/scope-arguments-of-dumpvars-sdf-annotate-and-assertion-contr	wrong-line missing=6,7 extra=4	slang-corpus/module-name-used-as-a-type-or-value, slang-corpus/not-bugs
+slang/systemfunc/sdf-annotate	false-accept missing=9,10,13,14	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
+slang/systemfunc/sformat-diag-locs-with-escape-codes	wrong-line missing=8	slang-corpus/format-string-checks
+slang/systemfunc/sformat-eval-corner-cases	false-accept missing=18,20,21,22,23	slang-corpus/initializer-not-constant, slang-corpus/format-string-checks
+slang/systemfunc/sformat-invalid-p-call	false-accept missing=7	slang-corpus/format-string-checks
+slang/systemfunc/sreadmem-with-a-non-memory-first-argument	false-accept missing=4	slang-corpus/system-task-argument-types
+slang/systemfunc/std-mailbox	wrong-line extra=11	slang-corpus/unsure
+slang/systemfunc/std-package-error-handling	wrong-line missing=2,10 extra=8	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/constant-function-restrictions, slang-corpus/package-scope-rules
+slang/systemfunc/std-package-lookups	false-reject extra=4	svparse-std-process-state-unknown
+slang/systemfunc/string-arguments-of-system-functions-accept-integral-values	false-accept missing=10,11,12,14,15	svparse-enum-port-connections-not-checked, slang-corpus/type-identity-across-specialisations
+slang/systemfunc/string-output-task-not-an-lvalue-error	false-accept missing=4,5	slang-corpus/system-task-argument-types
+slang/systemfunc/system-call-output-args-in-disallowed-context	false-accept missing=5	slang-corpus/output-argument-function-outside-procedure
+slang/systemfunc/system-call-output-args-that-a-call-omits	false-accept missing=12,13,19,20,21	slang-corpus/output-argument-function-outside-procedure
+slang/systemfunc/tracing-automatic-vars	false-accept missing=5,6,7	slang-corpus/automatic-variable-references
+slang/systemfunc/typename-argument-errors	false-accept missing=5,6	svparse-too-few-or-many-arguments-not-reported
+slang/systemfunc/typename-hierarchical-reference	false-accept missing=3	slang-corpus/not-bugs
+slang/systemfunc/v1800-2023-clarification-severity-system-tasks-should-work-i	false-accept missing=4	slang-corpus/constant-function-severity-and-assertions
+slang/systemfunc/warning-for-skipped-system-tasks-in-constant-functions	wrong-line missing=7 extra=5	slang-corpus/constant-function-restrictions
+slang/systemfunc/weak-reference-errors	false-accept missing=3,4	slang-corpus/class-specialisation-required, slang-corpus/weak-reference-type-argument
+slang/tautology/self-compare-of-class-members-via-different-handles-gh-2027	false-reject extra=20,23	svparse-this-super-local-this-rejected
+slang/type/array-elements-max-size	false-accept missing=3,4	slang-corpus/not-bugs
+slang/type/array-state-conversions-disallowed-without-compat-flag	wrong-line missing=10	svparse-enum-port-connections-not-checked
+slang/type/associative-array-invalid-index-type	false-accept missing=3,9	slang-corpus/unsure, slang-corpus/associative-index-type
+slang/type/dimension-requires-a-constant-range	false-accept missing=4	slang-corpus/dimension-rules
+slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19 extra=7	svparse-dpi-open-array-rejected, slang-corpus/dpi-types, svparse-enum-port-connections-not-checked
+slang/type/dpi-open-array-type-printing	false-reject extra=2,3,4	svparse-dpi-open-array-rejected
+slang/type/enum-bad-value-propagation	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
+slang/type/enum-can-t-be-its-own-base-type	wrong-line missing=4 extra=6	slang-corpus/enum-base-type
+slang/type/enum-initializer-restrictions	wrong-line missing=8	slang-corpus/enum-base-type
+slang/type/enum-mismatch-corner-cases	wrong-line missing=6,11 extra=14,16	slang-corpus/not-bugs
+slang/type/enum-used-in-uninstantiated-module-regress	false-reject extra=2	svparse-module-without-parameter-default-elaborated-as-top
+slang/type/enum-value-errors	wrong-line missing=12	slang-corpus/enum-base-type
+slang/type/enum-value-leakage	false-reject extra=2	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
+slang/type/enum-value-out-of-range	wrong-line missing=13,14	slang-corpus/enum-base-type
+slang/type/enum-values-declared-in-constructs-with-nested-member-lists	false-reject extra=7,13,20,22,27,28,29	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
+slang/type/forward-typedef-restriction-regress	false-accept missing=2	slang-corpus/forward-typedef-rules
+slang/type/forwarding-typedef-errors	wrong-line missing=6,10 extra=13	slang-corpus/forward-typedef-rules, slang-corpus/not-bugs
+slang/type/inline-enums-can-refer-to-iterators-and-pattern-variables	wrong-line missing=17,18,22,31,52 extra=53	svparse-undeclared-names-not-reported, slang-corpus/unsure, slang-corpus/not-bugs
+slang/type/inline-enums-can-refer-to-prior-symbols-in-all-kinds-of-decl	wrong-line missing=3,4,5,34,40,46,47,107,108 extra=6,17,35,41,42,48,49,55,61,92	slang-corpus/module-name-used-as-a-type-or-value, slang-corpus/this-super-and-static-context, slang-corpus/self-referencing-declarations and 2 more
+slang/type/inline-enums-can-see-the-scope-their-expression-is-bound-in	wrong-line missing=20,37 extra=41,51	slang-corpus/unsure, slang-corpus/self-referencing-declarations, slang-corpus/not-bugs
+slang/type/inline-enums-can-t-refer-to-iterators-and-pattern-variables	wrong-line missing=14 extra=15	svparse-undeclared-names-not-reported, slang-corpus/not-bugs
+slang/type/inline-enums-can-t-refer-to-later-symbols-in-a-declaration	wrong-line missing=2	svparse-undeclared-names-not-reported
+slang/type/inline-enums-in-assertion-items	false-accept missing=8,14,16,20,21	svparse-undeclared-names-not-reported
+slang/type/inline-enums-in-assertion-items-can-t-refer-to-later-locals	false-accept missing=5	svparse-undeclared-names-not-reported
+slang/type/inline-enums-in-attributes-port-expressions-and-modports	false-reject extra=8,11,24	slang-corpus/not-bugs
+slang/type/inline-enums-in-cover-cross-items	false-accept missing=5	slang-corpus/covergroup-bins-rules
+slang/type/inline-enums-in-extern-declarations	false-accept missing=8	slang-corpus/not-bugs
+slang/type/inline-enums-in-generate-loop-headers-can-t-escape	false-reject extra=6	slang-corpus/not-bugs
+slang/type/inline-enums-in-rewritten-syntax-trees	false-reject extra=4	slang-corpus/not-bugs
+slang/type/inline-enums-used-from-nested-scopes	false-reject extra=8	slang-corpus/not-bugs
+slang/type/invalid-net-delay-on-nettype-declaration	false-accept missing=4	slang-corpus/net-delay-rules
+slang/type/invalid-unpacked-dimensions	wrong-line missing=3,4,5	slang-corpus/covergroup-bins-rules, slang-corpus/not-bugs
+slang/type/max-object-size-tests	false-accept missing=5,6,7,10,11,15,25,26	slang-corpus/not-bugs
+slang/type/more-enum-member-lookup-cases	false-reject extra=2,3,4,6,7,8,9,12,13,22,30,31	slang-corpus/enum-type-in-for-initialisation, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
+slang/type/multidimensional-enum-base-type	false-accept missing=3	slang-corpus/enum-base-type
+slang/type/nettype-alias-chains-and-cycles	false-accept missing=3,11,15	svparse-recursive-default-argument-not-reported, slang-corpus/unsure
+slang/type/operators-on-enum-operands-use-the-enum-base-type	wrong-line missing=19,20 extra=10,11	slang-corpus/elaboration-severity-from-macro, slang-corpus/not-bugs
+slang/type/packed-array-errors	wrong-line missing=4,9	slang-corpus/dimension-rules, slang-corpus/not-bugs
+slang/type/packed-union-member-cannot-have-initializer	false-accept missing=3	slang-corpus/packed-member-initialiser
+slang/type/recursive-typedef-regress	wrong-line extra=5,6	the same damage, reported on other lines (slang-corpus/README)
+slang/type/struct-enum-member-lookup	false-reject extra=5	slang-corpus/unsure
+slang/type/subroutine-ref-arg-type-checking	false-accept missing=12	slang-corpus/ref-argument-restrictions
+slang/type/tagged-unions	false-reject extra=37	svparse-void-member-of-packed-tagged-union-rejected
+slang/type/type-dimension-overflow-regress	false-accept missing=2	slang-corpus/not-bugs
+slang/type/typedef-type-param-colon-access-regress-gh-471	false-reject extra=5	svparse-let-in-statement-block-rejected
+slang/type/unbounded-literals-can-only-be-converted-to-simple-bit-vecto	false-accept missing=2	svparse-unbounded-assigned-to-real-accepted
+slang/type/unpacked-struct-member-initializer-must-be-constant	false-accept missing=4	slang-corpus/initializer-not-constant
+slang/type/unpacked-struct-union-errors	wrong-line missing=5,6,7,8,9	slang-corpus/signing-of-a-non-integral-type, slang-corpus/union-member-types, slang-corpus/virtual-interface-restrictions
+slang/type/user-defined-nettype-resolution-function-errors	false-accept missing=8,9,10,11,13,14,15,16,17,23,38	slang-corpus/nettype-resolution-function
+slang/type/virtual-interface-assignment-compatiblity-error	wrong-line extra=2	svparse-module-without-parameter-default-elaborated-as-top
+slang/type/virtual-interface-connected-to-interface-port	wrong-line missing=26,29	svparse-enum-port-connections-not-checked
+slang/type/virtual-interface-examples-from-25-9	wrong-line missing=66	svparse-enum-port-connections-not-checked
+slang/type/virtual-interface-type-restrictions	false-accept missing=6,9,11	slang-corpus/virtual-interface-restrictions
+slang/type/virtual-interface-with-unknown-modport	false-accept missing=8	svparse-undeclared-names-not-reported
+slang/type/virtual-interfaces-in-uninstantiated-modules-gh-481	false-reject extra=16	slang-corpus/uninstantiated-interface-elaborated-as-top
+slang/type/virtual-interfaces-with-clocking-blocks	false-reject extra=97	svparse-clocking-block-property-not-found
+slang/unused/unused-nets-and-vars-false-positives-regress	false-reject extra=27,55	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/not-bugs
+slang/unused/unused-var-checking-intersected-with-generic-classes-gh-1142	false-reject extra=6,17,18,22	svparse-const-ref-in-body-declaration-rejected, slang-corpus/protected-envelope-not-skipped
+slang/visitor/parser-metadata-checkers	false-accept missing=8	svparse-undeclared-names-not-reported
+slang/visitor/parser-metadata-distinguishes-explicit-interface-ports-from	wrong-line missing=15 extra=13	slang-corpus/not-bugs
+slang/visitor/parser-metadata-distinguishes-top-level-and-nested-declarati	false-accept missing=5,8	slang-corpus/mixed-timescales
+slang/warning/conditional-with-non-constant-matches-is-not-constant-folded	false-reject extra=5,6	svparse-matches-in-conditional-operator-rejected
+slang/warning/useless-cast-warnings	wrong-line extra=14,17,20	svparse-constant-evaluation-pattern-match-and-casts, slang-corpus/not-bugs
+
+# ---- sv-tests-full (go run . verify -full <dir> sv-tests-full) ----
+sv-tests-full/generated/veer-config/veer-el2_sim/veer-el2_sim.sv	false-reject	el2_mubi_pkg.sv uses `ASSERT_STATIC_IN_PACKAGE before el2_assert.sv defines it
+# Upstream metadata: the generator names the configuration, not a module, as
+# the top.
+sv-tests-full/generated/veer-config/veer-el2_synth/veer-el2_synth.sv	false-reject	:top_module: veer-el2_wrapper is not a module name
+# Upstream versions: rggen-sample connects o_value_masked, which the pinned
+# rggen-sv-rtl renamed to o_value_unmasked.
+sv-tests-full/generated/rggen/rggen.sv	false-reject	rggen-sample and rggen-sv-rtl versions disagree on rggen_bit_field's ports
+# Upstream source: v_i and bypass_lo are used but never declared.
+sv-tests-full/generated/basejump/bsg_misc_BaseJumpSTL_bsg_scheduler_dataflow.sv	false-reject	bsg_scheduler_dataflow.sv uses undeclared v_i and bypass_lo
+# Upstream file list: common_cells and rv_tracer each define a module lzc
+# (LRM 3.13).
+sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two different modules named lzc in one compilation

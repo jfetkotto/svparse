@@ -304,9 +304,12 @@ func TestDiagnosticsAreDeterministic(t *testing.T) {
 // without panicking and yields definitions; the duplicates the many "top"
 // modules cause are expected and reported, not fatal.
 func TestCompilationOfTheCorpus(t *testing.T) {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
 	for _, single := range []bool{false, true} {
 		c := NewCompilation(Options{SingleUnit: single})
-		err := filepath.WalkDir("../testdata/sv-tests", func(path string, d fs.DirEntry, err error) error {
+		err := filepath.WalkDir("../compliance/suites/sv-tests", func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 				return err
 			}

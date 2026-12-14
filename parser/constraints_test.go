@@ -134,6 +134,7 @@ func FuzzParseConstraintItems(f *testing.F) {
 // there must be many.
 func TestConstraintsOnCorpus(t *testing.T) {
 	counts := map[string]int{}
+	needCorpus(t)
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err

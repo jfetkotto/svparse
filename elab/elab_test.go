@@ -469,7 +469,10 @@ func TestSignatureAndPaths(t *testing.T) {
 func TestCorpusElaborates(t *testing.T) {
 	total, nodes, withErrors := 0, 0, 0
 	codes := map[string]int{}
-	err := filepath.WalkDir("../testdata/sv-tests", func(path string, d fs.DirEntry, err error) error {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
+	err := filepath.WalkDir("../compliance/suites/sv-tests", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
 		}
