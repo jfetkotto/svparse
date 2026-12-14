@@ -59,6 +59,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/type-used-in-own-declaration`: a typedef whose dimensions,
       casts or values refer to itself (`logic [$bits(s_t)-1:0] x` inside `s_t`)
       is accepted.
+- [x] `bugfix/nonblocking-intra-assignment-delay`: `q <= #1 d` in an
+      `always_comb`, `always_latch` or `always_ff` is rejected as a blocking
+      timing control (LRM 10.4.2).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

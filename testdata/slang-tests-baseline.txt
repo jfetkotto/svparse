@@ -468,8 +468,7 @@ lookup/wildcard-imported-name-stays-visible-after-a-later-conflicti extra=7 # sl
 lookup/wildcard-lookup-doesn-t-import-from-packages missing=11 # slang-corpus/missed/implicit-named-port-not-found
 member/always-comb-always-ff-restrictions missing=11,24 extra=19,23,27 # slang-corpus/weak-false, slang-corpus/weak-missed
 member/always-ff-timing-control-restrictions missing=10,11 extra=8 # slang-corpus/missed/blocking-in-always-ff, slang-corpus/weak-false, slang-corpus/weak-missed
-member/always-ff-timing-pass extra=6 # svparse-nonblocking-intra-assignment-delay-rejected
-member/blocking-statements-in-always-ff extra=5,9 # slang-corpus/weak-false, svparse-nonblocking-intra-assignment-delay-rejected
+member/blocking-statements-in-always-ff extra=5,9 # svparse is right: wait blocks in always_ff, and line 9 writes an always_ff variable (LRM 9.2.2.4)
 member/clocking-block-errors missing=8,9,11,12,23 # slang-corpus/missed/const-eval-non-const-variable, slang-corpus/weak-missed
 member/driving-whole-elements-of-arrays-of-user-defined-nettype-net missing=20,21,24,27 extra=4 # slang-corpus/weak-false, slang-corpus/weak-missed
 member/elaboration-task-non-const-args missing=4 # slang-corpus/missed/const-eval-non-const-variable
@@ -768,11 +767,9 @@ statement/foreach-loop-with-function-call-as-array-name missing=23,31 # slang-co
 statement/foreach-over-wildcard-associative-array missing=4 # slang-corpus/missed/foreach-wildcard-index
 statement/if-statement-unevaluated-branches-invalid missing=12 # slang-corpus/missed/index-value-invalid
 statement/immediate-assertions-not-allowed-at-module-level-gh-1789 missing=4,5,6 # slang-corpus/missed/immediate-assert-not-in-proc
-statement/intra-assignment-timing-control-with-assignment-pattern extra=17 # svparse-nonblocking-intra-assignment-delay-rejected
 statement/loop-statement-errors missing=5,7,8 # slang-corpus/missed/not-boolean-convertible, slang-corpus/weak-missed
 statement/nested-patterns-on-void-tagged-union-members missing=9 # slang-corpus/missed/bad-assignment
 statement/non-blocking-event-control-reference-to-auto missing=6,7 # slang-corpus/missed/auto-from-non-blocking-timing
-statement/non-blocking-intra-assignment-delays-are-allowed-in-always-c extra=5 # svparse-nonblocking-intra-assignment-delay-rejected
 statement/nonblocking-assignment-in-a-constant-function-call extra=6 # slang-corpus/false/not-constant-a-constant-function-cannot-use-nonblocking-assignments-or
 statement/nonblocking-event-triggers-with-timing-don-t-block missing=8,9,14,17,20 extra=13 # slang-corpus/missed/blocking-in-always-ff, slang-corpus/weak-false, slang-corpus/weak-missed
 statement/null-edge-event-expression missing=4,8 # slang-corpus/missed/expr-must-be-integral
