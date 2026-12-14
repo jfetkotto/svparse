@@ -6,8 +6,9 @@ import (
 )
 
 // timedIn reports the first statement in st that blocks: a delay, event
-// control or wait (LRM 9.4). Subroutine calls are not followed.
-func timedIn(st ast.Stmt) ast.Stmt {
+// control or wait (LRM 9.4). An assignment with an intra-assignment control
+// counts unless passes accepts it. Subroutine calls are not followed.
+func timedIn(st ast.Stmt, passes func(*ast.Assign) bool) ast.Stmt {
 	var found ast.Stmt
 	ast.Inspect(st, func(x ast.Node) bool {
 		if found != nil {
@@ -19,7 +20,7 @@ func timedIn(st ast.Stmt) ast.Stmt {
 		case *ast.Wait:
 			found = v
 		case *ast.Assign:
-			if v.Control != nil {
+			if v.Control != nil && (passes == nil || !passes(v)) {
 				found = v
 			}
 		}
@@ -27,6 +28,14 @@ func timedIn(st ast.Stmt) ast.Stmt {
 	})
 	return found
 }
+
+// nonblocking accepts the controls of nonblocking assignments, which delay the
+// update and never the process (LRM 10.4.2).
+func nonblocking(a *ast.Assign) bool { return a.Nonblocking() }
+
+// nonblockingDelay accepts only their delays: always_ff has one event control,
+// and an intra-assignment event control would be a second (LRM 9.2.2.4).
+func nonblockingDelay(a *ast.Assign) bool { return a.Nonblocking() && a.Control.Delay != nil }
 
 // procedureRules checks what an always_comb, always_latch, always_ff or final
 // procedure may contain (LRM 9.2.2, 9.2.3), and that a procedure is in a
@@ -42,7 +51,7 @@ func (c *checker) procedureRules(s *Scope, d ast.Decl) {
 	case *ast.Always:
 		switch n.Kind {
 		case "always_comb", "always_latch":
-			if t := timedIn(n.Body); t != nil {
+			if t := timedIn(n.Body, nonblocking); t != nil {
 				c.errorf(diag.CodeInvalidStatement, "9.2.2.2", t.Pos(), "%s has no blocking timing control", n.Kind)
 			}
 		case "always_ff":
@@ -51,12 +60,12 @@ func (c *checker) procedureRules(s *Scope, d ast.Decl) {
 				c.errorf(diag.CodeInvalidStatement, "9.2.2.4", n.Pos(), "always_ff has an event control")
 				return
 			}
-			if t := timedIn(ts.Body); t != nil {
+			if t := timedIn(ts.Body, nonblockingDelay); t != nil {
 				c.errorf(diag.CodeInvalidStatement, "9.2.2.4", t.Pos(), "always_ff has no blocking timing control after its event control")
 			}
 		}
 	case *ast.Final:
-		if t := timedIn(n.Body); t != nil {
+		if t := timedIn(n.Body, nil); t != nil {
 			c.errorf(diag.CodeInvalidStatement, "9.2.3", t.Pos(), "a final procedure takes no time")
 		}
 	}
