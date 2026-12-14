@@ -1,0 +1,3 @@
+
+class static foo;
+endclass

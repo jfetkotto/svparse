@@ -1,0 +1,4 @@
+
+(* myattrib *)
+module dummy();
+endmodule

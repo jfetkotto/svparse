@@ -1,0 +1,2 @@
+
+specparam[] asasa = 1;

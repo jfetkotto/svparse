@@ -1,0 +1,950 @@
+# Differences between svparse and slang on testdata/slang-tests, for
+# internal/conformance.TestSlangCorpus: see testdata/slang-tests/README.md.
+# "missing" lines only slang reports, "extra" lines only svparse reports. The
+# reason names the notes in the issues repository that cover them. Change on
+# purpose only: an entry goes when a fix lands.
+assertion/abort-property-condition-restrictions missing=11 # slang-corpus/missed/prop-abort-local-var, slang-corpus/missed/prop-abort-matched
+assertion/assertion-clocking-events-can-t-reference-auto-vars missing=5 # slang-corpus/missed/auto-from-non-procedural
+assertion/assertion-instance-arg-expansion missing=5,6,7,8,11,15,19,23 # slang-corpus/missed/assertion-delay-formal-type, slang-corpus/missed/bad-binary-expression, slang-corpus/missed/const-eval-non-const-variable and 3 more
+assertion/assertion-instance-arg-type-checking missing=4,5,17 # slang-corpus/missed/assertion-arg-type-mismatch, slang-corpus/missed/unbounded-not-allowed, slang-corpus/weak-missed and 1 more
+assertion/assertion-local-var-in-event-expression missing=4 # slang-corpus/missed/local-var-event-expr
+assertion/assertion-repetition-error-checking-regress-gh-1004 missing=7 # svparse-undeclared-names-not-reported
+assertion/concurrent-assertion-expression-errors missing=20 # slang-corpus/weak-missed, svparse-assertion-without-clock-not-reported
+assertion/default-instances-don-t-use-overridable-default-argument-val missing=7,11 # slang-corpus/missed/seq-empty-match, slang-corpus/missed/seq-only-empty
+assertion/disable-iff-condition-restrictions missing=10 # slang-corpus/missed/disable-iff-local-var, slang-corpus/missed/disable-iff-matched
+assertion/event-argument-to-sequence-instance extra=16,17,18,22,23,24 # slang-corpus/false/invalid-expression-is-a-value-and-not-a-statement, slang-corpus/false/syntax-error-expected-found-2, slang-corpus/false/syntax-error-expected-found-3 and 2 more
+assertion/explicit-clocks-specified-in-seq-prop-in-clocking-block missing=5,9 # slang-corpus/missed/explicit-clock-in-clocking-block
+assertion/formal-arg-types-for-sequence-delay-abbrev missing=4 # slang-corpus/missed/assertion-delay-formal-type
+assertion/global-clocking-in-checker-actual-arguments-is-resolved-in-t missing=14,15 # slang-corpus/missed/missing-global-clocking
+assertion/global-clocking-in-named-properties-is-resolved-where-the-as missing=13 # slang-corpus/missed/missing-global-clocking
+assertion/hierarchical-access-to-assertion-ports missing=7 # svparse-too-few-or-many-arguments-not-reported
+assertion/illegal-disable-iff-instantiations missing=9,13 # slang-corpus/missed/nested-disable-iff
+assertion/illegal-property-recursion-cases missing=4,12,17,22,41 extra=21 # slang-corpus/weak-false, slang-corpus/weak-missed
+assertion/inferred-value-system-function-errors missing=3,4,8,12 # slang-corpus/missed/assertion-arg-type-mismatch, slang-corpus/missed/command-line-error, svparse-assertion-without-clock-not-reported
+assertion/invalid-assertion-instance-repetitions missing=6,7 # slang-corpus/weak-missed, svparse-assertion-without-clock-not-reported
+assertion/invalid-assertion-port-array-types missing=2 # slang-corpus/missed/invalid-array-elem-type
+assertion/let-instances-can-t-be-assigned-to extra=9,10,11 # slang-corpus/false/invalid-lvalue-this-expression-cannot-be-assigned-to
+assertion/let-must-be-declared-before-use-with-call-syntax extra=3,9 # slang-corpus/false/not-constant-expression-is-not-constant
+assertion/local-var-formal-arg-errors missing=12,16,18,19,20,21,24,27,29 # slang-corpus/missed/assertion-expr-type, slang-corpus/missed/assertion-output-local-var, slang-corpus/missed/assertion-port-dir-no-local and 7 more
+assertion/local-vars-default-values missing=4,5,7 # slang-corpus/missed/assertion-local-unassigned, svparse-assertion-without-clock-not-reported, svparse-undeclared-names-not-reported
+assertion/local-vars-in-assertions missing=4,5,10,17,20 # slang-corpus/missed/assertion-local-unassigned, svparse-assertion-without-clock-not-reported
+assertion/match-items-empty-match missing=6 # slang-corpus/missed/match-items-admit-empty
+assertion/matched-method-can-only-be-used-in-a-sequence missing=8 # slang-corpus/missed/sequence-matched-outside-assertion
+assertion/nondegeneracy-of-sequence-and-property-arguments-is-checked missing=11 # slang-corpus/missed/seq-only-empty
+assertion/parenthesized-sequence-and-property-operators-in-event-expr missing=8,9,10,11 # slang-corpus/missed/invalid-syntax-in-event-expr
+assertion/past-gclk-and-future-gclk-return-the-argument-type extra=8,9 # svparse-module-without-parameter-default-elaborated-as-top
+assertion/prop-expressions-inside-sequences missing=5,10,11 # slang-corpus/missed/prop-expr-in-sequence, svparse-assertion-without-clock-not-reported
+assertion/property-case-item-type-checking missing=8,9,10 extra=13,14 # slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/false/unsized-concat-unsized-constant-n-in-a-concatenation-is-taken-as-n-bit, slang-corpus/missed/assertion-expr-type and 4 more
+assertion/property-expansion-stack-overflow-regress missing=2 # svparse-recursive-default-argument-not-reported
+assertion/property-formal-references-are-checked-in-uninstantiated-dec extra=12 # slang-corpus/false/undeclared-identifier-is-not-declared-and-no-is-visible-above-top
+assertion/property-in-event-expression-error missing=5 # slang-corpus/missed/invalid-event-expression
+assertion/recursive-property-after-a-multi-cycle-antecedent missing=4,5,7,8 # slang-corpus/weak-missed
+assertion/recursive-property-instance-passed-as-argument-still-checked missing=4,16,24 extra=15,23 # slang-corpus/missed/recursive-sequence, slang-corpus/weak-false, slang-corpus/weak-missed
+assertion/recursive-sequence-expansion missing=4,8,11 # slang-corpus/missed/recursive-sequence, svparse-assertion-without-clock-not-reported
+assertion/sequence-event-expr-errors missing=14,18,21,24,25,26 # slang-corpus/missed/invalid-syntax-in-event-expr, slang-corpus/weak-missed, svparse-assertion-without-clock-not-reported
+assertion/sequence-local-variable-same-as-formal-argument-declaration missing=13,18 # slang-corpus/missed/assertion-local-unassigned, svparse-assertion-without-clock-not-reported
+assertion/sequence-match-items-follow-assertion-expression-restriction missing=25,27 # slang-corpus/missed/assertion-local-unassigned, slang-corpus/missed/subroutine-match-out-arg
+assertion/sequence-nondegeneracy-tests-4 missing=8,9 # svparse-assertion-without-clock-not-reported
+assertion/sequence-properties-with-empty-matches missing=8 # slang-corpus/missed/seq-empty-match
+assertion/sequence-ranges-with-lower-bounds-that-fail-to-evaluate missing=3,9 # slang-corpus/missed/seq-range-min-max, slang-corpus/missed/unbounded-not-allowed
+assertion/sequence-triggered-local-vars missing=24 # slang-corpus/weak-missed
+assertion/sequence-triggered-method extra=22 # slang-corpus/false/undeclared-identifier-is-not-declared-and-no-is-visible-above-m
+assertion/sequence-with-dist-expression extra=4 # svparse-dist-in-assume-property-rejected
+assertion/sequence-with-property-port missing=2 # slang-corpus/missed/property-port-in-seq
+assertion/subroutine-match-items missing=14,15 # slang-corpus/missed/subroutine-match-auto-ref-arg, slang-corpus/missed/subroutine-match-non-void, slang-corpus/missed/subroutine-match-out-arg
+assertionanalysis/assertion-local-var-formal-arg-multiple-drivers missing=8 # slang-corpus/missed/assertion-formal-multi-assign
+assertionanalysis/assertion-local-var-rules-when-passing-to-triggered missing=4,17 # slang-corpus/missed/assertion-local-unassigned
+assertionanalysis/assertion-variable-blocked-flow-corner-cases missing=10 # slang-corpus/missed/assertion-local-unassigned
+assertionanalysis/assertion-variable-flow-through-repetition-zero-operators missing=5,19 # slang-corpus/missed/assertion-local-unassigned
+assertionanalysis/assertions-clock-resolution-rules-with-clocking-blocks missing=14,20 extra=7,17,23 # slang-corpus/weak-missed, svparse-clocking-block-property-not-found
+assertionanalysis/assertions-missing-clocks missing=10,11,22,76,108,110,117,129 extra=61 # slang-corpus/missed/no-unique-clock, slang-corpus/missed/sampled-value-func-clock, svparse-assertion-without-clock-not-reported and 1 more
+assertionanalysis/checker-inferred-clock-default-uses-instantiation-context missing=9 # svparse-assertion-without-clock-not-reported
+assertionanalysis/clock-changes-back-after-a-multiclocked-or-differently-clock missing=14 # slang-corpus/missed/invalid-multiclocked-seq-op
+assertionanalysis/clock-inference-ignores-references-in-immediate-assertion-co missing=6,10 # svparse-assertion-without-clock-not-reported
+assertionanalysis/clock-resolution-tests-10 missing=23,31,32 extra=62 # slang-corpus/missed/no-unique-clock, svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found
+assertionanalysis/clock-resolution-tests-11 missing=1042 extra=64 # slang-corpus/false/invalid-expression-this-assertion-has-no-clock-write-one-or-declare-a, slang-corpus/missed/sampled-value-func-clock
+assertionanalysis/clock-resolution-tests-13 missing=1239,1252,1264,1296,1305 extra=43,55,73 # slang-corpus/false/invalid-expression-this-assertion-has-no-clock-write-one-or-declare-a, svparse-assertion-without-clock-not-reported
+assertionanalysis/clock-resolution-tests-14-checkers-tests missing=1380,1381,1419,1434,1447,1453,1463 extra=85 # slang-corpus/missed/invalid-multiclocked-seq-op, slang-corpus/missed/no-unique-clock, svparse-assertion-without-clock-not-reported and 1 more
+assertionanalysis/clock-resolution-tests-15 missing=1572,1574 # svparse-assertion-without-clock-not-reported
+assertionanalysis/clock-resolution-tests-16 missing=4 # slang-corpus/missed/invalid-multiclocked-seq-op
+assertionanalysis/clock-resolution-tests-4 missing=19,21,28,37,69,70,71,74,75 # svparse-assertion-without-clock-not-reported
+assertionanalysis/clock-resolution-tests-5 missing=49,50 # slang-corpus/missed/sampled-value-func-clock, svparse-assertion-without-clock-not-reported
+assertionanalysis/clock-resolution-tests-7 missing=55,56 # slang-corpus/missed/no-unique-clock
+assertionanalysis/clock-resolution-tests-9 missing=915,922,923,924,925,926,927,928,932,933 # slang-corpus/missed/invalid-multiclocked-seq-op, slang-corpus/missed/no-unique-clock, svparse-assertion-without-clock-not-reported
+assertionanalysis/expect-statement-in-task-is-analyzed missing=15 # svparse-assertion-without-clock-not-reported
+assertionanalysis/global-future-sampled-value-func-with-seq-match-items missing=12 # slang-corpus/missed/gfsvmatch-items
+assertionanalysis/inferred-clock-default-on-event-typed-sequence-formal missing=7,8 # slang-corpus/missed/invalid-multiclocked-seq-op
+assertionanalysis/inferred-clock-resolution missing=12 extra=30 # slang-corpus/false/syntax-error-expected-found-2, slang-corpus/false/syntax-error-expected-to-close-the-event-expression-found, slang-corpus/missed/invalid-multiclocked-seq-op and 3 more
+assertionanalysis/local-variable-flow-is-checked-in-uninstantiated-declaration missing=6 # slang-corpus/missed/assertion-local-unassigned
+assertionanalysis/matched-allows-a-different-end-clock missing=5,6 # slang-corpus/missed/seq-method-end-clock
+assertionanalysis/multiclocked-sequences-with-invalid-concat-binary-ops missing=8,12,17,18,26,32 # slang-corpus/missed/invalid-multiclocked-seq-op, slang-corpus/missed/multiclocked-seq-empty-match, slang-corpus/missed/no-unique-clock
+assertionanalysis/sampled-value-clock-resolution missing=4,7,10,13,16 # slang-corpus/missed/sampled-value-func-clock
+assertionanalysis/sequence-method-operands-are-clocked-by-the-calling-context missing=8,9,10,13 extra=7 # slang-corpus/false/undeclared-identifier-is-not-declared-and-no-is-visible-above-m, slang-corpus/missed/invalid-multiclocked-seq-op
+assertionanalysis/sequence-methods-and-sample-functions-inside-disable-conditi missing=15,18,20 # slang-corpus/missed/sampled-value-func-clock, svparse-assertion-without-clock-not-reported
+assertionanalysis/sequences-local-variable-flow-through-operators missing=7,13,27 # slang-corpus/missed/assertion-local-unassigned
+assertionanalysis/sequences-with-uninitialized-local-variables missing=5,10,12 # slang-corpus/missed/assertion-local-unassigned
+assertionanalysis/sequences-with-uninitialized-output-locals missing=4 # slang-corpus/missed/assertion-formal-unassigned
+assertionanalysis/triggered-matched-clock-resolution missing=11,14,16,18,20,31,32,33 # slang-corpus/missed/seq-method-end-clock, svparse-assertion-without-clock-not-reported
+checker/assertion-ports-invalid-directions missing=3 # slang-corpus/weak-missed
+checker/binding-checker-errors missing=14 # slang-corpus/missed/bind-under-bind
+checker/checker-dynamic-access-restrictions missing=16,17,20 # slang-corpus/missed/checker-fork-join-ref, slang-corpus/missed/dynamic-from-checker
+checker/checker-formal-port-error-checking missing=2 # slang-corpus/missed/checker-output-bad-type, slang-corpus/missed/checker-port-direction-type, slang-corpus/missed/invalid-array-elem-type and 1 more
+checker/checker-function-restrictions missing=19 # slang-corpus/missed/checker-func-arg
+checker/checker-instance-array-exceeds-maximum-size missing=5 # slang-corpus/missed/max-instance-array-exceeded
+checker/checker-invalid-instantiations missing=21,26 # slang-corpus/missed/checker-in-fork-join, slang-corpus/weak-missed
+checker/checker-output-port-initializers-use-the-port-type missing=4,7 # slang-corpus/missed/assignment-pattern-no-context
+checker/checker-port-connection-errors missing=19,21,28 # slang-corpus/missed/implicit-named-port-not-found, slang-corpus/missed/used-before-declared, slang-corpus/weak-missed and 1 more
+checker/checker-port-connections extra=12 # slang-corpus/false/syntax-error-expected-found-3, slang-corpus/false/undeclared-identifier-is-not-declared
+checker/checker-timing-control-must-use-event-control missing=5 # slang-corpus/missed/blocking-in-always-ff, slang-corpus/missed/checker-timing-control
+checker/checker-variable-errors missing=4,6,10 # slang-corpus/missed/blocking-assign-to-free-var
+checker/checker-variables-in-generate-blocks-within-checkers missing=4,8,11 # slang-corpus/missed/not-allowed-in-generate
+checker/checkers-diagnostic-expansion-stack missing=11,17,25 # slang-corpus/missed/bad-binary-expression, slang-corpus/missed/unbounded-not-allowed, svparse-assertion-without-clock-not-reported
+checker/error-checking-for-procedures-inside-checkers missing=12,15,16,17,30,31,35,38 # slang-corpus/missed/always-in-checker, slang-corpus/missed/blocking-in-always-ff, slang-corpus/missed/checker-timing-control and 1 more
+checker/hierarchical-lookup-into-checkers-disallowed missing=9 # slang-corpus/weak-missed
+checker/invalid-instantiations-inside-checkers missing=9,12,23 # slang-corpus/missed/invalid-instance-for-parent, slang-corpus/missed/not-allowed-in-checker, svparse-undeclared-names-not-reported
+checker/invalid-statement-in-checker-procedure missing=4 # slang-corpus/missed/invalid-stmt-in-checker
+checker/rules-for-checker-args-with-automatic-vars-const-casts missing=18 # slang-corpus/missed/checker-auto-var-ref, slang-corpus/missed/checker-const-cast
+checker/udnt-decl-in-checker missing=4 # slang-corpus/missed/not-allowed-in-checker
+class/access-visibility missing=39 extra=27 # slang-corpus/missed/protected-member-access, slang-corpus/weak-false
+class/automatic-class-property extra=3 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+class/bitstreams-of-classes missing=19,20,31,33,34 # slang-corpus/missed/bad-conversion, slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/query-on-dynamic-type
+class/built-in-class-methods missing=18,37,38,39 # slang-corpus/missed/bad-assignment, slang-corpus/missed/invalid-randomize-override, svparse-too-few-or-many-arguments-not-reported
+class/call-expressions-record-class-scope-qualifiers extra=18 # svparse-this-super-local-this-rejected
+class/class-bistream-restrictions missing=16,17,18,19,22 extra=7 # slang-corpus/false/incompatible-types-cannot-cast-types, slang-corpus/weak-missed
+class/class-bitstream-of-this-with-inaccessible-base-class-members missing=10,11,12 # slang-corpus/weak-missed
+class/class-constraint-block-out-of-band-definitions missing=2,20,27,33,37 extra=17,24 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/invalid-this-handle and 1 more
+class/class-constructor-calls missing=11,12,19,20,21,23 # slang-corpus/missed/new-class-target, slang-corpus/missed/not-aclass, svparse-too-few-or-many-arguments-not-reported and 1 more
+class/class-cycles-with-arrays-regress-gh-1639 missing=6 # slang-corpus/missed/bad-assignment
+class/class-inheritance-circular-dependency extra=7,10 # slang-corpus/weak-false
+class/class-prototypes-allow-missing-arg-names-gh-1273 extra=3,6 # slang-corpus/false/class-rule-register-file-set-n-has-n-arguments-not-the-n-of-its-extern, svparse-prototype-argument-without-name-rejected
+class/class-qualifier-error-checking missing=5,17,18,27,31,34 # slang-corpus/missed/invalid-method-qualifier, slang-corpus/missed/method-static-lifetime, slang-corpus/missed/redefinition and 2 more
+class/class-randomize-can-t-access-protected-members missing=11 # slang-corpus/missed/protected-member-access
+class/class-resolution-incomplete-typedef missing=4 # slang-corpus/missed/scope-incomplete-typedef
+class/class-specializations-on-types-declared-per-elaboration-are missing=36,38 # slang-corpus/missed/bad-assignment, slang-corpus/missed/static-assert
+class/class-specializations-with-matching-integral-type-arguments missing=15,16,17 # slang-corpus/missed/no-implicit-conversion
+class/class-typedefs missing=11 # slang-corpus/missed/forward-typedef-visibility
+class/classes-disallowed-in-constant-contexts extra=17 # slang-corpus/weak-false
+class/constant-class-properties missing=3 # slang-corpus/weak-missed
+class/constraint-comparisons-can-be-any-type-as-long-as-no-rand-va missing=7 # slang-corpus/missed/invalid-constraint-expr
+class/constraint-items missing=10,11,15,62,63,80 # slang-corpus/missed/command-line-error, slang-corpus/missed/inequivalent-uniqueness-types, slang-corpus/weak-missed
+class/constraint-qualifiers missing=3,10,20 # slang-corpus/missed/non-static-class-property, slang-corpus/weak-missed
+class/constructor-access-visibility missing=13,18,27,36,37 # slang-corpus/weak-missed
+class/copy-class-expressions missing=8 # slang-corpus/missed/copy-class-target
+class/defaulted-super-arg-name-clash-is-reported-at-the-derived-ar missing=3 # slang-corpus/missed/redefinition
+class/derived-class-default-argument-list extra=22 # slang-corpus/false/argument-count-call-of-leaves-argument-id-without-a-value
+class/derived-class-default-argument-list-errors missing=12,17,29,41,52 # slang-corpus/missed/super-no-base, slang-corpus/weak-missed
+class/dist-range-with-real-values-requires-a-weight missing=5 # slang-corpus/missed/dist-real-range-weight
+class/empty-parameter-assignment-for-non-generic-class-can-be-down missing=9,10,12 # slang-corpus/weak-missed
+class/enum-value-initializers-can-refer-to-this-in-methods missing=12,17 # slang-corpus/missed/invalid-this-handle
+class/extend-from-final-class missing=5 # slang-corpus/missed/extend-from-final
+class/generic-class-names missing=34 extra=8 # slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+class/generic-class-scope-resolution-without-parameters-can-be-dow extra=8 # svparse-module-without-parameter-default-elaborated-as-top
+class/generic-class-typedefs extra=11 # slang-corpus/false/not-constant-expression-is-not-constant
+class/inherit-with-out-of-band-constructor missing=6 extra=7 # slang-corpus/missed/base-constructor-not-called, slang-corpus/weak-false
+class/inheritance extra=16 # svparse-this-super-local-this-rejected
+class/instance-constants-can-only-be-assigned-by-their-own-class-c extra=25,26,34,35 # slang-corpus/false/assign-to-constant-is-a-const-property-and-cannot-be-assigned-here
+class/interface-class-basics extra=27 # slang-corpus/false/undeclared-identifier-is-not-declared
+class/interface-class-errors missing=5,16 # slang-corpus/weak-missed
+class/interface-class-impl-errors missing=9,14 # slang-corpus/missed/virtual-arg-count-mismatch, slang-corpus/weak-missed
+class/interface-class-methods-implemented-with-derived-class-retur missing=12,19 # slang-corpus/missed/virtual-return-mismatch
+class/interface-class-name-conflict-with-inherited-enum-value missing=13,16 # slang-corpus/missed/iface-name-conflict, slang-corpus/missed/virtual-return-mismatch
+class/interface-class-name-conflicts missing=42 # slang-corpus/weak-missed
+class/interface-class-qualifier-error-checking missing=4,5,7,8 # slang-corpus/weak-missed
+class/interface-class-redeclaring-pre-randomize missing=3 # slang-corpus/missed/invalid-randomize-override
+class/interface-class-type-usage-restrictions missing=11,15 # slang-corpus/weak-missed
+class/invalid-rand-qualifiers-on-methods-don-t-crash missing=3,4 # slang-corpus/missed/invalid-method-qualifier
+class/invalid-recursive-generic-class-specialization missing=2,3 # slang-corpus/missed/recursive-class-specialization
+class/local-member-access-through-a-scoped-name-reported-once missing=9 # slang-corpus/weak-missed
+class/method-with-extends-specifier-and-missing-name-regress extra=5 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+class/misplaced-new-expressions-gh-2099 missing=22,23 # slang-corpus/missed/expected-argument, slang-corpus/missed/expected-expression, svparse-too-few-or-many-arguments-not-reported
+class/nominal-types-from-distinct-instantiated-specializations-sti missing=8,9 # slang-corpus/missed/no-implicit-conversion
+class/non-public-pre-post-randomize-overrides missing=3,9 # slang-corpus/missed/invalid-randomize-override
+class/non-rand-unpacked-struct-members-in-constraints missing=5,6,9 # slang-corpus/missed/bad-disable-soft, slang-corpus/missed/bad-solve-before, slang-corpus/missed/command-line-error
+class/non-static-member-access-from-classes-with-missing-names-reg missing=18 extra=10,16,20 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/nested-non-static-class-method
+class/non-static-members-accessed-via-class-scope-from-unrelated-c missing=21,22 # slang-corpus/missed/nested-non-static-class-method, slang-corpus/missed/nested-non-static-class-property
+class/out-of-block-class-method-with-static-lifetime missing=8 # slang-corpus/missed/method-static-lifetime
+class/out-of-block-default-value extra=4 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration
+class/out-of-block-default-values-that-need-conversion-to-the-argu missing=10,13 # slang-corpus/missed/method-arg-default-mismatch
+class/out-of-block-error-cases missing=3,11,26,29,32,40,43,55,58,61 extra=14 # slang-corpus/missed/method-arg-default-mismatch, slang-corpus/missed/method-arg-type-mismatch, slang-corpus/missed/not-aclass and 3 more
+class/out-of-order-pure-extern-qualifiers-can-be-downgraded extra=5 # slang-corpus/weak-false
+class/package-import-inside-class missing=8 # slang-corpus/missed/package-import-in-class
+class/packed-struct-members-and-selects-are-random-variables-in-co missing=13,14,15,16,17 extra=18 # slang-corpus/missed/bad-disable-soft, slang-corpus/missed/bad-solve-before, slang-corpus/missed/command-line-error and 1 more
+class/process-objects-cannot-be-created-with-new missing=3 # slang-corpus/missed/new-virtual-class
+class/pure-virtual-method-calls-through-super-or-a-superclass-scop extra=11 # svparse-this-super-local-this-rejected
+class/pure-virtual-method-errors missing=10 # slang-corpus/weak-missed
+class/rand-mode-and-constraint-mode-forms missing=14,15,24 # svparse-too-few-or-many-arguments-not-reported
+class/rand-qualifiers missing=12,13 # slang-corpus/weak-missed
+class/randomize-arguments-must-be-simple-names-of-target-propertie missing=13,15,18,19,20,21,22 # slang-corpus/weak-missed
+class/randomize-constraint-variable-shadow-warning-no-false-positi extra=19 # slang-corpus/false/undeclared-identifier-has-no-member
+class/randomize-dotted-names-bind-to-the-class-if-the-first-name-i missing=22,23,24 # slang-corpus/missed/could-not-resolve-hierarchical-path, slang-corpus/missed/dot-on-type, slang-corpus/missed/invalid-member-access
+class/randomize-object-handle-is-not-a-random-variable missing=9 # slang-corpus/missed/bad-solve-before
+class/randomize-with-clauses extra=39,40,41,44,45 # slang-corpus/false/syntax-error-expected-found-3
+class/range-items-in-uniqueness-constraints missing=4 # slang-corpus/missed/command-line-error
+class/re-entrant-getbaseconstructorcall-during-forceelaborate-regr extra=19 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+class/recursive-generic-class-specialization-via-property missing=3 # slang-corpus/missed/recursive-class-specialization
+class/selecting-a-type-through-a-type-parameter-or-interface-based extra=11,15,28,29,30 # slang-corpus/false/undeclared-identifier-unknown-type
+class/state-variables-in-uniqueness-constraints missing=8,9,10 # slang-corpus/missed/command-line-error
+class/static-class-lookups missing=7,10,15,18 # slang-corpus/missed/nested-non-static-class-method, slang-corpus/missed/nested-non-static-class-property, slang-corpus/missed/non-static-class-method and 1 more
+class/std-randomize-with-hierarchical-reference-error missing=9 # slang-corpus/missed/expected-variable-name
+class/streaming-unpack-into-class-handles missing=17,19 # slang-corpus/weak-missed
+class/string-type-not-valid-in-constraint-expression missing=4 # slang-corpus/missed/string-constraint-expr
+class/super-handle-and-class-randomize-used-from-static-contexts missing=10 # slang-corpus/missed/non-static-class-property
+class/super-handle-errors missing=25 # slang-corpus/weak-missed
+class/super-in-randomize-with-on-array-element-doesn-t-crash-gh-18 missing=12 # slang-corpus/missed/super-no-base
+class/super-new-error-checking missing=14,18 # slang-corpus/weak-missed, svparse-too-few-or-many-arguments-not-reported
+class/super-new-inside-begin-end-blocks missing=7,15,28,32,40,43 # slang-corpus/missed/base-constructor-not-called, slang-corpus/missed/invalid-super-new
+class/this-handle-in-the-type-of-a-class-property-is-not-a-constan missing=9,10 # slang-corpus/missed/const-eval-class-type
+class/undeclared-names-in-classes-derived-from-an-invalid-base missing=7,8,9 # slang-corpus/missed/unknown-class-member, svparse-undeclared-names-not-reported
+class/uninstantiated-generic-class-with-type-parameter-base-member missing=16,17,27 # slang-corpus/missed/unknown-class-member, slang-corpus/missed/unknown-member, svparse-undeclared-names-not-reported
+class/uniqueness-constraint-item-types-come-from-the-item-expressi missing=7 # slang-corpus/missed/inequivalent-uniqueness-types
+class/using-this-keyword-in-class-property-intializer missing=12,17,18 # slang-corpus/missed/invalid-this-handle, slang-corpus/missed/non-static-class-property
+class/v1800-2023-class-constraint-override-specifiers missing=10,11,12 # slang-corpus/missed/overriding-extends, slang-corpus/missed/overriding-final, slang-corpus/missed/overriding-initial
+class/v1800-2023-class-method-override-specifiers missing=18,26,29,34,37,43 # slang-corpus/missed/overriding-extends, slang-corpus/missed/overriding-final, slang-corpus/missed/overriding-initial
+class/v1800-2023-constraints-with-reals missing=27,29 # slang-corpus/missed/expected-token, slang-corpus/weak-missed
+class/v1800-2023-extern-constraint-blocks-must-match-specifiers missing=7 # slang-corpus/missed/mismatch-constraint-specifiers
+class/v1800-2023-non-integral-subexpressions-without-random-variab missing=5,8,10,11 # slang-corpus/missed/invalid-constraint-expr, slang-corpus/missed/invalid-rand-type, slang-corpus/missed/string-constraint-expr
+class/v1800-2023-solve-before-with-reals-array-sizes missing=8 # slang-corpus/missed/bad-solve-before
+class/virtual-class-errors missing=7 # slang-corpus/missed/new-virtual-class
+class/virtual-method-checking missing=23,27 # slang-corpus/weak-missed
+class/virtual-method-qualifier-mismatch missing=8 # slang-corpus/missed/virtual-visibility-mismatch
+class/virtual-method-with-derived-return-type missing=13 # slang-corpus/missed/virtual-arg-type-mismatch
+class/virtualness-from-out-of-band-override missing=11,20 # slang-corpus/missed/virtual-arg-count-mismatch
+config/config-block-error-missing-module extra=2 # slang-corpus/false/unknown-module-the-design-names-frob-which-is-not-defined
+config/config-cell-overrides-with-param-assignments extra=8,11 # svparse-module-without-parameter-default-elaborated-as-top
+config/config-instance-path-with-generate-loop-select missing=16 # slang-corpus/missed/unexpected-end-delim
+config/config-override-top-cell-with-specific-target-lib extra=t0:2 # svparse-module-without-parameter-default-elaborated-as-top
+config/configs-with-instance-caching extra=18 # svparse-module-without-parameter-default-elaborated-as-top
+config/duplicate-config-blocks extra=2 # slang-corpus/weak-false
+cover/cover-cross-filter-bin-selections extra=20,21,22 # slang-corpus/false/undeclared-identifier-has-no-member
+cover/cover-cross-illegal-matches-expr missing=18 # slang-corpus/missed/invalid-bins-matches
+cover/cover-cross-with-dotted-member-access missing=12,13 # slang-corpus/missed/cover-cross-select-not-allowed, svparse-hierarchical-cross-item-accepted
+cover/cover-points missing=9,16,30,31 # slang-corpus/missed/not-boolean-convertible, slang-corpus/missed/real-coverpoint-bins, slang-corpus/weak-missed
+cover/coverage-bin-and-repeat-counts-must-be-covergroup-constants extra=10,27 # slang-corpus/false/invalid-type-the-number-of-bins-is-a-constant-expression
+cover/coverage-option-structures-hold-their-fields extra=10,11,12 # svparse-covergroup-scope-names-not-found
+cover/coverage-options missing=6,7,8,33 extra=29,38,39 # slang-corpus/missed/bad-assignment, slang-corpus/weak-missed, svparse-covergroup-scope-names-not-found
+cover/covergroup-basic-errors missing=3,13 extra=8,12 # slang-corpus/missed/covergroup-out-arg, slang-corpus/weak-false, slang-corpus/weak-missed
+cover/covergroup-block-events-on-methods-through-class-handles missing=14,21,23 # slang-corpus/missed/invalid-block-event-target, slang-corpus/missed/unexpected-selection
+cover/covergroup-built-in-methods extra=17 # svparse-covergroup-scope-names-not-found
+cover/covergroup-coverage-events missing=13,14 # slang-corpus/missed/invalid-block-event-target, svparse-undeclared-names-not-reported
+cover/covergroup-coverage-expr-forward-reference-errors missing=4 # svparse-undeclared-names-not-reported
+cover/covergroup-coverage-expr-references-later-class-member extra=4 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration
+cover/covergroup-formals-are-const missing=8,14 # slang-corpus/missed/assignment-to-const-var
+cover/covergroup-instance-methods-called-through-the-type extra=7,21,22,23,24,25,26,29 # slang-corpus/false/undeclared-identifier-function-is-not-declared, svparse-covergroup-scope-names-not-found
+cover/covergroup-missing-base missing=7 # slang-corpus/weak-missed
+cover/covergroup-overriding-sample-method-errors missing=3,5,9 # slang-corpus/missed/coverage-sample-formal, slang-corpus/missed/covergroup-out-arg, slang-corpus/missed/expected-function-port-list and 1 more
+cover/coverpoint-bins missing=7,11,12,14,15,19,21 # slang-corpus/missed/expr-must-be-integral, slang-corpus/missed/not-boolean-convertible, slang-corpus/weak-missed
+cover/cross-identifier-in-binsof-strict-mode-error missing=10 # svparse-hierarchical-cross-item-accepted
+cover/definition-only-coverage-options-via-ref-args-and-whole-stru extra=20,29 # svparse-covergroup-scope-names-not-found
+cover/embedded-covergroup-variable-assigned-outside-parent-constru extra=17 # slang-corpus/weak-false
+cover/invalid-binsof-target missing=7 # slang-corpus/weak-missed
+cover/this-handle-in-covergroups-embedded-in-classes missing=6,7,9,10,20 # slang-corpus/missed/invalid-this-handle
+cover/v1800-2023-covergroups-with-real-values extra=19 # svparse-type-option-real-interval-rejected
+cover/v1800-2023-derived-covergroups extra=28,29 # slang-corpus/false/undeclared-identifier-is-not-declared
+cover/v1800-2023-real-coverpoint-errors missing=4,7,8,9,12 # slang-corpus/missed/real-coverpoint-bins, slang-corpus/missed/real-coverpoint-default-array, slang-corpus/missed/real-coverpoint-implicit and 3 more
+cover/void-values-and-coverage-members-as-display-arguments missing=11,22,23 # slang-corpus/missed/unknown-member
+cover/zero-length-transition-bins extra=8 # slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/false/syntax-error-expected-found-2, slang-corpus/false/syntax-error-expected-found-3
+dfa/always-comb-task-call-with-delay missing=4 # slang-corpus/missed/blocking-delay-in-task
+dfa/always-with-intra-assignment-timing-controls-2 missing=4 # slang-corpus/missed/always-without-timing-control
+dfa/always-without-timing-control-analysis missing=5,13,31 # slang-corpus/missed/always-without-timing-control
+dfa/data-flow-with-class-members extra=14,15 # slang-corpus/false/invalid-lvalue-this-expression-cannot-be-assigned-to
+dfa/dfa-unsequenced-expression-with-class-members missing=15 # slang-corpus/missed/invalid-member-access
+dfa/for-loop-with-a-non-constant-stop-condition-may-execute-its extra=8 # slang-corpus/false/multiple-drivers-variable-is-driven-by-always-comb-and-by-a-continuous
+diagnostic/diag-include-stack missing=6 extra=4 # slang-corpus/missed/expected-expression, slang-corpus/weak-false
+diagnostic/diag-macro-single-range-split-across-macros missing=8 extra=4 # slang-corpus/false/syntax-error-unexpected-in-expression, slang-corpus/weak-missed
+diagnostic/diagnostic-pragma-state-is-cleared-by-reset-and-resetall missing=9,15,18 # slang-corpus/missed/empty-member
+diagnostic/diagnostic-pragmas missing=9 # slang-corpus/missed/empty-member
+diagnostic/multiple-ranges-split-between-macro-and-not missing=6 # slang-corpus/missed/cannot-index-scalar, slang-corpus/missed/index-value-invalid
+eval/associative-array-default-value-is-converted-to-the-element missing=5 # slang-corpus/missed/bad-assignment
+eval/constant-evaluation-of-x-z-indices-into-dynamic-arrays missing=14,15 # slang-corpus/weak-missed
+eval/constant-function-default-arguments-referencing-earlier-form missing=7 # slang-corpus/missed/const-eval-non-const-variable, slang-corpus/weak-missed
+eval/eval-if-else-if-chains-stop-at-the-first-match-unless-unique missing=32,38 extra=12,16 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/weak-missed
+eval/memoized-constant-function-calls-with-call-site-dependence missing=9,17 # slang-corpus/missed/const-eval-id-used-in-cebefore-decl
+eval/pattern-variables-in-conditional-expressions-in-constant-fun extra=6 # svparse-constant-evaluation-pattern-match-and-casts
+eval/required-constant-eval-still-reports-diagnostics-from-functi missing=4 # slang-corpus/missed/index-value-invalid
+eval/speculative-eval-doesn-t-fold-calls-that-issue-diagnostics missing=5,15,16 # slang-corpus/missed/index-value-invalid
+expression/array-method-with-clause-plumbing missing=9,10,11,13,16,22,23,24,25 # slang-corpus/missed/empty-arg-not-allowed, slang-corpus/missed/named-arg-not-allowed, slang-corpus/weak-missed
+expression/array-select-out-of-bounds-invalid missing=6,7,9,10,12,13 # slang-corpus/missed/index-value-invalid, slang-corpus/missed/range-oob
+expression/assigning-void-in-expressions-is-illegal missing=11,12 # slang-corpus/weak-missed
+expression/assignment-error-checking missing=19 # slang-corpus/missed/expression-not-assignable
+expression/assignment-pattern-expressions extra=11 # slang-corpus/false/incompatible-types-an-assignment-pattern-needs-an-array-or-struct-not
+expression/assignment-pattern-unused-default-is-still-error-checked missing=5,9 # slang-corpus/weak-missed, svparse-undeclared-names-not-reported
+expression/assignment-pattern-with-type-references extra=4 # slang-corpus/false/syntax-error-unexpected-in-expression
+expression/assignment-patterns-as-lvalues extra=7,17,26 # slang-corpus/false/not-constant-this-target-cannot-be-assigned-in-a-constant-function
+expression/assignments-in-timing-controls-disallowed missing=4 # slang-corpus/missed/assignment-not-allowed
+expression/bad-concatenation-expressions missing=8,9 # slang-corpus/missed/bad-concat-expression, slang-corpus/weak-missed
+expression/bad-conversion-diagnostic-in-lvalue missing=8 # slang-corpus/missed/bad-assignment
+expression/bad-integer-cast-of-non-integral-expression missing=5 # slang-corpus/missed/bad-integer-cast
+expression/bad-integer-cast-with-signed-cast-of-non-integral missing=5 # slang-corpus/missed/bad-integer-cast
+expression/bad-value-range-with-non-numeric-bounds missing=5 # slang-corpus/missed/bad-value-range
+expression/bad-value-range-with-non-numeric-tolerance-bounds missing=5 # slang-corpus/missed/bad-value-range
+expression/bare-associative-pattern-in-unpacked-array-concat-without-op missing=8 # slang-corpus/missed/assignment-pattern-no-context, slang-corpus/weak-missed
+expression/bits-of-non-bitstream-types-is-an-error missing=11 # slang-corpus/missed/bad-system-subroutine-arg
+expression/casts-to-a-predefined-type-with-a-signing-keyword extra=19 # slang-corpus/false/incompatible-types-cannot-cast-types
+expression/chained-method-calls-require-parentheses missing=3 # slang-corpus/missed/chained-method-parens
+expression/chandle-errors missing=2,7 # slang-corpus/weak-missed
+expression/chandles extra=22 # svparse-module-without-parameter-default-elaborated-as-top
+expression/checking-for-required-constant-subexpressions missing=6 extra=11,12,13 # slang-corpus/weak-false, slang-corpus/weak-missed
+expression/class-copy-not-allowed-in-constant-expression missing=8 # slang-corpus/missed/const-eval-class-type
+expression/compound-assignment-checking missing=6,7 # slang-corpus/missed/bad-binary-expression
+expression/consteval-infinite-recursion-checking missing=2 extra=7 # slang-corpus/weak-false, slang-corpus/weak-missed
+expression/consteval-max-value-size-via-new extra=7 # svparse-module-without-parameter-default-elaborated-as-top
+expression/consteval-string-replication-exceeds-max-size extra=9,10 # svparse-module-without-parameter-default-elaborated-as-top
+expression/dynamic-array-new-with-assignment-pattern-default extra=14,15 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+expression/empty-argument-not-allowed-in-builtin-method missing=5 # slang-corpus/missed/empty-arg-not-allowed
+expression/empty-array-concatenations missing=3,4,5,10 # slang-corpus/missed/empty-concat-not-allowed, slang-corpus/weak-missed
+expression/empty-concat-error missing=3 # slang-corpus/missed/empty-concat-not-allowed
+expression/event-data-type extra=26 # slang-corpus/false/not-constant-variable-has-type-event-which-a-constant-function-cannot
+expression/expression-bad-name-references missing=6,8 # slang-corpus/weak-missed
+expression/expression-bad-use-of-data-type missing=7,8,9 # slang-corpus/missed/expected-expression, slang-corpus/weak-missed
+expression/fixed-dynamic-array-assignments-with-inner-dimensions extra=15,16 # svparse-module-without-parameter-default-elaborated-as-top
+expression/implicit-param-string-literal-propagation extra=4 # slang-corpus/false/cast-required-assigning-type-to-type-needs-a-cast
+expression/index-out-of-bounds-during-constant-eval missing=7 # slang-corpus/missed/index-value-invalid
+expression/indexed-part-select-with-constant-unknown-base missing=4,5 # slang-corpus/missed/index-value-invalid
+expression/indexing-with-unknowns-has-reasonable-diagnostic-printing missing=3 # slang-corpus/missed/index-value-invalid
+expression/inside-ranges-with-unbounded-bounds-in-constant-functions extra=7 # svparse-module-without-parameter-default-elaborated-as-top
+expression/integer-literal-corner-cases missing=9 extra=2,3 # slang-corpus/false/syntax-error-unexpected-in-expression, slang-corpus/weak-false, slang-corpus/weak-missed
+expression/invalid-assigment-pattern-lvalues missing=7,13 # slang-corpus/missed/assignment-pattern-lvalue-dynamic, slang-corpus/missed/expression-not-assignable
+expression/invalid-class-member-access missing=9 # slang-corpus/missed/invalid-class-access
+expression/invalid-property-expression-in-normal-subroutine-call missing=4 # slang-corpus/weak-missed
+expression/invalid-select-after-range-select missing=6,7 # slang-corpus/missed/select-after-range-select
+expression/invalid-specparam-regress-gh-417 missing=2 # slang-corpus/missed/dimension-requires-const-range, slang-corpus/missed/not-allowed-in-cu
+expression/lhs-assignment-pattern-bit-width-checking extra=4,12,19 # slang-corpus/false/not-constant-this-target-cannot-be-assigned-in-a-constant-function
+expression/named-argument-not-allowed-in-builtin-method missing=5 # slang-corpus/missed/named-arg-not-allowed
+expression/new-array-expression missing=10,11 # slang-corpus/missed/bad-assignment, slang-corpus/missed/expr-must-be-integral
+expression/no-range-select-ordering-error-for-single-bit-value missing=4 # slang-corpus/missed/range-oob
+expression/nonstandard-string-concatenation-with-and-operators extra=16,18,19 # slang-corpus/false/cast-required-assigning-type-to-type-needs-a-cast, slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+expression/out-of-bounds-element-selects-in-consteval missing=11,15,17 # slang-corpus/missed/index-value-invalid, slang-corpus/weak-missed
+expression/out-of-bounds-range-selects-in-consteval missing=4,12,13,14,31 extra=27 # slang-corpus/missed/index-value-invalid, slang-corpus/missed/range-oob, slang-corpus/weak-missed and 1 more
+expression/out-of-range-select-regress missing=3 # slang-corpus/missed/value-out-of-range
+expression/range-select-out-of-bounds missing=5 # slang-corpus/missed/range-oob
+expression/range-select-out-of-bounds-during-constant-eval missing=6 # slang-corpus/missed/range-oob
+expression/range-select-overflow missing=4,5,8,14,21 extra=17 # slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+expression/referring-to-instance-array-in-expression-gh-1314 missing=10 # slang-corpus/weak-missed
+expression/replication-width-overflowing-32-bits-gh-2130 missing=3,4 # slang-corpus/missed/value-exceeds-max-bit-width
+expression/reversed-range-selects-are-treated-as-out-of-bounds missing=33,41 extra=15,47 # slang-corpus/missed/range-select-reversed, slang-corpus/weak-false, svparse-module-without-parameter-default-elaborated-as-top
+expression/scoped-type-names-as-struct-assignment-pattern-keys missing=13,14 # slang-corpus/missed/assignment-pattern-key-expr, slang-corpus/missed/assignment-pattern-no-member
+expression/selecting-from-a-method-call-requires-parentheses extra=9,10 # slang-corpus/false/not-constant-only-a-constant-struct-has-members-in-a-constant-expressi, slang-corpus/false/not-constant-only-a-constant-vector-can-be-indexed-in-a-constant-expre
+expression/selects-of-vectored-nets missing=4,5,15 extra=3,9 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unterminated-variable-declaration-expected, slang-corpus/weak-missed
+expression/set-membership-can-use-unbounded-literals extra=5 # svparse-module-without-parameter-default-elaborated-as-top
+expression/size-cast-of-streaming-concatenation missing=4,5,6 # slang-corpus/missed/bad-integer-cast
+expression/static-casts-propagate-type-correctly-and-don-t-truncate extra=9 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+expression/stream-operator-size-overflow missing=5,9,14,17,23,30 extra=34,42 # slang-corpus/missed/object-too-large, slang-corpus/missed/range-oob, slang-corpus/weak-false and 1 more
+expression/string-out-of-bounds-accesses missing=4 extra=9 # slang-corpus/weak-false, slang-corpus/weak-missed
+expression/string-replication-count-invalid-in-constant-expression missing=4 extra=6 # slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+expression/string-replication-count-zero missing=11 # slang-corpus/weak-missed
+expression/tagged-union-expression-errors missing=6,10 # slang-corpus/weak-missed
+expression/type-reference-expressions extra=19 # svparse-module-without-parameter-default-elaborated-as-top
+expression/unbounded-queue-access missing=22,23,24,25 # slang-corpus/missed/unbounded-not-allowed
+expression/unpacked-array-concatentions missing=14,16,19 extra=24 # slang-corpus/false/unsized-concat-unsized-constant-n-in-a-concatenation-is-taken-as-n-bit, slang-corpus/missed/assignment-pattern-no-context, slang-corpus/missed/bad-concat-expression and 1 more
+expression/unsized-integer-in-replication-count-concat-does-not-warn extra=11,13,14,15,16,17 # slang-corpus/false/unsized-concat-unsized-constant-n-in-a-concatenation-is-taken-as-n-bit
+expression/untyped-assignment-pattern-in-comparison-infers-type-from-ot missing=9,10,11 # slang-corpus/missed/assignment-pattern-no-context
+expression/v1800-2023-clarification-non-blocking-assignments-to-element extra=11,12 # slang-corpus/weak-false
+expression/v1800-2023-clarification-static-casts-are-assignment-like-co extra=4 # svparse-constant-evaluation-pattern-match-and-casts
+expression/v1800-2023-nonblocking-assignment-to-ref-static extra=3 # slang-corpus/false/invalid-lvalue-a-nonblocking-assignment-cannot-write-the-automatic-var
+expression/v1800-2023-ref-static-arguments extra=3 # slang-corpus/false/invalid-statement-the-initializer-of-static-variable-cannot-read-autom
+expression/v1800-2023-ref-static-arguments-can-be-traced-by-monitor missing=4,7 # slang-corpus/missed/auto-var-traced
+expression/v1800-2023-ref-static-arguments-from-struct-members missing=8,9,10 # slang-corpus/missed/auto-var-to-ref-static
+expression/v1800-2023-ref-static-errors missing=19,20 # slang-corpus/missed/auto-var-to-ref-static
+expression/virtual-interface-array-concat-errors missing=12 # slang-corpus/missed/bad-concat-expression
+expression/virtual-interface-data-type extra=13 # slang-corpus/false/incompatible-types-cannot-compare-types
+expression/virtual-interface-lvalue-errors missing=11 # slang-corpus/missed/assign-to-net
+expression/void-calls-used-as-values missing=17 # slang-corpus/missed/no-common-comparison-type
+expression/wildcard-equality-requires-integral-operands extra=17,18,19,20 # slang-corpus/false/incompatible-types-cannot-compare-types
+expressionparsing/attributes-disallowed-on-assignment-operators missing=3 # slang-corpus/missed/attributes-not-allowed
+expressionparsing/attributes-disallowed-on-system-subroutine-calls extra=7 # slang-corpus/false/syntax-error-expected-found-3
+expressionparsing/decimal-literals-with-unknown-digits extra=4,6 # slang-corpus/weak-false
+expressionparsing/dist-expression-parsing-in-disallowed-contexts extra=7 # slang-corpus/false/syntax-error-expected-found-3, svparse-dist-in-assume-property-rejected
+expressionparsing/event-control-parsing extra=6,9 # slang-corpus/false/syntax-error-expected-before, slang-corpus/false/syntax-error-expected-to-close-the-event-expression-found, svparse-event-control-star-with-space-rejected
+expressionparsing/invalid-timing-control-parsing missing=7,11 # slang-corpus/missed/event-trigger-cycle-delay, slang-corpus/missed/implicit-event-in-assertion
+expressionparsing/parsing-select-of-a-literal-error missing=6 extra=7 # slang-corpus/false/syntax-error-expected-found-3, slang-corpus/missed/expected-token, slang-corpus/weak-false
+expressionparsing/pattern-expression-parsing extra=5,7,8,15,18,19 # slang-corpus/false/undeclared-identifier-is-not-declared
+expressionparsing/property-expression-parsing missing=8,9,10,12 # svparse-undeclared-names-not-reported
+expressionparsing/trailing-comma-after-a-single-concatenation-or-pattern-eleme extra=7,9,10,11 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/weak-false
+hierarchy/accessing-program-objects-from-modules-is-disallowed missing=7 # slang-corpus/missed/illegal-reference-to-program-item
+hierarchy/anonymous-programs missing=29,30,34,39,41 # slang-corpus/missed/illegal-reference-to-program-item
+hierarchy/bind-directives extra=18 # slang-corpus/false/undeclared-identifier-could-not-resolve-the-hierarchical-name-m-n1-foo
+hierarchy/bind-targets-must-be-modules-or-interfaces-programs-cannot-b extra=15 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance
+hierarchy/bind-type-param-that-only-resolves-in-the-target-scope missing=14 # slang-corpus/missed/bind-type-param-not-found
+hierarchy/bind-underneath-another-bind missing=14 # slang-corpus/missed/bind-under-bind
+hierarchy/binds-exclude-type-references-from-generic-class-defaults extra=16 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance
+hierarchy/binds-with-invalid-qualified-type-params missing=24,25 # slang-corpus/missed/bind-type-param-mismatch, slang-corpus/missed/bind-type-param-not-found
+hierarchy/binds-with-invalid-type-params missing=16 # slang-corpus/missed/bind-type-param-mismatch, slang-corpus/missed/bind-type-param-not-found
+hierarchy/complex-binds-and-defparams-example extra=37 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance
+hierarchy/defparam-fork-bomb-mitigation missing=3,7 extra=5 # slang-corpus/missed/command-line-error, slang-corpus/weak-false, slang-corpus/weak-missed
+hierarchy/error-checking-in-uninstantiated-modules missing=14 extra=7,12,16,20 # slang-corpus/false/unknown-module-module-interface-or-program-is-not-defined, slang-corpus/missed/empty-concat-not-allowed, slang-corpus/weak-false and 1 more
+hierarchy/extern-module-missing-impl-errors missing=2,3,4,6,7 extra=12,14,16,18,19 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance, slang-corpus/false/unknown-module-module-interface-or-program-is-not-defined, slang-corpus/weak-false and 1 more
+hierarchy/extern-module-primitive-mismatch-errors missing=4,5,11,16,17 # slang-corpus/weak-missed
+hierarchy/extern-module-primitive-redefinition-errors missing=3,6,10 # slang-corpus/missed/redefinition
+hierarchy/generate-block-external-names extra=12,13 # slang-corpus/false/duplicate-declaration-generate-block-is-already-declared-in-this-scope
+hierarchy/generate-block-external-names-collide-with-imports-and-forwa extra=7,13 # slang-corpus/false/duplicate-declaration-typedef-is-already-declared-in-this-scope, slang-corpus/false/undeclared-identifier-import-of-p-genblk1-conflicts-with-the-declarati
+hierarchy/invalid-instance-parents missing=17,19 # slang-corpus/missed/invalid-instance-for-parent, slang-corpus/missed/invalid-prim-instance-for-parent
+hierarchy/loop-generate-errors missing=21,23,28 extra=30 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/label-and-name, slang-corpus/weak-missed
+hierarchy/m-in-constant-evaluation-prevents-instance-caching extra=3,4,24 # slang-corpus/false/not-constant-sformatf-with-this-format-and-these-arguments-is-not-a-co
+hierarchy/manually-specify-top-modules extra=5 # svparse-module-without-parameter-default-elaborated-as-top
+hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors extra=7,10 # slang-corpus/false/unknown-module-module-interface-or-program-is-not-defined
+hierarchy/module-children-case-generate extra=5,7 # slang-corpus/false/syntax-error-expected-endcase-found-endmodule, slang-corpus/false/syntax-error-unterminated-declaration-expected, svparse-labelled-block-in-case-generate-rejected
+hierarchy/module-children-conditional-generate extra=11 # slang-corpus/false/undeclared-identifier-is-not-declared
+hierarchy/more-bind-examples extra=38 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance
+hierarchy/name-conflict-bug missing=8 # slang-corpus/missed/expression-not-assignable
+hierarchy/nested-modules-with-binds-parameterized-info-task extra=7 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance
+hierarchy/nested-modules-with-infinite-recursion-regress missing=4 # slang-corpus/weak-missed
+hierarchy/program-items-cannot-be-referenced-from-modules-except-by-de missing=26,27,28 # slang-corpus/missed/illegal-reference-to-program-item
+hierarchy/streaming-op-in-uninstantiated-module-regress extra=2,4 # slang-corpus/false/unknown-module-module-interface-or-program-is-not-defined, svparse-module-without-parameter-default-elaborated-as-top
+hierarchy/untaken-generate-block-instantiation extra=3,6,22,23 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, svparse-module-without-parameter-default-elaborated-as-top
+hierarchy/virtual-interface-invalid-due-to-defaram-to-target-instance missing=17,18 extra=21 # slang-corpus/false/unknown-bind-target-bind-target-matches-no-module-or-instance, slang-corpus/weak-missed
+hierarchy/wildcard-module-port-list extra=9,10,11,12,19 # slang-corpus/false/invalid-type-a-table-row-has-n-input-field-s-not-n, slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/false/syntax-error-is-not-a-port-declared-in-the-header-port-list and 1 more
+hierarchy/wildcard-port-list-errors missing=5 extra=9 # slang-corpus/false/invalid-type-a-table-row-has-n-input-field-s-not-n, slang-corpus/weak-missed
+interface/arrayed-interface-port-cache-regress-gh-1947 missing=12 # slang-corpus/missed/could-not-resolve-hierarchical-path
+interface/explicit-modport-expression-issues missing=10,11 # slang-corpus/missed/modport-member-parent
+interface/explicit-modport-expressions missing=5,12 # slang-corpus/missed/bad-assignment, slang-corpus/missed/in-out-var-port-conn
+interface/extern-and-export-methods-with-instance-caching missing=9 # slang-corpus/missed/dup-interface-extern-method
+interface/extern-interface-method-bodies-are-checked extra=10 # slang-corpus/false/undeclared-identifier-is-not-declared
+interface/extern-prototypes-in-interface-generate-blocks missing=4,5,11 # slang-corpus/missed/missing-extern-impl, slang-corpus/missed/not-allowed-in-generate
+interface/iface-array-explicit-modport-actually-restricts-lookup missing=13 # slang-corpus/missed/invalid-modport-access
+interface/interface-containing-virtual-interface-infinite-loop-regress missing=3 # slang-corpus/missed/virtual-interface-iface-member
+interface/interface-containing-virtual-interface-items-in-generate-blo missing=10 # slang-corpus/missed/virtual-interface-iface-member
+interface/mismatched-modport-import-prototypes-don-t-cascade-to-access missing=5,7,8 # slang-corpus/missed/invalid-modport-access, slang-corpus/missed/method-arg-count-mismatch, slang-corpus/missed/method-arg-name-mismatch
+interface/modport-direction-checking missing=5 # slang-corpus/missed/in-out-var-port-conn, slang-corpus/weak-missed
+interface/modport-export-followed-by-a-modport-without-exports extra=4 # slang-corpus/false/undeclared-identifier-modport-a-exports-t-which-is-not-declared
+interface/modport-export-prototypes-only-need-an-implementation-when-c missing=5 # slang-corpus/missed/missing-export-impl
+interface/modport-import-subroutine-consteval-rules extra=13 # slang-corpus/false/not-constant-a-call-of-is-not-a-constant-expression
+interface/modport-port-lookup-location missing=4 # slang-corpus/missed/used-before-declared
+interface/modport-subroutine-export extra=6,7,8 # slang-corpus/false/undeclared-identifier-modport-m-exports-bar-which-is-not-declared, slang-corpus/false/undeclared-identifier-modport-m-exports-baz-which-is-not-declared, slang-corpus/false/undeclared-identifier-modport-m-exports-func-which-is-not-declared and 3 more
+interface/nested-interfaces missing=12 # slang-corpus/missed/interface-port-type-mismatch
+interface/selecting-modport-from-modport-ed-iface-port missing=12,13 # slang-corpus/missed/invalid-modport-access
+interface/self-referential-interface-ports extra=6 # svparse-interface-instance-by-hierarchical-name-rejected
+interface/top-level-module-with-interface-ports extra=9,13,18 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/weak-false, svparse-module-without-parameter-default-elaborated-as-top
+interface/uninstantiated-virtual-interface-param-regress-gh-679 extra=12 # svparse-module-without-parameter-default-elaborated-as-top
+interface/virtual-interface-consteval-should-fail missing=8 # slang-corpus/missed/const-eval-vif-type
+interface/virtual-interface-declaration-errors missing=16,18 # slang-corpus/missed/virtual-iface-hier-ref, slang-corpus/missed/virtual-iface-iface-port
+interface/virtual-interface-upward-refs-without-a-usable-source-range missing=7,21 # slang-corpus/missed/virtual-iface-hier-ref
+interface/wildcard-connection-to-generic-interface-port missing=10 # slang-corpus/missed/wildcard-port-generic-iface
+lookup/bind-instantiation-can-t-see-into-unit-can-t-import missing=25 extra=12 # slang-corpus/missed/implicit-named-port-not-found, svparse-module-without-parameter-default-elaborated-as-top, svparse-undeclared-names-not-reported
+lookup/class-member-access missing=30 extra=25 # slang-corpus/false/undeclared-identifier-unknown-type, slang-corpus/missed/non-static-class-method
+lookup/enum-base-type-cycles missing=3,7,11,12,14 # slang-corpus/missed/could-not-resolve-hierarchical-path, slang-corpus/missed/unknown-class-member, slang-corpus/missed/unknown-package-member
+lookup/enum-initializer-cycle missing=8 # slang-corpus/missed/const-eval-id-used-in-cebefore-decl
+lookup/enum-method-lookup extra=6,8 # svparse-enum-method-on-variable-not-constant
+lookup/enums-dependent-on-param extra=2 # svparse-module-without-parameter-default-elaborated-as-top
+lookup/error-for-dotting-into-instance-array missing=8 # slang-corpus/missed/dot-into-inst-array
+lookup/error-for-hierarchical-reference-to-automatic-variable missing=7 # slang-corpus/missed/auto-variable-hierarchical
+lookup/explicit-exports-of-the-same-name-from-different-packages-co missing=14 # slang-corpus/missed/import-name-collision
+lookup/genblk-access-not-allowed missing=7 # slang-corpus/missed/unnamed-generate-reference
+lookup/generate-array-indexing-errors missing=7,8 # slang-corpus/missed/invalid-scope-index-expression, slang-corpus/missed/scope-index-out-of-range
+lookup/hierarchical-name-inside-unused-module extra=2,3,4 # slang-corpus/false/undeclared-identifier-is-not-declared-and-no-is-visible-above-m, svparse-module-without-parameter-default-elaborated-as-top
+lookup/hierarchical-names-in-constant-functions missing=13 extra=16 # slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+lookup/hierarchical-reference-in-ce missing=16,21 extra=11 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/weak-missed
+lookup/import-collision-on-a-dotted-name-reported-once extra=10 # slang-corpus/weak-false
+lookup/instance-array-indexing-errors missing=11,13,17,20,22,24 # slang-corpus/missed/scope-index-out-of-range, slang-corpus/missed/select-after-range-select, slang-corpus/weak-missed
+lookup/invalid-look-up-of-definition-instead-of-variable missing=10 # slang-corpus/weak-missed
+lookup/invalid-name-component-lookup-handling missing=7,13 # slang-corpus/weak-missed
+lookup/lookup-various-corner-cases-and-error-detection missing=33 extra=36 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/weak-missed
+lookup/malformed-name-syntax missing=4,5,8,13 # slang-corpus/missed/expected-token, slang-corpus/weak-missed
+lookup/method-lookup-within-parent-modules extra=16,21,22 # slang-corpus/false/undeclared-identifier-function-is-not-declared, svparse-upward-task-call-not-declared
+lookup/modport-lookup-restrictions missing=7 # slang-corpus/weak-missed
+lookup/non-const-name-selector missing=10 # slang-corpus/missed/const-eval-non-const-variable
+lookup/package-cannot-refer-to-unit-or-have-hierarchical-ref missing=6 # slang-corpus/weak-missed
+lookup/package-export-lookup missing=43,95 # slang-corpus/missed/redefinition, slang-corpus/missed/unknown-package-member
+lookup/package-export-must-name-the-package-the-declaration-was-imp extra=15,21 # slang-corpus/false/undeclared-identifier-export-of-p2-a-which-this-package-does-not-impor
+lookup/package-references missing=11 # svparse-undeclared-names-not-reported
+lookup/package-references-2 missing=37 # slang-corpus/missed/import-name-collision
+lookup/package-self-import-loop missing=4 extra=5 # slang-corpus/false/undeclared-identifier-unknown-type, slang-corpus/weak-missed
+lookup/recursive-package-import-regress extra=4 # slang-corpus/weak-false
+lookup/scoped-name-with-a-non-class-type-prefix missing=5 # slang-corpus/weak-missed
+lookup/scoped-references-to-a-symbol-from-within-its-own-type missing=3,7,8,12,18 # svparse-recursive-default-argument-not-reported
+lookup/selector-of-dotted-interface-array-access extra=10 # svparse-interface-instance-by-hierarchical-name-rejected
+lookup/star-export-doesn-t-re-export-names-owned-by-an-unexported-p missing=18 # slang-corpus/missed/unknown-package-member
+lookup/subroutine-lookup extra=6 # slang-corpus/false/invalid-expression-a-call-of-the-non-void-function-needs-parentheses
+lookup/unit-does-not-allow-forward-references missing=5 # slang-corpus/missed/used-before-declared
+lookup/unit-scope-names-declared-after-a-definition missing=16 extra=6 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/used-before-declared
+lookup/unqualified-genblk-collision extra=8 # slang-corpus/false/undeclared-identifier-could-not-resolve-the-hierarchical-name-genblk1
+lookup/upward-downward-lookup-corner-cases missing=71,72,79,81 extra=76,80,84 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/could-not-resolve-hierarchical-path, slang-corpus/missed/dot-on-type and 3 more
+lookup/upward-hierarchical-name-warning extra=13 # svparse-upward-task-call-not-declared
+lookup/upward-lookup-of-sequences-properties-and-lets extra=5,6,7,8 # slang-corpus/false/undeclared-identifier-function-is-not-declared
+lookup/upward-sequence-and-property-with-different-resolutions-gh-1 missing=16,17 # slang-corpus/missed/could-not-resolve-hierarchical-path, svparse-assertion-without-clock-not-reported
+lookup/useful-error-when-lookup-before-declared-in-parent-scope missing=7 # slang-corpus/missed/used-before-declared
+lookup/wildcard-import-lookup-3 extra=13 # slang-corpus/false/undeclared-identifier-is-used-before-the-import-of-p2-that-supplies-it
+lookup/wildcard-import-lookup-4 extra=18 # slang-corpus/false/not-constant-expression-is-not-constant, svparse-upward-task-call-not-declared
+lookup/wildcard-imported-name-stays-visible-after-a-later-conflicti extra=7 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/weak-false
+lookup/wildcard-lookup-doesn-t-import-from-packages missing=11 # slang-corpus/missed/implicit-named-port-not-found
+member/always-comb-always-ff-restrictions missing=11,24 extra=19,23,27 # slang-corpus/weak-false, slang-corpus/weak-missed
+member/always-ff-timing-control-restrictions missing=10,11 extra=8 # slang-corpus/missed/blocking-in-always-ff, slang-corpus/weak-false, slang-corpus/weak-missed
+member/always-ff-timing-pass extra=6 # svparse-nonblocking-intra-assignment-delay-rejected
+member/blocking-statements-in-always-ff extra=5,9 # slang-corpus/weak-false, svparse-nonblocking-intra-assignment-delay-rejected
+member/clocking-block-errors missing=8,9,11,12,23 # slang-corpus/missed/const-eval-non-const-variable, slang-corpus/weak-missed
+member/driving-whole-elements-of-arrays-of-user-defined-nettype-net missing=20,21,24,27 extra=4 # slang-corpus/weak-false, slang-corpus/weak-missed
+member/elaboration-task-non-const-args missing=4 # slang-corpus/missed/const-eval-non-const-variable
+member/hierarchical-paths-with-collided-unnamed-generate-arrays extra=7 # slang-corpus/false/duplicate-declaration-generate-block-is-already-declared-in-this-scope
+member/instance-comparison missing=11 # slang-corpus/missed/cannot-compare-two-instances
+member/interconnect-nets missing=16,17 extra=21,26 # slang-corpus/false/undeclared-identifier-has-no-member, slang-corpus/weak-false, slang-corpus/weak-missed
+member/invalid-clocking-skew-and-cycle-delay-values extra=8,9 # slang-corpus/false/invalid-type-a-clocking-skew-is-not-negative
+member/invalid-continuous-assign missing=9,14,22,27,31,34,38 # slang-corpus/missed/const-eval-non-const-variable, slang-corpus/weak-missed
+member/invalid-nets missing=6,10 # slang-corpus/missed/command-line-error, slang-corpus/weak-missed
+member/invalid-user-defined-nettypes missing=7,14,26 extra=11 # slang-corpus/weak-false, slang-corpus/weak-missed
+member/let-declaration-errors missing=3,19 # slang-corpus/weak-missed
+member/let-typed-formals-accept-bit-stream-castable-actuals missing=14,15 extra=6,7 # slang-corpus/false/undeclared-identifier-is-not-declared-and-no-is-visible-above-m, slang-corpus/missed/assertion-arg-type-mismatch
+member/let-with-invalid-typed-argument-in-constant-expression extra=5 # slang-corpus/false/undeclared-identifier-is-not-declared-and-no-is-visible-above-m
+member/module-parameter-in-state-dependent-path-condition missing=5,6 # slang-corpus/missed/specify-path-bad-reference
+member/multi-value-delays-on-assignments-to-user-defined-nettype-ne extra=12,13,14,15,16 # slang-corpus/false/incompatible-types-cannot-assign-types
+member/net-alias-directives extra=37,38,39,40,41,42 # slang-corpus/false/invalid-instance-port-of-has-no-signal-of-its-name-for-to-connect, slang-corpus/false/undeclared-identifier-is-not-declared
+member/net-alias-errors missing=9 # slang-corpus/missed/expression-not-assignable
+member/net-alias-mixing-interconnect-and-regular-nets missing=5 # slang-corpus/missed/net-alias-common-net-type
+member/net-alias-of-a-select-by-hierarchical-name missing=5 # slang-corpus/missed/net-alias-hierarchical
+member/net-alias-of-struct-member-selects missing=8,9,11 # slang-corpus/weak-missed
+member/net-alias-overlap missing=3,5,11,12,15,22,23,24,29,36,42 extra=4,8 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/weak-missed
+member/net-types-can-be-unpacked-unions extra=4 # svparse-net-of-unpacked-union-rejected
+member/package-export-with-missing-member-name-regress extra=5 # slang-corpus/false/syntax-error-expected-before
+member/package-import-export-from-self missing=6,7,11 # slang-corpus/weak-missed
+member/pathpulse-specparams missing=6,8,9,10,11,12,13 # slang-corpus/missed/invalid-specify-dest, slang-corpus/missed/path-pulse-in-expr, slang-corpus/missed/path-pulse-invalid-path-name and 1 more
+member/repeated-time-units-declarations-cannot-add-values extra=4,15,16,21,22 # slang-corpus/false/invalid-type-timeprecision-is-declared-twice-in-one-element, slang-corpus/false/invalid-type-timeunit-is-declared-twice-in-one-element
+member/single-bit-vectored-and-scalared-nets-with-a-packed-dimensio missing=5,6,9 # slang-corpus/missed/command-line-error
+member/specify-path-errors missing=18,20,22,23,24,26,30,31,32,33,34 # slang-corpus/missed/invalid-specify-dest, slang-corpus/missed/invalid-specify-type, slang-corpus/missed/specify-path-bad-reference and 1 more
+member/specify-pulsestyle-directives missing=4 # slang-corpus/missed/invalid-specify-dest
+member/static-assert-elab-task missing=18 extra=13 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/static-assert
+member/static-assert-with-type-comparison-doesn-t-crash extra=4,6 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+member/system-timing-check-delayed-signal-arguments missing=12 # slang-corpus/missed/expression-not-assignable
+member/system-timing-check-errors missing=15,16,17,20,21 # slang-corpus/missed/bad-assignment, slang-corpus/missed/not-boolean-convertible, slang-corpus/weak-missed
+member/system-timing-check-invalid-event-terminals missing=5,6 # slang-corpus/missed/invalid-specify-type
+member/time-units-declarations extra=9,10,11 # slang-corpus/false/invalid-type-timeprecision-comes-before-the-other-items-of-its-element, slang-corpus/false/invalid-type-timeprecision-is-declared-twice-in-one-element, slang-corpus/false/invalid-type-timeunit-comes-before-the-other-items-of-its-element and 1 more
+member/time-units-error-cases missing=21 # slang-corpus/weak-missed
+member/timescale-missing-on-some-elems missing=2,5 # slang-corpus/missed/missing-time-scale
+member/user-defined-net-examples extra=56,57 # slang-corpus/false/undeclared-identifier-has-no-member
+member/user-defined-nettypes extra=t0:11,t0:16,t0:19,t0:20 # slang-corpus/false/invalid-type-the-data-type-of-a-nettype-cannot-be-enum-sdf, slang-corpus/false/syntax-error-expected-an-instance-after-the-strength-or-delay, slang-corpus/false/syntax-error-unexpected-in-expression and 1 more
+member/vectored-and-scalared-nets-without-a-packed-dimension extra=7,8,11,12 # slang-corpus/false/duplicate-declaration-net-is-already-declared-in-this-scope, slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unexpected-trailing-tokens-after-declaration-of and 2 more
+member/virtual-interfaces-of-different-types-comparison missing=19 # slang-corpus/missed/bad-binary-expression
+memberparsing/attribute-parsing-with-space-in-end-token extra=4 # slang-corpus/false/syntax-error-unexpected-end-of-file-expected-endmodule
+memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items extra=5,8,10 # slang-corpus/false/syntax-error-expected-before, slang-corpus/weak-false
+memberparsing/attributes-on-generate-regions-are-allowed missing=3 # slang-corpus/missed/attributes-not-allowed
+memberparsing/attributes-on-interface-extern-method-prototypes missing=3,4 # slang-corpus/missed/attributes-not-allowed, slang-corpus/missed/missing-extern-impl
+memberparsing/bind-directive-parsing missing=6 # slang-corpus/weak-missed
+memberparsing/checker-declaration-parsing missing=3,4,5,8,11,15 # slang-corpus/missed/always-in-checker, slang-corpus/missed/checker-port-direction-type, svparse-undeclared-names-not-reported
+memberparsing/class-lifetime-is-allowed-but-ignored-in-1800-2017 missing=2 # slang-corpus/missed/expected-identifier
+memberparsing/class-lifetime-is-error-in-1800-2023 missing=2 # slang-corpus/missed/expected-identifier
+memberparsing/class-method-override-specifier-parsing missing=8,14,17,21 # slang-corpus/missed/overriding-extends, slang-corpus/missed/specifiers-not-allowed, slang-corpus/weak-missed
+memberparsing/clocking-block-parser-errors missing=4,5,6 # slang-corpus/weak-missed
+memberparsing/config-parsing-errors missing=3,6,8 # slang-corpus/weak-missed
+memberparsing/config-specific-parse-error-for-extraneous-commas extra=2 # slang-corpus/weak-false
+memberparsing/constraint-override-specifier-parsing missing=4,6 # slang-corpus/missed/overriding-extends, slang-corpus/weak-missed
+memberparsing/constructor-defaulted-arg-list-errors missing=2 # svparse-undeclared-names-not-reported
+memberparsing/covergroup-inheritance-parsing-errors missing=7 # slang-corpus/weak-missed
+memberparsing/covergroup-parsing extra=12 # slang-corpus/false/undeclared-identifier-is-not-declared
+memberparsing/decl-modifier-errors missing=4,5 # slang-corpus/weak-missed
+memberparsing/error-for-disallowed-members missing=3,9,12,25 # slang-corpus/missed/not-allowed-in-cu, slang-corpus/missed/not-allowed-in-generate, slang-corpus/weak-missed and 1 more
+memberparsing/error-for-empty-struct-union missing=4 # slang-corpus/missed/expected-member
+memberparsing/errors-for-directives-inside-design-elements missing=9 # slang-corpus/missed/directive-inside-design-element
+memberparsing/errors-for-directives-inside-primitives-checkers-and-configs extra=3 # slang-corpus/weak-false
+memberparsing/extern-interface-method-parsing missing=4 # slang-corpus/missed/missing-extern-impl
+memberparsing/extern-module-primitive-parsing missing=2 extra=3,5 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/weak-false, slang-corpus/weak-missed
+memberparsing/gate-misplaced-strength-and-extra-delay-recovery missing=3 # slang-corpus/missed/unexpected-end-delim, slang-corpus/weak-missed
+memberparsing/gate-strength-errors missing=3,4 # slang-corpus/weak-missed
+memberparsing/genblock-parsing-regress missing=4 # slang-corpus/missed/expected-member
+memberparsing/interconnect-strength-and-expansion-hint-errors missing=5,6 # slang-corpus/missed/charge-with-tri-reg, slang-corpus/missed/initializer-required
+memberparsing/misplaced-wire-keyword-in-data-type missing=2 # slang-corpus/missed/wire-data-type
+memberparsing/missing-semicolon-error-recovery missing=3 extra=4 # slang-corpus/false/syntax-error-unterminated-variable-declaration-expected, slang-corpus/missed/expected-token
+memberparsing/net-alias-with-a-single-net extra=3 # slang-corpus/false/invalid-expression-an-alias-names-at-least-two-nets, slang-corpus/false/undeclared-identifier-is-not-declared
+memberparsing/net-decl-errors missing=3,4 # slang-corpus/missed/initializer-required, slang-corpus/weak-missed
+memberparsing/override-specifiers-on-class-constructor missing=3 # slang-corpus/missed/specifiers-not-allowed
+memberparsing/parameters-with-implicit-types-must-use-keyword missing=2,8,14 # slang-corpus/missed/implicit-param-type-keyword
+memberparsing/parser-list-error-recovery missing=12,18 extra=13,17 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-token, slang-corpus/weak-false
+memberparsing/pathpulse-specparam-errors missing=3,6 # slang-corpus/missed/pulse-control-pathpulse, slang-corpus/missed/pulse-control-specify-parent
+memberparsing/pathpulse-specparams missing=5 # svparse-undeclared-names-not-reported
+memberparsing/specify-block-parsing missing=17,18,19 # svparse-undeclared-names-not-reported
+memberparsing/specify-edge-identifiers-require-a-data-source extra=6 # slang-corpus/weak-false
+memberparsing/struct-member-invalid-token extra=4 # slang-corpus/false/syntax-error-unterminated-variable-declaration-expected, slang-corpus/weak-false
+memberparsing/subroutine-prototype-errors missing=3 # slang-corpus/missed/subroutine-prototype-scoped
+memberparsing/super-new-inside-begin-end-block-not-first-statement missing=11 # slang-corpus/missed/invalid-super-new
+memberparsing/super-new-parsing missing=7 extra=13 # slang-corpus/missed/invalid-super-new, slang-corpus/missed/super-no-base, svparse-this-super-local-this-rejected
+memberparsing/task-constructor-parse-errors missing=15,19 extra=3,6,10,13,17 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/not-aclass, slang-corpus/weak-false and 1 more
+memberparsing/trailing-block-names-errors missing=8,10,11 extra=5 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/always-without-timing-control, slang-corpus/weak-missed
+memberparsing/trailing-block-names-ok extra=7 # svparse-labelled-block-in-case-generate-rejected
+memberparsing/type-operator-data-decl-without-var-error missing=5 # slang-corpus/missed/command-line-error
+memberparsing/type-reference-local-variable-declaration-without-var missing=5 # slang-corpus/missed/command-line-error
+memberparsing/typo-keyword-in-expected-location extra=6 # slang-corpus/weak-false
+memberparsing/typo-keyword-in-parsemember-alwasy-close-to-always extra=4 # slang-corpus/false/syntax-error-unterminated-declaration-expected
+memberparsing/udp-ansi-ports-with-attributes missing=2,3,7 # slang-corpus/missed/expected-member, slang-corpus/missed/expected-token, slang-corpus/missed/expected-udp-port and 3 more
+memberparsing/v1800-2023-timescale-not-allowed-in-design-element missing=3 # slang-corpus/missed/directive-inside-design-element
+multiassign/always-comb-drivers-within-nested-functions missing=10 extra=14 # slang-corpus/weak-false, svparse-multiple-drivers-only-seen-locally
+multiassign/assign-to-invalid-mod-instance-in-interface-instance missing=7 # slang-corpus/missed/invalid-instance-for-parent
+multiassign/assigning-to-input-ports missing=4,10,16 extra=2 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, slang-corpus/weak-missed, svparse-multiple-drivers-only-seen-locally
+multiassign/assigning-to-modport-through-modport missing=12 # svparse-multiple-drivers-only-seen-locally
+multiassign/assigning-to-output-clock-var missing=4 # slang-corpus/missed/clock-var-target-assign
+multiassign/driver-checking-applied-to-subroutine-ref-args missing=15 # svparse-multiple-drivers-only-seen-locally
+multiassign/function-arg-defaults-with-multi-driver-checking missing=4 # svparse-multiple-drivers-only-seen-locally
+multiassign/hierarchical-driver-errors missing=14 # svparse-multiple-drivers-only-seen-locally
+multiassign/iface-connection-multi-driven-through-array-errors missing=15,19,23 # svparse-multiple-drivers-only-seen-locally
+multiassign/instance-caching-with-downward-names missing=4 # svparse-multiple-drivers-only-seen-locally
+multiassign/instance-caching-with-root-scope-upward-names missing=3 # svparse-multiple-drivers-only-seen-locally
+multiassign/invalid-selection-driver-bounds-regress-gh-1141 missing=6 # slang-corpus/missed/range-oob
+multiassign/malformed-literal-checker-arg-driver-crash-regress-gh-1884 missing=7 # svparse-assertion-without-clock-not-reported
+multiassign/modport-multi-driven-errors missing=8,18 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-complicated-modport-expressions missing=18,21 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-for-output-port-variable-with-initializer missing=3 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-from-non-procedural-contexts missing=30,31,32,43,48 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-from-various-syscalls missing=6,9 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-through-ref-port-expressions-with-non-literal-s missing=41 extra=4,10,16,22,27,33 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-through-ref-ports missing=6,33 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-through-ref-ports-2 missing=5,10,15,24,29 extra=2,3,8,13,22,27 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-through-ref-ports-3 missing=4,8,13 extra=2 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-through-ref-ports-4 extra=2,3 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/weak-false
+multiassign/multi-assign-through-the-with-range-of-a-streaming-unpack missing=5,6,10,14 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-assign-via-mutually-referential-interfaces extra=4 # svparse-interface-instance-by-hierarchical-name-rejected
+multiassign/multi-assign-with-procedural-assign-force-events missing=16 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-driven-errors-through-call-expressions-from-normal-alw missing=11 # svparse-multiple-drivers-only-seen-locally
+multiassign/multi-ports-with-output-segments-register-drivers-correctly missing=11 # svparse-multiple-drivers-only-seen-locally
+multiassign/multiple-always-assigns missing=10 extra=23 # slang-corpus/weak-false, svparse-multiple-drivers-only-seen-locally
+multiassign/multiple-driver-errors missing=18,24,28 # slang-corpus/weak-missed, svparse-multiple-drivers-only-seen-locally
+multiassign/multiple-layers-of-interface-ports-and-cache-interaction missing=7 # svparse-multiple-drivers-only-seen-locally
+multiassign/nettype-aliases-are-the-same-nettype missing=8,21 # slang-corpus/missed/user-def-port-two-sided, svparse-multiple-drivers-only-seen-locally
+multiassign/udnt-resolution-func-driven-arg missing=6 # slang-corpus/missed/ntresolve-arg-modify
+numeric/svint-operator-crash-regression-gh-469 missing=3,4,5,6 # slang-corpus/missed/expected-token
+parameter/constant-function-calls-by-hierarchical-or-upward-name extra=22,28 # slang-corpus/false/not-constant-a-call-of-is-not-a-constant-expression, slang-corpus/false/not-constant-expression-is-not-constant, svparse-upward-task-call-not-declared
+parameter/defparam-conflicting-resolution missing=8 # slang-corpus/missed/def-param-target-change
+parameter/defparam-in-loop-regress-gh-1081 extra=14 # slang-corpus/false/invalid-expression-a-defparam-in-a-generate-block-cannot-reach-which-t
+parameter/defparam-on-implicitly-typed-parameter-with-unsupported-valu extra=6 # slang-corpus/false/incompatible-types-cannot-assign-types
+parameter/defparam-target-must-be-a-parameter missing=4 # slang-corpus/missed/def-param-target
+parameter/defparam-target-outside-bind-hierarchy missing=3 # slang-corpus/missed/defparam-bad-hierarchy
+parameter/defparam-with-instance-array-ports missing=6 # slang-corpus/missed/defparam-bad-hierarchy
+parameter/defparams-targeting-parameters-in-blocks-and-subroutines missing=28,29,30,31,32,33 # slang-corpus/missed/def-param-local
+parameter/implicit-param-with-unpacked-dimensions missing=3 # slang-corpus/missed/unpacked-array-param-type
+parameter/invalid-param-assign-regress-gh-420 missing=6 # slang-corpus/missed/expected-token
+parameter/invalid-param-override-option-handling extra=2 # svparse-module-without-parameter-default-elaborated-as-top
+parameter/module-parameterization-errors missing=3,10 extra=19 # slang-corpus/missed/param-has-no-value, slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+parameter/multiple-type-parameters-in-declaration-list-regress extra=34,48,73,78 # svparse-module-without-parameter-default-elaborated-as-top, svparse-type-parameter-list-continuation-taken-as-value
+parameter/options-to-override-top-level-params extra=6 # svparse-module-without-parameter-default-elaborated-as-top
+parameter/package-type-parameter-missing-initializer missing=3 # slang-corpus/missed/body-param-no-initializer
+parameter/package-value-parameter-missing-initializer missing=3 # slang-corpus/missed/body-param-no-initializer
+parameter/param-initialize-self-reference missing=2 # slang-corpus/missed/used-before-declared
+parameter/parameter-default-checking-spurious-error-regress extra=6 # svparse-type-parameter-list-continuation-taken-as-value
+parameter/parameter-port-with-package-scoped-type-regress extra=6 # svparse-module-without-parameter-default-elaborated-as-top
+parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach extra=74 # slang-corpus/false/not-constant-cannot-index-this-value-in-a-constant-expression
+parameter/recursive-parameter-found-while-binding-its-initializer extra=47,56 # slang-corpus/false/circular-parameter-parameter-depends-on-itself, slang-corpus/false/not-constant-the-return-type-of-is-unknown
+parameter/recursive-parameter-function missing=5,20 extra=3,10,17 # slang-corpus/false/circular-parameter-parameter-depends-on-itself, slang-corpus/missed/const-eval-id-used-in-cebefore-decl, svparse-recursive-default-argument-not-reported
+parameter/top-level-params extra=5 # svparse-module-without-parameter-default-elaborated-as-top
+parameter/type-parameter-missing-initializer missing=3 # slang-corpus/missed/body-param-no-initializer
+parameter/type-parameters-unset-bad missing=9 # slang-corpus/missed/param-has-no-value
+parameter/unused-param-defaults-are-still-checked-for-correctness missing=13,16 # svparse-undeclared-names-not-reported
+parameter/v1800-2023-type-parameter-with-type-restriction-errors missing=11 # slang-corpus/missed/type-restriction-mismatch
+port/additional-explicit-port-expression-checks missing=4 # slang-corpus/missed/const-eval-non-const-variable, slang-corpus/missed/port-expr-member-parent
+port/ansi-enum-port-followed-by-struct-port extra=4,5 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/false/undeclared-identifier-is-not-declared
+port/ansi-port-initializers missing=6 # slang-corpus/missed/ansi-iface-port-default, slang-corpus/missed/const-eval-non-const-variable
+port/clocking-blocks-in-modports extra=43 # slang-corpus/false/invalid-expression-this-assertion-has-no-clock-write-one-or-declare-a
+port/concatenations-of-interconnect-nets-in-port-connections missing=8,9,11,13 # slang-corpus/missed/bad-concat-expression, slang-corpus/weak-missed
+port/duplicate-port-names extra=2,3,4 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration
+port/empty-non-ansi-port extra=7 # slang-corpus/weak-false
+port/explicit-ansi-ports missing=11 # slang-corpus/weak-missed
+port/external-modport-connection missing=15,16 # slang-corpus/missed/invalid-modport-access, slang-corpus/missed/modport-conn-mismatch
+port/generic-interface-ports missing=15 # slang-corpus/missed/invalid-modport-access
+port/hierarchical-interface-port-connection extra=3,4 # svparse-interface-instance-by-hierarchical-name-rejected
+port/implicit-named-port-connection-to-implicit-net-from-later-co extra=6,9 # slang-corpus/false/invalid-instance-port-of-has-no-signal-of-its-name-for-to-connect, slang-corpus/false/undeclared-identifier-the-implicit-connection-value-has-no-signal-in-s
+port/implicit-net-creation-with-missing-identifier-in-port-connec missing=6 # slang-corpus/missed/expected-expression
+port/implicit-nets-not-created-for-locally-bound-names-in-port-co missing=10,11 # slang-corpus/missed/auto-from-non-procedural
+port/inout-port-conn-to-variable missing=7,8 # slang-corpus/missed/in-out-var-port-conn
+port/inout-ports-cannot-have-defaults missing=3 # slang-corpus/missed/disallowed-port-default
+port/inout-uwire-port-errors missing=3,6,9,20 # slang-corpus/missed/in-out-uwire-conn, slang-corpus/missed/in-out-uwire-port, slang-corpus/missed/port-concat-in-out
+port/instance-array-port-connection-errors missing=26 # slang-corpus/weak-missed
+port/instance-array-port-connections extra=26 # slang-corpus/false/incompatible-types-type-cannot-be-connected-to-input-port
+port/interconnect-ports missing=2,6,24 extra=12,13 # slang-corpus/weak-false, slang-corpus/weak-missed
+port/malformed-interface-instance missing=6 extra=7 # slang-corpus/weak-false, slang-corpus/weak-missed
+port/modport-conn-mismatches missing=9,10 # slang-corpus/missed/modport-conn-mismatch
+port/module-ansi-interface-ports missing=10,12 # slang-corpus/missed/port-type-not-interface-or-data, slang-corpus/missed/top-module-iface-port
+port/module-as-interface-port-def missing=5 # slang-corpus/missed/port-type-not-interface-or-data, slang-corpus/missed/top-module-iface-port
+port/module-non-ansi-inout-ports-with-only-a-data-type missing=4,5,6,7 extra=3 # slang-corpus/weak-false, slang-corpus/weak-missed, svparse-multiple-drivers-only-seen-locally
+port/module-non-ansi-ports missing=8,12,15,16,24 extra=2,29 # slang-corpus/missed/redefinition, slang-corpus/weak-false, slang-corpus/weak-missed
+port/module-port-connections missing=14,27,36 extra=54 # slang-corpus/missed/used-before-declared, slang-corpus/weak-false, slang-corpus/weak-missed
+port/more-port-connection-tests missing=53,73 extra=66 # slang-corpus/weak-false, slang-corpus/weak-missed
+port/multi-port-connection-conversion-error-with-user-defined-net missing=12 extra=3 # slang-corpus/missed/no-implicit-conversion, slang-corpus/weak-false
+port/non-ansi-interface-port-dimensions-see-body-declarations missing=6 # slang-corpus/missed/used-before-declared
+port/non-ansi-port-errors missing=29 extra=43,47 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/bad-concat-expression, slang-corpus/missed/value-exceeds-max-bit-width
+port/non-ansi-port-locations extra=12,13 # slang-corpus/false/syntax-error-expected-an-instance-after-the-strength-or-delay, svparse-nettype-of-int-rejected
+port/ref-port-cannot-be-left-unconnected missing=6 # slang-corpus/missed/ref-port-unconnected
+port/typed-input-port-with-non-net-data-type-gh-1853-2 missing=2 # slang-corpus/missed/invalid-net-type
+port/unconnected-ref-port-errors missing=10,11 extra=2,3 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, slang-corpus/missed/ref-port-unconnected and 1 more
+portanalysis/inconsistent-port-collapsing missing=14 extra=2 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, slang-corpus/weak-missed
+portanalysis/interconnect-port-connected-to-variable missing=7 # slang-corpus/missed/interconnect-port-var
+portanalysis/multi-port-with-an-invalid-component-still-resolves-all-port missing=2 # slang-corpus/missed/range-select-reversed
+portanalysis/user-defined-nettype-port-connection-errors missing=26,30,32,34,39 extra=17 # slang-corpus/false/undeclared-identifier-is-used-before-its-declaration, slang-corpus/missed/user-def-port-two-sided, slang-corpus/weak-missed
+preprocessor/conditional-ifdef-expression missing=16,24 # slang-corpus/missed/expected-token
+preprocessor/conditional-ifdef-expression-followed-by-a-directive-on-the missing=5,7 extra=6,9,11 # slang-corpus/false/syntax-error-unexpected-trailing-tokens-after-declaration-of, slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/false/undeclared-identifier-unknown-type and 1 more
+preprocessor/conditional-ifdef-expression-nested-negation missing=4,7,10,13,18,19 extra=5,11,16 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/false/undeclared-identifier-unknown-type, slang-corpus/missed/expected-declarator and 2 more
+preprocessor/conditional-ifdef-expression-precedence missing=9 # slang-corpus/missed/expected-token
+preprocessor/coverage-control-macros-can-be-redefined-and-undefined missing=3,7 # slang-corpus/missed/expected-declarator, slang-corpus/missed/undefine-builtin-directive
+preprocessor/directive-in-the-middle-of-another-directive extra=13 # slang-corpus/false/preprocessor-error-begin-keywords-takes-a-version-string
+preprocessor/directives-in-macro-definitions-don-t-end-skipped-blocks missing=4,10,16,19 # slang-corpus/missed/expected-token, svparse-undeclared-names-not-reported
+preprocessor/escaped-identifier-that-turns-into-triple-quoted-macro-strin missing=3 extra=2 # slang-corpus/missed/expected-member, slang-corpus/weak-false
+preprocessor/escaped-macro-with-arguments extra=5,6 # slang-corpus/false/preprocessor-error-not-followed-by-a-directive-name, slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/false/syntax-error-expected-found-3 and 1 more
+preprocessor/escaped-name-at-end-of-macro-stringify-is-a-continuation missing=4,8 extra=2,3,6 # slang-corpus/false/syntax-error-unexpected-trailing-tokens-after-declaration-of, slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-identifier and 4 more
+preprocessor/file-location-of-macro-body-and-macro-argument-tokens extra=2,5 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/false/undeclared-identifier-unknown-type
+preprocessor/invalid-macro-concatenation-regress-gh-1484 missing=4 extra=2 # slang-corpus/false/undeclared-identifier-is-not-declared, svparse-undeclared-names-not-reported
+preprocessor/line-directive-split-across-lines extra=2,3,4 # slang-corpus/false/preprocessor-error-line-expected-a-line-number-a-file-name-string-and, slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+preprocessor/macro-arg-concat-with-multiple-adjacent-tokens extra=4,10 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-expected-found-3, slang-corpus/false/syntax-error-expected-in-an-assignment-found and 1 more
+preprocessor/macro-arg-implicit-concat-after-expansion extra=3 # slang-corpus/false/syntax-error-expected-a-statement-found, slang-corpus/false/syntax-error-expected-found, slang-corpus/false/syntax-error-expected-found-3 and 1 more
+preprocessor/macro-bonkers-arg-substitution missing=5 extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member
+preprocessor/macro-concat-into-block-comment-missing-terminator missing=12 extra=4 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/weak-false, slang-corpus/weak-missed
+preprocessor/macro-concat-into-line-comment extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+preprocessor/macro-concat-whitespace-bug extra=3 # slang-corpus/false/syntax-error-unterminated-declaration-expected
+preprocessor/macro-consecutive-pastes missing=5,6 extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member, slang-corpus/missed/expected-token and 3 more
+preprocessor/macro-defining-new-macro-with-newlines extra=4,13 # slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, svparse-define-of-a-formal-name-rejected
+preprocessor/macro-directive-token-substitution-via-arg missing=5 extra=3 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member
+preprocessor/macro-expansion-with-asterisks-regress missing=3 extra=5 # slang-corpus/missed/unexpected-end-delim, slang-corpus/weak-false, slang-corpus/weak-missed
+preprocessor/macro-indirect-ifdef-branch missing=5 extra=4,7 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-declarator and 1 more
+preprocessor/macro-inside-an-escaped-identifier extra=4 # svparse-macro-paste-leaves-parts-unexpanded
+preprocessor/macro-invalid-argument-handling missing=7,8 # slang-corpus/weak-missed
+preprocessor/macro-meta-repetition missing=11 extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member
+preprocessor/macro-missing-arg-with-stringification-crash-regress missing=8 # slang-corpus/missed/expected-token
+preprocessor/macro-named-with-keyword missing=3 extra=2 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unterminated-variable-declaration-expected, slang-corpus/missed/implicit-not-allowed
+preprocessor/macro-string-expansions missing=7,8,9,10,11,16,17,18,21,22,23,25,26 extra=2,3,4,5 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member, slang-corpus/missed/not-allowed-in-cu and 1 more
+preprocessor/macro-string-expansions-2 missing=7,8 extra=4 # slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/missed/expected-declarator
+preprocessor/macro-stringify-escapes-are-processed-correctly missing=4,5 # slang-corpus/missed/error-task
+preprocessor/macro-stringify-missing-quote missing=3 extra=2 # slang-corpus/weak-false, slang-corpus/weak-missed
+preprocessor/macro-triple-quoted-stringify extra=5,7 # slang-corpus/false/preprocessor-error-is-only-meaningful-inside-a-define-body, slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unterminated-declaration-expected
+preprocessor/macro-usage-of-nested-define-within-same-expansion-gh-2030 extra=4,8,9 # slang-corpus/false/syntax-error-expected-after-parameter-declaration, slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/false/syntax-error-unexpected-end-of-file-expected-endmodule and 1 more
+preprocessor/macro-with-block-comment missing=3 extra=2 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/false/undeclared-identifier-unknown-type, slang-corpus/missed/expected-token and 1 more
+preprocessor/macro-with-line-comment missing=5 extra=2 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-token
+preprocessor/macro-with-line-comment-with-continuation missing=5 extra=2,3 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/false/undeclared-identifier-unknown-type, slang-corpus/missed/expected-token and 1 more
+preprocessor/macro-with-nested-ifdef-regress-gh-1677 extra=11 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, svparse-define-of-a-formal-name-rejected
+preprocessor/mismatch-macro-stringification-delimiters missing=3 extra=2 # slang-corpus/missed/expected-member, slang-corpus/weak-false
+preprocessor/nested-ifdef-and-macros missing=9 extra=2 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-declarator
+preprocessor/nested-macro-with-different-body-locations missing=9 extra=4 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member, svparse-define-of-a-formal-name-rejected
+preprocessor/nested-token-paste-in-parameterized-macro-gh-1782 extra=4,18,31,52,53 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-expected-an-expression-found, slang-corpus/false/syntax-error-unterminated-declaration-expected and 1 more
+preprocessor/newline-handling-in-macros-with-comments-and-triple-quoted-s missing=3,9,13 extra=12 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/not-allowed-in-cu, svparse-undeclared-names-not-reported
+preprocessor/non-macro-replacement-with-backtick-crash-regress missing=4 extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member, slang-corpus/weak-missed
+preprocessor/not-recursive-macros missing=6 extra=3 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member
+preprocessor/pragma-expressions-errors missing=3,5,8,10,11,12,13,16,20 # slang-corpus/missed/expected-pragma-expression, slang-corpus/missed/expected-token, slang-corpus/missed/not-allowed-in-cu and 1 more
+preprocessor/pragma-number-parsing-regression-2 missing=2 # slang-corpus/missed/expected-pragma-expression, slang-corpus/missed/unknown-directive
+preprocessor/pragma-protect-base64 extra=3,4 # slang-corpus/false/syntax-error-unexpected-trailing-tokens-after-declaration-of, slang-corpus/false/undeclared-identifier-unknown-type
+preprocessor/pragma-protect-base64-errors extra=3,4 # slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/false/syntax-error-unterminated-declaration-expected
+preprocessor/pragma-protect-error-handling missing=24 # slang-corpus/missed/expected-pragma-expression
+preprocessor/pragma-protect-lrm-example extra=9,12,14,15,18,20,25 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/false/syntax-error-unexpected-trailing-tokens-after-declaration-of and 2 more
+preprocessor/pragma-protect-raw-data-with-a-byte-count-that-overruns-the missing=7 extra=5 # slang-corpus/false/undeclared-identifier-unknown-type, slang-corpus/missed/expected-token, svparse-undeclared-names-not-reported
+preprocessor/pragma-protect-uuencode missing=6 extra=3,4 # slang-corpus/false/preprocessor-error-not-followed-by-a-directive-name, slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-declarator
+preprocessor/pragma-protect-uuencode-errors extra=4 # slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/false/syntax-error-unterminated-declaration-expected
+preprocessor/pragma-protect-with-multiline-macro-expansion extra=3 # slang-corpus/false/syntax-error-unterminated-declaration-expected
+preprocessor/pragma-protect-wrong-block-byte-count extra=3 # slang-corpus/false/undeclared-identifier-unknown-type
+preprocessor/pragma-protect-wrong-line-byte-count extra=3 # slang-corpus/false/undeclared-identifier-unknown-type
+preprocessor/preproc-stringify-assertion-regress-gh-451 extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration
+preprocessor/recursive-macros missing=9 extra=2 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/weak-missed
+preprocessor/recursive-macros-passed-as-arguments-from-their-own-body missing=15 extra=3 # slang-corpus/false/syntax-error-unexpected-token-skipping-to-the-next-declaration, slang-corpus/missed/expected-member
+preprocessor/spurious-errors-inside-stringified-macro-expansion-regressio extra=2,4,5,6 # slang-corpus/false/preprocessor-error-not-followed-by-a-directive-name, slang-corpus/weak-false
+preprocessor/triple-quoted-macro-stringification-not-allowed-in-2017 missing=3 extra=2 # slang-corpus/missed/expected-member, slang-corpus/weak-false
+preprocessor/triple-quoted-string-inside-macro-stringification missing=3 extra=2 # slang-corpus/missed/expected-member, slang-corpus/weak-false
+preprocessor/trying-to-redefine-built-in-macro missing=2 # slang-corpus/missed/invalid-macro-name
+preprocessor/two-expansions-of-same-macro missing=4,7 extra=2 # slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-declarator, slang-corpus/missed/expected-token and 2 more
+preprocessor/undef-builtin missing=2 # slang-corpus/missed/undefine-builtin-directive
+preprocessor/unknown-function-like-macro missing=3 # slang-corpus/missed/expected-declarator, slang-corpus/weak-missed
+preprocessor/unknown-macro-as-arg-not-an-error missing=3 extra=2 # slang-corpus/false/syntax-error-expected-a-name-to-declare-found, slang-corpus/false/syntax-error-unterminated-declaration-expected, slang-corpus/missed/expected-token and 2 more
+primitive/bidirectional-switch-arrays-slice-their-terminals extra=10 # slang-corpus/weak-false
+primitive/more-udp-error-cases missing=4 # slang-corpus/weak-missed
+primitive/more-udp-overlapping-row-errors missing=6,8,9,20,22,34 # slang-corpus/missed/udp-dup-diff-output
+primitive/most-gates-can-t-attach-to-user-defined-nettypes missing=13,19,27,31 # slang-corpus/weak-missed
+primitive/udp-all-x-rows-that-keep-an-x-state missing=4,10,16 # slang-corpus/missed/udp-all-x
+primitive/udp-errors missing=3,11,26,33,39,42,47,56,63,104,112 extra=4,12,19,50 # slang-corpus/false/invalid-type-a-table-row-has-n-input-field-s-not-n, slang-corpus/missed/primitive-two-ports, slang-corpus/missed/udp-all-x and 3 more
+primitive/udp-initial-values-must-use-init-val-forms extra=2,3,4,5 # slang-corpus/false/invalid-type-the-initial-value-of-a-primitive-is-n-n-or-x
+primitive/udp-instances-error-checking missing=10,11 extra=14 # slang-corpus/false/syntax-error-unexpected-in-expression, slang-corpus/missed/expected-net-delay, slang-corpus/weak-missed
+primitive/udp-uppercase-b-in-output-field extra=6,16 # slang-corpus/false/syntax-error-is-not-an-output-symbol
+primitive/udp-with-wildcard-ports-from-an-extern-declaration extra=3,12,14,15,20,22,27,38,39,40,41 # slang-corpus/false/invalid-type-a-table-row-has-n-input-field-s-not-n, slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/false/too-many-ports-primitive-has-n-terminals-not-n
+sensitivity/sensitivity-list-always-comb-static-class-prop-function-call extra=13 # slang-corpus/false/invalid-lvalue-this-expression-cannot-be-assigned-to
+serializer/json-dump extra=48 # slang-corpus/false/syntax-error-expected-found-3, slang-corpus/false/undeclared-identifier-is-not-declared
+serializer/json-dump-sequence-with-iff-clause extra=9 # slang-corpus/false/syntax-error-expected-found-2, slang-corpus/false/syntax-error-expected-found-3, slang-corpus/false/syntax-error-expected-to-close-the-argument-list-found and 1 more
+statement/additional-statement-block-items extra=5,6,7 # slang-corpus/false/syntax-error-declarations-come-before-the-statements-of-a-block, slang-corpus/false/undeclared-identifier-function-is-not-declared, svparse-let-in-statement-block-rejected and 1 more
+statement/assertion-at-compile-time missing=6 # slang-corpus/missed/const-eval-assertion-failed
+statement/assertion-statements missing=12 # slang-corpus/missed/not-boolean-convertible
+statement/bad-statements-leaving-nested-blocks-unbound missing=14 # slang-corpus/missed/concurrent-assert-not-in-proc
+statement/case-statement-unevaluated-items-invalid missing=11,18,19,31 # slang-corpus/missed/index-value-invalid, slang-corpus/missed/range-oob
+statement/case-statements missing=10,19,24,29,41,50,55 # slang-corpus/missed/always-without-timing-control, slang-corpus/missed/no-common-comparison-type, slang-corpus/weak-missed
+statement/clocking-block-as-event-control missing=12 # slang-corpus/missed/clocking-block-event-edge
+statement/concurrent-assertions-not-allowed-in-tasks missing=4 # slang-corpus/missed/concurrent-assert-not-in-proc
+statement/conditional-statement-expression-pattern-matching extra=6,7,36 # slang-corpus/false/undeclared-identifier-is-not-declared
+statement/const-eval-of-timed-statements-is-not-constant missing=4 # slang-corpus/weak-missed
+statement/deferred-assertion-error-cases missing=12,13,14,15,16 # slang-corpus/missed/deferred-assert-auto-ref-arg, slang-corpus/missed/deferred-assert-non-void, slang-corpus/missed/deferred-assert-out-arg and 1 more
+statement/delay-statements missing=12 extra=15 # slang-corpus/false/syntax-error-unexpected-trailing-tokens-after-declaration-of, slang-corpus/weak-missed
+statement/disable-statements missing=26 # slang-corpus/weak-missed
+statement/disallowed-fork-join-with-nested-blocks-in-multi-statement-f missing=10,16,28,33 extra=6,14,22 # slang-corpus/weak-false, slang-corpus/weak-missed
+statement/event-control-statements missing=26,30 extra=11 # slang-corpus/false/invalid-expression-is-a-value-and-not-a-statement, slang-corpus/false/syntax-error-expected-found-2, slang-corpus/false/syntax-error-expected-found-3 and 4 more
+statement/expression-scoped-iterators-in-contexts-that-disallow-automa missing=5,7,11,12 # slang-corpus/missed/auto-from-non-blocking-timing, slang-corpus/missed/auto-from-non-procedural
+statement/for-loop-expression-error-checking missing=6 # slang-corpus/missed/initializer-required
+statement/foreach-loop-errors missing=12 # slang-corpus/weak-missed
+statement/foreach-loop-iterator-regression-410 extra=3,4 # svparse-module-without-parameter-default-elaborated-as-top
+statement/foreach-loop-variables-can-t-exceed-the-array-dimensions-for extra=9,10,20,21,23,25 # slang-corpus/false/class-rule-foreach-names-n-index-variables-but-int-has-n-dimensions, slang-corpus/false/class-rule-foreach-names-n-index-variables-but-int-n-n-has-n-dimension, slang-corpus/false/class-rule-foreach-names-n-index-variables-but-the-array-has-n-dimensi
+statement/foreach-loop-with-function-call-as-array-name missing=23,31 # slang-corpus/missed/foreach-call-expr
+statement/foreach-over-wildcard-associative-array missing=4 # slang-corpus/missed/foreach-wildcard-index
+statement/if-statement-unevaluated-branches-invalid missing=12 # slang-corpus/missed/index-value-invalid
+statement/immediate-assertions-not-allowed-at-module-level-gh-1789 missing=4,5,6 # slang-corpus/missed/immediate-assert-not-in-proc
+statement/intra-assignment-timing-control-with-assignment-pattern extra=17 # svparse-nonblocking-intra-assignment-delay-rejected
+statement/loop-statement-errors missing=5,7,8 # slang-corpus/missed/not-boolean-convertible, slang-corpus/weak-missed
+statement/nested-patterns-on-void-tagged-union-members missing=9 # slang-corpus/missed/bad-assignment
+statement/non-blocking-event-control-reference-to-auto missing=6,7 # slang-corpus/missed/auto-from-non-blocking-timing
+statement/non-blocking-intra-assignment-delays-are-allowed-in-always-c extra=5 # svparse-nonblocking-intra-assignment-delay-rejected
+statement/nonblocking-assignment-in-a-constant-function-call extra=6 # slang-corpus/false/not-constant-a-constant-function-cannot-use-nonblocking-assignments-or
+statement/nonblocking-event-triggers-with-timing-don-t-block missing=8,9,14,17,20 extra=13 # slang-corpus/missed/blocking-in-always-ff, slang-corpus/weak-false, slang-corpus/weak-missed
+statement/null-edge-event-expression missing=4,8 # slang-corpus/missed/expr-must-be-integral
+statement/parallel-blocks-invalid-in-constexpr missing=6 extra=5 # slang-corpus/weak-false, slang-corpus/weak-missed
+statement/pattern-case-statement-invalid-filter missing=7 # slang-corpus/missed/not-boolean-convertible
+statement/pattern-matching-error-cases missing=7,9,10,13,14 # slang-corpus/missed/unknown-member, slang-corpus/weak-missed
+statement/procedural-assign-deassign-errors missing=14,15,19,20,21 extra=9 # slang-corpus/missed/auto-from-non-procedural, slang-corpus/missed/command-line-error, slang-corpus/weak-missed and 1 more
+statement/procedural-checker-statement-restrictions missing=7,12 # slang-corpus/missed/checker-in-fork-join, slang-corpus/missed/checker-not-in-proc
+statement/randcase-statements missing=11 # slang-corpus/missed/expr-must-be-integral
+statement/randsequence-code-blocks-follow-the-rules-of-the-enclosing-p extra=6,7,8,9 # slang-corpus/false/invalid-statement-a-final-procedure-takes-no-time, slang-corpus/false/invalid-statement-function-calls-the-task-which-may-block, slang-corpus/false/timing-in-function-function-cannot-contain-a-delay-event-control-or-wa and 1 more
+statement/randsequence-constant-negative-weights-and-rand-join-bias-ou missing=7,8,9,10,11,12 # slang-corpus/missed/expected-declarator, slang-corpus/missed/expected-token, slang-corpus/missed/implicit-not-allowed and 5 more
+statement/randsequence-errors missing=7,8,9,12 # slang-corpus/missed/expr-must-be-integral, slang-corpus/missed/index-value-invalid, slang-corpus/missed/not-boolean-convertible and 2 more
+statement/recursive-function-default-arg-crash-regress-gh-1485 missing=2 # svparse-recursive-default-argument-not-reported
+statement/ref-args-in-fork-join-blocks missing=6 # slang-corpus/missed/ref-arg-fork-join
+statement/repeat-event-controls missing=9,10 # slang-corpus/weak-missed
+statement/statement-block-with-label-and-name missing=3 # slang-corpus/missed/label-and-name
+statement/statement-context-error-handling-regress-gh-1480 extra=23,24,25 # slang-corpus/weak-false
+statement/statement-restrictions-inside-final-blocks missing=7,8,9,10,11 # slang-corpus/weak-missed
+statement/statement-restrictions-inside-functions missing=11 extra=8,28 # slang-corpus/weak-false, slang-corpus/weak-missed
+statement/synchronous-drives missing=15,18,19,23,31 # slang-corpus/missed/clock-var-target-assign, slang-corpus/weak-missed
+statement/tagged-pattern-error-handling-regress-gh-1483 extra=18,22 # slang-corpus/false/syntax-error-expected-a-statement-found, slang-corpus/weak-false
+statement/unnecessary-block-warning extra=86 # slang-corpus/weak-false
+statement/void-casted-function-call-statement-diags missing=11 # slang-corpus/weak-missed
+statement/wait-statements missing=10 # slang-corpus/missed/not-boolean-convertible
+statementparsing/randsequence-parsing-error-cases missing=5,7,8,11 # slang-corpus/missed/redefinition, slang-corpus/weak-missed, svparse-undeclared-names-not-reported
+subroutine/dpi-exports missing=12,14,15,21,25,28,30 # slang-corpus/missed/invalid-dpireturn-type, slang-corpus/weak-missed
+subroutine/dpi-import-with-unnamed-formal-arguments-missing-values missing=6,7 extra=3 # slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/weak-missed, svparse-prototype-argument-without-name-rejected
+subroutine/dpi-imports missing=6,7 extra=3 # slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/weak-missed, svparse-prototype-argument-without-name-rejected
+subroutine/dpi-integer-time-return-type-invalid missing=3,4,11,12,13,14 # slang-corpus/missed/invalid-dpireturn-type
+subroutine/dpi-signature-checking missing=5,7,14,19,24,32 # slang-corpus/missed/dpiexport-duplicate-cid, slang-corpus/missed/dpisignature-mismatch
+subroutine/dpi-signature-mismatch-between-packed-and-unpacked-open-arra extra=3 # svparse-dpi-open-array-rejected
+subroutine/expected-subroutine-port-with-net-header missing=4 # slang-corpus/missed/expected-function-port
+subroutine/extern-iface-method-for-iface-array missing=3,7,14,17 # slang-corpus/missed/extern-iface-array-method, slang-corpus/missed/missing-export-impl, slang-corpus/missed/missing-extern-impl
+subroutine/extern-interface-method-errors missing=3,14,15,16,17,21,25,34,37 extra=7,9 # slang-corpus/missed/dup-interface-extern-method, slang-corpus/missed/missing-export-impl, slang-corpus/missed/missing-extern-impl and 5 more
+subroutine/function-non-ansi-port-defaults-are-illegal missing=3 # slang-corpus/missed/subroutine-port-initializer
+subroutine/functions-body-params extra=6,7,15 # slang-corpus/false/argument-count-takes-n-arguments-n-given, slang-corpus/false/duplicate-declaration-variable-is-already-declared-in-this-scope, slang-corpus/false/syntax-error-unterminated-variable-declaration-expected and 1 more
+subroutine/functions-body-params-port-merging missing=9,11,13 extra=6,8,10,12,14 # slang-corpus/false/duplicate-declaration-variable-is-already-declared-in-this-scope, slang-corpus/weak-missed
+subroutine/functions-mixed-param-types missing=4 # slang-corpus/missed/mixing-subroutine-port-kinds
+subroutine/method-return-type-does-not-match-prototype missing=3 extra=6 # slang-corpus/weak-false, slang-corpus/weak-missed
+subroutine/non-const-subroutine-check-failures missing=18,24 extra=3 # slang-corpus/false/syntax-error-expected-an-identifier-found, slang-corpus/missed/command-line-error, slang-corpus/weak-missed
+subroutine/subroutine-ref-argument-errors extra=5 # slang-corpus/false/syntax-error-unterminated-variable-declaration-expected, svparse-const-ref-in-body-declaration-rejected
+subroutine/subroutine-ref-arguments extra=5,17 # slang-corpus/false/argument-count-takes-n-arguments-n-given, slang-corpus/false/syntax-error-unterminated-variable-declaration-expected, svparse-const-ref-in-body-declaration-rejected
+subroutine/subroutine-referring-to-itself-in-return-type missing=2,6,9 # svparse-recursive-default-argument-not-reported, svparse-undeclared-names-not-reported
+subroutine/subroutine-return-lookup-location-regress extra=5 # slang-corpus/false/not-constant-is-not-a-constant
+systemfunc/annex-d-option-system-tasks-and-functions missing=22,41,42,43,44 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/expected-module-name, slang-corpus/missed/expected-net-ref and 2 more
+systemfunc/array-locator-minmax-unique-method-errors missing=9,10,11,12 # slang-corpus/missed/array-method-comparable, slang-corpus/missed/associative-wildcard-not-allowed
+systemfunc/array-map-method-errors-and-null-eval missing=6,7 # slang-corpus/weak-missed
+systemfunc/array-query-function-hierarchical-reference missing=3,4 # slang-corpus/missed/sys-func-hierarchical-not-allowed
+systemfunc/array-query-functions-errors missing=21,35,47 extra=5,42 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/weak-false, slang-corpus/weak-missed
+systemfunc/array-query-functions-on-instance-arrays missing=10,11,35 extra=33 # slang-corpus/weak-false, slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+systemfunc/array-reduction-method-errors missing=5,6 # slang-corpus/missed/array-method-integral
+systemfunc/array-sort-reverse-method-errors missing=7,8,9 # slang-corpus/missed/array-method-comparable, svparse-too-few-or-many-arguments-not-reported
+systemfunc/assert-control-functions-referencing-instances extra=20 # slang-corpus/false/undeclared-identifier-could-not-resolve-the-hierarchical-name-m-myprop
+systemfunc/assertcontrol missing=9,10,11,16 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/expected-scope-or-assert, svparse-too-few-or-many-arguments-not-reported
+systemfunc/assertcontrol-allows-empty-optional-arguments missing=4,5,6,7,8 # slang-corpus/missed/empty-arg-not-allowed
+systemfunc/assertion-control-of-sequence-and-property-declarations missing=12 extra=13 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/empty-arg-not-allowed
+systemfunc/associative-array-method-errors missing=9,16,21 # slang-corpus/missed/associative-wildcard-not-allowed, slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/associative-array-non-const-methods missing=10 # slang-corpus/missed/associative-wildcard-not-allowed
+systemfunc/conversion-system-function-argument-errors missing=5 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/countdrivers-argument-checking missing=16,17,18,19,24,25,26,29,30 # slang-corpus/missed/expected-net-ref
+systemfunc/coverage-function-non-string-value-argument-error missing=6 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/coverage-system-functions missing=2,23,24,36,37 # slang-corpus/missed/expected-module-instance, slang-corpus/missed/no-implicit-conversion, slang-corpus/missed/undefine-builtin-directive and 1 more
+systemfunc/deposit-system-task-errors missing=7,8,9 # slang-corpus/missed/no-implicit-conversion, svparse-too-few-or-many-arguments-not-reported
+systemfunc/dumpvars-dumpports missing=17,18,19,27,28,29 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/expected-mod-or-var-name, slang-corpus/missed/expected-module-name
+systemfunc/file-i-o-functions missing=17,19,20,22,23,24,25,27,28,29,30,32,33,34,35,36,37 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/expression-not-assignable, slang-corpus/missed/invalid-string-arg and 1 more
+systemfunc/format-arg-errors-don-t-invalidate-the-call missing=6,7 # slang-corpus/missed/format-mismatched-type, slang-corpus/missed/format-no-argument, slang-corpus/missed/format-unspecified-type
+systemfunc/format-args-with-type-parameter-types-are-not-checked-gh-217 missing=5,6,7,12 # slang-corpus/missed/format-mismatched-type, slang-corpus/missed/format-unspecified-type
+systemfunc/format-string-errors missing=13,14,15,17,18,19,21,22,23,24,25,27,29,30,32,34,35 # slang-corpus/missed/format-empty-arg, slang-corpus/missed/format-mismatched-type, slang-corpus/missed/format-no-argument and 6 more
+systemfunc/fread-into-unpacked-structs-and-unions missing=11,12,13,14,15 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/global-clock-sys-func missing=10,19 # slang-corpus/missed/global-clock-event-expr, slang-corpus/missed/missing-global-clocking
+systemfunc/global-clocking-in-cached-instance missing=21 # slang-corpus/missed/missing-global-clocking
+systemfunc/hierarchical-reference-in-bits missing=3 # slang-corpus/missed/sys-func-hierarchical-not-allowed
+systemfunc/invalid-clocking-argument missing=4,5 # slang-corpus/missed/timing-control-not-allowed, slang-corpus/missed/unexpected-clocking-expr
+systemfunc/invalid-string-argument-to-formatting-function missing=5 # slang-corpus/missed/invalid-string-arg
+systemfunc/invalid-string-argument-to-swrite-and-sformat missing=5,6 # slang-corpus/missed/invalid-string-arg
+systemfunc/invalid-string-argument-to-value-plusargs missing=5 # slang-corpus/missed/invalid-string-arg
+systemfunc/isunbounded-argument-errors missing=5,6 # svparse-too-few-or-many-arguments-not-reported
+systemfunc/iterator-index-method-errors missing=6,7,8 # slang-corpus/missed/associative-wildcard-not-allowed, slang-corpus/missed/bad-system-subroutine-arg, svparse-too-few-or-many-arguments-not-reported
+systemfunc/iterator-index-on-wildcard-associative-array missing=5 # slang-corpus/missed/associative-wildcard-not-allowed
+systemfunc/math-system-function-argument-errors missing=5,8 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/methods-allowed-in-constant-context extra=4 # svparse-enum-method-on-variable-not-constant
+systemfunc/p-formatting-of-empty-associative-arrays-and-untagged-unions extra=5,15,16 # slang-corpus/false/not-constant-sformatf-with-this-format-and-these-arguments-is-not-a-co
+systemfunc/pla-system-tasks missing=19,20,21,22,23,24,25,26,27 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/command-line-error, svparse-too-few-or-many-arguments-not-reported
+systemfunc/printtimescale-timeunit-timeprecision missing=15,16,17,24,26,27 # slang-corpus/missed/expected-module-name, svparse-too-few-or-many-arguments-not-reported
+systemfunc/queue-insert-and-delete-index-argument-conversion missing=9 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/queue-method-errors missing=9,11,12 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/raw-format-specifiers-on-unpacked-unions-use-the-first-membe missing=24,25 # slang-corpus/missed/format-mismatched-type
+systemfunc/readmem-error-cases missing=10,12,13,14,15,16,17 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/weak-missed, svparse-too-few-or-many-arguments-not-reported
+systemfunc/restriction-on-automatic-variables-in-past missing=5 # slang-corpus/missed/auto-from-non-procedural
+systemfunc/sampled-value-functions missing=14,15,16,21,32,35 # slang-corpus/missed/global-sampled-value-assertion-expr, slang-corpus/missed/global-sampled-value-nested, slang-corpus/missed/missing-global-clocking and 3 more
+systemfunc/scale-takes-a-time-value-from-another-module missing=14,15,17,18 # slang-corpus/missed/expected-module-name
+systemfunc/scanf-format-string-checking missing=41 # slang-corpus/missed/empty-arg-not-allowed
+systemfunc/scope-arguments-of-dumpvars-sdf-annotate-and-assertion-contr missing=6,7 extra=4 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/weak-missed
+systemfunc/sdf-annotate missing=9,10,13,14 # slang-corpus/missed/bad-system-subroutine-arg, slang-corpus/missed/empty-arg-not-allowed, slang-corpus/missed/expected-module-instance
+systemfunc/sformat-diag-locs-with-escape-codes missing=8 # slang-corpus/missed/format-mismatched-type, slang-corpus/missed/format-no-argument
+systemfunc/sformat-eval-corner-cases missing=18,20,21,22,23 # slang-corpus/missed/const-eval-non-const-variable, slang-corpus/missed/format-mismatched-type, slang-corpus/missed/format-no-argument and 2 more
+systemfunc/sformat-invalid-p-call missing=7 # slang-corpus/missed/format-mismatched-type
+systemfunc/sreadmem-with-a-non-memory-first-argument missing=4 # slang-corpus/missed/bad-system-subroutine-arg
+systemfunc/std-mailbox extra=11 # slang-corpus/false/undeclared-identifier-has-no-member
+systemfunc/std-package-error-handling missing=2,10 extra=8 # slang-corpus/weak-missed, svparse-module-without-parameter-default-elaborated-as-top
+systemfunc/std-package-lookups extra=4 # svparse-std-process-state-unknown
+systemfunc/string-arguments-of-system-functions-accept-integral-values missing=10,11,12,14,15 # slang-corpus/missed/bad-assignment, slang-corpus/missed/no-implicit-conversion
+systemfunc/string-output-task-not-an-lvalue-error missing=4,5 # slang-corpus/missed/expression-not-assignable
+systemfunc/system-call-output-args-in-disallowed-context missing=5 # slang-corpus/missed/non-procedural-func-arg
+systemfunc/system-call-output-args-that-a-call-omits missing=12,13,19,20,21 # slang-corpus/missed/non-procedural-func-arg
+systemfunc/tracing-automatic-vars missing=5,6,7 # slang-corpus/missed/auto-var-traced
+systemfunc/typename-argument-errors missing=5,6 # svparse-too-few-or-many-arguments-not-reported
+systemfunc/typename-hierarchical-reference missing=3 # slang-corpus/missed/sys-func-hierarchical-not-allowed
+systemfunc/v1800-2023-clarification-severity-system-tasks-should-work-i missing=4 # slang-corpus/missed/fatal-task
+systemfunc/warning-for-skipped-system-tasks-in-constant-functions missing=7 extra=5 # slang-corpus/weak-false, slang-corpus/weak-missed
+systemfunc/weak-reference-errors missing=3,4 # slang-corpus/missed/no-default-specialization, slang-corpus/missed/not-aclass
+tautology/self-compare-of-class-members-via-different-handles-gh-2027 extra=20,23 # svparse-this-super-local-this-rejected
+type/array-elements-max-size missing=3,4 # slang-corpus/missed/array-dim-too-large, slang-corpus/missed/packed-type-too-large
+type/array-state-conversions-disallowed-without-compat-flag missing=10 # slang-corpus/missed/bad-assignment
+type/associative-array-invalid-index-type missing=3,9 # slang-corpus/missed/cannot-declare-type, slang-corpus/missed/invalid-associative-index-type
+type/dimension-requires-a-constant-range missing=4 # slang-corpus/missed/dimension-requires-const-range
+type/dpi-import-open-array-errors missing=8,16,18,19 extra=7 # slang-corpus/missed/bad-assignment, slang-corpus/weak-missed, svparse-dpi-open-array-rejected
+type/dpi-open-array-type-printing extra=2,3,4 # svparse-dpi-open-array-rejected
+type/enum-bad-value-propagation extra=5 # svparse-module-without-parameter-default-elaborated-as-top
+type/enum-can-t-be-its-own-base-type missing=4 extra=6 # slang-corpus/weak-false, slang-corpus/weak-missed
+type/enum-initializer-restrictions missing=8 # slang-corpus/weak-missed
+type/enum-mismatch-corner-cases missing=6,11 extra=14,16 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/method-arg-type-mismatch, slang-corpus/weak-missed
+type/enum-used-in-uninstantiated-module-regress extra=2 # svparse-module-without-parameter-default-elaborated-as-top
+type/enum-value-errors missing=12 # slang-corpus/weak-missed
+type/enum-value-leakage extra=2 # slang-corpus/false/undeclared-identifier-is-not-declared, svparse-enum-declared-in-header-not-constant
+type/enum-value-out-of-range missing=13,14 # slang-corpus/weak-missed
+type/enum-values-declared-in-constructs-with-nested-member-lists extra=7,13,20,22,27,28,29 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/false/undeclared-identifier-is-not-declared
+type/forward-typedef-restriction-regress missing=2 # slang-corpus/missed/forward-typedef-does-not-match
+type/forwarding-typedef-errors missing=6,10 extra=13 # slang-corpus/missed/forward-typedef-does-not-match, slang-corpus/weak-false, slang-corpus/weak-missed
+type/inline-enums-can-refer-to-iterators-and-pattern-variables missing=17,18,22,31,52 extra=53 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/weak-missed, svparse-undeclared-names-not-reported
+type/inline-enums-can-refer-to-prior-symbols-in-all-kinds-of-decl missing=3,4,5,34,40,46,47,107,108 extra=6,17,35,41,42,48,49,55,61,92 # slang-corpus/false/not-constant-expression-is-not-constant, slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/non-static-class-property and 4 more
+type/inline-enums-can-see-the-scope-their-expression-is-bound-in missing=20,37 extra=41,51 # slang-corpus/false/undeclared-identifier-is-not-declared, slang-corpus/missed/used-before-declared, slang-corpus/weak-missed
+type/inline-enums-can-t-refer-to-iterators-and-pattern-variables missing=14 extra=15 # slang-corpus/false/undeclared-identifier-is-not-declared, svparse-undeclared-names-not-reported
+type/inline-enums-can-t-refer-to-later-symbols-in-a-declaration missing=2 # svparse-undeclared-names-not-reported
+type/inline-enums-in-assertion-items missing=8,14,16,20,21 # svparse-undeclared-names-not-reported
+type/inline-enums-in-assertion-items-can-t-refer-to-later-locals missing=5 # svparse-undeclared-names-not-reported
+type/inline-enums-in-attributes-port-expressions-and-modports extra=8,11,24 # slang-corpus/false/undeclared-identifier-is-not-declared
+type/inline-enums-in-cover-cross-items missing=5 # slang-corpus/missed/cover-cross-select-not-allowed
+type/inline-enums-in-extern-declarations missing=8 # slang-corpus/missed/method-arg-type-mismatch
+type/inline-enums-in-generate-loop-headers-can-t-escape extra=6 # slang-corpus/false/undeclared-identifier-is-not-declared
+type/inline-enums-in-rewritten-syntax-trees extra=4 # slang-corpus/false/undeclared-identifier-is-not-declared
+type/inline-enums-used-from-nested-scopes extra=8 # slang-corpus/false/undeclared-identifier-is-not-declared
+type/invalid-net-delay-on-nettype-declaration missing=4 # slang-corpus/missed/expected-net-delay
+type/invalid-unpacked-dimensions missing=3,4,5 # slang-corpus/missed/value-out-of-range, slang-corpus/weak-missed
+type/max-object-size-tests missing=5,6,7,10,11,15,25,26 # slang-corpus/missed/object-too-large, slang-corpus/missed/packed-type-too-large, slang-corpus/missed/range-oob
+type/more-enum-member-lookup-cases extra=2,3,4,6,7,8,9,12,13,22,30,31 # slang-corpus/false/syntax-error-expected-after-the-for-condition-found, slang-corpus/false/syntax-error-expected-after-the-for-initialisation-found, slang-corpus/false/syntax-error-expected-an-expression-found and 3 more
+type/multidimensional-enum-base-type missing=3 # slang-corpus/missed/invalid-enum-base
+type/nettype-alias-chains-and-cycles missing=3,11,15 # slang-corpus/missed/not-atype, svparse-recursive-default-argument-not-reported
+type/operators-on-enum-operands-use-the-enum-base-type missing=19,20 extra=10,11 # slang-corpus/false/cast-required-assigning-type-to-type-needs-a-cast, slang-corpus/missed/error-task
+type/packed-array-errors missing=4,9 # slang-corpus/missed/packed-type-too-large, slang-corpus/weak-missed
+type/packed-union-member-cannot-have-initializer missing=3 # slang-corpus/missed/packed-member-has-initializer
+type/recursive-typedef-regress extra=5,6 # slang-corpus/weak-false
+type/struct-enum-member-lookup extra=5 # slang-corpus/false/undeclared-identifier-has-no-member
+type/subroutine-ref-arg-type-checking missing=12 # slang-corpus/missed/ref-type-mismatch
+type/tagged-unions extra=37 # svparse-void-member-of-packed-tagged-union-rejected
+type/type-dimension-overflow-regress missing=2 # slang-corpus/missed/value-out-of-range
+type/typedef-type-param-colon-access-regress-gh-471 extra=5 # slang-corpus/false/undeclared-identifier-function-is-not-declared
+type/unbounded-literals-can-only-be-converted-to-simple-bit-vecto missing=2 # svparse-unbounded-assigned-to-real-accepted
+type/unpacked-struct-member-initializer-must-be-constant missing=4 # slang-corpus/missed/const-eval-non-const-variable
+type/unpacked-struct-union-errors missing=5,6,7,8,9 # slang-corpus/missed/virtual-interface-union-member, slang-corpus/weak-missed
+type/user-defined-nettype-resolution-function-errors missing=8,9,10,11,13,14,15,16,17,23,38 # slang-corpus/missed/command-line-error, slang-corpus/missed/not-asubroutine, slang-corpus/missed/ntresolve-arg-modify and 5 more
+type/virtual-interface-assignment-compatiblity-error extra=2 # svparse-module-without-parameter-default-elaborated-as-top
+type/virtual-interface-connected-to-interface-port missing=26,29 # slang-corpus/missed/bad-assignment
+type/virtual-interface-examples-from-25-9 missing=66 # slang-corpus/missed/bad-assignment
+type/virtual-interface-type-restrictions missing=6,9,11 # slang-corpus/missed/invalid-port-sub-type, slang-corpus/missed/virtual-interface-iface-member, slang-corpus/missed/virtual-interface-union-member
+type/virtual-interface-with-unknown-modport missing=8 # slang-corpus/missed/not-amodport
+type/virtual-interfaces-in-uninstantiated-modules-gh-481 extra=16 # slang-corpus/false/interface-port-mismatch-top-level-interface-has-the-interface-port-whi
+type/virtual-interfaces-with-clocking-blocks extra=97 # slang-corpus/false/invalid-expression-this-assertion-has-no-clock-write-one-or-declare-a
+unused/unused-nets-and-vars-false-positives-regress extra=27,55 # slang-corpus/false/procedural-assign-to-net-net-cannot-be-assigned-in-a-procedural-statem, svparse-module-without-parameter-default-elaborated-as-top
+unused/unused-var-checking-intersected-with-generic-classes-gh-1142 extra=6,17,18,22 # slang-corpus/false/argument-count-takes-n-arguments-n-given, slang-corpus/false/syntax-error-expected-an-identifier-found
+visitor/parser-metadata-checkers missing=8 # svparse-undeclared-names-not-reported
+visitor/parser-metadata-distinguishes-explicit-interface-ports-from missing=15 extra=13 # slang-corpus/missed/top-module-iface-port, slang-corpus/weak-false, slang-corpus/weak-missed
+visitor/parser-metadata-distinguishes-top-level-and-nested-declarati missing=5,8 # slang-corpus/missed/missing-time-scale
+warning/conditional-with-non-constant-matches-is-not-constant-folded extra=5,6 # svparse-matches-in-conditional-operator-rejected
+warning/useless-cast-warnings extra=14,17,20 # slang-corpus/false/unsized-concat-unsized-constant-n-in-a-concatenation-is-taken-as-n-bit, svparse-constant-evaluation-pattern-match-and-casts
