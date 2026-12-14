@@ -114,6 +114,10 @@ that `TestSharedModel` builds, or the race detector never reaches it.
 exists) only change on purpose. Every entry carries a reason; removing one
 means a fix landed with its own tests. Never regenerate a baseline wholesale.
 
+`testdata/slang-tests-baseline.txt` lists every line where svparse and slang
+disagree on the snippets from slang's unit tests (see
+`testdata/slang-tests/README.md`). A fix removes its entries.
+
 `testdata/invariants-baseline.txt` lists where the corpus still shows a
 token dropped from the tree or skipped without a diagnostic
 (`parser.TestInvariants`). It may only get shorter.

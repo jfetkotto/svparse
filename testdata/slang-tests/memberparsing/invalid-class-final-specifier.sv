@@ -1,0 +1,3 @@
+
+class :initial foo;
+endclass
