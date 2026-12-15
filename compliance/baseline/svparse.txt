@@ -506,7 +506,7 @@ slang/hierarchy/binds-with-invalid-qualified-type-params	false-accept missing=24
 slang/hierarchy/binds-with-invalid-type-params	false-accept missing=16	slang-corpus/unsure
 slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37	slang-corpus/bind-target-nested-module
 slang/hierarchy/defparam-fork-bomb-mitigation	wrong-line missing=3,7 extra=5	slang-corpus/infinitely-recursive-instantiation, slang-corpus/not-bugs
-slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=11,14 extra=12	slang-corpus/concatenation-rules, slang-corpus/not-bugs; line 11: slang finds the non-constant use in a module with no parameter default as it stands; svparse no longer elaborates one as a top (LRM 6.20.1) and only found it by doing so
+slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=14 extra=12	slang-corpus/concatenation-rules, slang-corpus/not-bugs
 slang/hierarchy/extern-module-missing-impl-errors	wrong-line missing=2,3,4,6,7 extra=12,14,16,18,19	slang-corpus/unsure, slang-corpus/extern-module-rules, slang-corpus/bind-target-nested-module and 1 more
 slang/hierarchy/extern-module-primitive-mismatch-errors	wrong-line missing=4,5,11,16,17	slang-corpus/extern-module-rules
 slang/hierarchy/extern-module-primitive-redefinition-errors	wrong-line missing=3,6,10	slang-corpus/default-in-constructor-arguments
@@ -733,7 +733,7 @@ slang/parameter/defparam-with-instance-array-ports	false-accept missing=6	slang-
 slang/parameter/defparams-targeting-parameters-in-blocks-and-subroutines	false-accept missing=28,29,30,31,32,33	slang-corpus/defparam-rules
 slang/parameter/implicit-param-with-unpacked-dimensions	false-accept missing=3	slang-corpus/parameter-type-rules
 slang/parameter/invalid-param-assign-regress-gh-420	wrong-line missing=6	slang-corpus/not-bugs
-slang/parameter/module-parameterization-errors	wrong-line missing=3,10 extra=19	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/connection-list-rules, slang-corpus/parameter-without-value-at-instantiation
+slang/parameter/module-parameterization-errors	wrong-line missing=10	slang-corpus/connection-list-rules, slang-corpus/parameter-without-value-at-instantiation
 slang/parameter/multiple-type-parameters-in-declaration-list-regress	false-reject extra=34,48,73,78	svparse-module-without-parameter-default-elaborated-as-top, svparse-type-parameter-list-continuation-taken-as-value
 slang/parameter/package-type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/package-value-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
@@ -743,7 +743,6 @@ slang/parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach	fal
 slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=47,56	slang-corpus/not-bugs
 slang/parameter/recursive-parameter-function	wrong-line missing=5,20 extra=3,10,17	svparse-recursive-default-argument-not-reported, slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/parameter/type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
-slang/parameter/type-parameters-unset-bad	false-accept missing=9	slang-corpus/parameter-without-value-at-instantiation
 slang/parameter/unused-param-defaults-are-still-checked-for-correctness	wrong-line missing=13,16	svparse-undeclared-names-not-reported
 slang/parameter/v1800-2023-type-parameter-with-type-restriction-errors	false-accept missing=11	slang-corpus/type-parameter-restriction-not-checked
 slang/port/additional-explicit-port-expression-checks	false-accept missing=4	slang-corpus/initializer-not-constant, slang-corpus/port-expression-rules
@@ -1082,4 +1081,3 @@ sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two di
 
 # ---- lrm ----
 
-lrm/ch6/6.20.1-parameter-without-default-not-overridden.sv	wrong-line	svparse-parameter-without-default-reported-at-its-declaration: the error is at the parameter (7), the instance that does not override it (11) is where slang and the LRM (23.10) put it

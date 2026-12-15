@@ -257,6 +257,13 @@ func (n *Node) Walk(f func(*Node) bool) {
 type Design struct {
 	Comp *sema.Compilation
 	Tops []*Node
+	// Unrooted are the design elements that were not made tops because a
+	// parameter has no default (LRM 6.20.1), elaborated as they stand so that
+	// what they contain is still checked: their parameters without a default
+	// have no value and are not blamed, and the instances in them are not
+	// elaborated (nothing instantiates the element). They are not part of the
+	// hierarchy: Walk, and what the later passes read, do not reach them.
+	Unrooted []*Node
 	// Count is the number of nodes (instances and generate blocks).
 	Count int
 
@@ -300,7 +307,10 @@ type elaborator struct {
 	opts  Options
 	set   diag.Set
 	count int
-	stop  bool
+	// standalone is set while an element that is no top is elaborated as it
+	// stands: see Design.Unrooted.
+	standalone bool
+	stop       bool
 	// looking counts the look-aheads running, one inside another.
 	looking int
 	// events counts what makes a subtree depend on where it sits (recursion,
@@ -358,7 +368,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.startReuse(len(e.binds) > 0)
 	d := &Design{Comp: comp}
 
-	var tops []*sema.Definition
+	var tops, unrooted []*sema.Definition
 	if len(opts.Tops) > 0 {
 		for _, name := range opts.Tops {
 			def, ok := comp.Lookup(name)
@@ -370,7 +380,9 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		}
 	} else {
 		for _, def := range comp.Tops() {
-			if !needsOverride(def) {
+			if needsOverride(def) {
+				unrooted = append(unrooted, def)
+			} else {
 				tops = append(tops, def)
 			}
 		}
@@ -387,6 +399,16 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		e.topInterfacePorts(top)
 		d.Tops = append(d.Tops, top)
 	}
+	e.standalone = true
+	for _, def := range unrooted {
+		if e.cancelled() {
+			break
+		}
+		if n := e.instance(def, def.Name, nil, nil, nil, nil, nil, nil); n != nil {
+			d.Unrooted = append(d.Unrooted, n)
+		}
+	}
+	e.standalone = false
 	e.commitTakeovers()
 	e.applyBinds(d)
 	e.setHierarchy(d)

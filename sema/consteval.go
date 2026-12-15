@@ -135,6 +135,11 @@ type Env struct {
 	// type of its override, which it takes on (LRM 6.20.2). Type resolution
 	// under this Env reads it.
 	Types map[*Symbol]Type
+	// Unset marks parameters that have no default and were given no value, in
+	// an element elaborated as it stands (LRM 6.20.1). Their uses have no
+	// value and nothing is reported for it, where an Env without the mark
+	// reports "has no value". Elaboration sets it.
+	Unset map[*Symbol]bool
 	// MaxSteps bounds the number of expression nodes one top-level
 	// evaluation may spend (see binder.evaluation); the default is ten
 	// million, which real configuration code needs and which still stops a
@@ -596,6 +601,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		return c, true
 	}
 	if decl.DefaultExpr == nil {
+		if env.Unset[sym] {
+			return Const{}, false
+		}
 		b.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 		return Const{}, false
 	}
