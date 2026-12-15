@@ -432,3 +432,33 @@ func TestRecursiveMacroIsAnError(t *testing.T) {
 		t.Errorf("an unused definition: unexpected errors %+v", errs)
 	}
 }
+
+// A default argument is part of the macro's definition, so a use in it that
+// leads back to the macro is a use of itself (LRM 22.5.1), where one that does
+// not is expanded as before. Without the origin on the default's tokens the
+// first of these expanded until the step budget ran out, at about 9 GB.
+func TestRecursiveMacroThroughADefaultArgument(t *testing.T) {
+	for _, src := range []string{
+		"`define D(x=`Q) x\n`define Q `D()\n`Q",
+		"`define D(x=`Q) x\n`define Q `D()\n`D()",
+		"`define D(x=`Q) x\n`define Q `D(1)\n`D()",
+	} {
+		_, errs := pp(t, src)
+		if len(errs) == 0 || errs[0].Clause != "22.5.1" || !strings.Contains(errs[0].Message, "expands to a use of itself") {
+			t.Errorf("%q: got %+v, want a 22.5.1 recursion error", src, errs)
+		}
+	}
+	for _, src := range []string{
+		"`define V 5\n`define D(x=`V) x\n`D()",
+		"`define V 5\n`define D(x=`V) x\n`D(`D())",
+		"`define V 5\n`define D(x, y=`V) ((x)+(y))\n`D(`D(1), `D(2))",
+	} {
+		toks, errs := pp(t, src)
+		if len(errs) != 0 {
+			t.Errorf("%q: unexpected errors %+v", src, errs)
+		}
+		if got := texts(toks); !strings.Contains(strings.Join(got, " "), "5") {
+			t.Errorf("%q: the default did not expand: %v", src, got)
+		}
+	}
+}

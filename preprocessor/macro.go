@@ -593,7 +593,16 @@ func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName stri
 		// An actual that is empty or white space only takes the default too
 		// (LRM 22.5.1): "`D()" and "`D(, 3)".
 		if param.hasDefault {
-			return param.defaultToks, true
+			// The default is part of the macro's definition, so a use in it
+			// is a use within this expansion (LRM 22.5.1): without the
+			// origin, "`define D(x=`Q) x" with "`define Q `D()" would
+			// expand without end.
+			out := make([]Token, len(param.defaultToks))
+			for i, t := range param.defaultToks {
+				t.MacroName, t.InvokedFrom = def.name, invocation
+				out[i] = t
+			}
+			return out, true
 		}
 		p.errorf(invocation.File, invocation.Line, invocation.Character,
 			"22.5.1", "macro %q invoked without required argument %q", def.name, paramName)
