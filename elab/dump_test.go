@@ -20,7 +20,10 @@ import (
 func corpusSources(t testing.TB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, root := range []string{"../testdata/sv-tests", "../testdata/grammar"} {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
+	for _, root := range []string{"../compliance/suites/sv-tests", "../compliance/suites/grammar"} {
 		filepath.WalkDir(root, func(p string, e os.DirEntry, err error) error {
 			if err == nil && !e.IsDir() && strings.HasSuffix(p, ".sv") {
 				if b, err := os.ReadFile(p); err == nil {

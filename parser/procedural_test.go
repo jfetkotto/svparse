@@ -85,6 +85,7 @@ func TestProceduralItemPositionSpansKeywordToEnd(t *testing.T) {
 // vendored files is a well-formed tree and that items exist in bulk.
 func TestProceduralItemsOnCorpus(t *testing.T) {
 	items := 0
+	needCorpus(t)
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err

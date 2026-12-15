@@ -370,7 +370,10 @@ func FuzzSuppressions(f *testing.F) {
 func TestCorpusLint(t *testing.T) {
 	counts := map[string]int{}
 	files := 0
-	err := filepath.WalkDir("../testdata/sv-tests", func(path string, d fs.DirEntry, err error) error {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
+	err := filepath.WalkDir("../compliance/suites/sv-tests", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
 		}

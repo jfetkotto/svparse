@@ -12,11 +12,13 @@ note under it. The history of how v2.0.1 was built is in git.
 - Elaboration: the instance hierarchy, parameters, generate, ports,
   interfaces and `bind`.
 - Lint rules with configuration and suppression, and the `svparse` command.
-- An LRM test suite (`lrmsuite/`) that svparse passes, with a test of its own
+- An LRM test suite (`compliance/suites/lrm`) that svparse passes, with a test of its own
   for every applicable clause.
 
 ## Next
 
+- [x] `chore/unified-compliance`: one folder (`compliance/`) and one tool for
+      every compliance suite, in place of `lrmsuite/` and the corpus tests.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
@@ -25,7 +27,7 @@ note under it. The history of how v2.0.1 was built is in git.
       one now and then.
 - [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
       LRM by clause. The suite covers every clause, which is not every rule.
-- [ ] `chore/lrmsuite-context-matrix`: test each type and assignment rule in
+- [ ] `chore/lrm-context-matrix`: test each type and assignment rule in
       every context it applies to (assignment, port, argument, return,
       initializer, pattern), generated rather than picked by hand.
 - [ ] `chore/differential-testing`: compare with slang on mutated files and on

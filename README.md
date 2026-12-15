@@ -270,13 +270,16 @@ Where svparse follows slang and other tools beyond the LRM:
 go test ./...
 ```
 
-This runs unit and integration tests for every package, fuzz tests asserting
-that the lexer, preprocessor, parser and the semantic stages never panic on
-arbitrary input, and two corpus tests over the vendored sv-tests files under
-`testdata/sv-tests/`: `parser/corpus_test.go` checks the parser against a
-checked-in baseline, and `internal/conformance` runs each file through the
-stage its metadata asks for (parsing, elaboration) and compares with the
-expected result, against `testdata/conformance-baseline.txt`.
+This runs the unit and integration tests of every package, and fuzz tests
+asserting that the lexer, preprocessor, parser and the semantic stages never
+panic on arbitrary input.
+
+Compliance with IEEE 1800-2023 is tested separately, over the suites in
+[compliance/](compliance/README.md):
+
+```sh
+cd compliance && go run . verify
+```
 
 ## Upgrading from v0.1.x
 
@@ -297,7 +300,7 @@ expected result, against `testdata/conformance-baseline.txt`.
 `v2.0.1` is the first release of the full front end (`v2.0.0` was tagged in
 error and is retracted): a syntax tree of the whole language, a semantic model,
 elaboration, lint and the `svparse` command. It passes its own [LRM test
-suite](lrmsuite/README.md) of 1,988 cases.
+suite](compliance/README.md) of 1,988 cases.
 
 `v2.1.0` reads parameters, types and nested interfaces through interface ports.
 It also reports errors that earlier versions missed (types that contain or refer
