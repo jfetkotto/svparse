@@ -859,7 +859,7 @@ slang/preprocessor/pragma-protect-wrong-block-byte-count	wrong-line extra=3	slan
 slang/preprocessor/pragma-protect-wrong-line-byte-count	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/preproc-stringify-assertion-regress-gh-451	false-reject extra=2	slang-corpus/unsure
 slang/preprocessor/recursive-macros	wrong-line missing=9 extra=2	slang-corpus/preprocessor-diagnostics-missing, slang-corpus/unsure
-slang/preprocessor/recursive-macros-passed-as-arguments-from-their-own-body	wrong-line missing=15 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/recursive-macros-passed-as-arguments-from-their-own-body	wrong-line missing=9,15 extra=3,11	slang-corpus/not-bugs, slang-corpus/unsure; line 9 and 11: a default argument that leads back to its macro is reported at the use (11), slang reports it at the default (9), and the LRM names neither
 slang/preprocessor/spurious-errors-inside-stringified-macro-expansion-regressio	wrong-line extra=2,4,5,6	slang-corpus/preprocessor-diagnostics-missing, slang-corpus/escaped-identifier-as-macro-name
 slang/preprocessor/triple-quoted-macro-stringification-not-allowed-in-2017	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/triple-quoted-string-in-macro
 slang/preprocessor/triple-quoted-string-inside-macro-stringification	wrong-line missing=3 extra=2	slang-corpus/not-bugs
