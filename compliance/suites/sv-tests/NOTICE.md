@@ -13,30 +13,30 @@ SystemVerilog standard.
   - *Declaration-grade core* (388 files): every single-file test under
     `tests/chapter-{5,6,7,8,13,22,23,24,25,26}/` (lexical conventions, data
     types, aggregate types, classes, tasks/functions, compiler directives,
-    modules, programs, interfaces, packages). `parser/corpus_test.go` checks
-    these against `testdata/sv-tests-baseline.txt` by exact error count.
+    modules, programs, interfaces, packages). `go run . verify` also holds these
+    to the number of errors lexing and parsing report.
   - *Full-front-end set*: every test under `tests/chapter-{9,10,11,12,14,15,16,18,20,21}/`
     (procedural code, operators and expressions, assertions, randomization,
     system tasks and functions) and `tests/generic/`, vendored as the
     conformance target of the full front end. The source commit has no other
     chapter directories.
-    These are exercised by the conformance harness, not by the count baseline.
+    These are judged on what their own headers expect, but not on the count.
   - *Generated* (554 files, under `generated/`): the output, unmodified, of
     upstream's `generators/template_generator` run over
     `conf/generators/templates/*.json` at the source commit (keywords,
     operators, nets, encapsulation, ...). Upstream generates these at build
     time rather than committing them; the generated files carry no header of
     their own and are covered by the ISC licence below. The `uvm_classes_*`
-    outputs are left out, since they need the UVM library. Also exercised by
-    the conformance harness.
+    outputs are left out, since they need the UVM library. Judged like the
+    full-front-end set.
 
   The multi-file `uvm`/`testbenches` directories and the top-level
   `sanity.sv` are not vendored. This is a one-time snapshot, not fetched at
   build/test time.
 
-The core tier is used by `svparse/parser`'s corpus tests
-(`corpus_test.go`) to validate the parser against real, spec-representative
-SystemVerilog, as a complement to its existing fuzz testing.
+The suite is checked by the compliance tool (`../../README.md`) to validate the
+parser against real, spec-representative SystemVerilog, as a complement to its
+fuzz testing. Other tests also use it as sample source.
 
 ## sv-tests license (ISC)
 
