@@ -17,6 +17,9 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/timeunit-repeat`: a `timeunit` or `timeprecision` repeated after
+      other items is accepted when it matches the first declaration, and
+      reported when it differs (LRM 3.14.2.2).
 - [x] `bugfix/nettype-two-state`: a nettype may have any integral data type
       (2-state ones, enums, packed unions), and an unpacked struct or union
       only if each member is valid, so one holding a `string` is rejected (LRM
