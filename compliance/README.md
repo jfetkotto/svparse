@@ -37,7 +37,9 @@ is not in CI, so run `verify` here before merging.
 | `grammar` | forms from each part of Annex A | it parses and the tree matches `.tree` |
 
 Every case is also analysed and linted in a worker process, so a panic or a hang
-names the case. Every declaration must end at or after its start. The `sv-tests`
+names the case. A case may elaborate at most 100,000 instances and generate
+blocks (svparse allows a million): some `slang` cases are meant to run into the
+limit, and at a million each costs 2 GB. Every declaration must end at or after its start. The `sv-tests`
 files must also drop no token from the tree and skip none without an error, and
 those of the declaration chapters are held to the number of errors lexing and
 parsing report.

@@ -71,6 +71,27 @@ func TestAnalyzeStagesAreOptional(t *testing.T) {
 	}
 }
 
+// MaxInstances ends elaboration early with the instance-limit error.
+func TestAnalyzeMaxInstances(t *testing.T) {
+	path := write(t, t.TempDir(), "a.sv", "module m; for (genvar i = 0; i < 100; i++) begin : g end endmodule\n")
+	for _, tc := range []struct {
+		max  int
+		want bool
+	}{{0, false}, {1000, false}, {10, true}} {
+		res, err := Analyze(context.Background(), Options{Files: []string{path}, Elaborate: true, MaxInstances: tc.max})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := false
+		for _, d := range res.Diagnostics {
+			got = got || d.Code == diag.CodeInstanceLimit
+		}
+		if got != tc.want {
+			t.Errorf("MaxInstances %d: instance-limit reported = %v, want %v", tc.max, got, tc.want)
+		}
+	}
+}
+
 func TestAnalyzeIncludesDefinesAndSuppression(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "inc/w.svh", "`define W 3\n")
