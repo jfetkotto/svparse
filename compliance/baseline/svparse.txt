@@ -608,7 +608,7 @@ slang/member/always-comb-always-ff-restrictions	wrong-line missing=11,24 extra=1
 slang/member/always-ff-timing-control-restrictions	wrong-line missing=10,11 extra=8	slang-corpus/always-ff-second-event-control-inside-a-block, slang-corpus/checker-body-rules
 slang/member/blocking-statements-in-always-ff	wrong-line extra=5,9	svparse is right: wait blocks in always_ff, and line 9 writes an always_ff variable (LRM 9.2.2.4)
 slang/member/clocking-block-errors	wrong-line missing=8,9,11,12,23	slang-corpus/initializer-not-constant, slang-corpus/global-clocking-rules, slang-corpus/clocking-signal-rules
-slang/member/driving-whole-elements-of-arrays-of-user-defined-nettype-net	wrong-line missing=20,21,24,27 extra=4	slang-corpus/net-type-and-data-type-rules, svparse-nettype-of-int-rejected
+slang/member/driving-whole-elements-of-arrays-of-user-defined-nettype-net	wrong-line missing=20,21,24,27	slang-corpus/net-type-and-data-type-rules
 slang/member/elaboration-task-non-const-args	false-accept missing=4	slang-corpus/initializer-not-constant
 slang/member/hierarchical-paths-with-collided-unnamed-generate-arrays	false-reject extra=7	slang-corpus/unnamed-generate-name-collision
 slang/member/instance-comparison	false-accept missing=11	slang-corpus/operator-operand-types
@@ -616,7 +616,7 @@ slang/member/interconnect-nets	wrong-line missing=16,17 extra=21,26	slang-corpus
 slang/member/invalid-clocking-skew-and-cycle-delay-values	false-reject extra=8,9	slang-corpus/not-bugs
 slang/member/invalid-continuous-assign	wrong-line missing=9,14,22,27,31,34,38	slang-corpus/initializer-not-constant, slang-corpus/net-delay-rules, slang-corpus/automatic-variable-references
 slang/member/invalid-nets	wrong-line missing=6,10	slang-corpus/not-bugs, slang-corpus/net-delay-rules
-slang/member/invalid-user-defined-nettypes	wrong-line missing=7,14,26 extra=11	slang-corpus/net-type-and-data-type-rules, slang-corpus/net-delay-rules, svparse-nettype-of-int-rejected
+slang/member/invalid-user-defined-nettypes	wrong-line missing=14,26	slang-corpus/net-type-and-data-type-rules, slang-corpus/net-delay-rules
 slang/member/let-declaration-errors	wrong-line missing=3,19	slang-corpus/let-formal-types, slang-corpus/let-rules
 slang/member/let-typed-formals-accept-bit-stream-castable-actuals	wrong-line missing=14,15 extra=6,7	slang-corpus/assertion-formal-argument-types, svparse-module-without-parameter-default-elaborated-as-top
 slang/member/let-with-invalid-typed-argument-in-constant-expression	wrong-line extra=5	svparse-module-without-parameter-default-elaborated-as-top
@@ -645,7 +645,7 @@ slang/member/time-units-declarations	false-reject extra=9,10,11	slang-corpus/tim
 slang/member/time-units-error-cases	wrong-line missing=21	slang-corpus/mixed-timescales
 slang/member/timescale-missing-on-some-elems	false-accept missing=2,5	slang-corpus/mixed-timescales
 slang/member/user-defined-net-examples	false-reject extra=56,57	slang-corpus/unsure
-slang/member/user-defined-nettypes	false-reject extra=t0:11,t0:16,t0:19,t0:20	svparse-nettype-of-int-rejected, slang-corpus/delay-on-user-defined-nettype-declaration, svparse-constant-evaluation-pattern-match-and-casts and 1 more
+slang/member/user-defined-nettypes	false-reject extra=t0:16,t0:19,t0:20	slang-corpus/delay-on-user-defined-nettype-declaration, svparse-constant-evaluation-pattern-match-and-casts and 1 more
 slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=7,8,11,12	svparse-scalared-before-data-type-rejected, slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
 slang/member/virtual-interfaces-of-different-types-comparison	wrong-line missing=19	slang-corpus/operator-operand-types
 slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4	slang-corpus/define-inside-define-with-continuation
@@ -788,10 +788,10 @@ slang/port/module-non-ansi-inout-ports-with-only-a-data-type	wrong-line missing=
 slang/port/module-non-ansi-ports	wrong-line missing=8,12,15,16,24 extra=2,29	slang-corpus/signing-of-a-non-integral-type, slang-corpus/net-type-and-data-type-rules, slang-corpus/port-expression-rules and 2 more
 slang/port/module-port-connections	wrong-line missing=14,27,36 extra=54	slang-corpus/connection-list-rules, slang-corpus/self-referencing-declarations
 slang/port/more-port-connection-tests	wrong-line missing=53,73 extra=66	slang-corpus/interface-port-left-unconnected, slang-corpus/connection-list-rules
-slang/port/multi-port-connection-conversion-error-with-user-defined-net	wrong-line missing=12 extra=3	slang-corpus/type-identity-across-specialisations, svparse-nettype-of-int-rejected
+slang/port/multi-port-connection-conversion-error-with-user-defined-net	false-accept missing=12	slang-corpus/type-identity-across-specialisations
 slang/port/non-ansi-interface-port-dimensions-see-body-declarations	wrong-line missing=6	slang-corpus/self-referencing-declarations
 slang/port/non-ansi-port-errors	wrong-line missing=29 extra=43,47	slang-corpus/operator-operand-types, slang-corpus/not-bugs, slang-corpus/unsure
-slang/port/non-ansi-port-locations	false-reject extra=12,13	svparse-nettype-of-int-rejected, slang-corpus/delay-on-user-defined-nettype-declaration
+slang/port/non-ansi-port-locations	false-reject extra=13	slang-corpus/delay-on-user-defined-nettype-declaration
 slang/port/ref-port-cannot-be-left-unconnected	false-accept missing=6	slang-corpus/ref-port-connection-rules
 slang/port/typed-input-port-with-non-net-data-type-gh-1853-2	false-accept missing=2	slang-corpus/net-type-and-data-type-rules
 slang/port/unconnected-ref-port-errors	wrong-line missing=10,11 extra=2,3	slang-corpus/ref-port-connection-rules, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
@@ -914,7 +914,7 @@ slang/statement/null-edge-event-expression	false-accept missing=4,8	slang-corpus
 slang/statement/parallel-blocks-invalid-in-constexpr	wrong-line missing=6 extra=5	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/statement/pattern-case-statement-invalid-filter	false-accept missing=7	slang-corpus/operator-operand-types
 slang/statement/pattern-matching-error-cases	wrong-line missing=7,9,10,13,14	slang-corpus/pattern-matching-types, svparse-undeclared-names-not-reported
-slang/statement/procedural-assign-deassign-errors	wrong-line missing=14,15,19,20,21 extra=9	svparse-nettype-of-int-rejected, slang-corpus/unsure, slang-corpus/automatic-variable-references and 1 more
+slang/statement/procedural-assign-deassign-errors	wrong-line missing=14,15,19,20,21	slang-corpus/unsure, slang-corpus/automatic-variable-references and 1 more
 slang/statement/procedural-checker-statement-restrictions	false-accept missing=7,12	slang-corpus/checker-instantiation-context
 slang/statement/randcase-statements	false-accept missing=11	slang-corpus/event-expression-operand-types
 slang/statement/randsequence-code-blocks-follow-the-rules-of-the-enclosing-p	false-reject extra=6,7,8,9	slang-corpus/not-bugs

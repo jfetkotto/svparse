@@ -17,6 +17,10 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/nettype-two-state`: a nettype may have any integral data type
+      (2-state ones, enums, packed unions), and an unpacked struct or union
+      only if each member is valid, so one holding a `string` is rejected (LRM
+      6.6.7, 6.11.1).
 - [x] `chore/unified-compliance`: one folder (`compliance/`) and one tool for
       every compliance suite, in place of `lrmsuite/` and the corpus tests.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
