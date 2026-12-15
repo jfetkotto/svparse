@@ -17,6 +17,10 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/nettype-two-state`: a nettype may have any integral data type
+      (2-state ones, enums, packed unions), and an unpacked struct or union
+      only if each member is valid, so one holding a `string` is rejected (LRM
+      6.6.7, 6.11.1).
 - [x] `bugfix/macro-default-argument-cycle`: a macro whose default argument
       leads back to a use of the macro is reported as recursive (LRM 22.5.1)
       instead of expanding until the step budget ends, at about 9 GB.

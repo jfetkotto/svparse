@@ -310,8 +310,11 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	}
 }
 
-// nettypeRules checks the data type of a user-defined nettype: 4-state
-// integral, real, or an unpacked array or struct of these (LRM 6.6.7).
+// nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an
+// integral type of either state (an enum, packed array, packed struct or union
+// included, as 6.11.1 counts them), a real, or a fixed-size unpacked array,
+// struct or union whose elements are each such a type. A string, chandle,
+// event, class handle or a dynamic, associative or queue array is not one.
 func (c *nameChecker) nettypeRules(s *Scope, n *ast.Nettype) {
 	if s == nil || c.suppress > 0 || n.Type.Name == "" {
 		return
@@ -320,25 +323,38 @@ func (c *nameChecker) nettypeRules(s *Scope, n *ast.Nettype) {
 	if t == nil || IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
 		return
 	}
-	var ok func(t Type, depth int) bool
-	ok = func(t Type, depth int) bool {
-		if depth > 8 {
-			return true
-		}
-		switch r := Resolve(t).(type) {
-		case *Real:
-			return true
-		case *UnpackedArray:
-			return ok(r.Elem, depth+1)
-		case *Struct:
-			return true
-		}
-		return IsIntegral(t) && IsFourState(t)
-	}
-	if !ok(t, 0) {
+	if !validNettypeData(t, 0) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.6.7", Severity: diag.Error, Range: n.Pos(),
 			Message: "the data type of a nettype cannot be " + t.String() + ""})
 	}
+}
+
+// validNettypeData reports whether t may be the data type of a nettype
+// (LRM 6.6.7 a to d). A type nested deeper than any real one is let through
+// rather than followed.
+func validNettypeData(t Type, depth int) bool {
+	if depth > 8 {
+		return true
+	}
+	members := func(ms []Member) bool {
+		for _, m := range ms {
+			if !validNettypeData(m.Type, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	switch r := Resolve(t).(type) {
+	case *Real:
+		return true
+	case *UnpackedArray:
+		return validNettypeData(r.Elem, depth+1)
+	case *Struct:
+		return r.Packed || members(r.Members)
+	case *Union:
+		return r.Packed || members(r.Members)
+	}
+	return IsIntegral(t)
 }
 
 // letRules resolves the names in the body of a let, whose formal arguments are

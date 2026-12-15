@@ -2,8 +2,8 @@
 // expect: error
 // kind: semantic
 // error-line: 8
-// The data type of a nettype is 4-state integral, real, or an unpacked
-// array or structure of these.
+// The data type of a nettype is integral (4-state or 2-state), real, or a
+// fixed size unpacked array, struct or union of these. A string is none.
 module m;
   nettype string snet;
 endmodule
