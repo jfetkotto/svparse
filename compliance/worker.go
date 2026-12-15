@@ -58,6 +58,13 @@ type Result struct {
 // caseTimeout is what one case may take, race detector and all.
 const caseTimeout = 2 * time.Minute
 
+// maxInstances is the most instances and generate blocks a case may elaborate,
+// a tenth of what svparse allows by default. Some cases in the slang suite
+// are designed to run into the limit, and at a million they cost 2 GB each time
+// they are elaborated (twice, with the lint pass), which a CI runner running
+// several workers does not have. No suite has a legal design near this size.
+const maxInstances = 100_000
+
 func serve(in io.Reader, out io.Writer) {
 	dec, enc := json.NewDecoder(in), json.NewEncoder(out)
 	os.Stdout = os.Stderr // nothing else may write between the results
@@ -79,7 +86,7 @@ func perform(j *Job) *Result {
 		return r
 	}
 	if len(j.Files) > 0 {
-		opts := driver.Options{Files: j.Files, IncludeDirs: j.IncDirs, Defines: j.Defines, Tops: j.Tops, SingleUnit: j.SingleUnit, Elaborate: j.Elaborate}
+		opts := driver.Options{Files: j.Files, IncludeDirs: j.IncDirs, Defines: j.Defines, Tops: j.Tops, SingleUnit: j.SingleUnit, Elaborate: j.Elaborate, MaxInstances: maxInstances}
 		res, err := driver.Analyze(context.Background(), opts)
 		if err != nil {
 			r.Diags = []Diag{{File: j.Files[0], Message: err.Error(), Text: err.Error()}}

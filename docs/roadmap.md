@@ -17,6 +17,9 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/macro-default-argument-cycle`: a macro whose default argument
+      leads back to a use of the macro is reported as recursive (LRM 22.5.1)
+      instead of expanding until the step budget ends, at about 9 GB.
 - [x] `chore/unified-compliance`: one folder (`compliance/`) and one tool for
       every compliance suite, in place of `lrmsuite/` and the corpus tests.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an

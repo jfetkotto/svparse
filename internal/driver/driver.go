@@ -43,6 +43,11 @@ type Options struct {
 	// they share one $unit scope, and macros defined in one file are defined
 	// in the files after it.
 	SingleUnit bool
+	// MaxInstances is elab.Options.MaxInstances: 0 keeps its default, a
+	// million. A caller that analyses many sources, such as the compliance
+	// runner, lowers it so that one runaway design costs hundreds of
+	// megabytes, not two gigabytes.
+	MaxInstances int
 	// Elaborate runs elaboration (needed by lint and by the elab command).
 	Elaborate bool
 	// Lint runs the lint rules with LintConfig; it implies Elaborate.
@@ -151,7 +156,7 @@ func Analyze(ctx context.Context, opts Options) (*Result, error) {
 			name string
 			run  func() []diag.Diagnostic
 		}{"elaborate", func() []diag.Diagnostic {
-			design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true, Bound: bound})
+			design, ds := elab.Elaborate(ctx, res.Comp, elab.Options{Tops: opts.Tops, MaxInstances: opts.MaxInstances, DefaultNettype: opts.DefaultNettype, KeepUnresolved: opts.KeepUnresolved, CheckAssignments: true, Bound: bound})
 			res.Design = design
 			return ds
 		}})
