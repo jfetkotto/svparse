@@ -17,6 +17,9 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/implicit-top-needs-defaults`: a design element with a parameter
+      port that has no default is not elaborated implicitly as a top (LRM
+      6.20.1); naming it with `--top` still does.
 - [x] `bugfix/timeunit-repeat`: a `timeunit` or `timeprecision` repeated after
       other items is accepted when it matches the first declaration, and
       reported when it differs (LRM 3.14.2.2).

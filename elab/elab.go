@@ -369,7 +369,11 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 			tops = append(tops, def)
 		}
 	} else {
-		tops = comp.Tops()
+		for _, def := range comp.Tops() {
+			if !needsOverride(def) {
+				tops = append(tops, def)
+			}
+		}
 		if len(tops) == 0 && len(comp.Definitions()) > 0 {
 			e.emit(diag.Diagnostic{Code: diag.CodeNoTop, Clause: "", Severity: diag.Warning, Message: "the design has no top-level module"})
 		}
@@ -459,4 +463,23 @@ func (e *elaborator) refPorts(def *sema.Definition) {
 			e.errorf(diag.CodeUnconnectedRefPort, "23.3.3.3", p.Pos(), "top-level module %q has the ref port %q, which nothing can connect", def.Name, p.Name)
 		}
 	}
+}
+
+// needsOverride reports whether a design element has a parameter in its
+// parameter port list with no default value. Every instantiation must then
+// override it, so a tool shall not instantiate the element implicitly as a top
+// (LRM 6.20.1): a library module with a bare "parameter int W" is checked as it
+// stands, not elaborated. Naming it with Options.Tops still elaborates it, as
+// the caller asked.
+func needsOverride(def *sema.Definition) bool {
+	c, ok := def.Decl.(*ast.Container)
+	if !ok {
+		return false
+	}
+	for _, p := range c.Params {
+		if !p.IsLocal && p.DefaultExpr == nil {
+			return true
+		}
+	}
+	return false
 }

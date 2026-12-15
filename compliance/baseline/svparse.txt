@@ -348,10 +348,7 @@ slang/class/virtual-method-qualifier-mismatch	false-accept missing=8	slang-corpu
 slang/class/virtual-method-with-derived-return-type	false-accept missing=13	slang-corpus/virtual-method-override-signature
 slang/class/virtualness-from-out-of-band-override	false-accept missing=11,20	slang-corpus/virtual-method-override-signature
 slang/config/config-block-error-missing-module	false-reject extra=2	slang-corpus/not-bugs
-slang/config/config-cell-overrides-with-param-assignments	false-reject extra=8,11	svparse-module-without-parameter-default-elaborated-as-top
 slang/config/config-instance-path-with-generate-loop-select	wrong-line missing=16	slang-corpus/not-bugs
-slang/config/config-override-top-cell-with-specific-target-lib	false-reject extra=t0:2	svparse-module-without-parameter-default-elaborated-as-top
-slang/config/configs-with-instance-caching	false-reject extra=18	svparse-module-without-parameter-default-elaborated-as-top
 slang/config/duplicate-config-blocks	wrong-line extra=2	the same damage, reported on other lines (slang-corpus/README)
 slang/cover/cover-cross-filter-bin-selections	false-reject extra=20,21,22	slang-corpus/unsure
 slang/cover/cover-cross-illegal-matches-expr	false-accept missing=18	slang-corpus/covergroup-bins-rules
@@ -509,7 +506,7 @@ slang/hierarchy/binds-with-invalid-qualified-type-params	false-accept missing=24
 slang/hierarchy/binds-with-invalid-type-params	false-accept missing=16	slang-corpus/unsure
 slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37	slang-corpus/bind-target-nested-module
 slang/hierarchy/defparam-fork-bomb-mitigation	wrong-line missing=3,7 extra=5	slang-corpus/infinitely-recursive-instantiation, slang-corpus/not-bugs
-slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=14 extra=7,12,16,20	slang-corpus/concatenation-rules, slang-corpus/not-bugs, svparse-module-without-parameter-default-elaborated-as-top
+slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=11,14 extra=12	slang-corpus/concatenation-rules, slang-corpus/not-bugs; line 11: slang finds the non-constant use in a module with no parameter default as it stands; svparse no longer elaborates one as a top (LRM 6.20.1) and only found it by doing so
 slang/hierarchy/extern-module-missing-impl-errors	wrong-line missing=2,3,4,6,7 extra=12,14,16,18,19	slang-corpus/unsure, slang-corpus/extern-module-rules, slang-corpus/bind-target-nested-module and 1 more
 slang/hierarchy/extern-module-primitive-mismatch-errors	wrong-line missing=4,5,11,16,17	slang-corpus/extern-module-rules
 slang/hierarchy/extern-module-primitive-redefinition-errors	wrong-line missing=3,6,10	slang-corpus/default-in-constructor-arguments
@@ -518,7 +515,6 @@ slang/hierarchy/generate-block-external-names-collide-with-imports-and-forwa	fal
 slang/hierarchy/invalid-instance-parents	false-accept missing=17,19	slang-corpus/instantiation-in-wrong-scope
 slang/hierarchy/loop-generate-errors	wrong-line missing=21,23,28 extra=30	slang-corpus/constant-function-restrictions, slang-corpus/generate-loop-value-with-unknown-bits, slang-corpus/block-label-and-name and 1 more
 slang/hierarchy/m-in-constant-evaluation-prevents-instance-caching	false-reject extra=3,4,24	slang-corpus/constant-sformatf-format-not-supported
-slang/hierarchy/manually-specify-top-modules	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
 slang/hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors	wrong-line extra=7,10	svparse-module-without-parameter-default-elaborated-as-top
 slang/hierarchy/module-children-case-generate	false-reject extra=5,7	svparse-labelled-block-in-case-generate-rejected, slang-corpus/protected-envelope-not-skipped
 slang/hierarchy/module-children-conditional-generate	false-reject extra=11	slang-corpus/not-bugs
@@ -527,8 +523,7 @@ slang/hierarchy/name-conflict-bug	wrong-line missing=8	slang-corpus/system-task-
 slang/hierarchy/nested-modules-with-binds-parameterized-info-task	false-reject extra=7	slang-corpus/bind-target-nested-module
 slang/hierarchy/nested-modules-with-infinite-recursion-regress	wrong-line missing=4	slang-corpus/item-in-a-scope-that-cannot-hold-it
 slang/hierarchy/program-items-cannot-be-referenced-from-modules-except-by-de	false-accept missing=26,27,28	slang-corpus/program-rules
-slang/hierarchy/streaming-op-in-uninstantiated-module-regress	false-reject extra=2,4	svparse-module-without-parameter-default-elaborated-as-top
-slang/hierarchy/untaken-generate-block-instantiation	false-reject extra=3,6,22,23	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/unsure
+slang/hierarchy/untaken-generate-block-instantiation	false-reject extra=3,23	slang-corpus/unsure
 slang/hierarchy/virtual-interface-invalid-due-to-defaram-to-target-instance	wrong-line missing=17,18 extra=21	slang-corpus/virtual-interface-restrictions, slang-corpus/bind-target-nested-module
 slang/hierarchy/wildcard-module-port-list	false-reject extra=9,10,11,12,19	slang-corpus/udp-wildcard-port-list, slang-corpus/protected-envelope-not-skipped
 slang/hierarchy/wildcard-port-list-errors	wrong-line missing=5 extra=9	slang-corpus/extern-module-rules, slang-corpus/udp-wildcard-port-list
@@ -552,7 +547,6 @@ slang/interface/nested-interfaces	false-accept missing=12	slang-corpus/interface
 slang/interface/selecting-modport-from-modport-ed-iface-port	false-accept missing=12,13	slang-corpus/modport-access-rules
 slang/interface/self-referential-interface-ports	false-reject extra=6	svparse-interface-instance-by-hierarchical-name-rejected
 slang/interface/top-level-module-with-interface-ports	wrong-line extra=9,13,18	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/not-bugs
-slang/interface/uninstantiated-virtual-interface-param-regress-gh-679	false-reject extra=12	svparse-module-without-parameter-default-elaborated-as-top
 slang/interface/virtual-interface-consteval-should-fail	false-accept missing=8	slang-corpus/constant-function-restrictions
 slang/interface/virtual-interface-declaration-errors	false-accept missing=16,18	slang-corpus/virtual-interface-restrictions
 slang/interface/virtual-interface-upward-refs-without-a-usable-source-range	wrong-line missing=7,21	slang-corpus/virtual-interface-restrictions
@@ -562,13 +556,11 @@ slang/lookup/class-member-access	wrong-line missing=30 extra=25	slang-corpus/thi
 slang/lookup/enum-base-type-cycles	false-accept missing=3,7,11,12,14	svparse-undeclared-names-not-reported, slang-corpus/package-import-export-rules
 slang/lookup/enum-initializer-cycle	wrong-line missing=8	slang-corpus/constant-function-restrictions
 slang/lookup/enum-method-lookup	false-reject extra=6,8	svparse-enum-method-on-variable-not-constant
-slang/lookup/enums-dependent-on-param	false-reject extra=2	svparse-module-without-parameter-default-elaborated-as-top
 slang/lookup/error-for-dotting-into-instance-array	false-accept missing=8	slang-corpus/hierarchical-name-rules
 slang/lookup/error-for-hierarchical-reference-to-automatic-variable	false-accept missing=7	slang-corpus/automatic-variable-references
 slang/lookup/explicit-exports-of-the-same-name-from-different-packages-co	false-accept missing=14	slang-corpus/package-import-export-rules
 slang/lookup/genblk-access-not-allowed	false-accept missing=7	slang-corpus/unnamed-generate-block-referenced
 slang/lookup/generate-array-indexing-errors	false-accept missing=7,8	slang-corpus/hierarchical-name-rules
-slang/lookup/hierarchical-name-inside-unused-module	false-reject extra=2,3,4	svparse-module-without-parameter-default-elaborated-as-top
 slang/lookup/hierarchical-names-in-constant-functions	wrong-line missing=13 extra=16	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/constant-function-restrictions
 slang/lookup/hierarchical-reference-in-ce	wrong-line missing=16,21 extra=11	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/lookup/import-collision-on-a-dotted-name-reported-once	wrong-line extra=10	the same damage, reported on other lines (slang-corpus/README)
@@ -741,19 +733,15 @@ slang/parameter/defparam-with-instance-array-ports	false-accept missing=6	slang-
 slang/parameter/defparams-targeting-parameters-in-blocks-and-subroutines	false-accept missing=28,29,30,31,32,33	slang-corpus/defparam-rules
 slang/parameter/implicit-param-with-unpacked-dimensions	false-accept missing=3	slang-corpus/parameter-type-rules
 slang/parameter/invalid-param-assign-regress-gh-420	wrong-line missing=6	slang-corpus/not-bugs
-slang/parameter/invalid-param-override-option-handling	false-reject extra=2	svparse-module-without-parameter-default-elaborated-as-top
 slang/parameter/module-parameterization-errors	wrong-line missing=3,10 extra=19	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/connection-list-rules, slang-corpus/parameter-without-value-at-instantiation
 slang/parameter/multiple-type-parameters-in-declaration-list-regress	false-reject extra=34,48,73,78	svparse-module-without-parameter-default-elaborated-as-top, svparse-type-parameter-list-continuation-taken-as-value
-slang/parameter/options-to-override-top-level-params	false-reject extra=6	svparse-module-without-parameter-default-elaborated-as-top
 slang/parameter/package-type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/package-value-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/param-initialize-self-reference	false-accept missing=2	slang-corpus/self-referencing-declarations
 slang/parameter/parameter-default-checking-spurious-error-regress	false-reject extra=6	svparse-type-parameter-list-continuation-taken-as-value
-slang/parameter/parameter-port-with-package-scoped-type-regress	false-reject extra=6	svparse-module-without-parameter-default-elaborated-as-top
 slang/parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach	false-reject extra=74	slang-corpus/constant-associative-array-parameter-not-indexed
 slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=47,56	slang-corpus/not-bugs
 slang/parameter/recursive-parameter-function	wrong-line missing=5,20 extra=3,10,17	svparse-recursive-default-argument-not-reported, slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
-slang/parameter/top-level-params	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
 slang/parameter/type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/type-parameters-unset-bad	false-accept missing=9	slang-corpus/parameter-without-value-at-instantiation
 slang/parameter/unused-param-defaults-are-still-checked-for-correctness	wrong-line missing=13,16	svparse-undeclared-names-not-reported
@@ -897,7 +885,6 @@ slang/statement/event-control-statements	wrong-line missing=26,30 extra=11	slang
 slang/statement/expression-scoped-iterators-in-contexts-that-disallow-automa	false-accept missing=5,7,11,12	slang-corpus/automatic-variable-references
 slang/statement/for-loop-expression-error-checking	wrong-line missing=6	slang-corpus/net-type-and-data-type-rules
 slang/statement/foreach-loop-errors	wrong-line missing=12	slang-corpus/foreach-rules
-slang/statement/foreach-loop-iterator-regression-410	false-reject extra=3,4	svparse-module-without-parameter-default-elaborated-as-top
 slang/statement/foreach-loop-variables-can-t-exceed-the-array-dimensions-for	false-reject extra=9,10,20,21,23,25	slang-corpus/foreach-over-packed-dimensions, slang-corpus/not-bugs
 slang/statement/foreach-loop-with-function-call-as-array-name	false-accept missing=23,31	slang-corpus/foreach-rules
 slang/statement/foreach-over-wildcard-associative-array	false-accept missing=4	slang-corpus/foreach-rules
@@ -1024,11 +1011,9 @@ slang/type/associative-array-invalid-index-type	false-accept missing=3,9	slang-c
 slang/type/dimension-requires-a-constant-range	false-accept missing=4	slang-corpus/dimension-rules
 slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19 extra=7	svparse-dpi-open-array-rejected, slang-corpus/dpi-types, svparse-enum-port-connections-not-checked
 slang/type/dpi-open-array-type-printing	false-reject extra=2,3,4	svparse-dpi-open-array-rejected
-slang/type/enum-bad-value-propagation	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
 slang/type/enum-can-t-be-its-own-base-type	wrong-line missing=4 extra=6	slang-corpus/enum-base-type
 slang/type/enum-initializer-restrictions	wrong-line missing=8	slang-corpus/enum-base-type
 slang/type/enum-mismatch-corner-cases	wrong-line missing=6,11 extra=14,16	slang-corpus/not-bugs
-slang/type/enum-used-in-uninstantiated-module-regress	false-reject extra=2	svparse-module-without-parameter-default-elaborated-as-top
 slang/type/enum-value-errors	wrong-line missing=12	slang-corpus/enum-base-type
 slang/type/enum-value-leakage	false-reject extra=2	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
 slang/type/enum-value-out-of-range	wrong-line missing=13,14	slang-corpus/enum-base-type
@@ -1067,14 +1052,13 @@ slang/type/unbounded-literals-can-only-be-converted-to-simple-bit-vecto	false-ac
 slang/type/unpacked-struct-member-initializer-must-be-constant	false-accept missing=4	slang-corpus/initializer-not-constant
 slang/type/unpacked-struct-union-errors	wrong-line missing=5,6,7,8,9	slang-corpus/signing-of-a-non-integral-type, slang-corpus/union-member-types, slang-corpus/virtual-interface-restrictions
 slang/type/user-defined-nettype-resolution-function-errors	false-accept missing=8,9,10,11,13,14,15,16,17,23,38	slang-corpus/nettype-resolution-function
-slang/type/virtual-interface-assignment-compatiblity-error	wrong-line extra=2	svparse-module-without-parameter-default-elaborated-as-top
 slang/type/virtual-interface-connected-to-interface-port	wrong-line missing=26,29	svparse-enum-port-connections-not-checked
 slang/type/virtual-interface-examples-from-25-9	wrong-line missing=66	svparse-enum-port-connections-not-checked
 slang/type/virtual-interface-type-restrictions	false-accept missing=6,9,11	slang-corpus/virtual-interface-restrictions
 slang/type/virtual-interface-with-unknown-modport	false-accept missing=8	svparse-undeclared-names-not-reported
 slang/type/virtual-interfaces-in-uninstantiated-modules-gh-481	false-reject extra=16	slang-corpus/uninstantiated-interface-elaborated-as-top
 slang/type/virtual-interfaces-with-clocking-blocks	false-reject extra=97	svparse-clocking-block-property-not-found
-slang/unused/unused-nets-and-vars-false-positives-regress	false-reject extra=27,55	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/not-bugs
+slang/unused/unused-nets-and-vars-false-positives-regress	false-reject extra=27	slang-corpus/not-bugs
 slang/unused/unused-var-checking-intersected-with-generic-classes-gh-1142	false-reject extra=6,17,18,22	svparse-const-ref-in-body-declaration-rejected, slang-corpus/protected-envelope-not-skipped
 slang/visitor/parser-metadata-checkers	false-accept missing=8	svparse-undeclared-names-not-reported
 slang/visitor/parser-metadata-distinguishes-explicit-interface-ports-from	wrong-line missing=15 extra=13	slang-corpus/not-bugs
@@ -1095,3 +1079,7 @@ sv-tests-full/generated/basejump/bsg_misc_BaseJumpSTL_bsg_scheduler_dataflow.sv	
 # Upstream file list: common_cells and rv_tracer each define a module lzc
 # (LRM 3.13).
 sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two different modules named lzc in one compilation
+
+# ---- lrm ----
+
+lrm/ch6/6.20.1-parameter-without-default-not-overridden.sv	wrong-line	svparse-parameter-without-default-reported-at-its-declaration: the error is at the parameter (7), the instance that does not override it (11) is where slang and the LRM (23.10) put it
