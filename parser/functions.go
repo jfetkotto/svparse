@@ -50,7 +50,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	p.defaultArgs = false
-	args := p.parseArgList()
+	args := p.parseArgList(isPrototype)
 	if p.defaultArgs && nameTok.Text != "new" {
 		p.errorf(nameTok, "8.7", "only a constructor takes \"default\" in its arguments")
 	}
@@ -106,7 +106,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	}
 	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
-	args := p.parseArgList()
+	args := p.parseArgList(isPrototype)
 
 	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype, Lifetime: lifetime}
 	task.Position = p.namePosition(nameTok)
@@ -248,7 +248,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 // shape and splitting strategy to parsePortEntry's port list (ports.go)
 // -- SplitBalancedArgs first, then each already-isolated group parsed
 // independently.
-func (p *parser) parseArgList() []ast.Arg {
+func (p *parser) parseArgList(isPrototype bool) []ast.Arg {
 	if p.peek().Kind != token.KindLParen {
 		return nil
 	}
@@ -269,14 +269,18 @@ func (p *parser) parseArgList() []ast.Arg {
 			p.defaultArgs = true
 			continue
 		}
-		if arg, ok := p.parseArgEntry(group); ok {
+		if arg, ok := p.parseArgEntry(group, isPrototype); ok {
 			args = append(args, arg)
 		}
 	}
 	return args
 }
 
-func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
+// parseArgEntry parses one formal argument. In a prototype (LRM 13.4, 13.5.2,
+// 35.4) the name may be left out, "extern function void f(logic);": Annex A.2.7
+// footnote 28 makes that illegal everywhere else. Only a built-in data type
+// can stand alone, since a lone identifier is the argument's own name.
+func (p *parser) parseArgEntry(group []preprocessor.Token, isPrototype bool) (ast.Arg, bool) {
 	sub := p.newSubParser(group)
 	isConst := false
 	if sub.peek().Text == "const" && sub.peekAt(1).Text == "ref" {
@@ -287,6 +291,29 @@ func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
 	static := dir == ast.DirRef && sub.peek().Text == "static"
 	if static {
 		sub.advance()
+	}
+
+	if isPrototype {
+		// "input" alone is a direction with an implicit type and no name.
+		t, ok := ast.Type{}, dir != ast.DirUnspecified && sub.pos == len(sub.toks)
+		if !ok {
+			t, ok = sub.unnamedPrototypeType()
+		}
+		if ok {
+			arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: t}
+			arg.Position = p.namePosition(group[0])
+			return arg, true
+		}
+	}
+
+	if !isPrototype {
+		// Only a prototype may leave the name out (LRM 13.3, Annex A.2.7
+		// footnote 28). Say so, rather than what the generic parse would.
+		probe := p.newSubParser(sub.toks[sub.pos:])
+		if _, ok := probe.unnamedPrototypeType(); ok || (dir != ast.DirUnspecified && probe.pos == len(probe.toks)) {
+			p.errorf(group[0], "13.3", "an argument needs a name, which only a prototype may leave out")
+			return ast.Arg{}, false
+		}
 	}
 
 	typ, nameTok, ok := sub.parseTypeAndName()
@@ -701,4 +728,23 @@ func (p *parser) checkChaining(stmts []ast.Stmt) {
 			}
 		}
 	}
+}
+
+// unnamedPrototypeType reads a built-in data type that is the whole of the
+// rest of an argument, the form of a prototype argument with no name (LRM
+// Annex A.2.7 footnote 28). It moves nothing and reports false otherwise.
+func (p *parser) unnamedPrototypeType() (ast.Type, bool) {
+	if tok := p.peek(); tok.Kind != token.KindKeyword || !(dataTypeKeywords[tok.Text] || tok.Text == "var") {
+		return ast.Type{}, false
+	}
+	save, saveErrs := p.pos, len(p.errs)
+	if p.peek().Text == "var" {
+		p.advance()
+	}
+	t := p.parseDataType()
+	if p.pos == len(p.toks) && len(p.errs) == saveErrs {
+		return t, true
+	}
+	p.pos, p.errs = save, p.errs[:saveErrs]
+	return ast.Type{}, false
 }

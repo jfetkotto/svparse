@@ -26,3 +26,5 @@ module m; a1: assert property (p(not a)); a2: assert property (p(##1 a, nexttime
 module m; function int f(int x); let t(y) = y + y; return t(x); endfunction initial begin let k = 1; let inc(z) = z + 1; r = inc(k); end endmodule
 //= a const ref argument declared in a subroutine body
 module m; function void f; const ref int a; $display(a); endfunction task t; const ref int b, c; endtask endmodule
+//= prototype arguments without a name
+class C; extern function void f(logic, logic [3:0], ref byte); extern task t(input int, output logic [7:0]); endclass

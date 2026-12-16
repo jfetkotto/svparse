@@ -517,3 +517,24 @@ func TestConstRefInASubroutineBody(t *testing.T) {
 		"module m; function void f; $display(1); const ref int a; endfunction endmodule",
 	)
 }
+
+// A prototype may leave an argument's name out, and nothing else may (LRM
+// Annex A.2.7 footnote 28).
+func TestUnnamedArgumentOnlyInAPrototype(t *testing.T) {
+	mustAccept(t,
+		"class C; extern function void f(logic); endclass",
+		"class C; extern function void f(logic, logic [3:0], ref byte); endclass",
+		"class C; extern task t(input int, output logic [7:0]); endclass",
+		"virtual class C; pure virtual function int g(int, string); endclass",
+		`import "DPI-C" function int d(int, input logic [3:0]);`,
+		"class C; extern function void f(foo_t); endclass",
+		`import "DPI-C" function void f(input, output logic [3:0]);`,
+	)
+	mustReport(t,
+		"module m; function void f(logic); endfunction endmodule",
+		"module m; task t(input int); endtask endmodule",
+		"class C; function void f(logic); endfunction endclass",
+		"class C; extern function void f(logic,); endclass",
+		"class C; extern function void f(, logic); endclass",
+	)
+}

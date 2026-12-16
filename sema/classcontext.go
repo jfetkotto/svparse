@@ -328,7 +328,9 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 		}
 		for i := range args {
 			switch {
-			case args[i].Name != pArgs[i].Name:
+			case pArgs[i].Name != "" && args[i].Name != pArgs[i].Name:
+				// A prototype may leave a name out (LRM A.2.7 footnote 28), and then
+				// has none to match.
 				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %q in its extern declaration", args[i].Name, class, name, pArgs[i].Name)
 				return
 			case dir(args[i].Direction) != dir(pArgs[i].Direction):

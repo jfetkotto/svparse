@@ -234,3 +234,12 @@
   (task t
     (arg const ref b <int>)
     (arg const ref c <int>)))
+//= prototype arguments without a name
+(class C
+  (function f prototype <void>
+    (arg  <logic>)
+    (arg  <logic [3:0]>)
+    (arg ref  <byte>))
+  (task t prototype
+    (arg input  <int>)
+    (arg output  <logic [7:0]>)))

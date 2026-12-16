@@ -434,7 +434,7 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		if typeName != "" && len(rest) >= 2 && rest[0].Kind == token.KindIdent && rest[1].Kind == token.KindIdent {
 			p.errorf(rest[1], "16.8", "expected ','")
 		}
-		arg, ok := p.parseArgEntry(rest)
+		arg, ok := p.parseArgEntry(rest, false)
 		if !ok {
 			continue
 		}

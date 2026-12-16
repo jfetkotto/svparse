@@ -44,7 +44,7 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 
 	sub := p.newSubParser(hdr)
 	if sub.peek().Kind == token.KindLParen {
-		n.Ports = sub.parseArgList()
+		n.Ports = sub.parseArgList(false)
 	}
 	switch tok := sub.peek(); {
 	case tok.Kind == token.KindKeyword && tok.Text == "with":
@@ -52,7 +52,7 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 		sub.advance() // "function"
 		sub.advance() // "sample"
 		n.Sample = true
-		n.SamplePorts = sub.parseArgList()
+		n.SamplePorts = sub.parseArgList(false)
 	case tok.Kind == token.KindAt:
 		if nxt := sub.peekAt(1); nxt.Kind == token.KindAt {
 			n.BlockEvent = true // "@@(begin f)": block events are not modeled
