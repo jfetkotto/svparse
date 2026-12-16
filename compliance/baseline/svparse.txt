@@ -254,7 +254,6 @@ slang/class/class-constraint-block-out-of-band-definitions	wrong-line missing=2,
 slang/class/class-constructor-calls	false-accept missing=11,12,19,20,21,23	svparse-too-few-or-many-arguments-not-reported, slang-corpus/new-expression-rules, slang-corpus/weak-reference-type-argument
 slang/class/class-cycles-with-arrays-regress-gh-1639	false-accept missing=6	svparse-enum-port-connections-not-checked
 slang/class/class-inheritance-circular-dependency	wrong-line extra=7,10	the same damage, reported on other lines (slang-corpus/README)
-slang/class/class-prototypes-allow-missing-arg-names-gh-1273	false-reject extra=3,6	svparse-prototype-argument-without-name-rejected
 slang/class/class-qualifier-error-checking	wrong-line missing=5,17,18,27,31,34	slang-corpus/out-of-block-declaration-rules, slang-corpus/default-in-constructor-arguments, slang-corpus/class-method-qualifiers and 2 more
 slang/class/class-randomize-can-t-access-protected-members	false-accept missing=11	slang-corpus/class-member-visibility
 slang/class/class-resolution-incomplete-typedef	false-accept missing=4	slang-corpus/forward-typedef-scope-resolution
@@ -917,8 +916,7 @@ slang/statement/void-casted-function-call-statement-diags	wrong-line missing=11	
 slang/statement/wait-statements	false-accept missing=10	slang-corpus/operator-operand-types
 slang/statementparsing/randsequence-parsing-error-cases	wrong-line missing=5,7,8,11	svparse-undeclared-names-not-reported, slang-corpus/default-in-constructor-arguments, slang-corpus/case-default-repeated-in-randsequence and 1 more
 slang/subroutine/dpi-exports	wrong-line missing=12,14,15,21,25,28,30	slang-corpus/dpi-export-rules, slang-corpus/dpi-types
-slang/subroutine/dpi-import-with-unnamed-formal-arguments-missing-values	wrong-line missing=6,7 extra=3	svparse-prototype-argument-without-name-rejected, svparse-too-few-or-many-arguments-not-reported, slang-corpus/protected-envelope-not-skipped
-slang/subroutine/dpi-imports	wrong-line missing=6,7 extra=3	svparse-prototype-argument-without-name-rejected, slang-corpus/dpi-types, slang-corpus/protected-envelope-not-skipped
+slang/subroutine/dpi-imports	wrong-line missing=6,7	slang-corpus/dpi-types
 slang/subroutine/dpi-integer-time-return-type-invalid	false-accept missing=3,4,11,12,13,14	slang-corpus/dpi-types
 slang/subroutine/dpi-signature-checking	false-accept missing=5,7,14,19,24,32	slang-corpus/dpi-export-rules
 slang/subroutine/dpi-signature-mismatch-between-packed-and-unpacked-open-arra	false-reject extra=3	svparse-dpi-open-array-rejected
@@ -930,7 +928,7 @@ slang/subroutine/functions-body-params	false-reject extra=7	slang-corpus/body-po
 slang/subroutine/functions-body-params-port-merging	wrong-line missing=9,11,13 extra=6,8,10,12,14	slang-corpus/port-expression-rules, slang-corpus/body-port-redeclared-with-a-type
 slang/subroutine/functions-mixed-param-types	false-accept missing=4	slang-corpus/subroutine-port-declaration-styles-mixed
 slang/subroutine/method-return-type-does-not-match-prototype	wrong-line missing=3 extra=6	the same damage, reported on other lines (slang-corpus/README)
-slang/subroutine/non-const-subroutine-check-failures	wrong-line missing=18,24 extra=3	slang-corpus/constant-function-restrictions, slang-corpus/protected-envelope-not-skipped
+slang/subroutine/non-const-subroutine-check-failures	wrong-line missing=18,24	slang-corpus/constant-function-restrictions
 slang/subroutine/subroutine-referring-to-itself-in-return-type	false-accept missing=2,6,9	svparse-recursive-default-argument-not-reported, svparse-undeclared-names-not-reported
 slang/subroutine/subroutine-return-lookup-location-regress	false-reject extra=5	slang-corpus/outer-name-hidden-by-later-declaration
 slang/systemfunc/annex-d-option-system-tasks-and-functions	false-accept missing=22,41,42,43,44	slang-corpus/system-task-argument-types

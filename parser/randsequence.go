@@ -72,7 +72,7 @@ func (p *parser) readRandProduction() *ast.RandProduction {
 	}
 	prod.Name = name.Text
 	if p.peek().Kind == token.KindLParen {
-		prod.Args = p.parseArgList()
+		prod.Args = p.parseArgList(false)
 	}
 	if !p.expectKind("18.17", token.KindColon, "':' after the production name") {
 		return nil
