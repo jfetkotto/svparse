@@ -77,10 +77,14 @@ func (p *parser) parseGenerateBranch() *ast.GenerateBlock {
 		return p.parseGenerateBlock("")
 	}
 	// "label: begin ... end": the block's name may come before the begin
-	// (LRM 27.5, generate_block in Annex A.4.1.3).
+	// (LRM 27.5, generate_block in Annex A.4.1.3), but not as well as after it
+	// (LRM 9.3.4: a label before begin and a name after it are illegal together).
 	if tok := p.peek(); tok.Kind == token.KindIdent && p.peekAt(1).Kind == token.KindColon &&
 		p.peekAt(2).Kind == token.KindKeyword && p.peekAt(2).Text == "begin" {
 		start := p.pos
+		if p.peekAt(3).Kind == token.KindColon && p.peekAt(4).Kind == token.KindIdent {
+			p.errorf(tok, "9.3.4", "%q is a label before begin, and the block is also named %q after it: a block has one name", tok.Text, p.peekAt(4).Text)
+		}
 		p.advance()
 		p.advance()
 		n := p.parseGenerateBlock(tok.Text)

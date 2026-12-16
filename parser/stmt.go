@@ -96,7 +96,13 @@ func (p *parser) parseStatement() ast.Stmt {
 	if tok.Kind == token.KindIdent && p.peekAt(1).Kind == token.KindColon {
 		p.advance() // label
 		p.advance() // ':'
-		return finishStmt(p, start, &ast.Labeled{Label: tok.Text, Body: p.parseStatement()})
+		body := p.parseStatement()
+		// LRM 9.3.4: it is illegal to have both a label before a begin or fork
+		// and a block name after it.
+		if b, ok := body.(*ast.Block); ok && b.Label != "" {
+			p.errorf(tok, "9.3.4", "%q is a label before the block, which is also named %q: a block has one name", tok.Text, b.Label)
+		}
+		return finishStmt(p, start, &ast.Labeled{Label: tok.Text, Body: body})
 	}
 
 	switch tok.Kind {

@@ -512,7 +512,7 @@ slang/hierarchy/extern-module-primitive-redefinition-errors	wrong-line missing=3
 slang/hierarchy/generate-block-external-names	false-reject extra=12,13	slang-corpus/unnamed-generate-name-collision
 slang/hierarchy/generate-block-external-names-collide-with-imports-and-forwa	false-reject extra=7,13	slang-corpus/unnamed-generate-name-collision
 slang/hierarchy/invalid-instance-parents	false-accept missing=17,19	slang-corpus/instantiation-in-wrong-scope
-slang/hierarchy/loop-generate-errors	wrong-line missing=21,23,28	slang-corpus/constant-function-restrictions, slang-corpus/generate-loop-value-with-unknown-bits, slang-corpus/block-label-and-name and 1 more
+slang/hierarchy/loop-generate-errors	wrong-line missing=21,23	slang-corpus/constant-function-restrictions, slang-corpus/generate-loop-value-with-unknown-bits and 1 more
 slang/hierarchy/m-in-constant-evaluation-prevents-instance-caching	false-reject extra=3,4,24	slang-corpus/constant-sformatf-format-not-supported
 slang/hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors	wrong-line extra=7,10	svparse-module-without-parameter-default-elaborated-as-top
 slang/hierarchy/module-children-conditional-generate	false-reject extra=11	slang-corpus/not-bugs
@@ -904,7 +904,6 @@ slang/statement/randsequence-errors	wrong-line missing=7,8,9,12	slang-corpus/ran
 slang/statement/recursive-function-default-arg-crash-regress-gh-1485	false-accept missing=2	svparse-recursive-default-argument-not-reported
 slang/statement/ref-args-in-fork-join-blocks	false-accept missing=6	slang-corpus/ref-argument-restrictions
 slang/statement/repeat-event-controls	wrong-line missing=9,10	slang-corpus/repeat-event-control-rules
-slang/statement/statement-block-with-label-and-name	false-accept missing=3	slang-corpus/block-label-and-name
 slang/statement/statement-context-error-handling-regress-gh-1480	wrong-line extra=23,24,25	the same damage, reported on other lines (slang-corpus/README)
 slang/statement/statement-restrictions-inside-final-blocks	wrong-line missing=7,8,9,10,11	slang-corpus/timing-reached-through-task-call
 slang/statement/statement-restrictions-inside-functions	wrong-line missing=11 extra=8,28	slang-corpus/timing-reached-through-task-call
