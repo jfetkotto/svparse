@@ -213,3 +213,16 @@
     (instance u
       (connection . (not a))
       (connection . (## _ 1 b)))))
+//= a let declaration in a block and in a subroutine body
+(module m
+  (function f <int>
+    (arg x <int>)
+    (let t = (+ y y)
+      (port y))
+    (return (call t x)))
+  (initial
+    (block begin
+      (let k = 1)
+      (let inc = (+ z 1)
+        (port z))
+      (assign = r (call inc k)))))

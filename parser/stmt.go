@@ -467,7 +467,7 @@ func (p *parser) atBlockDeclaration() bool {
 	switch tok.Kind {
 	case token.KindKeyword:
 		switch tok.Text {
-		case "typedef", "parameter", "localparam", "import", "const", "var", "automatic", "static", "nettype", "virtual":
+		case "typedef", "parameter", "localparam", "import", "const", "var", "automatic", "static", "nettype", "virtual", "let":
 			return true
 		}
 		if isTypeCastKeyword(tok, p.peekAt(1)) {
@@ -530,6 +530,12 @@ func (p *parser) parseBlockDeclaration() []ast.Decl {
 		automatic = true
 	}
 	before := p.pos
+	// A let declaration is a block_item_declaration (LRM 11.12, Annex A.2.8),
+	// which the module-level item dispatch reads but parseDecl does not.
+	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "let" {
+		decls, _ := p.parseLet()
+		return decls
+	}
 	decls, ok := p.parseDecl()
 	if automatic {
 		for _, d := range decls {

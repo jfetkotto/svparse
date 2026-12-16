@@ -487,3 +487,19 @@ func TestEmptyAlwaysAndFinal(t *testing.T) {
 		"module m; final begin end endmodule",
 	)
 }
+
+// A let declaration is a block item (LRM 11.12, Annex A.2.8); its broken forms
+// are still reported.
+func TestLetInABlock(t *testing.T) {
+	mustAccept(t,
+		"module m; initial begin let a(x) = 1 + x; $display(a(1)); end endmodule",
+		"module m; function int f(int x); let t(y) = y + y; return t(x); endfunction endmodule",
+		"module m; task t; let k = 1; $display(k); endtask endmodule",
+		"module m; initial begin : b let k = 1; let j = 2; $display(k + j); end endmodule",
+	)
+	mustReport(t,
+		"module m; initial begin let a(x) 1 + x; end endmodule",
+		"module m; initial begin let ; end endmodule",
+		"module m; initial begin $display(1); let k = 1; end endmodule",
+	)
+}
