@@ -2,7 +2,7 @@
 // expect: pass
 // The header of an extern module may import a package (module_nonansi_header
 // and module_ansi_header in Annex A.1.2), and its parameters and ports are
-// written against it (26.3); a module written with (.*) takes them all.
+// written against it (26.4).
 package p;
   typedef logic [3:0] t;
   localparam int K = 7;
