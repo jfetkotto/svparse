@@ -503,3 +503,17 @@ func TestLetInABlock(t *testing.T) {
 		"module m; initial begin $display(1); let k = 1; end endmodule",
 	)
 }
+
+// "const ref" is a tf_port_direction, so a body may declare such an argument
+// (LRM 13.5.2, Annex A.2.7); a malformed one is still reported.
+func TestConstRefInASubroutineBody(t *testing.T) {
+	mustAccept(t,
+		"module m; function void f; const ref int a; endfunction endmodule",
+		"module m; task t; const ref int a, b; endtask endmodule",
+		"module m; function void f; const ref int a; $display(a); endfunction endmodule",
+	)
+	mustReport(t,
+		"module m; function void f; const ref int ; endfunction endmodule",
+		"module m; function void f; $display(1); const ref int a; endfunction endmodule",
+	)
+}

@@ -24,3 +24,5 @@ module m; initial begin dat = #1 'h00010203; dat = # 100 'b0; dat = #100'b0; dat
 module m; a1: assert property (p(not a)); a2: assert property (p(##1 a, nexttime b, s_eventually c, first_match(a ##1 b))); chk u(not a, ##1 b); endmodule
 //= a let declaration in a block and in a subroutine body
 module m; function int f(int x); let t(y) = y + y; return t(x); endfunction initial begin let k = 1; let inc(z) = z + 1; r = inc(k); end endmodule
+//= a const ref argument declared in a subroutine body
+module m; function void f; const ref int a; $display(a); endfunction task t; const ref int b, c; endtask endmodule

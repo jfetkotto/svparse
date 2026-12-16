@@ -926,13 +926,11 @@ slang/subroutine/expected-subroutine-port-with-net-header	false-accept missing=4
 slang/subroutine/extern-iface-method-for-iface-array	false-accept missing=3,7,14,17	slang-corpus/interface-exported-subroutine-missing, slang-corpus/interface-exported-subroutine-rules
 slang/subroutine/extern-interface-method-errors	wrong-line missing=3,14,15,16,17,21,25,34,37 extra=7,9	slang-corpus/interface-exported-subroutine-missing, slang-corpus/interface-exported-subroutine-rules, slang-corpus/nettype-resolution-function and 1 more
 slang/subroutine/function-non-ansi-port-defaults-are-illegal	false-accept missing=3	slang-corpus/not-bugs
-slang/subroutine/functions-body-params	false-reject extra=6,7,15	svparse-const-ref-in-body-declaration-rejected, slang-corpus/body-port-redeclared-with-a-type
+slang/subroutine/functions-body-params	false-reject extra=7	slang-corpus/body-port-redeclared-with-a-type
 slang/subroutine/functions-body-params-port-merging	wrong-line missing=9,11,13 extra=6,8,10,12,14	slang-corpus/port-expression-rules, slang-corpus/body-port-redeclared-with-a-type
 slang/subroutine/functions-mixed-param-types	false-accept missing=4	slang-corpus/subroutine-port-declaration-styles-mixed
 slang/subroutine/method-return-type-does-not-match-prototype	wrong-line missing=3 extra=6	the same damage, reported on other lines (slang-corpus/README)
 slang/subroutine/non-const-subroutine-check-failures	wrong-line missing=18,24 extra=3	slang-corpus/constant-function-restrictions, slang-corpus/protected-envelope-not-skipped
-slang/subroutine/subroutine-ref-argument-errors	wrong-line extra=5	svparse-const-ref-in-body-declaration-rejected
-slang/subroutine/subroutine-ref-arguments	false-reject extra=5,17	svparse-const-ref-in-body-declaration-rejected
 slang/subroutine/subroutine-referring-to-itself-in-return-type	false-accept missing=2,6,9	svparse-recursive-default-argument-not-reported, svparse-undeclared-names-not-reported
 slang/subroutine/subroutine-return-lookup-location-regress	false-reject extra=5	slang-corpus/outer-name-hidden-by-later-declaration
 slang/systemfunc/annex-d-option-system-tasks-and-functions	false-accept missing=22,41,42,43,44	slang-corpus/system-task-argument-types

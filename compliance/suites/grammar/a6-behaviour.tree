@@ -226,3 +226,11 @@
       (let inc = (+ z 1)
         (port z))
       (assign = r (call inc k)))))
+//= a const ref argument declared in a subroutine body
+(module m
+  (function f <void>
+    (arg const ref a <int>)
+    (expr (call $display a)))
+  (task t
+    (arg const ref b <int>)
+    (arg const ref c <int>)))
