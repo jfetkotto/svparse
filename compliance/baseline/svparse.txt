@@ -138,6 +138,7 @@ sv-tests/chapter-5/5.6.4--compiler-directives-preprocessor-macro_0.sv	parse-erro
 # Macros come from the file's ":defines:" metadata, which this count does not
 # pass to the preprocessor (the outcome check does).
 sv-tests/chapter-5/5.6.4--compiler-directives-preprocessor-macro_1.sv	parse-errors 1	`VAR_1 and `VAR_2 undefined here
+sv-tests/chapter-6/6.9.2--vector_vectored_inv.sv	parse-errors 1	the source is a syntax error before the rule applies: vectored only follows a net type (LRM 6.7), not logic, and slang rejects it too
 
 # ---- slang: "missing" lines only slang reports, "extra" lines only svparse
 # reports. The reason names notes in the issues repository. ----
@@ -662,7 +663,7 @@ slang/memberparsing/extern-module-primitive-parsing	wrong-line missing=2 extra=3
 slang/memberparsing/gate-misplaced-strength-and-extra-delay-recovery	wrong-line missing=3	slang-corpus/gate-and-switch-rules, slang-corpus/not-bugs
 slang/memberparsing/gate-strength-errors	wrong-line missing=3,4	slang-corpus/gate-and-switch-rules
 slang/memberparsing/genblock-parsing-regress	wrong-line missing=4	slang-corpus/not-bugs
-slang/memberparsing/interconnect-strength-and-expansion-hint-errors	false-accept missing=5,6	slang-corpus/net-type-and-data-type-rules
+slang/memberparsing/interconnect-strength-and-expansion-hint-errors	wrong-line extra=3,4	slang-corpus/not-bugs
 slang/memberparsing/misplaced-wire-keyword-in-data-type	false-accept missing=2	slang-corpus/subroutine-port-net-type
 slang/memberparsing/missing-semicolon-error-recovery	wrong-line missing=3 extra=4	slang-corpus/not-bugs, svparse-const-ref-in-body-declaration-rejected
 slang/memberparsing/net-alias-with-a-single-net	false-reject extra=3	slang-corpus/not-bugs

@@ -89,8 +89,11 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 	} else {
 		typ = p.parseDataType()
 	}
+	// Without a data type after it the net type is itself what parseDataType
+	// read, and the strength and qualifier still follow it.
+	netIsType := !isNet && netTypeKeywords[typ.Name]
 	isNet = isNet || netTypeKeywords[typ.Name] || typ.Name == "interconnect"
-	suffixQualifier, suffixStrength, delay := p.parseNetSuffix(&typ, isNet)
+	suffixQualifier, suffixStrength, delay := p.parseNetSuffix(&typ, isNet, netIsType)
 	if suffixQualifier != "" {
 		if qualifier != "" {
 			p.errorf(p.toks[p.pos-1], "6.7", "%q follows %q: a net has one", suffixQualifier, qualifier)
@@ -140,36 +143,63 @@ var strengthKeywords = map[string]bool{
 	"small": true, "medium": true, "large": true,
 }
 
-// parseNetSuffix parses what may follow a net declaration's type name, in
-// any order (LRM 6.7): a drive or charge strength "(strong0, pull1)", the
-// "vectored" or "scalared" qualifier, packed dimensions that come after one of
-// those ("tri1 scalared [15:0] a"), and a delay "#10" or "#(1, 2, 3)".
-// Strength and delay only follow a net type (isNet); the qualifier is accepted
-// anywhere, since whether it suits the type is a semantic question.
-func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, strength []string, delay []ast.Expr) {
+// parseNetSuffix parses what follows a net declaration's type, in the order
+// net_declaration gives (LRM 6.7, Annex A.2.1.3): when the net type is itself
+// the type (netIsType, "wire scalared [3:0] a"), a drive or charge strength and
+// then a "vectored" or "scalared" qualifier; the signing and packed dimensions
+// of an implicit data type ("tri1 scalared signed [15:0] a"); and last a delay
+// "#10" or "#(1, 2, 3)", which only a net takes (isNet). Each is optional and
+// at most once, and one out of order is left for the declarator to report, as
+// a delay before the dimensions is ("wire #3 [1:0] a").
+func (p *parser) parseNetSuffix(typ *ast.Type, isNet, netIsType bool) (qualifier string, strength []string, delay []ast.Expr) {
+	// parseDataType may already have taken a signing or dimensions that came
+	// first, and the strength and qualifier cannot follow them.
+	if netIsType && !typ.Signed && !typ.Unsigned && len(typ.PackedDims) == 0 {
+		if tok := p.peek(); tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text] {
+			strength = p.parseStrength()
+		}
+		qualifier = p.parseNetQualifier("")
+	}
+	if tok := p.peek(); tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned") && len(typ.PackedDims) == 0 {
+		if typ.Signed || typ.Unsigned {
+			p.errorf(tok, "6.7", "the signing is given twice")
+		}
+		typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
+	}
+	if p.peek().Kind == token.KindLBrack && len(typ.PackedDims) == 0 {
+		typ.PackedDims = p.parseDims()
+	}
+	if isNet && p.peek().Kind == token.KindHash {
+		delay = p.parseDelay3()
+	}
+	// What net_declaration puts earlier is reported where it stands, so the
+	// declarator after it is not blamed for it.
+	if isNet {
+		switch tok := p.peek(); {
+		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
+			p.errorf(tok, "6.7", "%q comes before the data type", tok.Text)
+			p.advance()
+		case tok.Kind == token.KindLBrack && delay != nil:
+			p.errorf(tok, "6.7", "the packed dimensions come before the delay")
+			p.parseDims()
+		}
+	}
+	return qualifier, strength, delay
+}
+
+// parseNetQualifier reads a "vectored" or "scalared" and reports a second one,
+// a net having only one (LRM 6.7). It returns the one it read, or have.
+func (p *parser) parseNetQualifier(have string) string {
 	for {
 		tok := p.peek()
-		switch {
-		case isNet && tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
-			strength = p.parseStrength()
-		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
-			if qualifier != "" {
-				p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, qualifier)
-			}
-			qualifier = tok.Text
-			p.advance()
-		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
-			if typ.Signed || typ.Unsigned {
-				p.errorf(tok, "6.7", "the signing is given twice")
-			}
-			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
-		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
-			typ.PackedDims = p.parseDims()
-		case isNet && tok.Kind == token.KindHash:
-			delay = p.parseDelay3()
-		default:
-			return qualifier, strength, delay
+		if tok.Kind != token.KindKeyword || (tok.Text != "vectored" && tok.Text != "scalared") {
+			return have
 		}
+		if have != "" {
+			p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, have)
+		}
+		have = tok.Text
+		p.advance()
 	}
 }
 
@@ -178,21 +208,10 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 // scalared logic [3:0] n" (LRM 6.7). Either may be absent, and a qualifier
 // is the one the declaration has.
 func (p *parser) parseNetPrefix() (qualifier string, strength []string) {
-	for {
-		tok := p.peek()
-		switch {
-		case tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
-			strength = p.parseStrength()
-		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
-			if qualifier != "" {
-				p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, qualifier)
-			}
-			qualifier = tok.Text
-			p.advance()
-		default:
-			return qualifier, strength
-		}
+	if tok := p.peek(); tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text] {
+		strength = p.parseStrength()
 	}
+	return p.parseNetQualifier(""), strength
 }
 
 // parseStrength parses "(strong0, pull1)" or "(small)", the cursor on '('.
