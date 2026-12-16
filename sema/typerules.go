@@ -273,6 +273,13 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	if net == "" && builtinNets[n.Type.Name] {
 		net = n.Type.Name
 	}
+	// A delay belongs to a net declaration, so to a net of a built-in net
+	// type, an interconnect or a user-defined net type (LRM 6.7).
+	if len(n.Delay) > 0 && !builtinNets[net] && n.Type.Name != "interconnect" &&
+		n.Type.PackageQualifier == "" && !namesNettype(s, n.Type.Name) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
+			Message: "a delay applies to a net, and " + n.Name + " is a variable"})
+	}
 	if !builtinNets[net] {
 		return
 	}

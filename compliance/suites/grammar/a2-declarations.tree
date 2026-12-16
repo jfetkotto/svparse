@@ -306,3 +306,9 @@
   (variable b <logic [1:0]> net=wire vectored strength=(strong0,pull1))
   (variable c <logic [1:0]> net=wire vectored strength=(strong0,pull1) = 0)
   (variable d <logic> net=trireg strength=(small)))
+//= a delay on a net of a user-defined net type
+(module m
+  (nettype rn <real>)
+  (variable a <rn> delay=[3])
+  (variable b <rn> delay=[2])
+  (variable c <rn> delay=[2]))

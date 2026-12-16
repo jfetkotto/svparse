@@ -88,8 +88,10 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 		return []ast.Decl{inst}, true
 	}
 
-	if strength != nil || delay != nil {
-		p.errorf(typeNameTok, "28.3", "expected an instance after the strength or delay")
+	// "nt #3 n;" declares a net of a user-defined net type with a delay (LRM
+	// 6.7, net_declaration); only a strength is left to an instance.
+	if strength != nil {
+		p.errorf(typeNameTok, "28.3", "expected an instance after the strength")
 	}
 	if paramOverrides != nil {
 		typ.ParamOverrides = paramOverrides // else those of the last class of "C #(1)::D #(2)", already set
@@ -97,6 +99,11 @@ func (p *parser) parseVariableOrInstantiation() ([]ast.Decl, bool) {
 	var decls []ast.Decl
 	for _, g := range groups {
 		if v, ok := p.parseVariableDeclarator(g, typ); ok {
+			if len(decls) > 0 {
+				v.Delay = cloneExprs(delay)
+			} else {
+				v.Delay = delay
+			}
 			decls = append(decls, v)
 		}
 	}

@@ -631,7 +631,7 @@ slang/member/system-timing-check-invalid-event-terminals	false-accept missing=5,
 slang/member/time-units-error-cases	wrong-line missing=21	slang-corpus/mixed-timescales
 slang/member/timescale-missing-on-some-elems	false-accept missing=2,5	slang-corpus/mixed-timescales
 slang/member/user-defined-net-examples	false-reject extra=56,57	slang-corpus/unsure
-slang/member/user-defined-nettypes	false-reject extra=t0:16,t0:19,t0:20	slang-corpus/delay-on-user-defined-nettype-declaration, svparse-constant-evaluation-pattern-match-and-casts and 1 more
+slang/member/user-defined-nettypes	false-reject extra=t0:16,t0:19	slang-corpus/delay-on-user-defined-nettype-declaration, svparse-constant-evaluation-pattern-match-and-casts and 1 more
 slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=8	slang-corpus/net-of-unpacked-struct-rejected
 slang/member/virtual-interfaces-of-different-types-comparison	wrong-line missing=19	slang-corpus/operator-operand-types
 slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4	slang-corpus/define-inside-define-with-continuation
@@ -772,7 +772,6 @@ slang/port/more-port-connection-tests	wrong-line missing=53,73 extra=66	slang-co
 slang/port/multi-port-connection-conversion-error-with-user-defined-net	false-accept missing=12	slang-corpus/type-identity-across-specialisations
 slang/port/non-ansi-interface-port-dimensions-see-body-declarations	wrong-line missing=6	slang-corpus/self-referencing-declarations
 slang/port/non-ansi-port-errors	wrong-line missing=29,36	slang-corpus/operator-operand-types, slang-corpus/port-expression-rules, slang-corpus/not-bugs and 1 more
-slang/port/non-ansi-port-locations	false-reject extra=13	slang-corpus/delay-on-user-defined-nettype-declaration
 slang/port/ref-port-cannot-be-left-unconnected	false-accept missing=6	slang-corpus/ref-port-connection-rules
 slang/port/typed-input-port-with-non-net-data-type-gh-1853-2	false-accept missing=2	slang-corpus/net-type-and-data-type-rules
 slang/port/unconnected-ref-port-errors	false-accept missing=10,11	slang-corpus/ref-port-connection-rules

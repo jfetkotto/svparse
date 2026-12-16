@@ -706,3 +706,20 @@ func TestHeaderImportNeedsAList(t *testing.T) {
 		"extern module m import p::*;",
 	)
 }
+
+// A net of a user-defined net type takes a delay (LRM 6.7, net_declaration:
+// nettype_identifier [ delay_control ] list_of_net_decl_assignments); a strength
+// before the names still has no declaration to belong to.
+func TestDelayOnANettypeDeclaration(t *testing.T) {
+	mustAccept(t,
+		"module m; nettype real rn; rn #3 a; endmodule",
+		"module m; nettype real rn; rn #3 a, b; endmodule",
+		"module m; nettype real rn; rn #1.5 a = 0.0; endmodule",
+		"module m; nettype real rn; rn a; endmodule",
+	)
+	mustReport(t,
+		"module m; nettype real rn; rn (strong0, pull1) a; endmodule",
+		"module m; nettype real rn; rn #3 ; endmodule",
+		"module m; nettype real rn; rn #3 a b; endmodule",
+	)
+}
