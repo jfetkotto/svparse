@@ -100,6 +100,8 @@ note under it. The history of how v2.0.1 was built is in git.
       is rejected (LRM 23.2.2.3, Annex A.2.1.2).
 - [x] `bugfix/dpi-open-array`: `bit [] a` as the formal argument of a DPI import is
       rejected as a packed dimension without a range (LRM 35.5.6.1).
+- [x] `bugfix/extern-module-package-import`: `extern module m import p::*; (...)` is
+      rejected (LRM 23.5, Annex A.1.2).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

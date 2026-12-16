@@ -20,3 +20,6 @@ extern primitive pw(o, a, b); primitive pw(.*); output o; input a, b; table 0 0 
 
 //= non-ANSI ref port declarations
 module m(a, b, c); ref logic [3:0] a; ref var b; ref int c; endmodule
+
+//= an extern module with a package import
+extern module me import p::*; #(parameter int W = 1) (input a); extern interface ie import p::*; import q::x; (input b);

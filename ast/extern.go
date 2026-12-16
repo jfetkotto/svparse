@@ -5,8 +5,11 @@ package ast
 // not a definition, which is why it is not a Container.
 type ExternContainer struct {
 	declBase
-	Kind   string // "module", "interface", "program" or "primitive"
-	Name   string
-	Params []Parameter
-	Ports  []Port
+	Kind string // "module", "interface", "program" or "primitive"
+	Name string
+	// Imports are the package imports of the header (LRM 23.5, A.1.2), which
+	// a module written with (.*) takes with the ports.
+	Imports []Decl
+	Params  []Parameter
+	Ports   []Port
 }

@@ -1288,6 +1288,13 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 		return nil, false
 	}
 	n.Name, n.Position = name.Text, p.namePosition(name)
+	for p.peek().Text == "import" {
+		imports, ok := p.parseImport()
+		if !ok {
+			break
+		}
+		n.Imports = append(n.Imports, imports...)
+	}
 	n.Params = p.parseParamPortList()
 	n.Ports = p.parsePortList()
 	p.endHeader("23.5")

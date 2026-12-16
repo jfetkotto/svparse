@@ -575,6 +575,9 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 		// "module m(.*);" has the extern declaration's (LRM 23.5).
 		if ext := m.comp.index().externs[n.Name]; ext != nil {
 			params, ports = ext.Params, ext.Ports
+			// Its package imports come with them: the parameters and the port
+			// types are written against them.
+			m.declareAll(s, ext.Imports)
 		}
 	}
 	for i := range params {
