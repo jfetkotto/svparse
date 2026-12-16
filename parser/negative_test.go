@@ -716,8 +716,13 @@ func TestDelayOnANettypeDeclaration(t *testing.T) {
 		"module m; nettype real rn; rn #3 a, b; endmodule",
 		"module m; nettype real rn; rn #1.5 a = 0.0; endmodule",
 		"module m; nettype real rn; rn a; endmodule",
+		"module m; nettype real rn; rn #(1:2:3) a, b; endmodule",
+		"module m; nettype real rn; rn #(2) a; endmodule",
+		"module m; interconnect #3 a; endmodule",
 	)
 	mustReport(t,
+		"module m; interconnect #(3) a; endmodule",
+		"module m; interconnect [1:0] #(1, 2) a; endmodule",
 		"module m; nettype real rn; rn (strong0, pull1) a; endmodule",
 		"module m; nettype real rn; rn #3 ; endmodule",
 		"module m; nettype real rn; rn #3 a b; endmodule",

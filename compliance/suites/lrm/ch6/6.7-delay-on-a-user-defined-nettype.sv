@@ -7,4 +7,6 @@ module m;
   rnet #3 a;
   rnet #(2) b, c;
   rnet d;
+  rnet #(1:2:3) e, f[2];
+  rnet #1.5 g = 0.0;
 endmodule

@@ -237,6 +237,20 @@ func (p *parser) parseParamOverrideGroup(group []preprocessor.Token) ast.ParamOv
 		}
 		return ast.ParamOverride{Position: namePos, Name: name}
 	}
+	// "nt #(1:2:3) n;" gives a net of a user-defined net type a min:typ:max delay
+	// (LRM 6.7, delay_control), which this list cannot tell from a class's
+	// parameters until the name is known: so a value that is one is kept as such.
+	for _, tok := range group {
+		if tok.Kind == token.KindColon {
+			sub := p.newSubParser(group)
+			if e := sub.parseMinTypMax(); sub.pos >= len(sub.toks) && len(sub.errs) == 0 {
+				if _, ok := e.(*ast.MinTypMax); ok {
+					return ast.ParamOverride{Position: p.tokensSpan(group), ValueExpr: e}
+				}
+			}
+			break
+		}
+	}
 	return ast.ParamOverride{Position: p.tokensSpan(group), ValueExpr: deferSpan(group)}
 }
 

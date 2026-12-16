@@ -311,4 +311,6 @@
   (nettype rn <real>)
   (variable a <rn> delay=[3])
   (variable b <rn> delay=[2])
-  (variable c <rn> delay=[2]))
+  (variable c <rn> delay=[2])
+  (variable d <rn #((mintypmax 1 2 3))>)
+  (variable e <interconnect> delay=[3]))
