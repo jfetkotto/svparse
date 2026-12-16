@@ -602,3 +602,20 @@ func TestNetQualifierBeforeTheDataType(t *testing.T) {
 		"module m; wire (strong0, ) logic [1:0] a; endmodule",
 	)
 }
+
+// A boolean term of a sequence is an expression_or_dist (LRM 16.7, Annex
+// A.2.10); a malformed dist is still reported.
+func TestDistInAnAssertion(t *testing.T) {
+	mustAccept(t,
+		"module m; assume property (@(posedge c) r dist {0 := 40, 1 := 60}); endmodule",
+		"module m; assert property (@(posedge c) a dist {[0:3] :/ 2, 7 := 1} |-> b); endmodule",
+		"module m; cover property (@(posedge c) b ##1 a dist {1, 2}); endmodule",
+		"module m; sequence s; a dist {1} throughout b ##1 b; endsequence endmodule",
+		"module m; property p; @(posedge c) disable iff (r) a dist {3 := 1} ##1 b; endproperty endmodule",
+	)
+	mustReport(t,
+		"module m; assume property (@(posedge c) r dist 1); endmodule",
+		"module m; assume property (@(posedge c) r dist {0 := 40, ); endmodule",
+		"module m; assume property (@(posedge c) r dist {0 := }); endmodule",
+	)
+}

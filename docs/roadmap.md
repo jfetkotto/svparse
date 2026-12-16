@@ -90,6 +90,8 @@ note under it. The history of how v2.0.1 was built is in git.
       rejected in a case, if or for generate (LRM 27.5, Annex A.4.1.3).
 - [x] `bugfix/scalared-before-type`: `wire scalared logic [3:0] a;` and
       `wire (strong0, pull1) logic a;` are rejected (LRM 6.7, 6.9.2).
+- [x] `bugfix/dist-in-assertions`: `req dist {0 := 40, 1 := 60}` in an
+      assertion expression is a syntax error (LRM 16.7, Annex A.2.10).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
