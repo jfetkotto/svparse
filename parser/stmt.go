@@ -1225,14 +1225,19 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		}
 		before := body.pos
 		switch tok := body.peek(); {
-		case tok.Kind == token.KindKeyword && isTFPortDirection(tok.Text):
+		case tok.Kind == token.KindKeyword && (isTFPortDirection(tok.Text) || isConstRef(tok, body.peekAt(1))):
 			if len(stmts) > 0 {
 				body.errorf(tok, "13.3, 13.4", "declarations come before the statements of a body")
+			}
+			// "const ref" is a tf_port_direction of its own (LRM 13.5.2, Annex A.2.7).
+			isConst := isConstRef(tok, body.peekAt(1))
+			if isConst {
+				body.advance()
 			}
 			ports, _ := body.parsePortDecl()
 			for _, d := range ports {
 				pd := d.(*ast.PortDecl)
-				a := ast.Arg{Direction: pd.Direction, Type: pd.Type, Name: pd.Name, UnpackedDims: pd.UnpackedDims}
+				a := ast.Arg{Direction: pd.Direction, Const: isConst, Type: pd.Type, Name: pd.Name, UnpackedDims: pd.UnpackedDims}
 				a.Position = pd.Position
 				args = append(args, a)
 			}
@@ -1249,6 +1254,11 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		}
 	}
 	return decls, stmts, args, body.allErrors()
+}
+
+// isConstRef reports whether tok and next are "const ref".
+func isConstRef(tok, next preprocessor.Token) bool {
+	return tok.Text == "const" && next.Text == "ref"
 }
 
 func isTFPortDirection(text string) bool {
