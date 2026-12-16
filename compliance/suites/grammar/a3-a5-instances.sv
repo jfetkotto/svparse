@@ -14,3 +14,6 @@ module m; generate for (genvar i = 0; i < 4; i++) begin : g if (i) begin : h end
 module m; leaf u1 ((* async *) .a(x), (* keep, mark = 1 *) .b(z), .y(o)); leaf u2 ((* a *) x, (* b *) z); endmodule
 //= a generate block named before its begin
 module m; case (P) 1: a: begin end default: begin end endcase if (Q) b: begin end else c: begin end for (genvar i = 0; i < 2; i++) d: begin end endmodule
+
+//= a primitive whose ports come from the declarations in its body
+extern primitive pw(o, a, b); primitive pw(.*); output o; input a, b; table 0 0 : 0; 1 1 : 1; endtable endprimitive

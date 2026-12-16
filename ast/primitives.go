@@ -25,19 +25,23 @@ type GateInstance struct {
 
 // UDP is a user-defined primitive (LRM 29). Ports are the header ports, with
 // the direction and type of non-ANSI declarations merged in as for a module.
+// For "primitive p(.*);" (WildcardPorts) they are the port declarations of the
+// body, in the order written, since the header lists none (LRM A.5.1); the
+// extern declaration's list is the one that counts (sema.Compilation.UDPPorts).
 // Body holds what is left of the declarations before the table (reg
 // declarations, the sequential "initial" statement). Sequential is true when
 // any table row has a current-state field. EndLine and EndCharacter locate
 // the "endprimitive" keyword, as for a Container.
 type UDP struct {
 	declBase
-	Name         string
-	Ports        []Port
-	Body         []Decl
-	Rows         []UDPRow
-	Sequential   bool
-	EndLine      int
-	EndCharacter int
+	Name          string
+	Ports         []Port
+	Body          []Decl
+	Rows          []UDPRow
+	Sequential    bool
+	WildcardPorts bool
+	EndLine       int
+	EndCharacter  int
 }
 
 // UDPRow is one table entry (LRM 29.3): "inputs : [current :] next;". Inputs

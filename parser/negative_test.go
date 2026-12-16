@@ -639,3 +639,18 @@ func TestBlockHasOneName(t *testing.T) {
 		"module m; for (genvar i = 0; i < 2; i++) a: begin : b end endmodule",
 	)
 }
+
+// "primitive p(.*);" takes its ports from the declarations in its body (LRM
+// A.5.1); an unfinished or misplaced one is still reported.
+func TestUDPWildcardPortList(t *testing.T) {
+	mustAccept(t,
+		"extern primitive p(o, a); primitive p(.*); output o; input a; table 0 : 1; endtable endprimitive",
+		"extern primitive p(q, d, c); primitive p(.*); output reg q; input d, c; table ? (01) : ? : 1; endtable endprimitive : p",
+	)
+	mustReport(t,
+		"primitive p(.* ; output o; input a; table 0 : 1; endtable endprimitive",
+		"primitive p(.*) output o; input a; table 0 : 1; endtable endprimitive",
+		"primitive p(.*); output o; input a; endprimitive",
+		"primitive p(.*, a); output o; input a; table 0 : 1; endtable endprimitive",
+	)
+}

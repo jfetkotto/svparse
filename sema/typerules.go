@@ -440,7 +440,8 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 	}
 }
 
-// externAnsiRedeclared checks "module m (.*);" against an ANSI extern
+// externAnsiRedeclared checks "module m (.*);", which needs an extern
+// declaration to take its ports from (LRM 23.5), against an ANSI extern
 // declaration: (.*) places the extern's ports on the module as they are
 // written there (LRM 23.5), so the module has an ANSI header, and its body
 // cannot declare those ports again (LRM 23.2.2.2). With a non-ANSI extern the
@@ -448,6 +449,8 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
 	ex := c.m.comp.index().externs[n.Name]
 	if ex == nil {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
+			Message: n.Name + " takes its ports from an extern declaration with (.*), and none is declared"})
 		return
 	}
 	ansi := map[string]bool{}
