@@ -112,7 +112,17 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	if !netTypeKeywords[p.peek().Text] {
 		return false
 	}
-	next := p.peekAt(1)
+	// A drive or charge strength and a vectored or scalared qualifier may sit
+	// between the net type and its data type (LRM 6.7, net_declaration); the
+	// data type is what follows them.
+	at := 1
+	if p.peekAt(at).Kind == token.KindLParen && strengthKeywords[p.peekAt(at+1).Text] {
+		at = p.skipBalanced(at)
+	}
+	for t := p.peekAt(at); t.Kind == token.KindKeyword && (t.Text == "vectored" || t.Text == "scalared"); t = p.peekAt(at) {
+		at++
+	}
+	next := p.peekAt(at)
 	if !isTypeNameToken(next) || nonTypeNameQualifiers[next.Text] {
 		return false
 	}
@@ -125,7 +135,7 @@ func (p *parser) consumeNetTypeQualifier() bool {
 		return true
 	}
 	// "wire T [3:0] x" has a type T; "wire x [2]" declares an array x.
-	i := 2
+	i := at + 1
 	for p.peekAt(i).Kind == token.KindLBrack {
 		i = p.skipBalanced(i)
 	}
@@ -134,7 +144,7 @@ func (p *parser) consumeNetTypeQualifier() bool {
 	case startsNamedItem(p.toks, p.pos+i): // "wire a" lacking its ';'
 		return false
 	case after.Kind == token.KindIdent, after.Kind == token.KindHash,
-		i == 2 && after.Kind == token.KindColonColon:
+		i == at+1 && after.Kind == token.KindColonColon:
 		p.advance()
 		return true
 	}

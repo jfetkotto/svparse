@@ -569,3 +569,23 @@ func TestUnfinishedModportAndSpecifyDoNotTakeTheNextModule(t *testing.T) {
 		}
 	}
 }
+
+// A drive strength and a vectored or scalared qualifier may sit between a net
+// type and its data type (LRM 6.7), and each is still checked.
+func TestNetQualifierBeforeTheDataType(t *testing.T) {
+	mustAccept(t,
+		"module m; wire scalared logic [3:0] a; endmodule",
+		"module m; wire vectored logic [3:0] a, b; endmodule",
+		"module m; wire (strong0, pull1) logic [1:0] a = 1; endmodule",
+		"module m; wire (strong0, pull1) scalared logic [1:0] a; endmodule",
+		"module m; trireg (small) vectored logic [3:0] a; endmodule",
+		"module m; tri1 scalared [15:0] a; endmodule",
+		"module m; wire (strong0, pull1) a; endmodule",
+	)
+	mustReport(t,
+		"module m; wire vectored scalared logic [3:0] a; endmodule",
+		"module m; wire scalared; endmodule",
+		"module m; wire (strong0, pull1) logic [1:0] a endmodule",
+		"module m; wire (strong0, ) logic [1:0] a; endmodule",
+	)
+}

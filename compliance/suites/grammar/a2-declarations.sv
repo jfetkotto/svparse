@@ -84,3 +84,5 @@ module m;
     logic [1:0]
     {A, B};
 endmodule
+//= a strength and a vectored or scalared qualifier before the data type
+module m; wire scalared logic [3:0] a; wire (strong0, pull1) vectored logic [1:0] b, c = 0; trireg (small) logic d; endmodule

@@ -75,6 +75,13 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 	if !isNet {
 		netType = ""
 	}
+	// The strength and the vectored or scalared qualifier that come before the
+	// data type (LRM 6.7), which consumeNetTypeQualifier looked past.
+	var qualifier string
+	var strength []string
+	if isNet {
+		qualifier, strength = p.parseNetPrefix()
+	}
 	var typ ast.Type
 	if implicitType {
 		typ = ast.Type{Position: p.namePosition(p.peek())}
@@ -83,7 +90,14 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 		typ = p.parseDataType()
 	}
 	isNet = isNet || netTypeKeywords[typ.Name] || typ.Name == "interconnect"
-	qualifier, strength, delay := p.parseNetSuffix(&typ, isNet)
+	suffixQualifier, suffixStrength, delay := p.parseNetSuffix(&typ, isNet)
+	if suffixQualifier != "" {
+		if qualifier != "" {
+			p.errorf(p.toks[p.pos-1], "6.7", "%q follows %q: a net has one", suffixQualifier, qualifier)
+		}
+		qualifier = suffixQualifier
+	}
+	strength = append(strength, suffixStrength...)
 
 	groups, closed := p.splitDeclaratorsToSemi()
 	if !closed {
@@ -155,6 +169,28 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, st
 			delay = p.parseDelay3()
 		default:
 			return qualifier, strength, delay
+		}
+	}
+}
+
+// parseNetPrefix reads the strength and the vectored or scalared qualifier
+// written between a net type and its data type, "wire (strong0, pull1)
+// scalared logic [3:0] n" (LRM 6.7). Either may be absent, and a qualifier
+// is the one the declaration has.
+func (p *parser) parseNetPrefix() (qualifier string, strength []string) {
+	for {
+		tok := p.peek()
+		switch {
+		case tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
+			strength = p.parseStrength()
+		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
+			if qualifier != "" {
+				p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, qualifier)
+			}
+			qualifier = tok.Text
+			p.advance()
+		default:
+			return qualifier, strength
 		}
 	}
 }

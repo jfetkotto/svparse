@@ -458,7 +458,7 @@ slang/expression/replication-width-overflowing-32-bits-gh-2130	false-accept miss
 slang/expression/reversed-range-selects-are-treated-as-out-of-bounds	wrong-line missing=33,41 extra=15,47	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/port-expression-rules, slang-corpus/not-bugs
 slang/expression/scoped-type-names-as-struct-assignment-pattern-keys	false-accept missing=13,14	slang-corpus/unsure
 slang/expression/selecting-from-a-method-call-requires-parentheses	false-reject extra=9,10	slang-corpus/not-bugs, slang-corpus/constant-method-result-not-usable
-slang/expression/selects-of-vectored-nets	wrong-line missing=4,5,15 extra=3,9	slang-corpus/select-of-a-string-associative-array-or-vectored-net, slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
+slang/expression/selects-of-vectored-nets	wrong-line missing=15	slang-corpus/select-of-a-string-associative-array-or-vectored-net
 slang/expression/set-membership-can-use-unbounded-literals	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/size-cast-of-streaming-concatenation	false-accept missing=4,5,6	slang-corpus/cast-operand-types
 slang/expression/static-casts-propagate-type-correctly-and-don-t-truncate	false-reject extra=9	slang-corpus/unsure
@@ -622,7 +622,7 @@ slang/member/net-types-can-be-unpacked-unions	false-reject extra=4	svparse-net-o
 slang/member/package-export-with-missing-member-name-regress	wrong-line extra=5	svparse-event-control-star-with-space-rejected
 slang/member/package-import-export-from-self	wrong-line missing=6,7,11	slang-corpus/package-import-export-rules
 slang/member/pathpulse-specparams	false-accept missing=6,8,9,10,11,12,13	slang-corpus/specify-block-rules
-slang/member/single-bit-vectored-and-scalared-nets-with-a-packed-dimensio	wrong-line missing=5,6,9	slang-corpus/not-bugs
+slang/member/single-bit-vectored-and-scalared-nets-with-a-packed-dimensio	false-accept missing=5,6,7,9,10	slang-corpus/not-bugs
 slang/member/specify-path-errors	wrong-line missing=18,20,22,23,24,26,30,31,32,33,34	slang-corpus/specify-block-rules
 slang/member/specify-pulsestyle-directives	false-accept missing=4	slang-corpus/specify-block-rules
 slang/member/static-assert-elab-task	wrong-line missing=18 extra=13	slang-corpus/not-bugs, slang-corpus/unsure
@@ -634,7 +634,7 @@ slang/member/time-units-error-cases	wrong-line missing=21	slang-corpus/mixed-tim
 slang/member/timescale-missing-on-some-elems	false-accept missing=2,5	slang-corpus/mixed-timescales
 slang/member/user-defined-net-examples	false-reject extra=56,57	slang-corpus/unsure
 slang/member/user-defined-nettypes	false-reject extra=t0:16,t0:19,t0:20	slang-corpus/delay-on-user-defined-nettype-declaration, svparse-constant-evaluation-pattern-match-and-casts and 1 more
-slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=7,8,11,12	svparse-scalared-before-data-type-rejected, slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
+slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=8	slang-corpus/net-of-unpacked-struct-rejected
 slang/member/virtual-interfaces-of-different-types-comparison	wrong-line missing=19	slang-corpus/operator-operand-types
 slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4	slang-corpus/define-inside-define-with-continuation
 slang/memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items	wrong-line extra=5,8,10	svparse-event-control-star-with-space-rejected, slang-corpus/not-bugs
