@@ -92,6 +92,8 @@ note under it. The history of how v2.0.1 was built is in git.
       `wire (strong0, pull1) logic a;` are rejected (LRM 6.7, 6.9.2).
 - [x] `bugfix/dist-in-assertions`: `req dist {0 := 40, 1 := 60}` in an
       assertion expression is a syntax error (LRM 16.7, Annex A.2.10).
+- [x] `bugfix/block-label-and-name`: a label before a `begin` or `fork` together
+      with a name after it is accepted (LRM 9.3.4).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

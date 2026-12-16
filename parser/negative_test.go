@@ -619,3 +619,23 @@ func TestDistInAnAssertion(t *testing.T) {
 		"module m; assume property (@(posedge c) r dist {0 := }); endmodule",
 	)
 }
+
+// A block has one name: a label before a begin or fork and a name after it are
+// illegal together (LRM 9.3.4), in a procedural and in a generate block.
+func TestBlockHasOneName(t *testing.T) {
+	mustAccept(t,
+		"module m; initial a: begin end endmodule",
+		"module m; initial a: begin end : a endmodule",
+		"module m; initial begin : a end endmodule",
+		"module m; initial a: fork join endmodule",
+		"module m; if (1) a: begin end endmodule",
+		"module m; if (1) begin : a end endmodule",
+	)
+	mustReport(t,
+		"module m; initial a: begin : b end endmodule",
+		"module m; initial begin a: fork : b join end endmodule",
+		"module m; if (1) a: begin : b end endmodule",
+		"module m; case (1) 1: a: begin : b end endcase endmodule",
+		"module m; for (genvar i = 0; i < 2; i++) a: begin : b end endmodule",
+	)
+}
