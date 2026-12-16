@@ -538,3 +538,34 @@ func TestUnnamedArgumentOnlyInAPrototype(t *testing.T) {
 		"class C; extern function void f(, logic); endclass",
 	)
 }
+
+// A generate block may be named before its begin (LRM 27.5, Annex A.4.1.3).
+func TestLabelBeforeBeginInAGenerateBranch(t *testing.T) {
+	mustAccept(t,
+		"module m; case (1) 1: a: begin end 2: b: begin end default: c: begin end endcase endmodule",
+		"module m; if (1) a: begin end else b: begin end endmodule",
+		"module m; for (genvar i = 0; i < 2; i++) a: begin end endmodule",
+	)
+	mustReport(t,
+		"module m; if (1) a: begin end : b endmodule",
+		"module m; if (1) a: begin endmodule",
+		"module m; case (1) 1: a: endcase endmodule",
+		"module m; if (1) a: endmodule",
+	)
+}
+
+// An unclosed modport list, or a specify block holding something it cannot
+// read, stops where the unit does, so the module after it is still found
+// (parser/recovery_test.go counts this over the grammar cases).
+func TestUnfinishedModportAndSpecifyDoNotTakeTheNextModule(t *testing.T) {
+	for _, src := range []string{
+		"module m; if (1) a: modport m ( begin end endmodule",
+		"module m; modport m ( wire x; endmodule",
+		"module m; if (1) specify begin end endmodule",
+		"module m; specify begin end endmodule",
+	} {
+		if !declares(src+"\nmodule zz_after;\n  logic zz_x;\nendmodule\n", false) {
+			t.Errorf("the next module was lost after: %s", src)
+		}
+	}
+}

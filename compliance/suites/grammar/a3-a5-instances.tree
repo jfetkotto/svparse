@@ -100,3 +100,16 @@
     (instance u2
       (connection . x)
       (connection . z))))
+//= a generate block named before its begin
+(module m
+  (gen-case P
+    (item [1]
+      (gen-block a))
+    (item default
+      (gen-block)))
+  (gen-if cond=Q
+    (gen-block b)
+    (gen-block c))
+  (gen-for genvar i init=0 cond=(< i 2)
+    (expr (post++ i))
+    (gen-block d)))

@@ -96,6 +96,7 @@ lrm/ch27/27.5-conditional-generate-not-constant.sv	11.2.1	cites the general rule
 lrm/ch27/27.5-generate-block-duplicate-names.sv	3.13	3.13 is the rule against redeclaring a name; the test files it under the construct
 lrm/ch27/27.5-generate-block-end-label-mismatch.sv	9.3.4	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch27/27.5-generate-block-with-statements.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
+lrm/ch27/27.5-label-before-begin-end-name-mismatch.sv	9.3.4	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch28/28.15.2-charge-strength-on-wire.sv	6.3.2.1	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch28/28.3-gate-terminal-width-mismatch-in-array.sv	28.3.6	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch28/28.3.2-net-strength-both-highz.sv	6.3.2.2	the cited clause states the rule or defines the construct reported; the test files it under a related one

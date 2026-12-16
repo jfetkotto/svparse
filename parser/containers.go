@@ -370,7 +370,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return nil, true
 	case "begin":
 		// A bare generate block at item scope (LRM 27.3).
-		n := p.parseGenerateBlock()
+		n := p.parseGenerateBlock("")
 		return []ast.Decl{n}, true
 	case "else":
 		// parseGenerateIf consumes the "else" of its "if".
@@ -848,7 +848,16 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 			return decls, true
 		}
 		p.advance() // '('
-		groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
+		// A modport's port list holds no ';' and no end keyword, so an
+		// unclosed one ends there and does not take the rest of the file.
+		stop := p.pos
+		for stop < len(p.toks) {
+			if t := p.toks[stop]; t.Kind == token.KindSemi || t.Kind == token.KindEOF || t.Kind == token.KindKeyword && isEndKeyword(t.Text) {
+				break
+			}
+			stop++
+		}
+		groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks[:stop], p.pos)
 		p.pos = newPos
 		if !closed {
 			p.errorf(p.peek(), "25.5", "unterminated modport port list")
