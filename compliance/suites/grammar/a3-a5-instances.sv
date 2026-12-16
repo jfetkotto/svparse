@@ -17,3 +17,6 @@ module m; case (P) 1: a: begin end default: begin end endcase if (Q) b: begin en
 
 //= a primitive whose ports come from the declarations in its body
 extern primitive pw(o, a, b); primitive pw(.*); output o; input a, b; table 0 0 : 0; 1 1 : 1; endtable endprimitive
+
+//= non-ANSI ref port declarations
+module m(a, b, c); ref logic [3:0] a; ref var b; ref int c; endmodule

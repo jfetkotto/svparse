@@ -219,16 +219,11 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return p.parseParameterDecl()
 	case "nettype":
 		return oneDecl(p.parseNettype())
-	case "input", "output", "inout":
-		// A non-ANSI port declaration (LRM 23.2.2.3), giving direction/type
-		// to a name the container's header port list already declared bare
-		// -- see parsePortDecl and parseContainer's merge pass. "ref" is
-		// deliberately not included here: it's not a legal non-ANSI port
-		// direction (LRM 23.2.2.3 only lists input/output/inout), so a bare
-		// "ref" at this dispatch level isn't this construct; it falls
-		// through to the generic unrecognized-token recovery, same as
-		// before this case existed.
-		return p.parsePortDecl()
+	case "input", "output", "inout", "ref":
+		// A non-ANSI port declaration (LRM 23.2.2.3, A.2.1.2), giving
+		// direction/type to a name the container's header port list already
+		// declared bare -- see parsePortDecl and parseContainer's merge pass.
+		return p.parseContainerPortDecl()
 	case "function":
 		return oneDecl(p.parseFunction(false))
 	case "task":

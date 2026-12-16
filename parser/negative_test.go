@@ -654,3 +654,22 @@ func TestUDPWildcardPortList(t *testing.T) {
 		"primitive p(.*, a); output o; input a; table 0 : 1; endtable endprimitive",
 	)
 }
+
+// A non-ANSI port may be declared ref, with a data type or var (LRM A.2.1.2,
+// ref_declaration); it has no implicit type, and the rest of the form is still
+// checked.
+func TestNonANSIRefPortDeclaration(t *testing.T) {
+	mustAccept(t,
+		"module m(a); ref logic [3:0] a; endmodule",
+		"module m(a, b); ref var a; ref int b; endmodule",
+		"module m(a, b); ref var logic a, b; endmodule",
+		"module m(a); ref logic a[2]; endmodule",
+	)
+	mustReport(t,
+		"module m(a); ref a; endmodule",
+		"module m(a); ref [3:0] a; endmodule",
+		"module m(a); ref logic a endmodule",
+		"module m(a); ref input logic a; endmodule",
+		"module m(a); ref logic a; ref logic a; endmodule",
+	)
+}

@@ -124,3 +124,8 @@
   (port input b)
   (row 0 0 : 0)
   (row 1 1 : 1))
+//= non-ANSI ref port declarations
+(module m
+  (port ref a <logic [3:0]>)
+  (port ref var b)
+  (port ref c <int>))
