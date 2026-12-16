@@ -866,7 +866,6 @@ slang/primitive/udp-with-wildcard-ports-from-an-extern-declaration	wrong-line ex
 slang/sensitivity/sensitivity-list-always-comb-static-class-prop-function-call	false-reject extra=13	slang-corpus/member-assignment-through-function-result
 slang/serializer/json-dump	false-reject extra=48	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
 slang/serializer/json-dump-sequence-with-iff-clause	false-reject extra=9	slang-corpus/escaped-identifier-as-macro-name, svparse-event-expression-argument-to-sequence-rejected
-slang/statement/additional-statement-block-items	false-reject extra=5,6,7	svparse-let-in-statement-block-rejected, slang-corpus/nettype-declaration-in-a-block
 slang/statement/assertion-at-compile-time	false-accept missing=6	slang-corpus/constant-function-severity-and-assertions
 slang/statement/assertion-statements	wrong-line missing=12	slang-corpus/operator-operand-types
 slang/statement/bad-statements-leaving-nested-blocks-unbound	wrong-line missing=14	slang-corpus/assertion-statement-placement

@@ -79,6 +79,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/nonblocking-intra-assignment-delay`: `q <= #1 d` in an
       `always_comb`, `always_latch` or `always_ff` is rejected as a blocking
       timing control (LRM 10.4.2).
+- [x] `bugfix/let-in-block`: a `let` declaration in a sequential block or a
+      subroutine body is rejected (LRM 11.12, Annex A.2.8).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
