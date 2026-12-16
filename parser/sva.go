@@ -191,7 +191,9 @@ func (p *parser) parsePropOperand() ast.Expr {
 			return e
 		}
 	}
-	e := p.parseExpr()
+	// A boolean term of a sequence is an expression_or_dist (LRM 16.7, Annex
+	// A.2.10), so "req dist {0 := 40, 1 := 60}" may end it.
+	e := p.withDist(p.parseExpr(), start)
 	for p.atRepeat() {
 		e = p.parseRepeat(e, start)
 	}

@@ -188,7 +188,6 @@ slang/assertion/sequence-properties-with-empty-matches	false-accept missing=8	sl
 slang/assertion/sequence-ranges-with-lower-bounds-that-fail-to-evaluate	false-accept missing=3,9	slang-corpus/cycle-delay-range-rules
 slang/assertion/sequence-triggered-local-vars	wrong-line missing=24	slang-corpus/sequence-local-variable-flow
 slang/assertion/sequence-triggered-method	false-reject extra=22	svparse-module-without-parameter-default-elaborated-as-top
-slang/assertion/sequence-with-dist-expression	false-reject extra=4	svparse-dist-in-assume-property-rejected
 slang/assertion/sequence-with-property-port	false-accept missing=2	slang-corpus/sequence-and-property-formal-rules
 slang/assertion/subroutine-match-items	false-accept missing=14,15	svparse-sequence-match-item-not-checked
 slang/assertionanalysis/assertion-local-var-formal-arg-multiple-drivers	false-accept missing=8	slang-corpus/sequence-local-variable-flow

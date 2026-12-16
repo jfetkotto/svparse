@@ -243,3 +243,9 @@
   (task t prototype
     (arg input  <int>)
     (arg output  <logic [7:0]>)))
+//= a dist in an assertion expression
+(module m
+  (assertion
+    (assume spec=(clocked @(posedge clk) (dist req (:= 0 40) (:= 1 60)))
+      (null)))
+  (sequence s body=(throughout (dist a (:/ [0:3] 2)) b)))
