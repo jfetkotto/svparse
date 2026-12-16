@@ -745,10 +745,11 @@ func (e *elaborator) checkUDPInstance(def *sema.Definition, inst *ast.Instantiat
 	if d := max(len(inst.Delay), len(inst.ParamOverrides)); d > 2 {
 		e.errorf(diag.CodeInvalidInstance, "29.8", inst.Pos(), "a primitive instance takes at most two delays, not %d", d)
 	}
+	ports := e.comp.UDPPorts(u)
 	for i := range inst.Instances {
 		in := &inst.Instances[i]
-		if len(in.Connections) != len(u.Ports) {
-			e.errorf(diag.CodeTooManyPorts, "29.8", in.Pos(), "primitive %q has %d terminals, not %d", def.Name, len(u.Ports), len(in.Connections))
+		if len(in.Connections) != len(ports) {
+			e.errorf(diag.CodeTooManyPorts, "29.8", in.Pos(), "primitive %q has %d terminals, not %d", def.Name, len(ports), len(in.Connections))
 		}
 	}
 }

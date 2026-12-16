@@ -242,7 +242,7 @@ func describe(n Node) (head string, kids []Node) {
 		}
 		return "gate-instance " + name + dims(n.UnpackedDims) + " (" + strings.Join(exprTexts(n.Terminals), " ") + ")", nil
 	case *UDP:
-		return "udp " + n.Name + flag(n.Sequential, "sequential"), concat(values(n.Ports), decls(n.Body), values(n.Rows))
+		return "udp " + n.Name + flag(n.Sequential, "sequential") + flag(n.WildcardPorts, ".*"), concat(values(n.Ports), decls(n.Body), values(n.Rows))
 	case *UDPRow:
 		h := "row " + strings.Join(n.Inputs, " ")
 		if n.Current != "" {

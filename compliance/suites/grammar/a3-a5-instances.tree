@@ -113,3 +113,14 @@
   (gen-for genvar i init=0 cond=(< i 2)
     (expr (post++ i))
     (gen-block d)))
+//= a primitive whose ports come from the declarations in its body
+(extern primitive pw
+  (port o)
+  (port a)
+  (port b))
+(udp pw .*
+  (port output o)
+  (port input a)
+  (port input b)
+  (row 0 0 : 0)
+  (row 1 1 : 1))

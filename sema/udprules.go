@@ -21,8 +21,9 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 	}
 	inputs, outputs := 0, 0
 	seqOutput := false
-	for i := range n.Ports {
-		p := &n.Ports[i]
+	ports := c.m.comp.UDPPorts(n)
+	for i := range ports {
+		p := &ports[i]
 		switch p.Direction {
 		case ast.DirOutput:
 			outputs++
