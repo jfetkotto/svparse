@@ -187,8 +187,6 @@ lrm/ch9/9.4.3-wait-without-condition.sv	12.4	a syntax error names the construct 
 lrm/ch9/9.6.1-wait-fork-in-function.sv	13.4	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch9/9.6.2-disable-unknown.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/chA/A.9.3-identifiers-bad.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
-lrm/chB/B-keyword-scalared-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/chB/B-keyword-signed-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/chB/B-keyword-unsigned-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
-lrm/chB/B-keyword-vectored-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/chG/G.3-semaphore-unknown-method.sv	15.3	cites the clause on members of that kind of value

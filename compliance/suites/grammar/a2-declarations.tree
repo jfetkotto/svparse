@@ -300,3 +300,9 @@
   (localparam T4 <type> = (type-or-expr (:: p my_t)))
   (localparam T5 <type> = <virtual ifc>)
   (localparam T6 <type> = <enum>))
+//= a strength and a vectored or scalared qualifier before the data type
+(module m
+  (variable a <logic [3:0]> net=wire scalared)
+  (variable b <logic [1:0]> net=wire vectored strength=(strong0,pull1))
+  (variable c <logic [1:0]> net=wire vectored strength=(strong0,pull1) = 0)
+  (variable d <logic> net=trireg strength=(small)))
