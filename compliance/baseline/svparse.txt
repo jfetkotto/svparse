@@ -523,7 +523,6 @@ slang/hierarchy/nested-modules-with-infinite-recursion-regress	wrong-line missin
 slang/hierarchy/program-items-cannot-be-referenced-from-modules-except-by-de	false-accept missing=26,27,28	slang-corpus/program-rules
 slang/hierarchy/untaken-generate-block-instantiation	false-reject extra=3,23	slang-corpus/unsure
 slang/hierarchy/virtual-interface-invalid-due-to-defaram-to-target-instance	wrong-line missing=17,18 extra=21	slang-corpus/virtual-interface-restrictions, slang-corpus/bind-target-nested-module
-slang/hierarchy/wildcard-port-list-errors	wrong-line missing=5,8 extra=9	slang-corpus/extern-module-rules, slang-corpus/wildcard-port-list-without-extern
 slang/interface/arrayed-interface-port-cache-regress-gh-1947	false-accept missing=12	svparse-undeclared-names-not-reported
 slang/interface/explicit-modport-expression-issues	false-accept missing=10,11	slang-corpus/modport-member-rules
 slang/interface/explicit-modport-expressions	wrong-line missing=5,12	svparse-enum-port-connections-not-checked, slang-corpus/port-connection-net-rules

@@ -60,6 +60,10 @@ func TestLRMReviewRules2(t *testing.T) {
 		{"ref net port", "module m (ref wire a); endmodule", "invalid-type"},
 		{"non-ANSI extern with (.*)", "extern module m (a, b); module m (.*); input a; output b; endmodule", ""},
 		{"ANSI extern with (.*)", "extern module m (input a, output b); module m (.*); endmodule", ""},
+		{"(.*) without an extern", "module m (.*); input a; output b; endmodule", "undeclared-identifier"},
+		{"primitive (.*) without an extern", "primitive p (.*); output o; input a; table 0 : 1; endtable endprimitive", "undeclared-identifier"},
+		{"primitive (.*) with an extern", "extern primitive p (o, a); primitive p (.*); output o; input a; table 0 : 1; endtable endprimitive", ""},
+		{"primitive (.*) with a module's extern", "extern module p (o, a); primitive p (.*); output o; input a; table 0 : 1; endtable endprimitive", "undeclared-identifier"},
 		{"ANSI extern with (.*) redeclared", "extern module m (input a); module m (.*); input a; endmodule", "invalid-type"},
 	}
 	for _, c := range cases {

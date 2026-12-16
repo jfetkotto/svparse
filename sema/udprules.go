@@ -21,6 +21,11 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 	}
 	inputs, outputs := 0, 0
 	seqOutput := false
+	if ex := c.m.comp.index().externs[n.Name]; n.WildcardPorts && (ex == nil || ex.Kind != "primitive") {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
+			Message: "primitive " + n.Name + " takes its ports from an extern declaration with (.*), and none is declared"})
+		return // without its ports the rows cannot be checked
+	}
 	ports := c.m.comp.UDPPorts(n)
 	for i := range ports {
 		p := &ports[i]
