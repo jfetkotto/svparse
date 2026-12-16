@@ -687,3 +687,22 @@ func TestExternHeaderPackageImport(t *testing.T) {
 		"extern module m import ; (input a);",
 	)
 }
+
+// A package import in a header is followed by a parameter port list or a port
+// list (LRM 26.4, footnote 1 of module_ansi_header).
+func TestHeaderImportNeedsAList(t *testing.T) {
+	mustAccept(t,
+		"module m import p::*; (input a); endmodule",
+		"module m import p::*; #(parameter W = 1) (input a); endmodule",
+		"module m import p::*; #(); endmodule",
+		"module m import p::*; (); endmodule",
+		"interface i import p::*; (input a); endinterface",
+		"extern module m import p::*; #(parameter W = 1);",
+	)
+	mustReport(t,
+		"module m import p::*; endmodule",
+		"interface i import p::*; endinterface",
+		"program p import q::*; endprogram",
+		"extern module m import p::*;",
+	)
+}

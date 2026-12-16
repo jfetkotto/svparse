@@ -79,8 +79,10 @@ func TestModuleHeaderImportMultiple(t *testing.T) {
 }
 
 func TestModuleHeaderImportNoPorts(t *testing.T) {
-	// No port list at all after the header import -- must not require one.
-	c := moduleWithPorts(t, "module m import my_pkg::*; ; endmodule")
+	// No port list after the header import: a parameter port list is enough
+	// (LRM 26.4, footnote 1 of module_ansi_header), and with neither the header
+	// is reported (TestHeaderImportNeedsAList).
+	c := moduleWithPorts(t, "module m import my_pkg::*; #(parameter W = 1); endmodule")
 	if len(c.Ports) != 0 {
 		t.Fatalf("expected no ports, got %+v", c.Ports)
 	}
