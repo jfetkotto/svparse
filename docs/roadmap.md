@@ -86,6 +86,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/prototype-unnamed-argument`: `extern function void f(logic);` is
       rejected, and the out-of-block declaration is then compared by name with
       the empty one (LRM 13.3, Annex A.2.7 footnote 28).
+- [x] `bugfix/labelled-generate-block-in-case`: `1: label: begin ... end` is
+      rejected in a case, if or for generate (LRM 27.5, Annex A.4.1.3).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

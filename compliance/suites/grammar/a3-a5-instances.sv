@@ -12,3 +12,5 @@ primitive u2 (output o, input a, b); table 0 0 : 0; endtable endprimitive : u2
 module m; generate for (genvar i = 0; i < 4; i++) begin : g if (i) begin : h end else if (i > 1) assign x = y; else begin end case (i) 0, 1: assign a = b; default: ; endcase end endgenerate endmodule
 //= attribute instances before port connections
 module m; leaf u1 ((* async *) .a(x), (* keep, mark = 1 *) .b(z), .y(o)); leaf u2 ((* a *) x, (* b *) z); endmodule
+//= a generate block named before its begin
+module m; case (P) 1: a: begin end default: begin end endcase if (Q) b: begin end else c: begin end for (genvar i = 0; i < 2; i++) d: begin end endmodule

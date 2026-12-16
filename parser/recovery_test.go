@@ -48,7 +48,7 @@ func declares(src string, inContainer bool) bool {
 // what the preprocessor must do.
 func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 	needCorpus(t)
-	limits := map[string]int{"truncate": 1, "insert modport m (": 2, "insert specify (a[": 2, "insert specify": 2}
+	limits := map[string]int{"truncate": 1}
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
 		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}

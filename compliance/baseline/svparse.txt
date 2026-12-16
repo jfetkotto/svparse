@@ -512,10 +512,9 @@ slang/hierarchy/extern-module-primitive-redefinition-errors	wrong-line missing=3
 slang/hierarchy/generate-block-external-names	false-reject extra=12,13	slang-corpus/unnamed-generate-name-collision
 slang/hierarchy/generate-block-external-names-collide-with-imports-and-forwa	false-reject extra=7,13	slang-corpus/unnamed-generate-name-collision
 slang/hierarchy/invalid-instance-parents	false-accept missing=17,19	slang-corpus/instantiation-in-wrong-scope
-slang/hierarchy/loop-generate-errors	wrong-line missing=21,23,28 extra=30	slang-corpus/constant-function-restrictions, slang-corpus/generate-loop-value-with-unknown-bits, slang-corpus/block-label-and-name and 1 more
+slang/hierarchy/loop-generate-errors	wrong-line missing=21,23,28	slang-corpus/constant-function-restrictions, slang-corpus/generate-loop-value-with-unknown-bits, slang-corpus/block-label-and-name and 1 more
 slang/hierarchy/m-in-constant-evaluation-prevents-instance-caching	false-reject extra=3,4,24	slang-corpus/constant-sformatf-format-not-supported
 slang/hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors	wrong-line extra=7,10	svparse-module-without-parameter-default-elaborated-as-top
-slang/hierarchy/module-children-case-generate	false-reject extra=5,7	svparse-labelled-block-in-case-generate-rejected, slang-corpus/protected-envelope-not-skipped
 slang/hierarchy/module-children-conditional-generate	false-reject extra=11	slang-corpus/not-bugs
 slang/hierarchy/more-bind-examples	false-reject extra=38	slang-corpus/bind-target-nested-module
 slang/hierarchy/name-conflict-bug	wrong-line missing=8	slang-corpus/system-task-argument-types
@@ -681,7 +680,7 @@ slang/memberparsing/super-new-inside-begin-end-block-not-first-statement	false-a
 slang/memberparsing/super-new-parsing	wrong-line missing=7 extra=13	svparse-this-super-local-this-rejected, slang-corpus/this-super-and-static-context, slang-corpus/super-new-placement
 slang/memberparsing/task-constructor-parse-errors	wrong-line missing=15,19 extra=3,6,10,13,17	slang-corpus/weak-reference-type-argument, slang-corpus/out-of-block-declaration-rules, slang-corpus/unsure
 slang/memberparsing/trailing-block-names-errors	wrong-line missing=8,10,11 extra=5	slang-corpus/not-bugs, slang-corpus/end-name-mismatch-in-assertion-declarations, slang-corpus/unsure
-slang/memberparsing/trailing-block-names-ok	wrong-line extra=7	svparse-labelled-block-in-case-generate-rejected
+slang/memberparsing/trailing-block-names-ok	wrong-line missing=10	slang-corpus/not-bugs
 slang/memberparsing/type-operator-data-decl-without-var-error	false-accept missing=5	slang-corpus/type-reference-without-var
 slang/memberparsing/type-reference-local-variable-declaration-without-var	false-accept missing=5	slang-corpus/type-reference-without-var
 slang/memberparsing/typo-keyword-in-expected-location	wrong-line extra=6	the same damage, reported on other lines (slang-corpus/README)

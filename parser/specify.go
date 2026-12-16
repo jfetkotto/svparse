@@ -74,8 +74,40 @@ func (p *parser) parseSpecifyItem() []ast.Decl {
 		return nil
 	}
 	p.errorf(tok, "30.3", "unexpected %s in a specify block", describeTok(tok))
-	p.skipHeaderToSemi()
+	p.skipSpecifyItem()
 	return nil
+}
+
+// skipSpecifyItem skips what cannot be read as a specify item, up to its ';'.
+// It stops short of an end keyword or a module item, which is where the block
+// ends if "endspecify" was never typed, so the damage stays in the block.
+func (p *parser) skipSpecifyItem() {
+	p.advance() // the token that was reported, so that the scan moves
+	depth := 0
+	for {
+		tok := p.peek()
+		switch {
+		case tok.Kind == token.KindEOF:
+			return
+		case depth == 0 && tok.Kind == token.KindKeyword && tok.Text != "specparam" &&
+			(isEndKeyword(tok.Text) || isDeclStartKeyword(tok.Text) || proceduralStartKeywords[tok.Text] || tok.Text == "assign"):
+			return
+		}
+		switch tok.Kind {
+		case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace:
+			depth++
+		case token.KindRParen, token.KindRBrace, token.KindRBrack:
+			if depth > 0 {
+				depth--
+			}
+		case token.KindSemi:
+			if depth == 0 {
+				p.advance()
+				return
+			}
+		}
+		p.advance()
+	}
 }
 
 // pathTerminal parses "name", "iface.name" and either with a bit or part

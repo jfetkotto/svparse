@@ -44,9 +44,9 @@ func (p *parser) leaveGen() { p.genDepth-- }
 
 // parseGenerateBlock parses "begin [: label] items end [: label]" (LRM 27.3),
 // the cursor on "begin".
-func (p *parser) parseGenerateBlock() *ast.GenerateBlock {
+func (p *parser) parseGenerateBlock(prefix string) *ast.GenerateBlock {
 	start := p.pos
-	n := &ast.GenerateBlock{}
+	n := &ast.GenerateBlock{Label: prefix}
 	if !p.enterGen() {
 		p.advance() // never stand still
 		n.Position = p.spanFrom(start)
@@ -74,7 +74,18 @@ func (p *parser) parseGenerateBlock() *ast.GenerateBlock {
 // block, or the single bare item LRM 27.5 allows.
 func (p *parser) parseGenerateBranch() *ast.GenerateBlock {
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "begin" {
-		return p.parseGenerateBlock()
+		return p.parseGenerateBlock("")
+	}
+	// "label: begin ... end": the block's name may come before the begin
+	// (LRM 27.5, generate_block in Annex A.4.1.3).
+	if tok := p.peek(); tok.Kind == token.KindIdent && p.peekAt(1).Kind == token.KindColon &&
+		p.peekAt(2).Kind == token.KindKeyword && p.peekAt(2).Text == "begin" {
+		start := p.pos
+		p.advance()
+		p.advance()
+		n := p.parseGenerateBlock(tok.Text)
+		n.Position = p.spanFrom(start)
+		return n
 	}
 	start := p.pos
 	n := &ast.GenerateBlock{Bare: true}
