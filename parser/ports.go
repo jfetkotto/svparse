@@ -261,10 +261,10 @@ func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 
 // parsePortDecl parses a non-ANSI port declaration (LRM 23.2.2.3):
 // "input/output/inout [net_type|var] data_type_or_implicit
-// list_of_port_identifiers;", giving direction and (optionally) type to
+// list_of_port_identifiers;" or "ref [var] data_type list_of_port_identifiers;", giving direction and (optionally) type to
 // one or more port names the container's header list already declared
 // bare. The cursor is expected to be at the direction keyword -- the
-// caller (parseDecl's "input"/"output"/"inout" dispatch) already
+// caller (parseDecl's "input"/"output"/"inout"/"ref" dispatch) already
 // confirmed that.
 //
 // Structurally this is parseParameterDecl's "shared type resolved from
@@ -324,6 +324,22 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 		p.errorf(p.peek(), "23.2.2.1", "expected ';' after port declaration")
 	}
 	return decls, true
+}
+
+// parseContainerPortDecl parses a port declaration in a container's body. A
+// ref_declaration there takes a variable_port_type: a data type, or var (LRM
+// A.2.1.2), so a ref port cannot be left to an implicit type, as the
+// tf_port_declaration of a subroutine body can.
+func (p *parser) parseContainerPortDecl() ([]ast.Decl, bool) {
+	decls, ok := p.parsePortDecl()
+	if ok && len(decls) > 0 {
+		if pd := decls[0].(*ast.PortDecl); pd.Direction == ast.DirRef && !pd.Var && pd.Type.Name == "" {
+			var at preprocessor.Token
+			at.File, at.Line, at.Character = pd.File, pd.Line, pd.Character
+			p.errorf(at, "23.2.2.3", "a ref port declaration needs a data type or var")
+		}
+	}
+	return decls, ok
 }
 
 // parseParamPortList parses a container or class's "#( ... )" parameter

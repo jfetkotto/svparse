@@ -8,6 +8,7 @@ lrm/ch18/18.16-randcase-without-items.sv	false-accept	slang lenient: randcase_st
 lrm/ch18/18.5.7-foreach-too-many-variables.sv	false-accept	slang lenient: loop variables shall not exceed the array's dimensions (18.5.7.1)
 lrm/ch19/19.5-bins-count-not-constant.sv	false-accept	slang lenient: a covergroup_expression takes only constants or covergroup arguments (19.5), not a module port
 lrm/ch22/22.5-define-without-name.sv	false-accept	slang lenient: text_macro_definition needs a text_macro_name (22.5.1)
+lrm/ch23/23.2.2.3-non-ansi-ref-port-without-a-data-type.sv	false-accept	slang lenient: ref_declaration takes a variable_port_type, a data type or var, with no implicit type (A.2.1.2)
 lrm/ch30/30.4-ifnone-edge-path.sv	false-accept	slang lenient: ifnone takes a simple_path_declaration only (30.4.4.4, A.7.4)
 lrm/ch36/36.3-user-defined-system-tasks.sv	false-reject	slang strict: a PLI application may register any $name (36.3); slang needs it known
 lrm/ch5/5.7.1-decimal-x-with-digits.sv	false-accept	slang lenient: a decimal x_digit or z_digit stands alone (5.7.1, A.8.7)

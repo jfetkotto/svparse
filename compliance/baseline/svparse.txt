@@ -705,9 +705,9 @@ slang/multiassign/multi-assign-from-non-procedural-contexts	wrong-line missing=3
 slang/multiassign/multi-assign-from-various-syscalls	false-accept missing=6,9	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multi-assign-through-ref-port-expressions-with-non-literal-s	wrong-line missing=41 extra=4,10,16,22,27,33	svparse-multiple-drivers-only-seen-locally, slang-corpus/outer-name-hidden-by-later-declaration
 slang/multiassign/multi-assign-through-ref-ports	false-accept missing=6,33	svparse-multiple-drivers-only-seen-locally
-slang/multiassign/multi-assign-through-ref-ports-2	wrong-line missing=5,10,15,24,29 extra=2,3,8,13,22,27	svparse-multiple-drivers-only-seen-locally, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
+slang/multiassign/multi-assign-through-ref-ports-2	wrong-line missing=5,10,15,24,29 extra=8,13,22,27	svparse-multiple-drivers-only-seen-locally, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
 slang/multiassign/multi-assign-through-ref-ports-3	wrong-line missing=4,8,13 extra=2	svparse-multiple-drivers-only-seen-locally, slang-corpus/outer-name-hidden-by-later-declaration
-slang/multiassign/multi-assign-through-ref-ports-4	wrong-line extra=2,3	slang-corpus/non-ansi-ref-port-declaration-not-recognised, slang-corpus/unsure
+slang/multiassign/multi-assign-through-ref-ports-4	wrong-line extra=3	slang-corpus/not-bugs, slang-corpus/unsure
 slang/multiassign/multi-assign-through-the-with-range-of-a-streaming-unpack	false-accept missing=5,6,10,14	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multi-assign-via-mutually-referential-interfaces	wrong-line extra=4	svparse-interface-instance-by-hierarchical-name-rejected
 slang/multiassign/multi-assign-with-procedural-assign-force-events	false-accept missing=16	svparse-multiple-drivers-only-seen-locally
@@ -766,16 +766,16 @@ slang/port/modport-conn-mismatches	false-accept missing=9,10	slang-corpus/modpor
 slang/port/module-ansi-interface-ports	wrong-line missing=10,12	slang-corpus/not-bugs, slang-corpus/port-type-not-a-type
 slang/port/module-as-interface-port-def	false-accept missing=5	slang-corpus/not-bugs, slang-corpus/port-type-not-a-type
 slang/port/module-non-ansi-inout-ports-with-only-a-data-type	wrong-line missing=4,5,6,7 extra=3	svparse-multiple-drivers-only-seen-locally, slang-corpus/net-type-and-data-type-rules
-slang/port/module-non-ansi-ports	wrong-line missing=8,12,15,16,24 extra=2,29	slang-corpus/signing-of-a-non-integral-type, slang-corpus/net-type-and-data-type-rules, slang-corpus/port-expression-rules and 2 more
+slang/port/module-non-ansi-ports	wrong-line missing=7,8,10,12,15,16,24 extra=2,29	slang-corpus/signing-of-a-non-integral-type, slang-corpus/net-type-and-data-type-rules, slang-corpus/port-expression-rules and 3 more
 slang/port/module-port-connections	wrong-line missing=14,27,36 extra=54	slang-corpus/connection-list-rules, slang-corpus/self-referencing-declarations
 slang/port/more-port-connection-tests	wrong-line missing=53,73 extra=66	slang-corpus/interface-port-left-unconnected, slang-corpus/connection-list-rules
 slang/port/multi-port-connection-conversion-error-with-user-defined-net	false-accept missing=12	slang-corpus/type-identity-across-specialisations
 slang/port/non-ansi-interface-port-dimensions-see-body-declarations	wrong-line missing=6	slang-corpus/self-referencing-declarations
-slang/port/non-ansi-port-errors	wrong-line missing=29 extra=43,47	slang-corpus/operator-operand-types, slang-corpus/not-bugs, slang-corpus/unsure
+slang/port/non-ansi-port-errors	wrong-line missing=29,36	slang-corpus/operator-operand-types, slang-corpus/port-expression-rules, slang-corpus/not-bugs and 1 more
 slang/port/non-ansi-port-locations	false-reject extra=13	slang-corpus/delay-on-user-defined-nettype-declaration
 slang/port/ref-port-cannot-be-left-unconnected	false-accept missing=6	slang-corpus/ref-port-connection-rules
 slang/port/typed-input-port-with-non-net-data-type-gh-1853-2	false-accept missing=2	slang-corpus/net-type-and-data-type-rules
-slang/port/unconnected-ref-port-errors	wrong-line missing=10,11 extra=2,3	slang-corpus/ref-port-connection-rules, slang-corpus/unsure, slang-corpus/outer-name-hidden-by-later-declaration
+slang/port/unconnected-ref-port-errors	false-accept missing=10,11	slang-corpus/ref-port-connection-rules
 slang/portanalysis/inconsistent-port-collapsing	wrong-line missing=14 extra=2	slang-corpus/implicit-connection-net-type-mismatch, slang-corpus/outer-name-hidden-by-later-declaration
 slang/portanalysis/interconnect-port-connected-to-variable	false-accept missing=7	slang-corpus/interconnect-rules
 slang/portanalysis/multi-port-with-an-invalid-component-still-resolves-all-port	false-accept missing=2	slang-corpus/port-expression-rules
