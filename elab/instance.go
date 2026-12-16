@@ -411,6 +411,8 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 			p.IsType = true
 			if t, ok := typeOverrides[sym]; ok {
 				p.TypeValue, p.Valid = t, !sema.IsInvalid(t)
+			} else if e.missingOverride(n, sym, p.Local, overridden) {
+				// reported at the instance
 			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && decl.DefaultExpr != nil {
 				// With the instance's values: "type T = logic [W-1:0]"
 				// follows an override of W.
@@ -424,16 +426,49 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 				}
 				n.Env.Types[sym] = p.TypeValue
 			}
+		} else if e.missingOverride(n, sym, p.Local, overridden) || e.unrootedWithoutValue(sym, p.Local, overridden) {
+			// reported at the instance, or not at all
+			if e.standalone {
+				if n.Env.Unset == nil {
+					n.Env.Unset = map[*sema.Symbol]bool{}
+				}
+				n.Env.Unset[sym] = true
+			}
 		} else {
 			c, ds := e.model.ParamValue(sym, n.Env)
 			e.addAll(ds)
 			p.Value, p.Valid = c, len(ds) == 0 && !c.Invalid()
-			if len(ds) == 0 && c.Invalid() && !e.defaultFails(n, sym) {
+			if len(ds) == 0 && c.Invalid() && !e.standalone && !e.defaultFails(n, sym) {
 				e.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 			}
 		}
 		n.Params = append(n.Params, p)
 	}
+}
+
+// missingOverride reports, at the instance, a parameter with no default that
+// the instance does not give a value: every instantiation of such an element
+// shall override it (LRM 6.20.1). A parameter that cannot be overridden (local,
+// or declared in the body of an element with a parameter port list) is not one.
+// It reports whether it did, in which case the
+// parameter stays without a value and the declaration is not blamed too. A top
+// has no instantiation to blame, so its parameter is reported where it is
+// declared, as before.
+func (e *elaborator) missingOverride(n *Node, sym *sema.Symbol, local bool, overridden map[*sema.Symbol]bool) bool {
+	decl, ok := sym.Decl.(*ast.Parameter)
+	if !ok || n.Kind != KindInstance || n.Decl == nil || local || decl.IsLocal || decl.DefaultExpr != nil || overridden[sym] {
+		return false
+	}
+	e.errorf(diag.CodeNotConstant, "6.20.1", n.Decl.Pos(), "instance %q gives no value to parameter %q, which has no default", n.Name, sym.Name)
+	return true
+}
+
+// unrootedWithoutValue reports whether sym is a parameter with no default, in
+// an element elaborated without a top above it: nothing gives it a value and
+// nothing is wrong, so it stays without one.
+func (e *elaborator) unrootedWithoutValue(sym *sema.Symbol, local bool, overridden map[*sema.Symbol]bool) bool {
+	decl, ok := sym.Decl.(*ast.Parameter)
+	return e.standalone && ok && !local && !decl.IsLocal && decl.DefaultExpr == nil && !overridden[sym]
 }
 
 // defaultFails reports whether the default of parameter sym is wrong in a way
@@ -501,6 +536,9 @@ func forwardedFor(n *Node, child string) []defparam {
 
 // instantiate elaborates the instances of one instantiation statement.
 func (e *elaborator) instantiate(n *Node, sc *sema.Scope, inst *ast.Instantiation) {
+	if e.standalone {
+		return
+	}
 	def, ok := e.model.NestedDefinition(sc, inst.ModuleType)
 	if !ok {
 		def, ok = e.lookup(inst.ModuleType)
