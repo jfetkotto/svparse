@@ -216,6 +216,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		d, ok := p.parseFunction(true)
 		if f, isFunc := d.(*ast.Function); isFunc {
 			f.CName = cname
+			f.DPIImport = true
 			if property == "pure" {
 				// A pure function's result depends on its inputs alone (LRM 35.5.2).
 				if void := f.ReturnType.Name == "void"; void {
@@ -237,6 +238,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		d, ok := p.parseTask(true)
 		if t, isTask := d.(*ast.Task); isTask {
 			t.CName = cname
+			t.DPIImport = true
 		}
 		return d, ok
 	}

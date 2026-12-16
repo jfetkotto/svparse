@@ -300,7 +300,10 @@ type Function struct {
 	// the interface that declares it (LRM 25.7).
 	Interface string
 	// CName is the C name of a DPI import that gives one (LRM 35.4).
-	CName      string
+	CName string
+	// DPIImport is set for 'import "DPI-C" function ...' (LRM 35.4), whose
+	// arguments may be open arrays (LRM 35.5.6.1).
+	DPIImport  bool
 	Scope      string // class qualifier of an out-of-block definition, "C" in "C::m"; empty otherwise
 	Name       string
 	ReturnType Type
@@ -329,7 +332,9 @@ type Task struct {
 	// the interface that declares it (LRM 25.7).
 	Interface string
 	// CName is the C name of a DPI import that gives one (LRM 35.4).
-	CName     string
+	CName string
+	// DPIImport is set for 'import "DPI-C" task ...' (LRM 35.4).
+	DPIImport bool
 	Scope     string // class qualifier of an out-of-block definition; empty otherwise
 	Name      string
 	Args      []Arg

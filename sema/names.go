@@ -56,6 +56,7 @@ type nameChecker struct {
 	imports   map[*Scope]map[string]string // explicit imports seen, name to package
 	exported  map[*Scope]map[string]bool   // DPI exports seen
 	aggMember map[*ast.Variable]bool       // members of a struct or union, which may be rand
+	open      map[*ast.Type]bool           // argument types of a DPI import with an unsized packed dimension
 	m         *Model
 	set       diag.Set
 	// implicit holds, per design element or generate block, the names its
@@ -600,11 +601,13 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.Function:
 		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
+		w.c.openArrays(n.DPIImport, n.Args)
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
 	case *ast.Task:
 		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
+		w.c.openArrays(n.DPIImport, n.Args)
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
