@@ -201,6 +201,9 @@ func (c *nameChecker) packedDimRules(base Type, t *ast.Type) {
 	for i := range t.PackedDims {
 		d := &t.PackedDims[i]
 		if d.LeftExpr == nil && !d.Wildcard {
+			if c.open[t] {
+				continue // an open array of a DPI import (LRM 35.5.6.1)
+			}
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.4.1", Severity: diag.Error, Range: t.Position,
 				Message: "a packed dimension needs a range"})
 			return
@@ -467,6 +470,36 @@ func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
 		if pd, ok := d.(*ast.PortDecl); ok && ansi[pd.Name] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: pd.Pos(),
 				Message: "port " + pd.Name + " comes from the ANSI extern declaration, so it cannot be declared again"})
+		}
+	}
+}
+
+// openArrays lets the formal arguments of a DPI import have an unsized packed
+// dimension, and reports one that is not the only packed dimension (LRM
+// 35.5.6.1): "bit [] a" and "logic [] a [3:1]" are open arrays, "bit [][1:3] a"
+// is not allowed.
+func (c *nameChecker) openArrays(dpiImport bool, args []ast.Arg) {
+	if !dpiImport || c.suppress > 0 {
+		return
+	}
+	for i := range args {
+		t := &args[i].Type
+		unsized := 0
+		for _, d := range t.PackedDims {
+			if d.LeftExpr == nil && !d.Wildcard {
+				unsized++
+			}
+		}
+		if unsized == 0 {
+			continue
+		}
+		if c.open == nil {
+			c.open = map[*ast.Type]bool{}
+		}
+		c.open[t] = true // reported here, not as a dimension without a range
+		if len(t.PackedDims) > 1 {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "35.5.6.1", Severity: diag.Error, Range: t.Position,
+				Message: "an unsized dimension is the only packed dimension of a formal argument"})
 		}
 	}
 }

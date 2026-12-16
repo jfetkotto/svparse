@@ -915,7 +915,6 @@ slang/subroutine/dpi-exports	wrong-line missing=12,14,15,21,25,28,30	slang-corpu
 slang/subroutine/dpi-imports	wrong-line missing=6,7	slang-corpus/dpi-types
 slang/subroutine/dpi-integer-time-return-type-invalid	false-accept missing=3,4,11,12,13,14	slang-corpus/dpi-types
 slang/subroutine/dpi-signature-checking	false-accept missing=5,7,14,19,24,32	slang-corpus/dpi-export-rules
-slang/subroutine/dpi-signature-mismatch-between-packed-and-unpacked-open-arra	false-reject extra=3	svparse-dpi-open-array-rejected
 slang/subroutine/expected-subroutine-port-with-net-header	false-accept missing=4	slang-corpus/subroutine-port-net-type
 slang/subroutine/extern-iface-method-for-iface-array	false-accept missing=3,7,14,17	slang-corpus/interface-exported-subroutine-missing, slang-corpus/interface-exported-subroutine-rules
 slang/subroutine/extern-interface-method-errors	wrong-line missing=3,14,15,16,17,21,25,34,37 extra=7,9	slang-corpus/interface-exported-subroutine-missing, slang-corpus/interface-exported-subroutine-rules, slang-corpus/nettype-resolution-function and 1 more
@@ -999,8 +998,7 @@ slang/type/array-elements-max-size	false-accept missing=3,4	slang-corpus/not-bug
 slang/type/array-state-conversions-disallowed-without-compat-flag	wrong-line missing=10	svparse-enum-port-connections-not-checked
 slang/type/associative-array-invalid-index-type	false-accept missing=3,9	slang-corpus/unsure, slang-corpus/associative-index-type
 slang/type/dimension-requires-a-constant-range	false-accept missing=4	slang-corpus/dimension-rules
-slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19 extra=7	svparse-dpi-open-array-rejected, slang-corpus/dpi-types, svparse-enum-port-connections-not-checked
-slang/type/dpi-open-array-type-printing	false-reject extra=2,3,4	svparse-dpi-open-array-rejected
+slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19	slang-corpus/dpi-types, svparse-enum-port-connections-not-checked
 slang/type/enum-can-t-be-its-own-base-type	wrong-line missing=4 extra=6	slang-corpus/enum-base-type
 slang/type/enum-initializer-restrictions	wrong-line missing=8	slang-corpus/enum-base-type
 slang/type/enum-mismatch-corner-cases	wrong-line missing=6,11 extra=14,16	slang-corpus/not-bugs
