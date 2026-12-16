@@ -649,6 +649,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		}
 		headerImports = append(headerImports, imports...)
 	}
+	p.importNeedsList(len(headerImports) > 0)
 
 	c.Params = p.parseParamPortList()
 	if p.peek().Kind == token.KindLParen && p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
@@ -1288,6 +1289,14 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 		return nil, false
 	}
 	n.Name, n.Position = name.Text, p.namePosition(name)
+	for p.peek().Text == "import" {
+		imports, ok := p.parseImport()
+		if !ok {
+			break
+		}
+		n.Imports = append(n.Imports, imports...)
+	}
+	p.importNeedsList(len(n.Imports) > 0)
 	n.Params = p.parseParamPortList()
 	n.Ports = p.parsePortList()
 	p.endHeader("23.5")
@@ -1323,5 +1332,18 @@ func (p *parser) rejectItems(body []ast.Decl, clause, message string, bad func(a
 			pos := d.Pos()
 			p.errs = append(p.errs, Error{Clause: clause, File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
 		}
+	}
+}
+
+// importNeedsList reports a header whose package imports (LRM 26.4) are not
+// followed by a parameter port list or a port list, which footnote 1 of
+// module_ansi_header requires (Annex A.1.2, and the interface and program
+// headers alike). The cursor is after the imports.
+func (p *parser) importNeedsList(imported bool) {
+	if !imported {
+		return
+	}
+	if k := p.peek().Kind; k != token.KindHash && k != token.KindLParen {
+		p.errorf(p.peek(), "26.4", "a package import in a header is followed by a parameter port list or a port list")
 	}
 }

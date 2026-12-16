@@ -141,6 +141,7 @@ func Walk(v Visitor, n Node) {
 		walkExpr(v, n.X)
 		walkExpr(v, n.Cond)
 	case *ExternContainer:
+		walkList(v, n.Imports)
 		walkValues(v, n.Params)
 		walkValues(v, n.Ports)
 	case *Modport:

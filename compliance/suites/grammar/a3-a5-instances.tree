@@ -129,3 +129,12 @@
   (port ref a <logic [3:0]>)
   (port ref var b)
   (port ref c <int>))
+//= an extern module with a package import
+(extern module me
+  (import p::*)
+  (parameter W <int> = 1)
+  (port input a))
+(extern interface ie
+  (import p::*)
+  (import q::x)
+  (port input b))

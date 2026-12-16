@@ -673,3 +673,36 @@ func TestNonANSIRefPortDeclaration(t *testing.T) {
 		"module m(a); ref logic a; ref logic a; endmodule",
 	)
 }
+
+// The header of an extern module may import packages (LRM 23.5, A.1.2); the
+// import ends with its semicolon.
+func TestExternHeaderPackageImport(t *testing.T) {
+	mustAccept(t,
+		"extern module m import p::*; (input a);",
+		"extern module m import p::*; import q::x; #(parameter int W = 1) (input a);",
+		"extern interface i import p::*; (input a);",
+	)
+	mustReport(t,
+		"extern module m import p::* (input a);",
+		"extern module m import ; (input a);",
+	)
+}
+
+// A package import in a header is followed by a parameter port list or a port
+// list (LRM 26.4, footnote 1 of module_ansi_header).
+func TestHeaderImportNeedsAList(t *testing.T) {
+	mustAccept(t,
+		"module m import p::*; (input a); endmodule",
+		"module m import p::*; #(parameter W = 1) (input a); endmodule",
+		"module m import p::*; #(); endmodule",
+		"module m import p::*; (); endmodule",
+		"interface i import p::*; (input a); endinterface",
+		"extern module m import p::*; #(parameter W = 1);",
+	)
+	mustReport(t,
+		"module m import p::*; endmodule",
+		"interface i import p::*; endinterface",
+		"program p import q::*; endprogram",
+		"extern module m import p::*;",
+	)
+}

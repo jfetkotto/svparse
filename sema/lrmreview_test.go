@@ -60,6 +60,7 @@ func TestLRMReviewRules2(t *testing.T) {
 		{"ref net port", "module m (ref wire a); endmodule", "invalid-type"},
 		{"non-ANSI extern with (.*)", "extern module m (a, b); module m (.*); input a; output b; endmodule", ""},
 		{"ANSI extern with (.*)", "extern module m (input a, output b); module m (.*); endmodule", ""},
+		{"(.*) takes the imports of its extern", "package p; typedef logic [3:0] t; endpackage extern module m import p::*; (input t a); module m (.*); endmodule", ""},
 		{"DPI open array formal", `module m; import "DPI-C" function void f(bit [] a, logic [] b [3:1]); endmodule`, ""},
 		{"DPI open array beside a sized dimension", `module m; import "DPI-C" function void f(bit [] [1:3] a); endmodule`, "invalid-type"},
 		{"packed dimension without a range outside a DPI import", "module m; function void f(bit [] a); endfunction endmodule", "invalid-type"},
