@@ -170,8 +170,11 @@ type Type struct {
 // lone bound that is just a name ("[N]") is wrapped in a *TypeOrExpr, since in
 // a declarator it is a size or, for an associative array, an index type.
 // Wildcard marks the "[*]" index of a wildcard associative array (LRM 7.8.1),
-// which is not an expression, so LeftExpr is nil.
+// which is not an expression, so LeftExpr is nil. Incomplete marks a dimension
+// the source does not finish (no ']', or nothing on one side of a ':'), so
+// that no rule is applied to what its bounds happen to hold.
 type Dim struct {
 	LeftExpr, RightExpr Expr
 	Wildcard            bool
+	Incomplete          bool
 }

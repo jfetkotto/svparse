@@ -564,7 +564,8 @@ func (p *parser) parseTypeDims() []ast.Dim {
 				d.LeftExpr = markTypeOrExpr(d.LeftExpr) // a lone name: size or index type
 			}
 		}
-		p.expectKind("7.4", token.KindRBrack, "']'")
+		missing := added(p.peek()) // closeUnbalanced's stand-in for one
+		d.Incomplete = !p.expectKind("7.4", token.KindRBrack, "']'") || missing
 		dims = append(dims, d)
 	}
 	return dims

@@ -346,10 +346,14 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 
 // fixedSizeDims reports whether none of n's unpacked dimensions makes a
 // dynamic array, a queue or an associative array. A dimension that does not
-// resolve is let through: what is wrong with it is reported for itself.
+// resolve, or that is still being typed, is let through: what is wrong with it
+// is reported for itself.
 func (c *nameChecker) fixedSizeDims(s *Scope, n *ast.Variable) bool {
 	b := c.m.newBinder(s)
 	for i := range n.UnpackedDims {
+		if n.UnpackedDims[i].Incomplete {
+			continue
+		}
 		switch b.unpacked(typeInt, &n.UnpackedDims[i], n.Pos()).(type) {
 		case *DynamicArray, *Queue, *AssocArray:
 			return false
@@ -395,11 +399,16 @@ func (c *nameChecker) noPackedDim(s *Scope, n *ast.Variable) bool {
 // validNetData reports whether t may be the data type of a built-in net (LRM
 // 6.7.1 a and b): a 4-state integral type, or a fixed-size unpacked array,
 // struct or union whose elements are each such a type, so that a net is made
-// of 4-state bits only. seen holds the result for each struct and union met,
+// of 4-state bits only. An element or member whose type is a type parameter or
+// did not resolve is let through, as the net's own type is: an override chooses
+// the one, and the other is already reported. seen holds the result for each struct and union met,
 // so that one used many times is walked once, and one that contains itself,
 // which is false while being walked, ends.
 func validNetData(t Type, seen map[Type]bool) bool {
 	r := Resolve(t)
+	if IsInvalid(r) || isTypeParam(r) {
+		return true
+	}
 	var members []Member
 	switch r := r.(type) {
 	case *UnpackedArray:
