@@ -273,6 +273,24 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	if net == "" && builtinNets[n.Type.Name] {
 		net = n.Type.Name
 	}
+	// A delay belongs to a net declaration, so to a net of a built-in net
+	// type, an interconnect or a user-defined net type (LRM 6.7).
+	// The net type of a net declaration is a nettype_identifier, which a package
+	// does not qualify (LRM 6.7, A.2.1.3).
+	isNettype := n.Type.PackageQualifier == "" && namesNettype(s, n.Type.Name)
+	if len(n.Delay) > 0 && !builtinNets[net] && n.Type.Name != "interconnect" && !isNettype {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
+			Message: "a delay applies to a net, and " + n.Name + " is a variable"})
+	}
+	// "nt #(1:2:3) n;" reads as parameter overrides until the name is known to be
+	// a nettype, whose delay_control is one delay (LRM 6.7): not a list, not named.
+	if isNettype && len(n.Type.ParamOverrides) > 0 {
+		one := len(n.Type.ParamOverrides) == 1 && n.Type.ParamOverrides[0].Name == ""
+		if !one {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
+				Message: "a net of a user-defined net type takes one delay, " + n.Type.Name + " is given a list"})
+		}
+	}
 	if !builtinNets[net] {
 		return
 	}

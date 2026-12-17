@@ -170,6 +170,11 @@ func (p *parser) parseNetSuffix(typ *ast.Type, isNet, netIsType bool) (qualifier
 		typ.PackedDims = p.parseDims()
 	}
 	if isNet && p.peek().Kind == token.KindHash {
+		// "interconnect implicit_data_type [ # delay_value ]": one value, with no
+		// parentheses and no list of three (LRM 6.7).
+		if typ.Name == "interconnect" && p.peekAt(1).Kind == token.KindLParen {
+			p.errorf(p.peek(), "6.7", "an interconnect net takes a single delay value, without parentheses")
+		}
 		delay = p.parseDelay3()
 	}
 	// What net_declaration puts earlier is reported where it stands, so the

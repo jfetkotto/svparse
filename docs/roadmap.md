@@ -103,6 +103,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/extern-module-package-import`: `extern module m import p::*; (...)` is
       rejected (LRM 23.5, Annex A.1.2), and an import with no parameter or port list
       after it is not reported (LRM 26.4).
+- [x] `bugfix/nettype-declaration-delay`: `nt #3 n;` for a user-defined net type is
+      rejected as an instance with a delay (LRM 6.7).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
