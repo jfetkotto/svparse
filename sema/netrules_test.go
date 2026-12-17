@@ -44,7 +44,10 @@ func TestDeclarationRules(t *testing.T) {
 		{"vectored or scalared enum of a scalar", "module m; typedef enum logic { A } e_t; typedef logic b_t; typedef enum b_t { B } f_t; typedef enum reg { C } g_t; typedef e_t a_t [2]; wire vectored e_t a; wire scalared f_t b; wire vectored g_t c [2]; wire scalared a_t d; wire vectored enum logic { D } e; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type,invalid-type"},
 		{"net of a tagged union of 4-state members", "module m; typedef union tagged { logic a; logic [3:0] b; } u_t; typedef union tagged packed { logic a; logic [3:0] b; } p_t; wire u_t u; wire u_t v [2]; wire p_t p; endmodule", ""},
 		{"net of aggregates of a type parameter", "module m #(parameter type T = logic); typedef struct { T a; } s_t; typedef union { T a; logic b; } u_t; typedef T arr_t [2]; typedef struct { s_t s [2]; arr_t a; } n_t; wire s_t s; wire u_t u; wire arr_t a; wire n_t n; endmodule", ""},
-		{"net of aggregates of a type parameter overridden with a 2-state type", "module c #(parameter type T = logic); typedef struct { T a; } s_t; typedef T arr_t [2]; wire s_t s; wire arr_t a; wire T w; endmodule module m; c #(.T(int)) u (); endmodule", ""},
+		// A known limitation, not the rule: the override makes these nets illegal
+		// (LRM 6.7.1) and slang reports them, but net types are not checked per
+		// instance.
+		{"known limitation: 2-state override of a net's type parameter is not checked", "module c #(parameter type T = logic); typedef struct { T a; } s_t; typedef T arr_t [2]; wire s_t s; wire arr_t a; wire T w; endmodule module m; c #(.T(int)) u (); endmodule", ""},
 		{"net of a struct with a type parameter and a 2-state member", "module m #(parameter type T = logic); typedef struct { T a; int i; } s_t; wire s_t w; endmodule", "invalid-type"},
 		{"net of a struct with an unknown member type", "module m; typedef struct { nope_t a; } s_t; wire s_t w; endmodule", "undeclared-identifier"},
 		{"net of an array of an unknown type", "module m; typedef nope_t arr_t [2]; wire arr_t w; endmodule", "undeclared-identifier"},

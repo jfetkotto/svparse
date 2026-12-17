@@ -1,6 +1,6 @@
-// lrm: 6.7.1
+// lrm: 6.7.1 A.2.4
 // expect: error
-// kind: semantic
+// kind: syntax
 // error-line: 8
 // An unpacked array of nets has a fixed size, even when its elements are valid.
 module m;
