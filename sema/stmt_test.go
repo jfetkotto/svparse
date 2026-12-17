@@ -550,3 +550,29 @@ endmodule`)
 		}
 	}
 }
+
+// TestRefStaticIsNotAutomatic: a "ref static" argument may be used where an
+// automatic variable may not, and a formal that takes its direction from the
+// one before takes const and static with it (LRM 13.3, 13.5.2).
+func TestRefStaticIsNotAutomatic(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"nonblocking assignment", "module m; function automatic void f(ref static bit r); r <= 1; endfunction endmodule", ""},
+		{"static initializer", "module m; function automatic void f(ref static bit r); static bit l = r; endfunction endmodule", ""},
+		{"inherited static", "module m; function automatic void f(ref static bit a, r); static bit l = r; r <= a; endfunction endmodule", ""},
+		{"inherited past a data type", "module m; task automatic t(ref static bit a, int r); r <= 1; endtask endmodule", ""},
+		{"class method", "class C; function void f(ref static int r); r <= 1; endfunction endclass", ""},
+		{"ref without static", "module m; function automatic void f(ref bit r); r <= 1; endfunction endmodule", "invalid-lvalue"},
+		{"static not carried to a new ref", "module m; function automatic void f(ref static bit a, ref bit r); r <= a; endfunction endmodule", "invalid-lvalue"},
+		{"static not carried to an input", "module m; function automatic void f(ref static bit a, input bit r); r <= a; endfunction endmodule", "invalid-lvalue"},
+		{"initializer reads ref without static", "module m; function automatic void f(ref bit a, r); static bit l = r; endfunction endmodule", "invalid-statement"},
+		{"element of a dynamic array", "module m; task automatic t(ref static int q[$]); q[0] <= 1; endtask endmodule", "invalid-lvalue"},
+		{"inherited const ref static, blocking", "module m; task automatic t(const ref static int a, b); b = 1; endtask endmodule", "assign-to-constant"},
+		{"inherited const ref static, nonblocking", "module m; task automatic t(const ref static int a, b); b <= 1; endtask endmodule", "assign-to-constant"},
+		{"inherited const ref", "module m; task automatic t(const ref int a, b); b = 1; endtask endmodule", "assign-to-constant"},
+		{"inherited const ref, increment", "module m; task automatic t(const ref int a, b); b++; endtask endmodule", "assign-to-constant"},
+	} {
+		if got := codes(checkSrc(t, tc.src)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

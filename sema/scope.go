@@ -896,8 +896,8 @@ func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
 
 // inheritedArgs is args with what each formal takes from the one before it
 // (LRM 13.3): a formal with no direction of its own has the previous formal's
-// direction, and one with neither a direction nor a data type has its data
-// type too. The first formal, and one with a direction but no type, keep the
+// direction, with the const and static of a ref, and one with neither a
+// direction nor a data type has its data type too. The first formal, and one with a direction but no type, keep the
 // defaults (input, logic). Unpacked dimensions belong to each name. args is
 // returned as it is when nothing is inherited.
 func inheritedArgs(args []ast.Arg) []ast.Arg {
@@ -914,7 +914,7 @@ func inheritedArgs(args []ast.Arg) []ast.Arg {
 		if &out[0] == &args[0] {
 			out = append([]ast.Arg(nil), args...)
 		}
-		out[i].Direction, out[i].Const = prev.Direction, prev.Const
+		out[i].Direction, out[i].Const, out[i].Static = prev.Direction, prev.Const, prev.Static
 		if bare {
 			out[i].Type = prev.Type
 		}

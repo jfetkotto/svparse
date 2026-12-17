@@ -114,6 +114,11 @@ note under it. The history of how v2.0.1 was built is in git.
       of an unpacked array named by a typedef, is rejected (LRM 6.7.1). With it,
       `vectored` or `scalared` without a packed dimension is now reported (LRM
       6.7, footnote 16).
+- [x] `bugfix/ref-static-not-automatic`: a `ref static` argument is treated
+      as automatic, so a nonblocking assignment to it and a static initializer
+      that reads it are rejected (LRM 13.5.2). With it, `const` and `static`
+      are carried to the formals that take their direction from the one before
+      (LRM 13.3).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

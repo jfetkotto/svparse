@@ -473,8 +473,6 @@ slang/expression/unsized-integer-in-replication-count-concat-does-not-warn	false
 slang/expression/untyped-assignment-pattern-in-comparison-infers-type-from-ot	wrong-line missing=9,10,11	slang-corpus/unsure
 slang/expression/v1800-2023-clarification-non-blocking-assignments-to-element	wrong-line extra=11,12	the same damage, reported on other lines (slang-corpus/README)
 slang/expression/v1800-2023-clarification-static-casts-are-assignment-like-co	false-reject extra=4	svparse-constant-evaluation-pattern-match-and-casts
-slang/expression/v1800-2023-nonblocking-assignment-to-ref-static	false-reject extra=3	slang-corpus/ref-static-argument-treated-as-automatic
-slang/expression/v1800-2023-ref-static-arguments	false-reject extra=3	slang-corpus/ref-static-argument-treated-as-automatic
 slang/expression/v1800-2023-ref-static-arguments-can-be-traced-by-monitor	false-accept missing=4,7	slang-corpus/automatic-variable-references
 slang/expression/v1800-2023-ref-static-arguments-from-struct-members	false-accept missing=8,9,10	slang-corpus/ref-argument-restrictions
 slang/expression/v1800-2023-ref-static-errors	false-accept missing=19,20	slang-corpus/ref-argument-restrictions

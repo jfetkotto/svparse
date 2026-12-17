@@ -689,7 +689,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		sym := t.sym
 		switch sym.Kind {
 		case SymArg:
-			if a, isArg := sym.Decl.(*ast.Arg); isArg && a.Const && a.Direction == ast.DirRef {
+			if a, isArg := sym.Decl.(*ast.Arg); isArg && inheritedArg(sym.Scope, a).Const {
 				c.errorf(diag.CodeAssignToConstant, "13.5.2", lhs.Pos(), "%q is a const ref argument and cannot be assigned", sym.Name)
 				continue
 			}
@@ -1308,11 +1308,16 @@ func (c *checker) automaticRead(s *Scope, v *ast.Variable, n ast.Node) {
 // automaticSymbol reports whether sym is an automatic variable: a loop's
 // variable (LRM 12.7.1, 12.7.3), one declared "automatic", or an argument or
 // variable of an automatic subroutine or block, by default lifetime (LRM 6.21).
+// A "ref static" argument is not one: it can be given only what has a static
+// lifetime, so it may be used where an automatic variable may not (LRM 13.5.2).
 func automaticSymbol(sym *Symbol) bool {
 	switch sym.Kind {
 	case SymLoopVar:
 		return true
 	case SymArg:
+		if a, ok := sym.Decl.(*ast.Arg); ok && inheritedArg(sym.Scope, a).Static {
+			return false
+		}
 		return sym.Scope != nil && sym.Scope.Kind == ScopeSubroutine && defaultAutomatic(sym.Scope)
 	case SymVariable:
 	default:
