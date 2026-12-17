@@ -123,6 +123,10 @@ note under it. The history of how v2.0.1 was built is in git.
       port.
 - [x] `bugfix/nested-interface-connection`: passing a nested interface on
       through a port (`.b(p.i)`) reports the outer interface's type (LRM 25.3).
+- [x] `bugfix/enum-base-named-vector`: an enum base that names a bit, logic or
+      reg type with a packed dimension (`typedef logic b_t; enum b_t [1:0]`) is
+      accepted as an unsigned vector (LRM 6.19 footnote 19, 7.4.1), not
+      rejected and replaced by `int`.
 
 ## Decisions to make
 
