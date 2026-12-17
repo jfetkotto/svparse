@@ -318,6 +318,13 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 				Message: "a drive strength gives one strength for 0 and one for 1"})
 		}
 	}
+	// An array of nets has a fixed size, whatever its element type, which the
+	// declaration may leave implicit (LRM 6.7.1 b).
+	if !c.fixedSizeDims(s, n) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
+			Message: "an array of nets has a fixed size, " + n.Name + " is a dynamic or associative array or a queue"})
+		return
+	}
 	if n.Type.Name == "" || builtinNets[n.Type.Name] {
 		return
 	}
@@ -329,6 +336,20 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
 			Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()})
 	}
+}
+
+// fixedSizeDims reports whether none of n's unpacked dimensions makes a
+// dynamic array, a queue or an associative array. A dimension that does not
+// resolve is let through: what is wrong with it is reported for itself.
+func (c *nameChecker) fixedSizeDims(s *Scope, n *ast.Variable) bool {
+	b := c.m.newBinder(s)
+	for i := range n.UnpackedDims {
+		switch b.unpacked(typeInt, &n.UnpackedDims[i], n.Pos()).(type) {
+		case *DynamicArray, *Queue, *AssocArray:
+			return false
+		}
+	}
+	return true
 }
 
 // validNetData reports whether t may be the data type of a built-in net (LRM
