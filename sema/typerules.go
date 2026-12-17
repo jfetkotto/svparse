@@ -257,7 +257,7 @@ var builtinNets = map[string]bool{
 }
 
 // netRules checks a variable declaration that declares a net: the data type
-// of a built-in net is 4-state integral (LRM 6.7.1), a charge strength belongs
+// of a built-in net is made of 4-state bits (LRM 6.7.1), a charge strength belongs
 // to a trireg, and a drive strength pairs a 0 strength with a 1 strength,
 // neither of them highz together (LRM 6.3.2). A "const" variable has a value
 // (LRM 6.20.6).
@@ -325,10 +325,47 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	if t == nil || IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
 		return
 	}
-	if !IsIntegral(t) || !IsFourState(t) {
+	if !validNetData(t, map[Type]bool{}) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
-			Message: "the data type of a " + net + " is 4-state integral, not " + t.String() + ""})
+			Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()})
 	}
+}
+
+// validNetData reports whether t may be the data type of a built-in net (LRM
+// 6.7.1 a and b): a 4-state integral type, or a fixed-size unpacked array,
+// struct or union whose elements are each such a type, so that a net is made
+// of 4-state bits only. seen holds the result for each struct and union met,
+// so that one used many times is walked once, and one that contains itself,
+// which is false while being walked, ends.
+func validNetData(t Type, seen map[Type]bool) bool {
+	r := Resolve(t)
+	var members []Member
+	switch r := r.(type) {
+	case *UnpackedArray:
+		return validNetData(r.Elem, seen)
+	case *Struct:
+		if !r.Packed {
+			members = r.Members
+		}
+	case *Union:
+		if !r.Packed {
+			members = r.Members
+		}
+	}
+	if members == nil {
+		return IsIntegral(r) && IsFourState(r)
+	}
+	if valid, ok := seen[r]; ok {
+		return valid
+	}
+	seen[r] = false
+	for _, m := range members {
+		if !validNetData(m.Type, seen) {
+			return false
+		}
+	}
+	seen[r] = true
+	return true
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an
