@@ -365,20 +365,27 @@ func (p *parser) parseDims() []ast.Dim {
 		p.advance() // '['
 		left := p.collectRangeBound()
 		var right []preprocessor.Token
+		incomplete := false
 		if p.peek().Kind == token.KindColon {
 			if len(left) == 0 {
 				p.errorf(p.peek(), "7.4", "expected an expression before ':'")
+				incomplete = true
 			}
 			colon := p.advance()
 			right = p.collectUntil(token.KindRBrack)
 			if len(right) == 0 {
 				p.errorf(colon, "7.4", "expected an expression after ':'")
+				incomplete = true
 			}
 		}
 		if p.peek().Kind == token.KindRBrack {
+			// closeUnbalanced stands one in for a ']' that is missing.
+			incomplete = incomplete || added(p.peek())
 			p.advance()
+		} else {
+			incomplete = true
 		}
-		dims = append(dims, ast.Dim{LeftExpr: deferSpan(left), RightExpr: deferSpan(right)})
+		dims = append(dims, ast.Dim{LeftExpr: deferSpan(left), RightExpr: deferSpan(right), Incomplete: incomplete})
 	}
 	return dims
 }

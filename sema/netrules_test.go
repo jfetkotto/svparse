@@ -1,6 +1,11 @@
 package sema
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+)
 
 // Declaration rules of LRM chapter 6: nets, const, chandle, nettype, $cast.
 func TestDeclarationRules(t *testing.T) {
@@ -10,6 +15,42 @@ func TestDeclarationRules(t *testing.T) {
 		{"real net", "module m; wire real w; endmodule", "invalid-type"},
 		{"two-state net", "module m; wire int w; endmodule", "invalid-type"},
 		{"four-state net", "module m; wire logic [3:0] w; wire [1:0] v; endmodule", ""},
+		{"net of an unpacked struct and union", "module m; typedef struct { logic a; integer b; } s_t; typedef union { logic [3:0] x; logic [1:0] y; } u_t; wire s_t s; tri u_t u; endmodule", ""},
+		{"net of nested unpacked aggregates", "module m; typedef struct { logic a; } s_t; typedef logic a_t [2]; typedef struct { s_t s [2]; a_t a; struct packed { logic x; bit y; } p; } n_t; typedef n_t l_t [3]; wire n_t n; wire l_t l [2]; wire struct { n_t x; n_t y; } w; endmodule", ""},
+		{"net of a struct with a 2-state member", "module m; typedef struct { logic a; int i; } s_t; wire s_t w; endmodule", "invalid-type"},
+		{"net of a struct with a real", "module m; typedef struct { logic a; real r; } s_t; wire s_t w; endmodule", "invalid-type"},
+		{"net of a struct with a string", "module m; typedef struct { logic a; string s; } s_t; wire s_t w; endmodule", "invalid-type"},
+		{"net of a union with a 2-state member", "module m; typedef union { logic x; bit y; } u_t; wire u_t w; endmodule", "invalid-type"},
+		{"net of a struct holding an invalid struct", "module m; typedef struct { int i; } s_t; typedef struct { logic a; s_t s [2]; } n_t; wire n_t w; endmodule", "invalid-type"},
+		{"net of a struct holding a queue", "module m; typedef struct { logic q [$]; } s_t; wire s_t w; endmodule", "invalid-type"},
+		{"net of a tagged union with a void member", "module m; typedef union tagged { void v; logic a; } u_t; wire u_t w; endmodule", "invalid-type"},
+		{"net of an unpacked array of bit", "module m; typedef bit a_t [2]; wire a_t w; endmodule", "invalid-type"},
+		{"net of a dynamic array", "module m; typedef logic a_t []; wire a_t w; endmodule", "invalid-type"},
+		{"net arrays of a fixed size", "module m; localparam N = 2; typedef struct { logic a; } s_t; wire w [N]; wire logic [1:0] v [1:0][3]; wire s_t s [N]; endmodule", ""},
+		{"dynamic array of nets", "module m; wire logic w []; endmodule", "invalid-type"},
+		{"queue of nets of implicit type", "module m; wire w [$]; wire [1:0] v [$:3]; endmodule", "invalid-type,invalid-type"},
+		{"associative array of nets", "module m; wire logic v [int]; tri logic u [*]; endmodule", "invalid-type,invalid-type"},
+		{"queue of an unpacked struct net", "module m; typedef struct { logic a; } s_t; wire s_t w [$]; endmodule", "invalid-type"},
+		{"associative array of an unpacked struct net", "module m; typedef struct { logic a; } s_t; wire s_t w [int]; endmodule", "invalid-type"},
+		{"dynamic array of an unpacked array net", "module m; typedef logic a_t [2]; wire a_t w []; endmodule", "invalid-type"},
+		{"queue inside a fixed array of nets", "module m; wire logic w [2][$]; endmodule", "invalid-type"},
+		{"queue of nets of a type parameter", "module m #(parameter type T = logic); wire T w [$]; endmodule", "invalid-type"},
+		{"vectored or scalared with a packed dimension", "module m; typedef logic [1:0] v_t; typedef v_t a_t [2]; wire vectored [0:0] a; wire scalared logic [3:0] b [2]; wire vectored v_t c; wire scalared a_t d; endmodule", ""},
+		{"vectored or scalared where the type may imply a dimension", "module m #(parameter type T = logic); typedef struct packed { logic a; } p_t; typedef union packed { logic a; } u_t; typedef enum integer { B } f_t; typedef enum logic [0:0] { C } g_t; typedef logic [1:0] v_t; typedef enum v_t { D } h_t; wire vectored p_t a; wire vectored u_t u; wire scalared integer b; wire vectored f_t f; wire vectored g_t g; wire vectored h_t h; wire vectored T d; endmodule", ""},
+		{"vectored or scalared scalar", "module m; wire vectored a; wire scalared logic b; wire vectored signed c; trireg (small) vectored d; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type"},
+		{"vectored or scalared unpacked array", "module m; wire vectored a [3:0]; wire scalared logic b [1:0]; endmodule", "invalid-type,invalid-type"},
+		{"vectored or scalared of a scalar typedef", "module m; typedef logic b_t; typedef b_t a_t [2]; wire vectored b_t a; wire scalared a_t b; endmodule", "invalid-type,invalid-type"},
+		{"vectored or scalared unpacked struct and union", "module m; typedef struct { logic [3:0] a; } s_t; typedef union { logic [3:0] a; } u_t; wire vectored s_t a; wire scalared u_t b; endmodule", "invalid-type,invalid-type"},
+		{"vectored or scalared enum of a scalar", "module m; typedef enum logic { A } e_t; typedef logic b_t; typedef enum b_t { B } f_t; typedef enum reg { C } g_t; typedef e_t a_t [2]; wire vectored e_t a; wire scalared f_t b; wire vectored g_t c [2]; wire scalared a_t d; wire vectored enum logic { D } e; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type,invalid-type"},
+		{"net of a tagged union of 4-state members", "module m; typedef union tagged { logic a; logic [3:0] b; } u_t; typedef union tagged packed { logic a; logic [3:0] b; } p_t; wire u_t u; wire u_t v [2]; wire p_t p; endmodule", ""},
+		{"net of aggregates of a type parameter", "module m #(parameter type T = logic); typedef struct { T a; } s_t; typedef union { T a; logic b; } u_t; typedef T arr_t [2]; typedef struct { s_t s [2]; arr_t a; } n_t; wire s_t s; wire u_t u; wire arr_t a; wire n_t n; endmodule", ""},
+		// A known limitation, not the rule: the override makes these nets illegal
+		// (LRM 6.7.1) and slang reports them, but net types are not checked per
+		// instance.
+		{"known limitation: 2-state override of a net's type parameter is not checked", "module c #(parameter type T = logic); typedef struct { T a; } s_t; typedef T arr_t [2]; wire s_t s; wire arr_t a; wire T w; endmodule module m; c #(.T(int)) u (); endmodule", ""},
+		{"net of a struct with a type parameter and a 2-state member", "module m #(parameter type T = logic); typedef struct { T a; int i; } s_t; wire s_t w; endmodule", "invalid-type"},
+		{"net of a struct with an unknown member type", "module m; typedef struct { nope_t a; } s_t; wire s_t w; endmodule", "undeclared-identifier"},
+		{"net of an array of an unknown type", "module m; typedef nope_t arr_t [2]; wire arr_t w; endmodule", "undeclared-identifier"},
 		{"charge strength on a wire", "module m; wire (large) w; endmodule", "invalid-type"},
 		{"charge strength on a trireg", "module m; trireg (large) w; endmodule", ""},
 		{"highz both", "module m; logic a; wire (highz0, highz1) w = a; endmodule", "invalid-type"},
@@ -47,6 +88,33 @@ func TestDeclarationRules(t *testing.T) {
 			got += codes(ds)
 		}
 		if got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A dimension still being typed is a syntax error and nothing else; a finished
+// one beside it is still checked.
+func TestIncompleteNetDimension(t *testing.T) {
+	for _, c := range []struct{ name, decl, want string }{
+		{"size", "wire logic w [\n logic x;", ""},
+		{"queue", "wire w [$\n logic x;", ""},
+		{"queue bound", "wire logic w [$:\n logic x;", ""},
+		{"queue bound left out", "wire w [$:];", ""},
+		{"index type", "wire w [int\n logic x;", ""},
+		{"second dimension", "wire w [2][\n logic x;", ""},
+		{"range", "wire w [1:\n logic x;", ""},
+		{"finished queue before an unfinished dimension", "wire w [$][\n logic x;", "invalid-type"},
+	} {
+		toks, _ := preprocessor.Preprocess("t.sv", "module m;\n  "+c.decl+"\nendmodule", nil)
+		file, errs := parser.Parse("t.sv", toks)
+		if len(errs) == 0 {
+			t.Errorf("%s: no syntax error", c.name)
+		}
+		comp := NewCompilation(Options{})
+		comp.AddFile(file)
+		m := comp.Model()
+		if got := codes(append(m.CheckStatements(), m.CheckNames()...)); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}

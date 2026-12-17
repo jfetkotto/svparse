@@ -257,7 +257,7 @@ var builtinNets = map[string]bool{
 }
 
 // netRules checks a variable declaration that declares a net: the data type
-// of a built-in net is 4-state integral (LRM 6.7.1), a charge strength belongs
+// of a built-in net is made of 4-state bits (LRM 6.7.1), a charge strength belongs
 // to a trireg, and a drive strength pairs a 0 strength with a 1 strength,
 // neither of them highz together (LRM 6.3.2). A "const" variable has a value
 // (LRM 6.20.6).
@@ -318,6 +318,19 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 				Message: "a drive strength gives one strength for 0 and one for 1"})
 		}
 	}
+	// An array of nets has a fixed size, whatever its element type, which the
+	// declaration may leave implicit (LRM 6.7.1 b).
+	if !c.fixedSizeDims(s, n) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
+			Message: "an array of nets has a fixed size, " + n.Name + " is a dynamic or associative array or a queue"})
+		return
+	}
+	// Footnote 16 of the net_declaration syntax (LRM 6.7): the advisory
+	// keywords describe the bits of a vector, so there has to be one.
+	if n.NetQualifier != "" && c.noPackedDim(s, n) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
+			Message: n.NetQualifier + " needs a packed dimension, and " + n.Name + " has none"})
+	}
 	if n.Type.Name == "" || builtinNets[n.Type.Name] {
 		return
 	}
@@ -325,10 +338,104 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	if t == nil || IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
 		return
 	}
-	if !IsIntegral(t) || !IsFourState(t) {
+	if !validNetData(t, map[Type]bool{}) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
-			Message: "the data type of a " + net + " is 4-state integral, not " + t.String() + ""})
+			Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()})
 	}
+}
+
+// fixedSizeDims reports whether none of n's unpacked dimensions makes a
+// dynamic array, a queue or an associative array. A dimension that does not
+// resolve, or that is still being typed, is let through: what is wrong with it
+// is reported for itself.
+func (c *nameChecker) fixedSizeDims(s *Scope, n *ast.Variable) bool {
+	b := c.m.newBinder(s)
+	for i := range n.UnpackedDims {
+		if n.UnpackedDims[i].Incomplete {
+			continue
+		}
+		switch b.unpacked(typeInt, &n.UnpackedDims[i], n.Pos()).(type) {
+		case *DynamicArray, *Queue, *AssocArray:
+			return false
+		}
+	}
+	return true
+}
+
+// noPackedDim reports whether the net n surely has no packed dimension: none
+// is written, and its type is a scalar, an enum whose base type is one, an
+// unpacked struct or union, or an unpacked array of these. A packed array named
+// by a typedef has one, as does an enum based on a vector. A packed struct or
+// union and an integer type such as "integer", alone or as the base of an enum,
+// are taken to have the [n-1:0] dimension they are treated as having (LRM
+// 7.4.1, 20.7), even when n is 1.
+func (c *nameChecker) noPackedDim(s *Scope, n *ast.Variable) bool {
+	if len(n.Type.PackedDims) > 0 {
+		return false
+	}
+	if n.Type.Name == "" || builtinNets[n.Type.Name] {
+		return true
+	}
+	t, _ := c.m.ResolveType(s, &n.Type)
+	for range maxDepth {
+		switch u := Resolve(t).(type) {
+		case *UnpackedArray:
+			t = u.Elem
+		case *Enum:
+			t = u.Base
+		case *Integral:
+			return u.Base.vector() && !u.HasRange
+		case *Struct:
+			return !u.Packed
+		case *Union:
+			return !u.Packed
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// validNetData reports whether t may be the data type of a built-in net (LRM
+// 6.7.1 a and b): a 4-state integral type, or a fixed-size unpacked array,
+// struct or union whose elements are each such a type, so that a net is made
+// of 4-state bits only. An element or member whose type is a type parameter or
+// did not resolve is let through, as the net's own type is: an override chooses
+// the one, and the other is already reported. seen holds the result for each struct and union met,
+// so that one used many times is walked once, and one that contains itself,
+// which is false while being walked, ends.
+func validNetData(t Type, seen map[Type]bool) bool {
+	r := Resolve(t)
+	if IsInvalid(r) || isTypeParam(r) {
+		return true
+	}
+	var members []Member
+	switch r := r.(type) {
+	case *UnpackedArray:
+		return validNetData(r.Elem, seen)
+	case *Struct:
+		if !r.Packed {
+			members = r.Members
+		}
+	case *Union:
+		if !r.Packed {
+			members = r.Members
+		}
+	}
+	if members == nil {
+		return IsIntegral(r) && IsFourState(r)
+	}
+	if valid, ok := seen[r]; ok {
+		return valid
+	}
+	seen[r] = false
+	for _, m := range members {
+		if !validNetData(m.Type, seen) {
+			return false
+		}
+	}
+	seen[r] = true
+	return true
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an

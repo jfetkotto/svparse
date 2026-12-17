@@ -110,6 +110,10 @@ note under it. The history of how v2.0.1 was built is in git.
       (LRM 16.8.1, Annex A.6.5).
 - [x] `bugfix/immediate-assertion-in-action-block`: `assert property (p) assert (a);`
       at module scope is rejected as a missing `;` (LRM 16.14.1).
+- [x] `bugfix/net-of-unpacked-struct`: a net of an unpacked struct or union, or
+      of an unpacked array named by a typedef, is rejected (LRM 6.7.1). With it,
+      `vectored` or `scalared` without a packed dimension is now reported (LRM
+      6.7, footnote 16).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
