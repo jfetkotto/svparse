@@ -23,3 +23,4 @@ lrm/ch7/7.9.7-assoc-prev.sv	false-reject	slang strict: a constant function may c
 lrm/ch36/36.5-user-defined-function-types.sv	false-reject	slang strict: a PLI application may register any $name (36.3, 36.5); slang needs it known
 lrm/ch10/10.6.1-assign-unpacked-array.sv	false-accept	slang lenient: assign takes a singular variable or a concatenation (10.6.1), and an unpacked array is not singular (6.4)
 lrm/ch10/10.6.2-force-unpacked-array.sv	false-accept	slang lenient: force takes a singular variable, a net or a select of a vector net (10.6.2), and an unpacked array is not singular (6.4)
+lrm/ch16/16.14-immediate-assertion-in-an-action-block.sv	false-reject	slang strict: the action_block of a concurrent assertion can contain immediate assertion statements (16.14.1), and slang reports them as outside a procedural context

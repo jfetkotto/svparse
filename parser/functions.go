@@ -656,6 +656,17 @@ func (p *parser) closesStatementHeader() bool {
 				switch before.Text {
 				case "if", "while", "for", "repeat", "foreach", "wait":
 					return true
+				case "property", "sequence":
+					// "assert property (p) assert (a);": the action block of a
+					// concurrent assertion may hold an immediate assertion (LRM
+					// 16.14.1), which a concurrent one may not.
+					if next := p.peekAt(0); i >= 2 && !(p.peekAt(1).Kind == token.KindKeyword && (p.peekAt(1).Text == "property" || p.peekAt(1).Text == "sequence")) &&
+						(next.Text == "assert" || next.Text == "assume" || next.Text == "cover") {
+						switch p.toks[i-2].Text {
+						case "assert", "assume", "cover":
+							return true
+						}
+					}
 				}
 				return false
 			}

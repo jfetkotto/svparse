@@ -221,6 +221,18 @@
   (assertion
     (cover spec=(call s (clock-arg @(posedge clk iff a or edge clk or a iff b or negedge clk)))
       (null))))
+//= an immediate assertion in the action block of a concurrent assertion
+(module m
+  (assertion
+    (assert spec=(clocked @(posedge clk) a)
+      (assert cond=a
+        (null)
+        (assert cond=(unary ! a)
+          (null)))))
+  (assertion
+    (cover spec=(clocked @(posedge clk) a)
+      (assert cond=b
+        (null)))))
 //= a let declaration in a block and in a subroutine body
 (module m
   (function f <int>
