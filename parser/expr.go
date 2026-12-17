@@ -1183,14 +1183,92 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 	}
 	savePos, saveErrs := p.pos, len(p.errs)
 	e := p.parseExpr()
+	if len(p.errs) > saveErrs && tok.Kind == token.KindLParen && p.argHasEdge(savePos) {
+		// "s(((x iff y) or negedge clk))": an event expression in parentheses
+		// reads as an expression until its edge term. Keep what was read if
+		// it is no better read as a property expression.
+		afterPos, afterErrs := p.pos, append([]Error(nil), p.errs[saveErrs:]...)
+		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		saved := p.eventOperand
+		p.eventOperand = true
+		alt := p.parsePropExpr()
+		p.eventOperand = saved
+		if len(p.errs) == saveErrs {
+			return alt
+		}
+		// "s((posedge a or edge b, x iff y))": a list of event terms.
+		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		if ev, ok := p.parseEventParen(); ok && len(p.errs) == saveErrs {
+			return finish(p, start, &ast.ClockedProp{Event: finishStmt(p, start, &ast.TimingControl{Events: ev})})
+		}
+		p.pos, p.errs = afterPos, append(p.errs[:saveErrs], afterErrs...)
+		return e
+	}
 	if _, _, _, _, ok := p.propInfix(); ok {
 		// "chk(.p(a |-> b))", "s(a ##1 b)": a property or sequence expression
 		// as an actual argument (LRM 16.8.1, A.2.5). An operator only those
 		// have follows, so read the argument again as one.
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		saved := p.eventOperand
+		p.eventOperand = true
+		defer func() { p.eventOperand = saved }()
 		return p.parsePropExpr()
 	}
 	return e
+}
+
+// argHasEdge reports whether the argument starting at token index from holds an
+// edge keyword, which only an event_expression has (LRM A.6.5).
+func (p *parser) argHasEdge(from int) bool {
+	depth := 0
+	for i := from; i < len(p.toks); i++ {
+		switch tk := p.toks[i]; {
+		case tk.Kind == token.KindLParen || tk.Kind == token.KindLBrace || tk.Kind == token.KindLBrack:
+			depth++
+		case tk.Kind == token.KindRParen || tk.Kind == token.KindRBrace || tk.Kind == token.KindRBrack:
+			if depth--; depth < 0 {
+				return false
+			}
+		case tk.Kind == token.KindComma && depth == 0, tk.Kind == token.KindEOF:
+			return false
+		case tk.Kind == token.KindKeyword && (tk.Text == "posedge" || tk.Text == "negedge" || tk.Text == "edge"):
+			return true
+		}
+	}
+	return false
+}
+
+// parseEventParen parses "( event_expression )" (LRM A.6.5): terms joined by
+// "or" or ",", any of which may itself be parenthesised. It reports false, with
+// the position left anywhere, when what follows is not one: the caller reads
+// the tokens again.
+func (p *parser) parseEventParen() ([]ast.EventTerm, bool) {
+	if p.peek().Kind != token.KindLParen {
+		return nil, false
+	}
+	p.advance()
+	var terms []ast.EventTerm
+	for {
+		if p.peek().Kind == token.KindLParen {
+			inner, ok := p.parseEventParen()
+			if !ok {
+				return nil, false
+			}
+			terms = append(terms, inner...)
+		} else {
+			terms = append(terms, p.parseEventTerm())
+		}
+		if nx := p.peek(); nx.Kind == token.KindComma || nx.Kind == token.KindKeyword && nx.Text == "or" {
+			p.advance()
+			continue
+		}
+		break
+	}
+	if p.peek().Kind != token.KindRParen {
+		return nil, false
+	}
+	p.advance()
+	return terms, true
 }
 
 // propPrefixKeywords start a property expression and no other expression.
