@@ -108,6 +108,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/event-expression-argument-to-sequence`: `s(((a iff b) or negedge clk))`
       and a parenthesised list of event terms as a sequence argument are rejected
       (LRM 16.8.1, Annex A.6.5).
+- [x] `bugfix/immediate-assertion-in-action-block`: `assert property (p) assert (a);`
+      at module scope is rejected as a missing `;` (LRM 16.14.1).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

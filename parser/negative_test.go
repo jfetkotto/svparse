@@ -750,3 +750,20 @@ func TestEventExpressionAsSequenceArgument(t *testing.T) {
 		pre+"cover property (s((posedge clk or ))); endmodule",
 	)
 }
+
+// The action block of a concurrent assertion may hold an immediate assertion,
+// but no concurrent one (LRM 16.14.1).
+func TestImmediateAssertionInAnActionBlock(t *testing.T) {
+	mustAccept(t,
+		"module m(input clk, a); assert property (@(posedge clk) a) assert (a); else assert (!a); endmodule",
+		"module m(input clk, a); cover property (@(posedge clk) a) assert (a); endmodule",
+		"module m(input clk, a); assume property (@(posedge clk) a) assert #0 (a); endmodule",
+		"module m(input clk, a); always @(posedge clk) assert property (a) assert (a); endmodule",
+		"module m(input clk, a); cover property (@(posedge clk) a) begin assert (a); end endmodule",
+	)
+	mustReport(t,
+		"module m(input clk, a); assert property (a) assert property (a); endmodule",
+		"module m(input clk, a); assert property (a)\n assert property (a); endmodule",
+		"module m(input clk, a); restrict property (a) assert (a); endmodule",
+	)
+}

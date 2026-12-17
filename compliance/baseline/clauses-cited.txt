@@ -190,3 +190,4 @@ lrm/chA/A.9.3-identifiers-bad.sv	6.8	a syntax error names the construct the pars
 lrm/chB/B-keyword-signed-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/chB/B-keyword-unsigned-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/chG/G.3-semaphore-unknown-method.sv	15.3	cites the clause on members of that kind of value
+lrm/ch16/16.14-concurrent-assertion-in-an-action-block.sv	12.3; 16.14.7; 9.2	at module scope a second concurrent assertion after the property reads as the next item whose predecessor lacks a ';', so the missing-terminator rules report it
