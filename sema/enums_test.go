@@ -30,6 +30,12 @@ func TestEnumRules(t *testing.T) {
 		{"duplicate by increment", "module m; typedef enum {a = 2, b = 1, c} e; endmodule", "invalid-enum-value"},
 		{"duplicate in a range", "module m; typedef enum {r[2] = 1, s = 2} e; endmodule", "invalid-enum-value"},
 		{"real base", "module m; typedef enum real {a} e; endmodule", "invalid-enum-value"},
+		// LRM 6.19 footnote 19: a type name for a bit, logic or reg may take a
+		// packed dimension, and the vector it makes is unsigned (LRM 7.4.1).
+		{"named scalar base with a dimension", "module m; typedef logic b_t; typedef enum b_t [1:0] {a, b, c, d} e; localparam int W = $bits(e); if (W != 2) $error(\"W\"); endmodule", ""},
+		{"named scalar base with a dimension holds 2 bits", "module m; typedef logic b_t; typedef enum b_t [1:0] {a, b, c, d, e5} e; endmodule", "invalid-enum-value"},
+		{"named signed scalar base with a dimension is unsigned", "module m; typedef reg signed b_t; typedef enum b_t [3:0] {a = -2} e; endmodule", "invalid-enum-value"},
+		{"named 2-state scalar base with a dimension", "module m; typedef bit b_t; typedef enum b_t [1:0] {a = 2'bxx} e; endmodule", "invalid-enum-value"},
 		// LRM 6.16, 6.19.5: built-in methods take a fixed number of arguments.
 		{"string method arguments", `module m; string s; int n; initial begin n = s.len(); s.putc(0, 1); n = s.getc(0); s = s.substr(0, 1); s.itoa(5); end endmodule`, ""},
 		{"len with an argument", "module m; string s; int n; initial n = s.len(1); endmodule", "argument-count"},

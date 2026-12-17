@@ -24,6 +24,8 @@ func TestDeclarationRules(t *testing.T) {
 		{"net of a struct holding an invalid struct", "module m; typedef struct { int i; } s_t; typedef struct { logic a; s_t s [2]; } n_t; wire n_t w; endmodule", "invalid-type"},
 		{"net of a struct holding a queue", "module m; typedef struct { logic q [$]; } s_t; wire s_t w; endmodule", "invalid-type"},
 		{"net of a tagged union with a void member", "module m; typedef union tagged { void v; logic a; } u_t; wire u_t w; endmodule", "invalid-type"},
+		{"net of an enum of a named logic with a dimension", "module m; typedef logic b_t; typedef enum b_t [1:0] {E} i_t; wire i_t i; wire vectored i_t v; endmodule", ""},
+		{"net of an enum of a named bit with a dimension", "module m; typedef bit b_t; typedef enum b_t [1:0] {E} i_t; wire i_t i; endmodule", "invalid-type"},
 		{"net of an unpacked array of bit", "module m; typedef bit a_t [2]; wire a_t w; endmodule", "invalid-type"},
 		{"net of a dynamic array", "module m; typedef logic a_t []; wire a_t w; endmodule", "invalid-type"},
 		{"net arrays of a fixed size", "module m; localparam N = 2; typedef struct { logic a; } s_t; wire w [N]; wire logic [1:0] v [1:0][3]; wire s_t s [N]; endmodule", ""},

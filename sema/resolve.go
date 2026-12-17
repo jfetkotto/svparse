@@ -616,7 +616,7 @@ func unfinished(t Type) *Alias {
 func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 	en.Base = typeInt
 	if n.BaseType.Name != "" || len(n.BaseType.PackedDims) > 0 {
-		en.Base = b.resolveType(&n.BaseType)
+		en.Base = enumBase(b.resolveType(&n.BaseType))
 		// An integer type (LRM 6.19). An enum would do for neither, and could
 		// be this one, named as its own base.
 		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
@@ -648,6 +648,23 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 		}
 		next = val
 	}
+}
+
+// enumBase returns the base type of an enum as written, t, with "b_t [1:0]"
+// made a vector when b_t names a bit, logic or reg without a range: a
+// type_identifier with a packed dimension is a legal base if it denotes an
+// integer_vector_type (LRM 6.19, footnote 19 of Syntax 6-5). The vector is
+// unsigned whatever b_t is, as a packed array not declared signed is (LRM
+// 7.4.1). Any other t is returned as it is, for the caller to judge.
+func enumBase(t Type) Type {
+	pa, ok := Resolve(t).(*PackedArray)
+	if !ok {
+		return t
+	}
+	if in, ok := Resolve(pa.Elem).(*Integral); ok && in.Base.vector() && !in.HasRange {
+		return Vector(in.Base, false, pa.Range)
+	}
+	return t
 }
 
 func withSign(v svint.Value, signed bool) svint.Value {
