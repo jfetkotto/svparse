@@ -359,11 +359,12 @@ func (c *nameChecker) fixedSizeDims(s *Scope, n *ast.Variable) bool {
 }
 
 // noPackedDim reports whether the net n surely has no packed dimension: none
-// is written, and its type is a scalar or an unpacked struct or union, or an
-// unpacked array of those. A packed array named by a typedef has one. A packed
-// struct or union, an enum and an integer type such as "integer" are vectors
-// with no dimension of their own, and footnote 16 does not say whether theirs
-// is implied, so they are let through.
+// is written, and its type is a scalar, an enum whose base type is one, an
+// unpacked struct or union, or an unpacked array of these. A packed array named
+// by a typedef has one, as does an enum based on a vector. A packed struct or
+// union and an integer type such as "integer", alone or as the base of an enum,
+// are taken to have the [n-1:0] dimension they are treated as having (LRM
+// 7.4.1, 20.7), even when n is 1.
 func (c *nameChecker) noPackedDim(s *Scope, n *ast.Variable) bool {
 	if len(n.Type.PackedDims) > 0 {
 		return false
@@ -376,6 +377,8 @@ func (c *nameChecker) noPackedDim(s *Scope, n *ast.Variable) bool {
 		switch u := Resolve(t).(type) {
 		case *UnpackedArray:
 			t = u.Elem
+		case *Enum:
+			t = u.Base
 		case *Integral:
 			return u.Base.vector() && !u.HasRange
 		case *Struct:
