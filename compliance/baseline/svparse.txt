@@ -151,7 +151,6 @@ slang/assertion/assertion-repetition-error-checking-regress-gh-1004	false-accept
 slang/assertion/concurrent-assertion-expression-errors	wrong-line missing=20	svparse-assertion-without-clock-not-reported, slang-corpus/output-argument-function-outside-procedure
 slang/assertion/default-instances-don-t-use-overridable-default-argument-val	false-accept missing=7,11	slang-corpus/empty-match-rules
 slang/assertion/disable-iff-condition-restrictions	false-accept missing=10	slang-corpus/disable-iff-and-abort-conditions
-slang/assertion/event-argument-to-sequence-instance	false-reject extra=16,17,18,22,23,24	svparse-event-expression-argument-to-sequence-rejected, slang-corpus/escaped-identifier-as-macro-name
 slang/assertion/explicit-clocks-specified-in-seq-prop-in-clocking-block	false-accept missing=5,9	slang-corpus/clocking-block-assertion-declarations
 slang/assertion/formal-arg-types-for-sequence-delay-abbrev	false-accept missing=4	slang-corpus/assertion-formal-argument-types
 slang/assertion/global-clocking-in-checker-actual-arguments-is-resolved-in-t	false-accept missing=14,15	slang-corpus/global-clocking-rules
@@ -202,7 +201,7 @@ slang/assertionanalysis/clock-inference-ignores-references-in-immediate-assertio
 slang/assertionanalysis/clock-resolution-tests-10	wrong-line missing=23,31,32 extra=62	svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found, slang-corpus/multiclocked-sequence-rules
 slang/assertionanalysis/clock-resolution-tests-11	wrong-line missing=1042 extra=64	svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found
 slang/assertionanalysis/clock-resolution-tests-13	wrong-line missing=1239,1252,1264,1296,1305 extra=43,55,73	svparse-assertion-without-clock-not-reported, svparse-clocking-block-property-not-found
-slang/assertionanalysis/clock-resolution-tests-14-checkers-tests	wrong-line missing=1380,1381,1419,1434,1447,1453,1463 extra=85	svparse-assertion-without-clock-not-reported, slang-corpus/multiclocked-sequence-rules
+slang/assertionanalysis/clock-resolution-tests-14-checkers-tests	false-accept missing=1380,1381,1419,1434,1447,1453,1463	svparse-assertion-without-clock-not-reported, slang-corpus/multiclocked-sequence-rules
 slang/assertionanalysis/clock-resolution-tests-15	false-accept missing=1572,1574	svparse-assertion-without-clock-not-reported
 slang/assertionanalysis/clock-resolution-tests-16	false-accept missing=4	slang-corpus/multiclocked-sequence-rules
 slang/assertionanalysis/clock-resolution-tests-4	false-accept missing=19,21,28,37,69,70,71,74,75	svparse-assertion-without-clock-not-reported
@@ -860,7 +859,6 @@ slang/primitive/udp-uppercase-b-in-output-field	false-reject extra=6,16	slang-co
 slang/primitive/udp-with-wildcard-ports-from-an-extern-declaration	wrong-line missing=5,6,7 extra=22	slang-corpus/not-bugs
 slang/sensitivity/sensitivity-list-always-comb-static-class-prop-function-call	false-reject extra=13	slang-corpus/member-assignment-through-function-result
 slang/serializer/json-dump	false-reject extra=48	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
-slang/serializer/json-dump-sequence-with-iff-clause	false-reject extra=9	slang-corpus/escaped-identifier-as-macro-name, svparse-event-expression-argument-to-sequence-rejected
 slang/statement/assertion-at-compile-time	false-accept missing=6	slang-corpus/constant-function-severity-and-assertions
 slang/statement/assertion-statements	wrong-line missing=12	slang-corpus/operator-operand-types
 slang/statement/bad-statements-leaving-nested-blocks-unbound	wrong-line missing=14	slang-corpus/assertion-statement-placement

@@ -41,6 +41,10 @@ type Error struct {
 }
 
 type parser struct {
+	// eventOperand lets an edge term ("negedge clk") stand as an operand of the
+	// property expression being read: it is an argument, which may be an
+	// event_expression (LRM 16.8.1), and nowhere else is such a term legal.
+	eventOperand bool
 	// expansions holds the Expansion made for each macro use, by the token
 	// of its name (see expansionOf).
 	expansions map[*preprocessor.Token]*ast.Expansion

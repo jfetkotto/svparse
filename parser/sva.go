@@ -186,6 +186,11 @@ func (p *parser) parsePropOperand() ast.Expr {
 		d.Min, d.Max, d.Sugar = p.parseDelayBound()
 		d.Y = p.parsePropBP(pbpDelay + 1)
 		return finish(p, start, d)
+	case p.eventOperand && tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):
+		// "s((x iff y) or negedge clk)": an event_expression actual argument whose
+		// first term is not an edge (LRM 16.8.1), held as the call args hold one.
+		ctl := &ast.TimingControl{Events: []ast.EventTerm{p.parseEventTerm()}}
+		return finish(p, start, &ast.ClockedProp{Event: finishStmt(p, start, ctl)})
 	case tok.Kind == token.KindKeyword:
 		if e := p.parsePropKeyword(start, tok.Text); e != nil {
 			return e

@@ -728,3 +728,25 @@ func TestDelayOnANettypeDeclaration(t *testing.T) {
 		"module m; nettype real rn; rn #3 a b; endmodule",
 	)
 }
+
+// A sequence or property actual argument may be an event_expression (LRM
+// 16.8.1, A.6.5): terms joined by "or" or ",", the first of which need not be
+// an edge. An edge term is no operand of a property or sequence body.
+func TestEventExpressionAsSequenceArgument(t *testing.T) {
+	pre := "sequence s(ev); @(ev) 1; endsequence module m(input clk, a, b); "
+	mustAccept(t,
+		pre+"cover property (s(posedge clk)); endmodule",
+		pre+"cover property (s(((a iff b) or negedge clk))); endmodule",
+		pre+"cover property (s(a or negedge clk)); endmodule",
+		pre+"cover property (s(posedge clk or (a iff b))); endmodule",
+		pre+"cover property (s((posedge clk iff a or edge clk, a iff b, negedge clk))); endmodule",
+		pre+"cover property (s((a iff b, negedge clk))); endmodule",
+		pre+"cover property (s(a ##1 b)); endmodule",
+	)
+	mustReport(t,
+		"module m(input clk, a); property p; a or negedge clk; endproperty endmodule",
+		"module m(input clk, a); sequence q; a or posedge clk; endsequence endmodule",
+		pre+"cover property (s((a, negedge))); endmodule",
+		pre+"cover property (s((posedge clk or ))); endmodule",
+	)
+}
