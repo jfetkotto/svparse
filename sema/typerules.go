@@ -325,6 +325,12 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 			Message: "an array of nets has a fixed size, " + n.Name + " is a dynamic or associative array or a queue"})
 		return
 	}
+	// Footnote 16 of the net_declaration syntax (LRM 6.7): the advisory
+	// keywords describe the bits of a vector, so there has to be one.
+	if n.NetQualifier != "" && c.noPackedDim(s, n) {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
+			Message: n.NetQualifier + " needs a packed dimension, and " + n.Name + " has none"})
+	}
 	if n.Type.Name == "" || builtinNets[n.Type.Name] {
 		return
 	}
@@ -350,6 +356,37 @@ func (c *nameChecker) fixedSizeDims(s *Scope, n *ast.Variable) bool {
 		}
 	}
 	return true
+}
+
+// noPackedDim reports whether the net n surely has no packed dimension: none
+// is written, and its type is a scalar or an unpacked struct or union, or an
+// unpacked array of those. A packed array named by a typedef has one. A packed
+// struct or union, an enum and an integer type such as "integer" are vectors
+// with no dimension of their own, and footnote 16 does not say whether theirs
+// is implied, so they are let through.
+func (c *nameChecker) noPackedDim(s *Scope, n *ast.Variable) bool {
+	if len(n.Type.PackedDims) > 0 {
+		return false
+	}
+	if n.Type.Name == "" || builtinNets[n.Type.Name] {
+		return true
+	}
+	t, _ := c.m.ResolveType(s, &n.Type)
+	for range maxDepth {
+		switch u := Resolve(t).(type) {
+		case *UnpackedArray:
+			t = u.Elem
+		case *Integral:
+			return u.Base.vector() && !u.HasRange
+		case *Struct:
+			return !u.Packed
+		case *Union:
+			return !u.Packed
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // validNetData reports whether t may be the data type of a built-in net (LRM
