@@ -50,22 +50,24 @@ type parser struct {
 	nextClockClause string
 	// parenCtx is handed by parsePropOperand to the parseParen of the group a
 	// "(" begins: the clause that rules a clocking event leading the group
-	// from its context, whether that came from the enclosing group's start
-	// (inherited), and the binding power the operand is read at.
-	parenCtx struct {
-		clause    string
-		inherited bool
-		minBP     int
-	}
+	// from its context (soft when only a default), whether that came from the
+	// enclosing group's start (inherited), and the binding power the operand
+	// is read at.
+	parenCtx parenContext
 	// operandMinBP is the minBP of the parsePropBP reading the next operand.
 	operandMinBP int
 	// parenDepth counts the groups parseParen is inside in a property.
 	parenDepth int
-	// deferStars holds "@*" and "@(*)" met leading a parenthesised group whose
-	// kind is not known until its ")": a property_expr in parentheses or a
-	// sequence_expr with match items or a repetition (LRM 16.12, 16.7). The
-	// parseParen that decides the group's kind reports them.
-	deferStars []deferredStar
+	// stars holds the clocking events "@*" and "@(*)" met in a property or
+	// sequence whose rule is not known yet: they are reported, with the clause
+	// of the rule, when what they are an operand of is known (see starPending).
+	stars []starPending
+	// starMark, when positive, is one more than where the next parsePropBP
+	// starts counting stars as part of its left operand: the "@" it is the
+	// operand of.
+	starMark int
+	// bpDepth counts the parsePropBP calls in progress.
+	bpDepth int
 	// seqOnly is set while a sequence_expr alone is read (a sequence
 	// declaration, "cover sequence"), where every clocking event is 16.7.
 	seqOnly bool
@@ -424,8 +426,20 @@ func endOfName(nameTok preprocessor.Token) (endLine, endCharacter int) {
 	return nameTok.Line, nameTok.Character + token.UTF16Len(nameTok.Text)
 }
 
-// deferredStar is a clocking event "@*" or "@(*)" read at at, to be reported
-// against ctx unless its group turns out to be a sequence_expr.
-type deferredStar struct {
-	at preprocessor.Token
+// starPending is a clocking event "@*" or "@(*)" read at at (a property or
+// sequence operand, LRM A.2.10) that is reported once the kind of what it leads
+// is known: a sequence_expr (16.7) or a property_expr (16.12). def is the
+// clause to use if nothing decides it, empty for none. lead is set while the
+// event begins a parenthesised group, whose parseParen decides it.
+type starPending struct {
+	at   preprocessor.Token
+	def  string
+	lead bool
+}
+
+// parenContext is what parsePropOperand tells parseParen about its group.
+type parenContext struct {
+	clause          string
+	soft, inherited bool
+	minBP           int
 }

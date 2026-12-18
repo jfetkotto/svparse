@@ -160,18 +160,20 @@ note under it. The history of how v2.0.1 was built is in git.
       16.9.3, Annex A.6.5).
 - [ ] `bugfix/clocking-event-argument-in-sema`: `@*` and `@(*)` are reported
       wherever the parser knows the operand is a property_expr (16.12) or a
-      sequence_expr (16.7), and not in these places, which need the construct
-      known. (1) An event given as a call or instance argument, where the callee
-      is not a sampled value function: `f(@(posedge clk))`, `sub u1(@(posedge
-      clk) a)`, `s2(@(posedge clk))` and `s2(@(*) a)` are accepted (sequence and
-      property 16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module
-      23.3.2). (2) An event leading an operand of `and` or `or` (`a and @(*) b`),
-      or a parenthesised group that is itself an operand of `and`, `or` or
-      `throughout` (`(@(*) a) and b`, outside a sequence declaration or cover
-      sequence, where it is reported as a sequence_expr), which is a
-      property_expr (16.12) or a sequence_expr (16.7) according to its operands.
-      (3) A system call with a clocking_event position other than a sampled
-      value function, `$display(a, @(*))` (A.8.2).
+      sequence_expr (16.7). What is left needs the construct, not the grammar:
+      (1) an event given as a call or instance argument where the callee is not
+      a sampled value function: `f(@(posedge clk))`, `sub u1(@(posedge clk) a)`,
+      `s2(@(posedge clk))` and `s2(@(*) a)` are accepted (sequence and property
+      16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module 23.3.2);
+      (2) a system call with a clocking_event position other than a sampled
+      value function, `$display(a, @(*))` (A.8.2); (3) an event in an operand of
+      `and` or `or` at property level, `a and @(*) b`, `(@(*) a) or b`, `a |->
+      (@(*) b) and d`, which is a property_expr or a sequence_expr according to
+      its operands (it is reported inside a sequence declaration, `cover
+      sequence`, `strong`, `weak`, `first_match` and the operands of `##`,
+      `intersect` and `within`, where only a sequence_expr is possible); (4) a
+      group before `throughout`, `(@(*) a) throughout b`, whose left side is an
+      expression_or_dist that no clocking event can lead (A.2.10).
 - [ ] `bugfix/unfinished-property-case-recovery`: `assert property (case (r) 1: a`
       followed by a declaration takes the declaration with it as case items.
 - [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)

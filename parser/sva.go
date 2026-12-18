@@ -78,7 +78,17 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 		return p.tooDeep()
 	}
 	defer p.leaveExpr()
+	p.bpDepth++
+	defer func() {
+		if p.bpDepth--; p.bpDepth == 0 {
+			p.flushStars()
+		}
+	}()
 
+	mark := len(p.stars)
+	if p.starMark > 0 {
+		mark, p.starMark = p.starMark-1, 0
+	}
 	p.operandMinBP = minBP
 	lhs := p.parsePropOperand()
 	for {
@@ -86,12 +96,19 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 		if !ok || bp < minBP {
 			return lhs
 		}
+		if c := leftOperandClause[text]; c != "" {
+			// What is left of the operator is a sequence_expr or a
+			// property_expr, whatever is in it.
+			p.settleStars(mark, c)
+		}
+		saved := p.seqOnly
 		if text == "##" {
 			p.advance()
 			d := &ast.SeqDelay{X: lhs}
 			d.Min, d.Max, d.Sugar = p.parseDelayBound()
-			p.nextClockClause = "16.7" // ## joins sequence_exprs
+			p.seqOnly = true // ## joins sequence_exprs
 			d.Y = p.parsePropBP(pbpDelay + 1)
+			p.seqOnly = saved
 			lhs = finish(p, start, d)
 			continue
 		}
@@ -102,10 +119,13 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 		if right {
 			next = bp
 		}
-		if c := propertyOnlyRHS[text]; c != "" {
+		c := propertyOnlyRHS[text]
+		if c != "" {
 			p.nextClockClause = c
 		}
+		p.seqOnly = saved || c == "16.7" // the right side of intersect, within, throughout
 		rhs := p.parsePropBP(next)
+		p.seqOnly = saved
 		lhs = finish(p, start, &ast.Binary{Op: text, X: lhs, Y: rhs})
 	}
 }
@@ -187,31 +207,42 @@ func (p *parser) parsePropOperand() ast.Expr {
 	p.nextClockClause = ""
 	switch {
 	case tok.Kind == token.KindAt:
-		deferred := strings.HasPrefix(clause, "?")
-		clause = strings.TrimPrefix(clause, "?")
-		if clause == "" && p.seqOnly {
-			clause = "16.7"
-		}
+		lead, soft := strings.HasPrefix(clause, "?"), strings.HasPrefix(strings.TrimPrefix(clause, "?"), "~")
+		clause = strings.TrimLeft(clause, "?~")
 		ctl := p.parseTimingControl()
-		switch {
-		case deferred && ctl.Star:
-			p.deferStars = append(p.deferStars, deferredStar{tok})
-		case clause != "":
-			p.rejectStarClockingEvent(tok, ctl, clause)
+		starIdx := -1
+		if ctl.Star {
+			switch {
+			case p.seqOnly && (lead || soft || clause == ""):
+				p.errorf(tok, "16.7", starMessage) // only a sequence_expr is possible here
+			case clause != "" && !lead && !soft:
+				p.errorf(tok, clause, starMessage)
+			default:
+				def := ""
+				if soft {
+					def = clause
+				}
+				starIdx = len(p.stars)
+				p.addStar(tok, def, lead)
+			}
 		}
 		// What follows a clocking event is a property_expr or a sequence_expr
-		// ("clocking_event property_expr", "clocking_event sequence_expr").
-		p.nextClockClause = "16.12"
+		// ("clocking_event property_expr", "clocking_event sequence_expr"),
+		// 16.12 unless the context is a sequence_expr.
+		p.nextClockClause = "~16.12"
 		if p.seqOnly {
 			p.nextClockClause = "16.7"
 		}
+		p.starMark = starIdx + 1 // the event is part of the left operand of what follows
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
 	case tok.Kind == token.KindHashHash:
 		p.advance()
 		d := &ast.SeqDelay{}
 		d.Min, d.Max, d.Sugar = p.parseDelayBound()
-		p.nextClockClause = "16.7"
+		saved := p.seqOnly
+		p.seqOnly = true
 		d.Y = p.parsePropBP(pbpDelay + 1)
+		p.seqOnly = saved
 		return finish(p, start, d)
 	case p.eventOperand && tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):
 		// "s((x iff y) or negedge clk)": an event_expression actual argument whose
@@ -226,12 +257,15 @@ func (p *parser) parsePropOperand() ast.Expr {
 	// A boolean term of a sequence is an expression_or_dist (LRM 16.7, Annex
 	// A.2.10), so "req dist {0 := 40, 1 := 60}" may end it.
 	if tok.Kind == token.KindLParen {
-		p.parenCtx.clause = strings.TrimPrefix(clause, "?") // for parseParen
-		p.parenCtx.inherited = strings.HasPrefix(clause, "?")
+		inherited := strings.HasPrefix(clause, "?")
+		clause = strings.TrimPrefix(clause, "?")
+		p.parenCtx.soft = strings.HasPrefix(clause, "~")
+		p.parenCtx.clause = strings.TrimPrefix(clause, "~") // for parseParen
+		p.parenCtx.inherited = inherited
 		p.parenCtx.minBP = p.operandMinBP
 	}
 	e := p.withDist(p.parseExpr(), start)
-	p.parenCtx.clause, p.parenCtx.inherited = "", false
+	p.parenCtx.clause, p.parenCtx.soft, p.parenCtx.inherited = "", false, false
 	for p.atRepeat() {
 		e = p.parseRepeat(e, start)
 	}
@@ -316,9 +350,11 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 			return nil
 		}
 		p.advance()
-		p.advance()                // '('
-		p.nextClockClause = "16.7" // strong, weak and first_match take a sequence_expr
+		p.advance() // '('
+		savedSeq := p.seqOnly
+		p.seqOnly = true // strong, weak and first_match take a sequence_expr
 		n := &ast.PropPrefix{Op: kw, X: p.parsePropBP(pbpLowest)}
+		p.seqOnly = savedSeq
 		if kw == "first_match" {
 			for p.peek().Kind == token.KindComma {
 				p.advance()
