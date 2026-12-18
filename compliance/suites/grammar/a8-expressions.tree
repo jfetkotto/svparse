@@ -103,3 +103,9 @@
   (variable b <bit [3:0]> [2] = (pattern (repeat 4 1'b1) (repeat 4 1'b0)))
   (variable c <bit [3:0]> [2] = (pattern 4'd0 (repeat 2 2'b01)))
   (variable d <bit [3:0]> [2] = (pattern (repeat 2 (repeat 4 1'b1)))))
+//= a constant pattern in a conditional expression
+(module m
+  (continuous-assign
+    (assign = z (?: (matches x 5) 0 2)))
+  (continuous-assign
+    (assign = w (?: (&&& (matches x 5) g) 1 3))))

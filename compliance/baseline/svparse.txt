@@ -1037,7 +1037,6 @@ slang/unused/unused-var-checking-intersected-with-generic-classes-gh-1142	false-
 slang/visitor/parser-metadata-checkers	false-accept missing=8	svparse-undeclared-names-not-reported
 slang/visitor/parser-metadata-distinguishes-explicit-interface-ports-from	wrong-line missing=15 extra=13	slang-corpus/not-bugs
 slang/visitor/parser-metadata-distinguishes-top-level-and-nested-declarati	false-accept missing=5,8	slang-corpus/mixed-timescales
-slang/warning/conditional-with-non-constant-matches-is-not-constant-folded	false-reject extra=5,6	svparse-matches-in-conditional-operator-rejected
 slang/warning/useless-cast-warnings	wrong-line extra=14,17,20	svparse-constant-evaluation-pattern-match-and-casts, slang-corpus/not-bugs
 
 # ---- sv-tests-full (go run . verify -full <dir> sv-tests-full) ----

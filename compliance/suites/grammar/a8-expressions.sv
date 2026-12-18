@@ -35,3 +35,5 @@ module m; localparam int a = 3'h`N, b = 8'h`H, c = 8'b `N, d = 4'd`N + 1; endmod
 module m; localparam [11:0] a = `J(11); endmodule
 //= a replicated concatenation as an assignment pattern item
 module m; bit [3:0] b [2] = '{{4{1'b1}}, {4{1'b0}}}, c [2] = '{4'd0, {2{2'b01}}}, d [2] = '{2{{4{1'b1}}}}; endmodule
+//= a constant pattern in a conditional expression
+module m; assign z = x matches 5 ? 0 : 2; assign w = x matches 5 &&& g ? 1 : 3; endmodule

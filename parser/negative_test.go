@@ -340,6 +340,17 @@ func TestBadMatchesConditionalIsReported(t *testing.T) {
 		"module m; assign a = t matches tagged b .* ? 1 ; endmodule",
 		"module m; assign a = t matches ? 1 : 0; endmodule",
 		"module m; assign a = t matches tagged b .w &&& ? 1 : 0; endmodule",
+		"module m; assign a = t matches 5 ? 1 ; endmodule",
+		"module m; assign a = t matches 5 &&& ? 1 : 0; endmodule",
+	)
+}
+
+// A constant pattern ends at the '?' of the conditional (LRM 11.4.11, A.6.6).
+func TestMatchesConstantConditionalIsAccepted(t *testing.T) {
+	mustAccept(t,
+		"module m; assign a = t matches 5 ? 1 : 0; endmodule",
+		"module m; assign a = t matches 5 &&& g ? 1 : 0; endmodule",
+		"module m; initial if (t matches 5 ? 1 : 0) r = 1; endmodule",
 	)
 }
 

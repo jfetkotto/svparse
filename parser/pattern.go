@@ -57,7 +57,13 @@ func (p *parser) withoutTripleAnd(f func() ast.Expr) ast.Expr {
 //	pattern ::= ( pattern ) | .name | .* | constant_expression
 //	          | tagged member [ pattern ]
 //	          | '{ pattern, ... } | '{ member : pattern, ... }
-func (p *parser) parsePattern() ast.Expr {
+func (p *parser) parsePattern() ast.Expr { return p.parsePatternBP(bpLowest) }
+
+// parsePatternBP is parsePattern with the pattern's closing constant_expression
+// bound at minBP or tighter. A conditional's "x matches 5 ? a : b" passes
+// bpCond+1 so the '?' ends the pattern instead of continuing it as
+// "5 ? a : b" (LRM 11.4.11, A.6.6).
+func (p *parser) parsePatternBP(minBP int) ast.Expr {
 	if !p.enterExpr() {
 		return p.tooDeep()
 	}
@@ -92,7 +98,7 @@ func (p *parser) parsePattern() ast.Expr {
 		}
 		t := &ast.PatternTagged{Member: name.Text}
 		if p.patternFollows() {
-			t.Sub = p.parsePattern()
+			t.Sub = p.parsePatternBP(minBP)
 		}
 		return finish(p, start, t)
 	case tok.Kind == token.KindTickLBrace:
@@ -118,7 +124,7 @@ func (p *parser) parsePattern() ast.Expr {
 		p.expectKind("12.6", token.KindRBrace, "'}' to close the pattern")
 		return finish(p, start, s)
 	}
-	return p.withoutTripleAnd(p.parseExpr)
+	return p.withoutTripleAnd(func() ast.Expr { return p.parseExprBP(minBP) })
 }
 
 // patternFollows reports whether a sub-pattern follows "tagged Member": not

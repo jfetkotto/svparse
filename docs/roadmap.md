@@ -170,6 +170,10 @@ note under it. The history of how v2.0.1 was built is in git.
       to `real` is accepted, and slang rejects it (a packed member must be
       integral).
 
+- [x] `bugfix/matches-in-conditional-operator`: a constant pattern before the
+      `?` of a conditional (`x matches 5 ? a : b`) ends at the `?` instead of
+      swallowing it as a conditional pattern expression (LRM 11.4.11, A.6.6).
+
 ## Decisions to make
 
 - Reject hierarchical names in `$bits` and `$size`, as slang does? The LRM

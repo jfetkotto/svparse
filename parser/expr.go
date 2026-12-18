@@ -306,7 +306,7 @@ func (p *parser) tryMatchesCond(x ast.Expr, start int) (ast.Expr, bool) {
 	tok := p.advance() // "matches"
 	el, ec := tok.End()
 	opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
-	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePattern(), OpPos: opPos}))
+	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePatternBP(bpCond + 1), OpPos: opPos}))
 	if guard := p.parseGuardBP(bpCond + 1); guard != nil {
 		cond = finish(p, start, &ast.Binary{Op: "&&&", X: cond, Y: guard})
 	}
