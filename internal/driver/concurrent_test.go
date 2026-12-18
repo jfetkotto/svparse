@@ -40,6 +40,8 @@ func concurrentSource(n int) string {
   function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
   function automatic logic [3:0] sized(logic [sum(4)-1:0] a); return a[3:0]; endfunction
   localparam int N = sum(8);
+  localparam type LT%[1]d = box #(logic [3:0]); localparam type LS%[1]d = struct packed { LS%[1]d q; logic r; };
+  localparam type LU%[1]d = LT%[1]d;
   localparam s_t T [2] = '{default: '{e: B%[1]d, d: 8'h5}};
   localparam int C1 = C2 + 1;
   localparam int C2 = C1 + 1;

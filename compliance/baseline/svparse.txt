@@ -412,7 +412,6 @@ slang/expression/bad-value-range-with-non-numeric-bounds	false-accept missing=5	
 slang/expression/bad-value-range-with-non-numeric-tolerance-bounds	false-accept missing=5	slang-corpus/operator-operand-types
 slang/expression/bare-associative-pattern-in-unpacked-array-concat-without-op	wrong-line missing=8	slang-corpus/unsure, slang-corpus/not-bugs
 slang/expression/bits-of-non-bitstream-types-is-an-error	false-accept missing=11	slang-corpus/system-task-argument-types
-slang/expression/casts-to-a-predefined-type-with-a-signing-keyword	false-reject extra=19	slang-corpus/cast-to-specialised-class-ignores-parameters
 slang/expression/chained-method-calls-require-parentheses	false-accept missing=3	slang-corpus/select-of-method-result-without-parentheses
 slang/expression/chandle-errors	wrong-line missing=2,7	slang-corpus/port-type-not-a-type, slang-corpus/union-member-types
 slang/expression/chandles	false-reject extra=22	svparse-module-without-parameter-default-elaborated-as-top
@@ -769,7 +768,6 @@ slang/port/multi-port-connection-conversion-error-with-user-defined-net	false-ac
 slang/port/non-ansi-interface-port-dimensions-see-body-declarations	wrong-line missing=6	slang-corpus/self-referencing-declarations
 slang/port/non-ansi-port-errors	wrong-line missing=29,36	slang-corpus/operator-operand-types, slang-corpus/port-expression-rules, slang-corpus/not-bugs and 1 more
 slang/port/ref-port-cannot-be-left-unconnected	false-accept missing=6	slang-corpus/ref-port-connection-rules
-slang/port/typed-input-port-with-non-net-data-type-gh-1853-2	false-accept missing=2	slang-corpus/net-type-and-data-type-rules
 slang/port/unconnected-ref-port-errors	false-accept missing=10,11	slang-corpus/ref-port-connection-rules
 slang/portanalysis/inconsistent-port-collapsing	wrong-line missing=14 extra=2	slang-corpus/implicit-connection-net-type-mismatch, slang-corpus/outer-name-hidden-by-later-declaration
 slang/portanalysis/interconnect-port-connected-to-variable	false-accept missing=7	slang-corpus/interconnect-rules
@@ -992,7 +990,7 @@ slang/type/array-state-conversions-disallowed-without-compat-flag	wrong-line mis
 slang/type/associative-array-invalid-index-type	false-accept missing=3,9	slang-corpus/unsure, slang-corpus/associative-index-type
 slang/type/dimension-requires-a-constant-range	false-accept missing=4	slang-corpus/dimension-rules
 slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19	slang-corpus/dpi-types, svparse-enum-port-connections-not-checked
-slang/type/enum-can-t-be-its-own-base-type	wrong-line missing=4 extra=6	slang-corpus/enum-base-type
+slang/type/enum-can-t-be-its-own-base-type	wrong-line extra=6	slang-corpus/enum-base-type
 slang/type/enum-initializer-restrictions	wrong-line missing=8	slang-corpus/enum-base-type
 slang/type/enum-mismatch-corner-cases	wrong-line missing=6,11 extra=14,16	slang-corpus/not-bugs
 slang/type/enum-value-errors	wrong-line missing=12	slang-corpus/enum-base-type
@@ -1017,7 +1015,6 @@ slang/type/inline-enums-used-from-nested-scopes	false-reject extra=8	slang-corpu
 slang/type/invalid-unpacked-dimensions	wrong-line missing=3,4,5	slang-corpus/covergroup-bins-rules, slang-corpus/not-bugs
 slang/type/max-object-size-tests	false-accept missing=5,6,7,10,11,15,25,26	slang-corpus/not-bugs
 slang/type/more-enum-member-lookup-cases	false-reject extra=2,3,6,7,8,9,12,13,22,30,31	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
-slang/type/multidimensional-enum-base-type	false-accept missing=3	slang-corpus/enum-base-type
 slang/type/nettype-alias-chains-and-cycles	false-accept missing=3,11,15	svparse-recursive-default-argument-not-reported, slang-corpus/unsure
 slang/type/operators-on-enum-operands-use-the-enum-base-type	wrong-line missing=19,20 extra=10,11	slang-corpus/elaboration-severity-from-macro, slang-corpus/not-bugs
 slang/type/packed-array-errors	wrong-line missing=4,9	slang-corpus/dimension-rules, slang-corpus/not-bugs

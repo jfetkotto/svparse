@@ -582,6 +582,61 @@ func (b *binder) members(vars []ast.Variable) []Member {
 	return out
 }
 
+// holds reports whether t contains the alias anywhere inside it, through the
+// members of structs and unions and the elements of arrays: a type that holds
+// itself has no size, and whatever walks it would never end (LRM 6.18).
+func holds(t Type, alias *Alias, seen map[Type]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch u := t.(type) {
+	case *Alias:
+		return u == alias || holds(u.Target, alias, seen)
+	case *UnpackedArray:
+		return holds(u.Elem, alias, seen)
+	case *DynamicArray:
+		return holds(u.Elem, alias, seen)
+	case *Queue:
+		return holds(u.Elem, alias, seen)
+	case *AssocArray:
+		return holds(u.Elem, alias, seen)
+	case *PackedArray:
+		return holds(u.Elem, alias, seen)
+	case *Struct:
+		if u.Members == nil {
+			return true // still being built, from inside the type it would hold
+		}
+		for _, m := range u.Members {
+			if holds(m.Type, alias, seen) {
+				return true
+			}
+		}
+	case *Union:
+		if u.Members == nil {
+			return true
+		}
+		for _, m := range u.Members {
+			if holds(m.Type, alias, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// underConstruction reports whether t is a struct or union whose members are
+// still being resolved: a type that names it from inside would hold itself.
+func underConstruction(t Type) bool {
+	switch u := t.(type) {
+	case *Struct:
+		return u.Members == nil
+	case *Union:
+		return u.Members == nil
+	}
+	return false
+}
+
 // unfinished is the typedef still being resolved that a value of type t would
 // hold, or nil. A class is held by handle, so what it declares is not looked at.
 func unfinished(t Type) *Alias {
@@ -619,7 +674,8 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 		en.Base = enumBase(b.resolveType(&n.BaseType))
 		// An integer type (LRM 6.19). An enum would do for neither, and could
 		// be this one, named as its own base.
-		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
+		// A type parameter is judged by the type it is given (LRM 6.19 footnote 19).
+		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) && !isTypeParam(Resolve(en.Base)) {
 			b.errorf(diag.CodeInvalidType, "6.19", n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
 			en.Base = typeInt
 		}
@@ -768,6 +824,46 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	defer b.claim(tc)()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
+	}
+	// A type parameter no instance can override is the type it is declared
+	// with, as a typedef is (LRM 6.20.1, 6.20.4): what is built on it is judged
+	// where it is written. One whose default names an overridable parameter
+	// resolves to that parameter, which stays unknown.
+	if decl, ok := sym.Decl.(*ast.Parameter); ok && ParamIsLocal(sym) && decl.DefaultExpr != nil {
+		busy := tc.working()
+		if busy[sym] {
+			return Invalid
+		}
+		busy[sym] = true
+		defer delete(busy, sym)
+		alias := &Alias{Name: sym.Name}
+		keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias))
+		var target Type
+		b.withScope(sym.Scope, func() {
+			switch d := decl.DefaultExpr.(type) {
+			case *ast.TypeExpr:
+				if in := d.Type.Inline; in != nil && len(d.Type.PackedDims) == 0 {
+					// Built under the parameter's name, as a typedef's is, so the
+					// struct is not the one another walk may be building while it
+					// reaches this parameter.
+					target = b.aggregate(in, sym.Name)
+				} else {
+					target = b.resolveType(&d.Type)
+				}
+			case *ast.TypeOrExpr:
+				target = b.typeFromName(d.X)
+			default:
+				target = b.typeFromName(d)
+			}
+		})
+		// A default that names itself, directly or through another parameter,
+		// finds the alias still being made: it has no type, which keeps the
+		// type from being a cycle that whatever walks it would never leave.
+		if target == nil || unfinished(target) != nil || underConstruction(target) || holds(target, alias, map[Type]bool{}) {
+			target = Invalid
+		}
+		alias.Target = target
+		return alias
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(p))
@@ -933,10 +1029,36 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 		}
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
 		}
 	case *ast.TypeOrExpr:
 		return b.typeFromName(e.X)
+	case *ast.RangeSelect:
+		// "type L = T [1:0]" reads as a part-select until it is known to name a
+		// type: the packed dimension of a type (LRM 6.20.3, A.2.2.1).
+		if e.Kind != ast.RangeColon {
+			return Invalid
+		}
+		// "T [1:0][N-1:0]" nests the selects outward: the dimensions go back in
+		// the order written, leftmost slowest (LRM 7.4.5).
+		var dims []ast.Dim
+		var inner ast.Expr = e
+		for {
+			rs, ok := inner.(*ast.RangeSelect)
+			if !ok {
+				break
+			}
+			if rs.Kind != ast.RangeColon {
+				return Invalid
+			}
+			dims = append([]ast.Dim{{LeftExpr: rs.Left, RightExpr: rs.Right}}, dims...)
+			inner = rs.X
+		}
+		base := b.typeFromName(inner)
+		if IsInvalid(base) {
+			return Invalid
+		}
+		return b.applyPackedDims(base, &ast.Type{Position: e.Pos(), PackedDims: dims})
 	case *ast.TypeExpr:
 		return b.resolveType(&e.Type)
 	case *ast.TypeRef:

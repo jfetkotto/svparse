@@ -90,3 +90,6 @@
 (module wc_m .*
   (port-decl input a)
   (port-decl output b))
+(module empty_params #()
+  (port input a <wire>)
+  (parameter P = 1))

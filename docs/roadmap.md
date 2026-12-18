@@ -126,6 +126,24 @@ note under it. The history of how v2.0.1 was built is in git.
       needs `= expression` (LRM 12.7.1, Annex A.6.8).
 - [x] `bugfix/ref-static-var-argument`: `ref static var int x` and a bare `var r`
       in an argument list are rejected (LRM 13.3, Annex A.2.7).
+- [x] `bugfix/net-of-type-parameter`: a net of a packed array or struct built on
+      an overridable type parameter (`wire T [1:0] w;`) is not reported as not
+      4-state, since an instance decides it. A type parameter nothing can override
+      (a localparam, or a parameter of a package, a generate block or the body of
+      an element with a parameter port list, even an empty one) is the type it is
+      declared with, so what is built on it is judged where it is written (LRM
+      6.7.1, 6.20.1, 6.20.4). An empty `#()` now makes the body's parameters
+      local for overrides too.
+- [x] `bugfix/net-type-per-instance`: an overridable type parameter given a type
+      that makes a net (`wire T [1:0] w;`) or an enum base illegal (`m #(.T(bit))`,
+      `T = real`, a 2-state default elaborated as a top, a class specialization)
+      is reported for each instance, with the type it is given (LRM 6.7.1, 6.19
+      footnote 19, 6.20.3). An enum base is an integer atom or vector type only
+      (a packed struct, an enum or a dimensioned atom is reported), and the
+      member value rules apply per instance too.
+- [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
+      `module m(.*)` whose extern declaration has a parameter port list are
+      local, and an override of one is not reported (LRM 6.20.1, 23.5).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

@@ -651,6 +651,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 	}
 	p.importNeedsList(len(headerImports) > 0)
 
+	c.HasParamList = p.peek().Kind == token.KindHash
 	c.Params = p.parseParamPortList()
 	if p.peek().Kind == token.KindLParen && p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
 		p.advance()

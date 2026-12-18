@@ -411,6 +411,10 @@ func validNetData(t Type, seen map[Type]bool) bool {
 	}
 	var members []Member
 	switch r := r.(type) {
+	case *Enum:
+		if rb := Resolve(r.Base); IsInvalid(rb) || rb == Type(r) {
+			return true // reported where its base is written
+		}
 	case *UnpackedArray:
 		return validNetData(r.Elem, seen)
 	case *Struct:
@@ -423,7 +427,10 @@ func validNetData(t Type, seen map[Type]bool) bool {
 		}
 	}
 	if members == nil {
-		return IsIntegral(r) && IsFourState(r)
+		// A packed array or struct built on a type parameter is 4-state or
+		// not by what the parameter is given, which is no business of the
+		// declaration it is written in (LRM 6.7.1, 6.20.3).
+		return IsIntegral(r) && IsFourState(r) || packedHoldsTypeParam(r, 0)
 	}
 	if valid, ok := seen[r]; ok {
 		return valid
@@ -436,6 +443,176 @@ func validNetData(t Type, seen map[Type]bool) bool {
 	}
 	seen[r] = true
 	return true
+}
+
+// typeParamCycle reports a type parameter whose default names itself, directly
+// or through other type parameters ("localparam type A = B; localparam type B =
+// A;"): a name is declared before it is used in its own definition (LRM 6.18).
+// Each parameter of the cycle is reported, as for value parameters.
+func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
+	if s == nil || c.suppress > 0 || p.Type.Name != "type" || p.DefaultExpr == nil {
+		return
+	}
+	start := s.Lookup(p.Name).Symbol
+	if start == nil || start.Decl != ast.Decl(p) {
+		return
+	}
+	var bare func(e ast.Expr) string
+	bare = func(e ast.Expr) string {
+		switch x := e.(type) {
+		case *ast.TypeExpr:
+			if x.Type.PackageQualifier == "" && len(x.Type.PackedDims) == 0 && !x.Type.Signed && !x.Type.Unsigned && x.Type.Inline == nil {
+				return x.Type.Name
+			}
+		case *ast.TypeOrExpr:
+			return bare(x.X)
+		case *ast.RangeSelect:
+			return bare(x.X) // "B [1:0]" names B
+		case *ast.Ident:
+			return x.Name
+		}
+		return ""
+	}
+	// A struct default that has itself as a member, at any depth, holds itself.
+	if te, ok := p.DefaultExpr.(*ast.TypeExpr); ok && te.Type.Inline != nil {
+		var scan func(d ast.Decl, depth int) *ast.Variable
+		scan = func(d ast.Decl, depth int) *ast.Variable {
+			if depth > maxDepth {
+				return nil
+			}
+			var members []ast.Variable
+			switch u := d.(type) {
+			case *ast.Struct:
+				members = u.Members
+			case *ast.Union:
+				members = u.Members
+			}
+			for i := range members {
+				m := &members[i]
+				if m.Type.Inline != nil {
+					if v := scan(m.Type.Inline, depth+1); v != nil {
+						return v
+					}
+				} else if m.Type.PackageQualifier == "" && m.Type.Name == p.Name {
+					return m
+				}
+			}
+			return nil
+		}
+		if m := scan(te.Type.Inline, 0); m != nil {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: m.Pos(),
+				Message: "member " + m.Name + " depends on " + p.Name + ", which is defined in terms of itself"})
+			return
+		}
+	}
+	cur := start
+	for i := 0; i < maxDepth; i++ {
+		cp, ok := cur.Decl.(*ast.Parameter)
+		if !ok || cur.Scope == nil {
+			return
+		}
+		name := bare(cp.DefaultExpr)
+		if name == "" {
+			return
+		}
+		next := cur.Scope.Lookup(name).Symbol
+		if next == nil || next.Kind != SymTypeParam {
+			return
+		}
+		if cur == start && next != start && next.Pos().File == p.Pos().File && (next.Pos().Line > p.Pos().Line || next.Pos().Line == p.Pos().Line && next.Pos().Character > p.Pos().Character) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: p.Pos(),
+				Message: "type parameter " + name + " is used before its declaration"})
+			return
+		}
+		if next == start {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: p.Pos(),
+				Message: "type parameter " + p.Name + " is defined in terms of itself"})
+			return
+		}
+		cur = next
+	}
+}
+
+// ParamIsLocal reports whether no instance can give a parameter another value
+// or type: a localparam, a parameter of a package, the compilation unit or a
+// generate block, and one in the body of a design element that has a parameter
+// port list, even an empty one (LRM 6.20.1, 6.20.4). So is one in the body of a
+// class; a parameter of a class's own port list is not, since each
+// specialisation gives it a value.
+func ParamIsLocal(sym *Symbol) bool {
+	p, ok := sym.Decl.(*ast.Parameter)
+	if !ok {
+		return false
+	}
+	if p.IsLocal {
+		return true
+	}
+	if sym.Scope == nil {
+		return false
+	}
+	switch sc := sym.Scope; sc.Kind {
+	case ScopePackage, ScopeUnit, ScopeGenerate, ScopeSubroutine, ScopeBlock:
+		// A type parameter cannot be overridden by defparam (LRM 6.20.3) and
+		// a value parameter of a subroutine or block is taken as local, as slang
+		// does.
+		return true
+	case ScopeClass:
+		// Every parameter in a class body is local, with or without a parameter
+		// port list; the ones of the port list are the class's to specialise.
+		if cl, ok := sc.Node.(*ast.Class); ok {
+			for i := range cl.Params {
+				if &cl.Params[i] == p {
+					return false
+				}
+			}
+			return true
+		}
+	case ScopeModule, ScopeInterface, ScopeProgram:
+		if cont, ok := sc.Node.(*ast.Container); ok && (cont.HasParamList || len(cont.Params) > 0) {
+			for i := range cont.Params {
+				if &cont.Params[i] == p {
+					return false
+				}
+			}
+			return true // declared in the body
+		}
+	}
+	return false
+}
+
+// packedHoldsTypeParam reports whether a packed type is built, at any depth,
+// on a type parameter that is still one, which an instance may override and
+// whose own state is not known where the net is declared. One that cannot be
+// overridden is its declared type by then (see typeParamType).
+func packedHoldsTypeParam(t Type, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	switch r := Resolve(t).(type) {
+	case *TypeParam:
+		return true
+	case *Enum:
+		return packedHoldsTypeParam(r.Base, depth+1)
+	case *PackedArray:
+		return packedHoldsTypeParam(r.Elem, depth+1)
+	case *Struct:
+		if r.Packed {
+			for _, m := range r.Members {
+				if packedHoldsTypeParam(m.Type, depth+1) {
+					return true
+				}
+			}
+		}
+	case *Union:
+		if r.Packed {
+			for _, m := range r.Members {
+				if packedHoldsTypeParam(m.Type, depth+1) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an
@@ -517,6 +694,13 @@ func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
 	at := p.Pos()
 	add := func(clause string, msg string) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
+	}
+	// The data type of a net port is one a net may have (LRM 6.7.1, 23.2.2.3).
+	if builtinNets[p.NetType] && p.Type.Name != "" && !builtinNets[p.Type.Name] {
+		if t, _ := c.m.ResolveType(s, &p.Type); t != nil && !unknownType(t) && !isTypeParam(Resolve(t)) && !validNetData(t, map[Type]bool{}) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: p.Pos(),
+				Message: "the data type of a " + p.NetType + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()})
+		}
 	}
 	if p.Direction == ast.DirInout && p.Var {
 		add("23.2.2.3", "an inout port is a net, not a variable")

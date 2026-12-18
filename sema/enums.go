@@ -42,14 +42,119 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 var sizedLiteral = regexp.MustCompile(`^(\d+)\s*'`)
 
 func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
-	b := c.m.newBinder(s)
+	c.checkEnumWith(c.m.newBinder(s), e, enumBaseDependsOnParam(s, e))
+}
+
+// enumBaseDependsOnParam reports whether the base of e is built on a parameter
+// an instance may override, such as "bit [N-1:0]" or a local type made of it:
+// its width, and so which values fit, is then each instance's to decide (LRM
+// 6.19, 6.20.2), not the declaration's with the defaults.
+func enumBaseDependsOnParam(s *Scope, e *ast.Enum) bool {
+	return typeDependsOnParam(s, &e.BaseType, 0)
+}
+
+func typeDependsOnParam(s *Scope, t *ast.Type, depth int) bool {
+	if s == nil || depth > maxDepth {
+		return false
+	}
+	for i := range t.PackedDims {
+		for _, x := range []ast.Expr{t.PackedDims[i].LeftExpr, t.PackedDims[i].RightExpr} {
+			if x != nil && exprDependsOnParam(s, x, depth+1) {
+				return true
+			}
+		}
+	}
+	if t.Name == "" || t.PackageQualifier != "" {
+		return false
+	}
+	sym := s.Lookup(t.Name).Symbol
+	if sym == nil {
+		return false
+	}
+	switch d := sym.Decl.(type) {
+	case *ast.Typedef:
+		if ta, ok := d.Underlying.(*ast.TypeAlias); ok {
+			return typeDependsOnParam(sym.Scope, &ta.Type, depth+1)
+		}
+	case *ast.Parameter:
+		if !ParamIsLocal(sym) {
+			return true
+		}
+		if te, ok := d.DefaultExpr.(*ast.TypeExpr); ok {
+			return typeDependsOnParam(sym.Scope, &te.Type, depth+1)
+		}
+		return d.DefaultExpr != nil && exprDependsOnParam(sym.Scope, d.DefaultExpr, depth+1)
+	}
+	return false
+}
+
+func exprDependsOnParam(s *Scope, x ast.Expr, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || found {
+			return !found
+		}
+		sym := s.Lookup(id.Name).Symbol
+		if p, ok := sym.declParam(); ok {
+			if !ParamIsLocal(sym) {
+				found = true
+			} else if p.DefaultExpr != nil {
+				found = exprDependsOnParam(sym.Scope, p.DefaultExpr, depth+1)
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// declParam is the parameter a symbol declares, if it declares one.
+func (s *Symbol) declParam() (*ast.Parameter, bool) {
+	if s == nil {
+		return nil, false
+	}
+	p, ok := s.Decl.(*ast.Parameter)
+	return p, ok
+}
+
+// enumBaseProblem says what is wrong with base as the base type of e, or "" if
+// nothing is. A type_identifier is legal as an enum_base_type if it denotes an
+// integer_atom_type, with which an additional packed dimension is not
+// permitted, or an integer_vector_type (LRM 6.19 footnote 19). A type parameter
+// that is still one is judged by what it is given.
+func enumBaseProblem(base Type) string {
+	if IsInvalid(Resolve(base)) || isTypeParam(Resolve(base)) {
+		return ""
+	}
+	// "T [3:0]" is judged by what T is given (LRM 6.19 footnote 19).
+	for pa, ok := Resolve(base).(*PackedArray); ok; pa, ok = Resolve(pa.Elem).(*PackedArray) {
+		if isTypeParam(Resolve(pa.Elem)) {
+			return ""
+		}
+	}
+	if _, ok := Resolve(base).(*Integral); !ok {
+		return "the base type of an enum must be an integer atom or vector type, not " + base.String()
+	}
+	return ""
+}
+
+// checkEnumWith is checkEnum with the binder that gives type parameters their
+// types: the model's, where the enum is written, or an instance's (see
+// Instance.CheckDeclaration).
+func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool) {
 	base := typeInt
 	if e.BaseType.Name != "" || len(e.BaseType.PackedDims) > 0 {
 		base = enumBase(b.resolveType(&e.BaseType))
-		if !IsInvalid(base) && !IsIntegral(base) {
-			c.errorf(diag.CodeInvalidEnumValue, "6.19", e.BaseType.Pos(), "the base type of an enum must be an integral type, not %s", base)
+		if msg := enumBaseProblem(base); msg != "" {
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", e.BaseType.Pos(), "%s", msg)
 			return
 		}
+	}
+	if deferValues {
+		return
 	}
 	width, ok := Bits(base)
 	if !ok {

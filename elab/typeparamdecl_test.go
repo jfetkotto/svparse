@@ -1,0 +1,73 @@
+package elab
+
+import (
+	"strings"
+	"testing"
+)
+
+// What a type parameter an instance may override decides about a net's data
+// type (LRM 6.7.1) or an enum's base type (LRM 6.19 footnote 19) is checked for
+// each instance, with the type it is given, and again for a class
+// specialization.
+func TestTypeParameterDeclarationsPerInstance(t *testing.T) {
+	const net = `
+module sub #(parameter type T = logic);
+  wire T [1:0] w;
+  wire T x;
+  typedef struct packed { T a; } p_t;
+  wire p_t y;
+endmodule
+`
+	const enum = `
+module sub #(parameter type T = logic);
+  typedef enum T {A, B} e_t;
+  e_t e;
+endmodule
+`
+	for _, c := range []struct {
+		name, src string
+		want      int
+		contains  string
+	}{
+		{"net, default 4-state", net + "module top; sub u (); endmodule", 0, ""},
+		{"net, 4-state override", net + "module top; sub #(.T(reg)) u (); endmodule", 0, ""},
+		{"net, 2-state override", net + "module top; sub #(.T(bit)) u (); endmodule", 3, "4-state integral"},
+		{"net, 2-state default as the top", strings.Replace(net, "T = logic", "T = bit", 1), 3, "4-state integral"},
+		{"net, two instances, one wrong", net + "module top; sub u1 (); sub #(.T(int)) u2 (); endmodule", 3, "4-state integral"},
+		{"enum, default integral", enum + "module top; sub u (); endmodule", 0, ""},
+		{"enum, integral override", enum + "module top; sub #(.T(bit [3:0])) u (); endmodule", 0, ""},
+		{"enum, real override", enum + "module top; sub #(.T(real)) u (); endmodule", 1, "must be an integer atom or vector type"},
+		{"enum, real default as the top", strings.Replace(enum, "T = logic", "T = real", 1), 1, "must be an integer atom or vector type"},
+		{"enum, string override", enum + "module top; sub #(.T(string)) u (); endmodule", 1, "must be an integer atom or vector type"},
+		{"enum class, default real", "class C #(type T = real); typedef enum T {A} e_t; e_t e; endclass module top; C c; endmodule", 1, "must be an integer atom or vector type"},
+		{"enum class, real given", "class C #(type T = logic); typedef enum T {A} e_t; e_t e; endclass module top; C #(real) c; endmodule", 1, "must be an integer atom or vector type"},
+		{"enum class, integral given", "class C #(type T = real); typedef enum T {A} e_t; e_t e; endclass module top; C #(int) c; endmodule", 0, ""},
+		{"enum, member values overflow a 1-bit override", "module sub #(parameter type T = logic [1:0]); typedef enum T {A, B, C} e_t; e_t e; endmodule module top; sub #(.T(logic)) u (); endmodule", 1, "does not fit the base type"},
+		{"enum, member values fit the default", "module sub #(parameter type T = logic [1:0]); typedef enum T {A, B, C} e_t; e_t e; endmodule module top; sub u (); endmodule", 0, ""},
+		{"enum, x value with a 2-state override", "module sub #(parameter type T = logic [3:0]); typedef enum T {P = 4'bxxxx, Q = 1} e_t; e_t e; endmodule module top; sub #(.T(bit [3:0])) u (); endmodule", 1, "x or z value"},
+		{"enum, packed struct given", "typedef struct packed { logic [1:0] a; } s_t; " + enum + "module top; sub #(.T(s_t)) u (); endmodule", 1, "integer atom or vector type"},
+		{"enum, enum given", "typedef enum logic [1:0] {Z0, Z1} z_t; " + enum + "module top; sub #(.T(z_t)) u (); endmodule", 1, "integer atom or vector type"},
+		{"enum, integer atom given a dimension", "module sub #(parameter type T = logic); typedef enum T [3:0] {A} e_t; e_t e; endmodule module top; sub #(.T(int)) u (); endmodule", 1, "integer atom or vector type"},
+		{"enum class, default chained to an earlier parameter", "class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(real) c; endmodule", 1, "integer atom or vector type"},
+		{"enum class, default chained, integral given", "class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(logic [3:0]) c; endmodule", 0, ""},
+		{"enum, type parameter with a dimension, default", "module sub #(parameter type T = logic); typedef enum T [3:0] {A, B} e_t; e_t e; endmodule module top; sub u (); sub #(.T(bit)) v (); endmodule", 0, ""},
+		{"enum, type parameter with a dimension, real given", "module sub #(parameter type T = logic); typedef enum T [3:0] {A, B} e_t; e_t e; endmodule module top; sub #(.T(real)) v (); endmodule", 1, "integer atom or vector type"},
+		{"net port, 2-state override", "module sub #(parameter type T = logic) (input wire T [1:0] p, output wire T q); endmodule module top; wire [1:0] x; wire y; sub #(.T(bit)) u (.p(x), .q(y)); endmodule", 2, "4-state integral"},
+		{"net port, default", "module sub #(parameter type T = logic) (input wire T [1:0] p, output wire T q); endmodule module top; wire [1:0] x; wire y; sub u (.p(x), .q(y)); endmodule", 0, ""},
+		{"type default with a packed dimension", "module sub #(parameter type T = logic, parameter type U = T [1:0]); wire U a; endmodule module top; sub u (); sub #(.T(bit)) v (); endmodule", 1, "4-state integral"},
+		{"enum, base built on a value parameter, values fit the instance", "module m #(parameter int N = 4); localparam type L = logic [N-1:0]; typedef enum L {A = 8'h80, B} e_t; e_t e; typedef enum bit [N-1:0] {C = 15, D} f_t; f_t f; endmodule module top; m #(.N(8)) u (); endmodule", 0, ""},
+		{"enum, base built on a value parameter, values overflow the instance", "module m #(parameter int N = 8); typedef enum bit [N-1:0] {C = 15, D} f_t; f_t f; endmodule module top; m #(.N(4)) u (); endmodule", 1, "does not fit the base type"},
+		{"enum, vector base with a dimension", "module top #(parameter type T = logic [1:0]); typedef enum T [3:0] {P = 5, Q} f_t; f_t f; endmodule", 1, "must be an integer atom or vector type"},
+	} {
+		_, ds := elaborate(t, c.src, Options{CheckAssignments: true})
+		n := 0
+		for _, d := range ds {
+			if c.contains != "" && strings.Contains(d.Message, c.contains) {
+				n++
+			}
+		}
+		if n != c.want || (c.want == 0 && len(ds) != 0) {
+			t.Errorf("%s: want %d errors containing %q, got %v", c.name, c.want, c.contains, ds)
+		}
+	}
+}
