@@ -1647,12 +1647,30 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 		return b.evalAssocPattern(n, aa)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
+	// Items that bindPattern shared ("default:", a replication) are the same
+	// bound value for elements of the same type. If evaluating it has no
+	// effect, each gives the same constant, so it is evaluated once and the
+	// value shared (constants are never changed in place, see Const.Elems).
+	// An item with an effect (a call, an assignment, "++", "new") is
+	// evaluated for every element, as before.
+	var last BoundExpr
+	var lastType Type
+	var lastValue Const
 	for i, it := range n.Items {
+		if last != nil && it == last && n.ElemTypes[i] == lastType {
+			out.Elems = append(out.Elems, lastValue)
+			continue
+		}
 		c, ok := b.eval(it)
 		if !ok {
 			return Const{}, false
 		}
-		out.Elems = append(out.Elems, b.conv(c, n.ElemTypes[i]))
+		v := b.conv(c, n.ElemTypes[i])
+		out.Elems = append(out.Elems, v)
+		last = nil
+		if i+1 < len(n.Items) && n.Items[i+1] == it && withoutEffects(it) {
+			last, lastType, lastValue = it, n.ElemTypes[i], v
+		}
 	}
 	if isPackedType(n.typ) {
 		// A pattern of a packed struct or array is one vector, its first
@@ -1669,6 +1687,22 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 		}
 	}
 	return out, true
+}
+
+// withoutEffects reports whether evaluating e can change nothing, so that
+// evaluating it twice gives the same value: it holds no call, assignment,
+// increment or decrement, "new" or tagged union expression (whose operand
+// WalkBound does not visit).
+func withoutEffects(e BoundExpr) bool {
+	pure := true
+	WalkBound(e, func(x BoundExpr) bool {
+		switch x.(type) {
+		case *BCall, *BAssign, *BIncDec, *BNew, *BTagged:
+			pure = false
+		}
+		return pure
+	})
+	return pure
 }
 
 // isPackedType reports whether t is a packed struct, union, array or vector:
