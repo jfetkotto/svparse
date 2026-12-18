@@ -44,6 +44,7 @@ func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
 const (
 	bpLowest  = iota
 	bpImplies // -> <->
+	bpPred    // &&& (the clauses of a cond_predicate, which ?: takes whole)
 	bpCond    // ?:
 	bpLogOr   // ||
 	bpLogAnd  // &&
@@ -230,7 +231,14 @@ func startsExpr(tok preprocessor.Token) bool {
 
 // parseExpr parses a full expression, including the lowest-precedence
 // implication operators.
+//
+// A full expression is also what every bracketed position holds, so it starts
+// afresh: a "&&&" inside brackets never belongs to an enclosing guard or
+// then-branch (LRM A.8.3), and "a ? (c &&& d ? 1 : 2) : 0" is legal.
 func (p *parser) parseExpr() ast.Expr {
+	savedStop, savedNeed, savedBare := p.stopTripleAnd, p.needQuest, p.bareChain
+	p.stopTripleAnd, p.needQuest, p.bareChain = false, false, false
+	defer func() { p.stopTripleAnd, p.needQuest, p.bareChain = savedStop, savedNeed, savedBare }()
 	return p.parseExprBP(bpLowest)
 }
 
@@ -260,15 +268,7 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 		}
 
 		if tok.Kind == token.KindQuest && bpCond >= minBP {
-			p.advance()
-			then := p.parseExprBP(bpLowest)
-			var els ast.Expr
-			if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
-				els = p.parseExprBP(bpCond) // right-associative
-			} else {
-				els = p.emptyBad()
-			}
-			lhs = finish(p, start, &ast.Conditional{Cond: lhs, Then: then, Else: els})
+			lhs = p.parseCondRest(lhs, start)
 			continue
 		}
 
@@ -278,8 +278,33 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			continue
 		}
 
-		if p.stopTripleAnd && p.atTripleAnd() {
-			return lhs
+		if p.atTripleAnd() {
+			// "&&&" separates the clauses of a cond_predicate, never a
+			// "&&" and a reduction "&" (LRM A.6.6, 12.6.2). It belongs to
+			// the predicate that starts at the lowest binding power;
+			// anything tighter stops before it, and so does a guard that
+			// is itself being read (stopTripleAnd).
+			if p.stopTripleAnd || minBP > bpPred {
+				return lhs
+			}
+			savePos, saveErrs := p.pos, len(p.errs)
+			chain := p.parseGuardFrom(lhs, start, bpCond+1)
+			quest := p.peek().Kind == token.KindQuest
+			if !quest && (p.needQuest || minBP > bpLowest) {
+				// A bare clause chain is no then-branch expression, and
+				// the right operand of "->" or a constraint condition
+				// leaves it to the predicate around them ("if (c -> d &&& e)"
+				// is "(c -> d) &&& e"): leave the "&&&" for them.
+				p.pos, p.errs = savePos, p.errs[:saveErrs]
+				return lhs
+			}
+			if !quest && !p.bareChain && hasMatchesClause(chain) {
+				// A cond_pattern lives only in the cond_predicate of a
+				// conditional or an if (LRM A.6.6, 12.6.3).
+				p.errorf(p.toks[savePos], "12.6", "a 'matches' clause is allowed only in the condition of a conditional or an if")
+			}
+			lhs = chain
+			continue
 		}
 		bp, rightAssoc, ok := infixBP(tok)
 		if !ok || bp < minBP {
@@ -297,6 +322,60 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 	}
 }
 
+// hasMatchesClause reports whether a "&&&" chain has a "matches" clause.
+func hasMatchesClause(e ast.Expr) bool {
+	for {
+		b, ok := e.(*ast.Binary)
+		if !ok {
+			return false
+		}
+		if b.Op == "matches" {
+			return true
+		}
+		if b.Op != "&&&" {
+			return false
+		}
+		if y, ok := b.Y.(*ast.Binary); ok && y.Op == "matches" {
+			return true
+		}
+		e = b.X
+	}
+}
+
+// parseCondRest parses "? then : else" after the predicate cond, which began
+// at token index start; the cursor is on the '?' (LRM 11.4.11, A.8.3).
+//
+// The then-branch is an expression: a conditional there may have its own
+// "&&&" predicate, but a "&&&" chain with no '?' after it is not an
+// expression (needQuest). The conditional is right associative, so an else
+// branch "c &&& d ? e : f" is itself the nested conditional; when no '?'
+// follows the chain (an if condition "x ? 1 : 0 &&& y"), the "&&&" is left for
+// the enclosing predicate instead.
+func (p *parser) parseCondRest(cond ast.Expr, start int) ast.Expr {
+	p.advance() // '?'
+	savedNeed := p.needQuest
+	p.needQuest = true
+	then := p.parseExprBP(bpLowest)
+	p.needQuest = savedNeed
+	var els ast.Expr
+	if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
+		elsStart := p.pos
+		els = p.parseExprBP(bpCond) // right-associative
+		if p.atTripleAnd() && !p.stopTripleAnd {
+			savePos, saveErrs := p.pos, len(p.errs)
+			chain := p.parseGuardFrom(els, elsStart, bpCond+1)
+			if p.peek().Kind == token.KindQuest {
+				els = p.parseCondRest(chain, elsStart)
+			} else {
+				p.pos, p.errs = savePos, p.errs[:saveErrs]
+			}
+		}
+	} else {
+		els = p.emptyBad()
+	}
+	return finish(p, start, &ast.Conditional{Cond: cond, Then: then, Else: els})
+}
+
 // tryMatchesCond parses "matches pattern { &&& guard }" after x when a '?'
 // follows, and returns the predicate as a matches Binary (the guards in an
 // "&&&" Binary, as parseGuard builds them). Otherwise it leaves the cursor
@@ -306,10 +385,8 @@ func (p *parser) tryMatchesCond(x ast.Expr, start int) (ast.Expr, bool) {
 	tok := p.advance() // "matches"
 	el, ec := tok.End()
 	opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
-	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePattern(), OpPos: opPos}))
-	if guard := p.parseGuardBP(bpCond + 1); guard != nil {
-		cond = finish(p, start, &ast.Binary{Op: "&&&", X: cond, Y: guard})
-	}
+	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePatternBP(bpCond + 1), OpPos: opPos}))
+	cond = p.parseGuardFrom(cond, start, bpCond+1)
 	if p.peek().Kind != token.KindQuest {
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
 		return nil, false

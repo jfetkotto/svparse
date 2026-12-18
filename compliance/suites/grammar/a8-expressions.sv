@@ -35,3 +35,24 @@ module m; localparam int a = 3'h`N, b = 8'h`H, c = 8'b `N, d = 4'd`N + 1; endmod
 module m; localparam [11:0] a = `J(11); endmodule
 //= a replicated concatenation as an assignment pattern item
 module m; bit [3:0] b [2] = '{{4{1'b1}}, {4{1'b0}}}, c [2] = '{4'd0, {2{2'b01}}}, d [2] = '{2{{4{1'b1}}}}; endmodule
+//= a constant pattern in a conditional expression
+module m; assign z = x matches 5 ? 0 : 2; assign w = x matches 5 &&& g ? 1 : 3; endmodule
+//= a constant pattern ends at the ? in a later matches, an if and a while
+module m; assign z = x matches 5 &&& y matches 6 ? 1 : 0; always_comb begin if (x matches 5 &&& a matches 6 ? 1 : 2) w = 1; while (x matches 5 ? 0 : 1) w = 2; end endmodule
+//= a parenthesised conditional is still a pattern
+module m; always_comb if (x matches (5 ? 1 : 2)) w = 3; endmodule
+//= a void tagged pattern before a ?
+module m; assign w = v matches tagged Invalid ? 1 : 0; endmodule
+//= the clauses of a cond_predicate that start with an expression or follow a conditional
+module m; assign z = c &&& x matches 5 ? 1 : 0; assign w = c &&& d ? 1 : 0; always_comb begin if (c &&& d) z = 1; if (c &&& x matches 5) z = 2; if (x matches 5 ? 1 : 0 &&& y matches 6) z = 3; if (x matches 5 ? 1 : 0 &&& c) z = 4; end endmodule
+//= a conditional constant pattern in a case matches item
+module m; always_comb case (x) matches 5 ? 1 : 2: z = 4; default: z = 5; endcase endmodule
+//= a &&& predicate inside the then-branch and brackets of a conditional
+module m; assign z = a ? c &&& dd ? 1 : 2 : 0; assign y = a ? (c &&& dd ? 1 : 2) : 0; assign w = a ? f(c &&& dd ? 1 : 0) : y; assign v = a ? {3'b0, c &&& dd ? 1'b1 : 1'b0} : y; assign u = x matches 5 ? (c &&& dd ? 1 : 2) : 3; always_comb if (x matches 5 &&& (c &&& dd ? 1 : 0)) z = 1; endmodule
+//= a &&& predicate in the else-branch nests to the right
+module m; assign z = a ? 0 : c &&& dd ? 1 : 2; assign y = a ? x : y &&& c ? 1 : 0; assign w = x matches 5 ? 1 : 0 &&& y matches 6 ? 2 : 3; always_comb if (x matches 5 ? 1 : 0 &&& y matches 6) z = 3; endmodule
+//= a long &&& chain is one left-nested chain
+module m; always_comb if (c &&& dd &&& x matches 5 &&& a) z = 2; endmodule
+//= a &&& predicate in a constraint item and as the right operand of an implication
+class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2; } constraint k2 { y matches 5 ? x == 1 : x == 2; } constraint k3 { c &&& d ? x == 1 : x == 2 -> x > 0; } endclass
+module m; assign z = c -> dd &&& a ? 1 : 2; always_comb begin if (c -> dd &&& a) z = 1; if (c &&& x matches 5) z = 2; end endmodule

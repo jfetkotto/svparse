@@ -170,6 +170,47 @@ note under it. The history of how v2.0.1 was built is in git.
       to `real` is accepted, and slang rejects it (a packed member must be
       integral).
 
+- [x] `bugfix/matches-in-conditional-operator`: the predicate of a conditional
+      or an `if` is a cond_predicate (LRM 11.4.11, 12.6.3, A.6.6). A constant
+      pattern before the `?` (`x matches 5 ? a : b`) ends at the `?`, also
+      after `&&&`, in `if` and `while`, and for a void tagged pattern; `if (x
+      matches P ? a : b)` is the conditional and `x matches (P ? a : b)` the
+      pattern. `&&&` separates the clauses of every cond_predicate (`c &&& d ?
+      a : b`, `if (c &&& d)`, a conditional before `&&&`) as one left-nested
+      chain, inside brackets, then-branches and constraint items (`bpPred`),
+      nesting to the right in an else-branch, and `c -> d &&& e ? a : b` is
+      `c -> ((d &&& e) ? a : b)`. A `matches` clause in a `&&&` chain with no
+      `?` after it is reported outside an `if` (12.6), and a constant
+      expression with a `&&&` or `matches` clause reports 11.2.1.
+- [ ] `bugfix/pattern-variable-scope-in-consequent`: a pattern variable bound
+      in a conditional's predicate is not yet visible in the `?` branch checks
+      of every form (LRM 12.6.3), nor in an `if` whose predicate starts with an
+      expression (`if (c &&& x matches tagged A .v)`); not checked here.
+- [ ] `bugfix/pattern-parenthesised-constant`: `x matches (5) + 1 ? 1 : 0` is
+      rejected because a `(` after `matches` is always taken as `( pattern )`,
+      though `(5) + 1` is a constant_expression (LRM A.6.7.1). slang rejects it
+      too, so decide the ruling first.
+- [ ] `bugfix/pattern-types-and-constness`: the type and constness of a
+      pattern's constant_expression are not checked against the matched value
+      (LRM 12.6.1); check whether `slang-corpus/pattern-matching-types` covers
+      it.
+- [ ] `bugfix/triple-and-outside-predicate`: `&&&` outside a cond_predicate is
+      accepted as one, though only a conditional's predicate and an `if`
+      condition take it (LRM A.6.6, A.6.8): `assign z = c &&& dd;`,
+      `while (c &&& dd)`, `do ... while (c &&& dd);`, `assert (c &&& dd);` and
+      `if ((c &&& dd))` (an expression, not a cond_predicate). slang reports
+      all of them. Also silent: `z = x matches 5 ? 1 : 0 &&& c;` (the chain
+      check does not look inside a Conditional), a bare `&&&` chain in a
+      generate `if` or `case` condition (neither branch is elaborated), and
+      `soft c &&& d;`. A `matches` clause in such a chain (`assign z = c &&& x
+      matches 5;`, `f(c &&& x matches 5)`, `while (c &&& x matches 5)`, `a ?
+      0 : c &&& x matches 5`) is already reported (LRM 12.6).
+- [ ] `bugfix/case-matches-one-guard`: `case (x) matches 5 &&& c &&& dd:` is
+      accepted, but a case pattern item takes one guard expression (LRM A.6.7).
+- [ ] `bugfix/predicate-clause-boolean`: a cond_predicate clause that cannot
+      convert to a boolean, such as an unpacked struct, is not reported (LRM
+      12.6.2, 12.4).
+
 ## Decisions to make
 
 - Reject hierarchical names in `$bits` and `$size`, as slang does? The LRM

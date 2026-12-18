@@ -267,18 +267,28 @@ func (p *parser) parseDelay3() []ast.Expr {
 	return out
 }
 
+// parseMinTypMaxPart parses one of the three expressions of a min:typ:max. A
+// timing check event keeps its "&&&" condition out of it (stopTripleAnd), which
+// parseExpr would clear as it does inside brackets (LRM 31.5).
+func (p *parser) parseMinTypMaxPart() ast.Expr {
+	if p.stopTripleAnd {
+		return p.parseExprBP(bpLowest)
+	}
+	return p.parseExpr()
+}
+
 // parseMinTypMax parses an expression or "min : typ : max" (LRM 11.11).
 func (p *parser) parseMinTypMax() ast.Expr {
 	start := p.pos
-	e := p.parseExpr()
+	e := p.parseMinTypMaxPart()
 	if p.peek().Kind != token.KindColon {
 		return e
 	}
 	p.advance()
-	typ := p.parseExpr()
+	typ := p.parseMinTypMaxPart()
 	var max ast.Expr
 	if p.expectKind("11.11", token.KindColon, "':' in a min:typ:max delay") {
-		max = p.parseExpr()
+		max = p.parseMinTypMaxPart()
 	} else {
 		max = p.emptyBad()
 	}
