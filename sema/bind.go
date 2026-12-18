@@ -532,20 +532,69 @@ func (b *binder) returnType(sym *Symbol) Type {
 	}
 	// A return type whose size calls the function itself has no type: stop
 	// there rather than resolve it again at every level.
-	tc, key := b.cache(), returnKey{sym}
+	t := b.signatureType(returnKey{sym}, func(b *binder) Type {
+		var t Type = Invalid
+		b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
+		// With nothing written before the name the function returns one bit;
+		// a range or "signed" alone makes it a logic vector (LRM 13.4.1).
+		if rt := &fn.ReturnType; rt.Name == "" && len(rt.PackedDims) == 0 && !rt.Signed {
+			return typeLogic
+		}
+		return t
+	})
+	if t == nil {
+		return Invalid
+	}
+	return t
+}
+
+// signatureType is the return type (returnKey) or the type of a formal
+// argument (formalKey) of a subroutine, which resolve works out. Every call
+// of the subroutine asks for them, and each ask claimed the model's cache,
+// so calls bound on several goroutines at once (hover requests) waited on
+// each other, every time. Now the type is kept once worked out and read
+// without a claim after that.
+//
+// It is kept and read only at the top: when the ask is not a step of some
+// larger resolution (no claim held, nothing being resolved in the cache) or
+// of a constant evaluation running on the environment, and only if working
+// it out raised no diagnostic. A type worked out there is what any later ask
+// from the top would work out, so keeping it changes no answer and no
+// diagnostic. An ask from inside a resolution, which might meet a cycle in
+// progress, works the type out again, as before, and so does one whose type
+// is reported. It is nil, and nothing is resolved, if key is being resolved
+// already: its type depends on itself.
+func (b *binder) signatureType(key any, resolve func(*binder) Type) Type {
+	tc := b.cache()
+	top := !b.building && (b.env == nil || b.env.nest == 0) && (tc.shared != nil || len(tc.working()) == 0)
+	if top {
+		if t, ok := cached(b, tc, signatureTypes, key); ok {
+			return t
+		}
+	}
 	defer b.claim(tc)()
+	if top {
+		if t, ok := cached(b, tc, signatureTypes, key); ok {
+			return t
+		}
+	}
 	busy := tc.working()
 	if busy[key] {
-		return Invalid
+		return nil
 	}
 	busy[key] = true
 	defer delete(busy, key)
-	var t Type = Invalid
-	b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
-	// With nothing written before the name the function returns one bit; a
-	// range or "signed" alone makes it a logic vector (LRM 13.4.1).
-	if rt := &fn.ReturnType; rt.Name == "" && len(rt.PackedDims) == 0 && !rt.Signed {
-		return typeLogic
+	if !top {
+		return resolve(b)
+	}
+	// On a copy of the binder, to see the diagnostics this raises alone.
+	sub := *b
+	sub.set = diag.Set{}
+	t := resolve(&sub)
+	if sub.set.Len() > 0 {
+		b.set.AddAll(sub.set.Sorted())
+	} else {
+		keep(b, tc, signatureTypes, key, t)
 	}
 	return t
 }

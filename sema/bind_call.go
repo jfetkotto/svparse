@@ -155,16 +155,13 @@ func (b *binder) bindActuals(args []ast.Expr, sym *Symbol) ([]BoundExpr, []int) 
 		var be BoundExpr
 		// A formal whose type's size calls the function itself has no type
 		// while it is being resolved (see returnKey).
-		tc, key := b.cache(), formalKey{sym, fi}
 		var ft Type
 		if formal != nil && formal.Direction != ast.DirOutput && formal.Direction != ast.DirRef {
-			release := b.claim(tc)
-			if busy := tc.working(); !busy[key] {
-				busy[key] = true
-				b.withScope(sym.Scope, func() { ft = b.varType(&formal.Type, formal.UnpackedDims) })
-				delete(busy, key)
-			}
-			release()
+			ft = b.signatureType(formalKey{sym, fi}, func(b *binder) Type {
+				var t Type
+				b.withScope(sym.Scope, func() { t = b.varType(&formal.Type, formal.UnpackedDims) })
+				return t
+			})
 		}
 		if ft != nil {
 			be = b.bindAssign(ft, value)

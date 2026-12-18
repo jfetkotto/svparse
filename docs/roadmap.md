@@ -267,3 +267,11 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [ ] `perf`: close the gap to slang on large designs
       (`docs/speed-memory-comparison.md`; cva6 `check` 0.12 s against 0.07 s).
+- [x] `perf/claim-contention`: a subroutine's return and formal argument types
+      are kept once worked out at the top of a request and read without a
+      claim, and a claim that staged nothing publishes without the write lock.
+      A repeated `Query` of a call costs 0.38 us, not 0.89 us, and no longer
+      gets slower with eight goroutines.
+- [ ] `perf/query-allocation`: eight goroutines querying one call still do no
+      better than one: what is left is allocation (632 B and 10 allocations
+      per `Query`) and the read lock's shared counter.

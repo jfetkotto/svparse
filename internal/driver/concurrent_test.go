@@ -39,6 +39,8 @@ func concurrentSource(n int) string {
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
   function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
   function automatic logic [3:0] sized(logic [sum(4)-1:0] a); return a[3:0]; endfunction
+  function automatic e_t pick(input s_t v, input logic [sum(2):0] k, input nope_t j); return v.e; endfunction
+  function automatic logic [loop(1):0] loop(int n); return n; endfunction
   localparam int N = sum(8);
   localparam type LT%[1]d = box #(logic [3:0]); localparam type LS%[1]d = struct packed { LS%[1]d q; logic r; };
   localparam type LU%[1]d = LT%[1]d;
@@ -66,6 +68,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
+  assign w = pick(s[1], 3, 0) + pick(s[2], 1, 1) + loop(2);
   initial begin
     q = q.find(it) with (it > W && it.index < 3);
     w = vi.s; vi.t = A%[1]d;
