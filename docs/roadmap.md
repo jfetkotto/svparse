@@ -170,6 +170,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)
       a); x; endsequence` is rejected, though a default actual argument may be a
       sequence_expr with a clocking event (LRM 16.8).
+- [ ] `bugfix/matches-binary-span-escapes-parent`: `if(00matches'{0,A%,00%` makes
+      `FuzzParseStmtNeverPanics` fail on span containment (an `Ident` escapes its
+      `Binary` parent), already on devel.
 - [ ] `bugfix/unclosed-attribute-recovery`: an unclosed `(*` attribute (for example
       the `(* )` that an insertion after `@` in `@(* )` leaves) swallows the
       declarations after it, which `parser/recovery_test.go` cannot count while
