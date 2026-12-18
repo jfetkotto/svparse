@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/svparse/v2/token"
 )
@@ -403,6 +404,55 @@ func lexCopying(src string) ([]token.Token, []token.Comment, []Error) {
 	return l.toks, l.comments, l.errs
 }
 
+// lexMapping is LexWithComments with maxMapped as the longest source to map
+// from runes to bytes, and reports whether it mapped src.
+func lexMapping(src string, maxMapped int) ([]token.Token, []token.Comment, bool) {
+	l := newLexerMapping(src, maxMapped)
+	l.keepComments = true
+	l.run()
+	return l.toks, l.comments, l.offsets != nil
+}
+
+// sameTexts fails t unless the tokens and comments are exactly the wanted ones.
+func sameTexts(t *testing.T, what string, toks []token.Token, comments []token.Comment, want []token.Token, wantComments []token.Comment) {
+	t.Helper()
+	if len(toks) != len(want) || len(comments) != len(wantComments) {
+		t.Fatalf("%s: %d tokens and %d comments, want %d and %d", what, len(toks), len(comments), len(want), len(wantComments))
+	}
+	for i := range toks {
+		if toks[i] != want[i] {
+			t.Fatalf("%s: token %d is %+v, want %+v", what, i, toks[i], want[i])
+		}
+	}
+	for i := range comments {
+		if comments[i] != wantComments[i] {
+			t.Fatalf("%s: comment %d is %+v, want %+v", what, i, comments[i], wantComments[i])
+		}
+	}
+}
+
+// A source longer than the limit on a mapped one copies its texts rather than
+// map them (a 2 GiB one would wrap the int32 offsets), and either way the texts
+// are exactly the copied ones. The limit is lowered to cross it with a short
+// source.
+func TestTokenTextLimitOnMappedSource(t *testing.T) {
+	for _, src := range []string{
+		"// \u00a9 2026 caf\u00e9\nmodule m; string s = \"\u00e9t\u00e9\"; endmodule",
+		"wire \\\u00e9sc ; assign x = \"\U0001F600\" + 1;",
+		"string s = \"\xff\xfe\"; // \xe9\nlogic \xff b;",
+	} {
+		want, wantComments, _ := lexCopying(src)
+		valid := utf8.ValidString(src)
+		for _, limit := range []int{len(src) - 1, len(src), len(src) + 1} {
+			toks, comments, mapped := lexMapping(src, limit)
+			if wantMapped := valid && len(src) <= limit; mapped != wantMapped {
+				t.Errorf("%q with limit %d: mapped is %v, want %v", src, limit, mapped, wantMapped)
+			}
+			sameTexts(t, fmt.Sprintf("%q with limit %d", src, limit), toks, comments, want, wantComments)
+		}
+	}
+}
+
 // Token and comment texts are slices of the source, mapped from rune indexes
 // to bytes when the source is not all ASCII. They must be exactly the texts
 // copied from the runes, including for a source that is not valid UTF-8,
@@ -440,18 +490,12 @@ func FuzzTokenTextSlicesSource(f *testing.F) {
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, comments, _ := LexWithComments(src)
 		want, wantComments, _ := lexCopying(src)
-		if len(toks) != len(want) || len(comments) != len(wantComments) {
-			t.Fatalf("%d tokens and %d comments, want %d and %d", len(toks), len(comments), len(want), len(wantComments))
-		}
-		for i := range toks {
-			if toks[i] != want[i] {
-				t.Fatalf("token %d is %+v, want %+v", i, toks[i], want[i])
-			}
-		}
-		for i := range comments {
-			if comments[i] != wantComments[i] {
-				t.Fatalf("comment %d is %+v, want %+v", i, comments[i], wantComments[i])
-			}
+		sameTexts(t, "default limit", toks, comments, want, wantComments)
+		// Either side of the limit on a mapped source, which is lowered to
+		// reach it.
+		for _, limit := range []int{len(src) - 1, len(src)} {
+			toks, comments, _ := lexMapping(src, limit)
+			sameTexts(t, fmt.Sprintf("limit %d", limit), toks, comments, want, wantComments)
 		}
 	})
 }

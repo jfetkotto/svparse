@@ -8,6 +8,7 @@ package lexer
 
 import (
 	"fmt"
+	"math"
 	"unicode/utf8"
 
 	"github.com/jfetkotto/svparse/v2/token"
@@ -57,9 +58,21 @@ func LexWithComments(src string) ([]token.Token, []token.Comment, []Error) {
 // a typical one with its space: growing the slice token by token copied it
 // several times over.
 func newLexer(src string) *lexer {
+	return newLexerMapping(src, maxMappedLen)
+}
+
+// maxMappedLen is the longest source mapOffsets maps. Its offsets are int32,
+// half the memory of int for a map with one entry per rune, so a longer source
+// would wrap them negative and text would slice out of range and panic. Such a
+// source copies its texts instead.
+const maxMappedLen = math.MaxInt32
+
+// newLexerMapping is newLexer with the longest source to map given, so a test
+// can cross that limit without a 2 GiB source.
+func newLexerMapping(src string, maxMapped int) *lexer {
 	l := &lexer{src: src, runes: []rune(src), toks: make([]token.Token, 0, len(src)/bytesPerToken+1)}
 	if !isASCII(src) {
-		l.mapOffsets()
+		l.mapOffsets(maxMapped)
 	}
 	return l
 }
@@ -76,9 +89,10 @@ func isASCII(s string) bool {
 // mapOffsets records where each rune of a source that is not all ASCII starts
 // in its bytes, so that text can still slice the source. A source that is not
 // valid UTF-8 keeps no map: []rune turned each bad byte into U+FFFD, and text
-// copies the runes so that a token's text stays exactly what it was.
-func (l *lexer) mapOffsets() {
-	if !utf8.ValidString(l.src) {
+// copies the runes so that a token's text stays exactly what it was. Nor does
+// one longer than maxMapped, whose byte offsets need not fit in an int32.
+func (l *lexer) mapOffsets(maxMapped int) {
+	if len(l.src) > maxMapped || !utf8.ValidString(l.src) {
 		l.copyText = true
 		return
 	}
@@ -110,7 +124,8 @@ type lexer struct {
 	// offsets maps a rune index to its byte offset in src, with one more entry
 	// for the end; nil when src is all ASCII and the two are the same.
 	offsets []int32
-	// copyText is set when src is not valid UTF-8 (see mapOffsets).
+	// copyText is set when src is not valid UTF-8, or too long to map (see
+	// mapOffsets).
 	copyText bool
 	i        int
 	line     int
