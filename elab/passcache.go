@@ -153,10 +153,10 @@ func (e *elaborator) storeFindings(p pass, key string, n *Node, diags []diag.Dia
 // emit adds a diagnostic from a check, and notes it if the findings are being
 // collected.
 func (e *elaborator) emit(d diag.Diagnostic) {
-	e.set.Add(d)
 	if e.looking > 0 {
 		return // looking ahead: what is reported there is dropped
 	}
+	e.set.Add(d)
 	if e.capturing {
 		e.captured = append(e.captured, d)
 	}
