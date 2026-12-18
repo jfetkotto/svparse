@@ -22,9 +22,11 @@ func (p *parser) atTripleAnd() bool {
 // a left-nested "&&&" Binary.
 func (p *parser) parseGuard() ast.Expr { return p.parseGuardBP(bpLowest) }
 
-// parseGuardBP is parseGuard with its operands bound at minBP or tighter: a
-// condition in "x matches p &&& g ? a : b" ends at the '?', so g may not be a
-// conditional itself.
+// parseGuardBP is parseGuard with its operands, and the closing pattern of a
+// later "matches" operand, bound at minBP or tighter: a condition in
+// "x matches p &&& g ? a : b" ends at the '?', so g may not be a conditional
+// itself and "&&& y matches 6 ? a : b" ends its pattern at the '?' (LRM
+// 11.4.11, 12.6.3).
 func (p *parser) parseGuardBP(minBP int) ast.Expr {
 	var guard ast.Expr
 	for p.atTripleAnd() {
@@ -34,7 +36,7 @@ func (p *parser) parseGuardBP(minBP int) ast.Expr {
 		op := p.withoutTripleAnd(func() ast.Expr { return p.parseExprBP(minBP) })
 		if p.atMatches() {
 			p.advance()
-			op = finish(p, start, &ast.Binary{Op: "matches", X: op, Y: p.parsePattern()})
+			op = finish(p, start, &ast.Binary{Op: "matches", X: op, Y: p.parsePatternBP(minBP)})
 		}
 		if guard == nil {
 			guard = op
@@ -132,7 +134,7 @@ func (p *parser) parsePatternBP(minBP int) ast.Expr {
 func (p *parser) patternFollows() bool {
 	switch tok := p.peek(); tok.Kind {
 	case token.KindColon, token.KindRParen, token.KindComma, token.KindRBrace,
-		token.KindSemi, token.KindEOF:
+		token.KindSemi, token.KindQuest, token.KindEOF:
 		return false
 	case token.KindKeyword:
 		return tok.Text == "tagged"

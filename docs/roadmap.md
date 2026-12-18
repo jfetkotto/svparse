@@ -172,7 +172,13 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [x] `bugfix/matches-in-conditional-operator`: a constant pattern before the
       `?` of a conditional (`x matches 5 ? a : b`) ends at the `?` instead of
-      swallowing it as a conditional pattern expression (LRM 11.4.11, A.6.6).
+      swallowing it as a conditional pattern expression (LRM 11.4.11, 12.6.3,
+      A.6.6). This holds after `&&&`, in `if` and `while`, and for a void
+      tagged pattern (`v matches tagged Invalid ? a : b`); `if (x matches P ?
+      a : b)` is now the conditional, and `x matches (P ? a : b)` the pattern.
+- [ ] `bugfix/pattern-variable-scope-in-consequent`: a pattern variable bound in
+      a conditional's predicate is not yet visible in the `?` branch checks of
+      every form (LRM 12.6.3); not checked here.
 
 ## Decisions to make
 

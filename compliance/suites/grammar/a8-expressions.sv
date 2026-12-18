@@ -37,3 +37,9 @@ module m; localparam [11:0] a = `J(11); endmodule
 module m; bit [3:0] b [2] = '{{4{1'b1}}, {4{1'b0}}}, c [2] = '{4'd0, {2{2'b01}}}, d [2] = '{2{{4{1'b1}}}}; endmodule
 //= a constant pattern in a conditional expression
 module m; assign z = x matches 5 ? 0 : 2; assign w = x matches 5 &&& g ? 1 : 3; endmodule
+//= a constant pattern ends at the ? in a later matches, an if and a while
+module m; assign z = x matches 5 &&& y matches 6 ? 1 : 0; always_comb begin if (x matches 5 &&& a matches 6 ? 1 : 2) w = 1; while (x matches 5 ? 0 : 1) w = 2; end endmodule
+//= a parenthesised conditional is still a pattern
+module m; always_comb if (x matches (5 ? 1 : 2)) w = 3; endmodule
+//= a void tagged pattern before a ?
+module m; assign w = v matches tagged Invalid ? 1 : 0; endmodule

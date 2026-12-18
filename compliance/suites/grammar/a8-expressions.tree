@@ -109,3 +109,22 @@
     (assign = z (?: (matches x 5) 0 2)))
   (continuous-assign
     (assign = w (?: (&&& (matches x 5) g) 1 3))))
+//= a constant pattern ends at the ? in a later matches, an if and a while
+(module m
+  (continuous-assign
+    (assign = z (?: (&&& (matches x 5) (matches y 6)) 1 0)))
+  (always_comb
+    (block begin
+      (if cond=(?: (&&& (matches x 5) (matches a 6)) 1 2)
+        (assign = w 1))
+      (while cond=(?: (matches x 5) 0 1)
+        (assign = w 2)))))
+//= a parenthesised conditional is still a pattern
+(module m
+  (always_comb
+    (if cond=x matches=(?: 5 1 2)
+      (assign = w 3))))
+//= a void tagged pattern before a ?
+(module m
+  (continuous-assign
+    (assign = w (?: (matches v (pattern-tagged Invalid)) 1 0))))
