@@ -298,3 +298,13 @@
           (enum-member C)
           (enum-member D)))
       (null))))
+//= var after ref static, and var alone, in a subroutine argument list
+(module m
+  (function f automatic <void>
+    (arg ref x <int>))
+  (function g automatic <void>
+    (arg ref a <bit>)
+    (arg r))
+  (task t automatic
+    (arg const ref x <int>)
+    (arg y)))

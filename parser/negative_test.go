@@ -593,6 +593,27 @@ func TestForDeclarationWithoutAValueIsReportedAtTheName(t *testing.T) {
 	}
 }
 
+// "var" may follow "ref static" and may stand alone for an inherited direction
+// (LRM Annex A.2.7 tf_port_item), and still needs a name outside a prototype.
+func TestVarAfterRefStaticArgument(t *testing.T) {
+	mustAccept(t,
+		"module m; function automatic void f(ref static var int x); endfunction endmodule",
+		"module m; function automatic void f(ref static bit a, var r); endfunction endmodule",
+		"module m; function automatic void f(var int x, input var y); endfunction endmodule",
+		"module m; task automatic t(const ref static var int x, var y); endtask endmodule",
+		"class C; extern function void f(ref static var logic); endclass",
+		"class C; extern function void f(var logic, var int); endclass",
+		"class C; extern function int f(var); extern function int k(var, var); extern function int l(int a, var); endclass",
+		"class C; extern function int j(var [3:0]); extern function int q(ref static var); extern function int r(var signed); endclass",
+	)
+	mustReport(t,
+		"module m; function automatic void f(ref static var); endfunction endmodule",
+		"module m; function automatic void f(var); endfunction endmodule",
+		"module m; function automatic void f(ref static var var int x); endfunction endmodule",
+		"module m; function automatic void f(ref var static int x); endfunction endmodule",
+	)
+}
+
 // A generate block may be named before its begin (LRM 27.5, Annex A.4.1.3).
 func TestLabelBeforeBeginInAGenerateBranch(t *testing.T) {
 	mustAccept(t,
