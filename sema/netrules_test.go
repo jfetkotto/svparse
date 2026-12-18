@@ -55,6 +55,7 @@ func TestDeclarationRules(t *testing.T) {
 		{"net of a 2-state type parameter in a generate block or under an empty port list", "module m; if (1) begin : g parameter type G = bit; wire G [1:0] w; end endmodule module n #(); parameter type P = bit; wire P [1:0] a; endmodule module o #(parameter int N = 1); parameter type P = bit; wire P [1:0] a; endmodule", "invalid-type,invalid-type,invalid-type"},
 		{"net of a localparam type on an overridable one", "module m #(parameter type T = bit); localparam type L = T; wire L [1:0] a; wire L b; typedef struct packed { L x; } s_t; wire s_t c; endmodule", ""},
 		{"net of an enum on a type parameter", "module m #(parameter type T = logic); typedef enum T {A, B} e_t; wire e_t w; typedef struct packed { e_t x; } s_t; wire s_t s; endmodule", ""},
+		{"enum on a class body type parameter is its declared type", "class C; parameter type P = real; typedef enum P {A, B} e_t; endclass class D; parameter type Q = logic; typedef enum Q {A, B} e_t; endclass", "invalid-enum-value"},
 		{"net of an enum on a 2-state base", "module m; typedef enum bit {A, B} e_t; wire e_t w; endmodule", "invalid-type"},
 		// A known limitation, not the rule: the override makes these nets illegal
 		// (LRM 6.7.1) and slang reports them, but net types are not checked per

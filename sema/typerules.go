@@ -444,8 +444,9 @@ func validNetData(t Type, seen map[Type]bool) bool {
 // ParamIsLocal reports whether no instance can give a parameter another value
 // or type: a localparam, a parameter of a package, the compilation unit or a
 // generate block, and one in the body of a design element that has a parameter
-// port list, even an empty one (LRM 6.20.1, 6.20.4). A class's parameter is not
-// local: each specialisation gives it a value.
+// port list, even an empty one (LRM 6.20.1, 6.20.4). So is one in the body of a
+// class; a parameter of a class's own port list is not, since each
+// specialisation gives it a value.
 func ParamIsLocal(sym *Symbol) bool {
 	p, ok := sym.Decl.(*ast.Parameter)
 	if !ok {
@@ -460,6 +461,17 @@ func ParamIsLocal(sym *Symbol) bool {
 	switch sc := sym.Scope; sc.Kind {
 	case ScopePackage, ScopeUnit, ScopeGenerate:
 		return true
+	case ScopeClass:
+		// Every parameter in a class body is local, with or without a parameter
+		// port list; the ones of the port list are the class's to specialise.
+		if cl, ok := sc.Node.(*ast.Class); ok {
+			for i := range cl.Params {
+				if &cl.Params[i] == p {
+					return false
+				}
+			}
+			return true
+		}
 	case ScopeModule, ScopeInterface, ScopeProgram:
 		if cont, ok := sc.Node.(*ast.Container); ok && (cont.HasParamList || len(cont.Params) > 0) {
 			for i := range cont.Params {

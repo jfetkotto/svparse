@@ -139,7 +139,9 @@ note under it. The history of how v2.0.1 was built is in git.
       local for overrides too.
 - [ ] `bugfix/net-type-per-instance`: an overridable type parameter given a 2-state
       type (`m #(.T(bit))`, or a 2-state default elaborated as a top) is not
-      reported for the nets built on it (LRM 6.7.1, 6.20.3).
+      reported for the nets built on it (LRM 6.7.1, 6.20.3). The same for an enum
+      whose base is such a parameter given a non-integral type (`T = real`,
+      LRM 6.19 footnote 19), which is no longer reported at the declaration.
 - [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).
