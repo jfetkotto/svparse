@@ -360,15 +360,6 @@ func (p *parser) parseEventControl(c *ast.TimingControl) {
 		c.Star = true
 	case tok.Kind == token.KindLParen:
 		p.advance()
-		if p.peek().Kind == token.KindAttrClose {
-			// "@( *)": the lexer reads "*)" as one token, though its ")"
-			// closes the "(" and white space may separate the tokens of
-			// "@ ( * )" (LRM A.6.5 event_control, 9.4.2.2). Parse splits it
-			// first; this is for ParseStmt, which takes tokens as they come.
-			p.advance()
-			c.Star = true
-			return
-		}
 		if p.peek().Kind == token.KindMul && p.peekAt(1).Kind == token.KindRParen {
 			p.advance()
 			p.advance()

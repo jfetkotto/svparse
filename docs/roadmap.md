@@ -158,15 +158,15 @@ note under it. The history of how v2.0.1 was built is in git.
       declaration, a covergroup, a leading event of a sequence or property, and
       the event argument of a sampled value function (LRM 14.3, 19.3, 16.12,
       16.9.3, Annex A.6.5).
-- [ ] `bugfix/clocking-event-argument-in-sema`: a clocking event given as an
-      argument is accepted where the callee or instance is not a sampled value
-      function: `f(@(posedge clk))`, `sub u1(@(posedge clk) a)`, `s2(@(posedge clk))`
-      and `s2(@(*) a)`. The parser cannot tell a function from a sequence,
-      property or let, or a module from a checker, so a sema check is needed,
-      with the clause of the callee's own rule (sequence and property 16.8 and
-      16.12, checker 17.3, function 13.5, let 11.12, module 23.3.2). It also owns
-      `@*` and `@(*)` nested after an operator other than `##` in a property
-      (`a and @(*) b`), whose production the parser cannot tell either.
+- [ ] `bugfix/clocking-event-argument-in-sema`: two kinds of clocking event are
+      still not checked, because the parser cannot tell the construct. (1) An
+      event given as a call or instance argument, where the callee is not a
+      sampled value function: `f(@(posedge clk))`, `sub u1(@(posedge clk) a)`,
+      `s2(@(posedge clk))` and `s2(@(*) a)` are accepted (sequence and property
+      16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module 23.3.2).
+      (2) `@*` and `@(*)` leading an operand of `and` or `or`
+      (`a and @(*) b`), which is a property_expr (16.12) or a sequence_expr
+      (16.7) according to its operands.
 - [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)
       a); x; endsequence` is rejected, though a default actual argument may be a
       sequence_expr with a clocking event (LRM 16.8).

@@ -201,7 +201,7 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 	for _, line := range []string{
 		"logic [", "sub #(", "sub u0 (.a(x),", "assign", "assign x =", "assign x = a +", "and #",
 		"localparam int P = (", "wire logic signed [3:", "assert property (@(posedge clk)", "let l(", "(* keep",
-		"always @(* y = a;", "assert property (@(posedge clk) $rose(a, @*));", "assert property (@(posedge clk) $past(a, 1, 1, @*) == a);", "initial begin @( * ) y = a; @(* y = b; end", "x.", "virtual ifc #( e;", "typedef virtual ifc #( t;", "typedef virtual",
+		"always @(* y = a;", "assert property (a |-> @(*", "assert property (a |=> @( *", "assert property (disable iff (r) @(*", "assert property (not @( *) ", "assert property (if (r) @(* a else @( *", "assert property (@(posedge clk) $rose(a, @*));", "assert property (@(posedge clk) $past(a, 1, 1, @*) == a);", "initial begin @( * ) y = a; @(* y = b; end", "x.", "virtual ifc #( e;", "typedef virtual ifc #( t;", "typedef virtual",
 		"sub #(.A(1), u0 (", "sub #(1,) u0 (.a(x),", "sub u0 (.a(x), ,", "s_t q = '{logic [3:", "s_t q = '{logic [3:0]:", "s_t q = '{x:", "s_t q = '{x: 1,", "sub #(.A(1),) u0 (p, q,);",
 	} {
 		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {

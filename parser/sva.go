@@ -99,6 +99,9 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 		if right {
 			next = bp
 		}
+		if propertyOnlyRHS[text] {
+			p.nextClockClause = "16.12" // the right side is a property_expr
+		}
 		rhs := p.parsePropBP(next)
 		lhs = finish(p, start, &ast.Binary{Op: text, X: lhs, Y: rhs})
 	}
@@ -215,6 +218,11 @@ func (p *parser) parsePropOperand() ast.Expr {
 	return e
 }
 
+// propertyOnlyRHS are the property operators whose right operand is certainly
+// a property_expr (LRM 16.12), so a clocking event leading it is "clocking_event
+// property_expr". "and" and "or" take either a property or a sequence.
+var propertyOnlyRHS = map[string]bool{"|->": true, "|=>": true, "#-#": true, "#=#": true, "implies": true}
+
 // parsePropKeyword parses the property forms introduced by a keyword, or
 // returns nil if the keyword begins an ordinary expression.
 func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
@@ -226,9 +234,11 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 		p.advance()
 		p.advance()
 		cond := p.parseParenCond()
+		p.nextClockClause = "16.12" // property_spec: disable iff (...) property_expr
 		return finish(p, start, &ast.DisableIff{Cond: cond, X: p.parsePropBP(pbpLowest)})
 	case "not":
 		p.advance()
+		p.nextClockClause = "16.12" // not property_expr
 		return finish(p, start, &ast.PropPrefix{Op: kw, X: p.parsePropBP(pbpNot)})
 	case "nexttime", "s_nexttime":
 		p.advance()
@@ -282,9 +292,11 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 	case "if":
 		p.advance()
 		n := &ast.PropIf{Cond: p.parseParenCond()}
+		p.nextClockClause = "16.12" // if (...) property_expr [ else property_expr ]
 		n.Then = p.parsePropBP(pbpLowest)
 		if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "else" {
 			p.advance()
+			p.nextClockClause = "16.12"
 			n.Else = p.parsePropBP(pbpLowest)
 		}
 		return finish(p, start, n)
