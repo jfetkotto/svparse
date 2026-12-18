@@ -215,6 +215,8 @@ func TestQueriesBeforeAPassHideNothing(t *testing.T) {
 		`module m(input nope_t a, input logic [nope:0] b); endmodule`,
 		`module m; function int f(int k); return k / 0 + nope; endfunction localparam int P = f(1); logic [P:0] v; endmodule`,
 		`module m #(parameter type T = nope_t); T v; endmodule`,
+		`class C #(int P = 1); endclass module m; function automatic C #(1,2) f(); return null; endfunction initial $display(f()); endmodule`,
+		`class C #(int P = 1); endclass module m; function automatic int f(C #(1,2) h); return 0; endfunction int x; initial x = f(null); endmodule`,
 	} {
 		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
 		f, _ := parser.Parse("c.sv", toks)

@@ -142,13 +142,13 @@ func (tc *typeCache) working() map[any]bool {
 	return tc.busy
 }
 
-func byNode(tc *typeCache) *map[ast.Node]Type          { return &tc.byNode }
-func byPos(tc *typeCache) *map[posKey]Type             { return &tc.byPos }
-func classScopes(tc *typeCache) *map[*Class]*Scope     { return &tc.classes }
-func symTypes(tc *typeCache) *map[*Symbol]Type         { return &tc.symTypes }
-func paramInfos(tc *typeCache) *map[*Symbol]*paramInfo { return &tc.params }
-func boundExprs(tc *typeCache) *map[boundKey]BoundExpr { return &tc.boundExprs }
-func signatureTypes(tc *typeCache) *map[any]Type       { return &tc.signatures }
+func byNode(tc *typeCache) *map[ast.Node]Type             { return &tc.byNode }
+func byPos(tc *typeCache) *map[posKey]Type                { return &tc.byPos }
+func classScopes(tc *typeCache) *map[*Class]*Scope        { return &tc.classes }
+func symTypes(tc *typeCache) *map[*Symbol]Type            { return &tc.symTypes }
+func paramInfos(tc *typeCache) *map[*Symbol]*paramInfo    { return &tc.params }
+func boundExprs(tc *typeCache) *map[boundKey]BoundExpr    { return &tc.boundExprs }
+func signatureTypes(tc *typeCache) *map[signatureKey]Type { return &tc.signatures }
 
 // Query is Bind for a caller that only asks about the design, such as a hover:
 // it leaves no upward reference behind for elaboration to check, so asking

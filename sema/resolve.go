@@ -38,8 +38,8 @@ type typeCache struct {
 	// needed, as most instances call no function.
 	boundExprs map[boundKey]BoundExpr
 	// signatures holds the return and formal argument types of subroutines
-	// (see signatureType), by returnKey and formalKey.
-	signatures map[any]Type
+	// (see signatureType).
+	signatures map[signatureKey]Type
 	// shared is set for the model's own cache, which goroutines share.
 	shared *sharing
 	// base, for the cache of a forked environment (see EnvForks), is the

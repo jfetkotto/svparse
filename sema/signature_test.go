@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -123,6 +124,65 @@ endmodule
 		for i := len(calls) - 1; i >= 0; i-- {
 			if got := answer(calls[i]); got != first[i] {
 				t.Errorf("round %d, call %d: %s, first %s", round, i, got, first[i])
+			}
+		}
+	}
+}
+
+// Whether a subroutine's signature type is reported must not depend on what
+// was asked before: a Query (which reports no LRM 8.25 specialisation error)
+// must not leave a type behind that a later Bind reads without reporting.
+func TestSignatureTypesKeepNoQuietAnswer(t *testing.T) {
+	for _, src := range []string{
+		`class C #(int P = 1); endclass
+module m; function automatic C #(1,2) f(); return null; endfunction initial $display(f()); endmodule`,
+		`class C #(int P = 1); endclass
+module m; function automatic int f(C #(1,2) h); return 0; endfunction int x; initial x = f(null); endmodule`,
+	} {
+		toks, _ := preprocessor.Preprocess("t.sv", src, nil)
+		file, errs := parser.Parse("t.sv", toks)
+		if len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		ask := func(queryFirst bool, instance bool) string {
+			c := NewCompilation(Options{})
+			c.AddFile(file)
+			m := c.Model()
+			d, _ := c.Lookup("m")
+			s, _ := m.DefinitionScope(d)
+			var call ast.Expr
+			ast.Inspect(d.Decl, func(n ast.Node) bool {
+				if cl, ok := n.(*ast.Call); ok && call == nil {
+					if id, ok := cl.Func.(*ast.Ident); ok && id.Name == "f" {
+						call = cl
+					}
+				}
+				return call == nil
+			})
+			if call == nil {
+				t.Fatal("no call")
+			}
+			if instance {
+				in := m.NewInstance(nil)
+				if queryFirst {
+					in.Query(s, call)
+				}
+				_, ds := in.Bind(s, call)
+				return fmt.Sprint(ds)
+			}
+			if queryFirst {
+				m.Query(s, call)
+			}
+			_, ds := m.Bind(s, call)
+			return fmt.Sprint(ds)
+		}
+		for _, instance := range []bool{false, true} {
+			alone, after := ask(false, instance), ask(true, instance)
+			if alone != after {
+				t.Errorf("instance %v: %s\nBind alone: %s\nafter Query: %s", instance, src, alone, after)
+			}
+			if !strings.Contains(alone, "8.25") {
+				t.Errorf("instance %v: %s\nno LRM 8.25 report: %s", instance, src, alone)
 			}
 		}
 	}
