@@ -323,3 +323,12 @@
   (parameter B <type> = <bit>)
   (localparam C <type> = <int>)
   (localparam D <type> = <real>))
+//= a name after a value parameter in a port list continues its list_of_param_assignments
+(module m
+  (parameter A <int> = 1)
+  (parameter B <int> = 2)
+  (parameter C <logic [7:0]> = 3)
+  (parameter D <logic [7:0]> = 4)
+  (parameter E = 5)
+  (localparam F <byte> = 6)
+  (localparam G <byte> = 7))

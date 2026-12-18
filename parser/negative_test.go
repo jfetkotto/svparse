@@ -859,3 +859,22 @@ func TestTypeParameterListContinuation(t *testing.T) {
 		"module m; parameter type T = int, ; endmodule",
 	)
 }
+
+// A name after a value parameter continues its list_of_param_assignments (LRM
+// 6.20.1, A.2.1.1), so it takes the type and the localparam keyword; a
+// malformed continuation is reported.
+func TestValueParameterListContinuation(t *testing.T) {
+	mustAccept(t,
+		"module m #(int A = 1, B = 2) (); endmodule",
+		"module m #(parameter A = 1, B = 2) (); endmodule",
+		"module m #(parameter int A = 1, parameter B = 2) (); endmodule",
+		"module m #(localparam int A = 1, B = A) (); endmodule",
+		"module m #(parameter logic [7:0] A = 1, B = 2, int C = 3) (); endmodule",
+	)
+	mustReport(t,
+		"module m #(int A = 1, B = ) (); endmodule",
+		"module m #(int A = 1, B = 2 C) (); endmodule",
+		"module m #(localparam int A = 1, 5) (); endmodule",
+		"module m #(int A = 1, ) (); endmodule",
+	)
+}

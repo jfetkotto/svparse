@@ -158,10 +158,10 @@ func TestParamPortList(t *testing.T) {
 		t.Fatalf("unexpected WIDTH param: %+v", w)
 	}
 	h := c.Params[1]
-	// HEIGHT has no explicit "parameter"/"int" repeated -- still parses,
-	// implicit type, inheriting "parameter" kind from context (not
-	// "localparam"), matching real SV shorthand.
-	if h.Name != "HEIGHT" || h.IsLocal || h.Type.Name != "" {
+	// HEIGHT repeats neither "parameter" nor "int": it is the next
+	// param_assignment of the same declaration (LRM 6.20.1, A.2.1.1), so it
+	// has the type int and is not local.
+	if h.Name != "HEIGHT" || h.IsLocal || h.Type.Name != "int" {
 		t.Fatalf("unexpected HEIGHT param: %+v", h)
 	}
 }
