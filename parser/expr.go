@@ -261,7 +261,10 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 
 		if tok.Kind == token.KindQuest && bpCond >= minBP {
 			p.advance()
-			then := p.parseExprBP(bpLowest)
+			// The branches are plain expressions, so a "&&&" ends the
+			// then-branch (it is no clause separator there) and the
+			// else-branch (LRM A.8.3).
+			then := p.withoutTripleAnd(func() ast.Expr { return p.parseExprBP(bpLowest) })
 			var els ast.Expr
 			if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
 				els = p.parseExprBP(bpCond) // right-associative
@@ -278,8 +281,20 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			continue
 		}
 
-		if p.stopTripleAnd && p.atTripleAnd() {
-			return lhs
+		if p.atTripleAnd() {
+			// "&&&" separates the clauses of a cond_predicate, never a
+			// "&&" and a reduction "&" (LRM A.6.6, 12.6.2). It belongs to
+			// the predicate that starts at the lowest binding power;
+			// anything tighter stops before it, and so does a guard that
+			// is itself being read (stopTripleAnd).
+			if p.stopTripleAnd || minBP > bpLowest {
+				return lhs
+			}
+			start := p.pos
+			if guard := p.parseGuardBP(bpCond + 1); guard != nil {
+				lhs = finish(p, start, &ast.Binary{Op: "&&&", X: lhs, Y: guard})
+				continue
+			}
 		}
 		bp, rightAssoc, ok := infixBP(tok)
 		if !ok || bp < minBP {

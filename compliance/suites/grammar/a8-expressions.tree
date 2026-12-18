@@ -128,3 +128,27 @@
 (module m
   (continuous-assign
     (assign = w (?: (matches v (pattern-tagged Invalid)) 1 0))))
+//= the clauses of a cond_predicate that start with an expression or follow a conditional
+(module m
+  (continuous-assign
+    (assign = z (?: (&&& c (matches x 5)) 1 0)))
+  (continuous-assign
+    (assign = w (?: (&&& c d) 1 0)))
+  (always_comb
+    (block begin
+      (if cond=(&&& c d)
+        (assign = z 1))
+      (if cond=(&&& c (matches x 5))
+        (assign = z 2))
+      (if cond=(&&& (?: (matches x 5) 1 0) (matches y 6))
+        (assign = z 3))
+      (if cond=(&&& (?: (matches x 5) 1 0) c)
+        (assign = z 4)))))
+//= a conditional constant pattern in a case matches item
+(module m
+  (always_comb
+    (case matches subject=x
+      (item (?: 5 1 2)
+        (assign = z 4))
+      (item default
+        (assign = z 5)))))

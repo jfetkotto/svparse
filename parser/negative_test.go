@@ -344,6 +344,9 @@ func TestBadMatchesConditionalIsReported(t *testing.T) {
 		"module m; assign a = t matches 5 &&& ? 1 : 0; endmodule",
 		"module m; assign a = t matches 5 &&& u matches ? 1 : 0; endmodule",
 		"module m; initial if (t matches 5 ? 1) r = 1; endmodule",
+		"module m; assign a = c &&& ? 1 : 0; endmodule",
+		"module m; initial if (c &&& ) r = 1; endmodule",
+		"module m; assign a = t ? c &&& d : 0; endmodule",
 	)
 }
 
@@ -358,6 +361,13 @@ func TestMatchesConstantConditionalIsAccepted(t *testing.T) {
 		"module m; initial if (t matches 5 &&& u matches 6 ? 1 : 0) r = 1; endmodule",
 		"module m; initial if (t matches (5 ? 1 : 2)) r = 1; endmodule",
 		"module m; assign a = t matches tagged Invalid ? 1 : 0; endmodule",
+		"module m; assign a = c &&& t matches 5 ? 1 : 0; endmodule",
+		"module m; assign a = c &&& d ? 1 : 0; endmodule",
+		"module m; initial if (c &&& d) r = 1; endmodule",
+		"module m; initial if (c &&& t matches 5) r = 1; endmodule",
+		"module m; initial if (t matches 5 ? 1 : 0 &&& u matches 6) r = 1; endmodule",
+		"module m; initial if (t matches 5 ? 1 : 0 &&& c) r = 1; endmodule",
+		"module m; initial case (t) matches 5 ? 1 : 2: r = 1; default: r = 0; endcase endmodule",
 	)
 }
 

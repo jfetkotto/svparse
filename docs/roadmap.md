@@ -176,9 +176,24 @@ note under it. The history of how v2.0.1 was built is in git.
       A.6.6). This holds after `&&&`, in `if` and `while`, and for a void
       tagged pattern (`v matches tagged Invalid ? a : b`); `if (x matches P ?
       a : b)` is now the conditional, and `x matches (P ? a : b)` the pattern.
-- [ ] `bugfix/pattern-variable-scope-in-consequent`: a pattern variable bound in
-      a conditional's predicate is not yet visible in the `?` branch checks of
-      every form (LRM 12.6.3); not checked here.
+      `&&&` separates the clauses of any cond_predicate, so `c &&& d ? a : b`,
+      `if (c &&& d)` and `if (x matches 5 ? 1 : 0 &&& y matches 6)` no longer
+      read it as `&&` and `&`.
+- [ ] `bugfix/pattern-variable-scope-in-consequent`: a pattern variable bound
+      in a conditional's predicate is not yet visible in the `?` branch checks
+      of every form (LRM 12.6.3), nor in an `if` whose predicate starts with an
+      expression (`if (c &&& x matches tagged A .v)`); not checked here.
+- [ ] `bugfix/pattern-parenthesised-constant`: `x matches (5) + 1 ? 1 : 0` is
+      rejected because a `(` after `matches` is always taken as `( pattern )`,
+      though `(5) + 1` is a constant_expression (LRM A.6.7.1). slang rejects it
+      too, so decide the ruling first.
+- [ ] `bugfix/pattern-types-and-constness`: the type and constness of a
+      pattern's constant_expression are not checked against the matched value
+      (LRM 12.6.1); check whether `slang-corpus/pattern-matching-types` covers
+      it.
+- [ ] `bugfix/triple-and-outside-predicate`: `a &&& b` outside a cond_predicate
+      (`assign q = a &&& b;`) is accepted as a predicate, but `&&&` is one
+      token there with no meaning (LRM A.6.6); slang reports it.
 
 ## Decisions to make
 

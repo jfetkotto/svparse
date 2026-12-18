@@ -43,3 +43,7 @@ module m; assign z = x matches 5 &&& y matches 6 ? 1 : 0; always_comb begin if (
 module m; always_comb if (x matches (5 ? 1 : 2)) w = 3; endmodule
 //= a void tagged pattern before a ?
 module m; assign w = v matches tagged Invalid ? 1 : 0; endmodule
+//= the clauses of a cond_predicate that start with an expression or follow a conditional
+module m; assign z = c &&& x matches 5 ? 1 : 0; assign w = c &&& d ? 1 : 0; always_comb begin if (c &&& d) z = 1; if (c &&& x matches 5) z = 2; if (x matches 5 ? 1 : 0 &&& y matches 6) z = 3; if (x matches 5 ? 1 : 0 &&& c) z = 4; end endmodule
+//= a conditional constant pattern in a case matches item
+module m; always_comb case (x) matches 5 ? 1 : 2: z = 4; default: z = 5; endcase endmodule
