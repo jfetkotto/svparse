@@ -423,7 +423,10 @@ func validNetData(t Type, seen map[Type]bool) bool {
 		}
 	}
 	if members == nil {
-		return IsIntegral(r) && IsFourState(r)
+		// A packed array or struct built on a type parameter is 4-state or
+		// not by what the parameter is given, which is no business of the
+		// declaration it is written in (LRM 6.7.1, 6.20.3).
+		return IsIntegral(r) && IsFourState(r) || packedHoldsTypeParam(r, 0)
 	}
 	if valid, ok := seen[r]; ok {
 		return valid
@@ -436,6 +439,37 @@ func validNetData(t Type, seen map[Type]bool) bool {
 	}
 	seen[r] = true
 	return true
+}
+
+// packedHoldsTypeParam reports whether a packed type is built, at any depth,
+// on a type parameter, whose own state is not known where it is declared.
+func packedHoldsTypeParam(t Type, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	switch r := Resolve(t).(type) {
+	case *TypeParam:
+		return true
+	case *PackedArray:
+		return packedHoldsTypeParam(r.Elem, depth+1)
+	case *Struct:
+		if r.Packed {
+			for _, m := range r.Members {
+				if packedHoldsTypeParam(m.Type, depth+1) {
+					return true
+				}
+			}
+		}
+	case *Union:
+		if r.Packed {
+			for _, m := range r.Members {
+				if packedHoldsTypeParam(m.Type, depth+1) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an

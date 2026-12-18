@@ -46,6 +46,8 @@ func TestDeclarationRules(t *testing.T) {
 		{"vectored or scalared enum of a scalar", "module m; typedef enum logic { A } e_t; typedef logic b_t; typedef enum b_t { B } f_t; typedef enum reg { C } g_t; typedef e_t a_t [2]; wire vectored e_t a; wire scalared f_t b; wire vectored g_t c [2]; wire scalared a_t d; wire vectored enum logic { D } e; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type,invalid-type"},
 		{"net of a tagged union of 4-state members", "module m; typedef union tagged { logic a; logic [3:0] b; } u_t; typedef union tagged packed { logic a; logic [3:0] b; } p_t; wire u_t u; wire u_t v [2]; wire p_t p; endmodule", ""},
 		{"net of aggregates of a type parameter", "module m #(parameter type T = logic); typedef struct { T a; } s_t; typedef union { T a; logic b; } u_t; typedef T arr_t [2]; typedef struct { s_t s [2]; arr_t a; } n_t; wire s_t s; wire u_t u; wire arr_t a; wire n_t n; endmodule", ""},
+		{"net of a packed array or struct of a type parameter", "module m #(parameter type T = logic); wire T [1:0] a; typedef struct packed { T a; } p_t; typedef T [3:0] v_t; typedef union packed { T [1:0] a; logic [1:0] b; } u_t; typedef struct packed { T [1:0] a; bit b; } m_t; wire p_t p; wire v_t [1:0] v; wire u_t u; wire m_t x; wire p_t y [2]; endmodule", ""},
+		{"net of a packed type with no type parameter in it", "module m #(parameter type T = logic); typedef struct packed { bit a; } b_t; typedef struct packed { bit [1:0] a; bit b; } c_t; wire b_t [1:0] a; wire c_t c; wire bit [1:0] d; endmodule", "invalid-type,invalid-type,invalid-type"},
 		// A known limitation, not the rule: the override makes these nets illegal
 		// (LRM 6.7.1) and slang reports them, but net types are not checked per
 		// instance.
