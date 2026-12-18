@@ -870,6 +870,7 @@ func TestValueParameterListContinuation(t *testing.T) {
 		"module m #(parameter int A = 1, parameter B = 2) (); endmodule",
 		"module m #(localparam int A = 1, B = A) (); endmodule",
 		"module m #(parameter logic [7:0] A = 1, B = 2, int C = 3) (); endmodule",
+		"module m #(localparam int A = 1, int C = 3, type T = int, parameter D = 1) (); endmodule",
 	)
 	mustReport(t,
 		"module m #(int A = 1, B = ) (); endmodule",

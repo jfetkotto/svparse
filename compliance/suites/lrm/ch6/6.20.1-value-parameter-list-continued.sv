@@ -9,5 +9,5 @@ module child #(int A = 1, B = 2, parameter logic [7:0] C = 3, D = 4, parameter E
   if (A + B + C + D + E + F + G + H != 40) $error("values");
 endmodule
 module m;
-  child #(.B(9), .D(1)) c ();
+  child #(.B(64'd9), .D(1)) c ();
 endmodule
