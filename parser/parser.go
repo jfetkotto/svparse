@@ -41,15 +41,22 @@ type Error struct {
 }
 
 type parser struct {
-	// clockClause is the clause that states the rule for a clocking event
-	// leading a sequence or property operand: 16.7 in a sequence declaration,
-	// 16.14 in "cover sequence", else 16.12. Empty means 16.12.
-	clockClause string
-	// argClause is, for a clocking event met as an argument, the clause that
-	// rules it: bare is for one with nothing after it, withOperand for one that
-	// leads a sequence or property actual argument. Empty means a call that is
-	// not a sampled value function.
-	argClause struct{ bare, withOperand string }
+	// nextClockClause is the clause that states the rule for a clocking event
+	// at the start of the next sequence or property operand, set by what
+	// precedes it: the spec of an assertion or declaration (16.12, 16.7 for a
+	// sequence, 16.14 for "cover sequence") or a cycle delay (16.7, a
+	// sequence_expr). It is used up by that operand. Empty means the event is
+	// not one whose rule is known here, so it is not reported.
+	nextClockClause string
+	// seqOnly is set while a sequence_expr alone is read (a sequence
+	// declaration, "cover sequence"), where every clocking event is 16.7.
+	seqOnly bool
+	// sampledCall is set while the arguments of a sampled value function are
+	// read, whose last may be a clocking_event (LRM 16.9.3). A clocking event
+	// as the argument of any other call or instance is not reported by the
+	// parser, which cannot tell a function from a sequence or a module from a
+	// checker.
+	sampledCall bool
 	// eventOperand lets an edge term ("negedge clk") stand as an operand of the
 	// property expression being read: it is an argument, which may be an
 	// event_expression (LRM 16.8.1), and nowhere else is such a term legal.

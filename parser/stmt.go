@@ -27,7 +27,7 @@ const maxStmtDepth = 256
 // reported with its error. Patterns in "if" and "case" conditions, randsequence,
 // expect and concurrent assertions are parsed into their own nodes.
 func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
-	p := &parser{toks: toks}
+	p := &parser{toks: splitSpacedStar(toks)}
 	s := p.parseStatement()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
 		p.errorf(tok, "12.3", "unexpected %s after statement", describeTok(tok))

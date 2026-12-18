@@ -87,6 +87,7 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 			p.advance()
 			d := &ast.SeqDelay{X: lhs}
 			d.Min, d.Max, d.Sugar = p.parseDelayBound()
+			p.nextClockClause = "16.7" // ## joins sequence_exprs
 			d.Y = p.parsePropBP(pbpDelay + 1)
 			lhs = finish(p, start, d)
 			continue
@@ -176,18 +177,23 @@ func (p *parser) parseRepeat(x ast.Expr, start int) ast.Expr {
 func (p *parser) parsePropOperand() ast.Expr {
 	start := p.pos
 	tok := p.peek()
+	clause := p.nextClockClause // for this operand only
+	p.nextClockClause = ""
 	switch {
 	case tok.Kind == token.KindAt:
-		clause := p.clockClause
-		if clause == "" {
-			clause = "16.12"
+		if clause == "" && p.seqOnly {
+			clause = "16.7"
 		}
-		ctl := p.parseClockingEvent(clause)
+		ctl := p.parseTimingControl()
+		if clause != "" {
+			p.rejectStarClockingEvent(tok, ctl, clause)
+		}
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
 	case tok.Kind == token.KindHashHash:
 		p.advance()
 		d := &ast.SeqDelay{}
 		d.Min, d.Max, d.Sugar = p.parseDelayBound()
+		p.nextClockClause = "16.7"
 		d.Y = p.parsePropBP(pbpDelay + 1)
 		return finish(p, start, d)
 	case p.eventOperand && tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):
@@ -404,7 +410,11 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 	}
 	if sub.peek().Kind != token.KindEOF {
 		if endKeyword == "endsequence" {
-			sub.clockClause = "16.7" // sequence_expr ::= clocking_event sequence_expr
+			// sequence_expr ::= ... | clocking_event sequence_expr
+			sub.seqOnly = true
+			sub.nextClockClause = "16.7"
+		} else {
+			sub.nextClockClause = "16.12" // property_spec ::= [ clocking_event ] ...
 		}
 		body = sub.parsePropExpr()
 		if sub.peek().Kind == token.KindSemi {
@@ -470,12 +480,16 @@ func (p *parser) parseConcurrentAssert(start int) ast.Stmt {
 		p.advance() // "property"/"sequence"
 	}
 	if p.expectKind("16.14", token.KindLParen, "'('") {
-		saved := p.clockClause
+		savedSeq := p.seqOnly
+		p.nextClockClause = "16.12" // property_spec ::= [ clocking_event ] ...
 		if n.Sequence && n.Kind == "cover" {
-			p.clockClause = "16.14" // cover sequence ( [ clocking_event ] ... )
+			// cover sequence ( [ clocking_event ] ... ) is 16.14, and what
+			// follows is a sequence_expr alone.
+			p.nextClockClause = "16.14"
+			p.seqOnly = true
 		}
 		n.Spec = p.parsePropExpr()
-		p.clockClause = saved
+		p.nextClockClause, p.seqOnly = "", savedSeq
 		p.expectKind("16.14", token.KindRParen, "')'")
 	} else {
 		n.Spec = p.emptyBad()

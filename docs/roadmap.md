@@ -158,6 +158,18 @@ note under it. The history of how v2.0.1 was built is in git.
       declaration, a covergroup, a leading event of a sequence or property, and
       the event argument of a sampled value function (LRM 14.3, 19.3, 16.12,
       16.9.3, Annex A.6.5).
+- [ ] `bugfix/clocking-event-argument-in-sema`: a clocking event given as an
+      argument is accepted where the callee or instance is not a sampled value
+      function: `f(@(posedge clk))`, `sub u1(@(posedge clk) a)`, `s2(@(posedge clk))`
+      and `s2(@(*) a)`. The parser cannot tell a function from a sequence,
+      property or let, or a module from a checker, so a sema check is needed,
+      with the clause of the callee's own rule (sequence and property 16.8 and
+      16.12, checker 17.3, function 13.5, let 11.12, module 23.3.2). It also owns
+      `@*` and `@(*)` nested after an operator other than `##` in a property
+      (`a and @(*) b`), whose production the parser cannot tell either.
+- [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)
+      a); x; endsequence` is rejected, though a default actual argument may be a
+      sequence_expr with a clocking event (LRM 16.8).
 - [ ] `bugfix/unclosed-attribute-recovery`: an unclosed `(*` attribute (for example
       the `(* )` that an insertion after `@` in `@(* )` leaves) swallows the
       declarations after it, which `parser/recovery_test.go` cannot count while
