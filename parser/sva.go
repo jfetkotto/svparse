@@ -87,6 +87,7 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 
 	mark := len(p.stars)
 	var event *preprocessor.Token // the star that is the clocking event leading this operand, if any
+	eventClause := ""             // the clause for it if no implication follows, once decided
 	if p.starMark > 0 {
 		ev := p.starEvent
 		event, mark, p.starMark = &ev, p.starMark-1, 0
@@ -96,6 +97,11 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 	for {
 		text, n, bp, right, ok := p.propInfix()
 		if !ok || bp < minBP {
+			if event != nil && eventClause != "" {
+				// Nothing made the event lead an implication: it leads a
+				// sequence_expr or a property_expr as its left side shows.
+				p.settleEventStar(*event, eventClause)
+			}
 			return lhs
 		}
 		if c := leftOperandClause[text]; c != "" {
@@ -104,10 +110,16 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 			// operand is not part of that left side when the operator is an
 			// implication or a followed-by: it clocks the whole property
 			// (16.13.3), so it leads a property_expr.
-			if event != nil && implicationOps[text] {
+			switch {
+			case event != nil && implicationOps[text]:
 				p.settleEventStars(mark, *event)
 				event = nil
-			} else {
+			case event != nil:
+				// The event's own star waits: an implication after this
+				// operator still makes it lead a property_expr.
+				p.settleStarsExcept(mark, *event, c)
+				eventClause = c
+			default:
 				p.settleStars(mark, c)
 			}
 		}

@@ -101,3 +101,32 @@ func (p *parser) settleEventStars(mark int, at preprocessor.Token) {
 	}
 	p.stars = p.stars[:mark]
 }
+
+// settleStarsExcept reports the stars from mark on against clause, except the
+// one at keep, which stays pending.
+func (p *parser) settleStarsExcept(mark int, keep preprocessor.Token, clause string) {
+	if mark < 0 || mark > len(p.stars) {
+		return
+	}
+	rest := append([]starPending(nil), p.stars[mark:]...)
+	p.stars = p.stars[:mark]
+	for _, s := range rest {
+		if s.at == keep {
+			p.stars = append(p.stars, s)
+			continue
+		}
+		p.errorf(s.at, clause, starMessage)
+	}
+}
+
+// settleEventStar reports the pending star at at, if it still waits, against
+// clause.
+func (p *parser) settleEventStar(at preprocessor.Token, clause string) {
+	for i, s := range p.stars {
+		if s.at == at {
+			p.stars = append(p.stars[:i], p.stars[i+1:]...)
+			p.errorf(at, clause, starMessage)
+			return
+		}
+	}
+}
