@@ -90,3 +90,7 @@ module m; wire scalared logic [3:0] a; wire (strong0, pull1) vectored logic [1:0
 //= a delay on a net of a user-defined net type
 module m; nettype real rn; rn #3 a; rn #2 b, c; rn #(1:2:3) d; interconnect #3 e; endmodule
 module m #(parameter int N = 1, type T = int, U = real) (); endmodule module n; parameter type A = int, B = bit; localparam type C = int, D = real; endmodule
+//= a name after a value parameter in a port list continues its list_of_param_assignments
+module m #(int A = 1, B = 2, parameter logic [7:0] C = 3, D = 4, parameter E = 5, localparam byte F = 6, G = 7) (); endmodule
+//= a typed or type entry after localparam stays local until the parameter keyword
+module m #(localparam int A = 1, int C = 3, type T = int, parameter int D = 4, E = 5, localparam F = 6) (); endmodule

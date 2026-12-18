@@ -604,7 +604,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		if env.Unset[sym] {
 			return Const{}, false
 		}
-		b.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
+		if !decl.Assigned { // a malformed default is a syntax error already
+			b.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
+		}
 		return Const{}, false
 	}
 	info := b.paramBound(sym, decl)

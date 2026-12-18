@@ -395,15 +395,27 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 // type_assignment of that type_parameter_declaration (LRM 6.20.1, A.2.1.1
 // list_of_type_assignments): "type T = int, U = real" declares two type
 // parameters. It takes prev's kind, so U is not read as a value parameter.
+// Likewise after a value parameter it is the next param_assignment of the
+// same parameter_declaration or local_parameter_declaration, which share one
+// data_type_or_implicit (and, with a port list's "localparam", locality):
+// "int A = 1, B = 2" gives B the type of A, "localparam int A = 1, B = 2"
+// makes B local. An entry that repeats the "parameter" keyword starts a new
+// non-local declaration and inherits nothing. An entry that merely begins
+// with a data type or "type" starts a new declaration with its own type, but
+// is still local after a "localparam" (LRM 6.20.4): only the keyword ends the
+// run.
 func (p *parser) parseParamPortEntry(group []preprocessor.Token, prev *ast.Parameter) (ast.Parameter, bool) {
 	sub := p.newSubParser(group)
 	isLocal := false
+	keyword := false
 	switch sub.peek().Text {
 	case "parameter":
 		sub.advance()
+		keyword = true
 	case "localparam":
 		sub.advance()
 		isLocal = true
+		keyword = true
 	}
 
 	typ, nameTok, forward, ok := sub.parseParamTypeAndName()
@@ -412,8 +424,14 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token, prev *ast.Param
 		return ast.Parameter{}, false
 	}
 
-	if prev != nil && prev.Type.Name == "type" && nameTok == group[0] {
+	if prev != nil && nameTok == group[0] {
 		isLocal, typ, forward = prev.IsLocal, prev.Type, prev.Forward
+	} else if prev != nil && !keyword {
+		// An entry that begins with a data type or "type" but no keyword is a
+		// new declaration, yet it stays in the localparam run: LRM 6.20.4 makes
+		// every declaration "between a localparam keyword and the next
+		// parameter keyword (or the end of the list)" local.
+		isLocal = prev.IsLocal
 	}
 
 	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
@@ -422,6 +440,7 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token, prev *ast.Param
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
 		value := sub.remainingTokens()
+		param.Assigned = true
 		param.DefaultExpr = deferSpan(value)
 		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {

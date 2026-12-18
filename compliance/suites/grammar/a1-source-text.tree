@@ -6,7 +6,7 @@
 (module m automatic
   (parameter W <int> = 8)
   (localparam L = (* W 2))
-  (parameter T <type> = <logic>)
+  (localparam T <type> = <logic>)
   (port input a <logic [(- W 1):0]>)
   (port output b <T>)
   (import p::*))

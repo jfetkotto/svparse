@@ -372,13 +372,13 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 
 // parseParameterDecl parses a body-level "parameter"/"localparam"
 // declaration (as opposed to a parameter port list entry, see
-// parseParamPortEntry in ports.go -- a different context with a
-// different sharing rule). A single statement can declare several names,
-// which share ONE type resolved (implicit-vs-explicit, same ambiguity
-// and rewind approach as parseTypeAndName) from the first declarator
-// only -- "parameter int A = 1, B = 2;" declares both A and B as int,
-// matching how a variable declaration's shared type works, not how each
-// independent entry in a parameter port list has its own.
+// parseParamPortEntry in ports.go, where an entry may also begin a new
+// declaration without repeating the keyword). A single statement can declare
+// several names, which share ONE type resolved (implicit-vs-explicit, same
+// ambiguity and rewind approach as parseTypeAndName) from the first
+// declarator only: "parameter int A = 1, B = 2;" declares both A and B as
+// int, as the list_of_param_assignments of LRM A.2.1.1 shares one
+// data_type_or_implicit. A port list continuation behaves the same way.
 func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	isLocal := p.peek().Text == "localparam"
 	isSpec := p.peek().Text == "specparam"
@@ -407,6 +407,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindAssign {
 		eq := p.advance()
 		value := collectDefault(token.KindComma, token.KindSemi)
+		first.Assigned = true
 		first.DefaultExpr = deferSpan(value)
 		p.requireValue(eq, value)
 	}
@@ -423,6 +424,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 		if p.peek().Kind == token.KindAssign {
 			eq := p.advance()
 			value := collectDefault(token.KindComma, token.KindSemi)
+			next.Assigned = true
 			next.DefaultExpr = deferSpan(value)
 			p.requireValue(eq, value)
 		}
