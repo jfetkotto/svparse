@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -833,6 +835,12 @@ func (p *parser) parseForHeader(n *ast.For) {
 					g = g[decl.pos:]
 				}
 				if v, ok := p.parseVariableDeclarator(g, typ); ok {
+					// for_variable_declaration gives each name "= expression"
+					// (LRM 12.7.1, Annex A.6.8). A written "=" with nothing after
+					// it is reported for itself.
+					if v.InitialExpr == nil && len(g) > 0 && !slices.ContainsFunc(g, func(t preprocessor.Token) bool { return t.Kind == token.KindAssign }) {
+						p.errorf(g[0], "12.7.1", "%q needs an initial value in a for initialisation", v.Name)
+					}
 					n.InitDecls = append(n.InitDecls, v)
 					if !hasVar {
 						markNoVar(n.InitDecls[len(n.InitDecls)-1:])
