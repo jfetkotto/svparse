@@ -278,12 +278,23 @@ func (e *elaborator) freeze(d *Design, f *freezer) {
 			return true
 		})
 	}
+	for _, n := range f.thaw {
+		f.again(n)
+	}
 }
 
 // note freezes n if its look-ahead has nothing to work out, and otherwise
-// keeps it for freeze.
+// keeps it for freeze. A node that arrives frozen was taken over from an
+// earlier design, and so were the nodes its look-ahead made, which found what
+// their ports are connected to in that design: the ports of the instances
+// around them now are connected to this one's (commitTakeovers), so those are
+// worked out again. When the context ended, commitTakeovers left the earlier
+// design whole, and it is not consumed.
 func (f *freezer) note(n *Node) {
 	if n.frozen {
+		if n.ahead != nil && len(n.ahead.shadows) > 0 && f.e.prevD != nil && f.e.prevD.consumed {
+			f.thaw = append(f.thaw, n)
+		}
 		return
 	}
 	if n.ahead == nil && (n.Scope == nil || len(f.ifcsOf(n)) == 0 && !portsUnbound(n)) {
@@ -310,6 +321,27 @@ type freezer struct {
 	last     *sema.Scope
 	lastIfcs []*sema.Symbol
 	pending  []*Node
+	thaw     []*Node
+}
+
+// again works out once more what the nodes m's look-ahead made found through
+// their ports, outer ones before those inside them, whose ports are connected
+// through the outer ones'. Each gets a new lookAhead, so that the map the
+// earlier design handed out is never written.
+func (f *freezer) again(m *Node) {
+	for _, s := range m.ahead.shadows {
+		if s.ahead == nil {
+			continue
+		}
+		if s.ahead.ports != nil {
+			a := *s.ahead
+			a.ports = nil
+			s.ahead = &a
+			s.frozen = false
+			f.node(s)
+		}
+		f.again(s)
+	}
 }
 
 // node works out the answers of m's look-ahead that are not there yet, those

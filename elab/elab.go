@@ -167,7 +167,9 @@ type Node struct {
 	// instances, which a copy must point at its own (see share.go). frozen is
 	// set once nothing more is worked out for the node: from then on its
 	// look-ahead only reads ahead, which the assignment-check workers and the
-	// lint lanes do at once (see freeze).
+	// lint lanes do at once (see freeze). A later elaboration that takes the
+	// node over may thaw a node its look-ahead made and work it out again,
+	// before its own workers start (see freezer.note).
 	refsIfc bool
 	frozen  bool
 	// key is SpecializationKey, when keyed: worked out when the node was made as
