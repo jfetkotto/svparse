@@ -521,6 +521,8 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("interface bus #(parameter int N=1); logic [N-1:0] v; typedef logic [N-1:0] t; endinterface module c (bus p, bus a [1:0]); localparam W=$bits(p.v)+$bits(a[0].v); typedef p.t u; endmodule module top; bus #(3) x(); bus y [1:0] (); c u (x, y); localparam H=$bits(x.v); endmodule")
 	f.Add("interface i; i h(); localparam W=$bits(h.v); logic v; endinterface module top; i x(); endmodule")
 	f.Add("module top; bus #($bits(h.v)) h(); c u (.p(h), .*); endmodule module c (interface.mo p); typedef p.t u; endmodule interface bus #(parameter N=1); logic [N-1:0] v; endinterface")

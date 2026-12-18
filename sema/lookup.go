@@ -175,6 +175,16 @@ func (m *Model) superScope(cs *Scope) *Scope { return m.superScopeAt(cs, 0) }
 // can need the members of another, and so, in "class A extends A::B", of this
 // one.
 func (m *Model) superScopeAt(cs *Scope, depth int) *Scope {
+	if sym := m.extendsClass(cs, depth); sym != nil && sym.Child != cs {
+		return sym.Child
+	}
+	return nil
+}
+
+// extendsClass is the class symbol the "extends" clause of the class cs opens
+// names, following typedefs, or nil. Unlike superScopeAt it may be the class
+// itself, which a check needs to see to report it (LRM 8.13).
+func (m *Model) extendsClass(cs *Scope, depth int) *Symbol {
 	cl, ok := cs.Node.(*ast.Class)
 	if !ok || cl.Extends == "" || cs.Parent == nil {
 		return nil
@@ -195,10 +205,7 @@ func (m *Model) superScopeAt(cs *Scope, depth int) *Scope {
 	} else {
 		res = cs.Parent.lookupQualified(path, depth+1)
 	}
-	if sym := m.classOf(res.Symbol, 0); sym != nil && sym.Child != cs {
-		return sym.Child
-	}
-	return nil
+	return m.classOf(res.Symbol, 0)
 }
 
 // classOf follows typedefs to the class symbol a symbol stands for, or nil.

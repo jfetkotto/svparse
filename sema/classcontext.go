@@ -22,7 +22,9 @@ func enclosingClass(s *Scope) *Scope {
 // extendsRules checks the "extends" clause of a class: what it names is a
 // class, other than the class itself, and the chain of bases does not lead
 // back to it (LRM 8.13). It also reports "super" in a class with no base
-// (LRM 8.15).
+// (LRM 8.15). The class named is compared after typedefs are followed, as
+// superScope follows them, so "typedef A T; class A extends T" is the class
+// extending itself and not a class without a base.
 func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 	if cs == nil || cs.Parent == nil {
 		return
@@ -33,19 +35,26 @@ func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 		}
 		return
 	}
-	if cl.IsInterfaceClass || len(cl.ExtendsTypes) == 0 || len(cl.ExtendsTypes[0].PackageQualifier) > 0 {
+	if cl.IsInterfaceClass || len(cl.ExtendsTypes) == 0 {
 		return
 	}
 	t := cl.ExtendsTypes[0]
-	sym := cs.Parent.Lookup(t.Name).Symbol
+	if t.PackageQualifier == "" {
+		sym := cs.Parent.Lookup(t.Name).Symbol
+		if sym == nil || sym.Kind == SymTypeParam {
+			return
+		}
+		if c.m.classOf(sym, 0) == nil {
+			c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends %q, which is not a class", cl.Name, t.Name)
+			return
+		}
+	}
+	base := c.m.extendsClass(cs, 0)
 	switch {
-	case sym == nil || sym.Kind == SymTypeParam:
+	case base == nil:
 		return
-	case sym.Child == cs:
+	case base.Child == cs:
 		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends itself", cl.Name)
-		return
-	case c.m.classOf(sym, 0) == nil:
-		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends %q, which is not a class", cl.Name, t.Name)
 		return
 	}
 	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 256; sc, i = c.m.superScope(sc), i+1 {
@@ -71,7 +80,11 @@ func constructor(cl *ast.Class) *ast.Function {
 // derived constructor does not pass on: neither "extends Base(args)" nor a
 // "super.new(args)" call supplies them (LRM 8.17).
 func (c *checker) chaining(cs *Scope, cl *ast.Class) {
-	base, ok := c.m.superScope(cs).Node.(*ast.Class)
+	sc := c.m.superScope(cs)
+	if sc == nil {
+		return
+	}
+	base, ok := sc.Node.(*ast.Class)
 	if !ok || len(cl.ExtendsArgExprs) > 0 {
 		return
 	}
