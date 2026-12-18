@@ -392,6 +392,12 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 				p.TypeValue, p.Valid = t, !sema.IsInvalid(t)
 			} else if e.missingOverride(n, sym, p.Local, overridden) {
 				// reported at the instance
+			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && decl.IsLocal && decl.DefaultExpr == nil {
+				// A localparam has nothing to override it, so a missing type
+				// is an error here, as a missing value is for a value
+				// parameter (LRM 6.20.1 footnote 22: not legal to omit the
+				// data_type of a localparam in a parameter_port_list).
+				e.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "local type parameter %q has no type", sym.Name)
 			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && decl.DefaultExpr != nil {
 				// With the instance's values: "type T = logic [W-1:0]"
 				// follows an override of W.
