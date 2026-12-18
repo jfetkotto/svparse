@@ -314,3 +314,12 @@
   (variable c <rn> delay=[2])
   (variable d <rn #((mintypmax 1 2 3))>)
   (variable e <interconnect> delay=[3]))
+(module m
+  (parameter N <int> = 1)
+  (parameter T <type> = <int>)
+  (parameter U <type> = <real>))
+(module n
+  (parameter A <type> = <int>)
+  (parameter B <type> = <bit>)
+  (localparam C <type> = <int>)
+  (localparam D <type> = <real>))

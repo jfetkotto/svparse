@@ -373,7 +373,11 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 			p.errorf(separatorOf(ends, i), "23.2.3", "empty entry in the parameter port list")
 			continue
 		}
-		param, ok := p.parseParamPortEntry(group)
+		var prev *ast.Parameter
+		if n := len(params); n > 0 {
+			prev = &params[n-1]
+		}
+		param, ok := p.parseParamPortEntry(group, prev)
 		if ok {
 			params = append(params, param)
 		}
@@ -386,7 +390,12 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 // leading "parameter"/"localparam" keyword is only required on the
 // first entry per the LRM (later entries inherit it); this just consumes
 // it if present on any entry, uniformly.
-func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter, bool) {
+//
+// An entry that is only a name, after a type parameter, is the next
+// type_assignment of that type_parameter_declaration (LRM 6.20.1, A.2.1.1
+// list_of_type_assignments): "type T = int, U = real" declares two type
+// parameters. It takes prev's kind, so U is not read as a value parameter.
+func (p *parser) parseParamPortEntry(group []preprocessor.Token, prev *ast.Parameter) (ast.Parameter, bool) {
 	sub := p.newSubParser(group)
 	isLocal := false
 	switch sub.peek().Text {
@@ -401,6 +410,10 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 	if !ok {
 		p.mergeErrors(sub)
 		return ast.Parameter{}, false
+	}
+
+	if prev != nil && prev.Type.Name == "type" && nameTok == group[0] {
+		isLocal, typ, forward = prev.IsLocal, prev.Type, prev.Forward
 	}
 
 	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
