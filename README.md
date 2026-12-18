@@ -309,6 +309,20 @@ assignment pattern items), so a file that was clean before may report some now,
 and lint may warn about signals reached through those ports. `sema.Env` has two
 new fields, `Definition` and `Block`.
 
+`v2.2.0` fixes many parse and check gaps found against the LRM and slang, among
+them `&&&` predicates, `@*` and `@(*)` clocking events, type parameters in port
+lists, net and enum rules checked per instance, `void` members of packed tagged
+unions, and DPI and extern module forms. Some files that were clean before may
+report errors now, and files that reported false errors may be clean. Parsing,
+binding and checking allocate far less and avoid several quadratic scans. A
+token's text is now a slice of its source string, so a program that keeps one
+for long should copy it with `strings.Clone`. `ast` has new fields
+`Container.HasParamList`, `Dim.Incomplete`, `ExternContainer.Imports`,
+`Function.DPIImport`, `Task.DPIImport`, `Parameter.Assigned` and
+`UDP.WildcardPorts`; `elab` has `Design.Unrooted`; `sema` has
+`(*Compilation).UDPPorts`, `(*Instance).CheckDeclaration`, `Env.Unset` and
+`ParamIsLocal`.
+
 Releases are tagged on `main`; development happens on `devel`, one branch per
 change, merged with a merge commit.
 
