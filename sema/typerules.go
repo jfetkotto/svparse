@@ -37,9 +37,6 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		// (LRM 7.2, Syntax 7-1 footnote 20).
 		for i := range members {
 			m := &members[i]
-			if len(m.UnpackedDims) > 0 {
-				continue
-			}
 			if t, _ := c.m.ResolveType(s, &m.Type); !IsInvalid(t) && Resolve(t) == Void {
 				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2", Severity: diag.Error, Range: m.Pos(),
 					Message: "member " + m.Name + " is void, which is legal only within a tagged union"})
@@ -53,6 +50,9 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 	for i := range members {
 		m := &members[i]
 		if len(m.UnpackedDims) > 0 {
+			if t, _ := c.m.ResolveType(s, &m.Type); !tagged && !IsInvalid(t) && Resolve(t) == Void {
+				continue // reported above
+			}
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2.1", Severity: diag.Error, Range: m.Pos(),
 				Message: "member " + m.Name + " of a packed aggregate cannot be an unpacked array"})
 			continue
