@@ -26,6 +26,9 @@ type sharing struct {
 	read   sync.RWMutex // guards the published entries
 	build  sync.Mutex   // held by the goroutine computing
 	staged *typeCache   // what it has made and not published
+	// dirty is set when anything has been staged since the last publish;
+	// like staged, only the goroutine computing touches it.
+	dirty bool
 }
 
 // claim makes b the goroutine computing the missing entries of tc until release
@@ -46,8 +49,18 @@ func (b *binder) claim(tc *typeCache) (release func()) {
 	}
 }
 
+// publish makes what the claim staged visible to every reader. A claim that
+// found everything it needed already published (most of them, once a Model
+// has answered a few requests) staged nothing, and then the readers are not
+// stopped: taking the write lock for nothing made parallel requests slower
+// than serial ones.
 func (sh *sharing) publish(tc *typeCache) {
 	s := sh.staged
+	if !sh.dirty {
+		clear(s.busy) // only the goroutine computing reads it
+		return
+	}
+	sh.dirty = false
 	sh.read.Lock()
 	defer sh.read.Unlock()
 	merge(&tc.byNode, &s.byNode)
@@ -56,6 +69,7 @@ func (sh *sharing) publish(tc *typeCache) {
 	merge(&tc.symTypes, &s.symTypes)
 	merge(&tc.params, &s.params)
 	merge(&tc.boundExprs, &s.boundExprs)
+	merge(&tc.signatures, &s.signatures)
 	clear(s.busy)
 }
 
@@ -110,6 +124,7 @@ func keep[K comparable, V any](b *binder, tc *typeCache, which func(*typeCache) 
 		if !b.building {
 			panic("sema: shared cache written without claim")
 		}
+		tc.shared.dirty = true
 		tc = tc.shared.staged
 	}
 	m := which(tc)
@@ -127,12 +142,13 @@ func (tc *typeCache) working() map[any]bool {
 	return tc.busy
 }
 
-func byNode(tc *typeCache) *map[ast.Node]Type          { return &tc.byNode }
-func byPos(tc *typeCache) *map[posKey]Type             { return &tc.byPos }
-func classScopes(tc *typeCache) *map[*Class]*Scope     { return &tc.classes }
-func symTypes(tc *typeCache) *map[*Symbol]Type         { return &tc.symTypes }
-func paramInfos(tc *typeCache) *map[*Symbol]*paramInfo { return &tc.params }
-func boundExprs(tc *typeCache) *map[boundKey]BoundExpr { return &tc.boundExprs }
+func byNode(tc *typeCache) *map[ast.Node]Type             { return &tc.byNode }
+func byPos(tc *typeCache) *map[posKey]Type                { return &tc.byPos }
+func classScopes(tc *typeCache) *map[*Class]*Scope        { return &tc.classes }
+func symTypes(tc *typeCache) *map[*Symbol]Type            { return &tc.symTypes }
+func paramInfos(tc *typeCache) *map[*Symbol]*paramInfo    { return &tc.params }
+func boundExprs(tc *typeCache) *map[boundKey]BoundExpr    { return &tc.boundExprs }
+func signatureTypes(tc *typeCache) *map[signatureKey]Type { return &tc.signatures }
 
 // Query is Bind for a caller that only asks about the design, such as a hover:
 // it leaves no upward reference behind for elaboration to check, so asking

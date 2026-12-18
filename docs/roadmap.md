@@ -286,3 +286,13 @@ note under it. The history of how v2.0.1 was built is in git.
       conversion to the parameter's type): a 1M-element `localparam` with
       `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
       `Const`, an API decision.
+- [x] `perf/claim-contention`: a subroutine's return and formal argument types
+      are kept once worked out at the top of a request and read without a
+      claim, and a claim that staged nothing publishes without the write lock.
+      A type is kept only from an ask that reported and recorded nothing, and
+      a quiet ask's apart, so what is reported never depends on what was asked
+      first. A repeated `Query` of a call costs 0.47 us, not 1.03 us, and no
+      longer gets slower with several goroutines.
+- [ ] `perf/query-allocation`: eight goroutines querying one call still do no
+      better than one: what is left is allocation (632 B and 10 allocations
+      per `Query`) and the read lock's shared counter.
