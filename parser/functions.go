@@ -651,44 +651,61 @@ func (p *parser) isProceduralAssign(tok preprocessor.Token) bool {
 // of an if, while, for, repeat, foreach or wait, or an event control: the
 // parenthesis whose matching "(" follows one of those.
 func (p *parser) closesStatementHeader() bool {
-	depth := 0
-	for i := p.pos - 1; i >= 0; i-- {
-		switch p.toks[i].Kind {
-		case token.KindRParen:
-			depth++
-		case token.KindLParen:
-			depth--
-			if depth == 0 {
-				if i == 0 {
-					return false
-				}
-				before := p.toks[i-1]
-				if before.Kind == token.KindAt {
-					return true
-				}
-				if before.Kind != token.KindKeyword {
-					return false
-				}
-				switch before.Text {
-				case "if", "while", "for", "repeat", "foreach", "wait":
-					return true
-				case "property", "sequence":
-					// "assert property (p) assert (a);": the action block of a
-					// concurrent assertion may hold an immediate assertion (LRM
-					// 16.14.1), which a concurrent one may not.
-					if next := p.peekAt(0); i >= 2 && !(p.peekAt(1).Kind == token.KindKeyword && (p.peekAt(1).Text == "property" || p.peekAt(1).Text == "sequence")) &&
-						(next.Text == "assert" || next.Text == "assume" || next.Text == "cover") {
-						switch p.toks[i-2].Text {
-						case "assert", "assume", "cover":
-							return true
-						}
-					}
-				}
-				return false
+	i := p.openParen(p.pos - 1)
+	if i <= 0 {
+		return false
+	}
+	before := p.toks[i-1]
+	if before.Kind == token.KindAt {
+		return true
+	}
+	if before.Kind != token.KindKeyword {
+		return false
+	}
+	switch before.Text {
+	case "if", "while", "for", "repeat", "foreach", "wait":
+		return true
+	case "property", "sequence":
+		// "assert property (p) assert (a);": the action block of a
+		// concurrent assertion may hold an immediate assertion (LRM
+		// 16.14.1), which a concurrent one may not.
+		if next := p.peekAt(0); i >= 2 && !(p.peekAt(1).Kind == token.KindKeyword && (p.peekAt(1).Text == "property" || p.peekAt(1).Text == "sequence")) &&
+			(next.Text == "assert" || next.Text == "assume" || next.Text == "cover") {
+			switch p.toks[i-2].Text {
+			case "assert", "assume", "cover":
+				return true
 			}
 		}
 	}
 	return false
+}
+
+// openParen is the index of the "(" that the ")" at index j closes, or -1 if
+// it closes none (or is no ")"). The pairs are found in one pass over the
+// tokens, the first time one is asked for: looking back from each ")" in
+// turn cost the square of the file's length on damaged input, a long run of
+// unmatched ")" each followed by "assert".
+func (p *parser) openParen(j int) int {
+	if p.opens == nil {
+		p.opens = make([]int32, len(p.toks))
+		var stack []int32
+		for k, t := range p.toks {
+			p.opens[k] = -1
+			switch t.Kind {
+			case token.KindLParen:
+				stack = append(stack, int32(k))
+			case token.KindRParen:
+				if n := len(stack); n > 0 {
+					p.opens[k] = stack[n-1]
+					stack = stack[:n-1]
+				}
+			}
+		}
+	}
+	if j < 0 || j >= len(p.opens) || p.toks[j].Kind != token.KindRParen {
+		return -1
+	}
+	return int(p.opens[j])
 }
 
 // continueAfterStatement is called by skipProceduralConstruct once a

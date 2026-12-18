@@ -267,6 +267,35 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [ ] `perf`: close the gap to slang on large designs
       (`docs/speed-memory-comparison.md`; cva6 `check` 0.12 s against 0.07 s).
+- [x] `perf/quadratic-checks`: non-ANSI port merging, the search for the "("
+      of a ")" before an "assert", forward typedef checks, wildcard import
+      checks and the typedef that owns an enum use indexes made once, not a
+      scan per use: each was the square of a port list, file or scope.
+- [ ] `perf/quadratic-checks-2`: the rest of the review's list, not yet done:
+      loop write tracking (`sema/driverparts.go`, a 1024-entry reset loop) and
+      `extentKey` formatting a string per write, `calledWrites`
+      (`sema/subwrites.go`), the linear child scans of `elab/interfaces.go`
+      and its neighbours (a 32,000-wide interface array), and one goroutine
+      pool start per instance with an upward name (`elab/assigncheck.go`).
+- [x] `perf/pattern-fill`: a pattern item given to many elements
+      (`'{default: v}`, a replication) is bound, and for a constant evaluated,
+      once and shared (LRM 10.9.1). `logic [7:0] mem [0:1048575] = '{default: '0};`
+      peaks at 39 MB, not 270 MB.
+- [ ] `perf/constant-array-fill`: the value of a large constant array still has
+      one `sema.Const` (152 bytes) per element, made twice (evaluation, then
+      conversion to the parameter's type): a 1M-element `localparam` with
+      `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
+      `Const`, an API decision.
+- [x] `perf/claim-contention`: a subroutine's return and formal argument types
+      are kept once worked out at the top of a request and read without a
+      claim, and a claim that staged nothing publishes without the write lock.
+      A type is kept only from an ask that reported and recorded nothing, and
+      a quiet ask's apart, so what is reported never depends on what was asked
+      first. A repeated `Query` of a call costs 0.47 us, not 1.03 us, and no
+      longer gets slower with several goroutines.
+- [ ] `perf/query-allocation`: eight goroutines querying one call still do no
+      better than one: what is left is allocation (632 B and 10 allocations
+      per `Query`) and the read lock's shared counter.
 - [x] `perf/token-stream-allocation`: token and comment texts are slices of the
       source, not one string each; the lexer's token slice doubles when it
       outgrows its first guess; a file with no backtick token is passed

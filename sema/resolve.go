@@ -37,6 +37,9 @@ type typeCache struct {
 	// a function's body another type ("bit [N-1:0] p"). Made when first
 	// needed, as most instances call no function.
 	boundExprs map[boundKey]BoundExpr
+	// signatures holds the return and formal argument types of subroutines
+	// (see signatureType).
+	signatures map[signatureKey]Type
 	// shared is set for the model's own cache, which goroutines share.
 	shared *sharing
 	// base, for the cache of a forked environment (see EnvForks), is the
@@ -1120,7 +1123,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 		case *ast.EnumMember:
 			if e, ok := sym.Owner.(*ast.Enum); ok {
 				t = b.aggregate(e, "")
-				if td := typedefOwning(sym.Scope, e); td != nil {
+				if td := b.m.typedefOwning(sym.Scope, e); td != nil {
 					t = b.typedefType(td)
 				}
 			}
@@ -1136,14 +1139,28 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	return t
 }
 
-// typedefOwning finds the typedef in scope s whose body is the enum e.
-func typedefOwning(s *Scope, e *ast.Enum) *Symbol {
+// typedefOwning finds the typedef in scope s whose body is the enum e. The
+// typedefs of a scope are indexed by their enum the first time one is asked
+// for: each member of each enum looked through every symbol of its scope,
+// which cost the square of the scope's size (LRM 6.19). A scope's symbols do
+// not change once the model is built, and two goroutines building the same
+// index build the same one.
+func (m *Model) typedefOwning(s *Scope, e *ast.Enum) *Symbol {
+	if v, ok := m.enumOwners.Load(s); ok {
+		return v.(map[*ast.Enum]*Symbol)[e]
+	}
+	owners := map[*ast.Enum]*Symbol{}
 	for _, sym := range s.order {
-		if td, ok := sym.Decl.(*ast.Typedef); ok && td.Underlying == ast.Decl(e) {
-			return sym
+		if td, ok := sym.Decl.(*ast.Typedef); ok {
+			if en, ok := td.Underlying.(*ast.Enum); ok {
+				if _, seen := owners[en]; !seen {
+					owners[en] = sym // the first, as the search found
+				}
+			}
 		}
 	}
-	return nil
+	v, _ := m.enumOwners.LoadOrStore(s, owners)
+	return v.(map[*ast.Enum]*Symbol)[e]
 }
 
 // parameterType is the type of a parameter: the declared one, or for an untyped

@@ -218,6 +218,9 @@ type Model struct {
 	// base, which depends on its text alone and is bound again for every
 	// instance and query that reads it; see bindLiteral.
 	literals sync.Map // *ast.Literal to *BLiteral
+	// enumOwners holds, per scope, the typedef that declares each enum
+	// written in it; see typedefOwning.
+	enumOwners sync.Map // *Scope to map[*ast.Enum]*Symbol
 	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
 	// and upMu upward (see sharing).
 	iterMu, madeMu, upMu sync.Mutex

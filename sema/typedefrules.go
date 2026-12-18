@@ -22,12 +22,33 @@ func (c *nameChecker) typedefLater(s *Scope, sym *Symbol, t *ast.Type) bool {
 	// The walk meets a scope's items in order, so a typedef it has not reached
 	// is declared below the use; a forward declaration it has reached lets the
 	// use stand.
-	for _, d := range scopeBody(s) {
-		if f, ok := d.(*ast.Typedef); ok && f != td && f.Name == td.Name && (f.ForwardKind != "" || f.Underlying == nil) && c.declared[f] {
+	for _, f := range c.typedefsNamed(s, td.Name) {
+		if f != td && (f.ForwardKind != "" || f.Underlying == nil) && c.declared[f] {
 			return false
 		}
 	}
 	return true
+}
+
+// typedefsNamed lists, in the order written, the typedefs (forward ones
+// included) that the items of s declare under name. The lists are made once
+// per scope: each use and each typedef looked through the whole scope, which
+// cost the square of its size in a package of many typedefs.
+func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
+	byName, ok := c.typedefs[s]
+	if !ok {
+		byName = map[string][]*ast.Typedef{}
+		for _, d := range scopeBody(s) {
+			if f, ok := d.(*ast.Typedef); ok {
+				byName[f.Name] = append(byName[f.Name], f)
+			}
+		}
+		if c.typedefs == nil {
+			c.typedefs = map[*Scope]map[string][]*ast.Typedef{}
+		}
+		c.typedefs[s] = byName
+	}
+	return byName[name]
 }
 
 func scopeBody(s *Scope) []ast.Decl {
@@ -59,9 +80,8 @@ func (c *nameChecker) forwardKind(s *Scope, t *ast.Typedef) {
 	default:
 		return
 	}
-	for _, d := range scopeBody(s) {
-		f, ok := d.(*ast.Typedef)
-		if !ok || f == t || f.Name != t.Name || f.ForwardKind == "" {
+	for _, f := range c.typedefsNamed(s, t.Name) {
+		if f == t || f.ForwardKind == "" {
 			continue
 		}
 		if f.ForwardKind != kind {
