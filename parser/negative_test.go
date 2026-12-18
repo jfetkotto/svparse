@@ -528,12 +528,15 @@ func TestDPIImportAndSystemNameRules(t *testing.T) {
 func TestEmptyAlwaysAndFinal(t *testing.T) {
 	mustReport(t,
 		"module m; always ; endmodule",
+		"module m; always @( * y = a; endmodule",
 		"module m; always_comb ; endmodule",
 		"module m; final ; endmodule",
 	)
 	mustAccept(t,
 		"module m; initial ; endmodule",
 		"module m; always @(a) ; endmodule",
+		"module m; always @( *) y = a; endmodule",
+		"module m; always @(* ) y = a; endmodule",
 		"module m; always_ff @(posedge c) ; endmodule",
 		"module m; always begin end endmodule",
 		"module m; final begin end endmodule",

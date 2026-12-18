@@ -152,6 +152,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).
+- [x] `bugfix/event-control-star-with-space`: `@( *)` is rejected; white space is
+      allowed between the tokens of `@(*)` (LRM 9.4.2.2, Annex A.6.5).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

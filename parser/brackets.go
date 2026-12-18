@@ -92,6 +92,42 @@ func endsInSemi(toks []preprocessor.Token, i int) bool {
 	return false
 }
 
+// splitSpacedStar returns toks with the "*)" that follows "@(" read as "*" and
+// ")". White space may separate the tokens of an event control "@( * )" (LRM
+// A.6.5 event_control, 9.4.2.2), but the lexer reads "*)" as the end of an
+// attribute instance, so "@( *)" would leave its "(" open for every scan that
+// matches brackets. Splitting it here gives them all the form they handle. toks
+// is returned as it is when there is none.
+func splitSpacedStar(toks []preprocessor.Token) []preprocessor.Token {
+	found := false
+	for i := 2; i < len(toks); i++ {
+		if isSpacedStar(toks, i) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return toks
+	}
+	out := make([]preprocessor.Token, 0, len(toks)+1)
+	for i, t := range toks {
+		if i >= 2 && isSpacedStar(toks, i) {
+			star, rparen := t, t
+			star.Kind, star.Text = token.KindMul, "*"
+			rparen.Kind, rparen.Text, rparen.Character = token.KindRParen, ")", t.Character+1
+			out = append(out, star, rparen)
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// isSpacedStar reports whether toks[i] is the "*)" of "@( *)".
+func isSpacedStar(toks []preprocessor.Token, i int) bool {
+	return toks[i].Kind == token.KindAttrClose && toks[i-1].Kind == token.KindLParen && toks[i-2].Kind == token.KindAt
+}
+
 // closeUnbalanced returns toks with the missing closing brackets added, before
 // a closer of an outer bracket or a keyword of outsideBrackets or blockEnds,
 // and an error for the first of each such group. A line that plainly begins a
@@ -175,6 +211,14 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		switch {
 		case t.Kind == token.KindAttrOpen && i+1 < len(toks) && toks[i+1].Kind == token.KindRParen:
 			// "(*)", an event control of everything.
+			if out != nil {
+				out = append(out, t, toks[i+1])
+			}
+			i++
+			continue
+		case t.Kind == token.KindLParen && i+1 < len(toks) && toks[i+1].Kind == token.KindAttrClose && i > 0 && toks[i-1].Kind == token.KindAt:
+			// "@( *)": white space makes the lexer read "*)" as an attribute
+			// closer, but the pair is a balanced event control (LRM A.6.5).
 			if out != nil {
 				out = append(out, t, toks[i+1])
 			}

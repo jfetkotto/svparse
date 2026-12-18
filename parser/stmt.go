@@ -342,6 +342,14 @@ func (p *parser) parseEventControl(c *ast.TimingControl) {
 		c.Star = true
 	case tok.Kind == token.KindLParen:
 		p.advance()
+		if p.peek().Kind == token.KindAttrClose {
+			// "@( *)" with a space: the lexer reads "*)" as an attribute
+			// closer, but white space is allowed between the tokens of
+			// "@ ( * )" (LRM A.6.5 event_control, 9.4.2.2).
+			p.advance()
+			c.Star = true
+			return
+		}
 		if p.peek().Kind == token.KindMul && p.peekAt(1).Kind == token.KindRParen {
 			p.advance()
 			p.advance()
