@@ -182,6 +182,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/matches-binary-span-escapes-parent`: `if(00matches'{0,A%,00%` makes
       `FuzzParseStmtNeverPanics` fail on span containment (an `Ident` escapes its
       `Binary` parent), already on devel.
+- [ ] `bugfix/conditional-guard-span-escapes-parent`: `0?0?:0&&&` makes
+      `FuzzParseExprNeverPanics` fail on span containment (a `Conditional` escapes
+      its `Conditional` parent), already on devel.
 - [ ] `bugfix/unclosed-attribute-recovery`: an unclosed `(*` attribute (for example
       the `(* )` that an insertion after `@` in `@(* )` leaves) swallows the
       declarations after it, which `parser/recovery_test.go` cannot count while
