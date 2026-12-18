@@ -48,13 +48,23 @@ type parser struct {
 	// sequence_expr). It is used up by that operand. Empty means the event is
 	// not one whose rule is known here, so it is not reported.
 	nextClockClause string
-	// parenClause carries the clause of the operand a "(" begins to
-	// parseParen, which reads it once (see deferStars).
-	parenClause string
+	// parenCtx is handed by parsePropOperand to the parseParen of the group a
+	// "(" begins: the clause that rules a clocking event leading the group
+	// from its context, whether that came from the enclosing group's start
+	// (inherited), and the binding power the operand is read at.
+	parenCtx struct {
+		clause    string
+		inherited bool
+		minBP     int
+	}
+	// operandMinBP is the minBP of the parsePropBP reading the next operand.
+	operandMinBP int
+	// parenDepth counts the groups parseParen is inside in a property.
+	parenDepth int
 	// deferStars holds "@*" and "@(*)" met leading a parenthesised group whose
 	// kind is not known until its ")": a property_expr in parentheses or a
 	// sequence_expr with match items or a repetition (LRM 16.12, 16.7). The
-	// enclosing parseParen reports them.
+	// parseParen that decides the group's kind reports them.
 	deferStars []deferredStar
 	// seqOnly is set while a sequence_expr alone is read (a sequence
 	// declaration, "cover sequence"), where every clocking event is 16.7.
@@ -417,6 +427,5 @@ func endOfName(nameTok preprocessor.Token) (endLine, endCharacter int) {
 // deferredStar is a clocking event "@*" or "@(*)" read at at, to be reported
 // against ctx unless its group turns out to be a sequence_expr.
 type deferredStar struct {
-	at  preprocessor.Token
-	ctx string
+	at preprocessor.Token
 }

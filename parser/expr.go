@@ -677,10 +677,12 @@ func (p *parser) parseParen() ast.Expr {
 	p.advance() // '('
 	innerStart := p.pos
 	var inner ast.Expr
-	mark, ctx, matched := len(p.deferStars), p.parenClause, false
-	p.parenClause = ""
+	mark, ctx, matched := len(p.deferStars), p.parenCtx, false
+	p.parenCtx.clause, p.parenCtx.inherited = "", false
 	if p.inProp > 0 {
-		p.nextClockClause = "?" + ctx // the group's kind is known at its ")"
+		p.parenDepth++
+		defer func() { p.parenDepth-- }()
+		p.nextClockClause = "?" + ctx.clause // the group's kind is known at its ")"
 		inner = p.parsePropBP(pbpLowest)
 		p.nextClockClause = ""
 		if p.peek().Kind == token.KindComma {
@@ -714,25 +716,27 @@ func (p *parser) parseParen() ast.Expr {
 	}
 	p.expectKind("11.11", token.KindRParen, "')'")
 	if len(p.deferStars) > mark {
-		// A group with match items or a repetition is a sequence_expr.
-		seq := matched || p.atRepeat()
-		after := ""
-		if text, _, _, _, ok := p.propInfix(); ok {
+		// A group that is all of an enclosing group's content is decided by
+		// that group.
+		if next := p.peek().Kind; ctx.inherited && p.parenDepth > 1 && (next == token.KindRParen || next == token.KindComma) {
+			return finish(p, start, &ast.Paren{X: inner})
+		}
+		clause := ctx.clause
+		if text, _, bp, _, ok := p.propInfix(); ok && bp >= ctx.minBP {
 			// The group is the left operand of an operator, which decides what
 			// it is: a sequence_expr before |->, |=>, #-#, #=#, ##, intersect
 			// and within, a property_expr before until, iff and implies. Before
-			// and, or and throughout it is not known.
-			after = leftOperandClause[text]
+			// and, or and throughout it is not known. A tighter-binding
+			// operator before is the one that rules it, as in "not (@(*) a)
+			// and b", and ctx has that.
+			clause = leftOperandClause[text]
+		}
+		if matched || p.atRepeat() || p.seqOnly {
+			clause = "16.7" // match items, a repetition, or a sequence alone
 		}
 		for _, d := range p.deferStars[mark:] {
-			if after != "" || p.peekIsInfix() {
-				d.ctx = after
-			}
-			if seq {
-				d.ctx = "16.7"
-			}
-			if d.ctx != "" {
-				p.errorf(d.at, d.ctx, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
+			if clause != "" {
+				p.errorf(d.at, clause, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
 			}
 		}
 		p.deferStars = p.deferStars[:mark]

@@ -79,6 +79,7 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 	}
 	defer p.leaveExpr()
 
+	p.operandMinBP = minBP
 	lhs := p.parsePropOperand()
 	for {
 		text, n, bp, right, ok := p.propInfix()
@@ -194,9 +195,15 @@ func (p *parser) parsePropOperand() ast.Expr {
 		ctl := p.parseTimingControl()
 		switch {
 		case deferred && ctl.Star:
-			p.deferStars = append(p.deferStars, deferredStar{tok, clause})
+			p.deferStars = append(p.deferStars, deferredStar{tok})
 		case clause != "":
 			p.rejectStarClockingEvent(tok, ctl, clause)
+		}
+		// What follows a clocking event is a property_expr or a sequence_expr
+		// ("clocking_event property_expr", "clocking_event sequence_expr").
+		p.nextClockClause = "16.12"
+		if p.seqOnly {
+			p.nextClockClause = "16.7"
 		}
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
 	case tok.Kind == token.KindHashHash:
@@ -219,9 +226,12 @@ func (p *parser) parsePropOperand() ast.Expr {
 	// A boolean term of a sequence is an expression_or_dist (LRM 16.7, Annex
 	// A.2.10), so "req dist {0 := 40, 1 := 60}" may end it.
 	if tok.Kind == token.KindLParen {
-		p.parenClause = strings.TrimPrefix(clause, "?") // for parseParen, whose first operand it rules
+		p.parenCtx.clause = strings.TrimPrefix(clause, "?") // for parseParen
+		p.parenCtx.inherited = strings.HasPrefix(clause, "?")
+		p.parenCtx.minBP = p.operandMinBP
 	}
 	e := p.withDist(p.parseExpr(), start)
+	p.parenCtx.clause, p.parenCtx.inherited = "", false
 	for p.atRepeat() {
 		e = p.parseRepeat(e, start)
 	}
@@ -234,12 +244,6 @@ func (p *parser) parsePropOperand() ast.Expr {
 var leftOperandClause = map[string]string{
 	"|->": "16.7", "|=>": "16.7", "#-#": "16.7", "#=#": "16.7", "##": "16.7", "intersect": "16.7", "within": "16.7",
 	"until": "16.12", "s_until": "16.12", "until_with": "16.12", "s_until_with": "16.12", "iff": "16.12", "implies": "16.12",
-}
-
-// peekIsInfix reports whether a property or sequence binary operator is next.
-func (p *parser) peekIsInfix() bool {
-	_, _, _, _, ok := p.propInfix()
-	return ok
 }
 
 // propertyOnlyRHS gives, for the operators whose right operand is certainly a
@@ -266,6 +270,9 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 		p.advance()
 		cond := p.parseParenCond()
 		p.nextClockClause = "16.12" // property_spec: disable iff (...) property_expr
+		if p.seqOnly {
+			p.nextClockClause = "16.7" // cover sequence ( ... disable iff (...) sequence_expr )
+		}
 		return finish(p, start, &ast.DisableIff{Cond: cond, X: p.parsePropBP(pbpLowest)})
 	case "not":
 		p.advance()

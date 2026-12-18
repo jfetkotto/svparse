@@ -167,8 +167,11 @@ note under it. The history of how v2.0.1 was built is in git.
       property 16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module
       23.3.2). (2) An event leading an operand of `and` or `or` (`a and @(*) b`),
       or a parenthesised group that is itself an operand of `and`, `or` or
-      `throughout` (`(@(*) a) and b`), which is a property_expr (16.12) or a
-      sequence_expr (16.7) according to its operands.
+      `throughout` (`(@(*) a) and b`, outside a sequence declaration or cover
+      sequence, where it is reported as a sequence_expr), which is a
+      property_expr (16.12) or a sequence_expr (16.7) according to its operands.
+      (3) A system call with a clocking_event position other than a sampled
+      value function, `$display(a, @(*))` (A.8.2).
 - [ ] `bugfix/unfinished-property-case-recovery`: `assert property (case (r) 1: a`
       followed by a declaration takes the declaration with it as case items.
 - [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)
