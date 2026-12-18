@@ -527,6 +527,7 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module top #(parameter N = 2); genvar i; for (i = 0; i < N; i++) begin : g leaf #(i) u(); end defparam g[0].u.W = 3; endmodule module leaf #(parameter W = 1); endmodule")
 	f.Add("module a #(parameter N = 1); if (N < 4) a #(N + 1) next(); endmodule")
 	f.Add("module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; localparam type A = B; localparam type B = A; wire A w; endmodule module t #(parameter type T = real); typedef enum T {X, Y} e_t; wire T [1:0] v; endmodule module top; t u (); t #(.T(bit)) v (); endmodule")
+	f.Add("module m; localparam type S = struct packed { struct packed { S x; } y; }; wire S w; endmodule package p; localparam type S = struct packed { struct packed { S x; } y; }; endpackage module n; wire p::S w; endmodule")
 	f.Add("class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(real) c; C d; endmodule")
 	f.Add("interface i; modport m(); endinterface module top; i b(); c u(.x(b.m), .*, .y); wire w; assign q = w; endmodule module c(i x, input y); endmodule bind c chk k(.*);")
 	f.Add("module top; leaf u(1, 2, .p(3)); leaf v[2:0](.*); endmodule module leaf(input [3:0] p, q); endmodule bind top.u : x leaf z();")

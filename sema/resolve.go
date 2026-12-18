@@ -582,6 +582,49 @@ func (b *binder) members(vars []ast.Variable) []Member {
 	return out
 }
 
+// holds reports whether t contains the alias anywhere inside it, through the
+// members of structs and unions and the elements of arrays: a type that holds
+// itself has no size, and whatever walks it would never end (LRM 6.18).
+func holds(t Type, alias *Alias, seen map[Type]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch u := t.(type) {
+	case *Alias:
+		return u == alias || holds(u.Target, alias, seen)
+	case *UnpackedArray:
+		return holds(u.Elem, alias, seen)
+	case *DynamicArray:
+		return holds(u.Elem, alias, seen)
+	case *Queue:
+		return holds(u.Elem, alias, seen)
+	case *AssocArray:
+		return holds(u.Elem, alias, seen)
+	case *PackedArray:
+		return holds(u.Elem, alias, seen)
+	case *Struct:
+		if u.Members == nil {
+			return true // still being built, from inside the type it would hold
+		}
+		for _, m := range u.Members {
+			if holds(m.Type, alias, seen) {
+				return true
+			}
+		}
+	case *Union:
+		if u.Members == nil {
+			return true
+		}
+		for _, m := range u.Members {
+			if holds(m.Type, alias, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // underConstruction reports whether t is a struct or union whose members are
 // still being resolved: a type that names it from inside would hold itself.
 func underConstruction(t Type) bool {
@@ -816,7 +859,7 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 		// A default that names itself, directly or through another parameter,
 		// finds the alias still being made: it has no type, which keeps the
 		// type from being a cycle that whatever walks it would never leave.
-		if target == nil || unfinished(target) != nil || underConstruction(target) {
+		if target == nil || unfinished(target) != nil || underConstruction(target) || holds(target, alias, map[Type]bool{}) {
 			target = Invalid
 		}
 		alias.Target = target

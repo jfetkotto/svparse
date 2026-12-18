@@ -411,6 +411,10 @@ func validNetData(t Type, seen map[Type]bool) bool {
 	}
 	var members []Member
 	switch r := r.(type) {
+	case *Enum:
+		if rb := Resolve(r.Base); IsInvalid(rb) || rb == Type(r) {
+			return true // reported where its base is written
+		}
 	case *UnpackedArray:
 		return validNetData(r.Elem, seen)
 	case *Struct:
@@ -469,21 +473,36 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 		}
 		return ""
 	}
-	// A struct default that has itself as a member holds itself.
+	// A struct default that has itself as a member, at any depth, holds itself.
 	if te, ok := p.DefaultExpr.(*ast.TypeExpr); ok && te.Type.Inline != nil {
-		var members []ast.Variable
-		switch u := te.Type.Inline.(type) {
-		case *ast.Struct:
-			members = u.Members
-		case *ast.Union:
-			members = u.Members
-		}
-		for i := range members {
-			if m := &members[i].Type; m.PackageQualifier == "" && m.Name == p.Name {
-				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: members[i].Pos(),
-					Message: "member " + members[i].Name + " depends on " + p.Name + ", which is defined in terms of itself"})
-				return
+		var scan func(d ast.Decl, depth int) *ast.Variable
+		scan = func(d ast.Decl, depth int) *ast.Variable {
+			if depth > maxDepth {
+				return nil
 			}
+			var members []ast.Variable
+			switch u := d.(type) {
+			case *ast.Struct:
+				members = u.Members
+			case *ast.Union:
+				members = u.Members
+			}
+			for i := range members {
+				m := &members[i]
+				if m.Type.Inline != nil {
+					if v := scan(m.Type.Inline, depth+1); v != nil {
+						return v
+					}
+				} else if m.Type.PackageQualifier == "" && m.Type.Name == p.Name {
+					return m
+				}
+			}
+			return nil
+		}
+		if m := scan(te.Type.Inline, 0); m != nil {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: m.Pos(),
+				Message: "member " + m.Name + " depends on " + p.Name + ", which is defined in terms of itself"})
+			return
 		}
 	}
 	cur := start
@@ -533,8 +552,9 @@ func ParamIsLocal(sym *Symbol) bool {
 	}
 	switch sc := sym.Scope; sc.Kind {
 	case ScopePackage, ScopeUnit, ScopeGenerate, ScopeSubroutine, ScopeBlock:
-		// A parameter of a subroutine or block cannot be reached by an override
-		// (LRM 6.20.2), so it is its declared value.
+		// A type parameter cannot be overridden by defparam (LRM 6.20.3) and
+		// a value parameter of a subroutine or block is taken as local, as slang
+		// does.
 		return true
 	case ScopeClass:
 		// Every parameter in a class body is local, with or without a parameter

@@ -60,6 +60,8 @@ func TestDeclarationRules(t *testing.T) {
 		{"local type parameter holding itself in a struct does not overflow the stack", "package p; localparam type S = struct packed { S q; logic r; }; function bit f(S a, S b); return a == b; endfunction S x, y; function bit g(); return x == y; endfunction endpackage", "invalid-type"},
 		{"type parameter with a dimension names itself", "module m; localparam type A = A [1:0]; endmodule", "invalid-type"},
 		{"type parameters with dimensions in a cycle", "module m; localparam type A = B [1:0]; localparam type B = A; endmodule", "invalid-type,invalid-type"},
+		{"local type parameter holding itself in a nested struct", "module m; localparam type S = struct packed { struct packed { S x; } y; }; wire S w; endmodule package p; localparam type S = struct packed { struct packed { S x; } y; }; endpackage module n; wire p::S w; endmodule", "invalid-type,invalid-type"},
+		{"type parameter naming an enum A does not follow with more errors", "module m; localparam type A = A [1:0]; typedef enum A {X} e_t; endmodule", "invalid-type"},
 		{"type parameter used before its declaration", "module m; localparam type D = E; localparam type E = logic; endmodule", "invalid-type"},
 		{"two packed dimensions on a type default keep their order", "module m #(parameter int N = 4, parameter type T = logic); localparam type Q = T [1:0][N-1:0]; if ($left(Q) != 1) begin : g1 end endmodule", ""},
 		{"type parameter default with a packed dimension", "typedef bit b_t; module m; localparam type L = b_t [1:0]; wire L w; endmodule", "invalid-type"},

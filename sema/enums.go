@@ -126,7 +126,7 @@ func (s *Symbol) declParam() (*ast.Parameter, bool) {
 // permitted, or an integer_vector_type (LRM 6.19 footnote 19). A type parameter
 // that is still one is judged by what it is given.
 func enumBaseProblem(base Type) string {
-	if IsInvalid(base) || isTypeParam(Resolve(base)) {
+	if IsInvalid(Resolve(base)) || isTypeParam(Resolve(base)) {
 		return ""
 	}
 	// "T [3:0]" is judged by what T is given (LRM 6.19 footnote 19).
