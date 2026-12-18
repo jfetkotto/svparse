@@ -125,6 +125,10 @@ type preprocessor struct {
 	// source, and maxSteps bounds it -- see maxPreprocessSteps.
 	steps    int
 	maxSteps int
+
+	// copyAlways turns off passThrough, so a test can hold the two ways a
+	// file can go to each other.
+	copyAlways bool
 }
 
 // maxPreprocessSteps bounds the total work one Preprocess call may do.
@@ -239,7 +243,10 @@ type Macros struct {
 // returned once, where it is written, not once per expansion. A file that is
 // included twice has its comments returned twice; see CommentIndex.
 func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
-	p := newPreprocessor(resolver)
+	return newPreprocessor(resolver).preprocess(path, text, opts)
+}
+
+func (p *preprocessor) preprocess(path, text string, opts Options) Result {
 	p.keepComments = opts.KeepComments
 	p.lexed = opts.Lexed
 	if opts.RecordReferences {
@@ -252,8 +259,10 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	}
 	p.including[path] = true
 	p.pushFile(path, text)
-	p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
-	p.run()
+	if p.copyAlways || !p.passThrough() {
+		p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
+		p.run()
+	}
 	p.reportUnterminatedConditionals()
 	macros := opts.Macros
 	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype || macros.drive != p.drive {
@@ -272,6 +281,37 @@ func PreprocessWithOptions(path, text string, resolver IncludeResolver, opts Opt
 	opts.KeepComments = false
 	r := PreprocessDetailed(path, text, resolver, opts)
 	return r.Tokens, r.Errors
+}
+
+// passThrough handles a file with no backtick token in it: no directive, no
+// macro use, no token paste and no stringizing quote (LRM 22). Every token
+// but the end marker comes out as it went in, settled as emit would, so the
+// file's own slice becomes the output in place, without copying each token
+// into a second one. It reports false, having done nothing, for any other file, and
+// for one longer than the step budget, which run reports.
+func (p *preprocessor) passThrough() bool {
+	toks := p.stack[0].toks
+	if len(toks) > p.maxSteps {
+		return false
+	}
+	for i := range toks {
+		switch toks[i].Kind {
+		case token.KindDirective, token.KindPaste, token.KindMacroQuote, token.KindMacroEscQuote:
+			return false
+		}
+	}
+	n := len(toks)
+	if n > 0 && toks[n-1].Kind == token.KindEOF {
+		n-- // lexer.Lex ends every file with one, which run drops
+	}
+	for i := range toks[:n] {
+		p.settle(&toks[i])
+	}
+	// The design element depth that emit tracks matters only to `resetall,
+	// a directive, so it is not kept here.
+	p.out = toks[:n:n]
+	p.stack, p.steps = nil, len(toks)
+	return true
 }
 
 // newPreprocessor builds a preprocessor with the default step budget.

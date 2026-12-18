@@ -392,3 +392,66 @@ func TestLineCommentInDefineKeepsContinuation(t *testing.T) {
 	assertKinds(t, toks, token.KindDirective, token.KindIdent, token.KindIdent, token.KindLineContinuation,
 		token.KindIdent, token.KindIdent, token.KindIdent, token.KindEOF)
 }
+
+// lexCopying lexes src as Lex did before token texts were slices of the
+// source: every text, and every comment, copied out of the source's runes.
+func lexCopying(src string) ([]token.Token, []token.Comment, []Error) {
+	l := newLexer(src)
+	l.offsets, l.copyText = nil, true
+	l.keepComments = true
+	l.run()
+	return l.toks, l.comments, l.errs
+}
+
+// Token and comment texts are slices of the source, mapped from rune indexes
+// to bytes when the source is not all ASCII. They must be exactly the texts
+// copied from the runes, including for a source that is not valid UTF-8,
+// whose bad bytes []rune turns into U+FFFD.
+func TestTokenTextSlicesSource(t *testing.T) {
+	for _, src := range []string{
+		"module m; logic a; endmodule",
+		"// \u00a9 2026 caf\u00e9\nmodule m; string s = \"\u00e9t\u00e9\"; endmodule",
+		"wire \\\u00e9sc ; assign x = \"\U0001F600\" + 1;",
+		"string s = \"\xff\xfe\"; // \xe9\nlogic \xff b;",
+		"a\u00e9b \u2028 $d\u00e9 8'h\u00e9 `d\u00e9f",
+	} {
+		toks, comments, _ := LexWithComments(src)
+		want, wantComments, _ := lexCopying(src)
+		if len(toks) != len(want) || len(comments) != len(wantComments) {
+			t.Fatalf("%q: %d tokens and %d comments, want %d and %d", src, len(toks), len(comments), len(want), len(wantComments))
+		}
+		for i := range toks {
+			if toks[i] != want[i] {
+				t.Errorf("%q: token %d is %+v, want %+v", src, i, toks[i], want[i])
+			}
+		}
+		for i := range comments {
+			if comments[i] != wantComments[i] {
+				t.Errorf("%q: comment %d is %+v, want %+v", src, i, comments[i], wantComments[i])
+			}
+		}
+	}
+}
+
+func FuzzTokenTextSlicesSource(f *testing.F) {
+	for _, s := range []string{"a \u00e9 b", "\"\xff\"", "// \u00e9\nx", "\\\u00e9 y", "`\u00e9"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		toks, comments, _ := LexWithComments(src)
+		want, wantComments, _ := lexCopying(src)
+		if len(toks) != len(want) || len(comments) != len(wantComments) {
+			t.Fatalf("%d tokens and %d comments, want %d and %d", len(toks), len(comments), len(want), len(wantComments))
+		}
+		for i := range toks {
+			if toks[i] != want[i] {
+				t.Fatalf("token %d is %+v, want %+v", i, toks[i], want[i])
+			}
+		}
+		for i := range comments {
+			if comments[i] != wantComments[i] {
+				t.Fatalf("comment %d is %+v, want %+v", i, comments[i], wantComments[i])
+			}
+		}
+	})
+}

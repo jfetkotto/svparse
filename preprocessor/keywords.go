@@ -127,6 +127,16 @@ var knownKeywordVersions = map[string]bool{
 // emit appends tok to the output, demoting a keyword that the current
 // `begin_keywords region does not reserve to an identifier.
 func (p *preprocessor) emit(tok Token) {
+	p.settle(&tok)
+	p.trackDesignElement(tok)
+	p.put(tok)
+}
+
+// settle gives a token what the directives in force say about it: a keyword
+// the current `begin_keywords region does not reserve becomes an identifier
+// (LRM 22.14), and the keyword that opens a module, interface or program
+// takes the `default_nettype and `unconnected_drive in force (LRM 22.8, 22.9).
+func (p *preprocessor) settle(tok *Token) {
 	if tok.Kind == token.KindKeyword && len(p.keywords) > 0 {
 		if set := p.keywords[len(p.keywords)-1]; set != nil && !set(tok.Text) {
 			tok.Kind = token.KindIdent
@@ -148,8 +158,6 @@ func (p *preprocessor) emit(tok Token) {
 			}
 		}
 	}
-	p.trackDesignElement(tok)
-	p.put(tok)
 }
 
 // outChunk is the number of tokens in each chunk of output after the first.

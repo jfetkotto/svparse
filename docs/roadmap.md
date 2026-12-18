@@ -267,3 +267,15 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [ ] `perf`: close the gap to slang on large designs
       (`docs/speed-memory-comparison.md`; cva6 `check` 0.12 s against 0.07 s).
+- [x] `perf/token-stream-allocation`: token and comment texts are slices of the
+      source, not one string each; the lexer's token slice doubles when it
+      outgrows its first guess; a file with no backtick token is passed
+      through without a second copy of its tokens. Allocations per parse fall
+      by half.
+- [ ] `perf/lexer-byte-index`: the lexer still copies the source into a
+      `[]rune` (4 bytes per byte, about 7% of what parsing cva6 allocates);
+      index the bytes and decode only a non-ASCII rune.
+- [ ] `perf/lex-into-preprocessor`: the lexer's 40-byte tokens are copied into
+      88-byte `preprocessor.Token`s, so the lexer's slice is thrown away at
+      once (about 10% on cva6). Lexing straight into the preprocessor's slice
+      needs a new lexer entry point, an API decision.

@@ -8,6 +8,7 @@ package lexer
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/svparse/v2/token"
 )
@@ -47,16 +48,64 @@ func LexWithComments(src string) ([]token.Token, []token.Comment, []Error) {
 // a typical one with its space: growing the slice token by token copied it
 // several times over.
 func newLexer(src string) *lexer {
-	return &lexer{runes: []rune(src), toks: make([]token.Token, 0, len(src)/bytesPerToken+1)}
+	l := &lexer{src: src, runes: []rune(src), toks: make([]token.Token, 0, len(src)/bytesPerToken+1)}
+	if !isASCII(src) {
+		l.mapOffsets()
+	}
+	return l
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// mapOffsets records where each rune of a source that is not all ASCII starts
+// in its bytes, so that text can still slice the source. A source that is not
+// valid UTF-8 keeps no map: []rune turned each bad byte into U+FFFD, and text
+// copies the runes so that a token's text stays exactly what it was.
+func (l *lexer) mapOffsets() {
+	if !utf8.ValidString(l.src) {
+		l.copyText = true
+		return
+	}
+	l.offsets = make([]int32, 0, len(l.runes)+1)
+	for b := range l.src {
+		l.offsets = append(l.offsets, int32(b))
+	}
+	l.offsets = append(l.offsets, int32(len(l.src)))
+}
+
+// text is the source text of runes [a, b). It is a slice of the source, not a
+// copy: one string per token was most of what lexing allocated. The tokens
+// (and what is built from them) therefore keep the source text alive.
+func (l *lexer) text(a, b int) string {
+	switch {
+	case l.copyText:
+		return string(l.runes[a:b])
+	case l.offsets != nil:
+		return l.src[l.offsets[a]:l.offsets[b]]
+	}
+	return l.src[a:b]
 }
 
 const bytesPerToken = 6
 
 type lexer struct {
+	src   string
 	runes []rune
-	i     int
-	line  int
-	char  int // UTF-16 column
+	// offsets maps a rune index to its byte offset in src, with one more entry
+	// for the end; nil when src is all ASCII and the two are the same.
+	offsets []int32
+	// copyText is set when src is not valid UTF-8 (see mapOffsets).
+	copyText bool
+	i        int
+	line     int
+	char     int // UTF-16 column
 
 	toks []token.Token
 	errs []Error
@@ -155,6 +204,13 @@ func (l *lexer) emit(kind token.Kind, text string, line, char int) {
 		l.brokeLine = false
 		l.inDefine = kind == token.KindLineContinuation
 	}
+	if len(l.toks) == cap(l.toks) && cap(l.toks) >= 256 {
+		// A source denser than bytesPerToken (short names, no comments)
+		// outgrows the first guess. Doubling copies the tokens about once
+		// in all; append's own growth, a quarter at a time for a slice
+		// this size, copied them several times over.
+		l.toks = append(make([]token.Token, 0, 2*cap(l.toks)), l.toks...)
+	}
 	l.toks = append(l.toks, token.Token{Kind: kind, Text: text, Line: line, Character: char})
 }
 
@@ -190,7 +246,7 @@ func (l *lexer) recordComment(start, line, char int) {
 		own = endLine < line
 	}
 	l.comments = append(l.comments, token.Comment{
-		Text: string(l.runes[start:l.i]), Line: line, Character: char, OwnLine: own,
+		Text: l.text(start, l.i), Line: line, Character: char, OwnLine: own,
 	})
 }
 
@@ -239,12 +295,12 @@ func (l *lexer) scanEscapedIdent() {
 	if l.i < len(l.runes) && l.runes[l.i] == '\r' && l.peek(1) == '\n' {
 		l.advance() // '\r'
 		l.advance() // '\n'
-		l.emit(token.KindLineContinuation, string(l.runes[start:l.i]), startLine, startChar)
+		l.emit(token.KindLineContinuation, l.text(start, l.i), startLine, startChar)
 		return
 	}
 	if l.i < len(l.runes) && l.runes[l.i] == '\n' {
 		l.advance()
-		l.emit(token.KindLineContinuation, string(l.runes[start:l.i]), startLine, startChar)
+		l.emit(token.KindLineContinuation, l.text(start, l.i), startLine, startChar)
 		return
 	}
 
@@ -264,10 +320,10 @@ func (l *lexer) scanEscapedIdent() {
 	}
 	if l.i == start+1 {
 		l.errorf(startLine, startChar, "5.6.1", "'\\' not followed by an identifier character")
-		l.emit(token.KindInvalid, string(l.runes[start:l.i]), startLine, startChar)
+		l.emit(token.KindInvalid, l.text(start, l.i), startLine, startChar)
 		return
 	}
-	l.emit(token.KindIdent, string(l.runes[start:l.i]), startLine, startChar)
+	l.emit(token.KindIdent, l.text(start, l.i), startLine, startChar)
 }
 
 // scanDollarOrSystemIdent scans a system task/function name ($display,
@@ -282,7 +338,7 @@ func (l *lexer) scanDollarOrSystemIdent() {
 		for l.i < len(l.runes) && isIdentChar(l.runes[l.i]) {
 			l.advance()
 		}
-		l.emit(token.KindSystemIdent, string(l.runes[start:l.i]), startLine, startChar)
+		l.emit(token.KindSystemIdent, l.text(start, l.i), startLine, startChar)
 		return
 	}
 	l.emit(token.KindDollar, "$", startLine, startChar)
@@ -294,7 +350,7 @@ func (l *lexer) scanIdentOrKeyword() {
 	for l.i < len(l.runes) && isIdentChar(l.runes[l.i]) {
 		l.advance()
 	}
-	text := string(l.runes[start:l.i])
+	text := l.text(start, l.i)
 	kind := token.KindIdent
 	if token.Keywords[text] {
 		kind = token.KindKeyword
