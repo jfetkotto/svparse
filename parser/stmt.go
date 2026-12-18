@@ -809,7 +809,7 @@ func (p *parser) headerEnd() int {
 func (p *parser) parseForHeader(n *ast.For) {
 	// init
 	if p.peek().Kind != token.KindSemi {
-		if tok := p.peek(); (tok.Kind == token.KindKeyword && (dataTypeKeywords[tok.Text] || tok.Text == "var" || tok.Text == "automatic" || tok.Text == "static" || isTypeRefStart(tok, p.peekAt(1)))) ||
+		if tok := p.peek(); (tok.Kind == token.KindKeyword && (dataTypeKeywords[tok.Text] || aggregateKeywords[tok.Text] || tok.Text == "var" || tok.Text == "automatic" || tok.Text == "static" || isTypeRefStart(tok, p.peekAt(1)))) ||
 			(tok.Kind == token.KindIdent && p.looksLikeTypedDeclaration()) {
 			groups, closed := p.splitByComma(token.KindSemi, false)
 			if !closed {

@@ -119,6 +119,8 @@ note under it. The history of how v2.0.1 was built is in git.
       that reads it are rejected (LRM 13.5.2). With it, `const` and `static`
       are carried to the formals that take their direction from the one before
       (LRM 13.3).
+- [x] `bugfix/for-enum-initialisation`: `for (enum {A, B} f = A; ...)` and a struct
+      or union type in a for initialisation are rejected (LRM 12.7.1, Annex A.6.8).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
