@@ -297,15 +297,20 @@ func (p *parser) parseArgEntry(group []preprocessor.Token, isPrototype bool) (as
 	// "[ const ] ref [ static ] [ var ]" and a bare "var" both put the optional
 	// var last (LRM Annex A.2.7 tf_port_item), after the static or alone when
 	// the direction is inherited from the previous argument.
+	varAt := sub.pos // where an unnamed prototype type is read from, "var" included
+	if isVar {
+		varAt--
+	}
 	if !isVar && sub.peek().Text == "var" && (dir == ast.DirUnspecified || static) {
+		isVar = true
 		sub.advance()
 	}
 
 	if isPrototype {
 		// "input" alone is a direction with an implicit type and no name.
-		t, ok := ast.Type{}, dir != ast.DirUnspecified && sub.pos == len(sub.toks)
+		t, ok := ast.Type{}, (dir != ast.DirUnspecified || isVar) && sub.pos == len(sub.toks)
 		if !ok {
-			t, ok = sub.unnamedPrototypeType()
+			t, ok = p.newSubParser(sub.toks[varAt:]).unnamedPrototypeType()
 		}
 		if ok {
 			arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: t}
@@ -318,7 +323,12 @@ func (p *parser) parseArgEntry(group []preprocessor.Token, isPrototype bool) (as
 		// Only a prototype may leave the name out (LRM 13.3, Annex A.2.7
 		// footnote 28). Say so, rather than what the generic parse would.
 		probe := p.newSubParser(sub.toks[sub.pos:])
-		if _, ok := probe.unnamedPrototypeType(); ok || (dir != ast.DirUnspecified && probe.pos == len(probe.toks)) {
+		_, ok := probe.unnamedPrototypeType()
+		if !ok && isVar && probe.peek().Kind == token.KindLBrack {
+			probe.parseDims() // "var [3:0]": an implicit type of packed dimensions, and no name
+			ok = probe.pos == len(probe.toks)
+		}
+		if ok || ((dir != ast.DirUnspecified || isVar) && sub.pos == len(sub.toks)) {
 			p.errorf(group[0], "13.3", "an argument needs a name, which only a prototype may leave out")
 			return ast.Arg{}, false
 		}

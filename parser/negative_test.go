@@ -603,6 +603,8 @@ func TestVarAfterRefStaticArgument(t *testing.T) {
 		"module m; task automatic t(const ref static var int x, var y); endtask endmodule",
 		"class C; extern function void f(ref static var logic); endclass",
 		"class C; extern function void f(var logic, var int); endclass",
+		"class C; extern function int f(var); extern function int k(var, var); extern function int l(int a, var); endclass",
+		"class C; extern function int j(var [3:0]); extern function int q(ref static var); extern function int r(var signed); endclass",
 	)
 	mustReport(t,
 		"module m; function automatic void f(ref static var); endfunction endmodule",
