@@ -47,6 +47,9 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		if IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
 			continue
 		}
+		if tagged && Resolve(t) == Void {
+			continue // only the tag is significant (LRM 7.3.2)
+		}
 		if !IsIntegral(t) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2.1", Severity: diag.Error, Range: m.Pos(),
 				Message: "member " + m.Name + " of a packed aggregate is " + t.String() + ", which is not a packed type"})

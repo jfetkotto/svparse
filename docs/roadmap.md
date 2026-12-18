@@ -162,6 +162,9 @@ note under it. The history of how v2.0.1 was built is in git.
       reg type with a packed dimension (`typedef logic b_t; enum b_t [1:0]`) is
       accepted as an unsigned vector (LRM 6.19 footnote 19, 7.4.1), not
       rejected and replaced by `int`.
+- [x] `bugfix/void-member-packed-tagged-union`: a `void` member of a packed
+      tagged union is accepted (LRM 7.3.2); in a packed struct or a packed
+      untagged union it is still rejected (LRM 7.2.1, 7.3.1).
 
 ## Decisions to make
 

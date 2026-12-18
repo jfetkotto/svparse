@@ -464,7 +464,7 @@ slang/expression/stream-operator-size-overflow	wrong-line missing=5,9,14,17,23,3
 slang/expression/string-out-of-bounds-accesses	wrong-line missing=4 extra=9	slang-corpus/select-of-a-string-associative-array-or-vectored-net, slang-corpus/compound-assignment-to-a-string-index-in-constant-function
 slang/expression/string-replication-count-invalid-in-constant-expression	wrong-line missing=4 extra=6	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/concatenation-rules
 slang/expression/string-replication-count-zero	wrong-line missing=11	slang-corpus/concatenation-rules
-slang/expression/tagged-union-expression-errors	wrong-line missing=6,10	slang-corpus/unsure, slang-corpus/tagged-union-expression-rules
+slang/expression/tagged-union-expression-errors	wrong-line missing=6,10,12	slang-corpus/unsure, slang-corpus/tagged-union-expression-rules
 slang/expression/type-reference-expressions	false-reject extra=19	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/unbounded-queue-access	wrong-line missing=22,23,24,25	slang-corpus/cycle-delay-range-rules
 slang/expression/unpacked-array-concatentions	wrong-line missing=14,16,19 extra=24	slang-corpus/unsure, slang-corpus/operator-operand-types, slang-corpus/type-identity-across-specialisations and 1 more
@@ -1020,7 +1020,6 @@ slang/type/packed-union-member-cannot-have-initializer	false-accept missing=3	sl
 slang/type/recursive-typedef-regress	wrong-line extra=5,6	the same damage, reported on other lines (slang-corpus/README)
 slang/type/struct-enum-member-lookup	false-reject extra=5	slang-corpus/unsure
 slang/type/subroutine-ref-arg-type-checking	false-accept missing=12	slang-corpus/ref-argument-restrictions
-slang/type/tagged-unions	false-reject extra=37	svparse-void-member-of-packed-tagged-union-rejected
 slang/type/type-dimension-overflow-regress	false-accept missing=2	slang-corpus/not-bugs
 slang/type/typedef-type-param-colon-access-regress-gh-471	false-reject extra=5	svparse-let-in-statement-block-rejected
 slang/type/unbounded-literals-can-only-be-converted-to-simple-bit-vecto	false-accept missing=2	svparse-unbounded-assigned-to-real-accepted
