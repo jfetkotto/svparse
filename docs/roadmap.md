@@ -126,9 +126,6 @@ note under it. The history of how v2.0.1 was built is in git.
       needs `= expression` (LRM 12.7.1, Annex A.6.8).
 - [x] `bugfix/ref-static-var-argument`: `ref static var int x` and a bare `var r`
       in an argument list are rejected (LRM 13.3, Annex A.2.7).
-- [x] `bugfix/net-of-type-parameter`: a net of a packed array or packed struct
-      built on a type parameter (`wire T [1:0] w;`) is reported as not 4-state
-      (LRM 6.7.1).
 - [x] `bugfix/net-of-type-parameter`: a net of a packed array or struct built on
       an overridable type parameter (`wire T [1:0] w;`) is not reported as not
       4-state, since an instance decides it. A type parameter nothing can override
