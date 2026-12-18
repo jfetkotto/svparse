@@ -331,6 +331,23 @@ note under it. The history of how v2.0.1 was built is in git.
       (`sema/subwrites.go`), the linear child scans of `elab/interfaces.go`
       and its neighbours (a 32,000-wide interface array), and one goroutine
       pool start per instance with an upward name (`elab/assigncheck.go`).
+- [x] `bugfix/call-argument-reparse`: a call argument read again as a property,
+      sequence or event expression (LRM 16.8.1) no longer reads every argument
+      nested in it again: what each nested argument gave is kept for the
+      enclosing one, so the cost is linear in the depth. Sixteen levels of
+      `f((` around `a negedge` took 19 s and 26 GB, now 70 us; twenty levels
+      of `f(... |-> 1)` took 540 ms, now 44 us. Past the expression depth
+      limit (512) a nested argument met again keeps its first reading.
+- [ ] `bugfix/matches-guard-reparse`: a `matches` with an `&&&` guard and no
+      `?` after it is read, then dropped and read on from its operand, so
+      nested ones cost twice as much a level: `(a matches 1 &&& ` nested 16
+      deep around `b` takes 50 ms, and in an `if` condition 101 ms
+      (`tryMatchesCond`, `parseGuardFrom`). Legal forms, with a `?`, are linear.
+- [ ] `perf/nested-scan-per-level`: a few scans run once per nesting level to
+      the end of the group, so are quadratic in the depth, though small: an
+      argument's look for an edge keyword (`argHasEdge`), and the look past
+      `with (...)` for a `{` (`parseWithClause`): 400 nested `with (` take
+      2.8 ms.
 - [x] `perf/pattern-fill`: a pattern item given to many elements
       (`'{default: v}`, a replication) is bound, and for a constant evaluated,
       once and shared (LRM 10.9.1). `logic [7:0] mem [0:1048575] = '{default: '0};`

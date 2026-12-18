@@ -163,6 +163,7 @@ func (p *parser) spanFrom(i int) ast.Position {
 
 	if p.pos <= i { // nothing consumed
 		p.zeroWidthSet, p.zeroWidthAt = true, i
+		p.zeroWidthSets++
 		p.zeroWidthLine, p.zeroWidthCol = pos.Line, pos.Character
 		return pos
 	}
@@ -1225,7 +1226,8 @@ func (p *parser) parseCallArgs(typeFirst bool) []ast.Expr {
 	return args
 }
 
-func (p *parser) parseArg(maybeType bool) ast.Expr {
+// parseArgOnce reads one call argument; parseArg is what callers use.
+func (p *parser) parseArgOnce(maybeType bool) ast.Expr {
 	start := p.pos
 	tok := p.peek()
 	switch {
@@ -1290,6 +1292,7 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 		// "s(((x iff y) or negedge clk))": an event expression in parentheses
 		// reads as an expression until its edge term. Keep what was read if
 		// it is no better read as a property expression.
+		p.argRereads++
 		afterPos, afterErrs := p.pos, append([]Error(nil), p.errs[saveErrs:]...)
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
 		saved := p.eventOperand
@@ -1311,6 +1314,7 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 		// "chk(.p(a |-> b))", "s(a ##1 b)": a property or sequence expression
 		// as an actual argument (LRM 16.8.1, A.2.5). An operator only those
 		// have follows, so read the argument again as one.
+		p.argRereads++
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
 		saved := p.eventOperand
 		p.eventOperand = true

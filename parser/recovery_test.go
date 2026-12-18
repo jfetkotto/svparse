@@ -113,6 +113,8 @@ func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
 		"module m; initial begin randsequence(s) s : a;\nendmodule",
 		"module m; clocking cb @(\nendmodule",
 		"module m; covergroup g; cross x, y { function\nendmodule",
+		"module m; initial x = " + strings.Repeat("f((", 30) + "a negedge\nendmodule",
+		"module m; initial x = " + strings.Repeat("f(", 30) + "a |-> \nendmodule",
 	} {
 		if !declares(src+after, false) {
 			t.Errorf("what follows is lost: %q", src)
@@ -130,6 +132,8 @@ func TestBrokenInputIsFast(t *testing.T) {
 		"randsequence":               "module m; initial " + strings.Repeat("randsequence ", n),
 		"lines in an open list":      "module m (\n" + strings.Repeat("logic a\n", n),
 		"triple quotes":              "module m;\n" + strings.Repeat("\"\"\"\n", n/10),
+		// Each level was once read two or three times over.
+		"nested call arguments": "module m;\n" + strings.Repeat("initial x = "+strings.Repeat("f((", 200)+"a negedge\n", 20),
 	} {
 		start := time.Now()
 		declares(src, false)

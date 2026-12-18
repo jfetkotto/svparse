@@ -288,6 +288,12 @@ func FuzzParseNeverPanics(f *testing.F) {
 	for _, s := range seeds {
 		f.Add(s)
 	}
+	// Deeply nested call arguments, whole and broken, which once cost time
+	// exponential in their depth.
+	for _, s := range nestedArgShapes {
+		f.Add(nestedArgSource(s.open, s.leaf, s.tail, 40))
+	}
+	f.Add(strings.Repeat("f((", 40) + "a negedge" + strings.Repeat("))", 20))
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("fuzz.sv", src, nil)
 		Parse("fuzz.sv", toks)

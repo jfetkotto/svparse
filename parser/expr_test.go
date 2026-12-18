@@ -449,6 +449,9 @@ func FuzzParseExprNeverPanics(f *testing.F) {
 	f.Add("a ? b")
 	f.Add("{<<{")
 	f.Add(`\esc+ape `)
+	f.Add(strings.Repeat("f((", 40) + "a negedge" + strings.Repeat("))", 40))
+	f.Add(strings.Repeat("f(", 40) + "a |-> 1" + strings.Repeat(" |-> 1)", 40))
+	f.Add(strings.Repeat("f(", 40) + "a ##1 b" + strings.Repeat(" ##1", 20))
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, lexOK := lexExpr(src)
 		e, errs := ParseExpr(toks) // must not panic or hang
