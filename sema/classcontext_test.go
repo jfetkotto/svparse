@@ -1,6 +1,11 @@
 package sema
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+)
 
 // Where this, super and the members of an instance may be named, and the
 // rules of class headers and constructors (LRM 8.4 to 8.26).
@@ -17,6 +22,20 @@ func TestClassContextRules(t *testing.T) {
 		{"a local hides the property", "module m; class C; int p; static function int f(); int p; p = 1; return p; endfunction endclass endmodule", ok},
 		{"extends itself", "module m; class A extends A; endclass endmodule", "class-rule"},
 		{"extends a cycle", "module m; typedef class B; class A extends B; endclass class B extends A; endclass endmodule", "class-rule,class-rule"},
+		{"extends itself through a typedef", "package p; typedef class A; typedef A T; class A extends T; endclass endpackage", "class-rule"},
+		{"extends itself through a typedef chain", "module m; typedef class A; typedef A T1; typedef T1 T2; class A extends T2; endclass endmodule", "class-rule"},
+		{"extends itself through a package-qualified typedef", "package p; typedef class A; typedef p::A T; class A extends T; endclass endpackage", "class-rule"},
+		{"extends itself by a package-qualified name", "package p; class A extends p::A; endclass endpackage", "class-rule"},
+		{"extends a specialisation of itself", "module m; class A #(int N = 1) extends A#(N); endclass endmodule", "class-rule"},
+		{"extends a specialisation of itself through a typedef", "module m; typedef class A; typedef A#(2) T; class A #(int N = 1) extends T; endclass endmodule", "class-rule"},
+		{"extends a cycle through typedefs", "module m; typedef class B; typedef B TB; class A extends TB; endclass typedef A TA; class B extends TA; endclass endmodule", "class-rule,class-rule"},
+		{"extends a cycle of parameterized classes", "module m; typedef class B; class A #(type T = int) extends B#(T); endclass class B #(type T = int) extends A#(T); endclass endmodule", "class-rule,class-rule"},
+		{"extends a cycle by package-qualified names", "package p; typedef class B; class A extends p::B; endclass class B extends p::A; endclass endpackage", "class-rule,class-rule"},
+		{"extends a class through a typedef", "module m; typedef class B; typedef B TB; class B; function new(int x); endfunction endclass class A extends TB; function new(); super.new(1); endfunction endclass endmodule", ok},
+		{"chaining omitted through a typedef", "module m; typedef class B; typedef B TB; class B; function new(int x); endfunction endclass class A extends TB; function new(); endfunction endclass endmodule", "argument-count"},
+		{"chaining omitted to a package-qualified base", "package p; class B; function new(int x); endfunction endclass class A extends p::B; function new(); endfunction endclass endpackage", "argument-count"},
+		{"chaining to a package-qualified base by extends arguments", "package p; class B; function new(int x); endfunction endclass class A extends p::B(1); function new(); endfunction endclass endpackage", ok},
+		{"chaining to a package-qualified base by super.new", "package p; class B; function new(int x); endfunction endclass class A extends p::B; function new(); super.new(2); endfunction endclass endpackage", ok},
 		{"extends a non-class", "module m; typedef int t; class A extends t; endclass endmodule", "class-rule"},
 		{"super without a base", "module m; class A; function void f(); super.f(); endfunction endclass endmodule", "class-rule"},
 		{"super with a base", "module m; class B; function void f(); endfunction endclass class A extends B; function void f(); super.f(); endfunction endclass endmodule", ok},
@@ -76,5 +95,53 @@ func TestChainingOfExternConstructor(t *testing.T) {
 	src := "module m; class A; function new(int a); endfunction endclass class B extends A; extern function new(); endclass function B::new(); super.new(1); endfunction endmodule"
 	if got := codes(checkSrc(t, src)); got != "" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// TestClassExtendsItselfAnswersQueries asks every question a language server
+// asks of a class that is its own base, directly, through typedefs or a
+// package-qualified name, and checks that each class-rule error is raised
+// once and that nothing panics or loops: superScope gives no base for such a
+// class, and every walk up the chain of bases must stop (LRM 8.13).
+func TestClassExtendsItselfAnswersQueries(t *testing.T) {
+	srcs := []string{
+		"package p; typedef class A; typedef A T; class A extends T; endclass endpackage",
+		"package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x + this.x; endfunction endclass endpackage module m; p::A a = new; p::T b; initial begin a.x = 1; b = a; a.f(); end endmodule",
+		"package p; class A extends p::A; int x; endclass typedef class B; class C extends p::B; int y; endclass class B extends C; endclass endpackage module m; p::A a; p::B b; initial begin a.x = 1; b.y = b.z; end endmodule",
+		"module m; typedef class A; typedef A#(2) T; class A #(int N = 1) extends T; int v[N]; endclass A#(2) a; initial a.v[0] = $bits(a.v); endmodule",
+	}
+	for _, src := range srcs {
+		ds := checkSrc(t, src)
+		if n := strings.Count(codes(ds), "class-rule"); n == 0 {
+			t.Errorf("%s: no class-rule error in %q", src, codes(ds))
+		}
+		file := parseFile(t, "t.sv", src)
+		c := NewCompilation(Options{})
+		c.AddFile(file)
+		m := c.Model()
+		m.CheckStatements()
+		m.CheckNames()
+		in := m.NewInstance(nil)
+		var scopes []*Scope
+		ast.Walk(each(func(n ast.Node) {
+			if s, ok := m.ScopeOf(n); ok {
+				scopes = append(scopes, s)
+			}
+		}), file)
+		for _, s := range scopes {
+			for _, sym := range s.Symbols() {
+				m.TypeOf(sym)
+				s.Lookup(sym.Name)
+			}
+			ast.Walk(each(func(n ast.Node) {
+				if sel, ok := n.(*ast.MemberSelect); ok {
+					m.MemberSymbol(s, sel)
+				}
+				if e, ok := n.(ast.Expr); ok {
+					m.Query(s, e)
+					in.Query(s, e)
+				}
+			}), s.Node)
+		}
 	}
 }

@@ -91,6 +91,8 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 }
 
 func FuzzCheckNames(f *testing.F) {
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module m(input a); logic v; assign v = a & nosuch; leaf u(.p(zz)); endmodule")
 	f.Add("package p; localparam int X = p::Y; endpackage module m; import p::*; initial $display(X, top); endmodule")
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")

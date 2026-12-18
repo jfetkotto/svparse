@@ -253,6 +253,18 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/predicate-clause-boolean`: a cond_predicate clause that cannot
       convert to a boolean, such as an unpacked struct, is not reported (LRM
       12.6.2, 12.4).
+- [x] `bugfix/class-extends-self-typedef`: a class that extends itself through
+      a typedef (`typedef A T; class A extends T;`) or by a package-qualified
+      name (`class A extends p::A`) panicked `CheckStatements` or was not
+      reported; it is now reported as extending itself (LRM 8.13), as is a
+      cycle of package-qualified bases.
+- [ ] `bugfix/interface-class-extends-self`: an interface class that extends
+      itself (`interface class I extends I;`) is accepted, by slang too. Find
+      the rule in LRM 8.26 before reporting it.
+- [ ] `bugfix/fuzz-check-names-duplicate`: `FuzzCheckNames` fails on
+      `package p;A X module A import p::*initial A ;A A` because
+      `duplicate-declaration` is not among the codes it allows; decide whether
+      the report is right or the list is short.
 
 ## Decisions to make
 

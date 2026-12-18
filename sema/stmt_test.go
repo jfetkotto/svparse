@@ -276,6 +276,8 @@ func TestCorpusStatementChecks(t *testing.T) {
 }
 
 func FuzzCheckStatements(f *testing.F) {
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module m (input a); logic v; wire w; assign v = a; always_comb v = 0; initial begin w = 1; a = 2; break; end function int f(); #1; return; endfunction endmodule")
 	f.Add("class C; function void f(); return 1; endfunction endclass module m; genvar g; initial g = 1; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
