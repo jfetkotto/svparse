@@ -191,9 +191,17 @@ note under it. The history of how v2.0.1 was built is in git.
       pattern's constant_expression are not checked against the matched value
       (LRM 12.6.1); check whether `slang-corpus/pattern-matching-types` covers
       it.
-- [ ] `bugfix/triple-and-outside-predicate`: `a &&& b` outside a cond_predicate
-      (`assign q = a &&& b;`) is accepted as a predicate, but `&&&` is one
-      token there with no meaning (LRM A.6.6); slang reports it.
+- [ ] `bugfix/triple-and-outside-predicate`: `&&&` outside a cond_predicate is
+      accepted as one, though only a conditional's predicate and an `if`
+      condition take it (LRM A.6.6, A.6.8): `assign z = c &&& dd;`,
+      `while (c &&& dd)`, `do ... while (c &&& dd);`, `assert (c &&& dd);` and
+      `if ((c &&& dd))` (an expression, not a cond_predicate). slang reports
+      all of them.
+- [ ] `bugfix/case-matches-one-guard`: `case (x) matches 5 &&& c &&& dd:` is
+      accepted, but a case pattern item takes one guard expression (LRM A.6.7).
+- [ ] `bugfix/predicate-clause-boolean`: a cond_predicate clause that cannot
+      convert to a boolean, such as an unpacked struct, is not reported (LRM
+      12.6.2, 12.4).
 
 ## Decisions to make
 

@@ -47,3 +47,9 @@ module m; assign w = v matches tagged Invalid ? 1 : 0; endmodule
 module m; assign z = c &&& x matches 5 ? 1 : 0; assign w = c &&& d ? 1 : 0; always_comb begin if (c &&& d) z = 1; if (c &&& x matches 5) z = 2; if (x matches 5 ? 1 : 0 &&& y matches 6) z = 3; if (x matches 5 ? 1 : 0 &&& c) z = 4; end endmodule
 //= a conditional constant pattern in a case matches item
 module m; always_comb case (x) matches 5 ? 1 : 2: z = 4; default: z = 5; endcase endmodule
+//= a &&& predicate inside the then-branch and brackets of a conditional
+module m; assign z = a ? c &&& dd ? 1 : 2 : 0; assign y = a ? (c &&& dd ? 1 : 2) : 0; assign w = a ? f(c &&& dd ? 1 : 0) : y; assign v = a ? {3'b0, c &&& dd ? 1'b1 : 1'b0} : y; assign u = x matches 5 ? (c &&& dd ? 1 : 2) : 3; always_comb if (x matches 5 &&& (c &&& dd ? 1 : 0)) z = 1; endmodule
+//= a &&& predicate in the else-branch nests to the right
+module m; assign z = a ? 0 : c &&& dd ? 1 : 2; assign y = a ? x : y &&& c ? 1 : 0; assign w = x matches 5 ? 1 : 0 &&& y matches 6 ? 2 : 3; always_comb if (x matches 5 ? 1 : 0 &&& y matches 6) z = 3; endmodule
+//= a long &&& chain is one left-nested chain
+module m; always_comb if (c &&& dd &&& x matches 5 &&& a) z = 2; endmodule

@@ -230,7 +230,14 @@ func startsExpr(tok preprocessor.Token) bool {
 
 // parseExpr parses a full expression, including the lowest-precedence
 // implication operators.
+//
+// A full expression is also what every bracketed position holds, so it starts
+// afresh: a "&&&" inside brackets never belongs to an enclosing guard or
+// then-branch (LRM A.8.3), and "a ? (c &&& d ? 1 : 2) : 0" is legal.
 func (p *parser) parseExpr() ast.Expr {
+	savedStop, savedNeed := p.stopTripleAnd, p.needQuest
+	p.stopTripleAnd, p.needQuest = false, false
+	defer func() { p.stopTripleAnd, p.needQuest = savedStop, savedNeed }()
 	return p.parseExprBP(bpLowest)
 }
 
@@ -260,18 +267,7 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 		}
 
 		if tok.Kind == token.KindQuest && bpCond >= minBP {
-			p.advance()
-			// The branches are plain expressions, so a "&&&" ends the
-			// then-branch (it is no clause separator there) and the
-			// else-branch (LRM A.8.3).
-			then := p.withoutTripleAnd(func() ast.Expr { return p.parseExprBP(bpLowest) })
-			var els ast.Expr
-			if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
-				els = p.parseExprBP(bpCond) // right-associative
-			} else {
-				els = p.emptyBad()
-			}
-			lhs = finish(p, start, &ast.Conditional{Cond: lhs, Then: then, Else: els})
+			lhs = p.parseCondRest(lhs, start)
 			continue
 		}
 
@@ -290,11 +286,16 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			if p.stopTripleAnd || minBP > bpLowest {
 				return lhs
 			}
-			start := p.pos
-			if guard := p.parseGuardBP(bpCond + 1); guard != nil {
-				lhs = finish(p, start, &ast.Binary{Op: "&&&", X: lhs, Y: guard})
-				continue
+			savePos, saveErrs := p.pos, len(p.errs)
+			chain := p.parseGuardFrom(lhs, start, bpCond+1)
+			if p.needQuest && p.peek().Kind != token.KindQuest {
+				// A then-branch is an expression, and a bare clause chain
+				// is no expression: leave the "&&&" to be reported.
+				p.pos, p.errs = savePos, p.errs[:saveErrs]
+				return lhs
 			}
+			lhs = chain
+			continue
 		}
 		bp, rightAssoc, ok := infixBP(tok)
 		if !ok || bp < minBP {
@@ -312,6 +313,40 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 	}
 }
 
+// parseCondRest parses "? then : else" after the predicate cond, which began
+// at token index start; the cursor is on the '?' (LRM 11.4.11, A.8.3).
+//
+// The then-branch is an expression: a conditional there may have its own
+// "&&&" predicate, but a "&&&" chain with no '?' after it is not an
+// expression (needQuest). The conditional is right associative, so an else
+// branch "c &&& d ? e : f" is itself the nested conditional; when no '?'
+// follows the chain (an if condition "x ? 1 : 0 &&& y"), the "&&&" is left for
+// the enclosing predicate instead.
+func (p *parser) parseCondRest(cond ast.Expr, start int) ast.Expr {
+	p.advance() // '?'
+	savedNeed := p.needQuest
+	p.needQuest = true
+	then := p.parseExprBP(bpLowest)
+	p.needQuest = savedNeed
+	var els ast.Expr
+	if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
+		elsStart := p.pos
+		els = p.parseExprBP(bpCond) // right-associative
+		if p.atTripleAnd() && !p.stopTripleAnd {
+			savePos, saveErrs := p.pos, len(p.errs)
+			chain := p.parseGuardFrom(els, elsStart, bpCond+1)
+			if p.peek().Kind == token.KindQuest {
+				els = p.parseCondRest(chain, elsStart)
+			} else {
+				p.pos, p.errs = savePos, p.errs[:saveErrs]
+			}
+		}
+	} else {
+		els = p.emptyBad()
+	}
+	return finish(p, start, &ast.Conditional{Cond: cond, Then: then, Else: els})
+}
+
 // tryMatchesCond parses "matches pattern { &&& guard }" after x when a '?'
 // follows, and returns the predicate as a matches Binary (the guards in an
 // "&&&" Binary, as parseGuard builds them). Otherwise it leaves the cursor
@@ -322,9 +357,7 @@ func (p *parser) tryMatchesCond(x ast.Expr, start int) (ast.Expr, bool) {
 	el, ec := tok.End()
 	opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
 	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePatternBP(bpCond + 1), OpPos: opPos}))
-	if guard := p.parseGuardBP(bpCond + 1); guard != nil {
-		cond = finish(p, start, &ast.Binary{Op: "&&&", X: cond, Y: guard})
-	}
+	cond = p.parseGuardFrom(cond, start, bpCond+1)
 	if p.peek().Kind != token.KindQuest {
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
 		return nil, false

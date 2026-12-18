@@ -18,8 +18,9 @@ func (p *parser) atTripleAnd() bool {
 
 // parseGuard parses "&&& operand { &&& operand }" after a pattern, if present
 // (LRM A.6.6 cond_predicate). An operand is an expression, or "expr matches
-// pattern" which binds more variables for the operands after it; a chain is
-// a left-nested "&&&" Binary.
+// pattern" which binds more variables for the operands after it. The result
+// is the operands alone: a chain of them is a left-nested "&&&" Binary, and
+// there is no result when no "&&&" follows.
 func (p *parser) parseGuard() ast.Expr { return p.parseGuardBP(bpLowest) }
 
 // parseGuardBP is parseGuard with its operands, and the closing pattern of a
@@ -28,9 +29,19 @@ func (p *parser) parseGuard() ast.Expr { return p.parseGuardBP(bpLowest) }
 // itself and "&&& y matches 6 ? a : b" ends its pattern at the '?' (LRM
 // 11.4.11, 12.6.3).
 func (p *parser) parseGuardBP(minBP int) ast.Expr {
-	var guard ast.Expr
+	return p.parseGuardFrom(nil, p.pos, minBP)
+}
+
+// parseGuardFrom is parseGuardBP continuing the chain that begins with first
+// (nil for none) at token index from, so a whole cond_predicate is one flat,
+// left-nested "&&&" chain whatever clause it starts with.
+func (p *parser) parseGuardFrom(first ast.Expr, from, minBP int) ast.Expr {
+	guard := first
 	for p.atTripleAnd() {
-		start := p.pos
+		start := from
+		if guard == nil {
+			start = p.pos
+		}
 		p.advance()
 		p.advance()
 		op := p.withoutTripleAnd(func() ast.Expr { return p.parseExprBP(minBP) })

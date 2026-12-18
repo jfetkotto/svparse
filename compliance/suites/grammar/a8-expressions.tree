@@ -88,7 +88,7 @@
   (continuous-assign
     (assign = a (?: (matches t (pattern-tagged b .*)) 1'b1 1'b0)))
   (continuous-assign
-    (assign = k (?: (&&& (matches t (pattern-tagged b .w)) (&&& (paren (> w 3)) (index w 0))) w 8'd0))))
+    (assign = k (?: (&&& (&&& (matches t (pattern-tagged b .w)) (paren (> w 3))) (index w 0)) w 8'd0))))
 //= based literal digits given by a macro
 (module m
   (localparam a <int> = 3'h6)
@@ -152,3 +152,34 @@
         (assign = z 4))
       (item default
         (assign = z 5)))))
+//= a &&& predicate inside the then-branch and brackets of a conditional
+(module m
+  (continuous-assign
+    (assign = z (?: a (?: (&&& c dd) 1 2) 0)))
+  (continuous-assign
+    (assign = y (?: a (paren (?: (&&& c dd) 1 2)) 0)))
+  (continuous-assign
+    (assign = w (?: a (call f (?: (&&& c dd) 1 0)) y)))
+  (continuous-assign
+    (assign = v (?: a (concat 3'b0 (?: (&&& c dd) 1'b1 1'b0)) y)))
+  (continuous-assign
+    (assign = u (?: (matches x 5) (paren (?: (&&& c dd) 1 2)) 3)))
+  (always_comb
+    (if cond=x matches=5 guard=(paren (?: (&&& c dd) 1 0))
+      (assign = z 1))))
+//= a &&& predicate in the else-branch nests to the right
+(module m
+  (continuous-assign
+    (assign = z (?: a 0 (?: (&&& c dd) 1 2))))
+  (continuous-assign
+    (assign = y (?: a x (?: (&&& y c) 1 0))))
+  (continuous-assign
+    (assign = w (?: (matches x 5) 1 (?: (&&& 0 (matches y 6)) 2 3))))
+  (always_comb
+    (if cond=(&&& (?: (matches x 5) 1 0) (matches y 6))
+      (assign = z 3))))
+//= a long &&& chain is one left-nested chain
+(module m
+  (always_comb
+    (if cond=(&&& (&&& (&&& c dd) (matches x 5)) a)
+      (assign = z 2))))

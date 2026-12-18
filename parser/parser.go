@@ -80,6 +80,11 @@ type parser struct {
 	// pattern from its guard -- see pattern.go.
 	stopTripleAnd bool
 
+	// needQuest is set in the then-branch of a conditional, where a "&&&"
+	// chain is only part of an expression when a '?' follows it -- see
+	// parseCondRest.
+	needQuest bool
+
 	// genDepth is the current generate nesting depth, bounded by
 	// maxGenDepth -- see generate.go.
 	genDepth int
