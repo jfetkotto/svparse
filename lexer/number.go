@@ -23,7 +23,7 @@ func (l *lexer) scanNumber() {
 	}
 
 	l.consumeDecimalDigits()
-	sizeText := string(l.runes[start:l.i])
+	sizeText := l.text(start, l.i)
 
 	// After '#' or '##' the number is a delay, an unsigned number (LRM A.2.2.3
 	// delay_value), never the size of a literal: "#1 'h10" and "#100'b0" are
@@ -50,11 +50,11 @@ func (l *lexer) scanNumber() {
 	// the unit must be immediately adjacent, no whitespace, which
 	// matchTimeUnit itself enforces via its trailing-boundary check.
 	if _, ok := l.matchTimeUnit(); ok {
-		l.emit(token.KindTimeLiteral, string(l.runes[start:l.i]), startLine, startChar)
+		l.emit(token.KindTimeLiteral, l.text(start, l.i), startLine, startChar)
 		return
 	}
 
-	text := string(l.runes[start:l.i])
+	text := l.text(start, l.i)
 	if isReal {
 		l.emit(token.KindRealLiteral, text, startLine, startChar)
 	} else {
@@ -80,7 +80,7 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 
 	if sizeText == "" && l.i < len(l.runes) && isUnbasedUnsizedDigit(l.runes[l.i]) {
 		l.advance()
-		l.emit(token.KindUnbasedUnsizedLiteral, string(l.runes[start:l.i]), startLine, startChar)
+		l.emit(token.KindUnbasedUnsizedLiteral, l.text(start, l.i), startLine, startChar)
 		return
 	}
 
@@ -98,7 +98,7 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 		l.advance()
 	}
 	if l.i >= len(l.runes) || !isBaseLetter(l.runes[l.i]) {
-		text := string(l.runes[start:l.i])
+		text := l.text(start, l.i)
 		if j := l.afterWhitespace(l.i); j < len(l.runes) && l.runes[j] == '(' && text == sizeText+"'" {
 			// The cast operator, "type'(expr)" or the size cast "8'(expr)"
 			// (LRM 6.24.1) -- a "'" followed by "(", not a based number at
@@ -136,10 +136,10 @@ func (l *lexer) scanTickPrefixedLiteral(startLine, startChar, start int, sizeTex
 	if l.i == digits && !l.backtickAfterBlanks(l.i) {
 		// "8'd-6": the digits are missing (a macro may supply them, hence the
 		// backtick exception). A sign belongs before the size (LRM 5.7.1).
-		l.errorf(startLine, startChar, "5.7.1", "based literal %q has no digits", string(l.runes[start:l.i]))
+		l.errorf(startLine, startChar, "5.7.1", "based literal %q has no digits", l.text(start, l.i))
 	}
 	l.checkBasedDigits(startLine, startChar, sizeText, base, digits)
-	l.emit(token.KindIntLiteral, string(l.runes[start:l.i]), startLine, startChar)
+	l.emit(token.KindIntLiteral, l.text(start, l.i), startLine, startChar)
 }
 
 // baseAhead reports whether the cursor, just past a "'", is at the base of a
@@ -157,7 +157,7 @@ func (l *lexer) baseAhead() bool {
 // as the first character of the digits, and in a decimal literal an x, z or ?
 // digit next to other digits (one alone stands for every bit).
 func (l *lexer) checkBasedDigits(line, char int, sizeText string, base rune, digits int) {
-	text := string(l.runes[digits:l.i])
+	text := l.text(digits, l.i)
 	if text == "" || strings.ContainsRune(text, '`') {
 		return
 	}

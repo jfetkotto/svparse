@@ -122,7 +122,7 @@ func (l *lexer) scanOperator() {
 	r := l.runes[l.i]
 	if kind, ok := singleCharOperators[r]; ok {
 		l.advance()
-		l.emit(kind, string(r), startLine, startChar)
+		l.emit(kind, l.text(l.i-1, l.i), startLine, startChar)
 		return
 	}
 

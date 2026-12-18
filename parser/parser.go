@@ -167,6 +167,12 @@ type parser struct {
 // that only sometimes holds -- past a genuine end of input should
 // always look the same to the parser regardless of which producer built
 // toks.
+//
+// Names and other texts in the returned tree are the tokens' Text strings,
+// so they share the source the tokens were lexed from: a tree, or any one
+// name taken from it, keeps that whole source alive. A caller that keeps a
+// name longer than the tree (in a cross-file index, say) should
+// strings.Clone it.
 func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
 	toks, unclosed := closeUnbalanced(splitSpacedStar(toks))
 	p := &parser{toks: toks, errs: unclosed, expansions: map[*preprocessor.Token]*ast.Expansion{}}
@@ -198,7 +204,8 @@ func (p *parser) reported() []Error {
 
 // ParseTokens is a convenience entry point for callers that skip
 // preprocessing entirely: it wraps each token with File set and no
-// macro attribution, then delegates to Parse.
+// macro attribution, then delegates to Parse. Its tree shares the tokens'
+// source as Parse's does.
 func ParseTokens(path string, toks []token.Token) (*ast.File, []Error) {
 	pptoks := make([]preprocessor.Token, len(toks))
 	for i, t := range toks {

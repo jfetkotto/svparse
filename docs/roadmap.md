@@ -296,3 +296,22 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `perf/query-allocation`: eight goroutines querying one call still do no
       better than one: what is left is allocation (632 B and 10 allocations
       per `Query`) and the read lock's shared counter.
+- [x] `perf/token-stream-allocation`: token and comment texts are slices of the
+      source, not one string each; the lexer's token slice doubles when it
+      outgrows its first guess; a file with no backtick token is passed
+      through without a second copy of its tokens. Allocations per parse fall
+      by half.
+- [ ] `perf/lexer-byte-index`: the lexer still copies the source into a
+      `[]rune` (4 bytes per byte, about 7% of what parsing cva6 allocates);
+      index the bytes and decode only a non-ASCII rune.
+- [ ] `perf/lex-into-preprocessor`: the lexer's 40-byte tokens are copied into
+      88-byte `preprocessor.Token`s, so the lexer's slice is thrown away at
+      once (about 10% on cva6). Lexing straight into the preprocessor's slice
+      needs a new lexer entry point, an API decision.
+- [ ] `perf/macro-body-copy`: a carried macro body is a subslice of its
+      defining file's whole token array (`preprocessor/macro.go`,
+      `collectLogicalLine`), so a `Macros` map kept across files keeps every
+      defining file's tokens alive: one `define` in a 2 MB file holds 39 MB
+      (37 MB with token texts sliced from the source). Copy the body tokens
+      when they are stored. Older than the source-sharing change and separate
+      from it (note `macro-body-retains-defining-file-token-array.md`).

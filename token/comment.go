@@ -10,6 +10,9 @@ type Comment struct {
 	// Text is the exact source text, delimiters included: "// note", or a
 	// "/* ... */" block (possibly spanning lines, and running to the end of
 	// the file if unterminated). A line comment excludes its newline.
+	//
+	// Text is a slice of the lexed source, as Token.Text is: keeping it keeps
+	// the whole source alive, so strings.Clone it to keep it long-term.
 	Text string
 
 	// Line and Character are where it starts, as for Token.

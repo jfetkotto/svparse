@@ -11,6 +11,13 @@
 //
 // Walk and Inspect traverse a tree in source order (go/ast style), and Dump
 // renders one as a compact S-expression for golden tests and debugging.
+//
+// Every name and literal text in a tree (a declaration's Name, an
+// identifier, a number's spelling) is a token's Text, which is a slice of the
+// source the token was lexed from, not a copy. Keeping any one of those
+// strings keeps that whole source alive: a consumer that keeps one beyond the
+// life of the tree, for example as a key in an index that outlives an edit of
+// the file, should strings.Clone it.
 package ast
 
 // Position is embedded in every node. Line/Character mark the node's
