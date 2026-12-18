@@ -148,13 +148,23 @@ func (c *nameChecker) wildcardImports(sc *Scope, name string) ([]*ast.Import, []
 	if !ok || len(sc.wildcards) == 0 {
 		return nil, nil
 	}
+	// The scope's wildcard imports are listed once: each name read through
+	// one looked through every item of the scope.
+	all, ok := c.wildcardList[sc]
+	if !ok {
+		for _, d := range ct.Body {
+			if imp, ok := d.(*ast.Import); ok && imp.Member == "*" {
+				all = append(all, imp)
+			}
+		}
+		if c.wildcardList == nil {
+			c.wildcardList = map[*Scope][]*ast.Import{}
+		}
+		c.wildcardList[sc] = all
+	}
 	var imps []*ast.Import
 	var syms []*Symbol
-	for _, d := range ct.Body {
-		imp, ok := d.(*ast.Import)
-		if !ok || imp.Member != "*" {
-			continue
-		}
+	for _, imp := range all {
 		if sym, ok := c.m.packageMember(imp.Package, name, nil); ok {
 			imps = append(imps, imp)
 			syms = append(syms, sym)

@@ -683,11 +683,11 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 // reports whether it did. "counter_if.mp c;" and "counter_if c;" in a non-ANSI
 // module body declare an interface port (LRM 23.2.2.3, A.2.1.2), which has no
 // direction: so only a port still without one, and a user type name, match.
-func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
+func (p *parser) attachInterfacePort(ports []ast.Port, byName *portIndex, v *ast.Variable) bool {
 	if v.Type.Name == "" || token.Keywords[v.Type.Name] || v.NetType != "" || v.InitialExpr != nil {
 		return false
 	}
-	for i := range ports {
+	for _, i := range byName.named(v.Name) {
 		if ports[i].Name == v.Name && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: v.Line, Character: v.Character}, File: v.Position.File},
 				"23.2.2", "port %q is declared twice", v.Name)
@@ -701,6 +701,23 @@ func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
 		}
 	}
 	return false
+}
+
+// portIndex finds the header ports of a name, in order (see
+// mergeNonANSIPortDecls).
+type portIndex struct {
+	ports  []ast.Port
+	byName map[string][]int
+}
+
+func (x *portIndex) named(name string) []int {
+	if x.byName == nil {
+		x.byName = make(map[string][]int, len(x.ports))
+		for i := range x.ports {
+			x.byName[x.ports[i].Name] = append(x.byName[x.ports[i].Name], i)
+		}
+	}
+	return x.byName[name]
 }
 
 // mergeNonANSIPortDecls attaches each non-ANSI input/output/inout body
@@ -735,12 +752,17 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			listed[ports[i].Name] = true
 		}
 	}
+	// The header ports by name, in order, made when a body declaration first
+	// needs it: each looks its port up here, not through the whole list,
+	// which made a netlist of many ports cost the square of their number.
+	var byName portIndex
+	byName.ports = ports
 	declared := map[string]bool{}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
 		if !ok {
-			if v, isVar := d.(*ast.Variable); isVar && p.attachInterfacePort(ports, v) {
+			if v, isVar := d.(*ast.Variable); isVar && p.attachInterfacePort(ports, &byName, v) {
 				continue
 			}
 			kept = append(kept, d)
@@ -755,8 +777,8 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			}
 			declared[pd.Name] = true
 		}
-		for i := range ports {
-			if ports[i].Name == pd.Name && !ports[i].Explicit {
+		for _, i := range byName.named(pd.Name) {
+			if !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
 				ports[i].Var = pd.Var
 				ports[i].NetType = pd.NetType
