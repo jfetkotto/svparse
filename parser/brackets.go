@@ -92,15 +92,15 @@ func endsInSemi(toks []preprocessor.Token, i int) bool {
 	return false
 }
 
-// splitSpacedStar returns toks with the "*)" that follows "@(" read as "*" and
-// ")". White space may separate the tokens of an event control "@( * )" (LRM
+// splitSpacedStar returns toks with the "*)" that follows "@(" or "@" read as
+// "*" and ")". White space may separate the tokens of an event control "@( * )" (LRM
 // A.6.5 event_control, 9.4.2.2), but the lexer reads "*)" as the end of an
 // attribute instance, so "@( *)" would leave its "(" open for every scan that
 // matches brackets. Splitting it here gives them all the form they handle. toks
 // is returned as it is when there is none.
 func splitSpacedStar(toks []preprocessor.Token) []preprocessor.Token {
 	found := false
-	for i := 2; i < len(toks); i++ {
+	for i := 1; i < len(toks); i++ {
 		if isSpacedStar(toks, i) {
 			found = true
 			break
@@ -111,7 +111,7 @@ func splitSpacedStar(toks []preprocessor.Token) []preprocessor.Token {
 	}
 	out := make([]preprocessor.Token, 0, len(toks)+1)
 	for i, t := range toks {
-		if i >= 2 && isSpacedStar(toks, i) {
+		if i >= 1 && isSpacedStar(toks, i) {
 			star, rparen := t, t
 			star.Kind, star.Text = token.KindMul, "*"
 			rparen.Kind, rparen.Text, rparen.Character = token.KindRParen, ")", t.Character+1
@@ -123,9 +123,14 @@ func splitSpacedStar(toks []preprocessor.Token) []preprocessor.Token {
 	return out
 }
 
-// isSpacedStar reports whether toks[i] is the "*)" of "@( *)".
+// isSpacedStar reports whether toks[i] is the "*)" of "@( *)" or of "@*)", where
+// the ")" belongs to a bracket around the event control (no legal input has
+// "@*" directly before ")" otherwise, since "@*" is followed by a statement).
 func isSpacedStar(toks []preprocessor.Token, i int) bool {
-	return toks[i].Kind == token.KindAttrClose && toks[i-1].Kind == token.KindLParen && toks[i-2].Kind == token.KindAt
+	if toks[i].Kind != token.KindAttrClose {
+		return false
+	}
+	return toks[i-1].Kind == token.KindAt || i >= 2 && toks[i-1].Kind == token.KindLParen && toks[i-2].Kind == token.KindAt
 }
 
 // closeUnbalanced returns toks with the missing closing brackets added, before

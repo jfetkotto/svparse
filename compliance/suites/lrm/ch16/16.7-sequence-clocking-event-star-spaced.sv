@@ -1,4 +1,4 @@
-// lrm: 16.12 A.6.5
+// lrm: 16.7 A.6.5
 // expect: error
 // kind: syntax
 // error-line: 8

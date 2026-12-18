@@ -112,6 +112,10 @@ func isUnaryOp(k token.Kind) bool {
 	return false
 }
 
+// sampledValueFuncs take an optional clocking_event as their last argument
+// (LRM 16.9.3).
+var sampledValueFuncs = map[string]bool{"$rose": true, "$fell": true, "$stable": true, "$changed": true, "$past": true}
+
 // typeArgFuncs are the system functions whose first argument may be a data
 // type as well as an expression (LRM 20.6, 20.7): their name-shaped operand
 // is recorded as an ast.TypeOrExpr for name resolution to settle.
@@ -1098,7 +1102,13 @@ func (p *parser) parseSelect(lhs ast.Expr, start int) ast.Expr {
 func (p *parser) parseCall(fn ast.Expr, start int) ast.Expr {
 	p.advance() // '('
 	id, _ := fn.(*ast.Ident)
+	saved := p.argClause
+	p.argClause.bare, p.argClause.withOperand = "16.8", "16.7"
+	if id != nil && sampledValueFuncs[id.Name] {
+		p.argClause.bare = "16.9.3"
+	}
 	c := &ast.Call{Func: fn, Args: p.parseCallArgs(id != nil && typeArgFuncs[id.Name])}
+	p.argClause = saved
 	p.parseWithClause(c)
 	return finish(p, start, c)
 }
@@ -1217,13 +1227,22 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 		// "$rose(x, @(posedge clk))": the optional clocking event of a
 		// sampled value function (LRM 16.9.3), held as a ClockedProp with no
 		// operand. Nothing else starts an expression with '@'.
-		ctl := p.parseClockingEvent("16.9.3")
+		ctl := p.parseTimingControl()
 		cp := &ast.ClockedProp{Event: ctl}
+		bare, withOperand := p.argClause.bare, p.argClause.withOperand
+		if bare == "" {
+			bare, withOperand = "16.8", "16.7"
+		}
+		clause := bare
 		if k := p.peek().Kind; k != token.KindComma && k != token.KindRParen && k != token.KindEOF {
+			clause = withOperand
 			// "chk(@(posedge clk) a ##1 b)": a sequence or property actual
 			// argument with its clocking event (LRM 17.3, A.2.5).
+			p.rejectStarClockingEvent(tok, ctl, clause)
 			cp.X = p.parsePropExpr()
+			return finish(p, start, cp)
 		}
+		p.rejectStarClockingEvent(tok, ctl, clause)
 		return finish(p, start, cp)
 	case tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):
 		// "p(a, posedge clk)": an event expression as an actual argument

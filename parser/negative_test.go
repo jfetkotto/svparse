@@ -560,6 +560,10 @@ func TestClockingEventHasNoStar(t *testing.T) {
 		"module m; assert property (@(*) a); endmodule",
 		"module m; assert property (@( *) a); endmodule",
 		"module m; assert property (@(posedge c) $rose(a, @( *))); endmodule",
+		"module m; assert property (@(posedge c) $rose(a, @*)); endmodule",
+		"module m; assert property (@(posedge c) $past(a, 1, 1, @*) == a); endmodule",
+		"module m; cover sequence (@( *) a); endmodule",
+		"module m; sequence s2(x); x; endsequence assert property (s2(@( *) a)); endmodule",
 	)
 	mustAccept(t,
 		"module m; clocking cb @(posedge c); endclocking endmodule",

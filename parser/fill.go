@@ -281,6 +281,7 @@ func parseConnSpan(toks []preprocessor.Token, errs *[]Error) ast.Expr {
 		return nil
 	}
 	p := &parser{toks: toks}
+	p.argClause.bare, p.argClause.withOperand = "16.12", "16.12" // property_actual_arg
 	e := p.parseArg(false)
 	if p.spanFailed(errs) {
 		return p.badSpan(toks)

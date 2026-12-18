@@ -335,10 +335,15 @@ func (p *parser) parseDelayValue() ast.Expr {
 func (p *parser) parseClockingEvent(clause string) *ast.TimingControl {
 	at := p.peek()
 	c := p.parseTimingControl()
+	p.rejectStarClockingEvent(at, c, clause)
+	return c
+}
+
+// rejectStarClockingEvent reports c, read at at, if it is "@*" or "@(*)".
+func (p *parser) rejectStarClockingEvent(at preprocessor.Token, c *ast.TimingControl, clause string) {
 	if c.Star {
 		p.errorf(at, clause, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
 	}
-	return c
 }
 
 // parseEventControl parses what follows '@' into c: "*", "(*)", "(event_expr)",

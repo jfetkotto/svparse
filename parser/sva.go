@@ -178,7 +178,11 @@ func (p *parser) parsePropOperand() ast.Expr {
 	tok := p.peek()
 	switch {
 	case tok.Kind == token.KindAt:
-		ctl := p.parseClockingEvent("16.12")
+		clause := p.clockClause
+		if clause == "" {
+			clause = "16.12"
+		}
+		ctl := p.parseClockingEvent(clause)
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
 	case tok.Kind == token.KindHashHash:
 		p.advance()
@@ -399,6 +403,9 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 		decls = append(decls, sub.parseBlockDeclaration()...)
 	}
 	if sub.peek().Kind != token.KindEOF {
+		if endKeyword == "endsequence" {
+			sub.clockClause = "16.7" // sequence_expr ::= clocking_event sequence_expr
+		}
 		body = sub.parsePropExpr()
 		if sub.peek().Kind == token.KindSemi {
 			sub.advance()
@@ -463,7 +470,12 @@ func (p *parser) parseConcurrentAssert(start int) ast.Stmt {
 		p.advance() // "property"/"sequence"
 	}
 	if p.expectKind("16.14", token.KindLParen, "'('") {
+		saved := p.clockClause
+		if n.Sequence && n.Kind == "cover" {
+			p.clockClause = "16.14" // cover sequence ( [ clocking_event ] ... )
+		}
 		n.Spec = p.parsePropExpr()
+		p.clockClause = saved
 		p.expectKind("16.14", token.KindRParen, "')'")
 	} else {
 		n.Spec = p.emptyBad()
