@@ -53,3 +53,6 @@ module m; assign z = a ? c &&& dd ? 1 : 2 : 0; assign y = a ? (c &&& dd ? 1 : 2)
 module m; assign z = a ? 0 : c &&& dd ? 1 : 2; assign y = a ? x : y &&& c ? 1 : 0; assign w = x matches 5 ? 1 : 0 &&& y matches 6 ? 2 : 3; always_comb if (x matches 5 ? 1 : 0 &&& y matches 6) z = 3; endmodule
 //= a long &&& chain is one left-nested chain
 module m; always_comb if (c &&& dd &&& x matches 5 &&& a) z = 2; endmodule
+//= a &&& predicate in a constraint item and as the right operand of an implication
+class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2; } constraint k2 { y matches 5 ? x == 1 : x == 2; } constraint k3 { c &&& d ? x == 1 : x == 2 -> x > 0; } endclass
+module m; assign z = c -> dd &&& a ? 1 : 2; always_comb begin if (c -> dd &&& a) z = 1; if (c &&& x matches 5) z = 2; end endmodule

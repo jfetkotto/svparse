@@ -123,8 +123,9 @@ func (p *parser) parseConstraintItem() ast.ConstraintItem {
 	}
 
 	// An expression, possibly the condition of an implication. "->" has the
-	// lowest binding power, so the condition is read above it.
-	cond := p.parseExprBP(bpCond)
+	// lowest binding power, so the condition is read above it, but it may be
+	// a conditional whose predicate has "&&&" clauses (LRM A.1.10, A.8.3).
+	cond := p.parseExprBP(bpPred)
 	switch next := p.peek(); {
 	case next.Kind == token.KindArrow:
 		p.advance()

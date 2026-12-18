@@ -650,7 +650,10 @@ func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 	if !p.expectKind("12.4", token.KindLParen, "'('") {
 		return p.emptyBad(), nil, nil
 	}
-	e := p.parseExpr()
+	savedBare := p.bareChain
+	p.bareChain = true
+	e := p.parseExprBP(bpLowest)
+	p.bareChain = savedBare
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "matches" {
 		p.advance()
 		pattern = p.parsePattern()

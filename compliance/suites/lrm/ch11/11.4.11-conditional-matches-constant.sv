@@ -16,5 +16,6 @@ module m(input int x, input int y, output int z, output int w);
     u = x > 0 ? (x > 1) &&& (x < 9) ? 1 : 2 : 3;
     u = x > 0 ? 3 : (x > 1) &&& (x < 9) ? 1 : 2;
     if ((x > 1) &&& (x < 9) &&& x matches 5 &&& (r > 0)) r = 6;
+    u = x > 0 -> (x > 1) &&& (x < 9) ? 1 : 2;
   end
 endmodule

@@ -183,3 +183,22 @@
   (always_comb
     (if cond=(&&& (&&& (&&& c dd) (matches x 5)) a)
       (assign = z 2))))
+//= a &&& predicate in a constraint item and as the right operand of an implication
+(class k
+  (variable x <int> rand)
+  (constraint k1
+    (constraint-expr (?: (&&& c d) (== x 1) (== x 2))))
+  (constraint k2
+    (constraint-expr (?: (matches y 5) (== x 1) (== x 2))))
+  (constraint k3
+    (implies (?: (&&& c d) (== x 1) (== x 2))
+      (constraint-expr (> x 0)))))
+(module m
+  (continuous-assign
+    (assign = z (-> c (?: (&&& dd a) 1 2))))
+  (always_comb
+    (block begin
+      (if cond=(&&& (-> c dd) a)
+        (assign = z 1))
+      (if cond=(&&& c (matches x 5))
+        (assign = z 2)))))

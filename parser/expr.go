@@ -44,6 +44,7 @@ func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
 const (
 	bpLowest  = iota
 	bpImplies // -> <->
+	bpPred    // &&& (the clauses of a cond_predicate, which ?: takes whole)
 	bpCond    // ?:
 	bpLogOr   // ||
 	bpLogAnd  // &&
@@ -235,9 +236,9 @@ func startsExpr(tok preprocessor.Token) bool {
 // afresh: a "&&&" inside brackets never belongs to an enclosing guard or
 // then-branch (LRM A.8.3), and "a ? (c &&& d ? 1 : 2) : 0" is legal.
 func (p *parser) parseExpr() ast.Expr {
-	savedStop, savedNeed := p.stopTripleAnd, p.needQuest
-	p.stopTripleAnd, p.needQuest = false, false
-	defer func() { p.stopTripleAnd, p.needQuest = savedStop, savedNeed }()
+	savedStop, savedNeed, savedBare := p.stopTripleAnd, p.needQuest, p.bareChain
+	p.stopTripleAnd, p.needQuest, p.bareChain = false, false, false
+	defer func() { p.stopTripleAnd, p.needQuest, p.bareChain = savedStop, savedNeed, savedBare }()
 	return p.parseExprBP(bpLowest)
 }
 
@@ -283,16 +284,24 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			// the predicate that starts at the lowest binding power;
 			// anything tighter stops before it, and so does a guard that
 			// is itself being read (stopTripleAnd).
-			if p.stopTripleAnd || minBP > bpLowest {
+			if p.stopTripleAnd || minBP > bpPred {
 				return lhs
 			}
 			savePos, saveErrs := p.pos, len(p.errs)
 			chain := p.parseGuardFrom(lhs, start, bpCond+1)
-			if p.needQuest && p.peek().Kind != token.KindQuest {
-				// A then-branch is an expression, and a bare clause chain
-				// is no expression: leave the "&&&" to be reported.
+			quest := p.peek().Kind == token.KindQuest
+			if !quest && (p.needQuest || minBP > bpLowest) {
+				// A bare clause chain is no then-branch expression, and
+				// the right operand of "->" or a constraint condition
+				// leaves it to the predicate around them ("if (c -> d &&& e)"
+				// is "(c -> d) &&& e"): leave the "&&&" for them.
 				p.pos, p.errs = savePos, p.errs[:saveErrs]
 				return lhs
+			}
+			if !quest && !p.bareChain && hasMatchesClause(chain) {
+				// A cond_pattern lives only in the cond_predicate of a
+				// conditional or an if (LRM A.6.6, 12.6.3).
+				p.errorf(p.toks[savePos], "12.6", "a 'matches' clause is allowed only in the condition of a conditional or an if")
 			}
 			lhs = chain
 			continue
@@ -310,6 +319,26 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 		el, ec := tok.End()
 		opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
 		lhs = finish(p, start, &ast.Binary{Op: tok.Text, X: lhs, Y: rhs, OpPos: opPos})
+	}
+}
+
+// hasMatchesClause reports whether a "&&&" chain has a "matches" clause.
+func hasMatchesClause(e ast.Expr) bool {
+	for {
+		b, ok := e.(*ast.Binary)
+		if !ok {
+			return false
+		}
+		if b.Op == "matches" {
+			return true
+		}
+		if b.Op != "&&&" {
+			return false
+		}
+		if y, ok := b.Y.(*ast.Binary); ok && y.Op == "matches" {
+			return true
+		}
+		e = b.X
 	}
 }
 

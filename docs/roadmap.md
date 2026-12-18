@@ -196,7 +196,9 @@ note under it. The history of how v2.0.1 was built is in git.
       condition take it (LRM A.6.6, A.6.8): `assign z = c &&& dd;`,
       `while (c &&& dd)`, `do ... while (c &&& dd);`, `assert (c &&& dd);` and
       `if ((c &&& dd))` (an expression, not a cond_predicate). slang reports
-      all of them.
+      all of them. A `matches` clause in such a chain (`assign z = c &&& x
+      matches 5;`, `f(c &&& x matches 5)`, `while (c &&& x matches 5)`, `a ?
+      0 : c &&& x matches 5`) is already reported (LRM 12.6).
 - [ ] `bugfix/case-matches-one-guard`: `case (x) matches 5 &&& c &&& dd:` is
       accepted, but a case pattern item takes one guard expression (LRM A.6.7).
 - [ ] `bugfix/predicate-clause-boolean`: a cond_predicate clause that cannot

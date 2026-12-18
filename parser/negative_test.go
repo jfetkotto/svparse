@@ -348,6 +348,13 @@ func TestBadMatchesConditionalIsReported(t *testing.T) {
 		"module m; initial if (c &&& ) r = 1; endmodule",
 		"module m; assign a = t ? c &&& d : 0; endmodule",
 		"module m; assign a = (b ? c &&& d : 0) ? 1 : 2; endmodule",
+		"module m; assign a = c &&& t matches 5; endmodule",
+		"module m; initial r = c &&& t matches 5; endmodule",
+		"module m; assign a = f(c &&& t matches 5); endmodule",
+		"module m; initial while (c &&& t matches 5) r = 1; endmodule",
+		"module m; initial if (f(c &&& t matches 5)) r = 1; endmodule",
+		"module m; assign a = b ? 0 : c &&& t matches 5; endmodule",
+		"class k; rand int x; constraint k1 { c &&& d; } endclass",
 	)
 }
 
@@ -376,6 +383,12 @@ func TestMatchesConstantConditionalIsAccepted(t *testing.T) {
 		"module m; assign a = t matches 5 ? (c &&& d ? 1 : 2) : 3; endmodule",
 		"module m; initial if (t matches 5 &&& (c &&& d ? 1 : 0)) r = 1; endmodule",
 		"module m; assign a = b ? 0 : c &&& d ? 1 : 2; endmodule",
+		"class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2; } endclass",
+		"class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2 -> x > 0; } endclass",
+		"class k; rand int x; constraint k1 { y matches 5 ? x == 1 : x == 2; } endclass",
+		"module m; assign a = c -> d &&& e ? 1 : 2; endmodule",
+		"module m; initial if (c -> d &&& e) r = 1; endmodule",
+		"module m; initial if (c &&& t matches 5) r = 1; endmodule",
 		"module m; assign a = b ? x : y &&& c ? 1 : 0; endmodule",
 		"module m; assign a = t matches 5 ? 1 : 0 &&& u matches 6 ? 2 : 3; endmodule",
 		"module m; initial if (c &&& d &&& t matches 5 &&& e) r = 1; endmodule",

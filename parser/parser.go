@@ -85,6 +85,10 @@ type parser struct {
 	// parseCondRest.
 	needQuest bool
 
+	// bareChain is set while an if condition is read, the one place a "&&&"
+	// chain with a "matches" clause needs no '?' after it -- see parseIfCond.
+	bareChain bool
+
 	// genDepth is the current generate nesting depth, bounded by
 	// maxGenDepth -- see generate.go.
 	genDepth int

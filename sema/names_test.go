@@ -386,3 +386,31 @@ func TestPartSelectBoundsAreConstant(t *testing.T) {
 		})
 	}
 }
+
+// A constant expression has no cond_predicate: a "&&&" clause or a "matches"
+// clause in its ?: condition is reported as the rule of LRM 11.2.1 and A.8.3,
+// not as an unsupported operator.
+func TestConstantConditionalHasNoPredicateClauses(t *testing.T) {
+	for name, src := range map[string]string{
+		"&&&":     "module top; localparam int C = 1, D = 1; localparam int P = C &&& D ? 1 : 2; endmodule",
+		"matches": "module top; localparam int C = 1; localparam int P = C matches 1 ? 1 : 2; endmodule",
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, c := model(t, src)
+			top := defScope(t, m, c, "top")
+			_, ds := m.Eval(top, parseExprText(t, "P"), nil)
+			found := false
+			for _, d := range ds {
+				if d.Code == diag.CodeNotConstant {
+					found = true
+					if d.Clause != "11.2.1" || !strings.Contains(d.Message, "no '"+name+"' clause") {
+						t.Errorf("clause %q, message %q", d.Clause, d.Message)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("expected a not-constant error, got %v", ds)
+			}
+		})
+	}
+}
