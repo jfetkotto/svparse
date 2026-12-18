@@ -127,6 +127,10 @@
         (null))
       (timed @*
         (null))
+      (timed @*
+        (null))
+      (timed @*
+        (null))
       (timed @(ev)
         (null))
       (wait cond=x

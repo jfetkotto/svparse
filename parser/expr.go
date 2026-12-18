@@ -30,7 +30,7 @@ const maxExprDepth = 512
 // operators (inside a property or sequence, see sva.go). A "randomize() with
 // { ... }" constraint block is parsed, into ast.ConstraintBlock.
 func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
-	p := &parser{toks: toks}
+	p := &parser{toks: splitSpacedStar(toks)}
 	e := p.parseExpr()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
 		p.errorf(tok, "11.2", "unexpected %s after expression", describeTok(tok))
@@ -111,6 +111,10 @@ func isUnaryOp(k token.Kind) bool {
 	}
 	return false
 }
+
+// sampledValueFuncs take an optional clocking_event as their last argument
+// (LRM 16.9.3).
+var sampledValueFuncs = map[string]bool{"$rose": true, "$fell": true, "$stable": true, "$changed": true, "$past": true}
 
 // typeArgFuncs are the system functions whose first argument may be a data
 // type as well as an expression (LRM 20.6, 20.7): their name-shaped operand
@@ -673,9 +677,20 @@ func (p *parser) parseParen() ast.Expr {
 	p.advance() // '('
 	innerStart := p.pos
 	var inner ast.Expr
+	mark, ctx, matched := len(p.stars), p.parenCtx, false
+	p.parenCtx.clause, p.parenCtx.soft, p.parenCtx.inherited = "", false, false
 	if p.inProp > 0 {
+		p.parenDepth++
+		defer func() { p.parenDepth-- }()
+		ctxClause := ctx.clause
+		if ctx.soft {
+			ctxClause = "~" + ctxClause
+		}
+		p.nextClockClause = "?" + ctxClause // the group's kind is known at its ")"
 		inner = p.parsePropBP(pbpLowest)
+		p.nextClockClause = ""
 		if p.peek().Kind == token.KindComma {
+			matched = true
 			// "(seq, a = 1, f())": match items on a sequence (LRM 16.10).
 			m := &ast.SeqMatch{X: inner}
 			for p.peek().Kind == token.KindComma {
@@ -704,6 +719,9 @@ func (p *parser) parseParen() ast.Expr {
 		inner = finish(p, innerStart, &ast.MinTypMax{Min: inner, Typ: typ, Max: max})
 	}
 	p.expectKind("11.11", token.KindRParen, "')'")
+	if len(p.stars) > mark {
+		p.settleGroupStars(mark, ctx, matched)
+	}
 	return finish(p, start, &ast.Paren{X: inner})
 }
 
@@ -1098,7 +1116,10 @@ func (p *parser) parseSelect(lhs ast.Expr, start int) ast.Expr {
 func (p *parser) parseCall(fn ast.Expr, start int) ast.Expr {
 	p.advance() // '('
 	id, _ := fn.(*ast.Ident)
+	saved := p.sampledCall
+	p.sampledCall = id != nil && sampledValueFuncs[id.Name]
 	c := &ast.Call{Func: fn, Args: p.parseCallArgs(id != nil && typeArgFuncs[id.Name])}
+	p.sampledCall = saved
 	p.parseWithClause(c)
 	return finish(p, start, c)
 }
@@ -1223,6 +1244,10 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 			// "chk(@(posedge clk) a ##1 b)": a sequence or property actual
 			// argument with its clocking event (LRM 17.3, A.2.5).
 			cp.X = p.parsePropExpr()
+			return finish(p, start, cp)
+		}
+		if p.sampledCall {
+			p.rejectStarClockingEvent(tok, ctl, "16.9.3")
 		}
 		return finish(p, start, cp)
 	case tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):

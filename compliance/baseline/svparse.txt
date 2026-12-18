@@ -211,7 +211,7 @@ slang/assertionanalysis/clock-resolution-tests-9	false-accept missing=915,922,92
 slang/assertionanalysis/expect-statement-in-task-is-analyzed	false-accept missing=15	svparse-assertion-without-clock-not-reported
 slang/assertionanalysis/global-future-sampled-value-func-with-seq-match-items	false-accept missing=12	slang-corpus/global-clocking-rules
 slang/assertionanalysis/inferred-clock-default-on-event-typed-sequence-formal	false-accept missing=7,8	slang-corpus/multiclocked-sequence-rules
-slang/assertionanalysis/inferred-clock-resolution	wrong-line missing=12 extra=30	slang-corpus/multiclocked-sequence-rules, svparse-assertion-without-clock-not-reported, svparse-event-control-star-with-space-rejected and 1 more
+slang/assertionanalysis/inferred-clock-resolution	wrong-line missing=12 extra=30	slang-corpus/multiclocked-sequence-rules, svparse-assertion-without-clock-not-reported, svparse-parenthesised-event-expression-list-rejected and 1 more
 slang/assertionanalysis/local-variable-flow-is-checked-in-uninstantiated-declaration	false-accept missing=6	slang-corpus/sequence-local-variable-flow
 slang/assertionanalysis/matched-allows-a-different-end-clock	false-accept missing=5,6	slang-corpus/unsure
 slang/assertionanalysis/multiclocked-sequences-with-invalid-concat-binary-ops	false-accept missing=8,12,17,18,26,32	slang-corpus/multiclocked-sequence-rules
@@ -484,8 +484,7 @@ slang/expressionparsing/attributes-disallowed-on-assignment-operators	false-acce
 slang/expressionparsing/attributes-disallowed-on-system-subroutine-calls	false-reject extra=7	slang-corpus/escaped-identifier-as-macro-name
 slang/expressionparsing/decimal-literals-with-unknown-digits	wrong-line extra=4,6	slang-corpus/not-bugs
 slang/expressionparsing/dist-expression-parsing-in-disallowed-contexts	wrong-line extra=7	svparse-dist-in-assume-property-rejected, slang-corpus/escaped-identifier-as-macro-name
-slang/expressionparsing/event-control-parsing	false-reject extra=6,9	svparse-event-control-star-with-space-rejected
-slang/expressionparsing/invalid-timing-control-parsing	false-accept missing=7,11	slang-corpus/event-trigger-rules, slang-corpus/assertion-constructs-outside-assertions
+slang/expressionparsing/invalid-timing-control-parsing	wrong-line missing=7	slang-corpus/event-trigger-rules
 slang/expressionparsing/parsing-select-of-a-literal-error	wrong-line missing=6 extra=7	slang-corpus/not-bugs, slang-corpus/escaped-identifier-as-macro-name
 slang/expressionparsing/pattern-expression-parsing	wrong-line extra=5,7,8,15,18,19	slang-corpus/not-bugs
 slang/expressionparsing/property-expression-parsing	wrong-line missing=8,9,10,12	svparse-undeclared-names-not-reported
@@ -612,7 +611,7 @@ slang/member/net-alias-mixing-interconnect-and-regular-nets	false-accept missing
 slang/member/net-alias-of-a-select-by-hierarchical-name	false-accept missing=5	slang-corpus/net-alias-rules
 slang/member/net-alias-of-struct-member-selects	wrong-line missing=8,9,11	slang-corpus/net-alias-rules
 slang/member/net-alias-overlap	wrong-line missing=3,5,11,12,15,22,23,24,29,36,42 extra=4,8	slang-corpus/net-alias-rules, slang-corpus/not-bugs
-slang/member/package-export-with-missing-member-name-regress	wrong-line extra=5	svparse-event-control-star-with-space-rejected
+slang/member/package-export-with-missing-member-name-regress	wrong-line extra=5	svparse-package-export-error-cascade
 slang/member/package-import-export-from-self	wrong-line missing=6,7,11	slang-corpus/package-import-export-rules
 slang/member/pathpulse-specparams	false-accept missing=6,8,9,10,11,12,13	slang-corpus/specify-block-rules
 slang/member/single-bit-vectored-and-scalared-nets-with-a-packed-dimensio	wrong-line missing=5,6,7	slang-corpus/not-bugs
@@ -630,7 +629,7 @@ slang/member/user-defined-nettypes	false-reject extra=t0:16	svparse-constant-eva
 slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=6,7,8	slang-corpus/not-bugs
 slang/member/virtual-interfaces-of-different-types-comparison	wrong-line missing=19	slang-corpus/operator-operand-types
 slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4	slang-corpus/define-inside-define-with-continuation
-slang/memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items	wrong-line extra=5,8,10	svparse-event-control-star-with-space-rejected, slang-corpus/not-bugs
+slang/memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items	wrong-line extra=5,8,10	svparse-attribute-on-clocking-assertion-item-rejected, slang-corpus/not-bugs
 slang/memberparsing/attributes-on-generate-regions-are-allowed	false-accept missing=3	slang-corpus/attribute-placement
 slang/memberparsing/attributes-on-interface-extern-method-prototypes	false-accept missing=3,4	slang-corpus/interface-exported-subroutine-missing, slang-corpus/attribute-placement
 slang/memberparsing/bind-directive-parsing	wrong-line missing=6	the same damage, reported on other lines (slang-corpus/README)

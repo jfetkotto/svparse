@@ -27,7 +27,7 @@ const maxStmtDepth = 256
 // reported with its error. Patterns in "if" and "case" conditions, randsequence,
 // expect and concurrent assertions are parsed into their own nodes.
 func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
-	p := &parser{toks: toks}
+	p := &parser{toks: splitSpacedStar(toks)}
 	s := p.parseStatement()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
 		p.errorf(tok, "12.3", "unexpected %s after statement", describeTok(tok))
@@ -325,6 +325,24 @@ func (p *parser) parseDelayValue() ast.Expr {
 		p.advance()
 		name := p.advance()
 		e = finish(p, start, &ast.ScopedName{Scope: e, Name: name.Text})
+	}
+}
+
+// parseClockingEvent parses a clocking_event, "@ identifier" or
+// "@ ( event_expression )". Unlike the event_control of a procedural timing
+// control it has no "@*" or "@(*)" form (LRM A.6.5), so one is reported against
+// clause, that of the construct that takes the clocking event.
+func (p *parser) parseClockingEvent(clause string) *ast.TimingControl {
+	at := p.peek()
+	c := p.parseTimingControl()
+	p.rejectStarClockingEvent(at, c, clause)
+	return c
+}
+
+// rejectStarClockingEvent reports c, read at at, if it is "@*" or "@(*)".
+func (p *parser) rejectStarClockingEvent(at preprocessor.Token, c *ast.TimingControl, clause string) {
+	if c.Star {
+		p.errorf(at, clause, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
 	}
 }
 
