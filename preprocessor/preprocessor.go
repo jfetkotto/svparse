@@ -33,6 +33,11 @@ import (
 // back to the real invocation site (or, if that invocation was itself
 // inside another expansion, further back still) instead of stopping at
 // "somewhere inside a macro definition".
+//
+// The embedded token.Token's Text is a slice of the source text it was lexed
+// from (the file, an included file, or a macro's defining file), not a copy,
+// so a kept Text keeps that whole source alive. A caller that keeps one
+// long-term should strings.Clone it.
 type Token struct {
 	token.Token
 	File        string
@@ -150,6 +155,10 @@ const maxPreprocessSteps = 20_000_000
 // caller -- e.g. an open editor buffer or a disk read, same "open buffer
 // wins" pattern a caller likely already applies before calling this) and
 // every file it transitively includes via resolver.
+//
+// Token and comment texts are slices of text and of each included file's
+// text, not copies (see Token): a string kept from the result keeps the
+// source it came from alive.
 func Preprocess(path, text string, resolver IncludeResolver) ([]Token, []Error) {
 	return PreprocessWithOptions(path, text, resolver, Options{})
 }
@@ -242,6 +251,9 @@ type Macros struct {
 // still returned, since it is still in the file; one inside a `define body is
 // returned once, where it is written, not once per expansion. A file that is
 // included twice has its comments returned twice; see CommentIndex.
+//
+// Token, comment and macro texts share the source they were lexed from, as
+// Preprocess's do: strings.Clone any one that is kept long-term.
 func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
 	return newPreprocessor(resolver).preprocess(path, text, opts)
 }
@@ -275,7 +287,7 @@ func (p *preprocessor) preprocess(path, text string, opts Options) Result {
 }
 
 // PreprocessWithOptions is Preprocess with additional configuration -- see
-// Options.
+// Options. Its texts share the source as Preprocess's do.
 func PreprocessWithOptions(path, text string, resolver IncludeResolver, opts Options) ([]Token, []Error) {
 	// Comments have nowhere to go here, so don't spend time collecting them.
 	opts.KeepComments = false

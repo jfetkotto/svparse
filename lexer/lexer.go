@@ -28,6 +28,12 @@ type Error struct {
 // Lex tokenizes src in full. The returned token slice always ends with
 // exactly one token.KindEOF token, so a caller (the parser, chiefly)
 // never needs a separate end-of-input check.
+//
+// Each token's Text is a slice of src, not a copy, so lexing a file costs one
+// allocation per token less. The other side of that is retention: any one
+// Text that is kept keeps the whole of src alive. A caller that holds a token
+// text past the life of the tokens (a name in a long-lived index, say, while
+// the file is edited) should strings.Clone it.
 func Lex(src string) ([]token.Token, []Error) {
 	l := newLexer(src)
 	l.run()
@@ -37,6 +43,9 @@ func Lex(src string) ([]token.Token, []Error) {
 // LexWithComments is Lex that also returns the comments it skipped, in source
 // order. The tokens and errors are exactly what Lex returns for the same
 // source: keeping comments never changes the token stream.
+//
+// A comment's Text, like a token's, is a slice of src: keeping one keeps all
+// of src alive, so a caller that holds it long-term should strings.Clone it.
 func LexWithComments(src string) ([]token.Token, []token.Comment, []Error) {
 	l := newLexer(src)
 	l.keepComments = true

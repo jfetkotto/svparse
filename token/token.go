@@ -7,6 +7,11 @@ package token
 // zero-based; Character, a UTF-16 column -- see utf16.go) with no
 // end-position tracking, matching the minimalism of an End-less token
 // design: an end position is derivable from Text alone, via End.
+//
+// Text shares the memory of the source it was lexed from (lexer.Lex slices
+// it, it does not copy it), so one kept Text keeps that whole source string
+// alive. A consumer that keeps a Text beyond the life of the source (a key in
+// an index that outlives an edit, for example) should strings.Clone it.
 type Token struct {
 	Kind      Kind
 	Text      string
