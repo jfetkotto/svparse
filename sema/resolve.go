@@ -582,6 +582,18 @@ func (b *binder) members(vars []ast.Variable) []Member {
 	return out
 }
 
+// underConstruction reports whether t is a struct or union whose members are
+// still being resolved: a type that names it from inside would hold itself.
+func underConstruction(t Type) bool {
+	switch u := t.(type) {
+	case *Struct:
+		return u.Members == nil
+	case *Union:
+		return u.Members == nil
+	}
+	return false
+}
+
 // unfinished is the typedef still being resolved that a value of type t would
 // hold, or nil. A class is held by handle, so what it declares is not looked at.
 func unfinished(t Type) *Alias {
@@ -787,15 +799,24 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 		b.withScope(sym.Scope, func() {
 			switch d := decl.DefaultExpr.(type) {
 			case *ast.TypeExpr:
-				target = b.resolveType(&d.Type)
+				if in := d.Type.Inline; in != nil && len(d.Type.PackedDims) == 0 {
+					// Built under the parameter's name, as a typedef's is, so the
+					// struct is not the one another walk may be building while it
+					// reaches this parameter.
+					target = b.aggregate(in, sym.Name)
+				} else {
+					target = b.resolveType(&d.Type)
+				}
 			case *ast.TypeOrExpr:
 				target = b.typeFromName(d.X)
+			default:
+				target = b.typeFromName(d)
 			}
 		})
 		// A default that names itself, directly or through another parameter,
 		// finds the alias still being made: it has no type, which keeps the
 		// type from being a cycle that whatever walks it would never leave.
-		if target == nil || unfinished(target) != nil {
+		if target == nil || unfinished(target) != nil || underConstruction(target) {
 			target = Invalid
 		}
 		alias.Target = target
@@ -969,6 +990,17 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 		}
 	case *ast.TypeOrExpr:
 		return b.typeFromName(e.X)
+	case *ast.RangeSelect:
+		// "type L = T [1:0]" reads as a part-select until it is known to name a
+		// type: the packed dimension of a type (LRM 6.20.3, A.2.2.1).
+		if e.Kind != ast.RangeColon {
+			return Invalid
+		}
+		base := b.typeFromName(e.X)
+		if IsInvalid(base) {
+			return Invalid
+		}
+		return b.applyPackedDims(base, &ast.Type{Position: e.Pos(), PackedDims: []ast.Dim{{LeftExpr: e.Left, RightExpr: e.Right}}})
 	case *ast.TypeExpr:
 		return b.resolveType(&e.Type)
 	case *ast.TypeRef:

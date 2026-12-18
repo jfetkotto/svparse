@@ -167,6 +167,13 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 			forks := sema.NewEnvForks()
 			for nc := range work {
 				c := &assignChecker{e: e, inst: e.model.NewInstance(forks.Env(nc.n.Env)), specs: &nc.specs, node: nc.n, out: &nc.diags}
+				if cont, ok := nodeContainer(nc.n); ok {
+					for i := range cont.Ports {
+						for _, d := range c.inst.CheckDeclaration(nc.n.Scope, &cont.Ports[i]) {
+							c.report(d)
+						}
+					}
+				}
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
 				}
@@ -220,6 +227,15 @@ func (e *elaborator) checkOutsideDesign(sp *specs) {
 			}
 		}
 	}
+}
+
+// nodeContainer is the module, interface or program a node is an instance of.
+func nodeContainer(n *Node) (*ast.Container, bool) {
+	if n.Def == nil {
+		return nil, false
+	}
+	c, ok := n.Def.Decl.(*ast.Container)
+	return c, ok
 }
 
 // nodeBody is the declarations a node elaborates.

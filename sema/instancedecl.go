@@ -19,6 +19,8 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 	switch n := d.(type) {
 	case *ast.Variable:
 		return in.checkNetData(s, n)
+	case *ast.Port:
+		return in.netDataProblem(s, n.NetType, &n.Type, n.Pos())
 	case *ast.Enum:
 		return in.checkEnumBase(s, n)
 	}
@@ -30,20 +32,26 @@ func (in *Instance) checkNetData(s *Scope, n *ast.Variable) []diag.Diagnostic {
 	if net == "" && builtinNets[n.Type.Name] {
 		net = n.Type.Name
 	}
-	if !builtinNets[net] || n.Type.Name == "" || builtinNets[n.Type.Name] {
+	return in.netDataProblem(s, net, &n.Type, n.Pos())
+}
+
+// netDataProblem is the 6.7.1 rule for a net of the given net type and data
+// type, as its type parameters are given by the instance.
+func (in *Instance) netDataProblem(s *Scope, net string, typ *ast.Type, at ast.Position) []diag.Diagnostic {
+	if !builtinNets[net] || typ.Name == "" || builtinNets[typ.Name] {
 		return nil
 	}
-	where, _ := in.m.ResolveType(s, &n.Type)
+	where, _ := in.m.ResolveType(s, typ)
 	if where == nil || unknownType(where) || !validNetData(where, map[Type]bool{}) {
 		return nil // not a type yet, or reported where it is written
 	}
 	b := in.binder(s)
 	defer b.evaluation()()
-	t := b.resolveType(&n.Type)
+	t := b.resolveType(typ)
 	if t == nil || unknownType(t) || validNetData(t, map[Type]bool{}) {
 		return nil
 	}
-	return []diag.Diagnostic{{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: n.Pos(),
+	return []diag.Diagnostic{{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: at,
 		Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()}}
 }
 

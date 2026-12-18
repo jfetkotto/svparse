@@ -796,6 +796,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Parameter:
 		w.c.declared[n] = true
 		w.c.noteDeclConcat(w.scope, n.Name, n.DefaultExpr)
+		w.c.typeParamCycle(w.scope, n)
 		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
 			w.c.noHierarchy(w.scope, n.DefaultExpr)

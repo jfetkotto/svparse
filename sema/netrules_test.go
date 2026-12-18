@@ -56,7 +56,15 @@ func TestDeclarationRules(t *testing.T) {
 		{"net of a localparam type on an overridable one", "module m #(parameter type T = bit); localparam type L = T; wire L [1:0] a; wire L b; typedef struct packed { L x; } s_t; wire s_t c; endmodule", ""},
 		{"net of an enum on a type parameter", "module m #(parameter type T = logic); typedef enum T {A, B} e_t; wire e_t w; typedef struct packed { e_t x; } s_t; wire s_t s; endmodule", ""},
 		{"enum on a class body type parameter is its declared type", "class C; parameter type P = real; typedef enum P {A, B} e_t; endclass class D; parameter type Q = logic; typedef enum Q {A, B} e_t; endclass", "invalid-enum-value"},
-		{"local type parameters that name themselves do not loop", "module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; wire C w; localparam type A = B; localparam type B = A; typedef struct packed { A q; } t_t; t_t t; wire A x; endmodule package p; parameter type D = D; typedef struct packed { D q; } s_t; endpackage module n; p::s_t s; wire p::D w; endmodule", ""},
+		{"local type parameters that name themselves do not loop", "module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; wire C w; localparam type A = B; localparam type B = A; typedef struct packed { A q; } t_t; t_t t; wire A x; endmodule package p; parameter type D = D; typedef struct packed { D q; } s_t; endpackage module n; p::s_t s; wire p::D w; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type"},
+		{"local type parameter holding itself in a struct does not overflow the stack", "package p; localparam type S = struct packed { S q; logic r; }; function bit f(S a, S b); return a == b; endfunction S x, y; function bit g(); return x == y; endfunction endpackage", ""},
+		{"type parameter default with a packed dimension", "typedef bit b_t; module m; localparam type L = b_t [1:0]; wire L w; endmodule", "invalid-type"},
+		{"cyclic type parameter default is reported", "module m; localparam type A = B; localparam type B = A; endmodule", "invalid-type,invalid-type"},
+		{"type parameter chain is not a cycle", "module m; localparam type D = E; localparam type E = logic; localparam type F = D; wire F w; endmodule", ""},
+		{"enum on a type parameter with a dimension", "module m #(parameter type T = logic); typedef enum T [3:0] {A, B} e_t; e_t e; endmodule", ""},
+		{"enum on a typedef of a type parameter with a dimension", "module m #(parameter type T = logic); typedef T [3:0] v_t; typedef enum v_t {A, B} e_t; e_t e; endmodule", ""},
+		{"enum on a function type parameter", "module m; function automatic int f(); parameter type P = real; typedef enum P {A, B} e_t; e_t e; return 0; endfunction endmodule", "invalid-enum-value"},
+		{"net port of a 2-state type", "module m (input wire bit [1:0] a, output wire int b, input wire logic [1:0] ok, input bit c); endmodule", "invalid-type,invalid-type"},
 		{"net of an enum on a 2-state base", "module m; typedef enum bit {A, B} e_t; wire e_t w; endmodule", "invalid-type"},
 		// A known limitation, not the rule: the override makes these nets illegal
 		// (LRM 6.7.1) and slang reports them, but net types are not checked per

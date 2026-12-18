@@ -50,6 +50,11 @@ endmodule
 		{"enum, integer atom given a dimension", "module sub #(parameter type T = logic); typedef enum T [3:0] {A} e_t; e_t e; endmodule module top; sub #(.T(int)) u (); endmodule", 1, "integer atom or vector type"},
 		{"enum class, default chained to an earlier parameter", "class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(real) c; endmodule", 1, "integer atom or vector type"},
 		{"enum class, default chained, integral given", "class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(logic [3:0]) c; endmodule", 0, ""},
+		{"enum, type parameter with a dimension, default", "module sub #(parameter type T = logic); typedef enum T [3:0] {A, B} e_t; e_t e; endmodule module top; sub u (); sub #(.T(bit)) v (); endmodule", 0, ""},
+		{"enum, type parameter with a dimension, real given", "module sub #(parameter type T = logic); typedef enum T [3:0] {A, B} e_t; e_t e; endmodule module top; sub #(.T(real)) v (); endmodule", 1, "integer atom or vector type"},
+		{"net port, 2-state override", "module sub #(parameter type T = logic) (input wire T [1:0] p, output wire T q); endmodule module top; wire [1:0] x; wire y; sub #(.T(bit)) u (.p(x), .q(y)); endmodule", 2, "4-state integral"},
+		{"net port, default", "module sub #(parameter type T = logic) (input wire T [1:0] p, output wire T q); endmodule module top; wire [1:0] x; wire y; sub u (.p(x), .q(y)); endmodule", 0, ""},
+		{"type default with a packed dimension", "module sub #(parameter type T = logic, parameter type U = T [1:0]); wire U a; endmodule module top; sub u (); sub #(.T(bit)) v (); endmodule", 1, "4-state integral"},
 		{"enum, vector base with a dimension", "module top #(parameter type T = logic [1:0]); typedef enum T [3:0] {P = 5, Q} f_t; f_t f; endmodule", 1, "must be an integer atom or vector type"},
 	} {
 		_, ds := elaborate(t, c.src, Options{CheckAssignments: true})

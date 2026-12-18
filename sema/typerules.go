@@ -441,6 +441,54 @@ func validNetData(t Type, seen map[Type]bool) bool {
 	return true
 }
 
+// typeParamCycle reports a type parameter whose default names itself, directly
+// or through other type parameters ("localparam type A = B; localparam type B =
+// A;"): a name is declared before it is used in its own definition (LRM 6.18).
+// Each parameter of the cycle is reported, as for value parameters.
+func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
+	if s == nil || c.suppress > 0 || p.Type.Name != "type" || p.DefaultExpr == nil {
+		return
+	}
+	start := s.Lookup(p.Name).Symbol
+	if start == nil || start.Decl != ast.Decl(p) {
+		return
+	}
+	bare := func(e ast.Expr) string {
+		switch x := e.(type) {
+		case *ast.TypeExpr:
+			if x.Type.PackageQualifier == "" && len(x.Type.PackedDims) == 0 && !x.Type.Signed && !x.Type.Unsigned && x.Type.Inline == nil {
+				return x.Type.Name
+			}
+		case *ast.TypeOrExpr:
+			if id, ok := x.X.(*ast.Ident); ok {
+				return id.Name
+			}
+		}
+		return ""
+	}
+	cur := start
+	for i := 0; i < maxDepth; i++ {
+		cp, ok := cur.Decl.(*ast.Parameter)
+		if !ok || cur.Scope == nil {
+			return
+		}
+		name := bare(cp.DefaultExpr)
+		if name == "" {
+			return
+		}
+		next := cur.Scope.Lookup(name).Symbol
+		if next == nil || next.Kind != SymTypeParam {
+			return
+		}
+		if next == start {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: p.Pos(),
+				Message: "type parameter " + p.Name + " is defined in terms of itself"})
+			return
+		}
+		cur = next
+	}
+}
+
 // ParamIsLocal reports whether no instance can give a parameter another value
 // or type: a localparam, a parameter of a package, the compilation unit or a
 // generate block, and one in the body of a design element that has a parameter
@@ -459,7 +507,9 @@ func ParamIsLocal(sym *Symbol) bool {
 		return false
 	}
 	switch sc := sym.Scope; sc.Kind {
-	case ScopePackage, ScopeUnit, ScopeGenerate:
+	case ScopePackage, ScopeUnit, ScopeGenerate, ScopeSubroutine, ScopeBlock:
+		// A parameter of a subroutine or block cannot be reached by an override
+		// (LRM 6.20.2), so it is its declared value.
 		return true
 	case ScopeClass:
 		// Every parameter in a class body is local, with or without a parameter
@@ -599,6 +649,13 @@ func (c *nameChecker) portRules(s *Scope, p *ast.Port) {
 	at := p.Pos()
 	add := func(clause string, msg string) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
+	}
+	// The data type of a net port is one a net may have (LRM 6.7.1, 23.2.2.3).
+	if builtinNets[p.NetType] && p.Type.Name != "" && !builtinNets[p.Type.Name] {
+		if t, _ := c.m.ResolveType(s, &p.Type); t != nil && !unknownType(t) && !isTypeParam(Resolve(t)) && !validNetData(t, map[Type]bool{}) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7.1", Severity: diag.Error, Range: p.Pos(),
+				Message: "the data type of a " + p.NetType + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()})
+		}
 	}
 	if p.Direction == ast.DirInout && p.Var {
 		add("23.2.2.3", "an inout port is a net, not a variable")

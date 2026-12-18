@@ -769,7 +769,6 @@ slang/port/multi-port-connection-conversion-error-with-user-defined-net	false-ac
 slang/port/non-ansi-interface-port-dimensions-see-body-declarations	wrong-line missing=6	slang-corpus/self-referencing-declarations
 slang/port/non-ansi-port-errors	wrong-line missing=29,36	slang-corpus/operator-operand-types, slang-corpus/port-expression-rules, slang-corpus/not-bugs and 1 more
 slang/port/ref-port-cannot-be-left-unconnected	false-accept missing=6	slang-corpus/ref-port-connection-rules
-slang/port/typed-input-port-with-non-net-data-type-gh-1853-2	false-accept missing=2	slang-corpus/net-type-and-data-type-rules
 slang/port/unconnected-ref-port-errors	false-accept missing=10,11	slang-corpus/ref-port-connection-rules
 slang/portanalysis/inconsistent-port-collapsing	wrong-line missing=14 extra=2	slang-corpus/implicit-connection-net-type-mismatch, slang-corpus/outer-name-hidden-by-later-declaration
 slang/portanalysis/interconnect-port-connected-to-variable	false-accept missing=7	slang-corpus/interconnect-rules

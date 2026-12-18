@@ -54,6 +54,12 @@ func enumBaseProblem(base Type) string {
 	if IsInvalid(base) || isTypeParam(Resolve(base)) {
 		return ""
 	}
+	// "T [3:0]" is judged by what T is given (LRM 6.19 footnote 19).
+	for pa, ok := Resolve(base).(*PackedArray); ok; pa, ok = Resolve(pa.Elem).(*PackedArray) {
+		if isTypeParam(Resolve(pa.Elem)) {
+			return ""
+		}
+	}
 	if _, ok := Resolve(base).(*Integral); !ok {
 		return "the base type of an enum must be an integer atom or vector type, not " + base.String()
 	}
