@@ -725,11 +725,9 @@ slang/parameter/defparams-targeting-parameters-in-blocks-and-subroutines	false-a
 slang/parameter/implicit-param-with-unpacked-dimensions	false-accept missing=3	slang-corpus/parameter-type-rules
 slang/parameter/invalid-param-assign-regress-gh-420	wrong-line missing=6	slang-corpus/not-bugs
 slang/parameter/module-parameterization-errors	wrong-line missing=10	slang-corpus/connection-list-rules, slang-corpus/parameter-without-value-at-instantiation
-slang/parameter/multiple-type-parameters-in-declaration-list-regress	false-reject extra=34,48,73,78	svparse-module-without-parameter-default-elaborated-as-top, svparse-type-parameter-list-continuation-taken-as-value
 slang/parameter/package-type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/package-value-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/param-initialize-self-reference	false-accept missing=2	slang-corpus/self-referencing-declarations
-slang/parameter/parameter-default-checking-spurious-error-regress	false-reject extra=6	svparse-type-parameter-list-continuation-taken-as-value
 slang/parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach	false-reject extra=74	slang-corpus/constant-associative-array-parameter-not-indexed
 slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=47,56	slang-corpus/not-bugs
 slang/parameter/recursive-parameter-function	wrong-line missing=5,20 extra=3,10,17	svparse-recursive-default-argument-not-reported, slang-corpus/constant-function-restrictions, slang-corpus/not-bugs

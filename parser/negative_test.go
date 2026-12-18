@@ -842,3 +842,20 @@ func TestImmediateAssertionInAnActionBlock(t *testing.T) {
 		"module m(input clk, a); restrict property (a) assert (a); endmodule",
 	)
 }
+
+// A name after a type parameter continues its list_of_type_assignments (LRM
+// 6.20.1), so it is a type parameter; a malformed continuation is reported.
+func TestTypeParameterListContinuation(t *testing.T) {
+	mustAccept(t,
+		"module m #(type T = int, U = real) (); endmodule",
+		"module m #(parameter int N = 1, type T = int, U = int) (); endmodule",
+		"module m #(localparam type T = int, U = T) (); endmodule",
+		"module m; parameter type T = int, U = real; localparam type V = int, W = bit; endmodule",
+	)
+	mustReport(t,
+		"module m #(type T = int, U = ) (); endmodule",
+		"module m #(type T = int, 5) (); endmodule",
+		"module m #(type T = int, U = int V) (); endmodule",
+		"module m; parameter type T = int, ; endmodule",
+	)
+}

@@ -141,6 +141,11 @@ note under it. The history of how v2.0.1 was built is in git.
       footnote 19, 6.20.3). An enum base is an integer atom or vector type only
       (a packed struct, an enum or a dimensioned atom is reported), and the
       member value rules apply per instance too.
+- [x] `bugfix/type-parameter-list-continuation`: a name after a type parameter
+      in a parameter port list continues its `list_of_type_assignments`, so
+      `#(type T = int, U = real)` declares two type parameters (LRM 6.20.1).
+      Neighbouring gap: a bare name after a value parameter
+      (`#(int A = 1, B = 2)`) still gets an implicit type, not `int`.
 - [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).

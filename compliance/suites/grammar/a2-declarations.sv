@@ -89,3 +89,4 @@ module m; wire scalared logic [3:0] a; wire (strong0, pull1) vectored logic [1:0
 
 //= a delay on a net of a user-defined net type
 module m; nettype real rn; rn #3 a; rn #2 b, c; rn #(1:2:3) d; interconnect #3 e; endmodule
+module m #(parameter int N = 1, type T = int, U = real) (); endmodule module n; parameter type A = int, B = bit; localparam type C = int, D = real; endmodule
