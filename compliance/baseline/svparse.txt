@@ -1017,7 +1017,7 @@ slang/type/inline-enums-in-rewritten-syntax-trees	false-reject extra=4	slang-cor
 slang/type/inline-enums-used-from-nested-scopes	false-reject extra=8	slang-corpus/not-bugs
 slang/type/invalid-unpacked-dimensions	wrong-line missing=3,4,5	slang-corpus/covergroup-bins-rules, slang-corpus/not-bugs
 slang/type/max-object-size-tests	false-accept missing=5,6,7,10,11,15,25,26	slang-corpus/not-bugs
-slang/type/more-enum-member-lookup-cases	false-reject extra=2,3,4,6,7,8,9,12,13,22,30,31	slang-corpus/enum-type-in-for-initialisation, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
+slang/type/more-enum-member-lookup-cases	false-reject extra=2,3,6,7,8,9,12,13,22,30,31	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
 slang/type/multidimensional-enum-base-type	false-accept missing=3	slang-corpus/enum-base-type
 slang/type/nettype-alias-chains-and-cycles	false-accept missing=3,11,15	svparse-recursive-default-argument-not-reported, slang-corpus/unsure
 slang/type/operators-on-enum-operands-use-the-enum-base-type	wrong-line missing=19,20 extra=10,11	slang-corpus/elaboration-severity-from-macro, slang-corpus/not-bugs

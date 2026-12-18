@@ -269,3 +269,32 @@
     (assume spec=(clocked @(posedge clk) (dist req (:= 0 40) (:= 1 60)))
       (null)))
   (sequence s body=(throughout (dist a (:/ [0:3] 2)) b)))
+//= an enum, struct or union type declared in a for initialisation
+(module m
+  (initial
+    (for cond=(!= f B) step=[(assign = f B)]
+      (variable f <enum> = A
+        (enum
+          (enum-member A)
+          (enum-member B)))
+      (null)))
+  (initial
+    (for cond=(!= s t) step=[(assign = s t)]
+      (variable s <struct packed> = 1'b1
+        (struct packed
+          (variable a <bit>)))
+      (variable t <struct packed> = 1'b0
+        (struct packed
+          (variable a <bit>)))
+      (null)))
+  (initial
+    (for cond=(!= g h) step=[(assign = g h)]
+      (variable g <enum> = C
+        (enum
+          (enum-member C)
+          (enum-member D)))
+      (variable h <enum> = D
+        (enum
+          (enum-member C)
+          (enum-member D)))
+      (null))))

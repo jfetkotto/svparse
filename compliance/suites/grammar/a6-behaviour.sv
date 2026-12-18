@@ -34,3 +34,5 @@ module m; function void f; const ref int a; $display(a); endfunction task t; con
 class C; extern function void f(logic, logic [3:0], ref byte); extern task t(input int, output logic [7:0]); endclass
 //= a dist in an assertion expression
 module m; assume property (@(posedge clk) req dist {0 := 40, 1 := 60}); sequence s; a dist {[0:3] :/ 2} throughout b; endsequence endmodule
+//= an enum, struct or union type declared in a for initialisation
+module m; initial for (enum {A, B} f = A; f != B; f = B) ; initial for (struct packed {bit a;} s = 1'b1, t = 1'b0; s != t; s = t) ; initial for (var enum {C, D} g = C, h = D; g != h; g = h) ; endmodule

@@ -539,6 +539,24 @@ func TestUnnamedArgumentOnlyInAPrototype(t *testing.T) {
 	)
 }
 
+// A for initialisation may declare a variable of an enum, struct or union type
+// (LRM 12.7.1, Annex A.6.8 for_variable_declaration).
+func TestForInitialisationDeclaresAnAggregateType(t *testing.T) {
+	mustAccept(t,
+		"module m; initial for (enum {A, B} f = A; f != B; f = B) ; endmodule",
+		"module m; initial for (var enum {A, B} f = A, g = B; f != g; f = g) ; endmodule",
+		"module m; initial for (struct packed {bit a; bit b;} s = 2'b01, t = 2'b10; s != t; s = t) ; endmodule",
+		"module m; initial for (union packed {bit [1:0] a; bit [1:0] b;} u = '0; u != 1; u = 1) ; endmodule",
+		"module m; initial for (enum {A, B} f = A, int i = 0; f != B; f = B) ; endmodule",
+	)
+	mustReport(t,
+		"module m; initial for (enum {A, B} f = A f != B; f = B) ; endmodule",
+		"module m; initial for (enum {A, B} f = A; f != B f = B) ; endmodule",
+		"module m; initial for (enum {A, B} f = A; f != B; f = B ; endmodule",
+		"module m; initial for (enum {A, B} ; ;) ; endmodule",
+	)
+}
+
 // A generate block may be named before its begin (LRM 27.5, Annex A.4.1.3).
 func TestLabelBeforeBeginInAGenerateBranch(t *testing.T) {
 	mustAccept(t,
