@@ -55,6 +55,8 @@ endmodule
 		{"net port, 2-state override", "module sub #(parameter type T = logic) (input wire T [1:0] p, output wire T q); endmodule module top; wire [1:0] x; wire y; sub #(.T(bit)) u (.p(x), .q(y)); endmodule", 2, "4-state integral"},
 		{"net port, default", "module sub #(parameter type T = logic) (input wire T [1:0] p, output wire T q); endmodule module top; wire [1:0] x; wire y; sub u (.p(x), .q(y)); endmodule", 0, ""},
 		{"type default with a packed dimension", "module sub #(parameter type T = logic, parameter type U = T [1:0]); wire U a; endmodule module top; sub u (); sub #(.T(bit)) v (); endmodule", 1, "4-state integral"},
+		{"enum, base built on a value parameter, values fit the instance", "module m #(parameter int N = 4); localparam type L = logic [N-1:0]; typedef enum L {A = 8'h80, B} e_t; e_t e; typedef enum bit [N-1:0] {C = 15, D} f_t; f_t f; endmodule module top; m #(.N(8)) u (); endmodule", 0, ""},
+		{"enum, base built on a value parameter, values overflow the instance", "module m #(parameter int N = 8); typedef enum bit [N-1:0] {C = 15, D} f_t; f_t f; endmodule module top; m #(.N(4)) u (); endmodule", 1, "does not fit the base type"},
 		{"enum, vector base with a dimension", "module top #(parameter type T = logic [1:0]); typedef enum T [3:0] {P = 5, Q} f_t; f_t f; endmodule", 1, "must be an integer atom or vector type"},
 	} {
 		_, ds := elaborate(t, c.src, Options{CheckAssignments: true})

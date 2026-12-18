@@ -60,7 +60,7 @@ func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
 		return nil
 	}
 	where := enumBase(in.m.newBinder(s).resolveType(&e.BaseType))
-	if IsInvalid(where) || !(isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0)) {
+	if IsInvalid(where) || !(isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0) || enumBaseDependsOnParam(s, e)) {
 		return nil // known where it is written, and checked there
 	}
 	// The base and the member values (LRM 6.19), with the types the instance
@@ -68,6 +68,6 @@ func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
 	b := in.binder(s)
 	defer b.evaluation()()
 	ck := &checker{m: in.m}
-	ck.checkEnumWith(b, e)
+	ck.checkEnumWith(b, e, false)
 	return ck.set.Sorted()
 }

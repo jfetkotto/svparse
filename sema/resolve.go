@@ -986,7 +986,7 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 		}
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
 		}
 	case *ast.TypeOrExpr:
 		return b.typeFromName(e.X)

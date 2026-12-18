@@ -453,16 +453,19 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 	if start == nil || start.Decl != ast.Decl(p) {
 		return
 	}
-	bare := func(e ast.Expr) string {
+	var bare func(e ast.Expr) string
+	bare = func(e ast.Expr) string {
 		switch x := e.(type) {
 		case *ast.TypeExpr:
 			if x.Type.PackageQualifier == "" && len(x.Type.PackedDims) == 0 && !x.Type.Signed && !x.Type.Unsigned && x.Type.Inline == nil {
 				return x.Type.Name
 			}
 		case *ast.TypeOrExpr:
-			if id, ok := x.X.(*ast.Ident); ok {
-				return id.Name
-			}
+			return bare(x.X)
+		case *ast.RangeSelect:
+			return bare(x.X) // "B [1:0]" names B
+		case *ast.Ident:
+			return x.Name
 		}
 		return ""
 	}
@@ -497,7 +500,7 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 		if next == nil || next.Kind != SymTypeParam {
 			return
 		}
-		if cur == start && next != start && (next.Pos().Line > p.Pos().Line || next.Pos().Line == p.Pos().Line && next.Pos().Character > p.Pos().Character) {
+		if cur == start && next != start && next.Pos().File == p.Pos().File && (next.Pos().Line > p.Pos().Line || next.Pos().Line == p.Pos().Line && next.Pos().Character > p.Pos().Character) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: p.Pos(),
 				Message: "type parameter " + name + " is used before its declaration"})
 			return

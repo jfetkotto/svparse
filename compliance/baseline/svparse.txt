@@ -412,7 +412,6 @@ slang/expression/bad-value-range-with-non-numeric-bounds	false-accept missing=5	
 slang/expression/bad-value-range-with-non-numeric-tolerance-bounds	false-accept missing=5	slang-corpus/operator-operand-types
 slang/expression/bare-associative-pattern-in-unpacked-array-concat-without-op	wrong-line missing=8	slang-corpus/unsure, slang-corpus/not-bugs
 slang/expression/bits-of-non-bitstream-types-is-an-error	false-accept missing=11	slang-corpus/system-task-argument-types
-slang/expression/casts-to-a-predefined-type-with-a-signing-keyword	false-reject extra=19	slang-corpus/cast-to-specialised-class-ignores-parameters
 slang/expression/chained-method-calls-require-parentheses	false-accept missing=3	slang-corpus/select-of-method-result-without-parentheses
 slang/expression/chandle-errors	wrong-line missing=2,7	slang-corpus/port-type-not-a-type, slang-corpus/union-member-types
 slang/expression/chandles	false-reject extra=22	svparse-module-without-parameter-default-elaborated-as-top
