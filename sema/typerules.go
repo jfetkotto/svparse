@@ -32,6 +32,20 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2", Severity: diag.Error, Range: d.Pos(), Message: "a struct needs at least one member"})
 		return
 	}
+	if !tagged {
+		// A void member is legal only within a tagged union, packed or not
+		// (LRM 7.2, Syntax 7-1 footnote 20).
+		for i := range members {
+			m := &members[i]
+			if len(m.UnpackedDims) > 0 {
+				continue
+			}
+			if t, _ := c.m.ResolveType(s, &m.Type); !IsInvalid(t) && Resolve(t) == Void {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2", Severity: diag.Error, Range: m.Pos(),
+					Message: "member " + m.Name + " is void, which is legal only within a tagged union"})
+			}
+		}
+	}
 	if !packed {
 		return
 	}
@@ -47,8 +61,8 @@ func (c *nameChecker) aggregateRules(s *Scope, d ast.Decl) {
 		if IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) {
 			continue
 		}
-		if tagged && Resolve(t) == Void {
-			continue // only the tag is significant (LRM 7.3.2)
+		if Resolve(t) == Void {
+			continue // legal in a tagged union (LRM 7.3.2), reported above otherwise
 		}
 		if !IsIntegral(t) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "7.2.1", Severity: diag.Error, Range: m.Pos(),

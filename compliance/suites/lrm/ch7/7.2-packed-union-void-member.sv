@@ -1,4 +1,4 @@
-// lrm: 7.2.1
+// lrm: 7.2
 // expect: error
 // kind: semantic
 // error-line: 6

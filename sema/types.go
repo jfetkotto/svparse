@@ -665,11 +665,24 @@ func bitsAt(t Type, depth int) (int, bool) {
 	case *Union:
 		widest := 0
 		for _, m := range t.Members {
+			if t.Tagged && t.Packed && Resolve(m.Type) == Void {
+				continue // only the tag is significant (LRM 7.3.2)
+			}
 			n, ok := bitsAt(m.Type, depth+1)
 			if !ok {
 				return 0, false
 			}
 			widest = max(widest, n)
+		}
+		if t.Tagged && t.Packed {
+			// A packed tagged union is its tag, left-justified, plus the widest
+			// member; the tag has the fewest bits that code every member name
+			// (LRM 7.3.2), none for a single member.
+			tag := 0
+			for 1<<tag < len(t.Members) {
+				tag++
+			}
+			widest += tag
 		}
 		return widest, true
 	}

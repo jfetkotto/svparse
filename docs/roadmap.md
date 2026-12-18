@@ -163,8 +163,12 @@ note under it. The history of how v2.0.1 was built is in git.
       accepted as an unsigned vector (LRM 6.19 footnote 19, 7.4.1), not
       rejected and replaced by `int`.
 - [x] `bugfix/void-member-packed-tagged-union`: a `void` member of a packed
-      tagged union is accepted (LRM 7.3.2); in a packed struct or a packed
-      untagged union it is still rejected (LRM 7.2.1, 7.3.1).
+      tagged union is accepted (LRM 7.3.2), and `$bits` of one is the tag plus
+      the widest member (a void member counts as 0). A void member of any
+      struct or untagged union, packed or not, is rejected (LRM 7.2, Syntax
+      7-1 footnote 20). Not fixed: `void N; T B` with `T` a type parameter set
+      to `real` is accepted, and slang rejects it (a packed member must be
+      integral).
 
 ## Decisions to make
 
