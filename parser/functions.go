@@ -289,9 +289,15 @@ func (p *parser) parseArgEntry(group []preprocessor.Token, isPrototype bool) (as
 		sub.advance() // "const ref" (LRM 13.5.2)
 		isConst = true
 	}
-	dir := sub.consumeDirection()
-	static := dir == ast.DirRef && sub.peek().Text == "static"
+	dir, isVar := sub.consumeDirectionVar()
+	static := dir == ast.DirRef && !isVar && sub.peek().Text == "static" // "ref var static" is not in the grammar
 	if static {
+		sub.advance()
+	}
+	// "[ const ] ref [ static ] [ var ]" and a bare "var" both put the optional
+	// var last (LRM Annex A.2.7 tf_port_item), after the static or alone when
+	// the direction is inherited from the previous argument.
+	if !isVar && sub.peek().Text == "var" && (dir == ast.DirUnspecified || static) {
 		sub.advance()
 	}
 

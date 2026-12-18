@@ -36,3 +36,5 @@ class C; extern function void f(logic, logic [3:0], ref byte); extern task t(inp
 module m; assume property (@(posedge clk) req dist {0 := 40, 1 := 60}); sequence s; a dist {[0:3] :/ 2} throughout b; endsequence endmodule
 //= an enum, struct or union type declared in a for initialisation
 module m; initial for (enum {A, B} f = A; f != B; f = B) ; initial for (struct packed {bit a;} s = 1'b1, t = 1'b0; s != t; s = t) ; initial for (var enum {C, D} g = C, h = D; g != h; g = h) ; endmodule
+//= var after ref static, and var alone, in a subroutine argument list
+module m; function automatic void f(ref static var int x); endfunction function automatic void g(ref static bit a, var r); endfunction task automatic t(const ref static var int x, var y); endtask endmodule
