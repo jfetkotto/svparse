@@ -557,6 +557,42 @@ func TestForInitialisationDeclaresAnAggregateType(t *testing.T) {
 	)
 }
 
+// Every variable a for initialisation declares has "= expression" (LRM 12.7.1,
+// Annex A.6.8).
+func TestForDeclarationNeedsAValue(t *testing.T) {
+	mustAccept(t,
+		"module m; initial for (int i = 0, j = 1; i < j; i++) ; endmodule",
+		"module m; initial for (int i = 0, bit c = 1; i < 1; i++) ; endmodule",
+		"module m; initial for (var int i = 0; i < 1; i++) ; endmodule",
+		"module m; initial for (i = 0, j = 1; i < j; i++) ; endmodule",
+		"module m; initial for (; i < 1; i++) ; endmodule",
+	)
+	mustReport(t,
+		"module m; initial for (int i; i < 1; i++) ; endmodule",
+		"module m; initial for (int i = 0, j; i < 1; i++) ; endmodule",
+		"module m; initial for (int i = 0, bit c; i < 1; i++) ; endmodule",
+		"module m; initial for (var int i; i < 1; i++) ; endmodule",
+		"module m; initial for (enum {A, B} f; f != B; f = B) ; endmodule",
+		"module m; initial for (struct packed {bit a;} x; x != 1; x = 1) ; endmodule",
+	)
+}
+
+// The missing value is reported at the name, not at the ";" that ends the
+// initialisation, and a "=" with no expression after it is reported once.
+func TestForDeclarationWithoutAValueIsReportedAtTheName(t *testing.T) {
+	_, errs := parseStmtSrc("for (int i\n, j = 0,\n k\n; i < 1; i++) ;")
+	var lines []int
+	for _, e := range errs {
+		lines = append(lines, e.Line)
+	}
+	if len(errs) != 2 || lines[0] != 0 || lines[1] != 2 {
+		t.Errorf("want errors at the lines of i and k (0 and 2), got lines %v: %v", lines, errs)
+	}
+	if _, errs := parseStmtSrc("for (int i = ; i < 1; i++) ;"); len(errs) != 1 {
+		t.Errorf("a missing expression after = should be one error, got %v", errs)
+	}
+}
+
 // A generate block may be named before its begin (LRM 27.5, Annex A.4.1.3).
 func TestLabelBeforeBeginInAGenerateBranch(t *testing.T) {
 	mustAccept(t,

@@ -871,7 +871,6 @@ slang/statement/disable-statements	wrong-line missing=26	slang-corpus/disable-ta
 slang/statement/disallowed-fork-join-with-nested-blocks-in-multi-statement-f	wrong-line missing=10,16,28,33 extra=6,14,22	slang-corpus/fork-in-always-comb-not-reported, slang-corpus/timing-reached-through-task-call
 slang/statement/event-control-statements	wrong-line missing=26,30 extra=11	slang-corpus/output-argument-function-outside-procedure, slang-corpus/operator-operand-types, svparse-event-expression-argument-to-sequence-rejected and 2 more
 slang/statement/expression-scoped-iterators-in-contexts-that-disallow-automa	false-accept missing=5,7,11,12	slang-corpus/automatic-variable-references
-slang/statement/for-loop-expression-error-checking	wrong-line missing=6	slang-corpus/net-type-and-data-type-rules
 slang/statement/foreach-loop-errors	wrong-line missing=12	slang-corpus/foreach-rules
 slang/statement/foreach-loop-variables-can-t-exceed-the-array-dimensions-for	false-reject extra=9,10,20,21,23,25	slang-corpus/foreach-over-packed-dimensions, slang-corpus/not-bugs
 slang/statement/foreach-loop-with-function-call-as-array-name	false-accept missing=23,31	slang-corpus/foreach-rules

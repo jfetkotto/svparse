@@ -4,6 +4,7 @@
 # ruling here (or a fixed test) before it merges.
 lrm/ch10/10.11-alias-single-net.sv	false-accept	slang lenient: net_alias needs at least two net_lvalues (A.6.1)
 lrm/ch11/11.4.12-concatenation-unsized-operand.sv	false-accept	slang lenient (a warning): 11.4.12 says unsized constants shall not be allowed in concatenations
+lrm/ch12/12.7.1-for-second-declaration-without-a-value.sv	false-accept	slang lenient: each variable_identifier of a for_variable_declaration takes "= expression" (12.7.1, A.6.8); slang requires it only on the first
 lrm/ch18/18.16-randcase-without-items.sv	false-accept	slang lenient: randcase_statement takes at least one randcase_item (18.16, A.6.7)
 lrm/ch18/18.5.7-foreach-too-many-variables.sv	false-accept	slang lenient: loop variables shall not exceed the array's dimensions (18.5.7.1)
 lrm/ch19/19.5-bins-count-not-constant.sv	false-accept	slang lenient: a covergroup_expression takes only constants or covergroup arguments (19.5), not a module port

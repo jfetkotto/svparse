@@ -121,6 +121,9 @@ note under it. The history of how v2.0.1 was built is in git.
       (LRM 13.3).
 - [x] `bugfix/for-enum-initialisation`: `for (enum {A, B} f = A; ...)` and a struct
       or union type in a for initialisation are rejected (LRM 12.7.1, Annex A.6.8).
+- [x] `bugfix/for-initialiser-needs-value`: `for (int i; ...)` and
+      `for (int i = 0, j; ...)` are accepted, though each declared variable
+      needs `= expression` (LRM 12.7.1, Annex A.6.8).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
