@@ -484,7 +484,7 @@ slang/expressionparsing/attributes-disallowed-on-assignment-operators	false-acce
 slang/expressionparsing/attributes-disallowed-on-system-subroutine-calls	false-reject extra=7	slang-corpus/escaped-identifier-as-macro-name
 slang/expressionparsing/decimal-literals-with-unknown-digits	wrong-line extra=4,6	slang-corpus/not-bugs
 slang/expressionparsing/dist-expression-parsing-in-disallowed-contexts	wrong-line extra=7	svparse-dist-in-assume-property-rejected, slang-corpus/escaped-identifier-as-macro-name
-slang/expressionparsing/invalid-timing-control-parsing	false-accept missing=7,11	slang-corpus/event-trigger-rules, slang-corpus/assertion-constructs-outside-assertions
+slang/expressionparsing/invalid-timing-control-parsing	wrong-line missing=7	slang-corpus/event-trigger-rules
 slang/expressionparsing/parsing-select-of-a-literal-error	wrong-line missing=6 extra=7	slang-corpus/not-bugs, slang-corpus/escaped-identifier-as-macro-name
 slang/expressionparsing/pattern-expression-parsing	wrong-line extra=5,7,8,15,18,19	slang-corpus/not-bugs
 slang/expressionparsing/property-expression-parsing	wrong-line missing=8,9,10,12	svparse-undeclared-names-not-reported

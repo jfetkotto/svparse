@@ -1217,7 +1217,7 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 		// "$rose(x, @(posedge clk))": the optional clocking event of a
 		// sampled value function (LRM 16.9.3), held as a ClockedProp with no
 		// operand. Nothing else starts an expression with '@'.
-		ctl := p.parseTimingControl()
+		ctl := p.parseClockingEvent("16.9.3")
 		cp := &ast.ClockedProp{Event: ctl}
 		if k := p.peek().Kind; k != token.KindComma && k != token.KindRParen && k != token.KindEOF {
 			// "chk(@(posedge clk) a ##1 b)": a sequence or property actual

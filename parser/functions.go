@@ -520,14 +520,7 @@ func (p *parser) skipProceduralConstruct() {
 		switch tok.Kind {
 		case token.KindLParen, token.KindLBrack, token.KindLBrace, token.KindTickLBrace:
 			parenDepth++
-		case token.KindAttrOpen:
-			// "(*)" is an event control's "*" in parentheses, not an opener.
-			if p.peekAt(1).Kind != token.KindRParen {
-				parenDepth++
-			}
-		case token.KindRParen, token.KindRBrack, token.KindRBrace, token.KindAttrClose:
-			// "@( *)" lexes its "*)" as an attribute closer, which closes
-			// the "(" before it (LRM A.6.5, 9.4.2.2).
+		case token.KindRParen, token.KindRBrack, token.KindRBrace:
 			if parenDepth > 0 {
 				parenDepth--
 			}

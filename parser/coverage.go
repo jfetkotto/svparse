@@ -57,7 +57,7 @@ func (p *parser) parseCovergroup() (ast.Decl, bool) {
 		if nxt := sub.peekAt(1); nxt.Kind == token.KindAt {
 			n.BlockEvent = true // "@@(begin f)": block events are not modeled
 		} else {
-			n.Event = sub.parseTimingControl()
+			n.Event = sub.parseClockingEvent("19.3")
 		}
 	}
 

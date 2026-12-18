@@ -543,6 +543,34 @@ func TestEmptyAlwaysAndFinal(t *testing.T) {
 	)
 }
 
+// A clocking_event has no "@*" or "@(*)" form, though an event_control does
+// (LRM A.6.5), so each construct that takes a clocking_event reports one, with
+// or without white space between its tokens.
+func TestClockingEventHasNoStar(t *testing.T) {
+	mustReport(t,
+		"module m; clocking cb @(*); endclocking endmodule",
+		"module m; clocking cb @( *); endclocking endmodule",
+		"module m; default clocking @* ; endclocking endmodule",
+		"module m; default clocking @( *); endclocking endmodule",
+		"module m; covergroup cg @(*); endgroup endmodule",
+		"module m; covergroup cg @( *); endgroup endmodule",
+		"module m; property p; @(*) a; endproperty endmodule",
+		"module m; property p; @( *) a; endproperty endmodule",
+		"module m; sequence s; @( *) a; endsequence endmodule",
+		"module m; assert property (@(*) a); endmodule",
+		"module m; assert property (@( *) a); endmodule",
+		"module m; assert property (@(posedge c) $rose(a, @( *))); endmodule",
+	)
+	mustAccept(t,
+		"module m; clocking cb @(posedge c); endclocking endmodule",
+		"module m; covergroup cg @(posedge c); endgroup endmodule",
+		"module m; property p; @(posedge c) a; endproperty endmodule",
+		"module m; always @(*) y = a; endmodule",
+		"module m; always @( *) y = a; endmodule",
+		"module m; initial begin y = @(*) a; end endmodule",
+	)
+}
+
 // A let declaration is a block item (LRM 11.12, Annex A.2.8); its broken forms
 // are still reported.
 func TestLetInABlock(t *testing.T) {

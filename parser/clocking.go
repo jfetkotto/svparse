@@ -27,7 +27,7 @@ func (p *parser) parseClocking(start int, isDefault, isGlobal bool) (ast.Decl, b
 	}
 	sub := p.newSubParser(p.headerTokens("14.3"))
 	if sub.peek().Kind == token.KindAt {
-		n.Event = sub.parseTimingControl()
+		n.Event = sub.parseClockingEvent("14.3")
 	}
 	sub.expectEnd("14.3", "';' after the clocking event")
 	p.suppressed = append(p.suppressed, sub.allErrors()...)

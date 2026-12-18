@@ -328,6 +328,19 @@ func (p *parser) parseDelayValue() ast.Expr {
 	}
 }
 
+// parseClockingEvent parses a clocking_event, "@ identifier" or
+// "@ ( event_expression )". Unlike the event_control of a procedural timing
+// control it has no "@*" or "@(*)" form (LRM A.6.5), so one is reported against
+// clause, that of the construct that takes the clocking event.
+func (p *parser) parseClockingEvent(clause string) *ast.TimingControl {
+	at := p.peek()
+	c := p.parseTimingControl()
+	if c.Star {
+		p.errorf(at, clause, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
+	}
+	return c
+}
+
 // parseEventControl parses what follows '@' into c: "*", "(*)", "(event_expr)",
 // or a single event name.
 func (p *parser) parseEventControl(c *ast.TimingControl) {
@@ -343,9 +356,10 @@ func (p *parser) parseEventControl(c *ast.TimingControl) {
 	case tok.Kind == token.KindLParen:
 		p.advance()
 		if p.peek().Kind == token.KindAttrClose {
-			// "@( *)" with a space: the lexer reads "*)" as an attribute
-			// closer, but white space is allowed between the tokens of
-			// "@ ( * )" (LRM A.6.5 event_control, 9.4.2.2).
+			// "@( *)": the lexer reads "*)" as one token, though its ")"
+			// closes the "(" and white space may separate the tokens of
+			// "@ ( * )" (LRM A.6.5 event_control, 9.4.2.2). Parse splits it
+			// first; this is for ParseStmt, which takes tokens as they come.
 			p.advance()
 			c.Star = true
 			return

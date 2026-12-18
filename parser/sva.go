@@ -178,7 +178,7 @@ func (p *parser) parsePropOperand() ast.Expr {
 	tok := p.peek()
 	switch {
 	case tok.Kind == token.KindAt:
-		ctl := p.parseTimingControl()
+		ctl := p.parseClockingEvent("16.12")
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
 	case tok.Kind == token.KindHashHash:
 		p.advance()

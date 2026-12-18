@@ -216,14 +216,6 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			}
 			i++
 			continue
-		case t.Kind == token.KindLParen && i+1 < len(toks) && toks[i+1].Kind == token.KindAttrClose && i > 0 && toks[i-1].Kind == token.KindAt:
-			// "@( *)": white space makes the lexer read "*)" as an attribute
-			// closer, but the pair is a balanced event control (LRM A.6.5).
-			if out != nil {
-				out = append(out, t, toks[i+1])
-			}
-			i++
-			continue
 		case t.Kind == token.KindLParen || t.Kind == token.KindLBrack || t.Kind == token.KindLBrace ||
 			t.Kind == token.KindTickLBrace || t.Kind == token.KindAttrOpen:
 			if forDepth == 0 && t.Kind == token.KindLParen && i > 0 && toks[i-1].Text == "for" {

@@ -153,7 +153,18 @@ note under it. The history of how v2.0.1 was built is in git.
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).
 - [x] `bugfix/event-control-star-with-space`: `@( *)` is rejected; white space is
-      allowed between the tokens of `@(*)` (LRM 9.4.2.2, Annex A.6.5).
+      allowed between the tokens of `@(*)` (LRM 9.4.2.2, Annex A.6.5). `@*` and
+      `@(*)` are reported where only a clocking_event is allowed: a clocking
+      declaration, a covergroup, a leading event of a sequence or property, and
+      the event argument of a sampled value function (LRM 14.3, 19.3, 16.12,
+      16.9.3, Annex A.6.5).
+- [ ] `bugfix/unclosed-attribute-recovery`: an unclosed `(*` attribute (for example
+      the `(* )` that an insertion after `@` in `@(* )` leaves) swallows the
+      declarations after it, which `parser/recovery_test.go` cannot count while
+      the case is in the grammar corpus.
+- [ ] `bugfix/attribute-token-depth-counting`: `skipProceduralConstruct` and
+      `recover` count depth with `(`, `)`, `[`, `]`, `{` and `}` only, not with
+      the attribute tokens `(*` and `*)`.
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
