@@ -267,6 +267,16 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [ ] `perf`: close the gap to slang on large designs
       (`docs/speed-memory-comparison.md`; cva6 `check` 0.12 s against 0.07 s).
+- [x] `perf/quadratic-checks`: non-ANSI port merging, the search for the "("
+      of a ")" before an "assert", forward typedef checks, wildcard import
+      checks and the typedef that owns an enum use indexes made once, not a
+      scan per use: each was the square of a port list, file or scope.
+- [ ] `perf/quadratic-checks-2`: the rest of the review's list, not yet done:
+      loop write tracking (`sema/driverparts.go`, a 1024-entry reset loop) and
+      `extentKey` formatting a string per write, `calledWrites`
+      (`sema/subwrites.go`), the linear child scans of `elab/interfaces.go`
+      and its neighbours (a 32,000-wide interface array), and one goroutine
+      pool start per instance with an upward name (`elab/assigncheck.go`).
 - [x] `perf/pattern-fill`: a pattern item given to many elements
       (`'{default: v}`, a replication) is bound, and for a constant evaluated,
       once and shared (LRM 10.9.1). `logic [7:0] mem [0:1048575] = '{default: '0};`

@@ -149,6 +149,8 @@ type parser struct {
 	zeroWidthSet                bool
 	zeroWidthAt                 int // token index it was created at
 	zeroWidthLine, zeroWidthCol int
+	// opens pairs each ")" with its "(" (see openParen); nil until asked.
+	opens []int32
 }
 
 // Parse parses toks. preprocessor.Token is the canonical input -- not
