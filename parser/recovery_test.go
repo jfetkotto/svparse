@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/splice"
 	"github.com/jfetkotto/svparse/v2/lexer"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
@@ -46,11 +47,12 @@ func declares(src string, inContainer bool) bool {
 // conditional directive left open is not here: skipping what follows it is
 // what the preprocessor must do.
 func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
-	limits := map[string]int{"truncate": 1, "insert modport m (": 2, "insert specify (a[": 2, "insert specify": 2}
+	needCorpus(t)
+	limits := map[string]int{"truncate": 1}
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
 		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}
-	files, err := filepath.Glob("../testdata/grammar/*.sv")
+	files, err := filepath.Glob("../compliance/suites/grammar/*.sv")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)
 	}
@@ -67,11 +69,11 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 		}
 		for _, c := range strings.Split(string(data), "//= ")[1:] {
 			_, src, _ := strings.Cut(c, "\n")
-			for _, s := range splices(src) {
-				check("truncate", src[:s.end])
-				check("delete", src[:s.start]+src[s.end:])
+			for _, s := range splice.Tokens(src) {
+				check("truncate", src[:s.End])
+				check("delete", src[:s.Start]+src[s.End:])
 				for _, ins := range inserts {
-					check("insert "+ins, src[:s.end]+"\n"+ins+"\n"+src[s.end:])
+					check("insert "+ins, src[:s.End]+"\n"+ins+"\n"+src[s.End:])
 				}
 			}
 		}
@@ -199,7 +201,7 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 	for _, line := range []string{
 		"logic [", "sub #(", "sub u0 (.a(x),", "assign", "assign x =", "assign x = a +", "and #",
 		"localparam int P = (", "wire logic signed [3:", "assert property (@(posedge clk)", "let l(", "(* keep",
-		"x.", "virtual ifc #( e;", "typedef virtual ifc #( t;", "typedef virtual",
+		"always @(* y = a;", "assert property (@(posedge c) @(*) a ##1 b |->", "assert property ((@(*) a intersect b |=>", "assert property (not (@( *) a within b #-#", "assert property (a |-> (@(*) a ##1 b |->", "assert property (@(posedge c) @(*) a |->", "assert property ((@(*) a |=> b) or", "assert property (not (@(*) a #-#", "assert property (a |-> (@( *) a |->", "assert property (strong(a and @(*", "assert property (a ##1 @(posedge c) @( *", "assert property ((a and @(*) b) |->", "assert property (a or @(*) b |->", "assert property (first_match((@( *", "assert property (not (@(*) a", "assert property (a intersect (@( *) b", "assert property ((((@(*) a", "assert property (@(posedge c) @(*", "assert property ((@(posedge c) @( *) a) |->", "assert property (a until @(*", "assert property (nexttime [2] @( *", "assert property (always [1:2] @(*", "assert property (accept_on (r) @( *", "assert property (a within @(* ", "assert property (a |-> (@(*", "assert property (a intersect @( *", "assert property (first_match(@(*", "assert property ((@(*) a, r = 1", "assert property (a |-> @(*", "assert property (a |=> @( *", "assert property (disable iff (r) @(*", "assert property (not @( *) ", "assert property (if (r) @(* a else @( *", "assert property (@(posedge clk) $rose(a, @*));", "assert property (@(posedge clk) $past(a, 1, 1, @*) == a);", "initial begin @( * ) y = a; @(* y = b; end", "x.", "virtual ifc #( e;", "typedef virtual ifc #( t;", "typedef virtual",
 		"sub #(.A(1), u0 (", "sub #(1,) u0 (.a(x),", "sub u0 (.a(x), ,", "s_t q = '{logic [3:", "s_t q = '{logic [3:0]:", "s_t q = '{x:", "s_t q = '{x: 1,", "sub #(.A(1),) u0 (p, q,);",
 	} {
 		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {

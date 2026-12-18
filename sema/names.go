@@ -56,8 +56,13 @@ type nameChecker struct {
 	imports   map[*Scope]map[string]string // explicit imports seen, name to package
 	exported  map[*Scope]map[string]bool   // DPI exports seen
 	aggMember map[*ast.Variable]bool       // members of a struct or union, which may be rand
-	m         *Model
-	set       diag.Set
+	open      map[*ast.Type]bool           // argument types of a DPI import with an unsized packed dimension
+	// typedefs and wildcardList index the items of a scope, made when first
+	// needed (see typedefsNamed and wildcardImports).
+	typedefs     map[*Scope]map[string][]*ast.Typedef
+	wildcardList map[*Scope][]*ast.Import
+	m            *Model
+	set          diag.Set
 	// implicit holds, per design element or generate block, the names its
 	// connections and continuous assignments have declared implicitly so far
 	// (LRM 6.10): expressions after them in that scope, and in the blocks
@@ -600,11 +605,13 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.Function:
 		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
+		w.c.openArrays(n.DPIImport, n.Args)
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
 	case *ast.Task:
 		w.c.declaredInClass(w.scope, n.Scope, n.Name, n.Prototype, n.Pos())
+		w.c.openArrays(n.DPIImport, n.Args)
 		if v := w.openMethod(n, n.Scope); v != nil {
 			return v
 		}
@@ -793,6 +800,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Parameter:
 		w.c.declared[n] = true
 		w.c.noteDeclConcat(w.scope, n.Name, n.DefaultExpr)
+		w.c.typeParamCycle(w.scope, n)
 		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
 			w.c.noHierarchy(w.scope, n.DefaultExpr)

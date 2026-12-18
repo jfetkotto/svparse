@@ -30,7 +30,7 @@ const maxExprDepth = 512
 // operators (inside a property or sequence, see sva.go). A "randomize() with
 // { ... }" constraint block is parsed, into ast.ConstraintBlock.
 func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
-	p := &parser{toks: toks}
+	p := &parser{toks: splitSpacedStar(toks)}
 	e := p.parseExpr()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
 		p.errorf(tok, "11.2", "unexpected %s after expression", describeTok(tok))
@@ -44,6 +44,7 @@ func ParseExpr(toks []preprocessor.Token) (ast.Expr, []Error) {
 const (
 	bpLowest  = iota
 	bpImplies // -> <->
+	bpPred    // &&& (the clauses of a cond_predicate, which ?: takes whole)
 	bpCond    // ?:
 	bpLogOr   // ||
 	bpLogAnd  // &&
@@ -110,6 +111,10 @@ func isUnaryOp(k token.Kind) bool {
 	}
 	return false
 }
+
+// sampledValueFuncs take an optional clocking_event as their last argument
+// (LRM 16.9.3).
+var sampledValueFuncs = map[string]bool{"$rose": true, "$fell": true, "$stable": true, "$changed": true, "$past": true}
 
 // typeArgFuncs are the system functions whose first argument may be a data
 // type as well as an expression (LRM 20.6, 20.7): their name-shaped operand
@@ -230,7 +235,14 @@ func startsExpr(tok preprocessor.Token) bool {
 
 // parseExpr parses a full expression, including the lowest-precedence
 // implication operators.
+//
+// A full expression is also what every bracketed position holds, so it starts
+// afresh: a "&&&" inside brackets never belongs to an enclosing guard or
+// then-branch (LRM A.8.3), and "a ? (c &&& d ? 1 : 2) : 0" is legal.
 func (p *parser) parseExpr() ast.Expr {
+	savedStop, savedNeed, savedBare := p.stopTripleAnd, p.needQuest, p.bareChain
+	p.stopTripleAnd, p.needQuest, p.bareChain = false, false, false
+	defer func() { p.stopTripleAnd, p.needQuest, p.bareChain = savedStop, savedNeed, savedBare }()
 	return p.parseExprBP(bpLowest)
 }
 
@@ -260,15 +272,7 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 		}
 
 		if tok.Kind == token.KindQuest && bpCond >= minBP {
-			p.advance()
-			then := p.parseExprBP(bpLowest)
-			var els ast.Expr
-			if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
-				els = p.parseExprBP(bpCond) // right-associative
-			} else {
-				els = p.emptyBad()
-			}
-			lhs = finish(p, start, &ast.Conditional{Cond: lhs, Then: then, Else: els})
+			lhs = p.parseCondRest(lhs, start)
 			continue
 		}
 
@@ -278,8 +282,33 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 			continue
 		}
 
-		if p.stopTripleAnd && p.atTripleAnd() {
-			return lhs
+		if p.atTripleAnd() {
+			// "&&&" separates the clauses of a cond_predicate, never a
+			// "&&" and a reduction "&" (LRM A.6.6, 12.6.2). It belongs to
+			// the predicate that starts at the lowest binding power;
+			// anything tighter stops before it, and so does a guard that
+			// is itself being read (stopTripleAnd).
+			if p.stopTripleAnd || minBP > bpPred {
+				return lhs
+			}
+			savePos, saveErrs := p.pos, len(p.errs)
+			chain := p.parseGuardFrom(lhs, start, bpCond+1)
+			quest := p.peek().Kind == token.KindQuest
+			if !quest && (p.needQuest || minBP > bpLowest) {
+				// A bare clause chain is no then-branch expression, and
+				// the right operand of "->" or a constraint condition
+				// leaves it to the predicate around them ("if (c -> d &&& e)"
+				// is "(c -> d) &&& e"): leave the "&&&" for them.
+				p.pos, p.errs = savePos, p.errs[:saveErrs]
+				return lhs
+			}
+			if !quest && !p.bareChain && hasMatchesClause(chain) {
+				// A cond_pattern lives only in the cond_predicate of a
+				// conditional or an if (LRM A.6.6, 12.6.3).
+				p.errorf(p.toks[savePos], "12.6", "a 'matches' clause is allowed only in the condition of a conditional or an if")
+			}
+			lhs = chain
+			continue
 		}
 		bp, rightAssoc, ok := infixBP(tok)
 		if !ok || bp < minBP {
@@ -297,6 +326,60 @@ func (p *parser) parseExprBP(minBP int) ast.Expr {
 	}
 }
 
+// hasMatchesClause reports whether a "&&&" chain has a "matches" clause.
+func hasMatchesClause(e ast.Expr) bool {
+	for {
+		b, ok := e.(*ast.Binary)
+		if !ok {
+			return false
+		}
+		if b.Op == "matches" {
+			return true
+		}
+		if b.Op != "&&&" {
+			return false
+		}
+		if y, ok := b.Y.(*ast.Binary); ok && y.Op == "matches" {
+			return true
+		}
+		e = b.X
+	}
+}
+
+// parseCondRest parses "? then : else" after the predicate cond, which began
+// at token index start; the cursor is on the '?' (LRM 11.4.11, A.8.3).
+//
+// The then-branch is an expression: a conditional there may have its own
+// "&&&" predicate, but a "&&&" chain with no '?' after it is not an
+// expression (needQuest). The conditional is right associative, so an else
+// branch "c &&& d ? e : f" is itself the nested conditional; when no '?'
+// follows the chain (an if condition "x ? 1 : 0 &&& y"), the "&&&" is left for
+// the enclosing predicate instead.
+func (p *parser) parseCondRest(cond ast.Expr, start int) ast.Expr {
+	p.advance() // '?'
+	savedNeed := p.needQuest
+	p.needQuest = true
+	then := p.parseExprBP(bpLowest)
+	p.needQuest = savedNeed
+	var els ast.Expr
+	if p.expectKind("11.4.11", token.KindColon, "':' in conditional expression") {
+		elsStart := p.pos
+		els = p.parseExprBP(bpCond) // right-associative
+		if p.atTripleAnd() && !p.stopTripleAnd {
+			savePos, saveErrs := p.pos, len(p.errs)
+			chain := p.parseGuardFrom(els, elsStart, bpCond+1)
+			if p.peek().Kind == token.KindQuest {
+				els = p.parseCondRest(chain, elsStart)
+			} else {
+				p.pos, p.errs = savePos, p.errs[:saveErrs]
+			}
+		}
+	} else {
+		els = p.emptyBad()
+	}
+	return finish(p, start, &ast.Conditional{Cond: cond, Then: then, Else: els})
+}
+
 // tryMatchesCond parses "matches pattern { &&& guard }" after x when a '?'
 // follows, and returns the predicate as a matches Binary (the guards in an
 // "&&&" Binary, as parseGuard builds them). Otherwise it leaves the cursor
@@ -306,10 +389,8 @@ func (p *parser) tryMatchesCond(x ast.Expr, start int) (ast.Expr, bool) {
 	tok := p.advance() // "matches"
 	el, ec := tok.End()
 	opPos := ast.Position{File: tok.File, Line: tok.Line, Character: tok.Character, EndLine: el, EndCharacter: ec, Expansion: p.expansionOf(tok)}
-	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePattern(), OpPos: opPos}))
-	if guard := p.parseGuardBP(bpCond + 1); guard != nil {
-		cond = finish(p, start, &ast.Binary{Op: "&&&", X: cond, Y: guard})
-	}
+	cond := ast.Expr(finish(p, start, &ast.Binary{Op: "matches", X: x, Y: p.parsePatternBP(bpCond + 1), OpPos: opPos}))
+	cond = p.parseGuardFrom(cond, start, bpCond+1)
 	if p.peek().Kind != token.KindQuest {
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
 		return nil, false
@@ -564,7 +645,8 @@ func (p *parser) parseTypeDims() []ast.Dim {
 				d.LeftExpr = markTypeOrExpr(d.LeftExpr) // a lone name: size or index type
 			}
 		}
-		p.expectKind("7.4", token.KindRBrack, "']'")
+		missing := added(p.peek()) // closeUnbalanced's stand-in for one
+		d.Incomplete = !p.expectKind("7.4", token.KindRBrack, "']'") || missing
 		dims = append(dims, d)
 	}
 	return dims
@@ -595,9 +677,20 @@ func (p *parser) parseParen() ast.Expr {
 	p.advance() // '('
 	innerStart := p.pos
 	var inner ast.Expr
+	mark, ctx, matched := len(p.stars), p.parenCtx, false
+	p.parenCtx.clause, p.parenCtx.soft, p.parenCtx.inherited = "", false, false
 	if p.inProp > 0 {
+		p.parenDepth++
+		defer func() { p.parenDepth-- }()
+		ctxClause := ctx.clause
+		if ctx.soft {
+			ctxClause = "~" + ctxClause
+		}
+		p.nextClockClause = "?" + ctxClause // the group's kind is known at its ")"
 		inner = p.parsePropBP(pbpLowest)
+		p.nextClockClause = ""
 		if p.peek().Kind == token.KindComma {
+			matched = true
 			// "(seq, a = 1, f())": match items on a sequence (LRM 16.10).
 			m := &ast.SeqMatch{X: inner}
 			for p.peek().Kind == token.KindComma {
@@ -626,6 +719,9 @@ func (p *parser) parseParen() ast.Expr {
 		inner = finish(p, innerStart, &ast.MinTypMax{Min: inner, Typ: typ, Max: max})
 	}
 	p.expectKind("11.11", token.KindRParen, "')'")
+	if len(p.stars) > mark {
+		p.settleGroupStars(mark, ctx, matched)
+	}
 	return finish(p, start, &ast.Paren{X: inner})
 }
 
@@ -1020,7 +1116,10 @@ func (p *parser) parseSelect(lhs ast.Expr, start int) ast.Expr {
 func (p *parser) parseCall(fn ast.Expr, start int) ast.Expr {
 	p.advance() // '('
 	id, _ := fn.(*ast.Ident)
+	saved := p.sampledCall
+	p.sampledCall = id != nil && sampledValueFuncs[id.Name]
 	c := &ast.Call{Func: fn, Args: p.parseCallArgs(id != nil && typeArgFuncs[id.Name])}
+	p.sampledCall = saved
 	p.parseWithClause(c)
 	return finish(p, start, c)
 }
@@ -1145,6 +1244,10 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 			// "chk(@(posedge clk) a ##1 b)": a sequence or property actual
 			// argument with its clocking event (LRM 17.3, A.2.5).
 			cp.X = p.parsePropExpr()
+			return finish(p, start, cp)
+		}
+		if p.sampledCall {
+			p.rejectStarClockingEvent(tok, ctl, "16.9.3")
 		}
 		return finish(p, start, cp)
 	case tok.Kind == token.KindKeyword && (tok.Text == "posedge" || tok.Text == "negedge" || tok.Text == "edge"):
@@ -1183,14 +1286,92 @@ func (p *parser) parseArg(maybeType bool) ast.Expr {
 	}
 	savePos, saveErrs := p.pos, len(p.errs)
 	e := p.parseExpr()
+	if len(p.errs) > saveErrs && tok.Kind == token.KindLParen && p.argHasEdge(savePos) {
+		// "s(((x iff y) or negedge clk))": an event expression in parentheses
+		// reads as an expression until its edge term. Keep what was read if
+		// it is no better read as a property expression.
+		afterPos, afterErrs := p.pos, append([]Error(nil), p.errs[saveErrs:]...)
+		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		saved := p.eventOperand
+		p.eventOperand = true
+		alt := p.parsePropExpr()
+		p.eventOperand = saved
+		if len(p.errs) == saveErrs {
+			return alt
+		}
+		// "s((posedge a or edge b, x iff y))": a list of event terms.
+		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		if ev, ok := p.parseEventParen(); ok && len(p.errs) == saveErrs {
+			return finish(p, start, &ast.ClockedProp{Event: finishStmt(p, start, &ast.TimingControl{Events: ev})})
+		}
+		p.pos, p.errs = afterPos, append(p.errs[:saveErrs], afterErrs...)
+		return e
+	}
 	if _, _, _, _, ok := p.propInfix(); ok {
 		// "chk(.p(a |-> b))", "s(a ##1 b)": a property or sequence expression
 		// as an actual argument (LRM 16.8.1, A.2.5). An operator only those
 		// have follows, so read the argument again as one.
 		p.pos, p.errs = savePos, p.errs[:saveErrs]
+		saved := p.eventOperand
+		p.eventOperand = true
+		defer func() { p.eventOperand = saved }()
 		return p.parsePropExpr()
 	}
 	return e
+}
+
+// argHasEdge reports whether the argument starting at token index from holds an
+// edge keyword, which only an event_expression has (LRM A.6.5).
+func (p *parser) argHasEdge(from int) bool {
+	depth := 0
+	for i := from; i < len(p.toks); i++ {
+		switch tk := p.toks[i]; {
+		case tk.Kind == token.KindLParen || tk.Kind == token.KindLBrace || tk.Kind == token.KindLBrack:
+			depth++
+		case tk.Kind == token.KindRParen || tk.Kind == token.KindRBrace || tk.Kind == token.KindRBrack:
+			if depth--; depth < 0 {
+				return false
+			}
+		case tk.Kind == token.KindComma && depth == 0, tk.Kind == token.KindEOF:
+			return false
+		case tk.Kind == token.KindKeyword && (tk.Text == "posedge" || tk.Text == "negedge" || tk.Text == "edge"):
+			return true
+		}
+	}
+	return false
+}
+
+// parseEventParen parses "( event_expression )" (LRM A.6.5): terms joined by
+// "or" or ",", any of which may itself be parenthesised. It reports false, with
+// the position left anywhere, when what follows is not one: the caller reads
+// the tokens again.
+func (p *parser) parseEventParen() ([]ast.EventTerm, bool) {
+	if p.peek().Kind != token.KindLParen {
+		return nil, false
+	}
+	p.advance()
+	var terms []ast.EventTerm
+	for {
+		if p.peek().Kind == token.KindLParen {
+			inner, ok := p.parseEventParen()
+			if !ok {
+				return nil, false
+			}
+			terms = append(terms, inner...)
+		} else {
+			terms = append(terms, p.parseEventTerm())
+		}
+		if nx := p.peek(); nx.Kind == token.KindComma || nx.Kind == token.KindKeyword && nx.Text == "or" {
+			p.advance()
+			continue
+		}
+		break
+	}
+	if p.peek().Kind != token.KindRParen {
+		return nil, false
+	}
+	p.advance()
+	return terms, true
 }
 
 // propPrefixKeywords start a property expression and no other expression.

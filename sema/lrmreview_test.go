@@ -60,6 +60,18 @@ func TestLRMReviewRules2(t *testing.T) {
 		{"ref net port", "module m (ref wire a); endmodule", "invalid-type"},
 		{"non-ANSI extern with (.*)", "extern module m (a, b); module m (.*); input a; output b; endmodule", ""},
 		{"ANSI extern with (.*)", "extern module m (input a, output b); module m (.*); endmodule", ""},
+		{"nettype delay", "module m; nettype real rn; rn #3 a; rn #(1:2:3) b; rn #(2) c; endmodule", ""},
+		{"nettype delay list", "module m; nettype real rn; rn #(1, 2) a; endmodule", "invalid-type"},
+		{"delay on a variable", "module m; typedef int w_t; w_t #3 a; endmodule", "invalid-type"},
+		{"delay on a package-qualified nettype", "package p; nettype real rn; endpackage module m; p::rn #3 a; endmodule", "invalid-type"},
+		{"(.*) takes the imports of its extern", "package p; typedef logic [3:0] t; endpackage extern module m import p::*; (input t a); module m (.*); endmodule", ""},
+		{"DPI open array formal", `module m; import "DPI-C" function void f(bit [] a, logic [] b [3:1]); endmodule`, ""},
+		{"DPI open array beside a sized dimension", `module m; import "DPI-C" function void f(bit [] [1:3] a); endmodule`, "invalid-type"},
+		{"packed dimension without a range outside a DPI import", "module m; function void f(bit [] a); endfunction endmodule", "invalid-type"},
+		{"(.*) without an extern", "module m (.*); input a; output b; endmodule", "undeclared-identifier"},
+		{"primitive (.*) without an extern", "primitive p (.*); output o; input a; table 0 : 1; endtable endprimitive", "undeclared-identifier"},
+		{"primitive (.*) with an extern", "extern primitive p (o, a); primitive p (.*); output o; input a; table 0 : 1; endtable endprimitive", ""},
+		{"primitive (.*) with a module's extern", "extern module p (o, a); primitive p (.*); output o; input a; table 0 : 1; endtable endprimitive", "undeclared-identifier"},
 		{"ANSI extern with (.*) redeclared", "extern module m (input a); module m (.*); input a; endmodule", "invalid-type"},
 	}
 	for _, c := range cases {

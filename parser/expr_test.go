@@ -444,6 +444,8 @@ func FuzzParseExprNeverPanics(f *testing.F) {
 	}
 	f.Add("")
 	f.Add("(((")
+	f.Add("$rose(a, @*)")
+	f.Add("$past(a, 1, 1, @*) == a")
 	f.Add("a ? b")
 	f.Add("{<<{")
 	f.Add(`\esc+ape `)

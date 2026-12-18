@@ -219,16 +219,11 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return p.parseParameterDecl()
 	case "nettype":
 		return oneDecl(p.parseNettype())
-	case "input", "output", "inout":
-		// A non-ANSI port declaration (LRM 23.2.2.3), giving direction/type
-		// to a name the container's header port list already declared bare
-		// -- see parsePortDecl and parseContainer's merge pass. "ref" is
-		// deliberately not included here: it's not a legal non-ANSI port
-		// direction (LRM 23.2.2.3 only lists input/output/inout), so a bare
-		// "ref" at this dispatch level isn't this construct; it falls
-		// through to the generic unrecognized-token recovery, same as
-		// before this case existed.
-		return p.parsePortDecl()
+	case "input", "output", "inout", "ref":
+		// A non-ANSI port declaration (LRM 23.2.2.3, A.2.1.2), giving
+		// direction/type to a name the container's header port list already
+		// declared bare -- see parsePortDecl and parseContainer's merge pass.
+		return p.parseContainerPortDecl()
 	case "function":
 		return oneDecl(p.parseFunction(false))
 	case "task":
@@ -370,7 +365,7 @@ func (p *parser) parseDecl() ([]ast.Decl, bool) {
 		return nil, true
 	case "begin":
 		// A bare generate block at item scope (LRM 27.3).
-		n := p.parseGenerateBlock()
+		n := p.parseGenerateBlock("")
 		return []ast.Decl{n}, true
 	case "else":
 		// parseGenerateIf consumes the "else" of its "if".
@@ -654,7 +649,9 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		}
 		headerImports = append(headerImports, imports...)
 	}
+	p.importNeedsList(len(headerImports) > 0)
 
+	c.HasParamList = p.peek().Kind == token.KindHash
 	c.Params = p.parseParamPortList()
 	if p.peek().Kind == token.KindLParen && p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
 		p.advance()
@@ -686,11 +683,11 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 // reports whether it did. "counter_if.mp c;" and "counter_if c;" in a non-ANSI
 // module body declare an interface port (LRM 23.2.2.3, A.2.1.2), which has no
 // direction: so only a port still without one, and a user type name, match.
-func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
+func (p *parser) attachInterfacePort(ports []ast.Port, byName *portIndex, v *ast.Variable) bool {
 	if v.Type.Name == "" || token.Keywords[v.Type.Name] || v.NetType != "" || v.InitialExpr != nil {
 		return false
 	}
-	for i := range ports {
+	for _, i := range byName.named(v.Name) {
 		if ports[i].Name == v.Name && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: v.Line, Character: v.Character}, File: v.Position.File},
 				"23.2.2", "port %q is declared twice", v.Name)
@@ -704,6 +701,23 @@ func (p *parser) attachInterfacePort(ports []ast.Port, v *ast.Variable) bool {
 		}
 	}
 	return false
+}
+
+// portIndex finds the header ports of a name, in order (see
+// mergeNonANSIPortDecls).
+type portIndex struct {
+	ports  []ast.Port
+	byName map[string][]int
+}
+
+func (x *portIndex) named(name string) []int {
+	if x.byName == nil {
+		x.byName = make(map[string][]int, len(x.ports))
+		for i := range x.ports {
+			x.byName[x.ports[i].Name] = append(x.byName[x.ports[i].Name], i)
+		}
+	}
+	return x.byName[name]
 }
 
 // mergeNonANSIPortDecls attaches each non-ANSI input/output/inout body
@@ -738,12 +752,17 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			listed[ports[i].Name] = true
 		}
 	}
+	// The header ports by name, in order, made when a body declaration first
+	// needs it: each looks its port up here, not through the whole list,
+	// which made a netlist of many ports cost the square of their number.
+	var byName portIndex
+	byName.ports = ports
 	declared := map[string]bool{}
 	kept := make([]ast.Decl, 0, len(body))
 	for _, d := range body {
 		pd, ok := d.(*ast.PortDecl)
 		if !ok {
-			if v, isVar := d.(*ast.Variable); isVar && p.attachInterfacePort(ports, v) {
+			if v, isVar := d.(*ast.Variable); isVar && p.attachInterfacePort(ports, &byName, v) {
 				continue
 			}
 			kept = append(kept, d)
@@ -758,8 +777,8 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			}
 			declared[pd.Name] = true
 		}
-		for i := range ports {
-			if ports[i].Name == pd.Name && !ports[i].Explicit {
+		for _, i := range byName.named(pd.Name) {
+			if !ports[i].Explicit {
 				ports[i].Direction = pd.Direction
 				ports[i].Var = pd.Var
 				ports[i].NetType = pd.NetType
@@ -848,7 +867,16 @@ func (p *parser) parseModportDecl() ([]ast.Decl, bool) {
 			return decls, true
 		}
 		p.advance() // '('
-		groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks, p.pos)
+		// A modport's port list holds no ';' and no end keyword, so an
+		// unclosed one ends there and does not take the rest of the file.
+		stop := p.pos
+		for stop < len(p.toks) {
+			if t := p.toks[stop]; t.Kind == token.KindSemi || t.Kind == token.KindEOF || t.Kind == token.KindKeyword && isEndKeyword(t.Text) {
+				break
+			}
+			stop++
+		}
+		groups, newPos, closed := preprocessor.SplitBalancedArgs(p.toks[:stop], p.pos)
 		p.pos = newPos
 		if !closed {
 			p.errorf(p.peek(), "25.5", "unterminated modport port list")
@@ -1284,6 +1312,14 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 		return nil, false
 	}
 	n.Name, n.Position = name.Text, p.namePosition(name)
+	for p.peek().Text == "import" {
+		imports, ok := p.parseImport()
+		if !ok {
+			break
+		}
+		n.Imports = append(n.Imports, imports...)
+	}
+	p.importNeedsList(len(n.Imports) > 0)
 	n.Params = p.parseParamPortList()
 	n.Ports = p.parsePortList()
 	p.endHeader("23.5")
@@ -1319,5 +1355,18 @@ func (p *parser) rejectItems(body []ast.Decl, clause, message string, bad func(a
 			pos := d.Pos()
 			p.errs = append(p.errs, Error{Clause: clause, File: pos.File, Line: pos.Line, Character: pos.Character, Message: message})
 		}
+	}
+}
+
+// importNeedsList reports a header whose package imports (LRM 26.4) are not
+// followed by a parameter port list or a port list, which footnote 1 of
+// module_ansi_header requires (Annex A.1.2, and the interface and program
+// headers alike). The cursor is after the imports.
+func (p *parser) importNeedsList(imported bool) {
+	if !imported {
+		return
+	}
+	if k := p.peek().Kind; k != token.KindHash && k != token.KindLParen {
+		p.errorf(p.peek(), "26.4", "a package import in a header is followed by a parameter port list or a port list")
 	}
 }

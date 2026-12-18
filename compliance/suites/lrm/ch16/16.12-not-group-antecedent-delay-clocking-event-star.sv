@@ -1,0 +1,9 @@
+// lrm: 16.12 A.6.5
+// expect: error
+// kind: syntax
+// error-line: 8
+// A clocking_event has no @* or @(*) form (Annex A.6.5): not group antecedent delay, the event clocks the whole implication (16.13.3).
+module m;
+  logic a, b, r, c, d, e;
+  assert property (not (@(*) a ##1 b |-> c));
+endmodule

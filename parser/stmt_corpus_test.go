@@ -65,6 +65,7 @@ func checkSpansForward(t *testing.T, where string, n ast.Node) {
 func TestParseStmtOnCorpusProceduralBlocks(t *testing.T) {
 	var rejected []string
 	total := 0
+	needCorpus(t)
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err

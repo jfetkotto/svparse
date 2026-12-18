@@ -29,7 +29,7 @@ from `devel` at a release, which is then tagged.
 ## Module
 
 The repository is one Go module, `github.com/jfetkotto/svparse/v2`, at the
-root; `lrmsuite/` is a separate module that tests it. Releases are tagged
+root; `compliance/` is a separate module that tests it. Releases are tagged
 `v2.x.y`.
 
 Packages that other modules import sit at the top level and everything else
@@ -65,7 +65,7 @@ reference for every parser change.
   to look up: the `Clause` field (or `lint.Rule.Clause`), never the message
   text. Cite the clause that states the rule, read from the LRM, and leave it
   empty only for a limit of this tool. `diag.TestEveryDiagnosticCitesAClause`
-  holds the form of this and `lrmsuite clauses` the choice.
+  holds the form of this and the compliance tool's clause check the choice.
 - Compatibility: sigils consumes `ast`/`parser`/`preprocessor`. Evolve in
   place: add new fields and node types beside existing ones.
 
@@ -108,36 +108,28 @@ Test with `go test -race ./internal/driver -run 'SharedModel|QueriesBefore'
 -count=20`, and add whatever new lazy state a change introduces to the source
 that `TestSharedModel` builds, or the race detector never reaches it.
 
-## Baselines
+## Compliance
 
-`testdata/sv-tests-baseline.txt` (and the conformance baseline once it
-exists) only change on purpose. Every entry carries a reason; removing one
-means a fix landed with its own tests. Never regenerate a baseline wholesale.
+`compliance/` holds every test of svparse against the LRM and the tool that runs
+them: `cd compliance && go run . verify` must pass before merging, with slang
+installed. Its [README](compliance/README.md) describes the suites and the rules.
 
-`testdata/invariants-baseline.txt` lists where the corpus still shows a
-token dropped from the tree or skipped without a diagnostic
-(`parser.TestInvariants`). It may only get shorter.
-
-A parsing change also needs its tree checked, not only the absence of errors:
-add a case to `testdata/grammar/`, run `go test ./parser -run GrammarTrees
--update-grammar`, and read the difference in the `.tree` file before
-committing it. Pair every newly accepted form with the broken forms that must
-still be reported (`parser/negative_test.go`).
-
-## LRM suite
-
-`lrmsuite/` holds hand-written tests tied to LRM clauses, run through every
-parser we can reach. A change that fixes a case in `lrmsuite/baseline/svparse2.txt`
-removes its line; `cd lrmsuite && go run ./cmd/lrmsuite check -tool svparse2,slang`
-must pass before merging. A new construct gets a test there too, with its
-clause cited and, for a negative test, the `error-line:` of its error. A test
-is never changed to match svparse2: when svparse2 and the LRM disagree, the
-test follows the LRM text and the gap goes in the svparse2 baseline. A new
-slang disagreement is a prompt to re-read the clause, and gets a ruling in
-`baseline/slang.txt`. `go run ./cmd/lrmsuite clauses` must pass too: it
-compares the clause svparse cites on each negative test's `error-line` with
-the test's `lrm:` header. Fix the cited clause, or list the difference in
-`baseline/clauses-cited.txt` with why the cited one stands.
+- A new construct gets a test in `compliance/suites/lrm`, with its clause cited
+  and, for a negative test, the `error-line:` of its error.
+- A test is never changed to match svparse: when the two disagree the test
+  follows the LRM text and the gap goes in the baseline.
+- Baselines (`compliance/baseline/`) only change on purpose. Every line carries
+  a reason; removing one means a fix landed with its own tests. Never regenerate
+  one wholesale.
+- A new disagreement with slang is a prompt to re-read the clause, and gets a
+  ruling in `baseline/slang.txt`.
+- A difference in the cited clause is fixed, or listed in
+  `baseline/clauses-cited.txt` with why the cited one stands.
+- A parsing change also needs its tree checked, not only the absence of errors:
+  add a case to `suites/grammar/`, run `go run . update grammar`, and read the
+  difference in the `.tree` file before committing it. Pair every newly accepted
+  form with the broken forms that must still be reported
+  (`parser/negative_test.go`).
 
 ## Before merging
 
@@ -145,6 +137,7 @@ Run what CI runs:
 
 ```sh
 go build ./... && go vet ./... && go mod tidy -diff && go test ./... -race && test -z "$(gofmt -l .)"
+(cd compliance && go vet ./... && go mod tidy -diff && go test ./... -race && go run -race . verify)
 ```
 
 Also run the sibling sigils checkout's tests against this tree (it uses a

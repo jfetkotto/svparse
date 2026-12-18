@@ -210,6 +210,7 @@ func FuzzParsePropExpr(f *testing.F) {
 // only counted: some are malformed on purpose ("bit restrict;", LRM 5.6.2).
 func TestSVAOnCorpus(t *testing.T) {
 	counts := map[string]int{}
+	needCorpus(t)
 	err := filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err

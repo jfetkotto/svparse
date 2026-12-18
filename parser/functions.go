@@ -50,7 +50,7 @@ func (p *parser) parseFunction(isPrototype bool) (ast.Decl, bool) {
 	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
 	p.defaultArgs = false
-	args := p.parseArgList()
+	args := p.parseArgList(isPrototype)
 	if p.defaultArgs && nameTok.Text != "new" {
 		p.errorf(nameTok, "8.7", "only a constructor takes \"default\" in its arguments")
 	}
@@ -106,7 +106,7 @@ func (p *parser) parseTask(isPrototype bool) (ast.Decl, bool) {
 	}
 	nameTok, iface := p.interfaceQualifier(nameTok)
 	nameTok, scope := p.resolveQualifiedName(nameTok)
-	args := p.parseArgList()
+	args := p.parseArgList(isPrototype)
 
 	task := &ast.Task{Override: override, Final: final, Interface: iface, Scope: scope, Name: nameTok.Text, Args: args, Prototype: isPrototype, Lifetime: lifetime}
 	task.Position = p.namePosition(nameTok)
@@ -216,6 +216,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		d, ok := p.parseFunction(true)
 		if f, isFunc := d.(*ast.Function); isFunc {
 			f.CName = cname
+			f.DPIImport = true
 			if property == "pure" {
 				// A pure function's result depends on its inputs alone (LRM 35.5.2).
 				if void := f.ReturnType.Name == "void"; void {
@@ -237,6 +238,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 		d, ok := p.parseTask(true)
 		if t, isTask := d.(*ast.Task); isTask {
 			t.CName = cname
+			t.DPIImport = true
 		}
 		return d, ok
 	}
@@ -248,7 +250,7 @@ func (p *parser) parseDPIImport() (ast.Decl, bool) {
 // shape and splitting strategy to parsePortEntry's port list (ports.go)
 // -- SplitBalancedArgs first, then each already-isolated group parsed
 // independently.
-func (p *parser) parseArgList() []ast.Arg {
+func (p *parser) parseArgList(isPrototype bool) []ast.Arg {
 	if p.peek().Kind != token.KindLParen {
 		return nil
 	}
@@ -269,24 +271,67 @@ func (p *parser) parseArgList() []ast.Arg {
 			p.defaultArgs = true
 			continue
 		}
-		if arg, ok := p.parseArgEntry(group); ok {
+		if arg, ok := p.parseArgEntry(group, isPrototype); ok {
 			args = append(args, arg)
 		}
 	}
 	return args
 }
 
-func (p *parser) parseArgEntry(group []preprocessor.Token) (ast.Arg, bool) {
+// parseArgEntry parses one formal argument. In a prototype (LRM 13.4, 13.5.2,
+// 35.4) the name may be left out, "extern function void f(logic);": Annex A.2.7
+// footnote 28 makes that illegal everywhere else. Only a built-in data type
+// can stand alone, since a lone identifier is the argument's own name.
+func (p *parser) parseArgEntry(group []preprocessor.Token, isPrototype bool) (ast.Arg, bool) {
 	sub := p.newSubParser(group)
 	isConst := false
 	if sub.peek().Text == "const" && sub.peekAt(1).Text == "ref" {
 		sub.advance() // "const ref" (LRM 13.5.2)
 		isConst = true
 	}
-	dir := sub.consumeDirection()
-	static := dir == ast.DirRef && sub.peek().Text == "static"
+	dir, isVar := sub.consumeDirectionVar()
+	static := dir == ast.DirRef && !isVar && sub.peek().Text == "static" // "ref var static" is not in the grammar
 	if static {
 		sub.advance()
+	}
+	// "[ const ] ref [ static ] [ var ]" and a bare "var" both put the optional
+	// var last (LRM Annex A.2.7 tf_port_item), after the static or alone when
+	// the direction is inherited from the previous argument.
+	varAt := sub.pos // where an unnamed prototype type is read from, "var" included
+	if isVar {
+		varAt--
+	}
+	if !isVar && sub.peek().Text == "var" && (dir == ast.DirUnspecified || static) {
+		isVar = true
+		sub.advance()
+	}
+
+	if isPrototype {
+		// "input" alone is a direction with an implicit type and no name.
+		t, ok := ast.Type{}, (dir != ast.DirUnspecified || isVar) && sub.pos == len(sub.toks)
+		if !ok {
+			t, ok = p.newSubParser(sub.toks[varAt:]).unnamedPrototypeType()
+		}
+		if ok {
+			arg := ast.Arg{Static: static, Direction: dir, Const: isConst, Type: t}
+			arg.Position = p.namePosition(group[0])
+			return arg, true
+		}
+	}
+
+	if !isPrototype {
+		// Only a prototype may leave the name out (LRM 13.3, Annex A.2.7
+		// footnote 28). Say so, rather than what the generic parse would.
+		probe := p.newSubParser(sub.toks[sub.pos:])
+		_, ok := probe.unnamedPrototypeType()
+		if !ok && isVar && probe.peek().Kind == token.KindLBrack {
+			probe.parseDims() // "var [3:0]": an implicit type of packed dimensions, and no name
+			ok = probe.pos == len(probe.toks)
+		}
+		if ok || ((dir != ast.DirUnspecified || isVar) && sub.pos == len(sub.toks)) {
+			p.errorf(group[0], "13.3", "an argument needs a name, which only a prototype may leave out")
+			return ast.Arg{}, false
+		}
 	}
 
 	typ, nameTok, ok := sub.parseTypeAndName()
@@ -606,33 +651,61 @@ func (p *parser) isProceduralAssign(tok preprocessor.Token) bool {
 // of an if, while, for, repeat, foreach or wait, or an event control: the
 // parenthesis whose matching "(" follows one of those.
 func (p *parser) closesStatementHeader() bool {
-	depth := 0
-	for i := p.pos - 1; i >= 0; i-- {
-		switch p.toks[i].Kind {
-		case token.KindRParen:
-			depth++
-		case token.KindLParen:
-			depth--
-			if depth == 0 {
-				if i == 0 {
-					return false
-				}
-				before := p.toks[i-1]
-				if before.Kind == token.KindAt {
-					return true
-				}
-				if before.Kind != token.KindKeyword {
-					return false
-				}
-				switch before.Text {
-				case "if", "while", "for", "repeat", "foreach", "wait":
-					return true
-				}
-				return false
+	i := p.openParen(p.pos - 1)
+	if i <= 0 {
+		return false
+	}
+	before := p.toks[i-1]
+	if before.Kind == token.KindAt {
+		return true
+	}
+	if before.Kind != token.KindKeyword {
+		return false
+	}
+	switch before.Text {
+	case "if", "while", "for", "repeat", "foreach", "wait":
+		return true
+	case "property", "sequence":
+		// "assert property (p) assert (a);": the action block of a
+		// concurrent assertion may hold an immediate assertion (LRM
+		// 16.14.1), which a concurrent one may not.
+		if next := p.peekAt(0); i >= 2 && !(p.peekAt(1).Kind == token.KindKeyword && (p.peekAt(1).Text == "property" || p.peekAt(1).Text == "sequence")) &&
+			(next.Text == "assert" || next.Text == "assume" || next.Text == "cover") {
+			switch p.toks[i-2].Text {
+			case "assert", "assume", "cover":
+				return true
 			}
 		}
 	}
 	return false
+}
+
+// openParen is the index of the "(" that the ")" at index j closes, or -1 if
+// it closes none (or is no ")"). The pairs are found in one pass over the
+// tokens, the first time one is asked for: looking back from each ")" in
+// turn cost the square of the file's length on damaged input, a long run of
+// unmatched ")" each followed by "assert".
+func (p *parser) openParen(j int) int {
+	if p.opens == nil {
+		p.opens = make([]int32, len(p.toks))
+		var stack []int32
+		for k, t := range p.toks {
+			p.opens[k] = -1
+			switch t.Kind {
+			case token.KindLParen:
+				stack = append(stack, int32(k))
+			case token.KindRParen:
+				if n := len(stack); n > 0 {
+					p.opens[k] = stack[n-1]
+					stack = stack[:n-1]
+				}
+			}
+		}
+	}
+	if j < 0 || j >= len(p.opens) || p.toks[j].Kind != token.KindRParen {
+		return -1
+	}
+	return int(p.opens[j])
 }
 
 // continueAfterStatement is called by skipProceduralConstruct once a
@@ -701,4 +774,23 @@ func (p *parser) checkChaining(stmts []ast.Stmt) {
 			}
 		}
 	}
+}
+
+// unnamedPrototypeType reads a built-in data type that is the whole of the
+// rest of an argument, the form of a prototype argument with no name (LRM
+// Annex A.2.7 footnote 28). It moves nothing and reports false otherwise.
+func (p *parser) unnamedPrototypeType() (ast.Type, bool) {
+	if tok := p.peek(); tok.Kind != token.KindKeyword || !(dataTypeKeywords[tok.Text] || tok.Text == "var") {
+		return ast.Type{}, false
+	}
+	save, saveErrs := p.pos, len(p.errs)
+	if p.peek().Text == "var" {
+		p.advance()
+	}
+	t := p.parseDataType()
+	if p.pos == len(p.toks) && len(p.errs) == saveErrs {
+		return t, true
+	}
+	p.pos, p.errs = save, p.errs[:saveErrs]
+	return ast.Type{}, false
 }

@@ -69,7 +69,11 @@ type Parameter struct {
 	Type         Type // zero value if untyped ("parameter WIDTH = 8" -- Type.Name is "")
 	Name         string
 	UnpackedDims []Dim
-	DefaultExpr  Expr // nil without one; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
+	// Assigned is set when an "=" was written, even if nothing usable follows
+	// it: a malformed default is a syntax error already reported, not a
+	// parameter that has no default.
+	Assigned    bool
+	DefaultExpr Expr // nil without one; for a "parameter type", a type (*TypeExpr or *TypeOrExpr)
 	// ErrorLimit is the second value of a pulse control specparam,
 	// "specparam PATHPULSE$a$b = (reject, error);" (LRM 30.9, A.2.4), whose
 	// first value is DefaultExpr. Nil otherwise.
@@ -300,7 +304,10 @@ type Function struct {
 	// the interface that declares it (LRM 25.7).
 	Interface string
 	// CName is the C name of a DPI import that gives one (LRM 35.4).
-	CName      string
+	CName string
+	// DPIImport is set for 'import "DPI-C" function ...' (LRM 35.4), whose
+	// arguments may be open arrays (LRM 35.5.6.1).
+	DPIImport  bool
 	Scope      string // class qualifier of an out-of-block definition, "C" in "C::m"; empty otherwise
 	Name       string
 	ReturnType Type
@@ -329,7 +336,9 @@ type Task struct {
 	// the interface that declares it (LRM 25.7).
 	Interface string
 	// CName is the C name of a DPI import that gives one (LRM 35.4).
-	CName     string
+	CName string
+	// DPIImport is set for 'import "DPI-C" task ...' (LRM 35.4).
+	DPIImport bool
 	Scope     string // class qualifier of an out-of-block definition; empty otherwise
 	Name      string
 	Args      []Arg

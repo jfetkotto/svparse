@@ -37,6 +37,9 @@ type typeCache struct {
 	// a function's body another type ("bit [N-1:0] p"). Made when first
 	// needed, as most instances call no function.
 	boundExprs map[boundKey]BoundExpr
+	// signatures holds the return and formal argument types of subroutines
+	// (see signatureType).
+	signatures map[signatureKey]Type
 	// shared is set for the model's own cache, which goroutines share.
 	shared *sharing
 	// base, for the cache of a forked environment (see EnvForks), is the
@@ -582,6 +585,61 @@ func (b *binder) members(vars []ast.Variable) []Member {
 	return out
 }
 
+// holds reports whether t contains the alias anywhere inside it, through the
+// members of structs and unions and the elements of arrays: a type that holds
+// itself has no size, and whatever walks it would never end (LRM 6.18).
+func holds(t Type, alias *Alias, seen map[Type]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch u := t.(type) {
+	case *Alias:
+		return u == alias || holds(u.Target, alias, seen)
+	case *UnpackedArray:
+		return holds(u.Elem, alias, seen)
+	case *DynamicArray:
+		return holds(u.Elem, alias, seen)
+	case *Queue:
+		return holds(u.Elem, alias, seen)
+	case *AssocArray:
+		return holds(u.Elem, alias, seen)
+	case *PackedArray:
+		return holds(u.Elem, alias, seen)
+	case *Struct:
+		if u.Members == nil {
+			return true // still being built, from inside the type it would hold
+		}
+		for _, m := range u.Members {
+			if holds(m.Type, alias, seen) {
+				return true
+			}
+		}
+	case *Union:
+		if u.Members == nil {
+			return true
+		}
+		for _, m := range u.Members {
+			if holds(m.Type, alias, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// underConstruction reports whether t is a struct or union whose members are
+// still being resolved: a type that names it from inside would hold itself.
+func underConstruction(t Type) bool {
+	switch u := t.(type) {
+	case *Struct:
+		return u.Members == nil
+	case *Union:
+		return u.Members == nil
+	}
+	return false
+}
+
 // unfinished is the typedef still being resolved that a value of type t would
 // hold, or nil. A class is held by handle, so what it declares is not looked at.
 func unfinished(t Type) *Alias {
@@ -616,10 +674,11 @@ func unfinished(t Type) *Alias {
 func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 	en.Base = typeInt
 	if n.BaseType.Name != "" || len(n.BaseType.PackedDims) > 0 {
-		en.Base = b.resolveType(&n.BaseType)
+		en.Base = enumBase(b.resolveType(&n.BaseType))
 		// An integer type (LRM 6.19). An enum would do for neither, and could
 		// be this one, named as its own base.
-		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
+		// A type parameter is judged by the type it is given (LRM 6.19 footnote 19).
+		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) && !isTypeParam(Resolve(en.Base)) {
 			b.errorf(diag.CodeInvalidType, "6.19", n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
 			en.Base = typeInt
 		}
@@ -648,6 +707,23 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 		}
 		next = val
 	}
+}
+
+// enumBase returns the base type of an enum as written, t, with "b_t [1:0]"
+// made a vector when b_t names a bit, logic or reg without a range: a
+// type_identifier with a packed dimension is a legal base if it denotes an
+// integer_vector_type (LRM 6.19, footnote 19 of Syntax 6-5). The vector is
+// unsigned whatever b_t is, as a packed array not declared signed is (LRM
+// 7.4.1). Any other t is returned as it is, for the caller to judge.
+func enumBase(t Type) Type {
+	pa, ok := Resolve(t).(*PackedArray)
+	if !ok {
+		return t
+	}
+	if in, ok := Resolve(pa.Elem).(*Integral); ok && in.Base.vector() && !in.HasRange {
+		return Vector(in.Base, false, pa.Range)
+	}
+	return t
 }
 
 func withSign(v svint.Value, signed bool) svint.Value {
@@ -751,6 +827,46 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	defer b.claim(tc)()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
+	}
+	// A type parameter no instance can override is the type it is declared
+	// with, as a typedef is (LRM 6.20.1, 6.20.4): what is built on it is judged
+	// where it is written. One whose default names an overridable parameter
+	// resolves to that parameter, which stays unknown.
+	if decl, ok := sym.Decl.(*ast.Parameter); ok && ParamIsLocal(sym) && decl.DefaultExpr != nil {
+		busy := tc.working()
+		if busy[sym] {
+			return Invalid
+		}
+		busy[sym] = true
+		defer delete(busy, sym)
+		alias := &Alias{Name: sym.Name}
+		keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias))
+		var target Type
+		b.withScope(sym.Scope, func() {
+			switch d := decl.DefaultExpr.(type) {
+			case *ast.TypeExpr:
+				if in := d.Type.Inline; in != nil && len(d.Type.PackedDims) == 0 {
+					// Built under the parameter's name, as a typedef's is, so the
+					// struct is not the one another walk may be building while it
+					// reaches this parameter.
+					target = b.aggregate(in, sym.Name)
+				} else {
+					target = b.resolveType(&d.Type)
+				}
+			case *ast.TypeOrExpr:
+				target = b.typeFromName(d.X)
+			default:
+				target = b.typeFromName(d)
+			}
+		})
+		// A default that names itself, directly or through another parameter,
+		// finds the alias still being made: it has no type, which keeps the
+		// type from being a cycle that whatever walks it would never leave.
+		if target == nil || unfinished(target) != nil || underConstruction(target) || holds(target, alias, map[Type]bool{}) {
+			target = Invalid
+		}
+		alias.Target = target
+		return alias
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(p))
@@ -916,10 +1032,36 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 		}
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
 		}
 	case *ast.TypeOrExpr:
 		return b.typeFromName(e.X)
+	case *ast.RangeSelect:
+		// "type L = T [1:0]" reads as a part-select until it is known to name a
+		// type: the packed dimension of a type (LRM 6.20.3, A.2.2.1).
+		if e.Kind != ast.RangeColon {
+			return Invalid
+		}
+		// "T [1:0][N-1:0]" nests the selects outward: the dimensions go back in
+		// the order written, leftmost slowest (LRM 7.4.5).
+		var dims []ast.Dim
+		var inner ast.Expr = e
+		for {
+			rs, ok := inner.(*ast.RangeSelect)
+			if !ok {
+				break
+			}
+			if rs.Kind != ast.RangeColon {
+				return Invalid
+			}
+			dims = append([]ast.Dim{{LeftExpr: rs.Left, RightExpr: rs.Right}}, dims...)
+			inner = rs.X
+		}
+		base := b.typeFromName(inner)
+		if IsInvalid(base) {
+			return Invalid
+		}
+		return b.applyPackedDims(base, &ast.Type{Position: e.Pos(), PackedDims: dims})
 	case *ast.TypeExpr:
 		return b.resolveType(&e.Type)
 	case *ast.TypeRef:
@@ -981,7 +1123,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 		case *ast.EnumMember:
 			if e, ok := sym.Owner.(*ast.Enum); ok {
 				t = b.aggregate(e, "")
-				if td := typedefOwning(sym.Scope, e); td != nil {
+				if td := b.m.typedefOwning(sym.Scope, e); td != nil {
 					t = b.typedefType(td)
 				}
 			}
@@ -997,14 +1139,28 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	return t
 }
 
-// typedefOwning finds the typedef in scope s whose body is the enum e.
-func typedefOwning(s *Scope, e *ast.Enum) *Symbol {
+// typedefOwning finds the typedef in scope s whose body is the enum e. The
+// typedefs of a scope are indexed by their enum the first time one is asked
+// for: each member of each enum looked through every symbol of its scope,
+// which cost the square of the scope's size (LRM 6.19). A scope's symbols do
+// not change once the model is built, and two goroutines building the same
+// index build the same one.
+func (m *Model) typedefOwning(s *Scope, e *ast.Enum) *Symbol {
+	if v, ok := m.enumOwners.Load(s); ok {
+		return v.(map[*ast.Enum]*Symbol)[e]
+	}
+	owners := map[*ast.Enum]*Symbol{}
 	for _, sym := range s.order {
-		if td, ok := sym.Decl.(*ast.Typedef); ok && td.Underlying == ast.Decl(e) {
-			return sym
+		if td, ok := sym.Decl.(*ast.Typedef); ok {
+			if en, ok := td.Underlying.(*ast.Enum); ok {
+				if _, seen := owners[en]; !seen {
+					owners[en] = sym // the first, as the search found
+				}
+			}
 		}
 	}
-	return nil
+	v, _ := m.enumOwners.LoadOrStore(s, owners)
+	return v.(map[*ast.Enum]*Symbol)[e]
 }
 
 // parameterType is the type of a parameter: the declared one, or for an untyped

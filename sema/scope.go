@@ -218,6 +218,9 @@ type Model struct {
 	// base, which depends on its text alone and is bound again for every
 	// instance and query that reads it; see bindLiteral.
 	literals sync.Map // *ast.Literal to *BLiteral
+	// enumOwners holds, per scope, the typedef that declares each enum
+	// written in it; see typedefOwning.
+	enumOwners sync.Map // *Scope to map[*ast.Enum]*Symbol
 	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
 	// and upMu upward (see sharing).
 	iterMu, madeMu, upMu sync.Mutex
@@ -575,6 +578,9 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 		// "module m(.*);" has the extern declaration's (LRM 23.5).
 		if ext := m.comp.index().externs[n.Name]; ext != nil {
 			params, ports = ext.Params, ext.Ports
+			// Its package imports come with them: the parameters and the port
+			// types are written against them.
+			m.declareAll(s, ext.Imports)
 		}
 	}
 	for i := range params {
@@ -893,8 +899,8 @@ func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
 
 // inheritedArgs is args with what each formal takes from the one before it
 // (LRM 13.3): a formal with no direction of its own has the previous formal's
-// direction, and one with neither a direction nor a data type has its data
-// type too. The first formal, and one with a direction but no type, keep the
+// direction, with the const and static of a ref, and one with neither a
+// direction nor a data type has its data type too. The first formal, and one with a direction but no type, keep the
 // defaults (input, logic). Unpacked dimensions belong to each name. args is
 // returned as it is when nothing is inherited.
 func inheritedArgs(args []ast.Arg) []ast.Arg {
@@ -911,7 +917,7 @@ func inheritedArgs(args []ast.Arg) []ast.Arg {
 		if &out[0] == &args[0] {
 			out = append([]ast.Arg(nil), args...)
 		}
-		out[i].Direction, out[i].Const = prev.Direction, prev.Const
+		out[i].Direction, out[i].Const, out[i].Static = prev.Direction, prev.Const, prev.Static
 		if bare {
 			out[i].Type = prev.Type
 		}

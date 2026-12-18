@@ -388,6 +388,8 @@ func TestElaborationErrors(t *testing.T) {
 		{"unknown parameter", "module top; leaf #(.NOPE(1)) u(); endmodule module leaf #(parameter W=1); endmodule", Options{}, []string{diag.CodeUnknownParameter}},
 		{"too many positional", "module top; leaf #(1, 2) u(); endmodule module leaf #(parameter W=1); endmodule", Options{}, []string{diag.CodeTooManyParameters}},
 		{"local override", "module top; leaf #(.L(1)) u(); endmodule module leaf; localparam L = 0; endmodule", Options{}, []string{diag.CodeLocalParameterOverride}},
+		{"body param hidden by an empty port list", "module top; leaf #(.B(1)) u(); endmodule module leaf #(); parameter B = 0; endmodule", Options{}, []string{diag.CodeLocalParameterOverride}},
+		{"body param of a module without a port list", "module top; leaf #(.B(1)) u(); endmodule module leaf; parameter B = 0; endmodule", Options{}, nil},
 		{"body param hidden by port list", "module top; leaf #(.B(1)) u(); endmodule module leaf #(parameter A = 0); parameter B = 0; endmodule", Options{}, []string{diag.CodeLocalParameterOverride}},
 		{"direct recursion", "module top; top t(); endmodule", Options{Tops: []string{"top"}}, []string{diag.CodeRecursiveInstantiation}},
 		{"mutual recursion", "module a; b u(); endmodule module b; a v(); endmodule", Options{Tops: []string{"a"}}, []string{diag.CodeRecursiveInstantiation}},
@@ -398,6 +400,20 @@ module rec #(parameter N = 1); if (N > 0) begin : more rec #(.N(N - 1)) next(); 
 		{"generate limit", "module top; genvar i; for (i = 0; i >= 0; i++) begin leaf u(); end endmodule module leaf; endmodule", Options{MaxGenerateIters: 20}, []string{diag.CodeGenerateLimit}},
 		{"unknown top", "module top; endmodule", Options{Tops: []string{"nothing"}}, []string{diag.CodeUnknownTop}},
 		{"no top", "module a; b u(); endmodule module b; a v(); endmodule", Options{}, []string{diag.CodeNoTop}},
+		{"no default is not a top", "module lib #(parameter int W); logic [W-1:0] x; endmodule module top; endmodule", Options{}, nil},
+		{"no default type parameter is not a top", "module lib #(parameter type T); T v; endmodule module top; endmodule", Options{}, nil},
+		{"later parameter without default", "module lib #(int A = 1, B); logic [A+B:0] x; endmodule module top; endmodule", Options{}, nil},
+		{"interface without a default is not a top", "interface i #(parameter int W); logic [W-1:0] x; endinterface module top; endmodule", Options{}, nil},
+		{"element needing an override is still checked", "module lib #(parameter int W); localparam int L = W; int j = 1; if (j != 10) begin : blk end endmodule module top; endmodule", Options{}, []string{diag.CodeNotConstant}},
+		{"no value is not blamed when unrooted", "module lib #(parameter int W); localparam int L = W + 1; logic [W-1:0] x; int y = L; endmodule module top; endmodule", Options{}, nil},
+		{"instances of an unrooted element are not elaborated", "module lib #(parameter int W); nosuch u (); other #(.A(1)) v (); endmodule module other #(parameter int A); endmodule module top; endmodule", Options{}, nil},
+		{"missing override reported at the instance", "module lib #(parameter int W); endmodule module top; lib u (); endmodule", Options{}, []string{diag.CodeNotConstant}},
+		{"missing type override reported at the instance", "module lib #(parameter type T); T v; endmodule module top; lib u (); endmodule", Options{}, []string{diag.CodeNotConstant}},
+		{"only elements needing an override", "module lib #(parameter int W); endmodule", Options{}, []string{diag.CodeNoTop}},
+		{"named top with no default", "module lib #(parameter int W); logic [W-1:0] x; endmodule", Options{Tops: []string{"lib"}}, []string{diag.CodeNotConstant}},
+		{"instantiated with an override", "module lib #(parameter int W); logic [W-1:0] x; endmodule module top; lib #(4) u(); endmodule", Options{}, nil},
+		{"instantiated without an override", "module lib #(parameter int W); logic [W-1:0] x; endmodule module top; lib u(); endmodule", Options{}, []string{diag.CodeNotConstant}},
+		{"defaults make a top", "module lib #(parameter int W = 2); logic [W-1:0] x; endmodule", Options{}, nil},
 		{"non-constant condition", "module top; logic v; if (v) begin leaf u(); end endmodule module leaf; endmodule", Options{}, []string{diag.CodeNotConstant}},
 		{"bad override value", "module top; leaf #(.W(nosuch)) u(); endmodule module leaf #(parameter W = 1); endmodule", Options{}, []string{diag.CodeUndeclared}},
 		{"genvar misuse", "module top; int i; for (i = 0; i < 2; i++) begin leaf u(); end endmodule module leaf; endmodule", Options{}, []string{diag.CodeUndeclared}},
@@ -469,7 +485,10 @@ func TestSignatureAndPaths(t *testing.T) {
 func TestCorpusElaborates(t *testing.T) {
 	total, nodes, withErrors := 0, 0, 0
 	codes := map[string]int{}
-	err := filepath.WalkDir("../testdata/sv-tests", func(path string, d fs.DirEntry, err error) error {
+	if _, err := os.Stat("../compliance"); err != nil {
+		t.Skip("the compliance suites are not part of the released module")
+	}
+	err := filepath.WalkDir("../compliance/suites/sv-tests", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".sv" {
 			return err
 		}
@@ -507,6 +526,9 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module top; bus #($bits(h.v)) h(); c u (.p(h), .*); endmodule module c (interface.mo p); typedef p.t u; endmodule interface bus #(parameter N=1); logic [N-1:0] v; endinterface")
 	f.Add("module top #(parameter N = 2); genvar i; for (i = 0; i < N; i++) begin : g leaf #(i) u(); end defparam g[0].u.W = 3; endmodule module leaf #(parameter W = 1); endmodule")
 	f.Add("module a #(parameter N = 1); if (N < 4) a #(N + 1) next(); endmodule")
+	f.Add("module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; localparam type A = B; localparam type B = A; wire A w; endmodule module t #(parameter type T = real); typedef enum T {X, Y} e_t; wire T [1:0] v; endmodule module top; t u (); t #(.T(bit)) v (); endmodule")
+	f.Add("module m; localparam type S = struct packed { struct packed { S x; } y; }; wire S w; endmodule package p; localparam type S = struct packed { struct packed { S x; } y; }; endpackage module n; wire p::S w; endmodule")
+	f.Add("class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(real) c; C d; endmodule")
 	f.Add("interface i; modport m(); endinterface module top; i b(); c u(.x(b.m), .*, .y); wire w; assign q = w; endmodule module c(i x, input y); endmodule bind c chk k(.*);")
 	f.Add("module top; leaf u(1, 2, .p(3)); leaf v[2:0](.*); endmodule module leaf(input [3:0] p, q); endmodule bind top.u : x leaf z();")
 	f.Add("module top; leaf u[3:0] (); case (1) 1: leaf v(); default: ; endcase endmodule module leaf #(parameter type T = int); endmodule")

@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -25,7 +27,7 @@ const maxStmtDepth = 256
 // reported with its error. Patterns in "if" and "case" conditions, randsequence,
 // expect and concurrent assertions are parsed into their own nodes.
 func ParseStmt(toks []preprocessor.Token) (ast.Stmt, []Error) {
-	p := &parser{toks: toks}
+	p := &parser{toks: splitSpacedStar(toks)}
 	s := p.parseStatement()
 	if tok := p.peek(); tok.Kind != token.KindEOF {
 		p.errorf(tok, "12.3", "unexpected %s after statement", describeTok(tok))
@@ -96,7 +98,13 @@ func (p *parser) parseStatement() ast.Stmt {
 	if tok.Kind == token.KindIdent && p.peekAt(1).Kind == token.KindColon {
 		p.advance() // label
 		p.advance() // ':'
-		return finishStmt(p, start, &ast.Labeled{Label: tok.Text, Body: p.parseStatement()})
+		body := p.parseStatement()
+		// LRM 9.3.4: it is illegal to have both a label before a begin or fork
+		// and a block name after it.
+		if b, ok := body.(*ast.Block); ok && b.Label != "" {
+			p.errorf(tok, "9.3.4", "%q is a label before the block, which is also named %q: a block has one name", tok.Text, b.Label)
+		}
+		return finishStmt(p, start, &ast.Labeled{Label: tok.Text, Body: body})
 	}
 
 	switch tok.Kind {
@@ -320,6 +328,24 @@ func (p *parser) parseDelayValue() ast.Expr {
 	}
 }
 
+// parseClockingEvent parses a clocking_event, "@ identifier" or
+// "@ ( event_expression )". Unlike the event_control of a procedural timing
+// control it has no "@*" or "@(*)" form (LRM A.6.5), so one is reported against
+// clause, that of the construct that takes the clocking event.
+func (p *parser) parseClockingEvent(clause string) *ast.TimingControl {
+	at := p.peek()
+	c := p.parseTimingControl()
+	p.rejectStarClockingEvent(at, c, clause)
+	return c
+}
+
+// rejectStarClockingEvent reports c, read at at, if it is "@*" or "@(*)".
+func (p *parser) rejectStarClockingEvent(at preprocessor.Token, c *ast.TimingControl, clause string) {
+	if c.Star {
+		p.errorf(at, clause, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
+	}
+}
+
 // parseEventControl parses what follows '@' into c: "*", "(*)", "(event_expr)",
 // or a single event name.
 func (p *parser) parseEventControl(c *ast.TimingControl) {
@@ -467,7 +493,7 @@ func (p *parser) atBlockDeclaration() bool {
 	switch tok.Kind {
 	case token.KindKeyword:
 		switch tok.Text {
-		case "typedef", "parameter", "localparam", "import", "const", "var", "automatic", "static", "nettype", "virtual":
+		case "typedef", "parameter", "localparam", "import", "const", "var", "automatic", "static", "nettype", "virtual", "let":
 			return true
 		}
 		if isTypeCastKeyword(tok, p.peekAt(1)) {
@@ -530,6 +556,12 @@ func (p *parser) parseBlockDeclaration() []ast.Decl {
 		automatic = true
 	}
 	before := p.pos
+	// A let declaration is a block_item_declaration (LRM 11.12, Annex A.2.8),
+	// which the module-level item dispatch reads but parseDecl does not.
+	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "let" {
+		decls, _ := p.parseLet()
+		return decls
+	}
 	decls, ok := p.parseDecl()
 	if automatic {
 		for _, d := range decls {
@@ -636,7 +668,10 @@ func (p *parser) parseIfCond() (cond, pattern, guard ast.Expr) {
 	if !p.expectKind("12.4", token.KindLParen, "'('") {
 		return p.emptyBad(), nil, nil
 	}
-	e := p.parseExpr()
+	savedBare := p.bareChain
+	p.bareChain = true
+	e := p.parseExprBP(bpLowest)
+	p.bareChain = savedBare
 	if tok := p.peek(); tok.Kind == token.KindKeyword && tok.Text == "matches" {
 		p.advance()
 		pattern = p.parsePattern()
@@ -797,7 +832,7 @@ func (p *parser) headerEnd() int {
 func (p *parser) parseForHeader(n *ast.For) {
 	// init
 	if p.peek().Kind != token.KindSemi {
-		if tok := p.peek(); (tok.Kind == token.KindKeyword && (dataTypeKeywords[tok.Text] || tok.Text == "var" || tok.Text == "automatic" || tok.Text == "static" || isTypeRefStart(tok, p.peekAt(1)))) ||
+		if tok := p.peek(); (tok.Kind == token.KindKeyword && (dataTypeKeywords[tok.Text] || aggregateKeywords[tok.Text] || tok.Text == "var" || tok.Text == "automatic" || tok.Text == "static" || isTypeRefStart(tok, p.peekAt(1)))) ||
 			(tok.Kind == token.KindIdent && p.looksLikeTypedDeclaration()) {
 			groups, closed := p.splitByComma(token.KindSemi, false)
 			if !closed {
@@ -821,6 +856,12 @@ func (p *parser) parseForHeader(n *ast.For) {
 					g = g[decl.pos:]
 				}
 				if v, ok := p.parseVariableDeclarator(g, typ); ok {
+					// for_variable_declaration gives each name "= expression"
+					// (LRM 12.7.1, Annex A.6.8). A written "=" with nothing after
+					// it is reported for itself.
+					if v.InitialExpr == nil && len(g) > 0 && !slices.ContainsFunc(g, func(t preprocessor.Token) bool { return t.Kind == token.KindAssign }) {
+						p.errorf(g[0], "12.7.1", "%q needs an initial value in a for initialisation", v.Name)
+					}
 					n.InitDecls = append(n.InitDecls, v)
 					if !hasVar {
 						markNoVar(n.InitDecls[len(n.InitDecls)-1:])
@@ -1219,14 +1260,19 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		}
 		before := body.pos
 		switch tok := body.peek(); {
-		case tok.Kind == token.KindKeyword && isTFPortDirection(tok.Text):
+		case tok.Kind == token.KindKeyword && (isTFPortDirection(tok.Text) || isConstRef(tok, body.peekAt(1))):
 			if len(stmts) > 0 {
 				body.errorf(tok, "13.3, 13.4", "declarations come before the statements of a body")
+			}
+			// "const ref" is a tf_port_direction of its own (LRM 13.5.2, Annex A.2.7).
+			isConst := isConstRef(tok, body.peekAt(1))
+			if isConst {
+				body.advance()
 			}
 			ports, _ := body.parsePortDecl()
 			for _, d := range ports {
 				pd := d.(*ast.PortDecl)
-				a := ast.Arg{Direction: pd.Direction, Type: pd.Type, Name: pd.Name, UnpackedDims: pd.UnpackedDims}
+				a := ast.Arg{Direction: pd.Direction, Const: isConst, Type: pd.Type, Name: pd.Name, UnpackedDims: pd.UnpackedDims}
 				a.Position = pd.Position
 				args = append(args, a)
 			}
@@ -1243,6 +1289,11 @@ func (p *parser) parseSubroutineBody(toks []preprocessor.Token) (decls []ast.Dec
 		}
 	}
 	return decls, stmts, args, body.allErrors()
+}
+
+// isConstRef reports whether tok and next are "const ref".
+func isConstRef(tok, next preprocessor.Token) bool {
+	return tok.Text == "const" && next.Text == "ref"
 }
 
 func isTFPortDirection(text string) bool {

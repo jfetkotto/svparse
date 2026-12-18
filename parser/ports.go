@@ -261,10 +261,10 @@ func (p *parser) consumeDirectionVar() (ast.Direction, bool) {
 
 // parsePortDecl parses a non-ANSI port declaration (LRM 23.2.2.3):
 // "input/output/inout [net_type|var] data_type_or_implicit
-// list_of_port_identifiers;", giving direction and (optionally) type to
+// list_of_port_identifiers;" or "ref [var] data_type list_of_port_identifiers;", giving direction and (optionally) type to
 // one or more port names the container's header list already declared
 // bare. The cursor is expected to be at the direction keyword -- the
-// caller (parseDecl's "input"/"output"/"inout" dispatch) already
+// caller (parseDecl's "input"/"output"/"inout"/"ref" dispatch) already
 // confirmed that.
 //
 // Structurally this is parseParameterDecl's "shared type resolved from
@@ -326,6 +326,22 @@ func (p *parser) parsePortDecl() ([]ast.Decl, bool) {
 	return decls, true
 }
 
+// parseContainerPortDecl parses a port declaration in a container's body. A
+// ref_declaration there takes a variable_port_type: a data type, or var (LRM
+// A.2.1.2), so a ref port cannot be left to an implicit type, as the
+// tf_port_declaration of a subroutine body can.
+func (p *parser) parseContainerPortDecl() ([]ast.Decl, bool) {
+	decls, ok := p.parsePortDecl()
+	if ok && len(decls) > 0 {
+		if pd := decls[0].(*ast.PortDecl); pd.Direction == ast.DirRef && !pd.Var && pd.Type.Name == "" {
+			var at preprocessor.Token
+			at.File, at.Line, at.Character = pd.File, pd.Line, pd.Character
+			p.errorf(at, "23.2.2.3", "a ref port declaration needs a data type or var")
+		}
+	}
+	return decls, ok
+}
+
 // parseParamPortList parses a container or class's "#( ... )" parameter
 // port list.
 func (p *parser) parseParamPortList() []ast.Parameter {
@@ -357,7 +373,11 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 			p.errorf(separatorOf(ends, i), "23.2.3", "empty entry in the parameter port list")
 			continue
 		}
-		param, ok := p.parseParamPortEntry(group)
+		var prev *ast.Parameter
+		if n := len(params); n > 0 {
+			prev = &params[n-1]
+		}
+		param, ok := p.parseParamPortEntry(group, prev)
 		if ok {
 			params = append(params, param)
 		}
@@ -370,15 +390,32 @@ func (p *parser) parseParamPortList() []ast.Parameter {
 // leading "parameter"/"localparam" keyword is only required on the
 // first entry per the LRM (later entries inherit it); this just consumes
 // it if present on any entry, uniformly.
-func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter, bool) {
+//
+// An entry that is only a name, after a type parameter, is the next
+// type_assignment of that type_parameter_declaration (LRM 6.20.1, A.2.1.1
+// list_of_type_assignments): "type T = int, U = real" declares two type
+// parameters. It takes prev's kind, so U is not read as a value parameter.
+// Likewise after a value parameter it is the next param_assignment of the
+// same parameter_declaration or local_parameter_declaration, which share one
+// data_type_or_implicit (and, with a port list's "localparam", locality):
+// "int A = 1, B = 2" gives B the type of A, "localparam int A = 1, B = 2"
+// makes B local. An entry that repeats the "parameter" keyword starts a new
+// non-local declaration and inherits nothing. An entry that merely begins
+// with a data type or "type" starts a new declaration with its own type, but
+// is still local after a "localparam" (LRM 6.20.4): only the keyword ends the
+// run.
+func (p *parser) parseParamPortEntry(group []preprocessor.Token, prev *ast.Parameter) (ast.Parameter, bool) {
 	sub := p.newSubParser(group)
 	isLocal := false
+	keyword := false
 	switch sub.peek().Text {
 	case "parameter":
 		sub.advance()
+		keyword = true
 	case "localparam":
 		sub.advance()
 		isLocal = true
+		keyword = true
 	}
 
 	typ, nameTok, forward, ok := sub.parseParamTypeAndName()
@@ -387,12 +424,23 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token) (ast.Parameter,
 		return ast.Parameter{}, false
 	}
 
+	if prev != nil && nameTok == group[0] {
+		isLocal, typ, forward = prev.IsLocal, prev.Type, prev.Forward
+	} else if prev != nil && !keyword {
+		// An entry that begins with a data type or "type" but no keyword is a
+		// new declaration, yet it stays in the localparam run: LRM 6.20.4 makes
+		// every declaration "between a localparam keyword and the next
+		// parameter keyword (or the end of the list)" local.
+		isLocal = prev.IsLocal
+	}
+
 	param := ast.Parameter{IsLocal: isLocal, Type: typ, Name: nameTok.Text, Forward: forward}
 	param.Position = p.namePosition(nameTok)
 	param.UnpackedDims = sub.parseDims()
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
 		value := sub.remainingTokens()
+		param.Assigned = true
 		param.DefaultExpr = deferSpan(value)
 		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {

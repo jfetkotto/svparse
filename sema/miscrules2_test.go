@@ -9,6 +9,13 @@ func TestElementRules(t *testing.T) {
 	}{
 		{"timeunit twice", "module m; timeunit 1ns; timeunit 1ps; endmodule", "invalid-type"},
 		{"timeunit after a declaration", "module m; int x; timeunit 1ns; endmodule", "invalid-type"},
+		{"timeunit repeated, matching", "module m; timeunit 1ns; int x; timeunit 1ns; endmodule", ""},
+		{"timeprecision repeated, matching", "module m; timeunit 1ns / 1ps; int x; timeprecision 1ps; endmodule", ""},
+		{"combined form repeated", "module m; timeunit 1ns / 1ps; int x; timeunit 1ns / 1ps; endmodule", ""},
+		{"timeunit repeated, differing", "module m; timeunit 1ns; int x; timeunit 1ps; endmodule", "invalid-type"},
+		{"combined repeat, differing precision", "module m; timeunit 1ns / 1ps; int x; timeunit 1ns / 10ps; endmodule", "invalid-type"},
+		{"first timeprecision after a declaration", "module m; timeunit 1ns; int x; timeprecision 1ps; endmodule", "invalid-type"},
+		{"interface repeat", "interface i; timeprecision 1ps; wire w; timeprecision 1ps; endinterface", ""},
 		{"timeunit magnitude", "module m; timeunit 3ns; endmodule", "invalid-type"},
 		{"precision coarser", "module m; timeunit 1ps; timeprecision 1ns; endmodule", "invalid-type"},
 		{"timeunit with precision", "module m; timeunit 1ns / 1ps; endmodule", ""},

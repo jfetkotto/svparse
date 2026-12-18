@@ -11,6 +11,13 @@
 //
 // Walk and Inspect traverse a tree in source order (go/ast style), and Dump
 // renders one as a compact S-expression for golden tests and debugging.
+//
+// Every name and literal text in a tree (a declaration's Name, an
+// identifier, a number's spelling) is a token's Text, which is a slice of the
+// source the token was lexed from, not a copy. Keeping any one of those
+// strings keeps that whole source alive: a consumer that keeps one beyond the
+// life of the tree, for example as a key in an index that outlives an edit of
+// the file, should strings.Clone it.
 package ast
 
 // Position is embedded in every node. Line/Character mark the node's
@@ -170,8 +177,11 @@ type Type struct {
 // lone bound that is just a name ("[N]") is wrapped in a *TypeOrExpr, since in
 // a declarator it is a size or, for an associative array, an index type.
 // Wildcard marks the "[*]" index of a wildcard associative array (LRM 7.8.1),
-// which is not an expression, so LeftExpr is nil.
+// which is not an expression, so LeftExpr is nil. Incomplete marks a dimension
+// the source does not finish (no ']', or nothing on one side of a ':'), so
+// that no rule is applied to what its bounds happen to hold.
 type Dim struct {
 	LeftExpr, RightExpr Expr
 	Wildcard            bool
+	Incomplete          bool
 }

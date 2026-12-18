@@ -270,13 +270,16 @@ Where svparse follows slang and other tools beyond the LRM:
 go test ./...
 ```
 
-This runs unit and integration tests for every package, fuzz tests asserting
-that the lexer, preprocessor, parser and the semantic stages never panic on
-arbitrary input, and two corpus tests over the vendored sv-tests files under
-`testdata/sv-tests/`: `parser/corpus_test.go` checks the parser against a
-checked-in baseline, and `internal/conformance` runs each file through the
-stage its metadata asks for (parsing, elaboration) and compares with the
-expected result, against `testdata/conformance-baseline.txt`.
+This runs the unit and integration tests of every package, and fuzz tests
+asserting that the lexer, preprocessor, parser and the semantic stages never
+panic on arbitrary input.
+
+Compliance with IEEE 1800-2023 is tested separately, over the suites in
+[compliance/](compliance/README.md):
+
+```sh
+cd compliance && go run . verify
+```
 
 ## Upgrading from v0.1.x
 
@@ -297,7 +300,7 @@ expected result, against `testdata/conformance-baseline.txt`.
 `v2.0.1` is the first release of the full front end (`v2.0.0` was tagged in
 error and is retracted): a syntax tree of the whole language, a semantic model,
 elaboration, lint and the `svparse` command. It passes its own [LRM test
-suite](lrmsuite/README.md) of 1,988 cases.
+suite](compliance/README.md) of 1,988 cases.
 
 `v2.1.0` reads parameters, types and nested interfaces through interface ports.
 It also reports errors that earlier versions missed (types that contain or refer
@@ -305,6 +308,20 @@ to themselves, illegal `force` and `assign` targets, a bare replication among
 assignment pattern items), so a file that was clean before may report some now,
 and lint may warn about signals reached through those ports. `sema.Env` has two
 new fields, `Definition` and `Block`.
+
+`v2.2.0` fixes many parse and check gaps found against the LRM and slang, among
+them `&&&` predicates, `@*` and `@(*)` clocking events, type parameters in port
+lists, net and enum rules checked per instance, `void` members of packed tagged
+unions, and DPI and extern module forms. Some files that were clean before may
+report errors now, and files that reported false errors may be clean. Parsing,
+binding and checking allocate far less and avoid several quadratic scans. A
+token's text is now a slice of its source string, so a program that keeps one
+for long should copy it with `strings.Clone`. `ast` has new fields
+`Container.HasParamList`, `Dim.Incomplete`, `ExternContainer.Imports`,
+`Function.DPIImport`, `Task.DPIImport`, `Parameter.Assigned` and
+`UDP.WildcardPorts`; `elab` has `Design.Unrooted`; `sema` has
+`(*Compilation).UDPPorts`, `(*Instance).CheckDeclaration`, `Env.Unset` and
+`ParamIsLocal`.
 
 Releases are tagged on `main`; development happens on `devel`, one branch per
 change, merged with a merge commit.

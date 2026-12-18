@@ -340,6 +340,58 @@ func TestBadMatchesConditionalIsReported(t *testing.T) {
 		"module m; assign a = t matches tagged b .* ? 1 ; endmodule",
 		"module m; assign a = t matches ? 1 : 0; endmodule",
 		"module m; assign a = t matches tagged b .w &&& ? 1 : 0; endmodule",
+		"module m; assign a = t matches 5 ? 1 ; endmodule",
+		"module m; assign a = t matches 5 &&& ? 1 : 0; endmodule",
+		"module m; assign a = t matches 5 &&& u matches ? 1 : 0; endmodule",
+		"module m; initial if (t matches 5 ? 1) r = 1; endmodule",
+		"module m; assign a = c &&& ? 1 : 0; endmodule",
+		"module m; initial if (c &&& ) r = 1; endmodule",
+		"module m; assign a = t ? c &&& d : 0; endmodule",
+		"module m; assign a = (b ? c &&& d : 0) ? 1 : 2; endmodule",
+		"module m; assign a = c &&& t matches 5; endmodule",
+		"module m; initial r = c &&& t matches 5; endmodule",
+		"module m; assign a = f(c &&& t matches 5); endmodule",
+		"module m; initial while (c &&& t matches 5) r = 1; endmodule",
+		"module m; initial if (f(c &&& t matches 5)) r = 1; endmodule",
+		"module m; assign a = b ? 0 : c &&& t matches 5; endmodule",
+		"class k; rand int x; constraint k1 { c &&& d; } endclass",
+	)
+}
+
+// A constant pattern ends at the '?' of the conditional (LRM 11.4.11, A.6.6).
+func TestMatchesConstantConditionalIsAccepted(t *testing.T) {
+	mustAccept(t,
+		"module m; assign a = t matches 5 ? 1 : 0; endmodule",
+		"module m; assign a = t matches 5 &&& g ? 1 : 0; endmodule",
+		"module m; initial if (t matches 5 ? 1 : 0) r = 1; endmodule",
+		"module m; assign a = t matches 5 &&& u matches 6 ? 1 : 0; endmodule",
+		"module m; initial while (t matches 5 ? 0 : 1) r = 1; endmodule",
+		"module m; initial if (t matches 5 &&& u matches 6 ? 1 : 0) r = 1; endmodule",
+		"module m; initial if (t matches (5 ? 1 : 2)) r = 1; endmodule",
+		"module m; assign a = t matches tagged Invalid ? 1 : 0; endmodule",
+		"module m; assign a = c &&& t matches 5 ? 1 : 0; endmodule",
+		"module m; assign a = c &&& d ? 1 : 0; endmodule",
+		"module m; initial if (c &&& d) r = 1; endmodule",
+		"module m; initial if (c &&& t matches 5) r = 1; endmodule",
+		"module m; initial if (t matches 5 ? 1 : 0 &&& u matches 6) r = 1; endmodule",
+		"module m; initial if (t matches 5 ? 1 : 0 &&& c) r = 1; endmodule",
+		"module m; initial case (t) matches 5 ? 1 : 2: r = 1; default: r = 0; endcase endmodule",
+		"module m; assign a = b ? c &&& d ? 1 : 2 : 0; endmodule",
+		"module m; assign a = b ? (c &&& d ? 1 : 2) : 0; endmodule",
+		"module m; assign a = b ? f(c &&& d ? 1 : 0) : y; endmodule",
+		"module m; assign a = b ? {3'b0, c &&& d ? 1'b1 : 1'b0} : y; endmodule",
+		"module m; assign a = t matches 5 ? (c &&& d ? 1 : 2) : 3; endmodule",
+		"module m; initial if (t matches 5 &&& (c &&& d ? 1 : 0)) r = 1; endmodule",
+		"module m; assign a = b ? 0 : c &&& d ? 1 : 2; endmodule",
+		"class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2; } endclass",
+		"class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2 -> x > 0; } endclass",
+		"class k; rand int x; constraint k1 { y matches 5 ? x == 1 : x == 2; } endclass",
+		"module m; assign a = c -> d &&& e ? 1 : 2; endmodule",
+		"module m; initial if (c -> d &&& e) r = 1; endmodule",
+		"module m; initial if (c &&& t matches 5) r = 1; endmodule",
+		"module m; assign a = b ? x : y &&& c ? 1 : 0; endmodule",
+		"module m; assign a = t matches 5 ? 1 : 0 &&& u matches 6 ? 2 : 3; endmodule",
+		"module m; initial if (c &&& d &&& t matches 5 &&& e) r = 1; endmodule",
 	)
 }
 
@@ -476,14 +528,595 @@ func TestDPIImportAndSystemNameRules(t *testing.T) {
 func TestEmptyAlwaysAndFinal(t *testing.T) {
 	mustReport(t,
 		"module m; always ; endmodule",
+		"module m; always @( * y = a; endmodule",
 		"module m; always_comb ; endmodule",
 		"module m; final ; endmodule",
 	)
 	mustAccept(t,
 		"module m; initial ; endmodule",
 		"module m; always @(a) ; endmodule",
+		"module m; always @( *) y = a; endmodule",
+		"module m; always @(* ) y = a; endmodule",
 		"module m; always_ff @(posedge c) ; endmodule",
 		"module m; always begin end endmodule",
 		"module m; final begin end endmodule",
+	)
+}
+
+// A clocking_event has no "@*" or "@(*)" form, though an event_control does
+// (LRM A.6.5), so each construct that takes a clocking_event reports one, with
+// or without white space between its tokens.
+func TestClockingEventHasNoStar(t *testing.T) {
+	mustReport(t,
+		"module m; clocking cb @(*); endclocking endmodule",
+		"module m; clocking cb @( *); endclocking endmodule",
+		"module m; default clocking @* ; endclocking endmodule",
+		"module m; default clocking @( *); endclocking endmodule",
+		"module m; covergroup cg @(*); endgroup endmodule",
+		"module m; covergroup cg @( *); endgroup endmodule",
+		"module m; property p; @(*) a; endproperty endmodule",
+		"module m; property p; @( *) a; endproperty endmodule",
+		"module m; sequence s; @( *) a; endsequence endmodule",
+		"module m; assert property (@(*) a); endmodule",
+		"module m; assert property (@( *) a); endmodule",
+		"module m; assert property (@(posedge c) $rose(a, @( *))); endmodule",
+		"module m; assert property (@(posedge c) $rose(a, @*)); endmodule",
+		"module m; assert property (@(posedge c) $past(a, 1, 1, @*) == a); endmodule",
+		"module m; cover sequence (@( *) a); endmodule",
+		"module m; assert property (a |-> @(*) b); endmodule",
+		"module m; assert property (a |=> @( *) b); endmodule",
+		"module m; assert property (a #-# @(*) b); endmodule",
+		"module m; assert property (a #=# @( *) b); endmodule",
+		"module m; assert property (not @(*) a); endmodule",
+		"module m; assert property (a implies @( *) b); endmodule",
+		"module m; assert property (if (r) @(*) a else @( *) b); endmodule",
+		"module m; assert property (disable iff (r) @(*) a); endmodule",
+		"module m; property p; disable iff (r) @( *) a; endproperty endmodule",
+		"module m; cover sequence (a ##1 @( *) b); endmodule",
+		"module m; assert property (not (@(*) a) and b); endmodule",
+		"module m; assert property (nexttime (@( *) a) or b); endmodule",
+		"module m; assert property (s_nexttime [2] (@(*) a) or b); endmodule",
+		"module m; assert property (a intersect (@(*) b) and d); endmodule",
+		"module m; assert property (a within (@( *) b) or d); endmodule",
+		"module m; assert property (a throughout (@(*) b) and d); endmodule",
+		"module m; assert property (a ##1 (@(*) b) and d); endmodule",
+		"module m; assert property (@(posedge c) @(*) a); endmodule",
+		"module m; assert property ((@(posedge c) @( *) a) |-> b); endmodule",
+		"module m; assert property ((@(posedge c) @(*) a) and b); endmodule",
+		"module m; assert property ((((@(*) a)) |-> b)); endmodule",
+		"module m; assert property (((((@( *) a))) [*2])); endmodule",
+		"module m; assert property (not (@(*) a) |-> b); endmodule",
+		"module m; assert property (a until (@( *) b) |-> d); endmodule",
+		"module m; cover sequence (disable iff (r) @(*) a); endmodule",
+		"module m; sequence s; (@(*) a) and b; endsequence endmodule",
+		"module m; sequence s; @(posedge c) @( *) a; endsequence endmodule",
+		"module m; assert property (@(posedge c) @(*) a ##1 b |-> d); endmodule",
+		"module m; assert property (@(posedge c) @(*) a ##1 b until d); endmodule",
+		"module m; assert property (@(posedge c) @( *) a ##1 b iff d); endmodule",
+		"module m; assert property (@(posedge c) @(*) a ##1 b implies d); endmodule",
+		"module m; assert property (@(posedge c) @( *) a intersect b s_until_with d); endmodule",
+		"module m; assert property (@(posedge c) @( *) a intersect b |-> d); endmodule",
+		"module m; assert property (@(posedge c) @(*) a within b |=> d); endmodule",
+		"module m; assert property (@(posedge c) @(posedge d) @(*) a ##1 b |-> e); endmodule",
+		"module m; assert property (@(posedge c) @(*) a ##1 b and c |-> d); endmodule",
+		"module m; assert property (((@(*) a ##1 b |-> c))); endmodule",
+		"module m; assert property (((@( *) a intersect b |-> c))); endmodule",
+		"module m; assert property (not (@(*) a ##1 b |-> c)); endmodule",
+		"module m; assert property (a |-> (@(*) a ##1 b |-> c)); endmodule",
+		"module m; assert property (@(posedge c) @(*) a #-# b ##1 d |-> e); endmodule",
+		"module m; assert property (@(posedge c) @(*) a ##1 b); endmodule",
+		"module m; assert property (@(posedge c) @( *) a intersect b); endmodule",
+		"module m; property p; @(posedge c) @(*) a intersect b |=> d; endproperty endmodule",
+		"module m; assert property (@(posedge c) @(*) a |-> b); endmodule",
+		"module m; assert property ((@(*) a |-> b)); endmodule",
+		"module m; assert property ((@(*) a |=> b) or d); endmodule",
+		"module m; assert property ((@( *) a #-# b)); endmodule",
+		"module m; assert property (not (@(*) a |-> b)); endmodule",
+		"module m; assert property (a |-> (@( *) a |-> b)); endmodule",
+		"module m; assert property ((@(posedge c) @(*) a |-> b) and d); endmodule",
+		"module m; assert property (@(posedge c) (@(posedge c) @( *) a |-> b)); endmodule",
+		"module m; assert property (@(*) a |-> b); endmodule",
+		"module m; assert property (@( *) a #=# b); endmodule",
+		"module m; property p; @(posedge c) @(*) a |=> b; endproperty endmodule",
+		"module m; cover property (@(posedge c) @( *) a #=# b); endmodule",
+		"module m; assert property (a ##1 @(posedge c) @(*) b); endmodule",
+		"module m; assert property (a intersect @(posedge c) @( *) b); endmodule",
+		"module m; assert property ((@(posedge c) @(*) a) [*2]); endmodule",
+		"module m; assert property ((@(posedge c) @( *) a) ##1 b); endmodule",
+		"module m; assert property (strong(@(posedge c) @(*) a)); endmodule",
+		"module m; assert property (first_match(@(posedge c) @( *) a)); endmodule",
+		"module m; assert property (strong(a and @(*) b)); endmodule",
+		"module m; assert property (strong((@( *) a) and b)); endmodule",
+		"module m; assert property (first_match((@(*) a) or b)); endmodule",
+		"module m; assert property (a ##1 (b and @(*) d)); endmodule",
+		"module m; assert property (a ##1 ((@(*) b) and d)); endmodule",
+		"module m; assert property (a intersect (b or @( *) d)); endmodule",
+		"module m; assert property ((a and @(*) b) |-> d); endmodule",
+		"module m; assert property (((@(*) a) or b) |-> d); endmodule",
+		"module m; assert property (a or @(*) b |-> d); endmodule",
+		"module m; assert property ((@(*) a) and b |-> d); endmodule",
+		"module m; assert property ((a and @( *) b) [*2]); endmodule",
+		"module m; assert property (weak(a or @(*) b)); endmodule",
+		"module m; property p; strong(a or @(*) b); endproperty endmodule",
+		"module m; property p; @(posedge c) @(*) a; endproperty endmodule",
+		"module m; assert property (a until @(*) b); endmodule",
+		"module m; assert property (a s_until @( *) b); endmodule",
+		"module m; assert property (a until_with @(*) b); endmodule",
+		"module m; assert property (a s_until_with @( *) b); endmodule",
+		"module m; assert property (a iff @(*) b); endmodule",
+		"module m; assert property (nexttime @(*) b); endmodule",
+		"module m; assert property (nexttime [2] @( *) b); endmodule",
+		"module m; assert property (s_nexttime @(*) b); endmodule",
+		"module m; assert property (always @(*) b); endmodule",
+		"module m; assert property (always [1:2] @( *) b); endmodule",
+		"module m; assert property (s_always [1:2] @(*) b); endmodule",
+		"module m; assert property (eventually [1:2] @(*) b); endmodule",
+		"module m; assert property (s_eventually @( *) b); endmodule",
+		"module m; assert property (accept_on (r) @(*) b); endmodule",
+		"module m; assert property (reject_on (r) @( *) b); endmodule",
+		"module m; assert property (sync_accept_on (r) @(*) b); endmodule",
+		"module m; assert property (sync_reject_on (r) @( *) b); endmodule",
+		"module m; assert property (case (r) 1: @(*) a; default: b; endcase); endmodule",
+		"module m; assert property (case (r) 1: a; default: @( *) b; endcase); endmodule",
+		"module m; assert property (a |-> (@(*) b)); endmodule",
+		"module m; assert property (a |-> (if (r) @( *) b else @(*) a)); endmodule",
+		"module m; assert property (a intersect @(*) b); endmodule",
+		"module m; assert property (a within @( *) b); endmodule",
+		"module m; assert property (r throughout @(*) b); endmodule",
+		"module m; assert property (first_match(@(*) a)); endmodule",
+		"module m; assert property (strong(@( *) a)); endmodule",
+		"module m; assert property (weak(@(*) a)); endmodule",
+		"module m; assert property ((@(*) a)[*2]); endmodule",
+		"module m; assert property ((@(*) a, r = 1)); endmodule",
+		"module m; property p; a ##1 @(*) b; endproperty endmodule",
+	)
+	mustAccept(t,
+		"module m; clocking cb @(posedge c); endclocking endmodule",
+		"module m; covergroup cg @(posedge c); endgroup endmodule",
+		"module m; property p; @(posedge c) a; endproperty endmodule",
+		"module m; assert property (a |-> @(posedge c) b); endmodule",
+		"module m; assert property (disable iff (r) @(posedge c) a); endmodule",
+		"module m; assert property (a until @(posedge c) b); endmodule",
+		"module m; assert property (a s_until_with @(posedge c) b); endmodule",
+		"module m; assert property (a iff @(posedge c) b); endmodule",
+		"module m; assert property (nexttime [2] @(posedge c) b); endmodule",
+		"module m; assert property (always [1:2] @(posedge c) b); endmodule",
+		"module m; assert property (accept_on (r) @(posedge c) b); endmodule",
+		"module m; assert property (case (r) 1: @(posedge c) a; default: @(posedge c) b; endcase); endmodule",
+		"module m; assert property (a |-> (@(posedge c) b)); endmodule",
+		"module m; assert property (a intersect @(posedge c) b); endmodule",
+		"module m; assert property (a within @(posedge c) b); endmodule",
+		"module m; assert property (r throughout @(posedge c) b); endmodule",
+		"module m; assert property (first_match(@(posedge c) a)); endmodule",
+		"module m; assert property (strong(@(posedge c) a)); endmodule",
+		"module m; assert property ((@(posedge c) a)[*2]); endmodule",
+		"module m; assert property ((@(posedge c) a, r = 1)); endmodule",
+		"module m; assert property (a and @(*) b); endmodule", // and/or: left to sema
+		"module m; assert property (@(posedge c) @(posedge d) a ##1 b |-> e); endmodule",
+		"module m; assert property (((@(posedge c) a intersect b |-> c))); endmodule",
+		"module m; assert property (not (@(posedge c) a ##1 b |-> c)); endmodule",
+		"module m; assert property (@(posedge c) a within b |=> d); endmodule",
+		"module m; assert property (@(posedge c) @(posedge d) a |-> b); endmodule",
+		"module m; assert property ((@(posedge c) a |=> b) or d); endmodule",
+		"module m; assert property (not (@(posedge c) a |-> b)); endmodule",
+		"module m; assert property (a |-> (@(posedge c) a |-> b)); endmodule",
+		"module m; assert property (a ##1 @(posedge c) @(posedge d) b); endmodule",
+		"module m; assert property (strong(a and @(posedge c) b)); endmodule",
+		"module m; assert property (strong((@(posedge c) a) and b)); endmodule",
+		"module m; assert property (first_match((@(posedge c) a) or b)); endmodule",
+		"module m; assert property (a ##1 (b and @(posedge c) d)); endmodule",
+		"module m; assert property ((a and @(posedge c) b) |-> d); endmodule",
+		"module m; assert property ((a and @(posedge c) b) [*2]); endmodule",
+		"module m; assert property (a or @(posedge c) b |-> d); endmodule",
+		"module m; assert property (strong(a and b)); endmodule",
+		"module m; assert property (a ##1 (b and d)); endmodule",
+		"module m; assert property (not (@(posedge c) a) and b); endmodule",
+		"module m; assert property (a intersect (@(posedge c) b) and d); endmodule",
+		"module m; assert property (a ##1 (@(posedge c) b) or d); endmodule",
+		"module m; assert property (@(posedge c) @(posedge d) a); endmodule",
+		"module m; assert property ((((@(posedge c) a)) |-> b)); endmodule",
+		"module m; assert property (((((@(posedge c) a))) [*2])); endmodule",
+		"module m; assert property (not (@(posedge c) a) |-> b); endmodule",
+		"module m; assert property (a |-> ((@(*) b)) and d); endmodule",
+		"module m; assert property (a |-> (@(*) b) and d); endmodule",
+		"module m; assert property (always (@(*) a) and b); endmodule",
+		"module m; assert property (a until (@(*) b) and d); endmodule",
+		"module m; assert property (if (r) (@(*) a) and b); endmodule",
+		"module m; assert property ((@(*) a) and b); endmodule",
+		"module m; always @(*) y = a; endmodule",
+		"module m; always @( *) y = a; endmodule",
+		"module m; initial begin y = @(*) a; end endmodule",
+	)
+}
+
+// A let declaration is a block item (LRM 11.12, Annex A.2.8); its broken forms
+// are still reported.
+func TestLetInABlock(t *testing.T) {
+	mustAccept(t,
+		"module m; initial begin let a(x) = 1 + x; $display(a(1)); end endmodule",
+		"module m; function int f(int x); let t(y) = y + y; return t(x); endfunction endmodule",
+		"module m; task t; let k = 1; $display(k); endtask endmodule",
+		"module m; initial begin : b let k = 1; let j = 2; $display(k + j); end endmodule",
+	)
+	mustReport(t,
+		"module m; initial begin let a(x) 1 + x; end endmodule",
+		"module m; initial begin let ; end endmodule",
+		"module m; initial begin $display(1); let k = 1; end endmodule",
+	)
+}
+
+// "const ref" is a tf_port_direction, so a body may declare such an argument
+// (LRM 13.5.2, Annex A.2.7); a malformed one is still reported.
+func TestConstRefInASubroutineBody(t *testing.T) {
+	mustAccept(t,
+		"module m; function void f; const ref int a; endfunction endmodule",
+		"module m; task t; const ref int a, b; endtask endmodule",
+		"module m; function void f; const ref int a; $display(a); endfunction endmodule",
+	)
+	mustReport(t,
+		"module m; function void f; const ref int ; endfunction endmodule",
+		"module m; function void f; $display(1); const ref int a; endfunction endmodule",
+	)
+}
+
+// A prototype may leave an argument's name out, and nothing else may (LRM
+// Annex A.2.7 footnote 28).
+func TestUnnamedArgumentOnlyInAPrototype(t *testing.T) {
+	mustAccept(t,
+		"class C; extern function void f(logic); endclass",
+		"class C; extern function void f(logic, logic [3:0], ref byte); endclass",
+		"class C; extern task t(input int, output logic [7:0]); endclass",
+		"virtual class C; pure virtual function int g(int, string); endclass",
+		`import "DPI-C" function int d(int, input logic [3:0]);`,
+		"class C; extern function void f(foo_t); endclass",
+		`import "DPI-C" function void f(input, output logic [3:0]);`,
+	)
+	mustReport(t,
+		"module m; function void f(logic); endfunction endmodule",
+		"module m; task t(input int); endtask endmodule",
+		"class C; function void f(logic); endfunction endclass",
+		"class C; extern function void f(logic,); endclass",
+		"class C; extern function void f(, logic); endclass",
+	)
+}
+
+// A for initialisation may declare a variable of an enum, struct or union type
+// (LRM 12.7.1, Annex A.6.8 for_variable_declaration).
+func TestForInitialisationDeclaresAnAggregateType(t *testing.T) {
+	mustAccept(t,
+		"module m; initial for (enum {A, B} f = A; f != B; f = B) ; endmodule",
+		"module m; initial for (var enum {A, B} f = A, g = B; f != g; f = g) ; endmodule",
+		"module m; initial for (struct packed {bit a; bit b;} s = 2'b01, t = 2'b10; s != t; s = t) ; endmodule",
+		"module m; initial for (union packed {bit [1:0] a; bit [1:0] b;} u = '0; u != 1; u = 1) ; endmodule",
+		"module m; initial for (enum {A, B} f = A, int i = 0; f != B; f = B) ; endmodule",
+	)
+	mustReport(t,
+		"module m; initial for (enum {A, B} f = A f != B; f = B) ; endmodule",
+		"module m; initial for (enum {A, B} f = A; f != B f = B) ; endmodule",
+		"module m; initial for (enum {A, B} f = A; f != B; f = B ; endmodule",
+		"module m; initial for (enum {A, B} ; ;) ; endmodule",
+	)
+}
+
+// Every variable a for initialisation declares has "= expression" (LRM 12.7.1,
+// Annex A.6.8).
+func TestForDeclarationNeedsAValue(t *testing.T) {
+	mustAccept(t,
+		"module m; initial for (int i = 0, j = 1; i < j; i++) ; endmodule",
+		"module m; initial for (int i = 0, bit c = 1; i < 1; i++) ; endmodule",
+		"module m; initial for (var int i = 0; i < 1; i++) ; endmodule",
+		"module m; initial for (i = 0, j = 1; i < j; i++) ; endmodule",
+		"module m; initial for (; i < 1; i++) ; endmodule",
+	)
+	mustReport(t,
+		"module m; initial for (int i; i < 1; i++) ; endmodule",
+		"module m; initial for (int i = 0, j; i < 1; i++) ; endmodule",
+		"module m; initial for (int i = 0, bit c; i < 1; i++) ; endmodule",
+		"module m; initial for (var int i; i < 1; i++) ; endmodule",
+		"module m; initial for (enum {A, B} f; f != B; f = B) ; endmodule",
+		"module m; initial for (struct packed {bit a;} x; x != 1; x = 1) ; endmodule",
+	)
+}
+
+// The missing value is reported at the name, not at the ";" that ends the
+// initialisation, and a "=" with no expression after it is reported once.
+func TestForDeclarationWithoutAValueIsReportedAtTheName(t *testing.T) {
+	_, errs := parseStmtSrc("for (int i\n, j = 0,\n k\n; i < 1; i++) ;")
+	var lines []int
+	for _, e := range errs {
+		lines = append(lines, e.Line)
+	}
+	if len(errs) != 2 || lines[0] != 0 || lines[1] != 2 {
+		t.Errorf("want errors at the lines of i and k (0 and 2), got lines %v: %v", lines, errs)
+	}
+	if _, errs := parseStmtSrc("for (int i = ; i < 1; i++) ;"); len(errs) != 1 {
+		t.Errorf("a missing expression after = should be one error, got %v", errs)
+	}
+}
+
+// "var" may follow "ref static" and may stand alone for an inherited direction
+// (LRM Annex A.2.7 tf_port_item), and still needs a name outside a prototype.
+func TestVarAfterRefStaticArgument(t *testing.T) {
+	mustAccept(t,
+		"module m; function automatic void f(ref static var int x); endfunction endmodule",
+		"module m; function automatic void f(ref static bit a, var r); endfunction endmodule",
+		"module m; function automatic void f(var int x, input var y); endfunction endmodule",
+		"module m; task automatic t(const ref static var int x, var y); endtask endmodule",
+		"class C; extern function void f(ref static var logic); endclass",
+		"class C; extern function void f(var logic, var int); endclass",
+		"class C; extern function int f(var); extern function int k(var, var); extern function int l(int a, var); endclass",
+		"class C; extern function int j(var [3:0]); extern function int q(ref static var); extern function int r(var signed); endclass",
+	)
+	mustReport(t,
+		"module m; function automatic void f(ref static var); endfunction endmodule",
+		"module m; function automatic void f(var); endfunction endmodule",
+		"module m; function automatic void f(ref static var var int x); endfunction endmodule",
+		"module m; function automatic void f(ref var static int x); endfunction endmodule",
+	)
+}
+
+// A generate block may be named before its begin (LRM 27.5, Annex A.4.1.3).
+func TestLabelBeforeBeginInAGenerateBranch(t *testing.T) {
+	mustAccept(t,
+		"module m; case (1) 1: a: begin end 2: b: begin end default: c: begin end endcase endmodule",
+		"module m; if (1) a: begin end else b: begin end endmodule",
+		"module m; for (genvar i = 0; i < 2; i++) a: begin end endmodule",
+	)
+	mustReport(t,
+		"module m; if (1) a: begin end : b endmodule",
+		"module m; if (1) a: begin endmodule",
+		"module m; case (1) 1: a: endcase endmodule",
+		"module m; if (1) a: endmodule",
+	)
+}
+
+// An unclosed modport list, or a specify block holding something it cannot
+// read, stops where the unit does, so the module after it is still found
+// (parser/recovery_test.go counts this over the grammar cases).
+func TestUnfinishedModportAndSpecifyDoNotTakeTheNextModule(t *testing.T) {
+	for _, src := range []string{
+		"module m; if (1) a: modport m ( begin end endmodule",
+		"module m; modport m ( wire x; endmodule",
+		"module m; if (1) specify begin end endmodule",
+		"module m; specify begin end endmodule",
+	} {
+		if !declares(src+"\nmodule zz_after;\n  logic zz_x;\nendmodule\n", false) {
+			t.Errorf("the next module was lost after: %s", src)
+		}
+	}
+}
+
+// A drive strength and a vectored or scalared qualifier may sit between a net
+// type and its data type (LRM 6.7), and each is still checked.
+func TestNetQualifierBeforeTheDataType(t *testing.T) {
+	mustAccept(t,
+		"module m; wire scalared logic [3:0] a; endmodule",
+		"module m; wire vectored logic [3:0] a, b; endmodule",
+		"module m; wire (strong0, pull1) logic [1:0] a = 1; endmodule",
+		"module m; wire (strong0, pull1) scalared logic [1:0] a; endmodule",
+		"module m; trireg (small) vectored logic [3:0] a; endmodule",
+		"module m; tri1 scalared [15:0] a; endmodule",
+		"module m; wire (strong0, pull1) a; endmodule",
+		"module m; wire scalared signed [1:0] a; endmodule",
+		"module m; wire signed [1:0] #3 a; endmodule",
+		"module m; wire logic [1:0] #3 a; endmodule",
+		"module m; interconnect [1:0] #3 a; endmodule",
+	)
+	mustReport(t,
+		"module m; wire vectored scalared logic [3:0] a; endmodule",
+		// net_declaration fixes the order: strength, qualifier, data type, delay.
+		"module m; wire logic scalared [1:0] a; endmodule",
+		"module m; wire logic #3 [1:0] a; endmodule",
+		"module m; wire logic [1:0] scalared a; endmodule",
+		"module m; wire signed scalared [1:0] a; endmodule",
+		"module m; wire scalared (strong0, pull1) [1:0] a; endmodule",
+		"module m; wire #3 [1:0] a; endmodule",
+		"module m; wire [1:0] signed a; endmodule",
+		"module m; wire logic #3 #4 a; endmodule",
+		"module m; wire scalared; endmodule",
+		"module m; wire (strong0, pull1) logic [1:0] a endmodule",
+		"module m; wire (strong0, ) logic [1:0] a; endmodule",
+	)
+}
+
+// A boolean term of a sequence is an expression_or_dist (LRM 16.7, Annex
+// A.2.10); a malformed dist is still reported.
+func TestDistInAnAssertion(t *testing.T) {
+	mustAccept(t,
+		"module m; assume property (@(posedge c) r dist {0 := 40, 1 := 60}); endmodule",
+		"module m; assert property (@(posedge c) a dist {[0:3] :/ 2, 7 := 1} |-> b); endmodule",
+		"module m; cover property (@(posedge c) b ##1 a dist {1, 2}); endmodule",
+		"module m; sequence s; a dist {1} throughout b ##1 b; endsequence endmodule",
+		"module m; property p; @(posedge c) disable iff (r) a dist {3 := 1} ##1 b; endproperty endmodule",
+	)
+	mustReport(t,
+		"module m; assume property (@(posedge c) r dist 1); endmodule",
+		"module m; assume property (@(posedge c) r dist {0 := 40, ); endmodule",
+		"module m; assume property (@(posedge c) r dist {0 := }); endmodule",
+	)
+}
+
+// A block has one name: a label before a begin or fork and a name after it are
+// illegal together (LRM 9.3.4), in a procedural and in a generate block.
+func TestBlockHasOneName(t *testing.T) {
+	mustAccept(t,
+		"module m; initial a: begin end endmodule",
+		"module m; initial a: begin end : a endmodule",
+		"module m; initial begin : a end endmodule",
+		"module m; initial a: fork join endmodule",
+		"module m; if (1) a: begin end endmodule",
+		"module m; if (1) begin : a end endmodule",
+	)
+	mustReport(t,
+		"module m; initial a: begin : b end endmodule",
+		"module m; initial begin a: fork : b join end endmodule",
+		"module m; if (1) a: begin : b end endmodule",
+		"module m; case (1) 1: a: begin : b end endcase endmodule",
+		"module m; for (genvar i = 0; i < 2; i++) a: begin : b end endmodule",
+	)
+}
+
+// "primitive p(.*);" takes its ports from the declarations in its body (LRM
+// A.5.1); an unfinished or misplaced one is still reported.
+func TestUDPWildcardPortList(t *testing.T) {
+	mustAccept(t,
+		"extern primitive p(o, a); primitive p(.*); output o; input a; table 0 : 1; endtable endprimitive",
+		"extern primitive p(q, d, c); primitive p(.*); output reg q; input d, c; table ? (01) : ? : 1; endtable endprimitive : p",
+	)
+	mustReport(t,
+		"primitive p(.* ; output o; input a; table 0 : 1; endtable endprimitive",
+		"primitive p(.*) output o; input a; table 0 : 1; endtable endprimitive",
+		"primitive p(.*); output o; input a; endprimitive",
+		"primitive p(.*, a); output o; input a; table 0 : 1; endtable endprimitive",
+	)
+}
+
+// A non-ANSI port may be declared ref, with a data type or var (LRM A.2.1.2,
+// ref_declaration); it has no implicit type, and the rest of the form is still
+// checked.
+func TestNonANSIRefPortDeclaration(t *testing.T) {
+	mustAccept(t,
+		"module m(a); ref logic [3:0] a; endmodule",
+		"module m(a, b); ref var a; ref int b; endmodule",
+		"module m(a, b); ref var logic a, b; endmodule",
+		"module m(a); ref logic a[2]; endmodule",
+	)
+	mustReport(t,
+		"module m(a); ref a; endmodule",
+		"module m(a); ref [3:0] a; endmodule",
+		"module m(a); ref logic a endmodule",
+		"module m(a); ref input logic a; endmodule",
+		"module m(a); ref logic a; ref logic a; endmodule",
+	)
+}
+
+// The header of an extern module may import packages (LRM 23.5, A.1.2); the
+// import ends with its semicolon.
+func TestExternHeaderPackageImport(t *testing.T) {
+	mustAccept(t,
+		"extern module m import p::*; (input a);",
+		"extern module m import p::*; import q::x; #(parameter int W = 1) (input a);",
+		"extern interface i import p::*; (input a);",
+	)
+	mustReport(t,
+		"extern module m import p::* (input a);",
+		"extern module m import ; (input a);",
+	)
+}
+
+// A package import in a header is followed by a parameter port list or a port
+// list (LRM 26.4, footnote 1 of module_ansi_header).
+func TestHeaderImportNeedsAList(t *testing.T) {
+	mustAccept(t,
+		"module m import p::*; (input a); endmodule",
+		"module m import p::*; #(parameter W = 1) (input a); endmodule",
+		"module m import p::*; #(); endmodule",
+		"module m import p::*; (); endmodule",
+		"interface i import p::*; (input a); endinterface",
+		"extern module m import p::*; #(parameter W = 1);",
+	)
+	mustReport(t,
+		"module m import p::*; endmodule",
+		"interface i import p::*; endinterface",
+		"program p import q::*; endprogram",
+		"extern module m import p::*;",
+	)
+}
+
+// A net of a user-defined net type takes a delay (LRM 6.7, net_declaration:
+// nettype_identifier [ delay_control ] list_of_net_decl_assignments); a strength
+// before the names still has no declaration to belong to.
+func TestDelayOnANettypeDeclaration(t *testing.T) {
+	mustAccept(t,
+		"module m; nettype real rn; rn #3 a; endmodule",
+		"module m; nettype real rn; rn #3 a, b; endmodule",
+		"module m; nettype real rn; rn #1.5 a = 0.0; endmodule",
+		"module m; nettype real rn; rn a; endmodule",
+		"module m; nettype real rn; rn #(1:2:3) a, b; endmodule",
+		"module m; nettype real rn; rn #(2) a; endmodule",
+		"module m; interconnect #3 a; endmodule",
+	)
+	mustReport(t,
+		"module m; interconnect #(3) a; endmodule",
+		"module m; interconnect [1:0] #(1, 2) a; endmodule",
+		"module m; nettype real rn; rn (strong0, pull1) a; endmodule",
+		"module m; nettype real rn; rn #3 ; endmodule",
+		"module m; nettype real rn; rn #3 a b; endmodule",
+	)
+}
+
+// A sequence or property actual argument may be an event_expression (LRM
+// 16.8.1, A.6.5): terms joined by "or" or ",", the first of which need not be
+// an edge. An edge term is no operand of a property or sequence body.
+func TestEventExpressionAsSequenceArgument(t *testing.T) {
+	pre := "sequence s(ev); @(ev) 1; endsequence module m(input clk, a, b); "
+	mustAccept(t,
+		pre+"cover property (s(posedge clk)); endmodule",
+		pre+"cover property (s(((a iff b) or negedge clk))); endmodule",
+		pre+"cover property (s(a or negedge clk)); endmodule",
+		pre+"cover property (s(posedge clk or (a iff b))); endmodule",
+		pre+"cover property (s((posedge clk iff a or edge clk, a iff b, negedge clk))); endmodule",
+		pre+"cover property (s((a iff b, negedge clk))); endmodule",
+		pre+"cover property (s(a ##1 b)); endmodule",
+	)
+	mustReport(t,
+		"module m(input clk, a); property p; a or negedge clk; endproperty endmodule",
+		"module m(input clk, a); sequence q; a or posedge clk; endsequence endmodule",
+		pre+"cover property (s((a, negedge))); endmodule",
+		pre+"cover property (s((posedge clk or ))); endmodule",
+	)
+}
+
+// The action block of a concurrent assertion may hold an immediate assertion,
+// but no concurrent one (LRM 16.14.1).
+func TestImmediateAssertionInAnActionBlock(t *testing.T) {
+	mustAccept(t,
+		"module m(input clk, a); assert property (@(posedge clk) a) assert (a); else assert (!a); endmodule",
+		"module m(input clk, a); cover property (@(posedge clk) a) assert (a); endmodule",
+		"module m(input clk, a); assume property (@(posedge clk) a) assert #0 (a); endmodule",
+		"module m(input clk, a); always @(posedge clk) assert property (a) assert (a); endmodule",
+		"module m(input clk, a); cover property (@(posedge clk) a) begin assert (a); end endmodule",
+	)
+	mustReport(t,
+		"module m(input clk, a); assert property (a) assert property (a); endmodule",
+		"module m(input clk, a); assert property (a)\n assert property (a); endmodule",
+		"module m(input clk, a); restrict property (a) assert (a); endmodule",
+	)
+}
+
+// A name after a type parameter continues its list_of_type_assignments (LRM
+// 6.20.1), so it is a type parameter; a malformed continuation is reported.
+func TestTypeParameterListContinuation(t *testing.T) {
+	mustAccept(t,
+		"module m #(type T = int, U = real) (); endmodule",
+		"module m #(parameter int N = 1, type T = int, U = int) (); endmodule",
+		"module m #(localparam type T = int, U = T) (); endmodule",
+		"module m; parameter type T = int, U = real; localparam type V = int, W = bit; endmodule",
+	)
+	mustReport(t,
+		"module m #(type T = int, U = ) (); endmodule",
+		"module m #(type T = int, 5) (); endmodule",
+		"module m #(type T = int, U = int V) (); endmodule",
+		"module m; parameter type T = int, ; endmodule",
+	)
+}
+
+// A name after a value parameter continues its list_of_param_assignments (LRM
+// 6.20.1, A.2.1.1), so it takes the type and the localparam keyword; a
+// malformed continuation is reported.
+func TestValueParameterListContinuation(t *testing.T) {
+	mustAccept(t,
+		"module m #(int A = 1, B = 2) (); endmodule",
+		"module m #(parameter A = 1, B = 2) (); endmodule",
+		"module m #(parameter int A = 1, parameter B = 2) (); endmodule",
+		"module m #(localparam int A = 1, B = A) (); endmodule",
+		"module m #(parameter logic [7:0] A = 1, B = 2, int C = 3) (); endmodule",
+		"module m #(localparam int A = 1, int C = 3, type T = int, parameter D = 1) (); endmodule",
+	)
+	mustReport(t,
+		"module m #(int A = 1, B = ) (); endmodule",
+		"module m #(int A = 1, B = 2 C) (); endmodule",
+		"module m #(localparam int A = 1, 5) (); endmodule",
+		"module m #(int A = 1, ) (); endmodule",
 	)
 }

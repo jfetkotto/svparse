@@ -532,22 +532,100 @@ func (b *binder) returnType(sym *Symbol) Type {
 	}
 	// A return type whose size calls the function itself has no type: stop
 	// there rather than resolve it again at every level.
-	tc, key := b.cache(), returnKey{sym}
+	t := b.signatureType(returnKey{sym}, func(b *binder) Type {
+		var t Type = Invalid
+		b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
+		// With nothing written before the name the function returns one bit;
+		// a range or "signed" alone makes it a logic vector (LRM 13.4.1).
+		if rt := &fn.ReturnType; rt.Name == "" && len(rt.PackedDims) == 0 && !rt.Signed {
+			return typeLogic
+		}
+		return t
+	})
+	if t == nil {
+		return Invalid
+	}
+	return t
+}
+
+// signatureType is the return type (returnKey) or the type of a formal
+// argument (formalKey) of a subroutine, which resolve works out. Every call
+// of the subroutine asks for them, and each ask claimed the model's cache,
+// so calls bound on several goroutines at once (hover requests) waited on
+// each other, every time. Now the type is kept once worked out and read
+// without a claim after that.
+//
+// It is kept and read only at the top: when the ask uses the model's own
+// cache, is not a step of some larger resolution there (no claim held) and
+// is not part of a constant evaluation running on the environment. A private
+// cache (an Env's, an Instance's) is never used: its asks run inside an
+// evaluation, and a resolution in progress in another cache could not be
+// seen from it. A type is kept only if working it out raised no diagnostic
+// and named nothing in another instance (which an Instance records, see
+// UsedHierarchy), so a later ask that reads it misses nothing it would have
+// reported or recorded. A quiet ask (Query) skips some reports, such as LRM
+// 8.25's in checkSpecialisation, so what it works out is kept apart (quiet
+// in signatureKey) and read only by quiet asks; a quiet ask may also read
+// what a reporting one kept, as quiet only takes reports away. Either way a kept
+// type changes no answer and no diagnostic, whatever was asked first. An ask
+// from inside a resolution, which might meet a cycle in progress, works the
+// type out again, as before, and so does one whose type is reported. It is
+// nil, and nothing is resolved, if key is being resolved already: its type
+// depends on itself.
+func (b *binder) signatureType(key any, resolve func(*binder) Type) Type {
+	tc := b.cache()
+	top := !b.building && tc.shared != nil && (b.env == nil || b.env.nest == 0)
+	own := signatureKey{key, b.quiet}
+	lookup := func() (Type, bool) {
+		if t, ok := cached(b, tc, signatureTypes, own); ok || !b.quiet {
+			return t, ok
+		}
+		return cached(b, tc, signatureTypes, signatureKey{key, false})
+	}
+	if top {
+		if t, ok := lookup(); ok {
+			return t
+		}
+	}
 	defer b.claim(tc)()
+	if top {
+		if t, ok := lookup(); ok {
+			return t
+		}
+	}
 	busy := tc.working()
 	if busy[key] {
-		return Invalid
+		return nil
 	}
 	busy[key] = true
 	defer delete(busy, key)
-	var t Type = Invalid
-	b.withScope(sym.Scope, func() { t = b.resolveType(&fn.ReturnType) })
-	// With nothing written before the name the function returns one bit; a
-	// range or "signed" alone makes it a logic vector (LRM 13.4.1).
-	if rt := &fn.ReturnType; rt.Name == "" && len(rt.PackedDims) == 0 && !rt.Signed {
-		return typeLogic
+	if !top {
+		return resolve(b)
+	}
+	// On a copy of the binder, to see the diagnostics this raises and the
+	// other instances it names alone.
+	sub := *b
+	sub.set = diag.Set{}
+	var hierarchical bool
+	sub.hierarchical = &hierarchical
+	t := resolve(&sub)
+	if hierarchical && b.hierarchical != nil {
+		*b.hierarchical = true
+	}
+	if sub.set.Len() > 0 {
+		b.set.AddAll(sub.set.Sorted())
+	} else if !hierarchical {
+		keep(b, tc, signatureTypes, own, t)
 	}
 	return t
+}
+
+// signatureKey is what a signature type is kept under: its returnKey or
+// formalKey, and whether the ask that worked it out was quiet (see
+// signatureType).
+type signatureKey struct {
+	key   any
+	quiet bool
 }
 
 // definitionScope is the scope of the module, interface or program that s is
@@ -2172,7 +2250,12 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 	}
 
-	var elemTypes []Type
+	// The elements are count values of one type (an array or vector), or the
+	// members of a struct, each of its own type (memberTypes). A large array
+	// is never listed element by element here.
+	var uniform Type
+	var count int
+	var memberTypes []Type
 	var names []string
 	switch t := t.(type) {
 	case *AssocArray:
@@ -2185,13 +2268,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		if t.Range.Size() > maxElems {
 			return n
 		}
-		for i := 0; i < t.Range.Size(); i++ {
-			elemTypes = append(elemTypes, t.Elem)
-		}
+		uniform, count = t.Elem, t.Range.Size()
 	case *UnpackedArray:
-		for i := 0; i < t.Range.Size(); i++ {
-			elemTypes = append(elemTypes, t.Elem)
-		}
+		uniform, count = t.Elem, t.Range.Size()
 	case *Integral:
 		// "bit [2:0] v = '{a, b, c}": a vector is a packed array of bits and
 		// takes a pattern as one, an item per bit (LRM 7.4.1, 10.9.1). An
@@ -2208,28 +2287,22 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			}
 			size = w
 		}
-		bit := &Integral{Base: t.Base}
-		for i := 0; i < size; i++ {
-			elemTypes = append(elemTypes, bit)
-		}
+		uniform, count = &Integral{Base: t.Base}, size
 	case *DynamicArray:
-		for range positional {
-			elemTypes = append(elemTypes, t.Elem)
-		}
+		uniform, count = t.Elem, len(positional)
 	case *Queue:
-		for range positional {
-			elemTypes = append(elemTypes, t.Elem)
-		}
+		uniform, count = t.Elem, len(positional)
 	case *Struct:
 		for _, m := range t.Members {
-			elemTypes = append(elemTypes, m.Type)
+			memberTypes = append(memberTypes, m.Type)
 			names = append(names, m.Name)
 		}
+		count = len(memberTypes)
 	default:
 		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
 	}
-	if len(positional) > len(elemTypes) {
-		return fail("10.9", "the pattern has %d items for %d elements", len(positional), len(elemTypes))
+	if len(positional) > count {
+		return fail("10.9", "the pattern has %d items for %d elements", len(positional), count)
 	}
 	byIndex, ok := b.patternIndexes(indexed, rng, len(positional) > 0)
 	if !ok {
@@ -2246,8 +2319,26 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		return nil
 	}
-	for i, et := range elemTypes {
+	if count > 0 {
+		n.Items = make([]BoundExpr, 0, min(count, maxElems))
+		n.ElemTypes = make([]Type, 0, min(count, maxElems))
+	}
+	// An item that gives the same expression to an element of the same type
+	// as the one before it ("default:", a replication, a type key) binds to
+	// the same value, with the same diagnostics, so it is bound once and the
+	// bound value shared: a million-element '{default: 0} costs one binding,
+	// not a million (LRM 10.9.1). Bound values are immutable, so sharing one
+	// between items is safe.
+	var lastValue ast.Expr
+	var lastType Type
+	var lastItem BoundExpr
+	for i := range count {
+		et := uniform
+		if memberTypes != nil {
+			et = memberTypes[i]
+		}
 		var value ast.Expr
+		isDefault := false
 		switch {
 		case i < len(positional):
 			value = positional[i]
@@ -2259,17 +2350,24 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		case typedKey(et) != nil:
 			value = typedKey(et)
 		case defaultValue != nil:
-			value = defaultValue
-			if isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
-				// A default that is not a value of the member's own type
-				// applies to the member's members and elements in turn
-				// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
-				value = b.defaultPattern(defaultValue)
-			}
+			value, isDefault = defaultValue, true
 		default:
 			return fail("10.9", "the pattern gives no value for element %d", i)
 		}
+		if lastItem != nil && value == lastValue && et == lastType {
+			n.Items = append(n.Items, lastItem)
+			n.ElemTypes = append(n.ElemTypes, et)
+			continue
+		}
+		lastValue = value
+		if isDefault && isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
+			// A default that is not a value of the member's own type
+			// applies to the member's members and elements in turn
+			// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
+			value = b.defaultPattern(defaultValue)
+		}
 		item := b.bindAssign(et, value)
+		lastType, lastItem = et, item
 		n.Items = append(n.Items, item)
 		n.ElemTypes = append(n.ElemTypes, et)
 	}

@@ -33,6 +33,11 @@ import (
 // back to the real invocation site (or, if that invocation was itself
 // inside another expansion, further back still) instead of stopping at
 // "somewhere inside a macro definition".
+//
+// The embedded token.Token's Text is a slice of the source text it was lexed
+// from (the file, an included file, or a macro's defining file), not a copy,
+// so a kept Text keeps that whole source alive. A caller that keeps one
+// long-term should strings.Clone it.
 type Token struct {
 	token.Token
 	File        string
@@ -125,6 +130,10 @@ type preprocessor struct {
 	// source, and maxSteps bounds it -- see maxPreprocessSteps.
 	steps    int
 	maxSteps int
+
+	// copyAlways turns off passThrough, so a test can hold the two ways a
+	// file can go to each other.
+	copyAlways bool
 }
 
 // maxPreprocessSteps bounds the total work one Preprocess call may do.
@@ -146,6 +155,10 @@ const maxPreprocessSteps = 20_000_000
 // caller -- e.g. an open editor buffer or a disk read, same "open buffer
 // wins" pattern a caller likely already applies before calling this) and
 // every file it transitively includes via resolver.
+//
+// Token and comment texts are slices of text and of each included file's
+// text, not copies (see Token): a string kept from the result keeps the
+// source it came from alive.
 func Preprocess(path, text string, resolver IncludeResolver) ([]Token, []Error) {
 	return PreprocessWithOptions(path, text, resolver, Options{})
 }
@@ -238,8 +251,14 @@ type Macros struct {
 // still returned, since it is still in the file; one inside a `define body is
 // returned once, where it is written, not once per expansion. A file that is
 // included twice has its comments returned twice; see CommentIndex.
+//
+// Token, comment and macro texts share the source they were lexed from, as
+// Preprocess's do: strings.Clone any one that is kept long-term.
 func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Options) Result {
-	p := newPreprocessor(resolver)
+	return newPreprocessor(resolver).preprocess(path, text, opts)
+}
+
+func (p *preprocessor) preprocess(path, text string, opts Options) Result {
 	p.keepComments = opts.KeepComments
 	p.lexed = opts.Lexed
 	if opts.RecordReferences {
@@ -252,8 +271,10 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 	}
 	p.including[path] = true
 	p.pushFile(path, text)
-	p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
-	p.run()
+	if p.copyAlways || !p.passThrough() {
+		p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
+		p.run()
+	}
 	p.reportUnterminatedConditionals()
 	macros := opts.Macros
 	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype || macros.drive != p.drive {
@@ -266,12 +287,43 @@ func PreprocessDetailed(path, text string, resolver IncludeResolver, opts Option
 }
 
 // PreprocessWithOptions is Preprocess with additional configuration -- see
-// Options.
+// Options. Its texts share the source as Preprocess's do.
 func PreprocessWithOptions(path, text string, resolver IncludeResolver, opts Options) ([]Token, []Error) {
 	// Comments have nowhere to go here, so don't spend time collecting them.
 	opts.KeepComments = false
 	r := PreprocessDetailed(path, text, resolver, opts)
 	return r.Tokens, r.Errors
+}
+
+// passThrough handles a file with no backtick token in it: no directive, no
+// macro use, no token paste and no stringizing quote (LRM 22). Every token
+// but the end marker comes out as it went in, settled as emit would, so the
+// file's own slice becomes the output in place, without copying each token
+// into a second one. It reports false, having done nothing, for any other file, and
+// for one longer than the step budget, which run reports.
+func (p *preprocessor) passThrough() bool {
+	toks := p.stack[0].toks
+	if len(toks) > p.maxSteps {
+		return false
+	}
+	for i := range toks {
+		switch toks[i].Kind {
+		case token.KindDirective, token.KindPaste, token.KindMacroQuote, token.KindMacroEscQuote:
+			return false
+		}
+	}
+	n := len(toks)
+	if n > 0 && toks[n-1].Kind == token.KindEOF {
+		n-- // lexer.Lex ends every file with one, which run drops
+	}
+	for i := range toks[:n] {
+		p.settle(&toks[i])
+	}
+	// The design element depth that emit tracks matters only to `resetall,
+	// a directive, so it is not kept here.
+	p.out = toks[:n:n]
+	p.stack, p.steps = nil, len(toks)
+	return true
 }
 
 // newPreprocessor builds a preprocessor with the default step budget.

@@ -78,7 +78,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *File:
 		return "file " + strconv.Quote(n.Path), decls(n.Decls)
 	case *Container:
-		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.Lifetime != "", n.Lifetime) + flag(n.WildcardPorts, ".*") + attr("drive", n.UnconnectedDrive), concat(values(n.Params), values(n.Ports), decls(n.Body))
+		return containerKindName(n.ContainerKind) + " " + n.Name + flag(n.Lifetime != "", n.Lifetime) + flag(n.WildcardPorts, ".*") + flag(n.HasParamList && len(n.Params) == 0, "#()") + attr("drive", n.UnconnectedDrive), concat(values(n.Params), values(n.Ports), decls(n.Body))
 	case *Class:
 		h := "class " + n.Name + flag(n.Final, "final")
 		h += flag(n.Virtual, "virtual") + flag(n.IsInterfaceClass, "interface")
@@ -199,7 +199,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *TimingArg:
 		return "arg" + attr("edge", n.Edge) + attr("descriptors", strings.Join(n.Descriptors, ",")), exprNodes(n.X, n.Cond)
 	case *ExternContainer:
-		return "extern " + n.Kind + " " + n.Name, concat(values(n.Params), values(n.Ports))
+		return "extern " + n.Kind + " " + n.Name, concat(decls(n.Imports), values(n.Params), values(n.Ports))
 	case *Modport:
 		return "modport " + n.Name, concat(values(n.Ports), values(n.Others))
 	case *ModportItem:
@@ -242,7 +242,7 @@ func describe(n Node) (head string, kids []Node) {
 		}
 		return "gate-instance " + name + dims(n.UnpackedDims) + " (" + strings.Join(exprTexts(n.Terminals), " ") + ")", nil
 	case *UDP:
-		return "udp " + n.Name + flag(n.Sequential, "sequential"), concat(values(n.Ports), decls(n.Body), values(n.Rows))
+		return "udp " + n.Name + flag(n.Sequential, "sequential") + flag(n.WildcardPorts, ".*"), concat(values(n.Ports), decls(n.Body), values(n.Rows))
 	case *UDPRow:
 		h := "row " + strings.Join(n.Inputs, " ")
 		if n.Current != "" {

@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -436,4 +437,32 @@ func enumConstants(e *ast.Enum) []declared {
 		out[i] = declared{e.Members[i].Name, &e.Members[i]}
 	}
 	return out
+}
+
+// UDPPorts returns the ports of a primitive: its own, or for "primitive
+// p(.*);" those of the extern declaration of that name (LRM 23.5), whose bare
+// names take the direction and type the body declares for them (LRM A.5.1).
+// Without an extern declaration it is the ports the body declares, in the
+// order written.
+func (c *Compilation) UDPPorts(u *ast.UDP) []ast.Port {
+	if !u.WildcardPorts {
+		return u.Ports
+	}
+	ex := c.index().externs[u.Name]
+	if ex == nil || ex.Kind != "primitive" {
+		return u.Ports
+	}
+	ports := slices.Clone(ex.Ports)
+	for i := range ports {
+		if ports[i].Direction != "" {
+			continue
+		}
+		for j := range u.Ports {
+			if u.Ports[j].Name == ports[i].Name {
+				ports[i] = u.Ports[j]
+				break
+			}
+		}
+	}
+	return ports
 }

@@ -41,6 +41,48 @@ type Error struct {
 }
 
 type parser struct {
+	// nextClockClause is the clause that states the rule for a clocking event
+	// at the start of the next sequence or property operand, set by what
+	// precedes it: the spec of an assertion or declaration (16.12, 16.7 for a
+	// sequence, 16.14 for "cover sequence") or a cycle delay (16.7, a
+	// sequence_expr). It is used up by that operand. Empty means the event is
+	// not one whose rule is known here, so it is not reported.
+	nextClockClause string
+	// parenCtx is handed by parsePropOperand to the parseParen of the group a
+	// "(" begins: the clause that rules a clocking event leading the group
+	// from its context (soft when only a default), whether that came from the
+	// enclosing group's start (inherited), and the binding power the operand
+	// is read at.
+	parenCtx parenContext
+	// operandMinBP is the minBP of the parsePropBP reading the next operand.
+	operandMinBP int
+	// parenDepth counts the groups parseParen is inside in a property.
+	parenDepth int
+	// stars holds the clocking events "@*" and "@(*)" met in a property or
+	// sequence whose rule is not known yet: they are reported, with the clause
+	// of the rule, when what they are an operand of is known (see starPending).
+	stars []starPending
+	// starMark, when positive, is one more than where the next parsePropBP
+	// starts counting stars as part of its left operand: the "@" it is the
+	// operand of.
+	starMark int
+	// starEvent is the event "@" that starMark counts from.
+	starEvent preprocessor.Token
+	// bpDepth counts the parsePropBP calls in progress.
+	bpDepth int
+	// seqOnly is set while a sequence_expr alone is read (a sequence
+	// declaration, "cover sequence"), where every clocking event is 16.7.
+	seqOnly bool
+	// sampledCall is set while the arguments of a sampled value function are
+	// read, whose last may be a clocking_event (LRM 16.9.3). A clocking event
+	// as the argument of any other call or instance is not reported by the
+	// parser, which cannot tell a function from a sequence or a module from a
+	// checker.
+	sampledCall bool
+	// eventOperand lets an edge term ("negedge clk") stand as an operand of the
+	// property expression being read: it is an argument, which may be an
+	// event_expression (LRM 16.8.1), and nowhere else is such a term legal.
+	eventOperand bool
 	// expansions holds the Expansion made for each macro use, by the token
 	// of its name (see expansionOf).
 	expansions map[*preprocessor.Token]*ast.Expansion
@@ -76,6 +118,15 @@ type parser struct {
 	// pattern from its guard -- see pattern.go.
 	stopTripleAnd bool
 
+	// needQuest is set in the then-branch of a conditional, where a "&&&"
+	// chain is only part of an expression when a '?' follows it -- see
+	// parseCondRest.
+	needQuest bool
+
+	// bareChain is set while an if condition is read, the one place a "&&&"
+	// chain with a "matches" clause needs no '?' after it -- see parseIfCond.
+	bareChain bool
+
 	// genDepth is the current generate nesting depth, bounded by
 	// maxGenDepth -- see generate.go.
 	genDepth int
@@ -98,6 +149,8 @@ type parser struct {
 	zeroWidthSet                bool
 	zeroWidthAt                 int // token index it was created at
 	zeroWidthLine, zeroWidthCol int
+	// opens pairs each ")" with its "(" (see openParen); nil until asked.
+	opens []int32
 }
 
 // Parse parses toks. preprocessor.Token is the canonical input -- not
@@ -114,8 +167,14 @@ type parser struct {
 // that only sometimes holds -- past a genuine end of input should
 // always look the same to the parser regardless of which producer built
 // toks.
+//
+// Names and other texts in the returned tree are the tokens' Text strings,
+// so they share the source the tokens were lexed from: a tree, or any one
+// name taken from it, keeps that whole source alive. A caller that keeps a
+// name longer than the tree (in a cross-file index, say) should
+// strings.Clone it.
 func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
-	toks, unclosed := closeUnbalanced(toks)
+	toks, unclosed := closeUnbalanced(splitSpacedStar(toks))
 	p := &parser{toks: toks, errs: unclosed, expansions: map[*preprocessor.Token]*ast.Expansion{}}
 	f := &ast.File{Path: path}
 	f.Decls, _, _ = p.parseBody("")
@@ -145,7 +204,8 @@ func (p *parser) reported() []Error {
 
 // ParseTokens is a convenience entry point for callers that skip
 // preprocessing entirely: it wraps each token with File set and no
-// macro attribution, then delegates to Parse.
+// macro attribution, then delegates to Parse. Its tree shares the tokens'
+// source as Parse's does.
 func ParseTokens(path string, toks []token.Token) (*ast.File, []Error) {
 	pptoks := make([]preprocessor.Token, len(toks))
 	for i, t := range toks {
@@ -375,4 +435,22 @@ func (p *parser) tokensSpan(toks []preprocessor.Token) ast.Position {
 // avoids both.
 func endOfName(nameTok preprocessor.Token) (endLine, endCharacter int) {
 	return nameTok.Line, nameTok.Character + token.UTF16Len(nameTok.Text)
+}
+
+// starPending is a clocking event "@*" or "@(*)" read at at (a property or
+// sequence operand, LRM A.2.10) that is reported once the kind of what it leads
+// is known: a sequence_expr (16.7) or a property_expr (16.12). def is the
+// clause to use if nothing decides it, empty for none. lead is set while the
+// event begins a parenthesised group, whose parseParen decides it.
+type starPending struct {
+	at   preprocessor.Token
+	def  string
+	lead bool
+}
+
+// parenContext is what parsePropOperand tells parseParen about its group.
+type parenContext struct {
+	clause          string
+	soft, inherited bool
+	minBP           int
 }

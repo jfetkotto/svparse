@@ -25,7 +25,7 @@ func (l *lexer) scanStringLiteral() {
 		switch l.runes[l.i] {
 		case '"':
 			l.advance()
-			l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+			l.emit(token.KindStringLiteral, l.text(start, l.i), startLine, startChar)
 			return
 		case '\n':
 			// An unescaped newline inside a string isn't legal SV. Don't
@@ -33,7 +33,7 @@ func (l *lexer) scanStringLiteral() {
 			// handling so line/column tracking doesn't skew, and report
 			// what we have as unterminated.
 			l.errorf(startLine, startChar, "5.9", "unterminated string literal")
-			l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+			l.emit(token.KindStringLiteral, l.text(start, l.i), startLine, startChar)
 			return
 		case '\\':
 			l.scanStringEscape()
@@ -43,7 +43,7 @@ func (l *lexer) scanStringLiteral() {
 	}
 
 	l.errorf(startLine, startChar, "5.9", "unterminated string literal")
-	l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+	l.emit(token.KindStringLiteral, l.text(start, l.i), startLine, startChar)
 }
 
 func (l *lexer) atTripleQuote() bool {
@@ -79,7 +79,7 @@ func (l *lexer) scanTripleQuoted() {
 			for range 3 {
 				l.advance()
 			}
-			l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+			l.emit(token.KindStringLiteral, l.text(start, l.i), startLine, startChar)
 			return
 		case l.runes[l.i] == '\\':
 			l.scanStringEscape()
@@ -88,7 +88,7 @@ func (l *lexer) scanTripleQuoted() {
 		}
 	}
 	l.errorf(startLine, startChar, "5.9", "unterminated string literal")
-	l.emit(token.KindStringLiteral, string(l.runes[start:l.i]), startLine, startChar)
+	l.emit(token.KindStringLiteral, l.text(start, l.i), startLine, startChar)
 }
 
 func (l *lexer) scanStringEscape() {

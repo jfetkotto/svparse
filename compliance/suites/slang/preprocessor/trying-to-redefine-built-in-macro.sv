@@ -1,0 +1,2 @@
+
+`define __slang__

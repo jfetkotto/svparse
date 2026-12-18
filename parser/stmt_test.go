@@ -320,6 +320,8 @@ func FuzzParseStmtNeverPanics(f *testing.F) {
 	}
 	f.Add("")
 	f.Add("begin begin")
+	f.Add("@*) y = a;")
+	f.Add("@( *) y = a;")
 	f.Add("if (a) else")
 	f.Add("case (a) default")
 	f.Add("for (int i = 0; i < 4;")

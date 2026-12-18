@@ -12,11 +12,28 @@ note under it. The history of how v2.0.1 was built is in git.
 - Elaboration: the instance hierarchy, parameters, generate, ports,
   interfaces and `bind`.
 - Lint rules with configuration and suppression, and the `svparse` command.
-- An LRM test suite (`lrmsuite/`) that svparse passes, with a test of its own
+- An LRM test suite (`compliance/suites/lrm`) that svparse passes, with a test of its own
   for every applicable clause.
 
 ## Next
 
+- [x] `bugfix/implicit-top-needs-defaults`: a design element with a parameter
+      port that has no default is not elaborated implicitly as a top (LRM
+      6.20.1); naming it with `--top` still does. It is still checked as it
+      stands (`Design.Unrooted`), and an instance that gives such a parameter
+      no value is reported at the instance (LRM 6.20.1).
+- [x] `bugfix/timeunit-repeat`: a `timeunit` or `timeprecision` repeated after
+      other items is accepted when it matches the first declaration, and
+      reported when it differs (LRM 3.14.2.2).
+- [x] `bugfix/nettype-two-state`: a nettype may have any integral data type
+      (2-state ones, enums, packed unions), and an unpacked struct or union
+      only if each member is valid, so one holding a `string` is rejected (LRM
+      6.6.7, 6.11.1).
+- [x] `bugfix/macro-default-argument-cycle`: a macro whose default argument
+      leads back to a use of the macro is reported as recursive (LRM 22.5.1)
+      instead of expanding until the step budget ends, at about 9 GB.
+- [x] `chore/unified-compliance`: one folder (`compliance/`) and one tool for
+      every compliance suite, in place of `lrmsuite/` and the corpus tests.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
@@ -25,7 +42,7 @@ note under it. The history of how v2.0.1 was built is in git.
       one now and then.
 - [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
       LRM by clause. The suite covers every clause, which is not every rule.
-- [ ] `chore/lrmsuite-context-matrix`: test each type and assignment rule in
+- [ ] `chore/lrm-context-matrix`: test each type and assignment rule in
       every context it applies to (assignment, port, argument, return,
       initializer, pattern), generated rather than picked by hand.
 - [ ] `chore/differential-testing`: compare with slang on mutated files and on
@@ -59,6 +76,122 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/type-used-in-own-declaration`: a typedef whose dimensions,
       casts or values refer to itself (`logic [$bits(s_t)-1:0] x` inside `s_t`)
       is accepted.
+- [x] `bugfix/nonblocking-intra-assignment-delay`: `q <= #1 d` in an
+      `always_comb`, `always_latch` or `always_ff` is rejected as a blocking
+      timing control (LRM 10.4.2).
+- [x] `bugfix/let-in-block`: a `let` declaration in a sequential block or a
+      subroutine body is rejected (LRM 11.12, Annex A.2.8).
+- [x] `bugfix/const-ref-body-port`: `const ref int a;` as a declaration in the
+      body of a function or task is rejected (LRM 13.5.2, Annex A.2.7).
+- [x] `bugfix/prototype-unnamed-argument`: `extern function void f(logic);` is
+      rejected, and the out-of-block declaration is then compared by name with
+      the empty one (LRM 13.3, Annex A.2.7 footnote 28).
+- [x] `bugfix/labelled-generate-block-in-case`: `1: label: begin ... end` is
+      rejected in a case, if or for generate (LRM 27.5, Annex A.4.1.3).
+- [x] `bugfix/scalared-before-type`: `wire scalared logic [3:0] a;` and
+      `wire (strong0, pull1) logic a;` are rejected (LRM 6.7, 6.9.2).
+- [x] `bugfix/dist-in-assertions`: `req dist {0 := 40, 1 := 60}` in an
+      assertion expression is a syntax error (LRM 16.7, Annex A.2.10).
+- [x] `bugfix/block-label-and-name`: a label before a `begin` or `fork` together
+      with a name after it is accepted (LRM 9.3.4).
+- [x] `bugfix/udp-wildcard-port-list`: `primitive p(.*);` is rejected, its ports
+      declared in the body (LRM A.5.1).
+- [x] `bugfix/nonansi-ref-ports`: `ref logic [3:0] a;` as a non-ANSI port declaration
+      is rejected (LRM 23.2.2.3, Annex A.2.1.2).
+- [x] `bugfix/dpi-open-array`: `bit [] a` as the formal argument of a DPI import is
+      rejected as a packed dimension without a range (LRM 35.5.6.1).
+- [x] `bugfix/extern-module-package-import`: `extern module m import p::*; (...)` is
+      rejected (LRM 23.5, Annex A.1.2), and an import with no parameter or port list
+      after it is not reported (LRM 26.4).
+- [x] `bugfix/nettype-declaration-delay`: `nt #3 n;` for a user-defined net type is
+      rejected as an instance with a delay (LRM 6.7).
+- [x] `bugfix/event-expression-argument-to-sequence`: `s(((a iff b) or negedge clk))`
+      and a parenthesised list of event terms as a sequence argument are rejected
+      (LRM 16.8.1, Annex A.6.5).
+- [x] `bugfix/immediate-assertion-in-action-block`: `assert property (p) assert (a);`
+      at module scope is rejected as a missing `;` (LRM 16.14.1).
+- [x] `bugfix/net-of-unpacked-struct`: a net of an unpacked struct or union, or
+      of an unpacked array named by a typedef, is rejected (LRM 6.7.1). With it,
+      `vectored` or `scalared` without a packed dimension is now reported (LRM
+      6.7, footnote 16).
+- [x] `bugfix/ref-static-not-automatic`: a `ref static` argument is treated
+      as automatic, so a nonblocking assignment to it and a static initializer
+      that reads it are rejected (LRM 13.5.2). With it, `const` and `static`
+      are carried to the formals that take their direction from the one before
+      (LRM 13.3).
+- [x] `bugfix/for-enum-initialisation`: `for (enum {A, B} f = A; ...)` and a struct
+      or union type in a for initialisation are rejected (LRM 12.7.1, Annex A.6.8).
+- [x] `bugfix/for-initialiser-needs-value`: `for (int i; ...)` and
+      `for (int i = 0, j; ...)` are accepted, though each declared variable
+      needs `= expression` (LRM 12.7.1, Annex A.6.8).
+- [x] `bugfix/ref-static-var-argument`: `ref static var int x` and a bare `var r`
+      in an argument list are rejected (LRM 13.3, Annex A.2.7).
+- [x] `bugfix/net-of-type-parameter`: a net of a packed array or struct built on
+      an overridable type parameter (`wire T [1:0] w;`) is not reported as not
+      4-state, since an instance decides it. A type parameter nothing can override
+      (a localparam, or a parameter of a package, a generate block or the body of
+      an element with a parameter port list, even an empty one) is the type it is
+      declared with, so what is built on it is judged where it is written (LRM
+      6.7.1, 6.20.1, 6.20.4). An empty `#()` now makes the body's parameters
+      local for overrides too.
+- [x] `bugfix/net-type-per-instance`: an overridable type parameter given a type
+      that makes a net (`wire T [1:0] w;`) or an enum base illegal (`m #(.T(bit))`,
+      `T = real`, a 2-state default elaborated as a top, a class specialization)
+      is reported for each instance, with the type it is given (LRM 6.7.1, 6.19
+      footnote 19, 6.20.3). An enum base is an integer atom or vector type only
+      (a packed struct, an enum or a dimensioned atom is reported), and the
+      member value rules apply per instance too.
+- [x] `bugfix/type-parameter-list-continuation`: a name after a type parameter
+      in a parameter port list continues its `list_of_type_assignments`, so
+      `#(type T = int, U = real)` declares two type parameters (LRM 6.20.1).
+- [x] `bugfix/value-parameter-list-continuation`: a name after a value
+      parameter in a parameter port list continues its `list_of_param_assignments`,
+      so `#(int A = 1, B = 2)` gives `B` the type `int` and
+      `#(localparam int A = 1, B = 2)` makes `B` local, so an override is
+      reported (LRM 6.20.1, 6.20.4, A.2.1.1).
+- [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
+      `module m(.*)` whose extern declaration has a parameter port list are
+      local, and an override of one is not reported (LRM 6.20.1, 23.5).
+- [x] `bugfix/event-control-star-with-space`: `@( *)` is rejected; white space is
+      allowed between the tokens of `@(*)` (LRM 9.4.2.2, Annex A.6.5). `@*` and
+      `@(*)` are reported where only a clocking_event is allowed: a clocking
+      declaration, a covergroup, a leading event of a sequence or property, and
+      the event argument of a sampled value function (LRM 14.3, 19.3, 16.12,
+      16.9.3, Annex A.6.5).
+- [ ] `bugfix/clocking-event-argument-in-sema`: `@*` and `@(*)` are reported
+      wherever the parser knows the operand is a property_expr (16.12) or a
+      sequence_expr (16.7). What is left needs the construct, not the grammar:
+      (1) an event given as a call or instance argument where the callee is not
+      a sampled value function: `f(@(posedge clk))`, `sub u1(@(posedge clk) a)`,
+      `s2(@(posedge clk))` and `s2(@(*) a)` are accepted (sequence and property
+      16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module 23.3.2);
+      (2) a system call with a clocking_event position other than a sampled
+      value function, `$display(a, @(*))` (A.8.2); (3) an event in an operand of
+      `and` or `or` at property level, `a and @(*) b`, `(@(*) a) or b`, `a |->
+      (@(*) b) and d`, which is a property_expr or a sequence_expr according to
+      its operands (it is reported inside a sequence declaration, `cover
+      sequence`, `strong`, `weak`, `first_match` and the operands of `##`,
+      `intersect` and `within`, where only a sequence_expr is possible); (4) a
+      group before `throughout`, `(@(*) a) throughout b`, whose left side is an
+      expression_or_dist that no clocking event can lead (A.2.10).
+- [ ] `bugfix/unfinished-property-case-recovery`: `assert property (case (r) 1: a`
+      followed by a declaration takes the declaration with it as case items.
+- [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)
+      a); x; endsequence` is rejected, though a default actual argument may be a
+      sequence_expr with a clocking event (LRM 16.8).
+- [ ] `bugfix/matches-binary-span-escapes-parent`: `if(00matches'{0,A%,00%` makes
+      `FuzzParseStmtNeverPanics` fail on span containment (an `Ident` escapes its
+      `Binary` parent), already on devel.
+- [ ] `bugfix/conditional-guard-span-escapes-parent`: `0?0?:0&&&` makes
+      `FuzzParseExprNeverPanics` fail on span containment (a `Conditional` escapes
+      its `Conditional` parent), already on devel.
+- [ ] `bugfix/unclosed-attribute-recovery`: an unclosed `(*` attribute (for example
+      the `(* )` that an insertion after `@` in `@(* )` leaves) swallows the
+      declarations after it, which `parser/recovery_test.go` cannot count while
+      the case is in the grammar corpus.
+- [ ] `bugfix/attribute-token-depth-counting`: `skipProceduralConstruct` and
+      `recover` count depth with `(`, `)`, `[`, `]`, `{` and `}` only, not with
+      the attribute tokens `(*` and `*)`.
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a
@@ -68,6 +201,58 @@ note under it. The history of how v2.0.1 was built is in git.
       port.
 - [x] `bugfix/nested-interface-connection`: passing a nested interface on
       through a port (`.b(p.i)`) reports the outer interface's type (LRM 25.3).
+- [x] `bugfix/enum-base-named-vector`: an enum base that names a bit, logic or
+      reg type with a packed dimension (`typedef logic b_t; enum b_t [1:0]`) is
+      accepted as an unsigned vector (LRM 6.19 footnote 19, 7.4.1), not
+      rejected and replaced by `int`.
+- [x] `bugfix/void-member-packed-tagged-union`: a `void` member of a packed
+      tagged union is accepted (LRM 7.3.2), and `$bits` of one is the tag plus
+      the widest member (a void member counts as 0). A void member of any
+      struct or untagged union, packed or not, is rejected (LRM 7.2, Syntax
+      7-1 footnote 20). Not fixed: `void N; T B` with `T` a type parameter set
+      to `real` is accepted, and slang rejects it (a packed member must be
+      integral).
+
+- [x] `bugfix/matches-in-conditional-operator`: the predicate of a conditional
+      or an `if` is a cond_predicate (LRM 11.4.11, 12.6.3, A.6.6). A constant
+      pattern before the `?` (`x matches 5 ? a : b`) ends at the `?`, also
+      after `&&&`, in `if` and `while`, and for a void tagged pattern; `if (x
+      matches P ? a : b)` is the conditional and `x matches (P ? a : b)` the
+      pattern. `&&&` separates the clauses of every cond_predicate (`c &&& d ?
+      a : b`, `if (c &&& d)`, a conditional before `&&&`) as one left-nested
+      chain, inside brackets, then-branches and constraint items (`bpPred`),
+      nesting to the right in an else-branch, and `c -> d &&& e ? a : b` is
+      `c -> ((d &&& e) ? a : b)`. A `matches` clause in a `&&&` chain with no
+      `?` after it is reported outside an `if` (12.6), and a constant
+      expression with a `&&&` or `matches` clause reports 11.2.1.
+- [ ] `bugfix/pattern-variable-scope-in-consequent`: a pattern variable bound
+      in a conditional's predicate is not yet visible in the `?` branch checks
+      of every form (LRM 12.6.3), nor in an `if` whose predicate starts with an
+      expression (`if (c &&& x matches tagged A .v)`); not checked here.
+- [ ] `bugfix/pattern-parenthesised-constant`: `x matches (5) + 1 ? 1 : 0` is
+      rejected because a `(` after `matches` is always taken as `( pattern )`,
+      though `(5) + 1` is a constant_expression (LRM A.6.7.1). slang rejects it
+      too, so decide the ruling first.
+- [ ] `bugfix/pattern-types-and-constness`: the type and constness of a
+      pattern's constant_expression are not checked against the matched value
+      (LRM 12.6.1); check whether `slang-corpus/pattern-matching-types` covers
+      it.
+- [ ] `bugfix/triple-and-outside-predicate`: `&&&` outside a cond_predicate is
+      accepted as one, though only a conditional's predicate and an `if`
+      condition take it (LRM A.6.6, A.6.8): `assign z = c &&& dd;`,
+      `while (c &&& dd)`, `do ... while (c &&& dd);`, `assert (c &&& dd);` and
+      `if ((c &&& dd))` (an expression, not a cond_predicate). slang reports
+      all of them. Also silent: `z = x matches 5 ? 1 : 0 &&& c;` (the chain
+      check does not look inside a Conditional), a bare `&&&` chain in a
+      generate `if` or `case` condition (neither branch is elaborated), and
+      `soft c &&& d;`. A `matches` clause in such a chain (`assign z = c &&& x
+      matches 5;`, `f(c &&& x matches 5)`, `while (c &&& x matches 5)`, `a ?
+      0 : c &&& x matches 5`) is already reported (LRM 12.6).
+- [ ] `bugfix/case-matches-one-guard`: `case (x) matches 5 &&& c &&& dd:` is
+      accepted, but a case pattern item takes one guard expression (LRM A.6.7).
+- [ ] `bugfix/predicate-clause-boolean`: a cond_predicate clause that cannot
+      convert to a boolean, such as an unpacked struct, is not reported (LRM
+      12.6.2, 12.4).
 
 ## Decisions to make
 
@@ -82,3 +267,51 @@ note under it. The history of how v2.0.1 was built is in git.
 
 - [ ] `perf`: close the gap to slang on large designs
       (`docs/speed-memory-comparison.md`; cva6 `check` 0.12 s against 0.07 s).
+- [x] `perf/quadratic-checks`: non-ANSI port merging, the search for the "("
+      of a ")" before an "assert", forward typedef checks, wildcard import
+      checks and the typedef that owns an enum use indexes made once, not a
+      scan per use: each was the square of a port list, file or scope.
+- [ ] `perf/quadratic-checks-2`: the rest of the review's list, not yet done:
+      loop write tracking (`sema/driverparts.go`, a 1024-entry reset loop) and
+      `extentKey` formatting a string per write, `calledWrites`
+      (`sema/subwrites.go`), the linear child scans of `elab/interfaces.go`
+      and its neighbours (a 32,000-wide interface array), and one goroutine
+      pool start per instance with an upward name (`elab/assigncheck.go`).
+- [x] `perf/pattern-fill`: a pattern item given to many elements
+      (`'{default: v}`, a replication) is bound, and for a constant evaluated,
+      once and shared (LRM 10.9.1). `logic [7:0] mem [0:1048575] = '{default: '0};`
+      peaks at 39 MB, not 270 MB.
+- [ ] `perf/constant-array-fill`: the value of a large constant array still has
+      one `sema.Const` (152 bytes) per element, made twice (evaluation, then
+      conversion to the parameter's type): a 1M-element `localparam` with
+      `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
+      `Const`, an API decision.
+- [x] `perf/claim-contention`: a subroutine's return and formal argument types
+      are kept once worked out at the top of a request and read without a
+      claim, and a claim that staged nothing publishes without the write lock.
+      A type is kept only from an ask that reported and recorded nothing, and
+      a quiet ask's apart, so what is reported never depends on what was asked
+      first. A repeated `Query` of a call costs 0.47 us, not 1.03 us, and no
+      longer gets slower with several goroutines.
+- [ ] `perf/query-allocation`: eight goroutines querying one call still do no
+      better than one: what is left is allocation (632 B and 10 allocations
+      per `Query`) and the read lock's shared counter.
+- [x] `perf/token-stream-allocation`: token and comment texts are slices of the
+      source, not one string each; the lexer's token slice doubles when it
+      outgrows its first guess; a file with no backtick token is passed
+      through without a second copy of its tokens. Allocations per parse fall
+      by half.
+- [ ] `perf/lexer-byte-index`: the lexer still copies the source into a
+      `[]rune` (4 bytes per byte, about 7% of what parsing cva6 allocates);
+      index the bytes and decode only a non-ASCII rune.
+- [ ] `perf/lex-into-preprocessor`: the lexer's 40-byte tokens are copied into
+      88-byte `preprocessor.Token`s, so the lexer's slice is thrown away at
+      once (about 10% on cva6). Lexing straight into the preprocessor's slice
+      needs a new lexer entry point, an API decision.
+- [ ] `perf/macro-body-copy`: a carried macro body is a subslice of its
+      defining file's whole token array (`preprocessor/macro.go`,
+      `collectLogicalLine`), so a `Macros` map kept across files keeps every
+      defining file's tokens alive: one `define` in a 2 MB file holds 39 MB
+      (37 MB with token texts sliced from the source). Copy the body tokens
+      when they are stored. Older than the source-sharing change and separate
+      from it (note `macro-body-retains-defining-file-token-array.md`).

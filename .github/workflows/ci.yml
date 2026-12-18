@@ -22,3 +22,12 @@ jobs:
             echo "$fmt_out"
             exit 1
           fi
+      # The compliance suites are a module of their own, which the steps above
+      # do not reach.
+      - name: Compliance
+        working-directory: compliance
+        run: |
+          go vet ./...
+          go mod tidy -diff
+          go test ./... -race
+          go run -race . verify

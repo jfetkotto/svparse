@@ -32,7 +32,7 @@ func TestEveryDiagnosticCitesAClause(t *testing.T) {
 	cited := func(where, list string) {
 		for _, c := range strings.Split(list, ", ") {
 			if !known[c] {
-				t.Errorf("%s: clause %q is not in lrmsuite/clauses.txt", where, c)
+				t.Errorf("%s: clause %q is not in compliance/lrm/clauses.txt", where, c)
 			}
 		}
 	}
@@ -42,7 +42,7 @@ func TestEveryDiagnosticCitesAClause(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == "lrmsuite" || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") && path != ".." {
+			if d.Name() == "compliance" || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") && path != ".." {
 				return filepath.SkipDir
 			}
 			return nil
@@ -113,7 +113,10 @@ func TestEveryDiagnosticCitesAClause(t *testing.T) {
 
 func clauses(t *testing.T) map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile("../lrmsuite/clauses.txt")
+	data, err := os.ReadFile("../compliance/lrm/clauses.txt")
+	if os.IsNotExist(err) {
+		t.Skip("the compliance suites are not part of the released module")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

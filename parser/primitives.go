@@ -98,7 +98,16 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 		p.errorf(p.peek(), "29.3", "expected '(' to start the primitive's ports, found %s", describeTok(p.peek()))
 	}
 	open := p.pos
-	u.Ports = p.parsePortList()
+	if p.peekAt(1).Kind == token.KindDotStar && p.peekAt(2).Kind == token.KindRParen {
+		// "primitive p(.*);" takes its ports from the declarations in its body
+		// (LRM A.5.1, udp_declaration).
+		p.advance()
+		p.advance()
+		p.advance()
+		u.WildcardPorts = true
+	} else {
+		u.Ports = p.parsePortList()
+	}
 	if p.pos >= 2 && p.pos > open && p.toks[p.pos-2].Kind == token.KindComma {
 		p.errorf(p.toks[p.pos-2], "29.3", "empty entry in the primitive's ports")
 	}
@@ -165,7 +174,11 @@ func (p *parser) parseUDP() (ast.Decl, bool) {
 			p.recover()
 		}
 	}
-	u.Body = p.mergeNonANSIPortDecls(u.Ports, body)
+	if u.WildcardPorts {
+		u.Body = p.portsFromBody(u, body)
+	} else {
+		u.Body = p.mergeNonANSIPortDecls(u.Ports, body)
+	}
 	return u, true
 }
 
@@ -313,4 +326,24 @@ func udpSymbols(s string) []string {
 		i++
 	}
 	return out
+}
+
+// portsFromBody makes the ports of "primitive p(.*);" out of the port
+// declarations of its body, in the order written, and returns the rest of the
+// body (LRM A.5.1). When an extern declaration names the primitive, its list
+// is the one that counts, which sema.Compilation.UDPPorts applies.
+func (p *parser) portsFromBody(u *ast.UDP, body []ast.Decl) []ast.Decl {
+	var rest []ast.Decl
+	for _, d := range body {
+		pd, ok := d.(*ast.PortDecl)
+		if !ok {
+			rest = append(rest, d)
+			continue
+		}
+		port := ast.Port{NetType: pd.NetType, Direction: pd.Direction, Var: pd.Var, Type: pd.Type, Name: pd.Name,
+			UnpackedDims: pd.UnpackedDims, DefaultExpr: pd.DefaultExpr, FromBody: true}
+		port.Position = pd.Position
+		u.Ports = append(u.Ports, port)
+	}
+	return rest
 }

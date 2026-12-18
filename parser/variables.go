@@ -75,6 +75,13 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 	if !isNet {
 		netType = ""
 	}
+	// The strength and the vectored or scalared qualifier that come before the
+	// data type (LRM 6.7), which consumeNetTypeQualifier looked past.
+	var qualifier string
+	var strength []string
+	if isNet {
+		qualifier, strength = p.parseNetPrefix()
+	}
 	var typ ast.Type
 	if implicitType {
 		typ = ast.Type{Position: p.namePosition(p.peek())}
@@ -82,8 +89,18 @@ func (p *parser) parseVariableDeclQualified(isRand, isRandC, isStatic, implicitT
 	} else {
 		typ = p.parseDataType()
 	}
+	// Without a data type after it the net type is itself what parseDataType
+	// read, and the strength and qualifier still follow it.
+	netIsType := !isNet && netTypeKeywords[typ.Name]
 	isNet = isNet || netTypeKeywords[typ.Name] || typ.Name == "interconnect"
-	qualifier, strength, delay := p.parseNetSuffix(&typ, isNet)
+	suffixQualifier, suffixStrength, delay := p.parseNetSuffix(&typ, isNet, netIsType)
+	if suffixQualifier != "" {
+		if qualifier != "" {
+			p.errorf(p.toks[p.pos-1], "6.7", "%q follows %q: a net has one", suffixQualifier, qualifier)
+		}
+		qualifier = suffixQualifier
+	}
+	strength = append(strength, suffixStrength...)
 
 	groups, closed := p.splitDeclaratorsToSemi()
 	if !closed {
@@ -126,37 +143,80 @@ var strengthKeywords = map[string]bool{
 	"small": true, "medium": true, "large": true,
 }
 
-// parseNetSuffix parses what may follow a net declaration's type name, in
-// any order (LRM 6.7): a drive or charge strength "(strong0, pull1)", the
-// "vectored" or "scalared" qualifier, packed dimensions that come after one of
-// those ("tri1 scalared [15:0] a"), and a delay "#10" or "#(1, 2, 3)".
-// Strength and delay only follow a net type (isNet); the qualifier is accepted
-// anywhere, since whether it suits the type is a semantic question.
-func (p *parser) parseNetSuffix(typ *ast.Type, isNet bool) (qualifier string, strength []string, delay []ast.Expr) {
-	for {
-		tok := p.peek()
-		switch {
-		case isNet && tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text]:
+// parseNetSuffix parses what follows a net declaration's type, in the order
+// net_declaration gives (LRM 6.7, Annex A.2.1.3): when the net type is itself
+// the type (netIsType, "wire scalared [3:0] a"), a drive or charge strength and
+// then a "vectored" or "scalared" qualifier; the signing and packed dimensions
+// of an implicit data type ("tri1 scalared signed [15:0] a"); and last a delay
+// "#10" or "#(1, 2, 3)", which only a net takes (isNet). Each is optional and
+// at most once, and one out of order is left for the declarator to report, as
+// a delay before the dimensions is ("wire #3 [1:0] a").
+func (p *parser) parseNetSuffix(typ *ast.Type, isNet, netIsType bool) (qualifier string, strength []string, delay []ast.Expr) {
+	// parseDataType may already have taken a signing or dimensions that came
+	// first, and the strength and qualifier cannot follow them.
+	if netIsType && !typ.Signed && !typ.Unsigned && len(typ.PackedDims) == 0 {
+		if tok := p.peek(); tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text] {
 			strength = p.parseStrength()
+		}
+		qualifier = p.parseNetQualifier("")
+	}
+	if tok := p.peek(); tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned") && len(typ.PackedDims) == 0 {
+		if typ.Signed || typ.Unsigned {
+			p.errorf(tok, "6.7", "the signing is given twice")
+		}
+		typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
+	}
+	if p.peek().Kind == token.KindLBrack && len(typ.PackedDims) == 0 {
+		typ.PackedDims = p.parseDims()
+	}
+	if isNet && p.peek().Kind == token.KindHash {
+		// "interconnect implicit_data_type [ # delay_value ]": one value, with no
+		// parentheses and no list of three (LRM 6.7).
+		if typ.Name == "interconnect" && p.peekAt(1).Kind == token.KindLParen {
+			p.errorf(p.peek(), "6.7", "an interconnect net takes a single delay value, without parentheses")
+		}
+		delay = p.parseDelay3()
+	}
+	// What net_declaration puts earlier is reported where it stands, so the
+	// declarator after it is not blamed for it.
+	if isNet {
+		switch tok := p.peek(); {
 		case tok.Kind == token.KindKeyword && (tok.Text == "vectored" || tok.Text == "scalared"):
-			if qualifier != "" {
-				p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, qualifier)
-			}
-			qualifier = tok.Text
+			p.errorf(tok, "6.7", "%q comes before the data type", tok.Text)
 			p.advance()
-		case tok.Kind == token.KindKeyword && (tok.Text == "signed" || tok.Text == "unsigned"):
-			if typ.Signed || typ.Unsigned {
-				p.errorf(tok, "6.7", "the signing is given twice")
-			}
-			typ.Signed, typ.Unsigned = p.consumeSignedUnsigned()
-		case tok.Kind == token.KindLBrack && len(typ.PackedDims) == 0:
-			typ.PackedDims = p.parseDims()
-		case isNet && tok.Kind == token.KindHash:
-			delay = p.parseDelay3()
-		default:
-			return qualifier, strength, delay
+		case tok.Kind == token.KindLBrack && delay != nil:
+			p.errorf(tok, "6.7", "the packed dimensions come before the delay")
+			p.parseDims()
 		}
 	}
+	return qualifier, strength, delay
+}
+
+// parseNetQualifier reads a "vectored" or "scalared" and reports a second one,
+// a net having only one (LRM 6.7). It returns the one it read, or have.
+func (p *parser) parseNetQualifier(have string) string {
+	for {
+		tok := p.peek()
+		if tok.Kind != token.KindKeyword || (tok.Text != "vectored" && tok.Text != "scalared") {
+			return have
+		}
+		if have != "" {
+			p.errorf(tok, "6.7", "%q follows %q: a net has one", tok.Text, have)
+		}
+		have = tok.Text
+		p.advance()
+	}
+}
+
+// parseNetPrefix reads the strength and the vectored or scalared qualifier
+// written between a net type and its data type, "wire (strong0, pull1)
+// scalared logic [3:0] n" (LRM 6.7). Either may be absent, and a qualifier
+// is the one the declaration has.
+func (p *parser) parseNetPrefix() (qualifier string, strength []string) {
+	if tok := p.peek(); tok.Kind == token.KindLParen && p.peekAt(1).Kind == token.KindKeyword && strengthKeywords[p.peekAt(1).Text] {
+		strength = p.parseStrength()
+	}
+	return p.parseNetQualifier(""), strength
 }
 
 // parseStrength parses "(strong0, pull1)" or "(small)", the cursor on '('.
@@ -207,18 +267,28 @@ func (p *parser) parseDelay3() []ast.Expr {
 	return out
 }
 
+// parseMinTypMaxPart parses one of the three expressions of a min:typ:max. A
+// timing check event keeps its "&&&" condition out of it (stopTripleAnd), which
+// parseExpr would clear as it does inside brackets (LRM 31.5).
+func (p *parser) parseMinTypMaxPart() ast.Expr {
+	if p.stopTripleAnd {
+		return p.parseExprBP(bpLowest)
+	}
+	return p.parseExpr()
+}
+
 // parseMinTypMax parses an expression or "min : typ : max" (LRM 11.11).
 func (p *parser) parseMinTypMax() ast.Expr {
 	start := p.pos
-	e := p.parseExpr()
+	e := p.parseMinTypMaxPart()
 	if p.peek().Kind != token.KindColon {
 		return e
 	}
 	p.advance()
-	typ := p.parseExpr()
+	typ := p.parseMinTypMaxPart()
 	var max ast.Expr
 	if p.expectKind("11.11", token.KindColon, "':' in a min:typ:max delay") {
-		max = p.parseExpr()
+		max = p.parseMinTypMaxPart()
 	} else {
 		max = p.emptyBad()
 	}
@@ -302,13 +372,13 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 
 // parseParameterDecl parses a body-level "parameter"/"localparam"
 // declaration (as opposed to a parameter port list entry, see
-// parseParamPortEntry in ports.go -- a different context with a
-// different sharing rule). A single statement can declare several names,
-// which share ONE type resolved (implicit-vs-explicit, same ambiguity
-// and rewind approach as parseTypeAndName) from the first declarator
-// only -- "parameter int A = 1, B = 2;" declares both A and B as int,
-// matching how a variable declaration's shared type works, not how each
-// independent entry in a parameter port list has its own.
+// parseParamPortEntry in ports.go, where an entry may also begin a new
+// declaration without repeating the keyword). A single statement can declare
+// several names, which share ONE type resolved (implicit-vs-explicit, same
+// ambiguity and rewind approach as parseTypeAndName) from the first
+// declarator only: "parameter int A = 1, B = 2;" declares both A and B as
+// int, as the list_of_param_assignments of LRM A.2.1.1 shares one
+// data_type_or_implicit. A port list continuation behaves the same way.
 func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	isLocal := p.peek().Text == "localparam"
 	isSpec := p.peek().Text == "specparam"
@@ -337,6 +407,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindAssign {
 		eq := p.advance()
 		value := collectDefault(token.KindComma, token.KindSemi)
+		first.Assigned = true
 		first.DefaultExpr = deferSpan(value)
 		p.requireValue(eq, value)
 	}
@@ -353,6 +424,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 		if p.peek().Kind == token.KindAssign {
 			eq := p.advance()
 			value := collectDefault(token.KindComma, token.KindSemi)
+			next.Assigned = true
 			next.DefaultExpr = deferSpan(value)
 			p.requireValue(eq, value)
 		}
