@@ -5,7 +5,7 @@
                      [--designs NAME,...] [--json FILE]
 
 Runs each tool on each design of bench.py's DESIGNS (the designs in
-~/proj/sigilsbench, with their per-tool options) and prints three tables:
+$SIGILSBENCH, with their per-tool options) and prints three tables:
 median wall time, peak memory, and how many errors each tool reported. An
 error count is what a tool rejected: for svparse and slang, code they think
 is wrong; for svlint, files its parser could not read (it then lints nothing

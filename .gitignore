@@ -6,3 +6,6 @@
 
 # Python bytecode
 __pycache__/
+
+# text extracted from the LRM by scripts/lrm.py, which is copyrighted
+.cache/

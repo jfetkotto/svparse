@@ -119,6 +119,9 @@ note under it. The history of how v2.0.1 was built is in git.
       that reads it are rejected (LRM 13.5.2). With it, `const` and `static`
       are carried to the formals that take their direction from the one before
       (LRM 13.3).
+- [x] `chore/agent-workflow`: implementer, reviewer and adviser agents in
+      `.claude/agents`, with `scripts/gate.sh` (the checks CI and review run)
+      and `scripts/lrm.py` (searches the IEEE 1800-2023 text).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

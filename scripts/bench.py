@@ -12,32 +12,33 @@ matters. `check` is timed against slang's default warnings and `lint` against
 slang -Weverything, so each pair does about the same work (scripts/cmp.py
 compares what they report). --profile writes svparse's CPU and memory
 profiles for each design to DIR, for `go tool pprof`. The designs are the
-real designs in ~/proj/sigilsbench (see its README); a design that needs
+real designs in the directory named by $SIGILSBENCH (see its README); a design that needs
 extra options for one tool lists them in slang.args or svparse.args beside
 its files.f. Edit DESIGNS to add more.
 """
 import argparse, os, re, shutil, statistics, subprocess, sys, tempfile, time
 
-HOME = os.path.expanduser("~/proj")
+# Unset, no design is found and each is reported as skipped.
+BENCH = os.environ.get("SIGILSBENCH") or os.devnull
 DESIGNS = [
-    ("blackparrot", f"{HOME}/sigilsbench/blackparrot", "files.f", "wrapper"),
-    ("cva6", f"{HOME}/sigilsbench/cva6", "files.f", "cva6"),
-    ("cv32e40p", f"{HOME}/sigilsbench/cv32e40p", "files.f", "cv32e40p_top"),
-    ("ibex", f"{HOME}/sigilsbench/ibex", "files.f", "ibex_top_tracing"),
-    ("scr1", f"{HOME}/sigilsbench/scr1", "files.f", "scr1_top_tb_axi"),
-    ("cvw", f"{HOME}/sigilsbench/cvw", "files.f", "wallywrapper"),
-    ("soomrv", f"{HOME}/sigilsbench/soomrv", "files.f", "Top"),
-    ("rsd", f"{HOME}/sigilsbench/rsd", "files.f", "TestMain"),
-    ("axi", f"{HOME}/sigilsbench/axi", "files.f", "tb_axi_xbar"),
-    ("taxi", f"{HOME}/sigilsbench/taxi", "files.f", "bench_top"),
-    ("projf", f"{HOME}/sigilsbench/projf", "files.f", "bench_top"),
-    ("uvm", f"{HOME}/sigilsbench/uvm", "files.f", "top"),
-    ("cvfpu", f"{HOME}/sigilsbench/cvfpu", "files.f", "fpnew_top"),
-    ("cv32e40s", f"{HOME}/sigilsbench/cv32e40s", "files.f", "cv32e40s_core"),
-    ("zipcpu", f"{HOME}/sigilsbench/zipcpu", "files.f", "zipsystem"),
-    ("cva5", f"{HOME}/sigilsbench/cva5", "files.f", "cva5"),
-    ("riscv-dv", f"{HOME}/sigilsbench/riscv-dv", "files.f", "riscv_instr_gen_tb_top"),
-    ("tnoc", f"{HOME}/sigilsbench/tnoc", "files.f", "top"),
+    ("blackparrot", f"{BENCH}/blackparrot", "files.f", "wrapper"),
+    ("cva6", f"{BENCH}/cva6", "files.f", "cva6"),
+    ("cv32e40p", f"{BENCH}/cv32e40p", "files.f", "cv32e40p_top"),
+    ("ibex", f"{BENCH}/ibex", "files.f", "ibex_top_tracing"),
+    ("scr1", f"{BENCH}/scr1", "files.f", "scr1_top_tb_axi"),
+    ("cvw", f"{BENCH}/cvw", "files.f", "wallywrapper"),
+    ("soomrv", f"{BENCH}/soomrv", "files.f", "Top"),
+    ("rsd", f"{BENCH}/rsd", "files.f", "TestMain"),
+    ("axi", f"{BENCH}/axi", "files.f", "tb_axi_xbar"),
+    ("taxi", f"{BENCH}/taxi", "files.f", "bench_top"),
+    ("projf", f"{BENCH}/projf", "files.f", "bench_top"),
+    ("uvm", f"{BENCH}/uvm", "files.f", "top"),
+    ("cvfpu", f"{BENCH}/cvfpu", "files.f", "fpnew_top"),
+    ("cv32e40s", f"{BENCH}/cv32e40s", "files.f", "cv32e40s_core"),
+    ("zipcpu", f"{BENCH}/zipcpu", "files.f", "zipsystem"),
+    ("cva5", f"{BENCH}/cva5", "files.f", "cva5"),
+    ("riscv-dv", f"{BENCH}/riscv-dv", "files.f", "riscv_instr_gen_tb_top"),
+    ("tnoc", f"{BENCH}/tnoc", "files.f", "top"),
 ]
 
 
