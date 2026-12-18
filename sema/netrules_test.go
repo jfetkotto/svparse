@@ -50,6 +50,12 @@ func TestDeclarationRules(t *testing.T) {
 		{"net of a packed type with no type parameter in it", "module m #(parameter type T = logic); typedef struct packed { bit a; } b_t; typedef struct packed { bit [1:0] a; bit b; } c_t; wire b_t [1:0] a; wire c_t c; wire bit [1:0] d; endmodule", "invalid-type,invalid-type,invalid-type"},
 		{"net of a packed type on a type parameter that cannot be overridden", "module h; localparam type L = bit; wire L [1:0] a; typedef struct packed { L x; } s_t; wire s_t c; endmodule module i #(parameter int N = 1); parameter type P = bit; wire P [1:0] a; endmodule package pk; localparam type Q = bit; endpackage module j; wire pk::Q [1:0] a; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type"},
 		{"net of a packed type on a type parameter of a module without a port list", "module m; parameter type P = bit; wire P [1:0] a; endmodule module n #(parameter type T = bit); wire T [1:0] a; endmodule", ""},
+		{"net of a type parameter that is its declared type", "module m; localparam type L = logic; wire L [1:0] a; wire L b; typedef struct packed { L x; } s_t; wire s_t c; typedef struct { L q; } u_t; wire u_t d; wire L e [2]; endmodule package pk; localparam type R = logic; endpackage module n; wire pk::R [1:0] a; endmodule", ""},
+		{"net of a localparam type that is 2-state", "module m; localparam type L = bit; wire L [1:0] a; wire L b; typedef struct { L q; } u_t; wire u_t d; wire L e [2]; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type"},
+		{"net of a 2-state type parameter in a generate block or under an empty port list", "module m; if (1) begin : g parameter type G = bit; wire G [1:0] w; end endmodule module n #(); parameter type P = bit; wire P [1:0] a; endmodule module o #(parameter int N = 1); parameter type P = bit; wire P [1:0] a; endmodule", "invalid-type,invalid-type,invalid-type"},
+		{"net of a localparam type on an overridable one", "module m #(parameter type T = bit); localparam type L = T; wire L [1:0] a; wire L b; typedef struct packed { L x; } s_t; wire s_t c; endmodule", ""},
+		{"net of an enum on a type parameter", "module m #(parameter type T = logic); typedef enum T {A, B} e_t; wire e_t w; typedef struct packed { e_t x; } s_t; wire s_t s; endmodule", ""},
+		{"net of an enum on a 2-state base", "module m; typedef enum bit {A, B} e_t; wire e_t w; endmodule", "invalid-type"},
 		// A known limitation, not the rule: the override makes these nets illegal
 		// (LRM 6.7.1) and slang reports them, but net types are not checked per
 		// instance.

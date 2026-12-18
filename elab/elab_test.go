@@ -388,6 +388,8 @@ func TestElaborationErrors(t *testing.T) {
 		{"unknown parameter", "module top; leaf #(.NOPE(1)) u(); endmodule module leaf #(parameter W=1); endmodule", Options{}, []string{diag.CodeUnknownParameter}},
 		{"too many positional", "module top; leaf #(1, 2) u(); endmodule module leaf #(parameter W=1); endmodule", Options{}, []string{diag.CodeTooManyParameters}},
 		{"local override", "module top; leaf #(.L(1)) u(); endmodule module leaf; localparam L = 0; endmodule", Options{}, []string{diag.CodeLocalParameterOverride}},
+		{"body param hidden by an empty port list", "module top; leaf #(.B(1)) u(); endmodule module leaf #(); parameter B = 0; endmodule", Options{}, []string{diag.CodeLocalParameterOverride}},
+		{"body param of a module without a port list", "module top; leaf #(.B(1)) u(); endmodule module leaf; parameter B = 0; endmodule", Options{}, nil},
 		{"body param hidden by port list", "module top; leaf #(.B(1)) u(); endmodule module leaf #(parameter A = 0); parameter B = 0; endmodule", Options{}, []string{diag.CodeLocalParameterOverride}},
 		{"direct recursion", "module top; top t(); endmodule", Options{Tops: []string{"top"}}, []string{diag.CodeRecursiveInstantiation}},
 		{"mutual recursion", "module a; b u(); endmodule module b; a v(); endmodule", Options{Tops: []string{"a"}}, []string{diag.CodeRecursiveInstantiation}},

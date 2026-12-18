@@ -46,7 +46,7 @@ func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 	base := typeInt
 	if e.BaseType.Name != "" || len(e.BaseType.PackedDims) > 0 {
 		base = enumBase(b.resolveType(&e.BaseType))
-		if !IsInvalid(base) && !IsIntegral(base) {
+		if !IsInvalid(base) && !isTypeParam(Resolve(base)) && !IsIntegral(base) { // a type parameter is judged by what it is given (LRM 6.19 footnote 19)
 			c.errorf(diag.CodeInvalidEnumValue, "6.19", e.BaseType.Pos(), "the base type of an enum must be an integral type, not %s", base)
 			return
 		}

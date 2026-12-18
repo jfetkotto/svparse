@@ -191,3 +191,4 @@ lrm/chB/B-keyword-signed-as-identifier.sv	6.8	a syntax error names the construct
 lrm/chB/B-keyword-unsigned-as-identifier.sv	6.8	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/chG/G.3-semaphore-unknown-method.sv	15.3	cites the clause on members of that kind of value
 lrm/ch16/16.14-concurrent-assertion-in-an-action-block.sv	12.3; 16.14.7; 9.2	at module scope a second concurrent assertion after the property reads as the next item whose predecessor lacks a ';', so the missing-terminator rules report it
+lrm/ch6/6.20.1-empty-port-list-makes-body-parameter-local.sv	6.20.4	the override is reported by the rule that a local parameter cannot be modified (6.20.4), which 6.20.1 makes this one by an empty parameter port list

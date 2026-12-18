@@ -25,8 +25,11 @@ type Container struct {
 	ContainerKind ContainerKind
 	Name          string
 	Params        []Parameter
-	Ports         []Port
-	Body          []Decl
+	// HasParamList is set when a parameter port list is written, even an empty
+	// one "#()": the parameters declared in the body are then local (LRM 6.20.1).
+	HasParamList bool
+	Ports        []Port
+	Body         []Decl
 	// DefaultNettype is the `default_nettype in force where the declaration
 	// begins (LRM 22.8), "none" or a net type, or "" if there was none.
 	DefaultNettype string

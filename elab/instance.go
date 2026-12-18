@@ -227,32 +227,11 @@ func paramSymbols(s *sema.Scope) []*sema.Symbol {
 	return out
 }
 
-// isLocal reports whether a parameter cannot be overridden: a localparam, or a
-// parameter in the body of a module that has a parameter port list (LRM 6.20.1).
-func isLocal(scope *sema.Scope, sym *sema.Symbol) bool {
-	p, ok := sym.Decl.(*ast.Parameter)
-	if !ok {
-		return false
-	}
-	if p.IsLocal {
-		return true
-	}
-	if cont, ok := scope.Node.(*ast.Container); ok && len(cont.Params) > 0 {
-		for i := range cont.Params {
-			if &cont.Params[i] == p {
-				return false
-			}
-		}
-		return true // declared in the body
-	}
-	return false
-}
-
 // overridable lists the parameter names a positional override list maps to.
 func overridable(scope *sema.Scope) []string {
 	var out []string
 	for _, sym := range paramSymbols(scope) {
-		if !isLocal(scope, sym) {
+		if !sema.ParamIsLocal(sym) {
 			out = append(out, sym.Name)
 		}
 	}
@@ -287,7 +266,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 		if !ok {
 			continue
 		}
-		if isLocal(scope, sym) {
+		if sema.ParamIsLocal(sym) {
 			e.errorf(diag.CodeLocalParameterOverride, "6.20.4", ov.at, "parameter %q of %s cannot be overridden", sym.Name, n.Def.Name)
 			continue
 		}
@@ -406,7 +385,7 @@ func inheritedVars(env *sema.Env, def *sema.Definition) *sema.Genvars {
 // evalParams fills n.Params from the symbols, evaluating each in n.Env.
 func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol, overridden map[*sema.Symbol]bool, typeOverrides map[*sema.Symbol]sema.Type) {
 	for _, sym := range syms {
-		p := Param{Name: sym.Name, Sym: sym, Local: isLocal(scope, sym), Overridden: overridden[sym]}
+		p := Param{Name: sym.Name, Sym: sym, Local: sema.ParamIsLocal(sym), Overridden: overridden[sym]}
 		if sym.Kind == sema.SymTypeParam {
 			p.IsType = true
 			if t, ok := typeOverrides[sym]; ok {

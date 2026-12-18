@@ -126,7 +126,7 @@ func (c *assignChecker) typeParams(vi *sema.VirtualInterface) (ifcParams, bool) 
 	env := c.e.newEnv(params, nil, types)
 	out := ifcParams{values: map[*sema.Symbol]sema.Const{}, types: map[*sema.Symbol]sema.Type{}}
 	for _, sym := range paramSymbols(scope) {
-		if isLocal(scope, sym) {
+		if sema.ParamIsLocal(sym) {
 			continue
 		}
 		out.order = append(out.order, sym)

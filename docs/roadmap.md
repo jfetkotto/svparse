@@ -129,6 +129,20 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/net-of-type-parameter`: a net of a packed array or packed struct
       built on a type parameter (`wire T [1:0] w;`) is reported as not 4-state
       (LRM 6.7.1).
+- [x] `bugfix/net-of-type-parameter`: a net of a packed array or struct built on
+      an overridable type parameter (`wire T [1:0] w;`) is not reported as not
+      4-state, since an instance decides it. A type parameter nothing can override
+      (a localparam, or a parameter of a package, a generate block or the body of
+      an element with a parameter port list, even an empty one) is the type it is
+      declared with, so what is built on it is judged where it is written (LRM
+      6.7.1, 6.20.1, 6.20.4). An empty `#()` now makes the body's parameters
+      local for overrides too.
+- [ ] `bugfix/net-type-per-instance`: an overridable type parameter given a 2-state
+      type (`m #(.T(bit))`, or a 2-state default elaborated as a top) is not
+      reported for the nets built on it (LRM 6.7.1, 6.20.3).
+- [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
+      `module m(.*)` whose extern declaration has a parameter port list are
+      local, and an override of one is not reported (LRM 6.20.1, 23.5).
 - [ ] `feature/queue-slice-constants`: slices of queues and dynamic arrays in
       constant functions have no value (LRM 7.10.1).
 - [x] `bugfix/generic-interface-port-parameter`: a parameter read through a

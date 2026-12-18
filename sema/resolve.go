@@ -619,7 +619,8 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 		en.Base = enumBase(b.resolveType(&n.BaseType))
 		// An integer type (LRM 6.19). An enum would do for neither, and could
 		// be this one, named as its own base.
-		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) {
+		// A type parameter is judged by the type it is given (LRM 6.19 footnote 19).
+		if _, ok := Resolve(en.Base).(*Integral); !ok && !IsInvalid(en.Base) && !isTypeParam(Resolve(en.Base)) {
 			b.errorf(diag.CodeInvalidType, "6.19", n.BaseType.Position, "the base type of an enum must be an integer type, not %s", en.Base)
 			en.Base = typeInt
 		}
@@ -768,6 +769,32 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	defer b.claim(tc)()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
 		return t
+	}
+	// A type parameter no instance can override is the type it is declared
+	// with, as a typedef is (LRM 6.20.1, 6.20.4): what is built on it is judged
+	// where it is written. One whose default names an overridable parameter
+	// resolves to that parameter, which stays unknown.
+	if decl, ok := sym.Decl.(*ast.Parameter); ok && ParamIsLocal(sym) && decl.DefaultExpr != nil {
+		busy := tc.working()
+		if busy[sym] {
+			return Invalid
+		}
+		busy[sym] = true
+		defer delete(busy, sym)
+		alias := &Alias{Name: sym.Name}
+		keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias))
+		b.withScope(sym.Scope, func() {
+			switch d := decl.DefaultExpr.(type) {
+			case *ast.TypeExpr:
+				alias.Target = b.resolveType(&d.Type)
+			case *ast.TypeOrExpr:
+				alias.Target = b.typeFromName(d.X)
+			}
+		})
+		if alias.Target == nil {
+			alias.Target = Invalid
+		}
+		return alias
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(p))
