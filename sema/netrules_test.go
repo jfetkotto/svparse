@@ -48,6 +48,8 @@ func TestDeclarationRules(t *testing.T) {
 		{"net of aggregates of a type parameter", "module m #(parameter type T = logic); typedef struct { T a; } s_t; typedef union { T a; logic b; } u_t; typedef T arr_t [2]; typedef struct { s_t s [2]; arr_t a; } n_t; wire s_t s; wire u_t u; wire arr_t a; wire n_t n; endmodule", ""},
 		{"net of a packed array or struct of a type parameter", "module m #(parameter type T = logic); wire T [1:0] a; typedef struct packed { T a; } p_t; typedef T [3:0] v_t; typedef union packed { T [1:0] a; logic [1:0] b; } u_t; typedef struct packed { T [1:0] a; bit b; } m_t; wire p_t p; wire v_t [1:0] v; wire u_t u; wire m_t x; wire p_t y [2]; endmodule", ""},
 		{"net of a packed type with no type parameter in it", "module m #(parameter type T = logic); typedef struct packed { bit a; } b_t; typedef struct packed { bit [1:0] a; bit b; } c_t; wire b_t [1:0] a; wire c_t c; wire bit [1:0] d; endmodule", "invalid-type,invalid-type,invalid-type"},
+		{"net of a packed type on a type parameter that cannot be overridden", "module h; localparam type L = bit; wire L [1:0] a; typedef struct packed { L x; } s_t; wire s_t c; endmodule module i #(parameter int N = 1); parameter type P = bit; wire P [1:0] a; endmodule package pk; localparam type Q = bit; endpackage module j; wire pk::Q [1:0] a; endmodule", "invalid-type,invalid-type,invalid-type,invalid-type"},
+		{"net of a packed type on a type parameter of a module without a port list", "module m; parameter type P = bit; wire P [1:0] a; endmodule module n #(parameter type T = bit); wire T [1:0] a; endmodule", ""},
 		// A known limitation, not the rule: the override makes these nets illegal
 		// (LRM 6.7.1) and slang reports them, but net types are not checked per
 		// instance.

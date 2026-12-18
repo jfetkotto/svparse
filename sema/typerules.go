@@ -441,15 +441,49 @@ func validNetData(t Type, seen map[Type]bool) bool {
 	return true
 }
 
+// typeParamFixed reports whether no instance can give tp another type: a
+// localparam, a parameter of a package or the compilation unit, or one in the
+// body of a design element that has a parameter port list (LRM 6.20.1, 6.20.4).
+// Its type is the one it is declared with, so what is built on it is decided
+// where it is written. A class's type parameter is not: each specialisation
+// gives it a type.
+func typeParamFixed(tp *TypeParam) bool {
+	if tp.sym == nil {
+		return false
+	}
+	p, ok := tp.sym.Decl.(*ast.Parameter)
+	if !ok {
+		return false
+	}
+	if p.IsLocal {
+		return true
+	}
+	switch sc := tp.sym.Scope; sc.Kind {
+	case ScopePackage, ScopeUnit:
+		return true
+	case ScopeModule, ScopeInterface, ScopeProgram:
+		if cont, ok := sc.Node.(*ast.Container); ok && len(cont.Params) > 0 {
+			for i := range cont.Params {
+				if &cont.Params[i] == p {
+					return false
+				}
+			}
+			return true // declared in the body
+		}
+	}
+	return false
+}
+
 // packedHoldsTypeParam reports whether a packed type is built, at any depth,
-// on a type parameter, whose own state is not known where it is declared.
+// on a type parameter an instance may override, whose own state is not known
+// where the net is declared.
 func packedHoldsTypeParam(t Type, depth int) bool {
 	if depth > maxDepth {
 		return false
 	}
 	switch r := Resolve(t).(type) {
 	case *TypeParam:
-		return true
+		return !typeParamFixed(r)
 	case *PackedArray:
 		return packedHoldsTypeParam(r.Elem, depth+1)
 	case *Struct:
