@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"strings"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -99,8 +101,8 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 		if right {
 			next = bp
 		}
-		if propertyOnlyRHS[text] {
-			p.nextClockClause = "16.12" // the right side is a property_expr
+		if c := propertyOnlyRHS[text]; c != "" {
+			p.nextClockClause = c
 		}
 		rhs := p.parsePropBP(next)
 		lhs = finish(p, start, &ast.Binary{Op: text, X: lhs, Y: rhs})
@@ -184,11 +186,16 @@ func (p *parser) parsePropOperand() ast.Expr {
 	p.nextClockClause = ""
 	switch {
 	case tok.Kind == token.KindAt:
+		deferred := strings.HasPrefix(clause, "?")
+		clause = strings.TrimPrefix(clause, "?")
 		if clause == "" && p.seqOnly {
 			clause = "16.7"
 		}
 		ctl := p.parseTimingControl()
-		if clause != "" {
+		switch {
+		case deferred && ctl.Star:
+			p.deferStars = append(p.deferStars, deferredStar{tok, clause})
+		case clause != "":
 			p.rejectStarClockingEvent(tok, ctl, clause)
 		}
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
@@ -211,6 +218,9 @@ func (p *parser) parsePropOperand() ast.Expr {
 	}
 	// A boolean term of a sequence is an expression_or_dist (LRM 16.7, Annex
 	// A.2.10), so "req dist {0 := 40, 1 := 60}" may end it.
+	if tok.Kind == token.KindLParen {
+		p.parenClause = strings.TrimPrefix(clause, "?") // for parseParen, whose first operand it rules
+	}
 	e := p.withDist(p.parseExpr(), start)
 	for p.atRepeat() {
 		e = p.parseRepeat(e, start)
@@ -218,10 +228,31 @@ func (p *parser) parsePropOperand() ast.Expr {
 	return e
 }
 
-// propertyOnlyRHS are the property operators whose right operand is certainly
-// a property_expr (LRM 16.12), so a clocking event leading it is "clocking_event
-// property_expr". "and" and "or" take either a property or a sequence.
-var propertyOnlyRHS = map[string]bool{"|->": true, "|=>": true, "#-#": true, "#=#": true, "implies": true}
+// leftOperandClause gives, for the operators whose left operand is certainly a
+// sequence_expr (16.7) or a property_expr (16.12), the clause of a clocking
+// event leading a parenthesised group before them.
+var leftOperandClause = map[string]string{
+	"|->": "16.7", "|=>": "16.7", "#-#": "16.7", "#=#": "16.7", "##": "16.7", "intersect": "16.7", "within": "16.7",
+	"until": "16.12", "s_until": "16.12", "until_with": "16.12", "s_until_with": "16.12", "iff": "16.12", "implies": "16.12",
+}
+
+// peekIsInfix reports whether a property or sequence binary operator is next.
+func (p *parser) peekIsInfix() bool {
+	_, _, _, _, ok := p.propInfix()
+	return ok
+}
+
+// propertyOnlyRHS gives, for the operators whose right operand is certainly a
+// property_expr (LRM 16.12) or certainly a sequence_expr (16.7), the clause of
+// a clocking event leading it ("clocking_event property_expr" or
+// "clocking_event sequence_expr"). "and" and "or" take either a property or a
+// sequence, so they are not here.
+var propertyOnlyRHS = map[string]string{
+	"|->": "16.12", "|=>": "16.12", "#-#": "16.12", "#=#": "16.12", "implies": "16.12",
+	"until": "16.12", "s_until": "16.12", "until_with": "16.12", "s_until_with": "16.12", "iff": "16.12",
+	// A sequence_expr alone, so its clocking event is "clocking_event sequence_expr".
+	"intersect": "16.7", "within": "16.7", "throughout": "16.7",
+}
 
 // parsePropKeyword parses the property forms introduced by a keyword, or
 // returns nil if the keyword begins an ordinary expression.
@@ -248,6 +279,7 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 			n.Arg = p.parseExpr()
 			p.expectKind("16.12", token.KindRBrack, "']'")
 		}
+		p.nextClockClause = "16.12" // nexttime property_expr
 		n.X = p.parsePropBP(pbpNot)
 		return finish(p, start, n)
 	case "always", "s_always", "eventually", "s_eventually":
@@ -263,11 +295,13 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 			}
 			p.expectKind("16.12", token.KindRBrack, "']'")
 		}
+		p.nextClockClause = "16.12" // always, eventually and s_ forms: property_expr
 		n.X = p.parsePropBP(pbpImpl)
 		return finish(p, start, n)
 	case "accept_on", "reject_on", "sync_accept_on", "sync_reject_on":
 		p.advance()
 		n := &ast.PropPrefix{Op: kw, Arg: p.parseParenCond()}
+		p.nextClockClause = "16.12" // accept_on (...) property_expr
 		n.X = p.parsePropBP(pbpImpl)
 		return finish(p, start, n)
 	case "strong", "weak", "first_match":
@@ -275,7 +309,8 @@ func (p *parser) parsePropKeyword(start int, kw string) ast.Expr {
 			return nil
 		}
 		p.advance()
-		p.advance() // '('
+		p.advance()                // '('
+		p.nextClockClause = "16.7" // strong, weak and first_match take a sequence_expr
 		n := &ast.PropPrefix{Op: kw, X: p.parsePropBP(pbpLowest)}
 		if kw == "first_match" {
 			for p.peek().Kind == token.KindComma {
@@ -351,6 +386,7 @@ func (p *parser) parsePropCase(start int) ast.Expr {
 			}
 			p.expectKind("16.12.16", token.KindColon, "':' after the case item")
 		}
+		p.nextClockClause = "16.12" // property_case_item: ... : property_expr ;
 		item.Body = p.parsePropBP(pbpLowest)
 		if p.peek().Kind == token.KindSemi {
 			p.advance()

@@ -158,15 +158,19 @@ note under it. The history of how v2.0.1 was built is in git.
       declaration, a covergroup, a leading event of a sequence or property, and
       the event argument of a sampled value function (LRM 14.3, 19.3, 16.12,
       16.9.3, Annex A.6.5).
-- [ ] `bugfix/clocking-event-argument-in-sema`: two kinds of clocking event are
-      still not checked, because the parser cannot tell the construct. (1) An
-      event given as a call or instance argument, where the callee is not a
-      sampled value function: `f(@(posedge clk))`, `sub u1(@(posedge clk) a)`,
-      `s2(@(posedge clk))` and `s2(@(*) a)` are accepted (sequence and property
-      16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module 23.3.2).
-      (2) `@*` and `@(*)` leading an operand of `and` or `or`
-      (`a and @(*) b`), which is a property_expr (16.12) or a sequence_expr
-      (16.7) according to its operands.
+- [ ] `bugfix/clocking-event-argument-in-sema`: `@*` and `@(*)` are reported
+      wherever the parser knows the operand is a property_expr (16.12) or a
+      sequence_expr (16.7), and not in these places, which need the construct
+      known. (1) An event given as a call or instance argument, where the callee
+      is not a sampled value function: `f(@(posedge clk))`, `sub u1(@(posedge
+      clk) a)`, `s2(@(posedge clk))` and `s2(@(*) a)` are accepted (sequence and
+      property 16.8 and 16.12, checker 17.3, function 13.5, let 11.12, module
+      23.3.2). (2) An event leading an operand of `and` or `or` (`a and @(*) b`),
+      or a parenthesised group that is itself an operand of `and`, `or` or
+      `throughout` (`(@(*) a) and b`), which is a property_expr (16.12) or a
+      sequence_expr (16.7) according to its operands.
+- [ ] `bugfix/unfinished-property-case-recovery`: `assert property (case (r) 1: a`
+      followed by a declaration takes the declaration with it as case items.
 - [ ] `bugfix/sequence-default-actual-clocking-event`: `sequence s(x = @(posedge clk)
       a); x; endsequence` is rejected, though a default actual argument may be a
       sequence_expr with a clocking event (LRM 16.8).

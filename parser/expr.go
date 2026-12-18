@@ -677,9 +677,14 @@ func (p *parser) parseParen() ast.Expr {
 	p.advance() // '('
 	innerStart := p.pos
 	var inner ast.Expr
+	mark, ctx, matched := len(p.deferStars), p.parenClause, false
+	p.parenClause = ""
 	if p.inProp > 0 {
+		p.nextClockClause = "?" + ctx // the group's kind is known at its ")"
 		inner = p.parsePropBP(pbpLowest)
+		p.nextClockClause = ""
 		if p.peek().Kind == token.KindComma {
+			matched = true
 			// "(seq, a = 1, f())": match items on a sequence (LRM 16.10).
 			m := &ast.SeqMatch{X: inner}
 			for p.peek().Kind == token.KindComma {
@@ -708,6 +713,30 @@ func (p *parser) parseParen() ast.Expr {
 		inner = finish(p, innerStart, &ast.MinTypMax{Min: inner, Typ: typ, Max: max})
 	}
 	p.expectKind("11.11", token.KindRParen, "')'")
+	if len(p.deferStars) > mark {
+		// A group with match items or a repetition is a sequence_expr.
+		seq := matched || p.atRepeat()
+		after := ""
+		if text, _, _, _, ok := p.propInfix(); ok {
+			// The group is the left operand of an operator, which decides what
+			// it is: a sequence_expr before |->, |=>, #-#, #=#, ##, intersect
+			// and within, a property_expr before until, iff and implies. Before
+			// and, or and throughout it is not known.
+			after = leftOperandClause[text]
+		}
+		for _, d := range p.deferStars[mark:] {
+			if after != "" || p.peekIsInfix() {
+				d.ctx = after
+			}
+			if seq {
+				d.ctx = "16.7"
+			}
+			if d.ctx != "" {
+				p.errorf(d.at, d.ctx, "a clocking event is \"@ name\" or \"@ (event expression)\", not \"@*\" or \"@(*)\"")
+			}
+		}
+		p.deferStars = p.deferStars[:mark]
+	}
 	return finish(p, start, &ast.Paren{X: inner})
 }
 
