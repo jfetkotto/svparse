@@ -31,3 +31,8 @@ module m(input a, (* anyconst *) output reg [3:0] f, (* keep, x = 1 *) input b);
 // the body may declare them in the non-ANSI style.
 extern module wc_m (input a, output b);
 module wc_m (.*); input a; output b; endmodule
+
+// An empty parameter port list makes body parameters local (LRM 6.20.1).
+module empty_params #() (input wire a);
+  parameter P = 1;
+endmodule

@@ -996,11 +996,26 @@ func (b *binder) typeFromName(e ast.Expr) Type {
 		if e.Kind != ast.RangeColon {
 			return Invalid
 		}
-		base := b.typeFromName(e.X)
+		// "T [1:0][N-1:0]" nests the selects outward: the dimensions go back in
+		// the order written, leftmost slowest (LRM 7.4.5).
+		var dims []ast.Dim
+		var inner ast.Expr = e
+		for {
+			rs, ok := inner.(*ast.RangeSelect)
+			if !ok {
+				break
+			}
+			if rs.Kind != ast.RangeColon {
+				return Invalid
+			}
+			dims = append([]ast.Dim{{LeftExpr: rs.Left, RightExpr: rs.Right}}, dims...)
+			inner = rs.X
+		}
+		base := b.typeFromName(inner)
 		if IsInvalid(base) {
 			return Invalid
 		}
-		return b.applyPackedDims(base, &ast.Type{Position: e.Pos(), PackedDims: []ast.Dim{{LeftExpr: e.Left, RightExpr: e.Right}}})
+		return b.applyPackedDims(base, &ast.Type{Position: e.Pos(), PackedDims: dims})
 	case *ast.TypeExpr:
 		return b.resolveType(&e.Type)
 	case *ast.TypeRef:

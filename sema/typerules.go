@@ -466,6 +466,23 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 		}
 		return ""
 	}
+	// A struct default that has itself as a member holds itself.
+	if te, ok := p.DefaultExpr.(*ast.TypeExpr); ok && te.Type.Inline != nil {
+		var members []ast.Variable
+		switch u := te.Type.Inline.(type) {
+		case *ast.Struct:
+			members = u.Members
+		case *ast.Union:
+			members = u.Members
+		}
+		for i := range members {
+			if m := &members[i].Type; m.PackageQualifier == "" && m.Name == p.Name {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: members[i].Pos(),
+					Message: "member " + members[i].Name + " depends on " + p.Name + ", which is defined in terms of itself"})
+				return
+			}
+		}
+	}
 	cur := start
 	for i := 0; i < maxDepth; i++ {
 		cp, ok := cur.Decl.(*ast.Parameter)
@@ -478,6 +495,11 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 		}
 		next := cur.Scope.Lookup(name).Symbol
 		if next == nil || next.Kind != SymTypeParam {
+			return
+		}
+		if cur == start && next != start && (next.Pos().Line > p.Pos().Line || next.Pos().Line == p.Pos().Line && next.Pos().Character > p.Pos().Character) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: p.Pos(),
+				Message: "type parameter " + name + " is used before its declaration"})
 			return
 		}
 		if next == start {
