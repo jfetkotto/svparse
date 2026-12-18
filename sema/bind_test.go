@@ -648,6 +648,10 @@ func TestCorpusTypesAndParameters(t *testing.T) {
 
 // FuzzBind types and evaluates every declaration of arbitrary source.
 func FuzzBind(f *testing.F) {
+	// A call with a ref formal of a named type, bound while the claim that
+	// resolves a typedef, struct, parameter or constant function holds it.
+	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule")
+	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef struct packed { logic [f(v):0] a; } s_t; localparam int P = f(v); function automatic int g(); byte_t y; return f(y); endfunction localparam int Q = g(); endpackage module m; p::s_t s; logic [p::P + p::Q:0] w; endmodule")
 	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module m #(parameter W = 4, parameter D = W*2) (input [W-1:0] a); localparam int X = $clog2(D) + {2{W}}; logic [X:0] v = a + 1; typedef struct packed {logic [W:0] f;} s_t; s_t s; endmodule")

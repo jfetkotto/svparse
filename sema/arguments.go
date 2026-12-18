@@ -91,11 +91,12 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 	formals := formalArgs(sym)
 	for i, a := range e.Args {
 		var f *ast.Arg
+		fi := i
 		value := a
 		switch v := a.(type) {
 		case *ast.NamedArg:
 			if k := formalIndex(formals, v.Name); k >= 0 {
-				f = &formals[k]
+				f, fi = &formals[k], k
 			}
 			value = v.Value
 		case *ast.Empty:
@@ -129,7 +130,14 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 		if f.Type.Name == "" || sym.Scope == nil {
 			continue
 		}
-		ft, _ := b.m.ResolveType(sym.Scope, &f.Type)
+		// The formal's type is the subroutine's, resolved where it is
+		// declared in the model's cache. This may run under a claim (a call
+		// in a typedef's dimension), which is not reentrant, so a sub-binder
+		// that copies building and quiet resolves it without claiming again;
+		// its diagnostics belong to the declaration. A type whose size calls
+		// the subroutine itself has none while it is being resolved.
+		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
+		ft := sub.signatureType(refFormalKey{sym, fi}, func(b *binder) Type { return b.resolveType(&f.Type) })
 		x := b.bindSelf(value)
 		if ft == nil || x == nil || IsInvalid(ft) || IsInvalid(x.Type()) || unknownType(ft) || unknownType(x.Type()) || isTypeParam(Resolve(ft)) || isTypeParam(Resolve(x.Type())) {
 			continue
@@ -138,6 +146,13 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 			b.errorf(diag.CodeIncompatibleTypes, "13.5.2", value.Pos(), "the ref argument %q of %q is %s, but %s was given", f.Name, sym.Name, ft, x.Type())
 		}
 	}
+}
+
+// refFormalKey marks the declared type of a ref formal, without its unpacked
+// dimensions, which checkActuals compares with the actual (LRM 13.5.2).
+type refFormalKey struct {
+	sym *Symbol
+	i   int
 }
 
 func formalIndex(formals []ast.Arg, name string) int {

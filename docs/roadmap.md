@@ -258,6 +258,23 @@ note under it. The history of how v2.0.1 was built is in git.
       name (`class A extends p::A`) panicked `CheckStatements` or was not
       reported; it is now reported as extending itself (LRM 8.13), as is a
       cycle of package-qualified bases.
+- [x] `bugfix/claim-reentry-check-actuals`: a call with a `ref` formal of a
+      named type, in a declaration the model resolves under its claim (a
+      typedef, struct, class, enum, parameter, subroutine type or constant
+      function in a package, module or `$unit`), deadlocked: the formal's type
+      was resolved through `Model.ResolveType`, which claims again. It is
+      resolved on a sub-binder that shares the claim, and a test reads the
+      binder's source for any call that could claim again. A `ref` formal
+      whose type's size calls the function itself (`function int f(ref logic
+      [f(v):0] x)`) no longer overflows the stack.
+- [ ] `bugfix/package-parameter-not-constant`: a package parameter whose value
+      reads a variable (`localparam int R = v;`, `localparam type T = logic
+      [v:0];`, `localparam int P = g(v);`) is not reported, though the same in
+      a module is (LRM 11.2.1). slang reports each.
+- [ ] `bugfix/function-output-arguments-context`: a constant function with an
+      `output`, `inout` or `ref` argument (LRM 13.4.3), and a call of such a
+      function outside a procedural statement (`wire [3:0] w = f(v);`, LRM
+      13.4), are accepted. slang reports both.
 - [ ] `bugfix/interface-class-extends-self`: an interface class that extends
       itself (`interface class I extends I;`) is accepted, by slang too. Find
       the rule in LRM 8.26 before reporting it.

@@ -3,10 +3,12 @@ package driver
 import (
 	"context"
 	"fmt"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -198,7 +200,7 @@ func minus(a, b []string) (out []string) {
 // that filled it, so no check may depend on being that caller: a pass must
 // report the same after queries as before them.
 func TestQueriesBeforeAPassHideNothing(t *testing.T) {
-	for _, src := range []string{
+	for _, src := range append([]string{
 		`module m; nope_t v; initial v = 0; endmodule`,
 		`module m; typedef nope_t t; t v; endmodule`,
 		`module m; logic [nope:0] v; endmodule`,
@@ -217,7 +219,7 @@ func TestQueriesBeforeAPassHideNothing(t *testing.T) {
 		`module m #(parameter type T = nope_t); T v; endmodule`,
 		`class C #(int P = 1); endclass module m; function automatic C #(1,2) f(); return null; endfunction initial $display(f()); endmodule`,
 		`class C #(int P = 1); endclass module m; function automatic int f(C #(1,2) h); return 0; endfunction int x; initial x = f(null); endmodule`,
-	} {
+	}, claimShapes...) {
 		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
 		f, _ := parser.Parse("c.sv", toks)
 		pass := func(queryFirst bool) []string {
@@ -231,6 +233,93 @@ func TestQueriesBeforeAPassHideNothing(t *testing.T) {
 		}
 		if alone, after := pass(false), pass(true); !slices.Equal(alone, after) {
 			t.Errorf("%s\nlost %q, added %q", src, minus(alone, after), minus(after, alone))
+		}
+	}
+}
+
+// claimShapes call a function with a ref formal of a named type from inside
+// each kind of declaration whose type or value the model works out under its
+// claim (LRM 13.5.2 checks the actual against the formal's type): a typedef,
+// a struct member, a class property, an enum base, a variable, a type
+// parameter, a parameter value, a subroutine's return and argument types, and
+// a constant function's body, in a package, a module and $unit; and a ref
+// formal whose own type calls the function.
+var claimShapes = func() []string {
+	const pkg = `package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; `
+	return []string{
+		pkg + `typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule`,
+		pkg + `typedef struct packed { logic [f(v):0] a; } s_t; endpackage module m; p::s_t w; endmodule`,
+		pkg + `class c; logic [f(v):0] a; endclass endpackage module m; p::c h; initial begin h = new; $display(h.a); end endmodule`,
+		pkg + `typedef enum logic [f(v):0] { A } e_t; endpackage module m; p::e_t w; endmodule`,
+		pkg + `logic [f(v):0] w; endpackage module m; initial $display(p::w); endmodule`,
+		pkg + `localparam type T = logic [f(v):0]; endpackage module m; p::T w; endmodule`,
+		pkg + `localparam int P = f(v); endpackage module m; logic [p::P:0] w; endmodule`,
+		pkg + `function automatic logic [f(v):0] g(logic [f(v):0] a); return a; endfunction endpackage module m; int w; initial w = p::g(1); endmodule`,
+		pkg + `function automatic int g(); byte_t y; return f(y); endfunction localparam int Q = g(); endpackage module m; logic [p::Q:0] w; endmodule`,
+		`module m; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; t w; endmodule`,
+		`typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; module m; t w; endmodule`,
+		// A ref formal whose type's size calls the function itself.
+		`module m; logic [7:0] v; function automatic int f(ref logic [f(v):0] x); return 1; endfunction initial $display(f(v)); endmodule`,
+	}
+}()
+
+// queryFromEnd asks about each declaration of f, last first, and in each the
+// type of every symbol, last first, then every expression.
+func queryFromEnd(m *sema.Model, f *ast.File) {
+	for _, d := range slices.Backward(f.Decls) {
+		s, ok := m.ScopeOf(d)
+		if !ok {
+			continue
+		}
+		for _, sym := range slices.Backward(s.Symbols()) {
+			m.TypeOf(sym)
+		}
+		ast.Walk(inspect(func(n ast.Node) {
+			if e, ok := n.(ast.Expr); ok {
+				m.Query(s, e)
+			}
+		}), d)
+	}
+}
+
+// The model's claim is not reentrant, so code holding it that asks the Model
+// again waits for itself forever (a ref argument's formal type was resolved
+// that way). Each shape is checked alone, after queries and shared, and fails
+// within a deadline instead of hanging the test binary.
+func TestClaimHoldingShapesFinish(t *testing.T) {
+	for _, src := range claimShapes {
+		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
+		f, _ := parser.Parse("c.sv", toks)
+		compile := func() (*sema.Compilation, *sema.Model) {
+			c := sema.NewCompilation(sema.Options{})
+			c.AddFile(f)
+			return c, c.Model()
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			// Asked from the end, the module's use is the first thing the
+			// model works out, so the call is bound under the claim that
+			// resolves the declaration holding it, before the formal's type
+			// is published.
+			_, m := compile()
+			queryFromEnd(m, f)
+			analyse(compile())
+			c, m := compile()
+			query(m, f)
+			analyse(c, m)
+			c, m = compile()
+			var wg sync.WaitGroup
+			wg.Go(func() { analyse(c, m) })
+			wg.Go(func() { query(m, f) })
+			wg.Wait()
+		}()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			var stacks strings.Builder
+			pprof.Lookup("goroutine").WriteTo(&stacks, 2)
+			t.Fatalf("did not finish, a claim is probably taken twice:\n%s\n%s", src, stacks.String())
 		}
 	}
 }

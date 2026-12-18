@@ -276,6 +276,10 @@ func TestCorpusStatementChecks(t *testing.T) {
 }
 
 func FuzzCheckStatements(f *testing.F) {
+	// A call with a ref formal of a named type, bound while the claim that
+	// resolves a typedef, struct, parameter or constant function holds it.
+	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule")
+	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef struct packed { logic [f(v):0] a; } s_t; localparam int P = f(v); function automatic int g(); byte_t y; return f(y); endfunction localparam int Q = g(); endpackage module m; p::s_t s; logic [p::P + p::Q:0] w; endmodule")
 	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module m (input a); logic v; wire w; assign v = a; always_comb v = 0; initial begin w = 1; a = 2; break; end function int f(); #1; return; endfunction endmodule")
