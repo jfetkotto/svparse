@@ -84,3 +84,20 @@ func (p *parser) settleGroupStars(mark int, ctx parenContext, matched bool) {
 		p.stars = append(p.stars, s)
 	}
 }
+
+// settleEventStars reports the stars from mark on: the clocking event at, which
+// leads a whole implication, a property_expr (16.12), and the others, in the
+// sequence_expr left of the operator (16.7).
+func (p *parser) settleEventStars(mark int, at preprocessor.Token) {
+	if mark < 0 || mark > len(p.stars) {
+		return
+	}
+	for _, s := range p.stars[mark:] {
+		clause := "16.7"
+		if s.at == at {
+			clause = "16.12"
+		}
+		p.errorf(s.at, clause, starMessage)
+	}
+	p.stars = p.stars[:mark]
+}

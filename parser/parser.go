@@ -66,6 +66,8 @@ type parser struct {
 	// starts counting stars as part of its left operand: the "@" it is the
 	// operand of.
 	starMark int
+	// starEvent is the event "@" that starMark counts from.
+	starEvent preprocessor.Token
 	// bpDepth counts the parsePropBP calls in progress.
 	bpDepth int
 	// seqOnly is set while a sequence_expr alone is read (a sequence

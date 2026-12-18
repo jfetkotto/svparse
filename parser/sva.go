@@ -86,8 +86,10 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 	}()
 
 	mark := len(p.stars)
+	var event *preprocessor.Token // the star that is the clocking event leading this operand, if any
 	if p.starMark > 0 {
-		mark, p.starMark = p.starMark-1, 0
+		ev := p.starEvent
+		event, mark, p.starMark = &ev, p.starMark-1, 0
 	}
 	p.operandMinBP = minBP
 	lhs := p.parsePropOperand()
@@ -98,8 +100,16 @@ func (p *parser) parsePropBP(minBP int) ast.Expr {
 		}
 		if c := leftOperandClause[text]; c != "" {
 			// What is left of the operator is a sequence_expr or a
-			// property_expr, whatever is in it.
-			p.settleStars(mark, c)
+			// property_expr, whatever is in it. A clocking event leading the
+			// operand is not part of that left side when the operator is an
+			// implication or a followed-by: it clocks the whole property
+			// (16.13.3), so it leads a property_expr.
+			if event != nil && implicationOps[text] {
+				p.settleEventStars(mark, *event)
+				event = nil
+			} else {
+				p.settleStars(mark, c)
+			}
 		}
 		saved := p.seqOnly
 		if text == "##" {
@@ -233,6 +243,7 @@ func (p *parser) parsePropOperand() ast.Expr {
 		if p.seqOnly {
 			p.nextClockClause = "16.7"
 		}
+		p.starEvent = tok
 		p.starMark = starIdx + 1 // the event is part of the left operand of what follows
 		return finish(p, start, &ast.ClockedProp{Event: ctl, X: p.parsePropBP(pbpLowest)})
 	case tok.Kind == token.KindHashHash:
@@ -271,6 +282,10 @@ func (p *parser) parsePropOperand() ast.Expr {
 	}
 	return e
 }
+
+// implicationOps are the operators whose left side is a sequence_expr but which
+// a clocking event before it leads as a whole (LRM 16.13.3).
+var implicationOps = map[string]bool{"|->": true, "|=>": true, "#-#": true, "#=#": true}
 
 // leftOperandClause gives, for the operators whose left operand is certainly a
 // sequence_expr (16.7) or a property_expr (16.12), the clause of a clocking
