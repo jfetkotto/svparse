@@ -161,6 +161,21 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		params[sym] = v
 		fmt.Fprintf(&key, " %s=%s", name, v)
 	}
+	// A type parameter given no value takes its default (LRM 6.20.3), so what
+	// the body holds is checked against that type as well.
+	for i := range decl.Params {
+		p := &decl.Params[i]
+		sym := cs.Lookup(p.Name).Symbol
+		if p.Type.Name != "type" || p.DefaultExpr == nil || sym == nil || sym.Scope != cs || types[sym] != nil {
+			continue
+		}
+		if v, ds := c.inst.ResolveTypeExpr(cs, p.DefaultExpr); len(ds) == 0 && !sema.IsInvalid(v) {
+			if types == nil {
+				types = map[*sema.Symbol]sema.Type{}
+			}
+			types[sym] = v
+		}
+	}
 	if c.specs.seen[key.String()] {
 		return
 	}

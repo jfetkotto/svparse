@@ -291,6 +291,11 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			// body is checked with their values (see classspec.go).
 			c.noteType(s, x)
 			return len(x.Params) == 0 || x == c.spec
+		case *ast.Enum:
+			// The same for an enum's base type (LRM 6.19).
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
@@ -335,6 +340,11 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 		case *ast.Variable:
 			c.noteType(s, x)
+			// What a type parameter an instance may override decides about a
+			// net's data type (LRM 6.7.1).
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 			// An initializer is an assignment to the variable (LRM 6.8).
 			if x.InitialExpr != nil && x.Name != "" {
 				name := &ast.Ident{Name: x.Name}
