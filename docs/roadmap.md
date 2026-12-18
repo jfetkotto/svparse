@@ -267,6 +267,31 @@ note under it. The history of how v2.0.1 was built is in git.
       binder's source for any call that could claim again. A `ref` formal
       whose type's size calls the function itself (`function int f(ref logic
       [f(v):0] x)`) no longer overflows the stack.
+- [x] `bugfix/interface-lookahead-race`: the environment of an interface
+      instance that elaboration never made (an array whose size is not
+      constant, an interface inside one, the port of an instance that
+      instantiates itself) was worked out on first ask, from the assignment
+      check's workers and the lint lanes at once, writing the elaborator, the
+      nodes and their environments (a data race, and possibly a fatal
+      concurrent map write). It is worked out for every node before the
+      checks start, and only read after; the look-ahead no longer swaps the
+      elaborator's diagnostic set, which had dropped the `not-constant` errors
+      of interface arrays such as `bus b [q]`. After an incremental takeover,
+      what a node the look-ahead made found through its ports is worked out
+      again against the new design.
+- [ ] `bugfix/nested-interface-lookahead-override`: a member of an interface
+      inside an interface instance that is not made yet reads the inner
+      interface's default parameters, not those the outer passes it:
+      `localparam int P = $bits(o.in.d); outer #(4) o();` with `interface
+      outer #(W = 8); bus #(W) in (); endinterface` gives P the width for
+      `W = 8` (LRM 25.8: an interface's parameters are redefined as a
+      module's). slang rejects the `$bits` of a hierarchical name (see
+      Decisions), so settle that first.
+- [ ] `bugfix/takeover-stale-uses`: `commitTakeovers` remaps the `Ports` of
+      the nodes below a taken-over node but not their `ri.uses` (`targets`,
+      `ifaceUse.env`), so the design that built the subtree stays reachable
+      (one earlier design, bounded) even with no look-ahead. The fix touches
+      takeover matching (`sameUses`, the `ext` set of `holdersOf`).
 - [ ] `bugfix/package-parameter-not-constant`: a package parameter whose value
       reads a variable (`localparam int R = v;`, `localparam type T = logic
       [v:0];`, `localparam int P = g(v);`) is not reported, though the same in

@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
 )
 
 // The assignment check runs over the distinct specializations on a pool of
@@ -47,6 +49,46 @@ endmodule
 	checkWorkers = 8
 	for i := 0; i < 5; i++ {
 		if _, got := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true}); !reflect.DeepEqual(got, want) {
+			t.Fatalf("run %d: %d findings in parallel, %d in turn\n%v\n%v", i, len(got), len(want), got, want)
+		}
+	}
+}
+
+// Interfaces that elaboration never made have their environments worked out
+// by the look-ahead (ifaceenv.go): an interface array whose size is not
+// constant, an interface inside one, and the interface port of an instance
+// that instantiates itself. The workers ask for them at once, so they are
+// worked out before the check (freeze); run with -race.
+func TestParallelCheckLooksAheadOnce(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("interface bus #(parameter int W = 8); logic [7:0] d [W]; endinterface\n")
+	b.WriteString("interface outer #(parameter int W = 8); bus #(W) in (); endinterface\n")
+	b.WriteString("module rc (bus p); logic [7:0] v [3]; assign v = p.d; rc r (.p(p)); endmodule\n")
+	for i := 1; i <= 24; i++ {
+		fmt.Fprintf(&b, "module m%d; logic q; bus #(%d) b[q](); outer #(%d) o[q](); logic [7:0] x [%d], y [%d]; assign x = b.d; assign y = o.in.d; endmodule\n", i, i+3, i+4, i, i)
+	}
+	b.WriteString("module top;\n  bus #(5) s ();\n  rc u (.p(s));\n")
+	for i := 1; i <= 24; i++ {
+		fmt.Fprintf(&b, "  m%d a%d();\n", i, i)
+	}
+	b.WriteString("endmodule\n")
+	src := b.String()
+
+	defer func(w int) { checkWorkers = w }(checkWorkers)
+	checkWorkers = 1
+	_, want := elaborateLenient("t.sv", src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	typed := 0
+	for _, d := range want {
+		if d.Code == diag.CodeIncompatibleTypes {
+			typed++
+		}
+	}
+	if typed < 24+1 {
+		t.Fatalf("the reads through the interfaces not made should be typed, got %v", want)
+	}
+	checkWorkers = 8
+	for i := 0; i < 5; i++ {
+		if _, got := elaborateLenient("t.sv", src, Options{Tops: []string{"top"}, CheckAssignments: true}); !reflect.DeepEqual(got, want) {
 			t.Fatalf("run %d: %d findings in parallel, %d in turn\n%v\n%v", i, len(got), len(want), got, want)
 		}
 	}

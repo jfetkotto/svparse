@@ -8,15 +8,19 @@ import "github.com/jfetkotto/svparse/v2/sema"
 // design knows which instance that is.
 
 // setHierarchy gives every node's environment its sema.Env.Hierarchy. It runs
-// once the whole tree is there: a name may reach anywhere in it.
-func (e *elaborator) setHierarchy(d *Design) {
+// once the whole tree is there: a name may reach anywhere in it. The same walk
+// notes what freeze has to do, which it returns.
+func (e *elaborator) setHierarchy(d *Design) *freezer {
+	f := &freezer{e: e, ifcs: map[*sema.Scope][]*sema.Symbol{}}
 	d.Walk(func(n *Node) bool {
 		if n.Env != nil {
 			n.Env.Hierarchy = e.hierarchyLookup(n)
 			n.Env.Missing = e.hierarchyMissing(n)
 		}
+		f.note(n)
 		return true
 	})
+	return f
 }
 
 func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []string, *sema.Env, bool) {

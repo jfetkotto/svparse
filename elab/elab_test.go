@@ -525,6 +525,8 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("interface bus #(parameter int N=1); logic [N-1:0] v; typedef logic [N-1:0] t; endinterface module c (bus p, bus a [1:0]); localparam W=$bits(p.v)+$bits(a[0].v); typedef p.t u; endmodule module top; bus #(3) x(); bus y [1:0] (); c u (x, y); localparam H=$bits(x.v); endmodule")
 	f.Add("interface i; i h(); localparam W=$bits(h.v); logic v; endinterface module top; i x(); endmodule")
+	// Interfaces never made, whose environments the look-ahead works out and freeze completes.
+	f.Add("interface bus #(parameter int W = 8); logic [7:0] d [W]; endinterface interface outer #(parameter int W = 8); bus #(W) in (); endinterface module rc (bus p); logic [7:0] v [3]; assign v = p.d; rc r (.p(p)); endmodule module top; logic q; bus #(4) b [q] (); outer #(5) o [q] (); bus s (); rc u (.p(s)); logic [7:0] x [2], y [2]; assign x = b.d; assign y = o.in.d; localparam int P = $bits(o.in.d); endmodule")
 	f.Add("module top; bus #($bits(h.v)) h(); c u (.p(h), .*); endmodule module c (interface.mo p); typedef p.t u; endmodule interface bus #(parameter N=1); logic [N-1:0] v; endinterface")
 	f.Add("module top #(parameter N = 2); genvar i; for (i = 0; i < N; i++) begin : g leaf #(i) u(); end defparam g[0].u.W = 3; endmodule module leaf #(parameter W = 1); endmodule")
 	f.Add("module a #(parameter N = 1); if (N < 4) a #(N + 1) next(); endmodule")

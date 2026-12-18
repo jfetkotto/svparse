@@ -159,14 +159,19 @@ type Node struct {
 	sig string
 	// delta is what a generate block adds to the genvars it inherits.
 	delta []loopVar
-	// connScope is where the instance's connections are written, and declared
-	// the environments worked out for interface instances the node declares
-	// before they are made (see interfaceLookup).
+	// connScope is where the instance's connections are written, and ahead
+	// what the look-ahead worked out for the node (see interfaceLookup).
 	connScope *sema.Scope
-	declared  map[*sema.Symbol]*sema.Env
+	ahead     *lookAhead
 	// refsIfc is set on a node of a template whose ports point at interface
-	// instances, which a copy must point at its own (see share.go).
+	// instances, which a copy must point at its own (see share.go). frozen is
+	// set once nothing more is worked out for the node: from then on its
+	// look-ahead only reads ahead, which the assignment-check workers and the
+	// lint lanes do at once (see freeze). A later elaboration that takes the
+	// node over may thaw a node its look-ahead made and work it out again,
+	// before its own workers start (see freezer.note).
 	refsIfc bool
+	frozen  bool
 	// key is SpecializationKey, when keyed: worked out when the node was made as
 	// a copy of one that had it.
 	key   string
@@ -411,7 +416,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.standalone = false
 	e.commitTakeovers()
 	e.applyBinds(d)
-	e.setHierarchy(d)
+	e.freeze(d, e.setHierarchy(d))
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)

@@ -26,8 +26,11 @@ import (
 // member names, module parameter defaults kept for the model (one of them
 // circular), struct type overrides, whose fingerprints the structs keep, and
 // an interface port with a generate block, which the lint lanes bind through
-// their forks of the instance's and the interface's environments, and a
-// modport expression port read through its modport.
+// their forks of the instance's and the interface's environments, a
+// modport expression port read through its modport, and interfaces that
+// elaboration never made (an array whose size is not constant, the port of
+// an instance that instantiates itself), whose environments the look-ahead
+// works out.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -62,12 +65,14 @@ module mi%[1]d #(parameter int G = 2) (ifc%[1]d port);
     always_comb r = port.s + k + g;
   end
 endmodule
+module rc%[1]d (ifc%[1]d port); logic [7:0] v; assign v = port.s; rc%[1]d r (.port(port)); endmodule
 module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
   localparam int D = sum(W) + 1;
   localparam int M1 = M2, M2 = M1;
   X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
+  logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
   assign w = pick(s[1], 3, 0) + pick(s[2], 1, 1) + loop(2);
@@ -84,6 +89,7 @@ endmodule
 		fmt.Fprintf(&b, "  m%d u%d (.a('0), .o());\n", i, i)
 		fmt.Fprintf(&b, "  ifc%d #(.IW(5)) i%d ();\n  mi%d #(.G(3)) ui%d (.port(i%d));\n", i, i, i, i, i)
 		fmt.Fprintf(&b, "  mx%d ux%d (.port(i%d.mx));\n", i, i, i)
+		fmt.Fprintf(&b, "  rc%d ur%d (.port(i%d));\n", i, i, i)
 	}
 	// Type overrides: elaboration keys these instances by the fingerprint
 	// of a package's struct, which the struct keeps.

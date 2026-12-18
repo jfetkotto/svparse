@@ -235,20 +235,101 @@ func TestIncrementalElaborationWithInterfaces(t *testing.T) {
 	t.Logf("%d instances took their children", taken)
 }
 
+// An interface instance the look-ahead works out (an element of an array whose
+// size is not constant here) finds the interface instance its port is
+// connected to through the instance around it. When that instance is taken
+// over by a later elaboration, its ports are connected to the later design's
+// interface instances, and so must be what the look-ahead found.
+func TestIncrementalElaborationLookAheadPorts(t *testing.T) {
+	common := map[string]string{
+		"a.sv": "interface bus #(parameter int W = 8); logic [W-1:0] d; endinterface\n",
+		"b.sv": "interface wrap (bus p); endinterface\n",
+		"d.sv": "module c (bus pp); g u (.gp(pp)); endmodule\n",
+		"e.sv": "module top; bus #(4) s(); c k (.pp(s)); o z (); endmodule\n",
+		"f.sv": "module o; endmodule\n",
+	}
+	cases := []struct{ name, g, extra string }{
+		{"module port", "module g (bus gp); logic q; wrap w [q] (.p(gp)); logic [3:0] x; assign x = w.p.d; endmodule\n", ""},
+		{"nested interface", "module g (bus gp); logic q; outer w [q] (.op(gp)); logic [3:0] x; assign x = w.i.p.d; endmodule\n",
+			"interface outer (bus op); wrap i (.p(op)); endinterface\n"},
+		{"generate block", "module g (bus gp); logic q; if (1) begin : b wrap w [q] (.p(gp)); logic [3:0] x; assign x = w.p.d; end endmodule\n", ""},
+	}
+	for _, tc := range cases {
+		srcs := map[string]string{"c.sv": tc.g, "b2.sv": tc.extra}
+		for k, v := range common {
+			srcs[k] = v
+		}
+		ed := newEditor(srcs)
+		opts := Options{Tops: []string{"top"}, CheckAssignments: true}
+		taken := 0
+		for step := 0; step < 3; step++ {
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("%s step %d: incremental elaboration differs from scratch:\n%s", tc.name, step, firstDifference(b, a))
+			}
+			checkLinks(t, fmt.Sprintf("%s step %d scratch", tc.name, step), scr)
+			checkLinks(t, fmt.Sprintf("%s step %d", tc.name, step), inc)
+			taken += inc.taken
+			ed.srcs["f.sv"] = strings.Replace(ed.srcs["f.sv"], "endmodule", "logic zz; endmodule", 1)
+		}
+		if taken == 0 {
+			t.Errorf("%s: no instance took its children from the elaboration before", tc.name)
+		}
+	}
+}
+
 // checkLinks requires the pointers of a design to stay inside it: a child's
 // parent is the node that holds it, a generate block's instance environment is
-// that of the instance around it, and a port connected to an interface instance
-// is connected to one of the design.
+// that of the instance around it, a port connected to an interface instance
+// is connected to one of the design, a node the look-ahead made is held by its
+// parent, and what the look-ahead found through a port is the environment of
+// a node of the design or of one the look-ahead made.
 func checkLinks(t *testing.T, name string, d *Design) {
 	t.Helper()
 	in := map[*Node]bool{}
-	d.Walk(func(n *Node) bool { in[n] = true; return true })
+	envs := map[*sema.Env]bool{}
+	var shadows func(n *Node, f func(*Node))
+	shadows = func(n *Node, f func(*Node)) {
+		if n.ahead == nil {
+			return
+		}
+		for _, s := range n.ahead.shadows {
+			f(s)
+			shadows(s, f)
+		}
+	}
+	d.Walk(func(n *Node) bool {
+		in[n] = true
+		envs[n.Env] = true
+		shadows(n, func(s *Node) { envs[s.Env] = true })
+		return true
+	})
 	bad := 0
 	report := func(format string, args ...any) {
 		if bad++; bad <= 3 {
 			t.Errorf("%s: "+format, append([]any{name}, args...)...)
 		}
 	}
+	ahead := func(n *Node) {
+		if n.ahead == nil {
+			return
+		}
+		for _, s := range n.ahead.shadows {
+			if s.Parent != n {
+				report("look-ahead node %s of %s has another parent", s.Name, n.Path())
+			}
+		}
+		for sym, env := range n.ahead.ports {
+			if env != nil && !envs[env] {
+				report("the look-ahead of %s found port %s connected to an interface instance that is not in the design", n.Path(), sym.Name)
+			}
+		}
+	}
+	d.Walk(func(n *Node) bool {
+		ahead(n)
+		shadows(n, ahead)
+		return true
+	})
 	d.Walk(func(n *Node) bool {
 		for _, c := range n.Children {
 			if c.Parent != n {
