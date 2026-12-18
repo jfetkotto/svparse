@@ -56,6 +56,7 @@ func TestDeclarationRules(t *testing.T) {
 		{"net of a localparam type on an overridable one", "module m #(parameter type T = bit); localparam type L = T; wire L [1:0] a; wire L b; typedef struct packed { L x; } s_t; wire s_t c; endmodule", ""},
 		{"net of an enum on a type parameter", "module m #(parameter type T = logic); typedef enum T {A, B} e_t; wire e_t w; typedef struct packed { e_t x; } s_t; wire s_t s; endmodule", ""},
 		{"enum on a class body type parameter is its declared type", "class C; parameter type P = real; typedef enum P {A, B} e_t; endclass class D; parameter type Q = logic; typedef enum Q {A, B} e_t; endclass", "invalid-enum-value"},
+		{"local type parameters that name themselves do not loop", "module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; wire C w; localparam type A = B; localparam type B = A; typedef struct packed { A q; } t_t; t_t t; wire A x; endmodule package p; parameter type D = D; typedef struct packed { D q; } s_t; endpackage module n; p::s_t s; wire p::D w; endmodule", ""},
 		{"net of an enum on a 2-state base", "module m; typedef enum bit {A, B} e_t; wire e_t w; endmodule", "invalid-type"},
 		// A known limitation, not the rule: the override makes these nets illegal
 		// (LRM 6.7.1) and slang reports them, but net types are not checked per

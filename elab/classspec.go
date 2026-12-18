@@ -169,7 +169,10 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		if p.Type.Name != "type" || p.DefaultExpr == nil || sym == nil || sym.Scope != cs || types[sym] != nil {
 			continue
 		}
-		if v, ds := c.inst.ResolveTypeExpr(cs, p.DefaultExpr); len(ds) == 0 && !sema.IsInvalid(v) {
+		// A default may name an earlier parameter, which has the value this
+		// specialization gives it.
+		in := c.e.model.NewInstance(c.e.newEnv(params, nil, types))
+		if v, ds := in.ResolveTypeExpr(cs, p.DefaultExpr); len(ds) == 0 && !sema.IsInvalid(v) {
 			if types == nil {
 				types = map[*sema.Symbol]sema.Type{}
 			}

@@ -783,17 +783,22 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 		defer delete(busy, sym)
 		alias := &Alias{Name: sym.Name}
 		keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias))
+		var target Type
 		b.withScope(sym.Scope, func() {
 			switch d := decl.DefaultExpr.(type) {
 			case *ast.TypeExpr:
-				alias.Target = b.resolveType(&d.Type)
+				target = b.resolveType(&d.Type)
 			case *ast.TypeOrExpr:
-				alias.Target = b.typeFromName(d.X)
+				target = b.typeFromName(d.X)
 			}
 		})
-		if alias.Target == nil {
-			alias.Target = Invalid
+		// A default that names itself, directly or through another parameter,
+		// finds the alias still being made: it has no type, which keeps the
+		// type from being a cycle that whatever walks it would never leave.
+		if target == nil || unfinished(target) != nil {
+			target = Invalid
 		}
+		alias.Target = target
 		return alias
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}

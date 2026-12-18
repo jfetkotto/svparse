@@ -138,7 +138,9 @@ note under it. The history of how v2.0.1 was built is in git.
       that makes a net (`wire T [1:0] w;`) or an enum base illegal (`m #(.T(bit))`,
       `T = real`, a 2-state default elaborated as a top, a class specialization)
       is reported for each instance, with the type it is given (LRM 6.7.1, 6.19
-      footnote 19, 6.20.3).
+      footnote 19, 6.20.3). An enum base is an integer atom or vector type only
+      (a packed struct, an enum or a dimensioned atom is reported), and the
+      member value rules apply per instance too.
 - [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).

@@ -42,12 +42,33 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 var sizedLiteral = regexp.MustCompile(`^(\d+)\s*'`)
 
 func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
-	b := c.m.newBinder(s)
+	c.checkEnumWith(c.m.newBinder(s), e)
+}
+
+// enumBaseProblem says what is wrong with base as the base type of e, or "" if
+// nothing is. A type_identifier is legal as an enum_base_type if it denotes an
+// integer_atom_type, with which an additional packed dimension is not
+// permitted, or an integer_vector_type (LRM 6.19 footnote 19). A type parameter
+// that is still one is judged by what it is given.
+func enumBaseProblem(base Type) string {
+	if IsInvalid(base) || isTypeParam(Resolve(base)) {
+		return ""
+	}
+	if _, ok := Resolve(base).(*Integral); !ok {
+		return "the base type of an enum must be an integer atom or vector type, not " + base.String()
+	}
+	return ""
+}
+
+// checkEnumWith is checkEnum with the binder that gives type parameters their
+// types: the model's, where the enum is written, or an instance's (see
+// Instance.CheckDeclaration).
+func (c *checker) checkEnumWith(b *binder, e *ast.Enum) {
 	base := typeInt
 	if e.BaseType.Name != "" || len(e.BaseType.PackedDims) > 0 {
 		base = enumBase(b.resolveType(&e.BaseType))
-		if !IsInvalid(base) && !isTypeParam(Resolve(base)) && !IsIntegral(base) { // a type parameter is judged by what it is given (LRM 6.19 footnote 19)
-			c.errorf(diag.CodeInvalidEnumValue, "6.19", e.BaseType.Pos(), "the base type of an enum must be an integral type, not %s", base)
+		if msg := enumBaseProblem(base); msg != "" {
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", e.BaseType.Pos(), "%s", msg)
 			return
 		}
 	}

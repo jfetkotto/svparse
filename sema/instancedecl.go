@@ -55,29 +55,11 @@ func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
 	if IsInvalid(where) || !(isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0)) {
 		return nil // known where it is written, and checked there
 	}
+	// The base and the member values (LRM 6.19), with the types the instance
+	// gives its parameters.
 	b := in.binder(s)
 	defer b.evaluation()()
-	base := enumBase(b.resolveType(&e.BaseType))
-	if IsInvalid(base) || isTypeParam(Resolve(base)) {
-		return nil
-	}
-	// A type_identifier is an enum base only if it denotes an integer atom type,
-	// to which no packed dimension may be added, or an integer vector type
-	// (LRM 6.19 footnote 19).
-	bad := !IsIntegral(base)
-	if !bad && len(e.BaseType.PackedDims) > 0 {
-		name := e.BaseType
-		name.PackedDims = nil
-		named := Resolve(b.resolveType(&name))
-		if in, ok := named.(*Integral); ok {
-			bad = !in.Base.vector() || in.HasRange
-		} else {
-			bad = true
-		}
-	}
-	if !bad {
-		return nil
-	}
-	return []diag.Diagnostic{{Code: diag.CodeInvalidEnumValue, Clause: "6.19", Severity: diag.Error, Range: e.BaseType.Pos(),
-		Message: "the base type of an enum must be an integral type, not " + base.String()}}
+	ck := &checker{m: in.m}
+	ck.checkEnumWith(b, e)
+	return ck.set.Sorted()
 }
