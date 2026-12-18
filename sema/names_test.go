@@ -395,22 +395,29 @@ func TestConstantConditionalHasNoPredicateClauses(t *testing.T) {
 		"&&&":     "module top; localparam int C = 1, D = 1; localparam int P = C &&& D ? 1 : 2; endmodule",
 		"matches": "module top; localparam int C = 1; localparam int P = C matches 1 ? 1 : 2; endmodule",
 	} {
-		t.Run(name, func(t *testing.T) {
-			m, c := model(t, src)
-			top := defScope(t, m, c, "top")
-			_, ds := m.Eval(top, parseExprText(t, "P"), nil)
-			found := false
-			for _, d := range ds {
-				if d.Code == diag.CodeNotConstant {
-					found = true
-					if d.Clause != "11.2.1" || !strings.Contains(d.Message, "no '"+name+"' clause") {
-						t.Errorf("clause %q, message %q", d.Clause, d.Message)
-					}
-				}
+		t.Run(name, func(t *testing.T) { checkNoPredicateClause(t, name, src) })
+	}
+	// With no ?: at all the message still reads as a rule.
+	t.Run("bare &&&", func(t *testing.T) {
+		checkNoPredicateClause(t, "&&&", "module top; localparam int C = 1, D = 1; localparam int P = (C &&& D); endmodule")
+	})
+}
+
+func checkNoPredicateClause(t *testing.T, name, src string) {
+	t.Helper()
+	m, c := model(t, src)
+	top := defScope(t, m, c, "top")
+	_, ds := m.Eval(top, parseExprText(t, "P"), nil)
+	found := false
+	for _, d := range ds {
+		if d.Code == diag.CodeNotConstant {
+			found = true
+			if d.Clause != "11.2.1" || !strings.Contains(d.Message, "no '"+name+"' clause") {
+				t.Errorf("clause %q, message %q", d.Clause, d.Message)
 			}
-			if !found {
-				t.Fatalf("expected a not-constant error, got %v", ds)
-			}
-		})
+		}
+	}
+	if !found {
+		t.Fatalf("expected a not-constant error, got %v", ds)
 	}
 }

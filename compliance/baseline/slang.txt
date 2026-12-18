@@ -26,3 +26,6 @@ lrm/ch10/10.6.1-assign-unpacked-array.sv	false-accept	slang lenient: assign take
 lrm/ch10/10.6.2-force-unpacked-array.sv	false-accept	slang lenient: force takes a singular variable, a net or a select of a vector net (10.6.2), and an unpacked array is not singular (6.4)
 lrm/ch16/16.14-immediate-assertion-in-an-action-block.sv	false-reject	slang strict: the action_block of a concurrent assertion can contain immediate assertion statements (16.14.1), and slang reports them as outside a procedural context
 lrm/ch6/6.7-vectored-without-a-packed-dimension.sv	false-accept	slang lenient: with vectored or scalared there shall be at least one packed dimension (6.7, footnote 16); slang rejects only a net one bit wide
+lrm/ch11/11.4.11-constant-conditional-with-cond-predicate.sv	false-accept	slang lenient: a constant_expression has no cond_predicate (A.8.3), and constant expressions use the operators of Table 11-1 only (11.2.1)
+lrm/ch11/11.4.11-parameter-override-with-cond-predicate.sv	false-accept	slang lenient: a parameter value must be a constant expression (6.20.2, 11.2.1), which has no cond_predicate (A.8.3), though param_expression is the broader grammar
+lrm/ch11/11.4.11-conditional-void-tagged-pattern.sv	false-reject	slang strict: a void member's tagged pattern has no nested pattern, so "matches tagged Invalid ?" is complete (12.6, A.6.7.1)

@@ -170,15 +170,18 @@ note under it. The history of how v2.0.1 was built is in git.
       to `real` is accepted, and slang rejects it (a packed member must be
       integral).
 
-- [x] `bugfix/matches-in-conditional-operator`: a constant pattern before the
-      `?` of a conditional (`x matches 5 ? a : b`) ends at the `?` instead of
-      swallowing it as a conditional pattern expression (LRM 11.4.11, 12.6.3,
-      A.6.6). This holds after `&&&`, in `if` and `while`, and for a void
-      tagged pattern (`v matches tagged Invalid ? a : b`); `if (x matches P ?
-      a : b)` is now the conditional, and `x matches (P ? a : b)` the pattern.
-      `&&&` separates the clauses of any cond_predicate, so `c &&& d ? a : b`,
-      `if (c &&& d)` and `if (x matches 5 ? 1 : 0 &&& y matches 6)` no longer
-      read it as `&&` and `&`.
+- [x] `bugfix/matches-in-conditional-operator`: the predicate of a conditional
+      or an `if` is a cond_predicate (LRM 11.4.11, 12.6.3, A.6.6). A constant
+      pattern before the `?` (`x matches 5 ? a : b`) ends at the `?`, also
+      after `&&&`, in `if` and `while`, and for a void tagged pattern; `if (x
+      matches P ? a : b)` is the conditional and `x matches (P ? a : b)` the
+      pattern. `&&&` separates the clauses of every cond_predicate (`c &&& d ?
+      a : b`, `if (c &&& d)`, a conditional before `&&&`) as one left-nested
+      chain, inside brackets, then-branches and constraint items (`bpPred`),
+      nesting to the right in an else-branch, and `c -> d &&& e ? a : b` is
+      `c -> ((d &&& e) ? a : b)`. A `matches` clause in a `&&&` chain with no
+      `?` after it is reported outside an `if` (12.6), and a constant
+      expression with a `&&&` or `matches` clause reports 11.2.1.
 - [ ] `bugfix/pattern-variable-scope-in-consequent`: a pattern variable bound
       in a conditional's predicate is not yet visible in the `?` branch checks
       of every form (LRM 12.6.3), nor in an `if` whose predicate starts with an
@@ -196,7 +199,10 @@ note under it. The history of how v2.0.1 was built is in git.
       condition take it (LRM A.6.6, A.6.8): `assign z = c &&& dd;`,
       `while (c &&& dd)`, `do ... while (c &&& dd);`, `assert (c &&& dd);` and
       `if ((c &&& dd))` (an expression, not a cond_predicate). slang reports
-      all of them. A `matches` clause in such a chain (`assign z = c &&& x
+      all of them. Also silent: `z = x matches 5 ? 1 : 0 &&& c;` (the chain
+      check does not look inside a Conditional), a bare `&&&` chain in a
+      generate `if` or `case` condition (neither branch is elaborated), and
+      `soft c &&& d;`. A `matches` clause in such a chain (`assign z = c &&& x
       matches 5;`, `f(c &&& x matches 5)`, `while (c &&& x matches 5)`, `a ?
       0 : c &&& x matches 5`) is already reported (LRM 12.6).
 - [ ] `bugfix/case-matches-one-guard`: `case (x) matches 5 &&& c &&& dd:` is

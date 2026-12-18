@@ -889,7 +889,7 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	if op == "&&&" || op == "matches" {
 		// constant_expression has the ?: form but no cond_predicate (LRM
 		// A.8.3), and its operators are those of Table 11-1 (11.2.1).
-		return b.notConst("11.2.1", n.src, "a constant expression has no '%s' clause: its ?: condition is one expression", op)
+		return b.notConst("11.2.1", n.src, "a constant expression has no '%s' clause: a cond_predicate is not a constant_expression", op)
 	}
 	return b.notConst("11.3", n.src, "operator %s is not supported in constant expressions", op)
 }
