@@ -3,5 +3,6 @@
 // kind: semantic
 // error-line: 5
 module m #(localparam int A = 1, type T) ();
-  int x = A;
+  T x;
+  int y = A;
 endmodule

@@ -3,4 +3,5 @@
 // kind: semantic
 // error-line: 5
 module m #(localparam type T) ();
+  T x;
 endmodule

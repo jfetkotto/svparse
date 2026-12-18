@@ -392,11 +392,14 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 				p.TypeValue, p.Valid = t, !sema.IsInvalid(t)
 			} else if e.missingOverride(n, sym, p.Local, overridden) {
 				// reported at the instance
-			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && decl.IsLocal && decl.DefaultExpr == nil {
-				// A localparam has nothing to override it, so a missing type
-				// is an error here, as a missing value is for a value
-				// parameter (LRM 6.20.1 footnote 22: not legal to omit the
-				// data_type of a localparam in a parameter_port_list).
+			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && p.Local && decl.DefaultExpr == nil && !decl.Assigned && noOverrideScope(sym, decl) {
+				// Nothing can override a local parameter, so a missing type is
+				// an error here, as a missing value is for a value parameter
+				// (LRM 6.20.1 footnote 22: not legal to omit the data_type of
+				// a localparam in a parameter_port_list). "parameter" in the
+				// body of an element with a parameter port list is a synonym
+				// for "localparam" (LRM 6.20.1). A default that was written but
+				// is malformed is a syntax error already, not a missing one.
 				e.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "local type parameter %q has no type", sym.Name)
 			} else if decl, ok := sym.Decl.(*ast.Parameter); ok && decl.DefaultExpr != nil {
 				// With the instance's values: "type T = logic [W-1:0]"
@@ -423,7 +426,7 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 			c, ds := e.model.ParamValue(sym, n.Env)
 			e.addAll(ds)
 			p.Value, p.Valid = c, len(ds) == 0 && !c.Invalid()
-			if len(ds) == 0 && c.Invalid() && !e.standalone && !e.defaultFails(n, sym) {
+			if d, _ := sym.Decl.(*ast.Parameter); len(ds) == 0 && c.Invalid() && !e.standalone && !e.defaultFails(n, sym) && (d == nil || d.DefaultExpr != nil || !d.Assigned) {
 				e.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 			}
 		}
@@ -737,4 +740,22 @@ func (e *elaborator) checkUDPInstance(def *sema.Definition, inst *ast.Instantiat
 			e.errorf(diag.CodeTooManyPorts, "29.8", in.Pos(), "primitive %q has %d terminals, not %d", def.Name, len(ports), len(in.Connections))
 		}
 	}
+}
+
+// noOverrideScope reports whether a local type parameter with no default is one
+// that LRM 6.20.1 footnote 22 rules out: a localparam, or a parameter in the
+// body of a module, interface or program that has a parameter port list. Those
+// of packages, classes, blocks and the compilation unit are not judged here.
+func noOverrideScope(sym *sema.Symbol, decl *ast.Parameter) bool {
+	if decl.IsLocal {
+		return true
+	}
+	if sym.Scope == nil {
+		return false
+	}
+	switch sym.Scope.Kind {
+	case sema.ScopeModule, sema.ScopeInterface, sema.ScopeProgram:
+		return true
+	}
+	return false
 }

@@ -440,6 +440,7 @@ func (p *parser) parseParamPortEntry(group []preprocessor.Token, prev *ast.Param
 	if sub.peek().Kind == token.KindAssign {
 		eq := sub.advance()
 		value := sub.remainingTokens()
+		param.Assigned = true
 		param.DefaultExpr = deferSpan(value)
 		sub.requireValue(eq, value)
 	} else if sub.pos < len(sub.toks) {

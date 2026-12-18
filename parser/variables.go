@@ -397,6 +397,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 	if p.peek().Kind == token.KindAssign {
 		eq := p.advance()
 		value := collectDefault(token.KindComma, token.KindSemi)
+		first.Assigned = true
 		first.DefaultExpr = deferSpan(value)
 		p.requireValue(eq, value)
 	}
@@ -413,6 +414,7 @@ func (p *parser) parseParameterDecl() ([]ast.Decl, bool) {
 		if p.peek().Kind == token.KindAssign {
 			eq := p.advance()
 			value := collectDefault(token.KindComma, token.KindSemi)
+			next.Assigned = true
 			next.DefaultExpr = deferSpan(value)
 			p.requireValue(eq, value)
 		}

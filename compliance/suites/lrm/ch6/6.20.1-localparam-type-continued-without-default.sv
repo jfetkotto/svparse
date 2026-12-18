@@ -4,4 +4,5 @@
 // error-line: 5
 module m #(localparam type T = int, U) ();
   T x;
+  U y;
 endmodule
