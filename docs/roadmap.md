@@ -407,6 +407,17 @@ note under it. The history of how v2.0.1 was built is in git.
       one line unless its clause says otherwise, and 22.5.1 speaks of a
       backslash-newline only for the macro text, so neither form is plainly
       settled; a decision.
+      DECIDED 2026-12-19: keep accepting a formal list closed on a later line,
+      and keep reporting the backslash-continued form. Tools: the multi-line
+      list is accepted by slang and Verilator 5.052 and rejected by Yosys
+      0.70; the backslash form is rejected by slang, accepted by Yosys and
+      read differently by Verilator. What remains: continue onto a later line
+      only while the tokens still form `formal_argument {, formal_argument}`,
+      and otherwise treat the list as unclosed and end it at its logical line,
+      so that a stray `)` far below cannot swallow the code between (`` `define
+      F(a, b`` then modules `m` and `n` holding a stray `)` leaves only the
+      last module) and default text does not span lines (slang rejects that).
+      Optionally, later, an off-by-default lint citing LRM 22.2.
 - [ ] `bugfix/define-text-spanning-tokens`: a define's macro text ends at the
       first token on a later line than the one it started on, so text after
       a block comment spanning lines, or after a triple-quoted string spanning
