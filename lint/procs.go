@@ -2,6 +2,7 @@ package lint
 
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -93,7 +94,8 @@ func classify(a *ast.Always, scope *sema.Scope) *process {
 }
 
 // localNames are the variables declared inside a statement: block locals and
-// loop variables. They are temporaries, not state of the module.
+// loop variables. They are temporaries, not state of the module. The map is
+// keyed by canonical name (LRM 5.6.1), so look it up with ident.Canon.
 func localNames(s ast.Stmt) map[string]bool {
 	out := map[string]bool{}
 	ast.Inspect(s, func(n ast.Node) bool {
@@ -101,18 +103,18 @@ func localNames(s ast.Stmt) map[string]bool {
 		case *ast.Block:
 			for _, d := range n.Decls {
 				if v, ok := d.(*ast.Variable); ok {
-					out[v.Name] = true
+					out[ident.Canon(v.Name)] = true
 				}
 			}
 		case *ast.For:
 			for _, d := range n.InitDecls {
 				if v, ok := d.(*ast.Variable); ok {
-					out[v.Name] = true
+					out[ident.Canon(v.Name)] = true
 				}
 			}
 		case *ast.Foreach:
 			for _, name := range n.Vars {
-				out[name] = true
+				out[ident.Canon(name)] = true
 			}
 		}
 		return true

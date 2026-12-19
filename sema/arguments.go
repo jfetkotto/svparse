@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -157,7 +158,7 @@ type refFormalKey struct {
 
 func formalIndex(formals []ast.Arg, name string) int {
 	for k := range formals {
-		if formals[k].Name == name {
+		if ident.Same(formals[k].Name, name) {
 			return k
 		}
 	}

@@ -1,6 +1,9 @@
 package sema
 
-import "github.com/jfetkotto/svparse/v2/ast"
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
+)
 
 // virtualInterface is the type "virtual name #(...)" (LRM 25.9), with the
 // values its parameter overrides give, worked out where the type is written.
@@ -36,11 +39,11 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 		}
 		var decl *ast.Parameter
 		for j := range cont.Params {
-			if cont.Params[j].Name == pname {
+			if ident.Same(cont.Params[j].Name, pname) {
 				decl = &cont.Params[j]
 			}
 		}
-		sym := is.syms[pname]
+		sym := is.syms[key(pname)]
 		if decl == nil || sym == nil || po.ValueExpr == nil {
 			return vi
 		}

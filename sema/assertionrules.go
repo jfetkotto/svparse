@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -55,7 +56,7 @@ func (c *nameChecker) assertErr(clause string, at ast.Position, msg string) {
 func portNames(ports []ast.Arg) map[string]bool {
 	m := map[string]bool{}
 	for _, p := range ports {
-		m[p.Name] = true
+		m[canonName(p.Name)] = true
 	}
 	return m
 }
@@ -64,7 +65,7 @@ func portNames(ports []ast.Arg) map[string]bool {
 func refersTo(e ast.Expr, name string) bool {
 	found := false
 	ast.Inspect(e, func(x ast.Node) bool {
-		if id, ok := x.(*ast.Ident); ok && id.Name == name {
+		if id, ok := x.(*ast.Ident); ok && ident.Same(id.Name, name) {
 			found = true
 		}
 		return !found
@@ -99,7 +100,7 @@ func advancesClock(e ast.Expr) bool {
 func (c *nameChecker) nonConstant(s *Scope, e ast.Expr, formals map[string]bool) bool {
 	bad := false
 	ast.Inspect(e, func(x ast.Node) bool {
-		if id, ok := x.(*ast.Ident); ok && !formals[id.Name] {
+		if id, ok := x.(*ast.Ident); ok && !formals[canonName(id.Name)] {
 			if sym := s.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymPort) {
 				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
 					bad = true
@@ -153,7 +154,7 @@ func (c *nameChecker) sequenceOperators(s *Scope, e ast.Expr, formals map[string
 		case *ast.Call:
 			c.sampledArgs(s, n, formals)
 		case *ast.MemberSelect:
-			if id, ok := n.X.(*ast.Ident); ok && n.Member != "triggered" && n.Member != "matched" && !formals[id.Name] {
+			if id, ok := n.X.(*ast.Ident); ok && n.Member != "triggered" && n.Member != "matched" && !formals[canonName(id.Name)] {
 				if sym := s.Lookup(id.Name).Symbol; sym != nil {
 					if _, isSeq := sym.Decl.(*ast.SequenceDecl); isSeq {
 						c.assertErr("16.13.6", n.Pos(), "a sequence has the methods triggered and matched, not "+n.Member+"")
@@ -191,7 +192,7 @@ func (c *nameChecker) assertionCalls(s *Scope, e ast.Expr, formals map[string]bo
 			return true
 		}
 		id, ok := call.Func.(*ast.Ident)
-		if !ok || formals[id.Name] {
+		if !ok || formals[canonName(id.Name)] {
 			return true
 		}
 		sym := s.Lookup(id.Name).Symbol

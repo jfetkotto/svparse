@@ -41,10 +41,10 @@ func (c *nameChecker) importRules(s *Scope, n *ast.Import) {
 	if c.imports[s] == nil {
 		c.imports[s] = map[string]string{}
 	}
-	if prev, dup := c.imports[s][n.Member]; dup && prev != n.Package {
+	if prev, dup := c.imports[s][canonName(n.Member)]; dup && !sameName(prev, n.Package) {
 		add("26.3", n.Pos(), n.Member+" is imported from both "+prev+" and "+n.Package+"")
 	}
-	c.imports[s][n.Member] = n.Package
+	c.imports[s][canonName(n.Member)] = n.Package
 }
 
 // exportRules checks "export pkg::name": the package exists and its name was
@@ -63,11 +63,11 @@ func (c *nameChecker) exportRules(s *Scope, n *ast.Export) {
 	if n.Member == "*" || n.Member == "" {
 		return
 	}
-	if s.explicit[n.Member] == n.Package {
+	if sameName(s.explicit[key(n.Member)], n.Package) {
 		return
 	}
 	for _, w := range s.wildcards {
-		if w == n.Package {
+		if sameName(w, n.Package) {
 			return
 		}
 	}
@@ -182,12 +182,12 @@ func (c *nameChecker) importedAfterUse(s *Scope, id *ast.Ident, res Result) {
 	if res.Symbol == nil || res.Via == "" || c.suppress > 0 {
 		return
 	}
-	name := canonName(id.Name)
+	k := key(id.Name)
 	for sc := s; sc != nil; sc = sc.Parent {
-		if _, own := sc.syms[name]; own {
+		if _, own := sc.syms[k]; own {
 			return
 		}
-		if _, ok := sc.explicit[id.Name]; ok || sc.Kind == ScopeUnit {
+		if _, ok := sc.explicit[k]; ok || sc.Kind == ScopeUnit {
 			return // the unit orders its imports itself (lookupIn)
 		}
 		imps, syms := c.wildcardImports(sc, id.Name)

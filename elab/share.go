@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"hash/maphash"
 	"slices"
 
@@ -389,7 +390,7 @@ func sameNested(a, b *Node) bool {
 	}
 	for i, p := range x {
 		q := y[i]
-		if p.Name != q.Name || p.Def != q.Def || (p.Env == nil) != (q.Env == nil) {
+		if !ident.Same(p.Name, q.Name) || p.Def != q.Def || (p.Env == nil) != (q.Env == nil) {
 			return false
 		}
 		if p.Env != nil && !sameEnv(p.Env, q.Env) || !sameNested(p, q) {

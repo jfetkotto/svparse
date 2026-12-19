@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"sort"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -59,7 +60,7 @@ func assignments(body ast.Stmt, f func(a *ast.Assign, root string)) {
 			return true
 		}
 		for _, root := range lvalueRoots(a.LHS) {
-			if !locals[root] {
+			if !locals[ident.Canon(root)] {
 				f(a, root)
 				break // one report per assignment
 			}
@@ -120,27 +121,37 @@ func caseKeyword(cs *ast.Case) string {
 }
 
 // flow is what a statement assigns: the signals it assigns on every path, and
-// those it assigns on some path (with where first).
+// those it assigns on some path (with where first). Both are keyed by
+// canonical name, so "\\q " and q are one signal (LRM 5.6.1).
 type flow struct {
 	definite map[string]bool
-	possible map[string]ast.Position
+	possible map[string]site
 }
 
-func newFlow() flow { return flow{definite: map[string]bool{}, possible: map[string]ast.Position{}} }
+// site is where a signal is first assigned, and its name as written there.
+type site struct {
+	at   ast.Position
+	name string
+}
+
+func newFlow() flow { return flow{definite: map[string]bool{}, possible: map[string]site{}} }
 
 func (f flow) addPossible(name string, at ast.Position) {
-	if _, ok := f.possible[name]; !ok {
-		f.possible[name] = at
+	if _, ok := f.possible[ident.Canon(name)]; !ok {
+		f.possible[ident.Canon(name)] = site{at, name}
 	}
 }
+
+// addDefinite notes that name is assigned on every path.
+func (f flow) addDefinite(name string) { f.definite[ident.Canon(name)] = true }
 
 // seq appends the flow of a statement run after f.
 func (f flow) seq(g flow) {
 	for k := range g.definite {
 		f.definite[k] = true
 	}
-	for k, at := range g.possible {
-		f.addPossible(k, at)
+	for _, at := range g.possible {
+		f.addPossible(at.name, at.at)
 	}
 }
 
@@ -163,8 +174,8 @@ func branch(alts []flow) flow {
 		}
 	}
 	for _, a := range alts {
-		for k, at := range a.possible {
-			out.addPossible(k, at)
+		for _, at := range a.possible {
+			out.addPossible(at.name, at.at)
 		}
 	}
 	return out
@@ -399,12 +410,12 @@ func (f folder) assigned(s ast.Stmt) flow {
 		return f.assigned(s.Body)
 	case *ast.Assign:
 		for _, root := range lvalueRoots(s.LHS) {
-			out.definite[root] = true
+			out.addDefinite(root)
 			out.addPossible(root, s.Pos())
 		}
 	case *ast.ProcAssign:
 		for _, root := range lvalueRoots(s.LHS) {
-			out.definite[root] = true
+			out.addDefinite(root)
 			out.addPossible(root, s.Pos())
 		}
 	case *ast.If:
@@ -478,14 +489,14 @@ func checkLatches(c *Context) {
 		locals := localNames(p.body)
 		fl := f.assigned(p.body)
 		var names []string
-		for name := range fl.possible {
-			if !fl.definite[name] && !locals[name] {
-				names = append(names, name)
+		for k := range fl.possible {
+			if !fl.definite[k] && !locals[k] {
+				names = append(names, k)
 			}
 		}
 		sort.Strings(names)
-		for _, name := range names {
-			at := fl.possible[name]
+		for _, k := range names {
+			at, name := fl.possible[k].at, fl.possible[k].name
 			if seen[finding{at, name}] {
 				continue
 			}
@@ -528,7 +539,7 @@ func checkSensitivity(c *Context) {
 		for _, ev := range p.control.Events {
 			ast.Inspect(ev.X, func(n ast.Node) bool {
 				if id, ok := n.(*ast.Ident); ok {
-					listed[id.Name] = true
+					listed[ident.Canon(id.Name)] = true
 				}
 				return true
 			})
@@ -536,18 +547,19 @@ func checkSensitivity(c *Context) {
 		locals := localNames(p.body)
 		written := map[string]bool{}
 		assignedAny := assignedBy(p.body)
-		for name := range assignedAny.possible {
-			written[name] = true
+		for k := range assignedAny.possible {
+			written[k] = true
 		}
 		missing := map[string]bool{}
 		for _, name := range readNames(p.body) {
-			if listed[name] || locals[name] || written[name] || missing[name] {
+			k := ident.Canon(name)
+			if listed[k] || locals[k] || written[k] || missing[k] {
 				continue
 			}
 			if res := p.scope.Lookup(name); res.Symbol == nil || !isSignal(res.Symbol.Kind) {
 				continue // a parameter, enum constant, function, ...
 			}
-			missing[name] = true
+			missing[k] = true
 			c.Report(p.node.Pos(), "%q is read but is not in the sensitivity list", name)
 		}
 	})

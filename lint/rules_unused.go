@@ -51,7 +51,7 @@ func init() {
 
 // deliberatelyUnused matches the names engineers give signals they know are
 // unused: a leading underscore, or "unused"/"dummy" at the start.
-var deliberatelyUnused = regexp.MustCompile(`(?i)^(_|unused|dummy)`)
+var deliberatelyUnused = regexp.MustCompile(`(?i)^\\?(_|unused|dummy)`)
 
 // eachSignalScope calls f for the scope of every module and program, and of
 // the generate blocks inside it, in definition order. Interfaces are skipped:

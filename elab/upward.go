@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -59,17 +60,28 @@ func (e *elaborator) awaitBound() bool {
 	}
 }
 
+// elementOf reports whether child, the name of a node, is an element of the
+// instance or block array name ("g[0]" of g), either spelled escaped or not
+// (LRM 5.6.1).
+func elementOf(child, name string) bool {
+	i := strings.LastIndexByte(child, '[')
+	for i > 0 && child[i-1] == ']' {
+		i = strings.LastIndexByte(child[:i-1], '[')
+	}
+	return i > 0 && ident.Same(child[:i], name)
+}
+
 // seesUpward reports whether name, the first component of a hierarchical name
 // used inside n, is found searching upward from n: an instance or module of
 // that name at or above n, a child of one of them (an element of an instance
 // or block array included), or a declaration in one.
 func (n *Node) seesUpward(name string) bool {
 	for scope := n; scope != nil; scope = scope.Parent {
-		if scope.Kind == KindInstance && (scope.Name == name || (scope.Def != nil && scope.Def.Name == name) || scope.ModuleName == name) {
+		if scope.Kind == KindInstance && (ident.Same(scope.Name, name) || (scope.Def != nil && ident.Same(scope.Def.Name, name)) || ident.Same(scope.ModuleName, name)) {
 			return true
 		}
 		for _, c := range scope.Children {
-			if c.Name == name || strings.HasPrefix(c.Name, name+"[") {
+			if ident.Same(c.Name, name) || elementOf(c.Name, name) {
 				return true
 			}
 		}

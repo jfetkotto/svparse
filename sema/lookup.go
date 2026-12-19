@@ -55,11 +55,11 @@ func (s *Scope) Lookup(name string) Result {
 // (LRM 3.12.1). Filtering here, not on a copy of the scope, keeps a lookup
 // that reaches $unit from allocating.
 func (s *Scope) lookupIn(name string, before int) (Result, bool) {
-	key := canonName(name)
-	if sym, ok := s.syms[key]; ok && (before <= 0 || s.nameAt[key] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
+	k := key(name)
+	if sym, ok := s.syms[k]; ok && (before <= 0 || s.nameAt[k] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
 		return Result{Symbol: sym}, true
 	}
-	if pkg, ok := s.explicit[name]; ok && (before <= 0 || s.explicitAt[name] <= before) {
+	if pkg, ok := s.explicit[k]; ok && (before <= 0 || s.explicitAt[k] <= before) {
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
 			return Result{Symbol: sym, Via: pkg}, true
 		}
@@ -111,7 +111,7 @@ func (m *Model) packageMember(pkg, name string, seen map[string]bool) (*Symbol, 
 	if !ok {
 		return nil, false
 	}
-	if sym, ok := sc.syms[name]; ok {
+	if sym, ok := sc.syms[key(name)]; ok {
 		return sym, true
 	}
 	if seen == nil {
@@ -119,7 +119,7 @@ func (m *Model) packageMember(pkg, name string, seen map[string]bool) (*Symbol, 
 	}
 	seen[pkg] = true
 	for _, e := range sc.exports {
-		if e.name != "*" && e.name != name {
+		if e.name != "*" && !sameName(e.name, name) {
 			continue
 		}
 		if e.pkg == "*" {
@@ -138,7 +138,7 @@ func (m *Model) packageMember(pkg, name string, seen map[string]bool) (*Symbol, 
 
 // importedMember resolves name through the scope's own imports only.
 func (s *Scope) importedMember(name string, seen map[string]bool) (*Symbol, bool) {
-	if pkg, ok := s.explicit[name]; ok {
+	if pkg, ok := s.explicit[key(name)]; ok {
 		if sym, ok := s.model().packageMember(pkg, name, seen); ok {
 			return sym, true
 		}
@@ -161,7 +161,7 @@ func (m *Model) inheritedMember(cs *Scope, name string, depth int) (*Symbol, boo
 	if super == nil {
 		return nil, false
 	}
-	if sym, ok := super.syms[name]; ok {
+	if sym, ok := super.syms[key(name)]; ok {
 		return sym, true
 	}
 	return m.inheritedMember(super, name, depth+1)
@@ -290,7 +290,7 @@ func (s *Scope) lookupQualified(path []string, depth int) Result {
 		if cur == nil {
 			return Result{}
 		}
-		sym, ok := cur.syms[name]
+		sym, ok := cur.syms[key(name)]
 		if !ok && cur.Kind == ScopeClass {
 			sym, ok = m.inheritedMember(cur, name, depth)
 		}
@@ -366,7 +366,7 @@ func (s *Scope) LookupPath(path []string) (*Symbol, []string) {
 		if child == nil {
 			return sym, path[i:]
 		}
-		next, ok := child.syms[path[i]]
+		next, ok := child.syms[key(path[i])]
 		if !ok {
 			return sym, path[i:]
 		}
@@ -416,7 +416,7 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		return NameType
 	case *ast.Ident:
 		res = s.Lookup(e.Name)
-		if _, builtin := builtinClasses[e.Name]; builtin && res.Symbol == nil {
+		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
 		}
 	case *ast.ScopedName:

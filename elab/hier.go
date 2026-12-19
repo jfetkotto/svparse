@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -38,7 +39,7 @@ func (n *Node) ResolveHier(path []string) (HierRef, bool) {
 		for root.Parent != nil {
 			root = root.Parent
 		}
-		if len(path) < 2 || root.Name != path[1] {
+		if len(path) < 2 || !ident.Same(root.Name, path[1]) {
 			return HierRef{}, false
 		}
 		return resolveInside(root, path[2:])
@@ -47,7 +48,7 @@ func (n *Node) ResolveHier(path []string) (HierRef, bool) {
 	rest := path
 	for scope := n; scope != nil && cur == nil; scope = scope.Parent {
 		switch {
-		case scope.Name == path[0] && scope.Kind == KindInstance:
+		case ident.Same(scope.Name, path[0]) && scope.Kind == KindInstance:
 			cur, rest = scope, path[1:]
 		case scope.Child(path[0]) != nil:
 			cur, rest = scope.Child(path[0]), path[1:]
@@ -92,7 +93,7 @@ func (d *Design) ResolveHier(path []string) (HierRef, bool) {
 		return HierRef{}, false
 	}
 	for _, t := range d.Tops {
-		if t.Name == path[0] {
+		if ident.Same(t.Name, path[0]) {
 			return resolveInside(t, path[1:])
 		}
 	}
@@ -141,7 +142,7 @@ func (e *elaborator) bindDirectives() []*ast.Bind {
 func (e *elaborator) bindTargets(d *Design, b *ast.Bind) []*Node {
 	var base []*Node
 	d.Walk(func(n *Node) bool {
-		if n.Kind == KindInstance && n.Def != nil && n.Def.Name == b.Target {
+		if n.Kind == KindInstance && n.Def != nil && ident.Same(n.Def.Name, b.Target) {
 			base = append(base, n)
 		}
 		return true

@@ -3,6 +3,7 @@ package sema
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // This file checks where "this", "super" and the members of an instance may
@@ -181,10 +182,10 @@ func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
 		ast.Inspect(st, func(x ast.Node) bool {
 			switch v := x.(type) {
 			case *ast.Variable:
-				local[v.Name] = true
+				local[canonName(v.Name)] = true
 			case *ast.Foreach:
 				for _, name := range v.Vars {
-					local[name] = true
+					local[canonName(name)] = true
 				}
 			}
 			return true
@@ -200,7 +201,7 @@ func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
 			case *ast.NamedArg:
 				return false
 			case *ast.Ident:
-				if local[v.Name] {
+				if local[canonName(v.Name)] {
 					return true
 				}
 				sym := s.Lookup(v.Name).Symbol
@@ -280,7 +281,7 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 	for sc, i := owner, 0; sc != nil && prop == nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
 		if cl, ok := sc.Node.(*ast.Class); ok {
 			for _, d := range cl.Body {
-				if v, ok := d.(*ast.Variable); ok && v.Name == name {
+				if v, ok := d.(*ast.Variable); ok && ident.Same(v.Name, name) {
 					prop = v
 				}
 			}
@@ -318,12 +319,12 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 		var pRet ast.Type
 		switch p := d.(type) {
 		case *ast.Function:
-			if p.Name != name || !p.Prototype || p.Scope != "" || !isFunc {
+			if !sameName(p.Name, name) || !p.Prototype || p.Scope != "" || !isFunc {
 				continue
 			}
 			pArgs, pRet = p.Args, p.ReturnType
 		case *ast.Task:
-			if p.Name != name || !p.Prototype || p.Scope != "" || isFunc {
+			if !sameName(p.Name, name) || !p.Prototype || p.Scope != "" || isFunc {
 				continue
 			}
 			pArgs = p.Args
@@ -341,7 +342,7 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 		}
 		for i := range args {
 			switch {
-			case pArgs[i].Name != "" && args[i].Name != pArgs[i].Name:
+			case pArgs[i].Name != "" && !sameName(args[i].Name, pArgs[i].Name):
 				// A prototype may leave a name out (LRM A.2.7 footnote 28), and then
 				// has none to match.
 				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %q in its extern declaration", args[i].Name, class, name, pArgs[i].Name)
@@ -380,13 +381,13 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 	given := map[string]bool{}
 	for i, po := range t.ParamOverrides {
 		if po.Name != "" {
-			given[po.Name] = true
+			given[canonName(po.Name)] = true
 		} else if i < len(params) {
-			given[params[i].Name] = true
+			given[canonName(params[i].Name)] = true
 		}
 	}
 	for _, p := range params {
-		if p.DefaultExpr != nil || given[p.Name] {
+		if p.DefaultExpr != nil || given[canonName(p.Name)] {
 			continue
 		}
 		for s := b.scope; s != nil; s = s.Parent {

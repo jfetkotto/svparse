@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -131,7 +132,7 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		}
 		var p *ast.Parameter
 		for j := range decl.Params {
-			if decl.Params[j].Name == name {
+			if ident.Same(decl.Params[j].Name, name) {
 				p = &decl.Params[j]
 			}
 		}

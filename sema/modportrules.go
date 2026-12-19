@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -63,12 +64,12 @@ func (m *Model) throughModport(s *Scope, x ast.Expr) (*ast.Modport, *Scope) {
 // and listed false when it does not list it.
 func modportDirection(mp *ast.Modport, name string) (dir ast.Direction, listed bool) {
 	for _, p := range mp.Ports {
-		if p.Name == name {
+		if ident.Same(p.Name, name) {
 			return p.Direction, true
 		}
 	}
 	for _, o := range mp.Others {
-		if o.Name == name {
+		if ident.Same(o.Name, name) {
 			return o.Direction, true
 		}
 	}

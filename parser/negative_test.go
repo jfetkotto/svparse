@@ -1143,3 +1143,28 @@ func TestValueParameterListContinuation(t *testing.T) {
 		"module m #(int A = 1, ) (); endmodule",
 	)
 }
+
+// An escaped identifier is the simple identifier of the same characters (LRM
+// 5.6.1), so an end label or a non-ANSI port declaration matches it whichever
+// is escaped; a different name, escaped or not, is still reported.
+func TestEscapedIdentifierMatches(t *testing.T) {
+	mustAccept(t,
+		"module \\m ; endmodule : m",
+		"module m; endmodule : \\m ",
+		"module m; initial begin : \\b end : b endmodule",
+		"module m; initial fork : b join : \\b endmodule",
+		"class \\C ; endclass : C",
+		"function int f(); return 1; endfunction : \\f ",
+		"module m(\\a , b); input a; output \\b ; endmodule",
+	)
+	mustReport(t,
+		"module \\m ; endmodule : n",
+		"module m; endmodule : \\n ",
+		"module m; initial begin : \\b end : c endmodule",
+		"module m; initial begin : b end : \\b2 endmodule",
+		"module \\m+ ; endmodule : m",
+		"module m(\\a ); input b; endmodule",
+		"module m(a); input \\b ; endmodule",
+		"module m(\\a , a); input a; input \\a ; endmodule",
+	)
+}

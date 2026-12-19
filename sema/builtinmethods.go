@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 	"strings"
 
@@ -185,7 +186,7 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 		if at < 0 {
 			return strConst(""), true
 		}
-		return strConst(t.Members[at].Name), true
+		return strConst(ident.Bare(t.Members[at].Name)), true // LRM 5.6.1
 	}
 	if at < 0 {
 		// Not a member: the default initial value of the type (LRM 6.19.5.3).

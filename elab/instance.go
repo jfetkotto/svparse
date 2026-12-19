@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"maps"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 // "#(...)" list or by a defparam. It is evaluated where it was written (scope,
 // env), not in the instance it applies to.
 type override struct {
+	name  string   // the parameter's name as written, for a message
 	expr  ast.Expr // nil for ".P()", which leaves the default
 	scope *sema.Scope
 	env   *sema.Env
@@ -83,7 +85,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	}
 	for _, dp := range forwarded {
 		if len(dp.path) == 1 {
-			overrides[dp.path[0]] = override{expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at} // a defparam beats a #() override
+			overrides[ident.Canon(dp.path[0])] = override{name: dp.path[0], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at} // a defparam beats a #() override
 		} else {
 			n.defparams = append(n.defparams, dp)
 		}
@@ -257,12 +259,12 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 	bySym := map[string]*sema.Symbol{}
 	syms := paramSymbols(scope)
 	for _, sym := range syms {
-		bySym[sym.Name] = sym
+		bySym[ident.Canon(sym.Name)] = sym
 	}
 	// Deterministic order: the declaration order of the parameters overridden.
 	overridden := map[*sema.Symbol]bool{}
 	for _, sym := range syms {
-		ov, ok := overrides[sym.Name]
+		ov, ok := overrides[ident.Canon(sym.Name)]
 		if !ok {
 			continue
 		}
@@ -314,7 +316,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 	}
 	for name, ov := range overrides {
 		if _, ok := bySym[name]; !ok {
-			e.errorf(diag.CodeUnknownParameter, "23.10", ov.at, "module %q has no parameter %q", n.Def.Name, name)
+			e.errorf(diag.CodeUnknownParameter, "23.10", ov.at, "module %q has no parameter %q", n.Def.Name, ov.name)
 		}
 	}
 
@@ -487,7 +489,7 @@ func (e *elaborator) collectDefparams(n *Node, scope *sema.Scope, decls []ast.De
 				if !ok || len(path) < 2 {
 					continue
 				}
-				if n.Parent == nil && path[0] == n.Name && len(path) > 2 {
+				if n.Parent == nil && ident.Same(path[0], n.Name) && len(path) > 2 {
 					path = path[1:] // "top.u.P" written inside top
 				}
 				n.defparams = append(n.defparams, defparam{path: path, expr: a.RHS, scope: scope, env: n.Env, at: a.Pos()})
@@ -515,7 +517,7 @@ func dotted(x ast.Expr) ([]string, bool) {
 func forwardedFor(n *Node, child string) []defparam {
 	var out []defparam
 	for _, dp := range n.defparams {
-		if dp.path[0] == child {
+		if ident.Same(dp.path[0], child) {
 			out = append(out, defparam{path: dp.path[1:], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at})
 		}
 	}
@@ -600,10 +602,10 @@ func (e *elaborator) overridesOf(n *Node, sc *sema.Scope, def *sema.Definition, 
 			}
 			name = names[i]
 		}
-		if _, dup := ov[name]; dup {
+		if _, dup := ov[ident.Canon(name)]; dup {
 			e.errorf(diag.CodeDuplicatePortConnection, "23.10", po.Pos(), "parameter %q of %q is overridden more than once", name, def.Name)
 		}
-		ov[name] = override{expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
+		ov[ident.Canon(name)] = override{name: name, expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
 	}
 	return ov
 }

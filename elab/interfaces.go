@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 	"strings"
 
@@ -42,16 +43,16 @@ func isInterfaceInstance(c *Node) bool {
 func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
 	for _, n := range interfaceScopes(parent) {
 		for _, c := range n.Children {
-			if c.Name == name && isInterfaceInstance(c) {
+			if ident.Same(c.Name, name) && isInterfaceInstance(c) {
 				return c
 			}
 		}
 		for _, b := range n.Ports {
-			if b.Name == name && b.Interface != nil {
+			if ident.Same(b.Name, name) && b.Interface != nil {
 				return b.Interface
 			}
 			for _, el := range b.Elements {
-				if el.Name == name {
+				if ident.Same(el.Name, name) {
 					return el.Interface
 				}
 			}
@@ -65,7 +66,7 @@ func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
 func (e *elaborator) failedInterfacePort(parent *Node, name string) bool {
 	for _, n := range interfaceScopes(parent) {
 		for _, b := range n.Ports {
-			if b.Name == name {
+			if ident.Same(b.Name, name) {
 				return b.Failed
 			}
 		}
@@ -142,13 +143,13 @@ func findInterfaceArray(parent *Node, name string) *ifaceArray {
 	for _, n := range interfaceScopes(parent) {
 		for _, c := range n.Children {
 			in, ok := c.Decl.(*ast.Instance)
-			if !ok || in.Name != name || len(in.UnpackedDims) == 0 || !isInterfaceInstance(c) {
+			if !ok || !ident.Same(in.Name, name) || len(in.UnpackedDims) == 0 || !isInterfaceInstance(c) {
 				continue
 			}
 			owner := n
 			return &ifaceArray{dims: in.UnpackedDims, scope: owner.Scope, env: owner.Env, at: in.Pos(), elem: func(nm string) *Node {
 				for _, c := range owner.Children {
-					if c.Name == nm && isInterfaceInstance(c) {
+					if ident.Same(c.Name, nm) && isInterfaceInstance(c) {
 						return c
 					}
 				}
@@ -157,7 +158,7 @@ func findInterfaceArray(parent *Node, name string) *ifaceArray {
 		}
 		for i := range n.Ports {
 			pb := &n.Ports[i]
-			if pb.Name != name || len(pb.Elements) == 0 {
+			if !ident.Same(pb.Name, name) || len(pb.Elements) == 0 {
 				continue
 			}
 			p, ok := pb.Port.Decl.(*ast.Port)
@@ -167,7 +168,7 @@ func findInterfaceArray(parent *Node, name string) *ifaceArray {
 			els := pb.Elements
 			return &ifaceArray{dims: p.UnpackedDims, scope: n.Scope, env: n.Env, at: p.Pos(), elem: func(nm string) *Node {
 				for _, el := range els {
-					if el.Name == nm {
+					if ident.Same(el.Name, nm) {
 						return el.Interface
 					}
 				}
@@ -315,12 +316,12 @@ func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, x ast.Expr) (in 
 // an array of them, called name.
 func holdsInterface(n *Node, name string) bool {
 	for _, c := range n.Children {
-		if in, ok := c.Decl.(*ast.Instance); ok && in.Name == name && isInterfaceInstance(c) {
+		if in, ok := c.Decl.(*ast.Instance); ok && ident.Same(in.Name, name) && isInterfaceInstance(c) {
 			return true
 		}
 	}
 	for i := range n.Ports {
-		if b := &n.Ports[i]; b.Name == name && (b.Interface != nil || len(b.Elements) > 0) {
+		if b := &n.Ports[i]; ident.Same(b.Name, name) && (b.Interface != nil || len(b.Elements) > 0) {
 			return true
 		}
 	}
@@ -393,7 +394,7 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		e.missingInterface(in, b, base, at, fail)
 		return
 	}
-	if want.Interface != "" && ifc.Def.Name != want.Interface {
+	if want.Interface != "" && !ident.Same(ifc.Def.Name, want.Interface) {
 		fail("25.3", "port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
 		return
 	}
@@ -561,7 +562,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	}
 	if len(elems) > 0 {
 		first := elems[0].Interface
-		if want.Interface != "" && first.Def.Name != want.Interface {
+		if want.Interface != "" && !ident.Same(first.Def.Name, want.Interface) {
 			fail("23.3.3.5", "port %q expects interface %q, not %q", b.Name, want.Interface, first.Def.Name)
 			return
 		}
@@ -594,7 +595,7 @@ func (e *elaborator) modportOf(inst *Node, b *PortBinding, ifc *Node, want *sema
 	switch {
 	case connected == "":
 		return want.Modport, true
-	case want.Modport != "" && connected != want.Modport:
+	case want.Modport != "" && !ident.Same(connected, want.Modport):
 		e.errorf(diag.CodeInterfacePortMismatch, "25.5", b.Expr.Pos(), "port %q of %q is declared with modport %q, but is connected with %q", b.Name, inst.Def.Name, want.Modport, connected)
 		return want.Modport, true
 	}

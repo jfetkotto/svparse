@@ -8,6 +8,7 @@ package elab
 import (
 	"context"
 	"fmt"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -196,7 +197,7 @@ func (n *Node) Path() string {
 // Param returns the parameter with the given name.
 func (n *Node) Param(name string) (Param, bool) {
 	for _, p := range n.Params {
-		if p.Name == name {
+		if ident.Same(p.Name, name) {
 			return p, true
 		}
 	}
@@ -206,7 +207,7 @@ func (n *Node) Param(name string) (Param, bool) {
 // Child returns the direct child with the given name.
 func (n *Node) Child(name string) *Node {
 	for _, c := range n.Children {
-		if c.Name == name {
+		if ident.Same(c.Name, name) {
 			return c
 		}
 	}
@@ -227,24 +228,31 @@ func (n *Node) Find(path string) *Node {
 	return cur
 }
 
-// splitPath splits on dots outside brackets, so "g[1].u" has two parts.
+// splitPath splits on dots outside brackets, so "g[1].u" has two parts. An
+// escaped identifier runs to the white space that ends it, dots included,
+// and that white space is not part of the name (LRM 5.6.1), so "\top .t" is
+// \top and t.
 func splitPath(p string) []string {
 	var parts []string
 	depth, start := 0, 0
 	for i := 0; i < len(p); i++ {
 		switch p[i] {
+		case '\\':
+			for i+1 < len(p) && p[i+1] != ' ' && p[i+1] != '\t' && p[i+1] != '\n' && p[i+1] != '\r' {
+				i++
+			}
 		case '[':
 			depth++
 		case ']':
 			depth--
 		case '.':
 			if depth == 0 {
-				parts = append(parts, p[start:i])
+				parts = append(parts, strings.TrimSpace(p[start:i]))
 				start = i + 1
 			}
 		}
 	}
-	return append(parts, p[start:])
+	return append(parts, strings.TrimSpace(p[start:]))
 }
 
 // Walk calls f for n and every node below it, parents first, stopping the
@@ -291,7 +299,7 @@ func (d *Design) Reused() (instances, bodies int) { return d.taken, d.replayed }
 func (d *Design) Find(path string) *Node {
 	parts := splitPath(path)
 	for _, t := range d.Tops {
-		if t.Name == parts[0] {
+		if ident.Same(t.Name, parts[0]) {
 			return t.Find(strings.Join(parts[1:], "."))
 		}
 	}

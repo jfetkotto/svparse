@@ -44,7 +44,7 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 			}
 			name = formal[i].Name
 		}
-		given[name] = po.ValueExpr
+		given[canonName(name)] = po.ValueExpr
 	}
 	here := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
 	defer here.evaluation()()
@@ -54,11 +54,11 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 	types := map[*Symbol]Type{}
 	var parts []string
 	for _, p := range formal {
-		psym := sym.Child.syms[canonName(p.Name)]
+		psym := sym.Child.syms[key(p.Name)]
 		if psym == nil {
 			return base
 		}
-		src, at := given[p.Name], here
+		src, at := given[canonName(p.Name)], here
 		if src == nil {
 			src, at = p.DefaultExpr, inside
 		}

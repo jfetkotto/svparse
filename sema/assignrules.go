@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -277,7 +278,7 @@ func (c *checker) virtualInterfaceAssign(s *Scope, lhs Type, rhs ast.Expr) {
 	if sym == nil || sym.Kind != SymInstance {
 		return
 	}
-	if def, ok := c.m.comp.Lookup(sym.Target); ok && def.Kind == DefInterface && def.Name != vi.Interface {
+	if def, ok := c.m.comp.Lookup(sym.Target); ok && def.Kind == DefInterface && !ident.Same(def.Name, vi.Interface) {
 		c.errorf(diag.CodeIncompatibleTypes, "25.9", rhs.Pos(), "interface %s cannot be assigned to a virtual %s", def.Name, vi.Interface)
 	}
 }

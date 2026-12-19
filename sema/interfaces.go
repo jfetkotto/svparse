@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -97,7 +98,7 @@ func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, depth in
 	}
 	paramNames := map[string]bool{}
 	for _, p := range cl.Params {
-		paramNames[p.Name] = true
+		paramNames[canonName(p.Name)] = true
 	}
 	add := func(name string, ret ast.Type, args []ast.Arg) {
 		sig := signature(ret, args)
@@ -163,7 +164,7 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 	for i := range all {
 		for j := i + 1; j < len(all); j++ {
 			a, b := all[i], all[j]
-			if a.name != b.name || reported[a.name] {
+			if !ident.Same(a.name, b.name) || reported[canonName(a.name)] {
 				continue
 			}
 			conflict := false
@@ -173,7 +174,7 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 				conflict = a.sig != b.sig
 			}
 			if conflict {
-				reported[a.name] = true
+				reported[canonName(a.name)] = true
 				c.errorf(diag.CodeClassRule, "8.26.6", cl.Pos(), "class %q inherits two different prototypes of method %q (%s, %s)", cl.Name, a.name, a.owner.Name, b.owner.Name)
 			}
 		}
@@ -183,19 +184,31 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 	}
 }
 
+// declaredName is the name of a parameter or typedef as written, for a
+// message: the maps of typeConflicts hold canonical names (LRM 5.6.1).
+func declaredName(n ast.Node) string {
+	switch n := n.(type) {
+	case *ast.Parameter:
+		return n.Name
+	case *ast.Typedef:
+		return n.Name
+	}
+	return ""
+}
+
 // typeConflicts reports a parameter or type name that two of the interface
 // classes cl extends declare and cl itself does not (LRM 8.26.6.2).
 func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 	own := map[string]bool{}
 	for i := range cl.Params {
-		own[cl.Params[i].Name] = true
+		own[canonName(cl.Params[i].Name)] = true
 	}
 	for _, d := range cl.Body {
 		switch n := d.(type) {
 		case *ast.Typedef:
-			own[n.Name] = true
+			own[canonName(n.Name)] = true
 		case *ast.Parameter:
-			own[n.Name] = true
+			own[canonName(n.Name)] = true
 		}
 	}
 	seen := map[string]ast.Node{}
@@ -212,14 +225,14 @@ func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 				return
 			}
 			for i := range k.Params {
-				decls[k.Params[i].Name] = &k.Params[i]
+				decls[canonName(k.Params[i].Name)] = &k.Params[i]
 			}
 			for _, d := range k.Body {
 				switch n := d.(type) {
 				case *ast.Typedef:
-					decls[n.Name] = n
+					decls[canonName(n.Name)] = n
 				case *ast.Parameter:
-					decls[n.Name] = n
+					decls[canonName(n.Name)] = n
 				}
 			}
 			for _, r := range k.ExtendsTypes {
@@ -232,7 +245,8 @@ func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 		for name, node := range decls {
 			if prev, ok := seen[name]; ok && prev != node && !own[name] && !reported[name] {
 				reported[name] = true
-				c.errorf(diag.CodeClassRule, "8.26.6.2", cl.Pos(), "class %q inherits a different %q from each base; declare %q in the class to resolve it", cl.Name, name, name)
+				spelled := declaredName(node)
+				c.errorf(diag.CodeClassRule, "8.26.6.2", cl.Pos(), "class %q inherits a different %q from each base; declare %q in the class to resolve it", cl.Name, spelled, spelled)
 			}
 			seen[name] = node
 		}
@@ -289,9 +303,9 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 		for _, d := range k.Body {
 			switch n := d.(type) {
 			case *ast.Function:
-				have[n.Name] = true
+				have[canonName(n.Name)] = true
 			case *ast.Task:
-				have[n.Name] = true
+				have[canonName(n.Name)] = true
 			}
 		}
 	}
@@ -304,8 +318,8 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 		}
 	}
 	for _, m := range all {
-		if !have[m.name] {
-			have[m.name] = true
+		if !have[canonName(m.name)] {
+			have[canonName(m.name)] = true
 			c.errorf(diag.CodeClassRule, "8.26.2", cl.Pos(), "class %q does not provide the method %q of interface class %q", cl.Name, m.name, m.owner.Name)
 		}
 	}

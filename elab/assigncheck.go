@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"runtime"
 	"slices"
 	"strings"
@@ -452,7 +453,7 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	l, ds := c.inst.Bind(s, lhs)
 	if tg, ok := unparen(rhs).(*ast.Tagged); ok && len(ds) == 0 {
 		if u, ok := sema.Resolve(l.Type()).(*sema.Union); ok && u.Tagged {
-			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return m.Name == tg.Member })
+			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return ident.Same(m.Name, tg.Member) })
 			switch {
 			case i < 0:
 				c.errorf(diag.CodeUndeclared, sema.MemberClause(u), tg.Pos(), "%s has no member %q", u, tg.Member)
@@ -611,9 +612,9 @@ func hasMember(t sema.Type, name string) bool {
 	case *sema.Enum:
 		return enumMethods[name]
 	case *sema.Struct:
-		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return ident.Same(m.Name, name) })
 	case *sema.Union:
-		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return ident.Same(m.Name, name) })
 	case *sema.UnpackedArray:
 		return arrayMethods[name] || name == "size"
 	case *sema.DynamicArray:

@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -383,7 +384,7 @@ func (w *usageWalker) call(c *ast.Call) {
 		case *ast.NamedArg:
 			value = a.Value
 			for k := range formals {
-				if formals[k].Name == a.Name {
+				if ident.Same(formals[k].Name, a.Name) {
 					formal = &formals[k]
 				}
 			}

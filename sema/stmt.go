@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"slices"
 	"sort"
 	"strings"
@@ -229,7 +230,7 @@ func (c *checker) subroutine(s *Scope, kind, name, class string, ret ast.Type, s
 		// An out-of-block method (LRM 8.24): its symbol is the prototype in
 		// the class, which the method's names resolve into.
 		if r := s.Lookup(name); r.Symbol != nil && r.Symbol.Kind == SymFunction && r.Symbol.Scope != nil &&
-			r.Symbol.Scope.Kind == ScopeClass && r.Symbol.Scope.Name == lastSegment(class) {
+			r.Symbol.Scope.Kind == ScopeClass && ident.Same(r.Symbol.Scope.Name, lastSegment(class)) {
 			info.sym = r.Symbol
 		}
 	}
@@ -793,7 +794,7 @@ func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
 			for _, e := range es {
 				if inner, ok := unparen(e).(*ast.Concat); ok {
 					find(inner.Elems)
-				} else if id := rootIdent(e); id != nil && id.Name == t.sym.Name && leaf == nil {
+				} else if id := rootIdent(e); id != nil && sameName(id.Name, t.sym.Name) && leaf == nil {
 					leaf = e
 				}
 			}
@@ -847,7 +848,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				wildcard = conn
 				continue
 			}
-			named[conn.Name] = true
+			named[canonName(conn.Name)] = true
 			if conn.Edge != "" {
 				continue
 			}
@@ -887,7 +888,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 func (c *checker) wildcardDrivers(s, ds *Scope, cont *ast.Container, conn *ast.PortConnection, named map[string]bool) {
 	for k := range cont.Ports {
 		name := cont.Ports[k].Name
-		if name == "" || named[name] || s.Lookup(name).Symbol == nil {
+		if name == "" || named[canonName(name)] || s.Lookup(name).Symbol == nil {
 			continue
 		}
 		sym, ok := ds.Own(name)
@@ -1384,7 +1385,7 @@ func (c *checker) checkPattern12(t Type, p ast.Expr) {
 			return
 		}
 		for _, m := range u.Members {
-			if m.Name == pat.Member {
+			if ident.Same(m.Name, pat.Member) {
 				return
 			}
 		}

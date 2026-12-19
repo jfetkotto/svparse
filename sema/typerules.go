@@ -108,7 +108,7 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 	case *ast.Union:
 		members = u.Members
 	case *ast.TypeAlias:
-		if u.Type.PackageQualifier == "" && u.Type.Name == td.Name {
+		if u.Type.PackageQualifier == "" && sameName(u.Type.Name, td.Name) {
 			return // "typedef a_t a_t;" is reported as a use before declaration
 		}
 	}
@@ -510,7 +510,7 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 					if v := scan(m.Type.Inline, depth+1); v != nil {
 						return v
 					}
-				} else if m.Type.PackageQualifier == "" && m.Type.Name == p.Name {
+				} else if m.Type.PackageQualifier == "" && sameName(m.Type.Name, p.Name) {
 					return m
 				}
 			}
@@ -692,10 +692,10 @@ func (c *nameChecker) letRules(w *nameWalker, n *ast.Let) {
 	saved := c.ignore
 	c.ignore = map[string]bool{}
 	for k := range saved {
-		c.ignore[k] = true
+		c.ignore[canonName(k)] = true
 	}
 	for _, p := range n.Ports {
-		c.ignore[p.Name] = true
+		c.ignore[canonName(p.Name)] = true
 	}
 	ast.Walk(w, n.Body)
 	c.ignore = saved
@@ -750,7 +750,7 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 		c.externAnsiRedeclared(n)
 		return
 	}
-	if ex := c.m.comp.index().externs[n.Name]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
+	if ex := c.m.comp.index().externs[key(n.Name)]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
 			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)) + ""})
 	}
@@ -776,7 +776,7 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 // cannot declare those ports again (LRM 23.2.2.2). With a non-ANSI extern the
 // body declares them, as the clause's example does.
 func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
-	ex := c.m.comp.index().externs[n.Name]
+	ex := c.m.comp.index().externs[key(n.Name)]
 	if ex == nil {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
 			Message: n.Name + " takes its ports from an extern declaration with (.*), and none is declared"})
@@ -786,14 +786,14 @@ func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
 	for i := range ex.Ports {
 		p := &ex.Ports[i]
 		if p.Direction != "" || p.Type.Name != "" || len(p.Type.PackedDims) > 0 || p.Var || p.NetType != "" {
-			ansi[p.Name] = true
+			ansi[canonName(p.Name)] = true
 		}
 	}
 	if len(ansi) == 0 {
 		return
 	}
 	for _, d := range n.Body {
-		if pd, ok := d.(*ast.PortDecl); ok && ansi[pd.Name] {
+		if pd, ok := d.(*ast.PortDecl); ok && ansi[canonName(pd.Name)] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: pd.Pos(),
 				Message: "port " + pd.Name + " comes from the ANSI extern declaration, so it cannot be declared again"})
 		}

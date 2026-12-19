@@ -2,6 +2,7 @@ package lint
 
 import (
 	"cmp"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -397,7 +398,7 @@ func (w *driverCollector) record(proc ast.Node, lhs ast.Expr, kind string, stron
 		return
 	}
 	name, region, ok := w.target(lhs)
-	if !ok || w.local[name] {
+	if !ok || w.local[ident.Canon(name)] {
 		return
 	}
 	sym := w.node.Scope.Lookup(name).Symbol
@@ -422,7 +423,7 @@ func (w *driverCollector) target(e ast.Expr) (string, []selLevel, bool) {
 		return w.target(e.X)
 	case *ast.MemberSelect:
 		name, r, ok := w.target(e.X)
-		return name, append(r, selLevel{field: e.Member}), ok
+		return name, append(r, selLevel{field: ident.Canon(e.Member)}), ok // compared only, so canonical (LRM 5.6.1)
 	case *ast.Index:
 		name, r, ok := w.target(e.X)
 		if !ok {

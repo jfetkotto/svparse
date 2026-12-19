@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 	"strings"
 
@@ -27,11 +28,11 @@ func (c *checker) generateForRules(n *ast.GenerateFor) {
 			target = x.LHS
 		}
 	}
-	if id, ok := unparen(target).(*ast.Ident); ok && id.Name != n.Var {
+	if id, ok := unparen(target).(*ast.Ident); ok && !ident.Same(id.Name, n.Var) {
 		c.errorf(diag.CodeInvalidStatement, "27.4", id.Pos(), "the step of this loop changes %q, but its genvar is %q", id.Name, n.Var)
 	}
 	ast.Inspect(n.Body, func(x ast.Node) bool {
-		if in, ok := x.(*ast.GenerateFor); ok && in != n && in.Var == n.Var {
+		if in, ok := x.(*ast.GenerateFor); ok && in != n && sameName(in.Var, n.Var) {
 			c.errorf(diag.CodeInvalidStatement, "27.4", in.Pos(), "genvar %q is already the variable of an enclosing loop", n.Var)
 		}
 		return true
@@ -54,7 +55,7 @@ func (c *checker) genvarUse(s *Scope, e ast.Expr) {
 			return true
 		}
 		for _, v := range c.genLoops {
-			if v == id.Name {
+			if sameName(v, id.Name) {
 				return true
 			}
 		}
@@ -100,7 +101,7 @@ func (c *nameChecker) genBlockIndex(s *Scope, n *ast.Index) {
 	if !ok || !isBin || (cond.Op != "<" && cond.Op != "<=") {
 		return
 	}
-	if v, isVar := cond.X.(*ast.Ident); !isVar || v.Name != loop.Var {
+	if v, isVar := cond.X.(*ast.Ident); !isVar || !ident.Same(v.Name, loop.Var) {
 		return
 	}
 	hi, ok := literalInt(cond.Y)
@@ -125,11 +126,11 @@ func risesByOne(loop *ast.GenerateFor) bool {
 	switch x := es.X.(type) {
 	case *ast.IncDec:
 		v, isVar := x.X.(*ast.Ident)
-		return x.Op == "++" && isVar && v.Name == loop.Var
+		return x.Op == "++" && isVar && sameName(v.Name, loop.Var)
 	case *ast.AssignExpr:
 		v, isVar := x.LHS.(*ast.Ident)
 		one, isOne := literalInt(x.RHS)
-		return x.Op == "+=" && isVar && v.Name == loop.Var && isOne && one == 1
+		return x.Op == "+=" && isVar && sameName(v.Name, loop.Var) && isOne && one == 1
 	}
 	return false
 }
@@ -185,7 +186,7 @@ func (c *nameChecker) defparamInGenerate(s *Scope, n *ast.Defparam) {
 		if !ok {
 			continue
 		}
-		if _, here := s.syms[id.Name]; !here {
+		if _, here := s.syms[key(id.Name)]; !here {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "23.10.1", Severity: diag.Error, Range: id.Pos(),
 				Message: fmt.Sprintf("a defparam in a generate block cannot reach %q, which the block does not hold", id.Name)})
 		}
