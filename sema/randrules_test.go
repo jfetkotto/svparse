@@ -29,6 +29,7 @@ func TestRandomizationRules(t *testing.T) {
 		{"rand_mode of a plain property", "module m; class C; int n; endclass C c; initial c.n.rand_mode(0); endmodule", "invalid-expression"},
 		{"rand_mode with two arguments", "module m; class C; rand int a; endclass C c; initial c.a.rand_mode(0, 1); endmodule", "argument-count"},
 		{"rand_mode assigned", "module m; class C; rand int a; endclass C c; initial c.a.rand_mode = 1; endmodule", "invalid-lvalue"},
+		{"struct member named rand_mode", "module m; typedef struct { int rand_mode, constraint_mode; } s_t; s_t s; initial begin s.rand_mode = 1; s.constraint_mode = 2; end endmodule", ""},
 		{"srandom without a seed", "module m; class C; endclass C c; initial c.srandom(); endmodule", "argument-count"},
 		{"urandom_range arity", "module m; int n; initial n = $urandom_range(1, 2, 3); endmodule", "argument-count"},
 		{"randcase real weight", "module m; int a; initial randcase 1.5: a = 1; endcase endmodule", "invalid-expression"},

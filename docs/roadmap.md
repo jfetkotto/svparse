@@ -369,6 +369,25 @@ note under it. The history of how v2.0.1 was built is in git.
       declaration of more than one name (`logic [` then `logic a, b;`) takes
       that declaration with it: the line is closed only when its `;` comes
       before any `,` (`endsInSemi`). One name is kept.
+- [x] `bugfix/clocking-name-resolution`: `cb.x` is a clockvar only when `cb`
+      looked up from where it is written is a clocking block (LRM 14.7, 23.9),
+      not when it is spelled like one in the design element: a variable,
+      argument, class property (inherited too), generate block item or checker
+      item of that name hides the block. A clocking block declared in a
+      generate block is now checked too. A struct member named `rand_mode` or
+      `constraint_mode` may be assigned (LRM 18.8, 18.9, 7.2).
+- [ ] `bugfix/clockvar-through-interface`: a clockvar reached through an
+      interface instance or port (`b.cb.nosuch`) or a virtual interface
+      (`vif.cb.a = e` for an input or with a blocking assignment) is not
+      checked (LRM 14.7, 14.16). slang reports both. Already so on devel.
+- [ ] `bugfix/cycle-delay-default-clocking-scope`: a `##1` in a nested module
+      or a generate block that declares its own default clocking is reported
+      as having none (LRM 14.11, 14.12: a default clocking holds in its scope
+      and the nested modules). slang accepts both. Already so on devel.
+- [ ] `bugfix/rand-mode-assign-of-struct`: `s.rand_mode = 1` with `s` a
+      struct that has no member `rand_mode` is reported twice, as a missing
+      member and as an assignment to the method; slang reports only the
+      missing member (LRM 7.2, 18.8).
 
 ## Decisions to make
 

@@ -25,6 +25,20 @@ func TestClockingRules(t *testing.T) {
 		{"output expression", "clocking cb @(posedge clk); output o = a + b; endclocking", "invalid-type"},
 		{"unknown clockvar", "clocking cb @(posedge clk); input a; endclocking int n; initial n = cb.nosuch;", "invalid-type"},
 		{"known clockvar", "clocking cb @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
+		// The head of "cb.x" is looked up: a nearer declaration hides the
+		// clocking block (LRM 23.9).
+		{"hidden by a task variable", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking task automatic t; s_t cb; cb.x = 1; endtask", ""},
+		{"hidden by an argument", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking function automatic logic f(s_t cb); return cb.x; endfunction", ""},
+		{"hidden by a class property", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; s_t cb; function void g; cb.x = 1; endfunction endclass", ""},
+		{"hidden by an inherited property", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; s_t cb; endclass class D extends C; function void g; cb.x = 1; endfunction endclass", ""},
+		{"hidden in a generate block", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking if (1) begin : g s_t cb; initial cb.x = 1; end", ""},
+		{"hidden in one task only", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking int n; task automatic t1; s_t cb; cb.x = 1; endtask task automatic t2; n = cb.x; endtask", "invalid-type"},
+		{"blocking drive beside a hidden one", "typedef struct { logic a; } s_t; clocking cb @(posedge clk); output a; endclocking task automatic t1; s_t cb; cb.a = 1; endtask task automatic t2; cb.a = 1; endtask", "invalid-type"},
+		{"unknown clockvar in a generate block", "if (1) begin : g clocking cb @(posedge clk); input a; endclocking int n; initial n = cb.nosuch; end", "invalid-type"},
+		{"unknown clockvar in a continuous assignment", "clocking cb @(posedge clk); input a; endclocking wire w; assign w = cb.nosuch;", "invalid-type"},
+		{"hidden in a checker", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); s_t cb; always_ff @(posedge clk) cb.x <= e; endchecker", ""},
+		{"unknown clockvar in a checker", "clocking cb @(posedge clk); input a; endclocking checker c1(logic e); logic r; always_ff @(posedge clk) r <= cb.nosuch; endchecker", "invalid-type"},
+		{"escaped clocking name", "clocking \\cb  @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
 	}
 	for _, c := range cases {
 		src := hdr + c.body + " endmodule"

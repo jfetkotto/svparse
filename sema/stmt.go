@@ -357,7 +357,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 	case *ast.Assign:
-		if m, ok := n.LHS.(*ast.MemberSelect); ok && (m.Member == "rand_mode" || m.Member == "constraint_mode") {
+		if m, ok := n.LHS.(*ast.MemberSelect); ok && (m.Member == "rand_mode" || m.Member == "constraint_mode") && !c.aggregateMember(ctx.scope, m) {
 			c.errorf(diag.CodeInvalidLValue, "18.8, 18.9", n.LHS.Pos(), "%s is a method and cannot be assigned", m.Member)
 		}
 		kind := "blocking"
@@ -665,6 +665,32 @@ func namesNettype(s *Scope, t *ast.Type) bool {
 	}
 	sym := s.Lookup(t.Name).Symbol
 	return sym != nil && sym.Kind == SymNettype
+}
+
+// aggregateMember reports whether m, as bound in s, names a member of a struct
+// or union: "s.rand_mode" is then that member, not the built-in method of a
+// random variable that the name otherwise means (LRM 7.2, 18.8).
+func (c *checker) aggregateMember(s *Scope, m *ast.MemberSelect) bool {
+	if s == nil {
+		return false
+	}
+	x, ds := c.m.Query(s, m.X)
+	if len(ds) > 0 || x == nil {
+		return false
+	}
+	var members []Member
+	switch t := Resolve(x.Type()).(type) {
+	case *Struct:
+		members = t.Members
+	case *Union:
+		members = t.Members
+	}
+	for _, f := range members {
+		if ident.Same(f.Name, m.Member) {
+			return true
+		}
+	}
+	return false
 }
 
 // assignTarget checks the target of one assignment. kind is "blocking",

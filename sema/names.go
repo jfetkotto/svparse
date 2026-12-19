@@ -91,6 +91,11 @@ type nameChecker struct {
 	// coverage is positive inside a covergroup, where braces hold value range
 	// lists (bins, "intersect {1}"), not concatenations (LRM 19.5, 19.6).
 	coverage int
+	// clockingSeen is 2 if the design declares a clocking block, 1 if it does
+	// not and 0 until hasClocking has looked.
+	clockingSeen int8
+	// cv walks an expression for clockvars (see clockvars).
+	cv clockvarVisitor
 	// cyclic is what reachesCycle has worked out for each typedef.
 	cyclic map[*Symbol]bool
 }
@@ -445,6 +450,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	c.inlineConstraints(s, e)
 	c.unsizedConcats(e)
 	c.partSelectBounds(s, e)
+	c.clockvars(s, e)
 	c.b = binder{m: c.m, scope: s}
 	c.b.bindSelf(e)
 	ds := c.b.diags()
@@ -711,6 +717,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
 			w.c.noteAssignConcat(w.scope, a.LHS, a.RHS)
+			w.c.clockingDrive(w.scope, a.LHS, "")
 			if !implicitNetTarget(a.LHS) {
 				w.c.bind(w.scope, a.LHS)
 			}
@@ -729,8 +736,10 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		return nil
 	case *ast.Checker:
-		// A checker's own scope is not modelled, so its names are not checked.
+		// A checker's own scope is not modelled, so its names are not checked,
+		// but for the clockvars it names (checkerClockvars).
 		w.c.checkerRules(n)
+		w.c.checkerClockvars(w.scope, n)
 		return nil
 	case *ast.Instantiation:
 		w.c.checkerInstance(n)
@@ -832,6 +841,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.valueAsStatement(w.scope, n)
 	case *ast.Assign:
 		w.c.noteAssignConcat(w.scope, n.LHS, n.RHS)
+		w.c.clockingDrive(w.scope, n.LHS, n.Op)
 	case *ast.Arg:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.typeName(w.scope, &n.Type)
