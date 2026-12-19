@@ -145,6 +145,10 @@ func (v *clockvarVisitor) Visit(x ast.Node) ast.Visitor {
 	if x == nil {
 		return nil
 	}
+	if call, ok := x.(*ast.Call); ok && (call.Constraints != nil || call.With != nil) {
+		v.call(call)
+		return nil
+	}
 	if m, ok := x.(*ast.MemberSelect); ok {
 		if k, member := v.c.clockvarOf(v.s, m); k != nil {
 			if _, found := clockvarDirection(k, member); !found {
@@ -153,6 +157,37 @@ func (v *clockvarVisitor) Visit(x ast.Node) ast.Visitor {
 		}
 	}
 	return v
+}
+
+// call walks a call with a "with" clause. The inline constraints of
+// randomize are left to inlineConstraints, which walks them with the names of
+// the object's class hidden, as they are searched first (LRM 18.7). The
+// iterator an array method names, "q.find(cb) with (cb.x)", hides what is
+// outside in its "with" expression (LRM 7.12).
+func (v *clockvarVisitor) call(call *ast.Call) {
+	ast.Walk(v, call.Func)
+	for _, a := range call.Args {
+		ast.Walk(v, a)
+	}
+	for _, a := range call.WithVars {
+		ast.Walk(v, a)
+	}
+	if call.With == nil || call.Constraints != nil {
+		return
+	}
+	saved := v.c.ignore
+	for _, a := range call.Args {
+		if id, ok := a.(*ast.Ident); ok {
+			hide := make(map[string]bool, len(saved)+1)
+			for k := range v.c.ignore {
+				hide[k] = true
+			}
+			hide[canonName(id.Name)] = true
+			v.c.ignore = hide
+		}
+	}
+	ast.Walk(v, call.With)
+	v.c.ignore = saved
 }
 
 // clockingDrive checks the target of an assignment in s: a clockvar is driven
@@ -182,49 +217,106 @@ func (c *nameChecker) clockingDrive(s *Scope, lhs ast.Expr, op string) {
 
 // checkerClockvars applies clockvars and clockingDrive to the body of checker
 // n, whose own scope is not modelled: its names are looked up in s, the scope
-// around it, less every name the checker declares, any of which would hide a
-// clocking block of the scope around (LRM 17.2, 23.9).
+// around it, less the names declared in the checker where they are in scope.
+// The checker's ports and items hide a clocking block of the scope around in
+// the whole checker, a subroutine's arguments and locals, a block's or a
+// loop's declarations and a nested checker's ports only inside that unit (LRM
+// 17.2, 23.9).
 func (c *nameChecker) checkerClockvars(s *Scope, n *ast.Checker) {
 	if !c.hasClocking() || c.suppress > 0 || s == nil {
 		return
 	}
 	saved := c.ignore
 	defer func() { c.ignore = saved }()
-	c.ignore = map[string]bool{}
+	hide := map[string]bool{}
 	for k := range saved {
-		c.ignore[canonName(k)] = true
+		hide[canonName(k)] = true
 	}
-	ast.Inspect(n, func(x ast.Node) bool {
-		switch d := x.(type) {
-		case *ast.Checker:
-			for i := range d.Ports {
-				c.ignore[canonName(d.Ports[i].Name)] = true
+	ast.Walk(&checkerScopeVisitor{c: c, s: s, hide: hide}, n)
+}
+
+// checkerScopeVisitor walks a checker for checkerClockvars. hide holds the
+// names declared in the units around the node visited.
+type checkerScopeVisitor struct {
+	c    *nameChecker
+	s    *Scope
+	hide map[string]bool
+}
+
+func (v *checkerScopeVisitor) Visit(x ast.Node) ast.Visitor {
+	var names []string
+	args := func(as []ast.Arg) {
+		for i := range as {
+			names = append(names, as[i].Name)
+		}
+	}
+	decls := func(ds []ast.Decl) {
+		for _, d := range ds {
+			if k, ok := d.(*ast.Clocking); ok {
+				names = append(names, k.Name)
 			}
-		case *ast.Arg:
-			c.ignore[canonName(d.Name)] = true
-		case *ast.Clocking:
-			c.ignore[canonName(d.Name)] = true
-		case ast.Decl:
 			for _, dn := range declaredNames(d) {
-				c.ignore[canonName(dn.name)] = true
+				names = append(names, dn.name)
 			}
 		}
-		return true
-	})
-	ast.Inspect(n, func(x ast.Node) bool {
-		switch v := x.(type) {
-		case *ast.Assign:
-			c.clockingDrive(s, v.LHS, v.Op)
-		case *ast.ContinuousAssign:
-			for i := range v.Assigns {
-				c.clockingDrive(s, v.Assigns[i].LHS, "")
-			}
-		case ast.Expr:
-			c.clockvars(s, v)
-			return false
+	}
+	switch u := x.(type) {
+	case nil:
+		return nil
+	case *ast.Checker:
+		args(u.Ports)
+		decls(u.Body)
+	case *ast.Function:
+		args(u.Args)
+		decls(u.Decls)
+	case *ast.Task:
+		args(u.Args)
+		decls(u.Decls)
+	case *ast.Block:
+		decls(u.Decls)
+	case *ast.For:
+		decls(u.InitDecls)
+	case *ast.Foreach:
+		names = append(names, u.Vars...)
+	case *ast.PropertyDecl:
+		args(u.Ports)
+		decls(u.Decls)
+	case *ast.SequenceDecl:
+		args(u.Ports)
+		decls(u.Decls)
+	case *ast.Covergroup:
+		args(u.Ports)
+		args(u.SamplePorts)
+	case *ast.Let:
+		for i := range u.Ports {
+			names = append(names, u.Ports[i].Name)
 		}
-		return true
-	})
+	case *ast.Assign:
+		v.c.ignore = v.hide
+		v.c.clockingDrive(v.s, u.LHS, u.Op)
+	case *ast.ContinuousAssign:
+		v.c.ignore = v.hide
+		for i := range u.Assigns {
+			v.c.clockingDrive(v.s, u.Assigns[i].LHS, "")
+		}
+	case ast.Expr:
+		v.c.ignore = v.hide
+		v.c.clockvars(v.s, u)
+		return nil
+	}
+	if len(names) == 0 {
+		return v
+	}
+	hide := make(map[string]bool, len(v.hide)+len(names))
+	for k := range v.hide {
+		hide[k] = true
+	}
+	for _, name := range names {
+		if name != "" {
+			hide[canonName(name)] = true
+		}
+	}
+	return &checkerScopeVisitor{c: v.c, s: v.s, hide: hide}
 }
 
 func (c *nameChecker) clockingErr(clause string, at ast.Position, msg string) {

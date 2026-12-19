@@ -38,6 +38,10 @@ func TestClockingRules(t *testing.T) {
 		{"unknown clockvar in a continuous assignment", "clocking cb @(posedge clk); input a; endclocking wire w; assign w = cb.nosuch;", "invalid-type"},
 		{"hidden in a checker", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); s_t cb; always_ff @(posedge clk) cb.x <= e; endchecker", ""},
 		{"unknown clockvar in a checker", "clocking cb @(posedge clk); input a; endclocking checker c1(logic e); logic r; always_ff @(posedge clk) r <= cb.nosuch; endchecker", "invalid-type"},
+		{"checker function local hides only in the function", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); function automatic logic f(); s_t cb; return cb.x; endfunction logic r; always_ff @(posedge clk) r <= cb.nosuch; endchecker", "invalid-type"},
+		{"class property in an inline constraint", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand s_t cb; endclass C c; int ok; initial ok = c.randomize() with { cb.x == 1; };", ""},
+		{"unknown clockvar in an inline constraint", "clocking cb @(posedge clk); input a; endclocking class C; rand logic y; endclass C c; int ok; initial ok = c.randomize() with { y == cb.nosuch; };", "invalid-type"},
+		{"iterator hides in a with clause", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking s_t q[$], r[$]; initial r = q.find(cb) with (cb.x == 1);", ""},
 		{"escaped clocking name", "clocking \\cb  @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
 	}
 	for _, c := range cases {

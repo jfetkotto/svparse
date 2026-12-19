@@ -372,8 +372,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/clocking-name-resolution`: `cb.x` is a clockvar only when `cb`
       looked up from where it is written is a clocking block (LRM 14.7, 23.9),
       not when it is spelled like one in the design element: a variable,
-      argument, class property (inherited too), generate block item or checker
-      item of that name hides the block. A clocking block declared in a
+      argument, class property (inherited too), generate block item, checker
+      item (in the unit that declares it), array iterator, or class property
+      named in the constraints of `randomize() with` hides the block. A clocking block declared in a
       generate block is now checked too. A struct member named `rand_mode` or
       `constraint_mode` may be assigned (LRM 18.8, 18.9, 7.2).
 - [ ] `bugfix/clockvar-through-interface`: a clockvar reached through an
@@ -387,7 +388,16 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/rand-mode-assign-of-struct`: `s.rand_mode = 1` with `s` a
       struct that has no member `rand_mode` is reported twice, as a missing
       member and as an assignment to the method; slang reports only the
-      missing member (LRM 7.2, 18.8).
+      missing member (LRM 7.2, 18.8). `c.rand_mode = 1` on a class handle is
+      also reported twice, the second time as `class C has no member
+      "rand_mode"`, which it has as a built-in method (LRM 18.8).
+- [ ] `bugfix/checker-own-clocking`: a checker's own clocking block is never
+      checked: `cb.nosuch` inside the checker that declares `clocking cb` is
+      accepted, as the checker's scope is not modelled (LRM 14.7, 17.2).
+      slang reports it. Already so on devel.
+- [ ] `bugfix/clocking-drive-forms`: `force cb.o = 0;` and `cb.o[1] = 1'b0;`
+      are not reported, though a clockvar is driven only by a nonblocking
+      synchronous drive (LRM 14.16). slang reports both. Already so on devel.
 
 ## Decisions to make
 
