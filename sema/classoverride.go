@@ -2,6 +2,7 @@ package sema
 
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // A type named through parameterized classes, "A #(1)::B #(type U)::t", is the
@@ -71,11 +72,11 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		}
 		var decl *ast.Parameter
 		for k := range cl.Params {
-			if cl.Params[k].Name == name {
+			if ident.Same(cl.Params[k].Name, name) {
 				decl = &cl.Params[k]
 			}
 		}
-		psym := cs.syms[name]
+		psym := cs.syms[key(name)]
 		if decl == nil || psym == nil || po.ValueExpr == nil {
 			return false
 		}
@@ -107,7 +108,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 	nb := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
 	for k := range cl.Params {
 		d := &cl.Params[k]
-		psym := cs.syms[d.Name]
+		psym := cs.syms[key(d.Name)]
 		if d.Type.Name != "type" || d.DefaultExpr == nil || psym == nil {
 			continue
 		}

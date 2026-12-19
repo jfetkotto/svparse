@@ -40,7 +40,7 @@ func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
 		byName = map[string][]*ast.Typedef{}
 		for _, d := range scopeBody(s) {
 			if f, ok := d.(*ast.Typedef); ok {
-				byName[f.Name] = append(byName[f.Name], f)
+				byName[canonName(f.Name)] = append(byName[canonName(f.Name)], f)
 			}
 		}
 		if c.typedefs == nil {
@@ -48,7 +48,7 @@ func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
 		}
 		c.typedefs[s] = byName
 	}
-	return byName[name]
+	return byName[canonName(name)]
 }
 
 func scopeBody(s *Scope) []ast.Decl {

@@ -711,8 +711,8 @@ endmodule`)
 	for name, want := range map[string][2]string{
 		"v": {"logic [7:0]", "logic [15:0]"}, "dbl": {"logic [15:0]", "logic [31:0]"},
 	} {
-		def, _ := m.TypeOf(top.syms[name])
-		in, ds := m.TypeOfIn(top.syms[name], env)
+		def, _ := m.TypeOf(top.syms[key(name)])
+		in, ds := m.TypeOfIn(top.syms[key(name)], env)
 		if len(ds) != 0 || def.String() != want[0] || in.String() != want[1] {
 			t.Errorf("%s: default %s, per instance %s %v; want %v", name, def, in, ds, want)
 		}

@@ -15,11 +15,11 @@ func (c *nameChecker) repeatedNames(n ast.Node) {
 		if name == "" || c.suppress > 0 {
 			return
 		}
-		if seen[name] {
+		if seen[canonName(name)] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: clause, Severity: diag.Error, Range: at,
 				Message: what + " " + name + " is already declared here"})
 		}
-		seen[name] = true
+		seen[canonName(name)] = true
 	}
 	switch n := n.(type) {
 	case *ast.Struct:

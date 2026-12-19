@@ -6,6 +6,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // DefKind says what a top-level Definition is.
@@ -55,7 +56,7 @@ type Unit struct {
 	Name  string
 	Files []string
 
-	members map[string]ast.Decl
+	members map[nameKey]ast.Decl
 	order   []string
 }
 
@@ -64,7 +65,7 @@ func (u *Unit) Lookup(name string) (ast.Decl, bool) {
 	if u == nil {
 		return nil, false
 	}
-	d, ok := u.members[name]
+	d, ok := u.members[key(name)]
 	return d, ok
 }
 
@@ -93,15 +94,15 @@ type Compilation struct {
 // index is everything derived from the files.
 type index struct {
 	defs         []*Definition
-	design       map[string]*Definition // modules, interfaces, programs, primitives
-	packages     map[string]*Definition
-	configs      map[string]*Definition
+	design       map[nameKey]*Definition // modules, interfaces, programs, primitives
+	packages     map[nameKey]*Definition
+	configs      map[nameKey]*Definition
 	units        []*Unit
 	unitOf       map[string]*Unit
-	instantiated map[string]bool
-	externs      map[string]*ast.ExternContainer // by name, the first wins
-	checkers     map[string]bool
-	checkerDecls map[string]*ast.Checker
+	instantiated map[nameKey]bool
+	externs      map[nameKey]*ast.ExternContainer // by name, the first wins
+	checkers     map[nameKey]bool
+	checkerDecls map[nameKey]*ast.Checker
 	diags        []diag.Diagnostic
 	byDecl       map[ast.Decl]*Definition
 }
@@ -192,23 +193,23 @@ func (c *Compilation) Definitions() []*Definition {
 // "definitions name space" of LRM 3.13. If the name is defined more than once
 // the first definition wins.
 func (c *Compilation) Lookup(name string) (*Definition, bool) {
-	d, ok := c.index().design[name]
+	d, ok := c.index().design[key(name)]
 	return d, ok
 }
 
 // Package finds a package by name (the package name space).
 func (c *Compilation) Package(name string) (*Definition, bool) {
-	d, ok := c.index().packages[name]
+	d, ok := c.index().packages[key(name)]
 	return d, ok
 }
 
 // IsChecker reports whether name is declared as a checker anywhere. Checkers
 // are not definitions: nothing is elaborated inside one.
-func (c *Compilation) IsChecker(name string) bool { return c.index().checkers[name] }
+func (c *Compilation) IsChecker(name string) bool { return c.index().checkers[key(name)] }
 
 // Config finds a configuration by name.
 func (c *Compilation) Config(name string) (*Definition, bool) {
-	d, ok := c.index().configs[name]
+	d, ok := c.index().configs[key(name)]
 	return d, ok
 }
 
@@ -229,7 +230,7 @@ func (c *Compilation) Tops() []*Definition {
 	for _, d := range idx.defs {
 		switch d.Kind {
 		case DefModule, DefInterface, DefProgram:
-			if !idx.instantiated[d.Name] && idx.design[d.Name] == d {
+			if !idx.instantiated[key(d.Name)] && idx.design[key(d.Name)] == d {
 				out = append(out, d)
 			}
 		}
@@ -252,14 +253,14 @@ func (c *Compilation) index() *index {
 
 func (c *Compilation) build() *index {
 	idx := &index{
-		design:       map[string]*Definition{},
-		packages:     map[string]*Definition{},
-		configs:      map[string]*Definition{},
+		design:       map[nameKey]*Definition{},
+		packages:     map[nameKey]*Definition{},
+		configs:      map[nameKey]*Definition{},
 		unitOf:       map[string]*Unit{},
-		instantiated: map[string]bool{},
-		externs:      map[string]*ast.ExternContainer{},
-		checkers:     map[string]bool{},
-		checkerDecls: map[string]*ast.Checker{},
+		instantiated: map[nameKey]bool{},
+		externs:      map[nameKey]*ast.ExternContainer{},
+		checkers:     map[nameKey]bool{},
+		checkerDecls: map[nameKey]*ast.Checker{},
 		byDecl:       map[ast.Decl]*Definition{},
 	}
 	var before map[ast.Decl]*Definition
@@ -268,14 +269,14 @@ func (c *Compilation) build() *index {
 	}
 	var shared *Unit
 	if c.opts.SingleUnit {
-		shared = &Unit{Name: "$unit", members: map[string]ast.Decl{}}
+		shared = &Unit{Name: "$unit", members: map[nameKey]ast.Decl{}}
 		idx.units = append(idx.units, shared)
 	}
 	var set diag.Set
 	for _, f := range c.files {
 		u := shared
 		if u == nil {
-			u = &Unit{Name: f.Path, members: map[string]ast.Decl{}}
+			u = &Unit{Name: f.Path, members: map[nameKey]ast.Decl{}}
 			idx.units = append(idx.units, u)
 		}
 		u.Files = append(u.Files, f.Path)
@@ -291,24 +292,24 @@ func (c *Compilation) build() *index {
 				continue
 			}
 			for _, name := range declaredNames(d) {
-				if prev, dup := u.members[name.name]; dup {
+				if prev, dup := u.members[key(name.name)]; dup {
 					set.Add(duplicate(diag.CodeDuplicateDeclaration, "3.13", "declaration", name.name, name.decl, prev))
 					continue
 				}
-				u.members[name.name] = name.decl
+				u.members[key(name.name)] = name.decl
 				u.order = append(u.order, name.name)
 			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.ExternContainer:
-				if idx.externs[x.Name] == nil {
-					idx.externs[x.Name] = x
+				if idx.externs[key(x.Name)] == nil {
+					idx.externs[key(x.Name)] = x
 				}
 			case *ast.Checker:
-				idx.checkers[x.Name] = true
-				if idx.checkerDecls[x.Name] == nil {
-					idx.checkerDecls[x.Name] = x
+				idx.checkers[key(x.Name)] = true
+				if idx.checkerDecls[key(x.Name)] == nil {
+					idx.checkerDecls[key(x.Name)] = x
 				}
 			}
 			return true
@@ -318,7 +319,7 @@ func (c *Compilation) build() *index {
 		// target is not instantiated by the bind.
 		ast.Inspect(f, func(n ast.Node) bool {
 			if inst, ok := n.(*ast.Instantiation); ok {
-				idx.instantiated[inst.ModuleType] = true
+				idx.instantiated[key(inst.ModuleType)] = true
 			}
 			return true
 		})
@@ -338,11 +339,11 @@ func (idx *index) add(def *Definition, set *diag.Set) {
 	case DefConfig:
 		space = idx.configs
 	}
-	if prev, dup := space[def.Name]; dup {
+	if prev, dup := space[key(def.Name)]; dup {
 		set.Add(duplicate(diag.CodeDuplicateDefinition, "3.13", def.Kind.String(), def.Name, def.Decl, prev.Decl))
 		return
 	}
-	space[def.Name] = def
+	space[key(def.Name)] = def
 }
 
 func duplicate(code, clause, what, name string, at, first ast.Decl) diag.Diagnostic {
@@ -448,7 +449,7 @@ func (c *Compilation) UDPPorts(u *ast.UDP) []ast.Port {
 	if !u.WildcardPorts {
 		return u.Ports
 	}
-	ex := c.index().externs[u.Name]
+	ex := c.index().externs[key(u.Name)]
 	if ex == nil || ex.Kind != "primitive" {
 		return u.Ports
 	}
@@ -458,7 +459,7 @@ func (c *Compilation) UDPPorts(u *ast.UDP) []ast.Port {
 			continue
 		}
 		for j := range u.Ports {
-			if u.Ports[j].Name == ports[i].Name {
+			if ident.Same(u.Ports[j].Name, ports[i].Name) {
 				ports[i] = u.Ports[j]
 				break
 			}

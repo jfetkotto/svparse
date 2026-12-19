@@ -7,6 +7,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // CheckNames binds every expression of the design elements (modules,
@@ -234,7 +235,7 @@ func netScope(s *Scope) *Scope {
 // isImplicit reports whether name is an implicit net visible in s.
 func (c *nameChecker) isImplicit(s *Scope, name string) bool {
 	for ; s != nil; s = s.Parent {
-		if c.implicit[s][name] {
+		if c.implicit[s][canonName(name)] {
 			return true
 		}
 	}
@@ -257,7 +258,7 @@ func (c *nameChecker) note(s *Scope, e ast.Expr) {
 		if c.implicit[ns] == nil {
 			c.implicit[ns] = map[string]bool{}
 		}
-		c.implicit[ns][e.Name] = true
+		c.implicit[ns][canonName(e.Name)] = true
 	case *ast.Paren:
 		c.note(s, e.X)
 	case *ast.Concat:
@@ -464,7 +465,7 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 		if d.Code != diag.CodeUndeclared {
 			continue
 		}
-		if id := identAt(e, d.Range); id != nil && (c.isImplicit(s, id.Name) || c.ignore[id.Name]) {
+		if id := identAt(e, d.Range); id != nil && (c.isImplicit(s, id.Name) || c.ignore[canonName(id.Name)]) {
 			continue
 		}
 		c.set.Add(d)
@@ -495,18 +496,21 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if s == nil || t.Name == "" || t.Inline != nil {
 		return
 	}
-	if t.PackageQualifier == "" {
-		c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
-	}
-	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
-			Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
-		return
-	}
-	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Position,
-			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
-		return
+	// A built-in type's keyword names no declaration (see namesUserType).
+	if namesUserType(t) {
+		if t.PackageQualifier == "" {
+			c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
+		}
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
+			return
+		}
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+				Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
+			return
+		}
 	}
 	// The names in the packed dimensions are bound where the walker meets
 	// them, so only the type they apply to is resolved here: working out
@@ -660,11 +664,11 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			if w.c.exported[w.scope] == nil {
 				w.c.exported[w.scope] = map[string]bool{}
 			}
-			if w.c.exported[w.scope][n.Name] {
+			if w.c.exported[w.scope][canonName(n.Name)] {
 				w.c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "35.7", Severity: diag.Error, Range: n.Pos(),
 					Message: n.Name + " is exported twice"})
 			}
-			w.c.exported[w.scope][n.Name] = true
+			w.c.exported[w.scope][canonName(n.Name)] = true
 			if sym := w.scope.Lookup(n.Name).Symbol; sym == nil || sym.Kind != SymFunction && sym.Kind != SymTask {
 				w.c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "35.7", Severity: diag.Error, Range: n.Pos(),
 					Message: "export names " + n.Name + ", which is not a " + n.Kind + " in this scope"})
@@ -818,7 +822,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
-		if n.Type.PackageQualifier == "" && n.Type.Name != "" {
+		if n.Type.PackageQualifier == "" && namesUserType(&n.Type) {
 			w.c.fromPackage(w.scope, w.scope.Lookup(n.Type.Name).Symbol, n.Type.Position)
 		}
 		return w
@@ -977,20 +981,20 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 	prods := map[string]bool{}
 	arity := map[string]int{}
 	for i := range n.Productions {
-		prods[n.Productions[i].Name] = true
-		arity[n.Productions[i].Name] = len(n.Productions[i].Args)
+		prods[canonName(n.Productions[i].Name)] = true
+		arity[canonName(n.Productions[i].Name)] = len(n.Productions[i].Args)
 	}
 	ast.Inspect(n, func(x ast.Node) bool {
-		if it, ok := x.(*ast.RandItem); ok && !prods[it.Name] {
+		if it, ok := x.(*ast.RandItem); ok && !prods[canonName(it.Name)] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "18.17", Severity: diag.Error, Range: it.Pos(),
 				Message: "production " + it.Name + " is not declared in this randsequence"})
-		} else if ok && len(it.Args) > arity[it.Name] {
+		} else if ok && len(it.Args) > arity[canonName(it.Name)] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Clause: "18.17.7", Severity: diag.Error, Range: it.Pos(),
-				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[it.Name]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + ""})
+				Message: "production " + it.Name + " takes " + strconv.Itoa(arity[canonName(it.Name)]) + " argument(s), not " + strconv.Itoa(len(it.Args)) + ""})
 		}
 		return true
 	})
-	if n.Start != "" && !prods[n.Start] {
+	if n.Start != "" && !prods[canonName(n.Start)] {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "18.17", Severity: diag.Error, Range: n.Pos(),
 			Message: "production " + n.Start + " is not declared in this randsequence"})
 	}
@@ -1000,19 +1004,19 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 		prod := &n.Productions[i]
 		c.ignore = map[string]bool{}
 		for k := range saved {
-			c.ignore[k] = true
+			c.ignore[canonName(k)] = true
 		}
 		for k := range prods {
-			c.ignore[k] = true
+			c.ignore[canonName(k)] = true
 		}
 		for _, a := range prod.Args {
-			c.ignore[a.Name] = true
+			c.ignore[canonName(a.Name)] = true
 		}
 		ast.Inspect(prod, func(x ast.Node) bool {
 			if code, ok := x.(*ast.RandCode); ok {
 				for _, d := range code.Decls {
 					if v, ok := d.(*ast.Variable); ok {
-						c.ignore[v.Name] = true
+						c.ignore[canonName(v.Name)] = true
 					}
 				}
 			}
@@ -1085,7 +1089,7 @@ func (c *nameChecker) constraint(w *nameWalker, n *ast.Constraint) {
 		if cl, ok := csym.Decl.(*ast.Class); ok && c.suppress == 0 {
 			declared := false
 			for _, d := range cl.Body {
-				if k, ok := d.(*ast.Constraint); ok && k.Name == n.Name && k.Prototype {
+				if k, ok := d.(*ast.Constraint); ok && ident.Same(k.Name, n.Name) && k.Prototype {
 					declared = true
 				}
 			}
@@ -1117,11 +1121,11 @@ func (c *nameChecker) constraintForeach(w *nameWalker, n *ast.ConstraintForeach)
 	saved := c.ignore
 	c.ignore = map[string]bool{}
 	for k := range saved {
-		c.ignore[k] = true
+		c.ignore[canonName(k)] = true
 	}
 	for _, v := range n.Vars {
 		if v != "" {
-			c.ignore[v] = true
+			c.ignore[canonName(v)] = true
 		}
 	}
 	if n.Body != nil {
@@ -1136,14 +1140,14 @@ func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.
 	saved := c.ignore
 	c.ignore = map[string]bool{}
 	for k := range saved {
-		c.ignore[k] = true
+		c.ignore[canonName(k)] = true
 	}
 	for _, p := range ports {
-		c.ignore[p.Name] = true
+		c.ignore[canonName(p.Name)] = true
 	}
 	for _, d := range decls {
 		if v, ok := d.(*ast.Variable); ok {
-			c.ignore[v.Name] = true
+			c.ignore[canonName(v.Name)] = true
 		}
 	}
 	if body != nil {
@@ -1163,27 +1167,27 @@ func (c *nameChecker) covergroup(w *nameWalker, n *ast.Covergroup) {
 	saved := c.ignore
 	c.ignore = map[string]bool{"item": true, "binsof": true, "intersect": true}
 	for k := range saved {
-		c.ignore[k] = true
+		c.ignore[canonName(k)] = true
 	}
 	for _, p := range n.Ports {
-		c.ignore[p.Name] = true
+		c.ignore[canonName(p.Name)] = true
 	}
 	for _, p := range n.SamplePorts {
-		c.ignore[p.Name] = true
+		c.ignore[canonName(p.Name)] = true
 	}
 	ast.Inspect(n, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.CoverPoint:
 			if x.Name != "" {
-				c.ignore[x.Name] = true
+				c.ignore[canonName(x.Name)] = true
 			}
 		case *ast.CoverCross:
 			if x.Name != "" {
-				c.ignore[x.Name] = true
+				c.ignore[canonName(x.Name)] = true
 			}
 		case *ast.CoverBin:
 			if x.Name != "" {
-				c.ignore[x.Name] = true
+				c.ignore[canonName(x.Name)] = true
 			}
 		}
 		return true
@@ -1249,7 +1253,7 @@ func notAType(sym *Symbol, t *ast.Type) bool {
 		return true
 	case SymVariable, SymNet:
 		v, ok := sym.Decl.(*ast.Variable)
-		return ok && v.Type.Name != t.Name
+		return ok && !sameName(v.Type.Name, t.Name)
 	}
 	return false
 }
@@ -1285,7 +1289,7 @@ func (c *nameChecker) declaredInClass(s *Scope, class, name string, prototype bo
 	if csym == nil || csym.Child == nil {
 		return
 	}
-	if _, ok := csym.Child.syms[canonName(name)]; !ok {
+	if _, ok := csym.Child.syms[key(name)]; !ok {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeClassRule, Clause: "8.24", Severity: diag.Error, Range: at,
 			Message: fmt.Sprintf("class %q declares no method %q for this definition", class, name)})
 	}
@@ -1323,7 +1327,7 @@ func (c *nameChecker) portType(s *Scope, p *ast.Port) {
 	if p.Type.Name == "" || p.Type.Inline != nil {
 		return
 	}
-	if _, ok := c.m.comp.Lookup(p.Type.Name); ok {
+	if _, ok := c.m.comp.Lookup(p.Type.Name); ok && namesUserType(&p.Type) {
 		return
 	}
 	c.typeName(s, &p.Type)
@@ -1342,7 +1346,7 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		open := false
 		for _, a := range call.Args {
 			if id, ok := a.(*ast.Ident); ok {
-				own[id.Name] = true // "with (x)" names what is constrained
+				own[canonName(id.Name)] = true // "with (x)" names what is constrained
 			}
 		}
 		if f, ok := call.Func.(*ast.MemberSelect); ok {
@@ -1359,21 +1363,21 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 				open = true
 			}
 			for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
-				own[name] = true // the methods every class has (LRM 18.6)
+				own[canonName(name)] = true // the methods every class has (LRM 18.6)
 			}
 			for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
 				for _, sym := range k.Symbols() {
-					own[sym.Name] = true
+					own[canonName(sym.Name)] = true
 				}
 			}
 		}
 		saved := c.ignore
 		c.ignore = map[string]bool{}
 		for k, v := range saved {
-			c.ignore[k] = v
+			c.ignore[canonName(k)] = v
 		}
 		for k := range own {
-			c.ignore[k] = true
+			c.ignore[canonName(k)] = true
 		}
 		if open {
 			c.suppress++
@@ -1418,7 +1422,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			}
 			// The way to something; a value it starts from is still read, and
 			// so are the indexes on the way.
-			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[id.Name] {
+			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[canonName(id.Name)] {
 				res := s.Lookup(id.Name)
 				c.fromPackage(s, res.Symbol, id.Pos())
 				c.importedAfterUse(s, id, res)
@@ -1457,7 +1461,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			}
 			return false
 		case *ast.Ident:
-			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[x.Name] {
+			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[canonName(x.Name)] {
 				return true
 			}
 			res := s.Lookup(x.Name)
@@ -1500,8 +1504,8 @@ func within(s *Scope, sym *Symbol, fn *ast.Function) bool {
 			return true
 		}
 		// The out-of-block body of the method sym declares (LRM 8.24).
-		if body, ok := k.Node.(*ast.Function); ok && body.Scope != "" && body.Name == fn.Name &&
-			sym.Scope != nil && sym.Scope.Kind == ScopeClass && sym.Scope.Name == lastSegment(body.Scope) {
+		if body, ok := k.Node.(*ast.Function); ok && body.Scope != "" && sameName(body.Name, fn.Name) &&
+			sym.Scope != nil && sym.Scope.Kind == ScopeClass && sameName(sym.Scope.Name, lastSegment(body.Scope)) {
 			return true
 		}
 	}

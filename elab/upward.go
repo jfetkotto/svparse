@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -65,11 +66,11 @@ func (e *elaborator) awaitBound() bool {
 // or block array included), or a declaration in one.
 func (n *Node) seesUpward(name string) bool {
 	for scope := n; scope != nil; scope = scope.Parent {
-		if scope.Kind == KindInstance && (scope.Name == name || (scope.Def != nil && scope.Def.Name == name) || scope.ModuleName == name) {
+		if scope.Kind == KindInstance && (ident.SamePath(scope.Name, name) || (scope.Def != nil && ident.Same(scope.Def.Name, name)) || ident.Same(scope.ModuleName, name)) {
 			return true
 		}
 		for _, c := range scope.Children {
-			if c.Name == name || strings.HasPrefix(c.Name, name+"[") {
+			if ident.SamePath(c.Name, name) || ident.ElemOf(c.Name, name) {
 				return true
 			}
 		}

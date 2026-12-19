@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // clockingRules checks the clocking blocks of a design element against LRM
@@ -29,7 +30,7 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 		switch k := d.(type) {
 		case *ast.Clocking:
 			if k.Name != "" {
-				clockings[k.Name] = k
+				clockings[canonName(k.Name)] = k
 			}
 			if k.Default {
 				defaults++
@@ -98,12 +99,12 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 		if !ok {
 			return nil, ""
 		}
-		return clockings[id.Name], m.Member
+		return clockings[canonName(id.Name)], m.Member
 	}
 	direction := func(k *ast.Clocking, name string) (string, bool) {
 		for i := range k.Items {
 			for _, sg := range k.Items[i].Signals {
-				if sg.Name == name {
+				if ident.Same(sg.Name, name) {
 					return k.Items[i].Direction, true
 				}
 			}

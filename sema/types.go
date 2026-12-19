@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -747,7 +748,7 @@ func Matches(a, b Type) bool {
 	case *VirtualInterface:
 		b, ok := b.(*VirtualInterface)
 		// The parameter values are not compared: matching stays by name.
-		return ok && a.Interface == b.Interface && a.Modport == b.Modport
+		return ok && ident.Same(a.Interface, b.Interface) && ident.Same(a.Modport, b.Modport)
 	case *Struct:
 		b, ok := b.(*Struct)
 		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatch(a.Members, b.Members)
@@ -760,7 +761,7 @@ func Matches(a, b Type) bool {
 			return false
 		}
 		for i := range a.Members {
-			if a.Members[i].Name != b.Members[i].Name || !svint.Identical(a.Members[i].Value, b.Members[i].Value) {
+			if !ident.Same(a.Members[i].Name, b.Members[i].Name) || !svint.Identical(a.Members[i].Value, b.Members[i].Value) {
 				return false
 			}
 		}
@@ -782,7 +783,7 @@ func membersMatch(a, b []Member) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].Name != b[i].Name || !Matches(a[i].Type, b[i].Type) {
+		if !ident.Same(a[i].Name, b[i].Name) || !Matches(a[i].Type, b[i].Type) {
 			return false
 		}
 	}
@@ -949,7 +950,7 @@ func Assignment(dst, src Type) Compat {
 		}
 		// An instance, or a virtual interface, of the interface as a whole
 		// may be assigned to one that selects a modport of it (LRM 25.9).
-		if s, ok := src.(*VirtualInterface); ok && s.Interface == d.Interface && s.Modport == "" {
+		if s, ok := src.(*VirtualInterface); ok && sameName(s.Interface, d.Interface) && s.Modport == "" {
 			return Assignable
 		}
 	case *UnpackedArray, *DynamicArray, *Queue:

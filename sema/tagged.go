@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -60,7 +61,7 @@ func (b *binder) taggedMember(n *BMember, u *Union, x Const) (Const, bool) {
 		return b.notConst("7.3.2", n.src, "the tagged union has no constant value")
 	}
 	for i, m := range u.Members {
-		if m.Name != n.Field {
+		if !ident.Same(m.Name, n.Field) {
 			continue
 		}
 		if i != tag {

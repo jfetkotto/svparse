@@ -6,6 +6,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -372,11 +373,11 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 			return &VirtualInterface{Interface: def.Name, Modport: t.Modport}
 		}
 	}
-	if sym == nil && t.PackageQualifier == "process" && t.Name == "state" {
+	if sym == nil && sameName(t.PackageQualifier, "process") && sameName(t.Name, "state") {
 		return processState
 	}
-	if sym == nil && (t.PackageQualifier == "" || t.PackageQualifier == "std") {
-		if c, ok := builtinClasses[t.Name]; ok {
+	if sym == nil && (t.PackageQualifier == "" || sameName(t.PackageQualifier, "std")) {
+		if c, ok := builtinClasses[canonName(t.Name)]; ok {
 			if c.Name == "mailbox" && len(t.ParamOverrides) == 1 && t.ParamOverrides[0].ValueExpr != nil {
 				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
 				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
@@ -449,8 +450,8 @@ func builtinScope(path []string) bool {
 	if len(path) < 2 {
 		return false
 	}
-	_, class := builtinClasses[path[0]]
-	return class || path[0] == "std" || path[0] == "local" || path[0] == "super"
+	_, class := builtinClasses[canonName(path[0])]
+	return class || sameName(path[0], "std") || path[0] == "local" || path[0] == "super"
 }
 
 func splitQual(q string) []string {
@@ -1247,7 +1248,7 @@ func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
 		case *Queue:
 			at = t.Elem
 		case *AssocArray:
-			if name == sym.Name {
+			if ident.Same(name, sym.Name) {
 				if t.Index != nil {
 					return t.Index
 				}
@@ -1257,7 +1258,7 @@ func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
 		default:
 			return typeInt
 		}
-		if name == sym.Name {
+		if ident.Same(name, sym.Name) {
 			return typeInt
 		}
 	}
@@ -1289,7 +1290,7 @@ func (b *binder) patternVarType(p *ast.PatternBind) Type {
 		}
 		found := false
 		for i, m := range members {
-			if (st.member != "" && m.Name == st.member) || (st.member == "" && i == st.pos) {
+			if (st.member != "" && sameName(m.Name, st.member)) || (st.member == "" && i == st.pos) {
 				t, found = m.Type, true
 				break
 			}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -217,7 +218,7 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) ([]int64, bool) {
 	if !ok {
 		return nil, false
 	}
-	if id, ok := cond.X.(*ast.Ident); !ok || id.Name != sym.Name {
+	if id, ok := cond.X.(*ast.Ident); !ok || !ident.Same(id.Name, sym.Name) {
 		return nil, false
 	}
 	limit, ok := c.evalIndex(outer, cond.Y, nil)
@@ -260,7 +261,7 @@ func stepDelta(name string, st ast.Stmt) (int64, bool) {
 	if es, ok := st.(*ast.ExprStmt); ok {
 		x = es.X
 	}
-	isName := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == name }
+	isName := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && ident.Same(id.Name, name) }
 	literal := func(e ast.Expr) (int64, bool) {
 		lit, ok := e.(*ast.Literal)
 		if !ok || lit.Kind != ast.LitInt {
@@ -321,7 +322,7 @@ func assignDelta(op string, lhs, rhs ast.Expr, isName func(ast.Expr) bool, liter
 func (c *checker) foreachValues(sym *Symbol, n *ast.Foreach) ([]int64, bool) {
 	dim := -1
 	for i, v := range n.Vars {
-		if v == sym.Name {
+		if sameName(v, sym.Name) {
 			dim = i
 		}
 	}

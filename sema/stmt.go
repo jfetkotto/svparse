@@ -9,6 +9,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // CheckStatements applies the statement-level rules of the LRM to every
@@ -229,7 +230,7 @@ func (c *checker) subroutine(s *Scope, kind, name, class string, ret ast.Type, s
 		// An out-of-block method (LRM 8.24): its symbol is the prototype in
 		// the class, which the method's names resolve into.
 		if r := s.Lookup(name); r.Symbol != nil && r.Symbol.Kind == SymFunction && r.Symbol.Scope != nil &&
-			r.Symbol.Scope.Kind == ScopeClass && r.Symbol.Scope.Name == lastSegment(class) {
+			r.Symbol.Scope.Kind == ScopeClass && ident.Same(r.Symbol.Scope.Name, lastSegment(class)) {
 			info.sym = r.Symbol
 		}
 	}
@@ -635,7 +636,7 @@ func isNetSymbol(sym *Symbol) bool {
 		// "rsumnet b;" declares a net whose data type is user-defined (LRM
 		// 6.6.7): several drivers are resolved, not an error.
 		if v, ok := sym.Decl.(*ast.Variable); ok && v.NetType == "" {
-			return namesNettype(sym.Scope, v.Type.Name)
+			return namesNettype(sym.Scope, &v.Type)
 		}
 	case SymPort:
 		p := sym.Port
@@ -651,18 +652,18 @@ func isNetSymbol(sym *Symbol) bool {
 		if p.Var {
 			return false
 		}
-		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, p.Type.Name)
+		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, &p.Type)
 	}
 	return false
 }
 
 // namesNettype reports whether name, seen from s, is a user-defined nettype
 // (LRM 6.6.7).
-func namesNettype(s *Scope, name string) bool {
-	if s == nil || name == "" {
+func namesNettype(s *Scope, t *ast.Type) bool {
+	if s == nil || !namesUserType(t) {
 		return false
 	}
-	sym := s.Lookup(name).Symbol
+	sym := s.Lookup(t.Name).Symbol
 	return sym != nil && sym.Kind == SymNettype
 }
 
@@ -793,7 +794,7 @@ func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
 			for _, e := range es {
 				if inner, ok := unparen(e).(*ast.Concat); ok {
 					find(inner.Elems)
-				} else if id := rootIdent(e); id != nil && id.Name == t.sym.Name && leaf == nil {
+				} else if id := rootIdent(e); id != nil && sameName(id.Name, t.sym.Name) && leaf == nil {
 					leaf = e
 				}
 			}
@@ -847,7 +848,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				wildcard = conn
 				continue
 			}
-			named[conn.Name] = true
+			named[canonName(conn.Name)] = true
 			if conn.Edge != "" {
 				continue
 			}
@@ -887,7 +888,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 func (c *checker) wildcardDrivers(s, ds *Scope, cont *ast.Container, conn *ast.PortConnection, named map[string]bool) {
 	for k := range cont.Ports {
 		name := cont.Ports[k].Name
-		if name == "" || named[name] || s.Lookup(name).Symbol == nil {
+		if name == "" || named[canonName(name)] || s.Lookup(name).Symbol == nil {
 			continue
 		}
 		sym, ok := ds.Own(name)
@@ -1384,7 +1385,7 @@ func (c *checker) checkPattern12(t Type, p ast.Expr) {
 			return
 		}
 		for _, m := range u.Members {
-			if m.Name == pat.Member {
+			if ident.Same(m.Name, pat.Member) {
 				return
 			}
 		}

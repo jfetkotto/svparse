@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
 )
@@ -615,7 +616,7 @@ func (p *parser) skipEndLabel(name string) {
 		return
 	}
 	p.advance()
-	if name != "" && next.Text != name {
+	if name != "" && !ident.Same(next.Text, name) {
 		p.errorf(next, clause, "end label %q does not match %q", next.Text, name)
 	}
 }
@@ -688,12 +689,12 @@ func (p *parser) attachInterfacePort(ports []ast.Port, byName *portIndex, v *ast
 		return false
 	}
 	for _, i := range byName.named(v.Name) {
-		if ports[i].Name == v.Name && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
+		if ident.Same(ports[i].Name, v.Name) && ports[i].FromBody && ports[i].Direction == ast.DirUnspecified && ports[i].Type.Name != "" {
 			p.errorf(preprocessor.Token{Token: token.Token{Line: v.Line, Character: v.Character}, File: v.Position.File},
 				"23.2.2", "port %q is declared twice", v.Name)
 			return true
 		}
-		if ports[i].Name == v.Name && !ports[i].Explicit && ports[i].Ref == nil && !declaresPort(ports[i]) && !ports[i].FromBody {
+		if ident.Same(ports[i].Name, v.Name) && !ports[i].Explicit && ports[i].Ref == nil && !declaresPort(ports[i]) && !ports[i].FromBody {
 			ports[i].Type = v.Type
 			ports[i].UnpackedDims = v.UnpackedDims
 			ports[i].FromBody = true
@@ -714,10 +715,10 @@ func (x *portIndex) named(name string) []int {
 	if x.byName == nil {
 		x.byName = make(map[string][]int, len(x.ports))
 		for i := range x.ports {
-			x.byName[x.ports[i].Name] = append(x.byName[x.ports[i].Name], i)
+			x.byName[ident.Canon(x.ports[i].Name)] = append(x.byName[ident.Canon(x.ports[i].Name)], i)
 		}
 	}
-	return x.byName[name]
+	return x.byName[ident.Canon(name)]
 }
 
 // mergeNonANSIPortDecls attaches each non-ANSI input/output/inout body
@@ -739,7 +740,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 		if ports[i].Ref != nil {
 			ast.Inspect(ports[i].Ref, func(n ast.Node) bool {
 				if id, ok := n.(*ast.Ident); ok {
-					referenced[id.Name] = append(referenced[id.Name], i)
+					referenced[ident.Canon(id.Name)] = append(referenced[ident.Canon(id.Name)], i)
 				}
 				return true
 			})
@@ -748,8 +749,8 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 	listed := map[string]bool{}
 	for i := range ports {
 		if !declaresPort(ports[i]) && !ports[i].Explicit && ports[i].Ref == nil {
-			ports[i].Repeated = listed[ports[i].Name]
-			listed[ports[i].Name] = true
+			ports[i].Repeated = listed[ident.Canon(ports[i].Name)]
+			listed[ident.Canon(ports[i].Name)] = true
 		}
 	}
 	// The header ports by name, in order, made when a body declaration first
@@ -769,13 +770,13 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 			continue
 		}
 		matched := false
-		if listed[pd.Name] {
-			if declared[pd.Name] {
+		if listed[ident.Canon(pd.Name)] {
+			if declared[ident.Canon(pd.Name)] {
 				p.errorf(preprocessor.Token{Token: token.Token{Line: pd.Line, Character: pd.Character}, File: pd.Position.File},
 					"23.2.2", "port %q is declared twice", pd.Name)
 				continue
 			}
-			declared[pd.Name] = true
+			declared[ident.Canon(pd.Name)] = true
 		}
 		for _, i := range byName.named(pd.Name) {
 			if !ports[i].Explicit {
@@ -789,7 +790,7 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 				matched = true
 			}
 		}
-		if used := referenced[pd.Name]; !matched && len(used) > 0 {
+		if used := referenced[ident.Canon(pd.Name)]; !matched && len(used) > 0 {
 			for _, i := range used {
 				ports[i].Direction = pd.Direction
 			}

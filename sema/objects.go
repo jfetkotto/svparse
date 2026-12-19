@@ -116,7 +116,7 @@ func (b *binder) classMember(cl *Class, name string) *Symbol {
 	if cs == nil {
 		return nil
 	}
-	if sym, ok := cs.syms[name]; ok {
+	if sym, ok := cs.syms[key(name)]; ok {
 		return sym
 	}
 	sym, _ := b.m.inheritedMember(cs, name, 0)
@@ -422,7 +422,7 @@ func (b *binder) fieldValue(n *BMember, x Const) (Const, bool) {
 // or in a base class (LRM 8.20).
 func (b *binder) isVirtual(sym *Symbol) bool {
 	for s, depth := sym.Scope, 0; s != nil && depth <= maxDepth; s, depth = b.m.superScope(s), depth+1 {
-		if m, ok := s.syms[sym.Name]; ok {
+		if m, ok := s.syms[key(sym.Name)]; ok {
 			switch d := m.Decl.(type) {
 			case *ast.Function:
 				if d.Virtual {
@@ -445,7 +445,7 @@ func (b *binder) dispatch(o *object, sym *Symbol) *Symbol {
 		return sym
 	}
 	for s, depth := o.scope, 0; s != nil && depth <= maxDepth; s, depth = b.m.superScope(s), depth+1 {
-		if m, ok := s.syms[sym.Name]; ok && m.Kind == sym.Kind {
+		if m, ok := s.syms[key(sym.Name)]; ok && m.Kind == sym.Kind {
 			return m
 		}
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -532,7 +533,7 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 	case SymEnumMember:
 		if en, ok := Resolve(n.typ).(*Enum); ok {
 			for _, m := range en.Members {
-				if m.Name == n.Sym.Name {
+				if ident.Same(m.Name, n.Sym.Name) {
 					return intConst(m.Value), true
 				}
 			}
@@ -1634,7 +1635,7 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 		members = t.Members
 	}
 	for i, m := range members {
-		if m.Name == n.Field && i < len(x.Elems) {
+		if ident.Same(m.Name, n.Field) && i < len(x.Elems) {
 			return x.Elems[i], true
 		}
 	}

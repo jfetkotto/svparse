@@ -2,6 +2,7 @@ package elab
 
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -64,7 +65,7 @@ func (e *elaborator) interfaceLookup(n *Node) func(*sema.Symbol) *sema.Env {
 func blockLookup(n *Node) func(string) (*sema.Env, *sema.Scope) {
 	return func(name string) (*sema.Env, *sema.Scope) {
 		for _, c := range n.Children {
-			if c.Kind == KindBlock && c.Name == name && c.Env != nil {
+			if c.Kind == KindBlock && ident.SamePath(c.Name, name) && c.Env != nil {
 				return c.Env, c.Scope
 			}
 		}
@@ -130,7 +131,7 @@ func connectionOf(in *ast.Instance, ports []*sema.Symbol, sym *sema.Symbol) ast.
 				return c.ConnExpr
 			}
 			pos++
-		case c.Name == sym.Name:
+		case ident.SamePath(c.Name, sym.Name):
 			if c.Implicit {
 				return named()
 			}

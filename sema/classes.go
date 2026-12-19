@@ -3,11 +3,16 @@ package sema
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // builtinMethods are the methods every class has and none may redefine
 // (LRM 18.6.3, 18.8, 18.9).
 var builtinMethods = map[string]bool{"randomize": true, "rand_mode": true, "constraint_mode": true}
+
+// qualKey is the key of the out-of-block declaration of name in the class
+// scope: both canonical, so "\C::f" and "C::\f" are one (LRM 5.6.1).
+func qualKey(scope, name string) string { return canonName(scope) + "::" + canonName(name) }
 
 // externalDefinitions returns the out-of-block definitions of the compilation,
 // "Class::name" for each "function C::f", "task C::t" and "constraint C::c"
@@ -22,15 +27,15 @@ func (c *checker) externalDefinitions() map[string]bool {
 			switch d := n.(type) {
 			case *ast.Function:
 				if d.Scope != "" && !d.Prototype {
-					c.external[d.Scope+"::"+d.Name] = true
+					c.external[qualKey(d.Scope, d.Name)] = true
 				}
 			case *ast.Task:
 				if d.Scope != "" && !d.Prototype {
-					c.external[d.Scope+"::"+d.Name] = true
+					c.external[qualKey(d.Scope, d.Name)] = true
 				}
 			case *ast.Constraint:
 				if d.Scope != "" && !d.Prototype {
-					c.external[d.Scope+"::"+d.Name] = true
+					c.external[qualKey(d.Scope, d.Name)] = true
 				}
 			}
 			return true
@@ -60,7 +65,7 @@ func (c *checker) classRules(cs *Scope, cl *ast.Class) {
 			if n.Pure && !abstract {
 				c.errorf(diag.CodeClassRule, "18.5.2", n.Pos(), "pure constraint %q is in class %q, which is not virtual", n.Name, cl.Name)
 			}
-			if n.Extern && n.Scope == "" && !c.externalDefinitions()[cl.Name+"::"+n.Name] {
+			if n.Extern && n.Scope == "" && !c.externalDefinitions()[qualKey(cl.Name, n.Name)] {
 				c.errorf(diag.CodeClassRule, "18.5.1", n.Pos(), "constraint %q of class %q is declared extern but never defined", n.Name, cl.Name)
 			}
 		}
@@ -84,7 +89,7 @@ func (c *checker) randcRules(cl *ast.Class) {
 	randc := map[string]bool{}
 	for _, d := range cl.Body {
 		if v, ok := d.(*ast.Variable); ok && v.IsRandC {
-			randc[v.Name] = true
+			randc[canonName(v.Name)] = true
 		}
 	}
 	if len(randc) == 0 {
@@ -93,7 +98,7 @@ func (c *checker) randcRules(cl *ast.Class) {
 	uses := func(e ast.Expr) string {
 		found := ""
 		ast.Inspect(e, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok && randc[id.Name] && found == "" {
+			if id, ok := n.(*ast.Ident); ok && randc[canonName(id.Name)] && found == "" {
 				found = id.Name
 			}
 			return found == ""
@@ -154,16 +159,16 @@ func (c *checker) unimplemented(cs *Scope, cl *ast.Class) {
 		for _, d := range k.Body {
 			switch n := d.(type) {
 			case *ast.Function:
-				if !n.Pure && !n.Prototype || n.Prototype && !n.Pure && c.externalDefinitions()[k.Name+"::"+n.Name] {
-					defined[n.Name] = true
+				if !n.Pure && !n.Prototype || n.Prototype && !n.Pure && c.externalDefinitions()[qualKey(k.Name, n.Name)] {
+					defined[canonName(n.Name)] = true
 				}
 			case *ast.Task:
-				if !n.Pure && !n.Prototype || n.Prototype && !n.Pure && c.externalDefinitions()[k.Name+"::"+n.Name] {
-					defined[n.Name] = true
+				if !n.Pure && !n.Prototype || n.Prototype && !n.Pure && c.externalDefinitions()[qualKey(k.Name, n.Name)] {
+					defined[canonName(n.Name)] = true
 				}
 			case *ast.Constraint:
-				if !n.Pure && (!n.Prototype || c.externalDefinitions()[k.Name+"::"+n.Name]) {
-					defined["constraint "+n.Name] = true
+				if !n.Pure && (!n.Prototype || c.externalDefinitions()[qualKey(k.Name, n.Name)]) {
+					defined["constraint "+canonName(n.Name)] = true
 				}
 			}
 		}
@@ -184,21 +189,26 @@ func (c *checker) unimplemented(cs *Scope, cl *ast.Class) {
 			switch n := d.(type) {
 			case *ast.Function:
 				if n.Pure {
-					key, what = n.Name, "method"
+					key, what = canonName(n.Name), "method"
 				}
 			case *ast.Task:
 				if n.Pure {
-					key, what = n.Name, "method"
+					key, what = canonName(n.Name), "method"
 				}
 			case *ast.Constraint:
 				if n.Pure {
-					key, what = "constraint "+n.Name, "constraint"
+					key, what = "constraint "+canonName(n.Name), "constraint"
 				}
 			}
 			if key != "" && !defined[key] {
-				name := key
-				if what == "constraint" {
-					name = key[len("constraint "):]
+				name := ""
+				switch n := d.(type) {
+				case *ast.Function:
+					name = n.Name
+				case *ast.Task:
+					name = n.Name
+				case *ast.Constraint:
+					name = n.Name
 				}
 				c.errorf(diag.CodeClassRule, "8.21", cl.Pos(), "class %q is not virtual but does not implement the pure %s %q of %q", cl.Name, what, name, base.Name)
 				defined[key] = true // once per member
@@ -294,7 +304,7 @@ func (c *checker) constructorArgs(decl *ast.Class, n *ast.New) {
 // externBody reports a method declared extern in a class that no out-of-block
 // declaration gives a body (LRM 8.24).
 func (c *checker) externBody(cl *ast.Class, name, scope string, prototype, pure bool, at ast.Position) {
-	if prototype && !pure && scope == "" && !c.externalDefinitions()[cl.Name+"::"+name] {
+	if prototype && !pure && scope == "" && !c.externalDefinitions()[qualKey(cl.Name, name)] {
 		c.errorf(diag.CodeClassRule, "8.24", at, "method %q of class %q is declared extern but never defined", name, cl.Name)
 	}
 }
@@ -317,11 +327,11 @@ func (c *checker) overrides(cs *Scope, cl *ast.Class, name, scope string, ret as
 		for _, d := range k.Body {
 			switch n := d.(type) {
 			case *ast.Function:
-				if n.Name == name && n.Scope == "" {
+				if sameName(n.Name, name) && n.Scope == "" {
 					base = n
 				}
 			case *ast.Task:
-				if n.Name == name && n.Scope == "" {
+				if sameName(n.Name, name) && n.Scope == "" {
 					task = n
 				}
 			}
@@ -344,7 +354,7 @@ func (c *checker) overrides(cs *Scope, cl *ast.Class, name, scope string, ret as
 	}
 	for i := range args {
 		switch {
-		case args[i].Name != bargs[i].Name:
+		case !ident.Same(args[i].Name, bargs[i].Name):
 			c.errorf(diag.CodeClassRule, "8.20", at, "argument %q of virtual method %q is %q in the method it overrides", args[i].Name, name, bargs[i].Name)
 			return
 		case dir(args[i].Direction) != dir(bargs[i].Direction):

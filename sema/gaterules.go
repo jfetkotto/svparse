@@ -90,10 +90,10 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 				names = map[string]bool{}
 				c.gateNames[s] = names
 			}
-			if names[in.Name] {
+			if names[canonName(in.Name)] {
 				add("28.3.4", in.Pos(), "instance name "+in.Name+" is already used")
 			}
-			names[in.Name] = true
+			names[canonName(in.Name)] = true
 		}
 		if len(in.UnpackedDims) == 1 {
 			c.gateArrayWidths(s, in, add)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -657,7 +658,9 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if id, ok := e.X.(*ast.Ident); ok {
 		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
-			if idx := b.m.indexOf(it); idx != nil && idx.Name == id.Name+"."+e.Member {
+			// The index symbol is named "iter.index"; the method is matched
+			// by its own name, either spelling (LRM 5.6.1).
+			if idx := b.m.indexOf(it); idx != nil && len(idx.Name) > len(it.Name) && sameName(idx.Name[len(it.Name)+1:], e.Member) {
 				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
 			}
 		}
@@ -790,7 +793,7 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 			if !ok {
 				return false
 			}
-			path[len(path)-1] += "[" + strconv.FormatInt(v, 10) + "]"
+			path[len(path)-1] = ident.Elem(path[len(path)-1], "["+strconv.FormatInt(v, 10)+"]")
 			indexed = true
 			return true
 		}
@@ -1078,7 +1081,7 @@ func (b *binder) loopIteration(x ast.Expr) BoundExpr {
 	if !ok {
 		return nil
 	}
-	return b.blockStep(ix, base, ms.Member+"["+strconv.FormatInt(v, 10)+"]", sym)
+	return b.blockStep(ix, base, ident.Elem(ms.Member, "["+strconv.FormatInt(v, 10)+"]"), sym)
 }
 
 // nestedInterface is the type of sym, an interface instance inside the
@@ -1121,7 +1124,7 @@ func (b *binder) modportExpression(sc *Scope, mp, name string) (Type, bool) {
 		return nil, false
 	}
 	for _, o := range decl.Others {
-		if o.Kind != "expression" || o.Name != name {
+		if o.Kind != "expression" || !sameName(o.Name, name) {
 			continue
 		}
 		if o.Expr == nil {
@@ -1178,7 +1181,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		return b.fieldOf(e, x, name, t.Members)
 	case *Class:
 		if cs := b.scopeOfClass(t); cs != nil {
-			sym, ok := cs.syms[name]
+			sym, ok := cs.syms[key(name)]
 			if !ok {
 				sym, ok = b.m.inheritedMember(cs, name, 0)
 			}
@@ -1211,7 +1214,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	case *VirtualInterface:
 		if def, ok := b.interfaceDefinition(x, t); ok {
 			if sc, ok := b.m.defs[def]; ok {
-				if sym, ok := sc.syms[name]; ok {
+				if sym, ok := sc.syms[key(name)]; ok {
 					if sym.Kind == SymGenerateBlock {
 						if step := b.blockStep(e, x, name, sym); step != nil {
 							return step
@@ -1257,7 +1260,7 @@ func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
 		return false
 	}
 	for i := range cl.Params {
-		p := sym.Scope.syms[cl.Params[i].Name]
+		p := sym.Scope.syms[key(cl.Params[i].Name)]
 		if p == nil {
 			continue
 		}
@@ -1273,7 +1276,7 @@ func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
 
 func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member) BoundExpr {
 	for _, m := range members {
-		if m.Name == name {
+		if ident.Same(m.Name, name) {
 			return &BMember{exprInfo{m.Type, e}, x, name, nil}
 		}
 	}
@@ -2096,7 +2099,7 @@ func (b *binder) bindTagged(target Type, e *ast.Tagged) BoundExpr {
 		return bad(e)
 	}
 	for i, m := range u.Members {
-		if m.Name != e.Member {
+		if !ident.Same(m.Name, e.Member) {
 			continue
 		}
 		n := &BTagged{exprInfo: exprInfo{target, e}, Member: i}
@@ -2193,8 +2196,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	}
 	var positional []ast.Expr
 	var defaultValue ast.Expr
-	named := map[string]ast.Expr{}
-	var indexed []ast.PatternItem // "'{1: x}" for an array of a fixed size
+	named := map[string]ast.Expr{} // by canonical name (LRM 5.6.1)
+	spelled := map[string]string{} // each key of named as written, for a message
+	var indexed []ast.PatternItem  // "'{1: x}" for an array of a fixed size
 	// Type keys ("'{int: 0}"): what each gives the elements of its type, after
 	// the member and index keys and before default (LRM 10.9.2).
 	type typedValue struct {
@@ -2227,7 +2231,8 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			case !isID:
 				return n // an index key of an array whose size the value decides
 			default:
-				named[id.Name] = it.Value
+				named[canonName(id.Name)] = it.Value
+				spelled[canonName(id.Name)] = id.Name
 			}
 		case *ast.Replicate:
 			if !it.Pattern {
@@ -2344,9 +2349,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			value = positional[i]
 		case byIndex[i] != nil:
 			value = byIndex[i]
-		case names != nil && named[names[i]] != nil:
-			value = named[names[i]]
-			delete(named, names[i])
+		case names != nil && named[canonName(names[i])] != nil:
+			value = named[canonName(names[i])]
+			delete(named, canonName(names[i]))
 		case typedKey(et) != nil:
 			value = typedKey(et)
 		case defaultValue != nil:
@@ -2372,7 +2377,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		n.ElemTypes = append(n.ElemTypes, et)
 	}
 	for name := range named {
-		return fail("10.9", "the struct has no member %q", name)
+		return fail("10.9", "the struct has no member %q", spelled[name])
 	}
 	n.typ = t
 	return n
@@ -2440,7 +2445,7 @@ func isTypeExpr(e ast.Expr) bool {
 func (b *binder) typeKey(t Type, name string) bool {
 	if st, ok := t.(*Struct); ok {
 		for _, m := range st.Members {
-			if m.Name == name {
+			if ident.Same(m.Name, name) {
 				return false
 			}
 		}

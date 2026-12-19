@@ -4,6 +4,7 @@ import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -287,7 +288,7 @@ func identicalAggregate(a, b sema.Type) bool {
 		return false
 	}
 	for i := range am {
-		if am[i].Name != bm[i].Name || !sema.Matches(am[i].Type, bm[i].Type) && !identicalAggregate(am[i].Type, bm[i].Type) {
+		if !ident.Same(am[i].Name, bm[i].Name) || !sema.Matches(am[i].Type, bm[i].Type) && !identicalAggregate(am[i].Type, bm[i].Type) {
 			return false
 		}
 	}

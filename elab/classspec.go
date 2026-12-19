@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -97,6 +98,11 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		return
 	}
 	if t.PackageQualifier == "" {
+		// A built-in type's keyword names no class, even one declared
+		// escaped with its characters (LRM 5.6.1).
+		if !t.Plain && ident.Keyword(t.Name) {
+			return
+		}
 		if sym := s.Lookup(t.Name).Symbol; sym == nil || sym.Kind != sema.SymClass {
 			return
 		}
@@ -131,7 +137,7 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		}
 		var p *ast.Parameter
 		for j := range decl.Params {
-			if decl.Params[j].Name == name {
+			if ident.Same(decl.Params[j].Name, name) {
 				p = &decl.Params[j]
 			}
 		}

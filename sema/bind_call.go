@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 func (b *binder) bindCall(e *ast.Call) BoundExpr {
@@ -140,7 +141,7 @@ func (b *binder) bindActuals(args []ast.Expr, sym *Symbol) ([]BoundExpr, []int) 
 		case *ast.NamedArg:
 			value = a.Value
 			for k := range formals {
-				if formals[k].Name == a.Name {
+				if ident.Same(formals[k].Name, a.Name) {
 					formal, fi = &formals[k], k
 				}
 			}
@@ -207,7 +208,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	}
 	if cl, ok := rt.(*Class); ok {
 		if cs := b.scopeOfClass(cl); cs != nil {
-			sym, found := cs.syms[f.Member]
+			sym, found := cs.syms[key(f.Member)]
 			if !found {
 				sym, found = b.m.inheritedMember(cs, f.Member, 0)
 			}
@@ -306,7 +307,7 @@ func (b *binder) randomizeArgs(e *ast.Call, recv Type) []BoundExpr {
 			if !ok {
 				continue
 			}
-			if _, found := cs.syms[id.Name]; !found && b.scope.Lookup(id.Name).Symbol != nil {
+			if _, found := cs.syms[key(id.Name)]; !found && b.scope.Lookup(id.Name).Symbol != nil {
 				if _, found = b.m.inheritedMember(cs, id.Name, 0); !found {
 					b.errorf(diag.CodeInvalidExpression, "18.11", id.Pos(), "%q is not a property of class %s, so randomize cannot make it random", id.Name, cl.Name)
 				}
@@ -527,7 +528,7 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 		m.iterIndex[iter] = idx
 		m.iterScopes[e] = sc
 	}
-	iter := sc.syms[canonName(name)]
+	iter := sc.syms[key(name)]
 	idx := m.iterIndex[iter]
 	m.iterMu.Unlock()
 	tc := b.cache()

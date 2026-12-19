@@ -6,6 +6,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // checkerRules checks a checker declaration against LRM chapter 17: its ports
@@ -46,14 +47,14 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 			if v.NetType != "" || builtinNets[v.Type.Name] {
 				add("17.2", v.Pos(), "a checker declares no nets")
 			} else {
-				vars[v.Name] = true
+				vars[canonName(v.Name)] = true
 			}
 		case *ast.Task:
 			add("17.2", v.Pos(), "a checker declares no tasks")
 		case *ast.Instantiation:
-			if !c.m.comp.index().checkers[v.ModuleType] {
+			if !c.m.comp.index().checkers[key(v.ModuleType)] {
 				add("17.2", v.Pos(), "a checker instantiates checkers, not "+v.ModuleType+"")
-			} else if v.ModuleType == n.Name {
+			} else if ident.Same(v.ModuleType, n.Name) {
 				add("17.3", v.Pos(), "checker "+n.Name+" instantiates itself")
 			}
 		case *ast.Always:
@@ -62,7 +63,7 @@ func (c *nameChecker) checkerRules(n *ast.Checker) {
 			}
 			ast.Inspect(v.Body, func(x ast.Node) bool {
 				if a, ok := x.(*ast.Assign); ok && a.Op == "=" {
-					if id, ok := a.LHS.(*ast.Ident); ok && vars[id.Name] {
+					if id, ok := a.LHS.(*ast.Ident); ok && vars[canonName(id.Name)] {
 						add("17.7.1", a.Pos(), "a checker variable is assigned by nonblocking assignment in always_ff")
 					}
 				}
@@ -79,7 +80,7 @@ func (c *nameChecker) checkerInstance(n *ast.Instantiation) {
 	if c.suppress > 0 {
 		return
 	}
-	ck := c.m.comp.index().checkerDecls[n.ModuleType]
+	ck := c.m.comp.index().checkerDecls[key(n.ModuleType)]
 	if ck == nil {
 		return
 	}
@@ -104,7 +105,7 @@ func (c *nameChecker) checkerInstance(n *ast.Instantiation) {
 				positional++
 			default:
 				for k := range ck.Ports {
-					if ck.Ports[k].Name == cn.Name {
+					if ident.Same(ck.Ports[k].Name, cn.Name) {
 						port = &ck.Ports[k]
 					}
 				}

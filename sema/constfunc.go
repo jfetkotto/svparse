@@ -3,6 +3,7 @@ package sema
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -819,7 +820,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			}
 			if members != nil {
 				for i, m := range members {
-					if m.Name == e.Member {
+					if ident.Same(m.Name, e.Member) {
 						l.path = append(l.path, i)
 						l.leafT = m.Type
 						return l, true
@@ -971,7 +972,7 @@ func packedMember(t Type, name string) (lo, w int64, mt Type, found, ok bool) {
 		var off int64
 		for i := len(t.Members) - 1; i >= 0; i-- {
 			mw := int64(widthOf(t.Members[i].Type))
-			if t.Members[i].Name == name {
+			if ident.Same(t.Members[i].Name, name) {
 				return off, mw, t.Members[i].Type, true, true
 			}
 			off += mw
@@ -982,7 +983,7 @@ func packedMember(t Type, name string) (lo, w int64, mt Type, found, ok bool) {
 			return 0, 0, nil, false, false
 		}
 		for _, m := range t.Members {
-			if m.Name == name {
+			if ident.Same(m.Name, name) {
 				return 0, int64(widthOf(m.Type)), m.Type, true, true
 			}
 		}
@@ -1745,7 +1746,7 @@ func (it *interp) taggedLvalue(e *ast.MemberSelect, l *lval, u *Union) (*lval, b
 	cur, _ := it.valueAt(l)
 	tag, _ := taggedTag(cur)
 	for i, m := range u.Members {
-		if m.Name != e.Member {
+		if !ident.Same(m.Name, e.Member) {
 			continue
 		}
 		if i != tag || m.Type == Void {
@@ -1781,7 +1782,7 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 		}
 		tag, known := taggedTag(v)
 		for i, m := range u.Members {
-			if m.Name != p.Member {
+			if !ident.Same(m.Name, p.Member) {
 				continue
 			}
 			if !known || tag != i {
@@ -1803,7 +1804,7 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 			if name := p.Names[k]; name != "" {
 				idx = -1
 				for i, m := range st.Members {
-					if m.Name == name {
+					if ident.Same(m.Name, name) {
 						idx = i
 					}
 				}

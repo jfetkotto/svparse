@@ -1,0 +1,12 @@
+//= an escaped end label names the same identifier as a plain one (LRM 5.6.1, A.9.3)
+(module \m1
+  (initial
+    (block begin label=\blk end=blk)))
+(module m2
+  (initial
+    (block begin label=blk2 end=\blk2)))
+//= a non-ANSI port listed escaped and declared plain, and the reverse (LRM 5.6.1, 23.2.2.3)
+(module m3
+  (port input \a)
+  (port output b)
+  (port input \c <logic [3:0]>))

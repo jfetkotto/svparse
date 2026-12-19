@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -383,7 +384,7 @@ func (w *usageWalker) call(c *ast.Call) {
 		case *ast.NamedArg:
 			value = a.Value
 			for k := range formals {
-				if formals[k].Name == a.Name {
+				if ident.Same(formals[k].Name, a.Name) {
 					formal = &formals[k]
 				}
 			}

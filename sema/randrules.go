@@ -16,9 +16,9 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 	for _, d := range cl.Body {
 		switch n := d.(type) {
 		case *ast.Variable:
-			member[n.Name] = true
+			member[canonName(n.Name)] = true
 			if n.IsRand || n.IsRandC {
-				rand[n.Name] = true
+				rand[canonName(n.Name)] = true
 			}
 			if n.IsRand && n.IsRandC {
 				c.errorf(diag.CodeClassRule, "18.4", n.Pos(), "%q is both rand and randc", n.Name)
@@ -39,7 +39,7 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 	}
 	notRand := func(e ast.Expr) (string, bool) {
 		id, ok := e.(*ast.Ident)
-		if !ok || rand[id.Name] || !member[id.Name] {
+		if !ok || rand[canonName(id.Name)] || !member[canonName(id.Name)] {
 			return "", false
 		}
 		return id.Name, true
@@ -122,7 +122,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 	}
 	if id := rootIdent(array); id != nil {
 		for _, v := range vars {
-			if v == id.Name {
+			if sameName(v, id.Name) {
 				c.errorf(diag.CodeClassRule, "12.7.3", at, "foreach variable %q has the name of the array", v)
 			}
 		}

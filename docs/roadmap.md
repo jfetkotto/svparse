@@ -312,6 +312,59 @@ note under it. The history of how v2.0.1 was built is in git.
       accepted (LRM A.2.1.1 type_assignment, 5.3). A line that starts with a
       built-in type ends an unfinished `=` only when it names what it
       declares, so `localparam type T =` then `int x;` still keeps `x`.
+- [x] `bugfix/escaped-identifier-lookup`: an escaped identifier is the simple
+      identifier of the same characters (LRM 5.6.1) on every lookup and name
+      comparison, not only in a scope's own declarations: inherited class
+      members, an enum type shared by two variables, imports and package
+      scopes, named port and parameter connections, defparams, struct members
+      and patterns, named arguments, end labels, non-ANSI port declarations,
+      out-of-block methods, hierarchical names and bind targets, modports,
+      interface class and pure virtual methods, sequence formals, the std
+      classes, and the lint rules that key on names. Scope and Compilation maps
+      are keyed by a canonical name type, so a raw key does not compile. An
+      enum member's `name()` has no backslash. Names are still shown as
+      written.
+- [ ] `bugfix/escaped-builtin-names`: a built-in name written escaped is not
+      the built-in one (LRM 5.6.1 makes `\size ` the identifier size): the
+      methods of arrays, queues, strings and enums (`q.\size ()`, `s.\len ()`),
+      the methods of the std classes and covergroups (`process::\self ()`,
+      `cg::\get_coverage ()`), `randomize`, `rand_mode` and their checks (a
+      redefined `\rand_mode ` or `\pre_randomize ` is not reported) and
+      `option`/`type_option` in a covergroup. slang accepts each.
+- [ ] `bugfix/escaped-macro-names`: a text macro named escaped is not the
+      macro of the plain name (`` `define \FOO 1`` then `` `FOO``), and a use
+      written `` `\BAR `` is not read as a macro use at all, though LRM 22.5.1
+      allows an escaped_identifier as the macro name and shows `` `\M@CRO3 ( 1 )``.
+      slang accepts both.
+- [ ] `bugfix/hierarchical-name-through-other-top`: a select through another
+      top-level module, written in module `other`, is not checked at all:
+      `top.nosuch[0].x`, `top.g[0].x` when `top` holds only `sub \g[0] ();`,
+      and `top.\g[0] .x` when it holds the array `sub g[1:0] ();` are all
+      accepted; slang reports each as unresolved (LRM 23.6, 23.8). Already so
+      on devel.
+- [ ] `bugfix/generate-select-unresolved`: a name through a generate loop
+      that reaches no iteration or no member is not reported: `g[2].y` when
+      the loop makes only `g[0]` and `g[1]`, and `g[0].nosuch` (LRM 23.6,
+      27.4). slang reports both. Already so on devel.
+- [ ] `bugfix/implicit-name-before-declaration`: an implicit `.name` port
+      connection whose name is declared only later in the module
+      (`sub u (.c);` then `logic c;`) is not reported, though LRM 23.3.2.3
+      makes it an error unless the name is declared or imported before the
+      connection. slang reports it. Already so on devel.
+- [ ] `bugfix/genblk-leading-zeros`: an unnamed generate block next to an
+      explicit declaration of `genblk<n>` (`logic genblk1;` then
+      `if (1) begin ... end`) is reported as a duplicate declaration; LRM 27.6
+      names the block `genblk01` instead (leading zeros until it does not
+      conflict). slang accepts it and resolves `genblk01.q`. Already so on
+      devel.
+- [ ] `bugfix/bits-of-non-bit-stream`: `$bits` of a `chandle` or `event`
+      (`chandle y; ... $bits(y)`) is not reported; LRM 20.6.2 refers to 6.24.3
+      for the legal types, which are the bit-stream types, and these are not.
+      slang reports it. Already so on devel.
+- [ ] `bugfix/self-referential-type-parameter-flaky`:
+      `lrm/ch6/6.18-type-parameter-struct-holds-itself-in-a-nested-struct.sv`
+      reports the LRM 6.7.1 net type error in most runs only (2 of 60 runs of
+      `svparse lint` on devel leave it out).
 - [ ] `bugfix/open-dimension-before-list`: an unclosed `[` before a
       declaration of more than one name (`logic [` then `logic a, b;`) takes
       that declaration with it: the line is closed only when its `;` comes
@@ -323,6 +376,14 @@ note under it. The history of how v2.0.1 was built is in git.
   forbids them only in `type()` (6.23).
 - Report unused parameters declared at `$unit` scope, as slang does?
 - Add a `shift-count-overflow` rule?
+- Report a struct assignment pattern that keys one member twice
+  (`'{f: 1, f: 0}`), as slang does? LRM 10.9.2 makes the same index twice an
+  error for an array pattern and lets the last of a repeated type key win,
+  but says nothing of a repeated member key.
+- Is a class property named `\new ` a redefinition of the constructor? LRM
+  5.6.1 makes an escaped keyword a user-defined identifier, but does not say
+  whether the constructor's name `new` is an identifier of the class scope.
+  svparse and slang both report it as a redefinition.
 - Are the `latch-inferred` sites only svparse reports right? There are 31 in
   cvw and 11 in rsd that nobody has checked (`scripts/cmp.py`).
 
