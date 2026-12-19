@@ -67,7 +67,9 @@ func TestSameClassSpecialization(t *testing.T) {
 // its value (6.20.2). A typed parameter's value is evaluated in the context
 // of its type, as an assignment to it (10.8, 11.6.1): 8'hFF + 8'h01 of an int
 // is 256 and '1 is -1. One declared only signed or unsigned keeps the size of
-// its value (6.20.2): 4'd5 and 5 differ. A default worked out without the values it names
+// its value (6.20.2): 4'd5 and 5 differ. A parameter left at its default is
+// the same as the default written out, in every form of parameter (8.25 b).
+// A default worked out without the values it names
 // (P's V) is not taken for every specialization. Each pair is also hashed
 // alike when it is one type, as elaboration finds specializations by
 // Fingerprint.
@@ -128,6 +130,27 @@ package pk;
   typedef A #('{1, 2}) a12;
   typedef A #('{1, 2}) a12b;
   typedef A #('{1, 3}) a13;
+  class D1 #(int P = 5); endclass
+  typedef D1 #() d1; typedef D1 #(5) d1e; typedef D1 #(6) d1x;
+  class D2 #(parameter P = 5); endclass
+  typedef D2 #() d2; typedef D2 #(5) d2e; typedef D2 #(3'd5) d2x;
+  class D3 #(parameter P = 1.5); endclass
+  typedef D3 #() d3; typedef D3 #(1.5) d3e; typedef D3 #(2.5) d3x;
+  class D4 #(parameter P = "ab"); endclass
+  typedef D4 #() d4; typedef D4 #("ab") d4e; typedef D4 #("ac") d4x;
+  class D5 #(parameter signed P = 5); endclass
+  typedef D5 #() d5; typedef D5 #(5) d5e; typedef D5 #(4'd5) d5x;
+  class D6 #(parameter unsigned P = 4'd5); endclass
+  typedef D6 #() d6; typedef D6 #(4'd5) d6e; typedef D6 #(5) d6x;
+  class D7 #(parameter [3:0] P = 5); endclass
+  typedef D7 #() d7; typedef D7 #(21) d7e; typedef D7 #(6) d7x;
+  class D8 #(type T = int); endclass
+  typedef D8 #() d8; typedef D8 #(int) d8e; typedef D8 #(byte) d8x;
+  class D9 #(type T = byte, T P = 3); endclass
+  typedef D9 #() d9; typedef D9 #(byte, 3) d9e; typedef D9 #(byte, 4) d9x; typedef D9 #(shortint, 3) d9y;
+  class D10 #(int A = 1, parameter B = 2); endclass
+  typedef D10 #(1) d10; typedef D10 #(1, 2) d10e; typedef D10 #(1, 3'd2) d10x;
+  typedef C #(d2) cd2; typedef C #(D2 #(5)) cd2e; typedef C #(D2 #(6)) cd2x;
   class P #(type K = int, type V = C #(K)); K k; V v; endclass
   typedef P #(int) pd;
   typedef P #(int, C #(byte)) pb;
@@ -171,6 +194,17 @@ module top; endmodule`)
 		{"w417", "w41", true},
 		{"w817", "w81", false},
 		{"t300", "t44", true},
+		{"d1", "d1e", true}, {"d1", "d1x", false},
+		{"d2", "d2e", true}, {"d2", "d2x", false},
+		{"d3", "d3e", true}, {"d3", "d3x", false},
+		{"d4", "d4e", true}, {"d4", "d4x", false},
+		{"d5", "d5e", true}, {"d5", "d5x", false},
+		{"d6", "d6e", true}, {"d6", "d6x", false},
+		{"d7", "d7e", true}, {"d7", "d7x", false},
+		{"d8", "d8e", true}, {"d8", "d8x", false},
+		{"d9", "d9e", true}, {"d9", "d9x", false}, {"d9", "d9y", false},
+		{"d10", "d10e", true}, {"d10", "d10x", false},
+		{"cd2", "cd2e", true}, {"cd2", "cd2x", false},
 		{"a12", "a12b", true},
 		{"a12", "a13", false},
 	} {

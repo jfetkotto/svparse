@@ -76,20 +76,14 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 			parts = append(parts, p.Name+"="+v.String())
 			continue
 		}
-		if at == inside {
-			// A default is the declaration's own, converted to its type.
-			v, ok := inside.paramValue(psym)
-			if !ok || v.Invalid() || len(inside.diags()) != 0 {
-				return base
-			}
-			params[psym] = v
-			continue
-		}
 		if spenv == nil {
 			spenv = &Env{Params: params, Types: types, MaxSteps: here.environment().MaxSteps}
 		}
-		v, vt, ok := here.classValueOverride(inside, psym, p, src, spenv)
-		if !ok || len(here.diags()) != 0 {
+		// A default is taken as the same value written as an override would
+		// be, so that C#() and C#(5) of "parameter P = 5" are one
+		// specialization (LRM 8.25 b): the same value of the same type.
+		v, vt, ok := at.classValueOverride(inside, psym, p, src, spenv)
+		if !ok || len(at.diags()) != 0 {
 			return base
 		}
 		if vt != nil {

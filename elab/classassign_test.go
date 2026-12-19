@@ -223,3 +223,20 @@ module top; C #(8'hFF + 8'h01) c; S #(4'd5) s; endmodule`
 		t.Errorf("errors on lines %v", got)
 	}
 }
+
+// A parameter left at its default is the same specialization as the default
+// written out, whatever the form of the parameter (LRM 8.25 b).
+func TestDefaultSpecializationIsExplicit(t *testing.T) {
+	src := `class U #(parameter P = 5); int a [P]; int b [5]; function void f(); b = a; endfunction endclass
+class S #(parameter signed P = 4'd5); endclass
+class M #(int A = 1, parameter B = 2); endclass
+module top;
+  U #() u0; U #(5) u1;
+  S #() s0; S #(4'd5) s1;
+  M #(1) m0; M #(1, 2) m1;
+  initial begin u0 = u1; s0 = s1; m0 = m1; end
+endmodule`
+	if got := errorLines(t, src); len(got) != 0 {
+		t.Errorf("errors on lines %v", got)
+	}
+}

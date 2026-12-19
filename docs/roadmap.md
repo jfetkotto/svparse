@@ -345,12 +345,14 @@ note under it. The history of how v2.0.1 was built is in git.
       default value: the overrides of a scoped value name are not applied
       (`bindScoped`), though those of a typedef named that way are. slang
       gives 7 and 4.
-- [ ] `bugfix/specialization-default-from-parameter`: a type parameter whose
-      default names an earlier one (`class pair #(type K, type V = box
-      #(K))`) gets the unspecialized `box`, as the default is resolved
-      without K's value, so `pair #(int)` is not the same type as `pair
-      #(int, box #(int))` (a false error; slang accepts it). Only a
-      specialization written with the same default is taken for it.
+- [ ] `bugfix/specialization-default-from-parameter`: a parameter whose
+      default names an earlier one takes the default worked out without the
+      earlier one's value. For a value, `class C #(int N = 4, int M = N*2)`
+      gives `C#(8)` an M of 8, so `C#(8)` and `C#(8, 16)` are two types (a
+      false error; slang accepts it; already so on devel). For a type,
+      `class pair #(type K, type V = box #(K))` gets the unspecialized `box`,
+      so `pair #(int)` is not the same type as `pair #(int, box #(int))`.
+      Only a specialization written with the same default is taken for it.
 - [ ] `bugfix/recursive-specialization`: `class R #(type T); R #(R #(T))
       next; endclass` and `class S #(type T = S)` are accepted; slang reports
       a potentially infinitely recursive specialization. Read LRM 8.25 for
