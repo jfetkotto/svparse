@@ -48,6 +48,12 @@ func TestClockingRules(t *testing.T) {
 		{"checker generate region item hides", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); generate s_t cb; endgenerate logic r; always_ff @(posedge e) r <= cb.x; endchecker", ""},
 		{"restricted constraint block", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand int y; s_t cb; endclass C c; int ok; initial ok = c.randomize() with (y) { y == cb.nosuch; };", "invalid-type"},
 		{"escaped clocking name", "clocking \\cb  @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
+		{"unknown in a gate terminal", "wire w; clocking cb @(posedge clk); input a; endclocking and g(w, cb.nosuch, a);", "invalid-type"},
+		{"unknown in a gate delay", "wire w; clocking cb @(posedge clk); input a; endclocking buf #(cb.nosuch) g(w, a);", "invalid-type"},
+		{"unknown in a timing check", "clocking cb @(posedge clk); input a; endclocking specify $setup(cb.nosuch, posedge clk, 1); endspecify", "invalid-type"},
+		{"checker item hides only after its declaration", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1; logic r; always_ff @(posedge clk) r <= cb.x; s_t cb; endchecker", "invalid-type"},
+		{"item in a covergroup outside a with clause", "clocking item @(posedge clk); input a; endclocking covergroup cg @(posedge clk); coverpoint a { bins b[] = {[0:1]} with (item > 0); } coverpoint item.nosuch; endgroup cg g = new;", "invalid-type"},
+		{"item in a bin's with clause", "typedef struct packed { logic x; } s_t; clocking item @(posedge clk); input a; endclocking s_t v; covergroup cg @(posedge clk); coverpoint v { bins b[] = {[0:1]} with (item.x); } endgroup cg g = new;", ""},
 	}
 	for _, c := range cases {
 		src := hdr + c.body + " endmodule"

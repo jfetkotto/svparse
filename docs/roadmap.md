@@ -40,6 +40,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/check-nondeterminism`: elaboration waits for the name checks
       before it checks upward names, so `check` no longer drops the error for
       one now and then.
+- [ ] `bugfix/self-holding-type-parameter-nondeterminism`: `lint` of
+      `6.18-type-parameter-struct-holds-itself-in-a-nested-struct.sv` reports
+      the LRM 6.7.1 net type error for `wire S w` in about one run in six, and
+      the 6.18 error alone otherwise. Already so on devel.
 - [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
       LRM by clause. The suite covers every clause, which is not every rule.
 - [ ] `chore/lrm-context-matrix`: test each type and assignment rule in
@@ -307,6 +311,11 @@ note under it. The history of how v2.0.1 was built is in git.
       `package p;A X module A import p::*initial A ;A A` because
       `duplicate-declaration` is not among the codes it allows; decide whether
       the report is right or the list is short.
+- [ ] `bugfix/extends-through-typedef-cycle`: `FuzzCheckNames` overflows the
+      stack on `package p;typedef A T class A extends T::B class B extends a`:
+      `Scope.Lookup` follows `extendsClass` back into itself through the
+      typedef with no bound. `FuzzLint` finds the same on `package p typedef
+      A::B T class A extends T ... class B extends C`. Already so on devel.
 - [x] `bugfix/type-default-line-break`: a type parameter's default written on
       the line after its `=` (`localparam type T =` then `logic [7:0];`) is
       accepted (LRM A.2.1.1 type_assignment, 5.3). A line that starts with a
@@ -373,13 +382,16 @@ note under it. The history of how v2.0.1 was built is in git.
       looked up from where it is written is a clocking block (LRM 14.7, 23.9),
       not when it is spelled like one in the design element. These hide the
       block: a variable, argument, class property (inherited too) or generate
-      block item of that name; a checker item, in the unit that declares it;
-      an array method's iterator, named or the default `item`, in its `with`
-      clause (LRM 7.12); a class property in the constraints of
-      `randomize() with` (LRM 18.7), where `local::cb` still names the block
-      (LRM 18.7.1). A clocking block declared in a generate block is now
-      checked too. A struct member named `rand_mode` or `constraint_mode` may
-      be assigned (LRM 18.8, 18.9, 7.2).
+      block item of that name; a checker item, in the unit that declares it
+      and after its declaration (LRM 6.5); an array method's iterator, named
+      or the default `item`, in its `with` clause (LRM 7.12), and `item` in a
+      bin's `with` clause (LRM 19.5.1.1); a class property in the constraints
+      of `randomize() with` (LRM 18.7), where `local::cb` still names the
+      block (LRM 18.7.1). The connections of a bind are looked up in its
+      target (LRM 23.11). A walk of its own reaches every expression of the
+      file, and a test holds that it reaches every member select of the
+      suites. A struct member named `rand_mode` or `constraint_mode` may be
+      assigned (LRM 18.8, 18.9, 7.2).
 - [ ] `bugfix/inline-constraint-class-names`: the names in the constraints of
       `randomize() with` are bound in the scope of the call with the class's
       names only ignored, not looked up in the object's class first (LRM
@@ -387,6 +399,15 @@ note under it. The history of how v2.0.1 was built is in git.
       rejected as an undeclared upward name (LRM 23.8), and `cb.nosuch` with
       `cb` a struct property is not reported. slang reports only the second.
       Already so on devel.
+- [ ] `bugfix/restricted-constraint-randomize-args`: in a restricted block,
+      `obj.randomize(y) with (x) { y < 3; }`, the names given to `randomize`
+      are still resolved into the class though only `x` is listed (LRM 18.7),
+      so the undeclared `y` is not reported. slang reports it. Already so on
+      devel.
+- [ ] `bugfix/inline-constraint-this`: `this.y` in the constraints of
+      `obj.randomize() with` written in a module is rejected as `this` outside
+      a class method (LRM 8.11), though LRM 18.7 binds names qualified by
+      `this` to the class of `obj`. slang accepts it. Already so on devel.
 - [ ] `bugfix/clocking-block-assertion-items`: a property, sequence or let
       declared in a clocking block (LRM 14.3, A.6.11 assertion_item_declaration)
       is skipped by the parser, so `cb.sq` is reported as a missing clockvar and
