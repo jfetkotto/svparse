@@ -23,8 +23,9 @@ import (
 // hides a clocking block of the same name (LRM 23.9). hide holds the names in
 // scope that the scope tables do not have: the items of a checker, whose scope
 // is not modelled, the class names in the constraints of randomize() with, an
-// array method's iterator, and the names of a randsequence or of a foreach in
-// a constraint. A checker item hides a clocking block only after its
+// array method's iterator, a randsequence production's arguments and the
+// values of the productions of a rule, and the variables of a foreach in a
+// constraint. A checker item hides a clocking block only after its
 // declaration (LRM 6.5).
 //
 // Only a head spelled like one of the design's clocking blocks is looked up
@@ -33,6 +34,9 @@ type clockvarWalker struct {
 	c    *nameChecker
 	s    *Scope
 	hide *hideFrame
+	// valued are the productions that return a value, of the randsequence
+	// w is in (LRM 18.17.7).
+	valued map[string]bool
 }
 
 // framedWalker is a walker and the frame of the names it adds, allocated
@@ -74,12 +78,17 @@ func (w *clockvarWalker) Visit(n ast.Node) ast.Visitor {
 			ast.Walk(w, d)
 		}
 		for i := range n.Assigns {
-			w.drive(n.Assigns[i].LHS, "")
 			a := &n.Assigns[i]
-			for _, x := range []ast.Expr{a.LHS, a.RHS} {
-				if x != nil {
-					ast.Walk(w, x)
-				}
+			// A clockvar as the target is reported once, as a continuous
+			// drive, whether or not the block declares it.
+			if k, _ := w.clockvarOf(a.LHS); k != nil {
+				w.seen(unparen(a.LHS).(*ast.MemberSelect))
+			} else if a.LHS != nil {
+				ast.Walk(w, a.LHS)
+			}
+			w.drive(a.LHS, "")
+			if a.RHS != nil {
+				ast.Walk(w, a.RHS)
 			}
 			if a.Control != nil {
 				ast.Walk(w, a.Control)
@@ -157,13 +166,42 @@ func (w *clockvarWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		return nil
 	case *ast.RandSequence:
-		var names []declName
+		// A production's name is not in scope across the randsequence: only
+		// in a rule that generates it, and only if it returns a value
+		// (RandRule).
+		var valued map[string]bool
 		for i := range n.Productions {
-			names = append(names, declName{name: n.Productions[i].Name})
+			if t := n.Productions[i].ReturnType; t.Name != "void" && (t.Name != "" || len(t.PackedDims) > 0) {
+				if valued == nil {
+					valued = map[string]bool{}
+				}
+				valued[canonName(n.Productions[i].Name)] = true
+			}
+		}
+		nw := &clockvarWalker{c: w.c, s: w.s, hide: w.hide, valued: valued}
+		return nw
+	case *ast.RandProduction:
+		// Its arguments are in scope throughout the production (LRM
+		// 18.17.7).
+		return w.in(w.s, argNames(nil, n.Args, false))
+	case *ast.RandRule:
+		// Within a rule, a variable is implicitly declared for each
+		// production of the rule that returns a value (LRM 18.17.7).
+		var names []declName
+		for _, el := range n.Elems {
+			ast.Inspect(el, func(x ast.Node) bool {
+				switch it := x.(type) {
+				case *ast.RandCode:
+					return false
+				case *ast.RandItem:
+					if w.valued[canonName(it.Name)] {
+						names = append(names, declName{name: it.Name})
+					}
+				}
+				return true
+			})
 		}
 		return w.in(w.s, names)
-	case *ast.RandProduction:
-		return w.in(w.s, argNames(nil, n.Args, false))
 	case *ast.RandCode:
 		return w.in(w.s, declNames(nil, n.Decls, true))
 	case *ast.GenerateFor:
@@ -253,9 +291,9 @@ func (w *clockvarWalker) in(s *Scope, names []declName) *clockvarWalker {
 		if s == w.s {
 			return w
 		}
-		return &clockvarWalker{c: w.c, s: s, hide: w.hide}
+		return &clockvarWalker{c: w.c, s: s, hide: w.hide, valued: w.valued}
 	}
-	fw := &framedWalker{w: clockvarWalker{c: w.c, s: s}, f: hideFrame{names: names, up: w.hide}}
+	fw := &framedWalker{w: clockvarWalker{c: w.c, s: s, valued: w.valued}, f: hideFrame{names: names, up: w.hide}}
 	fw.w.hide = &fw.f
 	return &fw.w
 }
@@ -263,7 +301,7 @@ func (w *clockvarWalker) in(s *Scope, names []declName) *clockvarWalker {
 // inOne is in(w.s, name) for one name in scope throughout, without the
 // slice.
 func (w *clockvarWalker) inOne(name string) *clockvarWalker {
-	fw := &framedWalker{w: clockvarWalker{c: w.c, s: w.s}, f: hideFrame{one: [1]declName{{name: name}}, up: w.hide}}
+	fw := &framedWalker{w: clockvarWalker{c: w.c, s: w.s, valued: w.valued}, f: hideFrame{one: [1]declName{{name: name}}, up: w.hide}}
 	fw.f.names = fw.f.one[:]
 	fw.w.hide = &fw.f
 	return &fw.w

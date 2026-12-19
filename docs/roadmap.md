@@ -387,13 +387,14 @@ note under it. The history of how v2.0.1 was built is in git.
       or the default `item`, in its `with` clause (LRM 7.12), and `item` in a
       bin's `with` clause (LRM 19.5.1.1); a class property in the constraints
       of `randomize() with` (LRM 18.7), where `local::cb` still names the
-      block (LRM 18.7.1). The connections of a bind are looked up in its
-      target (LRM 23.11). A walk of its own reaches every expression of the
-      file, and a test holds that it reaches every member select of the
+      block (LRM 18.7.1); the value of a production in the rules that
+      generate it (LRM 18.17.7). The connections of a bind are looked up in
+      its target (LRM 23.11). A walk of its own reaches every expression of
+      the file, and a test holds that it reaches every member select of the
       suites. Where a name now hides a clocking block, a bad member of it is
       left to the type checks, which do not cover every case yet
-      (`bugfix/hidden-name-member-access`). A struct member named `rand_mode` or `constraint_mode` may be
-      assigned (LRM 18.8, 18.9, 7.2).
+      (`bugfix/hidden-name-member-access`). A struct member named
+      `rand_mode` or `constraint_mode` may be assigned (LRM 18.8, 18.9, 7.2).
 - [ ] `bugfix/inline-constraint-class-names`: the names in the constraints of
       `randomize() with` are bound in the scope of the call with the class's
       names only ignored, not looked up in the object's class first (LRM
@@ -421,19 +422,24 @@ note under it. The history of how v2.0.1 was built is in git.
       on an `int` queue is accepted even with no clocking block, LRM 7.12); a
       bin's `item` (LRM 19.5.1.1, reported as an undeclared upward name with
       no clocking block); an `int` class property in inline or out-of-block
-      constraints (LRM 18.7, 18.5.1). slang reports each as an invalid member
-      access.
+      constraints (LRM 18.7, 18.5.1); a covergroup's constructor port or
+      `with function sample` port (LRM 19.3, 19.8.1); the index variable of a
+      `foreach` in a class constraint (LRM 18.5.7.1), where, with no clocking
+      block, the name walker reports `cb.x` as an undeclared upward name
+      when the class is declared in a module. slang reports each as an
+      invalid member access.
 - [ ] `bugfix/restricted-listed-name-outside-class`: in `c.randomize() with
       (zz) { zz.nope == 0; }` where the class declares no `zz`, `zz` hides a
       clocking block `zz`, so nothing is reported; with no clocking block it
       is an undeclared upward name. slang resolves `zz` in the calling scope
       and reports `nope` missing from the clocking block. Read LRM 18.7 for
       whether a listed name the class lacks is an error.
-- [ ] `bugfix/randsequence-production-select`: in a randsequence code block,
-      `p.nope` with `p` a production hides a clocking block `p`, so nothing is
-      reported; with no clocking block it is an undeclared upward name. slang
-      reads `p` as the clocking block. Read LRM 18.17 for whether a production
-      name is visible in a code block's expressions.
+- [ ] `bugfix/randsequence-production-names`: the name walker treats every
+      production name as declared throughout the randsequence, though LRM
+      18.17.7 declares a variable only for a production that returns a value,
+      and only within a rule that generates it. A void production's name, or
+      one used in a rule that does not generate it, is not reported as
+      undeclared. The clockvar check follows the LRM. Already so on devel.
 - [ ] `bugfix/bind-connection-scope`: the name walker binds the connections of
       a bind in the scope of the bind, not the target (LRM 23.11), so
       `bind tgt chk c1 (.x(cb.a));` in a module with `logic cb`, `tgt`

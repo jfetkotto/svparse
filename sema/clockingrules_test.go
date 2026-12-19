@@ -54,6 +54,11 @@ func TestClockingRules(t *testing.T) {
 		{"checker item hides only after its declaration", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1; logic r; always_ff @(posedge clk) r <= cb.x; s_t cb; endchecker", "invalid-type"},
 		{"item in a covergroup outside a with clause", "clocking item @(posedge clk); input a; endclocking covergroup cg @(posedge clk); coverpoint a { bins b[] = {[0:1]} with (item > 0); } coverpoint item.nosuch; endgroup cg g = new;", "invalid-type"},
 		{"list on a scope randomize hides nothing", "clocking cb @(posedge clk); input a; endclocking int x, ok; initial ok = randomize(x) with (cb) { x < cb.nope; };", "invalid-type"},
+		{"continuous drive of a missing clockvar is reported once", "clocking cb @(posedge clk); input a; endclocking assign cb.nope = 1;", "invalid-lvalue,invalid-type"},
+		{"index of a continuous drive is checked", "logic [3:0] o; clocking cb @(posedge clk); output o; endclocking assign cb.o[cb.nope] = 1;", "invalid-type"},
+		{"production value hides in its rule", "typedef struct packed { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking initial randsequence(main) main : cb { b = cb.x; } ; s_t cb : { return '0; } ; endsequence", ""},
+		{"production value hides only in its rule", "typedef struct packed { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking initial randsequence(main) main : one cb ; one : { b = cb.nope; } ; s_t cb : { return '0; } ; endsequence", "invalid-type"},
+		{"void production hides nothing", "clocking cb @(posedge clk); input a; endclocking initial randsequence(main) main : cb { b = cb.nope; } ; void cb : { b = 0; } ; endsequence", "invalid-type"},
 		{"item in a bin's with clause", "typedef struct packed { logic x; } s_t; clocking item @(posedge clk); input a; endclocking s_t v; covergroup cg @(posedge clk); coverpoint v { bins b[] = {[0:1]} with (item.x); } endgroup cg g = new;", ""},
 	}
 	for _, c := range cases {
