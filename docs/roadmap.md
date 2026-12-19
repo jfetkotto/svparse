@@ -421,6 +421,16 @@ note under it. The history of how v2.0.1 was built is in git.
       does not declare (`cb.e1 <= 1;`) is also reported as `clocking block
       "cb" cannot be assigned to` (LRM 10.4), beside the LRM 14.7 error.
       slang reports only the missing signal. Already so on devel.
+- [ ] `bugfix/rand-mode-member-through-hierarchy`: a member named
+      `rand_mode` reached through an interface instance or a hierarchical name
+      (`i.rand_mode = 1`, `ifc i();` declaring `int rand_mode;`) is reported as
+      an assignment to the method (LRM 18.8); slang accepts it. Already so on
+      devel.
+- [ ] `bugfix/randsequence-code-block-scope`: a variable declared in one code
+      block of a randsequence production is in scope in the production's
+      other code blocks (`main : first { int v; } second { r = v; };`); each
+      code block is a scope of its own (LRM 18.17). slang reports it. Already
+      so on devel.
 - [ ] `bugfix/rand-mode-call-on-struct`: `s.rand_mode(1)` with `s` a struct
       is not reported; slang reports that `s_t` has no member `rand_mode`
       (LRM 7.2, 18.8). Already so on devel.

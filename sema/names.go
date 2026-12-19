@@ -1378,9 +1378,25 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 			for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
 				own[canonName(name)] = true // the methods every class has (LRM 18.6)
 			}
-			for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
-				for _, sym := range k.Symbols() {
-					own[canonName(sym.Name)] = true
+			if restricted := call.With != nil || len(call.WithVars) > 0; restricted {
+				// "with (a, b) { ... }": only names that begin with a listed
+				// identifier resolve into the object's class; all others
+				// resolve in the scope of the call (LRM 18.7), so neither the
+				// class's other names nor a base it cannot see hide them.
+				// Whether "with ()", with no identifier_list in the
+				// parentheses, is restricted the LRM leaves unclear; it is
+				// read as unrestricted, as slang does.
+				open = false
+				for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+					if id, ok := unparen(v).(*ast.Ident); ok {
+						own[canonName(id.Name)] = true
+					}
+				}
+			} else {
+				for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
+					for _, sym := range k.Symbols() {
+						own[canonName(sym.Name)] = true
+					}
 				}
 			}
 		}

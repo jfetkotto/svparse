@@ -46,6 +46,7 @@ func TestClockingRules(t *testing.T) {
 		{"local:: in an inline constraint", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand s_t cb; endclass C c; int ok; initial ok = c.randomize() with { cb.x == local::cb.nosuch; };", "invalid-type"},
 		{"checker generate block hides only inside it", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); logic r1, r2; if (1) begin : g s_t cb; always_ff @(posedge e) r1 <= cb.x; end always_ff @(posedge e) r2 <= cb.nosuch; endchecker", "invalid-type"},
 		{"checker generate region item hides", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); generate s_t cb; endgenerate logic r; always_ff @(posedge e) r <= cb.x; endchecker", ""},
+		{"restricted constraint block", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand int y; s_t cb; endclass C c; int ok; initial ok = c.randomize() with (y) { y == cb.nosuch; };", "invalid-type"},
 		{"escaped clocking name", "clocking \\cb  @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
 	}
 	for _, c := range cases {
