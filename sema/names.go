@@ -96,6 +96,9 @@ type nameChecker struct {
 	clockingSeen int8
 	// cv walks an expression for clockvars (see clockvars).
 	cv clockvarVisitor
+	// iters are the array method iterators in scope where cv is, innermost
+	// last (LRM 7.12).
+	iters []string
 	// cyclic is what reachesCycle has worked out for each typedef.
 	cyclic map[*Symbol]bool
 }

@@ -371,12 +371,28 @@ note under it. The history of how v2.0.1 was built is in git.
       before any `,` (`endsInSemi`). One name is kept.
 - [x] `bugfix/clocking-name-resolution`: `cb.x` is a clockvar only when `cb`
       looked up from where it is written is a clocking block (LRM 14.7, 23.9),
-      not when it is spelled like one in the design element: a variable,
-      argument, class property (inherited too), generate block item, checker
-      item (in the unit that declares it), array iterator, or class property
-      named in the constraints of `randomize() with` hides the block. A clocking block declared in a
-      generate block is now checked too. A struct member named `rand_mode` or
-      `constraint_mode` may be assigned (LRM 18.8, 18.9, 7.2).
+      not when it is spelled like one in the design element. These hide the
+      block: a variable, argument, class property (inherited too) or generate
+      block item of that name; a checker item, in the unit that declares it;
+      an array method's iterator, named or the default `item`, in its `with`
+      clause (LRM 7.12); a class property in the constraints of
+      `randomize() with` (LRM 18.7), where `local::cb` still names the block
+      (LRM 18.7.1). A clocking block declared in a generate block is now
+      checked too. A struct member named `rand_mode` or `constraint_mode` may
+      be assigned (LRM 18.8, 18.9, 7.2).
+- [ ] `bugfix/inline-constraint-class-names`: the names in the constraints of
+      `randomize() with` are bound in the scope of the call with the class's
+      names only ignored, not looked up in the object's class first (LRM
+      18.7). `c.randomize() with { s.x == 1; }`, `s` a struct property, is
+      rejected as an undeclared upward name (LRM 23.8), and `cb.nosuch` with
+      `cb` a struct property is not reported. slang reports only the second.
+      Already so on devel.
+- [ ] `bugfix/clocking-block-assertion-items`: a property, sequence or let
+      declared in a clocking block (LRM 14.3, A.6.11 assertion_item_declaration)
+      is skipped by the parser, so `cb.sq` is reported as a missing clockvar and
+      an assertion using it is not clocked by the block's event (LRM 16.14.7).
+      slang accepts both. Baseline reason
+      `svparse-clocking-block-property-not-found`.
 - [ ] `bugfix/clockvar-through-interface`: a clockvar reached through an
       interface instance or port (`b.cb.nosuch`) or a virtual interface
       (`vif.cb.a = e` for an input or with a blocking assignment) is not

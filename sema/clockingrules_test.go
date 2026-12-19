@@ -42,6 +42,8 @@ func TestClockingRules(t *testing.T) {
 		{"class property in an inline constraint", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand s_t cb; endclass C c; int ok; initial ok = c.randomize() with { cb.x == 1; };", ""},
 		{"unknown clockvar in an inline constraint", "clocking cb @(posedge clk); input a; endclocking class C; rand logic y; endclass C c; int ok; initial ok = c.randomize() with { y == cb.nosuch; };", "invalid-type"},
 		{"iterator hides in a with clause", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking s_t q[$], r[$]; initial r = q.find(cb) with (cb.x == 1);", ""},
+		{"default iterator hides in a with clause", "typedef struct { logic x; } s_t; clocking item @(posedge clk); input a; endclocking s_t q[$]; int r[$]; initial r = q.find_index with (item.index > 0 && item.x);", ""},
+		{"local:: in an inline constraint", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand s_t cb; endclass C c; int ok; initial ok = c.randomize() with { cb.x == local::cb.nosuch; };", "invalid-type"},
 		{"escaped clocking name", "clocking \\cb  @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
 	}
 	for _, c := range cases {

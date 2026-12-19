@@ -97,11 +97,31 @@ func (c *nameChecker) clockvarOf(s *Scope, e ast.Expr) (*ast.Clocking, string) {
 	if !ok || s == nil {
 		return nil, ""
 	}
-	id, ok := m.X.(*ast.Ident)
-	if !ok || c.ignore[canonName(id.Name)] {
+	var name string
+	switch x := m.X.(type) {
+	case *ast.Ident:
+		if c.ignore[canonName(x.Name)] {
+			return nil, ""
+		}
+		for _, it := range c.iters {
+			if ident.Same(it, x.Name) {
+				return nil, ""
+			}
+		}
+		name = x.Name
+	case *ast.ScopedName:
+		// "local::cb" in the constraints of randomize() with is cb of the
+		// scope of the call, whatever the object's class declares (LRM
+		// 18.7.1).
+		path, ok := scopedPath(x)
+		if !ok || len(path) != 2 || path[0] != "local" {
+			return nil, ""
+		}
+		name = path[1]
+	default:
 		return nil, ""
 	}
-	if sym := s.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymClocking {
+	if sym := s.Lookup(name).Symbol; sym != nil && sym.Kind == SymClocking {
 		if k, ok := sym.Decl.(*ast.Clocking); ok {
 			return k, m.Member
 		}
@@ -162,8 +182,8 @@ func (v *clockvarVisitor) Visit(x ast.Node) ast.Visitor {
 // call walks a call with a "with" clause. The inline constraints of
 // randomize are left to inlineConstraints, which walks them with the names of
 // the object's class hidden, as they are searched first (LRM 18.7). The
-// iterator an array method names, "q.find(cb) with (cb.x)", hides what is
-// outside in its "with" expression (LRM 7.12).
+// iterator of an array method, named by its argument or "item" when it has
+// none, hides what is outside in its "with" expression (LRM 7.12).
 func (v *clockvarVisitor) call(call *ast.Call) {
 	ast.Walk(v, call.Func)
 	for _, a := range call.Args {
@@ -175,19 +195,18 @@ func (v *clockvarVisitor) call(call *ast.Call) {
 	if call.With == nil || call.Constraints != nil {
 		return
 	}
-	saved := v.c.ignore
-	for _, a := range call.Args {
-		if id, ok := a.(*ast.Ident); ok {
-			hide := make(map[string]bool, len(saved)+1)
-			for k := range v.c.ignore {
-				hide[k] = true
-			}
-			hide[canonName(id.Name)] = true
-			v.c.ignore = hide
+	iter := "item" // the default name of the iterator (LRM 7.12)
+	if len(call.Args) > 0 {
+		id, ok := call.Args[0].(*ast.Ident)
+		if !ok {
+			ast.Walk(v, call.With)
+			return
 		}
+		iter = id.Name
 	}
+	v.c.iters = append(v.c.iters, iter)
 	ast.Walk(v, call.With)
-	v.c.ignore = saved
+	v.c.iters = v.c.iters[:len(v.c.iters)-1]
 }
 
 // clockingDrive checks the target of an assignment in s: a clockvar is driven
