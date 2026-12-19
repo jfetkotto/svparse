@@ -306,16 +306,28 @@ note under it. The history of how v2.0.1 was built is in git.
       13.4), are accepted. slang reports both.
 - [ ] `bugfix/interface-class-extends-self`: an interface class that extends
       itself (`interface class I extends I;`) is accepted, by slang too. Find
-      the rule in LRM 8.26 before reporting it.
+      the rule in LRM 8.26 before reporting it. So is a cycle of them
+      (`interface class A extends B; interface class B extends A;`, also
+      through a typedef), which no longer makes the checks loop.
 - [ ] `bugfix/fuzz-check-names-duplicate`: `FuzzCheckNames` fails on
       `package p;A X module A import p::*initial A ;A A` because
       `duplicate-declaration` is not among the codes it allows; decide whether
       the report is right or the list is short.
-- [ ] `bugfix/extends-through-typedef-cycle`: `FuzzCheckNames` overflows the
+- [x] `bugfix/extends-through-typedef-cycle`: `FuzzCheckNames` overflows the
       stack on `package p;typedef A T class A extends T::B class B extends a`:
       `Scope.Lookup` follows `extendsClass` back into itself through the
       typedef with no bound. `FuzzLint` finds the same on `package p typedef
       A::B T class A extends T ... class B extends C`. Already so on devel.
+      The model now finds every class's base once, when it is built, cutting
+      a cycle where a class is reached again; a class on a cycle of bases has
+      no `Class.Super` (the conditional operator looped on one), and the
+      interface class walks visit each class once (LRM 8.26.6.3), which a
+      deep diamond made exponential.
+- [ ] `bugfix/extends-qualified-non-class`: a package- or class-qualified
+      `extends` that names something other than a class (`class B; typedef
+      int T; endclass class E extends B::T;`) is not reported, nor is an
+      unqualified base name that nothing declares (`class d extends
+      not_here;`); LRM 8.13 asks for a class. slang reports the first.
 - [x] `bugfix/type-default-line-break`: a type parameter's default written on
       the line after its `=` (`localparam type T =` then `logic [7:0];`) is
       accepted (LRM A.2.1.1 type_assignment, 5.3). A line that starts with a

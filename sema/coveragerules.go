@@ -30,7 +30,7 @@ func (c *nameChecker) coverageRules(s *Scope, n *ast.Covergroup) {
 	}
 	if n.Extends != "" {
 		if cs := enclosingClass(s); cs != nil {
-			if _, found := c.m.inheritedMember(cs, n.Name, 0); !found {
+			if _, found := c.m.inheritedMember(cs, n.Name, 0, nil); !found {
 				add("19.4.1", n.Pos(), "covergroup extends "+n.Name+", but no base class has one")
 			}
 		}

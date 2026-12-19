@@ -119,7 +119,7 @@ func (b *binder) classMember(cl *Class, name string) *Symbol {
 	if sym, ok := cs.syms[key(name)]; ok {
 		return sym
 	}
-	sym, _ := b.m.inheritedMember(cs, name, 0)
+	sym, _ := b.m.inheritedMember(cs, name, 0, nil)
 	return sym
 }
 

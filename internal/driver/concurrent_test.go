@@ -20,6 +20,7 @@ import (
 )
 
 // concurrentSource has what the model works out lazily: recursive classes,
+// classes whose bases are named through typedefs or form a cycle,
 // parameterized classes specialized by modules, virtual interfaces with
 // parameters, typedefs of structs and enums, package parameters, constant
 // functions with compound assignments, array methods, defaults, upward and
@@ -39,6 +40,9 @@ func concurrentSource(n int) string {
   typedef struct { node n; int v; } link_t;
   class node; link_t next; node self; function int f(int a = 1); return a; endfunction endclass
   class sub extends node; endclass
+  typedef class cyc_b; typedef cyc_b cyc_t; class cyc_a extends cyc_t; int w; endclass class cyc_b extends cyc_a; endclass
+  typedef node node_t; class via extends node_t; endclass
+  function automatic int cyc(cyc_a a, via v, node n); n = 1 ? v : n; return a.w + (n == null); endfunction
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
   typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
