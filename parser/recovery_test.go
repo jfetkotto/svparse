@@ -227,6 +227,30 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 	}
 }
 
+// A type parameter's default may be written on the line after its "=" (LRM
+// A.2.1.1 type_assignment), but a declaration there, which names what it
+// declares, still ends the unfinished "=" before it.
+func TestUnfinishedTypeDefaultKeepsTheNext(t *testing.T) {
+	for _, line := range []string{
+		"localparam type T =", "parameter type T =", "localparam type T = int, U =",
+		"localparam P =", "localparam type T = logic [", "localparam type T = logic [3:",
+	} {
+		for _, next := range []string{
+			"logic zz_x;", "int zz_x;", "int unsigned zz_x;", "logic [3:0] zz_x;",
+			"bit signed [1:0] [3:0] zz_x;", "logic zz_x, zz_y;", "int zz_x = 1;",
+		} {
+			if (strings.HasSuffix(line, "[") || strings.HasSuffix(line, ":")) && strings.Contains(next, ",") {
+				// An open "[" before a list is a gap of its own, as it is
+				// after any declaration (docs/roadmap.md).
+				continue
+			}
+			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {
+				t.Errorf("%q takes %q with it", line, next)
+			}
+		}
+	}
+}
+
 // An item led by a name, after one lacking its ';', stays in the tree: its
 // keyword cannot mark where it starts, so its two names on a new line do.
 func TestUnterminatedItemKeepsNamedItem(t *testing.T) {
