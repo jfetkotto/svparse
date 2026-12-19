@@ -421,7 +421,8 @@ func (t *Enum) String() string {
 	return "enum {" + strings.Join(names, ", ") + "}"
 }
 
-// Class is a class type (LRM 8). Super is the base class, or nil.
+// Class is a class type (LRM 8). Super is the base class, or nil; following
+// it always ends, as a class on a cycle of bases (an error, LRM 8.13) has none.
 type Class struct {
 	Name  string
 	Super *Class

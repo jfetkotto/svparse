@@ -90,12 +90,25 @@ func (c *checker) classRef(s *Scope, t ast.Type) (*Scope, *ast.Class) {
 	return sym.Child, cl
 }
 
+// ifaceVisit is an interface class reached by collectMethods, with how it
+// was named.
+type ifaceVisit struct {
+	cs   *Scope
+	spec string
+}
+
 // collectMethods gathers the methods declared by the interface class cl and
-// every interface class it extends.
-func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, depth int, out *[]ifaceMethod) {
-	if depth > 32 || cl == nil {
+// every interface class it extends. seen holds the classes already gathered
+// under the same specialization: only one copy of what an interface class
+// declares is merged however many ways it is reached (LRM 8.26.6.3). Walking
+// each way again made a deep diamond exponential, and a cycle ("interface
+// class A extends B; interface class B extends A") endless but for a limit
+// on the depth, which cut a deep hierarchy short.
+func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, out *[]ifaceMethod, seen map[ifaceVisit]bool) {
+	if cl == nil || seen[ifaceVisit{cs, spec}] {
 		return
 	}
+	seen[ifaceVisit{cs, spec}] = true
 	paramNames := map[string]bool{}
 	for _, p := range cl.Params {
 		paramNames[canonName(p.Name)] = true
@@ -124,7 +137,7 @@ func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, depth in
 	}
 	for _, ref := range cl.ExtendsTypes {
 		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bs != cs {
-			c.collectMethods(bs, bc, typeText(ref), depth+1, out)
+			c.collectMethods(bs, bc, typeText(ref), out, seen)
 		}
 	}
 }
@@ -157,7 +170,7 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 	var all []ifaceMethod
 	for _, ref := range bases {
 		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bc.IsInterfaceClass && bs != cs {
-			c.collectMethods(bs, bc, typeText(ref), 0, &all)
+			c.collectMethods(bs, bc, typeText(ref), &all, map[ifaceVisit]bool{})
 		}
 	}
 	reported := map[string]bool{}
@@ -219,11 +232,14 @@ func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 			continue
 		}
 		decls := map[string]ast.Node{}
-		var walk func(k *ast.Class, ks *Scope, depth int)
-		walk = func(k *ast.Class, ks *Scope, depth int) {
-			if depth > 32 || k == nil {
+		// Each class once, as in collectMethods.
+		walked := map[*Scope]bool{}
+		var walk func(k *ast.Class, ks *Scope)
+		walk = func(k *ast.Class, ks *Scope) {
+			if k == nil || walked[ks] {
 				return
 			}
+			walked[ks] = true
 			for i := range k.Params {
 				decls[canonName(k.Params[i].Name)] = &k.Params[i]
 			}
@@ -237,11 +253,11 @@ func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 			}
 			for _, r := range k.ExtendsTypes {
 				if s2, c2 := c.classRef(ks.Parent, r); c2 != nil && s2 != ks {
-					walk(c2, s2, depth+1)
+					walk(c2, s2)
 				}
 			}
 		}
-		walk(bc, bs, 0)
+		walk(bc, bs)
 		for name, node := range decls {
 			if prev, ok := seen[name]; ok && prev != node && !own[name] && !reported[name] {
 				reported[name] = true
@@ -295,7 +311,7 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 		return
 	}
 	have := map[string]bool{}
-	for sc, i := cs, 0; sc != nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+	for sc, i := cs, 0; sc != nil && i < baseChainLimit; sc, i = c.m.superScope(sc), i+1 {
 		k, ok := sc.Node.(*ast.Class)
 		if !ok {
 			break
@@ -312,7 +328,7 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 	var all []ifaceMethod
 	for _, ref := range cl.ImplementsTypes {
 		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bc.IsInterfaceClass && bs != cs {
-			c.collectMethods(bs, bc, typeText(ref), 0, &all)
+			c.collectMethods(bs, bc, typeText(ref), &all, map[ifaceVisit]bool{})
 		} else if bc == nil {
 			return // an interface class that cannot be found may declare anything
 		}

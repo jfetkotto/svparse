@@ -513,7 +513,7 @@ func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
 		return
 	}
 	for s := b.scope; s != nil; s = s.Parent {
-		for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+		for k, n := s, 0; k != nil && n < baseChainLimit; k, n = b.m.superScope(k), n+1 {
 			if k.Node == ast.Node(cl) {
 				return
 			}
@@ -1183,7 +1183,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		if cs := b.scopeOfClass(t); cs != nil {
 			sym, ok := cs.syms[key(name)]
 			if !ok {
-				sym, ok = b.m.inheritedMember(cs, name, 0)
+				sym, ok = b.m.inheritedMember(cs, name, nil)
 			}
 			if ok {
 				b.checkAccess(e, sym)

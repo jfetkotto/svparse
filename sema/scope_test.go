@@ -708,6 +708,12 @@ func TestCorpusScopeInvariants(t *testing.T) {
 // FuzzModel builds the scope tree of arbitrary source and queries every name
 // in it in every way; nothing may panic or loop.
 func FuzzModel(f *testing.F) {
+	// Base classes and interface classes that lead back to themselves through
+	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
+	f.Add("package p;typedef A T class A extends T::B class B extends a")
+	f.Add("package p typedef A::B T class A extends T ... class B extends C")
+	f.Add("typedef class B; class A extends B; int x; endclass class B extends A; endclass class C; endclass module m; A a; C c; C r; initial begin r = 1 ? a : c; a.x = 1; end endmodule")
+	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
 	f.Add("package p; class C; endclass endpackage module m; import p::*; class D extends C; endclass leaf u(); endmodule")
 	f.Add("class A extends B; endclass class B extends A; endclass package x; import y::*; export *::*; endpackage package y; import x::*; export x::*; endpackage")
 	f.Add("module m; generate for (genvar i=0;i<2;i++) begin : g leaf u(); end endgenerate initial begin : b int v; end endmodule module leaf; endmodule")

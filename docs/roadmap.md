@@ -306,16 +306,54 @@ note under it. The history of how v2.0.1 was built is in git.
       13.4), are accepted. slang reports both.
 - [ ] `bugfix/interface-class-extends-self`: an interface class that extends
       itself (`interface class I extends I;`) is accepted, by slang too. Find
-      the rule in LRM 8.26 before reporting it.
+      the rule in LRM 8.26 before reporting it. So is a cycle of them
+      (`interface class A extends B; interface class B extends A;`, also
+      through a typedef), which no longer makes the checks loop.
 - [ ] `bugfix/fuzz-check-names-duplicate`: `FuzzCheckNames` fails on
       `package p;A X module A import p::*initial A ;A A` because
       `duplicate-declaration` is not among the codes it allows; decide whether
       the report is right or the list is short.
-- [ ] `bugfix/extends-through-typedef-cycle`: `FuzzCheckNames` overflows the
+- [x] `bugfix/extends-through-typedef-cycle`: `FuzzCheckNames` overflows the
       stack on `package p;typedef A T class A extends T::B class B extends a`:
       `Scope.Lookup` follows `extendsClass` back into itself through the
       typedef with no bound. `FuzzLint` finds the same on `package p typedef
       A::B T class A extends T ... class B extends C`. Already so on devel.
+      The model now finds every class's base once, when it is built, each
+      class resolved alone with no depth carried in, so the table does not
+      depend on file or declaration order; a class on a cycle of bases has
+      no `Class.Super` (the conditional operator looped on one), and the
+      interface class walks visit each class once (LRM 8.26.6.3), which a
+      deep diamond made exponential.
+- [ ] `bugfix/interface-specialization-identity`: different specializations
+      of one parameterized interface class are not told apart (LRM 8.26.6.3:
+      each is its own interface class type, so there is no diamond and their
+      method and parameter names conflict; 8.25). Two cases are accepted that
+      slang reports: reached through two bases whose parameter is written the
+      same (`interface class X #(type T) extends IB#(T)`, `class C implements
+      X#(bit), X#(byte)`), so the spec text matches; and `interface class Bad
+      extends IntfExt1, IntfExt2` where those extend `IntfBase#(bit)` and
+      `IntfBase#(logic)`, the LRM's own example, as `collectMethods` reports a
+      method of one owner only when its signature names a parameter, and
+      `typeConflicts` compares declaration nodes, which are the same. Already
+      so before `bugfix/extends-through-typedef-cycle`.
+- [ ] `bugfix/extends-own-nested-through-typedef`: `typedef A::B T; class A
+      extends T;` with `B` nested in `A` is accepted; slang reports that `T`
+      depends on its own definition. Find the rule (LRM 6.18, 8.13, 8.23)
+      before reporting it.
+- [ ] `bugfix/long-base-chains`: checks that walk a chain of base classes
+      follow at most `baseChainLimit` (64) classes (`unimplemented`,
+      `implementsAll`, the clockvar and constraint walks, `derivesFrom`,
+      `properties` and others), and a class with 64 bases or more counts as
+      having an open base (`hasOpenBase`), so a legal chain that long is only
+      partly checked and a missing name in it is not reported. Lookup
+      through the chain has no limit since
+      `bugfix/extends-through-typedef-cycle`; lifting the limit needs every
+      such walk to follow the whole chain first.
+- [ ] `bugfix/extends-qualified-non-class`: a package- or class-qualified
+      `extends` that names something other than a class (`class B; typedef
+      int T; endclass class E extends B::T;`) is not reported, nor is an
+      unqualified base name that nothing declares (`class d extends
+      not_here;`); LRM 8.13 asks for a class. slang reports the first.
 - [x] `bugfix/type-default-line-break`: a type parameter's default written on
       the line after its `=` (`localparam type T =` then `logic [7:0];`) is
       accepted (LRM A.2.1.1 type_assignment, 5.3). A line that starts with a

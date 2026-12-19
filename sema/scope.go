@@ -231,6 +231,17 @@ type Model struct {
 	diagsBy              map[string][]diag.Diagnostic // by the file they come from
 	pending              []pendingMethod
 	tc                   *typeCache
+	// bases holds the class each class scope's "extends" clause names, or
+	// nil; see findBases.
+	bases map[*Scope]*Symbol
+	// cyclic holds the class scopes on a cycle of bases; see onBaseCycle.
+	cyclic map[*Scope]bool
+	// baseWork is how many extends clauses findBases resolved: one for each
+	// class, which a test holds it to.
+	baseWork int
+	// openBase holds the class scopes whose chain of bases is open; see
+	// hasOpenBase.
+	openBase map[*Scope]bool
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
 	// upward holds the hierarchical names whose first component is not
@@ -495,6 +506,7 @@ func buildModel(c *Compilation) *Model {
 		m.defs[def] = m.openDefinition(def, unitScopes[def.File])
 	}
 	m.resolvePending()
+	m.findBases()
 	m.ref.p.Store(m)
 	return m
 }

@@ -751,7 +751,8 @@ func (b *binder) classType(sym *Symbol) Type {
 	cl := &Class{Name: sym.Name, OpenBase: extendsTypeParam(sym)}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(cl))
 	keep(b, tc, classScopes, cl, sym.Child)
-	if sc := b.m.superScope(sym.Child); sc != nil {
+	// A class on a cycle of bases has none here, or Super would lead back.
+	if sc := b.m.superScope(sym.Child); sc != nil && !b.m.onBaseCycle(sym.Child) {
 		if sup, ok := sc.Node.(*ast.Class); ok {
 			if ssym, ok := sc.Parent.Own(sup.Name); ok {
 				if st, ok := b.classType(ssym).(*Class); ok {

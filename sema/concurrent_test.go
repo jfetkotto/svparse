@@ -18,6 +18,12 @@ func (f each) Visit(n ast.Node) ast.Visitor {
 }
 
 func FuzzQuery(f *testing.F) {
+	// Base classes and interface classes that lead back to themselves through
+	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
+	f.Add("package p;typedef A T class A extends T::B class B extends a")
+	f.Add("package p typedef A::B T class A extends T ... class B extends C")
+	f.Add("typedef class B; class A extends B; int x; endclass class B extends A; endclass class C; endclass module m; A a; C c; C r; initial begin r = 1 ? a : c; a.x = 1; end endmodule")
+	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
 	// A call with a ref formal of a named type, bound while the claim that
 	// resolves a typedef, struct, parameter or constant function holds it.
 	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule")

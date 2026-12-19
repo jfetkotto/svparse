@@ -1066,22 +1066,35 @@ func (skipChildren) Visit(ast.Node) ast.Visitor { return nil }
 
 // hasOpenBase reports whether the class that cs opens, or one of its base
 // classes, extends something that does not resolve to a class declaration.
+// A chain that reaches a cycle of bases (an error, LRM 8.13), or that is
+// longer than the checks that walk it follow (baseChainLimit classes), counts
+// as open too, so that what those checks do not see is not reported missing.
+// The model works it out for its own classes when it is built (see
+// findBases).
 func (m *Model) hasOpenBase(cs *Scope) bool {
-	for k, n := cs, 0; k != nil && n < 64; n++ {
-		cl, ok := k.Node.(*ast.Class)
-		if !ok {
-			return false
+	if _, ok := m.bases[cs]; ok {
+		return m.openBase[cs]
+	}
+	for k, n := cs, 0; k != nil && n < baseChainLimit; n++ {
+		if open, end := m.openStep(k); end {
+			return open
 		}
-		if cl.Extends == "" {
-			return false
-		}
-		sup := m.superScope(k)
-		if sup == nil {
-			return true
-		}
-		k = sup
+		k = m.superScope(k)
 	}
 	return true
+}
+
+// openStep is what hasOpenBase learns from the class scope k alone: whether
+// the chain ends at k (end), and then whether it is open.
+func (m *Model) openStep(k *Scope) (open, end bool) {
+	cl, ok := k.Node.(*ast.Class)
+	switch {
+	case !ok || cl.Extends == "":
+		return false, true
+	case m.superScope(k) == nil:
+		return true, true
+	}
+	return false, false
 }
 
 // constraint resolves the names of a class constraint block: against the
@@ -1393,7 +1406,7 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 					}
 				}
 			} else {
-				for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
+				for k, i := cs, 0; k != nil && i < baseChainLimit; k, i = c.m.superScope(k), i+1 {
 					for _, sym := range k.Symbols() {
 						own[canonName(sym.Name)] = true
 					}

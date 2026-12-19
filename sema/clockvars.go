@@ -424,7 +424,7 @@ func (w *clockvarWalker) call(call *ast.Call) {
 			w.skip(call.Constraints)
 			return
 		}
-		for k, i := cs, 0; k != nil && i < 64; k, i = w.c.m.superScope(k), i+1 {
+		for k, i := cs, 0; k != nil && i < baseChainLimit; k, i = w.c.m.superScope(k), i+1 {
 			for _, sym := range k.Symbols() {
 				names = append(names, declName{name: sym.Name})
 			}
