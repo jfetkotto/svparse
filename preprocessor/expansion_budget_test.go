@@ -130,8 +130,10 @@ func TestExpansionChargedAsBuilt(t *testing.T) {
 }
 
 // TestExpansionWithinBudget: an expansion that fits the budget is built and
-// read whole, and one step less is reported. Building and reading each token
-// are charged, so the fit is exact.
+// read whole, and one step less is reported. An expanded token costs one
+// step, to build it, and the seven tokens of the file read one each: the
+// n*n tokens fit a budget of n*n+7 as they did when reading was what was
+// charged.
 func TestExpansionWithinBudget(t *testing.T) {
 	const n = 300
 	src := formalUses(n)
@@ -143,11 +145,51 @@ func TestExpansionWithinBudget(t *testing.T) {
 	if len(out) != n*n+4 || out[3].Text != "a" || out[len(out)-1].Text != "endmodule" {
 		t.Fatalf("%d tokens, want %d", len(out), n*n+4)
 	}
+	if full.steps != n*n+7 {
+		t.Errorf("%d steps, want %d", full.steps, n*n+7)
+	}
 	if exact := budgetRun(src, full.steps); len(exact.errs) != 0 || len(exact.output()) != len(out) {
 		t.Errorf("a budget of exactly %d steps: %+v", full.steps, exact.errs)
 	}
 	if short := budgetRun(src, full.steps-1); len(budgetErrors(short)) != 1 {
 		t.Errorf("a budget of %d steps: %+v", full.steps-1, short.errs)
+	}
+}
+
+// TestBudgetErrorAtSourceUse: the budget error is at the macro use written
+// in the source, not inside the define body that used the macro going over
+// it, as the self-reference error is (LRM 22.5.1).
+func TestBudgetErrorAtSourceUse(t *testing.T) {
+	var nested strings.Builder
+	nested.WriteString("`define M(x) x x x x\n`define O `M(")
+	for range 30_000 {
+		nested.WriteString(" a")
+	}
+	nested.WriteString(")\nmodule m;\n  `O\nendmodule\n")
+
+	var exp strings.Builder
+	exp.WriteString("`define L0 x\n")
+	for i := 1; i <= 30; i++ {
+		fmt.Fprintf(&exp, "`define L%d `L%d `L%d\n", i, i-1, i-1)
+	}
+	exp.WriteString("module m;\n  `L30\nendmodule\n")
+
+	for name, src := range map[string]string{"nested": nested.String(), "exponential": exp.String()} {
+		var p *preprocessor
+		bytes := allocated(func() { p = budgetRun(src, 100_000) })
+		errs := budgetErrors(p)
+		if len(errs) != 1 {
+			t.Errorf("%s: want one budget error, got %+v", name, p.errs)
+			continue
+		}
+		lines := strings.Split(src, "\n")
+		line := len(lines) - 3 // the use, before "endmodule" and the empty last line
+		if e := errs[0]; e.File != "t.sv" || e.Line != line || e.Character != 2 || e.Clause != "22.5.1" {
+			t.Errorf("%s: error at %s %d:%d clause %q, want t.sv %d:2 (%q)", name, e.File, e.Line, e.Character, e.Clause, line, lines[line])
+		}
+		if bytes > 32<<20 {
+			t.Errorf("%s: %d bytes allocated", name, bytes)
+		}
 	}
 }
 

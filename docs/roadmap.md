@@ -343,8 +343,9 @@ note under it. The history of how v2.0.1 was built is in git.
       reported without building it, and one within it is allocated once.
       Token pastes resolve in one pass. A formal used 5000 times with a
       5000-token actual took 1.6 s and 14.9 GB, now 1 ms and 5 MB; a chain of
-      8000 pastes 0.7 s and 5.4 GB, now 1 ms and 7 MB. An expanded token now
-      costs two steps, one to build and one to read.
+      8000 pastes 0.7 s and 5.4 GB, now 1 ms and 7 MB. An expanded token
+      costs one step, to build it, not to read it, so capacity is as before.
+      The budget error is at the use written in the source.
 - [ ] `bugfix/macro-text-budget`: the step budget counts tokens, not their
       text, so a pasted or stringized token can double in length at each
       level of nested macro: 22 levels of ``` `P(x``x) ``` make one 8 MB

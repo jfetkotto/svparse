@@ -250,8 +250,9 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 	}
 	p.expanding[def.name] = true
 	p.stack = append(p.stack, &tokenSource{
-		toks:  toks,
-		onPop: func() { delete(p.expanding, def.name) },
+		toks:    toks,
+		onPop:   func() { delete(p.expanding, def.name) },
+		charged: true,
 	})
 }
 
@@ -273,7 +274,8 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 // without building anything if they go over it. The main loop charges only
 // what it reads, so before this a formal used n times with an n-token actual
 // built all n*n tokens, a slice grown step by step, before any was counted.
-// An expanded token so costs two steps: one to build it and one to read it.
+// An expanded token costs one step, to build it: the main loop does not
+// charge reading it again (tokenSource.charged).
 func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation *Token) ([]Token, bool) {
 	size := expansionSize(def, argGroups)
 	if !p.charge(size, *invocation) {

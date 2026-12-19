@@ -95,6 +95,9 @@ type tokenSource struct {
 	// file is the cached lexing toks come from, for an included file read
 	// from a LexCache; nil otherwise.
 	file *lexedFile
+	// charged is set on a macro expansion, whose tokens were charged to the
+	// step budget as they were built, so reading them is not charged again.
+	charged bool
 }
 
 type preprocessor struct {
@@ -126,8 +129,9 @@ type preprocessor struct {
 	done [][]Token
 	errs []Error
 
-	// steps counts main-loop iterations, i.e. tokens consumed from any
-	// source, and maxSteps bounds it -- see maxPreprocessSteps.
+	// steps counts the work done: each token read from a file or include,
+	// and each token a macro expansion builds. maxSteps bounds it -- see
+	// maxPreprocessSteps.
 	steps    int
 	maxSteps int
 
@@ -136,19 +140,22 @@ type preprocessor struct {
 	copyAlways bool
 }
 
-// maxPreprocessSteps bounds the total work one Preprocess call may do.
+// maxPreprocessSteps bounds the total work one Preprocess call may do, in
+// steps: a token read from a file or an include, or a token built by a macro
+// expansion (which is then read without a further step).
 //
 // The expanding/including guards stop a macro or include that references
 // ITSELF, but nothing stops non-recursive exponential growth: "`define A
 // `B `B", "`define B `C `C", thirty levels deep, expands to 2^30 tokens
-// with no cycle anywhere. This library promises never to panic or stop on
+// with no cycle anywhere, and one macro using its formal n times with an
+// n-token actual builds n*n tokens. This library promises never to panic or stop on
 // malformed source, and without a budget it keeps that promise the wrong
 // way -- it doesn't panic, it just never returns, and a language server
 // indexing a whole workspace loses a worker and its memory to one file.
 //
 // The limit is deliberately far above any real input: a 10k-line
-// SystemVerilog file is on the order of 100k tokens, so even a deep
-// include tree stays orders of magnitude under this.
+// SystemVerilog file is on the order of 100k tokens, so 100k steps, and even
+// a deep include tree stays orders of magnitude under this.
 const maxPreprocessSteps = 20_000_000
 
 // Preprocess preprocesses text (path's contents, already read by the
@@ -396,16 +403,18 @@ func (p *preprocessor) pushFile(path, text string) {
 }
 
 // charge counts n steps of work against maxSteps, and reports false, having
-// reported at tok that the budget is spent, if that goes over it. The caller
-// then stops preprocessing (p.stack = nil): what is left of the input is not
-// read.
+// reported that the budget is spent, if that goes over it. The caller then
+// stops preprocessing (p.stack = nil): what is left of the input is not read.
+// The error is at the use written in the source that tok came from
+// (outermostUse), not inside a define body.
 func (p *preprocessor) charge(n int, tok Token) bool {
 	p.steps += n
 	if p.steps <= p.maxSteps {
 		return true
 	}
-	p.errorf(tok.File, tok.Line, tok.Character,
-		"22.5.1", "preprocessing exceeded %d tokens; giving up (runaway macro expansion?)", p.maxSteps)
+	at := outermostUse(tok)
+	p.errorf(at.File, at.Line, at.Character,
+		"22.5.1", "preprocessing exceeded %d steps; giving up (runaway macro expansion?)", p.maxSteps)
 	return false
 }
 
@@ -419,7 +428,7 @@ func (p *preprocessor) run() {
 			}
 			continue
 		}
-		if !p.charge(1, src.toks[src.pos]) {
+		if !src.charged && !p.charge(1, src.toks[src.pos]) {
 			p.stack = nil
 			return
 		}
