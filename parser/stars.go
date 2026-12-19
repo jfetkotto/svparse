@@ -39,6 +39,7 @@ func (p *parser) flushStars() {
 // addStar records a star of unknown rule.
 func (p *parser) addStar(at preprocessor.Token, def string, lead bool) {
 	p.stars = append(p.stars, starPending{at: at, def: def, lead: lead})
+	p.starAdds++
 }
 
 // settleGroupStars decides the stars from mark on, met in a parenthesised

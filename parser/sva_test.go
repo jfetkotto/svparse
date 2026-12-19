@@ -197,6 +197,8 @@ func FuzzParsePropExpr(f *testing.F) {
 		f.Add(c.src)
 	}
 	f.Add("a ##[1:$] (b[*2], x = 1) |-> not c")
+	f.Add(strings.Repeat("s((", 40) + "(x iff y) or negedge clk" + strings.Repeat(") or posedge c)", 40))
+	f.Add(strings.Repeat("s(", 40) + "a ##1 b" + strings.Repeat(" |-> 1)", 30))
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		p := &parser{toks: toks}

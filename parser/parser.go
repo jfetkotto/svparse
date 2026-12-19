@@ -110,6 +110,17 @@ type parser struct {
 	// maxExprDepth -- see expr.go.
 	exprDepth int
 
+	// argMemo holds the call arguments read inside the argument being read,
+	// argNest deep, so that reading it again does not read them again (see
+	// argmemo.go). argRereads counts the arguments read again.
+	argMemo    map[argKey]*argMemo
+	argNest    int
+	argRereads int
+	// starAdds counts the stars added to stars, and zeroWidthSets the
+	// zero-width nodes recorded, for the argument memo to tell whether
+	// reading an argument met any.
+	starAdds, zeroWidthSets int
+
 	// stmtDepth is the current statement nesting depth, bounded by
 	// maxStmtDepth -- see stmt.go.
 	stmtDepth int
