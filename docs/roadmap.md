@@ -338,6 +338,34 @@ note under it. The history of how v2.0.1 was built is in git.
       `f((` around `a negedge` took 19 s and 26 GB, now 70 us; twenty levels
       of `f(... |-> 1)` took 540 ms, now 44 us. Past the expression depth
       limit (512) a nested argument met again keeps its first reading.
+- [x] `bugfix/macro-expansion-budget`: a macro expansion is sized and charged
+      to the step budget before it is built, so one over the budget is
+      reported without building it, and one within it is allocated once.
+      Token pastes resolve in one pass. A formal used 5000 times with a
+      5000-token actual took 1.6 s and 14.9 GB, now 1 ms and 5 MB; a chain of
+      8000 pastes 0.7 s and 5.4 GB, now 1 ms and 7 MB. An expanded token now
+      costs two steps, one to build and one to read.
+- [ ] `bugfix/macro-text-budget`: the step budget counts tokens, not their
+      text, so a pasted or stringized token can double in length at each
+      level of nested macro: 22 levels of ``` `P(x``x) ``` make one 8 MB
+      identifier from 580 bytes, 30 levels would make 2 GB
+      (`mergeTokenPaste`, `mergeStringize`). Charge text length too.
+- [ ] `bugfix/include-budget`: an `` `include `` is lexed again at each use without
+      a `LexCache`, and a `` `define `` body it holds is skipped uncharged
+      (`collectLogicalLine`), so a macro whose body is an `` `include `` costs the
+      included file's size per one-step use: 400 uses of a 200 KB header with
+      one `` `define `` allocate 7.2 GB in 1 s. Charge an included file's tokens
+      when it is pushed.
+- [ ] `bugfix/deep-expression-walk`: a long flat expression crashes with a
+      Go stack overflow, which cannot be recovered: `ast.Walk` recurses once
+      per operator of a left-deep chain, from `parser.Parse` (`fillExprs`), so
+      `wire w = 1'b0 | a | a ...` with 400,000 terms (1.6 MB, legal) kills
+      `svparse check` (slang 12 crashes on it too). Walk such chains with an
+      explicit stack, or bound the depth and report it.
+- [ ] `bugfix/budget-recovery`: when the step budget runs out, preprocessing
+      stops and the rest of the file is dropped, so the parser reports the
+      open design element as unclosed. Passing the rest of the root file
+      through unexpanded would keep its declarations; a decision.
 - [ ] `bugfix/matches-guard-reparse`: a `matches` with an `&&&` guard and no
       `?` after it is read, then dropped and read on from its operand, so
       nested ones cost twice as much a level: `(a matches 1 &&& ` nested 16

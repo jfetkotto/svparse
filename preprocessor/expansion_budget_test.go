@@ -1,0 +1,344 @@
+package preprocessor
+
+import (
+	"fmt"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/token"
+)
+
+// formalUses is a macro using its formal n times, invoked with an n-token
+// actual: n*n tokens from 4n of source.
+func formalUses(n int) string {
+	var b strings.Builder
+	b.WriteString("`define M(x)")
+	for range n {
+		b.WriteString(" x")
+	}
+	b.WriteString("\nmodule m; `M(")
+	for range n {
+		b.WriteString(" a")
+	}
+	b.WriteString(") endmodule\n")
+	return b.String()
+}
+
+// pasteChain is a macro body of n pastes between n+1 uses of x, joined into one
+// identifier of n+1 copies of the actual.
+func pasteChain(n int) string {
+	var b strings.Builder
+	b.WriteString("`define P(x) x")
+	for range n {
+		b.WriteString("``x")
+	}
+	b.WriteString("\nmodule m; logic `P(a); endmodule\n")
+	return b.String()
+}
+
+func BenchmarkMacroFormalUses(b *testing.B) {
+	for _, n := range []int{250, 500, 1000, 2000} {
+		src := formalUses(n)
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				Preprocess("t.sv", src, nil)
+			}
+		})
+	}
+}
+
+// BenchmarkMacroFormalUsesOverBudget is formalUses past the default step
+// budget: 25 million tokens, which the budget stops.
+func BenchmarkMacroFormalUsesOverBudget(b *testing.B) {
+	src := formalUses(5000)
+	b.ReportAllocs()
+	for b.Loop() {
+		Preprocess("t.sv", src, nil)
+	}
+}
+
+func BenchmarkMacroPasteChain(b *testing.B) {
+	for _, n := range []int{1000, 2000, 4000, 8000} {
+		src := pasteChain(n)
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				Preprocess("t.sv", src, nil)
+			}
+		})
+	}
+}
+
+// budgetRun preprocesses src with a step budget of maxSteps, returning the
+// preprocessor so a test can read its counters.
+func budgetRun(src string, maxSteps int) *preprocessor {
+	p := newPreprocessor(nil)
+	p.maxSteps = maxSteps
+	p.including["t.sv"] = true
+	p.pushFile("t.sv", src)
+	p.run()
+	return p
+}
+
+func budgetErrors(p *preprocessor) []Error {
+	var out []Error
+	for _, e := range p.errs {
+		if strings.Contains(e.Message, "giving up") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// allocated is the number of bytes f allocates.
+func allocated(f func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// TestExpansionChargedAsBuilt: a formal used 1000 times with a 1000-token
+// actual is a million tokens, which a budget of 100,000 stops before the
+// expansion is built. The budget error is reported once, at the macro use,
+// and what came before the use is kept.
+func TestExpansionChargedAsBuilt(t *testing.T) {
+	src := formalUses(1000)
+	var p *preprocessor
+	bytes := allocated(func() { p = budgetRun(src, 100_000) })
+	errs := budgetErrors(p)
+	if len(errs) != 1 {
+		t.Fatalf("want one budget error, got %+v", p.errs)
+	}
+	use := strings.Index(src, "`M(")
+	line := strings.Count(src[:use], "\n")
+	char := use - strings.LastIndex(src[:use], "\n") - 1
+	if e := errs[0]; e.Clause != "22.5.1" || e.File != "t.sv" || e.Line != line || e.Character != char {
+		t.Errorf("error at %s %d:%d clause %q, want t.sv %d:%d at the macro use", e.File, e.Line, e.Character, e.Clause, line, char)
+	}
+	// The whole expansion is a million tokens of 88 bytes; the source is 4 KB.
+	if bytes > 4<<20 {
+		t.Errorf("%d bytes allocated, want the expansion stopped at the budget", bytes)
+	}
+	if got := texts(p.output()); !reflect.DeepEqual(got, []string{"module", "m", ";"}) {
+		t.Errorf("output before the use: %q", got)
+	}
+}
+
+// TestExpansionWithinBudget: an expansion that fits the budget is built and
+// read whole, and one step less is reported. Building and reading each token
+// are charged, so the fit is exact.
+func TestExpansionWithinBudget(t *testing.T) {
+	const n = 300
+	src := formalUses(n)
+	full := budgetRun(src, maxPreprocessSteps)
+	if len(full.errs) != 0 {
+		t.Fatalf("errors: %+v", full.errs)
+	}
+	out := full.output()
+	if len(out) != n*n+4 || out[3].Text != "a" || out[len(out)-1].Text != "endmodule" {
+		t.Fatalf("%d tokens, want %d", len(out), n*n+4)
+	}
+	if exact := budgetRun(src, full.steps); len(exact.errs) != 0 || len(exact.output()) != len(out) {
+		t.Errorf("a budget of exactly %d steps: %+v", full.steps, exact.errs)
+	}
+	if short := budgetRun(src, full.steps-1); len(budgetErrors(short)) != 1 {
+		t.Errorf("a budget of %d steps: %+v", full.steps-1, short.errs)
+	}
+}
+
+// TestDefaultArgumentChargedAsBuilt: a default actual is copied for each use
+// of its formal, and that is charged too, before it is built.
+func TestDefaultArgumentChargedAsBuilt(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("`define D(x=")
+	for range 1000 {
+		b.WriteString(" a")
+	}
+	b.WriteString(")")
+	for range 1000 {
+		b.WriteString(" x")
+	}
+	b.WriteString("\n`D()\n")
+	src := b.String()
+	var p *preprocessor
+	bytes := allocated(func() { p = budgetRun(src, 100_000) })
+	if len(budgetErrors(p)) != 1 {
+		t.Fatalf("errors %+v", p.errs)
+	}
+	if bytes > 4<<20 {
+		t.Errorf("%d bytes allocated, want the expansion stopped at the budget", bytes)
+	}
+}
+
+// TestIncludePathOverBudget: a macro that names an `include path and goes
+// over the budget stops preprocessing with the one budget error.
+func TestIncludePathOverBudget(t *testing.T) {
+	src := strings.Replace(formalUses(1000), "module m; `M(", "`include `M(", 1)
+	p := budgetRun(src, 100_000)
+	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 {
+		t.Fatalf("errors %+v", p.errs)
+	}
+}
+
+// TestPasteChainLinear: resolving a chain of pastes allocates in proportion
+// to its length. Rescanning and rebuilding the expansion per paste made
+// eight times the pastes cost sixty-four times the bytes.
+func TestPasteChainLinear(t *testing.T) {
+	run := func(n int) uint64 {
+		return allocated(func() {
+			toks, errs := Preprocess("t.sv", pasteChain(n), nil)
+			if len(errs) != 0 || len(toks) != 7 || len(toks[4].Text) != n+1 {
+				t.Fatalf("n=%d: %d tokens, errors %+v", n, len(toks), errs)
+			}
+		})
+	}
+	small, large := run(500), run(4000)
+	if large > 16*small {
+		t.Errorf("500 pastes: %d bytes, 4000: %d bytes; want about eight times", small, large)
+	}
+}
+
+// TestPastedCommentsLinear: many pasted comment openers with no close are
+// searched for one once, not once per opener.
+func TestPastedCommentsLinear(t *testing.T) {
+	run := func(n int) uint64 {
+		var b strings.Builder
+		b.WriteString("`define C(x)")
+		for range n {
+			b.WriteString(" /``* x")
+		}
+		b.WriteString("\n`C(a)\n")
+		src := b.String()
+		return allocated(func() { Preprocess("t.sv", src, nil) })
+	}
+	small, large := run(500), run(4000)
+	if large > 16*small {
+		t.Errorf("500 openers: %d bytes, 4000: %d bytes; want about eight times", small, large)
+	}
+}
+
+// pasteCases are bodies whose pastes go every way mergeTokenPaste has.
+var pasteCases = []string{
+	"a``b", "a``b``c", "``a", "a``", "``", "````", "a````b", "a`` ``b",
+	"x``.y", "q``.value", "`m_``T``_resize", ",``x``}", "a``1", "1``a",
+	"/``* t *``/ z", "/``* t", "/``* /``* t *``/ z *``/", "/````* t *``/",
+	"a``\"s\"", "`\"a``b`\"", "'``h1", "a``/``*``b",
+	"a``b``1``$``.``c``d", "`m``a``b``+``c", "a``b````c``d", "a``b``é``c",
+}
+
+// FuzzMergeTokenPasteMatchesQuadratic holds the one-pass mergeTokenPaste to
+// the rescan-per-paste version it replaced, token for token.
+func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
+	for _, c := range pasteCases {
+		f.Add(c)
+	}
+	f.Fuzz(func(t *testing.T, body string) {
+		lexed := newPreprocessor(nil).lexToTokens("t.sv", body)
+		if n := len(lexed); n > 0 && lexed[n-1].Kind == token.KindEOF {
+			lexed = lexed[:n-1]
+		}
+		want := quadraticMergeTokenPaste(append([]Token(nil), lexed...))
+		got := mergeTokenPaste(append([]Token(nil), lexed...))
+		if len(want) == 0 && len(got) == 0 {
+			return
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%q:\n got  %+v\n want %+v", body, got, want)
+		}
+	})
+}
+
+// quadraticMergeTokenPaste is mergeTokenPaste as it was before it became one
+// pass, kept to hold the new one to it.
+func quadraticMergeTokenPaste(toks []Token) []Token {
+	for {
+		idx := -1
+		for i, t := range toks {
+			if t.Kind == token.KindPaste {
+				idx = i
+				break
+			}
+		}
+		if idx == -1 {
+			return toks
+		}
+
+		haveLeft := idx > 0
+		haveRight := idx+1 < len(toks)
+
+		if end, ok := quadraticPastedComment(toks, idx); ok {
+			// "/``* text *``/" pastes a comment together (common_cells'
+			// synopsys pragmas): it and everything in it go.
+			toks = append(append([]Token(nil), toks[:idx-1]...), toks[end:]...)
+			continue
+		}
+
+		var merged []Token
+		merged = append(merged, toks[:idx]...)
+		if haveLeft {
+			merged = merged[:len(merged)-1] // the left neighbor is folded into the merged token below, not kept separately
+		}
+
+		if haveLeft || haveRight {
+			var base Token
+			leftText, rightText := "", ""
+			if haveLeft {
+				base = toks[idx-1]
+				leftText = toks[idx-1].Text
+			}
+			if haveRight {
+				rightText = toks[idx+1].Text
+				if !haveLeft {
+					base = toks[idx+1] // no left neighbor -- fall back to the right one for position/kind
+				}
+			}
+			pasted := base
+			pasted.Text = leftText + rightText
+			if looksLikeIdentifier(pasted.Text) {
+				// Pasting onto a macro use ("`m_``TYPE``_resize") names a
+				// macro, which is then expanded; anything else is an
+				// identifier.
+				if !haveLeft || base.Kind != token.KindDirective {
+					pasted.Kind = token.KindIdent
+				}
+				merged = append(merged, pasted)
+			} else {
+				// A macro use pasted to punctuation (",``op``}" with op a
+				// "`NAME") stays a macro use: relex it with its backtick.
+				if haveLeft && toks[idx-1].Kind == token.KindDirective {
+					pasted.Text = "`" + pasted.Text
+				} else if haveRight && toks[idx+1].Kind == token.KindDirective {
+					pasted.Text = leftText + "`" + rightText
+				}
+				merged = append(merged, relexPasted(pasted)...)
+			}
+		}
+
+		rest := idx + 1
+		if haveRight {
+			rest = idx + 2
+		}
+		merged = append(merged, toks[rest:]...)
+		toks = merged
+	}
+}
+
+// pastedComment reports whether the paste toks[idx] joins "/" and "*" into the
+// start of a comment closed by a later "*" pasted to "/", and returns the index
+// just past that closing "/".
+func quadraticPastedComment(toks []Token, idx int) (int, bool) {
+	if idx == 0 || idx+1 >= len(toks) || toks[idx-1].Text != "/" || toks[idx+1].Text != "*" {
+		return 0, false
+	}
+	for j := idx + 2; j+2 < len(toks); j++ {
+		if toks[j].Text == "*" && toks[j+1].Kind == token.KindPaste && toks[j+2].Text == "/" {
+			return j + 3, true
+		}
+	}
+	return 0, false
+}

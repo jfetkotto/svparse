@@ -395,6 +395,20 @@ func (p *preprocessor) pushFile(path, text string) {
 	p.stack = append(p.stack, &tokenSource{toks: p.lexToTokens(path, text)})
 }
 
+// charge counts n steps of work against maxSteps, and reports false, having
+// reported at tok that the budget is spent, if that goes over it. The caller
+// then stops preprocessing (p.stack = nil): what is left of the input is not
+// read.
+func (p *preprocessor) charge(n int, tok Token) bool {
+	p.steps += n
+	if p.steps <= p.maxSteps {
+		return true
+	}
+	p.errorf(tok.File, tok.Line, tok.Character,
+		"22.5.1", "preprocessing exceeded %d tokens; giving up (runaway macro expansion?)", p.maxSteps)
+	return false
+}
+
 func (p *preprocessor) run() {
 	for len(p.stack) > 0 {
 		src := p.stack[len(p.stack)-1]
@@ -405,11 +419,7 @@ func (p *preprocessor) run() {
 			}
 			continue
 		}
-		p.steps++
-		if p.steps > p.maxSteps {
-			tok := src.toks[src.pos]
-			p.errorf(tok.File, tok.Line, tok.Character,
-				"22.5.1", "preprocessing exceeded %d tokens; giving up (runaway macro expansion?)", p.maxSteps)
+		if !p.charge(1, src.toks[src.pos]) {
 			p.stack = nil
 			return
 		}
