@@ -91,11 +91,11 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 			env.Types[psym] = typ
 			continue
 		}
-		be := b.bindSelf(po.ValueExpr)
-		if be == nil || IsInvalid(be.Type()) {
-			return false
-		}
-		c, ok := b.eval(be)
+		// Evaluated as the specialization's own value is (classValueOverride):
+		// in the context of the parameter's type, or giving an untyped one its
+		// type (LRM 6.20.2).
+		inside := &binder{m: b.m, scope: cs, quiet: true, building: b.building}
+		c, vt, ok := b.classValueOverride(inside, psym, decl, po.ValueExpr, env)
 		if !ok {
 			return false
 		}
@@ -103,6 +103,12 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 			env.Params = map[*Symbol]Const{}
 		}
 		env.Params[psym] = c
+		if vt != nil {
+			if env.Types == nil {
+				env.Types = map[*Symbol]Type{}
+			}
+			env.Types[psym] = vt
+		}
 	}
 	// A type parameter the list leaves out has its default (LRM 8.25.1).
 	nb := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: b.quiet, building: b.building}

@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"maps"
 	"sort"
 	"strings"
 
@@ -55,6 +54,7 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
 	var parts []string
+	var spenv *Env // the values so far, for a parameter's type that names them
 	for _, p := range formal {
 		psym := sym.Child.syms[key(p.Name)]
 		if psym == nil {
@@ -76,18 +76,29 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 			parts = append(parts, p.Name+"="+v.String())
 			continue
 		}
-		be := at.bindSelf(src)
-		if be == nil || IsInvalid(be.Type()) {
+		if at == inside {
+			// A default is the declaration's own, converted to its type.
+			v, ok := inside.paramValue(psym)
+			if !ok || v.Invalid() || len(inside.diags()) != 0 {
+				return base
+			}
+			params[psym] = v
+			continue
+		}
+		if spenv == nil {
+			spenv = &Env{Params: params, Types: types, MaxSteps: here.environment().MaxSteps}
+		}
+		v, vt, ok := here.classValueOverride(inside, psym, p, src, spenv)
+		if !ok || len(here.diags()) != 0 {
 			return base
 		}
-		v, ok := at.eval(be)
-		if !ok || v.Invalid() || len(at.diags()) != 0 {
-			return base
+		if vt != nil {
+			// The final value, of the type the parameter takes from it, so
+			// that values of one type are compared alike (LRM 8.25 b).
+			v = inside.conv(v, vt)
+			types[psym] = vt
 		}
 		params[psym] = v
-	}
-	if len(params) > 0 && !b.convertParams(sym, inside, params, types) {
-		return base
 	}
 	for psym, v := range params {
 		parts = append(parts, psym.Name+"="+v.String())
@@ -98,51 +109,54 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 	return &spec
 }
 
-// convertParams converts each value in params to the type of its parameter, in
-// place, as the specialization with these values and types gives it: a typed
-// parameter has the same value whatever literal wrote it, so "C#(5)" and
-// "C#(3'd5)" of "class C #(int N)" are one specialization (LRM 8.25, item b:
-// the value types match and the values are the same), while an untyped one
-// keeps the type of its value (LRM 6.20.2). inside is a binder in the class's
-// scope with no environment. It reports false if a value could not be
-// converted.
-func (b *binder) convertParams(sym *Symbol, inside *binder, params map[*Symbol]Const, types map[*Symbol]Type) bool {
-	// Most parameters are of a built-in type, which no other parameter can
-	// change: their values are converted here, the type taken from the
-	// model's cache. Only the rest need an environment with these values.
-	slow := false
-	for psym, v := range params {
-		decl, ok := psym.Decl.(*ast.Parameter)
-		switch {
-		case !ok:
-			return false
-		case decl.Type.Name == "" && len(decl.Type.PackedDims) == 0 && !decl.Type.Signed && !decl.Type.Unsigned:
-			// Untyped: it keeps the type of its value (LRM 6.20.2).
-		case len(decl.Type.PackedDims) == 0 && decl.Type.PackageQualifier == "" && !decl.Type.Plain && ident.Keyword(decl.Type.Name):
-			params[psym] = inside.conv(v, inside.typeOfSymbol(psym))
-		default:
-			slow = true
+// classValueOverride evaluates e, written where b is, as the value given to
+// the value parameter psym, declared as p in the class scope cs. A parameter
+// with an explicit type is given its value as by an assignment to that type
+// (LRM 6.20.2, 10.8): e is evaluated in the context of the type (LRM 11.6.1),
+// so "'1" is all ones of it and "8'hFF + 8'h01" is 256 for an int, and then
+// converted. One with no type, or only a signing, keeps the value, and takes
+// a type from it, which is returned as vt (nil for a typed parameter): a
+// vector of the value's size, signed as declared (LRM 6.20.2). inside is a
+// quiet binder in the class's scope with no environment; env holds the
+// values of the parameters before psym, for a type that names them.
+func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Parameter, e ast.Expr, env *Env) (c Const, vt Type, ok bool) {
+	cs := inside.scope
+	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
+		var target Type
+		if len(p.Type.PackedDims) == 0 && len(p.UnpackedDims) == 0 && p.Type.PackageQualifier == "" && !p.Type.Plain && ident.Keyword(p.Type.Name) {
+			// A built-in type, which no other parameter can change: from
+			// the model's cache.
+			target = inside.typeOfSymbol(psym)
+		} else {
+			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building}
+			defer at.evaluation()()
+			target = at.typeOfSymbol(psym)
+			if len(at.diags()) != 0 {
+				return Const{}, nil, false
+			}
 		}
-	}
-	if !slow {
-		return len(inside.diags()) == 0
-	}
-	ie := &Env{Params: params, Types: types}
-	if b.env != nil {
-		ie.MaxSteps = b.env.MaxSteps
-	}
-	at := &binder{m: b.m, scope: sym.Child, env: ie, tc: ie.types(), quiet: true, building: b.building}
-	defer at.evaluation()()
-	conv := make(map[*Symbol]Const, len(params))
-	for psym := range params {
-		v, ok := at.paramValue(psym)
-		if !ok || v.Invalid() || len(at.diags()) != 0 {
-			return false
+		if IsInvalid(target) || len(inside.diags()) != 0 {
+			return Const{}, nil, false
 		}
-		conv[psym] = v
+		be := b.bindAssign(target, e)
+		if be == nil || IsInvalid(be.Type()) {
+			return Const{}, nil, false
+		}
+		c, ok = b.eval(be)
+		if !ok || c.Invalid() {
+			return Const{}, nil, false
+		}
+		return b.convAssign(c, target), nil, true
 	}
-	maps.Copy(params, conv)
-	return true
+	be := b.bindSelf(e)
+	if be == nil || IsInvalid(be.Type()) {
+		return Const{}, nil, false
+	}
+	c, ok = b.eval(be)
+	if !ok || c.Invalid() {
+		return Const{}, nil, false
+	}
+	return c, signedAs(&p.Type, inside.overrideType(p, be.Type())), len(inside.diags()) == 0
 }
 
 // inSpecialization runs f with the parameter values of the specialization t,

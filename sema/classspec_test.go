@@ -64,7 +64,10 @@ func TestSameClassSpecialization(t *testing.T) {
 // in two packages give two specializations and one enum under two names gives
 // one; a typed value parameter by its value converted to the parameter's type,
 // so 5 and 3'd5 of an int parameter are one; an untyped one also by the type of
-// its value (6.20.2). A default worked out without the values it names
+// its value (6.20.2). A typed parameter's value is evaluated in the context
+// of its type, as an assignment to it (10.8, 11.6.1): 8'hFF + 8'h01 of an int
+// is 256 and '1 is -1. One declared only signed or unsigned keeps the size of
+// its value (6.20.2): 4'd5 and 5 differ. A default worked out without the values it names
 // (P's V) is not taken for every specialization. Each pair is also hashed
 // alike when it is one type, as elaboration finds specializations by
 // Fingerprint.
@@ -91,6 +94,40 @@ package pk;
   typedef C #(C #(int, 1)) cci1;
   typedef C #(C #(byte)) ccb;
   typedef C #(C #(C #(int))) ccci;
+  class I #(int N = 0); endclass
+  typedef I #(8'hFF + 8'h01) i256;
+  typedef I #(256) i256b;
+  typedef I #(0) i0;
+  typedef I #('1) iones;
+  typedef I #(-1) im1;
+  typedef I #(1) i1;
+  class L #(logic [3:0] N = 1); endclass
+  typedef L #('x) lx;
+  typedef L #(4'bx) lx4;
+  typedef L #(4'bz) lz;
+  class S #(parameter signed N = 0); endclass
+  typedef S #(4'd5) s45;
+  typedef S #(4'sd5) s45s;
+  typedef S #(5) s5;
+  class V #(parameter unsigned N = 0); endclass
+  typedef V #(4'sd5) v45s;
+  typedef V #(4'd5) v45;
+  typedef V #(5) v5;
+  class R #(parameter [3:0] N = 0); endclass
+  typedef R #(1) r1;
+  typedef R #(17) r17;
+  class W #(int K = 4, bit [K-1:0] N = 0); endclass
+  typedef W #(4, 17) w417;
+  typedef W #(4, 1) w41;
+  typedef W #(8, 17) w817;
+  typedef W #(8, 1) w81;
+  class T2 #(type T = int, T N = 0); endclass
+  typedef T2 #(byte, 300) t300;
+  typedef T2 #(byte, 44) t44;
+  class A #(int X [2] = '{1, 2}); endclass
+  typedef A #('{1, 2}) a12;
+  typedef A #('{1, 2}) a12b;
+  typedef A #('{1, 3}) a13;
   class P #(type K = int, type V = C #(K)); K k; V v; endclass
   typedef P #(int) pd;
   typedef P #(int, C #(byte)) pb;
@@ -120,6 +157,22 @@ module top; endmodule`)
 		{"cci", "ccb", false},
 		{"cci", "ccci", false},
 		{"pd", "pb", false},
+		{"i256", "i256b", true},
+		{"i256", "i0", false},
+		{"iones", "im1", true},
+		{"iones", "i1", false},
+		{"lx", "lx4", true},
+		{"lx", "lz", false},
+		{"s45", "s45s", true},
+		{"s45", "s5", false},
+		{"v45s", "v45", true},
+		{"v45", "v5", false},
+		{"r1", "r17", true},
+		{"w417", "w41", true},
+		{"w817", "w81", false},
+		{"t300", "t44", true},
+		{"a12", "a12b", true},
+		{"a12", "a13", false},
 	} {
 		x, y := class(tc.x), class(tc.y)
 		if got := Matches(x, y); got != tc.same {

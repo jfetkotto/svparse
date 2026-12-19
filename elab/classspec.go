@@ -173,9 +173,10 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		return
 	}
 	var (
-		params map[*sema.Symbol]sema.Const
-		types  map[*sema.Symbol]sema.Type
-		args   []specArg
+		params  map[*sema.Symbol]sema.Const
+		types   map[*sema.Symbol]sema.Type
+		args    []specArg
+		earlier *sema.Env
 	)
 	// The hash finds candidates; sameArgs decides. A type is hashed by what
 	// it is (sema.Fingerprint), a value by its bits (sema.Const.Hash).
@@ -214,14 +215,34 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 			mix(fp)
 			continue
 		}
-		v, ds := c.inst.Eval(s, po.ValueExpr)
-		if len(ds) != 0 {
+		// As sema makes the specialization's own values: in the context of
+		// the parameter's type (LRM 10.8), or giving an untyped one the
+		// type of its value (LRM 6.20.2).
+		if earlier == nil {
+			// One environment for the parameters before each: the maps it
+			// holds are filled in as the loop goes.
+			if params == nil {
+				params = map[*sema.Symbol]sema.Const{}
+			}
+			if types == nil {
+				types = map[*sema.Symbol]sema.Type{}
+			}
+			earlier = c.e.newEnv(params, nil, types)
+		}
+		v, vt, ok, ds := c.inst.ClassParamValue(s, sym, po.ValueExpr, earlier)
+		if !ok || len(ds) != 0 {
 			return
 		}
 		if params == nil {
 			params = map[*sema.Symbol]sema.Const{}
 		}
 		params[sym] = v
+		if vt != nil {
+			if types == nil {
+				types = map[*sema.Symbol]sema.Type{}
+			}
+			types[sym] = vt
+		}
 		args = append(args, specArg{sym: sym, val: v})
 		mix(uint64(reflect.ValueOf(sym).Pointer()))
 		mix(v.Hash())

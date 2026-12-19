@@ -327,16 +327,24 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/specialization-identity`: a class specialization is its
       parameters, not their printed text (LRM 8.25): a type parameter is
       compared as matching types (LRM 6.22.1) and a value parameter by its
-      value converted to the parameter's type (LRM 6.20.2), so `C#(a::e_t)`
-      and `C#(b::e_t)` are two types, and `C#(5)` and `C#(3'd5)` of an `int`
-      parameter one. Elaboration finds the specializations whose bodies it
-      checks the same way (`Fingerprint`, `Const.Hash`, then `Matches` and
-      `Identical`), so two modules' `typedef ... t_t` each get theirs,
-      whatever the order of instantiation.
+      final value, so `C#(a::e_t)` and `C#(b::e_t)` are two types, and
+      `C#(5)` and `C#(3'd5)` of an `int` parameter one. A value given to a
+      parameter with a type is evaluated in the context of that type (LRM
+      10.8: `C#(8'hFF + 8'h01)` is `C#(256)`, `C#('1)` is `C#(-1)`), and one
+      declared only `signed` or `unsigned` keeps the size of its value (LRM
+      6.20.2), also for a typedef named through `C#(...)::`. Elaboration
+      finds the specializations whose bodies it checks the same way
+      (`Fingerprint`, `Const.Hash`, then `Matches` and `Identical`), so two
+      modules' `typedef ... t_t` each get theirs, whatever the order.
 - [ ] `chore/elab-specialization-defaults`: elaboration tells specializations
-      apart by the overrides as written, unconverted, so `box #(t)` and
-      `box #(t, 1)` (1 the default), or `#(5)` and `#(3'd5)`, have their body
-      checked twice. No wrong result, only repeated work.
+      apart by the overrides as written, so `box #(t)` and `box #(t, 1)` (1
+      the default) have their body checked twice. No wrong result, only
+      repeated work.
+- [ ] `bugfix/scoped-parameter-of-specialization`: a parameter named through
+      a specialization, `C#(7)::N` or `$bits(C#(4'd5)::N)`, has the class's
+      default value: the overrides of a scoped value name are not applied
+      (`bindScoped`), though those of a typedef named that way are. slang
+      gives 7 and 4.
 - [ ] `bugfix/specialization-default-from-parameter`: a type parameter whose
       default names an earlier one (`class pair #(type K, type V = box
       #(K))`) gets the unspecialized `box`, as the default is resolved

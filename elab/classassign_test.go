@@ -185,3 +185,41 @@ endmodule
 		t.Errorf("got %d diagnostics, want 1: %v", len(ds), ds)
 	}
 }
+
+// A value given to a class parameter with a type is evaluated in the context
+// of that type, as an assignment to it (LRM 6.20.2, 10.8, 11.6.1), and one
+// declared only signed keeps the size of its value (LRM 6.20.2), also where a
+// typedef of the class is named through the specialization.
+func TestClassOverrideValues(t *testing.T) {
+	src := `module top;
+  class C #(int N = 1); typedef logic [N-1:0] t; endclass
+  class S #(parameter signed N = 0); typedef logic [$bits(N)-1:0] t; endclass
+  localparam int A = $bits(C#(8'hFF + 8'h01)::t);
+  localparam int B = $bits(S#(4'd5)::t);
+  localparam int D = $bits(C#('1 + 2)::t);
+  if (A != 256) begin : bad_a $error("A"); end
+  if (B != 4) begin : bad_b $error("B"); end
+  if (D != 1) begin : bad_d $error("D"); end
+endmodule`
+	if _, ds := elaborate(t, src, Options{Tops: []string{"top"}}); len(ds) != 0 {
+		t.Errorf("got %v", ds)
+	}
+}
+
+// The body of a specialization is checked with its parameters' values as the
+// specialization gives them: in the context of a parameter's type (LRM 10.8),
+// and for one declared only signed, of the size of its value (LRM 6.20.2).
+func TestSpecializationBodyValues(t *testing.T) {
+	src := `class C #(int N = 1);
+  int a [N]; int b [256];
+  function void f(); b = a; endfunction
+endclass
+class S #(parameter signed N = 0);
+  int a [$bits(N)]; int b [4];
+  function void f(); b = a; endfunction
+endclass
+module top; C #(8'hFF + 8'h01) c; S #(4'd5) s; endmodule`
+	if got := errorLines(t, src); len(got) != 0 {
+		t.Errorf("errors on lines %v", got)
+	}
+}
