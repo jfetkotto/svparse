@@ -307,6 +307,15 @@ note under it. The history of how v2.0.1 was built is in git.
       `package p;A X module A import p::*initial A ;A A` because
       `duplicate-declaration` is not among the codes it allows; decide whether
       the report is right or the list is short.
+- [x] `bugfix/type-default-line-break`: a type parameter's default written on
+      the line after its `=` (`localparam type T =` then `logic [7:0];`) is
+      accepted (LRM A.2.1.1 type_assignment, 5.3). A line that starts with a
+      built-in type ends an unfinished `=` only when it names what it
+      declares, so `localparam type T =` then `int x;` still keeps `x`.
+- [ ] `bugfix/open-dimension-before-list`: an unclosed `[` before a
+      declaration of more than one name (`logic [` then `logic a, b;`) takes
+      that declaration with it: the line is closed only when its `;` comes
+      before any `,` (`endsInSemi`). One name is kept.
 
 ## Decisions to make
 

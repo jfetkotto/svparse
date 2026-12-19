@@ -340,3 +340,10 @@
   (parameter D <int> = 4)
   (parameter E <int> = 5)
   (localparam F = 6))
+//= a type default on the line after its "="
+(module m
+  (parameter P <type> = <int unsigned>)
+  (localparam T <type> = <logic [7:0]>)
+  (parameter U <type> = <bit>)
+  (parameter V <type> = <int signed>)
+  (parameter W <type> = <byte>))
