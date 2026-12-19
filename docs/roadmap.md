@@ -324,13 +324,18 @@ note under it. The history of how v2.0.1 was built is in git.
       no `Class.Super` (the conditional operator looped on one), and the
       interface class walks visit each class once (LRM 8.26.6.3), which a
       deep diamond made exponential.
-- [ ] `bugfix/interface-specialization-identity`: two specializations of one
-      parameterized interface class reached through two bases whose
-      parameter is written the same (`interface class X #(type T) extends
-      IB#(T)`, `class C implements X#(bit), X#(byte)`) are taken for one, so
-      the conflicting prototypes of LRM 8.26.6.3 (each specialization is its
-      own interface class type, 8.25) are not reported. slang reports them.
-      Already so before `bugfix/extends-through-typedef-cycle`.
+- [ ] `bugfix/interface-specialization-identity`: different specializations
+      of one parameterized interface class are not told apart (LRM 8.26.6.3:
+      each is its own interface class type, so there is no diamond and their
+      method and parameter names conflict; 8.25). Two cases are accepted that
+      slang reports: reached through two bases whose parameter is written the
+      same (`interface class X #(type T) extends IB#(T)`, `class C implements
+      X#(bit), X#(byte)`), so the spec text matches; and `interface class Bad
+      extends IntfExt1, IntfExt2` where those extend `IntfBase#(bit)` and
+      `IntfBase#(logic)`, the LRM's own example, as `collectMethods` reports a
+      method of one owner only when its signature names a parameter, and
+      `typeConflicts` compares declaration nodes, which are the same. Already
+      so before `bugfix/extends-through-typedef-cycle`.
 - [ ] `bugfix/extends-own-nested-through-typedef`: `typedef A::B T; class A
       extends T;` with `B` nested in `A` is accepted; slang reports that `T`
       depends on its own definition. Find the rule (LRM 6.18, 8.13, 8.23)

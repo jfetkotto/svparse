@@ -208,19 +208,25 @@ func (m *Model) extendsClass(cs *Scope) *Symbol { return m.extendsClassIn(cs, ni
 // baseWalk is one resolution of the base classes of class scopes. Finding a
 // base class can need the members another class inherits, and so its base,
 // and in "typedef A T; class A extends T::B" with a class B nested in A that
-// extends a name not B's own, the base of A again. open holds the classes
-// whose base is being found; one reached again has none there, which ends
-// the cycle, and low is the lowest place in open so reached.
+// extends a name not B's own, the base of A again: a cycle, in which the
+// class whose base is asked for has none (open holds the classes being
+// resolved).
 //
-// memo holds the bases found that no such cut touched, apart from one at the
-// class itself: such a base is what resolving the class alone finds,
-// whatever else the walk is doing, so the table is the same in whatever order
-// the classes are resolved. A base resolved under a cut is used once and
-// worked out again when next needed.
+// A class whose resolution meets such a cycle, or asks for the base of a
+// class that did, is tangled; every other one is resolved exactly as it would
+// be alone, its answers coming from classes that are not tangled either, so
+// in any order. A tangled class asking for the base of a tangled class, or of
+// itself, is answered that there is none, which is again the same in any
+// order: what makes a class tangled is a cycle among the classes it reaches,
+// whichever of them the walk enters first. Each class is resolved once, so the
+// work grows with the number of classes, never exponentially.
 type baseWalk struct {
-	open []*Scope
-	low  int
-	memo map[*Scope]*Symbol
+	open    []*Scope
+	touched []bool // for each class in open: its resolution met a cycle
+	opened  map[*Scope]bool
+	memo    map[*Scope]*Symbol // the classes not tangled, with their bases
+	tangled map[*Scope]*Symbol // the tangled ones, with theirs
+	work    int                // how many extends clauses were resolved
 }
 
 // extendsClassIn is extendsClass as part of the walk w. The model works out
@@ -231,48 +237,63 @@ type baseWalk struct {
 //
 // Each class is resolved afresh, with no depth carried in from the walk that
 // needed it, so where it stands in a chain cannot change what it resolves to.
-// The walk ends because a class is in open at most once, and it nests only
-// when a lookup needs the base of a class not yet resolved, which a chain of
-// classes written base first never does.
 func (m *Model) extendsClassIn(cs *Scope, w *baseWalk) *Symbol {
 	if w == nil {
 		if sym, ok := m.bases[cs]; ok {
 			return sym
 		}
-		w = &baseWalk{low: -1}
+		w = &baseWalk{}
+		w.resolve(m, cs)
+		if sym, ok := w.memo[cs]; ok {
+			return sym
+		}
+		return w.tangled[cs]
 	}
 	if sym, ok := w.memo[cs]; ok {
 		return sym
 	}
-	for i, o := range w.open {
-		if o == cs {
-			if w.low < 0 || i < w.low {
-				w.low = i
-			}
-			return nil
+	if _, ok := w.tangled[cs]; !ok && !w.opened[cs] {
+		w.resolve(m, cs)
+		if sym, ok := w.memo[cs]; ok {
+			return sym
 		}
 	}
-	at, outer := len(w.open), w.low
+	// A tangled class, or one being resolved: a cycle.
+	if n := len(w.touched); n > 0 {
+		w.touched[n-1] = true
+	}
+	return nil
+}
+
+// resolve resolves the extends clause of the class cs, which is neither
+// resolved nor being resolved, and keeps what it names in memo or tangled.
+func (w *baseWalk) resolve(m *Model, cs *Scope) {
+	w.work++
+	if w.opened == nil {
+		w.opened = map[*Scope]bool{}
+		w.memo = map[*Scope]*Symbol{}
+		w.tangled = map[*Scope]*Symbol{}
+	}
 	w.open = append(w.open, cs)
-	w.low = -1
+	w.touched = append(w.touched, false)
+	w.opened[cs] = true
 	sym := m.resolveExtends(cs, w)
-	w.open = w.open[:at]
-	if w.low < 0 || w.low >= at {
-		if w.memo == nil {
-			w.memo = map[*Scope]*Symbol{}
-		}
+	n := len(w.open) - 1
+	touched := w.touched[n]
+	w.open, w.touched = w.open[:n], w.touched[:n]
+	delete(w.opened, cs)
+	if touched {
+		w.tangled[cs] = sym
+	} else {
 		w.memo[cs] = sym
-		w.low = outer
-	} else if outer >= 0 && outer < w.low {
-		w.low = outer
 	}
-	return sym
 }
 
 // findBases works out the base class of every class scope of the model. Each
-// is resolved alone (see baseWalk), so the table does not depend on the order
-// of the files, of the declarations or of a map. What it finds is read without
-// a lock: it is complete before the model is published and never changed.
+// is resolved as it would be alone (see baseWalk), so the table does not
+// depend on the order of the files, of the declarations or of a map. What it
+// finds is read without a lock: it is complete before the model is published
+// and never changed.
 func (m *Model) findBases() {
 	var classes []*Scope
 	for _, s := range m.nodes {
@@ -283,11 +304,19 @@ func (m *Model) findBases() {
 	if len(classes) == 0 {
 		return
 	}
-	w := &baseWalk{low: -1, memo: make(map[*Scope]*Symbol, len(classes))}
+	w := &baseWalk{}
 	for _, cs := range classes {
-		m.extendsClassIn(cs, w)
+		if _, ok := w.memo[cs]; !ok {
+			if _, ok := w.tangled[cs]; !ok {
+				w.resolve(m, cs)
+			}
+		}
 	}
+	m.baseWork = w.work
 	m.bases = w.memo
+	for cs, sym := range w.tangled {
+		m.bases[cs] = sym
+	}
 	// The classes on a cycle of bases ("class A extends B; class B extends
 	// A", an error of LRM 8.13), found by following each chain once. Which
 	// classes are on a cycle does not depend on where the chains start.

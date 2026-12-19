@@ -236,6 +236,9 @@ type Model struct {
 	bases map[*Scope]*Symbol
 	// cyclic holds the class scopes on a cycle of bases; see onBaseCycle.
 	cyclic map[*Scope]bool
+	// baseWork is how many extends clauses findBases resolved: one for each
+	// class, which a test holds it to.
+	baseWork int
 	// openBase holds the class scopes whose chain of bases is open; see
 	// hasOpenBase.
 	openBase map[*Scope]bool

@@ -414,3 +414,59 @@ func TestCycleReportsOnlyTheCycle(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// tangle is n classes C0 to C(n-1) nested in a class W that extends the last
+// of them, each Ck extending "T(k-1)::Q" where T(k-1) is a typedef of
+// W::C(k-1): finding the base of each needs the members W inherits, so the
+// base of W, so the bases of the classes nested in it. Its parts are given
+// as lists for the caller to put in any order.
+func tangle(n int) (top, typedefs, nested []string) {
+	top = []string{"class S; class Q extends R; endclass endclass", "class R extends S; endclass", "typedef class W;"}
+	nested = []string{"class C0 extends R; endclass"}
+	for k := range n {
+		typedefs = append(typedefs, "typedef W::C"+itoa(k)+" T"+itoa(k)+";")
+		if k > 0 {
+			nested = append(nested, "class C"+itoa(k)+" extends T"+itoa(k-1)+"::Q; endclass")
+		}
+	}
+	return top, typedefs, nested
+}
+
+// TestTangledBasesAreLinear counts the extends clauses findBases resolves for
+// tangles of 10 to 34 classes, in several declaration orders: one for each
+// class, where resolving a class again for every way it is reached took
+// exponential time. The bases found, and what the checks report, are the
+// same in every order.
+func TestTangledBasesAreLinear(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for n := 10; n <= 34; n += 4 {
+		top, typedefs, nested := tangle(n)
+		var table map[string]string
+		var reported []string
+		for order := range 6 {
+			if order > 0 {
+				for _, l := range [][]string{top[:2], typedefs, nested} {
+					rng.Shuffle(len(l), func(i, j int) { l[i], l[j] = l[j], l[i] })
+				}
+			}
+			src := "package p;\n" + strings.Join(top, "\n") + "\n" + strings.Join(typedefs, "\n") +
+				"\nclass W extends W::C" + itoa(n-1) + "; " + strings.Join(nested, " ") + " endclass\nendpackage\n" +
+				"module m; p::W w; int i; initial begin w = new; i = w.nope; end endmodule\n"
+			_, m := modelOf([2]string{"t.sv", src})
+			if classes := n + 4; m.baseWork != classes {
+				t.Errorf("n=%d order %d: %d resolutions for %d classes", n, order, m.baseWork, classes)
+			}
+			got, rep := baseTable(m), reportedIn(m, false)
+			if order == 0 {
+				table, reported = got, rep
+				continue
+			}
+			if !maps.Equal(got, table) {
+				t.Errorf("n=%d order %d: table differs:\n%v\n%v", n, order, got, table)
+			}
+			if !slices.Equal(rep, reported) {
+				t.Errorf("n=%d order %d: reported %q, first %q", n, order, rep, reported)
+			}
+		}
+	}
+}
