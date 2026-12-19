@@ -53,6 +53,7 @@ func TestClockingRules(t *testing.T) {
 		{"unknown in a timing check", "clocking cb @(posedge clk); input a; endclocking specify $setup(cb.nosuch, posedge clk, 1); endspecify", "invalid-type"},
 		{"checker item hides only after its declaration", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1; logic r; always_ff @(posedge clk) r <= cb.x; s_t cb; endchecker", "invalid-type"},
 		{"item in a covergroup outside a with clause", "clocking item @(posedge clk); input a; endclocking covergroup cg @(posedge clk); coverpoint a { bins b[] = {[0:1]} with (item > 0); } coverpoint item.nosuch; endgroup cg g = new;", "invalid-type"},
+		{"list on a scope randomize hides nothing", "clocking cb @(posedge clk); input a; endclocking int x, ok; initial ok = randomize(x) with (cb) { x < cb.nope; };", "invalid-type"},
 		{"item in a bin's with clause", "typedef struct packed { logic x; } s_t; clocking item @(posedge clk); input a; endclocking s_t v; covergroup cg @(posedge clk); coverpoint v { bins b[] = {[0:1]} with (item.x); } endgroup cg g = new;", ""},
 	}
 	for _, c := range cases {

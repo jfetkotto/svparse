@@ -365,14 +365,17 @@ func (w *clockvarWalker) call(call *ast.Call) {
 		ast.Walk(w.inOne(iter), call.With)
 		return
 	}
+	// Only a method call has an object whose class is searched: in the scope
+	// randomize, "randomize(a) with (b) { ... }", every name is the caller's.
 	var names []declName
-	if call.With != nil || len(call.WithVars) > 0 {
+	f, method := call.Func.(*ast.MemberSelect)
+	if method && (call.With != nil || len(call.WithVars) > 0) {
 		for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
 			if id, ok := unparen(v).(*ast.Ident); ok {
 				names = append(names, declName{name: id.Name})
 			}
 		}
-	} else if f, ok := call.Func.(*ast.MemberSelect); ok {
+	} else if method {
 		var cs *Scope
 		if b, _ := w.c.m.Query(w.s, f.X); b != nil {
 			if cl, isClass := Resolve(b.Type()).(*Class); isClass {

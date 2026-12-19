@@ -390,7 +390,9 @@ note under it. The history of how v2.0.1 was built is in git.
       block (LRM 18.7.1). The connections of a bind are looked up in its
       target (LRM 23.11). A walk of its own reaches every expression of the
       file, and a test holds that it reaches every member select of the
-      suites. A struct member named `rand_mode` or `constraint_mode` may be
+      suites. Where a name now hides a clocking block, a bad member of it is
+      left to the type checks, which do not cover every case yet
+      (`bugfix/hidden-name-member-access`). A struct member named `rand_mode` or `constraint_mode` may be
       assigned (LRM 18.8, 18.9, 7.2).
 - [ ] `bugfix/inline-constraint-class-names`: the names in the constraints of
       `randomize() with` are bound in the scope of the call with the class's
@@ -408,6 +410,36 @@ note under it. The history of how v2.0.1 was built is in git.
       `obj.randomize() with` written in a module is rejected as `this` outside
       a class method (LRM 8.11), though LRM 18.7 binds names qualified by
       `this` to the class of `obj`. slang accepts it. Already so on devel.
+- [ ] `bugfix/scope-randomize-identifier-list`: the identifier list of
+      `randomize(x) with (a) { ... }`, a scope randomize, is accepted, though
+      footnote 43 of Syntax 18-10 (LRM 18.7) makes it illegal. slang reports
+      it. Already so on devel.
+- [ ] `bugfix/hidden-name-member-access`: a member select on a name that hides
+      a clocking block is not typed, so a bad member is accepted where devel
+      reported it (as a missing clockvar, the wrong reason). The names: an
+      array method's iterator, named or `item` (`q.find(x) with (x.nope)`
+      on an `int` queue is accepted even with no clocking block, LRM 7.12); a
+      bin's `item` (LRM 19.5.1.1, reported as an undeclared upward name with
+      no clocking block); an `int` class property in inline or out-of-block
+      constraints (LRM 18.7, 18.5.1). slang reports each as an invalid member
+      access.
+- [ ] `bugfix/restricted-listed-name-outside-class`: in `c.randomize() with
+      (zz) { zz.nope == 0; }` where the class declares no `zz`, `zz` hides a
+      clocking block `zz`, so nothing is reported; with no clocking block it
+      is an undeclared upward name. slang resolves `zz` in the calling scope
+      and reports `nope` missing from the clocking block. Read LRM 18.7 for
+      whether a listed name the class lacks is an error.
+- [ ] `bugfix/randsequence-production-select`: in a randsequence code block,
+      `p.nope` with `p` a production hides a clocking block `p`, so nothing is
+      reported; with no clocking block it is an undeclared upward name. slang
+      reads `p` as the clocking block. Read LRM 18.17 for whether a production
+      name is visible in a code block's expressions.
+- [ ] `bugfix/bind-connection-scope`: the name walker binds the connections of
+      a bind in the scope of the bind, not the target (LRM 23.11), so
+      `bind tgt chk c1 (.x(cb.a));` in a module with `logic cb`, `tgt`
+      declaring clocking block `cb` with input `a`, is rejected as `logic has
+      no member a`. slang accepts it. Already so on devel; the clockvar check
+      already uses the target.
 - [ ] `bugfix/clocking-block-assertion-items`: a property, sequence or let
       declared in a clocking block (LRM 14.3, A.6.11 assertion_item_declaration)
       is skipped by the parser, so `cb.sq` is reported as a missing clockvar and
