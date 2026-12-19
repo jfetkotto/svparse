@@ -324,6 +324,29 @@ note under it. The history of how v2.0.1 was built is in git.
       no `Class.Super` (the conditional operator looped on one), and the
       interface class walks visit each class once (LRM 8.26.6.3), which a
       deep diamond made exponential.
+- [x] `bugfix/specialization-identity`: a class specialization is its
+      parameters, not their printed text (LRM 8.25): a type parameter is
+      compared as matching types (LRM 6.22.1) and a value parameter by its
+      value converted to the parameter's type (LRM 6.20.2), so `C#(a::e_t)`
+      and `C#(b::e_t)` are two types, and `C#(5)` and `C#(3'd5)` of an `int`
+      parameter one. Elaboration finds the specializations whose bodies it
+      checks the same way (`Fingerprint`, `Const.Hash`, then `Matches` and
+      `Identical`), so two modules' `typedef ... t_t` each get theirs,
+      whatever the order of instantiation.
+- [ ] `chore/elab-specialization-defaults`: elaboration tells specializations
+      apart by the overrides as written, unconverted, so `box #(t)` and
+      `box #(t, 1)` (1 the default), or `#(5)` and `#(3'd5)`, have their body
+      checked twice. No wrong result, only repeated work.
+- [ ] `bugfix/specialization-default-from-parameter`: a type parameter whose
+      default names an earlier one (`class pair #(type K, type V = box
+      #(K))`) gets the unspecialized `box`, as the default is resolved
+      without K's value, so `pair #(int)` is not the same type as `pair
+      #(int, box #(int))` (a false error; slang accepts it). Only a
+      specialization written with the same default is taken for it.
+- [ ] `bugfix/recursive-specialization`: `class R #(type T); R #(R #(T))
+      next; endclass` and `class S #(type T = S)` are accepted; slang reports
+      a potentially infinitely recursive specialization. Read LRM 8.25 for
+      whether that is a rule before taking it.
 - [ ] `bugfix/interface-specialization-identity`: different specializations
       of one parameterized interface class are not told apart (LRM 8.26.6.3:
       each is its own interface class type, so there is no diamond and their

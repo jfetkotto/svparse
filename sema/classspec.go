@@ -1,10 +1,12 @@
 package sema
 
 import (
+	"maps"
 	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // specialize makes the specialization of the class sym that the type
@@ -83,12 +85,64 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 			return base
 		}
 		params[psym] = v
-		parts = append(parts, p.Name+"="+v.String())
+	}
+	if len(params) > 0 && !b.convertParams(sym, inside, params, types) {
+		return base
+	}
+	for psym, v := range params {
+		parts = append(parts, psym.Name+"="+v.String())
 	}
 	sort.Strings(parts)
 	spec := *cl
 	spec.Generic, spec.key, spec.params, spec.types = cl, strings.Join(parts, ","), params, types
 	return &spec
+}
+
+// convertParams converts each value in params to the type of its parameter, in
+// place, as the specialization with these values and types gives it: a typed
+// parameter has the same value whatever literal wrote it, so "C#(5)" and
+// "C#(3'd5)" of "class C #(int N)" are one specialization (LRM 8.25, item b:
+// the value types match and the values are the same), while an untyped one
+// keeps the type of its value (LRM 6.20.2). inside is a binder in the class's
+// scope with no environment. It reports false if a value could not be
+// converted.
+func (b *binder) convertParams(sym *Symbol, inside *binder, params map[*Symbol]Const, types map[*Symbol]Type) bool {
+	// Most parameters are of a built-in type, which no other parameter can
+	// change: their values are converted here, the type taken from the
+	// model's cache. Only the rest need an environment with these values.
+	slow := false
+	for psym, v := range params {
+		decl, ok := psym.Decl.(*ast.Parameter)
+		switch {
+		case !ok:
+			return false
+		case decl.Type.Name == "" && len(decl.Type.PackedDims) == 0 && !decl.Type.Signed && !decl.Type.Unsigned:
+			// Untyped: it keeps the type of its value (LRM 6.20.2).
+		case len(decl.Type.PackedDims) == 0 && decl.Type.PackageQualifier == "" && !decl.Type.Plain && ident.Keyword(decl.Type.Name):
+			params[psym] = inside.conv(v, inside.typeOfSymbol(psym))
+		default:
+			slow = true
+		}
+	}
+	if !slow {
+		return len(inside.diags()) == 0
+	}
+	ie := &Env{Params: params, Types: types}
+	if b.env != nil {
+		ie.MaxSteps = b.env.MaxSteps
+	}
+	at := &binder{m: b.m, scope: sym.Child, env: ie, tc: ie.types(), quiet: true, building: b.building}
+	defer at.evaluation()()
+	conv := make(map[*Symbol]Const, len(params))
+	for psym := range params {
+		v, ok := at.paramValue(psym)
+		if !ok || v.Invalid() || len(at.diags()) != 0 {
+			return false
+		}
+		conv[psym] = v
+	}
+	maps.Copy(params, conv)
+	return true
 }
 
 // inSpecialization runs f with the parameter values of the specialization t,

@@ -1,6 +1,11 @@
 package sema
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/svint"
+)
 
 // Specializations of a parameterized class are distinct types (LRM 8.25), a
 // typed mailbox carries one type (15.4), and a type declared in a design
@@ -35,9 +40,11 @@ func TestClassSpecializationRules(t *testing.T) {
 
 func TestSameClassSpecialization(t *testing.T) {
 	g := &Class{Name: "Box"}
-	a := &Class{Name: "Box", Generic: g, key: "N=1"}
-	b := &Class{Name: "Box", Generic: g, key: "N=2"}
-	a2 := &Class{Name: "Box", Generic: g, key: "N=1"}
+	n := &Symbol{Name: "N", Kind: SymParameter}
+	val := func(v int64) map[*Symbol]Const { return map[*Symbol]Const{n: intConst(svint.FromInt64(32, v))} }
+	a := &Class{Name: "Box", Generic: g, key: "N=1", params: val(1)}
+	b := &Class{Name: "Box", Generic: g, key: "N=2", params: val(2)}
+	a2 := &Class{Name: "Box", Generic: g, key: "N=1", params: val(1)}
 	other := &Class{Name: "Other"}
 	for _, c := range []struct {
 		x, y *Class
@@ -48,6 +55,81 @@ func TestSameClassSpecialization(t *testing.T) {
 		}
 		if got := c.x.DerivesFrom(c.y); got != c.want {
 			t.Errorf("DerivesFrom(%v, %v) = %v, want %v", c.x, c.y, got, c.want)
+		}
+	}
+}
+
+// A specialization is its parameters, not how they print (LRM 8.25): a type
+// parameter is told apart by matching types (6.22.1), so two enums named e_t
+// in two packages give two specializations and one enum under two names gives
+// one; a typed value parameter by its value converted to the parameter's type,
+// so 5 and 3'd5 of an int parameter are one; an untyped one also by the type of
+// its value (6.20.2). A default worked out without the values it names
+// (P's V) is not taken for every specialization. Each pair is also hashed
+// alike when it is one type, as elaboration finds specializations by
+// Fingerprint.
+func TestSpecializationIdentity(t *testing.T) {
+	m, c := model(t, `package a; typedef enum {X, Y} e_t; endpackage
+package b; typedef enum {P, Q} e_t; endpackage
+package pk;
+  class C #(type T = int, int N = 1); T v; endclass
+  class B #(bit [3:0] N = 1); endclass
+  class U #(parameter N = 1); endclass
+  typedef a::e_t f_t;
+  typedef C #(a::e_t) ca;
+  typedef C #(b::e_t) cb;
+  typedef C #(f_t) cf;
+  typedef C #(int, 5) c5;
+  typedef C #(int, 3'd5) c35;
+  typedef C #(.N(2 + 3)) cexpr;
+  typedef C #(int, 6) c6;
+  typedef B #(1) b1;
+  typedef B #(17) b17;
+  typedef U #(5) u5;
+  typedef U #(3'd5) u35;
+  typedef C #(C #(int)) cci;
+  typedef C #(C #(int, 1)) cci1;
+  typedef C #(C #(byte)) ccb;
+  typedef C #(C #(C #(int))) ccci;
+  class P #(type K = int, type V = C #(K)); K k; V v; endclass
+  typedef P #(int) pd;
+  typedef P #(int, C #(byte)) pb;
+endpackage
+module top; endmodule`)
+	pk := defScope(t, m, c, "pk")
+	class := func(name string) *Class {
+		ty, ds := m.ResolveType(pk, &ast.Type{Name: name})
+		cl, ok := Resolve(ty).(*Class)
+		if !ok || len(ds) != 0 || cl.Generic == nil {
+			t.Fatalf("%s: %v %v", name, ty, ds)
+		}
+		return cl
+	}
+	for _, tc := range []struct {
+		x, y string
+		same bool
+	}{
+		{"ca", "cb", false},
+		{"ca", "cf", true},
+		{"c5", "c35", true},
+		{"c5", "cexpr", true},
+		{"c5", "c6", false},
+		{"b1", "b17", true},
+		{"u5", "u35", false},
+		{"cci", "cci1", true},
+		{"cci", "ccb", false},
+		{"cci", "ccci", false},
+		{"pd", "pb", false},
+	} {
+		x, y := class(tc.x), class(tc.y)
+		if got := Matches(x, y); got != tc.same {
+			t.Errorf("Matches(%s, %s) = %v, want %v", tc.x, tc.y, got, tc.same)
+		}
+		if got := Assignment(x, y) == Assignable; got != tc.same {
+			t.Errorf("Assignment(%s, %s) assignable = %v, want %v", tc.x, tc.y, got, tc.same)
+		}
+		if tc.same && Fingerprint(x) != Fingerprint(y) {
+			t.Errorf("Fingerprint(%s) != Fingerprint(%s)", tc.x, tc.y)
 		}
 	}
 }
