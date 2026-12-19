@@ -2,7 +2,6 @@ package sema
 
 import (
 	"fmt"
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"slices"
 	"sort"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // CheckStatements applies the statement-level rules of the LRM to every

@@ -1,12 +1,12 @@
 package elab
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -43,7 +43,7 @@ func isInterfaceInstance(c *Node) bool {
 func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
 	for _, n := range interfaceScopes(parent) {
 		for _, c := range n.Children {
-			if ident.Same(c.Name, name) && isInterfaceInstance(c) {
+			if ident.SamePath(c.Name, name) && isInterfaceInstance(c) {
 				return c
 			}
 		}
@@ -52,7 +52,7 @@ func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
 				return b.Interface
 			}
 			for _, el := range b.Elements {
-				if ident.Same(el.Name, name) {
+				if ident.SamePath(el.Name, name) {
 					return el.Interface
 				}
 			}
@@ -149,7 +149,7 @@ func findInterfaceArray(parent *Node, name string) *ifaceArray {
 			owner := n
 			return &ifaceArray{dims: in.UnpackedDims, scope: owner.Scope, env: owner.Env, at: in.Pos(), elem: func(nm string) *Node {
 				for _, c := range owner.Children {
-					if ident.Same(c.Name, nm) && isInterfaceInstance(c) {
+					if ident.SamePath(c.Name, nm) && isInterfaceInstance(c) {
 						return c
 					}
 				}
@@ -168,7 +168,7 @@ func findInterfaceArray(parent *Node, name string) *ifaceArray {
 			els := pb.Elements
 			return &ifaceArray{dims: p.UnpackedDims, scope: n.Scope, env: n.Env, at: p.Pos(), elem: func(nm string) *Node {
 				for _, el := range els {
-					if ident.Same(el.Name, nm) {
+					if ident.SamePath(el.Name, nm) {
 						return el.Interface
 					}
 				}
@@ -201,7 +201,7 @@ func elementNames(prefix string, dims [][]int) []string {
 		var next []string
 		for _, nm := range names {
 			for _, k := range ks {
-				next = append(next, nm+"["+strconv.Itoa(k)+"]")
+				next = append(next, ident.Elem(nm, "["+strconv.Itoa(k)+"]"))
 			}
 		}
 		names = next
@@ -232,7 +232,7 @@ func sameShape(a, b [][]int) bool {
 
 func indexedName(base string, at []int64) string {
 	for _, v := range at {
-		base += "[" + strconv.FormatInt(v, 10) + "]"
+		base = ident.Elem(base, "["+strconv.FormatInt(v, 10)+"]")
 	}
 	return base
 }

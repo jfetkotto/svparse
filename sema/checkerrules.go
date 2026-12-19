@@ -1,12 +1,12 @@
 package sema
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // checkerRules checks a checker declaration against LRM chapter 17: its ports

@@ -1,11 +1,11 @@
 package lint
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 

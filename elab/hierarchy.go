@@ -34,7 +34,7 @@ func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []st
 			for top.Parent != nil {
 				top = top.Parent
 			}
-			if !ident.Same(top.Name, path[1]) {
+			if !ident.SamePath(top.Name, path[1]) {
 				return nil, nil, nil, false // another top, which n cannot see from here
 			}
 			at, i = top, 2
@@ -72,7 +72,7 @@ func startOfPath(n *Node, name string) *Node {
 		if c := childNamed(at, name); c != nil {
 			return c
 		}
-		if at.Kind == KindInstance && (ident.Same(at.Name, name) || at.Def != nil && ident.Same(at.Def.Name, name)) {
+		if at.Kind == KindInstance && (ident.SamePath(at.Name, name) || at.Def != nil && ident.Same(at.Def.Name, name)) {
 			return at
 		}
 		if at.Scope != nil {
@@ -88,7 +88,7 @@ func startOfPath(n *Node, name string) *Node {
 // for an element of an array or an iteration of a loop.
 func childNamed(n *Node, name string) *Node {
 	for _, c := range n.Children {
-		if ident.Same(c.Name, name) {
+		if ident.SamePath(c.Name, name) {
 			return c
 		}
 	}

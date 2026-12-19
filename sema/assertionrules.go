@@ -1,11 +1,11 @@
 package sema
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // assertionRules checks a property or sequence declaration, or a concurrent

@@ -8,8 +8,8 @@ func TestCanon(t *testing.T) {
 		{`\cpu3`, "cpu3"}, // LRM 5.6.1
 		{`\_a`, "_a"},
 		{`\int`, "int"}, // a user-defined identifier, spelled like the keyword
-		{`\a+b`, "a+b"},
-		{`\g[0]`, "g[0]"},
+		{`\a+b`, `\a+b`},
+		{`\g[0]`, `\g[0]`},   // one identifier, never element g[0]
 		{`\$unit`, `\$unit`}, // a system name is never escaped (LRM 5.6.3)
 		{`\1abc`, `\1abc`},
 		{`\\x`, `\\x`},
@@ -65,5 +65,59 @@ func TestCanonDoesNotAllocate(t *testing.T) {
 		}
 	}); n != 0 {
 		t.Errorf("Canon allocates %v times a run", n)
+	}
+}
+
+func TestElem(t *testing.T) {
+	for _, c := range []struct{ name, sel, want string }{
+		{"g", "[0]", "g[0]"},
+		{`\g`, "[0]", `\g [0]`},
+		{`\g [0]`, "[1]", `\g [0][1]`},
+		{`\g[0]`, "[1]", `\g[0] [1]`},
+	} {
+		if got := Elem(c.name, c.sel); got != c.want {
+			t.Errorf("Elem(%q, %q) = %q, want %q", c.name, c.sel, got, c.want)
+		}
+	}
+}
+
+func TestSamePath(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"g[0]", `\g [0]`, true},
+		{`\g [0][1]`, "g[0][1]", true},
+		{"u", `\u`, true},
+		{"g[0]", `\g[0]`, false}, // LRM 5.6.1: one identifier, not an element
+		{`\g[0]`, `\g [0]`, false},
+		{`\g[0]`, `\g[0]`, true},
+		{`\g[0] [1]`, `\g[0] [1]`, true},
+		{`\g[0] [1]`, "g[0][1]", false},
+		{"g[0]", "g[1]", false},
+		{"g[0]", "g", false},
+		{`\a+b`, "a+b", false},
+	} {
+		if got := SamePath(c.a, c.b); got != c.want {
+			t.Errorf("SamePath(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestElemOf(t *testing.T) {
+	for _, c := range []struct {
+		a, name string
+		want    bool
+	}{
+		{"g[0]", "g", true},
+		{"g[0]", `\g`, true},
+		{`\g [0]`, "g", true},
+		{`\g[0]`, "g", false}, // LRM 5.6.1: one identifier, not an element
+		{"g", "g", false},
+		{"h[0]", "g", false},
+	} {
+		if got := ElemOf(c.a, c.name); got != c.want {
+			t.Errorf("ElemOf(%q, %q) = %v, want %v", c.a, c.name, got, c.want)
+		}
 	}
 }

@@ -336,6 +336,12 @@ note under it. The history of how v2.0.1 was built is in git.
       written `` `\BAR `` is not read as a macro use at all, though LRM 22.5.1
       allows an escaped_identifier as the macro name and shows `` `\M@CRO3 ( 1 )``.
       slang accepts both.
+- [ ] `bugfix/hierarchical-name-through-other-top`: a select through another
+      top-level module, written in module `other`, is not checked at all:
+      `top.nosuch[0].x`, `top.g[0].x` when `top` holds only `sub \g[0] ();`,
+      and `top.\g[0] .x` when it holds the array `sub g[1:0] ();` are all
+      accepted; slang reports each as unresolved (LRM 23.6, 23.8). Already so
+      on devel.
 - [ ] `bugfix/self-referential-type-parameter-flaky`:
       `lrm/ch6/6.18-type-parameter-struct-holds-itself-in-a-nested-struct.sv`
       reports the LRM 6.7.1 net type error in most runs only (2 of 60 runs of
@@ -351,6 +357,10 @@ note under it. The history of how v2.0.1 was built is in git.
   forbids them only in `type()` (6.23).
 - Report unused parameters declared at `$unit` scope, as slang does?
 - Add a `shift-count-overflow` rule?
+- Report a struct assignment pattern that keys one member twice
+  (`'{f: 1, f: 0}`), as slang does? LRM 10.9.2 makes the same index twice an
+  error for an array pattern and lets the last of a repeated type key win,
+  but says nothing of a repeated member key.
 - Is a class property named `\new ` a redefinition of the constructor? LRM
   5.6.1 makes an escaped keyword a user-defined identifier, but does not say
   whether the constructor's name `new` is an identifier of the class scope.

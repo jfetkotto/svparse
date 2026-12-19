@@ -1,7 +1,6 @@
 package elab
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"maps"
 	"slices"
 	"strconv"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -489,7 +489,7 @@ func (e *elaborator) collectDefparams(n *Node, scope *sema.Scope, decls []ast.De
 				if !ok || len(path) < 2 {
 					continue
 				}
-				if n.Parent == nil && ident.Same(path[0], n.Name) && len(path) > 2 {
+				if n.Parent == nil && ident.SamePath(path[0], n.Name) && len(path) > 2 {
 					path = path[1:] // "top.u.P" written inside top
 				}
 				n.defparams = append(n.defparams, defparam{path: path, expr: a.RHS, scope: scope, env: n.Env, at: a.Pos()})
@@ -517,7 +517,7 @@ func dotted(x ast.Expr) ([]string, bool) {
 func forwardedFor(n *Node, child string) []defparam {
 	var out []defparam
 	for _, dp := range n.defparams {
-		if ident.Same(dp.path[0], child) {
+		if ident.SamePath(dp.path[0], child) {
 			out = append(out, defparam{path: dp.path[1:], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at})
 		}
 	}
@@ -643,7 +643,7 @@ func (e *elaborator) elements(n *Node, sc *sema.Scope, in *ast.Instance) ([]elem
 		var next []element
 		for _, base := range els {
 			for j, k := range idx {
-				next = append(next, element{name: base.name + "[" + strconv.Itoa(k) + "]", pos: append(append([]int{}, base.pos...), j)})
+				next = append(next, element{name: ident.Elem(base.name, "["+strconv.Itoa(k)+"]"), pos: append(append([]int{}, base.pos...), j)})
 				if len(next) > e.opts.MaxInstances {
 					e.errorf(diag.CodeInstanceLimit, "", in.Pos(), "instance array %q is larger than the instance limit", in.Name)
 					return nil, nil

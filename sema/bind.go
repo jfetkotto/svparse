@@ -1,13 +1,13 @@
 package sema
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -793,7 +793,7 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 			if !ok {
 				return false
 			}
-			path[len(path)-1] += "[" + strconv.FormatInt(v, 10) + "]"
+			path[len(path)-1] = ident.Elem(path[len(path)-1], "["+strconv.FormatInt(v, 10)+"]")
 			indexed = true
 			return true
 		}
@@ -1081,7 +1081,7 @@ func (b *binder) loopIteration(x ast.Expr) BoundExpr {
 	if !ok {
 		return nil
 	}
-	return b.blockStep(ix, base, ms.Member+"["+strconv.FormatInt(v, 10)+"]", sym)
+	return b.blockStep(ix, base, ident.Elem(ms.Member, "["+strconv.FormatInt(v, 10)+"]"), sym)
 }
 
 // nestedInterface is the type of sym, an interface instance inside the

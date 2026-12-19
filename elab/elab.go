@@ -8,11 +8,11 @@ package elab
 import (
 	"context"
 	"fmt"
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -121,7 +121,9 @@ type Node struct {
 	Kind NodeKind
 	// Name is the instance name, with its index for an array element
 	// ("u[2]"), or the block name ("g", "genblk1"), with the loop index for a
-	// loop iteration ("g[3]").
+	// loop iteration ("g[3]"). An escaped name is ended by a space before the
+	// index ("\u [2]"), so that an element never reads as the one escaped
+	// identifier "\u[2] " (LRM 5.6.1); Child and Find compare names that way.
 	Name     string
 	Index    int
 	HasIndex bool
@@ -207,7 +209,7 @@ func (n *Node) Param(name string) (Param, bool) {
 // Child returns the direct child with the given name.
 func (n *Node) Child(name string) *Node {
 	for _, c := range n.Children {
-		if ident.Same(c.Name, name) {
+		if ident.SamePath(c.Name, name) {
 			return c
 		}
 	}
@@ -299,7 +301,7 @@ func (d *Design) Reused() (instances, bodies int) { return d.taken, d.replayed }
 func (d *Design) Find(path string) *Node {
 	parts := splitPath(path)
 	for _, t := range d.Tops {
-		if ident.Same(t.Name, parts[0]) {
+		if ident.SamePath(t.Name, parts[0]) {
 			return t.Find(strings.Join(parts[1:], "."))
 		}
 	}

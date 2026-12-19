@@ -1,11 +1,11 @@
 package sema
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // clockingRules checks the clocking blocks of a design element against LRM

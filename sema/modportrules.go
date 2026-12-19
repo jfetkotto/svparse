@@ -2,10 +2,10 @@ package sema
 
 import (
 	"fmt"
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // throughModport finds the modport that member access on x goes through: x

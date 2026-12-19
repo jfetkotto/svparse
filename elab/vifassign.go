@@ -2,10 +2,10 @@ package elab
 
 import (
 	"fmt"
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -179,7 +179,7 @@ func (c *assignChecker) instanceNode(s *sema.Scope, rhs ast.Expr) (node *Node, i
 	look = func(n *Node) {
 		for _, ch := range n.Children {
 			switch {
-			case ch.Kind == KindInstance && ch.Decl == sym.Decl && ident.Same(ch.Name, id.Name):
+			case ch.Kind == KindInstance && ch.Decl == sym.Decl && ident.SamePath(ch.Name, id.Name):
 				found, count = ch, count+1
 			case ch.Kind == KindBlock:
 				look(ch)

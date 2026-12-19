@@ -1,12 +1,12 @@
 package lint
 
 import (
-	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"sort"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
