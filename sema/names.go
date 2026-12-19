@@ -48,6 +48,9 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 		}
 		us, _ := m.UnitScope(f.Path)
 		ast.Walk(&nameWalker{c: c, scope: us}, f)
+		if c.hasClocking() {
+			ast.Walk(&clockvarWalker{c: c, s: us}, f)
+		}
 	}
 	return c.set.Sorted()
 }
@@ -91,6 +94,16 @@ type nameChecker struct {
 	// coverage is positive inside a covergroup, where braces hold value range
 	// lists (bins, "intersect {1}"), not concatenations (LRM 19.5, 19.6).
 	coverage int
+	// clockingSeen is 2 if the design declares a clocking block, 1 if it does
+	// not and 0 until hasClocking has looked.
+	clockingSeen int8
+	// clockingNames are the canonical names of the design's clocking blocks,
+	// set by hasClocking: a name spelled otherwise cannot name one, and is
+	// not looked up by the clockvar walk.
+	clockingNames map[string]bool
+	// clockvarSeen, when set (by a test), is told of every member select the
+	// clockvar walk reaches or deliberately passes over.
+	clockvarSeen func(*ast.MemberSelect)
 	// cyclic is what reachesCycle has worked out for each typedef.
 	cyclic map[*Symbol]bool
 }
@@ -1365,9 +1378,25 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 			for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
 				own[canonName(name)] = true // the methods every class has (LRM 18.6)
 			}
-			for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
-				for _, sym := range k.Symbols() {
-					own[canonName(sym.Name)] = true
+			if restricted := call.With != nil || len(call.WithVars) > 0; restricted {
+				// "with (a, b) { ... }": only names that begin with a listed
+				// identifier resolve into the object's class; all others
+				// resolve in the scope of the call (LRM 18.7), so neither the
+				// class's other names nor a base it cannot see hide them.
+				// Whether "with ()", with no identifier_list in the
+				// parentheses, is restricted the LRM leaves unclear; it is
+				// read as unrestricted, as slang does.
+				open = false
+				for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+					if id, ok := unparen(v).(*ast.Ident); ok {
+						own[canonName(id.Name)] = true
+					}
+				}
+			} else {
+				for k, i := cs, 0; k != nil && i < 64; k, i = c.m.superScope(k), i+1 {
+					for _, sym := range k.Symbols() {
+						own[canonName(sym.Name)] = true
+					}
 				}
 			}
 		}

@@ -40,6 +40,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/check-nondeterminism`: elaboration waits for the name checks
       before it checks upward names, so `check` no longer drops the error for
       one now and then.
+- [ ] `bugfix/self-holding-type-parameter-nondeterminism`: `lint` of
+      `6.18-type-parameter-struct-holds-itself-in-a-nested-struct.sv` reports
+      the LRM 6.7.1 net type error for `wire S w` in about one run in six, and
+      the 6.18 error alone otherwise. Already so on devel.
 - [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
       LRM by clause. The suite covers every clause, which is not every rule.
 - [ ] `chore/lrm-context-matrix`: test each type and assignment rule in
@@ -307,6 +311,11 @@ note under it. The history of how v2.0.1 was built is in git.
       `package p;A X module A import p::*initial A ;A A` because
       `duplicate-declaration` is not among the codes it allows; decide whether
       the report is right or the list is short.
+- [ ] `bugfix/extends-through-typedef-cycle`: `FuzzCheckNames` overflows the
+      stack on `package p;typedef A T class A extends T::B class B extends a`:
+      `Scope.Lookup` follows `extendsClass` back into itself through the
+      typedef with no bound. `FuzzLint` finds the same on `package p typedef
+      A::B T class A extends T ... class B extends C`. Already so on devel.
 - [x] `bugfix/type-default-line-break`: a type parameter's default written on
       the line after its `=` (`localparam type T =` then `logic [7:0];`) is
       accepted (LRM A.2.1.1 type_assignment, 5.3). A line that starts with a
@@ -369,6 +378,121 @@ note under it. The history of how v2.0.1 was built is in git.
       declaration of more than one name (`logic [` then `logic a, b;`) takes
       that declaration with it: the line is closed only when its `;` comes
       before any `,` (`endsInSemi`). One name is kept.
+- [x] `bugfix/clocking-name-resolution`: `cb.x` is a clockvar only when `cb`
+      looked up from where it is written is a clocking block (LRM 14.7, 23.9),
+      not when it is spelled like one in the design element. These hide the
+      block: a variable, argument, class property (inherited too) or generate
+      block item of that name; a checker item, in the unit that declares it
+      and after its declaration (LRM 6.5); an array method's iterator, named
+      or the default `item`, in its `with` clause (LRM 7.12), and `item` in a
+      bin's `with` clause (LRM 19.5.1.1); a class property in the constraints
+      of `randomize() with` (LRM 18.7), where `local::cb` still names the
+      block (LRM 18.7.1); the value of a production in the rules that
+      generate it (LRM 18.17.7). The connections of a bind are looked up in
+      its target (LRM 23.11). A walk of its own reaches every expression of
+      the file, and a test holds that it reaches every member select of the
+      suites. Where a name now hides a clocking block, a bad member of it is
+      left to the type checks, which do not cover every case yet
+      (`bugfix/hidden-name-member-access`). A struct member named
+      `rand_mode` or `constraint_mode` may be assigned (LRM 18.8, 18.9, 7.2).
+- [ ] `bugfix/inline-constraint-class-names`: the names in the constraints of
+      `randomize() with` are bound in the scope of the call with the class's
+      names only ignored, not looked up in the object's class first (LRM
+      18.7). `c.randomize() with { s.x == 1; }`, `s` a struct property, is
+      rejected as an undeclared upward name (LRM 23.8), and `cb.nosuch` with
+      `cb` a struct property is not reported. slang reports only the second.
+      Already so on devel.
+- [ ] `bugfix/restricted-constraint-randomize-args`: in a restricted block,
+      `obj.randomize(y) with (x) { y < 3; }`, the names given to `randomize`
+      are still resolved into the class though only `x` is listed (LRM 18.7),
+      so the undeclared `y` is not reported. slang reports it. Already so on
+      devel.
+- [ ] `bugfix/inline-constraint-this`: `this.y` in the constraints of
+      `obj.randomize() with` written in a module is rejected as `this` outside
+      a class method (LRM 8.11), though LRM 18.7 binds names qualified by
+      `this` to the class of `obj`. slang accepts it. Already so on devel.
+- [ ] `bugfix/scope-randomize-identifier-list`: the identifier list of
+      `randomize(x) with (a) { ... }`, a scope randomize, is accepted, though
+      footnote 43 of Syntax 18-10 (LRM 18.7) makes it illegal. slang reports
+      it. Already so on devel.
+- [ ] `bugfix/hidden-name-member-access`: a member select on a name that hides
+      a clocking block is not typed, so a bad member is accepted where devel
+      reported it (as a missing clockvar, the wrong reason). The names: an
+      array method's iterator, named or `item` (`q.find(x) with (x.nope)`
+      on an `int` queue is accepted even with no clocking block, LRM 7.12); a
+      bin's `item` (LRM 19.5.1.1, reported as an undeclared upward name with
+      no clocking block); an `int` class property in inline or out-of-block
+      constraints (LRM 18.7, 18.5.1); a covergroup's constructor port or
+      `with function sample` port (LRM 19.3, 19.8.1); the index variable of a
+      `foreach` in a class constraint (LRM 18.5.7.1), where, with no clocking
+      block, the name walker reports `cb.x` as an undeclared upward name
+      when the class is declared in a module. slang reports each as an
+      invalid member access.
+- [ ] `bugfix/restricted-listed-name-outside-class`: in `c.randomize() with
+      (zz) { zz.nope == 0; }` where the class declares no `zz`, `zz` hides a
+      clocking block `zz`, so nothing is reported; with no clocking block it
+      is an undeclared upward name. slang resolves `zz` in the calling scope
+      and reports `nope` missing from the clocking block. Read LRM 18.7 for
+      whether a listed name the class lacks is an error.
+- [ ] `bugfix/randsequence-production-names`: the name walker treats every
+      production name as declared throughout the randsequence, though LRM
+      18.17.7 declares a variable only for a production that returns a value,
+      and only within a rule that generates it. A void production's name, or
+      one used in a rule that does not generate it, is not reported as
+      undeclared. The clockvar check follows the LRM. Already so on devel.
+- [ ] `bugfix/bind-connection-scope`: the name walker binds the connections of
+      a bind in the scope of the bind, not the target (LRM 23.11), so
+      `bind tgt chk c1 (.x(cb.a));` in a module with `logic cb`, `tgt`
+      declaring clocking block `cb` with input `a`, is rejected as `logic has
+      no member a`. slang accepts it. Already so on devel; the clockvar check
+      already uses the target.
+- [ ] `bugfix/clocking-block-assertion-items`: a property, sequence or let
+      declared in a clocking block (LRM 14.3, A.6.11 assertion_item_declaration)
+      is skipped by the parser, so `cb.sq` is reported as a missing clockvar and
+      an assertion using it is not clocked by the block's event (LRM 16.14.7).
+      slang accepts both. Baseline reason
+      `svparse-clocking-block-property-not-found`.
+- [ ] `bugfix/clockvar-through-interface`: a clockvar reached through an
+      interface instance or port (`b.cb.nosuch`) or a virtual interface
+      (`vif.cb.a = e` for an input or with a blocking assignment) is not
+      checked (LRM 14.7, 14.16). slang reports both. Already so on devel.
+- [ ] `bugfix/cycle-delay-default-clocking-scope`: a `##1` in a nested module
+      or a generate block that declares its own default clocking is reported
+      as having none (LRM 14.11, 14.12: a default clocking holds in its scope
+      and the nested modules). slang accepts both. Already so on devel.
+- [ ] `bugfix/rand-mode-assign-of-struct`: `s.rand_mode = 1` with `s` a
+      struct that has no member `rand_mode` is reported twice, as a missing
+      member and as an assignment to the method; slang reports only the
+      missing member (LRM 7.2, 18.8). `c.rand_mode = 1` on a class handle is
+      also reported twice, the second time as `class C has no member
+      "rand_mode"`, which it has as a built-in method (LRM 18.8).
+- [ ] `bugfix/checker-own-clocking`: a checker's own clocking block is never
+      checked: `cb.nosuch` inside the checker that declares `clocking cb` is
+      accepted, as the checker's scope is not modelled (LRM 14.7, 17.2).
+      slang reports it. Already so on devel.
+- [ ] `bugfix/clocking-drive-forms`: `force cb.o = 0;` and `cb.o[1] = 1'b0;`
+      are not reported, though a clockvar is driven only by a nonblocking
+      synchronous drive (LRM 14.16). slang reports both. Already so on devel.
+- [ ] `bugfix/clocking-drive-delay`: `cb.o <= #4 r;` is accepted, though a
+      synchronous drive takes no intra-assignment delay but a cycle delay
+      (LRM 14.16). slang reports it. Already so on devel.
+- [ ] `bugfix/clocking-drive-missing-signal`: a drive of a clockvar the block
+      does not declare (`cb.e1 <= 1;`) is also reported as `clocking block
+      "cb" cannot be assigned to` (LRM 10.4), beside the LRM 14.7 error.
+      slang reports only the missing signal. Already so on devel.
+- [ ] `bugfix/rand-mode-member-through-hierarchy`: a member named
+      `rand_mode` reached through an interface instance or a hierarchical name
+      (`i.rand_mode = 1`, `ifc i();` declaring `int rand_mode;`) is reported as
+      an assignment to the method (LRM 18.8); slang accepts it. Already so on
+      devel.
+- [ ] `bugfix/randsequence-code-block-scope`: a variable declared in one code
+      block of a randsequence production is in scope in the production's
+      other code blocks (`main : first { int v; } second { r = v; };`); each
+      code block is a scope of its own (LRM 18.17). slang reports it. Already
+      so on devel.
+- [ ] `bugfix/rand-mode-call-on-struct`: `s.rand_mode(1)` with `s` a struct
+      is not reported; slang reports that `s_t` has no member `rand_mode`
+      (LRM 7.2, 18.8). Already so on devel.
 
 ## Decisions to make
 

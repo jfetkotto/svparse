@@ -60,6 +60,7 @@ lrm/ch18/18.6-randomize-of-non-class.sv	23.7	cites the clause on members of that
 lrm/ch18/18.6-randomize-unknown-variable.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch18/18.6-randomize-with-non-member.sv	18.11	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch18/18.7-inline-constraint-assignment.sv	18.5	a syntax error names the construct the parser was reading, not the rule the test is written for
+lrm/ch18/18.7-restricted-constraint-unlisted-member.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch18/18.9-constraint-mode-on-variable.sv	23.7	cites the clause on members of that kind of value
 lrm/ch19/19.3-covergroup-event-and-sample.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch19/19.3-covergroup-unknown-signal.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
