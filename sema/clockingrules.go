@@ -94,7 +94,7 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 // (LRM 23.9), and "cb.x" is then a member of that (LRM 14.7).
 func (c *nameChecker) clockvarOf(s *Scope, e ast.Expr) (*ast.Clocking, string) {
 	m, ok := unparen(e).(*ast.MemberSelect)
-	if !ok || s == nil {
+	if !ok || s == nil || m.Member == "" { // "cb." is a syntax error already
 		return nil, ""
 	}
 	var name string
@@ -238,9 +238,9 @@ func (c *nameChecker) clockingDrive(s *Scope, lhs ast.Expr, op string) {
 // n, whose own scope is not modelled: its names are looked up in s, the scope
 // around it, less the names declared in the checker where they are in scope.
 // The checker's ports and items hide a clocking block of the scope around in
-// the whole checker, a subroutine's arguments and locals, a block's or a
-// loop's declarations and a nested checker's ports only inside that unit (LRM
-// 17.2, 23.9).
+// the whole checker; a subroutine's arguments and locals, a block's, a
+// generate block's or a loop's declarations and a nested checker's ports only
+// inside that unit (LRM 17.2, 23.9).
 func (c *nameChecker) checkerClockvars(s *Scope, n *ast.Checker) {
 	if !c.hasClocking() || c.suppress > 0 || s == nil {
 		return
@@ -269,10 +269,16 @@ func (v *checkerScopeVisitor) Visit(x ast.Node) ast.Visitor {
 			names = append(names, as[i].Name)
 		}
 	}
-	decls := func(ds []ast.Decl) {
+	var decls func(ds []ast.Decl)
+	decls = func(ds []ast.Decl) {
 		for _, d := range ds {
-			if k, ok := d.(*ast.Clocking); ok {
+			switch k := d.(type) {
+			case *ast.Clocking:
 				names = append(names, k.Name)
+			case *ast.GenerateRegion:
+				// generate ... endgenerate brackets items and makes no
+				// scope: what it declares is the enclosing unit's (LRM 27.3).
+				decls(k.Body)
 			}
 			for _, dn := range declaredNames(d) {
 				names = append(names, dn.name)
@@ -293,6 +299,13 @@ func (v *checkerScopeVisitor) Visit(x ast.Node) ast.Visitor {
 		decls(u.Decls)
 	case *ast.Block:
 		decls(u.Decls)
+	case *ast.GenerateBlock:
+		// A generate block is a scope of its own (LRM 23.9, 27.5).
+		decls(u.Body)
+	case *ast.GenerateFor:
+		if u.Genvar {
+			names = append(names, u.Var) // "for (genvar i ...)" (LRM 27.4)
+		}
 	case *ast.For:
 		decls(u.InitDecls)
 	case *ast.Foreach:

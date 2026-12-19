@@ -44,6 +44,8 @@ func TestClockingRules(t *testing.T) {
 		{"iterator hides in a with clause", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking s_t q[$], r[$]; initial r = q.find(cb) with (cb.x == 1);", ""},
 		{"default iterator hides in a with clause", "typedef struct { logic x; } s_t; clocking item @(posedge clk); input a; endclocking s_t q[$]; int r[$]; initial r = q.find_index with (item.index > 0 && item.x);", ""},
 		{"local:: in an inline constraint", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking class C; rand s_t cb; endclass C c; int ok; initial ok = c.randomize() with { cb.x == local::cb.nosuch; };", "invalid-type"},
+		{"checker generate block hides only inside it", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); logic r1, r2; if (1) begin : g s_t cb; always_ff @(posedge e) r1 <= cb.x; end always_ff @(posedge e) r2 <= cb.nosuch; endchecker", "invalid-type"},
+		{"checker generate region item hides", "typedef struct { logic x; } s_t; clocking cb @(posedge clk); input a; endclocking checker c1(logic e); generate s_t cb; endgenerate logic r; always_ff @(posedge e) r <= cb.x; endchecker", ""},
 		{"escaped clocking name", "clocking \\cb  @(posedge clk); input a; endclocking int n; initial n = cb.a;", ""},
 	}
 	for _, c := range cases {

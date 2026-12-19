@@ -414,6 +414,16 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/clocking-drive-forms`: `force cb.o = 0;` and `cb.o[1] = 1'b0;`
       are not reported, though a clockvar is driven only by a nonblocking
       synchronous drive (LRM 14.16). slang reports both. Already so on devel.
+- [ ] `bugfix/clocking-drive-delay`: `cb.o <= #4 r;` is accepted, though a
+      synchronous drive takes no intra-assignment delay but a cycle delay
+      (LRM 14.16). slang reports it. Already so on devel.
+- [ ] `bugfix/clocking-drive-missing-signal`: a drive of a clockvar the block
+      does not declare (`cb.e1 <= 1;`) is also reported as `clocking block
+      "cb" cannot be assigned to` (LRM 10.4), beside the LRM 14.7 error.
+      slang reports only the missing signal. Already so on devel.
+- [ ] `bugfix/rand-mode-call-on-struct`: `s.rand_mode(1)` with `s` a struct
+      is not reported; slang reports that `s_t` has no member `rand_mode`
+      (LRM 7.2, 18.8). Already so on devel.
 
 ## Decisions to make
 
