@@ -298,6 +298,9 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 					tick := expansion[n-1]
 					tick.Text += argToks[0].Text
 					joined := relexPasted(tick)
+					if !p.charge(len(joined)-1, *invocation) {
+						return nil, false // more tokens than the size counted
+					}
 					if len(joined) == 1 {
 						if toks, errs := lexer.Lex(tick.Text); len(errs) == 0 && len(toks) > 0 {
 							joined[0].Kind = toks[0].Kind
@@ -318,7 +321,11 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		t.spaced = gapBefore(def.body, i)
 		expansion = append(expansion, t)
 	}
-	out := mergeStringize(mergeTokenPaste(expansion))
+	pasted, ok := mergeTokenPaste(expansion, func(n int) bool { return p.charge(n, *invocation) })
+	if !ok {
+		return nil, false
+	}
+	out := mergeStringize(pasted)
 	for i := range out {
 		out[i].spaced = false // only for mergeStringize: it does not leave the expansion
 	}
@@ -428,9 +435,15 @@ func spacedPaste(body []Token, i int) bool {
 // would find it. A chain of pastes onto an identifier grows its text in one
 // buffer (chain), not one new string per paste, which would again be n*n;
 // any other chain (numbers pasted to numbers) makes a new string per paste.
-func mergeTokenPaste(toks []Token) []Token {
+//
+// Relexing a pasted text can make many tokens of one (an escaped name
+// pasted to a string literal holding words), which expansionSize did not
+// count, and an expansion is read without further charge. So each token a
+// relex makes beyond the one it replaces is charged as it is made, and
+// mergeTokenPaste reports false, building no more, once charge does.
+func mergeTokenPaste(toks []Token, charge func(n int) bool) ([]Token, bool) {
 	if !slices.ContainsFunc(toks, isPaste) {
-		return toks
+		return toks, true
 	}
 	out := make([]Token, 0, len(toks))
 	var pending []Token // read before toks[i:]
@@ -536,6 +549,9 @@ func mergeTokenPaste(toks []Token) []Token {
 				pasted.Text = leftText + "`" + rightText
 			}
 			pieces = relexPasted(pasted)
+			if !charge(len(pieces) - 1) {
+				return nil, false
+			}
 		}
 		if slices.ContainsFunc(pieces, isPaste) {
 			pending = append(pieces, pending...)
@@ -545,7 +561,7 @@ func mergeTokenPaste(toks []Token) []Token {
 		}
 	}
 	flush()
-	return out
+	return out, true
 }
 
 // identifierTail reports whether s, put after an identifier, leaves it one

@@ -230,6 +230,77 @@ func TestNestedExpansionSteps(t *testing.T) {
 	}
 }
 
+// relexBomb pastes an escaped name to a string literal of words at each of
+// uses places: each paste relexes into about one token per word, which the
+// expansion's size did not count.
+func relexBomb(uses, words int) string {
+	var b strings.Builder
+	b.WriteString("`define M(x,y)")
+	for range uses {
+		b.WriteString(" x``y")
+	}
+	b.WriteString("\nmodule m; `M(\\e , \"")
+	for range words {
+		b.WriteString("a ")
+	}
+	b.WriteString("\\\\\") endmodule\n")
+	return b.String()
+}
+
+// TestRelexedPasteCharged: the tokens a relexed paste makes are charged as
+// they are made, so 2000 pastes of 2000 words (four million tokens) stop at
+// a budget of 100,000, at the macro use, with what was built bounded by the
+// budget and one paste.
+func TestRelexedPasteCharged(t *testing.T) {
+	src := relexBomb(2000, 2000)
+	var p *preprocessor
+	bytes := allocated(func() { p = budgetRun(src, 100_000) })
+	errs := budgetErrors(p)
+	if len(errs) != 1 {
+		t.Fatalf("want one budget error, got %d steps, %d tokens, %+v", p.steps, len(p.output()), p.errs)
+	}
+	use := strings.Index(src, "`M(")
+	line := strings.Count(src[:use], "\n")
+	char := use - strings.LastIndex(src[:use], "\n") - 1
+	if e := errs[0]; e.File != "t.sv" || e.Line != line || e.Character != char {
+		t.Errorf("error at %s %d:%d, want t.sv %d:%d", e.File, e.Line, e.Character, line, char)
+	}
+	if p.steps > 100_000+2002 {
+		t.Errorf("%d steps, want the budget and at most one paste more", p.steps)
+	}
+	// About 900 bytes a step (the tokens, their slices' growth, and lexing
+	// each paste's text); all four million tokens would be ten times this.
+	if bytes > 256<<20 {
+		t.Errorf("%d bytes allocated", bytes)
+	}
+}
+
+// TestRelexedPasteWithinBudget: within the budget a relexed paste gives the
+// tokens its text lexes to, at each use, and is charged one step for each
+// token made.
+func TestRelexedPasteWithinBudget(t *testing.T) {
+	const uses, words = 50, 40
+	src := relexBomb(uses, words)
+	lit := `\e"` + strings.Repeat("a ", words) + `\\"`
+	lexed := newPreprocessor(nil).lexToTokens("x", lit)
+	want := []string{"module", "m", ";"}
+	for range uses {
+		for _, tok := range lexed[:len(lexed)-1] {
+			want = append(want, tok.Text)
+		}
+	}
+	want = append(want, "endmodule")
+	p := budgetRun(src, maxPreprocessSteps)
+	if got := texts(p.output()); len(p.errs) != 0 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("errors %+v\n got  %q\n want %q", p.errs, got, want)
+	}
+	// The body's 3 tokens a use, the relexed tokens beyond one, and the 7
+	// tokens of the file.
+	if steps := uses*3 + uses*(len(lexed)-2) + 7; p.steps != steps {
+		t.Errorf("%d steps, want %d", p.steps, steps)
+	}
+}
+
 // TestDefaultArgumentChargedAsBuilt: a default actual is copied for each use
 // of its formal, and that is charged too, before it is built.
 func TestDefaultArgumentChargedAsBuilt(t *testing.T) {
@@ -322,7 +393,7 @@ func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
 			lexed = lexed[:n-1]
 		}
 		want := quadraticMergeTokenPaste(append([]Token(nil), lexed...))
-		got := mergeTokenPaste(append([]Token(nil), lexed...))
+		got, _ := mergeTokenPaste(append([]Token(nil), lexed...), func(int) bool { return true })
 		if len(want) == 0 && len(got) == 0 {
 			return
 		}

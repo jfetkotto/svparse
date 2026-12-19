@@ -344,11 +344,12 @@ note under it. The history of how v2.0.1 was built is in git.
       Token pastes resolve in one pass. A formal used 5000 times with a
       5000-token actual took 1.6 s and 14.9 GB, now 1 ms and 5 MB; a chain of
       8000 pastes 0.7 s and 5.4 GB, now 1 ms and 7 MB. An expanded token
-      costs one step, to build it, not to read it. An actual is charged at
-      each level that copies it, about (d+1)*N steps for an N-token actual
-      passed through d levels, and an actual an outer expansion builds is
-      charged even if it is never used, where the old count charged neither;
-      a single level costs what it did. The budget error is at the use
+      costs one step, to build it, not to read it; the tokens a relexed paste
+      makes beyond the one it replaces are charged as they are made. An
+      actual is charged at each level that copies it, about (d+1)*N steps for
+      an N-token actual passed through d levels, and an actual an outer
+      expansion builds is charged even if it is never used, where the old
+      count charged neither; a single level costs what it did. The budget error is at the use
       written in the source, and cites no clause (a limit of this tool).
 - [ ] `bugfix/macro-text-budget`: the step budget counts tokens, not their
       text, so a pasted or stringized token can double in length at each
