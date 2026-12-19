@@ -132,6 +132,9 @@ func FuzzPreprocessNeverPanics(f *testing.F) {
 		"`include",
 		"`undef",
 		"`undefineall",
+		formalUses(40), pasteChain(40),
+		"`define P(x) /``* x *``/ x``x````x\n`P(a)",
+		"`define D(x=a b) x x\n`D()",
 	}
 	for _, s := range seeds {
 		f.Add(s)

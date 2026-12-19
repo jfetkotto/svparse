@@ -21,6 +21,9 @@ func (p *preprocessor) handleInclude(directiveTok Token, src *tokenSource) {
 		if def, defined := p.lookup(pathTok.Text); defined && !p.expanding[pathTok.Text] {
 			depth := len(p.stack)
 			p.expandMacro(def, pathTok, src)
+			if p.stack == nil {
+				return // the step budget is spent (see charge)
+			}
 			if len(p.stack) > depth {
 				exp := p.stack[len(p.stack)-1]
 				if exp.pos < len(exp.toks) {
