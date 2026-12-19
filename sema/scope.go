@@ -153,13 +153,7 @@ type Scope struct {
 	nameAt     map[nameKey]int
 	wildcardAt []int
 	explicitAt map[nameKey]int
-	// seq numbers the scopes in the order they are made, to order the classes
-	// of one position (see findBases).
-	seq uint64
 }
-
-// scopeSeq numbers scopes as they are made (see Scope.seq).
-var scopeSeq atomic.Uint64
 
 type exportItem struct{ pkg, name string }
 
@@ -242,6 +236,9 @@ type Model struct {
 	bases map[*Scope]*Symbol
 	// cyclic holds the class scopes on a cycle of bases; see onBaseCycle.
 	cyclic map[*Scope]bool
+	// openBase holds the class scopes whose chain of bases is open; see
+	// hasOpenBase.
+	openBase map[*Scope]bool
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
 	// upward holds the hierarchical names whose first component is not
@@ -575,7 +572,7 @@ func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 }
 
 func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
-	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[nameKey]*Symbol{}, seq: scopeSeq.Add(1)}
+	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[nameKey]*Symbol{}}
 	if parent != nil && parent.Kind == ScopeUnit {
 		s.ordinal = m.ordinal
 	}

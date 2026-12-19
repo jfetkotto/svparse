@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -22,8 +21,9 @@ type Result struct {
 // Found reports whether the lookup found exactly one symbol.
 func (r Result) Found() bool { return r.Symbol != nil }
 
-// maxDepth bounds every chain a lookup follows (imports, base classes,
-// typedefs), so a cyclic program cannot loop.
+// maxDepth bounds the chains a walk follows (imports, typedefs, nested types),
+// so a cyclic program cannot loop. A lookup through the chain of base classes
+// is not bounded by it (see inheritedMember and baseWalk).
 const maxDepth = 64
 
 // Lookup resolves an unqualified name as seen from s, following LRM 23.9: the
@@ -95,7 +95,7 @@ func (s *Scope) lookupIn(name string, before int, w *baseWalk) (Result, bool) {
 		return Result{Ambiguous: found}, true
 	}
 	if s.Kind == ScopeClass {
-		if sym, ok := s.model().inheritedMember(s, name, 0, w); ok {
+		if sym, ok := s.model().inheritedMember(s, name, w); ok {
 			return Result{Symbol: sym}, true
 		}
 	}
@@ -158,29 +158,39 @@ func (s *Scope) importedMember(name string, seen map[string]bool) (*Symbol, bool
 }
 
 // inheritedMember finds name among the members the class scope inherits from
-// its base classes, as part of the walk w (see lookup).
-func (m *Model) inheritedMember(cs *Scope, name string, depth int, w *baseWalk) (*Symbol, bool) {
-	if depth > maxDepth {
-		return nil, false
+// its base classes, nearest first, as part of the walk w (see lookup). The
+// chain of bases has no limit on its length; one that leads back to itself (an
+// error, LRM 8.13) is found by a second pointer that follows it at half the
+// speed and meets the first on the cycle, and the cycle is then walked once
+// more in full, so every class on it has been searched.
+func (m *Model) inheritedMember(cs *Scope, name string, w *baseWalk) (*Symbol, bool) {
+	k := key(name)
+	slow := cs
+	for sc, n := m.superScopeIn(cs, w), 0; sc != nil; sc, n = m.superScopeIn(sc, w), n+1 {
+		if sym, ok := sc.syms[k]; ok {
+			return sym, true
+		}
+		if n%2 == 1 {
+			if slow = m.superScopeIn(slow, w); slow == sc {
+				for c := m.superScopeIn(sc, w); c != nil && c != sc; c = m.superScopeIn(c, w) {
+					if sym, ok := c.syms[k]; ok {
+						return sym, true
+					}
+				}
+				return nil, false
+			}
+		}
 	}
-	super := m.superScopeIn(cs, depth, w)
-	if super == nil {
-		return nil, false
-	}
-	if sym, ok := super.syms[key(name)]; ok {
-		return sym, true
-	}
-	return m.inheritedMember(super, name, depth+1, w)
+	return nil, false
 }
 
 // superScope returns the scope of the base class of the class cs opens, or nil
 // if there is none or it cannot be resolved (a type parameter, an unknown name).
-func (m *Model) superScope(cs *Scope) *Scope { return m.superScopeIn(cs, 0, nil) }
+func (m *Model) superScope(cs *Scope) *Scope { return m.superScopeIn(cs, nil) }
 
-// superScopeIn is superScope within a search depth deep, as part of the walk
-// w (see lookup).
-func (m *Model) superScopeIn(cs *Scope, depth int, w *baseWalk) *Scope {
-	if sym := m.extendsClassIn(cs, depth, w); sym != nil && sym.Child != cs {
+// superScopeIn is superScope as part of the walk w (see lookup).
+func (m *Model) superScopeIn(cs *Scope, w *baseWalk) *Scope {
+	if sym := m.extendsClassIn(cs, w); sym != nil && sym.Child != cs {
 		return sym.Child
 	}
 	return nil
@@ -189,16 +199,23 @@ func (m *Model) superScopeIn(cs *Scope, depth int, w *baseWalk) *Scope {
 // extendsClass is the class symbol the "extends" clause of the class cs opens
 // names, following typedefs, or nil. Unlike superScope it may be the class
 // itself, which a check needs to see to report it (LRM 8.13).
-func (m *Model) extendsClass(cs *Scope, depth int) *Symbol { return m.extendsClassIn(cs, depth, nil) }
+func (m *Model) extendsClass(cs *Scope) *Symbol { return m.extendsClassIn(cs, nil) }
 
 // baseWalk is one resolution of the base classes of class scopes. Finding a
 // base class can need the members another class inherits, and so its base,
 // and in "typedef A T; class A extends T::B" with a class B nested in A that
-// extends a name not B's own, the base of A again: open holds the classes
-// whose base is being found, and one reached again has none, which ends the
-// cycle. memo holds what the walk found, so a class's base is found once.
+// extends a name not B's own, the base of A again. open holds the classes
+// whose base is being found; one reached again has none there, which ends
+// the cycle, and low is the lowest place in open so reached.
+//
+// memo holds the bases found that no such cut touched, apart from one at the
+// class itself: such a base is what resolving the class alone finds,
+// whatever else the walk is doing, so the table is the same in whatever order
+// the classes are resolved. A base resolved under a cut is used once and
+// worked out again when next needed.
 type baseWalk struct {
 	open []*Scope
+	low  int
 	memo map[*Scope]*Symbol
 }
 
@@ -207,81 +224,69 @@ type baseWalk struct {
 // that a lookup reads it and never resolves a base class itself; a scope it
 // does not hold, such as one looked up while the model is built, is resolved
 // in a walk of its own.
-func (m *Model) extendsClassIn(cs *Scope, depth int, w *baseWalk) *Symbol {
+//
+// Each class is resolved afresh, with no depth carried in from the walk that
+// needed it, so where it stands in a chain cannot change what it resolves to.
+// The walk ends because a class is in open at most once, and it nests only
+// when a lookup needs the base of a class not yet resolved, which a chain of
+// classes written base first never does.
+func (m *Model) extendsClassIn(cs *Scope, w *baseWalk) *Symbol {
 	if w == nil {
 		if sym, ok := m.bases[cs]; ok {
 			return sym
 		}
-		w = &baseWalk{}
+		w = &baseWalk{low: -1}
 	}
 	if sym, ok := w.memo[cs]; ok {
 		return sym
 	}
-	for _, o := range w.open {
+	for i, o := range w.open {
 		if o == cs {
+			if w.low < 0 || i < w.low {
+				w.low = i
+			}
 			return nil
 		}
 	}
+	at, outer := len(w.open), w.low
 	w.open = append(w.open, cs)
-	sym := m.resolveExtends(cs, depth, w)
-	w.open = w.open[:len(w.open)-1]
-	if w.memo == nil {
-		w.memo = map[*Scope]*Symbol{}
+	w.low = -1
+	sym := m.resolveExtends(cs, w)
+	w.open = w.open[:at]
+	if w.low < 0 || w.low >= at {
+		if w.memo == nil {
+			w.memo = map[*Scope]*Symbol{}
+		}
+		w.memo[cs] = sym
+		w.low = outer
+	} else if outer >= 0 && outer < w.low {
+		w.low = outer
 	}
-	w.memo[cs] = sym
 	return sym
 }
 
-// findBases works out the base class of every class scope of the model, in
-// the order of the files and of the classes in them, so that where a cycle is
-// cut does not depend on the order of a map. What it finds is read without a
-// lock: it is complete before the model is published and never changed.
+// findBases works out the base class of every class scope of the model. Each
+// is resolved alone (see baseWalk), so the table does not depend on the order
+// of the files, of the declarations or of a map. What it finds is read without
+// a lock: it is complete before the model is published and never changed.
 func (m *Model) findBases() {
-	type placed struct {
-		cs                    *Scope
-		file, line, character int
-	}
-	var order []placed
-	var file map[string]int
+	var classes []*Scope
 	for _, s := range m.nodes {
-		if s.Kind != ScopeClass {
-			continue
+		if s.Kind == ScopeClass {
+			classes = append(classes, s)
 		}
-		if file == nil {
-			file = make(map[string]int, len(m.comp.files))
-			for i, f := range m.comp.files {
-				file[f.Path] = i
-			}
-		}
-		p := s.Node.Pos()
-		order = append(order, placed{s, file[s.src], p.Line, p.Character})
 	}
-	if len(order) == 0 {
+	if len(classes) == 0 {
 		return
 	}
-	sort.Slice(order, func(i, j int) bool {
-		a, b := &order[i], &order[j]
-		switch {
-		case a.file != b.file:
-			return a.file < b.file
-		case a.line != b.line:
-			return a.line < b.line
-		case a.character != b.character:
-			return a.character < b.character
-		}
-		return a.cs.seq < b.cs.seq // two classes one macro use expands to
-	})
-	classes := make([]*Scope, len(order))
-	for i := range order {
-		classes[i] = order[i].cs
-	}
-	w := &baseWalk{memo: make(map[*Scope]*Symbol, len(classes))}
+	w := &baseWalk{low: -1, memo: make(map[*Scope]*Symbol, len(classes))}
 	for _, cs := range classes {
-		m.extendsClassIn(cs, 0, w)
+		m.extendsClassIn(cs, w)
 	}
 	m.bases = w.memo
 	// The classes on a cycle of bases ("class A extends B; class B extends
-	// A", an error of LRM 8.13), found by following each chain once.
+	// A", an error of LRM 8.13), found by following each chain once. Which
+	// classes are on a cycle does not depend on where the chains start.
 	const (
 		onPath = 1
 		done   = 2
@@ -311,6 +316,37 @@ func (m *Model) findBases() {
 			state[p] = done
 		}
 	}
+	// The classes whose chain of bases ends in something that is not a class,
+	// or in a cycle (see hasOpenBase), each chain followed once.
+	known := make(map[*Scope]bool, len(classes))
+	for _, cs := range classes {
+		path = path[:0]
+		open := false
+		for sc := cs; ; sc = m.superScope(sc) {
+			if v, ok := known[sc]; ok {
+				open = v
+				break
+			}
+			if m.cyclic[sc] {
+				open = true
+				break
+			}
+			path = append(path, sc)
+			if o, end := m.openStep(sc); end {
+				open = o
+				break
+			}
+		}
+		for _, p := range path {
+			known[p] = open
+			if open {
+				if m.openBase == nil {
+					m.openBase = map[*Scope]bool{}
+				}
+				m.openBase[p] = true
+			}
+		}
+	}
 }
 
 // onBaseCycle reports whether the chain of bases of the class scope cs leads
@@ -331,8 +367,9 @@ func (m *Model) onBaseCycle(cs *Scope) bool {
 }
 
 // resolveExtends finds what the "extends" clause of the class cs names, as
-// part of the walk w.
-func (m *Model) resolveExtends(cs *Scope, depth int, w *baseWalk) *Symbol {
+// part of the walk w. The typedefs it follows start a count of their own
+// (see classOf), not one carried from another class.
+func (m *Model) resolveExtends(cs *Scope, w *baseWalk) *Symbol {
 	cl, ok := cs.Node.(*ast.Class)
 	if !ok || cl.Extends == "" || cs.Parent == nil {
 		return nil
@@ -351,7 +388,7 @@ func (m *Model) resolveExtends(cs *Scope, depth int, w *baseWalk) *Symbol {
 	if len(path) == 1 {
 		res = cs.Parent.lookup(path[0], w)
 	} else {
-		res = cs.Parent.lookupQualified(path, depth+1, w)
+		res = cs.Parent.lookupQualified(path, 1, w)
 	}
 	return m.classOfIn(res.Symbol, 0, w)
 }
@@ -444,7 +481,7 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk) Result {
 		}
 		sym, ok := cur.syms[key(name)]
 		if !ok && cur.Kind == ScopeClass {
-			sym, ok = m.inheritedMember(cur, name, depth, w)
+			sym, ok = m.inheritedMember(cur, name, w)
 		}
 		if !ok {
 			return Result{}

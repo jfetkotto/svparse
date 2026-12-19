@@ -50,7 +50,7 @@ func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 			return
 		}
 	}
-	base := c.m.extendsClass(cs, 0)
+	base := c.m.extendsClass(cs)
 	switch {
 	case base == nil:
 		return
@@ -58,11 +58,9 @@ func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends itself", cl.Name)
 		return
 	}
-	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 256; sc, i = c.m.superScope(sc), i+1 {
-		if sc == cs {
-			c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q is its own base class through its chain of bases", cl.Name)
-			return
-		}
+	if c.m.onBaseCycle(cs) {
+		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q is its own base class through its chain of bases", cl.Name)
+		return
 	}
 	c.chaining(cs, cl)
 }

@@ -318,11 +318,29 @@ note under it. The history of how v2.0.1 was built is in git.
       `Scope.Lookup` follows `extendsClass` back into itself through the
       typedef with no bound. `FuzzLint` finds the same on `package p typedef
       A::B T class A extends T ... class B extends C`. Already so on devel.
-      The model now finds every class's base once, when it is built, cutting
-      a cycle where a class is reached again; a class on a cycle of bases has
+      The model now finds every class's base once, when it is built, each
+      class resolved alone with no depth carried in, so the table does not
+      depend on file or declaration order; a class on a cycle of bases has
       no `Class.Super` (the conditional operator looped on one), and the
       interface class walks visit each class once (LRM 8.26.6.3), which a
       deep diamond made exponential.
+- [ ] `bugfix/interface-specialization-identity`: two specializations of one
+      parameterized interface class reached through two bases whose
+      parameter is written the same (`interface class X #(type T) extends
+      IB#(T)`, `class C implements X#(bit), X#(byte)`) are taken for one, so
+      the conflicting prototypes of LRM 8.26.6.3 (each specialization is its
+      own interface class type, 8.25) are not reported. slang reports them.
+      Already so before `bugfix/extends-through-typedef-cycle`.
+- [ ] `bugfix/extends-own-nested-through-typedef`: `typedef A::B T; class A
+      extends T;` with `B` nested in `A` is accepted; slang reports that `T`
+      depends on its own definition. Find the rule (LRM 6.18, 8.13, 8.23)
+      before reporting it.
+- [ ] `bugfix/long-base-chains`: checks that walk a chain of base classes
+      stop after 64 classes (`unimplemented`, the clockvar and constraint
+      walks, `derivesFrom`, `properties` and others), so a legal chain deeper
+      than that is checked only in part. Lookup through the chain and
+      `hasOpenBase` have no such limit since
+      `bugfix/extends-through-typedef-cycle`.
 - [ ] `bugfix/extends-qualified-non-class`: a package- or class-qualified
       `extends` that names something other than a class (`class B; typedef
       int T; endclass class E extends B::T;`) is not reported, nor is an

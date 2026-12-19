@@ -210,7 +210,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		if cs := b.scopeOfClass(cl); cs != nil {
 			sym, found := cs.syms[key(f.Member)]
 			if !found {
-				sym, found = b.m.inheritedMember(cs, f.Member, 0, nil)
+				sym, found = b.m.inheritedMember(cs, f.Member, nil)
 			}
 			if found {
 				b.checkAccess(f, sym)
@@ -308,7 +308,7 @@ func (b *binder) randomizeArgs(e *ast.Call, recv Type) []BoundExpr {
 				continue
 			}
 			if _, found := cs.syms[key(id.Name)]; !found && b.scope.Lookup(id.Name).Symbol != nil {
-				if _, found = b.m.inheritedMember(cs, id.Name, 0, nil); !found {
+				if _, found = b.m.inheritedMember(cs, id.Name, nil); !found {
 					b.errorf(diag.CodeInvalidExpression, "18.11", id.Pos(), "%q is not a property of class %s, so randomize cannot make it random", id.Name, cl.Name)
 				}
 			}

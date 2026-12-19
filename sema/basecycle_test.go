@@ -1,11 +1,15 @@
 package sema
 
 import (
+	"maps"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/parser"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 )
@@ -146,5 +150,193 @@ func TestBaseThroughTypedefs(t *testing.T) {
 		if got := codes(checkSrc(t, src)) + codes(checkNames(t, src)); got != "" {
 			t.Errorf("%s: got %q", src, got)
 		}
+	}
+}
+
+// modelOf builds the model of the files given as path and source pairs, in
+// that order, ignoring parse errors.
+func modelOf(files ...[2]string) (*Compilation, *Model) {
+	c := NewCompilation(Options{})
+	for _, f := range files {
+		toks, _ := preprocessor.Preprocess(f[0], f[1], nil)
+		file, _ := parser.Parse(f[0], toks)
+		c.AddFile(file)
+	}
+	return c, c.Model()
+}
+
+// baseTable is the base the model found for each class, by the classes'
+// hierarchical names, and which of them it found on a cycle.
+func baseTable(m *Model) map[string]string {
+	out := map[string]string{}
+	for cs, sym := range m.bases {
+		v := ""
+		if sym != nil {
+			v = sym.Child.Path()
+		}
+		if m.cyclic[cs] {
+			v += " (cycle)"
+		}
+		out[cs.Path()] = v
+	}
+	return out
+}
+
+// reportedIn is what the checks report, as text without positions when
+// lines is false.
+func reportedIn(m *Model, lines bool) []string {
+	var out []string
+	for _, ds := range [][]diag.Diagnostic{m.CheckStatements(), m.CheckNames()} {
+		for _, d := range ds {
+			s := d.Code + " " + d.Message
+			if lines {
+				s = d.Range.File + ":" + itoa(d.Range.Line) + " " + s
+			}
+			out = append(out, s)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// chainPackage is package p: C0 declares m0 and a nested class Inner, and
+// each Ck of C1 to Cn extends C(k-1), through a typedef when hops is set.
+func chainPackage(n int, hops bool) []string {
+	lines := []string{"class C0; int m0; class Inner; int iv; endclass endclass"}
+	for k := 1; k <= n; k++ {
+		if hops && k%2 == 0 {
+			lines = append(lines, "typedef C"+itoa(k-1)+" T"+itoa(k-1)+"; class C"+itoa(k)+" extends T"+itoa(k-1)+"; endclass")
+		} else {
+			lines = append(lines, "class C"+itoa(k)+" extends p::C"+itoa(k-1)+"; endclass")
+		}
+	}
+	return lines
+}
+
+// TestBaseTableOrderIndependent checks that the base of each class, which
+// classes are on a cycle and what the checks report do not depend on the
+// order of the files or of the declarations in a package: a chain longer
+// than any depth limit, with typedef hops, named from another file, and
+// cycles through typedefs and nested classes.
+func TestBaseTableOrderIndependent(t *testing.T) {
+	decls := append(chainPackage(70, true),
+		"typedef class A; typedef A TA; class A extends TA::B; class B extends Base; int bv; endclass endclass",
+		"class Base; int v; endclass",
+		"typedef class Y; typedef Y TY; class X extends TY; int x; endclass",
+		"class Y extends X; endclass",
+		"class N extends N::M; class M extends q; endclass endclass",
+	)
+	top := "class D extends p::C70::Inner; function void g(); iv = 1; endfunction endclass\n" +
+		"module m; p::C7 c7; p::C69 c69; p::A a; p::X x; D d; int i; initial begin c7 = new; d = new; i = c7.zzz; i = c7.m0 + c69.m0 + a.v + a.bv + x.x + x.nope; end endmodule\n"
+	pkg := func(ds []string) string { return "package p;\n" + strings.Join(ds, "\n") + "\nendpackage\n" }
+
+	_, m := modelOf([2]string{"top.sv", top}, [2]string{"pkg.sv", pkg(decls)})
+	table, reported := baseTable(m), reportedIn(m, true)
+	if got := table["p.C70"]; got != "p.C69" {
+		t.Errorf("C70 extends %q", got)
+	}
+	if !slices.ContainsFunc(reported, func(s string) bool { return strings.Contains(s, `"zzz"`) }) {
+		t.Errorf("c7.zzz not reported: %q", reported)
+	}
+	_, m = modelOf([2]string{"pkg.sv", pkg(decls)}, [2]string{"top.sv", top})
+	if got := baseTable(m); !maps.Equal(got, table) {
+		t.Errorf("file order changes the table:\n%v\n%v", got, table)
+	}
+	if got := reportedIn(m, true); !slices.Equal(got, reported) {
+		t.Errorf("file order changes what is reported:\n%q\n%q", got, reported)
+	}
+
+	unordered := reportedIn(m, false)
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 20 {
+		shuffled := slices.Clone(decls)
+		rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+		files := [][2]string{{"pkg.sv", pkg(shuffled)}, {"top.sv", top}}
+		if rng.IntN(2) == 0 {
+			files[0], files[1] = files[1], files[0]
+		}
+		_, m := modelOf(files...)
+		if got := baseTable(m); !maps.Equal(got, table) {
+			t.Fatalf("declaration order changes the table:\n%v\n%v", got, table)
+		}
+		if got := reportedIn(m, false); !slices.Equal(got, unordered) {
+			t.Fatalf("declaration order changes what is reported:\n%q\n%q", got, unordered)
+		}
+	}
+}
+
+// TestLongClassChains resolves chains of 200 and 10,000 classes, declared
+// base first and base last, with and without typedef hops: every base is
+// found, a member of the first class is found from the last, and an
+// undeclared member is reported once.
+func TestLongClassChains(t *testing.T) {
+	for _, n := range []int{200, 10000} {
+		for _, hops := range []bool{false, true} {
+			for _, reversed := range []bool{false, true} {
+				lines := chainPackage(n, hops)
+				if reversed {
+					slices.Reverse(lines)
+				}
+				last := "C" + itoa(n)
+				src := "package p;\n" + strings.Join(lines, "\n") + "\nendpackage\n" +
+					"module m; p::" + last + " c; int i; initial begin c = new; i = c.m0 + c.zzz; end endmodule\n"
+				_, m := modelOf([2]string{"chain.sv", src})
+				pkg, _ := m.comp.Package("p")
+				ps, _ := m.DefinitionScope(pkg)
+				sym, _ := ps.Own(last)
+				depth := 0
+				for sc := m.superScope(sym.Child); sc != nil; sc = m.superScope(sc) {
+					depth++
+				}
+				if depth != n {
+					t.Errorf("n=%d hops=%v reversed=%v: chain of %d bases", n, hops, reversed, depth)
+				}
+				if !sym.Child.Lookup("m0").Found() {
+					t.Errorf("n=%d hops=%v reversed=%v: m0 not inherited", n, hops, reversed)
+				}
+				if got := reportedIn(m, false); len(got) != 1 || !strings.Contains(got[0], `"zzz"`) {
+					t.Errorf("n=%d hops=%v reversed=%v: reported %q", n, hops, reversed, got)
+				}
+			}
+		}
+	}
+}
+
+// TestDeepInterfaceChain checks that a method of an interface class 45
+// levels up a chain of interface classes that extend one another is
+// required of the class implementing the last (LRM 8.26.2): the walk that
+// gathers them has no depth limit.
+func TestDeepInterfaceChain(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("interface class I0; pure virtual function void f(); endclass ")
+	for k := 1; k <= 45; k++ {
+		b.WriteString("interface class I" + itoa(k) + " extends I" + itoa(k-1) + "; endclass ")
+	}
+	b.WriteString("class C implements I45; endclass module m; C c; endmodule")
+	if got := codes(checkSrc(t, b.String())); got != "class-rule" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// TestNestedBaseResolution resolves 10,000 classes declared last first, each
+// extending "C(k-1)::Self", a typedef only C0 declares: finding the base of
+// each needs the base of the one before, so the resolutions nest as deep as
+// the chain, which must not exhaust the stack or change what is found.
+func TestNestedBaseResolution(t *testing.T) {
+	const n = 10000
+	lines := []string{"class C0; int m0; typedef C0 Self; endclass"}
+	for k := 1; k <= n; k++ {
+		lines = append(lines, "class C"+itoa(k)+" extends C"+itoa(k-1)+"::Self; endclass")
+	}
+	slices.Reverse(lines)
+	src := "package p;\n" + strings.Join(lines, "\n") + "\nendpackage\nmodule m; p::C" + itoa(n) + " c; int i; initial i = c.m0 + c.zzz; endmodule\n"
+	_, m := modelOf([2]string{"c.sv", src})
+	for cs, sym := range m.bases {
+		if cs.Name != "C0" && (sym == nil || sym.Name != "C0") {
+			t.Fatalf("%s extends %v", cs.Name, sym)
+		}
+	}
+	if got := reportedIn(m, false); len(got) != 1 || !strings.Contains(got[0], `"zzz"`) {
+		t.Errorf("reported %q", got)
 	}
 }
