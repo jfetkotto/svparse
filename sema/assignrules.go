@@ -116,9 +116,9 @@ func (c *checker) memberChain(s *Scope, lhs ast.Expr) bool {
 func userNettype(sym *Symbol) bool {
 	switch d := sym.Decl.(type) {
 	case *ast.Variable:
-		return namesNettype(sym.Scope, d.Type.Name)
+		return namesNettype(sym.Scope, &d.Type)
 	case *ast.Port:
-		return sym.Port != nil && namesNettype(sym.Scope, sym.Port.Type.Name)
+		return sym.Port != nil && namesNettype(sym.Scope, &sym.Port.Type)
 	}
 	return false
 }

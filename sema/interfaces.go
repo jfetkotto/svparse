@@ -76,7 +76,7 @@ func (c *checker) classRef(s *Scope, t ast.Type) (*Scope, *ast.Class) {
 	var res Result
 	if t.PackageQualifier != "" {
 		res = s.LookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name))
-	} else {
+	} else if namesUserType(&t) {
 		res = s.Lookup(t.Name)
 	}
 	sym := c.m.classOf(res.Symbol, 0)

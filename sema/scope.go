@@ -649,6 +649,9 @@ func (m *Model) interfacePort(p *ast.Port) bool {
 	if p.Var || p.NetType != "" || t.PackageQualifier != "" || t.Inline != nil || len(t.PackedDims) != 0 || t.Signed || t.Unsigned || t.TypeRef != nil {
 		return false
 	}
+	if !namesUserType(&t) {
+		return false
+	}
 	def, ok := m.comp.Lookup(t.Name)
 	return ok && def.Kind == DefInterface
 }
@@ -1322,3 +1325,14 @@ func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
 // sameName reports whether a and b, as written, name the same identifier
 // (LRM 5.6.1).
 func sameName(a, b string) bool { return ident.Same(a, b) }
+
+// namesUserType reports whether t, written as a type, could name something a
+// user declared, so that it is looked up. A built-in type written as its
+// keyword ("int", "string") is never a user's identifier, even when one is
+// declared escaped with the same characters ("logic \int ;" declares a
+// variable that "int y;" does not name, LRM 5.6.1); the test is on the
+// spelling as written, since Canon gives the two the same key. A keyword that
+// `begin_keywords leaves out is an ordinary name (Plain, LRM 22.14).
+func namesUserType(t *ast.Type) bool {
+	return t.Name != "" && (t.Plain || t.PackageQualifier != "" || !ident.Keyword(t.Name))
+}

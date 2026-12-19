@@ -294,7 +294,7 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	// type, an interconnect or a user-defined net type (LRM 6.7).
 	// The net type of a net declaration is a nettype_identifier, which a package
 	// does not qualify (LRM 6.7, A.2.1.3).
-	isNettype := n.Type.PackageQualifier == "" && namesNettype(s, n.Type.Name)
+	isNettype := n.Type.PackageQualifier == "" && namesNettype(s, &n.Type)
 	if len(n.Delay) > 0 && !builtinNets[net] && n.Type.Name != "interconnect" && !isNettype {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
 			Message: "a delay applies to a net, and " + n.Name + " is a variable"})

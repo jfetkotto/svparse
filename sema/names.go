@@ -496,18 +496,21 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	if s == nil || t.Name == "" || t.Inline != nil {
 		return
 	}
-	if t.PackageQualifier == "" {
-		c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
-	}
-	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
-			Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
-		return
-	}
-	if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Position,
-			Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
-		return
+	// A built-in type's keyword names no declaration (see namesUserType).
+	if namesUserType(t) {
+		if t.PackageQualifier == "" {
+			c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
+		}
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
+			return
+		}
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+				Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
+			return
+		}
 	}
 	// The names in the packed dimensions are bound where the walker meets
 	// them, so only the type they apply to is resolved here: working out
@@ -819,7 +822,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
-		if n.Type.PackageQualifier == "" && n.Type.Name != "" {
+		if n.Type.PackageQualifier == "" && namesUserType(&n.Type) {
 			w.c.fromPackage(w.scope, w.scope.Lookup(n.Type.Name).Symbol, n.Type.Position)
 		}
 		return w
@@ -1324,7 +1327,7 @@ func (c *nameChecker) portType(s *Scope, p *ast.Port) {
 	if p.Type.Name == "" || p.Type.Inline != nil {
 		return
 	}
-	if _, ok := c.m.comp.Lookup(p.Type.Name); ok {
+	if _, ok := c.m.comp.Lookup(p.Type.Name); ok && namesUserType(&p.Type) {
 		return
 	}
 	c.typeName(s, &p.Type)

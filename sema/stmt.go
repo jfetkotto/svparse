@@ -636,7 +636,7 @@ func isNetSymbol(sym *Symbol) bool {
 		// "rsumnet b;" declares a net whose data type is user-defined (LRM
 		// 6.6.7): several drivers are resolved, not an error.
 		if v, ok := sym.Decl.(*ast.Variable); ok && v.NetType == "" {
-			return namesNettype(sym.Scope, v.Type.Name)
+			return namesNettype(sym.Scope, &v.Type)
 		}
 	case SymPort:
 		p := sym.Port
@@ -652,18 +652,18 @@ func isNetSymbol(sym *Symbol) bool {
 		if p.Var {
 			return false
 		}
-		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, p.Type.Name)
+		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, &p.Type)
 	}
 	return false
 }
 
 // namesNettype reports whether name, seen from s, is a user-defined nettype
 // (LRM 6.6.7).
-func namesNettype(s *Scope, name string) bool {
-	if s == nil || name == "" {
+func namesNettype(s *Scope, t *ast.Type) bool {
+	if s == nil || !namesUserType(t) {
 		return false
 	}
-	sym := s.Lookup(name).Symbol
+	sym := s.Lookup(t.Name).Symbol
 	return sym != nil && sym.Kind == SymNettype
 }
 

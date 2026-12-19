@@ -342,6 +342,25 @@ note under it. The history of how v2.0.1 was built is in git.
       and `top.\g[0] .x` when it holds the array `sub g[1:0] ();` are all
       accepted; slang reports each as unresolved (LRM 23.6, 23.8). Already so
       on devel.
+- [ ] `bugfix/generate-select-unresolved`: a name through a generate loop
+      that reaches no iteration or no member is not reported: `g[2].y` when
+      the loop makes only `g[0]` and `g[1]`, and `g[0].nosuch` (LRM 23.6,
+      27.4). slang reports both. Already so on devel.
+- [ ] `bugfix/implicit-name-before-declaration`: an implicit `.name` port
+      connection whose name is declared only later in the module
+      (`sub u (.c);` then `logic c;`) is not reported, though LRM 23.3.2.3
+      makes it an error unless the name is declared or imported before the
+      connection. slang reports it. Already so on devel.
+- [ ] `bugfix/genblk-leading-zeros`: an unnamed generate block next to an
+      explicit declaration of `genblk<n>` (`logic genblk1;` then
+      `if (1) begin ... end`) is reported as a duplicate declaration; LRM 27.6
+      names the block `genblk01` instead (leading zeros until it does not
+      conflict). slang accepts it and resolves `genblk01.q`. Already so on
+      devel.
+- [ ] `bugfix/bits-of-non-bit-stream`: `$bits` of a `chandle` or `event`
+      (`chandle y; ... $bits(y)`) is not reported; LRM 20.6.2 refers to 6.24.3
+      for the legal types, which are the bit-stream types, and these are not.
+      slang reports it. Already so on devel.
 - [ ] `bugfix/self-referential-type-parameter-flaky`:
       `lrm/ch6/6.18-type-parameter-struct-holds-itself-in-a-nested-struct.sv`
       reports the LRM 6.7.1 net type error in most runs only (2 of 60 runs of

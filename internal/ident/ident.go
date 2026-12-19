@@ -109,3 +109,8 @@ func splitElem(s string) (id, sel string) {
 	}
 	return s, ""
 }
+
+// Keyword reports whether name, as written, is a reserved word (LRM 5.6.2,
+// Annex B). An escaped name never is: "\int " is a user-defined identifier
+// (LRM 5.6.1).
+func Keyword(name string) bool { return token.Keywords[name] }

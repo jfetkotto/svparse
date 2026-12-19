@@ -229,7 +229,7 @@ func (m *Model) classOf(sym *Symbol, depth int) *Symbol {
 		var res Result
 		if t.PackageQualifier != "" {
 			res = sym.Scope.lookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name), depth+1)
-		} else {
+		} else if namesUserType(&t) {
 			res = sym.Scope.Lookup(t.Name)
 		}
 		return m.classOf(res.Symbol, depth+1)

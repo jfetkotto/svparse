@@ -98,6 +98,11 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		return
 	}
 	if t.PackageQualifier == "" {
+		// A built-in type's keyword names no class, even one declared
+		// escaped with its characters (LRM 5.6.1).
+		if !t.Plain && ident.Keyword(t.Name) {
+			return
+		}
 		if sym := s.Lookup(t.Name).Symbol; sym == nil || sym.Kind != sema.SymClass {
 			return
 		}
