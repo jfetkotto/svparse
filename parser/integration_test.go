@@ -239,6 +239,8 @@ func FuzzParseNeverPanics(f *testing.F) {
 	seeds := []string{
 		"", integrationSnippet,
 		"module top; endmodule",
+		"`define I(a,b) a\nmodule m1; initial begin `I(\"x\", 1\nend endmodule module m2; endmodule",
+		"`define F(a, b\nmodule m1; endmodule",
 		"class foo; endclass",
 		"typedef struct { logic a; } t;",
 		"typedef b[0][1].id_t t;",

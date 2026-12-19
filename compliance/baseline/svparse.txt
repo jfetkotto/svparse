@@ -795,9 +795,7 @@ slang/preprocessor/macro-directive-token-substitution-via-arg	wrong-line missing
 slang/preprocessor/macro-expansion-with-asterisks-regress	wrong-line missing=3 extra=5	slang-corpus/not-bugs
 slang/preprocessor/macro-indirect-ifdef-branch	wrong-line missing=5 extra=4,7	slang-corpus/unsure, slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/macro-inside-an-escaped-identifier	false-reject extra=4	svparse-macro-paste-leaves-parts-unexpanded
-slang/preprocessor/macro-invalid-argument-handling	wrong-line missing=7,8	the same damage, reported on other lines (slang-corpus/README)
 slang/preprocessor/macro-meta-repetition	wrong-line missing=11 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
-slang/preprocessor/macro-missing-arg-with-stringification-crash-regress	wrong-line missing=8	slang-corpus/not-bugs
 slang/preprocessor/macro-named-with-keyword	wrong-line missing=3 extra=2	slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
 slang/preprocessor/macro-string-expansions	wrong-line missing=7,8,9,10,11,16,17,18,21,22,23,25,26 extra=2,3,4,5	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure
 slang/preprocessor/macro-string-expansions-2	wrong-line missing=7,8 extra=4	slang-corpus/protected-envelope-not-skipped
