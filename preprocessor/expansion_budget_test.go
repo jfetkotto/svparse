@@ -117,8 +117,8 @@ func TestExpansionChargedAsBuilt(t *testing.T) {
 	use := strings.Index(src, "`M(")
 	line := strings.Count(src[:use], "\n")
 	char := use - strings.LastIndex(src[:use], "\n") - 1
-	if e := errs[0]; e.Clause != "22.5.1" || e.File != "t.sv" || e.Line != line || e.Character != char {
-		t.Errorf("error at %s %d:%d clause %q, want t.sv %d:%d at the macro use", e.File, e.Line, e.Character, e.Clause, line, char)
+	if e := errs[0]; e.Clause != "" || e.File != "t.sv" || e.Line != line || e.Character != char {
+		t.Errorf("error at %s %d:%d clause %q, want t.sv %d:%d at the macro use and no clause", e.File, e.Line, e.Character, e.Clause, line, char)
 	}
 	// The whole expansion is a million tokens of 88 bytes; the source is 4 KB.
 	if bytes > 4<<20 {
@@ -131,9 +131,10 @@ func TestExpansionChargedAsBuilt(t *testing.T) {
 
 // TestExpansionWithinBudget: an expansion that fits the budget is built and
 // read whole, and one step less is reported. An expanded token costs one
-// step, to build it, and the seven tokens of the file read one each: the
-// n*n tokens fit a budget of n*n+7 as they did when reading was what was
-// charged.
+// step, to build it, and the seven tokens of the file read one each. For this
+// single level of expansion the n*n tokens fit a budget of n*n+7, as they did
+// when reading was what was charged; TestNestedExpansionSteps has the
+// nested cases, which cost more.
 func TestExpansionWithinBudget(t *testing.T) {
 	const n = 300
 	src := formalUses(n)
@@ -158,7 +159,8 @@ func TestExpansionWithinBudget(t *testing.T) {
 
 // TestBudgetErrorAtSourceUse: the budget error is at the macro use written
 // in the source, not inside the define body that used the macro going over
-// it, as the self-reference error is (LRM 22.5.1).
+// it, as the self-reference error is. The budget is a limit of this tool, so
+// the error cites no clause.
 func TestBudgetErrorAtSourceUse(t *testing.T) {
 	var nested strings.Builder
 	nested.WriteString("`define M(x) x x x x\n`define O `M(")
@@ -184,11 +186,46 @@ func TestBudgetErrorAtSourceUse(t *testing.T) {
 		}
 		lines := strings.Split(src, "\n")
 		line := len(lines) - 3 // the use, before "endmodule" and the empty last line
-		if e := errs[0]; e.File != "t.sv" || e.Line != line || e.Character != 2 || e.Clause != "22.5.1" {
-			t.Errorf("%s: error at %s %d:%d clause %q, want t.sv %d:2 (%q)", name, e.File, e.Line, e.Character, e.Clause, line, lines[line])
+		if e := errs[0]; e.File != "t.sv" || e.Line != line || e.Character != 2 || e.Clause != "" {
+			t.Errorf("%s: error at %s %d:%d clause %q, want t.sv %d:2 (%q) and no clause", name, e.File, e.Line, e.Character, e.Clause, line, lines[line])
 		}
 		if bytes > 32<<20 {
 			t.Errorf("%s: %d bytes allocated", name, bytes)
+		}
+	}
+}
+
+// TestNestedExpansionSteps pins how nested expansion is charged: each level
+// that copies an actual is charged for the copy, so an N-token actual passed
+// through d levels costs about (d+1)*N steps, and an actual an outer
+// expansion builds is charged even when the macro it is given to never uses
+// it. Devel charged only what the main loop read, which skipped arguments.
+// The output is the same either way.
+func TestNestedExpansionSteps(t *testing.T) {
+	act := strings.Repeat(" a", 1000)
+	twice := strings.Repeat("a", 2000)
+	for _, c := range []struct {
+		name, src string
+		steps     int
+		out       string
+	}{
+		// 2000 built, and the 7 tokens of the file read.
+		{"direct", "`define M(x) x x\nmodule m; `M(" + act + ") endmodule\n", 2007, twice},
+		// The 1003 tokens of `U(...) built by `O, and 8 read.
+		{"unused", "`define U(x)\n`define O `U(" + act + ")\nmodule m; `O endmodule\n", 1011, ""},
+		// `B(...) and `C(...) built, 1003 each, 2000 built by `C, and 9 read.
+		{"through", "`define A(x) `B(x)\n`define B(x) `C(x)\n`define C(x) x x\nmodule m; `A(" + act + ") endmodule\n", 4015, twice},
+	} {
+		p := budgetRun(c.src, maxPreprocessSteps)
+		var got strings.Builder
+		for _, tok := range p.output() {
+			got.WriteString(tok.Text)
+		}
+		if want := "modulem;" + c.out + "endmodule"; len(p.errs) != 0 || got.String() != want {
+			t.Errorf("%s: output %d bytes, errors %+v", c.name, got.Len(), p.errs)
+		}
+		if p.steps != c.steps {
+			t.Errorf("%s: %d steps, want %d", c.name, p.steps, c.steps)
 		}
 	}
 }

@@ -344,13 +344,27 @@ note under it. The history of how v2.0.1 was built is in git.
       Token pastes resolve in one pass. A formal used 5000 times with a
       5000-token actual took 1.6 s and 14.9 GB, now 1 ms and 5 MB; a chain of
       8000 pastes 0.7 s and 5.4 GB, now 1 ms and 7 MB. An expanded token
-      costs one step, to build it, not to read it, so capacity is as before.
-      The budget error is at the use written in the source.
+      costs one step, to build it, not to read it. An actual is charged at
+      each level that copies it, about (d+1)*N steps for an N-token actual
+      passed through d levels, and an actual an outer expansion builds is
+      charged even if it is never used, where the old count charged neither;
+      a single level costs what it did. The budget error is at the use
+      written in the source, and cites no clause (a limit of this tool).
 - [ ] `bugfix/macro-text-budget`: the step budget counts tokens, not their
       text, so a pasted or stringized token can double in length at each
       level of nested macro: 22 levels of ``` `P(x``x) ``` make one 8 MB
       identifier from 580 bytes, 30 levels would make 2 GB
-      (`mergeTokenPaste`, `mergeStringize`). Charge text length too.
+      (`mergeTokenPaste`, `mergeStringize`). Charge text length too. A paste
+      chain that is not an identifier (``` 1``1``1 ```...) also still makes
+      a new string per paste, so is quadratic in its text: 40,000 pastes take
+      1.36 s and 9.3 GB. `mergeTokenPaste` is one pass over the tokens, but
+      linear in text only for identifier chains, the only ones
+      `TestPasteChainLinear` covers.
+- [ ] `perf/macro-formal-lookup`: each identifier of a macro body is looked
+      up among the formals by a linear scan, uncharged, and `actualFor` runs
+      twice per use (`expansionSize`, then `argFor`): 6000 formals, a
+      6000-token body and 50 uses take 1.13 s. Keep a name to index map on
+      `macroDef`.
 - [ ] `bugfix/include-budget`: an `` `include `` is lexed again at each use without
       a `LexCache`, and a `` `define `` body it holds is skipped uncharged
       (`collectLogicalLine`), so a macro whose body is an `` `include `` costs the

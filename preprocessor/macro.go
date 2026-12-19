@@ -417,7 +417,8 @@ func spacedPaste(body []Token, i int) bool {
 // token, spelled as the concatenation of their Text, positioned at the left
 // neighbor's position (or the right neighbor's, if there is no left one).
 // Pastes resolve left to right, so a chain of three pasted identifiers
-// becomes "a"+"b" -> "ab", then "ab"+"c" -> "abc" (LRM 22.5.1).
+// becomes "a"+"b" -> "ab", then "ab"+"c" -> "abc". LRM 22.5.1 gives no order
+// for a chain; left to right is this tool's choice.
 //
 // It is one pass: what is settled goes to out, and a paste's left neighbor
 // is the last token there. Rebuilding the slice once per paste, as this did,
@@ -425,7 +426,8 @@ func spacedPaste(body []Token, i int) bool {
 // pieces still hold a paste goes back in front of what is left to read
 // (pending), so that paste is resolved next, as a rescan from the start
 // would find it. A chain of pastes onto an identifier grows its text in one
-// buffer (chain), not one new string per paste, which would again be n*n.
+// buffer (chain), not one new string per paste, which would again be n*n;
+// any other chain (numbers pasted to numbers) makes a new string per paste.
 func mergeTokenPaste(toks []Token) []Token {
 	if !slices.ContainsFunc(toks, isPaste) {
 		return toks

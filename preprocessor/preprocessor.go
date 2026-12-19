@@ -413,8 +413,9 @@ func (p *preprocessor) charge(n int, tok Token) bool {
 		return true
 	}
 	at := outermostUse(tok)
+	// A limit of this tool, which no clause of the standard speaks of.
 	p.errorf(at.File, at.Line, at.Character,
-		"22.5.1", "preprocessing exceeded %d steps; giving up (runaway macro expansion?)", p.maxSteps)
+		"", "preprocessing exceeded %d steps; giving up (runaway macro expansion?)", p.maxSteps)
 	return false
 }
 
