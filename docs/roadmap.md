@@ -382,6 +382,28 @@ note under it. The history of how v2.0.1 was built is in git.
       stops and the rest of the file is dropped, so the parser reports the
       open design element as unclosed. Passing the rest of the root file
       through unexpanded would keep its declarations; a decision.
+- [x] `bugfix/unterminated-macro-recovery`: a macro use whose argument list is
+      never closed is reported and passed through as written, and preprocessing
+      reads on from its `(`, so ``` `INFO("x", 1 ``` no longer drops the rest
+      of the file. A `` `define `` whose formal list is never closed is
+      reported, defines nothing, and ends with its logical line (LRM 22.2,
+      22.5.1). A list that closes, on any line, is read as before. Once one
+      list in a source is found unclosed, which positions of it no list
+      closes from is worked out in one pass, so n unclosed uses cost O(n).
+- [ ] `chore/define-formal-list-lines`: a formal list closed on a later line
+      without a backslash (`` `define F(a,`` then `` b) a+b``) is accepted,
+      as slang does and opentitan writes (`cip_base_vseq__tl_errors.svh`),
+      while one continued with a backslash-newline is reported as a
+      malformed parameter, as slang does too. LRM 22.2 puts a directive on
+      one line unless its clause says otherwise, and 22.5.1 speaks of a
+      backslash-newline only for the macro text, so neither form is plainly
+      settled; a decision.
+- [ ] `bugfix/define-text-spanning-tokens`: a define's macro text ends at the
+      first token on a later line than the one it started on, so text after
+      a block comment spanning lines, or after a triple-quoted string spanning
+      lines, is cut off and read as source (`` `define X(a) a /* c`` newline
+      `` d */ + 1``), though LRM 22.5.1 says neither newline ends the text
+      (`collectLogicalLine`). slang reads both.
 - [ ] `bugfix/matches-guard-reparse`: a `matches` with an `&&&` guard and no
       `?` after it is read, then dropped and read on from its operand, so
       nested ones cost twice as much a level: `(a matches 1 &&& ` nested 16

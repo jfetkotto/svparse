@@ -51,7 +51,8 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 	limits := map[string]int{"truncate": 1}
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
-		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}
+		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" ",
+		"`define F(a, b", "`define F(a) a\n`F(x, "}
 	files, err := filepath.Glob("../compliance/suites/grammar/*.sv")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)
@@ -115,6 +116,14 @@ func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
 		"module m; covergroup g; cross x, y { function\nendmodule",
 		"module m; initial x = " + strings.Repeat("f((", 30) + "a negedge\nendmodule",
 		"module m; initial x = " + strings.Repeat("f(", 30) + "a |-> \nendmodule",
+		// A macro's argument or parameter list left open (LRM 22.5.1).
+		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial begin\n    `INFO(\"x\", 1\n  end\nendmodule",
+		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial `INFO(\"x\", 1",
+		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial `INFO(\"a, )\", /* ) */ {b,\n  (c)} // )\nendmodule",
+		"`define INFO(a,b) $display(a,b)\n`define B `INFO(\"x\", 1\nmodule m;\n  initial `B;\nendmodule",
+		"`define F(a, b\nmodule m;\nendmodule",
+		"module m;\nendmodule\n`define F(a, b",
+		"`define F(a, \\\n  b \\\n  = (1\nmodule m;\nendmodule",
 	} {
 		if !declares(src+after, false) {
 			t.Errorf("what follows is lost: %q", src)
@@ -132,6 +141,8 @@ func TestBrokenInputIsFast(t *testing.T) {
 		"randsequence":               "module m; initial " + strings.Repeat("randsequence ", n),
 		"lines in an open list":      "module m (\n" + strings.Repeat("logic a\n", n),
 		"triple quotes":              "module m;\n" + strings.Repeat("\"\"\"\n", n/10),
+		"unclosed macro uses":        "`define F(a) a\nmodule m;\n" + strings.Repeat("initial `F(x, [\n", n),
+		"unclosed define lists":      strings.Repeat("`define F(a, b\nmodule m; endmodule\n", n/10),
 		// Each level was once read two or three times over.
 		"nested call arguments": "module m;\n" + strings.Repeat("initial x = "+strings.Repeat("f((", 200)+"a negedge\n", 20),
 	} {

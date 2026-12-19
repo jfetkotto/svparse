@@ -62,7 +62,14 @@ func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 		src.pos++ // consume '('
 		params, ok = p.parseMacroParams(directiveTok, src)
 		if !ok {
-			return // error already recorded
+			// The error is recorded and nothing is defined. A directive is
+			// on one line (LRM 22.2), which a define extends only with a
+			// backslash-newline (LRM 22.5.1), so the unclosed list is taken
+			// to end with that logical line, and what follows is read as
+			// source: "`define F(a, b" being typed must not take the rest of
+			// the file with it.
+			p.collectLogicalLine(src, nameTok.Line)
+			return
 		}
 		if src.pos > 0 {
 			bodyStartLine = src.toks[src.pos-1].Line // the line the closing ')' ended up on
@@ -88,7 +95,8 @@ func isAdjacent(a, b Token) bool {
 // parseMacroParams parses a define's parameter list, the caller having
 // already consumed the opening '('. Each comma-separated group (see
 // splitBalancedArgs) is either a bare parameter name or "name = default
-// tokens".
+// tokens". A list closed on a later line is read as it always was; one
+// never closed reports false with src.pos still after the '('.
 func (p *preprocessor) parseMacroParams(directiveTok Token, src *tokenSource) ([]macroParam, bool) {
 	groups, closed := p.splitBalancedArgs(src)
 	if !closed {
@@ -200,16 +208,16 @@ func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
 
 // expandMacro expands one macro invocation: for a function-like macro,
 // parses the invocation's argument list first (bailing, with the
-// reference left literal, if no arguments follow at all -- a malformed
-// invocation); pushes the substituted body as a new token source, so the
-// same main loop that dispatched this invocation processes the expansion
-// too, including expanding any macro references left unexpanded inside a
-// substituted argument (SV has no stringize/paste operators that would
-// need an argument's literal, unexpanded text, so this deferred/lazy
-// expansion -- rather than expanding arguments up front -- is simpler and
-// behaviorally equivalent). The self-reference guard (p.expanding) is
-// armed here and disarmed via the pushed source's onPop, once every token
-// of this expansion has been consumed.
+// reference left literal, if no arguments follow at all or their list is
+// never closed -- a malformed invocation); pushes the substituted body as a
+// new token source, so the same main loop that dispatched this invocation
+// processes the expansion too, including expanding any macro references
+// left unexpanded inside a substituted argument (SV has no stringize/paste
+// operators that would need an argument's literal, unexpanded text, so this
+// deferred/lazy expansion -- rather than expanding arguments up front -- is
+// simpler and behaviorally equivalent). The self-reference guard
+// (p.expanding) is armed here and disarmed via the pushed source's onPop,
+// once every token of this expansion has been consumed.
 func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *tokenSource) {
 	invocation := invocationTok // stable copy: &invocation outlives this call
 
@@ -222,11 +230,18 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 			p.put(invocationTok)
 			return
 		}
+		open := src.pos
 		src.pos++ // consume '('
 		groups, closed := p.splitBalancedArgs(src)
 		if !closed {
+			// The use is passed through as written, as one without
+			// arguments is, and the main loop reads on from its '(': the
+			// list was never closed, so nothing marks where it was meant to
+			// end, and the rest of the file must still reach the parser.
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
 				"22.5.1", "unterminated argument list for macro %q", def.name)
+			p.put(invocationTok)
+			src.pos = open
 			return
 		}
 		if !(isEmptyParenGroups(groups) && len(def.params) == 0) {

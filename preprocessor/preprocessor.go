@@ -135,6 +135,12 @@ type preprocessor struct {
 	steps    int
 	maxSteps int
 
+	// unclosed holds, for a source on the stack in which a macro argument
+	// or parameter list was found unclosed, whether a list started at each
+	// position of it would be too (see splitBalancedArgs). Kept here, not on
+	// tokenSource, which every expansion allocates.
+	unclosed map[*tokenSource][]bool
+
 	// copyAlways turns off passThrough, so a test can hold the two ways a
 	// file can go to each other.
 	copyAlways bool
@@ -426,6 +432,9 @@ func (p *preprocessor) run() {
 			p.stack = p.stack[:len(p.stack)-1]
 			if src.onPop != nil {
 				src.onPop()
+			}
+			if p.unclosed != nil {
+				delete(p.unclosed, src) // nothing reads a popped source
 			}
 			continue
 		}
