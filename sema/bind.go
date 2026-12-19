@@ -513,7 +513,7 @@ func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
 		return
 	}
 	for s := b.scope; s != nil; s = s.Parent {
-		for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+		for k, n := s, 0; k != nil && n < baseChainLimit; k, n = b.m.superScope(k), n+1 {
 			if k.Node == ast.Node(cl) {
 				return
 			}

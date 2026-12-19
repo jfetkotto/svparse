@@ -311,7 +311,7 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 		return
 	}
 	have := map[string]bool{}
-	for sc, i := cs, 0; sc != nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+	for sc, i := cs, 0; sc != nil && i < baseChainLimit; sc, i = c.m.superScope(sc), i+1 {
 		k, ok := sc.Node.(*ast.Class)
 		if !ok {
 			break

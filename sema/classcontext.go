@@ -276,7 +276,7 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 		return
 	}
 	var prop *ast.Variable
-	for sc, i := owner, 0; sc != nil && prop == nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+	for sc, i := owner, 0; sc != nil && prop == nil && i < baseChainLimit; sc, i = c.m.superScope(sc), i+1 {
 		if cl, ok := sc.Node.(*ast.Class); ok {
 			for _, d := range cl.Body {
 				if v, ok := d.(*ast.Variable); ok && ident.Same(v.Name, name) {
@@ -389,7 +389,7 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 			continue
 		}
 		for s := b.scope; s != nil; s = s.Parent {
-			for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+			for k, n := s, 0; k != nil && n < baseChainLimit; k, n = b.m.superScope(k), n+1 {
 				if k.Node == ast.Node(cl) {
 					return
 				}

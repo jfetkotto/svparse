@@ -26,6 +26,10 @@ func (r Result) Found() bool { return r.Symbol != nil }
 // is not bounded by it (see inheritedMember and baseWalk).
 const maxDepth = 64
 
+// baseChainLimit is how many classes of a chain of bases the checks that walk
+// it follow (see hasOpenBase).
+const baseChainLimit = 64
+
 // Lookup resolves an unqualified name as seen from s, following LRM 23.9: the
 // scope's own declarations, then its explicit imports, then its wildcard
 // imports, then (for a class) the members its base classes inherit, then the
@@ -316,35 +320,45 @@ func (m *Model) findBases() {
 			state[p] = done
 		}
 	}
-	// The classes whose chain of bases ends in something that is not a class,
-	// or in a cycle (see hasOpenBase), each chain followed once.
-	known := make(map[*Scope]bool, len(classes))
+	// The classes whose chain of bases is open (see hasOpenBase), each chain
+	// followed once: one that ends in something not a class, reaches a
+	// cycle, or has baseChainLimit bases or more.
+	type end struct {
+		bases int  // how many bases the chain has before its end
+		open  bool // the end is open, or the chain reaches a cycle
+	}
+	known := make(map[*Scope]end, len(classes))
 	for _, cs := range classes {
 		path = path[:0]
-		open := false
+		var last end
 		for sc := cs; ; sc = m.superScope(sc) {
 			if v, ok := known[sc]; ok {
-				open = v
+				last = v
 				break
 			}
 			if m.cyclic[sc] {
-				open = true
+				last = end{open: true}
+				known[sc] = last
+				break
+			}
+			if o, stop := m.openStep(sc); stop {
+				last = end{open: o}
+				known[sc] = last
 				break
 			}
 			path = append(path, sc)
-			if o, end := m.openStep(sc); end {
-				open = o
-				break
-			}
 		}
-		for _, p := range path {
-			known[p] = open
-			if open {
-				if m.openBase == nil {
-					m.openBase = map[*Scope]bool{}
-				}
-				m.openBase[p] = true
+		for i := len(path) - 1; i >= 0; i-- {
+			last.bases++
+			known[path[i]] = last
+		}
+	}
+	for cs, e := range known {
+		if e.open || e.bases >= baseChainLimit {
+			if m.openBase == nil {
+				m.openBase = map[*Scope]bool{}
 			}
+			m.openBase[cs] = true
 		}
 	}
 }

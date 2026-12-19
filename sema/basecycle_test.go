@@ -177,6 +177,9 @@ func baseTable(m *Model) map[string]string {
 		if m.cyclic[cs] {
 			v += " (cycle)"
 		}
+		if m.openBase[cs] {
+			v += " (open)"
+		}
 		out[cs.Path()] = v
 	}
 	return out
@@ -232,8 +235,11 @@ func TestBaseTableOrderIndependent(t *testing.T) {
 
 	_, m := modelOf([2]string{"top.sv", top}, [2]string{"pkg.sv", pkg(decls)})
 	table, reported := baseTable(m), reportedIn(m, true)
-	if got := table["p.C70"]; got != "p.C69" {
+	if got := table["p.C70"]; got != "p.C69 (open)" {
 		t.Errorf("C70 extends %q", got)
+	}
+	if got := table["p.C7"]; got != "p.C6" {
+		t.Errorf("C7 extends %q", got)
 	}
 	if !slices.ContainsFunc(reported, func(s string) bool { return strings.Contains(s, `"zzz"`) }) {
 		t.Errorf("c7.zzz not reported: %q", reported)
@@ -267,8 +273,9 @@ func TestBaseTableOrderIndependent(t *testing.T) {
 
 // TestLongClassChains resolves chains of 200 and 10,000 classes, declared
 // base first and base last, with and without typedef hops: every base is
-// found, a member of the first class is found from the last, and an
-// undeclared member is reported once.
+// found and a member of the first class is found from the last. The chain is
+// longer than baseChainLimit, so it counts as open and an undeclared member
+// is not reported (see hasOpenBase).
 func TestLongClassChains(t *testing.T) {
 	for _, n := range []int{200, 10000} {
 		for _, hops := range []bool{false, true} {
@@ -294,7 +301,10 @@ func TestLongClassChains(t *testing.T) {
 				if !sym.Child.Lookup("m0").Found() {
 					t.Errorf("n=%d hops=%v reversed=%v: m0 not inherited", n, hops, reversed)
 				}
-				if got := reportedIn(m, false); len(got) != 1 || !strings.Contains(got[0], `"zzz"`) {
+				if !m.hasOpenBase(sym.Child) {
+					t.Errorf("n=%d hops=%v reversed=%v: not open", n, hops, reversed)
+				}
+				if got := reportedIn(m, false); len(got) != 0 {
 					t.Errorf("n=%d hops=%v reversed=%v: reported %q", n, hops, reversed, got)
 				}
 			}
@@ -338,5 +348,69 @@ func TestNestedBaseResolution(t *testing.T) {
 	}
 	if got := reportedIn(m, false); len(got) != 1 || !strings.Contains(got[0], `"zzz"`) {
 		t.Errorf("reported %q", got)
+	}
+}
+
+// chainOf is n classes C0 to C(n-1) in a module, each extending the one
+// before; first is the body of C0 and last that of C(n-1). The module is
+// left open.
+func chainOf(n int, first, last string) string {
+	var b strings.Builder
+	b.WriteString("module m; class C0; " + first + " endclass ")
+	for k := 1; k < n; k++ {
+		body := ""
+		if k == n-1 {
+			body = last
+		}
+		b.WriteString("class C" + itoa(k) + " extends C" + itoa(k-1) + "; " + body + " endclass ")
+	}
+	return b.String()
+}
+
+// TestLongChainsAreOpen checks that a class with 64 bases or more is taken
+// as having an open base, as the checks that walk the chain stop after
+// baseChainLimit classes: what is inherited from further up is not
+// reported missing. A chain of 64 classes is checked in full.
+func TestLongChainsAreOpen(t *testing.T) {
+	for _, n := range []int{64, 65, 67} {
+		last := "C" + itoa(n-1)
+		for _, c := range []struct{ name, src string }{
+			// LRM 8.26.2: the method is implemented by the first class.
+			{"interface implemented up the chain", "interface class I; pure virtual function void f(); endclass " +
+				chainOf(n-1, "virtual function void f(); endfunction", "") +
+				"class D extends C" + itoa(n-2) + " implements I; endclass D d; endmodule"},
+			// LRM 8.18: a protected member of the first class.
+			{"inherited protected member", chainOf(n, "protected int p;", "function void g(); p = 1; endfunction") + last + " h; endmodule"},
+			// LRM 18.7: a rand variable of the first class in an inline constraint.
+			{"randomize with an inherited rand variable", chainOf(n, "rand int r;", "") +
+				last + " h; int ok; initial ok = h.randomize() with { r > 0; }; endmodule"},
+		} {
+			if got := codes(checkSrc(t, c.src)) + codes(checkNames(t, c.src)); got != "" {
+				t.Errorf("%d classes, %s: got %q", n, c.name, got)
+			}
+		}
+		// A member nothing declares is reported only while the chain is
+		// followed to its end.
+		src := chainOf(n, "int m0;", "") + last + " h; int i; initial i = h.m0 + h.zzz; endmodule"
+		want := ""
+		if n <= baseChainLimit {
+			want = "undeclared-identifier"
+		}
+		if got := codes(checkNames(t, src)); got != want {
+			t.Errorf("%d classes, undeclared member: got %q, want %q", n, got, want)
+		}
+	}
+}
+
+// TestCycleReportsOnlyTheCycle checks that classes on a cycle of bases count
+// as having an open base, so that an undeclared name or member in them is
+// not reported besides the cycle itself (LRM 8.13), nor a method of an
+// interface class they implement (8.26.2).
+func TestCycleReportsOnlyTheCycle(t *testing.T) {
+	src := "module m; interface class I; pure virtual function void f(); endclass typedef class B; " +
+		"class A extends B implements I; function void g(); nope = 1; endfunction endclass class B extends A; endclass " +
+		"A a; int i; initial i = a.missing; endmodule"
+	if got := codes(checkSrc(t, src)) + "," + codes(checkNames(t, src)); got != "class-rule,class-rule," {
+		t.Errorf("got %q", got)
 	}
 }

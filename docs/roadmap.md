@@ -336,11 +336,14 @@ note under it. The history of how v2.0.1 was built is in git.
       depends on its own definition. Find the rule (LRM 6.18, 8.13, 8.23)
       before reporting it.
 - [ ] `bugfix/long-base-chains`: checks that walk a chain of base classes
-      stop after 64 classes (`unimplemented`, the clockvar and constraint
-      walks, `derivesFrom`, `properties` and others), so a legal chain deeper
-      than that is checked only in part. Lookup through the chain and
-      `hasOpenBase` have no such limit since
-      `bugfix/extends-through-typedef-cycle`.
+      follow at most `baseChainLimit` (64) classes (`unimplemented`,
+      `implementsAll`, the clockvar and constraint walks, `derivesFrom`,
+      `properties` and others), and a class with 64 bases or more counts as
+      having an open base (`hasOpenBase`), so a legal chain that long is only
+      partly checked and a missing name in it is not reported. Lookup
+      through the chain has no limit since
+      `bugfix/extends-through-typedef-cycle`; lifting the limit needs every
+      such walk to follow the whole chain first.
 - [ ] `bugfix/extends-qualified-non-class`: a package- or class-qualified
       `extends` that names something other than a class (`class B; typedef
       int T; endclass class E extends B::T;`) is not reported, nor is an

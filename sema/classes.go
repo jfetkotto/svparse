@@ -175,7 +175,7 @@ func (c *checker) unimplemented(cs *Scope, cl *ast.Class) {
 	}
 	define(cl)
 	sc := cs
-	for i := 0; i < 64; i++ {
+	for i := 0; i < baseChainLimit; i++ {
 		sc = c.m.superScope(sc)
 		if sc == nil {
 			return
@@ -319,7 +319,7 @@ func (c *checker) overrides(cs *Scope, cl *ast.Class, name, scope string, ret as
 	}
 	var base *ast.Function
 	var task *ast.Task
-	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 64 && base == nil && task == nil; sc, i = c.m.superScope(sc), i+1 {
+	for sc, i := c.m.superScope(cs), 0; sc != nil && i < baseChainLimit && base == nil && task == nil; sc, i = c.m.superScope(sc), i+1 {
 		k, ok := sc.Node.(*ast.Class)
 		if !ok {
 			return
