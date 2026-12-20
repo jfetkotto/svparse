@@ -95,7 +95,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		// in the context of the parameter's type, or giving an untyped one its
 		// type (LRM 6.20.2).
 		inside := &binder{m: b.m, scope: cs, quiet: true, building: b.building}
-		c, vt, ok := b.classValueOverride(inside, psym, decl, po.ValueExpr, env)
+		c, vt, ok, _ := b.classValueOverride(inside, psym, decl, po.ValueExpr, env)
 		if !ok {
 			return false
 		}

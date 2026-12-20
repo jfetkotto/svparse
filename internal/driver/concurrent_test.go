@@ -31,7 +31,8 @@ import (
 // modport expression port read through its modport, and interfaces that
 // elaboration never made (an array whose size is not constant, the port of
 // an instance that instantiates itself), whose environments the look-ahead
-// works out.
+// works out, and class parameter overrides, good and bad, checked as
+// they are made.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -73,7 +74,7 @@ module rc%[1]d (ifc%[1]d port); logic [7:0] v; assign v = port.s; rc%[1]d r (.po
 module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
   localparam int D = sum(W) + 1;
   localparam int M1 = M2, M2 = M1;
-  X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
+  X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; box #(sub, s) bo; box #(sub, A%[1]d) be; typedef box #(sub, 'x)::T bt; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
   logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s;

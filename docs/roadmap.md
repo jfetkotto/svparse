@@ -335,7 +335,19 @@ note under it. The history of how v2.0.1 was built is in git.
       6.20.2), also for a typedef named through `C#(...)::`. Elaboration
       finds the specializations whose bodies it checks the same way
       (`Fingerprint`, `Const.Hash`, then `Matches` and `Identical`), so two
-      modules' `typedef ... t_t` each get theirs, whatever the order.
+      modules' `typedef ... t_t` each get theirs, whatever the order. A
+      value that cannot be assigned to its parameter's explicit type
+      (`C #(1)` of `e_t P`, an unpacked array for an `int`) is reported where
+      it is written (LRM 6.20.2), wherever the specialization is named, and
+      makes no type, so nothing else is said of it.
+- [ ] `bugfix/class-per-module-instance`: a class declared in a module is one
+      generic class per instance of the module (LRM 8.25), but svparse has one
+      class per declaration: with `module m; class C #(int N); ... endclass
+      C #(1) h; endmodule` instantiated as `a` and `b`, `a.h = b.h` is
+      accepted (slang rejects it), and a member typed by a module parameter
+      takes the width of one instance only. The `Fingerprint` of a
+      specialization hashes its `Generic` class by identity, so it inherits
+      this: two instances' specializations hash alike.
 - [ ] `chore/elab-specialization-defaults`: elaboration tells specializations
       apart by the overrides as written, so `box #(t)` and `box #(t, 1)` (1
       the default) have their body checked twice. No wrong result, only

@@ -48,6 +48,7 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 		}
 		us, _ := m.UnitScope(f.Path)
 		ast.Walk(&nameWalker{c: c, scope: us}, f)
+		ast.Walk(&overrideWalker{c: c, scope: us}, f)
 		if c.hasClocking() {
 			ast.Walk(&clockvarWalker{c: c, s: us}, f)
 		}

@@ -165,7 +165,7 @@ func (in *Instance) ClassParamValue(s *Scope, psym *Symbol, e ast.Expr, earlier 
 	b := in.binder(s)
 	defer b.evaluation()()
 	inside := &binder{m: in.m, scope: psym.Scope, quiet: true, building: b.building}
-	c, typ, ok = b.classValueOverride(inside, psym, p, e, earlier)
+	c, typ, ok, _ = b.classValueOverride(inside, psym, p, e, earlier)
 	return c, typ, ok, b.diags()
 }
 

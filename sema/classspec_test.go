@@ -1,9 +1,11 @@
 package sema
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -218,5 +220,62 @@ module top; endmodule`)
 		if tc.same && Fingerprint(x) != Fingerprint(y) {
 			t.Errorf("Fingerprint(%s) != Fingerprint(%s)", tc.x, tc.y)
 		}
+	}
+}
+
+// A value given to a class parameter with an explicit type that cannot be
+// assigned to it is reported where it is written, once, wherever the
+// specialization is named (LRM 6.20.2): whatever filled the model's cache
+// first. A value whose type is not known here is left alone.
+func TestClassOverrideNotAssignable(t *testing.T) {
+	src := `package pk;
+  typedef enum {X, Y} e_t;
+  class C #(e_t P = X); typedef int t; static int s = 1; endclass
+  interface class IC #(e_t P = X); endclass
+endpackage
+module top #(parameter U = 1, parameter type TT = int);
+  import pk::*;
+  typedef int a_t [2];
+  localparam a_t Q = '{1, 2};
+  class D #(int N = 0); endclass
+  C #(1) h;
+  typedef C #(1) td;
+  class E extends C #(1); endclass
+  class F implements IC #(1); endclass
+  localparam int A = C #(1)::s;
+  typedef C #(1)::t ut;
+  class G #(type T = int); endclass
+  G #(C #(1)) g;
+  D #(Q) dq;
+  C #(Y) ok1;
+  D #(5) ok2;
+  C #(U) unknown1;
+  C #(TT'(1)) unknown2;
+  td x; ut u; E e;
+  initial begin e = new; h = e; x = h; end
+endmodule
+`
+	want := []int{11, 12, 13, 14, 15, 16, 18, 19}
+	lines := func(ds []diag.Diagnostic) []int {
+		var out []int
+		for _, d := range ds {
+			out = append(out, d.Range.Line+1)
+			if d.Clause != "6.20.2" {
+				t.Errorf("clause %q: %v", d.Clause, d)
+			}
+		}
+		return out
+	}
+	if got := lines(checkNames(t, src)); !slices.Equal(got, want) {
+		t.Errorf("CheckNames: errors on lines %v, want %v", got, want)
+	}
+	// The types made first, by statements and a query, the check finds the
+	// same; nothing else is said of a handle of the class.
+	m, _ := model(t, src)
+	if ds := m.CheckStatements(); len(ds) != 0 {
+		t.Errorf("CheckStatements: %v", ds)
+	}
+	if got := lines(m.CheckNames()); !slices.Equal(got, want) {
+		t.Errorf("CheckNames after CheckStatements: errors on lines %v, want %v", got, want)
 	}
 }
