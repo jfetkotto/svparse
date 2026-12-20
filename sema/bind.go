@@ -677,6 +677,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				if b.hierarchical != nil {
 					*b.hierarchical = true
 				}
+				b.env.named(b.scope, path)
 				if s, r, env, ok := b.env.reached(path); ok {
 					if sym == nil && !b.quiet {
 						b.m.noteUpward(b.scope, e, path) // still to be checked
@@ -805,6 +806,7 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	if b.hierarchical != nil {
 		*b.hierarchical = true
 	}
+	b.env.named(b.scope, path)
 	sym, rest, env, ok := b.env.reached(path)
 	// A parameter is not a constant read this way, and an interface's has its
 	// own rules (see elementParameter).

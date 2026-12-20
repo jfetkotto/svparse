@@ -345,6 +345,67 @@ note under it. The history of how v2.0.1 was built is in git.
       when its body is copied from an alike instance (share.go) or taken over
       from the last elaboration (LRM 6.20.1). An instance array is one
       instantiation and is reported once, named as declared, as slang does.
+- [x] `bugfix/takeover-hierarchical-port`: a body whose build named something
+      in another instance (LRM 23.6, 23.8: a port connection `.x(top.c.pc)`
+      or `.x(c.pc)`, an override, instance array bound or loop bound
+      `$bits(top.c.pc)`, an instance parameter's default, a port's own type
+      or default `input logic [$bits(top.c.pc)-1:0] x`) is built again, not
+      taken over from the last elaboration, nor is a body holding or copying
+      such an instance: what the name is depends on definitions the body does
+      not look up, so narrowing or renaming `pc` changed nothing
+      incrementally. The assignment check no longer keeps for a key the
+      findings of a body that looked up a hierarchical name leaving its
+      instance (`.x(cfg.s)` with `cfg` different above two copies), which it
+      replayed for later copies and later elaborations
+      (`slang/lookup/upward-sequence-and-property-with-different-resolutions-gh-1`
+      now passes), nor for a name that starts with the instance's own name,
+      which is not part of the key (LRM 23.8).
+- [x] `perf/takeover-downward-names`: a name into an instance or block the
+      body declares itself, and on through the instances and blocks below it
+      (`.rf(rf_issue.data)` in cva5, `id_stage_i.fetch_entry_valid_i` in
+      cva6, `int_axil.awaddr` in a generate loop of taxi), no longer stops the
+      body being taken over: the definitions it crosses are noted as looked
+      up, which sema now tells elaboration of through `sema.Env.Named`, the
+      scope a name is written in and its path. Upward and absolute names,
+      elements of arrays and instance arrays still stop it, and so does a
+      name into a definition whose text names anything outside it
+      (`logic [$bits(top.c.pc)-1:0] d;` in the child), read from the text so
+      that the answer does not depend on what was bound first. Reuse on
+      sigilsbench is that of devel again (taxi 97.9%, cva5 86.6%). The
+      assignment check still does not keep the findings of a body with such
+      a name for its key (its pass entry does not hold the child's
+      definition; devel kept them and replayed a stale `c.d` after `ch`
+      changed), which costs `BenchmarkElaborateIncremental/names=down` 7%.
+- [ ] `bugfix/hierarchical-port-connection-types`: a port connection through a
+      hierarchical name is typed while the design is built, before there is
+      a hierarchy: `.x(top.c.pc)` takes the width the definition's default
+      parameters give (with `core #(4) c` and `logic [W-1:0] pc`, W = 8),
+      and an upward `.x(c.pc)` gets no type at all, so `port-width-mismatch`
+      is missed for both (LRM 23.3.3, 23.6, 23.8). slang `-Wconversion`
+      reports both. Already so on devel.
+- [ ] `bugfix/defparam-anywhere`: a defparam whose target is not below the
+      module that writes it (`defparam top.w.s.W = 4;` in a sibling `core`)
+      is not applied (LRM 23.10.1: any instance throughout the design). slang
+      applies it. A fix must also stop takeover of the target's body when
+      such a defparam changes. Already so on devel.
+- [ ] `bugfix/package-hierarchical-reference`: a hierarchical name in a
+      package other than a variable's whole initializer (`localparam int K =
+      $bits(top.c.pc);` in a package) is accepted, though LRM 26.2 forbids
+      hierarchical references from a package; slang reports it. Its value is
+      also kept for the whole model, so only the first body to read it is
+      marked as having used hierarchy, and a later elaboration can take over
+      another body that read it (`leaf l[p::K] ();`) with the old value.
+      Already so on devel.
+- [ ] `bugfix/forbidden-hierarchical-names`: report a hierarchical name where
+      the LRM forbids one, citing the rule's own clause. A parameter value
+      (LRM 6.20.2): `localparam int Q = top.c.pc;` is reported, but as "not a
+      constant" under 11.2.1, and `localparam int P = $bits(c.pc);` is
+      accepted (slang reports both; whether a name only measured by `$bits`
+      counts is to be read from 6.20.2 and 20.6.2 before deciding). A
+      constant function (LRM 13.4.3): `return top.c.pc;` is reported under
+      11.2.1, `return $bits(top.c.pc);` is accepted, slang reports both. An
+      elaboration-time constant `$typename` (LRM 20.6.1): `localparam string
+      S = $typename(c.pc);` is accepted, slang reports it.
 - [ ] `bugfix/takeover-env-types`: elaborated again with `Options.Previous`
       and nothing changed, the top `m` of
       `slang/parameter/type-parameters.sv` has an environment whose `Types`

@@ -2,6 +2,9 @@ package elab
 
 import (
 	"slices"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/ast"
 
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -31,7 +34,12 @@ import (
 //     it fits in what is left of the instance limit;
 //   - it was built without meeting recursion, a limit or a defparam from above,
 //     and no bind directive applies to the design (binds are added to the
-//     finished tree).
+//     finished tree);
+//   - nothing in its body or below, nor the parameters or port types of an
+//     instance below it or its own port types, named something in another
+//     instance (LRM 23.6, 23.8) other than through instances the bodies
+//     declare themselves whose definitions name nothing outside them, which
+//     are noted as looked up (see buildNamed and contained).
 //
 // The new node (its parent, port connections, declaration and environment, which
 // were worked out where it is) takes over the children of the old, which are
@@ -50,19 +58,282 @@ type frame struct {
 	all   map[string]defRef // refs of this and every frame below, once worked out
 	defs  map[*sema.Definition]bool
 	hasD  int8 // 1 if any frame below reported anything, -1 if none
+	// hier is set when the build of this body bound a name leading into
+	// another instance (LRM 23.6, 23.8) that is not one downward allows: a
+	// port connection "top.c.pc", an override or array bound "$bits(c.pc)",
+	// or the type of one of the instance's own ports, bound as it is
+	// connected.
+	// What such a name is depends on definitions refs does not hold or on
+	// where the body sits, so the body is built again rather than taken over
+	// (see buildNamed). params is
+	// set when the instance's own parameters did: they are worked out again
+	// for the instance itself, but not for a body that holds it or copies it.
+	hier   bool
+	params bool
+	hierD  int8 // 1 if hier is set here, or hier or params in any frame below; -1 if not
 }
 
-// note records that name was looked up and found def.
+// usedHierarchy says whether the body of f or anything below it was built
+// with a hierarchical name, so that taking it over could keep what the rest
+// of the design has since changed.
+func (f *frame) usedHierarchy() bool {
+	if f.hierD == 0 {
+		f.hierD = -1 // frames form no cycle; this only guards the walk
+		if f.hier || slices.ContainsFunc(f.subs, func(g *frame) bool { return g.params || g.usedHierarchy() }) {
+			f.hierD = 1
+		}
+	}
+	return f.hierD > 0
+}
+
+// buildNamed is the sema.Env.Named of an instance while the design is being
+// built: sema calls it for every name that leads into another instance (LRM
+// 23.6, 23.8), written in s. Before setHierarchy there is no hierarchy, so such
+// a name is typed from the definitions it reaches by name (Scope.LookupPath),
+// or left for checkUpward. A name into an instance the body declares itself
+// depends on nothing but those definitions, which are noted like any other
+// lookup (see downward). Any other depends on where the body sits, or on
+// things a frame cannot record, so the frame being built is marked and the
+// body is built again rather than taken over. A node the look-ahead makes
+// keeps the hook and is bound from the checks' goroutines: once the tree is
+// built (built), it does nothing.
+func (e *elaborator) buildNamed(env *sema.Env, s *sema.Scope, path []string) {
+	if e.built || e.downward(s, path) {
+		return
+	}
+	if env != nil && env == e.connEnv {
+		// The instance being connected binds its own ports while its parent's
+		// frame is current: what it reads is its own (see instance).
+		e.connHier = true
+		return
+	}
+	e.hierHits++
+	if e.fr != nil {
+		e.fr.hier = true
+	}
+}
+
+// downward reports whether the hierarchical name path, written in s, starts
+// at an instance or block of the design element s belongs to (found from s,
+// LRM 23.8) and goes on only through instances that are not arrays and through
+// blocks, and if so notes every definition it crosses. Before setHierarchy,
+// sema reads such a name from the scopes of those definitions alone
+// (Scope.LookupPath), and every scope it passes belongs to one of them or to
+// the element itself, so noting them is everything the name depends on: it
+// says the same wherever the body sits, built or not. An upward or absolute
+// name, an element of an array, and an instance array are not followed:
+// false.
+func (e *elaborator) downward(s *sema.Scope, path []string) bool {
+	if s == nil || len(path) < 2 {
+		return false
+	}
+	for _, p := range path {
+		if strings.ContainsRune(p, '[') {
+			return false // an element of an array, or an escaped name like one
+		}
+	}
+	sym := s.Lookup(path[0]).Symbol
+	if sym == nil || sym.Scope == nil || definitionOf(sym.Scope) == nil || definitionOf(sym.Scope) != definitionOf(s) {
+		return false
+	}
+	if sym.Kind != sema.SymInstance && sym.Child == nil {
+		return false
+	}
+	// Follow LookupPath: a symbol with a scope of its own opens it, an
+	// instance the scope of its definition.
+	for i := 1; ; i++ {
+		child := sym.Child
+		if sym.Kind == sema.SymInstance {
+			if !plainInstance(sym) {
+				return false
+			}
+			def, ok := e.comp.Lookup(sym.Target)
+			if !ok {
+				def = nil
+			}
+			e.note(sym.Target, def) // harmless if the name is not followed after all
+			if def != nil && !e.contained(def) {
+				return false
+			}
+			if child == nil && def != nil {
+				child, _ = e.model.DefinitionScope(def)
+			}
+		}
+		if child == nil || i >= len(path) {
+			break
+		}
+		next, ok := child.Own(path[i])
+		if !ok {
+			break // missing from the scope, which is noted
+		}
+		sym = next
+	}
+	return true
+}
+
+// contained reports whether what the declarations of def say, read from its
+// definition alone as Scope.LookupPath does, depends on nothing outside the
+// definitions noted: def itself, and those of the instances it names in a
+// hierarchical name (LRM 23.6), which must be contained too. The types and
+// values a downward name reaches are bound with no environment, so a
+// hierarchical name met while binding them tells no frame; and they are kept
+// for the whole Model, so whether it is met at all depends on what was bound
+// first. contained looks at the text instead, so that the answer is the same
+// in every build: it refuses any name of more than one component whose first
+// does not name a variable, net, parameter, argument, loop variable, type,
+// generate block, port with a direction (not an interface port, LRM 25.3)
+// or instance that is not an array, looked up from the scope the name is
+// written in. A name in a scope sema makes while binding (the iterator of an
+// array method's "with") is looked up from the scope around it, and may be
+// refused though it is harmless: that only costs the takeover.
+func (e *elaborator) contained(def *sema.Definition) bool {
+	if c, ok := e.containedDefs[def]; ok {
+		for _, r := range c.refs {
+			e.note(r, e.lookupQuiet(r))
+		}
+		return c.ok
+	}
+	if e.containedDefs == nil {
+		e.containedDefs = map[*sema.Definition]*containment{}
+	}
+	c := &containment{} // not ok while it is worked out: a cycle refuses
+	e.containedDefs[def] = c
+	scope, ok := e.model.DefinitionScope(def)
+	if !ok || def.Decl == nil {
+		return false
+	}
+	ok = true
+	// A name is looked up from the scope it is written in (LRM 23.8), as sema
+	// does: a generate block, subroutine, named block or class may declare
+	// its first component again. opened says, for each node descended into,
+	// whether it opened the scope on top of scopes.
+	scopes, opened := []*sema.Scope{scope}, []bool(nil)
+	ast.Inspect(def.Decl, func(n ast.Node) bool {
+		if n == nil {
+			if opened[len(opened)-1] {
+				scopes = scopes[:len(scopes)-1]
+			}
+			opened = opened[:len(opened)-1]
+			return false
+		}
+		if !ok {
+			return false
+		}
+		descend := func() bool {
+			inner, has := e.model.ScopeOf(n)
+			opened = append(opened, has)
+			if has {
+				scopes = append(scopes, inner)
+			}
+			return true
+		}
+		ms, isSel := n.(*ast.MemberSelect)
+		if !isSel {
+			return descend()
+		}
+		root, indexed := ms.X, false
+		for {
+			switch x := root.(type) {
+			case *ast.MemberSelect:
+				root = x.X
+				continue
+			case *ast.Index:
+				root, indexed = x.X, true
+				continue
+			case *ast.RangeSelect:
+				root, indexed = x.X, true
+				continue
+			}
+			break
+		}
+		id, isID := root.(*ast.Ident)
+		if !isID {
+			return descend() // a member of a call's result, a cast and so on
+		}
+		sym := scopes[len(scopes)-1].Lookup(id.Name).Symbol
+		switch {
+		case sym == nil:
+			ok = false
+		case sym.Kind == sema.SymInstance:
+			if indexed || !plainInstance(sym) {
+				ok = false
+				break
+			}
+			c.refs = append(c.refs, sym.Target)
+			if d := e.lookupQuiet(sym.Target); d != nil && d != def {
+				ok = e.contained(d)
+				c.refs = append(c.refs, e.containedDefs[d].refs...)
+			}
+		case sym.Kind == sema.SymBlock:
+			ok = !indexed
+		case sym.Kind == sema.SymPort:
+			ok = sym.Port != nil && sym.Port.Direction != ast.DirUnspecified
+		case sym.Kind == sema.SymVariable, sym.Kind == sema.SymNet, sym.Kind == sema.SymParameter,
+			sym.Kind == sema.SymGenvar, sym.Kind == sema.SymEnumMember, sym.Kind == sema.SymArg,
+			sym.Kind == sema.SymLoopVar, sym.Kind.IsType():
+		default:
+			ok = false
+		}
+		if !ok {
+			return false
+		}
+		return descend()
+	})
+	c.ok = ok
+	for _, r := range c.refs {
+		e.note(r, e.lookupQuiet(r))
+	}
+	return ok
+}
+
+// containment is what contained found for one definition: the answer and the
+// definitions it named, directly or through those it named, to be noted again
+// wherever the answer is used.
+type containment struct {
+	ok   bool
+	refs []string
+}
+
+// lookupQuiet is comp.Lookup's definition, or nil.
+func (e *elaborator) lookupQuiet(name string) *sema.Definition {
+	if def, ok := e.comp.Lookup(name); ok {
+		return def
+	}
+	return nil
+}
+
+// plainInstance reports whether sym is an instance that is not an array.
+func plainInstance(sym *sema.Symbol) bool {
+	if sym == nil || sym.Kind != sema.SymInstance || sym.Scope == nil {
+		return false
+	}
+	in, ok := sym.Decl.(*ast.Instance)
+	return ok && len(in.UnpackedDims) == 0
+}
+
+// note records that name was looked up and found def, in the frame being
+// built and, while the parameters of an instance are worked out, in the
+// instance's own frame too (paramRefs): a body that copies the instance takes
+// its parameters, not the frame that worked them out.
 func (e *elaborator) note(name string, def *sema.Definition) {
+	if e.fr == nil && !e.inParams {
+		return
+	}
+	r := defRef{def: def}
+	if def != nil {
+		r.scope, _ = e.model.DefinitionScope(def)
+	}
+	if e.inParams {
+		if e.paramRefs == nil {
+			e.paramRefs = map[string]defRef{}
+		}
+		e.paramRefs[name] = r
+	}
 	if e.fr == nil {
 		return
 	}
 	if e.fr.refs == nil {
 		e.fr.refs = map[string]defRef{}
-	}
-	r := defRef{def: def}
-	if def != nil {
-		r.scope, _ = e.model.DefinitionScope(def)
 	}
 	e.fr.refs[name] = r
 }
@@ -289,7 +560,7 @@ func (e *elaborator) tryTakeOver(n *Node, in *paramInputs, forwarded []defparam)
 			return false
 		}
 	}
-	if !sameAncestors(n, old) || e.count+ri.size > e.opts.MaxInstances || !e.stillRight(ri.frame) {
+	if !sameAncestors(n, old) || e.count+ri.size > e.opts.MaxInstances || !e.stillRight(ri.frame) || ri.frame.usedHierarchy() {
 		return false
 	}
 	e.used[old] = true

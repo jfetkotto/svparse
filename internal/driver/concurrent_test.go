@@ -31,7 +31,9 @@ import (
 // modport expression port read through its modport, and interfaces that
 // elaboration never made (an array whose size is not constant, the port of
 // an instance that instantiates itself), whose environments the look-ahead
-// works out, and class parameter overrides, good and bad, checked as
+// works out (one with a member typed through a hierarchical name, which
+// binds with the hierarchy elaboration gave it while building), and class
+// parameter overrides, good and bad, checked as
 // they are made.
 func concurrentSource(n int) string {
 	var b strings.Builder
@@ -61,7 +63,7 @@ func concurrentSource(n int) string {
   typedef struct packed { logic [nope:0] x; bad_t y; } worse_t;
   typedef enum { E0%[1]d = nothing, E1%[1]d = E0%[1]d } oops_t;
 endpackage
-interface ifc%[1]d #(parameter int IW = 2, parameter type IT = logic) (); typedef logic [IW-1:0] w_t; w_t s; IT t; modport mx (input .lo(s[IW-1:1])); endinterface
+interface ifc%[1]d #(parameter int IW = 2, parameter type IT = logic) (); typedef logic [IW-1:0] w_t; w_t s; IT t; logic [$bits(top.w)-1:0] hs; modport mx (input .lo(s[IW-1:1])); endinterface
 module mx%[1]d (ifc%[1]d.mx port); logic [3:0] y; assign y = port.lo; endmodule
 module mi%[1]d #(parameter int G = 2) (ifc%[1]d port);
   logic [7:0] r;
@@ -77,7 +79,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; box #(sub, s) bo; box #(sub, A%[1]d) be; typedef box #(sub, 'x)::T bt; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
-  logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s;
+  logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
   assign w = pick(s[1], 3, 0) + pick(s[2], 1, 1) + loop(2);

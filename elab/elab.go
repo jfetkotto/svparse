@@ -357,6 +357,23 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
+
+	// namedFn is buildNamed, made once; hierHits counts the hierarchical
+	// names bound while building that a frame cannot record, until built is
+	// set, before the checks start their goroutines; while inParams,
+	// paramRefs collects what the parameters of the instance being made look
+	// up.
+	namedFn   func(*sema.Env, *sema.Scope, []string)
+	hierHits  int
+	built     bool
+	inParams  bool
+	paramRefs map[string]defRef
+	// connEnv is the environment of the instance whose ports are being
+	// connected, and connHier is set when a hierarchical name was bound in it.
+	connEnv  *sema.Env
+	connHier bool
+	// containedDefs is what contained found for each definition.
+	containedDefs map[*sema.Definition]*containment
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -378,6 +395,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		opts.MaxGenerateIters = 65536
 	}
 	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
+	e.namedFn = e.buildNamed
 	e.startCache()
 	e.binds = e.bindDirectives()
 	e.startReuse(len(e.binds) > 0)
@@ -426,6 +444,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.standalone = false
 	e.commitTakeovers()
 	e.applyBinds(d)
+	e.built = true
 	e.freeze(d, e.setHierarchy(d))
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {

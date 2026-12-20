@@ -178,7 +178,7 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
 				}
-				nc.upward = c.inst.UsedHierarchy()
+				nc.upward = c.inst.UsedHierarchy() || c.upward
 			}
 		}()
 	}
@@ -265,6 +265,12 @@ type assignChecker struct {
 	// out, if set, collects what is reported, for a checker on a worker
 	// goroutine (see checkNodes); otherwise it goes to the elaborator.
 	out *[]diag.Diagnostic
+	// upward is set when the check asked the elaborated design about a
+	// hierarchical name that leaves the instance checked (see hierarchical):
+	// like a name the binder follows into another instance
+	// (sema.Instance.UsedHierarchy), the answer depends on where the body
+	// sits, so its findings are not kept for its key.
+	upward bool
 }
 
 // report records a finding of the check.
@@ -697,6 +703,9 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 	}
 	if sym := s.Lookup(path[0]).Symbol; sym != nil && sema.IsValueSymbol(sym) {
 		return false // a member of a variable
+	}
+	if c.node == nil || !withinInstance(c.node, path) {
+		c.upward = true
 	}
 	if c.inst.MissingName(path) {
 		c.errorf(diag.CodeUndeclared, "23.6", e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))

@@ -93,6 +93,8 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	// What the instance's parameters are given from outside. Everything the body
 	// builds below follows from it and the definition (see share.go), so an
 	// instance given the same has the same body.
+	hits, outerOn, outer := e.hierHits, e.inParams, e.paramRefs
+	e.inParams, e.paramRefs = true, nil
 	in := e.paramInputs(n, scope, overrides)
 	startEvents := e.events
 	var tmpl *template
@@ -105,14 +107,25 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	} else {
 		e.finishParams(n, scope, in)
 	}
+	paramHier := e.hierHits != hits
+	paramRefs := e.paramRefs
+	e.inParams, e.paramRefs = outerOn, outer
 
 	if e.recursive(n) {
 		e.events++
 		e.errorf(diag.CodeRecursiveInstantiation, "23.3", at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
 		return n
 	}
+	// The ports are bound in n's environment while the parent's frame is
+	// current; a hierarchical name in a port's type, default or interface is
+	// n's own (buildNamed), and n is not taken over (LRM 23.3.2, 23.6).
+	connHier := false
 	if connect != nil {
+		outerEnv, outerHier := e.connEnv, e.connHier
+		e.connEnv, e.connHier = n.Env, false
 		connect(n) // before the body, so interface ports are known to the children
+		connHier = e.connHier
+		e.connEnv, e.connHier = outerEnv, outerHier
 	}
 	if tmpl != nil && hasInterfacePort(n) {
 		// Not reached for a definition kept as a template, which has none; do it
@@ -121,11 +134,16 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		e.dropTemplate(tmpl)
 		n.Env.Types = maps.Clone(n.Env.Types)
 		n.Params = nil
+		hits := e.hierHits
+		e.inParams, e.paramRefs = true, paramRefs
 		e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
+		paramRefs = e.paramRefs
+		e.inParams, e.paramRefs = outerOn, outer
+		paramHier = paramHier || e.hierHits != hits
 		n.sig = signature(n)
 		tmpl = nil
 	}
-	if e.tryTakeOver(n, in, forwarded) {
+	if !connHier && e.tryTakeOver(n, in, forwarded) {
 		return n
 	}
 	if tmpl != nil {
@@ -150,7 +168,10 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		}
 	}
 	parentFrame := e.fr
-	fr := &frame{}
+	fr := &frame{params: paramHier, hier: connHier}
+	if len(paramRefs) > 0 {
+		fr.refs = paramRefs
+	}
 	e.fr = fr
 	e.note(def.Name, def)
 	if cont, ok := def.Decl.(*ast.Container); ok {
@@ -347,6 +368,7 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
+	n.Env.Named = e.namedFn
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
