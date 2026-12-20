@@ -241,10 +241,76 @@ func anyObject(args []*Const) bool {
 // four-state types, zero for the two-state ones (LRM 6.8), member by member
 // for an unpacked struct and element by element for a fixed-size unpacked
 // array (LRM 7.2, 7.4). It fails for a type a constant function cannot hold,
-// and for an aggregate of more than maxElems values.
+// and for an aggregate of more than maxConstElems values.
 func defaultValue(t Type) (Const, bool) {
-	c, _, ok := defaultLeaves(t, maxElems, 0)
+	c, _, ok := defaultLeaves(t, maxConstElems, 0)
 	return c, ok
+}
+
+// constTooLarge reports whether a constant of type t would hold more than
+// maxConstElems values, counting each element of a fixed-size unpacked array
+// and each member of an unpacked struct or union. Such a type is legal (LRM
+// 7.4.2 asks for 2^24 elements), but a constant of it is not evaluated: that is
+// a limit of this tool.
+func constTooLarge(t Type) bool {
+	_, ok := constLeaves(t, maxConstElems, 0)
+	return !ok
+}
+
+// constLeaves counts the values of a constant of type t, failing over budget.
+// A type nested too deep, which is an error reported elsewhere, counts as one.
+func constLeaves(t Type, budget, depth int) (int, bool) {
+	if depth > maxDepth {
+		return 1, true
+	}
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray:
+		size := t.Range.Size()
+		if size > budget {
+			return 0, false
+		}
+		n, ok := constLeaves(t.Elem, budget/max(size, 1), depth+1)
+		return n * size, ok
+	case *Struct, *Union:
+		var members []Member
+		if st, ok := t.(*Struct); ok {
+			if st.Packed {
+				return 1, true
+			}
+			members = st.Members
+		} else if un := t.(*Union); un.Packed {
+			return 1, true
+		} else {
+			members = un.Members
+		}
+		used := 0
+		for _, m := range members {
+			n, ok := constLeaves(m.Type, budget-used, depth+1)
+			if !ok {
+				return 0, false
+			}
+			used += n
+		}
+		return max(used, 1), used <= budget
+	}
+	return 1, budget >= 1
+}
+
+// constLimitAt is constLimit at expression at, which may be nil.
+func (b *binder) constLimitAt(at ast.Expr, t Type) (Const, bool) {
+	var pos ast.Position
+	if at != nil {
+		pos = at.Pos()
+	}
+	return b.constLimit(pos, t)
+}
+
+// constLimit reports a constant of type t that constTooLarge refuses, and
+// stops the evaluation.
+func (b *binder) constLimit(pos ast.Position, t Type) (Const, bool) {
+	b.errorf(diag.CodeConstantLimit, "", pos, "a constant of %s holds more than the %d values svparse evaluates", t, maxConstElems)
+	b.environment().limit = true
+	return Const{}, false
 }
 
 // defaultLeaves is defaultValue within a budget of scalar values, returning
@@ -407,6 +473,10 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 			continue
 		}
 		t := it.b.typeOfSymbol(sym)
+		if constTooLarge(t) {
+			_, ok := it.b.constLimit(v.Pos(), t)
+			return ok
+		}
 		val, ok := defaultValue(t)
 		if !ok {
 			return it.fail("13.4.3", v, "variable %q has type %s, which a constant function cannot hold", v.Name, t)
@@ -1400,8 +1470,13 @@ func (it *interp) newArray(sc *Scope, e *ast.NewArray, target Type) (Const, bool
 	if !ok {
 		return Const{}, false
 	}
-	if sz < 0 || sz > maxElems {
+	if sz < 0 {
 		return Const{}, it.fail("7.5.1", e, "new[%d] is not a size a constant function can hold", sz)
+	}
+	if sz > maxConstElems {
+		it.b.errorf(diag.CodeConstantLimit, "", e.Pos(), "new[%d] is more than the %d values svparse evaluates", sz, maxConstElems)
+		it.b.environment().limit = true
+		return Const{}, false
 	}
 	var src Const
 	if e.Init != nil {

@@ -27,6 +27,60 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 	return nil
 }
 
+// CheckSizes reports a dimension of a variable, net, port, parameter or
+// typedef that is more than this tool allows, with the sizes the instance
+// gives its parameters (see sizeLimits). It costs least once the names the
+// declarations make have been used, as their types are then known.
+func (in *Instance) CheckSizes(s *Scope, d ast.Node) []diag.Diagnostic {
+	if s == nil {
+		return nil
+	}
+	switch n := d.(type) {
+	case *ast.Variable:
+		return in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims)
+	case *ast.Port:
+		return in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims)
+	case *ast.Parameter:
+		if n.Type.Name != "type" {
+			return in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims)
+		}
+	case *ast.Typedef:
+		if a, ok := n.Underlying.(*ast.TypeAlias); ok {
+			return in.sizeLimits(s, n, n.Name, &a.Type, n.UnpackedDims)
+		}
+	}
+	return nil
+}
+
+// sizeLimits reports a dimension of a declaration that is more than this tool
+// allows, with the sizes the instance gives its parameters: a vector wider than
+// maxWidth bits, or an unpacked array of more than maxElems elements. Both are
+// limits of this tool, not rules (LRM 6.9.1 and 7.4.2 let an implementation set
+// them), so they cite no clause. Such a type is not modelled, so what is said
+// of its uses is left out; reporting it here keeps that from being silent.
+// A limit makes the type invalid, so a declared name whose type is valid has
+// none, which is the common case and costs a cached look. Otherwise the type
+// is resolved again rather than read from the cache, as only the caller that
+// fills a cache entry sees what filling it reported.
+func (in *Instance) sizeLimits(s *Scope, decl ast.Node, name string, typ *ast.Type, dims []ast.Dim) []diag.Diagnostic {
+	if len(typ.PackedDims) == 0 && len(dims) == 0 {
+		return nil
+	}
+	b := in.binder(s)
+	defer b.evaluation()()
+	if sym, ok := s.Own(name); ok && sym.Decl == decl && !IsInvalid(b.typeOfSymbol(sym)) {
+		return nil
+	}
+	b.varType(typ, dims)
+	var out []diag.Diagnostic
+	for _, d := range b.diags() {
+		if d.Code == diag.CodeInvalidType && d.Clause == "" {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 func (in *Instance) checkNetData(s *Scope, n *ast.Variable) []diag.Diagnostic {
 	net := n.NetType
 	if net == "" && builtinNets[n.Type.Name] {

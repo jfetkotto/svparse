@@ -631,6 +631,13 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 		return Const{}, false
 	}
+	if len(decl.UnpackedDims) > 0 || decl.Type.Name != "" {
+		// A value too large to evaluate is refused before its default is
+		// bound, which for '{default: v} is a bound item per element.
+		if t := b.typeOfSymbol(sym); constTooLarge(t) {
+			return b.constLimitAt(decl.DefaultExpr, t)
+		}
+	}
 	info := b.paramBound(sym, decl)
 	if info.bound == nil {
 		return Const{}, false
@@ -1191,8 +1198,8 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 			}
 			items = c.Elems
 		}
-		if len(out.Elems)+len(items) > maxElems {
-			return b.notConst("10.10", n.src, "the concatenation has too many elements")
+		if len(out.Elems)+len(items) > maxConstElems {
+			return b.constLimitAt(n.src, n.typ)
 		}
 		for _, it := range items {
 			if isUnpackedAggregate(elem) {
@@ -1347,7 +1354,7 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 		}
 		return out
 	case ConstInt:
-		if n < 1 || n > maxElems {
+		if n < 1 || constTooLarge(t) {
 			return c
 		}
 		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
@@ -1496,8 +1503,11 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 		lo, hi = l-r+1, l
 	}
 	count := hi - lo + 1
-	if count < 1 || count > maxElems {
+	if count < 1 {
 		return b.notConst("7.4.6", n.src, "the slice does not select a valid number of elements")
+	}
+	if count > maxConstElems {
+		return b.constLimitAt(n.src, n.typ)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
 	for i := range out.Elems {
@@ -1667,6 +1677,9 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	if aa, ok := Resolve(n.typ).(*AssocArray); ok {
 		return b.evalAssocPattern(n, aa)
+	}
+	if !isPackedType(n.typ) && constTooLarge(n.typ) {
+		return b.constLimitAt(n.src, n.typ)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
 	// Items that bindPattern shared ("default:", a replication) are the same

@@ -649,6 +649,34 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/rand-mode-call-on-struct`: `s.rand_mode(1)` with `s` a struct
       is not reported; slang reports that `s_t` has no member `rand_mode`
       (LRM 7.2, 18.8). Already so on devel.
+- [x] `bugfix/unpacked-array-limit`: an unpacked dimension may have 2^24
+      elements (LRM 7.4.2), not 2^20, and its bounds any 32-bit integer
+      (`int a [2147483645:2147483647]`); a vector stays at 2^20 bits (LRM
+      6.9.1). `$bits` and bit-stream casts count past 2^20 bits. A dimension
+      over the limit is reported for each instance, citing no clause (a limit
+      of this tool), where it made the type invalid silently. Nested
+      dimensions are not limited together, as before: what is built per
+      element is. A constant aggregate of more than 2^20 values (counting
+      through nested arrays and structs) is refused with a `constant-limit`
+      before it is built, so `localparam logic [7:0] P [2**24] = '{default:
+      0}` costs 9 MB, not gigabytes, and a 3-D `'{default: v}` localparam of
+      2^28 elements no longer takes 22 s and 8 GB. A nested one between 2^20
+      and 2^24 values, which devel evaluated (4096 structs of 4096 bytes in
+      1.3 s and 635 MB), is now refused too; slang refuses a constant of over
+      2^23 bits.
+- [ ] `perf/pattern-items-per-element`: a bound assignment pattern has one
+      item and one element type per element (`BAssignPattern.Items`,
+      `ElemTypes`), 32 bytes each, so `logic [7:0] m [2**24] = '{default: 0};`
+      peaks at about 520 MB. A compact fill form beside `Items` is an API
+      decision, like `perf/constant-array-fill`.
+- [ ] `bugfix/unrooted-body-checks`: the assignment checks (and so the size
+      limit above) do not run on the bodies of `Design.Unrooted`: in `module u
+      #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is
+      not reported. Already so on devel.
+- [ ] `bugfix/array-size-per-instance`: an unpacked dimension whose size a
+      parameter makes zero or negative (`int a [P];` with `c #(0) u ();`) is
+      not reported for the instance; only a size known where it is written
+      is (LRM 7.4.2). slang reports it. Already so on devel.
 
 ## Decisions to make
 
@@ -783,7 +811,8 @@ note under it. The history of how v2.0.1 was built is in git.
       one `sema.Const` (152 bytes) per element, made twice (evaluation, then
       conversion to the parameter's type): a 1M-element `localparam` with
       `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
-      `Const`, an API decision.
+      `Const`, an API decision. A larger one is refused (`maxConstElems`,
+      2^20 values) until then.
 - [x] `perf/claim-contention`: a subroutine's return and formal argument types
       are kept once worked out at the top of a request and read without a
       claim, and a claim that staged nothing publishes without the write lock.

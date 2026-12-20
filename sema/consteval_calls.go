@@ -34,7 +34,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
-		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := Bits(t); return int64(w), ok })
+		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
 		return b.evalQuery(n, func(t Type) (int64, bool) {
 			dims, unpacked, ok := dimensionsOf(t)

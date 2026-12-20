@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -288,7 +289,7 @@ func (b *binder) integral(base Base, t *ast.Type) Type {
 func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 	ranges := make([]Range, 0, len(t.PackedDims))
 	for i := range t.PackedDims {
-		r, ok := b.dimRange(&t.PackedDims[i], t.Position)
+		r, ok := b.dimRange(&t.PackedDims[i], t.Position, maxWidth)
 		if !ok {
 			return Invalid
 		}
@@ -304,7 +305,7 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 		rest = ranges[:len(ranges)-1]
 	}
 	for i := len(rest) - 1; i >= 0; i-- {
-		if rest[i].Size() > maxElems {
+		if rest[i].Size() > maxWidth {
 			return Invalid
 		}
 		cur = &PackedArray{Elem: cur, Range: rest[i]}
@@ -312,8 +313,13 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 	return cur
 }
 
-// dimRange evaluates a packed dimension [l:r] or [n] to a Range.
-func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
+// dimRange evaluates a dimension [l:r] or [n] to a Range of at most limit
+// elements: maxWidth for a packed dimension, maxElems for an unpacked one.
+// A size that is not positive breaks LRM 7.4.2; one over the limit, or a bound
+// that is not a 32-bit integer, is a limit of this tool, reported citing no
+// clause. The bounds themselves may be any integer (LRM 7.4.2), so a narrow
+// range far from 0 is kept.
+func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) {
 	if d.LeftExpr == nil {
 		b.errorf(diag.CodeInvalidType, "7.4.2", at, "packed dimension has no bounds")
 		return Range{}, false
@@ -323,8 +329,12 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 		return Range{}, false
 	}
 	if d.RightExpr == nil {
-		if l < 1 || l > maxElems {
+		if l < 1 {
 			b.errorf(diag.CodeInvalidType, "7.4.2", d.LeftExpr.Pos(), "array size %d is out of range", l)
+			return Range{}, false
+		}
+		if l > int64(limit) {
+			b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "array size %d is more than the %d elements svparse allows", l, limit)
 			return Range{}, false
 		}
 		return Range{0, int(l) - 1}, true // "[N]" is [0:N-1]
@@ -333,8 +343,12 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 	if !ok {
 		return Range{}, false
 	}
-	if l > maxElems || l < -maxElems || r > maxElems || r < -maxElems {
-		b.errorf(diag.CodeInvalidType, "7.4.2", d.LeftExpr.Pos(), "range [%d:%d] is too large", l, r)
+	if l > math.MaxInt32 || l < math.MinInt32 || r > math.MaxInt32 || r < math.MinInt32 {
+		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has a bound that is not a 32-bit integer, which svparse needs", l, r)
+		return Range{}, false
+	}
+	if lim := int64(limit); l-r >= lim || r-l >= lim {
+		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has more than the %d elements svparse allows", l, r, limit)
 		return Range{}, false
 	}
 	return Range{int(l), int(r)}, true
@@ -988,7 +1002,7 @@ func (b *binder) unpacked(elem Type, d *ast.Dim, at ast.Position) Type {
 			return &AssocArray{Elem: elem, Index: b.resolveType(&te.Type)}
 		}
 	}
-	r, ok := b.dimRange(d, at)
+	r, ok := b.dimRange(d, at, maxElems)
 	if !ok {
 		return Invalid
 	}

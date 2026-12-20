@@ -278,5 +278,6 @@ func (e *elaborator) checkSpecializations(sp *specs) {
 		spec := sp.list[i]
 		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl}
 		c.walk(spec.scope, spec.decl)
+		c.checkSizes()
 	}
 }

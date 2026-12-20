@@ -33,7 +33,7 @@ func (s streamShape) add(m streamShape) (streamShape, bool) {
 		s.elem = m.elem
 	}
 	s.destination = s.destination && m.destination
-	return s, s.fixed <= maxElems
+	return s, s.fixed <= maxBitCount
 }
 
 // shapeOf is the shape of t, which fails for a type that is not a bit-stream
@@ -59,7 +59,7 @@ func shapeOf(t Type, depth int) (streamShape, bool) {
 	case *UnpackedArray:
 		e, ok := shapeOf(rt.Elem, depth+1)
 		n := rt.Range.Size()
-		if !ok || e.fixed > 0 && n > maxElems/e.fixed {
+		if !ok || e.fixed > 0 && n > maxBitCount/e.fixed {
 			return none, false
 		}
 		e.fixed *= n
@@ -196,7 +196,7 @@ type bitPacker struct {
 func (p *bitPacker) put(v svint.Value) bool {
 	p.parts = append(p.parts, v)
 	p.bits += v.Width()
-	return p.bits <= maxElems
+	return p.bits <= maxWidth
 }
 
 func (p *bitPacker) pack(c Const, t Type, depth int) bool {
@@ -291,6 +291,9 @@ func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 			return Const{}, false
 		}
 		n := u.rest / e.fixed
+		if n > maxConstElems {
+			return Const{}, false
+		}
 		u.rest = 0
 		out.Elems = make([]Const, n)
 		for i := range out.Elems {
@@ -344,6 +347,9 @@ func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 			x = x.AsSigned()
 		}
 		return intConst(x), true
+	}
+	if n > maxConstElems {
+		return Const{}, false
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 	for i := range out.Elems {

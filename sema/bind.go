@@ -1366,8 +1366,9 @@ func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 	if IsReal(x.Type()) {
 		b.errorf(diag.CodeInvalidExpression, "6.12", e.Pos(), "a real value cannot be part-selected")
 	}
-	// w is the number of elements selected: bits of a vector, elements of an
-	// array (LRM 11.5.1, 7.4.3).
+	// w is the number of elements selected: bits of a vector, at most
+	// maxWidth, or elements of an unpacked array, at most maxElems (LRM
+	// 11.5.1, 7.4.3).
 	w := 0
 	switch e.Kind {
 	case ast.RangeColon:
@@ -1386,11 +1387,13 @@ func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 		case *PackedArray:
 			// A slice of "logic [N-1:0][7:0]" is still an array of bytes, so
 			// its width is the element count times the element width.
-			t = &PackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
+			if w <= maxWidth {
+				t = &PackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
+			}
 		case *UnpackedArray:
 			t = &UnpackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
 		default:
-			if IsIntegral(x.Type()) {
+			if IsIntegral(x.Type()) && w <= maxWidth {
 				t = intT(w, false, IsFourState(x.Type()))
 			}
 		}
@@ -1676,7 +1679,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		if ok && w < 1 {
 			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", s.Pos(), "the slice size of a streaming operator is positive")
 		}
-		if !ok || w < 1 || w > maxElems {
+		if !ok || w < 1 || w > maxWidth {
 			return bad(e)
 		}
 		n.Slice = int(w)
@@ -1785,7 +1788,7 @@ func concatType(elems []BoundExpr) Type {
 		}
 		total += w
 		four = four || IsFourState(t)
-		if total > maxElems {
+		if total > maxWidth {
 			return Invalid
 		}
 	}
@@ -1904,7 +1907,7 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 	}
 	n.Zero = cnt == 0
 	one := concatType(elems)
-	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxElems/w) && one != String {
+	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxWidth/w) && one != String {
 		n.typ = intT(int(cnt)*w, false, IsFourState(one))
 	}
 	return n
@@ -1919,7 +1922,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	switch t := e.Type.(type) {
 	case *ast.Literal:
 		n.Kind = CastSize
-		if w, ok := b.constInt(t); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+		if w, ok := b.constInt(t); ok && w >= 1 && w <= maxWidth && IsIntegral(x.Type()) {
 			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
 		}
 		return n
@@ -1931,7 +1934,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 		}
 		if b.scope.ClassifyName(t) == NameType {
 			n.typ = b.typeFromName(t)
-		} else if w, ok := b.constInt(t); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+		} else if w, ok := b.constInt(t); ok && w >= 1 && w <= maxWidth && IsIntegral(x.Type()) {
 			n.Kind = CastSize // "N'(x)" with a constant expression N
 			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
 			return n
@@ -1948,7 +1951,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	case *ast.TypeOrExpr:
 		if b.scope.ClassifyName(t) != NameType {
 			// "W'(x)" with W a parameter: a size, not a type (LRM 6.24.1).
-			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxElems {
+			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxWidth {
 				if IsIntegral(x.Type()) {
 					n.Kind = CastSize
 					n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
@@ -2243,14 +2246,14 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				break
 			}
 			count, ok := b.constInt(it.Count)
-			if !ok || count < 0 || count > maxElems {
+			if !ok || count < 0 || count > maxElems || len(it.Elems) > 0 && count > int64((maxElems-len(positional))/len(it.Elems)) {
 				return n
 			}
+			// Grown once: the elements of the largest array (maxElems) are
+			// many, and appending would copy them as the slice doubles.
+			positional = slices.Grow(positional, int(count)*len(it.Elems))
 			for k := int64(0); k < count; k++ {
 				positional = append(positional, it.Elems...)
-				if len(positional) > maxElems {
-					return n
-				}
 			}
 		default:
 			positional = append(positional, it)
@@ -2272,7 +2275,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	case *PackedArray:
 		// "logic [1:0][7:0] v = '{a, b}": a packed array takes a pattern as
 		// an unpacked one does (LRM 10.9.1).
-		if t.Range.Size() > maxElems {
+		if t.Range.Size() > maxWidth {
 			return n
 		}
 		uniform, count = t.Elem, t.Range.Size()

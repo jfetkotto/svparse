@@ -556,6 +556,9 @@ func FuzzElaborate(f *testing.F) {
 	// Class specializations with values given in the context of their
 	// parameters' types, and types that name earlier parameters (LRM 8.25, 10.8).
 	f.Add("class C #(int W = 4, bit [W-1:0] N = 0, parameter signed S = 0, type T = int, T V = 0); int k; T v; function void f(); k = v; endfunction endclass module top; C #(8, 8'hFF + 8'h01, 4'd5, byte, 300) a; C #(.N('1), .S('x)) b; initial b = a; endmodule")
+	// Arrays at and over the limits of this tool (LRM 7.4.2): sizes, bounds,
+	// nested dimensions and constants too large to evaluate.
+	f.Add("module c #(parameter int N = 4) (input logic [7:0] i [N]); logic [7:0] a [N]; typedef logic [7:0] t [N]; t b; initial begin a[0] = 0; b[0] = 0; end endmodule module top; c #(1 << 25) u (.i()); c #(16777216) v (.i()); logic [7:0] m [2147483646:2147483647]; logic [1048576:0] w; localparam logic [7:0] P [4096][4096] = '{default: 8'h1}; localparam int B = $bits(m) + $bits(P); initial $display(m[2147483647], w, P[1][2], B); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)

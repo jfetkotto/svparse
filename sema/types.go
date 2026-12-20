@@ -10,6 +10,7 @@ package sema
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -103,9 +104,24 @@ func (r Range) Size() int {
 
 func (r Range) String() string { return fmt.Sprintf("[%d:%d]", r.Left, r.Right) }
 
-// maxElems bounds any array or vector size, so that widths stay within what
-// svint can represent and arithmetic on them cannot overflow.
-const maxElems = svint.MaxWidth
+// maxWidth bounds a vector's width and any count of bits (a packed array, a
+// struct, $bits), so that widths stay within what svint can represent and
+// arithmetic on them cannot overflow. LRM 6.9.1 lets an implementation limit a
+// vector's width and asks for at least 65536 bits.
+const maxWidth = svint.MaxWidth
+
+// maxElems bounds the number of elements of an unpacked array: each fixed-size
+// unpacked dimension, and the product of those nested in one type. LRM 7.4.2
+// lets an implementation limit the size of an array and asks for at least
+// 16777216 (2^24) elements, so this is that number. A type over it is reported
+// as a limit of this tool, citing no clause.
+const maxElems = 1 << 24
+
+// maxConstElems bounds the elements of one aggregate constant that constant
+// evaluation builds, and the objects it makes. A constant holds one Const per
+// element, so a constant array of maxElems elements would need gigabytes; one
+// over this limit is reported as a limit of this tool and has no value.
+const maxConstElems = 1 << 20
 
 // Integral is a built-in integral type: bit, logic, reg, byte, shortint, int,
 // longint, integer or time (LRM 6.11). A bit, logic or reg may carry a packed
@@ -123,7 +139,7 @@ func NewIntegral(b Base) *Integral { return &Integral{Base: b, Signed: b.default
 // Vector returns a bit, logic or reg vector. It returns Invalid for any other
 // base or for an absurd size.
 func Vector(b Base, signed bool, r Range) Type {
-	if !b.vector() || r.Size() > maxElems || r.Size() < 1 {
+	if !b.vector() || r.Size() > maxWidth || r.Size() < 1 {
 		return Invalid
 	}
 	if r.Right == 0 && r.Left >= 0 && r.Left < len(vectors) {
@@ -677,11 +693,21 @@ func IsFourState(t Type) bool {
 // Bits is the static size of t in bits, as $bits (LRM 20.6.2) reports it. It
 // fails for types with no static size: strings, classes, dynamic arrays,
 // queues, associative arrays, chandles, events, void.
-func Bits(t Type) (int, bool) { return bitsAt(t, 0) }
+// The size is at most maxWidth, the widest value svint holds, so that a
+// caller may make a value of it.
+func Bits(t Type) (int, bool) { return bitsAt(t, maxWidth, 0) }
 
-// bitsAt is Bits at a depth of types within types: a type that contains itself,
-// which is an error, has no size.
-func bitsAt(t Type, depth int) (int, bool) {
+// bitCount is Bits up to maxBitCount, for an unpacked array whose bits no
+// vector could hold: 2^24 bytes are 2^27 bits.
+func bitCount(t Type) (int, bool) { return bitsAt(t, maxBitCount, 0) }
+
+// maxBitCount bounds a count of bits that is only counted, never made into a
+// value: the largest int, which is what $bits returns (LRM 20.6.2).
+const maxBitCount = math.MaxInt32
+
+// bitsAt is Bits at a depth of types within types, failing over limit bits: a
+// type that contains itself, which is an error, has no size.
+func bitsAt(t Type, limit, depth int) (int, bool) {
 	if depth > maxDepth {
 		return 0, false
 	}
@@ -691,20 +717,20 @@ func bitsAt(t Type, depth int) (int, bool) {
 	case *Real:
 		return t.Bits(), true
 	case *Enum:
-		return bitsAt(t.Base, depth+1)
+		return bitsAt(t.Base, limit, depth+1)
 	case *PackedArray:
-		return times(t.Range.Size(), t.Elem, depth+1)
+		return times(t.Range.Size(), t.Elem, limit, depth+1)
 	case *UnpackedArray:
-		return times(t.Range.Size(), t.Elem, depth+1)
+		return times(t.Range.Size(), t.Elem, limit, depth+1)
 	case *Struct:
 		total := 0
 		for _, m := range t.Members {
-			n, ok := bitsAt(m.Type, depth+1)
+			n, ok := bitsAt(m.Type, limit, depth+1)
 			if !ok {
 				return 0, false
 			}
 			total += n
-			if total > maxElems {
+			if total > limit {
 				return 0, false
 			}
 		}
@@ -715,7 +741,7 @@ func bitsAt(t Type, depth int) (int, bool) {
 			if t.Tagged && t.Packed && Resolve(m.Type) == Void {
 				continue // only the tag is significant (LRM 7.3.2)
 			}
-			n, ok := bitsAt(m.Type, depth+1)
+			n, ok := bitsAt(m.Type, limit, depth+1)
 			if !ok {
 				return 0, false
 			}
@@ -731,14 +757,14 @@ func bitsAt(t Type, depth int) (int, bool) {
 			}
 			widest += tag
 		}
-		return widest, true
+		return widest, widest <= limit
 	}
 	return 0, false
 }
 
-func times(n int, elem Type, depth int) (int, bool) {
-	b, ok := bitsAt(elem, depth)
-	if !ok || n < 1 || b > maxElems/n {
+func times(n int, elem Type, limit, depth int) (int, bool) {
+	b, ok := bitsAt(elem, limit, depth)
+	if !ok || n < 1 || b > limit/n {
 		return 0, false
 	}
 	return n * b, true
