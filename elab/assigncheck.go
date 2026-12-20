@@ -173,11 +173,13 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 						for _, d := range c.inst.CheckDeclaration(nc.n.Scope, &cont.Ports[i]) {
 							c.report(d)
 						}
+						c.sized = append(c.sized, sizedDecl{nc.n.Scope, &cont.Ports[i]})
 					}
 				}
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
 				}
+				c.checkSizes()
 				nc.upward = c.inst.UsedHierarchy() || c.upward
 			}
 		}()
@@ -194,6 +196,7 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 // instance's own.
 func (e *elaborator) nodeEnv(n *Node) *sema.Env {
 	env := e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
+	env.Unset = n.Env.Unset
 	env.Instance = instanceEnv(n.Env)
 	env.Interface, env.Block, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Block, n.Env.Hierarchy, n.Env.Missing
 	env.Definition = n.Env.Definition
@@ -228,6 +231,7 @@ func (e *elaborator) checkOutsideDesign(sp *specs) {
 			}
 		}
 	}
+	c.checkSizes()
 }
 
 // nodeContainer is the module, interface or program a node is an instance of.
@@ -271,6 +275,27 @@ type assignChecker struct {
 	// (sema.Instance.UsedHierarchy), the answer depends on where the body
 	// sits, so its findings are not kept for its key.
 	upward bool
+	// sized are the declarations whose dimensions checkSizes looks at once
+	// the body has been checked, when the types of the names it used are
+	// known.
+	sized []sizedDecl
+}
+
+// sizedDecl is a declaration and the scope it is written in.
+type sizedDecl struct {
+	s *sema.Scope
+	d ast.Node
+}
+
+// checkSizes reports the dimensions of the declarations met that are more
+// than svparse allows, for this instance (sema.Instance.CheckSizes).
+func (c *assignChecker) checkSizes() {
+	for _, sd := range c.sized {
+		for _, d := range c.inst.CheckSizes(sd.s, sd.d) {
+			c.report(d)
+		}
+	}
+	c.sized = c.sized[:0]
 }
 
 // report records a finding of the check.
@@ -319,6 +344,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			for _, d := range c.inst.CheckDeclaration(s, x) {
 				c.report(d)
 			}
+		case *ast.Typedef:
+			c.sized = append(c.sized, sizedDecl{s, x})
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
@@ -355,6 +382,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				return false
 			}
 		case *ast.Parameter:
+			c.sized = append(c.sized, sizedDecl{s, x})
 			// A default converts to the parameter's declared type (LRM 6.20.2).
 			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
 				name := &ast.Ident{Name: x.Name}
@@ -363,6 +391,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 		case *ast.Variable:
 			c.noteType(s, x)
+			c.sized = append(c.sized, sizedDecl{s, x})
 			// What a type parameter an instance may override decides about a
 			// net's data type (LRM 6.7.1).
 			for _, d := range c.inst.CheckDeclaration(s, x) {
@@ -652,12 +681,14 @@ var (
 	assocMethods  = words("num size delete exists first last next prev")
 )
 
-// operands reports the operands that an operator cannot take together, from
-// what binding an expression found. Its other diagnostics have checks of their
-// own, or are not sure enough to report from here.
+// operands reports, from what binding an expression found, the operands that
+// an operator cannot take together and the $bits calls past the integer they
+// return, which outside a constant expression nothing evaluates. Its other
+// diagnostics have checks of their own, or are not sure enough to report from
+// here: a limit of evaluation is reported where it trips.
 func (c *assignChecker) operands(ds []diag.Diagnostic) {
 	for _, d := range ds {
-		if d.Code == diag.CodeIncompatibleTypes {
+		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeBitsLimit {
 			c.report(d)
 		}
 	}

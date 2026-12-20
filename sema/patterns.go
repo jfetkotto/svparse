@@ -38,7 +38,9 @@ func (c *checker) checkPattern(s *Scope, t Type, e ast.Expr) {
 	}
 	_, ds := c.m.BindAssign(s, t, e)
 	for _, d := range ds {
-		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeCastRequired {
+		// A pattern over the items this tool expands is a limit of its own,
+		// citing no clause (see binder.patternItems).
+		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeCastRequired || d.Code == diag.CodeInvalidExpression && d.Clause == "" {
 			c.set.Add(d)
 		}
 	}

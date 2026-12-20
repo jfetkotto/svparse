@@ -425,11 +425,12 @@ note under it. The history of how v2.0.1 was built is in git.
       apart by the overrides as written, so `box #(t)` and `box #(t, 1)` (1
       the default) have their body checked twice. No wrong result, only
       repeated work.
-- [ ] `bugfix/scoped-parameter-of-specialization`: a parameter named through
-      a specialization, `C#(7)::N` or `$bits(C#(4'd5)::N)`, has the class's
-      default value: the overrides of a scoped value name are not applied
-      (`bindScoped`), though those of a typedef named that way are. slang
-      gives 7 and 4.
+- [ ] `bugfix/scoped-parameter-of-specialization`: a bare `C#(7)::N` has the
+      specialization's value (`bugfix/unpacked-array-limit`), but these
+      still read the class's default: a qualified `pkg::C#(4)::P`, a typedef
+      of a specialization (`typedef C#(7) T;` then `T::N`), and a parameter
+      inherited from a specialized base (`class E extends B #(9);` then
+      `E::K`). slang applies the specialization in all three.
 - [ ] `bugfix/specialization-default-from-parameter`: a parameter whose
       default names an earlier one takes the default worked out without the
       earlier one's value. For a value, `class C #(int N = 4, int M = N*2)`
@@ -649,6 +650,93 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/rand-mode-call-on-struct`: `s.rand_mode(1)` with `s` a struct
       is not reported; slang reports that `s_t` has no member `rand_mode`
       (LRM 7.2, 18.8). Already so on devel.
+- [x] `bugfix/unpacked-array-limit`: an unpacked dimension may have 2^24
+      elements (LRM 7.4.2), not 2^20, and its bounds any 32-bit integer
+      (`int a [2147483645:2147483647]`); a vector stays at 2^20 bits (LRM
+      6.9.1). `$bits` and bit-stream casts count past 2^20 bits. A dimension
+      over the limit is reported for each instance, citing no clause (a limit
+      of this tool), where it made the type invalid silently. Nested
+      dimensions are not limited together, as before: what is built per
+      element is. A constant aggregate of more than 2^20 values (counting
+      through nested arrays and structs) is refused with a `constant-limit`
+      before it is built, so `localparam logic [7:0] P [2**24] = '{default:
+      0}` costs 9 MB, not gigabytes, and a 3-D `'{default: v}` localparam of
+      2^28 elements no longer takes 22 s and 8 GB. A nested one between 2^20
+      and 2^24 values, which devel evaluated (4096 structs of 4096 bytes in
+      1.3 s and 635 MB), is now refused too; slang refuses a constant of over
+      2^23 bits. An unpacked array, struct or union of more than 2^31-1 bytes
+      is refused as slang refuses it (each element counts its bits, a string
+      or handle one; a class handle does not count its class's properties,
+      where slang does). One assignment pattern gives values to at most 2^24
+      elements of unpacked arrays with the patterns nested in it, each counted
+      per element of the outermost it stands for (a vector element counts
+      once, whatever its bits, and a struct element as the elements of its
+      unpacked array members, or once if it has none, so `s_t arr [2**24] =
+      '{default: 0}` is accepted, in 523 MB); more is
+      reported and not bound; a replication is not written out item by item,
+      so one longer than its target is reported at no cost. `$bits` past
+      2^31-1 is a limit (`bits-limit`), citing no clause, reported where the
+      call is bound: in a constant expression, an assignment (a cast's width
+      included), an expression statement (a task's argument included), a
+      return value, an `if` condition and a port connection; and an
+      override over a limit (an error, not a warning) is not also "has no
+      value". A constant over the limit is refused, and so is every
+      expression that needed its value, quietly, while their other operands
+      are still evaluated: in `localparam int Q = P[x];` the non-constant `x`
+      is still reported. `C#(4)::P` has the value and type of the
+      specialization, not of the default, so a class constant over the limit
+      is refused as a module one is. Every walk over the parts of a type (sizes, shapes,
+      four-state, fingerprints, matching, lint's conversions) works out each
+      struct or union once, so forty nested structs of two members each, which
+      the raised limits let through, cost forty steps, not 2^40.
+- [ ] `perf/pattern-items-per-element` (next): a bound assignment pattern has
+      one item and one element type per element (`BAssignPattern.Items`,
+      `ElemTypes`), 32 bytes each, so `logic [7:0] m [2**24] = '{default: 0};`
+      peaks at about 520 MB, and eight such patterns at 1.5 GB. A compact
+      fill form beside `Items` is an API decision, like
+      `perf/constant-array-fill`.
+- [ ] `perf/real-design-test-memory`: under `-race`, as CI runs them,
+      `TestSharingOnRealDesigns` and `TestIncrementalElaborationOnRealDesigns`
+      (`internal/cli`) peak at 8.4 and 9.0 GB, and the compliance case
+      `slang/hierarchy/generate-loops-too-many-iterations` takes 2 GB without
+      it. Already so on devel (8.6, 9.2 and 2.1 GB).
+- [ ] `bugfix/limit-reports-args-packed-structs`: a function or task
+      argument whose unpacked dimension is over the limit is not reported at
+      the argument, and a packed struct or union wider than 2^20 bits is
+      silently invalid (slang allows 2^24-1 bits). Both should be reported as
+      limits of this tool, citing no clause. Issue note
+      `svparse-limit-unreported-args-packed-structs.md`.
+- [ ] `bugfix/type-argument-width-limit`: a packed dimension over the 2^20
+      bit limit in a type given as an argument (`$bits(logic [511:0]
+      [2**24-1:0])`) is not reported, where the same type in a declaration is.
+      slang reports it.
+- [ ] `bugfix/inside-unbounded-constant`: `localparam bit Z = 3 inside
+      {[1:$]};` has no value ("parameter has no value"): `$` as a bound of an
+      `inside` range is not evaluated (LRM 11.4.13). slang accepts it. Already
+      so on devel.
+- [ ] `bugfix/package-typedef-limit-unreported`: a package constant over the
+      constant limit, used only in a package typedef's dimension (`typedef
+      logic [P[0]:0] t;` used as `pk::t w;`), is not reported. Already so on
+      devel.
+- [ ] `bugfix/bits-limit-in-other-expressions`: `$bits` past 2^31-1 is not
+      reported in a case expression or item, a `while` or `for` condition, an
+      index on the left-hand side of an assignment, an assertion, a
+      right-hand side assignment pattern that is not typed by itself, a gate
+      terminal (`and g(o, $bits(big), x[0]);`), a delay (`assign
+      #($bits(big))`, `#($bits(big)) x = 1;`, `x <= #($bits(big)) 4;`), a
+      `wait` condition, an event control (`@(x == $bits(big))`) or a `repeat`
+      count: no check binds these and reports what binding found.
+- [ ] `bugfix/bits-limit-in-dimension`: `$bits` past 2^31-1 in a
+      declaration's dimension (`logic [$bits(big)-1:0] w;` with `logic
+      [511:0] big [2**24];`) is not reported: the type is silently invalid.
+- [ ] `bugfix/unrooted-body-checks`: the assignment checks (and so the size
+      limit above) do not run on the bodies of `Design.Unrooted`: in `module u
+      #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is
+      not reported. Already so on devel.
+- [ ] `bugfix/array-size-per-instance`: an unpacked dimension whose size a
+      parameter makes zero or negative (`int a [P];` with `c #(0) u ();`) is
+      not reported for the instance; only a size known where it is written
+      is (LRM 7.4.2). slang reports it. Already so on devel.
 
 ## Decisions to make
 
@@ -783,7 +871,10 @@ note under it. The history of how v2.0.1 was built is in git.
       one `sema.Const` (152 bytes) per element, made twice (evaluation, then
       conversion to the parameter's type): a 1M-element `localparam` with
       `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
-      `Const`, an API decision.
+      `Const`, an API decision. A larger one is refused (`maxConstElems`,
+      2^20 values, a limit of this tool citing no clause, with no
+      follow-on errors at its uses); the user decided it stays at 2^20 until
+      this compact storage lands, and this branch raises it.
 - [x] `perf/claim-contention`: a subroutine's return and formal argument types
       are kept once worked out at the top of a request and read without a
       claim, and a claim that staged nothing publishes without the write lock.

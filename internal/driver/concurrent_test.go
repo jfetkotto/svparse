@@ -79,6 +79,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; box #(sub, s) bo; box #(sub, A%[1]d) be; typedef box #(sub, 'x)::T bt; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
+  logic [7:0] huge [W * 4194304]; localparam logic [7:0] LB [2048][1024] = '{default: 8'h1};
   logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
@@ -86,7 +87,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   initial begin
     q = q.find(it) with (it > W && it.index < 3);
     w = vi.s; vi.t = A%[1]d;
-    h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w);
+    h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w, huge[0], LB[1][2]);
   end
 endmodule
 `, i)

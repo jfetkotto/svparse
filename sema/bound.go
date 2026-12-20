@@ -52,6 +52,10 @@ type BName struct {
 	// Hierarchical marks a parameter named through the hierarchy whose value
 	// cannot be known from here, so it is not a constant (LRM 6.20.2).
 	Hierarchical bool
+	// Spec, if set, is the specialization of a class with parameters that
+	// "C#(4)::P" reads the parameter Sym of (LRM 8.25.1): it has that
+	// specialization's value, not the default.
+	Spec *Class
 }
 
 // BTypeRef is a data type used as an operand, as in $bits(T).

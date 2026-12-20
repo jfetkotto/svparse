@@ -136,10 +136,12 @@ type Env struct {
 	// type of its override, which it takes on (LRM 6.20.2). Type resolution
 	// under this Env reads it.
 	Types map[*Symbol]Type
-	// Unset marks parameters that have no default and were given no value, in
-	// an element elaborated as it stands (LRM 6.20.1). Their uses have no
-	// value and nothing is reported for it, where an Env without the mark
-	// reports "has no value". Elaboration sets it.
+	// Unset marks parameters that have no value for a reason already
+	// reported or not to be reported: one with no default and given no value
+	// in an element elaborated as it stands (LRM 6.20.1), or one whose
+	// override did not evaluate. Their uses have no value and nothing is
+	// reported for it, where an Env without the mark reports "has no value"
+	// or evaluates the default. Elaboration sets it.
 	Unset map[*Symbol]bool
 	// MaxSteps bounds the number of expression nodes one top-level
 	// evaluation may spend (see binder.evaluation); the default is ten
@@ -404,7 +406,14 @@ func (b *binder) evaluation() func() {
 }
 
 // notConst reports that an expression is not constant.
+//
+// Not for an expression an operand of which was refused (see eval): it has
+// no value because of that operand, not because it is not constant, and so
+// is refused itself.
 func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any) (Const, bool) {
+	if b.refusedOperand() {
+		return Const{}, false
+	}
 	var pos ast.Position
 	if at != nil {
 		pos = at.Pos()
@@ -414,11 +423,61 @@ func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any
 }
 
 // eval evaluates a bound expression and converts the result to its type.
+//
+// A constant too large to evaluate is refused (constLimit), and so is every
+// expression that fails for want of the value of a refused operand: each
+// eval has a frame on b.refusing that an operand marks when it is refused,
+// and an expression that fails with its frame marked is refused in turn,
+// marking its own operand's frame, so that the limit is reported once, where
+// it trips. A refused expression reports nothing of its own (see notConst),
+// but its other operands are still evaluated (see alsoEval): in "P[x]", with
+// P refused, x is reported as not constant, as it would be if P had a value.
 func (b *binder) eval(be BoundExpr) (Const, bool) {
 	env := b.environment()
 	if env.limit {
 		return Const{}, false
 	}
+	b.refusing = append(b.refusing, false)
+	c, ok := b.evalIn(env, be)
+	k := len(b.refusing) - 1
+	refused := b.refusing[k]
+	b.refusing = b.refusing[:k]
+	if !ok && refused {
+		b.refuse()
+	}
+	return c, ok
+}
+
+// refuse marks the expression being evaluated as refused (see eval).
+func (b *binder) refuse() {
+	if k := len(b.refusing) - 1; k >= 0 {
+		b.refusing[k] = true
+	}
+}
+
+// refusedOperand reports whether an operand of the expression being
+// evaluated was refused (see eval).
+func (b *binder) refusedOperand() bool {
+	k := len(b.refusing) - 1
+	return k >= 0 && b.refusing[k]
+}
+
+// alsoEval evaluates the operands of an expression after one of them was
+// refused, for what they report: each is an operand it would have
+// evaluated, whose own faults stand whatever the refused one's value (see
+// eval). Their values are not wanted.
+func (b *binder) alsoEval(bes ...BoundExpr) {
+	if !b.refusedOperand() {
+		return
+	}
+	for _, be := range bes {
+		if be != nil {
+			b.eval(be)
+		}
+	}
+}
+
+func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 	env.steps++
 	if env.steps > env.MaxSteps {
 		env.limit = true
@@ -536,6 +595,12 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 	if n.Hierarchical {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
+	if n.Spec != nil {
+		var c Const
+		var ok bool
+		b.inSpecialization(n.Spec, func() { c, ok = b.evalSymbol(n) })
+		return c, ok
+	}
 	if n.Via == nil {
 		return b.evalSymbol(n)
 	}
@@ -622,14 +687,23 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		env.cache[sym] = c
 		return c, true
 	}
+	if env.Unset[sym] {
+		// No value, for a reason already reported: an override that did
+		// not evaluate, or one an unrooted element is not given.
+		return Const{}, false
+	}
 	if decl.DefaultExpr == nil {
-		if env.Unset[sym] {
-			return Const{}, false
-		}
 		if !decl.Assigned { // a malformed default is a syntax error already
 			b.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 		}
 		return Const{}, false
+	}
+	if len(decl.UnpackedDims) > 0 || decl.Type.Name != "" {
+		// A value too large to evaluate is refused before its default is
+		// bound, which for '{default: v} is a bound item per element.
+		if t := b.typeOfSymbol(sym); constTooLarge(t) {
+			return b.constLimitAt(decl.DefaultExpr, t)
+		}
 	}
 	info := b.paramBound(sym, decl)
 	if info.bound == nil {
@@ -844,6 +918,9 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	}
 	x, ok := b.eval(n.X)
 	if !ok {
+		if n.Op != "&&" && n.Op != "||" && n.Op != "->" {
+			b.alsoEval(n.Y) // not one the left might have kept from running
+		}
 		return Const{}, false
 	}
 	// && and || do not evaluate their right operand once the left decides
@@ -1098,6 +1175,7 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		}
 		c, ok := b.eval(el)
 		if !ok {
+			b.alsoEval(rest(n.Elems, el)...)
 			return Const{}, false
 		}
 		if c.Kind == ConstReal {
@@ -1132,6 +1210,7 @@ func (b *binder) evalStream(n *BStream) (Const, bool) {
 	for _, el := range n.Elems {
 		c, ok := b.eval(el)
 		if !ok {
+			b.alsoEval(rest(n.Elems, el)...)
 			return Const{}, false
 		}
 		if c.Kind != ConstInt {
@@ -1179,6 +1258,7 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 	for i, el := range n.Elems {
 		c, ok := b.eval(el)
 		if !ok {
+			b.alsoEval(n.Elems[i+1:]...)
 			return Const{}, false
 		}
 		if env.cur != nil {
@@ -1191,8 +1271,8 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 			}
 			items = c.Elems
 		}
-		if len(out.Elems)+len(items) > maxElems {
-			return b.notConst("10.10", n.src, "the concatenation has too many elements")
+		if len(out.Elems)+len(items) > maxConstElems {
+			return b.constLimitAt(n.src, n.typ)
 		}
 		for _, it := range items {
 			if isUnpackedAggregate(elem) {
@@ -1216,6 +1296,7 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	cnt, ok := b.eval(n.Count)
 	if !ok {
+		b.alsoEval(n.Elems...)
 		return Const{}, false
 	}
 	k, ok := cnt.Int64()
@@ -1226,6 +1307,9 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	for _, el := range n.Elems {
 		c, ok := b.eval(el)
 		if !ok || c.Kind == ConstReal {
+			if !ok {
+				b.alsoEval(rest(n.Elems, el)...)
+			}
 			return Const{}, false
 		}
 		parts = append(parts, c.Int)
@@ -1347,7 +1431,7 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 		}
 		return out
 	case ConstInt:
-		if n < 1 || n > maxElems {
+		if n < 1 || constTooLarge(t) {
 			return c
 		}
 		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
@@ -1407,6 +1491,9 @@ func (b *binder) evalIndex(n *BIndex) (Const, bool) {
 	if ok && x.Kind == ConstAssoc {
 		return b.assocElement(n, x)
 	}
+	if !ok {
+		b.alsoEval(n.Index)
+	}
 	if !ok || x.Kind != ConstInt {
 		return b.notConst("11.5.1", n.src, "only a constant vector can be indexed in a constant expression")
 	}
@@ -1433,6 +1520,9 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 	x, ok := b.eval(n.X)
 	if ok && x.Kind == ConstArray {
 		return b.evalSlice(n, x)
+	}
+	if !ok {
+		b.alsoEval(n.Left, n.Right)
 	}
 	if !ok || x.Kind != ConstInt {
 		return b.notConst("11.5.1", n.src, "only a constant vector or unpacked array can be selected in a constant expression")
@@ -1496,8 +1586,11 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 		lo, hi = l-r+1, l
 	}
 	count := hi - lo + 1
-	if count < 1 || count > maxElems {
+	if count < 1 {
 		return b.notConst("7.4.6", n.src, "the slice does not select a valid number of elements")
+	}
+	if count > maxConstElems {
+		return b.constLimitAt(n.src, n.typ)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
 	for i := range out.Elems {
@@ -1532,23 +1625,43 @@ func (b *binder) evalInt(be BoundExpr) (int64, bool) {
 }
 
 func (b *binder) evalInside(n *BInside) (Const, bool) {
+	// After a refused operand, the items not yet evaluated still are, for
+	// what they report (see alsoEval).
+	alsoFrom := func(i int) {
+		for _, r := range n.Ranges[i:] {
+			if rg, ok := r.(*BRange); ok {
+				b.alsoEval(rg.Lo, rg.Hi)
+			} else {
+				b.alsoEval(r)
+			}
+		}
+	}
 	x, ok := b.eval(n.X)
+	if !ok {
+		alsoFrom(0)
+	}
 	if !ok || x.Kind != ConstInt {
 		return Const{}, false
 	}
 	result := svint.FromBit(svint.Bit0)
-	for _, r := range n.Ranges {
+	for i, r := range n.Ranges {
 		var m svint.Value
 		if rg, ok := r.(*BRange); ok {
 			lo, ok1 := b.eval(rg.Lo)
 			hi, ok2 := b.eval(rg.Hi)
 			if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
+				if !ok1 || !ok2 {
+					alsoFrom(i + 1)
+				}
 				return Const{}, false
 			}
 			m = svint.LogicalAnd(svint.Ge(x.Int, lo.Int), svint.Le(x.Int, hi.Int))
 		} else {
 			v, ok := b.eval(r)
 			if !ok || v.Kind != ConstInt {
+				if !ok {
+					alsoFrom(i + 1)
+				}
 				return Const{}, false
 			}
 			m = svint.WildEq(x.Int, v.Int)
@@ -1668,6 +1781,9 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	if aa, ok := Resolve(n.typ).(*AssocArray); ok {
 		return b.evalAssocPattern(n, aa)
 	}
+	if !isPackedType(n.typ) && constTooLarge(n.typ) {
+		return b.constLimitAt(n.src, n.typ)
+	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
 	// Items that bindPattern shared ("default:", a replication) are the same
 	// bound value for elements of the same type. If evaluating it has no
@@ -1685,6 +1801,12 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 		}
 		c, ok := b.eval(it)
 		if !ok {
+			// Each item once: '{default: v} repeats one per element.
+			for j, later := range n.Items[i+1:] {
+				if later != n.Items[i+j] {
+					b.alsoEval(later)
+				}
+			}
 			return Const{}, false
 		}
 		v := b.conv(c, n.ElemTypes[i])
@@ -1768,4 +1890,14 @@ func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
 		bit = svint.Bit1
 	}
 	return intConst(svint.FromBit(bit)), true
+}
+
+// rest is the elements of list after el.
+func rest(list []BoundExpr, el BoundExpr) []BoundExpr {
+	for i, x := range list {
+		if x == el {
+			return list[i+1:]
+		}
+	}
+	return nil
 }

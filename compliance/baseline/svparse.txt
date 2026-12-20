@@ -273,7 +273,7 @@ slang/class/dist-range-with-real-values-requires-a-weight	false-accept missing=5
 slang/class/empty-parameter-assignment-for-non-generic-class-can-be-down	wrong-line missing=9,10,12	slang-corpus/class-specialisation-required
 slang/class/enum-value-initializers-can-refer-to-this-in-methods	false-accept missing=12,17	slang-corpus/this-super-and-static-context
 slang/class/extend-from-final-class	false-accept missing=5	slang-corpus/final-specifier-rules
-slang/class/generic-class-names	wrong-line missing=34 extra=8	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/class-specialisation-required
+slang/class/generic-class-names	wrong-line missing=34	slang-corpus/class-specialisation-required
 slang/class/generic-class-scope-resolution-without-parameters-can-be-dow	wrong-line extra=8	svparse-module-without-parameter-default-elaborated-as-top
 slang/class/generic-class-typedefs	false-reject extra=11	svparse-enum-declared-in-header-not-constant
 slang/class/inherit-with-out-of-band-constructor	wrong-line missing=6 extra=7	slang-corpus/base-constructor-arguments-required
@@ -460,7 +460,7 @@ slang/expression/selects-of-vectored-nets	wrong-line missing=15	slang-corpus/sel
 slang/expression/set-membership-can-use-unbounded-literals	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/size-cast-of-streaming-concatenation	false-accept missing=4,5,6	slang-corpus/cast-operand-types
 slang/expression/static-casts-propagate-type-correctly-and-don-t-truncate	false-reject extra=9	slang-corpus/unsure
-slang/expression/stream-operator-size-overflow	wrong-line missing=5,9,14,17,23,30 extra=34,42	slang-corpus/streaming-operator-rules, slang-corpus/not-bugs
+slang/expression/stream-operator-size-overflow	wrong-line missing=5,9,14,17,23,30 extra=4,11,16,27,34,42	slang-corpus/streaming-operator-rules, slang-corpus/not-bugs, svparse-array-size-limit (a tool limit LRM 6.9.1 and 7.4.2 allow: 2^24 elements in an unpacked dimension, 2^20 bits in a vector)
 slang/expression/string-out-of-bounds-accesses	wrong-line missing=4 extra=9	slang-corpus/select-of-a-string-associative-array-or-vectored-net, slang-corpus/compound-assignment-to-a-string-index-in-constant-function
 slang/expression/string-replication-count-invalid-in-constant-expression	wrong-line missing=4 extra=6	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/concatenation-rules
 slang/expression/string-replication-count-zero	wrong-line missing=11	slang-corpus/concatenation-rules
@@ -542,7 +542,7 @@ slang/interface/virtual-interface-consteval-should-fail	false-accept missing=8	s
 slang/interface/virtual-interface-declaration-errors	false-accept missing=16,18	slang-corpus/virtual-interface-restrictions
 slang/interface/virtual-interface-upward-refs-without-a-usable-source-range	wrong-line missing=7,21	slang-corpus/virtual-interface-restrictions
 slang/interface/wildcard-connection-to-generic-interface-port	false-accept missing=10	slang-corpus/implicit-port-connection-from-import
-slang/lookup/bind-instantiation-can-t-see-into-unit-can-t-import	wrong-line missing=25 extra=12	svparse-module-without-parameter-default-elaborated-as-top, svparse-undeclared-names-not-reported, slang-corpus/implicit-port-connection-from-import
+slang/lookup/bind-instantiation-can-t-see-into-unit-can-t-import	wrong-line missing=25	svparse-undeclared-names-not-reported, slang-corpus/implicit-port-connection-from-import
 slang/lookup/class-member-access	wrong-line missing=30 extra=25	slang-corpus/this-super-and-static-context, slang-corpus/protected-envelope-not-skipped
 slang/lookup/enum-base-type-cycles	false-accept missing=3,7,11,12,14	svparse-undeclared-names-not-reported, slang-corpus/package-import-export-rules
 slang/lookup/enum-initializer-cycle	wrong-line missing=8	slang-corpus/constant-function-restrictions
@@ -925,6 +925,7 @@ slang/systemfunc/assertcontrol-allows-empty-optional-arguments	false-accept miss
 slang/systemfunc/assertion-control-of-sequence-and-property-declarations	wrong-line missing=12 extra=13	svparse-too-few-or-many-arguments-not-reported, slang-corpus/not-bugs
 slang/systemfunc/associative-array-method-errors	wrong-line missing=9,16,21	slang-corpus/array-method-element-types, slang-corpus/system-task-argument-types
 slang/systemfunc/associative-array-non-const-methods	false-accept missing=10	slang-corpus/array-method-element-types
+slang/systemfunc/bits-of-32bit-sized-type	false-reject extra=2	svparse-array-size-limit (a tool limit LRM 6.9.1 and 7.4.2 allow: 2^24 elements in an unpacked dimension, 2^20 bits in a vector)
 slang/systemfunc/conversion-system-function-argument-errors	wrong-line missing=5	slang-corpus/system-task-argument-types
 slang/systemfunc/countdrivers-argument-checking	false-accept missing=16,17,18,19,24,25,26,29,30	slang-corpus/system-task-argument-types
 slang/systemfunc/coverage-function-non-string-value-argument-error	false-accept missing=6	slang-corpus/system-task-argument-types
@@ -979,7 +980,6 @@ slang/systemfunc/v1800-2023-clarification-severity-system-tasks-should-work-i	fa
 slang/systemfunc/warning-for-skipped-system-tasks-in-constant-functions	wrong-line missing=7 extra=5	slang-corpus/constant-function-restrictions
 slang/systemfunc/weak-reference-errors	false-accept missing=3,4	slang-corpus/class-specialisation-required, slang-corpus/weak-reference-type-argument
 slang/tautology/self-compare-of-class-members-via-different-handles-gh-2027	false-reject extra=20,23	svparse-this-super-local-this-rejected
-slang/type/array-elements-max-size	false-accept missing=3,4	slang-corpus/not-bugs
 slang/type/array-state-conversions-disallowed-without-compat-flag	wrong-line missing=10	svparse-enum-port-connections-not-checked
 slang/type/associative-array-invalid-index-type	false-accept missing=3,9	slang-corpus/unsure, slang-corpus/associative-index-type
 slang/type/dimension-requires-a-constant-range	false-accept missing=4	slang-corpus/dimension-rules
@@ -1007,7 +1007,7 @@ slang/type/inline-enums-in-generate-loop-headers-can-t-escape	false-reject extra
 slang/type/inline-enums-in-rewritten-syntax-trees	false-reject extra=4	slang-corpus/not-bugs
 slang/type/inline-enums-used-from-nested-scopes	false-reject extra=8	slang-corpus/not-bugs
 slang/type/invalid-unpacked-dimensions	wrong-line missing=3,4,5	slang-corpus/covergroup-bins-rules, slang-corpus/not-bugs
-slang/type/max-object-size-tests	false-accept missing=5,6,7,10,11,15,25,26	slang-corpus/not-bugs
+slang/type/max-object-size-tests	wrong-line missing=10,11,15,25,26 extra=16,17	slang-corpus/not-bugs, svparse-array-size-limit (a tool limit LRM 6.9.1 and 7.4.2 allow: 2^24 elements in an unpacked dimension, 2^20 bits in a vector)
 slang/type/more-enum-member-lookup-cases	false-reject extra=2,3,6,7,8,9,12,13,22,30,31	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
 slang/type/nettype-alias-chains-and-cycles	false-accept missing=3,11,15	svparse-recursive-default-argument-not-reported, slang-corpus/unsure
 slang/type/operators-on-enum-operands-use-the-enum-base-type	wrong-line missing=19,20 extra=10,11	slang-corpus/elaboration-severity-from-macro, slang-corpus/not-bugs
@@ -1016,7 +1016,6 @@ slang/type/packed-union-member-cannot-have-initializer	false-accept missing=3	sl
 slang/type/recursive-typedef-regress	wrong-line extra=5,6	the same damage, reported on other lines (slang-corpus/README)
 slang/type/struct-enum-member-lookup	false-reject extra=5	slang-corpus/unsure
 slang/type/subroutine-ref-arg-type-checking	false-accept missing=12	slang-corpus/ref-argument-restrictions
-slang/type/type-dimension-overflow-regress	false-accept missing=2	slang-corpus/not-bugs
 slang/type/typedef-type-param-colon-access-regress-gh-471	false-reject extra=5	svparse-let-in-statement-block-rejected
 slang/type/unbounded-literals-can-only-be-converted-to-simple-bit-vecto	false-accept missing=2	svparse-unbounded-assigned-to-real-accepted
 slang/type/unpacked-struct-member-initializer-must-be-constant	false-accept missing=4	slang-corpus/initializer-not-constant
