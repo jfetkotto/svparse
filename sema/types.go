@@ -791,7 +791,7 @@ func Bits(t Type) (int, bool) { return bitsAt(t, maxWidth, 0) }
 func bitCount(t Type) (int, bool) { return bitsAt(t, maxBitCount, 0) }
 
 // maxBitCount bounds a count of bits that is only counted, never made into a
-// value: the largest int, which is what $bits returns (LRM 20.6.2).
+// value: the largest 32-bit integer, the type $bits returns (LRM 20.6.2).
 const maxBitCount = math.MaxInt32
 
 // bitsAt is Bits at a depth of types within types, failing over limit bits: a

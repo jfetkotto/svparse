@@ -36,7 +36,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
-		// A size past the int $bits returns is a limit of this tool, not
+		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2 (see BitsLimits for a call nothing evaluates).
 		if t := b.argType(n); !IsInvalid(t) && bitsOverInt(t) {
 			b.bitsOverLimit(n.src, t)
@@ -228,8 +228,8 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	return b.notConst("11.2.1", n.src, "%s is not a constant function", n.Name)
 }
 
-// bitsOverInt reports a type whose size in bits is known but past the int
-// $bits returns: a limit of this tool, not one of LRM 20.6.2.
+// bitsOverInt reports a type whose size in bits is known but past the
+// integer $bits returns (LRM 20.6.2): a limit of this tool, not a rule.
 func bitsOverInt(t Type) bool {
 	if _, ok := bitCount(t); ok {
 		return false
@@ -254,10 +254,11 @@ func bitsLimit(e ast.Expr, t Type) diag.Diagnostic {
 }
 
 // BitsLimits reports the calls of $bits in be whose argument has more bits
-// than the int $bits returns (LRM 20.6.2): a limit of this tool, citing no
-// clause. A call in a constant expression reports it when it is evaluated;
-// one anywhere else is never evaluated here, so a check of the expressions
-// of a design element asks this of each.
+// than the integer $bits returns (LRM 20.6.2): a limit of this tool, citing
+// no clause. A call in a constant expression reports it when it is
+// evaluated; one anywhere else is never evaluated here, so the checks of a
+// design element's assignments, statement expressions and port connections
+// ask this of the expressions they bind.
 func BitsLimits(be BoundExpr) []diag.Diagnostic {
 	var out []diag.Diagnostic
 	WalkBound(be, func(x BoundExpr) bool {

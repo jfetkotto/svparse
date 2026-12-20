@@ -675,7 +675,10 @@ note under it. The history of how v2.0.1 was built is in git.
       '{default: 0}` is accepted, in 523 MB); more is
       reported and not bound; a replication is not written out item by item,
       so one longer than its target is reported at no cost. `$bits` past
-      2^31-1 is a limit, citing no clause, wherever it is called, and an
+      2^31-1 is a limit, citing no clause, in a constant expression, an
+      assignment, an expression statement, a return value, an `if` condition
+      and a port
+      connection, and an
       override over a limit (an error, not a warning) is not also "has no
       value". A constant over the limit is refused, and so is every
       expression that needed its value, quietly, while their other operands
@@ -715,6 +718,11 @@ note under it. The history of how v2.0.1 was built is in git.
       constant limit, used only in a package typedef's dimension (`typedef
       logic [P[0]:0] t;` used as `pk::t w;`), is not reported. Already so on
       devel.
+- [ ] `bugfix/bits-limit-in-other-expressions`: `$bits` past 2^31-1 is not
+      reported in a case expression or item, a loop condition, an index on
+      the left-hand side of an assignment, an assertion, or a right-hand side
+      assignment pattern that is not typed by itself: none of these is bound
+      by a check that asks `sema.BitsLimits`.
 - [ ] `bugfix/bits-limit-in-dimension`: `$bits` past 2^31-1 in a
       declaration's dimension (`logic [$bits(big)-1:0] w;` with `logic
       [511:0] big [2**24];`) is not reported: the type is silently invalid.

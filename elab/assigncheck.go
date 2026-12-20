@@ -682,8 +682,9 @@ var (
 )
 
 // operands reports the operands that an operator cannot take together, from
-// what binding be found, and the $bits calls in it past the int they return
-// (sema.BitsLimits), which outside a constant expression nothing evaluates.
+// what binding be found, and the $bits calls in it past the integer they
+// return (sema.BitsLimits), which outside a constant expression nothing
+// evaluates.
 // Its other diagnostics have checks of their own, or are not sure enough to
 // report from here.
 func (c *assignChecker) operands(be sema.BoundExpr, ds []diag.Diagnostic) {

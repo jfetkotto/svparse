@@ -425,3 +425,28 @@ endmodule
 		t.Fatalf("want the step limit once, got %v", ds)
 	}
 }
+
+// $bits past an integer in a port connection is reported too, named or
+// positional: nothing evaluates a connection either.
+func TestBitsOverInt32InPortConnections(t *testing.T) {
+	_, ds := elaborate(t, `module sub(input int a); initial $display(a); endmodule
+module top;
+  typedef logic [1023:0] w_t;
+  typedef w_t big_t [2**22];
+  big_t big;
+  sub u(.a($bits(big)));
+  sub u2($bits(big));
+  initial big[0] = 0;
+endmodule
+`, Options{CheckAssignments: true})
+	lines := map[int]int{}
+	for _, d := range ds {
+		if d.Code != diag.CodeConstantLimit || d.Clause != "" {
+			t.Errorf("unexpected %v", d)
+		}
+		lines[d.Range.Line]++
+	}
+	if len(ds) != 2 || lines[5] != 1 || lines[6] != 1 {
+		t.Fatalf("want $bits reported at both connections, got %v", ds)
+	}
+}
