@@ -172,6 +172,11 @@ lrm/ch8/8.23-scope-through-instance.sv	26.3	the finding is an undeclared name, w
 lrm/ch8/8.23-scope-unknown-member.sv	26.3	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch8/8.25-parameterized-class-different-specializations.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch8/8.25-parameterized-class-wrong-type.sv	6.16	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch8/8.25-specialization-enums-of-two-packages.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch8/8.25-specialization-signed-no-range.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch8/8.25-specialization-typedefs-of-one-name.sv	7.6	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch8/8.25-specialization-untyped-value.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch8/8.25-specialization-value-in-type-context.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch8/8.26-interface-class-instantiated.sv	8.26.5	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch8/8.26.4-interface-class-new.sv	8.26.5	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch8/8.26.5-interface-class-assigned-to-class.sv	8.16	cites the assignment or cast rule of the type involved; the test files it under another side of it

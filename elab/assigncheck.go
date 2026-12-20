@@ -26,7 +26,7 @@ import (
 // "new", a concatenation into an unpacked array, a streaming concatenation),
 // are left alone.
 func (e *elaborator) checkAssignments(d *Design) {
-	sp := &specs{seen: map[string]bool{}}
+	sp := &specs{}
 	e.checkNodes(d, sp)
 	e.checkOutsideDesign(sp)
 	e.checkSpecializations(sp)

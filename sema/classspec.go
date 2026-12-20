@@ -1,10 +1,13 @@
 package sema
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // specialize makes the specialization of the class sym that the type
@@ -29,6 +32,25 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 			return base // inside another parameterized class: its parameters may be the values
 		}
 	}
+	spec, ok, bad := b.specializeArgs(sym, cl, decl, t.ParamOverrides)
+	switch {
+	case len(bad) > 0:
+		// A value that cannot be assigned to its parameter makes no
+		// specialization (LRM 6.20.2); it is reported where it is written
+		// (checkClassOverrides), and nothing else is said of the type.
+		return Invalid
+	case !ok:
+		return base
+	}
+	return spec
+}
+
+// specializeArgs makes the specialization of the class cl, declared as decl by
+// sym, that the values ovs give, written where b is. ok is false when a value
+// cannot be worked out here. bad holds the values that definitely cannot be
+// assigned to their parameter (LRM 6.20.2), the first of them: then there is
+// no specialization.
+func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []ast.ParamOverride) (spec *Class, ok bool, bad []diag.Diagnostic) {
 	var formal []*ast.Parameter
 	for i := range decl.Params {
 		if !decl.Params[i].IsLocal {
@@ -36,11 +58,11 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 		}
 	}
 	given := map[string]ast.Expr{}
-	for i, po := range t.ParamOverrides {
+	for i, po := range ovs {
 		name := po.Name
 		if name == "" {
 			if i >= len(formal) {
-				return base
+				return nil, false, nil
 			}
 			name = formal[i].Name
 		}
@@ -53,42 +75,159 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
 	var parts []string
+	var spenv *Env // the values so far, for a parameter's type that names them
 	for _, p := range formal {
 		psym := sym.Child.syms[key(p.Name)]
 		if psym == nil {
-			return base
+			return nil, false, nil
 		}
 		src, at := given[canonName(p.Name)], here
 		if src == nil {
 			src, at = p.DefaultExpr, inside
 		}
 		if src == nil {
-			return base
+			return nil, false, nil
 		}
 		if p.Type.Name == "type" {
 			v := at.typeFromName(src)
 			if unknownType(v) || isTypeParam(Resolve(v)) || len(at.diags()) != 0 {
-				return base
+				return nil, false, nil
 			}
 			types[psym] = v
 			parts = append(parts, p.Name+"="+v.String())
 			continue
 		}
-		be := at.bindSelf(src)
-		if be == nil || IsInvalid(be.Type()) {
-			return base
+		if spenv == nil {
+			spenv = &Env{Params: params, Types: types, MaxSteps: here.environment().MaxSteps}
 		}
-		v, ok := at.eval(be)
-		if !ok || v.Invalid() || len(at.diags()) != 0 {
-			return base
+		// A default is taken as the same value written as an override would
+		// be, so that C#() and C#(5) of "parameter P = 5" are one
+		// specialization (LRM 8.25 b): the same value of the same type.
+		v, vt, ok, bad := at.classValueOverride(inside, psym, p, src, spenv)
+		if len(bad) > 0 && at == here {
+			// The rule broken is that an override be assignment compatible
+			// with the parameter's type (LRM 6.20.2).
+			d := bad[0]
+			d.Clause = "6.20.2"
+			d.Message = fmt.Sprintf("parameter %q of class %q: %s", p.Name, decl.Name, d.Message)
+			return nil, false, []diag.Diagnostic{d}
+		}
+		if !ok || len(at.diags()) != 0 {
+			return nil, false, nil
+		}
+		if vt != nil {
+			// The final value, of the type the parameter takes from it, so
+			// that values of one type are compared alike (LRM 8.25 b).
+			v = inside.conv(v, vt)
+			types[psym] = vt
 		}
 		params[psym] = v
-		parts = append(parts, p.Name+"="+v.String())
+	}
+	for psym, v := range params {
+		parts = append(parts, psym.Name+"="+v.String())
 	}
 	sort.Strings(parts)
-	spec := *cl
-	spec.Generic, spec.key, spec.params, spec.types = cl, strings.Join(parts, ","), params, types
-	return &spec
+	sp := *cl
+	sp.Generic, sp.key, sp.params, sp.types = cl, strings.Join(parts, ","), params, types
+	return &sp, true, nil
+}
+
+// classValueOverride evaluates e, written where b is, as the value given to
+// the value parameter psym, declared as p in the class scope cs. A parameter
+// with an explicit type is given its value as by an assignment to that type
+// (LRM 6.20.2, 10.8): e is evaluated in the context of the type (LRM 11.6.1),
+// so "'1" is all ones of it and "8'hFF + 8'h01" is 256 for an int, and then
+// converted. One with no type, or only a signing, keeps the value, and takes
+// a type from it, which is returned as vt (nil for a typed parameter): a
+// vector of the value's size, signed as declared (LRM 6.20.2). inside is a
+// quiet binder in the class's scope with no environment; env holds the
+// values of the parameters before psym, for a type that names them.
+func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Parameter, e ast.Expr, env *Env) (c Const, vt Type, ok bool, bad []diag.Diagnostic) {
+	cs := inside.scope
+	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
+		var target Type
+		if len(p.Type.PackedDims) == 0 && len(p.UnpackedDims) == 0 && p.Type.PackageQualifier == "" && !p.Type.Plain && ident.Keyword(p.Type.Name) {
+			// A built-in type, which no other parameter can change: from
+			// the model's cache.
+			target = inside.typeOfSymbol(psym)
+		} else {
+			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building}
+			defer at.evaluation()()
+			target = at.typeOfSymbol(psym)
+			if len(at.diags()) != 0 {
+				return Const{}, nil, false, nil
+			}
+		}
+		if IsInvalid(target) || len(inside.diags()) != 0 {
+			return Const{}, nil, false, nil
+		}
+		// What binding reports is kept apart, to find in it a value that
+		// cannot be assigned to the parameter's type (LRM 6.20.2).
+		ab := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical}
+		be := ab.bindAssign(target, e)
+		ds := ab.diags()
+		b.set.AddAll(ds)
+		if bad = incompatibleOverride(ds, e); bad != nil && mentionsUntypedParam(b.scope, e) {
+			bad = nil // its type is that of its final value, not known here
+		}
+		if be == nil || IsInvalid(be.Type()) || bad != nil {
+			return Const{}, nil, false, bad
+		}
+		c, ok = b.eval(be)
+		if !ok || c.Invalid() {
+			return Const{}, nil, false, nil
+		}
+		return b.convAssign(c, target), nil, true, nil
+	}
+	be := b.bindSelf(e)
+	if be == nil || IsInvalid(be.Type()) {
+		return Const{}, nil, false, nil
+	}
+	c, ok = b.eval(be)
+	if !ok || c.Invalid() {
+		return Const{}, nil, false, nil
+	}
+	return c, signedAs(&p.Type, inside.overrideType(p, be.Type())), len(inside.diags()) == 0, nil
+}
+
+// incompatibleOverride picks from ds, what binding the value e of a class
+// parameter as an assignment to the parameter's type reported, the finding
+// that e itself cannot be assigned to it, or needs a cast (LRM 6.22.3); nil
+// if there is none.
+func incompatibleOverride(ds []diag.Diagnostic, e ast.Expr) []diag.Diagnostic {
+	at := e.Pos()
+	for _, d := range ds {
+		if (d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeCastRequired) && d.Range == at {
+			return []diag.Diagnostic{d}
+		}
+	}
+	return nil
+}
+
+// mentionsUntypedParam reports whether e, looked up from s, names a parameter
+// declared with no type: its type is that of its final value (LRM 6.20.2),
+// which an override elsewhere may change, so what e can be assigned to is not
+// known here.
+func mentionsUntypedParam(s *Scope, e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		var sym *Symbol
+		switch x := n.(type) {
+		case *ast.Ident:
+			sym = s.Lookup(x.Name).Symbol
+		case *ast.ScopedName:
+			if path, ok := scopedPath(x); ok {
+				sym = s.LookupQualified(path).Symbol
+			}
+		}
+		if sym != nil && sym.Kind == SymParameter {
+			if p, ok := sym.Decl.(*ast.Parameter); ok && p.Type.Name == "" && len(p.Type.PackedDims) == 0 {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // inSpecialization runs f with the parameter values of the specialization t,

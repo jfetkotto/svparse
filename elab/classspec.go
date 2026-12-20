@@ -1,8 +1,7 @@
 package elab
 
 import (
-	"fmt"
-	"strings"
+	"reflect"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
@@ -25,13 +24,66 @@ type classSpec struct {
 	decl  *ast.Class
 	scope *sema.Scope
 	env   *sema.Env
-	key   string // what tells specializations apart (see noteClass)
+	args  []specArg // what tells specializations apart (see sameArgs)
+	hash  uint64    // a hash of decl and args, to find the candidates
+	next  int       // 1 + the index in specs.list of the next of the same hash, or 0
+}
+
+// specArg is one parameter value a specialization is written with: a type for
+// a type parameter, else a value.
+type specArg struct {
+	sym *sema.Symbol
+	typ sema.Type
+	fp  uint64 // sema.Fingerprint of typ
+	val sema.Const
+}
+
+// sameArgs reports whether two specializations of one class are written with
+// the same parameters (LRM 8.25): matching types (LRM 6.22.1) and identical
+// values. Not their text: two typedefs "t_t" of different modules print alike
+// and are different types. The fingerprints must agree too, so that a class
+// that is not a specialization, which matches any, is not taken for one: two
+// specializations told apart wrongly are only checked twice.
+func sameArgs(a, b []specArg) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := &a[i], &b[i]
+		if x.sym != y.sym || (x.typ == nil) != (y.typ == nil) {
+			return false
+		}
+		if x.typ != nil && (x.fp != y.fp || !sema.Matches(x.typ, y.typ)) || x.typ == nil && !x.val.Identical(y.val) {
+			return false
+		}
+	}
+	return true
 }
 
 // specs is the specializations found so far, each once.
 type specs struct {
-	seen map[string]bool
+	seen map[uint64]int // by hash, 1 + the index in list of the last added
 	list []classSpec
+}
+
+// has reports whether sp holds a specialization of decl with args.
+func (sp *specs) has(decl *ast.Class, args []specArg, h uint64) bool {
+	for i := sp.seen[h]; i != 0; i = sp.list[i-1].next {
+		if cs := &sp.list[i-1]; cs.decl == decl && sameArgs(cs.args, args) {
+			return true
+		}
+	}
+	return false
+}
+
+// add appends cs, which sp does not hold.
+func (sp *specs) add(cs classSpec) {
+	if sp.seen == nil {
+		sp.seen = map[uint64]int{}
+	}
+	cs.next = sp.seen[cs.hash]
+	sp.list = append(sp.list, cs)
+	sp.seen[cs.hash] = len(sp.list)
 }
 
 // merge adds the specializations of o that sp has not seen, in o's order, up
@@ -41,9 +93,8 @@ func (sp *specs) merge(o *specs) {
 		if len(sp.list) >= maxSpecializations {
 			return
 		}
-		if !sp.seen[cs.key] {
-			sp.seen[cs.key] = true
-			sp.list = append(sp.list, cs)
+		if !sp.has(cs.decl, cs.args, cs.hash) {
+			sp.add(cs)
 		}
 	}
 }
@@ -122,11 +173,15 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 		return
 	}
 	var (
-		params map[*sema.Symbol]sema.Const
-		types  map[*sema.Symbol]sema.Type
-		key    strings.Builder
+		params  map[*sema.Symbol]sema.Const
+		types   map[*sema.Symbol]sema.Type
+		args    []specArg
+		earlier *sema.Env
 	)
-	fmt.Fprintf(&key, "%p", decl)
+	// The hash finds candidates; sameArgs decides. A type is hashed by what
+	// it is (sema.Fingerprint), a value by its bits (sema.Const.Hash).
+	h := uint64(reflect.ValueOf(decl).Pointer())
+	mix := func(x uint64) { h = (h^x)*0x100000001b3 + 1 }
 	for i, po := range t.ParamOverrides {
 		name := po.Name
 		if name == "" {
@@ -154,18 +209,43 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 				types = map[*sema.Symbol]sema.Type{}
 			}
 			types[sym] = v
-			fmt.Fprintf(&key, " %s=%s", name, v)
+			fp := sema.Fingerprint(v)
+			args = append(args, specArg{sym: sym, typ: v, fp: fp})
+			mix(uint64(reflect.ValueOf(sym).Pointer()))
+			mix(fp)
 			continue
 		}
-		v, ds := c.inst.Eval(s, po.ValueExpr)
-		if len(ds) != 0 {
+		// As sema makes the specialization's own values: in the context of
+		// the parameter's type (LRM 10.8), or giving an untyped one the
+		// type of its value (LRM 6.20.2).
+		if earlier == nil {
+			// One environment for the parameters before each: the maps it
+			// holds are filled in as the loop goes.
+			if params == nil {
+				params = map[*sema.Symbol]sema.Const{}
+			}
+			if types == nil {
+				types = map[*sema.Symbol]sema.Type{}
+			}
+			earlier = c.e.newEnv(params, nil, types)
+		}
+		v, vt, ok, ds := c.inst.ClassParamValue(s, sym, po.ValueExpr, earlier)
+		if !ok || len(ds) != 0 {
 			return
 		}
 		if params == nil {
 			params = map[*sema.Symbol]sema.Const{}
 		}
 		params[sym] = v
-		fmt.Fprintf(&key, " %s=%s", name, v)
+		if vt != nil {
+			if types == nil {
+				types = map[*sema.Symbol]sema.Type{}
+			}
+			types[sym] = vt
+		}
+		args = append(args, specArg{sym: sym, val: v})
+		mix(uint64(reflect.ValueOf(sym).Pointer()))
+		mix(v.Hash())
 	}
 	// A type parameter given no value takes its default (LRM 6.20.3), so what
 	// the body holds is checked against that type as well.
@@ -185,14 +265,10 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 			types[sym] = v
 		}
 	}
-	if c.specs.seen[key.String()] {
+	if c.specs.has(decl, args, h) {
 		return
 	}
-	if c.specs.seen == nil {
-		c.specs.seen = map[string]bool{}
-	}
-	c.specs.seen[key.String()] = true
-	c.specs.list = append(c.specs.list, classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types), key: key.String()})
+	c.specs.add(classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types), args: args, hash: h})
 }
 
 // checkSpecializations checks the body of each specialization found, noting

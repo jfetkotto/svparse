@@ -324,6 +324,51 @@ note under it. The history of how v2.0.1 was built is in git.
       no `Class.Super` (the conditional operator looped on one), and the
       interface class walks visit each class once (LRM 8.26.6.3), which a
       deep diamond made exponential.
+- [x] `bugfix/specialization-identity`: a class specialization is its
+      parameters, not their printed text (LRM 8.25): a type parameter is
+      compared as matching types (LRM 6.22.1) and a value parameter by its
+      final value, so `C#(a::e_t)` and `C#(b::e_t)` are two types, and
+      `C#(5)` and `C#(3'd5)` of an `int` parameter one. A value given to a
+      parameter with a type is evaluated in the context of that type (LRM
+      10.8: `C#(8'hFF + 8'h01)` is `C#(256)`, `C#('1)` is `C#(-1)`), and one
+      declared only `signed` or `unsigned` keeps the size of its value (LRM
+      6.20.2), also for a typedef named through `C#(...)::`. Elaboration
+      finds the specializations whose bodies it checks the same way
+      (`Fingerprint`, `Const.Hash`, then `Matches` and `Identical`), so two
+      modules' `typedef ... t_t` each get theirs, whatever the order. A
+      value that cannot be assigned to its parameter's explicit type
+      (`C #(1)` of `e_t P`, an unpacked array for an `int`) is reported where
+      it is written (LRM 6.20.2), wherever the specialization is named, and
+      makes no type, so nothing else is said of it.
+- [ ] `bugfix/class-per-module-instance`: a class declared in a module is one
+      generic class per instance of the module (LRM 8.25), but svparse has one
+      class per declaration: with `module m; class C #(int N); ... endclass
+      C #(1) h; endmodule` instantiated as `a` and `b`, `a.h = b.h` is
+      accepted (slang rejects it), and a member typed by a module parameter
+      takes the width of one instance only. The `Fingerprint` of a
+      specialization hashes its `Generic` class by identity, so it inherits
+      this: two instances' specializations hash alike.
+- [ ] `chore/elab-specialization-defaults`: elaboration tells specializations
+      apart by the overrides as written, so `box #(t)` and `box #(t, 1)` (1
+      the default) have their body checked twice. No wrong result, only
+      repeated work.
+- [ ] `bugfix/scoped-parameter-of-specialization`: a parameter named through
+      a specialization, `C#(7)::N` or `$bits(C#(4'd5)::N)`, has the class's
+      default value: the overrides of a scoped value name are not applied
+      (`bindScoped`), though those of a typedef named that way are. slang
+      gives 7 and 4.
+- [ ] `bugfix/specialization-default-from-parameter`: a parameter whose
+      default names an earlier one takes the default worked out without the
+      earlier one's value. For a value, `class C #(int N = 4, int M = N*2)`
+      gives `C#(8)` an M of 8, so `C#(8)` and `C#(8, 16)` are two types (a
+      false error; slang accepts it; already so on devel). For a type,
+      `class pair #(type K, type V = box #(K))` gets the unspecialized `box`,
+      so `pair #(int)` is not the same type as `pair #(int, box #(int))`.
+      Only a specialization written with the same default is taken for it.
+- [ ] `bugfix/recursive-specialization`: `class R #(type T); R #(R #(T))
+      next; endclass` and `class S #(type T = S)` are accepted; slang reports
+      a potentially infinitely recursive specialization. Read LRM 8.25 for
+      whether that is a rule before taking it.
 - [ ] `bugfix/interface-specialization-identity`: different specializations
       of one parameterized interface class are not told apart (LRM 8.26.6.3:
       each is its own interface class type, so there is no diamond and their

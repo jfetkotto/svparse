@@ -466,7 +466,52 @@ func sameClass(a, b *Class) bool {
 	if a == nil || b == nil || a.declared() != b.declared() {
 		return false
 	}
-	return a.key == "" || b.key == "" || a.key == b.key
+	return a.key == "" || b.key == "" || sameSpecialization(a, b)
+}
+
+// sameSpecialization reports whether two specializations of one class have the
+// same parameters (LRM 8.25): each type parameter matching types (LRM 6.22.1),
+// each value parameter the same value, converted to the parameter's type when
+// it is made. The key is only how the specialization is printed: two enums
+// declared apart can print alike, and two values of one parameter can print
+// differently.
+func sameSpecialization(a, b *Class) bool {
+	if len(a.params) != len(b.params) || len(a.types) != len(b.types) || (a.Elem == nil) != (b.Elem == nil) {
+		return false
+	}
+	if a.Elem != nil && !Matches(a.Elem, b.Elem) {
+		return false
+	}
+	for sym, v := range a.params {
+		w, ok := b.params[sym]
+		if !ok || !v.Identical(w) {
+			return false
+		}
+	}
+	for sym, t := range a.types {
+		u, ok := b.types[sym]
+		if !ok || !sameArgument(t, u) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameArgument is Matches for the type a specialization is given, except that a
+// class that is not a specialization (a default such as "box #(K)", which is
+// worked out without K's value) is the same only as another such: standing for any
+// specialization is right for a handle, but here it would make every value
+// of the default one, and pair#(int) the same type as pair#(int, box#(byte)).
+func sameArgument(t, u Type) bool {
+	a, ok := Resolve(t).(*Class)
+	b, ok2 := Resolve(u).(*Class)
+	if !ok || !ok2 {
+		return Matches(t, u)
+	}
+	if a.declared() != b.declared() || (a.key == "") != (b.key == "") {
+		return false
+	}
+	return a.key == "" || sameSpecialization(a, b)
 }
 
 func (t *Class) isType() {}

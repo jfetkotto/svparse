@@ -553,6 +553,9 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module top; function automatic int f(); int q [$]; int d []; int s = 0; for (int i = 0; i < 4; i++) q.push_back(i); d = new[3](q); q.insert(1, 7); q.delete(0); foreach (q[k]) s += q[k]; s += q.pop_front() + d.sum() + $size(d); return s; endfunction if (f() > 0) begin : g end endmodule")
 	f.Add("module top; function automatic int f(); int a [64]; int b [64]; for (int i = 0; i < 64; i++) a[i] = i; b = a; a[0] = 9; b[1] = a[0]; return b[0] + b[1]; endfunction if (f() == 9) begin : g end endmodule")
 	f.Add("package p; typedef struct { int a; int b; } e_t; typedef e_t l_t [3]; typedef struct { int n; l_t arr; } c_t; function automatic c_t mk(); c_t c = '{default: 0}; for (int i = 0; i < 3; i++) c.arr[i].a = i; c.n = c.arr[2].a; return c; endfunction localparam c_t C = mk(); endpackage module top; if (p::C.n == 2) begin : g end endmodule")
+	// Class specializations with values given in the context of their
+	// parameters' types, and types that name earlier parameters (LRM 8.25, 10.8).
+	f.Add("class C #(int W = 4, bit [W-1:0] N = 0, parameter signed S = 0, type T = int, T V = 0); int k; T v; function void f(); k = v; endfunction endclass module top; C #(8, 8'hFF + 8'h01, 4'd5, byte, 300) a; C #(.N('1), .S('x)) b; initial b = a; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -560,6 +563,7 @@ func FuzzElaborate(f *testing.F) {
 		c.AddFile(file)
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, KeepUnresolved: true})
+		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, CheckAssignments: true})
 	})
 }
 

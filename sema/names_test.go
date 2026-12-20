@@ -102,6 +102,8 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("module m(input a); logic v; assign v = a & nosuch; leaf u(.p(zz)); endmodule")
 	f.Add("package p; localparam int X = p::Y; endpackage module m; import p::*; initial $display(X, top); endmodule")
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")
+	// Class parameter overrides that cannot be assigned to their parameter (LRM 6.20.2).
+	f.Add("typedef enum {X, Y} e_t; class C #(e_t P = X, int N = 0); typedef int t; endclass class G #(type T = int); endclass module m; C #(1) a; C #(X, a) b; G #(C #(1, '{1})) g; typedef C #(.P(Y), .N(\"s\"))::t u; class E extends C #(1); endclass endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -110,9 +112,11 @@ func FuzzCheckNames(f *testing.F) {
 		for _, d := range c.Model().CheckNames() {
 			// Besides undeclared names it reports the few expressions that are
 			// never legal, unsized constants in concatenations (LRM 11.4.12), and
-			// types that cannot be (see CheckNames).
+			// types that cannot be (see CheckNames), and class parameter values
+			// that cannot be assigned to their parameter (LRM 6.20.2).
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
-				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat {
+				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat &&
+				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

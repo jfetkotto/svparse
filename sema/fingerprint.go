@@ -138,6 +138,7 @@ const (
 	tagUnion
 	tagEnum
 	tagVirtual
+	tagClass
 	tagOther
 	tagEnd
 )
@@ -238,12 +239,42 @@ func (h *fpHash) walk(t Type, depth int) {
 		if t.Base != nil {
 			sub(t.Base)
 		}
+	case *Class:
+		if t.Generic == nil {
+			h.byte(tagOther)
+			h.str("class")
+			h.ptr(t)
+			break
+		}
+		// A specialization is the class it was made from and the values of
+		// its parameters (LRM 8.25), which sameSpecialization compares: each
+		// written separately and summed, as the maps have no order.
+		h.byte(tagClass)
+		h.ptr(t.Generic)
+		var sum uint64
+		for sym, v := range t.params {
+			e := fpHash{v: fnvOffset}
+			e.ptr(sym)
+			e.u64(v.Hash())
+			sum += e.v
+		}
+		for sym, u := range t.types {
+			e := fpHash{v: fnvOffset}
+			e.ptr(sym)
+			e.u64(fingerprintAt(u, depth+1))
+			sum += e.v
+		}
+		h.u64(sum)
+		h.bool(t.Elem != nil)
+		if t.Elem != nil {
+			sub(t.Elem)
+		}
 	case *VirtualInterface:
 		h.byte(tagVirtual)
 		h.str(t.Interface)
 		h.str(t.Modport)
 	default:
-		// A class, or anything else with no shape to compare: only itself.
+		// Anything else with no shape to compare: only itself.
 		h.byte(tagOther)
 		h.str(fmt.Sprintf("%T", t))
 		h.ptr(t)

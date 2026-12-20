@@ -129,4 +129,114 @@ module top; R r; endmodule`
 	if got := errorLines(t, src); len(got) != 0 {
 		t.Errorf("errors on lines %v", got)
 	}
+	// Nor one that nests itself in its type argument, or names itself as the
+	// default of one.
+	src = `class R #(type T = int);
+  R #(R #(T)) next;
+  T v;
+endclass
+class S #(type T = S);
+  T v;
+endclass
+class Q #(int N = 0, type T = int);
+  Q #(N + 1, Q #(N, T)) next;
+  T v;
+endclass
+typedef R #(R #(R #(R #(int)))) deep_t;
+module top; R r; deep_t d; S s; Q q; endmodule`
+	if got := errorLines(t, src); len(got) != 0 {
+		t.Errorf("errors on lines %v", got)
+	}
+}
+
+// Two typedefs of one name in different modules are different types, so each
+// gives its own specialization of a class, whose body is checked for each,
+// whichever module is instantiated first (LRM 8.25: a specialization is its
+// parameters, a type parameter told apart by matching types, 6.22.1). The
+// same type written two ways is one specialization.
+func TestSpecializationsAreTheirParameters(t *testing.T) {
+	const cls = `class box #(type T = logic, int N = 1);
+  T v;
+  function void f(); int k; k = v; endfunction
+endclass
+`
+	const a = "module A; typedef logic [7:0] t_t; box #(t_t) b; endmodule\n"
+	const b = "module B; typedef int t_t [2]; box #(t_t) b; endmodule\n"
+	for _, top := range []string{
+		"module top; A ua(); B ub(); endmodule\n",
+		"module top; B ub(); A ua(); endmodule\n",
+	} {
+		if got := errorLines(t, cls+a+b+top); !slices.Equal(got, []int{3}) {
+			t.Errorf("%q: errors on lines %v, want [3]", top, got)
+		}
+	}
+	// One specialization, checked once however its type is named: the error
+	// is reported once, not once per spelling of the type.
+	src := cls + `module top;
+  typedef int w_t [2];
+  typedef w_t v_t;
+  box #(w_t) x;
+  box #(.T(v_t)) y;
+  box #(v_t) z;
+endmodule
+`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 1 {
+		t.Errorf("got %d diagnostics, want 1: %v", len(ds), ds)
+	}
+}
+
+// A value given to a class parameter with a type is evaluated in the context
+// of that type, as an assignment to it (LRM 6.20.2, 10.8, 11.6.1), and one
+// declared only signed keeps the size of its value (LRM 6.20.2), also where a
+// typedef of the class is named through the specialization.
+func TestClassOverrideValues(t *testing.T) {
+	src := `module top;
+  class C #(int N = 1); typedef logic [N-1:0] t; endclass
+  class S #(parameter signed N = 0); typedef logic [$bits(N)-1:0] t; endclass
+  localparam int A = $bits(C#(8'hFF + 8'h01)::t);
+  localparam int B = $bits(S#(4'd5)::t);
+  localparam int D = $bits(C#('1 + 2)::t);
+  if (A != 256) begin : bad_a $error("A"); end
+  if (B != 4) begin : bad_b $error("B"); end
+  if (D != 1) begin : bad_d $error("D"); end
+endmodule`
+	if _, ds := elaborate(t, src, Options{Tops: []string{"top"}}); len(ds) != 0 {
+		t.Errorf("got %v", ds)
+	}
+}
+
+// The body of a specialization is checked with its parameters' values as the
+// specialization gives them: in the context of a parameter's type (LRM 10.8),
+// and for one declared only signed, of the size of its value (LRM 6.20.2).
+func TestSpecializationBodyValues(t *testing.T) {
+	src := `class C #(int N = 1);
+  int a [N]; int b [256];
+  function void f(); b = a; endfunction
+endclass
+class S #(parameter signed N = 0);
+  int a [$bits(N)]; int b [4];
+  function void f(); b = a; endfunction
+endclass
+module top; C #(8'hFF + 8'h01) c; S #(4'd5) s; endmodule`
+	if got := errorLines(t, src); len(got) != 0 {
+		t.Errorf("errors on lines %v", got)
+	}
+}
+
+// A parameter left at its default is the same specialization as the default
+// written out, whatever the form of the parameter (LRM 8.25 b).
+func TestDefaultSpecializationIsExplicit(t *testing.T) {
+	src := `class U #(parameter P = 5); int a [P]; int b [5]; function void f(); b = a; endfunction endclass
+class S #(parameter signed P = 4'd5); endclass
+class M #(int A = 1, parameter B = 2); endclass
+module top;
+  U #() u0; U #(5) u1;
+  S #() s0; S #(4'd5) s1;
+  M #(1) m0; M #(1, 2) m1;
+  initial begin u0 = u1; s0 = s1; m0 = m1; end
+endmodule`
+	if got := errorLines(t, src); len(got) != 0 {
+		t.Errorf("errors on lines %v", got)
+	}
 }
