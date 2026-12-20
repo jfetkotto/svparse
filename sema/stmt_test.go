@@ -587,19 +587,19 @@ func TestRefStaticIsNotAutomatic(t *testing.T) {
 // patterns nested in it, each counted once per element it gives a value to
 // (LRM 7.4.2 asks for arrays of 2^24 elements, so a pattern for one fits).
 // More is a limit of this tool, reported once citing no clause, and the
-// pattern is not expanded.
+// pattern is not expanded. The cases stay cheap: a pattern of 2^24 values
+// for one dimension is bound a value per element, half a gigabyte.
 func TestPatternValueLimit(t *testing.T) {
 	for name, tc := range map[string]struct {
 		stmt  string
 		limit bool
 	}{
-		"2^24 elements":     {"m = '{default: 0};", false},
 		"2^24 nested":       {"g = '{default: 0};", false},
 		"nested default":    {"h = '{default: 0};", true},
 		"nested pattern":    {"h = '{default: '{default: 0}};", true},
-		"replication":       {"m = '{16777217{8'h1}};", true},
+		"replication":       {"dq = '{16777217{8'h1}};", true},
 		"bits of each":      {"m = '{default: '{default: 1'b1}};", true},
-		"one bit pattern":   {"m = '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0};", true},
+		"one bit pattern":   {"g = '{default: '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0}};", true},
 		"distinct per item": {"g = '{0: '{default: 1}, default: '{default: 0}};", false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -607,7 +607,8 @@ func TestPatternValueLimit(t *testing.T) {
   logic [7:0] m [16777216];
   logic [7:0] g [2048][8192];
   logic [7:0] h [4096][8192];
-  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; end
+  logic [7:0] dq [];
+  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; dq[0] = 0; end
   initial `+tc.stmt+`
 endmodule
 `)
@@ -623,5 +624,24 @@ endmodule
 				t.Errorf("want %d limit, got %v", want, ds)
 			}
 		})
+	}
+}
+
+// A replication with more items than its target has elements is reported
+// as such (LRM 10.9), before its items are listed: six of 2^24 items for an
+// array of four cost nothing.
+func TestPatternReplicationOverItsTarget(t *testing.T) {
+	ds := checkSrc(t, `module top;
+  logic [7:0] sm [4];
+  initial begin
+    sm = '{16777216{8'h1}};
+    sm = '{8388608{8'h3, 8'h4}};
+    sm = '{4{8'h1}};
+    sm = '{2{8'h1, 8'h2}};
+  end
+endmodule
+`)
+	if len(ds) != 2 || ds[0].Clause != "10.9" || ds[1].Clause != "10.9" || !strings.Contains(ds[0].Message, "16777216 items for 4") {
+		t.Fatalf("want the two over-long replications reported, got %v", ds)
 	}
 }

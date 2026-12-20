@@ -1583,24 +1583,32 @@ var equalityOps = map[string]bool{"==": true, "!=": true, "===": true, "!==": tr
 // holdsFourState reports whether an unpacked array or struct has a four-state
 // value somewhere in it.
 func holdsFourState(t Type, depth int) bool {
+	var memo typeMemo[Type, bool]
+	return holdsFourStateIn(t, depth, &memo)
+}
+
+func holdsFourStateIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 	if depth > maxDepth {
 		return false
 	}
 	switch t := Resolve(t).(type) {
 	case *UnpackedArray:
-		return holdsFourState(t.Elem, depth+1)
+		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *DynamicArray:
-		return holdsFourState(t.Elem, depth+1)
+		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *Queue:
-		return holdsFourState(t.Elem, depth+1)
+		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *Struct:
 		if !t.Packed {
+			if r, ok := memo.get(t); ok {
+				return r
+			}
 			for _, m := range t.Members {
-				if holdsFourState(m.Type, depth+1) {
-					return true
+				if holdsFourStateIn(m.Type, depth+1, memo) {
+					return memo.put(t, true)
 				}
 			}
-			return false
+			return memo.put(t, false)
 		}
 	}
 	return IsFourState(t)
@@ -2211,7 +2219,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		return n
 	}
-	var positional []ast.Expr
+	// The positional items, a replication kept as one run of its items
+	// rather than written out: '{16777216{8'h1}} lists 2^24 elements
+	// without a slice of them, and one too many for its target is reported
+	// without being made (see positionalItems).
+	var positional positionalItems
 	var defaultValue ast.Expr
 	named := map[string]ast.Expr{} // by canonical name (LRM 5.6.1)
 	spelled := map[string]string{} // each key of named as written, for a message
@@ -2254,25 +2266,16 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		case *ast.Replicate:
 			if !it.Pattern {
 				// "{4{1'b1}}" written as an item is one vector value.
-				positional = append(positional, it)
+				positional.add([]ast.Expr{it}, 1)
 				break
 			}
 			count, ok := b.constInt(it.Count)
 			if !ok || count < 0 {
 				return n
 			}
-			if count > maxElems || len(it.Elems) > 0 && count > int64((maxElems-len(positional))/len(it.Elems)) {
-				b.patternOver(p)
-				return n
-			}
-			// Grown once: the elements of the largest array (maxElems) are
-			// many, and appending would copy them as the slice doubles.
-			positional = slices.Grow(positional, int(count)*len(it.Elems))
-			for k := int64(0); k < count; k++ {
-				positional = append(positional, it.Elems...)
-			}
+			positional.add(it.Elems, count)
 		default:
-			positional = append(positional, it)
+			positional.add([]ast.Expr{it}, 1)
 		}
 	}
 
@@ -2315,9 +2318,17 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		uniform, count = &Integral{Base: t.Base}, size
 	case *DynamicArray:
-		uniform, count = t.Elem, len(positional)
+		if positional.n > maxElems {
+			b.patternOver(p)
+			return n
+		}
+		uniform, count = t.Elem, int(positional.n)
 	case *Queue:
-		uniform, count = t.Elem, len(positional)
+		if positional.n > maxElems {
+			b.patternOver(p)
+			return n
+		}
+		uniform, count = t.Elem, int(positional.n)
 	case *Struct:
 		for _, m := range t.Members {
 			memberTypes = append(memberTypes, m.Type)
@@ -2332,10 +2343,10 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	if !b.patternItems(p, count, scale) {
 		return n
 	}
-	if len(positional) > count {
-		return fail("10.9", "the pattern has %d items for %d elements", len(positional), count)
+	if positional.n > int64(count) {
+		return fail("10.9", "the pattern has %d items for %d elements", positional.n, count)
 	}
-	byIndex, ok := b.patternIndexes(indexed, rng, len(positional) > 0)
+	byIndex, ok := b.patternIndexes(indexed, rng, positional.n > 0)
 	if !ok {
 		return n
 	}
@@ -2357,8 +2368,8 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			et = memberTypes[i]
 		}
 		switch {
-		case i < len(positional):
-			value = positional[i]
+		case int64(i) < positional.n:
+			value = positional.at(i)
 		case byIndex[i] != nil:
 			value = byIndex[i]
 		case names != nil && named[canonName(names[i])] != nil:
@@ -2386,8 +2397,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		// between items is safe. A pattern nested in it counts once per
 		// element that shares it.
 		run := 1
-		if isDefault && byIndex == nil && names == nil && len(typed) == 0 {
+		switch {
+		case isDefault && byIndex == nil && names == nil && len(typed) == 0:
 			run = count - i // nothing after it but the default
+		case int64(i) < positional.n && memberTypes == nil:
+			run = positional.sameFrom(i) // the rest of a replication of one item
 		}
 		for i+run < count {
 			et2, v2, _, ok2 := pick(i + run)
@@ -2479,6 +2493,70 @@ func (b *binder) bindNested(et Type, value ast.Expr, scale int64) BoundExpr {
 		defer func() { b.patScale = 0 }()
 	}
 	return b.bindAssign(et, value)
+}
+
+// positionalItems are the positional items of an assignment pattern, as runs
+// of items each repeated: an item written alone is a run of one, repeated
+// once, and a replication ("'{4{a, b}}") the items it repeats. n counts them
+// all, without overflow: past maxPositional it stops counting, as no array
+// has that many elements.
+type positionalItems struct {
+	runs []positionalRun
+	n    int64
+	// cur and start are the run the last at found and its first index:
+	// items are asked for in order, so finding the next costs nothing.
+	cur   int
+	start int64
+}
+
+type positionalRun struct {
+	items []ast.Expr
+	times int64
+}
+
+const maxPositional = 1 << 40
+
+func (p *positionalItems) add(items []ast.Expr, times int64) {
+	if len(items) == 0 || times == 0 {
+		return
+	}
+	if times > (maxPositional-p.n)/int64(len(items)) {
+		p.n = maxPositional
+		return
+	}
+	if k := len(p.runs) - 1; times == 1 && k >= 0 && p.runs[k].times == 1 {
+		p.runs[k].items = append(p.runs[k].items, items...)
+	} else {
+		p.runs = append(p.runs, positionalRun{items, times})
+	}
+	p.n += times * int64(len(items))
+}
+
+func (r positionalRun) len() int64 { return r.times * int64(len(r.items)) }
+
+// at is item i, for i below n.
+func (p *positionalItems) at(i int) ast.Expr {
+	k := int64(i)
+	if k < p.start {
+		p.cur, p.start = 0, 0
+	}
+	for k >= p.start+p.runs[p.cur].len() {
+		p.start += p.runs[p.cur].len()
+		p.cur++
+	}
+	r := p.runs[p.cur]
+	return r.items[(k-p.start)%int64(len(r.items))]
+}
+
+// sameFrom is how many items from i on are the one item at i, at least one:
+// the rest of a replication of a single item.
+func (p *positionalItems) sameFrom(i int) int {
+	p.at(i)
+	r := p.runs[p.cur]
+	if len(r.items) != 1 {
+		return 1
+	}
+	return int(p.start + r.len() - int64(i))
 }
 
 // fixedArrayRange is the range of t if it is an array of a fixed size: a

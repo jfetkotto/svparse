@@ -39,13 +39,24 @@ func (s streamShape) add(m streamShape) (streamShape, bool) {
 // shapeOf is the shape of t, which fails for a type that is not a bit-stream
 // type. Classes need their scopes, so they are handled by the binder.
 func shapeOf(t Type, depth int) (streamShape, bool) {
+	var memo typeMemo[Type, shaped]
+	return shapeIn(t, depth, &memo)
+}
+
+// shaped is a shape worked out for a type, or the failure to.
+type shaped struct {
+	s  streamShape
+	ok bool
+}
+
+func shapeIn(t Type, depth int, memo *typeMemo[Type, shaped]) (streamShape, bool) {
 	none := streamShape{}
 	if depth > maxDepth {
 		return none, false
 	}
 	// of is a dynamically sized item with the given element type.
 	of := func(elem Type, destination bool) (streamShape, bool) {
-		e, ok := shapeOf(elem, depth+1)
+		e, ok := shapeIn(elem, depth+1, memo)
 		if !ok {
 			return none, false
 		}
@@ -57,7 +68,7 @@ func shapeOf(t Type, depth int) (streamShape, bool) {
 	}
 	switch rt := Resolve(t).(type) {
 	case *UnpackedArray:
-		e, ok := shapeOf(rt.Elem, depth+1)
+		e, ok := shapeIn(rt.Elem, depth+1, memo)
 		n := rt.Range.Size()
 		if !ok || e.fixed > 0 && n > maxBitCount/e.fixed {
 			return none, false
@@ -72,17 +83,11 @@ func shapeOf(t Type, depth int) (streamShape, bool) {
 		return of(rt.Elem, false)
 	case *Struct:
 		if !rt.Packed {
-			total := streamShape{destination: true}
-			for _, m := range rt.Members {
-				s, ok := shapeOf(m.Type, depth+1)
-				if !ok {
-					return none, false
-				}
-				if total, ok = total.add(s); !ok {
-					return none, false
-				}
+			if r, ok := memo.get(rt); ok {
+				return r.s, r.ok
 			}
-			return total, true
+			r := memo.put(rt, membersShape(rt.Members, depth, memo))
+			return r.s, r.ok
 		}
 	}
 	if Resolve(t) == String {
@@ -93,6 +98,21 @@ func shapeOf(t Type, depth int) (streamShape, bool) {
 	}
 	w, ok := Bits(t)
 	return streamShape{fixed: w, destination: true}, ok
+}
+
+// membersShape is the shape of an unpacked struct with these members.
+func membersShape(ms []Member, depth int, memo *typeMemo[Type, shaped]) shaped {
+	total := streamShape{destination: true}
+	for _, m := range ms {
+		s, ok := shapeIn(m.Type, depth+1, memo)
+		if !ok {
+			return shaped{}
+		}
+		if total, ok = total.add(s); !ok {
+			return shaped{}
+		}
+	}
+	return shaped{total, true}
 }
 
 // fits reports whether a value of shape src can be known, before there is a

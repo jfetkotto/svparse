@@ -746,33 +746,41 @@ func IsSigned(t Type) bool {
 
 // IsFourState reports whether an integral type can hold x and z.
 func IsFourState(t Type) bool {
+	var memo typeMemo[Type, bool]
+	return fourStateIn(t, &memo)
+}
+
+func fourStateIn(t Type, memo *typeMemo[Type, bool]) bool {
+	var members []Member
 	switch t := Resolve(t).(type) {
 	case *Integral:
 		return t.FourState()
 	case *Enum:
-		return IsFourState(t.Base)
+		return fourStateIn(t.Base, memo)
 	case *PackedArray:
-		return IsFourState(t.Elem)
+		return fourStateIn(t.Elem, memo)
 	case *Struct:
 		if !t.Packed {
 			return false
 		}
-		for _, m := range t.Members {
-			if IsFourState(m.Type) {
-				return true
-			}
-		}
+		members = t.Members
 	case *Union:
 		if !t.Packed {
 			return false
 		}
-		for _, m := range t.Members {
-			if IsFourState(m.Type) {
-				return true
-			}
+		members = t.Members
+	default:
+		return false
+	}
+	if r, ok := memo.get(t); ok {
+		return r
+	}
+	for _, m := range members {
+		if fourStateIn(m.Type, memo) {
+			return memo.put(t, true)
 		}
 	}
-	return false
+	return memo.put(t, false)
 }
 
 // Bits is the static size of t in bits, as $bits (LRM 20.6.2) reports it. It
@@ -793,6 +801,17 @@ const maxBitCount = math.MaxInt32
 // bitsAt is Bits at a depth of types within types, failing over limit bits: a
 // type that contains itself, which is an error, has no size.
 func bitsAt(t Type, limit, depth int) (int, bool) {
+	var memo typeMemo[Type, sized]
+	return bitsIn(t, limit, depth, &memo)
+}
+
+// sized is a size in bits worked out for a type, or the failure to.
+type sized struct {
+	n  int
+	ok bool
+}
+
+func bitsIn(t Type, limit, depth int, memo *typeMemo[Type, sized]) (int, bool) {
 	if depth > maxDepth {
 		return 0, false
 	}
@@ -802,33 +821,44 @@ func bitsAt(t Type, limit, depth int) (int, bool) {
 	case *Real:
 		return t.Bits(), true
 	case *Enum:
-		return bitsAt(t.Base, limit, depth+1)
+		return bitsIn(t.Base, limit, depth+1, memo)
 	case *PackedArray:
-		return times(t.Range.Size(), t.Elem, limit, depth+1)
+		return times(t.Range.Size(), t.Elem, limit, depth+1, memo)
 	case *UnpackedArray:
-		return times(t.Range.Size(), t.Elem, limit, depth+1)
+		return times(t.Range.Size(), t.Elem, limit, depth+1, memo)
+	case *Struct, *Union:
+		if r, ok := memo.get(t); ok {
+			return r.n, r.ok
+		}
+		r := memo.put(t, aggregateBits(t, limit, depth, memo))
+		return r.n, r.ok
+	}
+	return 0, false
+}
+
+// aggregateBits is bitsIn of a struct or union: its members summed, or its
+// widest, without overflow.
+func aggregateBits(t Type, limit, depth int, memo *typeMemo[Type, sized]) sized {
+	switch t := t.(type) {
 	case *Struct:
 		total := 0
 		for _, m := range t.Members {
-			n, ok := bitsAt(m.Type, limit, depth+1)
-			if !ok {
-				return 0, false
+			n, ok := bitsIn(m.Type, limit, depth+1, memo)
+			if !ok || n > limit-total {
+				return sized{}
 			}
 			total += n
-			if total > limit {
-				return 0, false
-			}
 		}
-		return total, true
+		return sized{total, true}
 	case *Union:
 		widest := 0
 		for _, m := range t.Members {
 			if t.Tagged && t.Packed && Resolve(m.Type) == Void {
 				continue // only the tag is significant (LRM 7.3.2)
 			}
-			n, ok := bitsAt(m.Type, limit, depth+1)
+			n, ok := bitsIn(m.Type, limit, depth+1, memo)
 			if !ok {
-				return 0, false
+				return sized{}
 			}
 			widest = max(widest, n)
 		}
@@ -840,15 +870,18 @@ func bitsAt(t Type, limit, depth int) (int, bool) {
 			for 1<<tag < len(t.Members) {
 				tag++
 			}
+			if widest > limit-tag {
+				return sized{}
+			}
 			widest += tag
 		}
-		return widest, widest <= limit
+		return sized{widest, widest <= limit}
 	}
-	return 0, false
+	return sized{}
 }
 
-func times(n int, elem Type, limit, depth int) (int, bool) {
-	b, ok := bitsAt(elem, limit, depth)
+func times(n int, elem Type, limit, depth int, memo *typeMemo[Type, sized]) (int, bool) {
+	b, ok := bitsIn(elem, limit, depth, memo)
 	if !ok || n < 1 || b > limit/n {
 		return 0, false
 	}
@@ -863,6 +896,11 @@ func times(n int, elem Type, limit, depth int) (int, bool) {
 // matches int signed). Declared structs, unions, enums and classes match only
 // themselves.
 func Matches(a, b Type) bool {
+	var memo typeMemo[[2]Type, bool]
+	return matchesIn(a, b, &memo)
+}
+
+func matchesIn(a, b Type, memo *typeMemo[[2]Type, bool]) bool {
 	a, b = Resolve(a), Resolve(b)
 	if IsInvalid(a) || IsInvalid(b) {
 		return false
@@ -889,32 +927,32 @@ func Matches(a, b Type) bool {
 		return ok && a.Kind == b.Kind
 	case *PackedArray:
 		b, ok := b.(*PackedArray)
-		return ok && a.Range == b.Range && Matches(a.Elem, b.Elem)
+		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, memo)
 	case *UnpackedArray:
 		b, ok := b.(*UnpackedArray)
-		return ok && a.Range == b.Range && Matches(a.Elem, b.Elem)
+		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, memo)
 	case *DynamicArray:
 		b, ok := b.(*DynamicArray)
-		return ok && Matches(a.Elem, b.Elem)
+		return ok && matchesIn(a.Elem, b.Elem, memo)
 	case *Queue:
 		b, ok := b.(*Queue)
-		return ok && a.Bound == b.Bound && Matches(a.Elem, b.Elem)
+		return ok && a.Bound == b.Bound && matchesIn(a.Elem, b.Elem, memo)
 	case *AssocArray:
 		b, ok := b.(*AssocArray)
-		return ok && Matches(a.Elem, b.Elem) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && Matches(a.Index, b.Index)))
+		return ok && matchesIn(a.Elem, b.Elem, memo) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && matchesIn(a.Index, b.Index, memo)))
 	case *VirtualInterface:
 		b, ok := b.(*VirtualInterface)
 		// The parameter values are not compared: matching stays by name.
 		return ok && ident.Same(a.Interface, b.Interface) && ident.Same(a.Modport, b.Modport)
 	case *Struct:
 		b, ok := b.(*Struct)
-		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatch(a.Members, b.Members)
+		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatchIn(a, b, a.Members, b.Members, memo)
 	case *Union:
 		b, ok := b.(*Union)
-		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatch(a.Members, b.Members)
+		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatchIn(a, b, a.Members, b.Members, memo)
 	case *Enum:
 		b, ok := b.(*Enum)
-		if !ok || !sameDeclaration(a.decl, b.decl) || a.owner != b.owner || !Matches(a.Base, b.Base) || len(a.Members) != len(b.Members) {
+		if !ok || !sameDeclaration(a.decl, b.decl) || a.owner != b.owner || !matchesIn(a.Base, b.Base, memo) || len(a.Members) != len(b.Members) {
 			return false
 		}
 		for i := range a.Members {
@@ -935,16 +973,26 @@ func sameDeclaration(a, b ast.Node) bool {
 	return a != nil && a == b
 }
 
-func membersMatch(a, b []Member) bool {
+func membersMatch(a, b []Member, memo *typeMemo[[2]Type, bool]) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if !ident.Same(a[i].Name, b[i].Name) || !Matches(a[i].Type, b[i].Type) {
+		if !ident.Same(a[i].Name, b[i].Name) || !matchesIn(a[i].Type, b[i].Type, memo) {
 			return false
 		}
 	}
 	return true
+}
+
+// membersMatchIn is membersMatch for the members of aggregates ta and tb, kept
+// in memo: a pair of copies of one struct is compared once.
+func membersMatchIn(ta, tb Type, a, b []Member, memo *typeMemo[[2]Type, bool]) bool {
+	k := [2]Type{ta, tb}
+	if r, ok := memo.get(k); ok {
+		return r
+	}
+	return memo.put(k, membersMatch(a, b, memo))
 }
 
 // canonBase folds reg into logic, its synonym.

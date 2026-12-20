@@ -602,34 +602,45 @@ func ParamIsLocal(sym *Symbol) bool {
 // whose own state is not known where the net is declared. One that cannot be
 // overridden is its declared type by then (see typeParamType).
 func packedHoldsTypeParam(t Type, depth int) bool {
+	var memo typeMemo[Type, bool]
+	return packedHoldsTypeParamIn(t, depth, &memo)
+}
+
+func packedHoldsTypeParamIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 	if depth > maxDepth {
 		return false
 	}
+	var members []Member
 	switch r := Resolve(t).(type) {
 	case *TypeParam:
 		return true
 	case *Enum:
-		return packedHoldsTypeParam(r.Base, depth+1)
+		return packedHoldsTypeParamIn(r.Base, depth+1, memo)
 	case *PackedArray:
-		return packedHoldsTypeParam(r.Elem, depth+1)
+		return packedHoldsTypeParamIn(r.Elem, depth+1, memo)
 	case *Struct:
-		if r.Packed {
-			for _, m := range r.Members {
-				if packedHoldsTypeParam(m.Type, depth+1) {
-					return true
-				}
-			}
+		if !r.Packed {
+			return false
 		}
+		members = r.Members
 	case *Union:
-		if r.Packed {
-			for _, m := range r.Members {
-				if packedHoldsTypeParam(m.Type, depth+1) {
-					return true
-				}
-			}
+		if !r.Packed {
+			return false
+		}
+		members = r.Members
+	default:
+		return false
+	}
+	t = Resolve(t)
+	if r, ok := memo.get(t); ok {
+		return r
+	}
+	for _, m := range members {
+		if packedHoldsTypeParamIn(m.Type, depth+1, memo) {
+			return memo.put(t, true)
 		}
 	}
-	return false
+	return memo.put(t, false)
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an

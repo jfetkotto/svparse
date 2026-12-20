@@ -668,14 +668,24 @@ note under it. The history of how v2.0.1 was built is in git.
       or handle one; a class handle does not count its class's properties,
       where slang does). One assignment pattern gives at most 2^24 values with
       the patterns nested in it, each counted per element it fills; more is
-      reported and not bound. `$bits` past 2^31-1 is a limit, citing no
-      clause, and an override over a limit is not also "has no value".
+      reported and not bound; a replication is not written out item by item,
+      so one longer than its target is reported at no cost. `$bits` past
+      2^31-1 is a limit, citing no clause, and an override over a limit is not
+      also "has no value". Every walk over the parts of a type (sizes, shapes,
+      four-state, fingerprints, matching, lint's conversions) works out each
+      struct or union once, so forty nested structs of two members each, which
+      the raised limits let through, cost forty steps, not 2^40.
 - [ ] `perf/pattern-items-per-element` (next): a bound assignment pattern has
       one item and one element type per element (`BAssignPattern.Items`,
       `ElemTypes`), 32 bytes each, so `logic [7:0] m [2**24] = '{default: 0};`
       peaks at about 520 MB, and eight such patterns at 1.5 GB. A compact
       fill form beside `Items` is an API decision, like
       `perf/constant-array-fill`.
+- [ ] `perf/real-design-test-memory`: under `-race`, as CI runs them,
+      `TestSharingOnRealDesigns` and `TestIncrementalElaborationOnRealDesigns`
+      (`internal/cli`) peak at 8.4 and 9.0 GB, and the compliance case
+      `slang/hierarchy/generate-loops-too-many-iterations` takes 2 GB without
+      it. Already so on devel (8.6, 9.2 and 2.1 GB).
 - [ ] `bugfix/limit-reports-args-packed-structs`: a function or task
       argument whose unpacked dimension is over the limit is not reported at
       the argument, and a packed struct or union wider than 2^20 bits is
