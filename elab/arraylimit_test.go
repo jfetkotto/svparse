@@ -291,7 +291,9 @@ module m(ifc i, input int x, output int o);
   end
   localparam bit A = P[0] inside {x, [1:x]};
   localparam int V = i.P[x];
-  initial o = Q + R + S + A + V;
+  localparam bit B = 3 inside {P[0], x};
+  localparam bit C = 3 inside {P[0], [x:4]};
+  initial o = Q + R + S + A + V + B + C;
 endmodule
 module top(input int x, output int o); ifc i(); m u(i, x, o); endmodule
 `, Options{CheckAssignments: true})
@@ -306,7 +308,7 @@ module top(input int x, output int o); ifc i(); m u(i, x, o); endmodule
 			t.Errorf("unexpected %v", d)
 		}
 	}
-	if limit != 2 || notConst[3] != 1 || notConst[4] != 1 || notConst[5] != 1 || notConst[7] != 1 || notConst[10] != 2 || notConst[11] != 1 {
+	if limit != 2 || notConst[3] != 1 || notConst[4] != 1 || notConst[5] != 1 || notConst[7] != 1 || notConst[10] != 2 || notConst[11] != 1 || notConst[12] != 1 || notConst[13] != 1 {
 		t.Fatalf("want the limit and x on each use, got %v", ds)
 	}
 }
@@ -404,5 +406,22 @@ endmodule
 `, Options{CheckAssignments: true})
 	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Range.Line != 0 {
 		t.Fatalf("want the limit alone, at the class's constant, got %v", ds)
+	}
+}
+
+// The step limit of a constant function is reported once, where it trips,
+// however many expressions of the body use the parameter it left without a
+// value: only the $bits limit is reported from the body's expressions.
+func TestStepLimitReportedOnce(t *testing.T) {
+	_, ds := elaborate(t, `module m;
+  function automatic logic [7:0] f(); int i = 0; while (1) i++; return 8'(i); endfunction
+  localparam int Y = f();
+  logic [Y:0] b;
+  initial $display(b);
+  initial b = Y;
+endmodule
+`, Options{CheckAssignments: true, MaxSteps: 10000})
+	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Range.Line != 1 {
+		t.Fatalf("want the step limit once, got %v", ds)
 	}
 }

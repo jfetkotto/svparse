@@ -409,11 +409,6 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 			b.errorf(diag.CodeInvalidExpression, "6.24.2", dest.Pos(), "the destination of $cast is a variable")
 		}
 	}
-	if name == "$bits" && !IsInvalid(first) && bitsOverInt(first) {
-		// Reported here, where the call is, whether or not it is in a
-		// constant expression: its value is the int svparse cannot count.
-		b.bitsOverLimit(e, first)
-	}
 	switch name {
 	case "$signed", "$unsigned":
 		if IsIntegral(first) {

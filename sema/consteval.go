@@ -1625,9 +1625,10 @@ func (b *binder) evalInt(be BoundExpr) (int64, bool) {
 }
 
 func (b *binder) evalInside(n *BInside) (Const, bool) {
-	x, ok := b.eval(n.X)
-	if !ok && b.refusedOperand() {
-		for _, r := range n.Ranges {
+	// After a refused operand, the items not yet evaluated still are, for
+	// what they report (see alsoEval).
+	alsoFrom := func(i int) {
+		for _, r := range n.Ranges[i:] {
 			if rg, ok := r.(*BRange); ok {
 				b.alsoEval(rg.Lo, rg.Hi)
 			} else {
@@ -1635,22 +1636,32 @@ func (b *binder) evalInside(n *BInside) (Const, bool) {
 			}
 		}
 	}
+	x, ok := b.eval(n.X)
+	if !ok {
+		alsoFrom(0)
+	}
 	if !ok || x.Kind != ConstInt {
 		return Const{}, false
 	}
 	result := svint.FromBit(svint.Bit0)
-	for _, r := range n.Ranges {
+	for i, r := range n.Ranges {
 		var m svint.Value
 		if rg, ok := r.(*BRange); ok {
 			lo, ok1 := b.eval(rg.Lo)
 			hi, ok2 := b.eval(rg.Hi)
 			if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
+				if !ok1 || !ok2 {
+					alsoFrom(i + 1)
+				}
 				return Const{}, false
 			}
 			m = svint.LogicalAnd(svint.Ge(x.Int, lo.Int), svint.Le(x.Int, hi.Int))
 		} else {
 			v, ok := b.eval(r)
 			if !ok || v.Kind != ConstInt {
+				if !ok {
+					alsoFrom(i + 1)
+				}
 				return Const{}, false
 			}
 			m = svint.WildEq(x.Int, v.Int)

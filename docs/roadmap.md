@@ -425,11 +425,12 @@ note under it. The history of how v2.0.1 was built is in git.
       apart by the overrides as written, so `box #(t)` and `box #(t, 1)` (1
       the default) have their body checked twice. No wrong result, only
       repeated work.
-- [ ] `bugfix/scoped-parameter-of-specialization`: a parameter named through
-      a specialization, `C#(7)::N` or `$bits(C#(4'd5)::N)`, has the class's
-      default value: the overrides of a scoped value name are not applied
-      (`bindScoped`), though those of a typedef named that way are. slang
-      gives 7 and 4.
+- [ ] `bugfix/scoped-parameter-of-specialization`: a bare `C#(7)::N` has the
+      specialization's value (`bugfix/unpacked-array-limit`), but these
+      still read the class's default: a qualified `pkg::C#(4)::P`, a typedef
+      of a specialization (`typedef C#(7) T;` then `T::N`), and a parameter
+      inherited from a specialized base (`class E extends B #(9);` then
+      `E::K`). slang applies the specialization in all three.
 - [ ] `bugfix/specialization-default-from-parameter`: a parameter whose
       default names an earlier one takes the default worked out without the
       earlier one's value. For a value, `class C #(int N = 4, int M = N*2)`
@@ -714,9 +715,9 @@ note under it. The history of how v2.0.1 was built is in git.
       constant limit, used only in a package typedef's dimension (`typedef
       logic [P[0]:0] t;` used as `pk::t w;`), is not reported. Already so on
       devel.
-- [ ] `bugfix/qualified-class-specialization-value`: `pkg::C#(4)::P` still
-      reads the default specialization's `P`; only a bare `C#(4)::P` has the
-      specialization's value.
+- [ ] `bugfix/bits-limit-in-dimension`: `$bits` past 2^31-1 in a
+      declaration's dimension (`logic [$bits(big)-1:0] w;` with `logic
+      [511:0] big [2**24];`) is not reported: the type is silently invalid.
 - [ ] `bugfix/unrooted-body-checks`: the assignment checks (and so the size
       limit above) do not run on the bodies of `Design.Unrooted`: in `module u
       #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is
