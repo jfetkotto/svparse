@@ -2419,12 +2419,21 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
 			value = b.defaultPattern(defaultValue)
 		}
-		if _, nested := unparen(value).(*ast.AssignPattern); elements && !(nested && unpackedArrayType(et)) && !b.patternValues(p, int64(run), scale) {
+		// An element counts here unless it is an array, whose own pattern
+		// counts its elements; one given a pattern (a struct, a vector)
+		// counts here only if nothing in that pattern counted.
+		_, nested := unparen(value).(*ast.AssignPattern)
+		counted := elements && !(nested && unpackedArrayType(et))
+		if counted && !nested && !b.patternValues(p, int64(run), scale) {
 			return n
 		}
+		before := b.patTotal
 		item := b.bindNested(et, value, scale*int64(run))
 		if b.patOver {
 			return n // reported where the limit was passed
+		}
+		if counted && nested && b.patTotal == before && !b.patternValues(p, int64(run), scale) {
+			return n
 		}
 		if n.Items == nil {
 			// Made once the first item is known to fit, so that a pattern
@@ -2451,13 +2460,15 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 // pattern p gives values to, which p does for scale elements of the outermost
 // pattern, fit the limit on the elements one assignment pattern gives values
 // to with the patterns nested in it: maxElems in all, as LRM 7.4.2 asks for
-// arrays of at least 2^24 elements. Only the elements of unpacked arrays are
-// counted, innermost: an element that is an array counts its own elements, one
-// that is a struct or vector counts once, whatever its members or bits (see
-// patternValues). Each of the count elements counts at least one, so the
-// check is made before any is bound. Passing the limit is a limit of this
-// tool, reported once at the pattern that passes it, citing no clause; the
-// pattern is not bound further. It reports whether p is within the limit.
+// arrays of at least 2^24 elements. Only elements of unpacked arrays are
+// counted, innermost: an element that is an array counts its own elements; a
+// struct element counts the elements of the unpacked arrays among its
+// members, as their patterns count them, or once if it has none (a vector
+// counts once, whatever its bits; see patternValues). Each of the count
+// elements counts at least one, so the check is made before any is bound.
+// Passing the limit is a limit of this tool, reported once at the pattern
+// that passes it, citing no clause; the pattern is not bound further. It
+// reports whether p is within the limit.
 func (b *binder) patternItems(p *ast.AssignPattern, count int, scale int64) bool {
 	if b.patOver || int64(count) > (maxElems-b.patTotal)/scale {
 		return b.patternOver(p)
@@ -2528,9 +2539,14 @@ func (p *positionalItems) add(items []ast.Expr, times int64) {
 		p.n = maxPositional
 		return
 	}
-	if k := len(p.runs) - 1; times == 1 && k >= 0 && p.runs[k].times == 1 {
+	switch k := len(p.runs) - 1; {
+	case times == 1 && k >= 0 && p.runs[k].times == 1:
 		p.runs[k].items = append(p.runs[k].items, items...)
-	} else {
+	case times == 1:
+		// Items after it join this run, so it holds a slice of its own:
+		// items may be a replication's, which belongs to the AST.
+		p.runs = append(p.runs, positionalRun{slices.Clone(items), 1})
+	default:
 		p.runs = append(p.runs, positionalRun{items, times})
 	}
 	p.n += times * int64(len(items))

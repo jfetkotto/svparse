@@ -338,9 +338,11 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			}
 		}
 		e.addAll(ds)
-		if len(ds) == 0 && !c.Invalid() {
+		// Only an error leaves the override without a value: a warning
+		// says something about a value that is still good.
+		if errs := hasErrors(ds); !errs && !c.Invalid() {
 			params[sym] = c
-		} else if len(ds) != 0 {
+		} else if errs {
 			if failed == nil {
 				failed = map[*sema.Symbol]bool{}
 			}
@@ -842,6 +844,16 @@ func noOverrideScope(sym *sema.Symbol, decl *ast.Parameter) bool {
 	switch sym.Scope.Kind {
 	case sema.ScopeModule, sema.ScopeInterface, sema.ScopeProgram:
 		return true
+	}
+	return false
+}
+
+// hasErrors reports whether any of ds is an error, not a warning or a note.
+func hasErrors(ds []diag.Diagnostic) bool {
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			return true
+		}
 	}
 	return false
 }

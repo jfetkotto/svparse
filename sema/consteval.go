@@ -162,6 +162,13 @@ type Env struct {
 	tc     *typeCache
 	active map[*Symbol]bool
 	limit  bool
+	// valueLimits counts the constants refused as too large (see
+	// constLimit), evalNest the eval calls running, and checking is set
+	// while the names of an expression that met such a constant are looked
+	// at one by one (see eval).
+	valueLimits int
+	evalNest    int
+	checking    bool
 	// nest counts the top-level evaluations running on this environment, and
 	// entrySteps and entryObjects are the counters when the outermost began
 	// (see binder.evaluation).
@@ -407,9 +414,10 @@ func (b *binder) evaluation() func() {
 
 // notConst reports that an expression is not constant.
 //
-// Not after a limit of this tool tripped in the same evaluation: what
-// failed then has no value because of the limit, which was reported where it
-// tripped, not because it is not constant.
+// Not after a limit of this tool tripped: what failed then has no value
+// because of the limit, which was reported where it tripped, not because it
+// is not constant. What else in the expression is not constant is still
+// reported (see eval).
 func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any) (Const, bool) {
 	if b.env != nil && b.env.limit {
 		return Const{}, false
@@ -423,11 +431,52 @@ func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any
 }
 
 // eval evaluates a bound expression and converts the result to its type.
+//
+// An expression that fails because a constant in it is too large to evaluate
+// (constLimit) stops there, quietly after the limit is reported: that it has
+// no value is the limit's doing. Its other faults are its own, so the
+// outermost eval then evaluates each name in it alone, reporting those that
+// are not constant ("P[x]", with P refused, reports x, as it would if P had
+// a value).
 func (b *binder) eval(be BoundExpr) (Const, bool) {
 	env := b.environment()
 	if env.limit {
 		return Const{}, false
 	}
+	if env.evalNest == 0 && !env.checking {
+		limits := env.valueLimits
+		env.evalNest++
+		c, ok := b.evalIn(env, be)
+		env.evalNest--
+		if !ok && env.valueLimits != limits {
+			b.checkNames(env, be)
+		}
+		return c, ok
+	}
+	env.evalNest++
+	c, ok := b.evalIn(env, be)
+	env.evalNest--
+	return c, ok
+}
+
+// checkNames evaluates each name in be alone, each from a fresh start, for
+// what it reports: be met a constant too large to evaluate, which stopped it
+// before it came to them (see eval). A "with" clause's names are not looked
+// at: its iterator has a value only in the call.
+func (b *binder) checkNames(env *Env, be BoundExpr) {
+	saved := env.limit
+	env.checking = true
+	defer func() { env.limit, env.checking = saved, false }()
+	WalkBound(be, func(c BoundExpr) bool {
+		if n, ok := c.(*BName); ok {
+			env.limit = false
+			b.eval(n)
+		}
+		return true
+	})
+}
+
+func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 	env.steps++
 	if env.steps > env.MaxSteps {
 		env.limit = true

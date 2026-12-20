@@ -309,7 +309,9 @@ func (b *binder) constLimitAt(at ast.Expr, t Type) (Const, bool) {
 // stops the evaluation.
 func (b *binder) constLimit(pos ast.Position, t Type) (Const, bool) {
 	b.errorf(diag.CodeConstantLimit, "", pos, "a constant of %s holds more than the %d values svparse evaluates", t, maxConstElems)
-	b.environment().limit = true
+	env := b.environment()
+	env.limit = true
+	env.valueLimits++
 	return Const{}, false
 }
 

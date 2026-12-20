@@ -668,13 +668,16 @@ note under it. The history of how v2.0.1 was built is in git.
       or handle one; a class handle does not count its class's properties,
       where slang does). One assignment pattern gives values to at most 2^24
       elements of unpacked arrays with the patterns nested in it, each counted
-      per element of the outermost it stands for (a struct or vector element
-      counts once, whatever its members or bits, so `s_t arr [2**24] =
+      per element of the outermost it stands for (a vector element counts
+      once, whatever its bits, and a struct element as the elements of its
+      unpacked array members, or once if it has none, so `s_t arr [2**24] =
       '{default: 0}` is accepted, in 523 MB); more is
       reported and not bound; a replication is not written out item by item,
       so one longer than its target is reported at no cost. `$bits` past
-      2^31-1 is a limit, citing no clause, and an override over a limit is not
-      also "has no value". Every walk over the parts of a type (sizes, shapes,
+      2^31-1 is a limit, citing no clause, wherever it is called, and an
+      override over a limit (an error, not a warning) is not also "has no
+      value". A constant over the limit silences only what it causes: in
+      `localparam int Q = P[x];` the non-constant `x` is still reported. Every walk over the parts of a type (sizes, shapes,
       four-state, fingerprints, matching, lint's conversions) works out each
       struct or union once, so forty nested structs of two members each, which
       the raised limits let through, cost forty steps, not 2^40.
@@ -695,6 +698,10 @@ note under it. The history of how v2.0.1 was built is in git.
       silently invalid (slang allows 2^24-1 bits). Both should be reported as
       limits of this tool, citing no clause. Issue note
       `svparse-limit-unreported-args-packed-structs.md`.
+- [ ] `bugfix/type-argument-width-limit`: a packed dimension over the 2^20
+      bit limit in a type given as an argument (`$bits(logic [511:0]
+      [2**24-1:0])`) is not reported, where the same type in a declaration is.
+      slang reports it.
 - [ ] `bugfix/unrooted-body-checks`: the assignment checks (and so the size
       limit above) do not run on the bodies of `Design.Unrooted`: in `module u
       #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is

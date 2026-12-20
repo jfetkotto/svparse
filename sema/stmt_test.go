@@ -4,10 +4,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/parser"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
@@ -585,8 +587,9 @@ func TestRefStaticIsNotAutomatic(t *testing.T) {
 
 // One assignment pattern gives values to at most 2^24 elements of unpacked
 // arrays, with those of the patterns nested in it, each counted once per
-// element of the outermost it stands for: a struct or vector element counts
-// once, whatever its members or bits
+// element of the outermost it stands for: a vector element counts once,
+// whatever its bits, and a struct element as the elements of its unpacked
+// array members, or once if they have none
 // (LRM 7.4.2 asks for arrays of 2^24 elements, so a pattern for one fits).
 // More is a limit of this tool, reported once citing no clause, and the
 // pattern is not expanded. The cases stay cheap: a pattern of 2^24 values
@@ -596,15 +599,17 @@ func TestPatternValueLimit(t *testing.T) {
 		stmt  string
 		limit bool
 	}{
-		"2^24 nested":       {"g = '{default: 0};", false},
-		"nested default":    {"h = '{default: 0};", true},
-		"nested pattern":    {"h = '{default: '{default: 0}};", true},
-		"replication":       {"dq = '{16777217{8'h1}};", true},
-		"bits not counted":  {"g = '{default: '{default: '{default: 1'b1}}};", false},
-		"one bit pattern":   {"g = '{default: '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0}};", false},
-		"members not":       {"sg = '{default: 0};", false},
-		"member arrays":     {"sa = '{default: 0};", true},
-		"distinct per item": {"g = '{0: '{default: 1}, default: '{default: 0}};", false},
+		"2^24 nested":        {"g = '{default: 0};", false},
+		"nested default":     {"h = '{default: 0};", true},
+		"nested pattern":     {"h = '{default: '{default: 0}};", true},
+		"replication":        {"dq = '{16777217{8'h1}};", true},
+		"bits not counted":   {"g = '{default: '{default: '{default: 1'b1}}};", false},
+		"one bit pattern":    {"g = '{default: '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0}};", false},
+		"members not":        {"sg = '{default: 0};", false},
+		"member arrays":      {"sa = '{default: 0};", true},
+		"members only":       {"so = '{default: 0};", false},
+		"no member elements": {"sd = '{default: 0};", true},
+		"distinct per item":  {"g = '{0: '{default: 1}, default: '{default: 0}};", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ds := checkSrc(t, `module top;
@@ -616,7 +621,11 @@ func TestPatternValueLimit(t *testing.T) {
   s_t sg [2048][8192];
   typedef struct { logic a [4]; } a_t;
   a_t sa [8388608];
-  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; dq[0] = 0; sg[0][0].x = 0; sa[0].a[0] = 0; end
+  typedef struct { logic [7:0] x [1]; } o_t;
+  o_t so [8388609];
+  typedef struct { logic d []; } d_t;
+  d_t sd [4096][4097];
+  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; dq[0] = 0; sg[0][0].x = 0; sa[0].a[0] = 0; so[0].x[0] = 0; sd[0][0].d[0] = 0; end
   initial `+tc.stmt+`
 endmodule
 `)
@@ -651,5 +660,37 @@ endmodule
 `)
 	if len(ds) != 2 || ds[0].Clause != "10.9" || ds[1].Clause != "10.9" || !strings.Contains(ds[0].Message, "16777216 items for 4") {
 		t.Fatalf("want the two over-long replications reported, got %v", ds)
+	}
+}
+
+// A replication of one ("'{1{4, 5, 6}, 7}") is a run its next item joins:
+// the items are gathered in a slice of the binder's own, never appended to the
+// replication's, which belongs to the AST and may have room past its end. The
+// parser reports a replication beside other items (LRM 10.9.1) and keeps
+// them, so the tree is still bound.
+func TestPatternReplicationLeavesTheASTAlone(t *testing.T) {
+	toks, _ := preprocessor.Preprocess("t.sv", `module top;
+  int a [4];
+  initial a = '{1{4, 5, 6}, 7};
+endmodule
+`, nil)
+	f, _ := parser.Parse("t.sv", toks)
+	var rep *ast.Replicate
+	ast.Inspect(f, func(n ast.Node) bool {
+		if r, ok := n.(*ast.Replicate); ok && r.Pattern {
+			rep = r
+		}
+		return rep == nil
+	})
+	if rep == nil {
+		t.Fatal("no replication in the pattern")
+	}
+	rep.Elems = slices.Grow(rep.Elems, 4) // room an append would write into
+	before := slices.Clone(rep.Elems[:cap(rep.Elems)])
+	c := NewCompilation(Options{})
+	c.AddFile(f)
+	c.Model().CheckStatements()
+	if after := rep.Elems[:cap(rep.Elems)]; !slices.Equal(before, after) || len(rep.Elems) != 3 {
+		t.Errorf("binding changed the replication's items: %v, was %v", after, before)
 	}
 }

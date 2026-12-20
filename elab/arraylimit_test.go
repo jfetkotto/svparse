@@ -274,3 +274,63 @@ endmodule
 		t.Fatalf("want the struct reported at its keyword, got %+v", ds)
 	}
 }
+
+// A constant over the values svparse evaluates silences only what it causes:
+// a name beside it that is not a constant is still reported (LRM 11.2.1), as
+// it would be if the constant had a value.
+func TestConstantOverTheLimitOtherFaults(t *testing.T) {
+	_, ds := elaborate(t, `module top(input int x, output int o);
+  localparam int P [2**20+1] = '{default: 3};
+  localparam int Q = P[x];
+  localparam int R = P[1] + x;
+  localparam int S = P[x + 1] + P[2];
+  initial o = Q + R + S;
+endmodule
+`, Options{CheckAssignments: true})
+	limit, notConst := 0, map[int]int{}
+	for _, d := range ds {
+		switch {
+		case d.Code == diag.CodeConstantLimit && d.Range.Line == 1:
+			limit++
+		case d.Code == diag.CodeNotConstant && d.Clause == "11.2.1" && strings.Contains(d.Message, `"x"`):
+			notConst[d.Range.Line]++
+		default:
+			t.Errorf("unexpected %v", d)
+		}
+	}
+	if limit != 1 || notConst[2] != 1 || notConst[3] != 1 || notConst[4] != 1 {
+		t.Fatalf("want the limit and x on each use, got %v", ds)
+	}
+}
+
+// $bits past an int is reported wherever it is called, not only in a
+// constant expression, as the same limit of this tool.
+func TestBitsOverInt32OutsideConstants(t *testing.T) {
+	_, ds := elaborate(t, `module top(output int q);
+  logic [511:0] big [2**24];
+  assign q = $bits(big);
+  initial if ($bits(big) > 0) big[0] = 0;
+endmodule
+`, Options{CheckAssignments: true})
+	lines := map[int]int{}
+	for _, d := range ds {
+		if d.Code != diag.CodeConstantLimit || d.Clause != "" {
+			t.Errorf("unexpected %v", d)
+		}
+		lines[d.Range.Line]++
+	}
+	if len(ds) != 2 || lines[2] != 1 || lines[3] != 1 {
+		t.Fatalf("want $bits reported on lines 3 and 4, got %v", ds)
+	}
+}
+
+// Only an error leaves a parameter's override without a value.
+func TestOverrideFailsOnlyOnAnError(t *testing.T) {
+	warn := diag.Diagnostic{Severity: diag.Warning}
+	if hasErrors([]diag.Diagnostic{warn}) || hasErrors(nil) {
+		t.Error("a warning is not an error")
+	}
+	if !hasErrors([]diag.Diagnostic{warn, {Severity: diag.Error}}) {
+		t.Error("an error is")
+	}
+}

@@ -36,18 +36,11 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	switch n.Name {
 	case "$bits":
 		// A size past the int $bits returns is a limit of this tool, not
-		// one of LRM 20.6.2: it is reported citing no clause.
-		if t := b.argType(n); !IsInvalid(t) {
-			if _, ok := bitCount(t); !ok {
-				if _, sized := bitsAt(t, math.MaxInt, 0); sized {
-					var pos ast.Position
-					if n.src != nil {
-						pos = n.src.Pos()
-					}
-					b.errorf(diag.CodeConstantLimit, "", pos, "$bits of %s is more than %d, the most svparse counts", t, maxBitCount)
-					return Const{}, false
-				}
-			}
+		// one of LRM 20.6.2. Binding the call reported it too, unless the
+		// type is a parameter's, known only now: the same diagnostic.
+		if t := b.argType(n); !IsInvalid(t) && bitsOverInt(t) {
+			b.bitsOverLimit(n.src, t)
+			return Const{}, false
 		}
 		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
@@ -232,6 +225,26 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return real2(math.Hypot)
 	}
 	return b.notConst("11.2.1", n.src, "%s is not a constant function", n.Name)
+}
+
+// bitsOverInt reports a type whose size in bits is known but past the int
+// $bits returns: a limit of this tool, not one of LRM 20.6.2.
+func bitsOverInt(t Type) bool {
+	if _, ok := bitCount(t); ok {
+		return false
+	}
+	_, sized := bitsAt(t, math.MaxInt, 0)
+	return sized
+}
+
+// bitsOverLimit reports a $bits call at e whose argument, of type t, is
+// bitsOverInt, citing no clause.
+func (b *binder) bitsOverLimit(e ast.Expr, t Type) {
+	var pos ast.Position
+	if e != nil {
+		pos = e.Pos()
+	}
+	b.errorf(diag.CodeConstantLimit, "", pos, "$bits of %s is more than %d, the most svparse counts", t, maxBitCount)
 }
 
 // argType is the type of a call's first argument: the type itself for a type

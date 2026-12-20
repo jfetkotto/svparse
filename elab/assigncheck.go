@@ -682,11 +682,13 @@ var (
 )
 
 // operands reports the operands that an operator cannot take together, from
-// what binding an expression found. Its other diagnostics have checks of their
-// own, or are not sure enough to report from here.
+// what binding an expression found, and the limits of this tool it passed (a
+// $bits past an int, which only binding sees outside a constant expression).
+// Its other diagnostics have checks of their own, or are not sure enough to
+// report from here.
 func (c *assignChecker) operands(ds []diag.Diagnostic) {
 	for _, d := range ds {
-		if d.Code == diag.CodeIncompatibleTypes {
+		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeConstantLimit {
 			c.report(d)
 		}
 	}
