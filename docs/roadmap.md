@@ -689,12 +689,29 @@ note under it. The history of how v2.0.1 was built is in git.
       four-state, fingerprints, matching, lint's conversions) works out each
       struct or union once, so forty nested structs of two members each, which
       the raised limits let through, cost forty steps, not 2^40.
-- [ ] `perf/pattern-items-per-element` (next): a bound assignment pattern has
-      one item and one element type per element (`BAssignPattern.Items`,
-      `ElemTypes`), 32 bytes each, so `logic [7:0] m [2**24] = '{default: 0};`
-      peaks at about 520 MB, and eight such patterns at 1.5 GB. A compact
-      fill form beside `Items` is an API decision, like
-      `perf/constant-array-fill`.
+- [x] `perf/pattern-items-per-element`: a bound assignment pattern holds
+      what is written in it: `BAssignPattern.Items` has a value given to many
+      elements (`default:`, a type key, a replication, the stretches between
+      index keys) once, and the new `Runs` say how the items repeat (nil when
+      each is given once, so a struct pattern or a plain list reads as
+      before); `Len` and `Elements` give every element. The value between
+      index keys is bound once for all its stretches. `s_t arr [2**24]; arr =
+      '{default: 0};` peaks at 10 MB, not 549 MB, and three 2^24-element
+      patterns (a default, `'{8388608{a, b}}`, two index keys) at 10 MB, not
+      1.6 GB. The 2^24 limit on the values of one pattern stays.
+- [ ] `perf/pattern-limit-lift`: with compact runs, the 2^24 limit on the
+      values one assignment pattern gives (with those nested in it) bounds
+      neither memory nor binding for array patterns, so `int m [4096][4097] =
+      '{default: 0};`, which slang accepts, could be allowed. What it still
+      bounds: a dynamic array or queue pattern (`'{2**30{1}}`), whose
+      constant would be built element by element (`constTooLarge` sees no
+      size there), and the rebinding in the next item.
+- [ ] `perf/struct-default-rebinding`: a struct pattern binds a member's
+      value once per stretch of members of one type, so `'{default: 0}` for
+      `t20` in `typedef struct { t19 a; int y; t19 b; } t20;` (and so on
+      down) binds 2^20 nested patterns and peaks at 550 MB (520 MB on devel;
+      slang takes 0.07 s). The limit on pattern values does not count struct
+      members. A value bound once per member type would make it linear.
 - [ ] `perf/real-design-test-memory`: under `-race`, as CI runs them,
       `TestSharingOnRealDesigns` and `TestIncrementalElaborationOnRealDesigns`
       (`internal/cli`) peak at 8.4 and 9.0 GB, and the compliance case

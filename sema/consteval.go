@@ -1784,7 +1784,7 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	if !isPackedType(n.typ) && constTooLarge(n.typ) {
 		return b.constLimitAt(n.src, n.typ)
 	}
-	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
+	out := Const{Kind: ConstArray, Elems: make([]Const, 0, n.Len())}
 	// Items that bindPattern shared ("default:", a replication) are the same
 	// bound value for elements of the same type. If evaluating it has no
 	// effect, each gives the same constant, so it is evaluated once and the
@@ -1794,27 +1794,41 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	var last BoundExpr
 	var lastType Type
 	var lastValue Const
-	for i, it := range n.Items {
-		if last != nil && it == last && n.ElemTypes[i] == lastType {
-			out.Elems = append(out.Elems, lastValue)
+	pure := false // whether last has no effects, once asked
+	asked := false
+	failed := false
+	for it, et := range n.Elements() {
+		if failed {
+			// Each item once: '{default: v} repeats one per element.
+			if it != last {
+				b.alsoEval(it)
+				last = it
+			}
 			continue
+		}
+		if last != nil && it == last && et == lastType {
+			if !asked {
+				pure, asked = withoutEffects(it), true
+			}
+			if pure {
+				out.Elems = append(out.Elems, lastValue)
+				continue
+			}
 		}
 		c, ok := b.eval(it)
 		if !ok {
-			// Each item once: '{default: v} repeats one per element.
-			for j, later := range n.Items[i+1:] {
-				if later != n.Items[i+j] {
-					b.alsoEval(later)
-				}
-			}
-			return Const{}, false
+			failed, last = true, it
+			continue
 		}
-		v := b.conv(c, n.ElemTypes[i])
+		v := b.conv(c, et)
 		out.Elems = append(out.Elems, v)
-		last = nil
-		if i+1 < len(n.Items) && n.Items[i+1] == it && withoutEffects(it) {
-			last, lastType, lastValue = it, n.ElemTypes[i], v
+		if it != last {
+			asked = false
 		}
+		last, lastType, lastValue = it, et, v
+	}
+	if failed {
+		return Const{}, false
 	}
 	if isPackedType(n.typ) {
 		// A pattern of a packed struct or array is one vector, its first

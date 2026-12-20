@@ -10,9 +10,9 @@ import (
 
 // BenchmarkPatternFill checks, and for a parameter evaluates, large unpacked
 // arrays initialised by an assignment pattern that gives one value to many
-// elements: "default:" and a replication (LRM 10.9.1). The pattern is bound
-// against every element, so its cost grows with the array; what each element
-// costs is what is measured.
+// elements: "default:" and a replication (LRM 10.9.1). The bound pattern
+// holds the value once with a run, so binding costs the same for any size of
+// array; evaluating a parameter still makes one constant per element.
 func BenchmarkPatternFill(b *testing.B) {
 	const n = 1 << 16
 	cases := []struct{ name, decl string }{
