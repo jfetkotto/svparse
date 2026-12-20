@@ -284,6 +284,10 @@ func TestConstantOverTheLimitOtherFaults(t *testing.T) {
   localparam int Q = P[x];
   localparam int R = P[1] + x;
   localparam int S = P[x + 1] + P[2];
+  if (1) begin : g
+    localparam int L = P[x];
+    initial o = L;
+  end
   initial o = Q + R + S;
 endmodule
 `, Options{CheckAssignments: true})
@@ -298,8 +302,40 @@ endmodule
 			t.Errorf("unexpected %v", d)
 		}
 	}
-	if limit != 1 || notConst[2] != 1 || notConst[3] != 1 || notConst[4] != 1 {
+	if limit != 1 || notConst[2] != 1 || notConst[3] != 1 || notConst[4] != 1 || notConst[6] != 1 {
 		t.Fatalf("want the limit and x on each use, got %v", ds)
+	}
+}
+
+// Looking for other faults beside a constant refused for its size evaluates
+// each operand whole, so what need not be a constant is not reported: the
+// argument of a type or array query (LRM 20.6, 20.7), a class parameter
+// through "::" and a parameter through an interface port. A generate block's
+// localparam that uses the refused constant is quiet too.
+func TestConstantOverTheLimitLegalOperands(t *testing.T) {
+	_, ds := elaborate(t, `interface ifc; localparam int W = 3; endinterface
+class C #(parameter int K = 2); endclass
+module m(ifc i, output int q);
+  localparam int P [2**21] = '{default: 1};
+  logic [7:0] v;
+  localparam int Q = P[0] + $bits(v);
+  localparam int R = P[$left(v)];
+  localparam int S = P[0] + $size(v) + $high(v) + $low(v) + $right(v) + $increment(v) + $dimensions(v) + $unpacked_dimensions(v) + $isunbounded(Q) + $bits(logic [3:0]);
+  localparam int T = P[0] + C#(4)::K + i.W;
+  if (1) begin : g
+    localparam int L = P[1];
+    initial q = L;
+  end
+  for (genvar k = 0; k < 2; k++) begin : f
+    localparam int L = P[k];
+    initial v[k] = L[0];
+  end
+  initial q = Q + R + S + T + v;
+endmodule
+module top(output int q); ifc i(); m u(i, q); endmodule
+`, Options{CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Range.Line != 3 {
+		t.Fatalf("want the limit alone, at its declaration, got %v", ds)
 	}
 }
 

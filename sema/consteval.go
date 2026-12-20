@@ -435,9 +435,8 @@ func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any
 // An expression that fails because a constant in it is too large to evaluate
 // (constLimit) stops there, quietly after the limit is reported: that it has
 // no value is the limit's doing. Its other faults are its own, so the
-// outermost eval then evaluates each name in it alone, reporting those that
-// are not constant ("P[x]", with P refused, reports x, as it would if P had
-// a value).
+// outermost eval then looks for them (see checkParts): "P[x]", with P
+// refused, reports x, as it would if P had a value.
 func (b *binder) eval(be BoundExpr) (Const, bool) {
 	env := b.environment()
 	if env.limit {
@@ -449,7 +448,10 @@ func (b *binder) eval(be BoundExpr) (Const, bool) {
 		c, ok := b.evalIn(env, be)
 		env.evalNest--
 		if !ok && env.valueLimits != limits {
-			b.checkNames(env, be)
+			saved := env.limit
+			env.checking = true
+			b.checkParts(env, be)
+			env.limit, env.checking = saved, false
 		}
 		return c, ok
 	}
@@ -459,20 +461,29 @@ func (b *binder) eval(be BoundExpr) (Const, bool) {
 	return c, ok
 }
 
-// checkNames evaluates each name in be alone, each from a fresh start, for
-// what it reports: be met a constant too large to evaluate, which stopped it
-// before it came to them (see eval). A "with" clause's names are not looked
-// at: its iterator has a value only in the call.
-func (b *binder) checkNames(env *Env, be BoundExpr) {
-	saved := env.limit
-	env.checking = true
-	defer func() { env.limit, env.checking = saved, false }()
+// checkParts evaluates the operands of be, which failed because a constant
+// in it was refused for its size, each from a fresh start: one that has a
+// value, or fails for a reason of its own (which it reports), is done with;
+// one that fails for the refused constant has its own operands evaluated in
+// turn. An operand is evaluated whole, as be would have, so what need not be
+// a constant (the argument of $bits, LRM 20.6, a name through an interface
+// port) is not taken for one; a "with" clause, whose iterator has a value
+// only in the call, is not walked. It stops once evaluation reaches its
+// step limit.
+func (b *binder) checkParts(env *Env, be BoundExpr) {
 	WalkBound(be, func(c BoundExpr) bool {
-		if n, ok := c.(*BName); ok {
-			env.limit = false
-			b.eval(n)
+		if c == be {
+			return true
 		}
-		return true
+		if env.steps > env.MaxSteps {
+			return false
+		}
+		env.limit = false
+		limits := env.valueLimits
+		if _, ok := b.eval(c); !ok && env.valueLimits != limits {
+			b.checkParts(env, c)
+		}
+		return false
 	})
 }
 
@@ -654,11 +665,21 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
 		switch sym.Scope.Kind {
 		case ScopeModule, ScopeInterface, ScopeProgram:
-			savedEnv, savedTC := b.env, b.tc
-			b.env, b.tc = in, in.types()
-			defer func() { b.env, b.tc = savedEnv, savedTC }()
-			defer b.evaluation()()
-			return b.paramValue(sym)
+			limits := in.valueLimits
+			c, ok := func() (Const, bool) {
+				savedEnv, savedTC := b.env, b.tc
+				b.env, b.tc = in, in.types()
+				defer func() { b.env, b.tc = savedEnv, savedTC }()
+				defer b.evaluation()()
+				return b.paramValue(sym)
+			}()
+			if !ok && in.valueLimits != limits {
+				// Refused in the instance for its size: what uses it here
+				// is quiet about it too (see notConst).
+				env.limit = true
+				env.valueLimits++
+			}
+			return c, ok
 		}
 	}
 	if env.active[sym] {

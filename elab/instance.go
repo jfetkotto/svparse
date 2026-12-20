@@ -338,11 +338,11 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			}
 		}
 		e.addAll(ds)
-		// Only an error leaves the override without a value: a warning
-		// says something about a value that is still good.
+		// Only an error, or no value, fails the override: a warning says
+		// something about a value that is still good.
 		if errs := hasErrors(ds); !errs && !c.Invalid() {
 			params[sym] = c
-		} else if errs {
+		} else if errs || len(ds) != 0 {
 			if failed == nil {
 				failed = map[*sema.Symbol]bool{}
 			}
