@@ -467,6 +467,20 @@ func TestIncrementalElaborationHierarchicalNames(t *testing.T) {
 		{"own parameter, body copied", "module wrap; localparam int P = $bits(top.c.pc); if (P == 8) begin : g leaf l(); end endmodule\n", twice},
 		{"parameter default, body copied", "module wrap #(int P = $bits(top.c.pc)); if (P == 8) begin : g leaf l(); end endmodule\n", twice},
 		{"hierarchical interface connection", "module bsub(bus p); logic [7:0] q; assign q = p.d; endmodule\nmodule wrap; bsub s(.p(top.c.b)); endmodule\n", ""},
+		{"port type in child", "module tsub(input logic [$bits(top.c.pc)-1:0] x); leaf l[$bits(x)] (); endmodule\nmodule wrap; logic [7:0] v; tsub s(.x(v)); endmodule\n", ""},
+		{"port default in child", "module tsub(input logic [$bits(top.c.pc)-1:0] x = '0); leaf l[$bits(x)] (); endmodule\nmodule wrap; tsub s(); endmodule\n", ""},
+		{"member in child", "module tsub; logic [$bits(top.c.pc)-1:0] y; leaf l[$bits(y)] (); endmodule\nmodule wrap; tsub s(); endmodule\n", ""},
+		{"typedef in child", "module tsub; typedef logic [$bits(top.c.pc)-1:0] t; leaf l[$bits(t)] (); endmodule\nmodule wrap; tsub s(); endmodule\n", ""},
+		{"connected member", "module wrap; logic [$bits(top.c.pc)-1:0] v; sub s(.x(v)); endmodule\n", ""},
+		{"type of a hierarchical name", "module wrap; var type(top.c.pc) v; sub s(.x(v)); endmodule\n", ""},
+		{"function", "module wrap; function automatic int f(); return $bits(top.c.pc); endfunction leaf l[f()] (); endmodule\n", ""},
+		{"interface member", "interface ifc; logic [$bits(top.c.pc)-1:0] d; endinterface\nmodule wrap; ifc i(); leaf l[$bits(i.d)] (); endmodule\n", ""},
+		{"interface port member", "interface ifc; logic [$bits(top.c.pc)-1:0] d; endinterface\nmodule isub(ifc p); leaf l[$bits(p.d)] (); endmodule\nmodule wrap; ifc i(); isub s(.p(i)); endmodule\n", ""},
+		{"downward into a member typed upward", "module mid; logic [$bits(top.c.pc)-1:0] d; endmodule\nmodule wrap; mid m(); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"downward into a port typed upward", "module mid(input logic [$bits(top.c.pc)-1:0] d); endmodule\nmodule wrap; logic [7:0] z; mid m(.d(z)); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"downward, two levels", "module mid2; logic [$bits(top.c.pc)-1:0] d; endmodule\nmodule mid; mid2 n(); logic [$bits(n.d)-1:0] d; endmodule\nmodule wrap; mid m(); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"generate if", "module wrap; if ($bits(top.c.pc) == 8) begin : g leaf l(); end endmodule\n", ""},
+		{"generate case", "module wrap; case ($bits(top.c.pc)) 8: begin : g leaf l(); end default: begin : h end endcase endmodule\n", ""},
 	}
 	for _, tc := range cases {
 		for _, check := range []bool{false, true} {
@@ -584,10 +598,11 @@ func TestIncrementalElaborationDownwardNames(t *testing.T) {
 // Random edits of a design that names things in other instances in each of
 // the ways a body can (downward, through its own name or its definition's,
 // through a generate block, one not built, or an array element, upward, from
-// the top), each elaboration taking what the last found, match elaborating
+// the top, into a child whose member or port is typed through another
+// instance), each elaboration taking what the last found, match elaborating
 // from nothing.
 func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
-	names := []string{"c.d", "c.gg.q", "wrap.c.d", "w.c.d", "top.w.c.d", "top.k.d", "k.d", "g.c2.d", "h.c3.d", "ca[0].d", "cb.d"}
+	names := []string{"c.d", "c.gg.q", "wrap.c.d", "w.c.d", "top.w.c.d", "top.k.d", "k.d", "g.c2.d", "h.c3.d", "ca[0].d", "cb.d", "m.d", "m.m2.d"}
 	files := map[string][]string{
 		"c.sv": {
 			"module ch #(parameter int W = 8); logic [W-1:0] d; gi gg (); endmodule\n",
@@ -604,17 +619,32 @@ func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
 			"module top; wrap w (); other o (); endmodule\n",
 		},
 		"o.sv": {"module other; leaf l (); endmodule\n", "module other; leaf l (); logic zz; endmodule\n"},
+		"m.sv": {
+			"module mid; logic [$bits(top.k.d)-1:0] d; ch m2 (); endmodule\n",
+			"module mid; logic [7:0] d; ch m2 (); endmodule\n",
+			"module mid (input logic [$bits(top.k.d)-1:0] pd); logic [$bits(pd)-1:0] d; ch m2 (); endmodule\n",
+			"module mid; ch m2 (); logic [$bits(m2.d)-1:0] d; endmodule\n",
+			"module mid; ch m2 (); logic [$bits(m2.gg.q)-1:0] d; endmodule\n",
+		},
+		"u.sv": {
+			"module tsub (input logic [$bits(top.k.d)-1:0] x); leaf l [$bits(x)] (); endmodule\n",
+			"module tsub (input logic [7:0] x); leaf l [$bits(x)] (); endmodule\n",
+			"module tsub (input logic [$bits(top.k.d)-1:0] x = '0); leaf l [$bits(x)] (); endmodule\n",
+			"module tsub; logic [$bits(top.k.d)-1:0] y; leaf l [$bits(y)] (); endmodule\n",
+		},
 	}
 	for seed := int64(0); seed < 40; seed++ {
 		rng := rand.New(rand.NewSource(seed))
 		var body strings.Builder
 		body.WriteString("module wrap; ch c (); ch ca [2] (); ch cb (); if (1) begin : g ch c2 (); end if (0) begin : h kk c3 (); end\n")
+		body.WriteString("  mid m (); dn dd ();\n")
 		for i := range 3 {
 			fmt.Fprintf(&body, "  sub s%d (.x(%s));\n", i, names[rng.Intn(len(names))])
 		}
 		fmt.Fprintf(&body, "  psub #(.W($bits(%s))) p ();\nendmodule\n", names[rng.Intn(len(names))])
 		srcs := map[string]string{
-			"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n",
+			"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n" +
+				"module dn; mid m (); tsub t (); leaf lm [$bits(m.d)] (); leaf lq [$bits(m.m2.d)] (); endmodule\n",
 			"w.sv": body.String(),
 		}
 		for f, vs := range files {

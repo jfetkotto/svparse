@@ -35,10 +35,11 @@ import (
 //   - it was built without meeting recursion, a limit or a defparam from above,
 //     and no bind directive applies to the design (binds are added to the
 //     finished tree);
-//   - nothing in its body or below, nor the parameters of an instance below
-//     it, named something in another instance (LRM 23.6, 23.8) other than
-//     through instances the bodies declare themselves, whose definitions are
-//     noted as looked up (see buildNamed).
+//   - nothing in its body or below, nor the parameters or port types of an
+//     instance below it or its own port types, named something in another
+//     instance (LRM 23.6, 23.8) other than through instances the bodies
+//     declare themselves whose definitions name nothing outside them, which
+//     are noted as looked up (see buildNamed and contained).
 //
 // The new node (its parent, port connections, declaration and environment, which
 // were worked out where it is) takes over the children of the old, which are
@@ -59,7 +60,9 @@ type frame struct {
 	hasD  int8 // 1 if any frame below reported anything, -1 if none
 	// hier is set when the build of this body bound a name leading into
 	// another instance (LRM 23.6, 23.8) that is not one downward allows: a
-	// port connection "top.c.pc", an override or array bound "$bits(c.pc)".
+	// port connection "top.c.pc", an override or array bound "$bits(c.pc)",
+	// or the type of one of the instance's own ports, bound as it is
+	// connected.
 	// What such a name is depends on definitions refs does not hold or on
 	// where the body sits, so the body is built again rather than taken over
 	// (see buildNamed). params is
@@ -94,8 +97,14 @@ func (f *frame) usedHierarchy() bool {
 // body is built again rather than taken over. A node the look-ahead makes
 // keeps the hook and is bound from the checks' goroutines: once the tree is
 // built (built), it does nothing.
-func (e *elaborator) buildNamed(s *sema.Scope, path []string) {
+func (e *elaborator) buildNamed(env *sema.Env, s *sema.Scope, path []string) {
 	if e.built || e.downward(s, path) {
+		return
+	}
+	if env != nil && env == e.connEnv {
+		// The instance being connected binds its own ports while its parent's
+		// frame is current: what it reads is its own (see instance).
+		e.connHier = true
 		return
 	}
 	e.hierHits++
@@ -127,6 +136,9 @@ func (e *elaborator) downward(s *sema.Scope, path []string) bool {
 	if sym == nil || sym.Scope == nil || definitionOf(sym.Scope) == nil || definitionOf(sym.Scope) != definitionOf(s) {
 		return false
 	}
+	if sym.Kind != sema.SymInstance && sym.Child == nil {
+		return false
+	}
 	// Follow LookupPath: a symbol with a scope of its own opens it, an
 	// instance the scope of its definition.
 	for i := 1; ; i++ {
@@ -140,6 +152,9 @@ func (e *elaborator) downward(s *sema.Scope, path []string) bool {
 				def = nil
 			}
 			e.note(sym.Target, def) // harmless if the name is not followed after all
+			if def != nil && !e.contained(def) {
+				return false
+			}
 			if child == nil && def != nil {
 				child, _ = e.model.DefinitionScope(def)
 			}
@@ -154,6 +169,109 @@ func (e *elaborator) downward(s *sema.Scope, path []string) bool {
 		sym = next
 	}
 	return true
+}
+
+// contained reports whether what the declarations of def say, read from its
+// definition alone as Scope.LookupPath does, depends on nothing outside the
+// definitions noted: def itself, and those of the instances it names in a
+// hierarchical name (LRM 23.6), which must be contained too. The types and
+// values a downward name reaches are bound with no environment, so a
+// hierarchical name met while binding them tells no frame; and they are kept
+// for the whole Model, so whether it is met at all depends on what was bound
+// first. contained looks at the text instead, so that the answer is the same
+// in every build: it refuses any name of more than one component whose first
+// does not name, in the scope of def, a variable, net, parameter, type,
+// generate block, port with a direction (not an interface port, LRM 25.3)
+// or instance that is not an array. A name written in a nested scope, such
+// as one selecting a member of a function's local struct, may be refused
+// though it is harmless: that only costs the takeover.
+func (e *elaborator) contained(def *sema.Definition) bool {
+	if c, ok := e.containedDefs[def]; ok {
+		for _, r := range c.refs {
+			e.note(r, e.lookupQuiet(r))
+		}
+		return c.ok
+	}
+	if e.containedDefs == nil {
+		e.containedDefs = map[*sema.Definition]*containment{}
+	}
+	c := &containment{} // not ok while it is worked out: a cycle refuses
+	e.containedDefs[def] = c
+	scope, ok := e.model.DefinitionScope(def)
+	if !ok || def.Decl == nil {
+		return false
+	}
+	ok = true
+	ast.Inspect(def.Decl, func(n ast.Node) bool {
+		ms, isSel := n.(*ast.MemberSelect)
+		if !ok || !isSel {
+			return ok
+		}
+		root, indexed := ms.X, false
+		for {
+			switch x := root.(type) {
+			case *ast.MemberSelect:
+				root = x.X
+				continue
+			case *ast.Index:
+				root, indexed = x.X, true
+				continue
+			case *ast.RangeSelect:
+				root, indexed = x.X, true
+				continue
+			}
+			break
+		}
+		id, isID := root.(*ast.Ident)
+		if !isID {
+			return true // a member of a call's result, a cast and so on
+		}
+		sym := scope.Lookup(id.Name).Symbol
+		switch {
+		case sym == nil:
+			ok = false
+		case sym.Kind == sema.SymInstance:
+			if indexed || !plainInstance(sym) {
+				ok = false
+				break
+			}
+			c.refs = append(c.refs, sym.Target)
+			if d := e.lookupQuiet(sym.Target); d != nil && d != def {
+				ok = e.contained(d)
+				c.refs = append(c.refs, e.containedDefs[d].refs...)
+			}
+		case sym.Kind == sema.SymBlock:
+			ok = !indexed
+		case sym.Kind == sema.SymPort:
+			ok = sym.Port != nil && sym.Port.Direction != ast.DirUnspecified
+		case sym.Kind == sema.SymVariable, sym.Kind == sema.SymNet, sym.Kind == sema.SymParameter,
+			sym.Kind == sema.SymGenvar, sym.Kind == sema.SymEnumMember, sym.Kind.IsType():
+		default:
+			ok = false
+		}
+		return ok
+	})
+	c.ok = ok
+	for _, r := range c.refs {
+		e.note(r, e.lookupQuiet(r))
+	}
+	return ok
+}
+
+// containment is what contained found for one definition: the answer and the
+// definitions it named, directly or through those it named, to be noted again
+// wherever the answer is used.
+type containment struct {
+	ok   bool
+	refs []string
+}
+
+// lookupQuiet is comp.Lookup's definition, or nil.
+func (e *elaborator) lookupQuiet(name string) *sema.Definition {
+	if def, ok := e.comp.Lookup(name); ok {
+		return def
+	}
+	return nil
 }
 
 // plainInstance reports whether sym is an instance that is not an array.

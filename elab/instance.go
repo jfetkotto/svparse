@@ -116,8 +116,16 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		e.errorf(diag.CodeRecursiveInstantiation, "23.3", at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
 		return n
 	}
+	// The ports are bound in n's environment while the parent's frame is
+	// current; a hierarchical name in a port's type, default or interface is
+	// n's own (buildNamed), and n is not taken over (LRM 23.3.2, 23.6).
+	connHier := false
 	if connect != nil {
+		outerEnv, outerHier := e.connEnv, e.connHier
+		e.connEnv, e.connHier = n.Env, false
 		connect(n) // before the body, so interface ports are known to the children
+		connHier = e.connHier
+		e.connEnv, e.connHier = outerEnv, outerHier
 	}
 	if tmpl != nil && hasInterfacePort(n) {
 		// Not reached for a definition kept as a template, which has none; do it
@@ -135,7 +143,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		n.sig = signature(n)
 		tmpl = nil
 	}
-	if e.tryTakeOver(n, in, forwarded) {
+	if !connHier && e.tryTakeOver(n, in, forwarded) {
 		return n
 	}
 	if tmpl != nil {
@@ -160,7 +168,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		}
 	}
 	parentFrame := e.fr
-	fr := &frame{params: paramHier}
+	fr := &frame{params: paramHier, hier: connHier}
 	if len(paramRefs) > 0 {
 		fr.refs = paramRefs
 	}

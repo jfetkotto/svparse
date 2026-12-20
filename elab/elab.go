@@ -363,11 +363,17 @@ type elaborator struct {
 	// set, before the checks start their goroutines; while inParams,
 	// paramRefs collects what the parameters of the instance being made look
 	// up.
-	namedFn   func(*sema.Scope, []string)
+	namedFn   func(*sema.Env, *sema.Scope, []string)
 	hierHits  int
 	built     bool
 	inParams  bool
 	paramRefs map[string]defRef
+	// connEnv is the environment of the instance whose ports are being
+	// connected, and connHier is set when a hierarchical name was bound in it.
+	connEnv  *sema.Env
+	connHier bool
+	// containedDefs is what contained found for each definition.
+	containedDefs map[*sema.Definition]*containment
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as

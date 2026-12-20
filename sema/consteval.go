@@ -205,11 +205,11 @@ type Env struct {
 	Missing func(path []string) bool
 	// Named, if set, is told of each name leading into another instance (LRM
 	// 23.6, 23.8) bound with the environment, or with one whose Instance
-	// chain reaches it, before Hierarchy is asked: the scope the name is
-	// written in and its components. Elaboration sets it while it builds the
-	// design, to record what such a name depends on; a fork (EnvForks), made
-	// once the design is built, does not carry it.
-	Named func(s *Scope, path []string)
+	// chain reaches it, before Hierarchy is asked: the environment that sets
+	// Named, the scope the name is written in and its components. Elaboration
+	// sets it while it builds the design, to record what such a name depends
+	// on; a fork (EnvForks), made once the design is built, does not carry it.
+	Named func(env *Env, s *Scope, path []string)
 }
 
 // plain reports whether env sets nothing a parameter's default could read: no
@@ -227,7 +227,7 @@ func (env *Env) plain() bool {
 func (env *Env) named(s *Scope, path []string) {
 	for ; env != nil; env = env.Instance {
 		if env.Named != nil {
-			env.Named(s, path)
+			env.Named(env, s, path)
 			return
 		}
 		if env.Instance == env {
