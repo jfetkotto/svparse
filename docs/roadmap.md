@@ -345,6 +345,53 @@ note under it. The history of how v2.0.1 was built is in git.
       when its body is copied from an alike instance (share.go) or taken over
       from the last elaboration (LRM 6.20.1). An instance array is one
       instantiation and is reported once, named as declared, as slang does.
+- [x] `bugfix/takeover-hierarchical-port`: a body whose build named something
+      in another instance (LRM 23.6, 23.8: a port connection `.x(top.c.pc)`
+      or `.x(c.pc)`, an override, instance array bound or loop bound
+      `$bits(top.c.pc)`, an instance parameter's default) is built again, not
+      taken over from the last elaboration, nor is a body holding or copying
+      such an instance: what the name is depends on definitions the body does
+      not look up, so narrowing or renaming `pc` changed nothing
+      incrementally. The assignment check no longer keeps for a key the
+      findings of a body that looked up a hierarchical name leaving its
+      instance (`.x(cfg.s)` with `cfg` different above two copies), which it
+      replayed for later copies and later elaborations
+      (`slang/lookup/upward-sequence-and-property-with-different-resolutions-gh-1`
+      now passes).
+- [ ] `perf/takeover-downward-names`: since
+      `bugfix/takeover-hierarchical-port`, a name into an instance the body
+      declares itself (`.rf(rf_issue.data)` with `rf_issue` a local
+      interface instance, cva5; `id_stage_i.fetch_entry_valid_i`, cva6;
+      `int_axil.awaddr`, taxi) stops the body being taken over, though what it
+      reaches is decided by definitions the body looks up. On sigilsbench,
+      25 to 40 edits a design, the nodes taken over fall from 97.9% to 93.5%
+      on taxi (29 to 39 ms an edit), 86.6% to 85.4% on cva5, 95.2% to 95.0%
+      on soomrv and 86.9% to 86.8% on cva6; `BenchmarkElaborateIncremental`
+      with such a name in every tile goes from 0.69 ms to 2.9 ms. Exact
+      narrowing needs the scope a name is written in at the build-time
+      `Env.Hierarchy` hook (a new optional `sema.Env` field, an API
+      decision), so the definitions the name crosses can be noted in the
+      frame instead.
+- [ ] `bugfix/hierarchical-port-connection-types`: a port connection through a
+      hierarchical name is typed while the design is built, before there is
+      a hierarchy: `.x(top.c.pc)` takes the width the definition's default
+      parameters give (with `core #(4) c` and `logic [W-1:0] pc`, W = 8),
+      and an upward `.x(c.pc)` gets no type at all, so `port-width-mismatch`
+      is missed for both (LRM 23.3.3, 23.6, 23.8). slang `-Wconversion`
+      reports both. Already so on devel.
+- [ ] `bugfix/defparam-anywhere`: a defparam whose target is not below the
+      module that writes it (`defparam top.w.s.W = 4;` in a sibling `core`)
+      is not applied (LRM 23.10.1: any instance throughout the design). slang
+      applies it. A fix must also stop takeover of the target's body when
+      such a defparam changes. Already so on devel.
+- [ ] `bugfix/package-hierarchical-reference`: a hierarchical name in a
+      package other than a variable's whole initializer (`localparam int K =
+      $bits(top.c.pc);` in a package) is accepted, though LRM 26.2 forbids
+      hierarchical references from a package; slang reports it. Its value is
+      also kept for the whole model, so only the first body to read it is
+      marked as having used hierarchy, and a later elaboration can take over
+      another body that read it (`leaf l[p::K] ();`) with the old value.
+      Already so on devel.
 - [ ] `bugfix/takeover-env-types`: elaborated again with `Options.Previous`
       and nothing changed, the top `m` of
       `slang/parameter/type-parameters.sv` has an environment whose `Types`

@@ -208,6 +208,7 @@ func (e *elaborator) fits(t *template, n *Node, depth int) bool {
 func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
+	n.Env.Hierarchy = e.hierFn
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}

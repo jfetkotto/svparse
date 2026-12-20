@@ -440,3 +440,62 @@ func TestIncrementalElaborationRespectsTheInstanceLimit(t *testing.T) {
 		}
 	}
 }
+
+// A name that leads into another instance (LRM 23.6, 23.8), written where the
+// body that holds it is built (a port connection, an override, an array or
+// loop bound) or checked, is decided by the rest of the design: narrowing or
+// renaming pc in core changes what the bodies of wrap find, though nothing in
+// wrap changed, nor in the copy of wrap's body that B takes from A's. An
+// instance unrelated to the change is still taken over.
+func TestIncrementalElaborationHierarchicalNames(t *testing.T) {
+	core := func(decl string) string { return "module core; " + decl + " endmodule\n" }
+	edits := []string{core("logic [3:0] pc;"), core("logic [7:0] pq;"), core("logic [7:0] pc;")}
+	sub := "module sub(input logic [7:0] x); endmodule\n"
+	twice := "module A; wrap w(); endmodule\nmodule B; wrap w(); endmodule\nmodule top; core c(); A a(); B b(); other o(); endmodule\n"
+	psub := "module psub #(int W = 1)(); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n"
+	cases := []struct{ name, wrap, top string }{
+		{"absolute connection", "module wrap; sub s(.x(top.c.pc)); endmodule\n", ""},
+		{"upward connection", "module wrap; sub s(.x(c.pc)); endmodule\n", ""},
+		{"connection one level down", "module mid; sub s(.x(top.c.pc)); endmodule\nmodule wrap; mid m(); endmodule\n", ""},
+		{"through a generate block", "module wrap; sub s(.x(top.g.c.pc)); endmodule\n",
+			"module top; if (1) begin : g core c(); end wrap w(); other o(); endmodule\n"},
+		{"override", "module wrap; psub #(.W($bits(top.c.pc))) s(); endmodule\n", ""},
+		{"instance array bound", "module wrap; leaf l[$bits(top.c.pc)] (); endmodule\n", ""},
+		{"generate loop bound", "module wrap; for (genvar i = 0; i < $bits(top.c.pc); i++) begin : g leaf l(); end endmodule\n", ""},
+		{"module with an interface port", "module wrap(bus p); sub s(.x(top.c.pc)); endmodule\n",
+			"module top; bus b(); core c(); wrap w(.p(b)); other o(); endmodule\n"},
+		{"own parameter, body copied", "module wrap; localparam int P = $bits(top.c.pc); if (P == 8) begin : g leaf l(); end endmodule\n", twice},
+		{"parameter default, body copied", "module wrap #(int P = $bits(top.c.pc)); if (P == 8) begin : g leaf l(); end endmodule\n", twice},
+		{"hierarchical interface connection", "module bsub(bus p); logic [7:0] q; assign q = p.d; endmodule\nmodule wrap; bsub s(.p(top.c.b)); endmodule\n", ""},
+	}
+	for _, tc := range cases {
+		for _, check := range []bool{false, true} {
+			top := tc.top
+			if top == "" {
+				top = "module top; core c(); wrap w(); other o(); endmodule\n"
+			}
+			first, steps := core("logic [7:0] pc;"), edits
+			if strings.Contains(tc.wrap, "bsub") {
+				first = core("bus #(8) b();")
+				steps = []string{core("bus #(4) b();"), core("bus #(8) bb();"), first}
+			}
+			ed := newEditor(map[string]string{
+				"a.sv": first, "b.sv": sub + psub + tc.wrap, "t.sv": top,
+				"i.sv": "interface bus #(int W = 8); logic [W-1:0] d; endinterface\n",
+				"o.sv": "module other; leaf l(); endmodule\n",
+			})
+			opts := Options{Tops: []string{"top"}, CheckAssignments: check}
+			ed.elaborate(opts)
+			for i, src := range steps {
+				ed.srcs["a.sv"] = src
+				inc, ids, scr, sds := ed.elaborate(opts)
+				if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+					t.Errorf("%s (checks %v), edit %d: incremental elaboration differs from scratch:\n%s", tc.name, check, i, firstDifference(b, a))
+				}
+				if inc.taken == 0 {
+					t.Errorf("%s (checks %v), edit %d: other was not taken over", tc.name, check, i)
+				}
+			}
+		}
+	}
+}

@@ -31,7 +31,10 @@ import (
 //     it fits in what is left of the instance limit;
 //   - it was built without meeting recursion, a limit or a defparam from above,
 //     and no bind directive applies to the design (binds are added to the
-//     finished tree).
+//     finished tree);
+//   - nothing in its body or below, nor the parameters of an instance below
+//     it, named something in another instance (LRM 23.6, 23.8), which the
+//     definitions looked up do not decide (see buildHierarchy).
 //
 // The new node (its parent, port connections, declaration and environment, which
 // were worked out where it is) takes over the children of the old, which are
@@ -50,6 +53,46 @@ type frame struct {
 	all   map[string]defRef // refs of this and every frame below, once worked out
 	defs  map[*sema.Definition]bool
 	hasD  int8 // 1 if any frame below reported anything, -1 if none
+	// hier is set when the build of this body bound a name leading into
+	// another instance (LRM 23.6, 23.8): a port connection "top.c.pc", an
+	// override or array bound "$bits(c.pc)". What such a name is depends on
+	// definitions refs does not hold and on where the body sits, so the body
+	// is built again rather than taken over (see buildHierarchy). params is
+	// set when the instance's own parameters did: they are worked out again
+	// for the instance itself, but not for a body that holds it or copies it.
+	hier   bool
+	params bool
+	hierD  int8 // 1 if hier is set here, or hier or params in any frame below; -1 if not
+}
+
+// usedHierarchy says whether the body of f or anything below it was built
+// with a hierarchical name, so that taking it over could keep what the rest
+// of the design has since changed.
+func (f *frame) usedHierarchy() bool {
+	if f.hierD == 0 {
+		f.hierD = -1 // frames form no cycle; this only guards the walk
+		if f.hier || slices.ContainsFunc(f.subs, func(g *frame) bool { return g.params || g.usedHierarchy() }) {
+			f.hierD = 1
+		}
+	}
+	return f.hierD > 0
+}
+
+// buildHierarchy is the sema.Env.Hierarchy of an instance while the design is
+// being built, before setHierarchy gives it the real one. It knows no place
+// yet, so the name is typed as it was before (by the definitions reached
+// statically, or left for checkUpward), but sema calls it for every name that
+// leads into another instance, so it marks the frame being built. A node the
+// look-ahead makes keeps it, and is bound from the checks' goroutines: once
+// the tree is built (built), it only says it does not know.
+func (e *elaborator) buildHierarchy([]string) (*sema.Symbol, []string, *sema.Env, bool) {
+	if !e.built {
+		e.hierHits++
+		if e.fr != nil {
+			e.fr.hier = true
+		}
+	}
+	return nil, nil, nil, false
 }
 
 // note records that name was looked up and found def.
@@ -289,7 +332,7 @@ func (e *elaborator) tryTakeOver(n *Node, in *paramInputs, forwarded []defparam)
 			return false
 		}
 	}
-	if !sameAncestors(n, old) || e.count+ri.size > e.opts.MaxInstances || !e.stillRight(ri.frame) {
+	if !sameAncestors(n, old) || e.count+ri.size > e.opts.MaxInstances || !e.stillRight(ri.frame) || ri.frame.usedHierarchy() {
 		return false
 	}
 	e.used[old] = true

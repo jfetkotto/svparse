@@ -581,7 +581,6 @@ slang/lookup/unqualified-genblk-collision	false-reject extra=8	slang-corpus/unna
 slang/lookup/upward-downward-lookup-corner-cases	wrong-line missing=71,72,79,81 extra=76,80,84	svparse-undeclared-names-not-reported, slang-corpus/member-access-through-wrong-kind, slang-corpus/hierarchical-name-rules and 2 more
 slang/lookup/upward-hierarchical-name-warning	false-reject extra=13	svparse-upward-task-call-not-declared
 slang/lookup/upward-lookup-of-sequences-properties-and-lets	wrong-line extra=5,6,7,8	svparse-let-in-statement-block-rejected
-slang/lookup/upward-sequence-and-property-with-different-resolutions-gh-1	false-accept missing=16,17	svparse-assertion-without-clock-not-reported, svparse-undeclared-names-not-reported
 slang/lookup/useful-error-when-lookup-before-declared-in-parent-scope	wrong-line missing=7	slang-corpus/self-referencing-declarations
 slang/lookup/wildcard-import-lookup-3	false-reject extra=13	slang-corpus/unsure
 slang/lookup/wildcard-import-lookup-4	false-reject extra=18	svparse-upward-task-call-not-declared, svparse-enum-declared-in-header-not-constant

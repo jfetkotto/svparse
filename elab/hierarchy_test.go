@@ -57,3 +57,33 @@ endmodule`
 		t.Errorf("want the second and third copies reported, got %v", ds)
 	}
 }
+
+// The same, for a name the check only looks up in the design (LRM 23.6): the
+// copy under b reaches a cfg with no member s, the one under a does not. A
+// name that stays in the instance (its own generate block) is still checked
+// once per key.
+func TestMissingHierarchicalNameCheckedInEveryCopy(t *testing.T) {
+	const src = `module has; logic s; endmodule
+module hasnt; endmodule
+module sub (input logic x); endmodule
+module user; if (1) begin : g logic q; end sub k1 (.x(cfg.s)); sub k2 (.x(g.q)); endmodule
+module a; has cfg (); user u (); endmodule
+module b; hasnt cfg (); user u (); endmodule
+module top; a x (); b y (); endmodule`
+	_, ds := elaborate(t, src, Options{CheckAssignments: true})
+	var got []string
+	for _, d := range ds {
+		if d.Code == diag.CodeUndeclared {
+			got = append(got, d.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "cfg.s") {
+		t.Errorf("want cfg.s reported once, for the copy under b, got %v", ds)
+	}
+	user := &Node{Kind: KindInstance, Name: "u"}
+	block := &Node{Kind: KindBlock, Name: "g", Parent: user}
+	user.Children = []*Node{block}
+	if !withinInstance(user, []string{"g", "q"}) || !withinInstance(block, []string{"u", "r"}) {
+		t.Error("a name through the instance's own generate block leaves it")
+	}
+}

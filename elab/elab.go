@@ -357,6 +357,13 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
+
+	// hierFn is buildHierarchy, made once; hierHits counts the hierarchical
+	// names bound while building, until built is set, before the checks
+	// start their goroutines.
+	hierFn   func([]string) (*sema.Symbol, []string, *sema.Env, bool)
+	hierHits int
+	built    bool
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -378,6 +385,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		opts.MaxGenerateIters = 65536
 	}
 	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
+	e.hierFn = e.buildHierarchy
 	e.startCache()
 	e.binds = e.bindDirectives()
 	e.startReuse(len(e.binds) > 0)
@@ -426,6 +434,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.standalone = false
 	e.commitTakeovers()
 	e.applyBinds(d)
+	e.built = true
 	e.freeze(d, e.setHierarchy(d))
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
