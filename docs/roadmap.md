@@ -340,6 +340,18 @@ note under it. The history of how v2.0.1 was built is in git.
       (`C #(1)` of `e_t P`, an unpacked array for an `int`) is reported where
       it is written (LRM 6.20.2), wherever the specialization is named, and
       makes no type, so nothing else is said of it.
+- [x] `bugfix/shared-missing-override`: an instantiation that gives no value
+      to a parameter with no default is reported for every instantiation, also
+      when its body is copied from an alike instance (share.go) or taken over
+      from the last elaboration (LRM 6.20.1). An instance array is one
+      instantiation and is reported once, named as declared, as slang does.
+- [ ] `bugfix/takeover-env-types`: elaborated again with `Options.Previous`
+      and nothing changed, the top `m` of
+      `slang/parameter/type-parameters.sv` has an environment whose `Types`
+      lack `asdf` and `basdf`, the type parameters its generate block
+      declares, which elaborating from nothing puts there (`Dump` differs).
+      Already so on devel; found comparing reuse with `DisableSharing` over
+      the suites, which is otherwise the same.
 - [ ] `bugfix/class-per-module-instance`: a class declared in a module is one
       generic class per instance of the module (LRM 8.25), but svparse has one
       class per declaration: with `module m; class C #(int N); ... endclass

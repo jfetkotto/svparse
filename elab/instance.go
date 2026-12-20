@@ -101,6 +101,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	}
 	if tmpl != nil {
 		e.useTemplate(n, tmpl)
+		e.missingOverrides(n, in)
 	} else {
 		e.finishParams(n, scope, in)
 	}
@@ -444,13 +445,32 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 // parameter stays without a value and the declaration is not blamed too. A top
 // has no instantiation to blame, so its parameter is reported where it is
 // declared, as before.
+//
+// The message names the instance as declared, without the index of an
+// element of an instance array: the array is one instantiation, so it is
+// reported once, as is an instantiation in a generate loop.
 func (e *elaborator) missingOverride(n *Node, sym *sema.Symbol, local bool, overridden map[*sema.Symbol]bool) bool {
 	decl, ok := sym.Decl.(*ast.Parameter)
 	if !ok || n.Kind != KindInstance || n.Decl == nil || local || decl.IsLocal || decl.DefaultExpr != nil || overridden[sym] {
 		return false
 	}
-	e.errorf(diag.CodeNotConstant, "6.20.1", n.Decl.Pos(), "instance %q gives no value to parameter %q, which has no default", n.Name, sym.Name)
+	name := n.Name
+	if in, ok := n.Decl.(*ast.Instance); ok {
+		name = in.Name
+	}
+	e.errorf(diag.CodeNotConstant, "6.20.1", n.Decl.Pos(), "instance %q gives no value to parameter %q, which has no default", name, sym.Name)
 	return true
+}
+
+// missingOverrides is the part of evalParams that depends on the instance and
+// not only on its inputs, for an instance whose parameters are copied from a
+// template: each instantiation that gives no value to a parameter with no
+// default is reported (LRM 6.20.1), not only the one the template was built
+// from.
+func (e *elaborator) missingOverrides(n *Node, in *paramInputs) {
+	for _, sym := range in.syms {
+		e.missingOverride(n, sym, sema.ParamIsLocal(sym), in.overridden)
+	}
 }
 
 // unrootedWithoutValue reports whether sym is a parameter with no default, in
