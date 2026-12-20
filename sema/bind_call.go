@@ -409,6 +409,11 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 			b.errorf(diag.CodeInvalidExpression, "6.24.2", dest.Pos(), "the destination of $cast is a variable")
 		}
 	}
+	if name == "$bits" && !IsInvalid(first) && bitsOverInt(first) {
+		// Reported where the call is bound, so that a call no evaluation
+		// reaches (an assignment's, a task's argument) is reported too.
+		b.bitsOverLimit(e, first)
+	}
 	switch name {
 	case "$signed", "$unsigned":
 		if IsIntegral(first) {

@@ -290,9 +290,6 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 		}
 		e.emit(d)
 	}
-	for _, d := range sema.BitsLimits(be) { // nothing else evaluates them
-		e.emit(d)
-	}
 	b.ExprType = be.Type()
 	if sema.IsInvalid(pt) || sema.IsInvalid(b.ExprType) {
 		return

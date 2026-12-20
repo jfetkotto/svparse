@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 
@@ -37,7 +36,8 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	switch n.Name {
 	case "$bits":
 		// A size past the integer $bits returns is a limit of this tool, not
-		// one of LRM 20.6.2 (see BitsLimits for a call nothing evaluates).
+		// one of LRM 20.6.2. Binding the call reported it too, unless the
+		// type is a parameter's, known only now: the same diagnostic.
 		if t := b.argType(n); !IsInvalid(t) && bitsOverInt(t) {
 			b.bitsOverLimit(n.src, t)
 			return Const{}, false
@@ -239,41 +239,16 @@ func bitsOverInt(t Type) bool {
 }
 
 // bitsOverLimit reports a $bits call at e whose argument, of type t, is
-// bitsOverInt, citing no clause.
+// bitsOverInt, citing no clause. It has a code of its own: a check of an
+// expression nothing evaluates (an assignment's, a port connection's)
+// reports it from what binding found, where other limits of evaluation are
+// reported where they trip.
 func (b *binder) bitsOverLimit(e ast.Expr, t Type) {
-	b.set.Add(bitsLimit(e, t))
-}
-
-func bitsLimit(e ast.Expr, t Type) diag.Diagnostic {
 	var pos ast.Position
 	if e != nil {
 		pos = e.Pos()
 	}
-	return diag.Diagnostic{Code: diag.CodeConstantLimit, Severity: diag.Error, Range: pos,
-		Message: fmt.Sprintf("$bits of %s is more than %d, the most svparse counts", t, maxBitCount)}
-}
-
-// BitsLimits reports the calls of $bits in be whose argument has more bits
-// than the integer $bits returns (LRM 20.6.2): a limit of this tool, citing
-// no clause. A call in a constant expression reports it when it is
-// evaluated; one anywhere else is never evaluated here, so the checks of a
-// design element's assignments, statement expressions and port connections
-// ask this of the expressions they bind.
-func BitsLimits(be BoundExpr) []diag.Diagnostic {
-	var out []diag.Diagnostic
-	WalkBound(be, func(x BoundExpr) bool {
-		if n, ok := x.(*BCall); ok && n.Name == "$bits" && n.Sym == nil && len(n.Args) > 0 {
-			t := n.Args[0].Type()
-			if tr, ok := n.Args[0].(*BTypeRef); ok {
-				t = tr.T
-			}
-			if !IsInvalid(t) && bitsOverInt(t) {
-				out = append(out, bitsLimit(n.src, t))
-			}
-		}
-		return true
-	})
-	return out
+	b.errorf(diag.CodeBitsLimit, "", pos, "$bits of %s is more than %d, the most svparse counts", t, maxBitCount)
 }
 
 // argType is the type of a call's first argument: the type itself for a type

@@ -353,18 +353,18 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			c.noteType(s, x)
 		case *ast.ExprStmt:
 			if x.X != nil {
-				be, ds := c.inst.Bind(s, x.X)
-				c.operands(be, ds)
+				_, ds := c.inst.Bind(s, x.X)
+				c.operands(ds)
 			}
 		case *ast.Return:
 			if x.Value != nil {
-				be, ds := c.inst.Bind(s, x.Value)
-				c.operands(be, ds)
+				_, ds := c.inst.Bind(s, x.Value)
+				c.operands(ds)
 			}
 		case *ast.If:
 			if x.Cond != nil {
-				be, ds := c.inst.Bind(s, x.Cond)
-				c.operands(be, ds)
+				_, ds := c.inst.Bind(s, x.Cond)
+				c.operands(ds)
 			}
 			if taken, known := c.constantCondition(s, x); known {
 				// The branch a constant condition does not take is never
@@ -504,7 +504,7 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		return
 	}
 	r, ds := c.inst.Bind(s, rhs)
-	c.operands(r, ds)
+	c.operands(ds)
 	if len(ds) != 0 {
 		return
 	}
@@ -681,20 +681,16 @@ var (
 	assocMethods  = words("num size delete exists first last next prev")
 )
 
-// operands reports the operands that an operator cannot take together, from
-// what binding be found, and the $bits calls in it past the integer they
-// return (sema.BitsLimits), which outside a constant expression nothing
-// evaluates.
-// Its other diagnostics have checks of their own, or are not sure enough to
-// report from here.
-func (c *assignChecker) operands(be sema.BoundExpr, ds []diag.Diagnostic) {
+// operands reports, from what binding an expression found, the operands that
+// an operator cannot take together and the $bits calls past the integer they
+// return, which outside a constant expression nothing evaluates. Its other
+// diagnostics have checks of their own, or are not sure enough to report from
+// here: a limit of evaluation is reported where it trips.
+func (c *assignChecker) operands(ds []diag.Diagnostic) {
 	for _, d := range ds {
-		if d.Code == diag.CodeIncompatibleTypes {
+		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeBitsLimit {
 			c.report(d)
 		}
-	}
-	for _, d := range sema.BitsLimits(be) {
-		c.report(d)
 	}
 }
 

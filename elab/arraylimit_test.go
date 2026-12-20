@@ -163,7 +163,7 @@ func TestBitsOverInt32IsALimit(t *testing.T) {
   initial begin a[0] = 0; $display(B); end
 endmodule
 `, Options{CheckAssignments: true})
-	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Clause != "" || ds[0].Range.Line != 2 {
+	if len(ds) != 1 || ds[0].Code != diag.CodeBitsLimit || ds[0].Clause != "" || ds[0].Range.Line != 2 {
 		t.Fatalf("want one constant-limit at $bits, got %v", ds)
 	}
 }
@@ -371,7 +371,7 @@ endmodule
 `, Options{CheckAssignments: true})
 	lines := map[int]int{}
 	for _, d := range ds {
-		if d.Code != diag.CodeConstantLimit || d.Clause != "" {
+		if d.Code != diag.CodeBitsLimit || d.Clause != "" {
 			t.Errorf("unexpected %v", d)
 		}
 		lines[d.Range.Line]++
@@ -441,12 +441,38 @@ endmodule
 `, Options{CheckAssignments: true})
 	lines := map[int]int{}
 	for _, d := range ds {
-		if d.Code != diag.CodeConstantLimit || d.Clause != "" {
+		if d.Code != diag.CodeBitsLimit || d.Clause != "" {
 			t.Errorf("unexpected %v", d)
 		}
 		lines[d.Range.Line]++
 	}
 	if len(ds) != 2 || lines[5] != 1 || lines[6] != 1 {
 		t.Fatalf("want $bits reported at both connections, got %v", ds)
+	}
+}
+
+// $bits past an integer is reported where the call is bound, so also as the
+// width of a cast and as the argument of a task, which nothing evaluates.
+func TestBitsOverInt32InCastsAndTaskCalls(t *testing.T) {
+	_, ds := elaborate(t, `module top(output int q);
+  logic [1023:0] big [2**22];
+  int x;
+  task automatic tk(int v); endtask
+  initial x = ($bits(big))'(1);
+  assign q = ($bits(big))'(x);
+  initial x = 1 + ($bits(big))'(x);
+  initial tk($bits(big));
+  initial big[0] = 0;
+endmodule
+`, Options{CheckAssignments: true})
+	lines := map[int]int{}
+	for _, d := range ds {
+		if d.Code != diag.CodeBitsLimit || d.Clause != "" {
+			t.Errorf("unexpected %v", d)
+		}
+		lines[d.Range.Line]++
+	}
+	if len(ds) != 4 || lines[4] != 1 || lines[5] != 1 || lines[6] != 1 || lines[7] != 1 {
+		t.Fatalf("want $bits reported once on each of lines 5 to 8, got %v", ds)
 	}
 }
