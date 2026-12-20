@@ -676,8 +676,12 @@ note under it. The history of how v2.0.1 was built is in git.
       so one longer than its target is reported at no cost. `$bits` past
       2^31-1 is a limit, citing no clause, wherever it is called, and an
       override over a limit (an error, not a warning) is not also "has no
-      value". A constant over the limit silences only what it causes: in
-      `localparam int Q = P[x];` the non-constant `x` is still reported. Every walk over the parts of a type (sizes, shapes,
+      value". A constant over the limit is refused, and so is every
+      expression that needed its value, quietly, while their other operands
+      are still evaluated: in `localparam int Q = P[x];` the non-constant `x`
+      is still reported. `C#(4)::P` has the value and type of the
+      specialization, not of the default, so a class constant over the limit
+      is refused as a module one is. Every walk over the parts of a type (sizes, shapes,
       four-state, fingerprints, matching, lint's conversions) works out each
       struct or union once, so forty nested structs of two members each, which
       the raised limits let through, cost forty steps, not 2^40.
@@ -702,6 +706,17 @@ note under it. The history of how v2.0.1 was built is in git.
       bit limit in a type given as an argument (`$bits(logic [511:0]
       [2**24-1:0])`) is not reported, where the same type in a declaration is.
       slang reports it.
+- [ ] `bugfix/inside-unbounded-constant`: `localparam bit Z = 3 inside
+      {[1:$]};` has no value ("parameter has no value"): `$` as a bound of an
+      `inside` range is not evaluated (LRM 11.4.13). slang accepts it. Already
+      so on devel.
+- [ ] `bugfix/package-typedef-limit-unreported`: a package constant over the
+      constant limit, used only in a package typedef's dimension (`typedef
+      logic [P[0]:0] t;` used as `pk::t w;`), is not reported. Already so on
+      devel.
+- [ ] `bugfix/qualified-class-specialization-value`: `pkg::C#(4)::P` still
+      reads the default specialization's `P`; only a bare `C#(4)::P` has the
+      specialization's value.
 - [ ] `bugfix/unrooted-body-checks`: the assignment checks (and so the size
       limit above) do not run on the bodies of `Design.Unrooted`: in `module u
       #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is

@@ -273,7 +273,7 @@ slang/class/dist-range-with-real-values-requires-a-weight	false-accept missing=5
 slang/class/empty-parameter-assignment-for-non-generic-class-can-be-down	wrong-line missing=9,10,12	slang-corpus/class-specialisation-required
 slang/class/enum-value-initializers-can-refer-to-this-in-methods	false-accept missing=12,17	slang-corpus/this-super-and-static-context
 slang/class/extend-from-final-class	false-accept missing=5	slang-corpus/final-specifier-rules
-slang/class/generic-class-names	wrong-line missing=34 extra=8	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/class-specialisation-required
+slang/class/generic-class-names	wrong-line missing=34	slang-corpus/class-specialisation-required
 slang/class/generic-class-scope-resolution-without-parameters-can-be-dow	wrong-line extra=8	svparse-module-without-parameter-default-elaborated-as-top
 slang/class/generic-class-typedefs	false-reject extra=11	svparse-enum-declared-in-header-not-constant
 slang/class/inherit-with-out-of-band-constructor	wrong-line missing=6 extra=7	slang-corpus/base-constructor-arguments-required

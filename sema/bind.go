@@ -460,7 +460,28 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	b.checkUnspecialised(e, res.Symbol)
 	b.checkAccess(e, res.Symbol)
 	b.checkStaticMember(e, res.Symbol)
+	if spec := b.specializationOf(e, res.Symbol); spec != nil {
+		// A parameter of "C#(4)::P" has the value, and the type, the
+		// specialization gives it (LRM 8.25.1), not the default one.
+		var t Type
+		b.inSpecialization(spec, func() { t = b.typeOfSymbol(res.Symbol) })
+		return &BName{exprInfo: exprInfo{t, e}, Sym: res.Symbol, Spec: spec}
+	}
 	return b.nameOf(e, res.Symbol)
+}
+
+// specializationOf is the specialization of a class with parameters that e,
+// "C#(...)::name", names a parameter sym of, or nil if it names none.
+func (b *binder) specializationOf(e *ast.ScopedName, sym *Symbol) *Class {
+	pn, ok := e.Scope.(*ast.ParameterizedName)
+	if !ok || pn.Scope != nil || sym.Kind != SymParameter {
+		return nil
+	}
+	cl, ok := b.typeFromName(pn).(*Class)
+	if !ok || len(cl.params)+len(cl.types) == 0 || b.scopeOfClass(cl) != sym.Scope {
+		return nil
+	}
+	return cl
 }
 
 // checkStaticMember reports "C::n" outside any class where n is a property

@@ -279,7 +279,8 @@ endmodule
 // a name beside it that is not a constant is still reported (LRM 11.2.1), as
 // it would be if the constant had a value.
 func TestConstantOverTheLimitOtherFaults(t *testing.T) {
-	_, ds := elaborate(t, `module top(input int x, output int o);
+	_, ds := elaborate(t, `interface ifc; localparam int P [2**21] = '{default: 1}; endinterface
+module m(ifc i, input int x, output int o);
   localparam int P [2**20+1] = '{default: 3};
   localparam int Q = P[x];
   localparam int R = P[1] + x;
@@ -288,13 +289,16 @@ func TestConstantOverTheLimitOtherFaults(t *testing.T) {
     localparam int L = P[x];
     initial o = L;
   end
-  initial o = Q + R + S;
+  localparam bit A = P[0] inside {x, [1:x]};
+  localparam int V = i.P[x];
+  initial o = Q + R + S + A + V;
 endmodule
+module top(input int x, output int o); ifc i(); m u(i, x, o); endmodule
 `, Options{CheckAssignments: true})
 	limit, notConst := 0, map[int]int{}
 	for _, d := range ds {
 		switch {
-		case d.Code == diag.CodeConstantLimit && d.Range.Line == 1:
+		case d.Code == diag.CodeConstantLimit && (d.Range.Line == 0 || d.Range.Line == 2):
 			limit++
 		case d.Code == diag.CodeNotConstant && d.Clause == "11.2.1" && strings.Contains(d.Message, `"x"`):
 			notConst[d.Range.Line]++
@@ -302,18 +306,20 @@ endmodule
 			t.Errorf("unexpected %v", d)
 		}
 	}
-	if limit != 1 || notConst[2] != 1 || notConst[3] != 1 || notConst[4] != 1 || notConst[6] != 1 {
+	if limit != 2 || notConst[3] != 1 || notConst[4] != 1 || notConst[5] != 1 || notConst[7] != 1 || notConst[10] != 2 || notConst[11] != 1 {
 		t.Fatalf("want the limit and x on each use, got %v", ds)
 	}
 }
 
-// Looking for other faults beside a constant refused for its size evaluates
-// each operand whole, so what need not be a constant is not reported: the
-// argument of a type or array query (LRM 20.6, 20.7), a class parameter
-// through "::" and a parameter through an interface port. A generate block's
-// localparam that uses the refused constant is quiet too.
+// An expression with an operand refused for its size is refused too, quietly,
+// whatever the operand's place: what need not be a constant is not reported
+// (the argument of a type or array query, LRM 20.6, 20.7, a class parameter
+// through "::", a parameter through an interface port), nor is anything that
+// only wanted the refused value (an "inside" range, LRM 11.4.13, a select, a
+// cast, a call's argument), in a generate block or through an interface
+// port too.
 func TestConstantOverTheLimitLegalOperands(t *testing.T) {
-	_, ds := elaborate(t, `interface ifc; localparam int W = 3; endinterface
+	_, ds := elaborate(t, `interface ifc; localparam int W = 3; localparam int P [2**21] = '{default: 1}; endinterface
 class C #(parameter int K = 2); endclass
 module m(ifc i, output int q);
   localparam int P [2**21] = '{default: 1};
@@ -322,6 +328,12 @@ module m(ifc i, output int q);
   localparam int R = P[$left(v)];
   localparam int S = P[0] + $size(v) + $high(v) + $low(v) + $right(v) + $increment(v) + $dimensions(v) + $unpacked_dimensions(v) + $isunbounded(Q) + $bits(logic [3:0]);
   localparam int T = P[0] + C#(4)::K + i.W;
+  localparam bit A = P[0] inside {[1:2]};
+  localparam bit B = P[0] inside {1, [1:$]};
+  localparam int U = (P[0] == 1 ? 3 : 4) + 4'(P[0]) + f(.a(P[0])) + {P[0], P[1]} + {2{P[0]}} + i.P[0] + i.W + i.P[1];
+  localparam int E [2] = P[0:1];
+  localparam int L2 [2] = '{P[0], P[1]};
+  function automatic int f(int a); return a; endfunction
   if (1) begin : g
     localparam int L = P[1];
     initial q = L;
@@ -330,12 +342,19 @@ module m(ifc i, output int q);
     localparam int L = P[k];
     initial v[k] = L[0];
   end
-  initial q = Q + R + S + T + v;
+  initial q = Q + R + S + T + v + A + B + U + E[0] + L2[0];
 endmodule
 module top(output int q); ifc i(); m u(i, q); endmodule
 `, Options{CheckAssignments: true})
-	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Range.Line != 3 {
-		t.Fatalf("want the limit alone, at its declaration, got %v", ds)
+	lines := map[int]bool{}
+	for _, d := range ds {
+		if d.Code != diag.CodeConstantLimit {
+			t.Errorf("unexpected %v", d)
+		}
+		lines[d.Range.Line] = true
+	}
+	if len(ds) != 2 || !lines[0] || !lines[3] {
+		t.Fatalf("want the limit alone, at the two declarations, got %v", ds)
 	}
 }
 
@@ -368,5 +387,22 @@ func TestOverrideFailsOnlyOnAnError(t *testing.T) {
 	}
 	if !hasErrors([]diag.Diagnostic{warn, {Severity: diag.Error}}) {
 		t.Error("an error is")
+	}
+}
+
+// A constant of a class with parameters has the size and value its
+// specialization gives it (LRM 8.25.1): one over the limit is refused as a
+// module's is, at its declaration, and its uses are quiet.
+func TestClassConstantOverTheLimit(t *testing.T) {
+	_, ds := elaborate(t, `class C #(parameter int N = 2); localparam int P [N] = '{default: 7}; endclass
+module m(output int q);
+  localparam int Q = C#(2**21)::P[0] + 1;
+  localparam int R = C#(4)::P[3] + 1;
+  if (R != 8) $error("R");
+  initial q = Q + R;
+endmodule
+`, Options{CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Range.Line != 0 {
+		t.Fatalf("want the limit alone, at the class's constant, got %v", ds)
 	}
 }

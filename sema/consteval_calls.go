@@ -65,6 +65,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 		c, ok := b.eval(a)
 		if !ok {
+			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
 		args[i] = c

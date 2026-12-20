@@ -107,6 +107,9 @@ type binder struct {
 	// building is set while this binder computes entries of the model's cache
 	// (see claim), and quiet keeps it from noting upward references.
 	building, quiet bool
+	// refusing holds a frame per expression being evaluated, marked when
+	// an operand of it is refused (see eval).
+	refusing []bool
 	// hierarchical, if set, is told that a name leading into another
 	// instance was bound (see Instance.UsedHierarchy).
 	hierarchical *bool

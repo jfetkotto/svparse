@@ -49,12 +49,14 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 	}
 	recv, ok := b.eval(n.Recv)
 	if !ok {
+		b.alsoEval(n.Args...)
 		return Const{}, false
 	}
 	s := b.conv(recv, String).Str
 	args := make([]Const, len(n.Args))
 	for i, a := range n.Args {
 		if args[i], ok = b.eval(a); !ok {
+			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
 	}

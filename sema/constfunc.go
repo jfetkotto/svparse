@@ -132,6 +132,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		}
 		c, ok := b.eval(a)
 		if !ok {
+			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
 		if env.cur != nil {
@@ -306,12 +307,10 @@ func (b *binder) constLimitAt(at ast.Expr, t Type) (Const, bool) {
 }
 
 // constLimit reports a constant of type t that constTooLarge refuses, and
-// stops the evaluation.
+// refuses the expression being evaluated (see eval).
 func (b *binder) constLimit(pos ast.Position, t Type) (Const, bool) {
 	b.errorf(diag.CodeConstantLimit, "", pos, "a constant of %s holds more than the %d values svparse evaluates", t, maxConstElems)
-	env := b.environment()
-	env.limit = true
-	env.valueLimits++
+	b.refuse()
 	return Const{}, false
 }
 
