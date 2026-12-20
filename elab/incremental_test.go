@@ -479,6 +479,7 @@ func TestIncrementalElaborationHierarchicalNames(t *testing.T) {
 		{"downward into a member typed upward", "module mid; logic [$bits(top.c.pc)-1:0] d; endmodule\nmodule wrap; mid m(); leaf l[$bits(m.d)] (); endmodule\n", ""},
 		{"downward into a port typed upward", "module mid(input logic [$bits(top.c.pc)-1:0] d); endmodule\nmodule wrap; logic [7:0] z; mid m(.d(z)); leaf l[$bits(m.d)] (); endmodule\n", ""},
 		{"downward, two levels", "module mid2; logic [$bits(top.c.pc)-1:0] d; endmodule\nmodule mid; mid2 n(); logic [$bits(n.d)-1:0] d; endmodule\nmodule wrap; mid m(); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"downward through a block that declares the name again", "module xo; logic [$bits(top.c.pc)-1:0] x; endmodule\nmodule ch; logic c; if (1) begin : g xo c(); logic [$bits(c.x)-1:0] d; end endmodule\nmodule wrap; ch c(); leaf l[$bits(c.g.d)] (); endmodule\n", ""},
 		{"generate if", "module wrap; if ($bits(top.c.pc) == 8) begin : g leaf l(); end endmodule\n", ""},
 		{"generate case", "module wrap; case ($bits(top.c.pc)) 8: begin : g leaf l(); end default: begin : h end endcase endmodule\n", ""},
 	}
@@ -625,6 +626,9 @@ func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
 			"module mid (input logic [$bits(top.k.d)-1:0] pd); logic [$bits(pd)-1:0] d; ch m2 (); endmodule\n",
 			"module mid; ch m2 (); logic [$bits(m2.d)-1:0] d; endmodule\n",
 			"module mid; ch m2 (); logic [$bits(m2.gg.q)-1:0] d; endmodule\n",
+			"module mx; logic [$bits(top.k.d)-1:0] d; endmodule\nmodule mid; logic gm; if (1) begin : g mx gm (); logic [$bits(gm.d)-1:0] e; end ch m2 (); logic [7:0] d; endmodule\n",
+			"module mid; logic gm; if (1) begin : g kk gm (); logic [$bits(gm.d)-1:0] e; end ch m2 (); logic [$bits(g.e)-1:0] d; endmodule\n",
+			"module mid; typedef struct packed { logic [1:0] d; } st; ch m2 (); function automatic int f(); st m2; return $bits(m2.d); endfunction logic [f()-1:0] d; endmodule\n",
 		},
 		"u.sv": {
 			"module tsub (input logic [$bits(top.k.d)-1:0] x); leaf l [$bits(x)] (); endmodule\n",
@@ -637,14 +641,14 @@ func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
 		rng := rand.New(rand.NewSource(seed))
 		var body strings.Builder
 		body.WriteString("module wrap; ch c (); ch ca [2] (); ch cb (); if (1) begin : g ch c2 (); end if (0) begin : h kk c3 (); end\n")
-		body.WriteString("  mid m (); dn dd ();\n")
+		body.WriteString("  mid m (); dn dd (); tsub t ();\n")
 		for i := range 3 {
 			fmt.Fprintf(&body, "  sub s%d (.x(%s));\n", i, names[rng.Intn(len(names))])
 		}
 		fmt.Fprintf(&body, "  psub #(.W($bits(%s))) p ();\nendmodule\n", names[rng.Intn(len(names))])
 		srcs := map[string]string{
 			"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n" +
-				"module dn; mid m (); tsub t (); leaf lm [$bits(m.d)] (); leaf lq [$bits(m.m2.d)] (); endmodule\n",
+				"module dn; mid m (); leaf lm [$bits(m.d)] (); leaf lq [$bits(m.m2.d)] (); leaf lg [$bits(m.g.e)] (); endmodule\n",
 			"w.sv": body.String(),
 		}
 		for f, vs := range files {

@@ -180,11 +180,12 @@ func (e *elaborator) downward(s *sema.Scope, path []string) bool {
 // for the whole Model, so whether it is met at all depends on what was bound
 // first. contained looks at the text instead, so that the answer is the same
 // in every build: it refuses any name of more than one component whose first
-// does not name, in the scope of def, a variable, net, parameter, type,
+// does not name a variable, net, parameter, argument, loop variable, type,
 // generate block, port with a direction (not an interface port, LRM 25.3)
-// or instance that is not an array. A name written in a nested scope, such
-// as one selecting a member of a function's local struct, may be refused
-// though it is harmless: that only costs the takeover.
+// or instance that is not an array, looked up from the scope the name is
+// written in. A name in a scope sema makes while binding (the iterator of an
+// array method's "with") is looked up from the scope around it, and may be
+// refused though it is harmless: that only costs the takeover.
 func (e *elaborator) contained(def *sema.Definition) bool {
 	if c, ok := e.containedDefs[def]; ok {
 		for _, r := range c.refs {
@@ -202,10 +203,33 @@ func (e *elaborator) contained(def *sema.Definition) bool {
 		return false
 	}
 	ok = true
+	// A name is looked up from the scope it is written in (LRM 23.8), as sema
+	// does: a generate block, subroutine, named block or class may declare
+	// its first component again. opened says, for each node descended into,
+	// whether it opened the scope on top of scopes.
+	scopes, opened := []*sema.Scope{scope}, []bool(nil)
 	ast.Inspect(def.Decl, func(n ast.Node) bool {
+		if n == nil {
+			if opened[len(opened)-1] {
+				scopes = scopes[:len(scopes)-1]
+			}
+			opened = opened[:len(opened)-1]
+			return false
+		}
+		if !ok {
+			return false
+		}
+		descend := func() bool {
+			inner, has := e.model.ScopeOf(n)
+			opened = append(opened, has)
+			if has {
+				scopes = append(scopes, inner)
+			}
+			return true
+		}
 		ms, isSel := n.(*ast.MemberSelect)
-		if !ok || !isSel {
-			return ok
+		if !isSel {
+			return descend()
 		}
 		root, indexed := ms.X, false
 		for {
@@ -224,9 +248,9 @@ func (e *elaborator) contained(def *sema.Definition) bool {
 		}
 		id, isID := root.(*ast.Ident)
 		if !isID {
-			return true // a member of a call's result, a cast and so on
+			return descend() // a member of a call's result, a cast and so on
 		}
-		sym := scope.Lookup(id.Name).Symbol
+		sym := scopes[len(scopes)-1].Lookup(id.Name).Symbol
 		switch {
 		case sym == nil:
 			ok = false
@@ -245,11 +269,15 @@ func (e *elaborator) contained(def *sema.Definition) bool {
 		case sym.Kind == sema.SymPort:
 			ok = sym.Port != nil && sym.Port.Direction != ast.DirUnspecified
 		case sym.Kind == sema.SymVariable, sym.Kind == sema.SymNet, sym.Kind == sema.SymParameter,
-			sym.Kind == sema.SymGenvar, sym.Kind == sema.SymEnumMember, sym.Kind.IsType():
+			sym.Kind == sema.SymGenvar, sym.Kind == sema.SymEnumMember, sym.Kind == sema.SymArg,
+			sym.Kind == sema.SymLoopVar, sym.Kind.IsType():
 		default:
 			ok = false
 		}
-		return ok
+		if !ok {
+			return false
+		}
+		return descend()
 	})
 	c.ok = ok
 	for _, r := range c.refs {
