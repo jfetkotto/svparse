@@ -499,3 +499,141 @@ func TestIncrementalElaborationHierarchicalNames(t *testing.T) {
 		}
 	}
 }
+
+// nodeAt is the node of d at the path, or nil.
+func nodeAt(d *Design, path ...string) *Node {
+	var at *Node
+	for _, t := range d.Tops {
+		if t.Name == path[0] {
+			at = t
+		}
+	}
+	for _, name := range path[1:] {
+		if at == nil {
+			return nil
+		}
+		var next *Node
+		for _, c := range at.Children {
+			if c.Name == name {
+				next = c
+			}
+		}
+		at = next
+	}
+	return at
+}
+
+// A name into an instance the body declares itself, also in a generate block,
+// or through it into one that instance declares ("c.d", "c.gg.q", LRM 23.6),
+// is decided by the definitions it crosses, which the body notes: editing any
+// of them is seen, and editing something else leaves the body to be taken
+// over.
+func TestIncrementalElaborationDownwardNames(t *testing.T) {
+	child := func(body string) string { return "module ch #(parameter int W = 8); " + body + " endmodule\n" }
+	grand := func(body string) string { return "interface gi; " + body + " endinterface\n" }
+	bodies := []string{
+		"module wrap; ch c (); sub s1 (.x(c.d)); sub s2 (.x(c.gg.q)); endmodule\n",
+		"module wrap; ch #(.W(8)) c (); psub #(.W($bits(c.d))) p (); leaf l [$bits(c.gg.q)] (); endmodule\n",
+		"module wrap #(parameter int P = $bits(c.d)); ch c (); if (P == 8) begin : g leaf l (); end endmodule\n",
+		"module wrap; ch c (); for (genvar i = 0; i < $bits(c.gg.q); i++) begin : g leaf l (); end endmodule\n",
+		"module wrap; ch c (); for (genvar i = 0; i < 2; i++) begin : g ch c (); sub s (.x(c.d)); sub t (.x(c.gg.q)); end endmodule\n",
+	}
+	edits := []struct{ file, src string }{
+		{"c.sv", child("logic [W/2-1:0] d; gi gg ();")},
+		{"c.sv", child("logic [W-1:0] dd; gi gg ();")},
+		{"c.sv", ""},
+		{"c.sv", "interface ch; logic [3:0] d; gi gg (); endinterface\n"},
+		{"c.sv", "module ch #(parameter int W = 4); logic [W-1:0] d; gi gg (); endmodule\n"},
+		{"c.sv", child("logic [W-1:0] d; gj gg ();")},
+		{"c.sv", child("logic [W-1:0] d; gi gg ();")},
+		{"g.sv", grand("logic [3:0] q;")},
+		{"g.sv", grand("logic [7:0] qq;")},
+		{"g.sv", ""},
+		{"g.sv", grand("logic [7:0] q;")},
+		{"o.sv", "module other; leaf l (); logic zz; endmodule\n"},
+	}
+	for bi, body := range bodies {
+		for _, check := range []bool{false, true} {
+			ed := newEditor(map[string]string{
+				"c.sv": child("logic [W-1:0] d; gi gg ();"),
+				"g.sv": grand("logic [7:0] q;"),
+				"j.sv": "interface gj; logic [1:0] q; endinterface\n",
+				"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n",
+				"w.sv": body,
+				"o.sv": "module other; leaf l (); endmodule\n",
+				"t.sv": "module top; wrap w (); other o (); endmodule\n",
+			})
+			opts := Options{Tops: []string{"top"}, CheckAssignments: check}
+			prev, _, _, _ := ed.elaborate(opts)
+			for i, ch := range edits {
+				before := nodeAt(prev, "top", "w", "c")
+				ed.srcs[ch.file] = ch.src
+				inc, ids, scr, sds := ed.elaborate(opts)
+				if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+					t.Errorf("body %d (checks %v), edit %d: incremental elaboration differs from scratch:\n%s", bi, check, i, firstDifference(b, a))
+				}
+				if ch.file == "o.sv" && (before == nil || nodeAt(inc, "top", "w", "c") != before) {
+					t.Errorf("body %d (checks %v): wrap was not taken over after an edit of other", bi, check)
+				}
+				prev = inc
+			}
+		}
+	}
+}
+
+// Random edits of a design that names things in other instances in each of
+// the ways a body can (downward, through its own name or its definition's,
+// through a generate block, one not built, or an array element, upward, from
+// the top), each elaboration taking what the last found, match elaborating
+// from nothing.
+func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
+	names := []string{"c.d", "c.gg.q", "wrap.c.d", "w.c.d", "top.w.c.d", "top.k.d", "k.d", "g.c2.d", "h.c3.d", "ca[0].d", "cb.d"}
+	files := map[string][]string{
+		"c.sv": {
+			"module ch #(parameter int W = 8); logic [W-1:0] d; gi gg (); endmodule\n",
+			"module ch #(parameter int W = 4); logic [W-1:0] d; gi gg (); endmodule\n",
+			"module ch #(parameter int W = 8); logic [W-1:0] dd; gi gg (); endmodule\n",
+			"interface ch; logic [3:0] d; gi gg (); endinterface\n",
+			"",
+		},
+		"g.sv": {"interface gi; logic [7:0] q; endinterface\n", "interface gi; logic [3:0] q; endinterface\n", ""},
+		"k.sv": {"module kk; logic [7:0] d; endmodule\n", "module kk; logic [3:0] d; endmodule\n", "module kk; endmodule\n"},
+		"t.sv": {
+			"module top; kk k (); wrap w (); other o (); endmodule\n",
+			"module top; kk k (); wrap w (); other o (); logic zz; endmodule\n",
+			"module top; wrap w (); other o (); endmodule\n",
+		},
+		"o.sv": {"module other; leaf l (); endmodule\n", "module other; leaf l (); logic zz; endmodule\n"},
+	}
+	for seed := int64(0); seed < 40; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		var body strings.Builder
+		body.WriteString("module wrap; ch c (); ch ca [2] (); ch cb (); if (1) begin : g ch c2 (); end if (0) begin : h kk c3 (); end\n")
+		for i := range 3 {
+			fmt.Fprintf(&body, "  sub s%d (.x(%s));\n", i, names[rng.Intn(len(names))])
+		}
+		fmt.Fprintf(&body, "  psub #(.W($bits(%s))) p ();\nendmodule\n", names[rng.Intn(len(names))])
+		srcs := map[string]string{
+			"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n",
+			"w.sv": body.String(),
+		}
+		for f, vs := range files {
+			srcs[f] = vs[0]
+		}
+		ed := newEditor(srcs)
+		opts := Options{Tops: []string{"top"}, CheckAssignments: seed%2 == 0}
+		for step := 0; step < 10; step++ {
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("seed %d step %d: incremental elaboration differs from scratch:\n%s\n%s", seed, step, ed.srcs["w.sv"], firstDifference(b, a))
+			}
+			keys := make([]string, 0, len(files))
+			for f := range files {
+				keys = append(keys, f)
+			}
+			sort.Strings(keys)
+			f := keys[rng.Intn(len(keys))]
+			ed.srcs[f] = files[f][rng.Intn(len(files[f]))]
+		}
+	}
+}

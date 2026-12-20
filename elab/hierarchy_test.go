@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/sema"
 )
 
 // A name that leads into another instance has the type that instance's
@@ -80,10 +81,37 @@ module top; a x (); b y (); endmodule`
 	if len(got) != 1 || !strings.Contains(got[0], "cfg.s") {
 		t.Errorf("want cfg.s reported once, for the copy under b, got %v", ds)
 	}
-	user := &Node{Kind: KindInstance, Name: "u"}
+	user := &Node{Kind: KindInstance, Name: "u", Def: &sema.Definition{Name: "user"}}
 	block := &Node{Kind: KindBlock, Name: "g", Parent: user}
 	user.Children = []*Node{block}
-	if !withinInstance(user, []string{"g", "q"}) || !withinInstance(block, []string{"u", "r"}) {
-		t.Error("a name through the instance's own generate block leaves it")
+	if !withinInstance(user, []string{"g", "q"}) || !withinInstance(block, []string{"user", "r"}) {
+		t.Error("a name through the instance's own generate block, or its definition's name, leaves it")
+	}
+	if withinInstance(block, []string{"u", "r"}) {
+		t.Error("a name starting with the instance's own name stays in it, though the key does not hold that name")
+	}
+}
+
+// A name that starts with the name of the instance it is used in reaches that
+// instance only where the instance has that name (LRM 23.8): under y, u1 is
+// the hasnt instance beside it, whichever copy of user is checked first.
+func TestOwnInstanceNameCheckedInEveryCopy(t *testing.T) {
+	const mods = `module hasnt; endmodule
+module sink (input logic x); endmodule
+module user; logic s; sink k (.x(u1.s)); endmodule
+module a; user u1 (); endmodule
+module b; hasnt u1 (); user u2 (); endmodule
+`
+	for _, top := range []string{"module top; a x (); b y (); endmodule", "module top; b y (); a x (); endmodule"} {
+		_, ds := elaborate(t, mods+top, Options{CheckAssignments: true})
+		n := 0
+		for _, d := range ds {
+			if d.Code == diag.CodeUndeclared && strings.Contains(d.Message, "u1.s") {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: want u1.s reported once, got %v", top, ds)
+		}
 	}
 }

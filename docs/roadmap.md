@@ -357,21 +357,21 @@ note under it. The history of how v2.0.1 was built is in git.
       instance (`.x(cfg.s)` with `cfg` different above two copies), which it
       replayed for later copies and later elaborations
       (`slang/lookup/upward-sequence-and-property-with-different-resolutions-gh-1`
-      now passes).
-- [ ] `perf/takeover-downward-names`: since
-      `bugfix/takeover-hierarchical-port`, a name into an instance the body
-      declares itself (`.rf(rf_issue.data)` with `rf_issue` a local
-      interface instance, cva5; `id_stage_i.fetch_entry_valid_i`, cva6;
-      `int_axil.awaddr`, taxi) stops the body being taken over, though what it
-      reaches is decided by definitions the body looks up. On sigilsbench,
-      25 to 40 edits a design, the nodes taken over fall from 97.9% to 93.5%
-      on taxi (29 to 39 ms an edit), 86.6% to 85.4% on cva5, 95.2% to 95.0%
-      on soomrv and 86.9% to 86.8% on cva6; `BenchmarkElaborateIncremental`
-      with such a name in every tile goes from 0.69 ms to 2.9 ms. Exact
-      narrowing needs the scope a name is written in at the build-time
-      `Env.Hierarchy` hook (a new optional `sema.Env` field, an API
-      decision), so the definitions the name crosses can be noted in the
-      frame instead.
+      now passes), nor for a name that starts with the instance's own name,
+      which is not part of the key (LRM 23.8).
+- [x] `perf/takeover-downward-names`: a name into an instance or block the
+      body declares itself, and on through the instances and blocks below it
+      (`.rf(rf_issue.data)` in cva5, `id_stage_i.fetch_entry_valid_i` in
+      cva6, `int_axil.awaddr` in a generate loop of taxi), no longer stops the
+      body being taken over: the definitions it crosses are noted as looked
+      up, which sema now tells elaboration of through `sema.Env.Named`, the
+      scope a name is written in and its path. Upward and absolute names,
+      elements of arrays and instance arrays still stop it. Reuse on
+      sigilsbench is that of devel again (taxi 97.9%, cva5 86.6%). The
+      assignment check still does not keep the findings of a body with such
+      a name for its key (its pass entry does not hold the child's
+      definition; devel kept them and replayed a stale `c.d` after `ch`
+      changed), which costs `BenchmarkElaborateIncremental/names=down` 7%.
 - [ ] `bugfix/hierarchical-port-connection-types`: a port connection through a
       hierarchical name is typed while the design is built, before there is
       a hierarchy: `.x(top.c.pc)` takes the width the definition's default

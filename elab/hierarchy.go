@@ -85,13 +85,19 @@ func startOfPath(n *Node, name string) *Node {
 }
 
 // withinInstance reports whether the hierarchical name path, used in n, stays
-// in the instance n belongs to: it starts at that instance or one of its
-// generate blocks and reaches only its blocks. Such a name is decided by the
-// body and its parameters, which a specialization key says; any other depends
-// on the rest of the design (LRM 23.6, 23.8).
+// in the instance n belongs to: it starts at one of its generate blocks, or
+// at the instance itself named by its definition's name, and reaches only its
+// blocks. Such a name is decided by the body and its parameters, which a
+// specialization key says; any other depends on the rest of the design (LRM
+// 23.6, 23.8). That includes a name that starts with the instance's own
+// name, which is not part of the key: from another instance of the same
+// body, the upward search finds whatever has that name around it (LRM 23.8).
 func withinInstance(n *Node, path []string) bool {
 	own := owningInstance(n)
 	at := startOfPath(n, path[0])
+	if at == own && (own.Def == nil || !ident.Same(own.Def.Name, path[0])) {
+		return false
+	}
 	for i := 1; at != nil; i++ {
 		if owningInstance(at) != own {
 			return false

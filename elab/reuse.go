@@ -2,6 +2,9 @@ package elab
 
 import (
 	"slices"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/ast"
 
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -33,8 +36,9 @@ import (
 //     and no bind directive applies to the design (binds are added to the
 //     finished tree);
 //   - nothing in its body or below, nor the parameters of an instance below
-//     it, named something in another instance (LRM 23.6, 23.8), which the
-//     definitions looked up do not decide (see buildHierarchy).
+//     it, named something in another instance (LRM 23.6, 23.8) other than
+//     through instances the bodies declare themselves, whose definitions are
+//     noted as looked up (see buildNamed).
 //
 // The new node (its parent, port connections, declaration and environment, which
 // were worked out where it is) takes over the children of the old, which are
@@ -54,10 +58,11 @@ type frame struct {
 	defs  map[*sema.Definition]bool
 	hasD  int8 // 1 if any frame below reported anything, -1 if none
 	// hier is set when the build of this body bound a name leading into
-	// another instance (LRM 23.6, 23.8): a port connection "top.c.pc", an
-	// override or array bound "$bits(c.pc)". What such a name is depends on
-	// definitions refs does not hold and on where the body sits, so the body
-	// is built again rather than taken over (see buildHierarchy). params is
+	// another instance (LRM 23.6, 23.8) that is not one downward allows: a
+	// port connection "top.c.pc", an override or array bound "$bits(c.pc)".
+	// What such a name is depends on definitions refs does not hold or on
+	// where the body sits, so the body is built again rather than taken over
+	// (see buildNamed). params is
 	// set when the instance's own parameters did: they are worked out again
 	// for the instance itself, but not for a body that holds it or copies it.
 	hier   bool
@@ -78,34 +83,111 @@ func (f *frame) usedHierarchy() bool {
 	return f.hierD > 0
 }
 
-// buildHierarchy is the sema.Env.Hierarchy of an instance while the design is
-// being built, before setHierarchy gives it the real one. It knows no place
-// yet, so the name is typed as it was before (by the definitions reached
-// statically, or left for checkUpward), but sema calls it for every name that
-// leads into another instance, so it marks the frame being built. A node the
-// look-ahead makes keeps it, and is bound from the checks' goroutines: once
-// the tree is built (built), it only says it does not know.
-func (e *elaborator) buildHierarchy([]string) (*sema.Symbol, []string, *sema.Env, bool) {
-	if !e.built {
-		e.hierHits++
-		if e.fr != nil {
-			e.fr.hier = true
-		}
+// buildNamed is the sema.Env.Named of an instance while the design is being
+// built: sema calls it for every name that leads into another instance (LRM
+// 23.6, 23.8), written in s. Before setHierarchy there is no hierarchy, so such
+// a name is typed from the definitions it reaches by name (Scope.LookupPath),
+// or left for checkUpward. A name into an instance the body declares itself
+// depends on nothing but those definitions, which are noted like any other
+// lookup (see downward). Any other depends on where the body sits, or on
+// things a frame cannot record, so the frame being built is marked and the
+// body is built again rather than taken over. A node the look-ahead makes
+// keeps the hook and is bound from the checks' goroutines: once the tree is
+// built (built), it does nothing.
+func (e *elaborator) buildNamed(s *sema.Scope, path []string) {
+	if e.built || e.downward(s, path) {
+		return
 	}
-	return nil, nil, nil, false
+	e.hierHits++
+	if e.fr != nil {
+		e.fr.hier = true
+	}
 }
 
-// note records that name was looked up and found def.
+// downward reports whether the hierarchical name path, written in s, starts
+// at an instance or block of the design element s belongs to (found from s,
+// LRM 23.8) and goes on only through instances that are not arrays and through
+// blocks, and if so notes every definition it crosses. Before setHierarchy,
+// sema reads such a name from the scopes of those definitions alone
+// (Scope.LookupPath), and every scope it passes belongs to one of them or to
+// the element itself, so noting them is everything the name depends on: it
+// says the same wherever the body sits, built or not. An upward or absolute
+// name, an element of an array, and an instance array are not followed:
+// false.
+func (e *elaborator) downward(s *sema.Scope, path []string) bool {
+	if s == nil || len(path) < 2 {
+		return false
+	}
+	for _, p := range path {
+		if strings.ContainsRune(p, '[') {
+			return false // an element of an array, or an escaped name like one
+		}
+	}
+	sym := s.Lookup(path[0]).Symbol
+	if sym == nil || sym.Scope == nil || definitionOf(sym.Scope) == nil || definitionOf(sym.Scope) != definitionOf(s) {
+		return false
+	}
+	// Follow LookupPath: a symbol with a scope of its own opens it, an
+	// instance the scope of its definition.
+	for i := 1; ; i++ {
+		child := sym.Child
+		if sym.Kind == sema.SymInstance {
+			if !plainInstance(sym) {
+				return false
+			}
+			def, ok := e.comp.Lookup(sym.Target)
+			if !ok {
+				def = nil
+			}
+			e.note(sym.Target, def) // harmless if the name is not followed after all
+			if child == nil && def != nil {
+				child, _ = e.model.DefinitionScope(def)
+			}
+		}
+		if child == nil || i >= len(path) {
+			break
+		}
+		next, ok := child.Own(path[i])
+		if !ok {
+			break // missing from the scope, which is noted
+		}
+		sym = next
+	}
+	return true
+}
+
+// plainInstance reports whether sym is an instance that is not an array.
+func plainInstance(sym *sema.Symbol) bool {
+	if sym == nil || sym.Kind != sema.SymInstance || sym.Scope == nil {
+		return false
+	}
+	in, ok := sym.Decl.(*ast.Instance)
+	return ok && len(in.UnpackedDims) == 0
+}
+
+// note records that name was looked up and found def, in the frame being
+// built and, while the parameters of an instance are worked out, in the
+// instance's own frame too (paramRefs): a body that copies the instance takes
+// its parameters, not the frame that worked them out.
 func (e *elaborator) note(name string, def *sema.Definition) {
+	if e.fr == nil && !e.inParams {
+		return
+	}
+	r := defRef{def: def}
+	if def != nil {
+		r.scope, _ = e.model.DefinitionScope(def)
+	}
+	if e.inParams {
+		if e.paramRefs == nil {
+			e.paramRefs = map[string]defRef{}
+		}
+		e.paramRefs[name] = r
+	}
 	if e.fr == nil {
 		return
 	}
 	if e.fr.refs == nil {
 		e.fr.refs = map[string]defRef{}
-	}
-	r := defRef{def: def}
-	if def != nil {
-		r.scope, _ = e.model.DefinitionScope(def)
 	}
 	e.fr.refs[name] = r
 }

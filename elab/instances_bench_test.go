@@ -125,11 +125,12 @@ func TestSharingBusFabricMatches(t *testing.T) {
 }
 
 // incrementalDesign is a top over tiles tiles, each in a file of its own,
-// holding a few leaves. With names set, each tile also connects a leaf to a
+// holding a few leaves. With names "down", each tile also connects a leaf to a
 // member of an interface instance of its own ("ifc.d", a name into another
-// instance below it) and another to a signal of the top ("top.cfg"), as
-// designs with local interfaces and testbenches do.
-func incrementalDesign(tiles int, names bool) map[string]string {
+// instance below it), as designs with local interfaces do; with "absolute",
+// every fourth also connects one to a signal of the top ("top.cfg"), as
+// testbenches do.
+func incrementalDesign(tiles int, names string) map[string]string {
 	files := map[string]string{
 		"leaf.sv": "interface lb; logic [7:0] d; endinterface\nmodule leaf #(parameter int W = 8)(input logic [W-1:0] a, output logic [W-1:0] y); assign y = ~a; endmodule\n",
 	}
@@ -137,11 +138,11 @@ func incrementalDesign(tiles int, names bool) map[string]string {
 	top.WriteString("module top; logic [7:0] cfg;\n")
 	for i := range tiles {
 		conn := ".a(t[0])"
-		if names {
+		if names != "none" {
 			conn = ".a(ifc.d)"
 		}
 		far := ""
-		if names && i%4 == 0 {
+		if names == "absolute" && i%4 == 0 {
 			far = "  leaf far (.a(top.cfg), .y());\n"
 		}
 		files[fmt.Sprintf("tile%03d.sv", i)] = fmt.Sprintf(`module tile%[1]d #(parameter int W = 8);
@@ -164,8 +165,8 @@ func incrementalDesign(tiles int, names bool) map[string]string {
 // one tile, with what the elaboration before found (Options.Previous), as an
 // editor does on every change. reused is the share of the nodes taken over.
 func BenchmarkElaborateIncremental(b *testing.B) {
-	for _, names := range []bool{false, true} {
-		b.Run(fmt.Sprintf("names=%v", names), func(b *testing.B) {
+	for _, names := range []string{"none", "down", "absolute"} {
+		b.Run("names="+names, func(b *testing.B) {
 			srcs := incrementalDesign(64, names)
 			ed := newEditor(srcs)
 			edited := "tile007.sv"

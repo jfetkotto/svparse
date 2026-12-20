@@ -358,12 +358,16 @@ type elaborator struct {
 	taken   int
 	binds   []*ast.Bind
 
-	// hierFn is buildHierarchy, made once; hierHits counts the hierarchical
-	// names bound while building, until built is set, before the checks
-	// start their goroutines.
-	hierFn   func([]string) (*sema.Symbol, []string, *sema.Env, bool)
-	hierHits int
-	built    bool
+	// namedFn is buildNamed, made once; hierHits counts the hierarchical
+	// names bound while building that a frame cannot record, until built is
+	// set, before the checks start their goroutines; while inParams,
+	// paramRefs collects what the parameters of the instance being made look
+	// up.
+	namedFn   func(*sema.Scope, []string)
+	hierHits  int
+	built     bool
+	inParams  bool
+	paramRefs map[string]defRef
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -385,7 +389,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		opts.MaxGenerateIters = 65536
 	}
 	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
-	e.hierFn = e.buildHierarchy
+	e.namedFn = e.buildNamed
 	e.startCache()
 	e.binds = e.bindDirectives()
 	e.startReuse(len(e.binds) > 0)

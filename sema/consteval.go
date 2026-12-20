@@ -203,6 +203,13 @@ type Env struct {
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
+	// Named, if set, is told of each name leading into another instance (LRM
+	// 23.6, 23.8) bound with the environment, or with one whose Instance
+	// chain reaches it, before Hierarchy is asked: the scope the name is
+	// written in and its components. Elaboration sets it while it builds the
+	// design, to record what such a name depends on; a fork (EnvForks), made
+	// once the design is built, does not carry it.
+	Named func(s *Scope, path []string)
 }
 
 // plain reports whether env sets nothing a parameter's default could read: no
@@ -212,7 +219,21 @@ type Env struct {
 func (env *Env) plain() bool {
 	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
 		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil &&
-		env.Missing == nil && len(env.statics) == 0
+		env.Missing == nil && env.Named == nil && len(env.statics) == 0
+}
+
+// named tells env.Named, the first set along the Instance chain, of the
+// hierarchical name path written in s.
+func (env *Env) named(s *Scope, path []string) {
+	for ; env != nil; env = env.Instance {
+		if env.Named != nil {
+			env.Named(s, path)
+			return
+		}
+		if env.Instance == env {
+			return
+		}
+	}
 }
 
 // reached is what path reaches according to env.Hierarchy.

@@ -93,7 +93,8 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	// What the instance's parameters are given from outside. Everything the body
 	// builds below follows from it and the definition (see share.go), so an
 	// instance given the same has the same body.
-	hits := e.hierHits
+	hits, outerOn, outer := e.hierHits, e.inParams, e.paramRefs
+	e.inParams, e.paramRefs = true, nil
 	in := e.paramInputs(n, scope, overrides)
 	startEvents := e.events
 	var tmpl *template
@@ -107,6 +108,8 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		e.finishParams(n, scope, in)
 	}
 	paramHier := e.hierHits != hits
+	paramRefs := e.paramRefs
+	e.inParams, e.paramRefs = outerOn, outer
 
 	if e.recursive(n) {
 		e.events++
@@ -124,7 +127,10 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		n.Env.Types = maps.Clone(n.Env.Types)
 		n.Params = nil
 		hits := e.hierHits
+		e.inParams, e.paramRefs = true, paramRefs
 		e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
+		paramRefs = e.paramRefs
+		e.inParams, e.paramRefs = outerOn, outer
 		paramHier = paramHier || e.hierHits != hits
 		n.sig = signature(n)
 		tmpl = nil
@@ -155,6 +161,9 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	}
 	parentFrame := e.fr
 	fr := &frame{params: paramHier}
+	if len(paramRefs) > 0 {
+		fr.refs = paramRefs
+	}
 	e.fr = fr
 	e.note(def.Name, def)
 	if cont, ok := def.Decl.(*ast.Container); ok {
@@ -351,7 +360,7 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
-	n.Env.Hierarchy = e.hierFn
+	n.Env.Named = e.namedFn
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
