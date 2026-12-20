@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -114,4 +115,123 @@ func TestBitStreamCastOf2Pow24Bytes(t *testing.T) {
   if ($bits(b_t) != 134217728) $error("bits");
 endmodule
 `, Options{CheckAssignments: true})
+}
+
+// An override that was given but is over a limit of this tool has no value,
+// and the limit is the one report of it: the parameter is not also missing
+// one (LRM 6.20.1), with a default or without, and its default is not used
+// instead. A parameter computed from it has no value for the same reason.
+func TestOverrideOverALimitIsNotMissing(t *testing.T) {
+	for name, src := range map[string]string{
+		"no default": `module c #(parameter int N = 2, parameter logic [7:0] P [N][4096]) ();
+  initial $display(P[0][0]);
+endmodule
+module top;
+  c #(.N(4096), .P('{default: 8'h1})) u ();
+endmodule
+`,
+		"default": `module c #(parameter int N = 2, parameter logic [7:0] P [N][4096] = '{default: 8'h2}) ();
+  initial $display(P[0][0]);
+endmodule
+module top;
+  c #(.N(4096), .P('{default: 8'h1})) u ();
+endmodule
+`,
+		"dependent": `module top;
+  typedef bit [7:0] c_t [131073];
+  localparam bit [1048583:0] V = '0;
+  localparam c_t Z = c_t'(V);
+  initial $display(Z[0]);
+endmodule
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ds := elaborate(t, src, Options{CheckAssignments: true})
+			if len(ds) != 1 || ds[0].Clause != "" {
+				t.Fatalf("want the limit reported alone, got %v", ds)
+			}
+		})
+	}
+}
+
+// $bits of a type of more than 2^31-1 bits is legal (LRM 20.6.2) but more
+// than the int it returns: a limit of this tool, citing no clause.
+func TestBitsOverInt32IsALimit(t *testing.T) {
+	_, ds := elaborate(t, `module top;
+  logic [127:0] a [16777216];
+  localparam int B = $bits(a);
+  initial begin a[0] = 0; $display(B); end
+endmodule
+`, Options{CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Clause != "" || ds[0].Range.Line != 2 {
+		t.Fatalf("want one constant-limit at $bits, got %v", ds)
+	}
+}
+
+// A packed dimension's limit is in bits.
+func TestPackedLimitSaysBits(t *testing.T) {
+	_, ds := elaborate(t, "module top;\n  logic [1048576:0] a;\n  initial a = 0;\nendmodule\n", Options{CheckAssignments: true})
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "bits") {
+		t.Fatalf("want the limit in bits, got %v", ds)
+	}
+}
+
+// An unpacked array, struct or union of more than 2^31-1 bytes, counting each
+// element's bits (a string or handle counts one), is more than svparse
+// allows (as slang's limit): reported
+// at the dimension or the aggregate that passes it, citing no clause, while
+// the rest of the design is still checked. Each dimension being within
+// maxElems, a product over it is allowed: slang's corpus declares
+// logic [255:0] [2048][128][128].
+func TestObjectSizeLimit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		decl, use string
+		limit     bool
+	}{
+		"array":           {"logic [7:0] a [16777216][128];", "a[0][0] = 0;", true},
+		"2-state":         {"bit a [16777216][1024];", "a[0][0] = 0;", true},
+		"string elements": {"string a [16777216][1024];", "a[0][0] = \"\";", true},
+		"typedef":         {"typedef logic [7:0] r_t [16777216]; r_t a [256];", "a[0][0] = 0;", true},
+		"struct":          {"typedef struct { logic [7:0] m [16777216][64]; logic [7:0] n [16777216][64]; } s_t; s_t a;", "a.m[0][0] = 0;", true},
+		"inline struct":   {"struct { logic [7:0] m [16777216][64]; logic [7:0] n [16777216][64]; } a;", "a.m[0][0] = 0;", true},
+		"array of struct": {"typedef struct { logic [7:0] m [16777216]; } s_t; s_t a [128];", "a[0].m[0] = 0;", true},
+		"just under":      {"logic [7:0] a [16777216][127];", "a[0][0] = 0;", false},
+		"2-state under":   {"bit a [16777216][1023];", "a[0][0] = 0;", false},
+		"slang corpus":    {"logic [255:0] a [2048][128][128];", "a[0][0][0] = 0;", false},
+		"union":           {"typedef union { logic [7:0] m [16777216][64]; logic [7:0] n [16777216][64]; } u_t; u_t a;", "a.m[0][0] = 0;", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ds := elaborate(t, "module top;\n  "+tc.decl+"\n  string s;\n  initial begin "+tc.use+" s = 5'b1; end\nendmodule\n", Options{CheckAssignments: true})
+			limit, cast := 0, 0
+			for _, d := range ds {
+				switch {
+				case d.Code == diag.CodeInvalidType && d.Clause == "" && d.Range.Line == 1 && strings.Contains(d.Message, "bytes"):
+					limit++
+				case d.Code == diag.CodeCastRequired && d.Range.Line == 3:
+					cast++
+				default:
+					t.Errorf("unexpected %v", d)
+				}
+			}
+			if want := map[bool]int{true: 1}[tc.limit]; limit != want || cast != 1 {
+				t.Errorf("want %d limit and the unrelated cast, got %v", want, ds)
+			}
+		})
+	}
+}
+
+// A struct whose members are one type used twice, nested forty times, is
+// sized once per type: walking it member by member would take 2^40 steps.
+// It passes 2^31-1 bytes at t34 (2^34 bits), where slang reports it too.
+func TestObjectSizeOfSharedMembers(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("module top;\n  typedef struct { bit a; bit b; } t1;\n")
+	for i := 2; i <= 40; i++ {
+		fmt.Fprintf(&sb, "  typedef struct { t%d a; t%d b; } t%d;\n", i-1, i-1, i)
+	}
+	sb.WriteString("  t40 v;\n  t30 w;\n  initial begin v = v; w = w; end\nendmodule\n")
+	_, ds := elaborate(t, sb.String(), Options{CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Clause != "" || ds[0].Range.Line != 34 {
+		t.Fatalf("want t34 reported alone, got %v", ds)
+	}
 }

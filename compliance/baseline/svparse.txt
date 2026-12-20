@@ -542,7 +542,7 @@ slang/interface/virtual-interface-consteval-should-fail	false-accept missing=8	s
 slang/interface/virtual-interface-declaration-errors	false-accept missing=16,18	slang-corpus/virtual-interface-restrictions
 slang/interface/virtual-interface-upward-refs-without-a-usable-source-range	wrong-line missing=7,21	slang-corpus/virtual-interface-restrictions
 slang/interface/wildcard-connection-to-generic-interface-port	false-accept missing=10	slang-corpus/implicit-port-connection-from-import
-slang/lookup/bind-instantiation-can-t-see-into-unit-can-t-import	wrong-line missing=25 extra=12	svparse-module-without-parameter-default-elaborated-as-top, svparse-undeclared-names-not-reported, slang-corpus/implicit-port-connection-from-import
+slang/lookup/bind-instantiation-can-t-see-into-unit-can-t-import	wrong-line missing=25	svparse-undeclared-names-not-reported, slang-corpus/implicit-port-connection-from-import
 slang/lookup/class-member-access	wrong-line missing=30 extra=25	slang-corpus/this-super-and-static-context, slang-corpus/protected-envelope-not-skipped
 slang/lookup/enum-base-type-cycles	false-accept missing=3,7,11,12,14	svparse-undeclared-names-not-reported, slang-corpus/package-import-export-rules
 slang/lookup/enum-initializer-cycle	wrong-line missing=8	slang-corpus/constant-function-restrictions

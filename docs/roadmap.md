@@ -663,12 +663,25 @@ note under it. The history of how v2.0.1 was built is in git.
       2^28 elements no longer takes 22 s and 8 GB. A nested one between 2^20
       and 2^24 values, which devel evaluated (4096 structs of 4096 bytes in
       1.3 s and 635 MB), is now refused too; slang refuses a constant of over
-      2^23 bits.
-- [ ] `perf/pattern-items-per-element`: a bound assignment pattern has one
-      item and one element type per element (`BAssignPattern.Items`,
+      2^23 bits. An unpacked array, struct or union of more than 2^31-1 bytes
+      is refused as slang refuses it (each element counts its bits, a string
+      or handle one; a class handle does not count its class's properties,
+      where slang does). One assignment pattern gives at most 2^24 values with
+      the patterns nested in it, each counted per element it fills; more is
+      reported and not bound. `$bits` past 2^31-1 is a limit, citing no
+      clause, and an override over a limit is not also "has no value".
+- [ ] `perf/pattern-items-per-element` (next): a bound assignment pattern has
+      one item and one element type per element (`BAssignPattern.Items`,
       `ElemTypes`), 32 bytes each, so `logic [7:0] m [2**24] = '{default: 0};`
-      peaks at about 520 MB. A compact fill form beside `Items` is an API
-      decision, like `perf/constant-array-fill`.
+      peaks at about 520 MB, and eight such patterns at 1.5 GB. A compact
+      fill form beside `Items` is an API decision, like
+      `perf/constant-array-fill`.
+- [ ] `bugfix/limit-reports-args-packed-structs`: a function or task
+      argument whose unpacked dimension is over the limit is not reported at
+      the argument, and a packed struct or union wider than 2^20 bits is
+      silently invalid (slang allows 2^24-1 bits). Both should be reported as
+      limits of this tool, citing no clause. Issue note
+      `svparse-limit-unreported-args-packed-structs.md`.
 - [ ] `bugfix/unrooted-body-checks`: the assignment checks (and so the size
       limit above) do not run on the bodies of `Design.Unrooted`: in `module u
       #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is

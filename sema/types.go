@@ -110,12 +110,97 @@ func (r Range) String() string { return fmt.Sprintf("[%d:%d]", r.Left, r.Right) 
 // vector's width and asks for at least 65536 bits.
 const maxWidth = svint.MaxWidth
 
-// maxElems bounds the number of elements of an unpacked array: each fixed-size
-// unpacked dimension, and the product of those nested in one type. LRM 7.4.2
-// lets an implementation limit the size of an array and asks for at least
-// 16777216 (2^24) elements, so this is that number. A type over it is reported
-// as a limit of this tool, citing no clause.
+// maxElems bounds the number of elements of each fixed-size unpacked
+// dimension, and the items one assignment pattern expands to. LRM 7.4.2 lets
+// an implementation limit the size of an array and asks for at least 16777216
+// (2^24) elements, so this is that number. Dimensions nested in one type are
+// not limited together by it: maxObjectBits bounds the whole. A type over
+// either is reported as a limit of this tool, citing no clause.
 const maxElems = 1 << 24
+
+// maxObjectBits bounds the size of an unpacked array or struct: 2^31-1 bytes,
+// the limit slang sets (its ObjectTooLarge). Each element counts the bits of
+// its value, at least one, as $bits counts them, whatever its number of
+// states (see objectBits).
+const maxObjectBits int64 = math.MaxInt32 * 8
+
+// objectBits is the size in bits of an object of type t, as maxObjectBits
+// counts it: an unpacked array is its elements, an unpacked struct its
+// members and an unpacked union its widest member; anything else is its $bits,
+// or one bit if it has none (a string, a handle, a dynamic array). It fails
+// over maxObjectBits, without overflow.
+func objectBits(t Type) (int64, bool) {
+	var seen map[Type]int64
+	n := objectBitsIn(t, &seen, 0)
+	return n, n >= 0
+}
+
+// objectBitsIn is objectBits, -1 for a failure. Each struct or union is sized
+// once, in seen (made when one is met): one whose members are a type used
+// twice, nested a few dozen times, would otherwise be walked an exponential
+// number of times.
+func objectBitsIn(t Type, seen *map[Type]int64, depth int) int64 {
+	if depth > maxDepth {
+		return 1
+	}
+	t = Resolve(t)
+	switch t.(type) {
+	case *Struct, *Union:
+	default:
+		return objectBitsOf(t, seen, depth)
+	}
+	if n, ok := (*seen)[t]; ok {
+		return n
+	}
+	n := objectBitsOf(t, seen, depth)
+	if *seen == nil {
+		*seen = map[Type]int64{}
+	}
+	(*seen)[t] = n
+	return n
+}
+
+func objectBitsOf(t Type, seen *map[Type]int64, depth int) int64 {
+	switch t := t.(type) {
+	case *UnpackedArray:
+		e := objectBitsIn(t.Elem, seen, depth+1)
+		n := int64(t.Range.Size())
+		if e < 0 || n > 0 && e > maxObjectBits/n {
+			return -1
+		}
+		return e * n
+	case *Struct, *Union:
+		var members []Member
+		union := false
+		if st, ok := t.(*Struct); ok && !st.Packed {
+			members = st.Members
+		} else if un, ok := t.(*Union); ok && !un.Packed {
+			members, union = un.Members, true
+		} else {
+			break
+		}
+		var total int64
+		for _, m := range members {
+			n := objectBitsIn(m.Type, seen, depth+1)
+			if n < 0 {
+				return -1
+			}
+			if union {
+				total = max(total, n)
+			} else {
+				total += n
+			}
+			if total > maxObjectBits {
+				return -1
+			}
+		}
+		return max(total, 1)
+	}
+	if w, ok := bitsAt(t, maxBitCount, 0); ok && w > 0 {
+		return int64(w)
+	}
+	return 1
+}
 
 // maxConstElems bounds the elements of one aggregate constant that constant
 // evaluation builds, and the objects it makes. A constant holds one Const per

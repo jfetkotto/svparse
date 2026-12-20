@@ -582,3 +582,46 @@ func TestRefStaticIsNotAutomatic(t *testing.T) {
 		}
 	}
 }
+
+// One assignment pattern expands to at most 2^24 values, with those of the
+// patterns nested in it, each counted once per element it gives a value to
+// (LRM 7.4.2 asks for arrays of 2^24 elements, so a pattern for one fits).
+// More is a limit of this tool, reported once citing no clause, and the
+// pattern is not expanded.
+func TestPatternValueLimit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stmt  string
+		limit bool
+	}{
+		"2^24 elements":     {"m = '{default: 0};", false},
+		"2^24 nested":       {"g = '{default: 0};", false},
+		"nested default":    {"h = '{default: 0};", true},
+		"nested pattern":    {"h = '{default: '{default: 0}};", true},
+		"replication":       {"m = '{16777217{8'h1}};", true},
+		"bits of each":      {"m = '{default: '{default: 1'b1}};", true},
+		"one bit pattern":   {"m = '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0};", true},
+		"distinct per item": {"g = '{0: '{default: 1}, default: '{default: 0}};", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ds := checkSrc(t, `module top;
+  logic [7:0] m [16777216];
+  logic [7:0] g [2048][8192];
+  logic [7:0] h [4096][8192];
+  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; end
+  initial `+tc.stmt+`
+endmodule
+`)
+			limit := 0
+			for _, d := range ds {
+				if d.Code == diag.CodeInvalidExpression && d.Clause == "" {
+					limit++
+				} else {
+					t.Errorf("unexpected %v", d)
+				}
+			}
+			if want := map[bool]int{true: 1}[tc.limit]; limit != want {
+				t.Errorf("want %d limit, got %v", want, ds)
+			}
+		})
+	}
+}

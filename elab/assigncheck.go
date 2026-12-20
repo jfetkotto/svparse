@@ -196,6 +196,7 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 // instance's own.
 func (e *elaborator) nodeEnv(n *Node) *sema.Env {
 	env := e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
+	env.Unset = n.Env.Unset
 	env.Instance = instanceEnv(n.Env)
 	env.Interface, env.Block, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Block, n.Env.Hierarchy, n.Env.Missing
 	env.Definition = n.Env.Definition

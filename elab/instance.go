@@ -270,6 +270,11 @@ type paramInputs struct {
 	typeOverrides map[*sema.Symbol]sema.Type  // overriding types, and the types of untyped parameters' overrides
 	valueTypes    map[*sema.Symbol]sema.Type  // typeOverrides of value parameters
 	overridden    map[*sema.Symbol]bool       // parameters an override was written for
+	// failed are the value parameters whose override was written but did
+	// not evaluate, which was reported where it is written: the parameter
+	// has no value, but is not missing one (LRM 6.20.1), and its default is
+	// not used in place of what was given.
+	failed map[*sema.Symbol]bool
 }
 
 // paramInputs evaluates the overrides of an instance, where they were written,
@@ -285,6 +290,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 	}
 	// Deterministic order: the declaration order of the parameters overridden.
 	overridden := map[*sema.Symbol]bool{}
+	var failed map[*sema.Symbol]bool
 	for _, sym := range syms {
 		ov, ok := overrides[ident.Canon(sym.Name)]
 		if !ok {
@@ -334,6 +340,11 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 		e.addAll(ds)
 		if len(ds) == 0 && !c.Invalid() {
 			params[sym] = c
+		} else if len(ds) != 0 {
+			if failed == nil {
+				failed = map[*sema.Symbol]bool{}
+			}
+			failed[sym] = true
 		}
 	}
 	for name, ov := range overrides {
@@ -353,7 +364,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			valueTypes[sym] = t
 		}
 	}
-	return &paramInputs{syms: syms, params: params, typeOverrides: typeOverrides, valueTypes: valueTypes, overridden: overridden}
+	return &paramInputs{syms: syms, params: params, typeOverrides: typeOverrides, valueTypes: valueTypes, overridden: overridden, failed: failed}
 }
 
 // resolveParams evaluates the overrides and then every parameter of n.
@@ -367,6 +378,12 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 // the override.
 func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
+	for sym := range in.failed {
+		if n.Env.Unset == nil {
+			n.Env.Unset = map[*sema.Symbol]bool{}
+		}
+		n.Env.Unset[sym] = true
+	}
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	n.Env.Named = e.namedFn
 	if n.Parent != nil {
@@ -439,6 +456,8 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 				}
 				n.Env.Types[sym] = p.TypeValue
 			}
+		} else if n.Env.Unset[sym] && overridden[sym] {
+			// its override failed, which was reported where it is written
 		} else if e.missingOverride(n, sym, p.Local, overridden) || e.unrootedWithoutValue(sym, p.Local, overridden) {
 			// reported at the instance, or not at all
 			if e.standalone {
@@ -516,7 +535,30 @@ func (e *elaborator) defaultFails(n *Node, sym *sema.Symbol) bool {
 		return false
 	}
 	be, ds := e.model.NewInstance(n.Env).Query(sym.Scope, decl.DefaultExpr)
-	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error })
+	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error }) || e.namesFailedParam(n, sym.Scope, decl.DefaultExpr)
+}
+
+// namesFailedParam reports whether x names a parameter of n that has no
+// value for a reason already reported (an override or default that did not
+// evaluate, a type over a limit of this tool): a default computed from it
+// has none either, and saying so again would be a second report of one
+// fault.
+func (e *elaborator) namesFailedParam(n *Node, s *sema.Scope, x ast.Expr) bool {
+	failed := false
+	ast.Inspect(x, func(c ast.Node) bool {
+		id, ok := c.(*ast.Ident)
+		if !ok || failed {
+			return !failed
+		}
+		target := s.Lookup(id.Name).Symbol
+		for i := range n.Params {
+			if p := &n.Params[i]; p.Sym == target && !p.IsType && !p.Valid {
+				failed = true
+			}
+		}
+		return true
+	})
+	return failed
 }
 
 // collectDefparams records the defparams written directly in a body (or in its

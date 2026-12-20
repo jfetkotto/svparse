@@ -2190,6 +2190,18 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		t = Resolve(b.typeFromName(p.Type))
 	}
 	n := &BAssignPattern{exprInfo: exprInfo{Invalid, p}}
+	// scale is how many elements of the outermost pattern this one fills
+	// (see bindNested), 0 if it is the outermost: its values, and those of
+	// the patterns nested in it, are then counted afresh (see
+	// patternItems). Nothing else bound here is nested in it.
+	scale := b.patScale
+	b.patScale = 0
+	if scale == 0 {
+		total, over := b.patTotal, b.patOver
+		b.patTotal, b.patOver = 0, false
+		defer func() { b.patTotal, b.patOver = total, over }()
+	}
+	scale = max(scale, 1)
 	if aa, ok := t.(*AssocArray); ok {
 		return b.bindAssocPattern(aa, p, n)
 	}
@@ -2246,7 +2258,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				break
 			}
 			count, ok := b.constInt(it.Count)
-			if !ok || count < 0 || count > maxElems || len(it.Elems) > 0 && count > int64((maxElems-len(positional))/len(it.Elems)) {
+			if !ok || count < 0 {
+				return n
+			}
+			if count > maxElems || len(it.Elems) > 0 && count > int64((maxElems-len(positional))/len(it.Elems)) {
+				b.patternOver(p)
 				return n
 			}
 			// Grown once: the elements of the largest array (maxElems) are
@@ -2311,6 +2327,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	default:
 		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
 	}
+	// The items a pattern expands to, with those of the patterns nested in
+	// it, are limited together (see patternItems).
+	if !b.patternItems(p, count, scale) {
+		return n
+	}
 	if len(positional) > count {
 		return fail("10.9", "the pattern has %d items for %d elements", len(positional), count)
 	}
@@ -2329,26 +2350,12 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		return nil
 	}
-	if count > 0 {
-		n.Items = make([]BoundExpr, 0, min(count, maxElems))
-		n.ElemTypes = make([]Type, 0, min(count, maxElems))
-	}
-	// An item that gives the same expression to an element of the same type
-	// as the one before it ("default:", a replication, a type key) binds to
-	// the same value, with the same diagnostics, so it is bound once and the
-	// bound value shared: a million-element '{default: 0} costs one binding,
-	// not a million (LRM 10.9.1). Bound values are immutable, so sharing one
-	// between items is safe.
-	var lastValue ast.Expr
-	var lastType Type
-	var lastItem BoundExpr
-	for i := range count {
-		et := uniform
+	used := map[string]bool{} // the keys of named that name a member
+	pick := func(i int) (et Type, value ast.Expr, isDefault, ok bool) {
+		et = uniform
 		if memberTypes != nil {
 			et = memberTypes[i]
 		}
-		var value ast.Expr
-		isDefault := false
 		switch {
 		case i < len(positional):
 			value = positional[i]
@@ -2356,36 +2363,122 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			value = byIndex[i]
 		case names != nil && named[canonName(names[i])] != nil:
 			value = named[canonName(names[i])]
-			delete(named, canonName(names[i]))
+			used[canonName(names[i])] = true
 		case typedKey(et) != nil:
 			value = typedKey(et)
 		case defaultValue != nil:
 			value, isDefault = defaultValue, true
 		default:
+			return et, nil, false, false
+		}
+		return et, value, isDefault, true
+	}
+	for i := 0; i < count; {
+		et, value, isDefault, ok := pick(i)
+		if !ok {
 			return fail("10.9", "the pattern gives no value for element %d", i)
 		}
-		if lastItem != nil && value == lastValue && et == lastType {
-			n.Items = append(n.Items, lastItem)
-			n.ElemTypes = append(n.ElemTypes, et)
-			continue
+		// The elements after it that take the same expression at the same
+		// type ("default:", a replication, a type key) bind to the same value,
+		// with the same diagnostics, so it is bound once and the bound value
+		// shared: a million-element '{default: 0} costs one binding, not a
+		// million (LRM 10.9.1). Bound values are immutable, so sharing one
+		// between items is safe. A pattern nested in it counts once per
+		// element that shares it.
+		run := 1
+		if isDefault && byIndex == nil && names == nil && len(typed) == 0 {
+			run = count - i // nothing after it but the default
 		}
-		lastValue = value
+		for i+run < count {
+			et2, v2, _, ok2 := pick(i + run)
+			if !ok2 || v2 != value || et2 != et {
+				break
+			}
+			run++
+		}
 		if isDefault && isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
 			// A default that is not a value of the member's own type
 			// applies to the member's members and elements in turn
 			// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
 			value = b.defaultPattern(defaultValue)
 		}
-		item := b.bindAssign(et, value)
-		lastType, lastItem = et, item
-		n.Items = append(n.Items, item)
-		n.ElemTypes = append(n.ElemTypes, et)
+		if _, nested := unparen(value).(*ast.AssignPattern); !nested && !b.patternValues(p, int64(run), scale) {
+			return n
+		}
+		item := b.bindNested(et, value, scale*int64(run))
+		if b.patOver {
+			return n // reported where the limit was passed
+		}
+		if n.Items == nil {
+			// Made once the first item is known to fit, so that a pattern
+			// over the limit allocates nothing per element.
+			n.Items = make([]BoundExpr, 0, count)
+			n.ElemTypes = make([]Type, 0, count)
+		}
+		for range run {
+			n.Items = append(n.Items, item)
+			n.ElemTypes = append(n.ElemTypes, et)
+		}
+		i += run
 	}
 	for name := range named {
-		return fail("10.9", "the struct has no member %q", spelled[name])
+		if !used[name] {
+			return fail("10.9", "the struct has no member %q", spelled[name])
+		}
 	}
 	n.typ = t
 	return n
+}
+
+// patternItems checks that the count items of pattern p, which fills scale
+// elements of the outermost pattern, fit the limit on the values one
+// assignment pattern expands to with the patterns nested in it: maxElems in
+// all, as LRM 7.4.2 asks for arrays of at least 2^24 elements and a pattern
+// for one gives that many values. A value is an item that is not a nested
+// pattern (see patternValues), and each of the count items holds at least
+// one, so the check is made before any is bound. Passing the limit is a limit
+// of this tool, reported once at the pattern that passes it, citing no
+// clause; the pattern is not bound further. It reports whether p is within
+// the limit.
+func (b *binder) patternItems(p *ast.AssignPattern, count int, scale int64) bool {
+	if b.patOver || int64(count) > (maxElems-b.patTotal)/scale {
+		return b.patternOver(p)
+	}
+	return true
+}
+
+// patternValues counts run items of pattern p, which fills scale elements of
+// the outermost pattern, all one value that is not a nested pattern, against
+// the limit (see patternItems).
+func (b *binder) patternValues(p *ast.AssignPattern, run, scale int64) bool {
+	if b.patOver || run > (maxElems-b.patTotal)/scale {
+		return b.patternOver(p)
+	}
+	b.patTotal += run * scale
+	return true
+}
+
+// patternOver reports, once for the outermost pattern, that pattern p passed
+// the limit on its values (see patternItems).
+func (b *binder) patternOver(p *ast.AssignPattern) bool {
+	if !b.patOver {
+		b.patOver = true
+		b.errorf(diag.CodeInvalidExpression, "", p.Pos(), "the assignment pattern expands to more than the %d values svparse allows", maxElems)
+	}
+	return false
+}
+
+// bindNested binds the value of a pattern item. A nested pattern fills scale
+// elements of the outermost pattern and counts its values against that
+// pattern's limit (see patternItems); any other expression is bound as one of
+// its own, and a pattern inside it (a function's argument, say) is limited by
+// itself.
+func (b *binder) bindNested(et Type, value ast.Expr, scale int64) BoundExpr {
+	if _, ok := unparen(value).(*ast.AssignPattern); ok {
+		b.patScale = scale
+		defer func() { b.patScale = 0 }()
+	}
+	return b.bindAssign(et, value)
 }
 
 // fixedArrayRange is the range of t if it is an array of a fixed size: a

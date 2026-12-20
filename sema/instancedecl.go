@@ -1,6 +1,9 @@
 package sema
 
 import (
+	"fmt"
+	"math"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -27,9 +30,10 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 	return nil
 }
 
-// CheckSizes reports a dimension of a variable, net, port, parameter or
-// typedef that is more than this tool allows, with the sizes the instance
-// gives its parameters (see sizeLimits). It costs least once the names the
+// CheckSizes reports a variable, net, port, parameter or typedef whose type is
+// more than this tool allows, with the sizes the instance gives its
+// parameters: a dimension (see sizeLimits) or the size of an unpacked array,
+// struct or union (maxObjectBits). It costs least once the names the
 // declarations make have been used, as their types are then known.
 func (in *Instance) CheckSizes(s *Scope, d ast.Node) []diag.Diagnostic {
 	if s == nil {
@@ -37,31 +41,53 @@ func (in *Instance) CheckSizes(s *Scope, d ast.Node) []diag.Diagnostic {
 	}
 	switch n := d.(type) {
 	case *ast.Variable:
-		return in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims)
+		return append(in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims), in.aggregateSize(s, n.Type.Inline, "")...)
 	case *ast.Port:
-		return in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims)
+		return append(in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims), in.aggregateSize(s, n.Type.Inline, "")...)
 	case *ast.Parameter:
 		if n.Type.Name != "type" {
-			return in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims)
+			return append(in.sizeLimits(s, n, n.Name, &n.Type, n.UnpackedDims), in.aggregateSize(s, n.Type.Inline, "")...)
 		}
 	case *ast.Typedef:
-		if a, ok := n.Underlying.(*ast.TypeAlias); ok {
-			return in.sizeLimits(s, n, n.Name, &a.Type, n.UnpackedDims)
+		switch u := n.Underlying.(type) {
+		case *ast.TypeAlias:
+			return in.sizeLimits(s, n, n.Name, &u.Type, n.UnpackedDims)
+		case *ast.Struct, *ast.Union:
+			out := in.aggregateSize(s, u, n.Name)
+			if len(n.UnpackedDims) > 0 {
+				b := in.binder(s)
+				defer b.evaluation()()
+				b.wrapUnpacked(b.aggregate(u, n.Name), n.UnpackedDims, n.Pos())
+				out = append(out, limitsOnly(b.diags())...)
+			}
+			return out
 		}
 	}
 	return nil
 }
 
+// limitsOnly keeps the limits of this tool that resolving a type reported.
+func limitsOnly(ds []diag.Diagnostic) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	for _, d := range ds {
+		if d.Code == diag.CodeInvalidType && d.Clause == "" {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // sizeLimits reports a dimension of a declaration that is more than this tool
 // allows, with the sizes the instance gives its parameters: a vector wider than
-// maxWidth bits, or an unpacked array of more than maxElems elements. Both are
-// limits of this tool, not rules (LRM 6.9.1 and 7.4.2 let an implementation set
-// them), so they cite no clause. Such a type is not modelled, so what is said
-// of its uses is left out; reporting it here keeps that from being silent.
-// A limit makes the type invalid, so a declared name whose type is valid has
-// none, which is the common case and costs a cached look. Otherwise the type
-// is resolved again rather than read from the cache, as only the caller that
-// fills a cache entry sees what filling it reported.
+// maxWidth bits, an unpacked dimension of more than maxElems elements, or one
+// that makes an array larger than maxObjectBits. All are limits of this tool,
+// not rules (LRM 6.9.1 and 7.4.2 let an implementation set them), so they cite
+// no clause. Such a type is not modelled, so what is said of its uses is left
+// out; reporting it here keeps that from being silent. A limit makes the type
+// invalid, so a declared name whose type is valid has none, which is the
+// common case and costs a cached look. Otherwise the type is resolved again
+// rather than read from the cache, as only the caller that fills a cache entry
+// sees what filling it reported.
 func (in *Instance) sizeLimits(s *Scope, decl ast.Node, name string, typ *ast.Type, dims []ast.Dim) []diag.Diagnostic {
 	if len(typ.PackedDims) == 0 && len(dims) == 0 {
 		return nil
@@ -72,13 +98,53 @@ func (in *Instance) sizeLimits(s *Scope, decl ast.Node, name string, typ *ast.Ty
 		return nil
 	}
 	b.varType(typ, dims)
-	var out []diag.Diagnostic
-	for _, d := range b.diags() {
-		if d.Code == diag.CodeInvalidType && d.Clause == "" {
-			out = append(out, d)
+	return limitsOnly(b.diags())
+}
+
+// aggregateSize reports an unpacked struct or union, declared by d, whose
+// members together are more than maxObjectBits (as slang's ObjectTooLarge),
+// a limit of this tool. One with a member already too large is left to that
+// member's declaration. The type is kept: nothing is built per bit of it.
+func (in *Instance) aggregateSize(s *Scope, d ast.Decl, name string) []diag.Diagnostic {
+	switch d.(type) {
+	case *ast.Struct, *ast.Union:
+	default:
+		return nil
+	}
+	b := in.binder(s)
+	defer b.evaluation()()
+	var members []Member
+	switch t := b.aggregate(d, name).(type) {
+	case *Struct:
+		if t.Packed {
+			return nil
+		}
+		members = t.Members
+	case *Union:
+		if t.Packed {
+			return nil
+		}
+		members = t.Members
+	default:
+		return nil
+	}
+	for _, m := range members {
+		if _, ok := objectBits(m.Type); !ok {
+			return nil
 		}
 	}
-	return out
+	if _, ok := objectBits(b.aggregate(d, name)); ok {
+		return nil
+	}
+	return []diag.Diagnostic{{Code: diag.CodeInvalidType, Severity: diag.Error, Range: d.Pos(),
+		Message: fmt.Sprintf("the %s is more than the %d bytes svparse allows", aggregateKind(d), math.MaxInt32)}}
+}
+
+func aggregateKind(d ast.Decl) string {
+	if _, ok := d.(*ast.Union); ok {
+		return "union"
+	}
+	return "struct"
 }
 
 func (in *Instance) checkNetData(s *Scope, n *ast.Variable) []diag.Diagnostic {

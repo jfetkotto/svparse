@@ -110,6 +110,13 @@ type binder struct {
 	// hierarchical, if set, is told that a name leading into another
 	// instance was bound (see Instance.UsedHierarchy).
 	hierarchical *bool
+	// patScale, while a nested assignment pattern is bound, is how many
+	// elements of the outermost pattern it stands for: the product of the
+	// elements sharing each item around it (see bindNested). 0 outside one.
+	// patTotal counts the items of the outermost pattern so far, and patOver
+	// is set once they passed the limit (see patternItems).
+	patScale, patTotal int64
+	patOver            bool
 }
 
 type convKey struct {
@@ -320,6 +327,10 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 // clause. The bounds themselves may be any integer (LRM 7.4.2), so a narrow
 // range far from 0 is kept.
 func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) {
+	unit := "elements"
+	if limit == maxWidth {
+		unit = "bits" // a packed dimension
+	}
 	if d.LeftExpr == nil {
 		b.errorf(diag.CodeInvalidType, "7.4.2", at, "packed dimension has no bounds")
 		return Range{}, false
@@ -334,7 +345,7 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) 
 			return Range{}, false
 		}
 		if l > int64(limit) {
-			b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "array size %d is more than the %d elements svparse allows", l, limit)
+			b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "array size %d is more than the %d %s svparse allows", l, limit, unit)
 			return Range{}, false
 		}
 		return Range{0, int(l) - 1}, true // "[N]" is [0:N-1]
@@ -348,7 +359,7 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) 
 		return Range{}, false
 	}
 	if lim := int64(limit); l-r >= lim || r-l >= lim {
-		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has more than the %d elements svparse allows", l, r, limit)
+		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has more than the %d %s svparse allows", l, r, limit, unit)
 		return Range{}, false
 	}
 	return Range{int(l), int(r)}, true
@@ -967,9 +978,25 @@ func (b *binder) wrapUnpacked(elem Type, dims []ast.Dim, at ast.Position) Type {
 		return elem
 	}
 	for i := len(dims) - 1; i >= 0; i-- {
+		inner := elem
 		elem = b.unpacked(elem, &dims[i], at)
 		if IsInvalid(elem) {
 			return elem
+		}
+		// The dimension that takes the array past maxObjectBits is refused
+		// there; an element already too large was reported where its type
+		// is declared.
+		if _, isArr := elem.(*UnpackedArray); isArr {
+			if _, ok := objectBits(elem); !ok {
+				if _, innerOK := objectBits(inner); innerOK {
+					pos := at
+					if dims[i].LeftExpr != nil {
+						pos = dims[i].LeftExpr.Pos()
+					}
+					b.errorf(diag.CodeInvalidType, "", pos, "the array is more than the %d bytes svparse allows", math.MaxInt32)
+					return Invalid
+				}
+			}
 		}
 	}
 	return elem

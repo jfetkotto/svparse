@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -34,6 +35,20 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
+		// A size past the int $bits returns is a limit of this tool, not
+		// one of LRM 20.6.2: it is reported citing no clause.
+		if t := b.argType(n); !IsInvalid(t) {
+			if _, ok := bitCount(t); !ok {
+				if _, sized := bitsAt(t, math.MaxInt, 0); sized {
+					var pos ast.Position
+					if n.src != nil {
+						pos = n.src.Pos()
+					}
+					b.errorf(diag.CodeConstantLimit, "", pos, "$bits of %s is more than %d, the most svparse counts", t, maxBitCount)
+					return Const{}, false
+				}
+			}
+		}
 		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
 		return b.evalQuery(n, func(t Type) (int64, bool) {

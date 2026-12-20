@@ -29,7 +29,7 @@ func (f *EnvForks) Env(r *Env) *Env {
 	if s, ok := f.made[r]; ok {
 		return s
 	}
-	s := &Env{Params: r.Params, Vars: r.Vars, Genvars: r.Genvars, Types: r.Types, MaxSteps: r.MaxSteps, Missing: r.Missing, Definition: r.Definition}
+	s := &Env{Params: r.Params, Vars: r.Vars, Genvars: r.Genvars, Types: r.Types, Unset: r.Unset, MaxSteps: r.MaxSteps, Missing: r.Missing, Definition: r.Definition}
 	if r.tc != nil {
 		s.tc = newTypeCache()
 		s.tc.base = r.tc
