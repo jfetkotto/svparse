@@ -583,8 +583,10 @@ func TestRefStaticIsNotAutomatic(t *testing.T) {
 	}
 }
 
-// One assignment pattern expands to at most 2^24 values, with those of the
-// patterns nested in it, each counted once per element it gives a value to
+// One assignment pattern gives values to at most 2^24 elements of unpacked
+// arrays, with those of the patterns nested in it, each counted once per
+// element of the outermost it stands for: a struct or vector element counts
+// once, whatever its members or bits
 // (LRM 7.4.2 asks for arrays of 2^24 elements, so a pattern for one fits).
 // More is a limit of this tool, reported once citing no clause, and the
 // pattern is not expanded. The cases stay cheap: a pattern of 2^24 values
@@ -598,8 +600,10 @@ func TestPatternValueLimit(t *testing.T) {
 		"nested default":    {"h = '{default: 0};", true},
 		"nested pattern":    {"h = '{default: '{default: 0}};", true},
 		"replication":       {"dq = '{16777217{8'h1}};", true},
-		"bits of each":      {"m = '{default: '{default: 1'b1}};", true},
-		"one bit pattern":   {"g = '{default: '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0}};", true},
+		"bits not counted":  {"g = '{default: '{default: '{default: 1'b1}}};", false},
+		"one bit pattern":   {"g = '{default: '{0: '{1, 0, 1, 0, 1, 0, 1, 0}, default: 0}};", false},
+		"members not":       {"sg = '{default: 0};", false},
+		"member arrays":     {"sa = '{default: 0};", true},
 		"distinct per item": {"g = '{0: '{default: 1}, default: '{default: 0}};", false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -608,7 +612,11 @@ func TestPatternValueLimit(t *testing.T) {
   logic [7:0] g [2048][8192];
   logic [7:0] h [4096][8192];
   logic [7:0] dq [];
-  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; dq[0] = 0; end
+  typedef struct { logic x; logic y; } s_t;
+  s_t sg [2048][8192];
+  typedef struct { logic a [4]; } a_t;
+  a_t sa [8388608];
+  initial begin m[0] = 0; g[0][0] = 0; h[0][0] = 0; dq[0] = 0; sg[0][0].x = 0; sa[0].a[0] = 0; end
   initial `+tc.stmt+`
 endmodule
 `)

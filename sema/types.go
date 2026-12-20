@@ -130,40 +130,36 @@ const maxObjectBits int64 = math.MaxInt32 * 8
 // or one bit if it has none (a string, a handle, a dynamic array). It fails
 // over maxObjectBits, without overflow.
 func objectBits(t Type) (int64, bool) {
-	var seen map[Type]int64
-	n := objectBitsIn(t, &seen, 0)
+	var memo typeMemo[Type, int64]
+	n := objectBitsIn(t, &memo, 0)
 	return n, n >= 0
 }
 
 // objectBitsIn is objectBits, -1 for a failure. Each struct or union is sized
-// once, in seen (made when one is met): one whose members are a type used
-// twice, nested a few dozen times, would otherwise be walked an exponential
-// number of times.
-func objectBitsIn(t Type, seen *map[Type]int64, depth int) int64 {
+// once (see typeMemo); one sized below the depth bound is sized again where
+// it is met higher up.
+func objectBitsIn(t Type, memo *typeMemo[Type, int64], depth int) int64 {
 	if depth > maxDepth {
+		memo.cuts++
 		return 1
 	}
 	t = Resolve(t)
 	switch t.(type) {
 	case *Struct, *Union:
 	default:
-		return objectBitsOf(t, seen, depth)
+		return objectBitsOf(t, memo, depth)
 	}
-	if n, ok := (*seen)[t]; ok {
+	if n, ok := memo.getAt(t, depth); ok {
 		return n
 	}
-	n := objectBitsOf(t, seen, depth)
-	if *seen == nil {
-		*seen = map[Type]int64{}
-	}
-	(*seen)[t] = n
-	return n
+	cuts := memo.cuts
+	return memo.putAt(t, objectBitsOf(t, memo, depth), depth, cuts)
 }
 
-func objectBitsOf(t Type, seen *map[Type]int64, depth int) int64 {
+func objectBitsOf(t Type, memo *typeMemo[Type, int64], depth int) int64 {
 	switch t := t.(type) {
 	case *UnpackedArray:
-		e := objectBitsIn(t.Elem, seen, depth+1)
+		e := objectBitsIn(t.Elem, memo, depth+1)
 		n := int64(t.Range.Size())
 		if e < 0 || n > 0 && e > maxObjectBits/n {
 			return -1
@@ -181,7 +177,7 @@ func objectBitsOf(t Type, seen *map[Type]int64, depth int) int64 {
 		}
 		var total int64
 		for _, m := range members {
-			n := objectBitsIn(m.Type, seen, depth+1)
+			n := objectBitsIn(m.Type, memo, depth+1)
 			if n < 0 {
 				return -1
 			}

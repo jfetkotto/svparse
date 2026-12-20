@@ -235,3 +235,42 @@ func TestObjectSizeOfSharedMembers(t *testing.T) {
 		t.Fatalf("want t34 reported alone, got %v", ds)
 	}
 }
+
+// A constant over the values svparse evaluates is reported once, where it is
+// declared: its uses have no value because of that limit, not because they
+// are not constant (LRM 11.5.1), and say nothing more.
+func TestConstantOverTheLimitQuietAtUses(t *testing.T) {
+	for name, decl := range map[string]string{
+		"nested": "localparam logic [7:0] P [1024][2048] = '{default: '{default: 8'd7}};",
+		"int":    "localparam int P [2**21] = '{default: 7};",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ds := elaborate(t, `module m(output int q);
+  `+decl+`
+  if (P[3][0] != 7) $error("P");
+  localparam int Q = P[1][1] + 1;
+  function automatic int f(); return P[2][2]; endfunction
+  localparam int R = f();
+  initial q = P[1][1] + Q + R;
+endmodule
+`, Options{CheckAssignments: true})
+			if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Range.Line != 1 {
+				t.Fatalf("want the limit alone, at its declaration, got %v", ds)
+			}
+		})
+	}
+}
+
+// A struct or union over the size limit is reported at its keyword, not at
+// its name or closing brace.
+func TestObjectSizeLimitAtTheKeyword(t *testing.T) {
+	_, ds := elaborate(t, `module m(output int q);
+  typedef struct { logic [255:0] a [2**24]; logic [255:0] b [2**24]; logic [255:0] c [2**24]; logic [255:0] d [2**24]; logic [255:0] e [2**24]; } s_t;
+  s_t s;
+  initial q = s.a[0][0];
+endmodule
+`, Options{CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Range.Line != 1 || ds[0].Range.Character != 10 || ds[0].Range.EndCharacter != 16 {
+		t.Fatalf("want the struct reported at its keyword, got %+v", ds)
+	}
+}

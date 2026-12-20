@@ -666,8 +666,11 @@ note under it. The history of how v2.0.1 was built is in git.
       2^23 bits. An unpacked array, struct or union of more than 2^31-1 bytes
       is refused as slang refuses it (each element counts its bits, a string
       or handle one; a class handle does not count its class's properties,
-      where slang does). One assignment pattern gives at most 2^24 values with
-      the patterns nested in it, each counted per element it fills; more is
+      where slang does). One assignment pattern gives values to at most 2^24
+      elements of unpacked arrays with the patterns nested in it, each counted
+      per element of the outermost it stands for (a struct or vector element
+      counts once, whatever its members or bits, so `s_t arr [2**24] =
+      '{default: 0}` is accepted, in 523 MB); more is
       reported and not bound; a replication is not written out item by item,
       so one longer than its target is reported at no cost. `$bits` past
       2^31-1 is a limit, citing no clause, and an override over a limit is not
@@ -835,7 +838,9 @@ note under it. The history of how v2.0.1 was built is in git.
       conversion to the parameter's type): a 1M-element `localparam` with
       `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
       `Const`, an API decision. A larger one is refused (`maxConstElems`,
-      2^20 values) until then.
+      2^20 values, a limit of this tool citing no clause, with no
+      follow-on errors at its uses); the user decided it stays at 2^20 until
+      this compact storage lands, and this branch raises it.
 - [x] `perf/claim-contention`: a subroutine's return and formal argument types
       are kept once worked out at the top of a request and read without a
       claim, and a claim that staged nothing publishes without the write lock.

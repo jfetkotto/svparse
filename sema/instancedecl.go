@@ -136,7 +136,18 @@ func (in *Instance) aggregateSize(s *Scope, d ast.Decl, name string) []diag.Diag
 	if _, ok := objectBits(b.aggregate(d, name)); ok {
 		return nil
 	}
-	return []diag.Diagnostic{{Code: diag.CodeInvalidType, Severity: diag.Error, Range: d.Pos(),
+	at := d.Pos()
+	switch d := d.(type) {
+	case *ast.Struct:
+		if d.Keyword != (ast.Position{}) {
+			at = d.Keyword
+		}
+	case *ast.Union:
+		if d.Keyword != (ast.Position{}) {
+			at = d.Keyword
+		}
+	}
+	return []diag.Diagnostic{{Code: diag.CodeInvalidType, Severity: diag.Error, Range: at,
 		Message: fmt.Sprintf("the %s is more than the %d bytes svparse allows", aggregateKind(d), math.MaxInt32)}}
 }
 

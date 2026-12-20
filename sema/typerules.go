@@ -608,6 +608,7 @@ func packedHoldsTypeParam(t Type, depth int) bool {
 
 func packedHoldsTypeParamIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 	if depth > maxDepth {
+		memo.cuts++
 		return false
 	}
 	var members []Member
@@ -632,15 +633,16 @@ func packedHoldsTypeParamIn(t Type, depth int, memo *typeMemo[Type, bool]) bool 
 		return false
 	}
 	t = Resolve(t)
-	if r, ok := memo.get(t); ok {
+	if r, ok := memo.getAt(t, depth); ok {
 		return r
 	}
+	cuts := memo.cuts
 	for _, m := range members {
 		if packedHoldsTypeParamIn(m.Type, depth+1, memo) {
 			return memo.put(t, true)
 		}
 	}
-	return memo.put(t, false)
+	return memo.putAt(t, false, depth, cuts)
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an

@@ -1589,6 +1589,7 @@ func holdsFourState(t Type, depth int) bool {
 
 func holdsFourStateIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 	if depth > maxDepth {
+		memo.cuts++
 		return false
 	}
 	switch t := Resolve(t).(type) {
@@ -1600,7 +1601,8 @@ func holdsFourStateIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *Struct:
 		if !t.Packed {
-			if r, ok := memo.get(t); ok {
+			cuts := memo.cuts
+			if r, ok := memo.getAt(t, depth); ok {
 				return r
 			}
 			for _, m := range t.Members {
@@ -1608,7 +1610,7 @@ func holdsFourStateIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 					return memo.put(t, true)
 				}
 			}
-			return memo.put(t, false)
+			return memo.putAt(t, false, depth, cuts)
 		}
 	}
 	return IsFourState(t)
@@ -2338,9 +2340,10 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	default:
 		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
 	}
-	// The items a pattern expands to, with those of the patterns nested in
-	// it, are limited together (see patternItems).
-	if !b.patternItems(p, count, scale) {
+	// The array elements a pattern gives values to, with those of the
+	// patterns nested in it, are limited together (see patternItems).
+	elements := unpackedArrayType(t)
+	if elements && !b.patternItems(p, count, scale) {
 		return n
 	}
 	if positional.n > int64(count) {
@@ -2416,7 +2419,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
 			value = b.defaultPattern(defaultValue)
 		}
-		if _, nested := unparen(value).(*ast.AssignPattern); !nested && !b.patternValues(p, int64(run), scale) {
+		if _, nested := unparen(value).(*ast.AssignPattern); elements && !(nested && unpackedArrayType(et)) && !b.patternValues(p, int64(run), scale) {
 			return n
 		}
 		item := b.bindNested(et, value, scale*int64(run))
@@ -2444,16 +2447,17 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	return n
 }
 
-// patternItems checks that the count items of pattern p, which fills scale
-// elements of the outermost pattern, fit the limit on the values one
-// assignment pattern expands to with the patterns nested in it: maxElems in
-// all, as LRM 7.4.2 asks for arrays of at least 2^24 elements and a pattern
-// for one gives that many values. A value is an item that is not a nested
-// pattern (see patternValues), and each of the count items holds at least
-// one, so the check is made before any is bound. Passing the limit is a limit
-// of this tool, reported once at the pattern that passes it, citing no
-// clause; the pattern is not bound further. It reports whether p is within
-// the limit.
+// patternItems checks that the count elements of the unpacked array that
+// pattern p gives values to, which p does for scale elements of the outermost
+// pattern, fit the limit on the elements one assignment pattern gives values
+// to with the patterns nested in it: maxElems in all, as LRM 7.4.2 asks for
+// arrays of at least 2^24 elements. Only the elements of unpacked arrays are
+// counted, innermost: an element that is an array counts its own elements, one
+// that is a struct or vector counts once, whatever its members or bits (see
+// patternValues). Each of the count elements counts at least one, so the
+// check is made before any is bound. Passing the limit is a limit of this
+// tool, reported once at the pattern that passes it, citing no clause; the
+// pattern is not bound further. It reports whether p is within the limit.
 func (b *binder) patternItems(p *ast.AssignPattern, count int, scale int64) bool {
 	if b.patOver || int64(count) > (maxElems-b.patTotal)/scale {
 		return b.patternOver(p)
@@ -2461,9 +2465,9 @@ func (b *binder) patternItems(p *ast.AssignPattern, count int, scale int64) bool
 	return true
 }
 
-// patternValues counts run items of pattern p, which fills scale elements of
-// the outermost pattern, all one value that is not a nested pattern, against
-// the limit (see patternItems).
+// patternValues counts run elements of the unpacked array pattern p gives
+// values to, which p does for scale elements of the outermost pattern,
+// against the limit (see patternItems).
 func (b *binder) patternValues(p *ast.AssignPattern, run, scale int64) bool {
 	if b.patOver || run > (maxElems-b.patTotal)/scale {
 		return b.patternOver(p)
@@ -2557,6 +2561,16 @@ func (p *positionalItems) sameFrom(i int) int {
 		return 1
 	}
 	return int(p.start + r.len() - int64(i))
+}
+
+// unpackedArrayType reports an unpacked array of any kind, whose elements the
+// limit on a pattern counts (see patternItems).
+func unpackedArrayType(t Type) bool {
+	switch Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue:
+		return true
+	}
+	return false
 }
 
 // fixedArrayRange is the range of t if it is an array of a fixed size: a

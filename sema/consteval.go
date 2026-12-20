@@ -406,7 +406,14 @@ func (b *binder) evaluation() func() {
 }
 
 // notConst reports that an expression is not constant.
+//
+// Not after a limit of this tool tripped in the same evaluation: what
+// failed then has no value because of the limit, which was reported where it
+// tripped, not because it is not constant.
 func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any) (Const, bool) {
+	if b.env != nil && b.env.limit {
+		return Const{}, false
+	}
 	var pos ast.Position
 	if at != nil {
 		pos = at.Pos()

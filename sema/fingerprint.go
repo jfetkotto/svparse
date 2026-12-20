@@ -55,10 +55,11 @@ func fingerprintIn(t Type, depth int, subs *typeMemo[Type, uint64]) uint64 {
 		return m.v.Load()
 	}
 	if depth > 0 {
-		if v, ok := subs.get(t); ok {
+		if v, ok := subs.getAt(t, depth); ok {
 			return v
 		}
 	}
+	cuts := subs.cuts
 	h := fpHash{v: fnvOffset, subs: subs}
 	h.walk(t, depth)
 	if m != nil && depth == 0 {
@@ -66,7 +67,7 @@ func fingerprintIn(t Type, depth int, subs *typeMemo[Type, uint64]) uint64 {
 		m.ok.Store(true)
 	}
 	if m != nil && depth > 0 {
-		subs.put(t, h.v)
+		subs.putAt(t, h.v, depth, cuts)
 	}
 	return h.v
 }
@@ -165,6 +166,9 @@ const (
 func (h *fpHash) walk(t Type, depth int) {
 	t = Resolve(t)
 	if depth > maxDepth {
+		if h.subs != nil {
+			h.subs.cuts++
+		}
 		h.byte(tagDeep)
 		h.ptr(t)
 		return
