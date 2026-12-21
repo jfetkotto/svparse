@@ -83,15 +83,15 @@ endmodule
 	}
 }
 
-// A constant aggregate is held a value per element, so one of more than
-// maxConstElems values is not evaluated: a limit of this tool, reported citing
-// no clause, at once rather than after building it.
+// A constant aggregate of more than maxConstElems values (2^24, counting
+// through nested arrays and structs) is not evaluated: a limit of this tool,
+// reported citing no clause, at once rather than after building it.
 func TestConstantArrayOverTheEvaluationLimit(t *testing.T) {
 	for name, decl := range map[string]string{
-		"default":     "localparam logic [7:0] P [16777216] = '{default: 8'h5};",
-		"replication": "localparam logic [7:0] P [16777216] = '{16777216{8'h5}};",
-		"nested":      "typedef struct { logic [7:0] m [4096]; } s_t; localparam s_t P [4096] = '{default: '{default: 8'h1}};",
-		"function":    "function automatic int f(); logic [7:0] t [16777216]; t[0] = 1; return t[0]; endfunction localparam int P = f();",
+		"default":     "localparam logic [7:0] P [4097][4096] = '{default: 8'h5};",
+		"replication": "localparam logic [7:0] P [4097][4096] = '{4097{'{4096{8'h5}}}};",
+		"nested":      "typedef struct { logic [7:0] m [4096]; } s_t; localparam s_t P [4097] = '{default: '{default: 8'h1}};",
+		"function":    "function automatic int f(); logic [7:0] t [4097][4096]; t[0][0] = 1; return t[0][0]; endfunction localparam int P = f();",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, ds := elaborate(t, "module top;\n  "+decl+"\nendmodule\n", Options{})
@@ -127,14 +127,14 @@ func TestOverrideOverALimitIsNotMissing(t *testing.T) {
   initial $display(P[0][0]);
 endmodule
 module top;
-  c #(.N(4096), .P('{default: 8'h1})) u ();
+  c #(.N(4097), .P('{default: 8'h1})) u ();
 endmodule
 `,
 		"default": `module c #(parameter int N = 2, parameter logic [7:0] P [N][4096] = '{default: 8'h2}) ();
   initial $display(P[0][0]);
 endmodule
 module top;
-  c #(.N(4096), .P('{default: 8'h1})) u ();
+  c #(.N(4097), .P('{default: 8'h1})) u ();
 endmodule
 `,
 		"dependent": `module top;
@@ -241,8 +241,8 @@ func TestObjectSizeOfSharedMembers(t *testing.T) {
 // are not constant (LRM 11.5.1), and say nothing more.
 func TestConstantOverTheLimitQuietAtUses(t *testing.T) {
 	for name, decl := range map[string]string{
-		"nested": "localparam logic [7:0] P [1024][2048] = '{default: '{default: 8'd7}};",
-		"int":    "localparam int P [2**21] = '{default: 7};",
+		"nested": "localparam logic [7:0] P [4097][4096] = '{default: '{default: 8'd7}};",
+		"int":    "localparam int P [2**12+1][2**12] = '{default: 7};",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, ds := elaborate(t, `module m(output int q);
@@ -279,20 +279,20 @@ endmodule
 // a name beside it that is not a constant is still reported (LRM 11.2.1), as
 // it would be if the constant had a value.
 func TestConstantOverTheLimitOtherFaults(t *testing.T) {
-	_, ds := elaborate(t, `interface ifc; localparam int P [2**21] = '{default: 1}; endinterface
+	_, ds := elaborate(t, `interface ifc; localparam int P [4097][4096] = '{default: 1}; endinterface
 module m(ifc i, input int x, output int o);
-  localparam int P [2**20+1] = '{default: 3};
-  localparam int Q = P[x];
-  localparam int R = P[1] + x;
-  localparam int S = P[x + 1] + P[2];
+  localparam int P [4096][4097] = '{default: 3};
+  localparam int Q = P[x][0];
+  localparam int R = P[1][0] + x;
+  localparam int S = P[x + 1][0] + P[2][0];
   if (1) begin : g
-    localparam int L = P[x];
+    localparam int L = P[x][0];
     initial o = L;
   end
-  localparam bit A = P[0] inside {x, [1:x]};
-  localparam int V = i.P[x];
-  localparam bit B = 3 inside {P[0], x};
-  localparam bit C = 3 inside {P[0], [x:4]};
+  localparam bit A = P[0][0] inside {x, [1:x]};
+  localparam int V = i.P[x][0];
+  localparam bit B = 3 inside {P[0][0], x};
+  localparam bit C = 3 inside {P[0][0], [x:4]};
   initial o = Q + R + S + A + V + B + C;
 endmodule
 module top(input int x, output int o); ifc i(); m u(i, x, o); endmodule
@@ -321,27 +321,27 @@ module top(input int x, output int o); ifc i(); m u(i, x, o); endmodule
 // cast, a call's argument), in a generate block or through an interface
 // port too.
 func TestConstantOverTheLimitLegalOperands(t *testing.T) {
-	_, ds := elaborate(t, `interface ifc; localparam int W = 3; localparam int P [2**21] = '{default: 1}; endinterface
+	_, ds := elaborate(t, `interface ifc; localparam int W = 3; localparam int P [4097][4096] = '{default: 1}; endinterface
 class C #(parameter int K = 2); endclass
 module m(ifc i, output int q);
-  localparam int P [2**21] = '{default: 1};
+  localparam int P [4097][4096] = '{default: 1};
   logic [7:0] v;
-  localparam int Q = P[0] + $bits(v);
-  localparam int R = P[$left(v)];
-  localparam int S = P[0] + $size(v) + $high(v) + $low(v) + $right(v) + $increment(v) + $dimensions(v) + $unpacked_dimensions(v) + $isunbounded(Q) + $bits(logic [3:0]);
-  localparam int T = P[0] + C#(4)::K + i.W;
-  localparam bit A = P[0] inside {[1:2]};
-  localparam bit B = P[0] inside {1, [1:$]};
-  localparam int U = (P[0] == 1 ? 3 : 4) + 4'(P[0]) + f(.a(P[0])) + {P[0], P[1]} + {2{P[0]}} + i.P[0] + i.W + i.P[1];
-  localparam int E [2] = P[0:1];
-  localparam int L2 [2] = '{P[0], P[1]};
+  localparam int Q = P[0][0] + $bits(v);
+  localparam int R = P[$left(v)][0];
+  localparam int S = P[0][0] + $size(v) + $high(v) + $low(v) + $right(v) + $increment(v) + $dimensions(v) + $unpacked_dimensions(v) + $isunbounded(Q) + $bits(logic [3:0]);
+  localparam int T = P[0][0] + C#(4)::K + i.W;
+  localparam bit A = P[0][0] inside {[1:2]};
+  localparam bit B = P[0][0] inside {1, [1:$]};
+  localparam int U = (P[0][0] == 1 ? 3 : 4) + 4'(P[0][0]) + f(.a(P[0][0])) + {P[0][0], P[1][0]} + {2{P[0][0]}} + i.P[0][0] + i.W + i.P[1][0];
+  localparam int E [2] = P[0][0:1];
+  localparam int L2 [2] = '{P[0][0], P[1][0]};
   function automatic int f(int a); return a; endfunction
   if (1) begin : g
-    localparam int L = P[1];
+    localparam int L = P[1][0];
     initial q = L;
   end
   for (genvar k = 0; k < 2; k++) begin : f
-    localparam int L = P[k];
+    localparam int L = P[k][0];
     initial v[k] = L[0];
   end
   initial q = Q + R + S + T + v + A + B + U + E[0] + L2[0];
@@ -396,10 +396,10 @@ func TestOverrideFailsOnlyOnAnError(t *testing.T) {
 // specialization gives it (LRM 8.25.1): one over the limit is refused as a
 // module's is, at its declaration, and its uses are quiet.
 func TestClassConstantOverTheLimit(t *testing.T) {
-	_, ds := elaborate(t, `class C #(parameter int N = 2); localparam int P [N] = '{default: 7}; endclass
+	_, ds := elaborate(t, `class C #(parameter int N = 2); localparam int P [N][4096] = '{default: 7}; endclass
 module m(output int q);
-  localparam int Q = C#(2**21)::P[0] + 1;
-  localparam int R = C#(4)::P[3] + 1;
+  localparam int Q = C#(4097)::P[0][0] + 1;
+  localparam int R = C#(4)::P[3][1] + 1;
   if (R != 8) $error("R");
   initial q = Q + R;
 endmodule

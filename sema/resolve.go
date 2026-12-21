@@ -124,6 +124,7 @@ type binder struct {
 
 type convKey struct {
 	elems *Const // the first element of the value's Elems; nil for a fill
+	runs  *constRuns
 	t     Type
 }
 

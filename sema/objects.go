@@ -226,8 +226,8 @@ func (b *binder) allocate(at ast.Expr, cl *Class, cs *Scope) (*object, bool) {
 	env := b.environment()
 	env.objects++
 	env.effect()
-	if env.objects > maxConstElems {
-		b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation made more than %d objects", maxConstElems)
+	if env.objects > maxConstDense {
+		b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation made more than %d objects", maxConstDense)
 		env.limit = true
 		return nil, false
 	}

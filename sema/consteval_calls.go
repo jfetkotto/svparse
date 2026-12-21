@@ -404,15 +404,15 @@ func (b *binder) valueRange(n *BCall, depth int) (Range, int, bool) {
 	}
 	v, ok := b.eval(n.Args[0])
 	for i := 0; ok && i < depth; i++ {
-		ok = v.Kind == ConstArray && len(v.Elems) > 0
+		ok = v.Kind == ConstArray && v.Len() > 0
 		if ok {
-			v = v.Elems[0]
+			v = v.Elem(0)
 		}
 	}
 	if !ok || v.Kind != ConstArray {
 		return Range{}, 0, false
 	}
-	return Range{0, len(v.Elems) - 1}, len(v.Elems), true
+	return Range{0, v.Len() - 1}, v.Len(), true
 }
 
 // evalAssocMethod evaluates num(), size() and exists(k) of an associative

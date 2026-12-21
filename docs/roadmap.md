@@ -885,14 +885,85 @@ note under it. The history of how v2.0.1 was built is in git.
       (`'{default: v}`, a replication) is bound, and for a constant evaluated,
       once and shared (LRM 10.9.1). `logic [7:0] mem [0:1048575] = '{default: '0};`
       peaks at 39 MB, not 270 MB.
-- [ ] `perf/constant-array-fill`: the value of a large constant array still has
-      one `sema.Const` (152 bytes) per element, made twice (evaluation, then
-      conversion to the parameter's type): a 1M-element `localparam` with
-      `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
-      `Const`, an API decision. A larger one is refused (`maxConstElems`,
-      2^20 values, a limit of this tool citing no clause, with no
-      follow-on errors at its uses); the user decided it stays at 2^20 until
-      this compact storage lands, and this branch raises it.
+- [x] `perf/constant-array-fill`: an array constant whose elements repeat
+      (`'{default: v}`, a replication, the stretches between index keys, a
+      variable's default) is compact: `Const.Elems` holds each repeated
+      stretch once and the new `Runs()` says how often (as `BAssignPattern`
+      does), with `Len`, `Elem` and `Elements` to read the elements. It is
+      evaluated, converted, indexed, compared and hashed run by run, its runs
+      kept in a normal form (`'{8{1,2}}` and `'{4{1,2,1,2}}` have one shape,
+      show alike and compare in one step; the hash does not depend on the
+      shape at all). A constant function writes a compact array out on its
+      first store, or, past 2^20 elements, splits the run it writes; in a
+      variable whose fixed-size type has more than 2^20 values (dynamic
+      arrays and queues are bounded per value, as before), what it writes out or
+      copies counts against 2^20 for the whole evaluation, and a run is split
+      once that is spent, so `t[i][i] = i` over two `[4096][4096]` tables
+      peaks under 200 MB. `maxConstElems` is now
+      2^24 values (LRM 7.4.2), so `int P [2**21]` and a `[1024][2048]` byte
+      table evaluate, each in under 10 MB; what builds values one by one (a
+      slice, a concatenation, an array method, a bit-stream cast, `new[n]`,
+      a queue method on a compact queue) stays at 2^20 (`maxConstDense`).
+      A 1M-element `localparam` with `'{default: v}` peaks at 65 MB, not
+      470 MB: what is left is its text in the instance's signature (below).
+- [ ] `perf/instance-signature-values`: an instance's signature
+      (`elab.signature`) holds the text of each parameter value, so a
+      1M-element `localparam` still costs about 60 MB there (its value costs
+      a few KB). A value of more than 2^20 values is shown by its runs, and
+      so is each array inside it, but one at or under that is listed element
+      by element, as
+      `Const.String` always did; keying the signature on the values
+      themselves would remove the cost. The normal form of runs is not
+      canonical for every shape (a run hidden in a literal stretch is not
+      found), so two such shapes of one large value still get two
+      signatures; keying on `Hash` and `Identical` would share them.
+- [ ] `perf/large-table-element-writes`: a constant function writing element
+      by element into a table of more than 2^20 elements (`int t [2**21]`,
+      `t[i] = i` in a loop) splits a run at each store, and each store copies
+      all the table's items, so n stores cost O(n^2): 2000 stores take
+      0.22 s, 4000 take 0.73 s, and 8000 reach the 10M-step budget in 1.75 s.
+      Not a regression (devel refused the type), but a table written element
+      by element past 2^20 should cost in proportion to the stores, for
+      example by writing out in place a stretch of items the call owns.
+      A table held in a class property or static reaches the 2^20 budget much
+      sooner, since a store into an object disowns what it stores and the
+      next store copies the row again: `a.t[i][i] = i` over a `[4096][4096]`
+      property is refused after 129 stores (128 run in 131 MB, 130 are
+      refused; the 4096 of the full loop are refused at 148 MB), where a
+      local variable takes all 4096 in 203 MB.
+- [ ] `perf/pattern-default-call-once`: a pattern item holding a call
+      (`'{default: f(1)}`, `'{default: $sformatf("%0d", i)}`) is evaluated
+      once per element, as on devel, since a call may have an effect. LRM
+      10.9.1 leaves undefined how often such an item is evaluated, so a call
+      known to have no effect (a constant system function, LRM 11.2.1, or a
+      function that writes nothing outside itself) could be evaluated once.
+      A `[4096][4096]` string table filled row by row with
+      `'{default: $sformatf(...)}` reaches the 10M-step budget in 4 s (devel
+      refused the type). Which calls count as having no effect is to decide.
+- [ ] `bugfix/stream-cast-constant`: a streaming concatenation cast in a
+      constant (`localparam wt S = wt'({>>{F}});`, F an unpacked array
+      parameter) is reported as not constant (LRM 11.2.1) even for 4
+      elements; slang accepts it. Already so on devel.
+- [ ] `bugfix/inside-unpacked-array-constant`: `localparam bit I = 8'h3 inside
+      {F};` with F an unpacked array parameter leaves I with no value
+      ("parameter has no value"), even for 8 elements (LRM 11.4.13 lets an
+      unpacked array stand for its elements in the set). Already so on devel.
+- [ ] `perf/const-limit-counts-elements`: the 2^24 limit on a constant
+      (`maxConstElems`) counts leaf values through structs and nested
+      dimensions, so `localparam s_t S [2**24] = '{default: '{1, 2}};` and
+      `int P [2][2**24]` are refused, though LRM 7.4.2 words its 2^24 in
+      elements of a dimension. Not a regression (devel refused at 2^20).
+      Counting top-level elements instead would need a bound on the time of
+      what walks every leaf (comparison, hashing, `foreach`, printing) of a
+      value that may then hold far more than 2^24 leaves.
+- [ ] `bugfix/pattern-default-nested-pattern`: `'{default: '{default: 8'd7}}`
+      for `logic [7:0] P [4][8]` gives each element 7. LRM 10.9.1 applies a
+      default to a subarray only when it is a simple bit vector, matches the
+      self-determined type of the value or is not an array, and an assignment
+      pattern has no self-determined type, so the default descends to the
+      `logic [7:0]` elements, each `'{default: 8'd7}` as a packed pattern
+      (8'hff); slang reads it so. A reading of the LRM to decide. Already so
+      on devel.
 - [x] `perf/claim-contention`: a subroutine's return and formal argument types
       are kept once worked out at the top of a request and read without a
       claim, and a claim that staged nothing publishes without the write lock.
