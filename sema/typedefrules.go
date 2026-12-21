@@ -37,6 +37,11 @@ func (c *nameChecker) typedefLater(s *Scope, sym *Symbol, t *ast.Type) bool {
 // per scope: each use and each typedef looked through the whole scope, which
 // cost the square of its size in a package of many typedefs.
 func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
+	return c.typedefIndex(s)[canonName(name)]
+}
+
+// typedefIndex is the typedefs the items of s declare, by name.
+func (c *nameChecker) typedefIndex(s *Scope) map[string][]*ast.Typedef {
 	byName, ok := c.typedefs[s]
 	if !ok {
 		byName = map[string][]*ast.Typedef{}
@@ -50,7 +55,7 @@ func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
 		}
 		c.typedefs[s] = byName
 	}
-	return byName[canonName(name)]
+	return byName
 }
 
 func scopeBody(s *Scope) []ast.Decl {
@@ -145,23 +150,29 @@ func (c *nameChecker) bindRules(n *ast.Bind) {
 // "typedef int c_t;": the declaration of a user-defined type precedes any
 // reference to it (LRM 6.18). A forward typedef reached first lets it stand.
 func (c *nameChecker) paramTypedefLater(s *Scope, p *ast.Parameter) {
-	if s == nil || c.suppress > 0 || p.DefaultExpr == nil {
+	if s == nil || c.suppress > 0 || p.DefaultExpr == nil || c.declared == nil {
+		return
+	}
+	// Only a module or package is looked in (see typedefLater), and one that
+	// declares no typedef has none to name early: most parameters are let be
+	// without a walk of their value.
+	if s.Kind != ScopeModule && s.Kind != ScopePackage || len(c.typedefIndex(s)) == 0 {
 		return
 	}
 	ast.Inspect(p.DefaultExpr, func(n ast.Node) bool {
-		var t *ast.Type
+		var t ast.Type
 		switch x := n.(type) {
 		case *ast.Type:
 			if x.PackageQualifier != "" || x.Inline != nil || !namesUserType(x) {
 				return true
 			}
-			t = x
+			t = ast.Type{Position: x.Position, Name: x.Name}
 		case *ast.Ident:
-			t = &ast.Type{Position: x.Pos(), Name: x.Name}
+			t = ast.Type{Position: x.Pos(), Name: x.Name}
 		default:
 			return true
 		}
-		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.typedefLater(s, sym, t) {
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && sym.Kind == SymTypedef && c.typedefLater(s, sym, &t) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
 				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
 		}
