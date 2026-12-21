@@ -501,7 +501,18 @@ note under it. The history of how v2.0.1 was built is in git.
       after a wildcard-imported use of its name is reported (LRM 26.3), and
       one in a package that thereby names the unit's type (LRM 26.2). With
       no declaration above, a use before the typedef and a typedef naming
-      itself after a forward typedef are reported as before.
+      itself after a forward typedef are reported as before. A wildcard
+      import written after a type name supplies nothing to it (LRM 26.3), an
+      outer variable or parameter found for a type name is reported as no
+      type (a parameter was not before, `parameter a_t = 3; module m; a_t
+      x;`), `$bits` of such a variable is its width (LRM 20.6), and an
+      out-of-block argument type written `C::T` is compared by declaration
+      too (LRM 8.24).
+- [ ] `bugfix/type-name-position-in-macro`: `LookupAt` does not order a
+      reference or a typedef written by a macro, so with `typedef int a_t;`
+      outside, `` `define T a_t `` and `` `T x; typedef byte a_t; `` in a
+      module give x the local byte; slang takes the outer int (LRM 26.3).
+      The position of a macro's use would order it.
 - [ ] `bugfix/struct-member-names-outer-type`: with `typedef int a_t;`
       outside, `typedef struct { a_t f; } a_t;` is still reported as a
       struct holding itself, as slang reports it, though by LRM 26.3 the

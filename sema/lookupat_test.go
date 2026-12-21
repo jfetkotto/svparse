@@ -271,3 +271,64 @@ func TestLookupAtFindsOuterTypedef(t *testing.T) {
 		t.Errorf("K's a_t stands for %#v, want the unit's a_t", a.Target)
 	}
 }
+
+// A wildcard import written after a type name supplies nothing to it (LRM
+// 26.3): with a typedef below, the name is used before its declaration; with
+// none, before the import.
+func TestImportAfterTypeNameSuppliesNothing(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"package p; typedef shortint a_t; endpackage module m; a_t z; import p::*; typedef byte a_t; endmodule", "undeclared-identifier"},
+		{"package p; typedef shortint a_t; endpackage module m; a_t z; import p::*; endmodule", "undeclared-identifier"},
+		{"package p; typedef shortint a_t; endpackage module m; import p::*; a_t z; endmodule", ""},
+	} {
+		if _, got := checkedModel(t, tc.src); got != tc.want {
+			t.Errorf("%s\ngot %q, want %q", tc.src, got, tc.want)
+		}
+	}
+	m, _ := checkedModel(t, "package p; typedef shortint a_t; endpackage module m; a_t z; import p::*; typedef byte a_t; endmodule")
+	if w := bitsOfVar(t, m, "z"); w == 16 {
+		t.Errorf("z has p::a_t's 16 bits; the import is after it")
+	}
+}
+
+// A value of an enclosing scope that a type name above a typedef of the same
+// name finds is not a type (LRM 6.18, 26.3); in "$bits", which takes an
+// expression as well as a type (LRM 20.6), it is the value.
+func TestOuterValueFoundForATypeName(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"int a_t; module m; a_t x; typedef byte a_t; initial $display(x); endmodule", "invalid-type"},
+		{"parameter a_t = 3; module m; a_t x; typedef byte a_t; initial $display(x); endmodule", "invalid-type"},
+		{"package p; int a_t; endpackage import p::*; module m; a_t x; typedef byte a_t; initial $display(x); endmodule", "invalid-type"},
+		{"parameter a_t = 3; module m; a_t x; endmodule", "invalid-type"},
+		{"int a_t; module m; localparam int W = $bits(a_t); typedef byte a_t; a_t y; endmodule", ""},
+	} {
+		if _, got := checkedModel(t, tc.src); got != tc.want {
+			t.Errorf("%s\ngot %q, want %q", tc.src, got, tc.want)
+		}
+	}
+	m, _ := checkedModel(t, "int a_t; module m; localparam int W = $bits(a_t); typedef byte a_t; a_t y; endmodule")
+	for _, s := range m.nodes {
+		if sym, ok := s.Own("W"); ok {
+			if v, ds := m.ParamValue(sym, nil); len(ds) != 0 {
+				t.Errorf("W: %v", ds)
+			} else if n, ok := v.Int64(); !ok || n != 32 {
+				t.Errorf("W = %v, want 32", v)
+			}
+		}
+	}
+}
+
+// An out-of-block argument type written with the class qualifier names the
+// class's type, which is not the outer one the prototype names (LRM 8.24).
+func TestQualifiedOutOfBlockArgumentNamesAnotherType(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(C::T x); endfunction module m; endmodule", "class-rule"},
+		{"typedef int T; class C; typedef real T; extern function void f(T x); endclass function void C::f(C::T x); endfunction module m; endmodule", ""},
+		{"package p; typedef int T; endpackage import p::*; class C; extern function void f(T x); endclass function void C::f(p::T x); endfunction module m; endmodule", ""},
+		{"package p; typedef int T; endpackage typedef int T; class C; extern function void f(T x); endclass function void C::f(p::T x); endfunction module m; endmodule", "class-rule"},
+	} {
+		if _, got := checkedModel(t, tc.src); got != tc.want {
+			t.Errorf("%s\ngot %q, want %q", tc.src, got, tc.want)
+		}
+	}
+}

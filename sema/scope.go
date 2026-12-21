@@ -157,6 +157,10 @@ type Scope struct {
 	// declares one for is written: the name is visible to a type reference
 	// from there (LRM 6.18, see LookupAt). nil in a scope that has none.
 	forwardAt map[nameKey]ast.Position
+	// wildcardPos is where each of wildcards is written, for a lookup that
+	// passes over a typedef below the reference (see LookupAt): an import
+	// after the reference supplies nothing to it (LRM 26.3).
+	wildcardPos []ast.Position
 }
 
 type exportItem struct{ pkg, name string }
@@ -832,6 +836,7 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 	case *ast.Import:
 		if n.Member == "*" {
 			s.wildcards = append(s.wildcards, n.Package)
+			s.wildcardPos = append(s.wildcardPos, n.Pos())
 		} else if n.Member != "" {
 			if s.explicit == nil {
 				s.explicit = map[nameKey]string{}

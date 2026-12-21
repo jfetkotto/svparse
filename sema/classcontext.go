@@ -368,15 +368,29 @@ func (c *checker) outOfBlockRules(s, body *Scope, name, class string, ret ast.Ty
 // every identifier the prototype refers to. The prototype sees only the class
 // types declared above it, the out-of-block declaration all of them: in
 // "extern function void f(T x); typedef real T;" with an outer T, the two Ts
-// differ. Only a bare type name spelt alike in both is compared.
+// differ, whether the second is written T or C::T. Types of the same last
+// name are compared, a qualified one by the declaration its qualifier leads
+// to; one with parameter values is left to the type check.
 func sameTypeDecl(cs *Scope, proto *ast.Type, body *Scope, def *ast.Type) bool {
 	if cs == nil || body == nil || cs == body || !namesUserType(proto) || !namesUserType(def) ||
-		proto.PackageQualifier != "" || def.PackageQualifier != "" || proto.InterfacePort != "" || def.InterfacePort != "" ||
-		!sameName(proto.Name, def.Name) {
+		proto.InterfacePort != "" || def.InterfacePort != "" || !sameName(proto.Name, def.Name) {
 		return true
 	}
-	p, d := cs.LookupAt(proto.Name, proto.Position).Symbol, body.LookupAt(def.Name, def.Position).Symbol
+	p, d := typeDecl(cs, proto), typeDecl(body, def)
 	return p == nil || d == nil || p == d
+}
+
+// typeDecl is the declaration the type t, written in s, names: a bare name as
+// LookupAt finds it, a qualified one through its qualifier. nil if there is
+// none or it is a specialisation.
+func typeDecl(s *Scope, t *ast.Type) *Symbol {
+	if len(t.ParamOverrides) > 0 || len(t.QualifierOverrides) > 0 || len(t.ScopeOverrides) > 0 {
+		return nil
+	}
+	if t.PackageQualifier != "" {
+		return s.LookupQualified(append(splitQual(t.PackageQualifier), t.Name)).Symbol
+	}
+	return s.LookupAt(t.Name, t.Position).Symbol
 }
 
 // checkSpecialisation reports a class type written with more parameter values

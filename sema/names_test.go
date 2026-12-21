@@ -104,6 +104,7 @@ func FuzzCheckNames(f *testing.F) {
 	// 8.24), and the qualified forms that name no local typedef.
 	f.Add("typedef int a_t; class K; typedef a_t a_t [$bits(a_t)]; typedef a_t b_t; typedef b_t a_t; a_t x; endclass module m; typedef a_t; typedef a_t a_t; if (1) begin : g localparam type T = a_t; typedef T a_t [2]; end K k; endmodule")
 	f.Add("package q; typedef int c_t; endpackage package p; import q::*; localparam type T = c_t; typedef byte c_t; typedef struct { c_t f; } c_t; endpackage typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(T x); endfunction module m #(parameter type P = c_t); import p::*; typedef $unit::T T; typedef q::c_t c_t; c_t y; endmodule")
+	f.Add("package p; typedef shortint a_t; int v_t; endpackage int a_t; parameter b_t = 3; module m; a_t z; b_t y; import p::*; localparam int W = $bits(a_t); v_t w; typedef byte a_t; typedef byte b_t; endmodule typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(C::T x); endfunction")
 	f.Add("module m(input a); logic v; assign v = a & nosuch; leaf u(.p(zz)); endmodule")
 	f.Add("package p; localparam int X = p::Y; endpackage module m; import p::*; initial $display(X, top); endmodule")
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")

@@ -71,7 +71,8 @@ func (s *Scope) lookup(name string, w *baseWalk) Result {
 // name, the typedef below it is the result, as Lookup's is, so that the use
 // is reported as one before its declaration and still has a type. Positions
 // in different files, or written by a macro, are not ordered, and the typedef
-// is then visible.
+// is then visible. A wildcard import written after the reference in a scope
+// the walk passes a typedef in does not supply the name either.
 func (s *Scope) LookupAt(name string, at ast.Position) Result {
 	res := s.lookup(name, nil)
 	if res.Symbol == nil || res.Symbol.Kind != SymTypedef {
@@ -218,6 +219,11 @@ func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Positio
 	via := ""
 	for i, pkg := range s.wildcards {
 		if before > 0 && i < len(s.wildcardAt) && s.wildcardAt[i] > before {
+			continue
+		}
+		// A wildcard import makes a name potentially visible only from the
+		// import on (LRM 26.3).
+		if at != nil && i < len(s.wildcardPos) && writtenBefore(*at, s.wildcardPos[i]) {
 			continue
 		}
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
@@ -787,7 +793,12 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 	case *ast.TypeExpr:
 		return NameType
 	case *ast.Ident:
-		res = s.Lookup(e.Name)
+		// A typedef below the name is not yet visible to it (see LookupAt):
+		// with "int a_t;" outside, "$bits(a_t)" above "typedef byte a_t;"
+		// reads the variable.
+		if res = s.Lookup(e.Name); mayHide(res) {
+			res = s.LookupAt(e.Name, e.Pos())
+		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
 		}
@@ -799,7 +810,9 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		res = s.LookupQualified(path)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			res = s.Lookup(e.Name)
+			if res = s.Lookup(e.Name); mayHide(res) {
+				res = s.LookupAt(e.Name, e.Pos())
+			}
 			break
 		}
 		path, ok := scopedPath(&ast.ScopedName{Scope: e.Scope, Name: e.Name})
