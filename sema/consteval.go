@@ -1104,16 +1104,52 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		}
 		return Invalid
 	}
-	// Pairs of elements that repeat together are compared once (see
-	// eachPair): comparing them again could only give the same answer. When
-	// either side is compact each pair compared counts against the step
-	// budget, so that comparing two large compact values costs what is
-	// compared, not their elements; two plain values are not charged, as
-	// they never were.
 	r := svint.FromBool(true)
+	if x.runs == nil && y.runs == nil {
+		// Two plain values, element by element, as always.
+		for i := range x.Elems {
+			e, ok := b.aggregateEqual(n, op, Resolve(elem(i)), x.Elems[i], y.Elems[i])
+			if !ok {
+				return svint.Value{}, false
+			}
+			r = svint.LogicalAnd(r, e)
+			if svint.Truth(r) == svint.Bit0 {
+				break
+			}
+		}
+		return r, true
+	}
+	// Pairs of elements that repeat together are compared once (see
+	// eachPair): comparing them again could only give the same answer. A
+	// comparison that could not be made before arrays were compact, of more
+	// than maxConstDense elements or of two compact values, counts each pair
+	// it compares against the step budget, so that a loop of them cannot
+	// run free. A plain value against a compact one of at most that many is
+	// not charged, as comparing it with the plain form never was.
 	ok := true
 	env := b.environment()
-	charge := x.runs != nil || y.runs != nil
+	charge := x.Len() > maxConstDense || x.runs != nil && y.runs != nil
+	if !charge && (x.runs == nil || y.runs == nil) {
+		// A plain value against a compact one: each element once, walking
+		// the compact one's runs in order, as fast as two plain ones.
+		wx, wy := &walker{c: x}, &walker{c: y}
+		for pos := 0; pos < x.Len(); {
+			m, _, sx := wx.span(pos)
+			my, _, sy := wy.span(pos)
+			m = min(m, my)
+			for i := range m {
+				e, ok := b.aggregateEqual(n, op, Resolve(elem(pos+i)), sx.next(), sy.next())
+				if !ok {
+					return svint.Value{}, false
+				}
+				if r = svint.LogicalAnd(r, e); svint.Truth(r) == svint.Bit0 {
+					return r, true
+				}
+			}
+			pos += m
+		}
+		return r, true
+	}
 	eachPair(x, y, func(i int, a, c Const) bool {
 		if charge {
 			env.steps++

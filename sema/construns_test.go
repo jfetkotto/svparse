@@ -430,36 +430,76 @@ const aggCmpSrc = `module top;
     for (int i = 0; i < 20; i++) if (X == Z && Y == W && X != Y) k++;
     return k;
   endfunction
+  typedef int big_t [2**21];
+  function automatic big_t marks(int n);
+    big_t t = '{default: 0};
+    for (int i = 0; i < n; i++) t[2 * i] = 1;
+    return t;
+  endfunction
+  localparam big_t M1 = marks(100);
+  localparam big_t M2 = marks(100);
+  function automatic int cmp_compact(int n);
+    int k = 0;
+    for (int i = 0; i < n; i++) if (M1 == M2) k++;
+    return k;
+  endfunction
+  function automatic int r4(bit param);
+    int a [4096];
+    int z [4096];
+    int c = 0;
+    foreach (a[i]) a[i] = 0;
+    for (int k = 0; k < 300; k++) if (param ? a == V0 : a === z) c++;
+    return c;
+  endfunction
+  localparam int V0 [4096] = '{default: 0};
 endmodule`
 
-// Comparing a compact aggregate counts against the step budget, a step for
-// each pair of elements compared: forty comparisons of a 4096-element array
-// with a compact one of the same values are far more work than the loop's
-// few hundred statements. Two plain arrays are not charged, as they never
-// were, so forty such comparisons fit in the same budget (they cost about
-// 47000 steps, reading the arrays; charging each pair would add 163840). Compact
-// arrays that repeat compare in steps of their runs: the sixty comparisons
-// of 2^16-element arrays in cmp_runs cost a few hundred steps, where
-// comparing element by element would cost almost four million.
+// A comparison devel could not have made counts against the step budget, a
+// step for each pair of elements compared: 400 comparisons of two compact
+// tables of 2^21 elements, each with a hundred stores in it, compare 200
+// pairs each, far more work than the loop's statements. Any
+// other comparison is not charged, as none was on devel: forty of two plain
+// arrays, or of a plain array and a compact one of 4096 elements, fit in the
+// budget their reading needs (about 47000 steps; charging each pair would
+// add 163840). r4 compares an array written out by stores with an untouched
+// one, and with a '{default: 0} parameter, 300 times each in 200000 steps,
+// which charging would take past 1.2 million. Compact arrays that repeat
+// compare in steps of their runs: the sixty comparisons of 2^16-element
+// arrays in cmp_runs cost a few hundred steps, where comparing element by
+// element would cost almost four million.
 func TestAggregateCompareCountsSteps(t *testing.T) {
 	m, c := model(t, aggCmpSrc)
 	top := defScope(t, m, c, "top")
-	for _, name := range []string{"A", "B", "ALT", "V", "X", "Z", "Y", "W"} {
+	for _, name := range []string{"A", "B", "ALT", "V", "X", "Z", "Y", "W", "M1", "M2", "V0"} {
 		sym, _ := top.Own(name)
 		if _, ds := m.ParamValue(sym, nil); len(ds) != 0 {
 			t.Fatalf("%s: %v", name, ds)
 		}
 	}
-	if v, ds := m.Eval(top, parseExprText(t, "cmp_plain()"), &Env{MaxSteps: 100000}); len(ds) != 0 || v.String() != "32'sh00000028" {
-		t.Errorf("forty comparisons of plain arrays = %v %v, want 40 in 100000 steps", v, ds)
+	for _, tc := range []struct {
+		expr  string
+		steps int
+		want  int64
+	}{
+		{"cmp_plain()", 100000, 40},
+		{"cmp_mixed()", 100000, 40},
+		{"r4(0)", 200000, 300},
+		{"r4(1)", 200000, 300},
+		{"cmp_runs()", 3000, 20},
+	} {
+		v, ds := m.Eval(top, parseExprText(t, tc.expr), &Env{MaxSteps: tc.steps})
+		if got, _ := v.Int64(); len(ds) != 0 || got != tc.want {
+			t.Errorf("%s = %v %v, want %d in %d steps", tc.expr, v, ds, tc.want, tc.steps)
+		}
 	}
-	_, ds := m.Eval(top, parseExprText(t, "cmp_mixed()"), &Env{MaxSteps: 100000})
+	// The function's own evaluation works out M1 and M2 again, for about
+	// 10000 steps; each comparison then compares 200 pairs.
+	if v, ds := m.Eval(top, parseExprText(t, "cmp_compact(1)"), &Env{MaxSteps: 50000}); len(ds) != 0 || v.String() != "32'sh00000001" {
+		t.Errorf("one comparison of two compact tables = %v %v", v, ds)
+	}
+	_, ds := m.Eval(top, parseExprText(t, "cmp_compact(400)"), &Env{MaxSteps: 50000})
 	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
-		t.Errorf("forty comparisons of a plain and a compact array: want the step limit, got %v", ds)
-	}
-	v, ds := m.Eval(top, parseExprText(t, "cmp_runs()"), &Env{MaxSteps: 3000})
-	if got, _ := v.Int64(); len(ds) != 0 || got != 20 {
-		t.Errorf("comparisons by runs = %v %v, want 20 in 3000 steps", v, ds)
+		t.Errorf("400 comparisons of two compact tables: want the step limit, got %v", ds)
 	}
 }
 

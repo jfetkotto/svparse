@@ -427,20 +427,51 @@ func (c Const) withElem(i int, v Const) Const {
 	return compactConst(elems, runs)
 }
 
-// span is the stretch of an array value c from pos to the end of the run
-// holding it: how many elements it has, and the period they repeat with (as
-// many as there are when they do not).
-func (c Const) span(pos int) (n, period int) {
+// walker reads the elements of an array value in order, a run at a time:
+// moving forward is a step to the next run, never a search, so a walk over
+// a compact value costs what one over its plain form does.
+type walker struct {
+	c     Const
+	k     int // the run holding the position, for a compact value
+	start int // the elements before run k
+}
+
+// stretch is the elements of a span, read one after another: items[j] is
+// the next, and j goes back to 0 at the end of items (a repeated block).
+type stretch struct {
+	items []Const
+	j     int
+}
+
+func (s *stretch) next() Const {
+	e := s.items[s.j]
+	if s.j++; s.j == len(s.items) {
+		s.j = 0
+	}
+	return e
+}
+
+// span is the stretch from pos, at or after the last position asked, to the
+// end of the run holding it: how many elements it has, the period they
+// repeat with (as many as there are when they do not), and its elements.
+func (w *walker) span(pos int) (n, period int, s stretch) {
+	c := w.c
 	if c.runs == nil {
 		n = len(c.Elems) - pos
-		return n, n
+		return n, n, stretch{items: c.Elems[pos:]}
 	}
-	k := sort.SearchInts(c.runs.ends, pos+1)
-	n = c.runs.ends[k] - pos
-	if r := c.runs.runs[k]; r.Times > 1 {
-		return n, r.Len
+	for pos >= c.runs.ends[w.k] {
+		w.start = c.runs.ends[w.k]
+		w.k++
 	}
-	return n, n
+	r := c.runs.runs[w.k]
+	items := c.Elems[c.runs.first[w.k] : c.runs.first[w.k]+r.Len]
+	n = c.runs.ends[w.k] - pos
+	period = n
+	if r.Times > 1 {
+		period = r.Len
+	}
+	return n, period, stretch{items: items, j: (pos - w.start) % r.Len}
 }
 
 // eachPair calls f with the elements at the same positions of x and y, which
@@ -448,7 +479,9 @@ func (c Const) span(pos int) (n, period int) {
 // items that repeat together: where x repeats a block of p elements and y one
 // of q, the pairs repeat every lcm(p, q) elements, so two values given by a
 // few runs are compared in a few calls, whatever their length. f is given the
-// position of the elements it is called with.
+// position of the elements it is called with. Both values are walked in
+// order (see walker), so a plain value against a compact one costs what two
+// plain ones do.
 func eachPair(x, y Const, f func(pos int, a, b Const) bool) {
 	if x.runs == nil && y.runs == nil {
 		for i := range min(len(x.Elems), len(y.Elems)) {
@@ -458,10 +491,11 @@ func eachPair(x, y Const, f func(pos int, a, b Const) bool) {
 		}
 		return
 	}
-	n := x.Len()
+	n := min(x.Len(), y.Len())
+	wx, wy := &walker{c: x}, &walker{c: y}
 	for pos := 0; pos < n; {
-		nx, px := x.span(pos)
-		ny, py := y.span(pos)
+		nx, px, sx := wx.span(pos)
+		ny, py, sy := wy.span(pos)
 		m := min(nx, ny)
 		look := m
 		if px < m && py < m {
@@ -471,7 +505,7 @@ func eachPair(x, y Const, f func(pos int, a, b Const) bool) {
 			}
 		}
 		for i := range look {
-			if !f(pos+i, x.Elem(pos+i), y.Elem(pos+i)) {
+			if !f(pos+i, sx.next(), sy.next()) {
 				return
 			}
 		}
