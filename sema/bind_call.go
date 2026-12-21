@@ -24,8 +24,22 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
+		if res.Symbol == nil && inInstantiable(b.scope) {
+			// A task or function not declared around the call is looked
+			// for in the modules above each instance (LRM 23.8, 23.8.1).
+			// Only elaboration can tell; see UpwardRefs.
+			b.upwardCall(e, UpwardRef{Scope: b.scope, Path: []string{f.Name}, At: f.Pos(), Call: e})
+			b.bindArgsSelf(e.Args)
+			return bad(e)
+		}
 		if res.Symbol == nil {
-			b.errorf(diag.CodeUndeclared, "13.5", f.Pos(), "function %q is not declared", f.Name)
+			clause := "13.5"
+			if d := definitionScope(b.scope); d != nil && d.Def.Kind == DefPackage {
+				// Not part of the hierarchy, a package sees only what it
+				// declares or imports (LRM 26.2).
+				clause = "26.2"
+			}
+			b.errorf(diag.CodeUndeclared, clause, f.Pos(), "function %q is not declared", f.Name)
 			b.bindArgsSelf(e.Args)
 			return bad(e)
 		}
@@ -65,6 +79,40 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 	}
 	b.bindArgsSelf(e.Args)
 	return bad(e)
+}
+
+// inInstantiable reports whether s is inside a module, interface or program:
+// a design element whose instances sit below others, so that a name it does
+// not declare may still be found upward (LRM 23.8). A package or the
+// compilation unit has nothing above it to look in.
+func inInstantiable(s *Scope) bool {
+	d := definitionScope(s)
+	if d == nil {
+		return false
+	}
+	switch d.Def.Kind {
+	case DefModule, DefInterface, DefProgram:
+		return true
+	}
+	return false
+}
+
+// upwardCall hands the call of a task or function not visible where it is
+// written, r, to the name check binding it (see binder.upCalls), which notes it
+// for elaboration to look for upward (UpwardRefs) unless it is in a place
+// where an undeclared name is not reported. Any other binder leaves it: the
+// name check binds every call there is, and what is checked must not depend
+// on which binder came first.
+func (b *binder) upwardCall(e ast.Expr, r UpwardRef) {
+	if b.upCalls != nil {
+		*b.upCalls = append(*b.upCalls, pendingUpward{e, r})
+	}
+}
+
+// pendingUpward is an upward call bound by the name check, not yet noted.
+type pendingUpward struct {
+	e ast.Expr
+	r UpwardRef
 }
 
 func (b *binder) bindArgsSelf(args []ast.Expr) []BoundExpr {
@@ -182,8 +230,17 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 	// A function reached through instances or blocks: "u0.sub.f(x)".
 	if path, ok := dottedPath(f); ok {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
-			if sym, rest := b.scope.LookupPath(path); sym != nil && len(rest) == 0 {
+			sym, rest := b.scope.LookupPath(path)
+			if sym != nil && len(rest) == 0 {
 				return b.userCall(e, sym)
+			}
+			if sym == nil && first == nil && inInstantiable(b.scope) {
+				// "u.f(x)" with u neither visible here nor a design
+				// element: an instance or block found upward from the
+				// instance (LRM 23.8), as for any hierarchical name.
+				b.upwardCall(f, UpwardRef{Scope: b.scope, Path: path, At: f.Pos(), Call: e})
+				b.bindArgsSelf(e.Args)
+				return bad(e)
 			}
 		}
 	}

@@ -278,7 +278,7 @@ module top; logic [7:0] v; e_t e; int i; string s; C co; D dd; real r; endmodule
 	cases := []struct{ expr, code string }{
 		{"nosuch + 1", diag.CodeUndeclared},
 		{"v + nosuch", diag.CodeUndeclared},
-		{"nosuch(1)", diag.CodeUndeclared},
+		{"nosuch(1)", ""}, // may be a task or function above top (LRM 23.8.1): elaboration's to say
 		{"co.missing", diag.CodeUndeclared},
 		{"co == dd", diag.CodeIncompatibleTypes},
 		{"s + 1", diag.CodeIncompatibleTypes},
@@ -514,7 +514,11 @@ func TestEvaluationLimitsAndErrors(t *testing.T) {
 	if _, ds := evalStr(t, m, s, "v + 1", nil); len(ds) == 0 || ds[0].Code != diag.CodeNotConstant {
 		t.Errorf("variable in a constant expression: %v", ds)
 	}
-	if _, ds := evalStr(t, m, s, "undefined_fn(1)", nil); len(ds) == 0 {
+	// In a module, a call no scope declares may be of a task or function above
+	// the instance (LRM 23.8.1), which only elaboration can tell; in $unit,
+	// which has nothing above it, it is reported.
+	us, _ := m.UnitScope("t.sv")
+	if _, ds := evalStr(t, m, us, "undefined_fn(1)", nil); len(ds) == 0 {
 		t.Error("unknown function")
 	}
 	if _, ds := evalStr(t, m, s, "$random", nil); len(ds) == 0 || ds[0].Code != diag.CodeNotConstant {

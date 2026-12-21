@@ -559,11 +559,16 @@ func FuzzElaborate(f *testing.F) {
 	// Arrays at and over the limits of this tool (LRM 7.4.2): sizes, bounds,
 	// nested dimensions and constants too large to evaluate.
 	f.Add("module c #(parameter int N = 4) (input logic [7:0] i [N]); logic [7:0] a [N]; typedef logic [7:0] t [N]; t b; initial begin a[0] = 0; b[0] = 0; end endmodule module top; c #(1 << 25) u (.i()); c #(16777216) v (.i()); logic [7:0] m [2147483646:2147483647]; logic [1048576:0] w; localparam logic [7:0] P [4096][4096] = '{default: 8'h1}; localparam int B = $bits(m) + $bits(P); initial $display(m[2147483647], w, P[1][2], B); endmodule")
+	// Tasks and functions called by a simple or dotted name found only above
+	// the instance (LRM 23.8, 23.8.1), with wrong arguments and none found.
+	f.Add("module leaf; int n; initial begin n = f(1, 2) + g(); poke(.v(n), .w(1)); o.put(); n = o.get(n); nope(); x.y(); end endmodule module other; function int get(); return 1; endfunction task put(input int v); endtask endmodule module top; function int f(int a); return a; endfunction task poke(input int v); endtask other o (); if (1) begin : b function int g(); return 0; endfunction leaf l (); end leaf m (); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
 		c := sema.NewCompilation(sema.Options{})
 		c.AddFile(file)
+		// The name check notes the upward names elaboration then checks.
+		c.Model().CheckNames()
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, KeepUnresolved: true})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, CheckAssignments: true})

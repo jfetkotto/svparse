@@ -406,6 +406,32 @@ note under it. The history of how v2.0.1 was built is in git.
       11.2.1, `return $bits(top.c.pc);` is accepted, slang reports both. An
       elaboration-time constant `$typename` (LRM 20.6.1): `localparam string
       S = $typename(c.pc);` is accepted, slang reports it.
+- [x] `bugfix/upward-task-call`: a task or function called by a simple name
+      that no scope around the call declares is looked for in the scopes
+      above each instance (LRM 23.8, 23.8.1, 26.3) instead of being reported
+      as undeclared, and a dotted call `o.t()` whose first name is an
+      instance found upward is followed to its task or function. The
+      arguments are checked against what each instance finds (LRM 13.5);
+      a call no instance resolves is reported per instance (LRM 23.8.1), and
+      one in a package still is (LRM 26.2). Seen in Caliptra (note
+      `svparse-upward-task-call-not-declared.md`).
+- [ ] `bugfix/upward-call-kind-rules`: for a call resolved upward only the
+      arguments are checked: a task found upward used as a value (`x =
+      t(1);`, LRM 13.4.1) and one called from a function (LRM 13.4) are
+      accepted, and the call has no type, so its width is not checked. slang
+      reports both. A dotted upward call through a named block that is not
+      an elaborated node, or an instance array without an index, is not
+      followed and its arguments are not checked.
+- [ ] `bugfix/upward-let-sequence-property`: a let, sequence or property
+      called by a simple name declared only in a module above
+      (`slang/lookup/upward-lookup-of-sequences-properties-and-lets`) is
+      reported. LRM 23.8 names tasks, functions, named blocks and generate
+      blocks for the upward search; slang looks these up too. Needs a
+      reading of 16.8, 16.12 and 11.12 before deciding.
+- [ ] `bugfix/wildcard-import-after-call`: a call of `f` that two wildcard
+      imports of one scope supply, one written after the call, is reported,
+      though only an import before the reference counts (LRM 26.3 Example 3,
+      `slang/lookup/wildcard-import-lookup-4`). Already so on devel.
 - [ ] `bugfix/takeover-env-types`: elaborated again with `Options.Previous`
       and nothing changed, the top `m` of
       `slang/parameter/type-parameters.sv` has an environment whose `Types`

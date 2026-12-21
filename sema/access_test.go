@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -245,5 +247,42 @@ module a #(parameter int N = 2) (input logic [N-1:0] y); assign y = N; initial y
 	got := append(append(c.Diagnostics(), m.CheckNames()...), m.CheckStatements()...)
 	if len(got) != 1 || got[0].Code != diag.CodeDuplicateDefinition {
 		t.Errorf("got %v, want only the duplicate definition", got)
+	}
+}
+
+// TestUpwardCallsLeftToElaboration does not report a call of a task or
+// function that no scope around it declares inside a module, and records it
+// for elaboration to look for upward (LRM 23.8.1). In a package, which has
+// nothing above it, the call is still reported (LRM 26.2), and where the name
+// check reports no undeclared name (binsof in a cross) nothing is recorded.
+func TestUpwardCallsLeftToElaboration(t *testing.T) {
+	c := NewCompilation(Options{})
+	c.AddFile(parseFile(t, "t.sv", `
+package p; function automatic int g(); return f(1); endfunction endpackage
+module m;
+  int n;
+  bit clk;
+  bit [1:0] i, j;
+  covergroup cg @(posedge clk);
+    a: coverpoint i;
+    b: coverpoint j;
+    x: cross a, b { bins y = binsof(a); }
+  endgroup
+  initial begin n = up(1); poke(n); u.t(n); end
+endmodule`))
+	m := c.Model()
+	var got []string
+	for _, d := range m.CheckNames() {
+		got = append(got, d.Clause+" "+d.Message)
+	}
+	if len(got) != 1 || got[0] != `26.2 function "f" is not declared` {
+		t.Errorf("got %q, want only the error for f in the package", got)
+	}
+	var refs []string
+	for _, r := range m.UpwardRefs() {
+		refs = append(refs, fmt.Sprintf("%s %v", strings.Join(r.Path, "."), r.Call != nil))
+	}
+	if want := []string{"up true", "poke true", "u.t true"}; !slices.Equal(refs, want) {
+		t.Errorf("upward refs %q, want %q", refs, want)
 	}
 }

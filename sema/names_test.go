@@ -40,7 +40,7 @@ func TestCheckNamesReportsUndeclaredNames(t *testing.T) {
 		{"initialiser", "module m; logic x = nosuch; endmodule", "nosuch"},
 		{"port connection expression", "module m(input a); leaf u(.p(a & nosuch[0])); endmodule module leaf(input p); endmodule", "nosuch"},
 		{"parameter override", "module m; leaf #(.W(nosuch)) u(); endmodule module leaf #(parameter W = 1)(); endmodule", "nosuch"},
-		{"function call", "module m; int x; initial x = nosuch(1); endmodule", "nosuch"},
+		{"function call", "package p; int x = nosuch(1); endpackage", "nosuch"},
 		{"in a function", "module m; function int f(int a); return a + nosuch; endfunction endmodule", "nosuch"},
 		{"generate condition", "module m; if (nosuch) begin : g end endmodule", "nosuch"},
 		{"package", "package p; localparam int X = nosuch; endpackage", "nosuch"},

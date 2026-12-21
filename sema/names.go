@@ -57,6 +57,9 @@ func (m *Model) CheckNamesIn(files map[string]bool) []diag.Diagnostic {
 }
 
 type nameChecker struct {
+	// up collects the upward calls of one bind (see binder.upCalls), kept
+	// to be reused rather than made again for every expression.
+	up        []pendingUpward
 	gateNames map[*Scope]map[string]bool
 	imports   map[*Scope]map[string]string // explicit imports seen, name to package
 	exported  map[*Scope]map[string]bool   // DPI exports seen
@@ -459,8 +462,17 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	c.inlineConstraints(s, e)
 	c.unsizedConcats(e)
 	c.partSelectBounds(s, e)
-	c.b = binder{m: c.m, scope: s}
+	c.up = c.up[:0]
+	c.b = binder{m: c.m, scope: s, upCalls: &c.up}
 	c.b.bindSelf(e)
+	// A call that no scope around it declares may be found upward (LRM
+	// 23.8.1), so it is left for elaboration, where it would have been
+	// reported here.
+	for _, p := range c.up {
+		if c.suppress == 0 && !c.ignore[canonName(p.r.Path[0])] {
+			c.m.noteUpwardRef(p.e, p.r)
+		}
+	}
 	ds := c.b.diags()
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
