@@ -107,9 +107,14 @@ func (c Const) String() string {
 	case ConstUnbounded:
 		return "$"
 	case ConstArray:
-		// A compact value too large to list is shown by its runs, so that
-		// showing it costs what it holds.
-		if c.runs != nil && c.leafCount(maxConstDense) > maxConstDense {
+		// A value of more values than are listed is shown by its runs, in
+		// their normal form (see normalizeSegs), so that showing it costs what
+		// it holds and two shapes of one value show alike: a plain array of
+		// compact rows is put in that form first.
+		if c.leafCount(maxConstDense) > maxConstDense {
+			if c.runs == nil {
+				c = compactConst(c.Elems, []PatternRun{{Len: len(c.Elems), Times: 1}})
+			}
 			return c.compactString()
 		}
 		return c.listString()
@@ -167,6 +172,9 @@ type Env struct {
 	cur     *interp
 	statics map[*Symbol]Const
 	objects int
+	// written counts the values held one by one in arrays too large to
+	// hold whole (see interp.setPath), against maxConstDense.
+	written int
 	cache   map[*Symbol]Const
 	// tc holds the types resolved with these values: a typedef whose size
 	// names a parameter differs from one environment to the next.
@@ -179,6 +187,7 @@ type Env struct {
 	nest         int
 	entrySteps   int
 	entryObjects int
+	entryWritten int
 	// memo holds the values of constant function calls already made (see
 	// callMemo); effects counts the writes to class statics and the objects
 	// made, which a call that did either must not be remembered across.
@@ -404,13 +413,13 @@ func (b *binder) environment() *Env {
 func (b *binder) evaluation() func() {
 	env := b.environment()
 	if env.nest == 0 {
-		env.entrySteps, env.entryObjects = env.steps, env.objects
+		env.entrySteps, env.entryObjects, env.entryWritten = env.steps, env.objects, env.written
 	}
 	env.nest++
 	return func() {
 		env.nest--
 		if env.nest == 0 {
-			env.steps, env.objects = env.entrySteps, env.entryObjects
+			env.steps, env.objects, env.written = env.entrySteps, env.entryObjects, env.entryWritten
 			env.limit = false
 		}
 	}
@@ -420,9 +429,11 @@ func (b *binder) evaluation() func() {
 //
 // Not for an expression an operand of which was refused (see eval): it has
 // no value because of that operand, not because it is not constant, and so
-// is refused itself.
+// is refused itself. Nor after a limit of this tool stopped the evaluation
+// (Env.limit): what fails after it fails for want of the values it stopped,
+// so the limit is the one thing reported.
 func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any) (Const, bool) {
-	if b.refusedOperand() {
+	if b.refusedOperand() || b.env != nil && b.env.limit {
 		return Const{}, false
 	}
 	var pos ast.Position
@@ -1093,11 +1104,15 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		}
 		return Invalid
 	}
-	// A stretch of elements that are one item on each side compares once
-	// (see runCursor): its elements are all alike.
+	// Pairs of elements that repeat together are compared once (see
+	// eachPair): comparing them again could only give the same answer. Each
+	// comparison counts against the step budget, so a loop of comparisons of
+	// large values cannot run free.
 	r := svint.FromBool(true)
 	ok := true
-	eachPair(x, y, func(i, _ int, a, c Const) bool {
+	env := b.environment()
+	eachPair(x, y, func(i int, a, c Const) bool {
+		env.steps++
 		var e svint.Value
 		if e, ok = b.aggregateEqual(n, op, Resolve(elem(i)), a, c); !ok {
 			return false

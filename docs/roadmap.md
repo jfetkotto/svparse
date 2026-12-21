@@ -890,9 +890,15 @@ note under it. The history of how v2.0.1 was built is in git.
       variable's default) is compact: `Const.Elems` holds each repeated
       stretch once and the new `Runs()` says how often (as `BAssignPattern`
       does), with `Len`, `Elem` and `Elements` to read the elements. It is
-      evaluated, converted, indexed, compared and hashed run by run; a
-      constant function writes a compact array out on its first store, or,
-      past 2^20 elements, splits the run it writes. `maxConstElems` is now
+      evaluated, converted, indexed, compared and hashed run by run, its runs
+      kept in a normal form (`'{8{1,2}}` and `'{4{1,2,1,2}}` have one shape,
+      show alike and compare in one step; the hash does not depend on the
+      shape at all). A constant function writes a compact array out on its
+      first store, or, past 2^20 elements, splits the run it writes; in a
+      variable whose type has more than 2^20 values, what it writes out or
+      copies counts against 2^20 for the whole evaluation, and a run is split
+      once that is spent, so `t[i][i] = i` over two `[4096][4096]` tables
+      peaks under 200 MB. `maxConstElems` is now
       2^24 values (LRM 7.4.2), so `int P [2**21]` and a `[1024][2048]` byte
       table evaluate, each in under 10 MB; what builds values one by one (a
       slice, a concatenation, an array method, a bit-stream cast, `new[n]`,
@@ -905,7 +911,10 @@ note under it. The history of how v2.0.1 was built is in git.
       a few KB). A compact value of more than 2^20 values is shown by its
       runs, but one at or under that is listed element by element, as
       `Const.String` always did; keying the signature on the values
-      themselves would remove the cost.
+      themselves would remove the cost. The normal form of runs is not
+      canonical for every shape (a run hidden in a literal stretch is not
+      found), so two such shapes of one large value still get two
+      signatures; keying on `Hash` and `Identical` would share them.
 - [ ] `bugfix/pattern-default-nested-pattern`: `'{default: '{default: 8'd7}}`
       for `logic [7:0] P [4][8]` gives each element 7. LRM 10.9.1 applies a
       default to a subarray only when it is a simple bit vector, matches the

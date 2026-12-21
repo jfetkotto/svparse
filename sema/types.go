@@ -210,8 +210,13 @@ const maxConstElems = maxElems
 // maxConstDense bounds the values constant evaluation builds one by one: a
 // slice, a concatenation, an array method's result, a bit-stream cast, a
 // "new[n]", the objects it makes, and a compact array written out element by
-// element. Each is one Const, so this bounds memory. One over it is reported
-// as a limit of this tool and has no value.
+// element. Each is one Const. A variable whose type has at most this many
+// values holds no more than its type has (and its arrays) however it is
+// written; in one with more, what is written out or copied counts against
+// this bound for the whole evaluation (see interp.draw), so that many writes
+// into many large tables cannot add up past it. So it bounds the memory one
+// value, and the large tables of one evaluation together, may take. One over
+// it is reported as a limit of this tool and has no value.
 const maxConstDense = 1 << 20
 
 // Integral is a built-in integral type: bit, logic, reg, byte, shortint, int,

@@ -232,9 +232,22 @@ func TestCompactArrayWrittenOutIsLimited(t *testing.T) {
     return q.size();
   endfunction
   localparam int Q = push();
+  typedef int row_t [2048];
+  function automatic int rows();
+    int t [1024][2048];
+    row_t r;
+    for (int i = 0; i < 1024; i++) begin
+      r[0] = i;
+      t[i] = r;
+    end
+    return t[1023][0];
+  endfunction
+  localparam int R = rows();
 endmodule`)
 	top := defScope(t, m, c, "top")
-	for _, name := range []string{"S", "Q"} {
+	// R stores 1024 different rows of 2048 values into a table too large to
+	// hold whole: past 2^20 values held one by one it is refused.
+	for _, name := range []string{"S", "Q", "R"} {
 		sym, _ := top.Own(name)
 		_, ds := m.ParamValue(sym, nil)
 		if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit || ds[0].Clause != "" || !strings.Contains(ds[0].Message, "1048576") {
@@ -265,6 +278,38 @@ func FuzzCompactConst(f *testing.F) {
 			t.Fatalf("%v differs from its plain form %v", c, p)
 		}
 		_ = c.Elem(at)
+		if c.runs != nil {
+			again := compactConst(c.Elems, c.Runs())
+			if fmt.Sprint(again.Runs()) != fmt.Sprint(c.Runs()) || !again.Identical(c) {
+				t.Fatalf("normal form %v is not kept: %v", c.Runs(), again.Runs())
+			}
+		}
+		// The same value written with its runs regrouped, a run cut in two
+		// runs and a block given twice as long half as often, has the same
+		// shape (the normal form is not canonical for every shape: see
+		// normalizeSegs).
+		if c.runs != nil {
+			var items []Const
+			var regroup []PatternRun
+			for k, r := range c.runs.runs {
+				block := c.Elems[c.runs.first[k] : c.runs.first[k]+r.Len]
+				switch {
+				case r.Times%2 == 0 && r.Times >= 4 && (at+k)%2 == 0:
+					items = append(append(items, block...), block...)
+					regroup = append(regroup, PatternRun{2 * r.Len, r.Times / 2})
+				case r.Times >= 4:
+					items = append(append(items, block...), block...)
+					regroup = append(regroup, PatternRun{r.Len, 2}, PatternRun{r.Len, r.Times - 2})
+				default:
+					items = append(items, block...)
+					regroup = append(regroup, r)
+				}
+			}
+			other := compactConst(items, regroup)
+			if fmt.Sprint(other.Runs()) != fmt.Sprint(c.Runs()) || fmt.Sprint(other.Elems) != fmt.Sprint(c.Elems) || other.Hash() != c.Hash() {
+				t.Fatalf("%v %v regrouped as %v %v has shape %v %v", c.Runs(), c.Elems, regroup, items, other.Runs(), other.Elems)
+			}
+		}
 		if c.runs == nil || c.Len() == 0 {
 			return
 		}
@@ -279,4 +324,234 @@ func FuzzCompactConst(f *testing.F) {
 			t.Fatalf("prefix(%d) = %v", k, got)
 		}
 	})
+}
+
+// Two shapes of one value are put in one normal form: a block that is a
+// shorter one repeated, a run moved left over a literal ending as its block
+// does, a literal holding a whole copy of the block beside it. So the value
+// is shown and hashed alike, and an instance signature built from its text
+// (elab) is shared.
+func TestCompactConstNormalForm(t *testing.T) {
+	a, b := ic(1), ic(2)
+	const n = 1 << 23
+	for _, tc := range []struct {
+		name string
+		x, y Const
+	}{
+		{"pairs of one item", compactConst([]Const{a, a}, []PatternRun{{2, n / 2}}), fillConst(a, n)},
+		{"a block given twice", compactConst([]Const{a, b, a, b}, []PatternRun{{4, n / 4}}), compactConst([]Const{a, b}, []PatternRun{{2, n / 2}})},
+		{"turned block", compactConst([]Const{a, b, a}, []PatternRun{{1, 1}, {2, n}}), compactConst([]Const{a, b, a}, []PatternRun{{2, n}, {1, 1}})},
+		{"a copy beside the run", compactConst([]Const{a, a}, []PatternRun{{1, 1}, {1, n}}), fillConst(a, n+1)},
+	} {
+		if fmt.Sprint(tc.x.Runs()) != fmt.Sprint(tc.y.Runs()) || len(tc.x.Elems) != len(tc.y.Elems) {
+			t.Errorf("%s: runs %v and %v", tc.name, tc.x.Runs(), tc.y.Runs())
+		}
+		if tc.x.String() != tc.y.String() || tc.x.Hash() != tc.y.Hash() || !tc.x.Identical(tc.y) {
+			t.Errorf("%s: %.60s and %.60s differ", tc.name, tc.x.String(), tc.y.String())
+		}
+	}
+	if got, want := compactConst([]Const{a, b, a, b}, []PatternRun{{4, n / 4}}).String(), fmt.Sprintf("'{%d{32'sh00000001, 32'sh00000002}}", n/2); got != want {
+		t.Errorf("String = %s, want %s", got, want)
+	}
+	// An array of rows that is plain, as writing one row out leaves it, is
+	// shown as the compact one of the same rows is, by its runs: its two
+	// different rows are listed, not its 2^24 values.
+	row := fillConst(ic(0), 4096)
+	first := compactConst([]Const{ic(1), ic(0)}, []PatternRun{{1, 1}, {1, 4095}})
+	elems := []Const{first}
+	for range 4095 {
+		elems = append(elems, row)
+	}
+	plain := Const{Kind: ConstArray, Elems: elems}
+	compact := compactConst([]Const{first, row}, []PatternRun{{1, 1}, {1, 4095}})
+	if p, c := plain.String(), compact.String(); p != c || len(p) > 1<<18 {
+		t.Errorf("plain rows show as %.80s (%d bytes), compact as %.80s", p, len(p), c)
+	}
+	if plain.Hash() != compact.Hash() {
+		t.Error("plain and compact rows hash apart")
+	}
+}
+
+// Two values are compared once for each pair of items that repeat together,
+// not once per element (see eachPair).
+func TestEachPairComparesByRuns(t *testing.T) {
+	a, b := ic(1), ic(2)
+	const n = 6 << 20
+	count := func(x, y Const) int {
+		calls := 0
+		eachPair(x, y, func(int, Const, Const) bool { calls++; return true })
+		return calls
+	}
+	// fromSegs takes shapes as they are, so that these are not normalised
+	// into one shape first.
+	fill := fromSegs([]seg{{[]Const{a}, n}})
+	pairs := fromSegs([]seg{{[]Const{a, a}, n / 2}})
+	six := fromSegs([]seg{{[]Const{a, b, a, b, a, b}, n / 6}})
+	two := fromSegs([]seg{{[]Const{a, b}, n / 2}})
+	if got := count(fill, pairs); got > 2 {
+		t.Errorf("fill against pairs: %d calls", got)
+	}
+	if got := count(six, two); got > 6 {
+		t.Errorf("blocks of six against blocks of two: %d calls", got)
+	}
+	plain := Const{Kind: ConstArray, Elems: []Const{a, b, a, b, a, b, a}}
+	if got := count(plain, plain); got != 7 {
+		t.Errorf("plain values: %d calls, want 7", got)
+	}
+}
+
+const aggCmpSrc = `module top;
+  typedef int arr_t [4096];
+  function automatic arr_t ramp(int n);
+    arr_t a;
+    foreach (a[i]) a[i] = i * n;
+    return a;
+  endfunction
+  localparam int A [4096] = ramp(1);
+  localparam int B [4096] = ramp(1);
+  localparam int X [2**16] = '{default: 1};
+  localparam int Z [2**16] = '{(2**15){1, 1}};
+  localparam int Y [2**16] = '{(2**15){1, 2}};
+  localparam int W [2**16] = '{(2**14){1, 2, 1, 2}};
+  function automatic int cmp_plain();
+    int k = 0;
+    for (int i = 0; i < 40; i++) if (A == B) k++;
+    return k;
+  endfunction
+  function automatic int cmp_runs();
+    int k = 0;
+    for (int i = 0; i < 20; i++) if (X == Z && Y == W && X != Y) k++;
+    return k;
+  endfunction
+endmodule`
+
+// Comparing aggregates counts against the step budget, a step for each pair
+// of elements compared: forty comparisons of two different 4096-element
+// arrays are far more work than the loop's few hundred statements. Arrays
+// that repeat compare in steps of their runs: the sixty comparisons of
+// 2^16-element arrays in cmp_runs cost a few hundred steps, beside the
+// 32768 that reading the four arrays costs (see convValue), where comparing
+// element by element would cost almost four million.
+func TestAggregateCompareCountsSteps(t *testing.T) {
+	m, c := model(t, aggCmpSrc)
+	top := defScope(t, m, c, "top")
+	for _, name := range []string{"A", "B", "X", "Z", "Y", "W"} {
+		sym, _ := top.Own(name)
+		if _, ds := m.ParamValue(sym, nil); len(ds) != 0 {
+			t.Fatalf("%s: %v", name, ds)
+		}
+	}
+	_, ds := m.Eval(top, parseExprText(t, "cmp_plain()"), &Env{MaxSteps: 100000})
+	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
+		t.Errorf("forty comparisons of 4096 elements: want the step limit, got %v", ds)
+	}
+	v, ds := m.Eval(top, parseExprText(t, "cmp_runs()"), &Env{MaxSteps: 40000})
+	if got, _ := v.Int64(); len(ds) != 0 || got != 20 {
+		t.Errorf("comparisons by runs = %v %v, want 20 in 40000 steps", v, ds)
+	}
+}
+
+// A table too large to hold whole holds at most maxConstDense values one by
+// one, however many of its rows a constant function writes into and however
+// many such tables it has: the rest stay compact, a run split around each
+// element written (see interp.setPath). The values read back as written.
+func TestLargeTableWritesHoldBoundedValues(t *testing.T) {
+	m, c := model(t, `module top;
+  typedef int tab_t [1024][2048];
+  typedef struct { tab_t a; tab_t b; } two_t;
+  function automatic tab_t diag(int k);
+    tab_t t;
+    for (int i = 0; i < 1024; i++) t[i][i] = i + k;
+    return t;
+  endfunction
+  function automatic two_t both();
+    two_t s;
+    for (int i = 0; i < 1024; i++) begin
+      s.a[i][i] = i;
+      s.b[i][2047 - i] = i;
+    end
+    return s;
+  endfunction
+  localparam tab_t D = diag(1);
+  localparam two_t S = both();
+  localparam int R = D[1023][1023] + D[5][6] + D[0][0] + S.a[7][7] + S.b[7][2040] + S.b[7][7];
+endmodule`)
+	top := defScope(t, m, c, "top")
+	value := func(name string) Const {
+		t.Helper()
+		sym, _ := top.Own(name)
+		v, ds := m.ParamValue(sym, nil)
+		if len(ds) != 0 {
+			t.Fatalf("%s: %v", name, ds)
+		}
+		return v
+	}
+	// Each table has 2^21 values; written out row by row they would hold
+	// them all. The outer arrays and the split rows add a few per row. Each
+	// parameter is evaluated on its own, as elaboration does in order.
+	for _, name := range []string{"D", "S"} {
+		if n := value(name).cells(4 * maxConstDense); n > maxConstDense+8*1024 {
+			t.Errorf("%s holds %d values one by one, more than %d", name, n, maxConstDense)
+		}
+	}
+	if got, _ := value("R").Int64(); got != 1024+0+1+7+7+0 {
+		t.Errorf("R = %d", got)
+	}
+}
+
+// A value whose outer array was written out, with rows that repeat, is shown
+// by its runs as a compact one is: the 2^24 values of this table are not
+// listed one by one. It is the value of the pattern that says the same.
+func TestWrittenTableShownByRuns(t *testing.T) {
+	m, c := model(t, `module top;
+  typedef int tab_t [4096][4096];
+  function automatic tab_t one();
+    tab_t t;
+    t[0][0] = 1;
+    return t;
+  endfunction
+  localparam tab_t K = one();
+  localparam tab_t P = '{0: '{0: 1, default: 0}, default: '{default: 0}};
+endmodule`)
+	top := defScope(t, m, c, "top")
+	var vs []Const
+	for _, name := range []string{"K", "P"} {
+		sym, _ := top.Own(name)
+		v, ds := m.ParamValue(sym, nil)
+		if len(ds) != 0 {
+			t.Fatalf("%s: %v", name, ds)
+		}
+		vs = append(vs, v)
+	}
+	k, p := vs[0].String(), vs[1].String()
+	if k != p || len(k) > 1<<18 {
+		t.Errorf("K shows as %.80s (%d bytes), P as %.80s (%d bytes)", k, len(k), p, len(p))
+	}
+	if vs[0].Hash() != vs[1].Hash() || !vs[0].Identical(vs[1]) {
+		t.Error("K and P differ")
+	}
+}
+
+// A constant function stopped by the step budget reports that and nothing
+// else: the expressions that then fail fail for want of the values it
+// stopped, not for being not constant.
+func TestNoErrorAfterStepLimit(t *testing.T) {
+	m, c := model(t, `module top;
+  localparam int A [64] = '{default: 1};
+  function automatic int f();
+    int s;
+    foreach (A[i]) s += A[i];
+    return s;
+  endfunction
+  localparam int S = f();
+endmodule`)
+	top := defScope(t, m, c, "top")
+	sym, _ := top.Own("S")
+	// The budget runs out at a different node for each size, among them
+	// the "A" of "A[i]" (every eighth).
+	for n := 1; n <= 200; n++ {
+		if _, ds := m.ParamValue(sym, &Env{MaxSteps: n}); len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
+			t.Fatalf("budget %d: want only the step limit, got %v", n, ds)
+		}
+	}
 }

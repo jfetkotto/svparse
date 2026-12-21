@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math"
+	"math/bits"
 	"unsafe"
 
 	"github.com/jfetkotto/svparse/v2/svint"
@@ -48,24 +49,12 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 				mix(uint64(uintptr(unsafe.Pointer(&c.Keys[0]))))
 			}
 		case depth < maxDepth:
-			// Elements are hashed a stretch of equal hashes at a time, with
-			// its length, so a compact value hashes as its plain form does,
-			// in steps of its runs, not its elements.
-			var last uint64
-			n := 0
-			eachStretch(c, func(e Const, k int) {
-				h := e.hash(false, depth+1)
-				if n > 0 && h != last {
-					mix(last)
-					mix(uint64(n))
-					n = 0
-				}
-				last, n = h, n+k
-			})
-			if n > 0 {
-				mix(last)
-				mix(uint64(n))
-			}
+			// The elements are hashed as a polynomial in a fixed base modulo
+			// a prime (see seqHash), which a run of a block given t times
+			// adds to in O(log t) steps: so a compact value hashes in steps
+			// of its items and runs, and as its plain form does, whatever
+			// its runs.
+			mix(c.seqHash(depth))
 			for _, k := range c.Keys {
 				mix(k.hash(false, depth+1))
 			}
@@ -76,6 +65,77 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 		mix(c.Int.Hash())
 	}
 	return h
+}
+
+// seqHash hashes the elements of an array: the sum of h(e_i) B^(n-1-i)
+// modulo the prime 2^61-1, h being each element's own hash. Appending a
+// sequence of length m to one hashing to H gives H B^m plus its hash, and a
+// block given t times sums a geometric series, so the hash depends on the
+// elements alone, not on how runs group them.
+func (c Const) seqHash(depth int) uint64 {
+	const base = 0x1f3a5c7e9b2d4f61 % mersenne61
+	var h uint64
+	if c.runs == nil {
+		for _, e := range c.Elems {
+			h = addMod61(mulMod61(h, base), e.hash(false, depth+1)%mersenne61)
+		}
+		return h
+	}
+	for k, r := range c.runs.runs {
+		var block uint64
+		for _, e := range c.Elems[c.runs.first[k] : c.runs.first[k]+r.Len] {
+			block = addMod61(mulMod61(block, base), e.hash(false, depth+1)%mersenne61)
+		}
+		p := powMod61(base, uint64(r.Len))
+		g, pt := geoMod61(p, uint64(r.Times))
+		h = addMod61(mulMod61(h, pt), mulMod61(block, g))
+	}
+	return h
+}
+
+const mersenne61 = 1<<61 - 1
+
+func addMod61(a, b uint64) uint64 {
+	s := a + b
+	if s >= mersenne61 {
+		s -= mersenne61
+	}
+	return s
+}
+
+func mulMod61(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	// a*b = hi*2^64 + lo, and 2^61 is 1 modulo the prime.
+	s := (lo & mersenne61) + (lo >> 61) + (hi << 3)
+	for s >= mersenne61 {
+		s -= mersenne61
+	}
+	return s
+}
+
+func powMod61(b, e uint64) uint64 {
+	r := uint64(1)
+	for ; e > 0; e >>= 1 {
+		if e&1 == 1 {
+			r = mulMod61(r, b)
+		}
+		b = mulMod61(b, b)
+	}
+	return r
+}
+
+// geoMod61 is 1 + p + ... + p^(t-1) and p^t, modulo the prime, in O(log t)
+// steps.
+func geoMod61(p, t uint64) (g, pt uint64) {
+	if t == 0 {
+		return 0, 1
+	}
+	if t%2 == 1 {
+		g, pt = geoMod61(p, t-1)
+		return addMod61(1, mulMod61(p, g)), mulMod61(p, pt)
+	}
+	g, pt = geoMod61(p, t/2)
+	return mulMod61(g, addMod61(1, pt)), mulMod61(pt, pt)
 }
 
 // Identical reports whether c and o are the same value, bit for bit: the same
@@ -100,7 +160,7 @@ func sameConst(a, b Const, depth int) bool {
 			return true
 		}
 		same := true
-		eachPair(a, b, func(_, _ int, x, y Const) bool {
+		eachPair(a, b, func(_ int, x, y Const) bool {
 			same = sameConst(x, y, depth+1)
 			return same
 		})

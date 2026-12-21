@@ -166,7 +166,7 @@ func constSame(a, c Const) bool {
 			}
 		}
 		same := true
-		eachPair(a, c, func(_, _ int, x, y Const) bool {
+		eachPair(a, c, func(_ int, x, y Const) bool {
 			same = constSame(x, y)
 			return same
 		})

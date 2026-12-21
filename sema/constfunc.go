@@ -50,6 +50,8 @@ type interp struct {
 	// call made and that no other value refers to: a store writes them in
 	// place instead of copying (see setPath and disown).
 	owned map[*Const]bool
+	// whole remembers holdsWhole of the types stored into.
+	whole map[Type]bool
 	// this is the object a method runs on, nil outside a method.
 	this *object
 	// restore undoes a scratch frame (see binder.scratch).
@@ -1210,7 +1212,20 @@ func (it *interp) syncUnion(u Const, t *Union, w int) Const {
 // update replaces the value at l's path with f of it.
 func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool {
 	copied := 0
-	nv, ok := it.setPath(at, it.load(l), l.path, f, &copied)
+	big := !it.holdsWhole(l)
+	if big && len(l.path) > 0 {
+		// An aggregate stored into part of a value too large to hold whole
+		// adds what it holds one by one to that value (see setPath).
+		inner := f
+		f = func(cur Const) (Const, bool) {
+			v, ok := inner(cur)
+			if ok && (v.Kind == ConstArray || v.Kind == ConstAssoc) && !it.draw(at, v.cells(maxConstDense), true) {
+				return Const{}, false
+			}
+			return v, ok
+		}
+	}
+	nv, ok := it.setPath(at, it.load(l), l.path, f, big, &copied)
 	if !ok {
 		return false
 	}
@@ -1232,6 +1247,78 @@ func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool
 		it.vars[l.sym] = nv
 	}
 	return it.tick(at) // and stop now if that work used up the budget
+}
+
+// holdsWhole reports whether the variable l stores into has a type of at
+// most maxConstDense values, all of fixed number, so that it may be held one
+// by one, as before arrays could be compact. One that may not is "too large
+// to hold whole": what is written out in it is counted (see draw).
+func (it *interp) holdsWhole(l *lval) bool {
+	var t Type
+	if l.isReturn {
+		t = it.retType
+	} else {
+		t = it.b.typeOfSymbol(l.sym)
+	}
+	if v, ok := it.whole[t]; ok {
+		return v
+	}
+	_, ok := constLeaves(t, maxConstDense, 0)
+	ok = ok && !variableSize(t, 0)
+	if it.whole == nil {
+		it.whole = map[Type]bool{}
+	}
+	it.whole[t] = ok
+	return ok
+}
+
+// variableSize reports whether a value of type t may hold any number of
+// values: a dynamic array, queue or associative array, in it at any depth.
+func variableSize(t Type, depth int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	switch t := Resolve(t).(type) {
+	case *DynamicArray, *Queue, *AssocArray:
+		return true
+	case *UnpackedArray:
+		return variableSize(t.Elem, depth+1)
+	case *Struct:
+		if !t.Packed {
+			for _, m := range t.Members {
+				if variableSize(m.Type, depth+1) {
+					return true
+				}
+			}
+		}
+	case *Union:
+		if !t.Packed {
+			for _, m := range t.Members {
+				if variableSize(m.Type, depth+1) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// draw counts n more values held one by one in a value too large to hold
+// whole, against maxConstDense for the whole evaluation, so that however
+// many such values a constant function writes into, together they hold at
+// most that many (see setPath). It reports whether they fit; when they do
+// not and refuse is set, it reports a limit of this tool.
+func (it *interp) draw(at ast.Node, n int, refuse bool) bool {
+	env := it.b.environment()
+	if env.written+n <= maxConstDense {
+		env.written += n
+		return true
+	}
+	if refuse {
+		it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "this would hold more than %d values one by one in arrays too large to hold whole, the most svparse evaluates", maxConstDense)
+		env.limit = true
+	}
+	return false
 }
 
 // denseOK reports whether n values may be held one by one (maxConstDense),
@@ -1256,15 +1343,21 @@ func (it *interp) denseOK(at ast.Node, n int) bool {
 // first store, which copies it as a shared plain one would be, unless it
 // holds more than maxConstDense elements: then the run holding the element
 // is split around it, each store copying the runs and items.
-func (it *interp) setPath(at ast.Node, root Const, path []int, leaf func(Const) (Const, bool), copied *int) (Const, bool) {
+//
+// In a value too large to hold whole (big, see holdsWhole), each array
+// written out or copied counts its elements against the evaluation's share
+// (see draw): a compact one that does not fit has its run split instead,
+// and a plain one that does not fit is refused. So a "t[i][i] = i" over a
+// table of 2^24 values holds at most maxConstDense of them one by one.
+func (it *interp) setPath(at ast.Node, root Const, path []int, leaf func(Const) (Const, bool), big bool, copied *int) (Const, bool) {
 	if len(path) == 0 {
 		return leaf(root)
 	}
 	if (root.Kind != ConstArray && root.Kind != ConstAssoc) || path[0] >= root.Len() {
 		return root, true // a shape the type did not promise: nothing to write
 	}
-	if root.runs != nil && root.Len() > maxConstDense {
-		child, ok := it.setPath(at, root.Elem(path[0]), path[1:], leaf, copied)
+	if root.runs != nil && (root.Len() > maxConstDense || big && !it.draw(at, root.Len(), false)) {
+		child, ok := it.setPath(at, root.Elem(path[0]), path[1:], leaf, big, copied)
 		if !ok {
 			return Const{}, false
 		}
@@ -1284,13 +1377,16 @@ func (it *interp) setPath(at ast.Node, root Const, path []int, leaf func(Const) 
 		}
 		it.owned[&root.Elems[0]] = true
 	}
-	child, ok := it.setPath(at, root.Elem(path[0]), path[1:], leaf, copied)
+	child, ok := it.setPath(at, root.Elem(path[0]), path[1:], leaf, big, copied)
 	if !ok {
 		return Const{}, false
 	}
 	if it.owned[&root.Elems[0]] {
 		root.Elems[path[0]] = child
 		return root, true
+	}
+	if big && !it.draw(at, len(root.Elems), true) {
+		return Const{}, false
 	}
 	elems := make([]Const, len(root.Elems))
 	copy(elems, root.Elems)

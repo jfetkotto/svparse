@@ -26,44 +26,227 @@ type constRuns struct {
 
 // compactConst is the array constant whose elements are elems repeated as
 // runs say: each run takes the next Len of elems and gives them Times over.
-// A run given no times is dropped with its items, adjacent runs given once
-// are joined, and a value with no repeat left is a plain one, so Elems[0] is
-// always the first element and Elems[len-1] the last (see Const.invalid).
+// The runs are put in a normal form first (see normalizeSegs), so a value
+// has one shape however it was reached, as far as that form goes, and a
+// value with no repeat left is a plain one. Elems[0] is always the first
+// element and Elems[len-1] the last (see Const.invalid).
 func compactConst(elems []Const, runs []PatternRun) Const {
-	var keep []PatternRun
-	var items []Const
+	var segs []seg
 	start := 0
-	repeats := false
 	for _, r := range runs {
 		if r.Len < 1 || start+r.Len > len(elems) {
 			break // a shape compactConst is never given
 		}
 		if r.Times > 0 {
-			if last := len(keep) - 1; r.Times == 1 && last >= 0 && keep[last].Times == 1 {
-				keep[last].Len += r.Len
-			} else {
-				keep = append(keep, r)
-			}
-			items = append(items, elems[start:start+r.Len]...)
-			repeats = repeats || r.Times > 1
+			segs = append(segs, seg{elems[start : start+r.Len : start+r.Len], r.Times})
 		}
 		start += r.Len
 	}
+	return fromSegs(normalizeSegs(segs))
+}
+
+// fromSegs is the array constant of segs, already in normal form.
+func fromSegs(segs []seg) Const {
+	repeats := false
+	n := 0
+	for _, s := range segs {
+		repeats = repeats || s.times > 1
+		n += len(s.items)
+	}
+	items := make([]Const, 0, n)
+	for _, s := range segs {
+		items = append(items, s.items...)
+	}
 	if !repeats {
-		if items == nil {
-			items = []Const{}
-		}
 		return Const{Kind: ConstArray, Elems: items}
 	}
-	cr := &constRuns{runs: keep, ends: make([]int, len(keep)), first: make([]int, len(keep))}
+	cr := &constRuns{runs: make([]PatternRun, len(segs)), ends: make([]int, len(segs)), first: make([]int, len(segs))}
 	total, at := 0, 0
-	for k, r := range keep {
+	for k, s := range segs {
+		cr.runs[k] = PatternRun{Len: len(s.items), Times: s.times}
 		cr.first[k] = at
-		at += r.Len
-		total += r.Len * r.Times
+		at += len(s.items)
+		total += len(s.items) * s.times
 		cr.ends[k] = total
 	}
 	return Const{Kind: ConstArray, Elems: items, runs: cr}
+}
+
+// seg is a block of items given times over, a run while compactConst puts
+// runs in normal form. A seg given once is a literal.
+type seg struct {
+	items []Const
+	times int
+}
+
+// normalizeSegs puts segs in a normal form, so that two shapes of one value
+// mostly become the same shape: a value then prints and is compared in steps
+// of its runs whichever way it was written ("'{8{1,2}}" and "'{4{1,2,1,2}}"
+// are one value). The rules, applied until none changes anything:
+//
+//   - a block that is a shorter block repeated is that block given more times;
+//   - adjacent literals are joined, and in a literal each stretch of an item
+//     given over and over becomes a run of that item;
+//   - adjacent segs with the same block are one seg;
+//   - a run takes in a whole copy of its block from the literal on either side
+//     of it, and moves left over a literal ending as its block does (the block
+//     turning with it), so that repeats start as early as they can.
+//
+// Items are compared exactly (sameConst). The form is not canonical for every
+// shape (a repeat inside a literal stretch is not looked for), but a value it
+// misses is only compared in more steps and, when too large to list, shown
+// in another text, never wrongly: Hash does not depend on the shape, and a
+// value small enough to list is listed element by element.
+func normalizeSegs(segs []seg) []seg {
+	same := func(a, b Const) bool { return sameConst(a, b, 0) }
+	sameBlock := func(a, b []Const) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if !same(a[i], b[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	// Each pass leaves fewer segs or literal items, or moves a run left, so
+	// this ends; the bound only guards against a rule this misses.
+	for range 4*len(segs) + 8 {
+		changed := false
+		// Join adjacent literals.
+		var joined []seg
+		for _, s := range segs {
+			if last := len(joined) - 1; last >= 0 && s.times == 1 && joined[last].times == 1 {
+				p := &joined[last]
+				p.items = append(p.items[:len(p.items):len(p.items)], s.items...)
+				changed = true
+				continue
+			}
+			joined = append(joined, s)
+		}
+		var out []seg
+		push := func(s seg) {
+			if last := len(out) - 1; last >= 0 && sameBlock(out[last].items, s.items) {
+				out[last].times += s.times
+				changed = true
+				return
+			}
+			out = append(out, s)
+		}
+		for _, s := range joined {
+			if s.times < 1 || len(s.items) == 0 {
+				continue
+			}
+			if p := primitiveRoot(s.items, same); p < len(s.items) {
+				s = seg{s.items[:p:p], s.times * (len(s.items) / p)}
+				changed = true
+			}
+			if s.times > 1 {
+				push(s)
+				continue
+			}
+			// Split a literal at each stretch of one item given twice or more.
+			lit := 0
+			for i := 0; i < len(s.items); {
+				j := i + 1
+				for j < len(s.items) && same(s.items[j], s.items[i]) {
+					j++
+				}
+				if j-i >= 2 {
+					if lit < i {
+						push(seg{s.items[lit:i:i], 1})
+					}
+					push(seg{s.items[i : i+1 : i+1], j - i})
+					changed = true
+					lit = j
+				}
+				i = j
+			}
+			if lit < len(s.items) {
+				push(seg{s.items[lit:len(s.items):len(s.items)], 1})
+			}
+		}
+		// Runs take in whole blocks from the literals beside them and move
+		// left over a literal ending as their block does.
+		for k := 0; k < len(out); k++ {
+			if out[k].times < 2 {
+				continue
+			}
+			b := len(out[k].items)
+			if k > 0 && out[k-1].times == 1 {
+				l := &out[k-1]
+				for len(l.items) >= b && sameBlock(l.items[len(l.items)-b:], out[k].items) {
+					l.items = l.items[: len(l.items)-b : len(l.items)-b]
+					out[k].times++
+					changed = true
+				}
+				for len(l.items) > 0 && same(l.items[len(l.items)-1], out[k].items[b-1]) {
+					x := l.items[len(l.items)-1]
+					l.items = l.items[: len(l.items)-1 : len(l.items)-1]
+					out[k].items = append([]Const{x}, out[k].items[:b-1]...)
+					if k+1 < len(out) && out[k+1].times == 1 {
+						out[k+1].items = append([]Const{x}, out[k+1].items...)
+					} else {
+						out = slicesInsert(out, k+1, seg{[]Const{x}, 1})
+						l = &out[k-1]
+					}
+					changed = true
+				}
+			}
+			if k+1 < len(out) && out[k+1].times == 1 {
+				l := &out[k+1]
+				for len(l.items) >= b && sameBlock(l.items[:b], out[k].items) {
+					l.items = l.items[b:]
+					out[k].times++
+					changed = true
+				}
+			}
+		}
+		segs = segs[:0:0]
+		for _, s := range out {
+			if len(s.items) > 0 {
+				segs = append(segs, s)
+			}
+		}
+		if !changed {
+			return segs
+		}
+	}
+	return segs
+}
+
+// slicesInsert inserts s into segs at i.
+func slicesInsert(segs []seg, i int, s seg) []seg {
+	segs = append(segs, seg{})
+	copy(segs[i+1:], segs[i:])
+	segs[i] = s
+	return segs
+}
+
+// primitiveRoot is the length of the shortest block that items are some
+// number of copies of (len(items) when there is none), found with the
+// prefix function of Knuth, Morris and Pratt in O(len) comparisons.
+func primitiveRoot(items []Const, same func(a, b Const) bool) int {
+	n := len(items)
+	if n < 2 {
+		return n
+	}
+	fail := make([]int, n)
+	for i := 1; i < n; i++ {
+		k := fail[i-1]
+		for k > 0 && !same(items[i], items[k]) {
+			k = fail[k-1]
+		}
+		if same(items[i], items[k]) {
+			k++
+		}
+		fail[i] = k
+	}
+	if p := n - fail[n-1]; p < n && n%p == 0 {
+		return p
+	}
+	return n
 }
 
 // fillConst is the array constant of n elements, each v.
@@ -163,7 +346,9 @@ func (c Const) mapItems(f func(Const) Const) Const {
 	for i, e := range c.Elems {
 		items[i] = f(e)
 	}
-	return Const{Kind: c.Kind, Elems: items, runs: c.runs}
+	// Items that were different may have become alike (a conversion that
+	// truncates), so the runs are put in normal form again.
+	return compactConst(items, c.runs.runs)
 }
 
 // prefix is the first n elements of the compact value c, as a bounded queue
@@ -196,6 +381,9 @@ func (c Const) prefix(n int) Const {
 // holds i is split around it, and everything else is shared or copied, never
 // changed (see Const.Elems).
 func (c Const) withElem(i int, v Const) Const {
+	if sameConst(c.Elem(i), v, 0) {
+		return c
+	}
 	cr := c.runs
 	k := sort.SearchInts(cr.ends, i+1)
 	start := 0
@@ -226,72 +414,72 @@ func (c Const) withElem(i int, v Const) Const {
 	return compactConst(elems, runs)
 }
 
-// runCursor walks the elements of an array value a stretch at a time, a
-// stretch being elements that are one item of a compact value given over
-// and over: so two values given by a few runs compare in a few steps,
-// whatever their length.
-type runCursor struct {
-	c   Const
-	pos int // elements passed
-	run int // the run of a compact value holding pos
-	off int // pos less the elements before that run
-}
-
-func (k *runCursor) done() bool { return k.pos >= k.c.Len() }
-
-// cur is the element at the cursor and how many elements from there on are
-// the same item, at least one.
-func (k *runCursor) cur() (Const, int) {
-	if k.c.runs == nil {
-		return k.c.Elems[k.pos], 1
+// span is the stretch of an array value c from pos to the end of the run
+// holding it: how many elements it has, and the period they repeat with (as
+// many as there are when they do not).
+func (c Const) span(pos int) (n, period int) {
+	if c.runs == nil {
+		n = len(c.Elems) - pos
+		return n, n
 	}
-	r := k.c.runs.runs[k.run]
-	e := k.c.Elems[k.c.runs.first[k.run]+k.off%r.Len]
-	if r.Len == 1 {
-		return e, r.Times - k.off
+	k := sort.SearchInts(c.runs.ends, pos+1)
+	n = c.runs.ends[k] - pos
+	if r := c.runs.runs[k]; r.Times > 1 {
+		return n, r.Len
 	}
-	return e, 1
-}
-
-// skip passes n elements, at most as many as cur gave.
-func (k *runCursor) skip(n int) {
-	k.pos += n
-	if k.c.runs == nil {
-		return
-	}
-	k.off += n
-	if r := k.c.runs.runs[k.run]; k.off >= r.Len*r.Times {
-		k.run++
-		k.off = 0
-	}
+	return n, n
 }
 
 // eachPair calls f with the elements at the same positions of x and y, which
-// have the same Len, a stretch at a time: f is given the position of the
-// first and how many there are, and stops the walk by returning false.
-func eachPair(x, y Const, f func(pos, n int, a, b Const) bool) {
-	kx, ky := &runCursor{c: x}, &runCursor{c: y}
-	for !kx.done() && !ky.done() {
-		a, na := kx.cur()
-		b, nb := ky.cur()
-		n := min(na, nb)
-		if !f(kx.pos, n, a, b) {
-			return
+// have the same Len, until f returns false, but only once for each pair of
+// items that repeat together: where x repeats a block of p elements and y one
+// of q, the pairs repeat every lcm(p, q) elements, so two values given by a
+// few runs are compared in a few calls, whatever their length. f is given the
+// position of the elements it is called with.
+func eachPair(x, y Const, f func(pos int, a, b Const) bool) {
+	n := x.Len()
+	for pos := 0; pos < n; {
+		nx, px := x.span(pos)
+		ny, py := y.span(pos)
+		m := min(nx, ny)
+		look := m
+		if px < m && py < m {
+			// Periods are at most maxElems, so the product does not overflow.
+			if l := px / gcd(px, py) * py; l < m {
+				look = l
+			}
 		}
-		kx.skip(n)
-		ky.skip(n)
+		for i := range look {
+			if !f(pos+i, x.Elem(pos+i), y.Elem(pos+i)) {
+				return
+			}
+		}
+		pos += m
 	}
 }
 
-// eachStretch calls f with each stretch of c (see runCursor): its first
-// element and how many elements it covers.
-func eachStretch(c Const, f func(e Const, n int)) {
-	k := &runCursor{c: c}
-	for !k.done() {
-		e, n := k.cur()
-		f(e, n)
-		k.skip(n)
+func gcd(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
 	}
+	return a
+}
+
+// cells counts the Consts that hold the elements of c one by one, through
+// nested arrays and structs (a compact array's items, not its elements),
+// stopping once there are more than limit.
+func (c Const) cells(limit int) int {
+	if c.Kind != ConstArray && c.Kind != ConstAssoc {
+		return 0
+	}
+	n := len(c.Elems) + len(c.Keys)
+	for _, e := range c.Elems {
+		if n > limit {
+			break
+		}
+		n += e.cells(limit - n)
+	}
+	return n
 }
 
 // leafCount counts the scalar values of c, through nested arrays and
@@ -361,11 +549,36 @@ func (c Const) listString() string {
 func (c Const) compactString() string {
 	var sb strings.Builder
 	sb.WriteString("'{")
-	for k, r := range c.runs.runs {
+	// An aggregate item held in several places (rows sharing one slice) is
+	// shown once and its text reused.
+	type ident struct {
+		p *Const
+		r *constRuns
+		n int
+	}
+	shown := map[ident]string{}
+	text := func(e Const) string {
+		if e.Kind != ConstArray || len(e.Elems) == 0 {
+			return e.String()
+		}
+		id := ident{&e.Elems[0], e.runs, len(e.Elems)}
+		t, ok := shown[id]
+		if !ok {
+			t = e.String()
+			shown[id] = t
+		}
+		return t
+	}
+	runs := []PatternRun{{Len: len(c.Elems), Times: 1}}
+	first := []int{0}
+	if c.runs != nil {
+		runs, first = c.runs.runs, c.runs.first
+	}
+	for k, r := range runs {
 		if k > 0 {
 			sb.WriteString(", ")
 		}
-		items := c.Elems[c.runs.first[k] : c.runs.first[k]+r.Len]
+		items := c.Elems[first[k] : first[k]+r.Len]
 		if r.Times > 1 {
 			sb.WriteString(strconv.Itoa(r.Times) + "{")
 		}
@@ -373,7 +586,7 @@ func (c Const) compactString() string {
 			if i > 0 {
 				sb.WriteString(", ")
 			}
-			sb.WriteString(e.String())
+			sb.WriteString(text(e))
 		}
 		if r.Times > 1 {
 			sb.WriteString("}")
