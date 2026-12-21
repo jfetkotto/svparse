@@ -212,11 +212,11 @@ const maxConstElems = maxElems
 // "new[n]", the objects it makes, and a compact array written out element by
 // element. Each is one Const. A variable whose type has at most this many
 // values holds no more than its type has (and its arrays) however it is
-// written; in one with more, what is written out or copied counts against
-// this bound for the whole evaluation (see interp.draw), so that many writes
-// into many large tables cannot add up past it. So it bounds the memory one
-// value, and the large tables of one evaluation together, may take. One over
-// it is reported as a limit of this tool and has no value.
+// written, a dynamic array or queue counting as one value, bounded where it
+// is made. In one of fixed size with more, what is written out or copied
+// counts against this bound for the whole evaluation (see interp.draw), so
+// that many writes into many large tables cannot add up past it. One over it
+// is reported as a limit of this tool and has no value.
 const maxConstDense = 1 << 20
 
 // Integral is a built-in integral type: bit, logic, reg, byte, shortint, int,

@@ -895,7 +895,8 @@ note under it. The history of how v2.0.1 was built is in git.
       show alike and compare in one step; the hash does not depend on the
       shape at all). A constant function writes a compact array out on its
       first store, or, past 2^20 elements, splits the run it writes; in a
-      variable whose type has more than 2^20 values, what it writes out or
+      variable whose fixed-size type has more than 2^20 values (dynamic
+      arrays and queues are bounded per value, as before), what it writes out or
       copies counts against 2^20 for the whole evaluation, and a run is split
       once that is spent, so `t[i][i] = i` over two `[4096][4096]` tables
       peaks under 200 MB. `maxConstElems` is now
@@ -923,6 +924,14 @@ note under it. The history of how v2.0.1 was built is in git.
       Not a regression (devel refused the type), but a table written element
       by element past 2^20 should cost in proportion to the stores, for
       example by writing out in place a stretch of items the call owns.
+- [ ] `perf/const-limit-counts-elements`: the 2^24 limit on a constant
+      (`maxConstElems`) counts leaf values through structs and nested
+      dimensions, so `localparam s_t S [2**24] = '{default: '{1, 2}};` and
+      `int P [2][2**24]` are refused, though LRM 7.4.2 words its 2^24 in
+      elements of a dimension. Not a regression (devel refused at 2^20).
+      Counting top-level elements instead would need a bound on the time of
+      what walks every leaf (comparison, hashing, `foreach`, printing) of a
+      value that may then hold far more than 2^24 leaves.
 - [ ] `bugfix/pattern-default-nested-pattern`: `'{default: '{default: 8'd7}}`
       for `logic [7:0] P [4][8]` gives each element 7. LRM 10.9.1 applies a
       default to a subarray only when it is a simple bit vector, matches the

@@ -404,11 +404,13 @@ const aggCmpSrc = `module top;
   typedef int arr_t [4096];
   function automatic arr_t ramp(int n);
     arr_t a;
-    foreach (a[i]) a[i] = i * n;
+    foreach (a[i]) a[i] = n == 0 ? i % 2 + 1 : i * n;
     return a;
   endfunction
   localparam int A [4096] = ramp(1);
   localparam int B [4096] = ramp(1);
+  localparam int ALT [4096] = ramp(0);
+  localparam int V [4096] = '{2048{1, 2}};
   localparam int X [2**16] = '{default: 1};
   localparam int Z [2**16] = '{(2**15){1, 1}};
   localparam int Y [2**16] = '{(2**15){1, 2}};
@@ -418,6 +420,11 @@ const aggCmpSrc = `module top;
     for (int i = 0; i < 40; i++) if (A == B) k++;
     return k;
   endfunction
+  function automatic int cmp_mixed();
+    int k = 0;
+    for (int i = 0; i < 40; i++) if (ALT == V) k++;
+    return k;
+  endfunction
   function automatic int cmp_runs();
     int k = 0;
     for (int i = 0; i < 20; i++) if (X == Z && Y == W && X != Y) k++;
@@ -425,29 +432,34 @@ const aggCmpSrc = `module top;
   endfunction
 endmodule`
 
-// Comparing aggregates counts against the step budget, a step for each pair
-// of elements compared: forty comparisons of two different 4096-element
-// arrays are far more work than the loop's few hundred statements. Arrays
-// that repeat compare in steps of their runs: the sixty comparisons of
-// 2^16-element arrays in cmp_runs cost a few hundred steps, beside the
-// 32768 that reading the four arrays costs (see convValue), where comparing
-// element by element would cost almost four million.
+// Comparing a compact aggregate counts against the step budget, a step for
+// each pair of elements compared: forty comparisons of a 4096-element array
+// with a compact one of the same values are far more work than the loop's
+// few hundred statements. Two plain arrays are not charged, as they never
+// were, so forty such comparisons fit in the same budget (they cost about
+// 47000 steps, reading the arrays; charging each pair would add 163840). Compact
+// arrays that repeat compare in steps of their runs: the sixty comparisons
+// of 2^16-element arrays in cmp_runs cost a few hundred steps, where
+// comparing element by element would cost almost four million.
 func TestAggregateCompareCountsSteps(t *testing.T) {
 	m, c := model(t, aggCmpSrc)
 	top := defScope(t, m, c, "top")
-	for _, name := range []string{"A", "B", "X", "Z", "Y", "W"} {
+	for _, name := range []string{"A", "B", "ALT", "V", "X", "Z", "Y", "W"} {
 		sym, _ := top.Own(name)
 		if _, ds := m.ParamValue(sym, nil); len(ds) != 0 {
 			t.Fatalf("%s: %v", name, ds)
 		}
 	}
-	_, ds := m.Eval(top, parseExprText(t, "cmp_plain()"), &Env{MaxSteps: 100000})
-	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
-		t.Errorf("forty comparisons of 4096 elements: want the step limit, got %v", ds)
+	if v, ds := m.Eval(top, parseExprText(t, "cmp_plain()"), &Env{MaxSteps: 100000}); len(ds) != 0 || v.String() != "32'sh00000028" {
+		t.Errorf("forty comparisons of plain arrays = %v %v, want 40 in 100000 steps", v, ds)
 	}
-	v, ds := m.Eval(top, parseExprText(t, "cmp_runs()"), &Env{MaxSteps: 40000})
+	_, ds := m.Eval(top, parseExprText(t, "cmp_mixed()"), &Env{MaxSteps: 100000})
+	if len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
+		t.Errorf("forty comparisons of a plain and a compact array: want the step limit, got %v", ds)
+	}
+	v, ds := m.Eval(top, parseExprText(t, "cmp_runs()"), &Env{MaxSteps: 3000})
 	if got, _ := v.Int64(); len(ds) != 0 || got != 20 {
-		t.Errorf("comparisons by runs = %v %v, want 20 in 40000 steps", v, ds)
+		t.Errorf("comparisons by runs = %v %v, want 20 in 3000 steps", v, ds)
 	}
 }
 
@@ -638,5 +650,57 @@ endmodule`)
 	v, ds := m.Eval(top, parseExprText(t, "rd(T,0)+rd(T,1)+rd(T,2)+rd(T,3)+rd(T,4)+rd(T,5)+rd(T,6)+rd(T,7)+rd(T,8)+rd(T,9)+rd(T,10)+rd(T,11)"), &Env{MaxSteps: 2000})
 	if got, _ := v.Int64(); len(ds) != 0 || got != 36 {
 		t.Errorf("twelve calls = %v %v, want 36 in 2000 steps", v, ds)
+	}
+}
+
+// Dynamic arrays and queues are bounded per value where they are made, as on
+// devel, and share no budget across the evaluation: each of these copies or
+// makes more than 2^20 values in all, but never holds more than a few hundred
+// thousand at once, and is evaluated as devel did.
+func TestDynamicArraysShareNoBudget(t *testing.T) {
+	m, c := model(t, `module top;
+  typedef int da_t [];
+  function automatic int copies();
+    int d [];
+    int c [];
+    int s = 0;
+    d = new[16384];
+    for (int k = 0; k < 100; k++) begin
+      c = d;
+      c[k] = 7;
+      s += c[k];
+    end
+    return s;
+  endfunction
+  function automatic int touch(da_t d, int k); d[k] = k; return d[k] + d.size(); endfunction
+  function automatic int by_value();
+    da_t d;
+    int s = 0;
+    d = new[300000];
+    for (int k = 0; k < 4; k++) s += touch(d, k);
+    return s;
+  endfunction
+  function automatic int rows();
+    da_t t [4];
+    for (int k = 0; k < 4; k++) begin
+      t[k] = new[300000];
+      t[k][5] = k;
+    end
+    return t[3][5] + t[3].size();
+  endfunction
+  localparam int C = copies();
+  localparam int B = by_value();
+  localparam int R = rows();
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, tc := range []struct {
+		name string
+		want int64
+	}{{"C", 700}, {"B", 6 + 4*300000}, {"R", 300003}} {
+		sym, _ := top.Own(tc.name)
+		v, ds := m.ParamValue(sym, nil)
+		if got, _ := v.Int64(); len(ds) != 0 || got != tc.want {
+			t.Errorf("%s = %v %v, want %d", tc.name, v, ds, tc.want)
+		}
 	}
 }

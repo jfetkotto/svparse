@@ -1105,14 +1105,19 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		return Invalid
 	}
 	// Pairs of elements that repeat together are compared once (see
-	// eachPair): comparing them again could only give the same answer. Each
-	// comparison counts against the step budget, so a loop of comparisons of
-	// large values cannot run free.
+	// eachPair): comparing them again could only give the same answer. When
+	// either side is compact each pair compared counts against the step
+	// budget, so that comparing two large compact values costs what is
+	// compared, not their elements; two plain values are not charged, as
+	// they never were.
 	r := svint.FromBool(true)
 	ok := true
 	env := b.environment()
+	charge := x.runs != nil || y.runs != nil
 	eachPair(x, y, func(i int, a, c Const) bool {
-		env.steps++
+		if charge {
+			env.steps++
+		}
 		var e svint.Value
 		if e, ok = b.aggregateEqual(n, op, Resolve(elem(i)), a, c); !ok {
 			return false

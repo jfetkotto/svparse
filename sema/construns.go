@@ -450,6 +450,14 @@ func (c Const) span(pos int) (n, period int) {
 // few runs are compared in a few calls, whatever their length. f is given the
 // position of the elements it is called with.
 func eachPair(x, y Const, f func(pos int, a, b Const) bool) {
+	if x.runs == nil && y.runs == nil {
+		for i := range min(len(x.Elems), len(y.Elems)) {
+			if !f(i, x.Elems[i], y.Elems[i]) {
+				return
+			}
+		}
+		return
+	}
 	n := x.Len()
 	for pos := 0; pos < n; {
 		nx, px := x.span(pos)

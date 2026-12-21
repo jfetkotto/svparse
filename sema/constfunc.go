@@ -1254,9 +1254,12 @@ func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool
 }
 
 // holdsWhole reports whether the variable l stores into has a type of at
-// most maxConstDense values, all of fixed number, so that it may be held one
-// by one, as before arrays could be compact. One that may not is "too large
-// to hold whole": what is written out in it is counted (see draw).
+// most maxConstDense values, so that it may be held one by one, as before
+// arrays could be compact. One with more, of fixed size, is "too large to
+// hold whole": what is written out in it is counted (see draw). A dynamic
+// array or queue counts as one value here, as on devel: its size is bounded
+// per value where it is made ("new[n]" at maxConstDense, a queue grown one
+// element at a time), so it needs no budget shared across the evaluation.
 func (it *interp) holdsWhole(l *lval) bool {
 	var t Type
 	if l.isReturn {
@@ -1268,43 +1271,11 @@ func (it *interp) holdsWhole(l *lval) bool {
 		return v
 	}
 	_, ok := constLeaves(t, maxConstDense, 0)
-	ok = ok && !variableSize(t, 0)
 	if it.whole == nil {
 		it.whole = map[Type]bool{}
 	}
 	it.whole[t] = ok
 	return ok
-}
-
-// variableSize reports whether a value of type t may hold any number of
-// values: a dynamic array, queue or associative array, in it at any depth.
-func variableSize(t Type, depth int) bool {
-	if depth > maxDepth {
-		return false
-	}
-	switch t := Resolve(t).(type) {
-	case *DynamicArray, *Queue, *AssocArray:
-		return true
-	case *UnpackedArray:
-		return variableSize(t.Elem, depth+1)
-	case *Struct:
-		if !t.Packed {
-			for _, m := range t.Members {
-				if variableSize(m.Type, depth+1) {
-					return true
-				}
-			}
-		}
-	case *Union:
-		if !t.Packed {
-			for _, m := range t.Members {
-				if variableSize(m.Type, depth+1) {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }
 
 // draw counts n more values held one by one in a value too large to hold
