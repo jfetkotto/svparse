@@ -1262,20 +1262,6 @@ func (m *Model) noteUpwardRef(e ast.Expr, r UpwardRef) {
 	}
 }
 
-// CheckUpwardCall checks the arguments of the upward call r.Call against sym,
-// the task or function elaboration found for it above an instance (LRM
-// 23.8.1): their number, names and directions, as for any call (LRM 13.5).
-// The arguments are bound where the call is written.
-func (m *Model) CheckUpwardCall(r UpwardRef, sym *Symbol) []diag.Diagnostic {
-	if r.Call == nil || sym == nil || sym.Kind != SymFunction && sym.Kind != SymTask {
-		return nil
-	}
-	b := m.newBinder(r.Scope)
-	b.quiet = true
-	b.checkArguments(r.Call, sym)
-	return b.diags()
-}
-
 // UpwardRefs returns the hierarchical names bound so far whose first component
 // is not visible where they are written, in source order. Binding does not
 // report them; the elaborator checks each in the instances it reaches.

@@ -89,12 +89,14 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
     w = vi.s; vi.t = A%[1]d;
     h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w, huge[0], LB[1][2]);
     dw = up(s[0].d) + up(1, 2) + nowhere(3); upt(dw);
+    dw = vup(1); dw = upt(2); dw = up(h); ui%[1]d.r(1); vup(dw);
   end
+  function automatic int calls(); upt(1); return 0; endfunction
 endmodule
 `, i)
 	}
 	// Tasks and functions the modules above call by a simple name (LRM 23.8.1).
-	b.WriteString("module top;\n  logic [1:0] w;\n  function automatic logic [3:0] up(logic [7:0] a); return a; endfunction\n  task automatic upt(int v); endtask\n")
+	b.WriteString("module top;\n  logic [1:0] w;\n  function automatic logic [3:0] up(logic [7:0] a); return a; endfunction\n  task automatic upt(int v); endtask\n  function void vup(int a); endfunction\n")
 	for i := range n {
 		fmt.Fprintf(&b, "  m%d u%d (.a('0), .o());\n", i, i)
 		fmt.Fprintf(&b, "  ifc%d #(.IW(5)) i%d ();\n  mi%d #(.G(3)) ui%d (.port(i%d));\n", i, i, i, i, i)

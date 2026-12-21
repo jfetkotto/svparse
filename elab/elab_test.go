@@ -562,6 +562,10 @@ func FuzzElaborate(f *testing.F) {
 	// Tasks and functions called by a simple or dotted name found only above
 	// the instance (LRM 23.8, 23.8.1), with wrong arguments and none found.
 	f.Add("module leaf; int n; initial begin n = f(1, 2) + g(); poke(.v(n), .w(1)); o.put(); n = o.get(n); nope(); x.y(); end endmodule module other; function int get(); return 1; endfunction task put(input int v); endtask endmodule module top; function int f(int a); return a; endfunction task poke(input int v); endtask other o (); if (1) begin : b function int g(); return 0; endfunction leaf l (); end leaf m (); endmodule")
+	// The same calls used as values, with arguments of the wrong type, from a
+	// function, and of things that are not tasks or functions (LRM 13.3,
+	// 13.4, 13.4.1, 13.5).
+	f.Add("class C; endclass module other; int v; leaf l (); function void ovf(int a); endfunction endmodule module leaf; C h; int n; initial begin n = vf(1); n = t(1); n = f(h); n = o.ovf(1); o.v(1); o.l(2); void'(f(3)); end function automatic int g(); t(1); fork t(2); join_none return 0; endfunction endmodule module top; function automatic int f(int a); return a; endfunction function void vf(int a); endfunction task automatic t(input int a); endtask other o (); leaf m (); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)

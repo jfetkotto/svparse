@@ -22,11 +22,13 @@ lrm/ch12/12.6-pattern-variable-scope.sv	23.9	the finding is an undeclared name, 
 lrm/ch12/12.7.1-for-loop-declared-variable-scope.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch12/12.7.2-repeat-without-count.sv	11.2	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/ch13/13.3-task-call-in-expression.sv	13.4.1	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch13/13.3-upward-task-call-in-expression.sv	13.4.1	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch13/13.3-task-with-return-value.sv	A.1; 5.6.2, B; 6.8; 23.2	recovery from an earlier error on the line; the token begins no construct
 lrm/ch13/13.4.3-constant-function-uses-signal.sv	11.2.1	cites the general rule; the test files it under the construct that needs it
 lrm/ch13/13.4.3-constant-function-with-hierarchical-reference.sv	11.2.1	cites the general rule; the test files it under the construct that needs it
 lrm/ch13/13.4.3-constant-function-with-output-arg.sv	11.2.1	cites the general rule; the test files it under the construct that needs it
 lrm/ch13/13.5-argument-type-mismatch.sv	6.22.3	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch13/13.5-upward-argument-type-mismatch.sv	6.22.3	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch13/13.6-export-unknown-function.sv	35.7	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch13/13.7-duplicate-argument-names.sv	3.13	3.13 is the rule against redeclaring a name; the test files it under the construct
 lrm/ch13/13.8-parameter-on-function-itself.sv	A.1; 6.8; 23.2	recovery from an earlier error on the line; the token begins no construct

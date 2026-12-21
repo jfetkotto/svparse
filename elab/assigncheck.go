@@ -199,6 +199,7 @@ func (e *elaborator) nodeEnv(n *Node) *sema.Env {
 	env.Unset = n.Env.Unset
 	env.Instance = instanceEnv(n.Env)
 	env.Interface, env.Block, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Block, n.Env.Hierarchy, n.Env.Missing
+	env.Subroutines = n.Env.Subroutines
 	env.Definition = n.Env.Definition
 	return env
 }

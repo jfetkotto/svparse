@@ -27,7 +27,13 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		if res.Symbol == nil && inInstantiable(b.scope) {
 			// A task or function not declared around the call is looked
 			// for in the modules above each instance (LRM 23.8, 23.8.1).
-			// Only elaboration can tell; see UpwardRefs.
+			// Only elaboration can tell: bound with an instance's
+			// environment, the call is one of what it finds there (see
+			// Env.Subroutine); otherwise see UpwardRefs.
+			if sym := b.env.subroutine(f.Name); sym != nil {
+				b.usedHierarchy()
+				return b.userCall(e, sym)
+			}
 			b.upwardCall(e, UpwardRef{Scope: b.scope, Path: []string{f.Name}, At: f.Pos(), Call: e})
 			b.bindArgsSelf(e.Args)
 			return bad(e)
@@ -106,6 +112,14 @@ func inInstantiable(s *Scope) bool {
 func (b *binder) upwardCall(e ast.Expr, r UpwardRef) {
 	if b.upCalls != nil {
 		*b.upCalls = append(*b.upCalls, pendingUpward{e, r})
+	}
+}
+
+// usedHierarchy tells Instance.UsedHierarchy that what was bound depends on
+// where the body sits in the hierarchy.
+func (b *binder) usedHierarchy() {
+	if b.hierarchical != nil {
+		*b.hierarchical = true
 	}
 }
 
@@ -237,7 +251,13 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			if sym == nil && first == nil && inInstantiable(b.scope) {
 				// "u.f(x)" with u neither visible here nor a design
 				// element: an instance or block found upward from the
-				// instance (LRM 23.8), as for any hierarchical name.
+				// instance (LRM 23.8), as for any hierarchical name. An
+				// instance's environment says what it reaches there.
+				b.env.named(b.scope, path)
+				if s, r, _, ok := b.env.reached(path); ok && len(r) == 0 && (s.Kind == SymFunction || s.Kind == SymTask) {
+					b.usedHierarchy()
+					return b.userCall(e, s)
+				}
 				b.upwardCall(f, UpwardRef{Scope: b.scope, Path: path, At: f.Pos(), Call: e})
 				b.bindArgsSelf(e.Args)
 				return bad(e)

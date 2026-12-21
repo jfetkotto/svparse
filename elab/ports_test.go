@@ -834,3 +834,60 @@ endmodule`
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// TestUpwardCallsCheckedAsLocalOnes checks a call resolved upward (LRM 23.8,
+// 23.8.1) as a call of what it finds: a void function or task used as a
+// value, an argument that does not fit its formal and a task called from a
+// function are reported (LRM 13.3, 13.4, 13.4.1, 13.5), as is a dotted call of
+// something that is not a task or function (LRM 13.5). Their legal forms are
+// not.
+func TestUpwardCallsCheckedAsLocalOnes(t *testing.T) {
+	src := `
+class C; endclass
+module other;
+  int v;
+  function void ovf(int a); endfunction
+  task automatic ot(input int a); endtask
+endmodule
+module child;
+  C h; int n;
+  initial begin
+    n = vf(1);
+    n = t(1);
+    n = f(h);
+    n = o.ovf(1);
+    o.v(1);
+    vf(1); t(1); n = f(2); void'(f(3)); o.ovf(1); o.ot(n);
+  end
+  function automatic int g(); t(1); return 0; endfunction
+  function automatic void k(); fork t(1); join_none endfunction
+endmodule
+module top;
+  function automatic int f(int a); return a; endfunction
+  function void vf(int a); endfunction
+  task automatic t(input int a); endtask
+  other o ();
+  child c ();
+endmodule`
+	c := compile(t, map[string]string{"t.sv": src})
+	if ds := c.Model().CheckNames(); len(ds) != 0 {
+		t.Fatalf("the name check reports what only elaboration can tell: %v", ds)
+	}
+	_, ds := Elaborate(context.Background(), c, Options{Tops: []string{"top"}, CheckAssignments: true})
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d %s %s", d.Range.Line, d.Clause, d.Message))
+	}
+	want := []string{
+		`10 13.4.1 cannot assign void to int`,
+		`11 13.4.1 cannot assign void to int`,
+		`12 8.14 cannot assign C to int`,
+		`13 13.4.1 cannot assign void to int`,
+		`14 13.5 "o.v" is not a task or function, and cannot be called`,
+		`17 13.4 function "g" calls the task "t", which may block`,
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
