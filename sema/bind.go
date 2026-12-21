@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -2408,24 +2409,83 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		return et, value, isDefault, true
 	}
+	// bindRun binds value for run elements of type et and counts them
+	// against the limit (see patternItems). ok is false if the pattern is not
+	// bound further. A value is bound once however many elements it fills:
+	// bound values are immutable, so the elements share it.
+	bindRun := func(et Type, value ast.Expr, run int) (item BoundExpr, ok bool) {
+		// An element counts here unless it is an array, whose own pattern
+		// counts its elements; one given a pattern (a struct, a vector)
+		// counts here only if nothing in that pattern counted.
+		_, nested := unparen(value).(*ast.AssignPattern)
+		counted := elements && !(nested && unpackedArrayType(et))
+		if counted && !nested && !b.patternValues(p, int64(run), scale) {
+			return nil, false
+		}
+		before := b.patTotal
+		item = b.bindNested(et, value, scale*int64(run))
+		if b.patOver {
+			return nil, false // reported where the limit was passed
+		}
+		if counted && nested && b.patTotal == before && !b.patternValues(p, int64(run), scale) {
+			return nil, false
+		}
+		return item, true
+	}
+	// The positions of the index keys, in order: the elements between two
+	// take the same type key or default value (see the run below).
+	var keys []int
+	if len(byIndex) > 0 {
+		keys = slices.Sorted(maps.Keys(byIndex))
+	}
+	var shared BoundExpr // the value of the elements of an array between its index keys
+	// size is room for the items: one per member of a struct, and for an
+	// array one per item written and one per stretch between index keys,
+	// at most.
+	size := count
+	if memberTypes == nil {
+		size = 2*len(byIndex) + 1
+		for _, r := range positional.runs {
+			size += len(r.items)
+		}
+		size = min(size, count)
+	}
 	for i := 0; i < count; {
+		if int64(i) < positional.n && memberTypes == nil {
+			// A positional run of items ("a, b", or "3{a, b}") is kept as
+			// one, each of its items bound once for all the elements it
+			// fills: '{8388608{a, b}} costs two items, not 2^24 (LRM 10.9.1).
+			r := positional.runFrom(i)
+			for _, value := range r.items {
+				item, ok := bindRun(uniform, value, int(r.times))
+				if !ok {
+					return n
+				}
+				n.add(item, uniform, size)
+			}
+			n.repeat(len(r.items), int(r.times))
+			i += int(r.len())
+			continue
+		}
 		et, value, isDefault, ok := pick(i)
 		if !ok {
 			return fail("10.9", "the pattern gives no value for element %d", i)
 		}
 		// The elements after it that take the same expression at the same
-		// type ("default:", a replication, a type key) bind to the same value,
-		// with the same diagnostics, so it is bound once and the bound value
-		// shared: a million-element '{default: 0} costs one binding, not a
-		// million (LRM 10.9.1). Bound values are immutable, so sharing one
-		// between items is safe. A pattern nested in it counts once per
-		// element that shares it.
+		// type ("default:", a type key) bind to the same value, with the same
+		// diagnostics, so it is bound once and the bound value shared: a
+		// million-element '{default: 0} costs one binding, not a million
+		// (LRM 10.9.1). A pattern nested in it counts once per element that
+		// shares it.
 		run := 1
-		switch {
-		case isDefault && byIndex == nil && names == nil && len(typed) == 0:
-			run = count - i // nothing after it but the default
-		case int64(i) < positional.n && memberTypes == nil:
-			run = positional.sameFrom(i) // the rest of a replication of one item
+		if memberTypes == nil && byIndex[i] == nil {
+			// Every element of an array up to the next index key takes the
+			// same type key or default value.
+			next, _ := slices.BinarySearch(keys, i+1)
+			run = count - i
+			if next < len(keys) {
+				run = keys[next] - i
+			}
 		}
 		for i+run < count {
 			et2, v2, _, ok2 := pick(i + run)
@@ -2440,31 +2500,34 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
 			value = b.defaultPattern(defaultValue)
 		}
-		// An element counts here unless it is an array, whose own pattern
-		// counts its elements; one given a pattern (a struct, a vector)
-		// counts here only if nothing in that pattern counted.
-		_, nested := unparen(value).(*ast.AssignPattern)
-		counted := elements && !(nested && unpackedArrayType(et))
-		if counted && !nested && !b.patternValues(p, int64(run), scale) {
-			return n
+		var item BoundExpr
+		switch {
+		case memberTypes == nil && byIndex[i] == nil && shared != nil:
+			item = shared
+		case memberTypes == nil && byIndex[i] == nil:
+			// The value is bound once for every element left that has no
+			// index key, so index keys between them do not bind it again
+			// for each stretch: a pattern nested in it, with keys of its
+			// own, would otherwise be bound once per stretch at each level.
+			next, _ := slices.BinarySearch(keys, i)
+			if item, ok = bindRun(et, value, count-i-(len(keys)-next)); !ok {
+				return n
+			}
+			shared = item
+		default:
+			if item, ok = bindRun(et, value, run); !ok {
+				return n
+			}
 		}
-		before := b.patTotal
-		item := b.bindNested(et, value, scale*int64(run))
-		if b.patOver {
-			return n // reported where the limit was passed
-		}
-		if counted && nested && b.patTotal == before && !b.patternValues(p, int64(run), scale) {
-			return n
-		}
-		if n.Items == nil {
-			// Made once the first item is known to fit, so that a pattern
-			// over the limit allocates nothing per element.
-			n.Items = make([]BoundExpr, 0, count)
-			n.ElemTypes = make([]Type, 0, count)
-		}
-		for range run {
-			n.Items = append(n.Items, item)
-			n.ElemTypes = append(n.ElemTypes, et)
+		if memberTypes != nil {
+			// A struct's members are one item each, so that Items[i] is
+			// member i; members that share a value share the bound value.
+			for range run {
+				n.add(item, et, size)
+			}
+		} else {
+			n.add(item, et, size)
+			n.repeat(1, run)
 		}
 		i += run
 	}
@@ -2589,15 +2652,24 @@ func (p *positionalItems) at(i int) ast.Expr {
 	return r.items[(k-p.start)%int64(len(r.items))]
 }
 
-// sameFrom is how many items from i on are the one item at i, at least one:
-// the rest of a replication of a single item.
-func (p *positionalItems) sameFrom(i int) int {
+// runFrom is the run of items that starts at item i, which is where the run
+// before it ends.
+func (p *positionalItems) runFrom(i int) positionalRun {
 	p.at(i)
-	r := p.runs[p.cur]
-	if len(r.items) != 1 {
-		return 1
+	return p.runs[p.cur]
+}
+
+// add appends item, of type et, to the items of the pattern, making room for
+// size of them at the first.
+func (n *BAssignPattern) add(item BoundExpr, et Type, size int) {
+	if n.Items == nil {
+		// Made once the first item is known to fit, so that a pattern
+		// over the limit allocates nothing.
+		n.Items = make([]BoundExpr, 0, size)
+		n.ElemTypes = make([]Type, 0, size)
 	}
-	return int(p.start + r.len() - int64(i))
+	n.Items = append(n.Items, item)
+	n.ElemTypes = append(n.ElemTypes, et)
 }
 
 // unpackedArrayType reports an unpacked array of any kind, whose elements the
