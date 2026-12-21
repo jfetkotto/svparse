@@ -475,6 +475,10 @@ note under it. The history of how v2.0.1 was built is in git.
       which reads back as a different tree: the printer drops what the
       second for initialisation names before its `=` (LRM 12.7.1,
       for_variable_declaration in A.6.8). Already so on devel.
+- [ ] `bugfix/or-edge-argument-printed`: `FuzzParseStmtNeverPanics` finds
+      `A0(00or edge 0);` printed as `A0(00 or @(edge 0));`, which no longer
+      parses (`expected an expression, found ")"`): an `or edge` operand of a
+      call argument is printed as an event control. Already so on devel.
 - [ ] `bugfix/upward-let-sequence-property`: a let, sequence or property
       called by a simple name declared only in a module above
       (`slang/lookup/upward-lookup-of-sequences-properties-and-lets`) is
