@@ -448,6 +448,11 @@ note under it. The history of how v2.0.1 was built is in git.
       accepted; LRM 6.18 has the declaration precede any reference, and
       slang reports `used before its declaration`. `typedefLater` looks only
       in modules and packages. Already so on devel.
+- [ ] `bugfix/for-init-second-type-printed`: `FuzzParseStmtNeverPanics`
+      finds `for(A A=0,B A=0;;);` printed as `for (A A = 0, A = 0; ; ) ;`,
+      which reads back as a different tree: the printer drops what the
+      second for initialisation names before its `=` (LRM 12.7.1,
+      for_variable_declaration in A.6.8). Already so on devel.
 - [ ] `bugfix/upward-let-sequence-property`: a let, sequence or property
       called by a simple name declared only in a module above
       (`slang/lookup/upward-lookup-of-sequences-properties-and-lets`) is
