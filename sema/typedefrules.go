@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"fmt"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -136,4 +138,33 @@ func (c *nameChecker) bindRules(n *ast.Bind) {
 				Message: "the bound instance " + name + " clashes with a name in " + n.Target + ""})
 		}
 	}
+}
+
+// paramTypedefLater reports a typedef that the default of the parameter p
+// names above the typedef's declaration, "localparam type T = c_t;" before
+// "typedef int c_t;": the declaration of a user-defined type precedes any
+// reference to it (LRM 6.18). A forward typedef reached first lets it stand.
+func (c *nameChecker) paramTypedefLater(s *Scope, p *ast.Parameter) {
+	if s == nil || c.suppress > 0 || p.DefaultExpr == nil {
+		return
+	}
+	ast.Inspect(p.DefaultExpr, func(n ast.Node) bool {
+		var t *ast.Type
+		switch x := n.(type) {
+		case *ast.Type:
+			if x.PackageQualifier != "" || x.Inline != nil || !namesUserType(x) {
+				return true
+			}
+			t = x
+		case *ast.Ident:
+			t = &ast.Type{Position: x.Pos(), Name: x.Name}
+		default:
+			return true
+		}
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.typedefLater(s, sym, t) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
+		}
+		return true
+	})
 }

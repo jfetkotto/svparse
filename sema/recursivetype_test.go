@@ -96,6 +96,75 @@ func TestArraysOfOtherTypesAreNotSelfReferring(t *testing.T) {
 	}
 }
 
+// A type parameter no instance can override is the type its default names,
+// so a typedef that leads back to itself through one is reported (LRM 6.18).
+func TestTypesThatHoldThemselvesThroughTypeParametersAreReported(t *testing.T) {
+	for _, body := range []string{
+		"typedef C; localparam type T = C; typedef T q_t [$]; typedef q_t C; C x;",
+		"typedef C; localparam type T = C; typedef int q_t [T]; typedef q_t C; C x;",
+		"typedef C; localparam type T = type(C); typedef T q_t [$]; typedef q_t C; C x;",
+		"typedef C; localparam type T = C; typedef struct { T m; } C; C x;",
+		"typedef C; localparam type T = C [$]; typedef T C; C x;",
+		"typedef C; localparam type T = C; localparam type U = T; typedef U d_t []; typedef d_t C; C x;",
+	} {
+		for _, src := range []string{
+			"module m; " + body + " endmodule",
+			"module m #(parameter type P = int); " + body + " endmodule",
+			"package p; " + body + " endpackage",
+		} {
+			c := NewCompilation(Options{})
+			c.AddFile(parseFile(t, "t.sv", src))
+			m := c.Model()
+			m.CheckStatements()
+			if got := codes(m.CheckNames()); !strings.Contains(got, "invalid-type") {
+				t.Errorf("%s\ngot %q, want invalid-type", src, got)
+			}
+		}
+	}
+}
+
+// A type parameter that names a type declared earlier, one an instance
+// overrides, and one of a class or naming a specialisation, close no cycle.
+func TestTypeParametersThatCloseNoCycleAreNotReported(t *testing.T) {
+	for _, src := range []string{
+		"module m; typedef int C; localparam type T = C; typedef T q_t [$]; typedef q_t D; D x; T y; endmodule",
+		"module m #(parameter type T = int); typedef T q_t [$]; typedef q_t C; C x; endmodule module top; typedef byte b_t; m #(.T(b_t)) u (); m v (); endmodule",
+		"class K #(type T = int); typedef T q_t [$]; localparam type U = q_t; U u; endclass module m; typedef byte b_t; localparam type T = K#(b_t)::q_t; T x; K#(T) k; endmodule",
+		"module m; int v; localparam type T = type(v); typedef T q_t [$]; q_t q; localparam int W = $bits(T); endmodule",
+		"module m; typedef C; localparam type T = int; typedef T C [$]; localparam type U = C; U x; endmodule",
+		"package p; typedef int C; localparam type T = C; typedef T a_t [T]; endpackage module m; p::a_t a; p::T t; endmodule",
+		"module m; typedef struct { int a; } s_t; localparam type T = s_t; typedef struct { T inner; } o_t; o_t o; localparam int W = $bits(o_t); endmodule",
+		"class C; localparam type T = C; typedef T q_t [$]; q_t q; endclass module m; C c; endmodule",
+		"module m; typedef C; localparam type T = C; typedef int C; T x; endmodule",
+	} {
+		c := NewCompilation(Options{})
+		c.AddFile(parseFile(t, "t.sv", src))
+		m := c.Model()
+		if got := codes(m.CheckStatements()) + codes(m.CheckNames()); got != "" {
+			t.Errorf("%s\ngot %q", src, got)
+		}
+	}
+}
+
+// A parameter's default that names a typedef declared below it, with no
+// forward typedef before, refers to the type before its declaration (LRM
+// 6.18).
+func TestParameterDefaultNamesTypedefDeclaredBelow(t *testing.T) {
+	for _, src := range []string{
+		"module m; localparam type T = C; typedef int C; T x; endmodule",
+		"module m; localparam type T = C [$]; typedef byte C; T x; endmodule",
+		"module m; localparam int W = $bits(C); typedef int C; C x; endmodule",
+		"module m #(parameter type T = q_t); typedef int q_t; T x; endmodule",
+		"package p; localparam type T = C; typedef int C; endpackage module m; p::T x; endmodule",
+	} {
+		c := NewCompilation(Options{})
+		c.AddFile(parseFile(t, "t.sv", src))
+		if got := codes(c.Model().CheckNames()); got != "undeclared-identifier" {
+			t.Errorf("%s\ngot %q, want undeclared-identifier", src, got)
+		}
+	}
+}
+
 // A class is held by handle, so a struct may hold one that declares the struct.
 func TestAClassHandleDoesNotMakeAStructHoldItself(t *testing.T) {
 	src := "module m; class c; typedef struct { c h; int k; } s_t; s_t s; endclass endmodule"

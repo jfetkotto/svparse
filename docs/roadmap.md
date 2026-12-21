@@ -440,14 +440,36 @@ note under it. The history of how v2.0.1 was built is in git.
       A typedef now gets its target only once complete, and none that
       leads back to a typedef still being resolved, through an element or an
       index type: queues, dynamic and associative arrays closing such a
-      cycle overflowed or hung too.
+      cycle overflowed or hung too. Such a cycle through a type parameter
+      no instance can override (`localparam type T = C; typedef T q_t [$];
+      typedef q_t C;`) is reported too, and so is a typedef that a
+      parameter's default names above its declaration (LRM 6.18).
 - [ ] `bugfix/unit-typedef-used-before-declaration`: a type used before its
       typedef in `$unit` (`typedef c_t x_t; typedef int c_t;` outside any
-      module), or in a module's parameter port list before the body's
-      typedef (`module m #(parameter type T = c_t); typedef int c_t;`), is
-      accepted; LRM 6.18 has the declaration precede any reference, and
-      slang reports `used before its declaration`. `typedefLater` looks only
-      in modules and packages. Already so on devel.
+      module) is accepted; LRM 6.18 has the declaration precede any
+      reference, and slang reports `used before its declaration`.
+      `typedefLater` looks only in modules and packages. Already so on devel.
+- [ ] `bugfix/overridable-type-parameter-cycle`: a cycle through the default
+      of a type parameter an instance could override, `module m; typedef C;
+      parameter type T = C; typedef T q_t [$]; typedef q_t C; C x;
+      endmodule` with `m` a top, is accepted, the types left invalid without
+      a word (LRM 6.18). The name check follows only parameters no instance
+      can override, since an override may close no cycle (slang accepts the
+      same module given `#(.T(int))`); this needs a check per instance.
+      Already so on devel.
+- [ ] `bugfix/qualified-typedef-of-same-name`: `typedef K::q_t q_t;` with
+      `K` a class, `typedef K#(byte)::q_t q_t;`, and the interface-based
+      `typedef p.n_t n_t;` (LRM 6.18) are reported as `q_t`/`n_t` used
+      before its declaration: `typeName` looks up the bare name, not the
+      qualified one, and finds the typedef being declared. slang accepts
+      them. Already so on devel.
+- [ ] `bugfix/inherited-specialised-member-assign-check`: a member inherited
+      from a specialised base is not type-checked where it is assigned:
+      `typedef struct { int a; } A; class B #(type T = int); typedef T tq
+      [$]; tq q; endclass class K extends B#(A); endclass module m; K k; int
+      s; initial begin k = new; s = k.q[0]; end endmodule` is accepted (so
+      is `T q [$];` in `B`), though `B#(A) k;` with the same assignment is
+      reported (LRM 6.22.3); slang reports both. Already so on devel.
 - [ ] `bugfix/for-init-second-type-printed`: `FuzzParseStmtNeverPanics`
       finds `for(A A=0,B A=0;;);` printed as `for (A A = 0, A = 0; ; ) ;`,
       which reads back as a different tree: the printer drops what the
