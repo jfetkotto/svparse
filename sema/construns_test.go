@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -98,7 +99,7 @@ func TestCompactConstString(t *testing.T) {
 		t.Errorf("large = %s", got)
 	}
 	nested := fillConst(fillConst(ic(3), 2048), 1024)
-	if got := nested.String(); !strings.HasPrefix(got, "'{1024{'{32'sh00000003, ") || len(got) > 50000 {
+	if got := nested.String(); got != "'{1024{'{2048{32'sh00000003}}}}" {
 		t.Errorf("nested = %.80s (%d bytes)", got, len(got))
 	}
 }
@@ -800,5 +801,91 @@ endmodule`)
 		if got, _ := v.Int64(); !tc.limit && (len(ds) != 0 || got != 1) {
 			t.Errorf("in %d steps: E = %v %v", tc.steps, v, ds)
 		}
+	}
+}
+
+// Many literals in a row are joined once: the bytes this allocates grow with
+// the items, not with their square. A pattern whose default is a call is
+// evaluated per element and gives such a row, and evaluating it costs as
+// much per element at 4096 elements as at 16384.
+func TestLiteralJoinIsLinear(t *testing.T) {
+	bytes := func(f func()) uint64 {
+		var m0, m1 runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m0)
+		f()
+		runtime.ReadMemStats(&m1)
+		return m1.TotalAlloc - m0.TotalAlloc
+	}
+	join := func(n int) uint64 {
+		segs := make([]seg, n)
+		for i := range segs {
+			segs[i] = seg{[]Const{ic(int64(i))}, 1}
+		}
+		return bytes(func() { normalizeSegs(segs) })
+	}
+	if j1, j2 := join(4096), join(16384); j2 > 8*j1 {
+		t.Errorf("joining 4096 literals allocates %d bytes, 16384 literals %d", j1, j2)
+	}
+	fill := func(n int) uint64 {
+		m, c := model(t, fmt.Sprintf(`module top;
+  function automatic int f(int x); return x + 1; endfunction
+  localparam int P [%d] = '{default: f(1)};
+endmodule`, n))
+		top := defScope(t, m, c, "top")
+		p, _ := top.Own("P")
+		var v Const
+		var ds []diag.Diagnostic
+		got := bytes(func() { v, ds = m.ParamValue(p, nil) })
+		if len(ds) != 0 || v.Len() != n || v.Elem(n-1).String() != "32'sh00000002" {
+			t.Fatalf("P[%d] = %v %v", n, v.Elem(n-1), ds)
+		}
+		if len(v.Runs()) != 1 {
+			t.Errorf("P[%d] has runs %v, want one", n, v.Runs())
+		}
+		return got
+	}
+	if f1, f2 := fill(4096), fill(16384); f2 > 8*f1 {
+		t.Errorf("'{default: f(1)} allocates %d bytes at 4096 elements, %d at 16384", f1, f2)
+	}
+}
+
+// A table of more than 2^20 values is shown by runs all the way down: 4096
+// rows each different, each one value given 4096 times, show in a text the
+// size of what is stored, not of the 2^24 values.
+func TestDistinctRowsShownByRuns(t *testing.T) {
+	m, c := model(t, `module top;
+  localparam int N = 4096;
+  typedef int tab_t [N][N];
+  function automatic tab_t rows();
+    tab_t t;
+    for (int i = 0; i < N; i++) t[i] = '{default: i};
+    return t;
+  endfunction
+  localparam tab_t K = rows();
+endmodule`)
+	top := defScope(t, m, c, "top")
+	k, _ := top.Own("K")
+	v, ds := m.ParamValue(k, nil)
+	if len(ds) != 0 {
+		t.Fatal(ds)
+	}
+	if got := v.Elem(4095).Elem(7).String(); got != "32'sh00000fff" {
+		t.Errorf("K[4095][7] = %s", got)
+	}
+	s := v.String()
+	if len(s) > 1<<18 {
+		t.Errorf("K shows in %d bytes: %.120s", len(s), s)
+	}
+	if !strings.HasPrefix(s, "'{'{4096{32'sh00000000}}, '{4096{32'sh00000001}}") {
+		t.Errorf("K shows as %.120s", s)
+	}
+	// The same value made another way shows alike.
+	plain := make([]Const, 4096)
+	for i := range plain {
+		plain[i] = fillConst(ic(int64(i)), 4096)
+	}
+	if other := (Const{Kind: ConstArray, Elems: plain}); other.String() != s {
+		t.Errorf("a plain array of the same rows shows as %.120s", other.String())
 	}
 }

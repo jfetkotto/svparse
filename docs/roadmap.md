@@ -909,8 +909,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `perf/instance-signature-values`: an instance's signature
       (`elab.signature`) holds the text of each parameter value, so a
       1M-element `localparam` still costs about 60 MB there (its value costs
-      a few KB). A compact value of more than 2^20 values is shown by its
-      runs, but one at or under that is listed element by element, as
+      a few KB). A value of more than 2^20 values is shown by its runs, and
+      so is each array inside it, but one at or under that is listed element
+      by element, as
       `Const.String` always did; keying the signature on the values
       themselves would remove the cost. The normal form of runs is not
       canonical for every shape (a run hidden in a literal stretch is not
@@ -930,6 +931,15 @@ note under it. The history of how v2.0.1 was built is in git.
       property is refused after 129 stores (128 run in 131 MB, 130 are
       refused; the 4096 of the full loop are refused at 148 MB), where a
       local variable takes all 4096 in 203 MB.
+- [ ] `perf/pattern-default-call-once`: a pattern item holding a call
+      (`'{default: f(1)}`, `'{default: $sformatf("%0d", i)}`) is evaluated
+      once per element, as on devel, since a call may have an effect. LRM
+      10.9.1 leaves undefined how often such an item is evaluated, so a call
+      known to have no effect (a constant system function, LRM 11.2.1, or a
+      function that writes nothing outside itself) could be evaluated once.
+      A `[4096][4096]` string table filled row by row with
+      `'{default: $sformatf(...)}` reaches the 10M-step budget in 4 s (devel
+      refused the type). Which calls count as having no effect is to decide.
 - [ ] `bugfix/stream-cast-constant`: a streaming concatenation cast in a
       constant (`localparam wt S = wt'({>>{F}});`, F an unpacked array
       parameter) is reported as not constant (LRM 11.2.1) even for 4

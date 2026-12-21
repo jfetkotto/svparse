@@ -108,14 +108,11 @@ func (c Const) String() string {
 		return "$"
 	case ConstArray:
 		// A value of more values than are listed is shown by its runs, in
-		// their normal form (see normalizeSegs), so that showing it costs what
-		// it holds and two shapes of one value show alike: a plain array of
-		// compact rows is put in that form first.
+		// their normal form (see normalizeSegs), and so are the arrays inside
+		// it, so that showing it costs what it holds and two shapes of one
+		// value show alike (see compactString).
 		if c.leafCount(maxConstDense) > maxConstDense {
-			if c.runs == nil {
-				c = compactConst(c.Elems, []PatternRun{{Len: len(c.Elems), Times: 1}})
-			}
-			return c.compactString()
+			return c.runForm().compactString()
 		}
 		return c.listString()
 	case ConstReal:
@@ -1990,7 +1987,13 @@ func (b *binder) evalPatternRuns(n *BAssignPattern) (Const, bool) {
 			if failed {
 				break
 			}
-			runs = append(runs, PatternRun{Len: r.Len, Times: times})
+			// The passes over items with effects make one literal, not a
+			// run each for compactConst to join.
+			if last := len(runs) - 1; times == 1 && last >= 0 && runs[last].Times == 1 {
+				runs[last].Len += r.Len
+			} else {
+				runs = append(runs, PatternRun{Len: r.Len, Times: times})
+			}
 		}
 	}
 	if failed {

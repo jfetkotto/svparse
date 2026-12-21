@@ -119,16 +119,32 @@ func normalizeSegsBy(segs []seg, same func(a, b Const) bool) []seg {
 	// this ends; the bound only guards against a rule this misses.
 	for range 4*len(segs) + 8 {
 		changed := false
-		// Join adjacent literals.
+		// Join adjacent literals, each group in one new slice, so that many
+		// literals in a row cost what their items do.
 		var joined []seg
-		for _, s := range segs {
-			if last := len(joined) - 1; last >= 0 && s.times == 1 && joined[last].times == 1 {
-				p := &joined[last]
-				p.items = append(p.items[:len(p.items):len(p.items)], s.items...)
-				changed = true
+		for i := 0; i < len(segs); {
+			j := i + 1
+			if segs[i].times == 1 {
+				for j < len(segs) && segs[j].times == 1 {
+					j++
+				}
+			}
+			if j == i+1 {
+				joined = append(joined, segs[i])
+				i = j
 				continue
 			}
-			joined = append(joined, s)
+			n := 0
+			for _, s := range segs[i:j] {
+				n += len(s.items)
+			}
+			items := make([]Const, 0, n)
+			for _, s := range segs[i:j] {
+				items = append(items, s.items...)
+			}
+			joined = append(joined, seg{items, 1})
+			changed = true
+			i = j
 		}
 		var out []seg
 		push := func(s seg) {
@@ -599,8 +615,19 @@ func (c Const) listString() string {
 	return sb.String()
 }
 
+// runForm is c in the normal form of its runs: a plain array is put in it
+// first.
+func (c Const) runForm() Const {
+	if c.runs == nil && len(c.Elems) > 0 {
+		return compactConst(c.Elems, []PatternRun{{Len: len(c.Elems), Times: 1}})
+	}
+	return c
+}
+
 // compactString shows a compact array too long to list, a run given many
-// times as "n{...}" (the form of a replication, LRM 10.9.1).
+// times as "n{...}" (the form of a replication, LRM 10.9.1). The arrays
+// inside it are shown the same way, whatever their own size: a table of many
+// small rows each different would otherwise be listed value by value.
 func (c Const) compactString() string {
 	var sb strings.Builder
 	sb.WriteString("'{")
@@ -619,7 +646,7 @@ func (c Const) compactString() string {
 		id := ident{&e.Elems[0], e.runs, len(e.Elems)}
 		t, ok := shown[id]
 		if !ok {
-			t = e.String()
+			t = e.runForm().compactString()
 			shown[id] = t
 		}
 		return t
