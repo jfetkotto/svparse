@@ -432,11 +432,22 @@ note under it. The history of how v2.0.1 was built is in git.
       reported as not declared, though LRM 13.5 footnote 42 allows leaving
       them out for a task or void function (note
       `call-without-parentheses-not-resolved.md`). Already so on devel.
-- [ ] `bugfix/assoc-index-type-cycle-overflow`: `typedef struct{}l_t[C]
+- [x] `bugfix/assoc-index-type-cycle-overflow`: `typedef struct{}l_t[C]
       typedef struct{l_t A;}c_t [C] typedef c_t C` overflows the stack in
       `sema.unfinished`, which follows an associative array's index type
       without a guard against a cycle; `svparse check` crashes. Found by
       `FuzzElaborate` once it ran the name check first. Already so on devel.
+      A typedef now gets its target only once complete, and none that
+      leads back to a typedef still being resolved, through an element or an
+      index type: queues, dynamic and associative arrays closing such a
+      cycle overflowed or hung too.
+- [ ] `bugfix/unit-typedef-used-before-declaration`: a type used before its
+      typedef in `$unit` (`typedef c_t x_t; typedef int c_t;` outside any
+      module), or in a module's parameter port list before the body's
+      typedef (`module m #(parameter type T = c_t); typedef int c_t;`), is
+      accepted; LRM 6.18 has the declaration precede any reference, and
+      slang reports `used before its declaration`. `typedefLater` looks only
+      in modules and packages. Already so on devel.
 - [ ] `bugfix/upward-let-sequence-property`: a let, sequence or property
       called by a simple name declared only in a module above
       (`slang/lookup/upward-lookup-of-sequences-properties-and-lets`) is

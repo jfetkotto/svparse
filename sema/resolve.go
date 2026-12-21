@@ -531,23 +531,35 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	defer delete(busy, sym)
 	alias := &Alias{Name: td.Name}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias)) // a recursive mention (a class holding a handle to itself) finds the alias
+	// The target is built aside and set once complete: the alias stays
+	// unfinished while its dimensions are resolved, so "typedef int C [C]"
+	// finds it so in its index type.
+	var target Type
 	b.withScope(sym.Scope, func() {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
-			alias.Target = b.resolveType(&u.Type)
+			target = b.resolveType(&u.Type)
 		case *ast.Struct, *ast.Union, *ast.Enum:
-			alias.Target = b.aggregate(u, td.Name)
+			target = b.aggregate(u, td.Name)
 		default:
-			alias.Target = Invalid
+			target = Invalid
 		}
 		// "typedef rec_t list_t [3];" is an array of rec_t (LRM 6.18).
-		if alias.Target != nil {
-			alias.Target = b.wrapUnpacked(alias.Target, td.UnpackedDims, td.Position)
+		if target != nil {
+			target = b.wrapUnpacked(target, td.UnpackedDims, td.Position)
 		}
 	})
-	if alias.Target == nil {
-		alias.Target = Invalid
+	// A typedef still being resolved, this one or one that led here, found
+	// in the target as an element or an associative array's index type means
+	// the type is defined in terms of itself, which LRM 6.18 forbids (a type
+	// is declared before it is referred to, and a forward typedef does not
+	// complete it). It is left without a type, so the types are never a cycle
+	// that whatever walks them would not come out of. selfReferenceRules
+	// reports it from the declarations.
+	if target == nil || unfinished(target) != nil {
+		target = Invalid
 	}
+	alias.Target = target
 	return alias
 }
 
