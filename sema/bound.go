@@ -240,7 +240,7 @@ type BAssignPattern struct {
 	Keys []BoundExpr
 	// Runs, unless nil, say how Items repeat: each run takes the next Len
 	// items, in order, and gives them Times over. Nil if every item is given
-	// once.
+	// once, and always for a struct, whose Items[i] is member i.
 	Runs []PatternRun
 }
 

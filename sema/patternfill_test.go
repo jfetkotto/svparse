@@ -60,7 +60,13 @@ func TestPatternRunsAreCompact(t *testing.T) {
   logic [7:0] big [16777216];
   int six [6];
   s_t s;
-  initial begin big[0] = 0; six[0] = 0; s.a = 0; end
+  typedef struct packed { logic [3:0] x; } p_t;
+  typedef struct { p_t a; p_t b; int c; } n_t;
+  typedef int T;
+  typedef struct { T a; T b; byte c; } t_t;
+  n_t ns;
+  t_t ts;
+  initial begin big[0] = 0; six[0] = 0; s.a = 0; ns.c = 0; ts.c = 0; end
 endmodule`)
 	top := defScope(t, m, c, "top")
 	typeOf := func(name string) Type {
@@ -98,6 +104,10 @@ endmodule`)
 		{"six", "'{int: 4}", 1, "[{1 6}]", "4 4 4 4 4 4"},
 		{"s", "'{default: 1}", 3, "[]", "1 1 1"},
 		{"s", "'{a: 1, b: 2, c: 3}", 3, "[]", "1 2 3"},
+		// Members of one type object are still one item each.
+		{"ns", "'{default: 1}", 3, "[]", ""},
+		{"ts", "'{default: 1}", 3, "[]", "1 1 1"},
+		{"ts", "'{T: 4, default: 1}", 3, "[]", "4 4 1"},
 	} {
 		p := bind(tc.target, tc.expr)
 		if len(p.Items) != tc.items || len(p.ElemTypes) != tc.items || fmt.Sprint(p.Runs) != tc.runs {
@@ -107,7 +117,7 @@ endmodule`)
 		switch tc.target {
 		case "big":
 			size = 16777216
-		case "s":
+		case "s", "ns", "ts":
 			size = 3
 		}
 		if p.Len() != size {
@@ -128,6 +138,10 @@ endmodule`)
 		if strings.Join(got, " ") != tc.values {
 			t.Errorf("%s: elements %v, want %s", tc.expr, got, tc.values)
 		}
+	}
+	// A struct's members that share a value share the bound value.
+	if p := bind("ns", "'{default: 1}"); p.Items[0] != p.Items[1] || p.Runs != nil {
+		t.Error("members a and b of one type should share one bound value, without runs")
 	}
 	// The value between index keys is bound once, however many stretches it
 	// fills.

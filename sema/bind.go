@@ -2519,8 +2519,16 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				return n
 			}
 		}
-		n.add(item, et, size)
-		n.repeat(1, run)
+		if memberTypes != nil {
+			// A struct's members are one item each, so that Items[i] is
+			// member i; members that share a value share the bound value.
+			for range run {
+				n.add(item, et, size)
+			}
+		} else {
+			n.add(item, et, size)
+			n.repeat(1, run)
+		}
 		i += run
 	}
 	for name := range named {

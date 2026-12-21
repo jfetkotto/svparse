@@ -692,9 +692,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `perf/pattern-items-per-element`: a bound assignment pattern holds
       what is written in it: `BAssignPattern.Items` has a value given to many
       elements (`default:`, a type key, a replication, the stretches between
-      index keys) once, and the new `Runs` say how the items repeat (nil when
-      each is given once, so a struct pattern or a plain list reads as
-      before); `Len` and `Elements` give every element. The value between
+      index keys) once, and the new `Runs` say how the items repeat. `Runs`
+      is nil for a struct target, whose `Items[i]` is member i, and for a
+      plain list, which read as before; `Len` and `Elements` give every
+      element. The value between
       index keys is bound once for all its stretches. `s_t arr [2**24]; arr =
       '{default: 0};` peaks at 10 MB, not 549 MB, and three 2^24-element
       patterns (a default, `'{8388608{a, b}}`, two index keys) at 10 MB, not
