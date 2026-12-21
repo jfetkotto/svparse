@@ -120,6 +120,10 @@ type binder struct {
 	// is set once they passed the limit (see patternItems).
 	patScale, patTotal int64
 	patOver            bool
+	// upCalls, set by the name check only, collects the calls of tasks and
+	// functions that are not visible where they are written (see
+	// upwardCall).
+	upCalls *[]pendingUpward
 }
 
 type convKey struct {

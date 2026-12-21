@@ -219,6 +219,12 @@ type Env struct {
 	// typed by the declaring module's default parameters, if at all.
 	// Elaboration sets it.
 	Hierarchy func(path []string) (sym *Symbol, rest []string, env *Env, ok bool)
+	// Subroutines, if set, finds the task or function that a call by a simple
+	// name, which no scope around the call declares, reaches from where the
+	// environment is: the first declared in a scope above, through the
+	// instances up to the root (LRM 23.8, 23.8.1). A call bound with it is
+	// checked as a call of what it finds. Elaboration sets it.
+	Subroutines SubroutineFinder
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -237,7 +243,7 @@ type Env struct {
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
 	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
-		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil &&
+		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
 		env.Missing == nil && env.Named == nil && len(env.statics) == 0
 }
 
@@ -266,6 +272,27 @@ func (env *Env) reached(path []string) (*Symbol, []string, *Env, bool) {
 		}
 	}
 	return nil, nil, nil, false
+}
+
+// SubroutineFinder finds the task or function a call of name reaches upward
+// (see Env.Subroutines), or nil. An interface rather than a func, so that
+// setting one for each of many environments need not allocate.
+type SubroutineFinder interface {
+	Subroutine(name string) *Symbol
+}
+
+// subroutine is what env.Subroutines, the first set along the Instance chain,
+// finds for a call of name, or nil.
+func (env *Env) subroutine(name string) *Symbol {
+	for ; env != nil; env = env.Instance {
+		if env.Subroutines != nil {
+			return env.Subroutines.Subroutine(name)
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil
 }
 
 // connected is the environment of the interface instance behind sym, or nil.

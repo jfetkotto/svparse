@@ -1238,16 +1238,27 @@ type UpwardRef struct {
 	Scope *Scope   // where the name is written
 	Path  []string // its components, {"a", "b", "c"}
 	At    ast.Position
+	// Call, if set, is the call of a task or function the name is the callee
+	// of. With a simple name, Path {"f"}, no scope around the call declares
+	// it, and it is looked for in the scopes above the instance until a task
+	// or function of that name is found (LRM 23.8, 23.8.1); with a dotted one,
+	// "u.f(x)", it is the task or function of the scope that path reaches
+	// (LRM 23.8). See CheckUpwardCall.
+	Call *ast.Call
 }
 
 func (m *Model) noteUpward(s *Scope, e ast.Expr, path []string) {
+	m.noteUpwardRef(e, UpwardRef{Scope: s, Path: path, At: e.Pos()})
+}
+
+func (m *Model) noteUpwardRef(e ast.Expr, r UpwardRef) {
 	m.upMu.Lock()
 	defer m.upMu.Unlock()
 	if m.upward == nil {
 		m.upward = map[ast.Expr]UpwardRef{}
 	}
 	if _, seen := m.upward[e]; !seen {
-		m.upward[e] = UpwardRef{Scope: s, Path: path, At: e.Pos()}
+		m.upward[e] = r
 	}
 }
 

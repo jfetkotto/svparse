@@ -33,13 +33,125 @@ func (e *elaborator) checkUpward(d *Design) {
 		for s := r.Scope; s != nil && at == nil; s = s.Parent {
 			at = nodes[s]
 		}
+		if r.Call != nil && len(r.Path) == 1 {
+			e.checkUpwardCall(r, at)
+			continue
+		}
+		checked := map[*sema.Symbol]bool{}
+	nodes:
 		for _, n := range at {
 			if !n.seesUpward(r.Path[0]) {
 				e.errorf(diag.CodeUndeclared, "23.8", r.At, "%q is not declared, and no %q is visible above %s", strings.Join(r.Path, "."), r.Path[0], n.Path())
 				break
 			}
+			if r.Call == nil {
+				continue
+			}
+			sym := n.calleeUpward(r.Path)
+			if sym == nil || checked[sym] {
+				continue
+			}
+			checked[sym] = true
+			switch sym.Kind {
+			case sema.SymFunction, sema.SymTask:
+				e.addAll(e.model.CheckUpwardCall(r, sym))
+			case sema.SymVariable, sema.SymNet, sema.SymParameter, sema.SymPort, sema.SymGenvar, sema.SymEnumMember,
+				sema.SymInstance, sema.SymGenerateBlock, sema.SymBlock:
+				// Only a task or function is called (LRM 13.5, Syntax
+				// 13-3: a tf_call names a tf_identifier). A sequence,
+				// property or let is instantiated with arguments too.
+				e.errorf(diag.CodeInvalidExpression, "13.5", r.At, "%q is not a task or function, and cannot be called", strings.Join(r.Path, "."))
+				break nodes
+			}
 		}
 	}
+}
+
+// calleeUpward is what the callee path of a call inside n, "u.f" or "u.g.f",
+// reaches when its first component is the name of an instance or block found
+// upward from n (LRM 23.8 steps b and c): the first scope at or above n with a
+// child of that name, then down through children, and the declaration of the
+// last name there, whatever it is. It is nil when the path cannot be followed
+// this way (a declaration that is not a node, an array without an index, an
+// unresolved instance) or the last name is not declared there: a name that is
+// not there is reported where hierarchical names are resolved.
+func (n *Node) calleeUpward(path []string) *sema.Symbol {
+	var cur *Node
+	for scope := n; scope != nil; scope = scope.Parent {
+		if cur = scope.Child(path[0]); cur != nil {
+			break
+		}
+		for _, c := range scope.Children {
+			if ident.ElemOf(c.Name, path[0]) {
+				return nil
+			}
+		}
+		if scope.Scope != nil {
+			if _, ok := scope.Scope.Own(path[0]); ok {
+				return nil
+			}
+		}
+	}
+	if cur == nil {
+		return nil
+	}
+	for _, name := range path[1 : len(path)-1] {
+		if cur = cur.Child(name); cur == nil {
+			return nil
+		}
+	}
+	if cur.Scope == nil {
+		return nil
+	}
+	sym, _ := cur.Scope.Own(path[len(path)-1])
+	return sym
+}
+
+// checkUpwardCall reports the call r.Call of a task or function that no scope
+// around it declares, if one of the instances at, those containing it, finds
+// none above (LRM 23.8.1), and otherwise checks its arguments against each
+// task or function found.
+func (e *elaborator) checkUpwardCall(r sema.UpwardRef, at []*Node) {
+	checked := map[*sema.Symbol]bool{}
+	for _, n := range at {
+		sym := n.subroutineAbove(r.Path[0])
+		if sym == nil {
+			e.errorf(diag.CodeUndeclared, "23.8.1", r.At, "task or function %q is not declared, here or in a module above %s", r.Path[0], n.Path())
+			return
+		}
+		if !checked[sym] {
+			checked[sym] = true
+			e.addAll(e.model.CheckUpwardCall(r, sym))
+		}
+	}
+}
+
+// subroutines is a node as the sema.SubroutineFinder of its environment: a
+// pointer kept in an interface, so setting it allocates nothing.
+type subroutines Node
+
+// Subroutine is the task or function a call of name reaches upward from the
+// node (see subroutineAbove).
+func (s *subroutines) Subroutine(name string) *sema.Symbol {
+	return (*Node)(s).subroutineAbove(name)
+}
+
+// subroutineAbove is the task or function called name that a call inside n,
+// not declared where it is written, reaches (LRM 23.8, 23.8.1): the first one
+// declared in a scope enclosing n, looking outward through blocks and then
+// through the instances above, up to the root. Only tasks and functions
+// declared in those scopes count, not other names, imports or the contents of
+// instances beside them. nil if there is none.
+func (n *Node) subroutineAbove(name string) *sema.Symbol {
+	for scope := n; scope != nil; scope = scope.Parent {
+		if scope.Scope == nil {
+			continue
+		}
+		if sym, ok := scope.Scope.Own(name); ok && (sym.Kind == sema.SymFunction || sym.Kind == sema.SymTask) {
+			return sym
+		}
+	}
+	return nil
 }
 
 // awaitBound waits for Options.Bound, and reports false if the context was

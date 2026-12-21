@@ -406,6 +406,47 @@ note under it. The history of how v2.0.1 was built is in git.
       11.2.1, `return $bits(top.c.pc);` is accepted, slang reports both. An
       elaboration-time constant `$typename` (LRM 20.6.1): `localparam string
       S = $typename(c.pc);` is accepted, slang reports it.
+- [x] `bugfix/upward-task-call`: a task or function called by a simple name
+      that no scope around the call declares is looked for in the scopes
+      above each instance (LRM 23.8, 23.8.1, 26.3) instead of being reported
+      as undeclared, and a dotted call `o.t()` whose first name is an
+      instance found upward is followed to its task or function. A call
+      resolved so is checked as a call of what it finds: its arguments (LRM
+      13.5), a void function or task used as a value (LRM 13.3, 13.4.1) and a
+      task called from a function (LRM 13.4); a dotted one that reaches a
+      variable, instance or block is reported (LRM 13.5). A call no instance
+      resolves is reported per instance (LRM 23.8.1), and one in a package
+      still is (LRM 26.2). Seen in Caliptra (note
+      `svparse-upward-task-call-not-declared.md`).
+- [ ] `bugfix/upward-call-kind-rules`: a dotted upward call through a named
+      block that is not an elaborated node, or through an instance array
+      without an index, is not followed: neither what it reaches nor its
+      arguments are checked.
+- [ ] `bugfix/call-of-a-value`: a call of a variable declared in the calling
+      module (`v(1);`), or of one reached downward (`o.v(1);` with `o` an
+      instance of the module), is accepted; only a task or function is
+      called (LRM 13.5, Syntax 13-3). slang reports `expression is not
+      callable`. Already so on devel.
+- [ ] `bugfix/call-without-parentheses`: a task or void function called
+      without parentheses (`poke;`) found only above the instance is
+      reported as not declared, though LRM 13.5 footnote 42 allows leaving
+      them out for a task or void function (note
+      `call-without-parentheses-not-resolved.md`). Already so on devel.
+- [ ] `bugfix/assoc-index-type-cycle-overflow`: `typedef struct{}l_t[C]
+      typedef struct{l_t A;}c_t [C] typedef c_t C` overflows the stack in
+      `sema.unfinished`, which follows an associative array's index type
+      without a guard against a cycle; `svparse check` crashes. Found by
+      `FuzzElaborate` once it ran the name check first. Already so on devel.
+- [ ] `bugfix/upward-let-sequence-property`: a let, sequence or property
+      called by a simple name declared only in a module above
+      (`slang/lookup/upward-lookup-of-sequences-properties-and-lets`) is
+      reported. LRM 23.8 names tasks, functions, named blocks and generate
+      blocks for the upward search; slang looks these up too. Needs a
+      reading of 16.8, 16.12 and 11.12 before deciding.
+- [ ] `bugfix/wildcard-import-after-call`: a call of `f` that two wildcard
+      imports of one scope supply, one written after the call, is reported,
+      though only an import before the reference counts (LRM 26.3 Example 3,
+      `slang/lookup/wildcard-import-lookup-4`). Already so on devel.
 - [ ] `bugfix/takeover-env-types`: elaborated again with `Options.Previous`
       and nothing changed, the top `m` of
       `slang/parameter/type-parameters.sv` has an environment whose `Types`
