@@ -108,9 +108,13 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 	case *ast.Union:
 		members = u.Members
 	case *ast.TypeAlias:
-		if u.Type.PackageQualifier == "" && sameName(u.Type.Name, td.Name) {
+		if u.Type.PackageQualifier == "" && sameName(u.Type.Name, td.Name) && c.typedefLater(sym.Scope, sym, &u.Type) {
 			return // "typedef a_t a_t;" is reported as a use before declaration
 		}
+		// After "typedef a_t;", or in a scope typedefLater does not look in,
+		// "typedef a_t a_t [$];" names the type it declares: a forward
+		// typedef is incomplete until the final definition (LRM 6.18), so it
+		// is defined in terms of itself.
 	}
 	report := func(at ast.Position, message string) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: at, Message: message})

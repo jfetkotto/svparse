@@ -165,6 +165,93 @@ func TestParameterDefaultNamesTypedefDeclaredBelow(t *testing.T) {
 	}
 }
 
+// A typedef that names itself is reported once: as a use before its
+// declaration where that check looks, and otherwise, after a forward typedef
+// or in a scope it does not look in, as a type defined in terms of itself
+// (LRM 6.18).
+func TestTypedefNamingItselfIsReportedOnce(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{"typedef C C [$]; C x;", "undeclared-identifier"},
+		{"typedef C C; C x;", "undeclared-identifier"},
+		{"typedef C; typedef C C [$]; C x;", "invalid-type"},
+		{"typedef C; typedef C C [3]; C x;", "invalid-type"},
+		{"typedef C; typedef C C; C x;", "invalid-type"},
+	} {
+		for _, src := range []string{
+			"module m; " + tc.body + " endmodule",
+			"package p; " + tc.body + " endpackage",
+		} {
+			c := NewCompilation(Options{})
+			c.AddFile(parseFile(t, "t.sv", src))
+			if got := codes(c.Model().CheckNames()); got != tc.want {
+				t.Errorf("%s\ngot %q, want %q", src, got, tc.want)
+			}
+		}
+	}
+	for _, src := range []string{
+		"typedef C; typedef C C [$]; module m; C x; endmodule",
+		"typedef C C [$]; module m; C x; endmodule",
+		"class k; typedef C; typedef C C [$]; C x; endclass module m; k h; endmodule",
+		"interface i; typedef C C; C x; endinterface module m; i u (); endmodule",
+		"module m; if (1) begin : b typedef C; typedef C C [3]; C x; end endmodule",
+	} {
+		c := NewCompilation(Options{})
+		c.AddFile(parseFile(t, "t.sv", src))
+		if got := codes(c.Model().CheckNames()); got != "invalid-type" {
+			t.Errorf("%s\ngot %q, want invalid-type", src, got)
+		}
+	}
+}
+
+// A forward typedef completed by another type is legal in every scope.
+func TestForwardTypedefCompletedByAnotherType(t *testing.T) {
+	for _, src := range []string{
+		"module m; typedef C; typedef int C [$]; C x; endmodule",
+		"typedef C; typedef byte C [3]; module m; C x; endmodule",
+		"class k; typedef C; typedef int C; C x; endclass module m; k h; endmodule",
+		"interface i; typedef C; typedef int C [2]; C x; endinterface module m; i u (); endmodule",
+	} {
+		c := NewCompilation(Options{})
+		c.AddFile(parseFile(t, "t.sv", src))
+		if got := codes(c.Model().CheckNames()); got != "" {
+			t.Errorf("%s\ngot %q", src, got)
+		}
+	}
+}
+
+// Names in a parameter's value that refer to no type are not uses of a
+// typedef of the same name declared below: a structure pattern's member keys
+// (LRM 10.9.2), member selects, named arguments and package-qualified names.
+// An array pattern's key may name a type (A.6.7.1), and is looked at.
+func TestParameterNamesThatAreNotTypesAreLetBe(t *testing.T) {
+	for _, src := range []string{
+		"module m; typedef struct { int C; } s_t; localparam s_t S = '{C: 1}; typedef int C; C c; endmodule",
+		"module m; typedef struct { int C; } s_t; localparam s_t S = s_t'{C: 3}; typedef int C; C c; endmodule",
+		"module m; typedef struct { int C; } s_t; localparam s_t S [2] = '{'{C: 1}, '{C: 2}}; typedef int C; C c; endmodule",
+		"module m; typedef struct { int C; } i_t; typedef struct { i_t C; } o_t; localparam o_t S = '{C: '{C: 1}}; typedef int C; C c; endmodule",
+		"module m; typedef struct { int C; } s_t; localparam s_t S = '{C: 1}; localparam int W = S.C; typedef int C; C c; endmodule",
+		"module m; function automatic int f(int C); return C; endfunction localparam int W = f(.C(2)); typedef int C; C c; endmodule",
+		"package p; localparam int C = 1; endpackage module m; localparam int W = p::C; typedef int C; C c; endmodule",
+	} {
+		c := NewCompilation(Options{})
+		c.AddFile(parseFile(t, "t.sv", src))
+		if got := codes(c.Model().CheckNames()); got != "" {
+			t.Errorf("%s\ngot %q", src, got)
+		}
+	}
+	for _, src := range []string{
+		"module m; localparam int A [2] = '{C: 1, default: 0}; typedef int C; C c; endmodule",
+		"module m; typedef int a_t [2]; localparam a_t A = a_t'{C: 1, default: 0}; typedef int C; C c; endmodule",
+		"module m; localparam int A [2] = '{C'(0): 1, default: 0}; typedef int C; C c; endmodule",
+	} {
+		c := NewCompilation(Options{})
+		c.AddFile(parseFile(t, "t.sv", src))
+		if got := codes(c.Model().CheckNames()); got != "undeclared-identifier" {
+			t.Errorf("%s\ngot %q, want undeclared-identifier", src, got)
+		}
+	}
+}
+
 // A class is held by handle, so a struct may hold one that declares the struct.
 func TestAClassHandleDoesNotMakeAStructHoldItself(t *testing.T) {
 	src := "module m; class c; typedef struct { c h; int k; } s_t; s_t s; endclass endmodule"

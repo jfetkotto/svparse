@@ -443,12 +443,34 @@ note under it. The history of how v2.0.1 was built is in git.
       cycle overflowed or hung too. Such a cycle through a type parameter
       no instance can override (`localparam type T = C; typedef T q_t [$];
       typedef q_t C;`) is reported too, and so is a typedef that a
-      parameter's default names above its declaration (LRM 6.18).
+      parameter's default names above its declaration (LRM 6.18), but not
+      a structure pattern's member key. A typedef that names itself after
+      a forward typedef (`typedef C; typedef C C [$];`), or in a scope the
+      use-before-declaration check does not look in, is reported once.
 - [ ] `bugfix/unit-typedef-used-before-declaration`: a type used before its
-      typedef in `$unit` (`typedef c_t x_t; typedef int c_t;` outside any
-      module) is accepted; LRM 6.18 has the declaration precede any
-      reference, and slang reports `used before its declaration`.
+      typedef is reported only in a module or a package, by a type name
+      (`typeName`) or by a parameter's default (`paramTypedefLater`). These
+      are accepted, and slang reports each (`used before its declaration`
+      or `use of undeclared identifier`), LRM 6.18 having the declaration
+      precede any reference:
+      `$unit` (`typedef c_t x_t; typedef int c_t;` outside any module);
+      an interface (`interface i; typedef c_t x_t; typedef int c_t; ...`);
+      `localparam type T = C; typedef int C;` in an interface, a program,
+      a generate block or a class; a variable's value (`module m; int x =
+      $bits(C); typedef int C; endmodule`); and a parameter's declared type
+      (`module m; localparam s_t S = 0; typedef int s_t; endmodule`).
       `typedefLater` looks only in modules and packages. Already so on devel.
+- [ ] `bugfix/array-pattern-key-type-nested`: an array pattern's key that
+      names a typedef declared below is reported only in a parameter's own
+      pattern or a typed one (`localparam int A [2] = '{C: 1, default: 0};
+      typedef int C;`). Inside a nested untyped pattern a bare-name key is
+      let be, since without the pattern's type it may be a structure member
+      (LRM 10.9.1, 10.9.2, A.6.7.1).
+- [ ] `bugfix/enum-in-type-parameter-default`: `module m; localparam type E
+      = enum {C0, C1}; localparam E V = C1; E e; endmodule` reports `C1` as
+      not declared and not constant; slang accepts it. Needs a reading of
+      LRM 6.19 and 6.20.3 on where the members of an enum written as a type
+      parameter's default are declared. Already so on devel.
 - [ ] `bugfix/overridable-type-parameter-cycle`: a cycle through the default
       of a type parameter an instance could override, `module m; typedef C;
       parameter type T = C; typedef T q_t [$]; typedef q_t C; C x;

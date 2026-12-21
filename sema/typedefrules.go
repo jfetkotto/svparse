@@ -159,9 +159,40 @@ func (c *nameChecker) paramTypedefLater(s *Scope, p *ast.Parameter) {
 	if s.Kind != ScopeModule && s.Kind != ScopePackage || len(c.typedefIndex(s)) == 0 {
 		return
 	}
-	ast.Inspect(p.DefaultExpr, func(n ast.Node) bool {
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
 		var t ast.Type
 		switch x := n.(type) {
+		case *ast.AssignPattern:
+			// A key that is a bare name is a member of a structure pattern
+			// (structure_pattern_key in A.6.7.1, LRM 10.9.2), and may name a
+			// type or a constant only in an array pattern (array_pattern_key).
+			// It is looked at only where the pattern is known to build an
+			// array: typed so, or the parameter's own value declared so.
+			array := false
+			if x.Type != nil {
+				ast.Inspect(x.Type, visit)
+				t, _ := c.m.ResolveTypeExpr(s, x.Type)
+				array = indexedByKey(t)
+			} else if n == p.DefaultExpr {
+				t, _ := c.m.ResolveType(s, &p.Type)
+				array = len(p.UnpackedDims) > 0 || indexedByKey(t)
+			}
+			for _, it := range x.Items {
+				if pi, ok := it.(*ast.PatternItem); ok {
+					if pi.Key != nil && (array || !keyIsName(pi.Key)) {
+						ast.Inspect(pi.Key, visit)
+					}
+					if pi.Value != nil {
+						ast.Inspect(pi.Value, visit)
+					}
+					continue
+				}
+				if it != nil {
+					ast.Inspect(it, visit)
+				}
+			}
+			return false
 		case *ast.Type:
 			if x.PackageQualifier != "" || x.Inline != nil || !namesUserType(x) {
 				return true
@@ -177,5 +208,27 @@ func (c *nameChecker) paramTypedefLater(s *Scope, p *ast.Parameter) {
 				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
 		}
 		return true
-	})
+	}
+	ast.Inspect(p.DefaultExpr, visit)
+}
+
+// indexedByKey reports whether t is an unpacked or packed array, whose
+// assignment pattern keys are indexes or types (array_pattern_key, A.6.7.1).
+func indexedByKey(t Type) bool {
+	switch Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray, *PackedArray:
+		return true
+	}
+	return false
+}
+
+// keyIsName reports whether an assignment pattern key is a bare name.
+func keyIsName(k ast.Expr) bool {
+	switch x := k.(type) {
+	case *ast.Ident:
+		return true
+	case *ast.TypeOrExpr:
+		return keyIsName(x.X)
+	}
+	return false
 }
