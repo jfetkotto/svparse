@@ -258,17 +258,21 @@ func (p *bitPacker) pack(c Const, t Type, depth int) bool {
 		case *AssocArray:
 			elemT = func(int) Type { return rt.Elem } // Elems are in index order
 		case *Struct:
-			if len(rt.Members) != len(c.Elems) {
+			if len(rt.Members) != c.Len() {
 				return false
 			}
 			elemT = func(i int) Type { return rt.Members[i].Type }
 		default:
 			return false
 		}
-		for i, e := range c.Elems {
+		// A compact array is read element by element; put stops the walk
+		// once the stream is wider than any value can be.
+		i := 0
+		for e := range c.Elements() {
 			if !p.pack(e, elemT(i), depth+1) {
 				return false
 			}
+			i++
 		}
 		return true
 	}
@@ -311,7 +315,7 @@ func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 			return Const{}, false
 		}
 		n := u.rest / e.fixed
-		if n > maxConstElems {
+		if n > maxConstDense {
 			return Const{}, false
 		}
 		u.rest = 0
@@ -368,7 +372,7 @@ func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 		}
 		return intConst(x), true
 	}
-	if n > maxConstElems {
+	if n > maxConstDense {
 		return Const{}, false
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, n)}

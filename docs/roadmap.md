@@ -885,14 +885,35 @@ note under it. The history of how v2.0.1 was built is in git.
       (`'{default: v}`, a replication) is bound, and for a constant evaluated,
       once and shared (LRM 10.9.1). `logic [7:0] mem [0:1048575] = '{default: '0};`
       peaks at 39 MB, not 270 MB.
-- [ ] `perf/constant-array-fill`: the value of a large constant array still has
-      one `sema.Const` (152 bytes) per element, made twice (evaluation, then
-      conversion to the parameter's type): a 1M-element `localparam` with
-      `'{default: v}` peaks at about 520 MB. Needs a compact fill form for
-      `Const`, an API decision. A larger one is refused (`maxConstElems`,
-      2^20 values, a limit of this tool citing no clause, with no
-      follow-on errors at its uses); the user decided it stays at 2^20 until
-      this compact storage lands, and this branch raises it.
+- [x] `perf/constant-array-fill`: an array constant whose elements repeat
+      (`'{default: v}`, a replication, the stretches between index keys, a
+      variable's default) is compact: `Const.Elems` holds each repeated
+      stretch once and the new `Runs()` says how often (as `BAssignPattern`
+      does), with `Len`, `Elem` and `Elements` to read the elements. It is
+      evaluated, converted, indexed, compared and hashed run by run; a
+      constant function writes a compact array out on its first store, or,
+      past 2^20 elements, splits the run it writes. `maxConstElems` is now
+      2^24 values (LRM 7.4.2), so `int P [2**21]` and a `[1024][2048]` byte
+      table evaluate, each in under 10 MB; what builds values one by one (a
+      slice, a concatenation, an array method, a bit-stream cast, `new[n]`,
+      a queue method on a compact queue) stays at 2^20 (`maxConstDense`).
+      A 1M-element `localparam` with `'{default: v}` peaks at 65 MB, not
+      470 MB: what is left is its text in the instance's signature (below).
+- [ ] `perf/instance-signature-values`: an instance's signature
+      (`elab.signature`) holds the text of each parameter value, so a
+      1M-element `localparam` still costs about 60 MB there (its value costs
+      a few KB). A compact value of more than 2^20 values is shown by its
+      runs, but one at or under that is listed element by element, as
+      `Const.String` always did; keying the signature on the values
+      themselves would remove the cost.
+- [ ] `bugfix/pattern-default-nested-pattern`: `'{default: '{default: 8'd7}}`
+      for `logic [7:0] P [4][8]` gives each element 7. LRM 10.9.1 applies a
+      default to a subarray only when it is a simple bit vector, matches the
+      self-determined type of the value or is not an array, and an assignment
+      pattern has no self-determined type, so the default descends to the
+      `logic [7:0]` elements, each `'{default: 8'd7}` as a packed pattern
+      (8'hff); slang reads it so. A reading of the LRM to decide. Already so
+      on devel.
 - [x] `perf/claim-contention`: a subroutine's return and formal argument types
       are kept once worked out at the top of a request and read without a
       claim, and a claim that staged nothing publishes without the write lock.

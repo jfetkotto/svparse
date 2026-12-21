@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -23,7 +24,8 @@ const (
 	// limit. Nothing can be computed from it; $isunbounded tests for it.
 	ConstUnbounded
 	// ConstArray is an unpacked array or struct value: Elems holds one constant
-	// per element or member, in declaration order.
+	// per element or member, in declaration order, or for a compact array
+	// each repeated stretch once (see Const.Elems and Runs).
 	ConstArray
 	// ConstAssoc is an associative array value (LRM 7.8): Keys, in index
 	// order, and Elems, the value for each key.
@@ -50,12 +52,20 @@ type Const struct {
 	// elements on its way down (copy-on-write). The one exception is a slice
 	// that a running constant function made and has not shared, which it
 	// writes in place (see interp.setPath).
+	//
+	// An array whose elements repeat ("'{default: v}", a replication, the
+	// default of a variable) may be compact: Elems then holds each repeated
+	// stretch once, and Runs says how often it is given, so the value costs
+	// what is written in it, not what its type holds. Len, Elem and Elements
+	// read the elements of either form.
 	Elems []Const
 	// Keys are a ConstAssoc's keys, sorted by assocCmp; never changed in
 	// place either.
 	Keys []Const
 	// obj is the object of a ConstObject.
 	obj *object
+	// runs, unless nil, says how Elems repeat (see Runs); never changed.
+	runs *constRuns
 }
 
 func intConst(v svint.Value) Const { return Const{Kind: ConstInt, Int: v} }
@@ -97,11 +107,12 @@ func (c Const) String() string {
 	case ConstUnbounded:
 		return "$"
 	case ConstArray:
-		parts := make([]string, len(c.Elems))
-		for i, e := range c.Elems {
-			parts[i] = e.String()
+		// A compact value too large to list is shown by its runs, so that
+		// showing it costs what it holds.
+		if c.runs != nil && c.leafCount(maxConstDense) > maxConstDense {
+			return c.compactString()
 		}
-		return "'{" + strings.Join(parts, ", ") + "}"
+		return c.listString()
 	case ConstReal:
 		return fmt.Sprint(c.Real)
 	case ConstString:
@@ -1064,7 +1075,7 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		c, ok := b.evalRel(leaf, x, y)
 		return c.Int, ok
 	}
-	if len(x.Elems) != len(y.Elems) {
+	if x.Len() != y.Len() {
 		return svint.FromBool(false), true
 	}
 	elem := func(i int) Type {
@@ -1082,16 +1093,20 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		}
 		return Invalid
 	}
+	// A stretch of elements that are one item on each side compares once
+	// (see runCursor): its elements are all alike.
 	r := svint.FromBool(true)
-	for i := range x.Elems {
-		e, ok := b.aggregateEqual(n, op, Resolve(elem(i)), x.Elems[i], y.Elems[i])
-		if !ok {
-			return svint.Value{}, false
+	ok := true
+	eachPair(x, y, func(i, _ int, a, c Const) bool {
+		var e svint.Value
+		if e, ok = b.aggregateEqual(n, op, Resolve(elem(i)), a, c); !ok {
+			return false
 		}
 		r = svint.LogicalAnd(r, e)
-		if svint.Truth(r) == svint.Bit0 {
-			break
-		}
+		return svint.Truth(r) != svint.Bit0
+	})
+	if !ok {
+		return svint.Value{}, false
 	}
 	return r, true
 }
@@ -1269,10 +1284,13 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 			if c.Kind != ConstArray {
 				return b.notConst("10.10", el.Source(), "expected an array value")
 			}
-			items = c.Elems
+			if len(out.Elems)+c.Len() > maxConstDense {
+				return b.denseLimitAt(n.src, n.typ)
+			}
+			items = c.dense()
 		}
-		if len(out.Elems)+len(items) > maxConstElems {
-			return b.constLimitAt(n.src, n.typ)
+		if len(out.Elems)+len(items) > maxConstDense {
+			return b.denseLimitAt(n.src, n.typ)
 		}
 		for _, it := range items {
 			if isUnpackedAggregate(elem) {
@@ -1346,9 +1364,9 @@ func (b *binder) convAggregate(c Const, t Type, depth int) Const {
 	var key convKey
 	switch {
 	case c.Kind == ConstInt:
-		key = convKey{nil, t} // a fill: the same value all the way down
+		key = convKey{nil, nil, t} // a fill: the same value all the way down
 	case (c.Kind == ConstArray || c.Kind == ConstAssoc) && len(c.Elems) > 0:
-		key = convKey{&c.Elems[0], t}
+		key = convKey{&c.Elems[0], c.runs, t}
 	default:
 		return b.convValue(c, t, depth)
 	}
@@ -1402,13 +1420,17 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 		if c.Kind != ConstArray {
 			return c
 		}
-		n = len(c.Elems)
+		n = c.Len()
 		el := Type(nil)
 		if q, ok := rt.(*Queue); ok {
 			el = q.Elem
 			if q.Bound >= 0 && n > q.Bound+1 {
 				n = q.Bound + 1
-				c = Const{Kind: ConstArray, Elems: c.Elems[:n:n]}
+				if c.runs != nil {
+					c = c.prefix(n)
+				} else {
+					c = Const{Kind: ConstArray, Elems: c.Elems[:n:n]}
+				}
 			}
 		} else {
 			el = rt.(*DynamicArray).Elem
@@ -1419,29 +1441,34 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 	}
 	switch c.Kind {
 	case ConstArray:
-		if len(c.Elems) != n {
+		if c.Len() != n {
 			return c
 		}
 		// Converting a large value is real work: it counts against the step
-		// budget, so a loop that copies one cannot run free.
+		// budget, so a loop that copies one cannot run free. A compact one
+		// counts as its plain form would, so the budget runs out where it
+		// always did.
 		b.environment().steps += n / 16
+		_, isStruct := Resolve(t).(*Struct)
+		_, isUnion := Resolve(t).(*Union)
+		if c.runs != nil && !isStruct && !isUnion {
+			// Every element of an array has one type, so each item converts
+			// once for all its copies, and the runs stay as they are.
+			return c.mapItems(func(e Const) Const { return sub(e, elemT(0)) })
+		}
 		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
-		for i, e := range c.Elems {
-			out.Elems[i] = sub(e, elemT(i))
+		for i := range n {
+			out.Elems[i] = sub(c.Elem(i), elemT(i))
 		}
 		return out
 	case ConstInt:
 		if n < 1 || constTooLarge(t) {
 			return c
 		}
-		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 		if _, isArr := Resolve(t).(*UnpackedArray); isArr {
-			e := sub(c, elemT(0))
-			for i := range out.Elems {
-				out.Elems[i] = e
-			}
-			return out
+			return fillConst(sub(c, elemT(0)), n)
 		}
+		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 		for i := range out.Elems {
 			out.Elems[i] = sub(c, elemT(i))
 		}
@@ -1589,8 +1616,8 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 	if count < 1 {
 		return b.notConst("7.4.6", n.src, "the slice does not select a valid number of elements")
 	}
-	if count > maxConstElems {
-		return b.constLimitAt(n.src, n.typ)
+	if count > maxConstDense {
+		return b.denseLimitAt(n.src, n.typ)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
 	for i := range out.Elems {
@@ -1598,8 +1625,8 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 		if down {
 			idx = hi - int64(i)
 		}
-		if p, in := elemPos(t.Range, idx); in && p < len(arr.Elems) {
-			out.Elems[i] = arr.Elems[p]
+		if p, in := elemPos(t.Range, idx); in && p < arr.Len() {
+			out.Elems[i] = arr.Elem(p)
 			continue
 		}
 		d, ok := defaultValue(t.Elem)
@@ -1686,7 +1713,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 		elem = t.Elem
 	case *Queue:
 		elem = t.Elem
-		last := int64(len(arr.Elems)) - 1
+		last := int64(arr.Len()) - 1
 		saved := b.dollar
 		b.dollar = &last
 		defer func() { b.dollar = saved }()
@@ -1701,10 +1728,10 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	if !ok {
 		return b.notConst("7.4.6", n.src, "the index is not a known integer")
 	}
-	pos, in := idx, idx >= 0 && idx < int64(len(arr.Elems))
+	pos, in := idx, idx >= 0 && idx < int64(arr.Len())
 	if rng != nil {
 		p, inRange := elemPos(*rng, idx)
-		pos, in = int64(p), inRange && p < len(arr.Elems)
+		pos, in = int64(p), inRange && p < arr.Len()
 	}
 	if !in {
 		d, _ := defaultValue(elem)
@@ -1716,7 +1743,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 		}
 		return b.notConst("7.4.6", n.src, "index %d is outside the array", idx)
 	}
-	return arr.Elems[pos], true
+	return arr.Elem(int(pos)), true
 }
 
 // interfaceBehind returns the way to the interface or generate block that n
@@ -1769,8 +1796,8 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 		members = t.Members
 	}
 	for i, m := range members {
-		if ident.Same(m.Name, n.Field) && i < len(x.Elems) {
-			return x.Elems[i], true
+		if ident.Same(m.Name, n.Field) && i < x.Len() {
+			return x.Elem(i), true
 		}
 	}
 	return b.notConst("7.2", n.src, "no member %q in this constant", n.Field)
@@ -1783,6 +1810,9 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	}
 	if !isPackedType(n.typ) && constTooLarge(n.typ) {
 		return b.constLimitAt(n.src, n.typ)
+	}
+	if n.Runs != nil && !isPackedType(n.typ) {
+		return b.evalPatternRuns(n)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, 0, n.Len())}
 	// Items that bindPattern shared ("default:", a replication) are the same
@@ -1845,6 +1875,59 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 		}
 	}
 	return out, true
+}
+
+// evalPatternRuns evaluates an unpacked array pattern whose items repeat (see
+// BAssignPattern.Runs) to a compact constant with the same runs (see
+// Const.Elems): an item given to many elements is evaluated once and its
+// value shared, as evalPattern shares it, so "'{default: v}" costs one value
+// whatever the size of the array (LRM 10.9.1). A run holding an item with an
+// effect is evaluated for each element, in order, as evalPattern does.
+func (b *binder) evalPatternRuns(n *BAssignPattern) (Const, bool) {
+	var elems []Const
+	var runs []PatternRun
+	start := 0
+	failed := false
+	for _, r := range n.Runs {
+		items := n.Items[start : start+r.Len]
+		types := n.ElemTypes[start : start+r.Len]
+		start += r.Len
+		if failed {
+			b.alsoEval(items...)
+			continue
+		}
+		passes, times := 1, r.Times
+		if r.Times > 1 && slices.ContainsFunc(items, func(it BoundExpr) bool { return !withoutEffects(it) }) {
+			if len(elems)+r.Len*r.Times > maxConstDense {
+				return b.denseLimitAt(n.src, n.typ)
+			}
+			passes, times = r.Times, 1
+		}
+		for pass := range passes {
+			for i, it := range items {
+				c, ok := b.eval(it)
+				if !ok {
+					// The rest are evaluated for what they report, each once
+					// (see alsoEval), as are the later runs below.
+					b.alsoEval(items[i+1:]...)
+					if pass < passes-1 {
+						b.alsoEval(items[:i+1]...)
+					}
+					failed = true
+					break
+				}
+				elems = append(elems, b.conv(c, types[i]))
+			}
+			if failed {
+				break
+			}
+			runs = append(runs, PatternRun{Len: r.Len, Times: times})
+		}
+	}
+	if failed {
+		return Const{}, false
+	}
+	return compactConst(elems, runs), true
 }
 
 // withoutEffects reports whether evaluating e can change nothing, so that

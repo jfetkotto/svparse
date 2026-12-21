@@ -8,15 +8,17 @@ import (
 )
 
 // Hash returns a hash of the whole value: kind, bits and every element. Equal
-// values hash alike, whatever slices hold their elements, so it can key a
-// specialisation. A deep value is hashed only to maxDepth levels.
+// values hash alike, whatever slices hold their elements and whether they are
+// compact (see Const.Elems), so it can key a specialisation. A deep value is
+// hashed only to maxDepth levels.
 func (c Const) Hash() uint64 { return c.hash(false, 0) }
 
 // identityHash is Hash with an aggregate hashed by the address of its element
 // slice, so a large table passed again and again costs nothing to look up. Two
 // equal aggregates held in different slices then hash apart: that only loses a
 // hit, never gives a wrong one. Elements are never changed in place once
-// shared (see Const.Elems), so the address stands for the content.
+// shared (see Const.Elems), so the address stands for the content, with the
+// runs of a compact value.
 func (c Const) identityHash() uint64 { return c.hash(true, 0) }
 
 func (c Const) hash(byAddr bool, depth int) uint64 {
@@ -35,18 +37,34 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 		}
 		mix(c.Int.Hash())
 	case ConstArray, ConstAssoc:
-		mix(uint64(len(c.Elems)))
+		mix(uint64(c.Len()))
 		mix(uint64(len(c.Keys)))
 		switch {
 		case len(c.Elems) == 0:
 		case byAddr:
 			mix(uint64(uintptr(unsafe.Pointer(&c.Elems[0]))))
+			mix(uint64(uintptr(unsafe.Pointer(c.runs))))
 			if len(c.Keys) > 0 {
 				mix(uint64(uintptr(unsafe.Pointer(&c.Keys[0]))))
 			}
 		case depth < maxDepth:
-			for _, e := range c.Elems {
-				mix(e.hash(false, depth+1))
+			// Elements are hashed a stretch of equal hashes at a time, with
+			// its length, so a compact value hashes as its plain form does,
+			// in steps of its runs, not its elements.
+			var last uint64
+			n := 0
+			eachStretch(c, func(e Const, k int) {
+				h := e.hash(false, depth+1)
+				if n > 0 && h != last {
+					mix(last)
+					mix(uint64(n))
+					n = 0
+				}
+				last, n = h, n+k
+			})
+			if n > 0 {
+				mix(last)
+				mix(uint64(n))
 			}
 			for _, k := range c.Keys {
 				mix(k.hash(false, depth+1))
@@ -69,7 +87,7 @@ func (c Const) Identical(o Const) bool { return sameConst(c, o, 0) }
 // sameConst reports whether a and b are the same value, bit for bit. Two
 // aggregates sharing their element slice are the same without a walk.
 func sameConst(a, b Const, depth int) bool {
-	if a.Kind != b.Kind || len(a.Elems) != len(b.Elems) || len(a.Keys) != len(b.Keys) || depth > maxDepth {
+	if a.Kind != b.Kind || a.Len() != b.Len() || len(a.Keys) != len(b.Keys) || depth > maxDepth {
 		return false
 	}
 	switch a.Kind {
@@ -78,13 +96,16 @@ func sameConst(a, b Const, depth int) bool {
 	case ConstString:
 		return a.Str == b.Str && svint.Identical(a.Int, b.Int)
 	case ConstArray, ConstAssoc:
-		if len(a.Elems) > 0 && &a.Elems[0] == &b.Elems[0] && (len(a.Keys) == 0 || &a.Keys[0] == &b.Keys[0]) {
+		if len(a.Elems) > 0 && len(b.Elems) > 0 && &a.Elems[0] == &b.Elems[0] && a.runs == b.runs && (len(a.Keys) == 0 || &a.Keys[0] == &b.Keys[0]) {
 			return true
 		}
-		for i := range a.Elems {
-			if !sameConst(a.Elems[i], b.Elems[i], depth+1) {
-				return false
-			}
+		same := true
+		eachPair(a, b, func(_, _ int, x, y Const) bool {
+			same = sameConst(x, y, depth+1)
+			return same
+		})
+		if !same {
+			return false
 		}
 		for i := range a.Keys {
 			if !sameConst(a.Keys[i], b.Keys[i], depth+1) {

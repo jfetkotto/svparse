@@ -198,11 +198,21 @@ func objectBitsOf(t Type, memo *typeMemo[Type, int64], depth int) int64 {
 	return 1
 }
 
-// maxConstElems bounds the elements of one aggregate constant that constant
-// evaluation builds, and the objects it makes. A constant holds one Const per
-// element, so a constant array of maxElems elements would need gigabytes; one
-// over this limit is reported as a limit of this tool and has no value.
-const maxConstElems = 1 << 20
+// maxConstElems bounds the values one aggregate constant stands for,
+// counting through nested arrays and structs (see constTooLarge). A value
+// given to many elements is held once (see Const.Elems), so this bounds the
+// time of what walks every element (comparing, hashing, a foreach), not
+// memory. It is maxElems, the size of array LRM 7.4.2 asks a tool to allow
+// and the most values one assignment pattern may give. One over it is
+// reported as a limit of this tool and has no value.
+const maxConstElems = maxElems
+
+// maxConstDense bounds the values constant evaluation builds one by one: a
+// slice, a concatenation, an array method's result, a bit-stream cast, a
+// "new[n]", the objects it makes, and a compact array written out element by
+// element. Each is one Const, so this bounds memory. One over it is reported
+// as a limit of this tool and has no value.
+const maxConstDense = 1 << 20
 
 // Integral is a built-in integral type: bit, logic, reg, byte, shortint, int,
 // longint, integer or time (LRM 6.11). A bit, logic or reg may carry a packed
