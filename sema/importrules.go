@@ -144,15 +144,14 @@ func writtenBefore(a, b ast.Position) bool {
 // wildcardImports lists the "import pkg::*" of the design element or package
 // sc opens whose package supplies name, with the symbol each gives.
 func (c *nameChecker) wildcardImports(sc *Scope, name string) ([]*ast.Import, []*Symbol) {
-	ct, ok := sc.Node.(*ast.Container)
-	if !ok || len(sc.wildcards) == 0 {
+	if len(sc.wildcards) == 0 {
 		return nil, nil
 	}
 	// The scope's wildcard imports are listed once: each name read through
 	// one looked through every item of the scope.
 	all, ok := c.wildcardList[sc]
 	if !ok {
-		for _, d := range ct.Body {
+		for _, d := range scopeBody(sc) {
 			if imp, ok := d.(*ast.Import); ok && imp.Member == "*" {
 				all = append(all, imp)
 			}
@@ -208,23 +207,36 @@ func (c *nameChecker) importedAfterUse(s *Scope, id *ast.Ident, res Result) {
 	}
 }
 
-// declaredAfterImportUse handles a reference to sym, a declaration below it in
-// the same scope, when a wildcard import above the reference supplies the
-// name. The reference finds no local declaration yet, so it binds to the
-// package's item and makes it locally visible; the later declaration of the
-// name is then illegal (LRM 26.3). It reports that and returns true.
-func (c *nameChecker) declaredAfterImportUse(id *ast.Ident, sym *Symbol) bool {
+// declaredAfterImportUse handles a reference to name at the position at, and
+// sym, a declaration of it below the reference in the same scope, when a
+// wildcard import above the reference supplies the name. The reference finds
+// no local declaration yet, so it binds to the package's item and makes it
+// locally visible; the later declaration of the name is then illegal (LRM
+// 26.3). It reports that and returns true.
+func (c *nameChecker) declaredAfterImportUse(name string, at ast.Position, sym *Symbol) bool {
 	sc := sym.Scope
 	if sc == nil || sym.Decl == nil {
 		return false
 	}
-	imps, _ := c.wildcardImports(sc, id.Name)
+	imps, _ := c.wildcardImports(sc, name)
 	for _, imp := range imps {
-		if writtenBefore(imp.Pos(), id.Pos()) {
+		if writtenBefore(imp.Pos(), at) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "26.3", Severity: diag.Error, Range: sym.Decl.Pos(),
-				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here", id.Name, imp.Package, id.Name)})
+				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here", name, imp.Package, name)})
 			return true
 		}
 	}
 	return false
+}
+
+// typeRef is the declaration a type name written at the position at in s
+// refers to (see LookupAt). A typedef below the reference that a wildcard
+// import of the same scope was found in place of is illegal: the reference
+// made the package's type locally visible first (LRM 26.3).
+func (c *nameChecker) typeRef(s *Scope, name string, at ast.Position) *Symbol {
+	res, skipped := s.lookupAt(name, at)
+	if skipped != nil && res.Symbol != nil && res.Via != "" && c.suppress == 0 {
+		c.declaredAfterImportUse(name, at, skipped)
+	}
+	return res.Symbol
 }

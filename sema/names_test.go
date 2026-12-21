@@ -99,6 +99,11 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
 	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
+	// Type names written above a typedef of the same name, which name the type
+	// of an enclosing scope, a wildcard import or nothing yet (LRM 26.3, 6.18,
+	// 8.24), and the qualified forms that name no local typedef.
+	f.Add("typedef int a_t; class K; typedef a_t a_t [$bits(a_t)]; typedef a_t b_t; typedef b_t a_t; a_t x; endclass module m; typedef a_t; typedef a_t a_t; if (1) begin : g localparam type T = a_t; typedef T a_t [2]; end K k; endmodule")
+	f.Add("package q; typedef int c_t; endpackage package p; import q::*; localparam type T = c_t; typedef byte c_t; typedef struct { c_t f; } c_t; endpackage typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(T x); endfunction module m #(parameter type P = c_t); import p::*; typedef $unit::T T; typedef q::c_t c_t; c_t y; endmodule")
 	f.Add("module m(input a); logic v; assign v = a & nosuch; leaf u(.p(zz)); endmodule")
 	f.Add("package p; localparam int X = p::Y; endpackage module m; import p::*; initial $display(X, top); endmodule")
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")
@@ -112,11 +117,12 @@ func FuzzCheckNames(f *testing.F) {
 		for _, d := range c.Model().CheckNames() {
 			// Besides undeclared names it reports the few expressions that are
 			// never legal, unsized constants in concatenations (LRM 11.4.12), and
-			// types that cannot be (see CheckNames), and class parameter values
-			// that cannot be assigned to their parameter (LRM 6.20.2).
+			// types that cannot be (see CheckNames), class parameter values
+			// that cannot be assigned to their parameter (LRM 6.20.2), and a
+			// declaration after a use that a wildcard import supplied (LRM 26.3).
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
 				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat &&
-				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired {
+				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

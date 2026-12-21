@@ -301,7 +301,7 @@ slang/class/non-static-members-accessed-via-class-scope-from-unrelated-c	false-a
 slang/class/out-of-block-class-method-with-static-lifetime	false-accept missing=8	slang-corpus/class-method-qualifiers
 slang/class/out-of-block-default-value	false-reject extra=4	slang-corpus/outer-name-hidden-by-later-declaration
 slang/class/out-of-block-default-values-that-need-conversion-to-the-argu	false-accept missing=10,13	slang-corpus/subroutine-prototype-mismatch
-slang/class/out-of-block-error-cases	wrong-line missing=3,11,26,29,32,40,43,55,58,61 extra=14	slang-corpus/out-of-block-declaration-rules, slang-corpus/subroutine-prototype-mismatch, slang-corpus/not-bugs and 1 more
+slang/class/out-of-block-error-cases	wrong-line missing=3,11,26,29,32,43,55,58,61 extra=14	slang-corpus/out-of-block-declaration-rules, slang-corpus/subroutine-prototype-mismatch, slang-corpus/not-bugs and 1 more
 slang/class/out-of-order-pure-extern-qualifiers-can-be-downgraded	wrong-line extra=5	the same damage, reported on other lines (slang-corpus/README)
 slang/class/package-import-inside-class	false-accept missing=8	slang-corpus/item-in-a-scope-that-cannot-hold-it
 slang/class/packed-struct-members-and-selects-are-random-variables-in-co	wrong-line missing=13,14,15,16,17 extra=18	slang-corpus/constraint-contents, slang-corpus/not-bugs

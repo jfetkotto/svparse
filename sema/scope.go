@@ -153,6 +153,10 @@ type Scope struct {
 	nameAt     map[nameKey]int
 	wildcardAt []int
 	explicitAt map[nameKey]int
+	// forwardAt is where the first forward typedef of each name the scope
+	// declares one for is written: the name is visible to a type reference
+	// from there (LRM 6.18, see LookupAt). nil in a scope that has none.
+	forwardAt map[nameKey]ast.Position
 }
 
 type exportItem struct{ pkg, name string }
@@ -771,6 +775,12 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		m.declare(s, SymClass, n.Name, n, child)
 	case *ast.Typedef:
 		if n.ForwardKind != "" || n.Underlying == nil {
+			if s.forwardAt == nil {
+				s.forwardAt = map[nameKey]ast.Position{}
+			}
+			if _, seen := s.forwardAt[key(n.Name)]; !seen {
+				s.forwardAt[key(n.Name)] = n.Position
+			}
 			return
 		}
 		m.declare(s, SymTypedef, n.Name, n, nil)

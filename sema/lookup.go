@@ -59,14 +59,154 @@ func (s *Scope) lookup(name string, w *baseWalk) Result {
 	return Result{}
 }
 
+// LookupAt is Lookup for a name written at the position at, as a type name
+// is looked up: a typedef declared below the reference, in the scope of the
+// reference or in an enclosing one, is not yet visible there, and the search
+// goes on outward past it. Only what is declared before a reference is locally
+// visible to it (LRM 26.3), and a user-defined type is declared before any
+// reference to it (LRM 6.18), so with "typedef int a_t;" outside, "typedef a_t
+// a_t;" in a class names the outer a_t, as T does in the prototype of LRM
+// 8.24's example. A forward typedef written before the reference makes the
+// name visible from there. Where nothing before the reference declares the
+// name, the typedef below it is the result, as Lookup's is, so that the use
+// is reported as one before its declaration and still has a type. Positions
+// in different files, or written by a macro, are not ordered, and the typedef
+// is then visible.
+func (s *Scope) LookupAt(name string, at ast.Position) Result {
+	res := s.lookup(name, nil)
+	if res.Symbol == nil || res.Symbol.Kind != SymTypedef {
+		return res // nearly every lookup, at the cost of Lookup alone
+	}
+	r, _ := s.passOver(name, &at, res)
+	return r
+}
+
+// mayHide reports whether r, what Lookup found, is a typedef that a reference
+// above it would not see: only then does LookupAt find anything else. The hot
+// paths look a name up with Lookup and ask this before LookupAt.
+func mayHide(r Result) bool { return r.Symbol != nil && r.Symbol.Kind == SymTypedef }
+
+// lookupAt is LookupAt, and the first typedef it passed over as declared below
+// the reference, nil if none.
+func (s *Scope) lookupAt(name string, at ast.Position) (Result, *Symbol) {
+	res := s.lookup(name, nil)
+	if res.Symbol == nil || res.Symbol.Kind != SymTypedef {
+		return res, nil
+	}
+	return s.passOver(name, &at, res)
+}
+
+// passOver is lookupAt once Lookup has found res, a typedef: if it is declared
+// below *at, the walk is made again, passing over each typedef declared below.
+func (s *Scope) passOver(name string, at *ast.Position, res Result) (Result, *Symbol) {
+	if !hiddenAt(res.Symbol, *at) {
+		return res, nil // a typedef declared above
+	}
+	var skipped *Symbol
+	k := key(name)
+	before := 0
+	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+		if before == 0 {
+			before = sc.ordinal
+		}
+		upTo := 0
+		if sc.Kind == ScopeUnit {
+			upTo = before
+		}
+		if sym, ok := sc.syms[k]; ok && skipped == nil && hiddenAt(sym, *at) {
+			skipped = sym
+		}
+		if r, ok := sc.lookupInAt(name, upTo, nil, at); ok {
+			return r, skipped
+		}
+	}
+	return res, skipped
+}
+
+// hiddenAt reports whether sym is a typedef that a reference at the position
+// at does not yet see: the reference is written above the typedef's name or
+// inside its declaration, its unpacked dimensions included ("typedef a_t a_t
+// [$bits(a_t)];"), and no forward typedef of the name comes before it (LRM
+// 6.18). A member of a struct or union the typedef declares still sees it, so
+// "typedef struct { a_t f; } a_t;" holds itself, as slang has it.
+func hiddenAt(sym *Symbol, at ast.Position) bool {
+	if sym == nil || sym.Kind != SymTypedef {
+		return false
+	}
+	td, ok := sym.Decl.(*ast.Typedef)
+	if !ok || at.Expansion != nil || td.Expansion != nil || at.File != td.File {
+		return false
+	}
+	line, char := typedefEnd(td)
+	if at.Line > line || at.Line == line && at.Character >= char {
+		return false
+	}
+	if inAggregateBody(td, at) {
+		return false
+	}
+	if f, ok := sym.Scope.forwardAt[key(sym.Name)]; ok && f.File == at.File && before(f, at) {
+		return false
+	}
+	return true
+}
+
+// typedefEnd is where the declaration td ends: the end of its name, or of the
+// last expression in its unpacked dimensions.
+func typedefEnd(td *ast.Typedef) (line, char int) {
+	line, char = td.Line, td.Character
+	later := func(p ast.Position) {
+		if p.File != td.File || p.Expansion != nil {
+			return
+		}
+		if p.EndLine > line || p.EndLine == line && p.EndCharacter > char {
+			line, char = p.EndLine, p.EndCharacter
+		}
+	}
+	later(td.Position)
+	for i := range td.UnpackedDims {
+		for _, x := range []ast.Expr{td.UnpackedDims[i].LeftExpr, td.UnpackedDims[i].RightExpr} {
+			if x != nil {
+				later(x.Pos())
+			}
+		}
+	}
+	return line, char
+}
+
+// inAggregateBody reports whether at is inside the members of the struct or
+// union td declares, which are written before its name.
+func inAggregateBody(td *ast.Typedef, at ast.Position) bool {
+	var members []ast.Variable
+	switch u := td.Underlying.(type) {
+	case *ast.Struct:
+		members = u.Members
+	case *ast.Union:
+		members = u.Members
+	}
+	if len(members) == 0 {
+		return false
+	}
+	start := members[0].Pos()
+	if t := members[0].Type.Position; t.File == start.File && t.Expansion == nil && (t.Line != 0 || t.Character != 0) && before(t, start) {
+		start = t
+	}
+	return start.File == at.File && start.Expansion == nil && !before(at, start) && before(at, td.Position)
+}
+
 // lookupIn looks name up in s alone. A positive before, for the unit scope,
 // is the number of the declaration the reference is in: what the unit
 // declares or imports after it is not seen, tasks and functions excepted
 // (LRM 3.12.1). Filtering here, not on a copy of the scope, keeps a lookup
 // that reaches $unit from allocating. w is as for lookup.
 func (s *Scope) lookupIn(name string, before int, w *baseWalk) (Result, bool) {
+	return s.lookupInAt(name, before, w, nil)
+}
+
+// lookupInAt is lookupIn for a reference at *at, nil for one whose place does
+// not matter: a typedef of s declared below it is passed over (see LookupAt).
+func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Position) (Result, bool) {
 	k := key(name)
-	if sym, ok := s.syms[k]; ok && (before <= 0 || s.nameAt[k] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
+	if sym, ok := s.syms[k]; ok && (before <= 0 || s.nameAt[k] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) && (at == nil || !hiddenAt(sym, *at)) {
 		return Result{Symbol: sym}, true
 	}
 	if pkg, ok := s.explicit[k]; ok && (before <= 0 || s.explicitAt[k] <= before) {

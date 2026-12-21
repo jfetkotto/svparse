@@ -209,10 +209,10 @@ func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 			case x.PackageQualifier != "":
 				refer(s.LookupQualified(append(splitQual(x.PackageQualifier), x.Name)).Symbol)
 			default:
-				refer(s.Lookup(x.Name).Symbol)
+				refer(s.LookupAt(x.Name, x.Position).Symbol)
 			}
 		case *ast.Ident:
-			refer(s.Lookup(x.Name).Symbol)
+			refer(s.LookupAt(x.Name, x.Pos()).Symbol)
 		case *ast.ScopedName:
 			if pkg, ok := x.Scope.(*ast.Ident); ok {
 				refer(s.LookupQualified([]string{pkg.Name, x.Name}).Symbol)

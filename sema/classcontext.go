@@ -298,8 +298,10 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 // outOfBlockRules checks a method defined outside its class, "function int
 // C::f(...)", against the extern prototype in the class: the same return type,
 // and the same number of arguments with the same names, directions and types
-// (LRM 8.24). Types that are not built in are left to the type check.
-func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, args []ast.Arg, isFunc bool, at ast.Position) {
+// (LRM 8.24). Types that are not built in are left to the type check, but
+// for an argument type named alike in both, which must name the same
+// declaration (see sameTypeDecl). body is the scope the method opens.
+func (c *checker) outOfBlockRules(s, body *Scope, name, class string, ret ast.Type, args []ast.Arg, isFunc bool, at ast.Position) {
 	sym := s.Lookup(class).Symbol
 	if sym == nil {
 		return
@@ -351,10 +353,30 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 			case builtinReturn(args[i].Type) && builtinReturn(pArgs[i].Type) && typeText(args[i].Type) != typeText(pArgs[i].Type):
 				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %s, not %s as in its extern declaration", args[i].Name, class, name, typeText(args[i].Type), typeText(pArgs[i].Type))
 				return
+			case !sameTypeDecl(csym.Child, &pArgs[i].Type, body, &args[i].Type):
+				c.errorf(diag.CodeClassRule, "8.24", args[i].Type.Position, "type %s of argument %q of %s::%s is not the %s its extern declaration names", args[i].Type.Name, args[i].Name, class, name, args[i].Type.Name)
+				return
 			}
 		}
 		return
 	}
+}
+
+// sameTypeDecl reports whether the type proto of a prototype, written in the
+// class scope cs, and the type def of the out-of-block declaration, written in
+// the scope body it opens, name the same declaration, as LRM 8.24 requires of
+// every identifier the prototype refers to. The prototype sees only the class
+// types declared above it, the out-of-block declaration all of them: in
+// "extern function void f(T x); typedef real T;" with an outer T, the two Ts
+// differ. Only a bare type name spelt alike in both is compared.
+func sameTypeDecl(cs *Scope, proto *ast.Type, body *Scope, def *ast.Type) bool {
+	if cs == nil || body == nil || cs == body || !namesUserType(proto) || !namesUserType(def) ||
+		proto.PackageQualifier != "" || def.PackageQualifier != "" || proto.InterfacePort != "" || def.InterfacePort != "" ||
+		!sameName(proto.Name, def.Name) {
+		return true
+	}
+	p, d := cs.LookupAt(proto.Name, proto.Position).Symbol, body.LookupAt(def.Name, def.Position).Symbol
+	return p == nil || d == nil || p == d
 }
 
 // checkSpecialisation reports a class type written with more parameter values

@@ -479,12 +479,61 @@ note under it. The history of how v2.0.1 was built is in git.
       can override, since an override may close no cycle (slang accepts the
       same module given `#(.T(int))`); this needs a check per instance.
       Already so on devel.
-- [ ] `bugfix/qualified-typedef-of-same-name`: `typedef K::q_t q_t;` with
+- [x] `bugfix/qualified-typedef-of-same-name`: `typedef K::q_t q_t;` with
       `K` a class, `typedef K#(byte)::q_t q_t;`, and the interface-based
       `typedef p.n_t n_t;` (LRM 6.18) are reported as `q_t`/`n_t` used
       before its declaration: `typeName` looks up the bare name, not the
       qualified one, and finds the typedef being declared. slang accepts
-      them. Already so on devel.
+      them. Already so on devel. Done in
+      `bugfix/type-name-position-aware-lookup`, with `typedef q::a_t a_t;`
+      and `typedef $unit::a_t a_t;`.
+- [x] `bugfix/type-name-position-aware-lookup`: a type name is looked up
+      among what is declared before it (LRM 26.3, 6.18), so a typedef below
+      the reference, in its scope or an enclosing one, is passed over for a
+      type of the same name further out (`Scope.LookupAt`). With `typedef
+      int a_t;` outside, `typedef a_t a_t;`, `typedef a_t a_t [2];` and
+      `typedef a_t a_t [$bits(a_t)];` in a class, interface, program,
+      generate block, function, task, named block or nested module are the
+      outer int, as `c_t x; typedef byte c_t;` and a parameter's default
+      above the typedef are; `typedef a_t b_t; typedef b_t a_t;` is no
+      cycle. In LRM 8.24's example the prototype's type and the out-of-block
+      declaration's name different typedefs, which is reported. A typedef
+      after a wildcard-imported use of its name is reported (LRM 26.3), and
+      one in a package that thereby names the unit's type (LRM 26.2). With
+      no declaration above, a use before the typedef and a typedef naming
+      itself after a forward typedef are reported as before.
+- [ ] `bugfix/struct-member-names-outer-type`: with `typedef int a_t;`
+      outside, `typedef struct { a_t f; } a_t;` is still reported as a
+      struct holding itself, as slang reports it, though by LRM 26.3 the
+      member's `a_t`, written above the typedef's name, would be the outer
+      int (slang resolves `typedef a_t a_t;` and `typedef enum a_t {...}
+      a_t;` outward). Needs a reading of 6.18 and 26.3 before changing.
+- [ ] `bugfix/inherited-type-before-local-typedef`: `class B; typedef int
+      a_t; endclass class K extends B; typedef a_t a_t; endclass` takes the
+      right-hand side to be the inherited `B::a_t`; slang reports `a_t` used
+      before its declaration. Needs a reading of LRM 8.13 and 26.3 on where
+      an inherited member is visible.
+- [ ] `bugfix/type-parameter-default-names-own-name`: `typedef int a_t;
+      module m #(parameter type a_t = a_t);` is reported as a type parameter
+      defined in terms of itself; slang takes the default to be the outer
+      int. Already so on devel.
+- [ ] `bugfix/value-declared-after-use-finds-outer`: a value name looked up
+      above a declaration of the same name is not passed on outward as a
+      type name now is (LRM 26.3): `int x = 5; module m; int y = x; int x =
+      2; endmodule` reports `x` used before its declaration (LRM 6.5) and
+      `parameter int p = 5; module m; localparam int p = p + 1;` a parameter
+      that depends on itself; slang takes both to be the outer one. Already
+      so on devel.
+- [ ] `bugfix/class-typedef-of-own-specialisation-overflow`: `class C
+      #(int i = 0); typedef C#(1)::A A; endclass module m; C c; endmodule`
+      overflows the stack (`svparse check` crashes): resolving the typedef
+      specialises C, whose typedef resolves the specialisation again, each
+      time in a new binder (`overriddenTypedef`, `classEnv`), so nothing
+      sees the cycle. Found by `FuzzCheckNames`. Already so on devel.
+- [ ] `bugfix/out-of-block-return-type-declaration`: LRM 8.24's rule that a
+      name in a prototype and in the out-of-block declaration's header
+      resolve to the same declaration is checked for argument types only,
+      not for the return type or for names in default values.
 - [ ] `bugfix/inherited-specialised-member-assign-check`: a member inherited
       from a specialised base is not type-checked where it is assigned:
       `typedef struct { int a; } A; class B #(type T = int); typedef T tq

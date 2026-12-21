@@ -203,7 +203,7 @@ func (c *nameChecker) paramTypedefLater(s *Scope, p *ast.Parameter) {
 		default:
 			return true
 		}
-		if sym := s.Lookup(t.Name).Symbol; sym != nil && sym.Kind == SymTypedef && c.typedefLater(s, sym, &t) {
+		if sym := c.typeRef(s, t.Name, t.Position); sym != nil && sym.Kind == SymTypedef && c.typedefLater(s, sym, &t) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
 				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
 		}

@@ -534,6 +534,11 @@ func FuzzElaborate(f *testing.F) {
 	// Interfaces never made, whose environments the look-ahead works out and freeze completes.
 	f.Add("interface bus #(parameter int W = 8); logic [7:0] d [W]; endinterface interface outer #(parameter int W = 8); bus #(W) in (); endinterface module rc (bus p); logic [7:0] v [3]; assign v = p.d; rc r (.p(p)); endmodule module top; logic q; bus #(4) b [q] (); outer #(5) o [q] (); bus s (); rc u (.p(s)); logic [7:0] x [2], y [2]; assign x = b.d; assign y = o.in.d; localparam int P = $bits(o.in.d); endmodule")
 	f.Add("module top; bus #($bits(h.v)) h(); c u (.p(h), .*); endmodule module c (interface.mo p); typedef p.t u; endmodule interface bus #(parameter N=1); logic [N-1:0] v; endinterface")
+	// Type names written above a typedef of the same name, which name the type
+	// of an enclosing scope, a wildcard import or nothing yet (LRM 26.3, 6.18,
+	// 8.24), and the qualified forms that name no local typedef.
+	f.Add("typedef int a_t; class K; typedef a_t a_t [$bits(a_t)]; typedef a_t b_t; typedef b_t a_t; a_t x; endclass module m; typedef a_t; typedef a_t a_t; if (1) begin : g localparam type T = a_t; typedef T a_t [2]; end K k; endmodule")
+	f.Add("package q; typedef int c_t; endpackage package p; import q::*; localparam type T = c_t; typedef byte c_t; typedef struct { c_t f; } c_t; endpackage typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(T x); endfunction module m #(parameter type P = c_t); import p::*; typedef $unit::T T; typedef q::c_t c_t; c_t y; endmodule")
 	f.Add("module top #(parameter N = 2); genvar i; for (i = 0; i < N; i++) begin : g leaf #(i) u(); end defparam g[0].u.W = 3; endmodule module leaf #(parameter W = 1); endmodule")
 	f.Add("module a #(parameter N = 1); if (N < 4) a #(N + 1) next(); endmodule")
 	f.Add("module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; localparam type A = B; localparam type B = A; wire A w; endmodule module t #(parameter type T = real); typedef enum T {X, Y} e_t; wire T [1:0] v; endmodule module top; t u (); t #(.T(bit)) v (); endmodule")
