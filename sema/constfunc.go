@@ -404,12 +404,16 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 }
 
 // tick counts one executed statement against the step budget.
-func (it *interp) tick(at ast.Node) bool {
+func (it *interp) tick(at ast.Node) bool { return it.spend(at, 1) }
+
+// spend counts n steps of work against the step budget, before that work is
+// done, reporting the limit if they do not fit.
+func (it *interp) spend(at ast.Node, n int) bool {
 	env := it.b.environment()
 	if env.limit {
 		return false
 	}
-	env.steps++
+	env.steps += n
 	if env.steps > env.MaxSteps {
 		env.limit = true
 		it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
@@ -1362,11 +1366,17 @@ func (it *interp) setPath(at ast.Node, root Const, path []int, leaf func(Const) 
 			return Const{}, false
 		}
 		it.disown(child) // a compact value owns nothing (see disown)
+		// Splitting the run copies the items and puts them in normal form
+		// again, work in proportion to them: a step for each, paid before
+		// the work is done, so that the budget stops a loop of such stores
+		// on time however many items there are.
+		if !it.spend(at, len(root.Elems)+len(root.runs.runs)) {
+			return Const{}, false
+		}
 		nv := root.withElem(path[0], child)
 		if !it.denseOK(at, len(nv.Elems)) {
 			return Const{}, false
 		}
-		*copied += 64 * len(nv.Elems) // a step for each item copied with its run
 		return nv, true
 	}
 	if root.runs != nil {

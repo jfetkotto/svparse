@@ -1461,16 +1461,18 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 		}
 		// Converting a large value is real work: it counts against the step
 		// budget, so a loop that copies one cannot run free. A compact one
-		// counts as its plain form would, so the budget runs out where it
-		// always did.
-		b.environment().steps += n / 16
+		// counts its items and runs, the work converting it does, not its
+		// elements: a 2^24-element table passed to a function is no more
+		// work than its few items.
 		_, isStruct := Resolve(t).(*Struct)
 		_, isUnion := Resolve(t).(*Union)
 		if c.runs != nil && !isStruct && !isUnion {
 			// Every element of an array has one type, so each item converts
 			// once for all its copies, and the runs stay as they are.
+			b.environment().steps += (len(c.Elems) + len(c.runs.runs)) / 16
 			return c.mapItems(func(e Const) Const { return sub(e, elemT(0)) })
 		}
+		b.environment().steps += n / 16
 		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 		for i := range n {
 			out.Elems[i] = sub(c.Elem(i), elemT(i))

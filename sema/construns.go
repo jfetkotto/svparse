@@ -98,7 +98,12 @@ type seg struct {
 // in another text, never wrongly: Hash does not depend on the shape, and a
 // value small enough to list is listed element by element.
 func normalizeSegs(segs []seg) []seg {
-	same := func(a, b Const) bool { return sameConst(a, b, 0) }
+	return normalizeSegsBy(segs, func(a, b Const) bool { return sameConst(a, b, 0) })
+}
+
+// normalizeSegsBy is normalizeSegs comparing items with same, which a test
+// counts the calls to.
+func normalizeSegsBy(segs []seg, same func(a, b Const) bool) []seg {
 	sameBlock := func(a, b []Const) bool {
 		if len(a) != len(b) {
 			return false
@@ -181,15 +186,23 @@ func normalizeSegs(segs []seg) []seg {
 					out[k].times++
 					changed = true
 				}
-				for len(l.items) > 0 && same(l.items[len(l.items)-1], out[k].items[b-1]) {
-					x := l.items[len(l.items)-1]
-					l.items = l.items[: len(l.items)-1 : len(l.items)-1]
-					out[k].items = append([]Const{x}, out[k].items[:b-1]...)
+				// Move the run left over the j items the literal ends with
+				// that its block also ends with, in one step: the block turns
+				// right by j and those items follow the run instead. (j < b,
+				// whole copies having been taken in above.)
+				j := 0
+				for j < len(l.items) && j < b && same(l.items[len(l.items)-1-j], out[k].items[b-1-j]) {
+					j++
+				}
+				if j > 0 {
+					moved := out[k].items[b-j:]
+					l.items = l.items[: len(l.items)-j : len(l.items)-j]
+					turned := make([]Const, 0, b)
+					out[k].items = append(append(turned, moved...), out[k].items[:b-j]...)
 					if k+1 < len(out) && out[k+1].times == 1 {
-						out[k+1].items = append([]Const{x}, out[k+1].items...)
+						out[k+1].items = append(append(make([]Const, 0, j+len(out[k+1].items)), moved...), out[k+1].items...)
 					} else {
-						out = slicesInsert(out, k+1, seg{[]Const{x}, 1})
-						l = &out[k-1]
+						out = slicesInsert(out, k+1, seg{moved[:j:j], 1})
 					}
 					changed = true
 				}

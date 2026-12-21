@@ -108,8 +108,15 @@ module top;
     u_t u;
     return 0;
   endfunction
+  typedef int ramp_t [4096];
+  function automatic ramp_t ramp();
+    ramp_t r;
+    foreach (r[i]) r[i] = i;
+    return r;
+  endfunction
+  localparam ramp_t RAMP = ramp();
   function automatic int copy_forever();
-    int a [4096];
+    int a [4096] = RAMP;
     int b [4096];
     for (int i = 0; i < 50; i++) begin b = a; a = b; end
     return 0;
@@ -164,10 +171,16 @@ func TestConstantFunctionAggregates(t *testing.T) {
 
 // Copying a large aggregate counts against the step budget: the loop runs a
 // few hundred statements, under the limit of 1000, but 100 copies of a
-// 4096-element array are far more work than that.
+// 4096-element array of different values are far more work than that. (One
+// whose elements repeat is compact and costs what its items do.) RAMP is
+// worked out first, on its own budget.
 func TestConstantFunctionAggregateCopiesCount(t *testing.T) {
 	m, c := model(t, aggFuncs)
 	top := defScope(t, m, c, "top")
+	ramp, _ := top.Own("RAMP")
+	if _, ds := m.ParamValue(ramp, nil); len(ds) != 0 {
+		t.Fatal(ds)
+	}
 	_, ds := m.Eval(top, parseExprText(t, "copy_forever()"), &Env{MaxSteps: 1000})
 	if len(ds) == 0 || ds[0].Code != diag.CodeConstantLimit {
 		t.Fatalf("want %s, got %v", diag.CodeConstantLimit, ds)

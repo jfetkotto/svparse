@@ -915,6 +915,14 @@ note under it. The history of how v2.0.1 was built is in git.
       canonical for every shape (a run hidden in a literal stretch is not
       found), so two such shapes of one large value still get two
       signatures; keying on `Hash` and `Identical` would share them.
+- [ ] `perf/large-table-element-writes`: a constant function writing element
+      by element into a table of more than 2^20 elements (`int t [2**21]`,
+      `t[i] = i` in a loop) splits a run at each store, and each store copies
+      all the table's items, so n stores cost O(n^2): 2000 stores take
+      0.22 s, 4000 take 0.73 s, and 8000 reach the 10M-step budget in 1.75 s.
+      Not a regression (devel refused the type), but a table written element
+      by element past 2^20 should cost in proportion to the stores, for
+      example by writing out in place a stretch of items the call owns.
 - [ ] `bugfix/pattern-default-nested-pattern`: `'{default: '{default: 8'd7}}`
       for `logic [7:0] P [4][8]` gives each element 7. LRM 10.9.1 applies a
       default to a subarray only when it is a simple bit vector, matches the

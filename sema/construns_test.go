@@ -555,3 +555,88 @@ endmodule`)
 		}
 	}
 }
+
+// Storing into a value repeating a long block splits the run in work linear
+// in the block: the run moves left over the changed copy in one step, not an
+// item at a time, and the store is charged a step for each item before it
+// is done.
+func TestRunSplitIsLinear(t *testing.T) {
+	work := func(b int) (compares int, allocs float64) {
+		block := make([]Const, b)
+		for i := range block {
+			block[i] = ic(int64(i))
+		}
+		c := compactConst(block, []PatternRun{{b, 64}})
+		allocs = testing.AllocsPerRun(1, func() { c.withElem(b, ic(99)) })
+		// What withElem hands normalizeSegs: a copy, the copy with the
+		// store, and the rest of the run.
+		changed := append([]Const{}, block...)
+		changed[0] = ic(99)
+		segs := []seg{{block, 1}, {changed, 1}, {block, 62}}
+		normalizeSegsBy(segs, func(a, b Const) bool { compares++; return sameConst(a, b, 0) })
+		return compares, allocs
+	}
+	c1, a1 := work(2048)
+	c2, a2 := work(8192)
+	if c2 > 5*c1 || a2 > a1+8 {
+		t.Errorf("block 2048: %d compares, %.0f allocations; block 8192: %d, %.0f", c1, a1, c2, a2)
+	}
+	if got, want := compactConst(block4(), []PatternRun{{4, 3}}).withElem(4, ic(99)), (Const{Kind: ConstArray, Elems: []Const{ic(0), ic(1), ic(2), ic(3), ic(99), ic(1), ic(2), ic(3), ic(0), ic(1), ic(2), ic(3)}}); !got.Identical(want) {
+		t.Errorf("store = %v", got)
+	}
+	m, c := model(t, `module top;
+  typedef int tab_t [2**21];
+  localparam tab_t P = '{512{`+seqText(4096)+`}};
+  function automatic int store();
+    tab_t t = P;
+    t[4096] = 99;
+    return t[4096];
+  endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	p, _ := top.Own("P")
+	if _, ds := m.ParamValue(p, nil); len(ds) != 0 {
+		t.Fatal(ds)
+	}
+	if _, ds := m.Eval(top, parseExprText(t, "store()"), &Env{MaxSteps: 3000}); len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
+		t.Errorf("a store splitting a run of 4096 items in 3000 steps: want the step limit, got %v", ds)
+	}
+	if v, ds := m.Eval(top, parseExprText(t, "store()"), &Env{MaxSteps: 6000}); len(ds) != 0 || v.String() != "32'sh00000063" {
+		t.Errorf("store() = %v %v", v, ds)
+	}
+}
+
+func block4() []Const { return []Const{ic(0), ic(1), ic(2), ic(3)} }
+
+func seqText(n int) string {
+	var sb strings.Builder
+	for i := range n {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		fmt.Fprint(&sb, i)
+	}
+	return sb.String()
+}
+
+// A table passed to a function is converted for the call, and a compact one
+// is charged for its items, not its elements: twelve calls with a 2^24-byte
+// table fit in a budget of 2000 steps.
+func TestCompactConversionChargesItems(t *testing.T) {
+	m, c := model(t, `module top;
+  typedef byte tab_t [1<<24];
+  localparam tab_t T = '{default: 8'h3};
+  function automatic int rd(tab_t t, int i);
+    return t[i];
+  endfunction
+endmodule`)
+	top := defScope(t, m, c, "top")
+	sym, _ := top.Own("T")
+	if _, ds := m.ParamValue(sym, nil); len(ds) != 0 {
+		t.Fatal(ds)
+	}
+	v, ds := m.Eval(top, parseExprText(t, "rd(T,0)+rd(T,1)+rd(T,2)+rd(T,3)+rd(T,4)+rd(T,5)+rd(T,6)+rd(T,7)+rd(T,8)+rd(T,9)+rd(T,10)+rd(T,11)"), &Env{MaxSteps: 2000})
+	if got, _ := v.Int64(); len(ds) != 0 || got != 36 {
+		t.Errorf("twelve calls = %v %v, want 36 in 2000 steps", v, ds)
+	}
+}
