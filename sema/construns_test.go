@@ -744,3 +744,61 @@ endmodule`)
 		}
 	}
 }
+
+// A comparison charged by its pairs stops where the step budget runs out,
+// with the step limit reported, even when nothing after it would look at the
+// budget: X and Y repeat blocks of 64 and 63 elements, no pair of which
+// differs under "==" (each 'x gives 'x), so all 4032 pairs are walked unless
+// the budget stops the walk. Each parameter is its own evaluation.
+func TestCompareStopsAtStepLimit(t *testing.T) {
+	m, c := model(t, `module top;
+  localparam logic X [4032] = '{63{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 'x}};
+  localparam logic Y [4032] = '{64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 'x}};
+  localparam logic E = (X == Y);
+  localparam logic F = (X == Y) ^ 1;
+endmodule`)
+	top := defScope(t, m, c, "top")
+	for _, name := range []string{"E", "F"} {
+		sym, _ := top.Own(name)
+		if _, ds := m.ParamValue(sym, &Env{MaxSteps: 1000}); len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit {
+			t.Errorf("%s: want the step limit once, got %v", name, ds)
+		}
+		if v, ds := m.ParamValue(sym, &Env{MaxSteps: 10000}); len(ds) != 0 || v.Int.String() == "" {
+			t.Errorf("%s in 10000 steps = %v %v", name, v, ds)
+		}
+	}
+}
+
+// A comparison of more than 2^20 elements is charged even against a plain
+// side. Such a plain value cannot be built within the step budget (a queue
+// grown by push_back to that size runs out of steps), so it is given to the
+// evaluation directly, as the value of Q.
+func TestLargePlainCompareCountsSteps(t *testing.T) {
+	m, c := model(t, `module top;
+  localparam int Q [$] = '{1};
+  localparam int R [$] = '{(2**20 + 8){1}};
+  localparam bit E = Q == R;
+endmodule`)
+	top := defScope(t, m, c, "top")
+	q, _ := top.Own("Q")
+	e, _ := top.Own("E")
+	plain := Const{Kind: ConstArray, Elems: make([]Const, 1<<20+8)}
+	for i := range plain.Elems {
+		plain.Elems[i] = ic(1)
+	}
+	for _, tc := range []struct {
+		steps int
+		limit bool
+	}{{500000, true}, {3000000, false}} {
+		env := &Env{MaxSteps: tc.steps}
+		env.cache = map[*Symbol]Const{q: plain}
+		env.active = map[*Symbol]bool{}
+		v, ds := m.ParamValue(e, env)
+		if tc.limit && (len(ds) != 1 || ds[0].Code != diag.CodeConstantLimit) {
+			t.Errorf("in %d steps: want the step limit, got %v", tc.steps, ds)
+		}
+		if got, _ := v.Int64(); !tc.limit && (len(ds) != 0 || got != 1) {
+			t.Errorf("in %d steps: E = %v %v", tc.steps, v, ds)
+		}
+	}
+}

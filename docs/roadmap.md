@@ -924,6 +924,20 @@ note under it. The history of how v2.0.1 was built is in git.
       Not a regression (devel refused the type), but a table written element
       by element past 2^20 should cost in proportion to the stores, for
       example by writing out in place a stretch of items the call owns.
+      A table held in a class property or static reaches the 2^20 budget much
+      sooner, since a store into an object disowns what it stores and the
+      next store copies the row again: `a.t[i][i] = i` over a `[4096][4096]`
+      property is refused after 129 stores (128 run in 131 MB, 130 are
+      refused; the 4096 of the full loop are refused at 148 MB), where a
+      local variable takes all 4096 in 203 MB.
+- [ ] `bugfix/stream-cast-constant`: a streaming concatenation cast in a
+      constant (`localparam wt S = wt'({>>{F}});`, F an unpacked array
+      parameter) is reported as not constant (LRM 11.2.1) even for 4
+      elements; slang accepts it. Already so on devel.
+- [ ] `bugfix/inside-unpacked-array-constant`: `localparam bit I = 8'h3 inside
+      {F};` with F an unpacked array parameter leaves I with no value
+      ("parameter has no value"), even for 8 elements (LRM 11.4.13 lets an
+      unpacked array stand for its elements in the set). Already so on devel.
 - [ ] `perf/const-limit-counts-elements`: the 2^24 limit on a constant
       (`maxConstElems`) counts leaf values through structs and nested
       dimensions, so `localparam s_t S [2**24] = '{default: '{1, 2}};` and

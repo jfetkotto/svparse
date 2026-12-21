@@ -1151,8 +1151,19 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		return r, true
 	}
 	eachPair(x, y, func(i int, a, c Const) bool {
+		// The budget is checked at each pair, so that one comparison stops
+		// where the budget runs out, whatever follows it.
 		if charge {
-			env.steps++
+			if env.steps++; env.steps > env.MaxSteps {
+				env.limit = true
+				var pos ast.Position
+				if n.Source() != nil {
+					pos = n.Source().Pos()
+				}
+				b.errorf(diag.CodeConstantLimit, "", pos, "constant evaluation exceeded %d steps", env.MaxSteps)
+				ok = false
+				return false
+			}
 		}
 		var e svint.Value
 		if e, ok = b.aggregateEqual(n, op, Resolve(elem(i)), a, c); !ok {
