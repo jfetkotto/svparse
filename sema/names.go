@@ -1226,12 +1226,21 @@ func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.
 		ast.Walk(w, body)
 		c.localVariableCalls(body)
 	}
+	// The declaration assignment of an assertion variable may call one of
+	// these too, "int y = 1, z = y(1);" (LRM 16.10). Its other names are not
+	// checked here.
+	for _, d := range decls {
+		if v, ok := d.(*ast.Variable); ok && v.InitialExpr != nil {
+			c.localVariableCalls(v.InitialExpr)
+		}
+	}
 	c.ignore = saved
 	c.assertionNames = savedNames
 }
 
-// localVariableCalls reports each call in body, a sequence or property's, of one
-// of its local variables or local variable formal arguments: a local variable
+// localVariableCalls reports each call in body, a sequence or property's body
+// or the declaration assignment of one of its assertion variables, of one of
+// its local variables or local variable formal arguments: a local variable
 // is a value, not a task or function (LRM 13.5, 16.8.2, 16.10). A formal
 // argument that is not one is left alone, as its actual is substituted for it
 // (LRM 16.8).

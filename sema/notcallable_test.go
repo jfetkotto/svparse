@@ -41,6 +41,11 @@ func TestCallOfAValue(t *testing.T) {
 		// sequence are values (LRM 16.8.2, 16.10).
 		{"local formal", "module m; logic clk; int v; sequence s(local input int a); (1, a = v) ##1 a(1); endsequence assert property (@(posedge clk) s(v)); endmodule", `"a"`},
 		{"local formal inherited", "module m; logic clk; int v; sequence s(local input int a, b); (1, b = v) ##1 b(1); endsequence assert property (@(posedge clk) s(v, v)); endmodule", `"b"`},
+		{"local formal in an assertion variable's assignment", "module m; logic clk, a; sequence s(local input int p); int z = p(1); (a, z = 1) ##1 z == 1; endsequence assert property (@(posedge clk) s(1)); endmodule", `"p"`},
+		{"earlier local in a later assignment", "module m; logic clk, a; sequence s; int y = 1, z = y(1); (a, z = 1) ##1 z == 1; endsequence assert property (@(posedge clk) s); endmodule", `"y"`},
+		{"property local in an assignment", "module m; logic clk, a; property q; int y = 1; int z = y(1); (a, z = 1) |-> z == 1; endproperty assert property (@(posedge clk) q); endmodule", `"y"`},
+		{"package sequence", "package pk; sequence s(local input int p); int z = p(1); (1, z = 1) ##1 z == 1; endsequence endpackage", `"p"`},
+		{"interface property", "interface i; logic a; property q(local input int p); int z = p(2); (a, z = 1) |-> z == 1; endproperty endinterface", `"p"`},
 		{"sequence local variable", "module m; logic clk, a; sequence s; int x; (1, x = a) ##1 x(1); endsequence assert property (@(posedge clk) s); endmodule", `"x"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

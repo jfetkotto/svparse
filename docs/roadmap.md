@@ -431,7 +431,10 @@ note under it. The history of how v2.0.1 was built is in git.
       property (`h.v(1)`), a struct member or a member of an interface
       port or virtual interface, in a statement or an expression. A local
       variable of a sequence or property, or a local variable formal
-      argument (LRM 16.8.2, 16.10), is a value too. A call is bound to what
+      argument (LRM 16.8.2, 16.10), is a value too, called in the body or
+      in the declaration assignment of an assertion variable (`int y = 1,
+      z = y(1);`); a call in a port's default is not yet checked
+      (`bugfix/call-in-sequence-port-default`). A call is bound to what
       the lexical search finds anywhere in the scope, a value declared below
       the call included (LRM 26.3: for a call all the identifiers to the end
       of the scope are searched), and the compilation unit is searched last
@@ -452,6 +455,22 @@ note under it. The history of how v2.0.1 was built is in git.
       endsequence`, swallows the rest of the file (`expected endmodule` at
       the end). Recovery should stop at the declaration. Already so on
       devel.
+- [ ] `bugfix/assertion-variable-initialiser-names`: a name in the
+      declaration assignment of a sequence or property's local variable is
+      not checked, so `sequence s; int z = nosuch + 1; (1, z = 1) ##1 z ==
+      1; endsequence` is accepted; slang reports `use of undeclared
+      identifier 'nosuch'` (LRM 16.10). Calls of the assertion's own local
+      variables there are reported. Already so on devel.
+- [ ] `bugfix/call-in-sequence-port-default`: a call of a value in the
+      default of a sequence or property port, `int v; sequence s(local
+      input int p = v(1)); p == 0; endsequence`, is accepted; slang
+      reports `expression is not callable` (LRM 16.8, 13.5). Already so on
+      devel.
+- [ ] `bugfix/inherited-port-item-direction-and-type`: a name-only port
+      item of a sequence or property inherits `local`, its direction and its
+      data type from the nearest earlier item with a type written (LRM
+      16.8.2); `ast.Arg` records only the inherited `Local`, not the
+      direction and type, so a reader of the AST sees an untyped formal.
 - [ ] `bugfix/call-of-a-let-formal`: a formal argument of a `let` called
       in its body, `let l(a, b) = a(b); ... x = l(y, 1);` with `y` an
       `int`, is accepted; slang reports `expression is not callable` at the
