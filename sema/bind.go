@@ -789,6 +789,34 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 // instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
 // when the environment knows what it reaches. It returns nil otherwise.
 func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
+	path, ok := b.indexedPath(e)
+	if !ok {
+		return nil
+	}
+	if b.hierarchical != nil {
+		*b.hierarchical = true
+	}
+	b.env.named(b.scope, path)
+	sym, rest, env, ok := b.env.reached(path)
+	// A parameter is not a constant read this way, and an interface's has its
+	// own rules (see elementParameter).
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+		return nil
+	}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
+	var x BoundExpr = nb.nameOf(e, sym)
+	for _, f := range rest {
+		x = b.memberOf(e, x, f)
+	}
+	b.set.AddAll(nb.diags())
+	return x
+}
+
+// indexedPath is the hierarchical name e, with each constant index of an
+// instance array element or generate loop iteration folded into its
+// component ("u[1]"), when b has an environment to follow it in and at least
+// one component is indexed. The first name must not be a value, type or port.
+func (b *binder) indexedPath(e *ast.MemberSelect) ([]string, bool) {
 	var path []string
 	var indexed bool
 	var walk func(x ast.Expr) bool
@@ -828,25 +856,9 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 		return false
 	}
 	if b.env == nil || !walk(e) || !indexed {
-		return nil
+		return nil, false
 	}
-	if b.hierarchical != nil {
-		*b.hierarchical = true
-	}
-	b.env.named(b.scope, path)
-	sym, rest, env, ok := b.env.reached(path)
-	// A parameter is not a constant read this way, and an interface's has its
-	// own rules (see elementParameter).
-	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
-		return nil
-	}
-	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
-	var x BoundExpr = nb.nameOf(e, sym)
-	for _, f := range rest {
-		x = b.memberOf(e, x, f)
-	}
-	b.set.AddAll(nb.diags())
-	return x
+	return path, true
 }
 
 // interfaceOwns reports whether sym is declared by the interface that inst is

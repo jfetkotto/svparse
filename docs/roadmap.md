@@ -422,11 +422,27 @@ note under it. The history of how v2.0.1 was built is in git.
       block that is not an elaborated node, or through an instance array
       without an index, is not followed: neither what it reaches nor its
       arguments are checked.
-- [ ] `bugfix/call-of-a-value`: a call of a variable declared in the calling
-      module (`v(1);`), or of one reached downward (`o.v(1);` with `o` an
-      instance of the module), is accepted; only a task or function is
-      called (LRM 13.5, Syntax 13-3). slang reports `expression is not
-      callable`. Already so on devel.
+- [x] `bugfix/call-of-a-value`: a call of something that is not a task or
+      function is reported (LRM 13.5, Syntax 13-3): a variable, net,
+      parameter, port, argument, enum literal, instance or block, named
+      locally, downward (`o.v(1)`, `g.v(1)`, and `o[1].v(1)` or `g[1].v(1)`
+      per elaborated instance), by package or class scope, as a class
+      property (`h.v(1)`), a struct member or a member of an interface
+      port or virtual interface, in a statement or an expression.
+- [ ] `bugfix/indexed-hierarchical-call`: a call through an element of an
+      instance array or a loop generate block, `arr[1].f(1, 2, 3)`, is not
+      bound to the function it reaches, so its arguments are not checked
+      (LRM 13.5); slang reports `too many arguments`. Only a call of a value
+      that way is reported. Already so on devel.
+- [ ] `bugfix/call-of-a-sequence-formal`: `sequence s2(sequence y); y(a);
+      endsequence` is accepted; slang reports `expression is not callable`.
+      Whether a formal argument whose actual is a named sequence may be
+      instantiated with arguments is to be read from LRM 16.8 and 16.8.2
+      before deciding. Already so on devel.
+- [ ] `bugfix/with-clause-on-a-member`: `foo().i with (bar)` and `a.i with
+      (bar)`, with `i` a struct member, are now reported as calls of a value
+      (LRM 13.5); slang reports `unexpected 'with' clause`. Whether the
+      clause of the with rule (LRM 7.12) should be cited instead is open.
 - [ ] `bugfix/call-without-parentheses`: a task or void function called
       without parentheses (`poke;`) found only above the instance is
       reported as not declared, though LRM 13.5 footnote 42 allows leaving

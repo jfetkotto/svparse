@@ -529,6 +529,9 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
 	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
+	// Calls of values rather than tasks or functions (LRM 13.5), through every
+	// kind of name, and one left unfinished.
+	f.Add("package p; int pv; endpackage class C; int cv; static int sv; endclass interface ifc; int n; endinterface module o(ifc i); int v; initial i.n(1); endmodule module top; int v; ifc u(); o a(u); o r[2](u); for (genvar k = 0; k < 2; k++) begin : g int gv; end C h = new; struct { int f; } s; initial begin v(1); a.v(1); r[1].v(1); g[0].gv(1); p::pv(1); C::sv(1); h.cv(1); s.f(1); v = v(2) + r[0].v(3); v( end endmodule")
 	f.Add("interface bus #(parameter int N=1); logic [N-1:0] v; typedef logic [N-1:0] t; endinterface module c (bus p, bus a [1:0]); localparam W=$bits(p.v)+$bits(a[0].v); typedef p.t u; endmodule module top; bus #(3) x(); bus y [1:0] (); c u (x, y); localparam H=$bits(x.v); endmodule")
 	f.Add("interface i; i h(); localparam W=$bits(h.v); logic v; endinterface module top; i x(); endmodule")
 	// Interfaces never made, whose environments the look-ahead works out and freeze completes.

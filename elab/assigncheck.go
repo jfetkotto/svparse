@@ -410,6 +410,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.selects(s, x.Assigns[i].RHS)
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
 				c.comparisons(s, x.Assigns[i].RHS)
+				c.indexedCallees(s, x.Assigns[i].LHS)
+				c.indexedCallees(s, x.Assigns[i].RHS)
 			}
 			return false
 		case *ast.Assign:
@@ -419,22 +421,74 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.assign(s, x.LHS, x.RHS)
 			}
 			c.comparisons(s, x.RHS)
+			c.indexedCallees(s, x.LHS)
+			c.indexedCallees(s, x.RHS)
 			return false
 		case *ast.Binary:
 			c.comparison(s, x)
 		case *ast.MemberSelect:
 			c.selects(s, x)
+			c.indexedCallees(s, x.X)
 			return false
 		case *ast.RangeSelect:
 			c.selects(s, x)
+			c.indexedCallees(s, x)
 			return false
 		case *ast.Call:
+			c.indexedCallee(s, x)
 			if x.With != nil {
 				return false // its iterator is not a name outside it
 			}
 		}
 		return true
 	})
+}
+
+// indexedCallees checks each call within e as indexedCallee does.
+func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Expr) {
+	if e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		if call, ok := x.(*ast.Call); ok {
+			c.indexedCallee(s, call)
+			return call.With == nil // its iterator is not a name outside it
+		}
+		return true
+	})
+}
+
+// indexedCallee reports the call e of what an element of an instance array or
+// an iteration of a generate loop holds, "u[1].v(1)", when that is not a task
+// or function (LRM 13.5). Only an instance's environment says what such a
+// name reaches, so the name check, which binds without one, cannot.
+func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call) {
+	f, ok := e.Func.(*ast.MemberSelect)
+	if !ok || !hasIndex(f.X) {
+		return
+	}
+	_, ds := c.inst.Bind(s, e)
+	for _, d := range ds {
+		// Only the callee's own report: what the arguments give the name
+		// check reports.
+		if d.Code == diag.CodeInvalidExpression && d.Clause == "13.5" && d.Range.Line == f.Pos().Line && d.Range.Character == f.Pos().Character {
+			c.report(d)
+		}
+	}
+}
+
+// hasIndex reports whether the hierarchical name x selects an element.
+func hasIndex(x ast.Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *ast.Index:
+			return true
+		case *ast.MemberSelect:
+			x = y.X
+		default:
+			return false
+		}
+	}
 }
 
 // comparisons checks every comparison within e.

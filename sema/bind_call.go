@@ -170,6 +170,9 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 		}
 	}
 	if sym.Kind != SymFunction {
+		if notCallable(sym) {
+			b.notCallable(e)
+		}
 		b.bindArgsSelf(e.Args)
 		if sym.Kind == SymTask {
 			b.checkArguments(e, sym)
@@ -181,6 +184,46 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 	n := &BCall{exprInfo: exprInfo{b.returnType(sym), e}, Name: sym.Name, Sym: sym}
 	n.Args, n.Formals = b.bindActuals(e.Args, sym)
 	return n
+}
+
+// notCallable reports whether sym names something that is never called: a
+// value (a variable, net, parameter, port, argument, enum literal, loop or
+// clocking variable), an instance or a block. Only a task or function is
+// called (LRM 13.5, Syntax 13-3: a tf_call names a tf_identifier), and a
+// sequence, property or let is instantiated with arguments as well. A formal
+// argument of a sequence or property is left alone: what is passed for one
+// is substituted for it (LRM 16.8.2), so it may stand for something that is
+// instantiated.
+func notCallable(sym *Symbol) bool {
+	switch sym.Kind {
+	case SymArg:
+		return sym.Scope == nil || sym.Scope.Kind != ScopeProperty
+	case SymInstance, SymGenerateBlock, SymBlock:
+		return true
+	}
+	return isValueKind(sym.Kind)
+}
+
+// notCallable reports the call e of something that is not a task or function
+// (see notCallable).
+func (b *binder) notCallable(e *ast.Call) {
+	b.errorf(diag.CodeInvalidExpression, "13.5", e.Func.Pos(), "%q is not a task or function, and cannot be called", ast.ExprString(e.Func))
+}
+
+// indexedNotCallable reports whether the callee f of a call picks out an
+// element of an instance array or an iteration of a generate loop,
+// "u[1].v" or "g[i].v", and reaches there something that is not a task or
+// function (see notCallable). Only an environment knows what such a name
+// reaches, as for indexedHierarchical.
+func (b *binder) indexedNotCallable(f *ast.MemberSelect) bool {
+	path, ok := b.indexedPath(f)
+	if !ok {
+		return false
+	}
+	b.usedHierarchy()
+	b.env.named(b.scope, path)
+	sym, rest, _, ok := b.env.reached(path)
+	return ok && len(rest) == 0 && notCallable(sym)
 }
 
 // formalKey marks a formal argument whose type is being resolved.
@@ -264,6 +307,11 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			}
 		}
 	}
+	if b.indexedNotCallable(f) {
+		b.notCallable(e)
+		b.bindArgsSelf(e.Args)
+		return bad(e)
+	}
 	recv := b.bindSelf(f.X)
 	if recv == nil {
 		return bad(e)
@@ -292,6 +340,12 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			if found {
 				b.checkAccess(f, sym)
 			}
+			if found && notCallable(sym) {
+				// A property or parameter of the class is no method
+				// (LRM 13.5: a method_call names a method).
+				b.notCallable(e)
+				return bad(e)
+			}
 			if found && b.otherSpecialization(recv, sym) {
 				n.Sym = sym // its result and arguments' types are not known here
 				return n
@@ -307,6 +361,32 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 				n.Sym, n.typ = sym, Void
 				b.checkArguments(e, sym)
 				return n
+			}
+		}
+	}
+	var fields []Member
+	switch t := rt.(type) {
+	case *Struct:
+		fields = t.Members
+	case *Union:
+		fields = t.Members
+	}
+	for _, m := range fields {
+		if ident.Same(m.Name, f.Member) {
+			// A member of a struct or union holds a value (LRM 13.5).
+			b.notCallable(e)
+			return bad(e)
+		}
+	}
+	if vi, ok := rt.(*VirtualInterface); ok {
+		// "i.x(1)" through an interface port or virtual interface: only a
+		// task or function of the interface is called (LRM 13.5, 25.7).
+		if def, ok := b.interfaceDefinition(recv, vi); ok {
+			if sc, ok := b.m.defs[def]; ok {
+				if sym, ok := sc.syms[key(f.Member)]; ok && notCallable(sym) {
+					b.notCallable(e)
+					return bad(e)
+				}
 			}
 		}
 	}

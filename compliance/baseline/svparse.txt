@@ -395,7 +395,7 @@ slang/eval/memoized-constant-function-calls-with-call-site-dependence	false-acce
 slang/eval/pattern-variables-in-conditional-expressions-in-constant-fun	false-reject extra=6	svparse-constant-evaluation-pattern-match-and-casts
 slang/eval/required-constant-eval-still-reports-diagnostics-from-functi	false-accept missing=4	slang-corpus/not-bugs
 slang/eval/speculative-eval-doesn-t-fold-calls-that-issue-diagnostics	false-accept missing=5,15,16	slang-corpus/not-bugs
-slang/expression/array-method-with-clause-plumbing	wrong-line missing=9,10,11,13,16,22,23,24,25	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types, slang-corpus/unsure and 2 more
+slang/expression/array-method-with-clause-plumbing	wrong-line missing=13,16,22,23,24,25	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types, slang-corpus/unsure and 2 more
 slang/expression/array-select-out-of-bounds-invalid	false-accept missing=6,7,9,10,12,13	slang-corpus/not-bugs
 slang/expression/assigning-void-in-expressions-is-illegal	wrong-line missing=11,12	slang-corpus/type-reference-to-void
 slang/expression/assignment-error-checking	wrong-line missing=19	slang-corpus/system-task-argument-types
@@ -426,7 +426,7 @@ slang/expression/empty-argument-not-allowed-in-builtin-method	false-accept missi
 slang/expression/empty-array-concatenations	wrong-line missing=3,4,5,10	slang-corpus/assignment-pattern-rules, slang-corpus/concatenation-rules, slang-corpus/unpacked-array-concatenation-rules
 slang/expression/empty-concat-error	false-accept missing=3	slang-corpus/concatenation-rules
 slang/expression/event-data-type	false-reject extra=26	slang-corpus/unsure
-slang/expression/expression-bad-name-references	wrong-line missing=6,8	slang-corpus/unsure
+slang/expression/expression-bad-name-references	wrong-line missing=6	slang-corpus/unsure
 slang/expression/expression-bad-use-of-data-type	wrong-line missing=7,8,9	slang-corpus/increment-of-non-variable, slang-corpus/unsure
 slang/expression/fixed-dynamic-array-assignments-with-inner-dimensions	wrong-line extra=15,16	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/implicit-param-string-literal-propagation	false-reject extra=4	slang-corpus/not-bugs
