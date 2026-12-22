@@ -248,7 +248,7 @@ func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Positio
 	// (LRM 8.15, 23.9), so a reference above its declaration, which passed
 	// over it here, does not see the inherited one either: the search goes on
 	// outward, as slang has it.
-	if _, own := s.syms[k]; s.Kind == ScopeClass && !(own && at != nil) {
+	if s.Kind == ScopeClass && (at == nil || s.syms[k] == nil) {
 		if sym, ok := s.model().inheritedMember(s, name, w); ok {
 			return Result{Symbol: sym}, true
 		}
