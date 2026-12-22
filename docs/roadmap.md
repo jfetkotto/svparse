@@ -474,6 +474,37 @@ note under it. The history of how v2.0.1 was built is in git.
       undeclared identifier 'w2'`, as an initialiser may refer only to a
       previously declared local (LRM 16.10) and resolves the rest upward
       (LRM 16.8.2). The same for `int z = z(1);`.
+- [ ] `bugfix/names-in-sequence-match-items`: no name in the expressions of
+      a sequence match item is checked. `int v; sequence s2; int z; (a, z =
+      v(2)); endsequence` accepts the call of a variable (LRM 13.5), `(a, z
+      = nosuch + f(1,2,3))` accepts an undeclared name and a wrong argument
+      count, and `(a, $display(v(3), nosuch))` likewise, also in an inline
+      `assert property`; slang and Verilator report them. A call of the
+      assertion's own local in a match item is reported, so the checking is
+      uneven. Already so on devel.
+- [ ] `bugfix/nested-use-before-import-collision`: a wildcard-imported name
+      used in a nested scope (`if (1) begin : b localparam int W =
+      $bits(x_t); end`) and then declared in the importing scope below
+      (`typedef shortint x_t;`) is not reported; slang reports `import of
+      'x_t' collides with an existing declaration` (LRM 26.3, Example 1).
+      Only a use in the same scope as the later declaration is reported.
+      Note: sigils-svparse-issues-from-work/nested-use-before-wildcard-
+      import-collision-not-reported.md.
+- [ ] `bugfix/explicit-import-after-reference`: an explicit import written
+      after a type reference still supplies the name, so `typedef int a_t;
+      module m2; localparam int W = $bits(a_t); import p::a_t; endmodule`
+      gives `p::a_t` (8) where slang gives the `$unit` type (32), and with
+      no outer `a_t` the reference is accepted where slang reports it
+      undeclared (LRM 26.3 c: visible from an explicit import prior to that
+      point). Note: sigils-svparse-issues-from-work/explicit-import-after-
+      type-reference-still-supplies-name.md.
+- [ ] `bugfix/type-name-position-in-include`: a typedef brought in by
+      `include below a reference is not ordered, because `hiddenAt` treats
+      positions in different files as unordered; the "used before" check
+      does order across the include, so the two disagree (`W = 8` where
+      slang gives 32). Order positions through an include by the include's
+      position in the including file. Note: sigils-svparse-issues-from-
+      work/include-typedef-below-reference-not-ordered.md.
 - [ ] `bugfix/call-of-a-clocking-or-modport-member-through-a-port`: a
       call of a clocking signal or a modport's variable through an
       interface port, `p.cb.x(1)` or `p.mp.x(1)` with `ifc p`, is
