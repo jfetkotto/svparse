@@ -550,6 +550,9 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 // "[local [direction]] [sequence|property|untyped|type] name [= default]".
 func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 	var out []ast.Arg
+	// A port item that is a name alone is a local variable argument when the
+	// nearest one before it with a type written was (LRM 16.8.2).
+	prevLocal := false
 	groups := splitTop(toks, token.KindComma)
 	for i, group := range groups {
 		if len(group) == 0 {
@@ -560,11 +563,13 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 			continue
 		}
 		var typeName string
+		local := false
 		rest := make([]preprocessor.Token, 0, len(group))
 		for i, t := range group {
 			if t.Kind == token.KindKeyword {
 				switch {
 				case t.Text == "local" && i == 0:
+					local = true
 					continue
 				case (t.Text == "sequence" || t.Text == "property" || t.Text == "untyped") && typeName == "":
 					typeName = t.Text
@@ -583,6 +588,12 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		if typeName != "" {
 			arg.Type.Name = typeName
 		}
+		if nameOnly := typeName == "" && len(rest) > 0 && rest[0].Kind == token.KindIdent && (len(rest) == 1 || rest[1].Kind == token.KindAssign); !local && nameOnly {
+			local = prevLocal
+		} else {
+			prevLocal = local
+		}
+		arg.Local = local
 		out = append(out, arg)
 	}
 	return out

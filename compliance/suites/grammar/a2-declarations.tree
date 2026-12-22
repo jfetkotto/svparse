@@ -182,6 +182,17 @@
   (default-disable-iff rst)
   (let l = (+ a 1)
     (port a)))
+//= local variable formal arguments (LRM 16.8.2): c and d inherit local, e and f do not
+(module m
+  (sequence l body=1
+    (arg local inout a <logic>)
+    (arg local b <logic> = b_d)
+    (arg local c)
+    (arg local d = d_d)
+    (arg e <logic>)
+    (arg f))
+  (property q body=1
+    (arg local input k <int>)))
 //= defparam and alias
 (module m
   (defparam

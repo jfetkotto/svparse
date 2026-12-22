@@ -270,3 +270,29 @@ func TestSVAOnCorpus(t *testing.T) {
 		t.Fatalf("too few constructs found: %v", counts)
 	}
 }
+
+// TestLocalVariableFormals covers LRM 16.8.2: "local" makes a formal argument
+// a local variable, and a port item that is a name alone, with an optional
+// default, is one when the nearest item before it with a type written is.
+func TestLocalVariableFormals(t *testing.T) {
+	src := "module m; logic b_d, d_d; sequence l(local inout logic a, local logic b = b_d, c, d = d_d, logic e, f, local int g); 1; endsequence endmodule"
+	toks, _ := preprocessor.Preprocess("l.sv", src, nil)
+	f, errs := Parse("l.sv", toks)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	var got []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SequenceDecl); ok {
+			for _, p := range s.Ports {
+				if p.Local {
+					got = append(got, p.Name)
+				}
+			}
+		}
+		return true
+	})
+	if want := "a b c d g"; strings.Join(got, " ") != want {
+		t.Errorf("local formals %q, want %q", got, want)
+	}
+}

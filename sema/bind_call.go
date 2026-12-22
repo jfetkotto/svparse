@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -14,7 +15,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		if strings.HasPrefix(f.Name, "$") {
 			return b.systemCall(e, f.Name, e.Args)
 		}
-		res := b.scope.Lookup(f.Name)
+		res := b.scope.LookupCallee(f.Name, f.Pos())
 		// "randomize(v)" outside a class is the scope randomize function,
 		// whose "std::" may be left off (LRM 18.12).
 		if res.Symbol == nil && (classBuiltinMethods[f.Name] && b.scope.inClass() || f.Name == "randomize") {
@@ -191,13 +192,18 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol) BoundExpr {
 // clocking variable), an instance or a block. Only a task or function is
 // called (LRM 13.5, Syntax 13-3: a tf_call names a tf_identifier), and a
 // sequence, property or let is instantiated with arguments as well. A formal
-// argument of a sequence or property is left alone: what is passed for one
-// is substituted for it (LRM 16.8.2), so it may stand for something that is
-// instantiated.
+// argument of a sequence or property is left alone: its actual is substituted
+// for it (LRM 16.8, F.4.1), so it may stand for something that is
+// instantiated. A local variable formal argument is a local variable (LRM
+// 16.8.2), so it is a value like any other.
 func notCallable(sym *Symbol) bool {
 	switch sym.Kind {
 	case SymArg:
-		return sym.Scope == nil || sym.Scope.Kind != ScopeProperty
+		if sym.Scope == nil || sym.Scope.Kind != ScopeProperty {
+			return true
+		}
+		a, ok := sym.Decl.(*ast.Arg)
+		return ok && a.Local
 	case SymInstance, SymGenerateBlock, SymBlock:
 		return true
 	}
@@ -207,7 +213,14 @@ func notCallable(sym *Symbol) bool {
 // notCallable reports the call e of something that is not a task or function
 // (see notCallable).
 func (b *binder) notCallable(e *ast.Call) {
-	b.errorf(diag.CodeInvalidExpression, "13.5", e.Func.Pos(), "%q is not a task or function, and cannot be called", ast.ExprString(e.Func))
+	b.set.Add(notCallableDiag(e))
+}
+
+// notCallableDiag is the report of the call e of something that is not a
+// task or function (LRM 13.5).
+func notCallableDiag(e *ast.Call) diag.Diagnostic {
+	return diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "13.5", Severity: diag.Error, Range: e.Func.Pos(),
+		Message: fmt.Sprintf("%q is not a task or function, and cannot be called", ast.ExprString(e.Func))}
 }
 
 // indexedNotCallable reports whether the callee f of a call picks out an

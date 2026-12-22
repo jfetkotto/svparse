@@ -428,7 +428,12 @@ note under it. The history of how v2.0.1 was built is in git.
       locally, downward (`o.v(1)`, `g.v(1)`, and `o[1].v(1)` or `g[1].v(1)`
       per elaborated instance), by package or class scope, as a class
       property (`h.v(1)`), a struct member or a member of an interface
-      port or virtual interface, in a statement or an expression.
+      port or virtual interface, in a statement or an expression. A local
+      variable of a sequence or property, or a local variable formal
+      argument (LRM 16.8.2, 16.10), is a value too. A value declared below
+      the call is not yet declared there (LRM 6.5), so the call reaches a
+      task or function of an enclosing scope or the compilation unit (LRM
+      23.8.1).
 - [ ] `bugfix/indexed-hierarchical-call`: a call through an element of an
       instance array or a loop generate block, `arr[1].f(1, 2, 3)`, is not
       bound to the function it reaches, so its arguments are not checked
@@ -439,6 +444,20 @@ note under it. The history of how v2.0.1 was built is in git.
       Whether a formal argument whose actual is a named sequence may be
       instantiated with arguments is to be read from LRM 16.8 and 16.8.2
       before deciding. Already so on devel.
+- [ ] `bugfix/call-of-a-checker-formal`: a formal argument of a checker
+      called, `checker ch(a); int y; always_comb y = a(1); endchecker`, is
+      accepted; slang reports `expression is not callable`. A checker's
+      scope and ports are not modelled in sema (LRM 17.2). Already so on
+      devel.
+- [ ] `bugfix/call-of-a-name-that-is-not-a-value`: a call of a type `T(1)`,
+      a class `C(1)`, a covergroup type `cg(1)`, a clocking block `cb(1)` or
+      `vi.cb(1)`, or a modport `u.mp(1)` is accepted; slang reports `'T'
+      cannot be used in an expression` (LRM 13.5). Already so on devel.
+- [ ] `bugfix/assertion-instance-arguments-outside-assertions`: a property
+      or sequence given an argument it does not take is reported inside an
+      assertion (LRM 16.12.1), but not in a procedural expression, `x =
+      pp(1);` with `property pp; 1; endproperty`; slang reports `too many
+      arguments`. Already so on devel.
 - [ ] `bugfix/with-clause-on-a-member`: `foo().i with (bar)` and `a.i with
       (bar)`, with `i` a struct member, are now reported as calls of a value
       (LRM 13.5); slang reports `unexpected 'with' clause`. Whether the
