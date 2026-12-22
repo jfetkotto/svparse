@@ -381,3 +381,63 @@ func TestReferenceAboveOwnTypedefSkipsInheritedMember(t *testing.T) {
 		t.Errorf("%s\ngot %q, want invalid-type", src, got)
 	}
 }
+
+// A reference written outside a scope it is resolved in, as a bind's actuals
+// are in its target (LRM 23.11), sees all the scope declares: the order of
+// declarations counts only within the text of the scope (LRM 26.3).
+func TestLookupAtOutsideTheScopeSeesAllOfIt(t *testing.T) {
+	src := "typedef shortint a_t;\nmodule tgt;\n  typedef int a_t;\nendmodule\n"
+	m, got := checkedModel(t, src)
+	if got != "" {
+		t.Fatalf("got %q", got)
+	}
+	var ts *Scope
+	for n, s := range m.nodes {
+		if c, ok := n.(*ast.Container); ok && c.Name == "tgt" {
+			ts = s
+		}
+	}
+	if ts == nil {
+		t.Fatal("no scope for tgt")
+	}
+	above := ast.Position{File: "t.sv", Line: 0, Character: 2}
+	if sym := ts.LookupAt("a_t", above).Symbol; sym == nil || sym.Scope != ts {
+		t.Errorf("a reference above tgt found %v, want tgt's a_t", sym)
+	}
+	inside := ast.Position{File: "t.sv", Line: 1, Character: 12}
+	if sym := ts.LookupAt("a_t", inside).Symbol; sym == nil || sym.Scope.Kind != ScopeUnit {
+		t.Errorf("a reference in tgt above its typedef found %v, want the unit's a_t", sym)
+	}
+}
+
+// A wildcard import written after a reference supplies nothing to it, whether
+// or not a declaration below is passed over (LRM 26.3), for a value as for a
+// type; a type parameter and a class below the reference are passed over as a
+// typedef is.
+func TestLookupAtPassesOverLaterImportsAndTypes(t *testing.T) {
+	src := "typedef shortint a_t;\nparameter int v = 7;\ntypedef int C;\npackage p; typedef int a_t; parameter int v = 5; endpackage\n" +
+		"module m;\n  localparam int W = $bits(a_t) + v + $bits(C);\n  import p::*;\n  localparam type b_t = byte;\n  class C; endclass\nendmodule\n"
+	m, _ := checkedModel(t, src)
+	var ms *Scope
+	for n, s := range m.nodes {
+		if c, ok := n.(*ast.Container); ok && c.Name == "m" {
+			ms = s
+		}
+	}
+	if ms == nil {
+		t.Fatal("no scope for m")
+	}
+	use := ast.Position{File: "t.sv", Line: 5, Character: 20}
+	for _, name := range []string{"a_t", "v", "C"} {
+		if r := ms.LookupAt(name, use); r.Symbol == nil || r.Symbol.Scope.Kind != ScopeUnit || r.Via != "" {
+			t.Errorf("%s above the import and the class found %+v, want the unit's", name, r)
+		}
+	}
+	below := ast.Position{File: "t.sv", Line: 9, Character: 0}
+	if r := ms.LookupAt("a_t", below); r.Via != "p" {
+		t.Errorf("a_t below the import found %+v, want p's", r)
+	}
+	if r := ms.LookupAt("C", below); r.Symbol == nil || r.Symbol.Scope != ms {
+		t.Errorf("C below the class found %+v, want m's", r)
+	}
+}

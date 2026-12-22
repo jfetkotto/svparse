@@ -580,9 +580,7 @@ slang/lookup/unqualified-genblk-collision	false-reject extra=8	slang-corpus/unna
 slang/lookup/upward-downward-lookup-corner-cases	wrong-line missing=71,72,79,81 extra=76,80,84	svparse-undeclared-names-not-reported, slang-corpus/member-access-through-wrong-kind, slang-corpus/hierarchical-name-rules and 2 more
 slang/lookup/upward-lookup-of-sequences-properties-and-lets	wrong-line extra=5,6,7	a let, sequence and property called by a simple name declared only in a module above: LRM 23.8 looks upward for tasks, functions, named blocks and generate blocks, and slang for these too (docs/roadmap.md)
 slang/lookup/useful-error-when-lookup-before-declared-in-parent-scope	wrong-line missing=7	slang-corpus/self-referencing-declarations
-slang/lookup/wildcard-import-lookup-3	false-reject extra=13	slang-corpus/unsure
 slang/lookup/wildcard-import-lookup-4	false-reject extra=18	f is supplied by two wildcard imports, only the one before the call counting (LRM 26.3 Example 3), and svparse finds neither (docs/roadmap.md), svparse-enum-declared-in-header-not-constant
-slang/lookup/wildcard-imported-name-stays-visible-after-a-later-conflicti	wrong-line extra=7	svparse-enum-declared-in-header-not-constant
 slang/lookup/wildcard-lookup-doesn-t-import-from-packages	false-accept missing=11	slang-corpus/implicit-port-connection-from-import
 slang/member/always-comb-always-ff-restrictions	wrong-line missing=11,24 extra=19,23,27	slang-corpus/fork-in-always-comb-not-reported, slang-corpus/not-bugs
 slang/member/always-ff-timing-control-restrictions	wrong-line missing=10,11 extra=8	slang-corpus/always-ff-second-event-control-inside-a-block, slang-corpus/checker-body-rules

@@ -71,37 +71,54 @@ func (s *Scope) lookup(name string, w *baseWalk) Result {
 // name, the typedef below it is the result, as Lookup's is, so that the use
 // is reported as one before its declaration and still has a type. Positions
 // in different files, or written by a macro, are not ordered, and the typedef
-// is then visible. A wildcard import written after the reference in a scope
-// the walk passes a typedef in does not supply the name either.
+// is then visible. A type parameter and a class are passed over in the same
+// way, as declarations of a type. A wildcard import written after the
+// reference in a scope it is written in does not supply the name either (LRM
+// 26.3). Only the order within a scope the reference is written in counts: a
+// reference resolved in another scope, as a bind's actuals are in its target
+// (LRM 23.11) or an upward name in an enclosing instance (LRM 23.8), sees all
+// that scope declares.
 func (s *Scope) LookupAt(name string, at ast.Position) Result {
 	res := s.lookup(name, nil)
-	if res.Symbol == nil || res.Symbol.Kind != SymTypedef {
+	if !mayHide(res) {
 		return res // nearly every lookup, at the cost of Lookup alone
 	}
 	r, _ := s.passOver(name, &at, res)
 	return r
 }
 
-// mayHide reports whether r, what Lookup found, is a typedef that a reference
-// above it would not see: only then does LookupAt find anything else. The hot
-// paths look a name up with Lookup and ask this before LookupAt.
-func mayHide(r Result) bool { return r.Symbol != nil && r.Symbol.Kind == SymTypedef }
+// mayHide reports whether r, what Lookup found, is a declaration of a type,
+// or a name a wildcard import supplies, that a reference above it would not
+// see: only then can LookupAt find anything else. The hot paths look a name up
+// with Lookup and ask this before LookupAt.
+func mayHide(r Result) bool {
+	if r.Symbol == nil {
+		return len(r.Ambiguous) > 0
+	}
+	switch r.Symbol.Kind {
+	case SymTypedef, SymTypeParam, SymClass:
+		return true
+	}
+	return r.Via != ""
+}
 
 // lookupAt is LookupAt, and the first typedef it passed over as declared below
 // the reference, nil if none.
 func (s *Scope) lookupAt(name string, at ast.Position) (Result, *Symbol) {
 	res := s.lookup(name, nil)
-	if res.Symbol == nil || res.Symbol.Kind != SymTypedef {
+	if !mayHide(res) {
 		return res, nil
 	}
 	return s.passOver(name, &at, res)
 }
 
-// passOver is lookupAt once Lookup has found res, a typedef: if it is declared
-// below *at, the walk is made again, passing over each typedef declared below.
+// passOver is lookupAt once Lookup has found res, which mayHide holds for: if
+// it is declared below *at, or a wildcard import written below *at may have
+// supplied it, the walk is made again, passing over each declaration and
+// import written below.
 func (s *Scope) passOver(name string, at *ast.Position, res Result) (Result, *Symbol) {
-	if !hiddenAt(res.Symbol, *at) {
-		return res, nil // a typedef declared above
+	if !hiddenAt(res.Symbol, *at) && !s.importsBelow(*at) {
+		return res, nil // declared above, and no import below to pass over
 	}
 	var skipped *Symbol
 	k := key(name)
@@ -129,13 +146,26 @@ func (s *Scope) passOver(name string, at *ast.Position, res Result) (Result, *Sy
 // inside its declaration, its unpacked dimensions included ("typedef a_t a_t
 // [$bits(a_t)];"), and no forward typedef of the name comes before it (LRM
 // 6.18). A member of a struct or union the typedef declares still sees it, so
-// "typedef struct { a_t f; } a_t;" holds itself, as slang has it.
+// "typedef struct { a_t f; } a_t;" holds itself, as slang has it. A type
+// parameter or a class is hidden from a reference above its name. Only a
+// reference written inside the text of sym's scope is ordered against it (see
+// writtenIn).
 func hiddenAt(sym *Symbol, at ast.Position) bool {
-	if sym == nil || sym.Kind != SymTypedef {
+	if sym == nil || at.Expansion != nil {
+		return false
+	}
+	switch sym.Kind {
+	case SymTypeParam, SymClass:
+		// Declared from its name on: a reference above the name does not see
+		// it.
+		p := sym.Decl.Pos()
+		return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
+	case SymTypedef:
+	default:
 		return false
 	}
 	td, ok := sym.Decl.(*ast.Typedef)
-	if !ok || at.Expansion != nil || td.Expansion != nil || at.File != td.File {
+	if !ok || td.Expansion != nil || at.File != td.File || !writtenIn(sym.Scope, at) {
 		return false
 	}
 	line, char := typedefEnd(td)
@@ -149,6 +179,34 @@ func hiddenAt(sym *Symbol, at ast.Position) bool {
 		return false
 	}
 	return true
+}
+
+// writtenIn reports whether at is written inside the text of s, so that the
+// order of what s declares counts for it. The unit scope holds all of its file.
+// A reference resolved in a scope it is not written in, as a bind's actuals are
+// in its target (LRM 23.11), sees everything the scope declares or imports.
+func writtenIn(s *Scope, at ast.Position) bool {
+	if s == nil || s.Node == nil {
+		return true
+	}
+	p := s.Node.Pos()
+	if p.File != at.File || p.Expansion != nil {
+		return false
+	}
+	return !before(at, p) && (at.Line < p.EndLine || at.Line == p.EndLine && at.Character <= p.EndCharacter)
+}
+
+// importsBelow reports whether a scope s is in, and at is written in, has a
+// wildcard import written after at, which then supplies nothing to it.
+func (s *Scope) importsBelow(at ast.Position) bool {
+	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+		for _, p := range sc.wildcardPos {
+			if writtenBefore(at, p) && writtenIn(sc, at) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // typedefEnd is where the declaration td ends: the end of its name, or of the
@@ -223,7 +281,7 @@ func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Positio
 		}
 		// A wildcard import makes a name potentially visible only from the
 		// import on (LRM 26.3).
-		if at != nil && i < len(s.wildcardPos) && writtenBefore(*at, s.wildcardPos[i]) {
+		if at != nil && i < len(s.wildcardPos) && writtenBefore(*at, s.wildcardPos[i]) && writtenIn(s, *at) {
 			continue
 		}
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {

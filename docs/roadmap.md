@@ -464,7 +464,8 @@ note under it. The history of how v2.0.1 was built is in git.
       a generate block with no type of that name further out (`class D
       extends B; localparam int W = $bits(a_t); typedef byte a_t;
       endclass`, even when `B` declares `a_t`): it takes the local type
-      where slang reports `a_t` undeclared.
+      where slang reports `a_t` undeclared. Likewise `localparam type a_t
+      = byte;` or `class C; endclass` below a use with nothing further out.
 - [ ] `bugfix/array-pattern-key-type-nested`: an array pattern's key that
       names a typedef declared below is reported only in a parameter's own
       pattern or a typed one (`localparam int A [2] = '{C: 1, default: 0};
@@ -512,7 +513,12 @@ note under it. The history of how v2.0.1 was built is in git.
       type (a parameter was not before, `parameter a_t = 3; module m; a_t
       x;`), `$bits` of such a variable is its width (LRM 20.6), and an
       out-of-block argument type written `C::T` is compared by declaration
-      too (LRM 8.24).
+      too (LRM 8.24). A local type parameter or class below a reference is
+      passed over as a typedef is, and a wildcard import written after a
+      reference supplies nothing to it, type or value, typedef below or not.
+      The order counts only within a scope the reference is written in: a
+      bind written above its target sees all the target declares (LRM
+      23.11).
 - [ ] `bugfix/type-name-position-in-macro`: `LookupAt` does not order a
       reference or a typedef written by a macro, so with `typedef int a_t;`
       outside, `` `define T a_t `` and `` `T x; typedef byte a_t; `` in a
@@ -541,6 +547,26 @@ note under it. The history of how v2.0.1 was built is in git.
       `parameter int p = 5; module m; localparam int p = p + 1;` a parameter
       that depends on itself; slang takes both to be the outer one. Already
       so on devel.
+- [ ] `bugfix/bind-type-parameter-override-visibility`: a type name
+      overriding a type parameter in a bind is to be visible and matching in
+      both the scope of the bind and the target (LRM 23.11). Accepted, where
+      slang reports each: `bind tgt chk #(.T(a_t)) u();` with `a_t` declared
+      only in `tgt`, and the same with a `$unit` `a_t` of another type,
+      whether the bind is written above or below `tgt`.
+- [ ] `bugfix/bind-wildcard-candidate-import`: a bind does not import a
+      wildcard candidate its target has not already imported (LRM 23.11), so
+      `bind tgt chk #(.W($bits(a_t))) u();` with `module tgt; import p::*;
+      endmodule` and nothing in `tgt` naming `a_t` leaves `a_t` undeclared,
+      as slang reports; svparse takes `p::a_t`.
+- [ ] `bugfix/bind-target-instance-relative-path`: `module top; tgt t();
+      bind t chk u(); endmodule` reports that the bind target `t` matches no
+      module or instance; slang binds into `top.t` (LRM 23.11:
+      `bind_target_instance` is a hierarchical identifier). Needs a reading
+      of where that name is resolved from.
+- [ ] `bugfix/let-in-constant-expression`: `let L = 4;` and `let L() = 4;`
+      used as `localparam int W = L;` are reported as not constant; slang
+      accepts both. LRM 11.12 and 11.2.1 do not say whether a let
+      expression may be constant, so this needs a reading first.
 - [ ] `bugfix/class-typedef-of-own-specialisation-overflow`: `class C
       #(int i = 0); typedef C#(1)::A A; endclass module m; C c; endmodule`
       overflows the stack (`svparse check` crashes): resolving the typedef
