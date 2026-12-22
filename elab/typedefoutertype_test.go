@@ -115,3 +115,48 @@ endmodule`, nil},
 		}
 	}
 }
+
+// The first qualifier of a class-scoped name is looked up as a simple name is
+// (LRM 26.3): a typedef or class declared below the reference is passed over
+// for one of the same name further out, and a forward typedef above it, a
+// "$unit::" prefix and a specialisation are unaffected. The lines are those
+// slang reports.
+func TestQualifierLookedUpByPosition(t *testing.T) {
+	for name, tc := range map[string]struct {
+		src  string
+		want []int
+	}{
+		"value through a typedef below": {`class C1; localparam int W = 1; endclass class C2; localparam int W = 2; endclass
+typedef C1 a_t;
+module top; localparam int W = a_t::W; typedef C2 a_t; localparam int D = a_t::W;
+  if (W != 1 || D != 2) $error("W");
+endmodule`, nil},
+		"type through a typedef below": {`class C1; typedef int T; endclass class C2; typedef byte T; endclass
+typedef C1 a_t;
+module top; a_t::T v; localparam int W = $bits(v); typedef C2 a_t; if (W != 32) $error("W"); endmodule`, nil},
+		"typedef through a typedef below in a class": {`class C1; typedef int T; endclass class C2; typedef byte T; endclass
+typedef C1 a_t;
+class K; typedef a_t::T x_t; typedef C2 a_t; localparam int W = $bits(x_t); endclass
+module top; if (K::W != 32) $error("W"); endmodule`, nil},
+		"class below": {`class C; localparam int W = 1; endclass
+module top; localparam int W = C::W;
+  class C; localparam int W = 2; static function int f(); return C::W; endfunction endclass
+  if (W != 1) $error("W");
+endmodule`, nil},
+		"unit prefix and specialisation": {`class C1; localparam int W = 1; endclass class C2; localparam int W = 2; endclass
+class P #(int N = 0); localparam int W = N; endclass
+typedef C1 a_t;
+module top; localparam int A = $unit::a_t::W; localparam int B = P#(5)::W; typedef C2 a_t;
+  if (A != 1 || B != 5) $error("A");
+endmodule`, nil},
+		"forward typedef above": {`class C1; localparam int W = 1; endclass
+typedef C1 a_t;
+module top; typedef class a_t; localparam int W = a_t::W; class a_t; localparam int W = 2; endclass
+  if (W != 2) $error("W");
+endmodule`, nil},
+	} {
+		if got := errorLines(t, tc.src); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: errors on lines %v, want %v", name, got, tc.want)
+		}
+	}
+}

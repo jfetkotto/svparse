@@ -518,7 +518,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return c.lvalues(s, e.X, whole && isSelect(e.X))
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
-			if sym := s.LookupQualified(path).Symbol; sym != nil {
+			if sym := s.LookupQualifiedAt(path, e.Pos()).Symbol; sym != nil {
 				return []target{{sym: sym, hier: true}}, true
 			}
 		}

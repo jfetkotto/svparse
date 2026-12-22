@@ -648,7 +648,7 @@ func (m *Model) resolveExtends(cs *Scope, w *baseWalk) *Symbol {
 	if len(path) == 1 {
 		res = cs.Parent.lookup(path[0], w)
 	} else {
-		res = cs.Parent.lookupQualified(path, 1, w)
+		res = cs.Parent.lookupQualified(path, 1, w, nil)
 	}
 	return m.classOfIn(res.Symbol, 0, w)
 }
@@ -676,7 +676,7 @@ func (m *Model) classOfIn(sym *Symbol, depth int, w *baseWalk) *Symbol {
 		t := alias.Type
 		var res Result
 		if t.PackageQualifier != "" {
-			res = sym.Scope.lookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name), depth+1, w)
+			res = sym.Scope.lookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name), depth+1, w, nil)
 		} else if namesUserType(&t) {
 			res = sym.Scope.lookup(t.Name, w)
 		}
@@ -692,13 +692,23 @@ func (m *Model) classOfIn(sym *Symbol, depth int, w *baseWalk) *Symbol {
 // unit. Each later qualifier, and the final name, is looked up among the members
 // of the class before it, inherited ones included.
 func (s *Scope) LookupQualified(path []string) Result {
-	return s.lookupQualified(path, 0, nil)
+	return s.lookupQualified(path, 0, nil, nil)
+}
+
+// LookupQualifiedAt is LookupQualified for a name written at the position at:
+// its first qualifier is looked up as LookupAt looks a name up, so a typedef,
+// class or type parameter declared below the reference is passed over for one
+// of the same name further out (LRM 26.3), and a reference written outside the
+// scope it is resolved in sees all of that scope. A package name is not ordered.
+func (s *Scope) LookupQualifiedAt(path []string, at ast.Position) Result {
+	return s.lookupQualified(path, 0, nil, &at)
 }
 
 // lookupQualified is LookupQualified within a typedef chain depth deep, so a
 // chain that leads back to itself ("typedef A::B A;") ends, as part of the
-// walk w (see lookup).
-func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk) Result {
+// walk w (see lookup); at is the reference's position for LookupQualifiedAt,
+// nil for none.
+func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.Position) Result {
 	if len(path) < 2 || s == nil || depth > maxDepth {
 		return Result{}
 	}
@@ -711,6 +721,9 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk) Result {
 		cur = s.unit()
 	default:
 		res := s.lookup(first, w)
+		if at != nil && mayHide(res) {
+			res = s.refine(first, *at, res)
+		}
 		if cs := m.classOfIn(res.Symbol, depth, w); cs != nil {
 			cur = cs.Child
 		} else if _, ok := m.comp.Package(first); ok && len(path) >= 2 {
@@ -878,7 +891,7 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if !ok {
 			return NameValue
 		}
-		res = s.LookupQualified(path)
+		res = s.LookupQualifiedAt(path, e.Pos())
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
 			if res = s.Lookup(e.Name); mayHide(res) {
@@ -890,7 +903,7 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if !ok {
 			return NameValue
 		}
-		res = s.LookupQualified(path)
+		res = s.LookupQualifiedAt(path, e.Pos())
 	default:
 		return NameValue
 	}

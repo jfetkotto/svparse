@@ -455,7 +455,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	if !ok {
 		return bad(e)
 	}
-	res := b.scope.LookupQualified(path)
+	res := b.scope.LookupQualifiedAt(path, e.Pos())
 	if res.Symbol == nil && b.unknowableScope(path) {
 		return bad(e)
 	}

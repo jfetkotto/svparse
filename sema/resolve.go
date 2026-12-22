@@ -395,7 +395,7 @@ func (b *binder) constInt(e ast.Expr) (int64, bool) {
 func (b *binder) resolveNamed(t *ast.Type) Type {
 	var res Result
 	if t.PackageQualifier != "" {
-		res = b.scope.LookupQualified(append(splitQual(t.PackageQualifier), t.Name))
+		res = b.scope.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position)
 	} else {
 		// A typedef below the reference is not yet visible (see LookupAt).
 		if res = b.scope.Lookup(t.Name); mayHide(res) {

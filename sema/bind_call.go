@@ -59,7 +59,7 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		if len(path) == 2 && path[0] == "std" && path[1] == "randomize" {
 			b.scopeRandomizeArgs(e)
 		}
-		res := b.scope.LookupQualified(path)
+		res := b.scope.LookupQualifiedAt(path, f.Pos())
 		if res.Symbol == nil && b.unknowableScope(path) {
 			b.bindArgsSelf(e.Args)
 			return bad(e)

@@ -388,7 +388,7 @@ func typeDecl(s *Scope, t *ast.Type) *Symbol {
 		return nil
 	}
 	if t.PackageQualifier != "" {
-		return s.LookupQualified(append(splitQual(t.PackageQualifier), t.Name)).Symbol
+		return s.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position).Symbol
 	}
 	return s.LookupAt(t.Name, t.Position).Symbol
 }

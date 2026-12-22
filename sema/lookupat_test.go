@@ -476,3 +476,52 @@ func TestForwardTypedefDeclaresClassFromThere(t *testing.T) {
 		t.Errorf("B above the forward typedef found %+v, want the unit's class", r)
 	}
 }
+
+// LookupQualifiedAt orders the first qualifier as LookupAt orders a name (LRM
+// 26.3), and the name checks report nothing for a qualified name that finds
+// the outer one. Written outside the scope it is resolved in, as an
+// out-of-block body is, a qualified name sees all of that scope.
+func TestLookupQualifiedAtOrdersTheFirstQualifier(t *testing.T) {
+	src := "class C1; typedef int T; endclass\nclass C2; typedef byte T; endclass\ntypedef C1 a_t;\n" +
+		"class K;\n  localparam int W = $bits(a_t::T);\n  extern static function int f();\n  typedef C2 a_t;\nendclass\n" +
+		"function int K::f(); return $bits(a_t::T); endfunction\nmodule m; endmodule\n"
+	m, got := checkedModel(t, src)
+	if got != "" {
+		t.Fatalf("got %q", got)
+	}
+	var ks, fs *Scope
+	for n, s := range m.nodes {
+		switch x := n.(type) {
+		case *ast.Class:
+			if x.Name == "K" {
+				ks = s
+			}
+		case *ast.Function:
+			if x.Scope != "" {
+				fs = s
+			}
+		}
+	}
+	if ks == nil || fs == nil {
+		t.Fatal("no scope for K or K::f")
+	}
+	path := []string{"a_t", "T"}
+	owner := func(r Result) string {
+		if r.Symbol == nil || r.Symbol.Scope == nil {
+			return ""
+		}
+		return r.Symbol.Scope.Name
+	}
+	if o := owner(ks.LookupQualifiedAt(path, ast.Position{File: "t.sv", Line: 4, Character: 26})); o != "C1" {
+		t.Errorf("a_t::T above K's a_t is %s's T, want C1's", o)
+	}
+	if o := owner(ks.LookupQualifiedAt(path, ast.Position{File: "t.sv", Line: 7, Character: 0})); o != "C2" {
+		t.Errorf("a_t::T below K's a_t is %s's T, want C2's", o)
+	}
+	if o := owner(fs.LookupQualifiedAt(path, ast.Position{File: "t.sv", Line: 8, Character: 35})); o != "C2" {
+		t.Errorf("a_t::T in the out-of-block body is %s's T, want C2's", o)
+	}
+	if o := owner(ks.LookupQualified(path)); o != "C2" {
+		t.Errorf("LookupQualified found %s's T, want C2's", o)
+	}
+}

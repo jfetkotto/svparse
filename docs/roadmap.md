@@ -520,7 +520,9 @@ note under it. The history of how v2.0.1 was built is in git.
       bind written above its target sees all the target declares (LRM
       23.11). A forward typedef declares the name from where it is written
       for a class or type parameter as for a typedef (`typedef class B;`
-      ahead of mutually referring classes).
+      ahead of mutually referring classes). The first qualifier of a class
+      scope resolution (`a_t::W`, `C::T`) is ordered the same way
+      (`Scope.LookupQualifiedAt`); a package name is not.
 - [ ] `bugfix/type-name-position-in-macro`: `LookupAt` does not order a
       reference or a typedef written by a macro, so with `typedef int a_t;`
       outside, `` `define T a_t `` and `` `T x; typedef byte a_t; `` in a
@@ -571,6 +573,14 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef does not resolve to a data type. LRM 6.18 asks that the name
       resolve to a data type within the same scope; whether a type parameter
       does needs a reading. Already so on devel.
+- [ ] `bugfix/extends-names-type-declared-below`: the class an `extends`
+      names is looked up without regard to position, so with `typedef C1
+      a_t;` outside, `class D extends a_t; endclass typedef C2 a_t;` in a
+      module takes the local C2; slang takes the outer C1 (LRM 26.3). The
+      lookup runs inside the walk that resolves base classes.
+- [ ] `bugfix/type-parameter-class-scope-constant`: `module m #(type T =
+      C1); localparam int W = T::W;` reports `T::W` as not constant; slang
+      takes the class's parameter (LRM 8.23, 6.20.3). Already so on devel.
 - [ ] `bugfix/let-in-constant-expression`: `let L = 4;` and `let L() = 4;`
       used as `localparam int W = L;` are reported as not constant; slang
       accepts both. LRM 11.12 and 11.2.1 do not say whether a let
