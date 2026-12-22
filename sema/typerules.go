@@ -108,9 +108,13 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 	case *ast.Union:
 		members = u.Members
 	case *ast.TypeAlias:
-		if u.Type.PackageQualifier == "" && sameName(u.Type.Name, td.Name) {
+		if u.Type.PackageQualifier == "" && sameName(u.Type.Name, td.Name) && c.typedefLater(sym.Scope, sym, &u.Type) {
 			return // "typedef a_t a_t;" is reported as a use before declaration
 		}
+		// After "typedef a_t;", or in a scope typedefLater does not look in,
+		// "typedef a_t a_t [$];" names the type it declares: a forward
+		// typedef is incomplete until the final definition (LRM 6.18), so it
+		// is defined in terms of itself.
 	}
 	report := func(at ast.Position, message string) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: at, Message: message})
@@ -138,8 +142,9 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 	}
 }
 
-// reachesCycle reports whether the definition of the typedef sym leads to a
-// typedef that is defined in terms of itself, sym or another.
+// reachesCycle reports whether the definition of the typedef or type
+// parameter sym leads to a typedef that is defined in terms of itself, sym or
+// another.
 func (c *nameChecker) reachesCycle(sym *Symbol) bool {
 	if r, ok := c.cyclic[sym]; ok {
 		return r
@@ -149,7 +154,7 @@ func (c *nameChecker) reachesCycle(sym *Symbol) bool {
 	}
 	c.cyclic[sym] = true // what it says to a walk that comes back to it
 	r := false
-	for _, ref := range typedefRefs(sym.Scope, sym.Decl) {
+	for _, ref := range typedefRefs(sym.Scope, definition(sym)) {
 		r = c.reachesCycle(ref) || r
 	}
 	c.cyclic[sym] = r
@@ -166,7 +171,7 @@ func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Sy
 		// One that reaches no cycle cannot lead back to target.
 		if !seen[ref] && c.reachesCycle(ref) {
 			seen[ref] = true
-			if c.leadsTo(ref.Scope, ref.Decl, target, seen) {
+			if c.leadsTo(ref.Scope, definition(ref), target, seen) {
 				return true
 			}
 		}
@@ -175,14 +180,24 @@ func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Sy
 }
 
 // typedefRefs are the typedefs that n, written in scope s, names as a type or in
-// an expression.
+// an expression, and the type parameters no instance can override: such a
+// parameter is the type its default names, as a typedef is (LRM 6.20.1,
+// 6.20.4), so "localparam type T = C; typedef T q_t [$]; typedef q_t C;"
+// defines C in terms of itself. One that can be overridden is left out: an
+// instance may give it a type that closes no cycle.
 func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 	var out []*Symbol
+	if n == nil {
+		return nil
+	}
 	refer := func(sym *Symbol) {
 		if sym == nil {
 			return
 		}
 		if _, ok := sym.Decl.(*ast.Typedef); ok {
+			out = append(out, sym)
+		}
+		if p, ok := sym.Decl.(*ast.Parameter); ok && sym.Kind == SymTypeParam && p.DefaultExpr != nil && ParamIsLocal(sym) {
 			out = append(out, sym)
 		}
 	}
@@ -207,6 +222,18 @@ func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 		return true
 	})
 	return out
+}
+
+// definition is what the typedef or type parameter sym is defined by: the
+// typedef's declaration, or the parameter's default.
+func definition(sym *Symbol) ast.Node {
+	if p, ok := sym.Decl.(*ast.Parameter); ok {
+		if p.DefaultExpr == nil {
+			return nil
+		}
+		return p.DefaultExpr
+	}
+	return sym.Decl
 }
 
 // packedDimRules checks the packed dimensions of a type: each has a range, and

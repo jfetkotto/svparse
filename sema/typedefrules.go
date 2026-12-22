@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"fmt"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -35,6 +37,11 @@ func (c *nameChecker) typedefLater(s *Scope, sym *Symbol, t *ast.Type) bool {
 // per scope: each use and each typedef looked through the whole scope, which
 // cost the square of its size in a package of many typedefs.
 func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
+	return c.typedefIndex(s)[canonName(name)]
+}
+
+// typedefIndex is the typedefs the items of s declare, by name.
+func (c *nameChecker) typedefIndex(s *Scope) map[string][]*ast.Typedef {
 	byName, ok := c.typedefs[s]
 	if !ok {
 		byName = map[string][]*ast.Typedef{}
@@ -48,7 +55,7 @@ func (c *nameChecker) typedefsNamed(s *Scope, name string) []*ast.Typedef {
 		}
 		c.typedefs[s] = byName
 	}
-	return byName[canonName(name)]
+	return byName
 }
 
 func scopeBody(s *Scope) []ast.Decl {
@@ -136,4 +143,92 @@ func (c *nameChecker) bindRules(n *ast.Bind) {
 				Message: "the bound instance " + name + " clashes with a name in " + n.Target + ""})
 		}
 	}
+}
+
+// paramTypedefLater reports a typedef that the default of the parameter p
+// names above the typedef's declaration, "localparam type T = c_t;" before
+// "typedef int c_t;": the declaration of a user-defined type precedes any
+// reference to it (LRM 6.18). A forward typedef reached first lets it stand.
+func (c *nameChecker) paramTypedefLater(s *Scope, p *ast.Parameter) {
+	if s == nil || c.suppress > 0 || p.DefaultExpr == nil || c.declared == nil {
+		return
+	}
+	// Only a module or package is looked in (see typedefLater), and one that
+	// declares no typedef has none to name early: most parameters are let be
+	// without a walk of their value.
+	if s.Kind != ScopeModule && s.Kind != ScopePackage || len(c.typedefIndex(s)) == 0 {
+		return
+	}
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
+		var t ast.Type
+		switch x := n.(type) {
+		case *ast.AssignPattern:
+			// A key that is a bare name is a member of a structure pattern
+			// (structure_pattern_key in A.6.7.1, LRM 10.9.2), and may name a
+			// type or a constant only in an array pattern (array_pattern_key).
+			// It is looked at only where the pattern is known to build an
+			// array: typed so, or the parameter's own value declared so.
+			array := false
+			if x.Type != nil {
+				ast.Inspect(x.Type, visit)
+				t, _ := c.m.ResolveTypeExpr(s, x.Type)
+				array = indexedByKey(t)
+			} else if n == p.DefaultExpr {
+				t, _ := c.m.ResolveType(s, &p.Type)
+				array = len(p.UnpackedDims) > 0 || indexedByKey(t)
+			}
+			for _, it := range x.Items {
+				if pi, ok := it.(*ast.PatternItem); ok {
+					if pi.Key != nil && (array || !keyIsName(pi.Key)) {
+						ast.Inspect(pi.Key, visit)
+					}
+					if pi.Value != nil {
+						ast.Inspect(pi.Value, visit)
+					}
+					continue
+				}
+				if it != nil {
+					ast.Inspect(it, visit)
+				}
+			}
+			return false
+		case *ast.Type:
+			if x.PackageQualifier != "" || x.Inline != nil || !namesUserType(x) {
+				return true
+			}
+			t = ast.Type{Position: x.Position, Name: x.Name}
+		case *ast.Ident:
+			t = ast.Type{Position: x.Pos(), Name: x.Name}
+		default:
+			return true
+		}
+		if sym := s.Lookup(t.Name).Symbol; sym != nil && sym.Kind == SymTypedef && c.typedefLater(s, sym, &t) {
+			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
+		}
+		return true
+	}
+	ast.Inspect(p.DefaultExpr, visit)
+}
+
+// indexedByKey reports whether t is an unpacked or packed array, whose
+// assignment pattern keys are indexes or types (array_pattern_key, A.6.7.1).
+func indexedByKey(t Type) bool {
+	switch Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue, *AssocArray, *PackedArray:
+		return true
+	}
+	return false
+}
+
+// keyIsName reports whether an assignment pattern key is a bare name.
+func keyIsName(k ast.Expr) bool {
+	switch x := k.(type) {
+	case *ast.Ident:
+		return true
+	case *ast.TypeOrExpr:
+		return keyIsName(x.X)
+	}
+	return false
 }

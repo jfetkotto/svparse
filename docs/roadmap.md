@@ -432,11 +432,75 @@ note under it. The history of how v2.0.1 was built is in git.
       reported as not declared, though LRM 13.5 footnote 42 allows leaving
       them out for a task or void function (note
       `call-without-parentheses-not-resolved.md`). Already so on devel.
-- [ ] `bugfix/assoc-index-type-cycle-overflow`: `typedef struct{}l_t[C]
+- [x] `bugfix/assoc-index-type-cycle-overflow`: `typedef struct{}l_t[C]
       typedef struct{l_t A;}c_t [C] typedef c_t C` overflows the stack in
       `sema.unfinished`, which follows an associative array's index type
       without a guard against a cycle; `svparse check` crashes. Found by
       `FuzzElaborate` once it ran the name check first. Already so on devel.
+      A typedef now gets its target only once complete, and none that
+      leads back to a typedef still being resolved, through an element or an
+      index type: queues, dynamic and associative arrays closing such a
+      cycle overflowed or hung too. Such a cycle through a type parameter
+      no instance can override (`localparam type T = C; typedef T q_t [$];
+      typedef q_t C;`) is reported too, and so is a typedef that a
+      parameter's default names above its declaration (LRM 6.18), but not
+      a structure pattern's member key. A typedef that names itself after
+      a forward typedef (`typedef C; typedef C C [$];`), or in a scope the
+      use-before-declaration check does not look in, is reported once.
+- [ ] `bugfix/unit-typedef-used-before-declaration`: a type used before its
+      typedef is reported only in a module or a package, by a type name
+      (`typeName`) or by a parameter's default (`paramTypedefLater`). These
+      are accepted, and slang reports each (`used before its declaration`
+      or `use of undeclared identifier`), LRM 6.18 having the declaration
+      precede any reference:
+      `$unit` (`typedef c_t x_t; typedef int c_t;` outside any module);
+      an interface (`interface i; typedef c_t x_t; typedef int c_t; ...`);
+      `localparam type T = C; typedef int C;` in an interface, a program,
+      a generate block or a class; a variable's value (`module m; int x =
+      $bits(C); typedef int C; endmodule`); and a parameter's declared type
+      (`module m; localparam s_t S = 0; typedef int s_t; endmodule`).
+      `typedefLater` looks only in modules and packages. Already so on devel.
+- [ ] `bugfix/array-pattern-key-type-nested`: an array pattern's key that
+      names a typedef declared below is reported only in a parameter's own
+      pattern or a typed one (`localparam int A [2] = '{C: 1, default: 0};
+      typedef int C;`). Inside a nested untyped pattern a bare-name key is
+      let be, since without the pattern's type it may be a structure member
+      (LRM 10.9.1, 10.9.2, A.6.7.1).
+- [ ] `bugfix/enum-in-type-parameter-default`: `module m; localparam type E
+      = enum {C0, C1}; localparam E V = C1; E e; endmodule` reports `C1` as
+      not declared and not constant; slang accepts it. Needs a reading of
+      LRM 6.19 and 6.20.3 on where the members of an enum written as a type
+      parameter's default are declared. Already so on devel.
+- [ ] `bugfix/overridable-type-parameter-cycle`: a cycle through the default
+      of a type parameter an instance could override, `module m; typedef C;
+      parameter type T = C; typedef T q_t [$]; typedef q_t C; C x;
+      endmodule` with `m` a top, is accepted, the types left invalid without
+      a word (LRM 6.18). The name check follows only parameters no instance
+      can override, since an override may close no cycle (slang accepts the
+      same module given `#(.T(int))`); this needs a check per instance.
+      Already so on devel.
+- [ ] `bugfix/qualified-typedef-of-same-name`: `typedef K::q_t q_t;` with
+      `K` a class, `typedef K#(byte)::q_t q_t;`, and the interface-based
+      `typedef p.n_t n_t;` (LRM 6.18) are reported as `q_t`/`n_t` used
+      before its declaration: `typeName` looks up the bare name, not the
+      qualified one, and finds the typedef being declared. slang accepts
+      them. Already so on devel.
+- [ ] `bugfix/inherited-specialised-member-assign-check`: a member inherited
+      from a specialised base is not type-checked where it is assigned:
+      `typedef struct { int a; } A; class B #(type T = int); typedef T tq
+      [$]; tq q; endclass class K extends B#(A); endclass module m; K k; int
+      s; initial begin k = new; s = k.q[0]; end endmodule` is accepted (so
+      is `T q [$];` in `B`), though `B#(A) k;` with the same assignment is
+      reported (LRM 6.22.3); slang reports both. Already so on devel.
+- [ ] `bugfix/for-init-second-type-printed`: `FuzzParseStmtNeverPanics`
+      finds `for(A A=0,B A=0;;);` printed as `for (A A = 0, A = 0; ; ) ;`,
+      which reads back as a different tree: the printer drops what the
+      second for initialisation names before its `=` (LRM 12.7.1,
+      for_variable_declaration in A.6.8). Already so on devel.
+- [ ] `bugfix/or-edge-argument-printed`: `FuzzParseStmtNeverPanics` finds
+      `A0(00or edge 0);` printed as `A0(00 or @(edge 0));`, which no longer
+      parses (`expected an expression, found ")"`): an `or edge` operand of a
+      call argument is printed as an event control. Already so on devel.
 - [ ] `bugfix/upward-let-sequence-property`: a let, sequence or property
       called by a simple name declared only in a module above
       (`slang/lookup/upward-lookup-of-sequences-properties-and-lets`) is
