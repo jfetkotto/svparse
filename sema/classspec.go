@@ -217,7 +217,7 @@ func mentionsUntypedParam(s *Scope, e ast.Expr) bool {
 			sym = s.Lookup(x.Name).Symbol
 		case *ast.ScopedName:
 			if path, ok := scopedPath(x); ok {
-				sym = s.LookupQualified(path).Symbol
+				sym = s.LookupQualifiedAt(path, x.Pos()).Symbol
 			}
 		}
 		if sym != nil && sym.Kind == SymParameter {

@@ -524,15 +524,27 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 	}
 	// A built-in type's keyword names no declaration (see namesUserType).
 	if namesUserType(t) {
-		if t.PackageQualifier == "" {
-			c.fromPackage(s, s.Lookup(t.Name).Symbol, t.Position)
+		// "q::a_t" and "p.a_t" name no local typedef, whatever is declared
+		// here under a_t: only a bare name is looked up where it is written.
+		var sym *Symbol
+		if t.PackageQualifier == "" && t.InterfacePort == "" {
+			res := c.typeRef(s, t.Name, t.Position)
+			sym = res.Symbol
+			c.fromPackage(s, sym, t.Position)
+			if c.suppress == 0 {
+				c.importedAfterUse(s, t.Name, t.Position, res)
+			}
+			if sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
+					Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
+				return
+			}
+		} else {
+			sym = s.Lookup(t.Name).Symbol
 		}
-		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && c.typedefLater(s, sym, t) {
-			c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "6.18", Severity: diag.Error, Range: t.Position,
-				Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
-			return
-		}
-		if sym := s.Lookup(t.Name).Symbol; sym != nil && c.suppress == 0 && notAType(sym, t) {
+		// What the name refers to where it is written: with "int a_t;"
+		// outside, "a_t x;" above "typedef byte a_t;" names the variable.
+		if sym != nil && c.suppress == 0 && notAType(sym, t) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: t.Position,
 				Message: fmt.Sprintf("%q is a %s, not a type", t.Name, sym.Kind)})
 			return
@@ -850,7 +862,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
 		if n.Type.PackageQualifier == "" && namesUserType(&n.Type) {
-			w.c.fromPackage(w.scope, w.scope.Lookup(n.Type.Name).Symbol, n.Type.Position)
+			w.c.fromPackage(w.scope, w.scope.LookupAt(n.Type.Name, n.Type.Position).Symbol, n.Type.Position)
 		}
 		return w
 	case *ast.TypeRef:
@@ -1289,7 +1301,7 @@ func notAType(sym *Symbol, t *ast.Type) bool {
 		return false
 	}
 	switch sym.Kind {
-	case SymEnumMember, SymGenvar:
+	case SymEnumMember, SymGenvar, SymParameter:
 		return true
 	case SymVariable, SymNet:
 		v, ok := sym.Decl.(*ast.Variable)
@@ -1481,8 +1493,8 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			if id := rootIdent(x); id != nil && hier && !c.isImplicit(s, id.Name) && !c.ignore[canonName(id.Name)] {
 				res := s.Lookup(id.Name)
 				c.fromPackage(s, res.Symbol, id.Pos())
-				c.importedAfterUse(s, id, res)
-				if sym := res.Symbol; sym != nil && c.declaredLater(s, id, sym) && !c.declaredAfterImportUse(id, sym) {
+				c.importedAfterUse(s, id.Name, id.Pos(), res)
+				if sym := res.Symbol; sym != nil && c.declaredLater(s, id, sym) && !c.declaredAfterImportUse(id.Name, id.Pos(), sym) {
 					c.set.Add(usedBefore(id))
 				}
 				c.selectIndexes(s, x, hier)
@@ -1521,11 +1533,14 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				return true
 			}
 			res := s.Lookup(x.Name)
+			if mayHide(res) {
+				res = s.refine(x.Name, x.Pos(), res) // a type's name (see LookupAt)
+			}
 			c.fromPackage(s, res.Symbol, x.Pos())
 			if hier {
-				c.importedAfterUse(s, x, res)
+				c.importedAfterUse(s, x.Name, x.Pos(), res)
 			}
-			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) && !c.declaredAfterImportUse(x, res.Symbol) {
+			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) && !c.declaredAfterImportUse(x.Name, x.Pos(), res.Symbol) {
 				c.set.Add(usedBefore(x))
 			}
 			if hier {

@@ -394,7 +394,12 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 	if strings.HasPrefix(e.Name, "$") {
 		return b.systemCall(e, e.Name, nil)
 	}
+	// A name of a type, as in "$bits(a_t)", does not see a typedef below it
+	// (see LookupAt).
 	res := b.scope.Lookup(e.Name)
+	if mayHide(res) {
+		res = b.scope.refine(e.Name, e.Pos(), res)
+	}
 	if res.Symbol == nil {
 		if len(res.Ambiguous) > 0 {
 			b.errorf(diag.CodeUndeclared, "26.3", e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
@@ -450,7 +455,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	if !ok {
 		return bad(e)
 	}
-	res := b.scope.LookupQualified(path)
+	res := b.scope.LookupQualifiedAt(path, e.Pos())
 	if res.Symbol == nil && b.unknowableScope(path) {
 		return bad(e)
 	}

@@ -59,14 +59,222 @@ func (s *Scope) lookup(name string, w *baseWalk) Result {
 	return Result{}
 }
 
+// LookupAt is Lookup for a name written at the position at, as a type name
+// is looked up: a typedef declared below the reference, in the scope of the
+// reference or in an enclosing one, is not yet visible there, and the search
+// goes on outward past it. Only what is declared before a reference is locally
+// visible to it (LRM 26.3), and a user-defined type is declared before any
+// reference to it (LRM 6.18), so with "typedef int a_t;" outside, "typedef a_t
+// a_t;" in a class names the outer a_t, as T does in the prototype of LRM
+// 8.24's example. A forward typedef written before the reference makes the
+// name visible from there. Where nothing before the reference declares the
+// name, the typedef below it is the result, as Lookup's is, so that the use
+// is reported as one before its declaration and still has a type. Positions
+// in different files, or written by a macro, are not ordered, and the typedef
+// is then visible. A type parameter and a class are passed over in the same
+// way, as declarations of a type. A wildcard import written after the
+// reference in a scope it is written in does not supply the name either (LRM
+// 26.3). Only the order within a scope the reference is written in counts: a
+// reference resolved in another scope, as a bind's actuals are in its target
+// (LRM 23.11) or an upward name in an enclosing instance (LRM 23.8), sees all
+// that scope declares.
+func (s *Scope) LookupAt(name string, at ast.Position) Result {
+	return s.refine(name, at, s.lookup(name, nil))
+}
+
+// refine is LookupAt for a name Lookup has found res for. The hot paths ask
+// mayHide first, so that the position is worked out only for a name it may
+// change; refine returns res at the cost of a few comparisons unless it must
+// walk again, and allocates nothing until then.
+func (s *Scope) refine(name string, at ast.Position, res Result) Result {
+	if !mayHide(res) || !hiddenAt(res.Symbol, at) && !s.importsBelow(at) {
+		return res
+	}
+	r, _ := s.passOver(name, at, res)
+	return r
+}
+
+// mayHide reports whether r, what Lookup found, is a declaration of a type,
+// or a name a wildcard import supplies, that a reference above it could not
+// see: only then can LookupAt find anything else.
+func mayHide(r Result) bool {
+	if r.Symbol == nil {
+		return len(r.Ambiguous) > 0
+	}
+	switch r.Symbol.Kind {
+	case SymTypedef, SymTypeParam, SymClass:
+		return true
+	}
+	return r.Via != ""
+}
+
+// lookupAt is LookupAt, and the first typedef it passed over as declared below
+// the reference, nil if none.
+func (s *Scope) lookupAt(name string, at ast.Position) (Result, *Symbol) {
+	res := s.lookup(name, nil)
+	if !mayHide(res) || !hiddenAt(res.Symbol, at) && !s.importsBelow(at) {
+		return res, nil
+	}
+	return s.passOver(name, at, res)
+}
+
+// passOver is lookupAt once Lookup has found res, declared below at or
+// possibly supplied by a wildcard import written below at: the walk is made
+// again, passing over each declaration and import written below.
+func (s *Scope) passOver(name string, at ast.Position, res Result) (Result, *Symbol) {
+	var skipped *Symbol
+	k := key(name)
+	before := 0
+	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+		if before == 0 {
+			before = sc.ordinal
+		}
+		upTo := 0
+		if sc.Kind == ScopeUnit {
+			upTo = before
+		}
+		if sym, ok := sc.syms[k]; ok && skipped == nil && hiddenAt(sym, at) {
+			skipped = sym
+		}
+		if r, ok := sc.lookupInAt(name, upTo, nil, &at); ok {
+			return r, skipped
+		}
+	}
+	return res, skipped
+}
+
+// hiddenAt reports whether sym is a typedef that a reference at the position
+// at does not yet see: the reference is written above the typedef's name or
+// inside its declaration, its unpacked dimensions included ("typedef a_t a_t
+// [$bits(a_t)];"), and no forward typedef of the name comes before it (LRM
+// 6.18). A member of a struct or union the typedef declares still sees it, so
+// "typedef struct { a_t f; } a_t;" holds itself, as slang has it. A type
+// parameter or a class is hidden from a reference above its name. Only a
+// reference written inside the text of sym's scope is ordered against it (see
+// writtenIn).
+func hiddenAt(sym *Symbol, at ast.Position) bool {
+	if sym == nil || at.Expansion != nil {
+		return false
+	}
+	switch sym.Kind {
+	case SymTypeParam, SymClass:
+		// Declared from its name on, or from a forward typedef of the name
+		// before it (LRM 6.18): a reference above both does not see it.
+		p := sym.Decl.Pos()
+		return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at) && !forwardBefore(sym, at)
+	case SymTypedef:
+	default:
+		return false
+	}
+	td, ok := sym.Decl.(*ast.Typedef)
+	if !ok || td.Expansion != nil || at.File != td.File || !writtenIn(sym.Scope, at) {
+		return false
+	}
+	line, char := typedefEnd(td)
+	if at.Line > line || at.Line == line && at.Character >= char {
+		return false
+	}
+	if inAggregateBody(td, at) {
+		return false
+	}
+	return !forwardBefore(sym, at)
+}
+
+// forwardBefore reports whether a forward typedef of sym's name in its scope
+// is written before at, declaring the name from there (LRM 6.18).
+func forwardBefore(sym *Symbol, at ast.Position) bool {
+	if sym.Scope == nil {
+		return false
+	}
+	f, ok := sym.Scope.forwardAt[key(sym.Name)]
+	return ok && f.File == at.File && before(f, at)
+}
+
+// writtenIn reports whether at is written inside the text of s, so that the
+// order of what s declares counts for it. The unit scope holds all of its file.
+// A reference resolved in a scope it is not written in, as a bind's actuals are
+// in its target (LRM 23.11), sees everything the scope declares or imports.
+func writtenIn(s *Scope, at ast.Position) bool {
+	if s == nil || s.Node == nil {
+		return true
+	}
+	p := s.Node.Pos()
+	if p.File != at.File || p.Expansion != nil {
+		return false
+	}
+	return !before(at, p) && (at.Line < p.EndLine || at.Line == p.EndLine && at.Character <= p.EndCharacter)
+}
+
+// importsBelow reports whether a scope s is in, and at is written in, has a
+// wildcard import written after at, which then supplies nothing to it.
+func (s *Scope) importsBelow(at ast.Position) bool {
+	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+		for _, p := range sc.wildcardPos {
+			if writtenBefore(at, p) && writtenIn(sc, at) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typedefEnd is where the declaration td ends: the end of its name, or of the
+// last expression in its unpacked dimensions.
+func typedefEnd(td *ast.Typedef) (line, char int) {
+	line, char = td.Line, td.Character
+	later := func(p ast.Position) {
+		if p.File != td.File || p.Expansion != nil {
+			return
+		}
+		if p.EndLine > line || p.EndLine == line && p.EndCharacter > char {
+			line, char = p.EndLine, p.EndCharacter
+		}
+	}
+	later(td.Position)
+	for i := range td.UnpackedDims {
+		for _, x := range []ast.Expr{td.UnpackedDims[i].LeftExpr, td.UnpackedDims[i].RightExpr} {
+			if x != nil {
+				later(x.Pos())
+			}
+		}
+	}
+	return line, char
+}
+
+// inAggregateBody reports whether at is inside the members of the struct or
+// union td declares, which are written before its name.
+func inAggregateBody(td *ast.Typedef, at ast.Position) bool {
+	var members []ast.Variable
+	switch u := td.Underlying.(type) {
+	case *ast.Struct:
+		members = u.Members
+	case *ast.Union:
+		members = u.Members
+	}
+	if len(members) == 0 {
+		return false
+	}
+	start := members[0].Pos()
+	if t := members[0].Type.Position; t.File == start.File && t.Expansion == nil && (t.Line != 0 || t.Character != 0) && before(t, start) {
+		start = t
+	}
+	return start.File == at.File && start.Expansion == nil && !before(at, start) && before(at, td.Position)
+}
+
 // lookupIn looks name up in s alone. A positive before, for the unit scope,
 // is the number of the declaration the reference is in: what the unit
 // declares or imports after it is not seen, tasks and functions excepted
 // (LRM 3.12.1). Filtering here, not on a copy of the scope, keeps a lookup
 // that reaches $unit from allocating. w is as for lookup.
 func (s *Scope) lookupIn(name string, before int, w *baseWalk) (Result, bool) {
+	return s.lookupInAt(name, before, w, nil)
+}
+
+// lookupInAt is lookupIn for a reference at *at, nil for one whose place does
+// not matter: a typedef of s declared below it is passed over (see LookupAt).
+func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Position) (Result, bool) {
 	k := key(name)
-	if sym, ok := s.syms[k]; ok && (before <= 0 || s.nameAt[k] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) {
+	if sym, ok := s.syms[k]; ok && (before <= 0 || s.nameAt[k] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) && (at == nil || !hiddenAt(sym, *at)) {
 		return Result{Symbol: sym}, true
 	}
 	if pkg, ok := s.explicit[k]; ok && (before <= 0 || s.explicitAt[k] <= before) {
@@ -78,6 +286,11 @@ func (s *Scope) lookupIn(name string, before int, w *baseWalk) (Result, bool) {
 	via := ""
 	for i, pkg := range s.wildcards {
 		if before > 0 && i < len(s.wildcardAt) && s.wildcardAt[i] > before {
+			continue
+		}
+		// A wildcard import makes a name potentially visible only from the
+		// import on (LRM 26.3).
+		if at != nil && i < len(s.wildcardPos) && writtenBefore(*at, s.wildcardPos[i]) && writtenIn(s, *at) {
 			continue
 		}
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
@@ -98,7 +311,11 @@ func (s *Scope) lookupIn(name string, before int, w *baseWalk) (Result, bool) {
 	default:
 		return Result{Ambiguous: found}, true
 	}
-	if s.Kind == ScopeClass {
+	// A class that declares the name itself replaces the inherited member
+	// (LRM 8.15, 23.9), so a reference above its declaration, which passed
+	// over it here, does not see the inherited one either: the search goes on
+	// outward, as slang has it.
+	if s.Kind == ScopeClass && (at == nil || s.syms[k] == nil) {
 		if sym, ok := s.model().inheritedMember(s, name, w); ok {
 			return Result{Symbol: sym}, true
 		}
@@ -431,7 +648,7 @@ func (m *Model) resolveExtends(cs *Scope, w *baseWalk) *Symbol {
 	if len(path) == 1 {
 		res = cs.Parent.lookup(path[0], w)
 	} else {
-		res = cs.Parent.lookupQualified(path, 1, w)
+		res = cs.Parent.lookupQualified(path, 1, w, nil)
 	}
 	return m.classOfIn(res.Symbol, 0, w)
 }
@@ -459,7 +676,7 @@ func (m *Model) classOfIn(sym *Symbol, depth int, w *baseWalk) *Symbol {
 		t := alias.Type
 		var res Result
 		if t.PackageQualifier != "" {
-			res = sym.Scope.lookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name), depth+1, w)
+			res = sym.Scope.lookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name), depth+1, w, nil)
 		} else if namesUserType(&t) {
 			res = sym.Scope.lookup(t.Name, w)
 		}
@@ -475,13 +692,23 @@ func (m *Model) classOfIn(sym *Symbol, depth int, w *baseWalk) *Symbol {
 // unit. Each later qualifier, and the final name, is looked up among the members
 // of the class before it, inherited ones included.
 func (s *Scope) LookupQualified(path []string) Result {
-	return s.lookupQualified(path, 0, nil)
+	return s.lookupQualified(path, 0, nil, nil)
+}
+
+// LookupQualifiedAt is LookupQualified for a name written at the position at:
+// its first qualifier is looked up as LookupAt looks a name up, so a typedef,
+// class or type parameter declared below the reference is passed over for one
+// of the same name further out (LRM 26.3), and a reference written outside the
+// scope it is resolved in sees all of that scope. A package name is not ordered.
+func (s *Scope) LookupQualifiedAt(path []string, at ast.Position) Result {
+	return s.lookupQualified(path, 0, nil, &at)
 }
 
 // lookupQualified is LookupQualified within a typedef chain depth deep, so a
 // chain that leads back to itself ("typedef A::B A;") ends, as part of the
-// walk w (see lookup).
-func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk) Result {
+// walk w (see lookup); at is the reference's position for LookupQualifiedAt,
+// nil for none.
+func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.Position) Result {
 	if len(path) < 2 || s == nil || depth > maxDepth {
 		return Result{}
 	}
@@ -494,6 +721,9 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk) Result {
 		cur = s.unit()
 	default:
 		res := s.lookup(first, w)
+		if at != nil && mayHide(res) {
+			res = s.refine(first, *at, res)
+		}
 		if cs := m.classOfIn(res.Symbol, depth, w); cs != nil {
 			cur = cs.Child
 		} else if _, ok := m.comp.Package(first); ok && len(path) >= 2 {
@@ -647,7 +877,12 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 	case *ast.TypeExpr:
 		return NameType
 	case *ast.Ident:
-		res = s.Lookup(e.Name)
+		// A typedef below the name is not yet visible to it (see LookupAt):
+		// with "int a_t;" outside, "$bits(a_t)" above "typedef byte a_t;"
+		// reads the variable.
+		if res = s.Lookup(e.Name); mayHide(res) {
+			res = s.refine(e.Name, e.Pos(), res)
+		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
 		}
@@ -656,17 +891,19 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if !ok {
 			return NameValue
 		}
-		res = s.LookupQualified(path)
+		res = s.LookupQualifiedAt(path, e.Pos())
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			res = s.Lookup(e.Name)
+			if res = s.Lookup(e.Name); mayHide(res) {
+				res = s.refine(e.Name, e.Pos(), res)
+			}
 			break
 		}
 		path, ok := scopedPath(&ast.ScopedName{Scope: e.Scope, Name: e.Name})
 		if !ok {
 			return NameValue
 		}
-		res = s.LookupQualified(path)
+		res = s.LookupQualifiedAt(path, e.Pos())
 	default:
 		return NameValue
 	}

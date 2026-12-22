@@ -115,7 +115,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				c.errorf(diag.CodeClassRule, "8.20", n.Pos(), "\"virtual\" belongs to a class method")
 			}
 		} else if !n.Prototype {
-			c.outOfBlockRules(s, n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
+			c.outOfBlockRules(s, c.scopeOf(n, s), n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
 		}
 	case *ast.Task:
 		c.argumentRules(s, n.Lifetime, n.Args, n.Scope != "" || n.Prototype)
@@ -127,7 +127,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				c.errorf(diag.CodeClassRule, "8.20", n.Pos(), "\"virtual\" belongs to a class method")
 			}
 		} else if !n.Prototype {
-			c.outOfBlockRules(s, n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
+			c.outOfBlockRules(s, c.scopeOf(n, s), n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
 		}
 	case *ast.Initial:
 		c.procedureRules(s, n)
@@ -518,7 +518,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return c.lvalues(s, e.X, whole && isSelect(e.X))
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
-			if sym := s.LookupQualified(path).Symbol; sym != nil {
+			if sym := s.LookupQualifiedAt(path, e.Pos()).Symbol; sym != nil {
 				return []target{{sym: sym, hier: true}}, true
 			}
 		}

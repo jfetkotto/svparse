@@ -460,6 +460,12 @@ note under it. The history of how v2.0.1 was built is in git.
       $bits(C); typedef int C; endmodule`); and a parameter's declared type
       (`module m; localparam s_t S = 0; typedef int s_t; endmodule`).
       `typedefLater` looks only in modules and packages. Already so on devel.
+      So too a type name used above its typedef in a class, an interface or
+      a generate block with no type of that name further out (`class D
+      extends B; localparam int W = $bits(a_t); typedef byte a_t;
+      endclass`, even when `B` declares `a_t`): it takes the local type
+      where slang reports `a_t` undeclared. Likewise `localparam type a_t
+      = byte;` or `class C; endclass` below a use with nothing further out.
 - [ ] `bugfix/array-pattern-key-type-nested`: an array pattern's key that
       names a typedef declared below is reported only in a parameter's own
       pattern or a typed one (`localparam int A [2] = '{C: 1, default: 0};
@@ -479,12 +485,116 @@ note under it. The history of how v2.0.1 was built is in git.
       can override, since an override may close no cycle (slang accepts the
       same module given `#(.T(int))`); this needs a check per instance.
       Already so on devel.
-- [ ] `bugfix/qualified-typedef-of-same-name`: `typedef K::q_t q_t;` with
+- [x] `bugfix/qualified-typedef-of-same-name`: `typedef K::q_t q_t;` with
       `K` a class, `typedef K#(byte)::q_t q_t;`, and the interface-based
       `typedef p.n_t n_t;` (LRM 6.18) are reported as `q_t`/`n_t` used
       before its declaration: `typeName` looks up the bare name, not the
       qualified one, and finds the typedef being declared. slang accepts
-      them. Already so on devel.
+      them. Already so on devel. Done in
+      `bugfix/type-name-position-aware-lookup`, with `typedef q::a_t a_t;`
+      and `typedef $unit::a_t a_t;`.
+- [x] `bugfix/type-name-position-aware-lookup`: a type name is looked up
+      among what is declared before it (LRM 26.3, 6.18), so a typedef below
+      the reference, in its scope or an enclosing one, is passed over for a
+      type of the same name further out (`Scope.LookupAt`). With `typedef
+      int a_t;` outside, `typedef a_t a_t;`, `typedef a_t a_t [2];` and
+      `typedef a_t a_t [$bits(a_t)];` in a class, interface, program,
+      generate block, function, task, named block or nested module are the
+      outer int, as `c_t x; typedef byte c_t;` and a parameter's default
+      above the typedef are; `typedef a_t b_t; typedef b_t a_t;` is no
+      cycle. In LRM 8.24's example the prototype's type and the out-of-block
+      declaration's name different typedefs, which is reported. A typedef
+      after a wildcard-imported use of its name is reported (LRM 26.3), and
+      one in a package that thereby names the unit's type (LRM 26.2). With
+      no declaration above, a use before the typedef and a typedef naming
+      itself after a forward typedef are reported as before. A wildcard
+      import written after a type name supplies nothing to it (LRM 26.3), an
+      outer variable or parameter found for a type name is reported as no
+      type (a parameter was not before, `parameter a_t = 3; module m; a_t
+      x;`), `$bits` of such a variable is its width (LRM 20.6), and an
+      out-of-block argument type written `C::T` is compared by declaration
+      too (LRM 8.24). A local type parameter or class below a reference is
+      passed over as a typedef is, and a wildcard import written after a
+      reference supplies nothing to it, type or value, typedef below or not.
+      The order counts only within a scope the reference is written in: a
+      bind written above its target sees all the target declares (LRM
+      23.11). A forward typedef declares the name from where it is written
+      for a class or type parameter as for a typedef (`typedef class B;`
+      ahead of mutually referring classes). The first qualifier of a class
+      scope resolution (`a_t::W`, `C::T`) is ordered the same way
+      (`Scope.LookupQualifiedAt`); a package name is not.
+- [ ] `bugfix/type-name-position-in-macro`: `LookupAt` does not order a
+      reference or a typedef written by a macro, so with `typedef int a_t;`
+      outside, `` `define T a_t `` and `` `T x; typedef byte a_t; `` in a
+      module give x the local byte; slang takes the outer int (LRM 26.3).
+      The position of a macro's use would order it.
+- [ ] `bugfix/struct-member-names-outer-type`: with `typedef int a_t;`
+      outside, `typedef struct { a_t f; } a_t;` is still reported as a
+      struct holding itself, as slang reports it, though by LRM 26.3 the
+      member's `a_t`, written above the typedef's name, would be the outer
+      int (slang resolves `typedef a_t a_t;` and `typedef enum a_t {...}
+      a_t;` outward). Needs a reading of 6.18 and 26.3 before changing.
+- [x] `bugfix/inherited-type-before-local-typedef`: a class that declares a
+      name itself replaces the member of that name it inherits (LRM 8.15,
+      23.9), so a reference above the class's own typedef skips the
+      inherited member and the search goes outward (LRM 26.3), as slang has
+      it. `class K extends B; typedef a_t a_t; endclass` with no outer
+      `a_t` is now reported as defined in terms of itself (LRM 6.18).
+- [ ] `bugfix/type-parameter-default-names-own-name`: `typedef int a_t;
+      module m #(parameter type a_t = a_t);` is reported as a type parameter
+      defined in terms of itself; slang takes the default to be the outer
+      int. Already so on devel.
+- [ ] `bugfix/value-declared-after-use-finds-outer`: a value name looked up
+      above a declaration of the same name is not passed on outward as a
+      type name now is (LRM 26.3): `int x = 5; module m; int y = x; int x =
+      2; endmodule` reports `x` used before its declaration (LRM 6.5) and
+      `parameter int p = 5; module m; localparam int p = p + 1;` a parameter
+      that depends on itself; slang takes both to be the outer one. Already
+      so on devel.
+- [ ] `bugfix/bind-type-parameter-override-visibility`: a type name
+      overriding a type parameter in a bind is to be visible and matching in
+      both the scope of the bind and the target (LRM 23.11). Accepted, where
+      slang reports each: `bind tgt chk #(.T(a_t)) u();` with `a_t` declared
+      only in `tgt`, and the same with a `$unit` `a_t` of another type,
+      whether the bind is written above or below `tgt`.
+- [ ] `bugfix/bind-wildcard-candidate-import`: a bind does not import a
+      wildcard candidate its target has not already imported (LRM 23.11), so
+      `bind tgt chk #(.W($bits(a_t))) u();` with `module tgt; import p::*;
+      endmodule` and nothing in `tgt` naming `a_t` leaves `a_t` undeclared,
+      as slang reports; svparse takes `p::a_t`.
+- [ ] `bugfix/bind-target-instance-relative-path`: `module top; tgt t();
+      bind t chk u(); endmodule` reports that the bind target `t` matches no
+      module or instance; slang binds into `top.t` (LRM 23.11:
+      `bind_target_instance` is a hierarchical identifier). Needs a reading
+      of where that name is resolved from.
+- [ ] `bugfix/forward-typedef-resolved-by-type-parameter`: `typedef T;
+      localparam type T = byte;` in a module is accepted, the forward typedef
+      completed by the type parameter; slang reports that the forward
+      typedef does not resolve to a data type. LRM 6.18 asks that the name
+      resolve to a data type within the same scope; whether a type parameter
+      does needs a reading. Already so on devel.
+- [ ] `bugfix/extends-names-type-declared-below`: the class an `extends`
+      names is looked up without regard to position, so with `typedef C1
+      a_t;` outside, `class D extends a_t; endclass typedef C2 a_t;` in a
+      module takes the local C2; slang takes the outer C1 (LRM 26.3). The
+      lookup runs inside the walk that resolves base classes.
+- [ ] `bugfix/type-parameter-class-scope-constant`: `module m #(type T =
+      C1); localparam int W = T::W;` reports `T::W` as not constant; slang
+      takes the class's parameter (LRM 8.23, 6.20.3). Already so on devel.
+- [ ] `bugfix/let-in-constant-expression`: `let L = 4;` and `let L() = 4;`
+      used as `localparam int W = L;` are reported as not constant; slang
+      accepts both. LRM 11.12 and 11.2.1 do not say whether a let
+      expression may be constant, so this needs a reading first.
+- [ ] `bugfix/class-typedef-of-own-specialisation-overflow`: `class C
+      #(int i = 0); typedef C#(1)::A A; endclass module m; C c; endmodule`
+      overflows the stack (`svparse check` crashes): resolving the typedef
+      specialises C, whose typedef resolves the specialisation again, each
+      time in a new binder (`overriddenTypedef`, `classEnv`), so nothing
+      sees the cycle. Found by `FuzzCheckNames`. Already so on devel.
+- [ ] `bugfix/out-of-block-return-type-declaration`: LRM 8.24's rule that a
+      name in a prototype and in the out-of-block declaration's header
+      resolve to the same declaration is checked for argument types only,
+      not for the return type or for names in default values.
 - [ ] `bugfix/inherited-specialised-member-assign-check`: a member inherited
       from a specialised base is not type-checked where it is assigned:
       `typedef struct { int a; } A; class B #(type T = int); typedef T tq
