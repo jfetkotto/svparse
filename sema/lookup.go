@@ -156,10 +156,10 @@ func hiddenAt(sym *Symbol, at ast.Position) bool {
 	}
 	switch sym.Kind {
 	case SymTypeParam, SymClass:
-		// Declared from its name on: a reference above the name does not see
-		// it.
+		// Declared from its name on, or from a forward typedef of the name
+		// before it (LRM 6.18): a reference above both does not see it.
 		p := sym.Decl.Pos()
-		return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
+		return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at) && !forwardBefore(sym, at)
 	case SymTypedef:
 	default:
 		return false
@@ -175,10 +175,17 @@ func hiddenAt(sym *Symbol, at ast.Position) bool {
 	if inAggregateBody(td, at) {
 		return false
 	}
-	if f, ok := sym.Scope.forwardAt[key(sym.Name)]; ok && f.File == at.File && before(f, at) {
+	return !forwardBefore(sym, at)
+}
+
+// forwardBefore reports whether a forward typedef of sym's name in its scope
+// is written before at, declaring the name from there (LRM 6.18).
+func forwardBefore(sym *Symbol, at ast.Position) bool {
+	if sym.Scope == nil {
 		return false
 	}
-	return true
+	f, ok := sym.Scope.forwardAt[key(sym.Name)]
+	return ok && f.File == at.File && before(f, at)
 }
 
 // writtenIn reports whether at is written inside the text of s, so that the

@@ -441,3 +441,38 @@ func TestLookupAtPassesOverLaterImportsAndTypes(t *testing.T) {
 		t.Errorf("C below the class found %+v, want m's", r)
 	}
 }
+
+// A forward typedef declares its name from where it is written (LRM 6.18), so
+// a use between "typedef class B;" and the class finds the class, not a B
+// further out: in a package that imports one, beside one in $unit, in a module
+// and in a generate block. A use above the forward typedef still goes outward.
+func TestForwardTypedefDeclaresClassFromThere(t *testing.T) {
+	for _, src := range []string{
+		"package p; class B; int k; endclass endpackage package q; import p::*; typedef class B; class A; B b; function int f(); return b.j; endfunction endclass class B; int j; endclass endpackage module top; q::A a = new; endmodule",
+		"class B; int k; endclass package q; typedef class B; class A; B b; function int f(); return b.j; endfunction endclass class B; int j; endclass endpackage module top; q::A a = new; endmodule",
+		"class B; int k; endclass module top; typedef class B; class A; B b; function int f(); return b.j; endfunction endclass class B; int j; endclass A a = new; endmodule",
+		"class B; int k; endclass module top; if (1) begin : g typedef class B; class A; B b; function int f(); return b.j; endfunction endclass class B; int j; endclass A a = new; end endmodule",
+		"class B; int k; endclass module top; class A; B b; function int f(); return b.k; endfunction endclass typedef class B; class B; int j; endclass A a = new; endmodule",
+	} {
+		if _, got := checkedModel(t, src); got != "" {
+			t.Errorf("%s\ngot %q", src, got)
+		}
+	}
+	src := "class B; int k; endclass\nmodule m;\n  typedef class B;\n  B b;\n  class B; int j; endclass\nendmodule\n"
+	m, _ := checkedModel(t, src)
+	var ms *Scope
+	for n, s := range m.nodes {
+		if c, ok := n.(*ast.Container); ok && c.Name == "m" {
+			ms = s
+		}
+	}
+	if ms == nil {
+		t.Fatal("no scope for m")
+	}
+	if r := ms.LookupAt("B", ast.Position{File: "t.sv", Line: 3, Character: 2}); r.Symbol == nil || r.Symbol.Scope != ms {
+		t.Errorf("B after the forward typedef found %+v, want m's class", r)
+	}
+	if r := ms.LookupAt("B", ast.Position{File: "t.sv", Line: 2, Character: 0}); r.Symbol == nil || r.Symbol.Scope.Kind != ScopeUnit {
+		t.Errorf("B above the forward typedef found %+v, want the unit's class", r)
+	}
+}

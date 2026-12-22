@@ -518,7 +518,9 @@ note under it. The history of how v2.0.1 was built is in git.
       reference supplies nothing to it, type or value, typedef below or not.
       The order counts only within a scope the reference is written in: a
       bind written above its target sees all the target declares (LRM
-      23.11).
+      23.11). A forward typedef declares the name from where it is written
+      for a class or type parameter as for a typedef (`typedef class B;`
+      ahead of mutually referring classes).
 - [ ] `bugfix/type-name-position-in-macro`: `LookupAt` does not order a
       reference or a typedef written by a macro, so with `typedef int a_t;`
       outside, `` `define T a_t `` and `` `T x; typedef byte a_t; `` in a
@@ -563,6 +565,12 @@ note under it. The history of how v2.0.1 was built is in git.
       module or instance; slang binds into `top.t` (LRM 23.11:
       `bind_target_instance` is a hierarchical identifier). Needs a reading
       of where that name is resolved from.
+- [ ] `bugfix/forward-typedef-resolved-by-type-parameter`: `typedef T;
+      localparam type T = byte;` in a module is accepted, the forward typedef
+      completed by the type parameter; slang reports that the forward
+      typedef does not resolve to a data type. LRM 6.18 asks that the name
+      resolve to a data type within the same scope; whether a type parameter
+      does needs a reading. Already so on devel.
 - [ ] `bugfix/let-in-constant-expression`: `let L = 4;` and `let L() = 4;`
       used as `localparam int W = L;` are reported as not constant; slang
       accepts both. LRM 11.12 and 11.2.1 do not say whether a let
