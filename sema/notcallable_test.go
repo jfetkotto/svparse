@@ -53,20 +53,24 @@ func TestCallOfAValue(t *testing.T) {
 }
 
 // TestCallOfAValueDeclaredBelow covers a call above a value of the same name
-// declared below it in a scope the call is written in: the value is not yet
-// declared there (LRM 6.5), so the call reaches the task or function an
-// enclosing scope or the compilation unit has (LRM 23.8.1), and its arguments
-// are checked against it.
+// declared below it in a scope the call is written in: for a call, all the
+// identifiers to the end of the scope are searched, and a match binds it (LRM
+// 26.3), so the call is of the value (LRM 13.5), whatever an outer scope or
+// the compilation unit declares, and its arguments are not checked against a
+// function.
 func TestCallOfAValueDeclaredBelow(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
 		{"$unit function", "function int f(int a); return a; endfunction module m; int x; initial x = f(1, 2); int f; assign f = x; endmodule"},
 		{"enclosing module", "module m; function int f(int a); return a; endfunction int x; if (1) begin : g initial x = f(1, 2); int f; assign f = x; end endmodule"},
 		{"$unit import", "package p; function int f(int a); return a; endfunction endpackage import p::*; module m; int x; initial x = f(1, 2); int f; assign f = x; endmodule"},
+		{"class property", "function int f(int a); return a; endfunction class C; function int m(); return f(1, 2); endfunction int f; endclass"},
+		{"method variable", "function int f(int a); return a; endfunction class C; function int m(); int y = f(1, 2); int f; return y; endfunction endclass"},
+		{"inherited property", "function int f(int a); return a; endfunction class B; int f; endclass class D extends B; function int m(); return f(1, 2); endfunction endclass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls, counts := notCallableErrors(t, tc.src)
-			if len(calls) != 0 || len(counts) != 1 {
-				t.Errorf("got %q and %q, want only the argument count", calls, counts)
+			if len(calls) != 1 || len(counts) != 0 {
+				t.Errorf("got %q and %q, want only the call of a value", calls, counts)
 			}
 		})
 	}
@@ -84,6 +88,11 @@ func TestCallsOfTasksAndFunctions(t *testing.T) {
 		"module m; let l(a) = a + 1; int x; initial x = l(1); endmodule",
 		"module m; logic clk, a; int y; sequence s1(x); x; endsequence sequence s2(sequence y); y(a); endsequence assert property (@(posedge clk) s2(s1(a))); endmodule",
 		"module m; function int f(int a); return a; endfunction int x; initial x = f(1); int g; endmodule",
+		// A task or function declared below the call still binds it (LRM 26.3).
+		"module m; int x; initial x = f(1); function int f(int a); return a; endfunction endmodule",
+		"class C; function int m(); return g(1); endfunction function int g(int a); return a; endfunction endclass",
+		// An inner block's variable is not visible to the call.
+		"function int f(int a); return a; endfunction module m; int y; initial begin y = f(1); begin int f; f = y; end end endmodule",
 	} {
 		t.Run(src, func(t *testing.T) {
 			if calls, _ := notCallableErrors(t, src); len(calls) != 0 {
@@ -93,10 +102,11 @@ func TestCallsOfTasksAndFunctions(t *testing.T) {
 	}
 }
 
-// TestCalleeInAPackageAboveAValue: the name check finds a callee as the binder
-// does, so a call in a package above a package variable of the same name
-// reaches the compilation unit's function, which a package shall not refer
-// to (LRM 26.2); with no such function the call is of the variable (LRM 13.5).
+// TestCalleeInAPackageAboveAValue: a call in a package is bound to the
+// package's own variable of that name, declared below it (LRM 26.3), so it is
+// a call of a value (LRM 13.5) and refers to nothing of the compilation unit;
+// with no such variable the unit's function is reached, which a package shall
+// not refer to (LRM 26.2).
 func TestCalleeInAPackageAboveAValue(t *testing.T) {
 	clauses := func(src string) []string {
 		var out []string
@@ -107,7 +117,7 @@ func TestCalleeInAPackageAboveAValue(t *testing.T) {
 	}
 	unit := "function int f(int a); return a; endfunction "
 	for _, tc := range []struct{ name, src, want string }{
-		{"value below", unit + "package p; function int g(); return f(1); endfunction int f; endpackage", "26.2"},
+		{"value below", unit + "package p; function int g(); return f(1); endfunction int f; endpackage", "13.5"},
 		{"no value", unit + "package p; function int g(); return f(1); endfunction endpackage", "26.2"},
 		{"no unit function", "package p; function int g(); return f(1); endfunction int f; endpackage", "13.5"},
 	} {

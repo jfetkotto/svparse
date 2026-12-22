@@ -366,24 +366,16 @@ func (w *usageWalker) Visit(n ast.Node) ast.Visitor {
 // ref formal is written; for a callee not resolved (a system task like
 // $value$plusargs, a method) any plain name argument is taken as both.
 func (w *usageWalker) call(c *ast.Call) {
+	ast.Walk(w, c.Func)
 	var formals []ast.Arg
 	known := false
 	if id, ok := c.Func.(*ast.Ident); ok && w.scope != nil && !strings.HasPrefix(id.Name, "$") {
-		// The callee is looked up as the binder does: past a value declared
-		// below the call (sema.Scope.LookupCallee, LRM 6.5, 23.8.1).
-		r := w.scope.LookupCallee(id.Name, id.Pos())
-		if r.Via != "" {
-			w.u.via[viaRef{w.scope, r.Via}] = true
-		}
-		w.mark(r.Symbol, true, false)
-		if sym := r.Symbol; sym != nil {
+		if sym := w.scope.Lookup(id.Name).Symbol; sym != nil {
 			switch sym.Decl.(type) {
 			case *ast.Function, *ast.Task:
 				formals, known = sym.Formals(), true
 			}
 		}
-	} else {
-		ast.Walk(w, c.Func)
 	}
 	for i, a := range c.Args {
 		value := a

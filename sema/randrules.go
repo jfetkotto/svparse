@@ -177,7 +177,7 @@ func (c *checker) constraintCall(cs *Scope, n *ast.Call) {
 	if !ok {
 		return
 	}
-	sym := cs.LookupCallee(id.Name, id.Pos()).Symbol
+	sym := cs.Lookup(id.Name).Symbol
 	if sym == nil {
 		return
 	}

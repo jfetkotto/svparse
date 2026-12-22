@@ -1563,8 +1563,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			if id, ok := x.Func.(*ast.Ident); !ok {
 				c.valueNames(s, x.Func, false)
 			} else {
-				// The callee as the binder finds it (LookupCallee).
-				c.fromPackage(s, s.LookupCallee(id.Name, id.Pos()).Symbol, id.Pos())
+				c.fromPackage(s, s.Lookup(id.Name).Symbol, id.Pos())
 			}
 			return false
 		case *ast.Ident:

@@ -430,11 +430,16 @@ note under it. The history of how v2.0.1 was built is in git.
       property (`h.v(1)`), a struct member or a member of an interface
       port or virtual interface, in a statement or an expression. A local
       variable of a sequence or property, or a local variable formal
-      argument (LRM 16.8.2, 16.10), is a value too. A value declared below
-      the call is not yet declared there (LRM 6.5), so the call reaches a
-      task or function of an enclosing scope or the compilation unit (LRM
-      23.8.1); the name check and lint find the callee the same way, so a
-      package calling the unit's function so is reported (LRM 26.2).
+      argument (LRM 16.8.2, 16.10), is a value too. A call is bound to what
+      the lexical search finds anywhere in the scope, a value declared below
+      the call included (LRM 26.3: for a call all the identifiers to the end
+      of the scope are searched), and the compilation unit is searched last
+      (LRM 23.8.1). slang is lenient here: it skips a variable, event or
+      function variable declared below a call for an outer function, and
+      accepts the call (rulings in `compliance/baseline/slang.txt`);
+      Verilator 5.052 reports it as the LRM has it. In a package, such a call
+      is of the package's own variable (LRM 13.5), where slang reports a
+      reference to the compilation unit (LRM 26.2).
 - [ ] `bugfix/call-before-a-wildcard-import`: a call of a function that
       only a wildcard import written below the call supplies, `y = f(1, 2);
       import p::*;`, is bound to the package's function (its argument count

@@ -15,7 +15,12 @@ func (b *binder) bindCall(e *ast.Call) BoundExpr {
 		if strings.HasPrefix(f.Name, "$") {
 			return b.systemCall(e, f.Name, e.Args)
 		}
-		res := b.scope.LookupCallee(f.Name, f.Pos())
+		// A call is bound to what the lexical search finds, wherever the
+		// scope declares it: all of a scope's identifiers are searched for
+		// a call, then the next outer scope's (LRM 26.3), and the
+		// compilation unit only after that (LRM 23.8.1). A value found so
+		// is reported (see notCallable).
+		res := b.scope.Lookup(f.Name)
 		// "randomize(v)" outside a class is the scope randomize function,
 		// whose "std::" may be left off (LRM 18.12).
 		if res.Symbol == nil && (classBuiltinMethods[f.Name] && b.scope.inClass() || f.Name == "randomize") {

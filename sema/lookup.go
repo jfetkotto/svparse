@@ -59,52 +59,6 @@ func (s *Scope) lookup(name string, w *baseWalk) Result {
 	return Result{}
 }
 
-// LookupCallee is Lookup for the name of a task or function called at the
-// position at. Data are declared before they are used (LRM 6.5), so a value
-// declared below the call, in a scope the call is written in, is not yet
-// declared there, and the search goes on outward past that scope, to an
-// enclosing scope and the compilation unit, where a task or function is
-// visible before its declaration (LRM 23.8.1, 3.12.1). When nothing outward
-// has the name, the value is the result, so that the call is reported as one
-// of a value. Positions in different files, or written by a macro, are not
-// ordered, and the value is then the result.
-func (s *Scope) LookupCallee(name string, at ast.Position) Result {
-	res := s.Lookup(name)
-	sym := res.Symbol
-	if sym == nil || !notCallable(sym) || !declaredBelow(sym, at) {
-		return res
-	}
-	before := 0
-	past := false
-	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
-		if before == 0 {
-			before = sc.ordinal
-		}
-		if !past {
-			past = sc == sym.Scope
-			continue
-		}
-		upTo := 0
-		if sc.Kind == ScopeUnit {
-			upTo = before
-		}
-		if r, ok := sc.lookupIn(name, upTo, nil); ok {
-			return r
-		}
-	}
-	return res
-}
-
-// declaredBelow reports whether the value sym is declared after the position
-// at, in the text of its own scope, which at is written in.
-func declaredBelow(sym *Symbol, at ast.Position) bool {
-	if sym.Decl == nil || at.Expansion != nil {
-		return false
-	}
-	p := sym.Decl.Pos()
-	return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
-}
-
 // LookupAt is Lookup for a name written at the position at, as a type name
 // is looked up: a typedef declared below the reference, in the scope of the
 // reference or in an enclosing one, is not yet visible there, and the search
