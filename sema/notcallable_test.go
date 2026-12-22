@@ -46,6 +46,10 @@ func TestCallOfAValue(t *testing.T) {
 		{"property local in an assignment", "module m; logic clk, a; property q; int y = 1; int z = y(1); (a, z = 1) |-> z == 1; endproperty assert property (@(posedge clk) q); endmodule", `"y"`},
 		{"package sequence", "package pk; sequence s(local input int p); int z = p(1); (1, z = 1) ##1 z == 1; endsequence endpackage", `"p"`},
 		{"interface property", "interface i; logic a; property q(local input int p); int z = p(2); (a, z = 1) |-> z == 1; endproperty endinterface", `"p"`},
+		// The names of std::randomize's constraints, and those not listed in
+		// "with (a)", are of the scope of the call (LRM 18.12, 18.7).
+		{"std::randomize constraint", "module m; int f, x; initial void'(std::randomize(x) with { x < f(1); }); endmodule", `"f"`},
+		{"restricted constraint", "class C; rand int x; function int f(int a); return a; endfunction endclass module m; int f; C h = new; initial void'(h.randomize() with (x) { x < f(1); }); endmodule", `"f"`},
 		{"sequence local variable", "module m; logic clk, a; sequence s; int x; (1, x = a) ##1 x(1); endsequence assert property (@(posedge clk) s); endmodule", `"x"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,6 +100,12 @@ func TestCallsOfTasksAndFunctions(t *testing.T) {
 		// A task or function declared below the call still binds it (LRM 26.3).
 		"module m; int x; initial x = f(1); function int f(int a); return a; endfunction endmodule",
 		"class C; function int m(); return g(1); endfunction function int g(int a); return a; endfunction endclass",
+		// In an unrestricted inline constraint block a name begins in the
+		// object's class (LRM 18.7), which is not followed yet: a value of
+		// the scope of the call is not taken for the callee (see
+		// ObjectInlineConstraints).
+		"class D; function int v(int a); return a; endfunction endclass class C; rand int x; D o = new; function int f(int a); return a; endfunction endclass module leaf; int v; endmodule module m; leaf o(); int f; C h = new; initial begin void'(h.randomize() with { x < o.v(1); }); void'(h.randomize() with { x < f(1); }); end endmodule",
+		"class C; rand int x; function int f(int a); return a; endfunction function int t(); int f; return this.randomize() with { x < f(1); }; endfunction function int u(); int f; return randomize() with { x < f(2); }; endfunction endclass",
 		// An inner block's variable is not visible to the call.
 		"function int f(int a); return a; endfunction module m; int y; initial begin y = f(1); begin int f; f = y; end end endmodule",
 	} {

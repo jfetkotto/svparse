@@ -426,8 +426,10 @@ note under it. The history of how v2.0.1 was built is in git.
       function is reported (LRM 13.5, Syntax 13-3): a variable, net,
       parameter, port, argument, enum literal, instance or block, named
       locally, downward (`o.v(1)`, `g.v(1)`, and `o[1].v(1)` or `g[1].v(1)`
-      per elaborated instance, also inside with clauses and randomize
-      constraints), by package or class scope, as a class
+      per elaborated instance, also inside with clauses, `std::randomize()
+      with` and restricted `randomize() with (a) { ... }` constraints; not
+      in an unrestricted `obj.randomize() with { ... }`, see
+      `bugfix/inline-constraint-class-names`), by package or class scope, as a class
       property (`h.v(1)`), a struct member or a member of an interface
       port or virtual interface, in a statement or an expression. A local
       variable of a sequence or property, or a local variable formal
@@ -492,6 +494,17 @@ note under it. The history of how v2.0.1 was built is in git.
       Whether a formal argument whose actual is a named sequence may be
       instantiated with arguments is to be read from LRM 16.8 and 16.8.2
       before deciding. Already so on devel.
+- [ ] `bugfix/call-of-a-data-typed-formal`: a sequence or property formal
+      with a data type called in the body, `sequence s3(int g); g(1) == 1;
+      endsequence` instantiated as `s3(v)`, is accepted; slang reports
+      `expression is not callable`. By LRM 16.8 c) the actual of such a
+      formal is cast to its type and substituted, so it is a value whatever
+      the actual is, and the call can be reported in the declaration.
+      Already so on devel.
+- [ ] `bugfix/randomize-null-in-a-class`: `randomize(null)` inside a class,
+      the class's own `this.randomize(null)` (LRM 18.11.1), is taken for
+      `std::randomize` and reported as `std::randomize takes variables, not
+      an expression` (LRM 18.12); slang accepts it. Already so on devel.
 - [ ] `bugfix/call-of-a-checker-formal`: a formal argument of a checker
       called, `checker ch(a); int y; always_comb y = a(1); endchecker`, is
       accepted; slang reports `expression is not callable`. A checker's
@@ -856,7 +869,15 @@ note under it. The history of how v2.0.1 was built is in git.
       18.7). `c.randomize() with { s.x == 1; }`, `s` a struct property, is
       rejected as an undeclared upward name (LRM 23.8), and `cb.nosuch` with
       `cb` a struct property is not reported. slang reports only the second.
-      Already so on devel.
+      Already so on devel. Until this is done a call in an unrestricted
+      block, `h.randomize() with { x < o.v(1); }` or `randomize() with {
+      ... }` in a class, is not reported as a call of a value (LRM 13.5,
+      `sema.ObjectInlineConstraints`): bound in the scope of the call, a
+      value there such as an instance `o` or a module's `int f` would hide
+      the class's function and turn a legal call into a false report, as
+      `bugfix/call-of-a-value` did before it was suppressed. So a call of the
+      class's own value there, `int f; ... randomize() with { x < f(1); }`,
+      is not reported yet; slang reports it.
 - [ ] `bugfix/restricted-constraint-randomize-args`: in a restricted block,
       `obj.randomize(y) with (x) { y < 3; }`, the names given to `randomize`
       are still resolved into the class though only `x` is listed (LRM 18.7),

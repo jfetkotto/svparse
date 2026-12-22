@@ -221,6 +221,28 @@ func (b *binder) notCallable(e *ast.Call) {
 	b.set.Add(notCallableDiag(e))
 }
 
+// ObjectInlineConstraints reports whether call is a class's randomize() with an
+// inline constraint block and no identifier list, "h.randomize() with { ... }"
+// or, inside a class, "randomize() with { ... }". A name in that block is
+// looked up first in the object's class (LRM 18.7), which name resolution does
+// not do yet (roadmap bugfix/inline-constraint-class-names), so a call in the
+// block is not reported as a call of a value (LRM 13.5): the value found may
+// hide the class's function. In std::randomize() the names are those of the
+// scope of the call (LRM 18.12), and in "with (a) { ... }" all but those
+// listed are (LRM 18.7), so those stay checked.
+func ObjectInlineConstraints(s *Scope, call *ast.Call) bool {
+	if call == nil || call.Constraints == nil || call.With != nil || len(call.WithVars) > 0 {
+		return false
+	}
+	switch f := call.Func.(type) {
+	case *ast.MemberSelect:
+		return f.Member == "randomize"
+	case *ast.Ident:
+		return f.Name == "randomize" && enclosingClass(s) != nil
+	}
+	return false
+}
+
 // notCallableDiag is the report of the call e of something that is not a
 // task or function (LRM 13.5).
 func notCallableDiag(e *ast.Call) diag.Diagnostic {

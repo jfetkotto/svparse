@@ -94,6 +94,10 @@ type nameChecker struct {
 	assertionNames map[string]bool
 	// suppress is positive while walking a class whose base is unknown.
 	suppress int
+	// objectConstraints is positive while walking the inline constraints of
+	// a class's randomize() with no identifier list, where a call is not
+	// reported as one of a value (see ObjectInlineConstraints).
+	objectConstraints int
 	// arrayConcat holds the concatenations assigned to an unpacked array, a
 	// dynamic array or a queue: unpacked array concatenations (LRM 10.10),
 	// whose operands are elements, not bits.
@@ -485,6 +489,9 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 			// A call of a sequence's formal or local variable was bound to
 			// whatever the enclosing scope has of that name (see
 			// localVariableCalls).
+			if d.Clause == "13.5" && c.objectConstraints > 0 {
+				continue
+			}
 			if d.Clause == "13.5" && c.assertionNames != nil {
 				if id := identAt(e, d.Range); id != nil {
 					if _, ok := c.assertionNames[canonName(id.Name)]; ok {
@@ -1497,6 +1504,10 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		if open {
 			c.suppress++
 		}
+		object := ObjectInlineConstraints(s, call)
+		if object {
+			c.objectConstraints++
+		}
 		cw := &nameWalker{c: c, scope: s}
 		for _, it := range call.Constraints.Items {
 			ast.Walk(cw, it)
@@ -1513,6 +1524,9 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		}
 		if open {
 			c.suppress--
+		}
+		if object {
+			c.objectConstraints--
 		}
 		c.ignore = saved
 		return true

@@ -436,7 +436,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false
 		case *ast.Call:
 			c.indexedCallee(s, x, nil)
-			if x.With != nil {
+			if x.With != nil || x.Constraints != nil {
 				// Its iterator is not a name outside it, so only the
 				// indexed calls inside are checked (see withCallees).
 				c.withCallees(s, x, nil)
@@ -457,7 +457,7 @@ func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...stri
 	ast.Inspect(e, func(x ast.Node) bool {
 		if call, ok := x.(*ast.Call); ok {
 			c.indexedCallee(s, call, shadow)
-			if call.With != nil {
+			if call.With != nil || call.Constraints != nil {
 				c.withCallees(s, call, shadow)
 				return false
 			}
@@ -470,17 +470,22 @@ func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...stri
 // clause of call, "q.sum() with (item + g[1].v(1))" (LRM 7.12), with the
 // iterator names of the clause, "item" or those its arguments give, added to
 // shadow. In "randomize() with (a) { ... }" the names listed are the object's
-// (LRM 18.7), and are shadowed in its constraints.
+// (LRM 18.7), and are shadowed in its constraints; with no list, names begin
+// in the object's class, which is not followed yet, so those constraints are
+// not checked (see sema.ObjectInlineConstraints).
 func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []string) {
 	if call.Constraints != nil {
-		names := append([]string(nil), shadow...)
-		for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
-			if id, ok := v.(*ast.Ident); ok {
-				names = append(names, id.Name)
-			}
-		}
 		if f, ok := call.Func.(*ast.MemberSelect); ok {
 			c.indexedCallees(s, f.X, shadow...)
+		}
+		if sema.ObjectInlineConstraints(s, call) {
+			return
+		}
+		names := append([]string(nil), shadow...)
+		for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+			if id, ok := unparen(v).(*ast.Ident); ok {
+				names = append(names, id.Name)
+			}
 		}
 		c.indexedCallees(s, call.Constraints, names...)
 		return

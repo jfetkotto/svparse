@@ -10,11 +10,15 @@ import (
 // block or instance array of what is not a task or function (LRM 13.5), in
 // each place a call may sit: a statement, an assignment, a with clause of an
 // array method (LRM 7.12), nested with clauses, an inside set, a covergroup
-// bin's with clause (LRM 19.5.1) and the inline constraints of randomize (LRM
-// 18.7). Two instances share the body, and each site is reported once. An
-// iterator of the same name as the block is not a hierarchical name.
+// bin's with clause (LRM 19.5.1) and the restricted inline constraints of
+// randomize (LRM 18.7). Two instances share the body, and each site is
+// reported once. An iterator of the same name as the block is not a
+// hierarchical name, nor is a name listed in "with (g)". An unrestricted block
+// begins its names in the object's class, which is not followed yet, so it is
+// not checked (see sema.ObjectInlineConstraints).
 func TestIndexedCallOfAValue(t *testing.T) {
-	src := `class C; rand int a; endclass
+	src := `class D; function int v(int a); return a; endfunction endclass
+class C; rand int a, b; D g[2]; endclass
 module m;
   for (genvar i = 0; i < 2; i++) begin : g
     int v;
@@ -36,6 +40,8 @@ module m;
     void'(h.randomize() with { a == g[1].v(1); });
     void'(h.randomize() with (a) { a == g[0].v(1); });
     void'(q.find(g) with (g[1] > 0));
+    void'(h.randomize() with (a, b) { a == g[1].v(1); });
+    void'(h.randomize() with (g) { a < g[1].v(1); });
   end
 endmodule
 module top; m a(); m b(); endmodule
@@ -47,7 +53,7 @@ module top; m a(); m b(); endmodule
 			got[d.Range.Line+1]++ // Line counts from 0
 		}
 	}
-	for _, line := range []int{10, 14, 15, 16, 17, 18, 19, 20, 21} {
+	for _, line := range []int{11, 15, 16, 17, 18, 19, 20, 22, 24} {
 		if got[line] != 1 {
 			t.Errorf("line %d: %d reports, want 1", line, got[line])
 		}
@@ -55,5 +61,35 @@ module top; m a(); m b(); endmodule
 	}
 	if len(got) != 0 {
 		t.Errorf("unexpected reports on lines %v", got)
+	}
+}
+
+// TestIndexedCallInObjectConstraints: in "h.randomize() with { ... }" a name
+// begins in the object's class (LRM 18.7), here a class array g of objects
+// with a function v, so an instance array or loop generate block g of the
+// module, whose v is a variable, does not make the call a call of a value
+// (LRM 13.5).
+func TestIndexedCallInObjectConstraints(t *testing.T) {
+	src := `class D; function int v(int a); return a; endfunction endclass
+class C; rand int x; D g[2]; endclass
+module leaf; int v; endmodule
+module m;
+  leaf g[2]();
+  C h = new;
+  initial void'(h.randomize() with { x < g[1].v(1); });
+endmodule
+module n;
+  for (genvar i = 0; i < 2; i++) begin : g
+    int v;
+  end
+  C h = new;
+  initial void'(h.randomize() with { x < g[1].v(1); });
+endmodule
+`
+	_, ds := elaborate(t, src, Options{Tops: []string{"m", "n"}, CheckAssignments: true})
+	for _, d := range ds {
+		if d.Code == diag.CodeInvalidExpression && d.Clause == "13.5" {
+			t.Errorf("unexpected: line %d: %s", d.Range.Line+1, d.Message)
+		}
 	}
 }

@@ -521,6 +521,8 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Indexed calls in unrestricted and restricted object constraints (LRM 18.7).
+	f.Add("class D; function int v(int a); return a; endfunction endclass class C; rand int x; D g[2]; endclass module leaf; int v; endmodule module m; leaf g[2](); C h = new; initial begin void'(h.randomize() with { x < g[1].v(1); }); void'(h.randomize() with (x, g) { x < g[1].v(2); }); void'(h.randomize() with ((g)) { x < g[0].v(3); }); end endmodule")
 	// Indexed calls of a value inside with clauses, nested ones, an inside set,
 	// a covergroup bin and randomize constraints (LRM 13.5, 7.12, 18.7).
 	f.Add("class C; rand int a; endclass module m; for (genvar i = 0; i < 2; i++) begin : g int v; end int q[$], x; logic clk; C h = new; covergroup cg @(posedge clk); coverpoint x { bins b[] = {[0:3]} with (item > g[1].v(1)); } endgroup cg c = new; initial begin x = q.sum() with (item + g[1].v(1)); x = q.sum() with (q.sum() with (g[0].v(2))); void'(q.find(k) with (k inside {g[1].v(4)})); void'(h.randomize() with (a) { a == g[0].v(5); }); void'(q.find(g) with (g[1] > 0)); x = q.sum() with (g[ end endmodule module top; m a(); m b(); endmodule")
