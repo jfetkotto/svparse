@@ -115,6 +115,7 @@ const (
 	CodeConstantLimit        = "constant-limit"
 	CodeCircularParameter    = "circular-parameter"
 	CodeDivideByZero         = "divide-by-zero"
+	CodeBitsLimit            = "bits-limit"
 
 	CodeInvalidLValue           = "invalid-lvalue"
 	CodeAssignToInput           = "assign-to-input"
@@ -175,6 +176,7 @@ var Known = map[string]string{
 	CodeConstantLimit:        "constant evaluation exceeded its step or depth limit",
 	CodeCircularParameter:    "a parameter's value depends on itself",
 	CodeDivideByZero:         "a constant expression divides by zero",
+	CodeBitsLimit:            "$bits of a type with more bits than the integer it returns, a limit of svparse",
 
 	CodeInvalidLValue:           "the target of an assignment is not something that can be assigned",
 	CodeAssignToInput:           "an input port is assigned from inside its module",

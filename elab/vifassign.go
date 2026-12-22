@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -30,7 +31,7 @@ func (c *assignChecker) virtualInterfaceParams(s *sema.Scope, rhs ast.Expr, lt, 
 	var have ifcParams
 	var what string
 	if inst, isInst := c.instanceNode(s, rhs); isInst {
-		if inst == nil || inst.Def.Name != lv.Interface {
+		if inst == nil || !ident.Same(inst.Def.Name, lv.Interface) {
 			return
 		}
 		have, what = instanceParams(inst), "interface "+inst.Def.Name
@@ -45,7 +46,7 @@ func (c *assignChecker) virtualInterfaceParams(s *sema.Scope, rhs ast.Expr, lt, 
 			return
 		}
 		rv, ok := sema.Resolve(rt).(*sema.VirtualInterface)
-		if !ok || rv.Interface != lv.Interface {
+		if !ok || !ident.Same(rv.Interface, lv.Interface) {
 			return
 		}
 		if have, ok = c.typeParams(rv); !ok {
@@ -178,7 +179,7 @@ func (c *assignChecker) instanceNode(s *sema.Scope, rhs ast.Expr) (node *Node, i
 	look = func(n *Node) {
 		for _, ch := range n.Children {
 			switch {
-			case ch.Kind == KindInstance && ch.Decl == sym.Decl && ch.Name == id.Name:
+			case ch.Kind == KindInstance && ch.Decl == sym.Decl && ident.SamePath(ch.Name, id.Name):
 				found, count = ch, count+1
 			case ch.Kind == KindBlock:
 				look(ch)

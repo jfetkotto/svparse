@@ -763,3 +763,131 @@ module leaf(input a, input b = 1'b0); endmodule`)
 	mustElabLenient(t, `module top; logic a; leaf u(.*, .b()); endmodule
 module leaf(input a, input b); endmodule`)
 }
+
+// TestUpwardTaskAndFunctionCalls resolves calls by a simple name that no scope
+// around them declares in the scopes above each instance (LRM 23.8, 23.8.1),
+// and dotted ones through an instance found upward (LRM 23.8), checking the
+// arguments against what each finds. A call no instance can resolve, one
+// whose task is only in a sibling, one resolved in one parent but not the
+// other, and calls with the wrong number of arguments are reported.
+func TestUpwardTaskAndFunctionCalls(t *testing.T) {
+	src := `
+module leaf;
+  int n;
+  initial begin
+    n = f(1) + g(2);
+    poke(n);
+    n = o.get();
+    o.put(n);
+  end
+endmodule
+module mid; leaf l (); endmodule
+module other;
+  function automatic int get(); return 1; endfunction
+  task automatic put(input int v); endtask
+endmodule
+module top;
+  function automatic int f(int a); return a; endfunction
+  task automatic poke(input int v); endtask
+  other o ();
+  if (1) begin : b
+    function automatic int g(int a); return a; endfunction
+    mid m ();
+  end
+endmodule
+module sib; function automatic int s(); return 0; endfunction endmodule
+module bad;
+  int n;
+  initial begin
+    n = s();
+    n = f(1, 2);
+    o.put();
+    one(n);
+  end
+endmodule
+module p1; task automatic one(input int v); endtask bad x (); endmodule
+module p2; bad x (); endmodule
+module top2;
+  function automatic int f(int a); return a; endfunction
+  other o ();
+  sib y ();
+  p1 a ();
+  p2 c ();
+endmodule`
+	c := compile(t, map[string]string{"t.sv": src})
+	if ds := c.Model().CheckNames(); len(ds) != 0 {
+		t.Fatalf("the name check reports what only elaboration can tell: %v", ds)
+	}
+	_, ds := Elaborate(context.Background(), c, Options{Tops: []string{"top", "top2"}})
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d %s %s", d.Range.Line, d.Clause, d.Message))
+	}
+	want := []string{
+		`28 23.8.1 task or function "s" is not declared, here or in a module above top2.a.x`,
+		`29 13.5 "f" takes 1 arguments, 2 given`,
+		`30 13.5.3 call of "put" leaves argument v without a value`,
+		`31 23.8.1 task or function "one" is not declared, here or in a module above top2.c.x`,
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUpwardCallsCheckedAsLocalOnes checks a call resolved upward (LRM 23.8,
+// 23.8.1) as a call of what it finds: a void function or task used as a
+// value, an argument that does not fit its formal and a task called from a
+// function are reported (LRM 13.3, 13.4, 13.4.1, 13.5), as is a dotted call of
+// something that is not a task or function (LRM 13.5). Their legal forms are
+// not.
+func TestUpwardCallsCheckedAsLocalOnes(t *testing.T) {
+	src := `
+class C; endclass
+module other;
+  int v;
+  function void ovf(int a); endfunction
+  task automatic ot(input int a); endtask
+endmodule
+module child;
+  C h; int n;
+  initial begin
+    n = vf(1);
+    n = t(1);
+    n = f(h);
+    n = o.ovf(1);
+    o.v(1);
+    vf(1); t(1); n = f(2); void'(f(3)); o.ovf(1); o.ot(n);
+  end
+  function automatic int g(); t(1); return 0; endfunction
+  function automatic void k(); fork t(1); join_none endfunction
+endmodule
+module top;
+  function automatic int f(int a); return a; endfunction
+  function void vf(int a); endfunction
+  task automatic t(input int a); endtask
+  other o ();
+  child c ();
+endmodule`
+	c := compile(t, map[string]string{"t.sv": src})
+	if ds := c.Model().CheckNames(); len(ds) != 0 {
+		t.Fatalf("the name check reports what only elaboration can tell: %v", ds)
+	}
+	_, ds := Elaborate(context.Background(), c, Options{Tops: []string{"top"}, CheckAssignments: true})
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d %s %s", d.Range.Line, d.Clause, d.Message))
+	}
+	want := []string{
+		`10 13.4.1 cannot assign void to int`,
+		`11 13.4.1 cannot assign void to int`,
+		`12 8.14 cannot assign C to int`,
+		`13 13.4.1 cannot assign void to int`,
+		`14 13.5 "o.v" is not a task or function, and cannot be called`,
+		`17 13.4 function "g" calls the task "t", which may block`,
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

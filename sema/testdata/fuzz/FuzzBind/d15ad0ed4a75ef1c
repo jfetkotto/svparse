@@ -1,0 +1,2 @@
+go test fuzz v1
+string("edef logic [7:0] byte_t; function automatic int f(ref logic [f(v):e_t 0] t; endpackage module m; v")

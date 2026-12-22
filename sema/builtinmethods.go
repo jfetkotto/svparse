@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -48,12 +49,14 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 	}
 	recv, ok := b.eval(n.Recv)
 	if !ok {
+		b.alsoEval(n.Args...)
 		return Const{}, false
 	}
 	s := b.conv(recv, String).Str
 	args := make([]Const, len(n.Args))
 	for i, a := range n.Args {
 		if args[i], ok = b.eval(a); !ok {
+			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
 	}
@@ -185,7 +188,7 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 		if at < 0 {
 			return strConst(""), true
 		}
-		return strConst(t.Members[at].Name), true
+		return strConst(ident.Bare(t.Members[at].Name)), true // LRM 5.6.1
 	}
 	if at < 0 {
 		// Not a member: the default initial value of the type (LRM 6.19.5.3).

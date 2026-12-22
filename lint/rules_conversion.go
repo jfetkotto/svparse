@@ -4,6 +4,7 @@ import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -264,18 +265,25 @@ func sameDims(a, b sema.Type) bool {
 }
 
 // identicalAggregate reports two structs, or two unions, declared apart but
-// with the same members in the same order.
+// with the same members in the same order. Each pair of member types is
+// compared once (done): a struct whose members are one type used twice,
+// nested forty deep, has 2^40 paths but forty pairs.
 func identicalAggregate(a, b sema.Type) bool {
+	return identicalIn(a, b, map[[2]sema.Type]bool{})
+}
+
+func identicalIn(a, b sema.Type, done map[[2]sema.Type]bool) bool {
 	var am, bm []sema.Member
-	switch a := sema.Resolve(a).(type) {
+	a, b = sema.Resolve(a), sema.Resolve(b)
+	switch a := a.(type) {
 	case *sema.Struct:
-		b, ok := sema.Resolve(b).(*sema.Struct)
+		b, ok := b.(*sema.Struct)
 		if !ok || a.Packed != b.Packed {
 			return false
 		}
 		am, bm = a.Members, b.Members
 	case *sema.Union:
-		b, ok := sema.Resolve(b).(*sema.Union)
+		b, ok := b.(*sema.Union)
 		if !ok || a.Packed != b.Packed || a.Tagged != b.Tagged {
 			return false
 		}
@@ -283,26 +291,32 @@ func identicalAggregate(a, b sema.Type) bool {
 	default:
 		return false
 	}
-	if len(am) != len(bm) {
-		return false
+	k := [2]sema.Type{a, b}
+	if r, ok := done[k]; ok {
+		return r
 	}
-	for i := range am {
-		if am[i].Name != bm[i].Name || !sema.Matches(am[i].Type, bm[i].Type) && !identicalAggregate(am[i].Type, bm[i].Type) {
-			return false
-		}
+	r := len(am) == len(bm)
+	for i := 0; r && i < len(am); i++ {
+		r = ident.Same(am[i].Name, bm[i].Name) && (sema.Matches(am[i].Type, bm[i].Type) || identicalIn(am[i].Type, bm[i].Type, done))
 	}
-	return true
+	done[k] = r
+	return r
 }
 
 // unionMember reports a packed union u one of whose members, or their
-// members, has type t.
+// members, has type t. Each union is looked into once (seen).
 func unionMember(u, t sema.Type) bool {
+	return unionMemberIn(u, t, map[sema.Type]bool{})
+}
+
+func unionMemberIn(u, t sema.Type, seen map[sema.Type]bool) bool {
 	un, ok := sema.Resolve(u).(*sema.Union)
-	if !ok || !un.Packed {
+	if !ok || !un.Packed || seen[un] {
 		return false
 	}
+	seen[un] = true
 	for _, m := range un.Members {
-		if sema.Matches(m.Type, t) || unionMember(m.Type, t) {
+		if sema.Matches(m.Type, t) || unionMemberIn(m.Type, t, seen) {
 			return true
 		}
 	}

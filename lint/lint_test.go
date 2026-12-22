@@ -409,6 +409,17 @@ func TestCorpusLint(t *testing.T) {
 
 // FuzzLint runs the whole front end and every rule on arbitrary source.
 func FuzzLint(f *testing.F) {
+	// A callee above a value of its name in a package (LRM 26.2), and local
+	// formals that follow one with unpacked dimensions (LRM 16.8.2).
+	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
+	// Base classes and interface classes that lead back to themselves through
+	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
+	f.Add("package p;typedef A T class A extends T::B class B extends a")
+	f.Add("package p typedef A::B T class A extends T ... class B extends C")
+	f.Add("typedef class B; class A extends B; int x; endclass class B extends A; endclass class C; endclass module m; A a; C c; C r; initial begin r = 1 ? a : c; a.x = 1; end endmodule")
+	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module top(input a, output b); logic c; leaf u(.d(a), .q(x)); assign b = c; endmodule module leaf(input d, output q); endmodule")
 	f.Add("module t; genvar i; for (i=0;i<2;i++) begin : g logic v; assign v = 1; end initial begin $display(g[0].v); end endmodule")
 	f.Fuzz(func(t *testing.T, src string) {

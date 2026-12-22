@@ -197,6 +197,8 @@ func FuzzParsePropExpr(f *testing.F) {
 		f.Add(c.src)
 	}
 	f.Add("a ##[1:$] (b[*2], x = 1) |-> not c")
+	f.Add(strings.Repeat("s((", 40) + "(x iff y) or negedge clk" + strings.Repeat(") or posedge c)", 40))
+	f.Add(strings.Repeat("s(", 40) + "a ##1 b" + strings.Repeat(" |-> 1)", 30))
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		p := &parser{toks: toks}
@@ -266,5 +268,63 @@ func TestSVAOnCorpus(t *testing.T) {
 	}
 	if counts["property"] < 5 || counts["sequence"] < 15 || counts["assertion"] < 30 {
 		t.Fatalf("too few constructs found: %v", counts)
+	}
+}
+
+// TestLocalVariableFormals covers LRM 16.8.2: "local" makes a formal argument
+// a local variable, and a port item that is a name alone, with an optional
+// default and unpacked dimensions, is one when the nearest item before it
+// with a type written is.
+func TestLocalVariableFormals(t *testing.T) {
+	src := "module m; logic b_d, d_d; sequence l(local inout logic a, local logic b = b_d, c, d = d_d, logic e, f, local logic [1:0] g, h [2], k, untyped n, o); 1; endsequence property q(x, local input int y, z [2][3] = '{default: 0}, w); 1; endproperty endmodule"
+	toks, _ := preprocessor.Preprocess("l.sv", src, nil)
+	f, errs := Parse("l.sv", toks)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	var got []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		var ports []ast.Arg
+		switch d := n.(type) {
+		case *ast.SequenceDecl:
+			ports = d.Ports
+		case *ast.PropertyDecl:
+			ports = d.Ports
+		}
+		for _, p := range ports {
+			if p.Local {
+				got = append(got, p.Name)
+			}
+		}
+		return true
+	})
+	if want := "a b c d g h k y z w"; strings.Join(got, " ") != want {
+		t.Errorf("local formals %q, want %q", got, want)
+	}
+}
+
+// TestLocalAfterAMalformedPortItem: a malformed port item is reported, and a
+// name alone after it does not inherit "local" from an item before the
+// malformed one (LRM 16.8.2).
+func TestLocalAfterAMalformedPortItem(t *testing.T) {
+	src := "module m; sequence s(local input int a, input int 3, c); 1; endsequence endmodule"
+	toks, _ := preprocessor.Preprocess("l.sv", src, nil)
+	f, errs := Parse("l.sv", toks)
+	if len(errs) == 0 {
+		t.Error("malformed port item not reported")
+	}
+	var got []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if d, ok := n.(*ast.SequenceDecl); ok {
+			for _, p := range d.Ports {
+				if p.Local {
+					got = append(got, p.Name)
+				}
+			}
+		}
+		return true
+	})
+	if want := "a"; strings.Join(got, " ") != want {
+		t.Errorf("local formals %q, want %q", got, want)
 	}
 }

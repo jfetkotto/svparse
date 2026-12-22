@@ -3,10 +3,12 @@ package driver
 import (
 	"context"
 	"fmt"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -18,14 +20,21 @@ import (
 )
 
 // concurrentSource has what the model works out lazily: recursive classes,
+// classes whose bases are named through typedefs or form a cycle,
 // parameterized classes specialized by modules, virtual interfaces with
 // parameters, typedefs of structs and enums, package parameters, constant
 // functions with compound assignments, array methods, defaults, upward and
 // member names, module parameter defaults kept for the model (one of them
 // circular), struct type overrides, whose fingerprints the structs keep, and
 // an interface port with a generate block, which the lint lanes bind through
-// their forks of the instance's and the interface's environments, and a
-// modport expression port read through its modport.
+// their forks of the instance's and the interface's environments, a
+// modport expression port read through its modport, and interfaces that
+// elaboration never made (an array whose size is not constant, the port of
+// an instance that instantiates itself), whose environments the look-ahead
+// works out (one with a member typed through a hierarchical name, which
+// binds with the hierarchy elaboration gave it while building), and class
+// parameter overrides, good and bad, checked as
+// they are made.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -34,6 +43,9 @@ func concurrentSource(n int) string {
   typedef struct { node n; int v; } link_t;
   class node; link_t next; node self; function int f(int a = 1); return a; endfunction endclass
   class sub extends node; endclass
+  typedef class cyc_b; typedef cyc_b cyc_t; class cyc_a extends cyc_t; int w; endclass class cyc_b extends cyc_a; endclass
+  typedef node node_t; class via extends node_t; endclass
+  function automatic int cyc(cyc_a a, via v, node n); n = 1 ? v : n; return a.w + (n == null); endfunction
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
   typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
@@ -51,7 +63,7 @@ func concurrentSource(n int) string {
   typedef struct packed { logic [nope:0] x; bad_t y; } worse_t;
   typedef enum { E0%[1]d = nothing, E1%[1]d = E0%[1]d } oops_t;
 endpackage
-interface ifc%[1]d #(parameter int IW = 2, parameter type IT = logic) (); typedef logic [IW-1:0] w_t; w_t s; IT t; modport mx (input .lo(s[IW-1:1])); endinterface
+interface ifc%[1]d #(parameter int IW = 2, parameter type IT = logic) (); typedef logic [IW-1:0] w_t; w_t s; IT t; logic [$bits(top.w)-1:0] hs; modport mx (input .lo(s[IW-1:1])); endinterface
 module mx%[1]d (ifc%[1]d.mx port); logic [3:0] y; assign y = port.lo; endmodule
 module mi%[1]d #(parameter int G = 2) (ifc%[1]d port);
   logic [7:0] r;
@@ -60,28 +72,38 @@ module mi%[1]d #(parameter int G = 2) (ifc%[1]d port);
     always_comb r = port.s + k + g;
   end
 endmodule
+module rc%[1]d (ifc%[1]d port); logic [7:0] v; assign v = port.s; rc%[1]d r (.port(port)); endmodule
 module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
   localparam int D = sum(W) + 1;
   localparam int M1 = M2, M2 = M1;
-  X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
+  X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; box #(sub, s) bo; box #(sub, A%[1]d) be; typedef box #(sub, 'x)::T bt; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
+  logic [7:0] huge [W * 4194304]; localparam logic [7:0] LB [2048][1024] = '{default: 8'h1};
+  logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
   assign w = pick(s[1], 3, 0) + pick(s[2], 1, 1) + loop(2);
   initial begin
     q = q.find(it) with (it > W && it.index < 3);
     w = vi.s; vi.t = A%[1]d;
-    h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w);
+    h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w, huge[0], LB[1][2]);
+    dw = up(s[0].d) + up(1, 2) + nowhere(3); upt(dw);
+    dw = vup(1); dw = upt(2); dw = up(h); ui%[1]d.r(1); vup(dw);
+    w(1); gq[1].v(1); vi.s(1); nb[0].s(1);
   end
+  for (genvar gg = 0; gg < 2; gg++) begin : gq int v; end
+  function automatic int calls(); upt(1); return 0; endfunction
 endmodule
 `, i)
 	}
-	b.WriteString("module top;\n  logic [1:0] w;\n")
+	// Tasks and functions the modules above call by a simple name (LRM 23.8.1).
+	b.WriteString("module top;\n  logic [1:0] w;\n  function automatic logic [3:0] up(logic [7:0] a); return a; endfunction\n  task automatic upt(int v); endtask\n  function void vup(int a); endfunction\n")
 	for i := range n {
 		fmt.Fprintf(&b, "  m%d u%d (.a('0), .o());\n", i, i)
 		fmt.Fprintf(&b, "  ifc%d #(.IW(5)) i%d ();\n  mi%d #(.G(3)) ui%d (.port(i%d));\n", i, i, i, i, i)
 		fmt.Fprintf(&b, "  mx%d ux%d (.port(i%d.mx));\n", i, i, i)
+		fmt.Fprintf(&b, "  rc%d ur%d (.port(i%d));\n", i, i, i)
 	}
 	// Type overrides: elaboration keys these instances by the fingerprint
 	// of a package's struct, which the struct keeps.
@@ -198,7 +220,7 @@ func minus(a, b []string) (out []string) {
 // that filled it, so no check may depend on being that caller: a pass must
 // report the same after queries as before them.
 func TestQueriesBeforeAPassHideNothing(t *testing.T) {
-	for _, src := range []string{
+	for _, src := range append([]string{
 		`module m; nope_t v; initial v = 0; endmodule`,
 		`module m; typedef nope_t t; t v; endmodule`,
 		`module m; logic [nope:0] v; endmodule`,
@@ -217,7 +239,7 @@ func TestQueriesBeforeAPassHideNothing(t *testing.T) {
 		`module m #(parameter type T = nope_t); T v; endmodule`,
 		`class C #(int P = 1); endclass module m; function automatic C #(1,2) f(); return null; endfunction initial $display(f()); endmodule`,
 		`class C #(int P = 1); endclass module m; function automatic int f(C #(1,2) h); return 0; endfunction int x; initial x = f(null); endmodule`,
-	} {
+	}, claimShapes...) {
 		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
 		f, _ := parser.Parse("c.sv", toks)
 		pass := func(queryFirst bool) []string {
@@ -231,6 +253,93 @@ func TestQueriesBeforeAPassHideNothing(t *testing.T) {
 		}
 		if alone, after := pass(false), pass(true); !slices.Equal(alone, after) {
 			t.Errorf("%s\nlost %q, added %q", src, minus(alone, after), minus(after, alone))
+		}
+	}
+}
+
+// claimShapes call a function with a ref formal of a named type from inside
+// each kind of declaration whose type or value the model works out under its
+// claim (LRM 13.5.2 checks the actual against the formal's type): a typedef,
+// a struct member, a class property, an enum base, a variable, a type
+// parameter, a parameter value, a subroutine's return and argument types, and
+// a constant function's body, in a package, a module and $unit; and a ref
+// formal whose own type calls the function.
+var claimShapes = func() []string {
+	const pkg = `package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; `
+	return []string{
+		pkg + `typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule`,
+		pkg + `typedef struct packed { logic [f(v):0] a; } s_t; endpackage module m; p::s_t w; endmodule`,
+		pkg + `class c; logic [f(v):0] a; endclass endpackage module m; p::c h; initial begin h = new; $display(h.a); end endmodule`,
+		pkg + `typedef enum logic [f(v):0] { A } e_t; endpackage module m; p::e_t w; endmodule`,
+		pkg + `logic [f(v):0] w; endpackage module m; initial $display(p::w); endmodule`,
+		pkg + `localparam type T = logic [f(v):0]; endpackage module m; p::T w; endmodule`,
+		pkg + `localparam int P = f(v); endpackage module m; logic [p::P:0] w; endmodule`,
+		pkg + `function automatic logic [f(v):0] g(logic [f(v):0] a); return a; endfunction endpackage module m; int w; initial w = p::g(1); endmodule`,
+		pkg + `function automatic int g(); byte_t y; return f(y); endfunction localparam int Q = g(); endpackage module m; logic [p::Q:0] w; endmodule`,
+		`module m; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; t w; endmodule`,
+		`typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; module m; t w; endmodule`,
+		// A ref formal whose type's size calls the function itself.
+		`module m; logic [7:0] v; function automatic int f(ref logic [f(v):0] x); return 1; endfunction initial $display(f(v)); endmodule`,
+	}
+}()
+
+// queryFromEnd asks about each declaration of f, last first, and in each the
+// type of every symbol, last first, then every expression.
+func queryFromEnd(m *sema.Model, f *ast.File) {
+	for _, d := range slices.Backward(f.Decls) {
+		s, ok := m.ScopeOf(d)
+		if !ok {
+			continue
+		}
+		for _, sym := range slices.Backward(s.Symbols()) {
+			m.TypeOf(sym)
+		}
+		ast.Walk(inspect(func(n ast.Node) {
+			if e, ok := n.(ast.Expr); ok {
+				m.Query(s, e)
+			}
+		}), d)
+	}
+}
+
+// The model's claim is not reentrant, so code holding it that asks the Model
+// again waits for itself forever (a ref argument's formal type was resolved
+// that way). Each shape is checked alone, after queries and shared, and fails
+// within a deadline instead of hanging the test binary.
+func TestClaimHoldingShapesFinish(t *testing.T) {
+	for _, src := range claimShapes {
+		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
+		f, _ := parser.Parse("c.sv", toks)
+		compile := func() (*sema.Compilation, *sema.Model) {
+			c := sema.NewCompilation(sema.Options{})
+			c.AddFile(f)
+			return c, c.Model()
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			// Asked from the end, the module's use is the first thing the
+			// model works out, so the call is bound under the claim that
+			// resolves the declaration holding it, before the formal's type
+			// is published.
+			_, m := compile()
+			queryFromEnd(m, f)
+			analyse(compile())
+			c, m := compile()
+			query(m, f)
+			analyse(c, m)
+			c, m = compile()
+			var wg sync.WaitGroup
+			wg.Go(func() { analyse(c, m) })
+			wg.Go(func() { query(m, f) })
+			wg.Wait()
+		}()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			var stacks strings.Builder
+			pprof.Lookup("goroutine").WriteTo(&stacks, 2)
+			t.Fatalf("did not finish, a claim is probably taken twice:\n%s\n%s", src, stacks.String())
 		}
 	}
 }

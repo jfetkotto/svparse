@@ -40,7 +40,7 @@ func TestCheckNamesReportsUndeclaredNames(t *testing.T) {
 		{"initialiser", "module m; logic x = nosuch; endmodule", "nosuch"},
 		{"port connection expression", "module m(input a); leaf u(.p(a & nosuch[0])); endmodule module leaf(input p); endmodule", "nosuch"},
 		{"parameter override", "module m; leaf #(.W(nosuch)) u(); endmodule module leaf #(parameter W = 1)(); endmodule", "nosuch"},
-		{"function call", "module m; int x; initial x = nosuch(1); endmodule", "nosuch"},
+		{"function call", "package p; int x = nosuch(1); endpackage", "nosuch"},
 		{"in a function", "module m; function int f(int a); return a + nosuch; endfunction endmodule", "nosuch"},
 		{"generate condition", "module m; if (nosuch) begin : g end endmodule", "nosuch"},
 		{"package", "package p; localparam int X = nosuch; endpackage", "nosuch"},
@@ -91,9 +91,38 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 }
 
 func FuzzCheckNames(f *testing.F) {
+	// A callee above a value of its name in a package (LRM 26.2), and local
+	// formals that follow one with unpacked dimensions (LRM 16.8.2).
+	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
+	// Calls above a value of the same name declared below (LRM 6.5, 23.8.1),
+	// and calls of a sequence's local variables and formals (LRM 16.8.2, 16.10).
+	f.Add("function int f(int a); return a; endfunction module m; int x; initial x = f(1, 2); int f; if (1) begin : g initial x = f(1); int f; end logic clk; sequence s(local input int a, b, c); int y; (1, y = a) ##1 y(1) ##1 a(1) ##1 c(1); endsequence sequence t(u); u(1); endsequence assert property (@(posedge clk) s(x, x, x)); endmodule")
+	f.Add("class D; function int v(int a); return a; endfunction endclass class C; rand int x; D o, g[2]; function int f(int a); return a; endfunction function int t(); int f; return randomize() with { x < f(1); } + randomize(null) with { x < f(2); }; endfunction endclass module leaf; int v; endmodule module m; leaf o(); leaf g[2](); int f; C h = new; initial begin void'(h.randomize() with { x < o.v(1) + g[1].v(1) + f(1); }); void'(h.randomize() with (x, g) { x < g[1].v(1); }); void'(std::randomize(f) with { f < o.v(1); }); end endmodule")
+	f.Add("module m; logic clk, a; function int w(int x); return x; endfunction sequence s1; int z = w(1), w = 2, y = w(z) + z(1); (a, z = w) ##1 w(1); endsequence property p2(local input int b, c); int z = c(1); int w = b; (a, z = w) |-> c(1); endproperty assert property (@(posedge clk) s1); assert property (@(posedge clk) p2(1, 2)); endmodule")
+	f.Add("package pk; sequence s1(local input int p); int z = p(1); (1, z = 1) ##1 z == 1; endsequence endpackage interface i; logic a; property q(local input int p); int y = 1, z = y(p) + p(2); (a, z = 1) |-> z == 1; endproperty endinterface")
+	// Base classes and interface classes that lead back to themselves through
+	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
+	f.Add("package p;typedef A T class A extends T::B class B extends a")
+	f.Add("package p typedef A::B T class A extends T ... class B extends C")
+	f.Add("typedef class B; class A extends B; int x; endclass class B extends A; endclass class C; endclass module m; A a; C c; C r; initial begin r = 1 ? a : c; a.x = 1; end endmodule")
+	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
+	// Type names written above a typedef of the same name, which name the type
+	// of an enclosing scope, a wildcard import or nothing yet (LRM 26.3, 6.18,
+	// 8.24), and the qualified forms that name no local typedef.
+	f.Add("typedef int a_t; class K; typedef a_t a_t [$bits(a_t)]; typedef a_t b_t; typedef b_t a_t; a_t x; endclass module m; typedef a_t; typedef a_t a_t; if (1) begin : g localparam type T = a_t; typedef T a_t [2]; end K k; endmodule")
+	f.Add("package q; typedef int c_t; endpackage package p; import q::*; localparam type T = c_t; typedef byte c_t; typedef struct { c_t f; } c_t; endpackage typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(T x); endfunction module m #(parameter type P = c_t); import p::*; typedef $unit::T T; typedef q::c_t c_t; c_t y; endmodule")
+	f.Add("package p; typedef shortint a_t; int v_t; endpackage int a_t; parameter b_t = 3; module m; a_t z; b_t y; import p::*; localparam int W = $bits(a_t); v_t w; typedef byte a_t; typedef byte b_t; endmodule typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(C::T x); endfunction")
+	f.Add("typedef int a_t; class B #(type T = shortint); typedef T a_t; endclass class D extends B; localparam int W = $bits(a_t); a_t v; class N; a_t n; endclass typedef byte a_t; endclass class K extends B#(byte); typedef a_t a_t; endclass interface class I; typedef int c_t; endclass interface class J extends I; typedef c_t c_t; endclass class P #(type Q = B) extends Q; c_t u; typedef int c_t; endclass module m; D d; K k; P#() p; endmodule")
+	f.Add("typedef shortint a_t; typedef int C; parameter int v = 7; package p; typedef int a_t; parameter int v = 5; endpackage bind tgt chk #(.W($bits(a_t)), .T(a_t)) u(); module chk #(int W = 0, type T = logic); endmodule module tgt; localparam int X = $bits(a_t) + v + $bits(C); import p::*; localparam type a_t = byte; class C; endclass endmodule module top; tgt t(); endmodule")
+	f.Add("class B; int k; endclass package p; class B; int k; endclass endpackage package q; import p::*; typedef class B; typedef interface class I; class A; B b; I i; function int f(); return b.j; endfunction endclass class B; int j; endclass interface class I; endclass endpackage module top; typedef class B; typedef struct s_t; typedef T; if (1) begin : g typedef class B; class A; B b; endclass class B; endclass end class B; endclass typedef struct packed { logic a; } s_t; localparam type T = int; q::A a = new; endmodule")
+	f.Add("class C1; localparam int W = 1; typedef int T; endclass class C2; localparam int W = 2; typedef byte T; endclass class P #(int N = 0); localparam int W = N; endclass typedef C1 a_t; class C; localparam int W = 1; endclass class K; typedef a_t::T x_t; extern static function int f(); typedef C2 a_t; endclass function int K::f(); a_t::T v; return a_t::W; endfunction module top #(type Q = C1); localparam int W = a_t::W + C::W + $unit::a_t::W + P#(3)::W + Q::W; a_t::T v; typedef class a_t; class D extends a_t; endclass class a_t; localparam int W = 2; endclass class C; localparam int W = 2; endclass endmodule")
 	f.Add("module m(input a); logic v; assign v = a & nosuch; leaf u(.p(zz)); endmodule")
 	f.Add("package p; localparam int X = p::Y; endpackage module m; import p::*; initial $display(X, top); endmodule")
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")
+	// Class parameter overrides that cannot be assigned to their parameter (LRM 6.20.2).
+	f.Add("typedef enum {X, Y} e_t; class C #(e_t P = X, int N = 0); typedef int t; endclass class G #(type T = int); endclass module m; C #(1) a; C #(X, a) b; G #(C #(1, '{1})) g; typedef C #(.P(Y), .N(\"s\"))::t u; class E extends C #(1); endclass endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -102,9 +131,12 @@ func FuzzCheckNames(f *testing.F) {
 		for _, d := range c.Model().CheckNames() {
 			// Besides undeclared names it reports the few expressions that are
 			// never legal, unsized constants in concatenations (LRM 11.4.12), and
-			// types that cannot be (see CheckNames).
+			// types that cannot be (see CheckNames), class parameter values
+			// that cannot be assigned to their parameter (LRM 6.20.2), and a
+			// declaration after a use that a wildcard import supplied (LRM 26.3).
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
-				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat {
+				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat &&
+				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

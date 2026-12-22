@@ -147,6 +147,28 @@ func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 	return c, b.diags()
 }
 
+// ClassParamValue evaluates e, written in scope s of the instance, as the
+// value given to the value parameter psym of a class in a specialization
+// "C #(...)" (LRM 8.25): in the context of the parameter's type if it has one
+// (LRM 10.8), converted to it. earlier holds the values of the parameters
+// before psym, for a type that names them; nil for none. typ is the type the
+// parameter takes from the value when it declares none (LRM 6.20.2), else
+// nil. ok is false if the value could not be worked out.
+func (in *Instance) ClassParamValue(s *Scope, psym *Symbol, e ast.Expr, earlier *Env) (c Const, typ Type, ok bool, ds []diag.Diagnostic) {
+	p, isParam := psym.Decl.(*ast.Parameter)
+	if !isParam || psym.Scope == nil || e == nil {
+		return Const{}, nil, false, nil
+	}
+	if earlier == nil {
+		earlier = &Env{}
+	}
+	b := in.binder(s)
+	defer b.evaluation()()
+	inside := &binder{m: in.m, scope: psym.Scope, quiet: true, building: b.building}
+	c, typ, ok, _ = b.classValueOverride(inside, psym, p, e, earlier)
+	return c, typ, ok, b.diags()
+}
+
 // EvalBound evaluates an already bound expression with the instance's values.
 func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
 	memo := memoizable(be)

@@ -3,6 +3,7 @@ package sema
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -49,6 +50,8 @@ type interp struct {
 	// call made and that no other value refers to: a store writes them in
 	// place instead of copying (see setPath and disown).
 	owned map[*Const]bool
+	// whole remembers holdsWhole of the types stored into.
+	whole map[Type]bool
 	// this is the object a method runs on, nil outside a method.
 	this *object
 	// restore undoes a scratch frame (see binder.scratch).
@@ -131,6 +134,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		}
 		c, ok := b.eval(a)
 		if !ok {
+			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
 		if env.cur != nil {
@@ -240,16 +244,98 @@ func anyObject(args []*Const) bool {
 // four-state types, zero for the two-state ones (LRM 6.8), member by member
 // for an unpacked struct and element by element for a fixed-size unpacked
 // array (LRM 7.2, 7.4). It fails for a type a constant function cannot hold,
-// and for an aggregate of more than maxElems values.
+// and for an aggregate of more than maxConstElems values.
 func defaultValue(t Type) (Const, bool) {
-	c, _, ok := defaultLeaves(t, maxElems, 0)
+	c, _, ok := defaultLeaves(t, maxConstElems, 0)
 	return c, ok
+}
+
+// constTooLarge reports whether a constant of type t would hold more than
+// maxConstElems values, counting each element of a fixed-size unpacked array
+// and each member of an unpacked struct or union. Such a type is legal (LRM
+// 7.4.2 asks for 2^24 elements), but a constant of it is not evaluated: that is
+// a limit of this tool.
+func constTooLarge(t Type) bool {
+	_, ok := constLeaves(t, maxConstElems, 0)
+	return !ok
+}
+
+// constLeaves counts the values of a constant of type t, failing over budget.
+// A type nested too deep, which is an error reported elsewhere, counts as one.
+func constLeaves(t Type, budget, depth int) (int, bool) {
+	if depth > maxDepth {
+		return 1, true
+	}
+	switch t := Resolve(t).(type) {
+	case *UnpackedArray:
+		size := t.Range.Size()
+		if size > budget {
+			return 0, false
+		}
+		n, ok := constLeaves(t.Elem, budget/max(size, 1), depth+1)
+		return n * size, ok
+	case *Struct, *Union:
+		var members []Member
+		if st, ok := t.(*Struct); ok {
+			if st.Packed {
+				return 1, true
+			}
+			members = st.Members
+		} else if un := t.(*Union); un.Packed {
+			return 1, true
+		} else {
+			members = un.Members
+		}
+		used := 0
+		for _, m := range members {
+			n, ok := constLeaves(m.Type, budget-used, depth+1)
+			if !ok {
+				return 0, false
+			}
+			used += n
+		}
+		return max(used, 1), used <= budget
+	}
+	return 1, budget >= 1
+}
+
+// constLimitAt is constLimit at expression at, which may be nil.
+func (b *binder) constLimitAt(at ast.Expr, t Type) (Const, bool) {
+	var pos ast.Position
+	if at != nil {
+		pos = at.Pos()
+	}
+	return b.constLimit(pos, t)
+}
+
+// constLimit reports a constant of type t that constTooLarge refuses, and
+// refuses the expression being evaluated (see eval).
+func (b *binder) constLimit(pos ast.Position, t Type) (Const, bool) {
+	return b.limitOf(pos, t, maxConstElems)
+}
+
+// denseLimitAt reports, at expression at (which may be nil), a constant of
+// type t that would be built of more than maxConstDense values one by one,
+// and refuses the expression being evaluated.
+func (b *binder) denseLimitAt(at ast.Expr, t Type) (Const, bool) {
+	var pos ast.Position
+	if at != nil {
+		pos = at.Pos()
+	}
+	return b.limitOf(pos, t, maxConstDense)
+}
+
+func (b *binder) limitOf(pos ast.Position, t Type, limit int) (Const, bool) {
+	b.errorf(diag.CodeConstantLimit, "", pos, "a constant of %s holds more than the %d values svparse evaluates", t, limit)
+	b.refuse()
+	return Const{}, false
 }
 
 // defaultLeaves is defaultValue within a budget of scalar values, returning
 // how many it used. A type nested more than maxDepth deep (a struct that
-// contains itself, in erroneous code) cannot be held. The elements of an array share one default: no
-// ConstArray is changed in place (see Const.Elems), so that is safe.
+// contains itself, in erroneous code) cannot be held. The elements of an
+// array share one default, held once in a compact value (see Const.Elems):
+// no ConstArray is changed in place, so that is safe.
 func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 	if budget < 1 || depth > maxDepth {
 		return Const{}, 0, false
@@ -312,22 +398,22 @@ func defaultLeaves(t Type, budget, depth int) (Const, int, bool) {
 		if !ok {
 			return Const{}, 0, false
 		}
-		out := Const{Kind: ConstArray, Elems: make([]Const, size)}
-		for i := range out.Elems {
-			out.Elems[i] = e
-		}
-		return out, n * size, true
+		return fillConst(e, size), n * size, true
 	}
 	return Const{}, 0, false
 }
 
 // tick counts one executed statement against the step budget.
-func (it *interp) tick(at ast.Node) bool {
+func (it *interp) tick(at ast.Node) bool { return it.spend(at, 1) }
+
+// spend counts n steps of work against the step budget, before that work is
+// done, reporting the limit if they do not fit.
+func (it *interp) spend(at ast.Node, n int) bool {
 	env := it.b.environment()
 	if env.limit {
 		return false
 	}
-	env.steps++
+	env.steps += n
 	if env.steps > env.MaxSteps {
 		env.limit = true
 		it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
@@ -406,6 +492,10 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 			continue
 		}
 		t := it.b.typeOfSymbol(sym)
+		if constTooLarge(t) {
+			_, ok := it.b.constLimit(v.Pos(), t)
+			return ok
+		}
 		val, ok := defaultValue(t)
 		if !ok {
 			return it.fail("13.4.3", v, "variable %q has type %s, which a constant function cannot hold", v.Name, t)
@@ -819,7 +909,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 			}
 			if members != nil {
 				for i, m := range members {
-					if m.Name == e.Member {
+					if ident.Same(m.Name, e.Member) {
 						l.path = append(l.path, i)
 						l.leafT = m.Type
 						return l, true
@@ -854,7 +944,7 @@ func (it *interp) lvalue(sc *Scope, e ast.Expr) (*lval, bool) {
 // bound forbids (LRM 7.5, 7.10.1). Any other index outside is ignored.
 func (it *interp) dynIndex(sc *Scope, e *ast.Index, l *lval, elem Type, bound int) (*lval, bool) {
 	cur, _ := it.valueAt(l)
-	n := int64(len(cur.Elems))
+	n := int64(cur.Len())
 	var idx int64
 	var ok bool
 	if bound == -2 {
@@ -885,10 +975,10 @@ func (it *interp) dynIndex(sc *Scope, e *ast.Index, l *lval, elem Type, bound in
 func (it *interp) valueAt(l *lval) (Const, bool) {
 	v := it.load(l)
 	for _, p := range l.path {
-		if (v.Kind != ConstArray && v.Kind != ConstAssoc) || p >= len(v.Elems) {
+		if (v.Kind != ConstArray && v.Kind != ConstAssoc) || p >= v.Len() {
 			return Const{}, false
 		}
-		v = v.Elems[p]
+		v = v.Elem(p)
 	}
 	return v, true
 }
@@ -971,7 +1061,7 @@ func packedMember(t Type, name string) (lo, w int64, mt Type, found, ok bool) {
 		var off int64
 		for i := len(t.Members) - 1; i >= 0; i-- {
 			mw := int64(widthOf(t.Members[i].Type))
-			if t.Members[i].Name == name {
+			if ident.Same(t.Members[i].Name, name) {
 				return off, mw, t.Members[i].Type, true, true
 			}
 			off += mw
@@ -982,7 +1072,7 @@ func packedMember(t Type, name string) (lo, w int64, mt Type, found, ok bool) {
 			return 0, 0, nil, false, false
 		}
 		for _, m := range t.Members {
-			if m.Name == name {
+			if ident.Same(m.Name, name) {
 				return 0, int64(widthOf(m.Type)), m.Type, true, true
 			}
 		}
@@ -1035,8 +1125,8 @@ func (it *interp) assign(sc *Scope, at ast.Node, lhs, rhs ast.Expr, op string) b
 func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 	leaf := func(cur Const) (Const, bool) {
 		if !l.packed {
-			if ua, ok := Resolve(l.leafT).(*UnpackedArray); ok && val.Kind == ConstArray && len(val.Elems) != ua.Range.Size() {
-				return Const{}, it.fail("7.6", at, "cannot assign %d elements to %s, which has %d", len(val.Elems), l.leafT, ua.Range.Size())
+			if ua, ok := Resolve(l.leafT).(*UnpackedArray); ok && val.Kind == ConstArray && val.Len() != ua.Range.Size() {
+				return Const{}, it.fail("7.6", at, "cannot assign %d elements to %s, which has %d", val.Len(), l.leafT, ua.Range.Size())
 			}
 			return it.b.conv(val, l.leafT), true
 		}
@@ -1063,8 +1153,13 @@ func (it *interp) storeAt(at ast.Node, l *lval, val Const) bool {
 		return it.update(at, l, func(q Const) (Const, bool) {
 			v := it.b.conv(val, l.leafT)
 			it.disown(v)
-			elems := make([]Const, len(q.Elems), len(q.Elems)+1)
-			copy(elems, q.Elems)
+			if q.runs != nil && !it.denseOK(at, q.Len()) {
+				return Const{}, false
+			}
+			elems := make([]Const, 0, q.Len()+1)
+			for e := range q.Elements() {
+				elems = append(elems, e)
+			}
 			return Const{Kind: ConstArray, Elems: append(elems, v)}, true
 		})
 	}
@@ -1121,7 +1216,20 @@ func (it *interp) syncUnion(u Const, t *Union, w int) Const {
 // update replaces the value at l's path with f of it.
 func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool {
 	copied := 0
-	nv, ok := it.setPath(it.load(l), l.path, f, &copied)
+	big := !it.holdsWhole(l)
+	if big && len(l.path) > 0 {
+		// An aggregate stored into part of a value too large to hold whole
+		// adds what it holds one by one to that value (see setPath).
+		inner := f
+		f = func(cur Const) (Const, bool) {
+			v, ok := inner(cur)
+			if ok && (v.Kind == ConstArray || v.Kind == ConstAssoc) && !it.draw(at, v.cells(maxConstDense), true) {
+				return Const{}, false
+			}
+			return v, ok
+		}
+	}
+	nv, ok := it.setPath(at, it.load(l), l.path, f, big, &copied)
 	if !ok {
 		return false
 	}
@@ -1145,25 +1253,121 @@ func (it *interp) update(at ast.Node, l *lval, f func(Const) (Const, bool)) bool
 	return it.tick(at) // and stop now if that work used up the budget
 }
 
+// holdsWhole reports whether the variable l stores into has a type of at
+// most maxConstDense values, so that it may be held one by one, as before
+// arrays could be compact. One with more, of fixed size, is "too large to
+// hold whole": what is written out in it is counted (see draw). A dynamic
+// array or queue counts as one value here, as on devel: its size is bounded
+// per value where it is made ("new[n]" at maxConstDense, a queue grown one
+// element at a time), so it needs no budget shared across the evaluation.
+func (it *interp) holdsWhole(l *lval) bool {
+	var t Type
+	if l.isReturn {
+		t = it.retType
+	} else {
+		t = it.b.typeOfSymbol(l.sym)
+	}
+	if v, ok := it.whole[t]; ok {
+		return v
+	}
+	_, ok := constLeaves(t, maxConstDense, 0)
+	if it.whole == nil {
+		it.whole = map[Type]bool{}
+	}
+	it.whole[t] = ok
+	return ok
+}
+
+// draw counts n more values held one by one in a value too large to hold
+// whole, against maxConstDense for the whole evaluation, so that however
+// many such values a constant function writes into, together they hold at
+// most that many (see setPath). It reports whether they fit; when they do
+// not and refuse is set, it reports a limit of this tool.
+func (it *interp) draw(at ast.Node, n int, refuse bool) bool {
+	env := it.b.environment()
+	if env.written+n <= maxConstDense {
+		env.written += n
+		return true
+	}
+	if refuse {
+		it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "this would hold more than %d values one by one in arrays too large to hold whole, the most svparse evaluates", maxConstDense)
+		env.limit = true
+	}
+	return false
+}
+
+// denseOK reports whether n values may be held one by one (maxConstDense),
+// as writing out a compact array (see Const.Elems) holds them, reporting a
+// limit of this tool if not.
+func (it *interp) denseOK(at ast.Node, n int) bool {
+	if n <= maxConstDense {
+		return true
+	}
+	it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "this writes out %d values one by one, more than the %d svparse evaluates", n, maxConstDense)
+	it.b.environment().limit = true
+	return false
+}
+
 // setPath returns root with the value at path replaced by leaf of it. Each
 // ConstArray along the path is copied, sharing the rest, unless this call
 // owns it, when it is written in place: so filling an array element by
 // element costs one copy, not one per element. copied counts the elements
 // copied.
-func (it *interp) setPath(root Const, path []int, leaf func(Const) (Const, bool), copied *int) (Const, bool) {
+//
+// A compact array (see Const.Elems) is written out as a plain one on its
+// first store, which copies it as a shared plain one would be, unless it
+// holds more than maxConstDense elements: then the run holding the element
+// is split around it, each store copying the runs and items.
+//
+// In a value too large to hold whole (big, see holdsWhole), each array
+// written out or copied counts its elements against the evaluation's share
+// (see draw): a compact one that does not fit has its run split instead,
+// and a plain one that does not fit is refused. So a "t[i][i] = i" over a
+// table of 2^24 values holds at most maxConstDense of them one by one.
+func (it *interp) setPath(at ast.Node, root Const, path []int, leaf func(Const) (Const, bool), big bool, copied *int) (Const, bool) {
 	if len(path) == 0 {
 		return leaf(root)
 	}
-	if (root.Kind != ConstArray && root.Kind != ConstAssoc) || path[0] >= len(root.Elems) {
+	if (root.Kind != ConstArray && root.Kind != ConstAssoc) || path[0] >= root.Len() {
 		return root, true // a shape the type did not promise: nothing to write
 	}
-	child, ok := it.setPath(root.Elems[path[0]], path[1:], leaf, copied)
+	if root.runs != nil && (root.Len() > maxConstDense || big && !it.draw(at, root.Len(), false)) {
+		child, ok := it.setPath(at, root.Elem(path[0]), path[1:], leaf, big, copied)
+		if !ok {
+			return Const{}, false
+		}
+		it.disown(child) // a compact value owns nothing (see disown)
+		// Splitting the run copies the items and puts them in normal form
+		// again, work in proportion to them: a step for each, paid before
+		// the work is done, so that the budget stops a loop of such stores
+		// on time however many items there are.
+		if !it.spend(at, len(root.Elems)+len(root.runs.runs)) {
+			return Const{}, false
+		}
+		nv := root.withElem(path[0], child)
+		if !it.denseOK(at, len(nv.Elems)) {
+			return Const{}, false
+		}
+		return nv, true
+	}
+	if root.runs != nil {
+		root = Const{Kind: root.Kind, Elems: root.dense()}
+		*copied += len(root.Elems)
+		if it.owned == nil {
+			it.owned = map[*Const]bool{}
+		}
+		it.owned[&root.Elems[0]] = true
+	}
+	child, ok := it.setPath(at, root.Elem(path[0]), path[1:], leaf, big, copied)
 	if !ok {
 		return Const{}, false
 	}
 	if it.owned[&root.Elems[0]] {
 		root.Elems[path[0]] = child
 		return root, true
+	}
+	if big && !it.draw(at, len(root.Elems), true) {
+		return Const{}, false
 	}
 	elems := make([]Const, len(root.Elems))
 	copy(elems, root.Elems)
@@ -1332,7 +1536,10 @@ func (it *interp) mutate(sc *Scope, call *ast.Call) (Const, bool) {
 	}
 	var popped Const
 	ok = it.update(call, l, func(cur Const) (Const, bool) {
-		old := cur.Elems
+		if cur.runs != nil && !it.denseOK(call, cur.Len()) {
+			return Const{}, false
+		}
+		old := cur.dense()
 		var out []Const
 		switch m.Member {
 		case "delete":
@@ -1399,8 +1606,13 @@ func (it *interp) newArray(sc *Scope, e *ast.NewArray, target Type) (Const, bool
 	if !ok {
 		return Const{}, false
 	}
-	if sz < 0 || sz > maxElems {
+	if sz < 0 {
 		return Const{}, it.fail("7.5.1", e, "new[%d] is not a size a constant function can hold", sz)
+	}
+	if sz > maxConstDense {
+		it.b.errorf(diag.CodeConstantLimit, "", e.Pos(), "new[%d] is more than the %d values svparse evaluates", sz, maxConstDense)
+		it.b.environment().limit = true
+		return Const{}, false
 	}
 	var src Const
 	if e.Init != nil {
@@ -1414,8 +1626,8 @@ func (it *interp) newArray(sc *Scope, e *ast.NewArray, target Type) (Const, bool
 	}
 	out := make([]Const, sz)
 	for i := range out {
-		if i < len(src.Elems) {
-			out[i] = src.Elems[i]
+		if i < src.Len() {
+			out[i] = src.Elem(i)
 		} else {
 			out[i] = d
 		}
@@ -1449,12 +1661,15 @@ func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
 			}
 			return it.exec(inner, s.Body)
 		}
-		var idx []int64
+		// The indices are worked out as the walk goes, not listed: a
+		// dimension may have 2^24 elements (LRM 7.4.2).
+		var rng Range
+		count, fromRange := 0, true
 		var elem Type
 		switch t := Resolve(t).(type) {
 		case *UnpackedArray:
 			elem = t.Elem
-			idx = rangeIndices(t.Range)
+			rng, count = t.Range, t.Range.Size()
 		case *AssocArray:
 			// Keys in index order; the loop variable takes each key.
 			var sym *Symbol
@@ -1465,7 +1680,7 @@ func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
 				if sym != nil {
 					it.vars[sym] = it.b.conv(k, it.b.typeOfSymbol(sym))
 				}
-				fl, ok := walk(dim+1, t.Elem, v.Elems[pos])
+				fl, ok := walk(dim+1, t.Elem, v.Elem(pos))
 				if !ok || fl == flowReturn {
 					return fl, ok
 				}
@@ -1480,34 +1695,36 @@ func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
 			} else {
 				elem = t.(*DynamicArray).Elem
 			}
-			for i := range v.Elems {
-				idx = append(idx, int64(i))
-			}
+			count, fromRange = v.Len(), false
 		default:
 			// The bits of a packed value, as the last dimension.
 			r, _, ok := packedLayout(t)
 			if !ok || dim != len(s.Vars)-1 {
 				return flowNext, it.fail("12.7.3", s, "foreach cannot walk %s in a constant function", t)
 			}
-			idx = rangeIndices(r)
+			rng, count = r, r.Size()
 		}
 		if s.Vars[dim] == "" {
 			// A skipped dimension is not iterated: go on into its first
 			// element's dimensions.
 			var ev Const
-			if v.Kind == ConstArray && len(v.Elems) > 0 {
-				ev = v.Elems[0]
+			if v.Kind == ConstArray && v.Len() > 0 {
+				ev = v.Elem(0)
 			}
 			return walk(dim+1, elem, ev)
 		}
 		sym, _ := inner.Own(s.Vars[dim])
-		for pos, i := range idx {
+		for pos := range count {
+			i := int64(pos)
+			if fromRange {
+				i = rangeIndex(rng, pos)
+			}
 			if sym != nil {
 				it.vars[sym] = intConst(svint.FromInt64(32, i).AsSigned())
 			}
 			var ev Const
-			if v.Kind == ConstArray && pos < len(v.Elems) {
-				ev = v.Elems[pos]
+			if v.Kind == ConstArray && pos < v.Len() {
+				ev = v.Elem(pos)
 			}
 			fl, ok := walk(dim+1, elem, ev)
 			if !ok || fl == flowReturn {
@@ -1524,6 +1741,15 @@ func (it *interp) execForeach(sc *Scope, s *ast.Foreach) (flow, bool) {
 		fl = flowNext
 	}
 	return fl, ok
+}
+
+// rangeIndex is the index at position pos of range r, counted from its left
+// bound.
+func rangeIndex(r Range, pos int) int64 {
+	if r.Left > r.Right {
+		return int64(r.Left) - int64(pos)
+	}
+	return int64(r.Left) + int64(pos)
 }
 
 // rangeIndices lists a dimension's indices from its left bound to its right.
@@ -1745,7 +1971,7 @@ func (it *interp) taggedLvalue(e *ast.MemberSelect, l *lval, u *Union) (*lval, b
 	cur, _ := it.valueAt(l)
 	tag, _ := taggedTag(cur)
 	for i, m := range u.Members {
-		if m.Name != e.Member {
+		if !ident.Same(m.Name, e.Member) {
 			continue
 		}
 		if i != tag || m.Type == Void {
@@ -1781,7 +2007,7 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 		}
 		tag, known := taggedTag(v)
 		for i, m := range u.Members {
-			if m.Name != p.Member {
+			if !ident.Same(m.Name, p.Member) {
 				continue
 			}
 			if !known || tag != i {
@@ -1803,7 +2029,7 @@ func (it *interp) match(outer, inner *Scope, p ast.Expr, v Const, t Type, binds 
 			if name := p.Names[k]; name != "" {
 				idx = -1
 				for i, m := range st.Members {
-					if m.Name == name {
+					if ident.Same(m.Name, name) {
 						idx = i
 					}
 				}

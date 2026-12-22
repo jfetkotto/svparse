@@ -4,6 +4,7 @@ import (
 	"hash/maphash"
 	"slices"
 
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -207,6 +208,7 @@ func (e *elaborator) fits(t *template, n *Node, depth int) bool {
 func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
+	n.Env.Named = e.namedFn
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
@@ -389,7 +391,7 @@ func sameNested(a, b *Node) bool {
 	}
 	for i, p := range x {
 		q := y[i]
-		if p.Name != q.Name || p.Def != q.Def || (p.Env == nil) != (q.Env == nil) {
+		if !ident.SamePath(p.Name, q.Name) || p.Def != q.Def || (p.Env == nil) != (q.Env == nil) {
 			return false
 		}
 		if p.Env != nil && !sameEnv(p.Env, q.Env) || !sameNested(p, q) {
@@ -507,7 +509,7 @@ func (e *elaborator) snapshot(t *template) bool {
 			connScope: src.connScope, sig: src.sig, ri: src.ri,
 		}
 		if src.Env != nil {
-			c.Env = &sema.Env{Params: src.Env.Params, Types: src.Env.Types}
+			c.Env = &sema.Env{Params: src.Env.Params, Types: src.Env.Types, Unset: src.Env.Unset}
 		}
 		orig[src] = c
 		if src.Def != nil {
@@ -698,7 +700,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		}
 	}
 	if src.Env != nil {
-		env := &sema.Env{Params: src.Env.Params, Types: src.Env.Types, MaxSteps: e.opts.MaxSteps}
+		env := &sema.Env{Params: src.Env.Params, Types: src.Env.Types, Unset: src.Env.Unset, MaxSteps: e.opts.MaxSteps}
 		if src.Kind == KindBlock {
 			// A block has its parent's genvars, shared, and its own loop
 			// values in front of them.

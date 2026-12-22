@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"iter"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
@@ -52,6 +54,10 @@ type BName struct {
 	// Hierarchical marks a parameter named through the hierarchy whose value
 	// cannot be known from here, so it is not a constant (LRM 6.20.2).
 	Hierarchical bool
+	// Spec, if set, is the specialization of a class with parameters that
+	// "C#(4)::P" reads the parameter Sym of (LRM 8.25.1): it has that
+	// specialization's value, not the default.
+	Spec *Class
 }
 
 // BTypeRef is a data type used as an operand, as in $bits(T).
@@ -215,9 +221,14 @@ type BIncDec struct {
 }
 
 // BAssignPattern is an assignment pattern "'{...}" used where the type of the
-// target is known (LRM 10.9): Items has one bound value for each element of an
-// array or member of a struct, in order, after the pattern's positional,
-// replicated, named and default entries are matched up with them.
+// target is known (LRM 10.9): Items has the bound values of the elements of
+// an array or the members of a struct, in order, after the pattern's
+// positional, replicated, keyed and default entries are matched up with them.
+// Without Runs, each item is one element or member. A value given to many
+// elements ("default:", a replication) is held once, with a run saying how
+// many it is given to, so a pattern costs what is written in it, not what its
+// target holds (an array may have 2^24 elements, LRM 7.4.2). Len and Elements
+// give the elements one by one.
 type BAssignPattern struct {
 	exprInfo
 	Items []BoundExpr
@@ -227,6 +238,77 @@ type BAssignPattern struct {
 	// Keys are the keys of an associative array pattern, one per item
 	// (LRM 10.9.2); nil for any other pattern.
 	Keys []BoundExpr
+	// Runs, unless nil, say how Items repeat: each run takes the next Len
+	// items, in order, and gives them Times over. Nil if every item is given
+	// once, and always for a struct, whose Items[i] is member i.
+	Runs []PatternRun
+}
+
+// PatternRun is a stretch of an assignment pattern's elements: the next Len
+// of its Items given Times over (see BAssignPattern.Runs). "'{3{a, b}}" is
+// one run of two items three times, and "'{default: 0}" one run of a single
+// item as many times as there are elements.
+type PatternRun struct {
+	Len, Times int
+}
+
+// Len is the number of elements, or members, the pattern gives values to; for
+// an associative array pattern, the number of its keys.
+func (n *BAssignPattern) Len() int {
+	if n.Runs == nil {
+		return len(n.Items)
+	}
+	total := 0
+	for _, r := range n.Runs {
+		total += r.Len * r.Times
+	}
+	return total
+}
+
+// Elements yields the value of each element, or member, in order, with the
+// type it is converted to. It yields Len values, so a pattern over a large
+// array is better read by its Runs.
+func (n *BAssignPattern) Elements() iter.Seq2[BoundExpr, Type] {
+	return func(yield func(BoundExpr, Type) bool) {
+		if n.Runs == nil {
+			for i, it := range n.Items {
+				if !yield(it, n.ElemTypes[i]) {
+					return
+				}
+			}
+			return
+		}
+		start := 0
+		for _, r := range n.Runs {
+			for range r.Times {
+				for i := start; i < start+r.Len; i++ {
+					if !yield(n.Items[i], n.ElemTypes[i]) {
+						return
+					}
+				}
+			}
+			start += r.Len
+		}
+	}
+}
+
+// repeat records that the last k items added to the pattern are given times
+// over (see Runs). Runs are made only once an item repeats; items each given
+// once before then are one run of their own.
+func (n *BAssignPattern) repeat(k, times int) {
+	if times == 1 && n.Runs == nil {
+		return
+	}
+	if n.Runs == nil {
+		if before := len(n.Items) - k; before > 0 {
+			n.Runs = append(n.Runs, PatternRun{before, 1})
+		}
+	}
+	if last := len(n.Runs) - 1; times == 1 && last >= 0 && n.Runs[last].Times == 1 {
+		n.Runs[last].Len += k
+		return
+	}
+	n.Runs = append(n.Runs, PatternRun{k, times})
 }
 
 // BTagged is a tagged union expression, "tagged Member [X]" (LRM 7.3.2),

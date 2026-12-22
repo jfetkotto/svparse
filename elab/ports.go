@@ -6,6 +6,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -134,7 +135,7 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 	byName := map[string]int{}
 	for i, p := range ports {
 		bindings[i] = PortBinding{Port: p, Name: p.Name, Direction: direction(p)}
-		byName[p.Name] = i
+		byName[ident.Canon(p.Name)] = i
 	}
 
 	positional, named := 0, 0
@@ -177,7 +178,7 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 			}
 			pos++
 		default:
-			idx, ok := byName[c.Name]
+			idx, ok := byName[ident.Canon(c.Name)]
 			if !ok {
 				e.errorf(diag.CodeUnknownPort, "23.3.2.2", c.Pos(), "module %q has no port %q", inst.Def.Name, c.Name)
 				continue
@@ -274,7 +275,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	if !e.noImplicitNets(parent) {
 		for _, id := range sema.NetOperands(b.Expr) {
 			if sc.Lookup(id.Name).Symbol == nil && e.siblingInterface(parent, id.Name) == nil {
-				if !slices.ContainsFunc(parent.ImplicitNets, func(n ImplicitNet) bool { return n.Name == id.Name }) {
+				if !slices.ContainsFunc(parent.ImplicitNets, func(n ImplicitNet) bool { return ident.Same(n.Name, id.Name) }) {
 					parent.ImplicitNets = append(parent.ImplicitNets, ImplicitNet{Name: id.Name, At: id.Pos(), Width: 1})
 				}
 				implicit[id.Pos()] = true
@@ -426,7 +427,7 @@ func scopeImplicitNets(d *Design) {
 		n.ImplicitNets = slices.DeleteFunc(n.ImplicitNets, func(net ImplicitNet) bool {
 			for p := n.Parent; p != nil; p = p.Parent {
 				for _, outer := range p.ImplicitNets {
-					if outer.Name == net.Name && !after(outer.At, net.At) {
+					if ident.Same(outer.Name, net.Name) && !after(outer.At, net.At) {
 						return true
 					}
 				}

@@ -51,7 +51,8 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 	limits := map[string]int{"truncate": 1}
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
-		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" "}
+		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" ",
+		"`define F(a, b", "`define F(a) a\n`F(x, "}
 	files, err := filepath.Glob("../compliance/suites/grammar/*.sv")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)
@@ -113,6 +114,16 @@ func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
 		"module m; initial begin randsequence(s) s : a;\nendmodule",
 		"module m; clocking cb @(\nendmodule",
 		"module m; covergroup g; cross x, y { function\nendmodule",
+		"module m; initial x = " + strings.Repeat("f((", 30) + "a negedge\nendmodule",
+		"module m; initial x = " + strings.Repeat("f(", 30) + "a |-> \nendmodule",
+		// A macro's argument or parameter list left open (LRM 22.5.1).
+		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial begin\n    `INFO(\"x\", 1\n  end\nendmodule",
+		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial `INFO(\"x\", 1",
+		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial `INFO(\"a, )\", /* ) */ {b,\n  (c)} // )\nendmodule",
+		"`define INFO(a,b) $display(a,b)\n`define B `INFO(\"x\", 1\nmodule m;\n  initial `B;\nendmodule",
+		"`define F(a, b\nmodule m;\nendmodule",
+		"module m;\nendmodule\n`define F(a, b",
+		"`define F(a, \\\n  b \\\n  = (1\nmodule m;\nendmodule",
 	} {
 		if !declares(src+after, false) {
 			t.Errorf("what follows is lost: %q", src)
@@ -130,6 +141,10 @@ func TestBrokenInputIsFast(t *testing.T) {
 		"randsequence":               "module m; initial " + strings.Repeat("randsequence ", n),
 		"lines in an open list":      "module m (\n" + strings.Repeat("logic a\n", n),
 		"triple quotes":              "module m;\n" + strings.Repeat("\"\"\"\n", n/10),
+		"unclosed macro uses":        "`define F(a) a\nmodule m;\n" + strings.Repeat("initial `F(x, [\n", n),
+		"unclosed define lists":      strings.Repeat("`define F(a, b\nmodule m; endmodule\n", n/10),
+		// Each level was once read two or three times over.
+		"nested call arguments": "module m;\n" + strings.Repeat("initial x = "+strings.Repeat("f((", 200)+"a negedge\n", 20),
 	} {
 		start := time.Now()
 		declares(src, false)
@@ -205,6 +220,30 @@ func TestUnfinishedLineKeepsTheNext(t *testing.T) {
 		"sub #(.A(1), u0 (", "sub #(1,) u0 (.a(x),", "sub u0 (.a(x), ,", "s_t q = '{logic [3:", "s_t q = '{logic [3:0]:", "s_t q = '{x:", "s_t q = '{x: 1,", "sub #(.A(1),) u0 (p, q,);",
 	} {
 		for _, next := range []string{"logic zz_x;", "logic [3:0] zz_x;"} {
+			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {
+				t.Errorf("%q takes %q with it", line, next)
+			}
+		}
+	}
+}
+
+// A type parameter's default may be written on the line after its "=" (LRM
+// A.2.1.1 type_assignment), but a declaration there, which names what it
+// declares, still ends the unfinished "=" before it.
+func TestUnfinishedTypeDefaultKeepsTheNext(t *testing.T) {
+	for _, line := range []string{
+		"localparam type T =", "parameter type T =", "localparam type T = int, U =",
+		"localparam P =", "localparam type T = logic [", "localparam type T = logic [3:",
+	} {
+		for _, next := range []string{
+			"logic zz_x;", "int zz_x;", "int unsigned zz_x;", "logic [3:0] zz_x;",
+			"bit signed [1:0] [3:0] zz_x;", "logic zz_x, zz_y;", "int zz_x = 1;",
+		} {
+			if (strings.HasSuffix(line, "[") || strings.HasSuffix(line, ":")) && strings.Contains(next, ",") {
+				// An open "[" before a list is a gap of its own, as it is
+				// after any declaration (docs/roadmap.md).
+				continue
+			}
 			if !declares("module m;\n  "+line+"\n  "+next+"\nendmodule\n", true) {
 				t.Errorf("%q takes %q with it", line, next)
 			}

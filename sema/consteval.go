@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -22,7 +24,8 @@ const (
 	// limit. Nothing can be computed from it; $isunbounded tests for it.
 	ConstUnbounded
 	// ConstArray is an unpacked array or struct value: Elems holds one constant
-	// per element or member, in declaration order.
+	// per element or member, in declaration order, or for a compact array
+	// each repeated stretch once (see Const.Elems and Runs).
 	ConstArray
 	// ConstAssoc is an associative array value (LRM 7.8): Keys, in index
 	// order, and Elems, the value for each key.
@@ -49,12 +52,20 @@ type Const struct {
 	// elements on its way down (copy-on-write). The one exception is a slice
 	// that a running constant function made and has not shared, which it
 	// writes in place (see interp.setPath).
+	//
+	// An array whose elements repeat ("'{default: v}", a replication, the
+	// default of a variable) may be compact: Elems then holds each repeated
+	// stretch once, and Runs says how often it is given, so the value costs
+	// what is written in it, not what its type holds. Len, Elem and Elements
+	// read the elements of either form.
 	Elems []Const
 	// Keys are a ConstAssoc's keys, sorted by assocCmp; never changed in
 	// place either.
 	Keys []Const
 	// obj is the object of a ConstObject.
 	obj *object
+	// runs, unless nil, says how Elems repeat (see Runs); never changed.
+	runs *constRuns
 }
 
 func intConst(v svint.Value) Const { return Const{Kind: ConstInt, Int: v} }
@@ -96,11 +107,14 @@ func (c Const) String() string {
 	case ConstUnbounded:
 		return "$"
 	case ConstArray:
-		parts := make([]string, len(c.Elems))
-		for i, e := range c.Elems {
-			parts[i] = e.String()
+		// A value of more values than are listed is shown by its runs, in
+		// their normal form (see normalizeSegs), and so are the arrays inside
+		// it, so that showing it costs what it holds and two shapes of one
+		// value show alike (see compactString).
+		if c.leafCount(maxConstDense) > maxConstDense {
+			return c.runForm().compactString()
 		}
-		return "'{" + strings.Join(parts, ", ") + "}"
+		return c.listString()
 	case ConstReal:
 		return fmt.Sprint(c.Real)
 	case ConstString:
@@ -135,10 +149,12 @@ type Env struct {
 	// type of its override, which it takes on (LRM 6.20.2). Type resolution
 	// under this Env reads it.
 	Types map[*Symbol]Type
-	// Unset marks parameters that have no default and were given no value, in
-	// an element elaborated as it stands (LRM 6.20.1). Their uses have no
-	// value and nothing is reported for it, where an Env without the mark
-	// reports "has no value". Elaboration sets it.
+	// Unset marks parameters that have no value for a reason already
+	// reported or not to be reported: one with no default and given no value
+	// in an element elaborated as it stands (LRM 6.20.1), or one whose
+	// override did not evaluate. Their uses have no value and nothing is
+	// reported for it, where an Env without the mark reports "has no value"
+	// or evaluates the default. Elaboration sets it.
 	Unset map[*Symbol]bool
 	// MaxSteps bounds the number of expression nodes one top-level
 	// evaluation may spend (see binder.evaluation); the default is ten
@@ -153,6 +169,9 @@ type Env struct {
 	cur     *interp
 	statics map[*Symbol]Const
 	objects int
+	// written counts the values held one by one in arrays too large to
+	// hold whole (see interp.setPath), against maxConstDense.
+	written int
 	cache   map[*Symbol]Const
 	// tc holds the types resolved with these values: a typedef whose size
 	// names a parameter differs from one environment to the next.
@@ -165,6 +184,7 @@ type Env struct {
 	nest         int
 	entrySteps   int
 	entryObjects int
+	entryWritten int
 	// memo holds the values of constant function calls already made (see
 	// callMemo); effects counts the writes to class statics and the objects
 	// made, which a call that did either must not be remembered across.
@@ -199,9 +219,22 @@ type Env struct {
 	// typed by the declaring module's default parameters, if at all.
 	// Elaboration sets it.
 	Hierarchy func(path []string) (sym *Symbol, rest []string, env *Env, ok bool)
+	// Subroutines, if set, finds the task or function that a call by a simple
+	// name, which no scope around the call declares, reaches from where the
+	// environment is: the first declared in a scope above, through the
+	// instances up to the root (LRM 23.8, 23.8.1). A call bound with it is
+	// checked as a call of what it finds. Elaboration sets it.
+	Subroutines SubroutineFinder
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
+	// Named, if set, is told of each name leading into another instance (LRM
+	// 23.6, 23.8) bound with the environment, or with one whose Instance
+	// chain reaches it, before Hierarchy is asked: the environment that sets
+	// Named, the scope the name is written in and its components. Elaboration
+	// sets it while it builds the design, to record what such a name depends
+	// on; a fork (EnvForks), made once the design is built, does not carry it.
+	Named func(env *Env, s *Scope, path []string)
 }
 
 // plain reports whether env sets nothing a parameter's default could read: no
@@ -210,8 +243,22 @@ type Env struct {
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
 	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
-		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil &&
-		env.Missing == nil && len(env.statics) == 0
+		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
+		env.Missing == nil && env.Named == nil && len(env.statics) == 0
+}
+
+// named tells env.Named, the first set along the Instance chain, of the
+// hierarchical name path written in s.
+func (env *Env) named(s *Scope, path []string) {
+	for ; env != nil; env = env.Instance {
+		if env.Named != nil {
+			env.Named(env, s, path)
+			return
+		}
+		if env.Instance == env {
+			return
+		}
+	}
 }
 
 // reached is what path reaches according to env.Hierarchy.
@@ -225,6 +272,27 @@ func (env *Env) reached(path []string) (*Symbol, []string, *Env, bool) {
 		}
 	}
 	return nil, nil, nil, false
+}
+
+// SubroutineFinder finds the task or function a call of name reaches upward
+// (see Env.Subroutines), or nil. An interface rather than a func, so that
+// setting one for each of many environments need not allocate.
+type SubroutineFinder interface {
+	Subroutine(name string) *Symbol
+}
+
+// subroutine is what env.Subroutines, the first set along the Instance chain,
+// finds for a call of name, or nil.
+func (env *Env) subroutine(name string) *Symbol {
+	for ; env != nil; env = env.Instance {
+		if env.Subroutines != nil {
+			return env.Subroutines.Subroutine(name)
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil
 }
 
 // connected is the environment of the interface instance behind sym, or nil.
@@ -369,20 +437,29 @@ func (b *binder) environment() *Env {
 func (b *binder) evaluation() func() {
 	env := b.environment()
 	if env.nest == 0 {
-		env.entrySteps, env.entryObjects = env.steps, env.objects
+		env.entrySteps, env.entryObjects, env.entryWritten = env.steps, env.objects, env.written
 	}
 	env.nest++
 	return func() {
 		env.nest--
 		if env.nest == 0 {
-			env.steps, env.objects = env.entrySteps, env.entryObjects
+			env.steps, env.objects, env.written = env.entrySteps, env.entryObjects, env.entryWritten
 			env.limit = false
 		}
 	}
 }
 
 // notConst reports that an expression is not constant.
+//
+// Not for an expression an operand of which was refused (see eval): it has
+// no value because of that operand, not because it is not constant, and so
+// is refused itself. Nor after a limit of this tool stopped the evaluation
+// (Env.limit): what fails after it fails for want of the values it stopped,
+// so the limit is the one thing reported.
 func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any) (Const, bool) {
+	if b.refusedOperand() || b.env != nil && b.env.limit {
+		return Const{}, false
+	}
 	var pos ast.Position
 	if at != nil {
 		pos = at.Pos()
@@ -392,11 +469,61 @@ func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any
 }
 
 // eval evaluates a bound expression and converts the result to its type.
+//
+// A constant too large to evaluate is refused (constLimit), and so is every
+// expression that fails for want of the value of a refused operand: each
+// eval has a frame on b.refusing that an operand marks when it is refused,
+// and an expression that fails with its frame marked is refused in turn,
+// marking its own operand's frame, so that the limit is reported once, where
+// it trips. A refused expression reports nothing of its own (see notConst),
+// but its other operands are still evaluated (see alsoEval): in "P[x]", with
+// P refused, x is reported as not constant, as it would be if P had a value.
 func (b *binder) eval(be BoundExpr) (Const, bool) {
 	env := b.environment()
 	if env.limit {
 		return Const{}, false
 	}
+	b.refusing = append(b.refusing, false)
+	c, ok := b.evalIn(env, be)
+	k := len(b.refusing) - 1
+	refused := b.refusing[k]
+	b.refusing = b.refusing[:k]
+	if !ok && refused {
+		b.refuse()
+	}
+	return c, ok
+}
+
+// refuse marks the expression being evaluated as refused (see eval).
+func (b *binder) refuse() {
+	if k := len(b.refusing) - 1; k >= 0 {
+		b.refusing[k] = true
+	}
+}
+
+// refusedOperand reports whether an operand of the expression being
+// evaluated was refused (see eval).
+func (b *binder) refusedOperand() bool {
+	k := len(b.refusing) - 1
+	return k >= 0 && b.refusing[k]
+}
+
+// alsoEval evaluates the operands of an expression after one of them was
+// refused, for what they report: each is an operand it would have
+// evaluated, whose own faults stand whatever the refused one's value (see
+// eval). Their values are not wanted.
+func (b *binder) alsoEval(bes ...BoundExpr) {
+	if !b.refusedOperand() {
+		return
+	}
+	for _, be := range bes {
+		if be != nil {
+			b.eval(be)
+		}
+	}
+}
+
+func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 	env.steps++
 	if env.steps > env.MaxSteps {
 		env.limit = true
@@ -514,6 +641,12 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 	if n.Hierarchical {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
+	if n.Spec != nil {
+		var c Const
+		var ok bool
+		b.inSpecialization(n.Spec, func() { c, ok = b.evalSymbol(n) })
+		return c, ok
+	}
 	if n.Via == nil {
 		return b.evalSymbol(n)
 	}
@@ -532,7 +665,7 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 	case SymEnumMember:
 		if en, ok := Resolve(n.typ).(*Enum); ok {
 			for _, m := range en.Members {
-				if m.Name == n.Sym.Name {
+				if ident.Same(m.Name, n.Sym.Name) {
 					return intConst(m.Value), true
 				}
 			}
@@ -600,14 +733,23 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		env.cache[sym] = c
 		return c, true
 	}
+	if env.Unset[sym] {
+		// No value, for a reason already reported: an override that did
+		// not evaluate, or one an unrooted element is not given.
+		return Const{}, false
+	}
 	if decl.DefaultExpr == nil {
-		if env.Unset[sym] {
-			return Const{}, false
-		}
 		if !decl.Assigned { // a malformed default is a syntax error already
 			b.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 		}
 		return Const{}, false
+	}
+	if len(decl.UnpackedDims) > 0 || decl.Type.Name != "" {
+		// A value too large to evaluate is refused before its default is
+		// bound, which for '{default: v} is a bound item per element.
+		if t := b.typeOfSymbol(sym); constTooLarge(t) {
+			return b.constLimitAt(decl.DefaultExpr, t)
+		}
 	}
 	info := b.paramBound(sym, decl)
 	if info.bound == nil {
@@ -822,6 +964,9 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	}
 	x, ok := b.eval(n.X)
 	if !ok {
+		if n.Op != "&&" && n.Op != "||" && n.Op != "->" {
+			b.alsoEval(n.Y) // not one the left might have kept from running
+		}
 		return Const{}, false
 	}
 	// && and || do not evaluate their right operand once the left decides
@@ -965,7 +1110,7 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		c, ok := b.evalRel(leaf, x, y)
 		return c.Int, ok
 	}
-	if len(x.Elems) != len(y.Elems) {
+	if x.Len() != y.Len() {
 		return svint.FromBool(false), true
 	}
 	elem := func(i int) Type {
@@ -984,15 +1129,75 @@ func (b *binder) aggregateEqual(n *BBinary, op string, t Type, x, y Const) (svin
 		return Invalid
 	}
 	r := svint.FromBool(true)
-	for i := range x.Elems {
-		e, ok := b.aggregateEqual(n, op, Resolve(elem(i)), x.Elems[i], y.Elems[i])
-		if !ok {
-			return svint.Value{}, false
+	if x.runs == nil && y.runs == nil {
+		// Two plain values, element by element, as always.
+		for i := range x.Elems {
+			e, ok := b.aggregateEqual(n, op, Resolve(elem(i)), x.Elems[i], y.Elems[i])
+			if !ok {
+				return svint.Value{}, false
+			}
+			r = svint.LogicalAnd(r, e)
+			if svint.Truth(r) == svint.Bit0 {
+				break
+			}
+		}
+		return r, true
+	}
+	// Pairs of elements that repeat together are compared once (see
+	// eachPair): comparing them again could only give the same answer. A
+	// comparison that could not be made before arrays were compact, of more
+	// than maxConstDense elements or of two compact values, counts each pair
+	// it compares against the step budget, so that a loop of them cannot
+	// run free. A plain value against a compact one of at most that many is
+	// not charged, as comparing it with the plain form never was.
+	ok := true
+	env := b.environment()
+	charge := x.Len() > maxConstDense || x.runs != nil && y.runs != nil
+	if !charge && (x.runs == nil || y.runs == nil) {
+		// A plain value against a compact one: each element once, walking
+		// the compact one's runs in order, as fast as two plain ones.
+		wx, wy := &walker{c: x}, &walker{c: y}
+		for pos := 0; pos < x.Len(); {
+			m, _, sx := wx.span(pos)
+			my, _, sy := wy.span(pos)
+			m = min(m, my)
+			for i := range m {
+				e, ok := b.aggregateEqual(n, op, Resolve(elem(pos+i)), sx.next(), sy.next())
+				if !ok {
+					return svint.Value{}, false
+				}
+				if r = svint.LogicalAnd(r, e); svint.Truth(r) == svint.Bit0 {
+					return r, true
+				}
+			}
+			pos += m
+		}
+		return r, true
+	}
+	eachPair(x, y, func(i int, a, c Const) bool {
+		// The budget is checked at each pair, so that one comparison stops
+		// where the budget runs out, whatever follows it.
+		if charge {
+			if env.steps++; env.steps > env.MaxSteps {
+				env.limit = true
+				var pos ast.Position
+				if n.Source() != nil {
+					pos = n.Source().Pos()
+				}
+				b.errorf(diag.CodeConstantLimit, "", pos, "constant evaluation exceeded %d steps", env.MaxSteps)
+				ok = false
+				return false
+			}
+		}
+		var e svint.Value
+		if e, ok = b.aggregateEqual(n, op, Resolve(elem(i)), a, c); !ok {
+			return false
 		}
 		r = svint.LogicalAnd(r, e)
-		if svint.Truth(r) == svint.Bit0 {
-			break
-		}
+		return svint.Truth(r) != svint.Bit0
+	})
+	if !ok {
+		return svint.Value{}, false
 	}
 	return r, true
 }
@@ -1076,6 +1281,7 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		}
 		c, ok := b.eval(el)
 		if !ok {
+			b.alsoEval(rest(n.Elems, el)...)
 			return Const{}, false
 		}
 		if c.Kind == ConstReal {
@@ -1110,6 +1316,7 @@ func (b *binder) evalStream(n *BStream) (Const, bool) {
 	for _, el := range n.Elems {
 		c, ok := b.eval(el)
 		if !ok {
+			b.alsoEval(rest(n.Elems, el)...)
 			return Const{}, false
 		}
 		if c.Kind != ConstInt {
@@ -1157,6 +1364,7 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 	for i, el := range n.Elems {
 		c, ok := b.eval(el)
 		if !ok {
+			b.alsoEval(n.Elems[i+1:]...)
 			return Const{}, false
 		}
 		if env.cur != nil {
@@ -1167,10 +1375,13 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 			if c.Kind != ConstArray {
 				return b.notConst("10.10", el.Source(), "expected an array value")
 			}
-			items = c.Elems
+			if len(out.Elems)+c.Len() > maxConstDense {
+				return b.denseLimitAt(n.src, n.typ)
+			}
+			items = c.dense()
 		}
-		if len(out.Elems)+len(items) > maxElems {
-			return b.notConst("10.10", n.src, "the concatenation has too many elements")
+		if len(out.Elems)+len(items) > maxConstDense {
+			return b.denseLimitAt(n.src, n.typ)
 		}
 		for _, it := range items {
 			if isUnpackedAggregate(elem) {
@@ -1194,6 +1405,7 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	cnt, ok := b.eval(n.Count)
 	if !ok {
+		b.alsoEval(n.Elems...)
 		return Const{}, false
 	}
 	k, ok := cnt.Int64()
@@ -1204,6 +1416,9 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	for _, el := range n.Elems {
 		c, ok := b.eval(el)
 		if !ok || c.Kind == ConstReal {
+			if !ok {
+				b.alsoEval(rest(n.Elems, el)...)
+			}
 			return Const{}, false
 		}
 		parts = append(parts, c.Int)
@@ -1240,9 +1455,9 @@ func (b *binder) convAggregate(c Const, t Type, depth int) Const {
 	var key convKey
 	switch {
 	case c.Kind == ConstInt:
-		key = convKey{nil, t} // a fill: the same value all the way down
+		key = convKey{nil, nil, t} // a fill: the same value all the way down
 	case (c.Kind == ConstArray || c.Kind == ConstAssoc) && len(c.Elems) > 0:
-		key = convKey{&c.Elems[0], t}
+		key = convKey{&c.Elems[0], c.runs, t}
 	default:
 		return b.convValue(c, t, depth)
 	}
@@ -1296,13 +1511,17 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 		if c.Kind != ConstArray {
 			return c
 		}
-		n = len(c.Elems)
+		n = c.Len()
 		el := Type(nil)
 		if q, ok := rt.(*Queue); ok {
 			el = q.Elem
 			if q.Bound >= 0 && n > q.Bound+1 {
 				n = q.Bound + 1
-				c = Const{Kind: ConstArray, Elems: c.Elems[:n:n]}
+				if c.runs != nil {
+					c = c.prefix(n)
+				} else {
+					c = Const{Kind: ConstArray, Elems: c.Elems[:n:n]}
+				}
 			}
 		} else {
 			el = rt.(*DynamicArray).Elem
@@ -1313,29 +1532,36 @@ func (b *binder) convValue(c Const, t Type, depth int) Const {
 	}
 	switch c.Kind {
 	case ConstArray:
-		if len(c.Elems) != n {
+		if c.Len() != n {
 			return c
 		}
 		// Converting a large value is real work: it counts against the step
-		// budget, so a loop that copies one cannot run free.
+		// budget, so a loop that copies one cannot run free. A compact one
+		// counts its items and runs, the work converting it does, not its
+		// elements: a 2^24-element table passed to a function is no more
+		// work than its few items.
+		_, isStruct := Resolve(t).(*Struct)
+		_, isUnion := Resolve(t).(*Union)
+		if c.runs != nil && !isStruct && !isUnion {
+			// Every element of an array has one type, so each item converts
+			// once for all its copies, and the runs stay as they are.
+			b.environment().steps += (len(c.Elems) + len(c.runs.runs)) / 16
+			return c.mapItems(func(e Const) Const { return sub(e, elemT(0)) })
+		}
 		b.environment().steps += n / 16
 		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
-		for i, e := range c.Elems {
-			out.Elems[i] = sub(e, elemT(i))
+		for i := range n {
+			out.Elems[i] = sub(c.Elem(i), elemT(i))
 		}
 		return out
 	case ConstInt:
-		if n < 1 || n > maxElems {
+		if n < 1 || constTooLarge(t) {
 			return c
 		}
-		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 		if _, isArr := Resolve(t).(*UnpackedArray); isArr {
-			e := sub(c, elemT(0))
-			for i := range out.Elems {
-				out.Elems[i] = e
-			}
-			return out
+			return fillConst(sub(c, elemT(0)), n)
 		}
+		out := Const{Kind: ConstArray, Elems: make([]Const, n)}
 		for i := range out.Elems {
 			out.Elems[i] = sub(c, elemT(i))
 		}
@@ -1385,6 +1611,9 @@ func (b *binder) evalIndex(n *BIndex) (Const, bool) {
 	if ok && x.Kind == ConstAssoc {
 		return b.assocElement(n, x)
 	}
+	if !ok {
+		b.alsoEval(n.Index)
+	}
 	if !ok || x.Kind != ConstInt {
 		return b.notConst("11.5.1", n.src, "only a constant vector can be indexed in a constant expression")
 	}
@@ -1411,6 +1640,9 @@ func (b *binder) evalPartSelect(n *BPartSelect) (Const, bool) {
 	x, ok := b.eval(n.X)
 	if ok && x.Kind == ConstArray {
 		return b.evalSlice(n, x)
+	}
+	if !ok {
+		b.alsoEval(n.Left, n.Right)
 	}
 	if !ok || x.Kind != ConstInt {
 		return b.notConst("11.5.1", n.src, "only a constant vector or unpacked array can be selected in a constant expression")
@@ -1474,8 +1706,11 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 		lo, hi = l-r+1, l
 	}
 	count := hi - lo + 1
-	if count < 1 || count > maxElems {
+	if count < 1 {
 		return b.notConst("7.4.6", n.src, "the slice does not select a valid number of elements")
+	}
+	if count > maxConstDense {
+		return b.denseLimitAt(n.src, n.typ)
 	}
 	out := Const{Kind: ConstArray, Elems: make([]Const, count)}
 	for i := range out.Elems {
@@ -1483,8 +1718,8 @@ func (b *binder) evalSlice(n *BPartSelect, arr Const) (Const, bool) {
 		if down {
 			idx = hi - int64(i)
 		}
-		if p, in := elemPos(t.Range, idx); in && p < len(arr.Elems) {
-			out.Elems[i] = arr.Elems[p]
+		if p, in := elemPos(t.Range, idx); in && p < arr.Len() {
+			out.Elems[i] = arr.Elem(p)
 			continue
 		}
 		d, ok := defaultValue(t.Elem)
@@ -1510,23 +1745,43 @@ func (b *binder) evalInt(be BoundExpr) (int64, bool) {
 }
 
 func (b *binder) evalInside(n *BInside) (Const, bool) {
+	// After a refused operand, the items not yet evaluated still are, for
+	// what they report (see alsoEval).
+	alsoFrom := func(i int) {
+		for _, r := range n.Ranges[i:] {
+			if rg, ok := r.(*BRange); ok {
+				b.alsoEval(rg.Lo, rg.Hi)
+			} else {
+				b.alsoEval(r)
+			}
+		}
+	}
 	x, ok := b.eval(n.X)
+	if !ok {
+		alsoFrom(0)
+	}
 	if !ok || x.Kind != ConstInt {
 		return Const{}, false
 	}
 	result := svint.FromBit(svint.Bit0)
-	for _, r := range n.Ranges {
+	for i, r := range n.Ranges {
 		var m svint.Value
 		if rg, ok := r.(*BRange); ok {
 			lo, ok1 := b.eval(rg.Lo)
 			hi, ok2 := b.eval(rg.Hi)
 			if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
+				if !ok1 || !ok2 {
+					alsoFrom(i + 1)
+				}
 				return Const{}, false
 			}
 			m = svint.LogicalAnd(svint.Ge(x.Int, lo.Int), svint.Le(x.Int, hi.Int))
 		} else {
 			v, ok := b.eval(r)
 			if !ok || v.Kind != ConstInt {
+				if !ok {
+					alsoFrom(i + 1)
+				}
 				return Const{}, false
 			}
 			m = svint.WildEq(x.Int, v.Int)
@@ -1551,7 +1806,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 		elem = t.Elem
 	case *Queue:
 		elem = t.Elem
-		last := int64(len(arr.Elems)) - 1
+		last := int64(arr.Len()) - 1
 		saved := b.dollar
 		b.dollar = &last
 		defer func() { b.dollar = saved }()
@@ -1566,10 +1821,10 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 	if !ok {
 		return b.notConst("7.4.6", n.src, "the index is not a known integer")
 	}
-	pos, in := idx, idx >= 0 && idx < int64(len(arr.Elems))
+	pos, in := idx, idx >= 0 && idx < int64(arr.Len())
 	if rng != nil {
 		p, inRange := elemPos(*rng, idx)
-		pos, in = int64(p), inRange && p < len(arr.Elems)
+		pos, in = int64(p), inRange && p < arr.Len()
 	}
 	if !in {
 		d, _ := defaultValue(elem)
@@ -1581,7 +1836,7 @@ func (b *binder) arrayElement(n *BIndex, arr Const) (Const, bool) {
 		}
 		return b.notConst("7.4.6", n.src, "index %d is outside the array", idx)
 	}
-	return arr.Elems[pos], true
+	return arr.Elem(int(pos)), true
 }
 
 // interfaceBehind returns the way to the interface or generate block that n
@@ -1634,8 +1889,8 @@ func (b *binder) evalMember(n *BMember) (Const, bool) {
 		members = t.Members
 	}
 	for i, m := range members {
-		if m.Name == n.Field && i < len(x.Elems) {
-			return x.Elems[i], true
+		if ident.Same(m.Name, n.Field) && i < x.Len() {
+			return x.Elem(i), true
 		}
 	}
 	return b.notConst("7.2", n.src, "no member %q in this constant", n.Field)
@@ -1646,7 +1901,13 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	if aa, ok := Resolve(n.typ).(*AssocArray); ok {
 		return b.evalAssocPattern(n, aa)
 	}
-	out := Const{Kind: ConstArray, Elems: make([]Const, 0, len(n.Items))}
+	if !isPackedType(n.typ) && constTooLarge(n.typ) {
+		return b.constLimitAt(n.src, n.typ)
+	}
+	if n.Runs != nil && !isPackedType(n.typ) {
+		return b.evalPatternRuns(n)
+	}
+	out := Const{Kind: ConstArray, Elems: make([]Const, 0, n.Len())}
 	// Items that bindPattern shared ("default:", a replication) are the same
 	// bound value for elements of the same type. If evaluating it has no
 	// effect, each gives the same constant, so it is evaluated once and the
@@ -1656,21 +1917,41 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 	var last BoundExpr
 	var lastType Type
 	var lastValue Const
-	for i, it := range n.Items {
-		if last != nil && it == last && n.ElemTypes[i] == lastType {
-			out.Elems = append(out.Elems, lastValue)
+	pure := false // whether last has no effects, once asked
+	asked := false
+	failed := false
+	for it, et := range n.Elements() {
+		if failed {
+			// Each item once: '{default: v} repeats one per element.
+			if it != last {
+				b.alsoEval(it)
+				last = it
+			}
 			continue
+		}
+		if last != nil && it == last && et == lastType {
+			if !asked {
+				pure, asked = withoutEffects(it), true
+			}
+			if pure {
+				out.Elems = append(out.Elems, lastValue)
+				continue
+			}
 		}
 		c, ok := b.eval(it)
 		if !ok {
-			return Const{}, false
+			failed, last = true, it
+			continue
 		}
-		v := b.conv(c, n.ElemTypes[i])
+		v := b.conv(c, et)
 		out.Elems = append(out.Elems, v)
-		last = nil
-		if i+1 < len(n.Items) && n.Items[i+1] == it && withoutEffects(it) {
-			last, lastType, lastValue = it, n.ElemTypes[i], v
+		if it != last {
+			asked = false
 		}
+		last, lastType, lastValue = it, et, v
+	}
+	if failed {
+		return Const{}, false
 	}
 	if isPackedType(n.typ) {
 		// A pattern of a packed struct or array is one vector, its first
@@ -1687,6 +1968,65 @@ func (b *binder) evalPattern(n *BAssignPattern) (Const, bool) {
 		}
 	}
 	return out, true
+}
+
+// evalPatternRuns evaluates an unpacked array pattern whose items repeat (see
+// BAssignPattern.Runs) to a compact constant with the same runs (see
+// Const.Elems): an item given to many elements is evaluated once and its
+// value shared, as evalPattern shares it, so "'{default: v}" costs one value
+// whatever the size of the array (LRM 10.9.1). A run holding an item with an
+// effect is evaluated for each element, in order, as evalPattern does.
+func (b *binder) evalPatternRuns(n *BAssignPattern) (Const, bool) {
+	var elems []Const
+	var runs []PatternRun
+	start := 0
+	failed := false
+	for _, r := range n.Runs {
+		items := n.Items[start : start+r.Len]
+		types := n.ElemTypes[start : start+r.Len]
+		start += r.Len
+		if failed {
+			b.alsoEval(items...)
+			continue
+		}
+		passes, times := 1, r.Times
+		if r.Times > 1 && slices.ContainsFunc(items, func(it BoundExpr) bool { return !withoutEffects(it) }) {
+			if len(elems)+r.Len*r.Times > maxConstDense {
+				return b.denseLimitAt(n.src, n.typ)
+			}
+			passes, times = r.Times, 1
+		}
+		for pass := range passes {
+			for i, it := range items {
+				c, ok := b.eval(it)
+				if !ok {
+					// The rest are evaluated for what they report, each once
+					// (see alsoEval), as are the later runs below.
+					b.alsoEval(items[i+1:]...)
+					if pass < passes-1 {
+						b.alsoEval(items[:i+1]...)
+					}
+					failed = true
+					break
+				}
+				elems = append(elems, b.conv(c, types[i]))
+			}
+			if failed {
+				break
+			}
+			// The passes over items with effects make one literal, not a
+			// run each for compactConst to join.
+			if last := len(runs) - 1; times == 1 && last >= 0 && runs[last].Times == 1 {
+				runs[last].Len += r.Len
+			} else {
+				runs = append(runs, PatternRun{Len: r.Len, Times: times})
+			}
+		}
+	}
+	if failed {
+		return Const{}, false
+	}
+	return compactConst(elems, runs), true
 }
 
 // withoutEffects reports whether evaluating e can change nothing, so that
@@ -1746,4 +2086,14 @@ func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
 		bit = svint.Bit1
 	}
 	return intConst(svint.FromBit(bit)), true
+}
+
+// rest is the elements of list after el.
+func rest(list []BoundExpr, el BoundExpr) []BoundExpr {
+	for i, x := range list {
+		if x == el {
+			return list[i+1:]
+		}
+	}
+	return nil
 }

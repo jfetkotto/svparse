@@ -3,6 +3,7 @@ package sema
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // This file checks where "this", "super" and the members of an instance may
@@ -22,7 +23,9 @@ func enclosingClass(s *Scope) *Scope {
 // extendsRules checks the "extends" clause of a class: what it names is a
 // class, other than the class itself, and the chain of bases does not lead
 // back to it (LRM 8.13). It also reports "super" in a class with no base
-// (LRM 8.15).
+// (LRM 8.15). The class named is compared after typedefs are followed, as
+// superScope follows them, so "typedef A T; class A extends T" is the class
+// extending itself and not a class without a base.
 func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 	if cs == nil || cs.Parent == nil {
 		return
@@ -33,26 +36,31 @@ func (c *checker) extendsRules(cs *Scope, cl *ast.Class) {
 		}
 		return
 	}
-	if cl.IsInterfaceClass || len(cl.ExtendsTypes) == 0 || len(cl.ExtendsTypes[0].PackageQualifier) > 0 {
+	if cl.IsInterfaceClass || len(cl.ExtendsTypes) == 0 {
 		return
 	}
 	t := cl.ExtendsTypes[0]
-	sym := cs.Parent.Lookup(t.Name).Symbol
-	switch {
-	case sym == nil || sym.Kind == SymTypeParam:
-		return
-	case sym.Child == cs:
-		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends itself", cl.Name)
-		return
-	case c.m.classOf(sym, 0) == nil:
-		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends %q, which is not a class", cl.Name, t.Name)
-		return
-	}
-	for sc, i := c.m.superScope(cs), 0; sc != nil && i < 256; sc, i = c.m.superScope(sc), i+1 {
-		if sc == cs {
-			c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q is its own base class through its chain of bases", cl.Name)
+	if t.PackageQualifier == "" {
+		sym := cs.Parent.Lookup(t.Name).Symbol
+		if sym == nil || sym.Kind == SymTypeParam {
 			return
 		}
+		if c.m.classOf(sym, 0) == nil {
+			c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends %q, which is not a class", cl.Name, t.Name)
+			return
+		}
+	}
+	base := c.m.extendsClass(cs)
+	switch {
+	case base == nil:
+		return
+	case base.Child == cs:
+		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q extends itself", cl.Name)
+		return
+	}
+	if c.m.onBaseCycle(cs) {
+		c.errorf(diag.CodeClassRule, "8.13", cl.Pos(), "class %q is its own base class through its chain of bases", cl.Name)
+		return
 	}
 	c.chaining(cs, cl)
 }
@@ -71,7 +79,11 @@ func constructor(cl *ast.Class) *ast.Function {
 // derived constructor does not pass on: neither "extends Base(args)" nor a
 // "super.new(args)" call supplies them (LRM 8.17).
 func (c *checker) chaining(cs *Scope, cl *ast.Class) {
-	base, ok := c.m.superScope(cs).Node.(*ast.Class)
+	sc := c.m.superScope(cs)
+	if sc == nil {
+		return
+	}
+	base, ok := sc.Node.(*ast.Class)
 	if !ok || len(cl.ExtendsArgExprs) > 0 {
 		return
 	}
@@ -168,10 +180,10 @@ func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
 		ast.Inspect(st, func(x ast.Node) bool {
 			switch v := x.(type) {
 			case *ast.Variable:
-				local[v.Name] = true
+				local[canonName(v.Name)] = true
 			case *ast.Foreach:
 				for _, name := range v.Vars {
-					local[name] = true
+					local[canonName(name)] = true
 				}
 			}
 			return true
@@ -187,7 +199,7 @@ func (c *checker) thisRules(s *Scope, static bool, body []ast.Stmt) {
 			case *ast.NamedArg:
 				return false
 			case *ast.Ident:
-				if local[v.Name] {
+				if local[canonName(v.Name)] {
 					return true
 				}
 				sym := s.Lookup(v.Name).Symbol
@@ -264,10 +276,10 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 		return
 	}
 	var prop *ast.Variable
-	for sc, i := owner, 0; sc != nil && prop == nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+	for sc, i := owner, 0; sc != nil && prop == nil && i < baseChainLimit; sc, i = c.m.superScope(sc), i+1 {
 		if cl, ok := sc.Node.(*ast.Class); ok {
 			for _, d := range cl.Body {
-				if v, ok := d.(*ast.Variable); ok && v.Name == name {
+				if v, ok := d.(*ast.Variable); ok && ident.Same(v.Name, name) {
 					prop = v
 				}
 			}
@@ -286,8 +298,10 @@ func (c *checker) checkConstProperty(ctx *stmtCtx, a *ast.Assign) {
 // outOfBlockRules checks a method defined outside its class, "function int
 // C::f(...)", against the extern prototype in the class: the same return type,
 // and the same number of arguments with the same names, directions and types
-// (LRM 8.24). Types that are not built in are left to the type check.
-func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, args []ast.Arg, isFunc bool, at ast.Position) {
+// (LRM 8.24). Types that are not built in are left to the type check, but
+// for an argument type named alike in both, which must name the same
+// declaration (see sameTypeDecl). body is the scope the method opens.
+func (c *checker) outOfBlockRules(s, body *Scope, name, class string, ret ast.Type, args []ast.Arg, isFunc bool, at ast.Position) {
 	sym := s.Lookup(class).Symbol
 	if sym == nil {
 		return
@@ -305,12 +319,12 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 		var pRet ast.Type
 		switch p := d.(type) {
 		case *ast.Function:
-			if p.Name != name || !p.Prototype || p.Scope != "" || !isFunc {
+			if !sameName(p.Name, name) || !p.Prototype || p.Scope != "" || !isFunc {
 				continue
 			}
 			pArgs, pRet = p.Args, p.ReturnType
 		case *ast.Task:
-			if p.Name != name || !p.Prototype || p.Scope != "" || isFunc {
+			if !sameName(p.Name, name) || !p.Prototype || p.Scope != "" || isFunc {
 				continue
 			}
 			pArgs = p.Args
@@ -328,7 +342,7 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 		}
 		for i := range args {
 			switch {
-			case pArgs[i].Name != "" && args[i].Name != pArgs[i].Name:
+			case pArgs[i].Name != "" && !sameName(args[i].Name, pArgs[i].Name):
 				// A prototype may leave a name out (LRM A.2.7 footnote 28), and then
 				// has none to match.
 				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %q in its extern declaration", args[i].Name, class, name, pArgs[i].Name)
@@ -339,10 +353,44 @@ func (c *checker) outOfBlockRules(s *Scope, name, class string, ret ast.Type, ar
 			case builtinReturn(args[i].Type) && builtinReturn(pArgs[i].Type) && typeText(args[i].Type) != typeText(pArgs[i].Type):
 				c.errorf(diag.CodeClassRule, "8.24", at, "argument %q of %s::%s is %s, not %s as in its extern declaration", args[i].Name, class, name, typeText(args[i].Type), typeText(pArgs[i].Type))
 				return
+			case !sameTypeDecl(csym.Child, &pArgs[i].Type, body, &args[i].Type):
+				c.errorf(diag.CodeClassRule, "8.24", args[i].Type.Position, "type %s of argument %q of %s::%s is not the %s its extern declaration names", args[i].Type.Name, args[i].Name, class, name, args[i].Type.Name)
+				return
 			}
 		}
 		return
 	}
+}
+
+// sameTypeDecl reports whether the type proto of a prototype, written in the
+// class scope cs, and the type def of the out-of-block declaration, written in
+// the scope body it opens, name the same declaration, as LRM 8.24 requires of
+// every identifier the prototype refers to. The prototype sees only the class
+// types declared above it, the out-of-block declaration all of them: in
+// "extern function void f(T x); typedef real T;" with an outer T, the two Ts
+// differ, whether the second is written T or C::T. Types of the same last
+// name are compared, a qualified one by the declaration its qualifier leads
+// to; one with parameter values is left to the type check.
+func sameTypeDecl(cs *Scope, proto *ast.Type, body *Scope, def *ast.Type) bool {
+	if cs == nil || body == nil || cs == body || !namesUserType(proto) || !namesUserType(def) ||
+		proto.InterfacePort != "" || def.InterfacePort != "" || !sameName(proto.Name, def.Name) {
+		return true
+	}
+	p, d := typeDecl(cs, proto), typeDecl(body, def)
+	return p == nil || d == nil || p == d
+}
+
+// typeDecl is the declaration the type t, written in s, names: a bare name as
+// LookupAt finds it, a qualified one through its qualifier. nil if there is
+// none or it is a specialisation.
+func typeDecl(s *Scope, t *ast.Type) *Symbol {
+	if len(t.ParamOverrides) > 0 || len(t.QualifierOverrides) > 0 || len(t.ScopeOverrides) > 0 {
+		return nil
+	}
+	if t.PackageQualifier != "" {
+		return s.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position).Symbol
+	}
+	return s.LookupAt(t.Name, t.Position).Symbol
 }
 
 // checkSpecialisation reports a class type written with more parameter values
@@ -367,17 +415,17 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 	given := map[string]bool{}
 	for i, po := range t.ParamOverrides {
 		if po.Name != "" {
-			given[po.Name] = true
+			given[canonName(po.Name)] = true
 		} else if i < len(params) {
-			given[params[i].Name] = true
+			given[canonName(params[i].Name)] = true
 		}
 	}
 	for _, p := range params {
-		if p.DefaultExpr != nil || given[p.Name] {
+		if p.DefaultExpr != nil || given[canonName(p.Name)] {
 			continue
 		}
 		for s := b.scope; s != nil; s = s.Parent {
-			for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+			for k, n := s, 0; k != nil && n < baseChainLimit; k, n = b.m.superScope(k), n+1 {
 				if k.Node == ast.Node(cl) {
 					return
 				}

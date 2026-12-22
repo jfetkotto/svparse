@@ -62,7 +62,14 @@ func (p *preprocessor) handleDefine(directiveTok Token, src *tokenSource) {
 		src.pos++ // consume '('
 		params, ok = p.parseMacroParams(directiveTok, src)
 		if !ok {
-			return // error already recorded
+			// The error is recorded and nothing is defined. A directive is
+			// on one line (LRM 22.2), which a define extends only with a
+			// backslash-newline (LRM 22.5.1), so the unclosed list is taken
+			// to end with that logical line, and what follows is read as
+			// source: "`define F(a, b" being typed must not take the rest of
+			// the file with it.
+			p.collectLogicalLine(src, nameTok.Line)
+			return
 		}
 		if src.pos > 0 {
 			bodyStartLine = src.toks[src.pos-1].Line // the line the closing ')' ended up on
@@ -88,7 +95,8 @@ func isAdjacent(a, b Token) bool {
 // parseMacroParams parses a define's parameter list, the caller having
 // already consumed the opening '('. Each comma-separated group (see
 // splitBalancedArgs) is either a bare parameter name or "name = default
-// tokens".
+// tokens". A list closed on a later line is read as it always was; one
+// never closed reports false with src.pos still after the '('.
 func (p *preprocessor) parseMacroParams(directiveTok Token, src *tokenSource) ([]macroParam, bool) {
 	groups, closed := p.splitBalancedArgs(src)
 	if !closed {
@@ -200,16 +208,16 @@ func (p *preprocessor) handleUndef(directiveTok Token, src *tokenSource) {
 
 // expandMacro expands one macro invocation: for a function-like macro,
 // parses the invocation's argument list first (bailing, with the
-// reference left literal, if no arguments follow at all -- a malformed
-// invocation); pushes the substituted body as a new token source, so the
-// same main loop that dispatched this invocation processes the expansion
-// too, including expanding any macro references left unexpanded inside a
-// substituted argument (SV has no stringize/paste operators that would
-// need an argument's literal, unexpanded text, so this deferred/lazy
-// expansion -- rather than expanding arguments up front -- is simpler and
-// behaviorally equivalent). The self-reference guard (p.expanding) is
-// armed here and disarmed via the pushed source's onPop, once every token
-// of this expansion has been consumed.
+// reference left literal, if no arguments follow at all or their list is
+// never closed -- a malformed invocation); pushes the substituted body as a
+// new token source, so the same main loop that dispatched this invocation
+// processes the expansion too, including expanding any macro references
+// left unexpanded inside a substituted argument (SV has no stringize/paste
+// operators that would need an argument's literal, unexpanded text, so this
+// deferred/lazy expansion -- rather than expanding arguments up front -- is
+// simpler and behaviorally equivalent). The self-reference guard
+// (p.expanding) is armed here and disarmed via the pushed source's onPop,
+// once every token of this expansion has been consumed.
 func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *tokenSource) {
 	invocation := invocationTok // stable copy: &invocation outlives this call
 
@@ -222,11 +230,18 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 			p.put(invocationTok)
 			return
 		}
+		open := src.pos
 		src.pos++ // consume '('
 		groups, closed := p.splitBalancedArgs(src)
 		if !closed {
+			// The use is passed through as written, as one without
+			// arguments is, and the main loop reads on from its '(': the
+			// list was never closed, so nothing marks where it was meant to
+			// end, and the rest of the file must still reach the parser.
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
 				"22.5.1", "unterminated argument list for macro %q", def.name)
+			p.put(invocationTok)
+			src.pos = open
 			return
 		}
 		if !(isEmptyParenGroups(groups) && len(def.params) == 0) {
@@ -243,10 +258,16 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		}
 	}
 
+	toks, ok := p.substitute(def, argGroups, &invocation)
+	if !ok {
+		p.stack = nil // the step budget is spent: stop, as run does
+		return
+	}
 	p.expanding[def.name] = true
 	p.stack = append(p.stack, &tokenSource{
-		toks:  p.substitute(def, argGroups, &invocation),
-		onPop: func() { delete(p.expanding, def.name) },
+		toks:    toks,
+		onPop:   func() { delete(p.expanding, def.name) },
+		charged: true,
 	})
 }
 
@@ -262,8 +283,20 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 // their ACTUAL arguments, and “ `"x`" “ stringizes x's actual argument
 // text, matching the LRM's "arguments are substituted before
 // paste/stringize are evaluated" order.
-func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation *Token) []Token {
-	var expansion []Token
+//
+// The tokens it is to copy are counted first and charged to the step
+// budget, and substitute reports false, the budget spent and reported,
+// without building anything if they go over it. The main loop charges only
+// what it reads, so before this a formal used n times with an n-token actual
+// built all n*n tokens, a slice grown step by step, before any was counted.
+// An expanded token costs one step, to build it: the main loop does not
+// charge reading it again (tokenSource.charged).
+func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation *Token) ([]Token, bool) {
+	size := expansionSize(def, argGroups)
+	if !p.charge(size, *invocation) {
+		return nil, false
+	}
+	expansion := make([]Token, 0, size)
 	for i, bodyTok := range def.body {
 		if bodyTok.Kind == token.KindPaste && spacedPaste(def.body, i) {
 			// "localparam ``n``_x": white space beside a paste keeps the
@@ -280,6 +313,9 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 					tick := expansion[n-1]
 					tick.Text += argToks[0].Text
 					joined := relexPasted(tick)
+					if !p.charge(len(joined)-1, *invocation) {
+						return nil, false // more tokens than the size counted
+					}
 					if len(joined) == 1 {
 						if toks, errs := lexer.Lex(tick.Text); len(errs) == 0 && len(toks) > 0 {
 							joined[0].Kind = toks[0].Kind
@@ -300,7 +336,11 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		t.spaced = gapBefore(def.body, i)
 		expansion = append(expansion, t)
 	}
-	out := mergeStringize(mergeTokenPaste(expansion))
+	pasted, ok := mergeTokenPaste(expansion, func(n int) bool { return p.charge(n, *invocation) })
+	if !ok {
+		return nil, false
+	}
+	out := mergeStringize(pasted)
 	for i := range out {
 		out[i].spaced = false // only for mergeStringize: it does not leave the expansion
 	}
@@ -316,7 +356,31 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 			p.errorf(t.File, t.Line, t.Character, "22.5.1", "malformed numeric literal %q", t.Text+out[i+1].Text)
 		}
 	}
-	return out
+	return out, true
+}
+
+// expansionSize is how many tokens substitute copies into def's expansion:
+// one for each body token, and a formal's actual (or default) for each use of
+// it. Joining a tick to an actual's first token can change that by one or two.
+func expansionSize(def *macroDef, argGroups [][]Token) int {
+	n := 0
+	for i, bodyTok := range def.body {
+		if bodyTok.Kind == token.KindPaste && spacedPaste(def.body, i) {
+			continue
+		}
+		if def.isFunctionLike && bodyTok.Kind == token.KindIdent {
+			if k, actual := actualFor(def, argGroups, bodyTok.Text); k >= 0 {
+				if actual {
+					n += len(argGroups[k])
+				} else if def.params[k].hasDefault {
+					n += len(def.params[k].defaultToks)
+				}
+				continue
+			}
+		}
+		n++
+	}
+	return n
 }
 
 // gapBefore reports whether the macro body has white space before body[i].
@@ -369,102 +433,204 @@ func spacedPaste(body []Token, i int) bool {
 }
 
 // mergeTokenPaste resolves every paste (two adjacent backticks,
-// KindPaste) operator in toks: its
-// immediate left and right neighbors (if any -- a paste at either end of
-// the body, with nothing on that side, is simply dropped, per the LRM
-// leaving it a no-op there) are merged into one token, spelled as the
-// concatenation of their Text, positioned at the left neighbor's
-// position (or the right neighbor's, if there is no left one). Repeats
-// until no KindPaste tokens remain, so a chain of three pasted
-// identifiers resolves left to right in successive passes ("a"+"b" ->
-// "ab", then "ab"+"c" -> "abc") rather than needing special-case
-// handling for more than one paste in a row.
-func mergeTokenPaste(toks []Token) []Token {
-	for {
-		idx := -1
-		for i, t := range toks {
-			if t.Kind == token.KindPaste {
-				idx = i
+// KindPaste) operator in toks: its immediate left and right neighbors (if
+// any -- a paste at either end of the body, with nothing on that side, is
+// simply dropped, per the LRM leaving it a no-op there) are merged into one
+// token, spelled as the concatenation of their Text, positioned at the left
+// neighbor's position (or the right neighbor's, if there is no left one).
+// Pastes resolve left to right, so a chain of three pasted identifiers
+// becomes "a"+"b" -> "ab", then "ab"+"c" -> "abc". LRM 22.5.1 gives no order
+// for a chain; left to right is this tool's choice.
+//
+// It is one pass: what is settled goes to out, and a paste's left neighbor
+// is the last token there. Rebuilding the slice once per paste, as this did,
+// made a body of n pastes cost n*n tokens copied. A merge whose relexed
+// pieces still hold a paste goes back in front of what is left to read
+// (pending), so that paste is resolved next, as a rescan from the start
+// would find it. A chain of pastes onto an identifier grows its text in one
+// buffer (chain), not one new string per paste, which would again be n*n;
+// any other chain (numbers pasted to numbers) makes a new string per paste.
+//
+// Relexing a pasted text can make many tokens of one (an escaped name
+// pasted to a string literal holding words), which expansionSize did not
+// count, and an expansion is read without further charge. So each token a
+// relex makes beyond the one it replaces is charged as it is made, and
+// mergeTokenPaste reports false, building no more, once charge does.
+func mergeTokenPaste(toks []Token, charge func(n int) bool) ([]Token, bool) {
+	if !slices.ContainsFunc(toks, isPaste) {
+		return toks, true
+	}
+	out := make([]Token, 0, len(toks))
+	var pending []Token // read before toks[i:]
+	var closes commentCloses
+	// merged is set while out's last token is one a paste made an
+	// identifier (or macro use) of; chain, if not nil, is its text, which
+	// the token gets back by flush.
+	merged := false
+	var chain []byte
+	flush := func() {
+		if chain != nil {
+			out[len(out)-1].Text = string(chain)
+			chain = nil
+		}
+	}
+	i := 0
+	// rest is what is left to read: pending, then toks[i:].
+	restLen := func() int { return len(pending) + len(toks) - i }
+	restAt := func(k int) Token {
+		if k < len(pending) {
+			return pending[k]
+		}
+		return toks[i+k-len(pending)]
+	}
+	skip := func(k int) {
+		if k <= len(pending) {
+			pending = pending[k:]
+			return
+		}
+		i += k - len(pending)
+		pending = nil
+	}
+	for restLen() > 0 {
+		t := restAt(0)
+		skip(1)
+		if t.Kind != token.KindPaste {
+			flush()
+			out = append(out, t)
+			merged = false
+			continue
+		}
+		haveLeft := len(out) > 0
+		haveRight := restLen() > 0
+		if merged && haveRight && identifierTail(restAt(0).Text) {
+			// What the slow path below would do: an identifier with
+			// identifier characters after it is still one, of the same kind
+			// and at the same place.
+			if chain == nil {
+				chain = []byte(out[len(out)-1].Text)
+			}
+			chain = append(chain, restAt(0).Text...)
+			skip(1)
+			continue
+		}
+		flush()
+		merged = false
+
+		if haveLeft && haveRight && out[len(out)-1].Text == "/" && restAt(0).Text == "*" {
+			// "/``* text *``/" pastes a comment together (common_cells'
+			// synopsys pragmas): it and everything in it go.
+			if end, ok := closes.after(toks, len(pending), i, restLen(), restAt); ok {
+				out = out[:len(out)-1]
+				skip(end)
+				continue
+			}
+		}
+
+		var left, right Token
+		if haveLeft {
+			left = out[len(out)-1]
+			out = out[:len(out)-1] // folded into the merged token below
+		}
+		if haveRight {
+			right = restAt(0)
+			skip(1)
+		}
+		if !haveLeft && !haveRight {
+			continue
+		}
+		var pieces []Token
+		base := left
+		leftText, rightText := left.Text, right.Text
+		if !haveLeft {
+			base = right // no left neighbor: the right one gives position and kind
+		}
+		pasted := base
+		pasted.Text = leftText + rightText
+		if looksLikeIdentifier(pasted.Text) {
+			// Pasting onto a macro use ("`m_``TYPE``_resize") names a
+			// macro, which is then expanded; anything else is an
+			// identifier.
+			if !haveLeft || base.Kind != token.KindDirective {
+				pasted.Kind = token.KindIdent
+			}
+			pieces = []Token{pasted}
+			merged = true
+		} else {
+			// A macro use pasted to punctuation (",``op``}" with op a
+			// "`NAME") stays a macro use: relex it with its backtick.
+			if haveLeft && left.Kind == token.KindDirective {
+				pasted.Text = "`" + pasted.Text
+			} else if haveRight && right.Kind == token.KindDirective {
+				pasted.Text = leftText + "`" + rightText
+			}
+			pieces = relexPasted(pasted)
+			if !charge(len(pieces) - 1) {
+				return nil, false
+			}
+		}
+		if slices.ContainsFunc(pieces, isPaste) {
+			pending = append(pieces, pending...)
+			merged = false
+		} else {
+			out = append(out, pieces...)
+		}
+	}
+	flush()
+	return out, true
+}
+
+// identifierTail reports whether s, put after an identifier, leaves it one
+// (looksLikeIdentifier).
+func identifierTail(s string) bool {
+	for _, r := range s {
+		if !(r == '_' || r == '$' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func isPaste(t Token) bool { return t.Kind == token.KindPaste }
+
+// commentCloses finds, for mergeTokenPaste, the "*" pasted to "/" that closes
+// a pasted comment. What it last found is kept: the searches start further on
+// each time, so a body with many comment openers and no close is scanned once,
+// not once per opener.
+type commentCloses struct {
+	from, at int // the original index searched from, and the close found (-1: none)
+	searched bool
+}
+
+// after returns how many tokens of the rest (pending of length np, then
+// toks[i:]; n in all, read by at) end at the "/" of the first "*" pasted to "/" that
+// starts at the rest's second token or later.
+func (c *commentCloses) after(toks []Token, np, i, n int, at func(int) Token) (int, bool) {
+	closes := func(k int) bool {
+		return at(k).Text == "*" && at(k+1).Kind == token.KindPaste && at(k+2).Text == "/"
+	}
+	k := 1
+	for ; k < np && k+2 < n; k++ { // starting in pending: short, read directly
+		if closes(k) {
+			return k + 3, true
+		}
+	}
+	if k+2 >= n {
+		return 0, false
+	}
+	o := i + k - np // the original index the search goes on from
+	if !c.searched || o < c.from || (c.at >= 0 && c.at < o) {
+		c.searched, c.from, c.at = true, o, -1
+		for j := o; j+2 < len(toks); j++ {
+			if toks[j].Text == "*" && toks[j+1].Kind == token.KindPaste && toks[j+2].Text == "/" {
+				c.at = j
 				break
 			}
 		}
-		if idx == -1 {
-			return toks
-		}
-
-		haveLeft := idx > 0
-		haveRight := idx+1 < len(toks)
-
-		if end, ok := pastedComment(toks, idx); ok {
-			// "/``* text *``/" pastes a comment together (common_cells'
-			// synopsys pragmas): it and everything in it go.
-			toks = append(append([]Token(nil), toks[:idx-1]...), toks[end:]...)
-			continue
-		}
-
-		var merged []Token
-		merged = append(merged, toks[:idx]...)
-		if haveLeft {
-			merged = merged[:len(merged)-1] // the left neighbor is folded into the merged token below, not kept separately
-		}
-
-		if haveLeft || haveRight {
-			var base Token
-			leftText, rightText := "", ""
-			if haveLeft {
-				base = toks[idx-1]
-				leftText = toks[idx-1].Text
-			}
-			if haveRight {
-				rightText = toks[idx+1].Text
-				if !haveLeft {
-					base = toks[idx+1] // no left neighbor -- fall back to the right one for position/kind
-				}
-			}
-			pasted := base
-			pasted.Text = leftText + rightText
-			if looksLikeIdentifier(pasted.Text) {
-				// Pasting onto a macro use ("`m_``TYPE``_resize") names a
-				// macro, which is then expanded; anything else is an
-				// identifier.
-				if !haveLeft || base.Kind != token.KindDirective {
-					pasted.Kind = token.KindIdent
-				}
-				merged = append(merged, pasted)
-			} else {
-				// A macro use pasted to punctuation (",``op``}" with op a
-				// "`NAME") stays a macro use: relex it with its backtick.
-				if haveLeft && toks[idx-1].Kind == token.KindDirective {
-					pasted.Text = "`" + pasted.Text
-				} else if haveRight && toks[idx+1].Kind == token.KindDirective {
-					pasted.Text = leftText + "`" + rightText
-				}
-				merged = append(merged, relexPasted(pasted)...)
-			}
-		}
-
-		rest := idx + 1
-		if haveRight {
-			rest = idx + 2
-		}
-		merged = append(merged, toks[rest:]...)
-		toks = merged
 	}
-}
-
-// pastedComment reports whether the paste toks[idx] joins "/" and "*" into the
-// start of a comment closed by a later "*" pasted to "/", and returns the index
-// just past that closing "/".
-func pastedComment(toks []Token, idx int) (int, bool) {
-	if idx == 0 || idx+1 >= len(toks) || toks[idx-1].Text != "/" || toks[idx+1].Text != "*" {
+	if c.at < 0 {
 		return 0, false
 	}
-	for j := idx + 2; j+2 < len(toks); j++ {
-		if toks[j].Text == "*" && toks[j+1].Kind == token.KindPaste && toks[j+2].Text == "/" {
-			return j + 3, true
-		}
-	}
-	return 0, false
+	return c.at - i + np + 3, true
 }
 
 // mergeStringize resolves every matched “ `" “ (KindMacroQuote) pair in
@@ -582,16 +748,25 @@ func looksLikeIdentifier(s string) bool {
 	return true
 }
 
-func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName string, invocation *Token) ([]Token, bool) {
+// actualFor is the index of the formal named paramName, -1 if there is none,
+// and whether its actual is given: if not, the default, if any, is used. An
+// actual that is empty or white space only takes the default too (LRM
+// 22.5.1): "`D()" and "`D(, 3)".
+func actualFor(def *macroDef, argGroups [][]Token, paramName string) (int, bool) {
 	for i, param := range def.params {
-		if param.name != paramName {
-			continue
+		if param.name == paramName {
+			return i, i < len(argGroups) && !(param.hasDefault && onlySpace(argGroups[i]))
 		}
-		if i < len(argGroups) && !(param.hasDefault && onlySpace(argGroups[i])) {
+	}
+	return -1, false
+}
+
+func (p *preprocessor) argFor(def *macroDef, argGroups [][]Token, paramName string, invocation *Token) ([]Token, bool) {
+	if i, actual := actualFor(def, argGroups, paramName); i >= 0 {
+		param := def.params[i]
+		if actual {
 			return argGroups[i], true
 		}
-		// An actual that is empty or white space only takes the default too
-		// (LRM 22.5.1): "`D()" and "`D(, 3)".
 		if param.hasDefault {
 			// The default is part of the macro's definition, so a use in it
 			// is a use within this expansion (LRM 22.5.1): without the

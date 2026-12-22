@@ -550,6 +550,9 @@ func (p *parser) parseAssertionDecl(endKeyword string) (name preprocessor.Token,
 // "[local [direction]] [sequence|property|untyped|type] name [= default]".
 func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 	var out []ast.Arg
+	// A port item that is a name alone is a local variable argument when the
+	// nearest one before it with a type written was (LRM 16.8.2).
+	prevLocal := false
 	groups := splitTop(toks, token.KindComma)
 	for i, group := range groups {
 		if len(group) == 0 {
@@ -560,11 +563,13 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 			continue
 		}
 		var typeName string
+		local := false
 		rest := make([]preprocessor.Token, 0, len(group))
 		for i, t := range group {
 			if t.Kind == token.KindKeyword {
 				switch {
 				case t.Text == "local" && i == 0:
+					local = true
 					continue
 				case (t.Text == "sequence" || t.Text == "property" || t.Text == "untyped") && typeName == "":
 					typeName = t.Text
@@ -578,14 +583,52 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		}
 		arg, ok := p.parseArgEntry(rest, false)
 		if !ok {
+			// A malformed item still ends what the items before it pass on:
+			// a later name alone inherits only what this one wrote.
+			prevLocal = local
 			continue
 		}
 		if typeName != "" {
 			arg.Type.Name = typeName
 		}
+		if !local && typeName == "" && nameOnly(rest) {
+			local = prevLocal
+		} else {
+			prevLocal = local
+		}
+		arg.Local = local
 		out = append(out, arg)
 	}
 	return out
+}
+
+// nameOnly reports whether the tokens of a port item, past any "local" and
+// formal type keyword, are a name alone, "name {variable_dimension} [=
+// actual]": no type and no direction written (LRM 16.8.2, A.2.10).
+func nameOnly(rest []preprocessor.Token) bool {
+	if len(rest) == 0 || rest[0].Kind != token.KindIdent {
+		return false
+	}
+	i := 1
+	for i < len(rest) && rest[i].Kind == token.KindLBrack {
+		depth := 0
+		for ; i < len(rest); i++ {
+			switch rest[i].Kind {
+			case token.KindLBrack:
+				depth++
+			case token.KindRBrack:
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+		}
+		if depth != 0 {
+			return false
+		}
+		i++
+	}
+	return i == len(rest) || rest[i].Kind == token.KindAssign
 }
 
 // parseConcurrentAssert parses "assert|assume|cover|restrict property|sequence

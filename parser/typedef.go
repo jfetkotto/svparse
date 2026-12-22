@@ -143,7 +143,7 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 
 	switch kw.Text {
 	case "struct":
-		s := &ast.Struct{}
+		s := &ast.Struct{Keyword: t.Position}
 		if p.peek().Text == "packed" {
 			p.advance()
 			s.Packed = true
@@ -159,7 +159,7 @@ func (p *parser) parseInlineAggregate() (ast.Type, bool) {
 		t.Inline = s
 
 	case "union":
-		u := &ast.Union{}
+		u := &ast.Union{Keyword: t.Position}
 		if p.peek().Text == "soft" { // IEEE 1800-2023 7.3.1: packed, "packed" optional
 			p.advance()
 			u.Soft, u.Packed = true, true

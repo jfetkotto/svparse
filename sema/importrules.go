@@ -41,10 +41,10 @@ func (c *nameChecker) importRules(s *Scope, n *ast.Import) {
 	if c.imports[s] == nil {
 		c.imports[s] = map[string]string{}
 	}
-	if prev, dup := c.imports[s][n.Member]; dup && prev != n.Package {
+	if prev, dup := c.imports[s][canonName(n.Member)]; dup && !sameName(prev, n.Package) {
 		add("26.3", n.Pos(), n.Member+" is imported from both "+prev+" and "+n.Package+"")
 	}
-	c.imports[s][n.Member] = n.Package
+	c.imports[s][canonName(n.Member)] = n.Package
 }
 
 // exportRules checks "export pkg::name": the package exists and its name was
@@ -63,11 +63,11 @@ func (c *nameChecker) exportRules(s *Scope, n *ast.Export) {
 	if n.Member == "*" || n.Member == "" {
 		return
 	}
-	if s.explicit[n.Member] == n.Package {
+	if sameName(s.explicit[key(n.Member)], n.Package) {
 		return
 	}
 	for _, w := range s.wildcards {
-		if w == n.Package {
+		if sameName(w, n.Package) {
 			return
 		}
 	}
@@ -144,15 +144,14 @@ func writtenBefore(a, b ast.Position) bool {
 // wildcardImports lists the "import pkg::*" of the design element or package
 // sc opens whose package supplies name, with the symbol each gives.
 func (c *nameChecker) wildcardImports(sc *Scope, name string) ([]*ast.Import, []*Symbol) {
-	ct, ok := sc.Node.(*ast.Container)
-	if !ok || len(sc.wildcards) == 0 {
+	if len(sc.wildcards) == 0 {
 		return nil, nil
 	}
 	// The scope's wildcard imports are listed once: each name read through
 	// one looked through every item of the scope.
 	all, ok := c.wildcardList[sc]
 	if !ok {
-		for _, d := range ct.Body {
+		for _, d := range scopeBody(sc) {
 			if imp, ok := d.(*ast.Import); ok && imp.Member == "*" {
 				all = append(all, imp)
 			}
@@ -173,58 +172,71 @@ func (c *nameChecker) wildcardImports(sc *Scope, name string) ([]*ast.Import, []
 	return imps, syms
 }
 
-// importedAfterUse reports a name that resolves through a wildcard import
+// importedAfterUse reports name, written at the position at, when it resolves through a wildcard import
 // written after the reference: a wildcard import makes a name potentially
 // visible only from the import on (LRM 26.3), so the reference finds nothing
 // there. When an enclosing scope declares the name the reference is legal (it
 // means that one), and nothing is reported.
-func (c *nameChecker) importedAfterUse(s *Scope, id *ast.Ident, res Result) {
+func (c *nameChecker) importedAfterUse(s *Scope, name string, at ast.Position, res Result) {
 	if res.Symbol == nil || res.Via == "" || c.suppress > 0 {
 		return
 	}
-	name := canonName(id.Name)
+	k := key(name)
 	for sc := s; sc != nil; sc = sc.Parent {
-		if _, own := sc.syms[name]; own {
+		if _, own := sc.syms[k]; own {
 			return
 		}
-		if _, ok := sc.explicit[id.Name]; ok || sc.Kind == ScopeUnit {
+		if _, ok := sc.explicit[k]; ok || sc.Kind == ScopeUnit {
 			return // the unit orders its imports itself (lookupIn)
 		}
-		imps, syms := c.wildcardImports(sc, id.Name)
+		imps, syms := c.wildcardImports(sc, name)
 		if len(imps) == 0 {
 			continue
 		}
 		for i, imp := range imps {
-			if syms[i] == res.Symbol && !writtenBefore(id.Pos(), imp.Pos()) {
+			if syms[i] == res.Symbol && !writtenBefore(at, imp.Pos()) {
 				return // an import at or before the reference supplies it
 			}
 		}
-		if sc.Parent != nil && sc.Parent.Lookup(id.Name).Symbol != nil {
+		if sc.Parent != nil && sc.Parent.Lookup(name).Symbol != nil {
 			return
 		}
-		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "26.3", Severity: diag.Error, Range: id.Pos(),
-			Message: fmt.Sprintf("%q is used before the import of %s::* that supplies it", id.Name, res.Via)})
+		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "26.3", Severity: diag.Error, Range: at,
+			Message: fmt.Sprintf("%q is used before the import of %s::* that supplies it", name, res.Via)})
 		return
 	}
 }
 
-// declaredAfterImportUse handles a reference to sym, a declaration below it in
-// the same scope, when a wildcard import above the reference supplies the
-// name. The reference finds no local declaration yet, so it binds to the
-// package's item and makes it locally visible; the later declaration of the
-// name is then illegal (LRM 26.3). It reports that and returns true.
-func (c *nameChecker) declaredAfterImportUse(id *ast.Ident, sym *Symbol) bool {
+// declaredAfterImportUse handles a reference to name at the position at, and
+// sym, a declaration of it below the reference in the same scope, when a
+// wildcard import above the reference supplies the name. The reference finds
+// no local declaration yet, so it binds to the package's item and makes it
+// locally visible; the later declaration of the name is then illegal (LRM
+// 26.3). It reports that and returns true.
+func (c *nameChecker) declaredAfterImportUse(name string, at ast.Position, sym *Symbol) bool {
 	sc := sym.Scope
 	if sc == nil || sym.Decl == nil {
 		return false
 	}
-	imps, _ := c.wildcardImports(sc, id.Name)
+	imps, _ := c.wildcardImports(sc, name)
 	for _, imp := range imps {
-		if writtenBefore(imp.Pos(), id.Pos()) {
+		if writtenBefore(imp.Pos(), at) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "26.3", Severity: diag.Error, Range: sym.Decl.Pos(),
-				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here", id.Name, imp.Package, id.Name)})
+				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here", name, imp.Package, name)})
 			return true
 		}
 	}
 	return false
+}
+
+// typeRef is the declaration a type name written at the position at in s
+// refers to (see LookupAt). A typedef below the reference that a wildcard
+// import of the same scope was found in place of is illegal: the reference
+// made the package's type locally visible first (LRM 26.3).
+func (c *nameChecker) typeRef(s *Scope, name string, at ast.Position) Result {
+	res, skipped := s.lookupAt(name, at)
+	if skipped != nil && res.Symbol != nil && res.Via != "" && c.suppress == 0 {
+		c.declaredAfterImportUse(name, at, skipped)
+	}
+	return res
 }

@@ -521,9 +521,45 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Indexed calls with the iterator in their arguments (LRM 7.12, 13.5).
+	f.Add("module sub; function int f(int a); return a; endfunction endmodule module sub2; int f; endmodule module m; sub u[2](); sub2 w[2](); typedef struct { int v; } s_t; s_t q[$], qq[$]; int r; initial begin r = q.sum() with (u[1].f(item.v) + w[0].f(item.v)); qq = q.find(x) with (u[1].f(x.v) > 0); r = q.sum(w) with (w[1].f(1)); end endmodule")
+	// Indexed calls in unrestricted and restricted object constraints (LRM 18.7).
+	f.Add("class D; function int v(int a); return a; endfunction endclass class C; rand int x; D g[2]; endclass module leaf; int v; endmodule module m; leaf g[2](); C h = new; initial begin void'(h.randomize() with { x < g[1].v(1); }); void'(h.randomize() with (x, g) { x < g[1].v(2); }); void'(h.randomize() with ((g)) { x < g[0].v(3); }); end endmodule")
+	// Indexed calls of a value inside with clauses, nested ones, an inside set,
+	// a covergroup bin and randomize constraints (LRM 13.5, 7.12, 18.7).
+	f.Add("class C; rand int a; endclass module m; for (genvar i = 0; i < 2; i++) begin : g int v; end int q[$], x; logic clk; C h = new; covergroup cg @(posedge clk); coverpoint x { bins b[] = {[0:3]} with (item > g[1].v(1)); } endgroup cg c = new; initial begin x = q.sum() with (item + g[1].v(1)); x = q.sum() with (q.sum() with (g[0].v(2))); void'(q.find(k) with (k inside {g[1].v(4)})); void'(h.randomize() with (a) { a == g[0].v(5); }); void'(q.find(g) with (g[1] > 0)); x = q.sum() with (g[ end endmodule module top; m a(); m b(); endmodule")
+	// A callee above a value of its name in a package (LRM 26.2), and local
+	// formals that follow one with unpacked dimensions (LRM 16.8.2).
+	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
+	// Calls above a value of the same name declared below (LRM 6.5, 23.8.1),
+	// and calls of a sequence's local variables and formals (LRM 16.8.2, 16.10).
+	f.Add("function int f(int a); return a; endfunction module m; int x; initial x = f(1, 2); int f; if (1) begin : g initial x = f(1); int f; end logic clk; sequence s(local input int a, b, c); int y; (1, y = a) ##1 y(1) ##1 a(1) ##1 c(1); endsequence sequence t(u); u(1); endsequence assert property (@(posedge clk) s(x, x, x)); endmodule")
+	// Base classes and interface classes that lead back to themselves through
+	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
+	f.Add("package p;typedef A T class A extends T::B class B extends a")
+	f.Add("package p typedef A::B T class A extends T ... class B extends C")
+	f.Add("typedef class B; class A extends B; int x; endclass class B extends A; endclass class C; endclass module m; A a; C c; C r; initial begin r = 1 ? a : c; a.x = 1; end endmodule")
+	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
+	// Calls of values rather than tasks or functions (LRM 13.5), through every
+	// kind of name, and one left unfinished.
+	f.Add("package p; int pv; endpackage class C; int cv; static int sv; endclass interface ifc; int n; endinterface module o(ifc i); int v; initial i.n(1); endmodule module top; int v; ifc u(); o a(u); o r[2](u); for (genvar k = 0; k < 2; k++) begin : g int gv; end C h = new; struct { int f; } s; initial begin v(1); a.v(1); r[1].v(1); g[0].gv(1); p::pv(1); C::sv(1); h.cv(1); s.f(1); v = v(2) + r[0].v(3); v( end endmodule")
 	f.Add("interface bus #(parameter int N=1); logic [N-1:0] v; typedef logic [N-1:0] t; endinterface module c (bus p, bus a [1:0]); localparam W=$bits(p.v)+$bits(a[0].v); typedef p.t u; endmodule module top; bus #(3) x(); bus y [1:0] (); c u (x, y); localparam H=$bits(x.v); endmodule")
 	f.Add("interface i; i h(); localparam W=$bits(h.v); logic v; endinterface module top; i x(); endmodule")
+	// Interfaces never made, whose environments the look-ahead works out and freeze completes.
+	f.Add("interface bus #(parameter int W = 8); logic [7:0] d [W]; endinterface interface outer #(parameter int W = 8); bus #(W) in (); endinterface module rc (bus p); logic [7:0] v [3]; assign v = p.d; rc r (.p(p)); endmodule module top; logic q; bus #(4) b [q] (); outer #(5) o [q] (); bus s (); rc u (.p(s)); logic [7:0] x [2], y [2]; assign x = b.d; assign y = o.in.d; localparam int P = $bits(o.in.d); endmodule")
 	f.Add("module top; bus #($bits(h.v)) h(); c u (.p(h), .*); endmodule module c (interface.mo p); typedef p.t u; endmodule interface bus #(parameter N=1); logic [N-1:0] v; endinterface")
+	// Type names written above a typedef of the same name, which name the type
+	// of an enclosing scope, a wildcard import or nothing yet (LRM 26.3, 6.18,
+	// 8.24), and the qualified forms that name no local typedef.
+	f.Add("typedef int a_t; class K; typedef a_t a_t [$bits(a_t)]; typedef a_t b_t; typedef b_t a_t; a_t x; endclass module m; typedef a_t; typedef a_t a_t; if (1) begin : g localparam type T = a_t; typedef T a_t [2]; end K k; endmodule")
+	f.Add("package q; typedef int c_t; endpackage package p; import q::*; localparam type T = c_t; typedef byte c_t; typedef struct { c_t f; } c_t; endpackage typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(T x); endfunction module m #(parameter type P = c_t); import p::*; typedef $unit::T T; typedef q::c_t c_t; c_t y; endmodule")
+	f.Add("package p; typedef shortint a_t; int v_t; endpackage int a_t; parameter b_t = 3; module m; a_t z; b_t y; import p::*; localparam int W = $bits(a_t); v_t w; typedef byte a_t; typedef byte b_t; endmodule typedef int T; class C; extern function void f(T x); typedef real T; endclass function void C::f(C::T x); endfunction")
+	f.Add("typedef int a_t; class B #(type T = shortint); typedef T a_t; endclass class D extends B; localparam int W = $bits(a_t); a_t v; class N; a_t n; endclass typedef byte a_t; endclass class K extends B#(byte); typedef a_t a_t; endclass interface class I; typedef int c_t; endclass interface class J extends I; typedef c_t c_t; endclass class P #(type Q = B) extends Q; c_t u; typedef int c_t; endclass module m; D d; K k; P#() p; endmodule")
+	f.Add("typedef shortint a_t; typedef int C; parameter int v = 7; package p; typedef int a_t; parameter int v = 5; endpackage bind tgt chk #(.W($bits(a_t)), .T(a_t)) u(); module chk #(int W = 0, type T = logic); endmodule module tgt; localparam int X = $bits(a_t) + v + $bits(C); import p::*; localparam type a_t = byte; class C; endclass endmodule module top; tgt t(); endmodule")
+	f.Add("class B; int k; endclass package p; class B; int k; endclass endpackage package q; import p::*; typedef class B; typedef interface class I; class A; B b; I i; function int f(); return b.j; endfunction endclass class B; int j; endclass interface class I; endclass endpackage module top; typedef class B; typedef struct s_t; typedef T; if (1) begin : g typedef class B; class A; B b; endclass class B; endclass end class B; endclass typedef struct packed { logic a; } s_t; localparam type T = int; q::A a = new; endmodule")
+	f.Add("class C1; localparam int W = 1; typedef int T; endclass class C2; localparam int W = 2; typedef byte T; endclass class P #(int N = 0); localparam int W = N; endclass typedef C1 a_t; class C; localparam int W = 1; endclass class K; typedef a_t::T x_t; extern static function int f(); typedef C2 a_t; endclass function int K::f(); a_t::T v; return a_t::W; endfunction module top #(type Q = C1); localparam int W = a_t::W + C::W + $unit::a_t::W + P#(3)::W + Q::W; a_t::T v; typedef class a_t; class D extends a_t; endclass class a_t; localparam int W = 2; endclass class C; localparam int W = 2; endclass endmodule")
 	f.Add("module top #(parameter N = 2); genvar i; for (i = 0; i < N; i++) begin : g leaf #(i) u(); end defparam g[0].u.W = 3; endmodule module leaf #(parameter W = 1); endmodule")
 	f.Add("module a #(parameter N = 1); if (N < 4) a #(N + 1) next(); endmodule")
 	f.Add("module m; localparam type C = C; typedef struct packed { C q; } s_t; s_t s; localparam type A = B; localparam type B = A; wire A w; endmodule module t #(parameter type T = real); typedef enum T {X, Y} e_t; wire T [1:0] v; endmodule module top; t u (); t #(.T(bit)) v (); endmodule")
@@ -543,13 +579,29 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module top; function automatic int f(); int q [$]; int d []; int s = 0; for (int i = 0; i < 4; i++) q.push_back(i); d = new[3](q); q.insert(1, 7); q.delete(0); foreach (q[k]) s += q[k]; s += q.pop_front() + d.sum() + $size(d); return s; endfunction if (f() > 0) begin : g end endmodule")
 	f.Add("module top; function automatic int f(); int a [64]; int b [64]; for (int i = 0; i < 64; i++) a[i] = i; b = a; a[0] = 9; b[1] = a[0]; return b[0] + b[1]; endfunction if (f() == 9) begin : g end endmodule")
 	f.Add("package p; typedef struct { int a; int b; } e_t; typedef e_t l_t [3]; typedef struct { int n; l_t arr; } c_t; function automatic c_t mk(); c_t c = '{default: 0}; for (int i = 0; i < 3; i++) c.arr[i].a = i; c.n = c.arr[2].a; return c; endfunction localparam c_t C = mk(); endpackage module top; if (p::C.n == 2) begin : g end endmodule")
+	// Class specializations with values given in the context of their
+	// parameters' types, and types that name earlier parameters (LRM 8.25, 10.8).
+	f.Add("class C #(int W = 4, bit [W-1:0] N = 0, parameter signed S = 0, type T = int, T V = 0); int k; T v; function void f(); k = v; endfunction endclass module top; C #(8, 8'hFF + 8'h01, 4'd5, byte, 300) a; C #(.N('1), .S('x)) b; initial b = a; endmodule")
+	// Arrays at and over the limits of this tool (LRM 7.4.2): sizes, bounds,
+	// nested dimensions and constants too large to evaluate.
+	f.Add("module c #(parameter int N = 4) (input logic [7:0] i [N]); logic [7:0] a [N]; typedef logic [7:0] t [N]; t b; initial begin a[0] = 0; b[0] = 0; end endmodule module top; c #(1 << 25) u (.i()); c #(16777216) v (.i()); logic [7:0] m [2147483646:2147483647]; logic [1048576:0] w; localparam logic [7:0] P [4096][4096] = '{default: 8'h1}; localparam int B = $bits(m) + $bits(P); initial $display(m[2147483647], w, P[1][2], B); endmodule")
+	// Tasks and functions called by a simple or dotted name found only above
+	// the instance (LRM 23.8, 23.8.1), with wrong arguments and none found.
+	f.Add("module leaf; int n; initial begin n = f(1, 2) + g(); poke(.v(n), .w(1)); o.put(); n = o.get(n); nope(); x.y(); end endmodule module other; function int get(); return 1; endfunction task put(input int v); endtask endmodule module top; function int f(int a); return a; endfunction task poke(input int v); endtask other o (); if (1) begin : b function int g(); return 0; endfunction leaf l (); end leaf m (); endmodule")
+	// The same calls used as values, with arguments of the wrong type, from a
+	// function, and of things that are not tasks or functions (LRM 13.3,
+	// 13.4, 13.4.1, 13.5).
+	f.Add("class C; endclass module other; int v; leaf l (); function void ovf(int a); endfunction endmodule module leaf; C h; int n; initial begin n = vf(1); n = t(1); n = f(h); n = o.ovf(1); o.v(1); o.l(2); void'(f(3)); end function automatic int g(); t(1); fork t(2); join_none return 0; endfunction endmodule module top; function automatic int f(int a); return a; endfunction function void vf(int a); endfunction task automatic t(input int a); endtask other o (); leaf m (); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
 		c := sema.NewCompilation(sema.Options{})
 		c.AddFile(file)
+		// The name check notes the upward names elaboration then checks.
+		c.Model().CheckNames()
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, KeepUnresolved: true})
+		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, CheckAssignments: true})
 	})
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // SymKind says what a Symbol names.
@@ -132,10 +133,10 @@ type Scope struct {
 	// src is the path of the file whose tree the scope is in, so that what a
 	// rebuild keeps can be told from what it replaces.
 	src       string
-	syms      map[string]*Symbol
+	syms      map[nameKey]*Symbol
 	order     []*Symbol
-	wildcards []string          // packages imported with "import pkg::*"
-	explicit  map[string]string // name -> package, from "import pkg::name"
+	wildcards []string           // packages imported with "import pkg::*"
+	explicit  map[nameKey]string // name -> package, from "import pkg::name"
 	exports   []exportItem
 	anon      int // unnamed generate blocks seen so far, for genblkN names
 	// nestedDef is the Definition of a module, interface or program declared
@@ -149,9 +150,17 @@ type Scope struct {
 	// place there, 0 for any other; the rest, in the unit's own scope, say
 	// where each name, wildcard import and explicit import comes.
 	ordinal    int
-	nameAt     map[string]int
+	nameAt     map[nameKey]int
 	wildcardAt []int
-	explicitAt map[string]int
+	explicitAt map[nameKey]int
+	// forwardAt is where the first forward typedef of each name the scope
+	// declares one for is written: the name is visible to a type reference
+	// from there (LRM 6.18, see LookupAt). nil in a scope that has none.
+	forwardAt map[nameKey]ast.Position
+	// wildcardPos is where each of wildcards is written, for a lookup that
+	// passes over a typedef below the reference (see LookupAt): an import
+	// after the reference supplies nothing to it (LRM 26.3).
+	wildcardPos []ast.Position
 }
 
 type exportItem struct{ pkg, name string }
@@ -176,7 +185,7 @@ func (s *Scope) Own(name string) (*Symbol, bool) {
 	if s == nil {
 		return nil, false
 	}
-	sym, ok := s.syms[canonName(name)]
+	sym, ok := s.syms[key(name)]
 	return sym, ok
 }
 
@@ -230,6 +239,17 @@ type Model struct {
 	diagsBy              map[string][]diag.Diagnostic // by the file they come from
 	pending              []pendingMethod
 	tc                   *typeCache
+	// bases holds the class each class scope's "extends" clause names, or
+	// nil; see findBases.
+	bases map[*Scope]*Symbol
+	// cyclic holds the class scopes on a cycle of bases; see onBaseCycle.
+	cyclic map[*Scope]bool
+	// baseWork is how many extends clauses findBases resolved: one for each
+	// class, which a test holds it to.
+	baseWork int
+	// openBase holds the class scopes whose chain of bases is open; see
+	// hasOpenBase.
+	openBase map[*Scope]bool
 	// construct numbers the generate construct a generate block symbol belongs to.
 	construct map[*Symbol]int
 	// upward holds the hierarchical names whose first component is not
@@ -363,7 +383,7 @@ func buildModel(c *Compilation) *Model {
 		// (it was shadowed by one that is gone) would be numbered afresh among
 		// the declarations of its unit, which were numbered before.
 		for _, def := range idx.defs {
-			if idx.design[def.Name] != def && idx.packages[def.Name] != def && idx.configs[def.Name] != def || def.Kind == DefConfig || def.Kind == DefUDP {
+			if idx.design[key(def.Name)] != def && idx.packages[key(def.Name)] != def && idx.configs[key(def.Name)] != def || def.Kind == DefConfig || def.Kind == DefUDP {
 				continue
 			}
 			if _, ok := pm.defs[def]; !ok && !changed[def.File] {
@@ -451,7 +471,7 @@ func buildModel(c *Compilation) *Model {
 			}
 		}
 		if us == nil {
-			us = &Scope{Kind: ScopeUnit, Name: "", ref: m.ref, src: u.Files[0], syms: map[string]*Symbol{}}
+			us = &Scope{Kind: ScopeUnit, Name: "", ref: m.ref, src: u.Files[0], syms: map[nameKey]*Symbol{}}
 		} else {
 			m.reused++
 		}
@@ -478,7 +498,7 @@ func buildModel(c *Compilation) *Model {
 		}
 	}
 	for _, def := range idx.defs {
-		if idx.design[def.Name] != def && idx.packages[def.Name] != def && idx.configs[def.Name] != def {
+		if idx.design[key(def.Name)] != def && idx.packages[key(def.Name)] != def && idx.configs[key(def.Name)] != def {
 			continue // a shadowed duplicate has no scope of its own
 		}
 		if def.Kind == DefConfig || def.Kind == DefUDP {
@@ -494,6 +514,7 @@ func buildModel(c *Compilation) *Model {
 		m.defs[def] = m.openDefinition(def, unitScopes[def.File])
 	}
 	m.resolvePending()
+	m.findBases()
 	m.ref.p.Store(m)
 	return m
 }
@@ -504,25 +525,25 @@ func (m *Model) declareInUnit(us *Scope, d ast.Decl) {
 	symbols, wildcards := len(us.order), len(us.wildcards)
 	m.declareIn(us, d)
 	if us.nameAt == nil {
-		us.nameAt, us.explicitAt = map[string]int{}, map[string]int{}
+		us.nameAt, us.explicitAt = map[nameKey]int{}, map[nameKey]int{}
 	}
 	// A forward typedef declares nothing yet, but its name may be used from
 	// here (LRM 6.18).
 	if t, ok := d.(*ast.Typedef); ok && (t.ForwardKind != "" || t.Underlying == nil) {
-		if name := canonName(t.Name); us.nameAt[name] == 0 {
-			us.nameAt[name] = m.ordinal
+		if k := key(t.Name); us.nameAt[k] == 0 {
+			us.nameAt[k] = m.ordinal
 		}
 	}
 	for _, sym := range us.order[symbols:] {
-		if name := canonName(sym.Name); us.nameAt[name] == 0 {
-			us.nameAt[name] = m.ordinal
+		if k := key(sym.Name); us.nameAt[k] == 0 {
+			us.nameAt[k] = m.ordinal
 		}
 	}
 	for range us.wildcards[wildcards:] {
 		us.wildcardAt = append(us.wildcardAt, m.ordinal)
 	}
-	if imp, ok := d.(*ast.Import); ok && us.explicit[imp.Member] != "" && us.explicitAt[imp.Member] == 0 {
-		us.explicitAt[imp.Member] = m.ordinal
+	if imp, ok := d.(*ast.Import); ok && us.explicit[key(imp.Member)] != "" && us.explicitAt[key(imp.Member)] == 0 {
+		us.explicitAt[key(imp.Member)] = m.ordinal
 	}
 }
 
@@ -562,7 +583,7 @@ func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 }
 
 func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
-	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[string]*Symbol{}}
+	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[nameKey]*Symbol{}}
 	if parent != nil && parent.Kind == ScopeUnit {
 		s.ordinal = m.ordinal
 	}
@@ -576,7 +597,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	params, ports := n.Params, n.Ports
 	if n.WildcardPorts {
 		// "module m(.*);" has the extern declaration's (LRM 23.5).
-		if ext := m.comp.index().externs[n.Name]; ext != nil {
+		if ext := m.comp.index().externs[key(n.Name)]; ext != nil {
 			params, ports = ext.Params, ext.Ports
 			// Its package imports come with them: the parameters and the port
 			// types are written against them.
@@ -592,7 +613,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	if n.WildcardPorts {
 		for _, d := range n.Body {
 			if pd, ok := d.(*ast.PortDecl); ok {
-				inBody[pd.Name] = true
+				inBody[canonName(pd.Name)] = true
 			}
 		}
 	}
@@ -600,7 +621,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	for i := range ports {
 		p := m.inheritedPort(&ports[i], prev)
 		prev = p
-		if inBody[ports[i].Name] {
+		if inBody[canonName(ports[i].Name)] {
 			continue
 		}
 		if ports[i].Explicit || ports[i].Repeated {
@@ -648,6 +669,9 @@ func (m *Model) interfacePort(p *ast.Port) bool {
 	if p.Var || p.NetType != "" || t.PackageQualifier != "" || t.Inline != nil || len(t.PackedDims) != 0 || t.Signed || t.Unsigned || t.TypeRef != nil {
 		return false
 	}
+	if !namesUserType(&t) {
+		return false
+	}
 	def, ok := m.comp.Lookup(t.Name)
 	return ok && def.Kind == DefInterface
 }
@@ -676,8 +700,8 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 	if name == "" {
 		return nil
 	}
-	key := canonName(name)
-	if prev, dup := s.syms[key]; dup {
+	k := key(name)
+	if prev, dup := s.syms[k]; dup {
 		if _, ok := prev.Decl.(*ast.PortDecl); ok && prev.Redeclared == nil && (kind == SymVariable || kind == SymNet) {
 			prev.Redeclared = decl // "output x; reg x;"
 			return prev
@@ -699,7 +723,7 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 		return nil
 	}
 	sym := &Symbol{Name: name, Kind: kind, Decl: decl, Scope: s, Child: child}
-	s.syms[key] = sym
+	s.syms[k] = sym
 	s.order = append(s.order, sym)
 	return sym
 }
@@ -755,6 +779,12 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		m.declare(s, SymClass, n.Name, n, child)
 	case *ast.Typedef:
 		if n.ForwardKind != "" || n.Underlying == nil {
+			if s.forwardAt == nil {
+				s.forwardAt = map[nameKey]ast.Position{}
+			}
+			if _, seen := s.forwardAt[key(n.Name)]; !seen {
+				s.forwardAt[key(n.Name)] = n.Position
+			}
 			return
 		}
 		m.declare(s, SymTypedef, n.Name, n, nil)
@@ -806,12 +836,13 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 	case *ast.Import:
 		if n.Member == "*" {
 			s.wildcards = append(s.wildcards, n.Package)
+			s.wildcardPos = append(s.wildcardPos, n.Pos())
 		} else if n.Member != "" {
 			if s.explicit == nil {
-				s.explicit = map[string]string{}
+				s.explicit = map[nameKey]string{}
 			}
-			if _, dup := s.explicit[n.Member]; !dup {
-				s.explicit[n.Member] = n.Package
+			if _, dup := s.explicit[key(n.Member)]; !dup {
+				s.explicit[key(n.Member)] = n.Package
 			}
 		}
 	case *ast.Export:
@@ -887,7 +918,7 @@ func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
 		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,
 		// at the same source position: the second copy is not a clash.
 		for _, name := range mem.Names() {
-			if prev, ok := s.syms[name]; ok && prev.Kind == SymEnumMember && prev.Decl.Pos() == mem.Pos() {
+			if prev, ok := s.syms[key(name)]; ok && prev.Kind == SymEnumMember && prev.Decl.Pos() == mem.Pos() {
 				continue
 			}
 			if sym := m.declare(s, SymEnumMember, name, mem, nil); sym != nil {
@@ -1037,7 +1068,7 @@ func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int
 		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
 	}
 	m.declareAll(child, b.Body)
-	if prev, dup := s.syms[name]; dup && prev.Kind == SymGenerateBlock && m.construct[prev] == k {
+	if prev, dup := s.syms[key(name)]; dup && prev.Kind == SymGenerateBlock && m.construct[prev] == k {
 		return // another branch of the same construct
 	}
 	if sym := m.declare(s, SymGenerateBlock, name, b, child); sym != nil {
@@ -1162,12 +1193,15 @@ func (m *Model) resolvePending() {
 // canonName is the name an identifier is looked up by. An escaped identifier
 // names the same thing as the plain one spelled without the backslash (LRM
 // 5.6.1: "\cpu3 " and "cpu3" are identical).
-func canonName(name string) string {
-	if len(name) > 1 && name[0] == '\\' {
-		return name[1:]
-	}
-	return name
-}
+func canonName(name string) string { return ident.Canon(name) }
+
+// nameKey is a name as the maps of a Scope and a Compilation are keyed: its
+// canonical spelling (LRM 5.6.1). A distinct type, so that indexing one of
+// them with a name as written does not compile: every key goes through key.
+type nameKey string
+
+// key is the nameKey of name.
+func key(name string) nameKey { return nameKey(ident.Canon(name)) }
 
 // patternVar is where a pattern variable (".name", LRM 12.6) gets its type:
 // the subject the pattern is matched against, in the scope around it, and the
@@ -1219,16 +1253,27 @@ type UpwardRef struct {
 	Scope *Scope   // where the name is written
 	Path  []string // its components, {"a", "b", "c"}
 	At    ast.Position
+	// Call, if set, is the call of a task or function the name is the callee
+	// of. With a simple name, Path {"f"}, no scope around the call declares
+	// it, and it is looked for in the scopes above the instance until a task
+	// or function of that name is found (LRM 23.8, 23.8.1); with a dotted one,
+	// "u.f(x)", it is the task or function of the scope that path reaches
+	// (LRM 23.8). See CheckUpwardCall.
+	Call *ast.Call
 }
 
 func (m *Model) noteUpward(s *Scope, e ast.Expr, path []string) {
+	m.noteUpwardRef(e, UpwardRef{Scope: s, Path: path, At: e.Pos()})
+}
+
+func (m *Model) noteUpwardRef(e ast.Expr, r UpwardRef) {
 	m.upMu.Lock()
 	defer m.upMu.Unlock()
 	if m.upward == nil {
 		m.upward = map[ast.Expr]UpwardRef{}
 	}
 	if _, seen := m.upward[e]; !seen {
-		m.upward[e] = UpwardRef{Scope: s, Path: path, At: e.Pos()}
+		m.upward[e] = r
 	}
 }
 
@@ -1277,7 +1322,7 @@ func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
 	points := map[string]*ast.CoverPoint{}
 	for _, item := range n.Items {
 		if cp, ok := item.(*ast.CoverPoint); ok && cp.Name != "" {
-			points[cp.Name] = cp
+			points[canonName(cp.Name)] = cp
 		}
 	}
 	tuple := &ast.Struct{}
@@ -1290,7 +1335,7 @@ func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
 		mem := ast.Variable{Name: id.Name}
 		mem.Position = id.Pos()
 		var of ast.Expr = id
-		switch cp := points[id.Name]; {
+		switch cp := points[canonName(id.Name)]; {
 		case cp != nil && cp.Type.Name != "":
 			mem.Type = cp.Type
 		case cp != nil:
@@ -1313,4 +1358,19 @@ func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
 	m.declare(cs, SymTypedef, val.Name, val, nil)
 	m.declare(cs, SymTypedef, queue.Name, queue, nil)
 	m.declareAll(cs, x.Body)
+}
+
+// sameName reports whether a and b, as written, name the same identifier
+// (LRM 5.6.1).
+func sameName(a, b string) bool { return ident.Same(a, b) }
+
+// namesUserType reports whether t, written as a type, could name something a
+// user declared, so that it is looked up. A built-in type written as its
+// keyword ("int", "string") is never a user's identifier, even when one is
+// declared escaped with the same characters ("logic \int ;" declares a
+// variable that "int y;" does not name, LRM 5.6.1); the test is on the
+// spelling as written, since Canon gives the two the same key. A keyword that
+// `begin_keywords leaves out is an ordinary name (Plain, LRM 22.14).
+func namesUserType(t *ast.Type) bool {
+	return t.Name != "" && (t.Plain || t.PackageQualifier != "" || !ident.Keyword(t.Name))
 }

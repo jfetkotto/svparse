@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -34,7 +35,14 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
-		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := Bits(t); return int64(w), ok })
+		// A size past the integer $bits returns is a limit of this tool, not
+		// one of LRM 20.6.2. Binding the call reported it too, unless the
+		// type is a parameter's, known only now: the same diagnostic.
+		if t := b.argType(n); !IsInvalid(t) && bitsOverInt(t) {
+			b.bitsOverLimit(n.src, t)
+			return Const{}, false
+		}
+		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
 		return b.evalQuery(n, func(t Type) (int64, bool) {
 			dims, unpacked, ok := dimensionsOf(t)
@@ -57,6 +65,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 		c, ok := b.eval(a)
 		if !ok {
+			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
 		args[i] = c
@@ -219,6 +228,29 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	return b.notConst("11.2.1", n.src, "%s is not a constant function", n.Name)
 }
 
+// bitsOverInt reports a type whose size in bits is known but past the
+// integer $bits returns (LRM 20.6.2): a limit of this tool, not a rule.
+func bitsOverInt(t Type) bool {
+	if _, ok := bitCount(t); ok {
+		return false
+	}
+	_, sized := bitsAt(t, math.MaxInt, 0)
+	return sized
+}
+
+// bitsOverLimit reports a $bits call at e whose argument, of type t, is
+// bitsOverInt, citing no clause. It has a code of its own: a check of an
+// expression nothing evaluates (an assignment's, a port connection's)
+// reports it from what binding found, where other limits of evaluation are
+// reported where they trip.
+func (b *binder) bitsOverLimit(e ast.Expr, t Type) {
+	var pos ast.Position
+	if e != nil {
+		pos = e.Pos()
+	}
+	b.errorf(diag.CodeBitsLimit, "", pos, "$bits of %s is more than %d, the most svparse counts", t, maxBitCount)
+}
+
 // argType is the type of a call's first argument: the type itself for a type
 // operand, else the expression's type. A type parameter is the type the
 // environment gives it, as "$bits(T)" is evaluated per instance.
@@ -372,15 +404,15 @@ func (b *binder) valueRange(n *BCall, depth int) (Range, int, bool) {
 	}
 	v, ok := b.eval(n.Args[0])
 	for i := 0; ok && i < depth; i++ {
-		ok = v.Kind == ConstArray && len(v.Elems) > 0
+		ok = v.Kind == ConstArray && v.Len() > 0
 		if ok {
-			v = v.Elems[0]
+			v = v.Elem(0)
 		}
 	}
 	if !ok || v.Kind != ConstArray {
 		return Range{}, 0, false
 	}
-	return Range{0, len(v.Elems) - 1}, len(v.Elems), true
+	return Range{0, v.Len() - 1}, v.Len(), true
 }
 
 // evalAssocMethod evaluates num(), size() and exists(k) of an associative

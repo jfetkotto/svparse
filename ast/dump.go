@@ -207,7 +207,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *ModportPort:
 		return "modport-port" + direction(n.Direction) + " " + n.Name, nil
 	case *Arg:
-		return "arg" + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr), typeKids(n.Type)
+		return "arg" + flag(n.Local, "local") + flag(n.Const, "const") + direction(n.Direction) + " " + n.Name + typeAttr(n.Type) + dims(n.UnpackedDims) + valueAttr(n.DefaultExpr), typeKids(n.Type)
 	case *Function:
 		return "function " + scoped(n.Scope, n.Name) + flag(n.Lifetime != "", n.Lifetime) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final") + flag(n.DefaultArgs, "default-args") + attr("interface", n.Interface) + attr("c-name", n.CName) + typeAttr(n.ReturnType),
 			concat(typeKids(n.ReturnType), values(n.Args), decls(n.Decls), stmts(n.Stmts...))

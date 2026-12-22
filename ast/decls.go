@@ -136,6 +136,9 @@ type TypeAlias struct {
 // spans from the keyword through the closing brace.
 type Struct struct {
 	declBase
+	// Keyword is the position of the "struct" keyword, typedef'd or not, for
+	// what is said of the type as a whole.
+	Keyword Position
 	Packed  bool
 	Signed  bool // "struct packed signed": the whole vector is signed (LRM 7.2.1)
 	Members []Variable
@@ -143,6 +146,8 @@ type Struct struct {
 
 type Union struct {
 	declBase
+	// Keyword is the position of the "union" keyword (see Struct.Keyword).
+	Keyword Position
 	Soft    bool // "union soft": packed, with members of any width
 	Packed  bool
 	Signed  bool // "union packed signed" (LRM 7.3.1)
@@ -275,7 +280,11 @@ type Arg struct {
 	Direction Direction
 	// Const marks "const ref" (LRM 13.5.2): the subroutine cannot change the
 	// argument it was passed by reference.
-	Const        bool
+	Const bool
+	// Local marks a local variable formal argument of a sequence or property,
+	// "local input int a" (LRM 16.8.2, 16.12.19): a local variable, not a
+	// name substituted by its actual.
+	Local        bool
 	Type         Type
 	Name         string
 	UnpackedDims []Dim

@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/elab"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -156,7 +157,7 @@ func (w *usageWalker) ref(e ast.Expr, read, write bool) {
 		}
 	case *ast.ScopedName:
 		if path, ok := scopedPath(e); ok {
-			w.mark(w.scope.LookupQualified(path).Symbol, read, write)
+			w.mark(w.scope.LookupQualifiedAt(path, e.Pos()).Symbol, read, write)
 		}
 	case *ast.MemberSelect:
 		path, ok := dottedPath(e)
@@ -189,7 +190,7 @@ func (w *usageWalker) typeName(t *ast.Type) {
 	}
 	if t.PackageQualifier != "" {
 		path := append(strings.Split(t.PackageQualifier, "::"), t.Name)
-		w.mark(w.scope.LookupQualified(path).Symbol, true, false)
+		w.mark(w.scope.LookupQualifiedAt(path, t.Position).Symbol, true, false)
 		return
 	}
 	w.mark(w.lookup(t.Name), true, false)
@@ -383,7 +384,7 @@ func (w *usageWalker) call(c *ast.Call) {
 		case *ast.NamedArg:
 			value = a.Value
 			for k := range formals {
-				if formals[k].Name == a.Name {
+				if ident.Same(formals[k].Name, a.Name) {
 					formal = &formals[k]
 				}
 			}

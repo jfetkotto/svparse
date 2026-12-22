@@ -1,12 +1,14 @@
 package sema
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -392,7 +394,12 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 	if strings.HasPrefix(e.Name, "$") {
 		return b.systemCall(e, e.Name, nil)
 	}
+	// A name of a type, as in "$bits(a_t)", does not see a typedef below it
+	// (see LookupAt).
 	res := b.scope.Lookup(e.Name)
+	if mayHide(res) {
+		res = b.scope.refine(e.Name, e.Pos(), res)
+	}
 	if res.Symbol == nil {
 		if len(res.Ambiguous) > 0 {
 			b.errorf(diag.CodeUndeclared, "26.3", e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
@@ -448,7 +455,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	if !ok {
 		return bad(e)
 	}
-	res := b.scope.LookupQualified(path)
+	res := b.scope.LookupQualifiedAt(path, e.Pos())
 	if res.Symbol == nil && b.unknowableScope(path) {
 		return bad(e)
 	}
@@ -459,7 +466,28 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	b.checkUnspecialised(e, res.Symbol)
 	b.checkAccess(e, res.Symbol)
 	b.checkStaticMember(e, res.Symbol)
+	if spec := b.specializationOf(e, res.Symbol); spec != nil {
+		// A parameter of "C#(4)::P" has the value, and the type, the
+		// specialization gives it (LRM 8.25.1), not the default one.
+		var t Type
+		b.inSpecialization(spec, func() { t = b.typeOfSymbol(res.Symbol) })
+		return &BName{exprInfo: exprInfo{t, e}, Sym: res.Symbol, Spec: spec}
+	}
 	return b.nameOf(e, res.Symbol)
+}
+
+// specializationOf is the specialization of a class with parameters that e,
+// "C#(...)::name", names a parameter sym of, or nil if it names none.
+func (b *binder) specializationOf(e *ast.ScopedName, sym *Symbol) *Class {
+	pn, ok := e.Scope.(*ast.ParameterizedName)
+	if !ok || pn.Scope != nil || sym.Kind != SymParameter {
+		return nil
+	}
+	cl, ok := b.typeFromName(pn).(*Class)
+	if !ok || len(cl.params)+len(cl.types) == 0 || b.scopeOfClass(cl) != sym.Scope {
+		return nil
+	}
+	return cl
 }
 
 // checkStaticMember reports "C::n" outside any class where n is a property
@@ -512,7 +540,7 @@ func (b *binder) checkUnspecialised(e *ast.ScopedName, member *Symbol) {
 		return
 	}
 	for s := b.scope; s != nil; s = s.Parent {
-		for k, n := s, 0; k != nil && n < 64; k, n = b.m.superScope(k), n+1 {
+		for k, n := s, 0; k != nil && n < baseChainLimit; k, n = b.m.superScope(k), n+1 {
 			if k.Node == ast.Node(cl) {
 				return
 			}
@@ -657,7 +685,9 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if id, ok := e.X.(*ast.Ident); ok {
 		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
-			if idx := b.m.indexOf(it); idx != nil && idx.Name == id.Name+"."+e.Member {
+			// The index symbol is named "iter.index"; the method is matched
+			// by its own name, either spelling (LRM 5.6.1).
+			if idx := b.m.indexOf(it); idx != nil && len(idx.Name) > len(it.Name) && sameName(idx.Name[len(it.Name)+1:], e.Member) {
 				return &BName{exprInfo: exprInfo{b.typeOfSymbol(idx), e}, Sym: idx}
 			}
 		}
@@ -674,6 +704,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				if b.hierarchical != nil {
 					*b.hierarchical = true
 				}
+				b.env.named(b.scope, path)
 				if s, r, env, ok := b.env.reached(path); ok {
 					if sym == nil && !b.quiet {
 						b.m.noteUpward(b.scope, e, path) // still to be checked
@@ -758,6 +789,34 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 // instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
 // when the environment knows what it reaches. It returns nil otherwise.
 func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
+	path, ok := b.indexedPath(e)
+	if !ok {
+		return nil
+	}
+	if b.hierarchical != nil {
+		*b.hierarchical = true
+	}
+	b.env.named(b.scope, path)
+	sym, rest, env, ok := b.env.reached(path)
+	// A parameter is not a constant read this way, and an interface's has its
+	// own rules (see elementParameter).
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+		return nil
+	}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
+	var x BoundExpr = nb.nameOf(e, sym)
+	for _, f := range rest {
+		x = b.memberOf(e, x, f)
+	}
+	b.set.AddAll(nb.diags())
+	return x
+}
+
+// indexedPath is the hierarchical name e, with each constant index of an
+// instance array element or generate loop iteration folded into its
+// component ("u[1]"), when b has an environment to follow it in and at least
+// one component is indexed. The first name must not be a value, type or port.
+func (b *binder) indexedPath(e *ast.MemberSelect) ([]string, bool) {
 	var path []string
 	var indexed bool
 	var walk func(x ast.Expr) bool
@@ -790,31 +849,16 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 			if !ok {
 				return false
 			}
-			path[len(path)-1] += "[" + strconv.FormatInt(v, 10) + "]"
+			path[len(path)-1] = ident.Elem(path[len(path)-1], "["+strconv.FormatInt(v, 10)+"]")
 			indexed = true
 			return true
 		}
 		return false
 	}
 	if b.env == nil || !walk(e) || !indexed {
-		return nil
+		return nil, false
 	}
-	if b.hierarchical != nil {
-		*b.hierarchical = true
-	}
-	sym, rest, env, ok := b.env.reached(path)
-	// A parameter is not a constant read this way, and an interface's has its
-	// own rules (see elementParameter).
-	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
-		return nil
-	}
-	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
-	var x BoundExpr = nb.nameOf(e, sym)
-	for _, f := range rest {
-		x = b.memberOf(e, x, f)
-	}
-	b.set.AddAll(nb.diags())
-	return x
+	return path, true
 }
 
 // interfaceOwns reports whether sym is declared by the interface that inst is
@@ -1078,7 +1122,7 @@ func (b *binder) loopIteration(x ast.Expr) BoundExpr {
 	if !ok {
 		return nil
 	}
-	return b.blockStep(ix, base, ms.Member+"["+strconv.FormatInt(v, 10)+"]", sym)
+	return b.blockStep(ix, base, ident.Elem(ms.Member, "["+strconv.FormatInt(v, 10)+"]"), sym)
 }
 
 // nestedInterface is the type of sym, an interface instance inside the
@@ -1121,7 +1165,7 @@ func (b *binder) modportExpression(sc *Scope, mp, name string) (Type, bool) {
 		return nil, false
 	}
 	for _, o := range decl.Others {
-		if o.Kind != "expression" || o.Name != name {
+		if o.Kind != "expression" || !sameName(o.Name, name) {
 			continue
 		}
 		if o.Expr == nil {
@@ -1178,9 +1222,9 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 		return b.fieldOf(e, x, name, t.Members)
 	case *Class:
 		if cs := b.scopeOfClass(t); cs != nil {
-			sym, ok := cs.syms[name]
+			sym, ok := cs.syms[key(name)]
 			if !ok {
-				sym, ok = b.m.inheritedMember(cs, name, 0)
+				sym, ok = b.m.inheritedMember(cs, name, nil)
 			}
 			if ok {
 				b.checkAccess(e, sym)
@@ -1211,7 +1255,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	case *VirtualInterface:
 		if def, ok := b.interfaceDefinition(x, t); ok {
 			if sc, ok := b.m.defs[def]; ok {
-				if sym, ok := sc.syms[name]; ok {
+				if sym, ok := sc.syms[key(name)]; ok {
 					if sym.Kind == SymGenerateBlock {
 						if step := b.blockStep(e, x, name, sym); step != nil {
 							return step
@@ -1257,7 +1301,7 @@ func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
 		return false
 	}
 	for i := range cl.Params {
-		p := sym.Scope.syms[cl.Params[i].Name]
+		p := sym.Scope.syms[key(cl.Params[i].Name)]
 		if p == nil {
 			continue
 		}
@@ -1273,7 +1317,7 @@ func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
 
 func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member) BoundExpr {
 	for _, m := range members {
-		if m.Name == name {
+		if ident.Same(m.Name, name) {
 			return &BMember{exprInfo{m.Type, e}, x, name, nil}
 		}
 	}
@@ -1361,8 +1405,9 @@ func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 	if IsReal(x.Type()) {
 		b.errorf(diag.CodeInvalidExpression, "6.12", e.Pos(), "a real value cannot be part-selected")
 	}
-	// w is the number of elements selected: bits of a vector, elements of an
-	// array (LRM 11.5.1, 7.4.3).
+	// w is the number of elements selected: bits of a vector, at most
+	// maxWidth, or elements of an unpacked array, at most maxElems (LRM
+	// 11.5.1, 7.4.3).
 	w := 0
 	switch e.Kind {
 	case ast.RangeColon:
@@ -1381,11 +1426,13 @@ func (b *binder) bindPartSelect(e *ast.RangeSelect) BoundExpr {
 		case *PackedArray:
 			// A slice of "logic [N-1:0][7:0]" is still an array of bytes, so
 			// its width is the element count times the element width.
-			t = &PackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
+			if w <= maxWidth {
+				t = &PackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
+			}
 		case *UnpackedArray:
 			t = &UnpackedArray{Elem: xt.Elem, Range: Range{Left: w - 1, Right: 0}}
 		default:
-			if IsIntegral(x.Type()) {
+			if IsIntegral(x.Type()) && w <= maxWidth {
 				t = intT(w, false, IsFourState(x.Type()))
 			}
 		}
@@ -1575,24 +1622,34 @@ var equalityOps = map[string]bool{"==": true, "!=": true, "===": true, "!==": tr
 // holdsFourState reports whether an unpacked array or struct has a four-state
 // value somewhere in it.
 func holdsFourState(t Type, depth int) bool {
+	var memo typeMemo[Type, bool]
+	return holdsFourStateIn(t, depth, &memo)
+}
+
+func holdsFourStateIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 	if depth > maxDepth {
+		memo.cuts++
 		return false
 	}
 	switch t := Resolve(t).(type) {
 	case *UnpackedArray:
-		return holdsFourState(t.Elem, depth+1)
+		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *DynamicArray:
-		return holdsFourState(t.Elem, depth+1)
+		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *Queue:
-		return holdsFourState(t.Elem, depth+1)
+		return holdsFourStateIn(t.Elem, depth+1, memo)
 	case *Struct:
 		if !t.Packed {
+			cuts := memo.cuts
+			if r, ok := memo.getAt(t, depth); ok {
+				return r
+			}
 			for _, m := range t.Members {
-				if holdsFourState(m.Type, depth+1) {
-					return true
+				if holdsFourStateIn(m.Type, depth+1, memo) {
+					return memo.put(t, true)
 				}
 			}
-			return false
+			return memo.putAt(t, false, depth, cuts)
 		}
 	}
 	return IsFourState(t)
@@ -1671,7 +1728,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		if ok && w < 1 {
 			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", s.Pos(), "the slice size of a streaming operator is positive")
 		}
-		if !ok || w < 1 || w > maxElems {
+		if !ok || w < 1 || w > maxWidth {
 			return bad(e)
 		}
 		n.Slice = int(w)
@@ -1780,7 +1837,7 @@ func concatType(elems []BoundExpr) Type {
 		}
 		total += w
 		four = four || IsFourState(t)
-		if total > maxElems {
+		if total > maxWidth {
 			return Invalid
 		}
 	}
@@ -1899,7 +1956,7 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 	}
 	n.Zero = cnt == 0
 	one := concatType(elems)
-	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxElems/w) && one != String {
+	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxWidth/w) && one != String {
 		n.typ = intT(int(cnt)*w, false, IsFourState(one))
 	}
 	return n
@@ -1914,7 +1971,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	switch t := e.Type.(type) {
 	case *ast.Literal:
 		n.Kind = CastSize
-		if w, ok := b.constInt(t); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+		if w, ok := b.constInt(t); ok && w >= 1 && w <= maxWidth && IsIntegral(x.Type()) {
 			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
 		}
 		return n
@@ -1926,7 +1983,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 		}
 		if b.scope.ClassifyName(t) == NameType {
 			n.typ = b.typeFromName(t)
-		} else if w, ok := b.constInt(t); ok && w >= 1 && w <= maxElems && IsIntegral(x.Type()) {
+		} else if w, ok := b.constInt(t); ok && w >= 1 && w <= maxWidth && IsIntegral(x.Type()) {
 			n.Kind = CastSize // "N'(x)" with a constant expression N
 			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
 			return n
@@ -1943,7 +2000,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	case *ast.TypeOrExpr:
 		if b.scope.ClassifyName(t) != NameType {
 			// "W'(x)" with W a parameter: a size, not a type (LRM 6.24.1).
-			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxElems {
+			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxWidth {
 				if IsIntegral(x.Type()) {
 					n.Kind = CastSize
 					n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
@@ -2096,7 +2153,7 @@ func (b *binder) bindTagged(target Type, e *ast.Tagged) BoundExpr {
 		return bad(e)
 	}
 	for i, m := range u.Members {
-		if m.Name != e.Member {
+		if !ident.Same(m.Name, e.Member) {
 			continue
 		}
 		n := &BTagged{exprInfo: exprInfo{target, e}, Member: i}
@@ -2182,6 +2239,18 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		t = Resolve(b.typeFromName(p.Type))
 	}
 	n := &BAssignPattern{exprInfo: exprInfo{Invalid, p}}
+	// scale is how many elements of the outermost pattern this one fills
+	// (see bindNested), 0 if it is the outermost: its values, and those of
+	// the patterns nested in it, are then counted afresh (see
+	// patternItems). Nothing else bound here is nested in it.
+	scale := b.patScale
+	b.patScale = 0
+	if scale == 0 {
+		total, over := b.patTotal, b.patOver
+		b.patTotal, b.patOver = 0, false
+		defer func() { b.patTotal, b.patOver = total, over }()
+	}
+	scale = max(scale, 1)
 	if aa, ok := t.(*AssocArray); ok {
 		return b.bindAssocPattern(aa, p, n)
 	}
@@ -2191,10 +2260,15 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		return n
 	}
-	var positional []ast.Expr
+	// The positional items, a replication kept as one run of its items
+	// rather than written out: '{16777216{8'h1}} lists 2^24 elements
+	// without a slice of them, and one too many for its target is reported
+	// without being made (see positionalItems).
+	var positional positionalItems
 	var defaultValue ast.Expr
-	named := map[string]ast.Expr{}
-	var indexed []ast.PatternItem // "'{1: x}" for an array of a fixed size
+	named := map[string]ast.Expr{} // by canonical name (LRM 5.6.1)
+	spelled := map[string]string{} // each key of named as written, for a message
+	var indexed []ast.PatternItem  // "'{1: x}" for an array of a fixed size
 	// Type keys ("'{int: 0}"): what each gives the elements of its type, after
 	// the member and index keys and before default (LRM 10.9.2).
 	type typedValue struct {
@@ -2227,26 +2301,22 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			case !isID:
 				return n // an index key of an array whose size the value decides
 			default:
-				named[id.Name] = it.Value
+				named[canonName(id.Name)] = it.Value
+				spelled[canonName(id.Name)] = id.Name
 			}
 		case *ast.Replicate:
 			if !it.Pattern {
 				// "{4{1'b1}}" written as an item is one vector value.
-				positional = append(positional, it)
+				positional.add([]ast.Expr{it}, 1)
 				break
 			}
 			count, ok := b.constInt(it.Count)
-			if !ok || count < 0 || count > maxElems {
+			if !ok || count < 0 {
 				return n
 			}
-			for k := int64(0); k < count; k++ {
-				positional = append(positional, it.Elems...)
-				if len(positional) > maxElems {
-					return n
-				}
-			}
+			positional.add(it.Elems, count)
 		default:
-			positional = append(positional, it)
+			positional.add([]ast.Expr{it}, 1)
 		}
 	}
 
@@ -2265,7 +2335,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	case *PackedArray:
 		// "logic [1:0][7:0] v = '{a, b}": a packed array takes a pattern as
 		// an unpacked one does (LRM 10.9.1).
-		if t.Range.Size() > maxElems {
+		if t.Range.Size() > maxWidth {
 			return n
 		}
 		uniform, count = t.Elem, t.Range.Size()
@@ -2289,9 +2359,17 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		uniform, count = &Integral{Base: t.Base}, size
 	case *DynamicArray:
-		uniform, count = t.Elem, len(positional)
+		if positional.n > maxElems {
+			b.patternOver(p)
+			return n
+		}
+		uniform, count = t.Elem, int(positional.n)
 	case *Queue:
-		uniform, count = t.Elem, len(positional)
+		if positional.n > maxElems {
+			b.patternOver(p)
+			return n
+		}
+		uniform, count = t.Elem, int(positional.n)
 	case *Struct:
 		for _, m := range t.Members {
 			memberTypes = append(memberTypes, m.Type)
@@ -2301,10 +2379,16 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	default:
 		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
 	}
-	if len(positional) > count {
-		return fail("10.9", "the pattern has %d items for %d elements", len(positional), count)
+	// The array elements a pattern gives values to, with those of the
+	// patterns nested in it, are limited together (see patternItems).
+	elements := unpackedArrayType(t)
+	if elements && !b.patternItems(p, count, scale) {
+		return n
 	}
-	byIndex, ok := b.patternIndexes(indexed, rng, len(positional) > 0)
+	if positional.n > int64(count) {
+		return fail("10.9", "the pattern has %d items for %d elements", positional.n, count)
+	}
+	byIndex, ok := b.patternIndexes(indexed, rng, positional.n > 0)
 	if !ok {
 		return n
 	}
@@ -2319,63 +2403,300 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		}
 		return nil
 	}
-	if count > 0 {
-		n.Items = make([]BoundExpr, 0, min(count, maxElems))
-		n.ElemTypes = make([]Type, 0, min(count, maxElems))
-	}
-	// An item that gives the same expression to an element of the same type
-	// as the one before it ("default:", a replication, a type key) binds to
-	// the same value, with the same diagnostics, so it is bound once and the
-	// bound value shared: a million-element '{default: 0} costs one binding,
-	// not a million (LRM 10.9.1). Bound values are immutable, so sharing one
-	// between items is safe.
-	var lastValue ast.Expr
-	var lastType Type
-	var lastItem BoundExpr
-	for i := range count {
-		et := uniform
+	used := map[string]bool{} // the keys of named that name a member
+	pick := func(i int) (et Type, value ast.Expr, isDefault, ok bool) {
+		et = uniform
 		if memberTypes != nil {
 			et = memberTypes[i]
 		}
-		var value ast.Expr
-		isDefault := false
 		switch {
-		case i < len(positional):
-			value = positional[i]
+		case int64(i) < positional.n:
+			value = positional.at(i)
 		case byIndex[i] != nil:
 			value = byIndex[i]
-		case names != nil && named[names[i]] != nil:
-			value = named[names[i]]
-			delete(named, names[i])
+		case names != nil && named[canonName(names[i])] != nil:
+			value = named[canonName(names[i])]
+			used[canonName(names[i])] = true
 		case typedKey(et) != nil:
 			value = typedKey(et)
 		case defaultValue != nil:
 			value, isDefault = defaultValue, true
 		default:
-			return fail("10.9", "the pattern gives no value for element %d", i)
+			return et, nil, false, false
 		}
-		if lastItem != nil && value == lastValue && et == lastType {
-			n.Items = append(n.Items, lastItem)
-			n.ElemTypes = append(n.ElemTypes, et)
+		return et, value, isDefault, true
+	}
+	// bindRun binds value for run elements of type et and counts them
+	// against the limit (see patternItems). ok is false if the pattern is not
+	// bound further. A value is bound once however many elements it fills:
+	// bound values are immutable, so the elements share it.
+	bindRun := func(et Type, value ast.Expr, run int) (item BoundExpr, ok bool) {
+		// An element counts here unless it is an array, whose own pattern
+		// counts its elements; one given a pattern (a struct, a vector)
+		// counts here only if nothing in that pattern counted.
+		_, nested := unparen(value).(*ast.AssignPattern)
+		counted := elements && !(nested && unpackedArrayType(et))
+		if counted && !nested && !b.patternValues(p, int64(run), scale) {
+			return nil, false
+		}
+		before := b.patTotal
+		item = b.bindNested(et, value, scale*int64(run))
+		if b.patOver {
+			return nil, false // reported where the limit was passed
+		}
+		if counted && nested && b.patTotal == before && !b.patternValues(p, int64(run), scale) {
+			return nil, false
+		}
+		return item, true
+	}
+	// The positions of the index keys, in order: the elements between two
+	// take the same type key or default value (see the run below).
+	var keys []int
+	if len(byIndex) > 0 {
+		keys = slices.Sorted(maps.Keys(byIndex))
+	}
+	var shared BoundExpr // the value of the elements of an array between its index keys
+	// size is room for the items: one per member of a struct, and for an
+	// array one per item written and one per stretch between index keys,
+	// at most.
+	size := count
+	if memberTypes == nil {
+		size = 2*len(byIndex) + 1
+		for _, r := range positional.runs {
+			size += len(r.items)
+		}
+		size = min(size, count)
+	}
+	for i := 0; i < count; {
+		if int64(i) < positional.n && memberTypes == nil {
+			// A positional run of items ("a, b", or "3{a, b}") is kept as
+			// one, each of its items bound once for all the elements it
+			// fills: '{8388608{a, b}} costs two items, not 2^24 (LRM 10.9.1).
+			r := positional.runFrom(i)
+			for _, value := range r.items {
+				item, ok := bindRun(uniform, value, int(r.times))
+				if !ok {
+					return n
+				}
+				n.add(item, uniform, size)
+			}
+			n.repeat(len(r.items), int(r.times))
+			i += int(r.len())
 			continue
 		}
-		lastValue = value
+		et, value, isDefault, ok := pick(i)
+		if !ok {
+			return fail("10.9", "the pattern gives no value for element %d", i)
+		}
+		// The elements after it that take the same expression at the same
+		// type ("default:", a type key) bind to the same value, with the same
+		// diagnostics, so it is bound once and the bound value shared: a
+		// million-element '{default: 0} costs one binding, not a million
+		// (LRM 10.9.1). A pattern nested in it counts once per element that
+		// shares it.
+		run := 1
+		if memberTypes == nil && byIndex[i] == nil {
+			// Every element of an array up to the next index key takes the
+			// same type key or default value.
+			next, _ := slices.BinarySearch(keys, i+1)
+			run = count - i
+			if next < len(keys) {
+				run = keys[next] - i
+			}
+		}
+		for i+run < count {
+			et2, v2, _, ok2 := pick(i + run)
+			if !ok2 || v2 != value || et2 != et {
+				break
+			}
+			run++
+		}
 		if isDefault && isUnpackedAggregate(et) && !b.wholeValue(defaultValue) {
 			// A default that is not a value of the member's own type
 			// applies to the member's members and elements in turn
 			// (LRM 10.9.2): '{default: 0} zeroes a struct of arrays.
 			value = b.defaultPattern(defaultValue)
 		}
-		item := b.bindAssign(et, value)
-		lastType, lastItem = et, item
-		n.Items = append(n.Items, item)
-		n.ElemTypes = append(n.ElemTypes, et)
+		var item BoundExpr
+		switch {
+		case memberTypes == nil && byIndex[i] == nil && shared != nil:
+			item = shared
+		case memberTypes == nil && byIndex[i] == nil:
+			// The value is bound once for every element left that has no
+			// index key, so index keys between them do not bind it again
+			// for each stretch: a pattern nested in it, with keys of its
+			// own, would otherwise be bound once per stretch at each level.
+			next, _ := slices.BinarySearch(keys, i)
+			if item, ok = bindRun(et, value, count-i-(len(keys)-next)); !ok {
+				return n
+			}
+			shared = item
+		default:
+			if item, ok = bindRun(et, value, run); !ok {
+				return n
+			}
+		}
+		if memberTypes != nil {
+			// A struct's members are one item each, so that Items[i] is
+			// member i; members that share a value share the bound value.
+			for range run {
+				n.add(item, et, size)
+			}
+		} else {
+			n.add(item, et, size)
+			n.repeat(1, run)
+		}
+		i += run
 	}
 	for name := range named {
-		return fail("10.9", "the struct has no member %q", name)
+		if !used[name] {
+			return fail("10.9", "the struct has no member %q", spelled[name])
+		}
 	}
 	n.typ = t
 	return n
+}
+
+// patternItems checks that the count elements of the unpacked array that
+// pattern p gives values to, which p does for scale elements of the outermost
+// pattern, fit the limit on the elements one assignment pattern gives values
+// to with the patterns nested in it: maxElems in all, as LRM 7.4.2 asks for
+// arrays of at least 2^24 elements. Only elements of unpacked arrays are
+// counted, innermost: an element that is an array counts its own elements; a
+// struct element counts the elements of the unpacked arrays among its
+// members, as their patterns count them, or once if it has none (a vector
+// counts once, whatever its bits; see patternValues). Each of the count
+// elements counts at least one, so the check is made before any is bound.
+// Passing the limit is a limit of this tool, reported once at the pattern
+// that passes it, citing no clause; the pattern is not bound further. It
+// reports whether p is within the limit.
+func (b *binder) patternItems(p *ast.AssignPattern, count int, scale int64) bool {
+	if b.patOver || int64(count) > (maxElems-b.patTotal)/scale {
+		return b.patternOver(p)
+	}
+	return true
+}
+
+// patternValues counts run elements of the unpacked array pattern p gives
+// values to, which p does for scale elements of the outermost pattern,
+// against the limit (see patternItems).
+func (b *binder) patternValues(p *ast.AssignPattern, run, scale int64) bool {
+	if b.patOver || run > (maxElems-b.patTotal)/scale {
+		return b.patternOver(p)
+	}
+	b.patTotal += run * scale
+	return true
+}
+
+// patternOver reports, once for the outermost pattern, that pattern p passed
+// the limit on its values (see patternItems).
+func (b *binder) patternOver(p *ast.AssignPattern) bool {
+	if !b.patOver {
+		b.patOver = true
+		b.errorf(diag.CodeInvalidExpression, "", p.Pos(), "the assignment pattern expands to more than the %d values svparse allows", maxElems)
+	}
+	return false
+}
+
+// bindNested binds the value of a pattern item. A nested pattern fills scale
+// elements of the outermost pattern and counts its values against that
+// pattern's limit (see patternItems); any other expression is bound as one of
+// its own, and a pattern inside it (a function's argument, say) is limited by
+// itself.
+func (b *binder) bindNested(et Type, value ast.Expr, scale int64) BoundExpr {
+	if _, ok := unparen(value).(*ast.AssignPattern); ok {
+		b.patScale = scale
+		defer func() { b.patScale = 0 }()
+	}
+	return b.bindAssign(et, value)
+}
+
+// positionalItems are the positional items of an assignment pattern, as runs
+// of items each repeated: an item written alone is a run of one, repeated
+// once, and a replication ("'{4{a, b}}") the items it repeats. n counts them
+// all, without overflow: past maxPositional it stops counting, as no array
+// has that many elements.
+type positionalItems struct {
+	runs []positionalRun
+	n    int64
+	// cur and start are the run the last at found and its first index:
+	// items are asked for in order, so finding the next costs nothing.
+	cur   int
+	start int64
+}
+
+type positionalRun struct {
+	items []ast.Expr
+	times int64
+}
+
+const maxPositional = 1 << 40
+
+func (p *positionalItems) add(items []ast.Expr, times int64) {
+	if len(items) == 0 || times == 0 {
+		return
+	}
+	if times > (maxPositional-p.n)/int64(len(items)) {
+		p.n = maxPositional
+		return
+	}
+	switch k := len(p.runs) - 1; {
+	case times == 1 && k >= 0 && p.runs[k].times == 1:
+		p.runs[k].items = append(p.runs[k].items, items...)
+	case times == 1:
+		// Items after it join this run, so it holds a slice of its own:
+		// items may be a replication's, which belongs to the AST.
+		p.runs = append(p.runs, positionalRun{slices.Clone(items), 1})
+	default:
+		p.runs = append(p.runs, positionalRun{items, times})
+	}
+	p.n += times * int64(len(items))
+}
+
+func (r positionalRun) len() int64 { return r.times * int64(len(r.items)) }
+
+// at is item i, for i below n.
+func (p *positionalItems) at(i int) ast.Expr {
+	k := int64(i)
+	if k < p.start {
+		p.cur, p.start = 0, 0
+	}
+	for k >= p.start+p.runs[p.cur].len() {
+		p.start += p.runs[p.cur].len()
+		p.cur++
+	}
+	r := p.runs[p.cur]
+	return r.items[(k-p.start)%int64(len(r.items))]
+}
+
+// runFrom is the run of items that starts at item i, which is where the run
+// before it ends.
+func (p *positionalItems) runFrom(i int) positionalRun {
+	p.at(i)
+	return p.runs[p.cur]
+}
+
+// add appends item, of type et, to the items of the pattern, making room for
+// size of them at the first.
+func (n *BAssignPattern) add(item BoundExpr, et Type, size int) {
+	if n.Items == nil {
+		// Made once the first item is known to fit, so that a pattern
+		// over the limit allocates nothing.
+		n.Items = make([]BoundExpr, 0, size)
+		n.ElemTypes = make([]Type, 0, size)
+	}
+	n.Items = append(n.Items, item)
+	n.ElemTypes = append(n.ElemTypes, et)
+}
+
+// unpackedArrayType reports an unpacked array of any kind, whose elements the
+// limit on a pattern counts (see patternItems).
+func unpackedArrayType(t Type) bool {
+	switch Resolve(t).(type) {
+	case *UnpackedArray, *DynamicArray, *Queue:
+		return true
+	}
+	return false
 }
 
 // fixedArrayRange is the range of t if it is an array of a fixed size: a
@@ -2440,7 +2761,7 @@ func isTypeExpr(e ast.Expr) bool {
 func (b *binder) typeKey(t Type, name string) bool {
 	if st, ok := t.(*Struct); ok {
 		for _, m := range st.Members {
-			if m.Name == name {
+			if ident.Same(m.Name, name) {
 				return false
 			}
 		}

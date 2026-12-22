@@ -108,9 +108,13 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 	case *ast.Union:
 		members = u.Members
 	case *ast.TypeAlias:
-		if u.Type.PackageQualifier == "" && u.Type.Name == td.Name {
+		if u.Type.PackageQualifier == "" && sameName(u.Type.Name, td.Name) && c.typedefLater(sym.Scope, sym, &u.Type) {
 			return // "typedef a_t a_t;" is reported as a use before declaration
 		}
+		// After "typedef a_t;", or in a scope typedefLater does not look in,
+		// "typedef a_t a_t [$];" names the type it declares: a forward
+		// typedef is incomplete until the final definition (LRM 6.18), so it
+		// is defined in terms of itself.
 	}
 	report := func(at ast.Position, message string) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: at, Message: message})
@@ -138,8 +142,9 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 	}
 }
 
-// reachesCycle reports whether the definition of the typedef sym leads to a
-// typedef that is defined in terms of itself, sym or another.
+// reachesCycle reports whether the definition of the typedef or type
+// parameter sym leads to a typedef that is defined in terms of itself, sym or
+// another.
 func (c *nameChecker) reachesCycle(sym *Symbol) bool {
 	if r, ok := c.cyclic[sym]; ok {
 		return r
@@ -149,7 +154,7 @@ func (c *nameChecker) reachesCycle(sym *Symbol) bool {
 	}
 	c.cyclic[sym] = true // what it says to a walk that comes back to it
 	r := false
-	for _, ref := range typedefRefs(sym.Scope, sym.Decl) {
+	for _, ref := range typedefRefs(sym.Scope, definition(sym)) {
 		r = c.reachesCycle(ref) || r
 	}
 	c.cyclic[sym] = r
@@ -166,7 +171,7 @@ func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Sy
 		// One that reaches no cycle cannot lead back to target.
 		if !seen[ref] && c.reachesCycle(ref) {
 			seen[ref] = true
-			if c.leadsTo(ref.Scope, ref.Decl, target, seen) {
+			if c.leadsTo(ref.Scope, definition(ref), target, seen) {
 				return true
 			}
 		}
@@ -175,14 +180,24 @@ func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Sy
 }
 
 // typedefRefs are the typedefs that n, written in scope s, names as a type or in
-// an expression.
+// an expression, and the type parameters no instance can override: such a
+// parameter is the type its default names, as a typedef is (LRM 6.20.1,
+// 6.20.4), so "localparam type T = C; typedef T q_t [$]; typedef q_t C;"
+// defines C in terms of itself. One that can be overridden is left out: an
+// instance may give it a type that closes no cycle.
 func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 	var out []*Symbol
+	if n == nil {
+		return nil
+	}
 	refer := func(sym *Symbol) {
 		if sym == nil {
 			return
 		}
 		if _, ok := sym.Decl.(*ast.Typedef); ok {
+			out = append(out, sym)
+		}
+		if p, ok := sym.Decl.(*ast.Parameter); ok && sym.Kind == SymTypeParam && p.DefaultExpr != nil && ParamIsLocal(sym) {
 			out = append(out, sym)
 		}
 	}
@@ -192,12 +207,12 @@ func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 			switch {
 			case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
 			case x.PackageQualifier != "":
-				refer(s.LookupQualified(append(splitQual(x.PackageQualifier), x.Name)).Symbol)
+				refer(s.LookupQualifiedAt(append(splitQual(x.PackageQualifier), x.Name), x.Position).Symbol)
 			default:
-				refer(s.Lookup(x.Name).Symbol)
+				refer(s.LookupAt(x.Name, x.Position).Symbol)
 			}
 		case *ast.Ident:
-			refer(s.Lookup(x.Name).Symbol)
+			refer(s.LookupAt(x.Name, x.Pos()).Symbol)
 		case *ast.ScopedName:
 			if pkg, ok := x.Scope.(*ast.Ident); ok {
 				refer(s.LookupQualified([]string{pkg.Name, x.Name}).Symbol)
@@ -207,6 +222,18 @@ func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 		return true
 	})
 	return out
+}
+
+// definition is what the typedef or type parameter sym is defined by: the
+// typedef's declaration, or the parameter's default.
+func definition(sym *Symbol) ast.Node {
+	if p, ok := sym.Decl.(*ast.Parameter); ok {
+		if p.DefaultExpr == nil {
+			return nil
+		}
+		return p.DefaultExpr
+	}
+	return sym.Decl
 }
 
 // packedDimRules checks the packed dimensions of a type: each has a range, and
@@ -294,7 +321,7 @@ func (c *nameChecker) netRules(s *Scope, n *ast.Variable) {
 	// type, an interconnect or a user-defined net type (LRM 6.7).
 	// The net type of a net declaration is a nettype_identifier, which a package
 	// does not qualify (LRM 6.7, A.2.1.3).
-	isNettype := n.Type.PackageQualifier == "" && namesNettype(s, n.Type.Name)
+	isNettype := n.Type.PackageQualifier == "" && namesNettype(s, &n.Type)
 	if len(n.Delay) > 0 && !builtinNets[net] && n.Type.Name != "interconnect" && !isNettype {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.7", Severity: diag.Error, Range: n.Pos(),
 			Message: "a delay applies to a net, and " + n.Name + " is a variable"})
@@ -510,7 +537,7 @@ func (c *nameChecker) typeParamCycle(s *Scope, p *ast.Parameter) {
 					if v := scan(m.Type.Inline, depth+1); v != nil {
 						return v
 					}
-				} else if m.Type.PackageQualifier == "" && m.Type.Name == p.Name {
+				} else if m.Type.PackageQualifier == "" && sameName(m.Type.Name, p.Name) {
 					return m
 				}
 			}
@@ -602,34 +629,47 @@ func ParamIsLocal(sym *Symbol) bool {
 // whose own state is not known where the net is declared. One that cannot be
 // overridden is its declared type by then (see typeParamType).
 func packedHoldsTypeParam(t Type, depth int) bool {
+	var memo typeMemo[Type, bool]
+	return packedHoldsTypeParamIn(t, depth, &memo)
+}
+
+func packedHoldsTypeParamIn(t Type, depth int, memo *typeMemo[Type, bool]) bool {
 	if depth > maxDepth {
+		memo.cuts++
 		return false
 	}
+	var members []Member
 	switch r := Resolve(t).(type) {
 	case *TypeParam:
 		return true
 	case *Enum:
-		return packedHoldsTypeParam(r.Base, depth+1)
+		return packedHoldsTypeParamIn(r.Base, depth+1, memo)
 	case *PackedArray:
-		return packedHoldsTypeParam(r.Elem, depth+1)
+		return packedHoldsTypeParamIn(r.Elem, depth+1, memo)
 	case *Struct:
-		if r.Packed {
-			for _, m := range r.Members {
-				if packedHoldsTypeParam(m.Type, depth+1) {
-					return true
-				}
-			}
+		if !r.Packed {
+			return false
 		}
+		members = r.Members
 	case *Union:
-		if r.Packed {
-			for _, m := range r.Members {
-				if packedHoldsTypeParam(m.Type, depth+1) {
-					return true
-				}
-			}
+		if !r.Packed {
+			return false
+		}
+		members = r.Members
+	default:
+		return false
+	}
+	t = Resolve(t)
+	if r, ok := memo.getAt(t, depth); ok {
+		return r
+	}
+	cuts := memo.cuts
+	for _, m := range members {
+		if packedHoldsTypeParamIn(m.Type, depth+1, memo) {
+			return memo.put(t, true)
 		}
 	}
-	return false
+	return memo.putAt(t, false, depth, cuts)
 }
 
 // nettypeRules checks the data type of a user-defined nettype (LRM 6.6.7): an
@@ -692,10 +732,10 @@ func (c *nameChecker) letRules(w *nameWalker, n *ast.Let) {
 	saved := c.ignore
 	c.ignore = map[string]bool{}
 	for k := range saved {
-		c.ignore[k] = true
+		c.ignore[canonName(k)] = true
 	}
 	for _, p := range n.Ports {
-		c.ignore[p.Name] = true
+		c.ignore[canonName(p.Name)] = true
 	}
 	ast.Walk(w, n.Body)
 	c.ignore = saved
@@ -750,7 +790,7 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 		c.externAnsiRedeclared(n)
 		return
 	}
-	if ex := c.m.comp.index().externs[n.Name]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
+	if ex := c.m.comp.index().externs[key(n.Name)]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
 			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)) + ""})
 	}
@@ -776,7 +816,7 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 // cannot declare those ports again (LRM 23.2.2.2). With a non-ANSI extern the
 // body declares them, as the clause's example does.
 func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
-	ex := c.m.comp.index().externs[n.Name]
+	ex := c.m.comp.index().externs[key(n.Name)]
 	if ex == nil {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
 			Message: n.Name + " takes its ports from an extern declaration with (.*), and none is declared"})
@@ -786,14 +826,14 @@ func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
 	for i := range ex.Ports {
 		p := &ex.Ports[i]
 		if p.Direction != "" || p.Type.Name != "" || len(p.Type.PackedDims) > 0 || p.Var || p.NetType != "" {
-			ansi[p.Name] = true
+			ansi[canonName(p.Name)] = true
 		}
 	}
 	if len(ansi) == 0 {
 		return
 	}
 	for _, d := range n.Body {
-		if pd, ok := d.(*ast.PortDecl); ok && ansi[pd.Name] {
+		if pd, ok := d.(*ast.PortDecl); ok && ansi[canonName(pd.Name)] {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: pd.Pos(),
 				Message: "port " + pd.Name + " comes from the ANSI extern declaration, so it cannot be declared again"})
 		}

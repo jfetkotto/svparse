@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // typeText renders a type as written, for comparing two declarations: equal
@@ -75,7 +76,7 @@ func (c *checker) classRef(s *Scope, t ast.Type) (*Scope, *ast.Class) {
 	var res Result
 	if t.PackageQualifier != "" {
 		res = s.LookupQualified(append(strings.Split(t.PackageQualifier, "::"), t.Name))
-	} else {
+	} else if namesUserType(&t) {
 		res = s.Lookup(t.Name)
 	}
 	sym := c.m.classOf(res.Symbol, 0)
@@ -89,15 +90,28 @@ func (c *checker) classRef(s *Scope, t ast.Type) (*Scope, *ast.Class) {
 	return sym.Child, cl
 }
 
+// ifaceVisit is an interface class reached by collectMethods, with how it
+// was named.
+type ifaceVisit struct {
+	cs   *Scope
+	spec string
+}
+
 // collectMethods gathers the methods declared by the interface class cl and
-// every interface class it extends.
-func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, depth int, out *[]ifaceMethod) {
-	if depth > 32 || cl == nil {
+// every interface class it extends. seen holds the classes already gathered
+// under the same specialization: only one copy of what an interface class
+// declares is merged however many ways it is reached (LRM 8.26.6.3). Walking
+// each way again made a deep diamond exponential, and a cycle ("interface
+// class A extends B; interface class B extends A") endless but for a limit
+// on the depth, which cut a deep hierarchy short.
+func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, out *[]ifaceMethod, seen map[ifaceVisit]bool) {
+	if cl == nil || seen[ifaceVisit{cs, spec}] {
 		return
 	}
+	seen[ifaceVisit{cs, spec}] = true
 	paramNames := map[string]bool{}
 	for _, p := range cl.Params {
-		paramNames[p.Name] = true
+		paramNames[canonName(p.Name)] = true
 	}
 	add := func(name string, ret ast.Type, args []ast.Arg) {
 		sig := signature(ret, args)
@@ -123,7 +137,7 @@ func (c *checker) collectMethods(cs *Scope, cl *ast.Class, spec string, depth in
 	}
 	for _, ref := range cl.ExtendsTypes {
 		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bs != cs {
-			c.collectMethods(bs, bc, typeText(ref), depth+1, out)
+			c.collectMethods(bs, bc, typeText(ref), out, seen)
 		}
 	}
 }
@@ -156,14 +170,14 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 	var all []ifaceMethod
 	for _, ref := range bases {
 		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bc.IsInterfaceClass && bs != cs {
-			c.collectMethods(bs, bc, typeText(ref), 0, &all)
+			c.collectMethods(bs, bc, typeText(ref), &all, map[ifaceVisit]bool{})
 		}
 	}
 	reported := map[string]bool{}
 	for i := range all {
 		for j := i + 1; j < len(all); j++ {
 			a, b := all[i], all[j]
-			if a.name != b.name || reported[a.name] {
+			if !ident.Same(a.name, b.name) || reported[canonName(a.name)] {
 				continue
 			}
 			conflict := false
@@ -173,7 +187,7 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 				conflict = a.sig != b.sig
 			}
 			if conflict {
-				reported[a.name] = true
+				reported[canonName(a.name)] = true
 				c.errorf(diag.CodeClassRule, "8.26.6", cl.Pos(), "class %q inherits two different prototypes of method %q (%s, %s)", cl.Name, a.name, a.owner.Name, b.owner.Name)
 			}
 		}
@@ -183,19 +197,31 @@ func (c *checker) interfaceRules(cs *Scope, cl *ast.Class) {
 	}
 }
 
+// declaredName is the name of a parameter or typedef as written, for a
+// message: the maps of typeConflicts hold canonical names (LRM 5.6.1).
+func declaredName(n ast.Node) string {
+	switch n := n.(type) {
+	case *ast.Parameter:
+		return n.Name
+	case *ast.Typedef:
+		return n.Name
+	}
+	return ""
+}
+
 // typeConflicts reports a parameter or type name that two of the interface
 // classes cl extends declare and cl itself does not (LRM 8.26.6.2).
 func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 	own := map[string]bool{}
 	for i := range cl.Params {
-		own[cl.Params[i].Name] = true
+		own[canonName(cl.Params[i].Name)] = true
 	}
 	for _, d := range cl.Body {
 		switch n := d.(type) {
 		case *ast.Typedef:
-			own[n.Name] = true
+			own[canonName(n.Name)] = true
 		case *ast.Parameter:
-			own[n.Name] = true
+			own[canonName(n.Name)] = true
 		}
 	}
 	seen := map[string]ast.Node{}
@@ -206,33 +232,37 @@ func (c *checker) typeConflicts(cs *Scope, cl *ast.Class) {
 			continue
 		}
 		decls := map[string]ast.Node{}
-		var walk func(k *ast.Class, ks *Scope, depth int)
-		walk = func(k *ast.Class, ks *Scope, depth int) {
-			if depth > 32 || k == nil {
+		// Each class once, as in collectMethods.
+		walked := map[*Scope]bool{}
+		var walk func(k *ast.Class, ks *Scope)
+		walk = func(k *ast.Class, ks *Scope) {
+			if k == nil || walked[ks] {
 				return
 			}
+			walked[ks] = true
 			for i := range k.Params {
-				decls[k.Params[i].Name] = &k.Params[i]
+				decls[canonName(k.Params[i].Name)] = &k.Params[i]
 			}
 			for _, d := range k.Body {
 				switch n := d.(type) {
 				case *ast.Typedef:
-					decls[n.Name] = n
+					decls[canonName(n.Name)] = n
 				case *ast.Parameter:
-					decls[n.Name] = n
+					decls[canonName(n.Name)] = n
 				}
 			}
 			for _, r := range k.ExtendsTypes {
 				if s2, c2 := c.classRef(ks.Parent, r); c2 != nil && s2 != ks {
-					walk(c2, s2, depth+1)
+					walk(c2, s2)
 				}
 			}
 		}
-		walk(bc, bs, 0)
+		walk(bc, bs)
 		for name, node := range decls {
 			if prev, ok := seen[name]; ok && prev != node && !own[name] && !reported[name] {
 				reported[name] = true
-				c.errorf(diag.CodeClassRule, "8.26.6.2", cl.Pos(), "class %q inherits a different %q from each base; declare %q in the class to resolve it", cl.Name, name, name)
+				spelled := declaredName(node)
+				c.errorf(diag.CodeClassRule, "8.26.6.2", cl.Pos(), "class %q inherits a different %q from each base; declare %q in the class to resolve it", cl.Name, spelled, spelled)
 			}
 			seen[name] = node
 		}
@@ -281,7 +311,7 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 		return
 	}
 	have := map[string]bool{}
-	for sc, i := cs, 0; sc != nil && i < 64; sc, i = c.m.superScope(sc), i+1 {
+	for sc, i := cs, 0; sc != nil && i < baseChainLimit; sc, i = c.m.superScope(sc), i+1 {
 		k, ok := sc.Node.(*ast.Class)
 		if !ok {
 			break
@@ -289,23 +319,23 @@ func (c *checker) implementsAll(cs *Scope, cl *ast.Class) {
 		for _, d := range k.Body {
 			switch n := d.(type) {
 			case *ast.Function:
-				have[n.Name] = true
+				have[canonName(n.Name)] = true
 			case *ast.Task:
-				have[n.Name] = true
+				have[canonName(n.Name)] = true
 			}
 		}
 	}
 	var all []ifaceMethod
 	for _, ref := range cl.ImplementsTypes {
 		if bs, bc := c.classRef(cs.Parent, ref); bc != nil && bc.IsInterfaceClass && bs != cs {
-			c.collectMethods(bs, bc, typeText(ref), 0, &all)
+			c.collectMethods(bs, bc, typeText(ref), &all, map[ifaceVisit]bool{})
 		} else if bc == nil {
 			return // an interface class that cannot be found may declare anything
 		}
 	}
 	for _, m := range all {
-		if !have[m.name] {
-			have[m.name] = true
+		if !have[canonName(m.name)] {
+			have[canonName(m.name)] = true
 			c.errorf(diag.CodeClassRule, "8.26.2", cl.Pos(), "class %q does not provide the method %q of interface class %q", cl.Name, m.name, m.owner.Name)
 		}
 	}

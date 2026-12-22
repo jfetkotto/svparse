@@ -41,16 +41,33 @@ func memoOf(t Type) *fingerprintMemo {
 // value worked out below the top is not kept: the depth bound may have cut it
 // short.
 func fingerprintAt(t Type, depth int) uint64 {
+	var subs typeMemo[Type, uint64]
+	return fingerprintIn(t, depth, &subs)
+}
+
+// fingerprintIn is fingerprintAt with the fingerprints of the aggregates
+// below the top already worked out in this walk, in subs: an aggregate used
+// by many members, at any depth, is walked once (see typeMemo).
+func fingerprintIn(t Type, depth int, subs *typeMemo[Type, uint64]) uint64 {
 	t = Resolve(t)
 	m := memoOf(t)
 	if m != nil && m.ok.Load() {
 		return m.v.Load()
 	}
-	h := fpHash{v: fnvOffset}
+	if depth > 0 {
+		if v, ok := subs.getAt(t, depth); ok {
+			return v
+		}
+	}
+	cuts := subs.cuts
+	h := fpHash{v: fnvOffset, subs: subs}
 	h.walk(t, depth)
 	if m != nil && depth == 0 {
 		m.v.Store(h.v)
 		m.ok.Store(true)
+	}
+	if m != nil && depth > 0 {
+		subs.putAt(t, h.v, depth, cuts)
 	}
 	return h.v
 }
@@ -69,6 +86,9 @@ type fpHash struct {
 	// seen numbers the aggregates already written, so that one used by many
 	// members is walked once. It is made when the first aggregate is.
 	seen map[Type]int
+	// subs are the fingerprints of the aggregates within, for the walk
+	// this hash is part of (see fingerprintIn).
+	subs *typeMemo[Type, uint64]
 }
 
 func (h *fpHash) byte(b byte) {
@@ -138,6 +158,7 @@ const (
 	tagUnion
 	tagEnum
 	tagVirtual
+	tagClass
 	tagOther
 	tagEnd
 )
@@ -145,6 +166,9 @@ const (
 func (h *fpHash) walk(t Type, depth int) {
 	t = Resolve(t)
 	if depth > maxDepth {
+		if h.subs != nil {
+			h.subs.cuts++
+		}
 		h.byte(tagDeep)
 		h.ptr(t)
 		return
@@ -159,7 +183,7 @@ func (h *fpHash) walk(t Type, depth int) {
 		// keeps.
 		if u = Resolve(u); memoOf(u) != nil {
 			h.byte(tagAgg)
-			h.u64(fingerprintAt(u, depth+1))
+			h.u64(fingerprintIn(u, depth+1, h.subs))
 			return
 		}
 		h.walk(u, depth+1)
@@ -238,12 +262,42 @@ func (h *fpHash) walk(t Type, depth int) {
 		if t.Base != nil {
 			sub(t.Base)
 		}
+	case *Class:
+		if t.Generic == nil {
+			h.byte(tagOther)
+			h.str("class")
+			h.ptr(t)
+			break
+		}
+		// A specialization is the class it was made from and the values of
+		// its parameters (LRM 8.25), which sameSpecialization compares: each
+		// written separately and summed, as the maps have no order.
+		h.byte(tagClass)
+		h.ptr(t.Generic)
+		var sum uint64
+		for sym, v := range t.params {
+			e := fpHash{v: fnvOffset}
+			e.ptr(sym)
+			e.u64(v.Hash())
+			sum += e.v
+		}
+		for sym, u := range t.types {
+			e := fpHash{v: fnvOffset}
+			e.ptr(sym)
+			e.u64(fingerprintIn(u, depth+1, h.subs))
+			sum += e.v
+		}
+		h.u64(sum)
+		h.bool(t.Elem != nil)
+		if t.Elem != nil {
+			sub(t.Elem)
+		}
 	case *VirtualInterface:
 		h.byte(tagVirtual)
 		h.str(t.Interface)
 		h.str(t.Modport)
 	default:
-		// A class, or anything else with no shape to compare: only itself.
+		// Anything else with no shape to compare: only itself.
 		h.byte(tagOther)
 		h.str(fmt.Sprintf("%T", t))
 		h.ptr(t)

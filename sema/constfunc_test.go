@@ -241,7 +241,7 @@ func TestConstantFunctionsInDimensions(t *testing.T) {
 endmodule`)
 	top := defScope(t, m, c, "top")
 	for name, want := range map[string]string{"v": "logic [15:0]", "w": "logic [7:0]", "arr": "int [0:15]"} {
-		ty, ds := m.TypeOf(top.syms[name])
+		ty, ds := m.TypeOf(top.syms[key(name)])
 		if len(ds) != 0 || ty.String() != want {
 			t.Errorf("%s: %v %v, want %s", name, ty, ds, want)
 		}

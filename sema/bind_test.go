@@ -278,7 +278,7 @@ module top; logic [7:0] v; e_t e; int i; string s; C co; D dd; real r; endmodule
 	cases := []struct{ expr, code string }{
 		{"nosuch + 1", diag.CodeUndeclared},
 		{"v + nosuch", diag.CodeUndeclared},
-		{"nosuch(1)", diag.CodeUndeclared},
+		{"nosuch(1)", ""}, // may be a task or function above top (LRM 23.8.1): elaboration's to say
 		{"co.missing", diag.CodeUndeclared},
 		{"co == dd", diag.CodeIncompatibleTypes},
 		{"s + 1", diag.CodeIncompatibleTypes},
@@ -514,7 +514,11 @@ func TestEvaluationLimitsAndErrors(t *testing.T) {
 	if _, ds := evalStr(t, m, s, "v + 1", nil); len(ds) == 0 || ds[0].Code != diag.CodeNotConstant {
 		t.Errorf("variable in a constant expression: %v", ds)
 	}
-	if _, ds := evalStr(t, m, s, "undefined_fn(1)", nil); len(ds) == 0 {
+	// In a module, a call no scope declares may be of a task or function above
+	// the instance (LRM 23.8.1), which only elaboration can tell; in $unit,
+	// which has nothing above it, it is reported.
+	us, _ := m.UnitScope("t.sv")
+	if _, ds := evalStr(t, m, us, "undefined_fn(1)", nil); len(ds) == 0 {
 		t.Error("unknown function")
 	}
 	if _, ds := evalStr(t, m, s, "$random", nil); len(ds) == 0 || ds[0].Code != diag.CodeNotConstant {
@@ -648,6 +652,18 @@ func TestCorpusTypesAndParameters(t *testing.T) {
 
 // FuzzBind types and evaluates every declaration of arbitrary source.
 func FuzzBind(f *testing.F) {
+	// Base classes and interface classes that lead back to themselves through
+	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
+	f.Add("package p;typedef A T class A extends T::B class B extends a")
+	f.Add("package p typedef A::B T class A extends T ... class B extends C")
+	f.Add("typedef class B; class A extends B; int x; endclass class B extends A; endclass class C; endclass module m; A a; C c; C r; initial begin r = 1 ? a : c; a.x = 1; end endmodule")
+	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
+	// A call with a ref formal of a named type, bound while the claim that
+	// resolves a typedef, struct, parameter or constant function holds it.
+	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule")
+	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef struct packed { logic [f(v):0] a; } s_t; localparam int P = f(v); function automatic int g(); byte_t y; return f(y); endfunction localparam int Q = g(); endpackage module m; p::s_t s; logic [p::P + p::Q:0] w; endmodule")
+	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
+	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module m #(parameter W = 4, parameter D = W*2) (input [W-1:0] a); localparam int X = $clog2(D) + {2{W}}; logic [X:0] v = a + 1; typedef struct packed {logic [W:0] f;} s_t; s_t s; endmodule")
 	f.Add("module m; function automatic int f(int n); int r = 1; for (int i = 1; i <= n; i++) r *= i; return n > 1 ? r : f(n - 1); endfunction localparam P = f(5); logic [f(3):0] v; endmodule")
 	f.Add("class A; int x; function int f(int y); return x + y; endfunction endclass module m; A a; localparam P = P + 1; int q[$]; endmodule")
@@ -705,8 +721,8 @@ endmodule`)
 	for name, want := range map[string][2]string{
 		"v": {"logic [7:0]", "logic [15:0]"}, "dbl": {"logic [15:0]", "logic [31:0]"},
 	} {
-		def, _ := m.TypeOf(top.syms[name])
-		in, ds := m.TypeOfIn(top.syms[name], env)
+		def, _ := m.TypeOf(top.syms[key(name)])
+		in, ds := m.TypeOfIn(top.syms[key(name)], env)
 		if len(ds) != 0 || def.String() != want[0] || in.String() != want[1] {
 			t.Errorf("%s: default %s, per instance %s %v; want %v", name, def, in, ds, want)
 		}

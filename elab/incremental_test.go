@@ -235,20 +235,101 @@ func TestIncrementalElaborationWithInterfaces(t *testing.T) {
 	t.Logf("%d instances took their children", taken)
 }
 
+// An interface instance the look-ahead works out (an element of an array whose
+// size is not constant here) finds the interface instance its port is
+// connected to through the instance around it. When that instance is taken
+// over by a later elaboration, its ports are connected to the later design's
+// interface instances, and so must be what the look-ahead found.
+func TestIncrementalElaborationLookAheadPorts(t *testing.T) {
+	common := map[string]string{
+		"a.sv": "interface bus #(parameter int W = 8); logic [W-1:0] d; endinterface\n",
+		"b.sv": "interface wrap (bus p); endinterface\n",
+		"d.sv": "module c (bus pp); g u (.gp(pp)); endmodule\n",
+		"e.sv": "module top; bus #(4) s(); c k (.pp(s)); o z (); endmodule\n",
+		"f.sv": "module o; endmodule\n",
+	}
+	cases := []struct{ name, g, extra string }{
+		{"module port", "module g (bus gp); logic q; wrap w [q] (.p(gp)); logic [3:0] x; assign x = w.p.d; endmodule\n", ""},
+		{"nested interface", "module g (bus gp); logic q; outer w [q] (.op(gp)); logic [3:0] x; assign x = w.i.p.d; endmodule\n",
+			"interface outer (bus op); wrap i (.p(op)); endinterface\n"},
+		{"generate block", "module g (bus gp); logic q; if (1) begin : b wrap w [q] (.p(gp)); logic [3:0] x; assign x = w.p.d; end endmodule\n", ""},
+	}
+	for _, tc := range cases {
+		srcs := map[string]string{"c.sv": tc.g, "b2.sv": tc.extra}
+		for k, v := range common {
+			srcs[k] = v
+		}
+		ed := newEditor(srcs)
+		opts := Options{Tops: []string{"top"}, CheckAssignments: true}
+		taken := 0
+		for step := 0; step < 3; step++ {
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("%s step %d: incremental elaboration differs from scratch:\n%s", tc.name, step, firstDifference(b, a))
+			}
+			checkLinks(t, fmt.Sprintf("%s step %d scratch", tc.name, step), scr)
+			checkLinks(t, fmt.Sprintf("%s step %d", tc.name, step), inc)
+			taken += inc.taken
+			ed.srcs["f.sv"] = strings.Replace(ed.srcs["f.sv"], "endmodule", "logic zz; endmodule", 1)
+		}
+		if taken == 0 {
+			t.Errorf("%s: no instance took its children from the elaboration before", tc.name)
+		}
+	}
+}
+
 // checkLinks requires the pointers of a design to stay inside it: a child's
 // parent is the node that holds it, a generate block's instance environment is
-// that of the instance around it, and a port connected to an interface instance
-// is connected to one of the design.
+// that of the instance around it, a port connected to an interface instance
+// is connected to one of the design, a node the look-ahead made is held by its
+// parent, and what the look-ahead found through a port is the environment of
+// a node of the design or of one the look-ahead made.
 func checkLinks(t *testing.T, name string, d *Design) {
 	t.Helper()
 	in := map[*Node]bool{}
-	d.Walk(func(n *Node) bool { in[n] = true; return true })
+	envs := map[*sema.Env]bool{}
+	var shadows func(n *Node, f func(*Node))
+	shadows = func(n *Node, f func(*Node)) {
+		if n.ahead == nil {
+			return
+		}
+		for _, s := range n.ahead.shadows {
+			f(s)
+			shadows(s, f)
+		}
+	}
+	d.Walk(func(n *Node) bool {
+		in[n] = true
+		envs[n.Env] = true
+		shadows(n, func(s *Node) { envs[s.Env] = true })
+		return true
+	})
 	bad := 0
 	report := func(format string, args ...any) {
 		if bad++; bad <= 3 {
 			t.Errorf("%s: "+format, append([]any{name}, args...)...)
 		}
 	}
+	ahead := func(n *Node) {
+		if n.ahead == nil {
+			return
+		}
+		for _, s := range n.ahead.shadows {
+			if s.Parent != n {
+				report("look-ahead node %s of %s has another parent", s.Name, n.Path())
+			}
+		}
+		for sym, env := range n.ahead.ports {
+			if env != nil && !envs[env] {
+				report("the look-ahead of %s found port %s connected to an interface instance that is not in the design", n.Path(), sym.Name)
+			}
+		}
+	}
+	d.Walk(func(n *Node) bool {
+		ahead(n)
+		shadows(n, ahead)
+		return true
+	})
 	d.Walk(func(n *Node) bool {
 		for _, c := range n.Children {
 			if c.Parent != n {
@@ -356,6 +437,237 @@ func TestIncrementalElaborationRespectsTheInstanceLimit(t *testing.T) {
 			if x, y := Dump(inc, ids), Dump(scr, sds); x != y {
 				t.Fatalf("limit %d, a has %d: incremental differs from scratch:\n%s", limit, n, firstDifference(y, x))
 			}
+		}
+	}
+}
+
+// A name that leads into another instance (LRM 23.6, 23.8), written where the
+// body that holds it is built (a port connection, an override, an array or
+// loop bound) or checked, is decided by the rest of the design: narrowing or
+// renaming pc in core changes what the bodies of wrap find, though nothing in
+// wrap changed, nor in the copy of wrap's body that B takes from A's. An
+// instance unrelated to the change is still taken over.
+func TestIncrementalElaborationHierarchicalNames(t *testing.T) {
+	core := func(decl string) string { return "module core; " + decl + " endmodule\n" }
+	edits := []string{core("logic [3:0] pc;"), core("logic [7:0] pq;"), core("logic [7:0] pc;")}
+	sub := "module sub(input logic [7:0] x); endmodule\n"
+	twice := "module A; wrap w(); endmodule\nmodule B; wrap w(); endmodule\nmodule top; core c(); A a(); B b(); other o(); endmodule\n"
+	psub := "module psub #(int W = 1)(); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n"
+	cases := []struct{ name, wrap, top string }{
+		{"absolute connection", "module wrap; sub s(.x(top.c.pc)); endmodule\n", ""},
+		{"upward connection", "module wrap; sub s(.x(c.pc)); endmodule\n", ""},
+		{"connection one level down", "module mid; sub s(.x(top.c.pc)); endmodule\nmodule wrap; mid m(); endmodule\n", ""},
+		{"through a generate block", "module wrap; sub s(.x(top.g.c.pc)); endmodule\n",
+			"module top; if (1) begin : g core c(); end wrap w(); other o(); endmodule\n"},
+		{"override", "module wrap; psub #(.W($bits(top.c.pc))) s(); endmodule\n", ""},
+		{"instance array bound", "module wrap; leaf l[$bits(top.c.pc)] (); endmodule\n", ""},
+		{"generate loop bound", "module wrap; for (genvar i = 0; i < $bits(top.c.pc); i++) begin : g leaf l(); end endmodule\n", ""},
+		{"module with an interface port", "module wrap(bus p); sub s(.x(top.c.pc)); endmodule\n",
+			"module top; bus b(); core c(); wrap w(.p(b)); other o(); endmodule\n"},
+		{"own parameter, body copied", "module wrap; localparam int P = $bits(top.c.pc); if (P == 8) begin : g leaf l(); end endmodule\n", twice},
+		{"parameter default, body copied", "module wrap #(int P = $bits(top.c.pc)); if (P == 8) begin : g leaf l(); end endmodule\n", twice},
+		{"hierarchical interface connection", "module bsub(bus p); logic [7:0] q; assign q = p.d; endmodule\nmodule wrap; bsub s(.p(top.c.b)); endmodule\n", ""},
+		{"port type in child", "module tsub(input logic [$bits(top.c.pc)-1:0] x); leaf l[$bits(x)] (); endmodule\nmodule wrap; logic [7:0] v; tsub s(.x(v)); endmodule\n", ""},
+		{"port default in child", "module tsub(input logic [$bits(top.c.pc)-1:0] x = '0); leaf l[$bits(x)] (); endmodule\nmodule wrap; tsub s(); endmodule\n", ""},
+		{"member in child", "module tsub; logic [$bits(top.c.pc)-1:0] y; leaf l[$bits(y)] (); endmodule\nmodule wrap; tsub s(); endmodule\n", ""},
+		{"typedef in child", "module tsub; typedef logic [$bits(top.c.pc)-1:0] t; leaf l[$bits(t)] (); endmodule\nmodule wrap; tsub s(); endmodule\n", ""},
+		{"connected member", "module wrap; logic [$bits(top.c.pc)-1:0] v; sub s(.x(v)); endmodule\n", ""},
+		{"type of a hierarchical name", "module wrap; var type(top.c.pc) v; sub s(.x(v)); endmodule\n", ""},
+		{"function", "module wrap; function automatic int f(); return $bits(top.c.pc); endfunction leaf l[f()] (); endmodule\n", ""},
+		{"interface member", "interface ifc; logic [$bits(top.c.pc)-1:0] d; endinterface\nmodule wrap; ifc i(); leaf l[$bits(i.d)] (); endmodule\n", ""},
+		{"interface port member", "interface ifc; logic [$bits(top.c.pc)-1:0] d; endinterface\nmodule isub(ifc p); leaf l[$bits(p.d)] (); endmodule\nmodule wrap; ifc i(); isub s(.p(i)); endmodule\n", ""},
+		{"downward into a member typed upward", "module mid; logic [$bits(top.c.pc)-1:0] d; endmodule\nmodule wrap; mid m(); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"downward into a port typed upward", "module mid(input logic [$bits(top.c.pc)-1:0] d); endmodule\nmodule wrap; logic [7:0] z; mid m(.d(z)); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"downward, two levels", "module mid2; logic [$bits(top.c.pc)-1:0] d; endmodule\nmodule mid; mid2 n(); logic [$bits(n.d)-1:0] d; endmodule\nmodule wrap; mid m(); leaf l[$bits(m.d)] (); endmodule\n", ""},
+		{"downward through a block that declares the name again", "module xo; logic [$bits(top.c.pc)-1:0] x; endmodule\nmodule ch; logic c; if (1) begin : g xo c(); logic [$bits(c.x)-1:0] d; end endmodule\nmodule wrap; ch c(); leaf l[$bits(c.g.d)] (); endmodule\n", ""},
+		{"generate if", "module wrap; if ($bits(top.c.pc) == 8) begin : g leaf l(); end endmodule\n", ""},
+		{"generate case", "module wrap; case ($bits(top.c.pc)) 8: begin : g leaf l(); end default: begin : h end endcase endmodule\n", ""},
+	}
+	for _, tc := range cases {
+		for _, check := range []bool{false, true} {
+			top := tc.top
+			if top == "" {
+				top = "module top; core c(); wrap w(); other o(); endmodule\n"
+			}
+			first, steps := core("logic [7:0] pc;"), edits
+			if strings.Contains(tc.wrap, "bsub") {
+				first = core("bus #(8) b();")
+				steps = []string{core("bus #(4) b();"), core("bus #(8) bb();"), first}
+			}
+			ed := newEditor(map[string]string{
+				"a.sv": first, "b.sv": sub + psub + tc.wrap, "t.sv": top,
+				"i.sv": "interface bus #(int W = 8); logic [W-1:0] d; endinterface\n",
+				"o.sv": "module other; leaf l(); endmodule\n",
+			})
+			opts := Options{Tops: []string{"top"}, CheckAssignments: check}
+			ed.elaborate(opts)
+			for i, src := range steps {
+				ed.srcs["a.sv"] = src
+				inc, ids, scr, sds := ed.elaborate(opts)
+				if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+					t.Errorf("%s (checks %v), edit %d: incremental elaboration differs from scratch:\n%s", tc.name, check, i, firstDifference(b, a))
+				}
+				if inc.taken == 0 {
+					t.Errorf("%s (checks %v), edit %d: other was not taken over", tc.name, check, i)
+				}
+			}
+		}
+	}
+}
+
+// nodeAt is the node of d at the path, or nil.
+func nodeAt(d *Design, path ...string) *Node {
+	var at *Node
+	for _, t := range d.Tops {
+		if t.Name == path[0] {
+			at = t
+		}
+	}
+	for _, name := range path[1:] {
+		if at == nil {
+			return nil
+		}
+		var next *Node
+		for _, c := range at.Children {
+			if c.Name == name {
+				next = c
+			}
+		}
+		at = next
+	}
+	return at
+}
+
+// A name into an instance the body declares itself, also in a generate block,
+// or through it into one that instance declares ("c.d", "c.gg.q", LRM 23.6),
+// is decided by the definitions it crosses, which the body notes: editing any
+// of them is seen, and editing something else leaves the body to be taken
+// over.
+func TestIncrementalElaborationDownwardNames(t *testing.T) {
+	child := func(body string) string { return "module ch #(parameter int W = 8); " + body + " endmodule\n" }
+	grand := func(body string) string { return "interface gi; " + body + " endinterface\n" }
+	bodies := []string{
+		"module wrap; ch c (); sub s1 (.x(c.d)); sub s2 (.x(c.gg.q)); endmodule\n",
+		"module wrap; ch #(.W(8)) c (); psub #(.W($bits(c.d))) p (); leaf l [$bits(c.gg.q)] (); endmodule\n",
+		"module wrap #(parameter int P = $bits(c.d)); ch c (); if (P == 8) begin : g leaf l (); end endmodule\n",
+		"module wrap; ch c (); for (genvar i = 0; i < $bits(c.gg.q); i++) begin : g leaf l (); end endmodule\n",
+		"module wrap; ch c (); for (genvar i = 0; i < 2; i++) begin : g ch c (); sub s (.x(c.d)); sub t (.x(c.gg.q)); end endmodule\n",
+	}
+	edits := []struct{ file, src string }{
+		{"c.sv", child("logic [W/2-1:0] d; gi gg ();")},
+		{"c.sv", child("logic [W-1:0] dd; gi gg ();")},
+		{"c.sv", ""},
+		{"c.sv", "interface ch; logic [3:0] d; gi gg (); endinterface\n"},
+		{"c.sv", "module ch #(parameter int W = 4); logic [W-1:0] d; gi gg (); endmodule\n"},
+		{"c.sv", child("logic [W-1:0] d; gj gg ();")},
+		{"c.sv", child("logic [W-1:0] d; gi gg ();")},
+		{"g.sv", grand("logic [3:0] q;")},
+		{"g.sv", grand("logic [7:0] qq;")},
+		{"g.sv", ""},
+		{"g.sv", grand("logic [7:0] q;")},
+		{"o.sv", "module other; leaf l (); logic zz; endmodule\n"},
+	}
+	for bi, body := range bodies {
+		for _, check := range []bool{false, true} {
+			ed := newEditor(map[string]string{
+				"c.sv": child("logic [W-1:0] d; gi gg ();"),
+				"g.sv": grand("logic [7:0] q;"),
+				"j.sv": "interface gj; logic [1:0] q; endinterface\n",
+				"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n",
+				"w.sv": body,
+				"o.sv": "module other; leaf l (); endmodule\n",
+				"t.sv": "module top; wrap w (); other o (); endmodule\n",
+			})
+			opts := Options{Tops: []string{"top"}, CheckAssignments: check}
+			prev, _, _, _ := ed.elaborate(opts)
+			for i, ch := range edits {
+				before := nodeAt(prev, "top", "w", "c")
+				ed.srcs[ch.file] = ch.src
+				inc, ids, scr, sds := ed.elaborate(opts)
+				if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+					t.Errorf("body %d (checks %v), edit %d: incremental elaboration differs from scratch:\n%s", bi, check, i, firstDifference(b, a))
+				}
+				if ch.file == "o.sv" && (before == nil || nodeAt(inc, "top", "w", "c") != before) {
+					t.Errorf("body %d (checks %v): wrap was not taken over after an edit of other", bi, check)
+				}
+				prev = inc
+			}
+		}
+	}
+}
+
+// Random edits of a design that names things in other instances in each of
+// the ways a body can (downward, through its own name or its definition's,
+// through a generate block, one not built, or an array element, upward, from
+// the top, into a child whose member or port is typed through another
+// instance), each elaboration taking what the last found, match elaborating
+// from nothing.
+func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
+	names := []string{"c.d", "c.gg.q", "wrap.c.d", "w.c.d", "top.w.c.d", "top.k.d", "k.d", "g.c2.d", "h.c3.d", "ca[0].d", "cb.d", "m.d", "m.m2.d"}
+	files := map[string][]string{
+		"c.sv": {
+			"module ch #(parameter int W = 8); logic [W-1:0] d; gi gg (); endmodule\n",
+			"module ch #(parameter int W = 4); logic [W-1:0] d; gi gg (); endmodule\n",
+			"module ch #(parameter int W = 8); logic [W-1:0] dd; gi gg (); endmodule\n",
+			"interface ch; logic [3:0] d; gi gg (); endinterface\n",
+			"",
+		},
+		"g.sv": {"interface gi; logic [7:0] q; endinterface\n", "interface gi; logic [3:0] q; endinterface\n", ""},
+		"k.sv": {"module kk; logic [7:0] d; endmodule\n", "module kk; logic [3:0] d; endmodule\n", "module kk; endmodule\n"},
+		"t.sv": {
+			"module top; kk k (); wrap w (); other o (); endmodule\n",
+			"module top; kk k (); wrap w (); other o (); logic zz; endmodule\n",
+			"module top; wrap w (); other o (); endmodule\n",
+		},
+		"o.sv": {"module other; leaf l (); endmodule\n", "module other; leaf l (); logic zz; endmodule\n"},
+		"m.sv": {
+			"module mid; logic [$bits(top.k.d)-1:0] d; ch m2 (); endmodule\n",
+			"module mid; logic [7:0] d; ch m2 (); endmodule\n",
+			"module mid (input logic [$bits(top.k.d)-1:0] pd); logic [$bits(pd)-1:0] d; ch m2 (); endmodule\n",
+			"module mid; ch m2 (); logic [$bits(m2.d)-1:0] d; endmodule\n",
+			"module mid; ch m2 (); logic [$bits(m2.gg.q)-1:0] d; endmodule\n",
+			"module mx; logic [$bits(top.k.d)-1:0] d; endmodule\nmodule mid; logic gm; if (1) begin : g mx gm (); logic [$bits(gm.d)-1:0] e; end ch m2 (); logic [7:0] d; endmodule\n",
+			"module mid; logic gm; if (1) begin : g kk gm (); logic [$bits(gm.d)-1:0] e; end ch m2 (); logic [$bits(g.e)-1:0] d; endmodule\n",
+			"module mid; typedef struct packed { logic [1:0] d; } st; ch m2 (); function automatic int f(); st m2; return $bits(m2.d); endfunction logic [f()-1:0] d; endmodule\n",
+		},
+		"u.sv": {
+			"module tsub (input logic [$bits(top.k.d)-1:0] x); leaf l [$bits(x)] (); endmodule\n",
+			"module tsub (input logic [7:0] x); leaf l [$bits(x)] (); endmodule\n",
+			"module tsub (input logic [$bits(top.k.d)-1:0] x = '0); leaf l [$bits(x)] (); endmodule\n",
+			"module tsub; logic [$bits(top.k.d)-1:0] y; leaf l [$bits(y)] (); endmodule\n",
+		},
+	}
+	for seed := int64(0); seed < 40; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		var body strings.Builder
+		body.WriteString("module wrap; ch c (); ch ca [2] (); ch cb (); if (1) begin : g ch c2 (); end if (0) begin : h kk c3 (); end\n")
+		body.WriteString("  mid m (); dn dd (); tsub t ();\n")
+		for i := range 3 {
+			fmt.Fprintf(&body, "  sub s%d (.x(%s));\n", i, names[rng.Intn(len(names))])
+		}
+		fmt.Fprintf(&body, "  psub #(.W($bits(%s))) p ();\nendmodule\n", names[rng.Intn(len(names))])
+		srcs := map[string]string{
+			"s.sv": "module sub (input logic [7:0] x); endmodule\nmodule psub #(parameter int W = 1) (); logic [W-1:0] v; logic [7:0] u; assign v = u; endmodule\nmodule leaf; endmodule\n" +
+				"module dn; mid m (); leaf lm [$bits(m.d)] (); leaf lq [$bits(m.m2.d)] (); leaf lg [$bits(m.g.e)] (); endmodule\n",
+			"w.sv": body.String(),
+		}
+		for f, vs := range files {
+			srcs[f] = vs[0]
+		}
+		ed := newEditor(srcs)
+		opts := Options{Tops: []string{"top"}, CheckAssignments: seed%2 == 0}
+		for step := 0; step < 10; step++ {
+			inc, ids, scr, sds := ed.elaborate(opts)
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("seed %d step %d: incremental elaboration differs from scratch:\n%s\n%s", seed, step, ed.srcs["w.sv"], firstDifference(b, a))
+			}
+			keys := make([]string, 0, len(files))
+			for f := range files {
+				keys = append(keys, f)
+			}
+			sort.Strings(keys)
+			f := keys[rng.Intn(len(keys))]
+			ed.srcs[f] = files[f][rng.Intn(len(files[f]))]
 		}
 	}
 }

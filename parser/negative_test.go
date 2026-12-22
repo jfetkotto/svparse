@@ -1101,6 +1101,29 @@ func TestTypeParameterListContinuation(t *testing.T) {
 	)
 }
 
+// A type parameter's default may stand on the line after its "=" (LRM A.2.1.1
+// type_assignment); a declaration there, or a type that does not end the
+// assignment, is still reported.
+func TestTypeDefaultOnTheNextLine(t *testing.T) {
+	mustAccept(t,
+		"module m;\n localparam type T =\n logic [7:0];\n parameter type U =\n int unsigned;\nendmodule",
+		"module m;\n localparam type T = int, U =\n bit signed [1:0] [3:0], V =\n byte;\nendmodule",
+		"module m #(parameter type T =\n int unsigned) ();\n parameter type U =\n logic;\nendmodule",
+		"class c;\n localparam type T =\n shortint unsigned;\nendclass",
+		"module m;\n int x, y;\n initial x =\n int'(y);\nendmodule",
+	)
+	mustReport(t,
+		"module m;\n localparam type T =\n int x;\nendmodule",
+		"module m;\n localparam type T =\n int unsigned x;\nendmodule",
+		"module m;\n localparam type T =\n logic [7:0] x;\nendmodule",
+		"module m;\n localparam type T =\n logic [7:0]\nendmodule",
+		"module m;\n localparam type T =\n logic [7:;\nendmodule",
+		"module m;\n localparam type T =\n int unsigned unsigned;\nendmodule",
+		"module m;\n localparam type T =\n int, ;\nendmodule",
+		"module m;\n localparam type T =\n int\n int y;\nendmodule",
+	)
+}
+
 // A name after a value parameter continues its list_of_param_assignments (LRM
 // 6.20.1, A.2.1.1), so it takes the type and the localparam keyword; a
 // malformed continuation is reported.
@@ -1118,5 +1141,30 @@ func TestValueParameterListContinuation(t *testing.T) {
 		"module m #(int A = 1, B = 2 C) (); endmodule",
 		"module m #(localparam int A = 1, 5) (); endmodule",
 		"module m #(int A = 1, ) (); endmodule",
+	)
+}
+
+// An escaped identifier is the simple identifier of the same characters (LRM
+// 5.6.1), so an end label or a non-ANSI port declaration matches it whichever
+// is escaped; a different name, escaped or not, is still reported.
+func TestEscapedIdentifierMatches(t *testing.T) {
+	mustAccept(t,
+		"module \\m ; endmodule : m",
+		"module m; endmodule : \\m ",
+		"module m; initial begin : \\b end : b endmodule",
+		"module m; initial fork : b join : \\b endmodule",
+		"class \\C ; endclass : C",
+		"function int f(); return 1; endfunction : \\f ",
+		"module m(\\a , b); input a; output \\b ; endmodule",
+	)
+	mustReport(t,
+		"module \\m ; endmodule : n",
+		"module m; endmodule : \\n ",
+		"module m; initial begin : \\b end : c endmodule",
+		"module m; initial begin : b end : \\b2 endmodule",
+		"module \\m+ ; endmodule : m",
+		"module m(\\a ); input b; endmodule",
+		"module m(a); input \\b ; endmodule",
+		"module m(\\a , a); input a; input \\a ; endmodule",
 	)
 }

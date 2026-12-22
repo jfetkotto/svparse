@@ -5,13 +5,15 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // clockingRules checks the clocking blocks of a design element against LRM
 // chapter 14: one default and one global clocking, a clocking event, skews
-// that are not negative, output expressions that can be driven, drives that
-// are nonblocking and go to output clockvars, and cycle delays that have a
-// default clocking to count cycles of.
+// that are not negative, output expressions that can be driven, and cycle
+// delays that have a default clocking to count cycles of. The clockvars an
+// expression names, and the drives of them, are checked where the name walker
+// binds the expression (clockvars, clockingDrive), with its scope.
 func (c *nameChecker) clockingRules(n *ast.Container) {
 	if c.suppress > 0 {
 		return
@@ -24,13 +26,9 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
 	}
 	defaults, disables, globals := 0, 0, 0
-	clockings := map[string]*ast.Clocking{}
 	for _, d := range n.Body {
 		switch k := d.(type) {
 		case *ast.Clocking:
-			if k.Name != "" {
-				clockings[k.Name] = k
-			}
 			if k.Default {
 				defaults++
 				if defaults > 1 {
@@ -84,67 +82,53 @@ func (c *nameChecker) clockingRules(n *ast.Container) {
 			}
 		}
 	}
-	if len(clockings) == 0 && defaults == 0 {
-		// Only cycle delays can be wrong without a clocking block.
-		c.cycleDelays(n, add)
-		return
-	}
-	cb := func(e ast.Expr) (*ast.Clocking, string) {
-		m, ok := unparen(e).(*ast.MemberSelect)
-		if !ok {
-			return nil, ""
-		}
-		id, ok := m.X.(*ast.Ident)
-		if !ok {
-			return nil, ""
-		}
-		return clockings[id.Name], m.Member
-	}
-	direction := func(k *ast.Clocking, name string) (string, bool) {
-		for i := range k.Items {
-			for _, sg := range k.Items[i].Signals {
-				if sg.Name == name {
-					return k.Items[i].Direction, true
-				}
-			}
-		}
-		return "", false
-	}
-	ast.Inspect(n, func(x ast.Node) bool {
-		switch v := x.(type) {
-		case *ast.MemberSelect:
-			if k, member := cb(v); k != nil {
-				if _, found := direction(k, member); !found && !hasDefaultItem(k, member) {
-					add("14.7", v.Pos(), "clocking block "+k.Name+" has no signal "+member+"")
-				}
-			}
-		case *ast.Assign:
-			if k, member := cb(v.LHS); k != nil {
-				dir, found := direction(k, member)
-				switch {
-				case !found:
-				case v.Op != "<=":
-					add("14.16", v.LHS.Pos(), "a clocking drive is a nonblocking assignment")
-				case dir == "input":
-					add("14.16", v.LHS.Pos(), "clockvar "+member+" is an input and cannot be driven")
-				}
-			}
-		case *ast.ContinuousAssign:
-			for i := range v.Assigns {
-				if k, _ := cb(v.Assigns[i].LHS); k != nil {
-					add("14.16", v.Assigns[i].LHS.Pos(), "a clocking drive is a procedural nonblocking assignment, not a continuous one")
-				}
-			}
-			return false
-		}
-		return true
-	})
 	if defaults == 0 {
 		c.cycleDelays(n, add)
 	}
 }
 
-func hasDefaultItem(k *ast.Clocking, name string) bool { return false }
+// clockvarDirection is the direction clocking block k declares its clockvar
+// name with, and whether it declares one.
+func clockvarDirection(k *ast.Clocking, name string) (string, bool) {
+	for i := range k.Items {
+		for _, sg := range k.Items[i].Signals {
+			if ident.Same(sg.Name, name) {
+				return k.Items[i].Direction, true
+			}
+		}
+	}
+	return "", false
+}
+
+func (c *nameChecker) clockingErr(clause string, at ast.Position, msg string) {
+	c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: clause, Severity: diag.Error, Range: at, Message: msg})
+}
+
+// hasClocking reports whether the design declares a clocking block, worked out
+// once per check: without one no "cb.x" can name a clockvar, and the
+// expressions need not be looked into for them.
+func (c *nameChecker) hasClocking() bool {
+	if c.clockingSeen == 0 {
+		c.findClocking()
+	}
+	return c.clockingSeen == 2
+}
+
+func (c *nameChecker) findClocking() {
+	c.clockingSeen = 1
+	for _, s := range c.m.nodes {
+		if s.Kind != ScopeClocking {
+			continue
+		}
+		c.clockingSeen = 2
+		if k, ok := s.Node.(*ast.Clocking); ok && k.Name != "" {
+			if c.clockingNames == nil {
+				c.clockingNames = map[string]bool{}
+			}
+			c.clockingNames[canonName(k.Name)] = true
+		}
+	}
+}
 
 // cycleDelays reports "##n" in a procedural statement of a scope that has no
 // default clocking (LRM 14.11).

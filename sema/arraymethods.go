@@ -44,14 +44,15 @@ func (b *binder) evalMethod(n *BCall) (Const, bool) {
 		if v.Kind != ConstArray {
 			return b.notConst("13.4.3", n.src, "the array has no constant value")
 		}
-		return intConst(svint.FromInt64(32, int64(len(v.Elems))).AsSigned()), true
+		return intConst(svint.FromInt64(32, int64(v.Len())).AsSigned()), true
 	}
 	return b.evalArrayMethod(n)
 }
 
 // arrayItems lists the elements of an array value with the index of each:
 // a fixed-size array's from its left bound, a dynamic array's or queue's from
-// 0, an associative array's keys in order.
+// 0, an associative array's keys in order. A compact array is written out
+// (see Const.Elems), so callers limit its Len first (maxConstDense).
 func arrayItems(t Type, v Const) (elems, index []Const, ok bool) {
 	switch t := Resolve(t).(type) {
 	case *UnpackedArray:
@@ -59,20 +60,20 @@ func arrayItems(t Type, v Const) (elems, index []Const, ok bool) {
 			return nil, nil, false
 		}
 		for i, k := range rangeIndices(t.Range) {
-			if i >= len(v.Elems) {
+			if i >= v.Len() {
 				break
 			}
 			index = append(index, intConst(svint.FromInt64(32, k).AsSigned()))
 		}
-		return v.Elems[:len(index)], index, true
+		return v.dense()[:len(index)], index, true
 	case *DynamicArray, *Queue:
 		if v.Kind != ConstArray {
 			return nil, nil, false
 		}
-		for i := range v.Elems {
+		for i := range v.Len() {
 			index = append(index, intConst(svint.FromInt64(32, int64(i)).AsSigned()))
 		}
-		return v.Elems, index, true
+		return v.dense(), index, true
 	case *AssocArray:
 		if v.Kind != ConstAssoc {
 			return nil, nil, false
@@ -156,7 +157,7 @@ func constSame(a, c Const) bool {
 		return a.Kind == c.Kind && a.obj == c.obj
 	}
 	if a.Kind == ConstArray || a.Kind == ConstAssoc || c.Kind == ConstArray || c.Kind == ConstAssoc {
-		if a.Kind != c.Kind || len(a.Elems) != len(c.Elems) || len(a.Keys) != len(c.Keys) {
+		if a.Kind != c.Kind || a.Len() != c.Len() || len(a.Keys) != len(c.Keys) {
 			return false
 		}
 		for i := range a.Keys {
@@ -164,12 +165,12 @@ func constSame(a, c Const) bool {
 				return false
 			}
 		}
-		for i := range a.Elems {
-			if !constSame(a.Elems[i], c.Elems[i]) {
-				return false
-			}
-		}
-		return true
+		same := true
+		eachPair(a, c, func(_ int, x, y Const) bool {
+			same = constSame(x, y)
+			return same
+		})
+		return same
 	}
 	if a.Kind == ConstInt && c.Kind == ConstInt {
 		return svint.Truth(svint.CaseEq(a.Int, c.Int)) == svint.Bit1
@@ -194,6 +195,9 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 	v, ok := b.eval(n.Recv)
 	if !ok {
 		return Const{}, false
+	}
+	if v.Len() > maxConstDense {
+		return b.denseLimitAt(n.src, n.Recv.Type())
 	}
 	elems, index, ok := arrayItems(n.Recv.Type(), v)
 	if !ok {
@@ -304,6 +308,9 @@ func (b *binder) orderArray(n *BCall, t Type, v Const) (Const, bool) {
 	}
 	if _, isAssoc := Resolve(t).(*AssocArray); isAssoc {
 		return b.notConst("7.12.2", n.src, "an associative array cannot be %sed", strings.TrimSuffix(n.Method, "e"))
+	}
+	if v.Len() > maxConstDense {
+		return b.denseLimitAt(n.src, t)
 	}
 	elems, index, ok := arrayItems(t, v)
 	if !ok {

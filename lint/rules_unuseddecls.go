@@ -3,6 +3,7 @@ package lint
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -204,7 +205,7 @@ func checkUnusedWildcardImports(c *Context) {
 	for _, f := range c.Files() {
 		us, _ := c.Model.UnitScope(f.Path)
 		ast.Walk(&importWalker{c: c, scope: us, checked: u.checked, found: func(s *sema.Scope, n *ast.Import) {
-			k := imp{s, n.Package}
+			k := imp{s, ident.Canon(n.Package)} // either spelling is one import (LRM 5.6.1)
 			if _, dup := at[k]; !dup {
 				at[k] = n
 				order = append(order, k)
@@ -217,15 +218,15 @@ func checkUnusedWildcardImports(c *Context) {
 	used := map[imp]bool{}
 	for ref := range u.via {
 		for s, n := ref.scope, 0; s != nil && n < 10000; s, n = s.Parent, n+1 {
-			if k := (imp{s, ref.pkg}); at[k] != nil {
+			if k := (imp{s, ident.Canon(ref.pkg)}); at[k] != nil {
 				used[k] = true
 				break
 			}
 		}
 	}
 	for _, k := range order {
-		if !used[k] && !deliberatelyUnused.MatchString(k.pkg) {
-			c.Report(at[k].Pos(), "nothing is used through the wildcard import of %q", k.pkg)
+		if !used[k] && !deliberatelyUnused.MatchString(at[k].Package) {
+			c.Report(at[k].Pos(), "nothing is used through the wildcard import of %q", at[k].Package)
 		}
 	}
 }

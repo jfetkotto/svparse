@@ -8,6 +8,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -15,6 +16,7 @@ import (
 // "#(...)" list or by a defparam. It is evaluated where it was written (scope,
 // env), not in the instance it applies to.
 type override struct {
+	name  string   // the parameter's name as written, for a message
 	expr  ast.Expr // nil for ".P()", which leaves the default
 	scope *sema.Scope
 	env   *sema.Env
@@ -83,7 +85,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	}
 	for _, dp := range forwarded {
 		if len(dp.path) == 1 {
-			overrides[dp.path[0]] = override{expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at} // a defparam beats a #() override
+			overrides[ident.Canon(dp.path[0])] = override{name: dp.path[0], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at} // a defparam beats a #() override
 		} else {
 			n.defparams = append(n.defparams, dp)
 		}
@@ -91,6 +93,8 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	// What the instance's parameters are given from outside. Everything the body
 	// builds below follows from it and the definition (see share.go), so an
 	// instance given the same has the same body.
+	hits, outerOn, outer := e.hierHits, e.inParams, e.paramRefs
+	e.inParams, e.paramRefs = true, nil
 	in := e.paramInputs(n, scope, overrides)
 	startEvents := e.events
 	var tmpl *template
@@ -99,17 +103,29 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	}
 	if tmpl != nil {
 		e.useTemplate(n, tmpl)
+		e.missingOverrides(n, in)
 	} else {
 		e.finishParams(n, scope, in)
 	}
+	paramHier := e.hierHits != hits
+	paramRefs := e.paramRefs
+	e.inParams, e.paramRefs = outerOn, outer
 
 	if e.recursive(n) {
 		e.events++
 		e.errorf(diag.CodeRecursiveInstantiation, "23.3", at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
 		return n
 	}
+	// The ports are bound in n's environment while the parent's frame is
+	// current; a hierarchical name in a port's type, default or interface is
+	// n's own (buildNamed), and n is not taken over (LRM 23.3.2, 23.6).
+	connHier := false
 	if connect != nil {
+		outerEnv, outerHier := e.connEnv, e.connHier
+		e.connEnv, e.connHier = n.Env, false
 		connect(n) // before the body, so interface ports are known to the children
+		connHier = e.connHier
+		e.connEnv, e.connHier = outerEnv, outerHier
 	}
 	if tmpl != nil && hasInterfacePort(n) {
 		// Not reached for a definition kept as a template, which has none; do it
@@ -118,11 +134,16 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		e.dropTemplate(tmpl)
 		n.Env.Types = maps.Clone(n.Env.Types)
 		n.Params = nil
+		hits := e.hierHits
+		e.inParams, e.paramRefs = true, paramRefs
 		e.evalParams(n, scope, in.syms, in.overridden, in.typeOverrides)
+		paramRefs = e.paramRefs
+		e.inParams, e.paramRefs = outerOn, outer
+		paramHier = paramHier || e.hierHits != hits
 		n.sig = signature(n)
 		tmpl = nil
 	}
-	if e.tryTakeOver(n, in, forwarded) {
+	if !connHier && e.tryTakeOver(n, in, forwarded) {
 		return n
 	}
 	if tmpl != nil {
@@ -147,7 +168,10 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		}
 	}
 	parentFrame := e.fr
-	fr := &frame{}
+	fr := &frame{params: paramHier, hier: connHier}
+	if len(paramRefs) > 0 {
+		fr.refs = paramRefs
+	}
 	e.fr = fr
 	e.note(def.Name, def)
 	if cont, ok := def.Decl.(*ast.Container); ok {
@@ -246,6 +270,11 @@ type paramInputs struct {
 	typeOverrides map[*sema.Symbol]sema.Type  // overriding types, and the types of untyped parameters' overrides
 	valueTypes    map[*sema.Symbol]sema.Type  // typeOverrides of value parameters
 	overridden    map[*sema.Symbol]bool       // parameters an override was written for
+	// failed are the value parameters whose override was written but did
+	// not evaluate, which was reported where it is written: the parameter
+	// has no value, but is not missing one (LRM 6.20.1), and its default is
+	// not used in place of what was given.
+	failed map[*sema.Symbol]bool
 }
 
 // paramInputs evaluates the overrides of an instance, where they were written,
@@ -257,12 +286,13 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 	bySym := map[string]*sema.Symbol{}
 	syms := paramSymbols(scope)
 	for _, sym := range syms {
-		bySym[sym.Name] = sym
+		bySym[ident.Canon(sym.Name)] = sym
 	}
 	// Deterministic order: the declaration order of the parameters overridden.
 	overridden := map[*sema.Symbol]bool{}
+	var failed map[*sema.Symbol]bool
 	for _, sym := range syms {
-		ov, ok := overrides[sym.Name]
+		ov, ok := overrides[ident.Canon(sym.Name)]
 		if !ok {
 			continue
 		}
@@ -308,13 +338,20 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			}
 		}
 		e.addAll(ds)
-		if len(ds) == 0 && !c.Invalid() {
+		// Only an error, or no value, fails the override: a warning says
+		// something about a value that is still good.
+		if errs := hasErrors(ds); !errs && !c.Invalid() {
 			params[sym] = c
+		} else if errs || len(ds) != 0 {
+			if failed == nil {
+				failed = map[*sema.Symbol]bool{}
+			}
+			failed[sym] = true
 		}
 	}
 	for name, ov := range overrides {
 		if _, ok := bySym[name]; !ok {
-			e.errorf(diag.CodeUnknownParameter, "23.10", ov.at, "module %q has no parameter %q", n.Def.Name, name)
+			e.errorf(diag.CodeUnknownParameter, "23.10", ov.at, "module %q has no parameter %q", n.Def.Name, ov.name)
 		}
 	}
 
@@ -329,7 +366,7 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			valueTypes[sym] = t
 		}
 	}
-	return &paramInputs{syms: syms, params: params, typeOverrides: typeOverrides, valueTypes: valueTypes, overridden: overridden}
+	return &paramInputs{syms: syms, params: params, typeOverrides: typeOverrides, valueTypes: valueTypes, overridden: overridden, failed: failed}
 }
 
 // resolveParams evaluates the overrides and then every parameter of n.
@@ -343,7 +380,14 @@ func (e *elaborator) resolveParams(n *Node, scope *sema.Scope, overrides map[str
 // the override.
 func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	n.Env = e.newEnv(in.params, nil, in.valueTypes)
+	for sym := range in.failed {
+		if n.Env.Unset == nil {
+			n.Env.Unset = map[*sema.Symbol]bool{}
+		}
+		n.Env.Unset[sym] = true
+	}
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
+	n.Env.Named = e.namedFn
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
@@ -414,6 +458,8 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 				}
 				n.Env.Types[sym] = p.TypeValue
 			}
+		} else if n.Env.Unset[sym] && overridden[sym] {
+			// its override failed, which was reported where it is written
 		} else if e.missingOverride(n, sym, p.Local, overridden) || e.unrootedWithoutValue(sym, p.Local, overridden) {
 			// reported at the instance, or not at all
 			if e.standalone {
@@ -442,13 +488,32 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 // parameter stays without a value and the declaration is not blamed too. A top
 // has no instantiation to blame, so its parameter is reported where it is
 // declared, as before.
+//
+// The message names the instance as declared, without the index of an
+// element of an instance array: the array is one instantiation, so it is
+// reported once, as is an instantiation in a generate loop.
 func (e *elaborator) missingOverride(n *Node, sym *sema.Symbol, local bool, overridden map[*sema.Symbol]bool) bool {
 	decl, ok := sym.Decl.(*ast.Parameter)
 	if !ok || n.Kind != KindInstance || n.Decl == nil || local || decl.IsLocal || decl.DefaultExpr != nil || overridden[sym] {
 		return false
 	}
-	e.errorf(diag.CodeNotConstant, "6.20.1", n.Decl.Pos(), "instance %q gives no value to parameter %q, which has no default", n.Name, sym.Name)
+	name := n.Name
+	if in, ok := n.Decl.(*ast.Instance); ok {
+		name = in.Name
+	}
+	e.errorf(diag.CodeNotConstant, "6.20.1", n.Decl.Pos(), "instance %q gives no value to parameter %q, which has no default", name, sym.Name)
 	return true
+}
+
+// missingOverrides is the part of evalParams that depends on the instance and
+// not only on its inputs, for an instance whose parameters are copied from a
+// template: each instantiation that gives no value to a parameter with no
+// default is reported (LRM 6.20.1), not only the one the template was built
+// from.
+func (e *elaborator) missingOverrides(n *Node, in *paramInputs) {
+	for _, sym := range in.syms {
+		e.missingOverride(n, sym, sema.ParamIsLocal(sym), in.overridden)
+	}
 }
 
 // unrootedWithoutValue reports whether sym is a parameter with no default, in
@@ -472,7 +537,30 @@ func (e *elaborator) defaultFails(n *Node, sym *sema.Symbol) bool {
 		return false
 	}
 	be, ds := e.model.NewInstance(n.Env).Query(sym.Scope, decl.DefaultExpr)
-	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error })
+	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error }) || e.namesFailedParam(n, sym.Scope, decl.DefaultExpr)
+}
+
+// namesFailedParam reports whether x names a parameter of n that has no
+// value for a reason already reported (an override or default that did not
+// evaluate, a type over a limit of this tool): a default computed from it
+// has none either, and saying so again would be a second report of one
+// fault.
+func (e *elaborator) namesFailedParam(n *Node, s *sema.Scope, x ast.Expr) bool {
+	failed := false
+	ast.Inspect(x, func(c ast.Node) bool {
+		id, ok := c.(*ast.Ident)
+		if !ok || failed {
+			return !failed
+		}
+		target := s.Lookup(id.Name).Symbol
+		for i := range n.Params {
+			if p := &n.Params[i]; p.Sym == target && !p.IsType && !p.Valid {
+				failed = true
+			}
+		}
+		return true
+	})
+	return failed
 }
 
 // collectDefparams records the defparams written directly in a body (or in its
@@ -487,7 +575,7 @@ func (e *elaborator) collectDefparams(n *Node, scope *sema.Scope, decls []ast.De
 				if !ok || len(path) < 2 {
 					continue
 				}
-				if n.Parent == nil && path[0] == n.Name && len(path) > 2 {
+				if n.Parent == nil && ident.SamePath(path[0], n.Name) && len(path) > 2 {
 					path = path[1:] // "top.u.P" written inside top
 				}
 				n.defparams = append(n.defparams, defparam{path: path, expr: a.RHS, scope: scope, env: n.Env, at: a.Pos()})
@@ -515,7 +603,7 @@ func dotted(x ast.Expr) ([]string, bool) {
 func forwardedFor(n *Node, child string) []defparam {
 	var out []defparam
 	for _, dp := range n.defparams {
-		if dp.path[0] == child {
+		if ident.SamePath(dp.path[0], child) {
 			out = append(out, defparam{path: dp.path[1:], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at})
 		}
 	}
@@ -600,10 +688,10 @@ func (e *elaborator) overridesOf(n *Node, sc *sema.Scope, def *sema.Definition, 
 			}
 			name = names[i]
 		}
-		if _, dup := ov[name]; dup {
+		if _, dup := ov[ident.Canon(name)]; dup {
 			e.errorf(diag.CodeDuplicatePortConnection, "23.10", po.Pos(), "parameter %q of %q is overridden more than once", name, def.Name)
 		}
-		ov[name] = override{expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
+		ov[ident.Canon(name)] = override{name: name, expr: po.ValueExpr, scope: sc, env: n.Env, at: po.Pos()}
 	}
 	return ov
 }
@@ -641,7 +729,7 @@ func (e *elaborator) elements(n *Node, sc *sema.Scope, in *ast.Instance) ([]elem
 		var next []element
 		for _, base := range els {
 			for j, k := range idx {
-				next = append(next, element{name: base.name + "[" + strconv.Itoa(k) + "]", pos: append(append([]int{}, base.pos...), j)})
+				next = append(next, element{name: ident.Elem(base.name, "["+strconv.Itoa(k)+"]"), pos: append(append([]int{}, base.pos...), j)})
 				if len(next) > e.opts.MaxInstances {
 					e.errorf(diag.CodeInstanceLimit, "", in.Pos(), "instance array %q is larger than the instance limit", in.Name)
 					return nil, nil
@@ -756,6 +844,16 @@ func noOverrideScope(sym *sema.Symbol, decl *ast.Parameter) bool {
 	switch sym.Scope.Kind {
 	case sema.ScopeModule, sema.ScopeInterface, sema.ScopeProgram:
 		return true
+	}
+	return false
+}
+
+// hasErrors reports whether any of ds is an error, not a warning or a note.
+func hasErrors(ds []diag.Diagnostic) bool {
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			return true
+		}
 	}
 	return false
 }

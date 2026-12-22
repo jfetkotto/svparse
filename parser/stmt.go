@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/token"
 )
@@ -439,7 +440,7 @@ func (p *parser) parseBlock(start int) ast.Stmt {
 				p.advance()
 				if name, ok := p.expectIdent("9.3.1"); ok {
 					b.EndLabel = name.Text
-					if b.Label != "" && name.Text != b.Label {
+					if b.Label != "" && !ident.Same(name.Text, b.Label) {
 						p.errorf(name, "9.3.4", "end label %q does not match %q", name.Text, b.Label)
 					}
 				}

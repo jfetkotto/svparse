@@ -2,10 +2,12 @@ package sema
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -105,13 +107,28 @@ type binder struct {
 	// building is set while this binder computes entries of the model's cache
 	// (see claim), and quiet keeps it from noting upward references.
 	building, quiet bool
+	// refusing holds a frame per expression being evaluated, marked when
+	// an operand of it is refused (see eval).
+	refusing []bool
 	// hierarchical, if set, is told that a name leading into another
 	// instance was bound (see Instance.UsedHierarchy).
 	hierarchical *bool
+	// patScale, while a nested assignment pattern is bound, is how many
+	// elements of the outermost pattern it stands for: the product of the
+	// elements sharing each item around it (see bindNested). 0 outside one.
+	// patTotal counts the items of the outermost pattern so far, and patOver
+	// is set once they passed the limit (see patternItems).
+	patScale, patTotal int64
+	patOver            bool
+	// upCalls, set by the name check only, collects the calls of tasks and
+	// functions that are not visible where they are written (see
+	// upwardCall).
+	upCalls *[]pendingUpward
 }
 
 type convKey struct {
 	elems *Const // the first element of the value's Elems; nil for a fill
+	runs  *constRuns
 	t     Type
 }
 
@@ -287,7 +304,7 @@ func (b *binder) integral(base Base, t *ast.Type) Type {
 func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 	ranges := make([]Range, 0, len(t.PackedDims))
 	for i := range t.PackedDims {
-		r, ok := b.dimRange(&t.PackedDims[i], t.Position)
+		r, ok := b.dimRange(&t.PackedDims[i], t.Position, maxWidth)
 		if !ok {
 			return Invalid
 		}
@@ -303,7 +320,7 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 		rest = ranges[:len(ranges)-1]
 	}
 	for i := len(rest) - 1; i >= 0; i-- {
-		if rest[i].Size() > maxElems {
+		if rest[i].Size() > maxWidth {
 			return Invalid
 		}
 		cur = &PackedArray{Elem: cur, Range: rest[i]}
@@ -311,8 +328,17 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 	return cur
 }
 
-// dimRange evaluates a packed dimension [l:r] or [n] to a Range.
-func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
+// dimRange evaluates a dimension [l:r] or [n] to a Range of at most limit
+// elements: maxWidth for a packed dimension, maxElems for an unpacked one.
+// A size that is not positive breaks LRM 7.4.2; one over the limit, or a bound
+// that is not a 32-bit integer, is a limit of this tool, reported citing no
+// clause. The bounds themselves may be any integer (LRM 7.4.2), so a narrow
+// range far from 0 is kept.
+func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) {
+	unit := "elements"
+	if limit == maxWidth {
+		unit = "bits" // a packed dimension
+	}
 	if d.LeftExpr == nil {
 		b.errorf(diag.CodeInvalidType, "7.4.2", at, "packed dimension has no bounds")
 		return Range{}, false
@@ -322,8 +348,12 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 		return Range{}, false
 	}
 	if d.RightExpr == nil {
-		if l < 1 || l > maxElems {
+		if l < 1 {
 			b.errorf(diag.CodeInvalidType, "7.4.2", d.LeftExpr.Pos(), "array size %d is out of range", l)
+			return Range{}, false
+		}
+		if l > int64(limit) {
+			b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "array size %d is more than the %d %s svparse allows", l, limit, unit)
 			return Range{}, false
 		}
 		return Range{0, int(l) - 1}, true // "[N]" is [0:N-1]
@@ -332,8 +362,12 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position) (Range, bool) {
 	if !ok {
 		return Range{}, false
 	}
-	if l > maxElems || l < -maxElems || r > maxElems || r < -maxElems {
-		b.errorf(diag.CodeInvalidType, "7.4.2", d.LeftExpr.Pos(), "range [%d:%d] is too large", l, r)
+	if l > math.MaxInt32 || l < math.MinInt32 || r > math.MaxInt32 || r < math.MinInt32 {
+		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has a bound that is not a 32-bit integer, which svparse needs", l, r)
+		return Range{}, false
+	}
+	if lim := int64(limit); l-r >= lim || r-l >= lim {
+		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has more than the %d %s svparse allows", l, r, limit, unit)
 		return Range{}, false
 	}
 	return Range{int(l), int(r)}, true
@@ -361,9 +395,12 @@ func (b *binder) constInt(e ast.Expr) (int64, bool) {
 func (b *binder) resolveNamed(t *ast.Type) Type {
 	var res Result
 	if t.PackageQualifier != "" {
-		res = b.scope.LookupQualified(append(splitQual(t.PackageQualifier), t.Name))
+		res = b.scope.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position)
 	} else {
-		res = b.scope.Lookup(t.Name)
+		// A typedef below the reference is not yet visible (see LookupAt).
+		if res = b.scope.Lookup(t.Name); mayHide(res) {
+			res = b.scope.refine(t.Name, t.Position, res)
+		}
 	}
 	sym := res.Symbol
 	if sym == nil && t.PackageQualifier == "" {
@@ -372,11 +409,11 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 			return &VirtualInterface{Interface: def.Name, Modport: t.Modport}
 		}
 	}
-	if sym == nil && t.PackageQualifier == "process" && t.Name == "state" {
+	if sym == nil && sameName(t.PackageQualifier, "process") && sameName(t.Name, "state") {
 		return processState
 	}
-	if sym == nil && (t.PackageQualifier == "" || t.PackageQualifier == "std") {
-		if c, ok := builtinClasses[t.Name]; ok {
+	if sym == nil && (t.PackageQualifier == "" || sameName(t.PackageQualifier, "std")) {
+		if c, ok := builtinClasses[canonName(t.Name)]; ok {
 			if c.Name == "mailbox" && len(t.ParamOverrides) == 1 && t.ParamOverrides[0].ValueExpr != nil {
 				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
 				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
@@ -449,8 +486,8 @@ func builtinScope(path []string) bool {
 	if len(path) < 2 {
 		return false
 	}
-	_, class := builtinClasses[path[0]]
-	return class || path[0] == "std" || path[0] == "local" || path[0] == "super"
+	_, class := builtinClasses[canonName(path[0])]
+	return class || sameName(path[0], "std") || path[0] == "local" || path[0] == "super"
 }
 
 func splitQual(q string) []string {
@@ -497,23 +534,35 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	defer delete(busy, sym)
 	alias := &Alias{Name: td.Name}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(alias)) // a recursive mention (a class holding a handle to itself) finds the alias
+	// The target is built aside and set once complete: the alias stays
+	// unfinished while its dimensions are resolved, so "typedef int C [C]"
+	// finds it so in its index type.
+	var target Type
 	b.withScope(sym.Scope, func() {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
-			alias.Target = b.resolveType(&u.Type)
+			target = b.resolveType(&u.Type)
 		case *ast.Struct, *ast.Union, *ast.Enum:
-			alias.Target = b.aggregate(u, td.Name)
+			target = b.aggregate(u, td.Name)
 		default:
-			alias.Target = Invalid
+			target = Invalid
 		}
 		// "typedef rec_t list_t [3];" is an array of rec_t (LRM 6.18).
-		if alias.Target != nil {
-			alias.Target = b.wrapUnpacked(alias.Target, td.UnpackedDims, td.Position)
+		if target != nil {
+			target = b.wrapUnpacked(target, td.UnpackedDims, td.Position)
 		}
 	})
-	if alias.Target == nil {
-		alias.Target = Invalid
+	// A typedef still being resolved, this one or one that led here, found
+	// in the target as an element or an associative array's index type means
+	// the type is defined in terms of itself, which LRM 6.18 forbids (a type
+	// is declared before it is referred to, and a forward typedef does not
+	// complete it). It is left without a type, so the types are never a cycle
+	// that whatever walks them would not come out of. selfReferenceRules
+	// reports it from the declarations.
+	if target == nil || unfinished(target) != nil {
+		target = Invalid
 	}
+	alias.Target = target
 	return alias
 }
 
@@ -750,7 +799,8 @@ func (b *binder) classType(sym *Symbol) Type {
 	cl := &Class{Name: sym.Name, OpenBase: extendsTypeParam(sym)}
 	keep(b, tc, byNode, ast.Node(sym.Decl), Type(cl))
 	keep(b, tc, classScopes, cl, sym.Child)
-	if sc := b.m.superScope(sym.Child); sc != nil {
+	// A class on a cycle of bases has none here, or Super would lead back.
+	if sc := b.m.superScope(sym.Child); sc != nil && !b.m.onBaseCycle(sym.Child) {
 		if sup, ok := sc.Node.(*ast.Class); ok {
 			if ssym, ok := sc.Parent.Own(sup.Name); ok {
 				if st, ok := b.classType(ssym).(*Class); ok {
@@ -951,9 +1001,25 @@ func (b *binder) wrapUnpacked(elem Type, dims []ast.Dim, at ast.Position) Type {
 		return elem
 	}
 	for i := len(dims) - 1; i >= 0; i-- {
+		inner := elem
 		elem = b.unpacked(elem, &dims[i], at)
 		if IsInvalid(elem) {
 			return elem
+		}
+		// The dimension that takes the array past maxObjectBits is refused
+		// there; an element already too large was reported where its type
+		// is declared.
+		if _, isArr := elem.(*UnpackedArray); isArr {
+			if _, ok := objectBits(elem); !ok {
+				if _, innerOK := objectBits(inner); innerOK {
+					pos := at
+					if dims[i].LeftExpr != nil {
+						pos = dims[i].LeftExpr.Pos()
+					}
+					b.errorf(diag.CodeInvalidType, "", pos, "the array is more than the %d bytes svparse allows", math.MaxInt32)
+					return Invalid
+				}
+			}
 		}
 	}
 	return elem
@@ -986,7 +1052,7 @@ func (b *binder) unpacked(elem Type, d *ast.Dim, at ast.Position) Type {
 			return &AssocArray{Elem: elem, Index: b.resolveType(&te.Type)}
 		}
 	}
-	r, ok := b.dimRange(d, at)
+	r, ok := b.dimRange(d, at, maxElems)
 	if !ok {
 		return Invalid
 	}
@@ -1247,7 +1313,7 @@ func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
 		case *Queue:
 			at = t.Elem
 		case *AssocArray:
-			if name == sym.Name {
+			if ident.Same(name, sym.Name) {
 				if t.Index != nil {
 					return t.Index
 				}
@@ -1257,7 +1323,7 @@ func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
 		default:
 			return typeInt
 		}
-		if name == sym.Name {
+		if ident.Same(name, sym.Name) {
 			return typeInt
 		}
 	}
@@ -1289,7 +1355,7 @@ func (b *binder) patternVarType(p *ast.PatternBind) Type {
 		}
 		found := false
 		for i, m := range members {
-			if (st.member != "" && m.Name == st.member) || (st.member == "" && i == st.pos) {
+			if (st.member != "" && sameName(m.Name, st.member)) || (st.member == "" && i == st.pos) {
 				t, found = m.Type, true
 				break
 			}

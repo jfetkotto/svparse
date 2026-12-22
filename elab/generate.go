@@ -5,6 +5,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
@@ -241,7 +242,7 @@ func (e *elaborator) block(n *Node, sc *sema.Scope, blk *ast.GenerateBlock, loop
 	if !ok {
 		return
 	}
-	node := &Node{Kind: KindBlock, Name: bs.Name + suffix, Parent: n, Scope: bs, Decl: blk}
+	node := &Node{Kind: KindBlock, Name: ident.Elem(bs.Name, suffix), Parent: n, Scope: bs, Decl: blk}
 	n.Children = append(n.Children, node)
 	if e.prevD != nil && n.old != nil {
 		if node.old = e.oldChild(n.old, KindBlock, node.Name); node.old != nil {

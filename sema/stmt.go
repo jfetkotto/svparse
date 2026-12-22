@@ -9,6 +9,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
 // CheckStatements applies the statement-level rules of the LRM to every
@@ -114,7 +115,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				c.errorf(diag.CodeClassRule, "8.20", n.Pos(), "\"virtual\" belongs to a class method")
 			}
 		} else if !n.Prototype {
-			c.outOfBlockRules(s, n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
+			c.outOfBlockRules(s, c.scopeOf(n, s), n.Name, n.Scope, n.ReturnType, n.Args, true, n.Pos())
 		}
 	case *ast.Task:
 		c.argumentRules(s, n.Lifetime, n.Args, n.Scope != "" || n.Prototype)
@@ -126,7 +127,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				c.errorf(diag.CodeClassRule, "8.20", n.Pos(), "\"virtual\" belongs to a class method")
 			}
 		} else if !n.Prototype {
-			c.outOfBlockRules(s, n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
+			c.outOfBlockRules(s, c.scopeOf(n, s), n.Name, n.Scope, ast.Type{}, n.Args, false, n.Pos())
 		}
 	case *ast.Initial:
 		c.procedureRules(s, n)
@@ -229,7 +230,7 @@ func (c *checker) subroutine(s *Scope, kind, name, class string, ret ast.Type, s
 		// An out-of-block method (LRM 8.24): its symbol is the prototype in
 		// the class, which the method's names resolve into.
 		if r := s.Lookup(name); r.Symbol != nil && r.Symbol.Kind == SymFunction && r.Symbol.Scope != nil &&
-			r.Symbol.Scope.Kind == ScopeClass && r.Symbol.Scope.Name == lastSegment(class) {
+			r.Symbol.Scope.Kind == ScopeClass && ident.Same(r.Symbol.Scope.Name, lastSegment(class)) {
 			info.sym = r.Symbol
 		}
 	}
@@ -356,7 +357,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 	case *ast.Assign:
-		if m, ok := n.LHS.(*ast.MemberSelect); ok && (m.Member == "rand_mode" || m.Member == "constraint_mode") {
+		if m, ok := n.LHS.(*ast.MemberSelect); ok && (m.Member == "rand_mode" || m.Member == "constraint_mode") && !c.aggregateMember(ctx.scope, m) {
 			c.errorf(diag.CodeInvalidLValue, "18.8, 18.9", n.LHS.Pos(), "%s is a method and cannot be assigned", m.Member)
 		}
 		kind := "blocking"
@@ -517,7 +518,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return c.lvalues(s, e.X, whole && isSelect(e.X))
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
-			if sym := s.LookupQualified(path).Symbol; sym != nil {
+			if sym := s.LookupQualifiedAt(path, e.Pos()).Symbol; sym != nil {
 				return []target{{sym: sym, hier: true}}, true
 			}
 		}
@@ -635,7 +636,7 @@ func isNetSymbol(sym *Symbol) bool {
 		// "rsumnet b;" declares a net whose data type is user-defined (LRM
 		// 6.6.7): several drivers are resolved, not an error.
 		if v, ok := sym.Decl.(*ast.Variable); ok && v.NetType == "" {
-			return namesNettype(sym.Scope, v.Type.Name)
+			return namesNettype(sym.Scope, &v.Type)
 		}
 	case SymPort:
 		p := sym.Port
@@ -651,19 +652,45 @@ func isNetSymbol(sym *Symbol) bool {
 		if p.Var {
 			return false
 		}
-		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, p.Type.Name)
+		return p.Type.Name == "" || isNet(p.NetType, p.Type.Name) || p.NetType == "" && namesNettype(sym.Scope, &p.Type)
 	}
 	return false
 }
 
 // namesNettype reports whether name, seen from s, is a user-defined nettype
 // (LRM 6.6.7).
-func namesNettype(s *Scope, name string) bool {
-	if s == nil || name == "" {
+func namesNettype(s *Scope, t *ast.Type) bool {
+	if s == nil || !namesUserType(t) {
 		return false
 	}
-	sym := s.Lookup(name).Symbol
+	sym := s.Lookup(t.Name).Symbol
 	return sym != nil && sym.Kind == SymNettype
+}
+
+// aggregateMember reports whether m, as bound in s, names a member of a struct
+// or union: "s.rand_mode" is then that member, not the built-in method of a
+// random variable that the name otherwise means (LRM 7.2, 18.8).
+func (c *checker) aggregateMember(s *Scope, m *ast.MemberSelect) bool {
+	if s == nil {
+		return false
+	}
+	x, ds := c.m.Query(s, m.X)
+	if len(ds) > 0 || x == nil {
+		return false
+	}
+	var members []Member
+	switch t := Resolve(x.Type()).(type) {
+	case *Struct:
+		members = t.Members
+	case *Union:
+		members = t.Members
+	}
+	for _, f := range members {
+		if ident.Same(f.Name, m.Member) {
+			return true
+		}
+	}
+	return false
 }
 
 // assignTarget checks the target of one assignment. kind is "blocking",
@@ -793,7 +820,7 @@ func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
 			for _, e := range es {
 				if inner, ok := unparen(e).(*ast.Concat); ok {
 					find(inner.Elems)
-				} else if id := rootIdent(e); id != nil && id.Name == t.sym.Name && leaf == nil {
+				} else if id := rootIdent(e); id != nil && sameName(id.Name, t.sym.Name) && leaf == nil {
 					leaf = e
 				}
 			}
@@ -847,7 +874,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				wildcard = conn
 				continue
 			}
-			named[conn.Name] = true
+			named[canonName(conn.Name)] = true
 			if conn.Edge != "" {
 				continue
 			}
@@ -887,7 +914,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 func (c *checker) wildcardDrivers(s, ds *Scope, cont *ast.Container, conn *ast.PortConnection, named map[string]bool) {
 	for k := range cont.Ports {
 		name := cont.Ports[k].Name
-		if name == "" || named[name] || s.Lookup(name).Symbol == nil {
+		if name == "" || named[canonName(name)] || s.Lookup(name).Symbol == nil {
 			continue
 		}
 		sym, ok := ds.Own(name)
@@ -1384,7 +1411,7 @@ func (c *checker) checkPattern12(t Type, p ast.Expr) {
 			return
 		}
 		for _, m := range u.Members {
-			if m.Name == pat.Member {
+			if ident.Same(m.Name, pat.Member) {
 				return
 			}
 		}

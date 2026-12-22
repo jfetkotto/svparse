@@ -456,3 +456,20 @@ type BadExpr struct {
 	exprBase
 	Tokens []preprocessor.Token
 }
+
+// SelectsElement reports whether the dotted name x indexes any of its
+// components, "u[1]" or "u[1].g": a hierarchical name through an element of
+// an instance array or an iteration of a loop generate block (LRM 23.3.2,
+// 27.4), which only an elaborated instance can follow.
+func SelectsElement(x Expr) bool {
+	for {
+		switch y := x.(type) {
+		case *Index:
+			return true
+		case *MemberSelect:
+			x = y.X
+		default:
+			return false
+		}
+	}
+}

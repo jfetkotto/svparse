@@ -30,7 +30,7 @@ func (c *nameChecker) coverageRules(s *Scope, n *ast.Covergroup) {
 	}
 	if n.Extends != "" {
 		if cs := enclosingClass(s); cs != nil {
-			if _, found := c.m.inheritedMember(cs, n.Name, 0); !found {
+			if _, found := c.m.inheritedMember(cs, n.Name, nil); !found {
 				add("19.4.1", n.Pos(), "covergroup extends "+n.Name+", but no base class has one")
 			}
 		}
@@ -61,11 +61,11 @@ func (c *nameChecker) coverageRules(s *Scope, n *ast.Covergroup) {
 }
 
 // covergroupOfType is the covergroup a type name denotes, or nil.
-func covergroupOfType(s *Scope, name string) *ast.Covergroup {
-	if s == nil || name == "" {
+func covergroupOfType(s *Scope, t *ast.Type) *ast.Covergroup {
+	if s == nil || !namesUserType(t) {
 		return nil
 	}
-	if sym := s.Lookup(name).Symbol; sym != nil && sym.Kind == SymCovergroup {
+	if sym := s.Lookup(t.Name).Symbol; sym != nil && sym.Kind == SymCovergroup {
 		cg, _ := sym.Decl.(*ast.Covergroup)
 		return cg
 	}
@@ -79,7 +79,7 @@ var covergroupMethods = map[string]bool{
 // covergroupNew checks the arguments of "cg c = new(...)" against the
 // covergroup's formals (LRM 19.4).
 func (c *nameChecker) covergroupNew(s *Scope, v *ast.Variable) {
-	cg := covergroupOfType(s, v.Type.Name)
+	cg := covergroupOfType(s, &v.Type)
 	if cg == nil || c.suppress > 0 {
 		return
 	}
@@ -117,7 +117,7 @@ func (c *checker) covergroupCall(s *Scope, call *ast.Call) {
 	if !ok {
 		return
 	}
-	cg := covergroupOfType(s, v.Type.Name)
+	cg := covergroupOfType(s, &v.Type)
 	if cg == nil {
 		return
 	}

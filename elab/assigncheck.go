@@ -9,6 +9,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -25,7 +26,7 @@ import (
 // "new", a concatenation into an unpacked array, a streaming concatenation),
 // are left alone.
 func (e *elaborator) checkAssignments(d *Design) {
-	sp := &specs{seen: map[string]bool{}}
+	sp := &specs{}
 	e.checkNodes(d, sp)
 	e.checkOutsideDesign(sp)
 	e.checkSpecializations(sp)
@@ -172,12 +173,14 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 						for _, d := range c.inst.CheckDeclaration(nc.n.Scope, &cont.Ports[i]) {
 							c.report(d)
 						}
+						c.sized = append(c.sized, sizedDecl{nc.n.Scope, &cont.Ports[i]})
 					}
 				}
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
 				}
-				nc.upward = c.inst.UsedHierarchy()
+				c.checkSizes()
+				nc.upward = c.inst.UsedHierarchy() || c.upward
 			}
 		}()
 	}
@@ -193,8 +196,10 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 // instance's own.
 func (e *elaborator) nodeEnv(n *Node) *sema.Env {
 	env := e.newEnv(n.Env.Params, n.Env.Genvars, n.Env.Types)
+	env.Unset = n.Env.Unset
 	env.Instance = instanceEnv(n.Env)
 	env.Interface, env.Block, env.Hierarchy, env.Missing = n.Env.Interface, n.Env.Block, n.Env.Hierarchy, n.Env.Missing
+	env.Subroutines = n.Env.Subroutines
 	env.Definition = n.Env.Definition
 	return env
 }
@@ -227,6 +232,7 @@ func (e *elaborator) checkOutsideDesign(sp *specs) {
 			}
 		}
 	}
+	c.checkSizes()
 }
 
 // nodeContainer is the module, interface or program a node is an instance of.
@@ -264,6 +270,33 @@ type assignChecker struct {
 	// out, if set, collects what is reported, for a checker on a worker
 	// goroutine (see checkNodes); otherwise it goes to the elaborator.
 	out *[]diag.Diagnostic
+	// upward is set when the check asked the elaborated design about a
+	// hierarchical name that leaves the instance checked (see hierarchical):
+	// like a name the binder follows into another instance
+	// (sema.Instance.UsedHierarchy), the answer depends on where the body
+	// sits, so its findings are not kept for its key.
+	upward bool
+	// sized are the declarations whose dimensions checkSizes looks at once
+	// the body has been checked, when the types of the names it used are
+	// known.
+	sized []sizedDecl
+}
+
+// sizedDecl is a declaration and the scope it is written in.
+type sizedDecl struct {
+	s *sema.Scope
+	d ast.Node
+}
+
+// checkSizes reports the dimensions of the declarations met that are more
+// than svparse allows, for this instance (sema.Instance.CheckSizes).
+func (c *assignChecker) checkSizes() {
+	for _, sd := range c.sized {
+		for _, d := range c.inst.CheckSizes(sd.s, sd.d) {
+			c.report(d)
+		}
+	}
+	c.sized = c.sized[:0]
 }
 
 // report records a finding of the check.
@@ -312,6 +345,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			for _, d := range c.inst.CheckDeclaration(s, x) {
 				c.report(d)
 			}
+		case *ast.Typedef:
+			c.sized = append(c.sized, sizedDecl{s, x})
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
@@ -348,6 +383,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				return false
 			}
 		case *ast.Parameter:
+			c.sized = append(c.sized, sizedDecl{s, x})
 			// A default converts to the parameter's declared type (LRM 6.20.2).
 			if x.DefaultExpr != nil && x.Name != "" && !x.IsSpecparam && x.Type.Name != "type" && x.Type.Name != "" {
 				name := &ast.Ident{Name: x.Name}
@@ -356,6 +392,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 		case *ast.Variable:
 			c.noteType(s, x)
+			c.sized = append(c.sized, sizedDecl{s, x})
 			// What a type parameter an instance may override decides about a
 			// net's data type (LRM 6.7.1).
 			for _, d := range c.inst.CheckDeclaration(s, x) {
@@ -373,6 +410,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.selects(s, x.Assigns[i].RHS)
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
 				c.comparisons(s, x.Assigns[i].RHS)
+				c.indexedCallees(s, x.Assigns[i].LHS)
+				c.indexedCallees(s, x.Assigns[i].RHS)
 			}
 			return false
 		case *ast.Assign:
@@ -382,22 +421,124 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.assign(s, x.LHS, x.RHS)
 			}
 			c.comparisons(s, x.RHS)
+			c.indexedCallees(s, x.LHS)
+			c.indexedCallees(s, x.RHS)
 			return false
 		case *ast.Binary:
 			c.comparison(s, x)
 		case *ast.MemberSelect:
 			c.selects(s, x)
+			c.indexedCallees(s, x.X)
 			return false
 		case *ast.RangeSelect:
 			c.selects(s, x)
+			c.indexedCallees(s, x)
 			return false
 		case *ast.Call:
-			if x.With != nil {
-				return false // its iterator is not a name outside it
+			c.indexedCallee(s, x, nil)
+			if x.With != nil || x.Constraints != nil {
+				// Its iterator is not a name outside it, so only the
+				// indexed calls inside are checked (see withCallees).
+				c.withCallees(s, x, nil)
+				return false
 			}
 		}
 		return true
 	})
+}
+
+// indexedCallees checks each call within e as indexedCallee does. shadow holds
+// the iterator names of the with clauses e is inside of: a call through one
+// is not a hierarchical name.
+func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...string) {
+	if e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		if call, ok := x.(*ast.Call); ok {
+			c.indexedCallee(s, call, shadow)
+			if call.With != nil || call.Constraints != nil {
+				c.withCallees(s, call, shadow)
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// withCallees checks the indexed calls in the callee, arguments and with
+// clause of call, "q.sum() with (item + g[1].v(1))" (LRM 7.12), with the
+// iterator names of the clause, "item" or those its arguments give, added to
+// shadow. In "randomize() with (a) { ... }" the names listed are the object's
+// (LRM 18.7), and are shadowed in its constraints; with no list, names begin
+// in the object's class, which is not followed yet, so those constraints are
+// not checked (see sema.ObjectInlineConstraints).
+func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []string) {
+	if call.Constraints != nil {
+		if f, ok := call.Func.(*ast.MemberSelect); ok {
+			c.indexedCallees(s, f.X, shadow...)
+		}
+		if sema.ObjectInlineConstraints(s, call) {
+			return
+		}
+		names := append([]string(nil), shadow...)
+		for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+			if id, ok := unparen(v).(*ast.Ident); ok {
+				names = append(names, id.Name)
+			}
+		}
+		c.indexedCallees(s, call.Constraints, names...)
+		return
+	}
+	inner := append(append([]string(nil), shadow...), "item")
+	for _, a := range call.Args {
+		if id, ok := a.(*ast.Ident); ok {
+			inner = append(inner, id.Name)
+		}
+	}
+	if f, ok := call.Func.(*ast.MemberSelect); ok {
+		c.indexedCallees(s, f.X, shadow...)
+	}
+	for _, a := range call.Args {
+		c.indexedCallees(s, a, shadow...)
+	}
+	c.indexedCallees(s, call.With, inner...)
+}
+
+// indexedCallee reports the call e of what an element of an instance array or
+// an iteration of a generate loop holds, "u[1].v(1)", when that is not a task
+// or function (LRM 13.5). Only an instance's environment says what such a
+// name reaches, so the name check, which binds without one, cannot.
+func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call, shadow []string) {
+	f, ok := e.Func.(*ast.MemberSelect)
+	if !ok || !ast.SelectsElement(f.X) {
+		return
+	}
+	// The name it starts from, "g" of "g[1].v", is an iterator's if shadowed.
+	x := f.X
+	for {
+		if ix, ok := x.(*ast.Index); ok {
+			x = ix.X
+		} else if ms, ok := x.(*ast.MemberSelect); ok {
+			x = ms.X
+		} else {
+			break
+		}
+	}
+	if root, ok := x.(*ast.Ident); ok && slices.Contains(shadow, root.Name) {
+		return
+	}
+	// Query, not Bind: this only asks, and must not record the upward
+	// references Bind would note for names it cannot place, such as a with
+	// clause's iterator in the arguments, "u[1].f(item.v)".
+	_, ds := c.inst.Query(s, e)
+	for _, d := range ds {
+		// Only the callee's own report: what the arguments give the name
+		// check reports.
+		if d.Code == diag.CodeInvalidExpression && d.Clause == "13.5" && d.Range.Line == f.Pos().Line && d.Range.Character == f.Pos().Character {
+			c.report(d)
+		}
+	}
 }
 
 // comparisons checks every comparison within e.
@@ -452,7 +593,7 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 	l, ds := c.inst.Bind(s, lhs)
 	if tg, ok := unparen(rhs).(*ast.Tagged); ok && len(ds) == 0 {
 		if u, ok := sema.Resolve(l.Type()).(*sema.Union); ok && u.Tagged {
-			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return m.Name == tg.Member })
+			i := slices.IndexFunc(u.Members, func(m sema.Member) bool { return ident.Same(m.Name, tg.Member) })
 			switch {
 			case i < 0:
 				c.errorf(diag.CodeUndeclared, sema.MemberClause(u), tg.Pos(), "%s has no member %q", u, tg.Member)
@@ -611,9 +752,9 @@ func hasMember(t sema.Type, name string) bool {
 	case *sema.Enum:
 		return enumMethods[name]
 	case *sema.Struct:
-		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return ident.Same(m.Name, name) })
 	case *sema.Union:
-		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return m.Name == name })
+		return slices.ContainsFunc(t.Members, func(m sema.Member) bool { return ident.Same(m.Name, name) })
 	case *sema.UnpackedArray:
 		return arrayMethods[name] || name == "size"
 	case *sema.DynamicArray:
@@ -645,12 +786,14 @@ var (
 	assocMethods  = words("num size delete exists first last next prev")
 )
 
-// operands reports the operands that an operator cannot take together, from
-// what binding an expression found. Its other diagnostics have checks of their
-// own, or are not sure enough to report from here.
+// operands reports, from what binding an expression found, the operands that
+// an operator cannot take together and the $bits calls past the integer they
+// return, which outside a constant expression nothing evaluates. Its other
+// diagnostics have checks of their own, or are not sure enough to report from
+// here: a limit of evaluation is reported where it trips.
 func (c *assignChecker) operands(ds []diag.Diagnostic) {
 	for _, d := range ds {
-		if d.Code == diag.CodeIncompatibleTypes {
+		if d.Code == diag.CodeIncompatibleTypes || d.Code == diag.CodeBitsLimit {
 			c.report(d)
 		}
 	}
@@ -696,6 +839,9 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 	}
 	if sym := s.Lookup(path[0]).Symbol; sym != nil && sema.IsValueSymbol(sym) {
 		return false // a member of a variable
+	}
+	if c.node == nil || !withinInstance(c.node, path) {
+		c.upward = true
 	}
 	if c.inst.MissingName(path) {
 		c.errorf(diag.CodeUndeclared, "23.6", e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))

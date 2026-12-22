@@ -239,6 +239,12 @@ func FuzzParseNeverPanics(f *testing.F) {
 	seeds := []string{
 		"", integrationSnippet,
 		"module top; endmodule",
+		"module m; sequence s(local input int a, input int 3, c, local, d [); 1; endsequence endmodule",
+		"`define I(a,b) a\nmodule m1; initial begin `I(\"x\", 1\nend endmodule module m2; endmodule",
+		"`define F(a, b\nmodule m1; endmodule",
+		"module m;\n localparam type T =\n logic [7:0], U =\n int unsigned;\nendmodule",
+		"module m;\n localparam type T =\n logic [7:\n int x;\nendmodule",
+		"module m;\n parameter type T =\n bit [1:0] [\n",
 		"class foo; endclass",
 		"typedef struct { logic a; } t;",
 		"typedef b[0][1].id_t t;",
@@ -288,6 +294,12 @@ func FuzzParseNeverPanics(f *testing.F) {
 	for _, s := range seeds {
 		f.Add(s)
 	}
+	// Deeply nested call arguments, whole and broken, which once cost time
+	// exponential in their depth.
+	for _, s := range nestedArgShapes {
+		f.Add(nestedArgSource(s.open, s.leaf, s.tail, 40))
+	}
+	f.Add(strings.Repeat("f((", 40) + "a negedge" + strings.Repeat("))", 20))
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("fuzz.sv", src, nil)
 		Parse("fuzz.sv", toks)

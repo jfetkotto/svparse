@@ -64,7 +64,7 @@ func typeDependsOnParam(s *Scope, t *ast.Type, depth int) bool {
 			}
 		}
 	}
-	if t.Name == "" || t.PackageQualifier != "" {
+	if t.PackageQualifier != "" || !namesUserType(t) {
 		return false
 	}
 	sym := s.Lookup(t.Name).Symbol

@@ -1,22 +1,31 @@
 package elab
 
-import "github.com/jfetkotto/svparse/v2/sema"
+import (
+	"github.com/jfetkotto/svparse/v2/internal/ident"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
 
 // A name that leads into another instance ("u.sig", "top.cfg", "g.sig" from
 // below g) has the type the parameters of the instance it reaches give it, not
 // those of the module's declaration (LRM 23.6, 23.8). Only the elaborated
 // design knows which instance that is.
 
-// setHierarchy gives every node's environment its sema.Env.Hierarchy. It runs
-// once the whole tree is there: a name may reach anywhere in it.
-func (e *elaborator) setHierarchy(d *Design) {
+// setHierarchy gives every node's environment its sema.Env.Hierarchy and
+// Subroutines. It runs once the whole tree is there: a name may reach anywhere
+// in it. The same walk
+// notes what freeze has to do, which it returns.
+func (e *elaborator) setHierarchy(d *Design) *freezer {
+	f := &freezer{e: e, ifcs: map[*sema.Scope][]*sema.Symbol{}}
 	d.Walk(func(n *Node) bool {
 		if n.Env != nil {
 			n.Env.Hierarchy = e.hierarchyLookup(n)
+			n.Env.Subroutines = (*subroutines)(n)
 			n.Env.Missing = e.hierarchyMissing(n)
 		}
+		f.note(n)
 		return true
 	})
+	return f
 }
 
 func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []string, *sema.Env, bool) {
@@ -27,7 +36,7 @@ func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []st
 			for top.Parent != nil {
 				top = top.Parent
 			}
-			if top.Name != path[1] {
+			if !ident.SamePath(top.Name, path[1]) {
 				return nil, nil, nil, false // another top, which n cannot see from here
 			}
 			at, i = top, 2
@@ -53,6 +62,7 @@ func (e *elaborator) hierarchyLookup(n *Node) func([]string) (*sema.Symbol, []st
 		// the nodes' may be read by several queries at once.
 		env := e.newEnv(at.Env.Params, at.Env.Genvars, at.Env.Types)
 		env.Instance, env.Interface, env.Block, env.Hierarchy = instanceEnv(at.Env), at.Env.Interface, at.Env.Block, at.Env.Hierarchy
+		env.Subroutines = at.Env.Subroutines
 		env.Definition = at.Env.Definition
 		return sym, path[i+1:], env, true
 	}
@@ -65,7 +75,7 @@ func startOfPath(n *Node, name string) *Node {
 		if c := childNamed(at, name); c != nil {
 			return c
 		}
-		if at.Kind == KindInstance && (at.Name == name || at.Def != nil && at.Def.Name == name) {
+		if at.Kind == KindInstance && (ident.SamePath(at.Name, name) || at.Def != nil && ident.Same(at.Def.Name, name)) {
 			return at
 		}
 		if at.Scope != nil {
@@ -77,11 +87,49 @@ func startOfPath(n *Node, name string) *Node {
 	return nil
 }
 
+// withinInstance reports whether the hierarchical name path, used in n, stays
+// in the instance n belongs to: it starts at one of its generate blocks, or
+// at the instance itself named by its definition's name, and reaches only its
+// blocks. Such a name is decided by the body and its parameters, which a
+// specialization key says; any other depends on the rest of the design (LRM
+// 23.6, 23.8). That includes a name that starts with the instance's own
+// name, which is not part of the key: from another instance of the same
+// body, the upward search finds whatever has that name around it (LRM 23.8).
+func withinInstance(n *Node, path []string) bool {
+	own := owningInstance(n)
+	at := startOfPath(n, path[0])
+	if at == own && (own.Def == nil || !ident.Same(own.Def.Name, path[0])) {
+		return false
+	}
+	for i := 1; at != nil; i++ {
+		if owningInstance(at) != own {
+			return false
+		}
+		if i >= len(path)-1 {
+			return true
+		}
+		next := childNamed(at, path[i])
+		if next == nil {
+			return true // a member of the place reached, or missing from it
+		}
+		at = next
+	}
+	return false
+}
+
+// owningInstance is n, or the instance whose generate block n is.
+func owningInstance(n *Node) *Node {
+	for n.Kind == KindBlock && n.Parent != nil {
+		n = n.Parent
+	}
+	return n
+}
+
 // childNamed is the instance or block called name directly inside n, "u[1]"
 // for an element of an array or an iteration of a loop.
 func childNamed(n *Node, name string) *Node {
 	for _, c := range n.Children {
-		if c.Name == name {
+		if ident.SamePath(c.Name, name) {
 			return c
 		}
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -120,7 +121,9 @@ type Node struct {
 	Kind NodeKind
 	// Name is the instance name, with its index for an array element
 	// ("u[2]"), or the block name ("g", "genblk1"), with the loop index for a
-	// loop iteration ("g[3]").
+	// loop iteration ("g[3]"). An escaped name is ended by a space before the
+	// index ("\u [2]"), so that an element never reads as the one escaped
+	// identifier "\u[2] " (LRM 5.6.1); Child and Find compare names that way.
 	Name     string
 	Index    int
 	HasIndex bool
@@ -159,14 +162,19 @@ type Node struct {
 	sig string
 	// delta is what a generate block adds to the genvars it inherits.
 	delta []loopVar
-	// connScope is where the instance's connections are written, and declared
-	// the environments worked out for interface instances the node declares
-	// before they are made (see interfaceLookup).
+	// connScope is where the instance's connections are written, and ahead
+	// what the look-ahead worked out for the node (see interfaceLookup).
 	connScope *sema.Scope
-	declared  map[*sema.Symbol]*sema.Env
+	ahead     *lookAhead
 	// refsIfc is set on a node of a template whose ports point at interface
-	// instances, which a copy must point at its own (see share.go).
+	// instances, which a copy must point at its own (see share.go). frozen is
+	// set once nothing more is worked out for the node: from then on its
+	// look-ahead only reads ahead, which the assignment-check workers and the
+	// lint lanes do at once (see freeze). A later elaboration that takes the
+	// node over may thaw a node its look-ahead made and work it out again,
+	// before its own workers start (see freezer.note).
 	refsIfc bool
+	frozen  bool
 	// key is SpecializationKey, when keyed: worked out when the node was made as
 	// a copy of one that had it.
 	key   string
@@ -191,7 +199,7 @@ func (n *Node) Path() string {
 // Param returns the parameter with the given name.
 func (n *Node) Param(name string) (Param, bool) {
 	for _, p := range n.Params {
-		if p.Name == name {
+		if ident.Same(p.Name, name) {
 			return p, true
 		}
 	}
@@ -201,7 +209,7 @@ func (n *Node) Param(name string) (Param, bool) {
 // Child returns the direct child with the given name.
 func (n *Node) Child(name string) *Node {
 	for _, c := range n.Children {
-		if c.Name == name {
+		if ident.SamePath(c.Name, name) {
 			return c
 		}
 	}
@@ -222,24 +230,31 @@ func (n *Node) Find(path string) *Node {
 	return cur
 }
 
-// splitPath splits on dots outside brackets, so "g[1].u" has two parts.
+// splitPath splits on dots outside brackets, so "g[1].u" has two parts. An
+// escaped identifier runs to the white space that ends it, dots included,
+// and that white space is not part of the name (LRM 5.6.1), so "\top .t" is
+// \top and t.
 func splitPath(p string) []string {
 	var parts []string
 	depth, start := 0, 0
 	for i := 0; i < len(p); i++ {
 		switch p[i] {
+		case '\\':
+			for i+1 < len(p) && p[i+1] != ' ' && p[i+1] != '\t' && p[i+1] != '\n' && p[i+1] != '\r' {
+				i++
+			}
 		case '[':
 			depth++
 		case ']':
 			depth--
 		case '.':
 			if depth == 0 {
-				parts = append(parts, p[start:i])
+				parts = append(parts, strings.TrimSpace(p[start:i]))
 				start = i + 1
 			}
 		}
 	}
-	return append(parts, p[start:])
+	return append(parts, strings.TrimSpace(p[start:]))
 }
 
 // Walk calls f for n and every node below it, parents first, stopping the
@@ -286,7 +301,7 @@ func (d *Design) Reused() (instances, bodies int) { return d.taken, d.replayed }
 func (d *Design) Find(path string) *Node {
 	parts := splitPath(path)
 	for _, t := range d.Tops {
-		if t.Name == parts[0] {
+		if ident.SamePath(t.Name, parts[0]) {
 			return t.Find(strings.Join(parts[1:], "."))
 		}
 	}
@@ -342,6 +357,23 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
+
+	// namedFn is buildNamed, made once; hierHits counts the hierarchical
+	// names bound while building that a frame cannot record, until built is
+	// set, before the checks start their goroutines; while inParams,
+	// paramRefs collects what the parameters of the instance being made look
+	// up.
+	namedFn   func(*sema.Env, *sema.Scope, []string)
+	hierHits  int
+	built     bool
+	inParams  bool
+	paramRefs map[string]defRef
+	// connEnv is the environment of the instance whose ports are being
+	// connected, and connHier is set when a hierarchical name was bound in it.
+	connEnv  *sema.Env
+	connHier bool
+	// containedDefs is what contained found for each definition.
+	containedDefs map[*sema.Definition]*containment
 }
 
 // Elaborate builds the instance hierarchy of comp. Problems are returned as
@@ -363,6 +395,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		opts.MaxGenerateIters = 65536
 	}
 	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
+	e.namedFn = e.buildNamed
 	e.startCache()
 	e.binds = e.bindDirectives()
 	e.startReuse(len(e.binds) > 0)
@@ -411,7 +444,8 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.standalone = false
 	e.commitTakeovers()
 	e.applyBinds(d)
-	e.setHierarchy(d)
+	e.built = true
+	e.freeze(d, e.setHierarchy(d))
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)
