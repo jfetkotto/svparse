@@ -521,6 +521,19 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Indexed calls with the iterator in their arguments (LRM 7.12, 13.5).
+	f.Add("module sub; function int f(int a); return a; endfunction endmodule module sub2; int f; endmodule module m; sub u[2](); sub2 w[2](); typedef struct { int v; } s_t; s_t q[$], qq[$]; int r; initial begin r = q.sum() with (u[1].f(item.v) + w[0].f(item.v)); qq = q.find(x) with (u[1].f(x.v) > 0); r = q.sum(w) with (w[1].f(1)); end endmodule")
+	// Indexed calls in unrestricted and restricted object constraints (LRM 18.7).
+	f.Add("class D; function int v(int a); return a; endfunction endclass class C; rand int x; D g[2]; endclass module leaf; int v; endmodule module m; leaf g[2](); C h = new; initial begin void'(h.randomize() with { x < g[1].v(1); }); void'(h.randomize() with (x, g) { x < g[1].v(2); }); void'(h.randomize() with ((g)) { x < g[0].v(3); }); end endmodule")
+	// Indexed calls of a value inside with clauses, nested ones, an inside set,
+	// a covergroup bin and randomize constraints (LRM 13.5, 7.12, 18.7).
+	f.Add("class C; rand int a; endclass module m; for (genvar i = 0; i < 2; i++) begin : g int v; end int q[$], x; logic clk; C h = new; covergroup cg @(posedge clk); coverpoint x { bins b[] = {[0:3]} with (item > g[1].v(1)); } endgroup cg c = new; initial begin x = q.sum() with (item + g[1].v(1)); x = q.sum() with (q.sum() with (g[0].v(2))); void'(q.find(k) with (k inside {g[1].v(4)})); void'(h.randomize() with (a) { a == g[0].v(5); }); void'(q.find(g) with (g[1] > 0)); x = q.sum() with (g[ end endmodule module top; m a(); m b(); endmodule")
+	// A callee above a value of its name in a package (LRM 26.2), and local
+	// formals that follow one with unpacked dimensions (LRM 16.8.2).
+	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
+	// Calls above a value of the same name declared below (LRM 6.5, 23.8.1),
+	// and calls of a sequence's local variables and formals (LRM 16.8.2, 16.10).
+	f.Add("function int f(int a); return a; endfunction module m; int x; initial x = f(1, 2); int f; if (1) begin : g initial x = f(1); int f; end logic clk; sequence s(local input int a, b, c); int y; (1, y = a) ##1 y(1) ##1 a(1) ##1 c(1); endsequence sequence t(u); u(1); endsequence assert property (@(posedge clk) s(x, x, x)); endmodule")
 	// Base classes and interface classes that lead back to themselves through
 	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
 	f.Add("package p;typedef A T class A extends T::B class B extends a")
@@ -529,6 +542,9 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("typedef interface class B; interface class A extends B, B; endclass interface class B extends A, A; endclass class C implements A, B; endclass module m; C c; endmodule")
 	// A class that is its own base through a typedef or a qualified name (LRM 8.13).
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
+	// Calls of values rather than tasks or functions (LRM 13.5), through every
+	// kind of name, and one left unfinished.
+	f.Add("package p; int pv; endpackage class C; int cv; static int sv; endclass interface ifc; int n; endinterface module o(ifc i); int v; initial i.n(1); endmodule module top; int v; ifc u(); o a(u); o r[2](u); for (genvar k = 0; k < 2; k++) begin : g int gv; end C h = new; struct { int f; } s; initial begin v(1); a.v(1); r[1].v(1); g[0].gv(1); p::pv(1); C::sv(1); h.cv(1); s.f(1); v = v(2) + r[0].v(3); v( end endmodule")
 	f.Add("interface bus #(parameter int N=1); logic [N-1:0] v; typedef logic [N-1:0] t; endinterface module c (bus p, bus a [1:0]); localparam W=$bits(p.v)+$bits(a[0].v); typedef p.t u; endmodule module top; bus #(3) x(); bus y [1:0] (); c u (x, y); localparam H=$bits(x.v); endmodule")
 	f.Add("interface i; i h(); localparam W=$bits(h.v); logic v; endinterface module top; i x(); endmodule")
 	// Interfaces never made, whose environments the look-ahead works out and freeze completes.

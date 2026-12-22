@@ -409,6 +409,9 @@ func TestCorpusLint(t *testing.T) {
 
 // FuzzLint runs the whole front end and every rule on arbitrary source.
 func FuzzLint(f *testing.F) {
+	// A callee above a value of its name in a package (LRM 26.2), and local
+	// formals that follow one with unpacked dimensions (LRM 16.8.2).
+	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
 	// Base classes and interface classes that lead back to themselves through
 	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
 	f.Add("package p;typedef A T class A extends T::B class B extends a")

@@ -280,7 +280,11 @@ type Arg struct {
 	Direction Direction
 	// Const marks "const ref" (LRM 13.5.2): the subroutine cannot change the
 	// argument it was passed by reference.
-	Const        bool
+	Const bool
+	// Local marks a local variable formal argument of a sequence or property,
+	// "local input int a" (LRM 16.8.2, 16.12.19): a local variable, not a
+	// name substituted by its actual.
+	Local        bool
 	Type         Type
 	Name         string
 	UnpackedDims []Dim

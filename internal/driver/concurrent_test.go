@@ -90,7 +90,9 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
     h = new; h.self.next.v = h.f(); $display(l.n.self.next.n, x.e, top.u.w, huge[0], LB[1][2]);
     dw = up(s[0].d) + up(1, 2) + nowhere(3); upt(dw);
     dw = vup(1); dw = upt(2); dw = up(h); ui%[1]d.r(1); vup(dw);
+    w(1); gq[1].v(1); vi.s(1); nb[0].s(1);
   end
+  for (genvar gg = 0; gg < 2; gg++) begin : gq int v; end
   function automatic int calls(); upt(1); return 0; endfunction
 endmodule
 `, i)

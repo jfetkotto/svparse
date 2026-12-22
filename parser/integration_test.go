@@ -239,6 +239,7 @@ func FuzzParseNeverPanics(f *testing.F) {
 	seeds := []string{
 		"", integrationSnippet,
 		"module top; endmodule",
+		"module m; sequence s(local input int a, input int 3, c, local, d [); 1; endsequence endmodule",
 		"`define I(a,b) a\nmodule m1; initial begin `I(\"x\", 1\nend endmodule module m2; endmodule",
 		"`define F(a, b\nmodule m1; endmodule",
 		"module m;\n localparam type T =\n logic [7:0], U =\n int unsigned;\nendmodule",

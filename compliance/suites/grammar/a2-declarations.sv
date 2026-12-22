@@ -26,6 +26,8 @@ interface i; clocking cb @(posedge clk); default input #1step output negedge; in
 module m; covergroup cg (int lim) @(posedge clk); option.per_instance = 1; cp: coverpoint a iff (en) { bins lo[] = {[0:3]}; bins hi[2] = {[4:lim]}; ignore_bins ig = {7}; illegal_bins il = default; wildcard bins w = {4'b1??0}; bins tr = (1 => 2 => 3), (4 [*2] => 5); } x: cross cp, b { bins s = binsof(cp.lo) && !binsof(b) intersect {1}; } endgroup endmodule
 //= assertions
 module m; property p(x, y = 1); @(posedge clk) disable iff (rst) x |-> ##[1:3] y; endproperty sequence s; a ##1 b[*2] ##1 c[->1]; endsequence a1: assert property (p(a, b)) pass(); else fail(); assume property (@(posedge clk) not a); cover sequence (s); restrict property (p(1)); default disable iff rst; let l(a) = a + 1; endmodule
+//= local variable formal arguments (LRM 16.8.2): c, d, h, k, z and w inherit local; e, f and x do not
+module m; sequence l(local inout logic a, local logic b = b_d, c, d = d_d, logic e, f, local logic [1:0] g, h [2], k); 1; endsequence property q(x, local input int y, z [2] = '{0, 0}, w); 1; endproperty endmodule
 //= defparam and alias
 module m; defparam u.P = 1, v.w.Q = 2; wire a, b, c; alias a = b = c; endmodule
 //= genvar

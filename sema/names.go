@@ -86,8 +86,18 @@ type nameChecker struct {
 	// tables know: inside a randsequence, the productions, their arguments and
 	// the variables of its code blocks (LRM 18.17).
 	ignore map[string]bool
+	// assertionNames holds, inside the body of a sequence or property, its
+	// formal arguments and local variables, true for one that is a value (a
+	// local variable or local variable formal argument, LRM 16.8.2, 16.10).
+	// The body is bound in the enclosing scope, where the name may be
+	// something else.
+	assertionNames map[string]bool
 	// suppress is positive while walking a class whose base is unknown.
 	suppress int
+	// objectConstraints is positive while walking the inline constraints of
+	// a class's randomize() with no identifier list, where a call is not
+	// reported as one of a value (see ObjectInlineConstraints).
+	objectConstraints int
 	// arrayConcat holds the concatenations assigned to an unpacked array, a
 	// dynamic array or a queue: unpacked array concatenations (LRM 10.10),
 	// whose operands are elements, not bits.
@@ -476,6 +486,19 @@ func (c *nameChecker) bind(s *Scope, e ast.Expr) {
 	ds := c.b.diags()
 	for _, d := range ds {
 		if d.Code == diag.CodeInvalidExpression {
+			// A call of a sequence's formal or local variable was bound to
+			// whatever the enclosing scope has of that name (see
+			// localVariableCalls).
+			if d.Clause == "13.5" && c.objectConstraints > 0 {
+				continue
+			}
+			if d.Clause == "13.5" && c.assertionNames != nil {
+				if id := identAt(e, d.Range); id != nil {
+					if _, ok := c.assertionNames[canonName(id.Name)]; ok {
+						continue
+					}
+				}
+			}
 			c.set.Add(d)
 			continue
 		}
@@ -1194,18 +1217,60 @@ func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.
 	for k := range saved {
 		c.ignore[canonName(k)] = true
 	}
+	savedNames := c.assertionNames
+	c.assertionNames = map[string]bool{}
 	for _, p := range ports {
 		c.ignore[canonName(p.Name)] = true
+		c.assertionNames[canonName(p.Name)] = p.Local
 	}
 	for _, d := range decls {
 		if v, ok := d.(*ast.Variable); ok {
 			c.ignore[canonName(v.Name)] = true
+			c.assertionNames[canonName(v.Name)] = true
 		}
 	}
 	if body != nil {
 		ast.Walk(w, body)
+		c.localVariableCalls(body)
+	}
+	// The declaration assignment of an assertion variable may call one of
+	// these too, "int y = 1, z = y(1);", but only one declared before it: it
+	// "may refer to a previously declared local variable" (LRM 16.10), and a
+	// name not yet declared is resolved upward (LRM 16.8.2). A sequence or
+	// property is not a scope searched to its end (LRM 23.9, 26.3), so a
+	// later local does not hide an outer function. The formal arguments come
+	// first. The assignment's other names are not checked here.
+	c.assertionNames = map[string]bool{}
+	for _, p := range ports {
+		c.assertionNames[canonName(p.Name)] = p.Local
+	}
+	for _, d := range decls {
+		if v, ok := d.(*ast.Variable); ok {
+			if v.InitialExpr != nil {
+				c.localVariableCalls(v.InitialExpr)
+			}
+			c.assertionNames[canonName(v.Name)] = true
+		}
 	}
 	c.ignore = saved
+	c.assertionNames = savedNames
+}
+
+// localVariableCalls reports each call in body, a sequence or property's body
+// or the declaration assignment of one of its assertion variables, of one of
+// its local variables or local variable formal arguments: a local variable
+// is a value, not a task or function (LRM 13.5, 16.8.2, 16.10). A formal
+// argument that is not one is left alone, as its actual is substituted for it
+// (LRM 16.8).
+func (c *nameChecker) localVariableCalls(body ast.Expr) {
+	ast.Inspect(body, func(x ast.Node) bool {
+		if call, ok := x.(*ast.Call); ok {
+			if id, ok := call.Func.(*ast.Ident); ok && c.assertionNames[canonName(id.Name)] {
+				c.set.Add(notCallableDiag(call))
+			}
+		}
+		return true
+	})
 }
 
 // covergroup resolves the names of a covergroup. Its formal arguments, the
@@ -1450,6 +1515,10 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		if open {
 			c.suppress++
 		}
+		object := ObjectInlineConstraints(s, call)
+		if object {
+			c.objectConstraints++
+		}
 		cw := &nameWalker{c: c, scope: s}
 		for _, it := range call.Constraints.Items {
 			ast.Walk(cw, it)
@@ -1466,6 +1535,9 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		}
 		if open {
 			c.suppress--
+		}
+		if object {
+			c.objectConstraints--
 		}
 		c.ignore = saved
 		return true

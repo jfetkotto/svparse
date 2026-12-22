@@ -422,11 +422,155 @@ note under it. The history of how v2.0.1 was built is in git.
       block that is not an elaborated node, or through an instance array
       without an index, is not followed: neither what it reaches nor its
       arguments are checked.
-- [ ] `bugfix/call-of-a-value`: a call of a variable declared in the calling
-      module (`v(1);`), or of one reached downward (`o.v(1);` with `o` an
-      instance of the module), is accepted; only a task or function is
-      called (LRM 13.5, Syntax 13-3). slang reports `expression is not
-      callable`. Already so on devel.
+- [x] `bugfix/call-of-a-value`: a call of something that is not a task or
+      function is reported (LRM 13.5, Syntax 13-3): a variable, net,
+      parameter, port, argument, enum literal, instance or block, named
+      locally, downward (`o.v(1)`, `g.v(1)`, and `o[1].v(1)` or `g[1].v(1)`
+      per elaborated instance, also inside with clauses, `std::randomize()
+      with` and restricted `randomize() with (a) { ... }` constraints; not
+      in an unrestricted `obj.randomize() with { ... }`, see
+      `bugfix/inline-constraint-class-names`), by package or class scope,
+      as a class property (`h.v(1)`), a struct member or a member one level
+      deep of an interface port or virtual interface (`p.x(1)`, not
+      `p.cb.x(1)`), in a statement or an expression. A local
+      variable of a sequence or property, or a local variable formal
+      argument (LRM 16.8.2, 16.10), is a value too, called in the body or
+      in the declaration assignment of an assertion variable (`int y = 1,
+      z = y(1);`). An assignment sees only the locals declared before it
+      (LRM 16.10), so `int z = w(1), w = 2;` calls an outer function `w`;
+      a sequence or property is not searched to its end as a scope is
+      (LRM 23.9, 26.3). Verilator 5.054 reports that call too, slang does
+      not. A call in a port's default is not yet checked
+      (`bugfix/call-in-sequence-port-default`). A call is bound to what
+      the lexical search finds anywhere in the scope, a value declared below
+      the call included (LRM 26.3: for a call all the identifiers to the end
+      of the scope are searched), and the compilation unit is searched last
+      (LRM 23.8.1). slang is lenient here: it skips a variable, event or
+      function variable declared below a call for an outer function, and
+      accepts the call (rulings in `compliance/baseline/slang.txt`);
+      Verilator 5.054 reports it as the LRM has it. In a package, such a call
+      is of the package's own variable (LRM 13.5), where slang reports a
+      reference to the compilation unit (LRM 26.2).
+- [ ] `bugfix/call-before-a-wildcard-import`: a call of a function that
+      only a wildcard import written below the call supplies, `y = f(1, 2);
+      import p::*;`, is bound to the package's function (its argument count
+      is checked); slang reports `use of undeclared identifier 'f'` (LRM
+      26.3: an import makes a name visible from where it is written).
+      Already so on devel.
+- [ ] `bugfix/unclosed-bracket-in-sequence-ports`: an unclosed `[` in the
+      port list of a sequence, `sequence s(local int a, b [, c); 1;
+      endsequence`, swallows the rest of the file (`expected endmodule` at
+      the end). Recovery should stop at the declaration. Already so on
+      devel.
+- [ ] `bugfix/assertion-variable-initialiser-names`: a name in the
+      declaration assignment of a sequence or property's local variable is
+      not checked, so `sequence s; int z = nosuch + 1; (1, z = 1) ##1 z ==
+      1; endsequence` is accepted; slang reports `use of undeclared
+      identifier 'nosuch'` (LRM 16.10). Calls of the assertion's own local
+      variables there are reported. Already so on devel. The locals and
+      formals are also hidden from these names wholesale (`c.ignore` in
+      `assertionDecl`), declared later or not: `int z = w2(1), w2 = 2;`
+      with no outer `w2` reports nothing, where slang reports `use of
+      undeclared identifier 'w2'`, as an initialiser may refer only to a
+      previously declared local (LRM 16.10) and resolves the rest upward
+      (LRM 16.8.2). The same for `int z = z(1);`.
+- [ ] `bugfix/names-in-sequence-match-items`: no name in the expressions of
+      a sequence match item is checked. `int v; sequence s2; int z; (a, z =
+      v(2)); endsequence` accepts the call of a variable (LRM 13.5), `(a, z
+      = nosuch + f(1,2,3))` accepts an undeclared name and a wrong argument
+      count, and `(a, $display(v(3), nosuch))` likewise, also in an inline
+      `assert property`; slang and Verilator report them. A call of the
+      assertion's own local in a match item is reported, so the checking is
+      uneven. Already so on devel.
+- [ ] `bugfix/nested-use-before-import-collision`: a wildcard-imported name
+      used in a nested scope (`if (1) begin : b localparam int W =
+      $bits(x_t); end`) and then declared in the importing scope below
+      (`typedef shortint x_t;`) is not reported; slang reports `import of
+      'x_t' collides with an existing declaration` (LRM 26.3, Example 1).
+      Only a use in the same scope as the later declaration is reported.
+      Note: sigils-svparse-issues-from-work/nested-use-before-wildcard-
+      import-collision-not-reported.md.
+- [ ] `bugfix/explicit-import-after-reference`: an explicit import written
+      after a type reference still supplies the name, so `typedef int a_t;
+      module m2; localparam int W = $bits(a_t); import p::a_t; endmodule`
+      gives `p::a_t` (8) where slang gives the `$unit` type (32), and with
+      no outer `a_t` the reference is accepted where slang reports it
+      undeclared (LRM 26.3 c: visible from an explicit import prior to that
+      point). Note: sigils-svparse-issues-from-work/explicit-import-after-
+      type-reference-still-supplies-name.md.
+- [ ] `bugfix/type-name-position-in-include`: a typedef brought in by
+      `include below a reference is not ordered, because `hiddenAt` treats
+      positions in different files as unordered; the "used before" check
+      does order across the include, so the two disagree (`W = 8` where
+      slang gives 32). Order positions through an include by the include's
+      position in the including file. Note: sigils-svparse-issues-from-
+      work/include-typedef-below-reference-not-ordered.md.
+- [ ] `bugfix/call-of-a-clocking-or-modport-member-through-a-port`: a
+      call of a clocking signal or a modport's variable through an
+      interface port, `p.cb.x(1)` or `p.mp.x(1)` with `ifc p`, is
+      accepted; slang reports `expression is not callable` (LRM 13.5). A
+      member of an interface port is checked one level deep only, `p.x(1)`
+      (also through a modport-typed port). Already so on devel.
+- [ ] `bugfix/call-in-sequence-port-default`: a call of a value in the
+      default of a sequence or property port, `int v; sequence s(local
+      input int p = v(1)); p == 0; endsequence`, is accepted; slang
+      reports `expression is not callable` (LRM 16.8, 13.5). Already so on
+      devel.
+- [ ] `bugfix/inherited-port-item-direction-and-type`: a name-only port
+      item of a sequence or property inherits `local`, its direction and its
+      data type from the nearest earlier item with a type written (LRM
+      16.8.2); `ast.Arg` records only the inherited `Local`, not the
+      direction and type, so a reader of the AST sees an untyped formal.
+- [ ] `bugfix/call-of-a-let-formal`: a formal argument of a `let` called
+      in its body, `let l(a, b) = a(b); ... x = l(y, 1);` with `y` an
+      `int`, is accepted; slang reports `expression is not callable` at the
+      let body, and Verilator 5.054 `Found definition of 'a' as a VAR`. LRM
+      11.12 expands a let by replacing the formal arguments with the actual
+      arguments and then checks the expanded body ("Semantic checks are
+      performed to verify that the expanded let body with the actual
+      arguments is legal"), so whether the call is an error depends on the
+      actual: open whether to report it in the body, as slang does, or per
+      instance after substitution, which here would still be an error (`y(1)`).
+      Already so on devel.
+- [ ] `bugfix/indexed-hierarchical-call`: a call through an element of an
+      instance array or a loop generate block, `arr[1].f(1, 2, 3)`, is not
+      bound to the function it reaches, so its arguments are not checked
+      (LRM 13.5); slang reports `too many arguments`. Only a call of a value
+      that way is reported. Already so on devel.
+- [ ] `bugfix/call-of-a-sequence-formal`: `sequence s2(sequence y); y(a);
+      endsequence` is accepted; slang reports `expression is not callable`.
+      Whether a formal argument whose actual is a named sequence may be
+      instantiated with arguments is to be read from LRM 16.8 and 16.8.2
+      before deciding. Already so on devel.
+- [ ] `bugfix/call-of-a-data-typed-formal`: a sequence or property formal
+      with a data type called in the body, `sequence s3(int g); g(1) == 1;
+      endsequence` instantiated as `s3(v)`, is accepted; slang reports
+      `expression is not callable`. By LRM 16.8 c) the actual of such a
+      formal is cast to its type and substituted, so it is a value whatever
+      the actual is, and the call can be reported in the declaration.
+      Already so on devel.
+- [ ] `bugfix/randomize-null-in-a-class`: `randomize(null)` inside a class,
+      the class's own `this.randomize(null)` (LRM 18.11.1), is taken for
+      `std::randomize` and reported as `std::randomize takes variables, not
+      an expression` (LRM 18.12); slang accepts it. Already so on devel.
+- [ ] `bugfix/call-of-a-checker-formal`: a formal argument of a checker
+      called, `checker ch(a); int y; always_comb y = a(1); endchecker`, is
+      accepted; slang reports `expression is not callable`. A checker's
+      scope and ports are not modelled in sema (LRM 17.2). Already so on
+      devel.
+- [ ] `bugfix/call-of-a-name-that-is-not-a-value`: a call of a type `T(1)`,
+      a class `C(1)`, a covergroup type `cg(1)`, a clocking block `cb(1)` or
+      `vi.cb(1)`, or a modport `u.mp(1)` is accepted; slang reports `'T'
+      cannot be used in an expression` (LRM 13.5). Already so on devel.
+- [ ] `bugfix/assertion-instance-arguments-outside-assertions`: a property
+      or sequence given an argument it does not take is reported inside an
+      assertion (LRM 16.12.1), but not in a procedural expression, `x =
+      pp(1);` with `property pp; 1; endproperty`; slang reports `too many
+      arguments`. Already so on devel.
+- [ ] `bugfix/with-clause-on-a-member`: `foo().i with (bar)` and `a.i with
+      (bar)`, with `i` a struct member, are now reported as calls of a value
+      (LRM 13.5); slang reports `unexpected 'with' clause`. Whether the
+      clause of the with rule (LRM 7.12) should be cited instead is open.
 - [ ] `bugfix/call-without-parentheses`: a task or void function called
       without parentheses (`poke;`) found only above the instance is
       reported as not declared, though LRM 13.5 footnote 42 allows leaving
@@ -773,7 +917,15 @@ note under it. The history of how v2.0.1 was built is in git.
       18.7). `c.randomize() with { s.x == 1; }`, `s` a struct property, is
       rejected as an undeclared upward name (LRM 23.8), and `cb.nosuch` with
       `cb` a struct property is not reported. slang reports only the second.
-      Already so on devel.
+      Already so on devel. Until this is done a call in an unrestricted
+      block, `h.randomize() with { x < o.v(1); }` or `randomize() with {
+      ... }` in a class, is not reported as a call of a value (LRM 13.5,
+      `sema.ObjectInlineConstraints`): bound in the scope of the call, a
+      value there such as an instance `o` or a module's `int f` would hide
+      the class's function and turn a legal call into a false report, as
+      `bugfix/call-of-a-value` did before it was suppressed. So a call of the
+      class's own value there, `int f; ... randomize() with { x < f(1); }`,
+      is not reported yet; slang reports it.
 - [ ] `bugfix/restricted-constraint-randomize-args`: in a restricted block,
       `obj.randomize(y) with (x) { y < 3; }`, the names given to `randomize`
       are still resolved into the class though only `x` is listed (LRM 18.7),

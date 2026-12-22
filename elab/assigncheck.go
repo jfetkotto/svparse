@@ -410,6 +410,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.selects(s, x.Assigns[i].RHS)
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
 				c.comparisons(s, x.Assigns[i].RHS)
+				c.indexedCallees(s, x.Assigns[i].LHS)
+				c.indexedCallees(s, x.Assigns[i].RHS)
 			}
 			return false
 		case *ast.Assign:
@@ -419,22 +421,124 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.assign(s, x.LHS, x.RHS)
 			}
 			c.comparisons(s, x.RHS)
+			c.indexedCallees(s, x.LHS)
+			c.indexedCallees(s, x.RHS)
 			return false
 		case *ast.Binary:
 			c.comparison(s, x)
 		case *ast.MemberSelect:
 			c.selects(s, x)
+			c.indexedCallees(s, x.X)
 			return false
 		case *ast.RangeSelect:
 			c.selects(s, x)
+			c.indexedCallees(s, x)
 			return false
 		case *ast.Call:
-			if x.With != nil {
-				return false // its iterator is not a name outside it
+			c.indexedCallee(s, x, nil)
+			if x.With != nil || x.Constraints != nil {
+				// Its iterator is not a name outside it, so only the
+				// indexed calls inside are checked (see withCallees).
+				c.withCallees(s, x, nil)
+				return false
 			}
 		}
 		return true
 	})
+}
+
+// indexedCallees checks each call within e as indexedCallee does. shadow holds
+// the iterator names of the with clauses e is inside of: a call through one
+// is not a hierarchical name.
+func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...string) {
+	if e == nil {
+		return
+	}
+	ast.Inspect(e, func(x ast.Node) bool {
+		if call, ok := x.(*ast.Call); ok {
+			c.indexedCallee(s, call, shadow)
+			if call.With != nil || call.Constraints != nil {
+				c.withCallees(s, call, shadow)
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// withCallees checks the indexed calls in the callee, arguments and with
+// clause of call, "q.sum() with (item + g[1].v(1))" (LRM 7.12), with the
+// iterator names of the clause, "item" or those its arguments give, added to
+// shadow. In "randomize() with (a) { ... }" the names listed are the object's
+// (LRM 18.7), and are shadowed in its constraints; with no list, names begin
+// in the object's class, which is not followed yet, so those constraints are
+// not checked (see sema.ObjectInlineConstraints).
+func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []string) {
+	if call.Constraints != nil {
+		if f, ok := call.Func.(*ast.MemberSelect); ok {
+			c.indexedCallees(s, f.X, shadow...)
+		}
+		if sema.ObjectInlineConstraints(s, call) {
+			return
+		}
+		names := append([]string(nil), shadow...)
+		for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+			if id, ok := unparen(v).(*ast.Ident); ok {
+				names = append(names, id.Name)
+			}
+		}
+		c.indexedCallees(s, call.Constraints, names...)
+		return
+	}
+	inner := append(append([]string(nil), shadow...), "item")
+	for _, a := range call.Args {
+		if id, ok := a.(*ast.Ident); ok {
+			inner = append(inner, id.Name)
+		}
+	}
+	if f, ok := call.Func.(*ast.MemberSelect); ok {
+		c.indexedCallees(s, f.X, shadow...)
+	}
+	for _, a := range call.Args {
+		c.indexedCallees(s, a, shadow...)
+	}
+	c.indexedCallees(s, call.With, inner...)
+}
+
+// indexedCallee reports the call e of what an element of an instance array or
+// an iteration of a generate loop holds, "u[1].v(1)", when that is not a task
+// or function (LRM 13.5). Only an instance's environment says what such a
+// name reaches, so the name check, which binds without one, cannot.
+func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call, shadow []string) {
+	f, ok := e.Func.(*ast.MemberSelect)
+	if !ok || !ast.SelectsElement(f.X) {
+		return
+	}
+	// The name it starts from, "g" of "g[1].v", is an iterator's if shadowed.
+	x := f.X
+	for {
+		if ix, ok := x.(*ast.Index); ok {
+			x = ix.X
+		} else if ms, ok := x.(*ast.MemberSelect); ok {
+			x = ms.X
+		} else {
+			break
+		}
+	}
+	if root, ok := x.(*ast.Ident); ok && slices.Contains(shadow, root.Name) {
+		return
+	}
+	// Query, not Bind: this only asks, and must not record the upward
+	// references Bind would note for names it cannot place, such as a with
+	// clause's iterator in the arguments, "u[1].f(item.v)".
+	_, ds := c.inst.Query(s, e)
+	for _, d := range ds {
+		// Only the callee's own report: what the arguments give the name
+		// check reports.
+		if d.Code == diag.CodeInvalidExpression && d.Clause == "13.5" && d.Range.Line == f.Pos().Line && d.Range.Character == f.Pos().Character {
+			c.report(d)
+		}
+	}
 }
 
 // comparisons checks every comparison within e.
