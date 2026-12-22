@@ -1532,10 +1532,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			if strings.HasPrefix(x.Name, "$") || c.isImplicit(s, x.Name) || c.ignore[canonName(x.Name)] {
 				return true
 			}
-			res := s.Lookup(x.Name)
-			if mayHide(res) {
-				res = s.LookupAt(x.Name, x.Pos()) // a type's name (see LookupAt)
-			}
+			res := s.refine(x.Name, x.Pos(), s.Lookup(x.Name)) // a type's name (see LookupAt)
 			c.fromPackage(s, res.Symbol, x.Pos())
 			if hier {
 				c.importedAfterUse(s, x.Name, x.Pos(), res)

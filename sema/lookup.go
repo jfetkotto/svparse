@@ -79,18 +79,22 @@ func (s *Scope) lookup(name string, w *baseWalk) Result {
 // (LRM 23.11) or an upward name in an enclosing instance (LRM 23.8), sees all
 // that scope declares.
 func (s *Scope) LookupAt(name string, at ast.Position) Result {
-	res := s.lookup(name, nil)
-	if !mayHide(res) {
-		return res // nearly every lookup, at the cost of Lookup alone
+	return s.refine(name, at, s.lookup(name, nil))
+}
+
+// refine is LookupAt for a name Lookup has found res for. Nearly every lookup
+// returns res here, at the cost of a few comparisons, and allocates nothing.
+func (s *Scope) refine(name string, at ast.Position, res Result) Result {
+	if !mayHide(res) || !hiddenAt(res.Symbol, at) && !s.importsBelow(at) {
+		return res
 	}
-	r, _ := s.passOver(name, &at, res)
+	r, _ := s.passOver(name, at, res)
 	return r
 }
 
 // mayHide reports whether r, what Lookup found, is a declaration of a type,
-// or a name a wildcard import supplies, that a reference above it would not
-// see: only then can LookupAt find anything else. The hot paths look a name up
-// with Lookup and ask this before LookupAt.
+// or a name a wildcard import supplies, that a reference above it could not
+// see: only then can LookupAt find anything else.
 func mayHide(r Result) bool {
 	if r.Symbol == nil {
 		return len(r.Ambiguous) > 0
@@ -106,20 +110,16 @@ func mayHide(r Result) bool {
 // the reference, nil if none.
 func (s *Scope) lookupAt(name string, at ast.Position) (Result, *Symbol) {
 	res := s.lookup(name, nil)
-	if !mayHide(res) {
+	if !mayHide(res) || !hiddenAt(res.Symbol, at) && !s.importsBelow(at) {
 		return res, nil
 	}
-	return s.passOver(name, &at, res)
+	return s.passOver(name, at, res)
 }
 
-// passOver is lookupAt once Lookup has found res, which mayHide holds for: if
-// it is declared below *at, or a wildcard import written below *at may have
-// supplied it, the walk is made again, passing over each declaration and
-// import written below.
-func (s *Scope) passOver(name string, at *ast.Position, res Result) (Result, *Symbol) {
-	if !hiddenAt(res.Symbol, *at) && !s.importsBelow(*at) {
-		return res, nil // declared above, and no import below to pass over
-	}
+// passOver is lookupAt once Lookup has found res, declared below at or
+// possibly supplied by a wildcard import written below at: the walk is made
+// again, passing over each declaration and import written below.
+func (s *Scope) passOver(name string, at ast.Position, res Result) (Result, *Symbol) {
 	var skipped *Symbol
 	k := key(name)
 	before := 0
@@ -131,10 +131,10 @@ func (s *Scope) passOver(name string, at *ast.Position, res Result) (Result, *Sy
 		if sc.Kind == ScopeUnit {
 			upTo = before
 		}
-		if sym, ok := sc.syms[k]; ok && skipped == nil && hiddenAt(sym, *at) {
+		if sym, ok := sc.syms[k]; ok && skipped == nil && hiddenAt(sym, at) {
 			skipped = sym
 		}
-		if r, ok := sc.lookupInAt(name, upTo, nil, at); ok {
+		if r, ok := sc.lookupInAt(name, upTo, nil, &at); ok {
 			return r, skipped
 		}
 	}
@@ -858,9 +858,7 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		// A typedef below the name is not yet visible to it (see LookupAt):
 		// with "int a_t;" outside, "$bits(a_t)" above "typedef byte a_t;"
 		// reads the variable.
-		if res = s.Lookup(e.Name); mayHide(res) {
-			res = s.LookupAt(e.Name, e.Pos())
-		}
+		res = s.refine(e.Name, e.Pos(), s.Lookup(e.Name))
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
 		}
@@ -872,9 +870,7 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		res = s.LookupQualified(path)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			if res = s.Lookup(e.Name); mayHide(res) {
-				res = s.LookupAt(e.Name, e.Pos())
-			}
+			res = s.refine(e.Name, e.Pos(), s.Lookup(e.Name))
 			break
 		}
 		path, ok := scopedPath(&ast.ScopedName{Scope: e.Scope, Name: e.Name})
