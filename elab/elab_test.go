@@ -521,6 +521,8 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Indexed calls with the iterator in their arguments (LRM 7.12, 13.5).
+	f.Add("module sub; function int f(int a); return a; endfunction endmodule module sub2; int f; endmodule module m; sub u[2](); sub2 w[2](); typedef struct { int v; } s_t; s_t q[$], qq[$]; int r; initial begin r = q.sum() with (u[1].f(item.v) + w[0].f(item.v)); qq = q.find(x) with (u[1].f(x.v) > 0); r = q.sum(w) with (w[1].f(1)); end endmodule")
 	// Indexed calls in unrestricted and restricted object constraints (LRM 18.7).
 	f.Add("class D; function int v(int a); return a; endfunction endclass class C; rand int x; D g[2]; endclass module leaf; int v; endmodule module m; leaf g[2](); C h = new; initial begin void'(h.randomize() with { x < g[1].v(1); }); void'(h.randomize() with (x, g) { x < g[1].v(2); }); void'(h.randomize() with ((g)) { x < g[0].v(3); }); end endmodule")
 	// Indexed calls of a value inside with clauses, nested ones, an inside set,

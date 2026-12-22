@@ -528,7 +528,10 @@ func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call, shadow []strin
 	if root, ok := x.(*ast.Ident); ok && slices.Contains(shadow, root.Name) {
 		return
 	}
-	_, ds := c.inst.Bind(s, e)
+	// Query, not Bind: this only asks, and must not record the upward
+	// references Bind would note for names it cannot place, such as a with
+	// clause's iterator in the arguments, "u[1].f(item.v)".
+	_, ds := c.inst.Query(s, e)
 	for _, d := range ds {
 		// Only the callee's own report: what the arguments give the name
 		// check reports.

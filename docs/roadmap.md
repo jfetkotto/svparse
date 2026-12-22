@@ -439,7 +439,7 @@ note under it. The history of how v2.0.1 was built is in git.
       z = y(1);`). An assignment sees only the locals declared before it
       (LRM 16.10), so `int z = w(1), w = 2;` calls an outer function `w`;
       a sequence or property is not searched to its end as a scope is
-      (LRM 23.9, 26.3). Verilator 5.052 reports that call too, slang does
+      (LRM 23.9, 26.3). Verilator 5.054 reports that call too, slang does
       not. A call in a port's default is not yet checked
       (`bugfix/call-in-sequence-port-default`). A call is bound to what
       the lexical search finds anywhere in the scope, a value declared below
@@ -448,7 +448,7 @@ note under it. The history of how v2.0.1 was built is in git.
       (LRM 23.8.1). slang is lenient here: it skips a variable, event or
       function variable declared below a call for an outer function, and
       accepts the call (rulings in `compliance/baseline/slang.txt`);
-      Verilator 5.052 reports it as the LRM has it. In a package, such a call
+      Verilator 5.054 reports it as the LRM has it. In a package, such a call
       is of the package's own variable (LRM 13.5), where slang reports a
       reference to the compilation unit (LRM 26.2).
 - [ ] `bugfix/call-before-a-wildcard-import`: a call of a function that
@@ -493,7 +493,7 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/call-of-a-let-formal`: a formal argument of a `let` called
       in its body, `let l(a, b) = a(b); ... x = l(y, 1);` with `y` an
       `int`, is accepted; slang reports `expression is not callable` at the
-      let body, and Verilator 5.052 `Found definition of 'a' as a VAR`. LRM
+      let body, and Verilator 5.054 `Found definition of 'a' as a VAR`. LRM
       11.12 expands a let by replacing the formal arguments with the actual
       arguments and then checks the expanded body ("Semantic checks are
       performed to verify that the expanded let body with the actual

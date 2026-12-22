@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -91,5 +92,66 @@ endmodule
 		if d.Code == diag.CodeInvalidExpression && d.Clause == "13.5" {
 			t.Errorf("unexpected: line %d: %s", d.Range.Line+1, d.Message)
 		}
+	}
+}
+
+// TestIndexedCallWithIteratorArgument: a call through an instance array
+// element or a generate iteration inside an array method's with clause whose
+// arguments name the iterator, "u[1].f(item.v)", is legal (LRM 7.12, 13.5).
+// Checking the callee only asks about the call, so the iterator in its
+// arguments is not taken for an upward name (LRM 23.8). A callee rooted at an
+// iterator of the same name as the instance array is the iterator's.
+func TestIndexedCallWithIteratorArgument(t *testing.T) {
+	src := `class D; function int f(int a); return a; endfunction endclass
+module sub; function int f(int a); return a; endfunction endmodule
+module sub2; int f; endmodule
+module m;
+  sub u[2]();
+  sub2 w[2]();
+  for (genvar i = 0; i < 2; i++) begin : g
+    function int f(int a); return a; endfunction
+  end
+  typedef struct { int v; } s_t;
+  typedef D d2[2];
+  s_t q[$], qq[$];
+  d2 dq[$];
+  int r;
+  initial begin
+    r = q.sum() with (u[1].f(item.v));
+    qq = q.find(x) with (u[1].f(x.v) > 0);
+    r = q.sum() with (g[1].f(item.v));
+    r = dq.sum(w) with (w[1].f(1));
+  end
+endmodule
+`
+	_, ds := elaborate(t, src, Options{Tops: []string{"m"}, CheckAssignments: true})
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			t.Errorf("unexpected: line %d: %s", d.Range.Line+1, d.Message)
+		}
+	}
+}
+
+// TestIndexedCallOfAValueWithIteratorArgument: the callee is still reported
+// when it is a value (LRM 13.5), and the iterator in its arguments is not.
+func TestIndexedCallOfAValueWithIteratorArgument(t *testing.T) {
+	src := `module sub2; int f; endmodule
+module m;
+  sub2 w[2]();
+  typedef struct { int v; } s_t;
+  s_t q[$];
+  int r;
+  initial r = q.sum() with (w[1].f(item.v));
+endmodule
+`
+	_, ds := elaborate(t, src, Options{Tops: []string{"m"}, CheckAssignments: true})
+	var got []string
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			got = append(got, fmt.Sprintf("%d %s %s", d.Range.Line+1, d.Clause, d.Code))
+		}
+	}
+	if want := "7 13.5 " + string(diag.CodeInvalidExpression); len(got) != 1 || got[0] != want {
+		t.Errorf("got %q, want [%q]", got, want)
 	}
 }
