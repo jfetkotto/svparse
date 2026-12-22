@@ -10,13 +10,12 @@ primitive latch (output reg q, input d, en);
 endprimitive
 primitive dff (output reg q, input d, clk);
   table
-    ? (01) : ? : -;
     0 (01) : ? : 0;
     1 (01) : ? : 1;
+    0 (0?) : 0 : 0;
+    1 (0?) : 1 : 1;
     ? (10) : ? : -;
     * ? : ? : -;
-    ? * : ? : -;
-    ? (0?) : ? : -;
   endtable
 endprimitive
 primitive dff2 (q, d, clk);
@@ -24,10 +23,10 @@ primitive dff2 (q, d, clk);
   input d, clk;
   initial q = 1'bx;
   table
-    ? r : ? : -;
+    0 r : ? : 0;
     1 (01) : ? : 1;
+    1 p : 1 : 1;
     ? f : ? : -;
-    ? p : ? : -;
     ? n : ? : -;
   endtable
 endprimitive

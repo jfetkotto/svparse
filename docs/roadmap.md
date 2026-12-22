@@ -1122,6 +1122,12 @@ note under it. The history of how v2.0.1 was built is in git.
       parameter makes zero or negative (`int a [P];` with `c #(0) u ();`) is
       not reported for the instance; only a size known where it is written
       is (LRM 7.4.2). slang reports it. Already so on devel.
+- [ ] `bugfix/udp-overlapping-rows`: two UDP table rows that cover the same
+      inputs and edges through `?`, `b`, `-` or an edge shorthand (`r`, `p`,
+      `*`, `(0?)`) with different outputs are not reported; only identical
+      rows are (LRM 29.3.4). slang reports them (`-Wudp-row-conflict`). Test:
+      `lrm/ch29/29.3.4-udp-overlapping-rows.sv`; the slang corpus cases with
+      the `slang-corpus/primitive-rules` reason cover more forms.
 
 ## Decisions to make
 

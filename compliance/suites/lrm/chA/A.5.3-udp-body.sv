@@ -5,12 +5,11 @@
 primitive s1 (output reg q, input d, clk);
   initial q = 0;
   table
-    ? (01) : ? : -;
     0 (01) : ? : 0;
     1 (01) : ? : 1;
     * ? : ? : -;
     ? f : ? : -;
-    ? p : ? : -;
+    1 p : 1 : 1;
     ? n : ? : -;
     b b : ? : -;
     ? (x1) : ? : 1;
