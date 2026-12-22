@@ -332,3 +332,52 @@ func TestQualifiedOutOfBlockArgumentNamesAnotherType(t *testing.T) {
 		}
 	}
 }
+
+// A class that declares a name replaces the member of that name it would
+// inherit (LRM 8.15, 23.9), so a reference above the class's own declaration
+// sees neither and finds the name further out (LRM 26.3); slang reads it so.
+// With nothing further out the class's own typedef is what it names.
+func TestReferenceAboveOwnTypedefSkipsInheritedMember(t *testing.T) {
+	param := func(m *Model, name string) int64 {
+		t.Helper()
+		for _, s := range m.nodes {
+			if sym, ok := s.Own(name); ok && sym.Kind == SymParameter {
+				v, ds := m.ParamValue(sym, nil)
+				if n, ok := v.Int64(); ok && len(ds) == 0 {
+					return n
+				}
+			}
+		}
+		return -1
+	}
+	for _, tc := range []struct {
+		src  string
+		want int64
+	}{
+		// The outer int, not B's shortint.
+		{"typedef int a_t; class B; typedef shortint a_t; endclass class D extends B; localparam int W = $bits(a_t); typedef byte a_t; endclass module m; endmodule", 32},
+		{"typedef int a_t; class A; typedef shortint a_t; endclass class B extends A; endclass class D extends B; a_t v; localparam int W = $bits(v); typedef byte a_t; endclass module m; endmodule", 32},
+		{"typedef int a_t; class B; typedef shortint a_t; endclass class K extends B; typedef a_t a_t; localparam int W = $bits(a_t); endclass module m; endmodule", 32},
+		{"typedef int a_t; class B #(type T = int); typedef T a_t; endclass class D extends B#(shortint); localparam int W = $bits(a_t); typedef byte a_t; endclass module m; endmodule", 32},
+		{"typedef int a_t; class B; typedef shortint a_t; endclass class O extends B; class N; localparam int W = $bits(a_t); endclass typedef byte a_t; endclass module m; endmodule", 32},
+		// Controls: no redeclaration inherits; a forward typedef above selects
+		// the class's own type; a qualified name is the base's.
+		{"class B; typedef shortint a_t; endclass class D extends B; localparam int W = $bits(a_t); endclass module m; endmodule", 16},
+		{"class B; typedef shortint a_t; endclass class D extends B; typedef a_t; localparam int W = $bits(a_t); typedef byte a_t; endclass module m; endmodule", 8},
+		{"typedef int a_t; class B; typedef shortint a_t; endclass class D extends B; localparam int W = $bits(B::a_t); typedef byte a_t; endclass module m; endmodule", 16},
+		// Nothing further out: the class's own typedef, as before.
+		{"class B; typedef shortint a_t; endclass class D extends B; localparam int W = $bits(a_t); typedef byte a_t; endclass module m; endmodule", 8},
+	} {
+		m, got := checkedModel(t, tc.src)
+		if got != "" {
+			t.Errorf("%s\ngot %q", tc.src, got)
+		}
+		if w := param(m, "W"); w != tc.want {
+			t.Errorf("%s\nW = %d, want %d", tc.src, w, tc.want)
+		}
+	}
+	src := "class B; typedef int a_t; endclass class K extends B; typedef a_t a_t; a_t x; endclass module m; K k; endmodule"
+	if _, got := checkedModel(t, src); got != "invalid-type" {
+		t.Errorf("%s\ngot %q, want invalid-type", src, got)
+	}
+}

@@ -460,6 +460,11 @@ note under it. The history of how v2.0.1 was built is in git.
       $bits(C); typedef int C; endmodule`); and a parameter's declared type
       (`module m; localparam s_t S = 0; typedef int s_t; endmodule`).
       `typedefLater` looks only in modules and packages. Already so on devel.
+      So too a type name used above its typedef in a class, an interface or
+      a generate block with no type of that name further out (`class D
+      extends B; localparam int W = $bits(a_t); typedef byte a_t;
+      endclass`, even when `B` declares `a_t`): it takes the local type
+      where slang reports `a_t` undeclared.
 - [ ] `bugfix/array-pattern-key-type-nested`: an array pattern's key that
       names a typedef declared below is reported only in a parameter's own
       pattern or a typed one (`localparam int A [2] = '{C: 1, default: 0};
@@ -519,11 +524,12 @@ note under it. The history of how v2.0.1 was built is in git.
       member's `a_t`, written above the typedef's name, would be the outer
       int (slang resolves `typedef a_t a_t;` and `typedef enum a_t {...}
       a_t;` outward). Needs a reading of 6.18 and 26.3 before changing.
-- [ ] `bugfix/inherited-type-before-local-typedef`: `class B; typedef int
-      a_t; endclass class K extends B; typedef a_t a_t; endclass` takes the
-      right-hand side to be the inherited `B::a_t`; slang reports `a_t` used
-      before its declaration. Needs a reading of LRM 8.13 and 26.3 on where
-      an inherited member is visible.
+- [x] `bugfix/inherited-type-before-local-typedef`: a class that declares a
+      name itself replaces the member of that name it inherits (LRM 8.15,
+      23.9), so a reference above the class's own typedef skips the
+      inherited member and the search goes outward (LRM 26.3), as slang has
+      it. `class K extends B; typedef a_t a_t; endclass` with no outer
+      `a_t` is now reported as defined in terms of itself (LRM 6.18).
 - [ ] `bugfix/type-parameter-default-names-own-name`: `typedef int a_t;
       module m #(parameter type a_t = a_t);` is reported as a type parameter
       defined in terms of itself; slang takes the default to be the outer
