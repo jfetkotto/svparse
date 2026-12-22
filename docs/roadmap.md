@@ -429,13 +429,18 @@ note under it. The history of how v2.0.1 was built is in git.
       per elaborated instance, also inside with clauses, `std::randomize()
       with` and restricted `randomize() with (a) { ... }` constraints; not
       in an unrestricted `obj.randomize() with { ... }`, see
-      `bugfix/inline-constraint-class-names`), by package or class scope, as a class
-      property (`h.v(1)`), a struct member or a member of an interface
-      port or virtual interface, in a statement or an expression. A local
+      `bugfix/inline-constraint-class-names`), by package or class scope,
+      as a class property (`h.v(1)`), a struct member or a member one level
+      deep of an interface port or virtual interface (`p.x(1)`, not
+      `p.cb.x(1)`), in a statement or an expression. A local
       variable of a sequence or property, or a local variable formal
       argument (LRM 16.8.2, 16.10), is a value too, called in the body or
       in the declaration assignment of an assertion variable (`int y = 1,
-      z = y(1);`); a call in a port's default is not yet checked
+      z = y(1);`). An assignment sees only the locals declared before it
+      (LRM 16.10), so `int z = w(1), w = 2;` calls an outer function `w`;
+      a sequence or property is not searched to its end as a scope is
+      (LRM 23.9, 26.3). Verilator 5.052 reports that call too, slang does
+      not. A call in a port's default is not yet checked
       (`bugfix/call-in-sequence-port-default`). A call is bound to what
       the lexical search finds anywhere in the scope, a value declared below
       the call included (LRM 26.3: for a call all the identifiers to the end
@@ -462,7 +467,19 @@ note under it. The history of how v2.0.1 was built is in git.
       not checked, so `sequence s; int z = nosuch + 1; (1, z = 1) ##1 z ==
       1; endsequence` is accepted; slang reports `use of undeclared
       identifier 'nosuch'` (LRM 16.10). Calls of the assertion's own local
-      variables there are reported. Already so on devel.
+      variables there are reported. Already so on devel. The locals and
+      formals are also hidden from these names wholesale (`c.ignore` in
+      `assertionDecl`), declared later or not: `int z = w2(1), w2 = 2;`
+      with no outer `w2` reports nothing, where slang reports `use of
+      undeclared identifier 'w2'`, as an initialiser may refer only to a
+      previously declared local (LRM 16.10) and resolves the rest upward
+      (LRM 16.8.2). The same for `int z = z(1);`.
+- [ ] `bugfix/call-of-a-clocking-or-modport-member-through-a-port`: a
+      call of a clocking signal or a modport's variable through an
+      interface port, `p.cb.x(1)` or `p.mp.x(1)` with `ifc p`, is
+      accepted; slang reports `expression is not callable` (LRM 13.5). A
+      member of an interface port is checked one level deep only, `p.x(1)`
+      (also through a modport-typed port). Already so on devel.
 - [ ] `bugfix/call-in-sequence-port-default`: a call of a value in the
       default of a sequence or property port, `int v; sequence s(local
       input int p = v(1)); p == 0; endsequence`, is accepted; slang

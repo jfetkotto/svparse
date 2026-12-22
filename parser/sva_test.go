@@ -302,3 +302,29 @@ func TestLocalVariableFormals(t *testing.T) {
 		t.Errorf("local formals %q, want %q", got, want)
 	}
 }
+
+// TestLocalAfterAMalformedPortItem: a malformed port item is reported, and a
+// name alone after it does not inherit "local" from an item before the
+// malformed one (LRM 16.8.2).
+func TestLocalAfterAMalformedPortItem(t *testing.T) {
+	src := "module m; sequence s(local input int a, input int 3, c); 1; endsequence endmodule"
+	toks, _ := preprocessor.Preprocess("l.sv", src, nil)
+	f, errs := Parse("l.sv", toks)
+	if len(errs) == 0 {
+		t.Error("malformed port item not reported")
+	}
+	var got []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if d, ok := n.(*ast.SequenceDecl); ok {
+			for _, p := range d.Ports {
+				if p.Local {
+					got = append(got, p.Name)
+				}
+			}
+		}
+		return true
+	})
+	if want := "a"; strings.Join(got, " ") != want {
+		t.Errorf("local formals %q, want %q", got, want)
+	}
+}

@@ -50,6 +50,9 @@ func TestCallOfAValue(t *testing.T) {
 		// "with (a)", are of the scope of the call (LRM 18.12, 18.7).
 		{"std::randomize constraint", "module m; int f, x; initial void'(std::randomize(x) with { x < f(1); }); endmodule", `"f"`},
 		{"restricted constraint", "class C; rand int x; function int f(int a); return a; endfunction endclass module m; int f; C h = new; initial void'(h.randomize() with (x) { x < f(1); }); endmodule", `"f"`},
+		{"earlier local in a property's later declaration", "module m; logic clk, a; function int w(int x); return x; endfunction property q; int w = 3; int z = w(1); (a, z = w) |-> z == 1; endproperty assert property (@(posedge clk) q); endmodule", `"w"`},
+		{"local called in the body", "module m; logic clk, a; function int w(int x); return x; endfunction sequence s; int w = 2; (a, w = 1) ##1 w(1) == 1; endsequence assert property (@(posedge clk) s); endmodule", `"w"`},
+		{"inherited local formal of a property", "module m; logic clk, a; property q(local input int b, c); (a, b = 1) |-> c(1) == 1; endproperty assert property (@(posedge clk) q(1, 2)); endmodule", `"c"`},
 		{"sequence local variable", "module m; logic clk, a; sequence s; int x; (1, x = a) ##1 x(1); endsequence assert property (@(posedge clk) s); endmodule", `"x"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,6 +109,10 @@ func TestCallsOfTasksAndFunctions(t *testing.T) {
 		// ObjectInlineConstraints).
 		"class D; function int v(int a); return a; endfunction endclass class C; rand int x; D o = new; function int f(int a); return a; endfunction endclass module leaf; int v; endmodule module m; leaf o(); int f; C h = new; initial begin void'(h.randomize() with { x < o.v(1); }); void'(h.randomize() with { x < f(1); }); end endmodule",
 		"class C; rand int x; function int f(int a); return a; endfunction function int t(); int f; return this.randomize() with { x < f(1); }; endfunction function int u(); int f; return randomize() with { x < f(2); }; endfunction endclass",
+		// A local variable's declaration assignment sees only the locals
+		// declared before it (LRM 16.10); a later one does not hide the
+		// module's function (LRM 16.8.2).
+		"module m; logic clk, a; function int w(int x); return x; endfunction sequence s1; int z = w(1), w = 2; (a, z = w) ##1 z == 1; endsequence property p2; int z = w(1); int w = 3; (a, z = w) |-> z == 1; endproperty assert property (@(posedge clk) s1); assert property (@(posedge clk) p2); endmodule",
 		// An inner block's variable is not visible to the call.
 		"function int f(int a); return a; endfunction module m; int y; initial begin y = f(1); begin int f; f = y; end end endmodule",
 	} {

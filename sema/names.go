@@ -1234,11 +1234,22 @@ func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.
 		c.localVariableCalls(body)
 	}
 	// The declaration assignment of an assertion variable may call one of
-	// these too, "int y = 1, z = y(1);" (LRM 16.10). Its other names are not
-	// checked here.
+	// these too, "int y = 1, z = y(1);", but only one declared before it: it
+	// "may refer to a previously declared local variable" (LRM 16.10), and a
+	// name not yet declared is resolved upward (LRM 16.8.2). A sequence or
+	// property is not a scope searched to its end (LRM 23.9, 26.3), so a
+	// later local does not hide an outer function. The formal arguments come
+	// first. The assignment's other names are not checked here.
+	c.assertionNames = map[string]bool{}
+	for _, p := range ports {
+		c.assertionNames[canonName(p.Name)] = p.Local
+	}
 	for _, d := range decls {
-		if v, ok := d.(*ast.Variable); ok && v.InitialExpr != nil {
-			c.localVariableCalls(v.InitialExpr)
+		if v, ok := d.(*ast.Variable); ok {
+			if v.InitialExpr != nil {
+				c.localVariableCalls(v.InitialExpr)
+			}
+			c.assertionNames[canonName(v.Name)] = true
 		}
 	}
 	c.ignore = saved

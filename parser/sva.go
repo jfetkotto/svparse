@@ -583,6 +583,9 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		}
 		arg, ok := p.parseArgEntry(rest, false)
 		if !ok {
+			// A malformed item still ends what the items before it pass on:
+			// a later name alone inherits only what this one wrote.
+			prevLocal = local
 			continue
 		}
 		if typeName != "" {
