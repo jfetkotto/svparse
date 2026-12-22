@@ -195,7 +195,7 @@ func (c *nameChecker) assertionCalls(s *Scope, e ast.Expr, formals map[string]bo
 		if !ok || formals[canonName(id.Name)] {
 			return true
 		}
-		sym := s.Lookup(id.Name).Symbol
+		sym := s.LookupCallee(id.Name, id.Pos()).Symbol
 		if sym == nil {
 			return true
 		}

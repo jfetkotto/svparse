@@ -26,7 +26,7 @@ func (c *checker) calledWrites(s *Scope, p *procInfo, body ast.Stmt) {
 			if !ok {
 				return
 			}
-			sym := s.Lookup(id.Name).Symbol
+			sym := s.LookupCallee(id.Name, id.Pos()).Symbol
 			if sym == nil || sym.Kind != SymFunction || sym.Scope == nil || sym.Scope.Kind == ScopeClass {
 				return
 			}

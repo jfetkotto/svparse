@@ -92,3 +92,29 @@ func TestCallsOfTasksAndFunctions(t *testing.T) {
 		})
 	}
 }
+
+// TestCalleeInAPackageAboveAValue: the name check finds a callee as the binder
+// does, so a call in a package above a package variable of the same name
+// reaches the compilation unit's function, which a package shall not refer
+// to (LRM 26.2); with no such function the call is of the variable (LRM 13.5).
+func TestCalleeInAPackageAboveAValue(t *testing.T) {
+	clauses := func(src string) []string {
+		var out []string
+		for _, d := range checkNames(t, src) {
+			out = append(out, d.Clause)
+		}
+		return out
+	}
+	unit := "function int f(int a); return a; endfunction "
+	for _, tc := range []struct{ name, src, want string }{
+		{"value below", unit + "package p; function int g(); return f(1); endfunction int f; endpackage", "26.2"},
+		{"no value", unit + "package p; function int g(); return f(1); endfunction endpackage", "26.2"},
+		{"no unit function", "package p; function int g(); return f(1); endfunction int f; endpackage", "13.5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := clauses(tc.src); len(got) != 1 || got[0] != tc.want {
+				t.Errorf("got clauses %q, want one %s", got, tc.want)
+			}
+		})
+	}
+}

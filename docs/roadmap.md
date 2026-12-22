@@ -433,7 +433,19 @@ note under it. The history of how v2.0.1 was built is in git.
       argument (LRM 16.8.2, 16.10), is a value too. A value declared below
       the call is not yet declared there (LRM 6.5), so the call reaches a
       task or function of an enclosing scope or the compilation unit (LRM
-      23.8.1).
+      23.8.1); the name check and lint find the callee the same way, so a
+      package calling the unit's function so is reported (LRM 26.2).
+- [ ] `bugfix/call-before-a-wildcard-import`: a call of a function that
+      only a wildcard import written below the call supplies, `y = f(1, 2);
+      import p::*;`, is bound to the package's function (its argument count
+      is checked); slang reports `use of undeclared identifier 'f'` (LRM
+      26.3: an import makes a name visible from where it is written).
+      Already so on devel.
+- [ ] `bugfix/unclosed-bracket-in-sequence-ports`: an unclosed `[` in the
+      port list of a sequence, `sequence s(local int a, b [, c); 1;
+      endsequence`, swallows the rest of the file (`expected endmodule` at
+      the end). Recovery should stop at the declaration. Already so on
+      devel.
 - [ ] `bugfix/indexed-hierarchical-call`: a call through an element of an
       instance array or a loop generate block, `arr[1].f(1, 2, 3)`, is not
       bound to the function it reaches, so its arguments are not checked

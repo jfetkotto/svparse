@@ -588,7 +588,7 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		if typeName != "" {
 			arg.Type.Name = typeName
 		}
-		if nameOnly := typeName == "" && len(rest) > 0 && rest[0].Kind == token.KindIdent && (len(rest) == 1 || rest[1].Kind == token.KindAssign); !local && nameOnly {
+		if !local && typeName == "" && nameOnly(rest) {
 			local = prevLocal
 		} else {
 			prevLocal = local
@@ -597,6 +597,35 @@ func (p *parser) parseAssertionPorts(toks []preprocessor.Token) []ast.Arg {
 		out = append(out, arg)
 	}
 	return out
+}
+
+// nameOnly reports whether the tokens of a port item, past any "local" and
+// formal type keyword, are a name alone, "name {variable_dimension} [=
+// actual]": no type and no direction written (LRM 16.8.2, A.2.10).
+func nameOnly(rest []preprocessor.Token) bool {
+	if len(rest) == 0 || rest[0].Kind != token.KindIdent {
+		return false
+	}
+	i := 1
+	for i < len(rest) && rest[i].Kind == token.KindLBrack {
+		depth := 0
+		for ; i < len(rest); i++ {
+			switch rest[i].Kind {
+			case token.KindLBrack:
+				depth++
+			case token.KindRBrack:
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+		}
+		if depth != 0 {
+			return false
+		}
+		i++
+	}
+	return i == len(rest) || rest[i].Kind == token.KindAssign
 }
 
 // parseConcurrentAssert parses "assert|assume|cover|restrict property|sequence

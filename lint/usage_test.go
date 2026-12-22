@@ -188,3 +188,18 @@ func TestUsageToleratesBrokenSource(t *testing.T) {
 		buildUsage(comp, comp.Model(), design, nil)
 	}
 }
+
+// TestUsageOfACalleeAboveAValue: a call above a value of the same name
+// declared below it calls the function of the compilation unit (LRM 6.5,
+// 23.8.1), so it does not read the value; a call of the value itself does.
+func TestUsageOfACalleeAboveAValue(t *testing.T) {
+	got := usageOf(t, `function int f(int a); return a; endfunction
+module top(output int o);
+  int x, g;
+  initial x = f(1);
+  int f;
+  assign f = x;
+  assign o = g(1);
+endmodule`, false)
+	check(t, got, "f=w g=r x=rw")
+}
