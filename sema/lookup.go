@@ -82,8 +82,10 @@ func (s *Scope) LookupAt(name string, at ast.Position) Result {
 	return s.refine(name, at, s.lookup(name, nil))
 }
 
-// refine is LookupAt for a name Lookup has found res for. Nearly every lookup
-// returns res here, at the cost of a few comparisons, and allocates nothing.
+// refine is LookupAt for a name Lookup has found res for. The hot paths ask
+// mayHide first, so that the position is worked out only for a name it may
+// change; refine returns res at the cost of a few comparisons unless it must
+// walk again, and allocates nothing until then.
 func (s *Scope) refine(name string, at ast.Position, res Result) Result {
 	if !mayHide(res) || !hiddenAt(res.Symbol, at) && !s.importsBelow(at) {
 		return res
@@ -865,7 +867,9 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		// A typedef below the name is not yet visible to it (see LookupAt):
 		// with "int a_t;" outside, "$bits(a_t)" above "typedef byte a_t;"
 		// reads the variable.
-		res = s.refine(e.Name, e.Pos(), s.Lookup(e.Name))
+		if res = s.Lookup(e.Name); mayHide(res) {
+			res = s.refine(e.Name, e.Pos(), res)
+		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
 		}
@@ -877,7 +881,9 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		res = s.LookupQualified(path)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			res = s.refine(e.Name, e.Pos(), s.Lookup(e.Name))
+			if res = s.Lookup(e.Name); mayHide(res) {
+				res = s.refine(e.Name, e.Pos(), res)
+			}
 			break
 		}
 		path, ok := scopedPath(&ast.ScopedName{Scope: e.Scope, Name: e.Name})

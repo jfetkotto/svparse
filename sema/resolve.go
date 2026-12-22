@@ -398,7 +398,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		res = b.scope.LookupQualified(append(splitQual(t.PackageQualifier), t.Name))
 	} else {
 		// A typedef below the reference is not yet visible (see LookupAt).
-		res = b.scope.refine(t.Name, t.Position, b.scope.Lookup(t.Name))
+		if res = b.scope.Lookup(t.Name); mayHide(res) {
+			res = b.scope.refine(t.Name, t.Position, res)
+		}
 	}
 	sym := res.Symbol
 	if sym == nil && t.PackageQualifier == "" {
