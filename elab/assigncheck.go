@@ -435,36 +435,92 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			c.indexedCallees(s, x)
 			return false
 		case *ast.Call:
-			c.indexedCallee(s, x)
+			c.indexedCallee(s, x, nil)
 			if x.With != nil {
-				return false // its iterator is not a name outside it
+				// Its iterator is not a name outside it, so only the
+				// indexed calls inside are checked (see withCallees).
+				c.withCallees(s, x, nil)
+				return false
 			}
 		}
 		return true
 	})
 }
 
-// indexedCallees checks each call within e as indexedCallee does.
-func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Expr) {
+// indexedCallees checks each call within e as indexedCallee does. shadow holds
+// the iterator names of the with clauses e is inside of: a call through one
+// is not a hierarchical name.
+func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...string) {
 	if e == nil {
 		return
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
 		if call, ok := x.(*ast.Call); ok {
-			c.indexedCallee(s, call)
-			return call.With == nil // its iterator is not a name outside it
+			c.indexedCallee(s, call, shadow)
+			if call.With != nil {
+				c.withCallees(s, call, shadow)
+				return false
+			}
 		}
 		return true
 	})
+}
+
+// withCallees checks the indexed calls in the callee, arguments and with
+// clause of call, "q.sum() with (item + g[1].v(1))" (LRM 7.12), with the
+// iterator names of the clause, "item" or those its arguments give, added to
+// shadow. In "randomize() with (a) { ... }" the names listed are the object's
+// (LRM 18.7), and are shadowed in its constraints.
+func (c *assignChecker) withCallees(s *sema.Scope, call *ast.Call, shadow []string) {
+	if call.Constraints != nil {
+		names := append([]string(nil), shadow...)
+		for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+			if id, ok := v.(*ast.Ident); ok {
+				names = append(names, id.Name)
+			}
+		}
+		if f, ok := call.Func.(*ast.MemberSelect); ok {
+			c.indexedCallees(s, f.X, shadow...)
+		}
+		c.indexedCallees(s, call.Constraints, names...)
+		return
+	}
+	inner := append(append([]string(nil), shadow...), "item")
+	for _, a := range call.Args {
+		if id, ok := a.(*ast.Ident); ok {
+			inner = append(inner, id.Name)
+		}
+	}
+	if f, ok := call.Func.(*ast.MemberSelect); ok {
+		c.indexedCallees(s, f.X, shadow...)
+	}
+	for _, a := range call.Args {
+		c.indexedCallees(s, a, shadow...)
+	}
+	c.indexedCallees(s, call.With, inner...)
 }
 
 // indexedCallee reports the call e of what an element of an instance array or
 // an iteration of a generate loop holds, "u[1].v(1)", when that is not a task
 // or function (LRM 13.5). Only an instance's environment says what such a
 // name reaches, so the name check, which binds without one, cannot.
-func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call) {
+func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call, shadow []string) {
 	f, ok := e.Func.(*ast.MemberSelect)
-	if !ok || !hasIndex(f.X) {
+	if !ok || !ast.SelectsElement(f.X) {
+		return
+	}
+	// The name it starts from, "g" of "g[1].v", is an iterator's if shadowed.
+	x := f.X
+	for {
+		if ix, ok := x.(*ast.Index); ok {
+			x = ix.X
+		} else if ms, ok := x.(*ast.MemberSelect); ok {
+			x = ms.X
+		} else {
+			break
+		}
+	}
+	if root, ok := x.(*ast.Ident); ok && slices.Contains(shadow, root.Name) {
 		return
 	}
 	_, ds := c.inst.Bind(s, e)
@@ -473,20 +529,6 @@ func (c *assignChecker) indexedCallee(s *sema.Scope, e *ast.Call) {
 		// check reports.
 		if d.Code == diag.CodeInvalidExpression && d.Clause == "13.5" && d.Range.Line == f.Pos().Line && d.Range.Character == f.Pos().Character {
 			c.report(d)
-		}
-	}
-}
-
-// hasIndex reports whether the hierarchical name x selects an element.
-func hasIndex(x ast.Expr) bool {
-	for {
-		switch y := x.(type) {
-		case *ast.Index:
-			return true
-		case *ast.MemberSelect:
-			x = y.X
-		default:
-			return false
 		}
 	}
 }

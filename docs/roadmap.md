@@ -426,7 +426,8 @@ note under it. The history of how v2.0.1 was built is in git.
       function is reported (LRM 13.5, Syntax 13-3): a variable, net,
       parameter, port, argument, enum literal, instance or block, named
       locally, downward (`o.v(1)`, `g.v(1)`, and `o[1].v(1)` or `g[1].v(1)`
-      per elaborated instance), by package or class scope, as a class
+      per elaborated instance, also inside with clauses and randomize
+      constraints), by package or class scope, as a class
       property (`h.v(1)`), a struct member or a member of an interface
       port or virtual interface, in a statement or an expression. A local
       variable of a sequence or property, or a local variable formal
@@ -451,6 +452,17 @@ note under it. The history of how v2.0.1 was built is in git.
       endsequence`, swallows the rest of the file (`expected endmodule` at
       the end). Recovery should stop at the declaration. Already so on
       devel.
+- [ ] `bugfix/call-of-a-let-formal`: a formal argument of a `let` called
+      in its body, `let l(a, b) = a(b); ... x = l(y, 1);` with `y` an
+      `int`, is accepted; slang reports `expression is not callable` at the
+      let body, and Verilator 5.052 `Found definition of 'a' as a VAR`. LRM
+      11.12 expands a let by replacing the formal arguments with the actual
+      arguments and then checks the expanded body ("Semantic checks are
+      performed to verify that the expanded let body with the actual
+      arguments is legal"), so whether the call is an error depends on the
+      actual: open whether to report it in the body, as slang does, or per
+      instance after substitution, which here would still be an error (`y(1)`).
+      Already so on devel.
 - [ ] `bugfix/indexed-hierarchical-call`: a call through an element of an
       instance array or a loop generate block, `arr[1].f(1, 2, 3)`, is not
       bound to the function it reaches, so its arguments are not checked

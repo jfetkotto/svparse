@@ -235,7 +235,7 @@ func notCallableDiag(e *ast.Call) diag.Diagnostic {
 // reaches, as for indexedHierarchical.
 func (b *binder) indexedNotCallable(f *ast.MemberSelect) bool {
 	// Most callees select nothing: say so before any name is looked up.
-	if b.env == nil || !selectsElement(f.X) {
+	if b.env == nil || !ast.SelectsElement(f.X) {
 		return false
 	}
 	path, ok := b.indexedPath(f)
@@ -246,21 +246,6 @@ func (b *binder) indexedNotCallable(f *ast.MemberSelect) bool {
 	b.env.named(b.scope, path)
 	sym, rest, _, ok := b.env.reached(path)
 	return ok && len(rest) == 0 && notCallable(sym)
-}
-
-// selectsElement reports whether the dotted name x indexes any of its
-// components, "u[1]" or "u[1].g".
-func selectsElement(x ast.Expr) bool {
-	for {
-		switch y := x.(type) {
-		case *ast.Index:
-			return true
-		case *ast.MemberSelect:
-			x = y.X
-		default:
-			return false
-		}
-	}
 }
 
 // formalKey marks a formal argument whose type is being resolved.

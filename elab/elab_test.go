@@ -521,6 +521,9 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Indexed calls of a value inside with clauses, nested ones, an inside set,
+	// a covergroup bin and randomize constraints (LRM 13.5, 7.12, 18.7).
+	f.Add("class C; rand int a; endclass module m; for (genvar i = 0; i < 2; i++) begin : g int v; end int q[$], x; logic clk; C h = new; covergroup cg @(posedge clk); coverpoint x { bins b[] = {[0:3]} with (item > g[1].v(1)); } endgroup cg c = new; initial begin x = q.sum() with (item + g[1].v(1)); x = q.sum() with (q.sum() with (g[0].v(2))); void'(q.find(k) with (k inside {g[1].v(4)})); void'(h.randomize() with (a) { a == g[0].v(5); }); void'(q.find(g) with (g[1] > 0)); x = q.sum() with (g[ end endmodule module top; m a(); m b(); endmodule")
 	// A callee above a value of its name in a package (LRM 26.2), and local
 	// formals that follow one with unpacked dimensions (LRM 16.8.2).
 	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
