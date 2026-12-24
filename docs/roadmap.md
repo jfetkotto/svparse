@@ -1153,7 +1153,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/interface-connected-to-itself`: an interface instance connected to
       its own port (`interface bus(bus p); endinterface` with `bus s(s);`), by
       name, `.p`, `.*`, a modport or an array element, is one error at the
-      connection (LRM 23.3.3.4) instead of a stack overflow. Any interface port
+      connection instead of a stack overflow: by the name alone since it is not
+      declared there yet (LRM 6.10, 23.3.2.3, 23.3.3.4), and in the forms the
+      LRM does not name (`s(s.mp)`, `s(s.p)`, `s[2](s[0])`), which slang
+      accepts, as a limit of this tool with no clause. Any interface port
       connection in a generate block, a modport's `s.mp` included, takes its
       first name from the first declaration or import before it going outward
       (LRM 6.10, 23.7, 23.9, 26.3), so a variable or an import hides an
@@ -1161,6 +1164,24 @@ note under it. The history of how v2.0.1 was built is in git.
       scope, so macros and includes make no difference. A specialization key
       holds a digest of each interface instance, so chains and graphs of them
       no longer take exponential time and memory.
+- [ ] `bugfix/dotted-interface-connection-before-declaration`: `sub u(l.m);
+      leaf l();`, a modport of an interface instance further down, is reported
+      as no interface instance, though a dotted name with no declaration yet is
+      a hierarchical name (LRM 23.7 d), 25.3); slang accepts it. `sub u(l);`
+      there is rightly an error (LRM 6.10). It makes cycles such as `bus
+      a(b.m); bus b(a.m);` possible, which `ownInstance` (`elab/interfaces.go`)
+      does not look for: widen that check with it.
+- [ ] `bugfix/port-connection-names-its-own-instance`: with `leaf l();` around
+      the block, `if (1) begin : g d l(l.v); end` and `d l(.p(l.v))`, where `d`
+      is a module with `input logic p`, report `l.v` as not resolved: the search
+      starts at the instance being declared, which is not visible there yet (LRM
+      23.7, "dotted name 2"); slang accepts both. Interface ports are right.
+- [ ] `bugfix/nested-scope-visible-before-its-declaration`: by LRM 26.3 a) a
+      name that "denotes a nested scope" is locally visible with no "prior to
+      that point", as b) and c) have it, so in `leaf l(); if (1) begin : g sub
+      u(l); if (1) begin : l wire z; end end` the block `l` may hide the
+      interface. Unsettled: svparse and slang connect the outer `l`. Needs a
+      reading before changing.
 - [ ] `bugfix/implicit-net-order-in-macro`: `scopeImplicitNets` (`elab/ports.go`)
       compares positions, so with `` `define A assign w = 0; `` above the module
       and `` if (1) begin : g assign w = 1; end `A `` the net `w` of `g` is

@@ -290,7 +290,9 @@ func connParts(x ast.Expr) ([]connPart, bool) {
 // modport, if any: "x", "x.mp", "x[i][j]" or "x[i][j].mp". The node is parent,
 // or, for an instance inside another interface ("p.i", "a.i.mp", LRM 25.3),
 // that interface. ok is false if x has none of these forms, and reached is
-// false if an index on the way to the node has no value, which is reported.
+// false if what x names cannot be known: an index on the way to the node has no
+// value, or a name that more follows is an instance of an unknown module, each
+// of which is reported.
 // inst is the instance being connected. The node declares the instance name,
 // if anything does, so nothing around it is to be searched.
 func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, inst *Node, x ast.Expr) (in *Node, base string, idx []ast.Expr, modport string, ok, reached bool) {
@@ -319,9 +321,27 @@ func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, inst *Node, x as
 	case len(parts) == 2 && len(parts[1].idx) == 0:
 		modport = parts[1].name
 	case len(parts) != 1:
-		return nil, "", nil, "", false, true
+		unknown := e.unknownInstance(in, parts[0].name)
+		return nil, "", nil, "", unknown, !unknown
 	}
 	return in, parts[0].name, parts[0].idx, modport, true, true
+}
+
+// unknownInstance reports whether what n declares as name is an instance, or an
+// array of them, of a module that is defined nowhere, which may be an interface.
+func (e *elaborator) unknownInstance(n *Node, name string) bool {
+	if n.Scope == nil {
+		return false
+	}
+	sym, ok := n.Scope.Own(name)
+	if !ok || sym.Kind != sema.SymInstance || e.comp.IsChecker(sym.Target) {
+		return false
+	}
+	if _, nested := e.model.NestedDefinition(n.Scope, sym.Target); nested {
+		return false
+	}
+	_, known := e.lookup(sym.Target)
+	return !known
 }
 
 // connectionScope is the node that declares name, the first name of a
@@ -439,8 +459,8 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		ifc = inst // an element not made yet, of the array inst is in
 	}
 	if ifc == nil {
-		if e.failedInterfacePort(in, base) {
-			b.Failed = true // reported where that port was connected
+		if e.failedInterfacePort(in, base) || e.unknownInstance(in, base) {
+			b.Failed = true // reported where that port was connected or instance declared
 			return
 		}
 		e.missingInterface(in, b, base, at, fail)
@@ -469,13 +489,15 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 // "s.p" and "s.p.p" and so on without end, and so would whatever follows the
 // connections of the design.
 //
-// This is the only connection that closes a cycle. A connection names an
-// instance made before inst, or one those lead to, and none of them can name
-// inst, which was not there to be named; a longer cycle has a connection to an
-// instance that is not made yet, which is no interface instance there (LRM
-// 6.10: a name not declared previously is an implicit net). Every element of an
-// array has the same connection, so if it names one of them, that one is
-// connected to itself.
+// This is the only connection that closes a cycle here. A connection is made
+// only to an instance made before inst, or one those lead to, and none of them
+// can lead to inst; a longer cycle has a connection to an instance further
+// down. For a simple identifier that is an error (LRM 6.10: a name not declared
+// previously is an implicit net). A dotted name may be of an instance further
+// down (LRM 23.7 d), 25.3), and "bus a(b.mp); bus b(a.mp);" is a cycle: it is
+// reported only because such a name is not supported, and this check has to
+// follow the connections once it is. Every element of an array has the same
+// connection, so if it names one of them, that one is connected to itself.
 func ownInstance(inst, ifc *Node) bool {
 	return ifc == inst || ifc.Decl != nil && ifc.Decl == inst.Decl && ifc.Parent == inst.Parent
 }
@@ -495,12 +517,26 @@ func leadsBack(n *Node, name string) bool {
 // failOwnInstance reports the connection of port b of inst to inst. It names
 // the instance as declared, without an index, so that an instance array, which
 // is one connection, is reported once.
+//
+// Written as the name alone, the instance is not declared before its own
+// connection, which is an error for .name and .* (LRM 23.3.2.3) and makes any
+// other an implicit net (LRM 6.10) and no interface instance. The LRM does not
+// say what a connection to its modport, port or element is: rejecting those is
+// a limit of this tool, which cites no clause.
 func failOwnInstance(inst *Node, b *PortBinding, fail func(string, string, ...any)) {
 	name := inst.Name
 	if in, ok := inst.Decl.(*ast.Instance); ok {
 		name = in.Name
 	}
-	fail("23.3.3.4", "interface port %q is connected to its own instance %q", b.Name, name)
+	_, simple := unparen(b.Expr).(*ast.Ident)
+	switch {
+	case !simple:
+		fail("", "interface port %q is connected to its own instance %q, which is not supported", b.Name, name)
+	case b.Kind == ConnImplicit || b.Kind == ConnWildcard:
+		fail("23.3.2.3", "interface port %q is connected to its own instance %q", b.Name, name)
+	default:
+		fail("23.3.3.4", "interface port %q is connected to its own instance %q", b.Name, name)
+	}
 }
 
 // inOwnArray reports whether base, a name in node in, is the instance array of
@@ -614,8 +650,8 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	src := interfaceArrayIn(in, base)
 	if src == nil {
 		switch {
-		case e.failedInterfacePort(in, base):
-			b.Failed = true // reported where that port was connected
+		case e.failedInterfacePort(in, base) || e.unknownInstance(in, base):
+			b.Failed = true // reported where that port was connected or instance declared
 		case interfaceIn(in, indexedName(base, at)) != nil:
 			fail("23.3.3.5", "port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
 		default:

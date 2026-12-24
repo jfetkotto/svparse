@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,8 +10,9 @@ import (
 )
 
 // An interface instance connected to its own port, however the connection is
-// written, is one error at the connection (LRM 23.3.3.4), and not a stack
-// overflow, which no caller can recover from.
+// written, is one error at the connection, and not a stack overflow, which no
+// caller can recover from. The error has a clause if the connection is the name
+// alone, and is a limit of this tool otherwise.
 func TestInterfaceConnectedToItself(t *testing.T) {
 	const (
 		bus  = "interface bus #(parameter int W = 1) (bus p); logic [W-1:0] v; modport mp(input v); endinterface\n"
@@ -58,7 +60,14 @@ func TestInterfaceConnectedToItself(t *testing.T) {
 					t.Fatalf("want one error, got %v", all)
 				}
 				d := ds[0]
-				if d.Code != diag.CodeInterfacePortMismatch || d.Clause != "23.3.3.4" || !strings.Contains(d.Message, "is connected to its own instance \"s\"") {
+				message, clause := `is connected to its own instance "s"`, "23.3.3.4"
+				switch {
+				case strings.ContainsAny(c.at[:2], ".["): // a modport, a port or an element
+					message, clause = message+", which is not supported", ""
+				case strings.Contains(c.src, "(.s)") || strings.Contains(c.src, "(.*)"):
+					clause = "23.3.2.3"
+				}
+				if d.Code != diag.CodeInterfacePortMismatch || d.Clause != clause || !strings.HasSuffix(d.Message, message) {
 					t.Errorf("%+v", d)
 				}
 				at := strings.LastIndex(c.src, c.at)
@@ -118,10 +127,30 @@ func TestInterfaceNamedAsWhatIsAroundIt(t *testing.T) {
 			t.Errorf("%s: want one error, got %v", c.name, ds)
 		}
 	}
-	// An undefined module is reported, and so is the connection to it.
-	_, ds := elaborate(t, pre+"module A; nomod s(); "+inner+"endmodule", Options{})
-	if len(ds) != 2 || ds[0].Code != diag.CodeUnknownModule || ds[1].Message != notOne {
-		t.Errorf("undefined module: %v", ds)
+	// What an instance of an undefined module is cannot be known, so only the
+	// module is reported.
+	for _, src := range []string{
+		"module A; nomod s(); " + inner + "endmodule",
+		"module A; leaf s(); if (1) begin : g nomod s(); hop u(s); end endmodule",
+		"module A; nomod s[2](); hop u(s[0]); hop v(s[1].mp); hop w[2](s); endmodule",
+		"module A; nomod s(); hop u(s.i.mp); endmodule",
+		"interface two(interface p[2]); endinterface\nmodule A; nomod s[2](); two u(s); two v(s[0:1]); hop w(s[0]); endmodule",
+		"module B(interface s); " + inner + "endmodule\nmodule A; nomod s(); B b(s); B c(.s); B d(.*); endmodule",
+	} {
+		for _, opts := range []Options{{CheckAssignments: true}, {CheckAssignments: true, KeepUnresolved: true}} {
+			if _, ds := elaborate(t, pre+src, opts); len(ds) != 1 || ds[0].Code != diag.CodeUnknownModule {
+				t.Errorf("undefined module: %s: %v", src, ds)
+			}
+		}
+	}
+	for _, src := range []string{
+		"module M; endmodule\nmodule A; leaf s(); if (1) begin : g M s(); hop u(s); end endmodule",
+		"module A; module M; endmodule M s(); hop u(s); endmodule",
+	} {
+		_, ds := elaborate(t, pre+src, Options{CheckAssignments: true})
+		if !slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Message == notOne }) {
+			t.Errorf("%s: %v", src, ds)
+		}
 	}
 }
 
