@@ -1147,6 +1147,11 @@ note under it. The history of how v2.0.1 was built is in git.
       formal in an escaped identifier (`` \x_``NAME `` with `` `P ``) is
       expanded in it, up to the first white space; a string with
       white space in it is put in whole.
+- [ ] `bugfix/interface-connected-to-itself`: elaboration overflows the stack,
+      which ends the process, on an interface instance connected to its own port,
+      `interface bus(bus s); endinterface` with `bus s(s);` in a module:
+      `computeKey` and `putInterfaceKey` (`elab/specialization.go`) call each
+      other without end. Found by `FuzzElaborate`; do this one first.
 - [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
       if more than two tokens make it, or if a part alone is no number: with
       `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are
