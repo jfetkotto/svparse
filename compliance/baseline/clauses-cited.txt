@@ -73,6 +73,7 @@ lrm/ch22/22.14-new-keyword-in-old-set.sv	6.18	the cited clause states the rule o
 lrm/ch22/22.5-undefined-macro.sv	11.2	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/ch22/22.5.1-macro-text-newline-not-joined.sv	23.9	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch22/22.5.1-macro-use-pasted-makes-no-operator.sv	12.3	a syntax error names the construct the parser was reading, not the rule the test is written for
+lrm/ch22/22.5.1-undefined-macro-after-empty-argument.sv	12.3	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/ch23/23.10-defparam-of-localparam.sv	6.20.4	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch23/23.10-parameter-override-not-constant.sv	11.2.1	cites the general rule; the test files it under the construct that needs it
 lrm/ch23/23.10-parameter-override-wrong-kind.sv	6.20.3	the cited clause states the rule or defines the construct reported; the test files it under a related one

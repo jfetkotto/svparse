@@ -172,6 +172,13 @@ func appendActual(expansion, actual []Token, formal layout) []Token {
 // it is read or copied again (see charge).
 const textPerStep = 64
 
+// textPerLex is the same for text that is lexed again too, which takes longer.
+const textPerLex = 8
+
+// longestKeyword is more than the length of any keyword (LRM Annex B), so an
+// identifier this long stays one however it goes on.
+const longestKeyword = 32
+
 // isUse reports whether a backtick and name, beside a paste, is a macro use,
 // rather than the start of a macro name the paste completes.
 func (p *preprocessor) isUse(name string) bool {
@@ -257,6 +264,15 @@ func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
 	if !ok || last.Text == "" || last.Text[0] == '\\' {
 		return false
 	}
+	if last.Kind == token.KindIdent && len(last.Text) >= longestKeyword && identifierTail(tok.Text) {
+		if !p.charge(len(tok.Text)/textPerStep, tok) {
+			p.stack = nil
+			return true
+		}
+		last.Text, last.Joined = p.grow(last.Text, tok.Text), true
+		p.putJoined(last, tok, p.splitEdge(&tok, src))
+		return true
+	}
 	switch last.Kind {
 	case token.KindIdent, token.KindKeyword, token.KindIntLiteral, token.KindRealLiteral:
 	case token.KindDirective:
@@ -266,18 +282,15 @@ func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
 			return false
 		}
 	}
-	edge := p.plainUse
-	if !src.charged {
-		edge = &tok
-	}
+	edge := p.splitEdge(&tok, src)
 	if edge != nil && endsInBase(last.Text) {
 		edge = nil
 	}
 	if edge != nil && (last.Kind == token.KindKeyword || p.reserved(tok)) {
 		return false
 	}
-	// Each join copies the text so far: a chain of them is charged for it.
-	if !p.charge((len(last.Text)+len(tok.Text))/textPerStep, tok) {
+	// Each join lexes the text so far: a chain of them is charged for it.
+	if !p.charge((len(last.Text)+len(tok.Text))/textPerLex, tok) {
 		p.stack = nil
 		return true
 	}
@@ -285,28 +298,71 @@ func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
 	joined.Text += tok.Text
 	toks, errs := lexer.Lex(joined.Text)
 	if len(errs) != 0 || len(toks) != 2 { // it and the end marker
+		if last.Kind == token.KindTick && tok.Kind != token.KindLParen {
+			// "'v" with a use for v: its text makes no literal, nor a cast.
+			p.errorf(last.File, last.Line, last.Character, "22.5.1", "malformed numeric literal %q", joined.Text)
+		}
 		return false
 	}
 	joined.Kind, joined.Joined = toks[0].Kind, true
+	p.joining = nil // it holds the text before this
 	joined.Demoted, joined.Nettype, joined.Drive = false, 0, 0
-	if joined.InvokedFrom == nil {
-		joined.MacroName, joined.InvokedFrom = tok.MacroName, tok.InvokedFrom
-	}
 	if last.Kind == token.KindKeyword {
 		p.designDepth = p.depthBefore
 	}
 	p.settle(&joined)
 	p.trackDesignElement(joined)
+	p.putJoined(joined, tok, edge)
+	return true
+}
+
+// splitEdge is where the edge before tok, read from src, is written in the
+// source itself: at a macro use, or at tok after one. It is nil for an edge in
+// macro text or an actual argument.
+func (p *preprocessor) splitEdge(tok *Token, src *tokenSource) *Token {
+	if !src.charged {
+		return tok
+	}
+	return p.plainUse
+}
+
+// putJoined puts joined, the token put last with tok joined to it, in its
+// place, and reports the first edge of it that splits it.
+func (p *preprocessor) putJoined(joined, tok Token, edge *Token) {
+	if joined.InvokedFrom == nil {
+		joined.MacroName, joined.InvokedFrom = tok.MacroName, tok.InvokedFrom
+	}
 	p.setLast(joined)
 	if edge != nil && p.split == 0 {
-		p.errorf(edge.File, edge.Line, edge.Character, "22.5.1", "")
+		p.errorf(edge.File, edge.Line, edge.Character, "22.5.1", "") // endJoin
 		p.split = len(p.errs)
 	}
-	if p.split != 0 {
-		p.errs[p.split-1].Message = fmt.Sprintf("token %q is split across the edge of a macro use", joined.Text)
-	}
 	p.plainUse = nil
-	return true
+}
+
+// grow is text, that of the token put last, with s after it. A long one is
+// grown in one buffer, so that a chain of joins costs what it adds, not the
+// whole text each time.
+func (p *preprocessor) grow(text, s string) string {
+	if p.joining == nil {
+		if len(text) < 2*longestKeyword {
+			return text + s
+		}
+		p.joining = new(strings.Builder)
+		p.joining.WriteString(text)
+	}
+	p.joining.WriteString(s)
+	return p.joining.String()
+}
+
+// endJoin notes that the token put last has all of its text, which the error for
+// it, if it is split, can now name.
+func (p *preprocessor) endJoin() {
+	if p.split != 0 {
+		last, _ := p.last()
+		p.errs[p.split-1].Message = fmt.Sprintf("token %q is split across the edge of a macro use", last.Text)
+	}
+	p.split, p.joining = 0, nil
 }
 
 // endsInBase reports whether s is a number that ends in its base, "32'd" or
@@ -335,18 +391,18 @@ func (p *preprocessor) joinName(tok Token, gap bool) bool {
 	if !p.abut || gap || !ok || last.Text == "" || last.Text[0] != '\\' {
 		return false
 	}
-	if !p.charge((len(last.Text)+len(tok.Text))/textPerStep, tok) {
-		p.stack = nil
-		return true
-	}
 	if tok.Kind == token.KindDirective {
 		tok.Text = "`" + tok.Text
+	}
+	if !p.charge(len(tok.Text)/textPerStep, tok) {
+		p.stack = nil
+		return true
 	}
 	if strings.HasPrefix(tok.Text, `\`) {
 		p.abut = false // white space ends this one, and so the name
 	}
 	last.Kind, last.Joined = token.KindIdent, true // a "\" alone was not one
-	last.Text += tok.Text
+	last.Text = p.grow(last.Text, tok.Text)
 	p.setLast(last)
 	return true
 }
@@ -367,20 +423,17 @@ func (p *preprocessor) putUse(tok Token, src *tokenSource) {
 // the parts again.
 //
 // A macro use in the actual of a part is expanded after that, as any is, and
-// joined to the name by joinName. An identifier is left whole, as written, if it
-// is written with a macro use of its own, which is then only some of its
-// characters; or if such an actual is beside a comma or a bracket of the name
-// that would be taken for one of an argument list.
+// joined to the name by joinName. A use written in the identifier itself is only
+// some of its characters: that identifier is left whole.
 //
 // It reports false if the step budget is spent.
-func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Token) (*macroDef, bool) {
+func (p *preprocessor) splitEscaped(def *macroDef, use Token) (*macroDef, bool) {
 	holds := func(t *Token) bool {
 		return t.Kind == token.KindIdent && t.Text[0] == '\\' && strings.Contains(t.Text, "``")
 	}
 	if !slices.ContainsFunc(def.body, func(t Token) bool { return holds(&t) }) {
 		return def, true
 	}
-	uses := formalsWithUse(def, argGroups)
 	var body []Token
 	for i, t := range def.body {
 		if !holds(&t) {
@@ -395,9 +448,7 @@ func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Toke
 		if !p.charge(len(parts), use) {
 			return nil, false // also if it stays whole: it was split to know
 		}
-		if slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective }) ||
-			slices.ContainsFunc(parts, func(part Token) bool { return uses[part.Text] }) &&
-				slices.ContainsFunc(parts, func(part Token) bool { return strings.Contains("(){},", part.Text) }) {
+		if slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective }) {
 			parts = []Token{t}
 		}
 		parts[0].layout |= bodyLayout(def.body, i)
@@ -409,7 +460,10 @@ func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Toke
 }
 
 // splitName is the parts of the escaped identifier t and the pastes between
-// them, or t alone if a part is not whole tokens.
+// them, or t alone if a part is not whole tokens. A part that names nothing is
+// only characters of the identifier, and no token: its bracket or comma is none
+// of an argument list, neither of a macro use in the actual beside it nor of one
+// the identifier is an actual of.
 func splitName(t Token) []Token {
 	name, rest, _ := strings.Cut(t.Text, "``")
 	toks, errs := lexer.Lex("``" + rest)
@@ -430,28 +484,14 @@ func splitName(t Token) []Token {
 		if r.Kind == token.KindEOF {
 			continue
 		}
+		if r.Kind != token.KindPaste && r.Kind != token.KindIdent && r.Kind != token.KindDirective {
+			r.Kind = token.KindInvalid
+		}
 		part := t
 		part.Kind, part.Text, part.Character, part.layout = r.Kind, r.Text, at+r.Character, laid|inName
 		out = append(out, part)
 	}
 	return out
-}
-
-// formalsWithUse is the set of formals whose actual, or default, holds a macro
-// use. It looks at each actual once, however often its formal is used.
-func formalsWithUse(def *macroDef, argGroups [][]Token) map[string]bool {
-	uses := map[string]bool{}
-	for k, param := range def.params {
-		if _, seen := uses[param.name]; seen {
-			continue // the first of two formals of one name is the one used
-		}
-		toks := param.defaultToks
-		if k < len(argGroups) && !(param.hasDefault && onlySpace(argGroups[k])) {
-			toks = argGroups[k]
-		}
-		uses[param.name] = slices.ContainsFunc(toks, func(t Token) bool { return t.Kind == token.KindDirective })
-	}
-	return uses
 }
 
 // escapedFormal is the actual of the formal the escaped identifier text names:

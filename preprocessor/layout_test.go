@@ -127,7 +127,27 @@ var expansionCases = []struct{ name, src, want string }{
 	{"one in an argument of a use", "`define P pre\n`define G(a) k a.b\n`define I(N) \\q_``N z\n`I(`G(c.`P))", `\q_k c . pre . b z`},
 	{"one in a nested define", "`define P pre\n`define I(N) `define K \\q_``N z\n`I(`P)\n`K", `\q_pre z`},
 	{"one after its use is redefined", "`define P pre\n`define I(N) `define P new \\\n \\q_``N z\n`I(`P)", `\q_new z`},
-	{"bracket that could end a list", "`define P pre\n`define I(N) \\q_``N(3) z\n`I(`P)", "\\q_``N(3) z"},
+	// Its own brackets and commas are of the name, not of an argument list.
+	{"brackets of the name", "`define I 3\n`define E(N) \\f(``N``,1) z\n`E(3) `E(`I)", `\f(3,1) z \f(3,1) z`},
+	{"brackets of the name after a use", "`define I 3\n`define E(N) \\f{``N``}(4) z\n`E(`I)", `\f{3}(4) z`},
+	{"arguments in the actual", "`define F(a, b) a+b\n`define E(N) \\f(``N``,1) z\n`E(`F(1, (2)))", `\f(1+(2),1) z`},
+	{"brackets of a name in an argument", "`define I 3\n`define W(x, y) x|y\n`define E(N) `W(\\f)``N``,( , k)\n`E(`I)", `\f)3,( | k`},
+	// A use after a paste with nothing on its left is a use.
+	{"use after an empty formal", "`define P foo\n`define J(a, b) a``b\n`J(, `P) `J(`P, )", "foo foo"},
+	{"use after an empty default", "`define P foo\n`define J(b, a=) a``b\n`J(`P)", "foo"},
+	{"use after two empty formals", "`define P foo\n`define J(a, b, c) a``b``c\n`J(, , `P) `J(, `P, _x) `J(, `P, `P)", "foo foo_x foofoo"},
+	{"use between an empty formal and text", "`define P foo\n`define J(a, b) a``b``_t\n`J(, `P)", "foo_t"},
+	{"use after a paste that starts the text", "`define P foo\n`define L ```P\n`L", "foo"},
+	{"use with arguments after an empty formal", "`define F(x) x``_z\n`define J(a, b) a``b\n`J(, `F(q))", "q_z"},
+	{"macro name after an empty formal", "`define m_foo ok\n`define J(a, n) a```m_``n\n`J(, foo)", "ok"},
+	{"space before a last paste", "`define A foo ``\n`define C foo`` ``\n`define B(x) x``_t\n`B(`A) `B(`C)", "foo _t foo _t"},
+	// A tick beside a formal, with a use for it.
+	{"tick and a use", "`define N 1\n`define H hF\n`define A {1, 2}\n`define V(v) 'v '``v\n`V(`N) `V(`H) `V(`A)", "'1 '1 'hF 'hF '{ 1 , 2 } '{ 1 , 2 }"},
+	{"tick and a use with arguments", "`define N(x) x\n`define V(v) 'v\n`V(`N(1))", "'1"},
+	{"cast of a use", "`define N (1)\n`define V(v) int'v\n`V(`N)", "int ' ( 1 )"},
+	{"cast to a formal", "`define ID(x) x\n`define W 8\n`define C(w, x) w``'(x)\n`C(7, y) `C(t, y) `C((W), y) `C(`W, y) `C(`ID(7), y)", "7 ' ( y ) t ' ( y ) ( W ) ' ( y ) 8 ' ( y ) 7 ' ( y )"},
+	{"digits after a cast to a use", "`define ID(x) x\n`define C(w, x) `ID(w)``'h``x\n`C((8), F) `C(8, F)", "( 8 ) 'hF 8'hF"},
+	{"size and base", "`define C(w, x) w``'h``x\n`C(8, F)", "8'hF"},
 	{"use written in one", "`define P pre\n`define I(N) \\q_`P``N z\n`I(a)", "\\q_`Pa z"},
 	{"use after a paste in one", "`define P pre\n`define I(N) \\q_```P``N z\n`I(a)", "\\q_```P``N z"},
 	// Decided: one name with no paste is one identifier (LRM 5.6.1), and what
@@ -173,6 +193,8 @@ func TestExpansionLayoutErrors(t *testing.T) {
 		{"formal naming its own macro", "`define L(x) `x(x)\n`L(L)\nz", "macro `L expands to a use of itself", "L ( L ) z"},
 		{"open argument list of a formal", "`define P(a) a\n`define L(x) `x(1\n`L(P)\nz", "unterminated argument list", "P ( 1 z"},
 		{"recursion in an escaped name", "`define I(N) \\q_``N \n`define R `I(`R)\n`R\nz", "macro `R expands to a use of itself", "\\q_`R z"},
+		{"no argument list but the name's bracket", "`define F(a) a\n`define E(N) \\f(``N``)``(3) \n`E(`F)\nz", "referenced without arguments", "\\f(`F)(3) z"},
+		{"tick and a use that makes no literal", "`define P q\n`define V(v) 'v ;\n`V(`P)\nz", "malformed numeric literal \"'q\"", "' q ; z"},
 		{"open argument list in an escaped name", "`define P(a) a\n`define I(N) \\q_``N \n`I(`P)\nz", "referenced without arguments", "\\q_`P z"},
 		{"open argument list", "`define P pre\n`define J(a) a``_x\n`J(`P\nz", "unterminated argument list", "J ( pre z"},
 	} {
@@ -268,49 +290,67 @@ func TestJoinUndoesKeyword(t *testing.T) {
 	}
 }
 
-// TestJoinChainCharged: each join copies the name so far, so a chain of them is
-// charged for the text, and stops at the budget.
-func TestJoinChainCharged(t *testing.T) {
-	src := "`define A aaaaaaaaaaaaaaaa\n`define D x" + strings.Repeat("`A", 4000) + "\n`D"
-	p := budgetRun(src, 1_000_000)
-	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 {
-		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
+// TestJoinChainSteps: a chain of joins costs what each adds, not the text so
+// far each time, in macro text, in the source and in an escaped name; and one of
+// numbers, which are lexed again at each join, is charged for that and stops.
+func TestJoinChainSteps(t *testing.T) {
+	const a, n = "aaaaaaaaaaaaaaaa", 20_000
+	uses := strings.Repeat("`A", n)
+	for _, c := range []struct {
+		name, src string
+		steps     int // for each use, at most
+		splits    int
+	}{
+		{"macro text", "`define A " + a + "\n`define D x" + uses + "\n`D ;", 3, 0},
+		{"source", "`define A " + a + "\nx" + uses + " ;", 3, 1},
+		{"escaped name", "`define A " + a + "\n`define F(X) \\x" + strings.Repeat("``X", n) + " ;\n`F(`A)", 8, 0},
+	} {
+		p := budgetRun(c.src, maxPreprocessSteps)
+		out := p.output()
+		if len(out) != 2 || strings.TrimPrefix(out[0].Text, `\`) != "x"+strings.Repeat(a, n) || len(p.errs) != c.splits {
+			t.Errorf("%s: %d tokens, %d errors", c.name, len(out), len(p.errs))
+			continue
+		}
+		if c.splits == 1 && !strings.Contains(p.errs[0].Message, `"`+out[0].Text+`"`) {
+			t.Errorf("%s: the error does not name the token", c.name)
+		}
+		if p.steps > c.steps*n+100 {
+			t.Errorf("%s: %d steps for %d uses", c.name, p.steps, n)
+		}
 	}
-	if p = budgetRun(src, maxPreprocessSteps); len(p.errs) != 0 || len(p.output()) != 1 {
-		t.Errorf("errors %+v, %d tokens; want one name", p.errs, len(p.output()))
+	src := "`define A 1111111111111111\n1" + strings.Repeat("`A", 200_000)
+	p := budgetRun(src, maxPreprocessSteps)
+	if len(budgetErrors(p)) != 1 || len(p.errs) != 2 || p.steps > maxPreprocessSteps+1_000_000 {
+		t.Errorf("numbers: %d steps, %d errors; want the budget spent and one split token", p.steps, len(p.errs))
+	}
+}
+
+// TestLongestKeyword: joinLast takes a longer identifier for no keyword.
+func TestLongestKeyword(t *testing.T) {
+	for word := range token.Keywords {
+		if len(word) >= longestKeyword {
+			t.Errorf("%s is no shorter than longestKeyword", word)
+		}
 	}
 }
 
 // TestSplitEscapedCharged: splitting an escaped identifier at its pastes is
-// charged for each part, also when the last one holds a macro use and the name is
-// left whole for the bracket beside it, and the actuals are looked through once,
-// not once a part.
+// charged for each part, also when the last one is a macro use of its own and the
+// name is left whole.
 func TestSplitEscapedCharged(t *testing.T) {
 	const parts = 5000
-	src := "`define P p\n`define F(B, A=" + strings.Repeat("a.", parts) + "a) \\x" + strings.Repeat("``A", parts) + "``B``( ;\n"
+	src := "`define F(B) \\x" + strings.Repeat("``A", parts) + "```P ;\n"
 	base := budgetRun(src, maxPreprocessSteps).steps
-	one := budgetRun(src+"`F(`P)\n", maxPreprocessSteps)
+	one := budgetRun(src+"`F(1)\n", maxPreprocessSteps)
 	if len(one.errs) != 0 || len(one.output()) != 2 {
 		t.Fatalf("errors %+v, %d tokens", one.errs, len(one.output()))
 	}
 	if n := one.steps - base; n < 2*parts || n > 3*parts {
 		t.Errorf("a use took %d steps, want about two for each of %d parts", n, parts)
 	}
-	p := budgetRun(src+strings.Repeat("`F(`P)\n", 1000), 200_000)
+	p := budgetRun(src+strings.Repeat("`F(1)\n", 1000), 200_000)
 	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 || p.steps > 200_000+3*parts {
 		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
-	}
-}
-
-// TestNameOfUsesCharged: each use joined to an escaped identifier copies the
-// name so far, which is charged.
-func TestNameOfUsesCharged(t *testing.T) {
-	src := "`define P aaaaaaaaaaaaaaaa\n`define F(A) \\x" + strings.Repeat("``A", 4000) + " ;\n`F(`P)\n"
-	if p := budgetRun(src, 1_000_000); len(p.errs) != 1 || len(budgetErrors(p)) != 1 {
-		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
-	}
-	if p := budgetRun(src, maxPreprocessSteps); len(p.errs) != 0 || len(p.output()) != 2 {
-		t.Errorf("errors %+v, %d tokens; want one name", p.errs, len(p.output()))
 	}
 }
 
@@ -358,20 +398,5 @@ func TestSplitAtUse(t *testing.T) {
 			errs[0].Clause != "22.5.1" || errs[0].Line != want || errs[0].Character != tc.character {
 			t.Errorf("%q: errors %+v, want %q split at %d:%d", tc.src, errs, tc.token, want, tc.character)
 		}
-	}
-}
-
-// TestFormalsWithUse: the first of two formals of one name counts, and a
-// default only where it is used.
-func TestFormalsWithUse(t *testing.T) {
-	use := []Token{{Token: token.Token{Kind: token.KindDirective, Text: "P"}}}
-	name := []Token{{Token: token.Token{Kind: token.KindIdent, Text: "p"}}}
-	def := &macroDef{params: []macroParam{
-		{name: "a"}, {name: "a"}, {name: "b", hasDefault: true, defaultToks: use},
-		{name: "c", hasDefault: true, defaultToks: use}, {name: "d", hasDefault: true, defaultToks: use},
-	}}
-	got := formalsWithUse(def, [][]Token{name, use, name, nil})
-	if got["a"] || got["b"] || !got["c"] || !got["d"] {
-		t.Errorf("got %v, want c and d", got)
 	}
 }

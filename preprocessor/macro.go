@@ -317,7 +317,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 // longer says. gapAfter reports white space after the last one: a new line that
 // ends the text, or what was before a formal replaced by nothing.
 func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation *Token) (toks []Token, gapAfter, ok bool) {
-	def, ok = p.splitEscaped(def, argGroups, *invocation)
+	def, ok = p.splitEscaped(def, *invocation)
 	if !ok {
 		return nil, false, false
 	}
@@ -347,7 +347,13 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		}
 		if def.isFunctionLike && bodyTok.Kind == token.KindIdent {
 			if argToks, isParam := p.argFor(def, argGroups, bodyTok.Text, invocation); isParam {
-				if n := tickBefore(def.body, i, expansion); n > 0 && len(argToks) > 0 {
+				n := tickBefore(def.body, i, expansion)
+				if n > 0 && len(argToks) > 0 && argToks[0].Kind == token.KindDirective {
+					// A use is expanded first, and joinLast joins the two.
+					expansion = appendActual(expansion[:n], argToks, laid|pasted)
+					continue
+				}
+				if n > 0 && len(argToks) > 0 {
 					// "'_V_": the tick and the actual's first token are
 					// one token in the expanded text ("'{", "'1", "'hF").
 					tick := expansion[n-1]
@@ -423,6 +429,12 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 	merged, ok := mergeTokenPaste(expansion, p.isUse, func(n int) bool { return p.charge(n, *invocation) })
 	if !ok {
 		return nil, false, false
+	}
+	// White space before a last paste that joins nothing ends the text.
+	for i := len(def.body) - 1; i > 0 && def.body[i].Kind == token.KindPaste; i-- {
+		if gapBefore(def.body, i) {
+			carry |= spaced
+		}
 	}
 	out := mergeStringize(merged)
 	for i, t := range out {
@@ -617,6 +629,12 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 		if !haveLeft && !haveRight {
 			continue
 		}
+		if !haveLeft && right.Kind == token.KindDirective {
+			// Nothing to join: it is a macro use as it stands, or, before
+			// another paste, the first part of a macro name.
+			out = append(out, right)
+			continue
+		}
 		if haveLeft && haveRight && (right.Kind == token.KindDirective || left.Kind == token.KindDirective && isUse(left.Text)) {
 			right.layout = laid | pasted | right.layout&inName
 			out = append(out, left, right)
@@ -647,11 +665,12 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 				joined.Text = "`" + joined.Text
 			}
 			pieces = relexPasted(joined)
-			if len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
+			fails := base.Kind == token.KindDirective && len(pieces) == 1 // the lexer does not take it
+			if haveLeft && haveRight && (startsAtTick(left, right) || fails) || len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
 				// Nothing joined: each keeps the place it was written at. The
 				// left may be the end of a use, so joinLast is to look again.
 				right.layout = laid | pasted | right.layout&inName
-				pieces[0], pieces[1] = left, right
+				pieces = []Token{left, right}
 			}
 			if len(pieces) == 1 && haveLeft && left.layout&openName != 0 {
 				pieces[0].Kind = token.KindIdent // a "\" alone was not one
@@ -669,6 +688,16 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 	}
 	flush()
 	return out, true
+}
+
+// startsAtTick reports whether right, pasted to left, starts with a tick that
+// is no part of left: a cast's, as "'" pasted between w and "(x)", or that of a
+// literal whose digits come with the next paste. The lexer takes neither text
+// alone. Only a size takes a base after it ("8" and "'h"), and an escaped name
+// takes any text.
+func startsAtTick(left, right Token) bool {
+	return strings.HasPrefix(right.Text, "'") && !strings.HasPrefix(left.Text, `\`) &&
+		(left.Kind != token.KindIntLiteral || right.Kind != token.KindIntLiteral)
 }
 
 // identifierTail reports whether s, put after an identifier, leaves it one

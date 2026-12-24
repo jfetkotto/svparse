@@ -180,12 +180,14 @@ const outChunk = 16384
 // includes (uvm_pkg.sv, 278,000 tokens of 88 bytes) copied its output about
 // five times over by append's growth, twice by doubling.
 func (p *preprocessor) put(tok Token) {
+	if p.split != 0 || p.joining != nil {
+		p.endJoin()
+	}
 	if len(p.out) == cap(p.out) && cap(p.out) > 0 {
 		p.done = append(p.done, p.out)
 		p.out = make([]Token, 0, outChunk)
 	}
 	tok.layout = 0
-	p.split = 0
 	p.out = append(p.out, tok)
 }
 

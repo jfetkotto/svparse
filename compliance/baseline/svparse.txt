@@ -1041,5 +1041,7 @@ sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two di
 # ---- lrm ----
 
 lrm/ch5/5.7.1-macro-base.sv	false-reject	bugfix/macro-base-of-number: the lexer reads macro text that is a base alone as a literal without digits, though a macro may give the size, the base or the digits (5.7.1)
+lrm/ch6/6.24.1-cast-to-macro-argument.sv	false-reject	bugfix/tick-in-macro-text: the lexer reports a tick before white space where the macro is defined, though the bracket of the cast (6.24.1) may come from an argument (22.5.1)
+lrm/ch10/10.9-size-before-assignment-pattern.sv	false-accept	bugfix/size-before-assignment-pattern: the lexer drops the size of "8'{" (10.9)
 lrm/ch22/22.6-ifdef-name-on-next-line.sv	false-accept	bugfix/ifdef-condition-starts-on-next-line: a condition that starts on the line after the `ifdef is taken from there; a directive is all on one line (22.2)
 lrm/ch29/29.3.4-udp-overlapping-rows.sv	false-accept	bugfix/udp-overlapping-rows: only identical UDP rows are checked for conflicting outputs, not rows that overlap through ? or an edge shorthand (29.3.4)

@@ -21,6 +21,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/lexer"
 	"github.com/jfetkotto/svparse/v2/token"
@@ -151,9 +152,11 @@ type preprocessor struct {
 	// plainUse is, at a seam, the use written in the source itself, not in a
 	// macro, with no white space before it, whose start is the seam. split is
 	// 1 + the index of the error for the token put last being split at such an
-	// edge, or 0.
+	// edge, or 0. joining, if not nil, holds the text of the token put last,
+	// that joins made (see grow).
 	plainUse *Token
 	split    int
+	joining  *strings.Builder
 
 	// unclosed holds, for a source on the stack in which a macro argument
 	// or parameter list was found unclosed, whether a list started at each
@@ -308,6 +311,7 @@ func (p *preprocessor) preprocess(path, text string, opts Options) Result {
 		p.out = make([]Token, 0, len(p.stack[0].toks)) // most of what comes out
 		p.run()
 	}
+	p.endJoin()
 	p.reportUnterminatedConditionals()
 	macros := opts.Macros
 	if macros == nil || macros.root != p.macros || macros.nettype != p.nettype || macros.drive != p.drive {
