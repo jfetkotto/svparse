@@ -676,7 +676,7 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 			pieces = relexPasted(joined)
 			fails := base.Kind == token.KindDirective && len(pieces) == 1 // the lexer does not take it
 			// Characters of an escaped name after a use in it: joinName adds them.
-			chars := !strings.HasPrefix(left.Text, `\`) && (inNameOnly(left) || inNameOnly(right))
+			chars := !strings.HasPrefix(left.Text, `\`) && (inNameOnly(&left) || inNameOnly(&right))
 			if haveLeft && haveRight && (startsAtTick(left, right) || fails || chars) || len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
 				// Nothing joined: each keeps the place it was written at. The
 				// left may be the end of a use, so joinLast is to look again.

@@ -541,17 +541,14 @@ func (p *preprocessor) nameParts(formals map[string]bool, parts []Token) {
 
 // inNameOnly reports whether tok is only characters of an escaped identifier
 // (nameParts).
-func inNameOnly(tok Token) bool {
+func inNameOnly(tok *Token) bool {
 	return tok.Kind == token.KindInvalid && tok.layout&inName != 0
 }
 
 // afterName is the token that tok, only characters of an escaped identifier
-// (nameParts), is when that has ended before it, at white space in the text of
+// (inNameOnly), is when that has ended before it, at white space in the text of
 // an earlier part.
 func afterName(tok Token) Token {
-	if !inNameOnly(tok) {
-		return tok
-	}
 	if toks, errs := lexer.Lex(tok.Text); len(errs) == 0 && len(toks) == 2 {
 		tok.Kind, tok.Text = toks[0].Kind, toks[0].Text
 	}
