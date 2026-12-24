@@ -38,6 +38,7 @@ var expansionCases = []struct{ name, src, want string }{
 	{"actual of several tokens", "`define J(a) size``a v_``a``_x\n`J(4K)", "size4K v_4K_x"},
 
 	// A formal replaced by nothing leaves its white space.
+	{"white space before a run of pastes", "`define J(a) `\"x ````a`\"\n`J(b)", `"x b"`},
 	{"empty actual before white space", "`define J(a) x``a y z a``w\n`J()", "x y z w"},
 
 	// The name of a nested `define is text like any other, and the directive

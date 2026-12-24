@@ -361,12 +361,15 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		t := bodyTok
 		t.MacroName = def.name
 		t.InvokedFrom = invocation
-		t.layout = bodyLayout(def.body, i) | bodyTok.layout&openName | carry
-		carry = 0
-		if t.Kind == token.KindPaste && t.layout&spaced != 0 {
-			carry = t.layout // the formal it was written against is empty
-			continue
+		if t.Kind == token.KindPaste {
+			if carry&spaced != 0 {
+				continue // the formal it was written against is empty
+			}
+			t.layout = laid // spacedPaste found no white space before it
+		} else {
+			t.layout = bodyLayout(def.body, i) | bodyTok.layout&openName | carry
 		}
+		carry = 0
 		expansion = append(expansion, t)
 	}
 	pasted, ok := mergeTokenPaste(expansion, p.isUse, func(n int) bool { return p.charge(n, *invocation) })
@@ -382,7 +385,7 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 		case t.Kind != token.KindTick:
 		case len(t.Text) > 1:
 			p.errorf(t.File, t.Line, t.Character, "22.5.1", "malformed numeric literal %q", t.Text)
-		case i+1 < len(out) && out[i+1].Kind == token.KindIdent && abuts(t, out[i+1]):
+		case i+1 < len(out) && out[i+1].Kind == token.KindIdent && abuts(&t, &out[i+1]):
 			p.errorf(t.File, t.Line, t.Character, "22.5.1", "malformed numeric literal %q", t.Text+out[i+1].Text)
 		}
 	}
@@ -759,7 +762,7 @@ func relexPasted(pasted Token) []Token {
 		piece.Character += t.Character
 		if len(out) > 0 {
 			piece.layout = laid
-			if line, char := endOf(end); line != t.Line || char != t.Character {
+			if line, char := endOf(&end); line != t.Line || char != t.Character {
 				piece.layout |= spaced
 			}
 		}

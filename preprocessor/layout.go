@@ -36,13 +36,13 @@ const (
 
 // abuts reports whether b starts exactly where a's text ends, by their
 // positions in the source.
-func abuts(a, b Token) bool {
+func abuts(a, b *Token) bool {
 	line, char := endOf(a)
 	return a.File == b.File && b.Line == line && b.Character == char
 }
 
 // endOf is a.End, past the backtick of a macro use, which its Text leaves out.
-func endOf(a Token) (line, char int) {
+func endOf(a *Token) (line, char int) {
 	line, char = a.End()
 	if a.Kind == token.KindDirective {
 		char++
@@ -59,7 +59,7 @@ func gapBefore(toks []Token, i int) bool {
 	case toks[i].layout&laid != 0:
 		return toks[i].layout&spaced != 0
 	}
-	return !abuts(toks[i-1], toks[i])
+	return !abuts(&toks[i-1], &toks[i])
 }
 
 // gapAt is gapBefore for a token of a source being read: a file's first token
@@ -87,7 +87,7 @@ func bodyLayout(body []Token, i int) layout {
 	if i == 0 {
 		return laid
 	}
-	t := body[i]
+	t := &body[i]
 	if t.layout&laid != 0 {
 		// A new line of an actual is no line of the text it became part of.
 		return t.layout &^ (actualLine | openName)
@@ -95,12 +95,12 @@ func bodyLayout(body []Token, i int) layout {
 	if t.Kind != token.KindPaste {
 		// White space before a paste is before what follows the paste:
 		// "x_ ``n".
-		for i > 1 && body[i-1].Kind == token.KindPaste && abuts(body[i-1], t) {
+		for i > 1 && body[i-1].Kind == token.KindPaste && abuts(&body[i-1], t) {
 			i--
-			t = body[i]
+			t = &body[i]
 		}
 	}
-	prev := body[i-1]
+	prev := &body[i-1]
 	line, char := endOf(prev)
 	switch {
 	case prev.File != t.File:
@@ -131,7 +131,7 @@ func appendActual(expansion, actual []Token, k int, formal layout) []Token {
 		default:
 			line, _ := actual[k-1].End()
 			t.layout = laid
-			if !abuts(actual[k-1], t) {
+			if !abuts(&actual[k-1], &t) {
 				t.layout |= spaced
 			}
 			if t.Line != line {
