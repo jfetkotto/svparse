@@ -298,7 +298,7 @@ func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, inst *Node, x as
 	if !ok {
 		return nil, "", nil, "", false, true
 	}
-	in = connectionScope(parent, inst, parts[0].name, x.Pos())
+	in = connectionScope(parent, inst, parts[0].name)
 	for ; len(parts) > 1; parts = parts[1:] {
 		// "bus.mp" is a modport unless bus holds an interface called mp.
 		p := parts[0]
@@ -325,31 +325,34 @@ func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, inst *Node, x as
 }
 
 // connectionScope is the node that declares name, the first name of a
-// connection of inst written at the position at: parent, which holds inst, or a
-// block around it or the module they are in. The first declaration of the name
-// met going outward decides, whatever it is (LRM 23.9): behind a variable of
-// the name an interface further out is not seen. One written after the
+// connection of inst: parent, which holds inst, or a block around it or the
+// module they are in. The first declaration or import of the name met going
+// outward decides, whatever it is (LRM 23.9, 26.3): behind a variable of the
+// name an interface further out is not seen. One that comes after the
 // connection is passed over, and so is inst itself (LRM 6.10 takes the names
 // "declared previously"). If nothing else declares the name, it is parent,
 // where it is that of inst or of nothing connectable.
-func connectionScope(parent, inst *Node, name string, at ast.Position) *Node {
+func connectionScope(parent, inst *Node, name string) *Node {
 	own := false
 	scopes := interfaceScopes(parent)
+	from := inst.Decl // what is written in n and holds the connection
 	for _, n := range scopes {
 		var sym *sema.Symbol
+		declared := false
 		if n.Scope != nil {
 			sym, _ = n.Scope.Own(name)
+			_, declared = n.Scope.OwnBefore(name, from)
 		}
 		switch {
-		case sym != nil && inst.Decl != nil && sym.Decl == inst.Decl:
+		case sym != nil && inst.Decl != nil && sym.Decl == inst.Decl && !declared:
 			own = true
-		case interfaceIn(n, name) != nil || interfaceArrayIn(n, name) != nil,
-			sym != nil && !after(sym.Pos(), at):
+		case declared, interfaceIn(n, name) != nil, interfaceArrayIn(n, name) != nil:
 			return n
 		}
+		from = n.Decl
 	}
-	// Outside a block that declares inst, an import or the compilation unit
-	// can supply the name, of something that is no interface instance.
+	// Outside a block that declares inst, the compilation unit can supply the
+	// name, of something that is no interface instance.
 	if top := scopes[len(scopes)-1]; own && top != parent && top.Scope != nil {
 		if r := top.Scope.Lookup(name); r.Symbol != nil && r.Symbol.Scope != top.Scope {
 			return top

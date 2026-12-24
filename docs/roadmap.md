@@ -693,8 +693,10 @@ note under it. The history of how v2.0.1 was built is in git.
       type name now is (LRM 26.3): `int x = 5; module m; int y = x; int x =
       2; endmodule` reports `x` used before its declaration (LRM 6.5) and
       `parameter int p = 5; module m; localparam int p = p + 1;` a parameter
-      that depends on itself; slang takes both to be the outer one. Already
-      so on devel.
+      that depends on itself; slang takes both to be the outer one. So is an
+      interface port connection, `leaf l(); if (1) begin : g sub u(l); logic
+      l; end`, though the port is connected to the outer `l`. Already so on
+      devel.
 - [ ] `bugfix/bind-type-parameter-override-visibility`: a type name
       overriding a type parameter in a bind is to be visible and matching in
       both the scope of the bind and the target (LRM 23.11). Accepted, where
@@ -1151,13 +1153,29 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/interface-connected-to-itself`: an interface instance connected to
       its own port (`interface bus(bus p); endinterface` with `bus s(s);`), by
       name, `.p`, `.*`, a modport or an array element, is one error at the
-      connection (LRM 23.3.3.4) instead of a stack overflow. In a generate
-      block the name is that of the first declaration before it going outward,
-      if there is one (LRM 6.10, 23.9), and any interface port connection stops
-      at that declaration: a variable hides an interface further out. A
-      specialization key holds a digest of
-      each interface instance, so chains and graphs of them no longer take
-      exponential time and memory.
+      connection (LRM 23.3.3.4) instead of a stack overflow. Any interface port
+      connection in a generate block, a modport's `s.mp` included, takes its
+      first name from the first declaration or import before it going outward
+      (LRM 6.10, 23.7, 23.9, 26.3), so a variable or an import hides an
+      interface further out. `Scope.OwnBefore` orders by the items of the
+      scope, so macros and includes make no difference. A specialization key
+      holds a digest of each interface instance, so chains and graphs of them
+      no longer take exponential time and memory.
+- [ ] `bugfix/implicit-net-order-in-macro`: `scopeImplicitNets` (`elab/ports.go`)
+      compares positions, so with `` `define A assign w = 0; `` above the module
+      and `` if (1) begin : g assign w = 1; end `A `` the net `w` of `g` is
+      dropped for that of the module, implied below it (LRM 6.10); an include
+      below is taken as before in the same way. No error comes of it, but
+      `Node.ImplicitNets` is wrong.
+- [ ] `bugfix/slice-of-interface-array-to-instance-array`: `hop s[2](l[0:1]);`
+      with `leaf l[4]()` and a single interface port is reported as no interface
+      instance (LRM 25.3), though a slice of the size of the instance array
+      seems to be matched element by element (LRM 23.3.3.5); slang accepts it,
+      and svparse the whole array, `hop s[2](m)` with `leaf m[2]()`.
+- [ ] `bugfix/nested-module-connects-outer-interface`: `sub u(l);` in a module
+      nested in the one that declares `leaf l()` is reported as no interface
+      instance, though the outer names are visible there (LRM 23.4); slang
+      accepts it.
 - [ ] `bugfix/hierarchical-interface-connection`: an interface port connected to
       a hierarchical name is rejected, `bus s(b.r)` with `r` an interface
       instance in the module instance `b`, before or after `s`, and `bus s(A.l)`

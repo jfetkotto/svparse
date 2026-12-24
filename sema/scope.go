@@ -95,6 +95,8 @@ type Symbol struct {
 	// name, position and unpacked dimensions. It is Decl for any other port,
 	// and nil for a symbol that is not a port.
 	Port *ast.Port
+	// place is the symbol's number in its scope's sequence (see Scope.seq).
+	place int
 }
 
 // Pos is the position of the declaration's name.
@@ -148,7 +150,9 @@ type Scope struct {
 	// A name in the compilation-unit scope is seen only after it is declared
 	// (LRM 3.12.1). ordinal numbers a scope written directly in a unit by its
 	// place there, 0 for any other; the rest, in the unit's own scope, say
-	// where each name, wildcard import and explicit import comes.
+	// where each name, wildcard import and explicit import comes. In any other
+	// scope nameAt is nil, and wildcardAt and explicitAt hold the numbers of
+	// the imports in the scope's sequence.
 	ordinal    int
 	nameAt     map[nameKey]int
 	wildcardAt []int
@@ -161,6 +165,12 @@ type Scope struct {
 	// passes over a typedef below the reference (see LookupAt): an import
 	// after the reference supplies nothing to it (LRM 26.3).
 	wildcardPos []ast.Position
+	// seq is the last number given out in the scope's sequence: its symbols,
+	// its imports and its generate blocks, numbered from 1 in the order they
+	// are declared, whatever file or macro each comes from (see OwnBefore).
+	// place is a generate block's own number in Parent, given before that of
+	// its symbol.
+	seq, place int
 }
 
 type exportItem struct{ pkg, name string }
@@ -593,6 +603,12 @@ func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.No
 	return s
 }
 
+// next gives out the next number of the scope's sequence.
+func (s *Scope) next() int {
+	s.seq++
+	return s.seq
+}
+
 func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	params, ports := n.Params, n.Ports
 	if n.WildcardPorts {
@@ -722,7 +738,7 @@ func (m *Model) declare(s *Scope, kind SymKind, name string, decl ast.Node, chil
 		})
 		return nil
 	}
-	sym := &Symbol{Name: name, Kind: kind, Decl: decl, Scope: s, Child: child}
+	sym := &Symbol{Name: name, Kind: kind, Decl: decl, Scope: s, Child: child, place: s.next()}
 	s.syms[k] = sym
 	s.order = append(s.order, sym)
 	return sym
@@ -837,12 +853,21 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		if n.Member == "*" {
 			s.wildcards = append(s.wildcards, n.Package)
 			s.wildcardPos = append(s.wildcardPos, n.Pos())
+			if s.Kind != ScopeUnit { // declareInUnit numbers those of a unit
+				s.wildcardAt = append(s.wildcardAt, s.next())
+			}
 		} else if n.Member != "" {
 			if s.explicit == nil {
 				s.explicit = map[nameKey]string{}
 			}
 			if _, dup := s.explicit[key(n.Member)]; !dup {
 				s.explicit[key(n.Member)] = n.Package
+				if s.Kind != ScopeUnit {
+					if s.explicitAt == nil {
+						s.explicitAt = map[nameKey]int{}
+					}
+					s.explicitAt[key(n.Member)] = s.next()
+				}
 			}
 		}
 	case *ast.Export:
@@ -1064,6 +1089,7 @@ func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int
 		name = fmt.Sprintf("genblk%d", k)
 	}
 	child := m.newScope(ScopeGenerate, name, s, b)
+	child.place = s.next()
 	if loop != nil && loop.Genvar && loop.Var != "" {
 		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
 	}
