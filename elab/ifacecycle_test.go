@@ -37,7 +37,7 @@ func TestInterfaceConnectedToItself(t *testing.T) {
 		{"array port slice", any2 + "module A; bus s [3] (s[1:2]); endmodule", "s[1:2]"},
 		{"generate block", bus + "module A; if (1) begin : g bus s(s); end endmodule", "s); end"},
 		{"generate loop", bus + "module A; for (genvar i = 0; i < 3; i++) begin : g bus s(s); end endmodule", "s); end"},
-		{"net outside the block", bus + "module A; wire s; if (1) begin : g bus s(s); end endmodule", "s); end"},
+		{"net after the block", bus + "module A; if (1) begin : g bus s(s); end wire s; endmodule", "s); end"},
 		{"bind", bus + "module A; endmodule\nbind A bus s(s);", "s);"},
 		{"parameters", bus + "module A; bus #(3) s(s); wire [2:0] w = s.v; defparam s.W = 3; endmodule", "s); wire"},
 		{"parameter through the port", bus + "module A; bus #(3) s(s); localparam int N = s.W; endmodule", "s); local"},
@@ -69,6 +69,59 @@ func TestInterfaceConnectedToItself(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// In a block, a connection of an instance to its own name is to the first
+// declaration of that name around it, whatever that is (LRM 6.10, 23.9): what
+// is wrong with that one is reported, and not a connection to itself.
+func TestInterfaceNamedAsWhatIsAroundIt(t *testing.T) {
+	const pre = "interface leaf; logic v; endinterface\ninterface hop(interface p); logic v; endinterface\n"
+	const nothing, notOne = "which nothing connects", `"s" is not an interface instance`
+	inner := "if (1) begin : g hop s(s); end "
+	for _, c := range []struct{ name, src, want string }{
+		{"port of a top", "module sub(interface s); " + inner + "endmodule", nothing},
+		{"array port of a top", "module sub(interface s[2]); if (1) begin : g hop s[2](s); end endmodule", nothing},
+		{"port of a top in a loop", "module sub(leaf s); for (genvar i = 0; i < 2; i++) begin : g hop s(s); end endmodule", nothing},
+		{"failed port", "module sub(interface s); " + inner + "endmodule\nmodule top; sub u(nothere); endmodule", `"nothere" is not an interface instance`},
+		{"failed array port", "module sub(interface s[2]); if (1) begin : g hop s[2](s); end endmodule\nmodule top; sub u(nothere); endmodule", `"nothere" is not an array of interface instances`},
+		{"port left open", "module sub(interface s); " + inner + "hop t(s); endmodule\nmodule top; sub u(); endmodule", `interface port "s" of "sub" is not connected`},
+		{"connected port", "module sub(interface s); " + inner + "endmodule\nmodule top; leaf l(); sub u(l); endmodule", ""},
+		{"connected array port", "module sub(interface s[2]); if (1) begin : g hop s[2](s); end endmodule\nmodule top; leaf l[2](); sub u(l); endmodule", ""},
+		{"connected port in a loop", "module sub(leaf s); for (genvar i = 0; i < 2; i++) begin : g hop s(s); end endmodule\nmodule top; leaf l(); sub u(l); endmodule", ""},
+		{"net", "module A; wire s; " + inner + "endmodule", notOne},
+		{"module instance", "module M; endmodule\nmodule A; M s(); " + inner + "endmodule", notOne},
+		{"imported variable", "package p; int s; endpackage\nmodule A; import p::s; " + inner + "endmodule", notOne},
+		{"the block", "module A; if (1) begin : s hop s(s); end endmodule", notOne},
+		{"variable before an interface", "module A; leaf s(); if (1) begin : g logic s; if (1) begin : h hop s(s); end end endmodule", notOne},
+		{"variable below", "module A; leaf s(); if (1) begin : g if (1) begin : h hop s(s); end logic s; end endmodule", ""},
+		{"another name behind a variable", "module A; leaf s(); if (1) begin : g logic s; hop h(s); end endmodule", notOne},
+		{"array behind a variable", "module A; leaf s[2](); if (1) begin : g logic s; hop h[2](s); hop k(s[0]); end endmodule", "is not an interface instance"},
+		{"bind above the module", "bind A hop x(s);\nmodule A; leaf s(); endmodule", ""},
+	} {
+		_, ds := elaborate(t, pre+c.src, Options{CheckAssignments: true})
+		if c.want == "" {
+			if len(ds) != 0 {
+				t.Errorf("%s: %v", c.name, ds)
+			}
+			continue
+		}
+		if len(ds) == 0 {
+			t.Errorf("%s: accepted", c.name)
+		}
+		for _, d := range ds {
+			if !strings.Contains(d.Message, c.want) {
+				t.Errorf("%s: %v", c.name, d)
+			}
+		}
+		if len(ds) > 1 && c.name != "array behind a variable" {
+			t.Errorf("%s: want one error, got %v", c.name, ds)
+		}
+	}
+	// An undefined module is reported, and so is the connection to it.
+	_, ds := elaborate(t, pre+"module A; nomod s(); "+inner+"endmodule", Options{})
+	if len(ds) != 2 || ds[0].Code != diag.CodeUnknownModule || ds[1].Message != notOne {
+		t.Errorf("undefined module: %v", ds)
 	}
 }
 

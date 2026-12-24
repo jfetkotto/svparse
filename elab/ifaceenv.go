@@ -161,10 +161,10 @@ func (e *elaborator) namedInterface(inst *Node, x ast.Expr) *Node {
 	if !ok {
 		return nil
 	}
-	if ifc := e.siblingInterface(in, indexedName(base, at)); ifc != nil {
+	if ifc := interfaceIn(in, indexedName(base, at)); ifc != nil {
 		return ifc
 	}
-	arr := findInterfaceArray(in, base)
+	arr := interfaceArrayIn(in, base)
 	if arr == nil {
 		return nil
 	}

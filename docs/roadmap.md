@@ -1152,8 +1152,10 @@ note under it. The history of how v2.0.1 was built is in git.
       its own port (`interface bus(bus p); endinterface` with `bus s(s);`), by
       name, `.p`, `.*`, a modport or an array element, is one error at the
       connection (LRM 23.3.3.4) instead of a stack overflow. In a generate
-      block the name is that of an interface declared before it around the
-      block, if there is one (LRM 6.10). A specialization key holds a digest of
+      block the name is that of the first declaration before it going outward,
+      if there is one (LRM 6.10, 23.9), and any interface port connection stops
+      at that declaration: a variable hides an interface further out. A
+      specialization key holds a digest of
       each interface instance, so chains and graphs of them no longer take
       exponential time and memory.
 - [ ] `bugfix/hierarchical-interface-connection`: an interface port connected to

@@ -597,6 +597,7 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("interface bus(bus s); endinterface module A; bus s(s); endmodule")
 	f.Add("interface bus #(int W = p.W)(bus.mp p); logic [W-1:0] v; localparam int L = $bits(p.v); modport mp(input v); endinterface module A; bus a(.p(a.mp)), b[2](b[1]), c[2](c), d(d.p), e(f), f(e); if (1) begin : g bus p(.p); bus a(a); bus q(.*); end for (genvar i = 0; i < 2; i++) begin : h bus s(h[1-i].s); bus t(t); end defparam a.W = 3; endmodule bind A bus x(x);")
 	f.Add("interface bus(interface p[2]); if (1) begin : g logic v; end endinterface interface one(interface p); one i(p); endinterface module B(interface q); one r(q); endmodule module A; bus s[3](s[0:1]); bus t(t); one u(u); one w(b.r); B b(w); B c(u); endmodule bind bus one x(x);")
+	f.Add("interface leaf; logic v; endinterface interface hop(interface p); endinterface module sub(interface s, leaf r[2]); if (1) begin : g hop s(s); hop r[2](r); logic q; if (1) begin : q hop q(q); end end endmodule module top; leaf q(); wire w; if (1) begin : k hop w(w); hop q(q); end sub u(nothere, ); endmodule bind sub hop z(s);")
 	f.Add("interface leaf #(int W = 2); logic [W-1:0] v; endinterface interface hop(interface p, interface q); logic v; if (1) begin : g assign v = p.v; end endinterface module B(interface q); logic [3:0] w; assign w = q.p.v; endmodule module top; leaf #(3) l(); hop a(l, l); hop b(a, a); hop c(b, a); hop d[2](c, b); hop e(d[0], d[1]); B u(e); B v(a); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
