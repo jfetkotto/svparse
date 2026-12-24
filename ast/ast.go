@@ -85,6 +85,22 @@ type Decl interface {
 type File struct {
 	Path  string
 	Decls []Decl
+	// Joined are the identifiers of the file that a macro made of several
+	// pieces (preprocessor.Token.Joined), in token order. A node of such a name
+	// has the place of the first piece, like any other name, but the source has
+	// another text there: with "`define F(a) a``_n" (LRM 22.5.1), foo_n of
+	// `F(foo) stands at foo. A consumer that edits or marks up the source must
+	// leave out a name that is here by its text and place, or it would write
+	// over what follows foo. It is a list, not a field of Position, as it is
+	// nearly always short and a Position is in every node.
+	Joined []JoinedName
+}
+
+// JoinedName is one identifier a macro made of several pieces: see File.Joined.
+// Its Position is the one a declaration of that name alone has.
+type JoinedName struct {
+	Position
+	Name string
 }
 
 // Type is a data type reference: a builtin (logic, bit, int, ...) or a

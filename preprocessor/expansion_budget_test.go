@@ -379,7 +379,7 @@ var pasteCases = []string{
 	"/``* t *``/ z", "/``* t", "/``* /``* t *``/ z *``/", "/````* t *``/",
 	"a``\"s\"", "`\"a``b`\"", "'``h1", "a``/``*``b",
 	"a``b``1``$``.``c``d", "`m``a``b``+``c", "a``b````c``d", "a``b``é``c",
-	"a``4K z", "`m``4K``b", "`u``a", "a```u``b", "`u(a)``b", "x``4K``.4K", "a```m```u", "A``0```A", "a``4K`m", "`u````x``y", "`u````",
+	"a``4K z", "``a\r0", "`m``4K``b", "`u``a", "a```u``b", "`u(a)``b", "x``4K``.4K", "a```m```u", "A``0```A", "a``4K`m", "`u````x``y", "`u````",
 }
 
 // FuzzMergeTokenPasteMatchesQuadratic holds the one-pass mergeTokenPaste to
@@ -472,28 +472,30 @@ func quadraticMergeTokenPaste(toks []Token, isUse func(string) bool) []Token {
 					base = toks[idx+1] // no left neighbor -- fall back to the right one for position/kind
 				}
 			}
-			pasted := base
-			pasted.Text = leftText + rightText
-			if looksLikeIdentifier(pasted.Text) {
+			joined := base
+			joined.Text = leftText + rightText
+			joined.Joined = base.Joined || haveLeft && haveRight
+			if looksLikeIdentifier(joined.Text) {
 				// Pasting onto a macro use ("`m_``TYPE``_resize") names a
 				// macro, which is then expanded; anything else is an
 				// identifier.
 				if !haveLeft || base.Kind != token.KindDirective {
-					pasted.Kind = token.KindIdent
+					joined.Kind = token.KindIdent
 				}
 				for rest < len(toks) && toks[rest].Kind != token.KindPaste && toks[rest].Kind != token.KindDirective && toks[rest].layout&spaced == 0 && identifierTail(toks[rest].Text) {
-					pasted.Text += toks[rest].Text
+					joined.Text += toks[rest].Text
+					joined.Joined = true
 					rest++
 				}
-				merged = append(merged, pasted)
+				merged = append(merged, joined)
 			} else {
 				if base.Kind == token.KindDirective {
-					pasted.Text = "`" + pasted.Text
+					joined.Text = "`" + joined.Text
 				}
-				pieces := relexPasted(pasted)
+				pieces := relexPasted(joined)
 				if haveLeft && haveRight && len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
 					pieces = []Token{toks[idx-1], toks[idx+1]}
-					pieces[1].layout = laid
+					pieces[1].layout = laid | pasted
 				}
 				merged = append(merged, pieces...)
 			}

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -86,5 +87,43 @@ func TestExpansionSharing(t *testing.T) {
 	}
 	if out := vars[2].Outermost(); out.Line != 4 || out.Character != 2 {
 		t.Errorf("nested outermost: %+v", out)
+	}
+}
+
+// TestFileJoined: the names a macro made of several pieces are listed with the
+// place a declaration of the name has, which stays the first piece's, so a
+// consumer can tell them from names that stand in the source (LRM 22.5.1).
+func TestFileJoined(t *testing.T) {
+	src := "`define REG(n) logic n; logic n``_q; logic x_``n;\n" +
+		"`define P foo\n" +
+		"`define ESC(n) logic \\i_``n ;\n" +
+		"module m;\n" +
+		"  /* \U0001D11E */ `REG(foo)\n" +
+		"  `ESC(`P)\n" +
+		"  assign foo_q = foo;\n" +
+		"endmodule\n"
+	f, errs := parseSrc(t, src)
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	at := map[string]ast.Position{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if v, ok := n.(*ast.Variable); ok {
+			at[v.Name] = v.Position
+		}
+		return true
+	})
+	var names []string
+	for _, j := range f.Joined {
+		names = append(names, j.Name)
+		if j.Position != at[j.Name] {
+			t.Errorf("%s: joined at %+v, declared at %+v", j.Name, j.Position, at[j.Name])
+		}
+	}
+	if want := []string{"foo_q", "x_foo", `\i_foo`}; !slices.Equal(names, want) {
+		t.Fatalf("joined %q, want %q", names, want)
+	}
+	if p := at["foo_q"]; p.Line != 4 || p.Character != 16 || p.Expansion != nil || p.Line != at["foo"].Line || p.Character != at["foo"].Character {
+		t.Errorf("foo_q is at %+v, want the place of foo, %+v", p, at["foo"])
 	}
 }

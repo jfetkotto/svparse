@@ -1,6 +1,7 @@
 package preprocessor
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -30,8 +31,10 @@ const (
 	// nested define the actual is substituted into.
 	actualLine
 	// openName is set on the start of an escaped identifier split at a paste
-	// (see splitEscaped): what follows it without white space is part of it.
+	// (see splitEscaped), and inName on each token after it that is part of the
+	// name: all that is written without white space (LRM 5.6.1).
 	openName
+	inName
 	// pasted is a paste between the token and the one before it, which
 	// mergeTokenPaste left to joinLast because one of them is a macro use.
 	pasted
@@ -93,7 +96,7 @@ func bodyLayout(body []Token, i int) layout {
 	t := &body[i]
 	if t.layout&laid != 0 {
 		// A new line of an actual is no line of the text it became part of.
-		return t.layout &^ (actualLine | openName)
+		return t.layout &^ actualLine
 	}
 	if t.Kind != token.KindPaste {
 		// White space before a paste is before what follows the paste:
@@ -121,9 +124,14 @@ func bodyLayout(body []Token, i int) layout {
 // (appendActual): the argument's own leading and trailing white space is
 // dropped. The tokens must be the caller's own, not a source's.
 func layActual(toks []Token) {
+	open := false // in a split name that starts in this argument, not around it
 	for k := range toks {
 		t := &toks[k]
-		l := laid
+		l := laid | t.layout&openName
+		open = t.layout&openName != 0 || open && t.layout&(inName|spaced) == inName
+		if open {
+			l |= t.layout & inName
+		}
 		switch {
 		case k == 0:
 		case t.layout&laid != 0:
@@ -146,11 +154,17 @@ func layActual(toks []Token) {
 }
 
 // appendActual appends the tokens of a laid out actual argument, the first
-// with the layout of the formal they replace.
+// with the layout of the formal they replace. In a split escaped name they are
+// part of the name, up to white space.
 func appendActual(expansion, actual []Token, formal layout) []Token {
 	n := len(expansion)
 	expansion = append(expansion, actual...)
-	expansion[n].layout = formal
+	expansion[n].layout = formal | expansion[n].layout&openName
+	if formal&inName != 0 {
+		for k := n + 1; k < len(expansion) && expansion[k].layout&spaced == 0; k++ {
+			expansion[k].layout |= inName
+		}
+	}
 	return expansion
 }
 
@@ -171,10 +185,19 @@ func (p *preprocessor) isUse(name string) bool {
 // text, and reports whether white space is before it.
 func (p *preprocessor) startUse(src *tokenSource, at int) bool {
 	gap := gapAt(src, at)
+	if gap || !p.seam {
+		p.plainUse = nil
+	}
 	if gap {
 		p.abut = false
-	} else if !p.seam {
-		p.abut = at > 0 && p.isLast(src.toks[at-1])
+	} else {
+		if !p.seam {
+			p.abut = at > 0 && p.isLast(src.toks[at-1])
+		}
+		if !src.charged {
+			use := src.toks[at]
+			p.plainUse = &use
+		}
 	}
 	p.seam = true
 	return gap
@@ -187,6 +210,7 @@ func (p *preprocessor) endUse(src *tokenSource) {
 		return
 	}
 	if n := len(src.toks); !p.seam && n > 0 {
+		p.plainUse = nil
 		p.seam, p.abut = true, p.isLast(src.toks[n-1])
 	}
 }
@@ -199,13 +223,10 @@ func (p *preprocessor) isLast(tok Token) bool {
 		last.Character == tok.Character && last.InvokedFrom == tok.InvokedFrom
 }
 
-// joinLast makes tok, read just after a macro use or its expansion, part of the
-// token put last, if no white space is between them and their texts are one
-// token: a use is replaced by its text (LRM 22.5.1), so with P defined as foo,
-// `P pasted to _x is foo_x, and so is `P in a_`P part of a_foo. The LRM does not
-// say outright whether a name may be made without a paste, as the second is.
-// Verilator makes it. slang makes it within macro text, but not where the use
-// stands in the source itself.
+// joinLast makes tok, read from src just after a macro use or its expansion,
+// part of the token put last, if no white space is between them and their texts
+// are one token: a use is replaced by its text (LRM 22.5.1), so with P defined
+// as foo, `P pasted to _x is foo_x, and so is `P in a_`P part of a_foo.
 //
 // The token keeps the place its first part was written at. If the first part is
 // not from a macro, it takes the origin of the second, as its text is no longer
@@ -214,8 +235,20 @@ func (p *preprocessor) isLast(tok Token) bool {
 // Across a paste any two tokens join whose texts are one token, as "<" and "="
 // are. Without one only a name, or a number and a name or number, does. An
 // escaped name ends at white space (LRM 5.6.1), which its token does not show,
-// so joins nothing; a macro use left in the output is not expanded text.
-func (p *preprocessor) joinLast(tok Token, gap bool) bool {
+// so joins nothing but the parts of one split at a paste (joinName); a macro use
+// left in the output is not expanded text.
+//
+// "The text specified for macro text shall not be split across" an identifier,
+// a keyword or a number (LRM 22.5.1). Where the edge between the two is in the
+// source itself, not within macro text or an actual argument, the token is
+// joined and reported, once for all of its parts. Two of them are not such a
+// token: a keyword stays one, as "else" does before a use that starts with a
+// name; and a number's base may be followed by its digits from a macro (LRM
+// 5.7.1).
+func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
+	if partOfName(tok, src) && p.joinName(tok, gap) {
+		return true
+	}
 	paste := tok.layout&pasted != 0
 	if !p.abut || gap || !paste && !identifierTail(tok.Text) {
 		return false
@@ -233,6 +266,16 @@ func (p *preprocessor) joinLast(tok Token, gap bool) bool {
 			return false
 		}
 	}
+	edge := p.plainUse
+	if !src.charged {
+		edge = &tok
+	}
+	if edge != nil && endsInBase(last.Text) {
+		edge = nil
+	}
+	if edge != nil && (last.Kind == token.KindKeyword || p.reserved(tok)) {
+		return false
+	}
 	// Each join copies the text so far: a chain of them is charged for it.
 	if !p.charge((len(last.Text)+len(tok.Text))/textPerStep, tok) {
 		p.stack = nil
@@ -244,7 +287,7 @@ func (p *preprocessor) joinLast(tok Token, gap bool) bool {
 	if len(errs) != 0 || len(toks) != 2 { // it and the end marker
 		return false
 	}
-	joined.Kind = toks[0].Kind
+	joined.Kind, joined.Joined = toks[0].Kind, true
 	joined.Demoted, joined.Nettype, joined.Drive = false, 0, 0
 	if joined.InvokedFrom == nil {
 		joined.MacroName, joined.InvokedFrom = tok.MacroName, tok.InvokedFrom
@@ -255,7 +298,66 @@ func (p *preprocessor) joinLast(tok Token, gap bool) bool {
 	p.settle(&joined)
 	p.trackDesignElement(joined)
 	p.setLast(joined)
+	if edge != nil && p.split == 0 {
+		p.errorf(edge.File, edge.Line, edge.Character, "22.5.1", "")
+		p.split = len(p.errs)
+	}
+	if p.split != 0 {
+		p.errs[p.split-1].Message = fmt.Sprintf("token %q is split across the edge of a macro use", joined.Text)
+	}
+	p.plainUse = nil
 	return true
+}
+
+// endsInBase reports whether s is a number that ends in its base, "32'd" or
+// "'sh", so that its digits are still to come.
+func endsInBase(s string) bool {
+	i := strings.LastIndexByte(s, '\'')
+	if i < 0 {
+		return false
+	}
+	base := strings.TrimLeft(s[i+1:], "sS")
+	return len(base) == 1 && strings.Contains("bBoOdDhH", base)
+}
+
+// partOfName reports whether tok, read from src, is part of an escaped
+// identifier split at a paste: it is written in it, or is in the text of a macro
+// use that is. White space ends the name, which joinName looks at.
+func partOfName(tok Token, src *tokenSource) bool {
+	return src.inName || tok.layout&inName != 0
+}
+
+// joinName makes the text of tok part of the escaped identifier put last, if
+// that is still open: the text of a macro use in it is substituted like any
+// other, up to its first white space, which ends the name (LRM 5.6.1, 22.5.1).
+func (p *preprocessor) joinName(tok Token, gap bool) bool {
+	last, ok := p.last()
+	if !p.abut || gap || !ok || last.Text == "" || last.Text[0] != '\\' {
+		return false
+	}
+	if !p.charge((len(last.Text)+len(tok.Text))/textPerStep, tok) {
+		p.stack = nil
+		return true
+	}
+	if tok.Kind == token.KindDirective {
+		tok.Text = "`" + tok.Text
+	}
+	if strings.HasPrefix(tok.Text, `\`) {
+		p.abut = false // white space ends this one, and so the name
+	}
+	last.Kind, last.Joined = token.KindIdent, true // a "\" alone was not one
+	last.Text += tok.Text
+	p.setLast(last)
+	return true
+}
+
+// putUse puts a macro use that is not expanded, or makes it part of the escaped
+// identifier it is written in, which may hold any character.
+func (p *preprocessor) putUse(tok Token, src *tokenSource) {
+	if partOfName(tok, src) && p.joinName(tok, p.startUse(src, src.pos-1)) {
+		return
+	}
+	p.put(tok)
 }
 
 // splitEscaped is def with each escaped identifier of its text that holds a
@@ -264,10 +366,13 @@ func (p *preprocessor) joinLast(tok Token, gap bool) bool {
 // tokens, so NAME is a use of the formal (LRM 22.5.1). mergeTokenPaste joins
 // the parts again.
 //
-// An identifier is left whole, as written, if a part or the actual of one holds
-// a macro use: whether a use is expanded within an escaped name the LRM does
-// not say, and slang and Verilator differ. It reports false if the step budget
-// is spent.
+// A macro use in the actual of a part is expanded after that, as any is, and
+// joined to the name by joinName. An identifier is left whole, as written, if it
+// is written with a macro use of its own, which is then only some of its
+// characters; or if such an actual is beside a comma or a bracket of the name
+// that would be taken for one of an argument list.
+//
+// It reports false if the step budget is spent.
 func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Token) (*macroDef, bool) {
 	holds := func(t *Token) bool {
 		return t.Kind == token.KindIdent && t.Text[0] == '\\' && strings.Contains(t.Text, "``")
@@ -290,7 +395,9 @@ func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Toke
 		if !p.charge(len(parts), use) {
 			return nil, false // also if it stays whole: it was split to know
 		}
-		if slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective || uses[part.Text] }) {
+		if slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective }) ||
+			slices.ContainsFunc(parts, func(part Token) bool { return uses[part.Text] }) &&
+				slices.ContainsFunc(parts, func(part Token) bool { return strings.Contains("(){},", part.Text) }) {
 			parts = []Token{t}
 		}
 		parts[0].layout |= bodyLayout(def.body, i)
@@ -324,7 +431,7 @@ func splitName(t Token) []Token {
 			continue
 		}
 		part := t
-		part.Kind, part.Text, part.Character, part.layout = r.Kind, r.Text, at+r.Character, laid
+		part.Kind, part.Text, part.Character, part.layout = r.Kind, r.Text, at+r.Character, laid|inName
 		out = append(out, part)
 	}
 	return out
@@ -372,6 +479,6 @@ func useOfFormal(use Token, argToks []Token) (name Token, ok bool) {
 	if len(argToks) == 0 || argToks[0].Kind != token.KindIdent && argToks[0].Kind != token.KindKeyword {
 		return Token{}, false
 	}
-	use.Text = argToks[0].Text
+	use.Text, use.Joined = argToks[0].Text, true
 	return use, true
 }

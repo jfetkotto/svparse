@@ -236,7 +236,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		if !ok || next.Kind != token.KindLParen {
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
 				"22.5.1", "function-like macro %q referenced without arguments", def.name)
-			p.put(invocationTok)
+			p.putUse(invocationTok, src)
 			return
 		}
 		open := src.pos
@@ -249,7 +249,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 			// end, and the rest of the file must still reach the parser.
 			p.errorf(invocationTok.File, invocationTok.Line, invocationTok.Character,
 				"22.5.1", "unterminated argument list for macro %q", def.name)
-			p.put(invocationTok)
+			p.putUse(invocationTok, src)
 			src.pos = open
 			return
 		}
@@ -287,6 +287,7 @@ func (p *preprocessor) expandMacro(def *macroDef, invocationTok Token, src *toke
 		onPop:    func() { delete(p.expanding, def.name) },
 		charged:  true,
 		gapAfter: gapAfter,
+		inName:   partOfName(invocationTok, src),
 	})
 }
 
@@ -350,7 +351,7 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 					// "'_V_": the tick and the actual's first token are
 					// one token in the expanded text ("'{", "'1", "'hF").
 					tick := expansion[n-1]
-					tick.Text += argToks[0].Text
+					tick.Text, tick.Joined = tick.Text+argToks[0].Text, true
 					joined := relexPasted(tick)
 					if !p.charge(len(joined)-1, *invocation) {
 						return nil, false, false // more tokens than the size counted
@@ -361,7 +362,7 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 				}
 				if lonePaste == i-1 {
 					// No white space is beside a paste kept (spacedPaste).
-					carry |= laid
+					carry |= laid | bodyTok.layout&inName
 				} else {
 					carry |= bodyLayout(def.body, i)
 				}
@@ -414,7 +415,7 @@ func (p *preprocessor) substitute(def *macroDef, argGroups [][]Token, invocation
 				lonePaste = i
 			}
 		} else {
-			t.layout = bodyLayout(def.body, i) | bodyTok.layout&openName | carry
+			t.layout = bodyLayout(def.body, i) | carry
 		}
 		carry = 0
 		expansion = append(expansion, t)
@@ -530,7 +531,7 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 	var chain []byte
 	flush := func() {
 		if chain != nil {
-			out[len(out)-1].Text = string(chain)
+			out[len(out)-1].Text, out[len(out)-1].Joined = string(chain), true
 			chain = nil
 		}
 	}
@@ -557,7 +558,7 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 		if t.Kind != token.KindPaste {
 			if t.layout&spaced == 0 && len(out) > 0 &&
 				t.Kind != token.KindDirective &&
-				(merged && identifierTail(t.Text) || out[len(out)-1].layout&openName != 0 && t.Kind != token.KindMacroQuote) {
+				(merged && identifierTail(t.Text) || t.layout&inName != 0 && strings.HasPrefix(out[len(out)-1].Text, `\`)) {
 				// Written against the token the paste made, it is more of
 				// it: the "K" of "4K" pasted to "size", or anything up to
 				// the white space that ends an escaped name (LRM 5.6.1).
@@ -617,7 +618,7 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 			continue
 		}
 		if haveLeft && haveRight && (right.Kind == token.KindDirective || left.Kind == token.KindDirective && isUse(left.Text)) {
-			right.layout = laid | pasted
+			right.layout = laid | pasted | right.layout&inName
 			out = append(out, left, right)
 			continue
 		}
@@ -627,27 +628,29 @@ func mergeTokenPaste(toks []Token, isUse func(name string) bool, charge func(n i
 		if !haveLeft {
 			base = right // no left neighbor: the right one gives position and kind
 		}
-		pasted := base
-		pasted.Text = leftText + rightText
-		if looksLikeIdentifier(pasted.Text) {
+		joined := base
+		joined.Text = leftText + rightText
+		joined.Joined = base.Joined || haveLeft && haveRight
+		if looksLikeIdentifier(joined.Text) {
 			// Pasting onto a macro use ("`m_``TYPE``_resize") names a
 			// macro, which is then expanded; anything else is an
 			// identifier.
 			if !haveLeft || base.Kind != token.KindDirective {
-				pasted.Kind = token.KindIdent
+				joined.Kind = token.KindIdent
 			}
-			pieces = []Token{pasted}
+			pieces = []Token{joined}
 			merged = true
 		} else {
 			// The name of no macro pasted to punctuation stays a macro use:
 			// relex it with its backtick.
 			if base.Kind == token.KindDirective {
-				pasted.Text = "`" + pasted.Text
+				joined.Text = "`" + joined.Text
 			}
-			pieces = relexPasted(pasted)
+			pieces = relexPasted(joined)
 			if len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
-				// Nothing joined: each keeps the place it was written at.
-				right.layout = laid
+				// Nothing joined: each keeps the place it was written at. The
+				// left may be the end of a use, so joinLast is to look again.
+				right.layout = laid | pasted | right.layout&inName
 				pieces[0], pieces[1] = left, right
 			}
 			if len(pieces) == 1 && haveLeft && left.layout&openName != 0 {

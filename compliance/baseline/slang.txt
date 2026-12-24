@@ -10,6 +10,8 @@ lrm/ch18/18.5.7-foreach-too-many-variables.sv	false-accept	slang lenient: loop v
 lrm/ch19/19.5-bins-count-not-constant.sv	false-accept	slang lenient: a covergroup_expression takes only constants or covergroup arguments (19.5), not a module port
 lrm/ch22/22.5-define-without-name.sv	false-accept	slang lenient: text_macro_definition needs a text_macro_name (22.5.1)
 lrm/ch22/22.5.1-define-named-by-empty-argument.sv	wrong-line	slang lenient: text_macro_definition needs a text_macro_name, and a new line of the macro text ends the directive (22.5.1); slang takes the word on the next line as the name
+lrm/ch22/22.6-ifdef-condition-on-next-line.sv	false-accept	slang lenient: "Unless specified below as supporting multiple lines, compiler directives shall be all on one line" (22.2), and 22.6 does not specify it for the condition; slang and Verilator read on past the new line
+lrm/ch22/22.6-ifdef-name-on-next-line.sv	false-accept	slang lenient: "Unless specified below as supporting multiple lines, compiler directives shall be all on one line" (22.2), and 22.6 does not specify it for the condition; slang and Verilator read on past the new line
 lrm/ch23/23.2.2.3-non-ansi-ref-port-without-a-data-type.sv	false-accept	slang lenient: ref_declaration takes a variable_port_type, a data type or var, with no implicit type (A.2.1.2)
 lrm/ch23/23.5-extern-module-with-package-import.sv	false-reject	slang strict: a package import in a module header covers the parameters and ports written after it (26.4, A.1.2), also in an extern header
 lrm/ch36/36.3-user-defined-system-tasks.sv	false-reject	slang strict: a PLI application may register any $name (36.3); slang needs it known

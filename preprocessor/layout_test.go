@@ -30,6 +30,7 @@ var expansionCases = []struct{ name, src, want string }{
 	{"operator from a use", "`define EQ =\n`define J(a, b) a``b\nx `J(<, `EQ) y `J(<<, `EQ) z", "x <= y <<= z"},
 	{"operator through two uses", "`define EQ =\n`define E2 `EQ\n`define J(a, b) a``b\n`define K(a) `J(a, `E2)\n`K(<) z", "<= z"},
 	{"system name", "`define D display\n`define J(x) $``x\n`J(`D) `J(display)", "$display $display"},
+	{"operator after a use with arguments", "`define P(x) x\n`define J(a) a``=\n`J(`P(<))", "<="},
 	{"digits of a base", "`define N 5\n`define J(b) 8'h``b\n`J(`N)", "8'h5"},
 	{"empty use before a paste", "`define E\n`define J(a) <``a``=\n`J(`E)", "<="},
 	{"operators that make no token", "`define S *\n`define J(a) +``a``;\n`J(`S)", "+ * ;"},
@@ -56,10 +57,10 @@ var expansionCases = []struct{ name, src, want string }{
 
 	// Without a paste.
 	{"text against a use", "`define M1 _v\n`define M2(ARG) foo`M1``ARG\n`M2(2)", "foo_v2"},
-	{"text after a use", "`define F(a) a\nfoo`F(_z)_k foo `F(_z) _k", "foo_z_k foo _z _k"},
-	{"two uses", "`define F foo\n`F`F `F `F", "foofoo foo foo"},
+	{"text after a use", "`define F(a) a\n`define D foo`F(_z)_k foo `F(_z) _k\n`D", "foo_z_k foo _z _k"},
+	{"two uses", "`define F foo\n`define D `F`F `F `F\n`D", "foofoo foo foo"},
 	{"a keyword", "`define M mod\n`define J(a) a``ule\n`J(`M)", "module"},
-	{"a time literal", "`define NS ns\n10`NS", "10ns"},
+	{"a time literal", "`define NS ns\n`define D 10`NS\n`D", "10ns"},
 	{"nothing to join", "`define M -1\n`define N 4\na`M `N'h3 `N`M", "a - 1 4 'h3 4 - 1"},
 	{"a directive between", "`define A a\n`A`undef B\nb", "a b"},
 
@@ -69,7 +70,7 @@ var expansionCases = []struct{ name, src, want string }{
 	{"white space before a run of pastes", "`define J(a) `\"x ````a`\"\n`J(b)", `"x b"`},
 	{"empty actual before white space", "`define J(a) x``a y z a``w\n`J()", "x y z w"},
 
-	{"empty first and last formal", "`define J(a, b) a b\nx`J(, y) x`J(y,)z x`J(,)z", "x y xy z x z"},
+	{"empty first and last formal", "`define J(a, b) a b\nx`J(, y) `J(y,)z x`J(,)z", "x y y z x z"},
 
 	// A new line that starts or ends macro text is part of it.
 	{"new line first", "`define F \\\n _v\n`define D foo`F foo```F\n`D", "foo _v foo _v"},
@@ -106,8 +107,31 @@ var expansionCases = []struct{ name, src, want string }{
 	{"escaped name that is a formal", "`define I(N) \\N z\n`I(a)", "a z"},
 	{"no paste, no formal", "`define I(N) \\x.N \\x_N \n`I(a)", `\x.N \x_N`},
 	{"in a string", "`define S(A) `\"\\n``A`\"\n`S(k)", `"\nk"`},
-	// Not settled by the LRM, and the tools differ: left as written.
-	{"use in an escaped name", "`define P pre\n`define I(N) \\q_``N z\n`I(`P)", "\\q_``N z"},
+	// A macro use in one is expanded there, up to the white space that ends it.
+	{"use in an escaped name", "`define P pre\n`define I(N) \\q_``N z\n`I(`P)", `\q_pre z`},
+	{"more of the name after a use", "`define P pre\n`define I(N) \\q_``N``_y[0] z\n`I(`P)", `\q_pre_y[0] z`},
+	{"two uses in one", "`define P a\n`define Q b\n`define I(N, O) \\q_``N``O``N z\n`I(`P, `Q)", `\q_aba z`},
+	{"use with arguments in one", "`define P(a, b) a.b\n`define I(N) \\q_``N``_y z\n`I(`P(c, `P(d, e)))", `\q_c.d.e_y z`},
+	{"nested use in one", "`define P pre\n`define Q `P\n`define I(N) \\q_``N z\n`I(`Q)", `\q_pre z`},
+	{"empty use in one", "`define E\n`define I(N) \\q_``N``_y z\n`I(`E)", `\q__y z`},
+	{"name of a use alone", "`define P pre\n`define I(N) \\``N z\n`I(`P)", `\pre z`},
+	{"white space from a use", "`define P a b\n`define I(N) \\q_``N``_y z\n`I(`P)", `\q_a b_y z`},
+	{"new line from a use", "`define P a \\\n\n`define I(N) \\q_``N``_y z\n`I(`P)", `\q_a _y z`},
+	{"use and more in the actual", "`define P pre\n`define I(N) \\q_``N z\n`I(a`P.b[0])", `\q_apre.b[0] z`},
+	{"text after a use without arguments", "`define P pre\n`define I(N) \\q_``N z\n`I(`P(3))", `\q_pre(3) z`},
+	{"escaped name from a use", "`define P \\e \n`define I(N) \\q_``N z\n`I(`P)", `\q_\e z`},
+	{"undefined macro in one", "`define I(N) \\q_``N``_y z\n`I(`NOPE)", "\\q_`NOPE_y z"},
+	{"line in one", "`define I(N) \\q_``N z\n`I(`__LINE__)", `\q_2 z`},
+	{"default in one", "`define P pre\n`define I(N=`P) \\q_``N z\n`I()", `\q_pre z`},
+	{"one as an actual", "`define P pre\n`define W(x) x[0] x``_z\n`define I(N) `W(\\q_``N )\n`I(`P)", `\q_pre [ 0 ] \q_pre _z`},
+	{"one in an argument of a use", "`define P pre\n`define G(a) k a.b\n`define I(N) \\q_``N z\n`I(`G(c.`P))", `\q_k c . pre . b z`},
+	{"one in a nested define", "`define P pre\n`define I(N) `define K \\q_``N z\n`I(`P)\n`K", `\q_pre z`},
+	{"one after its use is redefined", "`define P pre\n`define I(N) `define P new \\\n \\q_``N z\n`I(`P)", `\q_new z`},
+	{"bracket that could end a list", "`define P pre\n`define I(N) \\q_``N(3) z\n`I(`P)", "\\q_``N(3) z"},
+	{"use written in one", "`define P pre\n`define I(N) \\q_`P``N z\n`I(a)", "\\q_`Pa z"},
+	{"use after a paste in one", "`define P pre\n`define I(N) \\q_```P``N z\n`I(a)", "\\q_```P``N z"},
+	// Decided: one name with no paste is one identifier (LRM 5.6.1), and what
+	// "\N " stands for with an actual of several tokens the LRM does not say.
 	{"escaped formal, long actual", "`define I(N) \\N z\n`I(a.b)", `\N z`},
 }
 
@@ -148,6 +172,8 @@ func TestExpansionLayoutErrors(t *testing.T) {
 		{"use of no argument", "`define L(x, y) `y;\n`L(3)\nz", "without required argument", "; z"},
 		{"formal naming its own macro", "`define L(x) `x(x)\n`L(L)\nz", "macro `L expands to a use of itself", "L ( L ) z"},
 		{"open argument list of a formal", "`define P(a) a\n`define L(x) `x(1\n`L(P)\nz", "unterminated argument list", "P ( 1 z"},
+		{"recursion in an escaped name", "`define I(N) \\q_``N \n`define R `I(`R)\n`R\nz", "macro `R expands to a use of itself", "\\q_`R z"},
+		{"open argument list in an escaped name", "`define P(a) a\n`define I(N) \\q_``N \n`I(`P)\nz", "referenced without arguments", "\\q_`P z"},
 		{"open argument list", "`define P pre\n`define J(a) a``_x\n`J(`P\nz", "unterminated argument list", "J ( pre z"},
 	} {
 		toks, errs := pp(t, tc.src)
@@ -170,17 +196,19 @@ func TestJoinedTokenOrigin(t *testing.T) {
 		line, character int // the first part
 		macro           string
 		useLine, useCh  int // the use written in the source
+		errors          int
 	}{
-		{"`define P pre\n`define J(a) a``_x\n\"\U0001D11E\" `J(`P)", "pre_x", 0, 10, "P", 2, 8},
-		{"`define P pre\n`define J(a) /*\U0001D11E*/ x_``a\n`J(`P)", "x_pre", 1, 20, "J", 2, 0},
-		{"`define M _v\n\"\U0001D11E\" foo`M", "foo_v", 1, 5, "M", 1, 8},
-		{"`define EQ =\n`define J(a) /*\U0001D11E*/ <``a\nx `J(`EQ)", "<=", 1, 20, "J", 2, 2},
-		{"`define P 4\n`define L(x) /*\U0001D11E*/ `x\n`L(P)", "4", 0, 10, "P", 2, 0},
-		{"`define L(x) /*\U0001D11E*/ `x\n`L(P)", "P", 0, 20, "L", 1, 0},
-		{"`define I(N) /*\U0001D11E*/ \\i_``N ;\n`I(a)", `\i_a`, 0, 20, "I", 1, 0},
+		{"`define P pre\n`define J(a) a``_x\n\"\U0001D11E\" `J(`P)", "pre_x", 0, 10, "P", 2, 8, 0},
+		{"`define P pre\n`define J(a) /*\U0001D11E*/ x_``a\n`J(`P)", "x_pre", 1, 20, "J", 2, 0, 0},
+		{"`define M _v\n\"\U0001D11E\" foo`M", "foo_v", 1, 5, "M", 1, 8, 1},
+		{"`define EQ =\n`define J(a) /*\U0001D11E*/ <``a\nx `J(`EQ)", "<=", 1, 20, "J", 2, 2, 0},
+		{"`define P 4\n`define L(x) /*\U0001D11E*/ `x\n`L(P)", "4", 0, 10, "P", 2, 0, 0},
+		{"`define L(x) /*\U0001D11E*/ `x\n`L(P)", "P", 0, 20, "L", 1, 0, 0},
+		{"`define P a\n`define I(N) /*\U0001D11E*/ \\i_``N``_z ;\n`I(`P)", `\i_a_z`, 1, 20, "I", 2, 0, 0},
+		{"`define I(N) /*\U0001D11E*/ \\i_``N ;\n`I(a)", `\i_a`, 0, 20, "I", 1, 0, 0},
 	} {
 		toks, errs := pp(t, tc.src)
-		if len(errs) != 0 {
+		if len(errs) != tc.errors {
 			t.Fatalf("%q: %+v", tc.src, errs)
 		}
 		var got *Token
@@ -192,6 +220,9 @@ func TestJoinedTokenOrigin(t *testing.T) {
 		if got == nil || got.InvokedFrom == nil {
 			t.Errorf("%q: no expanded token %q in %+v", tc.src, tc.text, toks)
 			continue
+		}
+		if !got.Joined && tc.text != "4" {
+			t.Errorf("%q: %q is not marked as joined", tc.src, got.Text)
 		}
 		if got.Line != tc.line || got.Character != tc.character || got.MacroName != tc.macro {
 			t.Errorf("%q: %q of %s at %d:%d, want %s, %d:%d", tc.src, got.Text, got.MacroName, got.Line, got.Character, tc.macro, tc.line, tc.character)
@@ -227,7 +258,7 @@ func TestDefinedDecidesPaste(t *testing.T) {
 // TestJoinUndoesKeyword: "module" that a use makes part of a longer name opened
 // no design element, so `resetall after it is legal (LRM 22.3).
 func TestJoinUndoesKeyword(t *testing.T) {
-	_, errs := pp(t, "`define X _x\nint module`X;\n`resetall\n")
+	_, errs := pp(t, "`define X _x\n`define D int module`X;\n`D\n`resetall\n")
 	if len(errs) != 0 {
 		t.Errorf("unexpected errors: %+v", errs)
 	}
@@ -240,7 +271,7 @@ func TestJoinUndoesKeyword(t *testing.T) {
 // TestJoinChainCharged: each join copies the name so far, so a chain of them is
 // charged for the text, and stops at the budget.
 func TestJoinChainCharged(t *testing.T) {
-	src := "`define A aaaaaaaaaaaaaaaa\nx" + strings.Repeat("`A", 4000)
+	src := "`define A aaaaaaaaaaaaaaaa\n`define D x" + strings.Repeat("`A", 4000) + "\n`D"
 	p := budgetRun(src, 1_000_000)
 	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 {
 		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
@@ -251,11 +282,12 @@ func TestJoinChainCharged(t *testing.T) {
 }
 
 // TestSplitEscapedCharged: splitting an escaped identifier at its pastes is
-// charged for each part, also when the last one holds a macro use and it is left
-// whole, and the actuals are looked through once, not once a part.
+// charged for each part, also when the last one holds a macro use and the name is
+// left whole for the bracket beside it, and the actuals are looked through once,
+// not once a part.
 func TestSplitEscapedCharged(t *testing.T) {
 	const parts = 5000
-	src := "`define P p\n`define F(B, A=" + strings.Repeat("a.", parts) + "a) \\x" + strings.Repeat("``A", parts) + "``B ;\n"
+	src := "`define P p\n`define F(B, A=" + strings.Repeat("a.", parts) + "a) \\x" + strings.Repeat("``A", parts) + "``B``( ;\n"
 	base := budgetRun(src, maxPreprocessSteps).steps
 	one := budgetRun(src+"`F(`P)\n", maxPreprocessSteps)
 	if len(one.errs) != 0 || len(one.output()) != 2 {
@@ -267,6 +299,65 @@ func TestSplitEscapedCharged(t *testing.T) {
 	p := budgetRun(src+strings.Repeat("`F(`P)\n", 1000), 200_000)
 	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 || p.steps > 200_000+3*parts {
 		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
+	}
+}
+
+// TestNameOfUsesCharged: each use joined to an escaped identifier copies the
+// name so far, which is charged.
+func TestNameOfUsesCharged(t *testing.T) {
+	src := "`define P aaaaaaaaaaaaaaaa\n`define F(A) \\x" + strings.Repeat("``A", 4000) + " ;\n`F(`P)\n"
+	if p := budgetRun(src, 1_000_000); len(p.errs) != 1 || len(budgetErrors(p)) != 1 {
+		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
+	}
+	if p := budgetRun(src, maxPreprocessSteps); len(p.errs) != 0 || len(p.output()) != 2 {
+		t.Errorf("errors %+v, %d tokens; want one name", p.errs, len(p.output()))
+	}
+}
+
+// TestSplitAtUse: a name or number whose parts meet at the edge of a macro use
+// written in the source itself is one token, reported once (LRM 22.5.1).
+func TestSplitAtUse(t *testing.T) {
+	const defs = "`define M _v\n`define F foo\n`define ID(x) x\n`define E\n`define N 5\n`define EN `E`N\n`define ELSE else\n`define END end\n`define W 32\n`define G(x) x``_g\n"
+	const line = 10
+	for _, tc := range []struct {
+		src, want string
+		token     string // the token reported, if any
+		character int
+	}{
+		{"foo`M;", "foo_v ;", "foo_v", 3},
+		{"\"\U0001D11E\" foo`M;", "\"\U0001D11E\" foo_v ;", "foo_v", 8},
+		{"`F`M", "foo_v", "foo_v", 2},
+		{"`ID(foo)_k", "foo_k", "foo_k", 8},
+		{"1`N", "15", "15", 1},
+		{"init`ID(ial) x;", "initial x ;", "initial", 4},
+		{"foo`M`M`ID(_a)_b `F", "foo_v_v_a_b foo", "foo_v_v_a_b", 3},
+		{"foo`E`N", "foo5", "foo5", 5},
+		{"foo`EN", "foo5", "foo5", 3},
+		{"foo`E()_v", "foo ( ) _v", "", 0},
+		{"foo`ID()_v", "foo_v", "foo_v", 8},
+		{"foo`__LINE__", "foo11", "foo11", 3},
+		{"foo`G(`F)", "foofoo_g", "foofoo_g", 3},
+		{"10`ID(ns)", "10ns", "10ns", 2},
+		{"else`M `ELSE`M `ELSE`END `ID(end)x", "else _v else _v else end end x", "", 0},
+		{"32'd`N 'sh`N `W'd5 4'b0 `N", "32'd5 'sh5 32 'd5 4'b0 5", "", 0},
+		{"foo `M (`N) `F /**/`M `ID(a`M) `G(`F)", "foo _v ( 5 ) foo _v a_v foo_g", "", 0},
+		{"`begin_keywords \"1364-1995\"\nlogic`M\n`end_keywords", "logic_v", "logic_v", 5},
+	} {
+		toks, errs := pp(t, defs+tc.src)
+		if got := strings.Join(texts(toks), " "); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.src, got, tc.want)
+		}
+		if tc.token == "" {
+			if len(errs) != 0 {
+				t.Errorf("%q: errors %+v", tc.src, errs)
+			}
+			continue
+		}
+		want := line + strings.Count(tc.src[:strings.Index(tc.src, "`M")+1], "\n")
+		if len(errs) != 1 || errs[0].Message != fmt.Sprintf("token %q is split across the edge of a macro use", tc.token) ||
+			errs[0].Clause != "22.5.1" || errs[0].Line != want || errs[0].Character != tc.character {
+			t.Errorf("%q: errors %+v, want %q split at %d:%d", tc.src, errs, tc.token, want, tc.character)
+		}
 	}
 }
 

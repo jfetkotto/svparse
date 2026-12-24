@@ -53,6 +53,11 @@ type Token struct {
 	// the `begin_keywords set in force, so it is an ordinary identifier there
 	// (LRM 22.14).
 	Demoted bool
+	// Joined is set if a macro made the token of more than one piece, with a
+	// paste or at the edge of a macro use (LRM 22.5.1). Its position is where
+	// the first piece is written, and the source has another text there: with
+	// "`define F(a) a``_n", `F(foo) gives foo_n, placed at foo.
+	Joined bool
 	// layout says, only while a macro is being expanded, how the text of the
 	// expansion lays the token out. No token of the output has one.
 	layout layout
@@ -98,6 +103,8 @@ type tokenSource struct {
 	charged bool
 	// gapAfter is set on an expansion with white space after its last token.
 	gapAfter bool
+	// inName is set on the expansion of a use within an escaped identifier.
+	inName bool
 }
 
 type preprocessor struct {
@@ -141,6 +148,12 @@ type preprocessor struct {
 	// put last. abut is, then, whether nothing was written between the last
 	// one and what is read now (see joinLast).
 	seam, abut bool
+	// plainUse is, at a seam, the use written in the source itself, not in a
+	// macro, with no white space before it, whose start is the seam. split is
+	// 1 + the index of the error for the token put last being split at such an
+	// edge, or 0.
+	plainUse *Token
+	split    int
 
 	// unclosed holds, for a source on the stack in which a macro argument
 	// or parameter list was found unclosed, whether a list started at each
@@ -477,7 +490,7 @@ func (p *preprocessor) run() {
 			}
 		case p.active():
 			if p.seam {
-				if p.joinLast(tok, gapAt(src, src.pos-1)) {
+				if p.joinLast(tok, src, gapAt(src, src.pos-1)) {
 					continue
 				}
 				p.seam = false
@@ -564,15 +577,18 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			// LRM 22.13: the name of the file being compiled, as a string.
 			t := tok
 			t.Kind, t.Text = token.KindStringLiteral, `"`+tok.File+`"`
-			p.emit(t)
+			if !partOfName(tok, src) || !p.joinName(t, p.startUse(src, src.pos-1)) {
+				p.emit(t)
+			}
 		case "__LINE__":
 			// LRM 22.13: the line number, counted from 1.
 			t := tok
 			t.Kind, t.Text = token.KindIntLiteral, strconv.Itoa(tok.Line+1)
-			if gap := p.startUse(src, src.pos-1); !p.joinLast(t, gap) {
+			if gap := p.startUse(src, src.pos-1); !p.joinLast(t, src, gap) {
 				p.emit(t)
 				p.abut = true
 			}
+			p.plainUse = nil
 		default:
 			if def, ok := p.lookup(tok.Text); ok {
 				if !withinOwnExpansion(tok) {
@@ -585,7 +601,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// undefined macro's does.
 				root := outermostUse(tok)
 				p.errorf(root.File, root.Line, root.Character, "22.5.1", "macro `%s expands to a use of itself", tok.Text)
-				p.put(tok)
+				p.putUse(tok, src)
 				return
 			}
 			if knownArgumentDirectives[tok.Text] {
@@ -633,7 +649,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			// might just be an inline macro reference inside a larger
 			// expression ("logic [`WIDTH-1:0] data;" with WIDTH never
 			// `defined), not a line-level directive.
-			p.put(tok)
+			p.putUse(tok, src)
 		}
 	}
 }

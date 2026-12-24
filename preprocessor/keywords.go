@@ -138,7 +138,7 @@ func (p *preprocessor) emit(tok Token) {
 // takes the `default_nettype and `unconnected_drive in force (LRM 22.8, 22.9).
 func (p *preprocessor) settle(tok *Token) {
 	if tok.Kind == token.KindKeyword && len(p.keywords) > 0 {
-		if set := p.keywords[len(p.keywords)-1]; set != nil && !set(tok.Text) {
+		if !p.reserved(*tok) {
 			tok.Kind = token.KindIdent
 			tok.Demoted = true
 		}
@@ -160,6 +160,16 @@ func (p *preprocessor) settle(tok *Token) {
 	}
 }
 
+// reserved reports whether tok is a keyword that the `begin_keywords region in
+// force, if any, reserves (LRM 22.14).
+func (p *preprocessor) reserved(tok Token) bool {
+	if tok.Kind != token.KindKeyword || len(p.keywords) == 0 {
+		return tok.Kind == token.KindKeyword
+	}
+	set := p.keywords[len(p.keywords)-1]
+	return set == nil || set(tok.Text)
+}
+
 // outChunk is the number of tokens in each chunk of output after the first.
 const outChunk = 16384
 
@@ -175,6 +185,7 @@ func (p *preprocessor) put(tok Token) {
 		p.out = make([]Token, 0, outChunk)
 	}
 	tok.layout = 0
+	p.split = 0
 	p.out = append(p.out, tok)
 }
 
