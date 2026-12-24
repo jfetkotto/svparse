@@ -1158,6 +1158,11 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/pasted-keyword`: a keyword made with a paste, `` end``module ``,
       is read as an identifier (`mergeTokenPaste`); slang and Verilator read
       the keyword (LRM 22.5.1).
+- [ ] `bugfix/pasted-name-origin`: a name pasted from an actual written in the
+      source (`` a``_n ``) has the actual's place and no macro origin, as if
+      `foo_n` stood where `foo` does. With the origin of the use, lint reports it
+      at the use, as it does the rest of an expansion: 167 of blackparrot's
+      `unused-def` findings would move from the argument to the macro name.
 - [ ] `bugfix/macro-name-from-a-use`: a macro name completed by a macro use,
       `` `m_``a `` with `` `P `` passed for `a`, is not expanded and named, nor
       is `` `x `` with `` `P `` passed for `x` (reported; slang uses the macro
