@@ -592,6 +592,12 @@ func FuzzElaborate(f *testing.F) {
 	// function, and of things that are not tasks or functions (LRM 13.3,
 	// 13.4, 13.4.1, 13.5).
 	f.Add("class C; endclass module other; int v; leaf l (); function void ovf(int a); endfunction endmodule module leaf; C h; int n; initial begin n = vf(1); n = t(1); n = f(h); n = o.ovf(1); o.v(1); o.l(2); void'(f(3)); end function automatic int g(); t(1); fork t(2); join_none return 0; endfunction endmodule module top; function automatic int f(int a); return a; endfunction function void vf(int a); endfunction task automatic t(input int a); endtask other o (); leaf m (); endmodule")
+	// Interface instances connected to themselves, in every way a connection is
+	// written, to each other, and in chains and graphs that end (LRM 23.3.3.4).
+	f.Add("interface bus(bus s); endinterface module A; bus s(s); endmodule")
+	f.Add("interface bus #(int W = p.W)(bus.mp p); logic [W-1:0] v; localparam int L = $bits(p.v); modport mp(input v); endinterface module A; bus a(.p(a.mp)), b[2](b[1]), c[2](c), d(d.p), e(f), f(e); if (1) begin : g bus p(.p); bus a(a); bus q(.*); end for (genvar i = 0; i < 2; i++) begin : h bus s(h[1-i].s); bus t(t); end defparam a.W = 3; endmodule bind A bus x(x);")
+	f.Add("interface bus(interface p[2]); if (1) begin : g logic v; end endinterface interface one(interface p); one i(p); endinterface module B(interface q); one r(q); endmodule module A; bus s[3](s[0:1]); bus t(t); one u(u); one w(b.r); B b(w); B c(u); endmodule bind bus one x(x);")
+	f.Add("interface leaf #(int W = 2); logic [W-1:0] v; endinterface interface hop(interface p, interface q); logic v; if (1) begin : g assign v = p.v; end endinterface module B(interface q); logic [3:0] w; assign w = q.p.v; endmodule module top; leaf #(3) l(); hop a(l, l); hop b(a, a); hop c(b, a); hop d[2](c, b); hop e(d[0], d[1]); B u(e); B v(a); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)

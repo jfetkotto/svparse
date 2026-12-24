@@ -14,6 +14,7 @@ import (
 // not when the module is first read.
 func (e *elaborator) checkPartSelects(d *Design) {
 	analysed := map[string]bool{}
+	var keys Keyer
 	d.Walk(func(n *Node) bool {
 		if e.cancelled() {
 			return false
@@ -32,7 +33,7 @@ func (e *elaborator) checkPartSelects(d *Design) {
 				}
 			}
 		}
-		key := n.SpecializationKey()
+		key := keys.Key(n)
 		if key != "" && analysed[key] {
 			return true
 		}

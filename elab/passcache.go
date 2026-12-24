@@ -118,35 +118,38 @@ func (e *elaborator) storeFindings(p pass, key string, n *Node, diags []diag.Dia
 		return
 	}
 	ent := &passEntry{diags: append([]diag.Diagnostic(nil), diags...)}
-	seen := map[*sema.Definition]bool{}
-	var add func(n *Node)
-	add = func(n *Node) {
-		inst := n
-		for inst.Kind == KindBlock && inst.Parent != nil {
-			inst = inst.Parent
+	defs := map[*sema.Definition]bool{}
+	// Each interface instance is visited once, however many ports lead to it.
+	inst := owningInstance(n)
+	todo, seen := []*Node{inst}, map[*Node]bool{inst: true}
+	add := func(d *sema.Definition) {
+		if d == nil || defs[d] {
+			return
 		}
-		for _, d := range []*sema.Definition{definitionOf(n.Scope), inst.Def} {
-			if d == nil || seen[d] {
-				continue
-			}
-			seen[d] = true
-			if s, ok := e.model.DefinitionScope(d); ok {
-				ent.refs = append(ent.refs, defRef{d, s})
+		defs[d] = true
+		if s, ok := e.model.DefinitionScope(d); ok {
+			ent.refs = append(ent.refs, defRef{d, s})
+		}
+	}
+	add(definitionOf(n.Scope))
+	for len(todo) > 0 {
+		at := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		add(definitionOf(at.Scope))
+		add(at.Def)
+		visit := func(ifc *Node) {
+			if ifc != nil && !seen[ifc] {
+				seen[ifc] = true
+				todo = append(todo, ifc)
 			}
 		}
-		for i := range inst.Ports {
-			b := &inst.Ports[i]
-			if b.Interface != nil {
-				add(b.Interface)
-			}
-			for _, el := range b.Elements {
-				if el.Interface != nil {
-					add(el.Interface)
-				}
+		for i := range at.Ports {
+			visit(at.Ports[i].Interface)
+			for _, el := range at.Ports[i].Elements {
+				visit(el.Interface)
 			}
 		}
 	}
-	add(n)
 	e.keep(p, key, ent)
 }
 

@@ -59,6 +59,7 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 	var all []int // the unkeyed ones
 	byKey := map[string][]int{}
 	var keys []string
+	var keyer Keyer
 	d.Walk(func(n *Node) bool {
 		if e.cancelled() {
 			return false
@@ -68,7 +69,7 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 		}
 		i := len(seq)
 		seq = append(seq, n)
-		key := n.SpecializationKey()
+		key := keyer.Key(n)
 		if key == "" {
 			all = append(all, i)
 			return true

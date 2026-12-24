@@ -494,6 +494,7 @@ func (e *elaborator) snapshot(t *template) bool {
 	type fix struct{ c, src *Node }
 	var fixes []fix
 	orig := map[*Node]*Node{} // live node to its snapshot
+	var keys Keyer
 	defs := map[*sema.Definition]struct{}{}
 	var above *sema.Genvars // the genvars the root inherits
 	if live.Parent != nil && live.Parent.Env != nil {
@@ -516,7 +517,7 @@ func (e *elaborator) snapshot(t *template) bool {
 			defs[src.Def] = struct{}{}
 		}
 		if parent != nil && src.Env != nil && src.Scope != nil && !ownsOuterVar(src, above) {
-			c.key, c.keyed = src.computeKey(), true
+			c.key, c.keyed = keys.compute(src), true
 		}
 		if parent != nil && (isInterfaceInstance(src) || refsInterface(src.Ports)) {
 			t.ifaces = true

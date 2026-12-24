@@ -1148,11 +1148,33 @@ note under it. The history of how v2.0.1 was built is in git.
       formal in an escaped identifier (`` \x_``NAME `` with `` `P ``) is
       expanded in it, up to the first white space; a string with
       white space in it is put in whole.
-- [ ] `bugfix/interface-connected-to-itself`: elaboration overflows the stack,
-      which ends the process, on an interface instance connected to its own port,
-      `interface bus(bus s); endinterface` with `bus s(s);` in a module:
-      `computeKey` and `putInterfaceKey` (`elab/specialization.go`) call each
-      other without end. Found by `FuzzElaborate`; do this one first.
+- [x] `bugfix/interface-connected-to-itself`: an interface instance connected to
+      its own port (`interface bus(bus p); endinterface` with `bus s(s);`), by
+      name, `.p`, `.*`, a modport or an array element, is one error at the
+      connection (LRM 23.3.3.4) instead of a stack overflow. In a generate
+      block the name is that of an interface declared before it around the
+      block, if there is one (LRM 6.10). A specialization key holds a digest of
+      each interface instance, so chains and graphs of them no longer take
+      exponential time and memory.
+- [ ] `bugfix/hierarchical-interface-connection`: an interface port connected to
+      a hierarchical name is rejected, `bus s(b.r)` with `r` an interface
+      instance in the module instance `b`, before or after `s`, and `bus s(A.l)`
+      and `bus s($root.A.l)` from module `A` (LRM 25.3: such a reference "shall
+      refer to an interface instance"); slang accepts all three, and `bus
+      s(s.i)` with `i` an instance in `bus`. It makes cycles of several instances
+      possible (`bus s(b.r); B b(s);`), which must then be reported like an
+      instance connected to itself: `ownInstance` (`elab/interfaces.go`) relies
+      on there being none.
+- [ ] `bugfix/interface-parameter-through-two-ports`: a parameter read through
+      two interface ports, `localparam int N = q.p.W` with `interface q` and
+      `p` a port of the interface connected to it, is "not a constant" (LRM
+      25.10); slang accepts it. `q.p.v` in an expression is right.
+- [ ] `bugfix/parameter-of-failed-interface-port`: a parameter computed from a
+      generic interface port whose connection is rejected (`localparam int L =
+      p.L` with `bus s(nothere)`) is reported as not a constant as well.
+- [ ] `bugfix/modport-of-generic-interface-port`: `assign q.v = 1` in a module
+      with `interface q` connected to `b.mi`, a modport where `v` is an input,
+      is accepted (LRM 25.5); slang reports it for that instance.
 - [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
       if more than two tokens make it, or if a part alone is no number: with
       `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are

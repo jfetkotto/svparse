@@ -2,10 +2,10 @@ package elab
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"encoding/binary"
 	"reflect"
 	"slices"
-	"strings"
 	"unsafe"
 
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -22,27 +22,183 @@ import (
 // groups nodes that look alike; share.go compares the inputs exactly before it
 // copies a body. A module instantiated fifty times with the same parameters is analysed once.
 // "" means the node cannot be keyed and must be analysed.
+//
+// An analysis that keys many nodes uses one Keyer for them.
 func (n *Node) SpecializationKey() string {
+	var k Keyer
+	return k.Key(n)
+}
+
+// Keyer works out the specialization keys of the nodes of one design (see
+// Node.SpecializationKey) and remembers what it worked out for the interface
+// instances they are connected to. An interface instance can have interface
+// ports of its own (LRM 25.3), so what a module sees through a port is a graph:
+// written out in full its size doubles with every level at which one instance
+// is reached twice, and walked again for every node it costs the square of the
+// length of a chain. So each instance is reduced to a digest of a fixed size,
+// once.
+//
+// The zero value is ready to use. The design must not change while it is in
+// use, and it is not safe for several goroutines: each has its own.
+type Keyer struct {
+	ifaces map[*Node]ifaceDigest
+	stack  []*Node // of digest, kept for the next call
+	buf    []byte
+	worked int // interface instances digested, for the tests
+}
+
+// ifaceDigest stands for an interface instance and everything a module can
+// read through it.
+type ifaceDigest struct {
+	state digestState
+	sum   [sha256.Size]byte
+}
+
+type digestState uint8
+
+const (
+	// digestOpen: being worked out. Meeting it again is a cycle.
+	digestOpen digestState = iota + 1
+	digestDone
+	// digestNone: the instance has no key, so neither has a node connected to it.
+	digestNone
+)
+
+// Key is n.SpecializationKey(). A node copied from a template has it already,
+// worked out once for all the copies (see share.go): keying every instance of
+// a design of many tiles took longer than building them.
+func (k *Keyer) Key(n *Node) string {
 	if n.keyed {
 		return n.key
 	}
-	return n.computeKey()
+	return k.compute(n)
 }
 
-// computeKey works out SpecializationKey from the node's environment. A node
-// copied from a template has it already, worked out once for all the copies
-// (see share.go): keying every instance of a design of many tiles took longer
-// than building them.
-func (n *Node) computeKey() string {
-	if n.Env == nil {
+// compute works out the key of n from its environment and ports.
+func (k *Keyer) compute(n *Node) string {
+	ports := owningInstance(n).Ports
+	for i := range ports {
+		if ifc := connectedInterface(&ports[i]); ifc != nil && !k.digest(ifc) {
+			return ""
+		}
+	}
+	buf, ok := k.appendKey(k.buf[:0], n)
+	k.buf = buf
+	if !ok {
 		return ""
+	}
+	return string(buf)
+}
+
+// connectedInterface is the interface instance a port is connected to, the
+// first element's for an array of them, or nil.
+func connectedInterface(b *PortBinding) *Node {
+	if b.Interface == nil && len(b.Elements) > 0 {
+		return b.Elements[0].Interface
+	}
+	return b.Interface
+}
+
+// digest works out the digest of the interface instance root, and first those
+// of the instances it is made of. It reports false if root has no key.
+//
+// It keeps its own stack, since a chain of interface instances can be as long
+// as the instance limit and Go cannot recover from a stack overflow. Binding
+// the ports rejects a connection that closes a cycle (see ownInstance), so none
+// should be met here; if one is, the nodes that lead into it have no key.
+func (k *Keyer) digest(root *Node) bool {
+	if d, ok := k.ifaces[root]; ok {
+		return d.state == digestDone
+	}
+	if k.ifaces == nil {
+		k.ifaces = map[*Node]ifaceDigest{}
+	}
+	stack := append(k.stack[:0], root)
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		switch k.ifaces[n].state {
+		case digestDone, digestNone:
+			stack = stack[:len(stack)-1] // met twice before it was worked out
+		case digestOpen:
+			// Everything it is made of has been worked out.
+			stack = stack[:len(stack)-1]
+			k.ifaces[n] = k.sum(n)
+		default:
+			k.ifaces[n] = ifaceDigest{state: digestOpen}
+			eachPart(n, func(c *Node) {
+				if k.ifaces[c].state == 0 {
+					stack = append(stack, c)
+				}
+			})
+		}
+	}
+	k.stack = stack
+	return k.ifaces[root].state == digestDone
+}
+
+// eachPart calls f for the nodes whose digests that of n, an interface
+// instance or a node inside one, is made of: the interface instances its key
+// holds, and those inside it with its generate blocks, which a module reads
+// through its port ("p.i.W") and a defparam can set apart (LRM 23.10.1).
+func eachPart(n *Node, f func(*Node)) {
+	if !n.keyed {
+		ports := owningInstance(n).Ports
+		for i := range ports {
+			if ifc := connectedInterface(&ports[i]); ifc != nil {
+				f(ifc)
+			}
+		}
+	}
+	for _, c := range nestedIn(n) {
+		f(c)
+	}
+}
+
+// sum is the digest of n: of its key and the digests of the nodes inside it.
+// One of those that is still open is n itself or leads back to it.
+func (k *Keyer) sum(n *Node) ifaceDigest {
+	k.worked++
+	none := ifaceDigest{state: digestNone}
+	buf := putKey(k.buf[:0], 0) // the key's length, filled in below
+	if n.keyed {
+		buf = append(buf, n.key...)
+	} else {
+		var ok bool
+		buf, ok = k.appendKey(buf, n)
+		if !ok {
+			k.buf = buf
+			return none
+		}
+	}
+	size := len(buf) - 8
+	binary.LittleEndian.PutUint64(buf, uint64(size))
+	for _, c := range nestedIn(n) {
+		d := k.ifaces[c]
+		if d.state != digestDone {
+			k.buf = buf
+			return none
+		}
+		buf = append(buf, d.sum[:]...)
+	}
+	k.buf = buf
+	if size == 0 {
+		return none
+	}
+	return ifaceDigest{state: digestDone, sum: sha256.Sum256(buf)}
+}
+
+// appendKey appends the key of n to buf, given the digests of the interface
+// instances its ports are connected to. It reports false if n has no key.
+func (k *Keyer) appendKey(buf []byte, n *Node) ([]byte, bool) {
+	if n.Env == nil {
+		return buf, false
 	}
 	var decl any = n.Decl
 	if n.Def != nil {
 		decl = n.Def
 	}
 	if decl == nil {
-		return ""
+		return buf, false
 	}
 	// Values are keyed by a hash of their bits, not their text: a wide
 	// configuration struct takes a long time to print, and every node is keyed.
@@ -76,68 +232,38 @@ func (n *Node) computeKey() string {
 		}
 		return cmp.Compare(a.key, b.key)
 	})
-	// The key is bytes, not text, built in the one buffer the string keeps
-	// (every node is keyed): the declaration's address, then per value its
-	// tag and two fixed-width numbers, then per interface port "i", the
-	// port's number and the length of the interface's key before the key.
-	// Each part starts with its tag and has a known length, so two different
-	// environments never write the same bytes.
-	var sb strings.Builder
-	sb.Grow(8 + len(vals)*17)
-	putKey(&sb, uint64(reflect.ValueOf(decl).Pointer()))
+	// The key is bytes, not text: the declaration's address, then per value
+	// its tag and two fixed-width numbers, then per interface port "i", the
+	// port's number and the digest of the interface instance. Each part starts
+	// with its tag and has a known length, so two different environments never
+	// write the same bytes.
+	buf = putKey(buf, uint64(reflect.ValueOf(decl).Pointer()))
 	for _, v := range vals {
-		sb.WriteByte(v.tag)
-		putKey(&sb, uint64(v.key))
-		putKey(&sb, v.h)
+		buf = append(buf, v.tag)
+		buf = putKey(buf, uint64(v.key))
+		buf = putKey(buf, v.h)
 	}
 	// The ports are those of the instance, for a block inside it too.
-	inst := n
-	for inst.Kind == KindBlock && inst.Parent != nil {
-		inst = inst.Parent
-	}
-	for i := range inst.Ports {
-		b := &inst.Ports[i]
-		ifc := b.Interface
-		if ifc == nil && len(b.Elements) > 0 {
-			ifc = b.Elements[0].Interface
-		}
+	ports := owningInstance(n).Ports
+	for i := range ports {
+		ifc := connectedInterface(&ports[i])
 		if ifc == nil {
 			continue
 		}
-		sb.WriteByte('i')
-		putKey(&sb, uint64(i))
-		if !putInterfaceKey(&sb, ifc) {
-			return ""
+		d := k.ifaces[ifc]
+		if d.state != digestDone {
+			return buf, false
 		}
+		buf = append(buf, 'i')
+		buf = putKey(buf, uint64(i))
+		buf = append(buf, d.sum[:]...)
 	}
-	return sb.String()
-}
-
-// putInterfaceKey appends the key of the interface instance ifc and of those
-// inside it, which a module reads through its port ("p.i.W") and a defparam can
-// set apart (LRM 23.10.1). It reports false if one of them has no key.
-func putInterfaceKey(sb *strings.Builder, ifc *Node) bool {
-	key := ifc.SpecializationKey()
-	if key == "" {
-		return false
-	}
-	putKey(sb, uint64(len(key)))
-	sb.WriteString(key)
-	nested := nestedIn(ifc)
-	putKey(sb, uint64(len(nested)))
-	for _, c := range nested {
-		if !putInterfaceKey(sb, c) {
-			return false
-		}
-	}
-	return true
+	return buf, true
 }
 
 // putKey appends x to a key as eight bytes.
-func putKey(sb *strings.Builder, x uint64) {
-	var b [8]byte
-	binary.LittleEndian.PutUint64(b[:], x)
-	sb.Write(b[:])
+func putKey(buf []byte, x uint64) []byte {
+	return binary.LittleEndian.AppendUint64(buf, x)
 }
 
 // definitionOf is the definition whose scope holds s, or nil.

@@ -28,10 +28,11 @@ func compareSharing(t *testing.T, name, src string, opts Options) int {
 func checkKeys(t testing.TB, name string, d *Design) {
 	t.Helper()
 	bad := 0
+	var keys Keyer
 	d.Walk(func(n *Node) bool {
-		if n.keyed && n.key != n.computeKey() {
+		if n.keyed && n.key != keys.compute(n) {
 			if bad++; bad == 1 {
-				t.Errorf("%s: %s has the key %q, but its environment gives %q", name, n.Path(), n.key, n.computeKey())
+				t.Errorf("%s: %s has the key %q, but its environment gives %q", name, n.Path(), n.key, keys.compute(n))
 			}
 		}
 		return true
