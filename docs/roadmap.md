@@ -1128,6 +1128,51 @@ note under it. The history of how v2.0.1 was built is in git.
       rows are (LRM 29.3.4). slang reports them (`-Wudp-row-conflict`). Test:
       `lrm/ch29/29.3.4-udp-overlapping-rows.sv`; the slang corpus cases with
       the `slang-corpus/primitive-rules` reason cover more forms.
+- [x] `bugfix/macro-argument-substitution`: the tokens of a macro expansion
+      keep where its text has white space and new lines, instead of taking it
+      from where each token was written (LRM 22.5.1). So a macro use in an
+      actual, or beside a `` `` ``, is expanded and then joined to what stands
+      against it (`` `EXPAND(`PREFIX, n) `` gives `generic_and2`); a
+      `` `define `` in macro text may be named by a formal, and ends at the new
+      line of that text; and a formal after a `` `` `` in an escaped identifier
+      is substituted. As in slang and Verilator, a name written against a macro
+      use joins it without a `` `` `` too (`` foo`M1 ``).
+- [ ] `bugfix/macro-use-in-macro-string`: a macro use in a `` `"..`" `` string,
+      written in the text or passed as an actual, is put in by name:
+      `` `define S(a) `"a`" `` with `` `S(`P) `` gives `"P"`, though LRM 22.5.1
+      has the string include "expansions of embedded macros". slang and
+      Verilator expand it.
+- [ ] `bugfix/line-in-macro-text`: `` `__LINE__ `` in macro text gives the line
+      the text is written on, not the line of the use, the input line being read
+      (LRM 22.13); slang and Verilator give the use's. It is what is left of the
+      corpus case `macro-arg-implicit-concat-after-expansion`.
+- [ ] `bugfix/pasted-keyword`: a keyword made with a paste, `` end``module ``,
+      is read as an identifier (`mergeTokenPaste`); slang and Verilator read
+      the keyword (LRM 22.5.1).
+- [ ] `bugfix/macro-name-from-a-use`: a macro name completed by a macro use,
+      `` `m_``a `` with `` `P `` passed for `a`, is not expanded and named; and
+      `` `define `N 5 `` with `` `define N name `` is reported, where slang and
+      Verilator define `name`. Read LRM 22.5.1 on the second first: it gives
+      the name as an identifier.
+- [ ] `bugfix/protect-data-block-outside-envelope`: a `` `pragma protect
+      data_block `` outside a begin_protected block is an error (LRM 34.5.15),
+      not reported.
+- [ ] `feature/elaboration-total-budget`: each constant evaluation, the number
+      of instances, generate loops and macro expansion have limits, but one
+      elaboration has none in total, so a design of many instances that each
+      run a long constant function can take minutes or hours. Give
+      `elab.Options` a total step budget, well above any real design, with one
+      diagnostic that says what was running and how to raise it; when it is
+      spent, stop cleanly, mark the design incomplete and give no partial value
+      as correct (note `elaboration-has-no-total-work-budget.md`).
+- [ ] `bugfix/undeclared-call-outside-elaborated-tree`: a call of a function or
+      task that nothing declares is reported by elaboration only, as it may be
+      an upward call (LRM 23.8, 23.8.1, 26.3), so in a module that is never
+      instantiated (`--top top` and `initial n = nosuch(1);` in `spare`), in a
+      file the name check binds after elaboration, or past an elaboration limit
+      it is not reported at all. A decision: accept it, report it from the name
+      check when its module has no instance, or have sigils check names first
+      (note `undeclared-call-outside-elaborated-tree-not-reported.md`).
 
 ## Decisions to make
 
@@ -1143,6 +1188,13 @@ note under it. The history of how v2.0.1 was built is in git.
   5.6.1 makes an escaped keyword a user-defined identifier, but does not say
   whether the constructor's name `new` is an identifier of the class scope.
   svparse and slang both report it as a redefinition.
+- How far is a formal substituted in an escaped identifier of macro text (LRM
+  22.5.1, 5.6.1)? The LRM does not say, and the tools differ, so these are left
+  as written: a formal inside one with no paste, `` \x.NAME.y `` (slang leaves
+  it, Verilator substitutes it); a pasted one whose actual is a macro use,
+  `` \x_``NAME `` with `` `P `` (slang expands `` `P ``, Verilator puts in the
+  text `` `P ``); and `` \NAME `` with an actual that is not one name, `a.b`
+  (slang gives `a.b`, Verilator `` \a.b ``).
 - Are the `latch-inferred` sites only svparse reports right? There are 31 in
   cvw and 11 in rsd that nobody has checked (`scripts/cmp.py`).
 

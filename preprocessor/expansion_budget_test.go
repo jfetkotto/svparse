@@ -379,10 +379,12 @@ var pasteCases = []string{
 	"/``* t *``/ z", "/``* t", "/``* /``* t *``/ z *``/", "/````* t *``/",
 	"a``\"s\"", "`\"a``b`\"", "'``h1", "a``/``*``b",
 	"a``b``1``$``.``c``d", "`m``a``b``+``c", "a``b````c``d", "a``b``é``c",
+	"a``4K z", "`m``4K``b", "`u``a", "a```u``b", "`u(a)``b", "x``4K``.4K", "a```m```u", "A``0```A", "a``4K`m", "`u````x``y", "`u````",
 }
 
 // FuzzMergeTokenPasteMatchesQuadratic holds the one-pass mergeTokenPaste to
-// the rescan-per-paste version it replaced, token for token.
+// the rescan-per-paste version it replaced, token for token. A name that
+// starts with u is a macro.
 func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
 	for _, c := range pasteCases {
 		f.Add(c)
@@ -392,8 +394,16 @@ func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
 		if n := len(lexed); n > 0 && lexed[n-1].Kind == token.KindEOF {
 			lexed = lexed[:n-1]
 		}
-		want := quadraticMergeTokenPaste(append([]Token(nil), lexed...))
-		got, _ := mergeTokenPaste(append([]Token(nil), lexed...), func(int) bool { return true })
+		laidOut := func() []Token {
+			toks := append([]Token(nil), lexed...)
+			for i := range toks {
+				toks[i].layout = bodyLayout(lexed, i)
+			}
+			return toks
+		}
+		isUse := func(name string) bool { return strings.HasPrefix(name, "u") }
+		want := quadraticMergeTokenPaste(laidOut(), isUse)
+		got, _ := mergeTokenPaste(laidOut(), isUse, func(int) bool { return true })
 		if len(want) == 0 && len(got) == 0 {
 			return
 		}
@@ -403,9 +413,9 @@ func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
 	})
 }
 
-// quadraticMergeTokenPaste is mergeTokenPaste as it was before it became one
-// pass, kept to hold the new one to it.
-func quadraticMergeTokenPaste(toks []Token) []Token {
+// quadraticMergeTokenPaste is mergeTokenPaste written as one scan and one
+// rebuilt slice per paste, to hold the one-pass version to it.
+func quadraticMergeTokenPaste(toks []Token, isUse func(string) bool) []Token {
 	for {
 		idx := -1
 		for i, t := range toks {
@@ -421,6 +431,11 @@ func quadraticMergeTokenPaste(toks []Token) []Token {
 		haveLeft := idx > 0
 		haveRight := idx+1 < len(toks)
 
+		if haveRight && (toks[idx+1].Kind == token.KindPaste || toks[idx+1].layout&spaced != 0) {
+			toks = append(append([]Token(nil), toks[:idx]...), toks[idx+1:]...)
+			continue
+		}
+
 		if end, ok := quadraticPastedComment(toks, idx); ok {
 			// "/``* text *``/" pastes a comment together (common_cells'
 			// synopsys pragmas): it and everything in it go.
@@ -428,6 +443,16 @@ func quadraticMergeTokenPaste(toks []Token) []Token {
 			continue
 		}
 
+		if haveLeft && haveRight && (toks[idx+1].Kind == token.KindDirective || toks[idx-1].Kind == token.KindDirective && isUse(toks[idx-1].Text)) {
+			toks = append(append([]Token(nil), toks[:idx]...), toks[idx+1:]...)
+			toks[idx].layout = laid
+			continue
+		}
+
+		rest := idx + 1
+		if haveRight {
+			rest = idx + 2
+		}
 		var merged []Token
 		merged = append(merged, toks[:idx]...)
 		if haveLeft {
@@ -456,23 +481,24 @@ func quadraticMergeTokenPaste(toks []Token) []Token {
 				if !haveLeft || base.Kind != token.KindDirective {
 					pasted.Kind = token.KindIdent
 				}
+				for rest < len(toks) && toks[rest].Kind != token.KindPaste && toks[rest].Kind != token.KindDirective && toks[rest].layout&spaced == 0 && identifierTail(toks[rest].Text) {
+					pasted.Text += toks[rest].Text
+					rest++
+				}
 				merged = append(merged, pasted)
 			} else {
-				// A macro use pasted to punctuation (",``op``}" with op a
-				// "`NAME") stays a macro use: relex it with its backtick.
-				if haveLeft && toks[idx-1].Kind == token.KindDirective {
+				if base.Kind == token.KindDirective {
 					pasted.Text = "`" + pasted.Text
-				} else if haveRight && toks[idx+1].Kind == token.KindDirective {
-					pasted.Text = leftText + "`" + rightText
 				}
-				merged = append(merged, relexPasted(pasted)...)
+				pieces := relexPasted(pasted)
+				if haveLeft && haveRight && len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
+					pieces = []Token{toks[idx-1], toks[idx+1]}
+					pieces[1].layout = laid
+				}
+				merged = append(merged, pieces...)
 			}
 		}
 
-		rest := idx + 1
-		if haveRight {
-			rest = idx + 2
-		}
 		merged = append(merged, toks[rest:]...)
 		toks = merged
 	}

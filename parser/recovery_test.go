@@ -52,7 +52,9 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
 		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" ",
-		"`define F(a, b", "`define F(a) a\n`F(x, "}
+		"`define F(a, b", "`define F(a) a\n`F(x, ",
+		"`define", "`define F(a) a``", "`define P p\n`define F(a) a``_x\n`F(`P", "`define F(a) `define a\n`F(", "`define F(a) `define a \\\n x\n`F()",
+		"`define F(a) x\\_``a\n`F(b)", "x`"}
 	files, err := filepath.Glob("../compliance/suites/grammar/*.sv")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)

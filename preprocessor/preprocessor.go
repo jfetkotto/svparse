@@ -53,11 +53,9 @@ type Token struct {
 	// the `begin_keywords set in force, so it is an ordinary identifier there
 	// (LRM 22.14).
 	Demoted bool
-	// spaced is set, only while a macro is being expanded, on a token written
-	// with white space before it as the macro's body lays it out: an
-	// argument's first token takes the gap before the formal it replaces.
-	// A stringized “ `"...`" “ keeps exactly those gaps (LRM 22.5.1).
-	spaced bool
+	// layout says, only while a macro is being expanded, how the text of the
+	// expansion lays the token out. No token of the output has one.
+	layout layout
 }
 
 // Error is a non-fatal problem noticed while preprocessing (a malformed
@@ -120,6 +118,7 @@ type preprocessor struct {
 	nettype     Nettype             // the last `default_nettype, for emit
 	drive       Drive               // the `unconnected_drive in force, for emit
 	designDepth int                 // open module/interface/... declarations, for `resetall
+	depthBefore int                 // designDepth before the last keyword put
 	condDepth   int                 // parentheses open in a conditional expression
 	keywords    []func(string) bool // open `begin_keywords regions; nil = every keyword is reserved
 
@@ -134,6 +133,12 @@ type preprocessor struct {
 	// maxPreprocessSteps.
 	steps    int
 	maxSteps int
+
+	// seam is set from the start of a macro use, and from the end of its
+	// expansion, to the next token put: that token may be one with the token
+	// put last. abut is, then, whether nothing was written between the last
+	// one and what is read now (see joinLast).
+	seam, abut bool
 
 	// unclosed holds, for a source on the stack in which a macro argument
 	// or parameter list was found unclosed, whether a list started at each
@@ -433,6 +438,9 @@ func (p *preprocessor) run() {
 			if src.onPop != nil {
 				src.onPop()
 			}
+			if src.charged {
+				p.endUse(src)
+			}
 			if p.unclosed != nil {
 				delete(p.unclosed, src) // nothing reads a popped source
 			}
@@ -466,6 +474,12 @@ func (p *preprocessor) run() {
 				p.errorf(tok.File, tok.Line, tok.Character, "22.5.1", "%q is only meaningful inside a `define body", tok.Text)
 			}
 		case p.active():
+			if p.seam {
+				if p.joinLast(tok, gapAt(src, src.pos-1)) {
+					continue
+				}
+				p.seam = false
+			}
 			p.emit(tok)
 		}
 	}
@@ -553,7 +567,10 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 			// LRM 22.13: the line number, counted from 1.
 			t := tok
 			t.Kind, t.Text = token.KindIntLiteral, strconv.Itoa(tok.Line+1)
-			p.emit(t)
+			if gap := p.startUse(src, src.pos-1); !p.joinLast(t, gap) {
+				p.emit(t)
+				p.abut = true
+			}
 		default:
 			if def, ok := p.lookup(tok.Text); ok {
 				if !withinOwnExpansion(tok) {
@@ -583,7 +600,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// What follows one that takes no argument is ordinary source,
 				// and reported there if it makes no sense.
 				if !bareDirectives[tok.Text] {
-					args = p.collectLogicalLine(src, tok.Line)
+					args = p.collectLogicalLine(tok, src, tok.Line)
 				}
 				p.checkDirective(tok, args)
 				p.trackNettype(tok, args)

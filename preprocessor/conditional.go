@@ -34,7 +34,7 @@ func (p *preprocessor) active() bool {
 }
 
 func (p *preprocessor) handleIfdef(directiveTok Token, src *tokenSource, negate bool) {
-	defined, ok := p.condition(src, false)
+	defined, ok := p.condition(directiveTok, src, false)
 	if !ok {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`ifdef/`ifndef not followed by a macro name or a condition")
 		// Still push a frame -- an `endif later in the file must balance
@@ -81,7 +81,7 @@ func (p *preprocessor) handleElsif(directiveTok Token, src *tokenSource) {
 	if top.sawElse {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`elsif after `else")
 	}
-	defined, ok := p.condition(src, top.anyBranchTaken)
+	defined, ok := p.condition(directiveTok, src, top.anyBranchTaken)
 	if !ok {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.6", "`elsif not followed by a macro name or a condition")
 		// A malformed `elsif's condition is treated as false (not taken),

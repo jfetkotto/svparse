@@ -1,0 +1,341 @@
+package preprocessor
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/jfetkotto/svparse/v2/lexer"
+	"github.com/jfetkotto/svparse/v2/token"
+)
+
+// layout is where a token of a macro expansion stands in the expanded text
+// (LRM 22.5.1). Its position does not say: that is where it was written, in
+// the macro text or in an actual argument, so the tokens of one line of the
+// expansion may come from several lines, or files.
+type layout uint8
+
+const (
+	// laid is set on every token of an expansion. A token without it is laid
+	// out as its position says.
+	laid layout = 1 << iota
+	// spaced is white space, a new line included, before the token: an
+	// argument's first token takes the gap before the formal it replaces.
+	// A stringized text keeps exactly those gaps.
+	spaced
+	// newline is a new line before the token in the macro text, one written
+	// there with a backslash (LRM 22.5.1). It ends a directive.
+	newline
+	// actualLine is a new line inside an actual argument. It ends a directive
+	// written in the same actual, but is part of the macro text of a
+	// nested define the actual is substituted into.
+	actualLine
+	// openName is set on the start of an escaped identifier split at a paste
+	// (see splitEscaped): what follows it without white space is part of it.
+	openName
+)
+
+// abuts reports whether b starts exactly where a's text ends, by their
+// positions in the source.
+func abuts(a, b Token) bool {
+	line, char := endOf(a)
+	return a.File == b.File && b.Line == line && b.Character == char
+}
+
+// endOf is a.End, past the backtick of a macro use, which its Text leaves out.
+func endOf(a Token) (line, char int) {
+	line, char = a.End()
+	if a.Kind == token.KindDirective {
+		char++
+	}
+	return line, char
+}
+
+// gapBefore reports whether toks[i] has white space, or a comment, between it
+// and toks[i-1]. The first token has none.
+func gapBefore(toks []Token, i int) bool {
+	switch {
+	case i == 0:
+		return false
+	case toks[i].layout&laid != 0:
+		return toks[i].layout&spaced != 0
+	}
+	return !abuts(toks[i-1], toks[i])
+}
+
+// gapAt is gapBefore for a token of a source being read: a file's first token
+// joins nothing before the file.
+func gapAt(src *tokenSource, i int) bool {
+	if i > 0 {
+		return gapBefore(src.toks, i)
+	}
+	l := src.toks[0].layout
+	return l&laid == 0 || l&spaced != 0
+}
+
+// nextLine reports whether tok is past the end of the line directive is on,
+// with line the one its arguments have reached so far.
+func nextLine(directive, tok Token, line int) bool {
+	if tok.layout&laid == 0 {
+		return tok.Line != line
+	}
+	return tok.layout&newline != 0 || tok.layout&actualLine != 0 && tok.InvokedFrom == directive.InvokedFrom
+}
+
+// bodyLayout is the layout in the expansion of the macro text's token body[i],
+// or of the actual argument that replaces it.
+func bodyLayout(body []Token, i int) layout {
+	if i == 0 {
+		return laid
+	}
+	t := body[i]
+	if t.layout&laid != 0 {
+		// A new line of an actual is no line of the text it became part of.
+		return t.layout &^ (actualLine | openName)
+	}
+	if t.Kind != token.KindPaste {
+		// White space before a paste is before what follows the paste:
+		// "x_ ``n".
+		for i > 1 && body[i-1].Kind == token.KindPaste && abuts(body[i-1], t) {
+			i--
+			t = body[i]
+		}
+	}
+	prev := body[i-1]
+	line, char := endOf(prev)
+	switch {
+	case prev.File != t.File:
+		return laid | spaced
+	case t.Line > line:
+		return laid | spaced | newline
+	case t.Line != line || t.Character != char:
+		return laid | spaced
+	}
+	return laid
+}
+
+// appendActual appends an actual argument's tokens from the k'th on, laid out
+// as they were written in it, but for the first, which has the layout of the
+// formal: the argument's own leading and trailing white space is dropped.
+func appendActual(expansion, actual []Token, k int, formal layout) []Token {
+	for ; k < len(actual); k++ {
+		t := actual[k]
+		switch {
+		case k == 0:
+			t.layout = formal
+		case t.layout&laid != 0:
+			l := laid | t.layout&spaced
+			if t.layout&(newline|actualLine) != 0 {
+				l |= actualLine
+			}
+			t.layout = l
+		default:
+			line, _ := actual[k-1].End()
+			t.layout = laid
+			if !abuts(actual[k-1], t) {
+				t.layout |= spaced
+			}
+			if t.Line != line {
+				t.layout |= actualLine
+			}
+		}
+		expansion = append(expansion, t)
+	}
+	return expansion
+}
+
+// textPerStep is how much text (in bytes) costs one step of the budget where
+// it is read or copied again (see charge).
+const textPerStep = 64
+
+// isUse reports whether a backtick and name, beside a paste, is a macro use,
+// rather than the start of a macro name the paste completes.
+func (p *preprocessor) isUse(name string) bool {
+	if name == "__LINE__" || name == "__FILE__" {
+		return true
+	}
+	return p.defined(name)
+}
+
+// startUse notes that the macro use src.toks[at] is about to be replaced by its
+// text, and reports whether white space is before it.
+func (p *preprocessor) startUse(src *tokenSource, at int) bool {
+	gap := gapAt(src, at)
+	if gap {
+		p.abut = false
+	} else if !p.seam {
+		p.abut = at > 0 && p.isLast(src.toks[at-1])
+	}
+	p.seam = true
+	return gap
+}
+
+// endUse notes that all of an expansion was read.
+func (p *preprocessor) endUse(src *tokenSource) {
+	if n := len(src.toks); !p.seam && n > 0 {
+		p.seam, p.abut = true, p.isLast(src.toks[n-1])
+	}
+}
+
+// isLast reports whether tok, as read from its source, is the token put last.
+// If not, a directive or a dropped token came between.
+func (p *preprocessor) isLast(tok Token) bool {
+	last, ok := p.last()
+	return ok && tok.Kind != token.KindDirective && last.File == tok.File && last.Line == tok.Line &&
+		last.Character == tok.Character && last.InvokedFrom == tok.InvokedFrom
+}
+
+// joinLast makes tok, read just after a macro use or its expansion, part of the
+// token put last, if no white space is between them and their texts are one
+// token: a use is replaced by its text (LRM 22.5.1), so with P defined as foo,
+// `P pasted to _x is foo_x, and so is `P in a_`P part of a_foo. The LRM does not
+// say whether a name may be made without a paste, as the second is; slang and
+// Verilator both make it.
+//
+// The token keeps the place its first part was written at. If the first part is
+// not from a macro, it takes the origin of the second, as its text is no longer
+// what stands there.
+//
+// Only a name, or a number and a name or number, can join. An escaped name ends
+// at white space (LRM 5.6.1), which its token does not show, so joins nothing.
+func (p *preprocessor) joinLast(tok Token, gap bool) bool {
+	if !p.abut || gap || !identifierTail(tok.Text) {
+		return false
+	}
+	last, ok := p.last()
+	if !ok || last.Text == "" || last.Text[0] == '\\' {
+		return false
+	}
+	switch last.Kind {
+	case token.KindIdent, token.KindKeyword, token.KindIntLiteral, token.KindRealLiteral:
+	default:
+		return false
+	}
+	// Each join copies the text so far: a chain of them is charged for it.
+	if !p.charge((len(last.Text)+len(tok.Text))/textPerStep, tok) {
+		p.stack = nil
+		return true
+	}
+	joined := last
+	joined.Text += tok.Text
+	toks, errs := lexer.Lex(joined.Text)
+	if len(errs) != 0 || len(toks) != 2 { // it and the end marker
+		return false
+	}
+	joined.Kind = toks[0].Kind
+	joined.Demoted, joined.Nettype, joined.Drive = false, 0, 0
+	if joined.InvokedFrom == nil {
+		joined.MacroName, joined.InvokedFrom = tok.MacroName, tok.InvokedFrom
+	}
+	if last.Kind == token.KindKeyword {
+		p.designDepth = p.depthBefore
+	}
+	p.settle(&joined)
+	p.trackDesignElement(joined)
+	p.setLast(joined)
+	return true
+}
+
+// splitEscaped is def with each escaped identifier of its text that holds a
+// paste split there. The lexer reads \inst_ pasted to NAME as one name, up to
+// the white space that ends it (LRM 5.6.1), but in macro text a paste delimits
+// tokens, so NAME is a use of the formal (LRM 22.5.1). mergeTokenPaste joins
+// the parts again.
+//
+// An identifier is left whole, as written, if a part or the actual of one holds
+// a macro use: whether a use is expanded within an escaped name the LRM does
+// not say, and slang and Verilator differ. It reports false if the step budget
+// is spent.
+func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Token) (*macroDef, bool) {
+	holds := func(t *Token) bool {
+		return t.Kind == token.KindIdent && t.Text[0] == '\\' && strings.Contains(t.Text, "``")
+	}
+	found := false
+	for i := range def.body {
+		found = found || holds(&def.body[i])
+	}
+	if !found {
+		return def, true
+	}
+	var body []Token
+	for i, t := range def.body {
+		if !holds(&t) {
+			t.layout = bodyLayout(def.body, i)
+			body = append(body, t)
+			continue
+		}
+		if !p.charge(len(t.Text)/textPerStep, use) {
+			return nil, false
+		}
+		parts := splitName(t)
+		for _, part := range parts {
+			if part.Kind == token.KindDirective || hasUse(def, argGroups, part) {
+				parts = []Token{t}
+				break
+			}
+		}
+		parts[0].layout |= bodyLayout(def.body, i)
+		body = append(body, parts...)
+	}
+	split := *def
+	split.body = body
+	return &split, true
+}
+
+// splitName is the parts of the escaped identifier t and the pastes between
+// them, or t alone if a part is not whole tokens.
+func splitName(t Token) []Token {
+	name, rest, _ := strings.Cut(t.Text, "``")
+	toks, errs := lexer.Lex("``" + rest)
+	if len(errs) != 0 {
+		return []Token{t}
+	}
+	first := t
+	first.Text, first.layout = name, laid|openName
+	if name == `\` {
+		first.Kind = token.KindInvalid // unless a part follows it
+	}
+	out := []Token{first}
+	at := t.Character + token.UTF16Len(name)
+	for _, r := range toks {
+		if r.Kind == token.KindMacroQuote || r.Kind == token.KindMacroEscQuote {
+			return []Token{t}
+		}
+		if r.Kind == token.KindEOF {
+			continue
+		}
+		part := t
+		part.Kind, part.Text, part.Character, part.layout = r.Kind, r.Text, at+r.Character, laid
+		out = append(out, part)
+	}
+	return out
+}
+
+// hasUse reports whether part is a formal whose actual, or default, holds a
+// macro use.
+func hasUse(def *macroDef, argGroups [][]Token, part Token) bool {
+	k, actual := actualFor(def, argGroups, part.Text)
+	if k < 0 {
+		return false
+	}
+	toks := def.params[k].defaultToks
+	if actual {
+		toks = argGroups[k]
+	}
+	return slices.ContainsFunc(toks, func(t Token) bool { return t.Kind == token.KindDirective })
+}
+
+// escapedFormal is the actual of the formal the escaped identifier text names:
+// "\NAME " is the identifier NAME (LRM 5.6.1), and a formal is used as an
+// identifier is (LRM 22.5.1). It is nil for any other text, and for an actual
+// that is not one name: slang substitutes such an actual as it is, Verilator
+// makes one escaped name of it, and the LRM does not say.
+func escapedFormal(def *macroDef, argGroups [][]Token, text string) []Token {
+	if text[0] != '\\' {
+		return nil
+	}
+	k, actual := actualFor(def, argGroups, text[1:])
+	if k < 0 || !actual || len(argGroups[k]) != 1 || argGroups[k][0].Kind != token.KindIdent {
+		return nil
+	}
+	return argGroups[k]
+}

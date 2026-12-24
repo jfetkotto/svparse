@@ -89,7 +89,7 @@ func legacyKeywords(version string) map[string]bool {
 // reserved words are keywords: the others (`logic`, `bit`, ...) are plain
 // identifiers there (LRM 22.14).
 func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource) {
-	arg := p.collectLogicalLine(src, directiveTok.Line)
+	arg := p.collectLogicalLine(directiveTok, src, directiveTok.Line)
 	var set func(string) bool
 	if p.designDepth > 0 {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`begin_keywords is illegal inside a design element")
@@ -174,7 +174,18 @@ func (p *preprocessor) put(tok Token) {
 		p.done = append(p.done, p.out)
 		p.out = make([]Token, 0, outChunk)
 	}
+	tok.layout = 0
 	p.out = append(p.out, tok)
+}
+
+// setLast replaces the token put last, which there must be.
+func (p *preprocessor) setLast(tok Token) {
+	tok.layout = 0
+	out := p.out
+	if len(out) == 0 {
+		out = p.done[len(p.done)-1]
+	}
+	out[len(out)-1] = tok
 }
 
 // last is the token put last, if any.

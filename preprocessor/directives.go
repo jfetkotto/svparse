@@ -138,6 +138,7 @@ func (p *preprocessor) trackDesignElement(tok Token) {
 	if tok.Kind != token.KindKeyword {
 		return
 	}
+	p.depthBefore = p.designDepth
 	prev := ""
 	if last, ok := p.last(); ok {
 		prev = last.Text
