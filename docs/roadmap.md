@@ -1136,9 +1136,15 @@ note under it. The history of how v2.0.1 was built is in git.
       `` `define `` in macro text may be named by a formal, and ends at the new
       line of that text; and a formal after a `` `` `` in an escaped identifier
       is substituted. A formal after a backtick names the macro used
-      (`` `define USE(x) `x ``), and a `` `""" `` string keeps its lines. A name
-      written against a macro use joins it without a `` `` `` too
-      (`` foo`M1 ``): Verilator does so, slang only within macro text.
+      (`` `define USE(x) `x ``), and a `` `""" `` string keeps its lines. In
+      macro text and actuals a name written against a macro use joins it
+      without a `` `` `` too. In the source itself it is joined and reported
+      (`` foo`M ``): macro text "shall not be split across" an identifier, a
+      keyword or a number (LRM 22.5.1). Two are not reported there: a keyword
+      (`` else`M ``), which is not joined either, and a number's base before
+      its digits (`` 32'd`N ``, LRM 5.7.1), which is. A macro use passed for a
+      formal in an escaped identifier (`` \x_``NAME `` with `` `P ``) is
+      expanded in it, up to the first white space.
 - [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
       if more than two tokens make it, or if a part alone is no number: with
       `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are
@@ -1161,11 +1167,19 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/print-for-variable-types`: `ast.StmtString` prints
       `for (A a = 0, B b = 0; ; )` without the `B`, so the text reads back as two
       variables of type `A` (LRM 12.7.1; found by `FuzzParseStmtNeverPanics`).
-- [ ] `bugfix/pasted-name-origin`: a name pasted from an actual written in the
-      source (`` a``_n ``) has the actual's place and no macro origin, as if
-      `foo_n` stood where `foo` does. With the origin of the use, lint reports it
-      at the use, as it does the rest of an expansion: 167 of blackparrot's
-      `unused-def` findings would move from the argument to the macro name.
+- [x] `bugfix/pasted-name-origin`: a name pasted from an actual written in the
+      source (`` a``_n ``) has the actual's place and no macro origin, so that
+      lint reports it at the argument. It is marked: `preprocessor.Token.Joined`
+      and `ast.File.Joined` say that the source has another text there. sigils
+      does not read the mark yet.
+- [ ] `bugfix/macro-base-of-number`: a macro whose text is a base alone,
+      `` `define BASE 'h ``, is reported by the lexer as a literal without
+      digits, though the size, the base and the digits may each come from a macro
+      (LRM 5.7.1). Test: `lrm/ch5/5.7.1-macro-base.sv`.
+- [ ] `bugfix/ifdef-condition-starts-on-next-line`: an `` `ifdef `` with nothing
+      after it on its line takes its condition from the next one, unreported,
+      while a condition that goes on on the next line is reported (LRM 22.2,
+      22.6). Test: `lrm/ch22/22.6-ifdef-name-on-next-line.sv`.
 - [ ] `bugfix/macro-name-from-a-use`: a macro name completed by a macro use,
       `` `m_``a `` with `` `P `` passed for `a`, is not expanded and named, nor
       is `` `x `` with `` `P `` passed for `x` (reported; slang uses the macro
@@ -1207,20 +1221,20 @@ note under it. The history of how v2.0.1 was built is in git.
   5.6.1 makes an escaped keyword a user-defined identifier, but does not say
   whether the constructor's name `new` is an identifier of the class scope.
   svparse and slang both report it as a redefinition.
-- How far is a formal substituted in an escaped identifier of macro text (LRM
-  22.5.1, 5.6.1)? The LRM does not say, and the tools differ, so these are left
-  as written: a formal inside one with no paste, `` \x.NAME.y `` (slang leaves
-  it, Verilator substitutes it); a pasted one whose actual is a macro use,
-  `` \x_``NAME `` with `` `P `` (slang expands `` `P ``, Verilator puts in the
-  text `` `P ``); and `` \NAME `` with an actual that is not one name, `a.b`
-  (slang gives `a.b`, Verilator `` \a.b ``).
-- May the condition of an `` `ifdef `` in parentheses go on on the next line
-  (LRM 22.6), in source or, after a backslash, in macro text? svparse reports
-  it, slang and Verilator accept both. LRM 22.2 puts a directive "all on one
-  line" unless its clause says otherwise; 22.6 says only that there are "no
-  extra white space requirements around the directives".
 - Are the `latch-inferred` sites only svparse reports right? There are 31 in
   cvw and 11 in rsd that nobody has checked (`scripts/cmp.py`).
+
+Decided:
+
+- The condition of an `` `ifdef `` does not go on on the next line, in source or
+  in macro text: "Unless specified below as supporting multiple lines, compiler
+  directives shall be all on one line" (LRM 22.2), and 22.6 does not specify it.
+  slang and Verilator accept it.
+- `` \x.NAME.y `` in macro text, with no `` `` ``, is one identifier (LRM 5.6.1),
+  so a formal in it is not substituted, as in slang; Verilator substitutes it.
+- `` \NAME `` with an actual that is not one name, `a.b`, stays as written: the
+  LRM does not say what it gives, and the tools differ (slang `a.b`, Verilator
+  `` \a.b ``).
 
 ## Performance
 
