@@ -1158,6 +1158,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/pasted-keyword`: a keyword made with a paste, `` end``module ``,
       is read as an identifier (`mergeTokenPaste`); slang and Verilator read
       the keyword (LRM 22.5.1).
+- [ ] `bugfix/print-for-variable-types`: `ast.StmtString` prints
+      `for (A a = 0, B b = 0; ; )` without the `B`, so the text reads back as two
+      variables of type `A` (LRM 12.7.1; found by `FuzzParseStmtNeverPanics`).
 - [ ] `bugfix/pasted-name-origin`: a name pasted from an actual written in the
       source (`` a``_n ``) has the actual's place and no macro origin, as if
       `foo_n` stood where `foo` does. With the origin of the use, lint reports it
