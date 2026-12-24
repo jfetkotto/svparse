@@ -28,6 +28,9 @@ type lexedFile struct {
 type logicalLine struct {
 	toks []Token
 	end  int
+	// opens and closes are a continued new line before the first token and
+	// after the last: the text of a macro holds them too (LRM 22.5.1).
+	opens, closes bool
 }
 
 // lexInclude is lexToTokens for an included file, from the cache when it has

@@ -26,7 +26,35 @@ var expansionCases = []struct{ name, src, want string }{
 	{"argument joined first", "`define I(n) m_``n\n`define J(a) `I(a``_z)\n`define P k\n`J(`P)", "m_k_z"},
 	{"a macro name is still built", "`define m_a yy\n`define J(a) `m_``a\n`J(a)", "yy"},
 
-	// Without a paste: slang and Verilator join these too.
+	// Across a paste, whatever the texts make one token of joins.
+	{"operator from a use", "`define EQ =\n`define J(a, b) a``b\nx `J(<, `EQ) y `J(<<, `EQ) z", "x <= y <<= z"},
+	{"operator through two uses", "`define EQ =\n`define E2 `EQ\n`define J(a, b) a``b\n`define K(a) `J(a, `E2)\n`K(<) z", "<= z"},
+	{"system name", "`define D display\n`define J(x) $``x\n`J(`D) `J(display)", "$display $display"},
+	{"digits of a base", "`define N 5\n`define J(b) 8'h``b\n`J(`N)", "8'h5"},
+	{"empty use before a paste", "`define E\n`define J(a) <``a``=\n`J(`E)", "<="},
+	{"operators that make no token", "`define S *\n`define J(a) +``a``;\n`J(`S)", "+ * ;"},
+	{"operator without a paste", "`define EQ =\n`define J(a) <a\n`J(`EQ) <`EQ", "< = < ="},
+
+	// A formal after a backtick is the name of the macro used.
+	{"use of a formal", "`define P 4\n`define L(x) `x\n`L(P)", "4"},
+	{"use of a formal with arguments", "`define P(z) z+1\n`define L(x) `x(3) `x (4)\n`L(P)", "3 + 1 4 + 1"},
+	{"more than the name", "`define P(z) z\n`define L(x) `x\n`L(P(7) + P)", "7 + P"},
+	{"formal before a macro of its name", "`define x 9\n`define P 4\n`define L(x) `x\n`L(P) `x", "4 9"},
+	{"default as the name", "`define P 4\n`define L(x = P) `x\n`L()", "4"},
+	{"use of a formal pasted", "`define P_q 4\n`define L(x) `x``_q\n`L(P)", "4"},
+	{"use of a formal, then pasted", "`define P a\n`define L(x) `x``_q\n`L(P)", "a_q"},
+	{"directive from a formal", "`define L(x) `x A 1\n`L(define)\n`A", "1"},
+	{"formal named as a directive", "`define L(define) `define A 1\n`L(P)\n`A", "1"},
+	{"undefined name of a formal", "`define L(x) `x y\n`L(P)", "P y"},
+	{"through a nested define", "`define P 4\n`define L(x) `define I `x\n`L(P)\n`I", "4"},
+	{"in a string", "`define L(x) `\"a `x`\"\n`L(3)", `"a 3"`},
+
+	// The lines of a `""" string are the macro text's (LRM 22.5.1).
+	{"lines of a triple-quoted string", "`define T(a) `\"\"\"l1\\\nl2 a\\\nl3`\"\"\"\n\n`T(FOO)", "\"\"\"l1\nl2 FOO\nl3\"\"\""},
+	{"new lines at its ends", "`define T(a) `\"\"\"\\\na\\\n`\"\"\"\n\n`T(FOO)", "\"\"\"\nFOO\n\"\"\""},
+	{"new line of an actual in one", "`define T(a) `\"\"\"a b`\"\"\"\n`T(x\ny)", "\"\"\"x\ny b\"\"\""},
+
+	// Without a paste.
 	{"text against a use", "`define M1 _v\n`define M2(ARG) foo`M1``ARG\n`M2(2)", "foo_v2"},
 	{"text after a use", "`define F(a) a\nfoo`F(_z)_k foo `F(_z) _k", "foo_z_k foo _z _k"},
 	{"two uses", "`define F foo\n`F`F `F `F", "foofoo foo foo"},
@@ -40,6 +68,18 @@ var expansionCases = []struct{ name, src, want string }{
 	// A formal replaced by nothing leaves its white space.
 	{"white space before a run of pastes", "`define J(a) `\"x ````a`\"\n`J(b)", `"x b"`},
 	{"empty actual before white space", "`define J(a) x``a y z a``w\n`J()", "x y z w"},
+
+	{"empty first and last formal", "`define J(a, b) a b\nx`J(, y) x`J(y,)z x`J(,)z", "x y xy z x z"},
+
+	// A new line that starts or ends macro text is part of it.
+	{"new line first", "`define F \\\n _v\n`define D foo`F foo```F\n`D", "foo _v foo _v"},
+	{"new line first, with formals", "`define F(x) \\\n x\n`define D foo`F(_v)\n`D", "foo _v"},
+	{"new line last", "`define F foo \\\n\n`define D `F``_v `F()_v\n`D", "foo _v foo ( ) _v"},
+	{"new line after a comment", "`define F foo // c \\\n\n`define D(a) a``_v\n`D(`F)", "foo _v"},
+	{"new line only", "`define F \\\n\n`define D foo`F``_v\n`D", "foo _v"},
+	{"new line within", "`define G \\\n b \\\n\n`define F `G\n`define D(x) a``x``c\n`D(`F)", "a b c"},
+	{"new line that is not at an end", "`define F _v \\\n w\n`define D foo`F``x\n`D", "foo_v wx"},
+	{"new line before a paste", "`define F \\\n ``_v``w``\\\n\n`define D foo`F``x\n`D", "foo _vw x"},
 
 	// The name of a nested `define is text like any other, and the directive
 	// ends at the new line of the macro text it is written in, wherever its
@@ -102,6 +142,12 @@ func TestExpansionLayoutErrors(t *testing.T) {
 		{"recursion beside a paste", "`define R r``_`R\n`R\nz", "macro `R expands to a use of itself", "r_ R z"},
 		{"recursion through a pasted use", "`define A `B``x\n`define B `A\n`A\nz", "macro `A expands to a use of itself", "A x z"},
 		{"pasted use without arguments", "`define m_(x) x\n`define J(a) `m_``a\n`J(b)\nz", "referenced without arguments", "m_ b z"},
+		{"use of a number", "`define L(x) `x;\n`L(3)\nz", "\"x\" is used as a macro name", "3 ; z"},
+		{"use of nothing", "`define L(x) `x;\n`L()\nz", "\"x\" is used as a macro name", "; z"},
+		{"use of a use", "`define P Q\n`define L(x) `x;\n`L(`P)\nz", "\"x\" is used as a macro name", "Q ; z"},
+		{"use of no argument", "`define L(x, y) `y;\n`L(3)\nz", "without required argument", "; z"},
+		{"formal naming its own macro", "`define L(x) `x(x)\n`L(L)\nz", "macro `L expands to a use of itself", "L ( L ) z"},
+		{"open argument list of a formal", "`define P(a) a\n`define L(x) `x(1\n`L(P)\nz", "unterminated argument list", "P ( 1 z"},
 		{"open argument list", "`define P pre\n`define J(a) a``_x\n`J(`P\nz", "unterminated argument list", "J ( pre z"},
 	} {
 		toks, errs := pp(t, tc.src)
@@ -128,6 +174,9 @@ func TestJoinedTokenOrigin(t *testing.T) {
 		{"`define P pre\n`define J(a) a``_x\n\"\U0001D11E\" `J(`P)", "pre_x", 0, 10, "P", 2, 8},
 		{"`define P pre\n`define J(a) /*\U0001D11E*/ x_``a\n`J(`P)", "x_pre", 1, 20, "J", 2, 0},
 		{"`define M _v\n\"\U0001D11E\" foo`M", "foo_v", 1, 5, "M", 1, 8},
+		{"`define EQ =\n`define J(a) /*\U0001D11E*/ <``a\nx `J(`EQ)", "<=", 1, 20, "J", 2, 2},
+		{"`define P 4\n`define L(x) /*\U0001D11E*/ `x\n`L(P)", "4", 0, 10, "P", 2, 0},
+		{"`define L(x) /*\U0001D11E*/ `x\n`L(P)", "P", 0, 20, "L", 1, 0},
 		{"`define I(N) /*\U0001D11E*/ \\i_``N ;\n`I(a)", `\i_a`, 0, 20, "I", 1, 0},
 	} {
 		toks, errs := pp(t, tc.src)
@@ -198,5 +247,40 @@ func TestJoinChainCharged(t *testing.T) {
 	}
 	if p = budgetRun(src, maxPreprocessSteps); len(p.errs) != 0 || len(p.output()) != 1 {
 		t.Errorf("errors %+v, %d tokens; want one name", p.errs, len(p.output()))
+	}
+}
+
+// TestSplitEscapedCharged: splitting an escaped identifier at its pastes is
+// charged for each part, also when the last one holds a macro use and it is left
+// whole, and the actuals are looked through once, not once a part.
+func TestSplitEscapedCharged(t *testing.T) {
+	const parts = 5000
+	src := "`define P p\n`define F(B, A=" + strings.Repeat("a.", parts) + "a) \\x" + strings.Repeat("``A", parts) + "``B ;\n"
+	base := budgetRun(src, maxPreprocessSteps).steps
+	one := budgetRun(src+"`F(`P)\n", maxPreprocessSteps)
+	if len(one.errs) != 0 || len(one.output()) != 2 {
+		t.Fatalf("errors %+v, %d tokens", one.errs, len(one.output()))
+	}
+	if n := one.steps - base; n < 2*parts || n > 3*parts {
+		t.Errorf("a use took %d steps, want about two for each of %d parts", n, parts)
+	}
+	p := budgetRun(src+strings.Repeat("`F(`P)\n", 1000), 200_000)
+	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 || p.steps > 200_000+3*parts {
+		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
+	}
+}
+
+// TestFormalsWithUse: the first of two formals of one name counts, and a
+// default only where it is used.
+func TestFormalsWithUse(t *testing.T) {
+	use := []Token{{Token: token.Token{Kind: token.KindDirective, Text: "P"}}}
+	name := []Token{{Token: token.Token{Kind: token.KindIdent, Text: "p"}}}
+	def := &macroDef{params: []macroParam{
+		{name: "a"}, {name: "a"}, {name: "b", hasDefault: true, defaultToks: use},
+		{name: "c", hasDefault: true, defaultToks: use}, {name: "d", hasDefault: true, defaultToks: use},
+	}}
+	got := formalsWithUse(def, [][]Token{name, use, name, nil})
+	if got["a"] || got["b"] || !got["c"] || !got["d"] {
+		t.Errorf("got %v, want c and d", got)
 	}
 }

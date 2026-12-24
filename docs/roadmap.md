@@ -1135,8 +1135,17 @@ note under it. The history of how v2.0.1 was built is in git.
       against it (`` `EXPAND(`PREFIX, n) `` gives `generic_and2`); a
       `` `define `` in macro text may be named by a formal, and ends at the new
       line of that text; and a formal after a `` `` `` in an escaped identifier
-      is substituted. As in slang and Verilator, a name written against a macro
-      use joins it without a `` `` `` too (`` foo`M1 ``).
+      is substituted. A formal after a backtick names the macro used
+      (`` `define USE(x) `x ``), and a `` `""" `` string keeps its lines. A name
+      written against a macro use joins it without a `` `` `` too
+      (`` foo`M1 ``): Verilator does so, slang only within macro text.
+- [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
+      if more than two tokens make it, or if a part alone is no number: with
+      `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are
+      reported as a member name missing after the ".", and `` `J(8'h, 5) `` by
+      the lexer, which reads the actual first, as a base without digits; so is
+      `` 4'``v `` in macro text. slang and Verilator read the number (LRM
+      22.5.1).
 - [ ] `bugfix/macro-use-in-macro-string`: a macro use in a `` `"..`" `` string,
       written in the text or passed as an actual, is put in by name:
       `` `define S(a) `"a`" `` with `` `S(`P) `` gives `"P"`, though LRM 22.5.1
@@ -1150,7 +1159,9 @@ note under it. The history of how v2.0.1 was built is in git.
       is read as an identifier (`mergeTokenPaste`); slang and Verilator read
       the keyword (LRM 22.5.1).
 - [ ] `bugfix/macro-name-from-a-use`: a macro name completed by a macro use,
-      `` `m_``a `` with `` `P `` passed for `a`, is not expanded and named; and
+      `` `m_``a `` with `` `P `` passed for `a`, is not expanded and named, nor
+      is `` `x `` with `` `P `` passed for `x` (reported; slang uses the macro
+      `P` names, Verilator does not); and
       `` `define `N 5 `` with `` `define N name `` is reported, where slang and
       Verilator define `name`. Read LRM 22.5.1 on the second first: it gives
       the name as an identifier.
@@ -1195,6 +1206,11 @@ note under it. The history of how v2.0.1 was built is in git.
   `` \x_``NAME `` with `` `P `` (slang expands `` `P ``, Verilator puts in the
   text `` `P ``); and `` \NAME `` with an actual that is not one name, `a.b`
   (slang gives `a.b`, Verilator `` \a.b ``).
+- May the condition of an `` `ifdef `` in parentheses go on on the next line
+  (LRM 22.6), in source or, after a backslash, in macro text? svparse reports
+  it, slang and Verilator accept both. LRM 22.2 puts a directive "all on one
+  line" unless its clause says otherwise; 22.6 says only that there are "no
+  extra white space requirements around the directives".
 - Are the `latch-inferred` sites only svparse reports right? There are 31 in
   cvw and 11 in rsd that nobody has checked (`scripts/cmp.py`).
 

@@ -89,7 +89,7 @@ func legacyKeywords(version string) map[string]bool {
 // reserved words are keywords: the others (`logic`, `bit`, ...) are plain
 // identifiers there (LRM 22.14).
 func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource) {
-	arg := p.collectLogicalLine(directiveTok, src, directiveTok.Line)
+	arg := p.collectLogicalLine(directiveTok, src, directiveTok.Line).toks
 	var set func(string) bool
 	if p.designDepth > 0 {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`begin_keywords is illegal inside a design element")

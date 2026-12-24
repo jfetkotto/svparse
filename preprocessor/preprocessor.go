@@ -96,6 +96,8 @@ type tokenSource struct {
 	// charged is set on a macro expansion, whose tokens were charged to the
 	// step budget as they were built, so reading them is not charged again.
 	charged bool
+	// gapAfter is set on an expansion with white space after its last token.
+	gapAfter bool
 }
 
 type preprocessor struct {
@@ -600,7 +602,7 @@ func (p *preprocessor) handleDirective(tok Token, src *tokenSource) {
 				// What follows one that takes no argument is ordinary source,
 				// and reported there if it makes no sense.
 				if !bareDirectives[tok.Text] {
-					args = p.collectLogicalLine(tok, src, tok.Line)
+					args = p.collectLogicalLine(tok, src, tok.Line).toks
 				}
 				p.checkDirective(tok, args)
 				p.trackNettype(tok, args)

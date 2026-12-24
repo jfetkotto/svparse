@@ -124,6 +124,10 @@ func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
 		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial `INFO(\"a, )\", /* ) */ {b,\n  (c)} // )\nendmodule",
 		"`define INFO(a,b) $display(a,b)\n`define B `INFO(\"x\", 1\nmodule m;\n  initial `B;\nendmodule",
 		"`define F(a, b\nmodule m;\nendmodule",
+		"`define P(a) a\n`define L(x) `x(1\nmodule m;\n  initial `L(P)\nendmodule",
+		"`define L(x) `x\nmodule m;\n  initial `L(\nendmodule",
+		"`define L(x) `x\nmodule m;\n  int a = `L()\nendmodule",
+		"`define EQ =\n`define J(a, b) a``b\nmodule m;\n  initial x `J(<, `EQ\nendmodule",
 		"module m;\nendmodule\n`define F(a, b",
 		"`define F(a, \\\n  b \\\n  = (1\nmodule m;\nendmodule",
 	} {

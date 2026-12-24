@@ -32,6 +32,9 @@ const (
 	// openName is set on the start of an escaped identifier split at a paste
 	// (see splitEscaped): what follows it without white space is part of it.
 	openName
+	// pasted is a paste between the token and the one before it, which
+	// mergeTokenPaste left to joinLast because one of them is a macro use.
+	pasted
 )
 
 // abuts reports whether b starts exactly where a's text ends, by their
@@ -113,33 +116,41 @@ func bodyLayout(body []Token, i int) layout {
 	return laid
 }
 
-// appendActual appends an actual argument's tokens from the k'th on, laid out
-// as they were written in it, but for the first, which has the layout of the
-// formal: the argument's own leading and trailing white space is dropped.
-func appendActual(expansion, actual []Token, k int, formal layout) []Token {
-	for ; k < len(actual); k++ {
-		t := actual[k]
+// layActual lays out an actual argument, or a default, in place, as it was
+// written. Its first token takes the layout of each formal it replaces instead
+// (appendActual): the argument's own leading and trailing white space is
+// dropped. The tokens must be the caller's own, not a source's.
+func layActual(toks []Token) {
+	for k := range toks {
+		t := &toks[k]
+		l := laid
 		switch {
 		case k == 0:
-			t.layout = formal
 		case t.layout&laid != 0:
-			l := laid | t.layout&spaced
+			l |= t.layout & (spaced | pasted)
 			if t.layout&(newline|actualLine) != 0 {
 				l |= actualLine
 			}
-			t.layout = l
 		default:
-			line, _ := actual[k-1].End()
-			t.layout = laid
-			if !abuts(&actual[k-1], &t) {
-				t.layout |= spaced
+			prev := &toks[k-1]
+			line, char := endOf(prev)
+			if prev.File != t.File || t.Line != line || t.Character != char {
+				l |= spaced
 			}
 			if t.Line != line {
-				t.layout |= actualLine
+				l |= actualLine
 			}
 		}
-		expansion = append(expansion, t)
+		t.layout = l
 	}
+}
+
+// appendActual appends the tokens of a laid out actual argument, the first
+// with the layout of the formal they replace.
+func appendActual(expansion, actual []Token, formal layout) []Token {
+	n := len(expansion)
+	expansion = append(expansion, actual...)
+	expansion[n].layout = formal
 	return expansion
 }
 
@@ -171,6 +182,10 @@ func (p *preprocessor) startUse(src *tokenSource, at int) bool {
 
 // endUse notes that all of an expansion was read.
 func (p *preprocessor) endUse(src *tokenSource) {
+	if src.gapAfter {
+		p.seam, p.abut = true, false
+		return
+	}
 	if n := len(src.toks); !p.seam && n > 0 {
 		p.seam, p.abut = true, p.isLast(src.toks[n-1])
 	}
@@ -188,17 +203,21 @@ func (p *preprocessor) isLast(tok Token) bool {
 // token put last, if no white space is between them and their texts are one
 // token: a use is replaced by its text (LRM 22.5.1), so with P defined as foo,
 // `P pasted to _x is foo_x, and so is `P in a_`P part of a_foo. The LRM does not
-// say whether a name may be made without a paste, as the second is; slang and
-// Verilator both make it.
+// say outright whether a name may be made without a paste, as the second is.
+// Verilator makes it. slang makes it within macro text, but not where the use
+// stands in the source itself.
 //
 // The token keeps the place its first part was written at. If the first part is
 // not from a macro, it takes the origin of the second, as its text is no longer
 // what stands there.
 //
-// Only a name, or a number and a name or number, can join. An escaped name ends
-// at white space (LRM 5.6.1), which its token does not show, so joins nothing.
+// Across a paste any two tokens join whose texts are one token, as "<" and "="
+// are. Without one only a name, or a number and a name or number, does. An
+// escaped name ends at white space (LRM 5.6.1), which its token does not show,
+// so joins nothing; a macro use left in the output is not expanded text.
 func (p *preprocessor) joinLast(tok Token, gap bool) bool {
-	if !p.abut || gap || !identifierTail(tok.Text) {
+	paste := tok.layout&pasted != 0
+	if !p.abut || gap || !paste && !identifierTail(tok.Text) {
 		return false
 	}
 	last, ok := p.last()
@@ -207,8 +226,12 @@ func (p *preprocessor) joinLast(tok Token, gap bool) bool {
 	}
 	switch last.Kind {
 	case token.KindIdent, token.KindKeyword, token.KindIntLiteral, token.KindRealLiteral:
-	default:
+	case token.KindDirective:
 		return false
+	default:
+		if !paste {
+			return false
+		}
 	}
 	// Each join copies the text so far: a chain of them is charged for it.
 	if !p.charge((len(last.Text)+len(tok.Text))/textPerStep, tok) {
@@ -249,13 +272,10 @@ func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Toke
 	holds := func(t *Token) bool {
 		return t.Kind == token.KindIdent && t.Text[0] == '\\' && strings.Contains(t.Text, "``")
 	}
-	found := false
-	for i := range def.body {
-		found = found || holds(&def.body[i])
-	}
-	if !found {
+	if !slices.ContainsFunc(def.body, func(t Token) bool { return holds(&t) }) {
 		return def, true
 	}
+	uses := formalsWithUse(def, argGroups)
 	var body []Token
 	for i, t := range def.body {
 		if !holds(&t) {
@@ -267,11 +287,11 @@ func (p *preprocessor) splitEscaped(def *macroDef, argGroups [][]Token, use Toke
 			return nil, false
 		}
 		parts := splitName(t)
-		for _, part := range parts {
-			if part.Kind == token.KindDirective || hasUse(def, argGroups, part) {
-				parts = []Token{t}
-				break
-			}
+		if !p.charge(len(parts), use) {
+			return nil, false // also if it stays whole: it was split to know
+		}
+		if slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective || uses[part.Text] }) {
+			parts = []Token{t}
 		}
 		parts[0].layout |= bodyLayout(def.body, i)
 		body = append(body, parts...)
@@ -310,18 +330,21 @@ func splitName(t Token) []Token {
 	return out
 }
 
-// hasUse reports whether part is a formal whose actual, or default, holds a
-// macro use.
-func hasUse(def *macroDef, argGroups [][]Token, part Token) bool {
-	k, actual := actualFor(def, argGroups, part.Text)
-	if k < 0 {
-		return false
+// formalsWithUse is the set of formals whose actual, or default, holds a macro
+// use. It looks at each actual once, however often its formal is used.
+func formalsWithUse(def *macroDef, argGroups [][]Token) map[string]bool {
+	uses := map[string]bool{}
+	for k, param := range def.params {
+		if _, seen := uses[param.name]; seen {
+			continue // the first of two formals of one name is the one used
+		}
+		toks := param.defaultToks
+		if k < len(argGroups) && !(param.hasDefault && onlySpace(argGroups[k])) {
+			toks = argGroups[k]
+		}
+		uses[param.name] = slices.ContainsFunc(toks, func(t Token) bool { return t.Kind == token.KindDirective })
 	}
-	toks := def.params[k].defaultToks
-	if actual {
-		toks = argGroups[k]
-	}
-	return slices.ContainsFunc(toks, func(t Token) bool { return t.Kind == token.KindDirective })
+	return uses
 }
 
 // escapedFormal is the actual of the formal the escaped identifier text names:
@@ -338,4 +361,17 @@ func escapedFormal(def *macroDef, argGroups [][]Token, text string) []Token {
 		return nil
 	}
 	return argGroups[k]
+}
+
+// useOfFormal is what the use of the formal x, as "`x", stands for with the
+// actual argToks: a formal is used in the macro text as an identifier is, the
+// name of a macro use included, and the actual is substituted literally (LRM
+// 22.5.1), so with P for x it is a use of P, written in this text. Any other
+// first token names no macro: the actual is then what is left, and ok is false.
+func useOfFormal(use Token, argToks []Token) (name Token, ok bool) {
+	if len(argToks) == 0 || argToks[0].Kind != token.KindIdent && argToks[0].Kind != token.KindKeyword {
+		return Token{}, false
+	}
+	use.Text = argToks[0].Text
+	return use, true
 }

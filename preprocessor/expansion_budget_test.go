@@ -445,7 +445,7 @@ func quadraticMergeTokenPaste(toks []Token, isUse func(string) bool) []Token {
 
 		if haveLeft && haveRight && (toks[idx+1].Kind == token.KindDirective || toks[idx-1].Kind == token.KindDirective && isUse(toks[idx-1].Text)) {
 			toks = append(append([]Token(nil), toks[:idx]...), toks[idx+1:]...)
-			toks[idx].layout = laid
+			toks[idx].layout = laid | pasted
 			continue
 		}
 

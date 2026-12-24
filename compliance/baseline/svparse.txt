@@ -784,7 +784,7 @@ slang/preprocessor/macro-concat-into-block-comment-missing-terminator	wrong-line
 slang/preprocessor/macro-concat-into-line-comment	false-reject extra=2	slang-corpus/unsure
 slang/preprocessor/macro-concat-whitespace-bug	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/macro-consecutive-pastes	wrong-line missing=5,6 extra=2	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/preprocessor-diagnostics-missing and 1 more
-slang/preprocessor/macro-directive-token-substitution-via-arg	wrong-line missing=5 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/macro-directive-token-substitution-via-arg	wrong-line missing=5 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/macro-expansion-with-asterisks-regress	wrong-line missing=3 extra=5	slang-corpus/not-bugs
 slang/preprocessor/macro-indirect-ifdef-branch	wrong-line missing=5 extra=4,7	slang-corpus/unsure, slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/macro-meta-repetition	wrong-line missing=11 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
@@ -801,7 +801,7 @@ slang/preprocessor/mismatch-macro-stringification-delimiters	wrong-line missing=
 slang/preprocessor/nested-ifdef-and-macros	wrong-line missing=9 extra=2	slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/nested-macro-with-different-body-locations	wrong-line missing=9 extra=4	the text expands to no declaration: svparse reports it where the text is written, slang at the use
 slang/preprocessor/newline-handling-in-macros-with-comments-and-triple-quoted-s	wrong-line missing=3,9,13 extra=12	svparse-undeclared-names-not-reported, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure
-slang/preprocessor/non-macro-replacement-with-backtick-crash-regress	wrong-line missing=4 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/non-macro-replacement-with-backtick-crash-regress	wrong-line extra=3	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/not-recursive-macros	wrong-line missing=6 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/pragma-expressions-errors	wrong-line missing=3,5,8,10,11,12,13,16,20	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure and 1 more
 slang/preprocessor/pragma-number-parsing-regression-2	false-accept missing=2	slang-corpus/unsure
