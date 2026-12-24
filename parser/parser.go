@@ -188,6 +188,11 @@ func Parse(path string, toks []preprocessor.Token) (*ast.File, []Error) {
 	toks, unclosed := closeUnbalanced(splitSpacedStar(toks))
 	p := &parser{toks: toks, errs: unclosed, expansions: map[*preprocessor.Token]*ast.Expansion{}}
 	f := &ast.File{Path: path}
+	for i := range p.toks {
+		if t := &p.toks[i]; t.Joined && t.Kind == token.KindIdent {
+			f.Joined = append(f.Joined, ast.JoinedName{Position: p.namePosition(*t), Name: t.Text})
+		}
+	}
 	f.Decls, _, _ = p.parseBody("")
 	ownTypes(f)
 	p.suppressed = append(p.suppressed, fillExprs(f)...)

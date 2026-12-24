@@ -379,10 +379,12 @@ var pasteCases = []string{
 	"/``* t *``/ z", "/``* t", "/``* /``* t *``/ z *``/", "/````* t *``/",
 	"a``\"s\"", "`\"a``b`\"", "'``h1", "a``/``*``b",
 	"a``b``1``$``.``c``d", "`m``a``b``+``c", "a``b````c``d", "a``b``é``c",
+	"a``4K z", "```u", "```m``b", "````u", "```m", "7``'(a)", ")``'h``1", "8``'h``1", "3``'1", "a``'``b", "``a\r0", "`m``4K``b", "`u``a", "a```u``b", "`u(a)``b", "x``4K``.4K", "a```m```u", "A``0```A", "a``4K`m", "`u````x``y", "`u````",
 }
 
 // FuzzMergeTokenPasteMatchesQuadratic holds the one-pass mergeTokenPaste to
-// the rescan-per-paste version it replaced, token for token.
+// the rescan-per-paste version it replaced, token for token. A name that
+// starts with u is a macro.
 func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
 	for _, c := range pasteCases {
 		f.Add(c)
@@ -392,20 +394,88 @@ func FuzzMergeTokenPasteMatchesQuadratic(f *testing.F) {
 		if n := len(lexed); n > 0 && lexed[n-1].Kind == token.KindEOF {
 			lexed = lexed[:n-1]
 		}
-		want := quadraticMergeTokenPaste(append([]Token(nil), lexed...))
-		got, _ := mergeTokenPaste(append([]Token(nil), lexed...), func(int) bool { return true })
+		laidOut := func() []Token {
+			toks := append([]Token(nil), lexed...)
+			for i := range toks {
+				toks[i].layout = bodyLayout(lexed, i)
+			}
+			return toks
+		}
+		isUse := func(name string) bool { return strings.HasPrefix(name, "u") }
+		want := quadraticMergeTokenPaste(laidOut(), isUse)
+		got, _ := mergeTokenPaste(laidOut(), isUse, func(int) bool { return true })
 		if len(want) == 0 && len(got) == 0 {
 			return
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%q:\n got  %+v\n want %+v", body, got, want)
 		}
+		checkMerged(t, body, laidOut(), got, isUse)
 	})
 }
 
-// quadraticMergeTokenPaste is mergeTokenPaste as it was before it became one
-// pass, kept to hold the new one to it.
-func quadraticMergeTokenPaste(toks []Token) []Token {
+// checkMerged holds a merge to what a paste is, not to how it is resolved, as
+// quadraticMergeTokenPaste would share a fault in that: a paste adds and drops
+// no text but its own, and a macro use beside one stays a use (LRM 22.5.1).
+func checkMerged(t *testing.T, body string, in, got []Token, isUse func(string) bool) {
+	t.Helper()
+	spell := func(toks []Token) (text string, uses []string) {
+		var b strings.Builder
+		for _, tok := range toks {
+			if tok.Kind == token.KindDirective {
+				b.WriteByte('`')
+				if isUse(tok.Text) {
+					uses = append(uses, tok.Text)
+				}
+			}
+			if tok.Kind != token.KindPaste {
+				b.WriteString(tok.Text)
+			}
+		}
+		// White space in a token is dropped where a paste makes that several.
+		return strings.Join(strings.Fields(b.String()), ""), uses
+	}
+	text, uses := spell(in)
+	for _, gone := range []string{"/*", "//", "``", "'{"} {
+		// A comment a paste makes goes, and so does a paste it makes; and the
+		// lexer drops the size of "8'{" (docs/roadmap.md).
+		if strings.Contains(text, gone) {
+			return
+		}
+	}
+	gotText, gotUses := spell(got)
+	if gotText != text {
+		t.Fatalf("%q: merged to %q, want the text %q", body, gotText, text)
+	}
+	for _, u := range gotUses {
+		if len(uses) > 0 && uses[0] == u {
+			uses = uses[1:]
+		}
+	}
+	if len(uses) != 0 {
+		t.Fatalf("%q: the use of %s is no use any more", body, uses[0])
+	}
+}
+
+// TestPasteBeforeUse: a macro use after a paste with nothing on its left is
+// still a use.
+func TestPasteBeforeUse(t *testing.T) {
+	use := Token{Token: token.Token{Kind: token.KindDirective, Text: "u"}}
+	paste := Token{Token: token.Token{Kind: token.KindPaste, Text: "``"}}
+	got, _ := mergeTokenPaste([]Token{paste, use}, func(string) bool { return true }, func(int) bool { return true })
+	if len(got) != 1 || got[0].Kind != token.KindDirective {
+		t.Errorf("a paste before a use gave %+v", got)
+	}
+	// Not a name, so that the parser reports the macro as undefined.
+	out, _ := Preprocess("t.sv", "`define J(a, b) a``b\n`J(, `NOPE)", nil)
+	if len(out) != 1 || out[0].Kind != token.KindDirective || out[0].Text != "NOPE" {
+		t.Errorf("an undefined macro after an empty formal gave %+v", out)
+	}
+}
+
+// quadraticMergeTokenPaste is mergeTokenPaste written as one scan and one
+// rebuilt slice per paste, to hold the one-pass version to it.
+func quadraticMergeTokenPaste(toks []Token, isUse func(string) bool) []Token {
 	for {
 		idx := -1
 		for i, t := range toks {
@@ -421,6 +491,11 @@ func quadraticMergeTokenPaste(toks []Token) []Token {
 		haveLeft := idx > 0
 		haveRight := idx+1 < len(toks)
 
+		if haveRight && (toks[idx+1].Kind == token.KindPaste || toks[idx+1].layout&spaced != 0) {
+			toks = append(append([]Token(nil), toks[:idx]...), toks[idx+1:]...)
+			continue
+		}
+
 		if end, ok := quadraticPastedComment(toks, idx); ok {
 			// "/``* text *``/" pastes a comment together (common_cells'
 			// synopsys pragmas): it and everything in it go.
@@ -428,6 +503,21 @@ func quadraticMergeTokenPaste(toks []Token) []Token {
 			continue
 		}
 
+		if haveLeft && haveRight && (toks[idx+1].Kind == token.KindDirective || toks[idx-1].Kind == token.KindDirective && isUse(toks[idx-1].Text)) {
+			toks = append(append([]Token(nil), toks[:idx]...), toks[idx+1:]...)
+			toks[idx].layout = laid | pasted
+			continue
+		}
+
+		if !haveLeft && haveRight && toks[idx+1].Kind == token.KindDirective {
+			toks = toks[1:]
+			continue
+		}
+
+		rest := idx + 1
+		if haveRight {
+			rest = idx + 2
+		}
 		var merged []Token
 		merged = append(merged, toks[:idx]...)
 		if haveLeft {
@@ -447,32 +537,37 @@ func quadraticMergeTokenPaste(toks []Token) []Token {
 					base = toks[idx+1] // no left neighbor -- fall back to the right one for position/kind
 				}
 			}
-			pasted := base
-			pasted.Text = leftText + rightText
-			if looksLikeIdentifier(pasted.Text) {
+			joined := base
+			joined.Text = leftText + rightText
+			joined.Joined = base.Joined || haveLeft && haveRight
+			if looksLikeIdentifier(joined.Text) {
 				// Pasting onto a macro use ("`m_``TYPE``_resize") names a
 				// macro, which is then expanded; anything else is an
 				// identifier.
 				if !haveLeft || base.Kind != token.KindDirective {
-					pasted.Kind = token.KindIdent
+					joined.Kind = token.KindIdent
 				}
-				merged = append(merged, pasted)
+				for rest < len(toks) && toks[rest].Kind != token.KindPaste && toks[rest].Kind != token.KindDirective && toks[rest].layout&spaced == 0 && identifierTail(toks[rest].Text) {
+					joined.Text += toks[rest].Text
+					joined.Joined = true
+					rest++
+				}
+				merged = append(merged, joined)
 			} else {
-				// A macro use pasted to punctuation (",``op``}" with op a
-				// "`NAME") stays a macro use: relex it with its backtick.
-				if haveLeft && toks[idx-1].Kind == token.KindDirective {
-					pasted.Text = "`" + pasted.Text
-				} else if haveRight && toks[idx+1].Kind == token.KindDirective {
-					pasted.Text = leftText + "`" + rightText
+				if base.Kind == token.KindDirective {
+					joined.Text = "`" + joined.Text
 				}
-				merged = append(merged, relexPasted(pasted)...)
+				pieces := relexPasted(joined)
+				if haveLeft && haveRight && startsAtTick(toks[idx-1], toks[idx+1]) ||
+					haveLeft && haveRight && base.Kind == token.KindDirective && len(pieces) == 1 ||
+					len(pieces) == 2 && pieces[0].Text == leftText && pieces[1].Text == rightText {
+					pieces = []Token{toks[idx-1], toks[idx+1]}
+					pieces[1].layout = laid | pasted
+				}
+				merged = append(merged, pieces...)
 			}
 		}
 
-		rest := idx + 1
-		if haveRight {
-			rest = idx + 2
-		}
 		merged = append(merged, toks[rest:]...)
 		toks = merged
 	}

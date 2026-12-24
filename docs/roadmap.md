@@ -1128,6 +1128,109 @@ note under it. The history of how v2.0.1 was built is in git.
       rows are (LRM 29.3.4). slang reports them (`-Wudp-row-conflict`). Test:
       `lrm/ch29/29.3.4-udp-overlapping-rows.sv`; the slang corpus cases with
       the `slang-corpus/primitive-rules` reason cover more forms.
+- [x] `bugfix/macro-argument-substitution`: the tokens of a macro expansion
+      keep where its text has white space and new lines, instead of taking it
+      from where each token was written (LRM 22.5.1). So a macro use in an
+      actual, or beside a `` `` ``, is expanded and then joined to what stands
+      against it (`` `EXPAND(`PREFIX, n) `` gives `generic_and2`); a
+      `` `define `` in macro text may be named by a formal, and ends at the new
+      line of that text; and a formal after a `` `` `` in an escaped identifier
+      is substituted. A formal after a backtick names the macro used
+      (`` `define USE(x) `x ``), and a `` `""" `` string keeps its lines. In
+      macro text and actuals a name written against a macro use joins it
+      without a `` `` `` too. In the source itself it is joined and reported
+      (`` foo`M ``): macro text "shall not be split across" an identifier, a
+      keyword or a number (LRM 22.5.1), nor a time literal, which is a number
+      with its unit (`` #10`U ``, LRM 5.8). Two are not reported there: a keyword
+      (`` else`M ``), which is not joined either, and a number's base before
+      its digits (`` 32'd`N ``, LRM 5.7.1), which is. A macro use after a
+      paste with nothing on its left is expanded too. A macro use passed for a
+      formal in an escaped identifier (`` \x_``NAME `` with `` `P ``) is
+      expanded in it, up to the first white space; a string with
+      white space in it is put in whole.
+- [ ] `bugfix/interface-connected-to-itself`: elaboration overflows the stack,
+      which ends the process, on an interface instance connected to its own port,
+      `interface bus(bus s); endinterface` with `bus s(s);` in a module:
+      `computeKey` and `putInterfaceKey` (`elab/specialization.go`) call each
+      other without end. Found by `FuzzElaborate`; do this one first.
+- [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
+      if more than two tokens make it, or if a part alone is no number: with
+      `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are
+      reported, and so are `` `J(8'h, 5) `` and `` 4'``v `` in macro text, by the
+      lexer, which reads the part alone. slang and Verilator read the number (LRM
+      22.5.1). An operator of three parts is read the same way: `<`, `-` and `>`
+      pasted in a row give `< ->`, not `<->`, as in slang; Verilator reads `<->`.
+- [ ] `bugfix/tick-in-macro-text`: a tick in macro text that neither a "(" nor a
+      formal follows at once is reported where the macro is defined, used or not:
+      `` int' x `` with a formal `x`, or a last `` x``' `` (LRM 22.5.1). slang and
+      Verilator accept both. Test: `lrm/ch6/6.24.1-cast-to-macro-argument.sv`.
+      They differ on `` 8'v `` and `` '`N ``, which svparse reports as slang does.
+- [ ] `bugfix/size-before-assignment-pattern`: the lexer drops the size of
+      `8'{1}`, so it is read as `'{1}` and not reported (LRM 10.9). Test:
+      `lrm/ch10/10.9-size-before-assignment-pattern.sv`.
+- [ ] `bugfix/macro-use-in-macro-string`: a macro use in a `` `"..`" `` string,
+      written in the text or passed as an actual, is put in by name:
+      `` `define S(a) `"a`" `` with `` `S(`P) `` gives `"P"`, though LRM 22.5.1
+      has the string include "expansions of embedded macros". slang and
+      Verilator expand it.
+- [ ] `bugfix/line-in-macro-text`: `` `__LINE__ `` in macro text gives the line
+      the text is written on, not the line of the use, the input line being read
+      (LRM 22.13); slang and Verilator give the use's. It is what is left of the
+      corpus case `macro-arg-implicit-concat-after-expansion`.
+- [ ] `bugfix/pasted-keyword`: a keyword made with a paste, `` end``module ``,
+      is read as an identifier (`mergeTokenPaste`); slang and Verilator read
+      the keyword (LRM 22.5.1).
+- [ ] `bugfix/print-for-variable-types`: `ast.StmtString` prints
+      `for (A a = 0, B b = 0; ; )` without the `B`, so the text reads back as two
+      variables of type `A` (LRM 12.7.1; found by `FuzzParseStmtNeverPanics`).
+- [x] `bugfix/pasted-name-origin`: a name pasted from an actual written in the
+      source (`` a``_n ``) has the actual's place and no macro origin, so that
+      lint reports it at the argument. It is marked: `preprocessor.Token.Joined`
+      and `ast.File.Joined` say that the source has another text there. sigils
+      does not read the mark yet.
+- [ ] `bugfix/macro-base-of-number`: a macro whose text is a base alone,
+      `` `define BASE 'h ``, is reported by the lexer as a literal without
+      digits, though the size, the base and the digits may each come from a macro
+      (LRM 5.7.1). Test: `lrm/ch5/5.7.1-macro-base.sv`.
+- [ ] `bugfix/ifdef-condition-starts-on-next-line`: an `` `ifdef `` with nothing
+      after it on its line takes its condition from the next one, unreported,
+      while a condition that goes on on the next line is reported (LRM 22.2,
+      22.6). Test: `lrm/ch22/22.6-ifdef-name-on-next-line.sv`.
+- [ ] `bugfix/macro-name-from-a-use`: a macro name completed by a macro use,
+      `` `m_``a `` with `` `P `` passed for `a`, is not expanded and named, nor
+      is `` `x `` with `` `P `` passed for `x` (reported; slang uses the macro
+      `P` names, Verilator does not); and
+      `` `define `N 5 `` with `` `define N name `` is reported, where slang and
+      Verilator define `name`. Read LRM 22.5.1 on the second first: it gives
+      the name as an identifier.
+- [ ] `bugfix/operator-split-at-use`: an operator split at a macro use in the
+      source is not reported: with `&` as the text of `A`, `` &`A `` gives two
+      `&`, not `&&`. Macro text "shall not be split across" operators either
+      (LRM 22.5.1), but `` a-`NEG `` with `-1` as its text is no split operator,
+      so say first which are to be reported.
+- [ ] `bugfix/ifdef-condition-from-a-use`: a macro use passed for the formal that
+      is an `` `ifdef `` condition in macro text is reported as no condition,
+      though "Macro expansion shall occur within a compiler directive" (LRM
+      22.2). slang expands it.
+- [ ] `bugfix/protect-data-block-outside-envelope`: a `` `pragma protect
+      data_block `` outside a begin_protected block is an error (LRM 34.5.15),
+      not reported.
+- [ ] `feature/elaboration-total-budget`: each constant evaluation, the number
+      of instances, generate loops and macro expansion have limits, but one
+      elaboration has none in total, so a design of many instances that each
+      run a long constant function can take minutes or hours. Give
+      `elab.Options` a total step budget, well above any real design, with one
+      diagnostic that says what was running and how to raise it; when it is
+      spent, stop cleanly, mark the design incomplete and give no partial value
+      as correct (note `elaboration-has-no-total-work-budget.md`).
+- [ ] `bugfix/undeclared-call-outside-elaborated-tree`: a call of a function or
+      task that nothing declares is reported by elaboration only, as it may be
+      an upward call (LRM 23.8, 23.8.1, 26.3), so in a module that is never
+      instantiated (`--top top` and `initial n = nosuch(1);` in `spare`), in a
+      file the name check binds after elaboration, or past an elaboration limit
+      it is not reported at all. A decision: accept it, report it from the name
+      check when its module has no instance, or have sigils check names first
+      (note `undeclared-call-outside-elaborated-tree-not-reported.md`).
 
 ## Decisions to make
 
@@ -1145,6 +1248,23 @@ note under it. The history of how v2.0.1 was built is in git.
   svparse and slang both report it as a redefinition.
 - Are the `latch-inferred` sites only svparse reports right? There are 31 in
   cvw and 11 in rsd that nobody has checked (`scripts/cmp.py`).
+
+Decided:
+
+- The condition of an `` `ifdef `` does not go on on the next line, in source or
+  in macro text: "Unless specified below as supporting multiple lines, compiler
+  directives shall be all on one line" (LRM 22.2), and 22.6 does not specify it.
+  slang and Verilator accept it.
+- `` \x.NAME.y `` in macro text, with no `` `` ``, is one identifier (LRM 5.6.1),
+  so a formal in it is not substituted, as in slang; Verilator substitutes it.
+- A macro use written in an escaped identifier of macro text is expanded after a
+  `` `` ``, as in slang, and is only characters of the name before the first one.
+- White space that an empty formal leaves at the end of an actual is dropped, as
+  it is when written there: `` `O(p q) `` with `xa` and nothing passes `xa`.
+  Verilator agrees; slang keeps the space, but only if a formal leaves it.
+- `` \NAME `` with an actual that is not one name, `a.b`, stays as written: the
+  LRM does not say what it gives, and the tools differ (slang `a.b`, Verilator
+  `` \a.b ``).
 
 ## Performance
 

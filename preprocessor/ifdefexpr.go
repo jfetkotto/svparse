@@ -11,7 +11,7 @@ const maxIfdefDepth = 256
 // false if it is neither. With decided set, the chain's branch is already
 // chosen: the condition is read, and no macro is looked up, so that it is not
 // recorded as one this text depends on.
-func (p *preprocessor) condition(src *tokenSource, decided bool) (value, ok bool) {
+func (p *preprocessor) condition(directive Token, src *tokenSource, decided bool) (value, ok bool) {
 	first, ok := p.next(src)
 	switch {
 	case !ok:
@@ -21,14 +21,15 @@ func (p *preprocessor) condition(src *tokenSource, decided bool) (value, ok bool
 	case first.Kind != token.KindLParen:
 		return false, false
 	}
-	c := condReader{p: p, src: src, line: first.Line, decided: decided}
+	c := condReader{p: p, src: src, directive: directive, line: first.Line, decided: decided}
 	value = c.expression(0)
 	return value, c.expect(token.KindRParen) && !c.failed
 }
 
 type condReader struct {
-	p   *preprocessor
-	src *tokenSource
+	p         *preprocessor
+	src       *tokenSource
+	directive Token
 	// line is the directive's. The expression ends with it, so that one left
 	// open does not take the code below.
 	line    int
@@ -38,7 +39,7 @@ type condReader struct {
 
 func (c *condReader) peek() Token {
 	t, ok := c.p.peek(c.src)
-	if !ok || t.Line != c.line {
+	if !ok || nextLine(c.directive, t, c.line) {
 		c.failed = true
 		return Token{}
 	}

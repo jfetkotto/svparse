@@ -143,6 +143,10 @@ func FuzzPreprocessNeverPanics(f *testing.F) {
 	for _, s := range seeds {
 		f.Add(s)
 	}
+	for _, tc := range expansionCases {
+		f.Add(tc.src)
+		f.Add(tc.src[:len(tc.src)*3/4])
+	}
 	r := integrationResolver()
 	f.Fuzz(func(t *testing.T, src string) {
 		Preprocess("root.sv", src, r)

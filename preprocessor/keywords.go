@@ -89,7 +89,7 @@ func legacyKeywords(version string) map[string]bool {
 // reserved words are keywords: the others (`logic`, `bit`, ...) are plain
 // identifiers there (LRM 22.14).
 func (p *preprocessor) handleBeginKeywords(directiveTok Token, src *tokenSource) {
-	arg := p.collectLogicalLine(src, directiveTok.Line)
+	arg := p.collectLogicalLine(directiveTok, src, directiveTok.Line).toks
 	var set func(string) bool
 	if p.designDepth > 0 {
 		p.errorf(directiveTok.File, directiveTok.Line, directiveTok.Character, "22.14", "`begin_keywords is illegal inside a design element")
@@ -128,7 +128,10 @@ var knownKeywordVersions = map[string]bool{
 // `begin_keywords region does not reserve to an identifier.
 func (p *preprocessor) emit(tok Token) {
 	p.settle(&tok)
-	p.trackDesignElement(tok)
+	if tok.Kind == token.KindKeyword {
+		last, _ := p.last()
+		p.trackDesignElement(tok, last.Text)
+	}
 	p.put(tok)
 }
 
@@ -138,7 +141,7 @@ func (p *preprocessor) emit(tok Token) {
 // takes the `default_nettype and `unconnected_drive in force (LRM 22.8, 22.9).
 func (p *preprocessor) settle(tok *Token) {
 	if tok.Kind == token.KindKeyword && len(p.keywords) > 0 {
-		if set := p.keywords[len(p.keywords)-1]; set != nil && !set(tok.Text) {
+		if !p.reserved(*tok) {
 			tok.Kind = token.KindIdent
 			tok.Demoted = true
 		}
@@ -160,6 +163,16 @@ func (p *preprocessor) settle(tok *Token) {
 	}
 }
 
+// reserved reports whether tok is a keyword that the `begin_keywords region in
+// force, if any, reserves (LRM 22.14).
+func (p *preprocessor) reserved(tok Token) bool {
+	if tok.Kind != token.KindKeyword || len(p.keywords) == 0 {
+		return tok.Kind == token.KindKeyword
+	}
+	set := p.keywords[len(p.keywords)-1]
+	return set == nil || set(tok.Text)
+}
+
 // outChunk is the number of tokens in each chunk of output after the first.
 const outChunk = 16384
 
@@ -170,11 +183,38 @@ const outChunk = 16384
 // includes (uvm_pkg.sv, 278,000 tokens of 88 bytes) copied its output about
 // five times over by append's growth, twice by doubling.
 func (p *preprocessor) put(tok Token) {
+	if p.split != 0 || p.joining != nil {
+		p.endJoin()
+	}
 	if len(p.out) == cap(p.out) && cap(p.out) > 0 {
 		p.done = append(p.done, p.out)
 		p.out = make([]Token, 0, outChunk)
 	}
+	tok.layout = 0
 	p.out = append(p.out, tok)
+}
+
+// beforeLast is the text of the token put before the last one, if any.
+func (p *preprocessor) beforeLast() string {
+	n := len(p.out)
+	if n > 1 {
+		return p.out[n-2].Text
+	}
+	if d := len(p.done); d > 0 { // chunks set aside are full
+		c := p.done[d-1]
+		return c[len(c)-2+n].Text
+	}
+	return ""
+}
+
+// setLast replaces the token put last, which there must be.
+func (p *preprocessor) setLast(tok Token) {
+	tok.layout = 0
+	out := p.out
+	if len(out) == 0 {
+		out = p.done[len(p.done)-1]
+	}
+	out[len(out)-1] = tok
 }
 
 // last is the token put last, if any.

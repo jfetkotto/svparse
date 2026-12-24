@@ -778,18 +778,15 @@ slang/preprocessor/escaped-name-at-end-of-macro-stringify-is-a-continuation	wron
 slang/preprocessor/file-location-of-macro-body-and-macro-argument-tokens	wrong-line extra=2,5	slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/invalid-macro-concatenation-regress-gh-1484	wrong-line missing=4 extra=2	svparse-undeclared-names-not-reported, slang-corpus/not-bugs
 slang/preprocessor/line-directive-split-across-lines	false-reject extra=2,3,4	slang-corpus/unsure
-slang/preprocessor/macro-arg-concat-with-multiple-adjacent-tokens	false-reject extra=4,10	slang-corpus/escaped-identifier-as-macro-name, svparse-macro-paste-leaves-parts-unexpanded, slang-corpus/triple-quoted-string-in-macro and 1 more
-slang/preprocessor/macro-arg-implicit-concat-after-expansion	false-reject extra=3	svparse-macro-paste-leaves-parts-unexpanded, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
+slang/preprocessor/macro-arg-implicit-concat-after-expansion	false-reject extra=3	`__LINE__ in macro text gives the line of the text, not of the use (22.13; roadmap bugfix/line-in-macro-text)
 slang/preprocessor/macro-bonkers-arg-substitution	wrong-line missing=5 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/macro-concat-into-block-comment-missing-terminator	wrong-line missing=12 extra=4	slang-corpus/preprocessor-diagnostics-missing, slang-corpus/unsure
 slang/preprocessor/macro-concat-into-line-comment	false-reject extra=2	slang-corpus/unsure
 slang/preprocessor/macro-concat-whitespace-bug	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/macro-consecutive-pastes	wrong-line missing=5,6 extra=2	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/preprocessor-diagnostics-missing and 1 more
-slang/preprocessor/macro-defining-new-macro-with-newlines	false-reject extra=4,13	svparse-define-of-a-formal-name-rejected, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/unsure
-slang/preprocessor/macro-directive-token-substitution-via-arg	wrong-line missing=5 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/macro-directive-token-substitution-via-arg	wrong-line missing=5 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/macro-expansion-with-asterisks-regress	wrong-line missing=3 extra=5	slang-corpus/not-bugs
 slang/preprocessor/macro-indirect-ifdef-branch	wrong-line missing=5 extra=4,7	slang-corpus/unsure, slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
-slang/preprocessor/macro-inside-an-escaped-identifier	false-reject extra=4	svparse-macro-paste-leaves-parts-unexpanded
 slang/preprocessor/macro-meta-repetition	wrong-line missing=11 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/macro-named-with-keyword	wrong-line missing=3 extra=2	slang-corpus/triple-quoted-string-in-macro, svparse-const-ref-in-body-declaration-rejected
 slang/preprocessor/macro-string-expansions	wrong-line missing=7,8,9,10,11,16,17,18,21,22,23,25,26 extra=2,3,4,5	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure
@@ -797,17 +794,14 @@ slang/preprocessor/macro-string-expansions-2	wrong-line missing=7,8 extra=4	slan
 slang/preprocessor/macro-stringify-escapes-are-processed-correctly	false-accept missing=4,5	slang-corpus/elaboration-severity-from-macro
 slang/preprocessor/macro-stringify-missing-quote	wrong-line missing=3 extra=2	the same damage, reported on other lines (slang-corpus/README)
 slang/preprocessor/macro-triple-quoted-stringify	false-reject extra=5,7	slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
-slang/preprocessor/macro-usage-of-nested-define-within-same-expansion-gh-2030	false-reject extra=4,8,9	slang-corpus/define-inside-define-with-continuation, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/unsure
 slang/preprocessor/macro-with-block-comment	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/macro-with-line-comment	wrong-line missing=5 extra=2	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/macro-with-line-comment-with-continuation	wrong-line missing=5 extra=2,3	slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
-slang/preprocessor/macro-with-nested-ifdef-regress-gh-1677	wrong-line extra=11	svparse-define-of-a-formal-name-rejected, slang-corpus/unsure
 slang/preprocessor/mismatch-macro-stringification-delimiters	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/triple-quoted-string-in-macro
 slang/preprocessor/nested-ifdef-and-macros	wrong-line missing=9 extra=2	slang-corpus/triple-quoted-string-in-macro, slang-corpus/protected-envelope-not-skipped
-slang/preprocessor/nested-macro-with-different-body-locations	wrong-line missing=9 extra=4	svparse-define-of-a-formal-name-rejected, slang-corpus/not-bugs, slang-corpus/unsure
-slang/preprocessor/nested-token-paste-in-parameterized-macro-gh-1782	false-reject extra=4,18,31,52,53	slang-corpus/triple-quoted-string-in-macro, slang-corpus/escaped-identifier-as-macro-name, slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/nested-macro-with-different-body-locations	wrong-line missing=9 extra=4	the text expands to no declaration: svparse reports it where the text is written, slang at the use
 slang/preprocessor/newline-handling-in-macros-with-comments-and-triple-quoted-s	wrong-line missing=3,9,13 extra=12	svparse-undeclared-names-not-reported, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure
-slang/preprocessor/non-macro-replacement-with-backtick-crash-regress	wrong-line missing=4 extra=2	slang-corpus/not-bugs, slang-corpus/unsure
+slang/preprocessor/non-macro-replacement-with-backtick-crash-regress	wrong-line extra=3	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/not-recursive-macros	wrong-line missing=6 extra=3	slang-corpus/not-bugs, slang-corpus/unsure
 slang/preprocessor/pragma-expressions-errors	wrong-line missing=3,5,8,10,11,12,13,16,20	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/unsure and 1 more
 slang/preprocessor/pragma-number-parsing-regression-2	false-accept missing=2	slang-corpus/unsure
@@ -818,7 +812,7 @@ slang/preprocessor/pragma-protect-lrm-example	false-reject extra=9,12,14,15,18,2
 slang/preprocessor/pragma-protect-raw-data-with-a-byte-count-that-overruns-the	wrong-line missing=7 extra=5	svparse-undeclared-names-not-reported, slang-corpus/not-bugs, slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/pragma-protect-uuencode	wrong-line missing=6 extra=3,4	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/unsure
 slang/preprocessor/pragma-protect-uuencode-errors	false-reject extra=4	slang-corpus/protected-envelope-not-skipped
-slang/preprocessor/pragma-protect-with-multiline-macro-expansion	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
+slang/preprocessor/pragma-protect-with-multiline-macro-expansion	false-accept missing=5	a data_block outside a begin_protected block is an error (34.5.15), which svparse does not check, in a macro or not
 slang/preprocessor/pragma-protect-wrong-block-byte-count	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/pragma-protect-wrong-line-byte-count	wrong-line extra=3	slang-corpus/protected-envelope-not-skipped
 slang/preprocessor/preproc-stringify-assertion-regress-gh-451	false-reject extra=2	slang-corpus/unsure
@@ -1046,4 +1040,8 @@ sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two di
 
 # ---- lrm ----
 
+lrm/ch5/5.7.1-macro-base.sv	false-reject	bugfix/macro-base-of-number: the lexer reads macro text that is a base alone as a literal without digits, though a macro may give the size, the base or the digits (5.7.1)
+lrm/ch6/6.24.1-cast-to-macro-argument.sv	false-reject	bugfix/tick-in-macro-text: the lexer reports a tick before white space where the macro is defined, though the bracket of the cast (6.24.1) may come from an argument (22.5.1)
+lrm/ch10/10.9-size-before-assignment-pattern.sv	false-accept	bugfix/size-before-assignment-pattern: the lexer drops the size of "8'{" (10.9)
+lrm/ch22/22.6-ifdef-name-on-next-line.sv	false-accept	bugfix/ifdef-condition-starts-on-next-line: a condition that starts on the line after the `ifdef is taken from there; a directive is all on one line (22.2)
 lrm/ch29/29.3.4-udp-overlapping-rows.sv	false-accept	bugfix/udp-overlapping-rows: only identical UDP rows are checked for conflicting outputs, not rows that overlap through ? or an edge shorthand (29.3.4)

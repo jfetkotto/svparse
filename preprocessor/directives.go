@@ -133,15 +133,13 @@ func checkTimescale(args []Token) string {
 }
 
 // trackDesignElement follows module/interface/program/package/primitive
-// nesting in the output stream, so `resetall can be refused inside one.
-func (p *preprocessor) trackDesignElement(tok Token) {
+// nesting in the output stream, so `resetall can be refused inside one. prev is
+// the text of the token before tok.
+func (p *preprocessor) trackDesignElement(tok Token, prev string) {
 	if tok.Kind != token.KindKeyword {
 		return
 	}
-	prev := ""
-	if last, ok := p.last(); ok {
-		prev = last.Text
-	}
+	p.depthBefore = p.designDepth
 	switch tok.Text {
 	case "module", "macromodule", "program", "package", "primitive":
 		if prev != "extern" {

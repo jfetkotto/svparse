@@ -52,7 +52,9 @@ func TestDamageDoesNotReachTheNextUnit(t *testing.T) {
 	inserts := []string{`"""`, `"`, "(", "[", "{", "'{", "(*", ")", "begin", "fork", "case (x)",
 		"specify", "specify (a[", "covergroup cg;", "function", "task t;", "randsequence(m)", "table", "extern", "checker c;",
 		"clocking cb @(", "modport m (", "assign x = ", "a.", "if (", "generate", "#(", "virtual", "import \"DPI-C\" ",
-		"`define F(a, b", "`define F(a) a\n`F(x, "}
+		"`define F(a, b", "`define F(a) a\n`F(x, ",
+		"`define", "`define F(a) a``", "`define P p\n`define F(a) a``_x\n`F(`P", "`define F(a) `define a\n`F(", "`define F(a) `define a \\\n x\n`F()",
+		"`define F(a) x\\_``a\n`F(b)", "x`"}
 	files, err := filepath.Glob("../compliance/suites/grammar/*.sv")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)
@@ -122,6 +124,10 @@ func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
 		"`define INFO(a,b) $display(a,b)\nmodule m;\n  initial `INFO(\"a, )\", /* ) */ {b,\n  (c)} // )\nendmodule",
 		"`define INFO(a,b) $display(a,b)\n`define B `INFO(\"x\", 1\nmodule m;\n  initial `B;\nendmodule",
 		"`define F(a, b\nmodule m;\nendmodule",
+		"`define P(a) a\n`define L(x) `x(1\nmodule m;\n  initial `L(P)\nendmodule",
+		"`define L(x) `x\nmodule m;\n  initial `L(\nendmodule",
+		"`define L(x) `x\nmodule m;\n  int a = `L()\nendmodule",
+		"`define EQ =\n`define J(a, b) a``b\nmodule m;\n  initial x `J(<, `EQ\nendmodule",
 		"module m;\nendmodule\n`define F(a, b",
 		"`define F(a, \\\n  b \\\n  = (1\nmodule m;\nendmodule",
 	} {

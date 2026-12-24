@@ -65,6 +65,7 @@ func (p *preprocessor) handleInclude(directiveTok Token, src *tokenSource) {
 	}
 	p.including[resolvedPath] = true
 
+	p.abut = false // the file's text starts and ends lines of its own
 	toks, file := p.lexInclude(resolvedPath, text)
 	p.stack = append(p.stack, &tokenSource{
 		toks:  toks,
