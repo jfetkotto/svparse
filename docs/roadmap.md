@@ -1142,16 +1142,26 @@ note under it. The history of how v2.0.1 was built is in git.
       (`` foo`M ``): macro text "shall not be split across" an identifier, a
       keyword or a number (LRM 22.5.1). Two are not reported there: a keyword
       (`` else`M ``), which is not joined either, and a number's base before
-      its digits (`` 32'd`N ``, LRM 5.7.1), which is. A macro use passed for a
+      its digits (`` 32'd`N ``, LRM 5.7.1), which is. A macro use after a
+      paste with nothing on its left is expanded too. A macro use passed for a
       formal in an escaped identifier (`` \x_``NAME `` with `` `P ``) is
-      expanded in it, up to the first white space.
+      expanded in it, up to the first white space; a string with
+      white space in it is put in whole.
 - [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
       if more than two tokens make it, or if a part alone is no number: with
       `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are
-      reported as a member name missing after the ".", and `` `J(8'h, 5) `` by
-      the lexer, which reads the actual first, as a base without digits; so is
-      `` 4'``v `` in macro text. slang and Verilator read the number (LRM
-      22.5.1).
+      reported, and so are `` `J(8'h, 5) `` and `` 4'``v `` in macro text, by the
+      lexer, which reads the part alone. slang and Verilator read the number (LRM
+      22.5.1). An operator of three parts is read the same way: `<`, `-` and `>`
+      pasted in a row give `< ->`, not `<->`, as in slang; Verilator reads `<->`.
+- [ ] `bugfix/tick-in-macro-text`: a tick in macro text that neither a "(" nor a
+      formal follows at once is reported where the macro is defined, used or not:
+      `` int' x `` with a formal `x`, or a last `` x``' `` (LRM 22.5.1). slang and
+      Verilator accept both. Test: `lrm/ch6/6.24.1-cast-to-macro-argument.sv`.
+      They differ on `` 8'v `` and `` '`N ``, which svparse reports as slang does.
+- [ ] `bugfix/size-before-assignment-pattern`: the lexer drops the size of
+      `8'{1}`, so it is read as `'{1}` and not reported (LRM 10.9). Test:
+      `lrm/ch10/10.9-size-before-assignment-pattern.sv`.
 - [ ] `bugfix/macro-use-in-macro-string`: a macro use in a `` `"..`" `` string,
       written in the text or passed as an actual, is put in by name:
       `` `define S(a) `"a`" `` with `` `S(`P) `` gives `"P"`, though LRM 22.5.1
