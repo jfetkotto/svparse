@@ -149,7 +149,18 @@ var expansionCases = []struct{ name, src, want string }{
 	{"digits after a cast to a use", "`define ID(x) x\n`define C(w, x) `ID(w)``'h``x\n`C((8), F) `C(8, F)", "( 8 ) 'hF 8'hF"},
 	{"size and base", "`define C(w, x) w``'h``x\n`C(8, F)", "8'hF"},
 	{"use written in one", "`define P pre\n`define I(N) \\q_`P``N z\n`I(a)", "\\q_`Pa z"},
-	{"use after a paste in one", "`define P pre\n`define I(N) \\q_```P``N z\n`I(a)", "\\q_```P``N z"},
+	{"use after a paste in one", "`define P pre\n`define I(N) \\q_```P``N z\n`I(a)", `\q_prea z`},
+	{"formal and use in one", "`define P pre\n`define I(N) \\q_``N```P z \\q_``N``[0]`P z \\q_``N``.`P z\n`I(a) `I(b)", `\q_apre z \q_a[0]pre z \q_a.pre z \q_bpre z \q_b[0]pre z \q_b.pre z`},
+	{"use of its own, in the first part and after", "`define P pre\n`define I(N) \\q_`P``N```P z\n`I(a)", "\\q_`Papre z"},
+	{"use of its own with arguments", "`define F(x, y) x+y\n`define I(N) \\q_```F(N,(3))``N``(4) z\n`I(a)", `\q_a+(3)a(4) z`},
+	{"use of its own with arguments, in an argument", "`define F(x, y) x+y\n`define W(x, y) x|y\n`define I(N) `W(\\q_``N```F(1,2)``, , k)\n`I(a)", `\q_a1+2, | k`},
+	{"use of its own named by a formal", "`define P pre\n`define I(N) \\q_``x```N``y z\n`I(P) `I(P.b)", `\q_xprey z \q_xpre.by z`},
+	{"no use of its own", "`define P_a pre\n`define I(N) \\q_``N```NOPE z \\q_``N```P_``N z\n`I(a)", "\\q_a`NOPE z \\q_a`P_a z"},
+	{"characters after a use of its own", "`define P pre\n`define I(N) \\q_```P``_e```NOPE``[0] z \\q_``N```P``.``N``_ z\n`I(a.b)", "\\q_pre_e`NOPE[0] z \\q_a.bpre.a.b_ z"},
+	{"backtick and formal that names no macro", "`define P pre\n`define I(N) \\q_```N``_ z\n`I(`P) `I(7) `I() `I(nope)", "\\q_`pre_ z \\q_`7_ z \\q__ z \\q_`nope_ z"},
+	{"use of its own without formals", "`define P pre\n`define I \\q_``x```P z\n`I", "\\q_``x```P z"},
+	{"text after white space in one", "`define S a b\n`define I(N) \\q_``N``(3)`NOPE z\n`I(`S) `I(a b)", "\\q_a b ( 3 ) NOPE z \\q_a b ( 3 ) NOPE z"},
+	{"question mark digit", "`define D ?\n`define V 4'b1`D\n4'b`D `V x`D 1", "4'b? 4'b1? x ? 1"},
 	// Decided: one name with no paste is one identifier (LRM 5.6.1), and what
 	// "\N " stands for with an actual of several tokens the LRM does not say.
 	{"escaped formal, long actual", "`define I(N) \\N z\n`I(a.b)", `\N z`},
@@ -290,6 +301,64 @@ func TestJoinUndoesKeyword(t *testing.T) {
 	}
 }
 
+// TestJoinedKeywordAfterExtern: a joined keyword opens a design element, or not,
+// by the token before all of its parts, so `resetall and `begin_keywords after an
+// extern declaration or a virtual interface are legal (LRM 22.3, 22.14, 23.5, 25.9).
+func TestJoinedKeywordAfterExtern(t *testing.T) {
+	const defs = "`define F face\n`define U ule\n`define ID(x) x\n`define J(a, b) a``b\n" +
+		"`define VI virtual inter`F ifc v;\n`define EX extern mod`U foo(input a);\n`define MOD mod`U foo;\n"
+	for _, c := range []struct {
+		src    string
+		errors int
+	}{
+		{"module m; `VI endmodule", 0},
+		{"`EX", 0},
+		{"extern `J(`ID(mod), ule) foo(input a);", 0},
+		{"`MOD endmodule", 0},
+		{"`MOD", 1},
+		{"`J(`ID(inter), face) i;", 1},
+		// The token before is the last of a full chunk of the output.
+		{strings.Repeat(";", outChunk-1) + " extern `J(`ID(mod), ule) foo(input a);", 0},
+	} {
+		for _, after := range []string{"`resetall", "`begin_keywords \"1800-2023\"\n`end_keywords"} {
+			_, errs := pp(t, defs+c.src+"\n"+after+"\n")
+			if len(errs) != c.errors {
+				t.Errorf("%.60q, then %q: errors %+v, want %d", c.src, after, errs, c.errors)
+			}
+		}
+	}
+	// The same at every place a chunk can end, the first being as long as the file.
+	for n := range 12 {
+		p := budgetRun(defs+strings.Repeat("`ID(;)", 40+n)+"\nextern `J(`ID(mod), ule) foo(input a);\n`resetall", 100_000)
+		if len(p.errs) != 0 {
+			t.Errorf("%d tokens before: %+v", 40+n, p.errs)
+		}
+	}
+}
+
+// TestKeywordBesideLongName: a keyword at a use in the source stays one beside a
+// name of any length, on either side of the length joinLast takes a shortcut at.
+func TestKeywordBesideLongName(t *testing.T) {
+	for n := longestKeyword - 2; n <= longestKeyword+2; n++ {
+		name := strings.Repeat("n", n)
+		for _, c := range []struct{ src, want string }{
+			{name + "`IFF c", name + " iff c"},
+			{"`ID(" + name + ")iff c", name + " iff c"},
+			{"`IFF`ID(" + name + ")", "iff " + name},
+			{"iff`ID(" + name + ")", "iff " + name},
+			{"`TEXT", name + "iff"},
+		} {
+			toks, errs := pp(t, "`define IFF iff\n`define ID(x) x\n`define TEXT "+name+"`IFF\n"+c.src)
+			if got := strings.Join(texts(toks), " "); got != c.want || len(errs) != 0 {
+				t.Errorf("%q: got %q, errors %+v", c.src, got, errs)
+			}
+		}
+		if _, errs := pp(t, "`define X x\n"+name+"`X"); len(errs) != 1 || errs[0].Clause != "22.5.1" {
+			t.Errorf("a split name of %d: errors %+v", n+1, errs)
+		}
+	}
+}
+
 // TestJoinChainSteps: a chain of joins costs what each adds, not the text so
 // far each time, in macro text, in the source and in an escaped name; and one of
 // numbers, which are lexed again at each join, is charged for that and stops.
@@ -339,16 +408,16 @@ func TestLongestKeyword(t *testing.T) {
 // name is left whole.
 func TestSplitEscapedCharged(t *testing.T) {
 	const parts = 5000
-	src := "`define F(B) \\x" + strings.Repeat("``A", parts) + "```P ;\n"
+	src := "`define P p\n`define F \\x" + strings.Repeat("``A", parts) + "```P ;\n"
 	base := budgetRun(src, maxPreprocessSteps).steps
-	one := budgetRun(src+"`F(1)\n", maxPreprocessSteps)
+	one := budgetRun(src+"`F\n", maxPreprocessSteps)
 	if len(one.errs) != 0 || len(one.output()) != 2 {
 		t.Fatalf("errors %+v, %d tokens", one.errs, len(one.output()))
 	}
 	if n := one.steps - base; n < 2*parts || n > 3*parts {
 		t.Errorf("a use took %d steps, want about two for each of %d parts", n, parts)
 	}
-	p := budgetRun(src+strings.Repeat("`F(1)\n", 1000), 200_000)
+	p := budgetRun(src+strings.Repeat("`F\n", 1000), 200_000)
 	if len(p.errs) != 1 || len(budgetErrors(p)) != 1 || p.steps > 200_000+3*parts {
 		t.Errorf("%d steps, errors %+v; want the budget spent", p.steps, p.errs)
 	}
@@ -357,8 +426,8 @@ func TestSplitEscapedCharged(t *testing.T) {
 // TestSplitAtUse: a name or number whose parts meet at the edge of a macro use
 // written in the source itself is one token, reported once (LRM 22.5.1).
 func TestSplitAtUse(t *testing.T) {
-	const defs = "`define M _v\n`define F foo\n`define ID(x) x\n`define E\n`define N 5\n`define EN `E`N\n`define ELSE else\n`define END end\n`define W 32\n`define G(x) x``_g\n"
-	const line = 10
+	const defs = "`define M _v\n`define F foo\n`define ID(x) x\n`define E\n`define N 5\n`define EN `E`N\n`define ELSE else\n`define END end\n`define W 32\n`define G(x) x``_g\n`define EQ =\n`define AMP &\n"
+	const line = 12
 	for _, tc := range []struct {
 		src, want string
 		token     string // the token reported, if any
@@ -375,11 +444,12 @@ func TestSplitAtUse(t *testing.T) {
 		{"foo`EN", "foo5", "foo5", 3},
 		{"foo`E()_v", "foo ( ) _v", "", 0},
 		{"foo`ID()_v", "foo_v", "foo_v", 8},
-		{"foo`__LINE__", "foo11", "foo11", 3},
+		{"foo`__LINE__", "foo13", "foo13", 3},
 		{"foo`G(`F)", "foofoo_g", "foofoo_g", 3},
 		{"10`ID(ns)", "10ns", "10ns", 2},
 		{"else`M `ELSE`M `ELSE`END `ID(end)x", "else _v else _v else end end x", "", 0},
 		{"32'd`N 'sh`N `W'd5 4'b0 `N", "32'd5 'sh5 32 'd5 4'b0 5", "", 0},
+		{"a<`EQ b &`AMP c", "a < = b & & c", "", 0},
 		{"foo `M (`N) `F /**/`M `ID(a`M) `G(`F)", "foo _v ( 5 ) foo _v a_v foo_g", "", 0},
 		{"`begin_keywords \"1364-1995\"\nlogic`M\n`end_keywords", "logic_v", "logic_v", 5},
 	} {

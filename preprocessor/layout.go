@@ -245,33 +245,27 @@ func (p *preprocessor) isLast(tok Token) bool {
 // so joins nothing but the parts of one split at a paste (joinName); a macro use
 // left in the output is not expanded text.
 //
-// "The text specified for macro text shall not be split across" an identifier,
-// a keyword or a number (LRM 22.5.1). Where the edge between the two is in the
-// source itself, not within macro text or an actual argument, the token is
-// joined and reported, once for all of its parts. Two of them are not such a
-// token: a keyword stays one, as "else" does before a use that starts with a
-// name; and a number's base may be followed by its digits from a macro (LRM
-// 5.7.1).
+// "The text specified for macro text shall not be split across" comments,
+// numbers, string literals, identifiers, keywords and operators (LRM 22.5.1).
+// Where the edge between the two is in the source itself, not within macro text
+// or an actual argument, a split identifier or number is joined and reported,
+// once for all of its parts; a time literal is a number with its unit (LRM 5.8).
+// Two are not such a token: a keyword stays one, as "else" does before a use that
+// starts with a name; and a number's base may be followed by its digits from a
+// macro (LRM 5.7.1). An operator split at a use is neither joined nor reported:
+// "a-`NEG" with -1 for NEG means a - -1. String literals and comments are read
+// whole by the lexer, before any use is expanded.
 func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
 	if partOfName(tok, src) && p.joinName(tok, gap) {
 		return true
 	}
 	paste := tok.layout&pasted != 0
-	if !p.abut || gap || !paste && !identifierTail(tok.Text) {
+	if !p.abut || gap || !paste && !identifierTail(tok.Text) && tok.Text != "?" { // a digit too (LRM 5.7.1)
 		return false
 	}
 	last, ok := p.last()
 	if !ok || last.Text == "" || last.Text[0] == '\\' {
 		return false
-	}
-	if last.Kind == token.KindIdent && len(last.Text) >= longestKeyword && identifierTail(tok.Text) {
-		if !p.charge(len(tok.Text)/textPerStep, tok) {
-			p.stack = nil
-			return true
-		}
-		last.Text, last.Joined = p.grow(last.Text, tok.Text), true
-		p.putJoined(last, tok, p.splitEdge(&tok, src))
-		return true
 	}
 	switch last.Kind {
 	case token.KindIdent, token.KindKeyword, token.KindIntLiteral, token.KindRealLiteral:
@@ -288,6 +282,15 @@ func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
 	}
 	if edge != nil && (last.Kind == token.KindKeyword || p.reserved(tok)) {
 		return false
+	}
+	if last.Kind == token.KindIdent && len(last.Text) >= longestKeyword && identifierTail(tok.Text) {
+		if !p.charge(len(tok.Text)/textPerStep, tok) {
+			p.stack = nil
+			return true
+		}
+		last.Text, last.Joined = p.grow(last.Text, tok.Text), true
+		p.putJoined(last, tok, edge)
+		return true
 	}
 	// Each join lexes the text so far: a chain of them is charged for it.
 	if !p.charge((len(last.Text)+len(tok.Text))/textPerLex, tok) {
@@ -311,7 +314,7 @@ func (p *preprocessor) joinLast(tok Token, src *tokenSource, gap bool) bool {
 		p.designDepth = p.depthBefore
 	}
 	p.settle(&joined)
-	p.trackDesignElement(joined)
+	p.trackDesignElement(joined, p.beforeLast())
 	p.putJoined(joined, tok, edge)
 	return true
 }
@@ -423,8 +426,10 @@ func (p *preprocessor) putUse(tok Token, src *tokenSource) {
 // the parts again.
 //
 // A macro use in the actual of a part is expanded after that, as any is, and
-// joined to the name by joinName. A use written in the identifier itself is only
-// some of its characters: that identifier is left whole.
+// joined to the name by joinName. So is a use written after a paste in the
+// identifier itself, with the arguments written there. One that is not after a
+// paste, or not a macro, is only some of its characters; and in a macro without
+// formals, an identifier with such a use is left whole, as slang has both.
 //
 // It reports false if the step budget is spent.
 func (p *preprocessor) splitEscaped(def *macroDef, use Token) (*macroDef, bool) {
@@ -433,6 +438,13 @@ func (p *preprocessor) splitEscaped(def *macroDef, use Token) (*macroDef, bool) 
 	}
 	if !slices.ContainsFunc(def.body, func(t Token) bool { return holds(&t) }) {
 		return def, true
+	}
+	if !p.charge(len(def.params), use) {
+		return nil, false
+	}
+	formals := make(map[string]bool, len(def.params))
+	for _, f := range def.params {
+		formals[f.name] = true
 	}
 	var body []Token
 	for i, t := range def.body {
@@ -448,7 +460,8 @@ func (p *preprocessor) splitEscaped(def *macroDef, use Token) (*macroDef, bool) 
 		if !p.charge(len(parts), use) {
 			return nil, false // also if it stays whole: it was split to know
 		}
-		if slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective }) {
+		p.nameParts(formals, parts)
+		if !def.isFunctionLike && slices.ContainsFunc(parts, func(part Token) bool { return part.Kind == token.KindDirective }) {
 			parts = []Token{t}
 		}
 		parts[0].layout |= bodyLayout(def.body, i)
@@ -460,10 +473,7 @@ func (p *preprocessor) splitEscaped(def *macroDef, use Token) (*macroDef, bool) 
 }
 
 // splitName is the parts of the escaped identifier t and the pastes between
-// them, or t alone if a part is not whole tokens. A part that names nothing is
-// only characters of the identifier, and no token: its bracket or comma is none
-// of an argument list, neither of a macro use in the actual beside it nor of one
-// the identifier is an actual of.
+// them, or t alone if a part is not whole tokens.
 func splitName(t Token) []Token {
 	name, rest, _ := strings.Cut(t.Text, "``")
 	toks, errs := lexer.Lex("``" + rest)
@@ -484,14 +494,68 @@ func splitName(t Token) []Token {
 		if r.Kind == token.KindEOF {
 			continue
 		}
-		if r.Kind != token.KindPaste && r.Kind != token.KindIdent && r.Kind != token.KindDirective {
-			r.Kind = token.KindInvalid
-		}
 		part := t
 		part.Kind, part.Text, part.Character, part.layout = r.Kind, r.Text, at+r.Character, laid|inName
 		out = append(out, part)
 	}
 	return out
+}
+
+// nameParts makes each of the parts of an escaped identifier (splitName) that
+// names nothing only characters of it, KindInvalid: a bracket or comma is none of
+// an argument list, neither of a macro use in the actual beside it nor of one the
+// identifier is an actual of. Those of the arguments of a use written in the
+// identifier stay what they are.
+func (p *preprocessor) nameParts(formals map[string]bool, parts []Token) {
+	depth := 0
+	takesArgs := false // the part before is a use that a "(" may follow
+	for i := range parts {
+		part := &parts[i]
+		if depth > 0 || takesArgs && part.Kind == token.KindLParen {
+			switch part.Kind {
+			case token.KindLParen, token.KindLBrace, token.KindLBrack, token.KindTickLBrace, token.KindAttrOpen:
+				depth++
+			case token.KindRParen, token.KindRBrace, token.KindRBrack, token.KindAttrClose:
+				depth--
+			}
+			takesArgs = false
+			continue
+		}
+		takesArgs = false
+		switch part.Kind {
+		case token.KindPaste, token.KindIdent:
+		case token.KindDirective:
+			switch m, ok := p.lookup(part.Text); {
+			case formals[part.Text]:
+				takesArgs = true
+			case ok:
+				takesArgs = m.isFunctionLike
+			case !p.isUse(part.Text):
+				part.Kind, part.Text = token.KindInvalid, "`"+part.Text
+			}
+		default:
+			part.Kind = token.KindInvalid
+		}
+	}
+}
+
+// inNameOnly reports whether tok is only characters of an escaped identifier
+// (nameParts).
+func inNameOnly(tok Token) bool {
+	return tok.Kind == token.KindInvalid && tok.layout&inName != 0
+}
+
+// afterName is the token that tok, only characters of an escaped identifier
+// (nameParts), is when that has ended before it, at white space in the text of
+// an earlier part.
+func afterName(tok Token) Token {
+	if !inNameOnly(tok) {
+		return tok
+	}
+	if toks, errs := lexer.Lex(tok.Text); len(errs) == 0 && len(toks) == 2 {
+		tok.Kind, tok.Text = toks[0].Kind, toks[0].Text
+	}
+	return tok
 }
 
 // escapedFormal is the actual of the formal the escaped identifier text names:

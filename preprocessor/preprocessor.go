@@ -499,6 +499,10 @@ func (p *preprocessor) run() {
 				}
 				p.seam = false
 			}
+			if tok = afterName(tok); tok.Kind == token.KindDirective {
+				p.handleDirective(tok, src)
+				continue
+			}
 			p.emit(tok)
 		}
 	}

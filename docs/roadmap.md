@@ -1140,7 +1140,8 @@ note under it. The history of how v2.0.1 was built is in git.
       macro text and actuals a name written against a macro use joins it
       without a `` `` `` too. In the source itself it is joined and reported
       (`` foo`M ``): macro text "shall not be split across" an identifier, a
-      keyword or a number (LRM 22.5.1). Two are not reported there: a keyword
+      keyword or a number (LRM 22.5.1), nor a time literal, which is a number
+      with its unit (`` #10`U ``, LRM 5.8). Two are not reported there: a keyword
       (`` else`M ``), which is not joined either, and a number's base before
       its digits (`` 32'd`N ``, LRM 5.7.1), which is. A macro use after a
       paste with nothing on its left is expanded too. A macro use passed for a
@@ -1202,6 +1203,15 @@ note under it. The history of how v2.0.1 was built is in git.
       `` `define `N 5 `` with `` `define N name `` is reported, where slang and
       Verilator define `name`. Read LRM 22.5.1 on the second first: it gives
       the name as an identifier.
+- [ ] `bugfix/operator-split-at-use`: an operator split at a macro use in the
+      source is not reported: with `&` as the text of `A`, `` &`A `` gives two
+      `&`, not `&&`. Macro text "shall not be split across" operators either
+      (LRM 22.5.1), but `` a-`NEG `` with `-1` as its text is no split operator,
+      so say first which are to be reported.
+- [ ] `bugfix/ifdef-condition-from-a-use`: a macro use passed for the formal that
+      is an `` `ifdef `` condition in macro text is reported as no condition,
+      though "Macro expansion shall occur within a compiler directive" (LRM
+      22.2). slang expands it.
 - [ ] `bugfix/protect-data-block-outside-envelope`: a `` `pragma protect
       data_block `` outside a begin_protected block is an error (LRM 34.5.15),
       not reported.
@@ -1247,6 +1257,11 @@ Decided:
   slang and Verilator accept it.
 - `` \x.NAME.y `` in macro text, with no `` `` ``, is one identifier (LRM 5.6.1),
   so a formal in it is not substituted, as in slang; Verilator substitutes it.
+- A macro use written in an escaped identifier of macro text is expanded after a
+  `` `` ``, as in slang, and is only characters of the name before the first one.
+- White space that an empty formal leaves at the end of an actual is dropped, as
+  it is when written there: `` `O(p q) `` with `xa` and nothing passes `xa`.
+  Verilator agrees; slang keeps the space, but only if a formal leaves it.
 - `` \NAME `` with an actual that is not one name, `a.b`, stays as written: the
   LRM does not say what it gives, and the tools differ (slang `a.b`, Verilator
   `` \a.b ``).

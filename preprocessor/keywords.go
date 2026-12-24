@@ -128,7 +128,10 @@ var knownKeywordVersions = map[string]bool{
 // `begin_keywords region does not reserve to an identifier.
 func (p *preprocessor) emit(tok Token) {
 	p.settle(&tok)
-	p.trackDesignElement(tok)
+	if tok.Kind == token.KindKeyword {
+		last, _ := p.last()
+		p.trackDesignElement(tok, last.Text)
+	}
 	p.put(tok)
 }
 
@@ -189,6 +192,19 @@ func (p *preprocessor) put(tok Token) {
 	}
 	tok.layout = 0
 	p.out = append(p.out, tok)
+}
+
+// beforeLast is the text of the token put before the last one, if any.
+func (p *preprocessor) beforeLast() string {
+	n := len(p.out)
+	if n > 1 {
+		return p.out[n-2].Text
+	}
+	if d := len(p.done); d > 0 { // chunks set aside are full
+		c := p.done[d-1]
+		return c[len(c)-2+n].Text
+	}
+	return ""
 }
 
 // setLast replaces the token put last, which there must be.
