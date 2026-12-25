@@ -800,9 +800,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `perf/class-body-specializations`: win back the time that lint takes
       since a class body names the specializations it means, where it was given
       the declared class for nothing. Medians of 12 runs, with devel before it
-      (19bf55b4) first: riscv-dv 320 and 370 ms, 351 and 407 MB, 13.2 and 14.5 G
-      instructions; uvm 220 and 240 ms, 256 and 261 MB; tnoc 490 and 500 ms, 460
-      and 431 MB. In a profile of riscv-dv the largest part is
+      (19bf55b4) first: riscv-dv 330 and 370 ms, 350 and 401 MB, 13.3 and 14.5 G
+      instructions; uvm 220 and 250 ms, 256 and 263 MB; tnoc 490 and 500 ms, 450
+      and 439 MB. In a profile of riscv-dv the largest part is
       `binder.specializeArgs`, some 15 ms of CPU a run, half of it under
       `checkSpecializations`, with the allocation and collection that its
       binders, environments and maps bring: the same `#(...)` is worked out
