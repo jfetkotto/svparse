@@ -491,6 +491,10 @@ func (b *binder) eval(be BoundExpr) (Const, bool) {
 	if env.limit {
 		return Const{}, false
 	}
+	if p := b.probing(); p != nil && !p.plain {
+		c, _, ok := b.probeValue(be)
+		return c, ok
+	}
 	b.refusing = append(b.refusing, false)
 	c, ok := b.evalIn(env, be)
 	k := len(b.refusing) - 1
@@ -699,6 +703,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	env := b.environment()
 	if c, ok := env.cache[sym]; ok {
 		return c, true
+	}
+	if p := b.probing(); p != nil {
+		return b.probeParamValue(p, env, sym)
 	}
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
 	if v, ok := b.m.pkgParams.Load(sym); ok && shared {

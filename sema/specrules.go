@@ -14,11 +14,13 @@ import (
 // at in a class, if it is defined in terms of itself through a specialization
 // in a way the declarations of the typedefs alone do not show
 // (selfReferenceRules): through a parameter the specialization leaves at its
-// default, as in "class C #(int i, int W = $bits(C#(i+1)::A)); typedef logic
-// [W:0] A;", or the type of a variable or function. A type is declared before
-// it is referred to (LRM 6.18), so one that needs itself is none. Whether a
-// default is needed depends on what each reference gives a value, so once the
-// declarations show that there may be a cycle, the type is worked out to see.
+// default, or the type of a variable or function. A type is declared before it
+// is referred to (LRM 6.18), so one that needs itself is none. In "class C
+// #(int i, int W = $bits(C#(i+1)::A)); typedef logic [W:0] A;" that is said of
+// W, whose default no reference can use, and not of A, which is a type where W
+// is given. Whether a default is needed depends on what each reference gives a
+// value, so once the declarations show that there may be a cycle, the type is
+// worked out to see.
 func (c *nameChecker) specializationRules(sym *Symbol, at ast.Position) {
 	if sym.Scope == nil || sym.Scope.Kind != ScopeClass || !c.mayLoop(sym) {
 		return
@@ -34,7 +36,8 @@ func (c *nameChecker) specializationRules(sym *Symbol, at ast.Position) {
 }
 
 // probeParam works out the type of the class parameter sym, declared as p, or
-// its default if it is a type parameter.
+// its default if it is a type parameter, and the types that the default
+// of a value parameter names.
 func (b *binder) probeParam(sym *Symbol, p *ast.Parameter) {
 	if !b.env.chain.probe.follow(probeRef{sym: sym}, true) {
 		return
@@ -42,6 +45,9 @@ func (b *binder) probeParam(sym *Symbol, p *ast.Parameter) {
 	defer b.env.chain.probe.done()
 	if p.Type.Name != "type" {
 		b.varType(&p.Type, p.UnpackedDims)
+		if p.DefaultExpr != nil && !ParamIsLocal(sym) {
+			b.bindSelf(p.DefaultExpr)
+		}
 	} else if p.DefaultExpr != nil {
 		b.typeFromName(p.DefaultExpr)
 	}
@@ -115,7 +121,7 @@ func (c *nameChecker) valueLoop(s *Scope, p *ast.Parameter) {
 	seen := map[*Symbol]bool{}
 	var leads func(of *Symbol) bool
 	leads = func(of *Symbol) bool {
-		for _, ref := range operandParams(of.Scope, of.Decl.(*ast.Parameter).DefaultExpr) {
+		for _, ref := range operandParams(of) {
 			if ref == sym {
 				return true
 			}
@@ -135,9 +141,14 @@ func (c *nameChecker) valueLoop(s *Scope, p *ast.Parameter) {
 	}
 }
 
-// operandParams are the local value parameters whose values e, written in
-// scope s, always needs.
-func operandParams(s *Scope, e ast.Expr) []*Symbol {
+// operandParams are the local value parameters whose values that of the
+// parameter of always needs. Every operand is evaluated but those that "&&", "||",
+// "->" and "?:" may leave out (LRM 11.3.5) and the argument of a type query
+// such as $bits (LRM 20.6.2). What the body of a function needs depends on its
+// arguments, and what is done with a value in a method or a "with" clause on
+// the array, so they are not looked at.
+func operandParams(of *Symbol) []*Symbol {
+	s := of.Scope
 	var out []*Symbol
 	add := func(sym *Symbol) {
 		if sym != nil && sym.Kind == SymParameter && ParamIsLocal(sym) && sym.Scope != nil {
@@ -146,41 +157,108 @@ func operandParams(s *Scope, e ast.Expr) []*Symbol {
 			}
 		}
 	}
-	var visit func(e ast.Expr, depth int)
-	visit = func(e ast.Expr, depth int) {
+	var visit func(depth int, list ...ast.Expr)
+	visit = func(depth int, list ...ast.Expr) {
 		if depth > maxBindDepth {
 			return
 		}
-		switch x := e.(type) {
-		case *ast.Paren:
-			visit(x.X, depth+1)
-		case *ast.Unary:
-			visit(x.X, depth+1)
-		case *ast.Binary:
-			visit(x.X, depth+1)
-			if x.Op != "&&" && x.Op != "||" && x.Op != "->" {
-				visit(x.Y, depth+1)
-			}
-		case *ast.Conditional:
-			visit(x.Cond, depth+1)
-		case *ast.Concat:
-			for _, el := range x.Elems {
-				visit(el, depth+1)
-			}
-		case *ast.Ident:
-			add(s.LookupAt(x.Name, x.Pos()).Symbol)
-		case *ast.ScopedName:
-			if path, ok := scopedPath(x); ok {
-				add(s.LookupQualified(path).Symbol)
+		for _, e := range list {
+			switch x := e.(type) {
+			case *ast.Paren:
+				visit(depth+1, x.X)
+			case *ast.Unary:
+				visit(depth+1, x.X)
+			case *ast.Binary:
+				visit(depth+1, x.X)
+				if x.Op != "&&" && x.Op != "||" && x.Op != "->" {
+					visit(depth+1, x.Y)
+				}
+			case *ast.Conditional:
+				visit(depth+1, x.Cond)
+			case *ast.Inside:
+				visit(depth+1, x.X)
+				visit(depth+1, x.Ranges...)
+			case *ast.ValueRange:
+				visit(depth+1, x.Lo, x.Hi)
+			case *ast.Concat:
+				visit(depth+1, x.Elems...)
+			case *ast.Streaming:
+				visit(depth+1, x.Elems...)
+			case *ast.Replicate:
+				visit(depth+1, x.Count)
+				visit(depth+1, x.Elems...)
+			case *ast.AssignPattern:
+				visit(depth+1, x.Items...)
+			case *ast.PatternItem:
+				visit(depth+1, x.Value)
+			case *ast.Cast:
+				visit(depth+1, x.X)
+			case *ast.Index:
+				visit(depth+1, x.X, x.Index)
+			case *ast.RangeSelect:
+				visit(depth+1, x.X, x.Left, x.Right)
+			case *ast.MemberSelect:
+				visit(depth+1, x.X)
+			case *ast.Call:
+				switch f := x.Func.(type) {
+				case *ast.Ident:
+					if typeQueries[f.Name] {
+						continue
+					}
+				case *ast.ScopedName:
+				default:
+					continue
+				}
+				visit(depth+1, x.Args...)
+			case *ast.NamedArg:
+				visit(depth+1, x.Value)
+			case *ast.Ident:
+				if sym := s.LookupAt(x.Name, x.Pos()).Symbol; !mayMeanOuter(sym, of, x) {
+					add(sym)
+				}
+			case *ast.ScopedName:
+				if path, ok := scopedPath(x); ok {
+					add(s.LookupQualified(path).Symbol)
+				}
 			}
 		}
 	}
-	visit(e, 0)
+	visit(0, of.Decl.(*ast.Parameter).DefaultExpr)
 	return out
 }
 
+// mayMeanOuter reports whether the name x, written in the value of the
+// parameter of and found to be sym, is written before sym's declaration ends
+// and is declared further out too, or imported or inherited. Only what is declared before a reference is visible
+// to it (LRM 26.3), so x is then that other declaration: in "localparam int W
+// = 3; class C; localparam int W = W + 1; endclass" the W of C is 4.
+func mayMeanOuter(sym, of *Symbol, x *ast.Ident) bool {
+	if sym == nil || sym.Scope == nil {
+		return false
+	}
+	at, p := x.Pos(), sym.Decl.Pos()
+	if sym != of && at.File == p.File && at.Expansion == nil && p.Expansion == nil && (p.EndLine < at.Line || p.EndLine == at.Line && p.EndCharacter <= at.Character) {
+		return false
+	}
+	k := key(x.Name)
+	for sc, n := sym.Scope, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+		if other, ok := sc.syms[k]; ok && other != sym {
+			return true
+		}
+		if r, ok := sc.imported(x.Name, 0, nil); ok && r.Symbol != sym {
+			return true
+		}
+		if sc.Kind == ScopeClass {
+			if other, ok := sc.model().inheritedMember(sc, x.Name, nil); ok && other != sym {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // baseLoop reports a value or type that the class cl, declared in s, gives its
-// base class and that needs itself: in "class C #(int i) extends
+// base class and that needs itself through a type: in "class C #(int i) extends
 // B#(C#(i+1)::A);", with "typedef T A;" in B, the A of any C is the A of
 // another (LRM 6.18, 8.25). An A that needs nothing cl gives its base is one
 // whatever the base is specialized with.
@@ -276,8 +354,9 @@ func (m *Model) baseValues(cs *Scope) map[*Symbol]ast.Expr {
 }
 
 // baseParamsIn are the parameters of base classes that e, a value the extends
-// clause of the class with scope s gives, needs: for each member of a class it
-// names, "C#(2)::A", those that the member's type is made of. found, if set, is
+// clause of the class with scope s gives, needs: for each type of a class it
+// names, "C#(2)::A", those that the type is made of. A value it names may be
+// one that a conditional leaves out. found, if set, is
 // called with each such member and where it is named.
 func (m *Model) baseParamsIn(s *Scope, e ast.Expr, found func(name string, at ast.Position, refs []baseParam)) []baseParam {
 	if e == nil {
@@ -286,7 +365,7 @@ func (m *Model) baseParamsIn(s *Scope, e ast.Expr, found func(name string, at as
 	var out []baseParam
 	member := func(path []string, at ast.Position) {
 		class, sym := lookupPath(s, path[:len(path)-1]), lookupPath(s, path)
-		if class == nil || class.Kind != SymClass || class.Child == nil || sym == nil {
+		if class == nil || class.Kind != SymClass || class.Child == nil || sym == nil || !sym.Kind.IsType() {
 			return
 		}
 		given := m.baseValues(class.Child)

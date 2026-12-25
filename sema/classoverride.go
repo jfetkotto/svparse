@@ -49,6 +49,9 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 	env := chain.newEnv()
 	if p := chain.probe; p != nil {
 		ref := probeRef{sym: sym, site: specSite{at: given}, from: p.sites[b.env]}
+		if typ, ok := p.answers[ref]; ok {
+			return typ, true
+		}
 		if !p.follow(ref, false) {
 			// The typedef, or a parameter of its class, is defined in terms
 			// of itself, which LRM 6.18 forbids.
@@ -95,7 +98,9 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
 	typ := nb.typedefType(sym)
 	ds := nb.diags()
-	if chain.probe == nil {
+	if chain.probe != nil {
+		chain.probe.remember(typ, b.env, env)
+	} else {
 		if len(ds) == 0 {
 			chain.done(typ)
 		} else {
@@ -119,6 +124,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 	if !ok {
 		return false
 	}
+	env.chain.probe.gives(env, cs)
 	for j, po := range ov {
 		name := po.Name
 		if name == "" {

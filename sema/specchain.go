@@ -48,6 +48,10 @@ const (
 	// 10 us each. Members already worked out for it count once
 	// (specChain.answers), so what reaches this has that many different ones.
 	maxSpecWork = 1 << 16
+	// maxProbeWork is how many references the name check follows to see
+	// whether a declaration needs itself. Past it nothing is said of the
+	// declaration, and its uses meet the limits above.
+	maxProbeWork = 1 << 12
 	// specWorkBytes is how much of a string given to a parameter counts as
 	// one reference, which bounds the memory of a recursion whose values grow
 	// ("typedef C#({s, s})::A A;") to 16 MB of them.
@@ -448,7 +452,8 @@ func (m *Model) gaveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol
 // answered reports what the question b asked by naming sym at at ran into: a
 // type that needs itself for these values, or a limit. Nothing is said in the
 // body of a class with parameters, whose defaults need not be values it is ever
-// used with, nor of a type its own declaration is reported for.
+// used with, nor for the defaults of a module that is instantiated, nor of a
+// type its own declaration is reported for.
 func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 	if c.recursion > 0 && b.env != nil {
 		if b.env.specRecursion < math.MaxInt32/2 {
@@ -456,7 +461,7 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 		}
 		b.env.specLimited = b.env.specLimited || c.limit
 	}
-	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || inGenericClass(b.scope) || b.m.declaredLoop(sym, b.building) {
+	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || inGenericClass(b.scope) || b.byUnusedDefault() || b.m.declaredLoop(sym, b.building) {
 		return
 	}
 	if c.limit {
@@ -464,6 +469,27 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 		return
 	}
 	b.errorf(diag.CodeInvalidType, "6.18", at, "type %s is defined in terms of itself with these parameter values", sym.Name)
+}
+
+// byUnusedDefault reports whether b, in no instance, took the default of a
+// parameter of a design element that another instantiates, and so may give
+// another value.
+func (b *binder) byUnusedDefault() bool {
+	if b.env == nil || !b.env.plain() {
+		return false
+	}
+	for sym := range b.env.cache {
+		if sym.Scope == nil || ParamIsLocal(sym) {
+			continue
+		}
+		switch sym.Scope.Kind {
+		case ScopeModule, ScopeInterface, ScopeProgram:
+			if d, ok := sym.Scope.Node.(*ast.Container); ok && b.m.comp.index().instantiated[key(d.Name)] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func inGenericClass(s *Scope) bool {
@@ -541,6 +567,9 @@ func (m *Model) probe(sym *Symbol, building bool) probeResult {
 			r.itself = true
 		}
 	}
+	for l := range b.env.chain.probe.left {
+		r.others = append(r.others, l)
+	}
 	m.probed.Store(sym, r)
 	return r
 }
@@ -550,11 +579,11 @@ func (m *Model) probe(sym *Symbol, building bool) probeResult {
 // a conditional included, and a parameter's default is needed only where the
 // "#(...)" leaves the parameter out. Meeting the same text again, in the same
 // setting, is then a cycle even if the values differ every time, and a file has
-// only so many references, so there is no limit. It is wrong for a type
+// only so many references; maxProbeWork is for one with more ways through them
+// than can be followed. It is wrong for a type
 // parameter that names different types ("Cons #(Cons #(Nil))"), so it serves
-// only the name check, which asks about a declaration and its defaults, and for
-// a function whose statements run or not by its values, so it runs none (see
-// branches).
+// only the name check, which asks about a declaration and its defaults. The
+// values themselves decide nothing (see probeValue).
 //
 // Every type is worked out anew, and none taken from the model's cache, so that
 // the answer does not depend on what was asked before.
@@ -573,22 +602,24 @@ type specProbe struct {
 	looped map[*Symbol]bool
 	// sites says which parameters each environment gives values.
 	sites map[*Env]specSite
-}
-
-// branches reports whether which statements of fn run depends on values. The
-// arms of "?:" do not count: both are bound, whichever is taken.
-func branches(fn *ast.Function) bool {
-	found := false
-	for _, st := range fn.Stmts {
-		ast.Inspect(st, func(n ast.Node) bool {
-			switch n.(type) {
-			case *ast.If, *ast.Case, *ast.For, *ast.Foreach, *ast.While, *ast.DoWhile, *ast.Repeat, *ast.RandCase:
-				found = true
-			}
-			return !found
-		})
-	}
-	return found
+	// varies holds the parameters whose value in an environment is a
+	// stand-in, and plain is set while an expression that has none is
+	// evaluated (see probeValue).
+	varies map[probeKey]bool
+	plain  bool
+	// answers holds what references name (see remember), reached is the
+	// outermost open step that one inside the innermost led back to, and work
+	// counts the references followed.
+	answers map[probeRef]Type
+	reached int
+	work    int
+	// failed holds the parameters found to have no value, which are not
+	// followed again.
+	failed map[probeKey]bool
+	// left holds the parameters whose defaults were not looked at.
+	left map[*Symbol]bool
+	// given says for which classes an environment is made.
+	given map[probeScope]bool
 }
 
 // probeRef is one reference into a specialization, or one parameter of it whose
@@ -621,7 +652,7 @@ type probeStep struct {
 // probeBinder is a binder in scope s with a probe of its own.
 func (m *Model) probeBinder(s *Scope) *binder {
 	c := newSpecChain()
-	c.probe = &specProbe{index: map[probeRef]int{}, closed: map[*Symbol]bool{}, looped: map[*Symbol]bool{}, sites: map[*Env]specSite{}}
+	c.probe = &specProbe{index: map[probeRef]int{}, closed: map[*Symbol]bool{}, looped: map[*Symbol]bool{}, sites: map[*Env]specSite{}, varies: map[probeKey]bool{}, failed: map[probeKey]bool{}, answers: map[probeRef]Type{}, reached: math.MaxInt, left: map[*Symbol]bool{}, given: map[probeScope]bool{}}
 	return onChain(&binder{m: m, scope: s, quiet: true}, c)
 }
 
@@ -637,10 +668,12 @@ func (b *binder) probing() *specProbe {
 // is being followed already or its member is known to be on a cycle; a caller
 // told true calls done when it has the answer.
 func (p *specProbe) follow(r probeRef, made bool) bool {
-	if p.closed[r.sym] {
+	p.work++
+	if p.closed[r.sym] || p.work > maxProbeWork {
 		return false
 	}
 	if i, ok := p.index[r]; ok {
+		p.reached = min(p.reached, i)
 		for _, on := range p.open[i:] {
 			p.closed[on.ref.sym] = true
 			if on.made {
@@ -659,8 +692,23 @@ func (p *specProbe) made() { p.open[len(p.open)-1].made = true }
 
 func (p *specProbe) done() {
 	n := len(p.open) - 1
+	if p.reached >= n {
+		p.reached = math.MaxInt
+	}
 	delete(p.index, p.open[n].ref)
 	p.open = p.open[:n]
+}
+
+// remember keeps typ, what the innermost reference names, for the next time it
+// is met: a file in which each class names the next one twice has more ways
+// through it than can be followed. It is kept if it rests on no reference that
+// is still open, and only where no type is given, as the text does not say
+// which.
+func (p *specProbe) remember(typ Type, from, made *Env) {
+	n := len(p.open) - 1
+	if p.reached >= n && (from == nil || len(from.Types) == 0) && len(made.Types) == 0 {
+		p.answers[p.open[n].ref] = typ
+	}
 }
 
 // step notes that env, being made, gives one more parameter a value.

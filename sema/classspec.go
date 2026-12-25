@@ -126,7 +126,16 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		// A default is taken as the same value written as an override would
 		// be, so that C#() and C#(5) of "parameter P = 5" are one
 		// specialization (LRM 8.25 b): the same value of the same type.
+		if by == inside && chain.probe != nil {
+			// The default is what the parameter's own declaration is asked for.
+			if !chain.probe.follow(probeRef{sym: psym, from: site, value: true}, true) {
+				return nil, false, nil
+			}
+		}
 		v, vt, ok, bad := by.classValueOverride(inside, psym, p, src, spenv)
+		if by == inside && chain.probe != nil {
+			chain.probe.done()
+		}
 		if len(bad) > 0 && by == here {
 			// The rule broken is that an override be assignment compatible
 			// with the parameter's type (LRM 6.20.2).

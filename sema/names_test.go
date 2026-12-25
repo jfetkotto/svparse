@@ -137,6 +137,7 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("class Nil; logic [7:0] v; endclass class Cons #(type T = Nil); static T t; typedef logic [$bits(t.v)+8:0] D; D v; endclass module m; Cons#(Cons#(Nil)) c; if ($bits(c.v) != 24) $error(\"w\"); endmodule")
 	f.Add("class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + $bits(C#(i/2)::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; C#(i+1) h; A v; endclass module m; C#(8)::A x; C#(3) y; if ($bits(y.v) == 3) $error(\"w\"); endmodule")
 	f.Add("class C #(string s = \"ab\"); static function int f(); if (s == \"ab\") return 1; return $bits(C#({4{s}})::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(\"abc\")::A x; endmodule")
+	f.Add("module m; localparam int W = 3; class C #(int i = 5, int j = $bits(C#(i-1)::A)); static function int g(int a); return $bits(C#(i-1)::A) + a; endfunction localparam int W = int'(W) + 1; localparam int V = {2{C#(i+1)::V[3:0]}}; typedef logic [((i <= 0) ? 0 : g(W)):0] A; typedef logic [(i > 0 && g(j) > 0):0] B; endclass C#(3)::A x; C#(.i(2))::B y; endmodule")
 	f.Add("class B #(type T = int); typedef T A; endclass class C #(int i = 0) extends B#(C#(i+1)::A); localparam int V = C#(i+1)::V; endclass module m; C#(2)::A x; logic [C#(2)::V:0] y; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)

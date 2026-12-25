@@ -71,7 +71,7 @@ var specializationLoops = []struct {
 	{"value given to another class", `class W #(int w = 1); typedef logic [w-1:0] X; endclass class C #(int i = 0); typedef W#($bits(C#(i+1)::A))::X A; endclass module m; C c; endmodule`, loops("type A")},
 	{"localparam", `class C #(int i = 0); localparam int V = $bits(C#(i+1)::A); typedef logic [V-1:0] A; endclass module m; C#(1)::A x; endmodule`, loops("type A")},
 	{"localparam and another class", `typedef class D; class C #(int i = 0); localparam int V = (i <= 0) ? 1 : $bits(D#(i-1)::B); typedef logic [V-1:0] A; endclass class D #(int i = 0); typedef C#(i)::A B; endclass module m; C#(3)::A x; endmodule`, loops("type A", "type B")},
-	{"parameter left at its default", `class C #(int i = 0, int j = $bits(C#(i+1)::A)); typedef logic [j:0] A; endclass module m; C#(2)::A x; endmodule`, loops("type A")},
+	{"parameter left at its default", `class C #(int i = 0, int j = $bits(C#(i+1)::A)); typedef logic [j:0] A; endclass module m; C#(2)::A x; endmodule`, loops("parameter j")},
 	{"type of a parameter", `typedef class C; class D; typedef C#(1)::A B; endclass class C #(int i = 0, D::B j = 0); typedef logic [j:0] A; endclass module m; C#(1,2)::A x; endmodule`, loops("type A")},
 	{"return type of another class", `typedef class C; class D; static function C#(1)::A f(); endfunction endclass class C #(int i = 0); typedef logic [$bits(D::f()):0] A; endclass module m; C#(3)::A x; endmodule`, loops("type A")},
 	{"variable of another class", `typedef class C; class D; static C#(1)::A v; endclass class C #(int i = 0); typedef logic [$bits(D::v):0] A; endclass module m; C#(3)::A x; endmodule`, loops("type A")},
@@ -83,7 +83,7 @@ var specializationLoops = []struct {
 	{"value of a parameter of a module", `module m; typedef class C; localparam int X = C#(1)::V; class C #(int i = 0); localparam int V = X; endclass logic [X:0] y; endmodule`, []string{fmt.Sprintf(paramLoop, "V")}},
 	{"one class ended by a value", `class C #(int i = 0); typedef logic [((i <= 0) ? 0 : $bits(C#(i-1)::A)):0] A; endclass module m; C#(3)::A x; endmodule`, loops("type A")},
 	{"same specialization", `class C #(int i = 0); typedef struct packed { logic a; C#(i)::A b; } A; endclass module m; C#(2)::A x; if ($bits(x) != 2) $error("w"); endmodule`, []string{fmt.Sprintf(memberLoop, "b", "A")}},
-	{"function without end", `class C #(int i = 0); static function int f(); return $bits(C#(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(3)::A x; if ($bits(x) != 4) $error("w"); endmodule`, loops("type A")},
+	{"function without end", `class C #(int i = 0); static function int f(); return $bits(C#(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(3)::A x; if ($bits(x) != 4) $error("w"); endmodule`, []string{fmt.Sprintf(tooDeep, "A")}},
 	{"function without end from one value", `class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(8)::A x; endmodule`, []string{fmt.Sprintf(tooDeep, "A")}},
 	{"function without end from one value, sized", `class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(8)::A x; if ($bits(x) == 3) $error("w"); endmodule`, []string{fmt.Sprintf(tooDeep, "A")}},
 	{"function that needs its own value", `class C #(int i = 0); static function int f(); if (i == 3) return $bits(C#(3)::A); return 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(2)::A x; C#(3)::A y; if ($bits(y) == 3) $error("w"); endmodule`, []string{fmt.Sprintf(valueLoop, "A")}},
@@ -102,13 +102,17 @@ func loops(what ...string) (out []string) {
 	return out
 }
 
-// loopShapes are the sources of specializationLoops and followedOnce.
+// loopShapes are the sources of specializationLoops, followedOnce and
+// guardedForms.
 func loopShapes() (out []string) {
 	for _, tc := range specializationLoops {
 		out = append(out, tc.src)
 	}
 	for _, src := range followedOnce {
 		out = append(out, src)
+	}
+	for _, tc := range guardedForms {
+		out = append(out, "class C #(int i = 5); "+strings.Replace(tc.body, "G ", nextOne+" ", 1)+" endclass module m; C#(3)::A x; endmodule")
 	}
 	return out
 }
@@ -248,6 +252,144 @@ func TestSpecializationsThatNameThemselvesWithoutNeedingThemselves(t *testing.T)
 	}
 }
 
+// nextOne is what "G" stands for in guardedForms.
+const nextOne = `static function int g(); return $bits(C#(i-1)::A); endfunction`
+
+// guardedForms are classes whose A, for C#(3), needs that of C#(2) and so on
+// down to C#(0), where a value ends it. bits is the size of C#(3)::A.
+var guardedForms = []struct {
+	name, body string
+	bits       int
+}{
+	{"conditional", `G typedef logic [((i <= 0) ? 0 : g()):0] A;`, 4},
+	{"conditional in a function", `G static function int f(); return (i <= 0) ? 0 : g(); endfunction typedef logic [f():0] A;`, 4},
+	{"type in an arm in a function", `static function int f(); return (i <= 0) ? 0 : $bits(C#(i-1)::A); endfunction typedef logic [f():0] A;`, 4},
+	{"type in an and in a function", `static function int f(); return i > 0 && $bits(C#(i-1)::A) > 0; endfunction typedef logic [f():0] A;`, 2},
+	{"and", `G typedef logic [(i > 0 && g() > 0):0] A;`, 2},
+	{"or", `G typedef logic [!(i <= 0 || g() == 0):0] A;`, 2},
+	{"implication", `G typedef logic [!(i > 0 -> g() == 0):0] A;`, 2},
+	{"localparam", `G localparam int L = (i <= 0) ? 1 : g() + 1; typedef logic [L-1:0] A;`, 4},
+	{"guard in a localparam", `G localparam bit E = i <= 0; typedef logic [(E ? 0 : g()):0] A;`, 4},
+	{"argument", `G static function int f(int a); return a; endfunction typedef logic [f((i <= 0) ? 0 : g()):0] A;`, 4},
+	{"guard as an argument", `static function int g(int n); if (n <= 0) return 0; return $bits(C#(i-1)::A); endfunction typedef logic [g(i):0] A;`, 4},
+	{"argument that the function leaves out", `G static function int f(bit e); return e ? 0 : g(); endfunction typedef logic [f(i <= 0):0] A;`, 4},
+	{"if", `static function int g(); if (i <= 0) return 0; return $bits(C#(i-1)::A); endfunction typedef logic [g():0] A;`, 4},
+	{"case", `static function int g(); case (i) 0: return 0; default: return $bits(C#(i-1)::A); endcase endfunction typedef logic [g():0] A;`, 4},
+	{"inside", `static function int g(); if (i inside {[-9:0]}) return 0; return $bits(C#(i-1)::A); endfunction typedef logic [g():0] A;`, 4},
+	{"for", `static function int g(); int s = 0; for (int j = 0; j < i; j++) s = $bits(C#(i-1)::A); return s; endfunction typedef logic [g():0] A;`, 4},
+	{"while", `static function int g(); int s = 0; while (s == 0 && i > 0) s = $bits(C#(i-1)::A); return s; endfunction typedef logic [g():0] A;`, 4},
+	{"repeat", `static function int g(); int s = 0; repeat (i > 0) s = $bits(C#(i-1)::A); return s; endfunction typedef logic [g():0] A;`, 4},
+	{"value", `static function int g(); return $bits(C#(i-1)::A); endfunction localparam int V = (i <= 0) ? 0 : g(); typedef logic [V:0] A;`, 4},
+}
+
+// A class may be used only with values other than its defaults, so what is said
+// of its declaration does not depend on them: "?:", "&&", "||" and "->" leave
+// an operand out by its value (LRM 11.3.5), as a statement of a function does.
+func TestDefaultsDecideNothingOfADeclaration(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
+	for _, i := range []string{" = 0", " = 1", " = 5", ""} {
+		class := func(body string) string {
+			return "class C #(int i" + i + "); " + strings.Replace(body, "G ", nextOne+" ", 1) + " endclass module m; "
+		}
+		for _, tc := range guardedForms {
+			t.Run(tc.name+i, func(t *testing.T) {
+				inEveryOrder(t, class(tc.body)+"endmodule", nil)
+				src, want := proven(class(tc.body) + fmt.Sprintf(`C#(3)::A x; if ($bits(C#(3)::A) != %d) $error("w"); endmodule`, tc.bits))
+				inEveryOrder(t, src, want)
+			})
+		}
+		// A type written in an arm of the typedef itself is part of its
+		// declaration, whichever arm is taken.
+		t.Run("type in the typedef"+i, func(t *testing.T) {
+			src := class(`typedef logic [((i <= 0) ? 0 : $bits(C#(i-1)::A)):0] A;`)
+			inEveryOrder(t, src+"endmodule", loops("type A"))
+			inEveryOrder(t, src+"C#(3)::A x; endmodule", loops("type A"))
+		})
+		// One that never ends is reported where it is used.
+		t.Run("without end"+i, func(t *testing.T) {
+			src := class(`G typedef logic [g():0] A;`)
+			inEveryOrder(t, src+"endmodule", nil)
+			inEveryOrder(t, src+"C#(3)::A x; endmodule", []string{fmt.Sprintf(tooDeep, "A")})
+		})
+	}
+	// The default of a module that another gives a value is no more used.
+	const mod = `class C #(int i = 5); ` + nextOne + ` static function int f(); return (i == 0) ? 0 : g(); endfunction typedef logic [f():0] A; endclass `
+	src, want := proven(mod + `module n #(int N = -1); C#(N)::A x; if ($bits(x) != 4) $error("w"); endmodule module m; n #(3) u(); endmodule`)
+	inEveryOrder(t, src, want)
+	inEveryOrder(t, mod+`module m #(int N = -1); C#(N)::A x; endmodule`, []string{fmt.Sprintf(tooDeep, "A")})
+}
+
+// A name written before its declaration in the same scope is one declared
+// further out (LRM 26.3), so a localparam of that name does not need itself.
+// Where none is, it does.
+func TestLocalparamsThatShadow(t *testing.T) {
+	loop := func(names ...string) (out []string) {
+		for _, n := range names {
+			out = append(out, fmt.Sprintf(paramLoop, n))
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"module", `module m; localparam int W = 3; class C; localparam int W = W + 1; endclass endmodule`, nil},
+		{"module parameter", `module m #(int W = 3); class C; localparam int W = W + 1; endclass endmodule`, nil},
+		{"unit", `localparam int W = 3; class C; localparam int W = W + 1; endclass`, nil},
+		{"import", `package p; localparam int W = 3; endpackage module m; import p::*; class C; localparam int W = W + 1; endclass endmodule`, nil},
+		{"import of one name", `package p; localparam int W = 3; endpackage module m; import p::W; class C; localparam int W = W + 1; endclass endmodule`, nil},
+		{"outer class", `class D; localparam int W = 3; class C; localparam int W = W + 1; endclass endclass`, nil},
+		{"base class", `class B; localparam int W = 3; endclass class C extends B; localparam int W = W + 1; endclass`, nil},
+		{"operand of a cast", `module m; localparam int W = 3; class C; localparam int W = int'(W) + $clog2(W); endclass endmodule`, nil},
+		{"no other", `module m; class C; localparam int W = W + 1; endclass endmodule`, loop("W")},
+		{"in the class by its scope", `module m; localparam int W = 3; class C; localparam int W = C::W + 1; endclass endmodule`, loop("W")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := specMessages(t, false, tc.src); !slices.Equal(got, tc.want) {
+				t.Errorf("%s\ngot  %q\nwant %q", tc.src, got, tc.want)
+			}
+		})
+	}
+}
+
+// The value of a localparam needs each operand that is always evaluated (LRM
+// 11.3.5), however deep, but not what a type query names (LRM 20.6.2).
+func TestLocalparamsThatNeedThemselves(t *testing.T) {
+	for value, loops := range map[string]bool{
+		`C#(i+1)::V`:                    true,
+		`int'(C#(i+1)::V)`:              true,
+		`{2{C#(i+1)::V}}`:               true,
+		`{C#(i+1)::V{1'b1}}`:            true,
+		`{C#(i+1)::V, 1'b0}`:            true,
+		`C#(i+1)::V[3:0]`:               true,
+		`P[C#(i+1)::V]`:                 true,
+		`P[C#(i+1)::V +: 2]`:            true,
+		`$clog2(C#(i+1)::V)`:            true,
+		`f(C#(i+1)::V)`:                 true,
+		`f(.a(C#(i+1)::V))`:             true,
+		`C#(i+1)::V inside {1, 2}`:      true,
+		`1 inside {[0:C#(i+1)::V]}`:     true,
+		`C#(i+1)::V ? 1 : 2`:            true,
+		`C#(i+1)::V && 1`:               true,
+		`i ? C#(i+1)::V : 2`:            false,
+		`i && C#(i+1)::V`:               false,
+		`i || int'(C#(i+1)::V)`:         false,
+		`i -> C#(i+1)::V`:               false,
+		`$bits(C#(i+1)::V)`:             false,
+		`$bits(int'(C#(i+1)::V))`:       false,
+		`f(i ? $clog2(C#(i+1)::V) : 0)`: false,
+	} {
+		src := `class C #(int i = 0); localparam bit [7:0] P = 3; static function int f(int a); return a; endfunction localparam int V = ` + value + `; endclass module m; endmodule`
+		var want []string
+		if loops {
+			want = []string{fmt.Sprintf(paramLoop, "V")}
+		}
+		if got := specMessages(t, false, src); !slices.Equal(got, want) {
+			t.Errorf("%s\ngot  %q\nwant %q", src, got, want)
+		}
+	}
+}
+
 // A list of types may be of any length: each cell is another specialization of
 // the class (LRM 8.25), whose width is found through all those below it.
 func TestNestedTypeParametersOfOneClass(t *testing.T) {
@@ -267,6 +409,24 @@ class Cons #(type Tl = Nil); static Tl t; typedef W#($bits(t.v) + 8)::A D; D v; 
 	}
 }
 
+// probed is n classes, each made by class from its number and those of the two
+// it names, and last. With span 1 both are the next one, with 2 the next two
+// around a circle.
+func probed(n int, class string, span int, last string) string {
+	var b strings.Builder
+	for k := range n + 1 {
+		fmt.Fprintf(&b, "typedef class K%d; ", k)
+	}
+	for k := range n {
+		x, y := k+1, k+1
+		if span == 2 {
+			x, y = (k+1)%n, (k+2)%n
+		}
+		fmt.Fprintf(&b, class, k, x, y)
+	}
+	return b.String() + last + "module m; endmodule"
+}
+
 // What cannot be worked out, or only by following a great many references, is
 // given up in bounded time and memory, whichever way it grows.
 func TestSpecializationWorkIsBounded(t *testing.T) {
@@ -281,7 +441,9 @@ func TestSpecializationWorkIsBounded(t *testing.T) {
 	}{
 		{"branches without end, by typedef", `class C #(int i = 0); typedef struct packed { C#(2*i)::S x; C#(2*i+1)::S y; } S; endclass module m; C#(1)::S s; endmodule`,
 			[]string{fmt.Sprintf(memberLoop, "x", "S"), fmt.Sprintf(memberLoop, "y", "S")}},
-		{"branches without end, by function", fn("int i = 1", "return $bits(C#(2*i)::A) + $bits(C#(2*i+1)::A);", "C#(1)::A s;"), byValue},
+		{"branches without end, by function", fn("int i = 1", "return $bits(C#(i+1)::A) + $bits(C#(i+2)::A);", "C#(1)::A s;"), tooDeep},
+		// Doubled often enough, an int is 0, and stays so.
+		{"branches that come to one value", fn("int i = 1", "return $bits(C#(2*i)::A) + $bits(C#(2*i+1)::A);", "C#(1)::A s;"), []string{fmt.Sprintf(valueLoop, "A")}},
 		{"branches without end from one value", fn("int i = 0", "if (i <= 0) return 1; return $bits(C#(2*i)::A) + $bits(C#(2*i+1)::A);", "C#(1)::A s;"), tooDeep},
 		{"branches 20 deep", fn("int i = 0", "if (i <= 0) return 1; return ($bits(C#(i-1)::A) + $bits(C#(i-1)::A)) % 1000 + 1;", "C#(20)::A s; if ($bits(s) != 151) $error(\"w\");"), nil},
 		{"string four times as long", `class C #(string s = "ab"); typedef C#({s,s,s,s})::A A; endclass module m; C#("abc")::A x; endmodule`, byValue},
@@ -290,6 +452,10 @@ func TestSpecializationWorkIsBounded(t *testing.T) {
 		{"string that a function makes", fn(`string s = "ab"`, `if (s == "ab") return 1; return $bits(C#(g(s))::A);`, `C#("abc")::A x;`), tooDeep},
 		{"string that $sformatf makes", fn(`string s = "ab"`, `if (s == "ab") return 1; return $bits(C#($sformatf("%s%s", s, s))::A);`, `C#("abc")::A x;`), tooDeep},
 		{"string that grows slowly", fn(`string s = "ab"`, `if (s == "ab") return 1; return $bits(C#({s, "`+strings.Repeat("x", 200)+`"})::A);`, `C#("abc")::A x;`), tooDeep},
+		// The name check follows these by their text, defaults included.
+		{"defaults that branch", probed(40, "class K%d #(int i = 0, int j = $bits(K%d#(i+1)::A) + $bits(K%d#(i+2)::A)); typedef logic [j:0] A; endclass ", 1, "class K40 #(int i = 0); typedef logic [$bits(K40#(i+1)::A):0] A; endclass "), loops("type A")},
+		{"values that branch in a circle", probed(40, "class K%d #(int i = 0); localparam int V = K%d#(i+1)::V + K%d#(i+2)::V + $bits(A); typedef logic [V:0] A; endclass ", 2, "class K40; endclass "), []string{fmt.Sprintf(paramLoop, "V")}},
+		{"types that branch", probed(40, "class K%d #(type T = int, type U = K%d#(T)::A, type V = K%d#(byte)::A); typedef struct { U x; V y; } A; endclass ", 1, "class K40 #(type T = int); typedef K40#(T)::A A; endclass "), loops("type A")},
 		// Every handle names one more specialization to check the body of.
 		{"handles without end to a member without end", strings.Replace(fn("int i = 0", "if (i == 0) return 1; return $bits(C#(i-1)::A) + 1;", "C#(3) x;"), "endclass", "C#(i-1) h; A v; endclass", 1), nil},
 		{"handles without end to a longer way each", strings.Replace(fn("int i = 0", "if (i <= 0) return 1; return $bits(C#(i-1)::A) + 1;", "C#(3) x;"), "endclass", "C#(i+1) h; A v; endclass", 1), nil},

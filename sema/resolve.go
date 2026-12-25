@@ -1251,7 +1251,7 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 			return signedAs(&p.Type, b.overrideType(p, t))
 		}
 	}
-	if p.DefaultExpr == nil {
+	if p.DefaultExpr == nil || b.probing().leaves(b.env, sym) {
 		return typeInteger
 	}
 	be := b.bindSelf(p.DefaultExpr)
@@ -1270,7 +1270,7 @@ func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
 	if !IsIntegral(t) {
 		return t
 	}
-	if p.DefaultExpr != nil {
+	if p.DefaultExpr != nil && b.probing() == nil {
 		if b.env != nil && b.env.chain != nil {
 			// "class C #(j = $bits(C#(0)::A));" gives j a value in its own
 			// default. Its type is being worked out, and is none of these.

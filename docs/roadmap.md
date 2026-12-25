@@ -41,7 +41,9 @@ note under it. The history of how v2.0.1 was built is in git.
       give 105: inside a class with parameters `specialize` returns the
       class as declared, so what is named through it takes the defaults. A
       handle does the same (`static K#(n) h; typedef logic [$bits(h.v)-1:0]
-      A;`). `bugfix/scoped-parameter-of-specialization` is its neighbour.
+      A;`). A recursion that the given values end may so be reported as one
+      without end, or the other way round, by the defaults.
+      `bugfix/scoped-parameter-of-specialization` is its neighbour.
       Already so on devel.
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
       128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
@@ -763,8 +765,10 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef or class parameter that needs itself (LRM 6.18), also through
       other classes, parameter defaults, dimensions, members and the
       arguments of a base class, and a localparam whose value does (LRM
-      6.20.1). A `?:` that would end such a typedef does not make it legal,
-      a constant function that returns first does.
+      6.20.1). A `?:` that would end such a typedef does not make it legal.
+      One that goes through a constant function is legal if it ends, and is
+      reported only where it is used with values for which it does not: the
+      defaults of a class decide nothing of its declaration.
 - [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
       int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` reports `V` as
       depending on itself, though each specialisation has a V of its own
@@ -774,6 +778,11 @@ note under it. The history of how v2.0.1 was built is in git.
       the limits of `sema/specchain.go`. It waits for
       `bugfix/specialised-parameter-inside-parameterised-class`, without
       which the value would come from the defaults. Already so on devel.
+- [ ] `bugfix/type-in-an-arm-of-a-constant-function`: in a constant function
+      `(i <= 0) ? 0 : $bits(C#(i-1)::A)` works the type out only if the arm is
+      taken (LRM 11.3.5), so that the recursion ends. Another query, as
+      `$size(C#(i-1)::A)`, or a cast to such a type still works it out either
+      way and is reported as over the limit. devel follows both without end.
 - [ ] `perf/specialised-members-resolved-again`: a member named through a
       specialisation (`K#(1)::A`) is worked out at every reference, so a
       plain chain of 3000 classes, each naming the next, takes about 15 s.
@@ -795,10 +804,13 @@ note under it. The history of how v2.0.1 was built is in git.
       through a class is reported at the localparam of the class, wherever
       the class is, if each value always needs the next (`package p; typedef
       class E; localparam int X = E::V; class E; localparam int V = X;
-      endclass endpackage`). One through an arm of a conditional, a function
-      or `$bits` is accepted without a word where only a specialisation has
-      the value (`localparam int V = $bits(C#(i+1)::V);`, used as `logic
-      [C#(2)::V:0] x;`). Already so on devel.
+      endclass endpackage`), in any operand that is always evaluated (LRM
+      11.3.5). One that only its values show is accepted without a word where
+      only a specialisation has the value: through an operand that `?:`,
+      `&&`, `||` or `->` may leave out, the body of a function, the array or
+      `with` clause of a method, a value given to a base class (`class C
+      #(int i = 0) extends B#(C#(i+1)::w);`), or a parameter's default.
+      Already so on devel.
 - [ ] `bugfix/out-of-block-constant-method`: a constant function call of a
       method with an out-of-block body (`extern static function int f();
       typedef logic [f()-1:0] A;` with `function int C::f(); return i+1;

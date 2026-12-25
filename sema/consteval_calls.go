@@ -35,6 +35,12 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
+		if n.later != nil {
+			now := *n
+			now.later = nil
+			b.withScope(n.laterIn, func() { now.Args = b.bindArgsSelf([]ast.Expr{n.later}) })
+			n = &now
+		}
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
 		// type is a parameter's, known only now: the same diagnostic.

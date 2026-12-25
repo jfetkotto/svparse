@@ -171,6 +171,10 @@ type BCall struct {
 	With      BoundExpr
 	Iter      *Symbol
 	IterIndex *Symbol
+	// later is the type that $bits is asked for, written in scope laterIn, if
+	// it is worked out only when the call is evaluated (see binder.sizeLater).
+	later   ast.Expr
+	laterIn *Scope
 }
 
 // CastKind says what a cast does.
