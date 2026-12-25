@@ -251,6 +251,27 @@ func TestMembersThatNeedThemselvesThroughASpecialization(t *testing.T) {
 	}
 }
 
+// A type that needs itself is reported where it is asked for, and nothing is
+// said of what has no value on the way there, in the body of the class.
+// Elaboration is alone here, as what the other checks find first hides it.
+func TestCycleBehindAHandleIsReportedOnce(t *testing.T) {
+	for _, query := range []string{"$bits", "$size"} {
+		src := `class C #(int i = 0); static function int f(); if (i == 0) return 1; return ` + query + `(C#(1-i)::A) + 1; endfunction typedef logic [f()-1:0] A; A v; endclass module m; C#(3) h; localparam int S = $bits(h.v); endmodule`
+		toks, _ := preprocessor.Preprocess("a.sv", src, nil)
+		f, _ := parser.Parse("a.sv", toks)
+		c := sema.NewCompilation(sema.Options{SingleUnit: true})
+		c.AddFile(f)
+		var got []string
+		_, ds := elab.Elaborate(context.Background(), c, elab.Options{CheckAssignments: true})
+		for _, d := range ds {
+			got = append(got, fmt.Sprintf("%s (%s)", d.Message, d.Clause))
+		}
+		if want := []string{fmt.Sprintf(valueLoop, "v")}; !slices.Equal(got, want) {
+			t.Errorf("%s\ngot  %q\nwant %q", src, got, want)
+		}
+	}
+}
+
 func TestCyclesNotReported(t *testing.T) {
 	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
 	for name, src := range unreported {

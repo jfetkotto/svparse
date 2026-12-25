@@ -45,12 +45,21 @@ note under it. The history of how v2.0.1 was built is in git.
       #(int P = 1); class C #(int i = 0); typedef logic [P+i:0] A; endclass`
       has a 3-bit `C#(1)::A` in every instance. A recursion whose end rests on
       such a value is given up without a word (`specChain.unsure`).
+      A type argument written inside such a class is hit too: with `class Nil;
+      logic [7:0] v; endclass class W #(int w = 1); typedef logic [w-1:0] A;
+      endclass`, the member `v` of `Cons#()` has a wrong size, not 24, for
+      `class Cons #(type T = Cons#(Nil)); static T t; typedef
+      W#($bits(t.v)+8)::A D; D v; endclass`, and `class G #(int z = 0); static
+      F#(F#(Nil)) h; typedef logic [$bits(h.v):0] A; A v; endclass`, where `F`
+      is `Cons` with the default `Nil`, reports `$bits of D is not known` for
+      `$bits` of the `v` of a `G#()`. slang gives the right sizes.
       `bugfix/scoped-parameter-of-specialization` is its neighbour.
       Already so on devel.
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
       128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
-      the last, given to a class parameter) panics in `svint.FromString`
-      (`index out of range [65535] with length 0`), which ends the process.
+      the last, given to a class parameter; or `s = {s, s}` in a loop of a
+      constant function) panics in `svint.FromString` (`index out of range
+      [65535] with length 0`), which ends the process.
       slang accepts it. Strings that grow on the way through
       specializations are stopped before that (`binder.tooLong`). Already so
       on devel.
@@ -769,9 +778,11 @@ note under it. The history of how v2.0.1 was built is in git.
       The name check reports a typedef of a class whose own declaration names
       itself (LRM 6.18), by following it as the binder does. A type
       written directly in that declaration is followed through a `?:`
-      whatever its condition, so one that a value would end is an error too:
-      this was decided, as a type is declared before it is used. What depends
-      on the values, a recursion through a constant function that runs into the
+      whatever its condition, so one that a value would end is an error too.
+      For one class that is LRM 6.18: a type is declared before it is
+      used. For two it was decided, as the conservative reading (see
+      `feature/two-class-recursion-ended-by-a-value`). What depends on the
+      values, a recursion through a constant function that runs into the
       limit or needs itself, is reported only for an elaborated instance, in
       its selected generate blocks and with its values.
 - [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
@@ -829,6 +840,14 @@ note under it. The history of how v2.0.1 was built is in git.
       of any C is the A of the next (LRM 6.18, 8.25); slang reports it. The
       base's name is looked up without regard to position, so a check has to
       wait for that. Already so on devel.
+- [ ] `feature/two-class-recursion-ended-by-a-value`: decide whether to
+      accept `typedef class D; class C #(int i = 0); typedef logic [((i <= 0) ?
+      0 : $bits(D#(i-1)::B)):0] A; endclass class D #(int i = 0); typedef
+      C#(i)::A B; endclass`, where `C#(3)::A` ends by its value. A typedef may
+      refer to a type of a forward class (LRM 6.18, 8.23) and `?:` does not
+      evaluate the operand it does not need (LRM 11.3.5), but the LRM does
+      not address recursive specialisation. It is reported under 6.18 by
+      decision; the same recursion through a constant function is accepted.
 - [ ] `bugfix/class-parameter-default-cycle`: a parameter default that needs
       itself (`class C #(int i, int W = $bits(C#(i+1)::A)); typedef logic [W:0]
       A; endclass`) is reported at a use that leaves W out, and for a value
@@ -838,10 +857,11 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/endless-member-of-an-unused-handle`: with a class whose `A`
       never ends for a negative `i`, `C#(-1) h;` in a module is accepted
       without a word though the class has a member `A v;` (LRM 6.18, 8.25);
-      `$bits(h.v)` reports it. The body of the specialisation is checked, but
-      nothing is reported there: a body also names specialisations that no
-      instance needs (`C#(i-1) next;`), whose types may never end in
-      legal code.
+      `$bits(h.v)` reports it only in a constant, such as a localparam
+      (`bugfix/type-without-end-outside-a-constant`). The body of the
+      specialisation is checked, but nothing is reported there: a body also
+      names specialisations that no instance needs (`C#(i-1) next;`), whose
+      types may never end in legal code.
 - [ ] `bugfix/function-of-a-specialisation`: `C#(3)::f()` runs `f` with the
       default values of the parameters, so `static function int f(); return i;
       endfunction` gives the default and not 3 (LRM 8.25.1 has the example
@@ -851,16 +871,24 @@ note under it. The history of how v2.0.1 was built is in git.
       C#(3)::X;` is a false `cast-required`: `C#(3)::X` is taken for a member
       of the declared class's `e` (LRM 6.19.3, 8.25). slang accepts it.
       Already so on devel.
-- [ ] `bugfix/long-string-constant-panics`: a constant function that makes
-      a string of more than 131072 characters (`s = {s, s}` in a loop) panics
-      in `svint.FromString`, which has no value that wide. In a member of a
-      specialisation it is reported as a limit instead. slang accepts it (LRM
-      6.16). Already so on devel.
 - [ ] `bugfix/type-without-end-in-a-package`: a type that never ends for its
       values (`typedef C#(-1)::A t;`) is reported only in an elaborated
-      instance: one written in a package, in the compilation unit, or as a
-      struct member, return type or cast that nothing needs has no type, and
-      nothing is said. The Model alone, without elaboration, reports none.
+      instance: one written in a package or in the compilation unit has no
+      type, and nothing is said, also where a module declares a variable of
+      it. The Model alone, without elaboration, reports none.
+- [ ] `bugfix/type-without-end-outside-a-constant`: in an elaborated instance
+      too, a type that never ends, needs itself for its values (`C#(1-i)`), or
+      recurses past the limit of 1024 is reported only where a constant or
+      the declared type of a variable, struct member, typedef or argument needs
+      it. Nothing is said, though the type is used, of `$bits(C#(N)::A)` in a
+      packed or unpacked dimension of a variable, a continuous assignment, a
+      variable initialiser or `$display`; `$size(C#(N)::A)` in an initialiser;
+      `$bits(h.v)` through a handle in an assignment, an initialiser or a
+      dimension; the return type of a function; the type of a port; a cast; or a
+      type argument (`T1#(C#(N)::A)::X x;`). If a constant needs the size of
+      that last one the type is reported, with a second error that `$bits` of
+      `X` is not known. slang reports all of these, and a recursion through a
+      function that ends as well (LRM 6.18, 8.25).
 - [ ] `bugfix/out-of-block-constant-method`: a constant function call of a
       method with an out-of-block body (`extern static function int f();
       typedef logic [f()-1:0] A;` with `function int C::f(); return i+1;

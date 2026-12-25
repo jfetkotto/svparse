@@ -294,7 +294,20 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 	none := specResult{typ: unfollowed}
 	chain, starts := b.chain()
 	if starts {
-		defer func() { b.answered(chain, sym, at) }()
+		outer := b.set
+		b.set = diag.Set{}
+		defer func() {
+			ds := b.diags()
+			b.set = outer
+			for _, d := range ds {
+				// What has no value on the way to a type given up has none
+				// for want of it.
+				if d.Code != diag.CodeNotConstant || !chain.failed(true) {
+					b.set.Add(d)
+				}
+			}
+			b.answered(chain, sym, at)
+		}()
 	}
 	if !chain.enter() {
 		return none

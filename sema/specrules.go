@@ -14,9 +14,13 @@ import (
 // declarations of the typedefs alone do not show (selfReferenceRules): through
 // a parameter the specialization leaves at its default, or the type of a
 // variable or function. A type is declared before it is referred to (LRM
-// 6.18), so one that needs itself is none. Nothing is said of a parameter whose
-// default needs itself, "class C #(int i, int W = $bits(C#(i+1)::A));": every
-// use may give W a value. Whether a default is needed depends on what each
+// 6.18), so one whose own declaration names it is none. That does not settle two
+// classes, one of them declared forward: a typedef may refer to a type of it
+// (LRM 6.18, 8.23), a "?:" evaluates only the operand it needs (LRM 11.3.5), and
+// the LRM says nothing of a specialization that so ends a recursion. Such a
+// cycle is reported by decision, as the conservative reading. Nothing is said of
+// a parameter whose default needs itself, "class C #(int i, int W =
+// $bits(C#(i+1)::A));": every use may give W a value. Whether a default is needed depends on what each
 // reference gives a value, so once the declarations show that there may be a
 // cycle, the binder is asked to follow them (binder.probing). It decides, so
 // what is reported is what it would run into itself.
