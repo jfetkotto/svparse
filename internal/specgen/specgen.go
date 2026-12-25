@@ -186,8 +186,8 @@ func (g *Design) write(c *genClass) {
 		}
 	case formLoop:
 		c.loops = []int{0, 1, 3, 40, 300}[g.r.Intn(5)]
-		if g.r.Intn(20) == 0 {
-			c.loops = 70000
+		if g.r.Intn(20) == 0 && g.Instances == 0 {
+			c.loops = 70000 // for each instance it would take minutes
 		}
 		loop := fmt.Sprintf("for (int k = 0; k < %d; k++)", c.loops)
 		if c.loops == 300 {
