@@ -88,7 +88,6 @@ type binder struct {
 	scope *Scope
 	set   diag.Set
 	env   *Env
-	depth int
 	// zeroOK holds the replications that are operands of a larger
 	// concatenation, where a count of zero is allowed (LRM 11.4.12.1).
 	zeroOK map[*ast.Replicate]bool
@@ -108,6 +107,7 @@ type binder struct {
 	// building is set while this binder computes entries of the model's cache
 	// (see claim), and quiet keeps it from noting upward references.
 	building, quiet bool
+	depth           int32 // how deep what is bound is nested, or resolved
 	// refusing holds a frame per expression being evaluated, marked when
 	// an operand of it is refused (see eval).
 	refusing []bool

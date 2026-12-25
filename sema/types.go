@@ -13,6 +13,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
@@ -564,6 +565,9 @@ type Class struct {
 	params  map[*Symbol]Const
 	types   map[*Symbol]Type
 	lacks   map[*Symbol]bool
+	// memo holds the types found for members of a specialization that lacks
+	// nothing, by *Symbol: they are the same whoever asks (see binder.typeIn).
+	memo *sync.Map
 
 	// Elem is the type a "mailbox #(T)" carries, nil for an untyped one (LRM 15.4).
 	Elem Type
@@ -579,6 +583,14 @@ func (t *Class) declared() *Class {
 
 // specialized reports whether t is a specialization, with values of its own.
 func (t *Class) specialized() bool { return len(t.params)+len(t.types)+len(t.lacks) > 0 }
+
+// remember lets t, a specialization just made, keep the types of its members.
+func (t *Class) remember() {
+	t.memo = nil
+	if len(t.lacks) == 0 {
+		t.memo = new(sync.Map)
+	}
+}
 
 // Specialization is the values that the specialization t gives the parameters of
 // its class, and to those around the class that it needs; nils if t is not one.

@@ -163,7 +163,10 @@ type Env struct {
 	MaxSteps int
 
 	steps int
-	depth int // nesting of constant function calls
+	depth int32 // nesting of constant function calls
+	// nest counts the top-level evaluations running on this environment (see
+	// binder.evaluation).
+	nest int32
 	// cur is the constant function call running now, statics the values of
 	// the static class properties, and objects how many objects exist.
 	cur     *interp
@@ -184,10 +187,8 @@ type Env struct {
 	specLimited   bool
 	gaveUp        bool // see GaveUp
 	specRecursion int32
-	// nest counts the top-level evaluations running on this environment, and
-	// entrySteps and entryObjects are the counters when the outermost began
-	// (see binder.evaluation).
-	nest         int
+	// entrySteps and entryObjects are the counters when the outermost evaluation
+	// began (see nest).
 	entrySteps   int
 	entryObjects int
 	entryWritten int
@@ -234,12 +235,9 @@ type Env struct {
 	// chain is set on an environment made to resolve a member of a class
 	// specialization, for as long as that takes (see specChain).
 	chain *specChain
-	// current holds the classes looked at with the environment, by scope (see
-	// binder.currentClass).
-	current map[*Scope]*Class
-	// members holds the environments of the classes whose methods are called
-	// from this one (see binder.memberEnv).
-	members map[*Class]*Env
+	// classes is what is kept of the classes named in the environment, nil
+	// until there is any.
+	classes *envClasses
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -250,6 +248,24 @@ type Env struct {
 	// sets it while it builds the design, to record what such a name depends
 	// on; a fork (EnvForks), made once the design is built, does not carry it.
 	Named func(env *Env, s *Scope, path []string)
+}
+
+// envClasses is what an environment keeps of the classes named in it.
+type envClasses struct {
+	// current holds the classes looked at with the environment, by scope (see
+	// binder.currentClass).
+	current map[*Scope]*Class
+	// members holds the environments of the classes whose methods are called
+	// from it (see binder.memberEnv).
+	members map[*Class]*Env
+}
+
+// ofClasses is env.classes, made if there is none.
+func (env *Env) ofClasses() *envClasses {
+	if env.classes == nil {
+		env.classes = &envClasses{current: map[*Scope]*Class{}, members: map[*Class]*Env{}}
+	}
+	return env.classes
 }
 
 // plain reports whether env sets nothing a parameter's default could read: no

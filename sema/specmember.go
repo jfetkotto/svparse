@@ -149,7 +149,7 @@ func (b *binder) looksAt(t *Class) bool {
 	if !t.specialized() || len(t.lacks) > 0 {
 		return false
 	}
-	if b.env != nil && b.env.current[t.scope] == t {
+	if b.env != nil && b.env.classes != nil && b.env.classes.current[t.scope] == t {
 		return true
 	}
 	if cl, ok := t.scope.nodeClass(); !ok || len(cl.Params) > 0 {
@@ -203,7 +203,7 @@ func (b *binder) callClass(in *Class, sym *Symbol) *Class {
 func (b *binder) memberEnv(t *Class, sym *Symbol, depth int) *Env {
 	env := b.environment()
 	if t.specialized() && !b.looksAt(t) {
-		e, ok := env.members[t]
+		e, ok := env.ofClasses().members[t]
 		if own := env.chain == nil; ok && own && e.chain.idle() {
 			// Of an earlier question, which this one does not go on with.
 			ok, e.chain.specBudget = !e.chain.failed(true), specBudget{}
@@ -213,10 +213,7 @@ func (b *binder) memberEnv(t *Class, sym *Symbol, depth int) *Env {
 			e = chain.newEnv()
 			e.Params, e.Types, e.Unset, e.MaxSteps = t.params, t.types, t.lacks, env.MaxSteps
 			if b.asked == nil {
-				if env.members == nil {
-					env.members = map[*Class]*Env{}
-				}
-				env.members[t] = e
+				env.classes.members[t] = e
 			}
 		}
 		env = e
@@ -276,7 +273,23 @@ func (m *Model) openIn(sym *Symbol, value bool) bool {
 
 // typeIn is the type f finds for sym as a member of the class t; see inClass.
 func (b *binder) typeIn(t *Class, sym *Symbol, at ast.Position, f func() Type) Type {
-	return b.inClass(t, sym, false, at, func() specResult { return specResult{typ: f()} }).typ
+	find := func() Type {
+		return b.inClass(t, sym, false, at, func() specResult { return specResult{typ: f()} }).typ
+	}
+	// With all its values, t alone decides what a member is, other than a class
+	// that is given values of its own. A body names the same few many times.
+	if t.memo == nil || b.env != nil && b.env.chain != nil || b.asked != nil || sym.Kind == SymClass || b.m.dependsOn(sym, false).fixed() {
+		return find()
+	}
+	if typ, ok := t.memo.Load(sym); ok {
+		return typ.(Type)
+	}
+	said := b.set.Len()
+	typ := find()
+	if !unknownType(typ) && unfinished(typ) == nil && b.set.Len() == said {
+		t.memo.Store(sym, typ)
+	}
+	return typ
 }
 
 // classSymbol is the symbol of the class whose scope is cs, or nil.
@@ -339,8 +352,8 @@ func (b *binder) currentClass(cs *Scope) *Class {
 	if sym == nil {
 		return &Class{Name: cs.Name}
 	}
-	if b.env != nil {
-		if t, ok := b.env.current[cs]; ok {
+	if b.env != nil && b.env.classes != nil {
+		if t, ok := b.env.classes.current[cs]; ok {
 			return t
 		}
 	}
@@ -364,10 +377,7 @@ func (b *binder) currentClass(cs *Scope) *Class {
 	}
 	t := b.specialization(declared, sym, params, types)
 	if b.env != nil {
-		if b.env.current == nil {
-			b.env.current = map[*Scope]*Class{}
-		}
-		b.env.current[cs] = t
+		b.env.ofClasses().current[cs] = t
 	}
 	return t
 }
@@ -399,6 +409,7 @@ func (b *binder) specialization(cl *Class, sym *Symbol, params map[*Symbol]Const
 	}
 	sp := *cl
 	sp.Generic, sp.scope, sp.params, sp.types, sp.lacks = cl, sym.Child, params, types, lacks
+	sp.remember()
 	return &sp
 }
 
@@ -469,7 +480,7 @@ func untyped(p *ast.Parameter) bool { return p.Type.Name == "" && len(p.Type.Pac
 // of a class that b's environment gives none: b then looks at the class around
 // them as it is declared.
 func (b *binder) ungiven(ovs []ast.ParamOverride) bool {
-	if len(ovs) == 0 {
+	if len(ovs) == 0 || !inGenericClass(b.scope) {
 		return false
 	}
 	return b.lacksAny(b.m.exprDependsOn(b.scope, ovs).params)
