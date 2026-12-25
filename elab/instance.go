@@ -537,7 +537,8 @@ func (e *elaborator) defaultFails(n *Node, sym *sema.Symbol) bool {
 		return false
 	}
 	be, ds := e.model.NewInstance(n.Env).Query(sym.Scope, decl.DefaultExpr)
-	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error }) || e.namesFailedParam(n, sym.Scope, decl.DefaultExpr)
+	return sema.IsInvalid(be.Type()) || slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error }) || e.namesFailedParam(n, sym.Scope, decl.DefaultExpr) ||
+		e.model.NamesNoSpecialization(sym.Scope, decl.DefaultExpr)
 }
 
 // namesFailedParam reports whether x names a parameter of n that has no

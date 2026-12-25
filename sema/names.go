@@ -1574,6 +1574,17 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				c.selectIndexes(s, x, hier)
 			}
 			return false
+		case *ast.ParameterizedName:
+			if !hier {
+				return true
+			}
+			// Binding "C#(v)::q" reads v only for the values of the class, so
+			// v is an expression to check of its own, as in the type "C#(v)".
+			if x.Scope != nil {
+				c.valueNames(s, x.Scope, hier)
+			}
+			c.listValues(s, x)
+			return false
 		case *ast.PatternItem:
 			c.valueNames(s, x.Value, hier) // the key names a member, not a value
 			return false
@@ -1597,6 +1608,16 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				c.valueNames(s, x.With, false)
 			}
 			if id, ok := x.Func.(*ast.Ident); !ok {
+				if fn, ok := x.Func.(*ast.ScopedName); ok && hier {
+					// "C#(v)::f()": see above.
+					ast.Inspect(fn, func(y ast.Node) bool {
+						pn, ok := y.(*ast.ParameterizedName)
+						if ok {
+							c.listValues(s, pn)
+						}
+						return !ok || pn.Scope != nil
+					})
+				}
 				c.valueNames(s, x.Func, false)
 			} else {
 				c.fromPackage(s, s.Lookup(id.Name).Symbol, id.Pos())
@@ -1639,6 +1660,13 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 		}
 		return true
 	})
+}
+
+// listValues checks each value of the list of e, "C#(v)", as an expression.
+func (c *nameChecker) listValues(s *Scope, e *ast.ParameterizedName) {
+	for i := range e.Overrides {
+		c.bind(s, e.Overrides[i].ValueExpr)
+	}
 }
 
 // within reports whether s is inside the function fn, which sym declares,

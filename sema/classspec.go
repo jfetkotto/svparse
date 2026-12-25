@@ -118,6 +118,16 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		}
 		return spenv
 	}
+	// tell reports why a parameter has no value or type, which is said here, as
+	// nothing is made for a use to say it of: what is wrong with the one that
+	// is written, or a default that needs itself.
+	tell := func(by *binder) {
+		for _, d := range by.diags() {
+			if (d.Code == diag.CodeCircularParameter || d.Severity == diag.Error && by == here) && chain.reports && !chain.unsure {
+				b.set.Add(d)
+			}
+		}
+	}
 	for _, p := range formal {
 		psym := sym.Child.syms[key(p.Name)]
 		if psym == nil {
@@ -146,6 +156,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 				v = by.typeFromName(src)
 			}
 			if unknownType(v) || isTypeParam(Resolve(v)) || len(by.diags()) != 0 {
+				tell(by)
 				return nil, false, nil
 			}
 			types[psym] = v
@@ -191,12 +202,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 			return nil, false, []diag.Diagnostic{d}
 		}
 		if !ok || len(by.diags()) != 0 {
-			for _, d := range by.diags() {
-				// Said here, as nothing is made for a use to say it of.
-				if d.Code == diag.CodeCircularParameter && chain.reports && !chain.unsure {
-					b.set.Add(d)
-				}
-			}
+			tell(by)
 			return nil, false, nil
 		}
 		if vt != nil {

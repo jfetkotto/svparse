@@ -44,8 +44,11 @@ note under it. The history of how v2.0.1 was built is in git.
       known, where it was that of the defaults: decided so. The parameter
       values of a virtual interface tell what is worked out for two
       specializations, or two instances of a module, apart (LRM 25.9). The
-      values of an enum are judged for each specialization (LRM 6.19), and a
-      line that is wrong in many is reported once.
+      values of an enum are judged for each specialization (LRM 6.19), also
+      one named only before a `::` and with `CheckAssignments` off, and a line
+      that is wrong in many is reported once. A parameter list that does not
+      fit its class is reported wherever it is written (LRM 8.25, 23.10.2.2,
+      6.20.2 to 6.20.4).
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
       128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
       the last, given to a class parameter; or `s = {s, s}` in a loop of a
@@ -850,9 +853,10 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef enum {P1 = n, R1 = 1} e;` is reported for a value used twice (LRM
       6.19) though the only instance gives n the value 2, and not when the
       default is 5 and the instance gives 1: a module's enum values are judged
-      once, by the defaults. slang judges each instance. Left so because the
-      check of instances runs only with `CheckAssignments`, which sigils turns
-      off by default. Already so on devel.
+      once, by the defaults. slang judges each instance. The enums of a class
+      are judged for each specialization, whatever `CheckAssignments` says
+      (`checkClassEnums` in `elab`), and those of a module could be there too.
+      Already so on devel.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam
       int V = C#(i+1)::V; endclass`, or two classes whose values need each
@@ -940,9 +944,31 @@ note under it. The history of how v2.0.1 was built is in git.
       it, as a limit; slang reports each declaration.
 - [ ] `bugfix/body-of-a-specialization-named-in-an-expression`: elaboration
       checks the body of each specialization a declaration names, but not of
-      one that is named only in an expression (`i = B#(6)::f();`), so an
-      assignment that is wrong for `B#(6)` alone is accepted. slang reports
-      it (LRM 8.25). Already so on devel.
+      one that is named only in an expression (`i = B#(6)::f();`) or before the
+      `::` of a type (`B#(6)::t x;`), so an assignment or a localparam that is
+      wrong for `B#(6)` alone is accepted. slang reports it (LRM 8.25). Only
+      the values of its enums are judged (LRM 6.19). A localparam of a body
+      that is checked, but which nothing needs, is not evaluated either:
+      `localparam int L = T#(logic [D#(j)::s + 1:0])::W;` with a string `s`
+      gives no error. Already so on devel.
+- [ ] `bugfix/generic-class-before-scope`: the bare name of a class with
+      parameters before `::`, outside the class, is illegal (LRM 8.25.1). It is
+      reported in an expression, `C::q`, but not in a type, `C::t x;`, nor with
+      a package before it, `pk::C::q`; slang reports both. Already so on devel.
+- [ ] `bugfix/enum-of-another-specialization`: `A#(1)::e` and `A#(2)::e` are
+      taken as one type if their members have equal values, so one is assigned
+      to the other without a word, and so are two structs. Each specialization
+      declares its own typedef, and one matches only itself (LRM 6.22.1 c, d,
+      8.25); slang reports it. Already so on devel.
+- [ ] `bugfix/static-property-in-a-constant`: `localparam int a = C::s;` with
+      `static int s = 3;` is accepted and gives 3, as is `C#(2)::s`. A static
+      property is a variable, not a constant (LRM 11.2.1, 6.20.2); slang
+      reports it. Already so on devel.
+- [ ] `bugfix/class-parameter-value-not-constant-through-another`: a value for
+      a class parameter that is no constant only through a localparam it names,
+      `D#(D#(1)::IV) x;` with `localparam int IV = $time;`, is accepted where
+      nothing needs the value (LRM 6.20.2, 11.2.1); slang reports the
+      localparam. Already so on devel.
 - [ ] `bugfix/sizes-in-a-class-as-declared`: the type of a member such as
       `logic [n-1:0] v;` has the shape of the defaults where the class is only
       looked at as it is declared, by an editor or for a class no instance

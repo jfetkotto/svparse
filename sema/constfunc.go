@@ -68,7 +68,7 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 		// that holds its result (LRM 13.4.1): "f = f + 1".
 		return env.cur.ret, true
 	}
-	if n.Spec != nil && !isStaticMethod(sym) {
+	if n.Spec != nil && !isStaticMethod(sym) && (n.Recv != nil || !b.noObject()) {
 		return b.noValue() // its object is of another specialization
 	}
 	var this *object

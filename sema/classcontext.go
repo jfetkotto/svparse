@@ -1,6 +1,9 @@
 package sema
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
@@ -393,14 +396,35 @@ func typeDecl(s *Scope, t *ast.Type) *Symbol {
 	return s.LookupAt(t.Name, t.Position).Symbol
 }
 
-// checkSpecialisation reports a class type written with more parameter values
-// than the class has, or with none for a parameter that has no default (LRM
-// 8.25). Inside the class itself, or one derived from it, the bare name stands
-// for the specialisation being built and is left alone.
+// checkSpecialisation reports a class type written with a parameter list that
+// makes no specialisation of the class sym (see badParameterList).
 func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
-	cl, ok := sym.Decl.(*ast.Class)
-	if !ok || b.quiet {
+	if b.quiet {
 		return
+	}
+	if d, bad := b.m.badParameterList(b.scope, sym, t.ParamOverrides, t.Pos()); bad {
+		b.set.Add(d)
+	}
+}
+
+// badParameterList is what is wrong with the list ovs, written in scope s at
+// at, as the values of the parameters of the class sym (LRM 8.25: the rules
+// are those of an instance, 23.10): more values than the class has parameters,
+// one for a parameter it does not have or that is local (LRM 6.20.4), two for
+// one parameter (LRM 23.10.2.2), a type for a value or a value for a type (LRM
+// 6.20.2, 6.20.3), or none for a parameter that has no default. Only the first
+// is reported: what is said of the rest follows from it.
+//
+// Inside the class itself, or one derived from it, the bare name, for which ovs
+// is nil, stands for the specialisation being built, so a value that is not
+// given is left alone.
+func (m *Model) badParameterList(s *Scope, sym *Symbol, ovs []ast.ParamOverride, at ast.Position) (diag.Diagnostic, bool) {
+	cl, ok := sym.Decl.(*ast.Class)
+	if !ok {
+		return diag.Diagnostic{}, false
+	}
+	bad := func(code, clause string, at ast.Position, format string, args ...any) (diag.Diagnostic, bool) {
+		return diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format}, true
 	}
 	var params []*ast.Parameter
 	for i := range cl.Params {
@@ -408,30 +432,69 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 			params = append(params, &cl.Params[i])
 		}
 	}
-	if len(t.ParamOverrides) > len(params) {
-		b.errorf(diag.CodeClassRule, "8.25", t.Pos(), "class %q has %d parameters, not %d", cl.Name, len(params), len(t.ParamOverrides))
-		return
-	}
-	given := map[string]bool{}
-	for i, po := range t.ParamOverrides {
-		if po.Name != "" {
-			given[canonName(po.Name)] = true
-		} else if i < len(params) {
-			given[canonName(params[i].Name)] = true
+	given := map[*ast.Parameter]bool{}
+	for i := range ovs {
+		po := &ovs[i]
+		var p *ast.Parameter
+		if po.Name == "" {
+			if i >= len(params) {
+				return bad(diag.CodeClassRule, "8.25", at, "class %q has %d parameters, not %d", cl.Name, len(params), len(ovs))
+			}
+			p = params[i]
+		} else if j := slices.IndexFunc(params, func(p *ast.Parameter) bool { return canonName(p.Name) == canonName(po.Name) }); j >= 0 {
+			p = params[j]
+		} else if sym.Child != nil && sym.Child.localParam(po.Name) {
+			return bad(diag.CodeClassRule, "6.20.4", at, "parameter %q of class %q is local and cannot be given a value", po.Name, cl.Name)
+		} else {
+			return bad(diag.CodeClassRule, "23.10.2.2", at, "class %q has no parameter %q", cl.Name, po.Name)
+		}
+		if po.ValueExpr == nil {
+			continue // ".p()" leaves the default (LRM 23.10.2.2)
+		}
+		if given[p] {
+			return bad(diag.CodeClassRule, "23.10.2.2", at, "parameter %q of class %q is given a value more than once", p.Name, cl.Name)
+		}
+		given[p] = true
+		isType := m.IsTypeExpr(s, po.ValueExpr)
+		switch {
+		case p.Type.Name != "type" && isType:
+			return bad(diag.CodeClassRule, "6.20.2", at, "parameter %q of class %q takes a value, not a type", p.Name, cl.Name)
+		case p.Type.Name == "type" && !isType && neverType(s, po.ValueExpr):
+			return bad(diag.CodeClassRule, "6.20.3", at, "type parameter %q of class %q takes a type, not a value", p.Name, cl.Name)
 		}
 	}
 	for _, p := range params {
-		if p.DefaultExpr != nil || given[canonName(p.Name)] {
+		if p.DefaultExpr != nil || given[p] {
 			continue
 		}
-		for s := b.scope; s != nil; s = s.Parent {
-			for k, n := s, 0; k != nil && n < baseChainLimit; k, n = b.m.superScope(k), n+1 {
+		for ; s != nil && ovs == nil; s = s.Parent {
+			for k, n := s, 0; k != nil && n < baseChainLimit; k, n = m.superScope(k), n+1 {
 				if k.Node == ast.Node(cl) {
-					return
+					return diag.Diagnostic{}, false
 				}
 			}
 		}
-		b.errorf(diag.CodeClassRule, "8.25", t.Pos(), "parameter %q of class %q has no default and is not given a value", p.Name, cl.Name)
-		return
+		return bad(diag.CodeClassRule, "8.25", at, "parameter %q of class %q has no default and is not given a value", p.Name, cl.Name)
 	}
+	return diag.Diagnostic{}, false
+}
+
+// localParam reports whether s itself declares name as a parameter.
+func (s *Scope) localParam(name string) bool {
+	sym, ok := s.Own(name)
+	return ok && (sym.Kind == SymParameter || sym.Kind == SymTypeParam)
+}
+
+// neverType reports whether e, written in s, is no type: it is written as none
+// can be, or is the name of a value.
+func neverType(s *Scope, e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.TypeOrExpr:
+		return neverType(s, e.X)
+	case *ast.Ident:
+		return s.ClassifyName(e) == NameValue
+	case *ast.Literal, *ast.Binary, *ast.Unary, *ast.Concat:
+		return true
+	}
+	return false
 }

@@ -401,6 +401,12 @@ func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 	return v, true
 }
 
+// noObject reports whether b evaluates outside any method called on an object.
+func (b *binder) noObject() bool {
+	env := b.environment()
+	return env.cur == nil || env.cur.this == nil
+}
+
 // propertyValue reads property sym of the object the current method runs on.
 func (b *binder) propertyValue(at ast.Expr, sym *Symbol) (Const, bool) {
 	if isStaticProperty(sym) {

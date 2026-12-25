@@ -521,6 +521,9 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Parameter lists that make no specialization, before every kind of member,
+	// and enums judged for specializations that are only named (LRM 8.25, 6.19).
+	f.Add("class C #(int p = 1, type T = int); typedef enum {A = p, B = 1} e; localparam int q = p; class I; T x; endclass static function int f(); return p; endfunction endclass class D #(int p); typedef C#(p)::e e; localparam int q = C#(p, C#(p))::q; endclass module s #(int w = 1); class K #(int i = C#(1, 2)::q); logic [w:0] v; endclass K#(1) k; localparam int a = D#()::q + C#(.p(1), .p(2))::q + C#(.q(1))::f() + C#(int, 5)::A + C#($time)::B; if (C#(w)::q == D#(w)::q) begin : g C#(w)::I i; D::e x; end endmodule module m; s #(2) a(); s #(3) b(); initial a.k = b.k; endmodule")
 	// Members of a class that lead back to themselves through a specialization
 	// of it (LRM 6.18, 8.25), in instances with parameters of their own.
 	f.Add("package p; class C #(int W = 1, type V = virtual bus#(W+1)); V v; virtual bus w; typedef enum {A = W, B = 2} e; e x; localparam int L = $bits(v.d) + $bits(w.d); class I; localparam int S = $bits(v.d); endclass endclass endpackage interface bus #(int W = 8); logic [p::C#(W)::L-1:0] d; logic [W-1:0] s; endinterface module m; p::C#(4, virtual bus#(4)) a; p::C#(4, virtual bus#(5)) b; localparam int X = p::C#(3)::L + p::C#(2)::I::S; if (X == 3) logic z; endmodule")

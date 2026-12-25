@@ -1,6 +1,11 @@
 package sema
 
-import "github.com/jfetkotto/svparse/v2/ast"
+import (
+	"slices"
+
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+)
 
 // The value given to a class parameter with an explicit type must be
 // assignment compatible with that type (LRM 6.20.2, 6.22.3), as for a module
@@ -8,13 +13,16 @@ import "github.com/jfetkotto/svparse/v2/ast"
 // type then (specialize); but that runs for whoever first asks for the type,
 // so the finding is made here, by a walk of every override written in the
 // source: of a handle's type, a typedef, an extends or implements, a scope
-// "C#(...)::", or a type argument of another class. Each is checked once,
-// wherever it is written, whether or not the module it is in is instantiated.
+// "C#(...)::", or a type argument of another class. So is that of a list that
+// does not fit its class (LRM 8.25). Each is checked once, wherever it is
+// written, whether or not the module it is in is instantiated.
 
 // overrideWalker visits the class parameter overrides of a file.
 type overrideWalker struct {
 	c     *nameChecker
 	scope *Scope
+	// outOfBlock is the return type of the out-of-block method being walked.
+	outOfBlock *ast.Type
 }
 
 func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
@@ -22,8 +30,30 @@ func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	}
 	switch n := n.(type) {
+	case *ast.Class:
+		// Looked up from outside the class, inside which the bare name of its
+		// base is that of the specialization it extends.
+		for i := range n.ExtendsTypes {
+			w.c.baseList(w.scope, &n.ExtendsTypes[i])
+		}
+		for i := range n.ImplementsTypes {
+			w.c.baseList(w.scope, &n.ImplementsTypes[i])
+		}
+	case *ast.Function:
+		if n.Scope != "" {
+			// In "function C::t C::f();" the bare name is right (LRM 8.25.1),
+			// though what is around it is not the class.
+			w.outOfBlock = &n.ReturnType
+		} else if len(n.ReturnType.ParamOverrides) == 0 {
+			w.c.baseList(w.scope, &n.ReturnType)
+		}
 	case *ast.Type:
-		w.c.typeOverrides(w.scope, n)
+		w.c.typeOverrides(w.scope, n, n != w.outOfBlock)
+	case *ast.ScopedName:
+		// "D::t" as a type, of a D that has no default specialization.
+		if id, ok := n.Scope.(*ast.Ident); ok && w.scope != nil && w.scope.ClassifyName(n) == NameType {
+			w.c.classOverrides(w.scope, lookupPath(w.scope, []string{id.Name}, n.Pos()), nil, n.Pos())
+		}
 	case *ast.ParameterizedName:
 		path := []string{n.Name}
 		if n.Scope != nil {
@@ -33,7 +63,11 @@ func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
 			}
 			path = append(path, n.Name)
 		}
-		w.c.classOverrides(w.scope, lookupPath(w.scope, path, n.Pos()), n.Overrides)
+		ovs := n.Overrides
+		if ovs == nil {
+			ovs = []ast.ParamOverride{} // "C#()" is not what "C" is (LRM 8.25.1)
+		}
+		w.c.classOverrides(w.scope, lookupPath(w.scope, path, n.Pos()), ovs, n.Pos())
 	}
 	if s, ok := w.c.m.ScopeOf(n); ok && s != w.scope {
 		return &overrideWalker{c: w.c, scope: s}
@@ -72,7 +106,11 @@ func exprPath(e ast.Expr) ([]string, bool) {
 
 // typeOverrides checks the overrides a type written in scope s carries: of
 // the class it names, and of the classes of its qualifier, "A #(1)::B #(2)::t".
-func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type) {
+// With bare set, a class of the qualifier written with no list is checked to
+// have a default for every parameter: "D::t" is wrong of any class with
+// parameters (LRM 8.25.1), but only of one without a specialization to take it
+// from is it reported.
+func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type, bare bool) {
 	if s == nil {
 		return
 	}
@@ -81,7 +119,7 @@ func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type) {
 		segs = nil
 	}
 	if len(t.ParamOverrides) > 0 {
-		c.classOverrides(s, lookupPath(s, append(segs[:len(segs):len(segs)], t.Name), t.Position), t.ParamOverrides)
+		c.classOverrides(s, lookupPath(s, append(segs[:len(segs):len(segs)], t.Name), t.Position), t.ParamOverrides, t.Pos())
 	}
 	for i := range segs {
 		var ov []ast.ParamOverride
@@ -91,21 +129,46 @@ func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type) {
 		case i < len(t.ScopeOverrides):
 			ov = t.ScopeOverrides[i]
 		}
-		if len(ov) > 0 {
-			c.classOverrides(s, lookupPath(s, segs[:i+1], t.Position), ov)
+		if ov != nil || bare { // "C#()::t" has an empty list, not none
+			c.classOverrides(s, lookupPath(s, segs[:i+1], t.Position), ov, t.Pos())
 		}
 	}
 }
 
-// classOverrides reports a value in ovs, written in scope s for the class sym,
-// that cannot be assigned to its parameter. A value whose type or whose
-// parameter's type is not known here is left alone.
-func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverride) {
-	if s == nil || sym == nil || sym.Kind != SymClass || sym.Child == nil || len(ovs) == 0 || c.suppress > 0 {
+// baseList reports a class t, written in scope s as one to extend or
+// implement, that is no specialization of it (LRM 8.13, 8.25).
+func (c *nameChecker) baseList(s *Scope, t *ast.Type) {
+	if s == nil || c.suppress > 0 {
+		return
+	}
+	var path []string
+	if t.PackageQualifier != "" {
+		path = splitQual(t.PackageQualifier)
+	}
+	sym := lookupPath(s, append(path, t.Name), t.Position)
+	if sym == nil || sym.Kind != SymClass {
+		return
+	}
+	if d, bad := c.m.badParameterList(s, sym, t.ParamOverrides, t.Pos()); bad {
+		c.set.Add(d)
+	}
+}
+
+// classOverrides reports what is wrong with the list ovs, written in scope s
+// for the class sym by the reference at at: the list itself (see
+// badParameterList), or a value in it that cannot be assigned to its
+// parameter. A value whose type or whose parameter's type is not known here is
+// left alone.
+func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverride, at ast.Position) {
+	if s == nil || sym == nil || sym.Kind != SymClass || sym.Child == nil || c.suppress > 0 {
+		return
+	}
+	if d, bad := c.m.badParameterList(s, sym, ovs, at); bad {
+		c.set.Add(d)
 		return
 	}
 	decl, ok := sym.Decl.(*ast.Class)
-	if !ok || len(decl.Params) == 0 {
+	if !ok || len(decl.Params) == 0 || len(ovs) == 0 {
 		return
 	}
 	b := &binder{m: c.m, scope: s, quiet: true}
@@ -114,5 +177,81 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 		return
 	}
 	_, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos(), b)
-	c.set.AddAll(bad)
+	if len(bad) > 0 {
+		c.set.AddAll(bad)
+		return
+	}
+	if cs := enclosingClass(s); cs == nil || !c.m.hasOpenBase(cs) { // else it may inherit the name
+		for i := range ovs {
+			// A value parameter is set to an expression of constants (LRM
+			// 6.20.2).
+			if v := ovs[i].ValueExpr; v != nil && !c.m.IsTypeExpr(s, v) {
+				c.constantNames(s, v)
+				c.varyingCalls(v)
+			}
+		}
+	}
+}
+
+// varyingFunctions are system functions that give the time, a random number or
+// an argument of the run, and so are none of the constant ones (LRM 11.2.1).
+var varyingFunctions = map[string]bool{
+	"$time": true, "$stime": true, "$realtime": true, "$random": true, "$urandom": true,
+	"$urandom_range": true, "$test$plusargs": true, "$value$plusargs": true,
+}
+
+// varyingCalls reports the calls of varyingFunctions in the value e of a class
+// parameter. Making the specialization finds them too, but in the body of
+// another class with parameters that may never happen.
+func (c *nameChecker) varyingCalls(e ast.Expr) {
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Call:
+			id, ok := n.Func.(*ast.Ident)
+			return !ok || !typeQueries[id.Name] // which ask only for the type of their argument
+		case *ast.Ident:
+			if varyingFunctions[n.Name] {
+				c.notConstant("11.2.1", n, "%s is not a constant function", n.Name)
+			}
+		}
+		return true
+	})
+}
+
+// NamesNoSpecialization reports whether e, written in scope s, names a class
+// with a parameter list that makes no specialization of it, "C #(1, 2)::t" of
+// a C with one parameter. CheckNames reports the list (LRM 8.25), and what e
+// has no value or type for is not another error.
+func (m *Model) NamesNoSpecialization(s *Scope, e ast.Expr) bool {
+	c := &nameChecker{m: m}
+	ast.Walk(&overrideWalker{c: c, scope: s}, e)
+	found := c.set.Len() > 0
+	values := func(ovs []ast.ParamOverride) {
+		for i := range ovs {
+			if v := ovs[i].ValueExpr; v != nil && !found && !m.IsTypeExpr(s, v) {
+				_, ds := m.Query(s, v)
+				found = slices.ContainsFunc(ds, func(d diag.Diagnostic) bool {
+					switch d.Code { // those that nameChecker.bind reports
+					case diag.CodeUndeclared, diag.CodeClassRule, diag.CodeArgumentCount, diag.CodeInvalidExpression:
+						return d.Severity == diag.Error
+					}
+					return false
+				})
+			}
+		}
+	}
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ParameterizedName:
+			values(n.Overrides)
+		case *ast.Type:
+			values(n.ParamOverrides)
+			values(n.QualifierOverrides)
+			for _, ovs := range n.ScopeOverrides {
+				values(ovs)
+			}
+		}
+		return !found
+	})
+	return found
 }

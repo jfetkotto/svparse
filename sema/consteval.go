@@ -686,6 +686,9 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 	}
 	if n.Spec != nil {
 		if isProperty(n.Sym) {
+			if !isStaticProperty(n.Sym) && b.noObject() {
+				return b.propertyValue(n.src, n.Sym) // which says so
+			}
 			return b.noValue() // what another specialization holds is not followed
 		}
 		r := b.inClass(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
