@@ -778,6 +778,13 @@ note under it. The history of how v2.0.1 was built is in git.
       the limits of `sema/specchain.go`. It waits for
       `bugfix/specialised-parameter-inside-parameterised-class`, without
       which the value would come from the defaults. Already so on devel.
+- [ ] `bugfix/interface-parameter-of-own-instance-overflow`: `interface bus
+      #(W = p.W); logic [W-1:0] v; localparam int L = $bits(p.v);
+      endinterface module A; if (1) begin : g bus p(); end endmodule`
+      overflows the stack: the type of the untyped `W` comes from its default,
+      which names the `W` of the instance it is in (`parameterType`,
+      `bindMember`), so nothing sees the cycle. Found by `FuzzElaborate`.
+      Already so on devel.
 - [ ] `bugfix/type-in-an-arm-of-a-constant-function`: in a constant function
       `(i <= 0) ? 0 : $bits(C#(i-1)::A)` works the type out only if the arm is
       taken (LRM 11.3.5), so that the recursion ends. Another query, as
