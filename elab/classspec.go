@@ -23,7 +23,9 @@ const maxSpecializations = 10000
 // through others of the same class (sema.Instance.Recursion), some 10 us each:
 // a constant function that recurses i deep in a class that also names
 // "C#(i+1)" takes more for each one than for the last. It is as much as one
-// question may follow (sema's maxSpecWork).
+// question may follow (sema's maxSpecWork), and is counted for each
+// specialization the design names and those its body leads to, so that a large
+// design does not use it up.
 const maxRecursion = 1 << 16
 
 // classSpec is one specialization: the class, its scope and the environment
@@ -34,7 +36,8 @@ type classSpec struct {
 	env   *sema.Env
 	args  []specArg // what tells specializations apart (see sameArgs)
 	hash  uint64    // a hash of decl and args, to find the candidates
-	next  int       // 1 + the index in specs.list of the next of the same hash, or 0
+	next  int32     // 1 + the index in specs.list of the next of the same hash, or 0
+	root  int32     // the index in specs.list of the one the design names that led to it
 }
 
 // specArg is one parameter value a specialization is written with: a type for
@@ -70,7 +73,7 @@ func sameArgs(a, b []specArg) bool {
 
 // specs is the specializations found so far, each once.
 type specs struct {
-	seen map[uint64]int // by hash, 1 + the index in list of the last added
+	seen map[uint64]int32 // by hash, 1 + the index in list of the last added
 	list []classSpec
 }
 
@@ -87,11 +90,11 @@ func (sp *specs) has(decl *ast.Class, args []specArg, h uint64) bool {
 // add appends cs, which sp does not hold.
 func (sp *specs) add(cs classSpec) {
 	if sp.seen == nil {
-		sp.seen = map[uint64]int{}
+		sp.seen = map[uint64]int32{}
 	}
 	cs.next = sp.seen[cs.hash]
 	sp.list = append(sp.list, cs)
-	sp.seen[cs.hash] = len(sp.list)
+	sp.seen[cs.hash] = int32(len(sp.list))
 }
 
 // cut drops the specializations added since sp held n.
@@ -310,15 +313,22 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 // ever new ones, and each would run into the limit again. Nor are they past
 // maxRecursion, if the body recurses.
 func (e *elaborator) checkSpecializations(sp *specs) {
-	recursion := 0
+	for i := range sp.list {
+		sp.list[i].root = int32(i)
+	}
+	recursion := make([]int, len(sp.list))
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
 		spec, n := sp.list[i], len(sp.list)
 		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl}
 		c.walk(spec.scope, spec.decl)
 		c.checkSizes()
 		r, limited := c.inst.Recursion()
-		if recursion += r; limited || r > 0 && recursion > maxRecursion {
+		recursion[spec.root] += r
+		if limited || r > 0 && recursion[spec.root] > maxRecursion {
 			sp.cut(n)
+		}
+		for j := n; j < len(sp.list); j++ {
+			sp.list[j].root = spec.root
 		}
 	}
 }

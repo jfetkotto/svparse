@@ -655,10 +655,17 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
 	if n.Spec != nil {
-		var c Const
-		var ok bool
-		b.inSpecialization(n.Spec, n.Sym, true, n.src.Pos(), func() { c, ok = b.evalSymbol(n) })
-		return c, ok
+		r := b.inSpecialization(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
+			c, ok := b.evalSymbol(n)
+			if !ok {
+				return specResult{}
+			}
+			return specResult{val: &c}
+		})
+		if r.val == nil {
+			return Const{}, false
+		}
+		return *r.val, true
 	}
 	if n.Via == nil {
 		return b.evalSymbol(n)

@@ -163,7 +163,6 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 			types[psym] = vt
 		}
 		params[psym] = v
-		chain.given(v)
 	}
 	for psym, v := range params {
 		parts = append(parts, psym.Name+"="+v.String())
@@ -238,12 +237,8 @@ func (b *binder) typeOfParam(psym *Symbol) Type {
 	if b.env.chain == nil {
 		return b.typeOfSymbol(psym)
 	}
-	done, ok := b.followParam(psym, b.env)
-	if !ok {
-		return Invalid // the question ends, and answered says so
-	}
-	defer done()
-	return b.typeOfSymbol(psym)
+	// If the question ends here, answered says so.
+	return b.followParam(psym, b, func() Type { return b.typeOfSymbol(psym) })
 }
 
 // incompatibleOverride picks from ds, what binding the value e of a class
@@ -289,20 +284,20 @@ func mentionsUntypedParam(s *Scope, e ast.Expr) bool {
 // inSpecialization runs f with the parameter values of the specialization t,
 // so that the members of the class are typed for them (LRM 8.25), to find the
 // type of the member sym named at at or, if value is set, its value. f is not
-// run if that is what is being found already: a parameter that so depends on
-// itself is reported here. It reports false if the type has to be given up (see
-// unfollowed).
-func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Position, f func()) (ok bool) {
+// run if that has been found for the same question, or is what is being found: a
+// parameter that so depends on itself is reported here. The type is unfollowed
+// if it has to be given up.
+func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Position, f func() specResult) (r specResult) {
 	if len(t.params)+len(t.types) == 0 {
-		f()
-		return true
+		return f()
 	}
+	none := specResult{typ: unfollowed}
 	chain, starts := b.chain()
 	if starts {
 		defer func() { b.answered(chain, sym, at) }()
 	}
 	if !chain.enter() {
-		return false
+		return none
 	}
 	defer chain.leave()
 	if p := chain.probe; p != nil {
@@ -310,23 +305,31 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 		// that takes one branch or another, and the types may differ, but
 		// what is written of the class is the same.
 		if !p.follow(probeRef{sym: sym, site: specSite{class: t.declared()}, value: value}, true) {
-			return false
+			return none
 		}
 		defer p.done()
 	} else {
 		if starts {
 			if b.m.gaveUp(chain, sym, value, t.params, t.types) {
-				return false
+				return none
 			}
 			defer b.m.giveUp(chain, sym, value, t.params, t.types)
 		}
-		if _, ok := chain.follow(b, sym, value, t.params, t.types); !ok {
-			if !chain.ended() && sym.Kind == SymParameter && chain.reports && !chain.unsure {
+		var open bool
+		if r, open = chain.follow(b, sym, value, t.params, t.types); !open {
+			if r.typ == unfollowed && !chain.ended() && sym.Kind == SymParameter && chain.reports && !chain.unsure {
 				b.dependsOnItself(sym)
 			}
-			return false
+			return r
 		}
-		defer chain.done(nil)
+		n := b.set.Len()
+		defer func() {
+			if b.set.Len() != n || r.typ != nil && IsInvalid(r.typ) {
+				chain.done(specResult{}) // for the next one to say why
+				return
+			}
+			chain.done(r)
+		}()
 	}
 	ie := chain.newEnv()
 	ie.Params, ie.Types = t.params, t.types
@@ -339,8 +342,10 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 	env, tc := b.env, b.tc
 	b.env, b.tc = ie, ie.types()
 	defer func() { b.env, b.tc = env, tc }()
-	f()
-	return !chain.failed(starts)
+	if r = f(); chain.failed(starts) {
+		return none
+	}
+	return r
 }
 
 // ownedType is t, the type of sym reached through the instance path owner, as

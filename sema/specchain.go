@@ -43,12 +43,18 @@ const (
 	maxSpecNesting = 2 * maxSpecRecursion
 	// maxSpecPending is how many references deep a question may go in working
 	// out the values that others give, before any member of them is followed.
-	// Nothing known gets there: it is what holds if one is missed.
-	maxSpecPending = 4 * maxSpecRecursion
-	// maxSpecWork is how many references in all a question may follow, about
-	// 10 us each. Members already worked out for it count once
-	// (specChain.answers), so what reaches this has that many different ones.
+	// No recursion known gets there: it is what holds if one is missed, and
+	// is far more than the typedefs of a class that each name the one before.
+	maxSpecPending = 1 << 14
+	// maxSpecWork is how many different members a question may follow inside
+	// one that is being followed already with other values, about 10 us each.
+	// A reference to a member that has its answer is not counted
+	// (specChain.answers), however often a loop or a long struct names it.
 	maxSpecWork = 1 << 16
+	// maxSpecMembers is maxSpecWork for all members, with nothing recursive
+	// about them. A file names only so many, but twenty classes that each name
+	// the next one twice, with different values, lead to a million.
+	maxSpecMembers = 1 << 18
 	// maxProbeWork is how many references the name check follows to see
 	// whether a declaration needs itself. Past it nothing is said of the
 	// declaration, and its uses meet the limits above.
@@ -57,9 +63,10 @@ const (
 	// one reference, which bounds the memory of a recursion whose values grow
 	// ("typedef C#({s, s})::A A;") to 16 MB of them.
 	specWorkBytes = 256
-	// specAnswersFrom is the work after which every answer is remembered, not
-	// only those of members met again: classes that each name the next one
-	// twice would take time that doubles with each.
+	// specAnswersFrom is the number of members after which every answer is
+	// remembered, not only those of members met again: classes that each name
+	// the next one twice would take time that doubles with each. Few questions
+	// follow as many, and the others need not hash the values.
 	specAnswersFrom = 256
 )
 
@@ -102,7 +109,9 @@ type specChain struct {
 // a question of its own, with a budget of its own, whoever needs it first: its
 // answer is kept, and must not depend on how much another had left.
 type specBudget struct {
-	depth, work int32
+	// members counts the different members followed, and work those of them
+	// followed inside a member that was open already.
+	depth, work, members int32
 	// limit is set when a bound is met. Everything on the chain then fails at
 	// once, so that a type with several ways to go on is followed down one of
 	// them, and not down each.
@@ -113,7 +122,8 @@ type specBudget struct {
 	// whatever the values are. It ends the question as limit does, and says
 	// nothing: the name check reports the declaration.
 	declared bool
-	// answers holds the types worked out, and those known to need themselves.
+	// answers holds the types and values worked out, and those known to need
+	// themselves.
 	answers map[specKey][]specAnswer
 }
 
@@ -126,7 +136,14 @@ type specKey struct {
 type specAnswer struct {
 	params map[*Symbol]Const
 	types  map[*Symbol]Type
-	typ    Type
+	specResult
+}
+
+// specResult is the type of a member of a specialization, or its value if that
+// was asked for, which is nil if it has none.
+type specResult struct {
+	typ Type
+	val *Const
 }
 
 // specStep is one member of a specialization being followed: a typedef, a
@@ -183,16 +200,16 @@ func stoppedAt(t Type, depth int) bool {
 	return false
 }
 
-// enter counts one more reference followed. It reports false if a limit is
-// met, now or before. A caller told true calls leave when it has the answer.
+// enter goes one reference deeper. It reports false if a limit is met, now or
+// before. A caller told true calls leave when it has the answer. How many
+// references there are is not counted: what they lead to is (follow), and a loop
+// in a constant function has a bound of its own (Env.MaxSteps).
 func (c *specChain) enter() bool {
 	if c.probe != nil {
 		return true
 	}
-	if !c.ended() {
-		if c.work++; c.work > maxSpecWork || int(c.entered)-len(c.open) > maxSpecPending {
-			c.stop()
-		}
+	if !c.ended() && int(c.entered)-len(c.open) > maxSpecPending {
+		c.stop()
 	}
 	if c.ended() {
 		return false
@@ -231,20 +248,31 @@ func (b *binder) tooLong(n int) bool {
 	return true
 }
 
-// given counts the size of a value given to a parameter as work.
-func (c *specChain) given(v Const) {
-	if c.probe == nil {
-		c.work += int32(len(v.Str) / specWorkBytes)
+// count notes that s, which has no answer yet, is about to be followed. It
+// reports false if that is one too many.
+func (c *specChain) count(s *specStep) bool {
+	c.members++
+	if s.again || c.depth > 0 {
+		c.work++
+		for _, v := range s.params {
+			c.work += int32(len(v.Str) / specWorkBytes)
+		}
 	}
+	if c.work > maxSpecWork || c.members > maxSpecMembers {
+		c.stop()
+		return false
+	}
+	return true
 }
 
 // follow adds the member sym of the specialization with these values to the
 // chain, or answers from what the chain knows. If ok is true a caller calls
-// done when it has the answer. Otherwise t is the answer: a type worked out
+// done when it has the answer. Otherwise r is the answer: one worked out
 // before, or unfollowed if sym needs itself or a limit was met.
-func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) (t Type, ok bool) {
+func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) (r specResult, ok bool) {
+	none := specResult{typ: unfollowed}
 	if c.ended() {
-		return unfollowed, false
+		return none, false
 	}
 	s := specStep{sym: sym, value: value, params: params, types: types, troubles: c.troubles}
 	for i := len(c.open) - 1; i >= 0; i-- {
@@ -256,19 +284,19 @@ func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbo
 		if s.sum() == o.sum() && sameValues(params, o.params) && sameTypes(types, o.types) {
 			// Each of them needs the next, so none of them has an answer.
 			for k := i; k < len(c.open); k++ {
-				c.remember(&c.open[k], unfollowed)
+				c.remember(&c.open[k], none)
 			}
 			c.troubles++
 			c.cycle = c.cycle || !value
 			// Reported at the declaration, if that alone makes it so.
 			c.declared = c.declared || !value && b.m.loopsItself(sym, b.building)
-			return unfollowed, false
+			return none, false
 		}
 	}
-	if s.again || c.work > specAnswersFrom {
+	if s.again || c.members > specAnswersFrom {
 		for _, a := range c.answers[specKey{sym, value, s.sum()}] {
 			if sameValues(params, a.params) && sameTypes(types, a.types) {
-				return a.typ, false
+				return a.specResult, false
 			}
 		}
 	}
@@ -276,43 +304,47 @@ func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbo
 		// Nothing is gained by going on until a limit is met.
 		c.declared = true
 		c.troubles++
-		return unfollowed, false
+		return none, false
+	}
+	b.m.specSteps.Add(1)
+	if !c.count(&s) {
+		return none, false
 	}
 	if s.again {
 		if c.depth >= maxSpecRecursion || c.nesting >= maxSpecNesting {
 			c.stop()
-			return unfollowed, false
+			return none, false
 		}
 		c.depth++
 		c.nesting++
 		c.recursion++
 	}
 	c.open = append(c.open, s)
-	return nil, true
+	return specResult{}, true
 }
 
-// done ends the innermost step, whose answer is t, or nil if that is not to be
-// remembered.
-func (c *specChain) done(t Type) {
+// done ends the innermost step, whose answer is r, or the zero specResult if
+// that is not to be remembered.
+func (c *specChain) done(r specResult) {
 	n := len(c.open) - 1
 	s := &c.open[n]
 	if s.again {
 		c.depth--
 		c.nesting--
 	}
-	if t != nil && s.hashed && s.troubles == c.troubles {
-		c.remember(s, t)
+	if (r.typ != nil || r.val != nil) && s.hashed && s.troubles == c.troubles {
+		c.remember(s, r)
 	}
 	c.open[n] = specStep{}
 	c.open = c.open[:n]
 }
 
-func (c *specChain) remember(s *specStep, t Type) {
+func (c *specChain) remember(s *specStep, r specResult) {
 	if c.answers == nil {
 		c.answers = map[specKey][]specAnswer{}
 	}
 	k := specKey{s.sym, s.value, s.sum()}
-	c.answers[k] = append(c.answers[k], specAnswer{s.params, s.types, t})
+	c.answers[k] = append(c.answers[k], specAnswer{s.params, s.types, r})
 }
 
 // sum hashes the values of s, worked out only once sym is met again: nearly
@@ -492,7 +524,7 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 		return
 	}
 	if c.limit {
-		b.errorf(diag.CodeConstantLimit, "", at, "working out %s takes more specializations of classes than svparse follows, %d nested in each other and %d in all, or strings too long for it", sym.Name, maxSpecRecursion, maxSpecWork)
+		b.errorf(diag.CodeConstantLimit, "", at, "working out %s takes more specializations of classes than svparse follows, %d nested in each other and %d different ones in all, or strings too long for it", sym.Name, maxSpecRecursion, maxSpecWork)
 		return
 	}
 	b.errorf(diag.CodeInvalidType, "6.18", at, "type %s is defined in terms of itself with these parameter values", sym.Name)
@@ -765,27 +797,38 @@ func (p *specProbe) step(env *Env) {
 	}
 }
 
-// followParam follows the type or default of the class parameter psym, needed
-// with the values that env, being made, gives so far. A caller told true calls
-// the function returned.
-func (b *binder) followParam(psym *Symbol, env *Env) (func(), bool) {
-	c := env.chain
+// followParam finds, with f, the type or default of the class parameter psym,
+// needed with the values that the environment of at, being made, gives so far.
+// It is unfollowed if the question ends.
+func (b *binder) followParam(psym *Symbol, at *binder, f func() Type) Type {
+	env, c := at.env, at.env.chain
 	if p := c.probe; p != nil {
-		return p.done, p.follow(probeRef{sym: psym, from: p.sites[env]}, true)
+		if !p.follow(probeRef{sym: psym, from: p.sites[env]}, true) {
+			return unfollowed
+		}
+		defer p.done()
+		return f()
 	}
 	first := c.atDefault()
 	if first && b.m.gaveUp(c, psym, false, env.Params, env.Types) {
-		return nil, false
+		return unfollowed
 	}
-	if _, ok := c.follow(b, psym, false, env.Params, env.Types); !ok {
-		return nil, false
+	if r, ok := c.follow(b, psym, false, env.Params, env.Types); !ok {
+		return r.typ
 	}
-	return func() {
-		c.done(nil)
-		if first {
-			b.m.giveUpDefault(c, psym, false, env.Params, env.Types)
-		}
-	}, true
+	n := at.set.Len()
+	t := f()
+	if s := &c.open[len(c.open)-1]; s.hashed && !IsInvalid(t) && at.set.Len() == n {
+		// The question goes on to fill in the maps.
+		s.params, s.types = maps.Clone(s.params), maps.Clone(s.types)
+		c.done(specResult{typ: t})
+	} else {
+		c.done(specResult{})
+	}
+	if first {
+		b.m.giveUpDefault(c, psym, false, env.Params, env.Types)
+	}
+	return t
 }
 
 // atDefault reports whether the question has met nothing yet, so that what it

@@ -87,20 +87,18 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 		chain.probe.made()
 	} else if starts && b.m.gaveUp(chain, sym, false, env.Params, env.Types) {
 		return unfollowed, true
-	} else if t, ok := chain.follow(b, sym, false, env.Params, env.Types); !ok {
-		return t, true
+	} else if r, ok := chain.follow(b, sym, false, env.Params, env.Types); !ok {
+		return r.typ, true
 	}
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
 	typ := nb.typedefType(sym)
 	ds := nb.diags()
 	if chain.probe != nil {
 		chain.probe.remember(typ, b.env, env)
+	} else if len(ds) == 0 {
+		chain.done(specResult{typ: typ})
 	} else {
-		if len(ds) == 0 {
-			chain.done(typ)
-		} else {
-			chain.done(nil)
-		}
+		chain.done(specResult{})
 	}
 	if starts {
 		b.m.giveUp(chain, sym, false, env.Params, env.Types)
@@ -162,7 +160,6 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 			env.Params = map[*Symbol]Const{}
 		}
 		env.Params[psym] = c
-		env.chain.given(c)
 		if vt != nil {
 			if env.Types == nil {
 				env.Types = map[*Symbol]Type{}
@@ -182,12 +179,8 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 			continue
 		}
 		env.chain.probe.step(env)
-		done, ok := b.followParam(psym, env)
-		if !ok {
-			continue // the question ends, and answered says so
-		}
-		typ := nb.typeFromName(d.DefaultExpr)
-		done()
+		// If the question ends here, answered says so.
+		typ := b.followParam(psym, nb, func() Type { return nb.typeFromName(d.DefaultExpr) })
 		if !IsInvalid(typ) {
 			if env.Types == nil {
 				env.Types = map[*Symbol]Type{}

@@ -26,6 +26,7 @@ type genClass struct {
 	def       int
 	inherited bool // A comes from the base, whose size svparse does not know
 	aroundK   bool // its guard is the module's K
+	loops     int  // how often its function names the class its A needs
 }
 
 const (
@@ -35,6 +36,7 @@ const (
 	formGuard  // a constant function that stops at 0, and typedef logic [f():0] A;
 	formBase   // extends Base#(X#(e)::A), with an A of its own or the base's
 	formAround // formGuard that stops at the K of the module around
+	formLoop   // a constant function that asks for the size in a loop, with no guard
 	forms
 )
 
@@ -70,6 +72,8 @@ type Design struct {
 	all    []*genClass
 	Quiet  int
 	Hidden int
+	// Instances is how many there are of the module, if many.
+	Instances int
 	// Refs are the classes the classes name, but for Base.
 	Refs  []Ref
 	later []func()
@@ -180,6 +184,18 @@ func (g *Design) write(c *genClass) {
 			body = own
 			c.ref = nil
 		}
+	case formLoop:
+		c.loops = []int{0, 1, 3, 40, 300}[g.r.Intn(5)]
+		if g.r.Intn(20) == 0 {
+			c.loops = 70000
+		}
+		loop := fmt.Sprintf("for (int k = 0; k < %d; k++)", c.loops)
+		if c.loops == 300 {
+			loop = "for (int j = 0; j < 20; j++) for (int k = 0; k < 15; k++)"
+		}
+		q := fmt.Sprintf("$bits(%s#(%s)::A)", name, c.arg)
+		fn := []string{"%s s = %s; return s;", "%s s += %s; return s / " + strconv.Itoa(max(c.loops, 1)) + ";"}[g.r.Intn(2)]
+		body = "typedef logic [f():0] A; static function int f(); int s; s = 0; " + fmt.Sprintf(fn, loop, q) + " endfunction"
 	default:
 		c.arg = "i-1"
 		stop := "i == 0"
@@ -256,6 +272,10 @@ func (c *genClass) size(i int) (int, answer) {
 			if i == 0 {
 				return plus + 1, known
 			}
+		case formLoop:
+			if c.loops == 0 {
+				return plus + 1, known
+			}
 		case formNamed:
 			plus--
 		}
@@ -329,7 +349,7 @@ func New(seed int64) *Design {
 	unused := []int{-1, 1500, -7}[r.Intn(3)]
 	mod := &genScope{up: unit, module: true}
 	args := []string{"N", "M"}
-	list := fmt.Sprintf("int N = %d", unused)
+	list := fmt.Sprintf("int N = %d, int Z = 0", unused)
 	if r.Intn(2) == 0 {
 		list += ", localparam int L = N"
 		args = append(args, "L")
@@ -392,7 +412,14 @@ func New(seed int64) *Design {
 		g.add("%s", end)
 	}
 	g.add("endmodule")
-	switch r.Intn(3) {
+	switch r.Intn(5) {
+	case 3:
+		// Z makes each of them another instance.
+		g.Instances = []int{50, 50, 50, 1000}[r.Intn(4)]
+		g.add("module m; for (genvar q = 0; q < %d; q++) begin : many n #(.N(%d), .Z(q)) u(); end endmodule", g.Instances, n)
+	case 4:
+		g.Instances = 100
+		g.add("module m; n #(%d) u [%d] (); endmodule", n, g.Instances)
 	case 0:
 		g.add("module m; n #(%d) u(); endmodule", n)
 	case 1:
@@ -429,6 +456,16 @@ func New(seed int64) *Design {
 		}
 	}
 	return g
+}
+
+// Loops is the most times that a function of a class asks for one size.
+func (g *Design) Loops() (n int) {
+	for _, c := range g.all {
+		if c.form == formLoop {
+			n = max(n, c.loops)
+		}
+	}
+	return n
 }
 
 // Source is its text.

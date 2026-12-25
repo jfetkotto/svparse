@@ -283,6 +283,9 @@ type Model struct {
 	// specializations ran into (see specchain.go).
 	givenUpMu sync.RWMutex
 	givenUp   map[specKey][]givenUp
+	// specSteps counts the members of specializations worked out so far, for
+	// tests of what is worked out again.
+	specSteps atomic.Int64
 	probed    sync.Map // *Symbol to probeResult
 }
 

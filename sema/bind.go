@@ -471,11 +471,8 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	if spec := b.specializationOf(e, res.Symbol); spec != nil {
 		// A parameter of "C#(4)::P" has the value, and the type, the
 		// specialization gives it (LRM 8.25.1), not the default one.
-		var t Type = Invalid
-		if !b.inSpecialization(spec, res.Symbol, false, e.Pos(), func() { t = b.typeOfSymbol(res.Symbol) }) {
-			t = unfollowed
-		}
-		return &BName{exprInfo: exprInfo{t, e}, Sym: res.Symbol, Spec: spec}
+		r := b.inSpecialization(spec, res.Symbol, false, e.Pos(), func() specResult { return specResult{typ: b.typeOfSymbol(res.Symbol)} })
+		return &BName{exprInfo: exprInfo{r.typ, e}, Sym: res.Symbol, Spec: spec}
 	}
 	return b.nameOf(e, res.Symbol)
 }
@@ -1236,16 +1233,13 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 				if !spec && b.otherSpecialization(x, sym) {
 					return &BMember{exprInfo{Invalid, e}, x, name, sym}
 				}
-				var ty Type = Invalid
-				if !b.inSpecialization(t, sym, false, e.Pos(), func() {
-					ty = b.typeOfSymbol(sym)
+				r := b.inSpecialization(t, sym, false, e.Pos(), func() specResult {
 					if sym.Kind == SymFunction {
-						ty = b.returnType(sym)
+						return specResult{typ: b.returnType(sym)}
 					}
-				}) {
-					ty = unfollowed
-				}
-				return &BMember{exprInfo{ty, e}, x, name, sym}
+					return specResult{typ: b.typeOfSymbol(sym)}
+				})
+				return &BMember{exprInfo{r.typ, e}, x, name, sym}
 			}
 		}
 		if builtinClasses[t.Name] == t {

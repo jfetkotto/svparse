@@ -761,10 +761,16 @@ note under it. The history of how v2.0.1 was built is in git.
       (`sema/specchain.go`). The same member of the same
       specialisation, by the values and types it is given, met again needs
       itself. Where the values differ every time a question is bounded, by
-      1024 references into members already being followed and 65536 in all.
-      The name check reports a typedef of a class whose declaration needs
-      itself for every value (LRM 6.18), by following it as the binder does. A
-      `?:` that would end such a typedef does not make it legal. What depends
+      1024 references into members already being followed and 65536
+      different members inside one of them. Naming a finished member again,
+      in a loop or a long struct, is not counted, and without recursion
+      the bound is 262144 different members in one type, or 16384 typedefs
+      of a class that each name the last through a specialisation.
+      The name check reports a typedef of a class whose own declaration names
+      itself (LRM 6.18), by following it as the binder does. A type
+      written directly in that declaration is followed through a `?:`
+      whatever its condition, so one that a value would end is an error too:
+      this was decided, as a type is declared before it is used. What depends
       on the values, a recursion through a constant function that runs into the
       limit or needs itself, is reported only for an elaborated instance, in
       its selected generate blocks and with its values.
@@ -829,6 +835,27 @@ note under it. The history of how v2.0.1 was built is in git.
       that grows as a limit, not at W. A class whose every use gives W a value
       is left alone (LRM 6.18 does not say whether that is one; slang
       reports it).
+- [ ] `bugfix/endless-member-of-an-unused-handle`: with a class whose `A`
+      never ends for a negative `i`, `C#(-1) h;` in a module is accepted
+      without a word though the class has a member `A v;` (LRM 6.18, 8.25);
+      `$bits(h.v)` reports it. The body of the specialisation is checked, but
+      nothing is reported there: a body also names specialisations that no
+      instance needs (`C#(i-1) next;`), whose types may never end in
+      legal code.
+- [ ] `bugfix/function-of-a-specialisation`: `C#(3)::f()` runs `f` with the
+      default values of the parameters, so `static function int f(); return i;
+      endfunction` gives the default and not 3 (LRM 8.25.1 has the example
+      `C#(5)::f()`); slang gives 3. Already so on devel.
+- [ ] `bugfix/enum-member-of-a-specialisation`: `class C #(int i = 1); typedef
+      enum logic [3:0] {X = i, Y} e; endclass` with `C#(3)::e v; initial v =
+      C#(3)::X;` is a false `cast-required`: `C#(3)::X` is taken for a member
+      of the declared class's `e` (LRM 6.19.3, 8.25). slang accepts it.
+      Already so on devel.
+- [ ] `bugfix/long-string-constant-panics`: a constant function that makes
+      a string of more than 131072 characters (`s = {s, s}` in a loop) panics
+      in `svint.FromString`, which has no value that wide. In a member of a
+      specialisation it is reported as a limit instead. slang accepts it (LRM
+      6.16). Already so on devel.
 - [ ] `bugfix/type-without-end-in-a-package`: a type that never ends for its
       values (`typedef C#(-1)::A t;`) is reported only in an elaborated
       instance: one written in a package, in the compilation unit, or as a

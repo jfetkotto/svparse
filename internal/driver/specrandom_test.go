@@ -77,7 +77,7 @@ func TestRandomClassesOfOneName(t *testing.T) {
 	if v, err := strconv.Atoi(os.Getenv("SVPARSE_SEED")); err == nil {
 		first = v
 	}
-	var loops, limits, quiet, hidden, sized int
+	var loops, limits, quiet, hidden, sized, long, many int
 	for seed := first; seed < first+n; seed++ {
 		g := specgen.New(int64(seed))
 		if dir := os.Getenv("SVPARSE_DUMP"); dir != "" {
@@ -96,14 +96,14 @@ func TestRandomClassesOfOneName(t *testing.T) {
 		for _, c := range []struct {
 			is bool
 			n  *int
-		}{{loop, &loops}, {limit, &limits}, {g.Quiet > 0, &quiet}, {g.Hidden > 0, &hidden}, {len(g.Right) > 0, &sized}} {
+		}{{loop, &loops}, {limit, &limits}, {g.Quiet > 0, &quiet}, {g.Hidden > 0, &hidden}, {len(g.Right) > 0, &sized}, {g.Loops() > 1<<16, &long}, {g.Instances > 0, &many}} {
 			if c.is {
 				*c.n++
 			}
 		}
 	}
-	t.Logf("%d designs: %d with a type that needs itself, %d with a use without end reported, %d with one that is not to be, %d that pass over a later class, %d with sizes checked", n, loops, limits, quiet, hidden, sized)
-	if n >= 50 && (loops == 0 || limits == 0 || quiet == 0 || hidden == 0 || sized == 0) {
+	t.Logf("%d designs: %d with a type that needs itself, %d with a use without end reported, %d with one that is not to be, %d that pass over a later class, %d with sizes checked, %d with a loop past the limits, %d with many instances", n, loops, limits, quiet, hidden, sized, long, many)
+	if n >= 50 && (loops == 0 || limits == 0 || quiet == 0 || hidden == 0 || sized == 0 || many == 0) {
 		t.Error("the designs do not reach what they are for")
 	}
 }

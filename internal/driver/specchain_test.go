@@ -24,7 +24,7 @@ const (
 	valueLoop  = "type %s is defined in terms of itself with these parameter values (6.18)"
 	paramLoop  = "parameter %q depends on itself (6.20.1)"
 	// tooDeep is a limit of this tool, not a rule, so it cites none.
-	tooDeep = "working out %s takes more specializations of classes than svparse follows, 1024 nested in each other and 65536 in all, or strings too long for it ()"
+	tooDeep = "working out %s takes more specializations of classes than svparse follows, 1024 nested in each other and 65536 different ones in all, or strings too long for it ()"
 )
 
 // specializationLoops are class members defined in terms of themselves through
