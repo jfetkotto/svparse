@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"maps"
 	"math"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -772,6 +773,32 @@ func (b *binder) followParam(psym *Symbol, env *Env) (func(), bool) {
 	if p := c.probe; p != nil {
 		return p.done, p.follow(probeRef{sym: psym, from: p.sites[env]}, true)
 	}
-	_, ok := c.follow(b, psym, false, env.Params, env.Types)
-	return func() { c.done(nil) }, ok
+	given, ok := b.m.attempt(c, psym, false, env.Params, env.Types)
+	if !ok {
+		return nil, false
+	}
+	if _, ok := c.follow(b, psym, false, env.Params, env.Types); !ok {
+		given()
+		return nil, false
+	}
+	return func() { c.done(nil); given() }, true
+}
+
+// attempt is gaveUp and giveUp for the default of the class parameter psym, which
+// a question needs to make the specialization it is about: it may be given up
+// there, before the member asked for is followed. It reports false if it was
+// before; else a caller calls the function returned when it has the default.
+func (m *Model) attempt(c *specChain, psym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) (func(), bool) {
+	if c.probe != nil || len(c.open) != 0 || c.limit || c.cycle {
+		return func() {}, true // part of a question that is remembered as a whole
+	}
+	if m.gaveUp(c, psym, value, params, types) {
+		return nil, false
+	}
+	return func() {
+		if c.limit || c.cycle {
+			// The question goes on to fill in the maps.
+			m.giveUp(c, psym, value, maps.Clone(params), maps.Clone(types))
+		}
+	}, true
 }

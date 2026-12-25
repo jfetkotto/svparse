@@ -608,3 +608,29 @@ func TestClassesNamedBeforeTheirDeclaration(t *testing.T) {
 		}
 	}
 }
+
+// A type given up in working out a parameter's default is remembered as one
+// given up later is: an editor asks for it at every use, again and again.
+func TestADefaultWithoutEndIsFollowedOnce(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
+	for _, src := range []string{
+		`class C #(int i = 0, type T = C#(i+1)::A); typedef int A; endclass module m; C#(2)::A x; endmodule`,
+		`class C #(int i = 0, int j = $bits(C#(i+1)::A)); typedef logic [j:0] A; endclass module m; C#(2) x; endmodule`,
+	} {
+		toks, _ := preprocessor.Preprocess("a.sv", src, nil)
+		f, _ := parser.Parse("a.sv", toks)
+		c := sema.NewCompilation(sema.Options{SingleUnit: true})
+		c.AddFile(f)
+		m := c.Model()
+		start := time.Now()
+		query(m, f)
+		once := time.Since(start)
+		start = time.Now()
+		for range 20 {
+			query(m, f)
+		}
+		if again := time.Since(start); again > 5*once+time.Second {
+			t.Errorf("%s: once %v, 20 times more %v", src, once, again)
+		}
+	}
+}

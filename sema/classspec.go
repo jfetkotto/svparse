@@ -134,7 +134,15 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 				return nil, false, nil
 			}
 		}
+		remember := func() {}
+		if by == inside {
+			var ok bool
+			if remember, ok = b.m.attempt(chain, psym, true, params, types); !ok {
+				return nil, false, nil
+			}
+		}
 		v, vt, ok, bad := by.classValueOverride(inside, psym, p, src, spenv)
+		remember()
 		if by == inside && chain.probe != nil {
 			chain.probe.done()
 		}
