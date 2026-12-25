@@ -21,8 +21,9 @@ const maxSpecializations = 10000
 // maxRecursion bounds the work on specializations whose bodies follow a member
 // through others of the same class (sema.Instance.Recursion), some 10 us each:
 // a constant function that recurses i deep in a class that also names
-// "C#(i+1)" takes more for each one than for the last.
-const maxRecursion = 1 << 18
+// "C#(i+1)" takes more for each one than for the last. It is as much as one
+// question may follow (sema's maxSpecWork).
+const maxRecursion = 1 << 16
 
 // classSpec is one specialization: the class, its scope and the environment
 // that gives its parameters their values.
