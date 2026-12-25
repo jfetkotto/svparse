@@ -271,6 +271,9 @@ type assignChecker struct {
 	// out, if set, collects what is reported, for a checker on a worker
 	// goroutine (see checkNodes); otherwise it goes to the elaborator.
 	out *[]diag.Diagnostic
+	// body, if set, collects instead what is reported in the body of a
+	// specialization (see checkSpecializations).
+	body *[]diag.Diagnostic
 	// upward is set when the check asked the elaborated design about a
 	// hierarchical name that leaves the instance checked (see hierarchical):
 	// like a name the binder follows into another instance
@@ -302,6 +305,10 @@ func (c *assignChecker) checkSizes() {
 
 // report records a finding of the check.
 func (c *assignChecker) report(d diag.Diagnostic) {
+	if c.body != nil {
+		*c.body = append(*c.body, d)
+		return
+	}
 	if c.out != nil {
 		*c.out = append(*c.out, d)
 		return
@@ -310,7 +317,7 @@ func (c *assignChecker) report(d diag.Diagnostic) {
 }
 
 func (c *assignChecker) errorf(code, clause string, at ast.Position, format string, args ...any) {
-	c.report(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+	c.report(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format})
 }
 
 // walk checks the assignments under root, which is in scope s. Names are

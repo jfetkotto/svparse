@@ -143,7 +143,7 @@ type convKey struct {
 func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
 
 func (b *binder) errorf(code, clause string, at ast.Position, format string, args ...any) {
-	b.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+	b.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format})
 }
 
 func (b *binder) diags() []diag.Diagnostic { return b.set.Sorted() }

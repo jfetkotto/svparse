@@ -85,7 +85,7 @@ type subInfo struct {
 }
 
 func (c *checker) errorf(code, clause string, at ast.Position, format string, args ...any) {
-	c.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+	c.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format})
 }
 
 // decl checks one declaration found in scope s.

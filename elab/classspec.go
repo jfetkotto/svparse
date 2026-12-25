@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"cmp"
 	"reflect"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -39,6 +40,7 @@ type classSpec struct {
 	hash  uint64 // a hash of decl and fp, to find the candidates
 	next  int32  // 1 + the index in specs.list of the next of the same hash, or 0
 	root  int32  // the index in specs.list of the one the design names that led to it
+	gen   int32  // how many bodies lead from that one to it
 }
 
 // specs is the specializations found so far, each once.
@@ -47,14 +49,15 @@ type specs struct {
 	list []classSpec
 }
 
-// has reports whether sp holds a specialization that is the type cs is (LRM
-// 8.25). Not by its text: two typedefs "t_t" of different modules print alike
-// and are different types. The fingerprints must agree too, so that a class that
-// is not a specialization, which matches any, is not taken for one: two
-// specializations told apart wrongly are only checked twice.
+// has reports whether sp holds a specialization whose body is the same to check
+// as that of cs (LRM 8.25). Not by its text: two typedefs "t_t" of different
+// modules print alike and are different types. That the types match is not
+// enough either, as "vif.d" may be of another width in each (see
+// sema.Identical): two specializations told apart wrongly are only checked
+// twice.
 func (sp *specs) has(cs *classSpec) bool {
 	for i := sp.seen[cs.hash]; i != 0; i = sp.list[i-1].next {
-		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && sema.Matches(o.typ, cs.typ) {
+		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && sema.Identical(o.typ, cs.typ) {
 			return true
 		}
 	}
@@ -201,6 +204,58 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 	c.specs.add(spec)
 }
 
+// bodyFindings is what was found in the bodies of specializations. A line that
+// is wrong is so for each one that shows it, of which there may be thousands,
+// and is reported once, as one of them has it: of those the fewest bodies away
+// from one that the design names, the one with the shortest message, and of
+// those the first in the alphabet. That does not depend on the order the
+// specializations were met in.
+type bodyFindings map[bodyPlace]*bodyFinding
+
+// bodyPlace is what makes two findings the same but for the values in them. One
+// with no Form is the same only as another with its message.
+type bodyPlace struct {
+	at                 ast.Position
+	code, clause, form string
+	severity           diag.Severity
+}
+
+type bodyFinding struct {
+	gen int32
+	diag.Diagnostic
+}
+
+// add notes what was found in the body of one specialization, gen bodies away
+// from one that the design names.
+func (f *bodyFindings) add(gen int32, ds []diag.Diagnostic) {
+	for _, d := range ds {
+		k := bodyPlace{d.Range, d.Code, d.Clause, d.Form, d.Severity}
+		if k.form == "" {
+			k.form = d.Message
+		}
+		o := (*f)[k]
+		if o != nil && cmp.Or(cmp.Compare(o.gen, gen), cmp.Compare(len(o.Message), len(d.Message)), cmp.Compare(o.Message, d.Message)) <= 0 {
+			continue
+		}
+		if *f == nil {
+			*f = bodyFindings{}
+		}
+		(*f)[k] = &bodyFinding{gen, d}
+	}
+}
+
+// emit reports each finding.
+func (f bodyFindings) emit(e *elaborator) {
+	ds := make([]diag.Diagnostic, 0, len(f))
+	for _, o := range f {
+		ds = append(ds, o.Diagnostic)
+	}
+	diag.Sort(ds)
+	for _, d := range ds {
+		e.emit(d)
+	}
+}
+
 // checkSpecializations checks the body of each specialization found, noting
 // the ones its body names in turn. Those are not checked if the body needed
 // more specializations than are followed: "class C #(int i); C#(i-1) h;" names
@@ -211,18 +266,23 @@ func (e *elaborator) checkSpecializations(sp *specs) {
 		sp.list[i].root = int32(i)
 	}
 	recursion := make([]int, len(sp.list))
+	var found bodyFindings
+	defer func() { found.emit(e) }()
+	var ds []diag.Diagnostic
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
 		spec, n := sp.list[i], len(sp.list)
-		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl}
+		ds = ds[:0]
+		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl, body: &ds}
 		c.walk(spec.scope, spec.decl)
 		c.checkSizes()
+		found.add(spec.gen, ds)
 		r, limited := c.inst.Recursion()
 		recursion[spec.root] += r
 		if limited || r > 0 && recursion[spec.root] > maxRecursion {
 			sp.cut(n)
 		}
 		for j := n; j < len(sp.list); j++ {
-			sp.list[j].root = spec.root
+			sp.list[j].root, sp.list[j].gen = spec.root, spec.gen+1
 		}
 	}
 }
