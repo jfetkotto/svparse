@@ -45,6 +45,7 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 	if !chain.enter() {
 		return unfollowed, true
 	}
+	defer chain.leave()
 	env := chain.newEnv()
 	if p := chain.probe; p != nil {
 		ref := probeRef{sym: sym, site: specSite{at: given}, from: p.sites[b.env]}

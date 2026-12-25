@@ -40,6 +40,10 @@ const (
 	// maxSpecNesting is maxSpecRecursion for all the questions nested in each
 	// other: an entry of the model's cache is a question of its own.
 	maxSpecNesting = 2 * maxSpecRecursion
+	// maxSpecPending is how many references deep a question may go in working
+	// out the values that others give, before any member of them is followed.
+	// Nothing known gets there: it is what holds if one is missed.
+	maxSpecPending = 4 * maxSpecRecursion
 	// maxSpecWork is how many references in all a question may follow, about
 	// 10 us each. Members already worked out for it count once
 	// (specChain.answers), so what reaches this has that many different ones.
@@ -63,6 +67,10 @@ type specChain struct {
 	first [1]specStep
 	specBudget
 	nesting int32 // specBudget.depth of all the questions nested in each other
+	entered int32 // references entered and not left
+	// defaults are the untyped parameters whose default is being bound for its
+	// type (binder.overrideType).
+	defaults []*ast.Parameter
 	// troubles counts the cycles and limits met. An answer found while it
 	// changes is not remembered.
 	troubles int32
@@ -157,17 +165,27 @@ func stoppedAt(t Type, depth int) bool {
 }
 
 // enter counts one more reference followed. It reports false if a limit is
-// met, now or before.
+// met, now or before. A caller told true calls leave when it has the answer.
 func (c *specChain) enter() bool {
 	if c.probe != nil {
 		return true
 	}
 	if !c.ended() {
-		if c.work++; c.work > maxSpecWork {
+		if c.work++; c.work > maxSpecWork || int(c.entered)-len(c.open) > maxSpecPending {
 			c.stop()
 		}
 	}
-	return !c.ended()
+	if c.ended() {
+		return false
+	}
+	c.entered++
+	return true
+}
+
+func (c *specChain) leave() {
+	if c.probe == nil {
+		c.entered--
+	}
 }
 
 // ended reports whether the whole question is given up.

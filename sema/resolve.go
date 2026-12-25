@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -1244,6 +1245,9 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 	// default's: "parameter N = '0" given 5 is 32 bits.
 	if b.env != nil && len(p.UnpackedDims) == 0 {
 		if t, ok := b.env.Types[sym]; ok {
+			if b.env.chain != nil {
+				return t // made so with the specialization (classValueOverride)
+			}
 			return signedAs(&p.Type, b.overrideType(p, t))
 		}
 	}
@@ -1267,6 +1271,16 @@ func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
 		return t
 	}
 	if p.DefaultExpr != nil {
+		if b.env != nil && b.env.chain != nil {
+			// "class C #(j = $bits(C#(0)::A));" gives j a value in its own
+			// default. Its type is being worked out, and is none of these.
+			c := b.env.chain
+			if slices.Contains(c.defaults, p) {
+				return logicOfSize(t)
+			}
+			c.defaults = append(c.defaults, p)
+			defer func() { c.defaults = c.defaults[:len(c.defaults)-1] }()
+		}
 		if be := b.bindSelf(p.DefaultExpr); be != nil {
 			switch Resolve(be.Type()).(type) {
 			case *Enum, *Struct, *Union:
@@ -1274,6 +1288,10 @@ func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
 			}
 		}
 	}
+	return logicOfSize(t)
+}
+
+func logicOfSize(t Type) Type {
 	if w, ok := Bits(t); ok {
 		return intT(w, IsSigned(t), true)
 	}

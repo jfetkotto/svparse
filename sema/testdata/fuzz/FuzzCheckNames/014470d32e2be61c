@@ -1,0 +1,2 @@
+go test fuzz v1
+string("class C#(j=$bits(C#(0)::A))typedef logic[j]A")

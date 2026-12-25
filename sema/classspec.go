@@ -77,6 +77,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 	if !chain.enter() {
 		return nil, false, nil
 	}
+	defer chain.leave()
 	site := specSite{class: cl}
 	if p := chain.probe; p != nil {
 		if len(ovs) > 0 {
@@ -285,6 +286,7 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 	if !chain.enter() {
 		return false
 	}
+	defer chain.leave()
 	if p := chain.probe; p != nil {
 		// A value may depend on the parameters through a constant function
 		// that takes one branch or another, and the types may differ, but
