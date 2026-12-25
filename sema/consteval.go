@@ -235,10 +235,6 @@ type Env struct {
 	// chain is set on an environment made to resolve a member of a class
 	// specialization, for as long as that takes (see specChain).
 	chain *specChain
-	// defaults is the scope of the interface whose members are looked at
-	// through a virtual interface: a parameter of it that has no value here has
-	// its default (see inVirtualInterface).
-	defaults *Scope
 	// classes is what is kept of the classes named in the environment, nil
 	// until there is any.
 	classes *envClasses
@@ -262,7 +258,15 @@ type envClasses struct {
 	// members holds the environments of the classes whose methods are called
 	// from it (see binder.memberEnv).
 	members map[*Class]*Env
+	// defaults is the scope of the interface whose members are looked at
+	// through a virtual interface: a parameter of it that has no value in the
+	// environment has its default (see inVirtualInterface).
+	defaults *Scope
 }
+
+// defaultsOf reports whether env looks at the interface with scope s through a
+// virtual interface.
+func (env *Env) defaultsOf(s *Scope) bool { return env.classes != nil && env.classes.defaults == s }
 
 // ofClasses is env.classes, made if there is none.
 func (env *Env) ofClasses() *envClasses {

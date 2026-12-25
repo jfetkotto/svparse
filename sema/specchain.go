@@ -578,7 +578,7 @@ func (b *binder) notSure() {
 // a specialization is made of, if it does: the specialization's environment
 // does not have what the instance gives it.
 func (b *binder) enclosing(sym *Symbol) {
-	if b.env == nil || b.env.chain == nil || sym.Scope == nil || sym.Scope == b.env.defaults || b.env.gives(sym) {
+	if b.env == nil || b.env.chain == nil || sym.Scope == nil || b.env.defaultsOf(sym.Scope) || b.env.gives(sym) {
 		return
 	}
 	switch sym.Scope.Kind {
@@ -595,7 +595,7 @@ func (b *binder) unknownAround(sym *Symbol) bool {
 	if b.env == nil || b.env.chain == nil || b.env.chain.probe != nil || sym.Scope == nil || b.env.gives(sym) {
 		return false
 	}
-	return sym.Scope != b.env.defaults && givesValues(sym.Scope) && (sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym))
+	return !b.env.defaultsOf(sym.Scope) && givesValues(sym.Scope) && (sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym))
 }
 
 // guessed reports whether sym is a localparam of a class that is looked at as it

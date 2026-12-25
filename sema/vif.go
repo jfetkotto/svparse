@@ -90,7 +90,7 @@ func (b *binder) inVirtualInterface(t Type, f func()) {
 	if chain != nil {
 		ie.chain = chain
 		if def, ok := b.m.comp.Lookup(vi.Interface); ok {
-			ie.defaults = b.m.defs[def]
+			ie.ofClasses().defaults = b.m.defs[def]
 		}
 	}
 	if b.env != nil {
