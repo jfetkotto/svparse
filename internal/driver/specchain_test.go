@@ -626,11 +626,12 @@ func TestADefaultWithoutEndIsFollowedOnce(t *testing.T) {
 		query(m, f)
 		once := time.Since(start)
 		start = time.Now()
-		for range 20 {
+		for range 1000 {
 			query(m, f)
 		}
-		if again := time.Since(start); again > 5*once+time.Second {
-			t.Errorf("%s: once %v, 20 times more %v", src, once, again)
+		// Over 100 times as long if each follows it to the limit again.
+		if again := time.Since(start); again > 20*once {
+			t.Errorf("%s: once %v, 1000 times more %v", src, once, again)
 		}
 	}
 }
