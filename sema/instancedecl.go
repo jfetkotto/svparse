@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -186,19 +187,30 @@ func (in *Instance) netDataProblem(s *Scope, net string, typ *ast.Type, at ast.P
 		Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()}}
 }
 
+// checkEnumBase checks the base type and the member values of e where they rest
+// on the parameters of the instance or of a class around it.
 func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
-	if e.BaseType.Name == "" {
-		return nil
+	open := in.m.classValues(s, e)
+	base := false // whether the base type does
+	if e.BaseType.Name != "" {
+		where := enumBase(in.m.newBinder(s).resolveType(&e.BaseType))
+		if IsInvalid(where) && !inGenericClass(s) {
+			return nil
+		}
+		base = IsInvalid(where) || isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0) || enumBaseDependsOnParam(s, e)
 	}
-	where := enumBase(in.m.newBinder(s).resolveType(&e.BaseType))
-	if IsInvalid(where) || !(isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0) || enumBaseDependsOnParam(s, e)) {
+	if !base && len(open) == 0 {
 		return nil // known where it is written, and checked there
+	}
+	said := &checker{m: in.m} // what is reported there
+	if !base {
+		said.checkEnumWith(in.m.newBinder(s), e, false, open)
 	}
 	// The base and the member values (LRM 6.19), with the types the instance
 	// gives its parameters.
 	b := in.binder(s)
 	defer b.evaluation()()
 	ck := &checker{m: in.m}
-	ck.checkEnumWith(b, e, false)
-	return ck.set.Sorted()
+	ck.checkEnumWith(b, e, false, nil)
+	return slices.DeleteFunc(ck.set.Sorted(), func(d diag.Diagnostic) bool { return !said.set.Add(d) })
 }

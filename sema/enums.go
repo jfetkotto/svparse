@@ -2,6 +2,7 @@ package sema
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -42,7 +43,7 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 var sizedLiteral = regexp.MustCompile(`^(\d+)\s*'`)
 
 func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
-	c.checkEnumWith(c.m.newBinder(s), e, enumBaseDependsOnParam(s, e))
+	c.checkEnumWith(c.m.newBinder(s), e, enumBaseDependsOnParam(s, e), c.m.classValues(s, e))
 }
 
 // enumBaseDependsOnParam reports whether the base of e is built on a parameter
@@ -141,10 +142,40 @@ func enumBaseProblem(base Type) string {
 	return ""
 }
 
+// classValues finds the members of the enum e, written in scope s, whose value
+// rests on a parameter of a class around it, by their index: each
+// specialization has its own (LRM 8.25), so what they are is for
+// Instance.CheckDeclaration to judge, and not for the class as it is declared.
+func (m *Model) classValues(s *Scope, e *ast.Enum) map[int]bool {
+	if !inGenericClass(s) {
+		return nil
+	}
+	var out map[int]bool
+	for i := range e.Members {
+		x := e.Members[i].ValueExpr
+		if x == nil {
+			continue
+		}
+		if _, ok := unparen(x).(*ast.Literal); ok {
+			continue
+		}
+		w := dependWalk{m: m, from: s, seen: map[*Symbol]bool{}}
+		w.walk(s, x)
+		w.run()
+		if slices.ContainsFunc(w.params, func(p *Symbol) bool { return p.Scope.Kind == ScopeClass }) {
+			if out == nil {
+				out = map[int]bool{}
+			}
+			out[i] = true
+		}
+	}
+	return out
+}
+
 // checkEnumWith is checkEnum with the binder that gives type parameters their
 // types: the model's, where the enum is written, or an instance's (see
-// Instance.CheckDeclaration).
-func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool) {
+// Instance.CheckDeclaration). The values of the members in open are not known.
+func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool, open map[int]bool) {
 	base := typeInt
 	if e.BaseType.Name != "" || len(e.BaseType.PackedDims) > 0 {
 		base = enumBase(b.resolveType(&e.BaseType))
@@ -209,6 +240,9 @@ func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool) {
 			}
 		}
 		nextKnown = false
+		if open[i] {
+			continue
+		}
 		be := b.bindSelf(mem.ValueExpr)
 		if be == nil || IsInvalid(be.Type()) {
 			continue
