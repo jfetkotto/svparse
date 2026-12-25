@@ -83,9 +83,10 @@ func computeWidths(c *Context) *widthFacts {
 	// A generate block that looks like one already analysed, in an instance
 	// that does not, finds the same things too.
 	analysed := map[string]bool{}
+	var keys elab.Keyer
 	c.eachSpecialization(func(_ *elab.Node, nodes []specNode) {
 		for _, n := range nodes {
-			key := specializationKey(n.node)
+			key := keys.Key(n.node)
 			if key != "" && analysed[key] {
 				continue
 			}

@@ -422,6 +422,8 @@ func FuzzLint(f *testing.F) {
 	f.Add("package p; typedef class A; typedef A T; class A extends T; int x; function new(); super.new(); x = super.x; endfunction endclass typedef class B; class C extends p::B; endclass class B extends C; endclass endpackage module m; p::A a = new; initial a.x = 1; endmodule")
 	f.Add("module top(input a, output b); logic c; leaf u(.d(a), .q(x)); assign b = c; endmodule module leaf(input d, output q); endmodule")
 	f.Add("module t; genvar i; for (i=0;i<2;i++) begin : g logic v; assign v = 1; end initial begin $display(g[0].v); end endmodule")
+	// Interface instances connected to themselves and in a chain (LRM 23.3.3.4).
+	f.Add("interface bus(interface p); logic v; endinterface module B(interface q); logic w; assign w = q.v; endmodule module top; bus s(s); bus a[2](a[1]); bus b(s); bus c(b); B u(c); B v(a[0]); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		res := preprocessor.PreprocessDetailed("f.sv", src, nil, preprocessor.Options{KeepComments: true})
 		file, _ := parser.Parse("f.sv", res.Tokens)

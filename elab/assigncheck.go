@@ -59,6 +59,7 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 	var all []int // the unkeyed ones
 	byKey := map[string][]int{}
 	var keys []string
+	var keyer Keyer
 	d.Walk(func(n *Node) bool {
 		if e.cancelled() {
 			return false
@@ -68,7 +69,7 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 		}
 		i := len(seq)
 		seq = append(seq, n)
-		key := n.SpecializationKey()
+		key := keyer.Key(n)
 		if key == "" {
 			all = append(all, i)
 			return true
@@ -648,6 +649,75 @@ func typedByItself(e ast.Expr, target sema.Type) bool {
 	return true
 }
 
+// hiddenFromConnection reports whether e is in the connection of an interface
+// port and its first name, looked up in s, is a declaration that the connection
+// does not see: one further down, as a variable s below "hop h(s.mp)" (LRM
+// 6.10, 23.7).
+func (c *assignChecker) hiddenFromConnection(s *sema.Scope, e *ast.MemberSelect) bool {
+	inst := connectedInstance(c.node, e)
+	if inst == nil {
+		return false
+	}
+	parts, ok := connParts(e)
+	if !ok {
+		return false
+	}
+	sym := s.Lookup(parts[0].name).Symbol
+	return sym != nil && sym.Scope != connectionScope(c.node, inst, parts[0].name).Scope
+}
+
+// connectedInstance is the instance in n with an interface port connected to e,
+// or to something that starts with e, or nil. Elaboration has then looked e up
+// among the names declared before the instance, as LRM 23.7 has it, and has
+// reported what is wrong. A search of the finished design would start at the
+// instance itself in "hop s(s.mp)", where s is an interface around the block.
+func connectedInstance(n *Node, e ast.Expr) *Node {
+	if n == nil {
+		return nil
+	}
+	for _, c := range n.Children {
+		in, ok := c.Decl.(*ast.Instance)
+		if !ok || c.Scope == nil {
+			continue
+		}
+		var ports []*sema.Symbol
+		for i := range c.Ports {
+			b := &c.Ports[i]
+			if b.Interface == nil && len(b.Elements) == 0 && !b.Failed {
+				continue
+			}
+			if ports == nil {
+				ports = portSymbols(c.Scope)
+			}
+			if startsWith(connectionOf(in, ports, b.Port), e) {
+				return c
+			}
+		}
+	}
+	return nil
+}
+
+// startsWith reports whether x is e with any further selects on it.
+func startsWith(x, e ast.Expr) bool {
+	for x != nil {
+		x = unparen(x)
+		if x == e {
+			return true
+		}
+		switch n := x.(type) {
+		case *ast.MemberSelect:
+			x = n.X
+		case *ast.Index:
+			x = n.X
+		case *ast.RangeSelect:
+			x = n.X
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // selects checks the member and part selects within e, per node: both depend on
 // types that parameters may change.
 func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
@@ -682,7 +752,7 @@ func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
 	if _, isType := x.(*sema.BTypeRef); isType {
 		return
 	}
-	if t := sema.Resolve(x.Type()); !hasMember(t, e.Member) {
+	if t := sema.Resolve(x.Type()); !hasMember(t, e.Member) && !c.hiddenFromConnection(s, e) {
 		c.errorf(diag.CodeUndeclared, sema.MemberClause(t), e.Pos(), "%s has no member %q", t, e.Member)
 	}
 }
@@ -843,7 +913,7 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 	if c.node == nil || !withinInstance(c.node, path) {
 		c.upward = true
 	}
-	if c.inst.MissingName(path) {
+	if c.inst.MissingName(path) && connectedInstance(c.node, e) == nil {
 		c.errorf(diag.CodeUndeclared, "23.6", e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
 	}
 	return true

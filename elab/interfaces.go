@@ -42,39 +42,42 @@ func isInterfaceInstance(c *Node) bool {
 // array, is found by its full name, "bus[1]".
 func (e *elaborator) siblingInterface(parent *Node, name string) *Node {
 	for _, n := range interfaceScopes(parent) {
-		for _, c := range n.Children {
-			if ident.SamePath(c.Name, name) && isInterfaceInstance(c) {
-				return c
-			}
+		if ifc := interfaceIn(n, name); ifc != nil {
+			return ifc
 		}
-		for _, b := range n.Ports {
-			if ident.Same(b.Name, name) && b.Interface != nil {
-				return b.Interface
-			}
-			for _, el := range b.Elements {
-				if ident.SamePath(el.Name, name) {
-					return el.Interface
-				}
+	}
+	return nil
+}
+
+// interfaceIn is siblingInterface for what n itself holds.
+func interfaceIn(n *Node, name string) *Node {
+	for _, c := range n.Children {
+		if ident.SamePath(c.Name, name) && isInterfaceInstance(c) {
+			return c
+		}
+	}
+	for _, b := range n.Ports {
+		if ident.Same(b.Name, name) && b.Interface != nil {
+			return b.Interface
+		}
+		for _, el := range b.Elements {
+			if ident.SamePath(el.Name, name) {
+				return el.Interface
 			}
 		}
 	}
 	return nil
 }
 
-// failedInterfacePort reports whether name is an interface port, visible from
-// parent, whose own connection was rejected (and already reported).
-func (e *elaborator) failedInterfacePort(parent *Node, name string) bool {
-	for _, n := range interfaceScopes(parent) {
-		for _, b := range n.Ports {
-			if ident.Same(b.Name, name) {
-				return b.Failed
-			}
-		}
-		if n.Parent == nil && e.interfacePortOf(n, name) != nil {
-			return true // a top's, which nothing connects (see topInterfacePorts)
+// failedInterfacePort reports whether name is an interface port of n whose own
+// connection was rejected (and already reported).
+func (e *elaborator) failedInterfacePort(n *Node, name string) bool {
+	for _, b := range n.Ports {
+		if ident.Same(b.Name, name) {
+			return b.Failed
 		}
 	}
-	return false
+	return n.Parent == nil && e.interfacePortOf(n, name) != nil // a top's, which nothing connects (see topInterfacePorts)
 }
 
 // interfacePortOf is the port called name of n if it is an interface port or
@@ -141,40 +144,47 @@ type ifaceArray struct {
 // parent, or nil.
 func findInterfaceArray(parent *Node, name string) *ifaceArray {
 	for _, n := range interfaceScopes(parent) {
-		for _, c := range n.Children {
-			in, ok := c.Decl.(*ast.Instance)
-			if !ok || !ident.Same(in.Name, name) || len(in.UnpackedDims) == 0 || !isInterfaceInstance(c) {
-				continue
-			}
-			owner := n
-			return &ifaceArray{dims: in.UnpackedDims, scope: owner.Scope, env: owner.Env, at: in.Pos(), elem: func(nm string) *Node {
-				for _, c := range owner.Children {
-					if ident.SamePath(c.Name, nm) && isInterfaceInstance(c) {
-						return c
-					}
-				}
-				return nil
-			}}
+		if a := interfaceArrayIn(n, name); a != nil {
+			return a
 		}
-		for i := range n.Ports {
-			pb := &n.Ports[i]
-			if !ident.Same(pb.Name, name) || len(pb.Elements) == 0 {
-				continue
-			}
-			p, ok := pb.Port.Decl.(*ast.Port)
-			if !ok {
-				continue
-			}
-			els := pb.Elements
-			return &ifaceArray{dims: p.UnpackedDims, scope: n.Scope, env: n.Env, at: p.Pos(), elem: func(nm string) *Node {
-				for _, el := range els {
-					if ident.SamePath(el.Name, nm) {
-						return el.Interface
-					}
-				}
-				return nil
-			}}
+	}
+	return nil
+}
+
+// interfaceArrayIn is findInterfaceArray for what n itself holds.
+func interfaceArrayIn(n *Node, name string) *ifaceArray {
+	for _, c := range n.Children {
+		in, ok := c.Decl.(*ast.Instance)
+		if !ok || !ident.Same(in.Name, name) || len(in.UnpackedDims) == 0 || !isInterfaceInstance(c) {
+			continue
 		}
+		return &ifaceArray{dims: in.UnpackedDims, scope: n.Scope, env: n.Env, at: in.Pos(), elem: func(nm string) *Node {
+			for _, c := range n.Children {
+				if ident.SamePath(c.Name, nm) && isInterfaceInstance(c) {
+					return c
+				}
+			}
+			return nil
+		}}
+	}
+	for i := range n.Ports {
+		pb := &n.Ports[i]
+		if !ident.Same(pb.Name, name) || len(pb.Elements) == 0 {
+			continue
+		}
+		p, ok := pb.Port.Decl.(*ast.Port)
+		if !ok {
+			continue
+		}
+		els := pb.Elements
+		return &ifaceArray{dims: p.UnpackedDims, scope: n.Scope, env: n.Env, at: p.Pos(), elem: func(nm string) *Node {
+			for _, el := range els {
+				if ident.SamePath(el.Name, nm) {
+					return el.Interface
+				}
+			}
+			return nil
+		}}
 	}
 	return nil
 }
@@ -280,24 +290,28 @@ func connParts(x ast.Expr) ([]connPart, bool) {
 // modport, if any: "x", "x.mp", "x[i][j]" or "x[i][j].mp". The node is parent,
 // or, for an instance inside another interface ("p.i", "a.i.mp", LRM 25.3),
 // that interface. ok is false if x has none of these forms, and reached is
-// false if an index on the way to the node has no value, which is reported.
-func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, x ast.Expr) (in *Node, base string, idx []ast.Expr, modport string, ok, reached bool) {
+// false if what x names cannot be known: an index on the way to the node has no
+// value, or a name that more follows is an instance of an unknown module, each
+// of which is reported.
+// inst is the instance being connected. The node declares the instance name,
+// if anything does, so nothing around it is to be searched.
+func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, inst *Node, x ast.Expr) (in *Node, base string, idx []ast.Expr, modport string, ok, reached bool) {
 	parts, ok := connParts(x)
 	if !ok {
 		return nil, "", nil, "", false, true
 	}
-	in = parent
+	in = connectionScope(parent, inst, parts[0].name)
 	for ; len(parts) > 1; parts = parts[1:] {
 		// "bus.mp" is a modport unless bus holds an interface called mp.
 		p := parts[0]
-		if e.siblingInterface(in, p.name) == nil && findInterfaceArray(in, p.name) == nil {
+		if interfaceIn(in, p.name) == nil && interfaceArrayIn(in, p.name) == nil {
 			break
 		}
 		at, ok := e.evalIndices(parent, sc, p.name, p.idx)
 		if !ok {
 			return nil, "", nil, "", true, false
 		}
-		next := e.siblingInterface(in, indexedName(p.name, at))
+		next := interfaceIn(in, indexedName(p.name, at))
 		if next == nil || !holdsInterface(next, parts[1].name) {
 			break
 		}
@@ -307,9 +321,64 @@ func (e *elaborator) interfaceRef(parent *Node, sc *sema.Scope, x ast.Expr) (in 
 	case len(parts) == 2 && len(parts[1].idx) == 0:
 		modport = parts[1].name
 	case len(parts) != 1:
-		return nil, "", nil, "", false, true
+		unknown := e.unknownInstance(in, parts[0].name)
+		return nil, "", nil, "", unknown, !unknown
 	}
 	return in, parts[0].name, parts[0].idx, modport, true, true
+}
+
+// unknownInstance reports whether what n declares as name is an instance, or an
+// array of them, of a module that is defined nowhere, which may be an interface.
+func (e *elaborator) unknownInstance(n *Node, name string) bool {
+	if n.Scope == nil {
+		return false
+	}
+	sym, ok := n.Scope.Own(name)
+	if !ok || sym.Kind != sema.SymInstance || e.comp.IsChecker(sym.Target) {
+		return false
+	}
+	if _, nested := e.model.NestedDefinition(n.Scope, sym.Target); nested {
+		return false
+	}
+	_, known := e.lookup(sym.Target)
+	return !known
+}
+
+// connectionScope is the node that declares name, the first name of a
+// connection of inst: parent, which holds inst, or a block around it or the
+// module they are in. The first declaration or import of the name met going
+// outward decides, whatever it is (LRM 23.9, 26.3): behind a variable of the
+// name an interface further out is not seen. One that comes after the
+// connection is passed over, and so is inst itself (LRM 6.10 takes the names
+// "declared previously"). If nothing else declares the name, it is parent,
+// where it is that of inst or of nothing connectable.
+func connectionScope(parent, inst *Node, name string) *Node {
+	own := false
+	scopes := interfaceScopes(parent)
+	from := inst.Decl // what is written in n and holds the connection
+	for _, n := range scopes {
+		var sym *sema.Symbol
+		declared := false
+		if n.Scope != nil {
+			sym, _ = n.Scope.Own(name)
+			_, declared = n.Scope.OwnBefore(name, from)
+		}
+		switch {
+		case sym != nil && inst.Decl != nil && sym.Decl == inst.Decl && !declared:
+			own = true
+		case declared, interfaceIn(n, name) != nil, interfaceArrayIn(n, name) != nil:
+			return n
+		}
+		from = n.Decl
+	}
+	// Outside a block that declares inst, the compilation unit can supply the
+	// name, of something that is no interface instance.
+	if top := scopes[len(scopes)-1]; own && top != parent && top.Scope != nil {
+		if r := top.Scope.Lookup(name); r.Symbol != nil && r.Symbol.Scope != top.Scope {
+			return top
+		}
+	}
+	return parent
 }
 
 // holdsInterface reports whether the interface instance n has an interface, or
@@ -358,7 +427,7 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		e.errorf(diag.CodeInterfacePortMismatch, clause, b.Expr.Pos(), format, args...)
 		b.Failed = true
 	}
-	in, base, idx, modport, ok, reached := e.interfaceRef(parent, sc, b.Expr)
+	in, base, idx, modport, ok, reached := e.interfaceRef(parent, sc, inst, b.Expr)
 	if !ok {
 		fail("25.3", "interface port %q of %q must be connected to an interface instance", b.Name, inst.Def.Name)
 		return
@@ -372,8 +441,8 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		b.Failed = true
 		return
 	}
-	ifc := e.siblingInterface(in, indexedName(base, at))
-	if src := findInterfaceArray(in, base); ifc == nil && place != nil && src != nil && len(at) < len(src.dims) {
+	ifc := interfaceIn(in, indexedName(base, at))
+	if src := interfaceArrayIn(in, base); ifc == nil && place != nil && src != nil && len(at) < len(src.dims) {
 		srcDims, ok := e.arrayIndexes(src)
 		if !ok || !e.checkInRange(src, base, at, fail) {
 			b.Failed = true
@@ -386,9 +455,12 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 		}
 		ifc = src.elem(indexedName(base, ext))
 	}
+	if ifc == nil && e.ownArrayElement(in, inst, base, at) {
+		ifc = inst // an element not made yet, of the array inst is in
+	}
 	if ifc == nil {
-		if e.failedInterfacePort(in, base) {
-			b.Failed = true // reported where that port was connected
+		if e.failedInterfacePort(in, base) || e.unknownInstance(in, base) {
+			b.Failed = true // reported where that port was connected or instance declared
 			return
 		}
 		e.missingInterface(in, b, base, at, fail)
@@ -396,6 +468,10 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 	}
 	if want.Interface != "" && !ident.Same(ifc.Def.Name, want.Interface) {
 		fail("25.3", "port %q expects interface %q, not %q", b.Name, want.Interface, ifc.Def.Name)
+		return
+	}
+	if ownInstance(inst, ifc) && leadsBack(ifc, modport) {
+		failOwnInstance(inst, b, fail)
 		return
 	}
 	modport, ok = e.modportOf(inst, b, ifc, want, modport, fail)
@@ -406,11 +482,86 @@ func (e *elaborator) bindInterface(parent *Node, sc *sema.Scope, inst *Node, b *
 	b.Expr = nil
 }
 
+// ownInstance reports whether ifc, which a port of inst is connected to, is
+// inst itself or another element of its instance array. An interface port
+// is connected to an interface instance or a higher level interface port (LRM
+// 23.3.3.4). One connected to the instance it belongs to leads back to itself,
+// "s.p" and "s.p.p" and so on without end, and so would whatever follows the
+// connections of the design.
+//
+// This is the only connection that closes a cycle here. A connection is made
+// only to an instance made before inst, or one those lead to, and none of them
+// can lead to inst; a longer cycle has a connection to an instance further
+// down. For a simple identifier that is an error (LRM 6.10: a name not declared
+// previously is an implicit net). A dotted name may be of an instance further
+// down (LRM 23.7 d), 25.3), and "bus a(b.mp); bus b(a.mp);" is a cycle: it is
+// reported only because such a name is not supported, and this check has to
+// follow the connections once it is. Every element of an array has the same
+// connection, so if it names one of them, that one is connected to itself.
+func ownInstance(inst, ifc *Node) bool {
+	return ifc == inst || ifc.Decl != nil && ifc.Decl == inst.Decl && ifc.Parent == inst.Parent
+}
+
+// leadsBack reports whether a connection to the instance n with name selected
+// on it is to n itself: name is empty or a modport of n, or it is one of n's
+// ports, the one being connected or one beside it. Any other name is of
+// something in n, which is not n.
+func leadsBack(n *Node, name string) bool {
+	if name == "" {
+		return true
+	}
+	sym, ok := n.Scope.Own(name)
+	return ok && (sym.Kind == sema.SymModport || sym.Kind == sema.SymPort)
+}
+
+// failOwnInstance reports the connection of port b of inst to inst. It names
+// the instance as declared, without an index, so that an instance array, which
+// is one connection, is reported once.
+//
+// Written as the name alone, the instance is not declared before its own
+// connection, which is an error for .name and .* (LRM 23.3.2.3) and makes any
+// other an implicit net (LRM 6.10) and no interface instance. The LRM does not
+// say what a connection to its modport, port or element is: rejecting those is
+// a limit of this tool, which cites no clause.
+func failOwnInstance(inst *Node, b *PortBinding, fail func(string, string, ...any)) {
+	name := inst.Name
+	if in, ok := inst.Decl.(*ast.Instance); ok {
+		name = in.Name
+	}
+	_, simple := unparen(b.Expr).(*ast.Ident)
+	switch {
+	case !simple:
+		fail("", "interface port %q is connected to its own instance %q, which is not supported", b.Name, name)
+	case b.Kind == ConnImplicit || b.Kind == ConnWildcard:
+		fail("23.3.2.3", "interface port %q is connected to its own instance %q", b.Name, name)
+	default:
+		fail("23.3.3.4", "interface port %q is connected to its own instance %q", b.Name, name)
+	}
+}
+
+// inOwnArray reports whether base, a name in node in, is the instance array of
+// interfaces inst is in. The elements after inst are not made yet, so they are
+// not found by name.
+func inOwnArray(in, inst *Node, base string) bool {
+	d, ok := inst.Decl.(*ast.Instance)
+	return ok && in == inst.Parent && len(d.UnpackedDims) > 0 && ident.Same(d.Name, base) && isInterfaceInstance(inst)
+}
+
+// ownArrayElement reports whether base indexed by at is an element of the
+// instance array of interfaces inst is in.
+func (e *elaborator) ownArrayElement(in, inst *Node, base string, at []int64) bool {
+	if !inOwnArray(in, inst, base) {
+		return false
+	}
+	arr := interfaceArrayIn(in, base)
+	return arr != nil && len(at) == len(arr.dims) && e.checkInRange(arr, base, at, func(string, string, ...any) {})
+}
+
 // missingInterface reports why a connection to a single interface port names
 // no interface instance: it is not one, it is an array used whole or in part,
 // or an index is outside the array.
 func (e *elaborator) missingInterface(parent *Node, b *PortBinding, base string, at []int64, fail func(string, string, ...any)) {
-	arr := findInterfaceArray(parent, base)
+	arr := interfaceArrayIn(parent, base)
 	switch {
 	case arr == nil:
 		fail("23.3.3.4", "%q is not an interface instance", ast.ExprString(b.Expr))
@@ -479,7 +630,7 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	} else {
 		slice = nil
 	}
-	in, base, idx, modport, ok, reached := e.interfaceRef(parent, sc, ref)
+	in, base, idx, modport, ok, reached := e.interfaceRef(parent, sc, inst, ref)
 	if sliceModport != "" {
 		modport = sliceModport
 	}
@@ -496,12 +647,12 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 		b.Failed = true
 		return
 	}
-	src := findInterfaceArray(in, base)
+	src := interfaceArrayIn(in, base)
 	if src == nil {
 		switch {
-		case e.failedInterfacePort(in, base):
-			b.Failed = true // reported where that port was connected
-		case e.siblingInterface(in, indexedName(base, at)) != nil:
+		case e.failedInterfacePort(in, base) || e.unknownInstance(in, base):
+			b.Failed = true // reported where that port was connected or instance declared
+		case interfaceIn(in, indexedName(base, at)) != nil:
 			fail("23.3.3.5", "port %q is an array of interfaces, but %s is a single interface instance", b.Name, ast.ExprString(b.Expr))
 		default:
 			fail("23.3.3.5", "%q is not an array of interface instances", ast.ExprString(b.Expr))
@@ -552,18 +703,27 @@ func (e *elaborator) bindInterfaceArray(parent *Node, sc *sema.Scope, inst *Node
 	srcNames := elementNames(indexedName(base, at), rest)
 	portNames := elementNames(b.Name, portDims)
 	elems := make([]InterfaceElement, len(srcNames))
+	own := false
 	for i, nm := range srcNames {
 		n := src.elem(nm)
+		if n == nil && inOwnArray(in, inst, base) {
+			n = inst // an element not made yet, of the array inst is in
+		}
 		if n == nil {
 			fail("23.3.3.5", "%q is not an interface instance", nm)
 			return
 		}
 		elems[i] = InterfaceElement{Name: portNames[i], Interface: n}
+		own = own || ownInstance(inst, n)
 	}
 	if len(elems) > 0 {
 		first := elems[0].Interface
 		if want.Interface != "" && !ident.Same(first.Def.Name, want.Interface) {
 			fail("23.3.3.5", "port %q expects interface %q, not %q", b.Name, want.Interface, first.Def.Name)
+			return
+		}
+		if own && leadsBack(first, modport) {
+			failOwnInstance(inst, b, fail)
 			return
 		}
 		modport, ok = e.modportOf(inst, b, first, want, modport, fail)

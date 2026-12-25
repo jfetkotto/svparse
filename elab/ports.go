@@ -238,6 +238,7 @@ func (e *elaborator) checkConnection(parent *Node, sc *sema.Scope, inst *Node, i
 	if b.Expr == nil {
 		if _, ok := sema.Resolve(pt).(*sema.VirtualInterface); ok || interfaceArrayType(pt) != nil {
 			e.errorf(diag.CodeInvalidInstance, "25.3", in.Pos(), "interface port %q of %q is not connected", b.Name, inst.Def.Name)
+			b.Failed = true // so that what is connected to it is not reported again
 		}
 		return
 	}

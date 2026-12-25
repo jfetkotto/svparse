@@ -750,6 +750,12 @@ func FuzzModel(f *testing.F) {
 			for _, a := range names {
 				s.Lookup(a)
 				s.LookupPath([]string{a})
+				s.OwnBefore(a, nil)
+				for i, sym := range s.Symbols() {
+					if s.OwnBefore(a, sym.Decl); i > 40 {
+						break
+					}
+				}
 				for _, b := range names {
 					s.LookupQualified([]string{a, b})
 					s.LookupPath([]string{a, b})
@@ -786,5 +792,54 @@ endmodule`)
 	}
 	if len(dups) != 1 || !strings.Contains(dups[0], `"g"`) {
 		t.Errorf("want exactly the clash between two constructs, got %v", dups)
+	}
+}
+
+// OwnBefore goes by the order of the items: a name declared or imported below
+// what refers to it is not found (LRM 6.10, 26.3), one of the header is, and
+// neither is anything from what the scope does not declare.
+func TestOwnBefore(t *testing.T) {
+	m, c := model(t, `package pk; int i, w; endpackage
+module m (input p);
+  u1 a ();
+  int x;
+  import pk::i;
+  if (0) begin : g end else begin : g u1 in (); end
+  int y;
+  import pk::*;
+  u1 b (), b2 ();
+endmodule`)
+	def, _ := c.Lookup("m")
+	s, _ := m.DefinitionScope(def)
+	decl := func(name string) ast.Node { sym, _ := s.Own(name); return sym.Decl }
+	var second ast.Node // the block of the else branch, which has no symbol
+	for _, d := range def.Decl.(*ast.Container).Body {
+		if g, ok := d.(*ast.GenerateIf); ok {
+			second = g.Else
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		from  ast.Node
+		found string
+	}{
+		{"a", decl("a"), "p"},
+		{"g", decl("g"), "p a x i g"},
+		{"else", second, "p a x i g"},
+		{"b", decl("b"), "p a x i g y w"},
+		{"b2", decl("b2"), "p a x i g y w b"},
+		{"nil", nil, ""},
+		{"a variable", decl("x"), ""},
+		{"elsewhere", &ast.Instance{Name: "b"}, ""},
+	} {
+		var got []string
+		for _, name := range []string{"p", "a", "x", "i", "g", "y", "w", "b", "b2"} {
+			if r, ok := s.OwnBefore(name, c.from); ok && r.Symbol.Name == name {
+				got = append(got, name)
+			}
+		}
+		if strings.Join(got, " ") != c.found {
+			t.Errorf("before %s: %q, want %q", c.name, got, c.found)
+		}
 	}
 }

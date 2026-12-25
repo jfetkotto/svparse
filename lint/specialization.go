@@ -6,11 +6,6 @@ import (
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
-// specializationKey identifies what an elaborated node looks like to an
-// analysis that binds its body (see elab.Node.SpecializationKey): a module
-// instantiated fifty times with the same parameters is analysed once.
-func specializationKey(n *elab.Node) string { return n.SpecializationKey() }
-
 // specNode is one elaborated node of an instance to analyse: the instance
 // itself or a generate block inside it (LRM 27), with the declarations of its
 // body and an Instance that binds them with the node's parameters and genvars.
@@ -26,7 +21,7 @@ type specNode struct {
 // eachSpecialization calls f for the instances of the design, each with the
 // generate blocks inside it (not those of the instances below it), parents
 // first. An instance whose specialization key was already analysed is skipped,
-// with its blocks: its body binds to the same types and values (LRM 23.10), and
+// with its blocks (see elab.Node.SpecializationKey): its body binds to the same types and values (LRM 23.10), and
 // findings are reported by source position, so it would find the same things.
 // This is how slang analyses each canonical instance body once. An instance is
 // analysed again when binding the last one with its key read a hierarchical
@@ -42,6 +37,7 @@ func (c *Context) eachSpecialization(f func(owner *elab.Node, nodes []specNode))
 		return
 	}
 	analysed := map[string]bool{}
+	var keys elab.Keyer
 	var visit func(owner *elab.Node)
 	visit = func(owner *elab.Node) {
 		if c.Cancelled() {
@@ -61,7 +57,7 @@ func (c *Context) eachSpecialization(f func(owner *elab.Node, nodes []specNode))
 			}
 		}
 		gather(owner)
-		key := specializationKey(owner)
+		key := keys.Key(owner)
 		if key == "" || !analysed[key] {
 			var nodes []specNode
 			for _, n := range blocks {

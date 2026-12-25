@@ -106,7 +106,7 @@ func (e *elaborator) portInterfaceEnv(m *Node, sym *sema.Symbol) *sema.Env {
 	}
 	var env *sema.Env
 	e.quietly(func() {
-		if ifc := e.namedInterface(m.Parent, m.connScope, x); ifc != nil {
+		if ifc := e.namedInterface(m, x); ifc != nil && !ownInstance(m, ifc) {
 			env = ifc.Env
 		}
 	})
@@ -144,15 +144,16 @@ func connectionOf(in *ast.Instance, ports []*sema.Symbol, sym *sema.Symbol) ast.
 	return nil
 }
 
-// namedInterface is the interface instance a connection written in parent
-// names, or one of them when it names an array or part of one. It checks
-// nothing: binding the port does, and reports what is wrong.
-func (e *elaborator) namedInterface(parent *Node, sc *sema.Scope, x ast.Expr) *Node {
+// namedInterface is the interface instance the connection x of inst names, or
+// one of them when it names an array or part of one. It checks nothing: binding
+// the port does, and reports what is wrong.
+func (e *elaborator) namedInterface(inst *Node, x ast.Expr) *Node {
+	parent, sc := inst.Parent, inst.connScope
 	x = unparen(x)
 	if s, ok := x.(*ast.RangeSelect); ok {
 		x = s.X
 	}
-	in, base, idx, _, ok, reached := e.interfaceRef(parent, sc, x)
+	in, base, idx, _, ok, reached := e.interfaceRef(parent, sc, inst, x)
 	if !ok || !reached {
 		return nil
 	}
@@ -160,10 +161,10 @@ func (e *elaborator) namedInterface(parent *Node, sc *sema.Scope, x ast.Expr) *N
 	if !ok {
 		return nil
 	}
-	if ifc := e.siblingInterface(in, indexedName(base, at)); ifc != nil {
+	if ifc := interfaceIn(in, indexedName(base, at)); ifc != nil {
 		return ifc
 	}
-	arr := findInterfaceArray(in, base)
+	arr := interfaceArrayIn(in, base)
 	if arr == nil {
 		return nil
 	}

@@ -693,8 +693,10 @@ note under it. The history of how v2.0.1 was built is in git.
       type name now is (LRM 26.3): `int x = 5; module m; int y = x; int x =
       2; endmodule` reports `x` used before its declaration (LRM 6.5) and
       `parameter int p = 5; module m; localparam int p = p + 1;` a parameter
-      that depends on itself; slang takes both to be the outer one. Already
-      so on devel.
+      that depends on itself; slang takes both to be the outer one. So is an
+      interface port connection, `leaf l(); if (1) begin : g sub u(l); logic
+      l; end`, though the port is connected to the outer `l`. Already so on
+      devel.
 - [ ] `bugfix/bind-type-parameter-override-visibility`: a type name
       overriding a type parameter in a bind is to be visible and matching in
       both the scope of the bind and the target (LRM 23.11). Accepted, where
@@ -1148,11 +1150,72 @@ note under it. The history of how v2.0.1 was built is in git.
       formal in an escaped identifier (`` \x_``NAME `` with `` `P ``) is
       expanded in it, up to the first white space; a string with
       white space in it is put in whole.
-- [ ] `bugfix/interface-connected-to-itself`: elaboration overflows the stack,
-      which ends the process, on an interface instance connected to its own port,
-      `interface bus(bus s); endinterface` with `bus s(s);` in a module:
-      `computeKey` and `putInterfaceKey` (`elab/specialization.go`) call each
-      other without end. Found by `FuzzElaborate`; do this one first.
+- [x] `bugfix/interface-connected-to-itself`: an interface instance connected to
+      its own port (`interface bus(bus p); endinterface` with `bus s(s);`), by
+      name, `.p`, `.*`, a modport or an array element, is one error at the
+      connection instead of a stack overflow: by the name alone since it is not
+      declared there yet (LRM 6.10, 23.3.2.3, 23.3.3.4), and in the forms the
+      LRM does not name (`s(s.mp)`, `s(s.p)`, `s[2](s[0])`), which slang
+      accepts, as a limit of this tool with no clause. Any interface port
+      connection in a generate block, a modport's `s.mp` included, takes its
+      first name from the first declaration or import before it going outward
+      (LRM 6.10, 23.7, 23.9, 26.3), so a variable or an import hides an
+      interface further out. `Scope.OwnBefore` orders by the items of the
+      scope, so macros and includes make no difference. A specialization key
+      holds a digest of each interface instance, so chains and graphs of them
+      no longer take exponential time and memory.
+- [ ] `bugfix/dotted-interface-connection-before-declaration`: `sub u(l.m);
+      leaf l();`, a modport of an interface instance further down, is reported
+      as no interface instance, though a dotted name with no declaration yet is
+      a hierarchical name (LRM 23.7 d), 25.3); slang accepts it. `sub u(l);`
+      there is rightly an error (LRM 6.10). It makes cycles such as `bus
+      a(b.m); bus b(a.m);` possible, which `ownInstance` (`elab/interfaces.go`)
+      does not look for: widen that check with it.
+- [ ] `bugfix/port-connection-names-its-own-instance`: with `leaf l();` around
+      the block, `if (1) begin : g d l(l.v); end` and `d l(.p(l.v))`, where `d`
+      is a module with `input logic p`, report `l.v` as not resolved: the search
+      starts at the instance being declared, which is not visible there yet (LRM
+      23.7, "dotted name 2"); slang accepts both. Interface ports are right.
+- [ ] `bugfix/nested-scope-visible-before-its-declaration`: by LRM 26.3 a) a
+      name that "denotes a nested scope" is locally visible with no "prior to
+      that point", as b) and c) have it, so in `leaf l(); if (1) begin : g sub
+      u(l); if (1) begin : l wire z; end end` the block `l` may hide the
+      interface. Unsettled: svparse and slang connect the outer `l`. Needs a
+      reading before changing.
+- [ ] `bugfix/implicit-net-order-in-macro`: `scopeImplicitNets` (`elab/ports.go`)
+      compares positions, so with `` `define A assign w = 0; `` above the module
+      and `` if (1) begin : g assign w = 1; end `A `` the net `w` of `g` is
+      dropped for that of the module, implied below it (LRM 6.10); an include
+      below is taken as before in the same way. No error comes of it, but
+      `Node.ImplicitNets` is wrong.
+- [ ] `bugfix/slice-of-interface-array-to-instance-array`: `hop s[2](l[0:1]);`
+      with `leaf l[4]()` and a single interface port is reported as no interface
+      instance (LRM 25.3), though a slice of the size of the instance array
+      seems to be matched element by element (LRM 23.3.3.5); slang accepts it,
+      and svparse the whole array, `hop s[2](m)` with `leaf m[2]()`.
+- [ ] `bugfix/nested-module-connects-outer-interface`: `sub u(l);` in a module
+      nested in the one that declares `leaf l()` is reported as no interface
+      instance, though the outer names are visible there (LRM 23.4); slang
+      accepts it.
+- [ ] `bugfix/hierarchical-interface-connection`: an interface port connected to
+      a hierarchical name is rejected, `bus s(b.r)` with `r` an interface
+      instance in the module instance `b`, before or after `s`, and `bus s(A.l)`
+      and `bus s($root.A.l)` from module `A` (LRM 25.3: such a reference "shall
+      refer to an interface instance"); slang accepts all three, and `bus
+      s(s.i)` with `i` an instance in `bus`. It makes cycles of several instances
+      possible (`bus s(b.r); B b(s);`), which must then be reported like an
+      instance connected to itself: `ownInstance` (`elab/interfaces.go`) relies
+      on there being none.
+- [ ] `bugfix/interface-parameter-through-two-ports`: a parameter read through
+      two interface ports, `localparam int N = q.p.W` with `interface q` and
+      `p` a port of the interface connected to it, is "not a constant" (LRM
+      25.10); slang accepts it. `q.p.v` in an expression is right.
+- [ ] `bugfix/parameter-of-failed-interface-port`: a parameter computed from a
+      generic interface port whose connection is rejected (`localparam int L =
+      p.L` with `bus s(nothere)`) is reported as not a constant as well.
+- [ ] `bugfix/modport-of-generic-interface-port`: `assign q.v = 1` in a module
+      with `interface q` connected to `b.mi`, a modport where `v` is an input,
+      is accepted (LRM 25.5); slang reports it for that instance.
 - [ ] `bugfix/pasted-number`: a number made with a paste is read as its parts
       if more than two tokens make it, or if a part alone is no number: with
       `` `define J(a, b) a``b ``, `` `J(1, .5) `` and `` `J(1., 5) `` are

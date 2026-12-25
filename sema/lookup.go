@@ -277,6 +277,56 @@ func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Positio
 	if sym, ok := s.syms[k]; ok && (before <= 0 || s.nameAt[k] <= before || sym.Kind == SymFunction || sym.Kind == SymTask) && (at == nil || !hiddenAt(sym, *at)) {
 		return Result{Symbol: sym}, true
 	}
+	if r, ok := s.imported(name, before, at); ok {
+		return r, true
+	}
+	// A class that declares the name itself replaces the inherited member
+	// (LRM 8.15, 23.9), so a reference above its declaration, which passed
+	// over it here, does not see the inherited one either: the search goes on
+	// outward, as slang has it.
+	if s.Kind == ScopeClass && (at == nil || s.syms[k] == nil) {
+		if sym, ok := s.model().inheritedMember(s, name, w); ok {
+			return Result{Symbol: sym}, true
+		}
+	}
+	return Result{}, false
+}
+
+// OwnBefore is what name means among the declarations and imports of s alone
+// that come before from, an *ast.Instance or *ast.GenerateBlock declared in s:
+// what a name written there finds in s if only names already declared count
+// (LRM 6.10, 23.7, 26.3). A block's own name comes before what is in the block.
+// The order is that of the items, not of their positions, which a macro or an
+// include file puts elsewhere. Nothing is found if from has no place in s, as
+// the second of two instances of one name and an instance added by a bind.
+func (s *Scope) OwnBefore(name string, from ast.Node) (Result, bool) {
+	place := 0
+	switch n := from.(type) {
+	case *ast.Instance:
+		if sym := s.syms[key(n.Name)]; sym != nil && sym.Decl == from {
+			place = sym.place
+		}
+	case *ast.GenerateBlock:
+		if sc, ok := s.model().ScopeOf(n); ok && sc.Parent == s {
+			place = sc.place
+		}
+	}
+	if place == 0 {
+		return Result{}, false
+	}
+	if sym, ok := s.syms[key(name)]; ok {
+		_, block := from.(*ast.GenerateBlock)
+		if sym.place < place || block && sym.Decl == from {
+			return Result{Symbol: sym}, true
+		}
+	}
+	return s.imported(name, place, nil)
+}
+
+// imported looks name up in the imports of s alone; before and at are as for
+// lookupInAt.
+func (s *Scope) imported(name string, before int, at *ast.Position) (Result, bool) {
+	k := key(name)
 	if pkg, ok := s.explicit[k]; ok && (before <= 0 || s.explicitAt[k] <= before) {
 		if sym, ok := s.model().packageMember(pkg, name, nil); ok {
 			return Result{Symbol: sym, Via: pkg}, true
@@ -310,15 +360,6 @@ func (s *Scope) lookupInAt(name string, before int, w *baseWalk, at *ast.Positio
 	case 0:
 	default:
 		return Result{Ambiguous: found}, true
-	}
-	// A class that declares the name itself replaces the inherited member
-	// (LRM 8.15, 23.9), so a reference above its declaration, which passed
-	// over it here, does not see the inherited one either: the search goes on
-	// outward, as slang has it.
-	if s.Kind == ScopeClass && (at == nil || s.syms[k] == nil) {
-		if sym, ok := s.model().inheritedMember(s, name, w); ok {
-			return Result{Symbol: sym}, true
-		}
 	}
 	return Result{}, false
 }
