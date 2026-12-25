@@ -88,6 +88,7 @@ func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type) {
 			c.classOverrides(s, lookupPath(s, segs[:i+1]), ov)
 		}
 	}
+	c.typedefValues(s, t)
 }
 
 // classOverrides reports a value in ovs, written in scope s for the class sym,
@@ -106,6 +107,6 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 	if !ok || cl.Generic != nil {
 		return
 	}
-	_, _, bad := b.specializeArgs(sym, cl, decl, ovs)
+	_, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos())
 	c.set.AddAll(bad)
 }

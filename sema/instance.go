@@ -65,6 +65,16 @@ func memoizable(x any) bool {
 // elab.Node.SpecializationKey).
 func (in *Instance) UsedHierarchy() bool { return in.hierarchical }
 
+// Recursion says how many times what was bound so far led from a member of a
+// class to the same member of another specialization (see specChain), and
+// whether that ran into the limit there is on it.
+func (in *Instance) Recursion() (n int, limited bool) {
+	if in.env == nil {
+		return 0, false
+	}
+	return in.tc.recursion, in.tc.limited
+}
+
 // NewInstance returns an Instance for env, which may be nil for a module's
 // default parameter values.
 func (m *Model) NewInstance(env *Env) *Instance {

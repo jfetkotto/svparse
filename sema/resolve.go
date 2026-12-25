@@ -49,6 +49,12 @@ type typeCache struct {
 	// any more: what is found there is read, and what is not is worked out
 	// and kept here.
 	base *typeCache
+	// limited is set on the cache of an environment once something asked in it
+	// met a limit (see binder.answered). Never on the shared one.
+	limited bool
+	// recursion counts the references to members being followed already that
+	// questions asked in the environment followed (specChain.recursion).
+	recursion int
 }
 
 func newTypeCache() *typeCache {
@@ -513,7 +519,7 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	// for its configuration struct in each generate block's condition.
 	// (The name check's probe for cycles works everything out for itself, see
 	// specChain.)
-	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) && !b.probing() {
+	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) && b.probing() == nil {
 		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
 		t := sub.typedefType(sym)
 		b.set.AddAll(sub.set.Sorted())

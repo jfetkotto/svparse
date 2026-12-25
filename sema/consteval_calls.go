@@ -217,6 +217,9 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if !ok {
 			return b.notConst("21.2.1", n.src, "%s with this format and these arguments is not a constant", n.Name)
 		}
+		if b.tooLong(len(text)) {
+			return Const{}, false
+		}
 		return strConst(text), true
 	case "$pow":
 		return real2(math.Pow)
@@ -277,6 +280,10 @@ func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
 	}
 	v, ok := f(t)
 	if !ok {
+		if stopped(t) {
+			b.refuse()
+			return Const{}, false
+		}
 		return b.notConst("20.6", n.src, "%s of %s is not known at compile time", n.Name, t)
 	}
 	return intConst(svint.FromInt64(32, v)), true

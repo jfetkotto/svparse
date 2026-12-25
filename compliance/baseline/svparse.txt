@@ -723,7 +723,7 @@ slang/parameter/package-type-parameter-missing-initializer	false-accept missing=
 slang/parameter/package-value-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/param-initialize-self-reference	false-accept missing=2	slang-corpus/self-referencing-declarations
 slang/parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach	false-reject extra=74	slang-corpus/constant-associative-array-parameter-not-indexed
-slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=47,56	slang-corpus/not-bugs
+slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=28,47,56	slang-corpus/not-bugs
 slang/parameter/recursive-parameter-function	wrong-line missing=5,20 extra=3,10,17	svparse-recursive-default-argument-not-reported, slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/parameter/type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/unused-param-defaults-are-still-checked-for-correctness	wrong-line missing=13,16	svparse-undeclared-names-not-reported

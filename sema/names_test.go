@@ -132,6 +132,12 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("class C #(int i = 0, int j = $bits(C#(i+1)::A), type T = C#(i+1)::B); typedef logic [j:0] A; typedef int B; endclass module m; C#(2)::A x; endmodule")
 	f.Add("typedef class C; class D; static C#(1) h; localparam int V = C#(1)::V; endclass class C #(int i = 0, logic [$bits(D::h.v):0] j = 0); logic v; localparam V = D::V; endclass module m; C#(3) c; int y = $bits(c.v); localparam X = C#(3)::V; endmodule")
 	f.Add("class C #(int a = 1, int b = $bits(C#(a, 4)::A)); typedef logic [b-1:0] A; C#(a+1) n; endclass class W #(type T = int); typedef T X; endclass module m; W#(W#(C#(2)::A)::X)::X x; endmodule")
+	// Lists of types, functions that recurse to an end or past the limit, and
+	// cycles through the base class or a value alone.
+	f.Add("class Nil; logic [7:0] v; endclass class Cons #(type T = Nil); static T t; typedef logic [$bits(t.v)+8:0] D; D v; endclass module m; Cons#(Cons#(Nil)) c; if ($bits(c.v) != 24) $error(\"w\"); endmodule")
+	f.Add("class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + $bits(C#(i/2)::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; C#(i+1) h; A v; endclass module m; C#(8)::A x; C#(3) y; if ($bits(y.v) == 3) $error(\"w\"); endmodule")
+	f.Add("class C #(string s = \"ab\"); static function int f(); if (s == \"ab\") return 1; return $bits(C#({4{s}})::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(\"abc\")::A x; endmodule")
+	f.Add("class B #(type T = int); typedef T A; endclass class C #(int i = 0) extends B#(C#(i+1)::A); localparam int V = C#(i+1)::V; endclass module m; C#(2)::A x; logic [C#(2)::V:0] y; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -143,9 +149,12 @@ func FuzzCheckNames(f *testing.F) {
 			// types that cannot be (see CheckNames), class parameter values
 			// that cannot be assigned to their parameter (LRM 6.20.2), and a
 			// declaration after a use that a wildcard import supplied (LRM 26.3).
+			// It reports a class parameter that depends on itself (LRM 6.20.1),
+			// and a reference to a class member that is more than svparse follows.
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
 				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat &&
-				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration {
+				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration &&
+				d.Code != diag.CodeCircularParameter && d.Code != diag.CodeConstantLimit {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

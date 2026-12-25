@@ -18,6 +18,12 @@ import (
 // class that names itself with ever larger parameters.
 const maxSpecializations = 10000
 
+// maxRecursion bounds the work on specializations whose bodies follow a member
+// through others of the same class (sema.Instance.Recursion), some 10 us each:
+// a constant function that recurses i deep in a class that also names
+// "C#(i+1)" takes more for each one than for the last.
+const maxRecursion = 1 << 18
+
 // classSpec is one specialization: the class, its scope and the environment
 // that gives its parameters their values.
 type classSpec struct {
@@ -84,6 +90,19 @@ func (sp *specs) add(cs classSpec) {
 	cs.next = sp.seen[cs.hash]
 	sp.list = append(sp.list, cs)
 	sp.seen[cs.hash] = len(sp.list)
+}
+
+// cut drops the specializations added since sp held n.
+func (sp *specs) cut(n int) {
+	for i := len(sp.list) - 1; i >= n; i-- {
+		if cs := &sp.list[i]; cs.next == 0 {
+			delete(sp.seen, cs.hash)
+		} else {
+			sp.seen[cs.hash] = cs.next
+		}
+	}
+	clear(sp.list[n:])
+	sp.list = sp.list[:n]
 }
 
 // merge adds the specializations of o that sp has not seen, in o's order, up
@@ -272,12 +291,20 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 }
 
 // checkSpecializations checks the body of each specialization found, noting
-// the ones its body names in turn.
+// the ones its body names in turn. Those are not checked if the body needed
+// more specializations than are followed: "class C #(int i); C#(i-1) h;" names
+// ever new ones, and each would run into the limit again. Nor are they past
+// maxRecursion, if the body recurses.
 func (e *elaborator) checkSpecializations(sp *specs) {
+	recursion := 0
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
-		spec := sp.list[i]
+		spec, n := sp.list[i], len(sp.list)
 		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl}
 		c.walk(spec.scope, spec.decl)
 		c.checkSizes()
+		r, limited := c.inst.Recursion()
+		if recursion += r; limited || r > 0 && recursion > maxRecursion {
+			sp.cut(n)
+		}
 	}
 }

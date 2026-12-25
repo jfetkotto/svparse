@@ -34,6 +34,22 @@ note under it. The history of how v2.0.1 was built is in git.
       instead of expanding until the step budget ends, at about 9 GB.
 - [x] `chore/unified-compliance`: one folder (`compliance/`) and one tool for
       every compliance suite, in place of `lrmsuite/` and the corpus tests.
+- [ ] `bugfix/specialised-parameter-inside-parameterised-class`: take this
+      one next. `class A #(int n = 1); localparam int V = n + 100; endclass
+      class B #(int n = 1); localparam int U = A#(n)::V; endclass` gives
+      `B#(5)::U` the value 101 without a word, where slang and Verilator
+      give 105: inside a class with parameters `specialize` returns the
+      class as declared, so what is named through it takes the defaults. A
+      handle does the same (`static K#(n) h; typedef logic [$bits(h.v)-1:0]
+      A;`). `bugfix/scoped-parameter-of-specialization` is its neighbour.
+      Already so on devel.
+- [ ] `bugfix/large-constant-string-panics`: a constant string of more than
+      128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
+      the last, given to a class parameter) panics in `svint.FromString`
+      (`index out of range [65535] with length 0`), which ends the process.
+      slang accepts it. Strings that grow on the way through
+      specializations are stopped before that (`binder.tooLong`). Already so
+      on devel.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
@@ -738,24 +754,33 @@ note under it. The history of how v2.0.1 was built is in git.
       time in a new binder (`overriddenTypedef`, `classEnv`), so nothing
       saw the cycle. Found by `FuzzCheckNames`. The environments made on
       the way from one question now share what is being followed
-      (`sema/specchain.go`), and a typedef or class parameter that needs
-      itself is reported (LRM 6.18), also where the values differ every time
-      (`C#(i+1)::A`), through other classes, parameter defaults, dimensions
-      and members. The same recursion through a parameter's value
-      (`class D; localparam int V = C#(1)::V; endclass class C #(int i = 0);
-      localparam int V = D::V; endclass`) overflowed too and is reported as
-      a parameter that depends on itself.
-- [ ] `bugfix/large-constant-string-panics`: a constant string of 512 KiB or
-      more (nine localparams, each eight copies of the last, given to a
-      class parameter) panics in `svint.FromString` (`index out of range
-      [65535] with length 0`), which ends the process. slang accepts it.
-      Already so on devel.
+      (`sema/specchain.go`). The same member of the same
+      specialisation, by the values and types it is given, met again needs
+      itself. Where the values differ every time a question is bounded, by
+      1024 references into members already being followed and 65536 in all,
+      and running into that is reported once, as a limit with no clause. The
+      name check reports what the declarations alone show, by their text: a
+      typedef or class parameter that needs itself (LRM 6.18), also through
+      other classes, parameter defaults, dimensions, members and the
+      arguments of a base class, and a localparam whose value does (LRM
+      6.20.1). A `?:` that would end such a typedef does not make it legal,
+      a constant function that returns first does.
+- [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
+      int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` reports `V` as
+      depending on itself, though each specialisation has a V of its own
+      (LRM 8.25) and the conditional ends the recursion. slang reports
+      possibly infinite recursion. The LRM does not say whether naming
+      a specialisation needs all of it. Decided: `F#(4)::V` is accepted, under
+      the limits of `sema/specchain.go`. It waits for
+      `bugfix/specialised-parameter-inside-parameterised-class`, without
+      which the value would come from the defaults. Already so on devel.
 - [ ] `perf/specialised-members-resolved-again`: a member named through a
-      specialisation (`K#(1)::A`) is worked out at every reference, so
-      classes of `typedef struct { K1#(1)::A x; K1#(2)::A y; } A;`, each
-      naming the next, take time and memory that double with each class (40
-      never finish), and a plain chain of 3000 takes 15 s. There is no cycle
-      in either. slang makes each specialisation once. Already so on devel.
+      specialisation (`K#(1)::A`) is worked out at every reference, so a
+      plain chain of 3000 classes, each naming the next, takes about 15 s.
+      Within one question the answers are remembered once it is long, so
+      classes that each name the next one twice no longer take time that
+      doubles with each. slang makes each specialisation once. Already so on
+      devel.
 - [ ] `bugfix/type-parameter-through-specialisation`: `C#(1, byte)::T`, a
       type parameter named through a specialisation, has no type (`$bits` of
       it is reported as not constant), and one whose default leads back to
@@ -766,19 +791,36 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef T::A A; endclass` reports `A` as an unknown type, though LRM
       8.23 lets a typedef use a type parameter as the prefix; slang accepts
       it. Already so on devel.
-- [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
-      int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` reports `V` as
-      depending on itself, though each specialisation has a V of its own
-      (LRM 8.25) and the conditional ends the recursion. slang reports
-      possibly infinite recursion. LRM does not say whether naming a
-      specialisation needs all of it, so this needs a decision first.
-      Already so on devel.
 - [ ] `bugfix/package-class-parameter-cycle`: a cycle of parameter values
-      through a class of a package or of `$unit` (`package p; typedef class
-      E; localparam int X = E::V; class E; localparam int V = X; endclass
-      endpackage`, used as `logic [p::X:0] y;`) is accepted, the value left
-      unknown without a word; in a module it is reported. Already so on
-      devel.
+      through a class is reported at the localparam of the class, wherever
+      the class is, if each value always needs the next (`package p; typedef
+      class E; localparam int X = E::V; class E; localparam int V = X;
+      endclass endpackage`). One through an arm of a conditional, a function
+      or `$bits` is accepted without a word where only a specialisation has
+      the value (`localparam int V = $bits(C#(i+1)::V);`, used as `logic
+      [C#(2)::V:0] x;`). Already so on devel.
+- [ ] `bugfix/out-of-block-constant-method`: a constant function call of a
+      method with an out-of-block body (`extern static function int f();
+      typedef logic [f()-1:0] A;` with `function int C::f(); return i+1;
+      endfunction`) is reported as having no body to evaluate, and slang
+      accepts it (LRM 8.24, 13.4.3): `runFunction` stops at the prototype. A
+      cycle through such a body (`return $bits(C#(i+1)::A)+1;`) is therefore
+      not seen, and is to be reported once the body is evaluated. Already so
+      on devel.
+- [ ] `bugfix/package-scoped-type-argument`: `K#(p::K#(p::L)) a;` has a member
+      `a.v` of unknown size (`localparam int S = $bits(a.v);` is reported,
+      `if ($bits(a.v) != 4)` skipped without a word), though `K#(K#(L))`
+      after an import, or the inner class through a typedef, works. slang
+      accepts it (LRM 8.25, 26.3). Already so on devel.
+- [ ] `bugfix/type-parameter-default-of-earlier-one`: in `class P #(type X =
+      L, type Y = X); static Y y; typedef logic [$bits(y.v)-1:0] A; A v;
+      endclass`, `P#(L) q;` leaves `$bits(q.v)` unknown; with Y given, or its
+      default a class, it is right. slang accepts it (LRM 6.20.1, 6.20.3).
+      Already so on devel.
+- [ ] `bugfix/inherited-member-through-base-parameter`: `class B #(type T =
+      int); typedef T A; endclass class C #(type U = int) extends B#(U);
+      endclass` leaves `$bits` of a `C#(byte)::A` unknown; slang takes the
+      byte (LRM 8.13, 8.25). Already so on devel.
 - [ ] `bugfix/class-member-type-cycle`: the declared type of a class
       variable, or the return type of a method, that leads back to itself
       (`static logic [$bits(C#(i+1)::x):0] x;`, `static function logic

@@ -3,6 +3,7 @@ package sema
 import (
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/svint"
 )
 
 // A member of a specialization ("C #(1)::A") is resolved in an environment
@@ -12,15 +13,44 @@ import (
 // whose declaration leads back to itself through a specialization meets no
 // mark of its own: each round starts with fresh ones, without end. A
 // specChain is what the environments made on the way from one question share
-// instead: which references into specializations are being followed.
+// instead: which members of which specializations are being followed.
 //
-// What a reference needs is settled by the source text, not by the values:
-// everything is bound, both arms of a conditional included, and a parameter's
-// default is needed only where the "#(...)" leaves the parameter out. So
-// meeting the same text again, in the same setting, while it is being followed
-// never ends, even if the values differ every time ("typedef C#(i+1)::A A;"),
-// and nothing else goes on without end, since a file has only so many
-// references. That is why there is no limit on the depth here.
+// The same member of the same specialization, met while it is being followed,
+// needs itself. The values decide, never the text alone: "Cons #(Cons #(Nil))"
+// follows one declaration twice with different types and ends, as a constant
+// function does that names "C #(i-1)::A" until i is 0. Where the values differ
+// every time, "typedef C#(i+1)::A A;", nothing ever repeats, and whether it
+// would end cannot be told in general. So how far one question goes is
+// bounded too, by maxSpecRecursion and maxSpecWork. The LRM sets no bound and
+// requires none of a tool: running into one is reported as a limit.
+//
+// What the declarations alone say is the name check's to report (LRM 6.18). It
+// follows them by their text instead, in a chain with a specProbe.
+
+const (
+	// maxSpecRecursion is how many references deep a question may go into
+	// members that are being followed already, with other values. Members met
+	// for the first time are not counted: a design has only so many. One
+	// round through a constant function takes 70 to 140 KB of stack, so this
+	// takes some 130 MB at most, of the 1 GB a goroutine may have, and
+	// C#(1000) counting down to 0 is still worked out.
+	maxSpecRecursion = 1024
+	// maxSpecNesting is maxSpecRecursion for all the questions nested in each
+	// other: an entry of the model's cache is a question of its own.
+	maxSpecNesting = 2 * maxSpecRecursion
+	// maxSpecWork is how many references in all a question may follow, about
+	// 10 us each. Members already worked out for it count once
+	// (specChain.answers), so what reaches this has that many different ones.
+	maxSpecWork = 1 << 16
+	// specWorkBytes is how much of a string given to a parameter counts as
+	// one reference, which bounds the memory of a recursion whose values grow
+	// ("typedef C#({s, s})::A A;") to 16 MB of them.
+	specWorkBytes = 256
+	// specAnswersFrom is the work after which every answer is remembered, not
+	// only those of members met again: classes that each name the next one
+	// twice would take time that doubles with each.
+	specAnswersFrom = 256
+)
 
 // specChain is the references being followed, outermost first. It belongs to
 // the one goroutine that asked, as the environments that share it do, and is
@@ -29,41 +59,523 @@ type specChain struct {
 	open []specStep
 	// first is where open starts: most chains are no longer.
 	first [1]specStep
-	*specLoops
-	// probe is set by the name check: every type is then worked out anew,
-	// and none taken from the model's cache, so that the answer does not
-	// depend on what was asked before.
-	probe bool
+	specBudget
+	nesting int32 // specBudget.depth of all the questions nested in each other
+	// troubles counts the cycles and limits met. An answer found while it
+	// changes is not remembered.
+	troubles int32
+	// recursion counts the steps that specStep.again was set on.
+	recursion int
+	// probe is set on the chain of the name check (see specProbe).
+	probe *specProbe
+	// own is the first environment made on the chain, most often the only
+	// one, made together with it.
+	own     Env
+	ownUsed bool
 }
 
-// specLoops is what only a long chain or one with a cycle has. Every
-// specialization is made on a chain, so a chain is kept small.
-type specLoops struct {
-	// index finds the steps of open once there are many of them.
-	index map[specRef]int
+// specBudget is what one question has used. An entry of the model's cache is
+// a question of its own, with a budget of its own, whoever needs it first: its
+// answer is kept, and must not depend on how much another had left.
+type specBudget struct {
+	depth, work int32
+	// limit is set when a bound is met. Everything on the chain then fails at
+	// once, so that a type with several ways to go on is followed down one of
+	// them, and not down each.
+	limit bool
+	// cycle is set when a type was found to need itself.
+	cycle bool
+	// declared is set when a type was met whose declaration needs itself
+	// whatever the values are. It ends the question as limit does, and says
+	// nothing: the name check reports the declaration.
+	declared bool
+	// answers holds the types worked out, and those known to need themselves.
+	answers map[specKey][]specAnswer
+}
+
+type specKey struct {
+	sym   *Symbol
+	value bool
+	hash  uint64
+}
+
+type specAnswer struct {
+	params map[*Symbol]Const
+	types  map[*Symbol]Type
+	typ    Type
+}
+
+// specStep is one member of a specialization being followed: a typedef, a
+// parameter or a variable, and the values its class's parameters have. They do
+// not change while it is open.
+type specStep struct {
+	sym    *Symbol
+	params map[*Symbol]Const
+	types  map[*Symbol]Type
+	hash   uint64
+	hashed bool
+	value  bool // the value of sym is asked for, not its type
+	again  bool // sym was open already, with other values
+	// troubles is specChain.troubles when the step was added.
+	troubles int32
+}
+
+// unfollowed is Invalid for a type given up because it needs itself or
+// too many others. That has been reported, or is where the name check looks,
+// so that its size is not known is not reported again.
+var unfollowed Type = &simple{"<invalid>"}
+
+// stopped reports whether t is, or holds, a type that was given up.
+func stopped(t Type) bool { return stoppedAt(t, 0) }
+
+func stoppedAt(t Type, depth int) bool {
+	if t = Resolve(t); t == unfollowed {
+		return true
+	}
+	if t == nil || depth > maxDepth {
+		return false
+	}
+	var ms []Member
+	switch t := t.(type) {
+	case *PackedArray:
+		return stoppedAt(t.Elem, depth+1)
+	case *UnpackedArray:
+		return stoppedAt(t.Elem, depth+1)
+	case *Struct:
+		ms = t.Members
+	case *Union:
+		ms = t.Members
+	}
+	for _, m := range ms {
+		if m.Type != nil && Resolve(m.Type) == unfollowed {
+			return true
+		}
+	}
+	return false
+}
+
+// enter counts one more reference followed. It reports false if a limit is
+// met, now or before.
+func (c *specChain) enter() bool {
+	if c.probe != nil {
+		return true
+	}
+	if !c.ended() {
+		if c.work++; c.work > maxSpecWork {
+			c.stop()
+		}
+	}
+	return !c.ended()
+}
+
+// ended reports whether the whole question is given up.
+func (c *specChain) ended() bool { return c.limit || c.declared }
+
+// failed reports whether what was asked has no answer, for a caller that
+// started the question or not: a cycle is only known to be in the way of all
+// of it where it starts.
+func (c *specChain) failed(starts bool) bool { return c.ended() || starts && c.cycle }
+
+func (c *specChain) stop() {
+	c.limit = true
+	c.troubles++
+}
+
+// tooLong reports whether a string of n bytes, made on the way to a
+// specialization, is longer than a Const holds, and stops the question then:
+// "typedef C#({64{s}})::A A;" gets there in three rounds.
+func (b *binder) tooLong(n int) bool {
+	if b.env == nil || b.env.chain == nil || n <= svint.MaxWidth/8 {
+		return false
+	}
+	b.env.chain.stop()
+	return true
+}
+
+// given counts the size of a value given to a parameter as work.
+func (c *specChain) given(v Const) {
+	if c.probe == nil {
+		c.work += int32(len(v.Str) / specWorkBytes)
+	}
+}
+
+// follow adds the member sym of the specialization with these values to the
+// chain, or answers from what the chain knows. If ok is true a caller calls
+// done when it has the answer. Otherwise t is the answer: a type worked out
+// before, or unfollowed if sym needs itself or a limit was met.
+func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) (t Type, ok bool) {
+	if c.ended() {
+		return unfollowed, false
+	}
+	s := specStep{sym: sym, value: value, params: params, types: types, troubles: c.troubles}
+	for i := len(c.open) - 1; i >= 0; i-- {
+		o := &c.open[i]
+		if o.sym != sym || o.value != value {
+			continue
+		}
+		s.again = true
+		if s.sum() == o.sum() && sameValues(params, o.params) && sameTypes(types, o.types) {
+			// Each of them needs the next, so none of them has an answer.
+			for k := i; k < len(c.open); k++ {
+				c.remember(&c.open[k], unfollowed)
+			}
+			c.troubles++
+			c.cycle = c.cycle || !value
+			return unfollowed, false
+		}
+	}
+	if s.again || c.work > specAnswersFrom {
+		for _, a := range c.answers[specKey{sym, value, s.sum()}] {
+			if sameValues(params, a.params) && sameTypes(types, a.types) {
+				return a.typ, false
+			}
+		}
+	}
+	if s.again && !value && b.m.loopsItself(sym, b.building) {
+		// Nothing is gained by going on until a limit is met.
+		c.declared = true
+		c.troubles++
+		return unfollowed, false
+	}
+	if s.again {
+		if c.depth >= maxSpecRecursion || c.nesting >= maxSpecNesting {
+			c.stop()
+			return unfollowed, false
+		}
+		c.depth++
+		c.nesting++
+		c.recursion++
+	}
+	c.open = append(c.open, s)
+	return nil, true
+}
+
+// done ends the innermost step, whose answer is t, or nil if that is not to be
+// remembered.
+func (c *specChain) done(t Type) {
+	n := len(c.open) - 1
+	s := &c.open[n]
+	if s.again {
+		c.depth--
+		c.nesting--
+	}
+	if t != nil && s.hashed && s.troubles == c.troubles {
+		c.remember(s, t)
+	}
+	c.open[n] = specStep{}
+	c.open = c.open[:n]
+}
+
+func (c *specChain) remember(s *specStep, t Type) {
+	if c.answers == nil {
+		c.answers = map[specKey][]specAnswer{}
+	}
+	k := specKey{s.sym, s.value, s.sum()}
+	c.answers[k] = append(c.answers[k], specAnswer{s.params, s.types, t})
+}
+
+// sum hashes the values of s, worked out only once sym is met again: nearly
+// every chain is a few different members long.
+func (s *specStep) sum() uint64 {
+	if !s.hashed {
+		s.hashed = true
+		for p, v := range s.params {
+			h := fpHash{v: fnvOffset}
+			h.ptr(p)
+			h.u64(v.identityHash())
+			s.hash += h.v
+		}
+		for p, t := range s.types {
+			h := fpHash{v: fnvOffset}
+			h.ptr(p)
+			h.u64(Fingerprint(t))
+			s.hash += h.v
+		}
+	}
+	return s.hash
+}
+
+func sameValues(a, b map[*Symbol]Const) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for p, v := range a {
+		if w, ok := b[p]; !ok || !sameConst(v, w, 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameTypes compares as a specialization's types are (LRM 8.25), and a type
+// parameter with no type yet, which matches nothing, with itself.
+func sameTypes(a, b map[*Symbol]Type) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for p, t := range a {
+		u, ok := b[p]
+		if !ok {
+			return false
+		}
+		if tp, ok := Resolve(t).(*TypeParam); ok {
+			if up, ok := Resolve(u).(*TypeParam); ok && tp.sym == up.sym {
+				continue
+			}
+		}
+		if !sameArgument(t, u) {
+			return false
+		}
+	}
+	return true
+}
+
+// chain is the chain b is on, or a new one if it is on none, which starts a
+// question. An environment made on the way to an answer is given it.
+func (b *binder) chain() (c *specChain, starts bool) {
+	if b.env != nil && b.env.chain != nil {
+		return b.env.chain, false
+	}
+	return newSpecChain(), true
+}
+
+func newSpecChain() *specChain {
+	c := &specChain{}
+	c.open = c.first[:0]
+	return c
+}
+
+// newEnv is an empty environment on the chain c.
+func (c *specChain) newEnv() *Env {
+	e := &c.own
+	if c.ownUsed {
+		e = &Env{}
+	}
+	c.ownUsed = true
+	e.chain = c
+	return e
+}
+
+// onChain puts nb, a binder with no environment, on the chain c: it would
+// otherwise start one of its own.
+func onChain(nb *binder, c *specChain) *binder {
+	nb.env = c.newEnv()
+	if c.probe != nil {
+		nb.tc = nb.env.types()
+	}
+	return nb
+}
+
+// ownBudget gives the entry of the model's cache that b is about to work out a
+// budget of its own (see specBudget), and returns what restores the other.
+func (b *binder) ownBudget() func() {
+	if b.env == nil || b.env.chain == nil {
+		return nil
+	}
+	c := b.env.chain
+	saved := c.specBudget
+	c.specBudget = specBudget{}
+	return func() { c.specBudget = saved }
+}
+
+// givenUp is a question that met a cycle or a limit, and which.
+type givenUp struct {
+	specAnswer
+	limit, cycle bool
+}
+
+// giveUp remembers, for the model, that the question on c, about the member sym
+// of the specialization with these values, met a cycle or a limit. A question
+// starts with nothing used up, so it would each time, and the value of a
+// parameter that has none is asked for at every use of it.
+func (m *Model) giveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) {
+	if c.probe != nil || !c.limit && !c.cycle {
+		return
+	}
+	for _, t := range types {
+		if unfinished(t) != nil {
+			return // still being worked out, for no other goroutine to see
+		}
+	}
+	s := specStep{params: params, types: types}
+	k := specKey{sym, value, s.sum()}
+	m.givenUpMu.Lock()
+	defer m.givenUpMu.Unlock()
+	if m.givenUp == nil {
+		m.givenUp = map[specKey][]givenUp{}
+	}
+	m.givenUp[k] = append(m.givenUp[k], givenUp{specAnswer{params: params, types: types}, c.limit, c.cycle})
+}
+
+// gaveUp reports whether giveUp remembers the question, and says on c what it
+// met.
+func (m *Model) gaveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) bool {
+	m.givenUpMu.RLock()
+	defer m.givenUpMu.RUnlock()
+	if len(m.givenUp) == 0 {
+		return false
+	}
+	s := specStep{params: params, types: types}
+	for _, g := range m.givenUp[specKey{sym, value, s.sum()}] {
+		if sameValues(params, g.params) && sameTypes(types, g.types) {
+			c.limit, c.cycle = g.limit, g.cycle
+			return true
+		}
+	}
+	return false
+}
+
+// answered reports what the question b asked by naming sym at at ran into: a
+// type that needs itself for these values, or a limit. Nothing is said in the
+// body of a class with parameters, whose defaults need not be values it is ever
+// used with, nor of a type its own declaration is reported for.
+func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
+	if c.recursion > 0 && b.env != nil && b.tc != nil {
+		b.tc.recursion += c.recursion
+		b.tc.limited = b.tc.limited || c.limit
+	}
+	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || inGenericClass(b.scope) || b.m.declaredLoop(sym, b.building) {
+		return
+	}
+	if c.limit {
+		b.errorf(diag.CodeConstantLimit, "", at, "working out %s takes more specializations of classes than svparse follows, %d nested in each other and %d in all, or strings too long for it", sym.Name, maxSpecRecursion, maxSpecWork)
+		return
+	}
+	b.errorf(diag.CodeInvalidType, "6.18", at, "type %s is defined in terms of itself with these parameter values", sym.Name)
+}
+
+func inGenericClass(s *Scope) bool {
+	for ; s != nil; s = s.Parent {
+		if d, ok := s.Node.(*ast.Class); ok && len(d.Params) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// loopsItself reports whether the declaration of sym, a typedef or parameter of
+// a class, needs itself whatever the values are, which is what the name check
+// reports (specializationRules).
+func (m *Model) loopsItself(sym *Symbol, building bool) bool {
+	return m.probe(sym, building).itself
+}
+
+// declaredLoop reports whether following the declaration of sym meets one that
+// needs itself. What only its own setting makes look like a cycle does not
+// count (see specProbe): "Cons #(Cons #(Nil)) h;" is none of Cons's doing.
+func (m *Model) declaredLoop(sym *Symbol, building bool) bool {
+	r := m.probe(sym, building)
+	if r.itself {
+		return true
+	}
+	for _, other := range r.others {
+		if m.loopsItself(other, building) {
+			return true
+		}
+	}
+	return false
+}
+
+// probeResult is what the name check's probe finds from a declaration: whether
+// it needs itself, and what else was met that looked as if it did.
+type probeResult struct {
+	itself bool
+	others []*Symbol
+}
+
+func (m *Model) probe(sym *Symbol, building bool) probeResult {
+	if r, ok := m.probed.Load(sym); ok {
+		return r.(probeResult)
+	}
+	b := m.probeBinder(sym.Scope)
+	b.building = building
+	reported := sym.Scope != nil && sym.Scope.Kind == ScopeClass
+	switch d := sym.Decl.(type) {
+	case *ast.Typedef:
+		b.typedefType(sym)
+	case *ast.Parameter:
+		b.probeParam(sym, d)
+	case *ast.Class:
+		reported = false
+		for i := range d.Params {
+			if sym.Child == nil {
+				break
+			}
+			if p, ok := sym.Child.Own(d.Params[i].Name); ok && p.Decl == ast.Decl(&d.Params[i]) {
+				b.scope = sym.Child
+				b.probeParam(p, &d.Params[i])
+			}
+		}
+	default:
+		// A variable or function so declared is not reported.
+		reported = false
+		b.typeOfSymbol(sym)
+	}
+	var r probeResult
+	for l := range b.env.chain.probe.looped {
+		if l != sym {
+			r.others = append(r.others, l)
+		} else if reported {
+			r.itself = true
+		}
+	}
+	m.probed.Store(sym, r)
+	return r
+}
+
+// specProbe follows declarations by their text, for what they say of themselves
+// whatever values they are given (LRM 6.18): everything is bound, both arms of
+// a conditional included, and a parameter's default is needed only where the
+// "#(...)" leaves the parameter out. Meeting the same text again, in the same
+// setting, is then a cycle even if the values differ every time, and a file has
+// only so many references, so there is no limit. It is wrong for a type
+// parameter that names different types ("Cons #(Cons #(Nil))"), so it serves
+// only the name check, which asks about a declaration and its defaults, and for
+// a function whose statements run or not by its values, so it runs none (see
+// branches).
+//
+// Every type is worked out anew, and none taken from the model's cache, so that
+// the answer does not depend on what was asked before.
+type specProbe struct {
+	open []probeStep
+	// index finds the steps of open.
+	index map[probeRef]int
 	// closed holds the members met on a cycle. They have no type or value
 	// for the rest of the chain, which keeps a type with several ways round
 	// a cycle ("struct { C#(2*i)::S x; C#(2*i+1)::S y; } S") from being
 	// followed along every one of them.
 	closed map[*Symbol]bool
 	// looped holds those of closed whose own declaration is part of the
-	// cycle, and not only the parameters of the class they are in. It is
-	// what the name check reports (see specializationRules).
+	// cycle, and not only the parameters of the class they are in: what
+	// specializationRules reports.
 	looped map[*Symbol]bool
+	// sites says which parameters each environment gives values.
+	sites map[*Env]specSite
 }
 
-// specRef is one reference into a specialization, or one parameter of it whose
+// branches reports whether which statements of fn run depends on values. The
+// arms of "?:" do not count: both are bound, whichever is taken.
+func branches(fn *ast.Function) bool {
+	found := false
+	for _, st := range fn.Stmts {
+		ast.Inspect(st, func(n ast.Node) bool {
+			switch n.(type) {
+			case *ast.If, *ast.Case, *ast.For, *ast.Foreach, *ast.While, *ast.DoWhile, *ast.Repeat, *ast.RandCase:
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+// probeRef is one reference into a specialization, or one parameter of it whose
 // type or default is needed to make it.
-type specRef struct {
+type probeRef struct {
 	sym  *Symbol  // the member, parameter or class it names
 	site specSite // the values it gives
 	from specSite // the values given where it is written
-	// spec and value are set for a member of a specialization already made,
-	// a *Class with a value for every parameter: which values, and whether
-	// the member's value is asked for rather than its type. A value may
-	// depend on the parameters through a constant function that takes one
-	// branch or another, so here the parameters tell a cycle.
-	spec  string
+	// value is set if sym's value is asked for, not its type.
 	value bool
 }
 
@@ -77,203 +589,75 @@ type specSite struct {
 	step  int
 }
 
-// specPlace is where on a chain an environment was made, and which parameters
-// it gives values.
-type specPlace struct {
-	chain *specChain
-	site  specSite
-}
-
-// newSpecEnv is an empty environment made on the chain c. Nearly every Env is
-// made on none, so an Env holds only a pointer, and the two are made together.
-func newSpecEnv(c *specChain, site specSite) *Env {
-	e := &struct {
-		env   Env
-		place specPlace
-	}{place: specPlace{chain: c, site: site}}
-	e.env.spec = &e.place
-	return &e.env
-}
-
-type specStep struct {
-	ref specRef
+type probeStep struct {
+	ref probeRef
 	// made is set once the parameters are worked out and what is being
 	// followed is the member's own declaration.
 	made bool
 }
 
-// indexSteps is how many steps are looked through before index is made.
-const indexSteps = 16
+// probeBinder is a binder in scope s with a probe of its own.
+func (m *Model) probeBinder(s *Scope) *binder {
+	c := newSpecChain()
+	c.probe = &specProbe{index: map[probeRef]int{}, closed: map[*Symbol]bool{}, looped: map[*Symbol]bool{}, sites: map[*Env]specSite{}}
+	return onChain(&binder{m: m, scope: s, quiet: true}, c)
+}
 
-// follow adds r to the chain. It reports false, with r not added, if r is
-// being followed already or its member is known to be on a cycle; a caller
+// probing is the probe b works for, or nil.
+func (b *binder) probing() *specProbe {
+	if b.env == nil || b.env.chain == nil {
+		return nil
+	}
+	return b.env.chain.probe
+}
+
+// follow adds r to what is followed. It reports false, with r not added, if r
+// is being followed already or its member is known to be on a cycle; a caller
 // told true calls done when it has the answer.
-func (c *specChain) follow(r specRef) bool {
-	if c.specLoops != nil && c.closed[r.sym] {
+func (p *specProbe) follow(r probeRef, made bool) bool {
+	if p.closed[r.sym] {
 		return false
 	}
-	if i := c.find(r); i >= 0 {
-		if c.specLoops == nil {
-			c.specLoops = &specLoops{}
-		}
-		if c.closed == nil {
-			c.closed, c.looped = map[*Symbol]bool{}, map[*Symbol]bool{}
-		}
-		for _, on := range c.open[i:] {
-			c.closed[on.ref.sym] = true
+	if i, ok := p.index[r]; ok {
+		for _, on := range p.open[i:] {
+			p.closed[on.ref.sym] = true
 			if on.made {
-				c.looped[on.ref.sym] = true
+				p.looped[on.ref.sym] = true
 			}
 		}
 		return false
 	}
-	c.open = append(c.open, specStep{ref: r})
-	switch n := len(c.open); {
-	case c.indexed():
-		c.index[r] = n - 1
-	case n > indexSteps:
-		if c.specLoops == nil {
-			c.specLoops = &specLoops{}
-		}
-		c.index = make(map[specRef]int, 2*n)
-		for i, s := range c.open {
-			c.index[s.ref] = i
-		}
-	}
+	p.index[r] = len(p.open)
+	p.open = append(p.open, probeStep{r, made})
 	return true
 }
 
-func (c *specChain) indexed() bool { return c.specLoops != nil && c.index != nil }
-
-// find is where r is in open, or -1.
-func (c *specChain) find(r specRef) int {
-	if c.indexed() {
-		if i, ok := c.index[r]; ok {
-			return i
-		}
-		return -1
-	}
-	for i := range c.open {
-		if c.open[i].ref == r {
-			return i
-		}
-	}
-	return -1
-}
-
 // made says that the parameters of the innermost reference are worked out.
-func (c *specChain) made() { c.open[len(c.open)-1].made = true }
+func (p *specProbe) made() { p.open[len(p.open)-1].made = true }
 
-func (c *specChain) done() {
-	n := len(c.open) - 1
-	if c.indexed() {
-		delete(c.index, c.open[n].ref)
-	}
-	c.open = c.open[:n]
+func (p *specProbe) done() {
+	n := len(p.open) - 1
+	delete(p.index, p.open[n].ref)
+	p.open = p.open[:n]
 }
 
-// chain is the chain b is on, or a new one if it is on none. An environment
-// made on the way to an answer is given it.
-func (b *binder) chain() *specChain {
-	if b.env != nil && b.env.spec != nil {
-		return b.env.spec.chain
-	}
-	return newSpecChain()
-}
-
-func newSpecChain() *specChain {
-	c := &specChain{}
-	c.open = c.first[:0]
-	return c
-}
-
-// site is which parameters b's environment gives values.
-func (b *binder) site() specSite {
-	if b.env == nil || b.env.spec == nil {
-		return specSite{}
-	}
-	return b.env.spec.site
-}
-
-// onChain puts nb, a binder with no environment, on the chain c, if anything
-// is being followed there: it would otherwise start one of its own.
-func onChain(nb *binder, c *specChain) *binder {
-	if c != nil && len(c.open) > 0 {
-		nb.env = newSpecEnv(c, specSite{})
-		if c.probe {
-			nb.tc = nb.env.types()
-		}
-	}
-	return nb
-}
-
-// probing reports whether b works for the name check's probe (see
-// specChain.probe).
-func (b *binder) probing() bool { return b.env != nil && b.env.spec != nil && b.env.spec.chain.probe }
-
-// specializationRules reports the typedef or class parameter sym, declared at
-// at in a class, if it is defined in terms of itself through a specialization
-// in a way the declarations of the typedefs alone do not show
-// (selfReferenceRules): through a parameter the specialization leaves at its
-// default, as in "class C #(int i, int W = $bits(C#(i+1)::A)); typedef logic
-// [W:0] A;", or the type of a variable or function. A type is declared before
-// it is referred to (LRM 6.18), so one that needs itself is none. Whether a
-// default is needed depends on what each reference gives a value, so once the
-// declarations show that there may be a cycle, the type is worked out to see.
-func (c *nameChecker) specializationRules(sym *Symbol, at ast.Position) {
-	if sym.Scope == nil || sym.Scope.Kind != ScopeClass || !c.mayLoop(sym) {
-		return
-	}
-	chain := newSpecChain()
-	chain.probe = true
-	env := newSpecEnv(chain, specSite{})
-	b := &binder{m: c.m, scope: sym.Scope, env: env, tc: env.types(), quiet: true}
-	what := "type " + sym.Name
-	if p, ok := sym.Decl.(*ast.Parameter); ok {
-		what = "parameter " + sym.Name
-		chain.follow(specRef{sym: sym})
-		chain.made()
-		if p.Type.Name == "type" {
-			b.typeFromName(p.DefaultExpr)
-		} else {
-			b.varType(&p.Type, p.UnpackedDims)
-		}
-	} else {
-		b.typedefType(sym)
-	}
-	if chain.specLoops != nil && chain.looped[sym] {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "6.18", Severity: diag.Error, Range: at,
-			Message: what + " is defined in terms of itself"})
+// step notes that env, being made, gives one more parameter a value.
+func (p *specProbe) step(env *Env) {
+	if p != nil {
+		s := p.sites[env]
+		s.step++
+		p.sites[env] = s
 	}
 }
 
-// classParamLoops is specializationRules for the parameter p of the class of
-// scope s, whose type, or default as a type parameter, a specialization needs:
-// "class C #(int i, type T = C#(i+1)::A);".
-func (c *nameChecker) classParamLoops(s *Scope, p *ast.Parameter) {
-	if s == nil || s.Kind != ScopeClass || c.suppress > 0 || p.Type.Name == "type" && p.DefaultExpr == nil {
-		return
+// followParam follows the type or default of the class parameter psym, needed
+// with the values that env, being made, gives so far. A caller told true calls
+// the function returned.
+func (b *binder) followParam(psym *Symbol, env *Env) (func(), bool) {
+	c := env.chain
+	if p := c.probe; p != nil {
+		return p.done, p.follow(probeRef{sym: psym, from: p.sites[env]}, true)
 	}
-	if sym, ok := s.Own(p.Name); ok && sym.Decl == ast.Decl(p) {
-		c.specializationRules(sym, p.Pos())
-	}
-}
-
-// mayLoop reports whether the declaration of sym leads to a cycle through
-// types, parameters, variables or functions, whatever the parameters are
-// given. Each declaration is looked at once.
-func (c *nameChecker) mayLoop(sym *Symbol) bool {
-	if r, ok := c.loops[sym]; ok {
-		return r
-	}
-	if c.loops == nil {
-		c.loops = map[*Symbol]bool{}
-	}
-	c.loops[sym] = true // what it says to a walk that comes back to it
-	r := false
-	for _, ref := range references(sym.Scope, sym.Decl) {
-		r = c.mayLoop(ref) || r
-	}
-	c.loops[sym] = r
-	return r
+	_, ok := c.follow(b, psym, false, env.Params, env.Types)
+	return func() { c.done(nil) }, ok
 }

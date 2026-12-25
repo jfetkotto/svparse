@@ -225,9 +225,9 @@ type Env struct {
 	// instances up to the root (LRM 23.8, 23.8.1). A call bound with it is
 	// checked as a call of what it finds. Elaboration sets it.
 	Subroutines SubroutineFinder
-	// spec is set on an environment made to resolve a member of a class
+	// chain is set on an environment made to resolve a member of a class
 	// specialization, for as long as that takes (see specChain).
-	spec *specPlace
+	chain *specChain
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -647,9 +647,7 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 	if n.Spec != nil {
 		var c Const
 		var ok bool
-		if !b.inSpecialization(n.Spec, n.Sym, true, func() { c, ok = b.evalSymbol(n) }) {
-			b.dependsOnItself(n.Sym)
-		}
+		b.inSpecialization(n.Spec, n.Sym, true, n.src.Pos(), func() { c, ok = b.evalSymbol(n) })
 		return c, ok
 	}
 	if n.Via == nil {
@@ -1305,6 +1303,9 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		parts = append(parts, c.Int)
 	}
 	if allString {
+		if b.tooLong(sb.Len()) {
+			return Const{}, false
+		}
 		return strConst(sb.String()), true
 	}
 	if len(parts) == 0 {
@@ -1435,6 +1436,9 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	}
 	v := svint.Replicate(int(k), svint.Concat(parts...))
 	if !v.Valid() {
+		if b.tooLong(svint.MaxWidth) {
+			return Const{}, false
+		}
 		return b.notConst("11.4.12.1", n.src, "replication is too wide")
 	}
 	return intConst(v), true
