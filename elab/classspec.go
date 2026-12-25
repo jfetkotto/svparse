@@ -177,7 +177,13 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 		}
 		return
 	}
-	cs := c.inst.ClassScope(typ)
+	c.e.noteSpecialization(c.specs, c.inst, typ)
+}
+
+// noteSpecialization adds typ to sp, if it is a specialization of a class that
+// sp does not hold.
+func (e *elaborator) noteSpecialization(sp *specs, inst *sema.Instance, typ sema.Type) {
+	cs := inst.ClassScope(typ)
 	if cs == nil {
 		return
 	}
@@ -196,12 +202,12 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 	// The hash finds candidates; has decides.
 	spec := classSpec{decl: decl, scope: cs, typ: cl, fp: sema.Fingerprint(cl)}
 	spec.hash = (uint64(reflect.ValueOf(decl).Pointer())^spec.fp)*0x100000001b3 + 1
-	if c.specs.has(&spec) {
+	if sp.has(&spec) {
 		return
 	}
-	spec.env = c.e.newEnv(params, nil, types)
+	spec.env = e.newEnv(params, nil, types)
 	spec.env.Unset = lacks
-	c.specs.add(spec)
+	sp.add(spec)
 }
 
 // bodyFindings is what was found in the bodies of specializations. A line that
@@ -262,6 +268,18 @@ func (f bodyFindings) emit(e *elaborator) {
 // ever new ones, and each would run into the limit again. Nor are they past
 // maxRecursion, if the body recurses.
 func (e *elaborator) checkSpecializations(sp *specs) {
+	e.eachSpecialization(sp, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
+		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl, body: ds}
+		c.walk(spec.scope, spec.decl)
+		c.checkSizes()
+		return c.inst
+	})
+}
+
+// eachSpecialization runs check on each specialization found, and on those it
+// notes in turn, as checkSpecializations says. check adds what it finds to ds
+// and returns the instance it asked.
+func (e *elaborator) eachSpecialization(sp *specs, check func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance) {
 	for i := range sp.list {
 		sp.list[i].root = int32(i)
 	}
@@ -272,11 +290,9 @@ func (e *elaborator) checkSpecializations(sp *specs) {
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
 		spec, n := sp.list[i], len(sp.list)
 		ds = ds[:0]
-		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl, body: &ds}
-		c.walk(spec.scope, spec.decl)
-		c.checkSizes()
+		inst := check(&spec, &ds)
 		found.add(spec.gen, ds)
-		r, limited := c.inst.Recursion()
+		r, limited := inst.Recursion()
 		recursion[spec.root] += r
 		if limited || r > 0 && recursion[spec.root] > maxRecursion {
 			sp.cut(n)

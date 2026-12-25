@@ -97,7 +97,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	}
 	switch AssignmentOf(target, e, rt) {
 	case Incompatible:
-		b.errorf(diag.CodeIncompatibleTypes, AssignClause(target, rt), e.Pos(), "cannot assign %s to %s", rt, target)
+		b.errorf(diag.CodeIncompatibleTypes, AssignClause(target, rt), e.Pos(), "cannot assign %s to %s%s", rt, target, ClassDifference(rt, target))
 	case CastRequired:
 		b.errorf(diag.CodeCastRequired, CastClause(target), e.Pos(), "assigning %s to %s needs a cast", rt, target)
 	}

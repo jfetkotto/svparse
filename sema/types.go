@@ -669,6 +669,36 @@ func sameArgument(t, u Type, m *matching) bool {
 	return a.Generic == nil || sameSpecialization(a, b, m)
 }
 
+// ClassDifference says how the classes from and to, which are not the same but
+// print alike, differ: ": the w around it is 3, not 2" of a class that two
+// instances of a module with a parameter w declare, each of which has one of
+// its own (LRM 8.25). It is "" of other types, and where that is not the
+// difference.
+func ClassDifference(from, to Type) string {
+	a, ok := Resolve(from).(*Class)
+	b, ok2 := Resolve(to).(*Class)
+	if !ok || !ok2 || a.declared() != b.declared() || a.String() != b.String() {
+		return ""
+	}
+	say := ""
+	tell := func(p *Symbol, x, y string) {
+		if s := fmt.Sprintf(": the %s around it is %s, not %s", p.Name, x, y); p.Scope != a.scope && x != y && (say == "" || s < say) {
+			say = s
+		}
+	}
+	for p, v := range a.params {
+		if w, ok := b.params[p]; ok {
+			tell(p, v.String(), w.String())
+		}
+	}
+	for p, t := range a.types {
+		if u, ok := b.types[p]; ok {
+			tell(p, t.String(), u.String())
+		}
+	}
+	return say
+}
+
 func (t *Class) isType() {}
 func (t *Class) String() string {
 	if t.Elem != nil {

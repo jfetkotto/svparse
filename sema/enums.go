@@ -347,3 +347,78 @@ func enumCast(v svint.Value, width int, signed bool) (int64, bool) {
 	u, _ := r.AsUnsigned().Uint64()
 	return int64(u), true
 }
+
+// literalEnum reports whether e has no base type with a name or a dimension
+// and gives its members literals only.
+func literalEnum(e *ast.Enum) bool {
+	if len(e.BaseType.PackedDims) > 0 || namesUserType(&e.BaseType) {
+		return false
+	}
+	for i := range e.Members {
+		if x := e.Members[i].ValueExpr; x != nil {
+			if _, ok := unparen(x).(*ast.Literal); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// EnumDecl is an enum and the scope it is written in.
+type EnumDecl struct {
+	Scope *Scope
+	Enum  *ast.Enum
+}
+
+// SpecializedEnums finds the enums whose base type or member values rest on
+// the parameters of the class they are in, which each specialization of it
+// gives values of its own (LRM 8.25, 6.19): by that class, the innermost
+// around the enum that has parameters. CheckDeclaration judges one with the
+// values of a specialization. Most designs have none.
+func (m *Model) SpecializedEnums() map[*ast.Class][]EnumDecl {
+	var out map[*ast.Class][]EnumDecl
+	for cs := range m.bases {
+		if !cs.openEnum {
+			continue
+		}
+		decl, _ := cs.nodeClass()
+		var walk func(s *Scope, root ast.Node)
+		walk = func(s *Scope, root ast.Node) {
+			ast.Inspect(root, func(n ast.Node) bool {
+				if n == nil || n == root {
+					return true
+				}
+				if cl, ok := n.(*ast.Class); ok && len(cl.Params) > 0 {
+					return false
+				}
+				if inner, ok := m.ScopeOf(n); ok && inner != s {
+					walk(inner, n)
+					return false
+				}
+				if e, ok := n.(*ast.Enum); ok {
+					if _, _, open := m.openEnum(s, e); open {
+						if out == nil {
+							out = map[*ast.Class][]EnumDecl{}
+						}
+						out[decl] = append(out[decl], EnumDecl{s, e})
+					}
+				}
+				return true
+			})
+		}
+		walk(cs, decl)
+	}
+	return out
+}
+
+// ParameterizedClasses is the scopes of the classes with parameters, in no
+// order.
+func (m *Model) ParameterizedClasses() []*Scope {
+	var out []*Scope
+	for cs := range m.bases {
+		if cl, ok := cs.nodeClass(); ok && len(cl.Params) > 0 {
+			out = append(out, cs)
+		}
+	}
+	return out
+}

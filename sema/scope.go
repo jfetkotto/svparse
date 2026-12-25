@@ -123,11 +123,14 @@ const (
 // Scope is a region of source in which names are declared (LRM 3.13). Scopes
 // nest; looking a name up walks outward through Parent.
 type Scope struct {
-	Kind   ScopeKind
-	Name   string // "" for an unnamed scope
-	Parent *Scope
-	Node   ast.Node // the declaration or statement that opens it; nil for $unit
-	Def    *Definition
+	Kind ScopeKind
+	// openEnum is set on a class with parameters if an enum in it is written
+	// with more than literals (see SpecializedEnums).
+	openEnum bool
+	Name     string // "" for an unnamed scope
+	Parent   *Scope
+	Node     ast.Node // the declaration or statement that opens it; nil for $unit
+	Def      *Definition
 
 	// ref finds the Model the scope is looked up through: the newest of the
 	// models that share this scope (see modelRef).
@@ -950,6 +953,14 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 }
 
 func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
+	if !literalEnum(e) {
+		for k := s; k != nil; k = k.Parent {
+			if cl, ok := k.nodeClass(); ok && len(cl.Params) > 0 {
+				k.openEnum = true
+				break
+			}
+		}
+	}
 	for i := range e.Members {
 		mem := &e.Members[i]
 		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,

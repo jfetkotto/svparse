@@ -349,9 +349,12 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			c.noteType(s, x)
 			return len(x.Params) == 0 || x == c.spec
 		case *ast.Enum:
-			// The same for an enum's base type (LRM 6.19).
-			for _, d := range c.inst.CheckDeclaration(s, x) {
-				c.report(d)
+			// The same for an enum's base type (LRM 6.19). An enum of a class
+			// with parameters is checked by checkClassEnums.
+			if c.spec == nil {
+				for _, d := range c.inst.CheckDeclaration(s, x) {
+					c.report(d)
+				}
 			}
 		case *ast.Typedef:
 			c.sized = append(c.sized, sizedDecl{s, x})
@@ -634,7 +637,7 @@ func (c *assignChecker) assign(s *sema.Scope, lhs, rhs ast.Expr) {
 		if c.inst.OpenBase(r.Type()) {
 			return // it may derive from the target by way of what is missing
 		}
-		c.errorf(diag.CodeIncompatibleTypes, sema.AssignClause(l.Type(), r.Type()), rhs.Pos(), "cannot assign %s to %s", r.Type(), l.Type())
+		c.errorf(diag.CodeIncompatibleTypes, sema.AssignClause(l.Type(), r.Type()), rhs.Pos(), "cannot assign %s to %s%s", r.Type(), l.Type(), sema.ClassDifference(r.Type(), l.Type()))
 	case sema.CastRequired:
 		c.errorf(diag.CodeCastRequired, sema.CastClause(l.Type()), rhs.Pos(), "assigning %s to %s needs a cast", r.Type(), l.Type())
 	default:
