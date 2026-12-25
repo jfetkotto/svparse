@@ -521,6 +521,8 @@ func TestLimitsAreReportedForElaboratedInstances(t *testing.T) {
 		{"loop", pkg + `module m; for (genvar g = 1; g > -2; g--) begin : b p::C#(g)::A x; end endmodule`, limit},
 		{"typedef and type parameter", pkg + `module m; typedef p::C#(-1)::A t; localparam type T = p::C#(-1)::A; endmodule`, limit},
 
+		{"through a virtual interface", `package p; class C #(int W = 1); virtual bus#(W+1) v; typedef logic [$bits(v.d)-1:0] A; localparam int L = $bits(A); endclass endpackage interface bus #(int W = 8); logic [p::C#(W)::L-1:0] d; endinterface module m; p::C#(3)::A x; endmodule`, limit},
+
 		{"default not used", pkg + `module n #(int N = -1); p::C#(N)::A x;` + size + ` endmodule module m; n #(3) u(); endmodule`, four},
 		{"large default not used", pkg + `module n #(int N = 1500); p::C#(N)::A x;` + size + ` endmodule module m; n #(3) u(); endmodule`, four},
 		{"default not used, by defparam", pkg + `module n #(int N = -1); p::C#(N)::A x;` + size + ` endmodule module m; n u(); defparam u.N = 3; endmodule`, four},

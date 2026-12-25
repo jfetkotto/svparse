@@ -169,7 +169,7 @@ func (b *binder) looksAt(t *Class) bool {
 	}
 	for p, u := range t.types {
 		if !here(p) {
-			if b.env == nil || b.env.Types[p] == nil || !sameArgument(u, b.env.Types[p]) {
+			if b.env == nil || b.env.Types[p] == nil || !Identical(u, b.env.Types[p]) {
 				return false
 			}
 		}

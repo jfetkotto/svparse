@@ -70,19 +70,32 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 }
 
 // inVirtualInterface runs f with the parameter values of the virtual
-// interface type t, if it has any.
+// interface type t: those it was written with, and the defaults for the rest
+// (LRM 25.9).
+//
+// In a specialization of a class the environment made here stays on the chain
+// of the question: an interface and a class can each name the other with ever
+// new values, "virtual bus #(W+1)" and "C #(W)::A", which nothing else ends.
 func (b *binder) inVirtualInterface(t Type, f func()) {
+	var chain *specChain
+	if b.env != nil && b.probing() == nil {
+		chain = b.env.chain
+	}
 	vi, ok := Resolve(t).(*VirtualInterface)
-	if !ok || len(vi.params)+len(vi.types) == 0 {
+	if !ok || vi.partial || len(vi.params)+len(vi.types) == 0 && chain == nil {
 		f()
 		return
 	}
 	ie := &Env{Params: vi.params, Types: vi.types}
+	if chain != nil {
+		ie.chain = chain
+		if def, ok := b.m.comp.Lookup(vi.Interface); ok {
+			ie.defaults = b.m.defs[def]
+		}
+	}
 	if b.env != nil {
 		ie.MaxSteps = b.env.MaxSteps
 	}
-	env, tc := b.env, b.tc
-	b.env, b.tc = ie, ie.types()
-	defer func() { b.env, b.tc = env, tc }()
+	defer b.useEnv(ie)()
 	f()
 }

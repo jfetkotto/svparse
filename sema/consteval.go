@@ -235,6 +235,10 @@ type Env struct {
 	// chain is set on an environment made to resolve a member of a class
 	// specialization, for as long as that takes (see specChain).
 	chain *specChain
+	// defaults is the scope of the interface whose members are looked at
+	// through a virtual interface: a parameter of it that has no value here has
+	// its default (see inVirtualInterface).
+	defaults *Scope
 	// classes is what is kept of the classes named in the environment, nil
 	// until there is any.
 	classes *envClasses

@@ -385,8 +385,9 @@ func sameValues(a, b map[*Symbol]Const) bool {
 	return true
 }
 
-// sameTypes compares as a specialization's types are (LRM 8.25), and a type
-// parameter with no type yet, which matches nothing, with itself.
+// sameTypes reports whether an answer found with the types a is the one for b,
+// which takes more than that they match (see Identical). A type parameter with
+// no type yet, which matches nothing, is the same as itself.
 func sameTypes(a, b map[*Symbol]Type) bool {
 	if len(a) != len(b) {
 		return false
@@ -401,7 +402,7 @@ func sameTypes(a, b map[*Symbol]Type) bool {
 				continue
 			}
 		}
-		if !sameArgument(t, u) {
+		if !Identical(t, u) {
 			return false
 		}
 	}
@@ -577,7 +578,7 @@ func (b *binder) notSure() {
 // a specialization is made of, if it does: the specialization's environment
 // does not have what the instance gives it.
 func (b *binder) enclosing(sym *Symbol) {
-	if b.env == nil || b.env.chain == nil || sym.Scope == nil || b.env.gives(sym) {
+	if b.env == nil || b.env.chain == nil || sym.Scope == nil || sym.Scope == b.env.defaults || b.env.gives(sym) {
 		return
 	}
 	switch sym.Scope.Kind {
@@ -594,7 +595,7 @@ func (b *binder) unknownAround(sym *Symbol) bool {
 	if b.env == nil || b.env.chain == nil || b.env.chain.probe != nil || sym.Scope == nil || b.env.gives(sym) {
 		return false
 	}
-	return givesValues(sym.Scope) && (sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym))
+	return sym.Scope != b.env.defaults && givesValues(sym.Scope) && (sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym))
 }
 
 // guessed reports whether sym is a localparam of a class that is looked at as it

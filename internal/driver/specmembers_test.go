@@ -86,6 +86,26 @@ var memberShapes = []struct{ name, classes, module string }{
 		`interface f #(int P = 1, int R = 0); class C #(int i = 0); logic [P+i:0] v; localparam int V = P*10 + i; endclass C#(1) c; IS($bits(c.v), R); IS(C#(2)::V, P*10 + 2); endinterface module m; f #(4, 6) i(); f #(.R(3)) j(); endmodule`},
 	{"genvar", ``,
 		`module m; for (genvar g = 2; g < 4; g++) begin : gg localparam int LP = g*2; class C #(int i = 0); localparam int V = g*10 + LP + i; typedef logic [LP+i:0] A; A v; endclass class B #(int n = 1); localparam int V = C#(n)::V; endclass C#(1) c; IS(C#(1)::V, g == 2 ? 25 : 37); IS($bits(C#(1)::A), g == 2 ? 6 : 8); IS($bits(c.v), g == 2 ? 6 : 8); IS(B#(5)::V, g == 2 ? 29 : 41); end endmodule`},
+	// The parameter values of a virtual interface are part of its type (LRM
+	// 25.9): "v.d" is of another width in two specializations that differ in
+	// nothing else.
+	{"virtual interface",
+		`class A #(type V = int); V v; localparam int B = $bits(v.d); endclass class R #(int n = 0, type V = int); V v; localparam int B = n == 0 ? $bits(v.d) : R#(n-1, V)::B; endclass class P #(int k = 1); localparam int S = R#(k, virtual bus#(4))::B * 100 + R#(k, virtual bus#(5))::B; localparam int T = R#(k, virtual bus#(5))::B * 100 + R#(k, virtual bus#(4))::B; endclass`,
+		`interface bus #(int W = 8); logic [W-1:0] d; endinterface module m; IS(A#(virtual bus#(4))::B, 4); IS(A#(virtual bus#(5))::B, 5); IS(A#(virtual bus)::B, 8); IS(P#(2)::S, 405); IS(P#(3)::T, 504); endmodule`},
+	{"virtual interface around a class",
+		`class O #(type T = int); class I; T v; localparam int B = $bits(v.d); endclass localparam int X = I::B * 100 + O#(virtual bus#(5))::I::B; localparam int Y = O#(virtual bus#(5))::I::B * 100 + I::B; endclass`,
+		`interface bus #(int W = 8); logic [W-1:0] d; endinterface module m; IS(O#(virtual bus#(4))::X, 405); IS(O#(virtual bus#(6))::Y, 506); endmodule`},
+	{"virtual interface that ends a recursion",
+		`class C #(type V = int); V v; localparam int X = $bits(v.d) == 4 ? C#(virtual bus#(5))::X : $bits(v.d); endclass`,
+		`interface bus #(int W = 8); logic [W-1:0] d; endinterface module m; IS(C#(virtual bus#(4))::X, 5); IS(C#(virtual bus#(6))::X, 6); endmodule`},
+	{"virtual interface deep in a type",
+		`class A #(type V = int); V v; endclass class N #(type T = int); T t; localparam int B = $bits(t[0].h.v.d); endclass class R #(int n = 0, type T = int); localparam int B = n == 0 ? N#(T)::B : R#(n-1, T)::B; endclass class H #(type V = int); typedef struct { A#(V) h; } s; typedef s q[$]; typedef s a[2]; localparam int X = R#(2, q)::B; localparam int Y = R#(2, a)::B; endclass class J #(int k = 0); localparam int X = H#(virtual bus#(4))::X * 100 + H#(virtual bus#(5))::X; localparam int Y = H#(virtual bus#(4))::Y * 100 + H#(virtual bus#(5))::Y; endclass`,
+		`interface bus #(int W = 8); logic [W-1:0] d; endinterface module m; IS(H#(virtual bus#(4))::X, 4); IS(H#(virtual bus#(5))::X, 5); IS(J#(1)::X, 405); IS(J#(1)::Y, 405); endmodule`},
+	{"virtual interface with the defaults",
+		`class E #(type V = int); V v; localparam int X = $bits(v.x); localparam int K = $bits(v.k.kv); typedef logic [$bits(v.x):0] T; endclass class F #(int n = 1); virtual bus v; virtual bus#(n) w; localparam int X = $bits(v.x) * 100 + $bits(w.x); endclass`,
+		`interface bus #(int W = 8, int X = W*2); logic [X-1:0] x; class C #(int k = 0); logic [X:0] kv; endclass C#(1) k; endinterface module m; IS(E#(virtual bus)::X, 16); IS(E#(virtual bus#())::X, 16); IS(E#(virtual bus#(5))::X, 10); IS(E#(virtual bus#(.X(3)))::X, 3); IS(E#(virtual bus#(5))::K, 11); IS(E#(virtual bus)::K, 17); IS($bits(E#(virtual bus)::T), 17); IS(F#(3)::X, 1606); endmodule`},
+	{"virtual interface of a module", ``,
+		`interface bus #(int W = 8); logic [W-1:0] d; endinterface module s #(type V = int, int W = 0); V v; IS($bits(v.d), W); endmodule module m; s #(virtual bus#(4), 4) a(); s #(virtual bus#(5), 5) b(); s #(virtual bus, 8) c(); endmodule`},
 }
 
 var isCheck = regexp.MustCompile(`IS\((.*?), ([^,;]*)\);`)
