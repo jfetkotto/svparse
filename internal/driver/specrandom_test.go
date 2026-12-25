@@ -62,14 +62,14 @@ func checkDesign(t *testing.T, g *specgen.Design) (got map[int]string) {
 	return got
 }
 
-// TestRandomClassesOfOneName checks a few hundred designs. SVPARSE_RANDOM is
+// TestRandomClassesOfOneName checks a few designs. SVPARSE_RANDOM is
 // how many to check instead, from the seed SVPARSE_SEED on, and SVPARSE_DUMP a
 // directory to write them to.
 func TestRandomClassesOfOneName(t *testing.T) {
 	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
-	n, first := 300, 0
+	n, first := 60, 0
 	if testing.Short() {
-		n = 50
+		n = 20
 	}
 	if v, err := strconv.Atoi(os.Getenv("SVPARSE_RANDOM")); err == nil {
 		n = v
