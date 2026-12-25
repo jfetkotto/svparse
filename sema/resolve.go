@@ -121,6 +121,9 @@ type binder struct {
 	// is set once they passed the limit (see patternItems).
 	patScale, patTotal int64
 	patOver            bool
+	// optional counts the operands around what is bound that an evaluation may
+	// leave out (see bindOptional).
+	optional int32
 	// upCalls, set by the name check only, collects the calls of tasks and
 	// functions that are not visible where they are written (see
 	// upwardCall).
@@ -566,6 +569,11 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		target = Invalid
 	}
 	alias.Target = target
+	if target == unfollowed {
+		// Not a type of its own whose size or use is then found wrong.
+		keep(b, tc, byNode, ast.Node(sym.Decl), target)
+		return target
+	}
 	return alias
 }
 
@@ -868,6 +876,7 @@ func (b *binder) interfaceTypes(cs *Scope) []*Class {
 }
 
 func (b *binder) typeParamType(sym *Symbol) Type {
+	b.enclosing(sym)
 	if b.tc != nil && b.env != nil {
 		if t, ok := b.env.Types[sym]; ok {
 			return t

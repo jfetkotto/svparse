@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
@@ -148,23 +149,25 @@ func (c *assignChecker) noteTypes(s *sema.Scope, root ast.Node) {
 func (c *assignChecker) noteType(s *sema.Scope, x ast.Node) {
 	switch x := x.(type) {
 	case *ast.Variable:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, false)
 	case *ast.Arg:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, false)
 	case *ast.TypeAlias:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, false)
 	case *ast.TypeExpr:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, true)
 	case *ast.Class:
 		for i := range x.ExtendsTypes {
-			c.noteClass(s, &x.ExtendsTypes[i])
+			c.noteClass(s, &x.ExtendsTypes[i], false)
 		}
 	}
 }
 
 // noteClass adds the specialization t names, written in scope s. One whose
-// parameter values cannot be worked out is left alone.
-func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
+// parameter values cannot be worked out is left alone. inExpr is set for a
+// type in an expression, which may never be evaluated: what is wrong with it is
+// reported where the expression is bound.
+func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 	if c.specs == nil || t.Name == "" || len(c.specs.list) >= maxSpecializations {
 		return
 	}
@@ -182,6 +185,16 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 	te.SetPos(t.Position)
 	typ, ds := c.inst.ResolveTypeExpr(s, te)
 	if len(ds) != 0 {
+		// Most of it is reported where the declaration is read. What only
+		// this instance's values show is not. (What was found for a node whose
+		// findings are replayed is among them.)
+		if c.out != nil && !inExpr {
+			for _, d := range ds {
+				if d.Range == t.Position && (d.Code == diag.CodeConstantLimit || d.Code == diag.CodeInvalidType && d.Clause == "6.18") {
+					c.report(d)
+				}
+			}
+		}
 		return
 	}
 	cs := c.inst.ClassScope(typ)

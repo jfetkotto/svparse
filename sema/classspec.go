@@ -26,9 +26,11 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 	}
 	for s := b.scope; s != nil; s = s.Parent {
 		if s.Node == ast.Node(decl) {
+			b.notSure()
 			return base // inside the class, its own name is the specialization being written
 		}
 		if d, ok := s.Node.(*ast.Class); ok && len(d.Params) > 0 {
+			b.notSure()
 			return base // inside another parameterized class: its parameters may be the values
 		}
 	}
@@ -231,7 +233,7 @@ func (b *binder) typeOfParam(psym *Symbol) Type {
 	}
 	done, ok := b.followParam(psym, b.env)
 	if !ok {
-		return Invalid // specializationRules reports it
+		return Invalid // the question ends, and answered says so
 	}
 	defer done()
 	return b.typeOfSymbol(psym)
@@ -312,7 +314,7 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 			defer b.m.giveUp(chain, sym, value, t.params, t.types)
 		}
 		if _, ok := chain.follow(b, sym, value, t.params, t.types); !ok {
-			if !chain.ended() && sym.Kind == SymParameter {
+			if !chain.ended() && sym.Kind == SymParameter && chain.reports && !chain.unsure {
 				b.dependsOnItself(sym)
 			}
 			return false

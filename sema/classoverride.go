@@ -72,12 +72,7 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 		if len(ov) == 0 {
 			continue
 		}
-		var cs *Symbol
-		if i == 0 {
-			cs = b.scope.Lookup(segs[0]).Symbol
-		} else {
-			cs = b.scope.LookupQualified(segs[:i+1]).Symbol
-		}
+		cs := lookupPath(b.scope, segs[:i+1], t.Position)
 		if cs == nil || cs.Kind != SymClass || cs.Child == nil {
 			return nil, false
 		}
@@ -189,7 +184,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		env.chain.probe.step(env)
 		done, ok := b.followParam(psym, env)
 		if !ok {
-			continue // specializationRules reports it
+			continue // the question ends, and answered says so
 		}
 		typ := nb.typeFromName(d.DefaultExpr)
 		done()

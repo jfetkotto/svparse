@@ -252,11 +252,11 @@ func (w *refWalk) visit(n ast.Node) bool {
 			segs := splitQual(x.PackageQualifier)
 			w.refer(w.s.LookupQualifiedAt(append(segs[:len(segs):len(segs)], x.Name), x.Position).Symbol)
 			if len(x.QualifierOverrides) > 0 && x.QualifierSegment < len(segs) {
-				w.refer(lookupPath(w.s, segs[:x.QualifierSegment+1]))
+				w.refer(lookupPath(w.s, segs[:x.QualifierSegment+1], x.Position))
 			}
 			for i, ov := range x.ScopeOverrides {
 				if len(ov) > 0 && i < len(segs) {
-					w.refer(lookupPath(w.s, segs[:i+1]))
+					w.refer(lookupPath(w.s, segs[:i+1], x.Position))
 				}
 			}
 		default:
@@ -266,12 +266,12 @@ func (w *refWalk) visit(n ast.Node) bool {
 		w.refer(w.s.LookupAt(x.Name, x.Pos()).Symbol)
 	case *ast.ScopedName:
 		if path, ok := scopedPath(x); ok {
-			w.refer(w.s.LookupQualified(path).Symbol)
+			w.refer(w.s.LookupQualifiedAt(path, x.Pos()).Symbol)
 			// The names before the last are scopes, not references; the
 			// values given to them, "C#($bits(a_t))::b_t", are.
 			for i, ov := range scopedOverrides(x) {
 				if len(ov) > 0 && i < len(path)-1 {
-					w.refer(lookupPath(w.s, path[:i+1]))
+					w.refer(lookupPath(w.s, path[:i+1], x.Pos()))
 				}
 				for j := range ov {
 					if ov[j].ValueExpr != nil {

@@ -241,6 +241,10 @@ func (b *binder) allocate(at ast.Expr, cl *Class, cs *Scope) (*object, bool) {
 				continue
 			}
 			t := b.typeOfSymbol(sym)
+			if stopped(t) {
+				_, ok := b.noValue()
+				return nil, ok
+			}
 			v, ok := defaultValue(t)
 			if !ok {
 				return nil, b.fail("13.4.3", at, "property %q has type %s, which a constant function cannot hold", sym.Name, t)
@@ -366,6 +370,9 @@ func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 		return v, true
 	}
 	t := b.typeOfSymbol(sym)
+	if stopped(t) {
+		return b.noValue()
+	}
 	v, ok := defaultValue(t)
 	if !ok {
 		return b.notConst("8.9", at, "property %q has type %s, which a constant function cannot hold", sym.Name, t)

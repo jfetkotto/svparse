@@ -80,6 +80,15 @@ type specChain struct {
 	troubles int32
 	// recursion counts the steps that specStep.again was set on.
 	recursion int32
+	// unsure is set once a value was taken that may not be the one meant: that
+	// of a parameter of the design element around a class, or a member of
+	// a class named inside one with parameters, both read by their defaults;
+	// or once a type was asked for that may not be needed (see bindOptional).
+	unsure bool
+	// reports is set if what the question runs into is worth an error: it is
+	// about an elaborated instance, and surely needed there. That is the
+	// asker's, where unsure belongs to the answer.
+	reports bool
 	// probe is set on the chain of the name check (see specProbe).
 	probe *specProbe
 	// own is the first environment made on the chain, most often the only
@@ -135,12 +144,17 @@ type specStep struct {
 }
 
 // unfollowed is Invalid for a type given up because it needs itself or
-// too many others. That has been reported, or is where the name check looks,
-// so that its size is not known is not reported again.
+// too many others. Whoever gave it up reports that where it is worth an error,
+// so nothing is said of what has no type, size or value for want of it.
 var unfollowed Type = &simple{"<invalid>"}
 
 // stopped reports whether t is, or holds, a type that was given up.
 func stopped(t Type) bool { return stoppedAt(t, 0) }
+
+// GivenUp reports whether t was given up because it needs itself or more
+// specializations of classes than are followed. Nothing more is to be said of
+// what has no type or value for want of it.
+func GivenUp(t Type) bool { return stopped(t) }
 
 func stoppedAt(t Type, depth int) bool {
 	if t = Resolve(t); t == unfollowed {
@@ -245,6 +259,8 @@ func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbo
 			}
 			c.troubles++
 			c.cycle = c.cycle || !value
+			// Reported at the declaration, if that alone makes it so.
+			c.declared = c.declared || !value && b.m.loopsItself(sym, b.building)
 			return unfollowed, false
 		}
 	}
@@ -358,9 +374,13 @@ func sameTypes(a, b map[*Symbol]Type) bool {
 // question. An environment made on the way to an answer is given it.
 func (b *binder) chain() (c *specChain, starts bool) {
 	if b.env != nil && b.env.chain != nil {
-		return b.env.chain, false
+		c = b.env.chain
+		c.unsure = c.unsure || b.optional > 0
+		return c, false
 	}
-	return newSpecChain(), true
+	c = newSpecChain()
+	c.reports = b.env.elaborated() && b.optional == 0
+	return c, true
 }
 
 func newSpecChain() *specChain {
@@ -405,7 +425,7 @@ func (b *binder) ownBudget() func() {
 // givenUp is a question that met a cycle or a limit, and which.
 type givenUp struct {
 	specAnswer
-	limit, cycle bool
+	limit, cycle, declared, unsure bool
 }
 
 // giveUp remembers, for the model, that the question on c, about the member sym
@@ -428,7 +448,7 @@ func (m *Model) giveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol
 	if m.givenUp == nil {
 		m.givenUp = map[specKey][]givenUp{}
 	}
-	m.givenUp[k] = append(m.givenUp[k], givenUp{specAnswer{params: params, types: types}, c.limit, c.cycle})
+	m.givenUp[k] = append(m.givenUp[k], givenUp{specAnswer{params: params, types: types}, c.limit, c.cycle, c.declared, c.unsure})
 }
 
 // gaveUp reports whether giveUp remembers the question, and says on c what it
@@ -442,7 +462,7 @@ func (m *Model) gaveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol
 	s := specStep{params: params, types: types}
 	for _, g := range m.givenUp[specKey{sym, value, s.sum()}] {
 		if sameValues(params, g.params) && sameTypes(types, g.types) {
-			c.limit, c.cycle = g.limit, g.cycle
+			c.limit, c.cycle, c.declared, c.unsure = g.limit, g.cycle, g.declared, c.unsure || g.unsure
 			return true
 		}
 	}
@@ -450,10 +470,13 @@ func (m *Model) gaveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol
 }
 
 // answered reports what the question b asked by naming sym at at ran into: a
-// type that needs itself for these values, or a limit. Nothing is said in the
-// body of a class with parameters, whose defaults need not be values it is ever
-// used with, nor for the defaults of a module that is instantiated, nor of a
-// type its own declaration is reported for.
+// type that needs itself for these values, or a limit. Both depend on the
+// values, so they are reported only for an instance that elaboration made
+// (LRM 23.10, 27.5), which has them, and not where a declaration is checked
+// with its defaults. The Model alone, without elaboration, says neither.
+// Nor is anything said where a value may not be the one the instance gives
+// (specChain.unsure), in the body of a class with parameters, or of a type its
+// own declaration is reported for.
 func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 	if c.recursion > 0 && b.env != nil {
 		if b.env.specRecursion < math.MaxInt32/2 {
@@ -461,7 +484,10 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 		}
 		b.env.specLimited = b.env.specLimited || c.limit
 	}
-	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || inGenericClass(b.scope) || b.byUnusedDefault() || b.m.declaredLoop(sym, b.building) {
+	if b.env != nil && (c.failed(true) || c.unsure && c.troubles > 0) {
+		b.env.gaveUp = true
+	}
+	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || c.unsure || !c.reports || inGenericClass(b.scope) || b.m.declaredLoop(sym, b.building) {
 		return
 	}
 	if c.limit {
@@ -471,25 +497,45 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 	b.errorf(diag.CodeInvalidType, "6.18", at, "type %s is defined in terms of itself with these parameter values", sym.Name)
 }
 
-// byUnusedDefault reports whether b, in no instance, took the default of a
-// parameter of a design element that another instantiates, and so may give
-// another value.
-func (b *binder) byUnusedDefault() bool {
-	if b.env == nil || !b.env.plain() {
-		return false
+// elaborated reports whether env is that of an instance of the elaborated
+// design, or of a generate block selected in one.
+func (env *Env) elaborated() bool {
+	return env != nil && (env.Definition != nil || env.Instance != nil)
+}
+
+// noValue is the answer for a value that has none because its type was given up.
+func (b *binder) noValue() (Const, bool) {
+	b.environment().gaveUp = true
+	b.refuse()
+	return Const{}, false
+}
+
+// GaveUp reports whether something asked in env had no answer because it needs
+// more specializations of classes than are followed, or itself. Where that is
+// worth an error it has been reported, so that what asked for it has no value
+// is not one of its own.
+func (env *Env) GaveUp() bool { return env != nil && env.gaveUp }
+
+// notSure notes, if b works for a specialization, that a value it takes may not
+// be the one meant.
+func (b *binder) notSure() {
+	if b.env != nil && b.env.chain != nil {
+		b.env.chain.unsure = true
 	}
-	for sym := range b.env.cache {
-		if sym.Scope == nil || ParamIsLocal(sym) {
-			continue
-		}
-		switch sym.Scope.Kind {
-		case ScopeModule, ScopeInterface, ScopeProgram:
-			if d, ok := sym.Scope.Node.(*ast.Container); ok && b.m.comp.index().instantiated[key(d.Name)] {
-				return true
-			}
-		}
+}
+
+// enclosing notes that b takes the parameter sym from around the class
+// a specialization is made of, if it does: the specialization's environment
+// does not have what the instance gives it.
+func (b *binder) enclosing(sym *Symbol) {
+	if b.env == nil || b.env.chain == nil || sym.Scope == nil {
+		return
 	}
-	return false
+	switch sym.Scope.Kind {
+	case ScopeClass, ScopePackage, ScopeUnit:
+	default:
+		b.notSure()
+	}
 }
 
 func inGenericClass(s *Scope) bool {
@@ -537,14 +583,14 @@ func (m *Model) probe(sym *Symbol, building bool) probeResult {
 	}
 	b := m.probeBinder(sym.Scope)
 	b.building = building
-	reported := sym.Scope != nil && sym.Scope.Kind == ScopeClass
+	reported := false
 	switch d := sym.Decl.(type) {
 	case *ast.Typedef:
+		reported = sym.Scope != nil && sym.Scope.Kind == ScopeClass
 		b.typedefType(sym)
 	case *ast.Parameter:
 		b.probeParam(sym, d)
 	case *ast.Class:
-		reported = false
 		for i := range d.Params {
 			if sym.Child == nil {
 				break
@@ -555,8 +601,6 @@ func (m *Model) probe(sym *Symbol, building bool) probeResult {
 			}
 		}
 	default:
-		// A variable or function so declared is not reported.
-		reported = false
 		b.typeOfSymbol(sym)
 	}
 	var r probeResult

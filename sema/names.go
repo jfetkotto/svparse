@@ -84,8 +84,6 @@ type nameChecker struct {
 	fileOrder map[string]int
 	// loops holds what mayLoop found.
 	loops map[*Symbol]bool
-	// baseLoops holds what mayLoopThroughBase found.
-	baseLoops map[baseParam]bool
 	// ignore holds names that are in scope without a declaration the scope
 	// tables know: inside a randsequence, the productions, their arguments and
 	// the variables of its code blocks (LRM 18.17).
@@ -804,7 +802,6 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.Class:
 		w.c.baseIsClass(w.scope, n)
-		w.c.baseLoop(n)
 		for i := range n.ExtendsTypes {
 			if et := &n.ExtendsTypes[i]; et.PackageQualifier == "" && et.Name != "" {
 				w.c.fromPackage(w.scope, w.scope.Lookup(et.Name).Symbol, et.Position)
@@ -872,8 +869,6 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.noteDeclConcat(w.scope, n.Name, n.DefaultExpr)
 		w.c.typeParamCycle(w.scope, n)
 		w.c.paramTypedefLater(w.scope, n)
-		w.c.classParamLoops(w.scope, n)
-		w.c.valueLoop(w.scope, n)
 		if !n.IsSpecparam {
 			w.c.noSpecparams(w.scope, n)
 			w.c.noHierarchy(w.scope, n.DefaultExpr)

@@ -182,6 +182,7 @@ type Env struct {
 	// limit on specializations (see binder.answered), and specRecursion adds
 	// up specChain.recursion. They fit where limit leaves room.
 	specLimited   bool
+	gaveUp        bool // see GaveUp
 	specRecursion int32
 	// nest counts the top-level evaluations running on this environment, and
 	// entrySteps and entryObjects are the counters when the outermost began
@@ -701,6 +702,7 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 // value depends on itself is an error.
 func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	env := b.environment()
+	b.enclosing(sym)
 	if c, ok := env.cache[sym]; ok {
 		return c, true
 	}
@@ -767,6 +769,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	info := b.paramBound(sym, decl)
+	if stopped(info.typ) {
+		return b.noValue()
+	}
 	if info.bound == nil {
 		return Const{}, false
 	}

@@ -78,6 +78,8 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 		if c == nil {
 			return bad(e)
 		}
+		b.optional++ // see bindOptional
+		defer func() { b.optional-- }()
 		return &BCond{exprInfo{target, e}, c, b.bindAssign(target, ce.Then), b.bindAssign(target, ce.Else)}
 	}
 	r := b.bindSelf(e)
@@ -1531,6 +1533,8 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 		if y != nil {
 			x = b.bindAssign(y.Type(), e.X)
 		}
+	case logicOps[e.Op] && e.Op != "<->":
+		x, y = b.bindSelf(e.X), b.bindOptional(e.Y)
 	default:
 		x, y = b.bindSelf(e.X), b.bindSelf(e.Y)
 	}
@@ -1764,15 +1768,25 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 	return n
 }
 
+// bindOptional is bindSelf for an operand of "&&", "||", "->" or "?:" that is
+// not evaluated if the others decide the value (LRM 11.3.5). A specialization
+// it names that never ends is then no fault (see specChain.unsure): "(N >= 0)
+// ? $bits(C#(N)::A) : 0" is written for an N below 0 too.
+func (b *binder) bindOptional(e ast.Expr) BoundExpr {
+	b.optional++
+	defer func() { b.optional-- }()
+	return b.bindSelf(e)
+}
+
 func (b *binder) bindCond(e *ast.Conditional) BoundExpr {
 	var c, t, f BoundExpr
 	if s, ok := b.m.ScopeOf(e); ok {
 		// The variables of a "matches" condition are seen by its guards and
 		// the true branch, not by the false one (LRM 12.6.3).
-		b.withScope(s, func() { c, t = b.bindSelf(e.Cond), b.bindSelf(e.Then) })
-		f = b.bindSelf(e.Else)
+		b.withScope(s, func() { c, t = b.bindSelf(e.Cond), b.bindOptional(e.Then) })
+		f = b.bindOptional(e.Else)
 	} else {
-		c, t, f = b.bindSelf(e.Cond), b.bindSelf(e.Then), b.bindSelf(e.Else)
+		c, t, f = b.bindSelf(e.Cond), b.bindOptional(e.Then), b.bindOptional(e.Else)
 	}
 	if c == nil || t == nil || f == nil {
 		return bad(e)

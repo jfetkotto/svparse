@@ -41,8 +41,10 @@ note under it. The history of how v2.0.1 was built is in git.
       give 105: inside a class with parameters `specialize` returns the
       class as declared, so what is named through it takes the defaults. A
       handle does the same (`static K#(n) h; typedef logic [$bits(h.v)-1:0]
-      A;`). A recursion that the given values end may so be reported as one
-      without end, or the other way round, by the defaults.
+      A;`), and so does a parameter of the module around a class: `module s
+      #(int P = 1); class C #(int i = 0); typedef logic [P+i:0] A; endclass`
+      has a 3-bit `C#(1)::A` in every instance. A recursion whose end rests on
+      such a value is given up without a word (`specChain.unsure`).
       `bugfix/scoped-parameter-of-specialization` is its neighbour.
       Already so on devel.
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
@@ -759,16 +761,13 @@ note under it. The history of how v2.0.1 was built is in git.
       (`sema/specchain.go`). The same member of the same
       specialisation, by the values and types it is given, met again needs
       itself. Where the values differ every time a question is bounded, by
-      1024 references into members already being followed and 65536 in all,
-      and running into that is reported once, as a limit with no clause. The
-      name check reports what the declarations alone show, by their text: a
-      typedef or class parameter that needs itself (LRM 6.18), also through
-      other classes, parameter defaults, dimensions, members and the
-      arguments of a base class, and a localparam whose value does (LRM
-      6.20.1). A `?:` that would end such a typedef does not make it legal.
-      One that goes through a constant function is legal if it ends, and is
-      reported only where it is used with values for which it does not: the
-      defaults of a class decide nothing of its declaration.
+      1024 references into members already being followed and 65536 in all.
+      The name check reports a typedef of a class whose declaration needs
+      itself for every value (LRM 6.18), by following it as the binder does. A
+      `?:` that would end such a typedef does not make it legal. What depends
+      on the values, a recursion through a constant function that runs into the
+      limit or needs itself, is reported only for an elaborated instance, in
+      its selected generate blocks and with its values.
 - [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
       int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` reports `V` as
       depending on itself, though each specialisation has a V of its own
@@ -789,7 +788,8 @@ note under it. The history of how v2.0.1 was built is in git.
       `(i <= 0) ? 0 : $bits(C#(i-1)::A)` works the type out only if the arm is
       taken (LRM 11.3.5), so that the recursion ends. Another query, as
       `$size(C#(i-1)::A)`, or a cast to such a type still works it out either
-      way and is reported as over the limit. devel follows both without end.
+      way: the type is then given up, without a word, and the function has no
+      value. devel follows both without end.
 - [ ] `perf/specialised-members-resolved-again`: a member named through a
       specialisation (`K#(1)::A`) is worked out at every reference, so a
       plain chain of 3000 classes, each naming the next, takes about 15 s.
@@ -807,17 +807,33 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef T::A A; endclass` reports `A` as an unknown type, though LRM
       8.23 lets a typedef use a type parameter as the prefix; slang accepts
       it. Already so on devel.
-- [ ] `bugfix/package-class-parameter-cycle`: a cycle of parameter values
-      through a class is reported at the localparam of the class, wherever
-      the class is, if each value always needs the next (`package p; typedef
-      class E; localparam int X = E::V; class E; localparam int V = X;
-      endclass endpackage`), in any operand that is always evaluated (LRM
-      11.3.5). One that only its values show is accepted without a word where
-      only a specialisation has the value: through an operand that `?:`,
-      `&&`, `||` or `->` may leave out, the body of a function, the array or
-      `with` clause of a method, a value given to a base class (`class C
-      #(int i = 0) extends B#(C#(i+1)::w);`), or a parameter's default.
+- [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
+      needs its own value through the class (`class C #(int i = 0); localparam
+      int V = C#(i+1)::V; endclass`, or two classes whose values need each
+      other) is reported (LRM 6.20.1) only where an evaluation meets it. A
+      check of the declarations was tried and taken out: value names are not
+      looked up by position yet (`bugfix/value-declared-after-use-finds-outer`),
+      so it reported legal code. The LRM cases
+      `6.20.1-localparam-needs-itself-in-an-operand` and
+      `8.25-localparam-through-next-specialization` are in the baseline.
       Already so on devel.
+- [ ] `bugfix/base-argument-cycle`: `class B #(type T = int); typedef T A;
+      endclass class C #(int i = 0) extends B#(C#(i+1)::A); endclass` is
+      accepted without a word, as is a size so given to the base, though the A
+      of any C is the A of the next (LRM 6.18, 8.25); slang reports it. The
+      base's name is looked up without regard to position, so a check has to
+      wait for that. Already so on devel.
+- [ ] `bugfix/class-parameter-default-cycle`: a parameter default that needs
+      itself (`class C #(int i, int W = $bits(C#(i+1)::A)); typedef logic [W:0]
+      A; endclass`) is reported at a use that leaves W out, and for a value
+      that grows as a limit, not at W. A class whose every use gives W a value
+      is left alone (LRM 6.18 does not say whether that is one; slang
+      reports it).
+- [ ] `bugfix/type-without-end-in-a-package`: a type that never ends for its
+      values (`typedef C#(-1)::A t;`) is reported only in an elaborated
+      instance: one written in a package, in the compilation unit, or as a
+      struct member, return type or cast that nothing needs has no type, and
+      nothing is said. The Model alone, without elaboration, reports none.
 - [ ] `bugfix/out-of-block-constant-method`: a constant function call of a
       method with an out-of-block body (`extern static function int f();
       typedef logic [f()-1:0] A;` with `function int C::f(); return i+1;

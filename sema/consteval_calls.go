@@ -35,11 +35,12 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
-		if n.later != nil {
-			now := *n
-			now.later = nil
-			b.withScope(n.laterIn, func() { now.Args = b.bindArgsSelf([]ast.Expr{n.later}) })
-			n = &now
+		if len(n.Args) == 1 {
+			if l, ok := n.Args[0].(*laterType); ok {
+				now := *n
+				b.withScope(l.in, func() { now.Args = b.bindArgsSelf([]ast.Expr{l.src}) })
+				n = &now
+			}
 		}
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
@@ -281,15 +282,14 @@ func (b *binder) argType(n *BCall) Type {
 
 func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
 	t := b.argType(n)
+	if stopped(t) {
+		return b.noValue()
+	}
 	if IsInvalid(t) {
 		return Const{}, false
 	}
 	v, ok := f(t)
 	if !ok {
-		if stopped(t) {
-			b.refuse()
-			return Const{}, false
-		}
 		return b.notConst("20.6", n.src, "%s of %s is not known at compile time", n.Name, t)
 	}
 	return intConst(svint.FromInt64(32, v)), true
@@ -337,6 +337,9 @@ func dimensionsOf(t Type) ([]Range, int, bool) {
 // optional second argument picks the dimension (default 1).
 func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 	t := b.argType(n)
+	if stopped(t) {
+		return b.noValue()
+	}
 	if IsInvalid(t) {
 		return Const{}, false
 	}

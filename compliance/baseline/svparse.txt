@@ -723,7 +723,7 @@ slang/parameter/package-type-parameter-missing-initializer	false-accept missing=
 slang/parameter/package-value-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/param-initialize-self-reference	false-accept missing=2	slang-corpus/self-referencing-declarations
 slang/parameter/real-parameters-differing-in-sign-of-zero-with-instance-cach	false-reject extra=74	slang-corpus/constant-associative-array-parameter-not-indexed
-slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=28,47,56	slang-corpus/not-bugs
+slang/parameter/recursive-parameter-found-while-binding-its-initializer	false-reject extra=47,56	slang-corpus/not-bugs
 slang/parameter/recursive-parameter-function	wrong-line missing=5,20 extra=3,10,17	svparse-recursive-default-argument-not-reported, slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/parameter/type-parameter-missing-initializer	false-accept missing=3	slang-corpus/parameter-without-initializer
 slang/parameter/unused-param-defaults-are-still-checked-for-correctness	wrong-line missing=13,16	svparse-undeclared-names-not-reported
@@ -1041,7 +1041,12 @@ sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two di
 # ---- lrm ----
 
 lrm/ch5/5.7.1-macro-base.sv	false-reject	bugfix/macro-base-of-number: the lexer reads macro text that is a base alone as a literal without digits, though a macro may give the size, the base or the digits (5.7.1)
+lrm/ch6/6.18-class-type-parameter-through-own-specialization.sv	wrong-line	bugfix/class-parameter-default-cycle: a parameter default that needs itself is reported where a use needs the default, not at its declaration (6.18)
+lrm/ch6/6.18-class-typedef-through-argument-of-own-base.sv	false-accept	bugfix/base-argument-cycle: an argument of the base class that needs the class's own inherited type is not followed (6.18, 8.25)
+lrm/ch6/6.18-class-typedef-through-parameter-default.sv	wrong-line	bugfix/class-parameter-default-cycle: a parameter default that needs itself is reported where a use needs the default, not at its declaration (6.18)
+lrm/ch6/6.20.1-localparam-needs-itself-in-an-operand.sv	false-accept	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is not reported (6.20.1)
 lrm/ch6/6.24.1-cast-to-macro-argument.sv	false-reject	bugfix/tick-in-macro-text: the lexer reports a tick before white space where the macro is defined, though the bracket of the cast (6.24.1) may come from an argument (22.5.1)
+lrm/ch8/8.25-localparam-through-next-specialization.sv	false-accept	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is not reported (6.20.1)
 lrm/ch10/10.9-size-before-assignment-pattern.sv	false-accept	bugfix/size-before-assignment-pattern: the lexer drops the size of "8'{" (10.9)
 lrm/ch22/22.6-ifdef-name-on-next-line.sv	false-accept	bugfix/ifdef-condition-starts-on-next-line: a condition that starts on the line after the `ifdef is taken from there; a directive is all on one line (22.2)
 lrm/ch29/29.3.4-udp-overlapping-rows.sv	false-accept	bugfix/udp-overlapping-rows: only identical UDP rows are checked for conflicting outputs, not rows that overlap through ? or an edge shorthand (29.3.4)

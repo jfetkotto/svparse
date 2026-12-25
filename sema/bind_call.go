@@ -593,7 +593,7 @@ func (b *binder) sizeLater(args []ast.Expr) bool {
 		return false
 	}
 	switch a := args[0].(type) {
-	case *ast.TypeExpr:
+	case *ast.TypeExpr, *ast.TypeRef:
 		return true
 	case *ast.TypeOrExpr:
 		return b.scope.ClassifyName(a) == NameType
@@ -606,7 +606,7 @@ func (b *binder) sizeLater(args []ast.Expr) bool {
 func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr {
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: name}
 	if name == "$bits" && b.sizeLater(args) {
-		n.typ, n.later, n.laterIn = typeInt, args[0], b.scope
+		n.typ, n.Args = typeInt, []BoundExpr{&laterType{exprInfo{Invalid, args[0]}, b.scope}}
 		return n
 	}
 	n.Args = b.bindArgsSelf(args)
