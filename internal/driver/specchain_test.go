@@ -87,6 +87,11 @@ var specializationLoops = []struct {
 	{"function without end from one value, sized", `class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(8)::A x; if ($bits(x) == 3) $error("w"); endmodule`, []string{fmt.Sprintf(tooDeep, "A")}},
 	{"function that needs its own value", `class C #(int i = 0); static function int f(); if (i == 3) return $bits(C#(3)::A); return 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(2)::A x; C#(3)::A y; if ($bits(y) == 3) $error("w"); endmodule`, []string{fmt.Sprintf(valueLoop, "A")}},
 	{"member of a handle", `class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass module m; C#(8) c; if ($bits(c.v) == 3) $error("w"); endmodule`, []string{fmt.Sprintf(tooDeep, "v")}},
+	{"argument of the base", `class B #(type T = int); typedef T A; endclass class C #(int i = 0) extends B#(C#(i+1)::A); endclass module m; C#(2)::A x; endmodule`, []string{fmt.Sprintf(tooDeep, "A")}},
+	{"size given to the base", `class D #(int w = 1); typedef logic [w-1:0] A; endclass class C #(int i = 0) extends D#($bits(C#(i+1)::A)); endclass module m; C#(2)::A x; endmodule`, []string{fmt.Sprintf(tooDeep, "A")}},
+	{"type parameter by its own default", `class C #(int i = 0, type T = C#(i+1)::T); endclass module m; C#(3)::T x; endmodule`, []string{fmt.Sprintf(tooDeep, "T")}},
+	{"static property", `class C #(int i = 0); static logic [$bits(C#(i+1)::x):0] x; endclass module m; localparam int S = $bits(C#(2)::x); endmodule`, []string{fmt.Sprintf(tooDeep, "x")}},
+	{"type of a method", `class C #(int i = 0); static function logic [$bits(C#(i+1)::f()):0] f(); return 0; endfunction endclass module m; localparam int S = $bits(C#(2)::f()); endmodule`, []string{fmt.Sprintf(tooDeep, "f")}},
 	{"value given by the parameter", `typedef class C; class D; localparam int V = C#(C#(1)::V)::V; endclass class C #(int i = 0); localparam int V = D::V + i; endclass module m; localparam int X = D::V; endmodule`, []string{fmt.Sprintf(paramLoop, "V")}},
 }
 
@@ -96,8 +101,6 @@ var specializationLoops = []struct {
 // overflow the stack, or would if they were followed without a bound.
 var unreported = map[string]string{
 	"value of a parameter of a module":            `module m; typedef class C; localparam int X = C#(1)::V; class C #(int i = 0); localparam int V = X; endclass logic [X:0] y; endmodule`,
-	"argument of the base":                        `class B #(type T = int); typedef T A; endclass class C #(int i = 0) extends B#(C#(i+1)::A); endclass module m; C#(2)::A x; endmodule`,
-	"size given to the base":                      `class D #(int w = 1); typedef logic [w-1:0] A; endclass class C #(int i = 0) extends D#($bits(C#(i+1)::A)); endclass module m; C#(2)::A x; endmodule`,
 	"value used in a module only":                 `class C #(int i = 0); localparam int V = C#(i+1)::V; endclass module m; logic [C#(2)::V:0] x; endmodule`,
 	"value of two classes, used in a module only": `typedef class E; class D; localparam int V = E::V; endclass class E; localparam int V = D::V + 1; endclass module m; logic [D::V:0] x; endmodule`,
 }
@@ -109,9 +112,13 @@ func loops(what ...string) (out []string) {
 	return out
 }
 
-// loopShapes are the sources of specializationLoops, followedOnce, unreported
-// and guardedForms.
+// loopShapes are the sources of specializationLoops, followedOnce, unreported,
+// guardedForms and memberShapes.
 func loopShapes() (out []string) {
+	for _, tc := range memberShapes {
+		module, _ := checked(tc.module)
+		out = append(out, tc.classes+" "+module)
+	}
 	for _, tc := range specializationLoops {
 		out = append(out, tc.src)
 	}

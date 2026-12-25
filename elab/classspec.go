@@ -29,46 +29,16 @@ const maxSpecializations = 10000
 const maxRecursion = 1 << 16
 
 // classSpec is one specialization: the class, its scope and the environment
-// that gives its parameters their values.
+// that gives its parameters, and those around it that it needs, their values.
 type classSpec struct {
 	decl  *ast.Class
 	scope *sema.Scope
 	env   *sema.Env
-	args  []specArg // what tells specializations apart (see sameArgs)
-	hash  uint64    // a hash of decl and args, to find the candidates
-	next  int32     // 1 + the index in specs.list of the next of the same hash, or 0
-	root  int32     // the index in specs.list of the one the design names that led to it
-}
-
-// specArg is one parameter value a specialization is written with: a type for
-// a type parameter, else a value.
-type specArg struct {
-	sym *sema.Symbol
-	typ sema.Type
-	fp  uint64 // sema.Fingerprint of typ
-	val sema.Const
-}
-
-// sameArgs reports whether two specializations of one class are written with
-// the same parameters (LRM 8.25): matching types (LRM 6.22.1) and identical
-// values. Not their text: two typedefs "t_t" of different modules print alike
-// and are different types. The fingerprints must agree too, so that a class
-// that is not a specialization, which matches any, is not taken for one: two
-// specializations told apart wrongly are only checked twice.
-func sameArgs(a, b []specArg) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		x, y := &a[i], &b[i]
-		if x.sym != y.sym || (x.typ == nil) != (y.typ == nil) {
-			return false
-		}
-		if x.typ != nil && (x.fp != y.fp || !sema.Matches(x.typ, y.typ)) || x.typ == nil && !x.val.Identical(y.val) {
-			return false
-		}
-	}
-	return true
+	typ   *sema.Class
+	fp    uint64 // sema.Fingerprint of typ
+	hash  uint64 // a hash of decl and fp, to find the candidates
+	next  int32  // 1 + the index in specs.list of the next of the same hash, or 0
+	root  int32  // the index in specs.list of the one the design names that led to it
 }
 
 // specs is the specializations found so far, each once.
@@ -77,10 +47,14 @@ type specs struct {
 	list []classSpec
 }
 
-// has reports whether sp holds a specialization of decl with args.
-func (sp *specs) has(decl *ast.Class, args []specArg, h uint64) bool {
-	for i := sp.seen[h]; i != 0; i = sp.list[i-1].next {
-		if cs := &sp.list[i-1]; cs.decl == decl && sameArgs(cs.args, args) {
+// has reports whether sp holds a specialization that is the type cs is (LRM
+// 8.25). Not by its text: two typedefs "t_t" of different modules print alike
+// and are different types. The fingerprints must agree too, so that a class that
+// is not a specialization, which matches any, is not taken for one: two
+// specializations told apart wrongly are only checked twice.
+func (sp *specs) has(cs *classSpec) bool {
+	for i := sp.seen[cs.hash]; i != 0; i = sp.list[i-1].next {
+		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && sema.Matches(o.typ, cs.typ) {
 			return true
 		}
 	}
@@ -113,12 +87,12 @@ func (sp *specs) cut(n int) {
 // merge adds the specializations of o that sp has not seen, in o's order, up
 // to the bound: as if they had been noted into sp in that order.
 func (sp *specs) merge(o *specs) {
-	for _, cs := range o.list {
+	for i := range o.list {
 		if len(sp.list) >= maxSpecializations {
 			return
 		}
-		if !sp.has(cs.decl, cs.args, cs.hash) {
-			sp.add(cs)
+		if !sp.has(&o.list[i]) {
+			sp.add(o.list[i])
 		}
 	}
 }
@@ -208,103 +182,23 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 	if !ok || len(decl.Params) == 0 {
 		return
 	}
-	var (
-		params  map[*sema.Symbol]sema.Const
-		types   map[*sema.Symbol]sema.Type
-		args    []specArg
-		earlier *sema.Env
-	)
-	// The hash finds candidates; sameArgs decides. A type is hashed by what
-	// it is (sema.Fingerprint), a value by its bits (sema.Const.Hash).
-	h := uint64(reflect.ValueOf(decl).Pointer())
-	mix := func(x uint64) { h = (h^x)*0x100000001b3 + 1 }
-	for i, po := range t.ParamOverrides {
-		name := po.Name
-		if name == "" {
-			if i >= len(decl.Params) {
-				return
-			}
-			name = decl.Params[i].Name
-		}
-		var p *ast.Parameter
-		for j := range decl.Params {
-			if ident.Same(decl.Params[j].Name, name) {
-				p = &decl.Params[j]
-			}
-		}
-		sym := cs.Lookup(name).Symbol
-		if p == nil || sym == nil || sym.Scope != cs || po.ValueExpr == nil {
-			return
-		}
-		if p.Type.Name == "type" {
-			v, ds := c.inst.ResolveTypeExpr(s, po.ValueExpr)
-			if len(ds) != 0 || sema.IsInvalid(v) {
-				return
-			}
-			if types == nil {
-				types = map[*sema.Symbol]sema.Type{}
-			}
-			types[sym] = v
-			fp := sema.Fingerprint(v)
-			args = append(args, specArg{sym: sym, typ: v, fp: fp})
-			mix(uint64(reflect.ValueOf(sym).Pointer()))
-			mix(fp)
-			continue
-		}
-		// As sema makes the specialization's own values: in the context of
-		// the parameter's type (LRM 10.8), or giving an untyped one the
-		// type of its value (LRM 6.20.2).
-		if earlier == nil {
-			// One environment for the parameters before each: the maps it
-			// holds are filled in as the loop goes.
-			if params == nil {
-				params = map[*sema.Symbol]sema.Const{}
-			}
-			if types == nil {
-				types = map[*sema.Symbol]sema.Type{}
-			}
-			earlier = c.e.newEnv(params, nil, types)
-		}
-		v, vt, ok, ds := c.inst.ClassParamValue(s, sym, po.ValueExpr, earlier)
-		if !ok || len(ds) != 0 {
-			return
-		}
-		if params == nil {
-			params = map[*sema.Symbol]sema.Const{}
-		}
-		params[sym] = v
-		if vt != nil {
-			if types == nil {
-				types = map[*sema.Symbol]sema.Type{}
-			}
-			types[sym] = vt
-		}
-		args = append(args, specArg{sym: sym, val: v})
-		mix(uint64(reflect.ValueOf(sym).Pointer()))
-		mix(v.Hash())
-	}
-	// A type parameter given no value takes its default (LRM 6.20.3), so what
-	// the body holds is checked against that type as well.
-	for i := range decl.Params {
-		p := &decl.Params[i]
-		sym := cs.Lookup(p.Name).Symbol
-		if p.Type.Name != "type" || p.DefaultExpr == nil || sym == nil || sym.Scope != cs || types[sym] != nil {
-			continue
-		}
-		// A default may name an earlier parameter, which has the value this
-		// specialization gives it.
-		in := c.e.model.NewInstance(c.e.newEnv(params, nil, types))
-		if v, ds := in.ResolveTypeExpr(cs, p.DefaultExpr); len(ds) == 0 && !sema.IsInvalid(v) {
-			if types == nil {
-				types = map[*sema.Symbol]sema.Type{}
-			}
-			types[sym] = v
-		}
-	}
-	if c.specs.has(decl, args, h) {
+	cl, ok := sema.Resolve(typ).(*sema.Class)
+	if !ok {
 		return
 	}
-	c.specs.add(classSpec{decl: decl, scope: cs, env: c.e.newEnv(params, nil, types), args: args, hash: h})
+	params, types, lacks := cl.Specialization()
+	if len(params)+len(types) == 0 {
+		return
+	}
+	// The hash finds candidates; has decides.
+	spec := classSpec{decl: decl, scope: cs, typ: cl, fp: sema.Fingerprint(cl)}
+	spec.hash = (uint64(reflect.ValueOf(decl).Pointer())^spec.fp)*0x100000001b3 + 1
+	if c.specs.has(&spec) {
+		return
+	}
+	spec.env = c.e.newEnv(params, nil, types)
+	spec.env.Unset = lacks
+	c.specs.add(spec)
 }
 
 // checkSpecializations checks the body of each specialization found, noting

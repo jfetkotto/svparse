@@ -36,7 +36,8 @@ import (
 // parameter overrides, good and bad, checked as
 // they are made, and members of specializations that lead through others of
 // their class, some back to themselves, some to an end, and one further than
-// is followed, which the model remembers.
+// is followed, which the model remembers, and classes that name members of
+// others with their own parameters, those of a base and those of the module.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -51,6 +52,7 @@ func concurrentSource(n int) string {
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
   class nil; logic [7:0] v; endclass class cons #(type T = nil); static T t; typedef logic [$bits(t.v):0] D; D v; endclass
   class down #(int i = 0); static function int f(); if (i <= 0) return 1; return $bits(down #(i-1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass
+  class thr #(int n = 1, type T = logic [n:0]) extends box #(T, n); static down #(n) h; localparam int V = $bits(h.v) + $bits(v); class in #(int j = n); localparam int W = V + j; endclass localparam int U = thr #(n + 1)::in #(V)::W; static function T g(T a); return a; endfunction endclass
   typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
   function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
@@ -85,6 +87,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
   logic [7:0] huge [W * 4194304]; localparam logic [7:0] LB [2048][1024] = '{default: 8'h1};
   cons #(cons #(cons #(nil))) cc; logic [$bits(cc.v):0] cv; down #(W+4)::A da; down #(5) dh;
+  class own #(int n = 0); localparam int V = W * 10 + p%[1]d::thr #(n + 2)::U; p%[1]d::thr #(W) t; logic [V-1:0] v; endclass own #(1) ow; own #(2) ox; logic [$bits(ow.v)-1:0] ov; assign ov = own #(3)::V + thr #(3)::g(1) + $bits(ox.t.get());
   logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];

@@ -34,27 +34,14 @@ note under it. The history of how v2.0.1 was built is in git.
       instead of expanding until the step budget ends, at about 9 GB.
 - [x] `chore/unified-compliance`: one folder (`compliance/`) and one tool for
       every compliance suite, in place of `lrmsuite/` and the corpus tests.
-- [ ] `bugfix/specialised-parameter-inside-parameterised-class`: take this
-      one next. `class A #(int n = 1); localparam int V = n + 100; endclass
-      class B #(int n = 1); localparam int U = A#(n)::V; endclass` gives
-      `B#(5)::U` the value 101 without a word, where slang and Verilator
-      give 105: inside a class with parameters `specialize` returns the
-      class as declared, so what is named through it takes the defaults. A
-      handle does the same (`static K#(n) h; typedef logic [$bits(h.v)-1:0]
-      A;`), and so does a parameter of the module around a class: `module s
-      #(int P = 1); class C #(int i = 0); typedef logic [P+i:0] A; endclass`
-      has a 3-bit `C#(1)::A` in every instance. A recursion whose end rests on
-      such a value is given up without a word (`specChain.unsure`).
-      A type argument written inside such a class is hit too: with `class Nil;
-      logic [7:0] v; endclass class W #(int w = 1); typedef logic [w-1:0] A;
-      endclass`, the member `v` of `Cons#()` has a wrong size, not 24, for
-      `class Cons #(type T = Cons#(Nil)); static T t; typedef
-      W#($bits(t.v)+8)::A D; D v; endclass`, and `class G #(int z = 0); static
-      F#(F#(Nil)) h; typedef logic [$bits(h.v):0] A; A v; endclass`, where `F`
-      is `Cons` with the default `Nil`, reports `$bits of D is not known` for
-      `$bits` of the `v` of a `G#()`. slang gives the right sizes.
-      `bugfix/scoped-parameter-of-specialization` is its neighbour.
-      Already so on devel.
+- [x] `bugfix/specialised-parameter-inside-parameterised-class`: what a class
+      names through its parameters, and through those of the class, module,
+      interface or generate block around it, has the values and types of the
+      specialization it is looked at as (LRM 8.25): localparams, typedefs,
+      members behind handles, enum members, methods, nested classes and the
+      members of a base. Two specializations are one type by those values
+      (LRM 6.22.1). In a class looked at as it is declared, such a value is not
+      known, where it was that of the defaults.
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
       128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
       the last, given to a class parameter; or `s = {s, s}` in a loop of a
@@ -752,7 +739,10 @@ note under it. The history of how v2.0.1 was built is in git.
       names is looked up without regard to position, so with `typedef C1
       a_t;` outside, `class D extends a_t; endclass typedef C2 a_t;` in a
       module takes the local C2; slang takes the outer C1 (LRM 26.3). The
-      lookup runs inside the walk that resolves base classes.
+      lookup runs inside the walk that resolves base classes. Likewise a
+      class of the generate block, declared below the use, is taken for one
+      of that name in the module, as a base or as the class of a typedef
+      before `::`, so a value taken through it is wrong or unknown.
 - [ ] `bugfix/type-parameter-class-scope-constant`: `module m #(type T =
       C1); localparam int W = T::W;` reports `T::W` as not constant; slang
       takes the class's parameter (LRM 8.23, 6.20.3). Already so on devel.
@@ -785,15 +775,10 @@ note under it. The history of how v2.0.1 was built is in git.
       values, a recursion through a constant function that runs into the
       limit or needs itself, is reported only for an elaborated instance, in
       its selected generate blocks and with its values.
-- [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
-      int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` reports `V` as
-      depending on itself, though each specialisation has a V of its own
-      (LRM 8.25) and the conditional ends the recursion. slang reports
-      possibly infinite recursion. The LRM does not say whether naming
-      a specialisation needs all of it. Decided: `F#(4)::V` is accepted, under
-      the limits of `sema/specchain.go`. It waits for
-      `bugfix/specialised-parameter-inside-parameterised-class`, without
-      which the value would come from the defaults. Already so on devel.
+- [x] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
+      int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` gives `F#(4)::V` the
+      value 24, under the limits of `sema/specchain.go` (LRM 8.25). slang gives
+      the value and reports possibly infinite recursion.
 - [ ] `bugfix/interface-parameter-of-own-instance-overflow`: `interface bus
       #(W = p.W); logic [W-1:0] v; localparam int L = $bits(p.v);
       endinterface module A; if (1) begin : g bus p(); end endmodule`
@@ -814,12 +799,10 @@ note under it. The history of how v2.0.1 was built is in git.
       classes that each name the next one twice no longer take time that
       doubles with each. slang makes each specialisation once. Already so on
       devel.
-- [ ] `bugfix/type-parameter-through-specialisation`: `C#(1, byte)::T`, a
-      type parameter named through a specialisation, has no type (`$bits` of
-      it is reported as not constant), and one whose default leads back to
-      itself (`class C #(int i = 0, type T = C#(i+1)::T);`) is accepted
-      without a word; slang takes the byte and reports the second (LRM
-      8.25.1). Already so on devel.
+- [x] `bugfix/type-parameter-through-specialisation`: `C#(1, byte)::T` is a
+      byte (LRM 8.25.1), and a default that leads to ever new specializations
+      (`class C #(int i = 0, type T = C#(i+1)::T);`) is reported where a use
+      needs it.
 - [ ] `bugfix/typedef-through-type-parameter-scope`: `class S #(type T = Z);
       typedef T::A A; endclass` reports `A` as an unknown type, though LRM
       8.23 lets a typedef use a type parameter as the prefix; slang accepts
@@ -835,11 +818,12 @@ note under it. The history of how v2.0.1 was built is in git.
       `8.25-localparam-through-next-specialization` are in the baseline.
       Already so on devel.
 - [ ] `bugfix/base-argument-cycle`: `class B #(type T = int); typedef T A;
-      endclass class C #(int i = 0) extends B#(C#(i+1)::A); endclass` is
-      accepted without a word, as is a size so given to the base, though the A
-      of any C is the A of the next (LRM 6.18, 8.25); slang reports it. The
-      base's name is looked up without regard to position, so a check has to
-      wait for that. Already so on devel.
+      endclass class C #(int i = 0) extends B#(C#(i+1)::A); endclass`, or a
+      size so given to the base, is reported as a limit where `C#(2)::A` is
+      used, not under LRM 6.18 at the extends clause, and not at all without a
+      use, though the A of any C is the A of the next (LRM 6.18, 8.25); slang
+      reports it. The base's name is looked up without regard to position, so
+      a check of the declaration has to wait for that.
 - [ ] `feature/two-class-recursion-ended-by-a-value`: decide whether to
       accept `typedef class D; class C #(int i = 0); typedef logic [((i <= 0) ?
       0 : $bits(D#(i-1)::B)):0] A; endclass class D #(int i = 0); typedef
@@ -862,15 +846,11 @@ note under it. The history of how v2.0.1 was built is in git.
       specialisation is checked, but nothing is reported there: a body also
       names specialisations that no instance needs (`C#(i-1) next;`), whose
       types may never end in legal code.
-- [ ] `bugfix/function-of-a-specialisation`: `C#(3)::f()` runs `f` with the
-      default values of the parameters, so `static function int f(); return i;
-      endfunction` gives the default and not 3 (LRM 8.25.1 has the example
-      `C#(5)::f()`); slang gives 3. Already so on devel.
-- [ ] `bugfix/enum-member-of-a-specialisation`: `class C #(int i = 1); typedef
-      enum logic [3:0] {X = i, Y} e; endclass` with `C#(3)::e v; initial v =
-      C#(3)::X;` is a false `cast-required`: `C#(3)::X` is taken for a member
-      of the declared class's `e` (LRM 6.19.3, 8.25). slang accepts it.
-      Already so on devel.
+- [x] `bugfix/function-of-a-specialisation`: `C#(3)::f()` runs `f` with the
+      parameters of `C#(3)` (LRM 8.25.1).
+- [x] `bugfix/enum-member-of-a-specialisation`: `C#(3)::X` is a member of the
+      `e` of `C#(3)`, so assigning it to a `C#(3)::e` needs no cast (LRM
+      6.19.3, 8.25).
 - [ ] `bugfix/type-without-end-in-a-package`: a type that never ends for its
       values (`typedef C#(-1)::A t;`) is reported only in an elaborated
       instance: one written in a package or in the compilation unit has no
@@ -897,25 +877,32 @@ note under it. The history of how v2.0.1 was built is in git.
       cycle through such a body (`return $bits(C#(i+1)::A)+1;`) is therefore
       not seen, and is to be reported once the body is evaluated. Already so
       on devel.
-- [ ] `bugfix/package-scoped-type-argument`: `K#(p::K#(p::L)) a;` has a member
-      `a.v` of unknown size (`localparam int S = $bits(a.v);` is reported,
-      `if ($bits(a.v) != 4)` skipped without a word), though `K#(K#(L))`
-      after an import, or the inner class through a typedef, works. slang
-      accepts it (LRM 8.25, 26.3). Already so on devel.
-- [ ] `bugfix/type-parameter-default-of-earlier-one`: in `class P #(type X =
-      L, type Y = X); static Y y; typedef logic [$bits(y.v)-1:0] A; A v;
-      endclass`, `P#(L) q;` leaves `$bits(q.v)` unknown; with Y given, or its
-      default a class, it is right. slang accepts it (LRM 6.20.1, 6.20.3).
-      Already so on devel.
-- [ ] `bugfix/inherited-member-through-base-parameter`: `class B #(type T =
-      int); typedef T A; endclass class C #(type U = int) extends B#(U);
-      endclass` leaves `$bits` of a `C#(byte)::A` unknown; slang takes the
-      byte (LRM 8.13, 8.25). Already so on devel.
+- [x] `bugfix/package-scoped-type-argument`: a specialization with a package
+      name before it is a type where it is a type argument, `K#(p::K#(p::L))`
+      (LRM 8.25, 26.3).
+- [x] `bugfix/type-parameter-default-of-earlier-one`: `class P #(type X = L,
+      type Y = X)` gives `P#(L)` the Y that is its X (LRM 6.20.1, 6.20.3).
+- [x] `bugfix/inherited-member-through-base-parameter`: `C#(byte)::A`, which
+      `class C #(type U = int) extends B#(U);` inherits, is what the base has
+      with U a byte (LRM 8.13, 8.25).
 - [ ] `bugfix/class-member-type-cycle`: the declared type of a class
       variable, or the return type of a method, that leads back to itself
       (`static logic [$bits(C#(i+1)::x):0] x;`, `static function logic
-      [$bits(C#(i+1)::f()):0] f();`) is accepted without a word; slang
-      reports each. Already so on devel.
+      [$bits(C#(i+1)::f()):0] f();`) is reported only where a constant needs
+      it, as a limit; slang reports each declaration.
+- [ ] `bugfix/body-of-a-specialization-named-in-an-expression`: elaboration
+      checks the body of each specialization a declaration names, but not of
+      one that is named only in an expression (`i = B#(6)::f();`), so an
+      assignment that is wrong for `B#(6)` alone is accepted. slang reports
+      it (LRM 8.25). Already so on devel.
+- [ ] `bugfix/sizes-in-a-class-as-declared`: the type of a member such as
+      `logic [n-1:0] v;` has the shape of the defaults where the class is only
+      looked at as it is declared, by an editor or for a class no instance
+      uses (LRM 8.25). Nothing is reported from it. Already so on devel.
+- [ ] `bugfix/static-property-of-another-specialization`: a constant function
+      that reads or writes a static property of another specialization
+      (`C#(3)::count`), or calls a method on an object of one, has no value
+      (LRM 8.25: each specialization has its own static properties, 13.4.3).
 - [ ] `bugfix/out-of-block-return-type-declaration`: LRM 8.24's rule that a
       name in a prototype and in the out-of-block declaration's header
       resolve to the same declaration is checked for argument types only,
@@ -965,20 +952,14 @@ note under it. The history of how v2.0.1 was built is in git.
       apart by the overrides as written, so `box #(t)` and `box #(t, 1)` (1
       the default) have their body checked twice. No wrong result, only
       repeated work.
-- [ ] `bugfix/scoped-parameter-of-specialization`: a bare `C#(7)::N` has the
-      specialization's value (`bugfix/unpacked-array-limit`), but these
-      still read the class's default: a qualified `pkg::C#(4)::P`, a typedef
-      of a specialization (`typedef C#(7) T;` then `T::N`), and a parameter
-      inherited from a specialized base (`class E extends B #(9);` then
-      `E::K`). slang applies the specialization in all three.
-- [ ] `bugfix/specialization-default-from-parameter`: a parameter whose
-      default names an earlier one takes the default worked out without the
-      earlier one's value. For a value, `class C #(int N = 4, int M = N*2)`
-      gives `C#(8)` an M of 8, so `C#(8)` and `C#(8, 16)` are two types (a
-      false error; slang accepts it; already so on devel). For a type,
-      `class pair #(type K, type V = box #(K))` gets the unspecialized `box`,
-      so `pair #(int)` is not the same type as `pair #(int, box #(int))`.
-      Only a specialization written with the same default is taken for it.
+- [x] `bugfix/scoped-parameter-of-specialization`: `pkg::C#(4)::P`, `T::N` for
+      a `typedef C#(7) T;`, and a parameter inherited from a specialized base
+      have the values of the specialization (LRM 8.25).
+- [x] `bugfix/specialization-default-from-parameter`: a default that names an
+      earlier parameter is worked out with its value, so for `class C #(int N =
+      4, int M = N*2)` `C#(8)` is `C#(8, 16)`, and for `class pair #(type K,
+      type V = box #(K))` `pair #(int)` is `pair #(int, box #(int))` (LRM
+      6.20.1, 8.25).
 - [ ] `bugfix/recursive-specialization`: `class R #(type T); R #(R #(T))
       next; endclass` and `class S #(type T = S)` are accepted; slang reports
       a potentially infinitely recursive specialization. Read LRM 8.25 for

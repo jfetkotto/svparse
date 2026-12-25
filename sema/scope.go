@@ -287,6 +287,9 @@ type Model struct {
 	// tests of what is worked out again.
 	specSteps atomic.Int64
 	probed    sync.Map // *Symbol to probeResult
+	// depends holds what of the scopes around them classes, their members and
+	// the values given to classes depend on (see dependsOn).
+	depends sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose

@@ -971,8 +971,12 @@ func scopedOverrides(e *ast.ScopedName) [][]ast.ParamOverride {
 			if x.Scope != nil {
 				walk(x.Scope)
 			}
-			out = append(out, x.Overrides)
-			any = any || len(x.Overrides) > 0
+			ovs := x.Overrides // itself: its first value tells references apart
+			if ovs == nil {
+				ovs = []ast.ParamOverride{} // "C#()" is not what "C" is (LRM 8.25.1)
+			}
+			out = append(out, ovs)
+			any = true
 		case *ast.ScopedName:
 			walk(x.Scope)
 			out = append(out, nil)

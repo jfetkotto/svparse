@@ -235,6 +235,16 @@ func refsIn(s *Scope, n ast.Node) []*Symbol {
 type refWalk struct {
 	s     *Scope
 	found []*Symbol
+	// scopes is set to find the classes and typedefs before "::" as well,
+	// whether or not they are given values.
+	scopes bool
+}
+
+// prefixes refers to the scopes of the name path, written at at.
+func (w *refWalk) prefixes(path []string, at ast.Position) {
+	for i := 1; w.scopes && i < len(path); i++ {
+		w.refer(lookupPath(w.s, path[:i], at))
+	}
 }
 
 func (w *refWalk) refer(sym *Symbol) {
@@ -250,7 +260,9 @@ func (w *refWalk) visit(n ast.Node) bool {
 		case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
 		case x.PackageQualifier != "":
 			segs := splitQual(x.PackageQualifier)
-			w.refer(w.s.LookupQualifiedAt(append(segs[:len(segs):len(segs)], x.Name), x.Position).Symbol)
+			path := append(segs[:len(segs):len(segs)], x.Name)
+			w.refer(w.s.LookupQualifiedAt(path, x.Position).Symbol)
+			w.prefixes(path, x.Position)
 			if len(x.QualifierOverrides) > 0 && x.QualifierSegment < len(segs) {
 				w.refer(lookupPath(w.s, segs[:x.QualifierSegment+1], x.Position))
 			}
@@ -264,9 +276,15 @@ func (w *refWalk) visit(n ast.Node) bool {
 		}
 	case *ast.Ident:
 		w.refer(w.s.LookupAt(x.Name, x.Pos()).Symbol)
+	case *ast.ParameterizedName:
+		if path, ok := exprPath(x); ok && w.scopes {
+			w.refer(lookupPath(w.s, path, x.Pos()))
+			w.prefixes(path, x.Pos())
+		}
 	case *ast.ScopedName:
 		if path, ok := scopedPath(x); ok {
 			w.refer(w.s.LookupQualifiedAt(path, x.Pos()).Symbol)
+			w.prefixes(path, x.Pos())
 			// The names before the last are scopes, not references; the
 			// values given to them, "C#($bits(a_t))::b_t", are.
 			for i, ov := range scopedOverrides(x) {

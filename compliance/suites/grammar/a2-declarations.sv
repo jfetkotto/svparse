@@ -47,6 +47,9 @@ module n(clk, c_data, d2); input clk; counter_if.counter_mp c_data; counter_if d
 class o #(type T = int); class i #(type U = int); endclass o #(T)::i #(bit [3:0]) a = new; endclass module m; o #(byte)::i #(bit [14:0]) b = new; endmodule
 class ca #(int N = 1); class cb #(type U = int); typedef U inner_t; endclass endclass
 module mchain; ca #(2)::cb #(byte)::inner_t c; ca #(2)::cb::inner_t d; endmodule
+//= an empty list of overrides after a class scope
+class ce #(int p = 1); typedef logic [p-1:0] t; class cf; typedef int u; endclass endclass
+module mempty; ce #()::t a; ce::t b; ce #()::cf::u c; ce #()::t d = ce #()::p; endmodule
 //= names on successive lines
 module m;
   typedef

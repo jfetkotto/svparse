@@ -414,7 +414,7 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 		return bad(e)
 	}
 	b.checkAccess(e, res.Symbol)
-	return b.nameOf(e, res.Symbol)
+	return b.nameIn(b.heirOf(res.Symbol), e, res.Symbol)
 }
 
 // nameOf turns a resolved symbol into an operand.
@@ -468,27 +468,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	b.checkUnspecialised(e, res.Symbol)
 	b.checkAccess(e, res.Symbol)
 	b.checkStaticMember(e, res.Symbol)
-	if spec := b.specializationOf(e, res.Symbol); spec != nil {
-		// A parameter of "C#(4)::P" has the value, and the type, the
-		// specialization gives it (LRM 8.25.1), not the default one.
-		r := b.inSpecialization(spec, res.Symbol, false, e.Pos(), func() specResult { return specResult{typ: b.typeOfSymbol(res.Symbol)} })
-		return &BName{exprInfo: exprInfo{r.typ, e}, Sym: res.Symbol, Spec: spec}
-	}
-	return b.nameOf(e, res.Symbol)
-}
-
-// specializationOf is the specialization of a class with parameters that e,
-// "C#(...)::name", names a parameter sym of, or nil if it names none.
-func (b *binder) specializationOf(e *ast.ScopedName, sym *Symbol) *Class {
-	pn, ok := e.Scope.(*ast.ParameterizedName)
-	if !ok || pn.Scope != nil || sym.Kind != SymParameter {
-		return nil
-	}
-	cl, ok := b.typeFromName(pn).(*Class)
-	if !ok || len(cl.params)+len(cl.types) == 0 || b.scopeOfClass(cl) != sym.Scope {
-		return nil
-	}
-	return cl
+	return b.nameIn(b.memberClass(e, path, res.Symbol), e, res.Symbol)
 }
 
 // checkStaticMember reports "C::n" outside any class where n is a property
@@ -1229,17 +1209,16 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			}
 			if ok {
 				b.checkAccess(e, sym)
-				spec := len(t.params)+len(t.types) > 0
-				if !spec && b.otherSpecialization(x, sym) {
+				if b.probing() != nil && !t.specialized() && b.otherSpecialization(x, sym) {
 					return &BMember{exprInfo{Invalid, e}, x, name, sym}
 				}
-				r := b.inSpecialization(t, sym, false, e.Pos(), func() specResult {
+				typ := b.typeIn(b.receiver(x, t), sym, e.Pos(), func() Type {
 					if sym.Kind == SymFunction {
-						return specResult{typ: b.returnType(sym)}
+						return b.returnType(sym)
 					}
-					return specResult{typ: b.typeOfSymbol(sym)}
+					return b.typeOfSymbol(sym)
 				})
-				return &BMember{exprInfo{r.typ, e}, x, name, sym}
+				return &BMember{exprInfo{typ, e}, x, name, sym}
 			}
 		}
 		if builtinClasses[t.Name] == t {

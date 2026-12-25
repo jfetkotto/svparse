@@ -11,6 +11,7 @@ package sema
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -546,16 +547,23 @@ type Class struct {
 	// on the specialization and Super is nil.
 	OpenBase bool
 
-	// Generic, key, params and types describe a specialization of a
-	// parameterized class (LRM 8.25): Generic is the declared class, key the
-	// values of all its parameters, and params and types those values for the
+	// Generic, scope, params and types describe a specialization of a
+	// parameterized class (LRM 8.25): Generic is the declared class, scope its
+	// scope, and params and types the values of all its parameters, for the
 	// environment its members are typed in. They are set once, when the
 	// specialization is made, and never changed. A class that is not a
 	// specialization has none, and matches every specialization of itself.
+	//
+	// A class declared inside another with parameters, or in a design element,
+	// is one of its own for each specialization or instance of that (LRM 8.23,
+	// 8.25), so the values of the parameters and genvars around it that it
+	// needs are among them (Model.around), whether or not it has parameters
+	// itself. lacks holds those that had none where it was named.
 	Generic *Class
-	key     string
+	scope   *Scope
 	params  map[*Symbol]Const
 	types   map[*Symbol]Type
+	lacks   map[*Symbol]bool
 
 	// Elem is the type a "mailbox #(T)" carries, nil for an untyped one (LRM 15.4).
 	Elem Type
@@ -569,6 +577,16 @@ func (t *Class) declared() *Class {
 	return t
 }
 
+// specialized reports whether t is a specialization, with values of its own.
+func (t *Class) specialized() bool { return len(t.params)+len(t.types)+len(t.lacks) > 0 }
+
+// Specialization is the values that the specialization t gives the parameters of
+// its class, and to those around the class that it needs; nils if t is not one.
+// They must not be changed.
+func (t *Class) Specialization() (params map[*Symbol]Const, types map[*Symbol]Type, lacks map[*Symbol]bool) {
+	return t.params, t.types, t.lacks
+}
+
 // sameClass reports whether a and b are one class: the same declaration, and
 // the same specialization unless one of them is not known to be any (LRM 8.25).
 func sameClass(a, b *Class) bool {
@@ -578,17 +596,21 @@ func sameClass(a, b *Class) bool {
 	if a == nil || b == nil || a.declared() != b.declared() {
 		return false
 	}
-	return a.key == "" || b.key == "" || sameSpecialization(a, b)
+	return a.Generic == nil || b.Generic == nil || sameSpecialization(a, b)
 }
 
 // sameSpecialization reports whether two specializations of one class have the
 // same parameters (LRM 8.25): each type parameter matching types (LRM 6.22.1),
 // each value parameter the same value, converted to the parameter's type when
-// it is made. The key is only how the specialization is printed: two enums
-// declared apart can print alike, and two values of one parameter can print
-// differently.
+// it is made. How they are printed says nothing: two enums declared apart can
+// print alike, and two values of one parameter can print differently. A value
+// from around the class that one of them lacks tells them apart no more than a
+// class that is no specialization does.
 func sameSpecialization(a, b *Class) bool {
-	if len(a.params) != len(b.params) || len(a.types) != len(b.types) || (a.Elem == nil) != (b.Elem == nil) {
+	if (a.Elem == nil) != (b.Elem == nil) {
+		return false
+	}
+	if len(a.lacks)+len(b.lacks) == 0 && (len(a.params) != len(b.params) || len(a.types) != len(b.types)) {
 		return false
 	}
 	if a.Elem != nil && !Matches(a.Elem, b.Elem) {
@@ -596,13 +618,13 @@ func sameSpecialization(a, b *Class) bool {
 	}
 	for sym, v := range a.params {
 		w, ok := b.params[sym]
-		if !ok || !v.Identical(w) {
+		if (!ok || !v.Identical(w)) && !b.lacks[sym] {
 			return false
 		}
 	}
 	for sym, t := range a.types {
 		u, ok := b.types[sym]
-		if !ok || !sameArgument(t, u) {
+		if (!ok || !sameArgument(t, u)) && !b.lacks[sym] {
 			return false
 		}
 	}
@@ -620,18 +642,33 @@ func sameArgument(t, u Type) bool {
 	if !ok || !ok2 {
 		return Matches(t, u)
 	}
-	if a.declared() != b.declared() || (a.key == "") != (b.key == "") {
+	if a.declared() != b.declared() || (a.Generic == nil) != (b.Generic == nil) {
 		return false
 	}
-	return a.key == "" || sameSpecialization(a, b)
+	return a.Generic == nil || sameSpecialization(a, b)
 }
 
 func (t *Class) isType() {}
 func (t *Class) String() string {
-	if t.key != "" {
-		return t.Name + "#(" + t.key + ")"
+	if t.Elem != nil {
+		return t.Name + "#(" + t.Elem.String() + ")"
 	}
-	return t.Name
+	var parts []string
+	for p, v := range t.params {
+		if p.Scope == t.scope {
+			parts = append(parts, p.Name+"="+v.String())
+		}
+	}
+	for p, u := range t.types {
+		if p.Scope == t.scope && p.Kind == SymTypeParam {
+			parts = append(parts, p.Name+"="+u.String())
+		}
+	}
+	if len(parts) == 0 {
+		return t.Name
+	}
+	sort.Strings(parts)
+	return t.Name + "#(" + strings.Join(parts, ",") + ")"
 }
 
 // DerivesFrom reports whether t is base, inherits from it or implements it,

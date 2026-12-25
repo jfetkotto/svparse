@@ -124,6 +124,10 @@ type binder struct {
 	// optional counts the operands around what is bound that an evaluation may
 	// leave out (see bindOptional).
 	optional int32
+	// asked is the chain of the question b is answering while it works out
+	// which specialization a name is of, with no environment that has one
+	// (see ask).
+	asked *specChain
 	// upCalls, set by the name check only, collects the calls of tasks and
 	// functions that are not visible where they are written (see
 	// upwardCall).
@@ -422,7 +426,7 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
 				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
 					spec := *c
-					spec.Generic, spec.key, spec.Elem = c, et.String(), et
+					spec.Generic, spec.Elem = c, et
 					return &spec
 				}
 			}
@@ -446,15 +450,21 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	}
 	switch sym.Kind {
 	case SymTypedef:
-		if typ, ok := b.overriddenTypedef(t, sym); ok {
-			return typ
+		if b.tc == nil || b.probing() != nil {
+			if typ, ok := b.overriddenTypedef(t, sym); ok {
+				return typ
+			}
 		}
-		return b.typedefType(sym)
+		return b.reached(t, sym, func() Type { return b.typedefType(sym) })
 	case SymClass:
 		b.checkSpecialisation(t, sym)
-		return b.specialize(sym, b.classType(sym), t)
+		args := b
+		if t.PackageQualifier != "" || b.m.heir(b.scope, sym) != nil {
+			args = &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+		}
+		return b.reached(t, sym, func() Type { return b.specializeWith(sym, b.classType(sym), t.ParamOverrides, t.Position, args) })
 	case SymTypeParam:
-		return b.typeParamType(sym)
+		return b.reached(t, sym, func() Type { return b.typeParamType(sym) })
 	case SymNettype:
 		return typeLogic
 	case SymInterface:
@@ -881,6 +891,9 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 		if t, ok := b.env.Types[sym]; ok {
 			return t
 		}
+		if b.unknownAround(sym) {
+			return Invalid
+		}
 	}
 	tc := b.cache()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
@@ -1071,47 +1084,58 @@ func (b *binder) unpacked(elem Type, d *ast.Dim, at ast.Position) Type {
 	return &UnpackedArray{Elem: elem, Range: r}
 }
 
+// scopedType is the type "a::b::name" names, with the values own after it:
+// "p::C #(1)".
+func (b *binder) scopedType(e *ast.ScopedName, own []ast.ParamOverride) Type {
+	if path, ok := scopedPath(e); ok && len(path) >= 2 {
+		t := &ast.Type{Position: e.Pos(), Name: path[len(path)-1]}
+		for i, p := range path[:len(path)-1] {
+			if i > 0 {
+				t.PackageQualifier += "::"
+			}
+			t.PackageQualifier += p
+		}
+		if ovs := scopedOverrides(e); len(ovs) == len(path) {
+			// "A #(1)::B #(2)::t" written as an expression, as inside
+			// $bits(): the classes' overrides go where the declaration
+			// form puts them (see ast.Type.ScopeOverrides).
+			t.QualifierSegment = -1
+			scope := make([][]ast.ParamOverride, len(path)-1)
+			for i := range scope {
+				if ovs[i] == nil {
+					continue
+				}
+				if t.QualifierSegment < 0 {
+					t.QualifierSegment, t.QualifierOverrides = i, ovs[i]
+					continue
+				}
+				scope[i] = ovs[i]
+				t.ScopeOverrides = scope
+			}
+			if t.QualifierSegment < 0 {
+				t.QualifierSegment = 0
+			}
+		}
+		t.ParamOverrides = own
+		return b.resolveType(t)
+	}
+	return Invalid
+}
+
 // typeFromName resolves a name-shaped expression that is known to be a type.
 func (b *binder) typeFromName(e ast.Expr) Type {
 	switch e := e.(type) {
 	case *ast.Ident:
 		return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
 	case *ast.ScopedName:
-		if path, ok := scopedPath(e); ok && len(path) >= 2 {
-			t := &ast.Type{Position: e.Pos(), Name: path[len(path)-1]}
-			for i, p := range path[:len(path)-1] {
-				if i > 0 {
-					t.PackageQualifier += "::"
-				}
-				t.PackageQualifier += p
-			}
-			if ovs := scopedOverrides(e); len(ovs) == len(path) {
-				// "A #(1)::B #(2)::t" written as an expression, as inside
-				// $bits(): the classes' overrides go where the declaration
-				// form puts them (see ast.Type.ScopeOverrides).
-				t.QualifierSegment = -1
-				scope := make([][]ast.ParamOverride, len(path)-1)
-				for i := range scope {
-					if len(ovs[i]) == 0 {
-						continue
-					}
-					if t.QualifierSegment < 0 {
-						t.QualifierSegment, t.QualifierOverrides = i, ovs[i]
-						continue
-					}
-					scope[i] = ovs[i]
-					t.ScopeOverrides = scope
-				}
-				if t.QualifierSegment < 0 {
-					t.QualifierSegment = 0
-				}
-			}
-			return b.resolveType(t)
-		}
+		return b.scopedType(e, nil)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
 			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
 		}
+		sn := &ast.ScopedName{Scope: e.Scope, Name: e.Name}
+		sn.SetPos(e.Pos())
+		return b.scopedType(sn, e.Overrides)
 	case *ast.TypeOrExpr:
 		return b.typeFromName(e.X)
 	case *ast.RangeSelect:

@@ -97,6 +97,8 @@ type specChain struct {
 	// about an elaborated instance, and surely needed there. That is the
 	// asker's, where unsure belongs to the answer.
 	reports bool
+	// lost is set once a value had none because it was not known here.
+	lost bool
 	// probe is set on the chain of the name check (see specProbe).
 	probe *specProbe
 	// own is the first environment made on the chain, most often the only
@@ -223,6 +225,9 @@ func (c *specChain) leave() {
 		c.entered--
 	}
 }
+
+// idle reports whether nothing is being followed on c.
+func (c *specChain) idle() bool { return c.entered == 0 && len(c.open) == 0 }
 
 // ended reports whether the whole question is given up.
 func (c *specChain) ended() bool { return c.limit || c.declared }
@@ -403,11 +408,18 @@ func sameTypes(a, b map[*Symbol]Type) bool {
 	return true
 }
 
+// onChain is the chain b is on, or nil.
+func (b *binder) onChain() *specChain {
+	if b.env != nil && b.env.chain != nil {
+		return b.env.chain
+	}
+	return b.asked
+}
+
 // chain is the chain b is on, or a new one if it is on none, which starts a
 // question. An environment made on the way to an answer is given it.
 func (b *binder) chain() (c *specChain, starts bool) {
-	if b.env != nil && b.env.chain != nil {
-		c = b.env.chain
+	if c = b.onChain(); c != nil {
 		c.unsure = c.unsure || b.optional > 0
 		return c, false
 	}
@@ -517,7 +529,7 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 		}
 		b.env.specLimited = b.env.specLimited || c.limit
 	}
-	if b.env != nil && (c.failed(true) || c.unsure && c.troubles > 0) {
+	if b.env != nil && (c.failed(true) || c.lost || c.unsure && c.troubles > 0) {
 		b.env.gaveUp = true
 	}
 	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || c.unsure || !c.reports || inGenericClass(b.scope) || b.m.declaredLoop(sym, b.building) {
@@ -538,7 +550,11 @@ func (env *Env) elaborated() bool {
 
 // noValue is the answer for a value that has none because its type was given up.
 func (b *binder) noValue() (Const, bool) {
-	b.environment().gaveUp = true
+	env := b.environment()
+	env.gaveUp = true
+	if env.chain != nil {
+		env.chain.lost = true
+	}
 	b.refuse()
 	return Const{}, false
 }
@@ -552,8 +568,8 @@ func (env *Env) GaveUp() bool { return env != nil && env.gaveUp }
 // notSure notes, if b works for a specialization, that a value it takes may not
 // be the one meant.
 func (b *binder) notSure() {
-	if b.env != nil && b.env.chain != nil {
-		b.env.chain.unsure = true
+	if c := b.onChain(); c != nil {
+		c.unsure = true
 	}
 }
 
@@ -561,7 +577,7 @@ func (b *binder) notSure() {
 // a specialization is made of, if it does: the specialization's environment
 // does not have what the instance gives it.
 func (b *binder) enclosing(sym *Symbol) {
-	if b.env == nil || b.env.chain == nil || sym.Scope == nil {
+	if b.env == nil || b.env.chain == nil || sym.Scope == nil || b.env.gives(sym) {
 		return
 	}
 	switch sym.Scope.Kind {
@@ -569,6 +585,27 @@ func (b *binder) enclosing(sym *Symbol) {
 	default:
 		b.notSure()
 	}
+}
+
+// unknownAround reports whether the parameter or genvar sym has a value that b's
+// environment, that of a specialization, does not know. Its default is not
+// the answer: the specialization or instance in question may have another.
+func (b *binder) unknownAround(sym *Symbol) bool {
+	if b.env == nil || b.env.chain == nil || b.env.chain.probe != nil || sym.Scope == nil || b.env.gives(sym) {
+		return false
+	}
+	return givesValues(sym.Scope) && (sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym))
+}
+
+// guessed reports whether sym is a localparam of a class that is looked at as it
+// is declared, whose value rests on a class specialized by its parameters:
+// "$bits(h.v)" for a "K #(n) h". The defaults would give one that no use may have.
+func (b *binder) guessed(sym *Symbol) bool {
+	if b.env != nil && b.env.chain != nil || sym.Scope == nil || sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym) {
+		return false
+	}
+	d := b.m.dependsOn(sym, true)
+	return d.specs && b.lacksAny(d.params)
 }
 
 func inGenericClass(s *Scope) bool {

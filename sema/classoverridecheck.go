@@ -61,6 +61,11 @@ func exprPath(e ast.Expr) ([]string, bool) {
 		return []string{x.Name}, true
 	case *ast.ScopedName:
 		return scopedPath(x)
+	case *ast.ParameterizedName:
+		if x.Scope == nil {
+			return []string{x.Name}, true
+		}
+		return scopedPath(&ast.ScopedName{Scope: x.Scope, Name: x.Name})
 	}
 	return nil, false
 }
@@ -108,6 +113,6 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 	if !ok || cl.Generic != nil {
 		return
 	}
-	_, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos())
+	_, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos(), b)
 	c.set.AddAll(bad)
 }

@@ -274,7 +274,6 @@ slang/class/empty-parameter-assignment-for-non-generic-class-can-be-down	wrong-l
 slang/class/enum-value-initializers-can-refer-to-this-in-methods	false-accept missing=12,17	slang-corpus/this-super-and-static-context
 slang/class/extend-from-final-class	false-accept missing=5	slang-corpus/final-specifier-rules
 slang/class/generic-class-names	wrong-line missing=34	slang-corpus/class-specialisation-required
-slang/class/generic-class-scope-resolution-without-parameters-can-be-dow	wrong-line extra=8	svparse-module-without-parameter-default-elaborated-as-top
 slang/class/generic-class-typedefs	false-reject extra=11	svparse-enum-declared-in-header-not-constant
 slang/class/inherit-with-out-of-band-constructor	wrong-line missing=6 extra=7	slang-corpus/base-constructor-arguments-required
 slang/class/inheritance	false-reject extra=16	svparse-this-super-local-this-rejected
@@ -1042,7 +1041,7 @@ sv-tests-full/generated/ariane/cva6_tb_cv64a6_imafdc_sv39.sv	false-reject	two di
 
 lrm/ch5/5.7.1-macro-base.sv	false-reject	bugfix/macro-base-of-number: the lexer reads macro text that is a base alone as a literal without digits, though a macro may give the size, the base or the digits (5.7.1)
 lrm/ch6/6.18-class-type-parameter-through-own-specialization.sv	wrong-line	bugfix/class-parameter-default-cycle: a parameter default that needs itself is reported where a use needs the default, not at its declaration (6.18)
-lrm/ch6/6.18-class-typedef-through-argument-of-own-base.sv	false-accept	bugfix/base-argument-cycle: an argument of the base class that needs the class's own inherited type is not followed (6.18, 8.25)
+lrm/ch6/6.18-class-typedef-through-argument-of-own-base.sv	wrong-line	bugfix/base-argument-cycle: an argument of the base class that needs the class's own inherited type is reported where a use needs it, not at the extends clause (6.18, 8.25)
 lrm/ch6/6.18-class-typedef-through-parameter-default.sv	wrong-line	bugfix/class-parameter-default-cycle: a parameter default that needs itself is reported where a use needs the default, not at its declaration (6.18)
 lrm/ch6/6.20.1-localparam-needs-itself-in-an-operand.sv	false-accept	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is not reported (6.20.1)
 lrm/ch6/6.24.1-cast-to-macro-argument.sv	false-reject	bugfix/tick-in-macro-text: the lexer reports a tick before white space where the macro is defined, though the bracket of the cast (6.24.1) may come from an argument (22.5.1)

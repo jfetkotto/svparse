@@ -234,6 +234,12 @@ type Env struct {
 	// chain is set on an environment made to resolve a member of a class
 	// specialization, for as long as that takes (see specChain).
 	chain *specChain
+	// current holds the classes looked at with the environment, by scope (see
+	// binder.currentClass).
+	current map[*Scope]*Class
+	// members holds the environments of the classes whose methods are called
+	// from this one (see binder.memberEnv).
+	members map[*Class]*Env
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -655,7 +661,10 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
 	if n.Spec != nil {
-		r := b.inSpecialization(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
+		if isProperty(n.Sym) {
+			return b.noValue() // what another specialization holds is not followed
+		}
+		r := b.inClass(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
 			c, ok := b.evalSymbol(n)
 			if !ok {
 				return specResult{}
@@ -700,6 +709,12 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 		if c, ok := env.Genvars.Lookup(n.Sym); ok {
 			return c, true
 		}
+		if c, ok := env.Params[n.Sym]; ok {
+			return c, true // of the block around a class (see Model.around)
+		}
+		if b.unknownAround(n.Sym) {
+			return b.noValue()
+		}
 	}
 	return b.notConst("11.2.1", n.src, "%q is not a constant", n.Sym.Name)
 }
@@ -715,6 +730,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	}
 	if p := b.probing(); p != nil {
 		return b.probeParamValue(p, env, sym)
+	}
+	if b.unknownAround(sym) || b.guessed(sym) {
+		return b.noValue()
 	}
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
 	if v, ok := b.m.pkgParams.Load(sym); ok && shared {
@@ -759,8 +777,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	}
 	if env.Unset[sym] {
 		// No value, for a reason already reported: an override that did
-		// not evaluate, or one an unrooted element is not given.
-		return Const{}, false
+		// not evaluate, or one an unrooted element is not given; or one that
+		// was not known where a specialization was named (Class.lacks).
+		return b.noValue()
 	}
 	if decl.DefaultExpr == nil {
 		if !decl.Assigned { // a malformed default is a syntax error already

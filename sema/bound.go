@@ -55,8 +55,8 @@ type BName struct {
 	// cannot be known from here, so it is not a constant (LRM 6.20.2).
 	Hierarchical bool
 	// Spec, if set, is the specialization of a class with parameters that
-	// "C#(4)::P" reads the parameter Sym of (LRM 8.25.1): it has that
-	// specialization's value, not the default.
+	// "C#(4)::P" reads the member Sym through (LRM 8.25.1): it has that
+	// specialization's value, not the default. Sym may be inherited.
 	Spec *Class
 }
 
@@ -171,6 +171,9 @@ type BCall struct {
 	With      BoundExpr
 	Iter      *Symbol
 	IterIndex *Symbol
+	// Spec, if set, is the specialization of a class with parameters that the
+	// method Sym is called through, "C#(4)::f(1)" (LRM 8.25.1).
+	Spec *Class
 }
 
 // laterType is the argument of a $bits, a type written in scope in, that is
