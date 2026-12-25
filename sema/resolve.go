@@ -49,12 +49,6 @@ type typeCache struct {
 	// any more: what is found there is read, and what is not is worked out
 	// and kept here.
 	base *typeCache
-	// limited is set on the cache of an environment once something asked in it
-	// met a limit (see binder.answered). Never on the shared one.
-	limited bool
-	// recursion counts the references to members being followed already that
-	// questions asked in the environment followed (specChain.recursion).
-	recursion int
 }
 
 func newTypeCache() *typeCache {

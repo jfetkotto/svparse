@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"math"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/svint"
@@ -65,7 +67,7 @@ type specChain struct {
 	// changes is not remembered.
 	troubles int32
 	// recursion counts the steps that specStep.again was set on.
-	recursion int
+	recursion int32
 	// probe is set on the chain of the name check (see specProbe).
 	probe *specProbe
 	// own is the first environment made on the chain, most often the only
@@ -430,9 +432,11 @@ func (m *Model) gaveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol
 // body of a class with parameters, whose defaults need not be values it is ever
 // used with, nor of a type its own declaration is reported for.
 func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
-	if c.recursion > 0 && b.env != nil && b.tc != nil {
-		b.tc.recursion += c.recursion
-		b.tc.limited = b.tc.limited || c.limit
+	if c.recursion > 0 && b.env != nil {
+		if b.env.specRecursion < math.MaxInt32/2 {
+			b.env.specRecursion += c.recursion
+		}
+		b.env.specLimited = b.env.specLimited || c.limit
 	}
 	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || inGenericClass(b.scope) || b.m.declaredLoop(sym, b.building) {
 		return

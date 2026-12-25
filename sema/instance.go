@@ -72,7 +72,7 @@ func (in *Instance) Recursion() (n int, limited bool) {
 	if in.env == nil {
 		return 0, false
 	}
-	return in.tc.recursion, in.tc.limited
+	return int(in.env.specRecursion), in.env.specLimited
 }
 
 // NewInstance returns an Instance for env, which may be nil for a module's

@@ -178,6 +178,11 @@ type Env struct {
 	tc     *typeCache
 	active map[*Symbol]bool
 	limit  bool
+	// specLimited is set once a question asked in this environment met a
+	// limit on specializations (see binder.answered), and specRecursion adds
+	// up specChain.recursion. They fit where limit leaves room.
+	specLimited   bool
+	specRecursion int32
 	// nest counts the top-level evaluations running on this environment, and
 	// entrySteps and entryObjects are the counters when the outermost began
 	// (see binder.evaluation).
