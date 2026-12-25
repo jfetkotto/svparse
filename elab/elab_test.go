@@ -521,6 +521,10 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Members of a class that lead back to themselves through a specialization
+	// of it (LRM 6.18, 8.25), in instances with parameters of their own.
+	f.Add("module n #(int P = 1); class C #(int i = P); typedef C#(i+P)::A A; endclass C#(P)::A x; class D; localparam int V = E#(1)::V; endclass class E #(int i = 0); localparam int V = D::V; endclass logic [E#(P)::V:0] y; endmodule module m; n #(2) u(); n #(3) v(); endmodule")
+	f.Add("interface f #(int i = 0); class C #(int j = 0, int k = $bits(C#(j+1)::A)); typedef logic [k:0] A; endclass typedef C#(i)::A T; endinterface module s(f p); typedef p.T T; T x; endmodule module m; f #(3) u(); s v(u); for (genvar g = 0; g < 2; g++) begin : b class C #(int i = g); typedef C#(i+1)::A A [$]; endclass C#(g)::A x; end endmodule")
 	// Indexed calls with the iterator in their arguments (LRM 7.12, 13.5).
 	f.Add("module sub; function int f(int a); return a; endfunction endmodule module sub2; int f; endmodule module m; sub u[2](); sub2 w[2](); typedef struct { int v; } s_t; s_t q[$], qq[$]; int r; initial begin r = q.sum() with (u[1].f(item.v) + w[0].f(item.v)); qq = q.find(x) with (u[1].f(x.v) > 0); r = q.sum(w) with (w[1].f(1)); end endmodule")
 	// Indexed calls in unrestricted and restricted object constraints (LRM 18.7).

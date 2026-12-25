@@ -70,7 +70,16 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 	}
 	here := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
 	defer here.evaluation()()
-	inside := &binder{m: b.m, scope: sym.Child, quiet: true, building: b.building}
+	chain := b.chain()
+	site := specSite{class: cl}
+	if len(ovs) > 0 {
+		site.at = &ovs[0]
+	}
+	if !chain.follow(specRef{sym: sym, site: site, from: b.site()}) {
+		return nil, false, nil
+	}
+	defer chain.done()
+	inside := onChain(&binder{m: b.m, scope: sym.Child, quiet: true, building: b.building}, chain)
 	defer inside.evaluation()()
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
@@ -98,8 +107,10 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 			continue
 		}
 		if spenv == nil {
-			spenv = &Env{Params: params, Types: types, MaxSteps: here.environment().MaxSteps}
+			spenv = newSpecEnv(chain, site)
+			spenv.Params, spenv.Types, spenv.MaxSteps = params, types, here.environment().MaxSteps
 		}
+		spenv.spec.site.step++
 		// A default is taken as the same value written as an override would
 		// be, so that C#() and C#(5) of "parameter P = 5" are one
 		// specialization (LRM 8.25 b): the same value of the same type.
@@ -153,7 +164,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 		} else {
 			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building}
 			defer at.evaluation()()
-			target = at.typeOfSymbol(psym)
+			target = at.typeOfParam(psym)
 			if len(at.diags()) != 0 {
 				return Const{}, nil, false, nil
 			}
@@ -188,6 +199,21 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 		return Const{}, nil, false, nil
 	}
 	return c, signedAs(&p.Type, inside.overrideType(p, be.Type())), len(inside.diags()) == 0, nil
+}
+
+// typeOfParam is the declared type of the class parameter psym, for a
+// specialization that b's environment gives the values worked out so far.
+func (b *binder) typeOfParam(psym *Symbol) Type {
+	if b.env.spec == nil {
+		return b.typeOfSymbol(psym)
+	}
+	chain := b.env.spec.chain
+	if !chain.follow(specRef{sym: psym, from: b.env.spec.site}) {
+		return Invalid // specializationRules reports it
+	}
+	defer chain.done()
+	chain.made()
+	return b.typeOfSymbol(psym)
 }
 
 // incompatibleOverride picks from ds, what binding the value e of a class
@@ -231,13 +257,23 @@ func mentionsUntypedParam(s *Scope, e ast.Expr) bool {
 }
 
 // inSpecialization runs f with the parameter values of the specialization t,
-// so that the members of the class are typed for them (LRM 8.25).
-func (b *binder) inSpecialization(t *Class, f func()) {
+// so that the members of the class are typed for them (LRM 8.25), to find the
+// type of the member sym or, if value is set, its value. It reports false,
+// with f not run, if that is what is being found already: the member depends
+// on itself.
+func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, f func()) bool {
 	if len(t.params)+len(t.types) == 0 {
 		f()
-		return
+		return true
 	}
-	ie := &Env{Params: t.params, Types: t.types}
+	chain := b.chain()
+	if !chain.follow(specRef{sym: sym, spec: t.key, value: value}) {
+		return false
+	}
+	defer chain.done()
+	chain.made()
+	ie := newSpecEnv(chain, specSite{class: t.declared()})
+	ie.Params, ie.Types = t.params, t.types
 	if b.env != nil {
 		ie.MaxSteps = b.env.MaxSteps
 	}
@@ -245,6 +281,7 @@ func (b *binder) inSpecialization(t *Class, f func()) {
 	b.env, b.tc = ie, ie.types()
 	defer func() { b.env, b.tc = env, tc }()
 	f()
+	return true
 }
 
 // ownedType is t, the type of sym reached through the instance path owner, as

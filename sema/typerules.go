@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -99,7 +100,9 @@ func (c *nameChecker) selfReferenceRules(s *Scope, td *ast.Typedef) {
 		return // a forward declaration of a type checked where it is defined
 	}
 	if !c.reachesCycle(sym) {
-		return // nearly every type, settled once however many refer to it
+		// Nearly every type, settled once however many refer to it.
+		c.specializationRules(sym, td.Pos())
+		return
 	}
 	var members []ast.Variable
 	switch u := td.Underlying.(type) {
@@ -186,42 +189,100 @@ func (c *nameChecker) leadsTo(s *Scope, n ast.Node, target *Symbol, seen map[*Sy
 // defines C in terms of itself. One that can be overridden is left out: an
 // instance may give it a type that closes no cycle.
 func typedefRefs(s *Scope, n ast.Node) []*Symbol {
+	return slices.DeleteFunc(refsIn(s, n), func(sym *Symbol) bool {
+		if _, ok := sym.Decl.(*ast.Typedef); ok {
+			return false
+		}
+		p, ok := sym.Decl.(*ast.Parameter)
+		return !ok || sym.Kind != SymTypeParam || p.DefaultExpr == nil || !ParamIsLocal(sym)
+	})
+}
+
+// references are the typedefs, parameters, variables and functions that n,
+// written in scope s, names, and the parameters of the classes it names, which
+// a specialization of them needs.
+func references(s *Scope, n ast.Node) []*Symbol {
 	var out []*Symbol
+	for _, sym := range refsIn(s, n) {
+		switch d := sym.Decl.(type) {
+		case *ast.Typedef, *ast.Parameter, *ast.Variable, *ast.Function:
+			out = append(out, sym)
+		case *ast.Class:
+			if sym.Child == nil {
+				continue
+			}
+			for i := range d.Params {
+				if p, ok := sym.Child.Own(d.Params[i].Name); ok {
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// refsIn is what each type name and expression name in n, written in scope s,
+// stands for.
+func refsIn(s *Scope, n ast.Node) []*Symbol {
 	if n == nil {
 		return nil
 	}
-	refer := func(sym *Symbol) {
-		if sym == nil {
-			return
+	w := refWalk{s: s}
+	ast.Inspect(n, w.visit)
+	return w.found
+}
+
+type refWalk struct {
+	s     *Scope
+	found []*Symbol
+}
+
+func (w *refWalk) refer(sym *Symbol) {
+	if sym != nil {
+		w.found = append(w.found, sym)
+	}
+}
+
+func (w *refWalk) visit(n ast.Node) bool {
+	switch x := n.(type) {
+	case *ast.Type:
+		switch {
+		case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
+		case x.PackageQualifier != "":
+			segs := splitQual(x.PackageQualifier)
+			w.refer(w.s.LookupQualifiedAt(append(segs[:len(segs):len(segs)], x.Name), x.Position).Symbol)
+			if len(x.QualifierOverrides) > 0 && x.QualifierSegment < len(segs) {
+				w.refer(lookupPath(w.s, segs[:x.QualifierSegment+1]))
+			}
+			for i, ov := range x.ScopeOverrides {
+				if len(ov) > 0 && i < len(segs) {
+					w.refer(lookupPath(w.s, segs[:i+1]))
+				}
+			}
+		default:
+			w.refer(w.s.LookupAt(x.Name, x.Position).Symbol)
 		}
-		if _, ok := sym.Decl.(*ast.Typedef); ok {
-			out = append(out, sym)
-		}
-		if p, ok := sym.Decl.(*ast.Parameter); ok && sym.Kind == SymTypeParam && p.DefaultExpr != nil && ParamIsLocal(sym) {
-			out = append(out, sym)
+	case *ast.Ident:
+		w.refer(w.s.LookupAt(x.Name, x.Pos()).Symbol)
+	case *ast.ScopedName:
+		if path, ok := scopedPath(x); ok {
+			w.refer(w.s.LookupQualified(path).Symbol)
+			// The names before the last are scopes, not references; the
+			// values given to them, "C#($bits(a_t))::b_t", are.
+			for i, ov := range scopedOverrides(x) {
+				if len(ov) > 0 && i < len(path)-1 {
+					w.refer(lookupPath(w.s, path[:i+1]))
+				}
+				for j := range ov {
+					if ov[j].ValueExpr != nil {
+						ast.Inspect(ov[j].ValueExpr, w.visit)
+					}
+				}
+			}
+			return false
 		}
 	}
-	ast.Inspect(n, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.Type:
-			switch {
-			case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
-			case x.PackageQualifier != "":
-				refer(s.LookupQualifiedAt(append(splitQual(x.PackageQualifier), x.Name), x.Position).Symbol)
-			default:
-				refer(s.LookupAt(x.Name, x.Position).Symbol)
-			}
-		case *ast.Ident:
-			refer(s.LookupAt(x.Name, x.Pos()).Symbol)
-		case *ast.ScopedName:
-			if pkg, ok := x.Scope.(*ast.Ident); ok {
-				refer(s.LookupQualified([]string{pkg.Name, x.Name}).Symbol)
-				return false
-			}
-		}
-		return true
-	})
-	return out
+	return true
 }
 
 // definition is what the typedef or type parameter sym is defined by: the

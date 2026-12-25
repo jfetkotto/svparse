@@ -511,7 +511,9 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	// names are not visible there. So it is one type, resolved once in the
 	// model's cache, not again in every instance's private one: cva6 asks
 	// for its configuration struct in each generate block's condition.
-	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) {
+	// (The name check's probe for cycles works everything out for itself, see
+	// specChain.)
+	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) && !b.probing() {
 		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
 		t := sub.typedefType(sym)
 		b.set.AddAll(sub.set.Sorted())

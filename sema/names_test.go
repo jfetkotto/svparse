@@ -123,6 +123,15 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")
 	// Class parameter overrides that cannot be assigned to their parameter (LRM 6.20.2).
 	f.Add("typedef enum {X, Y} e_t; class C #(e_t P = X, int N = 0); typedef int t; endclass class G #(type T = int); endclass module m; C #(1) a; C #(X, a) b; G #(C #(1, '{1})) g; typedef C #(.P(Y), .N(\"s\"))::t u; class E extends C #(1); endclass endmodule")
+	// Members of a class that lead back to themselves through a specialization
+	// of it, and ones that only seem to (LRM 6.18, 8.25).
+	f.Add("class C #(int i = 0); typedef C#(1)::A A; endclass module m; C c; endmodule")
+	f.Add("class C #(int i = 0); typedef C#(i+1)::A A; A v; function A f(A x); endfunction endclass module m; C#(2)::A x; int y = $bits(C#(3)::A); endmodule")
+	f.Add("class C #(type T = int); typedef C#(C#(T))::A A; endclass class S #(string s = \"ab\"); typedef S#({s,s})::A A; endclass module m; C#(byte)::A x; S c; endmodule")
+	f.Add("typedef class D; class C #(int i = 0); typedef struct { D#(2*i)::B x; D#(2*i+1)::B y; } A; endclass class D #(int i = 0); typedef C#(i+1)::A B [$]; endclass module m; C#(3)::A x; endmodule")
+	f.Add("class C #(int i = 0, int j = $bits(C#(i+1)::A), type T = C#(i+1)::B); typedef logic [j:0] A; typedef int B; endclass module m; C#(2)::A x; endmodule")
+	f.Add("typedef class C; class D; static C#(1) h; localparam int V = C#(1)::V; endclass class C #(int i = 0, logic [$bits(D::h.v):0] j = 0); logic v; localparam V = D::V; endclass module m; C#(3) c; int y = $bits(c.v); localparam X = C#(3)::V; endmodule")
+	f.Add("class C #(int a = 1, int b = $bits(C#(a, 4)::A)); typedef logic [b-1:0] A; C#(a+1) n; endclass class W #(type T = int); typedef T X; endclass module m; W#(W#(C#(2)::A)::X)::X x; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)

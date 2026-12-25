@@ -34,7 +34,8 @@ import (
 // works out (one with a member typed through a hierarchical name, which
 // binds with the hierarchy elaboration gave it while building), and class
 // parameter overrides, good and bad, checked as
-// they are made.
+// they are made, and members of specializations that lead through others of
+// their class, some back to themselves.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -47,6 +48,9 @@ func concurrentSource(n int) string {
   typedef node node_t; class via extends node_t; endclass
   function automatic int cyc(cyc_a a, via v, node n); n = 1 ? v : n; return a.w + (n == null); endfunction
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
+  typedef class lp; class lq; typedef lp #(1)::A B; localparam int V = lp #(1)::V; static lp #(2) h; endclass
+  class lp #(int i = 0, int j = $bits(lp #(i, 2)::D), type U = lp #(i+1)::A); typedef lp #(i+1)::A A; typedef struct { lp #(2*i)::S x; lp #(2*i+1)::S y; } S; typedef logic [j:0] D; typedef lq::B E [$bits(lq::h.v)]; localparam int V = lq::V; D v; endclass
+  typedef lp #(3)::D ld_t; typedef lp #(4)::S ls_t;
   typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
   function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
@@ -80,6 +84,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   logic [sum(3):0] w; logic [D-1:0] dw; logic [M1:0] mc;
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
   logic [7:0] huge [W * 4194304]; localparam logic [7:0] LB [2048][1024] = '{default: 8'h1};
+  lp #(W)::A la; lp #(W)::E le; ld_t ld; ls_t ls; logic [lp #(5)::V:0] lv; assign ld = $bits(lp #(W)::D);
   logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
@@ -239,7 +244,7 @@ func TestQueriesBeforeAPassHideNothing(t *testing.T) {
 		`module m #(parameter type T = nope_t); T v; endmodule`,
 		`class C #(int P = 1); endclass module m; function automatic C #(1,2) f(); return null; endfunction initial $display(f()); endmodule`,
 		`class C #(int P = 1); endclass module m; function automatic int f(C #(1,2) h); return 0; endfunction int x; initial x = f(null); endmodule`,
-	}, claimShapes...) {
+	}, slices.Concat(claimShapes, loopShapes())...) {
 		toks, _ := preprocessor.Preprocess("c.sv", src, nil)
 		f, _ := parser.Parse("c.sv", toks)
 		pass := func(queryFirst bool) []string {

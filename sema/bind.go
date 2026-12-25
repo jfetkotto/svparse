@@ -469,8 +469,10 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	if spec := b.specializationOf(e, res.Symbol); spec != nil {
 		// A parameter of "C#(4)::P" has the value, and the type, the
 		// specialization gives it (LRM 8.25.1), not the default one.
-		var t Type
-		b.inSpecialization(spec, func() { t = b.typeOfSymbol(res.Symbol) })
+		var t Type = Invalid
+		if !b.inSpecialization(spec, res.Symbol, false, func() { t = b.typeOfSymbol(res.Symbol) }) {
+			b.dependsOnItself(res.Symbol)
+		}
 		return &BName{exprInfo: exprInfo{t, e}, Sym: res.Symbol, Spec: spec}
 	}
 	return b.nameOf(e, res.Symbol)
@@ -1232,8 +1234,8 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 				if !spec && b.otherSpecialization(x, sym) {
 					return &BMember{exprInfo{Invalid, e}, x, name, sym}
 				}
-				var ty Type
-				b.inSpecialization(t, func() {
+				var ty Type = Invalid
+				b.inSpecialization(t, sym, false, func() {
 					ty = b.typeOfSymbol(sym)
 					if sym.Kind == SymFunction {
 						ty = b.returnType(sym)

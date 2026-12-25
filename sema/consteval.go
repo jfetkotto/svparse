@@ -225,6 +225,9 @@ type Env struct {
 	// instances up to the root (LRM 23.8, 23.8.1). A call bound with it is
 	// checked as a call of what it finds. Elaboration sets it.
 	Subroutines SubroutineFinder
+	// spec is set on an environment made to resolve a member of a class
+	// specialization, for as long as that takes (see specChain).
+	spec *specPlace
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -644,7 +647,9 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 	if n.Spec != nil {
 		var c Const
 		var ok bool
-		b.inSpecialization(n.Spec, func() { c, ok = b.evalSymbol(n) })
+		if !b.inSpecialization(n.Spec, n.Sym, true, func() { c, ok = b.evalSymbol(n) }) {
+			b.dependsOnItself(n.Sym)
+		}
 		return c, ok
 	}
 	if n.Via == nil {
@@ -715,7 +720,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	if env.active[sym] {
-		b.errorf(diag.CodeCircularParameter, "6.20.1", sym.Pos(), "parameter %q depends on itself", sym.Name)
+		b.dependsOnItself(sym)
 		return Const{}, false
 	}
 	env.active[sym] = true
@@ -777,6 +782,11 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		b.m.defaultParams.Store(sym, c)
 	}
 	return c, true
+}
+
+// dependsOnItself reports the parameter sym, whose value leads back to it.
+func (b *binder) dependsOnItself(sym *Symbol) {
+	b.errorf(diag.CodeCircularParameter, "6.20.1", sym.Pos(), "parameter %q depends on itself", sym.Name)
 }
 
 func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {

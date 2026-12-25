@@ -731,12 +731,59 @@ note under it. The history of how v2.0.1 was built is in git.
       used as `localparam int W = L;` are reported as not constant; slang
       accepts both. LRM 11.12 and 11.2.1 do not say whether a let
       expression may be constant, so this needs a reading first.
-- [ ] `bugfix/class-typedef-of-own-specialisation-overflow`: `class C
+- [x] `bugfix/class-typedef-of-own-specialisation-overflow`: `class C
       #(int i = 0); typedef C#(1)::A A; endclass module m; C c; endmodule`
-      overflows the stack (`svparse check` crashes): resolving the typedef
+      overflowed the stack (`svparse check` crashed): resolving the typedef
       specialises C, whose typedef resolves the specialisation again, each
       time in a new binder (`overriddenTypedef`, `classEnv`), so nothing
-      sees the cycle. Found by `FuzzCheckNames`. Already so on devel.
+      saw the cycle. Found by `FuzzCheckNames`. The environments made on
+      the way from one question now share what is being followed
+      (`sema/specchain.go`), and a typedef or class parameter that needs
+      itself is reported (LRM 6.18), also where the values differ every time
+      (`C#(i+1)::A`), through other classes, parameter defaults, dimensions
+      and members. The same recursion through a parameter's value
+      (`class D; localparam int V = C#(1)::V; endclass class C #(int i = 0);
+      localparam int V = D::V; endclass`) overflowed too and is reported as
+      a parameter that depends on itself.
+- [ ] `bugfix/large-constant-string-panics`: a constant string of 512 KiB or
+      more (nine localparams, each eight copies of the last, given to a
+      class parameter) panics in `svint.FromString` (`index out of range
+      [65535] with length 0`), which ends the process. slang accepts it.
+      Already so on devel.
+- [ ] `perf/specialised-members-resolved-again`: a member named through a
+      specialisation (`K#(1)::A`) is worked out at every reference, so
+      classes of `typedef struct { K1#(1)::A x; K1#(2)::A y; } A;`, each
+      naming the next, take time and memory that double with each class (40
+      never finish), and a plain chain of 3000 takes 15 s. There is no cycle
+      in either. slang makes each specialisation once. Already so on devel.
+- [ ] `bugfix/type-parameter-through-specialisation`: `C#(1, byte)::T`, a
+      type parameter named through a specialisation, has no type (`$bits` of
+      it is reported as not constant), and one whose default leads back to
+      itself (`class C #(int i = 0, type T = C#(i+1)::T);`) is accepted
+      without a word; slang takes the byte and reports the second (LRM
+      8.25.1). Already so on devel.
+- [ ] `bugfix/typedef-through-type-parameter-scope`: `class S #(type T = Z);
+      typedef T::A A; endclass` reports `A` as an unknown type, though LRM
+      8.23 lets a typedef use a type parameter as the prefix; slang accepts
+      it. Already so on devel.
+- [ ] `bugfix/finite-parameter-recursion`: `class F #(int n = 1); localparam
+      int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` reports `V` as
+      depending on itself, though each specialisation has a V of its own
+      (LRM 8.25) and the conditional ends the recursion. slang reports
+      possibly infinite recursion. LRM does not say whether naming a
+      specialisation needs all of it, so this needs a decision first.
+      Already so on devel.
+- [ ] `bugfix/package-class-parameter-cycle`: a cycle of parameter values
+      through a class of a package or of `$unit` (`package p; typedef class
+      E; localparam int X = E::V; class E; localparam int V = X; endclass
+      endpackage`, used as `logic [p::X:0] y;`) is accepted, the value left
+      unknown without a word; in a module it is reported. Already so on
+      devel.
+- [ ] `bugfix/class-member-type-cycle`: the declared type of a class
+      variable, or the return type of a method, that leads back to itself
+      (`static logic [$bits(C#(i+1)::x):0] x;`, `static function logic
+      [$bits(C#(i+1)::f()):0] f();`) is accepted without a word; slang
+      reports each. Already so on devel.
 - [ ] `bugfix/out-of-block-return-type-declaration`: LRM 8.24's rule that a
       name in a prototype and in the out-of-block declaration's header
       resolve to the same declaration is checked for argument types only,

@@ -24,7 +24,30 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 		return nil, false
 	}
 	segs := splitQual(t.PackageQualifier)
-	env := &Env{MaxSteps: b.environment().MaxSteps}
+	chain := b.chain()
+	ref := specRef{sym: sym, from: b.site()}
+	if len(t.QualifierOverrides) > 0 {
+		ref.site.at = &t.QualifierOverrides[0]
+	} else {
+		for _, ov := range t.ScopeOverrides {
+			if len(ov) > 0 {
+				ref.site.at = &ov[0]
+				break
+			}
+		}
+	}
+	if ref.site.at == nil {
+		return nil, false
+	}
+	if !chain.follow(ref) {
+		// The typedef, or a parameter of its class, is defined in terms of
+		// itself, which LRM 6.18 forbids. The name check reports it from the
+		// declarations (selfReferenceRules, specializationRules).
+		return Invalid, true
+	}
+	defer chain.done()
+	env := newSpecEnv(chain, ref.site)
+	env.MaxSteps = b.environment().MaxSteps
 	for i := range segs {
 		var ov []ast.ParamOverride
 		switch {
@@ -49,6 +72,7 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 			return nil, false
 		}
 	}
+	chain.made()
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
 	typ := nb.typedefType(sym)
 	b.set.AddAll(nb.diags())
@@ -80,6 +104,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		if decl == nil || psym == nil || po.ValueExpr == nil {
 			return false
 		}
+		env.spec.site.step++
 		if decl.Type.Name == "type" {
 			typ := b.typeFromName(po.ValueExpr)
 			if IsInvalid(typ) {
@@ -94,7 +119,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		// Evaluated as the specialization's own value is (classValueOverride):
 		// in the context of the parameter's type, or giving an untyped one its
 		// type (LRM 6.20.2).
-		inside := &binder{m: b.m, scope: cs, quiet: true, building: b.building}
+		inside := onChain(&binder{m: b.m, scope: cs, quiet: true, building: b.building}, env.spec.chain)
 		c, vt, ok, _ := b.classValueOverride(inside, psym, decl, po.ValueExpr, env)
 		if !ok {
 			return false
@@ -121,7 +146,14 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		if _, set := env.Types[psym]; set {
 			continue
 		}
-		if typ := nb.typeFromName(d.DefaultExpr); !IsInvalid(typ) {
+		env.spec.site.step++
+		if !env.spec.chain.follow(specRef{sym: psym, from: env.spec.site}) {
+			continue // specializationRules reports it
+		}
+		env.spec.chain.made()
+		typ := nb.typeFromName(d.DefaultExpr)
+		env.spec.chain.done()
+		if !IsInvalid(typ) {
 			if env.Types == nil {
 				env.Types = map[*Symbol]Type{}
 			}
