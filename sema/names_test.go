@@ -93,6 +93,7 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 func FuzzCheckNames(f *testing.F) {
 	// A callee above a value of its name in a package (LRM 26.2), and local
 	// formals that follow one with unpacked dimensions (LRM 16.8.2).
+	f.Add("package p; class A #(int n = 1, type T = logic [n:0]); localparam int V = n + $bits(T); typedef enum int {E = V} e; T v; class In #(int k = n); localparam int I = V + k; endclass static function T g(T a); return a; endfunction static function int r(int k); return k <= 0 ? n : A#(n+1)::r(k-1); endfunction endclass endpackage module s #(int P = 1); class B #(int n = P) extends p::A#(n + P); static p::A#(n) h; typedef p::A#(n, B#(n+1)) H; localparam int U = p::A#(n)::In#(P)::I + $bits(h.v) + H::E + V + p::A#(n)::r(3); function void f(); h = this; v = h.g(v); endfunction endclass B#(2) b; for (genvar i = 0; i < 2; i++) begin : g class C #(int j = i); localparam int V = B#(i+j)::U; endclass logic [C#(3)::V:0] x; end endmodule module m; s #(3) a(); s c(); endmodule")
 	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")
 	// Calls above a value of the same name declared below (LRM 6.5, 23.8.1),
 	// and calls of a sequence's local variables and formals (LRM 16.8.2, 16.10).
