@@ -178,6 +178,12 @@ type Env struct {
 	tc     *typeCache
 	active map[*Symbol]bool
 	limit  bool
+	// specLimited is set once a question asked in this environment met a
+	// limit on specializations (see binder.answered), and specRecursion adds
+	// up specChain.recursion. They fit where limit leaves room.
+	specLimited   bool
+	gaveUp        bool // see GaveUp
+	specRecursion int32
 	// nest counts the top-level evaluations running on this environment, and
 	// entrySteps and entryObjects are the counters when the outermost began
 	// (see binder.evaluation).
@@ -225,6 +231,9 @@ type Env struct {
 	// instances up to the root (LRM 23.8, 23.8.1). A call bound with it is
 	// checked as a call of what it finds. Elaboration sets it.
 	Subroutines SubroutineFinder
+	// chain is set on an environment made to resolve a member of a class
+	// specialization, for as long as that takes (see specChain).
+	chain *specChain
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -483,6 +492,10 @@ func (b *binder) eval(be BoundExpr) (Const, bool) {
 	if env.limit {
 		return Const{}, false
 	}
+	if p := b.probing(); p != nil && !p.plain {
+		c, _, ok := b.probeValue(be)
+		return c, ok
+	}
 	b.refusing = append(b.refusing, false)
 	c, ok := b.evalIn(env, be)
 	k := len(b.refusing) - 1
@@ -642,10 +655,17 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
 	if n.Spec != nil {
-		var c Const
-		var ok bool
-		b.inSpecialization(n.Spec, func() { c, ok = b.evalSymbol(n) })
-		return c, ok
+		r := b.inSpecialization(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
+			c, ok := b.evalSymbol(n)
+			if !ok {
+				return specResult{}
+			}
+			return specResult{val: &c}
+		})
+		if r.val == nil {
+			return Const{}, false
+		}
+		return *r.val, true
 	}
 	if n.Via == nil {
 		return b.evalSymbol(n)
@@ -689,8 +709,12 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 // value depends on itself is an error.
 func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	env := b.environment()
+	b.enclosing(sym)
 	if c, ok := env.cache[sym]; ok {
 		return c, true
+	}
+	if p := b.probing(); p != nil {
+		return b.probeParamValue(p, env, sym)
 	}
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
 	if v, ok := b.m.pkgParams.Load(sym); ok && shared {
@@ -715,7 +739,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	if env.active[sym] {
-		b.errorf(diag.CodeCircularParameter, "6.20.1", sym.Pos(), "parameter %q depends on itself", sym.Name)
+		b.dependsOnItself(sym)
 		return Const{}, false
 	}
 	env.active[sym] = true
@@ -752,6 +776,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	info := b.paramBound(sym, decl)
+	if stopped(info.typ) {
+		return b.noValue()
+	}
 	if info.bound == nil {
 		return Const{}, false
 	}
@@ -777,6 +804,11 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		b.m.defaultParams.Store(sym, c)
 	}
 	return c, true
+}
+
+// dependsOnItself reports the parameter sym, whose value leads back to it.
+func (b *binder) dependsOnItself(sym *Symbol) {
+	b.errorf(diag.CodeCircularParameter, "6.20.1", sym.Pos(), "parameter %q depends on itself", sym.Name)
 }
 
 func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
@@ -1295,6 +1327,9 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		parts = append(parts, c.Int)
 	}
 	if allString {
+		if b.tooLong(sb.Len()) {
+			return Const{}, false
+		}
 		return strConst(sb.String()), true
 	}
 	if len(parts) == 0 {
@@ -1425,6 +1460,9 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	}
 	v := svint.Replicate(int(k), svint.Concat(parts...))
 	if !v.Valid() {
+		if b.tooLong(svint.MaxWidth) {
+			return Const{}, false
+		}
 		return b.notConst("11.4.12.1", n.src, "replication is too wide")
 	}
 	return intConst(v), true

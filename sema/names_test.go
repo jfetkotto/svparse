@@ -123,6 +123,22 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("module m; for (genvar i = 0; i < 2; i++) begin : g assign y[i] = i; end endmodule")
 	// Class parameter overrides that cannot be assigned to their parameter (LRM 6.20.2).
 	f.Add("typedef enum {X, Y} e_t; class C #(e_t P = X, int N = 0); typedef int t; endclass class G #(type T = int); endclass module m; C #(1) a; C #(X, a) b; G #(C #(1, '{1})) g; typedef C #(.P(Y), .N(\"s\"))::t u; class E extends C #(1); endclass endmodule")
+	// Members of a class that lead back to themselves through a specialization
+	// of it, and ones that only seem to (LRM 6.18, 8.25).
+	f.Add("class C #(int i = 0); typedef C#(1)::A A; endclass module m; C c; endmodule")
+	f.Add("class C #(int i = 0); typedef C#(i+1)::A A; A v; function A f(A x); endfunction endclass module m; C#(2)::A x; int y = $bits(C#(3)::A); endmodule")
+	f.Add("class C #(type T = int); typedef C#(C#(T))::A A; endclass class S #(string s = \"ab\"); typedef S#({s,s})::A A; endclass module m; C#(byte)::A x; S c; endmodule")
+	f.Add("typedef class D; class C #(int i = 0); typedef struct { D#(2*i)::B x; D#(2*i+1)::B y; } A; endclass class D #(int i = 0); typedef C#(i+1)::A B [$]; endclass module m; C#(3)::A x; endmodule")
+	f.Add("class C #(int i = 0, int j = $bits(C#(i+1)::A), type T = C#(i+1)::B); typedef logic [j:0] A; typedef int B; endclass module m; C#(2)::A x; endmodule")
+	f.Add("typedef class C; class D; static C#(1) h; localparam int V = C#(1)::V; endclass class C #(int i = 0, logic [$bits(D::h.v):0] j = 0); logic v; localparam V = D::V; endclass module m; C#(3) c; int y = $bits(c.v); localparam X = C#(3)::V; endmodule")
+	f.Add("class C #(int a = 1, int b = $bits(C#(a, 4)::A)); typedef logic [b-1:0] A; C#(a+1) n; endclass class W #(type T = int); typedef T X; endclass module m; W#(W#(C#(2)::A)::X)::X x; endmodule")
+	// Lists of types, functions that recurse to an end or past the limit, and
+	// cycles through the base class or a value alone.
+	f.Add("class Nil; logic [7:0] v; endclass class Cons #(type T = Nil); static T t; typedef logic [$bits(t.v)+8:0] D; D v; endclass module m; Cons#(Cons#(Nil)) c; if ($bits(c.v) != 24) $error(\"w\"); endmodule")
+	f.Add("class C #(int i = 0); static function int f(); if (i <= 7) return 1; return $bits(C#(i+1)::A) + $bits(C#(i/2)::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; C#(i+1) h; A v; endclass module m; C#(8)::A x; C#(3) y; if ($bits(y.v) == 3) $error(\"w\"); endmodule")
+	f.Add("class C #(string s = \"ab\"); static function int f(); if (s == \"ab\") return 1; return $bits(C#({4{s}})::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(\"abc\")::A x; endmodule")
+	f.Add("module m; localparam int W = 3; class C #(int i = 5, int j = $bits(C#(i-1)::A)); static function int g(int a); return $bits(C#(i-1)::A) + a; endfunction localparam int W = int'(W) + 1; localparam int V = {2{C#(i+1)::V[3:0]}}; typedef logic [((i <= 0) ? 0 : g(W)):0] A; typedef logic [(i > 0 && g(j) > 0):0] B; endclass C#(3)::A x; C#(.i(2))::B y; endmodule")
+	f.Add("class B #(type T = int); typedef T A; endclass class C #(int i = 0) extends B#(C#(i+1)::A); localparam int V = C#(i+1)::V; endclass module m; C#(2)::A x; logic [C#(2)::V:0] y; endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -134,9 +150,12 @@ func FuzzCheckNames(f *testing.F) {
 			// types that cannot be (see CheckNames), class parameter values
 			// that cannot be assigned to their parameter (LRM 6.20.2), and a
 			// declaration after a use that a wildcard import supplied (LRM 26.3).
+			// It reports a class parameter that depends on itself (LRM 6.20.1),
+			// and a reference to a class member that is more than svparse follows.
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
 				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat &&
-				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration {
+				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration &&
+				d.Code != diag.CodeCircularParameter && d.Code != diag.CodeConstantLimit {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

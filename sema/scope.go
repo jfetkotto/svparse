@@ -278,6 +278,15 @@ type Model struct {
 	iterScopes   map[*ast.Call]*Scope  // the scope of an array method's with clause, by call
 	iterIndex    map[*Symbol]*Symbol   // the "item.index" of an iterator symbol
 	patternVars  map[*ast.PatternBind]patternVar
+
+	// givenUp and probed are what questions about members of
+	// specializations ran into (see specchain.go).
+	givenUpMu sync.RWMutex
+	givenUp   map[specKey][]givenUp
+	// specSteps counts the members of specializations worked out so far, for
+	// tests of what is worked out again.
+	specSteps atomic.Int64
+	probed    sync.Map // *Symbol to probeResult
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose

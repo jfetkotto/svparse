@@ -35,6 +35,13 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 	switch n.Name {
 	case "$bits":
+		if len(n.Args) == 1 {
+			if l, ok := n.Args[0].(*laterType); ok {
+				now := *n
+				now.Args = b.laterArgs(l)
+				n = &now
+			}
+		}
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
 		// type is a parameter's, known only now: the same diagnostic.
@@ -217,6 +224,9 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if !ok {
 			return b.notConst("21.2.1", n.src, "%s with this format and these arguments is not a constant", n.Name)
 		}
+		if b.tooLong(len(text)) {
+			return Const{}, false
+		}
 		return strConst(text), true
 	case "$pow":
 		return real2(math.Pow)
@@ -251,6 +261,24 @@ func (b *binder) bitsOverLimit(e ast.Expr, t Type) {
 	b.errorf(diag.CodeBitsLimit, "", pos, "$bits of %s is more than %d, the most svparse counts", t, maxBitCount)
 }
 
+// laterArgs binds the type l now that its size is needed. It is the same each
+// time for one set of parameter values, so a loop binds it once, as it does the
+// rest of its body (typeCache.boundExprs), in the cache that has those values.
+func (b *binder) laterArgs(l *laterType) (args []BoundExpr) {
+	tc, key := b.cache(), boundKey{e: l.src}
+	private := tc.shared == nil && b.env != nil
+	if private {
+		if be, ok := cached(b, tc, boundExprs, key); ok {
+			return []BoundExpr{be}
+		}
+	}
+	b.withScope(l.in, func() { args = b.bindArgsSelf([]ast.Expr{l.src}) })
+	if private && len(args) == 1 && !IsInvalid(b.argType(&BCall{Args: args})) {
+		keep(b, tc, boundExprs, key, args[0])
+	}
+	return args
+}
+
 // argType is the type of a call's first argument: the type itself for a type
 // operand, else the expression's type. A type parameter is the type the
 // environment gives it, as "$bits(T)" is evaluated per instance.
@@ -272,6 +300,9 @@ func (b *binder) argType(n *BCall) Type {
 
 func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
 	t := b.argType(n)
+	if stopped(t) {
+		return b.noValue()
+	}
 	if IsInvalid(t) {
 		return Const{}, false
 	}
@@ -324,6 +355,9 @@ func dimensionsOf(t Type) ([]Range, int, bool) {
 // optional second argument picks the dimension (default 1).
 func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 	t := b.argType(n)
+	if stopped(t) {
+		return b.noValue()
+	}
 	if IsInvalid(t) {
 		return Const{}, false
 	}

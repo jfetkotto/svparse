@@ -337,7 +337,7 @@ var (
 )
 
 // IsInvalid reports whether t is Invalid (or nil).
-func IsInvalid(t Type) bool { return t == nil || t == Invalid }
+func IsInvalid(t Type) bool { return t == nil || t == Invalid || t == unfollowed }
 
 // TypeParam is a type parameter ("parameter type T = int"): a type that is
 // not known until the design is elaborated. It matches only itself.

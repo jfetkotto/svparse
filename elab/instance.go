@@ -452,7 +452,7 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 				e.addAll(ds)
 				p.TypeValue, p.Valid = t, !sema.IsInvalid(t)
 			}
-			if p.Valid {
+			if p.Valid || sema.GivenUp(p.TypeValue) {
 				if n.Env.Types == nil {
 					n.Env.Types = map[*sema.Symbol]sema.Type{}
 				}
@@ -472,7 +472,7 @@ func (e *elaborator) evalParams(n *Node, scope *sema.Scope, syms []*sema.Symbol,
 			c, ds := e.model.ParamValue(sym, n.Env)
 			e.addAll(ds)
 			p.Value, p.Valid = c, len(ds) == 0 && !c.Invalid()
-			if d, _ := sym.Decl.(*ast.Parameter); len(ds) == 0 && c.Invalid() && !e.standalone && !e.defaultFails(n, sym) && (d == nil || d.DefaultExpr != nil || !d.Assigned) {
+			if d, _ := sym.Decl.(*ast.Parameter); len(ds) == 0 && c.Invalid() && !e.standalone && !n.Env.GaveUp() && !e.defaultFails(n, sym) && (d == nil || d.DefaultExpr != nil || !d.Assigned) {
 				e.errorf(diag.CodeNotConstant, "6.20.1", sym.Pos(), "parameter %q has no value", sym.Name)
 			}
 		}

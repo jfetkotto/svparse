@@ -24,7 +24,43 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 		return nil, false
 	}
 	segs := splitQual(t.PackageQualifier)
-	env := &Env{MaxSteps: b.environment().MaxSteps}
+	var given *ast.ParamOverride
+	if len(t.QualifierOverrides) > 0 {
+		given = &t.QualifierOverrides[0]
+	} else {
+		for _, ov := range t.ScopeOverrides {
+			if len(ov) > 0 {
+				given = &ov[0]
+				break
+			}
+		}
+	}
+	if given == nil {
+		return nil, false
+	}
+	chain, starts := b.chain()
+	if starts {
+		defer func() { b.answered(chain, sym, t.Position) }()
+	}
+	if !chain.enter() {
+		return unfollowed, true
+	}
+	defer chain.leave()
+	env := chain.newEnv()
+	if p := chain.probe; p != nil {
+		ref := probeRef{sym: sym, site: specSite{at: given}, from: p.sites[b.env]}
+		if typ, ok := p.answers[ref]; ok {
+			return typ, true
+		}
+		if !p.follow(ref, false) {
+			// The typedef, or a parameter of its class, is defined in terms
+			// of itself, which LRM 6.18 forbids.
+			return unfollowed, true
+		}
+		defer p.done()
+		p.sites[env] = ref.site
+	}
+	env.MaxSteps = b.environment().MaxSteps
 	for i := range segs {
 		var ov []ast.ParamOverride
 		switch {
@@ -36,22 +72,41 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 		if len(ov) == 0 {
 			continue
 		}
-		var cs *Symbol
-		if i == 0 {
-			cs = b.scope.Lookup(segs[0]).Symbol
-		} else {
-			cs = b.scope.LookupQualified(segs[:i+1]).Symbol
-		}
+		cs := lookupPath(b.scope, segs[:i+1], t.Position)
 		if cs == nil || cs.Kind != SymClass || cs.Child == nil {
 			return nil, false
 		}
 		if !b.classEnv(env, cs.Child, ov) {
+			if chain.ended() {
+				return unfollowed, true
+			}
 			return nil, false
 		}
 	}
+	if chain.probe != nil {
+		chain.probe.made()
+	} else if starts && b.m.gaveUp(chain, sym, false, env.Params, env.Types) {
+		return unfollowed, true
+	} else if r, ok := chain.follow(b, sym, false, env.Params, env.Types); !ok {
+		return r.typ, true
+	}
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
 	typ := nb.typedefType(sym)
-	b.set.AddAll(nb.diags())
+	ds := nb.diags()
+	if chain.probe != nil {
+		chain.probe.remember(typ, b.env, env)
+	} else if len(ds) == 0 {
+		chain.done(specResult{typ: typ})
+	} else {
+		chain.done(specResult{})
+	}
+	if starts {
+		b.m.giveUp(chain, sym, false, env.Params, env.Types)
+	}
+	if chain.failed(starts) {
+		return unfollowed, true // what else failed did for want of this
+	}
+	b.set.AddAll(ds)
 	return typ, true
 }
 
@@ -62,6 +117,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 	if !ok {
 		return false
 	}
+	env.chain.probe.gives(env, cs)
 	for j, po := range ov {
 		name := po.Name
 		if name == "" {
@@ -80,6 +136,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		if decl == nil || psym == nil || po.ValueExpr == nil {
 			return false
 		}
+		env.chain.probe.step(env)
 		if decl.Type.Name == "type" {
 			typ := b.typeFromName(po.ValueExpr)
 			if IsInvalid(typ) {
@@ -94,7 +151,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		// Evaluated as the specialization's own value is (classValueOverride):
 		// in the context of the parameter's type, or giving an untyped one its
 		// type (LRM 6.20.2).
-		inside := &binder{m: b.m, scope: cs, quiet: true, building: b.building}
+		inside := onChain(&binder{m: b.m, scope: cs, quiet: true, building: b.building}, env.chain)
 		c, vt, ok, _ := b.classValueOverride(inside, psym, decl, po.ValueExpr, env)
 		if !ok {
 			return false
@@ -121,7 +178,10 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		if _, set := env.Types[psym]; set {
 			continue
 		}
-		if typ := nb.typeFromName(d.DefaultExpr); !IsInvalid(typ) {
+		env.chain.probe.step(env)
+		// If the question ends here, answered says so.
+		typ := b.followParam(psym, nb, func() Type { return nb.typeFromName(d.DefaultExpr) })
+		if !IsInvalid(typ) {
 			if env.Types == nil {
 				env.Types = map[*Symbol]Type{}
 			}

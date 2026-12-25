@@ -33,7 +33,7 @@ func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
 			}
 			path = append(path, n.Name)
 		}
-		w.c.classOverrides(w.scope, lookupPath(w.scope, path), n.Overrides)
+		w.c.classOverrides(w.scope, lookupPath(w.scope, path, n.Pos()), n.Overrides)
 	}
 	if s, ok := w.c.m.ScopeOf(n); ok && s != w.scope {
 		return &overrideWalker{c: w.c, scope: s}
@@ -41,15 +41,17 @@ func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
 	return w
 }
 
-// lookupPath finds the symbol path names from s: a name, or "a::b".
-func lookupPath(s *Scope, path []string) *Symbol {
+// lookupPath finds the symbol path, a name or "a::b" written at at, names from
+// s, as the binder does (LRM 26.3): a class declared below is passed over for
+// one of the same name further out.
+func lookupPath(s *Scope, path []string, at ast.Position) *Symbol {
 	if s == nil || len(path) == 0 {
 		return nil
 	}
 	if len(path) == 1 {
-		return s.Lookup(path[0]).Symbol
+		return s.LookupAt(path[0], at).Symbol
 	}
-	return s.LookupQualified(path).Symbol
+	return s.LookupQualifiedAt(path, at).Symbol
 }
 
 // exprPath is the names of "a::b" or "a", the scope of a ParameterizedName.
@@ -74,7 +76,7 @@ func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type) {
 		segs = nil
 	}
 	if len(t.ParamOverrides) > 0 {
-		c.classOverrides(s, lookupPath(s, append(segs[:len(segs):len(segs)], t.Name)), t.ParamOverrides)
+		c.classOverrides(s, lookupPath(s, append(segs[:len(segs):len(segs)], t.Name), t.Position), t.ParamOverrides)
 	}
 	for i := range segs {
 		var ov []ast.ParamOverride
@@ -85,7 +87,7 @@ func (c *nameChecker) typeOverrides(s *Scope, t *ast.Type) {
 			ov = t.ScopeOverrides[i]
 		}
 		if len(ov) > 0 {
-			c.classOverrides(s, lookupPath(s, segs[:i+1]), ov)
+			c.classOverrides(s, lookupPath(s, segs[:i+1], t.Position), ov)
 		}
 	}
 }
@@ -106,6 +108,6 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 	if !ok || cl.Generic != nil {
 		return
 	}
-	_, _, bad := b.specializeArgs(sym, cl, decl, ovs)
+	_, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos())
 	c.set.AddAll(bad)
 }

@@ -496,6 +496,10 @@ func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
 			_, ok := it.b.constLimit(v.Pos(), t)
 			return ok
 		}
+		if stopped(t) {
+			_, ok := it.b.noValue()
+			return ok
+		}
 		val, ok := defaultValue(t)
 		if !ok {
 			return it.fail("13.4.3", v, "variable %q has type %s, which a constant function cannot hold", v.Name, t)

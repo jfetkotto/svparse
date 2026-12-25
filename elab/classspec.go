@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
@@ -18,6 +19,15 @@ import (
 // class that names itself with ever larger parameters.
 const maxSpecializations = 10000
 
+// maxRecursion bounds the work on specializations whose bodies follow a member
+// through others of the same class (sema.Instance.Recursion), some 10 us each:
+// a constant function that recurses i deep in a class that also names
+// "C#(i+1)" takes more for each one than for the last. It is as much as one
+// question may follow (sema's maxSpecWork), and is counted for each
+// specialization the design names and those its body leads to, so that a large
+// design does not use it up.
+const maxRecursion = 1 << 16
+
 // classSpec is one specialization: the class, its scope and the environment
 // that gives its parameters their values.
 type classSpec struct {
@@ -26,7 +36,8 @@ type classSpec struct {
 	env   *sema.Env
 	args  []specArg // what tells specializations apart (see sameArgs)
 	hash  uint64    // a hash of decl and args, to find the candidates
-	next  int       // 1 + the index in specs.list of the next of the same hash, or 0
+	next  int32     // 1 + the index in specs.list of the next of the same hash, or 0
+	root  int32     // the index in specs.list of the one the design names that led to it
 }
 
 // specArg is one parameter value a specialization is written with: a type for
@@ -62,7 +73,7 @@ func sameArgs(a, b []specArg) bool {
 
 // specs is the specializations found so far, each once.
 type specs struct {
-	seen map[uint64]int // by hash, 1 + the index in list of the last added
+	seen map[uint64]int32 // by hash, 1 + the index in list of the last added
 	list []classSpec
 }
 
@@ -79,11 +90,24 @@ func (sp *specs) has(decl *ast.Class, args []specArg, h uint64) bool {
 // add appends cs, which sp does not hold.
 func (sp *specs) add(cs classSpec) {
 	if sp.seen == nil {
-		sp.seen = map[uint64]int{}
+		sp.seen = map[uint64]int32{}
 	}
 	cs.next = sp.seen[cs.hash]
 	sp.list = append(sp.list, cs)
-	sp.seen[cs.hash] = len(sp.list)
+	sp.seen[cs.hash] = int32(len(sp.list))
+}
+
+// cut drops the specializations added since sp held n.
+func (sp *specs) cut(n int) {
+	for i := len(sp.list) - 1; i >= n; i-- {
+		if cs := &sp.list[i]; cs.next == 0 {
+			delete(sp.seen, cs.hash)
+		} else {
+			sp.seen[cs.hash] = cs.next
+		}
+	}
+	clear(sp.list[n:])
+	sp.list = sp.list[:n]
 }
 
 // merge adds the specializations of o that sp has not seen, in o's order, up
@@ -128,23 +152,25 @@ func (c *assignChecker) noteTypes(s *sema.Scope, root ast.Node) {
 func (c *assignChecker) noteType(s *sema.Scope, x ast.Node) {
 	switch x := x.(type) {
 	case *ast.Variable:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, false)
 	case *ast.Arg:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, false)
 	case *ast.TypeAlias:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, false)
 	case *ast.TypeExpr:
-		c.noteClass(s, &x.Type)
+		c.noteClass(s, &x.Type, true)
 	case *ast.Class:
 		for i := range x.ExtendsTypes {
-			c.noteClass(s, &x.ExtendsTypes[i])
+			c.noteClass(s, &x.ExtendsTypes[i], false)
 		}
 	}
 }
 
 // noteClass adds the specialization t names, written in scope s. One whose
-// parameter values cannot be worked out is left alone.
-func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
+// parameter values cannot be worked out is left alone. inExpr is set for a
+// type in an expression, which may never be evaluated: what is wrong with it is
+// reported where the expression is bound.
+func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 	if c.specs == nil || t.Name == "" || len(c.specs.list) >= maxSpecializations {
 		return
 	}
@@ -162,6 +188,16 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 	te.SetPos(t.Position)
 	typ, ds := c.inst.ResolveTypeExpr(s, te)
 	if len(ds) != 0 {
+		// Most of it is reported where the declaration is read. What only
+		// this instance's values show is not. (What was found for a node whose
+		// findings are replayed is among them.)
+		if c.out != nil && !inExpr {
+			for _, d := range ds {
+				if d.Range == t.Position && (d.Code == diag.CodeConstantLimit || d.Code == diag.CodeInvalidType && d.Clause == "6.18") {
+					c.report(d)
+				}
+			}
+		}
 		return
 	}
 	cs := c.inst.ClassScope(typ)
@@ -272,12 +308,27 @@ func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type) {
 }
 
 // checkSpecializations checks the body of each specialization found, noting
-// the ones its body names in turn.
+// the ones its body names in turn. Those are not checked if the body needed
+// more specializations than are followed: "class C #(int i); C#(i-1) h;" names
+// ever new ones, and each would run into the limit again. Nor are they past
+// maxRecursion, if the body recurses.
 func (e *elaborator) checkSpecializations(sp *specs) {
+	for i := range sp.list {
+		sp.list[i].root = int32(i)
+	}
+	recursion := make([]int, len(sp.list))
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
-		spec := sp.list[i]
+		spec, n := sp.list[i], len(sp.list)
 		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl}
 		c.walk(spec.scope, spec.decl)
 		c.checkSizes()
+		r, limited := c.inst.Recursion()
+		recursion[spec.root] += r
+		if limited || r > 0 && recursion[spec.root] > maxRecursion {
+			sp.cut(n)
+		}
+		for j := n; j < len(sp.list); j++ {
+			sp.list[j].root = spec.root
+		}
 	}
 }

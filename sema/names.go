@@ -82,6 +82,8 @@ type nameChecker struct {
 	// fileOrder is each file's place in the compilation, which orders the
 	// declarations of one compilation unit spread over several files.
 	fileOrder map[string]int
+	// loops holds what mayLoop found.
+	loops map[*Symbol]bool
 	// ignore holds names that are in scope without a declaration the scope
 	// tables know: inside a randsequence, the productions, their arguments and
 	// the variables of its code blocks (LRM 18.17).

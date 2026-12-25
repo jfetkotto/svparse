@@ -583,10 +583,32 @@ func arrayMethod(elem Type, name string) Type {
 	return Invalid
 }
 
+// sizeLater reports whether args, those of a $bits, are a type to work out only
+// when the call is evaluated. In a constant function that works out a member of
+// a specialization, the arm of "return (i <= 0) ? 0 : $bits(C#(i-1)::A);" that
+// is not taken is not evaluated (LRM 11.3.5), and working it out all the same
+// would go on without end.
+func (b *binder) sizeLater(args []ast.Expr) bool {
+	if len(args) != 1 || b.env == nil || b.env.cur == nil || b.env.chain == nil || b.env.chain.probe != nil {
+		return false
+	}
+	switch a := args[0].(type) {
+	case *ast.TypeExpr, *ast.TypeRef:
+		return true
+	case *ast.TypeOrExpr:
+		return b.scope.ClassifyName(a) == NameType
+	}
+	return false
+}
+
 // systemCall binds a call of a system function (LRM 20, 21). Arguments are
 // self-determined; some, like $bits, accept a type.
 func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr {
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: name}
+	if name == "$bits" && b.sizeLater(args) {
+		n.typ, n.Args = typeInt, []BoundExpr{&laterType{exprInfo{Invalid, args[0]}, b.scope}}
+		return n
+	}
 	n.Args = b.bindArgsSelf(args)
 	first := Type(Invalid)
 	if len(n.Args) > 0 {

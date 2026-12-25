@@ -37,12 +37,22 @@ type sharing struct {
 // published it meanwhile.
 func (b *binder) claim(tc *typeCache) (release func()) {
 	sh := tc.shared
-	if sh == nil || b.building {
+	if sh == nil {
 		return func() {}
+	}
+	restore := b.ownBudget()
+	if b.building {
+		if restore == nil {
+			return func() {}
+		}
+		return restore
 	}
 	sh.build.Lock()
 	b.building = true
 	return func() {
+		if restore != nil {
+			restore()
+		}
 		sh.publish(tc)
 		b.building = false
 		sh.build.Unlock()

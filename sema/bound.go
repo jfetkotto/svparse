@@ -173,6 +173,13 @@ type BCall struct {
 	IterIndex *Symbol
 }
 
+// laterType is the argument of a $bits, a type written in scope in, that is
+// worked out only when the call is evaluated (see binder.sizeLater).
+type laterType struct {
+	exprInfo
+	in *Scope
+}
+
 // CastKind says what a cast does.
 type CastKind uint8
 

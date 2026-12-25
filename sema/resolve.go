@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -120,6 +121,9 @@ type binder struct {
 	// is set once they passed the limit (see patternItems).
 	patScale, patTotal int64
 	patOver            bool
+	// optional counts the operands around what is bound that an evaluation may
+	// leave out (see bindOptional).
+	optional int32
 	// upCalls, set by the name check only, collects the calls of tasks and
 	// functions that are not visible where they are written (see
 	// upwardCall).
@@ -511,7 +515,9 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	// names are not visible there. So it is one type, resolved once in the
 	// model's cache, not again in every instance's private one: cva6 asks
 	// for its configuration struct in each generate block's condition.
-	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) {
+	// (The name check's probe for cycles works everything out for itself, see
+	// specChain.)
+	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) && b.probing() == nil {
 		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
 		t := sub.typedefType(sym)
 		b.set.AddAll(sub.set.Sorted())
@@ -563,6 +569,11 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		target = Invalid
 	}
 	alias.Target = target
+	if target == unfollowed {
+		// Not a type of its own whose size or use is then found wrong.
+		keep(b, tc, byNode, ast.Node(sym.Decl), target)
+		return target
+	}
 	return alias
 }
 
@@ -865,6 +876,7 @@ func (b *binder) interfaceTypes(cs *Scope) []*Class {
 }
 
 func (b *binder) typeParamType(sym *Symbol) Type {
+	b.enclosing(sym)
 	if b.tc != nil && b.env != nil {
 		if t, ok := b.env.Types[sym]; ok {
 			return t
@@ -1242,10 +1254,13 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 	// default's: "parameter N = '0" given 5 is 32 bits.
 	if b.env != nil && len(p.UnpackedDims) == 0 {
 		if t, ok := b.env.Types[sym]; ok {
+			if b.env.chain != nil {
+				return t // made so with the specialization (classValueOverride)
+			}
 			return signedAs(&p.Type, b.overrideType(p, t))
 		}
 	}
-	if p.DefaultExpr == nil {
+	if p.DefaultExpr == nil || b.probing().leaves(b.env, sym) {
 		return typeInteger
 	}
 	be := b.bindSelf(p.DefaultExpr)
@@ -1264,7 +1279,17 @@ func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
 	if !IsIntegral(t) {
 		return t
 	}
-	if p.DefaultExpr != nil {
+	if p.DefaultExpr != nil && b.probing() == nil {
+		if b.env != nil && b.env.chain != nil {
+			// "class C #(j = $bits(C#(0)::A));" gives j a value in its own
+			// default. Its type is being worked out, and is none of these.
+			c := b.env.chain
+			if slices.Contains(c.defaults, p) {
+				return logicOfSize(t)
+			}
+			c.defaults = append(c.defaults, p)
+			defer func() { c.defaults = c.defaults[:len(c.defaults)-1] }()
+		}
 		if be := b.bindSelf(p.DefaultExpr); be != nil {
 			switch Resolve(be.Type()).(type) {
 			case *Enum, *Struct, *Union:
@@ -1272,6 +1297,10 @@ func (b *binder) overrideType(p *ast.Parameter, t Type) Type {
 			}
 		}
 	}
+	return logicOfSize(t)
+}
+
+func logicOfSize(t Type) Type {
 	if w, ok := Bits(t); ok {
 		return intT(w, IsSigned(t), true)
 	}
