@@ -41,7 +41,11 @@ note under it. The history of how v2.0.1 was built is in git.
       members behind handles, enum members, methods, nested classes and the
       members of a base. Two specializations are one type by those values
       (LRM 6.22.1). In a class looked at as it is declared, such a value is not
-      known, where it was that of the defaults.
+      known, where it was that of the defaults: decided so. The parameter
+      values of a virtual interface tell what is worked out for two
+      specializations, or two instances of a module, apart (LRM 25.9). The
+      values of an enum are judged for each specialization (LRM 6.19), and a
+      line that is wrong in many is reported once.
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
       128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
       the last, given to a class parameter; or `s = {s, s}` in a loop of a
@@ -58,7 +62,8 @@ note under it. The history of how v2.0.1 was built is in git.
       one now and then.
 - [ ] `bugfix/self-holding-type-parameter-nondeterminism`: `lint` of
       `6.18-type-parameter-struct-holds-itself-in-a-nested-struct.sv` reports
-      the LRM 6.7.1 net type error for `wire S w` in about one run in six, and
+      the LRM 6.7.1 net type error for `wire S w` in some runs (one in six when
+      found, 65 of 100 when last counted, on devel as well), and
       the 6.18 error alone otherwise. Already so on devel.
 - [ ] `chore/lrm-rule-inventory`: list every statically checkable rule of the
       LRM by clause. The suite covers every clause, which is not every rule.
@@ -792,6 +797,19 @@ note under it. The history of how v2.0.1 was built is in git.
       `$size(C#(i-1)::A)`, or a cast to such a type still works it out either
       way: the type is then given up, without a word, and the function has no
       value. devel follows both without end.
+- [ ] `perf/class-body-specializations`: win back the time that lint takes
+      since a class body names the specializations it means, where it was given
+      the declared class for nothing. Medians of 12 runs, with devel before it
+      (19bf55b4) first: riscv-dv 320 and 370 ms, 351 and 407 MB, 13.2 and 14.5 G
+      instructions; uvm 220 and 240 ms, 256 and 261 MB; tnoc 490 and 500 ms, 460
+      and 431 MB. In a profile of riscv-dv the largest part is
+      `binder.specializeArgs`, some 15 ms of CPU a run, half of it under
+      `checkSpecializations`, with the allocation and collection that its
+      binders, environments and maps bring: the same `#(...)` is worked out
+      again wherever it is named. The other case is a recursion asked for by
+      many: 3000 instances that each name `F#(n)::V` for an n up to 800 take 5.5
+      to 6.6 s (0.06 s before, without the right values), as each question
+      follows its chain anew: the answers of one are not kept for the next.
 - [ ] `perf/specialised-members-resolved-again`: a member named through a
       specialisation (`K#(1)::A`) is worked out at every reference, so a
       plain chain of 3000 classes, each naming the next, takes about 15 s.
@@ -806,7 +824,35 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/typedef-through-type-parameter-scope`: `class S #(type T = Z);
       typedef T::A A; endclass` reports `A` as an unknown type, though LRM
       8.23 lets a typedef use a type parameter as the prefix; slang accepts
-      it. Already so on devel.
+      it. A value read so, `localparam int V = T::V;`, has none, which slang
+      accepts too, though 8.23 names only typedefs, the type operator and type
+      parameter assignments: read the clause before accepting it. Already so
+      on devel.
+- [ ] `bugfix/member-inherited-through-type-parameter-base`: `class D3 #(type
+      P = int); typedef P TT; endclass class D4 #(type B = D3#(int)) extends B;
+      endclass` reports `D4#(D3#(shortint))::TT` as not declared; slang makes it
+      a shortint (LRM 8.13, 8.25). Already so on devel.
+- [ ] `bugfix/base-specialization-in-class-assignment`: with `class top #(int w
+      = 3) extends base#(w*2);`, a `top#(5)` is assigned to a `base#(9)` without
+      a word, though its base is `base#(10)` (LRM 8.14, 8.25); slang reports
+      it. `Class.Super` is the base as declared. Already so on devel.
+- [ ] `bugfix/virtual-interface-values-in-type-matching`: `drv#(virtual
+      bus#(5))` is assigned to a `drv#(virtual bus#(4))` without a word: `Matches`
+      compares virtual interfaces by name, though the parameter values are part
+      of the type (LRM 25.9, 6.22.1, 8.25); slang reports it. Only a direct
+      assignment of one virtual interface to another compares them. Already so
+      on devel.
+- [ ] `bugfix/virtual-interface-inside-its-interface`: in an instance `bus#(4)`
+      of `interface bus #(int W = 8)` that declares `virtual bus v;`,
+      `$bits(v.d)` is 4, that of the instance, not the 8 of the default (LRM
+      25.9). Already so on devel.
+- [ ] `bugfix/enum-values-of-a-module-parameter`: `module s #(int n = 1);
+      typedef enum {P1 = n, R1 = 1} e;` is reported for a value used twice (LRM
+      6.19) though the only instance gives n the value 2, and not when the
+      default is 5 and the instance gives 1: a module's enum values are judged
+      once, by the defaults. slang judges each instance. Left so because the
+      check of instances runs only with `CheckAssignments`, which sigils turns
+      off by default. Already so on devel.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam
       int V = C#(i+1)::V; endclass`, or two classes whose values need each
@@ -847,7 +893,9 @@ note under it. The history of how v2.0.1 was built is in git.
       names specialisations that no instance needs (`C#(i-1) next;`), whose
       types may never end in legal code.
 - [x] `bugfix/function-of-a-specialisation`: `C#(3)::f()` runs `f` with the
-      parameters of `C#(3)` (LRM 8.25.1).
+      parameters of `C#(3)` (LRM 8.25.1), if its body is in the class. The
+      out-of-block `C#(5)::f()` of LRM 8.25.1 is
+      `bugfix/out-of-block-constant-method`.
 - [x] `bugfix/enum-member-of-a-specialisation`: `C#(3)::X` is a member of the
       `e` of `C#(3)`, so assigning it to a `C#(3)::e` needs no cast (LRM
       6.19.3, 8.25).
