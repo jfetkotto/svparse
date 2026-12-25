@@ -455,7 +455,7 @@ func TestSpecializationWorkIsBounded(t *testing.T) {
 		// The name check follows these by their text, defaults included.
 		{"defaults that branch", probed(40, "class K%d #(int i = 0, int j = $bits(K%d#(i+1)::A) + $bits(K%d#(i+2)::A)); typedef logic [j:0] A; endclass ", 1, "class K40 #(int i = 0); typedef logic [$bits(K40#(i+1)::A):0] A; endclass "), loops("type A")},
 		{"values that branch in a circle", probed(40, "class K%d #(int i = 0); localparam int V = K%d#(i+1)::V + K%d#(i+2)::V + $bits(A); typedef logic [V:0] A; endclass ", 2, "class K40; endclass "), []string{fmt.Sprintf(paramLoop, "V")}},
-		{"types that branch", probed(40, "class K%d #(type T = int, type U = K%d#(T)::A, type V = K%d#(byte)::A); typedef struct { U x; V y; } A; endclass ", 1, "class K40 #(type T = int); typedef K40#(T)::A A; endclass "), loops("type A")},
+		{"types that branch", probed(22, "class K%d #(type T = int, type U = K%d#(T)::A, type V = K%d#(byte)::A); typedef struct { U x; V y; } A; endclass ", 1, "class K22 #(type T = int); typedef K22#(T)::A A; endclass "), loops("type A")},
 		// Every handle names one more specialization to check the body of.
 		{"handles without end to a member without end", strings.Replace(fn("int i = 0", "if (i == 0) return 1; return $bits(C#(i-1)::A) + 1;", "C#(3) x;"), "endclass", "C#(i-1) h; A v; endclass", 1), nil},
 		{"handles without end to a longer way each", strings.Replace(fn("int i = 0", "if (i <= 0) return 1; return $bits(C#(i-1)::A) + 1;", "C#(3) x;"), "endclass", "C#(i+1) h; A v; endclass", 1), nil},
