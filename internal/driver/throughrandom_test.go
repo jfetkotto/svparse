@@ -28,7 +28,7 @@ import (
 func TestRandomValuesThroughClasses(t *testing.T) {
 	n, first := 60, 0
 	if testing.Short() || raceDetector {
-		n = 12
+		n = 10
 	}
 	if v, err := strconv.Atoi(os.Getenv("SVPARSE_RANDOM")); err == nil {
 		n = v

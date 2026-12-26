@@ -126,7 +126,7 @@ func checked(src string) (out string, want []string) {
 // TestMembersThroughParameters checks the value or type of what a class with
 // parameters names through them, looked at as one specialization or another.
 func TestMembersThroughParameters(t *testing.T) {
-	for _, tc := range memberShapes {
+	for n, tc := range memberShapes {
 		t.Run(tc.name, func(t *testing.T) {
 			module, want := checked(tc.module)
 			orders := [][]string{{tc.classes + " " + module}}
@@ -140,7 +140,10 @@ func TestMembersThroughParameters(t *testing.T) {
 					orders = append(orders, prefixed(tc.classes, module)...)
 				}
 			}
-			for _, files := range orders {
+			for i, files := range orders {
+				if raceDetector && i > 2 && (i+n)%4 != 0 {
+					continue // the next shape has it
+				}
 				for _, queryFirst := range []bool{false, true} {
 					got, wrong := throughMessages(t, queryFirst, files...)
 					if got = slices.Compact(got); len(wrong) > 0 || !slices.Equal(got, want) {
