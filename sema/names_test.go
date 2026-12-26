@@ -91,6 +91,8 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 }
 
 func FuzzCheckNames(f *testing.F) {
+	// Enums whose values are made of earlier members.
+	f.Add("module m #(int n = 5); typedef enum {A = n, B = A * 2, C = f(B), D = B | C, E} t; function automatic int f(int i); t v = B; return v + i; endfunction t x; localparam t k = E; int w[$]; initial w = w.find with (item > $bits(enum {item = A, F = item * 3})); let l(int a) = $bits(enum {a = 2, G = a + E}); if (k == 3) begin : g enum logic [k:0] {H = ~A, I = f(I)} y; end class c #(int n = 1); extern function int g(); extern constraint z; rand int r; endclass function int c::g(); enum {J = n, K = J * 3} v; return K; endfunction constraint c::z { r > $bits(enum {L = n, M = 1}); } c #(2) o; endmodule")
 	// Enums whose values read names of what is around them.
 	f.Add("module m; localparam int A = 3; int w[$]; if (1) begin : g typedef enum {A = A + 1, B = A} t; end initial w = w.find with (item > w.sum(k) with (k + item.index + $bits(enum {C = $bits(item), D = D}))); let f(a, byte b) = $bits(enum {E = $bits(a), F = $bits(b)}); class c #(int n = 1, type T = enum {G = n, H = 1}); rand int x; constraint l { foreach (w[i]) x > $bits(enum {I = $bits(i)}); } endclass c #(2, int) o; initial randsequence (s) s : t(1); t(int p) : { int q; q = $bits(enum {J = $bits(p), K = $bits(q)}); }; endsequence endmodule")
 	// Enums whose values and bases each instance and specialization decides.

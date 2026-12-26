@@ -340,7 +340,7 @@ func (c *nameChecker) usedAbove(s *Scope, id *ast.Ident, sym *Symbol) bool {
 	if !c.declaredLater(s, id, sym) || c.declaredAfterImportUse(id.Name, id.Pos(), sym) {
 		return false
 	}
-	means, below := s.valueOver(id.Name, id.Pos())
+	means, below := s.valueOver(id.Name, id)
 	if below != nil {
 		c.declaredAfterImportUse(id.Name, id.Pos(), below)
 	}
@@ -355,7 +355,7 @@ func (c *nameChecker) usedAbove(s *Scope, id *ast.Ident, sym *Symbol) bool {
 // later one. A member of an enum is declared after its own value (see
 // beforeMember).
 func (c *nameChecker) declaredLater(s *Scope, id *ast.Ident, sym *Symbol) bool {
-	if c.suppress == 0 && beforeMember(sym, id.Pos()) {
+	if c.suppress == 0 && beforeMember(sym, id) {
 		return true
 	}
 	if c.suppress > 0 || c.declared[sym.Decl] || id.Pos().Expansion != nil {
@@ -1746,7 +1746,7 @@ func (c *nameChecker) membersInOrder(s *Scope, e *ast.Enum) {
 	s = c.m.enumScope(s, e)
 	ast.Inspect(e, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && c.suppress == 0 {
-			if sym := s.valueAt(id.Name, id.Pos()); sym != nil && sym.Owner == ast.Node(e) && beforeMember(sym, id.Pos()) {
+			if sym := s.valueAt(id.Name, id); sym != nil && sym.Owner == ast.Node(e) && beforeMember(sym, id) {
 				c.set.Add(usedBefore(id))
 			}
 		}

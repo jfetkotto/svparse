@@ -381,7 +381,7 @@ func TestClassDerivationTerminatesOnCycles(t *testing.T) {
 }
 
 func TestEnumMembersHoldValues(t *testing.T) {
-	e := &Enum{Name: "e", Base: tInt, Members: []EnumMember{{"A", svint.FromInt64(32, 0)}, {"B", svint.FromInt64(32, 5)}}}
+	e := &Enum{Name: "e", Base: tInt, Members: []EnumMember{{Name: "A", Value: svint.FromInt64(32, 0)}, {Name: "B", Value: svint.FromInt64(32, 5)}}}
 	if n, _ := e.Members[1].Value.Int64(); n != 5 {
 		t.Error("enum member value")
 	}

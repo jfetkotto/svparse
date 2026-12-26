@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -144,26 +143,27 @@ func (s *Scope) passOver(name string, at ast.Position, res Result) (Result, *Sym
 	return res, skipped
 }
 
-// valueAt is the symbol LookupAt finds for a name written at at, except that a
-// value declared below at is passed over too, for what is declared before it
-// (LRM 26.3). Where nothing is, or only a task, function or instance, the value
-// below is the result, whose use is reported as one before its declaration
-// (LRM 6.5).
-func (s *Scope) valueAt(name string, at ast.Position) *Symbol {
-	sym, _ := s.valueOver(name, at)
+// valueAt is the symbol LookupAt finds for name, which the node n writes, except
+// that a value declared below n is passed over too, for what is declared before
+// it (LRM 26.3). Where nothing is, or only a task, function or instance, the
+// value below is the result, whose use is reported as one before its
+// declaration (LRM 6.5).
+func (s *Scope) valueAt(name string, n ast.Node) *Symbol {
+	sym, _ := s.valueOver(name, n)
 	return sym
 }
 
-// valueOver is valueAt, and the value declared below at in the scope whose
+// valueOver is valueAt, and the value declared below n in the scope whose
 // wildcard import supplies the result, nil if none.
-func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
+func (s *Scope) valueOver(name string, n ast.Node) (sym, below *Symbol) {
+	at := n.Pos()
 	res := s.LookupAt(name, at).Symbol
-	if !valueBelow(res, at) {
+	if !valueBelow(res, n) {
 		return res, nil
 	}
 	k := key(name)
 	before := 0
-	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+	for sc, i := s, 0; sc != nil && i < 10000; sc, i = sc.Parent, i+1 {
 		if before == 0 {
 			before = sc.ordinal
 		}
@@ -174,7 +174,7 @@ func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
 		var r Result
 		ok := false
 		var below *Symbol
-		if own := sc.syms[k]; valueBelow(own, at) {
+		if own := sc.syms[k]; valueBelow(own, n) {
 			below = own
 			r, ok = sc.imported(name, upTo, &at)
 		} else {
@@ -190,15 +190,17 @@ func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
 	return res, nil
 }
 
-// valueBelow reports whether sym is a value declared below at, in a scope at is
-// written in, or a member of an enum that at is in, not yet declared there.
-func valueBelow(sym *Symbol, at ast.Position) bool {
+// valueBelow reports whether sym is a value declared below the name n, in a
+// scope n is written in, or a member of an enum that n is in, not yet declared
+// there.
+func valueBelow(sym *Symbol, n ast.Node) bool {
 	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) {
 		return false
 	}
-	if beforeMember(sym, at) {
+	if beforeMember(sym, n) {
 		return true
 	}
+	at := n.Pos()
 	if at.Expansion != nil {
 		return false
 	}
@@ -206,45 +208,54 @@ func valueBelow(sym *Symbol, at ast.Position) bool {
 	return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
 }
 
-// beforeMember reports whether at is in the enum that declares the member sym,
-// in its base type or in the value of a member, and comes before sym is
-// declared. A member is declared with its value (LRM A.2.2.1) and is visible
+// beforeMember reports whether the name n is in the enum that declares the
+// member sym, in its base type or in the value of a member, and comes before sym
+// is declared. A member is declared with its value (LRM A.2.2.1) and is visible
 // only from there on (LRM 26.3), and a value may be made of "other enum named
 // constants" (LRM 6.19), not of itself: in "enum {A = A + 1, B}" an A further
 // out is meant. The members after it see it.
-func beforeMember(sym *Symbol, at ast.Position) bool {
+//
+// The order is that of the list, never that of the positions: names a macro
+// makes with a double backtick all have the position of its use (LRM 22.5.1).
+func beforeMember(sym *Symbol, n ast.Node) bool {
 	e, ok := sym.Owner.(*ast.Enum)
 	if !ok || sym.Kind != SymEnumMember {
 		return false
 	}
-	// The enum of a typedef has the position of the typedef's name, after it.
-	start := e.Members[0].Position
-	if e.BaseType.Name != "" {
-		start = e.BaseType.Position
-	}
-	// What a macro supplies is where the macro is used.
-	for n := 0; at.Expansion != nil && !sameUse(at.Expansion, e.Expansion) && n < 10000; n++ {
-		at = at.Expansion.Use
-	}
-	if at.File != e.File || !sameUse(at.Expansion, e.Expansion) || !sameUse(start.Expansion, e.Expansion) || before(at, start) ||
-		at.Line > e.EndLine || at.Line == e.EndLine && at.Character >= e.EndCharacter {
-		return false // most uses of a member are outside its enum
-	}
-	// The member that at is in is the last that starts before it.
-	i := sort.Search(len(e.Members), func(i int) bool { return !before(e.Members[i].Position, at) }) - 1
-	return i < 0 || !before(sym.Decl.Pos(), e.Members[i].Position)
+	places := sym.Scope.model().placesIn(e)
+	at, ok := places[n]
+	return ok && at <= places[sym.Decl]
 }
 
-// sameUse reports whether a and b are the same use of a macro, or both nil. The
-// parser may make an Expansion of its own for an expression.
-func sameUse(a, b *ast.Expansion) bool {
-	for n := 0; a != b && n < 10000; n++ {
-		if a == nil || b == nil || a.Macro != b.Macro || a.Use.File != b.Use.File || a.Use.Line != b.Use.Line || a.Use.Character != b.Use.Character {
-			return false
-		}
-		a, b = a.Use.Expansion, b.Use.Expansion
+// placesIn is where each name in the text of e is: in the value of the member of
+// that index, or in the base type, which counts as in the first. The members are
+// in it too. It is nil if e has no names in it, as most have none.
+func (m *Model) placesIn(e *ast.Enum) map[ast.Node]int {
+	if v, ok := m.enumPlaces.Load(e); ok {
+		return v.(map[ast.Node]int)
 	}
-	return true
+	var places map[ast.Node]int
+	if !literalEnum(e) {
+		places = make(map[ast.Node]int, 2*len(e.Members))
+		note := func(i int, n ast.Node) {
+			ast.Inspect(n, func(x ast.Node) bool {
+				switch x.(type) {
+				case *ast.Ident, *ast.Type, *ast.ParameterizedName:
+					places[x] = i
+				}
+				return true
+			})
+		}
+		note(0, &e.BaseType)
+		for i := range e.Members {
+			places[&e.Members[i]] = i
+			if x := e.Members[i].ValueExpr; x != nil {
+				note(i, x)
+			}
+		}
+	}
+	v, _ := m.enumPlaces.LoadOrStore(e, places)
+	return v.(map[ast.Node]int)
 }
 
 // hiddenAt reports whether sym is a typedef that a reference at the position
@@ -1042,8 +1053,8 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if res = s.Lookup(e.Name); mayHide(res) {
 			res = s.refine(e.Name, e.Pos(), res)
 		}
-		if valueBelow(res.Symbol, e.Pos()) {
-			res = Result{Symbol: s.valueAt(e.Name, e.Pos())}
+		if valueBelow(res.Symbol, e) {
+			res = Result{Symbol: s.valueAt(e.Name, e)}
 		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)

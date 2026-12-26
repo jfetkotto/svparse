@@ -131,6 +131,8 @@ type dependWalk struct {
 	far  int // declarations followed that no parameter is around
 	// bases holds the classes whose extends clause was walked.
 	bases map[*Scope]bool
+	// enums holds the enums that were walked.
+	enums map[*ast.Enum]bool
 	// final is set to follow a localparam to what it is given, and count only
 	// what an instance decides: a parameter it may override, or a genvar.
 	final bool
@@ -179,8 +181,12 @@ func (w *dependWalk) declaration(sym *Symbol, value bool) {
 			w.walk(s, d.InitialExpr)
 		}
 	case *ast.EnumMember:
-		if sym.Owner != nil {
-			w.walk(s, sym.Owner)
+		if e, ok := sym.Owner.(*ast.Enum); ok && !w.enums[e] { // once for all its members
+			if w.enums == nil {
+				w.enums = map[*ast.Enum]bool{}
+			}
+			w.enums[e] = true
+			w.walk(s, e)
 		}
 	case *ast.PatternBind:
 		w.away = true // its type is that of what it is matched against

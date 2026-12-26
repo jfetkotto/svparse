@@ -61,14 +61,24 @@ func TestNamesInTheValueOfAnEnum(t *testing.T) {
 			{"localparam int A = 40;", "A = A", 40},
 			{"localparam int A1 = 40;", "A[2] = A1 + 1", 42},
 			{"", "A = A + 1", illegal},
-			{"", "A = 40, B = A + 1", 41},
-			{"localparam int A = 40;", "A = 50, B = A + 1", 51},
+			// Not one more than the value before it, which is what a value
+			// that was not worked out used to be.
+			{"", "A = 40, B = A * 2", 80},
+			{"localparam int A = 40;", "A = 50, B = A * 2", 100},
+			{"localparam int A = 40;", "A = 50, B = A * 2, C = B + A", 150},
 			{"", "B = A + 1, A = 40", illegal},
 			{"localparam int A = 40;", "B = A + 1, A = 60", 41},
 		}
 		for _, in := range place.seen {
 			reads = append(reads, read{"", fmt.Sprintf("A = $bits(%s) + 100", in.name), in.bits + 100},
 				read{"", fmt.Sprintf("A = 1, B = $bits(%s) + 100", in.name), in.bits + 100})
+			// A member may have the name of one of these where no rule forbids
+			// it, and is meant by the values after it. An argument of a function
+			// is in one scope with its body (LRM 23.9), and a genvar is a
+			// localparam of each block (LRM 27.4).
+			if !strings.Contains(in.name, ".") && !strings.Contains(place.src, "f(byte q)") && !strings.Contains(place.src, "genvar i") {
+				reads = append(reads, read{"", fmt.Sprintf("%[1]s = 30, B = %[1]s * 3", in.name), 90})
+			}
 		}
 		for _, r := range reads {
 			for _, last := range []int{r.value, 77} {

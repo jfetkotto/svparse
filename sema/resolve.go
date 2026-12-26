@@ -91,6 +91,10 @@ type binder struct {
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool
+	// typeName is an expression that is the name of a type, and typeOf the
+	// ast.Type made of it to resolve it (see typeFromName).
+	typeName ast.Expr
+	typeOf   *ast.Type
 	tc       *typeCache // private cache for per-instance resolution, or nil
 	// dollar, when set, is the value of "$" in an index of a queue: its
 	// last index (LRM 7.10.1).
@@ -416,8 +420,12 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		if res = b.scope.Lookup(t.Name); mayHide(res) {
 			res = b.scope.refine(t.Name, t.Position, res)
 		}
-		if valueBelow(res.Symbol, t.Position) {
-			res = Result{Symbol: b.scope.valueAt(t.Name, t.Position)}
+		var name ast.Node = t
+		if b.typeOf == t {
+			name = b.typeName
+		}
+		if valueBelow(res.Symbol, name) {
+			res = Result{Symbol: b.scope.valueAt(t.Name, name)}
 		}
 	}
 	sym := res.Symbol
@@ -568,7 +576,13 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
 			target = b.resolveType(&u.Type)
-		case *ast.Struct, *ast.Union, *ast.Enum:
+		case *ast.Enum:
+			var open *Alias
+			if len(td.UnpackedDims) == 0 {
+				open = alias
+			}
+			target = b.aggregateOf(u, td.Name, open)
+		case *ast.Struct, *ast.Union:
 			target = b.aggregate(u, td.Name)
 		default:
 			target = Invalid
@@ -617,7 +631,11 @@ func (b *binder) resolveInline(t *ast.Type) Type {
 
 // aggregate builds the Type of a struct, union or enum declaration, once per
 // source position.
-func (b *binder) aggregate(d ast.Decl, name string) Type {
+func (b *binder) aggregate(d ast.Decl, name string) Type { return b.aggregateOf(d, name, nil) }
+
+// aggregateOf is aggregate for the declaration of the typedef alias, if it is of
+// an enum and not nil (see buildEnum).
+func (b *binder) aggregateOf(d ast.Decl, name string, alias *Alias) Type {
 	tc := b.cache()
 	key := posKey{fmt.Sprintf("%T", d), d.Pos(), unitOf(b.scope)}
 	if name != "" {
@@ -644,7 +662,7 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	case *ast.Enum:
 		en := &Enum{Name: name, decl: d}
 		keep(b, tc, byPos, key, Type(en))
-		b.withScope(b.m.enumScope(b.scope, n), func() { b.buildEnum(en, n) })
+		b.withScope(b.m.enumScope(b.scope, n), func() { b.buildEnum(en, n, alias) })
 		return en
 	}
 	return Invalid
@@ -750,8 +768,13 @@ func unfinished(t Type) *Alias {
 }
 
 // buildEnum fills in an enum's base type and members. A member without a value
-// is one more than the previous (LRM 6.19.2).
-func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
+// is one more than the previous (LRM 6.19).
+//
+// A value may be made of the members before it, and of functions of them. So the
+// members are added as they are worked out, and alias, the typedef of the enum if
+// it has one, is of the type from when its base is known: a member read by a
+// later one has the type and the value it has anywhere else.
+func (b *binder) buildEnum(en *Enum, n *ast.Enum, alias *Alias) {
 	en.Base = typeInt
 	if n.BaseType.Name != "" || len(n.BaseType.PackedDims) > 0 {
 		en.Base = enumBase(b.resolveType(&n.BaseType))
@@ -763,29 +786,35 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 			en.Base = typeInt
 		}
 	}
-	w, signed, four := 32, true, false
-	if bits, ok := Bits(en.Base); ok {
-		w, signed, four = bits, IsSigned(en.Base), IsFourState(en.Base)
+	if alias != nil {
+		alias.Target = en
 	}
-	_ = four
-	next := svint.FromInt64(w, 0).Resize(w)
-	next = withSign(next, signed)
+	w, signed := 32, true
+	bits, known := Bits(en.Base)
+	if known {
+		w, signed = bits, IsSigned(en.Base)
+	}
+	one := withSign(svint.FromUint64(w, 1), signed)
+	unknown := svint.X(w, signed)
+	val := withSign(svint.FromInt64(w, 0).Resize(w), signed)
 	for i := range n.Members {
 		mem := &n.Members[i]
-		val := next
 		if mem.ValueExpr != nil {
-			if be := b.bindSelf(mem.ValueExpr); be != nil && !IsInvalid(be.Type()) {
-				if c, ok := b.evalEnumValue(be); ok && c.Kind == ConstInt {
-					val = withSign(c.Int.AsUnsigned().Resize(w), signed)
-				}
+			var c Const
+			if c, known = b.enumValue(en.Base, mem.ValueExpr); known {
+				// Extended by its own sign, as a cast does (LRM 6.24.1).
+				val, known = withSign(c.Int.Resize(w), signed), bits > 0
 			}
 		}
 		// A range declares consecutive values from the one given.
 		for _, name := range mem.Names() {
-			en.Members = append(en.Members, EnumMember{Name: name, Value: val})
-			val = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+			if !known {
+				en.add(EnumMember{Name: name, Value: unknown, Unknown: true})
+				continue
+			}
+			en.add(EnumMember{Name: name, Value: val})
+			val = svint.Add(val, one)
 		}
-		next = val
 	}
 }
 
@@ -1142,12 +1171,14 @@ func (b *binder) scopedType(e *ast.ScopedName, own []ast.ParamOverride) Type {
 func (b *binder) typeFromName(e ast.Expr) Type {
 	switch e := e.(type) {
 	case *ast.Ident:
-		return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+		b.typeName, b.typeOf = e, &ast.Type{Position: e.Pos(), Name: e.Name}
+		return b.resolveType(b.typeOf)
 	case *ast.ScopedName:
 		return b.scopedType(e, nil)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
+			b.typeName, b.typeOf = e, &ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides}
+			return b.resolveType(b.typeOf)
 		}
 		sn := &ast.ScopedName{Scope: e.Scope, Name: e.Name}
 		sn.SetPos(e.Pos())
@@ -1201,6 +1232,13 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	if t, ok := cached(b, tc, symTypes, sym); ok {
 		return t
 	}
+	if e, ok := sym.Owner.(*ast.Enum); ok && sym.Kind == SymEnumMember {
+		// Not marked as being worked out: a later member may read this one, and
+		// finds the enum as far as it is built (see buildEnum).
+		t := b.enumOfMember(sym, e)
+		keep(b, tc, symTypes, sym, t)
+		return t
+	}
 	busy := tc.working()
 	if busy[sym] {
 		if sym.Kind == SymParameter {
@@ -1212,14 +1250,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	defer delete(busy, sym)
 
 	var t Type = Invalid
-	in := sym.Scope
-	if e, ok := sym.Owner.(*ast.Enum); ok && b.m.enumsIn[e] != nil {
-		// One in the header of a loop generate has names that belong to the
-		// scope around the loop, but its values may be made of the genvar
-		// (LRM 6.19, 27.4).
-		in = b.m.enumsIn[e]
-	}
-	b.withScope(in, func() {
+	b.withScope(sym.Scope, func() {
 		switch d := sym.Decl.(type) {
 		case *ast.PatternBind:
 			t = b.patternVarType(d)
@@ -1248,19 +1279,6 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			t = b.varType(&a.Type, a.UnpackedDims)
 		case *ast.Parameter:
 			t = b.parameterType(sym, d)
-		case *ast.EnumMember:
-			if e, ok := sym.Owner.(*ast.Enum); ok {
-				t = b.aggregate(e, "")
-				if td := b.m.typedefOwning(sym.Scope, e); td != nil {
-					if d := td.Decl.(*ast.Typedef); len(d.UnpackedDims) > 0 {
-						// The typedef names an array of the enum, and the
-						// member is of the enum (LRM 6.19, 7.4.2).
-						t = b.aggregate(e, d.Name)
-					} else {
-						t = b.typedefType(td)
-					}
-				}
-			}
 		case *ast.Foreach:
 			t = b.foreachVarType(sym, d.Array, d.Vars)
 		case *ast.ConstraintForeach:
@@ -1274,6 +1292,27 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 		}
 	})
 	keep(b, tc, symTypes, sym, t)
+	return t
+}
+
+// enumOfMember is the type of sym, a member of the enum e.
+func (b *binder) enumOfMember(sym *Symbol, e *ast.Enum) (t Type) {
+	// One in the header of a loop generate has names that belong to the scope
+	// around the loop, but its values may be made of the genvar (LRM 6.19, 27.4).
+	b.withScope(b.m.enumScope(sym.Scope, e), func() {
+		td := b.m.typedefOwning(sym.Scope, e)
+		if td == nil {
+			t = b.aggregate(e, "")
+			return
+		}
+		if d := td.Decl.(*ast.Typedef); len(d.UnpackedDims) > 0 {
+			// The typedef names an array of the enum, and the member is of the
+			// enum (LRM 6.19, 7.4.2).
+			t = b.aggregate(e, d.Name)
+			return
+		}
+		t = b.typedefType(td)
+	})
 	return t
 }
 

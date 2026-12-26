@@ -407,8 +407,8 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 	if mayHide(res) {
 		res = b.scope.refine(e.Name, e.Pos(), res)
 	}
-	if valueBelow(res.Symbol, e.Pos()) {
-		res = Result{Symbol: b.scope.valueAt(e.Name, e.Pos())} // the one meant is further out
+	if valueBelow(res.Symbol, e) {
+		res = Result{Symbol: b.scope.valueAt(e.Name, e)} // the one meant is further out
 	}
 	if res.Symbol == nil {
 		if len(res.Ambiguous) > 0 {
@@ -678,8 +678,8 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if id, ok := e.X.(*ast.Ident); ok {
 		it := b.scope.Lookup(id.Name).Symbol
-		if valueBelow(it, id.Pos()) {
-			it = b.scope.valueAt(id.Name, id.Pos())
+		if valueBelow(it, id) {
+			it = b.scope.valueAt(id.Name, id)
 		}
 		if it != nil {
 			// The index symbol is named "iter.index"; the method is matched
@@ -3037,7 +3037,7 @@ func (b *binder) nonConstName(e ast.Expr) bool {
 			}
 		}
 		if id, ok := x.(*ast.Ident); ok {
-			if sym := b.scope.valueAt(id.Name, id.Pos()); sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+			if sym := b.scope.valueAt(id.Name, id); sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
 				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
 					bad = true
 				}

@@ -147,12 +147,8 @@ func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool, open m
 		if open[i] {
 			continue
 		}
-		be := b.bindSelf(mem.ValueExpr)
-		if be == nil || IsInvalid(be.Type()) {
-			continue
-		}
-		v, ok := b.evalEnumValue(be)
-		if !ok || v.Kind != ConstInt {
+		v, ok := b.enumValue(base, mem.ValueExpr)
+		if !ok {
 			continue
 		}
 		if !v.Int.IsKnown() {
@@ -229,14 +225,26 @@ func (c *checker) checkEnumAssign(s *Scope, a *ast.Assign) {
 	}
 }
 
-// evalEnumValue is the value given to an enum member, which is cast to the base
-// type (LRM 6.19): of one wider than any value here, the bits there is room for.
-func (b *binder) evalEnumValue(be BoundExpr) (Const, bool) {
+// enumValue is the value x gives a member of an enum with the given base type,
+// if it is known: before the cast to the base type, which may not drop any bits
+// that matter (LRM 6.19). A cast gives what a variable of the type holds after
+// being assigned the expression (LRM 6.24.1), so x is evaluated in at least as
+// many bits as the base type has: "enum longint {A = 1 << 40}" is not zero. Of a
+// value wider than any here it is the bits there is room for.
+func (b *binder) enumValue(base Type, x ast.Expr) (Const, bool) {
+	be := b.bindSelf(x)
+	if be == nil || IsInvalid(be.Type()) {
+		return Const{}, false
+	}
+	w, ok := Bits(base)
+	if own, integral := Bits(be.Type()); ok && integral && IsIntegral(be.Type()) && own < w {
+		be = b.bindAssign(base, x)
+	}
 	c, ok := b.evalText(be)
 	if ok && c.wide != 0 {
 		c = b.conv(c, intT(maxWidth, false, true))
 	}
-	return c, ok
+	return c, ok && c.Kind == ConstInt
 }
 
 // enumCast converts v to a base type of the given width and signedness, as

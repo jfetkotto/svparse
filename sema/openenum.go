@@ -45,18 +45,32 @@ func enumOwner(s *Scope) *Scope {
 	return nil
 }
 
-// noteOpenEnum adds e, declared in s and read from from, to the enums of the
-// owner of s, unless its text shows that nothing in it can rest on a parameter.
+// notedEnum is an enum declared in a scope.
+type notedEnum struct {
+	in *Scope
+	EnumDecl
+}
+
+// noteOpenEnum notes that e is declared in s and read from from, unless its text
+// shows that nothing in it can rest on a parameter.
 func (m *Model) noteOpenEnum(s, from *Scope, e *ast.Enum) {
-	if literalEnum(e) {
-		return
+	if !literalEnum(e) {
+		m.noted = append(m.noted, notedEnum{s, EnumDecl{from, e}})
 	}
-	if owner := enumOwner(s); owner != nil {
-		if m.ownEnums == nil {
-			m.ownEnums = map[*Scope][]EnumDecl{}
+}
+
+// ownNotedEnums gives each enum noted to the owner of its scope. What a class
+// has out of its block is inside it only once resolvePending has run (LRM 8.24).
+func (m *Model) ownNotedEnums() {
+	for _, n := range m.noted {
+		if owner := enumOwner(n.in); owner != nil {
+			if m.ownEnums == nil {
+				m.ownEnums = map[*Scope][]EnumDecl{}
+			}
+			m.ownEnums[owner] = append(m.ownEnums[owner], n.EnumDecl)
 		}
-		m.ownEnums[owner] = append(m.ownEnums[owner], EnumDecl{from, e})
 	}
+	m.noted = nil
 }
 
 // openEnum finds what of the enum e, written in scope s, is not decided where
@@ -72,28 +86,65 @@ func (m *Model) openEnum(s *Scope, e *ast.Enum) *openEnum {
 	s = m.enumScope(s, e)
 	open := closedEnum
 	if owner := enumOwner(s); owner != nil {
-		rests := func(n ast.Node) bool {
-			w := dependWalk{m: m, from: s, seen: map[*Symbol]bool{}, final: true}
-			w.walk(s, n)
-			w.run()
-			return len(w.params) > 0 || w.away && owner.Kind != ScopeClass
-		}
-		open = &openEnum{base: rests(&e.BaseType)}
-		for i := range e.Members {
-			x := e.Members[i].ValueExpr
-			if x == nil {
-				continue
-			}
-			if _, ok := unparen(x).(*ast.Literal); !ok && rests(x) {
-				if open.values == nil {
-					open.values = map[int]bool{}
-				}
-				open.values[i] = true
-			}
-		}
+		open = m.findOpen(s, owner, e)
 	}
 	o, _ := m.openEnums.LoadOrStore(e, open)
 	return o.(*openEnum)
+}
+
+// findOpen is openEnum for an enum whose names are looked up from s, with the
+// given owner. It goes through the members once: what a value takes from an
+// earlier member is what was found for that one, and what it takes from another
+// declaration is worked out once for all the values that name it.
+func (m *Model) findOpen(s, owner *Scope, e *ast.Enum) *openEnum {
+	places := m.placesIn(e)
+	// rests is whether the value of each member rests on what an instance gives.
+	rests := make([]bool, len(e.Members))
+	decided := func(w *dependWalk) bool { return len(w.params) == 0 && (!w.away || owner.Kind == ScopeClass) }
+	found := map[any]bool{}
+	names := func(n ast.Node) bool {
+		w := dependWalk{m: m, from: s, seen: map[*Symbol]bool{}, final: true}
+		w.walk(s, n)
+		open := !decided(&w)
+		for _, sym := range w.todo {
+			if open {
+				break
+			}
+			var k any = sym
+			if of, ok := sym.Owner.(*ast.Enum); ok && sym.Kind == SymEnumMember {
+				if of == e {
+					open = rests[places[sym.Decl]]
+					continue
+				}
+				k = of // they all rest on what their enum does
+			}
+			is, ok := found[k]
+			if !ok {
+				on := dependWalk{m: m, from: s, seen: map[*Symbol]bool{sym: true}, todo: []*Symbol{sym}, final: true}
+				on.run()
+				is = !decided(&on)
+				found[k] = is
+			}
+			open = is
+		}
+		return open
+	}
+	open := &openEnum{base: names(&e.BaseType)}
+	for i := range e.Members {
+		x := e.Members[i].ValueExpr
+		if x == nil {
+			rests[i] = i > 0 && rests[i-1] // one more than it
+			continue
+		}
+		if _, ok := unparen(x).(*ast.Literal); !ok && names(x) {
+			rests[i] = true
+			if open.values == nil {
+				open.values = map[int]bool{}
+			}
+			open.values[i] = true
+		}
+	}
+	return open
 }
 
 // OpenEnums is the enums of the design element, generate block or class with

@@ -244,6 +244,8 @@ type Model struct {
 	// ownEnums is the enums in each design element, generate block and class
 	// with parameters, but for those of literals only (see OpenEnums).
 	ownEnums map[*Scope][]EnumDecl
+	// noted is the enums ownEnums is made of, while the model is built.
+	noted []notedEnum
 	// pkgParams holds the values of parameters declared in a package or
 	// $unit, which no instance can override; see paramValue.
 	pkgParams sync.Map // *Symbol to Const
@@ -312,9 +314,10 @@ type Model struct {
 	probed    sync.Map // *Symbol to probeResult
 	// depends holds what of the scopes around them classes, their members and
 	// the values given to classes depend on (see dependsOn).
-	// openEnums holds what openEnum found, by *ast.Enum.
-	openEnums sync.Map
-	depends   sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
+	// openEnums holds what openEnum found, and enumPlaces what placesIn did, by
+	// *ast.Enum.
+	openEnums, enumPlaces sync.Map
+	depends               sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose
@@ -588,6 +591,7 @@ func buildModel(c *Compilation) *Model {
 	}
 	m.holders = nil
 	m.resolvePending()
+	m.ownNotedEnums()
 	m.findBases()
 	m.ref.p.Store(m)
 	return m
@@ -1084,6 +1088,9 @@ func (m *Model) declareEnumFrom(s, from *Scope, e *ast.Enum) {
 	if m.inline {
 		m.noteEnum(e, from)
 	}
+	if enclosesNames(s) {
+		from = m.shadowScope(s, from, e)
+	}
 	m.noteOpenEnum(s, from, e)
 	for i := range e.Members {
 		mem := &e.Members[i]
@@ -1093,7 +1100,11 @@ func (m *Model) declareEnumFrom(s, from *Scope, e *ast.Enum) {
 			if prev, ok := s.syms[key(name)]; ok && sameEnumMember(prev.Decl, mem) {
 				continue
 			}
-			if sym := m.declare(s, SymEnumMember, name, mem, nil); sym != nil {
+			in := s
+			if prev, ok := s.syms[key(name)]; ok && prev.Kind != SymEnumMember && from.Node == ast.Node(e) {
+				in = from // see shadowScope
+			}
+			if sym := m.declare(in, SymEnumMember, name, mem, nil); sym != nil {
 				sym.Owner = e
 			}
 		}

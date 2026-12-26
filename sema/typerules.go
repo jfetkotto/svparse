@@ -257,7 +257,7 @@ func (m *Model) declaredMember(s *Scope, e *ast.MemberSelect) *Symbol {
 	var v *Symbol
 	switch x := x.(type) {
 	case *ast.Ident:
-		v = s.valueAt(x.Name, x.Pos())
+		v = s.valueAt(x.Name, x)
 	case *ast.ScopedName:
 		if path, ok := scopedPath(x); ok {
 			v = s.LookupQualifiedAt(path, x.Pos()).Symbol
@@ -277,7 +277,7 @@ func (m *Model) declaredMember(s *Scope, e *ast.MemberSelect) *Symbol {
 	if t.PackageQualifier != "" {
 		of = v.Scope.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position).Symbol
 	} else {
-		of = v.Scope.valueAt(t.Name, t.Position)
+		of = v.Scope.valueAt(t.Name, t)
 	}
 	if of = m.classOf(of, 0); of != nil && of.Child != nil {
 		if sym, ok := of.Child.Own(e.Member); ok {
@@ -327,10 +327,10 @@ func (w *refWalk) visit(n ast.Node) bool {
 				}
 			}
 		default:
-			w.refer(w.s.valueAt(x.Name, x.Position))
+			w.refer(w.s.valueAt(x.Name, x))
 		}
 	case *ast.Ident:
-		w.refer(w.s.valueAt(x.Name, x.Pos()))
+		w.refer(w.s.valueAt(x.Name, x))
 	case *ast.MemberSelect:
 		if w.members != nil {
 			w.refer(w.members.declaredMember(w.s, x))

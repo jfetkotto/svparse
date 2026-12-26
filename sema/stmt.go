@@ -478,7 +478,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		if strings.HasPrefix(e.Name, "$") {
 			return nil, false
 		}
-		if sym := s.valueAt(e.Name, e.Pos()); sym != nil {
+		if sym := s.valueAt(e.Name, e); sym != nil {
 			return []target{{sym: sym, whole: whole}}, true
 		}
 		return nil, true // undeclared: reported when the name is bound

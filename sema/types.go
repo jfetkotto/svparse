@@ -512,6 +512,10 @@ func aggregateString(kw, name string, packed, signed, tagged bool, members []Mem
 type EnumMember struct {
 	Name  string
 	Value svint.Value
+	// Unknown is set if the value cannot be worked out, or if it is an increment
+	// of one that cannot (LRM 6.19). Value is then all x, which a value that is
+	// known may be too.
+	Unknown bool
 }
 
 // Enum is an enumerated type (LRM 6.19). Base is its integral base type.
@@ -522,6 +526,49 @@ type Enum struct {
 	decl    ast.Node
 	owner   string // see Struct
 	fp      fingerprintMemo
+	// index is where each member is in Members, for an enum of many.
+	index map[nameKey]int
+}
+
+// indexedEnum is how many members an enum has when looking through them for a
+// name costs more than an index: each may be made of the one before it.
+const indexedEnum = 16
+
+// add adds a member. Only what builds the type calls it.
+func (t *Enum) add(m EnumMember) {
+	t.Members = append(t.Members, m)
+	switch n := len(t.Members); {
+	case n < indexedEnum:
+		return
+	case n == indexedEnum:
+		t.index = map[nameKey]int{}
+		for i := n - 1; i >= 0; i-- {
+			t.index[key(t.Members[i].Name)] = i
+		}
+	default:
+		if k := key(m.Name); !t.has(k) {
+			t.index[k] = n - 1
+		}
+	}
+}
+
+func (t *Enum) has(k nameKey) bool { _, ok := t.index[k]; return ok }
+
+// member is the first member called name.
+func (t *Enum) member(name string) (*EnumMember, bool) {
+	if t.index != nil {
+		i, ok := t.index[key(name)]
+		if !ok {
+			return nil, false
+		}
+		return &t.Members[i], true
+	}
+	for i := range t.Members {
+		if ident.Same(t.Members[i].Name, name) {
+			return &t.Members[i], true
+		}
+	}
+	return nil, false
 }
 
 func (t *Enum) isType() {}

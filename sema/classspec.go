@@ -484,7 +484,7 @@ func (b *binder) ownedType(t Type, sym *Symbol, owner string) Type {
 		}
 	case *Enum:
 		if declaredIn(s.decl) {
-			return &Enum{Name: s.Name, Base: s.Base, Members: s.Members, decl: s.decl, owner: owner}
+			return &Enum{Name: s.Name, Base: s.Base, Members: s.Members, index: s.index, decl: s.decl, owner: owner}
 		}
 	}
 	return t

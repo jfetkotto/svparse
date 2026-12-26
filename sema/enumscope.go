@@ -132,10 +132,13 @@ func (c childrenOf) Visit(ast.Node) ast.Visitor { return c.v }
 // that are seen inside it only: the iterator of a with clause (LRM 7.12), the
 // loop variables of a foreach constraint (LRM 18.5.7.1), the arguments of a let
 // (LRM 11.12) or of a production, or the variables of a code block (LRM 18.17).
+// A constraint written out of its class is inside it (LRM 18.5.1).
 func holderNames(n ast.Node) bool {
 	switch n := n.(type) {
 	case *ast.Call, *ast.ConstraintForeach:
 		return true
+	case *ast.Constraint:
+		return n.Scope != "" // those of its class (LRM 18.5.1)
 	case *ast.Let:
 		return len(n.Ports) > 0
 	case *ast.RandProduction:
@@ -289,6 +292,41 @@ func (m *Model) holderScope(s *Scope, n ast.Node) *Scope {
 		m.declareAll(in, n.Decls)
 	}
 	return in
+}
+
+// enclosesNames reports whether what opens s brings names that the LRM does not
+// say share one scope with an enum written directly inside: an iterator, a loop
+// or pattern variable, or an argument of a let, property, sequence or production.
+func enclosesNames(s *Scope) bool {
+	switch s.Node.(type) {
+	case *ast.Call, *ast.ConstraintForeach, *ast.Let, *ast.PropertyDecl, *ast.SequenceDecl, *ast.RandProduction,
+		*ast.For, *ast.Foreach, *ast.If, *ast.Conditional, *ast.CaseItem:
+		return true
+	}
+	return false
+}
+
+// shadowScope is the scope that the values of the enum e are read in, where e is
+// declared in s, which enclosesNames is true of. It is from, unless a member has
+// the name of something s brings, as in "with (item > $bits(enum {item}))". That
+// is not reported, as no rule forbids it. The later values of e mean the
+// member, which is declared in a scope for them, and all else the name of s.
+func (m *Model) shadowScope(s, from *Scope, e *ast.Enum) *Scope {
+	for i := range e.Members {
+		for _, name := range e.Members[i].Names() {
+			if prev, ok := s.syms[key(name)]; !ok || prev.Kind == SymEnumMember {
+				continue
+			}
+			if in, ok := m.nodes[e]; ok {
+				return in
+			}
+			in := m.newScope(ScopeBlock, "", from, e)
+			in.held = true
+			m.noteEnum(e, in)
+			return in
+		}
+	}
+	return from
 }
 
 // noteEnum records that the names in e are looked up from s.

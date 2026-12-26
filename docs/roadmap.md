@@ -17,6 +17,20 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [ ] `bugfix/nested-module-reads-the-outer-default`: a module declared in
+      another gets the default values of the outer one's parameters, not those
+      of the instance it is in: `module o #(int N = 1); module i; localparam
+      int K = N; ... endmodule i u(); endmodule` with `o #(2)` has a K of 1
+      (LRM 23.4, 23.10). A silent wrong value, and an enum of the nested module
+      that rests on N is judged wrongly for the same reason (LRM 6.19). slang
+      gives 2. Already so on devel.
+- [ ] `bugfix/cast-operand-in-the-bits-of-the-type`: the operand of a cast is
+      worked out in its own bits, then extended: `longint'(1 << 40)` is 0 and
+      `16'(8'hff + 8'h1)` too, a silent wrong value. A cast gives what a
+      variable of the type would hold after being assigned the expression (LRM
+      6.24.1), so its width counts; slang gives 2^40 and 256. The value of an
+      enum member, a cast to the base type (LRM 6.19), is right. Already so on
+      devel.
 - [x] `bugfix/implicit-top-needs-defaults`: a design element with a parameter
       port that has no default is not elaborated implicitly as a top (LRM
       6.20.1); naming it with `--top` still does. It is still checked as it
@@ -943,7 +957,19 @@ note under it. The history of how v2.0.1 was built is in git.
       or class specialization, by one rule for all of them (`checkEnums` in
       `elab`), and any other once, where it is written. It makes no
       difference whether the enum is in the default of a parameter that is
-      overridden: LRM 6.19 has no exception, and slang reports it too.
+      overridden: LRM 6.19 has no exception, and slang reports it too. An enum
+      in a method or constraint written out of its class is judged with each
+      specialization of the class (LRM 8.24, 18.5.1). One in a module nested in
+      another still has the defaults of the outer module, see
+      `bugfix/nested-module-reads-the-outer-default`.
+- [x] `bugfix/enum-value-of-an-earlier-member`: `typedef enum {A = 2, B = A *
+      2} t;` silently gave B the value 3: a value that was not worked out was
+      one more than the value before it, and that of any member that reads an
+      earlier one was not, if the enum was a typedef or was asked for by the
+      name of a member first. While an enum is open its members now have their
+      type and value (LRM 6.19), and a value that cannot be worked out is
+      unknown, with those after it (`EnumMember.Unknown`). A value is worked out
+      in the bits of the base type, and extended by its own sign.
 - [x] `bugfix/enum-value-reads-its-own-name`: in `localparam int A = 3; if (1)
       begin : g typedef enum {A = A + 1, B} t;` the value read the member
       itself, and B silently had a wrong value. A member is not visible in its
@@ -956,6 +982,27 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/iterator-in-inline-constraint`: `o.randomize() with { x >
       w.sum(k) with (k + 1); }` reports `k` as not declared (LRM 7.12, 18.7).
       Already so on devel.
+- [ ] `bugfix/specialization-named-out-of-its-class`: a specialization named
+      only in a method written out of its class is not judged: `function void
+      C::f(); D #(N) d; endfunction` with `typedef enum {A = n, B = 1} e;` in D
+      and `C #(1)` is accepted, and reported if the method is written in C (LRM
+      8.24, 8.25, 6.19). slang reports both. Already so on devel.
+- [ ] `bugfix/pasted-enum-member-declared-twice`: two members of one name in
+      one scope are not reported if a macro makes both names with a double
+      backtick, as both have the position of its use (LRM 22.5.1) and are
+      taken for one member of an enum with several declarators (LRM 6.19).
+      slang reports them. Already so on devel.
+- [ ] `bugfix/self-holding-type-reported-in-some-runs`: `localparam type S =
+      struct packed { struct packed { S x; } y; }; wire S w;` is always
+      reported for S (LRM 6.18), and in some runs only also for the net type
+      (LRM 6.7.1), depending on which check asks for the type first. Already so
+      on devel.
+- [ ] `bugfix/enum-method-without-parentheses`: `x.next` of a constant of an
+      enum type is reported as not constant, where `x.next()` is not (LRM 6.19.5,
+      13.4.1, 13.5.5). Already so on devel.
+- [ ] `bugfix/clocking-skew-names`: a name in a clocking skew is not checked:
+      `input #(nosuch) q;` and `default input #nosuch;` are accepted (LRM
+      14.3, 23.9). slang reports both. Already so on devel.
 - [ ] `bugfix/untyped-formal-is-one-bit`: an untyped formal argument of a
       property or sequence counts as one bit, not as what is given to it (LRM
       16.8), so `property p(a); ... $bits(enum logic [$bits(a)-1:0] {A = 3})` is
