@@ -722,6 +722,12 @@ note under it. The history of how v2.0.1 was built is in git.
       with an outer `w`, reported as used before its declaration, and the
       checks that look a name up for themselves (the destination of `$cast`,
       the event of an assertion, a clocking block). Already so on devel.
+- [ ] `bugfix/scoped-variable-in-a-constant`: a variable named with `::` or
+      by a hierarchical name is not reported where a constant is needed (LRM
+      11.2.1): `logic [pk::PV:0] x;`, `C#(pk::PV)::V`, `C#(C#(1)::q)::V` with
+      a static property `q`, and `C#(g.K)::V` with a parameter of the block
+      `g`. Nor is `C#(type(w))::V` for a value parameter (LRM 6.20.2). slang
+      reports each. Already so on devel.
 - [ ] `bugfix/bind-type-parameter-override-visibility`: a type name
       overriding a type parameter in a bind is to be visible and matching in
       both the scope of the bind and the target (LRM 23.11). Accepted, where
