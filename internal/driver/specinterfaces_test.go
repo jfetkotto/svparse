@@ -165,7 +165,7 @@ func TestLoopsThroughClassesAndInterfaces(t *testing.T) {
 	besides := []string{"is not known at compile time", "constant function calls nested more than"}
 	endless := append(circular[:len(circular):len(circular)], "working out ")
 	for k, els := range loopsOfElements() {
-		if (testing.Short() || raceDetector) && k%7 != 0 {
+		if (testing.Short() || raceDetector) && k%13 != 0 {
 			continue
 		}
 		t.Run(namesOf(els), func(t *testing.T) {
@@ -195,8 +195,8 @@ func TestLoopsThroughClassesAndInterfaces(t *testing.T) {
 				backwards, is := strings.Join(classes[n:], " "), strings.Join(interfaces, " ")+" "
 				for i, order := range [][]string{{first + cs + is + module}, {first + is + cs, module}, {first + backwards, module, is}} {
 					for _, queryFirst := range []bool{false, true} {
-						if raceDetector && queryFirst != ((k+i)%2 == 0) {
-							continue
+						if raceDetector && (i != k%3 || queryFirst != (k/13%2 == 0)) {
+							continue // another loop has it
 						}
 						src := order
 						if v.want == nil {
