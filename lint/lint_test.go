@@ -409,6 +409,8 @@ func TestCorpusLint(t *testing.T) {
 
 // FuzzLint runs the whole front end and every rule on arbitrary source.
 func FuzzLint(f *testing.F) {
+	// Text wider than a vector (LRM 5.9, 6.16).
+	f.Add("module m; localparam string S = {200000{\"a\"}}; localparam P = {200000{\"a\"}}; logic [7:0] v; string s; always_comb begin v = P; s = {S, P}; if (v == P) v = '0; case (v) P: v = 1; default: v = {P, v}; endcase end initial $display(S, P); endmodule")
 	// A callee above a value of its name in a package (LRM 26.2), and local
 	// formals that follow one with unpacked dimensions (LRM 16.8.2).
 	f.Add("function int f(int a); return a; endfunction package p; function int g(); return f(1); endfunction int f; endpackage module m(output int o); int x; initial x = p::g() + f(2); int f; assign o = f; logic clk; sequence s(local input int a, b [2], c, d [1:0] = '{0, 0}); (1, c = a) ##1 c(1) ##1 b(1) ##1 d(1); endsequence assert property (@(posedge clk) s(x, '{x, x}, x)); endmodule")

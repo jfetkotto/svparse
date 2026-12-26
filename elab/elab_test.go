@@ -521,6 +521,9 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Strings longer than a vector (LRM 6.16), made and read in every way.
+	f.Add("class C #(string s = \"\"); localparam int L = s.len(); endclass module s #(string p = \"\", parameter q = 1); if (p.len() == q) $error(\"%s\", p); endmodule module m; function automatic string g(int n); string t = \"a\", a[$]; int k[string]; repeat (n) t = {t, t}; a.push_back(t); k[t] = 1; t.putc(3, \"b\"); return {t.toupper(), $sformatf(\"%s%0d\", a[0], k[t])}; endfunction localparam string S = {32768{\"abcdefgh\"}}, T = g(18), U = {{0{S}}, S, T, 8'h41}; localparam P = {40000{\"abcd\"}}; localparam int V = P, W = P == S; localparam string A[2] = '{S, P}; s #(U, C#(S)::L) u(); s #(A[1]) v(); if (S < T && S.substr(1, 200000) != \"x\") logic [7:0] w = P; endmodule")
+	f.Add("module m; function automatic int f(); string s = \"ab\"; string q[$]; forever begin s = {s, s}; q.push_back({2000000000{s}}); s = $sformatf(\"%s%h\", s, s); end return 1; endfunction localparam int X = f(); localparam string S = {2000000000{\"abcdefgh\"}}; localparam string A = {S, S}, B = {A, A}; localparam int n = 3; logic [{n{S}}.len():0] v; endmodule")
 	// Parameter lists that make no specialization, before every kind of member,
 	// and enums judged for specializations that are only named (LRM 8.25, 6.19).
 	f.Add("class C #(int p = 1, type T = int); typedef enum {A = p, B = 1} e; localparam int q = p; class I; T x; endclass static function int f(); return p; endfunction endclass class D #(int p); typedef C#(p)::e e; localparam int q = C#(p, C#(p))::q; endclass module s #(int w = 1); class K #(int i = C#(1, 2)::q); logic [w:0] v; endclass K#(1) k; localparam int a = D#()::q + C#(.p(1), .p(2))::q + C#(.q(1))::f() + C#(int, 5)::A + C#($time)::B; if (C#(w)::q == D#(w)::q) begin : g C#(w)::I i; D::e x; end endmodule module m; s #(2) a(); s #(3) b(); initial a.k = b.k; endmodule")

@@ -111,6 +111,8 @@ type binder struct {
 	// refusing holds a frame per expression being evaluated, marked when
 	// an operand of it is refused (see eval).
 	refusing []bool
+	// filling holds the lists of values being worked out (see binder.fill).
+	filling []*[]Const
 	// hierarchical, if set, is told that a name leading into another
 	// instance was bound (see Instance.UsedHierarchy).
 	hierarchical *bool
@@ -202,8 +204,11 @@ func intT(width int, signed, four bool) Type {
 	if width <= 1 {
 		return &Integral{Base: base, Signed: signed}
 	}
-	t := Vector(base, signed, Range{width - 1, 0})
-	return t
+	if width > maxWidth {
+		// Of text, which has no greatest length (see wideConst).
+		return &Integral{Base: base, Signed: signed, HasRange: true, Range: Range{width - 1, 0}}
+	}
+	return Vector(base, signed, Range{width - 1, 0})
 }
 
 var (

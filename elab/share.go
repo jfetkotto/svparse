@@ -510,7 +510,7 @@ func (e *elaborator) snapshot(t *template) bool {
 			connScope: src.connScope, sig: src.sig, ri: src.ri,
 		}
 		if src.Env != nil {
-			c.Env = &sema.Env{Params: src.Env.Params, Types: src.Env.Types, Unset: src.Env.Unset}
+			c.Env = &sema.Env{Params: src.Env.Params, Types: src.Env.Types, Unset: src.Env.Unset, Texts: src.Env.Texts}
 		}
 		orig[src] = c
 		if src.Def != nil {
@@ -701,7 +701,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 		}
 	}
 	if src.Env != nil {
-		env := &sema.Env{Params: src.Env.Params, Types: src.Env.Types, Unset: src.Env.Unset, MaxSteps: e.opts.MaxSteps}
+		env := &sema.Env{Params: src.Env.Params, Types: src.Env.Types, Unset: src.Env.Unset, MaxSteps: e.opts.MaxSteps, Texts: e.texts}
 		if src.Kind == KindBlock {
 			// A block has its parent's genvars, shared, and its own loop
 			// values in front of them.

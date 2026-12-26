@@ -101,6 +101,7 @@ func (b *binder) withValues(n *BCall, elems, index []Const) ([]Const, bool) {
 	env.Vars = vars
 	defer func() { env.Vars = saved }()
 	out := make([]Const, len(elems))
+	defer b.fill(&out)()
 	for i, e := range elems {
 		env.Vars[n.Iter] = e
 		env.Vars[n.IterIndex] = index[i]
@@ -207,6 +208,12 @@ func (b *binder) evalArrayMethod(n *BCall) (Const, bool) {
 	vals, ok := b.withValues(n, elems, index)
 	if !ok {
 		return Const{}, false
+	}
+	switch n.Method {
+	case "min", "max", "unique", "unique_index":
+		if work := orderWork(vals); work > 0 && !b.spend(n.src, work) {
+			return Const{}, false
+		}
 	}
 	queue := func(items []Const) (Const, bool) {
 		return Const{Kind: ConstArray, Elems: items}, true
@@ -328,6 +335,9 @@ func (b *binder) orderArray(n *BCall, t Type, v Const) (Const, bool) {
 		return Const{}, false
 	}
 	b.environment().steps += len(out)
+	if work := orderWork(keys); work > 0 && !b.spend(n.src, work) {
+		return Const{}, false
+	}
 	order := make([]int, len(out))
 	for i := range order {
 		order[i] = i

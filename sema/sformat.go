@@ -16,7 +16,11 @@ import (
 // Only the specifiers whose text depends on the values alone are taken: %d,
 // %h/%x, %o, %b, %s, %c, %e, %f, %g and %%, with a field width ("%0d", "%8h").
 // The others (%t, %m, %v, %u, %z, %p, %l) need a simulation, and fail.
-func formatConst(format string, args []Const) (string, bool) {
+//
+// room is the most characters the text may have. Once it is longer it is left
+// there, and what is returned only says so by its length. work is the bits
+// written as digits, which take longer than text does.
+func formatConst(format string, args []Const, room int) (text string, work int, ok bool) {
 	var out strings.Builder
 	next := 0
 	arg := func() (Const, bool) {
@@ -27,6 +31,9 @@ func formatConst(format string, args []Const) (string, bool) {
 		return args[next-1], true
 	}
 	for i := 0; i < len(format); i++ {
+		if out.Len() > room {
+			return out.String(), work, true
+		}
 		c := format[i]
 		if c != '%' {
 			out.WriteByte(c)
@@ -34,7 +41,7 @@ func formatConst(format string, args []Const) (string, bool) {
 		}
 		i++
 		if i >= len(format) {
-			return "", false
+			return "", 0, false
 		}
 		if format[i] == '%' {
 			out.WriteByte('%')
@@ -50,7 +57,7 @@ func formatConst(format string, args []Const) (string, bool) {
 			i++
 		}
 		if i >= len(format) {
-			return "", false
+			return "", 0, false
 		}
 		spec := format[start:i]
 		width, prec := -1, -1
@@ -58,25 +65,28 @@ func formatConst(format string, args []Const) (string, bool) {
 			if w != "" {
 				n, err := strconv.Atoi(w)
 				if err != nil || n > 1024 {
-					return "", false
+					return "", 0, false
 				}
 				width = n
 			}
 			if dot {
 				n, err := strconv.Atoi(p)
 				if err != nil || n > 64 {
-					return "", false
+					return "", 0, false
 				}
 				prec = n
 			}
 		}
 		v, ok := arg()
 		if !ok {
-			return "", false
+			return "", 0, false
+		}
+		if verb := format[i] | 0x20; verb != 's' && verb != 'c' {
+			work += v.Int.Width()
 		}
 		text, ok := formatOne(format[i]|0x20, v, width, prec)
 		if !ok {
-			return "", false
+			return "", 0, false
 		}
 		if pad := width - len(text); pad > 0 {
 			if left {
@@ -87,7 +97,7 @@ func formatConst(format string, args []Const) (string, bool) {
 		}
 		out.WriteString(text)
 	}
-	return out.String(), next == len(args)
+	return out.String(), work, next == len(args)
 }
 
 // formatOne renders one argument by the specifier verb (lower case). With no
@@ -120,7 +130,7 @@ func formatOne(verb byte, v Const, width, prec int) (string, bool) {
 	case 's':
 		switch v.Kind {
 		case ConstString:
-			return v.Str, true
+			return stringOf(v), true
 		case ConstInt:
 			return v.Int.Text()
 		}

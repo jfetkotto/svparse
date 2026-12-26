@@ -310,9 +310,10 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 		}
 		return &BLiteral{exprInfo: exprInfo{t, e}, Kind: e.Kind, Real: f, Str: unit}
 	case ast.LitString:
+		// Its type is as wide as its text is long, even where no value is
+		// (LRM 5.9).
 		s := unquote(e.Text)
-		v := svint.FromString(s)
-		return &BLiteral{exprInfo: exprInfo{intT(v.Width(), false, false), e}, Kind: e.Kind, Value: v, Str: s}
+		return &BLiteral{exprInfo: exprInfo{intT(8*max(len(s), 1), false, false), e}, Kind: e.Kind, Value: svint.FromString(s), Str: s}
 	case ast.LitNull:
 		return &BLiteral{exprInfo: exprInfo{Null, e}, Kind: e.Kind}
 	case ast.LitUnbounded:
@@ -1844,16 +1845,19 @@ func (b *binder) bindList(list []ast.Expr) ([]BoundExpr, bool) {
 }
 
 // concatType is the type of a concatenation of the given operands: a string if
-// any is one, else an unsigned vector as wide as they are together.
+// any is one, else an unsigned vector as wide as they are together. It may be
+// wider than any value if it is made of bytes, as it may be text (see
+// wideConst).
 func concatType(elems []BoundExpr) Type {
 	total, four := 0, false
+	bytes := true
 	for _, el := range elems {
-		if r, ok := el.(*BReplicate); ok && r.Zero {
-			continue // ignored beside other operands (LRM 11.4.12.1)
-		}
 		t := Resolve(el.Type())
 		if t == String {
 			return String
+		}
+		if r, ok := el.(*BReplicate); ok && r.Zero {
+			continue // ignored beside other operands (LRM 11.4.12.1)
 		}
 		w, ok := Bits(t)
 		if !ok || !IsIntegral(t) {
@@ -1861,7 +1865,8 @@ func concatType(elems []BoundExpr) Type {
 		}
 		total += w
 		four = four || IsFourState(t)
-		if total > maxWidth {
+		bytes = bytes && w%8 == 0
+		if total > maxWidth && !bytes || total > maxBitCount {
 			return Invalid
 		}
 	}
@@ -1968,22 +1973,69 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 		if lit, ok := e.Count.(*ast.Literal); ok && strings.ContainsAny(strings.ToLower(lit.Text), "xz") {
 			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count cannot be x or z")
 		}
-		if cnt, ok := b.constInt(e.Count); ok && cnt < 0 && literalOnly(e.Count) {
-			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is not negative")
-		} else if ok && cnt == 0 && !b.zeroOK[e] && literalOnly(e.Count) {
-			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Pos(), "a replication of zero is only allowed inside a larger concatenation")
+		if literalOnly(e.Count) {
+			if cnt, ok := b.constInt(e.Count); ok && cnt < 0 {
+				b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is not negative")
+			} else if ok && cnt == 0 && !b.zeroOK[e] {
+				b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Pos(), "a replication of zero is only allowed inside a larger concatenation")
+			}
 		}
+	}
+	one := concatType(elems)
+	if holdsString(elems) && b.varyingCount(e.Count) {
+		// Only a string may have a count that is not constant (LRM
+		// 11.4.12.2): "r = {i{"Hi"}}" is invalid for a vector r (LRM 6.16).
+		// What the count is now, in a constant function that is running, says
+		// nothing of the next time.
+		n.typ = String
+		return n
+	}
+	if one == String {
+		n.typ = String // whatever the count is
 	}
 	cnt, ok := b.constInt(e.Count)
 	if !ok || cnt < 0 {
 		return n
 	}
 	n.Zero = cnt == 0
-	one := concatType(elems)
-	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxWidth/w) && one != String {
-		n.typ = intT(int(cnt)*w, false, IsFourState(one))
+	if w, ok := Bits(one); ok && cnt >= 1 && one != String {
+		if cnt <= int64(maxWidth/w) || w%8 == 0 && cnt <= int64(maxBitCount/w) {
+			n.typ = intT(int(cnt)*w, false, IsFourState(one))
+		} else {
+			n.over = w%8 == 0
+		}
 	}
 	return n
+}
+
+// varyingCount reports a replication count that names a variable, or an argument
+// or loop variable of the subroutine it is in.
+func (b *binder) varyingCount(e ast.Expr) bool {
+	if b.nonConstName(e) {
+		return true
+	}
+	varies := false
+	inspectRead(e, func(x ast.Node) bool {
+		if id, ok := x.(*ast.Ident); ok {
+			if sym := b.scope.valueAt(id.Name, id.Pos()); sym != nil && (sym.Kind == SymArg || sym.Kind == SymLoopVar) {
+				varies = true
+			}
+		}
+		return !varies
+	})
+	return varies
+}
+
+// tooManyBits reports whether be has no type because a replication in it is
+// larger than any type of this tool, which evaluating it reports.
+func tooManyBits(be BoundExpr) bool {
+	switch n := be.(type) {
+	case *BReplicate:
+		return n.over
+	case *BConcat:
+		return IsInvalid(n.typ) && slices.ContainsFunc(n.Elems, tooManyBits)
+	}
+	return false
 }
 
 func (b *binder) bindCast(e *ast.Cast) BoundExpr {
@@ -2803,7 +2855,7 @@ func (b *binder) typeKey(t Type, name string) bool {
 }
 
 // LiteralString reports whether e is a string literal, or only parentheses,
-// concatenations and conditions of them.
+// concatenations, replications and conditions of them.
 func LiteralString(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.Literal:
@@ -2819,6 +2871,14 @@ func LiteralString(e ast.Expr) bool {
 			}
 		}
 		return len(x.Elems) > 0
+	case *ast.Replicate:
+		// "b = {5{"Hi"}}" is no less a string (LRM 6.16).
+		for _, el := range x.Elems {
+			if !LiteralString(el) {
+				return false
+			}
+		}
+		return len(x.Elems) > 0 && !x.Pattern
 	}
 	return false
 }

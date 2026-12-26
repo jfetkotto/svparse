@@ -47,7 +47,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 		}
 		return b.notConst("13.4.3", n.src, "%s changes the string, so it can only run as a statement of a constant function", n.Method)
 	}
-	recv, ok := b.eval(n.Recv)
+	recv, ok := b.evalText(n.Recv)
 	if !ok {
 		b.alsoEval(n.Args...)
 		return Const{}, false
@@ -55,7 +55,7 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 	s := b.conv(recv, String).Str
 	args := make([]Const, len(n.Args))
 	for i, a := range n.Args {
-		if args[i], ok = b.eval(a); !ok {
+		if args[i], ok = b.evalText(a); !ok {
 			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
@@ -72,6 +72,13 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 		}
 		return b.conv(args[i], String).Str, true
 	}
+	// byBytes counts a pass over s, a character at a time.
+	byBytes := func() { b.environment().steps += len(s) / bytePerStep }
+	mapped := func(f func(byte) byte) (Const, bool) {
+		byBytes()
+		b.madeText(len(s))
+		return strConst(mapBytes(f, s)), true
+	}
 	int32Const := func(v int64) Const { return intConst(svint.FromInt64(32, v).AsSigned()) }
 	switch n.Method {
 	case "len":
@@ -87,17 +94,19 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 		}
 		return intConst(svint.FromInt64(8, int64(c)).AsSigned()), true
 	case "toupper":
-		return strConst(strings.Map(asciiUpper, s)), true
+		return mapped(asciiUpper)
 	case "tolower":
-		return strConst(strings.Map(asciiLower, s)), true
+		return mapped(asciiLower)
 	case "compare", "icompare":
 		t, ok := strArg(0)
 		if !ok {
 			return b.notConst("6.16", n.src, "%s needs a string", n.Method)
 		}
 		if n.Method == "icompare" {
-			s, t = strings.Map(asciiLower, s), strings.Map(asciiLower, t)
+			byBytes()
+			s, t = mapBytes(asciiLower, s), mapBytes(asciiLower, t)
 		}
+		b.environment().steps += min(len(s), len(t)) / textPerStep
 		return int32Const(int64(strings.Compare(s, t))), true
 	case "substr":
 		i, ok1 := intArg(0)
@@ -108,24 +117,37 @@ func (b *binder) evalStringMethod(n *BCall) (Const, bool) {
 		if i < 0 || j < i || j >= int64(len(s)) {
 			return strConst(""), true
 		}
-		return strConst(s[i : j+1]), true
+		// A copy, not to hold the whole of a long string for a part of it.
+		b.madeText(int(j + 1 - i))
+		return strConst(strings.Clone(s[i : j+1])), true
 	case "atoi", "atohex", "atooct", "atobin":
+		byBytes()
 		base := map[string]int{"atoi": 10, "atohex": 16, "atooct": 8, "atobin": 2}[n.Method]
 		return intConst(svint.FromInt64(32, scanDigits(s, base)).AsSigned()), true
 	case "atoreal":
+		byBytes()
 		return realConst(scanReal(s)), true
 	}
 	return b.notConst("6.16", n.src, "a call of %q is not a constant expression", n.Method)
 }
 
-func asciiUpper(r rune) rune {
+// mapBytes is s with f of each character. A character is one byte (LRM 6.16).
+func mapBytes(f func(byte) byte, s string) string {
+	bs := []byte(s)
+	for i, c := range bs {
+		bs[i] = f(c)
+	}
+	return string(bs)
+}
+
+func asciiUpper(r byte) byte {
 	if r >= 'a' && r <= 'z' {
 		return r - 'a' + 'A'
 	}
 	return r
 }
 
-func asciiLower(r rune) rune {
+func asciiLower(r byte) byte {
 	if r >= 'A' && r <= 'Z' {
 		return r - 'A' + 'a'
 	}
@@ -140,7 +162,7 @@ func scanDigits(s string, base int) int64 {
 		if c == '_' {
 			continue
 		}
-		d := strings.IndexByte("0123456789abcdef", byte(asciiLower(rune(c))))
+		d := strings.IndexByte("0123456789abcdef", asciiLower(c))
 		if d < 0 || d >= base {
 			break
 		}
@@ -153,12 +175,38 @@ func scanDigits(s string, base int) int64 {
 // there is none (LRM 6.16.10).
 func scanReal(s string) float64 {
 	s = strings.ReplaceAll(s, "_", "")
-	for end := len(s); end > 0; end-- {
-		if f, err := strconv.ParseFloat(s[:end], 64); err == nil {
-			return f
+	i := 0
+	digits := func() bool {
+		from := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		return i > from
+	}
+	sign := func() {
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
 		}
 	}
-	return 0
+	sign()
+	some := digits()
+	if i < len(s) && s[i] == '.' {
+		i++
+		some = digits() || some
+	}
+	if !some {
+		return 0
+	}
+	end := i
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		sign()
+		if digits() {
+			end = i
+		}
+	}
+	f, _ := strconv.ParseFloat(s[:end], 64) // past the largest real it is infinite
+	return f
 }
 
 // evalEnumMethod evaluates an enum method (LRM 6.19.5).
@@ -264,6 +312,7 @@ func (it *interp) setString(sc *Scope, call *ast.Call) (Const, bool) {
 			if i < 0 || i >= int64(len(s)) || c == 0 {
 				return strConst(s), true // LRM 6.16.2: the string is unchanged
 			}
+			b.madeText(len(s))
 			bs := []byte(s)
 			bs[i] = byte(c)
 			return strConst(string(bs)), true

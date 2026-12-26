@@ -360,7 +360,7 @@ func (b *binder) initFields(o *object, cs *Scope) bool {
 // as o (nil for a static one), and makes it the current one until done.
 func (b *binder) scratch(o *object) *interp {
 	env := b.environment()
-	it := &interp{b: b, vars: map[*Symbol]Const{}, this: o}
+	it := &interp{b: b, vars: map[*Symbol]Const{}, this: o, caller: env.cur, env: env}
 	savedVars, savedCur := env.Vars, env.cur
 	env.Vars, env.cur = it.vars, it
 	it.restore = func() { env.Vars, env.cur = savedVars, savedCur }

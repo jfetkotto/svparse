@@ -43,7 +43,7 @@ func (b *binder) evalTagged(n *BTagged) (Const, bool) {
 	v := Const{Kind: ConstNull}
 	if n.X != nil {
 		var ok bool
-		if v, ok = b.eval(n.X); !ok {
+		if v, ok = b.evalText(n.X); !ok {
 			return Const{}, false
 		}
 		if u, isUnion := Resolve(n.typ).(*Union); isUnion && n.Member < len(u.Members) {

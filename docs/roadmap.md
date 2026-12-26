@@ -53,14 +53,25 @@ note under it. The history of how v2.0.1 was built is in git.
       23.10.2.2, 6.20.2 to 6.20.4). A class named with `$unit::` is the one a
       bare name or `pk::` gives (LRM 3.12.1), and the header of a loop generate
       does not see what its block declares (LRM 27.4).
-- [ ] `bugfix/large-constant-string-panics`: a constant string of more than
-      128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
-      the last, given to a class parameter; or `s = {s, s}` in a loop of a
-      constant function) panics in `svint.FromString` (`index out of range
-      [65535] with length 0`), which ends the process.
-      slang accepts it. Strings that grow on the way through
-      specializations are stopped before that (`binder.tooLong`). Already so
-      on devel.
+- [x] `bugfix/large-constant-string-panics`: a constant string is its text, of
+      up to 2 MiB (LRM 6.16, 11.4.12.2), and has an integral value only up to
+      `svint.MaxWidth` bits, which was the limit of both and a panic past it.
+      What an evaluation copies is charged to its steps, the strings it holds
+      may take 64 MiB, and those of a design's parameters 256 MiB. A replicated
+      literal with a count that is not constant is a string (LRM 6.16).
+- [ ] `bugfix/size-cast-of-a-string`: a size cast needs an integral operand
+      (LRM 6.24.1); `8'(S)` of a string parameter is not reported as such, only
+      as not constant where a constant is needed. slang rejects it.
+- [ ] `bugfix/constant-string-index-and-case`: `S[0]` of a constant string (LRM
+      6.16) and a `case` on a string in a constant function (LRM 12.5) are
+      reported as not constant, and a generate `case` on one (LRM 27.5) picks no
+      branch without a word. slang evaluates all three.
+- [ ] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
+      expression gives two characters, the UTF-8 form, not one (LRM 21.2.1.1).
+- [ ] `bugfix/wide-replication-clause`: an integral replication wider than
+      `svint.MaxWidth`, `{2000000{1'b1}}`, is a limit of svparse, but its
+      message cites LRM 11.4.12.1, or says that the parameter has no value (LRM
+      6.20.1), or there is none.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
@@ -1589,6 +1600,10 @@ note under it. The history of how v2.0.1 was built is in git.
       diagnostic that says what was running and how to raise it; when it is
       spent, stop cleanly, mark the design incomplete and give no partial value
       as correct (note `elaboration-has-no-total-work-budget.md`).
+      Memory has no total either: the strings of a design's parameters are
+      bounded, but not those that specializations of classes hold, so
+      `C#({S, $sformatf("%0d", i)}) h;` in a loop generate of 2000 takes 5 GB
+      with an `S` of 1.8 MB.
 - [ ] `bugfix/undeclared-call-outside-elaborated-tree`: a call of a function or
       task that nothing declares is reported by elaboration only, as it may be
       an upward call (LRM 23.8, 23.8.1, 26.3), so in a module that is never

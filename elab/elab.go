@@ -322,6 +322,8 @@ type elaborator struct {
 	opts  Options
 	set   diag.Set
 	count int
+	// texts bounds the long strings the design's parameters hold.
+	texts *sema.ParamTexts
 	// standalone is set while an element that is no top is elaborated as it
 	// stands: see Design.Unrooted.
 	standalone bool
@@ -394,7 +396,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	if opts.MaxGenerateIters <= 0 {
 		opts.MaxGenerateIters = 65536
 	}
-	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts}
+	e := &elaborator{ctx: ctx, comp: comp, model: comp.Model(), opts: opts, texts: new(sema.ParamTexts)}
 	e.namedFn = e.buildNamed
 	e.startCache()
 	e.binds = e.bindDirectives()
@@ -485,7 +487,7 @@ func (e *elaborator) addAll(ds []diag.Diagnostic) {
 // and the values of the enclosing generate variables, and starts with fresh
 // caches, so a parameter is evaluated once per node.
 func (e *elaborator) newEnv(params map[*sema.Symbol]sema.Const, vars *sema.Genvars, types map[*sema.Symbol]sema.Type) *sema.Env {
-	return &sema.Env{Params: params, Genvars: vars, Types: types, MaxSteps: e.opts.MaxSteps}
+	return &sema.Env{Params: params, Genvars: vars, Types: types, MaxSteps: e.opts.MaxSteps, Texts: e.texts}
 }
 
 // reserve counts a new node against the limit. It reports false, after a

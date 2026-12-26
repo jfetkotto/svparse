@@ -266,6 +266,7 @@ func (b *binder) useEnv(env *Env) func() {
 // of the bounds on one evaluation, and back.
 func (env *Env) takeCount(from *Env) {
 	env.steps, env.depth, env.objects, env.limit = from.steps, from.depth, from.objects, from.limit
+	env.text = from.text
 }
 
 // openIn reports whether sym depends on a parameter of a class that a

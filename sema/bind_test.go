@@ -652,6 +652,8 @@ func TestCorpusTypesAndParameters(t *testing.T) {
 
 // FuzzBind types and evaluates every declaration of arbitrary source.
 func FuzzBind(f *testing.F) {
+	// Text wider than a vector, as a string and as an integral value (LRM 5.9, 6.16).
+	f.Add("module m; localparam string S = {200000{\"a\"}}; localparam P = {200000{\"a\"}}; int i; string s; logic [7:0] v = P; bit w = P == S; string t = {i{\"ab\"}}; string u = {i{S, 8'h1}}; int x = {2000000{\"ab\"}} + 1; int y = S.compare(P) + $bits(P) + {S, P}.len(); endmodule")
 	// Base classes and interface classes that lead back to themselves through
 	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
 	f.Add("package p;typedef A T class A extends T::B class B extends a")

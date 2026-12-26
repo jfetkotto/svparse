@@ -3,6 +3,7 @@ package svint
 import (
 	"math"
 	"math/big"
+	"slices"
 )
 
 // FromFloat64 converts a real to an integral Value of the given width and
@@ -27,25 +28,29 @@ func (v Value) Float64() (float64, bool) {
 	return f, true
 }
 
+// Bytes returns the bytes of v, most significant first: the characters of the
+// string literal it is the value of (LRM 5.9). A width that is not a multiple
+// of eight is padded with zeros on the left. It fails if v has an unknown bit.
+func (v Value) Bytes() ([]byte, bool) {
+	if !v.IsKnown() {
+		return nil, false
+	}
+	out := make([]byte, (v.width+7)/8)
+	for i := range out {
+		at := len(out) - 1 - i
+		out[i] = byte(v.a[at/8] >> (at % 8 * 8))
+	}
+	return out, true
+}
+
 // Text returns v as a string literal value (LRM 5.9): each byte of the value
 // is a character, most significant first, with NUL bytes omitted as the LRM
 // specifies for string conversion. A width that is not a multiple of eight is
 // padded with zeros on the left. It fails if v has an unknown bit.
 func (v Value) Text() (string, bool) {
-	if !v.IsKnown() {
+	out, ok := v.Bytes()
+	if !ok {
 		return "", false
 	}
-	var out []byte
-	for hi := (v.width+7)/8*8 - 8; hi >= 0; hi -= 8 {
-		var c byte
-		for i := 0; i < 8; i++ {
-			if v.bitOrZero(hi+i) == Bit1 {
-				c |= 1 << i
-			}
-		}
-		if c != 0 {
-			out = append(out, c)
-		}
-	}
-	return string(out), true
+	return string(slices.DeleteFunc(out, func(c byte) bool { return c == 0 })), true
 }

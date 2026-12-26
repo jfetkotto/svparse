@@ -32,8 +32,8 @@ func (*exprInfo) bound()             {}
 
 // BLiteral is a literal. Kind is the source literal's kind. Value holds an
 // integer, unbased unsized ('0 '1 'x 'z; one bit, filled to the node's type on
-// evaluation) or string literal's bits; Real holds a real or time literal;
-// Str holds a string literal's text.
+// evaluation) or string literal's bits, invalid for one longer than any value;
+// Real holds a real or time literal; Str holds a string literal's text.
 type BLiteral struct {
 	exprInfo
 	Kind  ast.LiteralKind
@@ -131,6 +131,9 @@ type BReplicate struct {
 	// Zero marks a count of zero: the replication has no bits and no type,
 	// and a concatenation around it ignores it (LRM 11.4.12.1).
 	Zero bool
+	// over marks a size known to be past any type of this tool, which is why
+	// the replication has none.
+	over bool
 }
 
 // BIndex is a bit select, an array element select or a string index.

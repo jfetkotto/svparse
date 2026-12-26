@@ -211,6 +211,7 @@ type bitPacker struct {
 	b     *binder
 	parts []svint.Value
 	bits  int
+	wide  bool // stopped at a string that is too long
 }
 
 func (p *bitPacker) put(v svint.Value) bool {
@@ -235,12 +236,17 @@ func (p *bitPacker) pack(c Const, t Type, depth int) bool {
 		}
 		return true
 	}
+	if c.Kind == ConstString && len(c.Str) > maxIntText {
+		p.wide = true
+		return false
+	}
 	if Resolve(t) == String {
 		if c.Kind != ConstString {
 			return false
 		}
 		for i := 0; i < len(c.Str); i++ {
 			if !p.put(svint.FromString(c.Str[i : i+1])) {
+				p.wide = true
 				return false
 			}
 		}
@@ -285,6 +291,7 @@ func (p *bitPacker) pack(c Const, t Type, depth int) bool {
 
 // bitUnpacker takes a value's items from the most significant end of v.
 type bitUnpacker struct {
+	b    *binder
 	v    svint.Value
 	hi   int // the bits not yet used
 	rest int // the bits the first dynamically sized item takes
@@ -356,6 +363,7 @@ func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 				sb.WriteByte(byte(c))
 			}
 		}
+		u.b.madeText(sb.Len())
 		return strConst(sb.String()), true
 	}
 	if elemT == nil {
@@ -387,23 +395,26 @@ func (u *bitUnpacker) unpack(t Type, depth int) (Const, bool) {
 
 // castStream carries out a bit-stream cast of c from type src to type dst. It
 // fails if the value is the wrong size for dst.
-func (b *binder) castStream(c Const, dst, src Type) (Const, bool) {
+//
+// wide says that it failed because the text in c is longer than a stream here
+// can be.
+func (b *binder) castStream(c Const, dst, src Type) (out Const, wide, ok bool) {
 	p := &bitPacker{b: b}
 	if !p.pack(c, src, 0) {
-		return Const{}, false
+		return Const{}, p.wide, false
 	}
 	d, ok := shapeOf(dst, 0)
 	if !ok || p.bits < d.fixed || !d.dynamic() && p.bits != d.fixed {
-		return Const{}, false
+		return Const{}, false, false
 	}
-	u := &bitUnpacker{hi: p.bits, rest: p.bits - d.fixed}
+	u := &bitUnpacker{b: b, hi: p.bits, rest: p.bits - d.fixed}
 	if p.bits > 0 {
 		u.v = svint.Concat(p.parts...)
 		if !u.v.Valid() {
-			return Const{}, false
+			return Const{}, false, false
 		}
 	}
-	out, ok := u.unpack(dst, 0)
+	out, ok = u.unpack(dst, 0)
 	b.environment().steps += len(p.parts)
-	return out, ok && u.hi == 0 && u.rest == 0
+	return out, false, ok && u.hi == 0 && u.rest == 0
 }

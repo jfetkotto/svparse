@@ -10,6 +10,7 @@
 package svint
 
 import (
+	"encoding/binary"
 	"math/big"
 	"math/bits"
 	"strings"
@@ -156,15 +157,24 @@ func FromBit(b Bit) Value { return Fill(b, 1, false) }
 
 // FromString returns the value of a string literal (LRM 5.9): eight bits per
 // character, the first character in the most significant byte. An empty string
-// is the one-byte zero, as the LRM specifies.
+// is the one-byte zero, as the LRM specifies. A string has no longest length
+// (LRM 5.9, 6.16) but a Value has a greatest width: the result is invalid for
+// one of more than MaxWidth/8 characters.
 func FromString(s string) Value {
 	if s == "" {
 		return FromUint64(8, 0)
 	}
+	if len(s) > MaxWidth/8 {
+		return Value{}
+	}
 	v := raw(8*len(s), false)
+	w := 0
+	for ; len(s) >= 8; w++ {
+		v.a[w] = binary.BigEndian.Uint64([]byte(s[len(s)-8:]))
+		s = s[:len(s)-8]
+	}
 	for i := 0; i < len(s); i++ {
-		bit := 8 * (len(s) - 1 - i)
-		v.a[bit/64] |= uint64(s[i]) << (bit % 64)
+		v.a[w] = v.a[w]<<8 | uint64(s[i])
 	}
 	return v
 }

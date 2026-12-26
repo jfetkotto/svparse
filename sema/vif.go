@@ -61,7 +61,7 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 		if be == nil || IsInvalid(be.Type()) {
 			return vi
 		}
-		v, ok := sub.eval(be)
+		v, ok := sub.evalText(be)
 		if !ok || len(sub.diags()) != 0 {
 			return vi
 		}
