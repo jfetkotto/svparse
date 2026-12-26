@@ -239,6 +239,26 @@ func TestLoopsThroughClassesAndInterfaces(t *testing.T) {
 	}
 }
 
+// A virtual interface has the default type of a parameter it gives no value for
+// (LRM 25.9). A port has the type of the instance connected to it, which the
+// module alone does not tell (LRM 25.3), also behind a modport.
+func TestDefaultTypesOfAnInterface(t *testing.T) {
+	const types = `typedef struct packed { logic a; } one; typedef struct packed { logic a, w; } two;
+interface bus #(int n = 9, type T = one); T v; logic [n:0] x; modport m(input v, x); endinterface `
+	for _, port := range []string{"bus p", "bus.m p"} {
+		src, want := proven(types + "module s(" + port + `); logic y; virtual bus k; virtual bus#(2) h; assign y = p.v.w; if ($bits(p.v) != 2 || $bits(p.x) != 5 || $bits(k.v) != 1 || $bits(h.v) != 1 || $bits(h.x) != 3) $error("w"); endmodule module top; bus #(4, two) i(); s s1(i); endmodule`)
+		if got := specMessages(t, false, src); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q", port, got)
+		}
+		if got := lintMessages(t, src); !slices.Equal(got, want) {
+			t.Errorf("%s: linted %q", port, got)
+		}
+	}
+	if got := specMessages(t, false, types+"module top; virtual bus k; logic y; assign y = k.v.w; endmodule"); len(got) != 1 || !strings.Contains(got[0], `no member "w"`) {
+		t.Errorf("got %q", got)
+	}
+}
+
 // lintMessages is what specMessages is for src, from the lint command.
 func lintMessages(t *testing.T, src string) (out []string) {
 	t.Helper()

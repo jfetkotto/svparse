@@ -768,6 +768,9 @@ type VirtualInterface struct {
 	params  map[*Symbol]Const
 	types   map[*Symbol]Type
 	partial bool
+	// written is set for "virtual bus", which has the defaults of what it is
+	// given no value for, and not for a port, whose instance is not known here.
+	written bool
 }
 
 // Overrides is the parameter values the "#(...)" of the type gives, by the

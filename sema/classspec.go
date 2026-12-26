@@ -375,6 +375,7 @@ type given struct {
 	// the scope of the interface.
 	class *Class
 	iface *Scope
+	port  bool // iface is that of a port, whose types are not known here
 }
 
 // withGiven is inSpecialization for the values of.
@@ -422,7 +423,7 @@ func (b *binder) withGiven(of given, sym *Symbol, value bool, at ast.Position, f
 	ie := chain.newEnv()
 	ie.Params, ie.Types, ie.Unset = of.params, of.types, of.lacks
 	if of.iface != nil {
-		ie.ofClasses().defaults = of.iface
+		ie.ofClasses().defaults, ie.classes.port = of.iface, of.port
 	}
 	if chain.probe != nil {
 		chain.probe.sites[ie] = specSite{class: of.class, iface: of.iface}

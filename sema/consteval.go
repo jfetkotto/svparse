@@ -262,6 +262,7 @@ type envClasses struct {
 	// through a virtual interface: a parameter of it that has no value in the
 	// environment has its default (see inVirtualInterface).
 	defaults *Scope
+	port     bool // through a port, so that the types of defaults are not known
 }
 
 // defaultsOf reports whether env looks at the interface with scope s through a

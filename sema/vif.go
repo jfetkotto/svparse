@@ -12,7 +12,7 @@ import (
 // An override that cannot be worked out drops them all: the interface's
 // members then have the types of its defaults, which says nothing sure.
 func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
-	vi := &VirtualInterface{Interface: name, Modport: t.Modport}
+	vi := &VirtualInterface{Interface: name, Modport: t.Modport, written: t.Virtual}
 	if len(t.ParamOverrides) == 0 {
 		return vi
 	}
@@ -83,10 +83,10 @@ func (b *binder) inVirtualInterface(t Type, sym *Symbol, at ast.Position, f func
 		return f()
 	}
 	def, ok := b.m.comp.Lookup(vi.Interface)
-	if !ok || len(vi.params)+len(vi.types) == 0 && b.around() == nil && !hasTypeParam(def) {
+	if !ok || len(vi.params)+len(vi.types) == 0 && b.around() == nil && !(vi.written && hasTypeParam(def)) {
 		return f()
 	}
-	of := given{params: vi.params, types: vi.types, iface: b.m.defs[def]}
+	of := given{params: vi.params, types: vi.types, iface: b.m.defs[def], port: !vi.written}
 	return b.withGiven(of, sym, false, at, func() specResult { return specResult{typ: f()} }).typ
 }
 

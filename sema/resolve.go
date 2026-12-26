@@ -915,7 +915,7 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	// where it is written. One whose default names an overridable parameter
 	// resolves to that parameter, which stays unknown. So is one of an interface
 	// looked at through a virtual interface that gives it none (LRM 25.9).
-	fixed := ParamIsLocal(sym) || b.tc != nil && b.env != nil && b.env.defaultsOf(sym.Scope)
+	fixed := ParamIsLocal(sym) || b.tc != nil && b.env != nil && b.env.defaultsOf(sym.Scope) && !b.env.classes.port
 	if decl, ok := sym.Decl.(*ast.Parameter); ok && fixed && decl.DefaultExpr != nil {
 		busy := tc.working()
 		if busy[sym] {
@@ -950,6 +950,10 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 			target = Invalid
 		}
 		alias.Target = target
+		if !ParamIsLocal(sym) {
+			keep(b, tc, byNode, ast.Node(sym.Decl), target) // as one that is given
+			return target
+		}
 		return alias
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}

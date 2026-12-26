@@ -966,6 +966,10 @@ note under it. The history of how v2.0.1 was built is in git.
       virtual interface, `$bits(v.f())`, has no type (LRM 25.9). The expression
       of a modport port reached through an interface port is worked out with
       the values of the module it is named in (LRM 25.5.4).
+- [ ] `bugfix/interface-port-in-a-class-of-the-module`: with `module s(bus p);
+      class C #(int j = 1); localparam int L = $bits(p.d); endclass`, `C#(2)::L`
+      has the size for the defaults of `bus`, not for the instance connected to
+      p (LRM 25.3, 8.25); slang gives that of the instance. Already so on devel.
 - [ ] `bugfix/virtual-interface-member-qualifiers`: of the qualifiers before
       `virtual bus v;` in a class only `static` is kept, so a `local` or
       `protected` one may be named from outside and a `const` one assigned
