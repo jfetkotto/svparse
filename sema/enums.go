@@ -3,6 +3,7 @@ package sema
 import (
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -39,7 +40,7 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 	})
 }
 
-var sizedLiteral = regexp.MustCompile(`^(\d+)\s*'`)
+var sizedLiteral = regexp.MustCompile(`^(\d[\d_]*)\s*'`)
 
 func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
 	open := c.m.openEnum(s, e)
@@ -95,50 +96,49 @@ func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool, open m
 	if !ok {
 		return
 	}
+	values := newEnumValues(width, IsSigned(base))
 	twoState := !IsFourState(base)
-	// lo and hi bound the values the base type holds, when they fit an int64.
-	var lo, hi int64
-	bounded := width >= 1 && width <= 62
-	if bounded {
-		if IsSigned(base) {
-			lo, hi = -(int64(1) << (width - 1)), int64(1)<<(width-1)-1
-		} else {
-			lo, hi = 0, int64(1)<<width-1
-		}
-	}
 	afterUnknown := false
-	var next int64 // the value an unvalued member takes, when known
+	next := values.of(svint.New(width, IsSigned(base))) // the value an unvalued member takes, when known
 	nextKnown := true
-	seen := map[int64]string{}
-	record := func(mem *ast.EnumMember, name string, v int64, at ast.Position, checkRange bool) {
-		if bounded && checkRange && (v < lo || v > hi) {
-			c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "the value %d of enum member %q does not fit the base type, which holds %d to %d", v, name, lo, hi)
+	// take gives the names of mem the values from next on, reported at at. A
+	// member after one whose value cannot be is not judged.
+	take := func(mem *ast.EnumMember, at ast.Position) {
+		for i, name := range mem.Names() {
+			switch {
+			case i == 0 && mem.ValueExpr != nil:
+			case !nextKnown:
+				return
+			case next.unknown:
+				c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "enum member %q follows a member with an x or z value and needs a value of its own", name)
+				return
+			case next.past:
+				c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "%s", values.pastProblem(name))
+				nextKnown = false
+				return
+			}
+			if other, dup := values.add(next, name); dup {
+				c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "enum member %q has the same value %s as %q", name, values.text(next), other)
+			}
+			if !next.unknown {
+				next = values.after(next)
+			}
 		}
-		if other, dup := seen[v]; dup {
-			c.errorf(diag.CodeInvalidEnumValue, "6.19", at, "enum member %q has the same value %d as %q", name, v, other)
-		}
-		seen[v] = name
 	}
 	for i := range e.Members {
 		mem := &e.Members[i]
-		names := mem.Names()
 		if mem.ValueExpr == nil {
 			if afterUnknown {
 				c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.Pos(), "enum member %q follows a member with an x or z value and needs a value of its own", mem.Name)
 				continue
 			}
-			for _, name := range names {
-				if nextKnown {
-					record(mem, name, next, mem.Pos(), true)
-					next++
-				}
-			}
+			take(mem, mem.Pos())
 			continue
 		}
 		afterUnknown = false
 		if lit, ok := unparen(mem.ValueExpr).(*ast.Literal); ok && lit.Kind == ast.LitInt {
 			if m := sizedLiteral.FindStringSubmatch(lit.Text); m != nil {
-				if size, _ := strconv.Atoi(m[1]); size != width {
+				if size, _ := strconv.Atoi(strings.ReplaceAll(m[1], "_", "")); size != width {
 					c.errorf(diag.CodeInvalidEnumValue, "6.19", lit.Pos(), "the value of enum member %q is %d bits wide, the base type is %d", mem.Name, size, width)
 				}
 			}
@@ -151,30 +151,23 @@ func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool, open m
 		if !ok {
 			continue
 		}
-		if !v.Int.IsKnown() {
+		if twoState && !v.Int.IsKnown() {
 			afterUnknown = true
-			if twoState {
-				c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.ValueExpr.Pos(), "enum member %q has an x or z value but the base type is 2-state", mem.Name)
-			}
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.ValueExpr.Pos(), "enum member %q has an x or z value but the base type is 2-state", mem.Name)
 			continue
 		}
-		var n int64
-		if bounded {
-			// The value is cast to the base type; only a cast that drops
-			// bits that matter is an error (LRM 6.19), so -1 fits an
-			// unsigned 32-bit base but not a 4-bit one.
-			var fits bool
-			if n, fits = enumCast(v.Int, width, IsSigned(base)); !fits {
-				c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.ValueExpr.Pos(), "the value of enum member %q does not fit the base type, which holds %d to %d", mem.Name, lo, hi)
-				continue
-			}
-		} else if n, ok = v.Int64(); !ok {
+		// The value is cast to the base type; only a cast that drops bits that
+		// matter is an error (LRM 6.19), so -1 fits an unsigned 32-bit base but
+		// not a 4-bit one.
+		n, fits := enumCast(v.Int, width, IsSigned(base))
+		if !fits {
+			c.errorf(diag.CodeInvalidEnumValue, "6.19", mem.ValueExpr.Pos(), "the value of enum member %q does not fit the base type, which holds %s", mem.Name, values.limits())
 			continue
 		}
-		next, nextKnown = n, true
-		for _, name := range names {
-			record(mem, name, next, mem.ValueExpr.Pos(), false)
-			next++
+		next, nextKnown = values.of(n), true
+		take(mem, mem.ValueExpr.Pos())
+		if !n.IsKnown() {
+			afterUnknown = true
 		}
 	}
 }
@@ -250,24 +243,20 @@ func (b *binder) enumValue(base Type, x ast.Expr) (Const, bool) {
 // enumCast converts v to a base type of the given width and signedness, as
 // the value of an enum member is (LRM 6.19), and reports whether the cast
 // kept every bit that mattered: for an unsigned base the dropped bits must be
-// zero, for a signed one they must equal the sign bit of the result.
-func enumCast(v svint.Value, width int, signed bool) (int64, bool) {
+// zero, for a signed one they must equal the sign bit of the result. An x or z
+// is not nonzero, so 'bx, which is an x in each of 32 bits or more (LRM 5.7.1),
+// fits an unsigned base of any width.
+func enumCast(v svint.Value, width int, signed bool) (svint.Value, bool) {
 	if v.Width() > width {
 		top := v.Bit(width - 1)
 		for i := width; i < v.Width(); i++ {
 			switch {
-			case signed && v.Bit(i) != top, !signed && v.Bit(i) != svint.Bit0:
-				return 0, false
+			case signed && v.Bit(i) != top, !signed && v.Bit(i) == svint.Bit1:
+				return svint.Value{}, false
 			}
 		}
 	}
-	r := v.Resize(width)
-	if signed {
-		n, _ := r.AsSigned().Int64()
-		return n, true
-	}
-	u, _ := r.AsUnsigned().Uint64()
-	return int64(u), true
+	return withSign(v.Resize(width), signed), true
 }
 
 // literalEnum reports whether e has no base type with a name or a dimension

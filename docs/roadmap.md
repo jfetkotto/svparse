@@ -969,7 +969,18 @@ note under it. The history of how v2.0.1 was built is in git.
       name of a member first. While an enum is open its members now have their
       type and value (LRM 6.19), and a value that cannot be worked out is
       unknown, with those after it (`EnumMember.Unknown`). A value is worked out
-      in the bits of the base type, and extended by its own sign.
+      in the bits of the base type, and extended by its own sign;
+      repeats, the ends of the base type and counting past the greatest value
+      are judged in all the bits of a base type of any width.
+- [ ] `bugfix/enum-value-through-a-function-of-itself`: an enum value that
+      depends on itself through a function gives no error: `enum int {F =
+      bar()} v; function int bar(); return F; endfunction` (LRM 6.19, 13.4.3).
+      slang reports a cyclic dependency. Already so on devel.
+- [ ] `bugfix/enum-in-a-checker-body`: the members of an enum in the body of a
+      checker are not declared, as the checker's scope is not modelled: `checker
+      c; enum {A, B} v; int A; endchecker` is accepted (LRM 6.19, 17.2, 23.9).
+      Nor is a value judged that is made of an earlier member: `enum {A = 1,
+      B = A} v;`. slang reports both. Already so on devel.
 - [x] `bugfix/enum-value-reads-its-own-name`: in `localparam int A = 3; if (1)
       begin : g typedef enum {A = A + 1, B} t;` the value read the member
       itself, and B silently had a wrong value. A member is not visible in its
