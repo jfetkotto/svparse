@@ -547,23 +547,22 @@ func (b *binder) heirOf(sym *Symbol) *Class {
 
 // scopeClass is the class that qualifies a name written "a::b::name" at at,
 // segs being the names before the last, with the values over gives each: nil if
-// it is a package or not known. A nil list is a name with no "#(...)", which
-// inside its own class is the class being looked at (LRM 8.25.1).
+// it is a package, "$unit" or not known. A nil list is a name with no "#(...)",
+// which inside its own class is the class being looked at (LRM 8.25.1), also
+// with a package or "$unit" in front.
 func (b *binder) scopeClass(segs []string, over func(i int) []ast.ParamOverride, at ast.Position) *Class {
 	var cur *Class
 	for i := range segs {
 		sym := lookupPath(b.scope, segs[:i+1], at)
-		if i == 0 && b.m.classOf(sym, 0) == nil {
-			if _, ok := b.m.comp.Package(segs[0]); ok {
-				continue
-			}
+		if i == 0 && b.m.classOf(sym, 0) == nil && b.m.packageScope(segs[0]) {
+			continue
 		}
 		if sym == nil {
 			return nil
 		}
 		var t Type
 		if cur == nil {
-			t = b.classNamed(sym, over(i), i == 0, at, b)
+			t = b.classNamed(sym, over(i), true, at, b)
 		} else {
 			args := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 			t = b.typeIn(cur, sym, at, func() Type { return b.classNamed(sym, over(i), false, at, args) })

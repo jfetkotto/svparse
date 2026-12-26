@@ -358,6 +358,16 @@ func (m *Model) ScopeOf(n ast.Node) (*Scope, bool) {
 	return s, ok
 }
 
+// HeaderScope returns the scope the initial value, the condition and the step
+// of the loop n are read in: s, which n is written in, with the genvar n
+// declares, if any. What the block of n declares is not seen there (LRM 27.4).
+func (m *Model) HeaderScope(s *Scope, n *ast.GenerateFor) *Scope {
+	if hs, ok := m.nodes[n]; ok {
+		return hs
+	}
+	return s
+}
+
 // Diagnostics returns the duplicate-declaration problems found inside design
 // elements, packages, classes and subroutines. Those among top-level names are
 // reported by the Compilation.
@@ -1117,7 +1127,14 @@ func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int
 	child := m.newScope(ScopeGenerate, name, s, b)
 	child.place = s.next()
 	if loop != nil && loop.Genvar && loop.Var != "" {
-		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
+		// "for (genvar i = ...)" declares i for the block and for the header.
+		// The header is no part of the block and sees nothing else of it, so
+		// it has a scope of its own, the one of the loop (see HeaderScope).
+		sym := m.declare(child, SymGenvar, loop.Var, loop, nil)
+		header := m.newScope(ScopeGenerate, "", s, loop)
+		header.place = child.place
+		header.syms[key(loop.Var)] = sym
+		header.order = append(header.order, sym)
 	}
 	m.declareAll(child, b.Body)
 	if prev, dup := s.syms[key(name)]; dup && prev.Kind == SymGenerateBlock && m.construct[prev] == k {

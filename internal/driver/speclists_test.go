@@ -13,7 +13,7 @@ import (
 // it is written, once and whatever is taken from the class, and nothing is said
 // of what has no value or type because of it (LRM 8.25, 23.10).
 func TestParameterListsOfClasses(t *testing.T) {
-	const classes = `package pk; class C #(int p = 1); localparam int q = p; localparam int k = 5; typedef logic [p:0] t; typedef enum {A, B} e; static int s; static function int f(); return p; endfunction endclass
+	const packaged = `package pk; class C #(int p = 1); localparam int q = p; localparam int k = 5; typedef logic [p:0] t; typedef enum {A, B} e; static int s; static function int f(); return p; endfunction endclass
 class D #(int p); localparam int q = p; localparam int k = 5; typedef logic [p:0] t; typedef enum {A, B} e; static int s; static function int f(); return p; endfunction endclass
 class T #(type t = int); localparam int q = $bits(t); localparam int k = 5; typedef enum {A, B} e; static int s; static function int f(); return q; endfunction endclass endpackage
 `
@@ -23,6 +23,9 @@ class T #(type t = int); localparam int q = $bits(t); localparam int k = 5; type
 		{"D#()", `parameter "p" of class "D" has no default and is not given a value (8.25)`},
 		{"D#(.p())", `parameter "p" of class "D" has no default and is not given a value (8.25)`},
 		{"C#(.p(1), .p(2))", `parameter "p" of class "C" is given a value more than once (23.10.2.2)`},
+		{"C#(1, .p(2))", `the parameters of class "C" are given values both by order and by name (23.10.2)`},
+		{"C#(.p(1), 2)", `the parameters of class "C" are given values both by order and by name (23.10.2)`},
+		{"D#(1, .p())", `the parameters of class "D" are given values both by order and by name (23.10.2)`},
 		{"C#(.zz(1))", `class "C" has no parameter "zz" (23.10.2.2)`},
 		{"C#(.q(1))", `parameter "q" of class "C" is local and cannot be given a value (6.20.4)`},
 		{"C#(int)", `parameter "p" of class "C" takes a value, not a type (6.20.2)`},
@@ -34,8 +37,9 @@ class T #(type t = int); localparam int q = $bits(t); localparam int k = 5; type
 		{"C#(type(v)'($random))", `$random is not a constant function (11.2.1)`},
 		{"C#($time)", `$time is not a constant function (11.2.1)`},
 	}
-	for _, l := range lists {
-		for _, use := range []string{
+	names := []string{"C", "D", "T"}
+	for i, l := range lists {
+		for j, use := range []string{
 			"localparam int a = %::q;", "localparam int a = %::k;", "localparam int a = %::A;",
 			"int i; initial i = %::q;", "int i; initial i = %::k + 1;", "int i; initial i = %::B;",
 			"int i; initial i = %::s;", "int i; initial i = %::f();", "initial %::s = 1;",
@@ -45,19 +49,36 @@ class T #(type t = int); localparam int q = $bits(t); localparam int k = 5; type
 			"if (%::k == 5) begin : g int z; end", "pk::C#(%::q) c;", "pk::T#(%) c;", "pk::T#(%::e) c;",
 			"localparam int a = pk::C#(%::q)::q;", "function %::e g(); return %::A; endfunction",
 		} {
-			src := classes + "module sub #(int p = 1); endmodule module psub(input int x); endmodule\nmodule m; import pk::*; int v; typedef struct packed { int m; } st;\n" + strings.ReplaceAll(use, "%", l.list) + "\nendmodule\n"
-			for _, queryFirst := range []bool{false, true} {
-				_, got := throughMessages(t, queryFirst, src)
-				for i, s := range got {
-					if got[i] = strings.TrimPrefix(s, "6: "); got[i] == s {
-						t.Errorf("%s of %s: said elsewhere: %s", use, l.list, s)
-					}
+			for k, prefix := range []string{"", "pk::", "$unit::", "$unit::"} {
+				if prefix == "$unit::" && strings.Contains(use, "extends") || raceDetector && k > 0 && k != 1+(i+j)%3 {
+					continue
 				}
-				// The passes may both find it, which the driver reports once.
-				slices.Sort(got)
-				got = slices.Compact(got)
-				if !slices.Equal(got, []string{l.want}) {
-					t.Errorf("queries first %v, %s of %s:\ngot  %q\nwant %q", queryFirst, use, l.list, got, l.want)
+				classes, body, hide := packaged, strings.ReplaceAll(use, "%", l.list), ""
+				if prefix != "" {
+					body = qualify(body, prefix, names)
+					hide = shadow(names, k == 3)
+				}
+				if prefix == "$unit::" {
+					classes = strings.Replace(strings.TrimSuffix(packaged, " endpackage\n"), "package pk; ", "package pk; endpackage ", 1) + "\n"
+					body = strings.ReplaceAll(body, "pk::", prefix)
+				}
+				src := classes + "module sub #(int p = 1); endmodule module psub(input int x); endmodule\nmodule m; import pk::*; " + hide + "int v; typedef struct packed { int m; } st;\n" + body + "\nendmodule\n"
+				for _, queryFirst := range []bool{false, true} {
+					if raceDetector && k > 0 && queryFirst != (j%2 == 0) {
+						continue
+					}
+					_, got := throughMessages(t, queryFirst, src)
+					for i, s := range got {
+						if got[i] = strings.TrimPrefix(s, "6: "); got[i] == s {
+							t.Errorf("%s of %s: said elsewhere: %s", use, l.list, s)
+						}
+					}
+					// The passes may both find it, which the driver reports once.
+					slices.Sort(got)
+					got = slices.Compact(got)
+					if !slices.Equal(got, []string{l.want}) {
+						t.Errorf("queries first %v, %s of %s, prefix %q:\ngot  %q\nwant %q", queryFirst, use, l.list, prefix, got, l.want)
+					}
 				}
 			}
 		}
@@ -126,9 +147,10 @@ module m; s #(2) a(); s #(3) b(); initial a.c = b.c; endmodule`)
 // 26.3). SVPARSE_DUMP names a directory to write the sources to, for another
 // tool to read.
 func TestLegalParameterLists(t *testing.T) {
-	const before = `package pk; localparam int PK = 2; int PV; typedef struct packed { logic [3:0] a; logic [3:0] b; } s_t; typedef enum int {EA = 1, EB = 2} e_t; typedef logic [2:0] lt; endpackage
+	const packages = `package pk; localparam int PK = 2; int PV; typedef struct packed { logic [3:0] a; logic [3:0] b; } s_t; typedef enum int {EA = 1, EB = 2} e_t; typedef logic [2:0] lt; endpackage
 interface bus #(parameter int BW = 4) (); logic [BW-1:0] d; endinterface
-class C #(int p = 1, type T = int); typedef logic [7:0] t; static T q; localparam int V = p; static function int f(int a); return a + p; endfunction endclass
+`
+	const classes = `class C #(int p = 1, type T = int); typedef logic [7:0] t; static T q; localparam int V = p; static function int f(int a); return a + p; endfunction endclass
 class T1 #(type T = int); T v; localparam int B = $bits(T); endclass
 class T2 #(type T = int); T v; endclass
 class S #(string s = "a"); localparam int V = s.len(); endclass
@@ -167,29 +189,37 @@ class H; int m; endclass
 			lists = []string{"(1, " + e.typ + ")", "(.T(" + e.typ + "))"}
 		}
 		for j, place := range places {
-			for k, shadow := range []string{"none", "outer", "later"} {
-				if raceDetector && k != (i+j)%3 {
+			for k := range 9 {
+				hides, prefix := []string{"none", "outer", "later"}[k%3], []string{"", "$unit::", "pc::"}[k/3]
+				if raceDetector && k != (i+j)%3+(i/3+j)%3*3 || prefix == "$unit::" && (strings.Contains(place, "extends") || strings.Contains(place, "begin C#")) {
 					continue
 				}
 				list := lists[(i+j)%len(lists)]
-				src := before
-				if shadow == "outer" && e.name != "H" { // which is declared there
+				src := packages + classes
+				if prefix == "pc::" {
+					src = packages + "package pc;\n" + classes + "endpackage\nimport pc::H;\n"
+				}
+				if hides == "outer" && e.name != "H" { // which is declared there
 					src += "int " + e.name + ";\n"
 				}
-				src += module + strings.ReplaceAll(place, "%", list)
-				if shadow == "later" {
+				body := module + strings.ReplaceAll(place, "%", list)
+				if names := []string{"C", "T1", "T2", "S"}; prefix != "" {
+					body = strings.Replace(qualify(body, prefix, names), ";\n", ";\n  "+shadow(names, (i+j)%2 == 0)+"\n", 1)
+				}
+				src += body
+				if hides == "later" {
 					src += " int " + e.name + ";"
 				}
 				src += "\n  end end\nendmodule\nmodule top; bus #(5) b0 (); m #(4) u (b0); endmodule\n"
 				if dir := os.Getenv("SVPARSE_DUMP"); dir != "" {
-					if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("l%d.%d.%s.sv", i, j, shadow)), []byte(src), 0o644); err != nil {
+					if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("l%d.%d.%d.sv", i, j, k)), []byte(src), 0o644); err != nil {
 						t.Fatal(err)
 					}
 				}
 				n++
 				_, got := throughMessages(t, false, src)
 				if len(got) > 0 {
-					t.Errorf("%s with %s, %q %s: got %q", place, list, e.name, shadow, got)
+					t.Errorf("%s with %s, prefix %q, %q %s: got %q", place, list, prefix, e.name, hides, got)
 				}
 			}
 		}

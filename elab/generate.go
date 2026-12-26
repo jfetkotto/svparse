@@ -139,22 +139,17 @@ type loopVar struct {
 }
 
 func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
-	bodyScope, ok := e.model.ScopeOf(g.Body)
-	if !ok {
+	if _, ok := e.model.ScopeOf(g.Body); !ok {
 		return
 	}
-	var gv *sema.Symbol
-	if g.Genvar {
-		gv, _ = bodyScope.Own(g.Var)
-	} else {
-		gv = sc.Lookup(g.Var).Symbol
-	}
+	header := e.model.HeaderScope(sc, g)
+	gv := header.Lookup(g.Var).Symbol
 	if gv == nil || gv.Kind != sema.SymGenvar {
 		e.errorf(diag.CodeUndeclared, "27.4", g.Pos(), "%q is not a genvar", g.Var)
 		return
 	}
 	env := n.Env
-	c, ok := e.evalIn(n, bodyScope, g.Init, env)
+	c, ok := e.evalIn(n, header, g.Init, env)
 	if !ok || c.Kind != sema.ConstInt {
 		return
 	}
@@ -169,7 +164,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		}
 		iterEnv := e.newEnv(env.Params, env.Genvars.With(gv, cur), env.Types)
 		iterEnv.Instance = instanceEnv(env)
-		cond, ok := e.evalIn(n, bodyScope, g.Cond, iterEnv)
+		cond, ok := e.evalIn(n, header, g.Cond, iterEnv)
 		if !ok || !truthy(cond) {
 			return
 		}
@@ -179,7 +174,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 			return
 		}
 		e.block(n, sc, g.Body, &loopVar{gv, cur}, "["+strconv.FormatInt(idx, 10)+"]")
-		next, ok := e.step(n, bodyScope, g, gv, iterEnv)
+		next, ok := e.step(n, header, g, gv, iterEnv)
 		if !ok {
 			return
 		}

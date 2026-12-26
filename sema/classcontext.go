@@ -409,11 +409,12 @@ func (b *binder) checkSpecialisation(t *ast.Type, sym *Symbol) {
 
 // badParameterList is what is wrong with the list ovs, written in scope s at
 // at, as the values of the parameters of the class sym (LRM 8.25: the rules
-// are those of an instance, 23.10): more values than the class has parameters,
-// one for a parameter it does not have or that is local (LRM 6.20.4), two for
-// one parameter (LRM 23.10.2.2), a type for a value or a value for a type (LRM
-// 6.20.2, 6.20.3), or none for a parameter that has no default. Only the first
-// is reported: what is said of the rest follows from it.
+// are those of an instance, 23.10): values given both by order and by name (LRM
+// 23.10.2), more values than the class has parameters, one for a parameter it
+// does not have or that is local (LRM 6.20.4), two for one parameter (LRM
+// 23.10.2.2), a type for a value or a value for a type (LRM 6.20.2, 6.20.3), or
+// none for a parameter that has no default. Only the first is reported: what is
+// said of the rest follows from it.
 //
 // Inside the class itself, or one derived from it, the bare name, for which ovs
 // is nil, stands for the specialisation being built, so a value that is not
@@ -430,6 +431,11 @@ func (m *Model) badParameterList(s *Scope, sym *Symbol, ovs []ast.ParamOverride,
 	for i := range cl.Params {
 		if !cl.Params[i].IsLocal {
 			params = append(params, &cl.Params[i])
+		}
+	}
+	for i := range ovs {
+		if (ovs[i].Name == "") != (ovs[0].Name == "") {
+			return bad(diag.CodeClassRule, "23.10.2", at, "the parameters of class %q are given values both by order and by name", cl.Name)
 		}
 	}
 	given := map[*ast.Parameter]bool{}

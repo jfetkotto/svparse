@@ -205,13 +205,9 @@ func (w *clockvarWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.RandCode:
 		return w.in(w.s, declNames(nil, n.Decls, true))
 	case *ast.GenerateFor:
-		// The header sees the loop's genvar, which lives in the body's scope
-		// (LRM 27.4).
 		hw := w
-		if bs, ok := w.c.m.ScopeOf(n.Body); ok && n.Body != nil {
-			hw = w.in(bs, nil)
-		} else if n.Genvar {
-			hw = w.in(w.s, []declName{{name: n.Var}})
+		if n.Genvar {
+			hw = w.in(w.c.m.HeaderScope(w.s, n), []declName{{name: n.Var}})
 		}
 		for _, x := range []ast.Node{n.Init, n.Cond, n.Step} {
 			if x != nil {

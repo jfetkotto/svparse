@@ -255,9 +255,7 @@ func (c *classEnums) header(inst *sema.Instance, s *sema.Scope, x ast.Node) {
 			x, ok = x.Else.(*ast.GenerateIf)
 		}
 	case *ast.GenerateFor:
-		if bs, ok := c.e.model.ScopeOf(x.Body); ok && x.Body != nil {
-			s = bs // which has the loop's genvar
-		}
+		s = c.e.model.HeaderScope(s, x)
 		expr(s, x.Init)
 		expr(s, x.Cond)
 	case *ast.GenerateCase:

@@ -701,13 +701,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			return v
 		}
 	case *ast.GenerateFor:
-		// The loop header sees the loop's own genvar, which lives in the body's
-		// scope (LRM 27.4).
-		hs := w.scope
-		if bs, ok := w.c.m.ScopeOf(n.Body); ok && n.Body != nil {
-			hs = bs
-		}
-		hw := &nameWalker{c: w.c, scope: hs}
+		hw := &nameWalker{c: w.c, scope: w.c.m.HeaderScope(w.scope, n)}
 		if n.Init != nil {
 			ast.Walk(hw, n.Init)
 		}
@@ -1425,6 +1419,11 @@ func notAType(sym *Symbol, t *ast.Type) bool {
 // a value (LRM 8.13). A name that nothing declares is let be: see hasOpenBase.
 func (c *nameChecker) baseIsClass(s *Scope, cl *ast.Class) {
 	if s == nil || c.suppress > 0 || cl.Extends == "" || strings.ContainsAny(cl.Extends, ":.#") {
+		return
+	}
+	if len(cl.ExtendsTypes) > 0 && cl.ExtendsTypes[0].PackageQualifier != "" {
+		// "pk::C" is C of the package, whatever else is called C here. One that
+		// is no type is reported as such where the name is read.
 		return
 	}
 	what := ""

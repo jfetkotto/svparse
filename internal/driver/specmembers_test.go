@@ -136,6 +136,9 @@ func TestMembersThroughParameters(t *testing.T) {
 					pkg, use = "package p; "+pkg+" endpackage", "import p::*; "+module
 				}
 				orders = append(orders, []string{pkg, use}, []string{use, pkg})
+				if use != module {
+					orders = append(orders, prefixed(tc.classes, module)...)
+				}
 			}
 			for _, files := range orders {
 				for _, queryFirst := range []bool{false, true} {
@@ -147,6 +150,38 @@ func TestMembersThroughParameters(t *testing.T) {
 			}
 		})
 	}
+}
+
+var (
+	classDecl    = regexp.MustCompile(`\bclass (\w+)|\bendclass\b`)
+	moduleHeader = regexp.MustCompile(`\b(module|interface) \w+( #\([^;]*\))?;`)
+)
+
+// prefixed is the design with its classes named by "p::" or "$unit::" in the
+// module, which has a variable or a class of each of their names.
+func prefixed(classes, module string) (out [][]string) {
+	var names []string
+	depth := 0
+	for _, x := range classDecl.FindAllStringSubmatch(classes, -1) {
+		if x[1] == "" {
+			depth--
+			continue
+		}
+		if depth == 0 {
+			names = append(names, x[1])
+		}
+		depth++
+	}
+	for _, class := range []bool{false, true} {
+		in := func(prefix string) string {
+			return moduleHeader.ReplaceAllStringFunc(qualify(module, prefix, names), func(s string) string { return s + " " + shadow(names, class) })
+		}
+		withImport := strings.ReplaceAll(in("p::"), "module m;", "module m; import p::*;")
+		out = append(out, []string{"package p; " + classes + " endpackage", withImport}, []string{classes, in("$unit::")},
+			// The names in the bodies of the classes, too.
+			[]string{"package p; " + qualify(classes, "p::", names) + " endpackage", withImport}, []string{qualify(classes, "$unit::", names), in("$unit::")})
+	}
+	return out
 }
 
 // Whether two specializations are one type is decided by the values they have

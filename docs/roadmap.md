@@ -49,8 +49,10 @@ note under it. The history of how v2.0.1 was built is in git.
       values of an enum are judged for each specialization (LRM 6.19), also
       one named only before a `::` and with `CheckAssignments` off, and a line
       that is wrong in many is reported once. A parameter list that does not
-      fit its class is reported wherever it is written (LRM 8.25, 23.10.2.2,
-      6.20.2 to 6.20.4).
+      fit its class is reported wherever it is written (LRM 8.25, 23.10.2,
+      23.10.2.2, 6.20.2 to 6.20.4). A class named with `$unit::` is the one a
+      bare name or `pk::` gives (LRM 3.12.1), and the header of a loop generate
+      does not see what its block declares (LRM 27.4).
 - [ ] `bugfix/large-constant-string-panics`: a constant string of more than
       128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
       the last, given to a class parameter; or `s = {s, s}` in a loop of a
@@ -723,7 +725,9 @@ note under it. The history of how v2.0.1 was built is in git.
       int p = 5; module m; localparam int p = p + 1;`, reported as a
       parameter that depends on itself where slang takes the outer one, the
       connection of an instance, `if (1) begin : g sub u(w); int w; end`
-      with an outer `w`, reported as used before its declaration, and the
+      with an outer `w`, reported as used before its declaration, the header of
+      a loop generate whose block is named like its limit, `i < N; i++) begin :
+      N`, reported as not constant, and the
       checks that look a name up for themselves (the destination of `$cast`,
       the event of an assertion, a clocking block). An instance `sub s();`
       below a use of `s.a` or `$bits(s)` hides an outer struct `s` too. Already
@@ -993,7 +997,28 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/generic-class-before-scope`: the bare name of a class with
       parameters before `::`, outside the class, is illegal (LRM 8.25.1). It is
       reported in an expression, `C::q`, but not in a type, `C::t x;`, nor with
-      a package before it, `pk::C::q`; slang reports both. Already so on devel.
+      a package or `$unit` before it, `pk::C::q`; slang reports both. Already
+      so on devel.
+- [ ] `bugfix/unit-scope-not-parsed`: `$unit::` before a type is a syntax error
+      where nothing else says that a type follows: the base of a class, `class E
+      extends $unit::C#(5);`, a declaration that begins a statement or stands in
+      a function, `begin $unit::t x; end`, and the variable of a `for` loop. It
+      is a package_scope (LRM A.9.3, 3.12.1), and `pk::` is read there. slang
+      accepts them. Remove the exceptions in `internal/specgen/through.go` and
+      `internal/driver/specprefix_test.go` with it. Already so on devel.
+- [ ] `bugfix/mixed-parameter-lists-of-instances`: values given both by order
+      and by name are an error (LRM 23.10.2), which is reported for a class but
+      not for an instance, `sub #(1, .B(2)) u();`, or a virtual interface,
+      `virtual bus #(1, .T(int)) v;`. Already so on devel.
+- [ ] `bugfix/type-of-a-type-parameter-through-a-class`: `A2#(1, A2#(5))::T::t`,
+      a type of the class that the type parameter `T` stands for, is reported as
+      not declared (LRM 8.23, 8.25); slang accepts it. Already so on devel.
+- [ ] `feature/lint-sign-of-a-vector-of-unknown-width`: in a class looked at as
+      it is declared, `bit [L-1:0] b;` with an `L` that rests on a parameter has
+      no type at all, so `sign-compare` says nothing of `b < s` with an `int s`,
+      though `b` is unsigned whatever `L` is (LRM 6.11.3, 11.8.1). It did while
+      such an `L` had the value of the defaults. The type needs a width that may
+      be unknown.
 - [ ] `bugfix/enum-of-another-specialization`: `A#(1)::e` and `A#(2)::e` are
       taken as one type if their members have equal values, so one is assigned
       to the other without a word, and so are two structs. Each specialization

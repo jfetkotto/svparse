@@ -814,7 +814,7 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.P
 	var cur *Scope // the class scope or package qualifying the next name
 	pkg := ""
 	switch {
-	case first == "$unit":
+	case first == unitScope:
 		cur = s.unit()
 	default:
 		res := s.lookup(first, w)
@@ -823,7 +823,7 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.P
 		}
 		if cs := m.classOfIn(res.Symbol, depth, w); cs != nil {
 			cur = cs.Child
-		} else if _, ok := m.comp.Package(first); ok && len(path) >= 2 {
+		} else if m.packageScope(first) {
 			pkg = first
 		} else {
 			return Result{}
@@ -867,6 +867,17 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.P
 	}
 	return Result{}
 }
+
+// packageScope reports whether name before a "::" is a package_scope (LRM
+// A.9.3), which is no class and only says where the next name is declared:
+// "$unit" (LRM 3.12.1) or a package. A class of the name comes first.
+func (m *Model) packageScope(name string) bool {
+	_, ok := m.comp.Package(name)
+	return ok || name == unitScope
+}
+
+// unitScope is the name of the compilation unit in front of "::".
+const unitScope = "$unit"
 
 // unit returns the enclosing $unit scope.
 func (s *Scope) unit() *Scope {
