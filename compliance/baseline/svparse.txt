@@ -971,8 +971,7 @@ slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19	slang-corp
 slang/type/enum-can-t-be-its-own-base-type	wrong-line extra=6	slang-corpus/enum-base-type
 slang/type/enum-initializer-restrictions	wrong-line missing=8	slang-corpus/enum-base-type
 slang/type/enum-mismatch-corner-cases	false-accept missing=6,11	an enum in the prototype and one in the definition are two types (LRM 6.22.1), which svparse does not compare (docs/roadmap.md)
-slang/type/enum-value-errors	wrong-line missing=12	slang-corpus/enum-base-type
-slang/type/enum-value-out-of-range	wrong-line missing=13,14	slang-corpus/enum-base-type
+slang/type/enum-value-out-of-range	wrong-line missing=13	the cast of 'hx and 'bx01 to two bits drops x bits alone, and only nonzero ones are an error for an unsigned base (LRM 6.19); slang accepts the line since 12.3
 slang/type/enum-values-declared-in-constructs-with-nested-member-lists	false-reject extra=13	the extends clause is read in the class, whose parameters it uses (LRM 8.13, 8.25), so an enum in it is local to the class; slang declares it around the class
 slang/type/forward-typedef-restriction-regress	false-accept missing=2	slang-corpus/forward-typedef-rules
 slang/type/forwarding-typedef-errors	wrong-line missing=6,10 extra=13	slang-corpus/forward-typedef-rules, slang-corpus/not-bugs
