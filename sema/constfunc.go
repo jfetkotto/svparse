@@ -68,6 +68,9 @@ func (b *binder) callFunction(n *BCall) (Const, bool) {
 		// that holds its result (LRM 13.4.1): "f = f + 1".
 		return env.cur.ret, true
 	}
+	if n.Spec != nil && !isStaticMethod(sym) && (n.Recv != nil || !b.noObject()) {
+		return b.noValue() // its object is of another specialization
+	}
 	var this *object
 	if isMethod(sym) && !isStaticMethod(sym) {
 		virtual := true
@@ -110,19 +113,35 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		env.limit = true
 		return Const{}, false
 	}
-	env.depth++
-	defer func() { env.depth-- }()
+	caller := env
+	if n.Spec != nil {
+		// It runs with the values of the specialization it is called through
+		// (LRM 8.25.1); its arguments have those of the caller.
+		if env = b.memberEnv(n.Spec, sym, 0); env == nil {
+			return b.noValue()
+		}
+	}
+	caller.depth++
+	defer func() { caller.depth-- }()
 
 	scope := sym.Child
 	ctor := fn.Name == "new" && this != nil
 	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this}
-	b.withScope(sym.Scope, func() { it.retType = b.returnType(sym) })
+	b.withScope(sym.Scope, func() {
+		defer b.useEnv(env)()
+		it.retType = b.returnType(sym)
+	})
 	if IsInvalid(it.retType) && fn.ReturnType.Name != "void" && !ctor {
 		return b.notConst("13.4.3", n.src, "the return type of %q is unknown", n.Name)
 	}
 
 	// Actual arguments are evaluated in the caller's frame, before the callee's
 	// variables replace it.
+	if l := n.later; l != nil {
+		now := *n
+		b.withScope(l.in, func() { now.Args, now.Formals = b.bindActuals(l.args, sym, l.of) })
+		n = &now
+	}
 	actual := make([]*Const, len(fn.Args))
 	for i, a := range n.Args {
 		fi := i
@@ -137,10 +156,22 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
 		}
-		if env.cur != nil {
-			env.cur.disown(c) // the callee may keep it in an object
+		if caller.cur != nil {
+			caller.cur.disown(c) // the callee may keep it in an object
 		}
 		actual[fi] = &c
+	}
+
+	if env != caller {
+		env.takeCount(caller)
+		done := b.useEnv(env)
+		defer func() {
+			done()
+			caller.takeCount(env)
+			if caller.chain == nil && env.chain != nil && env.chain.idle() {
+				b.answered(env.chain, sym, n.src.Pos())
+			}
+		}()
 	}
 
 	// A plain function of arguments that were already tried is not run again.

@@ -164,6 +164,11 @@ func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 // before psym, for a type that names them; nil for none. typ is the type the
 // parameter takes from the value when it declares none (LRM 6.20.2), else
 // nil. ok is false if the value could not be worked out.
+//
+// Deprecated: it gives one parameter, and none of what the class takes from
+// around it. Resolve the type that names the specialization
+// (Instance.ResolveTypeExpr) and read Class.Specialization, which has every
+// value.
 func (in *Instance) ClassParamValue(s *Scope, psym *Symbol, e ast.Expr, earlier *Env) (c Const, typ Type, ok bool, ds []diag.Diagnostic) {
 	p, isParam := psym.Decl.(*ast.Parameter)
 	if !isParam || psym.Scope == nil || e == nil {
@@ -174,7 +179,7 @@ func (in *Instance) ClassParamValue(s *Scope, psym *Symbol, e ast.Expr, earlier 
 	}
 	b := in.binder(s)
 	defer b.evaluation()()
-	inside := &binder{m: in.m, scope: psym.Scope, quiet: true, building: b.building}
+	inside := &binder{m: in.m, scope: psym.Scope, quiet: true, building: b.building, outer: b.around()}
 	c, typ, ok, _ = b.classValueOverride(inside, psym, p, e, earlier)
 	return c, typ, ok, b.diags()
 }

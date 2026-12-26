@@ -88,6 +88,8 @@ type nameChecker struct {
 	// tables know: inside a randsequence, the productions, their arguments and
 	// the variables of its code blocks (LRM 18.17).
 	ignore map[string]bool
+	// elsewhere is that of the overrideWalker at work.
+	elsewhere func(name string) bool
 	// assertionNames holds, inside the body of a sequence or property, its
 	// formal arguments and local variables, true for one that is a value (a
 	// local variable or local variable formal argument, LRM 16.8.2, 16.10).
@@ -329,6 +331,22 @@ func usedBefore(id *ast.Ident) diag.Diagnostic {
 		Message: fmt.Sprintf("%q is used before its declaration", id.Name)}
 }
 
+// usedAbove reports whether id, written in scope s, can only mean sym, which is
+// declared below it. A value of the name declared before id in a scope further
+// out is what it means otherwise (LRM 26.3). One that a wildcard import
+// supplies makes a later declaration in the scope of the import illegal, which
+// is reported here.
+func (c *nameChecker) usedAbove(s *Scope, id *ast.Ident, sym *Symbol) bool {
+	if !c.declaredLater(s, id, sym) || c.declaredAfterImportUse(id.Name, id.Pos(), sym) {
+		return false
+	}
+	means, below := s.valueOver(id.Name, id.Pos())
+	if below != nil {
+		c.declaredAfterImportUse(id.Name, id.Pos(), below)
+	}
+	return means == sym
+}
+
 // declaredLater reports whether sym, which id in scope s resolves to, is a
 // variable, net, parameter or enum member of a scope around s that the walk has not reached
 // and that is declared below id, in the same file or in a later file of the
@@ -564,8 +582,8 @@ func (c *nameChecker) typeName(s *Scope, t *ast.Type) {
 					Message: fmt.Sprintf("type %q is used before its declaration", t.Name)})
 				return
 			}
-		} else {
-			sym = s.Lookup(t.Name).Symbol
+		} else if t.InterfacePort == "" {
+			sym = s.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position).Symbol
 		}
 		// What the name refers to where it is written: with "int a_t;"
 		// outside, "a_t x;" above "typedef byte a_t;" names the variable.
@@ -683,13 +701,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			return v
 		}
 	case *ast.GenerateFor:
-		// The loop header sees the loop's own genvar, which lives in the body's
-		// scope (LRM 27.4).
-		hs := w.scope
-		if bs, ok := w.c.m.ScopeOf(n.Body); ok && n.Body != nil {
-			hs = bs
-		}
-		hw := &nameWalker{c: w.c, scope: hs}
+		hw := &nameWalker{c: w.c, scope: w.c.m.HeaderScope(w.scope, n)}
 		if n.Init != nil {
 			ast.Walk(hw, n.Init)
 		}
@@ -1135,6 +1147,32 @@ func (m *Model) hasOpenBase(cs *Scope) bool {
 	return true
 }
 
+// mayInherit reports whether name, which means sym where it is written at at in
+// scope s, may be a member of a class around it instead: one inside the scope
+// of sym with an open base (see hasOpenBase), whose members come before what is
+// around the class (LRM 8.25, 23.9). What sym is says nothing about the name
+// then.
+func (m *Model) mayInherit(s *Scope, name string, at ast.Position, sym *Symbol) bool {
+	from := s
+	for n := 0; s != nil && s != sym.Scope && n < 10000; s, n = s.Parent, n+1 {
+		if s.Kind != ScopeClass || !m.hasOpenBase(s) {
+			continue
+		}
+		for in := from; in != s; in = in.Parent {
+			if r, ok := in.imported(name, 0, &at); ok && r.Symbol == sym {
+				return false
+			}
+		}
+		for k, i := m.superScope(s), 0; k != nil && i < baseChainLimit; k, i = m.superScope(k), i+1 {
+			if k == sym.Scope {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // openStep is what hasOpenBase learns from the class scope k alone: whether
 // the chain ends at k (end), and then whether it is open.
 func (m *Model) openStep(k *Scope) (open, end bool) {
@@ -1383,6 +1421,11 @@ func (c *nameChecker) baseIsClass(s *Scope, cl *ast.Class) {
 	if s == nil || c.suppress > 0 || cl.Extends == "" || strings.ContainsAny(cl.Extends, ":.#") {
 		return
 	}
+	if len(cl.ExtendsTypes) > 0 && cl.ExtendsTypes[0].PackageQualifier != "" {
+		// "pk::C" is C of the package, whatever else is called C here. One that
+		// is no type is reported as such where the name is read.
+		return
+	}
 	what := ""
 	if sym := s.Lookup(cl.Extends).Symbol; sym != nil {
 		switch sym.Kind {
@@ -1452,6 +1495,57 @@ func (c *nameChecker) portType(s *Scope, p *ast.Port) {
 	c.typeName(s, &p.Type)
 }
 
+// objectNames is the names that belong to the object of the call "obj.randomize()
+// with { ... }" inside its constraints (LRM 18.7). With open there may be others,
+// of a class that is not known.
+func (c *nameChecker) objectNames(s *Scope, call *ast.Call) (own map[string]bool, open bool) {
+	own = map[string]bool{}
+	for _, a := range call.Args {
+		if id, ok := a.(*ast.Ident); ok {
+			own[canonName(id.Name)] = true // "with (x)" names what is constrained
+		}
+	}
+	if f, ok := call.Func.(*ast.MemberSelect); ok {
+		b, _ := c.m.Query(s, f.X)
+		cl, isClass := (*Class)(nil), false
+		if b != nil {
+			cl, isClass = Resolve(b.Type()).(*Class)
+		}
+		cs := (*Scope)(nil)
+		if isClass {
+			cs = c.m.newBinder(s).scopeOfClass(cl)
+		}
+		if cs == nil || c.m.hasOpenBase(cs) {
+			open = true
+		}
+		for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
+			own[canonName(name)] = true // the methods every class has (LRM 18.6)
+		}
+		if restricted := call.With != nil || len(call.WithVars) > 0; restricted {
+			// "with (a, b) { ... }": only names that begin with a listed
+			// identifier resolve into the object's class; all others
+			// resolve in the scope of the call (LRM 18.7), so neither the
+			// class's other names nor a base it cannot see hide them.
+			// Whether "with ()", with no identifier_list in the
+			// parentheses, is restricted the LRM leaves unclear; it is
+			// read as unrestricted, as slang does.
+			open = false
+			for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
+				if id, ok := unparen(v).(*ast.Ident); ok {
+					own[canonName(id.Name)] = true
+				}
+			}
+		} else {
+			for k, i := cs, 0; k != nil && i < baseChainLimit; k, i = c.m.superScope(k), i+1 {
+				for _, sym := range k.Symbols() {
+					own[canonName(sym.Name)] = true
+				}
+			}
+		}
+	}
+	return own, open
+}
+
 // inlineConstraints checks the names in the constraints of "obj.randomize()
 // with { ... }". There the object's own members come first (LRM 18.7), so what
 // the class has is let be and only the rest must be declared.
@@ -1461,51 +1555,7 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		if !ok || call.Constraints == nil {
 			return true
 		}
-		own := map[string]bool{}
-		open := false
-		for _, a := range call.Args {
-			if id, ok := a.(*ast.Ident); ok {
-				own[canonName(id.Name)] = true // "with (x)" names what is constrained
-			}
-		}
-		if f, ok := call.Func.(*ast.MemberSelect); ok {
-			b, _ := c.m.Query(s, f.X)
-			cl, isClass := (*Class)(nil), false
-			if b != nil {
-				cl, isClass = Resolve(b.Type()).(*Class)
-			}
-			cs := (*Scope)(nil)
-			if isClass {
-				cs = c.m.newBinder(s).scopeOfClass(cl)
-			}
-			if cs == nil || c.m.hasOpenBase(cs) {
-				open = true
-			}
-			for _, name := range []string{"randomize", "rand_mode", "constraint_mode", "srandom", "get_randstate", "set_randstate", "pre_randomize", "post_randomize"} {
-				own[canonName(name)] = true // the methods every class has (LRM 18.6)
-			}
-			if restricted := call.With != nil || len(call.WithVars) > 0; restricted {
-				// "with (a, b) { ... }": only names that begin with a listed
-				// identifier resolve into the object's class; all others
-				// resolve in the scope of the call (LRM 18.7), so neither the
-				// class's other names nor a base it cannot see hide them.
-				// Whether "with ()", with no identifier_list in the
-				// parentheses, is restricted the LRM leaves unclear; it is
-				// read as unrestricted, as slang does.
-				open = false
-				for _, v := range append([]ast.Expr{call.With}, call.WithVars...) {
-					if id, ok := unparen(v).(*ast.Ident); ok {
-						own[canonName(id.Name)] = true
-					}
-				}
-			} else {
-				for k, i := cs, 0; k != nil && i < baseChainLimit; k, i = c.m.superScope(k), i+1 {
-					for _, sym := range k.Symbols() {
-						own[canonName(sym.Name)] = true
-					}
-				}
-			}
-		}
+		own, open := c.objectNames(s, call)
 		saved := c.ignore
 		c.ignore = map[string]bool{}
 		for k, v := range saved {
@@ -1568,12 +1618,29 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				res := s.Lookup(id.Name)
 				c.fromPackage(s, res.Symbol, id.Pos())
 				c.importedAfterUse(s, id.Name, id.Pos(), res)
-				if sym := res.Symbol; sym != nil && c.declaredLater(s, id, sym) && !c.declaredAfterImportUse(id.Name, id.Pos(), sym) {
+				if sym := res.Symbol; sym != nil && c.usedAbove(s, id, sym) {
 					c.set.Add(usedBefore(id))
 				}
 				c.selectIndexes(s, x, hier)
 			}
 			return false
+		case *ast.ParameterizedName:
+			if !hier {
+				return true
+			}
+			// Binding "C#(v)::q" reads v only for the values of the class, so
+			// v is an expression to check of its own, as in the type "C#(v)".
+			if x.Scope != nil {
+				c.valueNames(s, x.Scope, hier)
+			}
+			c.listValues(s, x)
+			return false
+		case *ast.ScopedName:
+			if id, ok := x.Scope.(*ast.Ident); ok {
+				// The package of "pk::x" is no use of a variable pk (LRM 3.13).
+				sym := s.Lookup(id.Name).Symbol
+				return sym == nil || !isValueKind(sym.Kind)
+			}
 		case *ast.PatternItem:
 			c.valueNames(s, x.Value, hier) // the key names a member, not a value
 			return false
@@ -1597,6 +1664,16 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				c.valueNames(s, x.With, false)
 			}
 			if id, ok := x.Func.(*ast.Ident); !ok {
+				if fn, ok := x.Func.(*ast.ScopedName); ok && hier {
+					// "C#(v)::f()": see above.
+					ast.Inspect(fn, func(y ast.Node) bool {
+						pn, ok := y.(*ast.ParameterizedName)
+						if ok {
+							c.listValues(s, pn)
+						}
+						return !ok || pn.Scope != nil
+					})
+				}
 				c.valueNames(s, x.Func, false)
 			} else {
 				c.fromPackage(s, s.Lookup(id.Name).Symbol, id.Pos())
@@ -1608,13 +1685,13 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			}
 			res := s.Lookup(x.Name)
 			if mayHide(res) {
-				res = s.refine(x.Name, x.Pos(), res) // a type's name (see LookupAt)
+				res = c.typeRef(s, x.Name, x.Pos())
 			}
 			c.fromPackage(s, res.Symbol, x.Pos())
 			if hier {
 				c.importedAfterUse(s, x.Name, x.Pos(), res)
 			}
-			if hier && res.Symbol != nil && c.declaredLater(s, x, res.Symbol) && !c.declaredAfterImportUse(x.Name, x.Pos(), res.Symbol) {
+			if hier && res.Symbol != nil && c.usedAbove(s, x, res.Symbol) {
 				c.set.Add(usedBefore(x))
 			}
 			if hier {
@@ -1639,6 +1716,13 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 		}
 		return true
 	})
+}
+
+// listValues checks each value of the list of e, "C#(v)", as an expression.
+func (c *nameChecker) listValues(s *Scope, e *ast.ParameterizedName) {
+	for i := range e.Overrides {
+		c.bind(s, e.Overrides[i].ValueExpr)
+	}
 }
 
 // within reports whether s is inside the function fn, which sym declares,

@@ -146,6 +146,7 @@ lrm/ch6/6.14-chandle-arithmetic.sv	11.3	cites the operator's clause; the test fi
 lrm/ch6/6.17-event-arithmetic.sv	11.3	cites the operator's clause; the test files it under the operand's type
 lrm/ch6/6.18-typedef-redeclared.sv	3.13	3.13 is the rule against redeclaring a name; the test files it under the construct
 lrm/ch6/6.19.1-enum-duplicate-name.sv	3.13	3.13 is the rule against redeclaring a name; the test files it under the construct
+lrm/ch6/6.20.2-class-parameter-given-a-variable.sv	11.2.1	cites the general rule; the test files it under the construct that needs it
 lrm/ch6/6.20.2-value-parameter-given-a-type.sv	6.20.3	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch6/6.20.4-localparam-needs-value.sv	6.20.1	the cited clause states the rule or defines the construct reported; the test files it under a related one
 lrm/ch6/6.21-automatic-at-module-level.sv	A.1	the token begins no construct, so only the source text grammar applies
@@ -175,6 +176,8 @@ lrm/ch8/8.20-virtual-on-property.sv	A.1	the token begins no construct, so only t
 lrm/ch8/8.21-pure-virtual-with-body.sv	8.3; 23.2; A.1	a syntax error names the construct the parser was reading, not the rule the test is written for
 lrm/ch8/8.23-scope-through-instance.sv	26.3	the finding is an undeclared name, whatever construct the test reaches it through
 lrm/ch8/8.23-scope-unknown-member.sv	26.3	the finding is an undeclared name, whatever construct the test reaches it through
+lrm/ch8/8.25-body-assigns-another-specialization-by-parameter.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
+lrm/ch8/8.25-other-specialization-by-parameter-is-another-type.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch8/8.25-parameterized-class-different-specializations.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch8/8.25-parameterized-class-wrong-type.sv	6.16	cites the assignment or cast rule of the type involved; the test files it under another side of it
 lrm/ch8/8.25-specialization-enums-of-two-packages.sv	8.14	cites the assignment or cast rule of the type involved; the test files it under another side of it

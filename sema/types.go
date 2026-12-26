@@ -10,8 +10,11 @@ package sema
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"sort"
 	"strings"
+	"sync"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
@@ -546,16 +549,26 @@ type Class struct {
 	// on the specialization and Super is nil.
 	OpenBase bool
 
-	// Generic, key, params and types describe a specialization of a
-	// parameterized class (LRM 8.25): Generic is the declared class, key the
-	// values of all its parameters, and params and types those values for the
+	// Generic, scope, params and types describe a specialization of a
+	// parameterized class (LRM 8.25): Generic is the declared class, scope its
+	// scope, and params and types the values of all its parameters, for the
 	// environment its members are typed in. They are set once, when the
 	// specialization is made, and never changed. A class that is not a
 	// specialization has none, and matches every specialization of itself.
+	//
+	// A class declared inside another with parameters, or in a design element,
+	// is one of its own for each specialization or instance of that (LRM 8.23,
+	// 8.25), so the values of the parameters and genvars around it that it
+	// needs are among them (Model.around), whether or not it has parameters
+	// itself. lacks holds those that had none where it was named.
 	Generic *Class
-	key     string
+	scope   *Scope
 	params  map[*Symbol]Const
 	types   map[*Symbol]Type
+	lacks   map[*Symbol]bool
+	// memo holds the types found for members of a specialization that lacks
+	// nothing, by *Symbol: they are the same whoever asks (see binder.typeIn).
+	memo *sync.Map
 
 	// Elem is the type a "mailbox #(T)" carries, nil for an untyped one (LRM 15.4).
 	Elem Type
@@ -569,40 +582,70 @@ func (t *Class) declared() *Class {
 	return t
 }
 
+// specialized reports whether t is a specialization, with values of its own.
+func (t *Class) specialized() bool { return len(t.params)+len(t.types)+len(t.lacks) > 0 }
+
+// remember lets t, a specialization just made, keep the types of its members.
+func (t *Class) remember() {
+	t.memo = nil
+	if len(t.lacks) == 0 {
+		t.memo = new(sync.Map)
+	}
+}
+
+// Specialization is the values that the specialization t gives the parameters of
+// its class, and to those around the class that it needs; nils if t is not one.
+// They must not be changed.
+func (t *Class) Specialization() (params map[*Symbol]Const, types map[*Symbol]Type, lacks map[*Symbol]bool) {
+	return t.params, t.types, t.lacks
+}
+
 // sameClass reports whether a and b are one class: the same declaration, and
 // the same specialization unless one of them is not known to be any (LRM 8.25).
-func sameClass(a, b *Class) bool {
+func sameClass(a, b *Class) bool { return sameClassIn(a, b, &matching{}) }
+
+func sameClassIn(a, b *Class, m *matching) bool {
 	if a == b {
 		return true
 	}
 	if a == nil || b == nil || a.declared() != b.declared() {
 		return false
 	}
-	return a.key == "" || b.key == "" || sameSpecialization(a, b)
+	if a.Generic == nil || b.Generic == nil {
+		return !m.exact || a.Generic == b.Generic
+	}
+	return sameSpecialization(a, b, m)
 }
 
 // sameSpecialization reports whether two specializations of one class have the
 // same parameters (LRM 8.25): each type parameter matching types (LRM 6.22.1),
 // each value parameter the same value, converted to the parameter's type when
-// it is made. The key is only how the specialization is printed: two enums
-// declared apart can print alike, and two values of one parameter can print
-// differently.
-func sameSpecialization(a, b *Class) bool {
-	if len(a.params) != len(b.params) || len(a.types) != len(b.types) || (a.Elem == nil) != (b.Elem == nil) {
+// it is made. How they are printed says nothing: two enums declared apart can
+// print alike, and two values of one parameter can print differently. A value
+// from around the class that one of them lacks tells them apart no more than a
+// class that is no specialization does.
+func sameSpecialization(a, b *Class, m *matching) bool {
+	if m.exact && !maps.Equal(a.lacks, b.lacks) {
 		return false
 	}
-	if a.Elem != nil && !Matches(a.Elem, b.Elem) {
+	if (a.Elem == nil) != (b.Elem == nil) {
+		return false
+	}
+	if len(a.lacks)+len(b.lacks) == 0 && (len(a.params) != len(b.params) || len(a.types) != len(b.types)) {
+		return false
+	}
+	if a.Elem != nil && !matchesIn(a.Elem, b.Elem, m) {
 		return false
 	}
 	for sym, v := range a.params {
 		w, ok := b.params[sym]
-		if !ok || !v.Identical(w) {
+		if (!ok || !v.Identical(w)) && !b.lacks[sym] {
 			return false
 		}
 	}
 	for sym, t := range a.types {
 		u, ok := b.types[sym]
-		if !ok || !sameArgument(t, u) {
+		if (!ok || !sameArgument(t, u, m)) && !b.lacks[sym] {
 			return false
 		}
 	}
@@ -614,24 +657,69 @@ func sameSpecialization(a, b *Class) bool {
 // worked out without K's value) is the same only as another such: standing for any
 // specialization is right for a handle, but here it would make every value
 // of the default one, and pair#(int) the same type as pair#(int, box#(byte)).
-func sameArgument(t, u Type) bool {
+func sameArgument(t, u Type, m *matching) bool {
 	a, ok := Resolve(t).(*Class)
 	b, ok2 := Resolve(u).(*Class)
 	if !ok || !ok2 {
-		return Matches(t, u)
+		return matchesIn(t, u, m)
 	}
-	if a.declared() != b.declared() || (a.key == "") != (b.key == "") {
+	if a.declared() != b.declared() || (a.Generic == nil) != (b.Generic == nil) {
 		return false
 	}
-	return a.key == "" || sameSpecialization(a, b)
+	return a.Generic == nil || sameSpecialization(a, b, m)
+}
+
+// ClassDifference says how the classes from and to, which are not the same but
+// print alike, differ: ": the w around it is 3, not 2" of a class that two
+// instances of a module with a parameter w declare, each of which has one of
+// its own (LRM 8.25). It is "" of other types, and where that is not the
+// difference.
+func ClassDifference(from, to Type) string {
+	a, ok := Resolve(from).(*Class)
+	b, ok2 := Resolve(to).(*Class)
+	if !ok || !ok2 || a.declared() != b.declared() || a.String() != b.String() {
+		return ""
+	}
+	say := ""
+	tell := func(p *Symbol, x, y string) {
+		if s := fmt.Sprintf(": the %s around it is %s, not %s", p.Name, x, y); p.Scope != a.scope && x != y && (say == "" || s < say) {
+			say = s
+		}
+	}
+	for p, v := range a.params {
+		if w, ok := b.params[p]; ok {
+			tell(p, v.String(), w.String())
+		}
+	}
+	for p, t := range a.types {
+		if u, ok := b.types[p]; ok {
+			tell(p, t.String(), u.String())
+		}
+	}
+	return say
 }
 
 func (t *Class) isType() {}
 func (t *Class) String() string {
-	if t.key != "" {
-		return t.Name + "#(" + t.key + ")"
+	if t.Elem != nil {
+		return t.Name + "#(" + t.Elem.String() + ")"
 	}
-	return t.Name
+	var parts []string
+	for p, v := range t.params {
+		if p.Scope == t.scope {
+			parts = append(parts, p.Name+"="+v.String())
+		}
+	}
+	for p, u := range t.types {
+		if p.Scope == t.scope && p.Kind == SymTypeParam {
+			parts = append(parts, p.Name+"="+u.String())
+		}
+	}
+	if len(parts) == 0 {
+		return t.Name
+	}
+	sort.Strings(parts)
+	return t.Name + "#(" + strings.Join(parts, ",") + ")"
 }
 
 // DerivesFrom reports whether t is base, inherits from it or implements it,
@@ -680,6 +768,9 @@ type VirtualInterface struct {
 	params  map[*Symbol]Const
 	types   map[*Symbol]Type
 	partial bool
+	// written is set for "virtual bus", which has the defaults of what it is
+	// given no value for, and not for a port, whose instance is not known here.
+	written bool
 }
 
 // Overrides is the parameter values the "#(...)" of the type gives, by the
@@ -907,11 +998,27 @@ func times(n int, elem Type, limit, depth int, memo *typeMemo[Type, sized]) (int
 // matches int signed). Declared structs, unions, enums and classes match only
 // themselves.
 func Matches(a, b Type) bool {
-	var memo typeMemo[[2]Type, bool]
-	return matchesIn(a, b, &memo)
+	return matchesIn(a, b, &matching{})
 }
 
-func matchesIn(a, b Type, memo *typeMemo[[2]Type, bool]) bool {
+// Identical reports whether nothing that is worked out with a can come out
+// differently with b, so that an answer or a finding for one holds for the
+// other. Matches does not say that: it takes a class that is not a
+// specialization for any, and a virtual interface for one with other parameter
+// values, of which "vif.d" has another width (LRM 8.25, 25.9). Two types that
+// match may be told apart here, at any depth, never the other way round.
+func Identical(a, b Type) bool {
+	return sameArgument(a, b, &matching{exact: true})
+}
+
+// matching is one comparison of two types: the pairs of aggregates compared so
+// far, and whether it is Identical's.
+type matching struct {
+	typeMemo[[2]Type, bool]
+	exact bool
+}
+
+func matchesIn(a, b Type, m *matching) bool {
 	a, b = Resolve(a), Resolve(b)
 	if IsInvalid(a) || IsInvalid(b) {
 		return false
@@ -922,7 +1029,7 @@ func matchesIn(a, b Type, memo *typeMemo[[2]Type, bool]) bool {
 	switch a := a.(type) {
 	case *Class:
 		b, ok := b.(*Class)
-		return ok && sameClass(a, b)
+		return ok && sameClassIn(a, b, m)
 	case *Integral:
 		b, ok := b.(*Integral)
 		if !ok {
@@ -938,32 +1045,33 @@ func matchesIn(a, b Type, memo *typeMemo[[2]Type, bool]) bool {
 		return ok && a.Kind == b.Kind
 	case *PackedArray:
 		b, ok := b.(*PackedArray)
-		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, memo)
+		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, m)
 	case *UnpackedArray:
 		b, ok := b.(*UnpackedArray)
-		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, memo)
+		return ok && a.Range == b.Range && matchesIn(a.Elem, b.Elem, m)
 	case *DynamicArray:
 		b, ok := b.(*DynamicArray)
-		return ok && matchesIn(a.Elem, b.Elem, memo)
+		return ok && matchesIn(a.Elem, b.Elem, m)
 	case *Queue:
 		b, ok := b.(*Queue)
-		return ok && a.Bound == b.Bound && matchesIn(a.Elem, b.Elem, memo)
+		return ok && a.Bound == b.Bound && matchesIn(a.Elem, b.Elem, m)
 	case *AssocArray:
 		b, ok := b.(*AssocArray)
-		return ok && matchesIn(a.Elem, b.Elem, memo) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && matchesIn(a.Index, b.Index, memo)))
+		return ok && matchesIn(a.Elem, b.Elem, m) && ((a.Index == nil && b.Index == nil) || (a.Index != nil && b.Index != nil && matchesIn(a.Index, b.Index, m)))
 	case *VirtualInterface:
 		b, ok := b.(*VirtualInterface)
-		// The parameter values are not compared: matching stays by name.
-		return ok && ident.Same(a.Interface, b.Interface) && ident.Same(a.Modport, b.Modport)
+		// The parameter values are only compared by Identical: matching stays
+		// by name.
+		return ok && ident.Same(a.Interface, b.Interface) && ident.Same(a.Modport, b.Modport) && (!m.exact || sameOverrides(a, b, m))
 	case *Struct:
 		b, ok := b.(*Struct)
-		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatchIn(a, b, a.Members, b.Members, memo)
+		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatchIn(a, b, a.Members, b.Members, m)
 	case *Union:
 		b, ok := b.(*Union)
-		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatchIn(a, b, a.Members, b.Members, memo)
+		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatchIn(a, b, a.Members, b.Members, m)
 	case *Enum:
 		b, ok := b.(*Enum)
-		if !ok || !sameDeclaration(a.decl, b.decl) || a.owner != b.owner || !matchesIn(a.Base, b.Base, memo) || len(a.Members) != len(b.Members) {
+		if !ok || !sameDeclaration(a.decl, b.decl) || a.owner != b.owner || !matchesIn(a.Base, b.Base, m) || len(a.Members) != len(b.Members) {
 			return false
 		}
 		for i := range a.Members {
@@ -976,6 +1084,15 @@ func matchesIn(a, b Type, memo *typeMemo[[2]Type, bool]) bool {
 	return false
 }
 
+// sameOverrides reports whether two virtual interface types of one interface
+// were written with the same parameter values. One written with the value the
+// other has by default is told apart from it.
+func sameOverrides(a, b *VirtualInterface, m *matching) bool {
+	return a.partial == b.partial &&
+		maps.EqualFunc(a.params, b.params, Const.Identical) &&
+		maps.EqualFunc(a.types, b.types, func(t, u Type) bool { return sameArgument(t, u, m) })
+}
+
 // sameDeclaration reports whether two struct, union or enum types come from
 // one declaration. Each instance resolves its types afresh, so a type declared
 // once (in $unit, a package or a module) can be built more than once; copies
@@ -984,12 +1101,12 @@ func sameDeclaration(a, b ast.Node) bool {
 	return a != nil && a == b
 }
 
-func membersMatch(a, b []Member, memo *typeMemo[[2]Type, bool]) bool {
+func membersMatch(a, b []Member, m *matching) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if !ident.Same(a[i].Name, b[i].Name) || !matchesIn(a[i].Type, b[i].Type, memo) {
+		if !ident.Same(a[i].Name, b[i].Name) || !matchesIn(a[i].Type, b[i].Type, m) {
 			return false
 		}
 	}
@@ -997,13 +1114,13 @@ func membersMatch(a, b []Member, memo *typeMemo[[2]Type, bool]) bool {
 }
 
 // membersMatchIn is membersMatch for the members of aggregates ta and tb, kept
-// in memo: a pair of copies of one struct is compared once.
-func membersMatchIn(ta, tb Type, a, b []Member, memo *typeMemo[[2]Type, bool]) bool {
+// in m: a pair of copies of one struct is compared once.
+func membersMatchIn(ta, tb Type, a, b []Member, m *matching) bool {
 	k := [2]Type{ta, tb}
-	if r, ok := memo.get(k); ok {
+	if r, ok := m.get(k); ok {
 		return r
 	}
-	return memo.put(k, membersMatch(a, b, memo))
+	return m.put(k, membersMatch(a, b, m))
 }
 
 // canonBase folds reg into logic, its synonym.

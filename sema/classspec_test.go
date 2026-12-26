@@ -44,9 +44,9 @@ func TestSameClassSpecialization(t *testing.T) {
 	g := &Class{Name: "Box"}
 	n := &Symbol{Name: "N", Kind: SymParameter}
 	val := func(v int64) map[*Symbol]Const { return map[*Symbol]Const{n: intConst(svint.FromInt64(32, v))} }
-	a := &Class{Name: "Box", Generic: g, key: "N=1", params: val(1)}
-	b := &Class{Name: "Box", Generic: g, key: "N=2", params: val(2)}
-	a2 := &Class{Name: "Box", Generic: g, key: "N=1", params: val(1)}
+	a := &Class{Name: "Box", Generic: g, params: val(1)}
+	b := &Class{Name: "Box", Generic: g, params: val(2)}
+	a2 := &Class{Name: "Box", Generic: g, params: val(1)}
 	other := &Class{Name: "Other"}
 	for _, c := range []struct {
 		x, y *Class

@@ -2,39 +2,47 @@ package sema
 
 import (
 	"fmt"
-	"sort"
-	"strings"
+	"maps"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
 
-// specialize makes the specialization of the class sym that the type
-// reference t names, "Box #(8)" or "Box #(string, 4)" (LRM 8.25): a class of
-// its own, with the values of every parameter, given or by default. Each
-// specialization is one type, and two with different values are different
-// types. Where a value cannot be worked out here, because it names a
-// parameter of an enclosing class or a design element, or the reference is
-// inside the class itself, the declared class is returned, which stands for
-// any specialization of it.
-func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
+// specializeWith makes the specialization of the class sym, declared as base,
+// that a reference "Box #(8)" or "Box #(string, 4)" at at names, with the
+// values ovs (LRM 8.25): a class of its own, with the values of every
+// parameter, given or by default. Each specialization is one type, and two
+// with different values are different types. The name alone, other than before
+// "::", is the default specialization, inside the class too (LRM 8.25).
+//
+// The values are worked out by args, which has the environment of the
+// reference. It is b itself, but for a class that is a member of another
+// specialization: b then has the environment of that one, which gives sym the
+// values around it. Where a value rests on a parameter of a class that is only
+// looked at as it is declared, the declared class is returned, which stands
+// for any specialization of it.
+func (b *binder) specializeWith(sym *Symbol, base Type, ovs []ast.ParamOverride, at ast.Position, args *binder) Type {
 	cl, ok := base.(*Class)
 	decl, isDecl := sym.Decl.(*ast.Class)
-	if !ok || !isDecl || len(decl.Params) == 0 || sym.Child == nil || cl.Generic != nil {
+	if !ok || !isDecl || sym.Child == nil || cl.Generic != nil {
 		return base
 	}
-	for s := b.scope; s != nil; s = s.Parent {
-		if s.Node == ast.Node(decl) {
-			b.notSure()
-			return base // inside the class, its own name is the specialization being written
-		}
-		if d, ok := s.Node.(*ast.Class); ok && len(d.Params) > 0 {
-			b.notSure()
-			return base // inside another parameterized class: its parameters may be the values
-		}
+	if len(decl.Params) == 0 {
+		return b.specialization(cl, sym, map[*Symbol]Const{}, map[*Symbol]Type{})
 	}
-	spec, ok, bad := b.specializeArgs(sym, cl, decl, t.ParamOverrides, t.Position)
+	if b.probing() != nil {
+		for s := b.scope; s != nil; s = s.Parent {
+			if d, ok := s.nodeClass(); ok && len(d.Params) > 0 {
+				b.notSure()
+				return base // which values is not what the declarations say
+			}
+		}
+	} else if args.ungiven(ovs) || len(ovs) == 0 && b.making(sym.Child) {
+		b.notSure()
+		return base
+	}
+	spec, ok, bad := b.specializeArgs(sym, cl, decl, ovs, at, args)
 	switch {
 	case len(bad) > 0:
 		// A value that cannot be assigned to its parameter makes no
@@ -48,11 +56,12 @@ func (b *binder) specialize(sym *Symbol, base Type, t *ast.Type) Type {
 }
 
 // specializeArgs makes the specialization of the class cl, declared as decl by
-// sym, that the values ovs give, written where b is, by the reference at at.
+// sym, that the values ovs give, written where args is (see specializeWith), by
+// the reference at at.
 // ok is false when a value cannot be worked out here. bad holds the values that
 // definitely cannot be assigned to their parameter (LRM 6.20.2), the first of
 // them: then there is no specialization.
-func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []ast.ParamOverride, at ast.Position) (spec *Class, ok bool, bad []diag.Diagnostic) {
+func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []ast.ParamOverride, at ast.Position, args *binder) (spec *Class, ok bool, bad []diag.Diagnostic) {
 	var formal []*ast.Parameter
 	for i := range decl.Params {
 		if !decl.Params[i].IsLocal {
@@ -70,7 +79,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		}
 		given[canonName(name)] = po.ValueExpr
 	}
-	here := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+	here := &binder{m: b.m, scope: args.scope, env: args.env, tc: args.tc, quiet: true, building: b.building, outer: b.around()}
 	defer here.evaluation()()
 	chain, starts := b.chain()
 	if starts {
@@ -90,59 +99,98 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		}
 		defer p.done()
 	}
-	inside := onChain(&binder{m: b.m, scope: sym.Child, quiet: true, building: b.building}, chain)
+	inside := onChain(&binder{m: b.m, scope: sym.Child, quiet: true, building: b.building, outer: b.around()}, chain)
 	defer inside.evaluation()()
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
-	var parts []string
-	var spenv *Env // the values so far, for a parameter's type that names them
+	lacks := b.surroundings(sym, params, types)
+	if len(lacks) > 0 && b.tc == nil {
+		return nil, false, nil
+	}
+	var spenv *Env // the values so far, for a type or default that names them
+	so := func() *Env {
+		if spenv == nil {
+			spenv = chain.newEnv()
+			if chain.probe != nil {
+				chain.probe.sites[spenv] = site
+			}
+			spenv.Params, spenv.Types, spenv.Unset, spenv.MaxSteps = params, types, lacks, here.environment().MaxSteps
+		}
+		return spenv
+	}
+	// tell reports why a parameter has no value or type, which is said here, as
+	// nothing is made for a use to say it of: what is wrong with the one that
+	// is written, or a default that needs itself.
+	tell := func(by *binder) {
+		for _, d := range by.diags() {
+			if (d.Code == diag.CodeCircularParameter || d.Severity == diag.Error && by == here) && chain.reports && !chain.unsure {
+				b.set.Add(d)
+			}
+		}
+	}
 	for _, p := range formal {
 		psym := sym.Child.syms[key(p.Name)]
 		if psym == nil {
 			return nil, false, nil
 		}
 		src, by := given[canonName(p.Name)], here
-		if src == nil {
+		byDefault := src == nil
+		if byDefault {
 			src, by = p.DefaultExpr, inside
+			if src != nil && chain.probe == nil && len(b.m.defaultDependsOn(sym.Child, p).params) > 0 {
+				// It has the values given to the parameters before it, and
+				// those around the class (LRM 6.20.3, 8.25).
+				by = &binder{m: b.m, scope: sym.Child, env: so(), tc: so().types(), quiet: true, building: b.building, outer: b.around()}
+				defer by.evaluation()()
+			}
 		}
 		if src == nil {
 			return nil, false, nil
 		}
 		if p.Type.Name == "type" {
-			v := by.typeFromName(src)
+			var v Type
+			if byDefault && chain.probe == nil {
+				so()
+				v = by.followParam(psym, &binder{m: b.m, env: spenv, building: b.building, outer: b.around()}, func() Type { return by.typeFromName(src) })
+			} else {
+				v = by.typeFromName(src)
+			}
 			if unknownType(v) || isTypeParam(Resolve(v)) || len(by.diags()) != 0 {
+				tell(by)
 				return nil, false, nil
 			}
 			types[psym] = v
-			parts = append(parts, p.Name+"="+v.String())
 			continue
 		}
-		if spenv == nil {
-			spenv = chain.newEnv()
-			if chain.probe != nil {
-				chain.probe.sites[spenv] = site
-			}
-			spenv.Params, spenv.Types, spenv.MaxSteps = params, types, here.environment().MaxSteps
-		}
-		chain.probe.step(spenv)
+		chain.probe.step(so())
 		// A default is taken as the same value written as an override would
 		// be, so that C#() and C#(5) of "parameter P = 5" are one
 		// specialization (LRM 8.25 b): the same value of the same type.
-		if by == inside && chain.probe != nil {
+		if byDefault && chain.probe != nil {
 			// The default is what the parameter's own declaration is asked for.
 			if !chain.probe.follow(probeRef{sym: psym, from: site, value: true}, true) {
 				return nil, false, nil
 			}
 		}
-		first := by == inside && chain.atDefault()
+		first := byDefault && chain.atDefault()
 		if first && b.m.gaveUp(chain, psym, true, params, types) {
 			return nil, false, nil
 		}
+		follow := byDefault && by != inside
+		if follow {
+			// What its default leads to may need it again, with other values.
+			if _, open := chain.follow(b, psym, true, maps.Clone(params), maps.Clone(types)); !open {
+				return nil, false, nil
+			}
+		}
 		v, vt, ok, bad := by.classValueOverride(inside, psym, p, src, spenv)
+		if follow {
+			chain.done(specResult{})
+		}
 		if first {
 			b.m.giveUpDefault(chain, psym, true, params, types)
 		}
-		if by == inside && chain.probe != nil {
+		if byDefault && chain.probe != nil {
 			chain.probe.done()
 		}
 		if len(bad) > 0 && by == here {
@@ -154,6 +202,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 			return nil, false, []diag.Diagnostic{d}
 		}
 		if !ok || len(by.diags()) != 0 {
+			tell(by)
 			return nil, false, nil
 		}
 		if vt != nil {
@@ -164,13 +213,31 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		}
 		params[psym] = v
 	}
-	for psym, v := range params {
-		parts = append(parts, psym.Name+"="+v.String())
-	}
-	sort.Strings(parts)
 	sp := *cl
-	sp.Generic, sp.key, sp.params, sp.types = cl, strings.Join(parts, ","), params, types
+	sp.Generic, sp.scope, sp.params, sp.types, sp.lacks = cl, sym.Child, params, types, lacks
+	sp.remember()
 	return &sp, true, nil
+}
+
+// making reports whether b works out a default of the class with scope cs, for
+// a specialization of it that is being made. The class's own name there,
+// "class S #(type T = S);", is left alone.
+func (b *binder) making(cs *Scope) bool {
+	if b.env == nil || b.env.chain == nil {
+		return false
+	}
+	for s := b.scope; s != nil; s = s.Parent {
+		if s != cs {
+			continue
+		}
+		cl, _ := s.nodeClass()
+		for i := range cl.Params {
+			if p, ok := cs.Own(cl.Params[i].Name); ok && !ParamIsLocal(p) && !b.env.gives(p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // classValueOverride evaluates e, written where b is, as the value given to
@@ -192,7 +259,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 			// the model's cache.
 			target = inside.typeOfSymbol(psym)
 		} else {
-			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building}
+			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building, outer: b.around()}
 			defer at.evaluation()()
 			target = at.typeOfParam(psym)
 			if len(at.diags()) != 0 {
@@ -204,7 +271,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 		}
 		// What binding reports is kept apart, to find in it a value that
 		// cannot be assigned to the parameter's type (LRM 6.20.2).
-		ab := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical}
+		ab := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
 		be := ab.bindAssign(target, e)
 		ds := ab.diags()
 		b.set.AddAll(ds)
@@ -288,26 +355,35 @@ func mentionsUntypedParam(s *Scope, e ast.Expr) bool {
 // parameter that so depends on itself is reported here. The type is unfollowed
 // if it has to be given up.
 func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Position, f func() specResult) (r specResult) {
-	if len(t.params)+len(t.types) == 0 {
+	if !t.specialized() {
 		return f()
 	}
+	of := given{params: t.params, types: t.types, lacks: t.lacks}
+	if b.probing() != nil {
+		of.class = t.declared()
+	}
+	return b.withGiven(of, sym, value, at, f)
+}
+
+// given is what a specialization of a class, or a virtual interface type,
+// gives the parameters its members see.
+type given struct {
+	params map[*Symbol]Const
+	types  map[*Symbol]Type
+	lacks  map[*Symbol]bool
+	// class is the class as declared, for a probe of the name check, and iface
+	// the scope of the interface.
+	class *Class
+	iface *Scope
+	port  bool // iface is that of a port, whose types are not known here
+}
+
+// withGiven is inSpecialization for the values of.
+func (b *binder) withGiven(of given, sym *Symbol, value bool, at ast.Position, f func() specResult) (r specResult) {
 	none := specResult{typ: unfollowed}
 	chain, starts := b.chain()
 	if starts {
-		outer := b.set
-		b.set = diag.Set{}
-		defer func() {
-			ds := b.diags()
-			b.set = outer
-			for _, d := range ds {
-				// What has no value on the way to a type given up has none
-				// for want of it.
-				if d.Code != diag.CodeNotConstant || !chain.failed(true) {
-					b.set.Add(d)
-				}
-			}
-			b.answered(chain, sym, at)
-		}()
+		defer b.question(chain, sym, at)()
 	}
 	if !chain.enter() {
 		return none
@@ -317,19 +393,19 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 		// A value may depend on the parameters through a constant function
 		// that takes one branch or another, and the types may differ, but
 		// what is written of the class is the same.
-		if !p.follow(probeRef{sym: sym, site: specSite{class: t.declared()}, value: value}, true) {
+		if !p.follow(probeRef{sym: sym, site: specSite{class: of.class, iface: of.iface}, value: value}, true) {
 			return none
 		}
 		defer p.done()
 	} else {
-		if starts {
-			if b.m.gaveUp(chain, sym, value, t.params, t.types) {
+		if starts || chain.atDefault() {
+			if b.m.gaveUp(chain, sym, value, of.params, of.types) {
 				return none
 			}
-			defer b.m.giveUp(chain, sym, value, t.params, t.types)
+			defer b.m.giveUp(chain, sym, value, of.params, of.types)
 		}
 		var open bool
-		if r, open = chain.follow(b, sym, value, t.params, t.types); !open {
+		if r, open = chain.follow(b, sym, value, of.params, of.types); !open {
 			if r.typ == unfollowed && !chain.ended() && sym.Kind == SymParameter && chain.reports && !chain.unsure {
 				b.dependsOnItself(sym)
 			}
@@ -345,16 +421,27 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 		}()
 	}
 	ie := chain.newEnv()
-	ie.Params, ie.Types = t.params, t.types
+	ie.Params, ie.Types, ie.Unset = of.params, of.types, of.lacks
+	if of.iface != nil {
+		ie.ofClasses().defaults, ie.classes.port = of.iface, of.port
+	}
 	if chain.probe != nil {
-		chain.probe.sites[ie] = specSite{class: t.declared()}
+		chain.probe.sites[ie] = specSite{class: of.class, iface: of.iface}
 	}
 	if b.env != nil {
 		ie.MaxSteps = b.env.MaxSteps
 	}
-	env, tc := b.env, b.tc
-	b.env, b.tc = ie, ie.types()
-	defer func() { b.env, b.tc = env, tc }()
+	defer b.useEnv(ie)()
+	if chain.probe == nil {
+		// How deep the reference is in an expression says nothing of what the
+		// member is made of, and the chain has bounds of its own.
+		depth, refusing := b.depth, b.refusing
+		b.depth = 0
+		if !value {
+			b.refusing = nil // a type is no operand
+		}
+		defer func() { b.depth, b.refusing = depth, refusing }()
+	}
 	if r = f(); chain.failed(starts) {
 		return none
 	}

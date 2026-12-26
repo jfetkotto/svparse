@@ -128,6 +128,42 @@ func TestClassScopedTypeSeparatesQualifierFromOwnOverrides(t *testing.T) {
 	}
 }
 
+// "C #()::t" is a member of the default specialization of C, which "C::t" is
+// not inside C (LRM 8.25.1), so the two references must differ.
+func TestEmptyOverridesOfAClassScopeAreKept(t *testing.T) {
+	for src, given := range map[string]bool{
+		"module m; c::t v; endmodule":              false,
+		"module m; c #()::t v; endmodule":          true,
+		"module m; p::c::t v; endmodule":           false,
+		"module m; p::c #()::t v; endmodule":       true,
+		"class c; typedef c #()::t v; endclass":    true,
+		"class c; typedef c::t v; endclass":        false,
+		"class c; typedef p::c #()::t v; endclass": true,
+	} {
+		f, errs := parseDecls(t, src)
+		if len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		var typ *ast.Type
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.Variable:
+				typ = &x.Type
+			case *ast.TypeAlias:
+				typ = &x.Type
+			}
+			return true
+		})
+		kept := typ.QualifierOverrides != nil
+		for _, ovs := range typ.ScopeOverrides {
+			kept = kept || ovs != nil
+		}
+		if typ.Name != "t" || kept != given || len(typ.QualifierOverrides) != 0 {
+			t.Errorf("%s: %+v", src, typ)
+		}
+	}
+}
+
 func TestScopedTypeDeclaratorsOwnTheirOverrides(t *testing.T) {
 	f, _ := parseDecls(t, "module m; cls #(8)::T a, b; endmodule")
 	var vars []*ast.Variable

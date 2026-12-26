@@ -2,6 +2,7 @@ package sema
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -42,7 +43,7 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 var sizedLiteral = regexp.MustCompile(`^(\d+)\s*'`)
 
 func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
-	c.checkEnumWith(c.m.newBinder(s), e, enumBaseDependsOnParam(s, e))
+	c.checkEnumWith(c.m.newBinder(s), e, enumBaseDependsOnParam(s, e), c.m.classValues(s, e))
 }
 
 // enumBaseDependsOnParam reports whether the base of e is built on a parameter
@@ -141,10 +142,40 @@ func enumBaseProblem(base Type) string {
 	return ""
 }
 
+// classValues finds the members of the enum e, written in scope s, whose value
+// rests on a parameter of a class around it, by their index: each
+// specialization has its own (LRM 8.25), so what they are is for
+// Instance.CheckDeclaration to judge, and not for the class as it is declared.
+func (m *Model) classValues(s *Scope, e *ast.Enum) map[int]bool {
+	if !inGenericClass(s) {
+		return nil
+	}
+	var out map[int]bool
+	for i := range e.Members {
+		x := e.Members[i].ValueExpr
+		if x == nil {
+			continue
+		}
+		if _, ok := unparen(x).(*ast.Literal); ok {
+			continue
+		}
+		w := dependWalk{m: m, from: s, seen: map[*Symbol]bool{}}
+		w.walk(s, x)
+		w.run()
+		if slices.ContainsFunc(w.params, func(p *Symbol) bool { return p.Scope.Kind == ScopeClass }) {
+			if out == nil {
+				out = map[int]bool{}
+			}
+			out[i] = true
+		}
+	}
+	return out
+}
+
 // checkEnumWith is checkEnum with the binder that gives type parameters their
 // types: the model's, where the enum is written, or an instance's (see
-// Instance.CheckDeclaration).
-func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool) {
+// Instance.CheckDeclaration). The values of the members in open are not known.
+func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool, open map[int]bool) {
 	base := typeInt
 	if e.BaseType.Name != "" || len(e.BaseType.PackedDims) > 0 {
 		base = enumBase(b.resolveType(&e.BaseType))
@@ -209,6 +240,9 @@ func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool) {
 			}
 		}
 		nextKnown = false
+		if open[i] {
+			continue
+		}
 		be := b.bindSelf(mem.ValueExpr)
 		if be == nil || IsInvalid(be.Type()) {
 			continue
@@ -312,4 +346,79 @@ func enumCast(v svint.Value, width int, signed bool) (int64, bool) {
 	}
 	u, _ := r.AsUnsigned().Uint64()
 	return int64(u), true
+}
+
+// literalEnum reports whether e has no base type with a name or a dimension
+// and gives its members literals only.
+func literalEnum(e *ast.Enum) bool {
+	if len(e.BaseType.PackedDims) > 0 || namesUserType(&e.BaseType) {
+		return false
+	}
+	for i := range e.Members {
+		if x := e.Members[i].ValueExpr; x != nil {
+			if _, ok := unparen(x).(*ast.Literal); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// EnumDecl is an enum and the scope it is written in.
+type EnumDecl struct {
+	Scope *Scope
+	Enum  *ast.Enum
+}
+
+// SpecializedEnums finds the enums whose base type or member values rest on
+// the parameters of the class they are in, which each specialization of it
+// gives values of its own (LRM 8.25, 6.19): by that class, the innermost
+// around the enum that has parameters. CheckDeclaration judges one with the
+// values of a specialization. Most designs have none.
+func (m *Model) SpecializedEnums() map[*ast.Class][]EnumDecl {
+	var out map[*ast.Class][]EnumDecl
+	for cs := range m.bases {
+		if !cs.openEnum {
+			continue
+		}
+		decl, _ := cs.nodeClass()
+		var walk func(s *Scope, root ast.Node)
+		walk = func(s *Scope, root ast.Node) {
+			ast.Inspect(root, func(n ast.Node) bool {
+				if n == nil || n == root {
+					return true
+				}
+				if cl, ok := n.(*ast.Class); ok && len(cl.Params) > 0 {
+					return false
+				}
+				if inner, ok := m.ScopeOf(n); ok && inner != s {
+					walk(inner, n)
+					return false
+				}
+				if e, ok := n.(*ast.Enum); ok {
+					if _, _, open := m.openEnum(s, e); open {
+						if out == nil {
+							out = map[*ast.Class][]EnumDecl{}
+						}
+						out[decl] = append(out[decl], EnumDecl{s, e})
+					}
+				}
+				return true
+			})
+		}
+		walk(cs, decl)
+	}
+	return out
+}
+
+// ParameterizedClasses is the scopes of the classes with parameters, in no
+// order.
+func (m *Model) ParameterizedClasses() []*Scope {
+	var out []*Scope
+	for cs := range m.bases {
+		if cl, ok := cs.nodeClass(); ok && len(cl.Params) > 0 {
+			out = append(out, cs)
+		}
+	}
+	return out
 }

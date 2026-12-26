@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -66,11 +67,13 @@ func (in *Instance) CheckSizes(s *Scope, d ast.Node) []diag.Diagnostic {
 	return nil
 }
 
-// limitsOnly keeps the limits of this tool that resolving a type reported.
+// limitsOnly keeps the limits of this tool that resolving a type reported, and
+// that it needs itself with the values the instance has (LRM 6.18), which no
+// check of the declaration alone finds.
 func limitsOnly(ds []diag.Diagnostic) []diag.Diagnostic {
 	var out []diag.Diagnostic
 	for _, d := range ds {
-		if d.Code == diag.CodeInvalidType && d.Clause == "" {
+		if d.Code == diag.CodeInvalidType && d.Clause == "" || d.Form == tooManySpecs || d.Form == needsItself {
 			out = append(out, d)
 		}
 	}
@@ -80,7 +83,7 @@ func limitsOnly(ds []diag.Diagnostic) []diag.Diagnostic {
 // sizeLimits reports a dimension of a declaration that is more than this tool
 // allows, with the sizes the instance gives its parameters: a vector wider than
 // maxWidth bits, an unpacked dimension of more than maxElems elements, or one
-// that makes an array larger than maxObjectBits. All are limits of this tool,
+// that makes an array larger than maxObjectBits. These are limits of this tool,
 // not rules (LRM 6.9.1 and 7.4.2 let an implementation set them), so they cite
 // no clause. Such a type is not modelled, so what is said of its uses is left
 // out; reporting it here keeps that from being silent. A limit makes the type
@@ -186,19 +189,38 @@ func (in *Instance) netDataProblem(s *Scope, net string, typ *ast.Type, at ast.P
 		Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()}}
 }
 
-func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
-	if e.BaseType.Name == "" {
-		return nil
+// openEnum finds what of the enum e, written in scope s, rests on the
+// parameters of the instance or of a class around it: the values of the members
+// in values (see classValues), and the base type if base is set. ok is false if
+// nothing does, or if the base type is not known.
+func (m *Model) openEnum(s *Scope, e *ast.Enum) (values map[int]bool, base, ok bool) {
+	values = m.classValues(s, e)
+	if e.BaseType.Name != "" {
+		where := enumBase(m.newBinder(s).resolveType(&e.BaseType))
+		if IsInvalid(where) && !inGenericClass(s) {
+			return nil, false, false
+		}
+		base = IsInvalid(where) || isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0) || enumBaseDependsOnParam(s, e)
 	}
-	where := enumBase(in.m.newBinder(s).resolveType(&e.BaseType))
-	if IsInvalid(where) || !(isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0) || enumBaseDependsOnParam(s, e)) {
+	return values, base, base || len(values) > 0
+}
+
+// checkEnumBase checks the base type and the member values of e where they rest
+// on the parameters of the instance or of a class around it.
+func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
+	open, base, ok := in.m.openEnum(s, e)
+	if !ok {
 		return nil // known where it is written, and checked there
+	}
+	said := &checker{m: in.m} // what is reported there
+	if !base {
+		said.checkEnumWith(in.m.newBinder(s), e, false, open)
 	}
 	// The base and the member values (LRM 6.19), with the types the instance
 	// gives its parameters.
 	b := in.binder(s)
 	defer b.evaluation()()
 	ck := &checker{m: in.m}
-	ck.checkEnumWith(b, e, false)
-	return ck.set.Sorted()
+	ck.checkEnumWith(b, e, false, nil)
+	return slices.DeleteFunc(ck.set.Sorted(), func(d diag.Diagnostic) bool { return !said.set.Add(d) })
 }

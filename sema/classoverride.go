@@ -90,7 +90,7 @@ func (b *binder) overriddenTypedef(t *ast.Type, sym *Symbol) (Type, bool) {
 	} else if r, ok := chain.follow(b, sym, false, env.Params, env.Types); !ok {
 		return r.typ, true
 	}
-	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, outer: b.around()}
 	typ := nb.typedefType(sym)
 	ds := nb.diags()
 	if chain.probe != nil {
@@ -151,7 +151,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		// Evaluated as the specialization's own value is (classValueOverride):
 		// in the context of the parameter's type, or giving an untyped one its
 		// type (LRM 6.20.2).
-		inside := onChain(&binder{m: b.m, scope: cs, quiet: true, building: b.building}, env.chain)
+		inside := onChain(&binder{m: b.m, scope: cs, quiet: true, building: b.building, outer: b.around()}, env.chain)
 		c, vt, ok, _ := b.classValueOverride(inside, psym, decl, po.ValueExpr, env)
 		if !ok {
 			return false
@@ -168,7 +168,7 @@ func (b *binder) classEnv(env *Env, cs *Scope, ov []ast.ParamOverride) bool {
 		}
 	}
 	// A type parameter the list leaves out has its default (LRM 8.25.1).
-	nb := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: b.quiet, building: b.building}
+	nb := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: b.quiet, building: b.building, outer: b.around()}
 	for k := range cl.Params {
 		d := &cl.Params[k]
 		psym := cs.syms[key(d.Name)]

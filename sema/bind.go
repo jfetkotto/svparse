@@ -97,7 +97,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 	}
 	switch AssignmentOf(target, e, rt) {
 	case Incompatible:
-		b.errorf(diag.CodeIncompatibleTypes, AssignClause(target, rt), e.Pos(), "cannot assign %s to %s", rt, target)
+		b.errorf(diag.CodeIncompatibleTypes, AssignClause(target, rt), e.Pos(), "cannot assign %s to %s%s", rt, target, ClassDifference(rt, target))
 	case CastRequired:
 		b.errorf(diag.CodeCastRequired, CastClause(target), e.Pos(), "assigning %s to %s needs a cast", rt, target)
 	}
@@ -402,6 +402,9 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 	if mayHide(res) {
 		res = b.scope.refine(e.Name, e.Pos(), res)
 	}
+	if valueBelow(res.Symbol, e.Pos()) {
+		res = Result{Symbol: b.scope.valueAt(e.Name, e.Pos())} // the one meant is further out
+	}
 	if res.Symbol == nil {
 		if len(res.Ambiguous) > 0 {
 			b.errorf(diag.CodeUndeclared, "26.3", e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
@@ -414,7 +417,11 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 		return bad(e)
 	}
 	b.checkAccess(e, res.Symbol)
-	return b.nameOf(e, res.Symbol)
+	x := b.nameIn(b.heirOf(res.Symbol), e, res.Symbol)
+	if n, ok := x.(*BName); ok && neverConstant(n.Sym) {
+		n.mayInherit = b.m.mayInherit(b.scope, e.Name, e.Pos(), n.Sym)
+	}
+	return x
 }
 
 // nameOf turns a resolved symbol into an operand.
@@ -468,27 +475,7 @@ func (b *binder) bindScoped(e *ast.ScopedName) BoundExpr {
 	b.checkUnspecialised(e, res.Symbol)
 	b.checkAccess(e, res.Symbol)
 	b.checkStaticMember(e, res.Symbol)
-	if spec := b.specializationOf(e, res.Symbol); spec != nil {
-		// A parameter of "C#(4)::P" has the value, and the type, the
-		// specialization gives it (LRM 8.25.1), not the default one.
-		r := b.inSpecialization(spec, res.Symbol, false, e.Pos(), func() specResult { return specResult{typ: b.typeOfSymbol(res.Symbol)} })
-		return &BName{exprInfo: exprInfo{r.typ, e}, Sym: res.Symbol, Spec: spec}
-	}
-	return b.nameOf(e, res.Symbol)
-}
-
-// specializationOf is the specialization of a class with parameters that e,
-// "C#(...)::name", names a parameter sym of, or nil if it names none.
-func (b *binder) specializationOf(e *ast.ScopedName, sym *Symbol) *Class {
-	pn, ok := e.Scope.(*ast.ParameterizedName)
-	if !ok || pn.Scope != nil || sym.Kind != SymParameter {
-		return nil
-	}
-	cl, ok := b.typeFromName(pn).(*Class)
-	if !ok || len(cl.params)+len(cl.types) == 0 || b.scopeOfClass(cl) != sym.Scope {
-		return nil
-	}
-	return cl
+	return b.nameIn(b.memberClass(e, path, res.Symbol), e, res.Symbol)
 }
 
 // checkStaticMember reports "C::n" outside any class where n is a property
@@ -721,9 +708,14 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					// for an interface instance; otherwise the name is typed
 					// by the definition's defaults, and what they would
 					// report is left to the instance itself.
-					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical}
+					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical, outer: b.around()}
 					if reached != nil {
 						nb.env, nb.tc = reached, reached.types()
+						done, ok := b.toInstance(nb, sym, e.Pos())
+						if !ok {
+							return bad(e)
+						}
+						defer done()
 					} else if first != nil {
 						if ie := b.env.connected(first); ie != nil {
 							nb.env, nb.tc = ie, ie.types()
@@ -804,7 +796,12 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
 		return nil
 	}
-	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
+	done, ok := b.toInstance(nb, sym, e.Pos())
+	if !ok {
+		return bad(e)
+	}
+	defer done()
 	var x BoundExpr = nb.nameOf(e, sym)
 	for _, f := range rest {
 		x = b.memberOf(e, x, f)
@@ -837,7 +834,7 @@ func (b *binder) indexedPath(e *ast.MemberSelect) ([]string, bool) {
 			if !walk(x.X) {
 				return false
 			}
-			n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+			n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 			be := n.bindSelf(x.Index)
 			if be == nil || IsInvalid(be.Type()) {
 				return false
@@ -913,16 +910,14 @@ func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
 // environment knows it, and the interface's defaults otherwise. A typedef or
 // type parameter has the type it names (LRM 6.18).
 func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
-	var t Type
-	typ := func() { t = b.memberType(sym) }
 	if chain := interfaceChain(x); chain != nil && b.env.connected(chain[0].sym) != nil {
-		b.inInterfaces(chain, typ)
+		var t Type
+		b.inInterfaces(chain, func() { t = b.memberType(sym) })
 		return t
 	}
 	// A virtual interface written with "#(...)": its members' types follow
 	// those values (LRM 25.9).
-	b.inVirtualInterface(x.Type(), typ)
-	return t
+	return b.inVirtualInterface(x.Type(), sym, x.Source().Pos(), func() Type { return b.memberType(sym) })
 }
 
 // memberType is the type a member of an interface has: the one a typedef or
@@ -999,9 +994,7 @@ func (b *binder) inInterfaces(chain []interfaceHop, f func()) {
 	}
 	if b.env != nil && b.env.Block != nil {
 		if be, _ := b.env.Block(chain[0].block); be != nil {
-			env, tc := b.env, b.tc
-			b.env, b.tc = be, be.types()
-			defer func() { b.env, b.tc = env, tc }()
+			defer b.useEnv(be)()
 		}
 	}
 	rest()
@@ -1110,7 +1103,7 @@ func (b *binder) loopIteration(x ast.Expr) BoundExpr {
 	if !ok || sym.Kind != SymGenerateBlock {
 		return nil
 	}
-	n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+	n := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 	be := n.bindSelf(ix.Index)
 	if be == nil || IsInvalid(be.Type()) {
 		return nil
@@ -1148,46 +1141,66 @@ func (b *binder) nestedInterface(x BoundExpr, sym *Symbol) Type {
 	return t
 }
 
-// modportExpression is the type of the modport expression port name of
-// modport mp in interface scope sc, ".name(expr)" (LRM 25.5.4): the type of
-// expr as the interface sees it, Invalid for ".name()". ok is false when mp
-// has no such port. Problems in expr are reported where the modport is
-// declared, so a sub-binder binds it and its diagnostics are dropped.
-func (b *binder) modportExpression(sc *Scope, mp, name string) (Type, bool) {
-	if mp == "" {
+// modportExpression is the type of the modport expression port name of the
+// modport of x, a virtual interface or interface port, whose interface has scope
+// sc, ".name(expr)" (LRM 25.5.4): the type of expr as the interface sees it,
+// Invalid for ".name()". ok is false when the modport has no such port. Problems
+// in expr are reported where the modport is declared, so a sub-binder binds it
+// and its diagnostics are dropped.
+func (b *binder) modportExpression(x BoundExpr, sc *Scope, name string) (Type, bool) {
+	vi, _ := Resolve(x.Type()).(*VirtualInterface)
+	if vi == nil {
 		return nil, false
+	}
+	port := b.m.modportPort(sc, vi.Modport, name)
+	if port == nil {
+		return nil, false
+	}
+	o := port.Decl.(*ast.ModportItem)
+	if o.Expr == nil {
+		return Invalid, true
+	}
+	return b.inVirtualInterface(vi, port, x.Source().Pos(), func() Type {
+		sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building, asked: b.asked, outer: b.around()}
+		be := sub.bindSelf(o.Expr)
+		b.takeCircular(sub)
+		if be == nil {
+			return Invalid
+		}
+		return be.Type()
+	}), true
+}
+
+// modportPort is the symbol that stands for the port ".name(expr)" of modport mp
+// of the interface with scope sc, or nil if there is none. The scope has none, as
+// only the modport sees the name (LRM 25.5.4).
+func (m *Model) modportPort(sc *Scope, mp, name string) *Symbol {
+	if mp == "" {
+		return nil
 	}
 	msym, ok := sc.Own(mp)
 	if !ok {
-		return nil, false
+		return nil
 	}
 	decl, ok := msym.Decl.(*ast.Modport)
 	if !ok {
-		return nil, false
+		return nil
 	}
-	for _, o := range decl.Others {
-		if o.Kind != "expression" || !sameName(o.Name, name) {
-			continue
+	for i := range decl.Others {
+		o := &decl.Others[i]
+		if o.Kind == "expression" && sameName(o.Name, name) {
+			port, _ := m.modportPorts.LoadOrStore(o, &Symbol{Name: o.Name, Kind: SymPort, Scope: sc, Decl: o})
+			return port.(*Symbol)
 		}
-		if o.Expr == nil {
-			return Invalid, true
-		}
-		sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building}
-		if be := sub.bindSelf(o.Expr); be != nil {
-			return be.Type(), true
-		}
-		return Invalid, true
 	}
-	return nil, false
+	return nil
 }
 
 // inInterface runs f with the values and types of the interface instance
 // behind sym, if the environment knows it.
 func (b *binder) inInterface(sym *Symbol, f func()) {
 	if ie := b.env.connected(sym); ie != nil {
-		env, tc := b.env, b.tc
-		b.env, b.tc = ie, ie.types()
-		defer func() { b.env, b.tc = env, tc }()
+		defer b.useEnv(ie)()
 	}
 	f()
 }
@@ -1229,17 +1242,16 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 			}
 			if ok {
 				b.checkAccess(e, sym)
-				spec := len(t.params)+len(t.types) > 0
-				if !spec && b.otherSpecialization(x, sym) {
+				if b.probing() != nil && !t.specialized() && b.otherSpecialization(x, sym) {
 					return &BMember{exprInfo{Invalid, e}, x, name, sym}
 				}
-				r := b.inSpecialization(t, sym, false, e.Pos(), func() specResult {
+				typ := b.typeIn(b.receiver(x, t), sym, e.Pos(), func() Type {
 					if sym.Kind == SymFunction {
-						return specResult{typ: b.returnType(sym)}
+						return b.returnType(sym)
 					}
-					return specResult{typ: b.typeOfSymbol(sym)}
+					return b.typeOfSymbol(sym)
 				})
-				return &BMember{exprInfo{r.typ, e}, x, name, sym}
+				return &BMember{exprInfo{typ, e}, x, name, sym}
 			}
 		}
 		if builtinClasses[t.Name] == t {
@@ -1267,7 +1279,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 					}
 					return &BMember{exprInfo{b.interfaceMemberType(x, sym), e}, x, name, sym}
 				}
-				if ty, ok := b.modportExpression(sc, t.Modport, name); ok {
+				if ty, ok := b.modportExpression(x, sc, name); ok {
 					return &BMember{exprInfo{ty, e}, x, name, nil}
 				}
 				if sym := sc.Lookup(name).Symbol; sym == nil {
@@ -2026,6 +2038,14 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 			}
 		}
 		n.typ = b.typeFromName(t.X)
+	case *ast.TypeRef:
+		// "type(v)'(x)": a type reference is used like a type name in a cast
+		// (LRM 6.23).
+		tr, ok := b.bindSelf(t).(*BTypeRef)
+		if !ok {
+			return n
+		}
+		n.typ = tr.T
 	default:
 		return n
 	}
@@ -2818,14 +2838,14 @@ func (b *binder) selectOfExpression(x ast.Expr, at ast.Position) {
 // not a constant.
 func (b *binder) nonConstName(e ast.Expr) bool {
 	bad := false
-	ast.Inspect(e, func(x ast.Node) bool {
+	inspectRead(e, func(x ast.Node) bool {
 		if call, ok := x.(*ast.Call); ok {
 			if id, ok := call.Func.(*ast.Ident); ok && strings.HasPrefix(id.Name, "$") {
 				return false // $bits(v), $size(v) and the like take a name but are constant
 			}
 		}
 		if id, ok := x.(*ast.Ident); ok {
-			if sym := b.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+			if sym := b.scope.valueAt(id.Name, id.Pos()); sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
 				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
 					bad = true
 				}

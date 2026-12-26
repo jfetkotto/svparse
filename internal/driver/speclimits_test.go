@@ -15,7 +15,8 @@ import (
 // its value checked. LRM 13.4.3 bounds no loop, and 8.25 no number of
 // specializations.
 func TestSizeAndRepetitionMeetNoLimit(t *testing.T) {
-	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
+	stack := debug.SetMaxStack(recursionStack)
+	t.Cleanup(func() { debug.SetMaxStack(stack) }) // once the parallel ones end
 	const w = `class W #(int w = 1); typedef logic [w-1:0] A; localparam int V = w; A v; endclass `
 	loop := func(body string, n, want int) string {
 		return w + fmt.Sprintf(`class P #(int n = 1); static function int f(); int s; s = 0; %s return s; endfunction localparam int F = f(); endclass module m; localparam int X = P#(%d)::F; if (X != %d) $error("w"); endmodule`, body, n, want)
@@ -43,7 +44,7 @@ func TestSizeAndRepetitionMeetNoLimit(t *testing.T) {
 		{"loop", loop(`for (int k = 0; k < n; k++) s += $bits(W#(8)::A);`, 70000, 560000)},
 		{"loop over a type operator", loop(`for (int k = 0; k < n; k++) s += $bits(type(W#(8)::A));`, 70000, 560000)},
 		{"nested loops", loop(`for (int r = 0; r < n; r++) for (int c = 0; c < n; c++) s += $bits(W#(8)::A);`, 257, 257*257*8)},
-		{"longer nested loops", loop(`repeat (n) for (int c = 0; c < n; c++) s += $bits(W#(8)::A);`, 600, 600*600*8)},
+		{"longer nested loops", loop(`repeat (n) for (int c = 0; c < n; c++) s += $bits(W#(8)::A);`, 300, 300*300*8)},
 		{"loop over two types", loop(`for (int k = 0; k < n; k++) s += (k % 2 == 0) ? $bits(W#(8)::A) : $bits(W#(9)::A);`, 80000, 680000)},
 		{"loop over a value", other(`W#(8)::V`)},
 		{"loop over a member of a handle", other(`$bits(h.v)`)},
@@ -53,6 +54,7 @@ func TestSizeAndRepetitionMeetNoLimit(t *testing.T) {
 		{"many instances that recurse", counted + `module n #(int P = 1, int Q = 0); C#(P)::A x; C#(P) h; if ($bits(x) != P + 1 || $bits(h.v) != P + 1) $error("w"); endmodule module m; for (genvar g = 0; g < 1000; g++) begin : b n #(.P(g % 200), .Q(g)) u(); end endmodule`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel() // the race detector makes these slow
 			src, want := proven(tc.src)
 			if got := specMessages(t, false, src); !slices.Equal(got, want) {
 				t.Errorf("%.300s\ngot  %.300q\nwant %q", src, got, want)

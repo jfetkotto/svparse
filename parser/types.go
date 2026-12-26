@@ -241,6 +241,9 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 	if p.peek().Kind != token.KindColonColon {
 		return false
 	}
+	if overrides == nil {
+		overrides = []ast.ParamOverride{} // "C#()::t" is not "C::t" (LRM 8.25.1)
+	}
 	p.advance() // "::"
 	nameTok, ok := p.expectIdent("8.23")
 	if !ok {
@@ -269,6 +272,9 @@ func (p *parser) absorbClassScope(t *ast.Type, overrides []ast.ParamOverride) bo
 			if p.peek().Kind != token.KindColonColon || p.peekAt(1).Kind != token.KindIdent {
 				t.ParamOverrides = own
 				break
+			}
+			if own == nil {
+				own = []ast.ParamOverride{}
 			}
 		}
 		if p.peek().Kind != token.KindColonColon || p.peekAt(1).Kind != token.KindIdent {

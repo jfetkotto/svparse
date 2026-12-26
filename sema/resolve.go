@@ -88,7 +88,6 @@ type binder struct {
 	scope *Scope
 	set   diag.Set
 	env   *Env
-	depth int
 	// zeroOK holds the replications that are operands of a larger
 	// concatenation, where a count of zero is allowed (LRM 11.4.12.1).
 	zeroOK map[*ast.Replicate]bool
@@ -108,6 +107,7 @@ type binder struct {
 	// building is set while this binder computes entries of the model's cache
 	// (see claim), and quiet keeps it from noting upward references.
 	building, quiet bool
+	depth           int32 // how deep what is bound is nested, or resolved
 	// refusing holds a frame per expression being evaluated, marked when
 	// an operand of it is refused (see eval).
 	refusing []bool
@@ -124,6 +124,14 @@ type binder struct {
 	// optional counts the operands around what is bound that an evaluation may
 	// leave out (see bindOptional).
 	optional int32
+	// asked is the chain of the question b is answering while it works out
+	// which specialization a name is of, with no environment that has one
+	// (see ask).
+	asked *specChain
+	// outer is the chain that b was on when what it works on now left it: for
+	// an environment that has none, such as that of another instance, or for
+	// an entry of the model's cache (see around).
+	outer *specChain
 	// upCalls, set by the name check only, collects the calls of tasks and
 	// functions that are not visible where they are written (see
 	// upwardCall).
@@ -139,7 +147,7 @@ type convKey struct {
 func (m *Model) newBinder(s *Scope) *binder { return &binder{m: m, scope: s} }
 
 func (b *binder) errorf(code, clause string, at ast.Position, format string, args ...any) {
-	b.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+	b.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format})
 }
 
 func (b *binder) diags() []diag.Diagnostic { return b.set.Sorted() }
@@ -405,6 +413,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		if res = b.scope.Lookup(t.Name); mayHide(res) {
 			res = b.scope.refine(t.Name, t.Position, res)
 		}
+		if valueBelow(res.Symbol, t.Position) {
+			res = Result{Symbol: b.scope.valueAt(t.Name, t.Position)}
+		}
 	}
 	sym := res.Symbol
 	if sym == nil && t.PackageQualifier == "" {
@@ -419,10 +430,10 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	if sym == nil && (t.PackageQualifier == "" || sameName(t.PackageQualifier, "std")) {
 		if c, ok := builtinClasses[canonName(t.Name)]; ok {
 			if c.Name == "mailbox" && len(t.ParamOverrides) == 1 && t.ParamOverrides[0].ValueExpr != nil {
-				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
 					spec := *c
-					spec.Generic, spec.key, spec.Elem = c, et.String(), et
+					spec.Generic, spec.Elem = c, et
 					return &spec
 				}
 			}
@@ -446,15 +457,21 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	}
 	switch sym.Kind {
 	case SymTypedef:
-		if typ, ok := b.overriddenTypedef(t, sym); ok {
-			return typ
+		if b.tc == nil || b.probing() != nil {
+			if typ, ok := b.overriddenTypedef(t, sym); ok {
+				return typ
+			}
 		}
-		return b.typedefType(sym)
+		return b.reached(t, sym, func() Type { return b.typedefType(sym) })
 	case SymClass:
 		b.checkSpecialisation(t, sym)
-		return b.specialize(sym, b.classType(sym), t)
+		args := b
+		if t.PackageQualifier != "" || b.m.heir(b.scope, sym) != nil {
+			args = &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
+		}
+		return b.reached(t, sym, func() Type { return b.specializeWith(sym, b.classType(sym), t.ParamOverrides, t.Position, args) })
 	case SymTypeParam:
-		return b.typeParamType(sym)
+		return b.reached(t, sym, func() Type { return b.typeParamType(sym) })
 	case SymNettype:
 		return typeLogic
 	case SymInterface:
@@ -518,7 +535,7 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	// (The name check's probe for cycles works everything out for itself, see
 	// specChain.)
 	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) && b.probing() == nil {
-		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
+		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building, outer: b.around()}
 		t := sub.typedefType(sym)
 		b.set.AddAll(sub.set.Sorted())
 		return t
@@ -881,6 +898,9 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 		if t, ok := b.env.Types[sym]; ok {
 			return t
 		}
+		if b.unknownAround(sym) {
+			return Invalid
+		}
 	}
 	tc := b.cache()
 	if t, ok := cached(b, tc, byNode, ast.Node(sym.Decl)); ok {
@@ -893,8 +913,10 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	// A type parameter no instance can override is the type it is declared
 	// with, as a typedef is (LRM 6.20.1, 6.20.4): what is built on it is judged
 	// where it is written. One whose default names an overridable parameter
-	// resolves to that parameter, which stays unknown.
-	if decl, ok := sym.Decl.(*ast.Parameter); ok && ParamIsLocal(sym) && decl.DefaultExpr != nil {
+	// resolves to that parameter, which stays unknown. So is one of an interface
+	// looked at through a virtual interface that gives it none (LRM 25.9).
+	fixed := ParamIsLocal(sym) || b.tc != nil && b.env != nil && b.env.defaultsOf(sym.Scope) && !b.env.classes.port
+	if decl, ok := sym.Decl.(*ast.Parameter); ok && fixed && decl.DefaultExpr != nil {
 		busy := tc.working()
 		if busy[sym] {
 			return Invalid
@@ -928,6 +950,10 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 			target = Invalid
 		}
 		alias.Target = target
+		if !ParamIsLocal(sym) {
+			keep(b, tc, byNode, ast.Node(sym.Decl), target) // as one that is given
+			return target
+		}
 		return alias
 	}
 	p := &TypeParam{Name: sym.Name, sym: sym}
@@ -1071,47 +1097,58 @@ func (b *binder) unpacked(elem Type, d *ast.Dim, at ast.Position) Type {
 	return &UnpackedArray{Elem: elem, Range: r}
 }
 
+// scopedType is the type "a::b::name" names, with the values own after it:
+// "p::C #(1)".
+func (b *binder) scopedType(e *ast.ScopedName, own []ast.ParamOverride) Type {
+	if path, ok := scopedPath(e); ok && len(path) >= 2 {
+		t := &ast.Type{Position: e.Pos(), Name: path[len(path)-1]}
+		for i, p := range path[:len(path)-1] {
+			if i > 0 {
+				t.PackageQualifier += "::"
+			}
+			t.PackageQualifier += p
+		}
+		if ovs := scopedOverrides(e); len(ovs) == len(path) {
+			// "A #(1)::B #(2)::t" written as an expression, as inside
+			// $bits(): the classes' overrides go where the declaration
+			// form puts them (see ast.Type.ScopeOverrides).
+			t.QualifierSegment = -1
+			scope := make([][]ast.ParamOverride, len(path)-1)
+			for i := range scope {
+				if ovs[i] == nil {
+					continue
+				}
+				if t.QualifierSegment < 0 {
+					t.QualifierSegment, t.QualifierOverrides = i, ovs[i]
+					continue
+				}
+				scope[i] = ovs[i]
+				t.ScopeOverrides = scope
+			}
+			if t.QualifierSegment < 0 {
+				t.QualifierSegment = 0
+			}
+		}
+		t.ParamOverrides = own
+		return b.resolveType(t)
+	}
+	return Invalid
+}
+
 // typeFromName resolves a name-shaped expression that is known to be a type.
 func (b *binder) typeFromName(e ast.Expr) Type {
 	switch e := e.(type) {
 	case *ast.Ident:
 		return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
 	case *ast.ScopedName:
-		if path, ok := scopedPath(e); ok && len(path) >= 2 {
-			t := &ast.Type{Position: e.Pos(), Name: path[len(path)-1]}
-			for i, p := range path[:len(path)-1] {
-				if i > 0 {
-					t.PackageQualifier += "::"
-				}
-				t.PackageQualifier += p
-			}
-			if ovs := scopedOverrides(e); len(ovs) == len(path) {
-				// "A #(1)::B #(2)::t" written as an expression, as inside
-				// $bits(): the classes' overrides go where the declaration
-				// form puts them (see ast.Type.ScopeOverrides).
-				t.QualifierSegment = -1
-				scope := make([][]ast.ParamOverride, len(path)-1)
-				for i := range scope {
-					if len(ovs[i]) == 0 {
-						continue
-					}
-					if t.QualifierSegment < 0 {
-						t.QualifierSegment, t.QualifierOverrides = i, ovs[i]
-						continue
-					}
-					scope[i] = ovs[i]
-					t.ScopeOverrides = scope
-				}
-				if t.QualifierSegment < 0 {
-					t.QualifierSegment = 0
-				}
-			}
-			return b.resolveType(t)
-		}
+		return b.scopedType(e, nil)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
 			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
 		}
+		sn := &ast.ScopedName{Scope: e.Scope, Name: e.Name}
+		sn.SetPos(e.Pos())
+		return b.scopedType(sn, e.Overrides)
 	case *ast.TypeOrExpr:
 		return b.typeFromName(e.X)
 	case *ast.RangeSelect:

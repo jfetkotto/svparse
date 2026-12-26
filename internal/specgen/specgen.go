@@ -24,8 +24,7 @@ type genClass struct {
 	named     *genClass // ref, or what a class whose A needs none gives its base
 	valueRef  *genClass // the class its V needs, nil for none
 	def       int
-	inherited bool // A comes from the base, whose size svparse does not know
-	aroundK   bool // its guard is the module's K
+	inherited bool // A comes from the base, which is given it
 	loops     int  // how often its function names the class its A needs
 }
 
@@ -61,6 +60,7 @@ type Ref struct{ At, To int }
 type Design struct {
 	r     *rand.Rand
 	lines []string
+	k     int // the K that every instance of the module has
 	// Want is the errors by line, Right the checks that must say so, Maybe the
 	// lines where an error is right but none is promised.
 	Want  map[int]string
@@ -151,7 +151,7 @@ func (g *Design) write(c *genClass) {
 		}
 		return n, to
 	}
-	c.form, c.inherited, c.aroundK, c.valueRef = g.r.Intn(forms), false, false, nil
+	c.form, c.inherited, c.valueRef = g.r.Intn(forms), false, nil
 	around := c.in
 	for around != nil && !around.module {
 		around = around.up
@@ -200,7 +200,7 @@ func (g *Design) write(c *genClass) {
 		c.arg = "i-1"
 		stop := "i == 0"
 		if c.form == formAround {
-			stop, c.aroundK = "i == K", true
+			stop = "i == K"
 		}
 		q := []string{"$bits(%s#(i-1)::A)", "$bits(type(%s#(i-1)::A))"}[g.r.Intn(2)]
 		q = fmt.Sprintf(q, name)
@@ -242,11 +242,11 @@ type answer int
 const (
 	known   answer = iota // it has a size
 	endless               // too deep, or it needs itself for these values
-	silent                // what svparse cannot tell, or its declaration's fault
+	silent                // its declaration's fault
 )
 
 // size is that of c#(i)::A.
-func (c *genClass) size(i int) (int, answer) {
+func (g *Design) size(c *genClass, i int) (int, answer) {
 	type step struct {
 		c *genClass
 		i int
@@ -255,21 +255,30 @@ func (c *genClass) size(i int) (int, answer) {
 	// Every class on a way round has been met long before 5000 steps.
 	for plus := 0; ; plus++ {
 		switch {
-		case c.declared() || c.inherited || c.aroundK:
-			// K, the module's, is read by its default in a class.
+		case c.declared():
 			return 0, silent
 		case len(seen) > 5000 || seen[step{c, i}]:
 			return 0, endless
 		}
 		seen[step{c, i}] = true
 		switch c.form {
-		case formLeaf, formBase:
+		case formBase:
+			if c.inherited {
+				plus-- // the size of what the base is given
+				break
+			}
+			fallthrough
+		case formLeaf:
 			if n := c.w + i; n < 0 {
 				return plus + 1 - n, known
 			}
 			return plus + c.w + i + 1, known
 		case formGuard:
 			if i == 0 {
+				return plus + 1, known
+			}
+		case formAround:
+			if i == g.k {
 				return plus + 1, known
 			}
 		case formLoop:
@@ -299,7 +308,7 @@ func (g *Design) use(s *genScope, arg string, i int, selected bool) {
 			return
 		}
 		name := names[g.r.Intn(len(names))]
-		size, what := g.find(s, name, at).size(i)
+		size, what := g.size(g.find(s, name, at), i)
 		text := fmt.Sprintf("%s#(%s)::A x%d;", name, arg, at)
 		switch {
 		case what == known && selected:
@@ -354,7 +363,7 @@ func New(seed int64) *Design {
 		list += ", localparam int L = N"
 		args = append(args, "L")
 	}
-	g.add("module n #(%s, int K = 1500);", list)
+	g.add("module n #(%s, parameter int K = 1500);", list)
 	g.add("localparam int M = N;")
 	own := r.Intn(4)
 	switch r.Intn(3) {
@@ -412,21 +421,27 @@ func New(seed int64) *Design {
 		g.add("%s", end)
 	}
 	g.add("endmodule")
+	// K is the default of n, or given to every instance.
+	g.k = []int{1500, 0, -1, 2}[r.Intn(4)]
+	k := ""
+	if g.k != 1500 {
+		k = fmt.Sprintf(", .K(%d)", g.k)
+	}
 	switch r.Intn(5) {
 	case 3:
 		// Z makes each of them another instance.
 		g.Instances = []int{50, 50, 50, 1000}[r.Intn(4)]
-		g.add("module m; for (genvar q = 0; q < %d; q++) begin : many n #(.N(%d), .Z(q)) u(); end endmodule", g.Instances, n)
+		g.add("module m; for (genvar q = 0; q < %d; q++) begin : many n #(.N(%d), .Z(q)%s) u(); end endmodule", g.Instances, n, k)
 	case 4:
 		g.Instances = 100
-		g.add("module m; n #(%d) u [%d] (); endmodule", n, g.Instances)
+		g.add("module m; n #(.N(%d)%s) u [%d] (); endmodule", n, k, g.Instances)
 	case 0:
-		g.add("module m; n #(%d) u(); endmodule", n)
+		g.add("module m; n #(.N(%d)%s) u(); endmodule", n, k)
 	case 1:
-		g.add("module o #(int P = %d); localparam int Q = P + 1; n #(Q) u(); endmodule", unused)
+		g.add("module o #(int P = %d); localparam int Q = P + 1; n #(.N(Q)%s) u(); endmodule", unused, k)
 		g.add("module m; o #(.P(%d)) u(); endmodule", n-1)
 	case 2:
-		g.add("module m; n u(); defparam u.N = %d; endmodule", n)
+		g.add("module m; n u(); defparam u.N = %d; defparam u.K = %d; endmodule", n, g.k)
 	}
 	for _, c := range g.all {
 		g.write(c)

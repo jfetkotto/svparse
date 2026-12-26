@@ -75,6 +75,10 @@ type Diagnostic struct {
 	// to look it up: "6.19.3", or several separated by ", ". It is empty for
 	// a limit of this tool, which the standard does not speak of.
 	Clause string
+	// Form is the format that Message was made from, where the values of
+	// parameters decide the rest of it: two findings at one place with one Form
+	// say the same of different values. It is empty if that is not known.
+	Form string
 }
 
 // Text is the message followed by the clause that states the rule, as

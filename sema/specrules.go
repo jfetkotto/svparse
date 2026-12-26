@@ -64,7 +64,7 @@ func (c *nameChecker) mayLoop(sym *Symbol) bool {
 	}
 	c.loops[sym] = true // what it says to a walk that comes back to it
 	r := false
-	for _, ref := range references(sym.Scope, sym.Decl) {
+	for _, ref := range c.m.references(sym.Scope, sym.Decl) {
 		r = c.mayLoop(ref) || r
 	}
 	c.loops[sym] = r

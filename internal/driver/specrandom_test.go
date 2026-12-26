@@ -68,6 +68,9 @@ func checkDesign(t *testing.T, g *specgen.Design) (got map[int]string) {
 func TestRandomClassesOfOneName(t *testing.T) {
 	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
 	n, first := 60, 0
+	if raceDetector {
+		n = 36
+	}
 	if testing.Short() {
 		n = 20
 	}

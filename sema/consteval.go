@@ -163,7 +163,10 @@ type Env struct {
 	MaxSteps int
 
 	steps int
-	depth int // nesting of constant function calls
+	depth int32 // nesting of constant function calls
+	// nest counts the top-level evaluations running on this environment (see
+	// binder.evaluation).
+	nest int32
 	// cur is the constant function call running now, statics the values of
 	// the static class properties, and objects how many objects exist.
 	cur     *interp
@@ -184,10 +187,8 @@ type Env struct {
 	specLimited   bool
 	gaveUp        bool // see GaveUp
 	specRecursion int32
-	// nest counts the top-level evaluations running on this environment, and
-	// entrySteps and entryObjects are the counters when the outermost began
-	// (see binder.evaluation).
-	nest         int
+	// entrySteps and entryObjects are the counters when the outermost evaluation
+	// began (see nest).
 	entrySteps   int
 	entryObjects int
 	entryWritten int
@@ -234,6 +235,9 @@ type Env struct {
 	// chain is set on an environment made to resolve a member of a class
 	// specialization, for as long as that takes (see specChain).
 	chain *specChain
+	// classes is what is kept of the classes named in the environment, nil
+	// until there is any.
+	classes *envClasses
 	// Missing, if set, reports whether path starts at a place of the elaborated
 	// design and then names something that place does not have.
 	Missing func(path []string) bool
@@ -244,6 +248,33 @@ type Env struct {
 	// sets it while it builds the design, to record what such a name depends
 	// on; a fork (EnvForks), made once the design is built, does not carry it.
 	Named func(env *Env, s *Scope, path []string)
+}
+
+// envClasses is what an environment keeps of the classes named in it.
+type envClasses struct {
+	// current holds the classes looked at with the environment, by scope (see
+	// binder.currentClass).
+	current map[*Scope]*Class
+	// members holds the environments of the classes whose methods are called
+	// from it (see binder.memberEnv).
+	members map[*Class]*Env
+	// defaults is the scope of the interface whose members are looked at
+	// through a virtual interface: a parameter of it that has no value in the
+	// environment has its default (see inVirtualInterface).
+	defaults *Scope
+	port     bool // through a port, so that the types of defaults are not known
+}
+
+// defaultsOf reports whether env looks at the interface with scope s through a
+// virtual interface.
+func (env *Env) defaultsOf(s *Scope) bool { return env.classes != nil && env.classes.defaults == s }
+
+// ofClasses is env.classes, made if there is none.
+func (env *Env) ofClasses() *envClasses {
+	if env.classes == nil {
+		env.classes = &envClasses{current: map[*Scope]*Class{}, members: map[*Class]*Env{}}
+	}
+	return env.classes
 }
 
 // plain reports whether env sets nothing a parameter's default could read: no
@@ -655,7 +686,13 @@ func (b *binder) evalName(n *BName) (Const, bool) {
 		return b.notConst("6.20.2", n.src, "a hierarchical name is not a constant")
 	}
 	if n.Spec != nil {
-		r := b.inSpecialization(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
+		if isProperty(n.Sym) {
+			if !isStaticProperty(n.Sym) && b.noObject() {
+				return b.propertyValue(n.src, n.Sym) // which says so
+			}
+			return b.noValue() // what another specialization holds is not followed
+		}
+		r := b.inClass(n.Spec, n.Sym, true, n.src.Pos(), func() specResult {
 			c, ok := b.evalSymbol(n)
 			if !ok {
 				return specResult{}
@@ -700,6 +737,12 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 		if c, ok := env.Genvars.Lookup(n.Sym); ok {
 			return c, true
 		}
+		if c, ok := env.Params[n.Sym]; ok {
+			return c, true // of the block around a class (see Model.around)
+		}
+		if n.mayInherit || b.unknownAround(n.Sym) {
+			return b.noValue()
+		}
 	}
 	return b.notConst("11.2.1", n.src, "%q is not a constant", n.Sym.Name)
 }
@@ -716,6 +759,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if p := b.probing(); p != nil {
 		return b.probeParamValue(p, env, sym)
 	}
+	if b.unknownAround(sym) || b.guessed(sym) {
+		return b.noValue()
+	}
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
 	if v, ok := b.m.pkgParams.Load(sym); ok && shared {
 		return v.(Const), true
@@ -731,9 +777,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
 		switch sym.Scope.Kind {
 		case ScopeModule, ScopeInterface, ScopeProgram:
-			savedEnv, savedTC := b.env, b.tc
-			b.env, b.tc = in, in.types()
-			defer func() { b.env, b.tc = savedEnv, savedTC }()
+			defer b.useEnv(in)()
 			defer b.evaluation()()
 			return b.paramValue(sym)
 		}
@@ -759,8 +803,9 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	}
 	if env.Unset[sym] {
 		// No value, for a reason already reported: an override that did
-		// not evaluate, or one an unrooted element is not given.
-		return Const{}, false
+		// not evaluate, or one an unrooted element is not given; or one that
+		// was not known where a specialization was named (Class.lacks).
+		return b.noValue()
 	}
 	if decl.DefaultExpr == nil {
 		if !decl.Assigned { // a malformed default is a syntax error already

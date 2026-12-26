@@ -163,6 +163,25 @@ const (
 	tagEnd
 )
 
+// values writes the values of parameters, each hashed separately and summed, as
+// the maps have no order.
+func (h *fpHash) values(params map[*Symbol]Const, types map[*Symbol]Type, depth int) {
+	var sum uint64
+	for sym, v := range params {
+		e := fpHash{v: fnvOffset}
+		e.ptr(sym)
+		e.u64(v.Hash())
+		sum += e.v
+	}
+	for sym, u := range types {
+		e := fpHash{v: fnvOffset}
+		e.ptr(sym)
+		e.u64(fingerprintIn(u, depth+1, h.subs))
+		sum += e.v
+	}
+	h.u64(sum)
+}
+
 func (h *fpHash) walk(t Type, depth int) {
 	t = Resolve(t)
 	if depth > maxDepth {
@@ -270,24 +289,10 @@ func (h *fpHash) walk(t Type, depth int) {
 			break
 		}
 		// A specialization is the class it was made from and the values of
-		// its parameters (LRM 8.25), which sameSpecialization compares: each
-		// written separately and summed, as the maps have no order.
+		// its parameters (LRM 8.25), which sameSpecialization compares.
 		h.byte(tagClass)
 		h.ptr(t.Generic)
-		var sum uint64
-		for sym, v := range t.params {
-			e := fpHash{v: fnvOffset}
-			e.ptr(sym)
-			e.u64(v.Hash())
-			sum += e.v
-		}
-		for sym, u := range t.types {
-			e := fpHash{v: fnvOffset}
-			e.ptr(sym)
-			e.u64(fingerprintIn(u, depth+1, h.subs))
-			sum += e.v
-		}
-		h.u64(sum)
+		h.values(t.params, t.types, depth)
 		h.bool(t.Elem != nil)
 		if t.Elem != nil {
 			sub(t.Elem)
@@ -296,6 +301,9 @@ func (h *fpHash) walk(t Type, depth int) {
 		h.byte(tagVirtual)
 		h.str(t.Interface)
 		h.str(t.Modport)
+		// The members have the types these values give them (LRM 25.9).
+		h.bool(t.partial)
+		h.values(t.params, t.types, depth)
 	default:
 		// Anything else with no shape to compare: only itself.
 		h.byte(tagOther)

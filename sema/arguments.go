@@ -137,7 +137,7 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 		// that copies building and quiet resolves it without claiming again;
 		// its diagnostics belong to the declaration. A type whose size calls
 		// the subroutine itself has none while it is being resolved.
-		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
+		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building, outer: b.around()}
 		ft := sub.signatureType(refFormalKey{sym, fi}, func(b *binder) Type { return b.resolveType(&f.Type) })
 		x := b.bindSelf(value)
 		if ft == nil || x == nil || IsInvalid(ft) || IsInvalid(x.Type()) || unknownType(ft) || unknownType(x.Type()) || isTypeParam(Resolve(ft)) || isTypeParam(Resolve(x.Type())) {

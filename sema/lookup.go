@@ -143,6 +143,62 @@ func (s *Scope) passOver(name string, at ast.Position, res Result) (Result, *Sym
 	return res, skipped
 }
 
+// valueAt is the symbol LookupAt finds for a name written at at, except that a
+// value declared below at is passed over too, for what is declared before it
+// (LRM 26.3). Where nothing is, or only a task, function or instance, the value
+// below is the result, whose use is reported as one before its declaration
+// (LRM 6.5).
+func (s *Scope) valueAt(name string, at ast.Position) *Symbol {
+	sym, _ := s.valueOver(name, at)
+	return sym
+}
+
+// valueOver is valueAt, and the value declared below at in the scope whose
+// wildcard import supplies the result, nil if none.
+func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
+	res := s.LookupAt(name, at).Symbol
+	if !valueBelow(res, at) {
+		return res, nil
+	}
+	k := key(name)
+	before := 0
+	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+		if before == 0 {
+			before = sc.ordinal
+		}
+		upTo := 0
+		if sc.Kind == ScopeUnit {
+			upTo = before
+		}
+		var r Result
+		ok := false
+		var below *Symbol
+		if own := sc.syms[k]; valueBelow(own, at) {
+			below = own
+			r, ok = sc.imported(name, upTo, &at)
+		} else {
+			r, ok = sc.lookupInAt(name, upTo, nil, &at)
+		}
+		if ok {
+			if r.Symbol == nil || !isValueKind(r.Symbol.Kind) && !r.Symbol.Kind.IsType() {
+				break
+			}
+			return r.Symbol, below
+		}
+	}
+	return res, nil
+}
+
+// valueBelow reports whether sym is a value declared below at, in a scope at is
+// written in.
+func valueBelow(sym *Symbol, at ast.Position) bool {
+	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) || at.Expansion != nil {
+		return false
+	}
+	p := sym.Decl.Pos()
+	return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
+}
+
 // hiddenAt reports whether sym is a typedef that a reference at the position
 // at does not yet see: the reference is written above the typedef's name or
 // inside its declaration, its unpacked dimensions included ("typedef a_t a_t
@@ -758,7 +814,7 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.P
 	var cur *Scope // the class scope or package qualifying the next name
 	pkg := ""
 	switch {
-	case first == "$unit":
+	case first == unitScope:
 		cur = s.unit()
 	default:
 		res := s.lookup(first, w)
@@ -767,7 +823,7 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.P
 		}
 		if cs := m.classOfIn(res.Symbol, depth, w); cs != nil {
 			cur = cs.Child
-		} else if _, ok := m.comp.Package(first); ok && len(path) >= 2 {
+		} else if m.packageScope(first) {
 			pkg = first
 		} else {
 			return Result{}
@@ -811,6 +867,17 @@ func (s *Scope) lookupQualified(path []string, depth int, w *baseWalk, at *ast.P
 	}
 	return Result{}
 }
+
+// packageScope reports whether name before a "::" is a package_scope (LRM
+// A.9.3), which is no class and only says where the next name is declared:
+// "$unit" (LRM 3.12.1) or a package. A class of the name comes first.
+func (m *Model) packageScope(name string) bool {
+	_, ok := m.comp.Package(name)
+	return ok || name == unitScope
+}
+
+// unitScope is the name of the compilation unit in front of "::".
+const unitScope = "$unit"
 
 // unit returns the enclosing $unit scope.
 func (s *Scope) unit() *Scope {
@@ -924,6 +991,9 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if res = s.Lookup(e.Name); mayHide(res) {
 			res = s.refine(e.Name, e.Pos(), res)
 		}
+		if valueBelow(res.Symbol, e.Pos()) {
+			res = Result{Symbol: s.valueAt(e.Name, e.Pos())}
+		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)
 		}
@@ -971,8 +1041,12 @@ func scopedOverrides(e *ast.ScopedName) [][]ast.ParamOverride {
 			if x.Scope != nil {
 				walk(x.Scope)
 			}
-			out = append(out, x.Overrides)
-			any = any || len(x.Overrides) > 0
+			ovs := x.Overrides // itself: its first value tells references apart
+			if ovs == nil {
+				ovs = []ast.ParamOverride{} // "C#()" is not what "C" is (LRM 8.25.1)
+			}
+			out = append(out, ovs)
+			any = true
 		case *ast.ScopedName:
 			walk(x.Scope)
 			out = append(out, nil)

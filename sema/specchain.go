@@ -78,6 +78,10 @@ type specChain struct {
 	// first is where open starts: most chains are no longer.
 	first [1]specStep
 	specBudget
+	// outer is the chain whose answer this one is needed for, or nil: an
+	// environment without a chain, such as that of another instance, starts
+	// one of its own. Its steps are open too.
+	outer   *specChain
 	nesting int32 // specBudget.depth of all the questions nested in each other
 	entered int32 // references entered and not left
 	// defaults are the untyped parameters whose default is being bound for its
@@ -97,6 +101,8 @@ type specChain struct {
 	// about an elaborated instance, and surely needed there. That is the
 	// asker's, where unsure belongs to the answer.
 	reports bool
+	// lost is set once a value had none because it was not known here.
+	lost bool
 	// probe is set on the chain of the name check (see specProbe).
 	probe *specProbe
 	// own is the first environment made on the chain, most often the only
@@ -159,6 +165,8 @@ type specStep struct {
 	again  bool // sym was open already, with other values
 	// troubles is specChain.troubles when the step was added.
 	troubles int32
+	// at is set on a step into another instance (see binder.inInstance).
+	at instanceKey
 }
 
 // unfollowed is Invalid for a type given up because it needs itself or
@@ -224,6 +232,9 @@ func (c *specChain) leave() {
 	}
 }
 
+// idle reports whether nothing is being followed on c.
+func (c *specChain) idle() bool { return c.entered == 0 && len(c.open) == 0 }
+
 // ended reports whether the whole question is given up.
 func (c *specChain) ended() bool { return c.limit || c.declared }
 
@@ -232,9 +243,36 @@ func (c *specChain) ended() bool { return c.limit || c.declared }
 // of it where it starts.
 func (c *specChain) failed(starts bool) bool { return c.ended() || starts && c.cycle }
 
+// stop gives up c, and the chains around it, which would go on to try each
+// other way there is, each as long.
 func (c *specChain) stop() {
-	c.limit = true
-	c.troubles++
+	for ; c != nil && c.probe == nil; c = c.outer {
+		c.limit = true
+		c.troubles++
+	}
+}
+
+// within puts c, on which nothing is being followed, inside outer.
+func (c *specChain) within(outer *specChain) {
+	for o := outer; o != nil; o = o.outer {
+		if o == c {
+			return // it is there already
+		}
+	}
+	c.outer, c.nesting = outer, 0
+	if outer != nil {
+		c.nesting = outer.nesting
+	}
+}
+
+// probed reports whether c works for a probe of the name check.
+func (c *specChain) probed() bool {
+	for ; c != nil; c = c.outer {
+		if c.probe != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // tooLong reports whether a string of n bytes, made on the way to a
@@ -275,22 +313,21 @@ func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbo
 		return none, false
 	}
 	s := specStep{sym: sym, value: value, params: params, types: types, troubles: c.troubles}
-	for i := len(c.open) - 1; i >= 0; i-- {
-		o := &c.open[i]
-		if o.sym != sym || o.value != value {
-			continue
+	for on := c; on != nil; on = on.outer {
+		if on.probe != nil {
+			continue // it follows the text, not the values
 		}
-		s.again = true
-		if s.sum() == o.sum() && sameValues(params, o.params) && sameTypes(types, o.types) {
-			// Each of them needs the next, so none of them has an answer.
-			for k := i; k < len(c.open); k++ {
-				c.remember(&c.open[k], none)
+		for i := len(on.open) - 1; i >= 0; i-- {
+			o := &on.open[i]
+			if o.sym != sym || o.value != value || o.at != (instanceKey{}) {
+				continue
 			}
-			c.troubles++
-			c.cycle = c.cycle || !value
-			// Reported at the declaration, if that alone makes it so.
-			c.declared = c.declared || !value && b.m.loopsItself(sym, b.building)
-			return none, false
+			s.again = true
+			if s.sum() == o.sum() && sameValues(params, o.params) && sameTypes(types, o.types) {
+				// Reported at the declaration, if that alone makes it so.
+				c.closes(on, i, !value, !value && b.loopsItself(sym))
+				return none, false
+			}
 		}
 	}
 	if s.again || c.members > specAnswersFrom {
@@ -300,7 +337,7 @@ func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbo
 			}
 		}
 	}
-	if s.again && !value && b.m.loopsItself(sym, b.building) {
+	if s.again && !value && b.loopsItself(sym) {
 		// Nothing is gained by going on until a limit is met.
 		c.declared = true
 		c.troubles++
@@ -321,6 +358,72 @@ func (c *specChain) follow(b *binder, sym *Symbol, value bool, params map[*Symbo
 	}
 	c.open = append(c.open, s)
 	return specResult{}, true
+}
+
+// instanceKey is an instance of the design, or a generate block of one.
+type instanceKey struct {
+	instance *Env
+	genvars  *Genvars
+}
+
+// toInstance puts nb, which works out what sym is in the instance whose
+// environment nb has, reached from b by the hierarchical name at at, on the
+// chain of the question. Each use of such a name has an environment of its own
+// (see Env.Hierarchy), so its marks do not find a type that leads back to
+// itself: "logic [$bits(top.q):0] q" in top. ok is false if sym does; otherwise
+// the caller calls done when it has the answer.
+func (b *binder) toInstance(nb *binder, sym *Symbol, at ast.Position) (done func(), ok bool) {
+	key := instanceKey{nb.env.Instance, nb.env.Genvars}
+	c, starts := b.chain()
+	if key.instance == nil || c.probe != nil {
+		return func() {}, true
+	}
+	end := func() {}
+	if starts {
+		end = b.question(c, sym, at)
+	}
+	if c.ended() {
+		end()
+		return nil, false
+	}
+	for on := c; on != nil; on = on.outer {
+		for i := range on.open {
+			if o := &on.open[i]; o.sym == sym && o.at == key {
+				c.closes(on, i, true, false)
+				end()
+				return nil, false
+			}
+		}
+	}
+	c.open = append(c.open, specStep{sym: sym, at: key, troubles: c.troubles})
+	nb.outer = c
+	return func() {
+		c.done(specResult{})
+		end()
+	}, true
+}
+
+// closes notes that what c is about to follow is step i of on, c itself or a
+// chain around it: each of the steps from there needs the next, so none of them
+// has an answer.
+func (c *specChain) closes(on *specChain, i int, cycle, declared bool) {
+	for x := c; ; x = x.outer {
+		from := 0
+		if x == on {
+			from = i
+		}
+		for k := from; k < len(x.open) && x.probe == nil; k++ {
+			if x.open[k].at == (instanceKey{}) {
+				x.remember(&x.open[k], specResult{typ: unfollowed})
+			}
+		}
+		x.troubles++
+		x.cycle = x.cycle || cycle
+		x.declared = x.declared || declared
+		if x == on {
+			return
+		}
+	}
 }
 
 // done ends the innermost step, whose answer is r, or the zero specResult if
@@ -380,8 +483,9 @@ func sameValues(a, b map[*Symbol]Const) bool {
 	return true
 }
 
-// sameTypes compares as a specialization's types are (LRM 8.25), and a type
-// parameter with no type yet, which matches nothing, with itself.
+// sameTypes reports whether an answer found with the types a is the one for b,
+// which takes more than that they match (see Identical). A type parameter with
+// no type yet, which matches nothing, is the same as itself.
 func sameTypes(a, b map[*Symbol]Type) bool {
 	if len(a) != len(b) {
 		return false
@@ -396,22 +500,39 @@ func sameTypes(a, b map[*Symbol]Type) bool {
 				continue
 			}
 		}
-		if !sameArgument(t, u) {
+		if !Identical(t, u) {
 			return false
 		}
 	}
 	return true
 }
 
+// onChain is the chain b is on, or nil.
+func (b *binder) onChain() *specChain {
+	if b.env != nil && b.env.chain != nil {
+		return b.env.chain
+	}
+	return b.asked
+}
+
+// around is the chain that what b works out is needed for: the one it is on, or
+// else the one it was on last.
+func (b *binder) around() *specChain {
+	if c := b.onChain(); c != nil {
+		return c
+	}
+	return b.outer
+}
+
 // chain is the chain b is on, or a new one if it is on none, which starts a
 // question. An environment made on the way to an answer is given it.
 func (b *binder) chain() (c *specChain, starts bool) {
-	if b.env != nil && b.env.chain != nil {
-		c = b.env.chain
-		c.unsure = c.unsure || b.optional > 0
+	if c = b.onChain(); c != nil {
+		c.unsure = c.unsure || b.optional > 0 && !c.ended()
 		return c, false
 	}
 	c = newSpecChain()
+	c.within(b.outer)
 	c.reports = b.env.elaborated() && b.optional == 0
 	return c, true
 }
@@ -466,8 +587,8 @@ type givenUp struct {
 // starts with nothing used up, so it would each time, and the value of a
 // parameter that has none is asked for at every use of it.
 func (m *Model) giveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol]Const, types map[*Symbol]Type) {
-	if c.probe != nil || !c.limit && !c.cycle {
-		return
+	if c.probed() || !c.limit && !c.cycle || c.limit && c.outer != nil {
+		return // or it may be the chains around it that left it no room
 	}
 	for _, t := range types {
 		if unfinished(t) != nil {
@@ -502,6 +623,12 @@ func (m *Model) gaveUp(c *specChain, sym *Symbol, value bool, params map[*Symbol
 	return false
 }
 
+// The forms of what answered reports.
+const (
+	tooManySpecs = "working out %s takes more specializations of classes than svparse follows, %d nested in each other and %d different ones in all, or strings too long for it"
+	needsItself  = "type %s is defined in terms of itself with these parameter values"
+)
+
 // answered reports what the question b asked by naming sym at at ran into: a
 // type that needs itself for these values, or a limit. Both depend on the
 // values, so they are reported only for an instance that elaboration made
@@ -517,17 +644,17 @@ func (b *binder) answered(c *specChain, sym *Symbol, at ast.Position) {
 		}
 		b.env.specLimited = b.env.specLimited || c.limit
 	}
-	if b.env != nil && (c.failed(true) || c.unsure && c.troubles > 0) {
+	if b.env != nil && (c.failed(true) || c.lost || c.unsure && c.troubles > 0) {
 		b.env.gaveUp = true
 	}
-	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || c.unsure || !c.reports || inGenericClass(b.scope) || b.m.declaredLoop(sym, b.building) {
+	if c.probe != nil || !c.limit && (!c.cycle || c.declared) || c.unsure || !c.reports || inGenericClass(b.scope) || b.declaredLoop(sym) {
 		return
 	}
 	if c.limit {
-		b.errorf(diag.CodeConstantLimit, "", at, "working out %s takes more specializations of classes than svparse follows, %d nested in each other and %d different ones in all, or strings too long for it", sym.Name, maxSpecRecursion, maxSpecWork)
+		b.errorf(diag.CodeConstantLimit, "", at, tooManySpecs, sym.Name, maxSpecRecursion, maxSpecWork)
 		return
 	}
-	b.errorf(diag.CodeInvalidType, "6.18", at, "type %s is defined in terms of itself with these parameter values", sym.Name)
+	b.errorf(diag.CodeInvalidType, "6.18", at, needsItself, sym.Name)
 }
 
 // elaborated reports whether env is that of an instance of the elaborated
@@ -538,7 +665,11 @@ func (env *Env) elaborated() bool {
 
 // noValue is the answer for a value that has none because its type was given up.
 func (b *binder) noValue() (Const, bool) {
-	b.environment().gaveUp = true
+	env := b.environment()
+	env.gaveUp = true
+	if env.chain != nil {
+		env.chain.lost = true
+	}
 	b.refuse()
 	return Const{}, false
 }
@@ -550,10 +681,11 @@ func (b *binder) noValue() (Const, bool) {
 func (env *Env) GaveUp() bool { return env != nil && env.gaveUp }
 
 // notSure notes, if b works for a specialization, that a value it takes may not
-// be the one meant.
+// be the one meant. What it takes once the question is given up says nothing of
+// why it was.
 func (b *binder) notSure() {
-	if b.env != nil && b.env.chain != nil {
-		b.env.chain.unsure = true
+	if c := b.onChain(); c != nil && !c.ended() {
+		c.unsure = true
 	}
 }
 
@@ -561,7 +693,7 @@ func (b *binder) notSure() {
 // a specialization is made of, if it does: the specialization's environment
 // does not have what the instance gives it.
 func (b *binder) enclosing(sym *Symbol) {
-	if b.env == nil || b.env.chain == nil || sym.Scope == nil {
+	if b.env == nil || b.env.chain == nil || sym.Scope == nil || b.env.defaultsOf(sym.Scope) || b.env.gives(sym) {
 		return
 	}
 	switch sym.Scope.Kind {
@@ -569,6 +701,27 @@ func (b *binder) enclosing(sym *Symbol) {
 	default:
 		b.notSure()
 	}
+}
+
+// unknownAround reports whether the parameter or genvar sym has a value that b's
+// environment, that of a specialization, does not know. Its default is not
+// the answer: the specialization or instance in question may have another.
+func (b *binder) unknownAround(sym *Symbol) bool {
+	if b.env == nil || b.env.chain == nil || b.env.chain.probe != nil || sym.Scope == nil || b.env.gives(sym) {
+		return false
+	}
+	return !b.env.defaultsOf(sym.Scope) && givesValues(sym.Scope) && (sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym))
+}
+
+// guessed reports whether sym is a localparam of a class that is looked at as it
+// is declared, whose value rests on a class specialized by its parameters:
+// "$bits(h.v)" for a "K #(n) h". The defaults would give one that no use may have.
+func (b *binder) guessed(sym *Symbol) bool {
+	if b.env != nil && b.env.chain != nil || sym.Scope == nil || sym.Scope.Kind != ScopeClass || !ParamIsLocal(sym) {
+		return false
+	}
+	d := b.m.dependsOn(sym, true)
+	return d.specs && b.lacksAny(d.params)
 }
 
 func inGenericClass(s *Scope) bool {
@@ -587,16 +740,25 @@ func (m *Model) loopsItself(sym *Symbol, building bool) bool {
 	return m.probe(sym, building).itself
 }
 
+// loopsItself is Model.loopsItself for a question of b. Within a probe it is
+// not asked: that would be a probe in itself, and so on.
+func (b *binder) loopsItself(sym *Symbol) bool {
+	return !b.around().probed() && b.m.loopsItself(sym, b.building)
+}
+
 // declaredLoop reports whether following the declaration of sym meets one that
 // needs itself. What only its own setting makes look like a cycle does not
 // count (see specProbe): "Cons #(Cons #(Nil)) h;" is none of Cons's doing.
-func (m *Model) declaredLoop(sym *Symbol, building bool) bool {
-	r := m.probe(sym, building)
+func (b *binder) declaredLoop(sym *Symbol) bool {
+	if b.around().probed() {
+		return false
+	}
+	r := b.m.probe(sym, b.building)
 	if r.itself {
 		return true
 	}
 	for _, other := range r.others {
-		if m.loopsItself(other, building) {
+		if b.m.loopsItself(other, b.building) {
 			return true
 		}
 	}
@@ -711,11 +873,13 @@ type probeRef struct {
 
 // specSite says which parameters an environment gives values, as a place in
 // the source: the "#(...)" written, by its first value, or a class all of
-// whose parameters have one. step counts those given so far while the
-// environment is being made. The zero specSite gives none.
+// whose parameters have one, or an interface behind a virtual interface. step
+// counts those given so far while the environment is being made. The zero
+// specSite gives none.
 type specSite struct {
 	at    *ast.ParamOverride
 	class *Class
+	iface *Scope // that of a virtual interface
 	step  int
 }
 

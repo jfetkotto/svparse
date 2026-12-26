@@ -123,11 +123,14 @@ const (
 // Scope is a region of source in which names are declared (LRM 3.13). Scopes
 // nest; looking a name up walks outward through Parent.
 type Scope struct {
-	Kind   ScopeKind
-	Name   string // "" for an unnamed scope
-	Parent *Scope
-	Node   ast.Node // the declaration or statement that opens it; nil for $unit
-	Def    *Definition
+	Kind ScopeKind
+	// openEnum is set on a class with parameters if an enum in it is written
+	// with more than literals (see SpecializedEnums).
+	openEnum bool
+	Name     string // "" for an unnamed scope
+	Parent   *Scope
+	Node     ast.Node // the declaration or statement that opens it; nil for $unit
+	Def      *Definition
 
 	// ref finds the Model the scope is looked up through: the newest of the
 	// models that share this scope (see modelRef).
@@ -240,6 +243,9 @@ type Model struct {
 	// enumOwners holds, per scope, the typedef that declares each enum
 	// written in it; see typedefOwning.
 	enumOwners sync.Map // *Scope to map[*ast.Enum]*Symbol
+	// modportPorts holds the symbol that stands for each ".name(expr)" of a
+	// modport (see Model.modportPort).
+	modportPorts sync.Map // *ast.ModportItem to *Symbol
 	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
 	// and upMu upward (see sharing).
 	iterMu, madeMu, upMu sync.Mutex
@@ -287,6 +293,9 @@ type Model struct {
 	// tests of what is worked out again.
 	specSteps atomic.Int64
 	probed    sync.Map // *Symbol to probeResult
+	// depends holds what of the scopes around them classes, their members and
+	// the values given to classes depend on (see dependsOn).
+	depends sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose
@@ -347,6 +356,16 @@ func (m *Model) NestedDefinition(from *Scope, name string) (*Definition, bool) {
 func (m *Model) ScopeOf(n ast.Node) (*Scope, bool) {
 	s, ok := m.nodes[n]
 	return s, ok
+}
+
+// HeaderScope returns the scope the initial value, the condition and the step
+// of the loop n are read in: s, which n is written in, with the genvar n
+// declares, if any. What the block of n declares is not seen there (LRM 27.4).
+func (m *Model) HeaderScope(s *Scope, n *ast.GenerateFor) *Scope {
+	if hs, ok := m.nodes[n]; ok {
+		return hs
+	}
+	return s
 }
 
 // Diagnostics returns the duplicate-declaration problems found inside design
@@ -947,6 +966,14 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 }
 
 func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
+	if !literalEnum(e) {
+		for k := s; k != nil; k = k.Parent {
+			if cl, ok := k.nodeClass(); ok && len(cl.Params) > 0 {
+				k.openEnum = true
+				break
+			}
+		}
+	}
 	for i := range e.Members {
 		mem := &e.Members[i]
 		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,
@@ -1100,7 +1127,14 @@ func (m *Model) openGenerate(s *Scope, b *ast.GenerateBlock, label string, k int
 	child := m.newScope(ScopeGenerate, name, s, b)
 	child.place = s.next()
 	if loop != nil && loop.Genvar && loop.Var != "" {
-		m.declare(child, SymGenvar, loop.Var, loop, nil) // "for (genvar i = ...)" declares i in the loop's scope
+		// "for (genvar i = ...)" declares i for the block and for the header.
+		// The header is no part of the block and sees nothing else of it, so
+		// it has a scope of its own, the one of the loop (see HeaderScope).
+		sym := m.declare(child, SymGenvar, loop.Var, loop, nil)
+		header := m.newScope(ScopeGenerate, "", s, loop)
+		header.place = child.place
+		header.syms[key(loop.Var)] = sym
+		header.order = append(header.order, sym)
 	}
 	m.declareAll(child, b.Body)
 	if prev, dup := s.syms[key(name)]; dup && prev.Kind == SymGenerateBlock && m.construct[prev] == k {

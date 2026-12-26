@@ -34,6 +34,8 @@ module m; defparam u.P = 1, v.w.Q = 2; wire a, b, c; alias a = b = c; endmodule
 module m; genvar i, j; endmodule
 //= virtual interface types in a typedef, a formal, a result and a property
 package p; typedef virtual ifc vt1; typedef virtual interface ifc.mp vt2; typedef virtual ifc #(.W(4)) vt3; class c; virtual ifc #(.W(4)) h; function new(virtual ifc v1, virtual ifc #(4) v2, virtual interface ifc.mp v3); endfunction task t(input virtual ifc #(8) v4 [2]); endtask function virtual ifc #(4) get(); return h; endfunction endclass endpackage
+//= static virtual interface properties
+class c; static virtual ifc #(4) a; protected static virtual interface ifc.mp b; endclass
 //= transitions that are only a repetition
 module m; covergroup cg @(posedge clk); cp: coverpoint a { bins r5 = (1 [*5]); bins r24 = (1 [*2:4]), (2 [->3]); bins eq = (3 [=2]); } endgroup endmodule
 //= qualified typedefs in a class, and a chain of class scopes
@@ -47,6 +49,9 @@ module n(clk, c_data, d2); input clk; counter_if.counter_mp c_data; counter_if d
 class o #(type T = int); class i #(type U = int); endclass o #(T)::i #(bit [3:0]) a = new; endclass module m; o #(byte)::i #(bit [14:0]) b = new; endmodule
 class ca #(int N = 1); class cb #(type U = int); typedef U inner_t; endclass endclass
 module mchain; ca #(2)::cb #(byte)::inner_t c; ca #(2)::cb::inner_t d; endmodule
+//= an empty list of overrides after a class scope
+class ce #(int p = 1); typedef logic [p-1:0] t; class cf; typedef int u; endclass endclass
+module mempty; ce #()::t a; ce::t b; ce #()::cf::u c; ce #()::t d = ce #()::p; endmodule
 //= names on successive lines
 module m;
   typedef

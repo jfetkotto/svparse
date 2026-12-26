@@ -161,7 +161,11 @@ func (b *binder) bindNew(target Type, e *ast.New) BoundExpr {
 	if cs := b.scopeOfClass(cl); cs != nil {
 		if ctor, found := cs.syms["new"]; found && ctor.Kind == SymFunction {
 			n.Ctor = ctor
-			n.Args, n.Formals = b.bindActuals(e.Args, ctor)
+			in := cl
+			if b.probing() != nil || b.m.dependsOn(ctor, true).fixed() {
+				in = nil
+			}
+			n.Args, n.Formals = b.bindActuals(e.Args, ctor, in)
 		}
 	}
 	return n
@@ -200,6 +204,9 @@ func (b *binder) evalNew(n *BNew) (Const, bool) {
 	}
 	if cl.Virtual || cl.IsInterfaceClass {
 		return b.notConst("8.21", n.src, "class %s is abstract and cannot be built", n.Class)
+	}
+	if n.Class.specialized() && !b.looksAt(n.Class) {
+		return b.noValue() // made in another specialization of the class around it
 	}
 	o, ok := b.allocate(n.src, n.Class, cs)
 	if !ok {
@@ -293,7 +300,7 @@ func (b *binder) implicitSuperNew(at ast.Expr, o *object, cs *Scope, depth int) 
 	var args []BoundExpr
 	var formals []int
 	if cl, ok := cs.nodeClass(); ok && len(cl.ExtendsArgExprs) > 0 && ctor != nil {
-		b.withScope(cs, func() { args, formals = b.bindActuals(cl.ExtendsArgExprs, ctor) })
+		b.withScope(cs, func() { args, formals = b.bindActuals(cl.ExtendsArgExprs, ctor, nil) })
 	}
 	return b.construct(at, o, base, ctor, args, formals, depth+1)
 }
@@ -392,6 +399,12 @@ func (b *binder) staticValue(at ast.Expr, sym *Symbol) (Const, bool) {
 		v = c
 	}
 	return v, true
+}
+
+// noObject reports whether b evaluates outside any method called on an object.
+func (b *binder) noObject() bool {
+	env := b.environment()
+	return env.cur == nil || env.cur.this == nil
 }
 
 // propertyValue reads property sym of the object the current method runs on.

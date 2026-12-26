@@ -199,13 +199,16 @@ func typedefRefs(s *Scope, n ast.Node) []*Symbol {
 }
 
 // references are the typedefs, parameters, variables and functions that n,
-// written in scope s, names, and the parameters of the classes it names, which
-// a specialization of them needs.
-func references(s *Scope, n ast.Node) []*Symbol {
+// written in scope s, names, those it selects from a handle or a virtual
+// interface, and the parameters of the classes it names, which a specialization
+// of them needs.
+func (m *Model) references(s *Scope, n ast.Node) []*Symbol {
 	var out []*Symbol
-	for _, sym := range refsIn(s, n) {
+	w := refWalk{s: s, members: m}
+	ast.Inspect(n, w.visit)
+	for _, sym := range w.found {
 		switch d := sym.Decl.(type) {
-		case *ast.Typedef, *ast.Parameter, *ast.Variable, *ast.Function:
+		case *ast.Typedef, *ast.Parameter, *ast.Variable, *ast.Function, *ast.ModportItem:
 			out = append(out, sym)
 		case *ast.Class:
 			if sym.Child == nil {
@@ -235,6 +238,68 @@ func refsIn(s *Scope, n ast.Node) []*Symbol {
 type refWalk struct {
 	s     *Scope
 	found []*Symbol
+	// scopes is set to find the classes and typedefs before "::" as well,
+	// whether or not they are given values.
+	scopes bool
+	// members is set to find the members of classes and interfaces selected
+	// from a variable as well (see declaredMember).
+	members *Model
+}
+
+// declaredMember is what e, written in scope s, selects from a variable declared
+// as a handle of a class or as a virtual interface, by the names alone. It is
+// nil for anything else.
+func (m *Model) declaredMember(s *Scope, e *ast.MemberSelect) *Symbol {
+	x := e.X
+	for ix, ok := x.(*ast.Index); ok; ix, ok = x.(*ast.Index) {
+		x = ix.X
+	}
+	var v *Symbol
+	switch x := x.(type) {
+	case *ast.Ident:
+		v = s.valueAt(x.Name, x.Pos())
+	case *ast.ScopedName:
+		if path, ok := scopedPath(x); ok {
+			v = s.LookupQualifiedAt(path, x.Pos()).Symbol
+		}
+	case *ast.MemberSelect:
+		v = m.declaredMember(s, x)
+	}
+	if v == nil {
+		return nil
+	}
+	d, ok := v.Decl.(*ast.Variable)
+	if !ok || d.Type.Name == "" || d.Type.Inline != nil {
+		return nil
+	}
+	t := &d.Type
+	var of *Symbol
+	if t.PackageQualifier != "" {
+		of = v.Scope.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position).Symbol
+	} else {
+		of = v.Scope.valueAt(t.Name, t.Position)
+	}
+	if of = m.classOf(of, 0); of != nil && of.Child != nil {
+		if sym, ok := of.Child.Own(e.Member); ok {
+			return sym
+		}
+		sym, _ := m.inheritedMember(of.Child, e.Member, nil)
+		return sym
+	}
+	if def, ok := m.comp.Lookup(t.Name); ok && def.Kind == DefInterface && m.defs[def] != nil {
+		if sym, ok := m.defs[def].Own(e.Member); ok {
+			return sym
+		}
+		return m.modportPort(m.defs[def], t.Modport, e.Member)
+	}
+	return nil
+}
+
+// prefixes refers to the scopes of the name path, written at at.
+func (w *refWalk) prefixes(path []string, at ast.Position) {
+	for i := 1; w.scopes && i < len(path); i++ {
+		w.refer(lookupPath(w.s, path[:i], at))
+	}
 }
 
 func (w *refWalk) refer(sym *Symbol) {
@@ -250,7 +315,9 @@ func (w *refWalk) visit(n ast.Node) bool {
 		case x.Name == "" || x.Inline != nil || x.TypeRef != nil || x.InterfacePort != "":
 		case x.PackageQualifier != "":
 			segs := splitQual(x.PackageQualifier)
-			w.refer(w.s.LookupQualifiedAt(append(segs[:len(segs):len(segs)], x.Name), x.Position).Symbol)
+			path := append(segs[:len(segs):len(segs)], x.Name)
+			w.refer(w.s.LookupQualifiedAt(path, x.Position).Symbol)
+			w.prefixes(path, x.Position)
 			if len(x.QualifierOverrides) > 0 && x.QualifierSegment < len(segs) {
 				w.refer(lookupPath(w.s, segs[:x.QualifierSegment+1], x.Position))
 			}
@@ -260,13 +327,23 @@ func (w *refWalk) visit(n ast.Node) bool {
 				}
 			}
 		default:
-			w.refer(w.s.LookupAt(x.Name, x.Position).Symbol)
+			w.refer(w.s.valueAt(x.Name, x.Position))
 		}
 	case *ast.Ident:
-		w.refer(w.s.LookupAt(x.Name, x.Pos()).Symbol)
+		w.refer(w.s.valueAt(x.Name, x.Pos()))
+	case *ast.MemberSelect:
+		if w.members != nil {
+			w.refer(w.members.declaredMember(w.s, x))
+		}
+	case *ast.ParameterizedName:
+		if path, ok := exprPath(x); ok && w.scopes {
+			w.refer(lookupPath(w.s, path, x.Pos()))
+			w.prefixes(path, x.Pos())
+		}
 	case *ast.ScopedName:
 		if path, ok := scopedPath(x); ok {
 			w.refer(w.s.LookupQualifiedAt(path, x.Pos()).Symbol)
+			w.prefixes(path, x.Pos())
 			// The names before the last are scopes, not references; the
 			// values given to them, "C#($bits(a_t))::b_t", are.
 			for i, ov := range scopedOverrides(x) {

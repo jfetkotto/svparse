@@ -36,7 +36,10 @@ import (
 // parameter overrides, good and bad, checked as
 // they are made, and members of specializations that lead through others of
 // their class, some back to themselves, some to an end, and one further than
-// is followed, which the model remembers.
+// is followed, which the model remembers, and classes that name members of
+// others with their own parameters, those of a base and those of the module,
+// classes that differ only in the values of a virtual interface, and a class and
+// an interface that name each other, also through a modport expression.
 func concurrentSource(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -51,6 +54,8 @@ func concurrentSource(n int) string {
   class box #(type T = node, int K = 1); T v; node keep = v; logic [K-1:0] k = '1; function T get(); return v; endfunction endclass
   class nil; logic [7:0] v; endclass class cons #(type T = nil); static T t; typedef logic [$bits(t.v):0] D; D v; endclass
   class down #(int i = 0); static function int f(); if (i <= 0) return 1; return $bits(down #(i-1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass
+  class thr #(int n = 1, type T = logic [n:0]) extends box #(T, n); static down #(n) h; localparam int V = $bits(h.v) + $bits(v); class in #(int j = n); localparam int W = V + j; endclass localparam int U = thr #(n + 1)::in #(V)::W; static function T g(T a); return a; endfunction endclass
+  class vw #(type V = virtual ifc%[1]d, int n = 1); V v; typedef enum { VA = n, VB = 7 } ve; ve e; localparam int B = $bits(v.s); class in; localparam int S = $bits(v.s) + B; endclass localparam int L = n > 3 ? B : vw #(V, n + 1)::in::S; endclass
   typedef enum logic [2:0] { A%[1]d, B%[1]d, C%[1]d = B%[1]d + 2 } e_t;
   typedef struct packed { e_t e; logic [7:0] d; } s_t;
   function automatic int sum(int k); int t = 0; for (int i = 0; i < k; i++) t += i; return t; endfunction
@@ -85,6 +90,8 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   worse_t bad; oops_t oops; logic [C1:0] circ; logic [absent-1:0] z;
   logic [7:0] huge [W * 4194304]; localparam logic [7:0] LB [2048][1024] = '{default: 8'h1};
   cons #(cons #(cons #(nil))) cc; logic [$bits(cc.v):0] cv; down #(W+4)::A da; down #(5) dh;
+  class own #(int n = 0); localparam int V = W * 10 + p%[1]d::thr #(n + 2)::U; p%[1]d::thr #(W) t; logic [V-1:0] v; endclass own #(1) ow; own #(2) ox; logic [$bits(ow.v)-1:0] ov; assign ov = own #(3)::V + thr #(3)::g(1) + $bits(ox.t.get());
+  vw #(virtual ifc%[1]d #(.IW(W)), W) va; vw #(virtual ifc%[1]d #(.IW(3)), W) vb; vw #(virtual ifc%[1]d, 7) vc; logic [vw #(virtual ifc%[1]d #(.IW(3)))::L + vw #(virtual ifc%[1]d #(.IW(4)))::L:0] vl; assign vl = $bits(va.v.s) + $bits(vb.v.s);
   logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
@@ -115,8 +122,8 @@ endmodule
 	b.WriteString("  m0 u (.a('0), .o());\n  m0 #(.X(p0::s_t)) tx0 (.a('0), .o());\n  m1 #(.X(p0::s_t)) tx1 (.a('0), .o());\nendmodule\n")
 	// Once is enough for what takes the whole of a limit, 8 times over with
 	// -race: every goroutine still meets it, and what the model remembers of it.
-	b.WriteString("package loops;  typedef class lp; class lq; typedef lp #(1)::A B; localparam int V = lp #(1)::V; static lp #(2) h; endclass  class lp #(int i = 0, int j = $bits(lp #(i, 2)::D), type U = lp #(i+1)::A); typedef lp #(i+1)::A A; typedef struct { lp #(2*i)::S x; lp #(2*i+1)::S y; } S; typedef logic [j:0] D; typedef lq::B E [$bits(lq::h.v)]; localparam int V = lq::V; D v; endclass  class base #(type T = int); typedef T A; endclass class lb #(int i = 0) extends base #(lb #(i+1)::A); localparam int V = lb #(i+1)::V; endclass  typedef lp #(3)::D ld_t; typedef lp #(4)::S ls_t; endpackage\n")
-	b.WriteString("module endless import loops::*; #(parameter int W = 8); lb #(W)::A ba; lp #(W)::A la; lp #(W)::E le; ld_t ld; ls_t ls; logic [lp #(5)::V:0] lv; assign ld = $bits(lp #(W)::D); class up #(int i = 0); static function int f(); if (i < 8) return 1; return $bits(up #(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass up #(8)::A a; if ($bits(a) == 3) $error(\"a\"); up #(9) h; assign a = h.v; endmodule\n")
+	b.WriteString("typedef class vc; interface vb #(int W = 9); vc #(W) h; logic [$bits(h.m):0] q; vc #(W, 0) g; logic [$bits(g.m):0] r; modport mp (input .p(q), .o(r)); endinterface  class vc #(int W = 1, int K = 7); virtual vb #(W+1).mp v; logic [((W >= K) ? 1 : K == 0 ? $bits(v.r) : $bits(v.p)):0] m; endclass\npackage loops;  typedef class lp; class lq; typedef lp #(1)::A B; localparam int V = lp #(1)::V; static lp #(2) h; endclass  class lp #(int i = 0, int j = $bits(lp #(i, 2)::D), type U = lp #(i+1)::A); typedef lp #(i+1)::A A; typedef struct { lp #(2*i)::S x; lp #(2*i+1)::S y; } S; typedef logic [j:0] D; typedef lq::B E [$bits(lq::h.v)]; localparam int V = lq::V; D v; endclass  class base #(type T = int); typedef T A; endclass class lb #(int i = 0) extends base #(lb #(i+1)::A); localparam int V = lb #(i+1)::V; endclass  typedef lp #(3)::D ld_t; typedef lp #(4)::S ls_t; endpackage\n")
+	b.WriteString("module endless import loops::*; #(parameter int W = 8); vc #(3) vh; logic [$bits(vh.m)-1:0] vm; logic [$bits(top.w):0] tw; lb #(W)::A ba; lp #(W)::A la; lp #(W)::E le; ld_t ld; ls_t ls; logic [lp #(5)::V:0] lv; assign ld = $bits(lp #(W)::D); class up #(int i = 0); static function int f(); if (i < 8) return 1; return $bits(up #(i+1)::A) + 1; endfunction localparam int F = f(); typedef logic [F-1:0] A; A v; endclass up #(8)::A a; if ($bits(a) == 3) $error(\"a\"); up #(9) h; assign a = h.v; endmodule\n")
 	return b.String()
 }
 

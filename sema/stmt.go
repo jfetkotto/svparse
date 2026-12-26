@@ -85,7 +85,7 @@ type subInfo struct {
 }
 
 func (c *checker) errorf(code, clause string, at ast.Position, format string, args ...any) {
-	c.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...)})
+	c.set.Add(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format})
 }
 
 // decl checks one declaration found in scope s.
@@ -478,7 +478,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		if strings.HasPrefix(e.Name, "$") {
 			return nil, false
 		}
-		if sym := s.Lookup(e.Name).Symbol; sym != nil {
+		if sym := s.valueAt(e.Name, e.Pos()); sym != nil {
 			return []target{{sym: sym, whole: whole}}, true
 		}
 		return nil, true // undeclared: reported when the name is bound
