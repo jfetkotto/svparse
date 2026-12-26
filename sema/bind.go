@@ -210,7 +210,11 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		if tr, ok := x.(*BTypeRef); ok {
 			return &BTypeRef{exprInfo{Invalid, e}, tr.T}
 		}
-		return &BTypeRef{exprInfo{Invalid, e}, x.Type()}
+		t := x.Type()
+		if overWide(t) {
+			t = Invalid // nothing can be declared of a type no value is wide enough for
+		}
+		return &BTypeRef{exprInfo{Invalid, e}, t}
 	case *ast.AssignExpr:
 		lhs, rhs := b.bindSelf(e.LHS), b.bindSelf(e.RHS)
 		if lhs == nil || rhs == nil {
@@ -1886,7 +1890,8 @@ func concatType(elems []BoundExpr) Type {
 // zeroOfLiterals reports a replication of string literals alone with a count of
 // zero. It is an empty string (LRM Table 6-9), but does not make a string of the
 // concatenation it is an operand of: beside operands with bits it is ignored
-// (LRM 11.4.12.1), so {8'h41, {0{"ab"}}} stays a vector, as it is in slang.
+// (LRM 11.4.12.1), so {8'h41, {N{"ab"}}} is a vector for N = 0 as it is for
+// N = 1. slang does the same.
 func zeroOfLiterals(el BoundExpr) bool {
 	r, ok := el.(*BReplicate)
 	return ok && r.Zero && Resolve(r.typ) == String && !slices.ContainsFunc(r.Elems, func(el BoundExpr) bool {
@@ -2000,7 +2005,7 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 		}
 	}
 	one := concatType(elems)
-	if holdsString(elems) && b.varyingCount(e.Count) {
+	if holdsString(elems) && varyingCount(count) {
 		// Only a string may have a count that is not constant (LRM
 		// 11.4.12.2): "r = {i{"Hi"}}" is invalid for a vector r (LRM 6.16).
 		// What the count is now, in a constant function that is running, says
@@ -2029,18 +2034,29 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 	return n
 }
 
-// varyingCount reports a replication count that names a variable, or an argument
-// or loop variable of the subroutine it is in.
-func (b *binder) varyingCount(e ast.Expr) bool {
-	if b.nonConstName(e) {
-		return true
-	}
+// varyingCount reports whether the bound replication count reads what can never
+// be part of a constant expression (LRM 11.2.1): a variable, a "const" one too
+// (LRM 6.20.6), a net, a port, an argument, or a system function like $urandom.
+// What only may vary, like a parameter of an interface behind a port, does not
+// count.
+func varyingCount(count BoundExpr) bool {
 	varies := false
-	inspectRead(e, func(x ast.Node) bool {
-		if id, ok := x.(*ast.Ident); ok {
-			if sym := b.scope.valueAt(id.Name, id.Pos()); sym != nil && (sym.Kind == SymArg || sym.Kind == SymLoopVar) {
-				varies = true
+	WalkBound(count, func(be BoundExpr) bool {
+		switch n := be.(type) {
+		case *BName:
+			if n.Sym != nil && !n.mayInherit && neverConstant(n.Sym) {
+				if _, ifc := Resolve(n.typ).(*VirtualInterface); !ifc && !IsInvalid(n.typ) {
+					varies = true
+				}
 			}
+		case *BMember:
+			// Through an interface port, whose own name is left out above.
+			varies = varies || n.Sym != nil && neverConstant(n.Sym)
+		case *BCall:
+			if typeQueries[n.Name] || n.With != nil {
+				return false
+			}
+			varies = varies || varyingFunctions[n.Name]
 		}
 		return !varies
 	})

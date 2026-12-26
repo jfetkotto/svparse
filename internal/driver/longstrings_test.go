@@ -25,7 +25,7 @@ const (
 	mostText = 1 << 21
 
 	tooLongText = "a constant string of more than 2097152 characters is longer than svparse evaluates ()"
-	noIntegral  = "text of more than 131072 characters is used as an integral value, wider than the 1048576 bits svparse computes with ()"
+	noIntegral  = "an integral value is needed here that is wider than the 1048576 bits svparse computes with ()"
 )
 
 // textOf is n characters: "zaa...ab".
@@ -95,7 +95,7 @@ endmodule`, readers, functions, n, expr), "LIT", textOf(n))
 	}
 	for _, mk := range makers {
 		t.Run(mk.name, func(t *testing.T) {
-			for _, n := range []int{3, longText - 1, longText, longText + 1, mostText - 1, mostText, mostText + 1} {
+			for _, n := range []int{3, 4096, 4097, longText - 1, longText, longText + 1, mostText - 1, mostText, mostText + 1} {
 				var want []string
 				if n > mostText {
 					want = []string{tooLongText}
@@ -173,6 +173,100 @@ func TestStringReplication(t *testing.T) {
 	}
 }
 
+// The limits on strings held together leave room for many of a usual length: a
+// quarter of each here.
+func TestManyStringsWithinTheLimits(t *testing.T) {
+	for _, src := range []string{
+		`module m; localparam string S = {10000{"abcdef"}}; for (genvar i = 0; i < 2000; i++) begin : g localparam string T = {S, "x"}; end endmodule`,
+		`module m; function automatic int f(); string a[]; string s; a = new[1000]; s = {10000{"abcdef"}}; foreach (a[i]) a[i] = {s, "x"}; return a[999].len(); endfunction if (f() != 60001) $error("v"); endmodule`,
+	} {
+		if got := specMessages(t, false, src); len(got) != 0 {
+			t.Errorf("%s: %q", src, got)
+		}
+	}
+}
+
+// An operand wider than any value is no reason to report the rest of the
+// expression: what does not need its bits has the value it has beside a small
+// one, and what does is one limit of svparse, citing no rule.
+func TestBesideAnOverWideOperand(t *testing.T) {
+	const wide = "{200000{8'h41}}"
+	exprs := []string{
+		"0 ? W : '1", "0 ? W : '0", "0 ? W : 'x", "0 ? W : 8'hzz", "1 ? '1 : W", "0 ? W : 5", "0 ? W : -1", "0 ? W : 4'sb1000", "0 ? W : 1.5", "0 ? W : P", "0 ? W : -P",
+		"0 ? W : 8'h3 + 8'h4", "0 ? W : ~32'h3", "0 ? W : 8'hf3 << 2", "0 ? W : 9 * P", "0 ? W : 2 - P", "0 ? W : {8'h1, 8'h2}", "0 ? W : {2{8'h7}}", `0 ? W : "ab"`, "0 ? W : P[2:0]", "0 ? W : f(3)", "0 ? W : B",
+		"0 ? W : 8'(5)", "0 ? W : $signed(8'hf0)", "0 ? W : $clog2(9)", "(0 ? W : 5) + 1", "(0 ? W : 5) - 6", "(0 ? W : 5) == 5", "(0 ? W : 5) > P", "!(0 ? W : 0)", "-(0 ? W : 5)", "&(0 ? W : 5)", "^(0 ? W : 7)", "~^(0 ? W : 7)",
+		"(0 ? W : 5) inside {[4:6]}", "(0 ? W : 5) >> 1", "(0 ? W : 5) && 1", "(0 ? W : 0) ? 3 : 4", "$signed(0 ? W : 5)", "$countones(0 ? W : 5)", "$isunknown(0 ? W : 5)", "f(0 ? W : -1)", "{(0 ? W : 5), 8'h2}",
+		"8'(0 ? W : 5)", "$rtoi(1.0 * (0 ? W : 5))", "$bits(W) > 8",
+	}
+	// Their value needs every bit of W, or of a value as wide.
+	needed := []string{"W + 1", "&W", "W == 5", "W && 1", "$countones(W)", "$unsigned(W)", "W[7:0]", "1'bx ? W : 5", "W inside {1}", "W ? 1 : 2", "&(0 ? W : '1)"}
+	const decls = "module sub #(parameter Q = 1) (); endmodule module m; localparam int P = 5; typedef enum { A, B } e_t; function automatic int f(int a); return a; endfunction "
+	uses := []string{
+		`localparam int V = E; localparam int R = S; if (V !== R) $error("v");`,
+		`localparam logic [7:0] V = E, R = S; if (V !== R) $error("v");`,
+		`localparam V = E; localparam logic [11:0] T = V, R = S; if (T !== R) $error("v");`,
+		"if (E) begin : g end", "case (E) 1: begin end default: begin end endcase",
+		`sub #(E) u ();`, `localparam int V [2] = '{E, 1}; localparam int R = S; if (V[0] !== R) $error("v");`,
+		`function automatic byte g(); byte q[4]; q[1] = E; return q[1]; endfunction localparam byte V = g(), R = S; if (V !== R) $error("v");`,
+	}
+	check := func(e, use string, want []string) {
+		src := strings.ReplaceAll(use, "E", "("+strings.ReplaceAll(e, "W", wide)+")")
+		src = decls + strings.ReplaceAll(src, "S;", "("+strings.ReplaceAll(e, "W", "32'h41414141")+");") + " endmodule"
+		if got := specMessages(t, false, src); !slices.Equal(got, want) {
+			t.Errorf("%s in %s:\ngot  %q\nwant %q", e, use, got, want)
+		}
+	}
+	for _, use := range uses {
+		for _, e := range exprs {
+			check(e, use, nil)
+		}
+		for _, e := range needed {
+			check(e, use, []string{noIntegral})
+		}
+	}
+	for _, src := range []string{
+		"typedef enum { X = 0 ? W : 5, Y } e; e v; if (Y != 6) $error(\"v\");",
+		`if ({200000{8'h00}}) $error("v"); if (W) begin end else $error("v");`,
+		"localparam type T = type(W); localparam T Z = '0; localparam T Y = 5; T v; T q[2]; initial begin v = '1; q[0] = v; end",
+		"function automatic type(W) h(); return 1; endfunction logic [7:0] v; initial v = h();",
+		"logic [7:0] v, w; logic c; assign w = c ? W : '1; sub #(.Q(0 ? W : '1)) u (); initial case (v) W: v = 1; default: v = W; endcase",
+	} {
+		if got := specMessages(t, false, decls+strings.ReplaceAll(src, "W", wide)+" endmodule"); len(got) != 0 {
+			t.Errorf("%s: %q", src, got)
+		}
+	}
+	// An enum's value is cast to the base type (LRM 6.19), where all ones are
+	// -1 in any width.
+	for e, want := range map[string][]string{
+		"X = 0 ? W : '1, Y = 7 } e; e v; if (X != -1) $error(\"v\"); typedef enum { Z": nil,
+		"X = W":          {`the value of enum member "X" does not fit the base type, which holds -2147483648 to 2147483647 (6.19)`},
+		"X = 0 ? W : 'x": {`enum member "X" has an x or z value but the base type is 2-state (6.19)`},
+	} {
+		if got := specMessages(t, false, decls+"typedef enum { "+strings.ReplaceAll(e, "W", wide)+" } e2; e2 v2; endmodule"); !slices.Equal(got, want) {
+			t.Errorf("enum %s: %q", e, got)
+		}
+	}
+}
+
+// Which replication counts vary, so that the literals they repeat are a string
+// and no vector (LRM Table 6-9): what is no constant expression (LRM 11.2.1).
+func TestVaryingReplicationCount(t *testing.T) {
+	const decls = `package pk; int i; parameter PP = 2; endpackage interface ii; parameter W = 2; int v; endinterface class K; static int sn; endclass class C #(int p = 1); localparam L = p; endclass
+module sub (ii ip, input int pt); typedef struct { int f; } s_t; typedef enum { E0, E1 } e_t; s_t st; parameter s_t SP = '{2}; parameter P = 1; localparam string S = "ab"; localparam int AR [2] = '{1, 2}; string ts; int arr [2]; logic [1:0] nt; function automatic int f(int a); return a; endfunction ii u (); bit [15:0] r; const int c = 2;
+for (genvar g = 1; g < 3; g++) begin initial r = {(COUNT){"Hi"}}; end endmodule module top; ii q (); sub s (q, 1); endmodule`
+	for _, n := range []string{"2", "g", "P", "f(1)", "f(P)", "$bits(pt)", "$bits(r)/8", "$size(arr)", "$clog2(4)", "E1", "u.W", "ip.W", "pk::PP", "C#(3)::L", "S.len()", "SP.f", "AR[1]", "int'(P)", "P ? 1 : 2", "$bits(type(pt))"} {
+		if got := specMessages(t, false, strings.Replace(decls, "COUNT", n, 1)); len(got) != 0 {
+			t.Errorf("%s: %q", n, got)
+		}
+	}
+	want := []string{"assigning string to bit [15:0] needs a cast (6.22.4)"}
+	for _, n := range []string{"pk::i", "K::sn", "pt", "c", "$urandom", "$time", "f(pt)", "$clog2(pt)", "ts.len()", "st.f", "arr[0]", "AR[pt]", "int'(pt)", "ip.v", "u.v", "pt + 1", "P ? pt : 1"} {
+		if got := specMessages(t, false, strings.Replace(decls, "COUNT", n, 1)); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", n, got)
+		}
+	}
+}
+
 // A replication of strings with a count of zero is the empty string, also alone
 // (LRM Table 6-9), unlike one of bits (LRM 11.4.12.1).
 func TestZeroStringReplication(t *testing.T) {
@@ -226,8 +320,8 @@ func TestZeroStringReplication(t *testing.T) {
 func TestStringsThatGrowAreBounded(t *testing.T) {
 	const (
 		steps = "constant evaluation exceeded 10000000 steps ()"
-		held  = "constant evaluation holds more than 64 MiB of strings ()"
-		total = "the parameters of this design hold more than 256 MiB of strings ()"
+		held  = "constant evaluation holds strings of more than 256 Mi characters together ()"
+		total = "the string parameters of this design have more than 512 Mi characters together ()"
 	)
 	mib := `string s = "a"; for (int i = 0; i < 20; i++) s = {s, s};`
 	fn := func(body string) string {
@@ -262,7 +356,7 @@ func TestStringsThatGrowAreBounded(t *testing.T) {
 		{"objects", fn(`begin N h, n; forever begin n = new; n.s = {s, "x"}; n.n = h; h = n; end end`), held},
 		{"parts of long strings", fn(`begin string a[]; a = new[1000]; foreach (a[i]) begin string t; t = {s, "x"}; a[i] = t.substr(0, 2); end end`), ""},
 		{"remembered calls", fn(`for (int i = 0; ; i++) if (id({s, "x"}, i) == "") s = "";`), steps},
-		{"recursion", `module m; function automatic string g(string s, int n); string t; t = {s, "x"}; if (n == 0) return t; return g(t, n - 1); endfunction function automatic int f(); ` + mib + ` s = g(s, 200); return 1; endfunction localparam int L = f(); endmodule`, held},
+		{"recursion", `module m; function automatic string g(string s, int n); string t; t = {s, "x"}; if (n == 0) return t; return g(t, n - 1); endfunction function automatic int f(); ` + mib + ` s = g({s, s.substr(0, 1040000)}, 195); return 1; endfunction localparam int L = f(); endmodule`, held},
 		{"many parameters", `module m; ` + most + `for (genvar i = 0; i < 1000; i++) begin : g localparam string T = {S, "x"}; end endmodule`, total},
 		{"many overrides", `module m; ` + most + `for (genvar i = 0; i < 1000; i++) begin : g sub #({S, "x"}) u (); end endmodule module sub #(string s = ""); if (s.len() < 9) $error("wrong"); endmodule`, total},
 	} {

@@ -57,15 +57,17 @@ note under it. The history of how v2.0.1 was built is in git.
       up to 2 MiB (LRM 6.16, 11.4.12.2), and has an integral value only up to
       `svint.MaxWidth` bits, which was the limit of both and a panic past it.
       What an evaluation copies is charged to its steps, the strings it holds
-      may take 64 MiB, and those of a design's parameters 256 MiB. A replicated
-      literal with a count that is not constant is a string (LRM 6.16).
+      may have 256 Mi characters together, and those of a design's parameters
+      512 Mi. A replicated literal with a count that is not constant is a
+      string (LRM 6.16).
 - [ ] `bugfix/size-cast-of-a-string`: a size cast needs an integral operand
       (LRM 6.24.1); `8'(S)` of a string parameter is not reported as such, only
       as not constant where a constant is needed. slang rejects it.
 - [ ] `bugfix/constant-string-index-and-case`: `S[0]` of a constant string (LRM
       6.16) and a `case` on a string in a constant function (LRM 12.5) are
-      reported as not constant, and a generate `case` on one (LRM 27.5) picks no
-      branch without a word. slang evaluates all three.
+      reported as not constant, and a generate `case` on one, or on a vector wider
+      than `svint.MaxWidth`, (LRM 27.5) picks no branch without a word. slang
+      evaluates all of these.
 - [ ] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
       expression gives two characters, the UTF-8 form, not one (LRM 21.2.1.1).
 - [ ] `bugfix/wide-replication-clause`: an integral replication wider than

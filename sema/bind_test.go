@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -841,6 +842,17 @@ func TestPartSelectOfAPackedArrayKeepsTheElementWidth(t *testing.T) {
 	}
 	if ua, ok := Resolve(be.Type()).(*UnpackedArray); !ok || ua.Range.Size() != 2 {
 		t.Errorf("u[2:1] is %v", be.Type())
+	}
+}
+
+// Const.Int of a string is its integral form, up to the length its doc states.
+func TestStringKeepsAShortInt(t *testing.T) {
+	m, s := ctxScope(t, "")
+	for _, n := range []int{1, maxKeptInt, maxKeptInt + 1, maxIntText + 1} {
+		c := mustEval(t, m, s, fmt.Sprintf(`string'({%d{"a"}})`, n))
+		if c.Kind != ConstString || len(c.Str) != n || c.Int.Valid() != (n <= maxKeptInt) {
+			t.Errorf("%d characters: kind %v, %d characters, Int valid: %v", n, c.Kind, len(c.Str), c.Int.Valid())
+		}
 	}
 }
 

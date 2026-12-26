@@ -775,7 +775,7 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 		val := next
 		if mem.ValueExpr != nil {
 			if be := b.bindSelf(mem.ValueExpr); be != nil && !IsInvalid(be.Type()) {
-				if c, ok := b.eval(be); ok && c.Kind == ConstInt {
+				if c, ok := b.evalEnumValue(be); ok && c.Kind == ConstInt {
 					val = withSign(c.Int.AsUnsigned().Resize(w), signed)
 				}
 			}

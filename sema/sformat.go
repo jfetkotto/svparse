@@ -82,7 +82,7 @@ func formatConst(format string, args []Const, room int) (text string, work int, 
 			return "", 0, false
 		}
 		if verb := format[i] | 0x20; verb != 's' && verb != 'c' {
-			work += v.Int.Width()
+			work += v.Int.Width() + 8*len(v.Str)
 		}
 		text, ok := formatOne(format[i]|0x20, v, width, prec)
 		if !ok {
@@ -136,10 +136,15 @@ func formatOne(verb byte, v Const, width, prec int) (string, bool) {
 		}
 		return "", false
 	}
+	if v.wide && (v.Kind != ConstInt || width != 0) {
+		return "", false // Int alone does not have all its digits
+	}
 	var n svint.Value
 	switch v.Kind {
-	case ConstInt, ConstString:
+	case ConstInt:
 		n = v.Int
+	case ConstString:
+		n = svint.FromString(v.Str)
 	case ConstReal:
 		n = svint.FromFloat64(math.Round(v.Real), 64, true)
 	default:

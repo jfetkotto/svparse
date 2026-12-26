@@ -39,13 +39,14 @@ const (
 )
 
 // Const is the value of a constant expression (LRM 11.2.1): an integral value
-// of any width, a real, or a string. A string of at most svint.MaxWidth bits
-// also keeps its bytes as an integral Int, as a string literal is one; Int is
-// invalid for a longer one, which is its Str alone.
+// of any width, a real, or a string. A string of at most 4096 characters also
+// keeps its bytes as an integral Int, as a string literal is one; Int is invalid
+// for a longer one, which is its Str alone.
 type Const struct {
 	Kind ConstKind
-	// wide marks a ConstString of integral type, of more bits than Int can
-	// hold (see wideConst).
+	// wide marks a value whose type is integral and of more bits than Int can
+	// hold (see wideConst): its text, or a ConstInt with an Int narrower than
+	// the type, which extends to it.
 	wide bool
 	Int  svint.Value
 	Real float64
@@ -508,7 +509,7 @@ func (b *binder) evaluation() func() {
 		if env.nest == 0 {
 			env.steps, env.objects, env.written = env.entrySteps, env.entryObjects, env.entryWritten
 			if t := env.text; t != nil {
-				if t.made > t.entry+maxIntText {
+				if t.made > t.entry+maxLooseText {
 					env.memo = nil // not to hold long arguments and results for good
 				}
 				t.made, t.refused = t.entry, nil
@@ -550,6 +551,17 @@ func (b *binder) notConst(clause string, at ast.Expr, format string, args ...any
 func (b *binder) eval(be BoundExpr) (Const, bool) {
 	c, ok := b.evalText(be)
 	if ok && c.wide {
+		return b.noIntegral(be.Source())
+	}
+	return c, ok
+}
+
+// evalShort is eval where a value of a type wider than any value here serves
+// too, if it is only extended to it with zeros: where all that is asked is
+// whether bits are set, and which.
+func (b *binder) evalShort(be BoundExpr) (Const, bool) {
+	c, ok := b.evalText(be)
+	if ok && c.wide && (c.Kind != ConstInt || c.Int.Width() == maxWidth) {
 		return b.noIntegral(be.Source())
 	}
 	return c, ok
@@ -618,7 +630,7 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 		b.errorf(diag.CodeConstantLimit, "", pos, "constant evaluation exceeded %d steps", env.MaxSteps)
 		return Const{}, false
 	}
-	if env.text != nil && env.text.made > 2*maxHeldText && !b.holdsText(be.Source()) {
+	if env.text != nil && env.text.made > maxHeldText+maxHeldText/2 && !b.holdsText(be.Source()) {
 		return Const{}, false
 	}
 	c, ok := b.evalNode(be)
@@ -671,7 +683,7 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 			return Const{}, false
 		}
 		if n.Kind == CastSign {
-			if x.Kind == ConstInt {
+			if x.Kind == ConstInt && !x.wide {
 				x.Int = withSign(x.Int, IsSigned(n.typ))
 			}
 		}
@@ -711,6 +723,10 @@ func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
 		w := widthOf(n.typ)
 		if w == 0 {
 			w = 1
+		}
+		if overWide(n.typ) {
+			// One bit, signed to extend to all of them.
+			return b.wideInt(svint.Fill(n.Value.Bit(0), 1, true), n.typ, true), true
 		}
 		return intConst(svint.Fill(n.Value.Bit(0), w, false)), true
 	case ast.LitReal, ast.LitTime:
@@ -951,8 +967,8 @@ func (b *binder) paramBound(sym *Symbol, decl *ast.Parameter) *paramInfo {
 // conv converts a constant to type t: widening or narrowing an integer by its
 // own signedness, rounding a real to an integer, turning an integer into a
 // real, or reading a string as its bytes (LRM 11.8.2, 6.12.2). To a type too
-// wide for any value, which only text has, a value stays as it is: it is only
-// asked for its text, or converted again.
+// wide for any value it is only marked so (see wideInt): it can be converted
+// again, and nothing else.
 func (b *binder) conv(c Const, t Type) Const {
 	if c.Kind == ConstUnbounded || c.Kind == ConstNull || c.Kind == ConstObject {
 		return c
@@ -975,6 +991,15 @@ func (b *binder) conv(c Const, t Type) Const {
 		}
 		return c
 	case overWide(t):
+		switch c.Kind {
+		case ConstReal:
+			return b.wideInt(svint.FromFloat64(c.Real, maxWidth, true), t, true)
+		case ConstInt:
+			return b.wideInt(c.Int, t, c.wide || IsSigned(t))
+		case ConstString:
+			c.wide = true
+			c.Int = svint.Value{}
+		}
 		return c
 	case IsIntegral(t):
 		w, signed, four := widthOf(t), IsSigned(t), IsFourState(t)
@@ -1012,6 +1037,9 @@ func (b *binder) conv(c Const, t Type) Const {
 // (LRM 10.7), which conv, converting to the type an expression was given, does
 // not do.
 func (b *binder) convAssign(c Const, t Type) Const {
+	if c.Kind == ConstInt && c.Int.Signed() && overWide(Resolve(t)) {
+		return b.wideInt(c.Int, t, true)
+	}
 	if c.Kind == ConstInt && c.Int.Signed() && IsIntegral(Resolve(t)) {
 		if w := widthOf(Resolve(t)); w > c.Int.Width() {
 			c.Int = c.Int.Resize(w)
@@ -1065,8 +1093,8 @@ func handleCompare(op string, x, y Const) (Const, bool) {
 	return intConst(svint.FromBool(same)), true
 }
 
-func (b *binder) evalUnary(n *BUnary) (Const, bool) {
-	x, ok := b.eval(n.X)
+func (b *binder) evalUnary(n *BUnary) (c Const, ok bool) {
+	x, ok := b.evalShort(n.X)
 	if !ok || !b.operand(n.src, x) {
 		return Const{}, false
 	}
@@ -1082,11 +1110,22 @@ func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 		return b.notConst("11.3", n.src, "operator %s does not apply to a real", n.Op)
 	}
 	v := x.Int
+	if x.wide {
+		v = v.Resize(v.Width() + 1) // one of the zeros it extends with, for "&"
+	}
 	if n.Op == "+" || n.Op == "-" || n.Op == "~" {
-		if overWide(n.typ) {
-			return b.noIntegral(n.src)
+		t := n.typ
+		if overWide(t) {
+			if t = b.shortType(n.Op, x, x); t == nil {
+				return b.noIntegral(n.src)
+			}
+			defer func() {
+				if ok {
+					c = b.convAssign(c, n.typ) // with its sign
+				}
+			}()
 		}
-		v = b.conv(x, n.typ).Int
+		v = b.conv(x, t).Int
 	}
 	switch n.Op {
 	case "+":
@@ -1113,13 +1152,13 @@ func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 	return b.notConst("11.3", n.src, "operator %s is not supported in constant expressions", n.Op)
 }
 
-func (b *binder) evalBinary(n *BBinary) (Const, bool) {
+func (b *binder) evalBinary(n *BBinary) (c Const, ok bool) {
 	if xt, ok := n.X.(*BTypeRef); ok {
 		if yt, ok := n.Y.(*BTypeRef); ok {
 			return b.compareTypes(n, xt, yt)
 		}
 	}
-	x, ok := b.eval(n.X)
+	x, ok := b.evalShort(n.X)
 	if !ok {
 		if n.Op != "&&" && n.Op != "||" && n.Op != "->" {
 			b.alsoEval(n.Y) // not one the left might have kept from running
@@ -1138,7 +1177,7 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 			return intConst(svint.FromBit(svint.Bit1)), true
 		}
 	}
-	y, ok := b.eval(n.Y)
+	y, ok := b.evalShort(n.Y)
 	if ok {
 		if c, isHandle := handleCompare(n.Op, x, y); isHandle {
 			return c, true
@@ -1150,7 +1189,17 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	if !ok || !b.operand(n.src, x, y) {
 		return Const{}, false
 	}
-	op := n.Op
+	op, t := n.Op, n.typ
+	if overWide(t) {
+		if short := b.shortType(op, x, y); short != nil {
+			t = short
+			defer func() {
+				if ok {
+					c = b.convAssign(c, n.typ) // with its sign
+				}
+			}()
+		}
+	}
 	switch {
 	case logicOps[op]:
 		return b.evalLogic(n, x, y)
@@ -1160,20 +1209,20 @@ func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 		if x.Kind != ConstInt || y.Kind != ConstInt {
 			return b.notConst("11.4.10", n.src, "shift operands must be integral")
 		}
-		if overWide(n.typ) {
+		if overWide(t) {
 			return b.noIntegral(n.src)
 		}
-		xv := b.conv(x, n.typ).Int
+		xv := b.conv(x, t).Int
 		fn := map[string]func(a, c svint.Value) svint.Value{"<<": svint.Shl, ">>": svint.Shr, "<<<": svint.Sshl, ">>>": svint.Sshr}[op]
 		return intConst(fn(xv, y.Int.AsUnsigned())), true
 	}
 	if IsReal(n.typ) {
 		return b.evalRealArith(n, x, y)
 	}
-	if overWide(n.typ) {
+	if overWide(t) {
 		return b.noIntegral(n.src)
 	}
-	xv, yv := b.conv(x, n.typ).Int, b.conv(y, n.typ).Int
+	xv, yv := b.conv(x, t).Int, b.conv(y, t).Int
 	switch op {
 	case "+":
 		return intConst(svint.Add(xv, yv)), true
@@ -1419,7 +1468,7 @@ func (b *binder) evalRel(n *BBinary, x, y Const) (Const, bool) {
 }
 
 func (b *binder) evalCond(n *BCond) (Const, bool) {
-	c, ok := b.eval(n.Cond)
+	c, ok := b.evalShort(n.Cond)
 	if !ok || (c.Kind != ConstNull && c.Kind != ConstObject && !b.operand(n.src, c)) {
 		return Const{}, false
 	}
@@ -1956,7 +2005,7 @@ func (b *binder) evalInside(n *BInside) (Const, bool) {
 			}
 		}
 	}
-	x, ok := b.eval(n.X)
+	x, ok := b.evalShort(n.X)
 	if !ok {
 		alsoFrom(0)
 	}
@@ -1967,8 +2016,8 @@ func (b *binder) evalInside(n *BInside) (Const, bool) {
 	for i, r := range n.Ranges {
 		var m svint.Value
 		if rg, ok := r.(*BRange); ok {
-			lo, ok1 := b.eval(rg.Lo)
-			hi, ok2 := b.eval(rg.Hi)
+			lo, ok1 := b.evalShort(rg.Lo)
+			hi, ok2 := b.evalShort(rg.Hi)
 			if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
 				if !ok1 || !ok2 {
 					alsoFrom(i + 1)
@@ -1977,7 +2026,7 @@ func (b *binder) evalInside(n *BInside) (Const, bool) {
 			}
 			m = svint.LogicalAnd(svint.Ge(x.Int, lo.Int), svint.Le(x.Int, hi.Int))
 		} else {
-			v, ok := b.eval(r)
+			v, ok := b.evalShort(r)
 			if !ok || v.Kind != ConstInt {
 				if !ok {
 					alsoFrom(i + 1)

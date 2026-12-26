@@ -28,16 +28,43 @@ const maxConstText = 1 << 21
 // maxIntText is the longest text that has an integral value here.
 const maxIntText = svint.MaxWidth / 8
 
+// shortType is a type in which x op y gives the value it has in one that is
+// overWide, extended with its sign: the operands extend with zeros (see
+// binder.evalShort), so nothing carries far past them. Nil if there is none.
+func (b *binder) shortType(op string, x, y Const) Type {
+	if x.Kind != ConstInt || y.Kind != ConstInt {
+		return nil
+	}
+	w := max(x.Int.Width(), y.Int.Width())
+	switch op {
+	case "**":
+		return nil
+	case "<<", "<<<":
+		n, ok := y.Int.AsUnsigned().Uint64()
+		if !ok || n > maxWidth/4 {
+			return nil
+		}
+		w += int(n)
+	}
+	if w > maxWidth/4 {
+		return nil
+	}
+	return intT(2*w+1, true, true)
+}
+
 // maxHeldText bounds the text one evaluation holds at a time, in its variables,
-// elements and arguments, in bytes (see textSize): each string is within
-// maxConstText, but an array can have a million elements.
-const maxHeldText = 64 << 20
+// elements and arguments, in characters: each string is within maxConstText, but
+// an array can have a million elements.
+const maxHeldText = 256 << 20
 
 // maxParamText bounds the text in the values of parameters that are kept when
-// their evaluation is over, in bytes: those of a design together (see
-// Env.Texts), and those of a Model. Only values that take more than maxIntText
+// their evaluation is over, in characters: those of a design together (see
+// Env.Texts), and those of a Model. Only values that take more than maxLooseText
 // characters to work out are counted: the number of others bounds them.
-const maxParamText = 256 << 20
+const maxParamText = 512 << 20
+
+// maxLooseText is the text an evaluation makes without its being counted.
+const maxLooseText = 16 << 10
 
 // textPerStep is the text copied or compared for the price of one step of the
 // budget (Env.MaxSteps), so that a loop over long strings ends as soon as any
@@ -47,9 +74,41 @@ const (
 	bytePerStep = 256
 )
 
-// strConst is the value s of type string. Its integral form is kept up to the
-// widest value there is, for users of Const.Int; nothing here reads it.
-func strConst(s string) Const { return Const{Kind: ConstString, Str: s, Int: svint.FromString(s)} }
+// maxKeptInt is the longest string that keeps its integral form in Const.Int,
+// for users of that field. Nothing here reads it, and it takes twice the memory
+// of the text.
+const maxKeptInt = 4096
+
+// strConst is the value s of type string.
+func strConst(s string) Const {
+	c := Const{Kind: ConstString, Str: s}
+	if len(s) <= maxKeptInt {
+		c.Int = svint.FromString(s)
+	}
+	return c
+}
+
+// wideInt is the value v as one of the type t, which is overWide, extended with
+// its sign if signed is set and with zeros otherwise. Zeros are left out, as
+// Int then extends with them wherever it is read; ones make the value text, as
+// they are characters of it.
+func (b *binder) wideInt(v svint.Value, t Type, signed bool) Const {
+	if !signed {
+		v = v.AsUnsigned()
+	}
+	if !v.IsKnown() && !IsFourState(t) {
+		v = twoState(v.Resize(maxWidth))
+	}
+	if v.Signed() && v.Bit(v.Width()-1) != svint.Bit0 {
+		n := widthOf(t) / 8
+		if bs, ok := v.Resize((v.Width() + 7) / 8 * 8).Bytes(); ok && n <= maxConstText {
+			b.madeText(n)
+			return wideConst(strings.Repeat("\xff", n-len(bs)) + string(bs))
+		}
+		return Const{Kind: ConstInt, Int: v.Resize(maxWidth), wide: true}
+	}
+	return Const{Kind: ConstInt, Int: v.AsUnsigned(), wide: true}
+}
 
 // wideConst is the value of integral type with the characters s, of a string
 // literal or a concatenation of them, that no svint.Value is wide enough for. It
@@ -80,7 +139,7 @@ func stringOf(c Const) string {
 // textBits is the value of the characters s in w bits: the last ones that fit
 // (LRM 5.9).
 func textBits(s string, w int) svint.Value {
-	if n := w/8 + 1; len(s) > n {
+	if n := (w + 7) / 8; len(s) > n {
 		s = s[len(s)-n:]
 	}
 	return svint.FromString(s).Resize(w)
@@ -101,6 +160,10 @@ func (b *binder) textTooLong(at ast.Expr, n int) bool {
 	if b.tooLong(n) {
 		return true
 	}
+	if t := b.environment().Texts; n > maxLooseText && t != nil && t.told.Load() {
+		b.noValue() // there is no room, as reported: do not make more to find out again
+		return true
+	}
 	if n <= maxConstText {
 		return false
 	}
@@ -108,10 +171,10 @@ func (b *binder) textTooLong(at ast.Expr, n int) bool {
 	return true
 }
 
-// noIntegral refuses at, which needs the integral value of text too long to
-// have one here.
+// noIntegral refuses at, which needs an integral value wider than any there is
+// here.
 func (b *binder) noIntegral(at ast.Expr) (Const, bool) {
-	return b.textLimit(at, "text of more than %d characters is used as an integral value, wider than the %d bits svparse computes with", maxIntText, maxWidth)
+	return b.textLimit(at, "an integral value is needed here that is wider than the %d bits svparse computes with", maxWidth)
 }
 
 func (b *binder) textLimit(at ast.Expr, format string, args ...any) (Const, bool) {
@@ -127,7 +190,7 @@ func (b *binder) textLimit(at ast.Expr, format string, args ...any) (Const, bool
 // textRun is what one evaluation does with strings. Few do anything, so an Env
 // has it on the side.
 type textRun struct {
-	// made adds up the bytes of the strings made since those held were last
+	// made adds up the characters of the strings made since those held were last
 	// counted, those among them (see binder.holdsText), and entry is what it
 	// was when the outermost evaluation began (see Env.nest).
 	made, entry int
@@ -151,16 +214,7 @@ func (env *Env) textRun() *textRun {
 func (b *binder) madeText(n int) {
 	env := b.environment()
 	env.steps += n / textPerStep
-	env.textRun().made += textSize(n)
-}
-
-// textSize is the memory a constant string of n characters takes: with its
-// integral form, of two bits a bit, if it has one.
-func textSize(n int) int {
-	if n <= maxIntText {
-		return 3 * n
-	}
-	return n
+	env.textRun().made += n
 }
 
 // concatText joins the operands of a concatenation or replication that is
@@ -240,18 +294,20 @@ func (b *binder) holdsText(at ast.Expr) bool {
 		h.env(it.env)
 		h.vars(it.vars)
 		h.add(it.ret, 0)
-		h.object(it.this, 0)
+		h.object(it.this)
 	}
 	t := env.textRun()
 	for _, list := range t.filling {
 		h.list(*list, 0)
 	}
+	h.rest()
+	env.steps += len(h.seen) / 4 // this walk is work too
 	t.made = h.n
 	if h.n <= maxHeldText {
 		return true
 	}
 	env.limit = true
-	b.textLimit(at, "constant evaluation holds more than %d MiB of strings", maxHeldText>>20)
+	b.textLimit(at, "constant evaluation holds strings of more than %d Mi characters together", maxHeldText>>20)
 	return false
 }
 
@@ -267,6 +323,9 @@ func (b *binder) fill(list *[]Const) func() {
 type heldText struct {
 	n    int
 	seen map[unsafe.Pointer]bool
+	// objects are those found and not yet looked into: a list of them linked by
+	// their handles can be of any length.
+	objects []*object
 }
 
 func (h *heldText) first(p unsafe.Pointer) bool {
@@ -301,12 +360,20 @@ func (h *heldText) list(cs []Const, depth int) {
 	}
 }
 
-func (h *heldText) object(o *object, depth int) {
-	if o == nil || !h.first(unsafe.Pointer(o)) {
-		return
+func (h *heldText) object(o *object) {
+	if o != nil && h.first(unsafe.Pointer(o)) {
+		h.objects = append(h.objects, o)
 	}
-	for _, c := range o.fields {
-		h.add(c, depth)
+}
+
+// rest looks into the objects found.
+func (h *heldText) rest() {
+	for len(h.objects) > 0 {
+		o := h.objects[len(h.objects)-1]
+		h.objects = h.objects[:len(h.objects)-1]
+		for _, c := range o.fields {
+			h.add(c, 0)
+		}
 	}
 }
 
@@ -315,17 +382,17 @@ func (h *heldText) add(c Const, depth int) {
 	case depth > maxDepth:
 	case c.Kind == ConstString:
 		if c.Str != "" && h.first(unsafe.Pointer(unsafe.StringData(c.Str))) {
-			h.n += textSize(len(c.Str))
+			h.n += len(c.Str)
 		}
 	case c.Kind == ConstObject:
-		h.object(c.obj, depth+1)
+		h.object(c.obj)
 	default:
 		h.list(c.Elems, depth+1)
 		h.list(c.Keys, depth+1)
 	}
 }
 
-// textIn is the memory the strings of c take.
+// textIn is the number of characters in the strings of c.
 func textIn(c Const) int {
 	h := heldText{seen: map[unsafe.Pointer]bool{}}
 	h.add(c, 0)
@@ -339,7 +406,7 @@ type ParamTexts struct {
 	told atomic.Bool
 }
 
-// hold counts n more bytes, or reports that they are too many.
+// hold counts n more characters, or reports that they are too many.
 func (t *ParamTexts) hold(n int) bool {
 	if t.n.Add(int64(n)) <= maxParamText {
 		return true
@@ -348,12 +415,12 @@ func (t *ParamTexts) hold(n int) bool {
 	return false
 }
 
-// keepText is the memory that the long strings of c take, the value at of a
+// keepText is the number of characters in the strings of c, the value at of a
 // parameter. If the design has no room for them, it refuses c. That is reported
 // once: the parameters after it are as likely refused.
 func (b *binder) keepText(at ast.Expr, c Const) (int, bool) {
 	env := b.environment()
-	if env.text == nil || env.text.made <= env.text.entry+maxIntText {
+	if env.text == nil || env.text.made <= env.text.entry+maxLooseText {
 		return 0, true
 	}
 	long := textIn(c)
@@ -363,12 +430,12 @@ func (b *binder) keepText(at ast.Expr, c Const) (int, bool) {
 	if env.Texts.told.Swap(true) {
 		b.noValue()
 	} else {
-		b.textLimit(at, "the parameters of this design hold more than %d MiB of strings", maxParamText>>20)
+		b.textLimit(at, "the string parameters of this design have more than %d Mi characters together", maxParamText>>20)
 	}
 	return 0, false
 }
 
-// keepParam puts the value c of sym, holding long bytes of long strings, in
+// keepParam puts the value c of sym, with long characters in its strings, in
 // cache, one of the Model's, unless they are too many: it is then worked out
 // again in each environment.
 func (m *Model) keepParam(cache *sync.Map, sym *Symbol, c Const, long int) {

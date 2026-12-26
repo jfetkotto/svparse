@@ -67,14 +67,16 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	}
 
 	args := make([]Const, len(n.Args))
-	format := n.Name == "$sformatf" || n.Name == "$psprintf"
 	for i, a := range n.Args {
 		if _, isType := a.(*BTypeRef); isType {
 			return b.notConst("20.8", n.src, "%s does not take a type", n.Name)
 		}
 		eval := b.eval
-		if format {
+		switch n.Name {
+		case "$sformatf", "$psprintf":
 			eval = b.evalText
+		case "$clog2", "$countones", "$onehot", "$onehot0", "$isunknown", "$itor", "$rtoi", "$signed", "$unsigned":
+			eval = b.evalShort
 		}
 		c, ok := eval(a)
 		if !ok {
@@ -116,6 +118,9 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	case "$signed", "$unsigned":
 		if !need(1) || args[0].Kind != ConstInt {
 			return b.notConst("20.8", n.src, "%s needs an integral argument", n.Name)
+		}
+		if args[0].wide {
+			return args[0], true // its sign is one of the zeros
 		}
 		return intConst(withSign(args[0].Int, n.Name == "$signed")), true
 	case "$countones":
@@ -253,7 +258,7 @@ func withoutLong(args []Const) ([]Const, bool) {
 	out := slices.Clone(args)
 	any := false
 	for i, a := range out {
-		if len(a.Str) > maxIntText {
+		if len(a.Str) > maxIntText || a.wide {
 			out[i], any = strConst("x"), true
 		}
 	}

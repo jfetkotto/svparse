@@ -211,7 +211,7 @@ func sameConst(a, b Const, depth int) bool {
 	case ConstObject:
 		return a.obj == b.obj
 	}
-	return svint.Identical(a.Int, b.Int)
+	return a.wide == b.wide && svint.Identical(a.Int, b.Int)
 }
 
 // callMemo remembers the value of a constant function call, so a loop that

@@ -2,6 +2,7 @@ package elab
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -97,7 +98,7 @@ func truthy(c sema.Const) bool {
 	case sema.ConstReal:
 		return c.Real != 0
 	case sema.ConstString:
-		return c.Str != ""
+		return strings.Trim(c.Str, "\x00") != "" // a vector of zeros has characters
 	}
 	return svint.Truth(c.Int) == svint.Bit1
 }
