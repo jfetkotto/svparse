@@ -779,30 +779,28 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 	if len(e.Args) > 2 {
 		return nil
 	}
-	names := [2]string{"item", "index"}
-	for i, a := range e.Args {
-		id, isIdent := a.(*ast.Ident)
-		if !isIdent {
+	for _, a := range e.Args {
+		if _, isIdent := a.(*ast.Ident); !isIdent {
 			return nil
 		}
-		names[i] = id.Name
 	}
-	name := names[0]
+	name := iteratorNames(e)[0]
 	m := b.m
 	m.iterMu.Lock()
 	if m.iterScopes == nil {
-		m.iterScopes, m.iterIndex = map[*ast.Call]*Scope{}, map[*Symbol]*Symbol{}
+		m.iterScopes = map[*ast.Call]*Scope{}
 	}
-	sc := m.iterScopes[e]
+	sc := m.nodes[e] // one that an enum in the clause made (see holderScope)
+	if sc == nil {
+		sc = m.iterScopes[e]
+	}
 	if sc == nil {
 		sc = m.newScope(ScopeBlock, "", b.scope, nil)
-		iter := m.declare(sc, SymLoopVar, name, e, nil)
-		idx := &Symbol{Name: name + "." + names[1], Kind: SymLoopVar, Decl: e, Scope: sc}
-		m.iterIndex[iter] = idx
+		m.declare(sc, SymLoopVar, name, e, nil)
 		m.iterScopes[e] = sc
 	}
 	iter := sc.syms[key(name)]
-	idx := m.iterIndex[iter]
+	idx := m.iterIndexOf(iter)
 	m.iterMu.Unlock()
 	tc := b.cache()
 	release := b.claim(tc)

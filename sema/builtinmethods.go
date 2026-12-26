@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -211,7 +212,12 @@ func scanReal(s string) float64 {
 
 // evalEnumMethod evaluates an enum method (LRM 6.19.5).
 func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
-	member := func(i int) Const { return b.conv(intConst(t.Members[i].Value), t) }
+	member := func(i int) (Const, bool) {
+		if t.Members[i].Unknown {
+			return b.noValue()
+		}
+		return b.conv(intConst(t.Members[i].Value), t), true
+	}
 	switch n.Method {
 	case "num":
 		return intConst(svint.FromInt64(32, int64(len(t.Members))).AsSigned()), true
@@ -220,9 +226,9 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 			return b.notConst("6.19.5", n.src, "the enum has no members")
 		}
 		if n.Method == "first" {
-			return member(0), true
+			return member(0)
 		}
-		return member(len(t.Members) - 1), true
+		return member(len(t.Members) - 1)
 	case "name", "next", "prev":
 	default:
 		return b.notConst("6.19.5", n.src, "a call of %q is not a constant expression", n.Method)
@@ -232,6 +238,9 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 		return Const{}, false
 	}
 	at := enumIndex(b, t, recv)
+	if at < 0 && slices.ContainsFunc(t.Members, func(m EnumMember) bool { return m.Unknown }) {
+		return b.noValue() // it may be that one
+	}
 	if n.Method == "name" {
 		if at < 0 {
 			return strConst(""), true
@@ -259,7 +268,7 @@ func (b *binder) evalEnumMethod(n *BCall, t *Enum) (Const, bool) {
 	if n.Method == "prev" {
 		step = -step
 	}
-	return member(int(((int64(at)+step)%count + count) % count)), true
+	return member(int(((int64(at)+step)%count + count) % count))
 }
 
 // enumIndex is the position of v among the members of t, or -1.
@@ -269,7 +278,7 @@ func enumIndex(b *binder, t *Enum, v Const) int {
 	}
 	x := b.conv(v, t.Base).Int
 	for i, m := range t.Members {
-		if svint.CaseEq(x, b.conv(intConst(m.Value), t.Base).Int).Bit(0) == svint.Bit1 {
+		if !m.Unknown && svint.CaseEq(x, b.conv(intConst(m.Value), t.Base).Int).Bit(0) == svint.Bit1 {
 			return i
 		}
 	}

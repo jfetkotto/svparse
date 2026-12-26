@@ -225,20 +225,22 @@ func (b *binder) resolveType(t *ast.Type) Type {
 	if t == nil {
 		return Invalid
 	}
-	base := b.resolveBase(t)
+	base := b.resolveBase(t, t)
 	if IsInvalid(base) || len(t.PackedDims) == 0 {
 		return base
 	}
 	return b.applyPackedDims(base, t)
 }
 
-func (b *binder) resolveBase(t *ast.Type) Type {
+// resolveBase is resolveType without the packed dimensions of t. The node name
+// writes its name: t itself, or the expression t was made from.
+func (b *binder) resolveBase(t *ast.Type, name ast.Node) Type {
 	if t.InterfacePort != "" {
 		return b.interfacePortType(t)
 	}
 	if t.Plain && t.PackageQualifier == "" {
 		// A keyword of a newer version used as a name (LRM 22.14).
-		return b.resolveNamed(t)
+		return b.resolveNamed(t, name)
 	}
 	switch t.Name {
 	case "":
@@ -287,7 +289,7 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	if t.Virtual || t.Modport != "" {
 		return b.virtualInterface(t.Name, t)
 	}
-	return b.resolveNamed(t)
+	return b.resolveNamed(t, name)
 }
 
 // inParameterizedClass reports whether s is inside a parameterized class,
@@ -407,7 +409,8 @@ func (b *binder) constInt(e ast.Expr) (int64, bool) {
 }
 
 // resolveNamed looks up a user type name: a typedef, class or type parameter.
-func (b *binder) resolveNamed(t *ast.Type) Type {
+// For name see resolveBase.
+func (b *binder) resolveNamed(t *ast.Type, name ast.Node) Type {
 	var res Result
 	if t.PackageQualifier != "" {
 		res = b.scope.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position)
@@ -416,8 +419,8 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		if res = b.scope.Lookup(t.Name); mayHide(res) {
 			res = b.scope.refine(t.Name, t.Position, res)
 		}
-		if valueBelow(res.Symbol, t.Position) {
-			res = Result{Symbol: b.scope.valueAt(t.Name, t.Position)}
+		if valueBelow(res.Symbol, t.Position, name) {
+			res = Result{Symbol: b.scope.valueAt(t.Name, t.Position, name)}
 		}
 	}
 	sym := res.Symbol
@@ -568,7 +571,13 @@ func (b *binder) typedefType(sym *Symbol) Type {
 		switch u := td.Underlying.(type) {
 		case *ast.TypeAlias:
 			target = b.resolveType(&u.Type)
-		case *ast.Struct, *ast.Union, *ast.Enum:
+		case *ast.Enum:
+			var open *Alias
+			if len(td.UnpackedDims) == 0 {
+				open = alias
+			}
+			target = b.aggregateOf(u, td.Name, open)
+		case *ast.Struct, *ast.Union:
 			target = b.aggregate(u, td.Name)
 		default:
 			target = Invalid
@@ -617,7 +626,11 @@ func (b *binder) resolveInline(t *ast.Type) Type {
 
 // aggregate builds the Type of a struct, union or enum declaration, once per
 // source position.
-func (b *binder) aggregate(d ast.Decl, name string) Type {
+func (b *binder) aggregate(d ast.Decl, name string) Type { return b.aggregateOf(d, name, nil) }
+
+// aggregateOf is aggregate for the declaration of the typedef alias, if it is of
+// an enum and not nil (see buildEnum).
+func (b *binder) aggregateOf(d ast.Decl, name string, alias *Alias) Type {
 	tc := b.cache()
 	key := posKey{fmt.Sprintf("%T", d), d.Pos(), unitOf(b.scope)}
 	if name != "" {
@@ -634,17 +647,17 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	case *ast.Struct:
 		st := &Struct{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, decl: d}
 		keep(b, tc, byPos, key, Type(st))
-		st.Members = b.members(n.Members)
+		b.withScope(b.m.within(b.scope, n), func() { st.Members = b.members(n.Members) })
 		return st
 	case *ast.Union:
 		un := &Union{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, Tagged: n.Tagged, decl: d}
 		keep(b, tc, byPos, key, Type(un))
-		un.Members = b.members(n.Members)
+		b.withScope(b.m.within(b.scope, n), func() { un.Members = b.members(n.Members) })
 		return un
 	case *ast.Enum:
 		en := &Enum{Name: name, decl: d}
 		keep(b, tc, byPos, key, Type(en))
-		b.buildEnum(en, n)
+		b.withScope(b.m.enumScope(b.scope, n), func() { b.buildEnum(en, n, alias) })
 		return en
 	}
 	return Invalid
@@ -750,8 +763,13 @@ func unfinished(t Type) *Alias {
 }
 
 // buildEnum fills in an enum's base type and members. A member without a value
-// is one more than the previous (LRM 6.19.2).
-func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
+// is one more than the previous (LRM 6.19).
+//
+// A value may be made of the members before it, and of functions of them. So the
+// members are added as they are worked out, and alias, the typedef of the enum if
+// it has one, is of the type from when its base is known: a member read by a
+// later one has the type and the value it has anywhere else.
+func (b *binder) buildEnum(en *Enum, n *ast.Enum, alias *Alias) {
 	en.Base = typeInt
 	if n.BaseType.Name != "" || len(n.BaseType.PackedDims) > 0 {
 		en.Base = enumBase(b.resolveType(&n.BaseType))
@@ -763,29 +781,35 @@ func (b *binder) buildEnum(en *Enum, n *ast.Enum) {
 			en.Base = typeInt
 		}
 	}
-	w, signed, four := 32, true, false
-	if bits, ok := Bits(en.Base); ok {
-		w, signed, four = bits, IsSigned(en.Base), IsFourState(en.Base)
+	if alias != nil {
+		alias.Target = en
 	}
-	_ = four
-	next := svint.FromInt64(w, 0).Resize(w)
-	next = withSign(next, signed)
+	w, signed := 32, true
+	bits, known := Bits(en.Base)
+	if known {
+		w, signed = bits, IsSigned(en.Base)
+	}
+	one := withSign(svint.FromUint64(w, 1), signed)
+	unknown := svint.X(w, signed)
+	val := withSign(svint.FromInt64(w, 0).Resize(w), signed)
 	for i := range n.Members {
 		mem := &n.Members[i]
-		val := next
 		if mem.ValueExpr != nil {
-			if be := b.bindSelf(mem.ValueExpr); be != nil && !IsInvalid(be.Type()) {
-				if c, ok := b.evalEnumValue(be); ok && c.Kind == ConstInt {
-					val = withSign(c.Int.AsUnsigned().Resize(w), signed)
-				}
+			var c Const
+			if c, known = b.enumValue(en.Base, mem.ValueExpr); known {
+				// Extended by its own sign, as a cast does (LRM 6.24.1).
+				val, known = withSign(c.Int.Resize(w), signed), bits > 0
 			}
 		}
 		// A range declares consecutive values from the one given.
 		for _, name := range mem.Names() {
-			en.Members = append(en.Members, EnumMember{Name: name, Value: val})
-			val = svint.Add(val, withSign(svint.FromUint64(w, 1), signed))
+			if !known {
+				en.add(EnumMember{Name: name, Value: unknown, Unknown: true})
+				continue
+			}
+			en.add(EnumMember{Name: name, Value: val})
+			val = svint.Add(val, one)
 		}
-		next = val
 	}
 }
 
@@ -1142,12 +1166,12 @@ func (b *binder) scopedType(e *ast.ScopedName, own []ast.ParamOverride) Type {
 func (b *binder) typeFromName(e ast.Expr) Type {
 	switch e := e.(type) {
 	case *ast.Ident:
-		return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name})
+		return b.resolveBase(&ast.Type{Position: e.Pos(), Name: e.Name}, e)
 	case *ast.ScopedName:
 		return b.scopedType(e, nil)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			return b.resolveType(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides})
+			return b.resolveBase(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides}, e)
 		}
 		sn := &ast.ScopedName{Scope: e.Scope, Name: e.Name}
 		sn.SetPos(e.Pos())
@@ -1201,6 +1225,13 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	if t, ok := cached(b, tc, symTypes, sym); ok {
 		return t
 	}
+	if e, ok := sym.Owner.(*ast.Enum); ok && sym.Kind == SymEnumMember {
+		// Not marked as being worked out: a later member may read this one, and
+		// finds the enum as far as it is built (see buildEnum).
+		t := b.enumOfMember(sym, e)
+		keep(b, tc, symTypes, sym, t)
+		return t
+	}
 	busy := tc.working()
 	if busy[sym] {
 		if sym.Kind == SymParameter {
@@ -1228,6 +1259,9 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			if sym.Port != nil {
 				d = sym.Port // with an inherited type
 			}
+			if _, let := sym.Scope.Node.(*ast.Let); let && d.Type.Name == "" && len(d.Type.PackedDims) == 0 {
+				break // it has the type of what each use gives it (LRM 11.12)
+			}
 			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" {
 				t = b.varType(&rv.Type, append(append([]ast.Dim(nil), rv.UnpackedDims...), d.UnpackedDims...))
 			} else {
@@ -1238,22 +1272,40 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			t = b.varType(&a.Type, a.UnpackedDims)
 		case *ast.Parameter:
 			t = b.parameterType(sym, d)
-		case *ast.EnumMember:
-			if e, ok := sym.Owner.(*ast.Enum); ok {
-				t = b.aggregate(e, "")
-				if td := b.m.typedefOwning(sym.Scope, e); td != nil {
-					t = b.typedefType(td)
-				}
-			}
 		case *ast.Foreach:
-			t = b.foreachVarType(sym, d)
+			t = b.foreachVarType(sym, d.Array, d.Vars)
+		case *ast.ConstraintForeach:
+			t = b.foreachVarType(sym, d.Array, d.Vars)
 		case *ast.GenerateFor:
 			t = typeInt
+		case *ast.Call:
+			t = b.iteratorType(sym, d, sym.Scope)
 		case *ast.ClockingSignal:
 			t = typeLogic
 		}
 	})
 	keep(b, tc, symTypes, sym, t)
+	return t
+}
+
+// enumOfMember is the type of sym, a member of the enum e.
+func (b *binder) enumOfMember(sym *Symbol, e *ast.Enum) (t Type) {
+	// One in the header of a loop generate has names that belong to the scope
+	// around the loop, but its values may be made of the genvar (LRM 6.19, 27.4).
+	b.withScope(b.m.enumScope(sym.Scope, e), func() {
+		td := b.m.typedefOwning(sym.Scope, e)
+		if td == nil {
+			t = b.aggregate(e, "")
+			return
+		}
+		if d := td.Decl.(*ast.Typedef); len(d.UnpackedDims) > 0 {
+			// The typedef names an array of the enum, and the member is of the
+			// enum (LRM 6.19, 7.4.2).
+			t = b.aggregate(e, d.Name)
+			return
+		}
+		t = b.typedefType(td)
+	})
 	return t
 }
 
@@ -1361,19 +1413,19 @@ func signedAs(decl *ast.Type, t Type) Type {
 
 // foreachVarType is the type of a foreach loop variable (LRM 12.7.3): the
 // index type of an associative array's dimension, int for any other.
-func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
+func (b *binder) foreachVarType(sym *Symbol, array ast.Expr, vars []string) Type {
 	if sym.Scope == nil || sym.Scope.Parent == nil || b.depth > maxDepth {
 		return typeInt
 	}
 	var at Type
 	b.depth++
 	b.withScope(sym.Scope.Parent, func() {
-		if be := b.bindSelf(f.Array); be != nil {
+		if be := b.bindSelf(array); be != nil {
 			at = be.Type()
 		}
 	})
 	b.depth--
-	for _, name := range f.Vars {
+	for _, name := range vars {
 		switch t := Resolve(at).(type) {
 		case *UnpackedArray:
 			at = t.Elem

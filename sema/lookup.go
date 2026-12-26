@@ -143,26 +143,26 @@ func (s *Scope) passOver(name string, at ast.Position, res Result) (Result, *Sym
 	return res, skipped
 }
 
-// valueAt is the symbol LookupAt finds for a name written at at, except that a
-// value declared below at is passed over too, for what is declared before it
-// (LRM 26.3). Where nothing is, or only a task, function or instance, the value
-// below is the result, whose use is reported as one before its declaration
-// (LRM 6.5).
-func (s *Scope) valueAt(name string, at ast.Position) *Symbol {
-	sym, _ := s.valueOver(name, at)
+// valueAt is the symbol LookupAt finds for name, which the node n writes at at,
+// except that a value declared below n is passed over too, for what is declared before
+// it (LRM 26.3). Where nothing is, or only a task, function or instance, the
+// value below is the result, whose use is reported as one before its
+// declaration (LRM 6.5).
+func (s *Scope) valueAt(name string, at ast.Position, n ast.Node) *Symbol {
+	sym, _ := s.valueOver(name, at, n)
 	return sym
 }
 
-// valueOver is valueAt, and the value declared below at in the scope whose
+// valueOver is valueAt, and the value declared below n in the scope whose
 // wildcard import supplies the result, nil if none.
-func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
+func (s *Scope) valueOver(name string, at ast.Position, n ast.Node) (sym, below *Symbol) {
 	res := s.LookupAt(name, at).Symbol
-	if !valueBelow(res, at) {
+	if !valueBelow(res, at, n) {
 		return res, nil
 	}
 	k := key(name)
 	before := 0
-	for sc, n := s, 0; sc != nil && n < 10000; sc, n = sc.Parent, n+1 {
+	for sc, i := s, 0; sc != nil && i < 10000; sc, i = sc.Parent, i+1 {
 		if before == 0 {
 			before = sc.ordinal
 		}
@@ -173,7 +173,7 @@ func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
 		var r Result
 		ok := false
 		var below *Symbol
-		if own := sc.syms[k]; valueBelow(own, at) {
+		if own := sc.syms[k]; valueBelow(own, at, n) {
 			below = own
 			r, ok = sc.imported(name, upTo, &at)
 		} else {
@@ -189,14 +189,71 @@ func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
 	return res, nil
 }
 
-// valueBelow reports whether sym is a value declared below at, in a scope at is
-// written in.
-func valueBelow(sym *Symbol, at ast.Position) bool {
-	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) || at.Expansion != nil {
+// valueBelow reports whether sym is a value declared below the name n, at at, in
+// a scope n is written in, or a member of an enum that n is in, not yet declared
+// there.
+func valueBelow(sym *Symbol, at ast.Position, n ast.Node) bool {
+	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) {
+		return false
+	}
+	if beforeMember(sym, n) {
+		return true
+	}
+	if at.Expansion != nil {
 		return false
 	}
 	p := sym.Decl.Pos()
 	return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
+}
+
+// beforeMember reports whether the name n is in the enum that declares the
+// member sym, in its base type or in the value of a member, and comes before sym
+// is declared. A member is declared with its value (LRM A.2.2.1) and is visible
+// only from there on (LRM 26.3), and a value may be made of "other enum named
+// constants" (LRM 6.19), not of itself: in "enum {A = A + 1, B}" an A further
+// out is meant. The members after it see it.
+//
+// The order is that of the list, never that of the positions: names a macro
+// makes with a double backtick all have the position of its use (LRM 22.5.1).
+func beforeMember(sym *Symbol, n ast.Node) bool {
+	e, ok := sym.Owner.(*ast.Enum)
+	if !ok || sym.Kind != SymEnumMember {
+		return false
+	}
+	places := sym.Scope.model().placesIn(e)
+	at, ok := places[n]
+	return ok && at <= places[sym.Decl]
+}
+
+// placesIn is where each name in the text of e is: in the value of the member of
+// that index, or in the base type, which counts as in the first. The members are
+// in it too. It is nil if e has no names in it, as most have none.
+func (m *Model) placesIn(e *ast.Enum) map[ast.Node]int {
+	if v, ok := m.enumPlaces.Load(e); ok {
+		return v.(map[ast.Node]int)
+	}
+	var places map[ast.Node]int
+	if !literalEnum(e) {
+		places = make(map[ast.Node]int, 2*len(e.Members))
+		note := func(i int, n ast.Node) {
+			ast.Inspect(n, func(x ast.Node) bool {
+				switch x.(type) {
+				case *ast.Ident, *ast.Type, *ast.ParameterizedName:
+					places[x] = i
+				}
+				return true
+			})
+		}
+		note(0, &e.BaseType)
+		for i := range e.Members {
+			places[&e.Members[i]] = i
+			if x := e.Members[i].ValueExpr; x != nil {
+				note(i, x)
+			}
+		}
+	}
+	v, _ := m.enumPlaces.LoadOrStore(e, places)
+	return v.(map[ast.Node]int)
 }
 
 // hiddenAt reports whether sym is a typedef that a reference at the position
@@ -251,6 +308,9 @@ func forwardBefore(sym *Symbol, at ast.Position) bool {
 // A reference resolved in a scope it is not written in, as a bind's actuals are
 // in its target (LRM 23.11), sees everything the scope declares or imports.
 func writtenIn(s *Scope, at ast.Position) bool {
+	for s != nil && s.held {
+		s = s.Parent // its node may span a name only, as a typedef's struct does
+	}
 	if s == nil || s.Node == nil {
 		return true
 	}
@@ -991,8 +1051,8 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if res = s.Lookup(e.Name); mayHide(res) {
 			res = s.refine(e.Name, e.Pos(), res)
 		}
-		if valueBelow(res.Symbol, e.Pos()) {
-			res = Result{Symbol: s.valueAt(e.Name, e.Pos())}
+		if valueBelow(res.Symbol, e.Pos(), e) {
+			res = Result{Symbol: s.valueAt(e.Name, e.Pos(), e)}
 		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)

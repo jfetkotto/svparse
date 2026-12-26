@@ -254,9 +254,9 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 	cs := inside.scope
 	if p.Type.Name != "" || len(p.Type.PackedDims) > 0 {
 		var target Type
-		if len(p.Type.PackedDims) == 0 && len(p.UnpackedDims) == 0 && p.Type.PackageQualifier == "" && !p.Type.Plain && ident.Keyword(p.Type.Name) {
+		if len(p.Type.PackedDims) == 0 && len(p.UnpackedDims) == 0 && p.Type.PackageQualifier == "" && p.Type.Inline == nil && !p.Type.Plain && ident.Keyword(p.Type.Name) {
 			// A built-in type, which no other parameter can change: from
-			// the model's cache.
+			// the model's cache. An enum or struct written here is not one.
 			target = inside.typeOfSymbol(psym)
 		} else {
 			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building, outer: b.around()}
@@ -484,7 +484,7 @@ func (b *binder) ownedType(t Type, sym *Symbol, owner string) Type {
 		}
 	case *Enum:
 		if declaredIn(s.decl) {
-			return &Enum{Name: s.Name, Base: s.Base, Members: s.Members, decl: s.decl, owner: owner}
+			return &Enum{Name: s.Name, Base: s.Base, Members: s.Members, index: s.index, decl: s.decl, owner: owner}
 		}
 	}
 	return t
