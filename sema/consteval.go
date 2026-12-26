@@ -1506,29 +1506,45 @@ func (b *binder) evalConcat(n *BConcat) (Const, bool) {
 		}
 		return textConst(s, n.typ), true
 	}
-	parts := make([]svint.Value, 0, len(n.Elems))
-	for _, el := range n.Elems {
-		if r, ok := el.(*BReplicate); ok && r.Zero {
-			continue // no bits (LRM 11.4.12.1)
+	v, ok := b.concatBits(n.src, n.Elems)
+	return intConst(v), ok
+}
+
+// concatBits joins the operands of a concatenation or replication that is a
+// vector (see concatText for the others).
+func (b *binder) concatBits(at ast.Expr, elems []BoundExpr) (svint.Value, bool) {
+	parts := make([]svint.Value, 0, len(elems))
+	for _, el := range elems {
+		if ignored(el) {
+			continue
 		}
 		c, ok := b.eval(el)
 		if !ok {
-			b.alsoEval(rest(n.Elems, el)...)
-			return Const{}, false
+			b.alsoEval(rest(elems, el)...)
+			return svint.Value{}, false
 		}
 		if c.Kind == ConstReal {
-			return b.notConst("11.4.12", n.src, "a real cannot be concatenated")
+			_, ok := b.notConst("11.4.12", at, "a real cannot be concatenated")
+			return svint.Value{}, ok
 		}
 		parts = append(parts, c.Int)
 	}
 	if len(parts) == 0 {
-		return b.notConst("11.4.12.1", n.src, "a concatenation needs an operand with bits")
+		for _, el := range elems {
+			if !joinedOf(el).stringy() {
+				_, ok := b.zeroAlone(el)
+				return svint.Value{}, ok
+			}
+		}
+		_, ok := b.notConst("11.4.12.1", at, "a concatenation needs an operand with bits")
+		return svint.Value{}, ok
 	}
 	v := svint.Concat(parts...)
 	if !v.Valid() {
-		return b.notConst("11.4.12", n.src, "concatenation is too wide")
+		_, ok := b.notConst("11.4.12", at, "concatenation is too wide")
+		return svint.Value{}, ok
 	}
-	return intConst(v), true
+	return v, true
 }
 
 // evalStream evaluates a streaming concatenation of constants: "<<" takes
@@ -1627,6 +1643,15 @@ func (b *binder) evalArrayConcat(n *BArrayConcat) (Const, bool) {
 	return out, true
 }
 
+// zeroAlone refuses the value of a replication of zero that is a vector alone
+// (see lonelyZero).
+func (b *binder) zeroAlone(el BoundExpr) (Const, bool) {
+	if !b.refusedOperand() && !b.environment().limit {
+		b.lonelyZero(el, true)
+	}
+	return Const{}, false
+}
+
 func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	cnt, ok := b.eval(n.Count)
 	if !ok {
@@ -1635,10 +1660,13 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	}
 	k, ok := cnt.Int64()
 	isString := Resolve(n.typ) == String
-	if isString && ok && k == 0 {
+	if ok && k == 0 && n.stringy() && !n.bad {
 		// The empty string (LRM Table 6-9). The operands are evaluated all
 		// the same (LRM 11.4.12.1).
 		for i, el := range n.Elems {
+			if ignored(el) {
+				continue
+			}
 			if _, ok := b.evalText(el); !ok {
 				b.alsoEval(n.Elems[i+1:]...)
 				return Const{}, false
@@ -1646,8 +1674,11 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 		}
 		return strConst(""), true
 	}
+	if ok && k == 0 {
+		return b.zeroAlone(n)
+	}
 	if !ok || k < 1 {
-		if isString || holdsString(n.Elems) {
+		if n.stringy() {
 			return b.notConst("11.4.12.1", n.src, "replication count must be a constant that is not negative")
 		}
 		return b.notConst("11.4.12.1", n.src, "replication count must be a positive constant")
@@ -1670,18 +1701,11 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 		}
 		return textConst(s, n.typ), true
 	}
-	parts := make([]svint.Value, 0, len(n.Elems))
-	for _, el := range n.Elems {
-		c, ok := b.eval(el)
-		if !ok || c.Kind == ConstReal {
-			if !ok {
-				b.alsoEval(rest(n.Elems, el)...)
-			}
-			return Const{}, false
-		}
-		parts = append(parts, c.Int)
+	one, ok := b.concatBits(n.src, n.Elems)
+	if !ok {
+		return Const{}, false
 	}
-	v := svint.Replicate(int(k), svint.Concat(parts...))
+	v := svint.Replicate(int(k), one)
 	if !v.Valid() {
 		if b.tooLong(svint.MaxWidth) {
 			return Const{}, false

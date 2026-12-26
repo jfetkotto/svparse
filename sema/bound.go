@@ -112,6 +112,7 @@ type BStream struct {
 type BConcat struct {
 	exprInfo
 	Elems []BoundExpr
+	joined
 }
 
 // BArrayConcat is an unpacked array concatenation, "{a, b}" assigned to an
@@ -134,7 +135,8 @@ type BReplicate struct {
 	Zero bool
 	// over marks a size known to be past any type of this tool, which is why
 	// the replication has none.
-	over bool
+	over   bool
+	joined // empty too if Zero is set
 }
 
 // BIndex is a bit select, an array element select or a string index.

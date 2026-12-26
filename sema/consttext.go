@@ -167,8 +167,8 @@ func (b *binder) concatText(at ast.Expr, elems []BoundExpr, isString bool) (stri
 	parts := make([]string, 0, len(elems))
 	total := 0
 	for i, el := range elems {
-		if r, ok := el.(*BReplicate); ok && r.Zero {
-			continue // no bits (LRM 11.4.12.1)
+		if ignored(el) {
+			continue
 		}
 		c, ok := b.evalText(el)
 		if !ok {

@@ -74,8 +74,20 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/varying-replication-counts`: literals repeated by a count that is
       not constant are a string, which needs a cast to become a vector (LRM
       6.16, 6.22.4). Not reported for `$size(dyn)`, `q.sum() with (...)`, a
-      count through a `let`, a specparam, the right side of `+=` and a `case`
-      item.
+      count through a `let`, a specparam, the right side of `+=`, a `case` item
+      and the size of a queue (`r = {q.size(){"H"}}`).
+- [ ] `bugfix/braces-to-a-string`: outside a constant expression a vector in
+      braces is assigned to a string without a word, `s = {8'h41, "b"}` and `s =
+      {i{8'h41, "b"}}`, though it needs a cast (LRM 6.16), and the latter a
+      constant count (LRM 11.4.12.1).
+- [ ] `bugfix/string-to-a-vector-argument`: a string passed to an argument that
+      is a vector is not reported as needing a cast (LRM 6.16, 13.5).
+- [ ] `bugfix/inside-with-mixed-signs`: `inside` with signed and unsigned
+      operands differs from slang at every width: `16'sh8001 inside {4'd9,
+      [32'd7:N]}` with an N of `8'sd-5`. svparse compares pair by pair, slang
+      seems to extend all operands by one common type. To read: "the OR reduction
+      of all the comparisons" (LRM 11.4.13), 11.6 (Table 11-21) and 11.8; to try:
+      Verilator.
 - [ ] `bugfix/compare-with-an-overwide-parameter`: with `localparam type T =
       type({200000{8'h41}}); localparam T W = ...;` the comparison `(1 ? 8'd3 :
       W) == 3` says that its operands are not constant (LRM 11.2.1). They are:
@@ -93,7 +105,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/replication-count-of-a-named-constant`: outside constant
       expressions a count is judged only if it is made of literals, so with
       `localparam int N = 0, M = -1;` neither `v = {N{v}};` nor `t = {M{t}};`
-      is reported (LRM 11.4.12.1, Table 6-9). slang reports both.
+      is reported (LRM 11.4.12.1, Table 6-9). slang reports both. Nor is
+      `{0{x}}` of an x whose type is a type parameter that is a vector.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.

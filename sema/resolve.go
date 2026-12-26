@@ -88,10 +88,10 @@ type binder struct {
 	scope *Scope
 	set   diag.Set
 	env   *Env
-	// zeroOK holds the replications that are operands of a larger
-	// concatenation, where a count of zero is allowed (LRM 11.4.12.1).
-	zeroOK map[*ast.Replicate]bool
-	tc     *typeCache // private cache for per-instance resolution, or nil
+	// operands holds the replications met as an operand in braces, which judge a
+	// multiplier of zero (see join).
+	operands map[*ast.Replicate]bool
+	tc       *typeCache // private cache for per-instance resolution, or nil
 	// dollar, when set, is the value of "$" in an index of a queue: its
 	// last index (LRM 7.10.1).
 	dollar *int64
