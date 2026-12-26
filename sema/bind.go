@@ -402,6 +402,9 @@ func (b *binder) bindIdent(e *ast.Ident) BoundExpr {
 	if mayHide(res) {
 		res = b.scope.refine(e.Name, e.Pos(), res)
 	}
+	if valueBelow(res.Symbol, e.Pos()) {
+		res = Result{Symbol: b.scope.valueAt(e.Name, e.Pos())} // the one meant is further out
+	}
 	if res.Symbol == nil {
 		if len(res.Ambiguous) > 0 {
 			b.errorf(diag.CodeUndeclared, "26.3", e.Pos(), "%q is ambiguous: imported from several packages", e.Name)
@@ -2005,6 +2008,14 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 			}
 		}
 		n.typ = b.typeFromName(t.X)
+	case *ast.TypeRef:
+		// "type(v)'(x)": a type reference is used like a type name in a cast
+		// (LRM 6.23).
+		tr, ok := b.bindSelf(t).(*BTypeRef)
+		if !ok {
+			return n
+		}
+		n.typ = tr.T
 	default:
 		return n
 	}
@@ -2797,14 +2808,14 @@ func (b *binder) selectOfExpression(x ast.Expr, at ast.Position) {
 // not a constant.
 func (b *binder) nonConstName(e ast.Expr) bool {
 	bad := false
-	ast.Inspect(e, func(x ast.Node) bool {
+	inspectRead(e, func(x ast.Node) bool {
 		if call, ok := x.(*ast.Call); ok {
 			if id, ok := call.Func.(*ast.Ident); ok && strings.HasPrefix(id.Name, "$") {
 				return false // $bits(v), $size(v) and the like take a name but are constant
 			}
 		}
 		if id, ok := x.(*ast.Ident); ok {
-			if sym := b.scope.Lookup(id.Name).Symbol; sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
+			if sym := b.scope.valueAt(id.Name, id.Pos()); sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet) {
 				if v, isVar := sym.Decl.(*ast.Variable); !isVar || !v.Const {
 					bad = true
 				}

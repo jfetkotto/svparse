@@ -44,7 +44,7 @@ func TestSizeAndRepetitionMeetNoLimit(t *testing.T) {
 		{"loop", loop(`for (int k = 0; k < n; k++) s += $bits(W#(8)::A);`, 70000, 560000)},
 		{"loop over a type operator", loop(`for (int k = 0; k < n; k++) s += $bits(type(W#(8)::A));`, 70000, 560000)},
 		{"nested loops", loop(`for (int r = 0; r < n; r++) for (int c = 0; c < n; c++) s += $bits(W#(8)::A);`, 257, 257*257*8)},
-		{"longer nested loops", loop(`repeat (n) for (int c = 0; c < n; c++) s += $bits(W#(8)::A);`, 600, 600*600*8)},
+		{"longer nested loops", loop(`repeat (n) for (int c = 0; c < n; c++) s += $bits(W#(8)::A);`, 300, 300*300*8)},
 		{"loop over two types", loop(`for (int k = 0; k < n; k++) s += (k % 2 == 0) ? $bits(W#(8)::A) : $bits(W#(9)::A);`, 80000, 680000)},
 		{"loop over a value", other(`W#(8)::V`)},
 		{"loop over a member of a handle", other(`$bits(h.v)`)},

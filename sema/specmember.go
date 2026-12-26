@@ -483,7 +483,24 @@ func (b *binder) ungiven(ovs []ast.ParamOverride) bool {
 	if len(ovs) == 0 || !inGenericClass(b.scope) {
 		return false
 	}
-	return b.lacksAny(b.m.exprDependsOn(b.scope, ovs).params)
+	return b.lacksAround() && b.lacksAny(b.m.exprDependsOn(b.scope, ovs).params)
+}
+
+// lacksAround reports whether b's environment lacks a parameter of a class
+// around b.scope. It is asked first because what a value names is found by
+// following every declaration it leads to.
+func (b *binder) lacksAround() bool {
+	for s := b.scope; s != nil; s = s.Parent {
+		if s.Kind != ScopeClass {
+			continue
+		}
+		for _, sym := range s.order {
+			if (sym.Kind == SymParameter || sym.Kind == SymTypeParam) && !b.env.gives(sym) && !ParamIsLocal(sym) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (b *binder) lacksAny(params []*Symbol) bool {

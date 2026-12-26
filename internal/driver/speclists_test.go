@@ -1,6 +1,9 @@
 package driver
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +29,9 @@ class T #(type t = int); localparam int q = $bits(t); localparam int k = 5; type
 		{"T#(5)", `type parameter "t" of class "T" takes a type, not a value (6.20.3)`},
 		{"C#(undefd)", `"undefd" is not declared (23.9)`},
 		{"C#(v)", `"v" is not a constant (11.2.1)`},
+		{"C#(type(v)'(v))", `"v" is not a constant (11.2.1)`},
+		{"C#(st'{m: v})", `"v" is not a constant (11.2.1)`},
+		{"C#(type(v)'($random))", `$random is not a constant function (11.2.1)`},
 		{"C#($time)", `$time is not a constant function (11.2.1)`},
 	}
 	for _, l := range lists {
@@ -39,7 +45,7 @@ class T #(type t = int); localparam int q = $bits(t); localparam int k = 5; type
 			"if (%::k == 5) begin : g int z; end", "pk::C#(%::q) c;", "pk::T#(%) c;", "pk::T#(%::e) c;",
 			"localparam int a = pk::C#(%::q)::q;", "function %::e g(); return %::A; endfunction",
 		} {
-			src := classes + "module sub #(int p = 1); endmodule module psub(input int x); endmodule\nmodule m; import pk::*; int v;\n" + strings.ReplaceAll(use, "%", l.list) + "\nendmodule\n"
+			src := classes + "module sub #(int p = 1); endmodule module psub(input int x); endmodule\nmodule m; import pk::*; int v; typedef struct packed { int m; } st;\n" + strings.ReplaceAll(use, "%", l.list) + "\nendmodule\n"
 			for _, queryFirst := range []bool{false, true} {
 				_, got := throughMessages(t, queryFirst, src)
 				for i, s := range got {
@@ -112,4 +118,81 @@ module m; s #(2) a(); s #(3) b(); initial a.c = b.c; endmodule`)
 	if !slices.Equal(got, []string{want}) {
 		t.Errorf("got %q, want %q", got, want)
 	}
+}
+
+// Every kind of constant expression (LRM 11.2.1, 6.20.2) and of type can be
+// given to a class, wherever a class is named, also where a variable has the
+// name of what is meant: one in an outer scope, or one declared below (LRM
+// 26.3). SVPARSE_DUMP names a directory to write the sources to, for another
+// tool to read.
+func TestLegalParameterLists(t *testing.T) {
+	const before = `package pk; localparam int PK = 2; int PV; typedef struct packed { logic [3:0] a; logic [3:0] b; } s_t; typedef enum int {EA = 1, EB = 2} e_t; typedef logic [2:0] lt; endpackage
+interface bus #(parameter int BW = 4) (); logic [BW-1:0] d; endinterface
+class C #(int p = 1, type T = int); typedef logic [7:0] t; static T q; localparam int V = p; static function int f(int a); return a + p; endfunction endclass
+class T1 #(type T = int); T v; localparam int B = $bits(T); endclass
+class T2 #(type T = int); T v; endclass
+class S #(string s = "a"); localparam int V = s.len(); endclass
+class H; int m; endclass
+`
+	const module = `module m import pk::*; #(parameter int N = 3, parameter type Q = byte) (bus b);
+  localparam int L = N + 1; localparam s_t K = '{a: 1, b: 2}; localparam int A [2] = '{1, 2}; localparam string str = "ab";
+  int r; logic [7:0] w; int arr [5]; s_t v; H h; int dyn []; pk::e_t e; pk::s_t sa [2];
+  function automatic int cf(int k); return k + 1; endfunction
+  for (genvar g = 1; g < 3; g++) begin : l
+  if (1) begin : u
+`
+	// The value, the type if it is one, and the name to have variables of.
+	exprs := []struct{ value, typ, name string }{
+		{"N", "", "N"}, {"L", "", "L"}, {"g + 1", "", "g"}, {"pk::PK", "", "PK"}, {"PK", "", "PK"}, {"EB", "", "EB"}, {"pk::EB", "", "pk"}, {"b.BW", "", "BW"},
+		{"cf(N)", "", "N"}, {"cf(cf(L))", "", "L"}, {"cf(.k(N))", "", "k"}, {"A[1]", "", "A"}, {"K.a", "", "a"}, {"K[3:0]", "", "K"}, {"N[1:0]", "", "N"},
+		{"$bits(w)", "", "w"}, {"$bits(v.a)", "", "a"}, {"$bits(arr[r])", "", "r"}, {"$bits(cf(r))", "", "r"}, {"$bits(h.m)", "", "m"}, {"$bits(Q)", "", "r"}, {"$bits(type(w))", "", "w"},
+		{"$size(arr)", "", "arr"}, {"$size(arr, 1)", "", "arr"}, {"$high(v.a)", "", "a"}, {"$dimensions(arr)", "", "arr"}, {"$left(w)", "", "w"}, {"$unpacked_dimensions(sa[r])", "", "r"}, {"$clog2(N)", "", "N"}, {"$typename(w) == \"bit\"", "", "w"}, {"$clog2($bits(w))", "", "w"}, {"$countones(N)", "", "N"},
+		{"type(w) == type(logic [7:0])", "", "w"}, {"type(w)'(3)", "", "w"}, {"type(w)'(N)", "", "N"}, {"type(v.a) != type(arr[r])", "", "a"}, {"int'(2.0)", "", "r"}, {"8'(N)", "", "N"}, {"N'(3)", "", "N"}, {"unsigned'(N)", "", "N"}, {"$unsigned(N)", "", "N"}, {"$signed(L)", "", "L"},
+		{"s_t'{a: 4'd3, b: 4'd1}", "", "a"}, {"s_t'{a: N, default: 0}", "", "a"}, {"s_t'{int: 1, default: 0}", "", "r"}, {"{4'd1, 4'd2}", "", "r"}, {"{2{K.a}}", "", "a"}, {"{<<{8'h12}}", "", "r"},
+		{"N > 2 ? 1 : 2", "", "N"}, {"(N inside {[1:3]}) + 1", "", "N"}, {"N && L", "", "L"}, {"-N", "", "N"}, {"str.len()", "", "len"}, {"S#({\"a\", \"b\"})::V", "", "s"},
+		{"C#(N)::V", "", "N"}, {"C#(N, type(w))::V", "", "w"}, {"C#(C#(L)::V)::f(N)", "", "L"}, {"T1#(type(v.a))::B", "", "a"}, {"T1#(C#(N)::t)::B", "", "t"}, {"$bits(C#(N)::t)", "", "N"},
+		{"", "type(w)", "w"}, {"", "type(v.a)", "a"}, {"", "type(arr[r])", "r"}, {"", "type(w + r)", "r"}, {"", "type(cf(r))", "r"}, {"", "type(h.m)", "m"}, {"", "type(e)", "e"}, {"", "type(int)", "r"},
+		{"", "logic [N:0]", "N"}, {"", "logic [type(w)'(3):0]", "w"}, {"", "Q", "Q"}, {"", "s_t", "s_t"}, {"", "pk::lt", "lt"}, {"", "C#(N)", "N"}, {"", "C#(N)::t", "N"}, {"", "T1#(type(w))", "w"}, {"", "H", "H"}, {"", "string", "r"}, {"", "virtual bus#(N)", "N"},
+	}
+	places := []string{
+		"initial r = C#%::V;", "localparam int X = C#%::V;", "int o; always_comb o = C#%::f(1);", "logic [(C#%::V != 9):0] x;",
+		"C#%::t x;", "C#% c;", "C#% c = new;", "typedef C#% y; y c;", "typedef C#%::t y; y x;", "class X extends C#%; endclass X x;",
+		"T2#(C#%) c;", "T1#(C#%::t) c;", "initial r = T1#(C#%::t)::B;", "function automatic C#%::t fn(); return C#%::V; endfunction", "initial begin C#%::t x; x = 0; end",
+		"if (C#%::V != 99) begin : i int z; end",
+	}
+	n := 0
+	for i, e := range exprs {
+		lists := []string{"(" + e.value + ")", "(.p(" + e.value + "), .T(byte))"}
+		if e.typ != "" {
+			lists = []string{"(1, " + e.typ + ")", "(.T(" + e.typ + "))"}
+		}
+		for j, place := range places {
+			for k, shadow := range []string{"none", "outer", "later"} {
+				if raceDetector && k != (i+j)%3 {
+					continue
+				}
+				list := lists[(i+j)%len(lists)]
+				src := before
+				if shadow == "outer" && e.name != "H" { // which is declared there
+					src += "int " + e.name + ";\n"
+				}
+				src += module + strings.ReplaceAll(place, "%", list)
+				if shadow == "later" {
+					src += " int " + e.name + ";"
+				}
+				src += "\n  end end\nendmodule\nmodule top; bus #(5) b0 (); m #(4) u (b0); endmodule\n"
+				if dir := os.Getenv("SVPARSE_DUMP"); dir != "" {
+					if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("l%d.%d.%s.sv", i, j, shadow)), []byte(src), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				n++
+				_, got := throughMessages(t, false, src)
+				if len(got) > 0 {
+					t.Errorf("%s with %s, %q %s: got %q", place, list, e.name, shadow, got)
+				}
+			}
+		}
+	}
+	t.Logf("%d sources", n)
 }

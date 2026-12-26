@@ -409,6 +409,9 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		if res = b.scope.Lookup(t.Name); mayHide(res) {
 			res = b.scope.refine(t.Name, t.Position, res)
 		}
+		if valueBelow(res.Symbol, t.Position) {
+			res = Result{Symbol: b.scope.valueAt(t.Name, t.Position)}
+		}
 	}
 	sym := res.Symbol
 	if sym == nil && t.PackageQualifier == "" {

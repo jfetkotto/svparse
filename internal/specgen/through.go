@@ -67,6 +67,18 @@ type tRef struct {
 	n, b, t, u *tExpr // nil if left out
 }
 
+// tVar is the bits of the variable vw, which each package and the module has.
+const (
+	tVar  = 7
+	tVars = "logic [6:0] vw;"
+)
+
+// tShadows are variables with the names of values that classes are given. They
+// are declared in the compilation unit, where those of the module hide them, and
+// at the end of the generate loop, below every use of the name, which then means
+// what is declared further out (LRM 23.9, 26.3).
+const tShadows = "int P, M; string n, b; logic [1:0] vw;"
+
 // The members every class has: values, types and a method, whose value is that
 // for the argument 1.
 var tMembers = []string{"V", "L", "f", "A", "a", "v", "g", "IV", "IT", "KV", "n", "b", "T", "U"}
@@ -310,6 +322,9 @@ func (g *through) value(c *tClass, depth int) tExpr {
 		return plus(name, func(e *tEnv) int { return e.around[name] })
 	}
 	if c.name == "" || k == 0 {
+		if g.r.Intn(3) == 0 {
+			return tExpr{fmt.Sprintf(g.one("type(vw)'(%d)", "($bits(vw) - 7 + %d)", "((type(vw) == type(logic [6:0])) - 1 + %d)"), add), func(*tEnv) int { return add }}
+		}
 		return number(add)
 	}
 	switch g.r.Intn(4) {
@@ -337,6 +352,10 @@ func (g *through) typ(c *tClass, depth int) tExpr {
 	}
 	if k == 3 && c.scope == "" {
 		return tExpr{"Q", func(e *tEnv) int { return e.around["Q"] }}
+	}
+	if g.r.Intn(5) == 0 {
+		// The type of a variable, which is not read (LRM 6.23).
+		return tExpr{g.one("type(vw)", "type(vw + vw)", "type(vw)"), func(*tEnv) int { return tVar }}
 	}
 	x := g.value(c, depth+1)
 	return tExpr{fmt.Sprintf("logic [%s:0]", x.text), func(e *tEnv) int { return x.val(e) + 1 }}
@@ -461,14 +480,15 @@ func (g *through) class(name, scope string, block bool) {
 
 func (g *through) design() {
 	names := []string{"A1", "B1", "C1", "D1"}
+	g.lines = append(g.lines, tShadows)
 	for _, pkg := range []string{"p", "r"} {
-		g.lines = append(g.lines, "package "+pkg+";")
+		g.lines = append(g.lines, "package "+pkg+";", tVars)
 		for _, n := range g.r.Perm(len(names))[:2+g.r.Intn(3)] {
 			g.class(names[n], pkg, false)
 		}
 		g.lines = append(g.lines, "endpackage")
 	}
-	g.lines = append(g.lines, "module s #(int P = 1, type Q = bit);", "localparam int M = P * 2 + 1;")
+	g.lines = append(g.lines, "module s #(int P = 1, type Q = bit);", "localparam int M = P * 2 + 1;", tVars)
 	for _, n := range g.r.Perm(len(names))[:g.r.Intn(4)] {
 		g.class(names[n], "", false)
 	}
@@ -518,6 +538,9 @@ func (g *through) design() {
 			g.class(names[n], "", true)
 		}
 		checks(true, 2+g.r.Intn(3))
+		if g.r.Intn(2) == 0 {
+			g.lines = append(g.lines, tShadows)
+		}
 		g.lines = append(g.lines, "end")
 	}
 	g.lines = append(g.lines, "endmodule", "module m; s #(3, logic [6:0]) u3(); s #(.P(6), .Q(logic [4:0])) u6(); s u1(); endmodule")

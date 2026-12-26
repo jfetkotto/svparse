@@ -22,12 +22,13 @@ import (
 // TestRandomValuesThroughClasses checks the values and types that go through
 // several classes with parameters against those the generator worked out (LRM
 // 8.25), with the packages in another file, before the module or after it, and
-// with everything queried first. SVPARSE_RANDOM, SVPARSE_SEED and SVPARSE_DUMP
-// are as for TestRandomClassesOfOneName.
+// with everything queried first; the race detector sees fewer of them.
+// SVPARSE_RANDOM, SVPARSE_SEED and SVPARSE_DUMP are as for
+// TestRandomClassesOfOneName.
 func TestRandomValuesThroughClasses(t *testing.T) {
 	n, first := 60, 0
-	if testing.Short() {
-		n = 20
+	if testing.Short() || raceDetector {
+		n = 12
 	}
 	if v, err := strconv.Atoi(os.Getenv("SVPARSE_RANDOM")); err == nil {
 		n = v
@@ -50,8 +51,11 @@ func TestRandomValuesThroughClasses(t *testing.T) {
 			if len(want) == 0 {
 				t.Fatal("nothing to check")
 			}
-			for _, order := range [][]string{{src}, {pkgs, module}, {module, pkgs}} {
+			for i, order := range [][]string{{src}, {pkgs, module}, {module, pkgs}} {
 				for _, queryFirst := range []bool{false, true} {
+					if raceDetector && queryFirst != ((seed+i)%2 == 0) {
+						continue // the next seed has it
+					}
 					got, wrong := throughMessages(t, queryFirst, order...)
 					if len(wrong) > 0 || !slices.Equal(got, want) {
 						missing := slices.DeleteFunc(slices.Clone(want), func(w string) bool { return slices.Contains(got, w) })

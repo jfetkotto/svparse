@@ -272,10 +272,10 @@ func (w *refWalk) visit(n ast.Node) bool {
 				}
 			}
 		default:
-			w.refer(w.s.LookupAt(x.Name, x.Position).Symbol)
+			w.refer(w.s.valueAt(x.Name, x.Position))
 		}
 	case *ast.Ident:
-		w.refer(w.s.LookupAt(x.Name, x.Pos()).Symbol)
+		w.refer(w.s.valueAt(x.Name, x.Pos()))
 	case *ast.ParameterizedName:
 		if path, ok := exprPath(x); ok && w.scopes {
 			w.refer(lookupPath(w.s, path, x.Pos()))

@@ -712,15 +712,16 @@ note under it. The history of how v2.0.1 was built is in git.
       module m #(parameter type a_t = a_t);` is reported as a type parameter
       defined in terms of itself; slang takes the default to be the outer
       int. Already so on devel.
-- [ ] `bugfix/value-declared-after-use-finds-outer`: a value name looked up
-      above a declaration of the same name is not passed on outward as a
-      type name now is (LRM 26.3): `int x = 5; module m; int y = x; int x =
-      2; endmodule` reports `x` used before its declaration (LRM 6.5) and
-      `parameter int p = 5; module m; localparam int p = p + 1;` a parameter
-      that depends on itself; slang takes both to be the outer one. So is an
-      interface port connection, `leaf l(); if (1) begin : g sub u(l); logic
-      l; end`, though the port is connected to the outer `l`. Already so on
-      devel.
+- [ ] `bugfix/value-declared-after-use-finds-outer`: a name in an expression
+      or a type above a declaration of that name in its block now means the
+      outer one (LRM 26.3), as in `int x = 5; module m; int y = x; int x =
+      2; endmodule`. Left are the declaration that names itself, `parameter
+      int p = 5; module m; localparam int p = p + 1;`, reported as a
+      parameter that depends on itself where slang takes the outer one, the
+      connection of an instance, `if (1) begin : g sub u(w); int w; end`
+      with an outer `w`, reported as used before its declaration, and the
+      checks that look a name up for themselves (the destination of `$cast`,
+      the event of an assertion, a clocking block). Already so on devel.
 - [ ] `bugfix/bind-type-parameter-override-visibility`: a type name
       overriding a type parameter in a bind is to be visible and matching in
       both the scope of the bind and the target (LRM 23.11). Accepted, where

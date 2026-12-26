@@ -23,13 +23,28 @@ type overrideWalker struct {
 	scope *Scope
 	// outOfBlock is the return type of the out-of-block method being walked.
 	outOfBlock *ast.Type
+	// elsewhere tells the names that do not mean what scope has under them:
+	// those of the object in its inline constraints (LRM 18.7), and the formals
+	// of a let (LRM 11.12). It is nil where there are none.
+	elsewhere func(name string) bool
 }
 
 func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
 	if n == nil || shadowedDefinition(w.c.m, n) {
 		return nil
 	}
+	w.c.elsewhere = w.elsewhere
+	elsewhere := w.elsewhere
 	switch n := n.(type) {
+	case *ast.Call:
+		if n.Constraints != nil && w.scope != nil {
+			own, open := w.c.objectNames(w.scope, n)
+			elsewhere = func(name string) bool { return open || own[canonName(name)] }
+		}
+	case *ast.Let:
+		elsewhere = func(name string) bool {
+			return slices.ContainsFunc(n.Ports, func(p ast.Port) bool { return sameName(p.Name, name) })
+		}
 	case *ast.Class:
 		// Looked up from outside the class, inside which the bare name of its
 		// base is that of the specialization it extends.
@@ -70,7 +85,15 @@ func (w *overrideWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.classOverrides(w.scope, lookupPath(w.scope, path, n.Pos()), ovs, n.Pos())
 	}
 	if s, ok := w.c.m.ScopeOf(n); ok && s != w.scope {
-		return &overrideWalker{c: w.c, scope: s}
+		return &overrideWalker{c: w.c, scope: s, elsewhere: elsewhere}
+	}
+	switch n := n.(type) {
+	case *ast.Call:
+		if n.Constraints != nil {
+			return &overrideWalker{c: w.c, scope: w.scope, elsewhere: elsewhere}
+		}
+	case *ast.Let:
+		return &overrideWalker{c: w.c, scope: w.scope, elsewhere: elsewhere}
 	}
 	return w
 }
@@ -171,6 +194,9 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 	if !ok || len(decl.Params) == 0 || len(ovs) == 0 {
 		return
 	}
+	if c.elsewhere != nil && namesAny(ovs, c.elsewhere) {
+		return // what it names is not what s has under that name
+	}
 	b := &binder{m: c.m, scope: s, quiet: true}
 	cl, ok := b.classType(sym).(*Class)
 	if !ok || cl.Generic != nil {
@@ -193,6 +219,22 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 	}
 }
 
+// namesAny reports whether a value in ovs has a name that is reports.
+func namesAny(ovs []ast.ParamOverride, is func(name string) bool) bool {
+	found := false
+	for i := range ovs {
+		if ovs[i].ValueExpr != nil {
+			ast.Inspect(ovs[i].ValueExpr, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && is(id.Name) {
+					found = true
+				}
+				return !found
+			})
+		}
+	}
+	return found
+}
+
 // varyingFunctions are system functions that give the time, a random number or
 // an argument of the run, and so are none of the constant ones (LRM 11.2.1).
 var varyingFunctions = map[string]bool{
@@ -204,7 +246,7 @@ var varyingFunctions = map[string]bool{
 // parameter. Making the specialization finds them too, but in the body of
 // another class with parameters that may never happen.
 func (c *nameChecker) varyingCalls(e ast.Expr) {
-	ast.Inspect(e, func(n ast.Node) bool {
+	inspectRead(e, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Call:
 			id, ok := n.Func.(*ast.Ident)

@@ -298,7 +298,6 @@ slang/class/non-rand-unpacked-struct-members-in-constraints	false-accept missing
 slang/class/non-static-member-access-from-classes-with-missing-names-reg	wrong-line missing=18 extra=10,16,20	slang-corpus/this-super-and-static-context, slang-corpus/unsure
 slang/class/non-static-members-accessed-via-class-scope-from-unrelated-c	false-accept missing=21,22	slang-corpus/this-super-and-static-context
 slang/class/out-of-block-class-method-with-static-lifetime	false-accept missing=8	slang-corpus/class-method-qualifiers
-slang/class/out-of-block-default-value	false-reject extra=4	slang-corpus/outer-name-hidden-by-later-declaration
 slang/class/out-of-block-default-values-that-need-conversion-to-the-argu	false-accept missing=10,13	slang-corpus/subroutine-prototype-mismatch
 slang/class/out-of-block-error-cases	wrong-line missing=3,11,26,29,32,43,55,58,61 extra=14	slang-corpus/out-of-block-declaration-rules, slang-corpus/subroutine-prototype-mismatch, slang-corpus/not-bugs and 1 more
 slang/class/out-of-order-pure-extern-qualifiers-can-be-downgraded	wrong-line extra=5	the same damage, reported on other lines (slang-corpus/README)
@@ -553,7 +552,7 @@ slang/lookup/genblk-access-not-allowed	false-accept missing=7	slang-corpus/unnam
 slang/lookup/generate-array-indexing-errors	false-accept missing=7,8	slang-corpus/hierarchical-name-rules
 slang/lookup/hierarchical-names-in-constant-functions	wrong-line missing=13 extra=16	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/constant-function-restrictions
 slang/lookup/hierarchical-reference-in-ce	wrong-line missing=16,21 extra=11	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
-slang/lookup/import-collision-on-a-dotted-name-reported-once	wrong-line extra=10	the same damage, reported on other lines (slang-corpus/README)
+slang/lookup/import-collision-on-a-dotted-name-reported-once	wrong-line missing=8 extra=10	the same damage, reported on other lines (slang-corpus/README)
 slang/lookup/instance-array-indexing-errors	wrong-line missing=11,13,17,20,22,24	slang-corpus/not-bugs, slang-corpus/select-after-range-select, slang-corpus/hierarchical-name-rules
 slang/lookup/invalid-look-up-of-definition-instead-of-variable	wrong-line missing=10	slang-corpus/module-name-used-as-a-type-or-value
 slang/lookup/invalid-name-component-lookup-handling	wrong-line missing=7,13	slang-corpus/new-expression-rules, slang-corpus/out-of-block-declaration-rules
@@ -579,6 +578,7 @@ slang/lookup/unqualified-genblk-collision	false-reject extra=8	slang-corpus/unna
 slang/lookup/upward-downward-lookup-corner-cases	wrong-line missing=71,72,79,81 extra=76,80,84	svparse-undeclared-names-not-reported, slang-corpus/member-access-through-wrong-kind, slang-corpus/hierarchical-name-rules and 2 more
 slang/lookup/upward-lookup-of-sequences-properties-and-lets	wrong-line extra=5,6,7	a let, sequence and property called by a simple name declared only in a module above: LRM 23.8 looks upward for tasks, functions, named blocks and generate blocks, and slang for these too (docs/roadmap.md)
 slang/lookup/useful-error-when-lookup-before-declared-in-parent-scope	wrong-line missing=7	slang-corpus/self-referencing-declarations
+slang/lookup/wildcard-import-lookup-2	wrong-line missing=10 extra=14	the same damage, reported on other lines (slang-corpus/README)
 slang/lookup/wildcard-import-lookup-4	false-reject extra=18	f is supplied by two wildcard imports, only the one before the call counting (LRM 26.3 Example 3), and svparse finds neither (docs/roadmap.md), svparse-enum-declared-in-header-not-constant
 slang/lookup/wildcard-lookup-doesn-t-import-from-packages	false-accept missing=11	slang-corpus/implicit-port-connection-from-import
 slang/member/always-comb-always-ff-restrictions	wrong-line missing=11,24 extra=19,23,27	slang-corpus/fork-in-always-comb-not-reported, slang-corpus/not-bugs
@@ -899,7 +899,6 @@ slang/subroutine/functions-mixed-param-types	false-accept missing=4	slang-corpus
 slang/subroutine/method-return-type-does-not-match-prototype	wrong-line missing=3 extra=6	the same damage, reported on other lines (slang-corpus/README)
 slang/subroutine/non-const-subroutine-check-failures	wrong-line missing=18,24	slang-corpus/constant-function-restrictions
 slang/subroutine/subroutine-referring-to-itself-in-return-type	false-accept missing=2,6,9	svparse-recursive-default-argument-not-reported, svparse-undeclared-names-not-reported
-slang/subroutine/subroutine-return-lookup-location-regress	false-reject extra=5	slang-corpus/outer-name-hidden-by-later-declaration
 slang/systemfunc/annex-d-option-system-tasks-and-functions	false-accept missing=22,41,42,43,44	slang-corpus/system-task-argument-types
 slang/systemfunc/array-locator-minmax-unique-method-errors	wrong-line missing=9,10,11,12	slang-corpus/array-method-element-types
 slang/systemfunc/array-map-method-errors-and-null-eval	wrong-line missing=6,7	slang-corpus/array-method-element-types

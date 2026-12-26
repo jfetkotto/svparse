@@ -33,14 +33,38 @@ func (c *nameChecker) constantDims(s *Scope, dims ...[]ast.Dim) {
 	}
 }
 
-func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
-	if s == nil || e == nil {
+// inspectRead is ast.Inspect of the parts of e whose value e has: not the
+// operand of type(), which is not evaluated (LRM 6.23), the key of an
+// assignment pattern, which names a member (LRM 10.9.2), or the package or
+// class before a "::", though a variable may have its name.
+func inspectRead(e ast.Expr, f func(ast.Node) bool) {
+	if e == nil {
 		return
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
 		switch x := x.(type) {
+		case *ast.TypeRef:
+			return false
+		case *ast.PatternItem:
+			inspectRead(x.Value, f)
+			return false
+		case *ast.ScopedName:
+			if _, ok := x.Scope.(*ast.Ident); ok {
+				return false
+			}
+		}
+		return f(x)
+	})
+}
+
+func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
+	if s == nil {
+		return
+	}
+	inspectRead(e, func(x ast.Node) bool {
+		switch x := x.(type) {
 		case *ast.Ident:
-			if sym := s.Lookup(x.Name).Symbol; sym != nil && neverConstant(sym) {
+			if sym := s.valueAt(x.Name, x.Pos()); sym != nil && neverConstant(sym) {
 				c.notConstant("11.2.1", x, "%q is not a constant", x.Name)
 			}
 		case *ast.Call:
@@ -86,9 +110,9 @@ func (c *nameChecker) partSelectBounds(s *Scope, e ast.Expr) {
 // be reported, before working out what the select is of.
 func (c *nameChecker) readsVariable(s *Scope, e ast.Expr) bool {
 	found := false
-	ast.Inspect(e, func(x ast.Node) bool {
+	inspectRead(e, func(x ast.Node) bool {
 		if id, ok := x.(*ast.Ident); ok {
-			if sym := s.Lookup(id.Name).Symbol; sym != nil && neverConstant(sym) {
+			if sym := s.valueAt(id.Name, id.Pos()); sym != nil && neverConstant(sym) {
 				found = true
 			}
 		}
@@ -136,7 +160,7 @@ func (c *nameChecker) constantMember(s *Scope, e *ast.MemberSelect) {
 	if !ok {
 		return
 	}
-	sym := s.Lookup(id.Name).Symbol
+	sym := s.valueAt(id.Name, id.Pos())
 	switch {
 	case sym == nil:
 		if def, ok := c.m.comp.Lookup(id.Name); ok && def.Kind == DefModule {

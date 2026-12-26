@@ -13,8 +13,12 @@ import (
 // one specialization has it, whatever order they are named or read in.
 func TestFindingsInBodiesOfSpecializations(t *testing.T) {
 	const bus = "interface bus #(int W = 8); logic [W-1:0] d; endinterface\n"
+	n := 500
+	if raceDetector {
+		n = 50
+	}
 	many := func(format string) (out []string) {
-		for i := range 500 {
+		for i := range n {
 			out = append(out, strings.ReplaceAll(format, "%", strconv.Itoa(i+1)))
 		}
 		return out
@@ -98,11 +102,14 @@ func TestFindingsInBodiesOfSpecializations(t *testing.T) {
 				}
 				classes = append(classes, src)
 			}
-			for _, decls := range [][]string{tc.decls, back(tc.decls)} {
+			for i, decls := range [][]string{tc.decls, back(tc.decls)} {
 				module := "module m; " + imports + strings.Join(decls, " ") + " endmodule\n"
 				files := append(slices.Clone(classes), module)
-				for _, files := range [][]string{files, back(files), {strings.Join(files, "")}} {
+				for j, files := range [][]string{files, back(files), {strings.Join(files, "")}} {
 					for _, queryFirst := range []bool{false, true} {
+						if raceDetector && queryFirst != ((i+j)%2 == 0) {
+							continue // the other order of the declarations has it
+						}
 						_, got := throughMessages(t, queryFirst, files...)
 						for i, s := range got {
 							_, got[i], _ = strings.Cut(s, ": ")
