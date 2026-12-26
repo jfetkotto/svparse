@@ -194,12 +194,12 @@ func TestBesideAnOverWideOperand(t *testing.T) {
 	exprs := []string{
 		"0 ? W : '1", "0 ? W : '0", "0 ? W : 'x", "0 ? W : 8'hzz", "1 ? '1 : W", "0 ? W : 5", "0 ? W : -1", "0 ? W : 4'sb1000", "0 ? W : 1.5", "0 ? W : P", "0 ? W : -P",
 		"0 ? W : 8'h3 + 8'h4", "0 ? W : ~32'h3", "0 ? W : 8'hf3 << 2", "0 ? W : 9 * P", "0 ? W : 2 - P", "0 ? W : {8'h1, 8'h2}", "0 ? W : {2{8'h7}}", `0 ? W : "ab"`, "0 ? W : P[2:0]", "0 ? W : f(3)", "0 ? W : B",
-		"0 ? W : 8'(5)", "0 ? W : $signed(8'hf0)", "0 ? W : $clog2(9)", "(0 ? W : 5) + 1", "(0 ? W : 5) - 6", "(0 ? W : 5) + 8'shff", "(0 ? W : 5) * N", "0 ? W : -N", "0 ? W : ~N", "0 ? W : N >> 1", "0 ? W : N >>> 1", "0 ? W : N / 2", "0 ? W : N % 7", "(0 ? W : 5) < N", "(0 ? W : 251) == N", "0 ? signed'(W) : N", "0 ? signed'(W) : N / 2", "0 ? signed'(W) : N * N", "0 ? signed'(W) : -N", "(0 ? W : 5) == 5", "(0 ? W : 5) > P", "!(0 ? W : 0)", "-(0 ? W : 5)", "&(0 ? W : 5)", "^(0 ? W : 7)", "~^(0 ? W : 7)",
+		"0 ? W : 8'(5)", "0 ? W : $signed(8'hf0)", "0 ? W : $clog2(9)", "(0 ? W : 5) + 1", "(0 ? W : 5) - 6", "(0 ? W : 5) + 8'shff", "(0 ? W : 5) * N", "0 ? W : -N", "0 ? W : ~N", "0 ? W : N >> 1", "0 ? W : N >>> 1", "0 ? W : N / 2", "0 ? W : N % 7", "(0 ? W : 5) < N", "(0 ? W : 251) == N", "0 ? signed'(W) : N", "0 ? signed'(W) : N / 2", "0 ? signed'(W) : N * N", "0 ? signed'(W) : -N", "(0 ? W : 5) == 5", "(0 ? W : 5) > P", "!(0 ? W : 0)", "-(0 ? W : 5)", "&(0 ? W : 5)", "&(0 ? W : '1)", "^(0 ? W : 7)", "~^(0 ? W : 7)",
 		"(0 ? W : 5) inside {[4:6]}", "(0 ? W : 5) >> 1", "(0 ? W : 5) && 1", "(0 ? W : 0) ? 3 : 4", "$signed(0 ? W : 5)", "$countones(0 ? W : 5)", "$isunknown(0 ? W : 5)", "f(0 ? W : -1)", "{(0 ? W : 5), 8'h2}",
 		"8'(0 ? W : 5)", "$rtoi(1.0 * (0 ? W : 5))", "$bits(W) > 8",
 	}
 	// Their value needs every bit of W, or of a value as wide.
-	needed := []string{"W + 1", "&W", "W == 5", "W && 1", "$countones(W)", "$unsigned(W)", "W[7:0]", "1'bx ? W : 5", "W inside {1}", "W ? 1 : 2", "&(0 ? W : '1)"}
+	needed := []string{"W + 1", "&W", "W == 5", "W && 1", "$countones(W)", "$unsigned(W)", "W[7:0]", "1'bx ? W : 5", "W inside {1}", "W ? 1 : 2", "^(0 ? W : '1)"}
 	const decls = "module sub #(parameter Q = 1) (); endmodule module m; localparam int P = 5; localparam logic signed [7:0] N = -5; typedef enum { A, B } e_t; function automatic int f(int a); return a; endfunction "
 	uses := []string{
 		`localparam int V = E; localparam int R = S; if (V !== R) $error("v");`,
@@ -252,15 +252,15 @@ func TestBesideAnOverWideOperand(t *testing.T) {
 // and no vector (LRM Table 6-9): what is no constant expression (LRM 11.2.1).
 func TestVaryingReplicationCount(t *testing.T) {
 	const decls = `package pk; int i; parameter PP = 2; endpackage interface ii; parameter W = 2; int v; endinterface class K; static int sn; endclass class C #(int p = 1); localparam L = p; endclass
-module sub (ii ip, input int pt); typedef struct { int f; } s_t; typedef enum { E0, E1 } e_t; s_t st; parameter s_t SP = '{2}; parameter P = 1; localparam string S = "ab"; localparam int AR [2] = '{1, 2}; string ts; int arr [2]; logic [1:0] nt; function automatic int f(int a); return a; endfunction ii u (); bit [15:0] r; const int c = 2;
+module sub (ii ip, input int pt); typedef struct { int f; } s_t; typedef enum { E0, E1 } e_t; s_t st; e_t e; e_t ea [2]; parameter s_t SP = '{2}; parameter P = 1; localparam string S = "ab"; localparam int AR [2] = '{1, 2}; string ts; int arr [2]; logic [1:0] nt; function automatic int f(int a); return a; endfunction ii u (); bit [15:0] r; const int c = 2;
 for (genvar g = 1; g < 3; g++) begin initial r = {(COUNT){"Hi"}}; end endmodule module top; ii q (); sub s (q, 1); endmodule`
-	for _, n := range []string{"2", "g", "P", "f(1)", "f(P)", "$bits(pt)", "$bits(r)/8", "$size(arr)", "$clog2(4)", "E1", "u.W", "ip.W", "pk::PP", "C#(3)::L", "S.len()", "SP.f", "AR[1]", "int'(P)", "P ? 1 : 2", "$bits(type(pt))"} {
+	for _, n := range []string{"2", "g", "P", "f(1)", "f(P)", "$bits(pt)", "$bits(r)/8", "$size(arr)", "$clog2(4)", "E1", "u.W", "ip.W", "pk::PP", "C#(3)::L", "S.len()", "SP.f", "AR[1]", "int'(P)", "P ? 1 : 2", "$bits(type(pt))", "e.num()", "e.last()", "e.num() - 1", "ea[0].num()", "arr.size()"} {
 		if got := specMessages(t, false, strings.Replace(decls, "COUNT", n, 1)); len(got) != 0 {
 			t.Errorf("%s: %q", n, got)
 		}
 	}
 	want := []string{"assigning string to bit [15:0] needs a cast (6.22.4)"}
-	for _, n := range []string{"pk::i", "K::sn", "pt", "c", "$urandom", "$time", "f(pt)", "$clog2(pt)", "ts.len()", "st.f", "arr[0]", "AR[pt]", "int'(pt)", "ip.v", "u.v", "pt + 1", "P ? pt : 1"} {
+	for _, n := range []string{"pk::i", "K::sn", "pt", "c", "$urandom", "$time", "f(pt)", "$clog2(pt)", "ts.len()", "e.next()", "st.f", "arr[0]", "AR[pt]", "int'(pt)", "ip.v", "u.v", "pt + 1", "P ? pt : 1"} {
 		if got := specMessages(t, false, strings.Replace(decls, "COUNT", n, 1)); !slices.Equal(got, want) {
 			t.Errorf("%s: %q", n, got)
 		}

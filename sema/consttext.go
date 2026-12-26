@@ -28,38 +28,6 @@ const maxConstText = 1 << 21
 // maxIntText is the longest text that has an integral value here.
 const maxIntText = svint.MaxWidth / 8
 
-// shortType is a type in which x op y gives the value it has in t, which is
-// overWide, extended with its sign, so nothing carries far past the operands. If
-// t is unsigned it makes them so, as they then extend with zeros (LRM 11.8.2).
-// Nil if there is none.
-func shortType(op string, t Type, x, y *Const) Type {
-	if x.Kind != ConstInt || y.Kind != ConstInt {
-		return nil
-	}
-	if !IsSigned(t) {
-		x.Int, y.Int = x.Int.AsUnsigned(), y.Int.AsUnsigned()
-	}
-	w := max(x.Int.Width(), y.Int.Width())
-	switch op {
-	case "**":
-		return nil
-	case ">>":
-		if x.Int.Signed() && x.Int.Bit(x.Int.Width()-1) != svint.Bit0 {
-			return nil // the zeros come in far above
-		}
-	case "<<", "<<<":
-		n, ok := y.Int.AsUnsigned().Uint64()
-		if !ok || n > maxWidth/4 {
-			return nil
-		}
-		w += int(n)
-	}
-	if w > maxWidth/4 {
-		return nil
-	}
-	return intT(2*w+1, true, true)
-}
-
 // maxHeldText bounds the text one evaluation holds at a time, in its variables,
 // elements and arguments, in characters: each string is within maxConstText, but
 // an array can have a million elements.
@@ -96,50 +64,16 @@ func strConst(s string) Const {
 	return c
 }
 
-// wideInt is the value v as one of the type t, which is overWide, extended with
-// its sign if signed is set and with zeros otherwise. Zeros are left out, as
-// Int then extends with them wherever it is read; ones make the value text, as
-// they are characters of it.
-func (b *binder) wideInt(v svint.Value, t Type, signed bool) Const {
-	if !signed {
-		v = v.AsUnsigned()
-	}
-	if !v.IsKnown() && !IsFourState(t) {
-		v = twoState(v.Resize(maxWidth))
-	}
-	if v.Signed() && v.Bit(v.Width()-1) != svint.Bit0 {
-		n := widthOf(t) / 8
-		if bs, ok := v.Resize((v.Width() + 7) / 8 * 8).Bytes(); ok && n <= maxConstText {
-			b.madeText(n)
-			return wideConst(strings.Repeat("\xff", n-len(bs)) + string(bs))
-		}
-		return Const{Kind: ConstInt, Int: v.Resize(maxWidth), wide: true}
-	}
-	return Const{Kind: ConstInt, Int: v.AsUnsigned(), wide: true}
-}
-
-// wideConst is the value of integral type with the characters s, of a string
-// literal or a concatenation of them, that no svint.Value is wide enough for. It
-// can become a string or be truncated to a narrower type (LRM 5.9, 6.16), and
-// nothing else: see binder.eval.
-func wideConst(s string) Const { return Const{Kind: ConstString, Str: s, wide: true} }
-
-// overWide reports whether t is an integral type no svint.Value is wide enough
-// for, which only a string literal and what is made of them has.
-func overWide(t Type) bool {
-	i, ok := t.(*Integral)
-	return ok && i.HasRange && i.Range.Size() > maxWidth
-}
-
 // stringOf is the text of c, an integral or string constant, as a value of type
 // string: without its "\0" characters, which a string does not hold (LRM 6.16).
 func stringOf(c Const) string {
+	if c.wide != 0 && (c.Kind != ConstInt || topBit(c.Int) != svint.Bit0) {
+		s, _ := wideText(c)
+		return strings.ReplaceAll(s, "\x00", "")
+	}
 	if c.Kind == ConstInt {
 		s, _ := c.Int.Text()
 		return s
-	}
-	if c.wide {
-		return strings.ReplaceAll(c.Str, "\x00", "")
 	}
 	return c.Str
 }
@@ -248,6 +182,14 @@ func (b *binder) concatText(at ast.Expr, elems []BoundExpr, isString bool) (stri
 			return "", ok
 		case isString:
 			s = stringOf(c)
+		case c.wide != 0:
+			if int(c.wide) <= maxConstText {
+				s, ok = wideText(c)
+			}
+			if !ok {
+				_, ok := b.noIntegral(at)
+				return "", ok
+			}
 		case c.Kind == ConstInt:
 			bs, known := c.Int.Bytes()
 			if !known {

@@ -76,12 +76,18 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		case "$sformatf", "$psprintf":
 			eval = b.evalText
 		case "$clog2", "$countones", "$onehot", "$onehot0", "$isunknown", "$itor", "$rtoi", "$signed", "$unsigned":
-			eval = b.evalShort
+			eval = b.evalWide
 		}
 		c, ok := eval(a)
 		if !ok {
 			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
+		}
+		if c.wide != 0 && c.Kind == ConstInt && topBit(c.Int) == svint.Bit1 {
+			switch n.Name {
+			case "$clog2", "$countones", "$onehot", "$onehot0":
+				return b.noIntegral(n.src) // bits set up to the top of a width not kept
+			}
 		}
 		args[i] = c
 	}
@@ -119,10 +125,8 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if !need(1) || args[0].Kind != ConstInt {
 			return b.notConst("20.8", n.src, "%s needs an integral argument", n.Name)
 		}
-		if args[0].wide {
-			return args[0], true // its sign is one of the zeros
-		}
-		return intConst(withSign(args[0].Int, n.Name == "$signed")), true
+		args[0].Int = withSign(args[0].Int, n.Name == "$signed")
+		return args[0], true
 	case "$countones":
 		if !need(1) || args[0].Kind != ConstInt {
 			return Const{}, false
@@ -258,7 +262,7 @@ func withoutLong(args []Const) ([]Const, bool) {
 	out := slices.Clone(args)
 	any := false
 	for i, a := range out {
-		if len(a.Str) > maxIntText || a.wide {
+		if len(a.Str) > maxIntText || a.wide != 0 {
 			out[i], any = strConst("x"), true
 		}
 	}

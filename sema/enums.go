@@ -329,7 +329,7 @@ func (c *checker) checkEnumAssign(s *Scope, a *ast.Assign) {
 // type (LRM 6.19): of one wider than any value here, the bits there is room for.
 func (b *binder) evalEnumValue(be BoundExpr) (Const, bool) {
 	c, ok := b.evalText(be)
-	if ok && c.wide {
+	if ok && c.wide != 0 {
 		c = b.conv(c, intT(maxWidth, false, true))
 	}
 	return c, ok

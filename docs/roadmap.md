@@ -65,9 +65,25 @@ note under it. The history of how v2.0.1 was built is in git.
       as not constant where a constant is needed. slang rejects it.
 - [ ] `bugfix/constant-string-index-and-case`: `S[0]` of a constant string (LRM
       6.16) and a `case` on a string in a constant function (LRM 12.5) are
-      reported as not constant, and a generate `case` on one, or on a vector wider
-      than `svint.MaxWidth`, (LRM 27.5) picks no branch without a word. slang
-      evaluates all of these.
+      reported as not constant, and a generate `case` on one (LRM 27.5) picks no
+      branch without a word. slang evaluates all three.
+- [ ] `bugfix/foreach-over-a-string`: a false error on legal code: `foreach
+      (s[i])` over a string in a constant function is refused ("foreach cannot
+      walk string"), but "a string variable is treated as a dynamic array of
+      bytes indexed from 0 to N-1" (LRM 12.7.3).
+- [ ] `bugfix/varying-replication-counts`: literals repeated by a count that is
+      not constant are a string, which needs a cast to become a vector (LRM
+      6.16, 6.22.4). Not reported for `$size(dyn)`, `q.sum() with (...)`, a
+      count through a `let`, a specparam, the right side of `+=` and a `case`
+      item.
+- [ ] `bugfix/compare-with-an-overwide-parameter`: with `localparam type T =
+      type({200000{8'h41}}); localparam T W = ...;` the comparison `(1 ? 8'd3 :
+      W) == 3` says that its operands are not constant (LRM 11.2.1). They are:
+      the type is wider than svparse computes with.
+- [ ] `bugfix/unknown-condition-sign`: `(1'bx ? 0 : 1'sb1) === 32'bx` is true: the
+      branches merged for an unknown condition are extended with their own sign
+      where the expression around them is unsigned (LRM 11.4.11, 11.8.2). slang
+      extends them with zeros.
 - [ ] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
       expression gives two characters, the UTF-8 form, not one (LRM 21.2.1.1).
 - [ ] `bugfix/wide-replication-clause`: an integral replication wider than

@@ -1855,6 +1855,9 @@ func (b *binder) bindList(list []ast.Expr) ([]BoundExpr, bool) {
 func concatType(elems []BoundExpr) Type {
 	total, four := 0, false
 	bytes, empty := true, false
+	if noBits(elems) {
+		return Invalid
+	}
 	for _, el := range elems {
 		t := Resolve(el.Type())
 		if zeroOfLiterals(el) {
@@ -1885,6 +1888,21 @@ func concatType(elems []BoundExpr) Type {
 		return Invalid
 	}
 	return intT(total, false, four)
+}
+
+// noBits reports operands that are all replications of zero, one of them of
+// bits, which "shall appear only within a concatenation in which at least one
+// of the operands of the concatenation has a positive size" (LRM 11.4.12.1).
+func noBits(elems []BoundExpr) bool {
+	bits := false
+	for _, el := range elems {
+		r, ok := el.(*BReplicate)
+		if !ok || !r.Zero {
+			return false
+		}
+		bits = bits || Resolve(r.typ) != String
+	}
+	return bits
 }
 
 // zeroOfLiterals reports a replication of string literals alone with a count of
@@ -2038,7 +2056,8 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 // be part of a constant expression (LRM 11.2.1): a variable, a "const" one too
 // (LRM 6.20.6), a net, a port, an argument, or a system function like $urandom.
 // What only may vary, like a parameter of an interface behind a port, does not
-// count.
+// count, nor what a method gives, unless it is known to depend on the value of
+// what it is called on: "e.num()" is constant for a variable e.
 func varyingCount(count BoundExpr) bool {
 	varies := false
 	WalkBound(count, func(be BoundExpr) bool {
@@ -2053,7 +2072,7 @@ func varyingCount(count BoundExpr) bool {
 			// Through an interface port, whose own name is left out above.
 			varies = varies || n.Sym != nil && neverConstant(n.Sym)
 		case *BCall:
-			if typeQueries[n.Name] || n.With != nil {
+			if typeQueries[n.Name] || n.With != nil || n.Method != "" && !readsReceiver(n) {
 				return false
 			}
 			varies = varies || varyingFunctions[n.Name]
@@ -2061,6 +2080,21 @@ func varyingCount(count BoundExpr) bool {
 		return !varies
 	})
 	return varies
+}
+
+// readsReceiver reports a built-in method whose result depends on the value it
+// is called on: those of a string (LRM 6.16) and "next", "prev" and "name" of an
+// enum (LRM 6.19.5).
+func readsReceiver(n *BCall) bool {
+	if n.Recv == nil {
+		return false
+	}
+	switch t := Resolve(n.Recv.Type()).(type) {
+	case *Enum:
+		return n.Method == "next" || n.Method == "prev" || n.Method == "name"
+	default:
+		return t == String
+	}
 }
 
 // tooManyBits reports whether be has no type because a replication in it is

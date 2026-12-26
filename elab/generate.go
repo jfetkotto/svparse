@@ -105,7 +105,7 @@ func truthy(c sema.Const) bool {
 
 func (e *elaborator) generateCase(n *Node, sc *sema.Scope, g *ast.GenerateCase) {
 	subj, ok := e.evalIn(n, sc, g.Expr, n.Env)
-	if !ok || subj.Kind != sema.ConstInt {
+	if !ok {
 		return
 	}
 	var deflt *ast.GenerateBlock
@@ -117,12 +117,14 @@ func (e *elaborator) generateCase(n *Node, sc *sema.Scope, g *ast.GenerateCase) 
 		}
 		for _, x := range item.Exprs {
 			v, ok := e.evalIn(n, sc, x, n.Env)
-			if !ok || v.Kind != sema.ConstInt {
+			if !ok {
 				return
 			}
-			a, b := subj.Int.AsUnsigned(), v.Int.AsUnsigned()
-			w := max(a.Width(), b.Width())
-			if svint.CaseEq(a.Resize(w), b.Resize(w)).Bit(0) == svint.Bit1 {
+			equal, known := sema.CaseEqual(subj, v)
+			if !known {
+				return
+			}
+			if equal {
 				e.block(n, sc, item.Body, nil, "")
 				return
 			}

@@ -113,7 +113,7 @@ func formatOne(verb byte, v Const, width, prec int) (string, bool) {
 			f = v.Real
 		case ConstInt:
 			n, ok := v.Int.Big()
-			if !ok {
+			if !ok || !v.numeral() {
 				return "", false
 			}
 			f, _ = new(big.Float).SetInt(n).Float64()
@@ -132,11 +132,16 @@ func formatOne(verb byte, v Const, width, prec int) (string, bool) {
 		case ConstString:
 			return stringOf(v), true
 		case ConstInt:
+			if v.wide != 0 && v.wide <= maxConstText && v.Int.IsKnown() {
+				return stringOf(v), true
+			}
 			return v.Int.Text()
 		}
 		return "", false
 	}
-	if v.wide && (v.Kind != ConstInt || width != 0) {
+	if v.wide != 0 && verb == 'c' && v.Kind == ConstInt {
+		v.Int = repeatTop(v.Int, max(v.Int.Width(), 8))
+	} else if v.wide != 0 && (v.Kind != ConstInt || width != 0 || topBit(v.Int) != svint.Bit0) {
 		return "", false // Int alone does not have all its digits
 	}
 	var n svint.Value

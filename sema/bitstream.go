@@ -236,7 +236,7 @@ func (p *bitPacker) pack(c Const, t Type, depth int) bool {
 		}
 		return true
 	}
-	if c.Kind == ConstString && len(c.Str) > maxIntText {
+	if c.wide != 0 || len(c.Str) > maxIntText {
 		p.wide = true
 		return false
 	}

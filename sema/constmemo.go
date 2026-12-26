@@ -52,7 +52,7 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 		for i := 0; i < len(s); i++ {
 			mix(uint64(s[i]))
 		}
-		if c.wide {
+		if c.wide != 0 {
 			mix(1)
 		}
 	case ConstArray, ConstAssoc:
