@@ -35,6 +35,7 @@ func TestDeclarationsAfterAnImportedNameIsUsed(t *testing.T) {
 			{"N", "logic [N:0] y;", "parameter int N = 2;"},
 			{"L", "logic [L:0] y;", "localparam int L = 2;"},
 			{"T", "T y;", "typedef byte T;"},
+			{"T", "logic [$bits(T)-1:0] y;", "localparam type T = byte;"},
 		} {
 			if strings.HasPrefix(d.decl, "parameter") && slices.Contains([]string{"function", "task", "procedural block"}, name) {
 				continue // which is a localparam there (LRM 6.20.4)

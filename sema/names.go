@@ -1683,7 +1683,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 			}
 			res := s.Lookup(x.Name)
 			if mayHide(res) {
-				res = s.refine(x.Name, x.Pos(), res) // a type's name (see LookupAt)
+				res = c.typeRef(s, x.Name, x.Pos())
 			}
 			c.fromPackage(s, res.Symbol, x.Pos())
 			if hier {
