@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -266,7 +268,10 @@ func (b *binder) useEnv(env *Env) func() {
 // of the bounds on one evaluation, and back.
 func (env *Env) takeCount(from *Env) {
 	env.steps, env.depth, env.objects, env.limit = from.steps, from.depth, from.objects, from.limit
-	env.text = from.text
+	if from.text != nil {
+		t := env.textRun()
+		t.made, t.filling = from.text.made, slices.Clip(from.text.filling)
+	}
 }
 
 // openIn reports whether sym depends on a parameter of a class that a

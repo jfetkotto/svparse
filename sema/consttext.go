@@ -124,12 +124,34 @@ func (b *binder) textLimit(at ast.Expr, format string, args ...any) (Const, bool
 	return Const{}, false
 }
 
+// textRun is what one evaluation does with strings. Few do anything, so an Env
+// has it on the side.
+type textRun struct {
+	// made adds up the bytes of the strings made since those held were last
+	// counted, those among them (see binder.holdsText), and entry is what it
+	// was when the outermost evaluation began (see Env.nest).
+	made, entry int
+	// filling holds the lists of values being worked out (see binder.fill).
+	filling []*[]Const
+	// refused holds the parameters whose value the evaluation refused (see
+	// binder.eval), which it then does not work out again: each of "{B, B}"
+	// would, and so on up a chain of them.
+	refused map[*Symbol]bool
+}
+
+func (env *Env) textRun() *textRun {
+	if env.text == nil {
+		env.text = &textRun{}
+	}
+	return env.text
+}
+
 // madeText counts a string of n characters just made against the bounds on the
 // evaluation. The next expression evaluated checks them (see binder.evalIn).
 func (b *binder) madeText(n int) {
 	env := b.environment()
 	env.steps += n / textPerStep
-	env.text += textSize(n)
+	env.textRun().made += textSize(n)
 }
 
 // textSize is the memory a constant string of n characters takes: with its
@@ -220,11 +242,12 @@ func (b *binder) holdsText(at ast.Expr) bool {
 		h.add(it.ret, 0)
 		h.object(it.this, 0)
 	}
-	for _, list := range b.filling {
+	t := env.textRun()
+	for _, list := range t.filling {
 		h.list(*list, 0)
 	}
-	env.text = h.n
-	if env.text <= maxHeldText {
+	t.made = h.n
+	if h.n <= maxHeldText {
 		return true
 	}
 	env.limit = true
@@ -235,8 +258,9 @@ func (b *binder) holdsText(at ast.Expr) bool {
 // fill notes that the values of list are being worked out one by one, for
 // holdsText to find, until the function it returns is called.
 func (b *binder) fill(list *[]Const) func() {
-	b.filling = append(b.filling, list)
-	return func() { b.filling = b.filling[:len(b.filling)-1] }
+	t := b.environment().textRun()
+	t.filling = append(t.filling, list)
+	return func() { t.filling = t.filling[:len(t.filling)-1] }
 }
 
 // heldText adds up the text that is reachable, each string once.
@@ -329,7 +353,7 @@ func (t *ParamTexts) hold(n int) bool {
 // once: the parameters after it are as likely refused.
 func (b *binder) keepText(at ast.Expr, c Const) (int, bool) {
 	env := b.environment()
-	if env.text <= env.entryText+maxIntText {
+	if env.text == nil || env.text.made <= env.text.entry+maxIntText {
 		return 0, true
 	}
 	long := textIn(c)

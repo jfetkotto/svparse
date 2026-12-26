@@ -1315,8 +1315,8 @@ func (it *interp) holdsWhole(l *lval) bool {
 // not and refuse is set, it reports a limit of this tool.
 func (it *interp) draw(at ast.Node, n int, refuse bool) bool {
 	env := it.b.environment()
-	if env.written+n <= maxConstDense {
-		env.written += n
+	if int(env.written)+n <= maxConstDense {
+		env.written += int32(n)
 		return true
 	}
 	if refuse {

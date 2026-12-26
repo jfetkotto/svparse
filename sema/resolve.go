@@ -111,8 +111,6 @@ type binder struct {
 	// refusing holds a frame per expression being evaluated, marked when
 	// an operand of it is refused (see eval).
 	refusing []bool
-	// filling holds the lists of values being worked out (see binder.fill).
-	filling []*[]Const
 	// hierarchical, if set, is told that a name leading into another
 	// instance was bound (see Instance.UsedHierarchy).
 	hierarchical *bool

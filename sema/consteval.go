@@ -179,23 +179,16 @@ type Env struct {
 	// the static class properties, and objects how many objects exist.
 	cur     *interp
 	statics map[*Symbol]Const
-	objects int
+	objects int32
 	// written counts the values held one by one in arrays too large to
 	// hold whole (see interp.setPath), against maxConstDense.
-	written int
-	// text adds up the bytes of the strings made since those held were last
-	// counted, those among them (see binder.holdsText).
-	text  int
-	cache map[*Symbol]Const
+	written int32
+	cache   map[*Symbol]Const
 	// tc holds the types resolved with these values: a typedef whose size
 	// names a parameter differs from one environment to the next.
 	tc     *typeCache
 	active map[*Symbol]bool
 	limit  bool
-	// refused holds the parameters whose value this evaluation refused (see
-	// binder.eval), which it then does not work out again: each of "{B, B}"
-	// would, and so on up a chain of them.
-	refused map[*Symbol]bool
 	// specLimited is set once a question asked in this environment met a
 	// limit on specializations (see binder.answered), and specRecursion adds
 	// up specChain.recursion. They fit where limit leaves room.
@@ -205,9 +198,10 @@ type Env struct {
 	// entrySteps and entryObjects are the counters when the outermost evaluation
 	// began (see nest).
 	entrySteps   int
-	entryObjects int
-	entryWritten int
-	entryText    int
+	entryObjects int32
+	entryWritten int32
+	// text is what this evaluation does with strings, nil until it does.
+	text *textRun
 	// memo holds the values of constant function calls already made (see
 	// callMemo); effects counts the writes to class statics and the objects
 	// made, which a call that did either must not be remembered across.
@@ -504,18 +498,21 @@ func (b *binder) evaluation() func() {
 	env := b.environment()
 	if env.nest == 0 {
 		env.entrySteps, env.entryObjects, env.entryWritten = env.steps, env.objects, env.written
-		env.entryText = env.text
+		if env.text != nil {
+			env.text.entry = env.text.made
+		}
 	}
 	env.nest++
 	return func() {
 		env.nest--
 		if env.nest == 0 {
 			env.steps, env.objects, env.written = env.entrySteps, env.entryObjects, env.entryWritten
-			if env.text > env.entryText+maxIntText {
-				env.memo = nil // not to hold long arguments and results for good
+			if t := env.text; t != nil {
+				if t.made > t.entry+maxIntText {
+					env.memo = nil // not to hold long arguments and results for good
+				}
+				t.made, t.refused = t.entry, nil
 			}
-			env.text = env.entryText
-			env.refused = nil
 			env.limit = false
 		}
 	}
@@ -621,7 +618,7 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 		b.errorf(diag.CodeConstantLimit, "", pos, "constant evaluation exceeded %d steps", env.MaxSteps)
 		return Const{}, false
 	}
-	if env.text > 2*maxHeldText && !b.holdsText(be.Source()) {
+	if env.text != nil && env.text.made > 2*maxHeldText && !b.holdsText(be.Source()) {
 		return Const{}, false
 	}
 	c, ok := b.evalNode(be)
@@ -856,7 +853,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		env.cache[sym] = c
 		return c, true
 	}
-	if env.refused[sym] {
+	if env.text != nil && env.text.refused[sym] {
 		b.refuse()
 		return Const{}, false
 	}
@@ -889,10 +886,11 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	c, ok := b.evalText(info.bound)
 	if !ok {
 		if b.refusedOperand() {
-			if env.refused == nil {
-				env.refused = map[*Symbol]bool{}
+			t := env.textRun()
+			if t.refused == nil {
+				t.refused = map[*Symbol]bool{}
 			}
-			env.refused[sym] = true
+			t.refused[sym] = true
 		}
 		return Const{}, false
 	}
