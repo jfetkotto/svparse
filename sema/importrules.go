@@ -218,15 +218,28 @@ func (c *nameChecker) declaredAfterImportUse(name string, at ast.Position, sym *
 	if sc == nil || sym.Decl == nil {
 		return false
 	}
-	imps, _ := c.wildcardImports(sc, name)
-	for _, imp := range imps {
-		if writtenBefore(imp.Pos(), at) {
+	for i, pkg := range sc.wildcards {
+		if i >= len(sc.wildcardPos) || !c.above(sc.wildcardPos[i], at) {
+			continue
+		}
+		if _, ok := c.m.packageMember(pkg, name, nil); ok {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "26.3", Severity: diag.Error, Range: sym.Decl.Pos(),
-				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here", name, imp.Package, name)})
+				Message: fmt.Sprintf("%q is declared after a reference made %s::%s visible here", name, pkg, name)})
 			return true
 		}
 	}
 	return false
+}
+
+// above reports whether a is written before b, in the same file or in an earlier
+// one of the compilation unit (LRM 3.12.1).
+func (c *nameChecker) above(a, b ast.Position) bool {
+	if a.File == b.File {
+		return writtenBefore(a, b)
+	}
+	i, ok := c.fileOrder[a.File]
+	j, known := c.fileOrder[b.File]
+	return ok && known && i < j && a.Expansion == nil && b.Expansion == nil
 }
 
 // typeRef is the declaration a type name written at the position at in s
