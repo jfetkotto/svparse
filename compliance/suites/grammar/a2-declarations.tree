@@ -230,6 +230,10 @@
       (arg input v4 <virtual ifc #(8)> [2]))
     (function get <virtual ifc #(4)>
       (return h))))
+//= static virtual interface properties
+(class c
+  (variable a <virtual ifc #(4)> static)
+  (variable b <virtual ifc.mp> static))
 //= transitions that are only a repetition
 (module m
   (covergroup cg event=@(posedge clk)

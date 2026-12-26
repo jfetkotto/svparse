@@ -557,3 +557,16 @@ func TestQualifiersBeforePureVirtual(t *testing.T) {
 		t.Fatalf("unexpected member after the prototypes: %+v", cls.Body[2])
 	}
 }
+
+func TestStaticVirtualInterfaceProperty(t *testing.T) {
+	cls := classDecl(t, "class c;\nstatic virtual bus #(3) a;\nprotected static virtual interface bus.mp b, d;\nvirtual bus e;\nendclass")
+	want := map[string]bool{"a": true, "b": true, "d": true, "e": false}
+	if len(cls.Body) != len(want) {
+		t.Fatalf("expected %d members, got %+v", len(want), cls.Body)
+	}
+	for _, d := range cls.Body {
+		if v, ok := d.(*ast.Variable); !ok || v.IsStatic != want[v.Name] {
+			t.Errorf("%+v", d)
+		}
+	}
+}

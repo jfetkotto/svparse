@@ -516,13 +516,16 @@ func (p *parser) parseQualifiedDecl() ([]ast.Decl, bool) {
 		for p.peek().Text != "virtual" {
 			p.advance()
 		}
-		if p.peekAt(1).Text == "interface" && p.peekAt(2).Kind == token.KindIdent {
-			return p.parseVirtualInterfaceDecl()
+		if p.peekAt(1).Kind != token.KindIdent && (p.peekAt(1).Text != "interface" || p.peekAt(2).Kind != token.KindIdent) {
+			return nil, false
 		}
-		if p.peekAt(1).Kind == token.KindIdent {
-			return p.parseVirtualInterfaceDecl()
+		decls, ok := p.parseVirtualInterfaceDecl()
+		for _, d := range decls {
+			if v, isVar := d.(*ast.Variable); isVar {
+				v.IsStatic = quals["static"] // one for all objects (LRM 8.9)
+			}
 		}
-		return nil, false
+		return decls, ok
 	}
 
 	for range n {
