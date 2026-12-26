@@ -243,6 +243,9 @@ type Model struct {
 	// enumOwners holds, per scope, the typedef that declares each enum
 	// written in it; see typedefOwning.
 	enumOwners sync.Map // *Scope to map[*ast.Enum]*Symbol
+	// modportPorts holds the symbol that stands for each ".name(expr)" of a
+	// modport (see Model.modportPort).
+	modportPorts sync.Map // *ast.ModportItem to *Symbol
 	// iterMu guards iterScopes and iterIndex, madeMu the synthetic expressions
 	// and upMu upward (see sharing).
 	iterMu, madeMu, upMu sync.Mutex

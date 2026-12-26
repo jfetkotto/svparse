@@ -79,7 +79,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		}
 		given[canonName(name)] = po.ValueExpr
 	}
-	here := &binder{m: b.m, scope: args.scope, env: args.env, tc: args.tc, quiet: true, building: b.building}
+	here := &binder{m: b.m, scope: args.scope, env: args.env, tc: args.tc, quiet: true, building: b.building, outer: b.around()}
 	defer here.evaluation()()
 	chain, starts := b.chain()
 	if starts {
@@ -99,7 +99,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		}
 		defer p.done()
 	}
-	inside := onChain(&binder{m: b.m, scope: sym.Child, quiet: true, building: b.building}, chain)
+	inside := onChain(&binder{m: b.m, scope: sym.Child, quiet: true, building: b.building, outer: b.around()}, chain)
 	defer inside.evaluation()()
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
@@ -140,7 +140,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 			if src != nil && chain.probe == nil && len(b.m.defaultDependsOn(sym.Child, p).params) > 0 {
 				// It has the values given to the parameters before it, and
 				// those around the class (LRM 6.20.3, 8.25).
-				by = &binder{m: b.m, scope: sym.Child, env: so(), tc: so().types(), quiet: true, building: b.building}
+				by = &binder{m: b.m, scope: sym.Child, env: so(), tc: so().types(), quiet: true, building: b.building, outer: b.around()}
 				defer by.evaluation()()
 			}
 		}
@@ -151,7 +151,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 			var v Type
 			if byDefault && chain.probe == nil {
 				so()
-				v = by.followParam(psym, &binder{m: b.m, env: spenv, building: b.building}, func() Type { return by.typeFromName(src) })
+				v = by.followParam(psym, &binder{m: b.m, env: spenv, building: b.building, outer: b.around()}, func() Type { return by.typeFromName(src) })
 			} else {
 				v = by.typeFromName(src)
 			}
@@ -259,7 +259,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 			// the model's cache.
 			target = inside.typeOfSymbol(psym)
 		} else {
-			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building}
+			at := &binder{m: b.m, scope: cs, env: env, tc: env.types(), quiet: true, building: b.building, outer: b.around()}
 			defer at.evaluation()()
 			target = at.typeOfParam(psym)
 			if len(at.diags()) != 0 {
@@ -271,7 +271,7 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 		}
 		// What binding reports is kept apart, to find in it a value that
 		// cannot be assigned to the parameter's type (LRM 6.20.2).
-		ab := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical}
+		ab := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
 		be := ab.bindAssign(target, e)
 		ds := ab.diags()
 		b.set.AddAll(ds)
@@ -358,6 +358,27 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 	if !t.specialized() {
 		return f()
 	}
+	of := given{params: t.params, types: t.types, lacks: t.lacks}
+	if b.probing() != nil {
+		of.class = t.declared()
+	}
+	return b.withGiven(of, sym, value, at, f)
+}
+
+// given is what a specialization of a class, or a virtual interface type,
+// gives the parameters its members see.
+type given struct {
+	params map[*Symbol]Const
+	types  map[*Symbol]Type
+	lacks  map[*Symbol]bool
+	// class is the class as declared, for a probe of the name check, and iface
+	// the scope of the interface.
+	class *Class
+	iface *Scope
+}
+
+// withGiven is inSpecialization for the values of.
+func (b *binder) withGiven(of given, sym *Symbol, value bool, at ast.Position, f func() specResult) (r specResult) {
 	none := specResult{typ: unfollowed}
 	chain, starts := b.chain()
 	if starts {
@@ -371,19 +392,19 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 		// A value may depend on the parameters through a constant function
 		// that takes one branch or another, and the types may differ, but
 		// what is written of the class is the same.
-		if !p.follow(probeRef{sym: sym, site: specSite{class: t.declared()}, value: value}, true) {
+		if !p.follow(probeRef{sym: sym, site: specSite{class: of.class, iface: of.iface}, value: value}, true) {
 			return none
 		}
 		defer p.done()
 	} else {
 		if starts || chain.atDefault() {
-			if b.m.gaveUp(chain, sym, value, t.params, t.types) {
+			if b.m.gaveUp(chain, sym, value, of.params, of.types) {
 				return none
 			}
-			defer b.m.giveUp(chain, sym, value, t.params, t.types)
+			defer b.m.giveUp(chain, sym, value, of.params, of.types)
 		}
 		var open bool
-		if r, open = chain.follow(b, sym, value, t.params, t.types); !open {
+		if r, open = chain.follow(b, sym, value, of.params, of.types); !open {
 			if r.typ == unfollowed && !chain.ended() && sym.Kind == SymParameter && chain.reports && !chain.unsure {
 				b.dependsOnItself(sym)
 			}
@@ -399,9 +420,12 @@ func (b *binder) inSpecialization(t *Class, sym *Symbol, value bool, at ast.Posi
 		}()
 	}
 	ie := chain.newEnv()
-	ie.Params, ie.Types, ie.Unset = t.params, t.types, t.lacks
+	ie.Params, ie.Types, ie.Unset = of.params, of.types, of.lacks
+	if of.iface != nil {
+		ie.ofClasses().defaults = of.iface
+	}
 	if chain.probe != nil {
-		chain.probe.sites[ie] = specSite{class: t.declared()}
+		chain.probe.sites[ie] = specSite{class: of.class, iface: of.iface}
 	}
 	if b.env != nil {
 		ie.MaxSteps = b.env.MaxSteps

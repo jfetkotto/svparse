@@ -137,6 +137,11 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 
 	// Actual arguments are evaluated in the caller's frame, before the callee's
 	// variables replace it.
+	if l := n.later; l != nil {
+		now := *n
+		b.withScope(l.in, func() { now.Args, now.Formals = b.bindActuals(l.args, sym, l.of) })
+		n = &now
+	}
 	actual := make([]*Const, len(fn.Args))
 	for i, a := range n.Args {
 		fi := i

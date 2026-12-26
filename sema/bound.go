@@ -54,6 +54,9 @@ type BName struct {
 	// Hierarchical marks a parameter named through the hierarchy whose value
 	// cannot be known from here, so it is not a constant (LRM 6.20.2).
 	Hierarchical bool
+	// mayInherit marks a name that a base class not known here may declare (see
+	// Model.mayInherit), so that Sym may not be what it means.
+	mayInherit bool
 	// Spec, if set, is the specialization of a class with parameters that
 	// "C#(4)::P" reads the member Sym through (LRM 8.25.1): it has that
 	// specialization's value, not the default. Sym may be inherited.
@@ -165,6 +168,9 @@ type BCall struct {
 	// it is passed to (a named argument need not come in order). It is set for
 	// a call of a declared function or task.
 	Formals []int
+	// later, if set, are the arguments still to be bound (see
+	// binder.mayBeLeftOut).
+	later *laterActuals
 	// With is an array method's "with (expr)" clause, bound with Iter (the
 	// iterator, "item" or the name the call gives) and IterIndex (its
 	// "item.index") in scope (LRM 7.12.4). Nil without a clause.
@@ -176,8 +182,16 @@ type BCall struct {
 	Spec *Class
 }
 
-// laterType is the argument of a $bits, a type written in scope in, that is
-// worked out only when the call is evaluated (see binder.sizeLater).
+// laterActuals are the actual arguments of a call written in scope in, of a
+// method reached through the class of.
+type laterActuals struct {
+	args []ast.Expr
+	in   *Scope
+	of   *Class
+}
+
+// laterType is the first argument of a $bits or the like, written in scope in,
+// that is worked out only when the call is evaluated (see binder.sizeLater).
 type laterType struct {
 	exprInfo
 	in *Scope

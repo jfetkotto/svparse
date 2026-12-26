@@ -1044,7 +1044,7 @@ lrm/ch6/6.18-class-typedef-through-argument-of-own-base.sv	wrong-line	bugfix/bas
 lrm/ch6/6.18-class-typedef-through-parameter-default.sv	wrong-line	bugfix/class-parameter-default-cycle: a parameter default that needs itself is reported where a use needs the default, not at its declaration (6.18)
 lrm/ch6/6.20.1-localparam-needs-itself-in-an-operand.sv	false-accept	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is not reported (6.20.1)
 lrm/ch6/6.24.1-cast-to-macro-argument.sv	false-reject	bugfix/tick-in-macro-text: the lexer reports a tick before white space where the macro is defined, though the bracket of the cast (6.24.1) may come from an argument (22.5.1)
-lrm/ch8/8.25-localparam-through-next-specialization.sv	false-accept	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is not reported (6.20.1)
+lrm/ch8/8.25-localparam-through-next-specialization.sv	wrong-line	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is reported as a limit at its use, not where it is declared (6.20.1)
 lrm/ch10/10.9-size-before-assignment-pattern.sv	false-accept	bugfix/size-before-assignment-pattern: the lexer drops the size of "8'{" (10.9)
 lrm/ch22/22.6-ifdef-name-on-next-line.sv	false-accept	bugfix/ifdef-condition-starts-on-next-line: a condition that starts on the line after the `ifdef is taken from there; a directive is all on one line (22.2)
 lrm/ch29/29.3.4-udp-overlapping-rows.sv	false-accept	bugfix/udp-overlapping-rows: only identical UDP rows are checked for conflicting outputs, not rows that overlap through ? or an edge shorthand (29.3.4)

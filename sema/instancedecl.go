@@ -67,11 +67,13 @@ func (in *Instance) CheckSizes(s *Scope, d ast.Node) []diag.Diagnostic {
 	return nil
 }
 
-// limitsOnly keeps the limits of this tool that resolving a type reported.
+// limitsOnly keeps the limits of this tool that resolving a type reported, and
+// that it needs itself with the values the instance has (LRM 6.18), which no
+// check of the declaration alone finds.
 func limitsOnly(ds []diag.Diagnostic) []diag.Diagnostic {
 	var out []diag.Diagnostic
 	for _, d := range ds {
-		if d.Code == diag.CodeInvalidType && d.Clause == "" {
+		if d.Code == diag.CodeInvalidType && d.Clause == "" || d.Form == tooManySpecs || d.Form == needsItself {
 			out = append(out, d)
 		}
 	}
@@ -81,7 +83,7 @@ func limitsOnly(ds []diag.Diagnostic) []diag.Diagnostic {
 // sizeLimits reports a dimension of a declaration that is more than this tool
 // allows, with the sizes the instance gives its parameters: a vector wider than
 // maxWidth bits, an unpacked dimension of more than maxElems elements, or one
-// that makes an array larger than maxObjectBits. All are limits of this tool,
+// that makes an array larger than maxObjectBits. These are limits of this tool,
 // not rules (LRM 6.9.1 and 7.4.2 let an implementation set them), so they cite
 // no clause. Such a type is not modelled, so what is said of its uses is left
 // out; reporting it here keeps that from being silent. A limit makes the type

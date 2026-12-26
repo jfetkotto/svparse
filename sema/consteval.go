@@ -739,7 +739,7 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 		if c, ok := env.Params[n.Sym]; ok {
 			return c, true // of the block around a class (see Model.around)
 		}
-		if b.unknownAround(n.Sym) {
+		if n.mayInherit || b.unknownAround(n.Sym) {
 			return b.noValue()
 		}
 	}
@@ -776,9 +776,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if in := env.Instance; in != nil && in != env && sym.Scope != nil {
 		switch sym.Scope.Kind {
 		case ScopeModule, ScopeInterface, ScopeProgram:
-			savedEnv, savedTC := b.env, b.tc
-			b.env, b.tc = in, in.types()
-			defer func() { b.env, b.tc = savedEnv, savedTC }()
+			defer b.useEnv(in)()
 			defer b.evaluation()()
 			return b.paramValue(sym)
 		}

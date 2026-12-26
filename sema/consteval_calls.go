@@ -33,15 +33,15 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	if n.Sym != nil || n.Method != "" || len(n.Name) == 0 || n.Name[0] != '$' {
 		return b.notConst("20.8", n.src, "a call of %q is not a constant expression", n.Name)
 	}
+	if len(n.Args) > 0 {
+		if l, ok := n.Args[0].(*laterType); ok {
+			now := *n
+			now.Args = append(b.laterArgs(l), n.Args[1:]...)
+			n = &now
+		}
+	}
 	switch n.Name {
 	case "$bits":
-		if len(n.Args) == 1 {
-			if l, ok := n.Args[0].(*laterType); ok {
-				now := *n
-				now.Args = b.laterArgs(l)
-				n = &now
-			}
-		}
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
 		// type is a parameter's, known only now: the same diagnostic.
@@ -307,6 +307,9 @@ func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
 		return Const{}, false
 	}
 	v, ok := f(t)
+	if !ok && b.around() != nil && Resolve(t) == Invalid {
+		return Const{}, false // what is wrong with it is said where it is declared
+	}
 	if !ok {
 		return b.notConst("20.6", n.src, "%s of %s is not known at compile time", n.Name, t)
 	}

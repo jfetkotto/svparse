@@ -128,6 +128,10 @@ type binder struct {
 	// which specialization a name is of, with no environment that has one
 	// (see ask).
 	asked *specChain
+	// outer is the chain that b was on when what it works on now left it: for
+	// an environment that has none, such as that of another instance, or for
+	// an entry of the model's cache (see around).
+	outer *specChain
 	// upCalls, set by the name check only, collects the calls of tasks and
 	// functions that are not visible where they are written (see
 	// upwardCall).
@@ -426,7 +430,7 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 	if sym == nil && (t.PackageQualifier == "" || sameName(t.PackageQualifier, "std")) {
 		if c, ok := builtinClasses[canonName(t.Name)]; ok {
 			if c.Name == "mailbox" && len(t.ParamOverrides) == 1 && t.ParamOverrides[0].ValueExpr != nil {
-				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+				sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 				if et := sub.typeFromName(t.ParamOverrides[0].ValueExpr); !unknownType(et) && !isTypeParam(Resolve(et)) {
 					spec := *c
 					spec.Generic, spec.Elem = c, et
@@ -463,7 +467,7 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		b.checkSpecialisation(t, sym)
 		args := b
 		if t.PackageQualifier != "" || b.m.heir(b.scope, sym) != nil {
-			args = &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+			args = &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 		}
 		return b.reached(t, sym, func() Type { return b.specializeWith(sym, b.classType(sym), t.ParamOverrides, t.Position, args) })
 	case SymTypeParam:
@@ -531,7 +535,7 @@ func (b *binder) typedefType(sym *Symbol) Type {
 	// (The name check's probe for cycles works everything out for itself, see
 	// specChain.)
 	if b.tc != nil && sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit) && b.probing() == nil {
-		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building}
+		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building, outer: b.around()}
 		t := sub.typedefType(sym)
 		b.set.AddAll(sub.set.Sorted())
 		return t
@@ -909,8 +913,10 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 	// A type parameter no instance can override is the type it is declared
 	// with, as a typedef is (LRM 6.20.1, 6.20.4): what is built on it is judged
 	// where it is written. One whose default names an overridable parameter
-	// resolves to that parameter, which stays unknown.
-	if decl, ok := sym.Decl.(*ast.Parameter); ok && ParamIsLocal(sym) && decl.DefaultExpr != nil {
+	// resolves to that parameter, which stays unknown. So is one of an interface
+	// looked at through a virtual interface that gives it none (LRM 25.9).
+	fixed := ParamIsLocal(sym) || b.tc != nil && b.env != nil && b.env.defaultsOf(sym.Scope)
+	if decl, ok := sym.Decl.(*ast.Parameter); ok && fixed && decl.DefaultExpr != nil {
 		busy := tc.working()
 		if busy[sym] {
 			return Invalid

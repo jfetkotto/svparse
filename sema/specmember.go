@@ -44,7 +44,13 @@ func (b *binder) inClass(t *Class, sym *Symbol, value bool, at ast.Position, f f
 	}
 	run := f
 	if cs, ds := b.scopeOfClass(t), declaringClass(sym); cs != nil && ds != cs && b.m.inherits(cs, ds) {
-		run = func() specResult { return b.inClass(b.baseOf(cs), sym, value, at, f) }
+		run = func() specResult {
+			base := b.baseOf(cs)
+			if c := b.onChain(); c != nil && c.ended() {
+				return specResult{typ: unfollowed} // the base may be only what stands for it
+			}
+			return b.inClass(base, sym, value, at, f)
+		}
 		if !t.specialized() {
 			return run()
 		}
@@ -113,9 +119,9 @@ func (b *binder) unasked(f func() specResult) func() specResult {
 		return f
 	}
 	return func() specResult {
-		asked := b.asked
-		b.asked = nil
-		defer func() { b.asked = asked }()
+		asked, outer := b.asked, b.outer
+		b.asked, b.outer = nil, b.around()
+		defer func() { b.asked, b.outer = asked, outer }()
 		return f()
 	}
 }
@@ -207,6 +213,7 @@ func (b *binder) memberEnv(t *Class, sym *Symbol, depth int) *Env {
 		if own := env.chain == nil; ok && own && e.chain.idle() {
 			// Of an earlier question, which this one does not go on with.
 			ok, e.chain.specBudget = !e.chain.failed(true), specBudget{}
+			e.chain.within(b.around())
 		}
 		if !ok {
 			chain, _ := b.chain()
@@ -246,12 +253,13 @@ func (b *binder) memberEnv(t *Class, sym *Symbol, depth int) *Env {
 
 // useEnv makes env the environment of b until what it returns is called.
 func (b *binder) useEnv(env *Env) func() {
-	e, tc := b.env, b.tc
+	e, tc, outer := b.env, b.tc, b.outer
 	if env == e {
 		return func() {}
 	}
+	b.outer = b.around()
 	b.env, b.tc = env, env.types()
-	return func() { b.env, b.tc = e, tc }
+	return func() { b.env, b.tc, b.outer = e, tc, outer }
 }
 
 // takeCount gives env, in which a call made in from is run, what from has used
@@ -333,15 +341,26 @@ func (b *binder) baseOf(cs *Scope) *Class {
 	}
 	busy[ext] = true
 	defer delete(busy, ext)
-	sub := &binder{m: b.m, scope: cs, env: b.env, tc: b.tc, quiet: true, building: b.building, asked: b.asked}
+	sub := &binder{m: b.m, scope: cs, env: b.env, tc: b.tc, quiet: true, building: b.building, asked: b.asked, outer: b.around()}
 	base := declared
 	if t, ok := Resolve(sub.resolveType(ext)).(*Class); ok && b.scopeOfClass(t) == sup {
 		base = t // the name means the same as it does to the lookup of members
 	}
+	b.takeCircular(sub)
 	if c := sub.onChain(); c == nil || !c.failed(true) {
 		keep(b, tc, byNode, ast.Node(ext), Type(base))
 	}
 	return base
+}
+
+// takeCircular adds the parameters that sub, whose other findings are dropped,
+// found to need themselves: nothing has their value for a use to say so of.
+func (b *binder) takeCircular(sub *binder) {
+	for _, d := range sub.diags() {
+		if d.Code == diag.CodeCircularParameter {
+			b.set.Add(d)
+		}
+	}
 }
 
 // currentClass is the class with scope cs, which is around b.scope, as b looks
@@ -421,7 +440,7 @@ func (b *binder) surroundings(sym *Symbol, params map[*Symbol]Const, types map[*
 	if len(names) == 0 || b.probing() != nil {
 		return nil
 	}
-	in := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+	in := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 	defer in.evaluation()()
 	for _, p := range names {
 		if !in.surrounding(p, params, types) {
@@ -546,7 +565,7 @@ func (b *binder) scopeClass(segs []string, over func(i int) []ast.ParamOverride,
 		if cur == nil {
 			t = b.classNamed(sym, over(i), i == 0, at, b)
 		} else {
-			args := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+			args := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 			t = b.typeIn(cur, sym, at, func() Type { return b.classNamed(sym, over(i), false, at, args) })
 		}
 		cl, ok := Resolve(t).(*Class)

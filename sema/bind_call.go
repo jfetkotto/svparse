@@ -189,6 +189,10 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol, in *Class) BoundExpr {
 	}
 	b.checkArguments(e, sym)
 	n := &BCall{exprInfo: exprInfo{b.returnTypeIn(in, sym, e.Pos()), e}, Name: sym.Name, Sym: sym, Spec: b.callClass(in, sym)}
+	if in != nil && len(e.Args) > 0 && b.mayBeLeftOut() {
+		n.later = &laterActuals{e.Args, b.scope, in}
+		return n
+	}
 	n.Args, n.Formals = b.bindActuals(e.Args, sym, in)
 	return n
 }
@@ -601,13 +605,35 @@ func arrayMethod(elem Type, name string) Type {
 	return Invalid
 }
 
-// sizeLater reports whether args, those of a $bits, are a type to work out only
-// when the call is evaluated. In a constant function that works out a member of
-// a specialization, the arm of "return (i <= 0) ? 0 : $bits(C#(i-1)::A);" that
-// is not taken is not evaluated (LRM 11.3.5), and working it out all the same
-// would go on without end.
+// sizeQueries are the system functions that give the int size or a bound of
+// their first argument, a type or an expression (LRM 20.6.2, 20.7).
+var sizeQueries = map[string]bool{
+	"$bits": true, "$size": true, "$left": true, "$right": true, "$low": true,
+	"$high": true, "$increment": true, "$dimensions": true, "$unpacked_dimensions": true,
+}
+
+// mayBeLeftOut reports whether b binds what an evaluation may leave out, for a
+// member of a specialization. The arm of "(i <= 0) ? 0 : $bits(C#(i-1)::A)" that
+// is not taken is not evaluated (LRM 11.3.5), and working out all the same what
+// the type of the arm does not need would go on without end.
+func (b *binder) mayBeLeftOut() bool {
+	return b.optional > 0 && b.env != nil && b.env.chain != nil && b.env.chain.probe == nil
+}
+
+// sizeLater reports whether the first of args, those of a call of one of
+// sizeQueries, is to be worked out only when the call is evaluated: it may be
+// left out, or it is a type in a constant function that works out a member of a
+// specialization, where a statement may be left out too.
 func (b *binder) sizeLater(args []ast.Expr) bool {
-	if len(args) != 1 || b.env == nil || b.env.cur == nil || b.env.chain == nil || b.env.chain.probe != nil {
+	if len(args) == 0 || b.env == nil || b.env.chain == nil || b.env.chain.probe != nil {
+		return false
+	}
+	if b.mayBeLeftOut() {
+		_, empty := args[0].(*ast.Empty)
+		_, named := args[0].(*ast.NamedArg)
+		return !empty && !named
+	}
+	if b.env.cur == nil {
 		return false
 	}
 	switch a := args[0].(type) {
@@ -623,8 +649,9 @@ func (b *binder) sizeLater(args []ast.Expr) bool {
 // self-determined; some, like $bits, accept a type.
 func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr {
 	n := &BCall{exprInfo: exprInfo{Invalid, e}, Name: name}
-	if name == "$bits" && b.sizeLater(args) {
-		n.typ, n.Args = typeInt, []BoundExpr{&laterType{exprInfo{Invalid, args[0]}, b.scope}}
+	if sizeQueries[name] && b.sizeLater(args) {
+		n.typ = typeInt
+		n.Args = append([]BoundExpr{&laterType{exprInfo{Invalid, args[0]}, b.scope}}, b.bindArgsSelf(args[1:])...)
 		return n
 	}
 	n.Args = b.bindArgsSelf(args)

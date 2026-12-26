@@ -1153,6 +1153,29 @@ func (m *Model) hasOpenBase(cs *Scope) bool {
 	return true
 }
 
+// mayInherit reports whether name, which means sym where it is written at at in
+// scope s, may be a member of a class around it instead: one inside the scope
+// of sym with an open base (see hasOpenBase), whose members come before what is
+// around the class (LRM 8.25, 23.9). What sym is says nothing about the name
+// then.
+func (m *Model) mayInherit(s *Scope, name string, at ast.Position, sym *Symbol) bool {
+	for n := 0; s != nil && s != sym.Scope && n < 10000; s, n = s.Parent, n+1 {
+		if r, ok := s.imported(name, 0, &at); ok && r.Symbol == sym {
+			return false
+		}
+		if s.Kind != ScopeClass || !m.hasOpenBase(s) {
+			continue
+		}
+		for k, i := m.superScope(s), 0; k != nil && i < baseChainLimit; k, i = m.superScope(k), i+1 {
+			if k == sym.Scope {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // openStep is what hasOpenBase learns from the class scope k alone: whether
 // the chain ends at k (end), and then whether it is open.
 func (m *Model) openStep(k *Scope) (open, end bool) {

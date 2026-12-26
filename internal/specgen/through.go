@@ -11,9 +11,10 @@ import (
 // handles, typedefs of classes, base classes, methods, nested classes,
 // defaults that name earlier parameters, and the parameters and genvars of the
 // module around a class (LRM 8.25, 8.25.1, 8.13, 6.20.2, 6.20.3). Classes of
-// two packages and of a module share a few names. Each class has the same
-// members, its own or inherited, and names only classes written before it, so
-// every value ends. The values are worked out here, from the LRM alone. Right
+// two packages and of a module share a few names, and hold virtual interfaces of
+// interfaces with parameters, whose members name classes in turn (LRM 25.9).
+// Each class has the same members, its own or inherited, and names only classes
+// and interfaces written before it, so every value ends. The values are worked out here, from the LRM alone. Right
 // is what the checks must say, each once.
 func Through(seed int64) (src string, right []string) {
 	g := &through{r: rand.New(rand.NewSource(seed))}
@@ -53,6 +54,7 @@ type tExpr struct {
 type tClass struct {
 	name, scope string // scope is the package, or "" for the module
 	block       bool   // declared in the generate loop
+	iface       bool   // an interface, which has the members A, a and v alone
 	n           int
 	b, t, u     tExpr            // the defaults
 	own         map[string]tExpr // its members; the others are the base's
@@ -135,7 +137,10 @@ func (g *through) visible(c *tClass) (out []*tClass) {
 		if o == c {
 			break
 		}
-		if o.scope != "" && (c.scope == o.scope || c.scope == "") || o.scope == "" && c.scope == "" {
+		if o.iface {
+			continue // which only a handle names (see handle)
+		}
+		if o.scope != "" && (c.scope == o.scope || c.scope == "" || c.iface) || o.scope == "" && c.scope == "" {
 			out = append(out, o)
 		}
 	}
@@ -143,7 +148,7 @@ func (g *through) visible(c *tClass) (out []*tClass) {
 }
 
 func (g *through) nameOf(from, to *tClass) string {
-	if to.scope != "" && to.scope != from.scope {
+	if to.scope != "" && to.scope != from.scope && !to.iface {
 		return to.scope + "::" + to.name
 	}
 	return to.name
@@ -168,7 +173,26 @@ func (g *through) ref(c *tClass, depth int) *tRef {
 	if len(ok) == 0 {
 		return nil
 	}
-	r := &tRef{to: ok[g.r.Intn(len(ok))]}
+	return g.args(c, ok[g.r.Intn(len(ok))], depth)
+}
+
+// virtual names an interface written before c, for a handle of c.
+func (g *through) virtual(c *tClass) *tRef {
+	var ok []*tClass
+	for _, o := range g.classes {
+		if o.iface {
+			ok = append(ok, o)
+		}
+	}
+	if len(ok) == 0 || c.iface {
+		return nil
+	}
+	return g.args(c, ok[g.r.Intn(len(ok))], 1)
+}
+
+// args is to with parameters that c writes.
+func (g *through) args(c, to *tClass, depth int) *tRef {
+	r := &tRef{to: to}
 	var args []string
 	named := g.r.Intn(3) == 0
 	give := func(name string, x tExpr) *tExpr {
@@ -214,6 +238,9 @@ func (g *through) through(c *tClass, depth int, ref *tRef, by, handle string) (x
 	name := tMembers[g.r.Intn(len(tMembers))]
 	val := func(e *tEnv) int { return ref.in(e).member(name) }
 	if handle != "" {
+		if ref.to.iface && name == "g" {
+			name = "v"
+		}
 		switch name {
 		case "g":
 			return tExpr{"$bits(" + handle + ".g())", val}, false
@@ -396,6 +423,11 @@ func (g *through) class(name, scope string, block bool) {
 	put := func(format string, args ...any) { body = append(body, " "+fmt.Sprintf(format, args...)) }
 	owns := func() bool { return c.base == nil || g.r.Intn(3) == 0 }
 	for i := range g.r.Intn(3) {
+		if ref := g.virtual(c); ref != nil && g.r.Intn(3) == 0 {
+			put("static virtual %s h%d;", ref.text, i)
+			c.handles[fmt.Sprintf("h%d", i)] = ref
+			continue
+		}
 		ref := g.ref(c, 1)
 		if ref == nil {
 			break
@@ -478,6 +510,19 @@ func (g *through) class(name, scope string, block bool) {
 	g.lines = append(g.lines, strings.Join(body, "\n"), "endclass")
 }
 
+// iface writes an interface, which names the classes before it.
+func (g *through) iface(name string) {
+	c := &tClass{name: name, scope: "$unit", iface: true, n: 1 + g.r.Intn(9)}
+	g.classes = append(g.classes, c)
+	c.b = tExpr{"n * 2", func(e *tEnv) int { return e.n * 2 }}
+	c.t = tExpr{"logic [n:0]", func(e *tEnv) int { return e.n + 1 }}
+	c.u = tExpr{"T", func(e *tEnv) int { return e.t }}
+	a := g.typ(c, 0)
+	c.own = map[string]tExpr{"A": a, "a": a, "v": {"U", func(e *tEnv) int { return e.u }}}
+	g.lines = append(g.lines, fmt.Sprintf("interface %s #(int n = %d, type T = %s, int b = %s, type U = %s);\n %s\n typedef %s A;\n A a;\n U v;\nendinterface",
+		name, c.n, c.t.text, c.b.text, c.u.text, tVars, a.text))
+}
+
 func (g *through) design() {
 	names := []string{"A1", "B1", "C1", "D1"}
 	g.lines = append(g.lines, tShadows)
@@ -487,6 +532,9 @@ func (g *through) design() {
 			g.class(names[n], pkg, false)
 		}
 		g.lines = append(g.lines, "endpackage")
+		for i := range g.r.Intn(3) {
+			g.iface(fmt.Sprintf("I%s%d", pkg, i))
+		}
 	}
 	g.lines = append(g.lines, "module s #(int P = 1, type Q = bit);", "localparam int M = P * 2 + 1;", tVars)
 	for _, n := range g.r.Perm(len(names))[:g.r.Intn(4)] {

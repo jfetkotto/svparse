@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -197,26 +198,42 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 	if c.elsewhere != nil && namesAny(ovs, c.elsewhere) {
 		return // what it names is not what s has under that name
 	}
+	inherits := c.m.namesMayInherit(s, ovs)
 	b := &binder{m: c.m, scope: s, quiet: true}
 	cl, ok := b.classType(sym).(*Class)
 	if !ok || cl.Generic != nil {
 		return
 	}
-	_, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos(), b)
-	if len(bad) > 0 {
+	if _, _, bad := b.specializeArgs(sym, cl, decl, ovs, sym.Pos(), b); len(bad) > 0 && !inherits {
 		c.set.AddAll(bad)
 		return
 	}
-	if cs := enclosingClass(s); cs == nil || !c.m.hasOpenBase(cs) { // else it may inherit the name
-		for i := range ovs {
-			// A value parameter is set to an expression of constants (LRM
-			// 6.20.2).
-			if v := ovs[i].ValueExpr; v != nil && !c.m.IsTypeExpr(s, v) {
-				c.constantNames(s, v)
-				c.varyingCalls(v)
-			}
+	for i := range ovs {
+		// A value parameter is set to an expression of constants (LRM 6.20.2).
+		if v := ovs[i].ValueExpr; v != nil && !c.m.IsTypeExpr(s, v) {
+			c.constantNames(s, v)
+			c.varyingCalls(v)
 		}
 	}
+}
+
+// namesMayInherit reports whether a value in ovs, written in scope s, has a name
+// that may mean a member of a base class not known here (see mayInherit).
+func (m *Model) namesMayInherit(s *Scope, ovs []ast.ParamOverride) bool {
+	found := false
+	for i := range ovs {
+		if ovs[i].ValueExpr == nil {
+			continue
+		}
+		ast.Inspect(ovs[i].ValueExpr, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && !found && !strings.HasPrefix(id.Name, "$") {
+				sym := s.valueAt(id.Name, id.Pos())
+				found = sym != nil && m.mayInherit(s, id.Name, id.Pos(), sym)
+			}
+			return !found
+		})
+	}
+	return found
 }
 
 // namesAny reports whether a value in ovs has a name that is reports.

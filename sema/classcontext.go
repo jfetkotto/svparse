@@ -455,6 +455,9 @@ func (m *Model) badParameterList(s *Scope, sym *Symbol, ovs []ast.ParamOverride,
 			return bad(diag.CodeClassRule, "23.10.2.2", at, "parameter %q of class %q is given a value more than once", p.Name, cl.Name)
 		}
 		given[p] = true
+		if m.namesMayInherit(s, ovs[i:i+1]) {
+			continue
+		}
 		isType := m.IsTypeExpr(s, po.ValueExpr)
 		switch {
 		case p.Type.Name != "type" && isType:
@@ -491,10 +494,12 @@ func neverType(s *Scope, e ast.Expr) bool {
 	switch e := e.(type) {
 	case *ast.TypeOrExpr:
 		return neverType(s, e.X)
+	case *ast.Paren:
+		return neverType(s, e.X)
 	case *ast.Ident:
 		sym := s.valueAt(e.Name, e.Pos())
 		return sym != nil && isValueKind(sym.Kind)
-	case *ast.Literal, *ast.Binary, *ast.Unary, *ast.Concat:
+	case *ast.Literal, *ast.Binary, *ast.Unary, *ast.Conditional, *ast.Concat, *ast.Replicate, *ast.Cast, *ast.Call:
 		return true
 	}
 	return false

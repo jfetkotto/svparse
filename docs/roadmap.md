@@ -43,7 +43,9 @@ note under it. The history of how v2.0.1 was built is in git.
       (LRM 6.22.1). In a class looked at as it is declared, such a value is not
       known, where it was that of the defaults: decided so. The parameter
       values of a virtual interface tell what is worked out for two
-      specializations, or two instances of a module, apart (LRM 25.9). The
+      specializations, or two instances of a module, apart (LRM 25.9), and a
+      member reached through one is followed with them under the same limits,
+      so classes and interfaces may name each other (LRM 11.3.5, 6.18). The
       values of an enum are judged for each specialization (LRM 6.19), also
       one named only before a `::` and with `CheckAssignments` off, and a line
       that is wrong in many is reported once. A parameter list that does not
@@ -695,7 +697,9 @@ note under it. The history of how v2.0.1 was built is in git.
       reference or a typedef written by a macro, so with `typedef int a_t;`
       outside, `` `define T a_t `` and `` `T x; typedef byte a_t; `` in a
       module give x the local byte; slang takes the outer int (LRM 26.3).
-      The position of a macro's use would order it.
+      The position of a macro's use would order it. A value is not ordered
+      either: with `int x = 5;` outside, `` `define X x `` and `int y = `X; int
+      x = 2;` in a module, y has the local x (`valueBelow`).
 - [ ] `bugfix/struct-member-names-outer-type`: with `typedef int a_t;`
       outside, `typedef struct { a_t f; } a_t;` is still reported as a
       struct holding itself, as slang reports it, though by LRM 26.3 the
@@ -721,7 +725,9 @@ note under it. The history of how v2.0.1 was built is in git.
       connection of an instance, `if (1) begin : g sub u(w); int w; end`
       with an outer `w`, reported as used before its declaration, and the
       checks that look a name up for themselves (the destination of `$cast`,
-      the event of an assertion, a clocking block). Already so on devel.
+      the event of an assertion, a clocking block). An instance `sub s();`
+      below a use of `s.a` or `$bits(s)` hides an outer struct `s` too. Already
+      so on devel.
 - [ ] `bugfix/scoped-variable-in-a-constant`: a variable named with `::` or
       by a hierarchical name is not reported where a constant is needed (LRM
       11.2.1): `logic [pk::PV:0] x;`, `C#(pk::PV)::V`, `C#(C#(1)::q)::V` with
@@ -794,19 +800,17 @@ note under it. The history of how v2.0.1 was built is in git.
       int V = (n <= 1) ? 1 : n * F#(n-1)::V; endclass` gives `F#(4)::V` the
       value 24, under the limits of `sema/specchain.go` (LRM 8.25). slang gives
       the value and reports possibly infinite recursion.
-- [ ] `bugfix/interface-parameter-of-own-instance-overflow`: `interface bus
+- [x] `bugfix/interface-parameter-of-own-instance-overflow`: `interface bus
       #(W = p.W); logic [W-1:0] v; localparam int L = $bits(p.v);
       endinterface module A; if (1) begin : g bus p(); end endmodule`
-      overflows the stack: the type of the untyped `W` comes from its default,
-      which names the `W` of the instance it is in (`parameterType`,
-      `bindMember`), so nothing sees the cycle. Found by `FuzzElaborate`.
-      Already so on devel.
+      overflowed the stack. It ends now, with an error at L; slang reports
+      the `W` that needs itself (LRM 6.20.1). Done in
+      `bugfix/specialised-parameter-inside-parameterised-class`.
 - [ ] `bugfix/type-in-an-arm-of-a-constant-function`: in a constant function
-      `(i <= 0) ? 0 : $bits(C#(i-1)::A)` works the type out only if the arm is
-      taken (LRM 11.3.5), so that the recursion ends. Another query, as
-      `$size(C#(i-1)::A)`, or a cast to such a type still works it out either
-      way: the type is then given up, without a word, and the function has no
-      value. devel follows both without end.
+      `(i <= 0) ? 0 : $bits(C#(i-1)::A)`, or another size query, works the type
+      out only if the arm is taken (LRM 11.3.5), so that the recursion ends. A
+      cast to such a type, `C#(i-1)::A'(3)`, still works it out either way: the
+      type is then given up, without a word, and the function has no value.
 - [ ] `perf/class-body-specializations`: win back the time that lint takes
       since a class body names the specializations it means, where it was given
       the declared class for nothing. Medians of 12 runs, with devel before it
@@ -867,7 +871,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam
       int V = C#(i+1)::V; endclass`, or two classes whose values need each
-      other) is reported (LRM 6.20.1) only where an evaluation meets it. A
+      other) is reported (LRM 6.20.1) only where an evaluation meets it, and
+      one with ever new values as a limit at the use. A
       check of the declarations was tried and taken out: value names are not
       looked up by position yet (`bugfix/value-declared-after-use-finds-outer`),
       so it reported legal code. The LRM cases
@@ -947,8 +952,31 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/class-member-type-cycle`: the declared type of a class
       variable, or the return type of a method, that leads back to itself
       (`static logic [$bits(C#(i+1)::x):0] x;`, `static function logic
-      [$bits(C#(i+1)::f()):0] f();`) is reported only where a constant needs
-      it, as a limit; slang reports each declaration.
+      [$bits(C#(i+1)::f()):0] f();`) is reported only where a constant, or a
+      declaration of an elaborated instance, needs it, and one that is needed
+      in an initial block alone (`$bits(C#(3)::m)`) is not; slang reports each
+      declaration (LRM 6.18).
+- [ ] `bugfix/cycle-without-parameters`: a type that needs itself through a
+      class and an interface with no parameters (`class C; virtual lb h;
+      typedef logic [$bits(h.m):0] A;` with `C::A m;` in `lb`), or through a
+      hierarchical name (`logic [$bits(top.a):0] a;` in `top`), has no type and
+      nothing is said (LRM 6.18); slang reports it. Already so on devel, or an
+      overflow there.
+- [ ] `bugfix/virtual-interface-method-type`: a function called through a
+      virtual interface, `$bits(v.f())`, has no type (LRM 25.9). The expression
+      of a modport port reached through an interface port is worked out with
+      the values of the module it is named in (LRM 25.5.4).
+- [ ] `bugfix/virtual-interface-member-qualifiers`: of the qualifiers before
+      `virtual bus v;` in a class only `static` is kept, so a `local` or
+      `protected` one may be named from outside and a `const` one assigned
+      (LRM 8.18, 8.19). Already so on devel.
+- [ ] `bugfix/inherited-value-through-type-parameter-base`: a name that a class
+      inherits through a base that is its type parameter (`class E #(type P =
+      B#(3)) extends P; localparam int q = N;` with an `N` in B and another
+      outside) has no value where the outer one is a variable, and the value of
+      the outer one where that is a constant (LRM 8.25, 23.9). slang gives the
+      member of the base. A class name so inherited is judged as the outer
+      class too. Already so on devel.
 - [ ] `bugfix/body-of-a-specialization-named-in-an-expression`: elaboration
       checks the body of each specialization a declaration names, but not of
       one that is named only in an expression (`i = B#(6)::f();`) or before the
@@ -976,6 +1004,11 @@ note under it. The history of how v2.0.1 was built is in git.
       `D#(D#(1)::IV) x;` with `localparam int IV = $time;`, is accepted where
       nothing needs the value (LRM 6.20.2, 11.2.1); slang reports the
       localparam. Already so on devel.
+- [ ] `bugfix/class-parameter-given-a-varying-function`: `C#(nf()) h;` with a
+      user function `nf` that calls `$random` is accepted where nothing needs
+      the value (LRM 13.4.3, 11.2.1), and so is a value for a type parameter
+      named through a class, `.T(B#(3)::N)` (LRM 6.20.3); slang reports both.
+      Already so on devel.
 - [ ] `bugfix/sizes-in-a-class-as-declared`: the type of a member such as
       `logic [n-1:0] v;` has the shape of the defaults where the class is only
       looked at as it is declared, by an editor or for a class no instance

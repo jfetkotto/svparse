@@ -93,6 +93,7 @@ var specializationLoops = []struct {
 	{"static property", `class C #(int i = 0); static logic [$bits(C#(i+1)::x):0] x; endclass module m; localparam int S = $bits(C#(2)::x); endmodule`, []string{fmt.Sprintf(tooDeep, "x")}},
 	{"type of a method", `class C #(int i = 0); static function logic [$bits(C#(i+1)::f()):0] f(); return 0; endfunction endclass module m; localparam int S = $bits(C#(2)::f()); endmodule`, []string{fmt.Sprintf(tooDeep, "f")}},
 	{"value given by the parameter", `typedef class C; class D; localparam int V = C#(C#(1)::V)::V; endclass class C #(int i = 0); localparam int V = D::V + i; endclass module m; localparam int X = D::V; endmodule`, []string{fmt.Sprintf(paramLoop, "V")}},
+	{"value used in a module only", `class C #(int i = 0); localparam int V = C#(i+1)::V; endclass module m; logic [C#(2)::V:0] x; endmodule`, []string{fmt.Sprintf(tooDeep, "V")}},
 }
 
 // unreported are wrong too, but nothing is said of them (see
@@ -101,7 +102,6 @@ var specializationLoops = []struct {
 // overflow the stack, or would if they were followed without a bound.
 var unreported = map[string]string{
 	"value of a parameter of a module":            `module m; typedef class C; localparam int X = C#(1)::V; class C #(int i = 0); localparam int V = X; endclass logic [X:0] y; endmodule`,
-	"value used in a module only":                 `class C #(int i = 0); localparam int V = C#(i+1)::V; endclass module m; logic [C#(2)::V:0] x; endmodule`,
 	"value of two classes, used in a module only": `typedef class E; class D; localparam int V = E::V; endclass class E; localparam int V = D::V + 1; endclass module m; logic [D::V:0] x; endmodule`,
 }
 
@@ -521,7 +521,7 @@ func TestLimitsAreReportedForElaboratedInstances(t *testing.T) {
 		{"loop", pkg + `module m; for (genvar g = 1; g > -2; g--) begin : b p::C#(g)::A x; end endmodule`, limit},
 		{"typedef and type parameter", pkg + `module m; typedef p::C#(-1)::A t; localparam type T = p::C#(-1)::A; endmodule`, limit},
 
-		{"through a virtual interface", `package p; class C #(int W = 1); virtual bus#(W+1) v; typedef logic [$bits(v.d)-1:0] A; localparam int L = $bits(A); endclass endpackage interface bus #(int W = 8); logic [p::C#(W)::L-1:0] d; endinterface module m; p::C#(3)::A x; endmodule`, limit},
+		{"through a virtual interface", `package p; class C #(int W = 1); virtual bus#(W+1) v; typedef logic [$bits(v.d)-1:0] A; localparam int L = $bits(A); endclass endpackage interface bus #(int W = 8); logic [p::C#(W)::L-1:0] d; endinterface module m; p::C#(3)::A x; endmodule`, []string{fmt.Sprintf(tooDeep, "A"), fmt.Sprintf(tooDeep, "L")}},
 
 		{"default not used", pkg + `module n #(int N = -1); p::C#(N)::A x;` + size + ` endmodule module m; n #(3) u(); endmodule`, four},
 		{"large default not used", pkg + `module n #(int N = 1500); p::C#(N)::A x;` + size + ` endmodule module m; n #(3) u(); endmodule`, four},

@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/internal/ident"
 )
@@ -25,7 +27,7 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 	if !ok || !isCont {
 		return vi
 	}
-	sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building}
+	sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 	defer sub.evaluation()()
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
@@ -69,33 +71,27 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 	return vi
 }
 
-// inVirtualInterface runs f with the parameter values of the virtual
-// interface type t: those it was written with, and the defaults for the rest
-// (LRM 25.9).
-//
-// In a specialization of a class the environment made here stays on the chain
-// of the question: an interface and a class can each name the other with ever
-// new values, "virtual bus #(W+1)" and "C #(W)::A", which nothing else ends.
-func (b *binder) inVirtualInterface(t Type, f func()) {
-	var chain *specChain
-	if b.env != nil && b.probing() == nil {
-		chain = b.env.chain
-	}
+// inVirtualInterface runs f, which finds the type of sym, a member of the
+// interface that the virtual interface type t names, named at at: with the
+// parameter values t was written with, and the defaults for the rest (LRM 25.9).
+// Like a member of a specialization of a class it is a step on the chain of the
+// question: an interface can name itself, or a class that names it, with ever
+// new values, "virtual bus #(W+1)", which nothing else ends.
+func (b *binder) inVirtualInterface(t Type, sym *Symbol, at ast.Position, f func() Type) Type {
 	vi, ok := Resolve(t).(*VirtualInterface)
-	if !ok || vi.partial || len(vi.params)+len(vi.types) == 0 && chain == nil {
-		f()
-		return
+	if !ok || vi.partial {
+		return f()
 	}
-	ie := &Env{Params: vi.params, Types: vi.types}
-	if chain != nil {
-		ie.chain = chain
-		if def, ok := b.m.comp.Lookup(vi.Interface); ok {
-			ie.ofClasses().defaults = b.m.defs[def]
-		}
+	def, ok := b.m.comp.Lookup(vi.Interface)
+	if !ok || len(vi.params)+len(vi.types) == 0 && b.around() == nil && !hasTypeParam(def) {
+		return f()
 	}
-	if b.env != nil {
-		ie.MaxSteps = b.env.MaxSteps
-	}
-	defer b.useEnv(ie)()
-	f()
+	of := given{params: vi.params, types: vi.types, iface: b.m.defs[def]}
+	return b.withGiven(of, sym, false, at, func() specResult { return specResult{typ: f()} }).typ
+}
+
+// hasTypeParam reports whether def has a type parameter.
+func hasTypeParam(def *Definition) bool {
+	c, ok := def.Decl.(*ast.Container)
+	return ok && slices.ContainsFunc(c.Params, func(p ast.Parameter) bool { return p.Type.Name == "type" })
 }
