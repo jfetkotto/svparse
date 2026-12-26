@@ -15,7 +15,8 @@ import (
 // its value checked. LRM 13.4.3 bounds no loop, and 8.25 no number of
 // specializations.
 func TestSizeAndRepetitionMeetNoLimit(t *testing.T) {
-	defer debug.SetMaxStack(debug.SetMaxStack(recursionStack))
+	stack := debug.SetMaxStack(recursionStack)
+	t.Cleanup(func() { debug.SetMaxStack(stack) }) // once the parallel ones end
 	const w = `class W #(int w = 1); typedef logic [w-1:0] A; localparam int V = w; A v; endclass `
 	loop := func(body string, n, want int) string {
 		return w + fmt.Sprintf(`class P #(int n = 1); static function int f(); int s; s = 0; %s return s; endfunction localparam int F = f(); endclass module m; localparam int X = P#(%d)::F; if (X != %d) $error("w"); endmodule`, body, n, want)
@@ -53,6 +54,7 @@ func TestSizeAndRepetitionMeetNoLimit(t *testing.T) {
 		{"many instances that recurse", counted + `module n #(int P = 1, int Q = 0); C#(P)::A x; C#(P) h; if ($bits(x) != P + 1 || $bits(h.v) != P + 1) $error("w"); endmodule module m; for (genvar g = 0; g < 1000; g++) begin : b n #(.P(g % 200), .Q(g)) u(); end endmodule`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel() // the race detector makes these slow
 			src, want := proven(tc.src)
 			if got := specMessages(t, false, src); !slices.Equal(got, want) {
 				t.Errorf("%.300s\ngot  %.300q\nwant %q", src, got, want)

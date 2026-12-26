@@ -35,29 +35,32 @@ func TestRandomValuesThroughClasses(t *testing.T) {
 	if v, err := strconv.Atoi(os.Getenv("SVPARSE_SEED")); err == nil {
 		first = v
 	}
-	checked := 0
 	for seed := first; seed < first+n; seed++ {
-		src, want := specgen.Through(int64(seed))
-		if dir := os.Getenv("SVPARSE_DUMP"); dir != "" {
-			if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("t%d.sv", seed)), []byte(src), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		pkgs, module, _ := strings.Cut(src, "module s ")
-		module = "module s " + module
-		slices.Sort(want)
-		checked += len(want)
-		for _, order := range [][]string{{src}, {pkgs, module}, {module, pkgs}} {
-			for _, queryFirst := range []bool{false, true} {
-				got, wrong := throughMessages(t, queryFirst, order...)
-				if len(wrong) > 0 || !slices.Equal(got, want) {
-					missing := slices.DeleteFunc(slices.Clone(want), func(w string) bool { return slices.Contains(got, w) })
-					t.Fatalf("seed %d, %d files, queries first %v: not expected: %q\nnot said: %q\n%s", seed, len(order), queryFirst, wrong, missing, specgen.Numbered(src))
+		t.Run(strconv.Itoa(seed), func(t *testing.T) {
+			t.Parallel() // the race detector makes these slow
+			src, want := specgen.Through(int64(seed))
+			if dir := os.Getenv("SVPARSE_DUMP"); dir != "" {
+				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("t%d.sv", seed)), []byte(src), 0o644); err != nil {
+					t.Fatal(err)
 				}
 			}
-		}
+			pkgs, module, _ := strings.Cut(src, "module s ")
+			module = "module s " + module
+			slices.Sort(want)
+			if len(want) == 0 {
+				t.Fatal("nothing to check")
+			}
+			for _, order := range [][]string{{src}, {pkgs, module}, {module, pkgs}} {
+				for _, queryFirst := range []bool{false, true} {
+					got, wrong := throughMessages(t, queryFirst, order...)
+					if len(wrong) > 0 || !slices.Equal(got, want) {
+						missing := slices.DeleteFunc(slices.Clone(want), func(w string) bool { return slices.Contains(got, w) })
+						t.Fatalf("seed %d, %d files, queries first %v: not expected: %q\nnot said: %q\n%s", seed, len(order), queryFirst, wrong, missing, specgen.Numbered(src))
+					}
+				}
+			}
+		})
 	}
-	t.Logf("%d designs, %d values", n, checked)
 }
 
 // throughMessages is what is said of the design in files: the values that are

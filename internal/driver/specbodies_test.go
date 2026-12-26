@@ -82,6 +82,7 @@ func TestFindingsInBodiesOfSpecializations(t *testing.T) {
 			[]string{`enum member "B" has the same value 1 as "A" (6.19)`, `the value of enum member "B" does not fit the base type, which holds 0 to 3 (6.19)`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel() // the race detector makes these slow
 			back := func(s []string) []string {
 				s = slices.Clone(s)
 				slices.Reverse(s)
