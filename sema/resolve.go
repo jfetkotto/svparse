@@ -644,11 +644,7 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	case *ast.Enum:
 		en := &Enum{Name: name, decl: d}
 		keep(b, tc, byPos, key, Type(en))
-		in := b.scope
-		if s, ok := b.m.enumsIn[n]; ok {
-			in = s
-		}
-		b.withScope(in, func() { b.buildEnum(en, n) })
+		b.withScope(b.m.enumScope(b.scope, n), func() { b.buildEnum(en, n) })
 		return en
 	}
 	return Invalid
@@ -1239,6 +1235,9 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			if sym.Port != nil {
 				d = sym.Port // with an inherited type
 			}
+			if _, let := sym.Scope.Node.(*ast.Let); let && d.Type.Name == "" && len(d.Type.PackedDims) == 0 {
+				break // it has the type of what each use gives it (LRM 11.12)
+			}
 			if rv, ok := sym.Redeclared.(*ast.Variable); ok && d.Type.Name == "" {
 				t = b.varType(&rv.Type, append(append([]ast.Dim(nil), rv.UnpackedDims...), d.UnpackedDims...))
 			} else {
@@ -1263,11 +1262,13 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 				}
 			}
 		case *ast.Foreach:
-			t = b.foreachVarType(sym, d)
+			t = b.foreachVarType(sym, d.Array, d.Vars)
+		case *ast.ConstraintForeach:
+			t = b.foreachVarType(sym, d.Array, d.Vars)
 		case *ast.GenerateFor:
 			t = typeInt
 		case *ast.Call:
-			t = b.iteratorType(d, sym.Scope)
+			t = b.iteratorType(sym, d, sym.Scope)
 		case *ast.ClockingSignal:
 			t = typeLogic
 		}
@@ -1380,19 +1381,19 @@ func signedAs(decl *ast.Type, t Type) Type {
 
 // foreachVarType is the type of a foreach loop variable (LRM 12.7.3): the
 // index type of an associative array's dimension, int for any other.
-func (b *binder) foreachVarType(sym *Symbol, f *ast.Foreach) Type {
+func (b *binder) foreachVarType(sym *Symbol, array ast.Expr, vars []string) Type {
 	if sym.Scope == nil || sym.Scope.Parent == nil || b.depth > maxDepth {
 		return typeInt
 	}
 	var at Type
 	b.depth++
 	b.withScope(sym.Scope.Parent, func() {
-		if be := b.bindSelf(f.Array); be != nil {
+		if be := b.bindSelf(array); be != nil {
 			at = be.Type()
 		}
 	})
 	b.depth--
-	for _, name := range f.Vars {
+	for _, name := range vars {
 		switch t := Resolve(at).(type) {
 		case *UnpackedArray:
 			at = t.Elem

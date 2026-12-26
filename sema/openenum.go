@@ -1,8 +1,6 @@
 package sema
 
 import (
-	"slices"
-
 	"github.com/jfetkotto/svparse/v2/ast"
 )
 
@@ -13,12 +11,9 @@ import (
 // what rests on none of them; the elaborator asks OpenEnums for the rest and
 // has Instance.CheckDeclaration judge it, for all kinds of element alike.
 //
-// An enum in the default of a parameter is judged where that default is in use:
-// where the parameter is not overridden, or a member of the enum is named. The
-// LRM says that a parameter may have a default and that an instance may override
-// its value (LRM 6.20), and not whether what is declared in a default that is
-// not used must be right for that instance. That it is left alone is this
-// tool's choice; slang reports it.
+// It makes no difference where the enum is written. One in the default of a
+// parameter is judged also where an override replaces the default: LRM 6.19 has
+// no exception for it, and its members are names of the instance all the same.
 
 // EnumDecl is an enum and the scope its base type and values are read in.
 type EnumDecl struct {
@@ -74,9 +69,7 @@ func (m *Model) openEnum(s *Scope, e *ast.Enum) *openEnum {
 	if o, ok := m.openEnums.Load(e); ok {
 		return o.(*openEnum)
 	}
-	if in, ok := m.enumsIn[e]; ok {
-		s = in
-	}
+	s = m.enumScope(s, e)
 	open := closedEnum
 	if owner := enumOwner(s); owner != nil {
 		rests := func(n ast.Node) bool {
@@ -132,94 +125,4 @@ func (m *Model) SpecializedEnums() map[*ast.Class][]EnumDecl {
 		}
 	}
 	return out
-}
-
-// DefaultWith is the parameter of the design element or class with scope s that
-// has the enum e in its default, nil if e is anywhere else.
-func (s *Scope) DefaultWith(e *ast.Enum) *Symbol {
-	for _, sym := range s.order {
-		p, ok := sym.declParam()
-		if !ok || p.DefaultExpr == nil || ParamIsLocal(sym) {
-			continue
-		}
-		in := false
-		ast.Inspect(p.DefaultExpr, func(n ast.Node) bool {
-			in = in || n == ast.Node(e)
-			return !in
-		})
-		if in {
-			return sym
-		}
-	}
-	return nil
-}
-
-// NamesMember reports whether the text of the design element or class with
-// scope s names a member of the enum e, other than in the default of p, where e
-// is written.
-func (m *Model) NamesMember(s *Scope, p *Symbol, e *ast.Enum) bool {
-	if s == nil || s.Node == nil {
-		return false
-	}
-	var own ast.Expr
-	if d, ok := p.declParam(); ok {
-		own = d.DefaultExpr
-	}
-	found := false
-	is := func(sym *Symbol) { found = found || sym != nil && sym.Owner == ast.Node(e) }
-	var walk func(in *Scope, root ast.Node)
-	walk = func(in *Scope, root ast.Node) {
-		ast.Inspect(root, func(n ast.Node) bool {
-			if n == nil || found {
-				return !found
-			}
-			if x, ok := n.(ast.Expr); ok && x == own {
-				return false
-			}
-			if inner := m.within(in, n); inner != in && n != root {
-				walk(inner, n)
-				return false
-			}
-			switch x := n.(type) {
-			case *ast.Ident:
-				is(in.valueAt(x.Name, x.Pos()))
-			case *ast.ScopedName:
-				// "C::A" in C is of the specialization itself (LRM 8.25.1).
-				if _, other := x.Scope.(*ast.ParameterizedName); other {
-					break
-				}
-				if path, ok := scopedPath(x); ok {
-					is(in.LookupQualifiedAt(path, x.Pos()).Symbol)
-				}
-			}
-			return !found
-		})
-	}
-	walk(s, s.Node)
-	return found
-}
-
-// Overrides reports whether the reference that made the specialization t gave
-// the parameter p of its class a value, rather than leave it the default. That
-// is no part of the type: "C#()" and "C#(5)" of "int P = 5" are one (LRM 8.25).
-func (t *Class) Overrides(p *Symbol) bool {
-	decl, ok := t.scope.nodeClass()
-	if !ok {
-		return false
-	}
-	i := 0
-	for k := range decl.Params {
-		q := &decl.Params[k]
-		if q.IsLocal {
-			continue
-		}
-		if q == p.Decl {
-			// ".P()" names P and leaves it the default (LRM 23.10.2.2).
-			return slices.ContainsFunc(t.overrides, func(po ast.ParamOverride) bool {
-				return po.ValueExpr != nil && canonName(po.Name) == canonName(q.Name)
-			}) || i < len(t.overrides) && t.overrides[i].Name == ""
-		}
-		i++
-	}
-	return false
 }

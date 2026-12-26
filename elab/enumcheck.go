@@ -12,8 +12,9 @@ import (
 // An enum whose base type or member values rest on parameters or genvars has
 // those that each instance, generate block or class specialization gives it, and
 // what one gives may break a rule that another keeps (LRM 6.19, 8.25, 23.10).
-// So it is judged for each of them, by one rule (judge), whatever the enum is
-// written in and whether or not CheckAssignments is set.
+// So it is judged for each of them, whatever the enum is written in, a default
+// that an override replaces included, and whether or not CheckAssignments is
+// set.
 //
 // The instances are the nodes of the design. The specializations are all that
 // it names, however it names them: as a type, or only as the prefix of a
@@ -32,19 +33,6 @@ type enumCheck struct {
 	names map[string]bool
 	specs specs
 	found bodyFindings
-	// members is the names of the members of the enums that are in the default
-	// of a class parameter. named holds the types before a "::" and one of them,
-	// by enum, and unused what is wrong with an enum in a specialization that
-	// overrides the parameter and does not name a member itself.
-	members map[string][]*ast.Enum
-	named   map[*ast.Enum][]sema.Type
-	unused  []unusedEnum
-}
-
-type unusedEnum struct {
-	spec  classSpec
-	enum  *ast.Enum
-	diags []diag.Diagnostic
 }
 
 // checkEnums checks the enums of every instance of the design, and of every
@@ -58,19 +46,6 @@ func (e *elaborator) checkEnums(d *Design) {
 		c.classes(d)
 	}
 	c.found.emit(e)
-}
-
-// judge is what is wrong with the enum en, of the element or class with scope
-// s, for inst. An enum in the default of a parameter is judged where the
-// default is in use: where overrides says the parameter has it, or a member of
-// the enum is named (see sema.OpenEnums). unused is set if it is not.
-func (c *enumCheck) judge(inst *sema.Instance, s *sema.Scope, en sema.EnumDecl, overrides func(*sema.Symbol) bool) (ds []diag.Diagnostic, unused bool) {
-	ds = inst.CheckDeclaration(en.Scope, en.Enum)
-	if len(ds) == 0 {
-		return nil, false
-	}
-	p := s.DefaultWith(en.Enum)
-	return ds, p != nil && overrides(p) && !c.e.model.NamesMember(s, p, en.Enum)
 }
 
 // nodes judges the enums of the instances and generate blocks of the design,
@@ -94,32 +69,13 @@ func (c *enumCheck) nodes(d *Design) {
 		if len(enums) == 0 {
 			return true
 		}
-		// Two instances with the same values may differ in whether a default
-		// gave them, which the key does not say.
 		key := keyer.Key(n)
-		if key != "" {
-			for i := range n.Params {
-				if n.Params[i].Overridden {
-					key += "\x00" + n.Params[i].Name
-				}
-			}
-			if seen[key] {
-				return true
-			}
+		if key != "" && seen[key] {
+			return true
 		}
 		inst := c.e.model.NewInstance(c.e.nodeEnv(n))
 		for _, en := range enums {
-			ds, unused := c.judge(inst, n.Scope, en, func(sym *sema.Symbol) bool {
-				for i := range n.Params {
-					if n.Params[i].Sym == sym {
-						return n.Params[i].Overridden
-					}
-				}
-				return false
-			})
-			if !unused {
-				c.found.add(0, ds)
-			}
+			c.found.add(0, inst.CheckDeclaration(en.Scope, en.Enum))
 		}
 		if key != "" && !inst.UsedHierarchy() {
 			seen[key] = true // otherwise it depends on where the instance is
@@ -131,27 +87,22 @@ func (c *enumCheck) nodes(d *Design) {
 // classes judges the enums of the specializations.
 func (c *enumCheck) classes(d *Design) {
 	c.findNames()
-	c.findMembers()
-	c.specs.byOverrides = true
 	c.checkedNodes(d)
 	c.outsideDesign()
 	c.e.eachSpecialization(&c.specs, &c.found, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
 		inst := c.e.model.NewInstance(spec.env)
 		for _, en := range c.enums[spec.decl] {
-			found, unused := c.judge(inst, spec.scope, en, spec.typ.Overrides)
-			if unused {
-				c.unused = append(c.unused, unusedEnum{*spec, en.Enum, found})
-				continue
-			}
-			*ds = append(*ds, found...)
+			*ds = append(*ds, inst.CheckDeclaration(en.Scope, en.Enum)...)
 		}
 		if c.names[ident.Canon(spec.decl.Name)] {
-			// A default is what the values say, if it was used.
 			_, types, _ := spec.typ.Specialization()
 			for _, p := range spec.scope.Symbols() {
 				if t, ok := types[p]; ok {
 					c.note(inst, t)
 				}
+			}
+			for i := range spec.decl.Params {
+				c.walk(inst, spec.scope, &spec.decl.Params[i])
 			}
 			for i := range spec.decl.ExtendsTypes {
 				c.walk(inst, spec.scope, &spec.decl.ExtendsTypes[i])
@@ -162,51 +113,6 @@ func (c *enumCheck) classes(d *Design) {
 		}
 		return inst
 	})
-	// "C #(1, int)::A" names a member from outside the class.
-	for i := range c.unused {
-		u := &c.unused[i]
-		for _, t := range c.named[u.enum] {
-			if sema.Identical(t, u.spec.typ) {
-				c.found.add(u.spec.gen, u.diags)
-				break
-			}
-		}
-	}
-}
-
-// findMembers works out members.
-func (c *enumCheck) findMembers() {
-	c.members, c.named = map[string][]*ast.Enum{}, map[*ast.Enum][]sema.Type{}
-	for decl, enums := range c.enums {
-		cs, ok := c.e.model.ScopeOf(decl)
-		if !ok {
-			continue
-		}
-		for _, en := range enums {
-			if cs.DefaultWith(en.Enum) == nil {
-				continue
-			}
-			for i := range en.Enum.Members {
-				for _, name := range en.Enum.Members[i].Names() {
-					c.members[ident.Canon(name)] = append(c.members[ident.Canon(name)], en.Enum)
-				}
-			}
-		}
-	}
-}
-
-// member notes the type before the "::" of x, if a member of an enum of members
-// may be what follows it.
-func (c *enumCheck) member(inst *sema.Instance, s *sema.Scope, x *ast.ScopedName) {
-	enums := c.members[ident.Canon(x.Name)]
-	if len(enums) == 0 {
-		return
-	}
-	if t, ds := inst.ResolveTypeExpr(s, x.Scope); len(ds) == 0 {
-		for _, en := range enums {
-			c.named[en] = append(c.named[en], t)
-		}
-	}
 }
 
 // findNames works out names.
@@ -287,10 +193,7 @@ func (c *enumCheck) checkedNodes(d *Design) {
 		}
 		if cont, ok := nodeContainer(n); ok {
 			for i := range cont.Params {
-				p := &cont.Params[i]
-				if q, ok := n.Param(p.Name); ok && !q.IsType && !q.Overridden {
-					c.walk(inst, n.Scope, p)
-				}
+				c.walk(inst, n.Scope, &cont.Params[i]) // one overridden too
 			}
 			for i := range cont.Ports {
 				c.walk(inst, n.Scope, &cont.Ports[i])
@@ -369,8 +272,6 @@ func (c *enumCheck) walk(inst *sema.Instance, s *sema.Scope, root ast.Node) {
 			if c.names[ident.Canon(x.Name)] {
 				c.resolve(inst, s, x)
 			}
-		case *ast.ScopedName:
-			c.member(inst, s, x)
 		case *ast.ParamOverride:
 			c.bareName(inst, s, x.ValueExpr)
 		case *ast.Parameter:

@@ -6,9 +6,8 @@ import (
 )
 
 // The enums of a header have the values each instance gives them, and are
-// judged with those (LRM 6.19). One in the default of a parameter that an
-// instance overrides is not used for that parameter, so here (not in slang) it
-// is wrong only if one of its names is used.
+// judged with those (LRM 6.19), also in the default of a parameter that an
+// instance overrides.
 func TestEnumsOfAHeaderPerInstance(t *testing.T) {
 	const range1 = `the value of enum member "A" does not fit the base type, which holds 0 to 1`
 	for _, tc := range []struct {
@@ -23,10 +22,11 @@ func TestEnumsOfAHeaderPerInstance(t *testing.T) {
 		{"port", "module s #(int W = 4) (input enum logic [W-1:0] {A = 3, B = 0} p); endmodule module m; s #(1) u(.p()); endmodule", []string{range1}},
 		{"port, as declared", "module s #(int W = 1) (input enum logic [W-1:0] {A = 3, B = 0} p); endmodule module m; s #(4) u(.p()); endmodule", nil},
 		{"parameter in use", "module s #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endmodule module m; s #(1) u(); endmodule", []string{range1}},
-		{"parameter overridden", "module s #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endmodule module m; s #(1, int) u(); endmodule", nil},
+		{"parameter overridden", "module s #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endmodule module m; s #(1, int) u(); endmodule", []string{range1}},
+		{"parameter overridden, as declared", "module s #(int W = 1, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endmodule module m; s #(4, int) u(); endmodule", nil},
 		{"parameter overridden, name used", "module s #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; localparam int y = B; endmodule module m; s #(1, int) u(); endmodule", []string{range1}},
 		{"class parameter in use", "class C #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endclass module m; C#(1) c; endmodule", []string{range1}},
-		{"class parameter overridden", "class C #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endclass module m; C#(1, int) c; endmodule", nil},
+		{"class parameter overridden", "class C #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; endclass module m; C#(1, int) c; endmodule", []string{range1}},
 		{"class parameter overridden, name used", "class C #(int W = 4, type T = enum logic [W-1:0] {A = 3, B = 0}); T x; int y = B; endclass module m; C#(1, int) c; endmodule", []string{range1}},
 	} {
 		_, ds := elaborate(t, tc.src, Options{Tops: []string{"m"}, CheckAssignments: true})

@@ -214,7 +214,7 @@ func (b *binder) specializeArgs(sym *Symbol, cl *Class, decl *ast.Class, ovs []a
 		params[psym] = v
 	}
 	sp := *cl
-	sp.Generic, sp.scope, sp.params, sp.types, sp.lacks, sp.overrides = cl, sym.Child, params, types, lacks, ovs
+	sp.Generic, sp.scope, sp.params, sp.types, sp.lacks = cl, sym.Child, params, types, lacks
 	sp.remember()
 	return &sp, true, nil
 }

@@ -18,6 +18,8 @@ func (f each) Visit(n ast.Node) ast.Visitor {
 }
 
 func FuzzQuery(f *testing.F) {
+	// Enums whose values read names of what is around them.
+	f.Add("module m; localparam int A = 3; int w[$]; if (1) begin : g typedef enum {A = A + 1, B = A} t; end initial w = w.find with (item > w.sum(k) with (k + item.index + $bits(enum {C = $bits(item), D = D}))); let f(a, byte b) = $bits(enum {E = $bits(a), F = $bits(b)}); class c #(int n = 1, type T = enum {G = n, H = 1}); rand int x; constraint l { foreach (w[i]) x > $bits(enum {I = $bits(i)}); } endclass c #(2, int) o; initial randsequence (s) s : t(1); t(int p) : { int q; q = $bits(enum {J = $bits(p), K = $bits(q)}); }; endsequence endmodule")
 	// Enums whose values and bases each instance and specialization decides.
 	f.Add("module s #(int n = 5, enum logic [n:0] {A = n, B = 1} p = B, type T = C#(enum {D = n, E = 1})) (input enum {F = n, G = 1} q); typedef enum logic [1:0] {H = n, I = 1} t [2]; t v; localparam int k = I + D; if (n > 1) begin : g typedef enum {J = n, K = 1} u; end checker c; enum {L = n, M = 1} w; endchecker endmodule class C #(type T = enum {A, B}, int n = 1, enum {D = n, E} k = type(k)'(n), type U = enum {P = n, Q = 1}); T x; localparam int i = U'(k); endclass module m; s #(1) a(.q()); s #(.n(2), .T(int)) b(.q()); C#(.n(1), .U(int)) c; int i = C#(.n(1), .U(int))::Q; for (genvar g = 0; g < 2; g++) begin : l typedef enum {A = g, B = 1} t; end endmodule")
 	// Enums written in headers, whose names the scope around them has (LRM 6.19).

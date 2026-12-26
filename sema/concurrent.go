@@ -185,7 +185,24 @@ func (m *Model) QueryAssign(s *Scope, target Type, e ast.Expr) (BoundExpr, []dia
 func (m *Model) indexOf(iter *Symbol) *Symbol {
 	m.iterMu.Lock()
 	defer m.iterMu.Unlock()
-	return m.iterIndex[iter]
+	return m.iterIndexOf(iter)
+}
+
+// iterIndexOf is indexOf for one that holds iterMu.
+func (m *Model) iterIndexOf(iter *Symbol) *Symbol {
+	call, ok := iter.Decl.(*ast.Call)
+	if !ok || iter.Kind != SymLoopVar || iter.Scope.syms[key(iter.Name)] != iter {
+		return nil
+	}
+	idx := m.iterIndex[iter]
+	if idx == nil {
+		idx = &Symbol{Name: iter.Name + "." + iteratorNames(call)[1], Kind: SymLoopVar, Decl: call, Scope: iter.Scope}
+		if m.iterIndex == nil {
+			m.iterIndex = map[*Symbol]*Symbol{}
+		}
+		m.iterIndex[iter] = idx
+	}
+	return idx
 }
 
 // scopeOfClass is the scope of the class type cl.

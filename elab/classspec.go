@@ -47,9 +47,6 @@ type classSpec struct {
 type specs struct {
 	seen map[uint64]int32 // by hash, 1 + the index in list of the last added
 	list []classSpec
-	// byOverrides tells apart two that differ only in which of their values
-	// the reference wrote and which are defaults.
-	byOverrides bool
 }
 
 // has reports whether sp holds a specialization whose body is the same to check
@@ -60,22 +57,11 @@ type specs struct {
 // twice.
 func (sp *specs) has(cs *classSpec) bool {
 	for i := sp.seen[cs.hash]; i != 0; i = sp.list[i-1].next {
-		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && sema.Identical(o.typ, cs.typ) && (!sp.byOverrides || sameOverrides(o, cs)) {
+		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && sema.Identical(o.typ, cs.typ) {
 			return true
 		}
 	}
 	return false
-}
-
-// sameOverrides reports whether the references that a and b, of one class, were
-// made from give the same parameters a value.
-func sameOverrides(a, b *classSpec) bool {
-	for i := range a.decl.Params {
-		if p, ok := a.scope.Own(a.decl.Params[i].Name); ok && a.typ.Overrides(p) != b.typ.Overrides(p) {
-			return false
-		}
-	}
-	return true
 }
 
 // add appends cs, which sp does not hold.
@@ -293,8 +279,8 @@ func (e *elaborator) checkSpecializations(sp *specs) {
 }
 
 // eachSpecialization runs check on each specialization found, and on those it
-// notes in turn, as checkSpecializations says. check adds what it finds to ds, for found,
-// and returns the instance it asked.
+// notes in turn, as checkSpecializations says. check adds what it finds to ds,
+// which goes to found, and returns the instance it asked.
 func (e *elaborator) eachSpecialization(sp *specs, found *bodyFindings, check func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance) {
 	for i := range sp.list {
 		sp.list[i].root = int32(i)

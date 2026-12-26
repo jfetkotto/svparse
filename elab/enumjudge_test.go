@@ -7,10 +7,9 @@ import (
 )
 
 // Every kind of element, place of an enum, use of the parameter it is in,
-// dependence and value (LRM 6.19, 8.25, 23.10), against what the rule says:
-// an enum is judged with the values the instance or specialization has, and one
-// in the default of a parameter only where the default is in use, or a member
-// is named; one that rests on no parameter is judged once, where it is written.
+// dependence and value (LRM 6.19, 8.25, 23.10), against what the rule says: an
+// enum is judged with the values the instance or specialization has, the same in
+// a default that is overridden, and once if it rests on no parameter.
 func TestEnumsJudgedByOneRule(t *testing.T) {
 	type value struct{ width, a int } // of the base, and of A; B is 1
 	const valid, tooBig, repeated = 0, 1, 2
@@ -32,7 +31,6 @@ func TestEnumsJudgedByOneRule(t *testing.T) {
 	cases := 0
 	for _, elem := range []string{"module", "interface", "class"} {
 		for _, place := range []string{"value parameter", "$bits", "type parameter", "type argument", "port", "typedef"} {
-			inDefault := place == "$bits" || place == "type parameter" || place == "type argument"
 			for i := range 2 * 2 {
 				overridden, named := i&1 != 0, i&2 != 0
 				if elem == "class" && place == "port" || place == "value parameter" && overridden {
@@ -82,9 +80,6 @@ func TestEnumsJudgedByOneRule(t *testing.T) {
 								src += fmt.Sprintf("%s %s (%s); %send%s module m; %s u(%s), v(%s); endmodule", elem, head, ports, body, elem, values, conn, conn)
 							}
 							want := problem(inst)
-							if rests != "nothing" && inDefault && overridden && !named {
-								want = valid
-							}
 							cases++
 							comp := compile(t, map[string]string{"t.sv": src})
 							_, ds := Elaborate(t.Context(), comp, Options{Tops: []string{"m"}, CheckAssignments: true})
@@ -119,15 +114,20 @@ func TestEnumsJudgedElsewhere(t *testing.T) {
 		{"class in a module, as declared", "module s #(int n = 1); class C #(int k = 1); typedef enum {A = n, B = k} t; endclass C#(1) c; endmodule module m; s #(5) u(); endmodule", ""},
 		{"defparam", "module s; parameter int n = 5; typedef enum {A = n, B = 1} t; endmodule module m; s u(); defparam u.n = 1; endmodule", twice},
 		{"default of a body parameter", "module s; parameter int n = 5; parameter int k = $bits(enum {A = n, B = 1}); endmodule module m; s #(1) u(); endmodule", twice},
-		{"default of a body parameter, overridden", "module s; parameter int n = 5; parameter int k = $bits(enum {A = n, B = 1}); endmodule module m; s #(1, 3) u(); endmodule", ""},
+		{"default of a body parameter, overridden", "module s; parameter int n = 5; parameter int k = $bits(enum {A = n, B = 1}); endmodule module m; s #(1, 3) u(); endmodule", twice},
+		{"default of a body parameter, overridden, right in the instance", "module s; parameter int n = 1; parameter int k = $bits(enum {A = n, B = 1}); endmodule module m; s #(5, 3) u(); endmodule", ""},
 		{"same value given and by default", "module s #(int n = 5, int k = $bits(enum {A = n, B = 1})); endmodule module m; s #(1, 32) u(); s #(1) v(); endmodule", twice},
 		{"same value given and by default, in a class", "class C #(int n = 5, int k = $bits(enum {A = n, B = 1})); endclass module m; C#(1, 32) u; C#(1) v; endmodule", twice},
 		{"named with no value", "module s #(int n = 5, int k = $bits(enum {A = n, B = 1})); endmodule module m; s #(.n(1), .k()) u(); endmodule", twice},
 		{"named with no value, in a class", "class C #(int n = 5, int k = $bits(enum {A = n, B = 1})); endclass module m; C#(.n(1), .k()) u; endmodule", twice},
 		{"specialization that is extended", "class C #(int n = 5, int k = $bits(enum {A = n, B = 1})); endclass class E extends C#(1); endclass module m; E u; endmodule", twice},
-		{"named from outside the class", "class C #(int n = 5, type T = enum {A = n, B = 1}); endclass module m; C#(1, int) c; int i = C#(1, int)::B; endmodule", twice},
-		{"named of another specialization", "class C #(int n = 5, type T = enum {A = n, B = 1}); endclass module m; C#(1, int) c; int i = C#(2, int)::B; endmodule", ""},
-		{"named in itself only", "class C #(int n = 5, type T = enum {A = n, B = 1, D = B + 5}); endclass module m; C#(1, int) c; endmodule", ""},
+		{"overridden, of a base class", "class C #(int n = 5, type T = enum {A = n, B = 1}); T x; endclass class E extends C#(1, int); endclass module m; E c; endmodule", twice},
+		{"overridden, of a handle", "class C #(int n = 5, type T = enum {A = n, B = 1}); T x; endclass module m; typedef C#(1, int) h; h c; endmodule", twice},
+		{"overridden, only named", "class C #(int n = 5, type T = enum {A = n, B = 1}); endclass module m; int i = C#(1, int)::B; endmodule", twice},
+		{"overridden, right in the specialization", "class C #(int n = 1, type T = enum {A = n, B = 1}); T x; endclass module m; C#(2, int) c; endmodule", ""},
+		{"in a class that an overridden default names", "class D #(int n = 0); typedef enum {A = n, B = 1} e; endclass module s #(int n = 5, type T = D#(n)); endmodule module m; s #(1, int) u(); endmodule", twice},
+		{"in a class that an overridden default of a class names", "class D #(int n = 0); typedef enum {A = n, B = 1} e; endclass class C #(int n = 5, type T = D#(n)); endclass module m; C#(1, int) u; endmodule", twice},
+		{"program", "program s #(int n = 5); typedef enum {A = n, B = 1} t; endprogram module m; s #(1) u(); endmodule", twice},
 		{"value parameter by another", "class C #(int W = 4, enum {A = W, B} k = B); typedef enum logic [W-1:0] {X = 3, Y = 0} t; endclass module m; C#(1) c; endmodule", tooBig},
 		{"value parameter by itself", "class C #(int W = 4, enum {A = W, B} k = type(k)'(0)); typedef enum logic [W-1:0] {X = 3, Y = 0} t; endclass module m; C#(1) c; endmodule", tooBig},
 	} {

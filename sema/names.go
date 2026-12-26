@@ -352,8 +352,12 @@ func (c *nameChecker) usedAbove(s *Scope, id *ast.Ident, sym *Symbol) bool {
 // and that is declared below id, in the same file or in a later file of the
 // compilation unit. Both must hold, so that a declaration in a construct the
 // walk skips, in a file it skips, or written by a macro, is never taken for a
-// later one.
+// later one. A member of an enum is declared after its own value (see
+// beforeMember).
 func (c *nameChecker) declaredLater(s *Scope, id *ast.Ident, sym *Symbol) bool {
+	if c.suppress == 0 && beforeMember(sym, id.Pos()) {
+		return true
+	}
 	if c.suppress > 0 || c.declared[sym.Decl] || id.Pos().Expansion != nil {
 		return false
 	}
@@ -1656,6 +1660,8 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				sym := s.Lookup(id.Name).Symbol
 				return sym == nil || !isValueKind(sym.Kind)
 			}
+		case *ast.Enum:
+			c.membersInOrder(s, x)
 		case *ast.PatternItem:
 			c.valueNames(s, x.Value, hier) // the key names a member, not a value
 			return false
@@ -1676,7 +1682,7 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 				c.valueNames(s, a, argsHier)
 			}
 			if x.With != nil {
-				c.valueNames(s, x.With, false)
+				c.valueNames(c.m.within(s, x), x.With, false)
 			}
 			if id, ok := x.Func.(*ast.Ident); !ok {
 				if fn, ok := x.Func.(*ast.ScopedName); ok && hier {
@@ -1727,6 +1733,21 @@ func (c *nameChecker) valueNames(s *Scope, e ast.Expr, hier bool) {
 					c.set.Add(diag.Diagnostic{Code: diag.CodeArgumentCount, Clause: "13.3", Severity: diag.Error, Range: x.Pos(),
 						Message: fmt.Sprintf("function %q needs arguments, so it needs parentheses", x.Name)})
 				}
+			}
+		}
+		return true
+	})
+}
+
+// membersInOrder reports a value in the enum e, written in scope s, that reads a
+// member of e not declared before it (see beforeMember), also where other names
+// may be of an object that is not known here.
+func (c *nameChecker) membersInOrder(s *Scope, e *ast.Enum) {
+	s = c.m.enumScope(s, e)
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && c.suppress == 0 {
+			if sym := s.valueAt(id.Name, id.Pos()); sym != nil && sym.Owner == ast.Node(e) && beforeMember(sym, id.Pos()) {
+				c.set.Add(usedBefore(id))
 			}
 		}
 		return true

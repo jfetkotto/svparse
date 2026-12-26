@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -190,13 +191,60 @@ func (s *Scope) valueOver(name string, at ast.Position) (sym, below *Symbol) {
 }
 
 // valueBelow reports whether sym is a value declared below at, in a scope at is
-// written in.
+// written in, or a member of an enum that at is in, not yet declared there.
 func valueBelow(sym *Symbol, at ast.Position) bool {
-	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) || at.Expansion != nil {
+	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) {
+		return false
+	}
+	if beforeMember(sym, at) {
+		return true
+	}
+	if at.Expansion != nil {
 		return false
 	}
 	p := sym.Decl.Pos()
 	return p.File == at.File && p.Expansion == nil && before(at, p) && writtenIn(sym.Scope, at)
+}
+
+// beforeMember reports whether at is in the enum that declares the member sym,
+// in its base type or in the value of a member, and comes before sym is
+// declared. A member is declared with its value (LRM A.2.2.1) and is visible
+// only from there on (LRM 26.3), and a value may be made of "other enum named
+// constants" (LRM 6.19), not of itself: in "enum {A = A + 1, B}" an A further
+// out is meant. The members after it see it.
+func beforeMember(sym *Symbol, at ast.Position) bool {
+	e, ok := sym.Owner.(*ast.Enum)
+	if !ok || sym.Kind != SymEnumMember {
+		return false
+	}
+	// The enum of a typedef has the position of the typedef's name, after it.
+	start := e.Members[0].Position
+	if e.BaseType.Name != "" {
+		start = e.BaseType.Position
+	}
+	// What a macro supplies is where the macro is used.
+	for n := 0; at.Expansion != nil && !sameUse(at.Expansion, e.Expansion) && n < 10000; n++ {
+		at = at.Expansion.Use
+	}
+	if at.File != e.File || !sameUse(at.Expansion, e.Expansion) || !sameUse(start.Expansion, e.Expansion) || before(at, start) ||
+		at.Line > e.EndLine || at.Line == e.EndLine && at.Character >= e.EndCharacter {
+		return false // most uses of a member are outside its enum
+	}
+	// The member that at is in is the last that starts before it.
+	i := sort.Search(len(e.Members), func(i int) bool { return !before(e.Members[i].Position, at) }) - 1
+	return i < 0 || !before(sym.Decl.Pos(), e.Members[i].Position)
+}
+
+// sameUse reports whether a and b are the same use of a macro, or both nil. The
+// parser may make an Expansion of its own for an expression.
+func sameUse(a, b *ast.Expansion) bool {
+	for n := 0; a != b && n < 10000; n++ {
+		if a == nil || b == nil || a.Macro != b.Macro || a.Use.File != b.Use.File || a.Use.Line != b.Use.Line || a.Use.Character != b.Use.Character {
+			return false
+		}
+		a, b = a.Use.Expansion, b.Use.Expansion
+	}
+	return true
 }
 
 // hiddenAt reports whether sym is a typedef that a reference at the position

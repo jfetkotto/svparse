@@ -677,7 +677,11 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	if id, ok := e.X.(*ast.Ident); ok {
-		if it := b.scope.Lookup(id.Name).Symbol; it != nil {
+		it := b.scope.Lookup(id.Name).Symbol
+		if valueBelow(it, id.Pos()) {
+			it = b.scope.valueAt(id.Name, id.Pos())
+		}
+		if it != nil {
 			// The index symbol is named "iter.index"; the method is matched
 			// by its own name, either spelling (LRM 5.6.1).
 			if idx := b.m.indexOf(it); idx != nil && len(idx.Name) > len(it.Name) && sameName(idx.Name[len(it.Name)+1:], e.Member) {

@@ -128,8 +128,29 @@ type childrenOf struct{ v ast.Visitor }
 
 func (c childrenOf) Visit(ast.Node) ast.Visitor { return c.v }
 
-// enumHolders adds to out the nodes of holderKind in n that hold an enum
-// directly, and so open a scope.
+// holderNames reports whether n, which holderKind is true of, declares names
+// that are seen inside it only: the iterator of a with clause (LRM 7.12), the
+// loop variables of a foreach constraint (LRM 18.5.7.1), the arguments of a let
+// (LRM 11.12) or of a production, or the variables of a code block (LRM 18.17).
+func holderNames(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.Call, *ast.ConstraintForeach:
+		return true
+	case *ast.Let:
+		return len(n.Ports) > 0
+	case *ast.RandProduction:
+		return len(n.Args) > 0
+	case *ast.RandCode:
+		return len(n.Decls) > 0
+	}
+	return false
+}
+
+// enumHolders adds to out the nodes of holderKind in n that open a scope: those
+// that hold an enum directly, and those around one that bring names of their own
+// (see holderNames), such as a call with the iterator of its with clause. Such a
+// name is seen in all of its holder (LRM 7.12), whatever is nested in it, so the
+// values of the enum must find it on their way out.
 func enumHolders(n ast.Node, out map[ast.Node]bool) {
 	ast.Walk(&holderFinder{out: out}, n)
 }
@@ -137,24 +158,38 @@ func enumHolders(n ast.Node, out map[ast.Node]bool) {
 type holderFinder struct {
 	out    map[ast.Node]bool
 	holder ast.Node
+	// naming is the holders with names of their own that the walk is in.
+	naming *namingHolder
+}
+
+type namingHolder struct {
+	node  ast.Node
+	outer *namingHolder
 }
 
 func (v *holderFinder) Visit(n ast.Node) ast.Visitor {
 	if _, ok := holderKind(n); ok {
-		walkHolder(v, &holderFinder{v.out, n}, n)
+		in := &holderFinder{v.out, n, v.naming}
+		if holderNames(n) {
+			in.naming = &namingHolder{n, v.naming}
+		}
+		walkHolder(v, in, n)
 		return nil
 	}
 	switch n := n.(type) {
 	case *ast.Enum:
+		for h := v.naming; h != nil && !v.out[h.node]; h = h.outer {
+			v.out[h.node] = true // and those around one that is in out already are
+		}
 		if v.holder != nil {
 			v.out[v.holder] = true
 		}
 	case *ast.For:
 		if len(n.InitDecls) > 0 {
-			return &holderFinder{out: v.out} // a scope already (LRM 12.7.1)
+			return &holderFinder{out: v.out, naming: v.naming} // a scope already (LRM 12.7.1)
 		}
 	case *ast.Foreach:
-		return &holderFinder{out: v.out}
+		return &holderFinder{out: v.out, naming: v.naming}
 	}
 	return v
 }
@@ -237,14 +272,21 @@ func (m *Model) holderScope(s *Scope, n ast.Node) *Scope {
 		}
 	case *ast.Call:
 		// The iterator is a name of the with clause (LRM 7.12), which a value
-		// of the enum may be made of: "enum {A = $bits(item)}".
-		name := "item"
-		if len(n.Args) > 0 {
-			if id, ok := n.Args[0].(*ast.Ident); ok {
-				name = id.Name
-			}
+		// of the enum may be made of: "enum {A = $bits(item)}". It is the one
+		// arrayMethodWith binds the clause with, so that it has its value.
+		m.declare(in, SymLoopVar, iteratorNames(n)[0], n, nil)
+	case *ast.ConstraintForeach:
+		for _, name := range n.Vars {
+			m.declare(in, SymLoopVar, name, n, nil)
 		}
-		m.declare(in, SymLoopVar, name, n, nil)
+	case *ast.Let:
+		for i := range n.Ports {
+			m.declare(in, SymArg, n.Ports[i].Name, &n.Ports[i], nil)
+		}
+	case *ast.RandProduction:
+		m.declareArgs(in, n.Args)
+	case *ast.RandCode:
+		m.declareAll(in, n.Decls)
 	}
 	return in
 }
@@ -257,9 +299,31 @@ func (m *Model) noteEnum(e *ast.Enum, s *Scope) {
 	m.enumsIn[e] = s
 }
 
-// iteratorType is the type of the iterator of the array method call e, whose
-// with clause is read in scope s (LRM 7.12.4).
-func (b *binder) iteratorType(e *ast.Call, s *Scope) Type {
+// enumScope is the scope the names in e, written in scope s, are looked up from.
+func (m *Model) enumScope(s *Scope, e *ast.Enum) *Scope {
+	if in, ok := m.enumsIn[e]; ok {
+		return in
+	}
+	return s
+}
+
+// iteratorNames is the names of the iterator of the array method call e and of
+// the method that gives its index: "find(x, i)", or "item" and "index" (LRM
+// 7.12, 7.12.4).
+func iteratorNames(e *ast.Call) [2]string {
+	names := [2]string{"item", "index"}
+	for i, a := range e.Args {
+		if id, ok := a.(*ast.Ident); ok && i < len(names) {
+			names[i] = id.Name
+		}
+	}
+	return names
+}
+
+// iteratorType is the type of sym, the iterator of the array method call e or
+// its index (see Model.indexOf), whose with clause is read in scope s (LRM
+// 7.12.4).
+func (b *binder) iteratorType(sym *Symbol, e *ast.Call, s *Scope) Type {
 	f, ok := e.Func.(*ast.MemberSelect)
 	if !ok || s.Parent == nil || b.depth > maxDepth {
 		return Invalid
@@ -268,8 +332,10 @@ func (b *binder) iteratorType(e *ast.Call, s *Scope) Type {
 	b.depth++
 	b.withScope(s.Parent, func() {
 		if be := b.bindSelf(f.X); be != nil {
-			if elem, _, ok := arrayElemIndex(be.Type()); ok {
-				t = elem
+			if elem, index, ok := arrayElemIndex(be.Type()); ok {
+				if t = elem; s.syms[key(sym.Name)] != sym {
+					t = index
+				}
 			}
 		}
 	})

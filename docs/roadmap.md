@@ -941,13 +941,25 @@ note under it. The history of how v2.0.1 was built is in git.
       default is 5 and the instance gives 1. An enum that rests on a parameter
       or genvar is now judged with the values of each instance, generate block
       or class specialization, by one rule for all of them (`checkEnums` in
-      `elab`), and any other once, where it is written. One in the default of a
-      parameter that is overridden is judged only if a member of it is named;
-      the LRM does not say, and slang reports it.
-- [ ] `bugfix/enum-of-an-unused-default-named-from-afar`: an enum in the default
-      of an overridden parameter is judged if a member is named in the element
-      or as `C#(1, int)::A`, but not if it is only named as `u.A` or in a class
-      derived from that specialization.
+      `elab`), and any other once, where it is written. It makes no
+      difference whether the enum is in the default of a parameter that is
+      overridden: LRM 6.19 has no exception, and slang reports it too.
+- [x] `bugfix/enum-value-reads-its-own-name`: in `localparam int A = 3; if (1)
+      begin : g typedef enum {A = A + 1, B} t;` the value read the member
+      itself, and B silently had a wrong value. A member is not visible in its
+      own value (LRM 6.19: "other enum named constants", 26.3), so the outer A
+      is meant, and with none the use is reported (LRM 6.5).
+- [ ] `bugfix/parameter-value-reads-its-own-name`: `localparam int A = A + 1;`
+      in a block, with an A around the block, is reported as depending on
+      itself. By LRM 26.3 the outer A is meant, as for an enum member; slang
+      gives 4 for an outer 3. Already so on devel.
+- [ ] `bugfix/iterator-in-inline-constraint`: `o.randomize() with { x >
+      w.sum(k) with (k + 1); }` reports `k` as not declared (LRM 7.12, 18.7).
+      Already so on devel.
+- [ ] `bugfix/untyped-formal-is-one-bit`: an untyped formal argument of a
+      property or sequence counts as one bit, not as what is given to it (LRM
+      16.8), so `property p(a); ... $bits(enum logic [$bits(a)-1:0] {A = 3})` is
+      reported as out of range. Already so on devel.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam
       int V = C#(i+1)::V; endclass`, or two classes whose values need each
