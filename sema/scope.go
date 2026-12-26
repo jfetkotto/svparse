@@ -98,11 +98,6 @@ type Symbol struct {
 	Port *ast.Port
 	// place is the symbol's number in its scope's sequence (see Scope.seq).
 	place int
-	// from is where the names in the declaration of an enum member are looked
-	// up, if not in Scope: for an enum in the header of a loop generate, whose
-	// members belong to the scope around the loop but may be given values made
-	// of its genvar (LRM 6.19, 27.4).
-	from *Scope
 }
 
 // Pos is the position of the declaration's name.
@@ -133,17 +128,13 @@ const (
 // nest; looking a name up walks outward through Parent.
 type Scope struct {
 	Kind ScopeKind
-	// openEnum is set on a class with parameters if an enum in it is written
-	// with more than literals (see SpecializedEnums).
-	openEnum bool
-	Name     string // "" for an unnamed scope
-	Parent   *Scope
-	Node     ast.Node // the declaration or statement that opens it; nil for $unit
-	Def      *Definition
-
 	// held is set on a scope that is one only for the enums written in it (see
 	// holderKind). A reference is never resolved in one it is not written in.
-	held bool
+	held   bool
+	Name   string // "" for an unnamed scope
+	Parent *Scope
+	Node   ast.Node // the declaration or statement that opens it; nil for $unit
+	Def    *Definition
 
 	// ref finds the Model the scope is looked up through: the newest of the
 	// models that share this scope (see modelRef).
@@ -160,9 +151,6 @@ type Scope struct {
 	// nestedDef is the Definition of a module, interface or program declared
 	// inside another design element, which this scope opens.
 	nestedDef *Definition
-	// headerEnums is the enums written in the header of the design element the
-	// scope is of (see HeaderEnums).
-	headerEnums []HeaderEnum
 	// formals is a subroutine's argument list with LRM 13.3 inheritance
 	// applied (see inheritedArgs).
 	formals []ast.Arg
@@ -253,6 +241,9 @@ type Model struct {
 	// enumsIn is where the names in an enum of such a file are looked up, so that
 	// its values are the same whoever asks for them first.
 	enumsIn map[*ast.Enum]*Scope
+	// ownEnums is the enums in each design element, generate block and class
+	// with parameters, but for those of literals only (see OpenEnums).
+	ownEnums map[*Scope][]EnumDecl
 	// pkgParams holds the values of parameters declared in a package or
 	// $unit, which no instance can override; see paramValue.
 	pkgParams sync.Map // *Symbol to Const
@@ -321,7 +312,9 @@ type Model struct {
 	probed    sync.Map // *Symbol to probeResult
 	// depends holds what of the scopes around them classes, their members and
 	// the values given to classes depend on (see dependsOn).
-	depends sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
+	// openEnums holds what openEnum found, by *ast.Enum.
+	openEnums sync.Map
+	depends   sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose
@@ -491,6 +484,14 @@ func buildModel(c *Compilation) *Model {
 					m.conditional = map[*Scope]bool{}
 				}
 				m.conditional[s] = true
+			}
+		}
+		for s, enums := range pm.ownEnums {
+			if keep(s) {
+				if m.ownEnums == nil {
+					m.ownEnums = map[*Scope][]EnumDecl{}
+				}
+				m.ownEnums[s] = enums
 			}
 		}
 		for e, s := range pm.enumsIn {
@@ -691,7 +692,6 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	for i := range params {
 		m.declare(s, paramKind(&params[i]), params[i].Name, &params[i], nil)
 		m.declareEnums(s, &params[i])
-		m.noteHeaderEnums(s, &params[i], params[i].DefaultExpr)
 	}
 	// A body that declares a port itself, as the non-ANSI style does, takes
 	// the place of the extern declaration's entry for it (LRM 23.5).
@@ -721,7 +721,6 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 		} else {
 			m.declareEnums(s, &ports[i])
 		}
-		m.noteHeaderEnums(s, &ports[i], nil)
 	}
 	if len(fromBody) == 0 {
 		m.declareAll(s, n.Body)
@@ -924,6 +923,14 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		if e, ok := n.Underlying.(*ast.Enum); ok {
 			m.declareEnum(s, e)
 		}
+	case *ast.Checker, *ast.Bind:
+		// The names in these are not declared (docs/roadmap.md).
+		ast.Inspect(d, func(x ast.Node) bool {
+			if e, ok := x.(*ast.Enum); ok {
+				m.noteOpenEnum(s, s, e)
+			}
+			return true
+		})
 	case *ast.Specify:
 		// specparams are names of the module (LRM 6.20.5).
 		for _, item := range n.Items {
@@ -1077,14 +1084,7 @@ func (m *Model) declareEnumFrom(s, from *Scope, e *ast.Enum) {
 	if m.inline {
 		m.noteEnum(e, from)
 	}
-	if !literalEnum(e) {
-		for k := s; k != nil; k = k.Parent {
-			if cl, ok := k.nodeClass(); ok && len(cl.Params) > 0 {
-				k.openEnum = true
-				break
-			}
-		}
-	}
+	m.noteOpenEnum(s, from, e)
 	for i := range e.Members {
 		mem := &e.Members[i]
 		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,
@@ -1095,9 +1095,6 @@ func (m *Model) declareEnumFrom(s, from *Scope, e *ast.Enum) {
 			}
 			if sym := m.declare(s, SymEnumMember, name, mem, nil); sym != nil {
 				sym.Owner = e
-				if from != s {
-					sym.from = from
-				}
 			}
 		}
 	}

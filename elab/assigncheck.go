@@ -176,7 +176,6 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 						}
 						c.sized = append(c.sized, sizedDecl{nc.n.Scope, &cont.Ports[i]})
 					}
-					c.headerEnums(nc.n)
 				}
 				for _, decl := range nodeBody(nc.n) {
 					c.walk(nc.n.Scope, decl)
@@ -321,26 +320,6 @@ func (c *assignChecker) errorf(code, clause string, at ast.Position, format stri
 	c.report(diag.Diagnostic{Code: code, Clause: clause, Severity: diag.Error, Range: at, Message: fmt.Sprintf(format, args...), Form: format})
 }
 
-// headerEnums checks the enums in the header of the instance n with the values
-// n has (LRM 6.19). One in the default of a parameter that n overrides is not
-// used for that (LRM 6.20.1), and is wrong only if a member of it is.
-func (c *assignChecker) headerEnums(n *Node) {
-	for _, en := range c.e.model.HeaderEnums(n.Scope) {
-		ds := c.inst.CheckDeclaration(en.Scope, en.Enum)
-		if len(ds) == 0 {
-			continue
-		}
-		if en.Default != nil {
-			if p, ok := n.Param(en.Default.Name); ok && p.Overridden && !c.e.model.NamesMember(n.Scope, en.Enum) {
-				continue
-			}
-		}
-		for _, d := range ds {
-			c.report(d)
-		}
-	}
-}
-
 // walk checks the assignments under root, which is in scope s. Names are
 // looked up in the innermost scope that encloses them.
 func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
@@ -369,14 +348,6 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			// body is checked with their values (see classspec.go).
 			c.noteType(s, x)
 			return len(x.Params) == 0 || x == c.spec
-		case *ast.Enum:
-			// The same for an enum's base type (LRM 6.19). An enum of a class
-			// with parameters is checked by checkClassEnums.
-			if c.spec == nil {
-				for _, d := range c.inst.CheckDeclaration(s, x) {
-					c.report(d)
-				}
-			}
 		case *ast.Typedef:
 			c.sized = append(c.sized, sizedDecl{s, x})
 		case *ast.TypeAlias:

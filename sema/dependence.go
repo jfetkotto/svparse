@@ -131,6 +131,9 @@ type dependWalk struct {
 	far  int // declarations followed that no parameter is around
 	// bases holds the classes whose extends clause was walked.
 	bases map[*Scope]bool
+	// final is set to follow a localparam to what it is given, and count only
+	// what an instance decides: a parameter it may override, or a genvar.
+	final bool
 }
 
 func (w *dependWalk) run() {
@@ -230,6 +233,9 @@ func (w *dependWalk) walk(s *Scope, n ast.Node) {
 // its declaration: by a specialization or an instance, or by an environment
 // that has it (see around).
 func (w *dependWalk) given(sym *Symbol) bool {
+	if w.final && ParamIsLocal(sym) {
+		return false
+	}
 	return !w.inPackage(sym) && (!ParamIsLocal(sym) || sym.Scope.Kind != ScopeClass && givesValues(sym.Scope)) && w.encloses(sym.Scope)
 }
 

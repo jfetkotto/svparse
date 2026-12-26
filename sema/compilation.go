@@ -296,6 +296,11 @@ func (c *Compilation) build() *index {
 				if idx.checkerDecls[key(x.Name)] == nil {
 					idx.checkerDecls[key(x.Name)] = x
 				}
+			case *ast.Instantiation:
+				// The walk reaches one wherever it sits: in a generate block,
+				// or inside a bind, whose instantiated checker counts too. A
+				// bind target is not instantiated by the bind.
+				idx.instantiated[key(x.ModuleType)] = true
 			}
 			return true
 		})
@@ -330,15 +335,6 @@ func (c *Compilation) build() *index {
 				u.order = append(u.order, name.name)
 			}
 		}
-		// Walk reaches an instantiation wherever it sits: in a generate block,
-		// or inside a bind, whose instantiated checker counts too. A bind
-		// target is not instantiated by the bind.
-		ast.Inspect(f, func(n ast.Node) bool {
-			if inst, ok := n.(*ast.Instantiation); ok {
-				idx.instantiated[key(inst.ModuleType)] = true
-			}
-			return true
-		})
 	}
 	idx.diags = set.Sorted()
 	return idx

@@ -2,7 +2,6 @@ package sema
 
 import (
 	"regexp"
-	"slices"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -43,73 +42,8 @@ func (c *checker) checkEnums(fileScope *Scope, f *ast.File) {
 var sizedLiteral = regexp.MustCompile(`^(\d+)\s*'`)
 
 func (c *checker) checkEnum(s *Scope, e *ast.Enum) {
-	c.checkEnumWith(c.m.newBinder(s), e, enumBaseDependsOnParam(s, e), c.m.classValues(s, e))
-}
-
-// enumBaseDependsOnParam reports whether the base of e is built on a parameter
-// an instance may override, such as "bit [N-1:0]" or a local type made of it:
-// its width, and so which values fit, is then each instance's to decide (LRM
-// 6.19, 6.20.2), not the declaration's with the defaults.
-func enumBaseDependsOnParam(s *Scope, e *ast.Enum) bool {
-	return typeDependsOnParam(s, &e.BaseType, 0)
-}
-
-func typeDependsOnParam(s *Scope, t *ast.Type, depth int) bool {
-	if s == nil || depth > maxDepth {
-		return false
-	}
-	for i := range t.PackedDims {
-		for _, x := range []ast.Expr{t.PackedDims[i].LeftExpr, t.PackedDims[i].RightExpr} {
-			if x != nil && exprDependsOnParam(s, x, depth+1) {
-				return true
-			}
-		}
-	}
-	if t.PackageQualifier != "" || !namesUserType(t) {
-		return false
-	}
-	sym := s.Lookup(t.Name).Symbol
-	if sym == nil {
-		return false
-	}
-	switch d := sym.Decl.(type) {
-	case *ast.Typedef:
-		if ta, ok := d.Underlying.(*ast.TypeAlias); ok {
-			return typeDependsOnParam(sym.Scope, &ta.Type, depth+1)
-		}
-	case *ast.Parameter:
-		if !ParamIsLocal(sym) {
-			return true
-		}
-		if te, ok := d.DefaultExpr.(*ast.TypeExpr); ok {
-			return typeDependsOnParam(sym.Scope, &te.Type, depth+1)
-		}
-		return d.DefaultExpr != nil && exprDependsOnParam(sym.Scope, d.DefaultExpr, depth+1)
-	}
-	return false
-}
-
-func exprDependsOnParam(s *Scope, x ast.Expr, depth int) bool {
-	if depth > maxDepth {
-		return false
-	}
-	found := false
-	ast.Inspect(x, func(n ast.Node) bool {
-		id, ok := n.(*ast.Ident)
-		if !ok || found {
-			return !found
-		}
-		sym := s.Lookup(id.Name).Symbol
-		if p, ok := sym.declParam(); ok {
-			if !ParamIsLocal(sym) {
-				found = true
-			} else if p.DefaultExpr != nil {
-				found = exprDependsOnParam(sym.Scope, p.DefaultExpr, depth+1)
-			}
-		}
-		return !found
-	})
-	return found
+	open := c.m.openEnum(s, e)
+	c.checkEnumWith(c.m.newBinder(s), e, open.base, open.values)
 }
 
 // declParam is the parameter a symbol declares, if it declares one.
@@ -140,36 +74,6 @@ func enumBaseProblem(base Type) string {
 		return "the base type of an enum must be an integer atom or vector type, not " + base.String()
 	}
 	return ""
-}
-
-// classValues finds the members of the enum e, written in scope s, whose value
-// rests on a parameter of a class around it, by their index: each
-// specialization has its own (LRM 8.25), so what they are is for
-// Instance.CheckDeclaration to judge, and not for the class as it is declared.
-func (m *Model) classValues(s *Scope, e *ast.Enum) map[int]bool {
-	if !inGenericClass(s) {
-		return nil
-	}
-	var out map[int]bool
-	for i := range e.Members {
-		x := e.Members[i].ValueExpr
-		if x == nil {
-			continue
-		}
-		if _, ok := unparen(x).(*ast.Literal); ok {
-			continue
-		}
-		w := dependWalk{m: m, from: s, seen: map[*Symbol]bool{}}
-		w.walk(s, x)
-		w.run()
-		if slices.ContainsFunc(w.params, func(p *Symbol) bool { return p.Scope.Kind == ScopeClass }) {
-			if out == nil {
-				out = map[int]bool{}
-			}
-			out[i] = true
-		}
-	}
-	return out
 }
 
 // checkEnumWith is checkEnum with the binder that gives type parameters their
@@ -372,53 +276,6 @@ func literalEnum(e *ast.Enum) bool {
 		}
 	}
 	return true
-}
-
-// EnumDecl is an enum and the scope it is written in.
-type EnumDecl struct {
-	Scope *Scope
-	Enum  *ast.Enum
-}
-
-// SpecializedEnums finds the enums whose base type or member values rest on
-// the parameters of the class they are in, which each specialization of it
-// gives values of its own (LRM 8.25, 6.19): by that class, the innermost
-// around the enum that has parameters. CheckDeclaration judges one with the
-// values of a specialization. Most designs have none.
-func (m *Model) SpecializedEnums() map[*ast.Class][]EnumDecl {
-	var out map[*ast.Class][]EnumDecl
-	for cs := range m.bases {
-		if !cs.openEnum {
-			continue
-		}
-		decl, _ := cs.nodeClass()
-		var walk func(s *Scope, root ast.Node)
-		walk = func(s *Scope, root ast.Node) {
-			ast.Inspect(root, func(n ast.Node) bool {
-				if n == nil || n == root {
-					return true
-				}
-				if cl, ok := n.(*ast.Class); ok && len(cl.Params) > 0 {
-					return false
-				}
-				if inner, ok := m.ScopeOf(n); ok && inner != s {
-					walk(inner, n)
-					return false
-				}
-				if e, ok := n.(*ast.Enum); ok {
-					if _, _, open := m.openEnum(s, e); open {
-						if out == nil {
-							out = map[*ast.Class][]EnumDecl{}
-						}
-						out[decl] = append(out[decl], EnumDecl{s, e})
-					}
-				}
-				return true
-			})
-		}
-		walk(cs, decl)
-	}
-	return out
 }
 
 // ParameterizedClasses is the scopes of the classes with parameters, in no

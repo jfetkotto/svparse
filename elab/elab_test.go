@@ -521,6 +521,8 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Enums whose values and bases each instance and specialization decides.
+	f.Add("module s #(int n = 5, enum logic [n:0] {A = n, B = 1} p = B, type T = C#(enum {D = n, E = 1})) (input enum {F = n, G = 1} q); typedef enum logic [1:0] {H = n, I = 1} t [2]; t v; localparam int k = I + D; if (n > 1) begin : g typedef enum {J = n, K = 1} u; end checker c; enum {L = n, M = 1} w; endchecker endmodule class C #(type T = enum {A, B}, int n = 1, enum {D = n, E} k = type(k)'(n), type U = enum {P = n, Q = 1}); T x; localparam int i = U'(k); endclass module m; s #(1) a(.q()); s #(.n(2), .T(int)) b(.q()); C#(.n(1), .U(int)) c; int i = C#(.n(1), .U(int))::Q; for (genvar g = 0; g < 2; g++) begin : l typedef enum {A = g, B = 1} t; end endmodule")
 	// Enums written in headers, whose names the scope around them has (LRM 6.19).
 	f.Add("module s #(int W = 4, type T = enum logic [W-1:0] {A = W, B}, enum {C, D = B} p = D) (input enum {E = 2 * W, F} q, input struct packed {enum logic {G, H} e;} r); localparam type U = enum {I = F}; for (genvar i = 0; i < $bits(enum {J = i, K}); i += 32) begin : g localparam int x = J + W; end function automatic enum {L = W} f(enum {M, N} a = N); for (enum {O, P} v = O; v != P; v = P) begin int k = $bits(enum {Q = $bits(v)}) + Q; end return L; endfunction localparam int y = f() + B + F + I; endmodule class c #(type T = enum {A, B}, int n = B); rand T x; constraint k { x < $bits(enum {C = $bits(x)}) + C; } endclass module m; s u(.q(), .r()); s #(1, int) v(.q(), .r()); c #(byte) h; endmodule")
 	// Strings longer than a vector (LRM 6.16), made and read in every way.

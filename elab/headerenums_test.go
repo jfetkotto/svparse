@@ -7,8 +7,8 @@ import (
 
 // The enums of a header have the values each instance gives them, and are
 // judged with those (LRM 6.19). One in the default of a parameter that an
-// instance overrides is not used for that parameter (LRM 6.20.1), so it is
-// wrong only if one of its names is used.
+// instance overrides is not used for that parameter, so here (not in slang) it
+// is wrong only if one of its names is used.
 func TestEnumsOfAHeaderPerInstance(t *testing.T) {
 	const range1 = `the value of enum member "A" does not fit the base type, which holds 0 to 1`
 	for _, tc := range []struct {

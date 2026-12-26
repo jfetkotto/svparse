@@ -935,17 +935,19 @@ note under it. The history of how v2.0.1 was built is in git.
       of `interface bus #(int W = 8)` that declares `virtual bus v;`,
       `$bits(v.d)` is 4, that of the instance, not the 8 of the default (LRM
       25.9). Already so on devel.
-- [ ] `bugfix/enum-values-of-a-module-parameter`: `module s #(int n = 1);
-      typedef enum {P1 = n, R1 = 1} e;` is reported for a value used twice (LRM
+- [x] `bugfix/enum-values-of-a-module-parameter`: `module s #(int n = 1);
+      typedef enum {P1 = n, R1 = 1} e;` was reported for a value used twice (LRM
       6.19) though the only instance gives n the value 2, and not when the
-      default is 5 and the instance gives 1: a module's enum values are judged
-      once, by the defaults. slang judges each instance. The enums of a class
-      are judged for each specialization, whatever `CheckAssignments` says
-      (`checkClassEnums` in `elab`), and those of a module could be there too.
-      The base of an enum in a module's header is judged for each instance
-      (`headerEnums` in `elab`), but two members of one value, or a value out of
-      a fixed base, by the defaults as in a body.
-      Already so on devel.
+      default is 5 and the instance gives 1. An enum that rests on a parameter
+      or genvar is now judged with the values of each instance, generate block
+      or class specialization, by one rule for all of them (`checkEnums` in
+      `elab`), and any other once, where it is written. One in the default of a
+      parameter that is overridden is judged only if a member of it is named;
+      the LRM does not say, and slang reports it.
+- [ ] `bugfix/enum-of-an-unused-default-named-from-afar`: an enum in the default
+      of an overridden parameter is judged if a member is named in the element
+      or as `C#(1, int)::A`, but not if it is only named as `u.A` or in a class
+      derived from that specialization.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam
       int V = C#(i+1)::V; endclass`, or two classes whose values need each

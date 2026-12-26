@@ -178,7 +178,7 @@ func TestQueriesOfAnEnumInAHeader(t *testing.T) {
 // A model built from the one before an edit of another file has what one built
 // from nothing has of the enums in the file it keeps.
 func TestIncrementalModelKeepsEnumsInHeaders(t *testing.T) {
-	const kept = "module a #(type T = enum {A, B}) (input struct packed {enum logic {C, D} e;} p); localparam int x = B; int v; initial begin v = $bits(enum {E = 4, F}); v = F + $bits(enum {G = $bits(v)}); end for (genvar i = 0; i < $bits(enum {H, I}); i += 32) begin : g localparam int y = I; end endmodule\n"
+	const kept = "module a #(int n = 9, type T = enum {A, B}, type U = enum {N = n}) (input struct packed {enum logic {C, D} e;} p); localparam int x = B; int v; initial begin v = $bits(enum {E = 4, F}); v = F + $bits(enum {G = $bits(v)}); end for (genvar i = 0; i < $bits(enum {H, I}); i += 32) begin : g localparam int y = I; end endmodule\n"
 	srcs := map[string]string{"a.sv": kept, "b.sv": "module b; a u(); endmodule\n"}
 	files := incrementalFiles(t, srcs)
 	prev := compileFrom(Options{}, nil, files)
@@ -192,6 +192,9 @@ func TestIncrementalModelKeepsEnumsInHeaders(t *testing.T) {
 	}
 	if inc.Model().ReusedFiles() != 1 {
 		t.Errorf("%d files reused, want 1", inc.Model().ReusedFiles())
+	}
+	if a, b := len(inc.Model().ownEnums), len(scratch.Model().ownEnums); a != b || a == 0 {
+		t.Errorf("%d scopes with enums to judge, %d from nothing", a, b)
 	}
 	if a, b := len(inc.Model().enumsIn), len(scratch.Model().enumsIn); a != b || a == 0 {
 		t.Errorf("%d enums noted, %d from nothing", a, b)

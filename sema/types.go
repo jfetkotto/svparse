@@ -566,6 +566,9 @@ type Class struct {
 	params  map[*Symbol]Const
 	types   map[*Symbol]Type
 	lacks   map[*Symbol]bool
+	// overrides is the values the reference that made it was written with (see
+	// Overrides).
+	overrides []ast.ParamOverride
 	// memo holds the types found for members of a specialization that lacks
 	// nothing, by *Symbol: they are the same whoever asks (see binder.typeIn).
 	memo *sync.Map

@@ -1217,8 +1217,11 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 
 	var t Type = Invalid
 	in := sym.Scope
-	if sym.from != nil {
-		in = sym.from
+	if e, ok := sym.Owner.(*ast.Enum); ok && b.m.enumsIn[e] != nil {
+		// One in the header of a loop generate has names that belong to the
+		// scope around the loop, but its values may be made of the genvar
+		// (LRM 6.19, 27.4).
+		in = b.m.enumsIn[e]
 	}
 	b.withScope(in, func() {
 		switch d := sym.Decl.(type) {
@@ -1250,7 +1253,13 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			if e, ok := sym.Owner.(*ast.Enum); ok {
 				t = b.aggregate(e, "")
 				if td := b.m.typedefOwning(sym.Scope, e); td != nil {
-					t = b.typedefType(td)
+					if d := td.Decl.(*ast.Typedef); len(d.UnpackedDims) > 0 {
+						// The typedef names an array of the enum, and the
+						// member is of the enum (LRM 6.19, 7.4.2).
+						t = b.aggregate(e, d.Name)
+					} else {
+						t = b.typedefType(td)
+					}
 				}
 			}
 		case *ast.Foreach:
