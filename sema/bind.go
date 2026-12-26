@@ -1850,9 +1850,13 @@ func (b *binder) bindList(list []ast.Expr) ([]BoundExpr, bool) {
 // wideConst).
 func concatType(elems []BoundExpr) Type {
 	total, four := 0, false
-	bytes := true
+	bytes, empty := true, false
 	for _, el := range elems {
 		t := Resolve(el.Type())
+		if zeroOfLiterals(el) {
+			empty = true
+			continue
+		}
 		if t == String {
 			return String
 		}
@@ -1871,9 +1875,23 @@ func concatType(elems []BoundExpr) Type {
 		}
 	}
 	if total == 0 {
+		if empty {
+			return String
+		}
 		return Invalid
 	}
 	return intT(total, false, four)
+}
+
+// zeroOfLiterals reports a replication of string literals alone with a count of
+// zero. It is an empty string (LRM Table 6-9), but does not make a string of the
+// concatenation it is an operand of: beside operands with bits it is ignored
+// (LRM 11.4.12.1), so {8'h41, {0{"ab"}}} stays a vector, as it is in slang.
+func zeroOfLiterals(el BoundExpr) bool {
+	r, ok := el.(*BReplicate)
+	return ok && r.Zero && Resolve(r.typ) == String && !slices.ContainsFunc(r.Elems, func(el BoundExpr) bool {
+		return Resolve(el.Type()) == String
+	})
 }
 
 func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
@@ -1976,7 +1994,7 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 		if literalOnly(e.Count) {
 			if cnt, ok := b.constInt(e.Count); ok && cnt < 0 {
 				b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is not negative")
-			} else if ok && cnt == 0 && !b.zeroOK[e] {
+			} else if ok && cnt == 0 && !b.zeroOK[e] && !holdsString(elems) {
 				b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Pos(), "a replication of zero is only allowed inside a larger concatenation")
 			}
 		}
@@ -1998,6 +2016,9 @@ func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
 		return n
 	}
 	n.Zero = cnt == 0
+	if n.Zero && !e.Pattern && holdsString(elems) {
+		n.typ = String // the empty string, of literals too (LRM Table 6-9)
+	}
 	if w, ok := Bits(one); ok && cnt >= 1 && one != String {
 		if cnt <= int64(maxWidth/w) || w%8 == 0 && cnt <= int64(maxBitCount/w) {
 			n.typ = intT(int(cnt)*w, false, IsFourState(one))
@@ -2943,13 +2964,13 @@ func literalOnly(e ast.Expr) bool {
 }
 
 // holdsString reports a replication of a string, whose count may be variable
-// (LRM 11.4.12.2).
+// (LRM 11.4.12.2) or zero (LRM Table 6-9) without a concatenation around it.
 func holdsString(elems []BoundExpr) bool {
 	for _, el := range elems {
 		if Resolve(el.Type()) == String {
 			return true
 		}
-		if lit, ok := el.(*BLiteral); ok && lit.Kind == ast.LitString {
+		if src, ok := el.Source().(ast.Expr); ok && LiteralString(src) {
 			return true
 		}
 	}

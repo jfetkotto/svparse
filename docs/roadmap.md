@@ -72,6 +72,10 @@ note under it. The history of how v2.0.1 was built is in git.
       `svint.MaxWidth`, `{2000000{1'b1}}`, is a limit of svparse, but its
       message cites LRM 11.4.12.1, or says that the parameter has no value (LRM
       6.20.1), or there is none.
+- [ ] `bugfix/replication-count-of-a-named-constant`: outside constant
+      expressions a count is judged only if it is made of literals, so with
+      `localparam int N = 0, M = -1;` neither `v = {N{v}};` nor `t = {M{t}};`
+      is reported (LRM 11.4.12.1, Table 6-9). slang reports both.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.

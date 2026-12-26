@@ -173,6 +173,54 @@ func TestStringReplication(t *testing.T) {
 	}
 }
 
+// A replication of strings with a count of zero is the empty string, also alone
+// (LRM Table 6-9), unlike one of bits (LRM 11.4.12.1).
+func TestZeroStringReplication(t *testing.T) {
+	const (
+		alone  = "a replication of zero is only allowed inside a larger concatenation (11.4.12.1)"
+		bits   = "replication count must be a positive constant (11.4.12.1)"
+		count  = "replication count must be a constant that is not negative (11.4.12.1)"
+		minus  = "a replication count is not negative (11.4.12.1)"
+		xz     = "a replication count cannot be x or z (11.4.12.1)"
+		noInt  = "expected a constant integer (11.2.1)"
+		needed = "assigning string to bit [7:0] needs a cast (6.22.4)"
+	)
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{`localparam string A = {0{S}}, B = {N{S, "c"}}, C = {0{"ab"}}, D = {N{"ab"}}, E = {0{{"a", "b"}}}; if (A != "" || B.len() != 0 || C != "" || D != "" || E != "") $error("v");`, nil},
+		{`localparam P = {0{S}}, Q = {0{"ab"}}; if (P != "" || Q.len() != 0) $error("v");`, nil},
+		{`if ({0{S}} != "" || {0{"ab"}} != "" || S == {0{S}}) $error("v");`, nil},
+		{`localparam string A = {2{{0{S}}}}, B = {2{{0{"ab"}}}}, C = {{0{"ab"}}, {0{S}}}, D = {{0{"ab"}}}, E = {{0{"a"}}, S, {0{S}}}; if (A != "" || B != "" || C != "" || D != "" || E != S) $error("v");`, nil},
+		{`localparam string A = N ? "x" : {0{"ab"}}, B [2] = '{{0{"ab"}}, {0{S}}}, C = string'({0{"ab"}}), D = $sformatf("<%s%s>", {0{S}}, {0{"ab"}}); if (A != "" || B[0] != "" || B[1] != "" || C != "" || D != "<>") $error("v");`, nil},
+		{`initial begin t = {0{t}}; t = {0{"ab"}}; t = {N{"ab"}}; t = n ? {0{"ab"}} : "x"; $display("%s", {0{"ab"}}); if ({0{t}} == "") n = 1; end`, nil},
+		{`function automatic int f(string s); return s.len(); endfunction initial n = f({0{t}}) + f({0{"ab"}}); if (f({0{S}}) + f({0{"ab"}}) != 0) $error("v");`, nil},
+		{`sub #({0{S}}) a (); sub #(.s({0{"ab"}})) b (); if (C#({0{S}})::L + C#({N{"ab"}})::L != 0) $error("v");`, nil},
+		{`function automatic string f(int k); return {k{"ab"}}; endfunction function automatic string g(int k); string s = "q"; s = {k{s, "r"}}; return s; endfunction if (f(0) != "" || g(0) != "" || f(2) != "abab" || g(1) != "qr") $error("v");`, nil},
+		// Beside bits it is ignored, and the whole is still a vector.
+		{`localparam V = {8'h41, {0{"ab"}}}; initial w = {w, {0{"ab"}}}; if (V != 8'h41 || $bits(V) != 8) $error("v");`, nil},
+		{`localparam string A = {S, 8'h43}; if (A != "abC") $error("v");`, nil},
+		{`initial w = {0{"ab"}};`, []string{needed}},
+		{`initial w = {0{t}};`, []string{needed}},
+		{`initial w = {0{8'h1}};`, []string{alone}},
+		{`initial t = {0{8'h1}};`, []string{alone}},
+		{`localparam string A = {0{8'h1}};`, []string{alone, bits}},
+		{`localparam string A = {0{t}};`, []string{`"t" is not a constant (11.2.1)`}},
+		{`initial t = {-1{t}};`, []string{minus}},
+		{`localparam string A = {-1{"ab"}};`, []string{minus, count}},
+		{`localparam int M = -1; localparam string A = {M{S}};`, []string{count}},
+		{`function automatic string f(int k); return {k{"ab"}}; endfunction localparam string A = f(-1);`, []string{count}},
+		{`initial t = {1'bx{t}};`, []string{xz}},
+		{`localparam string A = {1'bz{"ab"}};`, []string{xz, noInt, count}},
+	} {
+		src := `class C #(string s = "x"); localparam int L = s.len(); endclass module sub #(string s); if (s != "") $error("s"); endmodule module m; localparam string S = "ab"; localparam int N = 0; string t; int n; bit [7:0] w; ` + tc.src + ` endmodule`
+		if got := specMessages(t, false, src); !slices.Equal(got, tc.want) {
+			t.Errorf("%s\ngot  %q\nwant %q", tc.src, got, tc.want)
+		}
+	}
+}
+
 // What makes strings without end stops soon, with one message, and holds little
 // memory on the way.
 func TestStringsThatGrowAreBounded(t *testing.T) {

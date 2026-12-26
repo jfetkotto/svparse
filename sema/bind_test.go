@@ -258,7 +258,11 @@ endmodule`)
 		"str + str": "<invalid>",
 		// A replication of zero is ignored beside other operands, and alone
 		// is no operand at all (LRM 11.4.12.1).
-		"{{0{v}}, sb}": "bit [3:0]", "{0{v}}": "<invalid>", "{{W-4{v}}, v}": "logic [7:0]",
+		"{{0{v}}, sb}": "bit [3:0]", "{0{v}}": "<invalid>", "{{0{v}}, {0{v}}}": "<invalid>", "{{W-4{v}}, v}": "logic [7:0]",
+		// One of strings is the empty string (LRM Table 6-9), which makes a
+		// string of what is around it only if an operand has that type.
+		"{0{str}}": "string", "{0{\"ab\"}}": "string", "{W-4{\"ab\"}}": "string", "{{0{\"ab\"}}}": "string", "{2{{0{\"ab\"}}}}": "string",
+		"{v, {0{\"ab\"}}}": "logic [7:0]", "{\"x\", {0{\"ab\"}}}": "bit [7:0]", "{\"x\", {0{str}}}": "string",
 	}
 	for expr, want := range cases {
 		be, ds := m2.Bind(top, parseExprText(t, expr))

@@ -1574,10 +1574,21 @@ func (b *binder) evalReplicate(n *BReplicate) (Const, bool) {
 	}
 	k, ok := cnt.Int64()
 	isString := Resolve(n.typ) == String
-	if isString && ok && k == 0 && !n.Zero {
-		return strConst(""), true // a count that is not constant (LRM 11.4.12.2) came to zero
+	if isString && ok && k == 0 {
+		// The empty string (LRM Table 6-9). The operands are evaluated all
+		// the same (LRM 11.4.12.1).
+		for i, el := range n.Elems {
+			if _, ok := b.evalText(el); !ok {
+				b.alsoEval(n.Elems[i+1:]...)
+				return Const{}, false
+			}
+		}
+		return strConst(""), true
 	}
 	if !ok || k < 1 {
+		if isString || holdsString(n.Elems) {
+			return b.notConst("11.4.12.1", n.src, "replication count must be a constant that is not negative")
+		}
 		return b.notConst("11.4.12.1", n.src, "replication count must be a positive constant")
 	}
 	if isString || overWide(n.typ) || n.over {
