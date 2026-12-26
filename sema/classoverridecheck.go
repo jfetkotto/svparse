@@ -220,6 +220,13 @@ func (c *nameChecker) classOverrides(s *Scope, sym *Symbol, ovs []ast.ParamOverr
 // namesMayInherit reports whether a value in ovs, written in scope s, has a name
 // that may mean a member of a base class not known here (see mayInherit).
 func (m *Model) namesMayInherit(s *Scope, ovs []ast.ParamOverride) bool {
+	k := enclosingClass(s)
+	for k != nil && !m.hasOpenBase(k) {
+		k = enclosingClass(k.Parent)
+	}
+	if k == nil {
+		return false
+	}
 	found := false
 	for i := range ovs {
 		if ovs[i].ValueExpr == nil {

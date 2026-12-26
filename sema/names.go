@@ -1159,12 +1159,15 @@ func (m *Model) hasOpenBase(cs *Scope) bool {
 // around the class (LRM 8.25, 23.9). What sym is says nothing about the name
 // then.
 func (m *Model) mayInherit(s *Scope, name string, at ast.Position, sym *Symbol) bool {
+	from := s
 	for n := 0; s != nil && s != sym.Scope && n < 10000; s, n = s.Parent, n+1 {
-		if r, ok := s.imported(name, 0, &at); ok && r.Symbol == sym {
-			return false
-		}
 		if s.Kind != ScopeClass || !m.hasOpenBase(s) {
 			continue
+		}
+		for in := from; in != s; in = in.Parent {
+			if r, ok := in.imported(name, 0, &at); ok && r.Symbol == sym {
+				return false
+			}
 		}
 		for k, i := m.superScope(s), 0; k != nil && i < baseChainLimit; k, i = m.superScope(k), i+1 {
 			if k == sym.Scope {
