@@ -91,10 +91,6 @@ type binder struct {
 	// operands holds the replications met as an operand in braces, which judge a
 	// multiplier of zero (see join).
 	operands map[*ast.Replicate]bool
-	// typeName is an expression that is the name of a type, and typeOf the
-	// ast.Type made of it to resolve it (see typeFromName).
-	typeName ast.Expr
-	typeOf   *ast.Type
 	tc       *typeCache // private cache for per-instance resolution, or nil
 	// dollar, when set, is the value of "$" in an index of a queue: its
 	// last index (LRM 7.10.1).
@@ -229,20 +225,22 @@ func (b *binder) resolveType(t *ast.Type) Type {
 	if t == nil {
 		return Invalid
 	}
-	base := b.resolveBase(t)
+	base := b.resolveBase(t, t)
 	if IsInvalid(base) || len(t.PackedDims) == 0 {
 		return base
 	}
 	return b.applyPackedDims(base, t)
 }
 
-func (b *binder) resolveBase(t *ast.Type) Type {
+// resolveBase is resolveType without the packed dimensions of t. The node name
+// writes its name: t itself, or the expression t was made from.
+func (b *binder) resolveBase(t *ast.Type, name ast.Node) Type {
 	if t.InterfacePort != "" {
 		return b.interfacePortType(t)
 	}
 	if t.Plain && t.PackageQualifier == "" {
 		// A keyword of a newer version used as a name (LRM 22.14).
-		return b.resolveNamed(t)
+		return b.resolveNamed(t, name)
 	}
 	switch t.Name {
 	case "":
@@ -291,7 +289,7 @@ func (b *binder) resolveBase(t *ast.Type) Type {
 	if t.Virtual || t.Modport != "" {
 		return b.virtualInterface(t.Name, t)
 	}
-	return b.resolveNamed(t)
+	return b.resolveNamed(t, name)
 }
 
 // inParameterizedClass reports whether s is inside a parameterized class,
@@ -411,7 +409,8 @@ func (b *binder) constInt(e ast.Expr) (int64, bool) {
 }
 
 // resolveNamed looks up a user type name: a typedef, class or type parameter.
-func (b *binder) resolveNamed(t *ast.Type) Type {
+// For name see resolveBase.
+func (b *binder) resolveNamed(t *ast.Type, name ast.Node) Type {
 	var res Result
 	if t.PackageQualifier != "" {
 		res = b.scope.LookupQualifiedAt(append(splitQual(t.PackageQualifier), t.Name), t.Position)
@@ -420,12 +419,8 @@ func (b *binder) resolveNamed(t *ast.Type) Type {
 		if res = b.scope.Lookup(t.Name); mayHide(res) {
 			res = b.scope.refine(t.Name, t.Position, res)
 		}
-		var name ast.Node = t
-		if b.typeOf == t {
-			name = b.typeName
-		}
-		if valueBelow(res.Symbol, name) {
-			res = Result{Symbol: b.scope.valueAt(t.Name, name)}
+		if valueBelow(res.Symbol, t.Position, name) {
+			res = Result{Symbol: b.scope.valueAt(t.Name, t.Position, name)}
 		}
 	}
 	sym := res.Symbol
@@ -1171,14 +1166,12 @@ func (b *binder) scopedType(e *ast.ScopedName, own []ast.ParamOverride) Type {
 func (b *binder) typeFromName(e ast.Expr) Type {
 	switch e := e.(type) {
 	case *ast.Ident:
-		b.typeName, b.typeOf = e, &ast.Type{Position: e.Pos(), Name: e.Name}
-		return b.resolveType(b.typeOf)
+		return b.resolveBase(&ast.Type{Position: e.Pos(), Name: e.Name}, e)
 	case *ast.ScopedName:
 		return b.scopedType(e, nil)
 	case *ast.ParameterizedName:
 		if e.Scope == nil {
-			b.typeName, b.typeOf = e, &ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides}
-			return b.resolveType(b.typeOf)
+			return b.resolveBase(&ast.Type{Position: e.Pos(), Name: e.Name, ParamOverrides: e.Overrides}, e)
 		}
 		sn := &ast.ScopedName{Scope: e.Scope, Name: e.Name}
 		sn.SetPos(e.Pos())

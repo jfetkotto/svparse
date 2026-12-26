@@ -143,22 +143,21 @@ func (s *Scope) passOver(name string, at ast.Position, res Result) (Result, *Sym
 	return res, skipped
 }
 
-// valueAt is the symbol LookupAt finds for name, which the node n writes, except
-// that a value declared below n is passed over too, for what is declared before
+// valueAt is the symbol LookupAt finds for name, which the node n writes at at,
+// except that a value declared below n is passed over too, for what is declared before
 // it (LRM 26.3). Where nothing is, or only a task, function or instance, the
 // value below is the result, whose use is reported as one before its
 // declaration (LRM 6.5).
-func (s *Scope) valueAt(name string, n ast.Node) *Symbol {
-	sym, _ := s.valueOver(name, n)
+func (s *Scope) valueAt(name string, at ast.Position, n ast.Node) *Symbol {
+	sym, _ := s.valueOver(name, at, n)
 	return sym
 }
 
 // valueOver is valueAt, and the value declared below n in the scope whose
 // wildcard import supplies the result, nil if none.
-func (s *Scope) valueOver(name string, n ast.Node) (sym, below *Symbol) {
-	at := n.Pos()
+func (s *Scope) valueOver(name string, at ast.Position, n ast.Node) (sym, below *Symbol) {
 	res := s.LookupAt(name, at).Symbol
-	if !valueBelow(res, n) {
+	if !valueBelow(res, at, n) {
 		return res, nil
 	}
 	k := key(name)
@@ -174,7 +173,7 @@ func (s *Scope) valueOver(name string, n ast.Node) (sym, below *Symbol) {
 		var r Result
 		ok := false
 		var below *Symbol
-		if own := sc.syms[k]; valueBelow(own, n) {
+		if own := sc.syms[k]; valueBelow(own, at, n) {
 			below = own
 			r, ok = sc.imported(name, upTo, &at)
 		} else {
@@ -190,17 +189,16 @@ func (s *Scope) valueOver(name string, n ast.Node) (sym, below *Symbol) {
 	return res, nil
 }
 
-// valueBelow reports whether sym is a value declared below the name n, in a
-// scope n is written in, or a member of an enum that n is in, not yet declared
+// valueBelow reports whether sym is a value declared below the name n, at at, in
+// a scope n is written in, or a member of an enum that n is in, not yet declared
 // there.
-func valueBelow(sym *Symbol, n ast.Node) bool {
+func valueBelow(sym *Symbol, at ast.Position, n ast.Node) bool {
 	if sym == nil || sym.Decl == nil || !isValueKind(sym.Kind) {
 		return false
 	}
 	if beforeMember(sym, n) {
 		return true
 	}
-	at := n.Pos()
 	if at.Expansion != nil {
 		return false
 	}
@@ -1053,8 +1051,8 @@ func (s *Scope) ClassifyName(e ast.Expr) NameClass {
 		if res = s.Lookup(e.Name); mayHide(res) {
 			res = s.refine(e.Name, e.Pos(), res)
 		}
-		if valueBelow(res.Symbol, e) {
-			res = Result{Symbol: s.valueAt(e.Name, e)}
+		if valueBelow(res.Symbol, e.Pos(), e) {
+			res = Result{Symbol: s.valueAt(e.Name, e.Pos(), e)}
 		}
 		if _, builtin := builtinClasses[canonName(e.Name)]; builtin && res.Symbol == nil {
 			return NameType // process, mailbox and semaphore (LRM 9.7, 15.3, 15.4)

@@ -340,7 +340,7 @@ func (c *nameChecker) usedAbove(s *Scope, id *ast.Ident, sym *Symbol) bool {
 	if !c.declaredLater(s, id, sym) || c.declaredAfterImportUse(id.Name, id.Pos(), sym) {
 		return false
 	}
-	means, below := s.valueOver(id.Name, id)
+	means, below := s.valueOver(id.Name, id.Pos(), id)
 	if below != nil {
 		c.declaredAfterImportUse(id.Name, id.Pos(), below)
 	}
@@ -1746,7 +1746,7 @@ func (c *nameChecker) membersInOrder(s *Scope, e *ast.Enum) {
 	s = c.m.enumScope(s, e)
 	ast.Inspect(e, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && c.suppress == 0 {
-			if sym := s.valueAt(id.Name, id); sym != nil && sym.Owner == ast.Node(e) && beforeMember(sym, id) {
+			if sym := s.valueAt(id.Name, id.Pos(), id); sym != nil && sym.Owner == ast.Node(e) && beforeMember(sym, id) {
 				c.set.Add(usedBefore(id))
 			}
 		}
