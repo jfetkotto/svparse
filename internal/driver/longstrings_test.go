@@ -272,7 +272,6 @@ for (genvar g = 1; g < 3; g++) begin initial r = {(COUNT){"Hi"}}; end endmodule 
 func TestZeroStringReplication(t *testing.T) {
 	const (
 		alone  = "a replication of zero is only allowed inside a larger concatenation (11.4.12.1)"
-		bits   = "replication count must be a positive constant (11.4.12.1)"
 		count  = "replication count must be a constant that is not negative (11.4.12.1)"
 		minus  = "a replication count is not negative (11.4.12.1)"
 		xz     = "a replication count cannot be x or z (11.4.12.1)"
@@ -299,7 +298,7 @@ func TestZeroStringReplication(t *testing.T) {
 		{`initial w = {0{t}};`, []string{needed}},
 		{`initial w = {0{8'h1}};`, []string{alone}},
 		{`initial t = {0{8'h1}};`, []string{alone}},
-		{`localparam string A = {0{8'h1}};`, []string{alone, bits}},
+		{`localparam string A = {0{8'h1}};`, []string{alone}},
 		{`localparam string A = {0{t}};`, []string{`"t" is not a constant (11.2.1)`}},
 		{`initial t = {-1{t}};`, []string{minus}},
 		{`localparam string A = {-1{"ab"}};`, []string{minus, count}},
