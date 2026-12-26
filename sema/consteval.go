@@ -1037,10 +1037,10 @@ func (b *binder) conv(c Const, t Type) Const {
 // (LRM 10.7), which conv, converting to the type an expression was given, does
 // not do.
 func (b *binder) convAssign(c Const, t Type) Const {
-	if c.Kind == ConstInt && c.Int.Signed() && overWide(Resolve(t)) {
-		return b.wideInt(c.Int, t, true)
-	}
 	if c.Kind == ConstInt && c.Int.Signed() && IsIntegral(Resolve(t)) {
+		if overWide(Resolve(t)) {
+			return b.wideInt(c.Int, t, true)
+		}
 		if w := widthOf(Resolve(t)); w > c.Int.Width() {
 			c.Int = c.Int.Resize(w)
 		}
@@ -1093,7 +1093,7 @@ func handleCompare(op string, x, y Const) (Const, bool) {
 	return intConst(svint.FromBool(same)), true
 }
 
-func (b *binder) evalUnary(n *BUnary) (c Const, ok bool) {
+func (b *binder) evalUnary(n *BUnary) (Const, bool) {
 	x, ok := b.evalShort(n.X)
 	if !ok || !b.operand(n.src, x) {
 		return Const{}, false
@@ -1114,20 +1114,24 @@ func (b *binder) evalUnary(n *BUnary) (c Const, ok bool) {
 		v = v.Resize(v.Width() + 1) // one of the zeros it extends with, for "&"
 	}
 	if n.Op == "+" || n.Op == "-" || n.Op == "~" {
-		t := n.typ
-		if overWide(t) {
-			if t = b.shortType(n.Op, x, x); t == nil {
+		if overWide(n.typ) {
+			t := shortType(n.Op, n.typ, &x, &x)
+			if t == nil {
 				return b.noIntegral(n.src)
 			}
-			defer func() {
-				if ok {
-					c = b.convAssign(c, n.typ) // with its sign
-				}
-			}()
+			c, ok := unaryOp(n.Op, b.conv(x, t).Int)
+			return b.convAssign(c, n.typ), ok // with its sign
 		}
-		v = b.conv(x, t).Int
+		v = b.conv(x, n.typ).Int
 	}
-	switch n.Op {
+	if c, ok := unaryOp(n.Op, v); ok {
+		return c, true
+	}
+	return b.notConst("11.3", n.src, "operator %s is not supported in constant expressions", n.Op)
+}
+
+func unaryOp(op string, v svint.Value) (Const, bool) {
+	switch op {
 	case "+":
 		return intConst(v), true
 	case "-":
@@ -1149,10 +1153,10 @@ func (b *binder) evalUnary(n *BUnary) (c Const, ok bool) {
 	case "~^", "^~":
 		return intConst(svint.RedXnor(v)), true
 	}
-	return b.notConst("11.3", n.src, "operator %s is not supported in constant expressions", n.Op)
+	return Const{}, false
 }
 
-func (b *binder) evalBinary(n *BBinary) (c Const, ok bool) {
+func (b *binder) evalBinary(n *BBinary) (Const, bool) {
 	if xt, ok := n.X.(*BTypeRef); ok {
 		if yt, ok := n.Y.(*BTypeRef); ok {
 			return b.compareTypes(n, xt, yt)
@@ -1189,17 +1193,21 @@ func (b *binder) evalBinary(n *BBinary) (c Const, ok bool) {
 	if !ok || !b.operand(n.src, x, y) {
 		return Const{}, false
 	}
-	op, t := n.Op, n.typ
-	if overWide(t) {
-		if short := b.shortType(op, x, y); short != nil {
-			t = short
-			defer func() {
-				if ok {
-					c = b.convAssign(c, n.typ) // with its sign
-				}
-			}()
+	if overWide(n.typ) {
+		if t := shortType(n.Op, n.typ, &x, &y); t != nil {
+			c, ok := b.binaryOp(n, t, x, y)
+			if ok {
+				c = b.convAssign(c, n.typ) // with its sign
+			}
+			return c, ok
 		}
 	}
+	return b.binaryOp(n, n.typ, x, y)
+}
+
+// binaryOp is the value of n for the operands x and y, computed in the type t.
+func (b *binder) binaryOp(n *BBinary, t Type, x, y Const) (Const, bool) {
+	op := n.Op
 	switch {
 	case logicOps[op]:
 		return b.evalLogic(n, x, y)

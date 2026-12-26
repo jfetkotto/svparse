@@ -28,17 +28,25 @@ const maxConstText = 1 << 21
 // maxIntText is the longest text that has an integral value here.
 const maxIntText = svint.MaxWidth / 8
 
-// shortType is a type in which x op y gives the value it has in one that is
-// overWide, extended with its sign: the operands extend with zeros (see
-// binder.evalShort), so nothing carries far past them. Nil if there is none.
-func (b *binder) shortType(op string, x, y Const) Type {
+// shortType is a type in which x op y gives the value it has in t, which is
+// overWide, extended with its sign, so nothing carries far past the operands. If
+// t is unsigned it makes them so, as they then extend with zeros (LRM 11.8.2).
+// Nil if there is none.
+func shortType(op string, t Type, x, y *Const) Type {
 	if x.Kind != ConstInt || y.Kind != ConstInt {
 		return nil
+	}
+	if !IsSigned(t) {
+		x.Int, y.Int = x.Int.AsUnsigned(), y.Int.AsUnsigned()
 	}
 	w := max(x.Int.Width(), y.Int.Width())
 	switch op {
 	case "**":
 		return nil
+	case ">>":
+		if x.Int.Signed() && x.Int.Bit(x.Int.Width()-1) != svint.Bit0 {
+			return nil // the zeros come in far above
+		}
 	case "<<", "<<<":
 		n, ok := y.Int.AsUnsigned().Uint64()
 		if !ok || n > maxWidth/4 {

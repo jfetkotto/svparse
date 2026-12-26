@@ -194,13 +194,13 @@ func TestBesideAnOverWideOperand(t *testing.T) {
 	exprs := []string{
 		"0 ? W : '1", "0 ? W : '0", "0 ? W : 'x", "0 ? W : 8'hzz", "1 ? '1 : W", "0 ? W : 5", "0 ? W : -1", "0 ? W : 4'sb1000", "0 ? W : 1.5", "0 ? W : P", "0 ? W : -P",
 		"0 ? W : 8'h3 + 8'h4", "0 ? W : ~32'h3", "0 ? W : 8'hf3 << 2", "0 ? W : 9 * P", "0 ? W : 2 - P", "0 ? W : {8'h1, 8'h2}", "0 ? W : {2{8'h7}}", `0 ? W : "ab"`, "0 ? W : P[2:0]", "0 ? W : f(3)", "0 ? W : B",
-		"0 ? W : 8'(5)", "0 ? W : $signed(8'hf0)", "0 ? W : $clog2(9)", "(0 ? W : 5) + 1", "(0 ? W : 5) - 6", "(0 ? W : 5) == 5", "(0 ? W : 5) > P", "!(0 ? W : 0)", "-(0 ? W : 5)", "&(0 ? W : 5)", "^(0 ? W : 7)", "~^(0 ? W : 7)",
+		"0 ? W : 8'(5)", "0 ? W : $signed(8'hf0)", "0 ? W : $clog2(9)", "(0 ? W : 5) + 1", "(0 ? W : 5) - 6", "(0 ? W : 5) + 8'shff", "(0 ? W : 5) * N", "0 ? W : -N", "0 ? W : ~N", "0 ? W : N >> 1", "0 ? W : N >>> 1", "0 ? W : N / 2", "0 ? W : N % 7", "(0 ? W : 5) < N", "(0 ? W : 251) == N", "0 ? signed'(W) : N", "0 ? signed'(W) : N / 2", "0 ? signed'(W) : N * N", "0 ? signed'(W) : -N", "(0 ? W : 5) == 5", "(0 ? W : 5) > P", "!(0 ? W : 0)", "-(0 ? W : 5)", "&(0 ? W : 5)", "^(0 ? W : 7)", "~^(0 ? W : 7)",
 		"(0 ? W : 5) inside {[4:6]}", "(0 ? W : 5) >> 1", "(0 ? W : 5) && 1", "(0 ? W : 0) ? 3 : 4", "$signed(0 ? W : 5)", "$countones(0 ? W : 5)", "$isunknown(0 ? W : 5)", "f(0 ? W : -1)", "{(0 ? W : 5), 8'h2}",
 		"8'(0 ? W : 5)", "$rtoi(1.0 * (0 ? W : 5))", "$bits(W) > 8",
 	}
 	// Their value needs every bit of W, or of a value as wide.
 	needed := []string{"W + 1", "&W", "W == 5", "W && 1", "$countones(W)", "$unsigned(W)", "W[7:0]", "1'bx ? W : 5", "W inside {1}", "W ? 1 : 2", "&(0 ? W : '1)"}
-	const decls = "module sub #(parameter Q = 1) (); endmodule module m; localparam int P = 5; typedef enum { A, B } e_t; function automatic int f(int a); return a; endfunction "
+	const decls = "module sub #(parameter Q = 1) (); endmodule module m; localparam int P = 5; localparam logic signed [7:0] N = -5; typedef enum { A, B } e_t; function automatic int f(int a); return a; endfunction "
 	uses := []string{
 		`localparam int V = E; localparam int R = S; if (V !== R) $error("v");`,
 		`localparam logic [7:0] V = E, R = S; if (V !== R) $error("v");`,
