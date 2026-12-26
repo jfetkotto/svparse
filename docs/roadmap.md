@@ -53,14 +53,60 @@ note under it. The history of how v2.0.1 was built is in git.
       23.10.2.2, 6.20.2 to 6.20.4). A class named with `$unit::` is the one a
       bare name or `pk::` gives (LRM 3.12.1), and the header of a loop generate
       does not see what its block declares (LRM 27.4).
-- [ ] `bugfix/large-constant-string-panics`: a constant string of more than
-      128 KiB (`svint.MaxWidth` bits; nine localparams, each eight copies of
-      the last, given to a class parameter; or `s = {s, s}` in a loop of a
-      constant function) panics in `svint.FromString` (`index out of range
-      [65535] with length 0`), which ends the process.
-      slang accepts it. Strings that grow on the way through
-      specializations are stopped before that (`binder.tooLong`). Already so
-      on devel.
+- [x] `bugfix/large-constant-string-panics`: a constant string is its text, of
+      up to 2 MiB (LRM 6.16, 11.4.12.2), and has an integral value only up to
+      `svint.MaxWidth` bits, which was the limit of both and a panic past it.
+      What an evaluation copies is charged to its steps, the strings it holds
+      may have 256 Mi characters together, and those of a design's parameters
+      512 Mi. A replicated literal with a count that is not constant is a
+      string (LRM 6.16).
+- [ ] `bugfix/size-cast-of-a-string`: a size cast needs an integral operand
+      (LRM 6.24.1); `8'(S)` of a string parameter is not reported as such, only
+      as not constant where a constant is needed. slang rejects it.
+- [ ] `bugfix/constant-string-index-and-case`: `S[0]` of a constant string (LRM
+      6.16) and a `case` on a string in a constant function (LRM 12.5) are
+      reported as not constant, and a generate `case` on one (LRM 27.5) picks no
+      branch without a word. slang evaluates all three.
+- [ ] `bugfix/foreach-over-a-string`: a false error on legal code: `foreach
+      (s[i])` over a string in a constant function is refused ("foreach cannot
+      walk string"), but "a string variable is treated as a dynamic array of
+      bytes indexed from 0 to N-1" (LRM 12.7.3).
+- [ ] `bugfix/varying-replication-counts`: literals repeated by a count that is
+      not constant are a string, which needs a cast to become a vector (LRM
+      6.16, 6.22.4). Not reported for `$size(dyn)`, `q.sum() with (...)`, a
+      count through a `let`, a specparam, the right side of `+=`, a `case` item
+      and the size of a queue (`r = {q.size(){"H"}}`).
+- [ ] `bugfix/braces-to-a-string`: outside a constant expression a vector in
+      braces is assigned to a string without a word, `s = {8'h41, "b"}` and `s =
+      {i{8'h41, "b"}}`, though it needs a cast (LRM 6.16), and the latter a
+      constant count (LRM 11.4.12.1).
+- [ ] `bugfix/string-to-a-vector-argument`: a string passed to an argument that
+      is a vector is not reported as needing a cast (LRM 6.16, 13.5).
+- [ ] `bugfix/inside-with-mixed-signs`: `inside` with signed and unsigned
+      operands differs from slang at every width: `16'sh8001 inside {4'd9,
+      [32'd7:N]}` with an N of `8'sd-5`. svparse compares pair by pair, slang
+      seems to extend all operands by one common type. To read: "the OR reduction
+      of all the comparisons" (LRM 11.4.13), 11.6 (Table 11-21) and 11.8; to try:
+      Verilator.
+- [ ] `bugfix/compare-with-an-overwide-parameter`: with `localparam type T =
+      type({200000{8'h41}}); localparam T W = ...;` the comparison `(1 ? 8'd3 :
+      W) == 3` says that its operands are not constant (LRM 11.2.1). They are:
+      the type is wider than svparse computes with.
+- [ ] `bugfix/unknown-condition-sign`: `(1'bx ? 0 : 1'sb1) === 32'bx` is true: the
+      branches merged for an unknown condition are extended with their own sign
+      where the expression around them is unsigned (LRM 11.4.11, 11.8.2). slang
+      extends them with zeros.
+- [ ] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
+      expression gives two characters, the UTF-8 form, not one (LRM 21.2.1.1).
+- [ ] `bugfix/wide-replication-clause`: an integral replication wider than
+      `svint.MaxWidth`, `{2000000{1'b1}}`, is a limit of svparse, but its
+      message cites LRM 11.4.12.1, or says that the parameter has no value (LRM
+      6.20.1), or there is none.
+- [ ] `bugfix/replication-count-of-a-named-constant`: outside constant
+      expressions a count is judged only if it is made of literals, so with
+      `localparam int N = 0, M = -1;` neither `v = {N{v}};` nor `t = {M{t}};`
+      is reported (LRM 11.4.12.1, Table 6-9). slang reports both. Nor is
+      `{0{x}}` of an x whose type is a type parameter that is a vector.
 - [ ] `bugfix/enum-output-conversion`: an output port or output argument of an
       integral type may drive an enum variable without a diagnostic (LRM
       6.19.3, 10.8). Seen in cva5 `csr_unit.sv:365`.
@@ -1589,6 +1635,10 @@ note under it. The history of how v2.0.1 was built is in git.
       diagnostic that says what was running and how to raise it; when it is
       spent, stop cleanly, mark the design incomplete and give no partial value
       as correct (note `elaboration-has-no-total-work-budget.md`).
+      Memory has no total either: the strings of a design's parameters are
+      bounded, but not those that specializations of classes hold, so
+      `C#({S, $sformatf("%0d", i)}) h;` in a loop generate of 2000 takes 5 GB
+      with an `S` of 1.8 MB.
 - [ ] `bugfix/undeclared-call-outside-elaborated-tree`: a call of a function or
       task that nothing declares is reported by elaboration only, as it may be
       an upward call (LRM 23.8, 23.8.1, 26.3), so in a module that is never

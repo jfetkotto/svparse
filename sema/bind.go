@@ -210,7 +210,11 @@ func (b *binder) bindSelf(e ast.Expr) BoundExpr {
 		if tr, ok := x.(*BTypeRef); ok {
 			return &BTypeRef{exprInfo{Invalid, e}, tr.T}
 		}
-		return &BTypeRef{exprInfo{Invalid, e}, x.Type()}
+		t := x.Type()
+		if overWide(t) {
+			t = Invalid // nothing can be declared of a type no value is wide enough for
+		}
+		return &BTypeRef{exprInfo{Invalid, e}, t}
 	case *ast.AssignExpr:
 		lhs, rhs := b.bindSelf(e.LHS), b.bindSelf(e.RHS)
 		if lhs == nil || rhs == nil {
@@ -310,9 +314,10 @@ func (b *binder) bindLiteral(e *ast.Literal) BoundExpr {
 		}
 		return &BLiteral{exprInfo: exprInfo{t, e}, Kind: e.Kind, Real: f, Str: unit}
 	case ast.LitString:
+		// Its type is as wide as its text is long, even where no value is
+		// (LRM 5.9).
 		s := unquote(e.Text)
-		v := svint.FromString(s)
-		return &BLiteral{exprInfo: exprInfo{intT(v.Width(), false, false), e}, Kind: e.Kind, Value: v, Str: s}
+		return &BLiteral{exprInfo: exprInfo{intT(8*max(len(s), 1), false, false), e}, Kind: e.Kind, Value: svint.FromString(s), Str: s}
 	case ast.LitNull:
 		return &BLiteral{exprInfo: exprInfo{Null, e}, Kind: e.Kind}
 	case ast.LitUnbounded:
@@ -1843,46 +1848,133 @@ func (b *binder) bindList(list []ast.Expr) ([]BoundExpr, bool) {
 	return out, ok
 }
 
-// concatType is the type of a concatenation of the given operands: a string if
-// any is one, else an unsigned vector as wide as they are together.
-func concatType(elems []BoundExpr) Type {
-	total, four := 0, false
+// joined is what the operands in a pair of braces are together, worked out once,
+// when they are bound (see binder.join). The type of a concatenation or
+// replication, the checks on it and its evaluation all follow from it.
+type joined struct {
+	// str says that an operand has type string, so that the whole has (LRM
+	// 11.4.12.2); literals that all operands are string literals, or made of
+	// them alone, which are a vector until they meet a string (LRM Table 6-9).
+	str, literals bool
+	// empty says that there are no bits or characters, as every operand is a
+	// replication of zero, or the multiplier is.
+	empty bool
+	// bad marks a replication of zero that is a vector and has no operand of a
+	// positive size beside it (LRM 11.4.12.1), here or further in.
+	bad bool
+	// unknown says that the type of an operand is not known, or is that of a
+	// type parameter, so that it may be a string.
+	unknown bool
+}
+
+// stringy reports operands whose replication is one of strings, which may have
+// a multiplier that is zero, for the empty string, or not constant (LRM Table
+// 6-9).
+func (j joined) stringy() bool { return j.str || j.literals }
+
+// joinedOf is what el is as an operand of braces.
+func joinedOf(el BoundExpr) joined {
+	switch n := el.(type) {
+	case *BConcat:
+		return n.joined
+	case *BReplicate:
+		return n.joined
+	}
+	t := Resolve(el.Type())
+	if t == String {
+		return joined{str: true}
+	}
+	src, ok := el.Source().(ast.Expr)
+	return joined{literals: ok && LiteralString(src), unknown: IsInvalid(t) || isTypeParam(t)}
+}
+
+// ignored reports an operand of braces that adds nothing to them: a replication
+// of zero (LRM 11.4.12.1), or what is made of such alone.
+func ignored(el BoundExpr) bool { return joinedOf(el).empty }
+
+// bindBraces binds the operands in a pair of braces.
+func (b *binder) bindBraces(list []ast.Expr) []BoundExpr {
+	for _, el := range list {
+		if r, ok := unparen(el).(*ast.Replicate); ok {
+			if b.operands == nil {
+				b.operands = map[*ast.Replicate]bool{}
+			}
+			b.operands[r] = true
+		}
+	}
+	elems, _ := b.bindList(list)
+	return elems
+}
+
+// join classifies the operands in a pair of braces, and gives the type of their
+// concatenation: a string if any is one or all are empty strings, else an
+// unsigned vector as wide as they are together. It may be wider than any value
+// if it is made of bytes, as it may be text (see wideConst).
+func (b *binder) join(elems []BoundExpr) (joined, Type) {
+	all := joined{literals: len(elems) > 0, empty: len(elems) > 0}
+	var zero BoundExpr // the first replication of zero that is a vector
+	total, four, bytes, typed := 0, false, true, true
 	for _, el := range elems {
-		if r, ok := el.(*BReplicate); ok && r.Zero {
-			continue // ignored beside other operands (LRM 11.4.12.1)
+		o := joinedOf(el)
+		all.str = all.str || o.str
+		all.literals = all.literals && o.literals
+		all.empty = all.empty && o.empty
+		all.bad = all.bad || o.bad
+		all.unknown = all.unknown || o.unknown
+		if o.empty {
+			if zero == nil && !o.stringy() {
+				zero = el
+			}
+			continue // whatever is in it, it is ignored beside other operands
 		}
 		t := Resolve(el.Type())
-		if t == String {
-			return String
-		}
 		w, ok := Bits(t)
 		if !ok || !IsIntegral(t) {
-			return Invalid
+			typed = false
+			continue
 		}
 		total += w
 		four = four || IsFourState(t)
-		if total > maxWidth {
-			return Invalid
+		bytes = bytes && w%8 == 0
+		if total > maxWidth && !bytes || total > maxBitCount {
+			total, typed = 0, false
 		}
 	}
-	if total == 0 {
-		return Invalid
+	switch {
+	case all.bad:
+		all.empty = false // reported, where it is
+		return all, Invalid
+	case all.unknown && all.empty:
+		return all, Invalid
+	case all.empty && zero != nil:
+		all.bad, all.empty = true, false
+		b.lonelyZero(zero, false)
+		return all, Invalid
+	case all.str || all.empty:
+		return all, String
+	case !typed || total == 0:
+		return all, Invalid
 	}
-	return intT(total, false, four)
+	return all, intT(total, false, four)
+}
+
+// lonelyZero reports el, a replication of zero that is a vector with no operand
+// of a positive size beside it. When it is bound that is known only of a
+// multiplier made of literals. One that names a parameter is judged for the
+// value in each instance, when it is evaluated: in the same words, as the first
+// is evaluated too.
+func (b *binder) lonelyZero(el BoundExpr, evaluated bool) {
+	n, ok := el.(*BReplicate)
+	if !ok {
+		return
+	}
+	if e, ok := n.src.(*ast.Replicate); ok && (evaluated || literalOnly(e.Count)) {
+		b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Pos(), "a replication of zero is only allowed inside a larger concatenation")
+	}
 }
 
 func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
-	if len(e.Elems) > 1 {
-		for _, el := range e.Elems {
-			if r, ok := el.(*ast.Replicate); ok {
-				if b.zeroOK == nil {
-					b.zeroOK = map[*ast.Replicate]bool{}
-				}
-				b.zeroOK[r] = true
-			}
-		}
-	}
-	elems, _ := b.bindList(e.Elems)
+	elems := b.bindBraces(e.Elems)
 	for i, el := range elems {
 		// A real, a handle or null is no operand of a concatenation (LRM 11.4.12).
 		switch t := Resolve(el.Type()); {
@@ -1893,7 +1985,8 @@ func (b *binder) bindConcat(e *ast.Concat) BoundExpr {
 			}
 		}
 	}
-	return &BConcat{exprInfo{concatType(elems), e}, elems}
+	all, t := b.join(elems)
+	return &BConcat{exprInfo{t, e}, elems, all}
 }
 
 // bindArrayConcat binds the items of an unpacked array concatenation (LRM
@@ -1958,32 +2051,119 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 }
 
 func (b *binder) bindReplicate(e *ast.Replicate) BoundExpr {
-	elems, _ := b.bindList(e.Elems)
-	count := b.bindSelf(e.Count)
-	n := &BReplicate{exprInfo: exprInfo{Invalid, e}, Count: count, Elems: elems}
+	n := &BReplicate{exprInfo: exprInfo{Invalid, e}}
+	var one Type
+	if e.Pattern {
+		n.Elems, _ = b.bindList(e.Elems)
+	} else {
+		n.Elems = b.bindBraces(e.Elems)
+	}
+	n.Count = b.bindSelf(e.Count)
+	n.joined, one = b.join(n.Elems)
 	if !e.Pattern {
-		if b.nonConstName(e.Count) && !holdsString(elems) {
+		if b.nonConstName(e.Count) && !n.stringy() {
 			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is a constant expression")
 		}
 		if lit, ok := e.Count.(*ast.Literal); ok && strings.ContainsAny(strings.ToLower(lit.Text), "xz") {
 			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count cannot be x or z")
 		}
-		if cnt, ok := b.constInt(e.Count); ok && cnt < 0 && literalOnly(e.Count) {
-			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is not negative")
-		} else if ok && cnt == 0 && !b.zeroOK[e] && literalOnly(e.Count) {
-			b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Pos(), "a replication of zero is only allowed inside a larger concatenation")
+		if literalOnly(e.Count) {
+			if cnt, ok := b.constInt(e.Count); ok && cnt < 0 {
+				b.errorf(diag.CodeInvalidExpression, "11.4.12.1", e.Count.Pos(), "a replication count is not negative")
+			}
 		}
+	}
+	if n.stringy() && varyingCount(n.Count) {
+		// Only a string may have a count that is not constant (LRM
+		// 11.4.12.2): "r = {i{"Hi"}}" is invalid for a vector r (LRM 6.16).
+		// What the count is now, in a constant function that is running, says
+		// nothing of the next time.
+		n.typ, n.str, n.empty = String, true, false
+		return n
+	}
+	if one == String {
+		n.typ = String // whatever the count is
 	}
 	cnt, ok := b.constInt(e.Count)
 	if !ok || cnt < 0 {
 		return n
 	}
 	n.Zero = cnt == 0
-	one := concatType(elems)
-	if w, ok := Bits(one); ok && cnt >= 1 && cnt <= int64(maxWidth/w) && one != String {
-		n.typ = intT(int(cnt)*w, false, IsFourState(one))
+	if n.Zero && !n.bad {
+		n.empty = true
+		switch {
+		case e.Pattern:
+		case n.stringy():
+			n.typ = String // the empty string, of literals too (LRM Table 6-9)
+		case !n.unknown && !b.operands[e]:
+			b.lonelyZero(n, false)
+		}
+	}
+	if w, ok := Bits(one); ok && cnt >= 1 && one != String {
+		if cnt <= int64(maxWidth/w) || w%8 == 0 && cnt <= int64(maxBitCount/w) {
+			n.typ = intT(int(cnt)*w, false, IsFourState(one))
+		} else {
+			n.over = w%8 == 0
+		}
 	}
 	return n
+}
+
+// varyingCount reports whether the bound replication count reads what can never
+// be part of a constant expression (LRM 11.2.1): a variable, a "const" one too
+// (LRM 6.20.6), a net, a port, an argument, or a system function like $urandom.
+// What only may vary, like a parameter of an interface behind a port, does not
+// count, nor what a method gives, unless it is known to depend on the value of
+// what it is called on: "e.num()" is constant for a variable e.
+func varyingCount(count BoundExpr) bool {
+	varies := false
+	WalkBound(count, func(be BoundExpr) bool {
+		switch n := be.(type) {
+		case *BName:
+			if n.Sym != nil && !n.mayInherit && neverConstant(n.Sym) {
+				if _, ifc := Resolve(n.typ).(*VirtualInterface); !ifc && !IsInvalid(n.typ) {
+					varies = true
+				}
+			}
+		case *BMember:
+			// Through an interface port, whose own name is left out above.
+			varies = varies || n.Sym != nil && neverConstant(n.Sym)
+		case *BCall:
+			if typeQueries[n.Name] || n.With != nil || n.Method != "" && !readsReceiver(n) {
+				return false
+			}
+			varies = varies || varyingFunctions[n.Name]
+		}
+		return !varies
+	})
+	return varies
+}
+
+// readsReceiver reports a built-in method whose result depends on the value it
+// is called on: those of a string (LRM 6.16) and "next", "prev" and "name" of an
+// enum (LRM 6.19.5).
+func readsReceiver(n *BCall) bool {
+	if n.Recv == nil {
+		return false
+	}
+	switch t := Resolve(n.Recv.Type()).(type) {
+	case *Enum:
+		return n.Method == "next" || n.Method == "prev" || n.Method == "name"
+	default:
+		return t == String
+	}
+}
+
+// tooManyBits reports whether be has no type because a replication in it is
+// larger than any type of this tool, which evaluating it reports.
+func tooManyBits(be BoundExpr) bool {
+	switch n := be.(type) {
+	case *BReplicate:
+		return n.over
+	case *BConcat:
+		return IsInvalid(n.typ) && slices.ContainsFunc(n.Elems, tooManyBits)
+	}
+	return false
 }
 
 func (b *binder) bindCast(e *ast.Cast) BoundExpr {
@@ -2803,7 +2983,7 @@ func (b *binder) typeKey(t Type, name string) bool {
 }
 
 // LiteralString reports whether e is a string literal, or only parentheses,
-// concatenations and conditions of them.
+// concatenations, replications and conditions of them.
 func LiteralString(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.Literal:
@@ -2819,6 +2999,14 @@ func LiteralString(e ast.Expr) bool {
 			}
 		}
 		return len(x.Elems) > 0
+	case *ast.Replicate:
+		// "b = {5{"Hi"}}" is no less a string (LRM 6.16).
+		for _, el := range x.Elems {
+			if !LiteralString(el) {
+				return false
+			}
+		}
+		return len(x.Elems) > 0 && !x.Pattern
 	}
 	return false
 }
@@ -2880,18 +3068,4 @@ func literalOnly(e ast.Expr) bool {
 		return only
 	})
 	return only
-}
-
-// holdsString reports a replication of a string, whose count may be variable
-// (LRM 11.4.12.2).
-func holdsString(elems []BoundExpr) bool {
-	for _, el := range elems {
-		if Resolve(el.Type()) == String {
-			return true
-		}
-		if lit, ok := el.(*BLiteral); ok && lit.Kind == ast.LitString {
-			return true
-		}
-	}
-	return false
 }

@@ -56,6 +56,10 @@ type interp struct {
 	this *object
 	// restore undoes a scratch frame (see binder.scratch).
 	restore func()
+	// caller is the call this one is made in, and env the environment it runs
+	// in (see binder.holdsText).
+	caller *interp
+	env    *Env
 }
 
 // callFunction evaluates a call of a declared function in a constant
@@ -126,7 +130,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 
 	scope := sym.Child
 	ctor := fn.Name == "new" && this != nil
-	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this}
+	it := &interp{b: b, fn: fn, sym: sym, vars: map[*Symbol]Const{}, this: this, caller: caller.cur, env: env}
 	b.withScope(sym.Scope, func() {
 		defer b.useEnv(env)()
 		it.retType = b.returnType(sym)
@@ -151,7 +155,7 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 		if fi >= len(fn.Args) {
 			return b.notConst("13.4.3", n.src, "too many arguments in the call of %q", n.Name)
 		}
-		c, ok := b.eval(a)
+		c, ok := b.evalText(a)
 		if !ok {
 			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
@@ -439,19 +443,7 @@ func (it *interp) tick(at ast.Node) bool { return it.spend(at, 1) }
 
 // spend counts n steps of work against the step budget, before that work is
 // done, reporting the limit if they do not fit.
-func (it *interp) spend(at ast.Node, n int) bool {
-	env := it.b.environment()
-	if env.limit {
-		return false
-	}
-	env.steps += n
-	if env.steps > env.MaxSteps {
-		env.limit = true
-		it.b.errorf(diag.CodeConstantLimit, "", at.Pos(), "constant evaluation exceeded %d steps", env.MaxSteps)
-		return false
-	}
-	return true
-}
+func (it *interp) spend(at ast.Node, n int) bool { return it.b.spend(at, n) }
 
 func (it *interp) fail(clause string, at ast.Node, format string, args ...any) bool {
 	it.b.errorf(diag.CodeNotConstant, clause, at.Pos(), format, args...)
@@ -490,7 +482,7 @@ func (it *interp) bound(sc *Scope, e ast.Expr, target Type) BoundExpr {
 // of other operands is this tool's choice, LRM 11.3.2 leaves it open).
 func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 	be := it.bound(sc, e, target)
-	if be == nil || IsInvalid(be.Type()) {
+	if be == nil || IsInvalid(be.Type()) && !tooManyBits(be) {
 		return Const{}, false
 	}
 	saved := it.b.effect
@@ -505,8 +497,11 @@ func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 		return it.mutate(sc, call)
 	}
 	defer func() { it.b.effect = saved }()
-	c, ok := it.b.eval(be)
-	if ok && target != nil {
+	if target == nil {
+		return it.b.eval(be)
+	}
+	c, ok := it.b.evalText(be)
+	if ok {
 		c = it.b.convAssign(c, target)
 	}
 	return c, ok
@@ -1320,8 +1315,8 @@ func (it *interp) holdsWhole(l *lval) bool {
 // not and refuse is set, it reports a limit of this tool.
 func (it *interp) draw(at ast.Node, n int, refuse bool) bool {
 	env := it.b.environment()
-	if env.written+n <= maxConstDense {
-		env.written += n
+	if int(env.written)+n <= maxConstDense {
+		env.written += int32(n)
 		return true
 	}
 	if refuse {

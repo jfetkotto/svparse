@@ -56,7 +56,7 @@ func FuzzFormatConstNeverPanics(f *testing.F) {
 	args := []Const{intConst(svint.FromInt64(8, -3).AsSigned()), realConst(2.5), strConst("ab")}
 	f.Fuzz(func(t *testing.T, format string) {
 		for n := 0; n <= len(args); n++ {
-			formatConst(format, args[:n])
+			formatConst(format, args[:n], maxConstText)
 		}
 	})
 }

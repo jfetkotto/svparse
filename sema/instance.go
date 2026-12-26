@@ -150,10 +150,10 @@ func (in *Instance) Eval(s *Scope, e ast.Expr) (Const, []diag.Diagnostic) {
 	b := in.binder(s)
 	defer b.evaluation()()
 	be := b.bindSelf(e)
-	if be == nil || IsInvalid(be.Type()) {
+	if be == nil || IsInvalid(be.Type()) && !tooManyBits(be) {
 		return Const{}, b.diags()
 	}
-	c, _ := b.eval(be)
+	c, _ := b.evalText(be)
 	return c, b.diags()
 }
 
@@ -194,7 +194,7 @@ func (in *Instance) EvalBound(be BoundExpr) (Const, []diag.Diagnostic) {
 	}
 	b := in.binder(in.m.rootScope())
 	defer b.evaluation()()
-	c, _ := b.eval(be)
+	c, _ := b.evalText(be)
 	ds := b.diags()
 	if memo {
 		if in.evals == nil {

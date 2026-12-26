@@ -25,6 +25,14 @@ func (b *binder) assocKey(k Const, aa *AssocArray) (Const, bool) {
 	return k, false
 }
 
+// evalKey evaluates a key of an array of type aa, to be given to assocKey.
+func (b *binder) evalKey(k BoundExpr, aa *AssocArray) (Const, bool) {
+	if aa.Index == nil {
+		return b.eval(k)
+	}
+	return b.evalText(k)
+}
+
 // assocCmp orders two keys of one array: strings lexicographically,
 // integral keys by value (LRM 7.9.4).
 func assocCmp(a, c Const) int {
@@ -78,7 +86,7 @@ func (b *binder) assocElement(n *BIndex, m Const) (Const, bool) {
 	if !ok {
 		return b.notConst("7.8", n.src, "cannot index this value in a constant expression")
 	}
-	k, ok := b.eval(n.Index)
+	k, ok := b.evalKey(n.Index, aa)
 	if !ok {
 		return Const{}, false
 	}
@@ -120,8 +128,9 @@ func (b *binder) convAssoc(c Const, aa *AssocArray, depth int) Const {
 // 10.9.2).
 func (b *binder) evalAssocPattern(n *BAssignPattern, aa *AssocArray) (Const, bool) {
 	out := Const{Kind: ConstAssoc}
+	defer b.fill(&out.Elems)()
 	for i, item := range n.Items {
-		kc, ok := b.eval(n.Keys[i])
+		kc, ok := b.evalKey(n.Keys[i], aa)
 		if !ok {
 			return Const{}, false
 		}
@@ -129,7 +138,7 @@ func (b *binder) evalAssocPattern(n *BAssignPattern, aa *AssocArray) (Const, boo
 		if !valid {
 			return b.notConst("10.9.2", n.Keys[i].Source(), "the key is not a known value")
 		}
-		v, ok := b.eval(item)
+		v, ok := b.evalText(item)
 		if !ok {
 			return Const{}, false
 		}

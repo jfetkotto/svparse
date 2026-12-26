@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -70,10 +71,23 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if _, isType := a.(*BTypeRef); isType {
 			return b.notConst("20.8", n.src, "%s does not take a type", n.Name)
 		}
-		c, ok := b.eval(a)
+		eval := b.eval
+		switch n.Name {
+		case "$sformatf", "$psprintf":
+			eval = b.evalText
+		case "$clog2", "$countones", "$onehot", "$onehot0", "$isunknown", "$itor", "$rtoi", "$signed", "$unsigned":
+			eval = b.evalWide
+		}
+		c, ok := eval(a)
 		if !ok {
 			b.alsoEval(n.Args[i+1:]...)
 			return Const{}, false
+		}
+		if c.wide != 0 && c.Kind == ConstInt && topBit(c.Int) == svint.Bit1 {
+			switch n.Name {
+			case "$clog2", "$countones", "$onehot", "$onehot0":
+				return b.noIntegral(n.src) // bits set up to the top of a width not kept
+			}
 		}
 		args[i] = c
 	}
@@ -111,7 +125,8 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if !need(1) || args[0].Kind != ConstInt {
 			return b.notConst("20.8", n.src, "%s needs an integral argument", n.Name)
 		}
-		return intConst(withSign(args[0].Int, n.Name == "$signed")), true
+		args[0].Int = withSign(args[0].Int, n.Name == "$signed")
+		return args[0], true
 	case "$countones":
 		if !need(1) || args[0].Kind != ConstInt {
 			return Const{}, false
@@ -212,21 +227,24 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		if !need(1) {
 			return Const{}, false
 		}
-		format := args[0].Str
-		if args[0].Kind != ConstString {
-			text, ok := args[0].Int.Text()
-			if args[0].Kind != ConstInt || !ok {
-				return b.notConst("20.8", n.src, "the format of %s must be a constant string", n.Name)
-			}
-			format = text
+		if args[0].Kind != ConstString && (args[0].Kind != ConstInt || !args[0].Int.IsKnown()) {
+			return b.notConst("20.8", n.src, "the format of %s must be a constant string", n.Name)
 		}
-		text, ok := formatConst(format, args[1:])
+		format := stringOf(args[0])
+		text, work, ok := formatConst(format, args[1:], maxConstText)
 		if !ok {
+			if short, any := withoutLong(args[1:]); any {
+				if _, _, ok := formatConst(format, short, maxConstText); ok {
+					return b.noIntegral(n.src) // "%h" of a long string
+				}
+			}
 			return b.notConst("21.2.1", n.src, "%s with this format and these arguments is not a constant", n.Name)
 		}
-		if b.tooLong(len(text)) {
+		if b.textTooLong(n.src, len(text)) {
 			return Const{}, false
 		}
+		b.environment().steps += len(format)/bytePerStep + work/64
+		b.madeText(len(text))
 		return strConst(text), true
 	case "$pow":
 		return real2(math.Pow)
@@ -236,6 +254,19 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return real2(math.Hypot)
 	}
 	return b.notConst("11.2.1", n.src, "%s is not a constant function", n.Name)
+}
+
+// withoutLong is args with a short string in place of each that has no integral
+// value here, and whether there is any.
+func withoutLong(args []Const) ([]Const, bool) {
+	out := slices.Clone(args)
+	any := false
+	for i, a := range out {
+		if len(a.Str) > maxIntText || a.wide != 0 {
+			out[i], any = strConst("x"), true
+		}
+	}
+	return out, any
 }
 
 // bitsOverInt reports a type whose size in bits is known but past the

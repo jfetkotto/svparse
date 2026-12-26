@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"encoding/binary"
 	"math"
 	"math/bits"
 	"unsafe"
@@ -22,6 +23,9 @@ func (c Const) Hash() uint64 { return c.hash(false, 0) }
 // runs of a compact value.
 func (c Const) identityHash() uint64 { return c.hash(true, 0) }
 
+// hashedEnd is how much of each end of a long string identityHash reads.
+const hashedEnd = 1024
+
 func (c Const) hash(byAddr bool, depth int) uint64 {
 	h := uint64(c.Kind)*0x9e3779b97f4a7c15 + 1
 	mix := func(x uint64) {
@@ -33,10 +37,24 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 	case ConstReal:
 		mix(math.Float64bits(c.Real))
 	case ConstString:
-		for i := 0; i < len(c.Str); i++ {
-			mix(uint64(c.Str[i]))
+		s := c.Str
+		if byAddr && len(s) > 2*hashedEnd {
+			// The ends of a long string, so that calling a function with one
+			// again and again costs little. Two that differ between them
+			// hash alike, and are told apart where they are compared.
+			mix(uint64(len(s)))
+			s = s[:hashedEnd] + s[len(s)-hashedEnd:]
 		}
-		mix(c.Int.Hash())
+		mix(uint64(len(s)))
+		for ; len(s) >= 8; s = s[8:] {
+			mix(binary.LittleEndian.Uint64([]byte(s[:8])))
+		}
+		for i := 0; i < len(s); i++ {
+			mix(uint64(s[i]))
+		}
+		if c.wide != 0 {
+			mix(1)
+		}
 	case ConstArray, ConstAssoc:
 		mix(uint64(c.Len()))
 		mix(uint64(len(c.Keys)))
@@ -75,16 +93,33 @@ func (c Const) hash(byAddr bool, depth int) uint64 {
 func (c Const) seqHash(depth int) uint64 {
 	const base = 0x1f3a5c7e9b2d4f61 % mersenne61
 	var h uint64
+	// A long string given to many elements is read once.
+	var long map[*byte]uint64
+	hashOf := func(e *Const) uint64 {
+		if e.Kind != ConstString || len(e.Str) <= 2*hashedEnd {
+			return e.hash(false, depth+1) % mersenne61
+		}
+		p := unsafe.StringData(e.Str)
+		eh, ok := long[p]
+		if !ok {
+			if long == nil {
+				long = map[*byte]uint64{}
+			}
+			eh = e.hash(false, depth+1) % mersenne61
+			long[p] = eh
+		}
+		return eh
+	}
 	if c.runs == nil {
-		for _, e := range c.Elems {
-			h = addMod61(mulMod61(h, base), e.hash(false, depth+1)%mersenne61)
+		for i := range c.Elems {
+			h = addMod61(mulMod61(h, base), hashOf(&c.Elems[i]))
 		}
 		return h
 	}
 	for k, r := range c.runs.runs {
 		var block uint64
-		for _, e := range c.Elems[c.runs.first[k] : c.runs.first[k]+r.Len] {
-			block = addMod61(mulMod61(block, base), e.hash(false, depth+1)%mersenne61)
+		for i := range r.Len {
+			block = addMod61(mulMod61(block, base), hashOf(&c.Elems[c.runs.first[k]+i]))
 		}
 		p := powMod61(base, uint64(r.Len))
 		g, pt := geoMod61(p, uint64(r.Times))
@@ -154,7 +189,7 @@ func sameConst(a, b Const, depth int) bool {
 	case ConstReal:
 		return math.Float64bits(a.Real) == math.Float64bits(b.Real)
 	case ConstString:
-		return a.Str == b.Str && svint.Identical(a.Int, b.Int)
+		return a.Str == b.Str && a.wide == b.wide
 	case ConstArray, ConstAssoc:
 		if len(a.Elems) > 0 && len(b.Elems) > 0 && &a.Elems[0] == &b.Elems[0] && a.runs == b.runs && (len(a.Keys) == 0 || &a.Keys[0] == &b.Keys[0]) {
 			return true
@@ -176,7 +211,7 @@ func sameConst(a, b Const, depth int) bool {
 	case ConstObject:
 		return a.obj == b.obj
 	}
-	return svint.Identical(a.Int, b.Int)
+	return a.wide == b.wide && svint.Identical(a.Int, b.Int)
 }
 
 // callMemo remembers the value of a constant function call, so a loop that

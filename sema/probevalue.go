@@ -29,7 +29,7 @@ func (b *binder) probeValue(be BoundExpr) (c Const, varies, ok bool) {
 	}
 	p.plain = true
 	defer func() { p.plain = false }()
-	c, ok = b.eval(be)
+	c, ok = b.evalText(be)
 	return c, false, ok
 }
 

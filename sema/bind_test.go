@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -258,7 +259,11 @@ endmodule`)
 		"str + str": "<invalid>",
 		// A replication of zero is ignored beside other operands, and alone
 		// is no operand at all (LRM 11.4.12.1).
-		"{{0{v}}, sb}": "bit [3:0]", "{0{v}}": "<invalid>", "{{W-4{v}}, v}": "logic [7:0]",
+		"{{0{v}}, sb}": "bit [3:0]", "{0{v}}": "<invalid>", "{{0{v}}, {0{v}}}": "<invalid>", "{{W-4{v}}, v}": "logic [7:0]",
+		// One of strings is the empty string (LRM Table 6-9), which makes a
+		// string of what is around it only if an operand has that type.
+		"{0{str}}": "string", "{0{\"ab\"}}": "string", "{W-4{\"ab\"}}": "string", "{{0{\"ab\"}}}": "string", "{2{{0{\"ab\"}}}}": "string",
+		"{v, {0{\"ab\"}}}": "logic [7:0]", "{\"x\", {0{\"ab\"}}}": "bit [7:0]", "{\"x\", {0{str}}}": "string",
 	}
 	for expr, want := range cases {
 		be, ds := m2.Bind(top, parseExprText(t, expr))
@@ -652,6 +657,8 @@ func TestCorpusTypesAndParameters(t *testing.T) {
 
 // FuzzBind types and evaluates every declaration of arbitrary source.
 func FuzzBind(f *testing.F) {
+	// Text wider than a vector, as a string and as an integral value (LRM 5.9, 6.16).
+	f.Add("module m; localparam string S = {200000{\"a\"}}; localparam P = {200000{\"a\"}}; int i; string s; logic [7:0] v = P; bit w = P == S; string t = {i{\"ab\"}}; string u = {i{S, 8'h1}}; int x = {2000000{\"ab\"}} + 1; int y = S.compare(P) + $bits(P) + {S, P}.len(); endmodule")
 	// Base classes and interface classes that lead back to themselves through
 	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
 	f.Add("package p;typedef A T class A extends T::B class B extends a")
@@ -835,6 +842,17 @@ func TestPartSelectOfAPackedArrayKeepsTheElementWidth(t *testing.T) {
 	}
 	if ua, ok := Resolve(be.Type()).(*UnpackedArray); !ok || ua.Range.Size() != 2 {
 		t.Errorf("u[2:1] is %v", be.Type())
+	}
+}
+
+// Const.Int of a string is its integral form, up to the length its doc states.
+func TestStringKeepsAShortInt(t *testing.T) {
+	m, s := ctxScope(t, "")
+	for _, n := range []int{1, maxKeptInt, maxKeptInt + 1, maxIntText + 1} {
+		c := mustEval(t, m, s, fmt.Sprintf(`string'({%d{"a"}})`, n))
+		if c.Kind != ConstString || len(c.Str) != n || c.Int.Valid() != (n <= maxKeptInt) {
+			t.Errorf("%d characters: kind %v, %d characters, Int valid: %v", n, c.Kind, len(c.Str), c.Int.Valid())
+		}
 	}
 }
 

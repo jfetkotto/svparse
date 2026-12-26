@@ -236,6 +236,8 @@ type Model struct {
 	// module, interface or program, as an environment that sets nothing
 	// evaluates them; see paramValue and Env.plain.
 	defaultParams sync.Map // *Symbol to Const
+	// texts bounds the long strings in the two.
+	texts ParamTexts
 	// literals holds the bound form of each integer literal with a size or a
 	// base, which depends on its text alone and is bound again for every
 	// instance and query that reads it; see bindLiteral.

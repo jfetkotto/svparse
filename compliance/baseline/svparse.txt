@@ -418,7 +418,6 @@ slang/expression/class-copy-not-allowed-in-constant-expression	false-accept miss
 slang/expression/compound-assignment-checking	false-accept missing=6,7	slang-corpus/operator-operand-types
 slang/expression/consteval-infinite-recursion-checking	wrong-line missing=2 extra=7	slang-corpus/not-bugs
 slang/expression/consteval-max-value-size-via-new	false-reject extra=7	svparse-module-without-parameter-default-elaborated-as-top
-slang/expression/consteval-string-replication-exceeds-max-size	false-reject extra=9,10	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/dynamic-array-new-with-assignment-pattern-default	false-reject extra=14,15	slang-corpus/unsure
 slang/expression/empty-argument-not-allowed-in-builtin-method	false-accept missing=5	svparse-too-few-or-many-arguments-not-reported
 slang/expression/empty-array-concatenations	wrong-line missing=3,4,5,10	slang-corpus/assignment-pattern-rules, slang-corpus/concatenation-rules, slang-corpus/unpacked-array-concatenation-rules
@@ -460,8 +459,7 @@ slang/expression/size-cast-of-streaming-concatenation	false-accept missing=4,5,6
 slang/expression/static-casts-propagate-type-correctly-and-don-t-truncate	false-reject extra=9	slang-corpus/unsure
 slang/expression/stream-operator-size-overflow	wrong-line missing=5,9,14,17,23,30 extra=4,11,16,27,34,42	slang-corpus/streaming-operator-rules, slang-corpus/not-bugs, svparse-array-size-limit (a tool limit LRM 6.9.1 and 7.4.2 allow: 2^24 elements in an unpacked dimension, 2^20 bits in a vector)
 slang/expression/string-out-of-bounds-accesses	wrong-line missing=4 extra=9	slang-corpus/select-of-a-string-associative-array-or-vectored-net, slang-corpus/compound-assignment-to-a-string-index-in-constant-function
-slang/expression/string-replication-count-invalid-in-constant-expression	wrong-line missing=4 extra=6	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/concatenation-rules
-slang/expression/string-replication-count-zero	wrong-line missing=11	slang-corpus/concatenation-rules
+slang/expression/string-replication-count-zero	false-accept missing=10,11	slang-corpus/concatenation-rules (line 10: {0{"ab"}} is the empty string where it stands alone, LRM Table 6-9, so {{0{"ab"}}} is a concatenation of one string, not of bits, for which alone 11.4.12.1 asks for an operand with a positive size; beside operands with bits, as in line 9, it "is ignored" by 11.4.12.1 and the whole is a vector)
 slang/expression/tagged-union-expression-errors	wrong-line missing=6,10,12	slang-corpus/unsure, slang-corpus/tagged-union-expression-rules
 slang/expression/type-reference-expressions	false-reject extra=19	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/unbounded-queue-access	wrong-line missing=22,23,24,25	slang-corpus/cycle-delay-range-rules

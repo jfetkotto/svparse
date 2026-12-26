@@ -247,7 +247,7 @@ func (c *checker) checkEnumWith(b *binder, e *ast.Enum, deferValues bool, open m
 		if be == nil || IsInvalid(be.Type()) {
 			continue
 		}
-		v, ok := b.eval(be)
+		v, ok := b.evalEnumValue(be)
 		if !ok || v.Kind != ConstInt {
 			continue
 		}
@@ -323,6 +323,16 @@ func (c *checker) checkEnumAssign(s *Scope, a *ast.Assign) {
 	default:
 		c.errorf(diag.CodeCastRequired, "6.19.4", a.Pos(), "%q on an enum variable needs a cast: write v = type'(v op x)", a.Op)
 	}
+}
+
+// evalEnumValue is the value given to an enum member, which is cast to the base
+// type (LRM 6.19): of one wider than any value here, the bits there is room for.
+func (b *binder) evalEnumValue(be BoundExpr) (Const, bool) {
+	c, ok := b.evalText(be)
+	if ok && c.wide != 0 {
+		c = b.conv(c, intT(maxWidth, false, true))
+	}
+	return c, ok
 }
 
 // enumCast converts v to a base type of the given width and signedness, as

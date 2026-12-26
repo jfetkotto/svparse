@@ -3,6 +3,7 @@ package svint
 import (
 	"math/big"
 	"math/rand"
+	"strings"
 	"testing"
 )
 
@@ -750,6 +751,76 @@ func FuzzParseLiteral(f *testing.F) {
 			}
 			_ = v.String()
 			_ = v.Decimal()
+		}
+	})
+}
+
+// Text of any length gives a value or, where none is wide enough, an invalid
+// one that every operation takes.
+func TestFromStringLimit(t *testing.T) {
+	const most = MaxWidth / 8
+	for _, n := range []int{1, 7, 8, 9, 15, 16, 17, most - 1, most, most + 1, most + 8, 2 * most, 1 << 24} {
+		s := strings.Repeat("ab\xff", n/3+1)[:n]
+		v := FromString(s)
+		if n > most {
+			if v.Valid() {
+				t.Errorf("%d bytes gave a value of %d bits", n, v.Width())
+			}
+			if got, ok := v.Text(); ok || got != "" {
+				t.Errorf("%d bytes: Text = %d bytes, %v", n, len(got), ok)
+			}
+			if b, ok := v.Bytes(); ok || len(b) != 0 {
+				t.Errorf("%d bytes: Bytes = %d bytes, %v", n, len(b), ok)
+			}
+			_ = v.String()
+			one := FromUint64(1, 1)
+			for _, f := range []func(x, y Value) Value{Add, Mul, Eq, CaseEq, Lt, Shl, And} {
+				f(v, one)
+				f(one, v)
+				f(v, v)
+			}
+			Concat(v, one)
+			Replicate(2, v)
+			Slice(v, 7, 0)
+			continue
+		}
+		canonical(t, "FromString", v)
+		if got, ok := v.Text(); !ok || got != s || v.Width() != 8*n {
+			t.Errorf("%d bytes came back as %d, %v", n, len(got), ok)
+		}
+	}
+}
+
+func FuzzFromString(f *testing.F) {
+	for _, s := range []string{"", "a", "Hello!!!", "\x00\x01\xff", "nine byte", "\x00\x00\x00\x00\x00\x00\x00\x00\x00"} {
+		f.Add(s, uint32(1))
+		f.Add(s, uint32(MaxWidth/8))
+	}
+	f.Fuzz(func(t *testing.T, s string, times uint32) {
+		if len(s) > 0 {
+			s = strings.Repeat(s, 1+int(times)%(2*MaxWidth/8/len(s)+1))
+		}
+		v := FromString(s)
+		if v.Valid() != (len(s) <= MaxWidth/8) {
+			t.Fatalf("%d bytes: Valid = %v", len(s), v.Valid())
+		}
+		if !v.Valid() {
+			return
+		}
+		canonical(t, "FromString", v)
+		want := s
+		if s == "" {
+			want = "\x00" // LRM 11.10.3
+		}
+		b, ok := v.Bytes()
+		if !ok || string(b) != want {
+			t.Fatalf("%d bytes came back as %d, %v", len(s), len(b), ok)
+		}
+		// Bit by bit, as the bytes are put in eight at a time.
+		for i := range min(len(want), 40) {
+			if n, _ := Slice(v, 8*i+7, 8*i).Uint64(); byte(n) != want[len(want)-1-i] {
+				t.Fatalf("byte %d of %d is %#x", i, len(want), n)
+			}
 		}
 	})
 }

@@ -281,18 +281,25 @@ func (b *binder) classValueOverride(inside *binder, psym *Symbol, p *ast.Paramet
 		if be == nil || IsInvalid(be.Type()) || bad != nil {
 			return Const{}, nil, false, bad
 		}
-		c, ok = b.eval(be)
+		c, ok = b.evalText(be)
 		if !ok || c.Invalid() {
 			return Const{}, nil, false, nil
 		}
-		return b.convAssign(c, target), nil, true, nil
+		c = b.convAssign(c, target)
+		if _, ok = b.keepText(e, c); !ok {
+			return Const{}, nil, false, nil
+		}
+		return c, nil, true, nil
 	}
 	be := b.bindSelf(e)
 	if be == nil || IsInvalid(be.Type()) {
 		return Const{}, nil, false, nil
 	}
-	c, ok = b.eval(be)
+	c, ok = b.evalText(be)
 	if !ok || c.Invalid() {
+		return Const{}, nil, false, nil
+	}
+	if _, ok = b.keepText(e, c); !ok {
 		return Const{}, nil, false, nil
 	}
 	return c, signedAs(&p.Type, inside.overrideType(p, be.Type())), len(inside.diags()) == 0, nil
