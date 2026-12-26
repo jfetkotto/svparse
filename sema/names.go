@@ -679,6 +679,10 @@ type nameWalker struct {
 	// opened is set on the walker openMethod walks a method with, so the
 	// method is not checked again.
 	opened bool
+	// fromBody is set in a port of a non-ANSI header, whose type the body
+	// writes: the members of an enum in it are declared there, and not yet
+	// where the walk meets them.
+	fromBody bool
 }
 
 func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
@@ -838,11 +842,11 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return nil
 	case *ast.PropertyDecl:
 		w.c.assertionRules(w.scope, n)
-		w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
+		w.c.assertionDecl(w, n, n.Ports, n.Decls, n.Body)
 		return nil
 	case *ast.SequenceDecl:
 		w.c.assertionRules(w.scope, n)
-		w.c.assertionDecl(w, n.Ports, n.Decls, n.Body)
+		w.c.assertionDecl(w, n, n.Ports, n.Decls, n.Body)
 		return nil
 	case *ast.ConcurrentAssert:
 		w.c.assertionRules(w.scope, n)
@@ -895,6 +899,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
 		w.c.portType(w.scope, n)
 		w.c.portRules(w.scope, n)
+		if n.FromBody {
+			return &nameWalker{c: w.c, scope: w.scope, fromBody: true}
+		}
 		return w
 	case *ast.TypeAlias:
 		w.c.constantDims(w.scope, n.Type.PackedDims)
@@ -931,12 +938,17 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 			}
 			w.c.aggMember[&members[i]] = true
 		}
+		if s, ok := w.c.m.ScopeOf(n); ok {
+			w = &nameWalker{c: w.c, scope: s, fromBody: w.fromBody} // an enum is written in it
+		}
 		if d, ok := n.(ast.Decl); ok {
 			w.c.aggregateRules(w.scope, d)
 		}
 		return w
 	case *ast.EnumMember:
-		w.c.declared[n] = true
+		if !w.fromBody {
+			w.c.declared[n] = true
+		}
 		return w
 	case *ast.Enum:
 		w.c.constantDims(w.scope, n.BaseType.PackedDims)
@@ -1074,6 +1086,7 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "18.17", Severity: diag.Error, Range: n.Pos(),
 			Message: "production " + n.Start + " is not declared in this randsequence"})
 	}
+	w = &nameWalker{c: c, scope: c.m.within(w.scope, n)}
 	saved := c.ignore
 	defer func() { c.ignore = saved }()
 	for i := range n.Productions {
@@ -1098,8 +1111,9 @@ func (c *nameChecker) randSequence(w *nameWalker, n *ast.RandSequence) {
 			}
 			return true
 		})
+		in := &nameWalker{c: c, scope: c.m.within(w.scope, prod)}
 		for r := range prod.Rules {
-			ast.Walk(w, &prod.Rules[r])
+			ast.Walk(in, &prod.Rules[r])
 		}
 	}
 }
@@ -1221,7 +1235,7 @@ func (c *nameChecker) constraint(w *nameWalker, n *ast.Constraint) {
 		c.suppress++
 		defer func() { c.suppress-- }()
 	}
-	cw := &nameWalker{c: c, scope: scope}
+	cw := &nameWalker{c: c, scope: c.m.within(scope, n)}
 	for _, it := range n.Items {
 		ast.Walk(cw, it)
 	}
@@ -1244,19 +1258,20 @@ func (c *nameChecker) constraintForeach(w *nameWalker, n *ast.ConstraintForeach)
 		}
 	}
 	if n.Body != nil {
-		ast.Walk(w, n.Body)
+		ast.Walk(&nameWalker{c: c, scope: c.m.within(w.scope, n)}, n.Body)
 	}
 	c.ignore = saved
 }
 
 // assertionDecl resolves the names of a property or sequence body. Its formal
 // arguments and local variables are in scope inside it (LRM 16.8, 16.12).
-func (c *nameChecker) assertionDecl(w *nameWalker, ports []ast.Arg, decls []ast.Decl, body ast.Expr) {
+func (c *nameChecker) assertionDecl(w *nameWalker, decl ast.Decl, ports []ast.Arg, decls []ast.Decl, body ast.Expr) {
 	saved := c.ignore
 	c.ignore = map[string]bool{}
 	for k := range saved {
 		c.ignore[canonName(k)] = true
 	}
+	c.m.enumNames(decl, c.ignore)
 	savedNames := c.assertionNames
 	c.assertionNames = map[string]bool{}
 	for _, p := range ports {
@@ -1571,7 +1586,7 @@ func (c *nameChecker) inlineConstraints(s *Scope, e ast.Expr) {
 		if object {
 			c.objectConstraints++
 		}
-		cw := &nameWalker{c: c, scope: s}
+		cw := &nameWalker{c: c, scope: c.m.within(s, call.Constraints)}
 		for _, it := range call.Constraints.Items {
 			ast.Walk(cw, it)
 			// "local::x" is x of the scope of the call (LRM 18.7.1).

@@ -44,7 +44,11 @@ func (e *elaborator) checkClassEnums(d *Design) {
 	e.eachSpecialization(&c.specs, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
 		inst := e.model.NewInstance(spec.env)
 		for _, en := range c.enums[spec.decl] {
-			*ds = append(*ds, inst.CheckDeclaration(en.Scope, en.Enum)...)
+			found := inst.CheckDeclaration(en.Scope, en.Enum)
+			if len(found) > 0 && !e.model.UsedBySpecialization(spec.typ, spec.scope, en.Enum) {
+				continue
+			}
+			*ds = append(*ds, found...)
 		}
 		if c.names[ident.Canon(spec.decl.Name)] {
 			// A default is what the values say, if it was used.

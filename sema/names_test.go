@@ -91,6 +91,8 @@ func TestCheckNamesAcceptsDeclaredAndImplicitNames(t *testing.T) {
 }
 
 func FuzzCheckNames(f *testing.F) {
+	// Enums written in headers, whose names the scope around them has (LRM 6.19).
+	f.Add("module s #(int W = 4, type T = enum logic [W-1:0] {A = W, B}, enum {C, D = B} p = D) (input enum {E = 2 * W, F} q, input struct packed {enum logic {G, H} e;} r); localparam type U = enum {I = F}; for (genvar i = 0; i < $bits(enum {J = i, K}); i += 32) begin : g localparam int x = J + W; end function automatic enum {L = W} f(enum {M, N} a = N); for (enum {O, P} v = O; v != P; v = P) begin int k = $bits(enum {Q = $bits(v)}) + Q; end return L; endfunction localparam int y = f() + B + F + I; endmodule class c #(type T = enum {A, B}, int n = B); rand T x; constraint k { x < $bits(enum {C = $bits(x)}) + C; } endclass module m; s u(.q(), .r()); s #(1, int) v(.q(), .r()); c #(byte) h; endmodule")
 	// Parameter lists that make no specialization, before every kind of member,
 	// and enums judged for specializations that are only named (LRM 8.25, 6.19).
 	f.Add("class C #(int p = 1, type T = int); typedef enum {A = p, B = 1} e; localparam int q = p; class I; T x; endclass static function int f(); return p; endfunction endclass class D #(int p); typedef C#(p)::e e; localparam int q = C#(p, C#(p))::q; endclass module s #(int w = 1); class K #(int i = C#(1, 2)::q); logic [w:0] v; endclass K#(1) k; localparam int a = D#()::q + C#(.p(1), .p(2))::q + C#(.q(1))::f() + C#(int, 5)::A + C#($time)::B; if (C#(w)::q == D#(w)::q) begin : g C#(w)::I i; D::e x; end endmodule module m; s #(2) a(); s #(3) b(); initial a.k = b.k; endmodule")

@@ -795,7 +795,7 @@ func (b *binder) arrayMethodWith(e *ast.Call, f *ast.MemberSelect, recv BoundExp
 	}
 	sc := m.iterScopes[e]
 	if sc == nil {
-		sc = m.newScope(ScopeBlock, "", b.scope, nil)
+		sc = m.newScope(ScopeBlock, "", m.within(b.scope, e), nil)
 		iter := m.declare(sc, SymLoopVar, name, e, nil)
 		idx := &Symbol{Name: name + "." + names[1], Kind: SymLoopVar, Decl: e, Scope: sc}
 		m.iterIndex[iter] = idx

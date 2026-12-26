@@ -875,7 +875,7 @@ func (c *nameChecker) letRules(w *nameWalker, n *ast.Let) {
 	for _, p := range n.Ports {
 		c.ignore[canonName(p.Name)] = true
 	}
-	ast.Walk(w, n.Body)
+	ast.Walk(&nameWalker{c: c, scope: c.m.within(w.scope, n)}, n.Body)
 	c.ignore = saved
 }
 

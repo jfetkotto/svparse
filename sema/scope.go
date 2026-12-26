@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -97,6 +98,11 @@ type Symbol struct {
 	Port *ast.Port
 	// place is the symbol's number in its scope's sequence (see Scope.seq).
 	place int
+	// from is where the names in the declaration of an enum member are looked
+	// up, if not in Scope: for an enum in the header of a loop generate, whose
+	// members belong to the scope around the loop but may be given values made
+	// of its genvar (LRM 6.19, 27.4).
+	from *Scope
 }
 
 // Pos is the position of the declaration's name.
@@ -118,6 +124,9 @@ const (
 	ScopeCovergroup
 	ScopeProperty
 	ScopeClocking
+	// ScopeAggregate is the inside of a struct or union that an enum is written
+	// in, whose members are names there (see enumHolders).
+	ScopeAggregate
 )
 
 // Scope is a region of source in which names are declared (LRM 3.13). Scopes
@@ -131,6 +140,10 @@ type Scope struct {
 	Parent   *Scope
 	Node     ast.Node // the declaration or statement that opens it; nil for $unit
 	Def      *Definition
+
+	// held is set on a scope that is one only for the enums written in it (see
+	// holderKind). A reference is never resolved in one it is not written in.
+	held bool
 
 	// ref finds the Model the scope is looked up through: the newest of the
 	// models that share this scope (see modelRef).
@@ -147,6 +160,9 @@ type Scope struct {
 	// nestedDef is the Definition of a module, interface or program declared
 	// inside another design element, which this scope opens.
 	nestedDef *Definition
+	// headerEnums is the enums written in the header of the design element the
+	// scope is of (see HeaderEnums).
+	headerEnums []HeaderEnum
 	// formals is a subroutine's argument list with LRM 13.3 inheritance
 	// applied (see inheritedArgs).
 	formals []ast.Arg
@@ -229,6 +245,14 @@ type Model struct {
 	reused int
 	// ordinal is the place in its unit of the declaration being opened.
 	ordinal int
+	// inline is whether the file being declared has enums that are not the type
+	// of a typedef or a variable, and holders the nodes that are scopes for them
+	// (see enumscope.go); both are of use only while the model is built.
+	inline  bool
+	holders map[ast.Node]bool
+	// enumsIn is where the names in an enum of such a file are looked up, so that
+	// its values are the same whoever asks for them first.
+	enumsIn map[*ast.Enum]*Scope
 	// pkgParams holds the values of parameters declared in a package or
 	// $unit, which no instance can override; see paramValue.
 	pkgParams sync.Map // *Symbol to Const
@@ -469,6 +493,11 @@ func buildModel(c *Compilation) *Model {
 				m.conditional[s] = true
 			}
 		}
+		for e, s := range pm.enumsIn {
+			if keep(s) {
+				m.noteEnum(e, s)
+			}
+		}
 		for p, v := range pm.patternVars {
 			if keep(v.outer) {
 				if m.patternVars == nil {
@@ -525,6 +554,9 @@ func buildModel(c *Compilation) *Model {
 	for _, f := range c.files {
 		us := unitScopes[f.Path]
 		fresh := pm == nil || changed[f.Path]
+		if fresh && idx.inlineEnums[f.Path] {
+			m.holdersIn(f)
+		}
 		for _, d := range f.Decls {
 			n++
 			if definitionOf(d, f.Path) != nil {
@@ -532,7 +564,7 @@ func buildModel(c *Compilation) *Model {
 				continue
 			}
 			if fresh {
-				m.cur, m.ordinal = f.Path, n
+				m.cur, m.ordinal, m.inline = f.Path, n, idx.inlineEnums[f.Path]
 				m.declareInUnit(us, d)
 			}
 		}
@@ -550,9 +582,10 @@ func buildModel(c *Compilation) *Model {
 				continue
 			}
 		}
-		m.cur, m.ordinal = def.File, ordinals[def.Decl]
+		m.cur, m.ordinal, m.inline = def.File, ordinals[def.Decl], idx.inlineEnums[def.File]
 		m.defs[def] = m.openDefinition(def, unitScopes[def.File])
 	}
+	m.holders = nil
 	m.resolvePending()
 	m.findBases()
 	m.ref.p.Store(m)
@@ -648,10 +681,17 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 			// Its package imports come with them: the parameters and the port
 			// types are written against them.
 			m.declareAll(s, ext.Imports)
+			// They may be in a file other than the one m.inline is of.
+			inline := m.inline
+			defer func() { m.inline = inline }()
+			m.inline = true
+			m.holdersIn(ext)
 		}
 	}
 	for i := range params {
 		m.declare(s, paramKind(&params[i]), params[i].Name, &params[i], nil)
+		m.declareEnums(s, &params[i])
+		m.noteHeaderEnums(s, &params[i], params[i].DefaultExpr)
 	}
 	// A body that declares a port itself, as the non-ANSI style does, takes
 	// the place of the extern declaration's entry for it (LRM 23.5).
@@ -664,20 +704,52 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 		}
 	}
 	var prev *ast.Port
+	var fromBody []*ast.Port
 	for i := range ports {
 		p := m.inheritedPort(&ports[i], prev)
 		prev = p
 		if inBody[canonName(ports[i].Name)] {
 			continue
 		}
-		if ports[i].Explicit || ports[i].Repeated {
-			continue // ".a(x)" names the port outside only
+		if !ports[i].Explicit && !ports[i].Repeated { // ".a(x)" names the port outside only
+			if sym := m.declare(s, SymPort, ports[i].Name, &ports[i], nil); sym != nil {
+				sym.Port = p
+			}
 		}
-		if sym := m.declare(s, SymPort, ports[i].Name, &ports[i], nil); sym != nil {
-			sym.Port = p
+		if m.inline && ports[i].FromBody {
+			fromBody = append(fromBody, &ports[i])
+		} else {
+			m.declareEnums(s, &ports[i])
 		}
+		m.noteHeaderEnums(s, &ports[i], nil)
 	}
-	m.declareAll(s, n.Body)
+	if len(fromBody) == 0 {
+		m.declareAll(s, n.Body)
+		return
+	}
+	// The declaration of a non-ANSI port is among the items of the body (LRM
+	// 23.2.2.1), though the tree has it with the header's: its enums are declared
+	// where it is written, so that the later of two declarations of a name is
+	// the one reported.
+	slices.SortStableFunc(fromBody, func(a, b *ast.Port) int {
+		switch {
+		case before(a.Type.Position, b.Type.Position):
+			return -1
+		case before(b.Type.Position, a.Type.Position):
+			return 1
+		}
+		return 0
+	})
+	for _, d := range n.Body {
+		for len(fromBody) > 0 && !before(d.Pos(), fromBody[0].Type.Position) {
+			m.declareEnums(s, fromBody[0])
+			fromBody = fromBody[1:]
+		}
+		m.declareIn(s, d)
+	}
+	for _, p := range fromBody {
+		m.declareEnums(s, p)
+	}
 }
 
 // inheritedPort is p with what it inherits from prev, the port before it as it
@@ -795,6 +867,11 @@ var netTypes = map[string]bool{
 // declareIn adds the names one declaration contributes to scope s, opening
 // child scopes for the declarations that have bodies.
 func (m *Model) declareIn(s *Scope, d ast.Decl) {
+	if m.inline {
+		if part := outerPart(d); part != nil {
+			defer m.declareEnums(s, part) // after the names d itself declares
+		}
+	}
 	switch n := d.(type) {
 	case *ast.Container: // a nested module, interface or program
 		kind := SymModule
@@ -820,6 +897,16 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		child := m.newScope(ScopeClass, n.Name, s, n)
 		for i := range n.Params {
 			m.declare(child, paramKind(&n.Params[i]), n.Params[i].Name, &n.Params[i], nil)
+			m.declareEnums(child, &n.Params[i])
+		}
+		for i := range n.ExtendsTypes {
+			m.declareEnums(child, &n.ExtendsTypes[i])
+		}
+		for _, x := range n.ExtendsArgExprs {
+			m.declareEnums(child, x)
+		}
+		for i := range n.ImplementsTypes {
+			m.declareEnums(child, &n.ImplementsTypes[i])
 		}
 		m.declareAll(child, n.Body)
 		m.declare(s, SymClass, n.Name, n, child)
@@ -906,9 +993,14 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		child := m.newScope(ScopeCovergroup, n.Name, s, n)
 		for i := range n.Ports {
 			m.declare(child, SymArg, n.Ports[i].Name, &n.Ports[i], nil)
+			m.declareEnums(child, &n.Ports[i])
 		}
 		for i := range n.SamplePorts {
 			m.declare(child, SymArg, n.SamplePorts[i].Name, &n.SamplePorts[i], nil)
+			m.declareEnums(child, &n.SamplePorts[i])
+		}
+		if n.Event != nil {
+			m.declareEnums(child, n.Event)
 		}
 		for _, item := range n.Items {
 			switch it := item.(type) {
@@ -916,7 +1008,9 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 				m.declare(child, SymCoverpoint, it.Name, it, nil)
 			case *ast.CoverCross:
 				m.declare(child, SymCoverpoint, it.Name, it, nil)
+				continue // a scope of its own (see crossScope)
 			}
+			m.declareEnums(child, item)
 		}
 		for _, item := range n.Items {
 			if it, ok := item.(*ast.CoverCross); ok {
@@ -928,14 +1022,21 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 		child := m.newScope(ScopeProperty, n.Name, s, n)
 		m.declareArgs(child, n.Ports)
 		m.declareAll(child, n.Decls)
+		if n.Body != nil {
+			m.declareEnums(child, n.Body)
+		}
 		m.declare(s, SymProperty, n.Name, n, child)
 	case *ast.SequenceDecl:
 		child := m.newScope(ScopeProperty, n.Name, s, n)
 		m.declareArgs(child, n.Ports)
 		m.declareAll(child, n.Decls)
+		if n.Body != nil {
+			m.declareEnums(child, n.Body)
+		}
 		m.declare(s, SymSequence, n.Name, n, child)
 	case *ast.Let:
 		m.declare(s, SymLet, n.Name, n, nil)
+		m.declareEnums(s, n)
 	case *ast.Clocking:
 		child := m.newScope(ScopeClocking, n.Name, s, n)
 		for _, it := range n.Items {
@@ -943,6 +1044,7 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 				m.declare(child, SymClockingSignal, it.Signals[i].Name, &it.Signals[i], nil)
 			}
 		}
+		m.declareEnums(child, n)
 		if n.Name != "" {
 			m.declare(s, SymClocking, n.Name, n, child)
 		}
@@ -967,7 +1069,14 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 	}
 }
 
-func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
+func (m *Model) declareEnum(s *Scope, e *ast.Enum) { m.declareEnumFrom(s, s, e) }
+
+// declareEnumFrom declares the members of e in s, their values being written
+// where the names of from are seen (see declareEnumsFrom).
+func (m *Model) declareEnumFrom(s, from *Scope, e *ast.Enum) {
+	if m.inline {
+		m.noteEnum(e, from)
+	}
 	if !literalEnum(e) {
 		for k := s; k != nil; k = k.Parent {
 			if cl, ok := k.nodeClass(); ok && len(cl.Params) > 0 {
@@ -981,11 +1090,14 @@ func (m *Model) declareEnum(s *Scope, e *ast.Enum) {
 		// "enum {A, B} x, y;" gives each declarator its own copy of the enum,
 		// at the same source position: the second copy is not a clash.
 		for _, name := range mem.Names() {
-			if prev, ok := s.syms[key(name)]; ok && prev.Kind == SymEnumMember && prev.Decl.Pos() == mem.Pos() {
+			if prev, ok := s.syms[key(name)]; ok && sameEnumMember(prev.Decl, mem) {
 				continue
 			}
 			if sym := m.declare(s, SymEnumMember, name, mem, nil); sym != nil {
 				sym.Owner = e
+				if from != s {
+					sym.from = from
+				}
 			}
 		}
 	}
@@ -1058,6 +1170,7 @@ func inheritedArg(s *Scope, d *ast.Arg) *ast.Arg {
 func (m *Model) declareArgs(s *Scope, args []ast.Arg) {
 	for i := range args {
 		m.declare(s, SymArg, args[i].Name, &args[i], nil)
+		m.declareEnums(s, &args[i])
 	}
 }
 
@@ -1104,16 +1217,36 @@ func (m *Model) genConstruct(s *Scope, d ast.Decl) {
 				m.conditional[child] = true
 			}
 		case *ast.GenerateIf:
+			if n.Cond != nil {
+				m.declareEnums(s, n.Cond) // outside the blocks, as all of the header is
+			}
 			walk(n.Then, true)
 			if n.Else != nil {
 				walk(n.Else, true)
 			}
 		case *ast.GenerateCase:
+			if n.Expr != nil {
+				m.declareEnums(s, n.Expr)
+			}
 			for i := range n.Items {
+				for _, x := range n.Items[i].Exprs {
+					m.declareEnums(s, x)
+				}
 				walk(n.Items[i].Body, true)
 			}
 		case *ast.GenerateFor:
 			m.openGenerate(s, n.Body, n.Body.Label, k, n)
+			// The header is no part of the block (LRM 27.4), nor a scope (LRM
+			// 23.9), though it may declare the genvar.
+			header := m.HeaderScope(s, n)
+			for _, x := range []ast.Expr{n.Init, n.Cond} {
+				if x != nil {
+					m.declareEnumsFrom(s, header, x)
+				}
+			}
+			if n.Step != nil {
+				m.declareEnumsFrom(s, header, n.Step)
+			}
 		}
 	}
 	walk(d, false)
@@ -1172,7 +1305,9 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 		// The pattern's variables are seen by its guard and the then branch
 		// (LRM 12.6.2).
 		child := v.m.newScope(ScopeBlock, "", v.scope, n)
+		v.enums(v.scope, n.Cond, n.Pattern)
 		v.m.declarePattern(child, v.scope, n.Cond, n.Pattern)
+		v.enums(child, n.Guard)
 		inner := &stmtScanner{m: v.m, scope: child}
 		ast.Walk(inner, n.Then)
 		ast.Walk(v, n.Else)
@@ -1205,6 +1340,7 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 		for i := len(matches) - 1; i >= 0; i-- {
 			v.m.declarePattern(child, v.scope, matches[i].X, matches[i].Y)
 		}
+		v.enums(child, n.Cond)
 		ast.Walk(&stmtScanner{m: v.m, scope: child}, n.Then)
 		ast.Walk(v, n.Else)
 		return nil
@@ -1212,9 +1348,12 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 		if !n.Matches {
 			return v
 		}
+		v.enums(v.scope, n.Subject)
 		for i := range n.Items {
 			it := &n.Items[i]
 			child := v.m.newScope(ScopeBlock, "", v.scope, it)
+			v.enums(v.scope, it.Exprs...)
+			v.enums(child, it.Guard)
 			for _, p := range it.Exprs {
 				v.m.declarePattern(child, v.scope, n.Subject, p)
 			}
@@ -1222,7 +1361,7 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 		}
 		return nil
 	case *ast.Block:
-		if n.Label == "" && len(n.Decls) == 0 {
+		if n.Label == "" && len(n.Decls) == 0 && !v.m.holders[n] {
 			return v
 		}
 		child := v.m.newScope(ScopeBlock, n.Label, v.scope, n)
@@ -1246,8 +1385,28 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 			}
 		}
 		return &stmtScanner{m: v.m, scope: child}
+	case *ast.Enum:
+		if v.m.inline {
+			v.m.declareEnum(v.scope, n)
+		}
+	case nil:
+	default:
+		if v.m.holders[n] {
+			walkHolder(v, &stmtScanner{m: v.m, scope: v.m.holderScope(v.scope, n)}, n)
+			return nil
+		}
 	}
 	return v
+}
+
+// enums declares in s the members of the enums in expressions the scanner does
+// not walk.
+func (v *stmtScanner) enums(s *Scope, xs ...ast.Expr) {
+	for _, x := range xs {
+		if x != nil {
+			v.m.declareEnums(s, x)
+		}
+	}
 }
 
 // resolvePending nests each out-of-block method in its class's scope.
@@ -1429,6 +1588,11 @@ func (m *Model) crossScope(cg *Scope, n *ast.Covergroup, x *ast.CoverCross) {
 	m.declare(cs, SymTypedef, val.Name, val, nil)
 	m.declare(cs, SymTypedef, queue.Name, queue, nil)
 	m.declareAll(cs, x.Body)
+	for _, e := range append([]ast.Expr{x.Iff}, x.Items...) {
+		if e != nil {
+			m.declareEnums(cs, e)
+		}
+	}
 }
 
 // sameName reports whether a and b, as written, name the same identifier

@@ -690,11 +690,36 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef int C;`). Inside a nested untyped pattern a bare-name key is
       let be, since without the pattern's type it may be a structure member
       (LRM 10.9.1, 10.9.2, A.6.7.1).
-- [ ] `bugfix/enum-in-type-parameter-default`: `module m; localparam type E
-      = enum {C0, C1}; localparam E V = C1; E e; endmodule` reports `C1` as
-      not declared and not constant; slang accepts it. Needs a reading of
-      LRM 6.19 and 6.20.3 on where the members of an enum written as a type
-      parameter's default are declared. Already so on devel.
+- [x] `bugfix/enum-in-type-parameter-default`: `module m; localparam type E
+      = enum {C0, C1}; localparam E V = C1; E e; endmodule` reported `C1` as
+      not declared and not constant. The same cause as
+      `bugfix/enum-declared-in-header`, which fixed it.
+- [x] `bugfix/enum-declared-in-header`: an enum written as a type anywhere but
+      in a typedef or a variable (a parameter or port list, a return type, a
+      type parameter's value, `$bits(enum {A})`, a generate or loop header) did
+      not declare its members. They are names of the scope around the text of
+      the enum (LRM 6.19, 23.9), from their own position on (LRM 26.3), with
+      the values of each instance. A struct or union, a constraint, a
+      coverpoint and a with clause keep the names of an enum in them to
+      themselves, as slang does, though LRM 23.9 lists none of these as scopes.
+- [ ] `bugfix/enum-in-bind-and-attribute`: the members of an enum in the
+      parameters or connections of a `bind` (LRM 23.11) are not declared in the
+      target scope, and those of one in an attribute value (LRM 5.12) are not
+      declared at all, as the tree has no attributes. Already so on devel.
+- [ ] `bugfix/covergroup-argument-defaults-not-checked`: `covergroup g(int e =
+      nosuch);` is accepted, so a default that uses a later name is too (LRM
+      19.3, 23.9). slang reports both. Already so on devel.
+- [ ] `bugfix/pattern-variable-of-a-second-matches`: in `if (a matches tagged V
+      .v &&& b matches tagged V .w &&& w > v)`, `w` is reported as not declared
+      (LRM 12.6). slang accepts it. Already so on devel.
+- [ ] `bugfix/bits-of-a-user-defined-net`: `nettype logic [3:0] nt; module m; nt
+      n1; if ($bits(n1) != 4) $error("x"); endmodule` reports the `$error` (LRM
+      6.6.7, 20.6.2). slang gives 4. Already so on devel.
+- [ ] `bugfix/prototype-with-an-enum-type`: an enum written in the prototype of
+      an extern method or a modport import, and again in the definition, makes
+      two types that do not match (LRM 6.22.1, 8.24), which is not reported.
+      slang reports it (`slang/type/enum-mismatch-corner-cases`). Already so on
+      devel.
 - [ ] `bugfix/overridable-type-parameter-cycle`: a cycle through the default
       of a type parameter an instance could override, `module m; typedef C;
       parameter type T = C; typedef T q_t [$]; typedef q_t C; C x;
@@ -917,6 +942,9 @@ note under it. The history of how v2.0.1 was built is in git.
       once, by the defaults. slang judges each instance. The enums of a class
       are judged for each specialization, whatever `CheckAssignments` says
       (`checkClassEnums` in `elab`), and those of a module could be there too.
+      The base of an enum in a module's header is judged for each instance
+      (`headerEnums` in `elab`), but two members of one value, or a value out of
+      a fixed base, by the defaults as in a body.
       Already so on devel.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam

@@ -18,6 +18,8 @@ func (f each) Visit(n ast.Node) ast.Visitor {
 }
 
 func FuzzQuery(f *testing.F) {
+	// Enums written in headers, whose names the scope around them has (LRM 6.19).
+	f.Add("module s #(int W = 4, type T = enum logic [W-1:0] {A = W, B}, enum {C, D = B} p = D) (input enum {E = 2 * W, F} q, input struct packed {enum logic {G, H} e;} r); localparam type U = enum {I = F}; for (genvar i = 0; i < $bits(enum {J = i, K}); i += 32) begin : g localparam int x = J + W; end function automatic enum {L = W} f(enum {M, N} a = N); for (enum {O, P} v = O; v != P; v = P) begin int k = $bits(enum {Q = $bits(v)}) + Q; end return L; endfunction localparam int y = f() + B + F + I; endmodule class c #(type T = enum {A, B}, int n = B); rand T x; constraint k { x < $bits(enum {C = $bits(x)}) + C; } endclass module m; s u(.q(), .r()); s #(1, int) v(.q(), .r()); c #(byte) h; endmodule")
 	// Base classes and interface classes that lead back to themselves through
 	// typedefs, scoped names and nested classes (LRM 8.13, 8.26).
 	f.Add("package p;typedef A T class A extends T::B class B extends a")

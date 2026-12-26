@@ -634,17 +634,21 @@ func (b *binder) aggregate(d ast.Decl, name string) Type {
 	case *ast.Struct:
 		st := &Struct{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, decl: d}
 		keep(b, tc, byPos, key, Type(st))
-		st.Members = b.members(n.Members)
+		b.withScope(b.m.within(b.scope, n), func() { st.Members = b.members(n.Members) })
 		return st
 	case *ast.Union:
 		un := &Union{Name: name, Packed: n.Packed, Signed: n.Packed && n.Signed, Tagged: n.Tagged, decl: d}
 		keep(b, tc, byPos, key, Type(un))
-		un.Members = b.members(n.Members)
+		b.withScope(b.m.within(b.scope, n), func() { un.Members = b.members(n.Members) })
 		return un
 	case *ast.Enum:
 		en := &Enum{Name: name, decl: d}
 		keep(b, tc, byPos, key, Type(en))
-		b.buildEnum(en, n)
+		in := b.scope
+		if s, ok := b.m.enumsIn[n]; ok {
+			in = s
+		}
+		b.withScope(in, func() { b.buildEnum(en, n) })
 		return en
 	}
 	return Invalid
@@ -1212,7 +1216,11 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 	defer delete(busy, sym)
 
 	var t Type = Invalid
-	b.withScope(sym.Scope, func() {
+	in := sym.Scope
+	if sym.from != nil {
+		in = sym.from
+	}
+	b.withScope(in, func() {
 		switch d := sym.Decl.(type) {
 		case *ast.PatternBind:
 			t = b.patternVarType(d)
@@ -1249,6 +1257,8 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 			t = b.foreachVarType(sym, d)
 		case *ast.GenerateFor:
 			t = typeInt
+		case *ast.Call:
+			t = b.iteratorType(d, sym.Scope)
 		case *ast.ClockingSignal:
 			t = typeLogic
 		}

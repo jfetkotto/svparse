@@ -251,6 +251,9 @@ func forwardBefore(sym *Symbol, at ast.Position) bool {
 // A reference resolved in a scope it is not written in, as a bind's actuals are
 // in its target (LRM 23.11), sees everything the scope declares or imports.
 func writtenIn(s *Scope, at ast.Position) bool {
+	for s != nil && s.held {
+		s = s.Parent // its node may span a name only, as a typedef's struct does
+	}
 	if s == nil || s.Node == nil {
 		return true
 	}
