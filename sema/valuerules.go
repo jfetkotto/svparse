@@ -76,6 +76,21 @@ func (a asker) TypeOf(sym *Symbol) (Type, []diag.Diagnostic) {
 	return a.m.TypeOf(sym)
 }
 
+// declType is the type of v, a variable declared in s or a member of a struct
+// written there.
+func (a asker) declType(s *Scope, v *ast.Variable) Type {
+	if sym, ok := s.Own(v.Name); ok && (sym.Decl == ast.Node(v) || sym.Redeclared == ast.Node(v)) {
+		t, _ := a.TypeOf(sym)
+		return t
+	}
+	b := a.m.newBinder(s)
+	if a.in != nil {
+		b = a.in.binder(s)
+		defer b.evaluation()()
+	}
+	return b.varType(&v.Type, v.UnpackedDims)
+}
+
 func (a asker) ResolveType(s *Scope, t *ast.Type) (Type, []diag.Diagnostic) {
 	if a.in != nil {
 		b := a.in.binder(s)
@@ -102,7 +117,13 @@ func (m *Model) whereWritten(find finder, quiet bool) []diag.Diagnostic {
 	if len(found) == 0 {
 		return nil // as nearly always
 	}
-	always := find(asker{m: m, in: m.undecided()})
+	return m.Always(found, func(in *Instance) []diag.Diagnostic { return find(asker{m: m, in: in}) })
+}
+
+// Always is those of found, what find finds with some values of the parameters,
+// that it finds with any.
+func (m *Model) Always(found []diag.Diagnostic, find func(*Instance) []diag.Diagnostic) []diag.Diagnostic {
+	always := find(m.undecided())
 	return slices.DeleteFunc(found, func(d diag.Diagnostic) bool { return !finds(always, d) })
 }
 
@@ -179,7 +200,7 @@ func (in *Instance) judge(find finder) []diag.Diagnostic {
 // CheckValues reports what the instance's parameters decide is wrong with n,
 // written in s: a declaration, an assignment, or an assertion (see
 // above). Nothing that n holds is looked at but its own expressions.
-func (in *Instance) CheckValues(s *Scope, n ast.Node) []diag.Diagnostic {
+func (in *Instance) CheckValues(s *Scope, n ast.Node, reach Reach) []diag.Diagnostic {
 	if s == nil {
 		return nil
 	}
@@ -188,31 +209,37 @@ func (in *Instance) CheckValues(s *Scope, n ast.Node) []diag.Diagnostic {
 		var out []diag.Diagnostic
 		switch unparen(n.InitialExpr).(type) {
 		case *ast.AssignPattern:
-			if sym, ok := s.Own(n.Name); ok {
-				out = in.judge(checking(func(c *checker) { c.patternInit(s, sym, n.InitialExpr) }))
-			}
+			out = in.judge(checking(func(c *checker) { c.patternInit(s, n) }))
 		case *ast.Streaming:
-			out = in.judge(checking(func(c *checker) { c.streamValue(s, n) }))
+			out = in.judge(checking(func(c *checker) { c.streamValue(s, n, reach) }))
 		}
 		if n.IsRandC {
 			out = append(out, in.judge(checking(func(c *checker) { c.randcType(s, n) }))...)
 		}
-		if sym, ok := s.Own(n.Name); ok && len(n.UnpackedDims) > 0 {
-			if t, _ := in.TypeOf(sym); IsInvalid(t) {
-				out = append(out, in.judge(naming(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) }))...)
-			}
+		if len(n.UnpackedDims) > 0 && IsInvalid((asker{m: in.m, in: in}).declType(s, n)) {
+			out = append(out, in.judge(naming(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) }))...)
 		}
 		return out
+	case *ast.Arg:
+		if len(n.UnpackedDims) > 0 {
+			return in.judge(naming(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) }))
+		}
 	case *ast.ContinuousAssign:
 		var out []diag.Diagnostic
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
 			out = append(out, in.checkPatternAssign(s, a.LHS, a.RHS)...)
+			if streams(a.LHS, a.RHS) {
+				out = append(out, in.judge(checking(func(c *checker) { c.continuousStream(s, a, reach) }))...)
+			}
 		}
 		return out
 	case *ast.Assign:
 		if n.LHS == nil {
 			return nil
+		}
+		if streams(n.LHS, n.RHS) {
+			return in.judge(checking(func(c *checker) { c.streamStatement(s, n, reach) }))
 		}
 		switch unparen(n.RHS).(type) {
 		case *ast.AssignPattern:
@@ -221,8 +248,6 @@ func (in *Instance) CheckValues(s *Scope, n ast.Node) []diag.Diagnostic {
 			}
 		case *ast.Concat:
 			return in.judge(checking(func(c *checker) { c.concatAssign(s, n) }))
-		case *ast.Streaming:
-			return in.judge(checking(func(c *checker) { c.streamAssign(s, n) }))
 		}
 	case *ast.Struct, *ast.Union:
 		return in.checkAggregate(s, n.(ast.Decl))

@@ -30,6 +30,7 @@ func (e *elaborator) checkAssignments(d *Design) {
 	e.checkNodes(d, sp)
 	e.checkOutsideDesign(sp)
 	e.checkSpecializations(sp)
+	e.checkUnspecialized(sp)
 }
 
 // nodeCheck is what checking one node found, kept until every node is checked
@@ -292,6 +293,11 @@ type assignChecker struct {
 	untaken bool
 	// nested is set in the body of a module declared in the one checked.
 	nested bool
+	// reach is Reached unless a constant condition decides whether what is
+	// walked is run.
+	reach sema.Reach
+	// deciding is the last if walked with the reach its condition gives.
+	deciding *ast.If
 }
 
 // sizedDecl is a declaration and the scope it is written in.
@@ -331,23 +337,34 @@ func (c *assignChecker) errorf(code, clause string, at ast.Position, format stri
 // walk checks the assignments under root, which is in scope s. Names are
 // looked up in the innermost scope that encloses them.
 func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
+	s, skip := c.e.home(s, root, c.spec, c.specs)
+	if skip {
+		return
+	}
 	switch root.(type) {
 	case *ast.Function, *ast.Task, *ast.Class, ast.Stmt:
 		if own, ok := c.e.model.ScopeOf(root); ok {
 			s = own // a subroutine, class or block's own names
 		}
+	case *ast.Container:
+		if !c.nested {
+			// Its instances have values of their own.
+			c.nested = true
+			defer func() { c.nested = false }()
+		}
 	}
 	ast.Inspect(root, func(x ast.Node) bool {
 		if x != root {
+			if in, skip := c.e.home(s, x, c.spec, c.specs); skip {
+				return false
+			} else if in != s {
+				c.walk(in, x)
+				return false
+			}
 			if inner, ok := c.e.model.ScopeOf(x); ok && inner != s {
 				switch x.(type) {
 				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 					return false
-				}
-				if _, ok := x.(*ast.Container); ok && !c.nested {
-					// Its instances have values of their own.
-					c.nested = true
-					defer func() { c.nested = false }()
 				}
 				c.walk(inner, x)
 				return false
@@ -375,8 +392,19 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
-		case *ast.Arg, *ast.TypeExpr:
+		case *ast.Arg:
 			c.noteType(s, x)
+			c.values(s, x)
+		case *ast.TypeExpr:
+			c.noteType(s, x)
+		case *ast.Case:
+			if c.reach != sema.Unreached && c.e.model.Decides(s, x) {
+				outer := c.reach
+				c.reach = sema.Unreached // which item is run is not worked out
+				c.walk(s, x)
+				c.reach = outer
+				return false
+			}
 		case *ast.ExprStmt:
 			if x.X != nil {
 				_, ds := c.inst.Bind(s, x.X)
@@ -392,7 +420,19 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				_, ds := c.inst.Bind(s, x.Cond)
 				c.operands(ds)
 			}
-			if taken, known := c.constantCondition(s, x); known {
+			taken, known := c.constantCondition(s, x)
+			if c.deciding != x && c.e.model.Decides(s, x) {
+				outer := c.reach
+				if c.deciding = x; !known {
+					c.reach = sema.Unreached
+				} else if outer == sema.Reached {
+					c.reach = sema.ReachedHere
+				}
+				c.walk(s, x)
+				c.reach = outer
+				return false
+			}
+			if known {
 				// The branch a constant condition does not take is never
 				// evaluated, so what only evaluation shows wrong in it (a
 				// part-select that runs the other way, an assignment that
@@ -489,7 +529,7 @@ func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
 	if c.nested || c.untaken && fromStream(x) {
 		return // for its own instances to say, or too wide only if it is evaluated
 	}
-	for _, d := range c.inst.CheckValues(s, x) {
+	for _, d := range c.inst.CheckValues(s, x, c.reach) {
 		c.report(d)
 	}
 }
@@ -511,6 +551,9 @@ func fromStream(x ast.Node) bool {
 	case *ast.Variable:
 		from = x.InitialExpr
 	case *ast.Assign:
+		if _, ok := x.LHS.(*ast.Streaming); ok {
+			return true
+		}
 		from = x.RHS
 	}
 	_, ok := from.(*ast.Streaming)

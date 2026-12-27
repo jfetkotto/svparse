@@ -929,6 +929,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.noteAssignConcat(w.scope, n.LHS, n.RHS)
 	case *ast.Arg:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		if s := w.scope; len(n.UnpackedDims) > 0 {
+			w.c.whereWritten(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) })
+		}
 		w.c.typeName(w.scope, &n.Type)
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
@@ -984,6 +987,12 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Variable:
 		w.c.noteDeclConcat(w.scope, n.Name, n.InitialExpr)
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		if _, ok := unparen(n.InitialExpr).(*ast.AssignPattern); ok && w.c.aggMember[n] && w.c.suppress == 0 {
+			// The default of a member of a struct (LRM 7.2.2), which is no
+			// declaration of the scope for the statement check to come by.
+			s := w.scope
+			w.c.set.AddAll(w.c.m.whereWritten(checking(func(c *checker) { c.patternInit(s, n) }), false))
+		}
 		if dims := n.UnpackedDims; len(dims) > 0 {
 			s := w.scope
 			w.c.whereWritten(func(c *nameChecker) { c.sizeBound(s, dims) })

@@ -13,8 +13,9 @@ import (
 // arguments than formals, a name that is not a formal, a formal given twice,
 // a positional argument after a named one, or a formal with no default left
 // without a value. An omitted slot, "f(a, , c)", and an empty named
-// connection, ".b()", leave the formal to its default (LRM 13.5.3).
-func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
+// connection, ".b()", leave the formal to its default (LRM 13.5.3). formal
+// gives the types of the ref formals.
+func (b *binder) checkArguments(e *ast.Call, sym *Symbol, formal formalType) {
 	var formals []ast.Arg
 	switch fn := sym.Decl.(type) {
 	case *ast.Function:
@@ -81,14 +82,14 @@ func (b *binder) checkArguments(e *ast.Call, sym *Symbol) {
 		b.errorf(diag.CodeArgumentCount, "13.5.3", e.Pos(), "call of %q leaves argument %s without a value", sym.Name, strings.Join(missing, ", "))
 	}
 	if !reported {
-		b.checkActuals(e, sym)
+		b.checkActuals(e, sym, formal)
 	}
 }
 
 // checkActuals checks the actual arguments against the directions of the
 // formals: an output, inout or ref formal takes a variable, a ref formal not a
 // net, and a ref formal of the same type (LRM 13.5.1, 13.5.2).
-func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
+func (b *binder) checkActuals(e *ast.Call, sym *Symbol, formal formalType) {
 	formals := formalArgs(sym)
 	for i, a := range e.Args {
 		var f *ast.Arg
@@ -128,40 +129,181 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 				continue
 			}
 		}
-		if f.Type.Name == "" || sym.Scope == nil {
-			continue
+		b.checkRefType(sym, fi, value, formal)
+	}
+}
+
+// formalType finds the type of argument i of a subroutine, a ref formal, as the
+// call at hand reaches it. sure is false if it is that of the defaults only for
+// want of the values of what the subroutine is in.
+type formalType func(i int) (t Type, sure bool)
+
+// checkRefType reports the variable value, given to the ref formal i of sym, if
+// it is of another type (LRM 13.5.2).
+func (b *binder) checkRefType(sym *Symbol, i int, value ast.Expr, formal formalType) {
+	f := &formalArgs(sym)[i]
+	if f.Type.Name == "" || len(f.UnpackedDims) > 0 || sym.Scope == nil || sym.Child == nil {
+		return
+	}
+	x := b.bindSelf(value)
+	if x == nil || IsInvalid(x.Type()) || !IsIntegral(x.Type()) || unknownType(x.Type()) || isTypeParam(Resolve(x.Type())) {
+		return
+	}
+	ft, sure := formal(i)
+	if ft == nil || IsInvalid(ft) || unknownType(ft) || isTypeParam(Resolve(ft)) || !refMismatch(ft, x.Type()) {
+		return
+	}
+	if !(sure && b.valuesOf(b.scope)) && !b.differsAlways(f, sym, value, x) {
+		return // the types differ with the defaults, maybe not with others
+	}
+	b.errorf(diag.CodeIncompatibleTypes, "13.5.2", value.Pos(), "the ref argument %q of %q is %s, but %s was given", f.Name, sym.Name, ft, x.Type())
+}
+
+// checkRefTypes is checkRefType for each argument of the call e of sym.
+func (b *binder) checkRefTypes(e *ast.Call, sym *Symbol, formal formalType) {
+	formals := formalArgs(sym)
+	for i, a := range e.Args {
+		value := a
+		if v, ok := a.(*ast.NamedArg); ok {
+			i, value = formalIndex(formals, v.Name), v.Value
 		}
-		// The formal's type is the subroutine's, resolved where it is
-		// declared in the model's cache. This may run under a claim (a call
-		// in a typedef's dimension), which is not reentrant, so a sub-binder
-		// that copies building and quiet resolves it without claiming again;
-		// its diagnostics belong to the declaration. A type whose size calls
-		// the subroutine itself has none while it is being resolved.
-		// In an instance, a subroutine of the instance has the types the
-		// instance's parameters give it (LRM 23.10).
-		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building, outer: b.around()}
-		own := b.undecided() || b.env.of(sym.Scope) && !inGenericClass(sym.Scope)
-		if own {
-			sub.env, sub.tc = b.env, b.tc
-		}
-		ft := sub.signatureType(refFormalKey{sym, fi}, func(b *binder) Type { return b.resolveType(&f.Type) })
-		x := b.bindSelf(value)
-		if ft == nil || x == nil || IsInvalid(ft) || IsInvalid(x.Type()) || unknownType(ft) || unknownType(x.Type()) || isTypeParam(Resolve(ft)) || isTypeParam(Resolve(x.Type())) {
-			continue
-		}
-		if refMismatch(f, ft, x.Type()) {
-			if !own && !b.differsAlways(f, sym, value, x) {
-				continue // the types differ with the defaults, maybe not with others
-			}
-			b.errorf(diag.CodeIncompatibleTypes, "13.5.2", value.Pos(), "the ref argument %q of %q is %s, but %s was given", f.Name, sym.Name, ft, x.Type())
+		if i >= 0 && i < len(formals) && formals[i].Direction == ast.DirRef && value != nil && isLvalueExpr(value) {
+			b.checkRefType(sym, i, value, formal)
 		}
 	}
 }
 
-// refMismatch reports whether a variable of type t is not of the type ft of the
-// ref formal f: one is not the other's equivalent (LRM 13.5.2).
-func refMismatch(f *ast.Arg, ft, t Type) bool {
-	return len(f.UnpackedDims) == 0 && IsIntegral(ft) && IsIntegral(t) && !Equivalent(ft, t)
+// formalOf is the formalType of a call at at of sym, reached through the class
+// in, if its values matter (see memberClass), or by the hierarchical name path,
+// if it was written as one. The type is that which the specialization (LRM 8.25)
+// or instance (LRM 23.10) reached gives it.
+func (b *binder) formalOf(sym *Symbol, in *Class, path []string, at ast.Position) formalType {
+	return func(i int) (Type, bool) {
+		if b.undecided() {
+			return b.refFormal(sym, i), true
+		}
+		own, ok := sym.Child.Own(formalArgs(sym)[i].Name)
+		if !ok {
+			return nil, false
+		}
+		if in != nil {
+			return b.typeIn(in, own, at, func() Type { return b.refFormal(sym, i) }), true
+		}
+		if inGenericClass(sym.Scope) {
+			sure := sym.Scope.around(b.scope) && b.valuesOf(sym.Scope) || b.m.dependsOn(own, false).fixed()
+			return b.refFormal(sym, i), sure
+		}
+		if sym.Scope.element() == nil {
+			return b.refFormal(sym, i), true
+		}
+		if len(path) > 1 {
+			if first := b.scope.Lookup(path[0]).Symbol; first == nil || first.Kind == SymInstance || definitionScope(sym.Scope) != definitionScope(b.scope) {
+				return b.formalAt(sym, i, first, path, at)
+			}
+		}
+		if home := b.env.home(sym); home.of(sym.Scope) {
+			defer b.useEnv(home)()
+			return b.refFormal(sym, i), true
+		}
+		return b.refFormal(sym, i), false
+	}
+}
+
+// formalAt is the type of the ref formal i of sym in the instance that the
+// hierarchical name path reaches from first, if elaboration knows it.
+func (b *binder) formalAt(sym *Symbol, i int, first *Symbol, path []string, at ast.Position) (Type, bool) {
+	b.usedHierarchy()
+	b.env.named(b.scope, path)
+	_, rest, env, ok := b.env.reached(path)
+	if !ok || len(rest) > 0 {
+		env = nil
+	}
+	if env == nil && first != nil {
+		env = b.env.connected(first)
+	}
+	if env == nil {
+		return b.refFormal(sym, i), false
+	}
+	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: true, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
+	done, ok := b.toInstance(nb, sym, at)
+	if !ok {
+		return nil, false
+	}
+	defer done()
+	return nb.refFormal(sym, i), true
+}
+
+// formalOfInterface is formalOf for a subroutine of the interface that recv, of
+// type vi, stands for (LRM 25.7, 25.9).
+func (b *binder) formalOfInterface(sym *Symbol, recv BoundExpr, vi *VirtualInterface, at ast.Position) formalType {
+	return func(i int) (t Type, sure bool) {
+		if b.undecided() {
+			return b.refFormal(sym, i), true
+		}
+		if chain := interfaceChain(recv); chain != nil {
+			b.inInterfaces(chain, func() { t = b.refFormal(sym, i) })
+			return t, b.env.connected(chain[0].sym) != nil
+		}
+		return b.inVirtualInterface(vi, sym, at, func() Type { return b.refFormal(sym, i) }), !vi.partial
+	}
+}
+
+// refFormal is the type of the ref formal i of sym in b's environment. This may
+// run under a claim (a call in a typedef's dimension), which is not reentrant, so
+// a sub-binder that copies building and quiet resolves it without claiming
+// again; its diagnostics belong to the declaration. A type whose size calls the
+// subroutine itself has none while it is being resolved.
+func (b *binder) refFormal(sym *Symbol, i int) Type {
+	sub := &binder{m: b.m, scope: sym.Scope, env: b.env, tc: b.tc, quiet: b.quiet, building: b.building, asked: b.asked, outer: b.around()}
+	f := &formalArgs(sym)[i]
+	return sub.signatureType(refFormalKey{sym, i}, func(b *binder) Type { return b.resolveType(&f.Type) })
+}
+
+// around reports whether in is s or in it.
+func (s *Scope) around(in *Scope) bool {
+	for ; in != nil && in != s; in = in.Parent {
+	}
+	return in != nil
+}
+
+// checkIndexedRefs is checkRefTypes for a call e of a subroutine in an element
+// of an array of instances or an iteration of a generate loop, "u[1].f(v)"
+// (LRM 23.6).
+func (b *binder) checkIndexedRefs(e *ast.Call, f *ast.MemberSelect) {
+	if b.env == nil || len(e.Args) == 0 || !ast.SelectsElement(f.X) {
+		return
+	}
+	path, ok := b.indexedPath(f)
+	if !ok {
+		return
+	}
+	b.usedHierarchy()
+	b.env.named(b.scope, path)
+	if sym, rest, _, ok := b.env.reached(path); ok && len(rest) == 0 && (sym.Kind == SymFunction || sym.Kind == SymTask) {
+		b.checkRefTypes(e, sym, func(i int) (Type, bool) { return b.formalAt(sym, i, nil, path, e.Pos()) })
+	}
+}
+
+// valuesOf reports whether b's environment has the values that what is written
+// in s takes from the class and design element around it.
+func (b *binder) valuesOf(s *Scope) bool {
+	for in := s; in != nil; in = in.Parent {
+		if cl, ok := in.nodeClass(); ok && len(cl.Params) > 0 {
+			for i := range cl.Params {
+				if p, ok := in.Own(cl.Params[i].Name); ok && !ParamIsLocal(p) && !b.env.gives(p) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return s.element() == nil || b.env.of(s)
+}
+
+// refMismatch reports whether a variable of type t is not of the type ft of a
+// ref formal: one is not the other's equivalent (LRM 13.5.2).
+func refMismatch(ft, t Type) bool {
+	return IsIntegral(ft) && IsIntegral(t) && !Equivalent(ft, t)
 }
 
 // differsAlways reports whether the actual value, bound as x, given to the ref
@@ -170,7 +312,7 @@ func (b *binder) differsAlways(f *ast.Arg, sym *Symbol, value ast.Expr, x BoundE
 	env := &Env{open: true}
 	any := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: true, building: b.building}
 	t := x.Type()
-	if !b.env.of(b.scope) {
+	if !b.valuesOf(b.scope) {
 		if x = any.bindSelf(value); x == nil {
 			return false
 		}
@@ -178,7 +320,7 @@ func (b *binder) differsAlways(f *ast.Arg, sym *Symbol, value ast.Expr, x BoundE
 	}
 	any.scope = sym.Scope
 	ft := any.resolveType(&f.Type)
-	return !IsInvalid(ft) && !IsInvalid(t) && !unknownType(ft) && !unknownType(t) && refMismatch(f, ft, t)
+	return !IsInvalid(ft) && !IsInvalid(t) && !unknownType(ft) && !unknownType(t) && refMismatch(ft, t)
 }
 
 // refFormalKey marks the declared type of a ref formal, without its unpacked

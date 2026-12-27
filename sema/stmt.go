@@ -98,6 +98,9 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 	switch n := d.(type) {
 	case *ast.Variable:
 		c.checkPatternInit(s, n)
+		if _, ok := n.InitialExpr.(*ast.Streaming); ok {
+			c.whereWritten(func(c *checker) { c.streamValue(s, n, Reached) })
+		}
 	case *ast.Container:
 		c.decls(c.scopeOf(n, s), n.Body)
 	case *ast.Package:
@@ -161,6 +164,9 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				return true
 			})
 			c.checkPatternAssign(s, a.LHS, a.RHS)
+			if streams(a.LHS, a.RHS) {
+				c.whereWritten(func(c *checker) { c.continuousStream(s, a, Reached) })
+			}
 		}
 	case *ast.Instantiation:
 		c.portDrivers(s, n)
@@ -253,6 +259,7 @@ type stmtCtx struct {
 	forks   int  // enclosing fork ... join blocks
 	spawned bool // in a fork ... join_none, whose processes may wait (LRM 13.4.4)
 	randSeq bool // in a randsequence code block
+	reach   Reach
 	sub     *subInfo
 	proc    *procInfo
 }
@@ -271,6 +278,10 @@ func (w *stmtWalker) with(f func(*stmtCtx)) *stmtWalker {
 func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	c, ctx := w.c, w.ctx
 	switch n := n.(type) {
+	case *ast.Case:
+		if c.m.Decides(ctx.scope, n) {
+			return w.with(func(x *stmtCtx) { x.reach = ReachedHere })
+		}
 	case *ast.Labeled:
 		if b, ok := n.Body.(*ast.Block); ok {
 			if c.labeled == nil {
@@ -344,6 +355,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 				}
 			}
 		}
+		if c.m.Decides(ctx.scope, n) {
+			return w.with(func(x *stmtCtx) { x.reach = ReachedHere })
+		}
 	case *ast.ConcurrentAssert:
 		if n.Kind == "expect" && ctx.sub != nil && ctx.sub.kind == "function" {
 			c.errorf(diag.CodeInvalidExpression, "16.17", n.Pos(), "expect blocks, so it is allowed in a task and not in a function")
@@ -369,9 +383,8 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		c.checkEnumAssign(ctx.scope, n)
 		c.checkConstProperty(&ctx, n)
-		if _, ok := n.RHS.(*ast.Streaming); ok {
-			s := ctx.scope
-			c.whereWritten(func(c *checker) { c.streamAssign(s, n) })
+		if s := ctx.scope; streams(n.LHS, n.RHS) {
+			c.whereWritten(func(c *checker) { c.streamStatement(s, n, ctx.reach) })
 		}
 		if n.Control != nil {
 			c.timing(ctx, n.Control.Pos())
@@ -381,7 +394,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.staticInitializer(ctx.scope, n)
 		if _, ok := n.InitialExpr.(*ast.Streaming); ok {
 			s := ctx.scope
-			c.whereWritten(func(c *checker) { c.streamValue(s, n) })
+			c.whereWritten(func(c *checker) { c.streamValue(s, n, ctx.reach) })
 		}
 	case *ast.ProcAssign:
 		c.procAssignRules(ctx.scope, n)
@@ -1285,7 +1298,7 @@ func (c *checker) subroutineDecls(s *Scope, decls []ast.Decl) {
 			c.checkPatternInit(s, v)
 			c.staticInitializer(s, v)
 			if _, ok := v.InitialExpr.(*ast.Streaming); ok {
-				c.whereWritten(func(c *checker) { c.streamValue(s, v) })
+				c.whereWritten(func(c *checker) { c.streamValue(s, v, Reached) })
 			}
 		}
 	}

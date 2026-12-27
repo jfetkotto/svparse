@@ -215,6 +215,17 @@ func (in *Instance) MissingName(path []string) bool {
 // so that what it derives from is not known.
 func (in *Instance) OpenBase(t Type) bool { return in.binder(nil).openClass(t) }
 
+// QualifierClass is the class that the type t, written in s, is a member of, "C
+// #(3)" of "C #(3)::t", or nil if it is a member of none.
+func (in *Instance) QualifierClass(s *Scope, t *ast.Type) Type {
+	b := in.binder(s)
+	defer b.evaluation()()
+	if cl := b.typeScope(t); cl != nil {
+		return cl
+	}
+	return nil
+}
+
 // ClassScope is the scope of the class t is a handle of, or nil if t is not
 // one.
 func (in *Instance) ClassScope(t Type) *Scope {

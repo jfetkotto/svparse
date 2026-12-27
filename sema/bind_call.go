@@ -158,8 +158,9 @@ func (b *binder) bindArgsSelf(args []ast.Expr) []BoundExpr {
 
 // userCall binds a call of a declared function: each argument is assigned to
 // its formal, positionally or by name. in is the class the function is reached
-// through, if its values matter (see memberClass), or nil.
-func (b *binder) userCall(e *ast.Call, sym *Symbol, in *Class) BoundExpr {
+// through, if its values matter (see memberClass), or nil. path is the
+// hierarchical name it is called by, if it is.
+func (b *binder) userCall(e *ast.Call, sym *Symbol, in *Class, path ...string) BoundExpr {
 	if l, ok := sym.Decl.(*ast.Let); ok && sym.Kind == SymLet {
 		named, required := false, 0
 		for _, a := range e.Args {
@@ -182,12 +183,12 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol, in *Class) BoundExpr {
 		}
 		b.bindArgsSelf(e.Args)
 		if sym.Kind == SymTask {
-			b.checkArguments(e, sym)
+			b.checkArguments(e, sym, b.formalOf(sym, in, path, e.Pos()))
 			return &BCall{exprInfo: exprInfo{Void, e}, Name: sym.Name, Sym: sym}
 		}
 		return bad(e)
 	}
-	b.checkArguments(e, sym)
+	b.checkArguments(e, sym, b.formalOf(sym, in, path, e.Pos()))
 	n := &BCall{exprInfo: exprInfo{b.returnTypeIn(in, sym, e.Pos()), e}, Name: sym.Name, Sym: sym, Spec: b.callClass(in, sym)}
 	if in != nil && len(e.Args) > 0 && b.mayBeLeftOut() {
 		n.later = &laterActuals{e.Args, b.scope, in}
@@ -348,7 +349,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		if first := b.scope.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) && !first.Kind.IsType() {
 			sym, rest := b.scope.LookupPath(path)
 			if sym != nil && len(rest) == 0 {
-				return b.userCall(e, sym, nil)
+				return b.userCall(e, sym, nil, path...)
 			}
 			if sym == nil && first == nil && inInstantiable(b.scope) {
 				// "u.f(x)" with u neither visible here nor a design
@@ -358,7 +359,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 				b.env.named(b.scope, path)
 				if s, r, _, ok := b.env.reached(path); ok && len(r) == 0 && (s.Kind == SymFunction || s.Kind == SymTask) {
 					b.usedHierarchy()
-					return b.userCall(e, s, nil)
+					return b.userCall(e, s, nil, path...)
 				}
 				b.upwardCall(f, UpwardRef{Scope: b.scope, Path: path, At: f.Pos(), Call: e})
 				b.bindArgsSelf(e.Args)
@@ -371,6 +372,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 		b.bindArgsSelf(e.Args)
 		return bad(e)
 	}
+	b.checkIndexedRefs(e, f)
 	recv := b.bindSelf(f.X)
 	if recv == nil {
 		return bad(e)
@@ -418,14 +420,14 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			if found && sym.Kind == SymFunction {
 				n.Sym = sym
 				n.typ = b.returnTypeIn(in, sym, e.Pos())
-				b.checkArguments(e, sym)
+				b.checkArguments(e, sym, b.formalOf(sym, in, nil, e.Pos()))
 				n.Args, n.Formals = b.bindActuals(e.Args, sym, in)
 				n.Spec = b.callClass(in, sym)
 				return n
 			}
 			if found && sym.Kind == SymTask {
 				n.Sym, n.typ = sym, Void
-				b.checkArguments(e, sym)
+				b.checkArguments(e, sym, b.formalOf(sym, in, nil, e.Pos()))
 				return n
 			}
 		}
@@ -452,6 +454,8 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 				if sym, ok := sc.syms[key(f.Member)]; ok && notCallable(sym) {
 					b.notCallable(e)
 					return bad(e)
+				} else if ok && (sym.Kind == SymFunction || sym.Kind == SymTask) {
+					b.checkRefTypes(e, sym, b.formalOfInterface(sym, recv, vi, e.Pos()))
 				}
 			}
 		}

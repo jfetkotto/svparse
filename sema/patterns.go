@@ -19,16 +19,11 @@ func (c *checker) checkPatternInit(s *Scope, v *ast.Variable) {
 	if _, ok := unparen(v.InitialExpr).(*ast.AssignPattern); !ok {
 		return
 	}
-	sym, ok := s.Own(v.Name)
-	if !ok {
-		return
-	}
-	c.whereWritten(func(c *checker) { c.patternInit(s, sym, v.InitialExpr) })
+	c.whereWritten(func(c *checker) { c.patternInit(s, v) })
 }
 
-func (c *checker) patternInit(s *Scope, sym *Symbol, e ast.Expr) {
-	t, _ := c.ask().TypeOf(sym)
-	c.checkPattern(s, t, e)
+func (c *checker) patternInit(s *Scope, v *ast.Variable) {
+	c.checkPattern(s, c.ask().declType(s, v), v.InitialExpr)
 }
 
 // checkPatternAssign is checkPatternInit for an assignment of e to lhs.
@@ -51,9 +46,6 @@ func (c *checker) patternAssign(s *Scope, lhs, e ast.Expr) {
 func (c *checker) checkPattern(s *Scope, t Type, e ast.Expr) {
 	if _, ok := unparen(e).(*ast.AssignPattern); !ok || t == nil || IsInvalid(t) {
 		return
-	}
-	if c.in == nil && inParameterizedClass(s) {
-		return // its types depend on parameters known once it is specialized
 	}
 	_, ds := c.ask().BindAssign(s, t, e)
 	for _, d := range ds {

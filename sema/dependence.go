@@ -153,6 +153,13 @@ func (w *dependWalk) declaration(sym *Symbol, value bool) {
 	case *ast.Class:
 		if sym.Child != nil {
 			w.walk(sym.Child, d)
+			for _, body := range w.m.OutOfBlockBodies(sym.Child) {
+				in := sym.Child
+				if own, ok := w.m.ScopeOf(body); ok {
+					in = own
+				}
+				w.walk(in, body)
+			}
 		}
 	case *ast.Function:
 		if sym.Child != nil {

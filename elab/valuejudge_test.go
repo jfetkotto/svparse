@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -41,6 +42,17 @@ var valueRules = []struct {
 	{"tagged union", "", "union tagged packed {logic [N-1:0] a; logic [2:0] b;} e;", func(n int) bool { return true }, false},
 	{"concatenation", "10.10", "int e[N]; initial e = {1, 1, 1};", func(n int) bool { return n == 3 }, true},
 	{"stream", "11.4.14.3", "logic [N:0] e; logic [2:0] a; initial e = {>>{a}};", func(n int) bool { return n >= 2 }, true},
+	{"unpack", "11.4.14.3", "logic [N-1:0] e; logic [2:0] a; initial {>>{e}} = a;", func(n int) bool { return n <= 3 }, true},
+	{"unpack from", "11.4.14.3", "logic [2:0] e; logic [N-1:0] a; initial {<<{e}} = a;", func(n int) bool { return n >= 3 }, true},
+	{"nonblocking unpack", "11.4.14.3", "logic [2:0] e; logic [N-1:0] a; initial {<<{e}} <= a;", func(n int) bool { return n >= 3 }, true},
+	{"continuous unpack", "11.4.14.3", "logic [2:0] e; logic [N-1:0] a; assign {>>{e}} = a;", func(n int) bool { return n >= 3 }, true},
+	{"continuous stream", "11.4.14.3", "logic [2:0] e; logic [N-1:0] a; assign e = {>>{a}};", func(n int) bool { return n <= 3 }, true},
+	{"stream of an array", "11.4.14.3", "int e[2]; byte a[N]; initial e = {>>{a, a, a}};", func(n int) bool { return n <= 2 }, true},
+	{"member default", "10.9", "struct {int a[N] = '{1, 1, 1};} e;", func(n int) bool { return n == 3 }, false},
+	{"array size in a function", "7.4.2", "function automatic void f(); int a[N-2]; endfunction", func(n int) bool { return n > 2 }, true},
+	{"formal size", "7.4.2", "function automatic void f(int a[N-2]); endfunction", func(n int) bool { return n > 2 }, true},
+	{"always range", "16.12.11", "logic c, a; assert property (@(posedge c) always [2:N] a);", func(n int) bool { return n >= 2 }, true},
+	{"strong always range", "16.12.11", "logic c, a; assert property (@(posedge c) s_always [2:N] a);", func(n int) bool { return n >= 2 }, true},
 	{"slice", "11.4.14.1", "int e, a; initial e = {<<(N-2){a}};", func(n int) bool { return n > 2 }, true},
 	{"alias", "10.11", "wire [2:0] a; wire [N-1:0] b; alias a = b;", func(n int) bool { return n == 3 }, true},
 	{"gates", "28.3.6", "wire [2:0] o; wire i; and g [N-1:0] (o, i, i);", func(n int) bool { return n == 3 }, true},
@@ -60,6 +72,9 @@ var valuePlaces = []struct {
 	class     bool
 	silent    bool // the code is in a block that no instance has
 }{
+	{"out-of-block method", "class s #(int N = D); extern function automatic void z(); endclass function automatic void s::z(); BODY endfunction module m; s #(I) h; endmodule", true, false},
+	{"out-of-block task in a package", "package p; class s #(int N = D); extern task automatic z(); endclass task automatic s::z(); BODY endtask endpackage module m; p::s #(I) h; endmodule", true, false},
+	{"out-of-block method in a module", "module s #(int N = D); class c; extern function automatic void z(); endclass function automatic void c::z(); BODY endfunction c h; endmodule module m; s #(I) u(); endmodule", true, false},
 	{"parameter", "module s #(int N = D); CODE endmodule module m; s #(I) u(); endmodule", false, false},
 	{"defparam", "module s #(int N = D); CODE endmodule module m; s u(); defparam u.N = I; endmodule", false, false},
 	{"instance array", "module s #(int N = D); CODE endmodule module m; s #(I) u[2](); endmodule", false, false},
@@ -75,6 +90,9 @@ var valuePlaces = []struct {
 	{"type parameter", "module s #(type T = logic [D-1:0]); localparam int N = $bits(T); CODE endmodule module m; s #(logic [I-1:0]) u(); endmodule", false, false},
 	{"package class", "package p; class c #(int V = D); localparam int W = V; endclass endpackage module s #(int K = D); localparam int N = p::c#(K)::W; CODE endmodule module m; s #(I) u(); endmodule", false, false},
 }
+
+// methodless matches the items of valueRules that only a module can hold.
+var methodless = regexp.MustCompile(`\b(assign|alias|wire|assert|function)\b`)
 
 func judged(t *testing.T, src string, statically bool) []diag.Diagnostic {
 	t.Helper()
@@ -95,12 +113,18 @@ func TestValuesJudgedPerInstance(t *testing.T) {
 	cases := 0
 	for _, p := range valuePlaces {
 		for _, r := range valueRules {
-			if p.class && r.moduleOnly {
+			code, method := r.code, strings.Contains(p.src, "BODY")
+			if method {
+				// What a method can hold, with its statements bare.
+				if code = strings.ReplaceAll(code, "initial ", ""); strings.Contains(code, "<=") || methodless.MatchString(code) {
+					continue
+				}
+			} else if p.class && r.moduleOnly {
 				continue
 			}
 			for declared := 1; declared <= 4; declared++ {
 				for given := 1; given <= 4; given++ {
-					src := strings.NewReplacer("CODE", r.code, "I)", fmt.Sprint(given, ")"), "= I;", fmt.Sprint("= ", given, ";"), "[I-", fmt.Sprint("[", given, "-"),
+					src := strings.NewReplacer("CODE", code, "BODY", code, "I)", fmt.Sprint(given, ")"), "= I;", fmt.Sprint("= ", given, ";"), "[I-", fmt.Sprint("[", given, "-"),
 						"= D", fmt.Sprint("= ", declared), "[D-", fmt.Sprint("[", declared, "-")).Replace(p.src)
 					want := 0
 					if !p.silent && !r.legal(given) {

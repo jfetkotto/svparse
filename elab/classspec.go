@@ -47,6 +47,16 @@ type classSpec struct {
 type specs struct {
 	seen map[uint64]int32 // by hash, 1 + the index in list of the last added
 	list []classSpec
+	// outside is the methods and constraints met that are defined outside a
+	// class with parameters (LRM 8.24), which its specializations check.
+	outside []outsideBody
+}
+
+// outsideBody is one, d, written in scope s, of the class per.
+type outsideBody struct {
+	s   *sema.Scope
+	d   ast.Node
+	per *ast.Class
 }
 
 // has reports whether sp holds a specialization whose body is the same to check
@@ -90,6 +100,7 @@ func (sp *specs) cut(n int) {
 // merge adds the specializations of o that sp has not seen, in o's order, up
 // to the bound: as if they had been noted into sp in that order.
 func (sp *specs) merge(o *specs) {
+	sp.outside = append(sp.outside, o.outside...)
 	for i := range o.list {
 		if len(sp.list) >= maxSpecializations {
 			return
@@ -100,10 +111,41 @@ func (sp *specs) merge(o *specs) {
 	}
 }
 
+// home is the scope that x, written in s, is a part of: that of its class for a
+// method or constraint defined outside it (LRM 8.24, 18.5.1), if it has no scope
+// of its own. skip is set for one of a parameterized class other than spec, the
+// class whose body is walked: it is walked with that of each specialization.
+// sp, if not nil, notes it.
+func (e *elaborator) home(s *sema.Scope, x ast.Node, spec *ast.Class, sp *specs) (in *sema.Scope, skip bool) {
+	class, per := e.model.OutOfBlock(s, x)
+	if per != nil && per != spec {
+		if sp != nil {
+			sp.outside = append(sp.outside, outsideBody{s, x, per})
+		}
+		return s, true
+	}
+	if class != nil {
+		if _, own := e.model.ScopeOf(x); !own {
+			return class, false
+		}
+	}
+	return s, false
+}
+
 // noteTypes notes the specializations named by the types within root.
 func (c *assignChecker) noteTypes(s *sema.Scope, root ast.Node) {
+	s, skip := c.e.home(s, root, c.spec, c.specs)
+	if skip {
+		return
+	}
 	ast.Inspect(root, func(x ast.Node) bool {
 		if x != root {
+			if in, skip := c.e.home(s, x, c.spec, c.specs); skip {
+				return false
+			} else if in != s {
+				c.noteTypes(in, x)
+				return false
+			}
 			if inner, ok := c.e.model.ScopeOf(x); ok && inner != s {
 				switch x.(type) {
 				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
@@ -150,6 +192,14 @@ func (c *assignChecker) noteType(s *sema.Scope, x ast.Node) {
 func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
 	if c.specs == nil || t.Name == "" || len(c.specs.list) >= maxSpecializations {
 		return
+	}
+	if c.spec == nil && (t.QualifierOverrides != nil || t.ScopeOverrides != nil) {
+		// "C #(3)::t x;" names the specialization too. Not followed inside a
+		// specialization: types that lead from class to class are resolved
+		// anew at each step, which costs too much along a long chain.
+		if typ := c.inst.QualifierClass(s, t); typ != nil {
+			c.e.noteSpecialization(c.specs, c.inst, typ)
+		}
 	}
 	if t.PackageQualifier == "" {
 		// A built-in type's keyword names no class, even one declared
@@ -273,9 +323,42 @@ func (e *elaborator) checkSpecializations(sp *specs) {
 	e.eachSpecialization(sp, &found, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
 		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl, body: ds}
 		c.walk(spec.scope, spec.decl)
+		for _, d := range e.model.OutOfBlockBodies(spec.scope) {
+			c.walk(spec.scope, d)
+		}
 		c.checkSizes()
 		return c.inst
 	})
+}
+
+// checkUnspecialized checks what is defined outside the classes with parameters
+// that nothing specializes, for what is wrong whatever the parameters are: found
+// with the defaults and with parameters that have no value.
+func (e *elaborator) checkUnspecialized(sp *specs) {
+	if len(sp.outside) == 0 {
+		return
+	}
+	done := map[ast.Node]bool{}
+	for i := range sp.list {
+		done[sp.list[i].decl] = true
+	}
+	for _, o := range sp.outside {
+		if done[o.per] || done[o.d] {
+			continue
+		}
+		done[o.d] = true
+		walk := func(inst *sema.Instance) (ds []diag.Diagnostic) {
+			c := &assignChecker{e: e, inst: inst, spec: o.per, body: &ds}
+			c.walk(o.s, o.d)
+			c.checkSizes()
+			return ds
+		}
+		if ds := walk(e.model.NewInstance(e.newEnv(nil, nil, nil))); len(ds) > 0 {
+			for _, d := range e.model.Always(ds, walk) {
+				e.emit(d)
+			}
+		}
+	}
 }
 
 // eachSpecialization runs check on each specialization found, and on those it

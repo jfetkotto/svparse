@@ -32,6 +32,7 @@ type enumCheck struct {
 	// parameters whose bodies name one of them, and so on.
 	names map[string]bool
 	specs specs
+	spec  *ast.Class // whose body is walked, if any
 	found bodyFindings
 }
 
@@ -91,6 +92,7 @@ func (c *enumCheck) classes(d *Design) {
 	c.outsideDesign()
 	c.e.eachSpecialization(&c.specs, &c.found, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
 		inst := c.e.model.NewInstance(spec.env)
+		c.spec = spec.decl
 		for _, en := range c.enums[spec.decl] {
 			*ds = append(*ds, inst.CheckDeclaration(en.Scope, en.Enum)...)
 		}
@@ -108,6 +110,9 @@ func (c *enumCheck) classes(d *Design) {
 				c.walk(inst, spec.scope, &spec.decl.ExtendsTypes[i])
 			}
 			for _, item := range spec.decl.Body {
+				c.walk(inst, spec.scope, item)
+			}
+			for _, item := range c.e.model.OutOfBlockBodies(spec.scope) {
 				c.walk(inst, spec.scope, item)
 			}
 		}
@@ -129,7 +134,7 @@ func (c *enumCheck) findNames() {
 			in = map[string]bool{}
 			mentions[ident.Canon(decl.Name)] = in
 		}
-		ast.Inspect(decl, func(n ast.Node) bool {
+		note := func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.Class:
 				return n == decl || len(n.Params) == 0
@@ -148,7 +153,11 @@ func (c *enumCheck) findNames() {
 				in[ident.Canon(n.Name)] = true
 			}
 			return true
-		})
+		}
+		ast.Inspect(decl, note)
+		for _, d := range c.e.model.OutOfBlockBodies(cs) {
+			ast.Inspect(d, note)
+		}
 	}
 	for more := true; more; {
 		more = false
@@ -241,7 +250,19 @@ func (c *enumCheck) note(inst *sema.Instance, t sema.Type) {
 // generate construct holds is elaborated as a node of its own, and the body of
 // a class with parameters is walked for each specialization.
 func (c *enumCheck) walk(inst *sema.Instance, s *sema.Scope, root ast.Node) {
+	s, skip := c.e.home(s, root, c.spec, nil)
+	if skip {
+		return
+	}
 	ast.Inspect(root, func(n ast.Node) bool {
+		if n != nil && n != root {
+			if in, skip := c.e.home(s, n, c.spec, nil); skip {
+				return false
+			} else if in != s {
+				c.walk(inst, in, n)
+				return false
+			}
+		}
 		switch x := n.(type) {
 		case nil:
 			return false

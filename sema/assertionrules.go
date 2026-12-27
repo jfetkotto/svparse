@@ -147,6 +147,8 @@ func (c *nameChecker) sequenceOperators(s *Scope, e ast.Expr, formals map[string
 				}
 			}
 			c.whereWritten(func(c *nameChecker) { c.sequenceValues(s, n, formals) })
+		case *ast.PropPrefix:
+			c.whereWritten(func(c *nameChecker) { c.sequenceValues(s, n, formals) })
 		case *ast.Call:
 			c.sampledArgs(s, n, formals)
 		case *ast.MemberSelect:
@@ -202,8 +204,9 @@ func (c *nameChecker) sampledArgs(s *Scope, n *ast.Call, formals map[string]bool
 	c.whereWritten(func(c *nameChecker) { c.sequenceValues(s, n, formals) })
 }
 
-// sequenceValues checks the values of the constants of a delay, a repetition or
-// a call of $past: a range runs from low to high (LRM 16.7, 16.9.2), and $past
+// sequenceValues checks the values of the constants of a delay, a repetition, a
+// ranged always property or a call of $past: a range runs from low to high
+// (LRM 16.7, 16.9.2, 16.12.11), and $past
 // goes back at least one tick (LRM 16.9.3). One that rests on a formal argument
 // has the value each instance of the sequence or property gives it (LRM 16.8).
 func (c *nameChecker) sequenceValues(s *Scope, n ast.Node, formals map[string]bool) {
@@ -215,6 +218,13 @@ func (c *nameChecker) sequenceValues(s *Scope, n ast.Node, formals map[string]bo
 	case *ast.SeqRepeat:
 		if lo, hi, ok := c.constRange(s, n.Min, n.Max); ok && lo > hi && !mentionsAny(formals, n.Min, n.Max) {
 			c.assertErr("16.9.2", n.Pos(), "the range of a repetition runs from low to high")
+		}
+	case *ast.PropPrefix:
+		if !n.Range || n.Op != "always" && n.Op != "s_always" {
+			return // LRM 16.12.13 states no such rule for the eventually forms
+		}
+		if lo, hi, ok := c.constRange(s, n.Arg, n.Max); ok && lo > hi && !mentionsAny(formals, n.Arg, n.Max) {
+			c.assertErr("16.12.11", n.Pos(), "the range of an always property runs from low to high")
 		}
 	case *ast.Call:
 		if !pastTicks(n) || mentionsAny(formals, n.Args[1]) {
