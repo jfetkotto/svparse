@@ -183,12 +183,12 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol, in *Class, path ...string) B
 		}
 		b.bindArgsSelf(e.Args)
 		if sym.Kind == SymTask {
-			b.checkArguments(e, sym, b.formalOf(sym, in, path, e.Pos()))
+			b.checkArguments(e, sym, &calledBy{in: in, path: path, at: e.Pos()})
 			return &BCall{exprInfo: exprInfo{Void, e}, Name: sym.Name, Sym: sym}
 		}
 		return bad(e)
 	}
-	b.checkArguments(e, sym, b.formalOf(sym, in, path, e.Pos()))
+	b.checkArguments(e, sym, &calledBy{in: in, path: path, at: e.Pos()})
 	n := &BCall{exprInfo: exprInfo{b.returnTypeIn(in, sym, e.Pos()), e}, Name: sym.Name, Sym: sym, Spec: b.callClass(in, sym)}
 	if in != nil && len(e.Args) > 0 && b.mayBeLeftOut() {
 		n.later = &laterActuals{e.Args, b.scope, in}
@@ -420,14 +420,14 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			if found && sym.Kind == SymFunction {
 				n.Sym = sym
 				n.typ = b.returnTypeIn(in, sym, e.Pos())
-				b.checkArguments(e, sym, b.formalOf(sym, in, nil, e.Pos()))
+				b.checkArguments(e, sym, &calledBy{in: in, at: e.Pos()})
 				n.Args, n.Formals = b.bindActuals(e.Args, sym, in)
 				n.Spec = b.callClass(in, sym)
 				return n
 			}
 			if found && sym.Kind == SymTask {
 				n.Sym, n.typ = sym, Void
-				b.checkArguments(e, sym, b.formalOf(sym, in, nil, e.Pos()))
+				b.checkArguments(e, sym, &calledBy{in: in, at: e.Pos()})
 				return n
 			}
 		}
@@ -455,7 +455,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 					b.notCallable(e)
 					return bad(e)
 				} else if ok && (sym.Kind == SymFunction || sym.Kind == SymTask) {
-					b.checkRefTypes(e, sym, b.formalOfInterface(sym, recv, vi, e.Pos()))
+					b.checkRefTypes(e, sym, &calledBy{recv: recv, vi: vi, at: e.Pos()})
 				}
 			}
 		}

@@ -20,7 +20,7 @@ func (m *Model) CheckUpwardCall(r UpwardRef, sym *Symbol) []diag.Diagnostic {
 	}
 	b := m.newBinder(r.Scope)
 	b.quiet = true
-	b.checkArguments(r.Call, sym, b.formalOf(sym, nil, r.Path, r.At))
+	b.checkArguments(r.Call, sym, &calledBy{path: r.Path, at: r.At})
 	if sym.Kind == SymTask {
 		if fn := callingFunction(r.Scope, r.Call); fn != nil {
 			b.errorf(diag.CodeInvalidStatement, "13.4", r.Call.Pos(), "function %q calls the task %q, which may block", fn.Name, sym.Name)
