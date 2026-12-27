@@ -37,6 +37,11 @@ note under it. The history of how v2.0.1 was built is in git.
       and `$past` (LRM 16.7, 16.9), `ref` arguments (LRM 13.5.2), parallel paths
       (LRM 30.4.5) and `randc` types (LRM 18.4.2). What holds for any values is
       still reported where it is written (`Env.open`, `sema/valuerules.go`).
+      Bodies written outside their class (LRM 8.24) are judged with each
+      specialization, a `ref` argument with the specialization or instance the
+      subroutine is reached through, and a stream as a source or a target (LRM
+      11.4.14.3), in a continuous assignment too. `sema.Reach` keeps what a
+      constant condition may rule out for the instances to say.
 - [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
       worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
       0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
@@ -49,8 +54,34 @@ note under it. The history of how v2.0.1 was built is in git.
       connection (`u(.x('{1, 1}))`), an argument of a task or method
       (`q.push_back('{1, 1})`), a `return`, a branch of `?:`, or a pattern that is
       the target. Nor is a count for an array concatenation of anything but
-      literals, or in an initializer or continuous assignment (LRM 10.10), nor a
-      stream too wide in a continuous assignment (LRM 11.4.14.3).
+      literals, or in an initializer or continuous assignment (LRM 10.10).
+- [ ] `bugfix/ref-arguments-out-of-reach`: a `ref` argument of a wrong type (LRM
+      13.5.2) is not reported where a parameter decides the type and the
+      subroutine is found upward by its bare name (LRM 23.8.1): `module s; logic
+      [2:0] v; initial f(v); endmodule` instantiated in a module with a
+      parameter N and an `f(ref logic [N-1:0] x)`. Nor is one whose formal or
+      actual has unpacked dimensions, with or without parameters.
+- [ ] `bugfix/specializations-named-elsewhere`: the body of a class is not
+      judged with the values of a specialization that only an expression names
+      (`c #(4)::f(v)`), or only a type inside another specialization
+      (`class d #(int M = 1); c #(M)::t x; endclass`): in `class c #(int N = 1);
+      typedef int t; int a [N-3]; endclass` as `c #(3)` the size of zero is missed
+      (LRM 8.25, 7.4.2). Following types from class to class resolves them anew at each
+      step, so a long chain (`TestSpecializationLoopThroughManyClasses`) needs
+      them remembered first.
+- [ ] `bugfix/stream-of-dynamic-parts`: an unpack stream that has a queue or
+      dynamic array beside parts of a fixed size is not compared with its
+      source, though the fixed parts alone may need more bits: `{>>{q, l}} = w;`
+      with 64 bits in l and 3 in w (LRM 11.4.14.3, 11.4.14.4). In a branch of a
+      constant `case` no unpack stream is judged, run or not.
+- [ ] `bugfix/range-of-eventually`: `s_eventually [3:1] b` and `eventually [3:1]
+      b` are not reported. slang rejects both, but LRM 16.12.13 does not say
+      that the range runs from low to high, as LRM 16.12.11 does for `always`:
+      it needs a reading of LRM 16.7 and A.2.10 first.
+- [ ] `bugfix/out-of-block-body-of-a-nested-class`: `function void s::c::f();`
+      for the class c in the class s is a false syntax error (LRM 8.23, 8.24,
+      A.2.6: function_body_declaration takes a class_scope). slang rejects it
+      too.
 - [ ] `bugfix/default-pattern-value-in-a-pattern`: a false error on legal code:
       `logic [1:0] e [2][3] = '{default: '{1'b1, 1'b0}};` is said to give no value
       for element 2. The value of `default:` is for each element that is a vector,
