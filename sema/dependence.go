@@ -26,6 +26,9 @@ type dependence struct {
 	// away is set if it names an interface port or an instance, whose values
 	// only the environment it is in knows.
 	away bool
+	// out is set if it names something by a hierarchical name (LRM 23.6), or
+	// calls what may be found upward (LRM 23.8.1), or away is.
+	out bool
 }
 
 // fixed reports whether a declaration means the same whatever values the
@@ -233,6 +236,7 @@ func (w *dependWalk) walk(s *Scope, n ast.Node) {
 		if t, ok := x.(*ast.Type); ok && t.InterfacePort != "" {
 			w.away = true
 		}
+		w.out = w.out || w.away || w.leaves(s, x)
 		refs.found = refs.found[:0]
 		deeper := refs.visit(x)
 		for _, sym := range refs.found {
@@ -240,6 +244,33 @@ func (w *dependWalk) walk(s *Scope, n ast.Node) {
 		}
 		return deeper
 	})
+}
+
+// leaves reports whether x, written in s, is a name that may lead out of the
+// scopes around s: one that starts at an instance, a port, a block or a module,
+// or at nothing declared there.
+func (w *dependWalk) leaves(s *Scope, x ast.Node) bool {
+	var e ast.Expr
+	switch x := x.(type) {
+	case *ast.MemberSelect:
+		e = x.X
+	case *ast.Call:
+		e = x.Func
+	}
+	for {
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = x.X
+			continue
+		case *ast.Index:
+			e = x.X
+			continue
+		case *ast.Ident:
+			sym := s.Lookup(x.Name).Symbol
+			return sym == nil || sym.Kind == SymPort || !isValueKind(sym.Kind) && !sym.Kind.IsType() && sym.Kind != SymFunction && sym.Kind != SymTask
+		}
+		return false
+	}
 }
 
 // given reports whether the value of the parameter sym is given from outside

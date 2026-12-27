@@ -37,10 +37,13 @@ type classSpec struct {
 	env   *sema.Env
 	typ   *sema.Class
 	fp    uint64 // sema.Fingerprint of typ
-	hash  uint64 // a hash of decl and fp, to find the candidates
-	next  int32  // 1 + the index in specs.list of the next of the same hash, or 0
-	root  int32  // the index in specs.list of the one the design names that led to it
-	gen   int32  // how many bodies lead from that one to it
+	// within is Env.Within of env. What a body names by a hierarchical name is
+	// not part of typ, so one that does is checked for each instance.
+	within *sema.Env
+	hash   uint64 // a hash of decl and fp, to find the candidates
+	next   int32  // 1 + the index in specs.list of the next of the same hash, or 0
+	root   int32  // the index in specs.list of the one the design names that led to it
+	gen    int32  // how many bodies lead from that one to it
 }
 
 // specs is the specializations found so far, each once.
@@ -67,7 +70,7 @@ type outsideBody struct {
 // twice.
 func (sp *specs) has(cs *classSpec) bool {
 	for i := sp.seen[cs.hash]; i != 0; i = sp.list[i-1].next {
-		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && sema.Identical(o.typ, cs.typ) {
+		if o := &sp.list[i-1]; o.decl == cs.decl && o.fp == cs.fp && o.within == cs.within && sema.Identical(o.typ, cs.typ) {
 			return true
 		}
 	}
@@ -117,6 +120,11 @@ func (sp *specs) merge(o *specs) {
 // class whose body is walked: it is walked with that of each specialization.
 // sp, if not nil, notes it.
 func (e *elaborator) home(s *sema.Scope, x ast.Node, spec *ast.Class, sp *specs) (in *sema.Scope, skip bool) {
+	switch x.(type) {
+	case *ast.Function, *ast.Task, *ast.Constraint:
+	default:
+		return s, false // at once, as this is asked of every node
+	}
 	class, per := e.model.OutOfBlock(s, x)
 	if per != nil && per != spec {
 		if sp != nil {
@@ -251,12 +259,14 @@ func (e *elaborator) noteSpecialization(sp *specs, inst *sema.Instance, typ sema
 	}
 	// The hash finds candidates; has decides.
 	spec := classSpec{decl: decl, scope: cs, typ: cl, fp: sema.Fingerprint(cl)}
+	within := inst.Within(cs)
 	spec.hash = (uint64(reflect.ValueOf(decl).Pointer())^spec.fp)*0x100000001b3 + 1
+	spec.within = within
 	if sp.has(&spec) {
 		return
 	}
 	spec.env = e.newEnv(params, nil, types)
-	spec.env.Unset = lacks
+	spec.env.Unset, spec.env.Within = lacks, within
 	sp.add(spec)
 }
 

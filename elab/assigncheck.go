@@ -293,11 +293,37 @@ type assignChecker struct {
 	untaken bool
 	// nested is set in the body of a module declared in the one checked.
 	nested bool
-	// reach is Reached unless a constant condition decides whether what is
-	// walked is run.
-	reach sema.Reach
-	// deciding is the last if walked with the reach its condition gives.
-	deciding *ast.If
+	// branches holds the if and case statements around what is walked.
+	branches []branch
+}
+
+// branch is an if or case statement n in scope s. known is set if this instance
+// knows which branch of it is run: what is walked, if it is not untaken.
+type branch struct {
+	s     *sema.Scope
+	n     ast.Node
+	known bool
+}
+
+// inBranch walks the parts of the statement of b below the condition.
+func (c *assignChecker) inBranch(b branch, walk func()) {
+	c.branches = append(c.branches, b)
+	walk()
+	c.branches = c.branches[:len(c.branches)-1]
+}
+
+// reach is how sure it is that what is walked is run (see sema.Reach).
+func (c *assignChecker) reach() sema.Reach {
+	reach := sema.Reached
+	for _, b := range c.branches {
+		if c.e.model.Decides(b.s, b.n) {
+			if !b.known {
+				return sema.Unreached
+			}
+			reach = sema.ReachedHere
+		}
+	}
+	return reach
 }
 
 // sizedDecl is a declaration and the scope it is written in.
@@ -372,7 +398,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		}
 		if c.untaken {
 			switch x.(type) {
-			case *ast.Variable, *ast.Struct, *ast.Union, *ast.Assign:
+			case *ast.Variable, *ast.Typedef, *ast.Struct, *ast.Union, *ast.Assign:
 				c.values(s, x)
 			}
 			return true
@@ -389,6 +415,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return len(x.Params) == 0 || x == c.spec
 		case *ast.Typedef:
 			c.sized = append(c.sized, sizedDecl{s, x})
+			c.values(s, x)
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
@@ -398,13 +425,14 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.TypeExpr:
 			c.noteType(s, x)
 		case *ast.Case:
-			if c.reach != sema.Unreached && c.e.model.Decides(s, x) {
-				outer := c.reach
-				c.reach = sema.Unreached // which item is run is not worked out
-				c.walk(s, x)
-				c.reach = outer
-				return false
-			}
+			// Which item is run is not worked out.
+			c.walk(s, x.Subject)
+			c.inBranch(branch{s: s, n: x}, func() {
+				for i := range x.Items {
+					c.walk(s, &x.Items[i])
+				}
+			})
+			return false
 		case *ast.ExprStmt:
 			if x.X != nil {
 				_, ds := c.inst.Bind(s, x.X)
@@ -420,18 +448,17 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				_, ds := c.inst.Bind(s, x.Cond)
 				c.operands(ds)
 			}
-			taken, known := c.constantCondition(s, x)
-			if c.deciding != x && c.e.model.Decides(s, x) {
-				outer := c.reach
-				if c.deciding = x; !known {
-					c.reach = sema.Unreached
-				} else if outer == sema.Reached {
-					c.reach = sema.ReachedHere
-				}
-				c.walk(s, x)
-				c.reach = outer
-				return false
+			if x.Pattern != nil {
+				return true
 			}
+			for _, e := range []ast.Expr{x.Cond, x.Guard} {
+				if e != nil {
+					c.walk(s, e)
+				}
+			}
+			taken, known := c.constantCondition(s, x)
+			c.branches = append(c.branches, branch{s, x, known})
+			defer func() { c.branches = c.branches[:len(c.branches)-1] }()
 			if known {
 				// The branch a constant condition does not take is never
 				// evaluated, so what only evaluation shows wrong in it (a
@@ -440,7 +467,6 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				// A pattern or concatenation of too many items for its
 				// target is no value of it, evaluated or not (LRM 10.9, 10.10),
 				// and neither is a type there well formed (LRM 7.3.1).
-				c.walk(s, x.Cond)
 				run, not := x.Then, x.Else
 				if !taken {
 					run, not = not, run
@@ -455,6 +481,13 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				}
 				return false
 			}
+			if x.Then != nil {
+				c.walk(s, x.Then)
+			}
+			if x.Else != nil {
+				c.walk(s, x.Else)
+			}
+			return false
 		case *ast.Parameter:
 			c.sized = append(c.sized, sizedDecl{s, x})
 			// A default converts to the parameter's declared type (LRM 6.20.2).
@@ -529,7 +562,11 @@ func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
 	if c.nested || c.untaken && fromStream(x) {
 		return // for its own instances to say, or too wide only if it is evaluated
 	}
-	for _, d := range c.inst.CheckValues(s, x, c.reach) {
+	reach := sema.Reached
+	if len(c.branches) > 0 && fromStream(x) {
+		reach = c.reach()
+	}
+	for _, d := range c.inst.CheckValues(s, x, reach) {
 		c.report(d)
 	}
 }

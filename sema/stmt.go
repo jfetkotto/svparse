@@ -57,6 +57,11 @@ type checker struct {
 	quiet    bool                // see asker
 	genLoops []string            // the genvars of the generate loops being walked
 	labeled  map[*ast.Block]bool // blocks that a statement label names
+	// root is the statement being walked and rootIn the scope it is in, and
+	// notReached is decidedIn of it once a stream was met there.
+	root       ast.Stmt
+	rootIn     *Scope
+	notReached map[ast.Node]bool
 
 	set      diag.Set
 	writes   map[*Symbol][]write
@@ -215,7 +220,7 @@ func (c *checker) scopeOf(n ast.Node, fallback *Scope) *Scope {
 
 func (c *checker) process(s *Scope, p *procInfo, body ast.Stmt) {
 	if body != nil {
-		ast.Walk(&stmtWalker{c: c, ctx: stmtCtx{scope: s, proc: p}}, body)
+		c.walk(stmtCtx{scope: s, proc: p}, body)
 		if exclusiveKind(p.kind) {
 			c.calledWrites(s, p, body)
 		}
@@ -239,7 +244,7 @@ func (c *checker) subroutine(s *Scope, kind, name, class string, ret ast.Type, s
 		}
 	}
 	for _, st := range stmts {
-		ast.Walk(&stmtWalker{c: c, ctx: stmtCtx{scope: s, sub: info}}, st)
+		c.walk(stmtCtx{scope: s, sub: info}, st)
 	}
 }
 
@@ -259,7 +264,6 @@ type stmtCtx struct {
 	forks   int  // enclosing fork ... join blocks
 	spawned bool // in a fork ... join_none, whose processes may wait (LRM 13.4.4)
 	randSeq bool // in a randsequence code block
-	reach   Reach
 	sub     *subInfo
 	proc    *procInfo
 }
@@ -267,6 +271,23 @@ type stmtCtx struct {
 type stmtWalker struct {
 	c   *checker
 	ctx stmtCtx
+}
+
+// walk checks root, a statement of a process or subroutine, in ctx.
+func (c *checker) walk(ctx stmtCtx, root ast.Stmt) {
+	c.root, c.rootIn, c.notReached = root, ctx.scope, nil
+	ast.Walk(&stmtWalker{c: c, ctx: ctx}, root)
+}
+
+// reach is that of n, a statement or declaration in c.root.
+func (c *checker) reach(n ast.Node) Reach {
+	if c.notReached == nil {
+		c.notReached = c.m.decidedIn(c.rootIn, c.root)
+	}
+	if c.notReached[n] {
+		return ReachedHere
+	}
+	return Reached
 }
 
 func (w *stmtWalker) with(f func(*stmtCtx)) *stmtWalker {
@@ -278,10 +299,6 @@ func (w *stmtWalker) with(f func(*stmtCtx)) *stmtWalker {
 func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	c, ctx := w.c, w.ctx
 	switch n := n.(type) {
-	case *ast.Case:
-		if c.m.Decides(ctx.scope, n) {
-			return w.with(func(x *stmtCtx) { x.reach = ReachedHere })
-		}
 	case *ast.Labeled:
 		if b, ok := n.Body.(*ast.Block); ok {
 			if c.labeled == nil {
@@ -355,9 +372,6 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 				}
 			}
 		}
-		if c.m.Decides(ctx.scope, n) {
-			return w.with(func(x *stmtCtx) { x.reach = ReachedHere })
-		}
 	case *ast.ConcurrentAssert:
 		if n.Kind == "expect" && ctx.sub != nil && ctx.sub.kind == "function" {
 			c.errorf(diag.CodeInvalidExpression, "16.17", n.Pos(), "expect blocks, so it is allowed in a task and not in a function")
@@ -384,7 +398,8 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.checkEnumAssign(ctx.scope, n)
 		c.checkConstProperty(&ctx, n)
 		if s := ctx.scope; streams(n.LHS, n.RHS) {
-			c.whereWritten(func(c *checker) { c.streamStatement(s, n, ctx.reach) })
+			reach := c.reach(n)
+			c.whereWritten(func(c *checker) { c.streamStatement(s, n, reach) })
 		}
 		if n.Control != nil {
 			c.timing(ctx, n.Control.Pos())
@@ -394,7 +409,8 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.staticInitializer(ctx.scope, n)
 		if _, ok := n.InitialExpr.(*ast.Streaming); ok {
 			s := ctx.scope
-			c.whereWritten(func(c *checker) { c.streamValue(s, n, ctx.reach) })
+			reach := c.reach(n)
+			c.whereWritten(func(c *checker) { c.streamValue(s, n, reach) })
 		}
 	case *ast.ProcAssign:
 		c.procAssignRules(ctx.scope, n)

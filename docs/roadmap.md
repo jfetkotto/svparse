@@ -41,7 +41,9 @@ note under it. The history of how v2.0.1 was built is in git.
       specialization, a `ref` argument with the specialization or instance the
       subroutine is reached through, and a stream as a source or a target (LRM
       11.4.14.3), in a continuous assignment too. `sema.Reach` keeps what a
-      constant condition may rule out for the instances to say.
+      constant condition may rule out for the instances to say. A class declared
+      in a module that names something by a hierarchical name is checked for each
+      instance, from which the name starts (`Env.Within`).
 - [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
       worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
       0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
@@ -60,7 +62,8 @@ note under it. The history of how v2.0.1 was built is in git.
       subroutine is found upward by its bare name (LRM 23.8.1): `module s; logic
       [2:0] v; initial f(v); endmodule` instantiated in a module with a
       parameter N and an `f(ref logic [N-1:0] x)`. Nor is one whose formal or
-      actual has unpacked dimensions, with or without parameters.
+      actual has unpacked dimensions, with or without parameters, nor one of a
+      class in the compilation unit that calls by a hierarchical name.
 - [ ] `bugfix/specializations-named-elsewhere`: the body of a class is not
       judged with the values of a specialization that only an expression names
       (`c #(4)::f(v)`), or only a type inside another specialization
@@ -74,6 +77,24 @@ note under it. The history of how v2.0.1 was built is in git.
       source, though the fixed parts alone may need more bits: `{>>{q, l}} = w;`
       with 64 bits in l and 3 in w (LRM 11.4.14.3, 11.4.14.4). In a branch of a
       constant `case` no unpack stream is judged, run or not.
+- [ ] `bugfix/past-in-procedural-code`: `always @(posedge c) z <= $past(a, 0);` is
+      not reported: the number of ticks is one or more (LRM 16.9.3). Only
+      assertions are looked at, and not the sequences and properties of a
+      clocking block, whose ranges (`##[3:1]`, LRM 16.7) are not looked at either
+      (`clocking cb @(posedge c); property p; a ##[3:1] a; endproperty
+      endclocking`, LRM 14.3).
+- [ ] `bugfix/property-of-a-clocking-block`: `assert property (cb.p);` with p
+      declared in the clocking block cb (A.6.11: clocking_item) is an error that
+      cb has no signal p (LRM 14.7). slang accepts it.
+- [ ] `bugfix/alias-of-a-select`: the widths of an alias are not compared where a
+      member is a select: `wire [7:0] a; wire [2:0] b; alias a[3:0] = b;` (LRM
+      10.11), with or without parameters.
+- [ ] `bugfix/ranges-from-a-formal`: a range or number of ticks that rests on a
+      formal argument is not judged with the actual: `sequence q(w); a ##[2:w] a;
+      endsequence` as `q(1)` (LRM 16.7, 16.8).
+- [ ] `bugfix/stream-in-a-parameter`: a stream too wide for the type of a
+      parameter is not reported: `localparam logic [2:0] P = {>>{8'd1}};` (LRM
+      11.4.14, 11.4.14.3).
 - [ ] `bugfix/range-of-eventually`: `s_eventually [3:1] b` and `eventually [3:1]
       b` are not reported. slang rejects both, but LRM 16.12.13 does not say
       that the range runs from low to high, as LRM 16.12.11 does for `always`:
@@ -1707,10 +1728,10 @@ note under it. The history of how v2.0.1 was built is in git.
       limit above) do not run on the bodies of `Design.Unrooted`: in `module u
       #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is
       not reported. Already so on devel.
-- [ ] `bugfix/array-size-per-instance`: an unpacked dimension whose size a
-      parameter makes zero or negative (`int a [P];` with `c #(0) u ();`) is
-      not reported for the instance; only a size known where it is written
-      is (LRM 7.4.2). slang reports it. Already so on devel.
+- [ ] `bugfix/array-size-of-a-top-port`: an array size of zero or less in a port
+      of a top-level module (`module k (input int a [0]);`) is not reported (LRM
+      7.4.2). slang reports it. Sizes in ports of other instances, variables,
+      typedefs, formals and parameters are.
 - [ ] `bugfix/udp-overlapping-rows`: two UDP table rows that cover the same
       inputs and edges through `?`, `b`, `-` or an edge shorthand (`r`, `p`,
       `*`, `(0?)`) with different outputs are not reported; only identical

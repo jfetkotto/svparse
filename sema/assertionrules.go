@@ -206,9 +206,9 @@ func (c *nameChecker) sampledArgs(s *Scope, n *ast.Call, formals map[string]bool
 
 // sequenceValues checks the values of the constants of a delay, a repetition, a
 // ranged always property or a call of $past: a range runs from low to high
-// (LRM 16.7, 16.9.2, 16.12.11), and $past
-// goes back at least one tick (LRM 16.9.3). One that rests on a formal argument
-// has the value each instance of the sequence or property gives it (LRM 16.8).
+// (LRM 16.7, 16.9.2, 16.12.11), and $past goes back at least one tick (LRM
+// 16.9.3). One that rests on a formal argument has the value each instance of
+// the sequence or property gives it (LRM 16.8), which nothing checks.
 func (c *nameChecker) sequenceValues(s *Scope, n ast.Node, formals map[string]bool) {
 	switch n := n.(type) {
 	case *ast.SeqDelay:

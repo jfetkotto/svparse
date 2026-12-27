@@ -35,7 +35,7 @@ func (f *EnvForks) Env(r *Env) *Env {
 		s.tc.base = r.tc
 	}
 	f.made[r] = s
-	s.Instance, s.Outer = f.Env(r.Instance), f.Env(r.Outer)
+	s.Instance, s.Outer, s.Within = f.Env(r.Instance), f.Env(r.Outer), f.Env(r.Within)
 	if lookup := r.Interface; lookup != nil {
 		s.Interface = func(sym *Symbol) *Env { return f.Env(lookup(sym)) }
 	}

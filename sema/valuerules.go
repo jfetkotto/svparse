@@ -221,9 +221,9 @@ func (in *Instance) CheckValues(s *Scope, n ast.Node, reach Reach) []diag.Diagno
 		}
 		return out
 	case *ast.Arg:
-		if len(n.UnpackedDims) > 0 {
-			return in.judge(naming(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) }))
-		}
+		return in.checkSize(s, n.UnpackedDims)
+	case *ast.Typedef:
+		return in.checkSize(s, n.UnpackedDims)
 	case *ast.ContinuousAssign:
 		var out []diag.Diagnostic
 		for i := range n.Assigns {
@@ -280,6 +280,14 @@ func (in *Instance) checkPatternAssign(s *Scope, lhs, rhs ast.Expr) []diag.Diagn
 		return nil
 	}
 	return in.judge(checking(func(c *checker) { c.patternAssign(s, lhs, rhs) }))
+}
+
+// checkSize is CheckValues for the unpacked dimensions of a declaration.
+func (in *Instance) checkSize(s *Scope, dims []ast.Dim) []diag.Diagnostic {
+	if len(dims) == 0 {
+		return nil
+	}
+	return in.judge(naming(func(c *nameChecker) { c.sizeBound(s, dims) }))
 }
 
 // checkAggregate is CheckValues for a struct or union. One union whose members

@@ -5,19 +5,24 @@ import (
 	"github.com/jfetkotto/svparse/v2/diag"
 )
 
-// Reach says whether an assignment is known to be evaluated, which LRM
-// 11.4.14.3 takes a stream of the wrong width to need. One in a generate block,
-// or in a branch of an if or case whose condition is constant, may never be:
-// each instance knows, and only it says what is wrong there (see judge).
+// Reach says what is known of whether an assignment is run. LRM 11.4.14.3 makes a
+// stream of the wrong width an error and says nothing of code that is not run, so
+// what follows is a choice, and slang's too. A generate block that is not
+// selected, and a branch that a constant condition does not take, is how one
+// module is written for several widths: each instance has its own answer, so what
+// is there is reported only by an instance that has the block or takes the branch
+// (see silent). Nothing else counts: code after a return, or in a loop that never
+// runs, is reported like any other.
 type Reach uint8
 
 const (
-	// Reached is for what nothing above excludes.
+	// Reached is for what is in no such block or branch.
 	Reached Reach = iota
-	// ReachedHere is for what a constant condition decides, which this instance
-	// runs.
+	// ReachedHere is for a branch of a constant condition, which this instance
+	// takes.
 	ReachedHere
-	// Unreached is for what may not be run.
+	// Unreached is for a branch of a condition that names no variable but whose
+	// value is not known, and for any item of such a case.
 	Unreached
 )
 
@@ -49,6 +54,39 @@ func (m *Model) Decides(s *Scope, n ast.Node) bool {
 	return false
 }
 
+// decidedIn is the assignments and variables in root, written in s, that are in
+// something that Decides whether they are run. A statement is asked about only
+// for a stream, of which there are few, so this is worked out once for each
+// statement that holds one, and nothing is noted on the way to the others.
+func (m *Model) decidedIn(s *Scope, root ast.Stmt) map[ast.Node]bool {
+	found := map[ast.Node]bool{}
+	type open struct {
+		s       *Scope
+		decided bool
+	}
+	at := []open{{s: s}}
+	ast.Inspect(root, func(x ast.Node) bool {
+		if x == nil {
+			at = at[:len(at)-1]
+			return false
+		}
+		in := at[len(at)-1]
+		switch x.(type) {
+		case *ast.Assign, *ast.Variable:
+			if in.decided {
+				found[x] = true
+			}
+		}
+		if own, ok := m.ScopeOf(x); ok {
+			in.s = own
+		}
+		in.decided = in.decided || m.Decides(in.s, x)
+		at = append(at, in)
+		return true
+	})
+	return found
+}
+
 // decided reports whether s is in a generate block.
 func decided(s *Scope) bool {
 	for ; s != nil; s = s.Parent {
@@ -60,7 +98,7 @@ func decided(s *Scope) bool {
 }
 
 // silent reports whether what is found of a stream is not for c to say: with no
-// instance, whether the stream is evaluated may not be known.
+// instance, whether its block is selected or its branch taken is not known.
 func (c *checker) silent(s *Scope, reach Reach) bool {
 	return reach == Unreached || (c.in == nil || c.in.undecided()) && (reach == ReachedHere || decided(s))
 }
@@ -257,7 +295,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 		v, ds := c.ask().Eval(s, sz)
 		if len(ds) == 0 && !v.Invalid() && v.Kind == ConstInt {
 			if n, ok := v.Int64(); ok && n < 1 {
-				c.errorf(diag.CodeInvalidExpression, "11.4.14.1", sz.Pos(), "the slice size of a streaming operator is positive")
+				c.errorf(diag.CodeInvalidExpression, "11.4.14.2", sz.Pos(), "the slice size of a streaming operator is positive")
 			}
 		} else {
 			nonConst := false
@@ -270,7 +308,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 				return !nonConst
 			})
 			if nonConst {
-				c.errorf(diag.CodeInvalidExpression, "11.4.14.1", sz.Pos(), "the slice size of a streaming operator is constant")
+				c.errorf(diag.CodeInvalidExpression, "11.4.14.2", sz.Pos(), "the slice size of a streaming operator is constant")
 			}
 		}
 	}

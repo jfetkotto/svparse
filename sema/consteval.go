@@ -227,6 +227,12 @@ type Env struct {
 	// 23.10), so it is read there and not worked out here (see Env.home). Nil
 	// for an instance of anything else, and for a block, which has Instance.
 	Outer *Env
+	// Within, for a specialization of a class declared in a design element, is
+	// the environment of the instance it is declared in, a generate block's if it
+	// is in one. The values the class takes from there are its own (LRM 8.25);
+	// this is where the hierarchical names in its body start (LRM 23.6, 23.8).
+	// Elaboration sets it if there are any (see Instance.Within).
+	Within *Env
 	// Interface, if set, gives the environment of the interface instance
 	// behind sym, an interface port or an interface instance visible here, or
 	// nil if it does not know it. A member or type read through sym then has
@@ -311,7 +317,7 @@ func (env *Env) ofClasses() *envClasses {
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
 	return !env.open && len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
-		env.Instance == nil && env.Outer == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
+		env.Instance == nil && env.Outer == nil && env.Within == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
 		env.Missing == nil && env.Named == nil && len(env.statics) == 0
 }
 
@@ -335,6 +341,9 @@ func (env *Env) reached(path []string) (*Symbol, []string, *Env, bool) {
 		if env.Hierarchy != nil {
 			return env.Hierarchy(path)
 		}
+		if env.Within != nil {
+			return env.Within.reached(path)
+		}
 		if env.Instance == env {
 			break
 		}
@@ -356,6 +365,9 @@ func (env *Env) subroutine(name string) *Symbol {
 		if env.Subroutines != nil {
 			return env.Subroutines.Subroutine(name)
 		}
+		if env.Within != nil {
+			return env.Within.subroutine(name)
+		}
 		if env.Instance == env {
 			break
 		}
@@ -371,6 +383,9 @@ func (env *Env) connected(sym *Symbol) *Env {
 			if ie := env.Interface(sym); ie != nil {
 				return ie
 			}
+		}
+		if env.Within != nil {
+			return env.Within.connected(sym)
 		}
 		if env.Instance == nil || env.Instance == env {
 			env = env.Outer

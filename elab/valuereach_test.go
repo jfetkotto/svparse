@@ -167,3 +167,95 @@ func TestValuesOfTypesReachedElsewhere(t *testing.T) {
 		}
 	}
 }
+
+// refCallers are the places a call can be in, CALL. SIZE is what sizes a class
+// that passes a variable as wide as its parameter.
+var refCallers = []struct{ name, src string }{
+	{"initial", "initial begin CALL end "},
+	{"function", "function automatic void k(); CALL endfunction "},
+	{"class", "class d; function void f(); CALL endfunction endclass d y = new; "},
+	{"spec", "class d #(int M=1); function void f(); CALL endfunction endclass d #(3) y = new; "},
+	{"spec M", "class d #(int M=1); localparam int R = M; function void f(); logic [M-1:0] q; g(q); endfunction endclass d #(SIZE) y = new; "},
+	{"spec T", "class d #(type T=int); function void f(); T q; g(q); endfunction endclass d #(logic [SIZE-1:0]) y = new; "},
+	{"spec oob", "class d #(int M=1); extern function void f(); endclass function void d::f(); CALL endfunction d #(3) y = new; "},
+	{"oob", "class d; extern function void f(); endclass function void d::f(); CALL endfunction d y = new; "},
+	{"spec task", "class d #(int M=1); task f(); CALL endtask endclass d #(3) y = new; "},
+	{"class in spec", "class o #(int M=1); class d; function void f(); CALL endfunction endclass d y; endclass o #(3) z = new; "},
+	{"spec in class", "class o; class d #(int M=1); function void f(); CALL endfunction endclass d #(3) y; endclass o z = new; "},
+	{"spec in spec", "class o #(int L=1); class d #(int M=1); function void f(); CALL endfunction endclass d #(L) y; endclass o #(3) z = new; "},
+	{"derived spec", "class b #(int L=1); function void f(); CALL endfunction endclass class d #(int M=1) extends b #(M); endclass d #(3) y = new; "},
+	{"typedef spec", "class d #(int M=1); function void f(); CALL endfunction endclass typedef d #(3) t; t y = new; "},
+	{"block", "if (1) begin : bl initial begin CALL end end "},
+	{"spec in block", "if (1) begin : bl class d #(int M=1); function void f(); CALL endfunction endclass d #(3) y = new; end "},
+	{"loop", "for (genvar i = 0; i < 2; i++) begin : bl class d #(int M=1); function void f(); CALL endfunction endclass d #(i) y = new; end "},
+	{"nested module", "module nn; initial begin CALL end endmodule nn nu(); "},
+	{"spec in nested", "module nn; class d #(int M=1); function void f(); CALL endfunction endclass d #(3) y = new; endmodule nn nu(); "},
+	{"nested with block", "module nn #(int H=7); if (H == 7) begin : c1 class d #(int M=H); function void f(); CALL endfunction endclass d y = new; d #(2) y2 = new; end endmodule nn nu(); "},
+	{"nested twice", "module n2; module nn; class d #(int M=1); function void f(); CALL endfunction endclass d #(3) y = new; endmodule nn nu(); endmodule n2 nz(); "},
+}
+
+// refAround are the places, around the call or named by it, of a g that takes a
+// "ref logic" as wide as a parameter declared as D and given as I, with the path
+// it is called by.
+var refAround = []struct{ name, src, path string }{
+	{"module", "module s #(int N=D); function automatic void g(ref logic [N-1:0] v); endfunction ITEMS endmodule module m; s #(I) u(); endmodule", ""},
+	{"top", "module m #(int N=I); function automatic void g(ref logic [N-1:0] v); endfunction ITEMS endmodule", ""},
+	{"interface", "interface s #(int N=D); function automatic void g(ref logic [N-1:0] v); endfunction ITEMS endinterface module m; s #(I) u(); endmodule", ""},
+	{"localparam", "module s #(int N=D); localparam int L2 = N; function automatic void g(ref logic [L2-1:0] v); endfunction ITEMS endmodule module m; s #(I) u(); endmodule", ""},
+	{"typedef", "module s #(int N=D); typedef logic [N-1:0] w_t; function automatic void g(ref w_t v); endfunction ITEMS endmodule module m; s #(I) u(); endmodule", ""},
+	{"type", "module s #(type T=logic [D-1:0]); function automatic void g(ref T v); endfunction ITEMS endmodule module m; s #(logic [I-1:0]) u(); endmodule", ""},
+	{"if", "module s #(int N=D); if (N > 0) begin : a1 function automatic void g(ref logic [N-1:0] v); endfunction ITEMS end endmodule module m; s #(I) u(); endmodule", ""},
+	{"loop", "module s #(int K=D); for (genvar N = K; N < K+1; N++) begin : a1 function automatic void g(ref logic [N-1:0] v); endfunction ITEMS end endmodule module m; s #(I) u(); endmodule", ""},
+	{"loop2", "module m; for (genvar N = I; N < I+1; N++) begin : a1 function automatic void g(ref logic [N-1:0] v); endfunction ITEMS end endmodule", ""},
+	{"generic class pkg", "package p; parameter int N=I; function automatic void g(ref logic [N-1:0] v); endfunction endpackage module m; import p::*; ITEMS endmodule", ""},
+	{"by inst", "module x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endmodule module s #(int N=D); x #(N) j(); ITEMS endmodule module m; s #(I) u(); endmodule", "j."},
+	{"by iface", "interface x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endinterface module s #(int N=D); x #(N) j(); ITEMS endmodule module m; s #(I) u(); endmodule", "j."},
+	{"by iface arr", "interface x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endinterface module s #(int N=D); x #(N) j[2](); ITEMS endmodule module m; s #(I) u(); endmodule", "j[1]."},
+	{"by port", "interface x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endinterface module s #(int N=D) (x p); ITEMS endmodule module m; x #(I) j(); s #(I) u(j); endmodule", "p."},
+	{"by vif", "interface x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endinterface module s #(int N=D); virtual x #(N) p; ITEMS endmodule module m; s #(I) u(); endmodule", "p."},
+	{"by vif in pkg class", "interface x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endinterface package p; class w #(int K=D); virtual x #(K) p; endclass endpackage module s #(int N=D); p::w #(N) h; ITEMS endmodule module m; s #(I) u(); endmodule", "h.p."},
+	{"by handle", "class x #(int V=D); function automatic void g(ref logic [V-1:0] v); endfunction endclass module s #(int N=D); x #(N) h; ITEMS endmodule module m; s #(I) u(); endmodule", "h."},
+	{"by scope", "class x #(int V=D); static function automatic void g(ref logic [V-1:0] v); endfunction endclass module s #(int N=D); ITEMS endmodule module m; s #(I) u(); endmodule", "x #(N)::"},
+	{"by self path", "module s #(int N=D); localparam int V=N; function automatic void g(ref logic [V-1:0] v); endfunction ITEMS endmodule module m; s #(I) u(); endmodule", "s."},
+	{"by block path", "module s #(int N=D); if (1) begin : b1 localparam int V=N; function automatic void g(ref logic [V-1:0] v); endfunction end ITEMS endmodule module m; s #(I) u(); endmodule", "b1."},
+	{"by root path", "module s #(int N=D); localparam int V=N; function automatic void g(ref logic [V-1:0] v); endfunction ITEMS endmodule module m; s #(I) u(); endmodule", "$root.m.u."},
+}
+
+// A ref formal is as wide as the instance around the call, or the one its path
+// reaches, makes it (LRM 13.5.2, 23.6, 23.10), whatever classes, blocks and
+// modules are between the two: a specialization of a class declared in a module
+// is one of each instance of it (LRM 8.25).
+func TestRefArgumentsFromEveryPlace(t *testing.T) {
+	given := regexp.MustCompile(`\bI\b`)
+	for _, a := range refAround {
+		for _, c := range refCallers {
+			if a.name == "interface" && strings.Contains(c.src, "module") {
+				continue // an interface holds no module
+			}
+			if a.path != "" && (strings.Contains(c.src, "[M-1:0]") || strings.Contains(c.src, "type T")) {
+				continue // these call g by its name
+			}
+			for _, v := range [][2]int{{1, 4}, {4, 3}, {2, 3}} {
+				items := strings.NewReplacer("CALL", "logic [3:0] q; "+a.path+"g(q);", "SIZE", "4").Replace(c.src)
+				src := strings.NewReplacer("ITEMS", items, "=D)", fmt.Sprint("=", v[0], ")"), "[D-", fmt.Sprint("[", v[0], "-")).Replace(a.src)
+				src = given.ReplaceAllString(src, fmt.Sprint(v[1]))
+				ds := judged(t, src, false)
+				if wrong := v[1] != 4; (len(ds) > 0) != wrong || wrong && ds[0].Clause != "13.5.2" {
+					t.Errorf("%s in %s, %d given %d: wrong is %v, got %v\n%s", c.name, a.name, v[0], v[1], wrong, ds, src)
+				}
+			}
+		}
+	}
+}
+
+// Two instances with one specialization of a class each have a path of their own
+// to follow from its body (LRM 23.6).
+func TestRefArgumentsOfTwoInstances(t *testing.T) {
+	const src = "interface x #(int V = 1); function automatic void g(ref logic [V-1:0] v); endfunction endinterface " +
+		"module s #(int N = 1); x #(N) j(); class d #(int M = 1); function void f(); logic [3:0] q; j.g(q); endfunction endclass d #(3) y; endmodule "
+	for insts, want := range map[string]int{"s #(4) u(); s #(4) w();": 0, "s #(4) u(); s #(3) w();": 1, "s #(3) u(); s #(4) w();": 1, "s #(3) u(); s #(3) w();": 1} {
+		if ds := judged(t, src+"module m; "+insts+" endmodule", false); len(ds) != want {
+			t.Errorf("%s: want %d, got %v", insts, want, ds)
+		}
+	}
+}

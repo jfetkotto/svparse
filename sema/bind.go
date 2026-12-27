@@ -1759,7 +1759,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 	case *ast.Literal:
 		w, ok := b.constInt(s)
 		if ok && w < 1 {
-			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", s.Pos(), "the slice size of a streaming operator is positive")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14.2", s.Pos(), "the slice size of a streaming operator is positive")
 		}
 		if !ok || w < 1 || w > maxWidth {
 			return bad(e)
@@ -1773,7 +1773,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		n.Slice = w
 	default:
 		if b.nonConstName(e.SliceSize) {
-			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", e.SliceSize.Pos(), "the slice size of a streaming operator is constant")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14.2", e.SliceSize.Pos(), "the slice size of a streaming operator is constant")
 		}
 		return bad(e)
 	}

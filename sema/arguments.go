@@ -190,7 +190,7 @@ func (b *binder) formalOf(sym *Symbol, in *Class, path []string, at ast.Position
 			return b.typeIn(in, own, at, func() Type { return b.refFormal(sym, i) }), true
 		}
 		if inGenericClass(sym.Scope) {
-			sure := sym.Scope.around(b.scope) && b.valuesOf(sym.Scope) || b.m.dependsOn(own, false).fixed()
+			sure := sym.Scope.around(b.scope) && b.holds(own) || b.m.dependsOn(own, false).fixed()
 			return b.refFormal(sym, i), sure
 		}
 		if sym.Scope.element() == nil {
@@ -201,12 +201,33 @@ func (b *binder) formalOf(sym *Symbol, in *Class, path []string, at ast.Position
 				return b.formalAt(sym, i, first, path, at)
 			}
 		}
-		if home := b.env.home(sym); home.of(sym.Scope) {
+		// The environment of a specialization is of no instance, but has what
+		// the class takes from the one around it (see surroundings).
+		if sym.Scope.around(b.scope) && b.holds(own) {
+			return b.refFormal(sym, i), true
+		}
+		at := b.env
+		if at != nil && at.Within != nil {
+			at = at.Within
+		}
+		if home := at.home(sym); home.of(sym.Scope) {
 			defer b.useEnv(home)()
 			return b.refFormal(sym, i), true
 		}
 		return b.refFormal(sym, i), false
 	}
+}
+
+// holds reports whether b's environment gives every parameter around sym that
+// its declaration depends on, so that its type there is that of what b looks at.
+func (b *binder) holds(sym *Symbol) bool {
+	d := b.m.dependsOn(sym, false)
+	for _, p := range d.params {
+		if !b.env.gives(p) {
+			return false
+		}
+	}
+	return !d.away
 }
 
 // formalAt is the type of the ref formal i of sym in the instance that the

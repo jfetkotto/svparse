@@ -226,6 +226,27 @@ func (in *Instance) QualifierClass(s *Scope, t *ast.Type) Type {
 	return nil
 }
 
+// Within is what Env.Within is for a specialization, named in this instance, of
+// the class with scope cs: nil if the class is declared in no design element, or
+// names nothing by a hierarchical name.
+func (in *Instance) Within(cs *Scope) *Env {
+	if in.env == nil || cs.element() == nil {
+		return nil
+	}
+	class, ok := cs.Parent.Own(cs.Name)
+	if !ok || class.Child != cs || !in.m.dependsOn(class, true).out {
+		return nil
+	}
+	at := in.env
+	if at.Within != nil {
+		at = at.Within
+	}
+	for at != nil && !at.of(cs) {
+		at = at.instance().Outer
+	}
+	return at
+}
+
 // ClassScope is the scope of the class t is a handle of, or nil if t is not
 // one.
 func (in *Instance) ClassScope(t Type) *Scope {

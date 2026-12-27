@@ -972,6 +972,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Typedef:
 		w.c.constantDims(w.scope, n.UnpackedDims)
+		if s := w.scope; len(n.UnpackedDims) > 0 {
+			w.c.whereWritten(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) })
+		}
 		w.c.typedef(w.scope, n)
 		w.c.selfReferenceRules(w.scope, n)
 		if w.c.declared != nil {
