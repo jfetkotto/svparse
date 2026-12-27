@@ -28,6 +28,14 @@ note under it. The history of how v2.0.1 was built is in git.
       an instance name identical to the module name" (LRM 23.4). svparse does not
       elaborate it: `module o; module i; $error("i"); endmodule endmodule` says
       nothing. slang reports it.
+- [ ] `bugfix/size-checks-with-the-defaults`: the number of items of an
+      assignment pattern (LRM 10.9) and the widths of a packed union's members
+      (LRM 7.3.1) are judged with the default parameters, not those of the
+      instance: `module m #(int N = 1); logic e [N]; initial e = '{1, 1, 1};
+      endmodule` as `m #(3)` gives a false error, and with a default of 3 and an
+      override of 2 the real one is missed (LRM 23.10).
+- [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
+      ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
 - [ ] `bugfix/nested-module-checked-as-part-of-the-outer`: the assignment and
       part-select checks of a module also go over the bodies of the modules
       nested in it, looking names up in the outer scope and with the defaults of
@@ -35,9 +43,10 @@ note under it. The history of how v2.0.1 was built is in git.
       nested instance. `module o; typedef enum {A} e_t; e_t q; module i; int q;
       assign q = 3; endmodule i u(); endmodule` gives a false error that 3 needs
       a cast (LRM 6.19.3), and `initial c.m = 1` with `c` declared in the nested
-      module one that `c.m` is not declared. The lint rules do the same with the
-      right scope but the defaults. A nested module nothing instantiates is
-      checked only this way.
+      module one that `c.m` is not declared. A `defparam u.P = 2;` in a nested
+      module that declares `u` is one too ("u.P" is not declared, LRM 23.10.1).
+      The lint rules do the same with the right scope but the defaults. A nested
+      module nothing instantiates is checked only this way.
 - [ ] `bugfix/nested-interface-used-as-a-type`: an interface declared in a module
       is not found as the type of an interface port of another module nested
       there, `module c (nif z);`, whose `z.d` is then not declared, nor for
