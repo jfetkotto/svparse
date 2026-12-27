@@ -51,10 +51,16 @@ import (
 // the interface instances its own ports are connected to, and at its own copies
 // of the interface instances the body declares.
 
+// A module declared inside another reads the parameters of the instance around
+// it (LRM 23.4), so what it is given is that too: its template serves the
+// instances whose outer instance has the same values (see elaborator.outerID).
+
 // templateKey finds the templates of one definition whose inputs hash alike.
+// outer is outerID, which is exact.
 type templateKey struct {
-	def *sema.Definition
-	h   uint64
+	def   *sema.Definition
+	h     uint64
+	outer int
 }
 
 // typeID says which type: its text, and a hash of what it is made of, since two
@@ -96,7 +102,7 @@ func inputsOf(in *paramInputs) []inputEntry {
 
 var hashSeed = maphash.MakeSeed()
 
-func hashInputs(def *sema.Definition, xs []inputEntry) templateKey {
+func hashInputs(def *sema.Definition, xs []inputEntry, outer int) templateKey {
 	var h maphash.Hash
 	h.SetSeed(hashSeed)
 	word := func(v uint64) {
@@ -121,7 +127,7 @@ func hashInputs(def *sema.Definition, xs []inputEntry) templateKey {
 			word(1)
 		}
 	}
-	return templateKey{def, h.Sum64()}
+	return templateKey{def, h.Sum64(), outer}
 }
 
 func sameID(a, b *typeID) bool {
@@ -172,7 +178,7 @@ func (e *elaborator) templateFor(def *sema.Definition, in *paramInputs, n *Node,
 		return nil
 	}
 	inputs := inputsOf(in)
-	for _, t := range e.templates[hashInputs(def, inputs)] {
+	for _, t := range e.templates[hashInputs(def, inputs, e.outerID(n))] {
 		if t.dead || t.uses != nil || !sameInputs(t.inputs, inputs) {
 			continue
 		}
@@ -209,6 +215,7 @@ func (e *elaborator) useTemplate(n *Node, t *template) {
 	n.Env = e.newEnv(t.root.Env.Params, nil, t.root.Env.Types)
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	n.Env.Named = e.namedFn
+	n.Env.Outer = outerEnv(n)
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}
@@ -234,7 +241,7 @@ func (e *elaborator) keepTemplate(n *Node, in *paramInputs, startEvents int, use
 		return // not connected the way a copy could follow
 	}
 	inputs := inputsOf(in)
-	key := hashInputs(n.Def, inputs)
+	key := hashInputs(n.Def, inputs, e.outerID(n))
 	if uses != nil {
 		key = uses.mix(key)
 	}
@@ -265,7 +272,7 @@ func (e *elaborator) templateForInterfaces(def *sema.Definition, in *paramInputs
 		return nil, nil
 	}
 	inputs := inputsOf(in)
-	for _, t := range e.templates[uses.mix(hashInputs(def, inputs))] {
+	for _, t := range e.templates[uses.mix(hashInputs(def, inputs, e.outerID(n)))] {
 		if t.dead || !sameInputs(t.inputs, inputs) || !sameUses(t.uses, uses) {
 			continue
 		}
@@ -358,7 +365,7 @@ func (u *ifaceUses) mix(k templateKey) templateKey {
 		h.WriteString(x.modport)
 		h.WriteString(x.elem)
 	}
-	return templateKey{k.def, h.Sum64()}
+	return templateKey{k.def, h.Sum64(), k.outer}
 }
 
 func sameUses(a, b *ifaceUses) bool {
@@ -587,10 +594,12 @@ func ownsOuterVar(n *Node, outer *sema.Genvars) bool {
 	if outer == nil {
 		return false
 	}
-	own := definitionOf(n.Scope)
-	for sym := range n.Env.Genvars.All() {
-		if _, ok := outer.Lookup(sym); ok && definitionOf(sym.Scope) == own {
-			return true
+	for ; n != nil && n.Env != nil; n = outerNode(n) { // whose values the key holds too
+		own := definitionOf(n.Scope)
+		for sym := range n.Env.Genvars.All() {
+			if _, ok := outer.Lookup(sym); ok && definitionOf(sym.Scope) == own {
+				return true
+			}
 		}
 	}
 	return false
@@ -712,6 +721,7 @@ func (e *elaborator) cloneNode(src, parent *Node, cl *cloner) {
 			env.Instance = instanceEnv(parent.Env)
 		} else {
 			env.Genvars = inheritedVars(parent.Env, src.Def)
+			env.Outer = outerEnv(c)
 		}
 		env.Interface, env.Block, env.Definition = e.interfaceLookup(c), blockLookup(c), src.Def
 		c.Env = env

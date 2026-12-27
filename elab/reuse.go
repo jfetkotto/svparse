@@ -681,7 +681,7 @@ func (e *elaborator) release(d *Design) {
 		n.old = nil
 	}
 	e.matched = nil
-	e.templates, e.ifaceDefs = nil, nil
+	e.templates, e.ifaceDefs, e.outerIDs, e.outers = nil, nil, nil, nil
 	e.prevD, e.prevTop, e.used, e.oldIdx, e.right, e.pending, e.before = nil, nil, nil, nil, nil, nil, nil
 	e.opts.Previous = nil
 	e.fr = nil

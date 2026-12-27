@@ -322,7 +322,7 @@ func (b *binder) argType(n *BCall) Type {
 		t = tr.T
 	}
 	if tp, ok := Resolve(t).(*TypeParam); ok && tp.sym != nil && b.env != nil {
-		if v, ok := b.env.Types[tp.sym]; ok {
+		if v, ok := b.env.typeOf(tp.sym); ok {
 			return v
 		}
 	}

@@ -60,3 +60,18 @@ func (g *Genvars) Len() int {
 	}
 	return n
 }
+
+// genvar is the value of the genvar sym as env sees it: its own, or that of a
+// loop around the module env is an instance of (see Env.home).
+func (env *Env) genvar(sym *Symbol) (Const, bool) {
+	if env == nil {
+		return Const{}, false
+	}
+	if v, ok := env.Genvars.Lookup(sym); ok {
+		return v, true
+	}
+	if home := env.home(sym); home != nil && home != env {
+		return home.genvar(sym)
+	}
+	return Const{}, false
+}

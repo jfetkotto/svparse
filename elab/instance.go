@@ -173,7 +173,14 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 		fr.refs = paramRefs
 	}
 	e.fr = fr
-	e.note(def.Name, def)
+	if definitionOf(scope.Parent) == nil {
+		e.note(def.Name, def)
+	} else {
+		// No compilation finds a nested module by its name, so a body that
+		// holds an instance of one is built again rather than taken over. The
+		// name is marked so that a module of the same name does not hide that.
+		e.note("\x00"+def.Name, def)
+	}
 	if cont, ok := def.Decl.(*ast.Container); ok {
 		e.collectDefparams(n, scope, cont.Body)
 		e.implicitNets(n, scope, cont.Body)
@@ -210,7 +217,9 @@ func (e *elaborator) adoptFrom(ri *reuseInfo) {
 	}
 }
 
-// signature identifies an instance by definition and parameter values.
+// signature identifies an instance by definition and parameter values. The
+// values of the instance around a nested module are among what it reads (LRM
+// 23.4), so "o #(N)" that holds an i that holds an "o #(N - 1)" ends.
 func signature(n *Node) string {
 	var sb strings.Builder
 	sb.WriteString(n.Def.Name)
@@ -225,6 +234,10 @@ func signature(n *Node) string {
 		} else {
 			sb.WriteString("?")
 		}
+	}
+	if out := outerNode(n); out != nil {
+		sb.WriteString("|in ")
+		sb.WriteString(owningInstance(out).sig)
 	}
 	return sb.String()
 }
@@ -327,7 +340,11 @@ func (e *elaborator) paramInputs(n *Node, scope *sema.Scope, overrides map[strin
 			// The type in this instance, not the default one: its
 			// dimensions can depend on parameters overridden before it
 			// ("parameter int N, parameter int P [N-1:0]").
-			t, tds := e.model.TypeOfIn(sym, e.newEnv(params, nil, typeOverrides))
+			env := e.newEnv(params, nil, typeOverrides)
+			if env.Outer = outerEnv(n); env.Outer != nil {
+				env.Definition = n.Def // which says what is read in Outer
+			}
+			t, tds := e.model.TypeOfIn(sym, env)
 			e.addAll(tds)
 			c, ds = e.model.EvalAssign(ov.scope, t, ov.expr, ov.env)
 		} else {
@@ -388,6 +405,7 @@ func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	}
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	n.Env.Named = e.namedFn
+	n.Env.Outer = outerEnv(n)
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
 	}

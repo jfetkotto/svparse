@@ -216,6 +216,13 @@ type Env struct {
 	// value for every block of the instance: it is evaluated and cached there,
 	// not again in each block.
 	Instance *Env
+	// Outer, for an instance of a module, interface or program declared inside
+	// another (LRM 23.4), is the environment of the instance around it that
+	// the declaration belongs to. "The outer name space is visible to the inner
+	// module": a parameter of the outer one has the value of that instance (LRM
+	// 23.10), so it is read there and not worked out here (see Env.home). Nil
+	// for an instance of anything else, and for a block, which has Instance.
+	Outer *Env
 	// Interface, if set, gives the environment of the interface instance
 	// behind sym, an interface port or an interface instance visible here, or
 	// nil if it does not know it. A member or type read through sym then has
@@ -300,7 +307,7 @@ func (env *Env) ofClasses() *envClasses {
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
 	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
-		env.Instance == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
+		env.Instance == nil && env.Outer == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
 		env.Missing == nil && env.Named == nil && len(env.statics) == 0
 }
 
@@ -352,16 +359,19 @@ func (env *Env) subroutine(name string) *Symbol {
 	return nil
 }
 
-// connected is the environment of the interface instance behind sym, or nil.
+// connected is the environment of the interface instance behind sym, or nil. A
+// nested module sees the interfaces of the one around it (LRM 23.4).
 func (env *Env) connected(sym *Symbol) *Env {
-	for ; env != nil; env = env.Instance {
+	for env != nil {
 		if env.Interface != nil {
 			if ie := env.Interface(sym); ie != nil {
 				return ie
 			}
 		}
-		if env.Instance == env {
-			break
+		if env.Instance == nil || env.Instance == env {
+			env = env.Outer
+		} else {
+			env = env.Instance
 		}
 	}
 	return nil
@@ -851,6 +861,9 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 		if c, ok := env.Params[n.Sym]; ok {
 			return c, true // of the block around a class (see Model.around)
 		}
+		if c, ok := env.genvar(n.Sym); ok {
+			return c, true
+		}
 		if n.mayInherit || b.unknownAround(n.Sym) {
 			return b.noValue()
 		}
@@ -866,6 +879,18 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	b.enclosing(sym)
 	if c, ok := env.cache[sym]; ok {
 		return c, true
+	}
+	if home := env.home(sym); home != env {
+		if home == nil {
+			return b.noValue()
+		}
+		defer b.useEnv(home)()
+		defer b.evaluation()()
+		c, ok := b.paramValue(sym)
+		if !ok && home.gaveUp {
+			env.gaveUp = true // for a reason reported in the outer instance
+		}
+		return c, ok
 	}
 	if p := b.probing(); p != nil {
 		return b.probeParamValue(p, env, sym)
@@ -2368,7 +2393,7 @@ func (b *binder) compareTypes(n *BBinary, x, y *BTypeRef) (Const, bool) {
 	known := func(t Type) (Type, bool) {
 		if tp, ok := Resolve(t).(*TypeParam); ok {
 			if b.env != nil && tp.sym != nil {
-				if v, ok := b.env.Types[tp.sym]; ok {
+				if v, ok := b.env.typeOf(tp.sym); ok {
 					return v, true
 				}
 			}

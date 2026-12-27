@@ -4,7 +4,7 @@ package sema
 // cache of types worked out under it, may not be shared between goroutines
 // (see concurrent.go); a fork has the original's values and reads the types
 // the original has already worked out, but keeps what it works out itself.
-// The environments an original leads to (the enclosing instance's, those of
+// The environments an original leads to (the enclosing instances', those of
 // the interfaces connected to it and those its hierarchical names reach) are
 // forked too, each once, so binding under a fork never touches an original.
 //
@@ -35,7 +35,7 @@ func (f *EnvForks) Env(r *Env) *Env {
 		s.tc.base = r.tc
 	}
 	f.made[r] = s
-	s.Instance = f.Env(r.Instance)
+	s.Instance, s.Outer = f.Env(r.Instance), f.Env(r.Outer)
 	if lookup := r.Interface; lookup != nil {
 		s.Interface = func(sym *Symbol) *Env { return f.Env(lookup(sym)) }
 	}

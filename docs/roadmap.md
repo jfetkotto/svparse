@@ -17,13 +17,51 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
-- [ ] `bugfix/nested-module-reads-the-outer-default`: a module declared in
-      another gets the default values of the outer one's parameters, not those
-      of the instance it is in: `module o #(int N = 1); module i; localparam
-      int K = N; ... endmodule i u(); endmodule` with `o #(2)` has a K of 1
-      (LRM 23.4, 23.10). A silent wrong value, and an enum of the nested module
-      that rests on N is judged wrongly for the same reason (LRM 6.19). slang
-      gives 2. Already so on devel.
+- [x] `bugfix/nested-module-reads-the-outer-default`: a module, interface or
+      program declared in another reads the names of the outer one as they are in
+      the instance around it (LRM 23.4, 23.10): parameters, type parameters, and
+      what rests on them, where it had the defaults (`Env.Outer`, `Env.home` in
+      `sema`). What is shared between instances (bodies, specialization keys, the
+      test for recursion) tells the outer values apart.
+- [ ] `feature/implicit-instances-of-nested-modules`: a nested module with no
+      ports that nothing instantiates "shall be implicitly instantiated once with
+      an instance name identical to the module name" (LRM 23.4). svparse does not
+      elaborate it: `module o; module i; $error("i"); endmodule endmodule` says
+      nothing. slang reports it.
+- [ ] `bugfix/size-checks-with-the-defaults`: the number of items of an
+      assignment pattern (LRM 10.9) and the widths of a packed union's members
+      (LRM 7.3.1) are judged with the default parameters, not those of the
+      instance: `module m #(int N = 1); logic e [N]; initial e = '{1, 1, 1};
+      endmodule` as `m #(3)` gives a false error, and with a default of 3 and an
+      override of 2 the real one is missed (LRM 23.10).
+- [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
+      ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
+- [ ] `bugfix/nested-module-checked-as-part-of-the-outer`: the assignment and
+      part-select checks of a module also go over the bodies of the modules
+      nested in it, looking names up in the outer scope and with the defaults of
+      the nested module's parameters (LRM 23.4, 23.9), besides checking each
+      nested instance. `module o; typedef enum {A} e_t; e_t q; module i; int q;
+      assign q = 3; endmodule i u(); endmodule` gives a false error that 3 needs
+      a cast (LRM 6.19.3), and `initial c.m = 1` with `c` declared in the nested
+      module one that `c.m` is not declared. A `defparam u.P = 2;` in a nested
+      module that declares `u` is one too ("u.P" is not declared, LRM 23.10.1).
+      The lint rules do the same with the right scope but the defaults. A nested
+      module nothing instantiates is checked only this way.
+- [ ] `bugfix/nested-interface-used-as-a-type`: an interface declared in a module
+      is not found as the type of an interface port of another module nested
+      there, `module c (nif z);`, whose `z.d` is then not declared, nor for
+      `typedef x.t xt;` of an instance `x` of it (LRM 23.4, 25.3); `$bits(x.d)` in
+      a localparam has no value. slang accepts the port. The look-ahead
+      (`elab/ifaceenv.go`) finds a top-level interface of the same name instead.
+- [ ] `bugfix/type-localparam-of-a-loop-block`: in a module that has a type
+      parameter, `localparam type T = logic [i-1:0];` in a generate loop has the
+      type of the last iteration in every one, for what is asked after the
+      design is built: the assignment checks, lint and hover (LRM 27.4). The
+      blocks share the instance's `Env.Types` map. A silent wrong type.
+- [ ] `bugfix/module-declared-in-a-generate-block`: a module, interface or
+      program declared in a generate block or region is accepted, though a
+      generate_item is a module_or_generate_item, which has no
+      module_declaration (LRM A.1.4, A.4.2, footnote 35). slang rejects it.
 - [x] `bugfix/cast-operand-in-the-bits-of-the-type`: the operand of a cast is
       worked out as the right side of an assignment to the casting type is
       (LRM 6.24.1, 10.7, 11.6): `longint'(1 << 40)` is 2^40 and
@@ -45,8 +83,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/unknown-condition-beside-unsigned`: `?:` with an x or z condition
       merges its operands before they are extended to the type they are worked
       out in: `(1'bx ? 1'sb1 : 4'sb0001) == 4'b0001` is x and should be 1, as
-      beside an unsigned operand both are 4'b0001 (LRM 11.4.11, 11.8.2). Every
-      operator has it, and so have `case` and `inside`. Already so on devel.
+      beside an unsigned operand both are 4'b0001, and `(1'bx ? 0 : 1'sb1) ===
+      32'bx` is true, where slang extends the branches with zeros (LRM 11.4.11,
+      11.8.2). Every operator has it, and so have `case` and `inside`. Already so
+      on devel.
 - [ ] `feature/constant-case-of-other-types`: a `case` on a real, or with a real
       item that the search gets to, is refused in a constant function and picks
       no branch in a generate without a word (LRM 12.5, 27.5), as is a generate
@@ -145,10 +185,6 @@ note under it. The history of how v2.0.1 was built is in git.
       type({200000{8'h41}}); localparam T W = ...;` the comparison `(1 ? 8'd3 :
       W) == 3` says that its operands are not constant (LRM 11.2.1). They are:
       the type is wider than svparse computes with.
-- [ ] `bugfix/unknown-condition-sign`: `(1'bx ? 0 : 1'sb1) === 32'bx` is true: the
-      branches merged for an unknown condition are extended with their own sign
-      where the expression around them is unsigned (LRM 11.4.11, 11.8.2). slang
-      extends them with zeros.
 - [ ] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
       expression gives two characters, the UTF-8 form, not one (LRM 21.2.1.1).
 - [ ] `bugfix/wide-replication-clause`: an integral replication wider than
@@ -998,9 +1034,7 @@ note under it. The history of how v2.0.1 was built is in git.
       difference whether the enum is in the default of a parameter that is
       overridden: LRM 6.19 has no exception, and slang reports it too. An enum
       in a method or constraint written out of its class is judged with each
-      specialization of the class (LRM 8.24, 18.5.1). One in a module nested in
-      another still has the defaults of the outer module, see
-      `bugfix/nested-module-reads-the-outer-default`.
+      specialization of the class (LRM 8.24, 18.5.1).
 - [x] `bugfix/enum-value-of-an-earlier-member`: `typedef enum {A = 2, B = A *
       2} t;` silently gave B the value 3: a value that was not worked out was
       one more than the value before it, and that of any member that reads an
