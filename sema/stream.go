@@ -21,32 +21,44 @@ const (
 	// ReachedHere is for a branch of a constant condition, which this instance
 	// takes.
 	ReachedHere
-	// Unreached is for a branch of a condition that names no variable but whose
-	// value is not known, and for any item of such a case.
+	// Unreached is for a branch that this instance does not take, or of a
+	// condition that is constant but whose value is not known.
 	Unreached
 )
 
-// maybeConstant reports whether the condition e names no variable, so that
-// elaboration may know its value.
+// maybeConstant reports whether elaboration may know the value of the condition
+// e: it names no variable, or none in what decides whether the rest of it is
+// evaluated (LRM 11.4.7, 11.4.11), as in "DEBUG && valid".
 func (m *Model) maybeConstant(s *Scope, e ast.Expr) bool {
+	switch x := unparen(e).(type) {
+	case *ast.Unary:
+		if x.Op == "!" {
+			return m.maybeConstant(s, x.X)
+		}
+	case *ast.Binary:
+		if x.Op == "&&" || x.Op == "||" || x.Op == "->" {
+			return m.maybeConstant(s, x.X)
+		}
+	case *ast.Conditional:
+		return m.maybeConstant(s, x.Cond)
+	}
 	return e != nil && s != nil && !(&nameChecker{m: m}).nonConstant(s, e, nil)
 }
 
 // Decides reports whether n, written in s, is an if or a case whose condition
-// may be constant, so that what is in it is not Reached.
+// may be constant, so that what is in it is not Reached. The items of a case are
+// compared in turn until one matches (LRM 12.5), so only the first has to be.
 func (m *Model) Decides(s *Scope, n ast.Node) bool {
 	switch n := n.(type) {
 	case *ast.If:
 		return n.Pattern == nil && m.maybeConstant(s, n.Cond)
 	case *ast.Case:
-		if !m.maybeConstant(s, n.Subject) {
+		if n.Matches || !m.maybeConstant(s, n.Subject) {
 			return false
 		}
 		for i := range n.Items {
-			for _, e := range n.Items[i].Exprs {
-				if !m.maybeConstant(s, e) {
-					return false
-				}
+			if exprs := n.Items[i].Exprs; len(exprs) > 0 && !n.Items[i].Default {
+				return m.maybeConstant(s, exprs[0])
 			}
 		}
 		return true
@@ -97,10 +109,13 @@ func decided(s *Scope) bool {
 	return false
 }
 
+// ofInstance reports whether c judges with the values of an instance.
+func (c *checker) ofInstance() bool { return c.in != nil && !c.in.undecided() }
+
 // silent reports whether what is found of a stream is not for c to say: with no
 // instance, whether its block is selected or its branch taken is not known.
 func (c *checker) silent(s *Scope, reach Reach) bool {
-	return reach == Unreached || (c.in == nil || c.in.undecided()) && (reach == ReachedHere || decided(s))
+	return reach == Unreached || !c.ofInstance() && (reach == ReachedHere || decided(s))
 }
 
 // streamAssign checks a streaming concatenation that is the source or target of
@@ -109,37 +124,43 @@ func (c *checker) streamAssign(s *Scope, lhs, rhs ast.Expr, reach Reach) {
 	if s == nil {
 		return
 	}
-	to, unpack := lhs.(*ast.Streaming)
-	from, pack := rhs.(*ast.Streaming)
+	to, unpack := unparen(lhs).(*ast.Streaming)
+	from, pack := unparen(rhs).(*ast.Streaming)
 	switch {
 	case unpack:
 		if !c.silent(s, reach) {
 			c.unpackStream(s, to, rhs)
+		} else if c.ofInstance() {
+			c.streamOperands(s, to)
 		}
 	case pack:
+		c.streamOperands(s, from)
+		if c.silent(s, reach) {
+			return
+		}
 		if x, _ := c.ask().Bind(s, lhs); x != nil {
-			c.checkStream(s, x.Type(), from, reach)
+			c.checkStream(s, x.Type(), from)
 		}
 	}
 }
 
-// streams reports whether a side of an assignment is a streaming concatenation.
-func streams(lhs, rhs ast.Expr) bool {
-	_, to := lhs.(*ast.Streaming)
-	_, from := rhs.(*ast.Streaming)
-	return to || from
+// isStream reports whether e is a streaming concatenation, in parentheses or not.
+func isStream(e ast.Expr) bool {
+	_, ok := unparen(e).(*ast.Streaming)
+	return ok
 }
 
-// streamStatement is streamAssign for the procedural assignment a. Only what is
-// blocking was judged where it is written, evaluated or not.
+// streams reports whether a side of an assignment is a streaming concatenation.
+func streams(lhs, rhs ast.Expr) bool {
+	return isStream(lhs) || isStream(rhs)
+}
+
+// streamStatement is streamAssign for the procedural assignment a. The operands of
+// a blocking one are judged where it is written, those of a nonblocking one where
+// its width is.
 func (c *checker) streamStatement(s *Scope, a *ast.Assign, reach Reach) {
-	switch a.Op {
-	case "=":
+	if a.Op == "=" || a.Op == "<=" && (c.ofInstance() || !c.silent(s, reach)) {
 		c.streamAssign(s, a.LHS, a.RHS, reach)
-	case "<=":
-		if !c.silent(s, reach) {
-			c.streamAssign(s, a.LHS, a.RHS, reach)
-		}
 	}
 }
 
@@ -150,28 +171,39 @@ func (c *checker) continuousStream(s *Scope, a *ast.Assign, reach Reach) {
 	}
 }
 
-// streamValue is streamAssign for the initializer of v.
+// streamValue is streamAssign for the initializer of v. That of a static variable
+// is run whether its block is or not (LRM 6.21), so one of integral values that is
+// too wide whatever the parameters are is reported in a branch that is not taken
+// too: where it is written, or by the instances that have the generate block. That
+// of an automatic variable is as well: it is wrong in any design that runs it.
 func (c *checker) streamValue(s *Scope, v *ast.Variable, reach Reach) {
-	if st, ok := v.InitialExpr.(*ast.Streaming); ok {
+	st, ok := unparen(v.InitialExpr).(*ast.Streaming)
+	if !ok || s == nil {
+		return
+	}
+	c.streamOperands(s, st)
+	if !c.silent(s, reach) {
 		if t := c.ask().declType(s, v); t != nil {
-			c.checkStream(s, t, st, reach)
+			c.checkStream(s, t, st)
 		}
+		return
+	}
+	if decided(s) != c.ofInstance() {
+		return
+	}
+	any := &checker{m: c.m, in: c.m.undecided(), quiet: c.quiet}
+	if t := any.ask().declType(s, v); t != nil && IsIntegral(t) && any.streamed(s, st).integral {
+		any.checkStream(s, t, st)
+		c.set.AddAll(any.set.Sorted())
 	}
 }
 
 // checkStream reports a streaming concatenation wider than the fixed-size
 // variable it is packed into (LRM 11.4.14). A width that is not known skips the
-// check. A stream of integral values in an integral variable is judged where it
-// is written, evaluated or not; other streams only where they are evaluated.
-func (c *checker) checkStream(s *Scope, target Type, st *ast.Streaming, reach Reach) {
-	if s != nil {
-		c.streamOperands(s, st)
-	}
-	if s == nil {
-		return
-	}
+// check.
+func (c *checker) checkStream(s *Scope, target Type, st *ast.Streaming) {
 	to, from := streamedType(target), c.streamed(s, st)
-	if !to.exact || !from.ok || from.bits <= to.bits || !(from.integral && to.integral) && c.silent(s, reach) {
+	if !to.exact || !from.ok || from.bits <= to.bits {
 		return
 	}
 	c.errorf(diag.CodeInvalidExpression, "11.4.14.3", st.Pos(), "the stream is %d bits wide and does not fit the %d-bit target", from.bits, to.bits)
@@ -207,7 +239,7 @@ func (w streamWidth) plus(o streamWidth) streamWidth {
 // streamed is the width of e in a stream: that of all in it, for one that is a
 // stream.
 func (c *checker) streamed(s *Scope, e ast.Expr) streamWidth {
-	st, ok := e.(*ast.Streaming)
+	st, ok := unparen(e).(*ast.Streaming)
 	if !ok {
 		if _, with := e.(*ast.WithRange); with {
 			return streamWidth{}
@@ -221,7 +253,7 @@ func (c *checker) streamed(s *Scope, e ast.Expr) streamWidth {
 	w := streamWidth{ok: true, exact: true, integral: true}
 	for _, el := range st.Elems {
 		of := c.streamed(s, el)
-		if _, nested := el.(*ast.Streaming); nested {
+		if isStream(el) {
 			of.integral = false
 		}
 		w = w.plus(of)

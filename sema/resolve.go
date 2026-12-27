@@ -110,7 +110,10 @@ type binder struct {
 	// building is set while this binder computes entries of the model's cache
 	// (see claim), and quiet keeps it from noting upward references.
 	building, quiet bool
-	depth           int32 // how deep what is bound is nested, or resolved
+	// astray is set where scope is in a design element that env is no instance
+	// of (see typeAsDeclared).
+	astray bool
+	depth  int32 // how deep what is bound is nested, or resolved
 	// refusing holds a frame per expression being evaluated, marked when
 	// an operand of it is refused (see eval).
 	refusing []bool
@@ -1295,7 +1298,7 @@ func (b *binder) typeOfSymbol(sym *Symbol) Type {
 		case *ast.Call:
 			t = b.iteratorType(sym, d, sym.Scope)
 		case *ast.ClockingSignal:
-			t = typeLogic
+			t = b.clockvarType(sym, d)
 		}
 	})
 	keep(b, tc, symTypes, sym, t)

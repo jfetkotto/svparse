@@ -321,6 +321,23 @@ func (env *Env) plain() bool {
 		env.Missing == nil && env.Named == nil && len(env.statics) == 0
 }
 
+// instanceOf is what env is the environment of an instance of, or of something
+// in one, or nil if it does not know.
+func (env *Env) instanceOf() *Definition {
+	for ; env != nil; env = env.Instance {
+		if env.Definition != nil {
+			return env.Definition
+		}
+		if env.Within != nil {
+			return env.Within.instanceOf()
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil
+}
+
 // named tells env.Named, the first set along the Instance chain, of the
 // hierarchical name path written in s.
 func (env *Env) named(s *Scope, path []string) {

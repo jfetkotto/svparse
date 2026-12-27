@@ -43,7 +43,11 @@ note under it. The history of how v2.0.1 was built is in git.
       11.4.14.3), in a continuous assignment too. `sema.Reach` keeps what a
       constant condition may rule out for the instances to say. A class declared
       in a module that names something by a hierarchical name is checked for each
-      instance, from which the name starts (`Env.Within`).
+      instance, from which the name starts (`Env.Within`). A constant `case` rules
+      out its other items as an `if` does (LRM 12.5.2), and the expression of a
+      modport (LRM 25.5.4), a signal of a clocking block (LRM 14.3) and a function
+      called by a hierarchical path (LRM 13.4.1) have the types of the instance
+      they are reached in.
 - [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
       worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
       0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
@@ -54,9 +58,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/patterns-where-nothing-judges-them`: a wrong number of items (LRM
       10.9) is not reported, with or without parameters, for a pattern in a port
       connection (`u(.x('{1, 1}))`), an argument of a task or method
-      (`q.push_back('{1, 1})`), a `return`, a branch of `?:`, or a pattern that is
-      the target. Nor is a count for an array concatenation of anything but
-      literals, or in an initializer or continuous assignment (LRM 10.10).
+      (`q.push_back('{1, 1})`), a `return`, a branch of `?:`, the body of a
+      checker, or a pattern that is the target. Nor is a count for an array
+      concatenation of anything but literals (`a3 = {i, i}`), or in an initializer
+      or continuous assignment (LRM 10.10).
 - [ ] `bugfix/ref-arguments-out-of-reach`: a `ref` argument of a wrong type (LRM
       13.5.2) is not reported where a parameter decides the type and the
       subroutine is found upward by its bare name (LRM 23.8.1): `module s; logic
@@ -75,8 +80,14 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/stream-of-dynamic-parts`: an unpack stream that has a queue or
       dynamic array beside parts of a fixed size is not compared with its
       source, though the fixed parts alone may need more bits: `{>>{q, l}} = w;`
-      with 64 bits in l and 3 in w (LRM 11.4.14.3, 11.4.14.4). In a branch of a
-      constant `case` no unpack stream is judged, run or not.
+      with 64 bits in l and 3 in w (LRM 11.4.14.3, 11.4.14.4).
+- [ ] `bugfix/stream-as-an-operand`: a stream that is an operand without a cast
+      is not reported (LRM 11.4.14): `y += {>>{x}};`, `y = {>>{x}} + 1;`, `y =
+      {8'b0, {<<{x}}};`. slang reports each.
+- [ ] `bugfix/errors-in-a-branch-not-taken`: in a branch of a constant `if` that
+      is not taken an assignment, argument or comparison of incompatible types is
+      not reported (LRM 7.6, 8.22, 13.5), which it is in an item of a constant
+      `case` that is not taken: `if (0) i = some_struct;`. slang reports both.
 - [ ] `bugfix/past-in-procedural-code`: `always @(posedge c) z <= $past(a, 0);` is
       not reported: the number of ticks is one or more (LRM 16.9.3). Only
       assertions are looked at, and not the sequences and properties of a
@@ -1272,9 +1283,12 @@ note under it. The history of how v2.0.1 was built is in git.
       nothing is said (LRM 6.18); slang reports it. Already so on devel, or an
       overflow there.
 - [ ] `bugfix/virtual-interface-method-type`: a function called through a
-      virtual interface, `$bits(v.f())`, has no type (LRM 25.9). The expression
-      of a modport port reached through an interface port is worked out with
-      the values of the module it is named in (LRM 25.5.4).
+      virtual interface, an interface port or an element of an array of
+      instances, `$bits(v.f())`, has no type (LRM 25.9, 25.7). Nor has a member of
+      a generate block or of another instance in an interface reached through a
+      virtual one (`v.g.x`, `v.jj.x`), a clocking signal whose expression names
+      one, or an expression of the modport m through a port declared `interface
+      j` and connected to `i.m` (LRM 25.5.4): their widths are not checked.
 - [ ] `bugfix/interface-port-in-a-class-of-the-module`: with `module s(bus p);
       class C #(int j = 1); localparam int L = $bits(p.d); endclass`, `C#(2)::L`
       has the size for the defaults of `bus`, not for the instance connected to

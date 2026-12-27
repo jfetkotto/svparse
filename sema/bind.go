@@ -684,6 +684,9 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 }
 
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
+	if b.astray && b.leavesInstance(e) {
+		return bad(e)
+	}
 	if id, ok := e.X.(*ast.Ident); ok {
 		it := b.scope.Lookup(id.Name).Symbol
 		if valueBelow(it, id.Pos(), id) {
@@ -714,7 +717,8 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					if sym == nil && !b.quiet {
 						b.m.noteUpward(b.scope, e, path) // still to be checked
 					}
-					sym, rest, reached = s, r, env
+					sym, rest = clockvarOf(s, r)
+					reached = env
 				}
 			}
 			if sym != nil {
@@ -810,9 +814,10 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	}
 	b.env.named(b.scope, path)
 	sym, rest, env, ok := b.env.reached(path)
+	sym, rest = clockvarOf(sym, rest)
 	// A parameter is not a constant read this way, and an interface's has its
 	// own rules (see elementParameter).
-	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet && sym.Kind != SymClockingSignal {
 		return nil
 	}
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
@@ -827,6 +832,18 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	}
 	b.set.AddAll(nb.diags())
 	return x
+}
+
+// clockvarOf is sym with the names rest selected from it, and if sym is a clocking
+// block the clockvar that the first of them is, with the rest: elaboration follows
+// a name no further than what an instance or a generate block declares.
+func clockvarOf(sym *Symbol, rest []string) (*Symbol, []string) {
+	if sym != nil && sym.Kind == SymClocking && len(rest) > 0 {
+		if v, ok := sym.Child.Own(rest[0]); ok {
+			return v, rest[1:]
+		}
+	}
+	return sym, rest
 }
 
 // indexedPath is the hierarchical name e, with each constant index of an
@@ -929,14 +946,19 @@ func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
 // environment knows it, and the interface's defaults otherwise. A typedef or
 // type parameter has the type it names (LRM 6.18).
 func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
+	return b.throughInterface(x, sym, func() Type { return b.memberType(sym) })
+}
+
+// throughInterface is what f finds for interfaceMemberType.
+func (b *binder) throughInterface(x BoundExpr, sym *Symbol, f func() Type) Type {
 	if chain := interfaceChain(x); chain != nil && b.env.connected(chain[0].sym) != nil {
 		var t Type
-		b.inInterfaces(chain, func() { t = b.memberType(sym) })
+		b.inInterfaces(chain, func() { t = f() })
 		return t
 	}
 	// A virtual interface written with "#(...)": its members' types follow
 	// those values (LRM 25.9).
-	return b.inVirtualInterface(x.Type(), sym, x.Source().Pos(), func() Type { return b.memberType(sym) })
+	return b.inVirtualInterface(x.Type(), sym, x.Source().Pos(), f)
 }
 
 // memberType is the type a member of an interface has: the one a typedef or
@@ -1179,15 +1201,63 @@ func (b *binder) modportExpression(x BoundExpr, sc *Scope, name string) (Type, b
 	if o.Expr == nil {
 		return Invalid, true
 	}
-	return b.inVirtualInterface(vi, port, x.Source().Pos(), func() Type {
-		sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building, asked: b.asked, outer: b.around()}
-		be := sub.bindSelf(o.Expr)
-		b.takeCircular(sub)
-		if be == nil {
-			return Invalid
+	return b.throughInterface(x, port, func() Type { return b.typeAsDeclared(sc, o.Expr) }), true
+}
+
+// typeAsDeclared is the type of e, written in the scope sc of a declaration that
+// reports what is wrong with it. Through a virtual interface it is not known
+// which instance the declaration is in (LRM 25.9), so neither are the instances
+// that e reaches from it: a name into one has no type then, as the defaults of
+// its parameters may give a wrong one.
+func (b *binder) typeAsDeclared(sc *Scope, e ast.Expr) Type {
+	sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical, asked: b.asked, outer: b.around()}
+	if d := definitionScope(sc); d != nil && b.env != nil && !b.undecided() {
+		sub.astray = b.env.instanceOf() != d.Def
+	}
+	be := sub.bindSelf(e)
+	b.takeCircular(sub)
+	if be == nil {
+		return Invalid
+	}
+	return be.Type()
+}
+
+// leavesInstance reports whether e, "a.b" or "a[1].b.c", is a name that starts at
+// an instance, an interface port or something that is not declared here.
+func (b *binder) leavesInstance(e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = x.X
+			continue
+		case *ast.Index:
+			e = x.X
+			continue
+		case *ast.Ident:
+			sym := b.scope.Lookup(x.Name).Symbol
+			if sym != nil && sym.Kind == SymPort {
+				_, iface := Resolve(b.typeOfSymbol(sym)).(*VirtualInterface)
+				return iface
+			}
+			return sym == nil || sym.Kind == SymInstance
 		}
-		return be.Type()
-	}), true
+		return false
+	}
+}
+
+// clockvarType is the type of sym, the clockvar that d declares: that of the
+// expression it stands for (LRM 14.5), or of the signal of its name in the scope
+// around the clocking block (LRM 14.3).
+func (b *binder) clockvarType(sym *Symbol, d *ast.ClockingSignal) Type {
+	around := sym.Scope.Parent
+	if d.Expr != nil {
+		return b.typeAsDeclared(around, d.Expr)
+	}
+	signal := around.Lookup(d.Name).Symbol
+	if signal == nil || !isValueKind(signal.Kind) {
+		return Invalid
+	}
+	return b.typeOfSymbol(signal)
 }
 
 // modportPort is the symbol that stands for the port ".name(expr)" of modport mp
@@ -1244,6 +1314,11 @@ func (b *binder) interfaceDefinition(x BoundExpr, t *VirtualInterface) (*Definit
 func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	if isBlockStep(x) {
 		return b.blockMember(e, x.(*BMember), name)
+	}
+	if m, ok := x.(*BMember); ok {
+		if sym, left := clockvarOf(m.Sym, []string{name}); len(left) == 0 {
+			return &BMember{exprInfo{b.interfaceMemberType(m.X, sym), e}, x, name, sym}
+		}
 	}
 	if IsInvalid(x.Type()) {
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}

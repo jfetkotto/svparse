@@ -103,7 +103,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 	switch n := d.(type) {
 	case *ast.Variable:
 		c.checkPatternInit(s, n)
-		if _, ok := n.InitialExpr.(*ast.Streaming); ok {
+		if isStream(n.InitialExpr) {
 			c.whereWritten(func(c *checker) { c.streamValue(s, n, Reached) })
 		}
 	case *ast.Container:
@@ -407,7 +407,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Variable:
 		c.checkPatternInit(ctx.scope, n)
 		c.staticInitializer(ctx.scope, n)
-		if _, ok := n.InitialExpr.(*ast.Streaming); ok {
+		if isStream(n.InitialExpr) {
 			s := ctx.scope
 			reach := c.reach(n)
 			c.whereWritten(func(c *checker) { c.streamValue(s, n, reach) })
@@ -1313,7 +1313,7 @@ func (c *checker) subroutineDecls(s *Scope, decls []ast.Decl) {
 		if v, ok := d.(*ast.Variable); ok {
 			c.checkPatternInit(s, v)
 			c.staticInitializer(s, v)
-			if _, ok := v.InitialExpr.(*ast.Streaming); ok {
+			if isStream(v.InitialExpr) {
 				c.whereWritten(func(c *checker) { c.streamValue(s, v, Reached) })
 			}
 		}

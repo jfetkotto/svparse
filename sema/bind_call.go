@@ -189,12 +189,18 @@ func (b *binder) userCall(e *ast.Call, sym *Symbol, in *Class, path ...string) B
 		return bad(e)
 	}
 	b.checkArguments(e, sym, &calledBy{in: in, path: path, at: e.Pos()})
-	n := &BCall{exprInfo: exprInfo{b.returnTypeIn(in, sym, e.Pos()), e}, Name: sym.Name, Sym: sym, Spec: b.callClass(in, sym)}
+	var t Type
+	if in == nil {
+		t = b.calledAt(sym, sym, path, e.Pos(), func(b *binder) Type { return b.returnType(sym) })
+	} else {
+		t = b.returnTypeIn(in, sym, e.Pos())
+	}
+	n := &BCall{exprInfo: exprInfo{t, e}, Name: sym.Name, Sym: sym, Spec: b.callClass(in, sym)}
 	if in != nil && len(e.Args) > 0 && b.mayBeLeftOut() {
 		n.later = &laterActuals{e.Args, b.scope, in}
 		return n
 	}
-	n.Args, n.Formals = b.bindActuals(e.Args, sym, in)
+	n.Args, n.Formals = b.bindActuals(e.Args, sym, in, path...)
 	return n
 }
 
@@ -283,9 +289,9 @@ type formalKey struct {
 }
 
 // bindActuals binds the actual arguments args of a call of the subroutine sym,
-// reached through the class in (see userCall): its formals have the types that
-// gives them.
-func (b *binder) bindActuals(args []ast.Expr, sym *Symbol, in *Class) ([]BoundExpr, []int) {
+// reached through the class in or by the name path (see userCall): its formals have
+// the types that gives them.
+func (b *binder) bindActuals(args []ast.Expr, sym *Symbol, in *Class, path ...string) ([]BoundExpr, []int) {
 	formals := formalArgs(sym)
 	var out []BoundExpr
 	var idx []int
@@ -316,17 +322,19 @@ func (b *binder) bindActuals(args []ast.Expr, sym *Symbol, in *Class) ([]BoundEx
 		// while it is being resolved (see returnKey).
 		var ft Type
 		if formal != nil && formal.Direction != ast.DirOutput && formal.Direction != ast.DirRef {
-			find := func() Type {
+			find := func(b *binder) Type {
 				return b.signatureType(formalKey{sym, fi}, func(b *binder) Type {
 					var t Type
 					b.withScope(sym.Scope, func() { t = b.varType(&formal.Type, formal.UnpackedDims) })
 					return t
 				})
 			}
-			if in == nil {
-				ft = find()
-			} else if fsym, ok := sym.Child.Own(formal.Name); ok {
-				ft = b.typeIn(in, fsym, value.Pos(), find)
+			if fsym, ok := sym.Child.Own(formal.Name); in == nil && (!ok || len(path) < 2) {
+				ft = find(b)
+			} else if in == nil {
+				ft = b.calledAt(sym, fsym, path, value.Pos(), find)
+			} else if ok {
+				ft = b.typeIn(in, fsym, value.Pos(), func() Type { return find(b) })
 			}
 		}
 		if ft != nil {

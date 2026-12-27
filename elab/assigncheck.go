@@ -289,16 +289,18 @@ type assignChecker struct {
 	// the body has been checked, when the types of the names it used are
 	// known.
 	sized []sizedDecl
-	// untaken is set in a branch that a constant condition does not take.
-	untaken bool
+	// untaken is set in a branch that a constant condition does not take, and
+	// unmatched in an item that a constant case does not.
+	untaken, unmatched bool
 	// nested is set in the body of a module declared in the one checked.
 	nested bool
 	// branches holds the if and case statements around what is walked.
 	branches []branch
 }
 
-// branch is an if or case statement n in scope s. known is set if this instance
-// knows which branch of it is run: what is walked, if it is not untaken.
+// branch is an if or case statement n in scope s. known is set if what is walked
+// is run as far as the statement decides: this instance takes it, or which is
+// taken is known only once the design runs.
 type branch struct {
 	s     *sema.Scope
 	n     ast.Node
@@ -314,6 +316,9 @@ func (c *assignChecker) inBranch(b branch, walk func()) {
 
 // reach is how sure it is that what is walked is run (see sema.Reach).
 func (c *assignChecker) reach() sema.Reach {
+	if c.untaken || c.unmatched {
+		return sema.Unreached
+	}
 	reach := sema.Reached
 	for _, b := range c.branches {
 		if c.e.model.Decides(b.s, b.n) {
@@ -425,11 +430,20 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.TypeExpr:
 			c.noteType(s, x)
 		case *ast.Case:
-			// Which item is run is not worked out.
+			// An item that is not run is judged like the branch of an if that
+			// is not, below, but for the types in it, which are wrong whether
+			// it is run or not (LRM 6.22).
 			c.walk(s, x.Subject)
-			c.inBranch(branch{s: s, n: x}, func() {
+			item, known, runs := -1, false, false
+			if c.e.model.Decides(s, x) {
+				item, known, runs = c.inst.QueryCaseItem(s, x)
+			}
+			c.inBranch(branch{s, x, known || runs}, func() {
 				for i := range x.Items {
+					was := c.unmatched
+					c.unmatched = was || known && i != item
 					c.walk(s, &x.Items[i])
+					c.unmatched = was
 				}
 			})
 			return false
@@ -456,8 +470,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 					c.walk(s, e)
 				}
 			}
-			taken, known := c.constantCondition(s, x)
-			c.branches = append(c.branches, branch{s, x, known})
+			taken, known, runs := c.constantCondition(s, x)
+			c.branches = append(c.branches, branch{s, x, known || runs})
 			defer func() { c.branches = c.branches[:len(c.branches)-1] }()
 			if known {
 				// The branch a constant condition does not take is never
@@ -559,11 +573,11 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 // values reports what the values of the parameters decide is wrong with x (see
 // sema.Instance.CheckValues).
 func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
-	if c.nested || c.untaken && fromStream(x) {
-		return // for its own instances to say, or too wide only if it is evaluated
+	if c.nested {
+		return // for its own instances to say
 	}
 	reach := sema.Reached
-	if len(c.branches) > 0 && fromStream(x) {
+	if (len(c.branches) > 0 || c.untaken) && fromStream(x) {
 		reach = c.reach()
 	}
 	for _, d := range c.inst.CheckValues(s, x, reach) {
@@ -588,12 +602,12 @@ func fromStream(x ast.Node) bool {
 	case *ast.Variable:
 		from = x.InitialExpr
 	case *ast.Assign:
-		if _, ok := x.LHS.(*ast.Streaming); ok {
+		if _, ok := unparen(x.LHS).(*ast.Streaming); ok {
 			return true
 		}
 		from = x.RHS
 	}
-	_, ok := from.(*ast.Streaming)
+	_, ok := unparen(from).(*ast.Streaming)
 	return ok
 }
 
@@ -878,7 +892,7 @@ func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
 		case *ast.MemberSelect:
 			c.member(s, x)
 		case *ast.RangeSelect:
-			if x.Kind == ast.RangeColon {
+			if x.Kind == ast.RangeColon && !c.unmatched {
 				c.direction(s, x)
 			}
 		case *ast.Call:
@@ -941,20 +955,21 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 
 // constantCondition reports which way an if with a constant condition goes:
 // taken is whether its then branch is the one run, known whether the condition
-// is constant at all, with the parameters of this instance.
-func (c *assignChecker) constantCondition(s *sema.Scope, x *ast.If) (taken, known bool) {
+// is constant at all, with the parameters of this instance. runs is set if it
+// is not, and only the run of the design decides.
+func (c *assignChecker) constantCondition(s *sema.Scope, x *ast.If) (taken, known, runs bool) {
 	if x.Cond == nil || x.Pattern != nil {
-		return false, false
+		return false, false, x.Pattern != nil
 	}
 	v, ds := c.inst.Eval(s, x.Cond)
 	if len(ds) != 0 || v.Kind != sema.ConstInt || !v.Int.IsKnown() {
-		return false, false
+		return false, false, sema.NeedsRun(ds)
 	}
 	n, ok := v.Int.Uint64()
 	if !ok {
-		return false, false
+		return false, false, false
 	}
-	return n != 0, true
+	return n != 0, true, false
 }
 
 // hasMember reports whether a value of type t may have a member or method

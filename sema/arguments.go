@@ -246,6 +246,33 @@ func (b *binder) holds(sym *Symbol) bool {
 // formalAt is the type of the ref formal i of sym in the instance that the
 // hierarchical name path reaches from first, if elaboration knows it.
 func (b *binder) formalAt(sym *Symbol, i int, first *Symbol, path []string, at ast.Position) (Type, bool) {
+	return b.typeAt(sym, first, path, at, func(b *binder) Type { return b.refFormal(sym, i) })
+}
+
+// calledAt is the type that f finds of part, the function sym or a formal argument
+// of it, for a call by the hierarchical name path: in the instance the name reaches
+// (LRM 23.6). Where that is not known, and its parameters matter, neither is the
+// type. A function of the module the call is in is called with the values at hand.
+func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f func(b *binder) Type) Type {
+	if len(path) < 2 || b.env == nil || b.undecided() || b.m.dependsOn(part, false).fixed() {
+		return f(b)
+	}
+	first := b.scope.Lookup(path[0]).Symbol
+	if first != nil && first.Kind != SymInstance && definitionScope(sym.Scope) == definitionScope(b.scope) {
+		return f(b)
+	}
+	if !b.astray {
+		if t, sure := b.typeAt(sym, first, path, at, f); sure {
+			return t
+		}
+	}
+	return Invalid
+}
+
+// typeAt is what f finds, in the instance that the hierarchical name path reaches
+// from first, of the subroutine sym that it names. sure is false if elaboration
+// does not know the instance.
+func (b *binder) typeAt(sym, first *Symbol, path []string, at ast.Position, f func(b *binder) Type) (t Type, sure bool) {
 	b.usedHierarchy()
 	b.env.named(b.scope, path)
 	_, rest, env, ok := b.env.reached(path)
@@ -256,7 +283,7 @@ func (b *binder) formalAt(sym *Symbol, i int, first *Symbol, path []string, at a
 		env = b.env.connected(first)
 	}
 	if env == nil {
-		return b.refFormal(sym, i), false
+		return f(b), false
 	}
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: true, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
 	done, ok := b.toInstance(nb, sym, at)
@@ -264,7 +291,7 @@ func (b *binder) formalAt(sym *Symbol, i int, first *Symbol, path []string, at a
 		return nil, false
 	}
 	defer done()
-	return nb.refFormal(sym, i), true
+	return f(nb), true
 }
 
 // formalOfInterface is formalType for a subroutine of the interface that by.recv
