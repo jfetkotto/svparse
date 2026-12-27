@@ -925,6 +925,13 @@ func (b *binder) interfaceTypes(cs *Scope) []*Class {
 func (b *binder) typeParamType(sym *Symbol) Type {
 	b.enclosing(sym)
 	if b.tc != nil && b.env != nil {
+		if home := b.env.home(sym); home != b.env {
+			if home == nil {
+				return Invalid
+			}
+			defer b.useEnv(home)()
+			return b.typeParamType(sym)
+		}
 		if t, ok := b.env.Types[sym]; ok {
 			return t
 		}
@@ -1344,6 +1351,13 @@ func (b *binder) parameterType(sym *Symbol, p *ast.Parameter) Type {
 			return Invalid
 		}
 		return b.varType(&p.Type, p.UnpackedDims)
+	}
+	if home := b.env.home(sym); home != b.env {
+		if home == nil {
+			return Invalid
+		}
+		defer b.useEnv(home)()
+		return b.parameterType(sym, p)
 	}
 	// An override is the final value, so the type is its type, not the
 	// default's: "parameter N = '0" given 5 is 32 bits.

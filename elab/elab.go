@@ -335,6 +335,9 @@ type elaborator struct {
 	// is not kept for reuse. templates holds the bodies that are (see share.go).
 	events    int
 	templates map[templateKey][]*template
+	// outerIDs and outers are what outerID keeps.
+	outerIDs map[*Node]int
+	outers   map[uint64][]*Node
 	// ifaceDefs is the definitions found to have an interface port, whose bodies
 	// are looked for only once the ports are connected (see share.go).
 	ifaceDefs map[*sema.Definition]bool

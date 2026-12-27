@@ -466,7 +466,7 @@ func (b *binder) surrounding(p *Symbol, params map[*Symbol]Const, types map[*Sym
 	}
 	switch p.Kind {
 	case SymGenvar:
-		v, ok := b.env.Genvars.Lookup(p)
+		v, ok := b.env.genvar(p)
 		if !ok {
 			v, ok = b.env.Params[p]
 		}

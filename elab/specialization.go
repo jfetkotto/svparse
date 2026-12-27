@@ -15,7 +15,8 @@ import (
 // binds its body: the declaration it comes from, the values of every
 // parameter and genvar in scope, the types its type parameters stand for, and the same of every interface instance
 // connected to its interface ports, whose parameters set the widths of what is
-// read through them. Two nodes with the same key bind every
+// read through them. For a module declared inside another (LRM 23.4) it holds
+// the same of the instance around it, whose names its body can use. Two nodes with the same key bind every
 // expression to the same types, so an analysis whose result depends on nothing
 // else (its findings are reported by source position) need run on one of them.
 // The key is built from hashes of the parameter values (sema.Const.Hash), so it
@@ -42,6 +43,7 @@ func (n *Node) SpecializationKey() string {
 // use, and it is not safe for several goroutines: each has its own.
 type Keyer struct {
 	ifaces map[*Node]ifaceDigest
+	outers map[*Node]outerDigest
 	stack  []*Node // of digest, kept for the next call
 	buf    []byte
 	worked int // interface instances digested, for the tests
@@ -52,6 +54,13 @@ type Keyer struct {
 type ifaceDigest struct {
 	state digestState
 	sum   [sha256.Size]byte
+}
+
+// outerDigest stands for the instance or block around a nested module; ok is
+// false if it has no key.
+type outerDigest struct {
+	ok  bool
+	sum [sha256.Size]byte
 }
 
 type digestState uint8
@@ -76,10 +85,12 @@ func (k *Keyer) Key(n *Node) string {
 
 // compute works out the key of n from its environment and ports.
 func (k *Keyer) compute(n *Node) string {
-	ports := owningInstance(n).Ports
-	for i := range ports {
-		if ifc := connectedInterface(&ports[i]); ifc != nil && !k.digest(ifc) {
-			return ""
+	for at := n; at != nil; at = outerNode(at) {
+		ports := owningInstance(at).Ports
+		for i := range ports {
+			if ifc := connectedInterface(&ports[i]); ifc != nil && !k.digest(ifc) {
+				return ""
+			}
 		}
 	}
 	buf, ok := k.appendKey(k.buf[:0], n)
@@ -142,10 +153,12 @@ func (k *Keyer) digest(root *Node) bool {
 // through its port ("p.i.W") and a defparam can set apart (LRM 23.10.1).
 func eachPart(n *Node, f func(*Node)) {
 	if !n.keyed {
-		ports := owningInstance(n).Ports
-		for i := range ports {
-			if ifc := connectedInterface(&ports[i]); ifc != nil {
-				f(ifc)
+		for at := n; at != nil; at = outerNode(at) {
+			ports := owningInstance(at).Ports
+			for i := range ports {
+				if ifc := connectedInterface(&ports[i]); ifc != nil {
+					f(ifc)
+				}
 			}
 		}
 	}
@@ -213,6 +226,11 @@ func (k *Keyer) appendKey(buf []byte, n *Node) ([]byte, bool) {
 	for sym, v := range n.Env.Params {
 		vals = append(vals, entry{'p', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
+	for sym, unset := range n.Env.Unset {
+		if unset {
+			vals = append(vals, entry{'u', uintptr(unsafe.Pointer(sym)), 0}) // not its default
+		}
+	}
 	own := definitionOf(n.Scope)
 	for sym, v := range n.Env.Genvars.All() {
 		// An instance carries the genvars of the loops around it, which its
@@ -224,6 +242,9 @@ func (k *Keyer) appendKey(buf []byte, n *Node) ([]byte, bool) {
 		vals = append(vals, entry{'v', uintptr(unsafe.Pointer(sym)), v.Hash()})
 	}
 	for sym, t := range n.Env.Types {
+		if typeOfABlock(n, sym) {
+			continue
+		}
 		vals = append(vals, entry{'t', uintptr(unsafe.Pointer(sym)), sema.Fingerprint(t)})
 	}
 	slices.SortFunc(vals, func(a, b entry) int {
@@ -258,7 +279,46 @@ func (k *Keyer) appendKey(buf []byte, n *Node) ([]byte, bool) {
 		buf = putKey(buf, uint64(i))
 		buf = append(buf, d.sum[:]...)
 	}
+	if out := outerNode(n); out != nil {
+		d := k.outer(out)
+		if !d.ok {
+			return buf, false
+		}
+		buf = append(buf, 'o')
+		buf = append(buf, d.sum[:]...)
+	}
 	return buf, true
+}
+
+// outer is the digest of n, which is around a nested module, worked out once
+// for all the instances in it. The interface instances its ports are connected
+// to have theirs already.
+func (k *Keyer) outer(n *Node) outerDigest {
+	if d, ok := k.outers[n]; ok {
+		return d
+	}
+	var d outerDigest
+	if n.keyed {
+		d.ok, d.sum = n.key != "", sha256.Sum256([]byte(n.key))
+	} else {
+		var buf []byte // k.buf holds the key this is a part of
+		buf, d.ok = k.appendKey(nil, n)
+		d.sum = sha256.Sum256(buf)
+	}
+	if k.outers == nil {
+		k.outers = map[*Node]outerDigest{}
+	}
+	k.outers[n] = d
+	return d
+}
+
+// typeOfABlock reports whether sym is a type parameter of a generate block in
+// the instance n, whose environment holds it from when the block is built. n's
+// own body cannot name it, and it follows from what else the environment has: a
+// key made while the body is built, as that of a nested module's instance is,
+// must be the one made later.
+func typeOfABlock(n *Node, sym *sema.Symbol) bool {
+	return n.Kind == KindInstance && sym.Scope != nil && sym.Scope.Kind == sema.ScopeGenerate
 }
 
 // putKey appends x to a key as eight bytes.
