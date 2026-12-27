@@ -220,6 +220,12 @@ type BCast struct {
 	exprInfo
 	Kind CastKind
 	X    BoundExpr
+	// unsure marks a cast to a type or size that is not known here, so that
+	// its value is not either.
+	unsure bool
+	// over marks a cast to a size past any type of this tool of an operand
+	// that is worked out in that many bits.
+	over bool
 }
 
 // BInside is "X inside {Ranges}"; a range is a BRange.

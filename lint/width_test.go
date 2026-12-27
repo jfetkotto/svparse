@@ -40,6 +40,12 @@ func TestWidthTable(t *testing.T) {
 		{"real is skipped", "r = a16;", false, false},
 		{"cast to the target width", "q8 = 8'(a16);", false, false},
 		{"signed cast", "q8 = $signed(a16);", true, false},
+		// A cast works its operand out in its own width (LRM 6.24.1) and is as
+		// wide as it says, whatever the operand is.
+		{"cast that keeps a carry", "q4 = 8'(4'd15 + 4'd1);", true, false},
+		{"cast of a wide sum to the target width", "q8 = 8'(a16 + a16);", false, false},
+		{"cast of a narrow sum to the target width", "q16 = 16'(a8 + a8);", false, false},
+		{"cast of a sum wider than the target", "q8 = 16'(a8 + a8);", true, false},
 	}
 	for _, c := range cases {
 		src := `module top #(parameter P = 100, parameter BIG = 40) (input sel, input [7:0] a8, input [15:0] a16, input int i32,
