@@ -73,7 +73,7 @@ type heldValue struct {
 // another, and nil if x itself will do or none does for all. It is found when x
 // is bound, as that is all that most sets need.
 func leftIn(x BoundExpr, types []memberTypes) (in BoundExpr, several bool) {
-	if !IsIntegral(x.Type()) || !takesWidth(x) {
+	if !IsIntegral(x.Type()) || !takesWidth(x) && !takesSign(x) {
 		return nil, false
 	}
 	var t Type
@@ -147,7 +147,7 @@ func (b *binder) hold(be BoundExpr) (BoundExpr, bool) {
 	case *BLiteral:
 		return n, true
 	case *BUnary:
-		if !takesWidth(n) {
+		if n.Op != "+" && n.Op != "-" && n.Op != "~" {
 			break
 		}
 		x, ok := b.hold(n.X)
@@ -294,9 +294,10 @@ type caseExpr struct {
 	src  ast.Expr
 	item int // the index of the case item it is written in
 	be   BoundExpr
-	own  int // its width, if takes is not set
-	// takes says that its value rests on the width it is worked out in.
-	takes bool
+	own  int // the width of its self-determined type, if integral
+	// width and sign say that its value rests on the width it is worked out
+	// in, and on whether that is unsigned (see takesWidth and takesSign).
+	width, sign bool
 	// ds is what binding it found, reported once the search gets to it, as
 	// an item after the matching one is not evaluated (LRM 12.5). limit and
 	// gaveUp are what it left in the environment.
@@ -404,7 +405,7 @@ func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
 			all = false
 			return
 		}
-		e.own, e.takes = own, takesWidth(e.be)
+		e.own, e.width, e.sign = own, takesWidth(e.be), takesSign(e.be)
 		w, signed, four = max(w, own), signed && IsSigned(et), four || IsFourState(et)
 	})
 	if w == 0 {
@@ -442,10 +443,17 @@ func (b *binder) reach(e *caseExpr) {
 
 // comparable reports whether comparing the subject with the item e gives the
 // same whatever the types are that caseType did not know. They could make the
-// type wider, which is nothing to operands that have a value of their own, or
-// unsigned, which is nothing to two of the same width.
+// type wider, or unsigned if it is signed. The first is nothing to operands that
+// have a value of their own, and the second nothing to those of them that have
+// the same width and extend no operand with its sign.
 func (c *boundCase) comparable(e *caseExpr) bool {
-	return c.all || !c.subj.takes && !e.takes && (!IsSigned(c.typ) || c.subj.own == e.own)
+	switch {
+	case c.all:
+		return true
+	case c.subj.width || e.width:
+		return false
+	}
+	return !IsSigned(c.typ) || c.subj.own == e.own && !c.subj.sign && !e.sign
 }
 
 // caseValue gives v, the value of an expression of c, the width and sign that c

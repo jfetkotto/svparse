@@ -42,6 +42,11 @@ note under it. The history of how v2.0.1 was built is in git.
       selector's own width: `case (a + b) 0: 1: 2: 3:` with 2-bit a and b is
       complete to it, though the sum is worked out in 32 bits and can be 6
       (LRM 12.5). A lost finding. Already so on devel.
+- [ ] `bugfix/unknown-condition-beside-unsigned`: `?:` with an x or z condition
+      merges its operands before they are extended to the type they are worked
+      out in: `(1'bx ? 1'sb1 : 4'sb0001) == 4'b0001` is x and should be 1, as
+      beside an unsigned operand both are 4'b0001 (LRM 11.4.11, 11.8.2). Every
+      operator has it, and so have `case` and `inside`. Already so on devel.
 - [ ] `feature/constant-case-of-other-types`: a `case` on a real, or with a real
       item that the search gets to, is refused in a constant function and picks
       no branch in a generate without a word (LRM 12.5, 27.5), as is a generate
