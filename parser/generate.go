@@ -243,7 +243,8 @@ func (p *parser) parseGenerateCase() ([]ast.Decl, bool) {
 }
 
 // caseItemValues collects the match values up to the ':' that ends them,
-// leaving the cursor on that colon. A '?' in a value claims the next ':'.
+// leaving the cursor on that colon. A '?' in a value claims the next ':'; those
+// inside brackets are between themselves (LRM 27.5, 11.4.11).
 func (p *parser) caseItemValues() ([]preprocessor.Token, bool) {
 	depth, quest := 0, 0
 	for i := p.pos; i < len(p.toks); i++ {
@@ -255,7 +256,9 @@ func (p *parser) caseItemValues() ([]preprocessor.Token, bool) {
 				depth--
 			}
 		case token.KindQuest:
-			quest++
+			if depth == 0 {
+				quest++
+			}
 		case token.KindColon:
 			if depth == 0 {
 				if quest > 0 {

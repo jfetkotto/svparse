@@ -2275,7 +2275,10 @@ func sizeCast(n *BCast, w int64, known bool) {
 }
 
 // takesWidth reports whether the value of be, which is integral, may be another
-// in the width of what it is assigned to (see propagate) than in its own.
+// in the width of what it is assigned to (see propagate) than in its own. It
+// asks about the width alone: be keeps its own signedness, as the right side of
+// an assignment does (LRM 10.7). Where an operand beside be can make it unsigned
+// ask takesSign too.
 func takesWidth(be BoundExpr) bool {
 	switch n := be.(type) {
 	case *BLiteral:
@@ -2290,6 +2293,30 @@ func takesWidth(be BoundExpr) bool {
 		return arithOps[n.Op] || shiftOps[n.Op]
 	case *BCond:
 		return takesWidth(n.Then) || takesWidth(n.Else)
+	}
+	return false
+}
+
+// takesSign reports whether the value of be, which is signed and takesWidth does
+// not hold for, may be another beside an unsigned operand: be is then unsigned,
+// and so an operand in it that is narrower is extended with zeros and not with
+// its sign (LRM 11.8.1, 11.8.2). "4'shf | 8'sh00" is 8'hff, but 8'h0f beside
+// 8'h0f. If be is not signed those operands are extended with zeros already.
+func takesSign(be BoundExpr) bool {
+	if !IsSigned(be.Type()) {
+		return false
+	}
+	of := func(x BoundExpr) bool { return widthOf(x.Type()) < widthOf(be.Type()) || takesSign(x) }
+	switch n := be.(type) {
+	case *BUnary:
+		return n.Op == "+" && of(n.X)
+	case *BBinary:
+		switch n.Op {
+		case "&", "|", "^":
+			return of(n.X) || of(n.Y)
+		}
+	case *BCond:
+		return of(n.Then) || of(n.Else)
 	}
 	return false
 }
@@ -2341,6 +2368,8 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 			n.Ranges = append(n.Ranges, be)
 		}
 	}
+	n.types = setTypes(x, n.Ranges)
+	n.left, n.several = leftIn(x, n.types)
 	return n
 }
 

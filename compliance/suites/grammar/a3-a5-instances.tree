@@ -138,3 +138,12 @@
   (import p::*)
   (import q::x)
   (port input b))
+//= a conditional operator in the items of a case generate
+(module m
+  (gen-case P
+    (item [(paren (?: (> P 1) 2 3))]
+      (gen-block a))
+    (item [(?: P (paren (?: Q 1 2)) 3) (concat (?: P 1'b1 1'b0)) (range: A (paren (?: P 3 2)) 0)]
+      (gen-block b))
+    (item default
+      (gen-block bare))))

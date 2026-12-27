@@ -47,6 +47,8 @@ func TestLatchAnalysis(t *testing.T) {
 		{"casez leaves a value out", "casez (s) 2'b1?: y = 1; 2'b01: y = 2; endcase", []string{"y"}},
 		{"an x in a casez item is no wildcard", "casez (s) 2'b1x: y = 1; 2'b0?: y = 2; endcase", []string{"y"}},
 		{"a wildcard is not one in a plain case", "case (s) 2'b1?: y = 1; 2'b0?: y = 2; endcase", []string{"y"}},
+		{"a constant selector with the carry of the item", "case (4'hf + 4'h1) 5'd16: y = 1; endcase", nil},
+		{"a constant selector whose carry a later item keeps", "case (4'hf + 4'h1) 4'h0: y = 1; 5'd16: if (e) y = 1; endcase", []string{"y"}},
 		{"an item wider than the selector", "casez (s) 3'b1??: y = 1; 2'b0?: y = 2; endcase", []string{"y"}},
 	}
 	for _, c := range cases {

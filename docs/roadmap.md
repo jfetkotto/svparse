@@ -31,13 +31,29 @@ note under it. The history of how v2.0.1 was built is in git.
       extended with its sign into an unsigned type. A cast to a type parameter
       whose type is not known has no value, where it had that of the operand,
       and one to more than 2^20 bits is a limit if the operand needs them.
-- [ ] `bugfix/case-and-inside-operand-widths`: the operands of `inside` and of a
-      constant `case` are worked out in their own bits, a silent wrong value:
-      `(4'hf + 4'h1) inside {0}` is true and `case (4'hf + 4'h1) 5'd16:` does
-      not match, in a generate and in a constant function. `inside` compares
-      integral values with `==?` (LRM 11.4.13), which takes both to the larger
-      width (LRM 11.6.1), and a `case` takes all of its expressions to the
-      longest (LRM 12.5). slang does both. Already so on devel.
+- [x] `bugfix/case-and-inside-operand-widths`: the expressions of a constant
+      `case`, `casez` or `casex` and of a case generate are worked out in the
+      width of the longest, and unsigned if any is (LRM 12.5, 27.5), and each
+      comparison of `inside` and `case ... inside` in that of its own two
+      operands (LRM 11.4.13, 12.5.4). `(4'hf + 4'h1) inside {5'd16}` is true
+      and `case (4'hf + 4'h1) 5'd16:` matches, where the carry was lost.
+- [ ] `bugfix/complete-case-in-the-width-of-its-items`: `latch-inferred` takes a
+      case without a default to name every value of its selector in the
+      selector's own width: `case (a + b) 0: 1: 2: 3:` with 2-bit a and b is
+      complete to it, though the sum is worked out in 32 bits and can be 6
+      (LRM 12.5). A lost finding. Already so on devel.
+- [ ] `bugfix/unknown-condition-beside-unsigned`: `?:` with an x or z condition
+      merges its operands before they are extended to the type they are worked
+      out in: `(1'bx ? 1'sb1 : 4'sb0001) == 4'b0001` is x and should be 1, as
+      beside an unsigned operand both are 4'b0001 (LRM 11.4.11, 11.8.2). Every
+      operator has it, and so have `case` and `inside`. Already so on devel.
+- [ ] `feature/constant-case-of-other-types`: a `case` on a real, or with a real
+      item that the search gets to, is refused in a constant function and picks
+      no branch in a generate without a word (LRM 12.5, 27.5), as is a generate
+      `case (type(T))` (LRM 6.23). `inside` with a string or a real operand,
+      which it compares with `==` (LRM 11.4.13), has no value. slang evaluates
+      all of them. For a string see `bugfix/constant-string-index-and-case`.
+      Already so on devel.
 - [ ] `bugfix/size-cast-of-no-bits`: a size of zero or less written as a literal
       or an expression, `0'(x)` and `(2-2)'(x)`, is not reported (LRM 6.24.1);
       that of a parameter, `Z'(x)`, is, as a parameter that is no type.
@@ -117,12 +133,14 @@ note under it. The history of how v2.0.1 was built is in git.
       constant count (LRM 11.4.12.1).
 - [ ] `bugfix/string-to-a-vector-argument`: a string passed to an argument that
       is a vector is not reported as needing a cast (LRM 6.16, 13.5).
-- [ ] `bugfix/inside-with-mixed-signs`: `inside` with signed and unsigned
-      operands differs from slang at every width: `16'sh8001 inside {4'd9,
-      [32'd7:N]}` with an N of `8'sd-5`. svparse compares pair by pair, slang
-      seems to extend all operands by one common type. To read: "the OR reduction
-      of all the comparisons" (LRM 11.4.13), 11.6 (Table 11-21) and 11.8; to try:
-      Verilator.
+- [x] `bugfix/inside-with-mixed-signs`: ruled: `inside` compares member by
+      member, so that the width and sign of one are nothing to how another is
+      compared. Its value is "the OR reduction of all the comparisons in the
+      set" (LRM 11.4.13), and each `==?`, `>=` or `<=` extends its own two
+      operands (LRM 11.4.6, 11.6.1, 11.8.1). `4'shf inside {8'shff, 8'h01}` is
+      true. slang takes the left side and the whole set to one width and sign,
+      and Verilator to one width but signs by member; `setTypes` in `sema` is
+      where to change it.
 - [ ] `bugfix/compare-with-an-overwide-parameter`: with `localparam type T =
       type({200000{8'h41}}); localparam T W = ...;` the comparison `(1 ? 8'd3 :
       W) == 3` says that its operands are not constant (LRM 11.2.1). They are:

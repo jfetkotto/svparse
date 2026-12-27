@@ -409,6 +409,8 @@ func TestCorpusLint(t *testing.T) {
 
 // FuzzLint runs the whole front end and every rule on arbitrary source.
 func FuzzLint(f *testing.F) {
+	// A case whose selector is constant, which a rule follows (LRM 12.5).
+	f.Add("module m; logic y; int v; localparam N = 3; always_comb case (4'hf + 4'h1) 5'd16, nosuch: y = 1; 1.5: y = 0; (N-3)'(1): y = 1; v: y = 0; {200000{8'h41}}: y = 1; endcase always_comb case (N) 2: y = 1; 'x: y = 0; endcase endmodule")
 	// Text wider than a vector (LRM 5.9, 6.16).
 	f.Add("module m; localparam string S = {200000{\"a\"}}; localparam P = {200000{\"a\"}}; logic [7:0] v; string s; always_comb begin v = P; s = {S, P}; if (v == P) v = '0; case (v) P: v = 1; default: v = {P, v}; endcase end initial $display(S, P); endmodule")
 	// A callee above a value of its name in a package (LRM 26.2), and local

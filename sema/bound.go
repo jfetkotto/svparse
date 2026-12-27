@@ -228,11 +228,18 @@ type BCast struct {
 	over bool
 }
 
-// BInside is "X inside {Ranges}"; a range is a BRange.
+// BInside is "X inside {Ranges}"; a range is a BRange. Each member has the type
+// it is compared with X in, but X has its own, as that of one comparison need
+// not be that of another (LRM 11.4.13).
 type BInside struct {
 	exprInfo
 	X      BoundExpr
 	Ranges []BoundExpr
+	// types are those of each member's comparisons, and left and several what
+	// leftIn gives for them.
+	types   []memberTypes
+	left    BoundExpr
+	several bool
 }
 
 // BRange is "[Lo:Hi]" in an inside set.

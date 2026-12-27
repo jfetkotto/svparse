@@ -104,34 +104,29 @@ func truthy(c sema.Const) bool {
 }
 
 func (e *elaborator) generateCase(n *Node, sc *sema.Scope, g *ast.GenerateCase) {
-	subj, ok := e.evalIn(n, sc, g.Expr, n.Env)
-	if !ok {
-		return
-	}
-	var deflt *ast.GenerateBlock
+	var exprs []ast.Expr
+	var bodies []*ast.GenerateBlock // of the item each is in
+	var selected *ast.GenerateBlock
 	for i := range g.Items {
 		item := &g.Items[i]
 		if item.Default {
-			deflt = item.Body
+			selected = item.Body
 			continue
 		}
 		for _, x := range item.Exprs {
-			v, ok := e.evalIn(n, sc, x, n.Env)
-			if !ok {
-				return
-			}
-			equal, known := sema.CaseEqual(subj, v)
-			if !known {
-				return
-			}
-			if equal {
-				e.block(n, sc, item.Body, nil, "")
-				return
-			}
+			exprs, bodies = append(exprs, x), append(bodies, item.Body)
 		}
 	}
-	if deflt != nil {
-		e.block(n, sc, deflt, nil, "")
+	match, ok, ds := e.model.EvalCase(sc, g.Expr, exprs, n.Env)
+	e.addAll(ds)
+	if !ok {
+		return
+	}
+	if match >= 0 {
+		selected = bodies[match]
+	}
+	if selected != nil {
+		e.block(n, sc, selected, nil, "")
 	}
 }
 

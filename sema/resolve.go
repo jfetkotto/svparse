@@ -40,6 +40,9 @@ type typeCache struct {
 	// a function's body another type ("bit [N-1:0] p"). Made when first
 	// needed, as most instances call no function.
 	boundExprs map[boundKey]BoundExpr
+	// boundCases is the same for its case statements, whose expressions are
+	// bound together.
+	boundCases map[*ast.Case]*boundCase
 	// signatures holds the return and formal argument types of subroutines
 	// (see signatureType).
 	signatures map[signatureKey]Type
