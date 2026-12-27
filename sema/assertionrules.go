@@ -119,8 +119,8 @@ func (c *nameChecker) constRange(s *Scope, lo, hi ast.Expr) (int64, int64, bool)
 	if l, ok := hi.(*ast.Literal); ok && l.Kind == ast.LitUnbounded {
 		return 0, 0, false
 	}
-	a, _ := c.m.Eval(s, lo, nil)
-	b, _ := c.m.Eval(s, hi, nil)
+	a, _ := c.ask().Eval(s, lo)
+	b, _ := c.ask().Eval(s, hi)
 	if a.Kind != ConstInt || b.Kind != ConstInt {
 		return 0, 0, false
 	}
@@ -139,18 +139,14 @@ func (c *nameChecker) sequenceOperators(s *Scope, e ast.Expr, formals map[string
 					c.assertErr("16.7", b.Pos(), "a cycle delay is a constant expression")
 				}
 			}
-			if lo, hi, ok := c.constRange(s, n.Min, n.Max); ok && lo > hi {
-				c.assertErr("16.7", n.Pos(), "the range of a cycle delay runs from low to high")
-			}
+			c.whereWritten(func(c *nameChecker) { c.sequenceValues(s, n, formals) })
 		case *ast.SeqRepeat:
 			for _, b := range []ast.Expr{n.Min, n.Max} {
 				if b != nil && c.nonConstant(s, b, formals) {
 					c.assertErr("16.9.2", b.Pos(), "a repetition count is a constant expression")
 				}
 			}
-			if lo, hi, ok := c.constRange(s, n.Min, n.Max); ok && lo > hi {
-				c.assertErr("16.9.2", n.Pos(), "the range of a repetition runs from low to high")
-			}
+			c.whereWritten(func(c *nameChecker) { c.sequenceValues(s, n, formals) })
 		case *ast.Call:
 			c.sampledArgs(s, n, formals)
 		case *ast.MemberSelect:
@@ -166,19 +162,68 @@ func (c *nameChecker) sequenceOperators(s *Scope, e ast.Expr, formals map[string
 	})
 }
 
+// mentionsAny reports whether one of es names something in set.
+func mentionsAny(set map[string]bool, es ...ast.Expr) bool {
+	found := false
+	for _, e := range es {
+		ast.Inspect(e, func(x ast.Node) bool {
+			if id, ok := x.(*ast.Ident); ok && set[canonName(id.Name)] {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+// sequenceConstants is sequenceValues for all that is in e.
+func (c *nameChecker) sequenceConstants(s *Scope, e ast.Expr, formals map[string]bool) {
+	ast.Inspect(e, func(x ast.Node) bool {
+		c.sequenceValues(s, x, formals)
+		return true
+	})
+}
+
+// pastTicks reports whether n is a call of $past with a number of ticks.
+func pastTicks(n *ast.Call) bool {
+	id, ok := n.Func.(*ast.Ident)
+	return ok && id.Name == "$past" && len(n.Args) >= 2 && n.Args[1] != nil
+}
+
 // sampledArgs checks the count argument of $past (LRM 16.9.3).
 func (c *nameChecker) sampledArgs(s *Scope, n *ast.Call, formals map[string]bool) {
-	id, ok := n.Func.(*ast.Ident)
-	if !ok || id.Name != "$past" || len(n.Args) < 2 || n.Args[1] == nil {
+	if !pastTicks(n) {
 		return
 	}
 	if c.nonConstant(s, n.Args[1], formals) {
 		c.assertErr("16.9.3", n.Args[1].Pos(), "the number of ticks of $past is a constant expression")
 		return
 	}
-	if v, _ := c.m.Eval(s, n.Args[1], nil); v.Kind == ConstInt {
-		if k, ok := v.Int64(); ok && k < 1 {
-			c.assertErr("16.9.3", n.Args[1].Pos(), "the number of ticks of $past is at least 1")
+	c.whereWritten(func(c *nameChecker) { c.sequenceValues(s, n, formals) })
+}
+
+// sequenceValues checks the values of the constants of a delay, a repetition or
+// a call of $past: a range runs from low to high (LRM 16.7, 16.9.2), and $past
+// goes back at least one tick (LRM 16.9.3). One that rests on a formal argument
+// has the value each instance of the sequence or property gives it (LRM 16.8).
+func (c *nameChecker) sequenceValues(s *Scope, n ast.Node, formals map[string]bool) {
+	switch n := n.(type) {
+	case *ast.SeqDelay:
+		if lo, hi, ok := c.constRange(s, n.Min, n.Max); ok && lo > hi && !mentionsAny(formals, n.Min, n.Max) {
+			c.assertErr("16.7", n.Pos(), "the range of a cycle delay runs from low to high")
+		}
+	case *ast.SeqRepeat:
+		if lo, hi, ok := c.constRange(s, n.Min, n.Max); ok && lo > hi && !mentionsAny(formals, n.Min, n.Max) {
+			c.assertErr("16.9.2", n.Pos(), "the range of a repetition runs from low to high")
+		}
+	case *ast.Call:
+		if !pastTicks(n) || mentionsAny(formals, n.Args[1]) {
+			return
+		}
+		if v, _ := c.ask().Eval(s, n.Args[1]); v.Kind == ConstInt {
+			if k, ok := v.Int64(); ok && k < 1 {
+				c.assertErr("16.9.3", n.Args[1].Pos(), "the number of ticks of $past is at least 1")
+			}
 		}
 	}
 }

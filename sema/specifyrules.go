@@ -71,13 +71,7 @@ func (c *nameChecker) specifyRules(s *Scope, n *ast.Specify) {
 				add("30.4", out.Pos(), "a path destination is an output or inout port")
 			}
 		}
-		if !p.Full && len(p.Inputs) == 1 && len(p.Outputs) == 1 {
-			wi, oki := c.terminalWidth(s, p.Inputs[0])
-			wo, oko := c.terminalWidth(s, p.Outputs[0])
-			if oki && oko && wi != wo {
-				add("30.4.5", p.Pos(), "a parallel path joins terminals of one width, not "+itoaWidth(wi)+" and "+itoaWidth(wo)+"")
-			}
-		}
+		c.whereWritten(func(c *nameChecker) { c.parallelPath(s, p) })
 		for _, dl := range p.Delays {
 			ast.Inspect(dl, func(x ast.Node) bool {
 				if id, ok := x.(*ast.Ident); ok {
@@ -88,6 +82,20 @@ func (c *nameChecker) specifyRules(s *Scope, n *ast.Specify) {
 				return true
 			})
 		}
+	}
+}
+
+// parallelPath checks that the two terminals of a parallel path have one width
+// (LRM 30.4.5).
+func (c *nameChecker) parallelPath(s *Scope, p *ast.PathDecl) {
+	if p.Full || len(p.Inputs) != 1 || len(p.Outputs) != 1 {
+		return
+	}
+	wi, oki := c.terminalWidth(s, p.Inputs[0])
+	wo, oko := c.terminalWidth(s, p.Outputs[0])
+	if oki && oko && wi != wo {
+		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "30.4.5", Severity: diag.Error, Range: p.Pos(),
+			Message: "a parallel path joins terminals of one width, not " + itoaWidth(wi) + " and " + itoaWidth(wo)})
 	}
 }
 
@@ -102,7 +110,7 @@ func (c *nameChecker) terminalWidth(s *Scope, e ast.Expr) (int, bool) {
 	if sym == nil {
 		return 0, false
 	}
-	t, ds := c.m.TypeOf(sym)
+	t, ds := c.ask().TypeOf(sym)
 	if t == nil || len(ds) > 0 {
 		return 0, false
 	}

@@ -105,6 +105,56 @@ func (r Range) Size() int {
 	return r.Right - r.Left + 1
 }
 
+// openBound is the left bound of a range that a parameter decides, in types
+// worked out where no parameter has a value (see Env.open). Its size is more
+// than any type may have, so that no width or count is made of it by mistake,
+// and few enough bits for the arithmetic on sizes not to overflow. Such a type
+// stays in the environment it was made in.
+const openBound = 1 << 33
+
+var openRange = Range{openBound, 0}
+
+func (r Range) open() bool { return r.Left == openBound }
+
+// openSize reports whether the size of t, or of anything in it, is one a
+// parameter decides (see openBound).
+func openSize(t Type) bool { return openSizeIn(t, map[Type]bool{}) }
+
+func openSizeIn(t Type, seen map[Type]bool) bool {
+	switch t := Resolve(t).(type) {
+	case *Integral:
+		return t.Range.open()
+	case *Enum:
+		return openSizeIn(t.Base, seen)
+	case *PackedArray:
+		return t.Range.open() || openSizeIn(t.Elem, seen)
+	case *UnpackedArray:
+		return t.Range.open() || openSizeIn(t.Elem, seen)
+	case *DynamicArray, *Queue:
+		return openSizeIn(elemOf(t), seen)
+	case *AssocArray:
+		return openSizeIn(t.Elem, seen) || t.Index != nil && openSizeIn(t.Index, seen)
+	case *Struct:
+		return openMembers(t, t.Members, seen)
+	case *Union:
+		return openMembers(t, t.Members, seen)
+	}
+	return false
+}
+
+func openMembers(t Type, members []Member, seen map[Type]bool) bool {
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	for _, m := range members {
+		if openSizeIn(m.Type, seen) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r Range) String() string { return fmt.Sprintf("[%d:%d]", r.Left, r.Right) }
 
 // maxWidth bounds a vector's width and any count of bits (a packed array, a
@@ -238,7 +288,7 @@ func NewIntegral(b Base) *Integral { return &Integral{Base: b, Signed: b.default
 // Vector returns a bit, logic or reg vector. It returns Invalid for any other
 // base or for an absurd size.
 func Vector(b Base, signed bool, r Range) Type {
-	if !b.vector() || r.Size() > maxWidth || r.Size() < 1 {
+	if !b.vector() || r.Size() > maxWidth && !r.open() || r.Size() < 1 {
 		return Invalid
 	}
 	if r.Right == 0 && r.Left >= 0 && r.Left < len(vectors) {
@@ -966,7 +1016,7 @@ func bitsIn(t Type, limit, depth int, memo *typeMemo[Type, sized]) (int, bool) {
 	}
 	switch t := Resolve(t).(type) {
 	case *Integral:
-		return t.Width(), true
+		return t.Width(), !t.Range.open()
 	case *Real:
 		return t.Bits(), true
 	case *Enum:
@@ -1223,12 +1273,13 @@ func Equivalent(a, b Type) bool {
 	if packedLike(a) && packedLike(b) {
 		wa, okA := Bits(a)
 		wb, okB := Bits(b)
-		return okA && okB && wa == wb && IsSigned(a) == IsSigned(b) && IsFourState(a) == IsFourState(b)
+		same := okA && okB && wa == wb || (!okA || !okB) && (openSize(a) || openSize(b))
+		return same && IsSigned(a) == IsSigned(b) && IsFourState(a) == IsFourState(b)
 	}
 	switch a := a.(type) {
 	case *UnpackedArray:
 		b, ok := b.(*UnpackedArray)
-		return ok && a.Range.Size() == b.Range.Size() && Equivalent(a.Elem, b.Elem)
+		return ok && !sizesDiffer(a, b) && Equivalent(a.Elem, b.Elem)
 	case *DynamicArray:
 		b, ok := b.(*DynamicArray)
 		return ok && Equivalent(a.Elem, b.Elem)
@@ -1347,7 +1398,7 @@ func Assignment(dst, src Type) Compat {
 func sizesDiffer(dst, src Type) bool {
 	d, ok1 := dst.(*UnpackedArray)
 	s, ok2 := src.(*UnpackedArray)
-	return ok1 && ok2 && d.Range.Size() != s.Range.Size()
+	return ok1 && ok2 && d.Range.Size() != s.Range.Size() && !d.Range.open() && !s.Range.open()
 }
 
 func isSequence(t Type) bool {
@@ -1396,7 +1447,7 @@ func Castable(dst, src Type) bool {
 			return s.DerivesFrom(d) || d.DerivesFrom(s)
 		}
 	}
-	return Assignment(dst, src) != Incompatible || bitStreamCast(dst, src)
+	return Assignment(dst, src) != Incompatible || bitStreamCast(dst, src) || openSize(dst) || openSize(src)
 }
 
 // AssignmentOf is Assignment for the value of the expression e of type src: a

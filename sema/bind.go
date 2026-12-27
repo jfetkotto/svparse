@@ -726,7 +726,9 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 					// by the definition's defaults, and what they would
 					// report is left to the instance itself.
 					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical, outer: b.around()}
-					if reached != nil {
+					if b.undecided() {
+						nb.env, nb.tc = b.env, b.tc
+					} else if reached != nil {
 						nb.env, nb.tc = reached, reached.types()
 						done, ok := b.toInstance(nb, sym, e.Pos())
 						if !ok {
@@ -2040,7 +2042,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 			count++
 		case isSequence(Resolve(t)) && Assignment(elem, elemOf(Resolve(t))) == Assignable:
 			spread = true
-			if ua, fixed := Resolve(t).(*UnpackedArray); fixed {
+			if ua, fixed := Resolve(t).(*UnpackedArray); fixed && !ua.Range.open() {
 				count += ua.Range.Size()
 			} else {
 				counted = false
@@ -2052,7 +2054,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 		n.Elems = append(n.Elems, be)
 		n.Spread = append(n.Spread, spread)
 	}
-	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && count != ua.Range.Size() {
+	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && !ua.Range.open() && count != ua.Range.Size() {
 		b.errorf(diag.CodeIncompatibleTypes, "10.10", e.Pos(), "the concatenation has %d elements for %d", count, ua.Range.Size())
 		ok = false
 	}
@@ -2576,6 +2578,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	}
 	var typed []typedValue
 	rng, fixed := fixedArrayRange(t)
+	openCount := rng.open() // the items or elements are as many as a parameter says
 	for _, it := range p.Items {
 		switch it := it.(type) {
 		case *ast.PatternItem:
@@ -2610,6 +2613,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				break
 			}
 			count, ok := b.constInt(it.Count)
+			if !ok && b.undecided() {
+				openCount = true
+				positional.add(it.Elems, 1)
+				break
+			}
 			if !ok || count < 0 {
 				return n
 			}
@@ -2677,6 +2685,29 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		count = len(memberTypes)
 	default:
 		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
+	}
+	if openCount {
+		if uniform == nil {
+			return n // which member takes which item is not known
+		}
+		// Whether the items are as many as the elements is for each instance to
+		// say; that each is a value of an element, and that no index is given
+		// twice, is not.
+		for _, r := range positional.runs {
+			for _, value := range r.items {
+				b.bindNested(uniform, value, scale)
+			}
+		}
+		if _, ok := b.patternIndexes(indexed, rng, positional.n > 0); !ok {
+			return n
+		}
+		for _, it := range indexed {
+			b.bindNested(uniform, it.Value, scale)
+		}
+		if defaultValue != nil && (!isUnpackedAggregate(uniform) || b.wholeValue(defaultValue)) {
+			b.bindNested(uniform, defaultValue, scale)
+		}
+		return n
 	}
 	// The array elements a pattern gives values to, with those of the
 	// patterns nested in it, are limited together (see patternItems).
@@ -2784,6 +2815,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			continue
 		}
 		et, value, isDefault, ok := pick(i)
+		if !ok && b.undecided() && len(typed) > 0 {
+			return n // a type key may match with the size a parameter gives
+		}
 		if !ok {
 			return fail("10.9", "the pattern gives no value for element %d", i)
 		}
@@ -3032,7 +3066,7 @@ func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional b
 			return nil, false
 		}
 		lo, hi := min(rng.Left, rng.Right), max(rng.Left, rng.Right)
-		if idx < int64(lo) || idx > int64(hi) {
+		if !rng.open() && (idx < int64(lo) || idx > int64(hi)) {
 			b.errorf(diag.CodeIncompatibleTypes, "10.9.1", it.Key.Pos(), "index %d is outside the array's range [%d:%d]", idx, rng.Left, rng.Right)
 			return nil, false
 		}

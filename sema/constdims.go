@@ -222,8 +222,8 @@ func (c *nameChecker) sizeBound(s *Scope, dims []ast.Dim) {
 			}
 			size = toe.X
 		}
-		if c.localConstant(s, size) {
-			if v, _ := c.m.Eval(s, size, nil); v.Kind == ConstInt {
+		if c.in != nil && !c.in.undecided() || c.localConstant(s, size) {
+			if v, _ := c.ask().Eval(s, size); v.Kind == ConstInt {
 				if n, ok := v.Int64(); ok && n <= 0 {
 					c.badBound("7.4.2", d.LeftExpr, "the size of an array must be positive")
 				}

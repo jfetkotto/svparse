@@ -28,12 +28,47 @@ note under it. The history of how v2.0.1 was built is in git.
       an instance name identical to the module name" (LRM 23.4). svparse does not
       elaborate it: `module o; module i; $error("i"); endmodule endmodule` says
       nothing. slang reports it.
-- [ ] `bugfix/size-checks-with-the-defaults`: the number of items of an
-      assignment pattern (LRM 10.9) and the widths of a packed union's members
-      (LRM 7.3.1) are judged with the default parameters, not those of the
-      instance: `module m #(int N = 1); logic e [N]; initial e = '{1, 1, 1};
-      endmodule` as `m #(3)` gives a false error, and with a default of 3 and an
-      override of 2 the real one is missed (LRM 23.10).
+- [x] `bugfix/size-checks-with-the-defaults`: sizes and values that rest on a
+      parameter are judged with those of each instance, selected generate block
+      and specialization, not the defaults (LRM 23.10): assignment patterns (LRM
+      10.9), packed unions (LRM 7.3.1), array concatenations of literals (LRM
+      10.10), streams and slice sizes (LRM 11.4.14), aliases (LRM 10.11), gate
+      arrays (LRM 28.3.6), array sizes (LRM 7.4.2), delay and repetition ranges
+      and `$past` (LRM 16.7, 16.9), `ref` arguments (LRM 13.5.2), parallel paths
+      (LRM 30.4.5) and `randc` types (LRM 18.4.2). What holds for any values is
+      still reported where it is written (`Env.open`, `sema/valuerules.go`).
+- [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
+      worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
+      0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
+      is a false error of two drivers, and with a default of 1 and an override of
+      0 the real one is missed. The same holds for part-selects and loop bounds.
+      The drivers of a module are gathered over its whole body, so this needs a
+      pass per instance.
+- [ ] `bugfix/patterns-where-nothing-judges-them`: a wrong number of items (LRM
+      10.9) is not reported, with or without parameters, for a pattern in a port
+      connection (`u(.x('{1, 1}))`), an argument of a task or method
+      (`q.push_back('{1, 1})`), a `return`, a branch of `?:`, or a pattern that is
+      the target. Nor is a count for an array concatenation of anything but
+      literals, or in an initializer or continuous assignment (LRM 10.10), nor a
+      stream too wide in a continuous assignment (LRM 11.4.14.3).
+- [ ] `bugfix/default-pattern-value-in-a-pattern`: a false error on legal code:
+      `logic [1:0] e [2][3] = '{default: '{1'b1, 1'b0}};` is said to give no value
+      for element 2. The value of `default:` is for each element that is a vector,
+      found by descending into the subarrays (LRM 10.9.1), not for a subarray.
+- [ ] `bugfix/type-parameter-operand-rules`: rules on the type of an operand are
+      not applied to a type parameter in an instance: a select of a scalar or real
+      (`T e; z = e[0];`, LRM 11.5.1), `%` of a real (LRM 11.3.1), a `foreach` with
+      more variables than dimensions (LRM 12.7.3), an event trigger or a clock of
+      a wrong type. `foreach (a[i, j])` over `int a [2]` is a false error: an
+      `int` is selected from as a packed `[31:0]` (LRM 7.4.1). `T e; e = {1, 2};` is a false error of unsized
+      constants (LRM 11.4.12) where `T` is given an array (LRM 10.10).
+- [ ] `bugfix/counts-of-a-parameter`: not reported in an instance: a replication of
+      zero alone or less than zero (`{N{1'b1}}`, LRM 11.4.12.1), a size cast to no
+      bits (LRM 6.24.1), a negative delay `##N` (LRM 16.7) and a negative bound of
+      a queue (LRM 7.10).
+- [ ] `bugfix/struct-type-as-a-parameter-value`: a false syntax error on `m
+      #(struct {int a;}) u();` (LRM 23.10, A.8.3: param_expression may be a
+      data_type).
 - [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
       ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
 - [ ] `bugfix/nested-module-checked-as-part-of-the-outer`: the assignment and
@@ -376,9 +411,8 @@ note under it. The history of how v2.0.1 was built is in git.
       tagged union is accepted (LRM 7.3.2), and `$bits` of one is the tag plus
       the widest member (a void member counts as 0). A void member of any
       struct or untagged union, packed or not, is rejected (LRM 7.2, Syntax
-      7-1 footnote 20). Not fixed: `void N; T B` with `T` a type parameter set
-      to `real` is accepted, and slang rejects it (a packed member must be
-      integral).
+      7-1 footnote 20). `void N; T B` with `T` a type parameter set to `real`
+      is rejected in the instance (a packed member must be integral).
 
 - [x] `bugfix/matches-in-conditional-operator`: the predicate of a conditional
       or an `if` is a cond_predicate (LRM 11.4.11, 12.6.3, A.6.6). A constant

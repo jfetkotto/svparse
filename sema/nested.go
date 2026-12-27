@@ -42,6 +42,16 @@ func (env *Env) home(sym *Symbol) *Env {
 	return at
 }
 
+// of reports whether env is that of an instance of the module, interface or
+// program that s is in, or of a block of one.
+func (env *Env) of(s *Scope) bool {
+	if !env.elaborated() {
+		return false
+	}
+	d, e := env.instance().Definition, s.element()
+	return d != nil && e != nil && (d == e.Def || d == e.nestedDef)
+}
+
 // instance is the environment of the module instance env belongs to.
 func (env *Env) instance() *Env {
 	if env.Instance != nil {

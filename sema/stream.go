@@ -5,6 +5,28 @@ import (
 	"github.com/jfetkotto/svparse/v2/diag"
 )
 
+// streamAssign checks the streaming concatenation that a gives its target.
+func (c *checker) streamAssign(s *Scope, a *ast.Assign) {
+	st, ok := a.RHS.(*ast.Streaming)
+	if !ok || a.Op != "=" || s == nil {
+		return
+	}
+	if lhs, _ := c.ask().Bind(s, a.LHS); lhs != nil {
+		c.checkStream(s, lhs.Type(), st)
+	}
+}
+
+// streamValue is streamAssign for the initializer of v.
+func (c *checker) streamValue(s *Scope, v *ast.Variable) {
+	st, ok := v.InitialExpr.(*ast.Streaming)
+	if !ok || len(v.UnpackedDims) != 0 {
+		return
+	}
+	if t, _ := c.ask().ResolveType(s, &v.Type); t != nil {
+		c.checkStream(s, t, st)
+	}
+}
+
 // checkStream reports a streaming concatenation wider than the integral
 // variable it is packed into (LRM 11.4.14.3). An element whose width is not
 // known, or one with an array range, makes the width unknown and the check is
@@ -25,11 +47,14 @@ func (c *checker) checkStream(s *Scope, target Type, st *ast.Streaming) {
 		if _, with := el.(*ast.WithRange); with {
 			return
 		}
-		be, _ := c.m.Bind(s, el)
+		be, _ := c.ask().Bind(s, el)
 		if be == nil {
 			return
 		}
 		w, ok := Bits(be.Type())
+		if !ok && openSize(be.Type()) {
+			w, ok = 1, true // at least
+		}
 		if !ok || !IsIntegral(be.Type()) {
 			return
 		}
@@ -54,7 +79,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 	switch sz := size.(type) {
 	case nil, *ast.TypeExpr:
 	default:
-		v, ds := c.m.Eval(s, sz, nil)
+		v, ds := c.ask().Eval(s, sz)
 		if len(ds) == 0 && !v.Invalid() && v.Kind == ConstInt {
 			if n, ok := v.Int64(); ok && n < 1 {
 				c.errorf(diag.CodeInvalidExpression, "11.4.14.1", sz.Pos(), "the slice size of a streaming operator is positive")
@@ -78,7 +103,7 @@ func (c *checker) streamOperands(s *Scope, st *ast.Streaming) {
 		if _, with := el.(*ast.WithRange); with {
 			continue
 		}
-		if be, _ := c.m.Bind(s, el); be != nil && IsReal(be.Type()) {
+		if be, _ := c.ask().Bind(s, el); be != nil && IsReal(be.Type()) {
 			c.errorf(diag.CodeInvalidExpression, "11.4.14", el.Pos(), "a real value cannot be streamed")
 		}
 	}

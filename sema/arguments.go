@@ -137,16 +137,48 @@ func (b *binder) checkActuals(e *ast.Call, sym *Symbol) {
 		// that copies building and quiet resolves it without claiming again;
 		// its diagnostics belong to the declaration. A type whose size calls
 		// the subroutine itself has none while it is being resolved.
+		// In an instance, a subroutine of the instance has the types the
+		// instance's parameters give it (LRM 23.10).
 		sub := &binder{m: b.m, scope: sym.Scope, quiet: b.quiet, building: b.building, outer: b.around()}
+		own := b.undecided() || b.env.of(sym.Scope) && !inGenericClass(sym.Scope)
+		if own {
+			sub.env, sub.tc = b.env, b.tc
+		}
 		ft := sub.signatureType(refFormalKey{sym, fi}, func(b *binder) Type { return b.resolveType(&f.Type) })
 		x := b.bindSelf(value)
 		if ft == nil || x == nil || IsInvalid(ft) || IsInvalid(x.Type()) || unknownType(ft) || unknownType(x.Type()) || isTypeParam(Resolve(ft)) || isTypeParam(Resolve(x.Type())) {
 			continue
 		}
-		if len(f.UnpackedDims) == 0 && IsIntegral(ft) && IsIntegral(x.Type()) && !Equivalent(ft, x.Type()) {
+		if refMismatch(f, ft, x.Type()) {
+			if !own && !b.differsAlways(f, sym, value, x) {
+				continue // the types differ with the defaults, maybe not with others
+			}
 			b.errorf(diag.CodeIncompatibleTypes, "13.5.2", value.Pos(), "the ref argument %q of %q is %s, but %s was given", f.Name, sym.Name, ft, x.Type())
 		}
 	}
+}
+
+// refMismatch reports whether a variable of type t is not of the type ft of the
+// ref formal f: one is not the other's equivalent (LRM 13.5.2).
+func refMismatch(f *ast.Arg, ft, t Type) bool {
+	return len(f.UnpackedDims) == 0 && IsIntegral(ft) && IsIntegral(t) && !Equivalent(ft, t)
+}
+
+// differsAlways reports whether the actual value, bound as x, given to the ref
+// formal f of sym is of another type whatever the parameters are.
+func (b *binder) differsAlways(f *ast.Arg, sym *Symbol, value ast.Expr, x BoundExpr) bool {
+	env := &Env{open: true}
+	any := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: true, building: b.building}
+	t := x.Type()
+	if !b.env.of(b.scope) {
+		if x = any.bindSelf(value); x == nil {
+			return false
+		}
+		t = x.Type()
+	}
+	any.scope = sym.Scope
+	ft := any.resolveType(&f.Type)
+	return !IsInvalid(ft) && !IsInvalid(t) && !unknownType(ft) && !unknownType(t) && refMismatch(f, ft, t)
 }
 
 // refFormalKey marks the declared type of a ref formal, without its unpacked

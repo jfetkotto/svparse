@@ -53,6 +53,8 @@ func (m *Model) CheckStatementsIn(files map[string]bool) []diag.Diagnostic {
 
 type checker struct {
 	m        *Model
+	in       *Instance           // whose values to judge with, nil for those of the declarations
+	quiet    bool                // see asker
 	genLoops []string            // the genvars of the generate loops being walked
 	labeled  map[*ast.Block]bool // blocks that a statement label names
 
@@ -158,11 +160,7 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				}
 				return true
 			})
-			if _, ok := unparen(a.RHS).(*ast.AssignPattern); ok {
-				if lhs, _ := c.m.Bind(s, a.LHS); lhs != nil {
-					c.checkPattern(s, lhs.Type(), a.RHS)
-				}
-			}
+			c.checkPatternAssign(s, a.LHS, a.RHS)
 		}
 	case *ast.Instantiation:
 		c.portDrivers(s, n)
@@ -371,10 +369,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		c.checkEnumAssign(ctx.scope, n)
 		c.checkConstProperty(&ctx, n)
-		if st, ok := n.RHS.(*ast.Streaming); ok && n.Op == "=" && ctx.scope != nil {
-			if lhs, _ := c.m.Bind(ctx.scope, n.LHS); lhs != nil {
-				c.checkStream(ctx.scope, lhs.Type(), st)
-			}
+		if _, ok := n.RHS.(*ast.Streaming); ok {
+			s := ctx.scope
+			c.whereWritten(func(c *checker) { c.streamAssign(s, n) })
 		}
 		if n.Control != nil {
 			c.timing(ctx, n.Control.Pos())
@@ -382,10 +379,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Variable:
 		c.checkPatternInit(ctx.scope, n)
 		c.staticInitializer(ctx.scope, n)
-		if st, ok := n.InitialExpr.(*ast.Streaming); ok && len(n.UnpackedDims) == 0 {
-			if t, _ := c.m.ResolveType(ctx.scope, &n.Type); t != nil {
-				c.checkStream(ctx.scope, t, st)
-			}
+		if _, ok := n.InitialExpr.(*ast.Streaming); ok {
+			s := ctx.scope
+			c.whereWritten(func(c *checker) { c.streamValue(s, n) })
 		}
 	case *ast.ProcAssign:
 		c.procAssignRules(ctx.scope, n)
@@ -1286,7 +1282,11 @@ func (c *checker) nonblockingTarget(s *Scope, lhs ast.Expr) {
 func (c *checker) subroutineDecls(s *Scope, decls []ast.Decl) {
 	for _, d := range decls {
 		if v, ok := d.(*ast.Variable); ok {
+			c.checkPatternInit(s, v)
 			c.staticInitializer(s, v)
+			if _, ok := v.InitialExpr.(*ast.Streaming); ok {
+				c.whereWritten(func(c *checker) { c.streamValue(s, v) })
+			}
 		}
 	}
 }

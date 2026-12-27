@@ -340,7 +340,7 @@ func (b *binder) applyPackedDims(base Type, t *ast.Type) Type {
 		rest = ranges[:len(ranges)-1]
 	}
 	for i := len(rest) - 1; i >= 0; i-- {
-		if rest[i].Size() > maxWidth {
+		if rest[i].Size() > maxWidth && !rest[i].open() {
 			return Invalid
 		}
 		cur = &PackedArray{Elem: cur, Range: rest[i]}
@@ -365,7 +365,7 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) 
 	}
 	l, ok := b.constInt(d.LeftExpr)
 	if !ok {
-		return Range{}, false
+		return openRange, b.undecided()
 	}
 	if d.RightExpr == nil {
 		if l < 1 {
@@ -380,7 +380,7 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) 
 	}
 	r, ok := b.constInt(d.RightExpr)
 	if !ok {
-		return Range{}, false
+		return openRange, b.undecided()
 	}
 	if l > math.MaxInt32 || l < math.MinInt32 || r > math.MaxInt32 || r < math.MinInt32 {
 		b.errorf(diag.CodeInvalidType, "", d.LeftExpr.Pos(), "range [%d:%d] has a bound that is not a 32-bit integer, which svparse needs", l, r)
@@ -392,6 +392,10 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) 
 	}
 	return Range{int(l), int(r)}, true
 }
+
+// undecided reports whether b works with parameters that have no value (see
+// Env.open), so that a size that is not known may be any.
+func (b *binder) undecided() bool { return b.env != nil && b.env.open }
 
 // constInt evaluates e as a constant integer in the binder's scope.
 func (b *binder) constInt(e ast.Expr) (int64, bool) {
@@ -1084,7 +1088,7 @@ func (b *binder) wrapUnpacked(elem Type, dims []ast.Dim, at ast.Position) Type {
 		// The dimension that takes the array past maxObjectBits is refused
 		// there; an element already too large was reported where its type
 		// is declared.
-		if _, isArr := elem.(*UnpackedArray); isArr {
+		if _, isArr := elem.(*UnpackedArray); isArr && !(b.undecided() && openSize(elem)) {
 			if _, ok := objectBits(elem); !ok {
 				if _, innerOK := objectBits(inner); innerOK {
 					pos := at

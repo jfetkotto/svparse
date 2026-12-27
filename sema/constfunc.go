@@ -112,6 +112,9 @@ func (b *binder) runFunction(n *BCall, sym *Symbol, this *object) (Const, bool) 
 	if !ok || fn.Prototype || sym.Child == nil {
 		return b.notConst("13.4.3", n.src, "function %q has no body to evaluate", n.Name)
 	}
+	if env.open && !b.m.dependsOn(sym, true).fixed() {
+		return b.noValue()
+	}
 	if env.depth >= maxCallDepth {
 		b.errorf(diag.CodeConstantLimit, "", n.src.Pos(), "constant function calls nested more than %d deep", maxCallDepth)
 		env.limit = true

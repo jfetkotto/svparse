@@ -278,6 +278,8 @@ func TestCorpusStatementChecks(t *testing.T) {
 }
 
 func FuzzCheckStatements(f *testing.F) {
+	// Sizes that rest on parameters, judged without values for them (LRM 23.10).
+	f.Add("package p; class K #(int V = 2); localparam int W = V; endclass endpackage module s #(int N = 2, type T = logic [N-1:0]) (input union packed {T a; logic [2:0] b;} q); localparam int L = p::K#(N)::W + $bits(T); localparam logic [N-1:0] C = '1; typedef enum logic [N:0] {A = N, B = '1} t; int e [N] = '{1, C, A, $size(e), $bits(q.a)}; logic [N-1:0][1:0] v = '{N{'1}}; struct {int a; T b [L];} r [2] = '{'{1, '{N{f(C)}}}, '{T: 1, int: 2, default: '{0: 1, N: 2, 1: 3}}}; function automatic T f(ref T x); T k [N-1] = '{default: v}; k = {x, C}; return k.sum() + {N{C}}; endfunction wire [N:1] g, h; wire [3:0] i; alias g = h = i; and a [N:1] (g, h, i); class c #(int M = N); int z [M-3] = '{M{1}}; randc T y; function void m(); v = {<<(M-3){z, v}}; endfunction endclass c #(5) o; if (N > 2) begin : b initial if (N == 3) e = '{1, 2}; else v = {>>{e}}; end assert property (@(posedge v) i ##[N:2] i [*N:3] |-> $past(i, N-2)); module n; int e [N] = '{1, 2}; endmodule n u(); endmodule module m; s u(.q()); s #(3) w(.q()); s #(.N(3), .T(int)) x(.q()); endmodule")
 	// A call with a ref formal of a named type, bound while the claim that
 	// resolves a typedef, struct, parameter or constant function holds it.
 	f.Add("package p; typedef logic [7:0] byte_t; function automatic int f(ref byte_t x); return 1; endfunction logic [7:0] v; typedef logic [f(v):0] t; endpackage module m; p::t w; endmodule")

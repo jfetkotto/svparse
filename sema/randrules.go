@@ -24,9 +24,7 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 				c.errorf(diag.CodeClassRule, "18.4", n.Pos(), "%q is both rand and randc", n.Name)
 			}
 			if n.IsRandC && cs != nil {
-				if t, _ := c.m.ResolveType(cs, &n.Type); t != nil && !IsInvalid(t) && !unknownType(t) && len(n.UnpackedDims) == 0 && !IsIntegral(t) {
-					c.errorf(diag.CodeClassRule, "18.4.2", n.Pos(), "randc variable %q is %s, but randc takes an integral type", n.Name, t)
-				}
+				c.whereWritten(func(c *checker) { c.randcType(cs, n) })
 			}
 		case *ast.Function:
 			if (n.Name == "pre_randomize" || n.Name == "post_randomize") && n.Scope == "" && n.ReturnType.Name != "" && n.ReturnType.Name != "void" {
@@ -83,6 +81,16 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 	}
 }
 
+// randcType checks that the randc variable n is of an integral type (LRM
+// 18.4.2).
+func (c *checker) randcType(cs *Scope, n *ast.Variable) {
+	t, _ := c.ask().ResolveType(cs, &n.Type)
+	if t == nil || IsInvalid(t) || unknownType(t) || isTypeParam(Resolve(t)) || len(n.UnpackedDims) != 0 || IsIntegral(t) {
+		return
+	}
+	c.errorf(diag.CodeClassRule, "18.4.2", n.Pos(), "randc variable %q is %s, but randc takes an integral type", n.Name, t)
+}
+
 // uniqueOperands reports a unique list that mixes a real with other types: the
 // members must be of equivalent types (LRM 18.5.5).
 func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
@@ -93,7 +101,7 @@ func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
 			continue
 		}
 		x, _ := c.m.Query(cs, e)
-		if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {
+		if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) || isTypeParam(Resolve(x.Type())) {
 			return
 		}
 		if IsReal(x.Type()) {
@@ -157,6 +165,8 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 				return
 			}
 			t = typeBit // a vector's bits
+		case *TypeParam:
+			return // each type it may be has dimensions of its own
 		default:
 			if t == String {
 				t = typeBit

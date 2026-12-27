@@ -172,6 +172,10 @@ type Env struct {
 	// million, which real configuration code needs and which still stops a
 	// runaway loop in seconds. Exceeding it is reported as a constant-limit error.
 	MaxSteps int
+	// open is set to see what holds whatever the parameters are (see
+	// Model.whereWritten): one that an instance or specialization may give a
+	// value has none, and a dimension that rests on one is openRange.
+	open bool
 
 	steps int
 	depth int32 // nesting of constant function calls
@@ -306,7 +310,7 @@ func (env *Env) ofClasses() *envClasses {
 // class statics. A parameter evaluated in such an environment has the value
 // its declaration gives it in every other such environment (LRM 6.20.2).
 func (env *Env) plain() bool {
-	return len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
+	return !env.open && len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
 		env.Instance == nil && env.Outer == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
 		env.Missing == nil && env.Named == nil && len(env.statics) == 0
 }
@@ -657,6 +661,9 @@ func (b *binder) evalIn(env *Env, be BoundExpr) (Const, bool) {
 	if env.text != nil && env.text.made > maxHeldText+maxHeldText/2 && !b.holdsText(be.Source()) {
 		return Const{}, false
 	}
+	if env.open && openSize(be.Type()) {
+		return b.noValue()
+	}
 	c, ok := b.evalNode(be)
 	if !ok {
 		return Const{}, false
@@ -895,7 +902,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 	if p := b.probing(); p != nil {
 		return b.probeParamValue(p, env, sym)
 	}
-	if b.unknownAround(sym) || b.guessed(sym) {
+	if b.unknownAround(sym) || b.guessed(sym) || env.open && !ParamIsLocal(sym) {
 		return b.noValue()
 	}
 	shared := sym.Scope != nil && (sym.Scope.Kind == ScopePackage || sym.Scope.Kind == ScopeUnit)
@@ -961,7 +968,7 @@ func (b *binder) paramValue(sym *Symbol) (Const, bool) {
 		}
 	}
 	info := b.paramBound(sym, decl)
-	if stopped(info.typ) {
+	if stopped(info.typ) || env.open && openSize(info.typ) {
 		return b.noValue()
 	}
 	if info.bound == nil {

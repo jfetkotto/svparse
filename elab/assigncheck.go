@@ -175,6 +175,10 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 							c.report(d)
 						}
 						c.sized = append(c.sized, sizedDecl{nc.n.Scope, &cont.Ports[i]})
+						c.aggregates(nc.n.Scope, &cont.Ports[i])
+					}
+					for i := range cont.Params {
+						c.aggregates(nc.n.Scope, &cont.Params[i])
 					}
 				}
 				for _, decl := range nodeBody(nc.n) {
@@ -284,6 +288,10 @@ type assignChecker struct {
 	// the body has been checked, when the types of the names it used are
 	// known.
 	sized []sizedDecl
+	// untaken is set in a branch that a constant condition does not take.
+	untaken bool
+	// nested is set in the body of a module declared in the one checked.
+	nested bool
 }
 
 // sizedDecl is a declaration and the scope it is written in.
@@ -336,13 +344,27 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 					return false
 				}
+				if _, ok := x.(*ast.Container); ok && !c.nested {
+					// Its instances have values of their own.
+					c.nested = true
+					defer func() { c.nested = false }()
+				}
 				c.walk(inner, x)
 				return false
 			}
 		}
+		if c.untaken {
+			switch x.(type) {
+			case *ast.Variable, *ast.Struct, *ast.Union, *ast.Assign:
+				c.values(s, x)
+			}
+			return true
+		}
 		switch x := x.(type) {
 		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 			return false // elaborated as nodes of their own
+		case *ast.Struct, *ast.Union, *ast.Alias, *ast.GateInstantiation, *ast.PathDecl, *ast.SequenceDecl, *ast.PropertyDecl, *ast.ConcurrentAssert:
+			c.values(s, x)
 		case *ast.Class:
 			// A class with parameters is a type per specialization: its
 			// body is checked with their values (see classspec.go).
@@ -375,13 +397,21 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				// evaluated, so what only evaluation shows wrong in it (a
 				// part-select that runs the other way, an assignment that
 				// does not fit) is not reported, as slang does not either.
+				// A pattern or concatenation of too many items for its
+				// target is no value of it, evaluated or not (LRM 10.9, 10.10),
+				// and neither is a type there well formed (LRM 7.3.1).
 				c.walk(s, x.Cond)
-				if taken {
-					if x.Then != nil {
-						c.walk(s, x.Then)
-					}
-				} else if x.Else != nil {
-					c.walk(s, x.Else)
+				run, not := x.Then, x.Else
+				if !taken {
+					run, not = not, run
+				}
+				if run != nil {
+					c.walk(s, run)
+				}
+				if not != nil {
+					c.untaken = true
+					c.walk(s, not)
+					c.untaken = false
 				}
 				return false
 			}
@@ -401,6 +431,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			for _, d := range c.inst.CheckDeclaration(s, x) {
 				c.report(d)
 			}
+			c.values(s, x)
 			// An initializer is an assignment to the variable (LRM 6.8).
 			if x.InitialExpr != nil && x.Name != "" {
 				name := &ast.Ident{Name: x.Name}
@@ -408,6 +439,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.assign(s, name, x.InitialExpr)
 			}
 		case *ast.ContinuousAssign:
+			c.values(s, x)
 			for i := range x.Assigns {
 				c.selects(s, x.Assigns[i].LHS)
 				c.selects(s, x.Assigns[i].RHS)
@@ -418,6 +450,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 			return false
 		case *ast.Assign:
+			c.values(s, x)
 			c.selects(s, x.LHS)
 			c.selects(s, x.RHS)
 			if x.Op == "=" || x.Op == "<=" {
@@ -448,6 +481,40 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		}
 		return true
 	})
+}
+
+// values reports what the values of the parameters decide is wrong with x (see
+// sema.Instance.CheckValues).
+func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
+	if c.nested || c.untaken && fromStream(x) {
+		return // for its own instances to say, or too wide only if it is evaluated
+	}
+	for _, d := range c.inst.CheckValues(s, x) {
+		c.report(d)
+	}
+}
+
+// aggregates checks the structs and unions written in the header item x.
+func (c *assignChecker) aggregates(s *sema.Scope, x ast.Node) {
+	ast.Inspect(x, func(x ast.Node) bool {
+		switch x.(type) {
+		case *ast.Struct, *ast.Union:
+			c.values(s, x)
+		}
+		return true
+	})
+}
+
+func fromStream(x ast.Node) bool {
+	var from ast.Expr
+	switch x := x.(type) {
+	case *ast.Variable:
+		from = x.InitialExpr
+	case *ast.Assign:
+		from = x.RHS
+	}
+	_, ok := from.(*ast.Streaming)
+	return ok
 }
 
 // indexedCallees checks each call within e as indexedCallee does. shadow holds

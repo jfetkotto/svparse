@@ -521,6 +521,9 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Sizes that parameters decide, judged where they are written and in each
+	// instance and specialization (LRM 10.9, 7.3.1, 23.10).
+	f.Add("package p; class K #(int V = 2); localparam int W = V; endclass endpackage module s #(int N = 2, type T = logic [N-1:0]) (input union packed {T a; logic [2:0] b;} q); localparam int L = p::K#(N)::W + $bits(T); localparam logic [N-1:0] C = '1; typedef enum logic [N:0] {A = N, B = '1} t; int e [N] = '{1, C, A, $size(e), $bits(q.a)}; logic [N-1:0][1:0] v = '{N{'1}}; struct {int a; T b [L];} r [2] = '{'{1, '{N{f(C)}}}, '{T: 1, int: 2, default: '{0: 1, N: 2, 1: 3}}}; function automatic T f(ref T x); T k [N-1] = '{default: v}; k = {x, C}; return k.sum() + {N{C}}; endfunction wire [N:1] g, h; wire [3:0] i; alias g = h = i; and a [N:1] (g, h, i); class c #(int M = N); int z [M-3] = '{M{1}}; randc T y; function void m(); v = {<<(M-3){z, v}}; endfunction endclass c #(5) o; if (N > 2) begin : b initial if (N == 3) e = '{1, 2}; else v = {>>{e}}; end assert property (@(posedge v) i ##[N:2] i [*N:3] |-> $past(i, N-2)); module n; int e [N] = '{1, 2}; endmodule n u(); endmodule module m; s u(.q()); s #(3) w(.q()); s #(.N(3), .T(int)) x(.q()); endmodule")
 	// The common type of a case, and of each comparison of "inside" (LRM 12.5, 11.4.13).
 	f.Add("module m #(int n = 5); function automatic int f(logic [3:0] a); int q[$]; q.push_back(a); case (q.pop_front() + a) 5'd16, nosuch: return 1; 1.5: return 2; \"ab\": return 3; endcase case (~a) inside [a+4'h1:'1], 40'bx, $: return 4; [1 +/- 2]: return 5; endcase casez (-a) {200000{8'h41}}: return 6; n'(a): return 7; default return 8; endcase endfunction localparam int V = f(15); case (4'hf + 4'h1) n: ; 5'd16: s u(); (n-5)'(1): ; default: ; endcase localparam bit B = ((1'bx ? 4'hf : 4'h7) + 4'h1) inside {5'd16, 4'sh8, [$:n], 1.5}; endmodule")
 	// Enums whose values are made of earlier members.
