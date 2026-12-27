@@ -17,8 +17,15 @@ import (
 // the class body once for each distinct one (checkSpecializations).
 
 // maxSpecializations bounds how many specializations are checked, against a
-// class that names itself with ever larger parameters.
-const maxSpecializations = 10000
+// class that names itself with ever larger parameters. One that is checked for
+// each instance (see classSpec.within) counts once, however many there are, so
+// that a large design loses nothing by it. The bodies of specializations may
+// lead to as many more of those, and maxCopies for each one that the design
+// names.
+const (
+	maxSpecializations = 10000
+	maxCopies          = 8
+)
 
 // maxRecursion bounds the work on specializations whose bodies follow a member
 // through others of the same class (sema.Instance.Recursion), some 10 us each:
@@ -40,7 +47,9 @@ type classSpec struct {
 	// within is Env.Within of env. What a body names by a hierarchical name is
 	// not part of typ, so one that does is checked for each instance.
 	within *sema.Env
-	hash   uint64 // a hash of decl and fp, to find the candidates
+	copied bool   // whether another is the same but for within
+	body   uint64 // a hash of decl and fp
+	hash   uint64 // a hash of body and within, to find the candidates
 	next   int32  // 1 + the index in specs.list of the next of the same hash, or 0
 	root   int32  // the index in specs.list of the one the design names that led to it
 	gen    int32  // how many bodies lead from that one to it
@@ -50,6 +59,11 @@ type classSpec struct {
 type specs struct {
 	seen map[uint64]int32 // by hash, 1 + the index in list of the last added
 	list []classSpec
+	// within holds the body of each that has a within, and copies is how many
+	// in list are copied: those are in list beside the others, up to copyLimit
+	// if that is set.
+	within            map[uint64]bool
+	copies, copyLimit int
 	// outside is the methods and constraints met that are defined outside a
 	// class with parameters (LRM 8.24), which its specializations check.
 	outside []outsideBody
@@ -77,8 +91,25 @@ func (sp *specs) has(cs *classSpec) bool {
 	return false
 }
 
-// add appends cs, which sp does not hold.
+// full reports whether sp takes nothing more, copies of what it holds included.
+func (sp *specs) full() bool { return sp.within == nil && len(sp.list) >= maxSpecializations }
+
+// add appends cs, which sp does not hold, if there is room for it.
 func (sp *specs) add(cs classSpec) {
+	cs.copied = cs.within != nil && sp.within[cs.body]
+	if cs.copied {
+		if sp.copyLimit > 0 && sp.copies >= sp.copyLimit {
+			return
+		}
+		sp.copies++
+	} else if len(sp.list)-sp.copies >= maxSpecializations {
+		return
+	} else if cs.within != nil {
+		if sp.within == nil {
+			sp.within = map[uint64]bool{}
+		}
+		sp.within[cs.body] = true
+	}
 	if sp.seen == nil {
 		sp.seen = map[uint64]int32{}
 	}
@@ -90,7 +121,13 @@ func (sp *specs) add(cs classSpec) {
 // cut drops the specializations added since sp held n.
 func (sp *specs) cut(n int) {
 	for i := len(sp.list) - 1; i >= n; i-- {
-		if cs := &sp.list[i]; cs.next == 0 {
+		cs := &sp.list[i]
+		if cs.copied {
+			sp.copies--
+		} else if cs.within != nil {
+			delete(sp.within, cs.body)
+		}
+		if cs.next == 0 {
 			delete(sp.seen, cs.hash)
 		} else {
 			sp.seen[cs.hash] = cs.next
@@ -105,9 +142,6 @@ func (sp *specs) cut(n int) {
 func (sp *specs) merge(o *specs) {
 	sp.outside = append(sp.outside, o.outside...)
 	for i := range o.list {
-		if len(sp.list) >= maxSpecializations {
-			return
-		}
 		if !sp.has(&o.list[i]) {
 			sp.add(o.list[i])
 		}
@@ -198,7 +232,7 @@ func (c *assignChecker) noteType(s *sema.Scope, x ast.Node) {
 // type in an expression, which may never be evaluated: what is wrong with it is
 // reported where the expression is bound.
 func (c *assignChecker) noteClass(s *sema.Scope, t *ast.Type, inExpr bool) {
-	if c.specs == nil || t.Name == "" || len(c.specs.list) >= maxSpecializations {
+	if c.specs == nil || t.Name == "" || c.specs.full() {
 		return
 	}
 	if c.spec == nil && (t.QualifierOverrides != nil || t.ScopeOverrides != nil) {
@@ -260,8 +294,9 @@ func (e *elaborator) noteSpecialization(sp *specs, inst *sema.Instance, typ sema
 	// The hash finds candidates; has decides.
 	spec := classSpec{decl: decl, scope: cs, typ: cl, fp: sema.Fingerprint(cl)}
 	within := inst.Within(cs)
-	spec.hash = (uint64(reflect.ValueOf(decl).Pointer())^spec.fp)*0x100000001b3 + 1
 	spec.within = within
+	spec.body = (uint64(reflect.ValueOf(decl).Pointer())^spec.fp)*0x100000001b3 + 1
+	spec.hash = (spec.body ^ uint64(reflect.ValueOf(within).Pointer())) * 0x100000001b3
 	if sp.has(&spec) {
 		return
 	}
@@ -379,6 +414,7 @@ func (e *elaborator) eachSpecialization(sp *specs, found *bodyFindings, check fu
 		sp.list[i].root = int32(i)
 	}
 	recursion := make([]int, len(sp.list))
+	sp.copyLimit = sp.copies + maxSpecializations + maxCopies*len(sp.list)
 	var ds []diag.Diagnostic
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
 		spec, n := sp.list[i], len(sp.list)

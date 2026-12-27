@@ -241,7 +241,7 @@ func (c *enumCheck) outsideDesign() {
 
 // note adds the specialization t.
 func (c *enumCheck) note(inst *sema.Instance, t sema.Type) {
-	if len(c.specs.list) < maxSpecializations {
+	if !c.specs.full() {
 		c.e.noteSpecialization(&c.specs, inst, t)
 	}
 }
