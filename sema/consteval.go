@@ -804,11 +804,15 @@ func (b *binder) evalSymbol(n *BName) (Const, bool) {
 	case SymParameter:
 		return b.paramValue(n.Sym)
 	case SymEnumMember:
+		if n.src != nil && beforeMember(n.Sym, n.src) {
+			return b.noValue() // read too early, which the name check reports
+		}
 		if en, ok := Resolve(n.typ).(*Enum); ok {
-			for _, m := range en.Members {
-				if ident.Same(m.Name, n.Sym.Name) {
-					return intConst(m.Value), true
+			if m, ok := en.member(n.Sym.Name); ok {
+				if m.Unknown {
+					return b.noValue()
 				}
+				return intConst(m.Value), true
 			}
 		}
 	case SymGenvar, SymLoopVar, SymVariable, SymArg:

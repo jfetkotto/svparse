@@ -268,7 +268,9 @@ func (f bodyFindings) emit(e *elaborator) {
 // ever new ones, and each would run into the limit again. Nor are they past
 // maxRecursion, if the body recurses.
 func (e *elaborator) checkSpecializations(sp *specs) {
-	e.eachSpecialization(sp, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
+	var found bodyFindings
+	defer func() { found.emit(e) }()
+	e.eachSpecialization(sp, &found, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
 		c := &assignChecker{e: e, inst: e.model.NewInstance(spec.env), specs: sp, spec: spec.decl, body: ds}
 		c.walk(spec.scope, spec.decl)
 		c.checkSizes()
@@ -277,15 +279,13 @@ func (e *elaborator) checkSpecializations(sp *specs) {
 }
 
 // eachSpecialization runs check on each specialization found, and on those it
-// notes in turn, as checkSpecializations says. check adds what it finds to ds
-// and returns the instance it asked.
-func (e *elaborator) eachSpecialization(sp *specs, check func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance) {
+// notes in turn, as checkSpecializations says. check adds what it finds to ds,
+// which goes to found, and returns the instance it asked.
+func (e *elaborator) eachSpecialization(sp *specs, found *bodyFindings, check func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance) {
 	for i := range sp.list {
 		sp.list[i].root = int32(i)
 	}
 	recursion := make([]int, len(sp.list))
-	var found bodyFindings
-	defer func() { found.emit(e) }()
 	var ds []diag.Diagnostic
 	for i := 0; i < len(sp.list) && !e.cancelled(); i++ {
 		spec, n := sp.list[i], len(sp.list)

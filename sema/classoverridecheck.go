@@ -234,7 +234,7 @@ func (m *Model) namesMayInherit(s *Scope, ovs []ast.ParamOverride) bool {
 		}
 		ast.Inspect(ovs[i].ValueExpr, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok && !found && !strings.HasPrefix(id.Name, "$") {
-				sym := s.valueAt(id.Name, id.Pos())
+				sym := s.valueAt(id.Name, id.Pos(), id)
 				found = sym != nil && m.mayInherit(s, id.Name, id.Pos(), sym)
 			}
 			return !found

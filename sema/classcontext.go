@@ -503,7 +503,7 @@ func neverType(s *Scope, e ast.Expr) bool {
 	case *ast.Paren:
 		return neverType(s, e.X)
 	case *ast.Ident:
-		sym := s.valueAt(e.Name, e.Pos())
+		sym := s.valueAt(e.Name, e.Pos(), e)
 		return sym != nil && isValueKind(sym.Kind)
 	case *ast.Literal, *ast.Binary, *ast.Unary, *ast.Conditional, *ast.Concat, *ast.Replicate, *ast.Cast, *ast.Call:
 		return true

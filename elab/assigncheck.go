@@ -348,14 +348,6 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			// body is checked with their values (see classspec.go).
 			c.noteType(s, x)
 			return len(x.Params) == 0 || x == c.spec
-		case *ast.Enum:
-			// The same for an enum's base type (LRM 6.19). An enum of a class
-			// with parameters is checked by checkClassEnums.
-			if c.spec == nil {
-				for _, d := range c.inst.CheckDeclaration(s, x) {
-					c.report(d)
-				}
-			}
 		case *ast.Typedef:
 			c.sized = append(c.sized, sizedDecl{s, x})
 		case *ast.TypeAlias:

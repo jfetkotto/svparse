@@ -17,6 +17,20 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [ ] `bugfix/nested-module-reads-the-outer-default`: a module declared in
+      another gets the default values of the outer one's parameters, not those
+      of the instance it is in: `module o #(int N = 1); module i; localparam
+      int K = N; ... endmodule i u(); endmodule` with `o #(2)` has a K of 1
+      (LRM 23.4, 23.10). A silent wrong value, and an enum of the nested module
+      that rests on N is judged wrongly for the same reason (LRM 6.19). slang
+      gives 2. Already so on devel.
+- [ ] `bugfix/cast-operand-in-the-bits-of-the-type`: the operand of a cast is
+      worked out in its own bits, then extended: `longint'(1 << 40)` is 0 and
+      `16'(8'hff + 8'h1)` too, a silent wrong value. A cast gives what a
+      variable of the type would hold after being assigned the expression (LRM
+      6.24.1), so its width counts; slang gives 2^40 and 256. The value of an
+      enum member, a cast to the base type (LRM 6.19), is right. Already so on
+      devel.
 - [x] `bugfix/implicit-top-needs-defaults`: a design element with a parameter
       port that has no default is not elaborated implicitly as a top (LRM
       6.20.1); naming it with `--top` still does. It is still checked as it
@@ -690,11 +704,36 @@ note under it. The history of how v2.0.1 was built is in git.
       typedef int C;`). Inside a nested untyped pattern a bare-name key is
       let be, since without the pattern's type it may be a structure member
       (LRM 10.9.1, 10.9.2, A.6.7.1).
-- [ ] `bugfix/enum-in-type-parameter-default`: `module m; localparam type E
-      = enum {C0, C1}; localparam E V = C1; E e; endmodule` reports `C1` as
-      not declared and not constant; slang accepts it. Needs a reading of
-      LRM 6.19 and 6.20.3 on where the members of an enum written as a type
-      parameter's default are declared. Already so on devel.
+- [x] `bugfix/enum-in-type-parameter-default`: `module m; localparam type E
+      = enum {C0, C1}; localparam E V = C1; E e; endmodule` reported `C1` as
+      not declared and not constant. The same cause as
+      `bugfix/enum-declared-in-header`, which fixed it.
+- [x] `bugfix/enum-declared-in-header`: an enum written as a type anywhere but
+      in a typedef or a variable (a parameter or port list, a return type, a
+      type parameter's value, `$bits(enum {A})`, a generate or loop header) did
+      not declare its members. They are names of the scope around the text of
+      the enum (LRM 6.19, 23.9), from their own position on (LRM 26.3), with
+      the values of each instance. A struct or union, a constraint, a
+      coverpoint and a with clause keep the names of an enum in them to
+      themselves, as slang does, though LRM 23.9 lists none of these as scopes.
+- [ ] `bugfix/enum-in-bind-and-attribute`: the members of an enum in the
+      parameters or connections of a `bind` (LRM 23.11) are not declared in the
+      target scope, and those of one in an attribute value (LRM 5.12) are not
+      declared at all, as the tree has no attributes. Already so on devel.
+- [ ] `bugfix/covergroup-argument-defaults-not-checked`: `covergroup g(int e =
+      nosuch);` is accepted, so a default that uses a later name is too (LRM
+      19.3, 23.9). slang reports both. Already so on devel.
+- [ ] `bugfix/pattern-variable-of-a-second-matches`: in `if (a matches tagged V
+      .v &&& b matches tagged V .w &&& w > v)`, `w` is reported as not declared
+      (LRM 12.6). slang accepts it. Already so on devel.
+- [ ] `bugfix/bits-of-a-user-defined-net`: `nettype logic [3:0] nt; module m; nt
+      n1; if ($bits(n1) != 4) $error("x"); endmodule` reports the `$error` (LRM
+      6.6.7, 20.6.2). slang gives 4. Already so on devel.
+- [ ] `bugfix/prototype-with-an-enum-type`: an enum written in the prototype of
+      an extern method or a modport import, and again in the definition, makes
+      two types that do not match (LRM 6.22.1, 8.24), which is not reported.
+      slang reports it (`slang/type/enum-mismatch-corner-cases`). Already so on
+      devel.
 - [ ] `bugfix/overridable-type-parameter-cycle`: a cycle through the default
       of a type parameter an instance could override, `module m; typedef C;
       parameter type T = C; typedef T q_t [$]; typedef q_t C; C x;
@@ -910,14 +949,75 @@ note under it. The history of how v2.0.1 was built is in git.
       of `interface bus #(int W = 8)` that declares `virtual bus v;`,
       `$bits(v.d)` is 4, that of the instance, not the 8 of the default (LRM
       25.9). Already so on devel.
-- [ ] `bugfix/enum-values-of-a-module-parameter`: `module s #(int n = 1);
-      typedef enum {P1 = n, R1 = 1} e;` is reported for a value used twice (LRM
+- [x] `bugfix/enum-values-of-a-module-parameter`: `module s #(int n = 1);
+      typedef enum {P1 = n, R1 = 1} e;` was reported for a value used twice (LRM
       6.19) though the only instance gives n the value 2, and not when the
-      default is 5 and the instance gives 1: a module's enum values are judged
-      once, by the defaults. slang judges each instance. The enums of a class
-      are judged for each specialization, whatever `CheckAssignments` says
-      (`checkClassEnums` in `elab`), and those of a module could be there too.
+      default is 5 and the instance gives 1. An enum that rests on a parameter
+      or genvar is now judged with the values of each instance, generate block
+      or class specialization, by one rule for all of them (`checkEnums` in
+      `elab`), and any other once, where it is written. It makes no
+      difference whether the enum is in the default of a parameter that is
+      overridden: LRM 6.19 has no exception, and slang reports it too. An enum
+      in a method or constraint written out of its class is judged with each
+      specialization of the class (LRM 8.24, 18.5.1). One in a module nested in
+      another still has the defaults of the outer module, see
+      `bugfix/nested-module-reads-the-outer-default`.
+- [x] `bugfix/enum-value-of-an-earlier-member`: `typedef enum {A = 2, B = A *
+      2} t;` silently gave B the value 3: a value that was not worked out was
+      one more than the value before it, and that of any member that reads an
+      earlier one was not, if the enum was a typedef or was asked for by the
+      name of a member first. While an enum is open its members now have their
+      type and value (LRM 6.19), and a value that cannot be worked out is
+      unknown, with those after it (`EnumMember.Unknown`). A value is worked out
+      in the bits of the base type, and extended by its own sign;
+      repeats, the ends of the base type and counting past the greatest value
+      are judged in all the bits of a base type of any width.
+- [ ] `bugfix/enum-value-through-a-function-of-itself`: an enum value that
+      depends on itself through a function gives no error: `enum int {F =
+      bar()} v; function int bar(); return F; endfunction` (LRM 6.19, 13.4.3).
+      slang reports a cyclic dependency. Already so on devel.
+- [ ] `bugfix/enum-in-a-checker-body`: the members of an enum in the body of a
+      checker are not declared, as the checker's scope is not modelled: `checker
+      c; enum {A, B} v; int A; endchecker` is accepted (LRM 6.19, 17.2, 23.9).
+      Nor is a value judged that is made of an earlier member: `enum {A = 1,
+      B = A} v;`. slang reports both. Already so on devel.
+- [x] `bugfix/enum-value-reads-its-own-name`: in `localparam int A = 3; if (1)
+      begin : g typedef enum {A = A + 1, B} t;` the value read the member
+      itself, and B silently had a wrong value. A member is not visible in its
+      own value (LRM 6.19: "other enum named constants", 26.3), so the outer A
+      is meant, and with none the use is reported (LRM 6.5).
+- [ ] `bugfix/parameter-value-reads-its-own-name`: `localparam int A = A + 1;`
+      in a block, with an A around the block, is reported as depending on
+      itself. By LRM 26.3 the outer A is meant, as for an enum member; slang
+      gives 4 for an outer 3. Already so on devel.
+- [ ] `bugfix/iterator-in-inline-constraint`: `o.randomize() with { x >
+      w.sum(k) with (k + 1); }` reports `k` as not declared (LRM 7.12, 18.7).
       Already so on devel.
+- [ ] `bugfix/specialization-named-out-of-its-class`: a specialization named
+      only in a method written out of its class is not judged: `function void
+      C::f(); D #(N) d; endfunction` with `typedef enum {A = n, B = 1} e;` in D
+      and `C #(1)` is accepted, and reported if the method is written in C (LRM
+      8.24, 8.25, 6.19). slang reports both. Already so on devel.
+- [ ] `bugfix/pasted-enum-member-declared-twice`: two members of one name in
+      one scope are not reported if a macro makes both names with a double
+      backtick, as both have the position of its use (LRM 22.5.1) and are
+      taken for one member of an enum with several declarators (LRM 6.19).
+      slang reports them. Already so on devel.
+- [ ] `bugfix/self-holding-type-reported-in-some-runs`: `localparam type S =
+      struct packed { struct packed { S x; } y; }; wire S w;` is always
+      reported for S (LRM 6.18), and in some runs only also for the net type
+      (LRM 6.7.1), depending on which check asks for the type first. Already so
+      on devel.
+- [ ] `bugfix/enum-method-without-parentheses`: `x.next` of a constant of an
+      enum type is reported as not constant, where `x.next()` is not (LRM 6.19.5,
+      13.4.1, 13.5.5). Already so on devel.
+- [ ] `bugfix/clocking-skew-names`: a name in a clocking skew is not checked:
+      `input #(nosuch) q;` and `default input #nosuch;` are accepted (LRM
+      14.3, 23.9). slang reports both. Already so on devel.
+- [ ] `bugfix/untyped-formal-is-one-bit`: an untyped formal argument of a
+      property or sequence counts as one bit, not as what is given to it (LRM
+      16.8), so `property p(a); ... $bits(enum logic [$bits(a)-1:0] {A = 3})` is
+      reported as out of range. Already so on devel.
 - [ ] `bugfix/package-class-parameter-cycle`: a localparam of a class that
       needs its own value through the class (`class C #(int i = 0); localparam
       int V = C#(i+1)::V; endclass`, or two classes whose values need each

@@ -189,32 +189,16 @@ func (in *Instance) netDataProblem(s *Scope, net string, typ *ast.Type, at ast.P
 		Message: "the data type of a " + net + " is 4-state integral, or an unpacked array, struct or union of such types, not " + t.String()}}
 }
 
-// openEnum finds what of the enum e, written in scope s, rests on the
-// parameters of the instance or of a class around it: the values of the members
-// in values (see classValues), and the base type if base is set. ok is false if
-// nothing does, or if the base type is not known.
-func (m *Model) openEnum(s *Scope, e *ast.Enum) (values map[int]bool, base, ok bool) {
-	values = m.classValues(s, e)
-	if e.BaseType.Name != "" {
-		where := enumBase(m.newBinder(s).resolveType(&e.BaseType))
-		if IsInvalid(where) && !inGenericClass(s) {
-			return nil, false, false
-		}
-		base = IsInvalid(where) || isTypeParam(Resolve(where)) || packedHoldsTypeParam(where, 0) || enumBaseDependsOnParam(s, e)
-	}
-	return values, base, base || len(values) > 0
-}
-
 // checkEnumBase checks the base type and the member values of e where they rest
 // on the parameters of the instance or of a class around it.
 func (in *Instance) checkEnumBase(s *Scope, e *ast.Enum) []diag.Diagnostic {
-	open, base, ok := in.m.openEnum(s, e)
-	if !ok {
+	open := in.m.openEnum(s, e)
+	if !open.any() {
 		return nil // known where it is written, and checked there
 	}
 	said := &checker{m: in.m} // what is reported there
-	if !base {
-		said.checkEnumWith(in.m.newBinder(s), e, false, open)
+	if !open.base {
+		said.checkEnumWith(in.m.newBinder(s), e, false, open.values)
 	}
 	// The base and the member values (LRM 6.19), with the types the instance
 	// gives its parameters.

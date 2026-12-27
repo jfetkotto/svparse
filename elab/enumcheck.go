@@ -9,50 +9,100 @@ import (
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
-// An enum in a class with parameters has the member values that each
-// specialization gives it, and those of one may break a rule that those of
-// another keep (LRM 6.19, 8.25). So it is judged for every specialization the
-// design names, however it is named: as a type, or only as the prefix of a
-// member, "C #(1)::e v;" and "i = C #(1)::B;". That is more than those whose
-// bodies checkSpecializations checks, and does not need CheckAssignments.
+// An enum whose base type or member values rest on parameters or genvars has
+// those that each instance, generate block or class specialization gives it, and
+// what one gives may break a rule that another keeps (LRM 6.19, 8.25, 23.10).
+// So it is judged for each of them, whatever the enum is written in, a default
+// that an override replaces included, and whether or not CheckAssignments is
+// set.
 //
-// Few designs have such an enum, and only the names that can lead to one are
-// followed, so the others pay for next to nothing.
+// The instances are the nodes of the design. The specializations are all that
+// it names, however it names them: as a type, or only as the prefix of a
+// member, "C #(1)::e v;" and "i = C #(1)::B;". That is more than those whose
+// bodies checkSpecializations checks. Few designs have such an enum in a class,
+// and only the names that can lead to one are followed, so the others pay for
+// next to nothing.
 
-// classEnums is what checkClassEnums looks for.
-type classEnums struct {
+// enumCheck is what checkEnums looks for.
+type enumCheck struct {
 	e *elaborator
-	// enums is the enums to judge, by the class they are in.
+	// enums is the enums to judge in classes, by the class they are in.
 	enums map[*ast.Class][]sema.EnumDecl
 	// names is the names of the classes with such an enum, and of those with
 	// parameters whose bodies name one of them, and so on.
 	names map[string]bool
 	specs specs
+	found bodyFindings
 }
 
-// checkClassEnums checks the enums of every specialization that the design
-// names in what is elaborated. A class body counts for the specializations
-// found of it, not as it is declared.
-func (e *elaborator) checkClassEnums(d *Design) {
-	c := &classEnums{e: e, enums: e.model.SpecializedEnums()}
-	if len(c.enums) == 0 {
-		return
+// checkEnums checks the enums of every instance of the design, and of every
+// specialization that the design names in what is elaborated. A class body
+// counts for the specializations found of it, not as it is declared. A line
+// that is wrong for several is reported once.
+func (e *elaborator) checkEnums(d *Design) {
+	c := &enumCheck{e: e, enums: e.model.SpecializedEnums()}
+	c.nodes(d)
+	if len(c.enums) > 0 {
+		c.classes(d)
 	}
+	c.found.emit(e)
+}
+
+// nodes judges the enums of the instances and generate blocks of the design,
+// once for those that give them the same values.
+func (c *enumCheck) nodes(d *Design) {
+	open := map[*sema.Scope][]sema.EnumDecl{}
+	seen := map[string]bool{}
+	var keyer Keyer
+	d.Walk(func(n *Node) bool {
+		if c.e.cancelled() {
+			return false
+		}
+		if n.Scope == nil || n.Env == nil {
+			return true
+		}
+		enums, ok := open[n.Scope]
+		if !ok {
+			enums = c.e.model.OpenEnums(n.Scope)
+			open[n.Scope] = enums
+		}
+		if len(enums) == 0 {
+			return true
+		}
+		key := keyer.Key(n)
+		if key != "" && seen[key] {
+			return true
+		}
+		inst := c.e.model.NewInstance(c.e.nodeEnv(n))
+		for _, en := range enums {
+			c.found.add(0, inst.CheckDeclaration(en.Scope, en.Enum))
+		}
+		if key != "" && !inst.UsedHierarchy() {
+			seen[key] = true // otherwise it depends on where the instance is
+		}
+		return true
+	})
+}
+
+// classes judges the enums of the specializations.
+func (c *enumCheck) classes(d *Design) {
 	c.findNames()
 	c.checkedNodes(d)
 	c.outsideDesign()
-	e.eachSpecialization(&c.specs, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
-		inst := e.model.NewInstance(spec.env)
+	c.e.eachSpecialization(&c.specs, &c.found, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
+		inst := c.e.model.NewInstance(spec.env)
 		for _, en := range c.enums[spec.decl] {
 			*ds = append(*ds, inst.CheckDeclaration(en.Scope, en.Enum)...)
 		}
 		if c.names[ident.Canon(spec.decl.Name)] {
-			// A default is what the values say, if it was used.
 			_, types, _ := spec.typ.Specialization()
 			for _, p := range spec.scope.Symbols() {
 				if t, ok := types[p]; ok {
 					c.note(inst, t)
 				}
+			}
+			for i := range spec.decl.Params {
+				c.walk(inst, spec.scope, &spec.decl.Params[i])
 			}
 			for i := range spec.decl.ExtendsTypes {
 				c.walk(inst, spec.scope, &spec.decl.ExtendsTypes[i])
@@ -66,7 +116,7 @@ func (e *elaborator) checkClassEnums(d *Design) {
 }
 
 // findNames works out names.
-func (c *classEnums) findNames() {
+func (c *enumCheck) findNames() {
 	c.names = map[string]bool{}
 	for decl := range c.enums {
 		c.names[ident.Canon(decl.Name)] = true
@@ -118,7 +168,7 @@ func (c *classEnums) findNames() {
 
 // checkedNodes notes what the instances and blocks of the design name, once
 // for those with the same specialization key.
-func (c *classEnums) checkedNodes(d *Design) {
+func (c *enumCheck) checkedNodes(d *Design) {
 	seen := map[string]bool{}
 	var keyer Keyer
 	d.Walk(func(n *Node) bool {
@@ -143,10 +193,7 @@ func (c *classEnums) checkedNodes(d *Design) {
 		}
 		if cont, ok := nodeContainer(n); ok {
 			for i := range cont.Params {
-				p := &cont.Params[i]
-				if q, ok := n.Param(p.Name); ok && !q.IsType && !q.Overridden {
-					c.walk(inst, n.Scope, p)
-				}
+				c.walk(inst, n.Scope, &cont.Params[i]) // one overridden too
 			}
 			for i := range cont.Ports {
 				c.walk(inst, n.Scope, &cont.Ports[i])
@@ -161,7 +208,7 @@ func (c *classEnums) checkedNodes(d *Design) {
 
 // outsideDesign notes what packages and the compilation unit name (see
 // checkOutsideDesign).
-func (c *classEnums) outsideDesign() {
+func (c *enumCheck) outsideDesign() {
 	inst := c.e.model.NewInstance(c.e.newEnv(nil, nil, nil))
 	for _, f := range c.e.comp.Files() {
 		us, _ := c.e.model.UnitScope(f.Path)
@@ -184,7 +231,7 @@ func (c *classEnums) outsideDesign() {
 }
 
 // note adds the specialization t.
-func (c *classEnums) note(inst *sema.Instance, t sema.Type) {
+func (c *enumCheck) note(inst *sema.Instance, t sema.Type) {
 	if len(c.specs.list) < maxSpecializations {
 		c.e.noteSpecialization(&c.specs, inst, t)
 	}
@@ -193,7 +240,7 @@ func (c *classEnums) note(inst *sema.Instance, t sema.Type) {
 // walk notes the specializations named under root, which is in scope s. What a
 // generate construct holds is elaborated as a node of its own, and the body of
 // a class with parameters is walked for each specialization.
-func (c *classEnums) walk(inst *sema.Instance, s *sema.Scope, root ast.Node) {
+func (c *enumCheck) walk(inst *sema.Instance, s *sema.Scope, root ast.Node) {
 	ast.Inspect(root, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case nil:
@@ -238,7 +285,7 @@ func (c *classEnums) walk(inst *sema.Instance, s *sema.Scope, root ast.Node) {
 
 // header notes what the conditions of the generate construct x name, up to the
 // one that decides it (LRM 27.4, 27.5).
-func (c *classEnums) header(inst *sema.Instance, s *sema.Scope, x ast.Node) {
+func (c *enumCheck) header(inst *sema.Instance, s *sema.Scope, x ast.Node) {
 	expr := func(s *sema.Scope, e ast.Expr) {
 		if e != nil {
 			c.walk(inst, s, e)
@@ -270,7 +317,7 @@ func (c *classEnums) header(inst *sema.Instance, s *sema.Scope, x ast.Node) {
 
 // bareName notes the class that e, given to a type parameter, is only the name
 // of: its default specialization (LRM 8.25).
-func (c *classEnums) bareName(inst *sema.Instance, s *sema.Scope, e ast.Expr) {
+func (c *enumCheck) bareName(inst *sema.Instance, s *sema.Scope, e ast.Expr) {
 	switch x := e.(type) {
 	case *ast.Ident:
 		if !c.names[ident.Canon(x.Name)] {
@@ -290,7 +337,7 @@ func (c *classEnums) bareName(inst *sema.Instance, s *sema.Scope, e ast.Expr) {
 
 // typeNames notes the class t names, and those written with a parameter list
 // before a "::" in it.
-func (c *classEnums) typeNames(inst *sema.Instance, s *sema.Scope, t *ast.Type) {
+func (c *enumCheck) typeNames(inst *sema.Instance, s *sema.Scope, t *ast.Type) {
 	if t.Name == "" || t.PackageQualifier == "" && !t.Plain && ident.Keyword(t.Name) {
 		return
 	}
@@ -333,7 +380,7 @@ func (c *classEnums) typeNames(inst *sema.Instance, s *sema.Scope, t *ast.Type) 
 
 // resolve notes the class e names, if it is one: what is wrong with e is
 // reported where it is written.
-func (c *classEnums) resolve(inst *sema.Instance, s *sema.Scope, e ast.Expr) {
+func (c *enumCheck) resolve(inst *sema.Instance, s *sema.Scope, e ast.Expr) {
 	if t, ds := inst.ResolveTypeExpr(s, e); len(ds) == 0 {
 		c.note(inst, t)
 	}

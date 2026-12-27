@@ -103,6 +103,7 @@ type index struct {
 	externs      map[nameKey]*ast.ExternContainer // by name, the first wins
 	checkers     map[nameKey]bool
 	checkerDecls map[nameKey]*ast.Checker
+	inlineEnums  map[string]bool // the files that have some (see enumscope.go)
 	diags        []diag.Diagnostic
 	byDecl       map[ast.Decl]*Definition
 }
@@ -282,25 +283,9 @@ func (c *Compilation) build() *index {
 		u.Files = append(u.Files, f.Path)
 		idx.unitOf[f.Path] = u
 
-		for _, d := range f.Decls {
-			if def := definitionOf(d, f.Path); def != nil {
-				if old := before[d]; old != nil {
-					def = old // the same declaration is the same definition
-				}
-				idx.byDecl[d] = def
-				idx.add(def, &set)
-				continue
-			}
-			for _, name := range declaredNames(d) {
-				if prev, dup := u.members[key(name.name)]; dup {
-					set.Add(duplicate(diag.CodeDuplicateDeclaration, "3.13", "declaration", name.name, name.decl, prev))
-					continue
-				}
-				u.members[key(name.name)] = name.decl
-				u.order = append(u.order, name.name)
-			}
-		}
+		var enums inlineEnums
 		ast.Inspect(f, func(n ast.Node) bool {
+			enums.count(n)
 			switch x := n.(type) {
 			case *ast.ExternContainer:
 				if idx.externs[key(x.Name)] == nil {
@@ -311,18 +296,45 @@ func (c *Compilation) build() *index {
 				if idx.checkerDecls[key(x.Name)] == nil {
 					idx.checkerDecls[key(x.Name)] = x
 				}
+			case *ast.Instantiation:
+				// The walk reaches one wherever it sits: in a generate block,
+				// or inside a bind, whose instantiated checker counts too. A
+				// bind target is not instantiated by the bind.
+				idx.instantiated[key(x.ModuleType)] = true
 			}
 			return true
 		})
-		// Walk reaches an instantiation wherever it sits: in a generate block,
-		// or inside a bind, whose instantiated checker counts too. A bind
-		// target is not instantiated by the bind.
-		ast.Inspect(f, func(n ast.Node) bool {
-			if inst, ok := n.(*ast.Instantiation); ok {
-				idx.instantiated[key(inst.ModuleType)] = true
+		if enums.any() {
+			if idx.inlineEnums == nil {
+				idx.inlineEnums = map[string]bool{}
 			}
-			return true
-		})
+			idx.inlineEnums[f.Path] = true
+		}
+		for _, d := range f.Decls {
+			if def := definitionOf(d, f.Path); def != nil {
+				if old := before[d]; old != nil {
+					def = old // the same declaration is the same definition
+				}
+				idx.byDecl[d] = def
+				idx.add(def, &set)
+				continue
+			}
+			names := declaredNames(d)
+			if enums.any() {
+				unitEnums(d, func(e *ast.Enum) { names = append(names, enumConstants(e)...) })
+			}
+			for _, name := range names {
+				if prev, dup := u.members[key(name.name)]; dup {
+					if sameEnumMember(prev, name.decl) {
+						continue
+					}
+					set.Add(duplicate(diag.CodeDuplicateDeclaration, "3.13", "declaration", name.name, name.decl, prev))
+					continue
+				}
+				u.members[key(name.name)] = name.decl
+				u.order = append(u.order, name.name)
+			}
+		}
 	}
 	idx.diags = set.Sorted()
 	return idx
@@ -433,11 +445,21 @@ func declaredNames(d ast.Decl) []declared {
 }
 
 func enumConstants(e *ast.Enum) []declared {
-	out := make([]declared, len(e.Members))
+	out := make([]declared, 0, len(e.Members))
 	for i := range e.Members {
-		out[i] = declared{e.Members[i].Name, &e.Members[i]}
+		for _, name := range e.Members[i].Names() { // "A[2]" declares A0 and A1 (LRM 6.19.2)
+			out = append(out, declared{name, &e.Members[i]})
+		}
 	}
 	return out
+}
+
+// sameEnumMember reports whether a and b are one member of an enum: in "enum
+// {A, B} x, y;" each declarator has a copy of the enum, at one position.
+func sameEnumMember(a, b ast.Node) bool {
+	x, ok := a.(*ast.EnumMember)
+	y, too := b.(*ast.EnumMember)
+	return ok && too && x.Pos() == y.Pos()
 }
 
 // UDPPorts returns the ports of a primitive: its own, or for "primitive

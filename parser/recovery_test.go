@@ -112,6 +112,13 @@ func TestUnfinishedTextKeepsWhatFollows(t *testing.T) {
 		"module m; initial $display(\"\"\"abc);\nendmodule",
 		"module m; `ifdef (A &&\n`endif\nendmodule",
 		"module m (input a, {b\nendmodule",
+		// An enum in a header (LRM 6.19), left open.
+		"module m #(type T = enum { A\nendmodule",
+		"module m #(type T = enum { A,\nendmodule",
+		"module m #(int p = $bits(enum { A = \nendmodule",
+		"module m (input enum { A, B\nendmodule",
+		"module m; for (genvar i = 0; i < $bits(enum { A\nendmodule",
+		"module m; function enum { A f(enum { B\nendmodule",
 		"module m; specify (a[ => b) = 1;\nendmodule",
 		"module m; initial begin randsequence(s) s : a;\nendmodule",
 		"module m; clocking cb @(\nendmodule",

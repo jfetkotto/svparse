@@ -64,7 +64,7 @@ func (c *nameChecker) constantNames(s *Scope, e ast.Expr) {
 	inspectRead(e, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.Ident:
-			if sym := s.valueAt(x.Name, x.Pos()); sym != nil && neverConstant(sym) && !c.m.mayInherit(s, x.Name, x.Pos(), sym) {
+			if sym := s.valueAt(x.Name, x.Pos(), x); sym != nil && neverConstant(sym) && !c.m.mayInherit(s, x.Name, x.Pos(), sym) {
 				c.notConstant("11.2.1", x, "%q is not a constant", x.Name)
 			}
 		case *ast.Call:
@@ -112,7 +112,7 @@ func (c *nameChecker) readsVariable(s *Scope, e ast.Expr) bool {
 	found := false
 	inspectRead(e, func(x ast.Node) bool {
 		if id, ok := x.(*ast.Ident); ok {
-			if sym := s.valueAt(id.Name, id.Pos()); sym != nil && neverConstant(sym) && !c.m.mayInherit(s, id.Name, id.Pos(), sym) {
+			if sym := s.valueAt(id.Name, id.Pos(), id); sym != nil && neverConstant(sym) && !c.m.mayInherit(s, id.Name, id.Pos(), sym) {
 				found = true
 			}
 		}
@@ -160,7 +160,7 @@ func (c *nameChecker) constantMember(s *Scope, e *ast.MemberSelect) {
 	if !ok {
 		return
 	}
-	sym := s.valueAt(id.Name, id.Pos())
+	sym := s.valueAt(id.Name, id.Pos(), id)
 	switch {
 	case sym != nil && c.m.mayInherit(s, id.Name, id.Pos(), sym):
 	case sym == nil:

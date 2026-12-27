@@ -617,7 +617,6 @@ slang/member/system-timing-check-invalid-event-terminals	false-accept missing=5,
 slang/member/time-units-error-cases	wrong-line missing=21	slang-corpus/mixed-timescales
 slang/member/timescale-missing-on-some-elems	false-accept missing=2,5	slang-corpus/mixed-timescales
 slang/member/user-defined-net-examples	false-reject extra=56,57	slang-corpus/unsure
-slang/member/user-defined-nettypes	false-reject extra=t0:16	svparse-constant-evaluation-pattern-match-and-casts and 1 more
 slang/member/vectored-and-scalared-nets-without-a-packed-dimension	false-reject extra=6,7,8	slang-corpus/not-bugs
 slang/member/virtual-interfaces-of-different-types-comparison	wrong-line missing=19	slang-corpus/operator-operand-types
 slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4	slang-corpus/define-inside-define-with-continuation
@@ -726,7 +725,6 @@ slang/parameter/type-parameter-missing-initializer	false-accept missing=3	slang-
 slang/parameter/unused-param-defaults-are-still-checked-for-correctness	wrong-line missing=13,16	svparse-undeclared-names-not-reported
 slang/parameter/v1800-2023-type-parameter-with-type-restriction-errors	false-accept missing=11	slang-corpus/type-parameter-restriction-not-checked
 slang/port/additional-explicit-port-expression-checks	false-accept missing=4	slang-corpus/initializer-not-constant, slang-corpus/port-expression-rules
-slang/port/ansi-enum-port-followed-by-struct-port	false-reject extra=4,5	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
 slang/port/ansi-port-initializers	false-accept missing=6	slang-corpus/initializer-not-constant, slang-corpus/port-default-value-rules
 slang/port/clocking-blocks-in-modports	false-reject extra=43	svparse-clocking-block-property-not-found
 slang/port/concatenations-of-interconnect-nets-in-port-connections	wrong-line missing=8,9,11,13	slang-corpus/operator-operand-types, slang-corpus/interconnect-rules
@@ -972,29 +970,22 @@ slang/type/dimension-requires-a-constant-range	false-accept missing=4	slang-corp
 slang/type/dpi-import-open-array-errors	wrong-line missing=8,16,18,19	slang-corpus/dpi-types, svparse-enum-port-connections-not-checked
 slang/type/enum-can-t-be-its-own-base-type	wrong-line extra=6	slang-corpus/enum-base-type
 slang/type/enum-initializer-restrictions	wrong-line missing=8	slang-corpus/enum-base-type
-slang/type/enum-mismatch-corner-cases	wrong-line missing=6,11 extra=14,16	slang-corpus/not-bugs
-slang/type/enum-value-errors	wrong-line missing=12	slang-corpus/enum-base-type
-slang/type/enum-value-leakage	false-reject extra=2	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
-slang/type/enum-value-out-of-range	wrong-line missing=13,14	slang-corpus/enum-base-type
-slang/type/enum-values-declared-in-constructs-with-nested-member-lists	false-reject extra=7,13,20,22,27,28,29	svparse-enum-declared-in-header-not-constant, slang-corpus/not-bugs
+slang/type/enum-mismatch-corner-cases	false-accept missing=6,11	an enum in the prototype and one in the definition are two types (LRM 6.22.1), which svparse does not compare (docs/roadmap.md)
+slang/type/enum-value-out-of-range	wrong-line missing=13	the cast of 'hx and 'bx01 to two bits drops x bits alone, and only nonzero ones are an error for an unsigned base (LRM 6.19); slang accepts the line since 12.3
+slang/type/enum-values-declared-in-constructs-with-nested-member-lists	false-reject extra=13	the extends clause is read in the class, whose parameters it uses (LRM 8.13, 8.25), so an enum in it is local to the class; slang declares it around the class
 slang/type/forward-typedef-restriction-regress	false-accept missing=2	slang-corpus/forward-typedef-rules
 slang/type/forwarding-typedef-errors	wrong-line missing=6,10 extra=13	slang-corpus/forward-typedef-rules, slang-corpus/not-bugs
-slang/type/inline-enums-can-refer-to-iterators-and-pattern-variables	wrong-line missing=17,18,22,31,52 extra=53	svparse-undeclared-names-not-reported, slang-corpus/unsure, slang-corpus/not-bugs
-slang/type/inline-enums-can-refer-to-prior-symbols-in-all-kinds-of-decl	wrong-line missing=3,4,5,34,40,46,47,107,108 extra=6,17,35,41,42,48,49,55,61,92	slang-corpus/module-name-used-as-a-type-or-value, slang-corpus/this-super-and-static-context, slang-corpus/self-referencing-declarations and 2 more
-slang/type/inline-enums-can-see-the-scope-their-expression-is-bound-in	wrong-line missing=20,37 extra=41,51	slang-corpus/unsure, slang-corpus/self-referencing-declarations, slang-corpus/not-bugs
+slang/type/inline-enums-can-refer-to-iterators-and-pattern-variables	wrong-line missing=9,17,18,22,30,31,32,34,47,52	slang does not declare an enum written in a statement, a constraint or a covergroup, nor look its values up from where it is written; the names are declared in the scope around the text (LRM 6.19, 23.9)
+slang/type/inline-enums-can-refer-to-prior-symbols-in-all-kinds-of-decl	wrong-line missing=3,4,5,34,40,46,47,85,87,90,93,96,107,108 extra=35,55,61	slang does not declare an enum written in a statement, a constraint or a covergroup, nor look its values up from where it is written; the names are declared in the scope around the text (LRM 6.19, 23.9); line 35: $bits of a net of a user-defined net type (docs/roadmap.md); lines 55 and 61: slang-corpus/module-name-used-as-a-type-or-value
+slang/type/inline-enums-can-see-the-scope-their-expression-is-bound-in	wrong-line missing=6,9,15,16,17,20,22,34,37,38,43,44,46,47,48 extra=41	slang does not declare an enum written in a statement, a constraint or a covergroup, nor look its values up from where it is written; the names are declared in the scope around the text (LRM 6.19, 23.9); line 41: slang-corpus/unsure
 slang/type/inline-enums-can-t-refer-to-iterators-and-pattern-variables	wrong-line missing=14 extra=15	svparse-undeclared-names-not-reported, slang-corpus/not-bugs
 slang/type/inline-enums-can-t-refer-to-later-symbols-in-a-declaration	wrong-line missing=2	svparse-undeclared-names-not-reported
 slang/type/inline-enums-in-assertion-items	false-accept missing=8,14,16,20,21	svparse-undeclared-names-not-reported
 slang/type/inline-enums-in-assertion-items-can-t-refer-to-later-locals	false-accept missing=5	svparse-undeclared-names-not-reported
-slang/type/inline-enums-in-attributes-port-expressions-and-modports	false-reject extra=8,11,24	slang-corpus/not-bugs
 slang/type/inline-enums-in-cover-cross-items	false-accept missing=5	slang-corpus/covergroup-bins-rules
 slang/type/inline-enums-in-extern-declarations	false-accept missing=8	slang-corpus/not-bugs
-slang/type/inline-enums-in-generate-loop-headers-can-t-escape	false-reject extra=6	slang-corpus/not-bugs
-slang/type/inline-enums-in-rewritten-syntax-trees	false-reject extra=4	slang-corpus/not-bugs
-slang/type/inline-enums-used-from-nested-scopes	false-reject extra=8	slang-corpus/not-bugs
 slang/type/invalid-unpacked-dimensions	wrong-line missing=3,4,5	slang-corpus/covergroup-bins-rules, slang-corpus/not-bugs
 slang/type/max-object-size-tests	wrong-line missing=10,11,15,25,26 extra=16,17	slang-corpus/not-bugs, svparse-array-size-limit (a tool limit LRM 6.9.1 and 7.4.2 allow: 2^24 elements in an unpacked dimension, 2^20 bits in a vector)
-slang/type/more-enum-member-lookup-cases	false-reject extra=2,3,6,7,8,9,12,13,22,30,31	slang-corpus/escaped-identifier-as-macro-name, slang-corpus/not-bugs
 slang/type/nettype-alias-chains-and-cycles	false-accept missing=3,11,15	svparse-recursive-default-argument-not-reported, slang-corpus/unsure
 slang/type/operators-on-enum-operands-use-the-enum-base-type	wrong-line missing=19,20 extra=10,11	slang-corpus/elaboration-severity-from-macro, slang-corpus/not-bugs
 slang/type/packed-array-errors	wrong-line missing=4,9	slang-corpus/dimension-rules, slang-corpus/not-bugs

@@ -452,7 +452,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)
 	}
-	e.checkClassEnums(d)
+	e.checkEnums(d)
 	e.checkUpward(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
