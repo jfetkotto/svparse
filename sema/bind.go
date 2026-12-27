@@ -87,11 +87,7 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 		return &BBad{exprInfo{Invalid, e}}
 	}
 	rt := r.Type()
-	if IsIntegral(target) && IsIntegral(rt) {
-		tw, _ := Bits(target)
-		rw, _ := Bits(rt)
-		propagate(r, intT(max(tw, rw), IsSigned(rt), IsFourState(rt)))
-	}
+	widenTo(target, r)
 	if unknownType(target) || unknownType(rt) {
 		return r
 	}
@@ -102,6 +98,18 @@ func (b *binder) bindAssign(target Type, e ast.Expr) BoundExpr {
 		b.errorf(diag.CodeCastRequired, CastClause(target), e.Pos(), "assigning %s to %s needs a cast", rt, target)
 	}
 	return r
+}
+
+// widenTo gives r, the right side of an assignment to something of type target,
+// the width it is worked out in: the larger of the two sides. Its signedness
+// stays its own (LRM 10.7, 11.6, 11.8.1).
+func widenTo(target Type, r BoundExpr) {
+	rt := r.Type()
+	if IsIntegral(target) && IsIntegral(rt) {
+		tw, _ := Bits(target)
+		rw, _ := Bits(rt)
+		propagate(r, intT(max(tw, rw), IsSigned(rt), IsFourState(rt)))
+	}
 }
 
 // unknownType reports whether t is not known: Invalid, or a typedef of a type
@@ -1560,9 +1568,9 @@ func (b *binder) bindBinary(e *ast.Binary) BoundExpr {
 	if relOps[e.Op] {
 		switch {
 		case Resolve(x.Type()) == String && LiteralString(e.Y):
-			y = &BCast{exprInfo{String, e.Y}, CastType, y}
+			y = &BCast{exprInfo: exprInfo{String, e.Y}, X: y}
 		case Resolve(y.Type()) == String && LiteralString(e.X):
-			x = &BCast{exprInfo{String, e.X}, CastType, x}
+			x = &BCast{exprInfo: exprInfo{String, e.X}, X: x}
 		}
 	}
 	xt, yt := x.Type(), y.Type()
@@ -2170,17 +2178,22 @@ func tooManyBits(be BoundExpr) bool {
 	return false
 }
 
+// bindCast binds a cast. Its value is the one a variable of the casting type
+// would hold after being assigned the operand (LRM 6.24.1), so the operand is
+// bound on its own and then widened as the right side of an assignment is. A
+// cast to a signing assigns to as many bits as the operand has, and widens
+// nothing. The cast is self-determined towards what is around it.
 func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	x := b.bindSelf(e.X)
 	if x == nil {
 		return bad(e)
 	}
-	n := &BCast{exprInfo{Invalid, e}, CastType, x}
+	n := &BCast{exprInfo: exprInfo{Invalid, e}, X: x}
 	switch t := e.Type.(type) {
 	case *ast.Literal:
 		n.Kind = CastSize
-		if w, ok := b.constInt(t); ok && w >= 1 && w <= maxWidth && IsIntegral(x.Type()) {
-			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+		if w, ok := b.constInt(t); IsIntegral(x.Type()) {
+			sizeCast(n, w, ok)
 		}
 		return n
 	case *ast.Paren, *ast.Binary, *ast.Ident, *ast.ScopedName, *ast.MemberSelect, *ast.Call:
@@ -2191,9 +2204,8 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 		}
 		if b.scope.ClassifyName(t) == NameType {
 			n.typ = b.typeFromName(t)
-		} else if w, ok := b.constInt(t); ok && w >= 1 && w <= maxWidth && IsIntegral(x.Type()) {
-			n.Kind = CastSize // "N'(x)" with a constant expression N
-			n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+		} else if w, ok := b.constInt(t); IsIntegral(x.Type()) {
+			sizeCast(n, w, ok) // "N'(x)" with a constant expression N
 			return n
 		}
 	case *ast.TypeExpr:
@@ -2210,8 +2222,7 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 			// "W'(x)" with W a parameter: a size, not a type (LRM 6.24.1).
 			if w, ok := b.constInt(t.X); ok && w >= 1 && w <= maxWidth {
 				if IsIntegral(x.Type()) {
-					n.Kind = CastSize
-					n.typ = intT(int(w), IsSigned(x.Type()), IsFourState(x.Type()))
+					sizeCast(n, w, true)
 					return n
 				}
 				if unknownType(x.Type()) {
@@ -2237,7 +2248,50 @@ func (b *binder) bindCast(e *ast.Cast) BoundExpr {
 	if !IsInvalid(n.typ) && !IsInvalid(x.Type()) && Resolve(n.typ) != Void && !Castable(n.typ, x.Type()) && !b.classCast(n.typ, x) {
 		b.errorf(diag.CodeIncompatibleTypes, "6.24.1", e.Pos(), "cannot cast %s to %s", x.Type(), n.typ)
 	}
+	if _, known := Bits(n.typ); unknownType(n.typ) || isTypeParam(Resolve(n.typ)) || IsIntegral(n.typ) && !known {
+		n.unsure = true
+		return n
+	}
+	widenTo(n.typ, x)
 	return n
+}
+
+// sizeCast makes n a cast of its operand, which is integral, to w bits: an
+// assignment to a packed array of so many, signed and 2-state if the operand is
+// (LRM 6.24.1). known is false if w is not known. A size that is not known, is
+// none, or is past maxWidth leaves n without a type.
+func sizeCast(n *BCast, w int64, known bool) {
+	xt := n.X.Type()
+	switch {
+	case !known:
+		n.unsure = true
+	case w > maxWidth:
+		n.over = takesWidth(n.X)
+	case w >= 1:
+		n.Kind = CastSize
+		n.typ = intT(int(w), IsSigned(xt), IsFourState(xt))
+		widenTo(n.typ, n.X)
+	}
+}
+
+// takesWidth reports whether the value of be, which is integral, may be another
+// in the width of what it is assigned to (see propagate) than in its own.
+func takesWidth(be BoundExpr) bool {
+	switch n := be.(type) {
+	case *BLiteral:
+		return n.Kind == ast.LitUnbasedUnsized
+	case *BUnary:
+		return n.Op == "-" || n.Op == "~" || n.Op == "+" && takesWidth(n.X)
+	case *BBinary:
+		switch n.Op {
+		case "&", "|", "^": // of extended operands is the extended result
+			return takesWidth(n.X) || takesWidth(n.Y)
+		}
+		return arithOps[n.Op] || shiftOps[n.Op]
+	case *BCond:
+		return takesWidth(n.Then) || takesWidth(n.Else)
+	}
+	return false
 }
 
 // classCast reports whether x is a class handle that converts to dst as a bit

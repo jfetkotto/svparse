@@ -689,34 +689,7 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 	case *BAssignPattern:
 		return b.evalPattern(n)
 	case *BCast:
-		x, ok := b.evalText(n.X)
-		if !ok {
-			return Const{}, false
-		}
-		if n.Kind == CastSign {
-			if IsSigned(n.typ) {
-				if x, ok = b.shorten(x); !ok {
-					return b.noIntegral(n.src)
-				}
-			}
-			if x.Kind == ConstInt {
-				x.Int = withSign(x.Int, IsSigned(n.typ))
-			}
-		}
-		from := n.X.Type()
-		_, handle := Resolve(from).(*Class)
-		_, toHandle := Resolve(n.typ).(*Class)
-		if n.Kind == CastType && Assignment(n.typ, from) == Incompatible && (bitStreamCast(n.typ, from) || handle && !toHandle) {
-			out, wide, ok := b.castStream(x, n.typ, from)
-			if wide {
-				return b.noIntegral(n.src)
-			}
-			if !ok {
-				return b.notConst("11.2.1", n.src, "cannot cast the value of %s to %s", from, n.typ)
-			}
-			return out, true
-		}
-		return x, true
+		return b.evalCast(n)
 	case *BInside:
 		return b.evalInside(n)
 	case *BCall:
@@ -729,6 +702,48 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		return b.evalNew(n)
 	}
 	return b.notConst("11.2.1", be.Source(), "expression is not constant")
+}
+
+// evalCast gives the value a variable of the cast's type would hold after being
+// assigned the operand (LRM 6.24.1); evalIn converts it to that type.
+func (b *binder) evalCast(n *BCast) (Const, bool) {
+	x, ok := b.evalText(n.X)
+	switch {
+	case !ok:
+		return Const{}, false
+	case n.unsure:
+		if IsInvalid(n.typ) {
+			b.refuse() // for a reason already reported, or noted where the size was asked
+			return Const{}, false
+		}
+		return b.noValue()
+	case n.over:
+		return b.noIntegral(n.src)
+	}
+	if n.Kind == CastSign {
+		if IsSigned(n.typ) {
+			if x, ok = b.shorten(x); !ok {
+				return b.noIntegral(n.src)
+			}
+		}
+		if x.Kind == ConstInt {
+			x.Int = withSign(x.Int, IsSigned(n.typ))
+		}
+	}
+	from := n.X.Type()
+	_, handle := Resolve(from).(*Class)
+	_, toHandle := Resolve(n.typ).(*Class)
+	if n.Kind == CastType && Assignment(n.typ, from) == Incompatible && (bitStreamCast(n.typ, from) || handle && !toHandle) {
+		out, wide, ok := b.castStream(x, n.typ, from)
+		if wide {
+			return b.noIntegral(n.src)
+		}
+		if !ok {
+			return b.notConst("11.2.1", n.src, "cannot cast the value of %s to %s", from, n.typ)
+		}
+		return out, true
+	}
+	return assigned(x, n.typ), true
 }
 
 func (b *binder) evalLiteral(n *BLiteral) (Const, bool) {
@@ -1042,17 +1057,21 @@ func (b *binder) conv(c Const, t Type) Const {
 }
 
 // convAssign converts the value of an assignment's right side to the type of
-// its left. The left side takes no part in the right's type (LRM 11.8.1), so a
-// narrower signed value is extended with its sign even into an unsigned target
-// (LRM 10.7), which conv, converting to the type an expression was given, does
-// not do.
-func (b *binder) convAssign(c Const, t Type) Const {
+// its left (see assigned).
+func (b *binder) convAssign(c Const, t Type) Const { return b.conv(assigned(c, t), t) }
+
+// assigned extends c, the value of an assignment's right side, to the width of
+// the left side's type t. The left side takes no part in the right's type (LRM
+// 11.8.1), so a narrower signed value is extended with its sign even into an
+// unsigned target (LRM 10.7), which conv, converting to the type an expression
+// was given, does not do.
+func assigned(c Const, t Type) Const {
 	if c.Kind == ConstInt && c.wide == 0 && c.Int.Signed() && IsIntegral(Resolve(t)) {
 		if w := widthOf(Resolve(t)); w > c.Int.Width() {
 			c.Int = c.Int.Resize(w)
 		}
 	}
-	return b.conv(c, t)
+	return c
 }
 
 // twoState replaces the x and z bits of v with 0.

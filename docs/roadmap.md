@@ -24,13 +24,27 @@ note under it. The history of how v2.0.1 was built is in git.
       (LRM 23.4, 23.10). A silent wrong value, and an enum of the nested module
       that rests on N is judged wrongly for the same reason (LRM 6.19). slang
       gives 2. Already so on devel.
-- [ ] `bugfix/cast-operand-in-the-bits-of-the-type`: the operand of a cast is
-      worked out in its own bits, then extended: `longint'(1 << 40)` is 0 and
-      `16'(8'hff + 8'h1)` too, a silent wrong value. A cast gives what a
-      variable of the type would hold after being assigned the expression (LRM
-      6.24.1), so its width counts; slang gives 2^40 and 256. The value of an
-      enum member, a cast to the base type (LRM 6.19), is right. Already so on
-      devel.
+- [x] `bugfix/cast-operand-in-the-bits-of-the-type`: the operand of a cast is
+      worked out as the right side of an assignment to the casting type is
+      (LRM 6.24.1, 10.7, 11.6): `longint'(1 << 40)` is 2^40 and
+      `16'(8'hff + 8'h1)` is 256, where both were 0, and a signed operand is
+      extended with its sign into an unsigned type. A cast to a type parameter
+      whose type is not known has no value, where it had that of the operand,
+      and one to more than 2^20 bits is a limit if the operand needs them.
+- [ ] `bugfix/case-and-inside-operand-widths`: the operands of `inside` and of a
+      constant `case` are worked out in their own bits, a silent wrong value:
+      `(4'hf + 4'h1) inside {0}` is true and `case (4'hf + 4'h1) 5'd16:` does
+      not match, in a generate and in a constant function. `inside` compares
+      integral values with `==?` (LRM 11.4.13), which takes both to the larger
+      width (LRM 11.6.1), and a `case` takes all of its expressions to the
+      longest (LRM 12.5). slang does both. Already so on devel.
+- [ ] `bugfix/size-cast-of-no-bits`: a size of zero or less written as a literal
+      or an expression, `0'(x)` and `(2-2)'(x)`, is not reported (LRM 6.24.1);
+      that of a parameter, `Z'(x)`, is, as a parameter that is no type.
+- [ ] `bugfix/size-cast-by-a-parameter-without-a-value`: a false error on legal
+      code: in a module that no instance is of, `parameter int N` with no
+      default, `localparam int K = N'(4'd3);` says that N is no type (LRM
+      6.24.1). So does a parameter past 2^20, which is a limit.
 - [x] `bugfix/implicit-top-needs-defaults`: a design element with a parameter
       port that has no default is not elaborated implicitly as a top (LRM
       6.20.1); naming it with `--top` still does. It is still checked as it
