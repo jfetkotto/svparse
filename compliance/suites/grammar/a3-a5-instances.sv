@@ -23,3 +23,6 @@ module m(a, b, c); ref logic [3:0] a; ref var b; ref int c; endmodule
 
 //= an extern module with a package import
 extern module me import p::*; #(parameter int W = 1) (input a); extern interface ie import p::*; import q::x; (input b);
+
+//= a conditional operator in the items of a case generate
+module m; case (P) (P > 1 ? 2 : 3): a: begin end P ? (Q ? 1 : 2) : 3, {P ? 1'b1 : 1'b0}, A[(P ? 3 : 2):0]: b: begin end default: ; endcase endmodule

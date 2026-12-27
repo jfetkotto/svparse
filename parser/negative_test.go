@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -868,6 +869,32 @@ func TestLabelBeforeBeginInAGenerateBranch(t *testing.T) {
 		"module m; case (1) 1: a: endcase endmodule",
 		"module m; if (1) a: endmodule",
 	)
+}
+
+// The ':' that ends the values of a case generate item is the first that is not
+// in brackets and not of a "?:" (LRM 27.5, 11.4.11).
+func TestConditionalInACaseGenerateItem(t *testing.T) {
+	values := []string{
+		"(P ? 2 : 3)", "P ? 2 : 3", "P ? (Q ? 1 : 2) : (Q ? 3 : 4)", "P ? Q ? 1 : 2 : 3", "((P) ? (Q ? 1 : 2) : 3), 4",
+		"{P ? 2'b1 : 2'b0}, {2{P ? 1'b1 : 1'b0}}", "A[P ? 1 : 0]", "A[3:0]", "A[(P ? 3 : 2):0], A[1+:2]",
+		"f(P ? 1 : 2)", "P ? A[3:0] : A[7:4]", "(P ? A[3:0] : A[7:4])",
+	}
+	for _, v := range values {
+		mustAccept(t, "module m; case (P) "+v+": ; default: ; endcase endmodule", "module m; case (P) 0, "+v+": a: begin end "+v+": ; endcase endmodule")
+	}
+	for _, v := range []string{
+		"(P ? 2 : 3)", "(P ? 2 : 3) assign a = b", "(P ? 2 : 3", "(P ? 2 : 3:", "(P ? 2): ", "(P ? ):", "P ? 2:", "P ? 2 : 3",
+		"P ? (2 : 3):", "(P ? 2 : 3),:", "(P ? 2 : 3)):", "{P ? 2 : 3:", "A[P ? 1 : 0:", "(P ? 2 : 3) begin end", "(P ? 2 : 3): assign a = b",
+	} {
+		src := "module m; case (P)\n" + v + ";\ndefault: ; endcase\nlogic zz_y;\nendmodule"
+		if v == "(P ? 2 : 3): assign a = b" || v == "(P ? 2 : 3) begin end" {
+			src = strings.Replace(src, ";\ndefault", "\ndefault", 1)
+		}
+		mustReport(t, src)
+		if !declares(src+"\nmodule zz_after;\n  logic zz_x;\nendmodule\n", false) {
+			t.Errorf("the next module was lost after: %s", src)
+		}
+	}
 }
 
 // An unclosed modport list, or a specify block holding something it cannot
