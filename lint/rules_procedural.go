@@ -258,38 +258,37 @@ func (f folder) truth(e ast.Expr) (value, known bool) {
 // caseItem returns the index of the item of a plain case statement that a
 // constant selector picks (LRM 12.5: the first whose expression equals it, else
 // the default), or ok false when the selector or an item before the match is
-// not a constant that fits in 64 bits. -1 means no item and no default.
+// not a constant. -1 means no item and no default.
 func (f folder) caseItem(cs *ast.Case) (int, bool) {
 	if caseKeyword(cs) != "case" || cs.Inside || cs.Matches {
 		return 0, false // wildcards, ranges and patterns are not compared here
 	}
-	sel, ok := f.value(cs.Subject)
-	if !ok {
-		return 0, false
-	}
-	sv, ok := sel.Int64()
-	if !ok {
+	if _, ok := f.value(cs.Subject); !ok {
 		return 0, false
 	}
 	def := -1
+	var exprs []ast.Expr
+	var items []int // the one each is in
 	for i := range cs.Items {
 		if cs.Items[i].Default {
 			def = i
 			continue
 		}
 		for _, e := range cs.Items[i].Exprs {
-			c, ok := f.value(e)
-			if !ok {
-				return 0, false
+			if len(exprs) == 0 {
+				if _, ok := f.value(e); !ok {
+					return 0, false // as in "case (1'b1)", known without binding the rest
+				}
 			}
-			v, ok := c.Int64()
-			if !ok {
-				return 0, false
-			}
-			if v == sv {
-				return i, true
-			}
+			exprs, items = append(exprs, e), append(items, i)
 		}
+	}
+	i, ok := f.inst.QueryCase(f.scope, cs.Subject, exprs)
+	switch {
+	case !ok:
+		return 0, false
+	case i >= 0:
+		return items[i], true
 	}
 	return def, true
 }

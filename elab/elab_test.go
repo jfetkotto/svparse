@@ -521,6 +521,8 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// The common type of a case, and of each comparison of "inside" (LRM 12.5, 11.4.13).
+	f.Add("module m #(int n = 5); function automatic int f(logic [3:0] a); int q[$]; q.push_back(a); case (q.pop_front() + a) 5'd16, nosuch: return 1; 1.5: return 2; \"ab\": return 3; endcase case (~a) inside [a+4'h1:'1], 40'bx, $: return 4; [1 +/- 2]: return 5; endcase casez (-a) {200000{8'h41}}: return 6; n'(a): return 7; default return 8; endcase endfunction localparam int V = f(15); case (4'hf + 4'h1) n: ; 5'd16: s u(); (n-5)'(1): ; default: ; endcase localparam bit B = ((1'bx ? 4'hf : 4'h7) + 4'h1) inside {5'd16, 4'sh8, [$:n], 1.5}; endmodule")
 	// Enums whose values are made of earlier members.
 	f.Add("module m #(int n = 5); typedef enum {A = n, B = A * 2, C = f(B), D = B | C, E} t; function automatic int f(int i); t v = B; return v + i; endfunction t x; localparam t k = E; int w[$]; initial w = w.find with (item > $bits(enum {item = A, F = item * 3})); let l(int a) = $bits(enum {a = 2, G = a + E}); if (k == 3) begin : g enum logic [k:0] {H = ~A, I = f(I)} y; end class c #(int n = 1); extern function int g(); extern constraint z; rand int r; endclass function int c::g(); enum {J = n, K = J * 3} v; return K; endfunction constraint c::z { r > $bits(enum {L = n, M = 1}); } c #(2) o; endmodule")
 	// Enums whose values read names of what is around them.

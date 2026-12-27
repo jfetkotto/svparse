@@ -393,15 +393,21 @@ func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) 
 	if be == nil || IsInvalid(be.Type()) && !tooManyBits(be) {
 		return Const{}, b.diags()
 	}
+	c, _ := b.evalConst(e, be)
+	return c, b.diags()
+}
+
+// evalConst evaluates be, which is e bound, for a caller outside any constant
+// function.
+func (b *binder) evalConst(e ast.Expr, be BoundExpr) (Const, bool) {
 	c, ok := b.evalText(be)
 	if ok && hasObject(c) {
-		b.notConst("8.4", e, "a class object cannot leave the constant function that made it")
-		return Const{}, b.diags()
+		return b.notConst("8.4", e, "a class object cannot leave the constant function that made it")
 	}
 	if _, ok := b.keepText(e, c); !ok {
-		return Const{}, b.diags()
+		return Const{}, false
 	}
-	return c, b.diags()
+	return c, ok
 }
 
 // EvalAssign binds e as the right side of an assignment to target, evaluates
@@ -700,6 +706,8 @@ func (b *binder) evalNode(be BoundExpr) (Const, bool) {
 		return b.evalThis(n)
 	case *BNew:
 		return b.evalNew(n)
+	case *heldValue:
+		return n.c, true
 	}
 	return b.notConst("11.2.1", be.Source(), "expression is not constant")
 }
@@ -2064,59 +2072,23 @@ func (b *binder) evalInside(n *BInside) (Const, bool) {
 			}
 		}
 	}
-	x, ok := b.evalWide(n.X)
+	x, ok := b.evalLeft(n.X, n.left, n.several)
 	if !ok {
 		alsoFrom(0)
 	}
-	if !ok || x.Kind != ConstInt {
+	if !ok || x.spine == nil && x.val.Kind != ConstInt {
 		return Const{}, false
 	}
 	result := svint.FromBit(svint.Bit0)
-	// compare applies f to x and an item v, each comparison of operands of the
-	// sizes and signs of the two (LRM 11.4.13, 11.6.1).
-	compare := func(f func(x, y svint.Value) svint.Value, item BoundExpr, v Const) (svint.Value, bool) {
-		xt, vt := n.X.Type(), item.Type()
-		if x.wide == 0 && v.wide == 0 {
-			return f(x.Int, v.Int), true
-		}
-		t := intT(max(widthOf(xt), widthOf(vt)), IsSigned(xt) && IsSigned(vt), true)
-		a, c, ok := b.alike(n.src, x, v, t)
-		if !ok {
-			return svint.Value{}, false
-		}
-		return f(a, c), true
-	}
 	for i, r := range n.Ranges {
-		var m svint.Value
-		if rg, ok := r.(*BRange); ok {
-			lo, ok1 := b.evalWide(rg.Lo)
-			hi, ok2 := b.evalWide(rg.Hi)
-			if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
-				if !ok1 || !ok2 {
-					alsoFrom(i + 1)
-				}
-				return Const{}, false
-			}
-			ge, ok1 := compare(svint.Ge, rg.Lo, lo)
-			le, ok2 := compare(svint.Le, rg.Hi, hi)
-			if !ok1 || !ok2 {
-				return Const{}, false
-			}
-			m = svint.LogicalAnd(ge, le)
-		} else {
-			v, ok := b.evalWide(r)
-			if !ok || v.Kind != ConstInt {
-				if !ok {
-					alsoFrom(i + 1)
-				}
-				return Const{}, false
-			}
-			if m, ok = compare(svint.WildEq, r, v); !ok {
-				alsoFrom(i + 1)
-				return Const{}, false
-			}
+		in, ok := b.evalMembership(n.src, &x, r, n.types[i])
+		if !ok {
+			alsoFrom(i + 1)
 		}
-		result = svint.LogicalOr(result, m)
+		if !ok || !in.Valid() {
+			return Const{}, false
+		}
+		result = svint.LogicalOr(result, in)
 	}
 	return intConst(result), true
 }

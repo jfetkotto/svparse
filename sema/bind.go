@@ -2341,6 +2341,8 @@ func (b *binder) bindInside(e *ast.Inside) BoundExpr {
 			n.Ranges = append(n.Ranges, be)
 		}
 	}
+	n.types = setTypes(x, n.Ranges)
+	n.left, n.several = leftIn(x, n.types)
 	return n
 }
 

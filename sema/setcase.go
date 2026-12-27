@@ -1,0 +1,694 @@
+package sema
+
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/svint"
+)
+
+// What the operands of a case and of "inside" are worked out in. Both extend
+// their operands before the operators in them apply, so that "4'hf + 4'h1" is
+// 16 beside a 5-bit value, but not alike: a case has one type for all of its
+// expressions (see caseType), "inside" one for each comparison (see setTypes).
+
+// ---- inside (LRM 11.4.13, 12.5.4) ----
+
+// memberTypes are the types a member of a set is compared in: lo for a value,
+// lo and hi for the bounds of a range. One is Invalid if the operands have no
+// type in common.
+type memberTypes struct{ lo, hi Type }
+
+// setTypes gives the types that x is compared in with each member of a set, and
+// works the members out in them. x keeps its own type, as it may be compared in
+// several (see leftSide).
+//
+// "inside" is the OR of its comparisons with "==?", or with ">=" and "<=" for a
+// range (LRM 11.4.13), and each of those extends its own two operands (LRM
+// 11.6.1, 11.8.1). So no member has a say in how another is compared. slang
+// takes x and the whole set to one type instead. This function alone decides
+// which it is, for the operator and for "case ... inside".
+func setTypes(x BoundExpr, set []BoundExpr) []memberTypes {
+	types := make([]memberTypes, len(set))
+	one := func(m BoundExpr) Type {
+		if m == nil {
+			return Invalid
+		}
+		t := unify(x.Type(), m.Type())
+		propagate(m, t)
+		return t
+	}
+	for i, m := range set {
+		if r, ok := m.(*BRange); ok {
+			types[i] = memberTypes{one(r.Lo), one(r.Hi)}
+		} else {
+			types[i] = memberTypes{one(m), Invalid}
+		}
+	}
+	return types
+}
+
+// leftSide is the value of the left side of "inside", evaluated once (LRM
+// 12.5) and known in the type of each comparison.
+type leftSide struct {
+	val Const
+	// spine is set instead of val if the value differs from one type to
+	// another: the operators that take their width from around them, over
+	// operands that have been evaluated.
+	spine BoundExpr
+	forms []leftForm
+}
+
+type leftForm struct {
+	typ Type
+	val Const
+}
+
+// heldValue is an operand that has been evaluated.
+type heldValue struct {
+	exprInfo
+	c Const
+}
+
+// leftIn is x in the type of the comparisons, if they all have one and x is of
+// another, and nil if x itself will do or none does for all. It is found when x
+// is bound, as that is all that most sets need.
+func leftIn(x BoundExpr, types []memberTypes) (in BoundExpr, several bool) {
+	if !IsIntegral(x.Type()) || !takesWidth(x) {
+		return nil, false
+	}
+	var t Type
+	for _, m := range types {
+		for _, mt := range []Type{m.lo, m.hi} {
+			switch {
+			case IsInvalid(mt) || !IsIntegral(mt):
+			case t == nil:
+				t = mt
+			case !sameShape(t, mt):
+				return nil, true
+			}
+		}
+	}
+	if t == nil || sameShape(x.Type(), t) {
+		return nil, false
+	}
+	in = copySpine(x)
+	propagate(in, t)
+	return in, false
+}
+
+// evalLeft evaluates x, for which in and several are what leftIn gave.
+func (b *binder) evalLeft(x, in BoundExpr, several bool) (leftSide, bool) {
+	if several {
+		spine, ok := b.hold(x)
+		return leftSide{spine: spine}, ok
+	}
+	if in == nil {
+		in = x
+	}
+	c, ok := b.evalWide(in)
+	return leftSide{val: c}, ok
+}
+
+func sameShape(a, b Type) bool {
+	return widthOf(a) == widthOf(b) && IsSigned(a) == IsSigned(b) && IsFourState(a) == IsFourState(b)
+}
+
+// in is the value of l in the type t of a comparison.
+func (l *leftSide) in(b *binder, t Type) (*Const, bool) {
+	if l.spine == nil {
+		return &l.val, true
+	}
+	if IsInvalid(t) || !IsIntegral(t) {
+		t = l.spine.Type()
+	}
+	for i := range l.forms {
+		if sameShape(l.forms[i].typ, t) {
+			return &l.forms[i].val, true
+		}
+	}
+	x := copySpine(l.spine)
+	propagate(x, t)
+	c, ok := b.evalWide(x)
+	if ok {
+		l.forms = append(l.forms, leftForm{t, c})
+	}
+	return &c, ok
+}
+
+// hold is be with the operands evaluated that are the same in whatever type it
+// is worked out, in the order and with the branches left out that evaluating it
+// has. What they do, such as a pop_front, is then done once.
+func (b *binder) hold(be BoundExpr) (BoundExpr, bool) {
+	leaf := func(be BoundExpr) (BoundExpr, bool) {
+		c, ok := b.evalText(be)
+		return &heldValue{exprInfo{be.Type(), be.Source()}, c}, ok
+	}
+	switch n := be.(type) {
+	case *BLiteral:
+		return n, true
+	case *BUnary:
+		if !takesWidth(n) {
+			break
+		}
+		x, ok := b.hold(n.X)
+		h := *n
+		h.X = x
+		return &h, ok
+	case *BBinary:
+		if !arithOps[n.Op] && !shiftOps[n.Op] {
+			break
+		}
+		x, ok := b.hold(n.X)
+		if !ok {
+			b.alsoEval(n.Y)
+			return nil, false
+		}
+		right := b.hold
+		if shiftOps[n.Op] {
+			right = leaf // self-determined (LRM 11.6.1)
+		}
+		y, ok := right(n.Y)
+		h := *n
+		h.X, h.Y = x, y
+		return &h, ok
+	case *BCond:
+		c, ok := leaf(n.Cond)
+		if !ok {
+			return nil, false
+		}
+		h := *n
+		h.Cond = c
+		v := c.(*heldValue).c
+		if v.Kind == ConstUnbounded || v.Kind == ConstArray || v.Kind == ConstAssoc {
+			return &h, true // no condition, which evaluating h reports
+		}
+		t := svint.Truth(truth(v))
+		if t != svint.Bit0 {
+			if h.Then, ok = b.hold(n.Then); !ok {
+				return nil, false
+			}
+		}
+		if t != svint.Bit1 {
+			if h.Else, ok = b.hold(n.Else); !ok {
+				return nil, false
+			}
+		}
+		return &h, true
+	}
+	return leaf(be)
+}
+
+// copySpine copies the nodes of be that propagate changes.
+func copySpine(be BoundExpr) BoundExpr {
+	switch n := be.(type) {
+	case *BLiteral:
+		if n.Kind == ast.LitUnbasedUnsized {
+			c := *n
+			return &c
+		}
+	case *BUnary:
+		c := *n
+		c.X = copySpine(n.X)
+		return &c
+	case *BBinary:
+		c := *n
+		c.X, c.Y = copySpine(n.X), copySpine(n.Y)
+		return &c
+	case *BCond:
+		c := *n
+		c.Then, c.Else = copySpine(n.Then), copySpine(n.Else)
+		return &c
+	}
+	return be
+}
+
+// evalMembership compares x with the member m of a set in the types t: 1, 0 or x
+// (LRM 11.4.13). It is not valid, with ok set, if there is no comparison of
+// integral values to make.
+func (b *binder) evalMembership(at ast.Expr, x *leftSide, m BoundExpr, t memberTypes) (v svint.Value, ok bool) {
+	r, isRange := m.(*BRange)
+	if !isRange {
+		c, ok := b.evalWide(m)
+		if !ok || c.Kind != ConstInt {
+			return svint.Value{}, ok
+		}
+		return b.compareIn(at, svint.WildEq, x, &c, t.lo)
+	}
+	lo, ok1 := b.evalWide(r.Lo)
+	hi, ok2 := b.evalWide(r.Hi)
+	if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
+		return svint.Value{}, ok1 && ok2
+	}
+	ge, ok := b.compareIn(at, svint.Ge, x, &lo, t.lo)
+	if !ok || !ge.Valid() {
+		return ge, ok
+	}
+	le, ok := b.compareIn(at, svint.Le, x, &hi, t.hi)
+	if !ok || !le.Valid() {
+		return le, ok
+	}
+	return svint.LogicalAnd(ge, le), true
+}
+
+// compareIn applies f, which extends its operands itself, to x and y in the type
+// t. Both have been worked out in it.
+func (b *binder) compareIn(at ast.Expr, f func(x, y svint.Value) svint.Value, x *leftSide, y *Const, t Type) (svint.Value, bool) {
+	c, ok := x.in(b, t)
+	switch {
+	case !ok || c.Kind != ConstInt:
+		return svint.Value{}, ok
+	case c.wide == 0 && y.wide == 0:
+		return f(c.Int, y.Int), true
+	case !overWide(t):
+		return svint.Value{}, true
+	}
+	v, w, ok := b.alike(at, *c, *y, t)
+	if !ok {
+		return svint.Value{}, false
+	}
+	return f(v, w), true
+}
+
+// ---- case (LRM 12.5, 27.5) ----
+
+// boundCase is a case statement or generate with all of its expressions bound,
+// as the type they are compared in rests on every one of them. It is not
+// changed once made.
+type boundCase struct {
+	subj  caseExpr
+	items []caseExpr
+	// typ is the type all are worked out in, of those whose type is known
+	// and integral; all says that is every one (see caseType).
+	typ   Type
+	all   bool
+	width int // of typ, if it has a value of that many bits
+	// types are those of each item of a "case ... inside", and left and
+	// several what leftIn gives for them.
+	types   []memberTypes
+	left    BoundExpr
+	several bool
+}
+
+// caseExpr is an expression of a case.
+type caseExpr struct {
+	src  ast.Expr
+	item int // the index of the case item it is written in
+	be   BoundExpr
+	own  int // its width, if takes is not set
+	// takes says that its value rests on the width it is worked out in.
+	takes bool
+	// ds is what binding it found, reported once the search gets to it, as
+	// an item after the matching one is not evaluated (LRM 12.5). limit and
+	// gaveUp are what it left in the environment.
+	ds            []diag.Diagnostic
+	limit, gaveUp bool
+}
+
+// bindCase binds subject and the expressions of items, which have src and item
+// set, for a case or, if inside is set, a "case ... inside". If the subject has
+// no value the items are not bound: there is nothing to compare them with.
+func (b *binder) bindCase(subject ast.Expr, items []caseExpr, inside bool) *boundCase {
+	c := &boundCase{subj: caseExpr{src: subject}, items: items}
+	saved := b.set
+	b.set = diag.Set{}
+	c.subj.be = b.bindSelf(subject)
+	c.subj.ds = b.diags()
+	b.set = saved
+	env := b.environment()
+	c.subj.limit = env.limit
+	if env.limit || !c.subj.typed() {
+		return c
+	}
+	gaveUp := env.gaveUp
+	for i := range items {
+		it := &items[i]
+		// Quiet, as it may be one that is not evaluated. The name check
+		// notes the upward references of all.
+		q := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
+		steps := env.steps
+		if inside {
+			it.be = q.bindSetMember(it.src)
+		} else {
+			it.be = q.bindSelf(it.src)
+		}
+		it.ds = q.diags()
+		it.limit, it.gaveUp = env.limit, env.gaveUp
+		env.limit, env.gaveUp = false, gaveUp
+		if it.limit {
+			env.steps = steps
+			break // the search stops here if it gets here, and another could cost as much
+		}
+	}
+	if inside {
+		set := make([]BoundExpr, len(items))
+		for i := range items {
+			set[i] = items[i].be
+		}
+		c.types = setTypes(c.subj.be, set)
+		c.left, c.several = leftIn(c.subj.be, c.types)
+		return c
+	}
+	c.typ, c.all = caseType(&c.subj, items)
+	if !overWide(c.typ) {
+		c.width = widthOf(c.typ)
+	}
+	return c
+}
+
+// bindSetMember binds a member of the set of a "case ... inside", nil if it is one
+// that is not evaluated.
+func (b *binder) bindSetMember(e ast.Expr) BoundExpr {
+	vr, ok := e.(*ast.ValueRange)
+	if !ok {
+		return b.bindSelf(e)
+	}
+	if vr.Tolerance != "" {
+		return nil
+	}
+	lo, hi := b.bindSelf(vr.Lo), b.bindSelf(vr.Hi)
+	if lo == nil || hi == nil {
+		return nil
+	}
+	return &BRange{exprInfo{Invalid, e}, lo, hi}
+}
+
+// caseType is the type that the subject and the items of a case are compared
+// in, and works them out in it: as wide as the widest, those after the one that
+// matches too, and signed only if all are (LRM 12.5). It is of the integral
+// ones, and all is not set if there are others.
+//
+// Beside a real one the integral ones are compared as numbers (LRM 11.8.1), and
+// keep their own types as they do beside any real operand (see propagate). The
+// type then holds the value of each, whatever its sign.
+func caseType(subj *caseExpr, items []caseExpr) (t Type, all bool) {
+	w, signed, four, all := 0, true, false, true
+	isReal := false
+	each := func(f func(e *caseExpr)) {
+		f(subj)
+		for i := range items {
+			f(&items[i])
+		}
+	}
+	each(func(e *caseExpr) {
+		if e.be != nil && IsReal(e.be.Type()) {
+			isReal = true
+			return
+		}
+		if e.be == nil || !IsIntegral(e.be.Type()) {
+			all = false
+			return
+		}
+		et := e.be.Type()
+		own, known := Bits(et)
+		if !known {
+			all = false
+			return
+		}
+		e.own, e.takes = own, takesWidth(e.be)
+		w, signed, four = max(w, own), signed && IsSigned(et), four || IsFourState(et)
+	})
+	if w == 0 {
+		return Invalid, false
+	}
+	if isReal {
+		return intT(w+1, true, four), all
+	}
+	t = intT(w, signed, four)
+	each(func(e *caseExpr) {
+		if e.be != nil {
+			propagate(e.be, t)
+		}
+	})
+	return t, all
+}
+
+// typed reports whether e can be evaluated.
+func (e *caseExpr) typed() bool {
+	if r, ok := e.be.(*BRange); ok {
+		lo, hi := caseExpr{be: r.Lo}, caseExpr{be: r.Hi}
+		return lo.typed() && hi.typed()
+	}
+	return e.be != nil && (!IsInvalid(e.be.Type()) || tooManyBits(e.be))
+}
+
+// reach notes that the search got to e: what binding it found counts now.
+func (b *binder) reach(e *caseExpr) {
+	b.set.AddAll(e.ds)
+	if e.limit || e.gaveUp {
+		env := b.environment()
+		env.limit, env.gaveUp = env.limit || e.limit, env.gaveUp || e.gaveUp
+	}
+}
+
+// comparable reports whether comparing the subject with the item e gives the
+// same whatever the types are that caseType did not know. They could make the
+// type wider, which is nothing to operands that have a value of their own, or
+// unsigned, which is nothing to two of the same width.
+func (c *boundCase) comparable(e *caseExpr) bool {
+	return c.all || !c.subj.takes && !e.takes && (!IsSigned(c.typ) || c.subj.own == e.own)
+}
+
+// caseValue gives v, the value of an expression of c, the width and sign that c
+// compares in. It is left as it is if it has that width, where the sign says
+// nothing, or is not integral, or is wide and set up to its top, as conv would
+// take that for the top of a wider unsigned type.
+func (b *binder) caseValue(c *boundCase, v *Const) {
+	switch {
+	case v.Kind != ConstInt || IsInvalid(c.typ):
+	case v.wide == 0 && v.Int.Width() == c.width:
+	case v.wide != 0 && !IsSigned(c.typ) && topBit(v.Int) != svint.Bit0:
+	default:
+		*v = b.conv(*v, c.typ)
+	}
+}
+
+// caseMatch reports whether x matches the item y, values in the type of the
+// case, by the rule of kind: "case", or "casez" or "casex", where bits that are
+// z, or x or z, are not compared (LRM 12.5.1). known is false for two that cannot
+// be told apart here.
+func caseMatch(kind string, x, y *Const) (match, known bool) {
+	if kind != "casez" && kind != "casex" {
+		if x.Kind == ConstInt && y.Kind == ConstInt && x.wide == 0 && y.wide == 0 {
+			return svint.CaseEq(x.Int, y.Int).Bit(0) == svint.Bit1, true
+		}
+		return CaseEqual(*x, *y)
+	}
+	p, q := x.Int, y.Int
+	if x.wide != 0 || y.wide != 0 {
+		if x.Kind != ConstInt || y.Kind != ConstInt || x.wide != y.wide {
+			return false, false
+		}
+		// The bits above those kept repeat the top one of each.
+		w := max(p.Width(), q.Width())
+		p, q = repeatTop(p, w), repeatTop(q, w)
+	}
+	wild := func(bit svint.Bit) bool {
+		return bit == svint.BitZ || kind == "casex" && bit == svint.BitX
+	}
+	for i := range p.Width() {
+		if a, b := p.Bit(i), q.Bit(i); a != b && !wild(a) && !wild(b) {
+			return false, true
+		}
+	}
+	return true, true
+}
+
+// EvalCase finds the item that a case generate selects (LRM 27.5): the index in
+// items, the case item expressions in the order written, of the first that
+// matches subject, or -1 if none does. All are worked out in the width of the
+// longest (LRM 12.5), but only those up to the match are evaluated and have
+// their problems reported. ok is false if one of those has no value or cannot be
+// compared.
+func (m *Model) EvalCase(s *Scope, subject ast.Expr, items []ast.Expr, env *Env) (match int, ok bool, ds []diag.Diagnostic) {
+	b := m.newBinder(s)
+	b.env, b.tc = env, env.types()
+	match, ok = b.evalCase(subject, items)
+	return match, ok, b.diags()
+}
+
+// QueryCase is Model.EvalCase for the instance and a caller that only asks (see
+// Query).
+func (in *Instance) QueryCase(s *Scope, subject ast.Expr, items []ast.Expr) (match int, ok bool) {
+	b := in.binder(s)
+	b.quiet = true
+	return b.evalCase(subject, items)
+}
+
+func (b *binder) evalCase(subject ast.Expr, items []ast.Expr) (match int, ok bool) {
+	exprs := make([]caseExpr, len(items))
+	for i, x := range items {
+		exprs[i] = caseExpr{src: x, item: i}
+	}
+	end := b.evaluation()
+	c := b.bindCase(subject, exprs, false)
+	end()
+	// Each is an evaluation of its own, with its own budget.
+	value := func(e *caseExpr) (Const, bool) {
+		defer b.evaluation()()
+		b.reach(e)
+		if !e.typed() {
+			return Const{}, false
+		}
+		v, _ := b.evalConst(e.src, e.be)
+		b.caseValue(c, &v)
+		return v, b.set.Len() == 0 && !v.Invalid()
+	}
+	x, ok := value(&c.subj)
+	if !ok {
+		return -1, false
+	}
+	for i := range c.items {
+		y, ok := value(&c.items[i])
+		if !ok || !c.comparable(&c.items[i]) {
+			return -1, false
+		}
+		equal, known := caseMatch("case", &x, &y)
+		if !known {
+			return -1, false
+		}
+		if equal {
+			return i, true
+		}
+	}
+	return -1, true
+}
+
+// boundCase binds the case statement s, in scope sc, once.
+func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
+	tc := it.b.cache() // per instance: see typeCache.boundExprs
+	if c, ok := cached(it.b, tc, boundCases, s); ok {
+		return c
+	}
+	defer it.b.claim(tc)()
+	if c, ok := cached(it.b, tc, boundCases, s); ok {
+		return c
+	}
+	var items []caseExpr
+	for i := range s.Items {
+		if s.Items[i].Default {
+			continue
+		}
+		for _, e := range s.Items[i].Exprs {
+			items = append(items, caseExpr{src: e, item: i})
+		}
+	}
+	var c *boundCase
+	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, items, s.Inside) })
+	keep(it.b, tc, boundCases, s, c)
+	return c
+}
+
+// execCase runs a case statement: the subject is evaluated once, then each item
+// until one matches (LRM 12.5).
+func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
+	if s.Matches {
+		return it.execCaseMatches(sc, s)
+	}
+	i, ok := it.selectItem(sc, s)
+	if !ok {
+		return flowNext, false
+	}
+	if i < 0 {
+		for j := range s.Items {
+			if s.Items[j].Default {
+				i = j
+			}
+		}
+	}
+	if i < 0 {
+		return flowNext, true
+	}
+	return it.exec(sc, s.Items[i].Body)
+}
+
+// selectItem is the index of the item of s that matches, or -1.
+func (it *interp) selectItem(sc *Scope, s *ast.Case) (int, bool) {
+	b := it.b
+	c := it.boundCase(sc, s)
+	defer it.effects(sc)()
+	b.reach(&c.subj)
+	if !c.subj.typed() {
+		return -1, false
+	}
+	notIntegral := func(at ast.Node, what string) (int, bool) {
+		return -1, it.fail("12.5", at, "%s is not an integral value", what)
+	}
+	if s.Inside {
+		x, ok := b.evalLeft(c.subj.be, c.left, c.several)
+		if !ok {
+			return -1, false
+		}
+		if x.spine == nil && x.val.Kind != ConstInt {
+			return notIntegral(s, "the case subject")
+		}
+		for i := range c.items {
+			e := &c.items[i]
+			b.reach(e)
+			vr, isRange := e.src.(*ast.ValueRange)
+			if isRange && vr.Tolerance != "" {
+				return -1, it.fail("12.5", e.src, "tolerance ranges are not evaluated yet")
+			}
+			if !e.typed() {
+				return -1, false
+			}
+			v, ok := b.evalMembership(e.src, &x, e.be, c.types[i])
+			switch {
+			case !ok || !v.Valid() && isRange:
+				return -1, false
+			case !v.Valid():
+				return notIntegral(e.src, "a case item")
+			case v.Bit(0) == svint.Bit1:
+				return e.item, true
+			}
+		}
+		return -1, true
+	}
+	x, ok := b.evalWide(c.subj.be)
+	if !ok {
+		return -1, false
+	}
+	if x.Kind != ConstInt {
+		return notIntegral(s, "the case subject")
+	}
+	b.caseValue(c, &x)
+	for i := range c.items {
+		e := &c.items[i]
+		b.reach(e)
+		if !e.typed() {
+			return -1, false
+		}
+		y, ok := b.evalWide(e.be)
+		if !ok {
+			return -1, false
+		}
+		if y.Kind != ConstInt {
+			return notIntegral(e.src, "a case item")
+		}
+		if !c.comparable(e) {
+			return c.unknown(it)
+		}
+		b.caseValue(c, &y)
+		match, known := caseMatch(s.Kind, &x, &y)
+		if !known {
+			_, ok := b.noIntegral(e.src)
+			return -1, ok
+		}
+		if match {
+			return e.item, true
+		}
+	}
+	return -1, true
+}
+
+// unknown ends a search that rests on the type of an item that is not
+// integral, which is reported, or is not known.
+func (c *boundCase) unknown(it *interp) (int, bool) {
+	for i := range c.items {
+		e := &c.items[i]
+		if e.typed() && !IsIntegral(e.be.Type()) && !isTypeParam(Resolve(e.be.Type())) && !unknownType(e.be.Type()) {
+			return -1, it.fail("12.5", e.src, "a case item is not an integral value")
+		}
+	}
+	it.b.noValue()
+	return -1, false
+}

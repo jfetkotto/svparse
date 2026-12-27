@@ -63,6 +63,9 @@ func concurrentSource(n int) string {
   function automatic e_t pick(input s_t v, input logic [sum(2):0] k, input nope_t j); return v.e; endfunction
   function automatic logic [loop(1):0] loop(int n); return n; endfunction
   localparam int N = sum(8);
+  function automatic int sel(logic [3:0] a); case (a + 4'h1) A%[1]d: return 1; 5'd16: a = 14; nope(1): return 2; endcase
+    case (a + 4'h1) inside [4'd9:7'd15]: return 5 + ((a + 4'h2) inside {6'd16, 5'd3}); default: return 1; endcase endfunction
+  typedef logic [sel(15)-1:0] sel_t; localparam sel_t SL = '1;
   localparam type LT%[1]d = box #(logic [3:0]); localparam type LS%[1]d = struct packed { LS%[1]d q; logic r; };
   localparam type LU%[1]d = LT%[1]d;
   localparam s_t T [2] = '{default: '{e: B%[1]d, d: 8'h5}};
@@ -95,6 +98,7 @@ module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (
   logic nq; ifc%[1]d #(.IW(W)) nb [nq] (); logic [3:0] nw; assign nw = nb.s; logic [1:0] nh; assign nh = nb.hs;
   assign w = sized(a) + $bits(e_t) + T[1].d;
   assign o = s[0];
+  sel_t sv; assign sv = SL + sel(7);
   assign w = pick(s[1], 3, 0) + pick(s[2], 1, 1) + loop(2);
   initial begin
     q = q.find(it) with (it > W && it.index < 3);

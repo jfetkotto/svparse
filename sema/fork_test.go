@@ -13,7 +13,7 @@ func cacheSize(tc *typeCache) int {
 	if tc == nil {
 		return 0
 	}
-	return len(tc.byNode) + len(tc.byPos) + len(tc.classes) + len(tc.symTypes) + len(tc.params) + len(tc.boundExprs)
+	return len(tc.byNode) + len(tc.byPos) + len(tc.classes) + len(tc.symTypes) + len(tc.params) + len(tc.boundExprs) + len(tc.boundCases)
 }
 
 const forkSrc = `module top #(parameter W = 4, parameter type T = logic [W-1:0]);

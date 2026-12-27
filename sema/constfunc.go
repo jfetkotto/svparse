@@ -485,6 +485,20 @@ func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 	if be == nil || IsInvalid(be.Type()) && !tooManyBits(be) {
 		return Const{}, false
 	}
+	defer it.effects(sc)()
+	if target == nil {
+		return it.b.eval(be)
+	}
+	c, ok := it.b.evalText(be)
+	if ok {
+		c = it.b.convAssign(c, target)
+	}
+	return c, ok
+}
+
+// effects lets the calls that change the function's variables run (see evalIn),
+// until the function it returns is called.
+func (it *interp) effects(sc *Scope) (restore func()) {
 	saved := it.b.effect
 	it.b.effect = func(call *ast.Call) (Const, bool) {
 		m, _ := call.Func.(*ast.MemberSelect)
@@ -496,15 +510,7 @@ func (it *interp) evalIn(sc *Scope, e ast.Expr, target Type) (Const, bool) {
 		}
 		return it.mutate(sc, call)
 	}
-	defer func() { it.b.effect = saved }()
-	if target == nil {
-		return it.b.eval(be)
-	}
-	c, ok := it.b.evalText(be)
-	if ok {
-		c = it.b.convAssign(c, target)
-	}
-	return c, ok
+	return func() { it.b.effect = saved }
 }
 
 func (it *interp) initDecls(sc *Scope, decls []ast.Decl) bool {
@@ -1422,79 +1428,6 @@ func (it *interp) disown(v Const) {
 	for _, e := range v.Elems {
 		it.disown(e)
 	}
-}
-
-func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
-	if s.Matches {
-		return it.execCaseMatches(sc, s)
-	}
-	subj, ok := it.evalIn(sc, s.Subject, nil)
-	if !ok || subj.Kind != ConstInt {
-		return flowNext, ok && it.fail("12.5", s, "the case subject is not an integral value")
-	}
-	var deflt ast.Stmt
-	haveDefault := false
-	for i := range s.Items {
-		item := &s.Items[i]
-		if item.Default {
-			deflt, haveDefault = item.Body, true
-			continue
-		}
-		for _, e := range item.Exprs {
-			match, ok := it.caseMatches(sc, s, subj, e)
-			if !ok {
-				return flowNext, false
-			}
-			if match {
-				return it.exec(sc, item.Body)
-			}
-		}
-	}
-	if haveDefault {
-		return it.exec(sc, deflt)
-	}
-	return flowNext, true
-}
-
-func (it *interp) caseMatches(sc *Scope, s *ast.Case, subj Const, e ast.Expr) (bool, bool) {
-	if vr, ok := e.(*ast.ValueRange); ok && s.Inside {
-		if vr.Tolerance != "" {
-			return false, it.fail("12.5", e, "tolerance ranges are not evaluated yet")
-		}
-		lo, ok1 := it.evalIn(sc, vr.Lo, nil)
-		hi, ok2 := it.evalIn(sc, vr.Hi, nil)
-		if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
-			return false, false
-		}
-		in := svint.LogicalAnd(svint.Ge(subj.Int, lo.Int), svint.Le(subj.Int, hi.Int))
-		return in.Bit(0) == svint.Bit1, true
-	}
-	c, ok := it.evalIn(sc, e, nil)
-	if !ok || c.Kind != ConstInt {
-		return false, ok && it.fail("12.5", e, "a case item is not an integral value")
-	}
-	a, b := subj.Int.AsUnsigned(), c.Int.AsUnsigned()
-	w := max(a.Width(), b.Width())
-	a, b = a.Resize(w), b.Resize(w)
-	switch {
-	case s.Inside:
-		return svint.WildEq(a, b).Bit(0) == svint.Bit1, true
-	case s.Kind == "casez" || s.Kind == "casex":
-		for i := 0; i < w; i++ {
-			x, y := a.Bit(i), b.Bit(i)
-			wild := func(bit svint.Bit) bool {
-				return bit == svint.BitZ || (s.Kind == "casex" && bit == svint.BitX)
-			}
-			if wild(x) || wild(y) {
-				continue
-			}
-			if x != y {
-				return false, true
-			}
-		}
-		return true, true
-	}
-	return svint.CaseEq(a, b).Bit(0) == svint.Bit1, true
 }
 
 // mutating names the array methods that change their receiver (LRM 7.5.3,
