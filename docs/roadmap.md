@@ -313,9 +313,6 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/matches-binary-span-escapes-parent`: `if(00matches'{0,A%,00%` makes
       `FuzzParseStmtNeverPanics` fail on span containment (an `Ident` escapes its
       `Binary` parent), already on devel.
-- [ ] `bugfix/edge-in-an-argument-list-printed-with-at`: `A(edg%A0 or edge 0);`
-      makes `FuzzParseStmtNeverPanics` fail: it parses, but is printed as
-      `A(edg % A0 or @(edge 0));`, which does not, already on devel.
 - [ ] `bugfix/conditional-guard-span-escapes-parent`: `0?0?:0&&&` makes
       `FuzzParseExprNeverPanics` fail on span containment (a `Conditional` escapes
       its `Conditional` parent), already on devel.
