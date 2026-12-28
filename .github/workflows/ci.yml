@@ -14,7 +14,9 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go mod tidy -diff
-      - run: go test ./... -race
+      # internal/driver comes close to Go's default limit of 10 minutes for one
+      # package under the race detector on these runners.
+      - run: go test ./... -race -timeout 20m
       - name: Check formatting
         run: |
           fmt_out="$(gofmt -l .)"
