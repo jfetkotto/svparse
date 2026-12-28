@@ -5,6 +5,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
+	"github.com/jfetkotto/svparse/v2/sema"
 )
 
 // instanceTypes are the kinds of type that two instances do not share, declared as
@@ -337,6 +341,66 @@ module m; i q (); c u (q); endmodule`
 		}
 		if got := clauses(judged(t, strings.ReplaceAll(decls, "CODE", c.code), false)); !slices.Equal(got, want) {
 			t.Errorf("%s: want %q, got %q", c.code, want, got)
+		}
+	}
+}
+
+// file is an include file that every `include reads.
+type file string
+
+func (f file) Resolve(name, _ string) (text, path string, err error) {
+	return string(f), name, nil
+}
+
+// The variables of one declaration statement have one anonymous type, and no others
+// do (LRM 6.22.1 c), also where another statement is at the same position: in the
+// same file, included a second time.
+func TestAnonymousTypeOfAStatement(t *testing.T) {
+	for _, ty := range []struct{ name, decl, x, y, clause string }{
+		{"enum", "enum {A, B} e, f, g;", "e", "g", "6.19.3"},
+		{"struct", "struct {int a;} e, f, g;", "f", "g", "6.22.3"},
+		{"union", "union {int a; byte b;} e, f, g;", "e", "f", "6.22.3"},
+		{"enum of a struct", "typedef struct {enum {A, B} m, n;} s_t; s_t e, f;", "e.m", "f.n", "6.19.3"},
+		{"struct of a struct", "typedef struct {struct {int a;} m, n;} s_t; s_t e, f;", "f.m", "e.n", "6.22.3"},
+		{"enum of an anonymous struct", "struct {enum {A, B} m, n;} e, f;", "e.n", "f.m", "6.19.3"},
+	} {
+		for _, c := range []struct {
+			name, src string
+			same      bool
+		}{
+			{"one module", "module a; DECL endmodule module m; a u (); initial u.X = u.Y; endmodule", true},
+			{"inside the module", "module m; DECL initial X = Y; endmodule", true},
+			{"two modules", "module a; DECL endmodule module b; DECL endmodule module m; a u (); b v (); initial u.X = v.Y; endmodule", false},
+			{"a module and an interface", "module a; DECL endmodule interface b; DECL endinterface module m; a u (); b v (); initial v.X = u.Y; endmodule", false},
+		} {
+			for _, by := range []struct{ name, first, decl string }{
+				{"an include", "", "\n`include \"t.svh\"\n"},
+				{"a macro", "`define D " + ty.decl + "\n", "\n`D\n"},
+				{"itself", "", "\n" + ty.decl + "\n"},
+			} {
+				src := by.first + strings.NewReplacer("DECL", by.decl, "X", ty.x, "Y", ty.y).Replace(c.src)
+				toks, _ := preprocessor.Preprocess("t.sv", src, file(ty.decl))
+				f, errs := parser.Parse("t.sv", toks)
+				if len(errs) != 0 {
+					t.Fatal(src, errs)
+				}
+				comp := sema.NewCompilation(sema.Options{})
+				comp.AddFile(f)
+				ds := comp.Model().CheckStatements()
+				_, more := Elaborate(t.Context(), comp, Options{Tops: []string{"m"}, CheckAssignments: true})
+				var want, got []string
+				if !c.same {
+					want = []string{ty.clause}
+				}
+				for _, cl := range clauses(append(ds, more...)) {
+					if !slices.Contains(got, cl) {
+						got = append(got, cl)
+					}
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s, %s by %s: want %q, got %q", ty.name, c.name, by.name, want, got)
+				}
+			}
 		}
 	}
 }

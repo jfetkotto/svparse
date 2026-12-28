@@ -82,6 +82,14 @@ note under it. The history of how v2.0.1 was built is in git.
       type declared in the body of a generate loop (`h[0].e = h[1].e`). Elaboration
       knows the instance that a port or an upward name reaches: comparing those
       would find the first two.
+- [ ] `bugfix/anonymous-types-of-one-position`: an anonymous type is of one
+      declaration statement (LRM 6.22.1 c), but two are taken for one in these
+      cases, where slang reports an error: a file with `enum {A, B} e;` included in
+      two packages, two classes or two generate blocks (`g.e = h.e`), as `aggregateOf`
+      in `sema/resolve.go` builds one type for a position; such a file included in a
+      module, between two instances of it (`u.e = v.e`), as `declaredIn` in
+      `sema/classspec.go` compares files; and two specializations of one class with
+      such a member (`k1.e = k2.e`).
 - [ ] `bugfix/objects-with-no-type-by-path`: a stream (LRM 11.4.14) is not judged
       for an element of an array or queue of handles in an object of another
       instance (`m.o.arr[1].q`), or for an object of a class declared in a loop

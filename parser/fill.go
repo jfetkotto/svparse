@@ -60,14 +60,23 @@ func cloneAggregate(d ast.Decl) ast.Decl {
 	switch d := d.(type) {
 	case *ast.Struct:
 		c := *d
+		if c.Origin == nil {
+			c.Origin = &d.Position
+		}
 		c.Members = cloneMembers(d.Members)
 		return &c
 	case *ast.Union:
 		c := *d
+		if c.Origin == nil {
+			c.Origin = &d.Position
+		}
 		c.Members = cloneMembers(d.Members)
 		return &c
 	case *ast.Enum:
 		c := *d
+		if c.Origin == nil {
+			c.Origin = &d.Position
+		}
 		c.BaseType = cloneType(d.BaseType)
 		c.Members = slices.Clone(d.Members)
 		return &c

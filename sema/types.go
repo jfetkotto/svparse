@@ -1193,10 +1193,28 @@ func sameOverrides(a, b *VirtualInterface, m *matching) bool {
 // one declaration. Each instance resolves its types afresh, so a type declared
 // once (in $unit, a package or a module) can be built more than once; copies
 // that also agree member by member are the same type (LRM 6.22.1). name is that of
-// a: without one, the type of each variable of "enum {A, B} x, y;" has a node of its
-// own, where the one type is written.
+// a: without one, each variable of "enum {A, B} x, y;" has a copy of the node, and
+// they are of one type if one statement declares them (LRM 6.22.1 c).
 func sameDeclaration(a, b ast.Node, name string) bool {
-	return a != nil && (a == b || name == "" && b != nil && a.Pos() == b.Pos())
+	return a != nil && (a == b || name == "" && b != nil && statementOf(a) == statementOf(b))
+}
+
+// statementOf tells the statement that declares the anonymous type n from any other,
+// also one at the same position in a macro or a file included twice.
+func statementOf(n ast.Node) *ast.Position {
+	var first, origin *ast.Position
+	switch n := n.(type) {
+	case *ast.Struct:
+		first, origin = &n.Position, n.Origin
+	case *ast.Union:
+		first, origin = &n.Position, n.Origin
+	case *ast.Enum:
+		first, origin = &n.Position, n.Origin
+	}
+	if origin != nil {
+		return origin
+	}
+	return first
 }
 
 func membersMatch(a, b []Member, m *matching) bool {
