@@ -285,20 +285,46 @@ note under it. The history of how v2.0.1 was built is in git.
       imports `c`, so `bind top.u chk c();` into an `m` clashes with it (LRM
       23.11, 26.3), which is not reported. An explicit import and an implicit
       net are. slang reports each.
+- [ ] `perf/binds-into-many-instances`: binds take longer to elaborate than they
+      did before nested targets: 60 into 10,000 instances (600,000 bound ones)
+      2.0 s against 1.2 s, 400 into 500 instances 2.9 s against 1.5 s, and 4,000
+      into one module each 0.8 s against 0.56 s. The last grows faster than the
+      number of binds, and did before.
+- [ ] `bugfix/nested-module-name-hidden-by-a-block`: with `if (1) begin : f end`
+      in the scope of `f u();`, or one between it and the nested module `f`, the
+      name is not found to be that of the nested module: the instance is of an
+      unknown module, or of a top-level `f`. slang passes over the block. LRM
+      3.13 has both names in one name space and 23.9 takes the nearest, so it is
+      not clear that this is legal.
+- [ ] `bugfix/write-by-an-upward-name-of-several-scopes`: `ram.q = 1` in a module
+      `drv`, where `q` is an instance, a parameter or a task of the top-level
+      module `ram`, is reported only if no other scope is called `ram`: with one,
+      only elaboration knows which is meant (LRM 23.8), and it does not look at
+      what a write ends at.
+- [ ] `bugfix/clockvar-in-a-port-connection`: a clockvar connected to a port of an
+      instance, also a bound one, is not checked: `chk c(cb.q);` writes `cb.q` by
+      a continuous assignment if the port is an output, which only a synchronous
+      drive may (LRM 14.16, 23.3.3.2), and reads it if the port is an input,
+      which is illegal of an output clockvar (LRM 14.3). Nor is an output port
+      connected to the clocking signal `q` itself (LRM 14.16.2). slang reports
+      each.
 - [ ] `bugfix/bind-instantiates-its-own-target`: `module k; endmodule bind k k
       c();` in `top`, with no other instance of `k`, gives `k` its implicit
       instance and then reports `top.k.c` as underneath a bound one. Taken as
       written in `k`, the instantiation leaves `k` with no implicit instance
       (LRM 23.4, 23.11), so there is nothing to bind into; slang does that. The
       clause does not settle it. `bind top.k k c();` is accepted and binds.
+      Two that make each other's target are alike: `module a; endmodule module
+      b; bind a c p(); endmodule module c; bind a b q(); endmodule` in `top`
+      reports each directive twice, and slang accepts it.
 - [ ] `bugfix/bind-clash-in-a-module-with-no-instance`: `bind m chk c(); bind m
       chk c();` is reported only if the design has an instance of `m`, though
       the names clash whatever it is (LRM 23.11). slang reports it.
-- [ ] `bugfix/extern-non-ansi-header-connections`: `extern module m(a, b); module
-      m(.*); input a; output b; endmodule` is said to have no ports when `m u(x,
-      y);` or `m u(.a(x));` connects them, a false error on the example of LRM
-      23.5: only the ports of an ANSI extern declaration are given to the module.
-      Already so on devel.
+- [ ] `bugfix/extern-non-ansi-header-connections`: with `extern module m(a, b);
+      module m(.*); input a; output b; endmodule`, the example of LRM 23.5, only
+      the number and names of the connections of `m u(x, y);` are checked. The
+      ports are no symbols of the module, so a width or direction that is wrong,
+      or an expression at a null port, is not reported.
 - [ ] `bugfix/extern-declaration-visibility`: an extern declaration nested in one
       module is compared with a module of the same name in another, though it is
       visible only where it is declared (LRM 23.5): `module a; extern module
