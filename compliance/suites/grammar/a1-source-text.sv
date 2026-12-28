@@ -1,5 +1,11 @@
 //= module non-ANSI header
 module m (a, b); input a; output b; endmodule
+//= null ports in a non-ANSI header
+module m (a, , .b(), ); input a; endmodule
+//= null ports alone
+module m (,); endmodule
+//= module with an empty port list
+module m (); endmodule
 //= module ANSI header with parameters and imports
 module automatic m import p::*; #(parameter int W = 8, localparam L = W*2, type T = logic) (input logic [W-1:0] a, output T b); endmodule : m
 //= macromodule

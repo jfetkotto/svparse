@@ -132,6 +132,105 @@ module top; o #(2) a(); o #(3) b(); defparam b.i.P = 5; endmodule`, Options{Chec
 	}
 }
 
+// generateRows instantiate a nested module in each form of generate construct
+// (LRM 27.4, 27.5): none has an implicit instance then, whether or not the block
+// is there (LRM 23.4, 23.3.1), and its name leads nowhere (LRM 23.6).
+var generateRows = []nestedRow{
+	{"a loop with its own genvar", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) begin : g i #(2) u(); end\nendmodule", nil, ""},
+	{"a loop with its own genvar and no begin", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) i #(2) u();\nendmodule", nil, ""},
+	{"a loop with a genvar declared apart", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n genvar k; for (k = 0; k < 2; k++) begin : g i #(2) u(); end\nendmodule", nil, ""},
+	{"a loop with a genvar declared apart and no begin", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n genvar k; for (k = 0; k < 2; k++) i #(2) u();\nendmodule", nil, ""},
+	{"a loop of no iterations", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 0; k++) begin : g i #(2) u(); end\nendmodule", nil, ""},
+	{"if", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n if (1) begin : g i #(2) u(); end\nendmodule", nil, ""},
+	{"if with no begin", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n if (1) i #(2) u();\nendmodule", nil, ""},
+	{"if not selected", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n if (0) i #(2) u();\nendmodule", nil, ""},
+	{"else", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n if (1) begin : a end else begin : b i #(2) u(); end\nendmodule", nil, ""},
+	{"else if with no begin", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n if (0) begin : a end else if (1) i #(2) u();\nendmodule", nil, ""},
+	{"case", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n case (1) 0: begin : a end 1: begin : b i #(2) u(); end endcase\nendmodule", nil, ""},
+	{"case default with no begin", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n case (1) 0: begin : a end default: i #(2) u(); endcase\nendmodule", nil, ""},
+	{"a generate region", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n generate i #(2) u(); endgenerate\nendmodule", nil, ""},
+	{"a loop in a region", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n generate for (genvar k = 0; k < 2; k++) begin : g i #(2) u(); end endgenerate\nendmodule", nil, ""},
+	{"a loop in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) for (genvar l = 0; l < 2; l++) i #(2) u();\nendmodule", nil, ""},
+	{"a loop in if in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) if (k == 1) begin : h for (genvar l = 0; l < 2; l++) begin : g i #(2) u(); end end\nendmodule", nil, ""},
+	{"case in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) case (k) 0: i #(2) u(); default: begin : b i #(3) v(); end endcase\nendmodule", nil, ""},
+	{"if in case in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) begin : g case (k) 1: if (k > 0) i #(2) u(); endcase end\nendmodule", nil, ""},
+	{"an instance array", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n i #(2) u[3]();\nendmodule", nil, ""},
+	{"an instance array in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) begin : g i #(2) u[2](); end\nendmodule", nil, ""},
+	{"several instances in one statement", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n i #(2) u(), v(), w[2]();\nendmodule", nil, ""},
+	{"in a nested module, in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n module j; for (genvar k = 0; k < 2; k++) begin : g i #(2) u(); end endmodule\nendmodule", nil, ""},
+	{"in a nested module with no instance, in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n module j(input x); for (genvar k = 0; k < 2; k++) i #(2) u(); endmodule\nendmodule", nil, ""},
+	{"in a module nested in a nested one", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n module j; module h; for (genvar k = 0; k < 2; k++) if (1) i #(2) u(); endmodule endmodule\nendmodule", nil, ""},
+	{"another of the name nearer", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n module j; module i; endmodule for (genvar k = 0; k < 2; k++) begin : g i u(); end endmodule\nendmodule", []int{2}, "slang takes the outer i for instantiated by its name, but u is of the nearer one (LRM 23.4)"},
+	{"declared in a loop", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) begin : g module h #(int P = 1);\n if (P == 1) $error(\"h\"); endmodule for (genvar l = 0; l < 2; l++) h #(2) v(); end\nendmodule", []int{2}, "slang makes h too, though the block instantiates it (LRM 23.4)"},
+	{"the outer parameter of each iteration", "module top;\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\n for (genvar k = 0; k < 2; k++) begin : g\n i #(k + 1) u();\n end\nendmodule", []int{2}, ""},
+	{"its name is no instance", "module top;\n module i; int x; endmodule\n for (genvar k = 0; k < 2; k++) begin : g i u(); end\n initial i.x = 1;\nendmodule", []int{4}, ""},
+	{"its name is no instance, no begin", "module top;\n module i; int x; endmodule\n generate for (genvar k = 0; k < 2; k++) if (1) i u(); endgenerate\n initial i.x = 1;\nendmodule", []int{4}, ""},
+}
+
+// bindRows instantiate a module by a bind directive, which is only in its targets
+// (LRM 23.11): a nested module of that name is instantiated where one of them is
+// in reach of it, and has its implicit instance everywhere else (LRM 23.4).
+var bindRows = []nestedRow{
+	{"a bind to a path leaves other modules alone", "module i; endmodule\nmodule o; endmodule\nmodule bb; module i #(int P = 1); int x; if (P == 3) $error(\"i\"); endmodule\n initial i.x = 1;\n defparam i.P = 3;\nendmodule\nbind top.q i b();\nmodule top; o q(); bb z(); endmodule", []int{3}, ""},
+	{"a bind to a module leaves other modules alone", "module i; endmodule\nmodule o; endmodule\nmodule bb; module i;\n $error(\"i\"); endmodule endmodule\nbind o i b();\nmodule top; o q(); bb z(); endmodule", []int{4}, ""},
+	{"a bind to a list leaves other modules alone", "module i; endmodule\nmodule o; endmodule\nmodule bb; module i;\n $error(\"i\"); endmodule endmodule\nbind o : top.q, top.r i b();\nmodule top; o q(); o r(); o s(); bb z(); endmodule", []int{4}, ""},
+	{"a bind to a list reaches those listed", "module c #(int P = 1);\n if (P == 3) $error(\"3\");\n if (P == 4) $error(\"4\"); endmodule\nmodule o #(int N = 1); endmodule\nbind o : top.q, top.r c #(N) b();\nmodule top; o #(3) q(); o r(); o #(4) s(); endmodule", []int{2}, ""},
+	{"the bound module is the nested one", "module o; module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule endmodule\nbind o i #(2) b();\nmodule top; o q(); endmodule", nil, "slang does not look for the bound module from the target (LRM 23.11), here and below"},
+	{"in the target alone", "module o #(int N = 1); module i #(int P = 1);\n if (P == 1 && N == 1) $error(\"q\");\n if (P == 1 && N == 2) $error(\"r\"); endmodule endmodule\nbind top.q i #(2) b();\nmodule top; o q(); o #(2) r(); endmodule", []int{3}, "as above"},
+	{"in the listed alone", "module o #(int N = 1); module i #(int P = 1);\n if (P == 1 && N == 1) $error(\"q\");\n if (P == 1 && N == 2) $error(\"r\"); endmodule endmodule\nbind o : top.q i #(2) b();\nmodule top; o q(); o #(2) r(); endmodule", []int{3}, "as above"},
+	{"to an implicit instance", "module c; $error(\"c\"); endmodule\nmodule top; module i; endmodule endmodule\nbind top.i c b();", []int{1}, ""},
+	{"from an implicit instance to the one around it", "module top;\n module j; endmodule\n module i #(int P = 1); if (P == 1) $error(\"1\"); endmodule\nendmodule\nbind top.j i #(2) b();", nil, "as above"},
+	{"in a generate block", "module c; $error(\"c\"); endmodule\nmodule o; module c;\n $error(\"nested\"); endmodule endmodule\nmodule top; if (1) begin : g o q(); end endmodule\nbind top.g.q c b();", []int{3}, "as above"},
+}
+
+// nullPortRows have ports that connect to nothing (LRM 23.2.2.1), so they are not
+// modules "with no ports" (LRM 23.4).
+var nullPortRows = []nestedRow{
+	{"null ports", "module top;\n module i(,); $error(\"i\"); endmodule\n module j(,,); $error(\"j\"); endmodule\nendmodule", nil, ""},
+	{"a null port with a name", "module top;\n module i(.a()); $error(\"i\"); endmodule\n module j(.a(), ); $error(\"j\"); endmodule\nendmodule", nil, ""},
+}
+
+func TestInstantiatedInGenerate(t *testing.T)      { checkNestedRows(t, generateRows) }
+func TestImplicitInstanceAndBindRows(t *testing.T) { checkNestedRows(t, bindRows) }
+func TestNullPortsAreNotNone(t *testing.T)         { checkNestedRows(t, nullPortRows) }
+
+// Each name in the list of a bind has to lead to an instance of its module (LRM
+// 23.11).
+func TestBindListNames(t *testing.T) {
+	_, ds := elaborate(t, `module c; endmodule module m; endmodule module n; endmodule
+module top; m a(); n b(); if (1) begin : g end endmodule
+bind m : top.a c x();
+bind m : top.a, top.b, top.g, top.no c y();
+bind no : top.a c z();`, Options{})
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d %s", d.Range.Line+1, d.Message))
+	}
+	want := []string{}
+	for _, w := range []string{"4 top.b", "4 top.g", "4 top.no", "5 no"} {
+		want = append(want, fmt.Sprintf("%s bind target %q matches no module or instance", w[:1], w[2:]))
+	}
+	if slices.Sort(got); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The instances a bind makes in an implicit one, and the implicit ones in those,
+// are made once each, and an endless chain of them ends.
+func TestBindToImplicitInstanceEnds(t *testing.T) {
+	for _, src := range []string{
+		"module top; module i; endmodule endmodule module c; module i; endmodule module j; endmodule endmodule bind i c b(); bind i c d(); bind j c e();",
+		"module top; o u(); endmodule module o #(int N = 1); module i; endmodule endmodule bind i o #(N + 1) b();",
+		"module top; module i; module i; module i; endmodule endmodule endmodule endmodule bind i i z();",
+	} {
+		elaborate(t, src, Options{MaxDepth: 12, MaxInstances: 2000})
+	}
+	d := mustElab(t, "module top; module i; endmodule endmodule module c; endmodule bind top.i c b();", Options{})
+	if d.Find("top.i.b") == nil || len(d.Find("top").Children) != 1 || len(d.Find("top.i").Children) != 1 {
+		t.Errorf("want top.i.b alone:\n%s", tree(d))
+	}
+}
+
 // A bind makes an instance as an instantiation does (LRM 23.11), so the module
 // it names has no implicit one there.
 func TestImplicitInstanceAndBind(t *testing.T) {

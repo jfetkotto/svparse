@@ -2,6 +2,7 @@ package elab
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -76,18 +77,25 @@ func eachElement(decls []ast.Decl, f func(c *ast.Container)) {
 // interface never has (LRM 25.3), nor has an element with a parameter that has
 // no default (LRM 6.20.1). One that has ports is ignored.
 func (e *elaborator) implicitInstance(n *Node, sc *sema.Scope, c *ast.Container) {
-	if e.standalone || c.ContainerKind == ast.KindInterface {
-		return
+	if e.standalone || e.boundNames[ident.Canon(c.Name)] || !e.implicit(sc, c) {
+		return // see boundImplicit for a name in a bind directive
 	}
+	e.makeImplicit(n, sc, c)
+}
+
+func (e *elaborator) makeImplicit(n *Node, sc *sema.Scope, c *ast.Container) *Node {
+	def, _ := e.model.NestedDefinition(sc, c.Name)
+	return e.instance(def, c.Name, n, nil, nil, forwardedFor(n, c.Name), sc, nil)
+}
+
+// implicit reports whether c, declared in sc, has an implicit instance as far as
+// the text of the elements around it says.
+func (e *elaborator) implicit(sc *sema.Scope, c *ast.Container) bool {
 	def, ok := e.model.NestedDefinition(sc, c.Name)
 	if !ok || def.Decl != ast.Decl(c) {
-		return // declared twice, which is reported
+		return false // declared twice, which is reported
 	}
-	scope, ok := e.model.DefinitionScope(def)
-	if !ok || len(c.Ports) > 0 || len(portSymbols(scope)) > 0 || needsOverride(def) || e.instantiated(def) {
-		return
-	}
-	e.instance(def, c.Name, n, nil, nil, forwardedFor(n, c.Name), sc, nil)
+	return sema.ImplicitlyInstantiable(def) && !e.instantiated(def)
 }
 
 // instantiated reports whether an instantiation statement names the nested
@@ -100,78 +108,85 @@ func (e *elaborator) instantiated(def *sema.Definition) bool {
 		return false
 	}
 	root := definitionOf(scope)
-	if root == nil || e.nestedUsed[root] == nil {
-		e.findInstantiated(root)
+	used, ok := e.nestedUsed[root]
+	if !ok {
+		used = e.model.NestedInstantiations(root)
+		if e.nestedUsed == nil {
+			e.nestedUsed = map[*sema.Definition]map[*sema.Definition][]*sema.Scope{}
+		}
+		e.nestedUsed[root] = used
 	}
-	return e.nestedUsed[root][def]
+	return len(used[def]) > 0
 }
 
-// findInstantiated notes which of the elements nested in root are
-// instantiated. Only what is written in root can name them, or a bind
-// directive, whose instantiation is as if written in its target (LRM 23.11).
-func (e *elaborator) findInstantiated(root *sema.Definition) {
-	used := map[*sema.Definition]bool{}
-	if e.nestedUsed == nil {
-		e.nestedUsed = map[*sema.Definition]map[*sema.Definition]bool{}
+// boundImplicit makes the implicit instances that implicitInstance left: those
+// of elements with the name of a module that a bind directive instantiates. The
+// directive instantiates one only in its targets, as if it were written there
+// (LRM 23.11), and they are known by now. Where it made no instance of an element
+// the element is not explicitly instantiated. The nodes made are returned: they
+// may be targets themselves, and hold more such elements, so it is asked again
+// until there are none.
+func (e *elaborator) boundImplicit(d *Design) map[*Node]bool {
+	type place struct {
+		def *sema.Definition
+		n   *Node
 	}
-	e.nestedUsed[root] = used
-	if root == nil {
-		return
+	bound := map[place]bool{}
+	type element struct {
+		n *Node
+		c *ast.Container
 	}
-	bound := map[string]bool{} // by a bind whose target is not known by name alone
-	for _, b := range e.binds {
-		at := e.lookupQuiet(b.Target)
-		if at == nil {
-			bound[ident.Canon(b.Inst.ModuleType)] = true
-		} else if s, ok := e.model.DefinitionScope(at); ok {
-			if def, ok := e.model.NestedDefinition(s, b.Inst.ModuleType); ok {
-				used[def] = true
+	var left []element
+	d.Walk(func(n *Node) bool {
+		if n.Def != nil {
+			if out := outerNode(n); out != nil {
+				bound[place{n.Def, out}] = true
 			}
 		}
-	}
-	var walk func(s *sema.Scope, x ast.Node)
-	walk = func(s *sema.Scope, x ast.Node) {
-		ast.Inspect(x, func(x ast.Node) bool {
-			switch x := x.(type) {
-			case *ast.Bind:
-				return false
-			case *ast.Instantiation:
-				if def, ok := e.model.NestedDefinition(s, x.ModuleType); ok {
-					used[def] = true
-				}
-				return false
-			case *ast.Container:
-				if def, ok := e.model.NestedDefinition(s, x.Name); ok && def.Decl == ast.Decl(x) && bound[ident.Canon(x.Name)] {
-					used[def] = true
-				}
+		var decls []ast.Decl
+		if x, ok := n.Decl.(*ast.GenerateBlock); ok {
+			decls = x.Body
+		} else if c, ok := nodeContainer(n); ok {
+			decls = c.Body
+		}
+		eachElement(decls, func(c *ast.Container) {
+			if n.Scope != nil && e.boundNames[ident.Canon(c.Name)] {
+				left = append(left, element{n, c})
 			}
-			if inner, ok := e.model.ScopeOf(x); ok && inner != s {
-				for _, d := range elementItems(x) {
-					walk(inner, d)
-				}
-				return false
-			}
-			return true
+		})
+		return !e.cancelled()
+	})
+	left = slices.DeleteFunc(left, func(x element) bool {
+		def, ok := e.model.NestedDefinition(x.n.Scope, x.c.Name)
+		return !ok || bound[place{def, x.n}] || !e.implicit(x.n.Scope, x.c)
+	})
+	// What is itself a target comes first: the directive may make an instance of
+	// another of these in it.
+	isTarget := func(x element) bool {
+		return slices.ContainsFunc(e.binds, func(b *ast.Bind) bool {
+			return slices.ContainsFunc(append([]string{b.Target}, b.Instances...), func(t string) bool {
+				path := splitPath(strings.TrimSpace(t))
+				return len(path) > 0 && ident.Same(path[len(path)-1], x.c.Name)
+			})
 		})
 	}
-	if scope, ok := e.model.DefinitionScope(root); ok {
-		for _, d := range elementItems(root.Decl) {
-			walk(scope, d)
+	if slices.ContainsFunc(left, isTarget) {
+		left = slices.DeleteFunc(left, func(x element) bool { return !isTarget(x) })
+	}
+	made := map[*Node]bool{}
+	var note func(n *Node)
+	note = func(n *Node) {
+		made[n] = true
+		for _, c := range n.Children {
+			note(c)
 		}
 	}
-}
-
-// elementItems is the items of the design element or generate block x, or
-// nothing for any other node with a scope: nothing in those is an instance of a
-// module.
-func elementItems(x ast.Node) []ast.Decl {
-	switch x := x.(type) {
-	case *ast.Container:
-		return x.Body
-	case *ast.GenerateBlock:
-		return x.Body
+	for _, x := range left {
+		if n := e.makeImplicit(x.n, x.n.Scope, x.c); n != nil {
+			note(n)
+		}
 	}
-	return nil
+	return made
 }
 
 // ignored is a nested design element that has no instance in the design, and its

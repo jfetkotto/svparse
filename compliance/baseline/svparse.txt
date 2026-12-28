@@ -485,7 +485,6 @@ slang/expressionparsing/trailing-comma-after-a-single-concatenation-or-pattern-e
 slang/hierarchy/accessing-program-objects-from-modules-is-disallowed	false-accept missing=7	slang-corpus/program-rules
 slang/hierarchy/anonymous-programs	wrong-line missing=29,30,34,39,41	slang-corpus/program-rules
 slang/hierarchy/bind-directives	false-reject extra=18	slang-corpus/bound-instance-not-visible-by-name
-slang/hierarchy/bind-targets-must-be-modules-or-interfaces-programs-cannot-b	false-reject extra=15	slang-corpus/bind-target-nested-module
 slang/hierarchy/bind-type-param-that-only-resolves-in-the-target-scope	false-accept missing=14	slang-corpus/unsure
 slang/hierarchy/bind-underneath-another-bind	false-accept missing=14	slang-corpus/bind-rules
 slang/hierarchy/binds-exclude-type-references-from-generic-class-defaults	false-reject extra=16	slang-corpus/bind-target-nested-module

@@ -363,9 +363,11 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
-	// nestedUsed is what findInstantiated found for each top-level definition,
-	// and ignored the nested elements that have no instance.
-	nestedUsed map[*sema.Definition]map[*sema.Definition]bool
+	// boundNames are the modules the bind directives name (see boundImplicit),
+	// nestedUsed is where the elements nested in each top-level definition are
+	// instantiated, and ignored the nested elements that have no instance.
+	boundNames map[string]bool
+	nestedUsed map[*sema.Definition]map[*sema.Definition][]*sema.Scope
 	ignored    []ignored
 
 	// namedFn is buildNamed, made once; hierHits counts the hierarchical
@@ -408,6 +410,12 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.namedFn = e.buildNamed
 	e.startCache()
 	e.binds = e.bindDirectives()
+	for _, b := range e.binds {
+		if e.boundNames == nil {
+			e.boundNames = map[string]bool{}
+		}
+		e.boundNames[ident.Canon(b.Inst.ModuleType)] = true
+	}
 	e.startReuse(len(e.binds) > 0)
 	d := &Design{Comp: comp}
 

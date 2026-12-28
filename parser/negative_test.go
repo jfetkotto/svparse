@@ -1195,3 +1195,33 @@ func TestEscapedIdentifierMatches(t *testing.T) {
 		"module m(\\a , a); input a; input \\a ; endmodule",
 	)
 }
+
+// Only a list of port names may leave an entry empty (LRM 23.2.2.1): a list of
+// declarations may not (LRM 23.2.2.2), and nothing else stands between the commas.
+func TestNullPorts(t *testing.T) {
+	mustReport(t,
+		"module m(input a, ); endmodule",
+		"module m(, input a); endmodule",
+		"module m(input a, , output b); endmodule",
+		"module m(, ; endmodule",
+		"module m(, (* x *) ); endmodule",
+		"module m(, .); endmodule",
+		"module m(, .(a)); input a; endmodule",
+	)
+	mustAccept(t, "module m(,); endmodule", "module m(a, ); input a; endmodule", "module m(, .a()); endmodule")
+	for src, want := range map[string]int{
+		"module m; endmodule":              0,
+		"module m(); endmodule":            0,
+		"module m(,); endmodule":           2,
+		"module m(a,,b,); endmodule":       2,
+		"program m(,,); endprogram":        3,
+		"interface m(.a(),); endinterface": 1,
+		"module m(input a, ); endmodule":   0, // an error, not a port
+	} {
+		f, _ := parseSource("n.sv", src)
+		c, ok := f.(*ast.File).Decls[0].(*ast.Container)
+		if !ok || c.NullPorts != want {
+			t.Errorf("%s: want %d null ports, got %+v", src, want, c)
+		}
+	}
+}

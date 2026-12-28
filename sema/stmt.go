@@ -1043,8 +1043,9 @@ func before(a, b ast.Position) bool {
 // Each write that conflicts with an earlier one is reported once, at the write,
 // naming the earliest write it conflicts with (see driverConflicts).
 func (c *checker) drivers() {
+	places := &nestedPlaces{m: c.m}
 	for _, sym := range c.order {
-		for _, cf := range c.m.driverConflicts(c.writes[sym]) {
+		for _, cf := range c.m.driverConflicts(c.writes[sym], places) {
 			c.set.Add(diag.Diagnostic{
 				Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
 				Severity: diag.Error,
@@ -1156,12 +1157,14 @@ func (f *firstTwo) other(proc ast.Node) (write, bool) {
 // it reported n(n-1)/2 errors for n drivers; this takes O(n log n) and reports
 // one per offending write, against the earliest write it conflicts with, so a
 // write that breaks the rule is still always reported (LRM 6.5).
-func (m *Model) driverConflicts(ws []write) []conflict {
+func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
 	if len(ws) < 2 {
 		return nil
 	}
 	// Writes coexist when they sit in the same generate if and case branches;
 	// that is an equivalence, and the nearest branch scope stands for the set.
+	// So does a nested element that may have no instance: what it writes is a
+	// driver of nothing around it then (LRM 23.4).
 	nearest := map[*Scope]*Scope{}
 	branch := func(s *Scope) *Scope {
 		if b, ok := nearest[s]; ok {
@@ -1169,7 +1172,7 @@ func (m *Model) driverConflicts(ws []write) []conflict {
 		}
 		var b *Scope
 		for t := s; t != nil; t = t.Parent {
-			if m.conditional[t] {
+			if m.conditional[t] || t.nestedDef != nil && !places.always(t) {
 				b = t
 				break
 			}

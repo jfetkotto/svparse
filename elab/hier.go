@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
@@ -104,20 +105,49 @@ func (d *Design) ResolveHier(path []string) (HierRef, bool) {
 // added to each instance the directive targets, as if instantiated at the end
 // of that instance's body, with its connections written in the target's scope.
 func (e *elaborator) applyBinds(d *Design) {
-	for _, b := range e.binds {
-		if e.cancelled() {
-			return
-		}
-		targets := e.bindTargets(d, b)
-		if len(targets) == 0 {
-			e.errorf(diag.CodeUnknownBindTarget, "23.11", b.Pos(), "bind target %q matches no module or instance", b.Target)
-			continue
-		}
-		for _, t := range targets {
-			if t.Scope == nil || t.Env == nil {
-				continue
+	if len(e.binds) == 0 {
+		return
+	}
+	type target struct {
+		b    *ast.Bind
+		name string // of b.Instances, or b.Target
+	}
+	found := map[target]bool{}
+	bind := func(in func(*Node) bool) {
+		for _, b := range e.binds {
+			if e.cancelled() {
+				return
 			}
-			e.instantiate(t, t.Scope, b.Inst)
+			for _, t := range e.bindTargets(d, b, func(name string) { found[target{b, name}] = true }) {
+				if !in(t) {
+					continue
+				}
+				if t.Scope != nil && t.Env != nil {
+					e.instantiate(t, t.Scope, b.Inst)
+				}
+			}
+		}
+	}
+	bind(func(*Node) bool { return true })
+	for !e.cancelled() {
+		made := e.boundImplicit(d)
+		if len(made) == 0 {
+			break
+		}
+		bind(func(n *Node) bool { return made[n] })
+	}
+	if e.cancelled() {
+		return
+	}
+	for _, b := range e.binds {
+		names := b.Instances
+		if len(names) == 0 || !found[target{b, b.Target}] {
+			names = []string{b.Target}
+		}
+		for _, name := range names {
+			if !found[target{b, name}] {
+				e.errorf(diag.CodeUnknownBindTarget, "23.11", b.Pos(), "bind target %q matches no module or instance", name)
+			}
 		}
 	}
 }
@@ -138,8 +168,11 @@ func (e *elaborator) bindDirectives() []*ast.Bind {
 
 // bindTargets finds the nodes a bind directive adds its instance to. The target
 // is a module name (all its instances) or a hierarchical instance name; with
-// "bind m : a, b ..." it is the instances a and b inside each instance of m.
-func (e *elaborator) bindTargets(d *Design, b *ast.Bind) []*Node {
+// "bind m : top.a, top.b ..." it is those of the instances of m that the names
+// reach (LRM 23.11). A name that reaches none is looked for in each instance of
+// m, which the LRM does not say. found is told each name of b that leads
+// somewhere.
+func (e *elaborator) bindTargets(d *Design, b *ast.Bind, found func(name string)) []*Node {
 	var base []*Node
 	d.Walk(func(n *Node) bool {
 		if n.Kind == KindInstance && n.Def != nil && ident.Same(n.Def.Name, b.Target) {
@@ -152,14 +185,24 @@ func (e *elaborator) bindTargets(d *Design, b *ast.Bind) []*Node {
 			base = []*Node{ref.Node}
 		}
 	}
+	if len(base) > 0 {
+		found(b.Target)
+	}
 	if len(b.Instances) == 0 {
 		return base
 	}
 	var out []*Node
-	for _, n := range base {
-		for _, name := range b.Instances {
+	for _, name := range b.Instances {
+		path := splitPath(strings.TrimSpace(name))
+		if ref, ok := d.ResolveHier(path); ok && ref.Sym == nil && slices.Contains(base, ref.Node) {
+			out = append(out, ref.Node)
+			found(name)
+			continue
+		}
+		for _, n := range base {
 			if t := n.Find(strings.TrimSpace(name)); t != nil && t.Kind == KindInstance {
 				out = append(out, t)
+				found(name)
 			}
 		}
 	}

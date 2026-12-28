@@ -29,9 +29,6 @@ note under it. The history of how v2.0.1 was built is in git.
       anywhere in the text is one, also in a block that is not there or in the
       module itself (LRM 23.3.1). One with a parameter that has no default has
       none (LRM 6.20.1), nor has an interface (LRM 25.3).
-- [ ] `bugfix/null-port-is-a-port`: `module i(,); endmodule` has two null ports
-      (LRM 23.2.2.1, A.1.3), but the tree is that of `module i();`, so a nested
-      one gets an implicit instance (LRM 23.4).
 - [ ] `bugfix/top-level-module-named-as-a-nested-one`: `module i; $error("i");
       endmodule module o; module i; endmodule i u(); endmodule`: `u` is of the
       nested `i`, so the other is a top-level module (LRM 23.3.1), but it is
@@ -242,7 +239,10 @@ note under it. The history of how v2.0.1 was built is in git.
       variable of the one around it drives it once for each of its instances:
       `module top; int v; module i; assign v = 1; endmodule i a(); i b();
       endmodule` has two continuous assignments to v (LRM 6.5, 23.4), which is not
-      reported. slang does not either.
+      reported. slang does not either. Nor is a conflict with a driver outside of a
+      nested module that is instantiated only in a generate block or loop, or that
+      a bind directive names and no statement instantiates: whether it is in the
+      design is not known where drivers are compared.
 - [ ] `bugfix/unused-in-nested-modules`: the lint rules for unused and undriven
       signals, parameters and typedefs do not look at what a nested module
       declares (LRM 6.5, 23.4).
@@ -752,7 +752,12 @@ note under it. The history of how v2.0.1 was built is in git.
       parameters give (with `core #(4) c` and `logic [W-1:0] pc`, W = 8),
       and an upward `.x(c.pc)` gets no type at all, so `port-width-mismatch`
       is missed for both (LRM 23.3.3, 23.6, 23.8). slang `-Wconversion`
-      reports both. Already so on devel.
+      reports both. The same gives a false error on legal code: `module top;
+      module i #(int P = 1); int q [P]; endmodule defparam i.P = 4; sub s(.p(i.q));
+      endmodule` with an `int p [4]` port is said to connect an `int [0:0]`, and so
+      is an explicit `i #(4) u();` with `.p(u.q)`. Leaving such a type unjudged
+      would lose the true errors of the default size: the connections have to be
+      typed again once there is a hierarchy. Already so on devel.
 - [ ] `bugfix/defparam-anywhere`: a defparam whose target is not below the
       module that writes it (`defparam top.w.s.W = 4;` in a sibling `core`)
       is not applied (LRM 23.10.1: any instance throughout the design). slang
@@ -1119,8 +1124,11 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/bind-target-instance-relative-path`: `module top; tgt t();
       bind t chk u(); endmodule` reports that the bind target `t` matches no
       module or instance; slang binds into `top.t` (LRM 23.11:
-      `bind_target_instance` is a hierarchical identifier). Needs a reading
-      of where that name is resolved from.
+      `bind_target_instance` is a hierarchical identifier). So does each name of
+      a list, `bind tgt : t chk u();`. Needs a reading
+      of where that name is resolved from. A name in a list that leads nowhere
+      from the top is looked for in each instance of the module instead, which
+      the LRM does not say.
 - [ ] `bugfix/forward-typedef-resolved-by-type-parameter`: `typedef T;
       localparam type T = byte;` in a module is accepted, the forward typedef
       completed by the type parameter; slang reports that the forward

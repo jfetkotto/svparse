@@ -663,7 +663,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		p.advance()
 		c.WildcardPorts = true
 	} else {
-		c.Ports = p.parseHeaderPorts()
+		c.Ports, c.NullPorts = p.parseHeaderPorts()
 	}
 	p.endHeader("23.2.1")
 

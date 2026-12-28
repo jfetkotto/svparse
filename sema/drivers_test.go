@@ -119,7 +119,7 @@ func TestDriverConflictsMatchAllPairs(t *testing.T) {
 		rng.Shuffle(n, func(a, b int) { ws[a], ws[b] = ws[b], ws[a] })
 		want := refConflicts(m, ws)
 		got := map[ast.Position]write{}
-		for _, c := range m.driverConflicts(ws) {
+		for _, c := range m.driverConflicts(ws, &nestedPlaces{m: m}) {
 			if _, dup := got[c.late.at]; dup {
 				t.Fatalf("iter %d: write at %v reported twice", iter, c.late.at)
 			}
@@ -156,7 +156,7 @@ func TestDriverConflictsScale(t *testing.T) {
 		}
 		m := &Model{}
 		start := time.Now()
-		if got := m.driverConflicts(ws); len(got) != n-1 {
+		if got := m.driverConflicts(ws, &nestedPlaces{m: m}); len(got) != n-1 {
 			t.Fatalf("n=%d: %d conflicts, want %d", n, len(got), n-1)
 		}
 		return time.Since(start)

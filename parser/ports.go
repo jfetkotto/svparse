@@ -12,15 +12,15 @@ import (
 // UDP, extern and let headers); a module, interface or program header goes
 // through parseHeaderPorts, which also tracks body-declared ports.
 func (p *parser) parsePortList() []ast.Port {
-	ports, _ := p.parsePortEntries()
+	ports, _, _ := p.parsePortEntries()
 	return ports
 }
 
 // parseHeaderPorts parses the port list of a module, interface or program. One
 // that begins with a bare name or port expression names ports declared in the
 // body, and no later entry may declare one (LRM 23.2.1).
-func (p *parser) parseHeaderPorts() []ast.Port {
-	ports, starts := p.parsePortEntries()
+func (p *parser) parseHeaderPorts() (ports []ast.Port, null int) {
+	ports, starts, null := p.parsePortEntries()
 	if len(ports) > 0 && !declaresPort(ports[0]) {
 		for i := 1; i < len(ports); i++ {
 			if declaresPort(ports[i]) {
@@ -29,14 +29,14 @@ func (p *parser) parseHeaderPorts() []ast.Port {
 			}
 		}
 	}
-	return ports
+	return ports, null
 }
 
 // parsePortEntries parses a port list, and returns the first token of each
-// entry beside it.
-func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Token) {
+// entry beside it, and how many entries are null ports (LRM 23.2.2.1).
+func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Token, null int) {
 	if p.peek().Kind != token.KindLParen {
-		return nil, nil
+		return nil, nil, 0
 	}
 	p.advance() // '('
 
@@ -47,7 +47,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 		p.errorf(p.peek(), "23.2.2", "unterminated port list")
 	}
 	if isEmptyGroups(groups) {
-		return nil, nil
+		return nil, nil, 0
 	}
 
 	var entries [][]preprocessor.Token // the tokens of each of ports
@@ -64,6 +64,7 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 			if empty < 0 {
 				empty = i // judged below, once the kind of list is known
 			}
+			null++
 			continue
 		}
 		port, ok := p.parsePortExpression(group)
@@ -91,11 +92,12 @@ func (p *parser) parsePortEntries() (ports []ast.Port, starts []preprocessor.Tok
 	// declarations may not.
 	if empty >= 0 && declared {
 		p.errorf(separatorOf(ends, empty), "23.2.2", "empty entry in the port list")
+		null = 0
 	}
 	for _, e := range entries {
 		starts = append(starts, e[0])
 	}
-	return ports, starts
+	return ports, starts, null
 }
 
 // declaresPort reports whether a port list entry says anything of the port
