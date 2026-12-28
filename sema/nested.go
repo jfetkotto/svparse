@@ -200,11 +200,43 @@ func (p *nestedPlaces) always(e *Scope) bool {
 	return p.present[e]
 }
 
+// startsHere reports whether a hierarchical name written in s that begins with
+// first is certain to begin at what LookupPath finds for it, whatever instances are
+// above. It is if that is $root, declared in the design element of s and sure to be
+// there, or that element itself: these are looked at before anything above (LRM
+// 23.8 step a, 23.9). Any other name is looked for around each instance above (steps b
+// and c), where any scope that has it may be, so there must be only one.
+func (c *checker) startsHere(s *Scope, first string) bool {
+	if first == "$root" {
+		return true
+	}
+	in := s.element()
+	others := 0
+	if sym := s.Lookup(first).Symbol; sym != nil {
+		if in != nil && (sym.Child == in || sym.Scope.element() == in && !mayBeAbsent(sym, s)) {
+			return true
+		}
+		others = 1 // itself
+	} else if in != nil && ident.Same(in.Name, first) {
+		return true
+	}
+	return c.m.comp.index().named().scopes[canonName(first)] <= others
+}
+
+// mayBeAbsent reports whether sym is a generate block or nested design element,
+// other than one that s is in, which may not be in the design (LRM 23.4, 27.5).
+func mayBeAbsent(sym *Symbol, s *Scope) bool {
+	switch sym.Kind {
+	case SymGenerateBlock, SymModule, SymProgram, SymInterface:
+		return sym.Child == nil || !sym.Child.around(s)
+	}
+	return false
+}
+
 // endsAt reports whether path, a hierarchical name used in s that LookupPath
-// follows to its end, the symbol end, is certain to be that of an instance or design element: not
-// if it starts at a nested module that has no instance of its name (LRM 23.4),
-// or a generate block that may not be there (LRM 27.5), nor if it may start at an
-// instance above, which a name finds before a module elsewhere (LRM 23.8).
+// follows to its end, the symbol end, is certain to be that of an instance or
+// design element: not if it starts at a nested module that has no instance of its
+// name (LRM 23.4), or a generate block that may not be there (LRM 27.5).
 func (c *checker) endsAt(s *Scope, path []string, end *Symbol) bool {
 	switch end.Kind {
 	case SymInstance, SymModule, SymProgram, SymInterface:
@@ -214,10 +246,6 @@ func (c *checker) endsAt(s *Scope, path []string, end *Symbol) bool {
 	first := 1
 	if path[0] == "$root" {
 		first = 2
-	} else if s.Lookup(path[0]).Symbol == nil {
-		if in := definitionScope(s); (in == nil || !ident.Same(in.Name, path[0])) && c.m.comp.index().named().instances[canonName(path[0])] {
-			return false
-		}
 	}
 	places := &nestedPlaces{m: c.m}
 	for i := first; i <= len(path); i++ {
@@ -230,6 +258,11 @@ func (c *checker) endsAt(s *Scope, path []string, end *Symbol) bool {
 				}
 			} else if _, ok := c.m.comp.Lookup(sym.Target); !ok && !c.m.comp.index().checkers[key(sym.Target)] {
 				return false // the missing module is what is reported
+			}
+			for t := sym.Scope.Lookup(sym.Target).Symbol; t != nil && t.Scope != nil; t = t.Scope.Parent.Lookup(sym.Target).Symbol {
+				if t.Child != nil && t.Child.nestedDef != nil && i < len(path) {
+					return false // maybe of this one, which a block of its name hides (LRM 3.13)
+				}
 			}
 		case SymModule, SymProgram, SymInterface:
 			if i == 1 && i < len(path) && sym.Child.nestedDef != nil && !places.implicit(sym.Child) {

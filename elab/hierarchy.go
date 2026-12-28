@@ -98,8 +98,8 @@ func startOfPath(n *Node, name string) *Node {
 func withinInstance(n *Node, path []string) bool {
 	own := owningInstance(n)
 	at := startOfPath(n, path[0])
-	if at == own && (own.Def == nil || !ident.Same(own.Def.Name, path[0])) {
-		return false
+	if at == own && (own.Def == nil || !ident.Same(own.Def.Name, path[0]) || lacks(own, path[1:])) {
+		return false // looked for above then, see hierarchyMissing
 	}
 	for i := 1; at != nil; i++ {
 		if owningInstance(at) != own {
@@ -137,32 +137,79 @@ func childNamed(n *Node, name string) *Node {
 }
 
 // hierarchyMissing says whether a name leads into the design, to a place that
-// lacks what it then names: "top.nosuch".
+// lacks what it then names: "top.nosuch". A place in the instance n is in is the one
+// meant (LRM 23.8 step a). One above, or that instance by its own name, is passed over
+// if it lacks what is named, and the search goes on further up (steps b and c).
 func (e *elaborator) hierarchyMissing(n *Node) func([]string) bool {
 	return func(path []string) bool {
 		if len(path) < 2 || path[0] == "$root" {
 			return false
 		}
-		at, i := startOfPath(n, path[0]), 1
-		if at == nil {
-			return namesNoInstance(n, path[0])
-		}
-		if at.Scope == nil {
-			return false
-		}
-		for ; i < len(path)-1; i++ {
-			next := childNamed(at, path[i])
-			if next == nil {
-				break
+		found, inside := false, true
+		for at := n; at != nil; at = at.Parent {
+			c := childNamed(at, path[0])
+			if c == nil && at.Kind == KindInstance && (ident.SamePath(at.Name, path[0]) || at.Def != nil && ident.Same(at.Def.Name, path[0])) {
+				c = at
 			}
-			at = next
+			if c != nil {
+				if !lacks(c, path[1:]) {
+					return false
+				}
+				if found = true; inside && c != at {
+					return true
+				}
+			} else if at.Scope != nil {
+				if sym, ok := at.Scope.Own(path[0]); ok && sym.Kind != sema.SymInstance {
+					// A declaration, not a place in the hierarchy.
+					return !found && !e.topHas(n, path) && namesNoInstance(n, path[0])
+				}
+			}
+			inside = inside && at.Kind == KindBlock
 		}
-		if at.Scope == nil {
+		return !e.topHas(n, path) && (found || namesNoInstance(n, path[0]))
+	}
+}
+
+// topHas reports whether the hierarchical name path may lead into the top-level module
+// called path[0], the last place looked at (LRM 23.8, 23.9), also where nothing was
+// elaborated of it. One that n, where the path is used, is inside of was passed over.
+func (e *elaborator) topHas(n *Node, path []string) bool {
+	def := e.lookupQuiet(path[0])
+	if def == nil {
+		return false
+	}
+	for at := n; at != nil; at = at.Parent {
+		if at.Kind == KindInstance && at.Def == def {
 			return false
 		}
-		_, ok := at.Scope.Own(path[i])
-		return !ok
 	}
+	s, ok := e.model.DefinitionScope(def)
+	if !ok || e.boundAs[ident.Canon(path[1])] {
+		return true // maybe bound into it (LRM 23.11)
+	}
+	_, ok = s.Own(path[1])
+	return ok
+}
+
+// lacks reports whether at is a place that is known and has nothing that path, the
+// rest of a hierarchical name, names.
+func lacks(at *Node, path []string) bool {
+	if at.Scope == nil {
+		return false
+	}
+	i := 0
+	for ; i < len(path)-1; i++ {
+		next := childNamed(at, path[i])
+		if next == nil {
+			break
+		}
+		at = next
+	}
+	if at.Scope == nil || len(path) == 0 {
+		return false
+	}
+	_, ok := at.Scope.Own(path[i])
+	return !ok
 }
 
 // namesNoInstance reports whether name, the start of a hierarchical name used in
@@ -177,9 +224,10 @@ func namesNoInstance(n *Node, name string) bool {
 		if childNamed(at, name) != nil || at.Kind == KindInstance && (ident.SamePath(at.Name, name) || at.Def != nil && ident.Same(at.Def.Name, name)) {
 			return false
 		}
-		if at.Scope == nil || declared {
+		if at.Scope == nil {
 			continue
 		}
+		// Above the module's own name, a task or named block of it may be meant.
 		if sym, ok := at.Scope.Own(name); ok {
 			if sym.Kind != sema.SymModule && sym.Kind != sema.SymProgram && sym.Kind != sema.SymInterface {
 				return false

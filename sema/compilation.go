@@ -110,20 +110,46 @@ type index struct {
 	named        func() instanceNames // worked out when first asked for
 }
 
-// instanceNames are names that the instantiations of a compilation use, wherever
-// they are, in canonical form.
+// instanceNames are names in use in a compilation, wherever they are, in canonical
+// form.
 type instanceNames struct {
-	instances map[string]bool // the names of the instances
-	bound     map[string]bool // the modules that bind directives instantiate
+	// scopes counts what may be the scope_name of an upward reference, a name
+	// "a.b" whose a is looked for around the instances above (LRM 23.8): the
+	// instances, nested design elements, generate blocks, named blocks and
+	// subroutines. The top-level design elements are not among them.
+	scopes map[string]int
+	bound  map[string]bool // the modules that bind directives instantiate
 }
 
 func instanceNamesOf(files []*ast.File) instanceNames {
-	out := instanceNames{map[string]bool{}, map[string]bool{}}
+	out := instanceNames{map[string]int{}, map[string]bool{}}
+	count := func(name string) {
+		if name != "" {
+			out.scopes[canonName(name)]++
+		}
+	}
 	for _, f := range files {
+		for _, d := range f.Decls {
+			if c, ok := d.(*ast.Container); ok && c.Name != "" {
+				out.scopes[canonName(c.Name)]--
+			}
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.Instance:
-				out.instances[canonName(n.Name)] = true
+				count(n.Name)
+			case *ast.Container:
+				count(n.Name)
+			case *ast.GenerateBlock:
+				count(n.Label)
+			case *ast.Block:
+				count(n.Label)
+			case *ast.Labeled:
+				count(n.Label)
+			case *ast.Function:
+				count(n.Name)
+			case *ast.Task:
+				count(n.Name)
 			case *ast.Bind:
 				if n.Inst != nil {
 					out.bound[canonName(n.Inst.ModuleType)] = true

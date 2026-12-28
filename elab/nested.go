@@ -206,7 +206,7 @@ type ignored struct {
 // name, and nothing declared inside that is called path[0] and has a path[1]
 // (LRM 23.6, 23.8).
 func (x ignored) missing(e *elaborator, path []string) bool {
-	if len(path) < 2 || path[0] == "$root" || len(e.binds) > 0 {
+	if len(path) < 2 || path[0] == "$root" || len(e.binds) > 0 || e.topHas(nil, path) {
 		return false // a bind may add the name anywhere (LRM 23.11)
 	}
 	named, has := e.placesNamed(x.within, path, 0)

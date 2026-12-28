@@ -508,6 +508,9 @@ type target struct {
 	sym   *Symbol
 	whole bool
 	hier  bool // reached through a hierarchical or scoped name
+	// astray is set if the name may begin at another scope than the one that sym
+	// was found from (see startsHere), so nothing is known of what it writes.
+	astray bool
 	// elsewhere is set if the name may not end at sym, an instance or a design
 	// element, but at something in it or in another place (see endsAt).
 	elsewhere bool
@@ -545,7 +548,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		if path, isPath := dottedPath(e); isPath {
 			if first := s.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) {
 				if sym, rest := s.LookupPath(path); sym != nil {
-					return []target{{sym: sym, hier: true, elsewhere: len(rest) > 0 || !c.endsAt(s, path, sym)}}, true
+					return []target{{sym: sym, hier: true, astray: !c.startsHere(s, path[0]), elsewhere: len(rest) > 0 || !c.endsAt(s, path, sym)}}, true
 				}
 				return nil, true
 			}
@@ -781,6 +784,9 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		return
 	}
 	for _, t := range ts {
+		if t.astray {
+			continue
+		}
 		sym := t.sym
 		switch sym.Kind {
 		case SymArg:

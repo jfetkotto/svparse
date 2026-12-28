@@ -51,3 +51,53 @@ func TestAssignToADesignElement(t *testing.T) {
 		}
 	}
 }
+
+// The first name of a path that leads out of the module is that of the nearest scope
+// above an instance that has it, whatever kind of scope that is, before that of a
+// module elsewhere (LRM 23.8, 23.9). So nothing is said of what the module of that
+// name has, unless the path can only begin there.
+func TestAssignByAnUpwardName(t *testing.T) {
+	for _, r := range []struct {
+		name, src string
+		want      int
+	}{
+		{"a generate block above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"a generate block above, assign", "module fifo; endmodule module ram; fifo q(); endmodule module drv; assign ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"within the block", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; drv d(); end endmodule", 0},
+		{"a named block above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; initial begin : ram logic q; end drv d(); endmodule", 0},
+		{"a task above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; task ram; logic q; endtask drv d(); endmodule", 0},
+		{"a nested module above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; module ram; logic q; endmodule drv d(); endmodule", 0},
+		{"an instance above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module r2; logic q; endmodule module soc; r2 ram(); drv d(); endmodule", 0},
+		{"a block, and a task of the module", "module ram; task q; endtask endmodule module drv; initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"a block, and a parameter of the module", "module ram; localparam q=0; endmodule module drv; initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"a block, and a block of the module", "module ram; if (1) begin : q end endmodule module drv; initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"a block nearer than the outer module", "module fifo; endmodule module ram; fifo q(); endmodule module soc; fifo q(); module n; initial soc.q = 1; endmodule if (1) begin : g if (1) begin : soc logic q; end n u(); end endmodule", 0},
+		{"a variable of the module itself", "module fifo; endmodule module ram; fifo q(); endmodule module drv; logic q; initial drv.q = 1; endmodule module soc; if (1) begin : drv fifo q(); end drv d(); endmodule", 0},
+		{"a block that is not there, and an instance above", "module r2; logic q; endmodule module drv; if (0) begin : ram task q; endtask end initial ram.q = 1; endmodule module soc; r2 ram(); drv d(); endmodule", 0},
+		{"a block of the module, nothing above", "module drv; if (1) begin : ram task q; endtask end initial ram.q = 1; endmodule module soc; drv d(); endmodule", 1},
+		{"an instance of a nested module that a block hides", "module leaf; endmodule module f; leaf x(); endmodule module top; module f; int x; endmodule if (1) begin : e f a(); initial a.x = 1; if (1) begin : f end end endmodule", 0},
+		{"a top-level module that a nested one hides", "module c; int y; endmodule module e; initial c.y = 1; module c; int y; endmodule c u(); endmodule", 0},
+		{"a nested module with no instance of its name", "module e; initial c.y = 1; module c; int y; endmodule c u(); endmodule", 1},
+		{"no scope above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; drv d(); endmodule", 1},
+		{"nothing above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule ", 1},
+		{"the module itself, and a block above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; fifo q(); initial drv.q = 1; endmodule module soc; if (1) begin : drv logic q; end drv d(); endmodule", 1},
+		{"the module itself, and an instance above", "module fifo; endmodule module ram; fifo q(); endmodule module r2; logic q; endmodule module drv; fifo q(); initial drv.q = 1; endmodule module soc; r2 drv(); drv d(); endmodule", 1},
+		{"the module itself, a top", "module fifo; endmodule module ram; fifo q(); endmodule module drv; fifo q(); initial drv.q = 1; endmodule", 1},
+		{"from the root", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial $root.ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 1},
+		{"an instance in the outer module", "module fifo; endmodule module ram; fifo q(); endmodule module h; fifo q(); endmodule module soc; h k(); module n; initial k.q = 1; endmodule endmodule", 1},
+		{"an instance in the module, and a block above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; ram ram(); initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 1},
+		{"a block, and an interface", "interface ram; logic q; endinterface module drv; initial ram.x = 1; endmodule module soc; if (1) begin : ram logic x; end drv d(); endmodule", 0},
+		{"a block, and a const of the module", "module ram; const int q=1; endmodule module drv; initial ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"a block above, force", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial force ram.q = 1; endmodule module soc; if (1) begin : ram logic q; end drv d(); endmodule", 0},
+		{"an interface, no scope above", "interface ram; logic q; endinterface module drv; initial ram.x = 1; endmodule module soc; drv d(); endmodule", 1},
+		{"a const, no scope above", "module ram; const int q=1; endmodule module drv; initial ram.q = 1; endmodule module soc; drv d(); endmodule", 1},
+	} {
+		res, err := Analyze(context.Background(), Options{Files: []string{write(t, t.TempDir(), "a.sv", r.src)}, Elaborate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Diagnostics) != r.want {
+			t.Errorf("%s: %d errors, want %d\n%v", r.name, len(res.Diagnostics), r.want, res.Diagnostics)
+		}
+	}
+}
