@@ -253,6 +253,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/names-in-uninstantiated-modules-with-a-bind`: in a nested module with
       no instance a hierarchical name that leads nowhere is not reported when the
       design has any bind directive, which may add the name (LRM 23.6, 23.11).
+- [ ] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on
+      `checker s endclass;s(0)0`: `CheckNames` reports `invalid-instance`, which
+      the test does not expect of it. Decide which of the two is right.
 - [ ] `bugfix/expression-for-a-null-port`: `module i(,); endmodule` and `i u(1,);`
       is accepted. slang reports an expression given for a null port; the LRM
       (23.2.2.1, 23.3.2.1) says nothing of it.
