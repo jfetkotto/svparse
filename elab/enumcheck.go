@@ -89,6 +89,7 @@ func (c *enumCheck) nodes(d *Design) {
 func (c *enumCheck) classes(d *Design) {
 	c.findNames()
 	c.checkedNodes(d)
+	c.ignoredElements()
 	c.outsideDesign()
 	c.e.eachSpecialization(&c.specs, &c.found, func(spec *classSpec, ds *[]diag.Diagnostic) *sema.Instance {
 		inst := c.e.model.NewInstance(spec.env)
@@ -208,10 +209,23 @@ func (c *enumCheck) checkedNodes(d *Design) {
 				c.walk(inst, n.Scope, &cont.Ports[i])
 			}
 		}
-		for _, decl := range nodeBody(n) {
+		for _, decl := range n.Body() {
 			c.walk(inst, n.Scope, decl)
 		}
 		return true
+	})
+}
+
+// ignoredElements notes what the nested elements that have no instance name
+// whatever their parameters are.
+func (c *enumCheck) ignoredElements() {
+	c.e.checkIgnored(func(x ignored, inst *sema.Instance, open bool) []diag.Diagnostic {
+		if open {
+			for _, item := range x.items() {
+				c.walk(inst, x.scope, item)
+			}
+		}
+		return nil
 	})
 }
 

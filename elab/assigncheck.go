@@ -28,6 +28,17 @@ import (
 func (e *elaborator) checkAssignments(d *Design) {
 	sp := &specs{}
 	e.checkNodes(d, sp)
+	e.checkIgnored(func(x ignored, inst *sema.Instance, open bool) (ds []diag.Diagnostic) {
+		c := &assignChecker{e: e, inst: inst, body: &ds, ignored: &x}
+		if open {
+			c.specs = sp // those it names whatever its parameters are
+		}
+		for _, item := range x.items() {
+			c.walk(x.scope, item)
+		}
+		c.checkSizes()
+		return ds
+	})
 	e.checkOutsideDesign(sp)
 	e.checkSpecializations(sp)
 	e.checkUnspecialized(sp)
@@ -96,7 +107,7 @@ func (e *elaborator) checkNodes(d *Design, sp *specs) {
 		}
 		nc.replayed = true
 		c := &assignChecker{e: e, inst: e.model.NewInstance(e.nodeEnv(nc.n)), specs: &nc.specs}
-		for _, decl := range nodeBody(nc.n) {
+		for _, decl := range nc.n.Body() {
 			c.noteTypes(nc.n.Scope, decl)
 		}
 		return false
@@ -182,7 +193,7 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 						c.aggregates(nc.n.Scope, &cont.Params[i])
 					}
 				}
-				for _, decl := range nodeBody(nc.n) {
+				for _, decl := range nc.n.Body() {
 					c.walk(nc.n.Scope, decl)
 				}
 				c.checkSizes()
@@ -250,19 +261,6 @@ func nodeContainer(n *Node) (*ast.Container, bool) {
 	return c, ok
 }
 
-// nodeBody is the declarations a node elaborates.
-func nodeBody(n *Node) []ast.Decl {
-	if x, ok := n.Decl.(*ast.GenerateBlock); ok {
-		return x.Body
-	}
-	if n.Def != nil {
-		if c, ok := n.Def.Decl.(*ast.Container); ok {
-			return c.Body
-		}
-	}
-	return nil
-}
-
 type assignChecker struct {
 	e    *elaborator
 	inst *sema.Instance
@@ -292,8 +290,8 @@ type assignChecker struct {
 	// untaken is set in a branch that a constant condition does not take, and
 	// unmatched in an item that a constant case does not.
 	untaken, unmatched bool
-	// nested is set in the body of a module declared in the one checked.
-	nested bool
+	// ignored is set to the nested element checked, if that has no instance.
+	ignored *ignored
 	// branches holds the if and case statements around what is walked.
 	branches []branch
 }
@@ -376,12 +374,6 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 	case *ast.Function, *ast.Task, *ast.Class, ast.Stmt:
 		if own, ok := c.e.model.ScopeOf(root); ok {
 			s = own // a subroutine, class or block's own names
-		}
-	case *ast.Container:
-		if !c.nested {
-			// Its instances have values of their own.
-			c.nested = true
-			defer func() { c.nested = false }()
 		}
 	}
 	ast.Inspect(root, func(x ast.Node) bool {
@@ -574,8 +566,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 // values reports what the values of the parameters decide is wrong with x (see
 // sema.Instance.CheckValues).
 func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
-	if c.nested {
-		return // for its own instances to say
+	if c.ignored != nil {
+		return // what is wrong for any values is reported where it is written
 	}
 	reach := sema.Reached
 	if (len(c.branches) > 0 || c.untaken) && fromStream(x) {
@@ -1078,7 +1070,7 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 	if c.node == nil || !withinInstance(c.node, path) {
 		c.upward = true
 	}
-	if c.inst.MissingName(path) && connectedInstance(c.node, e) == nil {
+	if c.ignored != nil && c.ignored.missing(c.e, path) || c.inst.MissingName(path) && connectedInstance(c.node, e) == nil {
 		c.errorf(diag.CodeUndeclared, "23.6", e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
 	}
 	return true

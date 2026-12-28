@@ -12,7 +12,7 @@ import (
 )
 
 // items elaborates the module items of a body that create hierarchy:
-// instantiations and generate constructs.
+// instantiations, generate constructs and nested modules.
 func (e *elaborator) items(n *Node, sc *sema.Scope, decls []ast.Decl) {
 	for _, d := range decls {
 		if e.cancelled() {
@@ -33,6 +33,8 @@ func (e *elaborator) items(n *Node, sc *sema.Scope, decls []ast.Decl) {
 			e.generateFor(n, sc, d)
 		case *ast.ElabTask:
 			e.elabTask(d)
+		case *ast.Container:
+			e.implicitInstance(n, sc, d)
 		}
 	}
 }

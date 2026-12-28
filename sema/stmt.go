@@ -813,7 +813,16 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			}
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
-		case SymTask, SymModule, SymInterface, SymProgram, SymClass, SymTypedef, SymBlock,
+		case SymModule, SymProgram:
+			if _, ok := lhs.(*ast.MemberSelect); ok {
+				// "i.x = v": the name of an instance, of the nested module
+				// i or one further up (LRM 23.4, 23.8). Elaboration knows
+				// which there is, and says if it has no x.
+				continue
+			}
+			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
+			continue
+		case SymTask, SymInterface, SymClass, SymTypedef, SymBlock,
 			SymGenerateBlock, SymModport, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue

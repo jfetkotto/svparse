@@ -211,7 +211,7 @@ func (b *binder) formalType(sym *Symbol, i int, by *calledBy) (t Type, sure bool
 		return b.refFormal(sym, i), true
 	}
 	if len(by.path) > 1 {
-		if first := b.scope.Lookup(by.path[0]).Symbol; first == nil || b.scope.crossesInstance(by.path) || definitionScope(sym.Scope) != definitionScope(b.scope) {
+		if first := b.scope.Lookup(by.path[0]).Symbol; first == nil || b.scope.elsewhere(by.path, sym) {
 			return b.formalAt(sym, i, first, by.path, by.at)
 		}
 	}
@@ -259,7 +259,7 @@ func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f f
 		return b.ownedType(f(b), sym, path)
 	}
 	first := b.scope.Lookup(path[0]).Symbol
-	if first != nil && !b.scope.crossesInstance(path) && definitionScope(sym.Scope) == definitionScope(b.scope) {
+	if first != nil && !b.scope.elsewhere(path, sym) {
 		return f(b)
 	}
 	if !b.astray {
@@ -268,6 +268,18 @@ func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f f
 		}
 	}
 	return Invalid
+}
+
+// elsewhere reports whether sym, which the hierarchical name path written in s
+// stands for, is not of the instance s is in, nor of one around that: its type is
+// then for elaboration to say. A nested module's name leads into an instance of it
+// as an instance's name does, but from within the module (LRM 23.4, 23.8).
+func (s *Scope) elsewhere(path []string, sym *Symbol) bool {
+	if definitionScope(sym.Scope) != definitionScope(s) || s.crossesInstance(path) {
+		return true
+	}
+	in := sym.Scope.element()
+	return in != nil && !in.around(s)
 }
 
 // crossesInstance reports whether the hierarchical name path, written in s, goes

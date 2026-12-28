@@ -144,7 +144,10 @@ func (e *elaborator) hierarchyMissing(n *Node) func([]string) bool {
 			return false
 		}
 		at, i := startOfPath(n, path[0]), 1
-		if at == nil || at.Scope == nil {
+		if at == nil {
+			return namesNoInstance(n, path[0])
+		}
+		if at.Scope == nil {
 			return false
 		}
 		for ; i < len(path)-1; i++ {
@@ -160,4 +163,28 @@ func (e *elaborator) hierarchyMissing(n *Node) func([]string) bool {
 		_, ok := at.Scope.Own(path[i])
 		return !ok
 	}
+}
+
+// namesNoInstance reports whether name, the start of a hierarchical name used in
+// n, is that of a nested module or program declared around n of which no instance
+// has that name: such a name finds an instance above by the name of its module
+// (LRM 23.8), and one beside or below only by the name of the instance, which is
+// the module's for an implicit one alone (LRM 23.4).
+func namesNoInstance(n *Node, name string) bool {
+	declared := false
+	for at := n; at != nil; at = at.Parent {
+		if childNamed(at, name) != nil || at.Kind == KindInstance && (ident.SamePath(at.Name, name) || at.Def != nil && ident.Same(at.Def.Name, name)) {
+			return false
+		}
+		if at.Scope == nil || declared {
+			continue
+		}
+		if sym, ok := at.Scope.Own(name); ok {
+			if sym.Kind != sema.SymModule && sym.Kind != sema.SymProgram {
+				return false
+			}
+			declared = true
+		}
+	}
+	return declared
 }

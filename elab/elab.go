@@ -154,7 +154,8 @@ type Node struct {
 	// connected to an instance port or driven by a continuous assignment.
 	ImplicitNets []ImplicitNet
 	// Decl is the *ast.Instance or *ast.GenerateBlock this node comes from;
-	// nil for a top.
+	// nil for a top, and for the instance that a nested module with no ports
+	// has without being instantiated (LRM 23.4), whose Parent is set.
 	Decl ast.Node
 
 	defparams []defparam
@@ -362,6 +363,10 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
+	// nestedUsed is what findInstantiated found for each top-level definition,
+	// and ignored the nested elements that have no instance.
+	nestedUsed map[*sema.Definition]map[*sema.Definition]bool
+	ignored    []ignored
 
 	// namedFn is buildNamed, made once; hierHits counts the hierarchical
 	// names bound while building that a frame cannot record, until built is
@@ -451,6 +456,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.applyBinds(d)
 	e.built = true
 	e.freeze(d, e.setHierarchy(d))
+	e.ignored = e.ignoredElements(d)
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)

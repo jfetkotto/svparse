@@ -1,6 +1,7 @@
 package elab
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -30,8 +31,26 @@ func (e *elaborator) checkUpward(d *Design) {
 	})
 	for _, r := range refs {
 		var at []*Node
-		for s := r.Scope; s != nil && at == nil; s = s.Parent {
-			at = nodes[s]
+		ignored := false // in a nested element that has no instance
+		s := r.Scope
+		for ; s != nil; s = s.Parent {
+			if at = nodes[s]; at != nil {
+				break
+			}
+			switch s.Kind {
+			case sema.ScopeModule, sema.ScopeInterface, sema.ScopeProgram:
+				ignored = true
+			}
+		}
+		if ignored && at != nil && (declaresWithin(s, r.Path[0], 0) || slices.ContainsFunc(at, func(n *Node) bool {
+			if r.Call != nil && len(r.Path) == 1 {
+				return n.subroutineAbove(r.Path[0]) != nil
+			}
+			return n.seesUpward(r.Path[0])
+		})) {
+			// No instance is there to look from. The name is wrong only if
+			// one could not find it wherever it were.
+			continue
 		}
 		if r.Call != nil && len(r.Path) == 1 {
 			e.checkUpwardCall(r, at)
@@ -65,6 +84,34 @@ func (e *elaborator) checkUpward(d *Design) {
 			}
 		}
 	}
+}
+
+// declaresWithin reports whether a design element or generate block declared in
+// s is called name or declares it, or s is. An instance of an element nested in
+// s, wherever it is written, has only those and what is above s around it (LRM
+// 23.4), so with none of them a name means there what it does in s itself.
+func declaresWithin(s *sema.Scope, name string, depth int) bool {
+	if ident.Same(s.Name, name) || depth > 64 {
+		return true
+	}
+	for _, sym := range s.Symbols() {
+		c := sym.Child
+		if c == nil || c == s {
+			continue
+		}
+		switch c.Kind {
+		case sema.ScopeModule, sema.ScopeInterface, sema.ScopeProgram, sema.ScopeGenerate:
+		default:
+			continue
+		}
+		if ident.Same(sym.Name, name) || declaresWithin(c, name, depth+1) {
+			return true
+		}
+		if _, ok := c.Own(name); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // calleeUpward is what the callee path of a call inside n, "u.f" or "u.g.f",

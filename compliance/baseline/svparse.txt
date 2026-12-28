@@ -506,7 +506,6 @@ slang/hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors	wrong-l
 slang/hierarchy/module-children-conditional-generate	false-reject extra=11	slang-corpus/not-bugs
 slang/hierarchy/more-bind-examples	false-reject extra=38	slang-corpus/bind-target-nested-module
 slang/hierarchy/name-conflict-bug	wrong-line missing=8	slang-corpus/system-task-argument-types
-slang/hierarchy/nested-modules-with-binds-parameterized-info-task	false-reject extra=7	slang-corpus/bind-target-nested-module
 slang/hierarchy/nested-modules-with-infinite-recursion-regress	wrong-line missing=4	slang-corpus/item-in-a-scope-that-cannot-hold-it
 slang/hierarchy/program-items-cannot-be-referenced-from-modules-except-by-de	false-accept missing=26,27,28	slang-corpus/program-rules
 slang/hierarchy/untaken-generate-block-instantiation	false-reject extra=3,23	slang-corpus/unsure

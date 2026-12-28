@@ -197,7 +197,7 @@ func (e *elaborator) instanceInterfaceEnv(m *Node, sym *sema.Symbol) *sema.Env {
 	if m.frozen {
 		return nil // freeze worked out every one there is
 	}
-	inst := instantiationOf(nodeBody(m), sym.Decl)
+	inst := instantiationOf(m.Body(), sym.Decl)
 	if inst == nil {
 		return nil
 	}
@@ -424,7 +424,7 @@ func (e *elaborator) interfaceInstancesOf(m *Node) []*sema.Symbol {
 			}
 		}
 	}
-	find(nodeBody(m))
+	find(m.Body())
 	if len(ifc) == 0 {
 		return nil
 	}
