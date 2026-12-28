@@ -206,6 +206,23 @@ func (s *Scope) Own(name string) (*Symbol, bool) {
 	return sym, ok
 }
 
+// Names reports whether name is taken in the scope: declared there, or imported by
+// its own name, "import p::c;", which makes it a name of the scope as a
+// declaration does (LRM 26.3). A wildcard import takes none until it is used.
+func (s *Scope) Names(name string) bool {
+	if s == nil {
+		return false
+	}
+	if _, ok := s.syms[key(name)]; ok {
+		return true
+	}
+	pkg, ok := s.explicit[key(name)]
+	if ok {
+		_, ok = s.model().packageMember(pkg, name, nil)
+	}
+	return ok
+}
+
 // Path is the hierarchical name of the scope, such as "top.g[0].u" without
 // indices: names joined by dots, skipping $unit and unnamed scopes.
 func (s *Scope) Path() string {
@@ -708,7 +725,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	params, ports := n.Params, n.Ports
 	if n.WildcardPorts {
 		// "module m(.*);" has the extern declaration's (LRM 23.5).
-		if ext := m.comp.index().externs[key(n.Name)]; ext != nil {
+		if ext := m.externOf(s, n); ext != nil {
 			params, ports = ext.Params, ext.Ports
 			// Its package imports come with them: the parameters and the port
 			// types are written against them.

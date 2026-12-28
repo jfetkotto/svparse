@@ -11,5 +11,9 @@ type ExternContainer struct {
 	// a module written with (.*) takes with the ports.
 	Imports []Decl
 	Params  []Parameter
-	Ports   []Port
+	// HasParamList and NullPorts are as in Container: a module with "(.*)" takes
+	// them too.
+	HasParamList bool
+	Ports        []Port
+	NullPorts    []int
 }

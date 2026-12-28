@@ -199,7 +199,7 @@ func describe(n Node) (head string, kids []Node) {
 	case *TimingArg:
 		return "arg" + attr("edge", n.Edge) + attr("descriptors", strings.Join(n.Descriptors, ",")), exprNodes(n.X, n.Cond)
 	case *ExternContainer:
-		return "extern " + n.Kind + " " + n.Name, concat(decls(n.Imports), values(n.Params), values(n.Ports))
+		return "extern " + n.Kind + " " + n.Name + flag(n.HasParamList && len(n.Params) == 0, "#()") + flag(len(n.NullPorts) > 0, fmt.Sprintf("null-ports=%v", n.NullPorts)), concat(decls(n.Imports), values(n.Params), values(n.Ports))
 	case *Modport:
 		return "modport " + n.Name, concat(values(n.Ports), values(n.Others))
 	case *ModportItem:

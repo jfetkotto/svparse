@@ -142,22 +142,13 @@ func (m *Model) NestedInstantiations(root *Definition) map[*Definition][]*Scope 
 // if nothing instantiates it: it is a module or program (LRM 23.4, 24.3, not an
 // interface: LRM 25.3), has no ports, and each of its parameters has a default
 // (LRM 6.20.1).
-func ImplicitlyInstantiable(def *Definition) bool {
+func (m *Model) ImplicitlyInstantiable(def *Definition) bool {
 	c, ok := def.Decl.(*ast.Container)
-	if !ok || def.nested == nil || c.ContainerKind == ast.KindInterface || len(c.Ports) > 0 || len(c.NullPorts) > 0 {
+	if !ok || def.nested == nil || c.ContainerKind == ast.KindInterface {
 		return false
 	}
-	for _, p := range c.Params {
-		if !p.IsLocal && p.DefaultExpr == nil {
-			return false
-		}
-	}
-	for _, sym := range def.nested.order {
-		if sym.Kind == SymPort {
-			return false // "(.*)", whose ports an extern declaration has (LRM 23.5)
-		}
-	}
-	return true
+	h := m.Header(def)
+	return len(h.Ports) == 0 && len(h.NullPorts) == 0 && !m.NeedsOverride(def)
 }
 
 // nestedPlaces answers, for the driver rules, which nested elements are in every
@@ -192,7 +183,7 @@ func (p *nestedPlaces) always(e *Scope) bool {
 		p.at[root] = at
 	}
 	if len(at[e.nestedDef]) == 0 {
-		p.present[e] = ImplicitlyInstantiable(e.nestedDef) && !p.m.comp.index().named().bound[canonName(e.nestedDef.Name)]
+		p.present[e] = p.m.ImplicitlyInstantiable(e.nestedDef) && !p.m.comp.index().named().bound[canonName(e.nestedDef.Name)]
 		return p.present[e]
 	}
 	for _, s := range at[e.nestedDef] {

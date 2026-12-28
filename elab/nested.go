@@ -95,7 +95,7 @@ func (e *elaborator) implicit(sc *sema.Scope, c *ast.Container) bool {
 	if !ok || def.Decl != ast.Decl(c) {
 		return false // declared twice, which is reported
 	}
-	return sema.ImplicitlyInstantiable(def) && !e.instantiated(def)
+	return e.model.ImplicitlyInstantiable(def) && !e.instantiated(def)
 }
 
 // instantiated reports whether an instantiation statement names the nested

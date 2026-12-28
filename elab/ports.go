@@ -160,8 +160,8 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 	// A null port has a place in an ordered list, and nothing to connect (LRM
 	// 23.2.2.1, 23.3.2.1).
 	var null []int
-	if c, ok := nodeContainer(inst); ok {
-		null = c.NullPorts
+	if inst.Def != nil {
+		null = e.model.Header(inst.Def).NullPorts
 	}
 	connected := make([]bool, len(ports))
 	wildcard := false

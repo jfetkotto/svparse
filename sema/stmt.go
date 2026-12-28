@@ -939,6 +939,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 	if !ok || !isCont {
 		return
 	}
+	head := c.m.headerOf(ds, cont)
 	for i := range n.Instances {
 		inst := &n.Instances[i]
 		var wildcard *ast.PortConnection
@@ -955,7 +956,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 			}
 			name := conn.Name
 			if name == "" {
-				p, ok := orderedPort(cont, k)
+				p, ok := orderedPort(head, k)
 				if !ok {
 					continue
 				}
@@ -979,16 +980,16 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 			}
 		}
 		if wildcard != nil {
-			c.wildcardDrivers(s, ds, cont, wildcard, named)
+			c.wildcardDrivers(s, ds, head, wildcard, named)
 		}
 	}
 }
 
 // orderedPort is the port that the connection at place k of an ordered list is
 // to: a null port has a place in the list too (LRM 23.2.2.1, 23.3.2.1).
-func orderedPort(c *ast.Container, k int) (*ast.Port, bool) {
+func orderedPort(h Header, k int) (*ast.Port, bool) {
 	i := k
-	for _, null := range c.NullPorts {
+	for _, null := range h.NullPorts {
 		if null == k {
 			return nil, false
 		}
@@ -996,18 +997,18 @@ func orderedPort(c *ast.Container, k int) (*ast.Port, bool) {
 			i--
 		}
 	}
-	if i >= len(c.Ports) {
+	if i >= len(h.Ports) {
 		return nil, false
 	}
-	return &c.Ports[i], true
+	return &h.Ports[i], true
 }
 
 // wildcardDrivers records what ".*" connects to the output and inout ports
 // not connected by name: the signal of the port's name, as ".name" would
 // (LRM 23.3.2.4).
-func (c *checker) wildcardDrivers(s, ds *Scope, cont *ast.Container, conn *ast.PortConnection, named map[string]bool) {
-	for k := range cont.Ports {
-		name := cont.Ports[k].Name
+func (c *checker) wildcardDrivers(s, ds *Scope, h Header, conn *ast.PortConnection, named map[string]bool) {
+	for k := range h.Ports {
+		name := h.Ports[k].Name
 		if name == "" || named[canonName(name)] || s.Lookup(name).Symbol == nil {
 			continue
 		}

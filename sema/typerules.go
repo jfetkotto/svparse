@@ -750,13 +750,17 @@ func ParamIsLocal(sym *Symbol) bool {
 			return true
 		}
 	case ScopeModule, ScopeInterface, ScopeProgram:
-		if cont, ok := sc.Node.(*ast.Container); ok && (cont.HasParamList || len(cont.Params) > 0) {
-			for i := range cont.Params {
-				if &cont.Params[i] == p {
+		if cont, ok := sc.Node.(*ast.Container); ok {
+			h := Header{Params: cont.Params, HasParamList: cont.HasParamList}
+			if cont.WildcardPorts {
+				h = sc.model().headerOf(sc, cont)
+			}
+			for i := range h.Params {
+				if &h.Params[i] == p {
 					return false
 				}
 			}
-			return true // declared in the body
+			return h.HasParamList || len(h.Params) > 0 // declared in the body
 		}
 	}
 	return false
@@ -925,12 +929,12 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 		return
 	}
 	if n.WildcardPorts {
-		c.externAnsiRedeclared(n)
+		c.externAnsiRedeclared(s, n)
 		return
 	}
-	if ex := c.m.comp.index().externs[key(n.Name)]; ex != nil && len(ex.Ports) != len(n.Ports) && !n.WildcardPorts {
+	if ex := c.m.externOf(s, n); ex != nil && len(ex.Ports)+len(ex.NullPorts) != len(n.Ports)+len(n.NullPorts) {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
-			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)) + ""})
+			Message: "module " + n.Name + " has " + strconv.Itoa(len(n.Ports)+len(n.NullPorts)) + " port(s), but its extern declaration has " + strconv.Itoa(len(ex.Ports)+len(ex.NullPorts))})
 	}
 	for i := range n.Ports {
 		p := &n.Ports[i]
@@ -953,8 +957,8 @@ func (c *nameChecker) headerPorts(s *Scope, n *ast.Container) {
 // written there (LRM 23.5), so the module has an ANSI header, and its body
 // cannot declare those ports again (LRM 23.2.2.2). With a non-ANSI extern the
 // body declares them, as the clause's example does.
-func (c *nameChecker) externAnsiRedeclared(n *ast.Container) {
-	ex := c.m.comp.index().externs[key(n.Name)]
+func (c *nameChecker) externAnsiRedeclared(s *Scope, n *ast.Container) {
+	ex := c.m.externOf(s, n)
 	if ex == nil {
 		c.set.Add(diag.Diagnostic{Code: diag.CodeUndeclared, Clause: "23.5", Severity: diag.Error, Range: n.Pos(),
 			Message: n.Name + " takes its ports from an extern declaration with (.*), and none is declared"})
