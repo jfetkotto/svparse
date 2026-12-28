@@ -389,7 +389,7 @@ func dimensionsOf(t Type) ([]Range, int, bool) {
 // optional second argument picks the dimension (default 1).
 func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 	t := b.argType(n)
-	if stopped(t) {
+	if stopped(t) || b.undecided() && openSize(t) {
 		return b.noValue()
 	}
 	if IsInvalid(t) {
@@ -427,6 +427,9 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 		return intConst(svint.X(32, true)), true
 	}
 	r := dims[dim-1]
+	if r.open() {
+		return Const{}, false
+	}
 	var v int64
 	switch n.Name {
 	case "$size":

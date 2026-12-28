@@ -96,7 +96,7 @@ func (c *nameChecker) gateRules(s *Scope, n *ast.GateInstantiation) {
 			names[canonName(in.Name)] = true
 		}
 		if len(in.UnpackedDims) == 1 {
-			c.gateArrayWidths(s, in, add)
+			c.whereWritten(func(c *nameChecker) { c.gateArrayWidths(s, in) })
 		}
 	}
 }
@@ -113,13 +113,22 @@ func terminalRange(g gateShape) string {
 
 // gateArrayWidths checks that each terminal of an array of gates is one bit or
 // as wide as the array (LRM 28.3.5).
-func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance, add func(clause string, at ast.Position, msg string)) {
+func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance) {
 	d := &in.UnpackedDims[0]
-	if d.LeftExpr == nil || d.RightExpr == nil {
+	if d.LeftExpr == nil {
 		return
 	}
-	lo, _ := c.m.Eval(s, d.LeftExpr, nil)
-	hi, _ := c.m.Eval(s, d.RightExpr, nil)
+	if d.RightExpr == nil {
+		c.sizeBound(s, in.UnpackedDims)
+		if n, _ := c.ask().Eval(s, d.LeftExpr); !n.Invalid() { // "[N]" is "[0:N-1]" (LRM 7.4.2)
+			if size, ok := n.Int64(); ok && size > 0 {
+				c.gateTerminals(s, in, int(size))
+			}
+		}
+		return
+	}
+	lo, _ := c.ask().Eval(s, d.LeftExpr)
+	hi, _ := c.ask().Eval(s, d.RightExpr)
 	a, ok1 := lo.Int64()
 	b, ok2 := hi.Int64()
 	if !ok1 || !ok2 || lo.Invalid() || hi.Invalid() {
@@ -130,13 +139,19 @@ func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance, add func(c
 		count = -count
 	}
 	count++
+	c.gateTerminals(s, in, count)
+}
+
+// gateTerminals is gateArrayWidths for an array of count gates.
+func (c *nameChecker) gateTerminals(s *Scope, in *ast.GateInstance, count int) {
 	for _, t := range in.Terminals {
-		x, _ := c.m.Query(s, t)
+		x, _ := c.ask().Query(s, t)
 		if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {
 			continue
 		}
 		if w, ok := Bits(x.Type()); ok && IsIntegral(x.Type()) && w != 1 && w != count {
-			add("28.3.6", t.Pos(), "a terminal of an array of "+strconv.Itoa(count)+" gates is 1 or "+strconv.Itoa(count)+" bits, not "+strconv.Itoa(w)+"")
+			c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidType, Clause: "28.3.6", Severity: diag.Error, Range: t.Pos(),
+				Message: "a terminal of an array of " + strconv.Itoa(count) + " gates is 1 or " + strconv.Itoa(count) + " bits, not " + strconv.Itoa(w)})
 		}
 	}
 }

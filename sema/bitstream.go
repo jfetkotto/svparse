@@ -70,7 +70,7 @@ func shapeIn(t Type, depth int, memo *typeMemo[Type, shaped]) (streamShape, bool
 	case *UnpackedArray:
 		e, ok := shapeIn(rt.Elem, depth+1, memo)
 		n := rt.Range.Size()
-		if !ok || e.fixed > 0 && n > maxBitCount/e.fixed {
+		if !ok || rt.Range.open() || e.fixed > 0 && n > maxBitCount/e.fixed {
 			return none, false
 		}
 		e.fixed *= n

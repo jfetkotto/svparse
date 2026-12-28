@@ -28,12 +28,190 @@ note under it. The history of how v2.0.1 was built is in git.
       an instance name identical to the module name" (LRM 23.4). svparse does not
       elaborate it: `module o; module i; $error("i"); endmodule endmodule` says
       nothing. slang reports it.
-- [ ] `bugfix/size-checks-with-the-defaults`: the number of items of an
-      assignment pattern (LRM 10.9) and the widths of a packed union's members
-      (LRM 7.3.1) are judged with the default parameters, not those of the
-      instance: `module m #(int N = 1); logic e [N]; initial e = '{1, 1, 1};
-      endmodule` as `m #(3)` gives a false error, and with a default of 3 and an
-      override of 2 the real one is missed (LRM 23.10).
+- [x] `bugfix/size-checks-with-the-defaults`: sizes and values that rest on a
+      parameter are judged with those of each instance, selected generate block
+      and specialization, not the defaults (LRM 23.10): assignment patterns (LRM
+      10.9), packed unions (LRM 7.3.1), array concatenations of literals (LRM
+      10.10), streams and slice sizes (LRM 11.4.14), aliases (LRM 10.11), gate
+      arrays (LRM 28.3.6), array sizes (LRM 7.4.2), delay and repetition ranges
+      and `$past` (LRM 16.7, 16.9), `ref` arguments (LRM 13.5.2), parallel paths
+      (LRM 30.4.5) and `randc` types (LRM 18.4.2). What holds for any values is
+      still reported where it is written (`Env.open`, `sema/valuerules.go`).
+      Bodies written outside their class (LRM 8.24) are judged with each
+      specialization, a `ref` argument with the specialization or instance the
+      subroutine is reached through, and a stream as a source or a target (LRM
+      11.4.14.3), in a continuous assignment too. `sema.Reach` keeps what a
+      constant condition may rule out for the instances to say. A class declared
+      in a module that names something by a hierarchical name is checked for each
+      instance, from which the name starts (`Env.Within`). A constant `case` rules
+      out its other items as an `if` does (LRM 12.5.2), and the expression of a
+      modport (LRM 25.5.4), a signal of a clocking block (LRM 14.3) and a function
+      called by a hierarchical path (LRM 13.4.1) have the types of the instance
+      they are reached in. So has a member of an object of a class declared in
+      another instance (LRM 23.6, 25.9; `looksAt` in `sema/specmember.go`). A type
+      declared in a design element is a type of each instance of it (LRM 6.22):
+      two are different where the paths to them are proven to reach two instances
+      (`sameInstance` in `sema/classspec.go`).
+- [ ] `bugfix/instance-named-outside-the-design`: a class or function of the
+      compilation unit may name what is in an instance (LRM 23.6), but is checked
+      with no place in the hierarchy (`checkOutsideDesign` in `elab`), so the name
+      has the types of the module's defaults. False errors in `x = top.m.e` (LRM
+      7.6), `top.m.e = '{1, 2, 3, 4, 5}` (LRM 10.9) and `r(top.m.d)` for a `ref`
+      formal (LRM 13.5.2), where top.m gives a size another value than the
+      default. The width in a stream (LRM 11.4.14, 11.4.14.3) is left unjudged
+      where a parameter decides it, so a real error is missed there.
+- [ ] `bugfix/bits-of-a-hierarchical-name`: `localparam int A = $bits(m.d);` with
+      `m` of `mm #(5)` has the size for the defaults, without a word. A
+      hierarchical name is legal there: LRM 20.6.2 makes `$bits` a constant for a
+      fixed-size type, does not evaluate the operand, and does not forbid the name
+      as LRM 6.23 does in `type()` and 20.6.1 in `$typename`; slang rejects it. A
+      member `logic [$bits(s.x)-1:0] q;` of a class has the right size in its own
+      module, and no known one from outside (`m.k.q`), where nothing is judged that
+      rests on it (`displaced` in `sema/bind.go`).
+- [ ] `bugfix/names-with-no-type-by-path`: types of two instances are called
+      different (LRM 6.19.3, 6.22) only where both paths begin at a known place and
+      go through nothing but instances and generate blocks (`instanceOf` in
+      `sema/classspec.go`). Not reported, though slang does: a path through an
+      interface port (`z.ar = u.p.ar`) or a virtual interface; one that begins
+      further up, also at the name of another module (`top.a.e = top.b.e` outside
+      top); `$root.top.a.e = b.e`; an enumerator or a call through an index
+      (`a.e = u[1].A`, `u[1].g(a.ar)`); a variable of a named block or subroutine
+      there (`u[1].bl.x`, and `u.bl.x` of an unpacked type); a member through an
+      array of handles or the result of a method (`u.kk[1].m`, `u.k.g()`); an
+      argument that is no `ref` (`u.f(w.e)`); an instance of a module in itself; a
+      type declared in the body of a generate loop (`h[0].e = h[1].e`). Elaboration
+      knows the instance that a port or an upward name reaches: comparing those
+      would find the first two.
+- [ ] `bugfix/anonymous-types-of-one-position`: an anonymous type is of one
+      declaration statement (LRM 6.22.1 c), but two are taken for one in these
+      cases, where slang reports an error: a file with `enum {A, B} e;` included in
+      two packages, two classes or two generate blocks (`g.e = h.e`), as `aggregateOf`
+      in `sema/resolve.go` builds one type for a position; such a file included in a
+      module, between two instances of it (`u.e = v.e`), as `declaredIn` in
+      `sema/classspec.go` compares files; and two specializations of one class with
+      such a member (`k1.e = k2.e`).
+- [ ] `bugfix/objects-with-no-type-by-path`: a stream (LRM 11.4.14) is not judged
+      for an element of an array or queue of handles in an object of another
+      instance (`m.o.arr[1].q`), or for an object of a class declared in a loop
+      generate block, named in its own module (`h[1].hk.hq`).
+- [ ] `bugfix/ref-argument-of-a-packed-select`: a member of a packed structure, a
+      bit or a part of a vector given to a `ref` formal is not reported: only a
+      variable, a class property, a member of an unpacked structure and an element
+      of an unpacked array may be (LRM 13.5.2). slang reports each.
+- [ ] `perf/bodies-that-call-by-a-path`: a module that calls a function by a
+      hierarchical path is checked for each of its instances, not once for all with
+      the same parameters, because what it calls depends on where it is
+      (`usedHierarchy`, LRM 23.8). tnoc is linted in 557 ms for 512 before.
+- [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
+      worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
+      0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
+      is a false error of two drivers, and with a default of 1 and an override of
+      0 the real one is missed. The same holds for part-selects and loop bounds.
+      The drivers of a module are gathered over its whole body, so this needs a
+      pass per instance.
+- [ ] `bugfix/patterns-where-nothing-judges-them`: a wrong number of items (LRM
+      10.9) is not reported, with or without parameters, for a pattern in a port
+      connection (`u(.x('{1, 1}))`), an argument of a task or method
+      (`q.push_back('{1, 1})`), a `return`, a branch of `?:`, the body of a
+      checker, or a pattern that is the target. Nor is a count for an array
+      concatenation of anything but literals (`a3 = {i, i}`), or in an initializer
+      or continuous assignment (LRM 10.10).
+- [ ] `bugfix/ref-arguments-out-of-reach`: a `ref` argument of a wrong type (LRM
+      13.5.2) is not reported where a parameter decides the type and the
+      subroutine is found upward by its bare name (LRM 23.8.1): `module s; logic
+      [2:0] v; initial f(v); endmodule` instantiated in a module with a
+      parameter N and an `f(ref logic [N-1:0] x)`. Nor is one whose formal or
+      actual has unpacked dimensions, with or without parameters, nor one of a
+      class in the compilation unit that calls by a hierarchical name.
+- [ ] `bugfix/specializations-named-elsewhere`: the body of a class is not
+      judged with the values of a specialization that only an expression names
+      (`c #(4)::f(v)`), or only a type inside another specialization
+      (`class d #(int M = 1); c #(M)::t x; endclass`): in `class c #(int N = 1);
+      typedef int t; int a [N-3]; endclass` as `c #(3)` the size of zero is missed
+      (LRM 8.25, 7.4.2). Following types from class to class resolves them anew at each
+      step, so a long chain (`TestSpecializationLoopThroughManyClasses`) needs
+      them remembered first.
+- [ ] `bugfix/stream-of-dynamic-parts`: an unpack stream that has a queue or
+      dynamic array beside parts of a fixed size is not compared with its
+      source, though the fixed parts alone may need more bits: `{>>{q, l}} = w;`
+      with 64 bits in l and 3 in w (LRM 11.4.14.3, 11.4.14.4).
+- [ ] `bugfix/stream-as-an-operand`: a stream that is an operand without a cast
+      is not reported (LRM 11.4.14): `y += {>>{x}};`, `y = {>>{x}} + 1;`, `y =
+      {8'b0, {<<{x}}};`. slang reports each.
+- [ ] `bugfix/errors-in-a-branch-not-taken`: in a branch of a constant `if` that
+      is not taken an assignment, argument or comparison of incompatible types is
+      not reported (LRM 7.6, 8.22, 13.5), which it is in an item of a constant
+      `case` that is not taken: `if (0) i = some_struct;`. slang reports both. Nor
+      is a `ref` argument of another type (LRM 13.5.2) where a parameter decides
+      the type: `if (N == 8) f(v);` with a `logic [7:0] v` and `f(ref logic [N-1:0]
+      x)`, in an instance with an N of 4.
+- [ ] `bugfix/past-in-procedural-code`: `always @(posedge c) z <= $past(a, 0);` is
+      not reported: the number of ticks is one or more (LRM 16.9.3). Only
+      assertions are looked at, and not the sequences and properties of a
+      clocking block, whose ranges (`##[3:1]`, LRM 16.7) are not looked at either
+      (`clocking cb @(posedge c); property p; a ##[3:1] a; endproperty
+      endclocking`, LRM 14.3).
+- [ ] `bugfix/property-of-a-clocking-block`: `assert property (cb.p);` with p
+      declared in the clocking block cb (A.6.11: clocking_item) is an error that
+      cb has no signal p (LRM 14.7). slang accepts it.
+- [ ] `bugfix/alias-of-a-select`: the widths of an alias are not compared where a
+      member is a select: `wire [7:0] a; wire [2:0] b; alias a[3:0] = b;` (LRM
+      10.11), with or without parameters.
+- [ ] `bugfix/ranges-from-a-formal`: a range or number of ticks that rests on a
+      formal argument is not judged with the actual: `sequence q(w); a ##[2:w] a;
+      endsequence` as `q(1)` (LRM 16.7, 16.8).
+- [ ] `bugfix/stream-in-a-parameter`: a stream too wide for the type of a
+      parameter is not reported: `localparam logic [2:0] P = {>>{8'd1}};` (LRM
+      11.4.14, 11.4.14.3).
+- [ ] `bugfix/range-of-eventually`: `s_eventually [3:1] b` and `eventually [3:1]
+      b` are not reported. slang rejects both, but LRM 16.12.13 does not say
+      that the range runs from low to high, as LRM 16.12.11 does for `always`:
+      it needs a reading of LRM 16.7 and A.2.10 first.
+- [ ] `bugfix/out-of-block-body-of-a-nested-class`: `function void s::c::f();`
+      for the class c in the class s is a false syntax error (LRM 8.23, 8.24,
+      A.2.6: function_body_declaration takes a class_scope). slang rejects it
+      too.
+- [ ] `bugfix/default-pattern-value-in-a-pattern`: a false error on legal code:
+      `logic [1:0] e [2][3] = '{default: '{1'b1, 1'b0}};` is said to give no value
+      for element 2. The value of `default:` is for each element that is a vector,
+      found by descending into the subarrays (LRM 10.9.1), not for a subarray.
+- [ ] `bugfix/type-parameter-operand-rules`: rules on the type of an operand are
+      not applied to a type parameter in an instance: a select of a scalar or real
+      (`T e; z = e[0];`, LRM 11.5.1), `%` of a real (LRM 11.3.1), an event trigger
+      or a clock of a wrong type. `T e; e = {1, 2};` is a false error of unsized
+      constants (LRM 11.4.12) where `T` is given an array (LRM 10.10).
+- [ ] `bugfix/foreach-over-an-int`: `foreach (a[i])` over `int a` and `foreach
+      (a[i, j])` over `int a [2]` are errors here and not in slang. An `int` "is
+      not a packed array" but is selected from "as if it were" (LRM 7.4.1), and
+      12.7.3 asks for a packed or unpacked array: it needs a ruling first. Three
+      tests hold the present reading (`12.7.3-foreach-of-scalar.sv`,
+      `12.7.3-foreach-too-many-variables.sv`,
+      `18.5.7-foreach-too-many-variables.sv`). Where a type parameter gives the
+      `int`, nothing is said.
+- [ ] `bugfix/unique-list-contents`: a member of a `unique` list that is no
+      variable (`unique {a, 5}` with an `int a`), one that is `randc`, and one that
+      is neither integral nor real (`string s, t; unique {s, t}`) are not reported,
+      nor is anything in the list of an inline constraint, `o.randomize() with
+      {unique {a, r};}` (LRM 18.5.4).
+- [ ] `bugfix/real-where-bits-or-equivalence-are-needed`: a stream into or from a
+      `real` (`r = {>>{a}}`, `{>>{a}} = r`, LRM 11.4.14, 11.4.14.3) and a `real`
+      given to a `ref int`, or the reverse (LRM 13.5.2), are not reported, with or
+      without parameters.
+- [ ] `bugfix/type-of-a-type-parameter-class`: `class Mid #(type P = Base #(2));
+      P::t pp; endclass`, with a typedef t in Base, is a false "unknown type t"
+      (LRM 8.23: a type parameter may be the prefix). Already so on devel.
+- [ ] `bugfix/variable-in-an-inout-modport`: with `logic r;` in an interface,
+      `modport q(inout .y(r));` and `modport p(inout r);` are not reported. A
+      modport expression is to be legal for the kind of port (LRM 25.5.4, see
+      23.3.3), and a variable is on neither side of an inout port (LRM 23.3.3.2).
+      No clause says so in as many words of the simple form. slang reports both.
+- [ ] `bugfix/counts-of-a-parameter`: not reported in an instance: a replication of
+      zero alone or less than zero (`{N{1'b1}}`, LRM 11.4.12.1), a size cast to no
+      bits (LRM 6.24.1), a negative delay `##N` (LRM 16.7) and a negative bound of
+      a queue (LRM 7.10).
+- [ ] `bugfix/struct-type-as-a-parameter-value`: a false syntax error on `m
+      #(struct {int a;}) u();` (LRM 23.10, A.8.3: param_expression may be a
+      data_type).
 - [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
       ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
 - [ ] `bugfix/nested-module-checked-as-part-of-the-outer`: the assignment and
@@ -376,9 +554,8 @@ note under it. The history of how v2.0.1 was built is in git.
       tagged union is accepted (LRM 7.3.2), and `$bits` of one is the tag plus
       the widest member (a void member counts as 0). A void member of any
       struct or untagged union, packed or not, is rejected (LRM 7.2, Syntax
-      7-1 footnote 20). Not fixed: `void N; T B` with `T` a type parameter set
-      to `real` is accepted, and slang rejects it (a packed member must be
-      integral).
+      7-1 footnote 20). `void N; T B` with `T` a type parameter set to `real`
+      is rejected in the instance (a packed member must be integral).
 
 - [x] `bugfix/matches-in-conditional-operator`: the predicate of a conditional
       or an `if` is a cond_predicate (LRM 11.4.11, 12.6.3, A.6.6). A constant
@@ -1186,9 +1363,12 @@ note under it. The history of how v2.0.1 was built is in git.
       nothing is said (LRM 6.18); slang reports it. Already so on devel, or an
       overflow there.
 - [ ] `bugfix/virtual-interface-method-type`: a function called through a
-      virtual interface, `$bits(v.f())`, has no type (LRM 25.9). The expression
-      of a modport port reached through an interface port is worked out with
-      the values of the module it is named in (LRM 25.5.4).
+      virtual interface, an interface port or an element of an array of
+      instances, `$bits(v.f())`, has no type (LRM 25.9, 25.7). Nor has a member of
+      a generate block or of another instance in an interface reached through a
+      virtual one (`v.g.x`, `v.jj.x`), a clocking signal whose expression names
+      one, or an expression of the modport m through a port declared `interface
+      j` and connected to `i.m` (LRM 25.5.4): their widths are not checked.
 - [ ] `bugfix/interface-port-in-a-class-of-the-module`: with `module s(bus p);
       class C #(int j = 1); localparam int L = $bits(p.d); endclass`, `C#(2)::L`
       has the size for the defaults of `bus`, not for the instance connected to
@@ -1642,10 +1822,10 @@ note under it. The history of how v2.0.1 was built is in git.
       limit above) do not run on the bodies of `Design.Unrooted`: in `module u
       #(parameter int Q) (); string s = 5'b1; endmodule`, the missing cast is
       not reported. Already so on devel.
-- [ ] `bugfix/array-size-per-instance`: an unpacked dimension whose size a
-      parameter makes zero or negative (`int a [P];` with `c #(0) u ();`) is
-      not reported for the instance; only a size known where it is written
-      is (LRM 7.4.2). slang reports it. Already so on devel.
+- [ ] `bugfix/array-size-of-a-top-port`: an array size of zero or less in a port
+      of a top-level module (`module k (input int a [0]);`) is not reported (LRM
+      7.4.2). slang reports it. Sizes in ports of other instances, variables,
+      typedefs, formals and parameters are.
 - [ ] `bugfix/udp-overlapping-rows`: two UDP table rows that cover the same
       inputs and edges through `?`, `b`, `-` or an edge shorthand (`r`, `p`,
       `*`, `(0?)`) with different outputs are not reported; only identical

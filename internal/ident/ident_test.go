@@ -121,3 +121,11 @@ func TestElemOf(t *testing.T) {
 		}
 	}
 }
+
+func TestName(t *testing.T) {
+	for a, want := range map[string]string{"u": "u", "u[1]": "u", "u[1][0]": "u", `\u [1]`: `\u`, `\u[1]`: `\u[1]`, "": ""} {
+		if got := Name(a); got != want {
+			t.Errorf("Name(%q) = %q, want %q", a, got, want)
+		}
+	}
+}

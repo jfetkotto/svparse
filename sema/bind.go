@@ -684,6 +684,9 @@ func dottedPath(e ast.Expr) ([]string, bool) {
 }
 
 func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
+	if b.astray && b.leavesInstance(e) {
+		return bad(e)
+	}
 	if id, ok := e.X.(*ast.Ident); ok {
 		it := b.scope.Lookup(id.Name).Symbol
 		if valueBelow(it, id.Pos(), id) {
@@ -704,29 +707,37 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 			if sym != nil && sym.Kind == SymVariable && b.automaticMember(first, sym) {
 				b.errorf(diag.CodeInvalidExpression, "6.21", e.Pos(), "%q is an automatic variable and cannot be named hierarchically", sym.Name)
 			}
+			away := sym != nil && (definitionScope(sym.Scope) != definitionScope(b.scope) || b.scope.crossesInstance(path))
 			var reached *Env
-			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
+			if sym == nil && first == nil || away {
 				if b.hierarchical != nil {
 					*b.hierarchical = true
 				}
+				displaced := b.displaced()
+				if displaced && (sym == nil || !b.m.dependsOn(sym, false).fixed()) {
+					return bad(e)
+				}
 				b.env.named(b.scope, path)
-				if s, r, env, ok := b.env.reached(path); ok {
+				if s, r, env, ok := b.env.reached(path); ok && !displaced {
 					if sym == nil && !b.quiet {
 						b.m.noteUpward(b.scope, e, path) // still to be checked
 					}
-					sym, rest, reached = s, r, env
+					sym, rest = clockvarOf(s, r)
+					reached = env
 				}
 			}
 			if sym != nil {
 				nb := b
-				if reached != nil || definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if reached != nil || away || definitionScope(sym.Scope) != definitionScope(b.scope) {
 					// Into another instance (LRM 23.6): its parameters are
 					// that instance's, which only elaboration knows. It says
 					// for an interface instance; otherwise the name is typed
 					// by the definition's defaults, and what they would
 					// report is left to the instance itself.
 					nb = &binder{m: b.m, scope: b.scope, building: b.building, quiet: b.quiet, hierarchical: b.hierarchical, outer: b.around()}
-					if reached != nil {
+					if b.undecided() {
+						nb.env, nb.tc = b.env, b.tc
+					} else if reached != nil {
 						nb.env, nb.tc = reached, reached.types()
 						done, ok := b.toInstance(nb, sym, e.Pos())
 						if !ok {
@@ -762,9 +773,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
 				}
-				if bn, ok := x.(*BName); ok && len(rest) == 0 && len(path) > 1 {
-					bn.typ = b.ownedType(bn.typ, sym, strings.Join(path[:len(path)-1], "."))
-				}
+				b.own(x, sym, path)
 				return x
 			}
 			if first == nil {
@@ -795,6 +804,17 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	return b.memberOf(e, x, e.Member)
 }
 
+// displaced reports whether b's environment is of no instance of the design element
+// that its scope is in: b works for a member of an object, named in another
+// element, whose class says which values are around it but not where in the
+// hierarchy it is. A hierarchical name there leads to an instance that is not
+// known. "$bits(u.x)" is legal in the size of such a member (LRM 20.6.2; only 6.23
+// and 20.6.1 forbid the name), and what u.x is with the defaults, or from where the
+// object is named, would make it a wrong one.
+func (b *binder) displaced() bool {
+	return b.env != nil && !b.env.plain() && !b.undecided() && !b.env.sees(b.scope) && !b.scope.element().around(b.env.nestedIn())
+}
+
 // indexedHierarchical binds a hierarchical name that picks out an element of an
 // instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
 // when the environment knows what it reaches. It returns nil otherwise.
@@ -806,11 +826,15 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	if b.hierarchical != nil {
 		*b.hierarchical = true
 	}
+	if b.displaced() {
+		return bad(e)
+	}
 	b.env.named(b.scope, path)
 	sym, rest, env, ok := b.env.reached(path)
+	sym, rest = clockvarOf(sym, rest)
 	// A parameter is not a constant read this way, and an interface's has its
 	// own rules (see elementParameter).
-	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet {
+	if !ok || sym.Kind != SymVariable && sym.Kind != SymNet && sym.Kind != SymClockingSignal {
 		return nil
 	}
 	nb := &binder{m: b.m, scope: b.scope, env: env, tc: env.types(), quiet: b.quiet, building: b.building, hierarchical: b.hierarchical, outer: b.around()}
@@ -823,8 +847,21 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	for _, f := range rest {
 		x = b.memberOf(e, x, f)
 	}
+	b.own(x, sym, path)
 	b.set.AddAll(nb.diags())
 	return x
+}
+
+// clockvarOf is sym with the names rest selected from it, and if sym is a clocking
+// block the clockvar that the first of them is, with the rest: elaboration follows
+// a name no further than what an instance or a generate block declares.
+func clockvarOf(sym *Symbol, rest []string) (*Symbol, []string) {
+	if sym != nil && sym.Kind == SymClocking && len(rest) > 0 {
+		if v, ok := sym.Child.Own(rest[0]); ok {
+			return v, rest[1:]
+		}
+	}
+	return sym, rest
 }
 
 // indexedPath is the hierarchical name e, with each constant index of an
@@ -927,14 +964,21 @@ func (b *binder) elementParameter(e *ast.MemberSelect) BoundExpr {
 // environment knows it, and the interface's defaults otherwise. A typedef or
 // type parameter has the type it names (LRM 6.18).
 func (b *binder) interfaceMemberType(x BoundExpr, sym *Symbol) Type {
+	return b.throughInterface(x, sym, func() Type { return b.memberType(sym) })
+}
+
+// throughInterface is what f finds for interfaceMemberType.
+func (b *binder) throughInterface(x BoundExpr, sym *Symbol, f func() Type) Type {
 	if chain := interfaceChain(x); chain != nil && b.env.connected(chain[0].sym) != nil {
 		var t Type
-		b.inInterfaces(chain, func() { t = b.memberType(sym) })
+		b.inInterfaces(chain, func() { t = f() })
 		return t
+	} else if chain != nil && b.displaced() && !b.m.dependsOn(sym, false).fixed() {
+		return Invalid
 	}
 	// A virtual interface written with "#(...)": its members' types follow
 	// those values (LRM 25.9).
-	return b.inVirtualInterface(x.Type(), sym, x.Source().Pos(), func() Type { return b.memberType(sym) })
+	return b.inVirtualInterface(x.Type(), sym, x.Source().Pos(), f)
 }
 
 // memberType is the type a member of an interface has: the one a typedef or
@@ -1177,15 +1221,63 @@ func (b *binder) modportExpression(x BoundExpr, sc *Scope, name string) (Type, b
 	if o.Expr == nil {
 		return Invalid, true
 	}
-	return b.inVirtualInterface(vi, port, x.Source().Pos(), func() Type {
-		sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building, asked: b.asked, outer: b.around()}
-		be := sub.bindSelf(o.Expr)
-		b.takeCircular(sub)
-		if be == nil {
-			return Invalid
+	return b.throughInterface(x, port, func() Type { return b.typeAsDeclared(sc, o.Expr) }), true
+}
+
+// typeAsDeclared is the type of e, written in the scope sc of a declaration that
+// reports what is wrong with it. Through a virtual interface it is not known
+// which instance the declaration is in (LRM 25.9), so neither are the instances
+// that e reaches from it: a name into one has no type then, as the defaults of
+// its parameters may give a wrong one.
+func (b *binder) typeAsDeclared(sc *Scope, e ast.Expr) Type {
+	sub := &binder{m: b.m, scope: sc, env: b.env, tc: b.tc, quiet: true, building: b.building, hierarchical: b.hierarchical, asked: b.asked, outer: b.around()}
+	if d := definitionScope(sc); d != nil && b.env != nil && !b.undecided() {
+		sub.astray = b.env.instanceOf() != d.Def
+	}
+	be := sub.bindSelf(e)
+	b.takeCircular(sub)
+	if be == nil {
+		return Invalid
+	}
+	return be.Type()
+}
+
+// leavesInstance reports whether e, "a.b" or "a[1].b.c", is a name that starts at
+// an instance, an interface port or something that is not declared here.
+func (b *binder) leavesInstance(e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = x.X
+			continue
+		case *ast.Index:
+			e = x.X
+			continue
+		case *ast.Ident:
+			sym := b.scope.Lookup(x.Name).Symbol
+			if sym != nil && sym.Kind == SymPort {
+				_, iface := Resolve(b.typeOfSymbol(sym)).(*VirtualInterface)
+				return iface
+			}
+			return sym == nil || sym.Kind == SymInstance
 		}
-		return be.Type()
-	}), true
+		return false
+	}
+}
+
+// clockvarType is the type of sym, the clockvar that d declares: that of the
+// expression it stands for (LRM 14.5), or of the signal of its name in the scope
+// around the clocking block (LRM 14.3).
+func (b *binder) clockvarType(sym *Symbol, d *ast.ClockingSignal) Type {
+	around := sym.Scope.Parent
+	if d.Expr != nil {
+		return b.typeAsDeclared(around, d.Expr)
+	}
+	signal := around.Lookup(d.Name).Symbol
+	if signal == nil || !isValueKind(signal.Kind) {
+		return Invalid
+	}
+	return b.typeOfSymbol(signal)
 }
 
 // modportPort is the symbol that stands for the port ".name(expr)" of modport mp
@@ -1243,14 +1335,19 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	if isBlockStep(x) {
 		return b.blockMember(e, x.(*BMember), name)
 	}
+	if m, ok := x.(*BMember); ok {
+		if sym, left := clockvarOf(m.Sym, []string{name}); len(left) == 0 {
+			return &BMember{exprInfo{b.interfaceMemberType(m.X, sym), e}, x, name, sym}
+		}
+	}
 	if IsInvalid(x.Type()) {
 		return &BMember{exprInfo{Invalid, e}, x, name, nil}
 	}
 	switch t := Resolve(x.Type()).(type) {
 	case *Struct:
-		return b.fieldOf(e, x, name, t.Members)
+		return b.fieldOf(e, x, name, t.Members, t.owner)
 	case *Union:
-		return b.fieldOf(e, x, name, t.Members)
+		return b.fieldOf(e, x, name, t.Members, t.owner)
 	case *Class:
 		if cs := b.scopeOfClass(t); cs != nil {
 			sym, ok := cs.syms[key(name)]
@@ -1344,10 +1441,10 @@ func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
 	return false
 }
 
-func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member) BoundExpr {
+func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member, owner *instancePath) BoundExpr {
 	for _, m := range members {
 		if ident.Same(m.Name, name) {
-			return &BMember{exprInfo{m.Type, e}, x, name, nil}
+			return &BMember{exprInfo{owned(m.Type, owner), e}, x, name, nil}
 		}
 	}
 	b.errorf(diag.CodeUndeclared, MemberClause(x.Type()), e.Pos(), "%s has no member %q", x.Type(), name)
@@ -1757,7 +1854,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 	case *ast.Literal:
 		w, ok := b.constInt(s)
 		if ok && w < 1 {
-			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", s.Pos(), "the slice size of a streaming operator is positive")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14.2", s.Pos(), "the slice size of a streaming operator is positive")
 		}
 		if !ok || w < 1 || w > maxWidth {
 			return bad(e)
@@ -1771,7 +1868,7 @@ func (b *binder) bindStreaming(e *ast.Streaming) BoundExpr {
 		n.Slice = w
 	default:
 		if b.nonConstName(e.SliceSize) {
-			b.errorf(diag.CodeInvalidExpression, "11.4.14.1", e.SliceSize.Pos(), "the slice size of a streaming operator is constant")
+			b.errorf(diag.CodeInvalidExpression, "11.4.14.2", e.SliceSize.Pos(), "the slice size of a streaming operator is constant")
 		}
 		return bad(e)
 	}
@@ -2040,7 +2137,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 			count++
 		case isSequence(Resolve(t)) && Assignment(elem, elemOf(Resolve(t))) == Assignable:
 			spread = true
-			if ua, fixed := Resolve(t).(*UnpackedArray); fixed {
+			if ua, fixed := Resolve(t).(*UnpackedArray); fixed && !ua.Range.open() {
 				count += ua.Range.Size()
 			} else {
 				counted = false
@@ -2052,7 +2149,7 @@ func (b *binder) bindArrayConcat(target Type, e *ast.Concat) BoundExpr {
 		n.Elems = append(n.Elems, be)
 		n.Spread = append(n.Spread, spread)
 	}
-	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && count != ua.Range.Size() {
+	if ua, fixed := Resolve(target).(*UnpackedArray); ok && fixed && counted && !ua.Range.open() && count != ua.Range.Size() {
 		b.errorf(diag.CodeIncompatibleTypes, "10.10", e.Pos(), "the concatenation has %d elements for %d", count, ua.Range.Size())
 		ok = false
 	}
@@ -2576,6 +2673,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 	}
 	var typed []typedValue
 	rng, fixed := fixedArrayRange(t)
+	openCount := rng.open() // the items or elements are as many as a parameter says
 	for _, it := range p.Items {
 		switch it := it.(type) {
 		case *ast.PatternItem:
@@ -2610,6 +2708,11 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 				break
 			}
 			count, ok := b.constInt(it.Count)
+			if !ok && b.undecided() {
+				openCount = true
+				positional.add(it.Elems, 1)
+				break
+			}
 			if !ok || count < 0 {
 				return n
 			}
@@ -2671,12 +2774,35 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		uniform, count = t.Elem, int(positional.n)
 	case *Struct:
 		for _, m := range t.Members {
-			memberTypes = append(memberTypes, m.Type)
+			memberTypes = append(memberTypes, owned(m.Type, t.owner))
 			names = append(names, m.Name)
 		}
 		count = len(memberTypes)
 	default:
 		return fail("10.9", "an assignment pattern needs an array or struct, not %s", t)
+	}
+	if openCount {
+		if uniform == nil {
+			return n // which member takes which item is not known
+		}
+		// Whether the items are as many as the elements is for each instance to
+		// say; that each is a value of an element, and that no index is given
+		// twice, is not.
+		for _, r := range positional.runs {
+			for _, value := range r.items {
+				b.bindNested(uniform, value, scale)
+			}
+		}
+		if _, ok := b.patternIndexes(indexed, rng, positional.n > 0); !ok {
+			return n
+		}
+		for _, it := range indexed {
+			b.bindNested(uniform, it.Value, scale)
+		}
+		if defaultValue != nil && (!isUnpackedAggregate(uniform) || b.wholeValue(defaultValue)) {
+			b.bindNested(uniform, defaultValue, scale)
+		}
+		return n
 	}
 	// The array elements a pattern gives values to, with those of the
 	// patterns nested in it, are limited together (see patternItems).
@@ -2784,6 +2910,9 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 			continue
 		}
 		et, value, isDefault, ok := pick(i)
+		if !ok && b.undecided() && len(typed) > 0 {
+			return n // a type key may match with the size a parameter gives
+		}
 		if !ok {
 			return fail("10.9", "the pattern gives no value for element %d", i)
 		}
@@ -3032,7 +3161,7 @@ func (b *binder) patternIndexes(items []ast.PatternItem, rng Range, positional b
 			return nil, false
 		}
 		lo, hi := min(rng.Left, rng.Right), max(rng.Left, rng.Right)
-		if idx < int64(lo) || idx > int64(hi) {
+		if !rng.open() && (idx < int64(lo) || idx > int64(hi)) {
 			b.errorf(diag.CodeIncompatibleTypes, "10.9.1", it.Key.Pos(), "index %d is outside the array's range [%d:%d]", idx, rng.Left, rng.Right)
 			return nil, false
 		}

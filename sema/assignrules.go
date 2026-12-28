@@ -130,8 +130,8 @@ func (c *checker) assignOpRules(s *Scope, n *ast.Assign) {
 	if s == nil {
 		return
 	}
-	if cc, ok := unparen(n.RHS).(*ast.Concat); ok && n.Op == "=" {
-		c.unpackedConcatCount(s, n.LHS, cc)
+	if _, ok := unparen(n.RHS).(*ast.Concat); ok {
+		c.whereWritten(func(c *checker) { c.concatAssign(s, n) })
 	}
 	switch n.Op {
 	case "&=", "|=", "^=", "<<=", ">>=", "<<<=", ">>>=", "%=":
@@ -187,8 +187,8 @@ func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 	if len(n.Nets) < 2 {
 		add("10.11", n.Pos(), "an alias names at least two nets")
 	}
+	c.whereWritten(func(c *nameChecker) { c.aliasWidths(s, n) })
 	seen := map[*Symbol]bool{}
-	width := -1
 	for _, e := range n.Nets {
 		c.bind(s, e)
 		id, ok := unparen(e).(*ast.Ident)
@@ -209,14 +209,36 @@ func (c *nameChecker) aliasRules(s *Scope, n *ast.Alias) {
 			add("10.11", e.Pos(), id.Name+" is aliased with itself")
 		}
 		seen[sym] = true
-		if t, ds := c.m.TypeOf(sym); t != nil && len(ds) == 0 {
+	}
+}
+
+// aliasWidths checks that the nets of an alias have one width (LRM 10.11).
+func (c *nameChecker) aliasWidths(s *Scope, n *ast.Alias) {
+	width := -1
+	for _, e := range n.Nets {
+		id, ok := unparen(e).(*ast.Ident)
+		if !ok {
+			continue
+		}
+		sym := s.Lookup(id.Name).Symbol
+		if sym == nil || sym.Kind != SymNet && !(sym.Kind == SymPort && sym.Decl != nil) {
+			continue
+		}
+		if t, ds := c.ask().TypeOf(sym); t != nil && len(ds) == 0 {
 			if w, ok := Bits(t); ok {
 				if width >= 0 && w != width {
-					add("10.11", e.Pos(), "the nets of an alias have the same width")
+					c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "10.11", Severity: diag.Error, Range: e.Pos(), Message: "the nets of an alias have the same width"})
 				}
 				width = w
 			}
 		}
+	}
+}
+
+// concatAssign checks the concatenation that a gives an unpacked array.
+func (c *checker) concatAssign(s *Scope, a *ast.Assign) {
+	if cc, ok := unparen(a.RHS).(*ast.Concat); ok && a.Op == "=" {
+		c.unpackedConcatCount(s, a.LHS, cc)
 	}
 }
 
@@ -228,12 +250,12 @@ func (c *checker) unpackedConcatCount(s *Scope, lhs ast.Expr, cc *ast.Concat) {
 			return
 		}
 	}
-	x, ds := c.m.Query(s, lhs)
+	x, ds := c.ask().Query(s, lhs)
 	if len(ds) > 0 || x == nil || x.Type() == nil {
 		return
 	}
 	if ua, ok := Resolve(x.Type()).(*UnpackedArray); ok {
-		if _, nested := Resolve(ua.Elem).(*Integral); nested && ua.Range.Size() != len(cc.Elems) {
+		if _, nested := Resolve(ua.Elem).(*Integral); nested && !ua.Range.open() && ua.Range.Size() != len(cc.Elems) {
 			c.errorf(diag.CodeInvalidExpression, "10.10", cc.Pos(), "the concatenation has %d item(s) for an array of %d", len(cc.Elems), ua.Range.Size())
 		}
 	}

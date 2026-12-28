@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/svint"
@@ -236,8 +238,18 @@ func (b *binder) evalMembership(at ast.Expr, x *leftSide, m BoundExpr, t memberT
 	}
 	lo, ok1 := b.evalWide(r.Lo)
 	hi, ok2 := b.evalWide(r.Hi)
-	if !ok1 || !ok2 || lo.Kind != ConstInt || hi.Kind != ConstInt {
-		return svint.Value{}, ok1 && ok2
+	if !ok1 || !ok2 {
+		return svint.Value{}, false
+	}
+	// "$" is the lowest or highest value of the type of x (LRM 11.4.13), so
+	// only the other bound says anything.
+	switch {
+	case lo.Kind == ConstUnbounded && hi.Kind == ConstInt:
+		return b.compareIn(at, svint.Le, x, &hi, t.hi)
+	case hi.Kind == ConstUnbounded && lo.Kind == ConstInt:
+		return b.compareIn(at, svint.Ge, x, &lo, t.lo)
+	case lo.Kind != ConstInt || hi.Kind != ConstInt:
+		return svint.Value{}, true
 	}
 	ge, ok := b.compareIn(at, svint.Ge, x, &lo, t.lo)
 	if !ok || !ge.Valid() {
@@ -571,6 +583,15 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 	if c, ok := cached(it.b, tc, boundCases, s); ok {
 		return c
 	}
+	var c *boundCase
+	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, caseExprs(s), s.Inside) })
+	keep(it.b, tc, boundCases, s, c)
+	return c
+}
+
+// caseExprs is the expressions of the items of s, in the order they are compared
+// in: the default item is none of them, wherever it is written (LRM 12.5).
+func caseExprs(s *ast.Case) []caseExpr {
 	var items []caseExpr
 	for i := range s.Items {
 		if s.Items[i].Default {
@@ -580,10 +601,63 @@ func (it *interp) boundCase(sc *Scope, s *ast.Case) *boundCase {
 			items = append(items, caseExpr{src: e, item: i})
 		}
 	}
-	var c *boundCase
-	it.b.withScope(sc, func() { c = it.b.bindCase(s.Subject, items, s.Inside) })
-	keep(it.b, tc, boundCases, s, c)
-	return c
+	return items
+}
+
+// defaultItem is the index of the default item of s, or -1.
+func defaultItem(s *ast.Case) int {
+	return slices.IndexFunc(s.Items, func(it ast.CaseItem) bool { return it.Default })
+}
+
+// QueryCaseItem finds the item of the case statement s, written in scope sc, that
+// the instance runs, for a caller that only asks (see Query): its index, that of
+// the default if no other matches, or -1 if none is run (LRM 12.5). known is set
+// if the values of the parameters decide that, and runs if it takes a value that
+// there is only once the design runs. Neither is, if it is not known why there is
+// no answer.
+func (in *Instance) QueryCaseItem(sc *Scope, s *ast.Case) (item int, known, runs bool) {
+	if s.Matches {
+		return -1, false, true // as for an if with a pattern
+	}
+	for i := range s.Items {
+		for _, e := range s.Items[i].Exprs {
+			if vr, ok := e.(*ast.ValueRange); ok && vr.Tolerance != "" {
+				return -1, false, false // not evaluated yet
+			}
+		}
+	}
+	b := in.binder(sc)
+	b.quiet = true
+	exprs := caseExprs(s)
+	if s.Kind == "case" && !s.Inside {
+		srcs := make([]ast.Expr, len(exprs))
+		for i := range exprs {
+			srcs[i] = exprs[i].src
+		}
+		var i int
+		if i, known = b.evalCase(s.Subject, srcs); i >= 0 {
+			item = exprs[i].item
+		} else {
+			item = -1
+		}
+	} else {
+		defer b.evaluation()()
+		it := &interp{b: b, vars: map[*Symbol]Const{}, env: b.environment()}
+		item, known = it.selectItem(sc, s, b.bindCase(s.Subject, exprs, s.Inside))
+	}
+	if !known {
+		return -1, false, NeedsRun(b.diags())
+	}
+	if item < 0 {
+		item = defaultItem(s)
+	}
+	return item, true, false
+}
+
+// NeedsRun reports whether ds, what evaluating an expression found, is that it
+// takes a value that there is only once the design runs, and nothing else.
+func NeedsRun(ds []diag.Diagnostic) bool {
+	return len(ds) > 0 && !slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Code != diag.CodeNotConstant })
 }
 
 // execCase runs a case statement: the subject is evaluated once, then each item
@@ -592,16 +666,12 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 	if s.Matches {
 		return it.execCaseMatches(sc, s)
 	}
-	i, ok := it.selectItem(sc, s)
+	i, ok := it.selectItem(sc, s, it.boundCase(sc, s))
 	if !ok {
 		return flowNext, false
 	}
 	if i < 0 {
-		for j := range s.Items {
-			if s.Items[j].Default {
-				i = j
-			}
-		}
+		i = defaultItem(s)
 	}
 	if i < 0 {
 		return flowNext, true
@@ -609,10 +679,9 @@ func (it *interp) execCase(sc *Scope, s *ast.Case) (flow, bool) {
 	return it.exec(sc, s.Items[i].Body)
 }
 
-// selectItem is the index of the item of s that matches, or -1.
-func (it *interp) selectItem(sc *Scope, s *ast.Case) (int, bool) {
+// selectItem is the index of the item of s, bound as c, that matches, or -1.
+func (it *interp) selectItem(sc *Scope, s *ast.Case, c *boundCase) (int, bool) {
 	b := it.b
-	c := it.boundCase(sc, s)
 	defer it.effects(sc)()
 	b.reach(&c.subj)
 	if !c.subj.typed() {

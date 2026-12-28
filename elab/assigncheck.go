@@ -30,6 +30,7 @@ func (e *elaborator) checkAssignments(d *Design) {
 	e.checkNodes(d, sp)
 	e.checkOutsideDesign(sp)
 	e.checkSpecializations(sp)
+	e.checkUnspecialized(sp)
 }
 
 // nodeCheck is what checking one node found, kept until every node is checked
@@ -175,6 +176,10 @@ func (e *elaborator) checkInParallel(round []*nodeCheck) {
 							c.report(d)
 						}
 						c.sized = append(c.sized, sizedDecl{nc.n.Scope, &cont.Ports[i]})
+						c.aggregates(nc.n.Scope, &cont.Ports[i])
+					}
+					for i := range cont.Params {
+						c.aggregates(nc.n.Scope, &cont.Params[i])
 					}
 				}
 				for _, decl := range nodeBody(nc.n) {
@@ -284,6 +289,46 @@ type assignChecker struct {
 	// the body has been checked, when the types of the names it used are
 	// known.
 	sized []sizedDecl
+	// untaken is set in a branch that a constant condition does not take, and
+	// unmatched in an item that a constant case does not.
+	untaken, unmatched bool
+	// nested is set in the body of a module declared in the one checked.
+	nested bool
+	// branches holds the if and case statements around what is walked.
+	branches []branch
+}
+
+// branch is an if or case statement n in scope s. known is set if what is walked
+// is run as far as the statement decides: this instance takes it, or which is
+// taken is known only once the design runs.
+type branch struct {
+	s     *sema.Scope
+	n     ast.Node
+	known bool
+}
+
+// inBranch walks the parts of the statement of b below the condition.
+func (c *assignChecker) inBranch(b branch, walk func()) {
+	c.branches = append(c.branches, b)
+	walk()
+	c.branches = c.branches[:len(c.branches)-1]
+}
+
+// reach is how sure it is that what is walked is run (see sema.Reach).
+func (c *assignChecker) reach() sema.Reach {
+	if c.untaken || c.unmatched {
+		return sema.Unreached
+	}
+	reach := sema.Reached
+	for _, b := range c.branches {
+		if c.e.model.Decides(b.s, b.n) {
+			if !b.known {
+				return sema.Unreached
+			}
+			reach = sema.ReachedHere
+		}
+	}
+	return reach
 }
 
 // sizedDecl is a declaration and the scope it is written in.
@@ -323,14 +368,30 @@ func (c *assignChecker) errorf(code, clause string, at ast.Position, format stri
 // walk checks the assignments under root, which is in scope s. Names are
 // looked up in the innermost scope that encloses them.
 func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
+	s, skip := c.e.home(s, root, c.spec, c.specs)
+	if skip {
+		return
+	}
 	switch root.(type) {
 	case *ast.Function, *ast.Task, *ast.Class, ast.Stmt:
 		if own, ok := c.e.model.ScopeOf(root); ok {
 			s = own // a subroutine, class or block's own names
 		}
+	case *ast.Container:
+		if !c.nested {
+			// Its instances have values of their own.
+			c.nested = true
+			defer func() { c.nested = false }()
+		}
 	}
 	ast.Inspect(root, func(x ast.Node) bool {
 		if x != root {
+			if in, skip := c.e.home(s, x, c.spec, c.specs); skip {
+				return false
+			} else if in != s {
+				c.walk(in, x)
+				return false
+			}
 			if inner, ok := c.e.model.ScopeOf(x); ok && inner != s {
 				switch x.(type) {
 				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
@@ -340,9 +401,19 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				return false
 			}
 		}
+		if c.untaken {
+			switch x.(type) {
+			case *ast.Variable, *ast.Typedef, *ast.Struct, *ast.Union, *ast.Assign, *ast.Foreach:
+				c.values(s, x)
+			}
+			return true
+		}
 		switch x := x.(type) {
 		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 			return false // elaborated as nodes of their own
+		case *ast.Struct, *ast.Union, *ast.Alias, *ast.GateInstantiation, *ast.PathDecl, *ast.SequenceDecl, *ast.PropertyDecl, *ast.ConcurrentAssert,
+			*ast.ConstraintUnique, *ast.ConstraintForeach, *ast.Foreach:
+			c.values(s, x)
 		case *ast.Class:
 			// A class with parameters is a type per specialization: its
 			// body is checked with their values (see classspec.go).
@@ -350,11 +421,33 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return len(x.Params) == 0 || x == c.spec
 		case *ast.Typedef:
 			c.sized = append(c.sized, sizedDecl{s, x})
+			c.values(s, x)
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)
-		case *ast.Arg, *ast.TypeExpr:
+		case *ast.Arg:
 			c.noteType(s, x)
+			c.values(s, x)
+		case *ast.TypeExpr:
+			c.noteType(s, x)
+		case *ast.Case:
+			// An item that is not run is judged like the branch of an if that
+			// is not, below, but for the types in it, which are wrong whether
+			// it is run or not (LRM 6.22).
+			c.walk(s, x.Subject)
+			item, known, runs := -1, false, false
+			if c.e.model.Decides(s, x) {
+				item, known, runs = c.inst.QueryCaseItem(s, x)
+			}
+			c.inBranch(branch{s, x, known || runs}, func() {
+				for i := range x.Items {
+					was := c.unmatched
+					c.unmatched = was || known && i != item
+					c.walk(s, &x.Items[i])
+					c.unmatched = was
+				}
+			})
+			return false
 		case *ast.ExprStmt:
 			if x.X != nil {
 				_, ds := c.inst.Bind(s, x.X)
@@ -370,21 +463,46 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				_, ds := c.inst.Bind(s, x.Cond)
 				c.operands(ds)
 			}
-			if taken, known := c.constantCondition(s, x); known {
+			if x.Pattern != nil {
+				return true
+			}
+			for _, e := range []ast.Expr{x.Cond, x.Guard} {
+				if e != nil {
+					c.walk(s, e)
+				}
+			}
+			taken, known, runs := c.constantCondition(s, x)
+			c.branches = append(c.branches, branch{s, x, known || runs})
+			defer func() { c.branches = c.branches[:len(c.branches)-1] }()
+			if known {
 				// The branch a constant condition does not take is never
 				// evaluated, so what only evaluation shows wrong in it (a
 				// part-select that runs the other way, an assignment that
 				// does not fit) is not reported, as slang does not either.
-				c.walk(s, x.Cond)
-				if taken {
-					if x.Then != nil {
-						c.walk(s, x.Then)
-					}
-				} else if x.Else != nil {
-					c.walk(s, x.Else)
+				// A pattern or concatenation of too many items for its
+				// target is no value of it, evaluated or not (LRM 10.9, 10.10),
+				// and neither is a type there well formed (LRM 7.3.1).
+				run, not := x.Then, x.Else
+				if !taken {
+					run, not = not, run
+				}
+				if run != nil {
+					c.walk(s, run)
+				}
+				if not != nil {
+					c.untaken = true
+					c.walk(s, not)
+					c.untaken = false
 				}
 				return false
 			}
+			if x.Then != nil {
+				c.walk(s, x.Then)
+			}
+			if x.Else != nil {
+				c.walk(s, x.Else)
+			}
+			return false
 		case *ast.Parameter:
 			c.sized = append(c.sized, sizedDecl{s, x})
 			// A default converts to the parameter's declared type (LRM 6.20.2).
@@ -401,6 +519,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			for _, d := range c.inst.CheckDeclaration(s, x) {
 				c.report(d)
 			}
+			c.values(s, x)
 			// An initializer is an assignment to the variable (LRM 6.8).
 			if x.InitialExpr != nil && x.Name != "" {
 				name := &ast.Ident{Name: x.Name}
@@ -408,6 +527,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 				c.assign(s, name, x.InitialExpr)
 			}
 		case *ast.ContinuousAssign:
+			c.values(s, x)
 			for i := range x.Assigns {
 				c.selects(s, x.Assigns[i].LHS)
 				c.selects(s, x.Assigns[i].RHS)
@@ -418,6 +538,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			}
 			return false
 		case *ast.Assign:
+			c.values(s, x)
 			c.selects(s, x.LHS)
 			c.selects(s, x.RHS)
 			if x.Op == "=" || x.Op == "<=" {
@@ -448,6 +569,47 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		}
 		return true
 	})
+}
+
+// values reports what the values of the parameters decide is wrong with x (see
+// sema.Instance.CheckValues).
+func (c *assignChecker) values(s *sema.Scope, x ast.Node) {
+	if c.nested {
+		return // for its own instances to say
+	}
+	reach := sema.Reached
+	if (len(c.branches) > 0 || c.untaken) && fromStream(x) {
+		reach = c.reach()
+	}
+	for _, d := range c.inst.CheckValues(s, x, reach) {
+		c.report(d)
+	}
+}
+
+// aggregates checks the structs and unions written in the header item x.
+func (c *assignChecker) aggregates(s *sema.Scope, x ast.Node) {
+	ast.Inspect(x, func(x ast.Node) bool {
+		switch x.(type) {
+		case *ast.Struct, *ast.Union:
+			c.values(s, x)
+		}
+		return true
+	})
+}
+
+func fromStream(x ast.Node) bool {
+	var from ast.Expr
+	switch x := x.(type) {
+	case *ast.Variable:
+		from = x.InitialExpr
+	case *ast.Assign:
+		if _, ok := unparen(x.LHS).(*ast.Streaming); ok {
+			return true
+		}
+		from = x.RHS
+	}
+	_, ok := unparen(from).(*ast.Streaming)
+	return ok
 }
 
 // indexedCallees checks each call within e as indexedCallee does. shadow holds
@@ -731,7 +893,7 @@ func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
 		case *ast.MemberSelect:
 			c.member(s, x)
 		case *ast.RangeSelect:
-			if x.Kind == ast.RangeColon {
+			if x.Kind == ast.RangeColon && !c.unmatched {
 				c.direction(s, x)
 			}
 		case *ast.Call:
@@ -794,20 +956,21 @@ func (c *assignChecker) direction(s *sema.Scope, e *ast.RangeSelect) {
 
 // constantCondition reports which way an if with a constant condition goes:
 // taken is whether its then branch is the one run, known whether the condition
-// is constant at all, with the parameters of this instance.
-func (c *assignChecker) constantCondition(s *sema.Scope, x *ast.If) (taken, known bool) {
+// is constant at all, with the parameters of this instance. runs is set if it
+// is not, and only the run of the design decides.
+func (c *assignChecker) constantCondition(s *sema.Scope, x *ast.If) (taken, known, runs bool) {
 	if x.Cond == nil || x.Pattern != nil {
-		return false, false
+		return false, false, x.Pattern != nil
 	}
 	v, ds := c.inst.Eval(s, x.Cond)
 	if len(ds) != 0 || v.Kind != sema.ConstInt || !v.Int.IsKnown() {
-		return false, false
+		return false, false, sema.NeedsRun(ds)
 	}
 	n, ok := v.Int.Uint64()
 	if !ok {
-		return false, false
+		return false, false, false
 	}
-	return n != 0, true
+	return n != 0, true, false
 }
 
 // hasMember reports whether a value of type t may have a member or method

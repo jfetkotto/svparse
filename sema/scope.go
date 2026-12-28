@@ -318,6 +318,7 @@ type Model struct {
 	// *ast.Enum.
 	openEnums, enumPlaces sync.Map
 	depends               sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
+	bodies                sync.Map // *Scope to what OutOfBlockBodies found in it, by class
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose

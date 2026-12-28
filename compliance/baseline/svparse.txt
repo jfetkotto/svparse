@@ -262,7 +262,7 @@ slang/class/class-typedefs	false-accept missing=11	slang-corpus/forward-typedef-
 slang/class/classes-disallowed-in-constant-contexts	wrong-line extra=17	slang-corpus/unsure
 slang/class/constant-class-properties	wrong-line missing=3	slang-corpus/constant-property-rules
 slang/class/constraint-comparisons-can-be-any-type-as-long-as-no-rand-va	false-accept missing=7	slang-corpus/constraint-contents
-slang/class/constraint-items	wrong-line missing=10,11,15,62,63,80	slang-corpus/constraint-contents
+slang/class/constraint-items	wrong-line missing=10,11,15,80	slang-corpus/constraint-contents
 slang/class/constraint-qualifiers	wrong-line missing=3,10,20	slang-corpus/this-super-and-static-context, slang-corpus/class-method-qualifiers
 slang/class/constructor-access-visibility	wrong-line missing=13,18,27,36,37	slang-corpus/class-member-visibility
 slang/class/copy-class-expressions	false-accept missing=8	slang-corpus/new-expression-rules
@@ -317,7 +317,7 @@ slang/class/range-items-in-uniqueness-constraints	false-accept missing=4	slang-c
 slang/class/re-entrant-getbaseconstructorcall-during-forceelaborate-regr	false-reject extra=19	slang-corpus/unsure
 slang/class/recursive-generic-class-specialization-via-property	false-accept missing=3	slang-corpus/unsure
 slang/class/selecting-a-type-through-a-type-parameter-or-interface-based	false-reject extra=11,15,28,29,30	slang-corpus/protected-envelope-not-skipped
-slang/class/state-variables-in-uniqueness-constraints	false-accept missing=8,9,10	slang-corpus/constraint-contents
+slang/class/state-variables-in-uniqueness-constraints	wrong-line missing=8,9	slang-corpus/constraint-contents
 slang/class/static-class-lookups	false-accept missing=7,10,15,18	slang-corpus/this-super-and-static-context
 slang/class/std-randomize-with-hierarchical-reference-error	false-accept missing=9	slang-corpus/system-task-argument-types
 slang/class/streaming-unpack-into-class-handles	wrong-line missing=17,19	slang-corpus/streaming-operator-rules
@@ -330,7 +330,6 @@ slang/class/super-new-inside-begin-end-blocks	false-accept missing=7,15,28,32,40
 slang/class/this-handle-in-the-type-of-a-class-property-is-not-a-constan	false-accept missing=9,10	slang-corpus/unsure
 slang/class/undeclared-names-in-classes-derived-from-an-invalid-base	wrong-line missing=7,8,9	svparse-undeclared-names-not-reported
 slang/class/uninstantiated-generic-class-with-type-parameter-base-member	false-accept missing=16,17,27	svparse-undeclared-names-not-reported
-slang/class/uniqueness-constraint-item-types-come-from-the-item-expressi	false-accept missing=7	slang-corpus/constraint-contents
 slang/class/using-this-keyword-in-class-property-intializer	false-accept missing=12,17,18	slang-corpus/this-super-and-static-context
 slang/class/v1800-2023-class-constraint-override-specifiers	false-accept missing=10,11,12	slang-corpus/final-specifier-rules
 slang/class/v1800-2023-class-method-override-specifiers	false-accept missing=18,26,29,34,37,43	slang-corpus/final-specifier-rules
@@ -430,7 +429,6 @@ slang/expression/implicit-param-string-literal-propagation	false-reject extra=4	
 slang/expression/index-out-of-bounds-during-constant-eval	false-accept missing=7	slang-corpus/not-bugs
 slang/expression/indexed-part-select-with-constant-unknown-base	wrong-line missing=4,5	slang-corpus/not-bugs
 slang/expression/indexing-with-unknowns-has-reasonable-diagnostic-printing	false-accept missing=3	slang-corpus/not-bugs
-slang/expression/inside-ranges-with-unbounded-bounds-in-constant-functions	false-reject extra=7	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/integer-literal-corner-cases	wrong-line missing=9 extra=2,3	slang-corpus/not-bugs, slang-corpus/based-literal-split-across-a-macro, svparse-constant-evaluation-pattern-match-and-casts
 slang/expression/invalid-assigment-pattern-lvalues	false-accept missing=7,13	slang-corpus/unsure, slang-corpus/system-task-argument-types
 slang/expression/invalid-class-member-access	false-accept missing=9	slang-corpus/member-access-through-wrong-kind
@@ -454,7 +452,6 @@ slang/expression/reversed-range-selects-are-treated-as-out-of-bounds	wrong-line 
 slang/expression/scoped-type-names-as-struct-assignment-pattern-keys	false-accept missing=13,14	slang-corpus/unsure
 slang/expression/selecting-from-a-method-call-requires-parentheses	false-reject extra=9,10	slang-corpus/not-bugs, slang-corpus/constant-method-result-not-usable
 slang/expression/selects-of-vectored-nets	wrong-line missing=15	slang-corpus/select-of-a-string-associative-array-or-vectored-net
-slang/expression/set-membership-can-use-unbounded-literals	false-reject extra=5	svparse-module-without-parameter-default-elaborated-as-top
 slang/expression/size-cast-of-streaming-concatenation	false-accept missing=4,5,6	slang-corpus/cast-operand-types
 slang/expression/static-casts-propagate-type-correctly-and-don-t-truncate	false-reject extra=9	slang-corpus/unsure
 slang/expression/stream-operator-size-overflow	wrong-line missing=5,9,14,17,23,30 extra=4,11,16,27,34,42	slang-corpus/streaming-operator-rules, slang-corpus/not-bugs, svparse-array-size-limit (a tool limit LRM 6.9.1 and 7.4.2 allow: 2^24 elements in an unpacked dimension, 2^20 bits in a vector)
@@ -548,7 +545,7 @@ slang/lookup/error-for-hierarchical-reference-to-automatic-variable	false-accept
 slang/lookup/explicit-exports-of-the-same-name-from-different-packages-co	false-accept missing=14	slang-corpus/package-import-export-rules
 slang/lookup/genblk-access-not-allowed	false-accept missing=7	slang-corpus/unnamed-generate-block-referenced
 slang/lookup/generate-array-indexing-errors	false-accept missing=7,8	slang-corpus/hierarchical-name-rules
-slang/lookup/hierarchical-names-in-constant-functions	wrong-line missing=13 extra=16	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/constant-function-restrictions
+slang/lookup/hierarchical-names-in-constant-functions	wrong-line extra=16	svparse-module-without-parameter-default-elaborated-as-top
 slang/lookup/hierarchical-reference-in-ce	wrong-line missing=16,21 extra=11	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/lookup/import-collision-on-a-dotted-name-reported-once	wrong-line missing=8 extra=10	the same damage, reported on other lines (slang-corpus/README)
 slang/lookup/instance-array-indexing-errors	wrong-line missing=11,13,17,20,22,24	slang-corpus/not-bugs, slang-corpus/select-after-range-select, slang-corpus/hierarchical-name-rules

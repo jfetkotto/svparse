@@ -53,8 +53,15 @@ func (m *Model) CheckStatementsIn(files map[string]bool) []diag.Diagnostic {
 
 type checker struct {
 	m        *Model
+	in       *Instance           // whose values to judge with, nil for those of the declarations
+	quiet    bool                // see asker
 	genLoops []string            // the genvars of the generate loops being walked
 	labeled  map[*ast.Block]bool // blocks that a statement label names
+	// root is the statement being walked and rootIn the scope it is in, and
+	// notReached is decidedIn of it once a stream was met there.
+	root       ast.Stmt
+	rootIn     *Scope
+	notReached map[ast.Node]bool
 
 	set      diag.Set
 	writes   map[*Symbol][]write
@@ -96,6 +103,9 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 	switch n := d.(type) {
 	case *ast.Variable:
 		c.checkPatternInit(s, n)
+		if isStream(n.InitialExpr) {
+			c.whereWritten(func(c *checker) { c.streamValue(s, n, Reached) })
+		}
 	case *ast.Container:
 		c.decls(c.scopeOf(n, s), n.Body)
 	case *ast.Package:
@@ -105,6 +115,10 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		cs := c.scopeOf(n, s)
 		c.classRules(cs, n)
 		c.decls(cs, n.Body)
+	case *ast.Constraint:
+		if cs := c.m.outOfBlock(s, n); cs != nil {
+			c.constraintValues(cs, n)
+		}
 	case *ast.Function:
 		c.argumentRules(s, n.Lifetime, n.Args, n.Scope != "" || n.Prototype)
 		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
@@ -158,10 +172,9 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				}
 				return true
 			})
-			if _, ok := unparen(a.RHS).(*ast.AssignPattern); ok {
-				if lhs, _ := c.m.Bind(s, a.LHS); lhs != nil {
-					c.checkPattern(s, lhs.Type(), a.RHS)
-				}
+			c.checkPatternAssign(s, a.LHS, a.RHS)
+			if streams(a.LHS, a.RHS) {
+				c.whereWritten(func(c *checker) { c.continuousStream(s, a, Reached) })
 			}
 		}
 	case *ast.Instantiation:
@@ -211,7 +224,7 @@ func (c *checker) scopeOf(n ast.Node, fallback *Scope) *Scope {
 
 func (c *checker) process(s *Scope, p *procInfo, body ast.Stmt) {
 	if body != nil {
-		ast.Walk(&stmtWalker{c: c, ctx: stmtCtx{scope: s, proc: p}}, body)
+		c.walk(stmtCtx{scope: s, proc: p}, body)
 		if exclusiveKind(p.kind) {
 			c.calledWrites(s, p, body)
 		}
@@ -235,7 +248,7 @@ func (c *checker) subroutine(s *Scope, kind, name, class string, ret ast.Type, s
 		}
 	}
 	for _, st := range stmts {
-		ast.Walk(&stmtWalker{c: c, ctx: stmtCtx{scope: s, sub: info}}, st)
+		c.walk(stmtCtx{scope: s, sub: info}, st)
 	}
 }
 
@@ -262,6 +275,23 @@ type stmtCtx struct {
 type stmtWalker struct {
 	c   *checker
 	ctx stmtCtx
+}
+
+// walk checks root, a statement of a process or subroutine, in ctx.
+func (c *checker) walk(ctx stmtCtx, root ast.Stmt) {
+	c.root, c.rootIn, c.notReached = root, ctx.scope, nil
+	ast.Walk(&stmtWalker{c: c, ctx: ctx}, root)
+}
+
+// reach is that of n, a statement or declaration in c.root.
+func (c *checker) reach(n ast.Node) Reach {
+	if c.notReached == nil {
+		c.notReached = c.m.decidedIn(c.rootIn, c.root)
+	}
+	if c.notReached[n] {
+		return ReachedHere
+	}
+	return Reached
 }
 
 func (w *stmtWalker) with(f func(*stmtCtx)) *stmtWalker {
@@ -309,7 +339,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		})
 	case *ast.Foreach:
 		if ctx.scope != nil {
-			c.foreachDims(ctx.scope, n.Array, n.Vars, n.Pos())
+			c.whereWritten(func(c *checker) { c.foreachDims(ctx.scope, n.Array, n.Vars, n.Pos()) })
 		}
 		return w.with(func(x *stmtCtx) {
 			x.loops++
@@ -371,10 +401,9 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		}
 		c.checkEnumAssign(ctx.scope, n)
 		c.checkConstProperty(&ctx, n)
-		if st, ok := n.RHS.(*ast.Streaming); ok && n.Op == "=" && ctx.scope != nil {
-			if lhs, _ := c.m.Bind(ctx.scope, n.LHS); lhs != nil {
-				c.checkStream(ctx.scope, lhs.Type(), st)
-			}
+		if s := ctx.scope; streams(n.LHS, n.RHS) {
+			reach := c.reach(n)
+			c.whereWritten(func(c *checker) { c.streamStatement(s, n, reach) })
 		}
 		if n.Control != nil {
 			c.timing(ctx, n.Control.Pos())
@@ -382,10 +411,10 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Variable:
 		c.checkPatternInit(ctx.scope, n)
 		c.staticInitializer(ctx.scope, n)
-		if st, ok := n.InitialExpr.(*ast.Streaming); ok && len(n.UnpackedDims) == 0 {
-			if t, _ := c.m.ResolveType(ctx.scope, &n.Type); t != nil {
-				c.checkStream(ctx.scope, t, st)
-			}
+		if isStream(n.InitialExpr) {
+			s := ctx.scope
+			reach := c.reach(n)
+			c.whereWritten(func(c *checker) { c.streamValue(s, n, reach) })
 		}
 	case *ast.ProcAssign:
 		c.procAssignRules(ctx.scope, n)
@@ -515,6 +544,9 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 				return nil, true
 			}
 		}
+		if indexedBlock(s, e.X) {
+			return nil, true // "m.g[2].v" too
+		}
 		return c.lvalues(s, e.X, whole && isSelect(e.X))
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
@@ -540,6 +572,28 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return nil, true
 	}
 	return nil, false
+}
+
+// indexedBlock reports whether e goes through an iteration of a generate loop that
+// a hierarchical name reaches, "m.g[0]" or "m.g[0].h".
+func indexedBlock(s *Scope, e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = x.X
+		case *ast.Index:
+			if path, ok := dottedPath(x.X); ok {
+				if first := s.Lookup(path[0]).Symbol; first != nil && isValueKind(first.Kind) {
+					return false
+				}
+				sym, rest := s.LookupPath(path)
+				return sym != nil && sym.Kind == SymGenerateBlock && len(rest) == 0
+			}
+			e = x.X
+		default:
+			return false
+		}
+	}
 }
 
 // staticSelect reports whether a select's index is a constant expression
@@ -1286,7 +1340,11 @@ func (c *checker) nonblockingTarget(s *Scope, lhs ast.Expr) {
 func (c *checker) subroutineDecls(s *Scope, decls []ast.Decl) {
 	for _, d := range decls {
 		if v, ok := d.(*ast.Variable); ok {
+			c.checkPatternInit(s, v)
 			c.staticInitializer(s, v)
+			if isStream(v.InitialExpr) {
+				c.whereWritten(func(c *checker) { c.streamValue(s, v, Reached) })
+			}
 		}
 	}
 }

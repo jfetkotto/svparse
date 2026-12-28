@@ -70,6 +70,8 @@ type nameChecker struct {
 	typedefs     map[*Scope]map[string][]*ast.Typedef
 	wildcardList map[*Scope][]*ast.Import
 	m            *Model
+	in           *Instance // whose values to judge with, nil for those of the declarations
+	quiet        bool      // see asker
 	set          diag.Set
 	// implicit holds, per design element or generate block, the names its
 	// connections and continuous assignments have declared implicitly so far
@@ -180,6 +182,9 @@ func (c *nameChecker) noteDeclConcat(s *Scope, name string, init ast.Expr) {
 	}
 	if sym := s.Lookup(name).Symbol; sym != nil {
 		t, _ := c.m.TypeOf(sym)
+		if IsInvalid(t) {
+			t, _ = c.m.undecided().TypeOf(sym) // "int e[N]" with a genvar N
+		}
 		c.noteArrayConcat(t, init)
 	}
 }
@@ -190,6 +195,9 @@ func (c *nameChecker) noteAssignConcat(s *Scope, lhs, rhs ast.Expr) {
 		return
 	}
 	be, _ := c.m.Query(s, lhs)
+	if IsInvalid(be.Type()) {
+		be, _ = c.m.undecided().Query(s, lhs)
+	}
 	c.noteArrayConcat(be.Type(), rhs)
 }
 
@@ -921,6 +929,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.noteAssignConcat(w.scope, n.LHS, n.RHS)
 	case *ast.Arg:
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
+		if s := w.scope; len(n.UnpackedDims) > 0 {
+			w.c.whereWritten(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) })
+		}
 		w.c.typeName(w.scope, &n.Type)
 		return w
 	case *ast.Struct, *ast.Union, *ast.Modport, *ast.CoverPoint:
@@ -945,8 +956,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		if s, ok := w.c.m.ScopeOf(n); ok {
 			w = &nameWalker{c: w.c, scope: s, fromBody: w.fromBody} // an enum is written in it
 		}
-		if d, ok := n.(ast.Decl); ok {
-			w.c.aggregateRules(w.scope, d)
+		switch n.(type) {
+		case *ast.Struct, *ast.Union:
+			w.c.aggregateWhereWritten(w.scope, n.(ast.Decl))
 		}
 		return w
 	case *ast.EnumMember:
@@ -960,6 +972,9 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		return w
 	case *ast.Typedef:
 		w.c.constantDims(w.scope, n.UnpackedDims)
+		if s := w.scope; len(n.UnpackedDims) > 0 {
+			w.c.whereWritten(func(c *nameChecker) { c.sizeBound(s, n.UnpackedDims) })
+		}
 		w.c.typedef(w.scope, n)
 		w.c.selfReferenceRules(w.scope, n)
 		if w.c.declared != nil {
@@ -975,7 +990,16 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Variable:
 		w.c.noteDeclConcat(w.scope, n.Name, n.InitialExpr)
 		w.c.constantDims(w.scope, n.Type.PackedDims, n.UnpackedDims)
-		w.c.sizeBound(w.scope, n.UnpackedDims)
+		if _, ok := unparen(n.InitialExpr).(*ast.AssignPattern); ok && w.c.aggMember[n] && w.c.suppress == 0 {
+			// The default of a member of a struct (LRM 7.2.2), which is no
+			// declaration of the scope for the statement check to come by.
+			s := w.scope
+			w.c.set.AddAll(w.c.m.whereWritten(checking(func(c *checker) { c.patternInit(s, n) }), false))
+		}
+		if dims := n.UnpackedDims; len(dims) > 0 {
+			s := w.scope
+			w.c.whereWritten(func(c *nameChecker) { c.sizeBound(s, dims) })
+		}
 		w.c.indexTypeRules(w.scope, n.UnpackedDims)
 		w.c.netRules(w.scope, n)
 		w.c.covergroupNew(w.scope, n)

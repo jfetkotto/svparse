@@ -142,6 +142,7 @@ type Struct struct {
 	Packed  bool
 	Signed  bool // "struct packed signed": the whole vector is signed (LRM 7.2.1)
 	Members []Variable
+	Origin  *Position // see Enum.Origin
 }
 
 type Union struct {
@@ -153,6 +154,7 @@ type Union struct {
 	Signed  bool // "union packed signed" (LRM 7.3.1)
 	Tagged  bool // "union tagged", LRM 7.3.2
 	Members []Variable
+	Origin  *Position // see Enum.Origin
 }
 
 // Enum is an enumerated type. BaseType is the zero value if unwritten
@@ -162,6 +164,12 @@ type Enum struct {
 	declBase
 	BaseType Type
 	Members  []EnumMember
+	// Origin is set in the copy of an anonymous type that each further variable of
+	// one declaration statement has ("enum {A, B} x, y;"), to the position in the
+	// first variable's: the pointer says which statement it is, which LRM 6.22.1
+	// asks of the type. The value does not, as every use of a macro or an included
+	// file has the same.
+	Origin *Position
 }
 
 type EnumMember struct {

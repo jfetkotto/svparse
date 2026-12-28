@@ -2,6 +2,7 @@ package diag
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -102,7 +103,7 @@ func TestConvertersAcceptNilAndAnyPosition(t *testing.T) {
 	if got := FromPreprocessor(nil); len(got) != 0 {
 		t.Errorf("FromPreprocessor(nil) = %v", got)
 	}
-	got := FromParser([]parser.Error{{File: "", Line: -3, Character: 1 << 40, Message: ""}})
+	got := FromParser([]parser.Error{{File: "", Line: -3, Character: math.MaxInt, Message: ""}})
 	_ = got[0].String() // must not panic on odd values
 }
 
