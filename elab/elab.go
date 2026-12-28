@@ -479,6 +479,7 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	}
 	e.checkEnums(d)
 	e.checkUpward(d)
+	e.checkNestedDrivers(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
 	defer e.release(d)

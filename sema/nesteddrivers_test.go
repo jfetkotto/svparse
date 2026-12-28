@@ -28,6 +28,11 @@ func TestDriversInNestedElements(t *testing.T) {
 		{"own", "module top;\n module n(input a); logic k; assign k = a;\n assign k = 0; endmodule\nendmodule", []int{3}},
 		{"two outside", "module top; logic k;\n module n(input a); endmodule\n assign k = 0;\n assign k = 1;\nendmodule", []int{4}},
 		{"nested in implicit", "module top; logic k;\n module n; module m; assign k = 1; endmodule endmodule\n assign k = 0;\nendmodule", []int{3}},
+		{"output of a nested module", "module top; logic k;\n module n(output logic o); assign o = 1; endmodule\n n u(.o(k));\n assign k = 0;\nendmodule", []int{4}},
+		{"output of a module that a nested one hides", "module n(output logic o); assign o = 1; endmodule\nmodule top; logic k;\n module n(input logic o); endmodule\n n u(.o(k));\n assign k = 0;\nendmodule", nil},
+		// A null port has a place in the list (LRM 23.2.2.1, 23.3.2.1).
+		{"input after a null port", "module d(, i, o); input i; output logic o; assign o = i; endmodule\nmodule top; logic k, l;\n d u( , k, l);\n assign k = 0;\nendmodule", nil},
+		{"output after a null port", "module d(, i, , o); input i; output logic o; assign o = i; endmodule\nmodule top; logic k, l;\n d u( , k, , l);\n assign l = 0;\nendmodule", []int{4}},
 		{"interface", "module top; logic k;\n interface n; assign k = 1; endinterface\n assign k = 0;\nendmodule", nil},
 	} {
 		var lines []int

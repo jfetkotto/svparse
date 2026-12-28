@@ -116,7 +116,24 @@ note under it. The history of how v2.0.1 was built is in git.
       is a false error of two drivers, and with a default of 1 and an override of
       0 the real one is missed. The same holds for part-selects and loop bounds.
       The drivers of a module are gathered over its whole body, so this needs a
-      pass per instance.
+      pass per instance. `Model.NestedDrivers` is one for the writes of nested
+      modules that only elaboration places (LRM 23.4). Left for the rest, with
+      `int v` and `logic [7:0] e` in `top`:
+      - false: `for (genvar g = 0; g < 0; g++) assign v = 1;` beside `assign v =
+        2;` (LRM 27.4), and `module i #(int N = 0); assign e[N] = 1; endmodule i
+        #(1) u();` beside `assign e[0] = 1;`.
+      - missed: `if (1) assign v = 1;` beside `assign v = 2;` (LRM 27.5), `for
+        (genvar g = 0; g < 2; g++) assign v = 1;` by itself, `module i; if (1)
+        assign v = 1; endmodule i u();` beside `assign v = 2;`, and an `e[N]`
+        that overlaps another write only by an override.
+      - missed, though reported when the defaults decided: `NestedDrivers` takes no
+        index for known that rests on an overridable parameter, as in `module top #(int P = 1); ... module i; assign
+        e[P] = 1; endmodule if (1) i u(); assign e[P] = 1;`.
+- [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
+      drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
+      (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
+      23.11) are not compared with the other drivers of the variable or uwire
+      net. slang reports each.
 - [ ] `bugfix/patterns-where-nothing-judges-them`: a wrong number of items (LRM
       10.9) is not reported, with or without parameters, for a pattern in a port
       connection (`u(.x('{1, 1}))`), an argument of a task or method
@@ -239,13 +256,8 @@ note under it. The history of how v2.0.1 was built is in git.
       variable of the one around it drives it once for each of its instances:
       `module top; int v; module i; assign v = 1; endmodule i a(); i b();
       endmodule` has two continuous assignments to v (LRM 6.5, 23.4), which is not
-      reported. slang does not either. Nor is a conflict with a driver outside of a
-      nested module that is instantiated only in a generate block or loop, or that
-      a bind directive names and no statement instantiates: whether it is in the
-      design is not known where drivers are compared. Those conflicts were reported
-      before a module with no instance stopped counting as a driver (`int v; module i;
-      assign v = 1; endmodule for (genvar g = 0; g < 2; g++) begin : l i u(); end
-      assign v = 2;`), and slang reports them.
+      reported. slang reports it for some generate constructs only. So too for the instances of an outer module that write a
+      variable of a package or of `$unit`.
 - [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
       instance, written from outside, are not compared: `assign i.x = 1; assign i.x
       = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,
@@ -253,9 +265,16 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/names-in-uninstantiated-modules-with-a-bind`: in a nested module with
       no instance a hierarchical name that leads nowhere is not reported when the
       design has any bind directive, which may add the name (LRM 23.6, 23.11).
-- [ ] `bugfix/fuzz-check-names-codes`: `FuzzCheckNames` fails on
-      `checker s endclass;s(0)0`: `CheckNames` reports `invalid-instance`, which
-      the test does not expect of it. Decide which of the two is right.
+- [x] `bugfix/fuzz-check-names-instances`: `FuzzCheckNames` fails on
+      `checker s endclass;s(0)0`: the `invalid-instance` that `CheckNames` reports
+      is right, as s has no ports (LRM 17.3), and was missing from the codes the
+      test allows.
+- [ ] `bugfix/bind-clash-in-an-uninstantiated-module`: `module m; endmodule bind m a
+      u(); bind m a u();` declares u twice in m (LRM 23.11), which is not reported
+      if m has no instance. slang does not report it either.
+- [ ] `bugfix/nested-module-in-a-generate-block`: `if (1) begin module i;
+      endmodule end` is accepted: a `generate_item` is no module, interface or
+      program declaration (LRM A.4.2, A.1.4). slang reports it.
 - [ ] `bugfix/expression-for-a-null-port`: `module i(,); endmodule` and `i u(1,);`
       is accepted. slang reports an expression given for a null port; the LRM
       (23.2.2.1, 23.3.2.1) says nothing of it.

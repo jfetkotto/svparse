@@ -647,6 +647,9 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module b; endmodule module c; endmodule module top; module a; module b; endmodule endmodule module c; endmodule endmodule bind c b y(); bind b a z();")
 	f.Add("module a; endmodule module b; module a; endmodule endmodule module top; a x(); b y(); endmodule bind a b p(), q(); bind b a r(); bind b : top.y, top.y, top.x.p a s();")
 	f.Add("module top; module i; endmodule if (1) bind top.i x a(); else bind top.i y a(); endmodule module x; endmodule module y; endmodule bind top.i.a y b(); bind top.i x i(); bind top x i();")
+	// Drivers that only elaboration places: nested modules in generate blocks
+	// and bound ones that write a variable outside them (LRM 6.5, 23.4).
+	f.Add("int w; package p; int k; endpackage module o #(int N = 2) (); import p::*; int v; logic [7:0] e [N]; function void f(); v = 1; endfunction module d(output int o); assign o = 1; endmodule module i #(int P = N); assign e[P] = 1; assign w = P; always_comb begin f(); k = 2; end module j; d x(.o(v)); assign e[N-1][P:0] = 0; endmodule if (P > 1) j y(); for (genvar g = 0; g < P; g++) begin : l int v; j z(); assign v = 3; end endmodule for (genvar g = 0; g < N; g++) if (g) i #(g) u(); else begin : h i u(); end initial $readmemh(\"f\", e); assign v = 2; assign e[0] = 1; endmodule module top; o a(); o #(3) b(); assign w = 1; endmodule bind top.a i #(1) q(); bind o : top.b d r(.o(v));")
 	f.Add("module i(,a,); input a; endmodule module top; i u(,x,); i v(,,,); i w(.a()); i z(.*); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)

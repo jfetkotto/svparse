@@ -294,6 +294,9 @@ type Model struct {
 	// conditional holds the scopes of generate blocks that are a branch of a
 	// generate if or case: whether they exist depends on the parameters.
 	conditional map[*Scope]bool
+	// nestedScopes holds those of the modules, interfaces and programs declared
+	// inside another (LRM 23.4).
+	nestedScopes map[*Scope]bool
 
 	// synthetic and the maps after it cache what the constant function
 	// interpreter makes, so loops make it once.
@@ -490,6 +493,11 @@ func buildModel(c *Compilation) *Model {
 				m.conditional[s] = true
 			}
 		}
+		for s := range pm.nestedScopes {
+			if keep(s) {
+				m.noteNested(s)
+			}
+		}
 		for s, enums := range pm.ownEnums {
 			if keep(s) {
 				if m.ownEnums == nil {
@@ -659,6 +667,13 @@ func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 		return s
 	}
 	return nil
+}
+
+func (m *Model) noteNested(s *Scope) {
+	if m.nestedScopes == nil {
+		m.nestedScopes = map[*Scope]bool{}
+	}
+	m.nestedScopes[s] = true
 }
 
 func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
@@ -895,6 +910,7 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 			dk = DefProgram
 		}
 		child.nestedDef = &Definition{Kind: dk, Name: n.Name, Decl: n, File: m.cur, nested: child}
+		m.noteNested(child)
 		m.fillContainer(child, n)
 		m.declare(s, kind, n.Name, n, child)
 	case *ast.Class:

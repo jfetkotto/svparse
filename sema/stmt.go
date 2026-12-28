@@ -74,9 +74,12 @@ type write struct {
 	kind  string   // "continuous", "always_comb", "always_ff", "always_latch", "always", "initial", "final"
 	proc  ast.Node // the process or assignment; two writes from one proc are not a conflict
 	whole bool     // the whole variable, not a bit, part or element of it
-	path  []step   // which part, when not whole (see writePath)
-	at    ast.Position
-	scope *Scope // where the write is, for exclusiveBranches
+	// unplaced is set on a write in a nested element that may have no instance,
+	// when elaboration has said that it has one (see NestedDrivers).
+	unplaced bool
+	path     []step // which part, when not whole (see writePath)
+	at       ast.Position
+	scope    *Scope // where the write is, for exclusiveBranches
 }
 
 type procInfo struct {
@@ -444,11 +447,8 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 				}
 			}
 		}
-		// $readmemh and $readmemb write the memory they load (LRM 21.4).
-		if call, ok := n.X.(*ast.Call); ok && len(call.Args) >= 2 {
-			if id, ok := call.Func.(*ast.Ident); ok && (id.Name == "$readmemh" || id.Name == "$readmemb") {
-				c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), call.Args[1], "blocking")
-			}
+		if mem := readMemTarget(n); mem != nil {
+			c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), mem, "blocking")
 		}
 	case *ast.TimedStmt:
 		c.timing(ctx, n.Pos())
@@ -465,6 +465,17 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.eventOperand(ctx.scope, n.Event, "event trigger")
 	}
 	return w
+}
+
+// readMemTarget is the memory that n writes, if it is a call of $readmemh or
+// $readmemb, which write the one they load (LRM 21.4).
+func readMemTarget(n *ast.ExprStmt) ast.Expr {
+	if call, ok := n.X.(*ast.Call); ok && len(call.Args) >= 2 {
+		if id, ok := call.Func.(*ast.Ident); ok && (id.Name == "$readmemh" || id.Name == "$readmemb") {
+			return call.Args[1]
+		}
+	}
+	return nil
 }
 
 func (ctx stmtCtx) procFor() *procInfo { return ctx.proc }
@@ -862,10 +873,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		if !c.ownsDrivers(sym) {
 			continue
 		}
-		if _, seen := c.writes[sym]; !seen {
-			c.order = append(c.order, sym)
-		}
-		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: c.partPath(s, lhs, t), at: lhs.Pos(), scope: s})
+		c.recordWrite(t, proc, lhs.Pos(), s, false, c.partPath(s, lhs, t))
 	}
 }
 
@@ -918,7 +926,10 @@ func (c *checker) ownsDrivers(sym *Symbol) bool {
 // so a variable on the outputs of two instances has two. A ".*" connection
 // drives the signals of the ports' names (see wildcardDrivers).
 func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
-	def, ok := c.m.comp.Lookup(n.ModuleType)
+	def, ok := c.m.NestedDefinition(s, n.ModuleType)
+	if !ok {
+		def, ok = c.m.comp.Lookup(n.ModuleType)
+	}
 	if !ok || def.Kind != DefModule && def.Kind != DefInterface && def.Kind != DefProgram {
 		return
 	}
@@ -943,10 +954,11 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 			}
 			name := conn.Name
 			if name == "" {
-				if k >= len(cont.Ports) {
+				p, ok := orderedPort(cont, k)
+				if !ok {
 					continue
 				}
-				name = cont.Ports[k].Name
+				name = p.Name
 			}
 			sym, ok := ds.Own(name)
 			if !ok || sym.Kind != SymPort || sym.Port == nil {
@@ -969,6 +981,24 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 			c.wildcardDrivers(s, ds, cont, wildcard, named)
 		}
 	}
+}
+
+// orderedPort is the port that the connection at place k of an ordered list is
+// to: a null port has a place in the list too (LRM 23.2.2.1, 23.3.2.1).
+func orderedPort(c *ast.Container, k int) (*ast.Port, bool) {
+	i := k
+	for _, null := range c.NullPorts {
+		if null == k {
+			return nil, false
+		}
+		if null < k {
+			i--
+		}
+	}
+	if i >= len(c.Ports) {
+		return nil, false
+	}
+	return &c.Ports[i], true
 }
 
 // wildcardDrivers records what ".*" connects to the output and inout ports
@@ -1046,14 +1076,18 @@ func (c *checker) drivers() {
 	places := &nestedPlaces{m: c.m}
 	for _, sym := range c.order {
 		for _, cf := range c.m.driverConflicts(c.writes[sym], places) {
-			c.set.Add(diag.Diagnostic{
-				Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
-				Severity: diag.Error,
-				Range:    cf.late.at,
-				Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
-				Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
-			})
+			c.set.Add(cf.diagnostic(sym))
 		}
+	}
+}
+
+func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
+	return diag.Diagnostic{
+		Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
+		Severity: diag.Error,
+		Range:    cf.late.at,
+		Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
+		Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
 	}
 }
 
@@ -1157,6 +1191,9 @@ func (f *firstTwo) other(proc ast.Node) (write, bool) {
 // it reported n(n-1)/2 errors for n drivers; this takes O(n log n) and reports
 // one per offending write, against the earliest write it conflicts with, so a
 // write that breaks the rule is still always reported (LRM 6.5).
+//
+// With places nil, the writes are known to coexist, and only the conflicts that an
+// unplaced one is in are of interest.
 func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
 	if len(ws) < 2 {
 		return nil
@@ -1167,6 +1204,9 @@ func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
 	// driver of nothing around it then (LRM 23.4).
 	nearest := map[*Scope]*Scope{}
 	branch := func(s *Scope) *Scope {
+		if places == nil {
+			return nil
+		}
 		if b, ok := nearest[s]; ok {
 			return b
 		}
@@ -1200,8 +1240,10 @@ func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
 			continue
 		}
 		sort.SliceStable(idx, func(x, y int) bool { return before(ws[idx[x]].at, ws[idx[y]].at) })
-		var seen [driverClasses]firstTwo
-		var parts []write // the part writes so far, for partConflict
+		// The writes so far, the unplaced ones apart, and those of parts among
+		// them, for partConflict.
+		var seen [2][driverClasses]firstTwo
+		var parts [2][]write
 		// A process's writes of the same extent are one driver (slang merges
 		// them too), so only the first of them is reported.
 		type extent struct {
@@ -1216,22 +1258,31 @@ func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
 			driven[ext] = true
 			var best write
 			found := false
-			for _, class := range conflictsWith[driverClass(w)] {
-				if e, ok := seen[class].other(w.proc); ok && (!found || before(e.at, best.at)) {
-					best, found = e, true
+			for k := range seen {
+				if places == nil && k == 0 && !w.unplaced {
+					continue // the source check judges two placed ones
 				}
-			}
-			if !w.whole {
-				if e, ok := partConflict(parts, w); ok && (!found || before(e.at, best.at)) {
-					best, found = e, true
+				for _, class := range conflictsWith[driverClass(w)] {
+					if e, ok := seen[k][class].other(w.proc); ok && (!found || before(e.at, best.at)) {
+						best, found = e, true
+					}
+				}
+				if !w.whole {
+					if e, ok := partConflict(parts[k], w); ok && (!found || before(e.at, best.at)) {
+						best, found = e, true
+					}
 				}
 			}
 			if found && !repeat {
 				out = append(out, conflict{late: w, early: best})
 			}
-			seen[driverClass(w)].add(w)
-			if !w.whole && len(w.path) > 0 && len(parts) < maxPartWrites {
-				parts = append(parts, w)
+			k := 0
+			if w.unplaced {
+				k = 1
+			}
+			seen[k][driverClass(w)].add(w)
+			if !w.whole && len(w.path) > 0 && len(parts[k]) < maxPartWrites {
+				parts[k] = append(parts[k], w)
 			}
 		}
 	}
