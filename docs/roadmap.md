@@ -126,9 +126,10 @@ note under it. The history of how v2.0.1 was built is in git.
         (genvar g = 0; g < 2; g++) assign v = 1;` by itself, `module i; if (1)
         assign v = 1; endmodule i u();` beside `assign v = 2;`, and an `e[N]`
         that overlaps another write only by an override.
-      - missed, though reported when the defaults decided: `NestedDrivers` takes no
-        index for known that rests on an overridable parameter, as in `module top #(int P = 1); ... module i; assign
-        e[P] = 1; endmodule if (1) i u(); assign e[P] = 1;`.
+      - missed, though reported when the defaults decided: `NestedDrivers` takes
+        no index for known that rests on an overridable parameter, as in `module
+        top #(int P = 1); ... module i; assign e[P] = 1; endmodule if (1) i u();
+        assign e[P] = 1;`.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
       drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
       (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
@@ -256,12 +257,33 @@ note under it. The history of how v2.0.1 was built is in git.
       variable of the one around it drives it once for each of its instances:
       `module top; int v; module i; assign v = 1; endmodule i a(); i b();
       endmodule` has two continuous assignments to v (LRM 6.5, 23.4), which is not
-      reported. slang reports it for some generate constructs only. So too for the instances of an outer module that write a
-      variable of a package or of `$unit`.
+      reported. slang reports it for some generate constructs only. So too for the
+      instances of an outer module that write a variable of a package or of
+      `$unit`.
 - [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
       instance, written from outside, are not compared: `assign i.x = 1; assign i.x
       = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,
       23.6). slang reports them.
+- [ ] `bugfix/drivers-of-a-variable-named-by-scope`: two drivers of a variable
+      named by its scope are not compared: `package p; int v; endpackage module
+      top; assign p::v = 1; assign p::v = 2; endmodule`, and the same with
+      `$unit::v` (LRM 6.5, 26.3). By the bare name they are. slang reports both.
+- [ ] `bugfix/drivers-in-a-subroutine`: a function or task that writes a variable
+      with a continuous assignment, `int v; function void f(); v = 1; endfunction
+      assign v = 2;`, is not reported, whether something calls it or not (LRM
+      6.5). slang reports each.
+- [ ] `bugfix/assign-to-an-instance-in-a-block`: a write to a whole instance is
+      reported by the source check only where that is certain to be one (LRM
+      10.4). Missed, where slang reports each: an instance in a generate block
+      (`g.u = 1`, `g[0].u = 1`) or in an element of an instance array (`u[1].v =
+      1`), a module declared in the nested one that `u` is of (`u.j = 1`), and a
+      module connected to an output (`d x(.o(top.a));`).
+- [ ] `bugfix/virtual-nested-interface`: `virtual ii v;` with `ii` an interface
+      nested in the module around it is a false error, "not an interface" (LRM
+      25.9, 23.4). Already so on devel.
+- [ ] `bugfix/bind-into-a-program`: a program is no bind target (LRM 23.11), but
+      `bind pg chk c();` and `bind top.a chk c();` with `a` an instance of the
+      program `pg` are accepted. slang reports the second.
 - [ ] `bugfix/names-in-uninstantiated-modules-with-a-bind`: in a nested module with
       no instance a hierarchical name that leads nowhere is not reported when the
       design has any bind directive, which may add the name (LRM 23.6, 23.11).
