@@ -159,6 +159,7 @@ func (b *binder) checkRefType(sym *Symbol, i int, value ast.Expr, by *calledBy) 
 		return
 	}
 	ft, sure := b.formalType(sym, i, by)
+	ft = b.throughHandle(ft, sym)
 	if ft == nil || IsInvalid(ft) || unknownType(ft) || isTypeParam(Resolve(ft)) || !refMismatch(ft, x.Type()) {
 		return
 	}
@@ -246,7 +247,8 @@ func (b *binder) holds(sym *Symbol) bool {
 // formalAt is the type of the ref formal i of sym in the instance that the
 // hierarchical name path reaches from first, if elaboration knows it.
 func (b *binder) formalAt(sym *Symbol, i int, first *Symbol, path []string, at ast.Position) (Type, bool) {
-	return b.typeAt(sym, first, path, at, func(b *binder) Type { return b.refFormal(sym, i) })
+	t, sure := b.typeAt(sym, first, path, at, func(b *binder) Type { return b.refFormal(sym, i) })
+	return b.ownedType(t, sym, path), sure
 }
 
 // calledAt is the type that f finds of part, the function sym or a formal argument
@@ -255,7 +257,7 @@ func (b *binder) formalAt(sym *Symbol, i int, first *Symbol, path []string, at a
 // type. A function of the module the call is in is called with the values at hand.
 func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f func(b *binder) Type) Type {
 	if len(path) < 2 || b.env == nil || b.undecided() || b.m.dependsOn(part, false).fixed() {
-		return f(b)
+		return b.ownedType(f(b), sym, path)
 	}
 	first := b.scope.Lookup(path[0]).Symbol
 	if first != nil && !b.scope.crossesInstance(path) && definitionScope(sym.Scope) == definitionScope(b.scope) {
@@ -263,7 +265,7 @@ func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f f
 	}
 	if !b.astray {
 		if t, sure := b.typeAt(sym, first, path, at, f); sure {
-			return t
+			return b.ownedType(t, sym, path)
 		}
 	}
 	return Invalid

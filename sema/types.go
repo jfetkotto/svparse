@@ -505,8 +505,8 @@ type Struct struct {
 	Packed  bool
 	Signed  bool
 	Members []Member
-	decl    ast.Node // the declaration, for sameDeclaration
-	owner   string   // the instance a type declared in it was reached through (LRM 6.22.1)
+	decl    ast.Node      // the declaration, for sameDeclaration
+	owner   *instancePath // the instance a type declared in it was reached through (LRM 6.22.1)
 	fp      fingerprintMemo
 }
 
@@ -523,7 +523,7 @@ type Union struct {
 	Tagged  bool
 	Members []Member
 	decl    ast.Node
-	owner   string // see Struct
+	owner   *instancePath // see Struct
 	fp      fingerprintMemo
 }
 
@@ -574,7 +574,7 @@ type Enum struct {
 	Base    Type
 	Members []EnumMember
 	decl    ast.Node
-	owner   string // see Struct
+	owner   *instancePath // see Struct
 	fp      fingerprintMemo
 	// index is where each member is in Members, for an enum of many.
 	index map[nameKey]int
@@ -1162,13 +1162,13 @@ func matchesIn(a, b Type, m *matching) bool {
 		return ok && ident.Same(a.Interface, b.Interface) && ident.Same(a.Modport, b.Modport) && (!m.exact || sameOverrides(a, b, m))
 	case *Struct:
 		b, ok := b.(*Struct)
-		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && membersMatchIn(a, b, a.Members, b.Members, m)
+		return ok && sameDeclaration(a.decl, b.decl, a.Name) && sameInstance(a.owner, b.owner) && a.Packed == b.Packed && a.Signed == b.Signed && membersMatchIn(a, b, a.Members, b.Members, m)
 	case *Union:
 		b, ok := b.(*Union)
-		return ok && sameDeclaration(a.decl, b.decl) && a.owner == b.owner && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatchIn(a, b, a.Members, b.Members, m)
+		return ok && sameDeclaration(a.decl, b.decl, a.Name) && sameInstance(a.owner, b.owner) && a.Packed == b.Packed && a.Signed == b.Signed && a.Tagged == b.Tagged && membersMatchIn(a, b, a.Members, b.Members, m)
 	case *Enum:
 		b, ok := b.(*Enum)
-		if !ok || !sameDeclaration(a.decl, b.decl) || a.owner != b.owner || !matchesIn(a.Base, b.Base, m) || len(a.Members) != len(b.Members) {
+		if !ok || !sameDeclaration(a.decl, b.decl, a.Name) || !sameInstance(a.owner, b.owner) || !matchesIn(a.Base, b.Base, m) || len(a.Members) != len(b.Members) {
 			return false
 		}
 		for i := range a.Members {
@@ -1193,9 +1193,11 @@ func sameOverrides(a, b *VirtualInterface, m *matching) bool {
 // sameDeclaration reports whether two struct, union or enum types come from
 // one declaration. Each instance resolves its types afresh, so a type declared
 // once (in $unit, a package or a module) can be built more than once; copies
-// that also agree member by member are the same type (LRM 6.22.1).
-func sameDeclaration(a, b ast.Node) bool {
-	return a != nil && a == b
+// that also agree member by member are the same type (LRM 6.22.1). name is that of
+// a: without one, the type of each variable of "enum {A, B} x, y;" has a node of its
+// own, where the one type is written.
+func sameDeclaration(a, b ast.Node, name string) bool {
+	return a != nil && (a == b || name == "" && b != nil && a.Pos() == b.Pos())
 }
 
 func membersMatch(a, b []Member, m *matching) bool {

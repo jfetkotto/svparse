@@ -60,6 +60,16 @@ func Elem(name, sel string) string {
 	return name + sel
 }
 
+// Name is the identifier in a, a name perhaps followed by the selects of an array
+// element as Elem writes them: u for "u[1]", \u for "\u [1]".
+func Name(a string) string {
+	if id, sel := splitElem(a); sel != "" || len(id) > 0 && id[0] == '\\' {
+		return id
+	}
+	id, _, _ := strings.Cut(a, "[")
+	return id
+}
+
 // SamePath reports whether a and b, each an identifier perhaps followed by the
 // selects of an array element as Elem writes them ("u[1]", "\u [1]"), name
 // the same instance or block. The identifiers are compared as Same does and

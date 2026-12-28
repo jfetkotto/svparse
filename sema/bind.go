@@ -713,8 +713,12 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				if b.hierarchical != nil {
 					*b.hierarchical = true
 				}
+				displaced := b.displaced()
+				if displaced && (sym == nil || !b.m.dependsOn(sym, false).fixed()) {
+					return bad(e)
+				}
 				b.env.named(b.scope, path)
-				if s, r, env, ok := b.env.reached(path); ok {
+				if s, r, env, ok := b.env.reached(path); ok && !displaced {
 					if sym == nil && !b.quiet {
 						b.m.noteUpward(b.scope, e, path) // still to be checked
 					}
@@ -769,9 +773,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
 				}
-				if bn, ok := x.(*BName); ok && len(rest) == 0 && len(path) > 1 {
-					bn.typ = b.ownedType(bn.typ, sym, strings.Join(path[:len(path)-1], "."))
-				}
+				b.own(x, sym, path, rest)
 				return x
 			}
 			if first == nil {
@@ -802,6 +804,17 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 	return b.memberOf(e, x, e.Member)
 }
 
+// displaced reports whether b's environment is of no instance of the design element
+// that its scope is in: b works for a member of an object, named in another
+// element, whose class says which values are around it but not where in the
+// hierarchy it is. A hierarchical name there leads to an instance that is not
+// known. "$bits(u.x)" is legal in the size of such a member (LRM 20.6.2; only 6.23
+// and 20.6.1 forbid the name), and what u.x is with the defaults, or from where the
+// object is named, would make it a wrong one.
+func (b *binder) displaced() bool {
+	return b.env != nil && !b.env.plain() && !b.undecided() && !b.env.sees(b.scope) && !b.scope.element().around(b.env.nestedIn())
+}
+
 // indexedHierarchical binds a hierarchical name that picks out an element of an
 // instance array or an iteration of a generate loop, "u[1].sig" or "g[i].sig",
 // when the environment knows what it reaches. It returns nil otherwise.
@@ -812,6 +825,9 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	}
 	if b.hierarchical != nil {
 		*b.hierarchical = true
+	}
+	if b.displaced() {
+		return bad(e)
 	}
 	b.env.named(b.scope, path)
 	sym, rest, env, ok := b.env.reached(path)
@@ -831,6 +847,7 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	for _, f := range rest {
 		x = b.memberOf(e, x, f)
 	}
+	b.own(x, sym, path, rest)
 	b.set.AddAll(nb.diags())
 	return x
 }
@@ -956,6 +973,8 @@ func (b *binder) throughInterface(x BoundExpr, sym *Symbol, f func() Type) Type 
 		var t Type
 		b.inInterfaces(chain, func() { t = f() })
 		return t
+	} else if chain != nil && b.displaced() && !b.m.dependsOn(sym, false).fixed() {
+		return Invalid
 	}
 	// A virtual interface written with "#(...)": its members' types follow
 	// those values (LRM 25.9).
@@ -1326,9 +1345,9 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 	}
 	switch t := Resolve(x.Type()).(type) {
 	case *Struct:
-		return b.fieldOf(e, x, name, t.Members)
+		return b.fieldOf(e, x, name, t.Members, t.owner)
 	case *Union:
-		return b.fieldOf(e, x, name, t.Members)
+		return b.fieldOf(e, x, name, t.Members, t.owner)
 	case *Class:
 		if cs := b.scopeOfClass(t); cs != nil {
 			sym, ok := cs.syms[key(name)]
@@ -1346,7 +1365,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 					}
 					return b.typeOfSymbol(sym)
 				})
-				return &BMember{exprInfo{typ, e}, x, name, sym}
+				return &BMember{exprInfo{b.throughHandle(typ, sym), e}, x, name, sym}
 			}
 		}
 		if builtinClasses[t.Name] == t {
@@ -1422,10 +1441,10 @@ func (b *binder) otherSpecialization(recv BoundExpr, sym *Symbol) bool {
 	return false
 }
 
-func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member) BoundExpr {
+func (b *binder) fieldOf(e ast.Expr, x BoundExpr, name string, members []Member, owner *instancePath) BoundExpr {
 	for _, m := range members {
 		if ident.Same(m.Name, name) {
-			return &BMember{exprInfo{m.Type, e}, x, name, nil}
+			return &BMember{exprInfo{owned(m.Type, owner), e}, x, name, nil}
 		}
 	}
 	b.errorf(diag.CodeUndeclared, MemberClause(x.Type()), e.Pos(), "%s has no member %q", x.Type(), name)
@@ -2755,7 +2774,7 @@ func (b *binder) bindPattern(target Type, p *ast.AssignPattern) BoundExpr {
 		uniform, count = t.Elem, int(positional.n)
 	case *Struct:
 		for _, m := range t.Members {
-			memberTypes = append(memberTypes, m.Type)
+			memberTypes = append(memberTypes, owned(m.Type, t.owner))
 			names = append(names, m.Name)
 		}
 		count = len(memberTypes)

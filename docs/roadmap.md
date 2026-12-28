@@ -48,7 +48,10 @@ note under it. The history of how v2.0.1 was built is in git.
       modport (LRM 25.5.4), a signal of a clocking block (LRM 14.3) and a function
       called by a hierarchical path (LRM 13.4.1) have the types of the instance
       they are reached in. So has a member of an object of a class declared in
-      another instance (LRM 23.6, 25.9; `looksAt` in `sema/specmember.go`).
+      another instance (LRM 23.6, 25.9; `looksAt` in `sema/specmember.go`). A type
+      declared in a design element is one type in each instance of it (LRM 6.22),
+      by whatever path that instance is named (`instanceOf` in
+      `sema/classspec.go`).
 - [ ] `bugfix/instance-named-outside-the-design`: a class or function of the
       compilation unit may name what is in an instance (LRM 23.6), but is checked
       with no place in the hierarchy (`checkOutsideDesign` in `elab`), so the name
@@ -57,13 +60,26 @@ note under it. The history of how v2.0.1 was built is in git.
       formal (LRM 13.5.2), where top.m gives a size another value than the
       default. The width in a stream (LRM 11.4.14, 11.4.14.3) is left unjudged
       where a parameter decides it, so a real error is missed there.
-- [ ] `bugfix/bits-of-a-hierarchical-name`: `$bits` of a name in another instance
-      has the size for the defaults where a constant is needed: `localparam int A =
-      $bits(m.d);` with `m` of `mm #(5)`, and a member `logic [$bits(s.x)-1:0] q;`
-      of a class, when it is reached from outside the module (`m.k.q`), which can
-      be a false error of LRM 11.4.14.3. slang rejects any hierarchical name in
-      `$bits`; whether one is constant (LRM 6.20.2, 11.2.1, 20.6.2) needs a ruling
-      first.
+- [ ] `bugfix/bits-of-a-hierarchical-name`: `localparam int A = $bits(m.d);` with
+      `m` of `mm #(5)` has the size for the defaults, without a word. A
+      hierarchical name is legal there: LRM 20.6.2 makes `$bits` a constant for a
+      fixed-size type, does not evaluate the operand, and does not forbid the name
+      as LRM 6.23 does in `type()` and 20.6.1 in `$typename`; slang rejects it. A
+      member `logic [$bits(s.x)-1:0] q;` of a class has the right size in its own
+      module, and no known one from outside (`m.k.q`), where nothing is judged that
+      rests on it (`displaced` in `sema/bind.go`).
+- [ ] `bugfix/names-with-no-type-by-path`: a type of another instance is not told
+      apart (LRM 6.19.3, 6.22) for an enumerator reached through an index
+      (`a.e = u[1].A`), a variable of a named block or subroutine there (`u[1].bl.x`,
+      and `u.bl.x` of an unpacked type), a member reached through an element of an
+      array of handles or the result of a method (`u.kk[1].m`, `u.k.g()`), an
+      argument that is no `ref` (`u.f(w.e)`), an interface port (`p.e = q.e`), or a
+      type declared in the body of a generate loop (`h[0].e = h[1].e`). slang
+      reports each.
+- [ ] `bugfix/assignment-into-a-generate-loop-by-path`: `m.h[0].e = 1;`, with m the
+      module itself or one above, and h a loop generate block, is a false error
+      that a generate block cannot be assigned to (LRM 10.4, 23.6). `h[0].e = 1;`
+      is accepted.
 - [ ] `bugfix/objects-with-no-type-by-path`: a stream (LRM 11.4.14) is not judged
       for an element of an array or queue of handles in an object of another
       instance (`m.o.arr[1].q`), or for an object of a class declared in a loop
@@ -115,7 +131,10 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/errors-in-a-branch-not-taken`: in a branch of a constant `if` that
       is not taken an assignment, argument or comparison of incompatible types is
       not reported (LRM 7.6, 8.22, 13.5), which it is in an item of a constant
-      `case` that is not taken: `if (0) i = some_struct;`. slang reports both.
+      `case` that is not taken: `if (0) i = some_struct;`. slang reports both. Nor
+      is a `ref` argument of another type (LRM 13.5.2) where a parameter decides
+      the type: `if (N == 8) f(v);` with a `logic [7:0] v` and `f(ref logic [N-1:0]
+      x)`, in an instance with an N of 4.
 - [ ] `bugfix/past-in-procedural-code`: `always @(posedge c) z <= $past(a, 0);` is
       not reported: the number of ticks is one or more (LRM 16.9.3). Only
       assertions are looked at, and not the sequences and properties of a

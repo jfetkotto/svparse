@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -455,37 +456,188 @@ func (b *binder) withGiven(of given, sym *Symbol, value bool, at ast.Position, f
 	return r
 }
 
-// ownedType is t, the type of sym reached through the instance path owner, as
-// the type of that instance: a struct, union or enum type declared inside the
-// design element of sym is a type of each instance of it, so the same
-// declaration reached through two instances is two types (LRM 6.22.1, 6.22.2).
-func (b *binder) ownedType(t Type, sym *Symbol, owner string) Type {
-	def := definitionScope(sym.Scope)
-	if def == nil || def.Node == nil {
-		return t
+// instancePath is the instance of a design element that a hierarchical name
+// reaches, written from the element that the name is in: "g.u" for "g.u.x", and
+// for "u.x" in the generate block g. A generate loop around the name gives no
+// index, as it is one for each iteration.
+type instancePath struct {
+	names []string
+	// upward is set where the first name is not one that is declared around it
+	// (LRM 23.8): it starts further up, at a place that is not known. With no
+	// names it is an instance that is not known.
+	upward bool
+	in     *Scope // the element it is an instance of
+}
+
+// instanceOf is the instance that the hierarchical name path, written in s,
+// reaches sym in, or nil if that is the one s is in: the blocks, clocking blocks
+// and subroutines in it are no instances, nor is it another one by its own name.
+func instanceOf(s *Scope, path []string, sym *Symbol) *instancePath {
+	n := len(path) - 1
+	for at := sym.Scope; at != sym.Scope.element(); at = at.Parent {
+		n--
 	}
-	declaredIn := func(n ast.Node) bool {
-		ct, ok := def.Node.(*ast.Container)
-		if n == nil || !ok {
+	if n <= 0 {
+		return nil
+	}
+	path = path[:n]
+	if path[0] == "$root" {
+		return &instancePath{names: path[1:], upward: true}
+	}
+	at := s
+	first := s.Lookup(ident.Name(path[0])).Symbol
+	if first == nil || first.Kind == SymModule || first.Kind == SymInterface || first.Kind == SymProgram {
+		for at != nil && !at.elementNamed(path[0]) {
+			at = at.Parent
+		}
+		if at != nil {
+			if path = path[1:]; len(path) == 0 {
+				return nil
+			}
+		} else if first == nil {
+			return &instancePath{names: path, upward: true}
+		}
+	}
+	if at == nil || at == s && first != nil {
+		at = first.Scope
+	}
+	var around []string
+	for ; at != nil && at.Kind == ScopeGenerate; at = at.Parent {
+		around = append(around, at.Name)
+	}
+	slices.Reverse(around)
+	return &instancePath{names: append(around, path...)}
+}
+
+// elementNamed reports whether s is the scope of a design element called name.
+func (s *Scope) elementNamed(name string) bool {
+	return s.Def != nil && ident.Same(s.Def.Name, name) || s.nestedDef != nil && ident.Same(s.nestedDef.Name, name)
+}
+
+// sameInstance reports whether a and b may be one instance. In doubt they are, so
+// that no error is made of two names of it.
+func sameInstance(a, b *instancePath) bool {
+	switch {
+	case a == b:
+		return true
+	case a == nil:
+		return b.upward
+	case b == nil:
+		return a.upward
+	case !a.upward && !b.upward && len(a.names) != len(b.names):
+		return false
+	}
+	for i, j := len(a.names)-1, len(b.names)-1; i >= 0 && j >= 0; i, j = i-1, j-1 {
+		x, y := a.names[i], b.names[j]
+		if x != "" && y != "" && !ident.SamePath(x, y) && !ident.ElemOf(x, y) && !ident.ElemOf(y, x) {
 			return false
 		}
-		at, from := n.Pos(), ct.Pos()
-		return at.File == from.File && (at.Line > from.Line || at.Line == from.Line && at.Character >= from.Character) &&
-			(at.Line < ct.EndLine || at.Line == ct.EndLine && at.Character < ct.EndCharacter)
+	}
+	return true
+}
+
+// ownedType is t, the type of sym reached by the hierarchical name path or of a
+// part of it, as the type of the instance reached: a struct, union or enum type
+// declared inside the design element of sym is a type of each instance of it, so
+// the same declaration reached through two instances is two types (LRM 6.22,
+// 6.22.2).
+func (b *binder) ownedType(t Type, sym *Symbol, path []string) Type {
+	switch Resolve(t).(type) {
+	case *Struct, *Union, *Enum, *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+	default:
+		return t
+	}
+	in := sym.Scope.element()
+	if in == nil {
+		return t
+	}
+	owner := instanceOf(b.scope, path, sym)
+	if owner == nil {
+		return t
+	}
+	owner.in = in
+	return owned(t, owner)
+}
+
+// own is ownedType for the type of x, which rest selects from sym.
+func (b *binder) own(x BoundExpr, sym *Symbol, path, rest []string) {
+	switch x := x.(type) {
+	case *BName:
+		x.typ = b.ownedType(x.typ, sym, path[:len(path)-len(rest)])
+	case *BMember:
+		x.typ = b.ownedType(x.typ, sym, path[:len(path)-len(rest)])
+	}
+}
+
+// throughHandle is t, the type of sym or of a formal argument of it, as it is where
+// sym is a member of an object. A class declared in a design element is of an
+// instance of it, which a handle from outside does not tell (LRM 6.22).
+func (b *binder) throughHandle(t Type, sym *Symbol) Type {
+	if in := sym.Scope.element(); sym.Scope.Kind == ScopeClass && in != nil && !in.around(b.scope) {
+		return owned(t, &instancePath{upward: true, in: in})
+	}
+	return t
+}
+
+// owned is t with the types declared in the element that owner is an instance of
+// as those of owner. One declared around that element, which is a nested module
+// (LRM 23.4), is of an instance further out, which owner does not tell.
+func owned(t Type, owner *instancePath) Type {
+	if owner == nil {
+		return t
+	}
+	of := func(decl ast.Node, has *instancePath) *instancePath {
+		if decl == nil || owner.in == nil || has != nil && len(has.names) > 0 {
+			return has
+		}
+		if declaredIn(decl, owner.in) {
+			return owner
+		}
+		if out := owner.in.Parent.element(); out != nil && declaredIn(decl, out) {
+			return &instancePath{upward: true}
+		}
+		return has
 	}
 	switch s := Resolve(t).(type) {
 	case *Struct:
-		if declaredIn(s.decl) {
-			return &Struct{Name: s.Name, Packed: s.Packed, Signed: s.Signed, Members: s.Members, decl: s.decl, owner: owner}
+		if o := of(s.decl, s.owner); o != s.owner {
+			return &Struct{Name: s.Name, Packed: s.Packed, Signed: s.Signed, Members: s.Members, decl: s.decl, owner: o}
 		}
 	case *Union:
-		if declaredIn(s.decl) {
-			return &Union{Name: s.Name, Packed: s.Packed, Signed: s.Signed, Tagged: s.Tagged, Members: s.Members, decl: s.decl, owner: owner}
+		if o := of(s.decl, s.owner); o != s.owner {
+			return &Union{Name: s.Name, Packed: s.Packed, Signed: s.Signed, Tagged: s.Tagged, Members: s.Members, decl: s.decl, owner: o}
 		}
 	case *Enum:
-		if declaredIn(s.decl) {
-			return &Enum{Name: s.Name, Base: s.Base, Members: s.Members, index: s.index, decl: s.decl, owner: owner}
+		if o := of(s.decl, s.owner); o != s.owner {
+			return &Enum{Name: s.Name, Base: s.Base, Members: s.Members, index: s.index, decl: s.decl, owner: o}
+		}
+	case *UnpackedArray:
+		if e := owned(s.Elem, owner); e != s.Elem {
+			return &UnpackedArray{Elem: e, Range: s.Range}
+		}
+	case *DynamicArray:
+		if e := owned(s.Elem, owner); e != s.Elem {
+			return &DynamicArray{Elem: e}
+		}
+	case *Queue:
+		if e := owned(s.Elem, owner); e != s.Elem {
+			return &Queue{Elem: e, Bound: s.Bound}
+		}
+	case *AssocArray:
+		if e := owned(s.Elem, owner); e != s.Elem {
+			return &AssocArray{Elem: e, Index: s.Index}
 		}
 	}
 	return t
+}
+
+// declaredIn reports whether n is written in the design element with scope in.
+func declaredIn(n ast.Node, in *Scope) bool {
+	ct, ok := in.Node.(*ast.Container)
+	if !ok {
+		return false
+	}
+	at, from := n.Pos(), ct.Pos()
+	return at.File == from.File && (at.Line > from.Line || at.Line == from.Line && at.Character >= from.Character) &&
+		(at.Line < ct.EndLine || at.Line == ct.EndLine && at.Character < ct.EndCharacter)
 }
