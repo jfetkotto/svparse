@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -106,6 +107,32 @@ type index struct {
 	inlineEnums  map[string]bool // the files that have some (see enumscope.go)
 	diags        []diag.Diagnostic
 	byDecl       map[ast.Decl]*Definition
+	named        func() instanceNames // worked out when first asked for
+}
+
+// instanceNames are names that the instantiations of a compilation use, wherever
+// they are, in canonical form.
+type instanceNames struct {
+	instances map[string]bool // the names of the instances
+	bound     map[string]bool // the modules that bind directives instantiate
+}
+
+func instanceNamesOf(files []*ast.File) instanceNames {
+	out := instanceNames{map[string]bool{}, map[string]bool{}}
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.Instance:
+				out.instances[canonName(n.Name)] = true
+			case *ast.Bind:
+				if n.Inst != nil {
+					out.bound[canonName(n.Inst.ModuleType)] = true
+				}
+			}
+			return true
+		})
+	}
+	return out
 }
 
 // NewCompilation returns an empty Compilation.
@@ -263,6 +290,7 @@ func (c *Compilation) build() *index {
 		checkers:     map[nameKey]bool{},
 		checkerDecls: map[nameKey]*ast.Checker{},
 		byDecl:       map[ast.Decl]*Definition{},
+		named:        sync.OnceValue(func() instanceNames { return instanceNamesOf(c.files) }),
 	}
 	var before map[ast.Decl]*Definition
 	if c.prev != nil && c.prev.built != nil {

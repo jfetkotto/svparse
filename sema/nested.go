@@ -1,6 +1,9 @@
 package sema
 
-import "github.com/jfetkotto/svparse/v2/ast"
+import (
+	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
+)
 
 // What a module, interface or program declared inside another (LRM 23.4) reads
 // of the one around it.
@@ -163,7 +166,6 @@ type nestedPlaces struct {
 	m       *Model
 	at      map[*Definition]map[*Definition][]*Scope
 	present map[*Scope]bool
-	bound   map[string]bool // the modules bind directives name, once needed
 }
 
 // always reports whether the element of scope e is certain to have an instance
@@ -190,18 +192,7 @@ func (p *nestedPlaces) always(e *Scope) bool {
 		p.at[root] = at
 	}
 	if len(at[e.nestedDef]) == 0 {
-		if p.bound == nil {
-			p.bound = map[string]bool{}
-			for _, f := range p.m.comp.files {
-				ast.Inspect(f, func(n ast.Node) bool {
-					if b, ok := n.(*ast.Bind); ok && b.Inst != nil {
-						p.bound[canonName(b.Inst.ModuleType)] = true
-					}
-					return true
-				})
-			}
-		}
-		p.present[e] = ImplicitlyInstantiable(e.nestedDef) && !p.bound[canonName(e.nestedDef.Name)]
+		p.present[e] = ImplicitlyInstantiable(e.nestedDef) && !p.m.comp.index().named().bound[canonName(e.nestedDef.Name)]
 		return p.present[e]
 	}
 	for _, s := range at[e.nestedDef] {
@@ -216,4 +207,52 @@ func (p *nestedPlaces) always(e *Scope) bool {
 		}
 	}
 	return p.present[e]
+}
+
+// endsAt reports whether path, a hierarchical name used in s that LookupPath
+// follows to its end, the symbol end, is certain to be that of an instance or design element: not
+// if it starts at a nested module that has no instance of its name (LRM 23.4),
+// or a generate block that may not be there (LRM 27.5), nor if it may start at an
+// instance above, which a name finds before a module elsewhere (LRM 23.8).
+func (c *checker) endsAt(s *Scope, path []string, end *Symbol) bool {
+	switch end.Kind {
+	case SymInstance, SymModule, SymProgram, SymInterface:
+	default:
+		return true // decided by what it is
+	}
+	first := 1
+	if path[0] == "$root" {
+		first = 2
+	} else if s.Lookup(path[0]).Symbol == nil {
+		if in := definitionScope(s); (in == nil || !ident.Same(in.Name, path[0])) && c.m.comp.index().named().instances[canonName(path[0])] {
+			return false
+		}
+	}
+	places := &nestedPlaces{m: c.m}
+	for i := first; i <= len(path); i++ {
+		sym, _ := s.LookupPath(path[:i])
+		switch sym.Kind {
+		case SymInstance:
+			if _, nested := c.m.NestedDefinition(sym.Scope, sym.Target); nested {
+				if i < len(path) {
+					return false // LookupPath follows the target among the top-level ones
+				}
+			} else if _, ok := c.m.comp.Lookup(sym.Target); !ok && !c.m.comp.index().checkers[key(sym.Target)] {
+				return false // the missing module is what is reported
+			}
+		case SymModule, SymProgram, SymInterface:
+			if i == 1 && i < len(path) && sym.Child.nestedDef != nil && !places.implicit(sym.Child) {
+				return false
+			}
+		case SymGenerateBlock:
+			return false
+		}
+	}
+	return true
+}
+
+// implicit reports whether the element of scope e is certain to have an instance
+// of its own name (LRM 23.4).
+func (p *nestedPlaces) implicit(e *Scope) bool {
+	return p.always(e) && len(p.at[definitionScope(e).Def][e.nestedDef]) == 0
 }

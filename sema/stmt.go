@@ -508,6 +508,9 @@ type target struct {
 	sym   *Symbol
 	whole bool
 	hier  bool // reached through a hierarchical or scoped name
+	// elsewhere is set if the name may not end at sym, an instance or a design
+	// element, but at something in it or in another place (see endsAt).
+	elsewhere bool
 }
 
 // lvalues finds what an assignment target writes. ok is false if the
@@ -542,8 +545,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		if path, isPath := dottedPath(e); isPath {
 			if first := s.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) {
 				if sym, rest := s.LookupPath(path); sym != nil {
-					_ = rest
-					return []target{{sym: sym, hier: true}}, true
+					return []target{{sym: sym, hier: true, elsewhere: len(rest) > 0 || !c.endsAt(s, path, sym)}}, true
 				}
 				return nil, true
 			}
@@ -585,8 +587,9 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 	return nil, false
 }
 
-// indexedBlock reports whether e goes through an iteration of a generate loop that
-// a hierarchical name reaches, "m.g[0]" or "m.g[0].h".
+// indexedBlock reports whether e goes through an iteration of a generate loop or an
+// element of an instance array that a hierarchical name reaches, "m.g[0]" or
+// "m.g[0].h".
 func indexedBlock(s *Scope, e ast.Expr) bool {
 	for {
 		switch x := e.(type) {
@@ -598,7 +601,7 @@ func indexedBlock(s *Scope, e ast.Expr) bool {
 					return false
 				}
 				sym, rest := s.LookupPath(path)
-				return sym != nil && sym.Kind == SymGenerateBlock && len(rest) == 0
+				return sym != nil && (sym.Kind == SymGenerateBlock || sym.Kind == SymInstance) && len(rest) == 0
 			}
 			e = x.X
 		default:
@@ -815,25 +818,23 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			}
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
-		case SymInstance:
-			if _, bare := lhs.(*ast.Ident); !bare {
-				// "u.x.y = v": a name inside an instance, which is not
-				// looked at when the instance's module is not known
-				// (LRM 23.6); the missing module is what is reported.
+		case SymInstance, SymModule, SymProgram, SymInterface:
+			if t.elsewhere && (sym.Kind != SymInterface || sym.Child != nil && sym.Child.nestedDef != nil) {
+				// "u.x = v": the name of an instance, of the nested module u
+				// or one further up (LRM 23.4, 23.8). Elaboration knows which
+				// there is, and says if it has no x.
 				continue
+			}
+			if _, bare := lhs.(*ast.Ident); !bare && !t.hier && sym.Kind == SymInstance {
+				// "u[0] = v": CheckNames reports the name of an instance of a
+				// module (LRM 23.6), and the missing module of any other.
+				if def, ok := c.m.comp.Lookup(sym.Target); !ok || def.Kind == DefModule {
+					continue
+				}
 			}
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
-		case SymModule, SymProgram:
-			if _, ok := lhs.(*ast.MemberSelect); ok {
-				// "i.x = v": the name of an instance, of the nested module
-				// i or one further up (LRM 23.4, 23.8). Elaboration knows
-				// which there is, and says if it has no x.
-				continue
-			}
-			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
-			continue
-		case SymTask, SymInterface, SymClass, SymTypedef, SymBlock,
+		case SymTask, SymClass, SymTypedef, SymBlock,
 			SymGenerateBlock, SymModport, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue

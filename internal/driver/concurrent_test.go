@@ -140,6 +140,9 @@ endmodule
 	// Drivers of a nested module that only elaboration finds an instance of, which
 	// each elaboration gathers for itself (LRM 6.5, 23.4, 27.5).
 	b.WriteString("module ng #(int N = 1); int v, e [4]; module ni #(int P = N); assign v = P; assign e[P] = 1; always_comb e[N+1] = nf(P); endmodule function int nf(int x); return x + N; endfunction if (N > 1) begin : g ni u (); end for (genvar i = 0; i < N; i++) begin : l int w; ni #(i) u (); assign w = v; end assign v = 2; assign e[2] = 3; endmodule\nmodule nh; ng a (); ng #(2) b (); ng #(3) c (); endmodule\n")
+	// Writes to whole elements and instances, some by the name of an instance
+	// elsewhere, which asks for the names of them all once.
+	b.WriteString("module ny; initial begin nz.nx = 1; ob.v = 2; end endmodule\nmodule nz; module nx; int v; endmodule module nw; endmodule nw ob (); ny u (); initial begin nx.v = 1; nz.ob = 1; nz.nx = 2; end bind nw ny q (); endmodule\n")
 	// Sizes judged where they are written, without values for the parameters, and
 	// in each instance and specialization (LRM 10.9, 7.3.1, 23.10).
 	b.WriteString("module sz #(int N = 2, type T = logic [N-1:0]) (); int e [N] = '{1, 2, 3}; union packed {T a; logic [2:0] b; logic [3:0] c;} v; T k [N-1] = '{default: 1}; class c #(int M = N); int z [M] = '{1, 2}; endclass c #(3) h; function automatic void f(ref T x); endfunction logic [2:0] w; initial begin f(w); e = {1, 2}; w = {>>{e}}; end module n; int g [N] = '{1, 2}; endmodule n u (); endmodule module szt; sz a (); sz #(3) b (); sz #(4, byte) d (); endmodule\n")
