@@ -477,6 +477,18 @@ func TestAssignThroughUnknownInstance(t *testing.T) {
 	if n := count("module sub; endmodule\nmodule top; sub u(); initial u = 1; endmodule"); n != 1 {
 		t.Errorf("assigning to an instance: %d invalid-lvalue errors, want 1", n)
 	}
+	// So does "m.g[0].x = v" a name inside an iteration of a generate loop.
+	const loop = "module m; int e; for (genvar i = 0; i < 2; i++) begin : g int e, v [2]; if (1) begin : k int e; end end initial begin %s end endmodule module top; m u(); initial begin %s end endmodule"
+	for _, code := range []string{"m.g[0].e = 1;", "m.g[0].v[1] = 1;", "{m.g[0].e, m.e} = 1;", "m.g[1].k.e++;", "top.u.g[0].e = 1;"} {
+		if n := count(strings.Replace(strings.Replace(loop, "%s", code, 1), "%s", "", 1)); n != 0 {
+			t.Errorf("%s: %d invalid-lvalue errors, want 0", code, n)
+		}
+	}
+	for _, code := range []string{"u.g[0] = 1;", "u.g = 1;", "{u.g[0], u.e} = 1;"} {
+		if n := count(strings.Replace(strings.Replace(loop, "%s", "", 1), "%s", code, 1)); n != 1 {
+			t.Errorf("%s: %d invalid-lvalue errors, want 1", code, n)
+		}
+	}
 }
 
 // A type named through several parameterized classes takes each class's

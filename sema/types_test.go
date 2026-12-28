@@ -1,9 +1,13 @@
 package sema
 
 import (
+	"math"
 	"math/rand"
+	"strings"
 	"testing"
 
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -422,5 +426,47 @@ func TestRelationProperties(t *testing.T) {
 			t.Fatalf("a type must be assignable to itself: %v", a)
 		}
 		_ = Castable(a, b)
+	}
+}
+
+// The range that stands for one a parameter decides has no size that a type could
+// be counted with, on a 32-bit machine as well, and no source gives it.
+func TestOpenRange(t *testing.T) {
+	bit := &Integral{Base: BaseBit}
+	for _, typ := range []Type{&UnpackedArray{Elem: bit, Range: openRange}, &PackedArray{Elem: bit, Range: openRange}, &Integral{Base: BaseBit, HasRange: true, Range: openRange}} {
+		if n, ok := bitCount(typ); ok {
+			t.Errorf("%s has %d bits", typ, n)
+		}
+	}
+	if openRange.Size() <= max(maxWidth, maxElems) || openRange.Left > math.MaxInt32 {
+		t.Errorf("openRange is %s", openRange)
+	}
+	for _, src := range []string{"logic [%s] a;", "logic a [%s];"} {
+		m, u := model(t, "module m; "+strings.ReplaceAll(src, "%s", openRange.String()[1:len(openRange.String())-1])+" endmodule")
+		a, _ := defScope(t, m, u, "m").Own("a")
+		if typ, ds := m.TypeOf(a); !IsInvalid(typ) || len(ds) != 1 {
+			t.Errorf("%s: %s, %v", src, typ, ds)
+		}
+	}
+}
+
+// "[0:]" is a syntax error, and no size of 0 (LRM 7.4.2).
+func TestUnfinishedRangeHasNoSize(t *testing.T) {
+	for _, src := range []string{"int q[0:];", "typedef int q[0:]; q r;", "typedef logic [0:] q; q r;", "function void f(int a[0:]); endfunction", "struct {int a[0:];} s;", "class c; int a[0:]; endclass", "parameter int p[0:] = '{1};"} {
+		toks, _ := preprocessor.Preprocess("t.sv", "module m; "+src+" endmodule", nil)
+		file, errs := parser.Parse("t.sv", toks)
+		if len(errs) != 1 {
+			t.Errorf("%s: %v", src, errs)
+		}
+		c := NewCompilation(Options{})
+		c.AddFile(file)
+		m := c.Model()
+		if ds := append(m.CheckNames(), m.CheckStatements()...); len(ds) != 0 {
+			t.Errorf("%s: %v", src, ds)
+		}
+	}
+	m, _ := model(t, "module m; int q[0]; typedef int r[0]; endmodule")
+	if ds := m.CheckNames(); len(ds) != 2 {
+		t.Errorf("a size of 0: %v", ds)
 	}
 }

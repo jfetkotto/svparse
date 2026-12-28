@@ -773,7 +773,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 				for _, f := range rest {
 					x = b.memberOf(e, x, f)
 				}
-				b.own(x, sym, path, rest)
+				b.own(x, sym, path)
 				return x
 			}
 			if first == nil {
@@ -847,7 +847,7 @@ func (b *binder) indexedHierarchical(e *ast.MemberSelect) BoundExpr {
 	for _, f := range rest {
 		x = b.memberOf(e, x, f)
 	}
-	b.own(x, sym, path, rest)
+	b.own(x, sym, path)
 	b.set.AddAll(nb.diags())
 	return x
 }
@@ -1365,7 +1365,7 @@ func (b *binder) memberOf(e ast.Expr, x BoundExpr, name string) BoundExpr {
 					}
 					return b.typeOfSymbol(sym)
 				})
-				return &BMember{exprInfo{b.throughHandle(typ, sym), e}, x, name, sym}
+				return &BMember{exprInfo{typ, e}, x, name, sym}
 			}
 		}
 		if builtinClasses[t.Name] == t {

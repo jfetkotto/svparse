@@ -159,7 +159,6 @@ func (b *binder) checkRefType(sym *Symbol, i int, value ast.Expr, by *calledBy) 
 		return
 	}
 	ft, sure := b.formalType(sym, i, by)
-	ft = b.throughHandle(ft, sym)
 	if ft == nil || IsInvalid(ft) || unknownType(ft) || isTypeParam(Resolve(ft)) || !refMismatch(ft, x.Type()) {
 		return
 	}

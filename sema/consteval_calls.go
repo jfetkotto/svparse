@@ -427,6 +427,9 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 		return intConst(svint.X(32, true)), true
 	}
 	r := dims[dim-1]
+	if r.open() {
+		return Const{}, false
+	}
 	var v int64
 	switch n.Name {
 	case "$size":

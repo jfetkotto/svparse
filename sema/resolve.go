@@ -366,6 +366,9 @@ func (b *binder) dimRange(d *ast.Dim, at ast.Position, limit int) (Range, bool) 
 		b.errorf(diag.CodeInvalidType, "7.4.2", at, "packed dimension has no bounds")
 		return Range{}, false
 	}
+	if d.Incomplete {
+		return Range{}, false // a syntax error; "[0:]" has no size to judge
+	}
 	l, ok := b.constInt(d.LeftExpr)
 	if !ok {
 		return openRange, b.undecided()
@@ -940,7 +943,7 @@ func (b *binder) typeParamType(sym *Symbol) Type {
 			return b.typeParamType(sym)
 		}
 		if t, ok := b.env.Types[sym]; ok {
-			return t
+			return givenType(t, sym)
 		}
 		if b.unknownAround(sym) {
 			return Invalid

@@ -544,6 +544,9 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 				return nil, true
 			}
 		}
+		if indexedBlock(s, e.X) {
+			return nil, true // "m.g[2].v" too
+		}
 		return c.lvalues(s, e.X, whole && isSelect(e.X))
 	case *ast.ScopedName:
 		if path, isPath := scopedPath(e); isPath {
@@ -569,6 +572,28 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		return nil, true
 	}
 	return nil, false
+}
+
+// indexedBlock reports whether e goes through an iteration of a generate loop that
+// a hierarchical name reaches, "m.g[0]" or "m.g[0].h".
+func indexedBlock(s *Scope, e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.MemberSelect:
+			e = x.X
+		case *ast.Index:
+			if path, ok := dottedPath(x.X); ok {
+				if first := s.Lookup(path[0]).Symbol; first != nil && isValueKind(first.Kind) {
+					return false
+				}
+				sym, rest := s.LookupPath(path)
+				return sym != nil && sym.Kind == SymGenerateBlock && len(rest) == 0
+			}
+			e = x.X
+		default:
+			return false
+		}
+	}
 }
 
 // staticSelect reports whether a select's index is a constant expression

@@ -98,12 +98,18 @@ var methodless = regexp.MustCompile(`\b(assign|alias|wire|assert|function)\b`)
 
 func judged(t *testing.T, src string, statically bool) []diag.Diagnostic {
 	t.Helper()
+	return judgedFrom(t, src, "m", statically)
+}
+
+// judgedFrom is judged with another top-level module than m.
+func judgedFrom(t *testing.T, src, top string, statically bool) []diag.Diagnostic {
+	t.Helper()
 	comp := compile(t, map[string]string{"t.sv": src})
 	var set diag.Set
 	set.AddAll(comp.Model().CheckStatements())
 	set.AddAll(comp.Model().CheckNames())
 	if !statically {
-		_, ds := Elaborate(t.Context(), comp, Options{Tops: []string{"m"}, CheckAssignments: true})
+		_, ds := Elaborate(t.Context(), comp, Options{Tops: []string{top}, CheckAssignments: true})
 		set.AddAll(ds)
 	}
 	return set.Sorted()

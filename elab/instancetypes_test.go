@@ -207,3 +207,136 @@ module m; i #(5) j (); s #(9) b (); s #(9) c [2] (); a u (j); logic [4:0] v; int
 		}
 	}
 }
+
+// Two types of one declaration are called different only where the two paths to them
+// are proven to reach two instances: both begin at a known place and go through
+// nothing but instances and generate blocks. An interface port and a virtual
+// interface stand for an instance somewhere else (LRM 25.3, 25.9), and a name found
+// further up (LRM 23.8) may be of the instance that another path names. In each of
+// the pairs of missed they are two, which is not reported (roadmap:
+// names-with-no-type-by-path).
+func TestPathsToInstances(t *testing.T) {
+	const body = `typedef enum {A, B} e_t; typedef struct {int a;} s_t; e_t x; s_t s; e_t ar [2]; e_t q [$];
+  function automatic void f(ref e_t z); endfunction function automatic void g(e_t z [2]); endfunction function automatic void k(e_t z); endfunction`
+	const interfaces = `interface i; ` + body + ` modport mp (ref x, s, ar, q, import f, g, k); endinterface
+module c (i p); IN_C endmodule
+module cm (i.mp p); endmodule
+module ca (i p [2]); endmodule
+module c2 (i p); c y (p); endmodule
+module chk (i p); endmodule
+interface j (i p); i o (); endinterface
+module cj (j p); endmodule
+module t;
+  parameter int P = 1;
+  i q1 (), q2 (), qa [2] ();
+  c u (q1), w (q2), ue (qa[1]); cm um (q1); ca uc (qa); c2 ud (q1), ue2 (qa[1]); j jj (q1); cj uj (jj);
+  virtual i vi = q1;
+  if (1) begin : g i qg (); c ug (qg); IN_G end
+  for (genvar l = 0; l < 2; l++) begin : h i ql (); c uh (ql); IN_H end
+  module nested; IN_N endmodule nested nn ();
+  class K; function void go(); IN_K endfunction endclass
+  IN_T
+endmodule
+bind t chk bc (q1);`
+	const modules = `module n; IN_C endmodule
+module m; ` + body + ` n o (); if (1) begin : b n o (); end IN_G endmodule
+module leaf; ` + body + ` endmodule
+module top2; leaf l1 (), l2 (); endmodule
+module t; m u (); leaf l (), la [2][2] (); top2 v1 (), v2 (); parameter int P = 1;
+  if (1) begin leaf un (); IN_H end
+  IN_T
+endmodule`
+	pairs := func(s string) (out [][2]string) {
+		for _, f := range strings.Fields(s) {
+			a, b, _ := strings.Cut(f, "=")
+			out = append(out, [2]string{a, b})
+		}
+		return out
+	}
+	for _, d := range []struct{ name, src, at, same, differ, missed string }{
+		{"interfaces", interfaces, "IN_T",
+			"q1=q1 q1=u.p u.p=ud.p ud.y.p=q1 ud.y.p=ud.p ud.y.p=u.p um.p=q1 um.p=u.p ue.p=qa[1] ue2.y.p=qa[1] uc.p[0]=qa[0] vi=q1 vi=u.p vi=vi" +
+				" t.q1=q1 t.q1=u.p t.u.p=q1 $root.t.q1=q1 $root.t.u.p=$root.t.q1 $root.t.q1=t.q1 bc.p=q1 g.ug.p=g.qg t.g.qg=g.qg h[1].uh.p=h[1].ql h[P-1].ql=h[0].ql jj.p=q1 uj.p.p=q1 uj.p.o=jj.o",
+			"q1=q2 qa[0]=qa[1] q1=qa[0] t.q1=q2 t.q1=t.q2 g.qg=q1 h[0].ql=h[1].ql h[0].ql=q1 $root.t.q1=$root.t.q2 jj.o=q1 t.jj.o=q2",
+			"u.p=q2 u.p=w.p ue.p=qa[0] uc.p[0]=qa[1] uc.p[0]=uc.p[1] $root.t.q1=q2 bc.p=q2 h[0].uh.p=h[1].ql jj.p=jj.o"},
+		{"in a module with a port", interfaces, "IN_C", "p=p p=c.p", "", "p=t.jj.o"},
+		{"in a generate block", interfaces, "IN_G", "qg=g.qg qg=t.g.qg ug.p=qg q1=t.q1 g.ug.p=qg", "qg=q1 g.qg=t.q1 q1=q2", "ug.p=q1"},
+		{"in a generate loop", interfaces, "IN_H", "ql=h[l].ql uh.p=ql ql=t.h[l].ql h[l].uh.p=h[l].ql", "ql=q1 h[l].ql=q1 h[l].ql=qa[0]", "uh.p=q1"},
+		{"in a nested module", interfaces, "IN_N", "q1=t.q1 q1=u.p t.u.p=t.q1", "q1=q2 t.q1=q2 g.qg=q1", "u.p=q2"},
+		{"in a class", interfaces, "IN_K", "q1=t.q1 q1=u.p vi=q1", "q1=q2 t.qa[0]=qa[1]", "u.p=q2"},
+		{"modules", modules, "IN_T", "l=t.l la[0][1]=la[P-1][P] la[P][P]=t.la[1][1] $root.t.l=$root.t.l v1.l1=t.v1.l1 u=t.u",
+			"l=la[0][0] la[0][1]=la[1][1] la[0][1]=la[1][0] v1.l1=v1.l2 v1.l1=v2.l1 t.v1.l1=l $root.t.v1.l1=$root.t.v2.l1", "$root.t.v1.l1=v2.l1"},
+		{"from below", modules, "IN_C", "m=t.u m=u t.u=m u=t.u $root.t.u=m $root.t.u=t.u", "$root.t.l=$root.t.v1.l1", "t.l=t.v1.l1 t.l=v1.l1"},
+		{"inside the instance", modules, "IN_G", "m=t.u u=m $root.t.u=m", "", ""},
+		{"in an unnamed block", modules, "IN_H", "un=un u=t.u l=t.l", "l=t.v1.l1 un=l", ""},
+	} {
+		for verdict, list := range [][][2]string{pairs(d.same), pairs(d.differ), pairs(d.missed)} {
+			for _, pq := range list {
+				for _, use := range []struct{ code, clause string }{
+					{"P.x = Q.x;", "6.19.3"}, {"P.x = Q.B;", "6.19.3"}, {"P.s = Q.s;", "6.22.3"}, {"P.ar = Q.ar;", "7.6"}, {"P.q = Q.q;", "7.6"},
+					{"P.f(Q.x);", "13.5.2"}, {"P.g(Q.ar);", "7.6"}, {"P.k(Q.x);", ""},
+				} {
+					code := strings.NewReplacer("P.", pq[0]+".", "Q.", pq[1]+".").Replace(use.code)
+					src := d.src
+					if d.at != "IN_K" {
+						code = "initial begin " + code + " end"
+					}
+					src = strings.Replace(src, d.at, code, 1)
+					src = strings.NewReplacer("IN_C", "", "IN_G", "", "IN_H", "", "IN_N", "", "IN_K", "", "IN_T", "").Replace(src)
+					var want []string
+					// The arguments of a call through an index and an enumerator
+					// behind one have no known instance either.
+					byIndex := use.code == "P.x = Q.B;" && strings.Contains(pq[1], "[") || use.code == "P.g(Q.ar);" && strings.Contains(pq[0], "[")
+					if verdict == 1 && use.clause != "" && !byIndex {
+						want = []string{use.clause}
+					}
+					var got []string
+					for _, c := range clauses(judgedFrom(t, src, "t", false)) {
+						if !slices.Contains(got, c) {
+							got = append(got, c)
+						}
+					}
+					if !slices.Equal(got, want) {
+						t.Errorf("%s, %s: want %q, got %q", d.name, code, want, got)
+					}
+				}
+			}
+		}
+	}
+}
+
+// An interface port hides the name of the module it is a port of.
+func TestPortNamedAsItsModule(t *testing.T) {
+	const src = `interface leaf; typedef enum {A, B} e_t; e_t x; endinterface
+interface i (leaf q); leaf x (); leaf y (); endinterface
+module p (i p, leaf z); leaf x (); leaf y (); initial begin p.x.x = p.x.x; x.x = p.x.x; p.x.x = p.y.x; end endmodule
+module m; leaf l (); i q (l); p u (q, l); endmodule`
+	if ds := judged(t, src, false); len(ds) != 0 {
+		t.Error(ds) // p.x and p.y are two, which is not looked at
+	}
+}
+
+// The type that a type parameter is given may be one of another instance of the
+// element that has the parameter: which it is, the path to the parameter does not
+// say (LRM 6.20.3, 6.22).
+func TestTypeParameterOfAnotherInstance(t *testing.T) {
+	const decls = `interface i #(type T = int) (); typedef enum {A, B} e_t; typedef struct {e_t a; int b;} s_t; e_t x; T par; T arr [2]; s_t s; endinterface
+module c (i p);
+  typedef p.e_t e_t; typedef p.s_t s_t;
+  i #(e_t) s1 (), s2 (); i #(s_t) r1 (), r2 (); e_t x;
+  initial begin CODE end
+endmodule
+module m; i q (); c u (q); endmodule`
+	for _, c := range []struct{ code, clause string }{
+		{"s1.par = s2.par;", ""}, {"s1.par = p.x;", ""}, {"x = s1.par;", ""}, {"s1.arr = s2.arr;", ""}, {"r1.par = r2.par;", ""},
+		{"r1.par.a = r2.par.a;", ""}, {"r1.par.a = s1.par;", ""}, {"s1.x = s2.x;", "6.19.3"}, {"r1.s.a = r2.s.a;", "6.19.3"},
+	} {
+		var want []string
+		if c.clause != "" {
+			want = []string{c.clause}
+		}
+		if got := clauses(judged(t, strings.ReplaceAll(decls, "CODE", c.code), false)); !slices.Equal(got, want) {
+			t.Errorf("%s: want %q, got %q", c.code, want, got)
+		}
+	}
+}

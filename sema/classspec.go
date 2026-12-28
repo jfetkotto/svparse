@@ -457,56 +457,98 @@ func (b *binder) withGiven(of given, sym *Symbol, value bool, at ast.Position, f
 }
 
 // instancePath is the instance of a design element that a hierarchical name
-// reaches, written from the element that the name is in: "g.u" for "g.u.x", and
-// for "u.x" in the generate block g. A generate loop around the name gives no
-// index, as it is one for each iteration.
+// reaches, as the instances and generate blocks from start down to it. There is
+// one only for a name that is known to go through nothing else, so that two of them
+// can prove two instances different (see sameInstance).
 type instancePath struct {
+	start *Scope // the design element that names begin in
+	root  bool   // start is the top-level module of a "$root" name, not one around the name
 	names []string
-	// upward is set where the first name is not one that is declared around it
-	// (LRM 23.8): it starts further up, at a place that is not known. With no
-	// names it is an instance that is not known.
-	upward bool
-	in     *Scope // the element it is an instance of
+	in    *Scope // the element it is an instance of
 }
 
-// instanceOf is the instance that the hierarchical name path, written in s,
-// reaches sym in, or nil if that is the one s is in: the blocks, clocking blocks
-// and subroutines in it are no instances, nor is it another one by its own name.
-func instanceOf(s *Scope, path []string, sym *Symbol) *instancePath {
-	n := len(path) - 1
-	for at := sym.Scope; at != sym.Scope.element(); at = at.Parent {
-		n--
-	}
-	if n <= 0 {
+// someInstance is the instance of a type that was given to a type parameter, which
+// a path to the parameter does not tell: it stays unknown whatever is selected.
+var someInstance = &instancePath{}
+
+// instanceOf is the instance of the element in that the hierarchical name path,
+// written in s, reaches, or nil if it is not proven which one that is. Each way that
+// a name can start and go on is one of these:
+//
+//   - It starts at an instance or generate block declared around the name, at the
+//     name of a design element around it, or at "$root" (LRM 23.6, 23.8). Those are
+//     known places. Any other start is not: a name found further up in the
+//     hierarchy, also by the name of a module (LRM 23.8), as its instance there may
+//     be the one that another path names; an interface port, which is an instance
+//     somewhere else (LRM 25.3); a virtual interface (LRM 25.9); a class handle.
+//   - It goes on through what the element reached declares: an instance or a generate
+//     block, and at the end the blocks, clocking blocks and subroutines that are no
+//     instances. An interface port on the way leads somewhere else, and a name that
+//     is not declared there may be of a "bind" (LRM 23.11).
+//
+// Aliases of another kind do not exist: every other instance has one place. nil is
+// also the instance that s itself is in.
+func instanceOf(s *Scope, path []string, in *Scope) *instancePath {
+	p := &instancePath{in: in}
+	var at *Scope // where the next name is declared
+	if len(path) < 2 {
 		return nil
 	}
-	path = path[:n]
 	if path[0] == "$root" {
-		return &instancePath{names: path[1:], upward: true}
-	}
-	at := s
-	first := s.Lookup(ident.Name(path[0])).Symbol
-	if first == nil || first.Kind == SymModule || first.Kind == SymInterface || first.Kind == SymProgram {
-		for at != nil && !at.elementNamed(path[0]) {
-			at = at.Parent
+		def, ok := s.model().comp.Lookup(path[1])
+		if !ok || s.model().defs[def] == nil {
+			return nil
 		}
-		if at != nil {
-			if path = path[1:]; len(path) == 0 {
-				return nil
-			}
-		} else if first == nil {
-			return &instancePath{names: path, upward: true}
-		}
-	}
-	if at == nil || at == s && first != nil {
+		at, path = s.model().defs[def], path[2:]
+		p.start, p.root = at, true
+	} else if first := s.Lookup(ident.Name(path[0])).Symbol; first != nil && (first.Kind == SymInstance || first.Kind == SymGenerateBlock) {
 		at = first.Scope
+		p.start = at.element()
+		for g := at; g != nil && g.Kind == ScopeGenerate; g = g.Parent {
+			p.names = append(p.names, g.Name) // of a loop, the iteration around s
+		}
+		slices.Reverse(p.names)
+	} else {
+		if first != nil && first.Kind != SymModule && first.Kind != SymInterface && first.Kind != SymProgram {
+			return nil // a port may have the name of its module
+		}
+		for at = s; at != nil && !at.elementNamed(path[0]); at = at.Parent {
+		}
+		if at == nil {
+			return nil
+		}
+		p.start, path = at, path[1:]
 	}
-	var around []string
-	for ; at != nil && at.Kind == ScopeGenerate; at = at.Parent {
-		around = append(around, at.Name)
+	if p.start == nil {
+		return nil
 	}
-	slices.Reverse(around)
-	return &instancePath{names: append(around, path...)}
+	n := 0 // the names up to the last instance
+	for _, name := range path {
+		sym := at.syms[key(ident.Name(name))]
+		if sym == nil {
+			return nil
+		}
+		if sym.Kind != SymInstance && sym.Kind != SymGenerateBlock {
+			break
+		}
+		p.names = append(p.names, name)
+		if sym.Kind == SymInstance {
+			if d := at.Lookup(sym.Target).Symbol; d != nil && d.Child != nil && d.Child.nestedDef != nil {
+				sym = &Symbol{Kind: SymInstance, Child: d.Child} // hides one of the design (LRM 23.4)
+			}
+		}
+		if at = s.model().scopeOfSymbol(sym); at == nil {
+			return nil
+		}
+		if sym.Kind == SymInstance {
+			n = len(p.names)
+		}
+	}
+	if n == 0 || at.element() != in {
+		return nil
+	}
+	p.names = p.names[:n]
+	return p
 }
 
 // elementNamed reports whether s is the scope of a design element called name.
@@ -514,26 +556,20 @@ func (s *Scope) elementNamed(name string) bool {
 	return s.Def != nil && ident.Same(s.Def.Name, name) || s.nestedDef != nil && ident.Same(s.nestedDef.Name, name)
 }
 
-// sameInstance reports whether a and b may be one instance. In doubt they are, so
-// that no error is made of two names of it.
+// sameInstance reports whether a and b may be one instance: they are taken for one
+// unless both are known, begin in one place and part from there. An array or loop
+// block without its index may be any element of it.
 func sameInstance(a, b *instancePath) bool {
-	switch {
-	case a == b:
+	if a == b || a == nil || b == nil || a.start == nil || a.start != b.start || a.root != b.root {
 		return true
-	case a == nil:
-		return b.upward
-	case b == nil:
-		return a.upward
-	case !a.upward && !b.upward && len(a.names) != len(b.names):
-		return false
 	}
-	for i, j := len(a.names)-1, len(b.names)-1; i >= 0 && j >= 0; i, j = i-1, j-1 {
-		x, y := a.names[i], b.names[j]
+	for i := range min(len(a.names), len(b.names)) {
+		x, y := a.names[i], b.names[i]
 		if x != "" && y != "" && !ident.SamePath(x, y) && !ident.ElemOf(x, y) && !ident.ElemOf(y, x) {
 			return false
 		}
 	}
-	return true
+	return len(a.names) == len(b.names)
 }
 
 // ownedType is t, the type of sym reached by the hierarchical name path or of a
@@ -551,52 +587,64 @@ func (b *binder) ownedType(t Type, sym *Symbol, path []string) Type {
 	if in == nil {
 		return t
 	}
-	owner := instanceOf(b.scope, path, sym)
-	if owner == nil {
-		return t
-	}
-	owner.in = in
-	return owned(t, owner)
+	return owned(t, instanceOf(b.scope, path, in))
 }
 
-// own is ownedType for the type of x, which rest selects from sym.
-func (b *binder) own(x BoundExpr, sym *Symbol, path, rest []string) {
+// own is ownedType for the type of x, which is sym or selected from it by the last
+// names of path. What is reached through a virtual interface is of another
+// instance, and so may be the class of a handle whose type is a parameter's.
+func (b *binder) own(x BoundExpr, sym *Symbol, path []string) {
+	for m, ok := x.(*BMember); ok; m, ok = m.X.(*BMember) {
+		switch Resolve(m.X.Type()).(type) {
+		case *Struct, *Union:
+		case *Class:
+			if !handleOfClass(m.X) {
+				return
+			}
+		default:
+			return
+		}
+	}
 	switch x := x.(type) {
 	case *BName:
-		x.typ = b.ownedType(x.typ, sym, path[:len(path)-len(rest)])
+		x.typ = b.ownedType(x.typ, sym, path)
 	case *BMember:
-		x.typ = b.ownedType(x.typ, sym, path[:len(path)-len(rest)])
+		x.typ = b.ownedType(x.typ, sym, path)
 	}
 }
 
-// throughHandle is t, the type of sym or of a formal argument of it, as it is where
-// sym is a member of an object. A class declared in a design element is of an
-// instance of it, which a handle from outside does not tell (LRM 6.22).
-func (b *binder) throughHandle(t Type, sym *Symbol) Type {
-	if in := sym.Scope.element(); sym.Scope.Kind == ScopeClass && in != nil && !in.around(b.scope) {
-		return owned(t, &instancePath{upward: true, in: in})
+// handleOfClass reports whether x is a variable declared with the name of a class,
+// and not with a typedef or type parameter, or a member of a structure.
+func handleOfClass(x BoundExpr) bool {
+	var sym *Symbol
+	switch x := x.(type) {
+	case *BName:
+		sym = x.Sym
+	case *BMember:
+		sym = x.Sym
 	}
-	return t
+	if sym == nil {
+		return false
+	}
+	v, ok := sym.Decl.(*ast.Variable)
+	if !ok || !namesUserType(&v.Type) {
+		return false
+	}
+	d := typeDecl(sym.Scope, &v.Type)
+	return d != nil && d.Kind == SymClass
 }
 
 // owned is t with the types declared in the element that owner is an instance of
-// as those of owner. One declared around that element, which is a nested module
-// (LRM 23.4), is of an instance further out, which owner does not tell.
+// as those of owner. With someInstance every type is of an unknown one.
 func owned(t Type, owner *instancePath) Type {
 	if owner == nil {
 		return t
 	}
 	of := func(decl ast.Node, has *instancePath) *instancePath {
-		if decl == nil || owner.in == nil || has != nil && len(has.names) > 0 {
+		if decl == nil || has != nil || owner != someInstance && !declaredIn(decl, owner.in) {
 			return has
 		}
-		if declaredIn(decl, owner.in) {
-			return owner
-		}
-		if out := owner.in.Parent.element(); out != nil && declaredIn(decl, out) {
-			return &instancePath{upward: true}
-		}
-		return has
+		return owner
 	}
 	switch s := Resolve(t).(type) {
 	case *Struct:
@@ -627,6 +675,34 @@ func owned(t Type, owner *instancePath) Type {
 		if e := owned(s.Elem, owner); e != s.Elem {
 			return &AssocArray{Elem: e, Index: s.Index}
 		}
+	}
+	return t
+}
+
+// givenType is t, the type an instance gives the type parameter sym. One declared in
+// the element of sym comes from another instance of it, as in an "i #(p.e_t) s ();"
+// with a port p of the interface i: it is not the type of the instance that the
+// parameter is read from.
+func givenType(t Type, sym *Symbol) Type {
+	if in := sym.Scope.element(); in == sym.Scope && in != nil {
+		switch s := Resolve(t).(type) {
+		case *Struct:
+			if s.decl == nil || !declaredIn(s.decl, in) {
+				return t
+			}
+		case *Union:
+			if s.decl == nil || !declaredIn(s.decl, in) {
+				return t
+			}
+		case *Enum:
+			if s.decl == nil || !declaredIn(s.decl, in) {
+				return t
+			}
+		case *UnpackedArray, *DynamicArray, *Queue, *AssocArray:
+		default:
+			return t
+		}
+		return owned(t, someInstance)
 	}
 	return t
 }

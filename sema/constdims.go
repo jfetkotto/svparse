@@ -203,6 +203,9 @@ func (c *nameChecker) integerBound(e ast.Expr) {
 func (c *nameChecker) sizeBound(s *Scope, dims []ast.Dim) {
 	for i := range dims {
 		d := &dims[i]
+		if d.Incomplete {
+			continue // a syntax error; "[0:]" is no size
+		}
 		if lit, ok := d.LeftExpr.(*ast.Literal); ok && lit.Kind == ast.LitUnbounded && d.RightExpr != nil {
 			// "[$:-1]": the bound of a queue is not negative (LRM 7.10.5).
 			if l := literalOf(d.RightExpr); l != nil {

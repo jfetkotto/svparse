@@ -49,9 +49,9 @@ note under it. The history of how v2.0.1 was built is in git.
       called by a hierarchical path (LRM 13.4.1) have the types of the instance
       they are reached in. So has a member of an object of a class declared in
       another instance (LRM 23.6, 25.9; `looksAt` in `sema/specmember.go`). A type
-      declared in a design element is one type in each instance of it (LRM 6.22),
-      by whatever path that instance is named (`instanceOf` in
-      `sema/classspec.go`).
+      declared in a design element is a type of each instance of it (LRM 6.22):
+      two are different where the paths to them are proven to reach two instances
+      (`sameInstance` in `sema/classspec.go`).
 - [ ] `bugfix/instance-named-outside-the-design`: a class or function of the
       compilation unit may name what is in an instance (LRM 23.6), but is checked
       with no place in the hierarchy (`checkOutsideDesign` in `elab`), so the name
@@ -68,18 +68,20 @@ note under it. The history of how v2.0.1 was built is in git.
       member `logic [$bits(s.x)-1:0] q;` of a class has the right size in its own
       module, and no known one from outside (`m.k.q`), where nothing is judged that
       rests on it (`displaced` in `sema/bind.go`).
-- [ ] `bugfix/names-with-no-type-by-path`: a type of another instance is not told
-      apart (LRM 6.19.3, 6.22) for an enumerator reached through an index
-      (`a.e = u[1].A`), a variable of a named block or subroutine there (`u[1].bl.x`,
-      and `u.bl.x` of an unpacked type), a member reached through an element of an
-      array of handles or the result of a method (`u.kk[1].m`, `u.k.g()`), an
-      argument that is no `ref` (`u.f(w.e)`), an interface port (`p.e = q.e`), or a
-      type declared in the body of a generate loop (`h[0].e = h[1].e`). slang
-      reports each.
-- [ ] `bugfix/assignment-into-a-generate-loop-by-path`: `m.h[0].e = 1;`, with m the
-      module itself or one above, and h a loop generate block, is a false error
-      that a generate block cannot be assigned to (LRM 10.4, 23.6). `h[0].e = 1;`
-      is accepted.
+- [ ] `bugfix/names-with-no-type-by-path`: types of two instances are called
+      different (LRM 6.19.3, 6.22) only where both paths begin at a known place and
+      go through nothing but instances and generate blocks (`instanceOf` in
+      `sema/classspec.go`). Not reported, though slang does: a path through an
+      interface port (`z.ar = u.p.ar`) or a virtual interface; one that begins
+      further up, also at the name of another module (`top.a.e = top.b.e` outside
+      top); `$root.top.a.e = b.e`; an enumerator or a call through an index
+      (`a.e = u[1].A`, `u[1].g(a.ar)`); a variable of a named block or subroutine
+      there (`u[1].bl.x`, and `u.bl.x` of an unpacked type); a member through an
+      array of handles or the result of a method (`u.kk[1].m`, `u.k.g()`); an
+      argument that is no `ref` (`u.f(w.e)`); an instance of a module in itself; a
+      type declared in the body of a generate loop (`h[0].e = h[1].e`). Elaboration
+      knows the instance that a port or an upward name reaches: comparing those
+      would find the first two.
 - [ ] `bugfix/objects-with-no-type-by-path`: a stream (LRM 11.4.14) is not judged
       for an element of an array or queue of handles in an object of another
       instance (`m.o.arr[1].q`), or for an object of a class declared in a loop

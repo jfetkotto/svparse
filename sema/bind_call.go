@@ -338,7 +338,7 @@ func (b *binder) bindActuals(args []ast.Expr, sym *Symbol, in *Class, path ...st
 			}
 		}
 		if ft != nil {
-			be = b.bindAssign(b.throughHandle(ft, sym), value)
+			be = b.bindAssign(ft, value)
 		} else {
 			be = b.bindSelf(value)
 		}
@@ -427,7 +427,7 @@ func (b *binder) methodCall(e *ast.Call, f *ast.MemberSelect) BoundExpr {
 			}
 			if found && sym.Kind == SymFunction {
 				n.Sym = sym
-				n.typ = b.throughHandle(b.returnTypeIn(in, sym, e.Pos()), sym)
+				n.typ = b.returnTypeIn(in, sym, e.Pos())
 				b.checkArguments(e, sym, &calledBy{in: in, at: e.Pos()})
 				n.Args, n.Formals = b.bindActuals(e.Args, sym, in)
 				n.Spec = b.callClass(in, sym)

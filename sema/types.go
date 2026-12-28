@@ -105,19 +105,17 @@ func (r Range) Size() int {
 	return r.Right - r.Left + 1
 }
 
-// openBound is the left bound of a range that a parameter decides, in types
-// worked out where no parameter has a value (see Env.open). Its size is more
-// than any type may have, so that no width or count is made of it by mistake,
-// and few enough bits for the arithmetic on sizes not to overflow. Such a type
-// stays in the environment it was made in.
-const openBound = 1 << 33
+// openRange is a range that a parameter decides, in types worked out where no
+// parameter has a value (see Env.open). It has more elements than dimRange lets any
+// range have, whatever its bounds, so it is never one that is written, and few
+// enough for the arithmetic on sizes in 32 bits. Such a type stays in the
+// environment it was made in.
+var openRange = Range{1 << 30, 1}
 
-var openRange = Range{openBound, 0}
-
-func (r Range) open() bool { return r.Left == openBound }
+func (r Range) open() bool { return r == openRange }
 
 // openSize reports whether the size of t, or of anything in it, is one a
-// parameter decides (see openBound).
+// parameter decides (see openRange).
 func openSize(t Type) bool { return openSizeIn(t, map[Type]bool{}) }
 
 func openSizeIn(t Type, seen map[Type]bool) bool {
@@ -1022,9 +1020,9 @@ func bitsIn(t Type, limit, depth int, memo *typeMemo[Type, sized]) (int, bool) {
 	case *Enum:
 		return bitsIn(t.Base, limit, depth+1, memo)
 	case *PackedArray:
-		return times(t.Range.Size(), t.Elem, limit, depth+1, memo)
+		return times(t.Range, t.Elem, limit, depth+1, memo)
 	case *UnpackedArray:
-		return times(t.Range.Size(), t.Elem, limit, depth+1, memo)
+		return times(t.Range, t.Elem, limit, depth+1, memo)
 	case *Struct, *Union:
 		if r, ok := memo.get(t); ok {
 			return r.n, r.ok
@@ -1079,9 +1077,10 @@ func aggregateBits(t Type, limit, depth int, memo *typeMemo[Type, sized]) sized 
 	return sized{}
 }
 
-func times(n int, elem Type, limit, depth int, memo *typeMemo[Type, sized]) (int, bool) {
+func times(r Range, elem Type, limit, depth int, memo *typeMemo[Type, sized]) (int, bool) {
 	b, ok := bitsIn(elem, limit, depth, memo)
-	if !ok || n < 1 || b > limit/n {
+	n := r.Size()
+	if !ok || r.open() || n < 1 || b > limit/n {
 		return 0, false
 	}
 	return n * b, true
