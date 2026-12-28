@@ -130,7 +130,7 @@ func (w *clockvarWalker) Visit(n ast.Node) ast.Visitor {
 	case *ast.Bind:
 		// The connections of a bound instance are resolved in the target
 		// (LRM 23.11).
-		if ts := w.bindTarget(n.Target); ts != nil && n.Inst != nil {
+		if ts := w.bindTarget(n); ts != nil && n.Inst != nil {
 			ast.Walk(w.in(ts, nil), n.Inst)
 		} else {
 			w.skip(n)
@@ -442,8 +442,12 @@ func (w *clockvarWalker) openMethod(class string) bool {
 // bindTarget is the scope the instance of a bind directive is placed in: the
 // design element named, or that of the instance a hierarchical name reaches
 // (LRM 23.11). It is nil when the target cannot be found.
-func (w *clockvarWalker) bindTarget(target string) *Scope {
-	path := strings.Split(target, ".")
+func (w *clockvarWalker) bindTarget(n *ast.Bind) *Scope {
+	if def, ok := w.c.m.BindTarget(w.s, n); ok {
+		s, _ := w.c.m.DefinitionScope(def)
+		return s
+	}
+	path := strings.Split(strings.TrimPrefix(n.Target, "$root."), ".")
 	def, ok := w.c.m.comp.Lookup(path[0])
 	if !ok {
 		return nil

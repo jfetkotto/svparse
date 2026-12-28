@@ -226,16 +226,28 @@ func (p *parser) parseDefaultItem() ([]ast.Decl, bool) {
 }
 
 // parseBind parses "bind target [: inst, ...] instantiation;" (LRM 23.11), the
-// cursor on "bind".
+// cursor on "bind". One that is not complete is an error, and has no Inst: it
+// binds nothing, which must not go unsaid.
 func (p *parser) parseBind() ([]ast.Decl, bool) {
 	start := p.pos
 	p.advance()
 	n := &ast.Bind{}
-	var ok bool
-	if n.Target, ok = p.hierNameText(); !ok {
+	p.parseBindParts(n, start)
+	n.Position = p.spanFrom(start)
+	return []ast.Decl{n}, true
+}
+
+func (p *parser) parseBindParts(n *ast.Bind, start int) {
+	expected := func(what string) {
+		p.errorf(p.peek(), "23.11", "expected %s, found %s", what, describeTok(p.peek()))
+		had := len(p.errs)
 		p.skipHeaderToSemiStrict("23.11")
-		n.Position = p.spanFrom(start)
-		return []ast.Decl{n}, true
+		p.errs = p.errs[:had] // the same damage
+	}
+	var ok bool
+	if n.Target, ok = p.bindTargetText(); !ok {
+		expected("the target of the bind")
+		return
 	}
 	if p.peek().Kind == token.KindColon {
 		if p.pos > start+2 {
@@ -243,36 +255,40 @@ func (p *parser) parseBind() ([]ast.Decl, bool) {
 			// ':' stands a bind_target_scope.
 			p.softErrorf(p.toks[start+1], "23.11", "the target before ':' is the name of a module or interface, not a hierarchical name")
 		}
-		p.advance()
-		for {
-			name, ok := p.hierNameText()
+		for more := true; more; more = p.peek().Kind == token.KindComma {
+			p.advance() // ':' or ','
+			name, ok := p.bindTargetText()
 			if !ok {
-				break
+				expected("the name of an instance to bind into")
+				return
 			}
 			n.Instances = append(n.Instances, name)
-			if p.peek().Kind != token.KindComma {
-				break
-			}
-			p.advance()
 		}
 	}
-	if p.peek().Kind == token.KindIdent {
-		decls, _ := p.parseVariableOrInstantiation()
-		for _, d := range decls {
-			if inst, ok := d.(*ast.Instantiation); ok {
-				n.Inst = inst
-			}
-		}
-	} else {
-		p.skipHeaderToSemiStrict("23.11")
+	if p.peek().Kind != token.KindIdent {
+		expected("the instantiation to bind")
+		return
 	}
-	n.Position = p.spanFrom(start)
-	return []ast.Decl{n}, true
+	at, had := p.peek(), len(p.errs)
+	decls, _ := p.parseVariableOrInstantiation()
+	for _, d := range decls {
+		if inst, ok := d.(*ast.Instantiation); ok {
+			n.Inst = inst
+		}
+	}
+	if n.Inst == nil && len(p.errs) == had {
+		p.errorf(at, "23.11", "what a bind adds is an instance, \"%s name (...);\"", at.Text)
+	}
 }
 
-// hierNameText consumes "a.b[3].c" and returns its text.
-func (p *parser) hierNameText() (string, bool) {
+// bindTargetText consumes "a.b[3].c", or that after "$root." (LRM A.9.3), and
+// returns its text.
+func (p *parser) bindTargetText() (string, bool) {
 	start := p.pos
+	if t := p.peek(); t.Kind == token.KindSystemIdent && t.Text == "$root" && p.peekAt(1).Kind == token.KindDot && p.peekAt(2).Kind == token.KindIdent {
+		p.advance()
+		p.advance()
+	}
 	if p.peek().Kind != token.KindIdent {
 		return "", false
 	}

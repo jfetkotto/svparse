@@ -1233,6 +1233,10 @@ func TestBindTargetScopeIsAName(t *testing.T) {
 		"bind top.a : top.a chk u();",
 		"bind a[0] : top.a chk u();",
 		"module m; bind top.a[1] : b chk u(); endmodule",
+		"bind $root.top : top chk u();",
+		// One that is not complete is never dropped without a word.
+		"bind ;", "bind $root chk u();", "bind $root. ;", "bind top. ;", "bind m ;", "bind m : ;", "bind m : a, ;", "bind m : a, chk;",
+		"bind m chk;", "bind m chk u;", "bind m : a chk u;", "bind m assign x = 1;", "bind m chk u = 1;", "module m; bind n endmodule",
 	)
 	mustAccept(t,
 		"bind m : top.a, top.b[1].c chk u();",

@@ -81,6 +81,20 @@
     (instantiation chk
       (instance c2
         (connection . a)))))
+//= bind to a name that starts at the root
+(bind $root.top.u[1].v
+  (instantiation chk
+    (instance c
+      (connection .*))))
+(bind m : top.a,$root.top.b
+  (instantiation chk
+    (instance c)))
+//= the parameter and port lists of an extern declaration
+(extern module en null-ports=[1]
+  (port a)
+  (port b))
+(extern module ep #())
+(extern module em null-ports=[0 1])
 //= elaboration tasks
 (module m
   (elab-task $fatal(1, "x"))
