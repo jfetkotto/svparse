@@ -3,11 +3,11 @@
   (port input a)
   (port output b))
 //= null ports in a non-ANSI header
-(module m null-ports=2
+(module m null-ports=[1 3]
   (port input a)
   (port explicit b))
 //= null ports alone
-(module m null-ports=2)
+(module m null-ports=[0 1])
 //= module with an empty port list
 (module m)
 //= module ANSI header with parameters and imports

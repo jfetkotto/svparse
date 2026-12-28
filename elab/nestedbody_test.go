@@ -2,6 +2,7 @@ package elab
 
 import (
 	"fmt"
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +66,8 @@ func TestImplicitInstances(t *testing.T) { checkNestedRows(t, implicitRows) }
 // (LRM 23.4), in every place that takes a hierarchical name (LRM 23.6). The outer
 // module and the defaults would give other types than the instance has.
 var implicitNameRows = []nestedRow{
+	{"an interface has no implicit instance", "module top;\n interface ii; int x; endinterface\n initial ii.x = 1;\nendmodule", []int{3}, ""},
+	{"an interface from within, a port and a virtual interface", "module top;\n interface ii; int x; initial ii.x = 1; endinterface\n ii u();\n virtual ii v; initial v.x = 1;\n initial begin : b virtual ii ii; ii.x = 1; end\nendmodule", nil, ""},
 	{"defparam", "module top;\n module i #(int P = 1); if (P != 4) $error(\"P\"); endmodule\n defparam i.P = 4;\nendmodule", nil, ""},
 	{"defparam from above", "module o; module i #(int P = 1); if (P != 4)\n $error(\"P\"); endmodule endmodule\nmodule top; o u(); defparam u.i.P = 4; endmodule", nil, ""},
 	{"variables", "module top;\n module i #(int P = 1); int q [P]; endmodule\n defparam i.P = 4; int a [4], b [1];\n initial a = i.q;\n initial b = i.q;\n initial i.q = a;\n initial i.q = b;\n initial top.i.q = b;\nendmodule", []int{5, 7, 8}, ""},
@@ -186,6 +189,9 @@ var bindRows = []nestedRow{
 // nullPortRows have ports that connect to nothing (LRM 23.2.2.1), so they are not
 // modules "with no ports" (LRM 23.4).
 var nullPortRows = []nestedRow{
+	{"connected by order", "module i(,); endmodule\nmodule top; i u(,); i v(); i w(,,);\n i x();\n i y(,,); endmodule", []int{2, 4}, ""},
+	{"between others", "module i(a,,b); input a; input int b[2]; endmodule\nmodule top; logic r; int q[2];\n i u(r,,q);\n i v(q,,r);\n i w(r,,q,);\n i x(.b(q), .a(r)); endmodule", []int{4, 5}, ""},
+	{"before another", "module i(,b); input int b[2]; endmodule\nmodule top; int q[2], r[3];\n i u(,q);\n i v(,r); endmodule", []int{4}, ""},
 	{"null ports", "module top;\n module i(,); $error(\"i\"); endmodule\n module j(,,); $error(\"j\"); endmodule\nendmodule", nil, ""},
 	{"a null port with a name", "module top;\n module i(.a()); $error(\"i\"); endmodule\n module j(.a(), ); $error(\"j\"); endmodule\nendmodule", nil, ""},
 }
@@ -263,4 +269,109 @@ func TestImplicitInstanceRecursion(t *testing.T) {
 			t.Errorf("%s: got %d diagnostics, want %q", name, len(ds), tc.code)
 		}
 	}
+}
+
+// bindRuleRows break the rules of LRM 23.11: nothing is bound underneath an
+// instance that a bind made, and the name of a bound instance clashes with no
+// other in its target.
+var bindRuleRows = []nestedRow{
+	{"underneath, by a path", "module x; endmodule\nmodule top; module i; endmodule endmodule\nbind top.i x a();\nbind top.i.a x b();", []int{4}, ""},
+	{"underneath, written first", "module x; endmodule\nmodule top; endmodule\nbind top.a x b();\nbind top x a();", []int{3}, ""},
+	{"underneath, deeper", "module x; endmodule module m; endmodule\nmodule chk; m u(); endmodule\nmodule top; endmodule\nbind top chk a();\nbind top.a.u x b();", []int{5}, ""},
+	{"underneath, by a module that is elsewhere too", "module x; endmodule module m; endmodule\nmodule chk; m u(); m v(); endmodule\nmodule top; m w(); endmodule\nbind top chk a();\nbind m x b();", []int{5}, ""},
+	{"underneath, an implicit instance", "module x; endmodule\nmodule chk; module n; endmodule endmodule\nmodule top; endmodule\nbind top chk a();\nbind top.a.n x b();", []int{5}, ""},
+	{"what a bound instance holds itself", "module x; endmodule\nmodule chk; x u(); module x; endmodule endmodule\nmodule t; endmodule\nmodule top; t a(); endmodule\nbind top chk a1();\nbind t x b();", nil, ""},
+	{"a module that contains its target", "module t; endmodule\nmodule chk; t u(); endmodule\nmodule top; t a(); endmodule\nbind top.a chk c();", nil, ""},
+	{"a module that contains its target, by the name of that", "module t; endmodule\nmodule chk; t u(); endmodule\nmodule top; t a(); endmodule\nbind t chk c();", []int{4}, ""},
+	{"a module into itself", "module top; t a(); endmodule\nmodule t; endmodule\nbind t t c();", []int{3}, ""},
+	{"a module that has no instance", "module x; endmodule module t; endmodule\nmodule top; if (0) t a(); endmodule\nbind t x c();", nil, ""},
+	{"a nested module of the name", "module x; $error(\"x\"); endmodule module t; endmodule\nmodule top; t a();\n module o; module t; endmodule endmodule endmodule\nbind t x c();\nbind top.o.t x c();", []int{1}, ""},
+	{"listed twice", "module x; endmodule module t; endmodule\nmodule top; t a(); t b(); endmodule\nbind t : top.a, top.b, top.a\n x c();", []int{4}, "slang reports the directive, a line above"},
+	{"two directives", "module x; endmodule module t; endmodule\nmodule top; t a(); t b(); endmodule\nbind t x c();\nbind t x c[2]();", []int{4}, ""},
+	{"one directive", "module x; endmodule\nmodule top; endmodule\nbind top x c(),\n c();", []int{4}, ""},
+	{"a declared name", "module x; endmodule module t; int c; endmodule\nmodule top; t a(); endmodule\nbind top.a x c();", []int{3}, ""},
+	{"a directive in the design twice", "module x; endmodule module t; endmodule\nmodule d;\n bind t x c(); endmodule\nmodule top; t a(); d u(); d v(); endmodule", []int{3}, ""},
+	{"a directive in an implicit instance", "module top;\n module m;\n bind m m c(); endmodule\nendmodule", []int{3}, ""},
+	{"a directive for the nested module of each instance", "module x; endmodule module d; module m; endmodule\n bind m x c(); endmodule\nmodule top; d u(); d v(); endmodule", nil, ""},
+	{"a directive in a block that is not there", "module x; $error(\"x\"); endmodule module t; endmodule\nmodule y; $error(\"y\"); endmodule\nmodule top; t a(); if (0) bind t x c(); else bind t y c(); endmodule", []int{2}, ""},
+	{"other names, other targets", "module x; endmodule module t; endmodule\nmodule top; t a(); t b(); endmodule\nbind t x c();\nbind t x d();\nbind top.a x e();\nbind top.b x e();", nil, ""},
+}
+
+func TestBindRules(t *testing.T) { checkNestedRows(t, bindRuleRows) }
+
+// Binds that make targets for each other, and implicit instances that hold them,
+// neither go on without end nor report the same thing for each step.
+func TestBindGrowth(t *testing.T) {
+	for _, r := range []struct {
+		name, src     string
+		nodes, errors int
+	}{
+		{"a cycle of two", "module b; endmodule module c; endmodule module top; module a; module b; endmodule endmodule module c; endmodule endmodule bind c b y(); bind b a z();", 20, 3},
+		{"two cycles", "module top; module a; module b; endmodule module b2; endmodule endmodule module c; endmodule endmodule bind b a z(); bind b2 a w(); bind c b y(); bind c b2 y2();", 20, 6},
+		{"each into the other", "module a; endmodule module b; endmodule module top; a x(); b y(); endmodule bind a b p(); bind b a q();", 10, 2},
+		{"twice each", "module a; endmodule module b; endmodule module c; endmodule module top; a x(); b y(); c z(); endmodule bind a b p(), p2(); bind b c q(), q2(); bind c a r(), r2();", 20, 3},
+		{"itself", "module top; endmodule bind top top x(), y(), z();", 10, 3},
+		{"itself, with other parameters", "module top; o u(); endmodule module o #(int N = 1); endmodule bind o o #(N + 1) x(), y();", 10, 1},
+		{"itself, by a list", "module o #(int N = 1); endmodule module top; o a(); o b(); endmodule bind o : top.a, top.b, top.a.x o #(N + 1) x(), y();", 10, 1},
+		{"an array of itself", "module o #(int N = 1); module i; endmodule endmodule module top; o a(); endmodule bind i o #(N + 1) x[3](); bind o i y[3]();", 40, 3},
+		{"through a nested module", "module top; o u(); endmodule module o; module i; o v(); endmodule module j; o v(); endmodule endmodule bind top i a(); bind top j b();", 20, 4},
+		{"through a nested module that a bind names", "module top; module i; module i; module i; endmodule endmodule endmodule endmodule bind i i z();", 20, 3},
+		{"ever larger", "module top; o u(); endmodule module o #(int N = 1); module i; o #(N + 1) v(); endmodule endmodule module i; endmodule bind top i a();", 60, 2},
+	} {
+		for _, off := range []bool{false, true} {
+			d, ds := elaborate(t, r.src, Options{CheckAssignments: true, DisableSharing: off, Tops: []string{"top"}})
+			if d.Count > r.nodes || len(ds) > r.errors {
+				t.Errorf("%s: %d nodes and %d diagnostics, want at most %d and %d\n%.2000v", r.name, d.Count, len(ds), r.nodes, r.errors, ds)
+			}
+		}
+	}
+}
+
+// Short designs of modules that nest, instantiate and bind each other, most of
+// them illegal, have few instances and few errors.
+func TestBindGrowthRandom(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	name := func() string { return string(rune('a' + rng.Intn(4))) }
+	most, worst := 0, 0
+	for range 1500 {
+		var b strings.Builder
+		var module func(depth int)
+		n := 0
+		inst := func() string {
+			n++
+			return fmt.Sprintf("%s u%d(); ", name(), n)
+		}
+		module = func(depth int) {
+			for range rng.Intn(3) {
+				if depth < 3 && rng.Intn(2) == 0 {
+					fmt.Fprintf(&b, "module %s; ", name())
+					module(depth + 1)
+					b.WriteString("endmodule ")
+				} else if rng.Intn(3) == 0 {
+					b.WriteString(inst())
+				}
+			}
+		}
+		for _, m := range []string{"a", "b", "c", "d", "top"} {
+			fmt.Fprintf(&b, "module %s; ", m)
+			module(0)
+			b.WriteString("endmodule\n")
+		}
+		for range 1 + rng.Intn(6) {
+			target := name()
+			switch rng.Intn(5) {
+			case 0:
+				target = "top." + target
+			case 1:
+				target += " : top." + name() + ", top.u" + fmt.Sprint(1+rng.Intn(4)) + "." + name()
+			}
+			fmt.Fprintf(&b, "bind %s %s\n", target, inst())
+		}
+		d, ds := elaborate(t, b.String(), Options{})
+		most, worst = max(most, d.Count), max(worst, len(ds))
+		if d.Count > 100 || len(ds) > 30 {
+			t.Fatalf("%d nodes and %d diagnostics from\n%s", d.Count, len(ds), b.String())
+		}
+	}
+	t.Logf("at most %d nodes, %d diagnostics", most, worst)
 }

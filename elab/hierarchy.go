@@ -166,10 +166,11 @@ func (e *elaborator) hierarchyMissing(n *Node) func([]string) bool {
 }
 
 // namesNoInstance reports whether name, the start of a hierarchical name used in
-// n, is that of a nested module or program declared around n of which no instance
+// n, is that of a nested module, program or interface declared around n of which no instance
 // has that name: such a name finds an instance above by the name of its module
 // (LRM 23.8), and one beside or below only by the name of the instance, which is
-// the module's for an implicit one alone (LRM 23.4).
+// the module's for an implicit one alone (LRM 23.4), which an interface never has
+// (LRM 25.3).
 func namesNoInstance(n *Node, name string) bool {
 	declared := false
 	for at := n; at != nil; at = at.Parent {
@@ -180,7 +181,7 @@ func namesNoInstance(n *Node, name string) bool {
 			continue
 		}
 		if sym, ok := at.Scope.Own(name); ok {
-			if sym.Kind != sema.SymModule && sym.Kind != sema.SymProgram {
+			if sym.Kind != sema.SymModule && sym.Kind != sema.SymProgram && sym.Kind != sema.SymInterface {
 				return false
 			}
 			declared = true

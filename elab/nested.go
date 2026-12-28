@@ -138,6 +138,9 @@ func (e *elaborator) boundImplicit(d *Design) map[*Node]bool {
 	}
 	var left []element
 	d.Walk(func(n *Node) bool {
+		if e.cut[n] {
+			return false // nothing of its body is there
+		}
 		if n.Def != nil {
 			if out := outerNode(n); out != nil {
 				bound[place{n.Def, out}] = true

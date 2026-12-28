@@ -157,17 +157,27 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 		}
 	}
 
+	// A null port has a place in an ordered list, and nothing to connect (LRM
+	// 23.2.2.1, 23.3.2.1).
+	var null []int
+	if c, ok := nodeContainer(inst); ok {
+		null = c.NullPorts
+	}
 	connected := make([]bool, len(ports))
 	wildcard := false
-	pos := 0
+	pos, nulls := 0, 0
 	for i := range in.Connections {
 		c := &in.Connections[i]
 		switch {
 		case c.Wildcard:
 			wildcard = true
 		case c.Name == "":
+			if nulls < len(null) && null[nulls] == pos+nulls {
+				nulls++
+				continue
+			}
 			if pos >= len(ports) {
-				e.errorf(diag.CodeTooManyPorts, "23.3.2.1", c.Pos(), "%q has %d ports, not %d", inst.Def.Name, len(ports), positional)
+				e.errorf(diag.CodeTooManyPorts, "23.3.2.1", c.Pos(), "%q has %d ports, not %d", inst.Def.Name, len(ports)+len(null), positional)
 				pos++
 				continue
 			}

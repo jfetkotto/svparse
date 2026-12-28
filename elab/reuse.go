@@ -686,4 +686,5 @@ func (e *elaborator) release(d *Design) {
 	e.opts.Previous = nil
 	e.fr = nil
 	e.captured, e.binds, e.boundNames, e.nestedUsed, e.ignored = nil, nil, nil, nil, nil
+	e.bindIn, e.boundBy, e.binding, e.cut = nil, nil, nil, nil
 }

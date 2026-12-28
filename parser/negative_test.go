@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -1209,19 +1210,19 @@ func TestNullPorts(t *testing.T) {
 		"module m(, .(a)); input a; endmodule",
 	)
 	mustAccept(t, "module m(,); endmodule", "module m(a, ); input a; endmodule", "module m(, .a()); endmodule")
-	for src, want := range map[string]int{
-		"module m; endmodule":              0,
-		"module m(); endmodule":            0,
-		"module m(,); endmodule":           2,
-		"module m(a,,b,); endmodule":       2,
-		"program m(,,); endprogram":        3,
-		"interface m(.a(),); endinterface": 1,
-		"module m(input a, ); endmodule":   0, // an error, not a port
+	for src, want := range map[string][]int{
+		"module m; endmodule":              nil,
+		"module m(); endmodule":            nil,
+		"module m(,); endmodule":           {0, 1},
+		"module m(a,,b,); endmodule":       {1, 3},
+		"program m(,,); endprogram":        {0, 1, 2},
+		"interface m(.a(),); endinterface": {1},
+		"module m(input a, ); endmodule":   nil, // an error, not a port
 	} {
 		f, _ := parseSource("n.sv", src)
 		c, ok := f.(*ast.File).Decls[0].(*ast.Container)
-		if !ok || c.NullPorts != want {
-			t.Errorf("%s: want %d null ports, got %+v", src, want, c)
+		if !ok || !slices.Equal(c.NullPorts, want) {
+			t.Errorf("%s: want null ports %v, got %+v", src, want, c)
 		}
 	}
 }

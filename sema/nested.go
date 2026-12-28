@@ -141,7 +141,7 @@ func (m *Model) NestedInstantiations(root *Definition) map[*Definition][]*Scope 
 // (LRM 6.20.1).
 func ImplicitlyInstantiable(def *Definition) bool {
 	c, ok := def.Decl.(*ast.Container)
-	if !ok || def.nested == nil || c.ContainerKind == ast.KindInterface || len(c.Ports) > 0 || c.NullPorts > 0 {
+	if !ok || def.nested == nil || c.ContainerKind == ast.KindInterface || len(c.Ports) > 0 || len(c.NullPorts) > 0 {
 		return false
 	}
 	for _, p := range c.Params {

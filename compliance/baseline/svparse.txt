@@ -223,7 +223,6 @@ slang/assertionanalysis/sequences-with-uninitialized-local-variables	false-accep
 slang/assertionanalysis/sequences-with-uninitialized-output-locals	false-accept missing=4	slang-corpus/sequence-local-variable-flow
 slang/assertionanalysis/triggered-matched-clock-resolution	false-accept missing=11,14,16,18,20,31,32,33	svparse-assertion-without-clock-not-reported, slang-corpus/unsure
 slang/checker/assertion-ports-invalid-directions	wrong-line missing=3	slang-corpus/sequence-and-property-formal-rules
-slang/checker/binding-checker-errors	false-accept missing=14	slang-corpus/bind-rules
 slang/checker/checker-dynamic-access-restrictions	false-accept missing=16,17,20	slang-corpus/checker-reference-restrictions
 slang/checker/checker-formal-port-error-checking	false-accept missing=2	slang-corpus/checker-formal-rules, slang-corpus/sequence-and-property-formal-rules
 slang/checker/checker-function-restrictions	false-accept missing=19	slang-corpus/checker-body-rules
@@ -486,7 +485,6 @@ slang/hierarchy/accessing-program-objects-from-modules-is-disallowed	false-accep
 slang/hierarchy/anonymous-programs	wrong-line missing=29,30,34,39,41	slang-corpus/program-rules
 slang/hierarchy/bind-directives	false-reject extra=18	slang-corpus/bound-instance-not-visible-by-name
 slang/hierarchy/bind-type-param-that-only-resolves-in-the-target-scope	false-accept missing=14	slang-corpus/unsure
-slang/hierarchy/bind-underneath-another-bind	false-accept missing=14	slang-corpus/bind-rules
 slang/hierarchy/binds-exclude-type-references-from-generic-class-defaults	false-reject extra=16	slang-corpus/bind-target-nested-module
 slang/hierarchy/binds-with-invalid-qualified-type-params	false-accept missing=24,25	slang-corpus/unsure
 slang/hierarchy/binds-with-invalid-type-params	false-accept missing=16	slang-corpus/unsure
@@ -724,7 +722,7 @@ slang/port/ansi-port-initializers	false-accept missing=6	slang-corpus/initialize
 slang/port/clocking-blocks-in-modports	false-reject extra=43	svparse-clocking-block-property-not-found
 slang/port/concatenations-of-interconnect-nets-in-port-connections	wrong-line missing=8,9,11,13	slang-corpus/operator-operand-types, slang-corpus/interconnect-rules
 slang/port/duplicate-port-names	false-reject extra=2,3,4	slang-corpus/outer-name-hidden-by-later-declaration
-slang/port/empty-non-ansi-port	wrong-line extra=7	slang-corpus/not-bugs
+slang/port/empty-non-ansi-port	false-accept missing=8	slang-corpus/unsure
 slang/port/explicit-ansi-ports	wrong-line missing=11	slang-corpus/connection-list-rules
 slang/port/external-modport-connection	wrong-line missing=15,16	slang-corpus/modport-connection-mismatch, slang-corpus/modport-access-rules
 slang/port/generic-interface-ports	wrong-line missing=15	slang-corpus/modport-access-rules

@@ -643,6 +643,11 @@ func FuzzElaborate(f *testing.F) {
 	// Nested modules with an implicit instance, named from everywhere and leading
 	// back to the module around them, and ones that have none (LRM 23.4, 24.3).
 	f.Add("interface b; program p; initial q.x = 1; program q; int x; endprogram endprogram endinterface module o #(int N = 2); int s, a [3]; module i #(int P = N, type T = logic [P:0]); T q [P]; module j; int s; initial begin s = i.q[0]; a = i.q; end if (N > 0) begin : g o #(N-1) u(); end endmodule defparam j.X = P; endmodule defparam i.P = N + 1, k.i.P = 2; module k(); i u(); module i; int q; endmodule endmodule module n #(int V) (input [V-1:0] x); string s; class C #(int W = V); int z [W-1]; endclass C#(1) c; initial begin s = i.q; q.y = 1; i.no = 2; n.s = x; end n #(V) u(x); if (V) begin : q int y; end endmodule module l; l u(); endmodule b f(); initial a = i.q; endmodule module top; o #(1) x(); o y(); defparam x.i.P = 3; module o; endmodule bind o l z(); endmodule")
+	f.Add("module top; module a; module b; endmodule module b2; endmodule endmodule module c; endmodule endmodule bind b a z(); bind b2 a w(); bind c b y(); bind c b2 y2();")
+	f.Add("module b; endmodule module c; endmodule module top; module a; module b; endmodule endmodule module c; endmodule endmodule bind c b y(); bind b a z();")
+	f.Add("module a; endmodule module b; module a; endmodule endmodule module top; a x(); b y(); endmodule bind a b p(), q(); bind b a r(); bind b : top.y, top.y, top.x.p a s();")
+	f.Add("module top; module i; endmodule if (1) bind top.i x a(); else bind top.i y a(); endmodule module x; endmodule module y; endmodule bind top.i.a y b(); bind top.i x i(); bind top x i();")
+	f.Add("module i(,a,); input a; endmodule module top; i u(,x,); i v(,,,); i w(.a()); i z(.*); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -653,6 +658,13 @@ func FuzzElaborate(f *testing.F) {
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, KeepUnresolved: true})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, CheckAssignments: true})
+		// Nothing in a short source without parameters, arrays and loops can
+		// make many instances: elaboration would be going round in it.
+		if len(src) < 200 && !strings.ContainsAny(src, "0123456789#`") && !strings.Contains(src, "for") && !strings.Contains(src, "param") {
+			if d, _ := Elaborate(context.Background(), c, Options{MaxInstances: 20000}); d.Count > 10000 {
+				t.Errorf("%d instances from a source of %d bytes", d.Count, len(src))
+			}
+		}
 	})
 }
 

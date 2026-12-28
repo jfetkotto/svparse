@@ -242,7 +242,20 @@ note under it. The history of how v2.0.1 was built is in git.
       reported. slang does not either. Nor is a conflict with a driver outside of a
       nested module that is instantiated only in a generate block or loop, or that
       a bind directive names and no statement instantiates: whether it is in the
-      design is not known where drivers are compared.
+      design is not known where drivers are compared. Those conflicts were reported
+      before a module with no instance stopped counting as a driver (`int v; module i;
+      assign v = 1; endmodule for (genvar g = 0; g < 2; g++) begin : l i u(); end
+      assign v = 2;`), and slang reports them.
+- [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
+      instance, written from outside, are not compared: `assign i.x = 1; assign i.x
+      = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,
+      23.6). slang reports them.
+- [ ] `bugfix/names-in-uninstantiated-modules-with-a-bind`: in a nested module with
+      no instance a hierarchical name that leads nowhere is not reported when the
+      design has any bind directive, which may add the name (LRM 23.6, 23.11).
+- [ ] `bugfix/expression-for-a-null-port`: `module i(,); endmodule` and `i u(1,);`
+      is accepted. slang reports an expression given for a null port; the LRM
+      (23.2.2.1, 23.3.2.1) says nothing of it.
 - [ ] `bugfix/unused-in-nested-modules`: the lint rules for unused and undriven
       signals, parameters and typedefs do not look at what a nested module
       declares (LRM 6.5, 23.4).

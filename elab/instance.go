@@ -76,6 +76,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	if depth >= e.opts.MaxDepth {
 		e.events++
 		e.errorf(diag.CodeInstantiationDepth, "", at, "the hierarchy is nested more than %d deep at %s", e.opts.MaxDepth, n.Path())
+		e.stopAt(n)
 		return n
 	}
 
@@ -114,6 +115,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	if e.recursive(n) {
 		e.events++
 		e.errorf(diag.CodeRecursiveInstantiation, "23.3", at, "module %q instantiates itself with the same parameters at %s", def.Name, n.Path())
+		e.stopAt(n)
 		return n
 	}
 	// The ports are bound in n's environment while the parent's frame is
@@ -243,11 +245,17 @@ func signature(n *Node) string {
 }
 
 // recursive reports whether an ancestor is an instance of the same definition
-// with the same parameter values: instantiating it again would never end.
+// with the same parameter values: instantiating it again would never end. What is
+// around an instance that a bind made does not count: that instance is not in the
+// text of its target, and nothing is bound underneath it (LRM 23.11), so a module
+// that contains its target ends there.
 func (e *elaborator) recursive(n *Node) bool {
-	for p := n.Parent; p != nil; p = p.Parent {
+	for p := n.Parent; p != nil && p != e.binding; p = p.Parent {
 		if p.Kind == KindInstance && p.Def == n.Def && p.sig == n.sig {
 			return true
+		}
+		if e.boundBy[p] != nil {
+			return false
 		}
 	}
 	return false

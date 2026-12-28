@@ -363,6 +363,14 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
+	// bindIn is the module or generate block a bind directive is written in, nil
+	// for the compilation unit. boundBy tells which directive made an instance,
+	// binding is the target of the one that is being applied, and cut holds the instances whose body was not elaborated because they
+	// recur or are too deep.
+	bindIn  map[*ast.Bind]ast.Node
+	boundBy map[*Node]*ast.Bind
+	binding *Node
+	cut     map[*Node]bool
 	// boundNames are the modules the bind directives name (see boundImplicit),
 	// nestedUsed is where the elements nested in each top-level definition are
 	// instantiated, and ignored the nested elements that have no instance.
