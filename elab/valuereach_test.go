@@ -141,7 +141,11 @@ func TestStreamWidths(t *testing.T) {
 	} {
 		src := strings.Replace(decls, "CODE", tc.code, 1)
 		ds := judged(t, src, false)
-		if want := map[bool]int{true: 1}[tc.bad]; len(ds) != want || tc.bad && ds[0].Clause != "11.4.14.3" {
+		clause := "11.4.14"
+		if strings.Contains(tc.code, "}} = ") {
+			clause = "11.4.14.3" // the stream is the target
+		}
+		if want := map[bool]int{true: 1}[tc.bad]; len(ds) != want || tc.bad && ds[0].Clause != clause {
 			t.Errorf("%s: wrong is %v, got %v", tc.code, tc.bad, ds)
 		}
 	}

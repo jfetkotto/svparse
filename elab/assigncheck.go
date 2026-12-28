@@ -403,7 +403,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		}
 		if c.untaken {
 			switch x.(type) {
-			case *ast.Variable, *ast.Typedef, *ast.Struct, *ast.Union, *ast.Assign:
+			case *ast.Variable, *ast.Typedef, *ast.Struct, *ast.Union, *ast.Assign, *ast.Foreach:
 				c.values(s, x)
 			}
 			return true
@@ -411,7 +411,8 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		switch x := x.(type) {
 		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
 			return false // elaborated as nodes of their own
-		case *ast.Struct, *ast.Union, *ast.Alias, *ast.GateInstantiation, *ast.PathDecl, *ast.SequenceDecl, *ast.PropertyDecl, *ast.ConcurrentAssert:
+		case *ast.Struct, *ast.Union, *ast.Alias, *ast.GateInstantiation, *ast.PathDecl, *ast.SequenceDecl, *ast.PropertyDecl, *ast.ConcurrentAssert,
+			*ast.ConstraintUnique, *ast.ConstraintForeach, *ast.Foreach:
 			c.values(s, x)
 		case *ast.Class:
 			// A class with parameters is a type per specialization: its

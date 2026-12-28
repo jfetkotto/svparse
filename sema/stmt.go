@@ -115,6 +115,10 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		cs := c.scopeOf(n, s)
 		c.classRules(cs, n)
 		c.decls(cs, n.Body)
+	case *ast.Constraint:
+		if cs := c.m.outOfBlock(s, n); cs != nil {
+			c.constraintValues(cs, n)
+		}
 	case *ast.Function:
 		c.argumentRules(s, n.Lifetime, n.Args, n.Scope != "" || n.Prototype)
 		c.subroutineDecls(c.scopeOf(n, s), n.Decls)
@@ -335,7 +339,7 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		})
 	case *ast.Foreach:
 		if ctx.scope != nil {
-			c.foreachDims(ctx.scope, n.Array, n.Vars, n.Pos())
+			c.whereWritten(func(c *checker) { c.foreachDims(ctx.scope, n.Array, n.Vars, n.Pos()) })
 		}
 		return w.with(func(x *stmtCtx) {
 			x.loops++

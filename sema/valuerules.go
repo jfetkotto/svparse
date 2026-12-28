@@ -261,6 +261,12 @@ func (in *Instance) CheckValues(s *Scope, n ast.Node, reach Reach) []diag.Diagno
 			}
 		}
 		return out
+	case *ast.ConstraintUnique:
+		return in.judge(checking(func(c *checker) { c.uniqueOperands(s, n) }))
+	case *ast.ConstraintForeach:
+		return in.judge(checking(func(c *checker) { c.foreachVars(s, n) }))
+	case *ast.Foreach:
+		return in.judge(checking(func(c *checker) { c.foreachDims(s, n.Array, n.Vars, n.Pos()) }))
 	case *ast.PathDecl:
 		return in.judge(naming(func(c *nameChecker) { c.parallelPath(s, n) }))
 	case *ast.SequenceDecl:

@@ -206,7 +206,7 @@ func (c *checker) checkStream(s *Scope, target Type, st *ast.Streaming) {
 	if !to.exact || !from.ok || from.bits <= to.bits {
 		return
 	}
-	c.errorf(diag.CodeInvalidExpression, "11.4.14.3", st.Pos(), "the stream is %d bits wide and does not fit the %d-bit target", from.bits, to.bits)
+	c.errorf(diag.CodeInvalidExpression, "11.4.14", st.Pos(), "the stream is %d bits wide and does not fit the %d-bit target", from.bits, to.bits)
 }
 
 // unpackStream reports a source with fewer bits than the streaming concatenation

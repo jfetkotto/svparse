@@ -1,4 +1,4 @@
-// lrm: 11.4.14.3
+// lrm: 11.4.14
 // expect: error
 // kind: semantic
 // error-line: 8

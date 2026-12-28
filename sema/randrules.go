@@ -47,6 +47,9 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 		if !ok {
 			continue
 		}
+		if cs != nil {
+			c.constraintValues(cs, con)
+		}
 		for _, it := range con.Items {
 			ast.Inspect(it, func(n ast.Node) bool {
 				switch n := n.(type) {
@@ -62,10 +65,6 @@ func (c *checker) randRules(cs *Scope, cl *ast.Class) {
 							}
 						}
 					}
-				case *ast.ConstraintUnique:
-					c.uniqueOperands(cs, n)
-				case *ast.ConstraintForeach:
-					c.foreachVars(cs, n)
 				case *ast.Dist:
 					for i := range n.Items {
 						if lit, ok := n.Items[i].Weight.(*ast.Literal); ok && lit.Kind == ast.LitReal {
@@ -91,27 +90,89 @@ func (c *checker) randcType(cs *Scope, n *ast.Variable) {
 	c.errorf(diag.CodeClassRule, "18.4.2", n.Pos(), "randc variable %q is %s, but randc takes an integral type", n.Name, t)
 }
 
-// uniqueOperands reports a unique list that mixes a real with other types: the
-// members must be of equivalent types (LRM 18.5.5).
+// constraintValues checks what the types of the operands decide in con, a
+// constraint of the class with scope cs, written in it or outside (LRM 18.5.1).
+func (c *checker) constraintValues(cs *Scope, con *ast.Constraint) {
+	for _, it := range con.Items {
+		ast.Inspect(it, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.ConstraintUnique:
+				c.whereWritten(func(c *checker) { c.uniqueOperands(cs, n) })
+			case *ast.ConstraintForeach:
+				c.whereWritten(func(c *checker) { c.foreachVars(cs, n) })
+			}
+			return true
+		})
+	}
+}
+
+// uniqueOperands reports a unique list whose members, the variables and the leaf
+// elements of the arrays, are not all of equivalent types (LRM 18.5.4). One of a
+// type that is not known is left out.
 func (c *checker) uniqueOperands(cs *Scope, n *ast.ConstraintUnique) {
-	reals, others := 0, 0
+	// The first with a size of its own, and the first whose size a parameter
+	// decides, which any size may be equivalent to.
+	var fixed, open Type
+	ranges, reals := false, false
 	for _, e := range n.Exprs {
 		if _, isRange := e.(*ast.ValueRange); isRange {
-			others++
+			ranges = true
 			continue
 		}
-		x, _ := c.m.Query(cs, e)
-		if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) || isTypeParam(Resolve(x.Type())) {
+		t := c.leafType(cs, e)
+		if unknownType(t) || isTypeParam(Resolve(t)) {
+			continue
+		}
+		reals = reals || IsReal(t)
+		first := &fixed
+		if openSize(t) {
+			first = &open
+		}
+		if fixed != nil && !Equivalent(fixed, t) || open != nil && !Equivalent(open, t) {
+			c.errorf(diag.CodeClassRule, "18.5.4", n.Pos(), "the members of a unique list have equivalent types")
 			return
 		}
-		if IsReal(x.Type()) {
-			reals++
-		} else {
-			others++
+		if *first == nil {
+			*first = t
 		}
 	}
-	if reals > 0 && others > 0 {
+	if reals && ranges {
 		c.errorf(diag.CodeClassRule, "18.5.4", n.Pos(), "the members of a unique list have equivalent types")
+	}
+}
+
+// leafType is the type of the variable e, or of the leaf elements of the array e
+// (LRM 18.5.4). A part of a packed value stands for the whole: it is no variable.
+func (c *checker) leafType(cs *Scope, e ast.Expr) Type {
+	for {
+		x, _ := c.ask().Query(cs, e)
+		if x == nil {
+			return Invalid
+		}
+		var of ast.Expr
+		switch s := unparen(e).(type) {
+		case *ast.Index:
+			of = s.X
+		case *ast.RangeSelect:
+			of = s.X
+		}
+		if of != nil {
+			if whole, _ := c.ask().Query(cs, of); whole != nil && IsIntegral(whole.Type()) {
+				e = of
+				continue
+			}
+		}
+		t := x.Type()
+		for {
+			switch a := Resolve(t).(type) {
+			case *UnpackedArray, *DynamicArray, *Queue:
+				t = elemOf(a)
+			case *AssocArray:
+				t = a.Elem
+			default:
+				return t
+			}
+		}
 	}
 }
 
@@ -140,10 +201,14 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 		Vars  []string
 	}{array, vars}
 	pos := at
-	x, _ := c.m.Query(cs, n.Array)
+	x, _ := c.ask().Query(cs, n.Array)
 	if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {
 		return
 	}
+	// An "int" is no packed array, but is selected from as if it were one (LRM
+	// 7.4.1). Written as such it has no dimension here; whether a type that an
+	// instance gives has one is left open.
+	asVector := c.ofInstance()
 	dims := 0
 	for t := Resolve(x.Type()); dims <= len(n.Vars); dims++ {
 		switch a := t.(type) {
@@ -158,7 +223,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 		case *PackedArray:
 			t = Resolve(a.Elem)
 		case *Integral:
-			if !a.HasRange {
+			if !a.HasRange && !(asVector && !a.Base.vector()) {
 				if len(n.Vars) > dims {
 					c.errorf(diag.CodeClassRule, "12.7.3", pos, "foreach names %d index variables, but %s has %d dimensions", len(n.Vars), x.Type(), dims)
 				}
@@ -168,7 +233,7 @@ func (c *checker) foreachDims(cs *Scope, array ast.Expr, vars []string, at ast.P
 		case *TypeParam:
 			return // each type it may be has dimensions of its own
 		default:
-			if t == String {
+			if t == String || asVector && IsIntegral(t) {
 				t = typeBit
 				continue
 			}

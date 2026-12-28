@@ -115,7 +115,16 @@ func terminalRange(g gateShape) string {
 // as wide as the array (LRM 28.3.5).
 func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance) {
 	d := &in.UnpackedDims[0]
-	if d.LeftExpr == nil || d.RightExpr == nil {
+	if d.LeftExpr == nil {
+		return
+	}
+	if d.RightExpr == nil {
+		c.sizeBound(s, in.UnpackedDims)
+		if n, _ := c.ask().Eval(s, d.LeftExpr); !n.Invalid() { // "[N]" is "[0:N-1]" (LRM 7.4.2)
+			if size, ok := n.Int64(); ok && size > 0 {
+				c.gateTerminals(s, in, int(size))
+			}
+		}
 		return
 	}
 	lo, _ := c.ask().Eval(s, d.LeftExpr)
@@ -130,6 +139,11 @@ func (c *nameChecker) gateArrayWidths(s *Scope, in *ast.GateInstance) {
 		count = -count
 	}
 	count++
+	c.gateTerminals(s, in, count)
+}
+
+// gateTerminals is gateArrayWidths for an array of count gates.
+func (c *nameChecker) gateTerminals(s *Scope, in *ast.GateInstance, count int) {
 	for _, t := range in.Terminals {
 		x, _ := c.ask().Query(s, t)
 		if x == nil || unknownType(x.Type()) || IsInvalid(x.Type()) {

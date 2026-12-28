@@ -35,7 +35,7 @@ func TestErrorsBesideAParameter(t *testing.T) {
 		{"union packed {logic [4:0] b; logic [N-1:0] a; logic [5:0] c;} e;", []string{"7.3.1"}, nil, nil},
 		{"union packed {logic [N-1:0] a; int b [2];} e;", []string{"7.2.1"}, nil, nil},
 		{"union packed {logic [N-1:0] a; real b;} e;", []string{"7.2.1"}, nil, nil},
-		{"logic [7:0] e; int a; logic [N-1:0] b; initial e = {>>{a, b}};", []string{"11.4.14.3"}, nil, nil},
+		{"logic [7:0] e; int a; logic [N-1:0] b; initial e = {>>{a, b}};", []string{"11.4.14"}, nil, nil},
 		{"wire [N-1:0] a; wire [1:0] b; wire [2:0] c; alias b = c;", []string{"10.11"}, nil, nil},
 	} {
 		if c.defaults == nil {

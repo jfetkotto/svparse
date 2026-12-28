@@ -13,13 +13,13 @@ var caseStatements = []struct {
 	name, clause, code string
 	always             bool
 }{
-	{"pack", "11.4.14.3", "w = {<<{a}};", false},
-	{"pack in parentheses", "11.4.14.3", "w = ({<<{a}});", false},
-	{"nonblocking pack", "11.4.14.3", "w <= {<<{a}};", false},
-	{"pack of an array", "11.4.14.3", "w = {>>{ar}};", false},
+	{"pack", "11.4.14", "w = {<<{a}};", false},
+	{"pack in parentheses", "11.4.14", "w = ({<<{a}});", false},
+	{"nonblocking pack", "11.4.14", "w <= {<<{a}};", false},
+	{"pack of an array", "11.4.14", "w = {>>{ar}};", false},
 	{"unpack", "11.4.14.3", "{>>{ar}} = w;", false},
 	{"unpack of a stream", "11.4.14.3", "{>>{ar}} = {<<{w}};", false},
-	{"initializer", "11.4.14.3", "begin automatic logic [15:0] x = {<<{a}}; end", false},
+	{"initializer", "11.4.14", "begin automatic logic [15:0] x = {<<{a}}; end", false},
 	{"count", "10.9", "a8 = '{N{1}};", true},
 	{"count of an initializer", "10.9", "begin automatic int x[8] = '{N{1}}; end", true},
 	{"array size", "7.4.2", "begin int x[32-N]; end", true},
@@ -134,7 +134,11 @@ func TestStreamInParentheses(t *testing.T) {
 		{"initial {>>{v}} = (w);", true},
 	} {
 		ds := judged(t, strings.Replace(decls, "CODE", tc.code, 1), false)
-		if want := map[bool]int{true: 1}[tc.bad]; len(ds) != want || tc.bad && ds[0].Clause != "11.4.14.3" {
+		clause := "11.4.14"
+		if strings.Contains(tc.code, "}} = (") {
+			clause = "11.4.14.3" // the stream is the target
+		}
+		if want := map[bool]int{true: 1}[tc.bad]; len(ds) != want || tc.bad && ds[0].Clause != clause {
 			t.Errorf("%s: wrong is %v, got %v", tc.code, tc.bad, ds)
 		}
 	}

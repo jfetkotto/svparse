@@ -120,11 +120,34 @@ note under it. The history of how v2.0.1 was built is in git.
       found by descending into the subarrays (LRM 10.9.1), not for a subarray.
 - [ ] `bugfix/type-parameter-operand-rules`: rules on the type of an operand are
       not applied to a type parameter in an instance: a select of a scalar or real
-      (`T e; z = e[0];`, LRM 11.5.1), `%` of a real (LRM 11.3.1), a `foreach` with
-      more variables than dimensions (LRM 12.7.3), an event trigger or a clock of
-      a wrong type. `foreach (a[i, j])` over `int a [2]` is a false error: an
-      `int` is selected from as a packed `[31:0]` (LRM 7.4.1). `T e; e = {1, 2};` is a false error of unsized
+      (`T e; z = e[0];`, LRM 11.5.1), `%` of a real (LRM 11.3.1), an event trigger
+      or a clock of a wrong type. `T e; e = {1, 2};` is a false error of unsized
       constants (LRM 11.4.12) where `T` is given an array (LRM 10.10).
+- [ ] `bugfix/foreach-over-an-int`: `foreach (a[i])` over `int a` and `foreach
+      (a[i, j])` over `int a [2]` are errors here and not in slang. An `int` "is
+      not a packed array" but is selected from "as if it were" (LRM 7.4.1), and
+      12.7.3 asks for a packed or unpacked array: it needs a ruling first. Three
+      tests hold the present reading (`12.7.3-foreach-of-scalar.sv`,
+      `12.7.3-foreach-too-many-variables.sv`,
+      `18.5.7-foreach-too-many-variables.sv`). Where a type parameter gives the
+      `int`, nothing is said.
+- [ ] `bugfix/unique-list-contents`: a member of a `unique` list that is no
+      variable (`unique {a, 5}` with an `int a`), one that is `randc`, and one that
+      is neither integral nor real (`string s, t; unique {s, t}`) are not reported,
+      nor is anything in the list of an inline constraint, `o.randomize() with
+      {unique {a, r};}` (LRM 18.5.4).
+- [ ] `bugfix/real-where-bits-or-equivalence-are-needed`: a stream into or from a
+      `real` (`r = {>>{a}}`, `{>>{a}} = r`, LRM 11.4.14, 11.4.14.3) and a `real`
+      given to a `ref int`, or the reverse (LRM 13.5.2), are not reported, with or
+      without parameters.
+- [ ] `bugfix/type-of-a-type-parameter-class`: `class Mid #(type P = Base #(2));
+      P::t pp; endclass`, with a typedef t in Base, is a false "unknown type t"
+      (LRM 8.23: a type parameter may be the prefix). Already so on devel.
+- [ ] `bugfix/variable-in-an-inout-modport`: with `logic r;` in an interface,
+      `modport q(inout .y(r));` and `modport p(inout r);` are not reported. A
+      modport expression is to be legal for the kind of port (LRM 25.5.4, see
+      23.3.3), and a variable is on neither side of an inout port (LRM 23.3.3.2).
+      No clause says so in as many words of the simple form. slang reports both.
 - [ ] `bugfix/counts-of-a-parameter`: not reported in an instance: a replication of
       zero alone or less than zero (`{N{1'b1}}`, LRM 11.4.12.1), a size cast to no
       bits (LRM 6.24.1), a negative delay `##N` (LRM 16.7) and a negative bound of
