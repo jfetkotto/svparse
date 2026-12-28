@@ -281,6 +281,29 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/virtual-nested-interface`: `virtual ii v;` with `ii` an interface
       nested in the module around it is a false error, "not an interface" (LRM
       25.9, 23.4). Already so on devel.
+- [ ] `bugfix/bound-name-imported-by-use`: `import p::*; initial c = 1;` in `m`
+      imports `c`, so `bind top.u chk c();` into an `m` clashes with it (LRM
+      23.11, 26.3), which is not reported. An explicit import and an implicit
+      net are. slang reports each.
+- [ ] `bugfix/bind-instantiates-its-own-target`: `module k; endmodule bind k k
+      c();` in `top`, with no other instance of `k`, gives `k` its implicit
+      instance and then reports `top.k.c` as underneath a bound one. Taken as
+      written in `k`, the instantiation leaves `k` with no implicit instance
+      (LRM 23.4, 23.11), so there is nothing to bind into; slang does that. The
+      clause does not settle it. `bind top.k k c();` is accepted and binds.
+- [ ] `bugfix/bind-clash-in-a-module-with-no-instance`: `bind m chk c(); bind m
+      chk c();` is reported only if the design has an instance of `m`, though
+      the names clash whatever it is (LRM 23.11). slang reports it.
+- [ ] `bugfix/extern-non-ansi-header-connections`: `extern module m(a, b); module
+      m(.*); input a; output b; endmodule` is said to have no ports when `m u(x,
+      y);` or `m u(.a(x));` connects them, a false error on the example of LRM
+      23.5: only the ports of an ANSI extern declaration are given to the module.
+      Already so on devel.
+- [ ] `bugfix/extern-declaration-visibility`: an extern declaration nested in one
+      module is compared with a module of the same name in another, though it is
+      visible only where it is declared (LRM 23.5): `module a; extern module
+      i(input x); ... endmodule module b; module i; endmodule endmodule` is a
+      false error. Already so on devel.
 - [ ] `bugfix/bind-into-a-program`: a program is no bind target (LRM 23.11), but
       `bind pg chk c();` and `bind top.a chk c();` with `a` an instance of the
       program `pg` are accepted. slang reports the second.
@@ -581,7 +604,7 @@ note under it. The history of how v2.0.1 was built is in git.
       so `#(int A = 1, B = 2)` gives `B` the type `int` and
       `#(localparam int A = 1, B = 2)` makes `B` local, so an override is
       reported (LRM 6.20.1, 6.20.4, A.2.1.1).
-- [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
+- [x] `bugfix/wildcard-module-body-parameters`: the body parameters of a
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).
 - [x] `bugfix/event-control-star-with-space`: `@( *)` is rejected; white space is
@@ -1185,7 +1208,10 @@ note under it. The history of how v2.0.1 was built is in git.
       a list, `bind tgt : t chk u();`. Needs a reading
       of where that name is resolved from. A name in a list that leads nowhere
       from the top is looked for in each instance of the module instead, which
-      the LRM does not say.
+      the LRM does not say. One case is a silent wrong result: with `top2 sub();
+      sub s(); bind sub chk c();` in `top`, where `sub` is an instance and a
+      module, `c` is bound into `top.s`, and LRM 23.11 says that such a name
+      means the instance (slang: `top.sub`).
 - [ ] `bugfix/forward-typedef-resolved-by-type-parameter`: `typedef T;
       localparam type T = byte;` in a module is accepted, the forward typedef
       completed by the type parameter; slang reports that the forward

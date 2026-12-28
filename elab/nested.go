@@ -123,10 +123,10 @@ func (e *elaborator) instantiated(def *sema.Definition) bool {
 // of elements with the name of a module that a bind directive instantiates. The
 // directive instantiates one only in its targets, as if it were written there
 // (LRM 23.11), and they are known by now. Where it made no instance of an element
-// the element is not explicitly instantiated. The nodes made are returned: they
-// may be targets themselves, and hold more such elements, so it is asked again
-// until there are none.
-func (e *elaborator) boundImplicit(d *Design) map[*Node]bool {
+// the element is not explicitly instantiated. The nodes made may be targets
+// themselves, and hold more such elements, so it is asked again until there are
+// none. It reports whether it made one.
+func (e *elaborator) boundImplicit(d *Design, places map[*ast.Bind]bindPlace) bool {
 	type place struct {
 		def *sema.Definition
 		n   *Node
@@ -164,9 +164,15 @@ func (e *elaborator) boundImplicit(d *Design) map[*Node]bool {
 		return !ok || bound[place{def, x.n}] || !e.implicit(x.n.Scope, x.c)
 	})
 	// What is itself a target comes first: the directive may make an instance of
-	// another of these in it.
+	// another of these in it. So does what holds a directive not applied yet.
 	isTarget := func(x element) bool {
-		return slices.ContainsFunc(e.binds, func(b *ast.Bind) bool {
+		held := false
+		ast.Inspect(x.c, func(n ast.Node) bool {
+			b, ok := n.(*ast.Bind)
+			held = held || ok && b.Inst != nil && places[b].absent()
+			return !held
+		})
+		return held || slices.ContainsFunc(e.binds, func(b *ast.Bind) bool {
 			return slices.ContainsFunc(append([]string{b.Target}, b.Instances...), func(t string) bool {
 				path := splitPath(strings.TrimSpace(t))
 				return len(path) > 0 && ident.Same(path[len(path)-1], x.c.Name)
@@ -176,18 +182,9 @@ func (e *elaborator) boundImplicit(d *Design) map[*Node]bool {
 	if slices.ContainsFunc(left, isTarget) {
 		left = slices.DeleteFunc(left, func(x element) bool { return !isTarget(x) })
 	}
-	made := map[*Node]bool{}
-	var note func(n *Node)
-	note = func(n *Node) {
-		made[n] = true
-		for _, c := range n.Children {
-			note(c)
-		}
-	}
+	made := false
 	for _, x := range left {
-		if n := e.makeImplicit(x.n, x.n.Scope, x.c); n != nil {
-			note(n)
-		}
+		made = e.makeImplicit(x.n, x.n.Scope, x.c) != nil || made
 	}
 	return made
 }

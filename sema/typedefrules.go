@@ -138,7 +138,7 @@ func (c *nameChecker) bindRules(s *Scope, n *ast.Bind) {
 		if name == "" {
 			continue
 		}
-		if _, taken := ts.Own(name); taken {
+		if ts.Names(name) {
 			c.set.Add(diag.Diagnostic{Code: diag.CodeDuplicateDeclaration, Clause: "23.11", Severity: diag.Error, Range: n.Inst.Instances[i].Pos(),
 				Message: "the bound instance " + name + " clashes with a name in " + n.Target + ""})
 		}

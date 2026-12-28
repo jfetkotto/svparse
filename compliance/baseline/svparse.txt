@@ -489,7 +489,7 @@ slang/hierarchy/bind-type-param-that-only-resolves-in-the-target-scope	false-acc
 slang/hierarchy/binds-exclude-type-references-from-generic-class-defaults	false-reject extra=16	slang-corpus/bind-target-nested-module
 slang/hierarchy/binds-with-invalid-qualified-type-params	false-accept missing=24,25	slang-corpus/unsure
 slang/hierarchy/binds-with-invalid-type-params	false-accept missing=16	slang-corpus/unsure
-slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37	slang-corpus/bind-target-nested-module
+slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37,39	slang-corpus/bind-target-nested-module; the bind that would add the q1 of line 39 is in a module that only the bind of line 37 puts in the design
 slang/hierarchy/defparam-fork-bomb-mitigation	wrong-line missing=3,7 extra=5	slang-corpus/infinitely-recursive-instantiation, slang-corpus/not-bugs
 slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=14 extra=12	slang-corpus/concatenation-rules, slang-corpus/not-bugs
 slang/hierarchy/extern-module-missing-impl-errors	wrong-line missing=2,3,4,6,7 extra=12,14,16,18,19	slang-corpus/unsure, slang-corpus/extern-module-rules, slang-corpus/bind-target-nested-module and 1 more
@@ -617,7 +617,6 @@ slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4
 slang/memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items	wrong-line extra=5,8,10	svparse-attribute-on-clocking-assertion-item-rejected, slang-corpus/not-bugs
 slang/memberparsing/attributes-on-generate-regions-are-allowed	false-accept missing=3	slang-corpus/attribute-placement
 slang/memberparsing/attributes-on-interface-extern-method-prototypes	false-accept missing=3,4	slang-corpus/interface-exported-subroutine-missing, slang-corpus/attribute-placement
-slang/memberparsing/bind-directive-parsing	wrong-line missing=6	the same damage, reported on other lines (slang-corpus/README)
 slang/memberparsing/checker-declaration-parsing	false-accept missing=3,4,5,8,11,15	svparse-undeclared-names-not-reported, slang-corpus/checker-body-rules, slang-corpus/checker-formal-rules
 slang/memberparsing/class-lifetime-is-allowed-but-ignored-in-1800-2017	false-accept missing=2	slang-corpus/class-lifetime-keyword
 slang/memberparsing/class-lifetime-is-error-in-1800-2023	false-accept missing=2	slang-corpus/class-lifetime-keyword

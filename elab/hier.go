@@ -88,8 +88,12 @@ func resolveInside(cur *Node, rest []string) (HierRef, bool) {
 	return HierRef{Node: cur}, true
 }
 
-// ResolveHier resolves an absolute hierarchical name starting at a top.
+// ResolveHier resolves an absolute hierarchical name starting at a top, with or
+// without "$root" before it.
 func (d *Design) ResolveHier(path []string) (HierRef, bool) {
+	if len(path) > 0 && path[0] == "$root" {
+		path = path[1:] // the tops are where it starts (LRM 23.3.1)
+	}
 	if len(path) == 0 {
 		return HierRef{}, false
 	}
@@ -107,57 +111,79 @@ func (d *Design) ResolveHier(path []string) (HierRef, bool) {
 // more come only of a design that instantiates itself without end.
 const maxBindRounds = 16
 
-// applyBinds elaborates every bind directive (LRM 23.11): its instantiation is
-// added to each instance the directive targets, as if instantiated at the end
-// of that instance's body, with its connections written in the target's scope.
-// Nothing is bound underneath an instance that a bind made, which is an error: so
-// what a directive targets does not depend on the others, nor on their order, and
-// no two of them can go on making targets for each other.
+// applyBinds elaborates every bind directive that is in the design (LRM 23.11):
+// its instantiation is added to each instance the directive targets, as if
+// instantiated at the end of that instance's body, with its connections written in
+// the target's scope. Nothing is bound underneath an instance that a bind made,
+// which is an error: so what a directive targets does not depend on the others, nor
+// on their order, and no two of them can go on making targets for each other.
+//
+// A directive written in a module is in the design if an instance of the module is,
+// which another directive may make. So those that are there are applied, then those
+// that this puts there, until there are no more: two that would each need the other
+// are neither of them there.
 func (e *elaborator) applyBinds(d *Design) {
 	if len(e.binds) == 0 {
 		return
 	}
-	places := e.bindPlaces(d)
 	e.boundBy = map[*Node]*ast.Bind{}
 	names := map[boundName]*ast.Bind{}
-	bind := func(in func(*Node) bool) {
-		for _, b := range e.binds {
-			if places[b].absent {
-				continue
-			}
-			targets, _ := e.bindTargets(d, b)
-			for _, t := range targets {
-				if e.cancelled() {
-					return
-				}
-				if in(t) && t.Scope != nil && t.Env != nil && !e.cut[t] && e.boundAbove(t) == nil {
-					e.bindInto(t, b, names, places)
-				}
-			}
-		}
-	}
-	bind(func(*Node) bool { return true })
+	done := map[boundInto]bool{}
+	applied := map[*ast.Bind]int{} // how often each was there when last applied
+	places := e.bindPlaces(d)
 	for round := 0; !e.cancelled(); round++ {
 		if round == maxBindRounds {
 			e.events++
 			e.errorf(diag.CodeInstantiationDepth, "", e.binds[0].Pos(), "nested modules named by bind directives are nested more than %d deep", maxBindRounds)
 			break
 		}
-		made := e.boundImplicit(d)
-		if len(made) == 0 {
+		// A body built so far may get an instance of its own from here on, and
+		// is none to copy for another instance.
+		e.templates = nil
+		for again := true; again && !e.cancelled(); {
+			again = false
+			for _, b := range e.binds {
+				p := places[b]
+				if p.absent() || applied[b] == p.times() {
+					continue
+				}
+				applied[b] = p.times()
+				targets, _ := e.bindTargets(d, b, p)
+				for _, t := range targets {
+					if e.cancelled() {
+						return
+					}
+					if n := t.node; !done[boundInto{n, b}] && n.Scope != nil && n.Env != nil && !e.cut[n] && e.boundAbove(n) == nil {
+						done[boundInto{n, b}] = true
+						again = e.bindIn != nil
+						e.bindInto(n, b, names, places)
+					}
+				}
+			}
+			if again {
+				places = e.bindPlaces(d)
+			}
+		}
+		if !e.boundImplicit(d, places) {
 			break
 		}
-		places = e.bindPlaces(d) // some may be in what was made
-		bind(func(n *Node) bool { return made[n] })
+		places = e.bindPlaces(d)
+		clear(applied) // what was made may be a target of each
 	}
 	for _, b := range e.binds {
 		if e.cancelled() {
 			return
 		}
-		if !places[b].absent {
+		if !places[b].absent() {
 			e.checkBind(d, b, places)
 		}
 	}
+}
+
+// boundInto is a node that a directive was applied to.
+type boundInto struct {
+	n *Node
+	b *ast.Bind
 }
 
 // boundName is a name that bind directives gave an instance in a node.
@@ -179,7 +205,7 @@ func (e *elaborator) bindInto(t *Node, b *ast.Bind, names map[boundName]*ast.Bin
 		k := boundName{t, ident.Canon(in.Name)}
 		if other := names[k]; other != nil && places[b].certain && places[other].certain {
 			e.errorf(diag.CodeDuplicateDeclaration, "23.11", in.Pos(), "the bound instance %s clashes with another that is bound into %s", in.Name, t.Def.Name)
-		} else if _, taken := t.Scope.Own(in.Name); taken && !byModule && places[b].certain {
+		} else if t.Scope.Names(in.Name) && !byModule && places[b].certain {
 			e.errorf(diag.CodeDuplicateDeclaration, "23.11", in.Pos(), "the bound instance %s clashes with a name in %s", in.Name, t.Def.Name)
 		}
 		names[k] = b
@@ -198,7 +224,7 @@ func (e *elaborator) bindInto(t *Node, b *ast.Bind, names map[boundName]*ast.Bin
 // once, whose instances then clash with each other. Each is reported once,
 // however many targets there are.
 func (e *elaborator) checkBind(d *Design, b *ast.Bind, places map[*ast.Bind]bindPlace) {
-	targets, missing := e.bindTargets(d, b)
+	targets, missing := e.bindTargets(d, b, places[b])
 	for _, name := range missing {
 		e.errorf(diag.CodeUnknownBindTarget, "23.11", b.Pos(), "bind target %q matches no module or instance", name)
 	}
@@ -208,24 +234,36 @@ func (e *elaborator) checkBind(d *Design, b *ast.Bind, places map[*ast.Bind]bind
 	if len(missing) == 0 && e.wrongInInterface(b, targets) {
 		e.errorf(diag.CodeInvalidInstance, "23.11", b.Inst.Pos(), "only an interface or a checker can be bound into an interface, not %s", b.Inst.ModuleType)
 	}
-	if len(targets) > 0 && places[b].times > 1 && !places[b].local {
-		e.errorf(diag.CodeDuplicateDeclaration, "23.11", b.Pos(), "the bind directive is in the design %d times, and its instances clash", places[b].times)
+	if i := slices.IndexFunc(targets, func(t bindTarget) bool { return t.times > 1 }); i >= 0 {
+		e.errorf(diag.CodeDuplicateDeclaration, "23.11", b.Inst.Pos(), "the directive binds into %s %d times, and its instances clash", targets[i].node.Path(), targets[i].times)
+	}
+	for i := range b.Inst.Instances {
+		in := &b.Inst.Instances[i]
+		if t := slices.IndexFunc(targets, func(t bindTarget) bool { return t.node.impliesNet(in.Name) }); t >= 0 {
+			e.errorf(diag.CodeDuplicateDeclaration, "23.11", in.Pos(), "the bound instance %s clashes with a net that is implicitly declared in %s", in.Name, targets[t].node.Def.Name)
+		}
 	}
 	for _, t := range targets {
-		if by := e.boundAbove(t); by != nil && places[by].certain {
-			e.errorf(diag.CodeInvalidInstance, "23.11", b.Pos(), "the bind target %s is underneath an instance that a bind directive made", t.Path())
+		if by := e.boundAbove(t.node); by != nil && places[by].certain {
+			e.errorf(diag.CodeInvalidInstance, "23.11", b.Pos(), "the bind target %s is underneath an instance that a bind directive made", t.node.Path())
 			return
 		}
 	}
 }
 
+// impliesNet reports whether name is an implicit net of n itself (LRM 6.10), which
+// may be one that the connections of a bound instance imply.
+func (n *Node) impliesNet(name string) bool {
+	return name != "" && slices.ContainsFunc(n.ImplicitNets, func(net ImplicitNet) bool { return ident.Same(net.Name, name) })
+}
+
 // wrongInInterface reports whether b binds a module or program into an interface
 // (LRM 23.11, footnote 4 of Syntax 23-9). The name of what is bound is looked for
 // from the target (LRM 23.11).
-func (e *elaborator) wrongInInterface(b *ast.Bind, targets []*Node) bool {
+func (e *elaborator) wrongInInterface(b *ast.Bind, targets []bindTarget) bool {
 	into, ok := e.boundModule(b)
 	if !ok && len(targets) > 0 {
-		into, ok = targets[0].Def, true
+		into, ok = targets[0].node.Def, true
 	}
 	if !ok || into == nil || into.Kind != sema.DefInterface {
 		return false
@@ -263,30 +301,42 @@ func (e *elaborator) stopAt(n *Node) {
 	e.cut[n] = true
 }
 
-// bindPlace says whether a bind directive is part of the design: it may be
-// written in a module or generate block (LRM 23.11, A.1.4).
+// bindPlace says where a bind directive is in the design: it may be written in a
+// module, an interface or a generate block of one (LRM 23.11, A.1.4), and is there
+// as often as that is. One in what is not there is not applied (LRM 23.4, 27.5).
 type bindPlace struct {
-	// absent is set for one in a generate block that is not there, of a module
-	// that is.
-	absent bool
+	// unit is set for one written in a compilation unit, in is what of the
+	// design holds any other.
+	unit bool
+	in   []*Node
 	// certain is set for one that is there and whose target can only be the one
 	// found: a name declared around it may stand for another.
 	certain bool
-	// local is set where the target is a module nested around it, of which each
-	// instance of what is around has its own.
-	local bool
-	times int // how often it is there
+}
+
+func (p bindPlace) absent() bool { return !p.unit && len(p.in) == 0 }
+
+func (p bindPlace) times() int {
+	if p.unit {
+		return 1
+	}
+	return len(p.in)
 }
 
 func (e *elaborator) bindPlaces(d *Design) map[*ast.Bind]bindPlace {
 	out := map[*ast.Bind]bindPlace{}
-	times := map[ast.Node]int{}
-	if slices.ContainsFunc(e.binds, func(b *ast.Bind) bool { return e.bindIn[b] != nil }) {
+	holders := map[ast.Node][]*Node{}
+	for _, in := range e.bindIn {
+		holders[in] = nil
+	}
+	if len(holders) > 0 {
 		d.Walk(func(n *Node) bool {
+			decl := ast.Node(n.Decl)
 			if n.Def != nil {
-				times[n.Def.Decl]++
-			} else if n.Decl != nil {
-				times[n.Decl]++
+				decl = n.Def.Decl
+			}
+			if in, ok := holders[decl]; ok {
+				holders[decl] = append(in, n)
 			}
 			return !e.cancelled()
 		})
@@ -294,19 +344,12 @@ func (e *elaborator) bindPlaces(d *Design) map[*ast.Bind]bindPlace {
 	for _, b := range e.binds {
 		in := e.bindIn[b]
 		if in == nil {
-			out[b] = bindPlace{certain: true, times: 1}
+			out[b] = bindPlace{unit: true, certain: true}
 			continue
 		}
-		p := bindPlace{times: times[in]}
+		p := bindPlace{in: holders[in]}
 		scope, ok := e.model.ScopeOf(in)
-		if ok && p.times == 0 {
-			if _, block := in.(*ast.GenerateBlock); block {
-				if def := definitionOf(scope); def != nil {
-					p.absent = times[def.Decl] > 0
-				}
-			}
-		}
-		p.certain = ok && p.times > 0
+		p.certain = ok && len(p.in) > 0
 		for _, t := range append([]string{b.Target}, b.Instances...) {
 			path := splitPath(strings.TrimSpace(t))
 			if !p.certain || len(path) == 0 {
@@ -314,7 +357,6 @@ func (e *elaborator) bindPlaces(d *Design) map[*ast.Bind]bindPlace {
 				break
 			}
 			if sym := scope.Lookup(path[0]).Symbol; sym != nil {
-				p.local = true
 				p.certain = len(path) == 1 && (sym.Kind == sema.SymModule || sym.Kind == sema.SymInterface)
 			}
 		}
@@ -377,14 +419,23 @@ func (e *elaborator) boundModule(b *ast.Bind) (*sema.Definition, bool) {
 	return e.model.BindTarget(s, b)
 }
 
+// bindTarget is an instance that a directive binds into, and how often: more than
+// once if what holds the directive is there several times for it.
+type bindTarget struct {
+	node  *Node
+	times int
+}
+
 // bindTargets finds the nodes a bind directive adds its instance to. The target
 // is a module name (all its instances) or a hierarchical instance name; with
 // "bind m : top.a, top.b ..." it is those of the instances of m that the names
 // reach (LRM 23.11). The name of a module nested where the directive cannot see
-// it means nothing there (LRM 3.13). A name that reaches none is looked for in
+// it means nothing there (LRM 3.13), and that of one it does see is the one
+// declared in the instance around the directive (LRM 23.4), so each place of the
+// directive has targets of its own. A name that reaches none is looked for in
 // each instance of m, which the LRM does not say. missing are the names of b that
 // lead nowhere.
-func (e *elaborator) bindTargets(d *Design, b *ast.Bind) (targets []*Node, missing []string) {
+func (e *elaborator) bindTargets(d *Design, b *ast.Bind, place bindPlace) (targets []bindTarget, missing []string) {
 	def, visible := e.boundModule(b)
 	var base []*Node
 	d.Walk(func(n *Node) bool {
@@ -395,28 +446,106 @@ func (e *elaborator) bindTargets(d *Design, b *ast.Bind) (targets []*Node, missi
 	})
 	if len(base) == 0 && len(b.Instances) == 0 {
 		if ref, ok := d.ResolveHier(splitPath(b.Target)); ok && ref.Sym == nil && ref.Node.Kind == KindInstance {
-			base = []*Node{ref.Node}
+			return []bindTarget{{ref.Node, place.times()}}, nil
 		}
 	}
 	if len(base) == 0 && !visible {
 		return nil, []string{b.Target}
 	}
-	if len(b.Instances) == 0 { // all instances of a module, which may be none
-		return base, nil
+	from, nested := e.nestedFrom(def, place)
+	if !nested {
+		targets, missing = listed(d, b, base)
+		for i := range targets {
+			targets[i].times *= place.times()
+		}
+		return targets, missing
+	}
+	around := map[*Node][]*Node{} // the instances of m by the node m is declared in
+	for _, n := range base {
+		out := outerNode(n)
+		around[out] = append(around[out], n)
+	}
+	at := map[*Node]int{}
+	for _, out := range from {
+		ts, none := listed(d, b, around[out])
+		for _, name := range none {
+			if !slices.Contains(missing, name) {
+				missing = append(missing, name)
+			}
+		}
+		for _, t := range ts {
+			i, ok := at[t.node]
+			if !ok {
+				i = len(targets)
+				at[t.node] = i
+				targets = append(targets, bindTarget{t.node, 0})
+			}
+			targets[i].times += t.times
+		}
+	}
+	return targets, missing
+}
+
+// nestedFrom is, for each place of a directive whose target is the module def
+// nested around it, the node that def is declared in. nested is false for a module
+// that is not nested, which is the same everywhere.
+func (e *elaborator) nestedFrom(def *sema.Definition, place bindPlace) (from []*Node, nested bool) {
+	s, ok := e.model.DefinitionScope(def)
+	if !ok || definitionOf(s.Parent) == nil {
+		return nil, false
+	}
+	for _, n := range place.in {
+		for n != nil && n.Scope != s.Parent {
+			if n.Kind == KindBlock {
+				n = n.Parent
+			} else {
+				n = outerNode(n)
+			}
+		}
+		if n != nil {
+			from = append(from, n)
+		}
+	}
+	return from, true
+}
+
+// listed is which of base, the instances of its target, b binds into: all, which
+// may be none, or those it lists, one listed twice being there twice.
+func listed(d *Design, b *ast.Bind, base []*Node) (targets []bindTarget, missing []string) {
+	if len(b.Instances) == 0 {
+		for _, n := range base {
+			targets = append(targets, bindTarget{n, 1})
+		}
+		return targets, nil
+	}
+	is := make(map[*Node]bool, len(base))
+	for _, n := range base {
+		is[n] = true
+	}
+	at := map[*Node]int{}
+	add := func(n *Node) {
+		i, ok := at[n]
+		if !ok {
+			i = len(targets)
+			at[n] = i
+			targets = append(targets, bindTarget{n, 0})
+		}
+		targets[i].times++
 	}
 	for _, name := range b.Instances {
 		path := splitPath(strings.TrimSpace(name))
-		if ref, ok := d.ResolveHier(path); ok && ref.Sym == nil && slices.Contains(base, ref.Node) {
-			targets = append(targets, ref.Node)
+		if ref, ok := d.ResolveHier(path); ok && ref.Sym == nil && is[ref.Node] {
+			add(ref.Node)
 			continue
 		}
-		had := len(targets)
+		found := false
 		for _, n := range base {
 			if t := n.Find(strings.TrimSpace(name)); t != nil && t.Kind == KindInstance {
-				targets = append(targets, t)
+				add(t)
+				found = true
 			}
 		}
-		if len(targets) == had {
+		if !found {
 			missing = append(missing, name)
 		}
 	}
