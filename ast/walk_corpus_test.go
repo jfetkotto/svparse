@@ -442,7 +442,7 @@ module m;
   timeunit 1ns / 1ps;
   timeprecision 10ps;
   defparam u1.W = 8, u2.sub[1].W = 4;
-  bind top.u1 : a.b, c checker_t chk (.clk(clk));
+  bind u1_mod : a.b, c checker_t chk (.clk(clk));
   bind m other_t o (.x(x));
   let max(a, b = 1) = a > b ? a : b;
   alias w1 = w2 = w3;

@@ -1226,3 +1226,18 @@ func TestNullPorts(t *testing.T) {
 		}
 	}
 }
+
+// Only a bind_target_instance is a hierarchical name (LRM 23.11, Syntax 23-9).
+func TestBindTargetScopeIsAName(t *testing.T) {
+	mustReport(t,
+		"bind top.a : top.a chk u();",
+		"bind a[0] : top.a chk u();",
+		"module m; bind top.a[1] : b chk u(); endmodule",
+	)
+	mustAccept(t,
+		"bind m : top.a, top.b[1].c chk u();",
+		"bind top.a[1] chk u();",
+		"bind $root.top.a chk u();",
+		"bind \\m.n : top.a chk u();",
+	)
+}

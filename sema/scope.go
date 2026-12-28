@@ -376,6 +376,17 @@ func (m *Model) NestedDefinition(from *Scope, name string) (*Definition, bool) {
 	return sym.Child.nestedDef, true
 }
 
+// BindTarget is the module or interface that the target of n, written in scope s,
+// names, if it names one rather than an instance (LRM 23.11). It is looked for as
+// the name of any other: a nested one is seen only within the element that declares
+// it (LRM 3.13, 23.4).
+func (m *Model) BindTarget(s *Scope, n *ast.Bind) (*Definition, bool) {
+	if def, ok := m.NestedDefinition(s, n.Target); ok {
+		return def, true
+	}
+	return m.comp.Lookup(n.Target)
+}
+
 // ScopeOf returns the scope opened by a declaration or statement node: a
 // container, package, class, function, task, named block, generate block,
 // covergroup, property, sequence or clocking block.

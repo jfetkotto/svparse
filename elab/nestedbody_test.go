@@ -299,6 +299,38 @@ var bindRuleRows = []nestedRow{
 
 func TestBindRules(t *testing.T) { checkNestedRows(t, bindRuleRows) }
 
+// bindTargetRows are what a bind may name as its target, and bind into it (LRM
+// 23.11): only an interface or a checker goes into an interface, and a nested
+// module is named only where its name is visible (LRM 3.13).
+var bindTargetRows = []nestedRow{
+	{"a module into an interface, by name", "module chk; endmodule\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m chk c();", []int{4}, ""},
+	{"a module into an interface, by instance", "module chk; endmodule\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind top.b chk c();", []int{4}, ""},
+	{"a module into an interface, by a list", "module chk; endmodule\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m : top.a, top.b chk c();", []int{4}, ""},
+	{"a program into an interface, by name", "program chk; endprogram\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m chk c();", []int{4}, "slang accepts a program"},
+	{"a program into an interface, by instance", "program chk; endprogram\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind top.b chk c();", []int{4}, "slang accepts a program"},
+	{"a program into an interface, by a list", "program chk; endprogram\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m : top.a, top.b chk c();", []int{4}, "slang accepts a program"},
+	{"a interface into an interface, by name", "interface chk; endinterface\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m chk c();", nil, ""},
+	{"a interface into an interface, by instance", "interface chk; endinterface\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind top.b chk c();", nil, ""},
+	{"a interface into an interface, by a list", "interface chk; endinterface\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m : top.a, top.b chk c();", nil, ""},
+	{"a checker into an interface, by name", "checker chk; endchecker\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m chk c();", nil, ""},
+	{"a checker into an interface, by instance", "checker chk; endchecker\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind top.b chk c();", nil, ""},
+	{"a checker into an interface, by a list", "checker chk; endchecker\ninterface m; int k; endinterface\nmodule top; m a(); m b(); endmodule\nbind m : top.a, top.b chk c();", nil, ""},
+	{"a module into a nested interface", "module chk; endmodule\nmodule top; interface m; endinterface m a();\nbind m chk c(); endmodule", []int{3}, ""},
+	{"a checker declared in the interface", "module chk; endmodule\ninterface m; checker chk; endchecker endinterface\nmodule top; m a(); endmodule\nbind m chk c();", nil, ""},
+	{"an unknown one into an interface", "interface m; endinterface\nmodule top; m a(); endmodule\nbind m\n chk c();", []int{4}, ""},
+	{"a nested module from outside", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule n x(); endmodule\nmodule top; a u(); endmodule\nbind n chk c(k);", []int{4}, ""},
+	{"a nested module from outside, by a list", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule n x(); endmodule\nmodule top; a u(); endmodule\nbind n : top.u.x chk c(k);", []int{4}, ""},
+	{"a nested module from another", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule endmodule module b; module n; int j; endmodule endmodule\nmodule top; a u(); b w(); endmodule\nbind n chk c(k);", []int{4}, ""},
+	{"a nested module by a path", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule n x(); endmodule\nmodule top; a u(); endmodule\nbind top.u.x chk c(k);", nil, ""},
+	{"an implicit instance by a path", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule endmodule\nmodule top; a u(); endmodule\nbind top.u.n chk c(k);", nil, ""},
+	{"a nested module where it is declared", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule n x(); bind n chk c(k); endmodule\nmodule top; a u(); endmodule\n", nil, ""},
+	{"a nested module from one beside it", "module chk(input int q); endmodule\nmodule a; module n; int k; endmodule n x(); module z; bind n chk c(k); endmodule endmodule\nmodule top; a u(); endmodule\n", nil, ""},
+	{"a visible nested module with no instance", "module chk(input int q); endmodule\nmodule a; module n(input i); int k; endmodule bind n chk c(k); endmodule\nmodule top; a u(); endmodule", nil, ""},
+	{"a list after the name of an instance", "module m; endmodule module chk; endmodule\nmodule top; m a(); endmodule\nbind a : top.a chk c();", []int{3}, ""},
+}
+
+func TestBindTargets(t *testing.T) { checkNestedRows(t, bindTargetRows) }
+
 // Binds that make targets for each other, and implicit instances that hold them,
 // neither go on without end nor report the same thing for each step.
 func TestBindGrowth(t *testing.T) {

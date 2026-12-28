@@ -238,6 +238,11 @@ func (p *parser) parseBind() ([]ast.Decl, bool) {
 		return []ast.Decl{n}, true
 	}
 	if p.peek().Kind == token.KindColon {
+		if p.pos > start+2 {
+			// Only a bind_target_instance is a hierarchical name; before the
+			// ':' stands a bind_target_scope.
+			p.softErrorf(p.toks[start+1], "23.11", "the target before ':' is the name of a module or interface, not a hierarchical name")
+		}
 		p.advance()
 		for {
 			name, ok := p.hierNameText()

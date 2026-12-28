@@ -270,6 +270,7 @@ func FuzzParseNeverPanics(f *testing.F) {
 		"and #(1,2) (strong0, weak1) g1 (o, a), (o2, a2);",
 		"nand (",
 		"bind top.u1 : a.b chk c (.x(x));",
+		"bind u1_mod : a.b chk c (.x(x));",
 		"clocking cb @(posedge clk); default input #1step output #0; input a; endclocking",
 		"config c; design lib.top; default liblist l; endconfig",
 		"export \"DPI-C\" c = function f;",

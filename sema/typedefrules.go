@@ -121,11 +121,11 @@ func (b *binder) automaticMember(first, sym *Symbol) bool {
 
 // bindRules checks that an instance a bind adds takes a name its target does
 // not already use (LRM 23.11).
-func (c *nameChecker) bindRules(n *ast.Bind) {
+func (c *nameChecker) bindRules(s *Scope, n *ast.Bind) {
 	if c.suppress > 0 || n.Inst == nil || n.Target == "" {
 		return
 	}
-	def, ok := c.m.comp.Lookup(n.Target)
+	def, ok := c.m.BindTarget(s, n)
 	if !ok {
 		return
 	}

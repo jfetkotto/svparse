@@ -170,7 +170,7 @@ type boundName struct {
 // with that of another bind, or with one the target has (LRM 23.11). Where the
 // target is named as a module its own names are checked by sema.CheckNames.
 func (e *elaborator) bindInto(t *Node, b *ast.Bind, names map[boundName]*ast.Bind, places map[*ast.Bind]bindPlace) {
-	_, byModule := e.comp.Lookup(b.Target) // as CheckNames does
+	_, byModule := e.boundModule(b) // as CheckNames does
 	for i := range b.Inst.Instances {
 		in := &b.Inst.Instances[i]
 		if in.Name == "" {
@@ -205,6 +205,9 @@ func (e *elaborator) checkBind(d *Design, b *ast.Bind, places map[*ast.Bind]bind
 	if !places[b].certain {
 		return
 	}
+	if len(missing) == 0 && e.wrongInInterface(b, targets) {
+		e.errorf(diag.CodeInvalidInstance, "23.11", b.Inst.Pos(), "only an interface or a checker can be bound into an interface, not %s", b.Inst.ModuleType)
+	}
 	if len(targets) > 0 && places[b].times > 1 && !places[b].local {
 		e.errorf(diag.CodeDuplicateDeclaration, "23.11", b.Pos(), "the bind directive is in the design %d times, and its instances clash", places[b].times)
 	}
@@ -214,6 +217,28 @@ func (e *elaborator) checkBind(d *Design, b *ast.Bind, places map[*ast.Bind]bind
 			return
 		}
 	}
+}
+
+// wrongInInterface reports whether b binds a module or program into an interface
+// (LRM 23.11, footnote 4 of Syntax 23-9). The name of what is bound is looked for
+// from the target (LRM 23.11).
+func (e *elaborator) wrongInInterface(b *ast.Bind, targets []*Node) bool {
+	into, ok := e.boundModule(b)
+	if !ok && len(targets) > 0 {
+		into, ok = targets[0].Def, true
+	}
+	if !ok || into == nil || into.Kind != sema.DefInterface {
+		return false
+	}
+	s, _ := e.model.DefinitionScope(into)
+	def, ok := e.model.NestedDefinition(s, b.Inst.ModuleType)
+	if !ok {
+		if e.comp.IsChecker(b.Inst.ModuleType) {
+			return false // one declared there hides a module elsewhere
+		}
+		def, ok = e.comp.Lookup(b.Inst.ModuleType)
+	}
+	return ok && (def.Kind == sema.DefModule || def.Kind == sema.DefProgram)
 }
 
 // boundAbove is the directive that made n or an instance around it, or nil.
@@ -298,7 +323,8 @@ func (e *elaborator) bindPlaces(d *Design) map[*ast.Bind]bindPlace {
 	return out
 }
 
-// bindDirectives lists the bind directives of the compilation.
+// bindDirectives lists the bind directives of the compilation, but for those that
+// the parser reported: a list of instances goes with the name of a module.
 func (e *elaborator) bindDirectives() []*ast.Bind {
 	var binds []*ast.Bind
 	for _, f := range e.comp.Files() {
@@ -308,7 +334,7 @@ func (e *elaborator) bindDirectives() []*ast.Bind {
 				open = open[:len(open)-1]
 				return true
 			}
-			if b, ok := n.(*ast.Bind); ok && b.Inst != nil {
+			if b, ok := n.(*ast.Bind); ok && b.Inst != nil && (len(b.Instances) == 0 || !hierarchical(b.Target)) {
 				binds = append(binds, b)
 				for i := len(open) - 1; i >= 0; i-- {
 					switch open[i].(type) {
@@ -328,37 +354,46 @@ func (e *elaborator) bindDirectives() []*ast.Bind {
 	return binds
 }
 
+// hierarchical reports whether the target name is more than one identifier: "a.b"
+// or "a[0]".
+func hierarchical(name string) bool {
+	if strings.HasPrefix(name, "\\") { // an escaped one ends at white space (LRM 5.6.1)
+		if i := strings.IndexAny(name, " \t\r\n"); i >= 0 {
+			name = name[i:]
+		} else {
+			return false
+		}
+	}
+	return strings.ContainsAny(name, ".[")
+}
+
 // boundModule is the module that the target of b names where b is written, if
 // it names one.
 func (e *elaborator) boundModule(b *ast.Bind) (*sema.Definition, bool) {
+	var s *sema.Scope
 	if in := e.bindIn[b]; in != nil {
-		if s, ok := e.model.ScopeOf(in); ok {
-			if def, ok := e.model.NestedDefinition(s, b.Target); ok {
-				return def, true
-			}
-		}
+		s, _ = e.model.ScopeOf(in)
 	}
-	return e.comp.Lookup(b.Target)
+	return e.model.BindTarget(s, b)
 }
 
 // bindTargets finds the nodes a bind directive adds its instance to. The target
 // is a module name (all its instances) or a hierarchical instance name; with
 // "bind m : top.a, top.b ..." it is those of the instances of m that the names
-// reach (LRM 23.11). A name that reaches none is looked for in each instance of
-// m, which the LRM does not say. missing are the names of b that
+// reach (LRM 23.11). The name of a module nested where the directive cannot see
+// it means nothing there (LRM 3.13). A name that reaches none is looked for in
+// each instance of m, which the LRM does not say. missing are the names of b that
 // lead nowhere.
 func (e *elaborator) bindTargets(d *Design, b *ast.Bind) (targets []*Node, missing []string) {
-	// A module of that name nested where the directive cannot see it is another
-	// (LRM 23.4). If there is no other, it is still taken to be meant.
 	def, visible := e.boundModule(b)
 	var base []*Node
 	d.Walk(func(n *Node) bool {
-		if n.Kind == KindInstance && n.Def != nil && (n.Def == def || !visible && ident.Same(n.Def.Name, b.Target)) {
+		if n.Kind == KindInstance && visible && n.Def == def {
 			base = append(base, n)
 		}
 		return true
 	})
-	if len(base) == 0 {
+	if len(base) == 0 && len(b.Instances) == 0 {
 		if ref, ok := d.ResolveHier(splitPath(b.Target)); ok && ref.Sym == nil && ref.Node.Kind == KindInstance {
 			base = []*Node{ref.Node}
 		}
