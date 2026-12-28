@@ -163,10 +163,12 @@ func (b *binder) looksAt(t *Class) bool {
 	if cl, ok := t.scope.nodeClass(); !ok || len(cl.Params) > 0 {
 		return false
 	}
-	// A class of a design element is only named in that element, whose
-	// environment has the values if it is not that of a specialization.
+	// In the design element that declares the class, the environment has the
+	// values if it is not that of a specialization. A handle can be reached from
+	// anywhere else, by a hierarchical name or through an interface (LRM 23.6,
+	// 25.9), where the parameters of that element have no value or another one.
 	here := func(p *Symbol) bool {
-		return p.Scope.Kind != ScopeClass && (b.env == nil || b.env.chain == nil && !b.env.gives(p))
+		return p.Scope.Kind != ScopeClass && (b.env == nil || b.env.chain == nil && !b.env.gives(p)) && b.env.sees(p.Scope)
 	}
 	for p, v := range t.params {
 		if !here(p) {
@@ -183,6 +185,13 @@ func (b *binder) looksAt(t *Class) bool {
 		}
 	}
 	return true
+}
+
+// sees reports whether s is in no design element, or in the one that env is known
+// to be of an instance of.
+func (env *Env) sees(s *Scope) bool {
+	e, d := s.element(), env.instanceOf()
+	return e == nil || d != nil && (d == e.Def || d == e.nestedDef)
 }
 
 // valueOf is the value env gives the parameter or genvar sym.

@@ -47,7 +47,35 @@ note under it. The history of how v2.0.1 was built is in git.
       out its other items as an `if` does (LRM 12.5.2), and the expression of a
       modport (LRM 25.5.4), a signal of a clocking block (LRM 14.3) and a function
       called by a hierarchical path (LRM 13.4.1) have the types of the instance
-      they are reached in.
+      they are reached in. So has a member of an object of a class declared in
+      another instance (LRM 23.6, 25.9; `looksAt` in `sema/specmember.go`).
+- [ ] `bugfix/instance-named-outside-the-design`: a class or function of the
+      compilation unit may name what is in an instance (LRM 23.6), but is checked
+      with no place in the hierarchy (`checkOutsideDesign` in `elab`), so the name
+      has the types of the module's defaults. False errors in `x = top.m.e` (LRM
+      7.6), `top.m.e = '{1, 2, 3, 4, 5}` (LRM 10.9) and `r(top.m.d)` for a `ref`
+      formal (LRM 13.5.2), where top.m gives a size another value than the
+      default. The width in a stream (LRM 11.4.14, 11.4.14.3) is left unjudged
+      where a parameter decides it, so a real error is missed there.
+- [ ] `bugfix/bits-of-a-hierarchical-name`: `$bits` of a name in another instance
+      has the size for the defaults where a constant is needed: `localparam int A =
+      $bits(m.d);` with `m` of `mm #(5)`, and a member `logic [$bits(s.x)-1:0] q;`
+      of a class, when it is reached from outside the module (`m.k.q`), which can
+      be a false error of LRM 11.4.14.3. slang rejects any hierarchical name in
+      `$bits`; whether one is constant (LRM 6.20.2, 11.2.1, 20.6.2) needs a ruling
+      first.
+- [ ] `bugfix/objects-with-no-type-by-path`: a stream (LRM 11.4.14) is not judged
+      for an element of an array or queue of handles in an object of another
+      instance (`m.o.arr[1].q`), or for an object of a class declared in a loop
+      generate block, named in its own module (`h[1].hk.hq`).
+- [ ] `bugfix/ref-argument-of-a-packed-select`: a member of a packed structure, a
+      bit or a part of a vector given to a `ref` formal is not reported: only a
+      variable, a class property, a member of an unpacked structure and an element
+      of an unpacked array may be (LRM 13.5.2). slang reports each.
+- [ ] `perf/bodies-that-call-by-a-path`: a module that calls a function by a
+      hierarchical path is checked for each of its instances, not once for all with
+      the same parameters, because what it calls depends on where it is
+      (`usedHierarchy`, LRM 23.8). tnoc is linted in 557 ms for 512 before.
 - [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
       worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
       0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`

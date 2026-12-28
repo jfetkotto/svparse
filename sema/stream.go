@@ -138,9 +138,7 @@ func (c *checker) streamAssign(s *Scope, lhs, rhs ast.Expr, reach Reach) {
 		if c.silent(s, reach) {
 			return
 		}
-		if x, _ := c.ask().Bind(s, lhs); x != nil {
-			c.checkStream(s, x.Type(), from)
-		}
+		c.checkStream(s, c.operandType(s, lhs), from)
 	}
 }
 
@@ -244,11 +242,7 @@ func (c *checker) streamed(s *Scope, e ast.Expr) streamWidth {
 		if _, with := e.(*ast.WithRange); with {
 			return streamWidth{}
 		}
-		x, _ := c.ask().Bind(s, e)
-		if x == nil {
-			return streamWidth{}
-		}
-		return streamedType(x.Type())
+		return streamedType(c.operandType(s, e))
 	}
 	w := streamWidth{ok: true, exact: true, integral: true}
 	for _, el := range st.Elems {
@@ -259,6 +253,30 @@ func (c *checker) streamed(s *Scope, e ast.Expr) streamWidth {
 		w = w.plus(of)
 	}
 	return w
+}
+
+// operandType is the type of e, or nil. Code in no design element, a class of the
+// compilation unit, say, may name a signal of an instance (LRM 23.6), but has no
+// place in the hierarchy to find that instance from: the name is then typed with
+// the defaults of its module, which the instance may override. The type is there
+// the one it has whatever the parameters are.
+func (c *checker) operandType(s *Scope, e ast.Expr) Type {
+	outside := c.in != nil && !c.in.undecided() && c.in.env.instanceOf() == nil
+	met := c.in != nil && c.in.hierarchical
+	if outside {
+		c.in.hierarchical = false
+	}
+	x, _ := c.ask().Bind(s, e)
+	if outside {
+		if c.in.hierarchical {
+			x, _ = c.m.undecided().Bind(s, e)
+		}
+		c.in.hierarchical = c.in.hierarchical || met
+	}
+	if x == nil {
+		return nil
+	}
+	return x.Type()
 }
 
 // streamedType is the width of a value of type t in a stream.
