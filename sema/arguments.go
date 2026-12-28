@@ -211,7 +211,7 @@ func (b *binder) formalType(sym *Symbol, i int, by *calledBy) (t Type, sure bool
 		return b.refFormal(sym, i), true
 	}
 	if len(by.path) > 1 {
-		if first := b.scope.Lookup(by.path[0]).Symbol; first == nil || first.Kind == SymInstance || definitionScope(sym.Scope) != definitionScope(b.scope) {
+		if first := b.scope.Lookup(by.path[0]).Symbol; first == nil || b.scope.crossesInstance(by.path) || definitionScope(sym.Scope) != definitionScope(b.scope) {
 			return b.formalAt(sym, i, first, by.path, by.at)
 		}
 	}
@@ -258,7 +258,7 @@ func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f f
 		return f(b)
 	}
 	first := b.scope.Lookup(path[0]).Symbol
-	if first != nil && first.Kind != SymInstance && definitionScope(sym.Scope) == definitionScope(b.scope) {
+	if first != nil && !b.scope.crossesInstance(path) && definitionScope(sym.Scope) == definitionScope(b.scope) {
 		return f(b)
 	}
 	if !b.astray {
@@ -267,6 +267,26 @@ func (b *binder) calledAt(sym, part *Symbol, path []string, at ast.Position, f f
 		}
 	}
 	return Invalid
+}
+
+// crossesInstance reports whether the hierarchical name path, written in s, goes
+// through an instance or starts at the top: what it names is then of another
+// instance than s, though maybe of the same module (LRM 23.6).
+func (s *Scope) crossesInstance(path []string) bool {
+	sym := s.Lookup(path[0]).Symbol
+	for _, name := range path[1:] {
+		if sym == nil {
+			return sameName(path[0], "$root")
+		}
+		if sym.Kind == SymInstance {
+			return true
+		}
+		if sym.Child == nil {
+			return false
+		}
+		sym, _ = sym.Child.Own(name)
+	}
+	return false
 }
 
 // typeAt is what f finds, in the instance that the hierarchical name path reaches

@@ -116,3 +116,40 @@ func TestGateArrayOfASize(t *testing.T) {
 		}
 	}
 }
+
+// A name through an instance is of that instance, also where it is one of the
+// module the name is written in (LRM 23.6, 23.10).
+func TestNamesIntoAnotherInstanceOfTheModule(t *testing.T) {
+	const decls = `module k #(int N = D) (); s #(N) sub (); endmodule
+module s #(int N = D) (); logic [N-1:0] x; if (1) begin : b logic [N-1:0] y; end
+  function automatic logic [N-1:0] f(); return 0; endfunction function automatic void r(ref logic [N-1:0] v); endfunction
+  if (N == 5) begin : g INST logic [W-1:0] e; USE end endmodule
+module m; s #(5) u (); endmodule`
+	for _, p := range []struct{ inst, path string }{
+		{"s #(I) sub ();", "sub."},
+		{"if (1) begin : h s #(I) sub (); end", "h.sub."},
+		{"k #(I) i ();", "i.sub."},
+		{"s #(I) sub ();", "$root.m.u.g.sub."},
+		{"", "s."}, // the instance itself
+		{"", "m.u."},
+	} {
+		for _, use := range []string{"initial {>>{e}} = Px;", "initial {>>{e}} = Pb.y;", "initial {>>{e}} = Pf();", "initial {>>{e}} = $bits(Px)'(1);", "initial Pr(e);"} {
+			for _, def := range []int{2, 3, 8} {
+				for _, given := range []int{3, 8} {
+					for _, w := range []int{3, 5, 8} {
+						src := strings.NewReplacer("INST", p.inst, "USE", strings.ReplaceAll(use, "P", p.path)).Replace(decls)
+						src = strings.NewReplacer("= D", fmt.Sprint("= ", def), "(I)", fmt.Sprintf("(%d)", given), "W-1", fmt.Sprint(w-1)).Replace(src)
+						n := given
+						if p.inst == "" {
+							n = 5
+						}
+						wrong := w > n || strings.HasSuffix(use, "r(e);") && w != n
+						if ds := judged(t, src, false); (len(ds) > 0) != wrong {
+							t.Errorf("%d wide for %d: wrong is %v, got %v\n%s", w, n, wrong, ds, src)
+						}
+					}
+				}
+			}
+		}
+	}
+}

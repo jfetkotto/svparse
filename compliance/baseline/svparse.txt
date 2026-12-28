@@ -545,7 +545,7 @@ slang/lookup/error-for-hierarchical-reference-to-automatic-variable	false-accept
 slang/lookup/explicit-exports-of-the-same-name-from-different-packages-co	false-accept missing=14	slang-corpus/package-import-export-rules
 slang/lookup/genblk-access-not-allowed	false-accept missing=7	slang-corpus/unnamed-generate-block-referenced
 slang/lookup/generate-array-indexing-errors	false-accept missing=7,8	slang-corpus/hierarchical-name-rules
-slang/lookup/hierarchical-names-in-constant-functions	wrong-line missing=13 extra=16	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/constant-function-restrictions
+slang/lookup/hierarchical-names-in-constant-functions	wrong-line extra=16	svparse-module-without-parameter-default-elaborated-as-top
 slang/lookup/hierarchical-reference-in-ce	wrong-line missing=16,21 extra=11	slang-corpus/constant-function-restrictions, slang-corpus/not-bugs
 slang/lookup/import-collision-on-a-dotted-name-reported-once	wrong-line missing=8 extra=10	the same damage, reported on other lines (slang-corpus/README)
 slang/lookup/instance-array-indexing-errors	wrong-line missing=11,13,17,20,22,24	slang-corpus/not-bugs, slang-corpus/select-after-range-select, slang-corpus/hierarchical-name-rules

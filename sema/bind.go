@@ -707,8 +707,9 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 			if sym != nil && sym.Kind == SymVariable && b.automaticMember(first, sym) {
 				b.errorf(diag.CodeInvalidExpression, "6.21", e.Pos(), "%q is an automatic variable and cannot be named hierarchically", sym.Name)
 			}
+			away := sym != nil && (definitionScope(sym.Scope) != definitionScope(b.scope) || b.scope.crossesInstance(path))
 			var reached *Env
-			if sym == nil && first == nil || sym != nil && definitionScope(sym.Scope) != definitionScope(b.scope) {
+			if sym == nil && first == nil || away {
 				if b.hierarchical != nil {
 					*b.hierarchical = true
 				}
@@ -723,7 +724,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 			}
 			if sym != nil {
 				nb := b
-				if reached != nil || definitionScope(sym.Scope) != definitionScope(b.scope) {
+				if reached != nil || away || definitionScope(sym.Scope) != definitionScope(b.scope) {
 					// Into another instance (LRM 23.6): its parameters are
 					// that instance's, which only elaboration knows. It says
 					// for an interface instance; otherwise the name is typed
