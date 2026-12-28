@@ -47,7 +47,7 @@ func (e *elaborator) checkNestedDrivers(d *Design) {
 				add(nil, id) // once for each scope: the whole design is one place
 			}
 		}
-		for o := around(n); o != nil; o = around(o) {
+		for o := n; o != nil; o = around(o) {
 			if nd.Has(o.Scope) {
 				add(o, id)
 			}

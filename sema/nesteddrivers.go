@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 )
@@ -9,7 +11,8 @@ import (
 // variable that a nested module, interface or program writes from inside, when
 // the source does not say that the element has an instance (LRM 23.4), as when a
 // generate construct decides on it (LRM 27.4, 27.5). What it writes is a driver
-// (LRM 6.5) if there is one, which elaboration knows.
+// (LRM 6.5) if there is one, which elaboration knows. So is an output port of a
+// nested element, wherever its instance is.
 //
 // It is made for one elaboration, and is not safe for concurrent use.
 type NestedDrivers struct {
@@ -35,7 +38,7 @@ func (m *Model) NestedDrivers(stopped func() bool) *NestedDrivers {
 	places := &nestedPlaces{m: m}
 	roots := map[*Definition]bool{}
 	for s := range m.nestedScopes {
-		if root := definitionScope(s); root != nil && !roots[root.Def] && !places.always(s) {
+		if root := definitionScope(s); root != nil && !roots[root.Def] && (!places.always(s) || m.drives(s.nestedDef)) {
 			roots[root.Def] = true
 		}
 	}
@@ -44,6 +47,9 @@ func (m *Model) NestedDrivers(stopped func() bool) *NestedDrivers {
 	}
 	d := &NestedDrivers{m: m, in: map[*Scope][]*Symbol{}, writes: map[*Symbol][]write{}, done: map[placedWrite]bool{}}
 	unplaced := func(w write, home *Scope) bool {
+		if w.open {
+			return true
+		}
 		for s := w.scope; s != nil && s != home; s = s.Parent {
 			if s.nestedDef != nil && !places.always(s) {
 				return true
@@ -101,11 +107,16 @@ func (m *Model) NestedDrivers(stopped func() bool) *NestedDrivers {
 		}
 		d.in[home] = append(d.in[home], sym)
 		d.writes[sym] = ws
-		for _, cf := range m.driverConflicts(source.writes[sym], places) {
+		for _, cf := range m.sourceConflicts(source.writes[sym], places, func() []write { return ws }) {
 			d.done[placedWrite{sym, cf.late.proc, cf.late.at}] = true
 		}
 	}
 	return d
+}
+
+// drives reports whether def has a port that may drive what is connected to it.
+func (m *Model) drives(def *Definition) bool {
+	return slices.ContainsFunc(m.Header(def).Ports, func(p ast.Port) bool { return p.Direction != ast.DirInput })
 }
 
 // homeOf is the scope of the design element or generate block whose instances

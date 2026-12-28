@@ -65,6 +65,7 @@ type checker struct {
 
 	set      diag.Set
 	writes   map[*Symbol][]write
+	open     bool            // of what recordWrite records, see write.open
 	external map[string]bool // see externalDefinitions
 	order    []*Symbol       // symbols in the order they were first written, for determinism
 }
@@ -77,9 +78,12 @@ type write struct {
 	// unplaced is set on a write in a nested element that may have no instance,
 	// when elaboration has said that it has one (see NestedDrivers).
 	unplaced bool
-	path     []step // which part, when not whole (see writePath)
-	at       ast.Position
-	scope    *Scope // where the write is, for exclusiveBranches
+	// open is set on one that only elaboration can compare where a generate
+	// construct or an overridable parameter has a say (see sourceConflicts).
+	open  bool
+	path  []step // which part, when not whole (see writePath)
+	at    ast.Position
+	scope *Scope // where the write is, for exclusiveBranches
 }
 
 type procInfo struct {
@@ -946,6 +950,8 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 		return
 	}
 	head := c.m.headerOf(ds, cont)
+	nested := def.nested != nil
+	defer func() { c.open = false }()
 	for i := range n.Instances {
 		inst := &n.Instances[i]
 		var wildcard *ast.PortConnection
@@ -982,10 +988,12 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				e = id
 			}
 			if e != nil {
+				c.open = nested || conn.Name == "" && (cont.WildcardPorts || len(head.NullPorts) > 0)
 				c.recordDriver(s, &procInfo{"port", conn}, e)
 			}
 		}
 		if wildcard != nil {
+			c.open = nested || cont.WildcardPorts
 			c.wildcardDrivers(s, ds, head, wildcard, named)
 		}
 	}
@@ -1058,7 +1066,7 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scop
 	if _, seen := c.writes[sym]; !seen {
 		c.order = append(c.order, sym)
 	}
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, at: at, scope: s})
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, open: c.open, path: path, at: at, scope: s})
 }
 
 func exclusiveKind(kind string) bool {
@@ -1082,11 +1090,73 @@ func before(a, b ast.Position) bool {
 // naming the earliest write it conflicts with (see driverConflicts).
 func (c *checker) drivers() {
 	places := &nestedPlaces{m: c.m}
+	var fixed map[*Scope]*checker
 	for _, sym := range c.order {
-		for _, cf := range c.m.driverConflicts(c.writes[sym], places) {
+		for _, cf := range c.m.sourceConflicts(c.writes[sym], places, func() []write {
+			root := definitionScope(sym.Scope)
+			if root != nil && root.Def.Kind == DefPackage {
+				root = nil // any module may write it, as one of $unit
+			}
+			g := fixed[root]
+			if g == nil {
+				if fixed == nil {
+					fixed = map[*Scope]*checker{}
+				}
+				g = &checker{m: c.m, in: c.m.undecided(), quiet: true, writes: map[*Symbol][]write{}}
+				for _, def := range c.m.comp.Definitions() {
+					if s, ok := c.m.DefinitionScope(def); ok && (root == nil || s == root) {
+						g.gather(s, []ast.Decl{def.Decl})
+					}
+				}
+				fixed[root] = g
+			}
+			return g.writes[sym]
+		}) {
 			c.set.Add(cf.diagnostic(sym))
 		}
 	}
+}
+
+// sourceConflicts are the conflicts of the writes ws of one variable that the
+// source shows. The default parameters stand for those of every instance here,
+// which is wrong of an index that an override changes or a loop it leaves with no
+// iterations. An open write is compared only where that has no say: with fixed, the
+// writes of the variable with no value for a parameter that may be overridden, and
+// where neither write is in a generate construct (LRM 23.10, 27.3).
+func (m *Model) sourceConflicts(ws []write, places *nestedPlaces, fixed func() []write) []conflict {
+	isOpen := func(w write) bool { return w.open }
+	if !slices.ContainsFunc(ws, isOpen) {
+		return m.driverConflicts(ws, places) // nearly always
+	}
+	out := m.driverConflicts(slices.DeleteFunc(slices.Clone(ws), isOpen), places)
+	if len(m.driverConflicts(ws, places)) == 0 {
+		return out
+	}
+	type key struct {
+		proc ast.Node
+		at   ast.Position
+	}
+	have, done := map[key]bool{}, map[key]bool{}
+	for _, w := range ws {
+		have[key{w.proc, w.at}] = true
+	}
+	for _, cf := range out {
+		done[key{cf.late.proc, cf.late.at}] = true
+	}
+	sure := slices.DeleteFunc(slices.Clone(fixed()), func(w write) bool {
+		for s := w.scope; s != nil; s = s.Parent {
+			if s.Kind == ScopeGenerate {
+				return true
+			}
+		}
+		return !have[key{w.proc, w.at}]
+	})
+	for _, cf := range m.driverConflicts(sure, places) {
+		if !done[key{cf.late.proc, cf.late.at}] {
+			out = append(out, cf)
+		}
+	}
+	return out
 }
 
 func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
