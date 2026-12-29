@@ -121,7 +121,8 @@ note under it. The history of how v2.0.1 was built is in git.
       a choice of svparse (`sema/driverguards.go`). In an always_comb, always_latch
       or always_ff it counts where the text alone shows that two procedures written
       separately assign the same part, as 9.2.2.2.2 and 9.2.2.4 read literally; it
-      does not where that takes the values of an instance or iteration, or between
+      does not where that takes the values of an instance or iteration, or that of a
+      constant or macro that a generate condition names, or between
       copies of one procedure, for which 10.4 is followed. In an initial or a plain
       always it does not count. slang leaves it out everywhere. The result, arguments and variables of a static function are
       shared by all its calls (LRM 13.4.2), so an always_comb, always_latch or

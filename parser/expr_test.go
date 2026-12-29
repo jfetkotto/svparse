@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -473,6 +474,24 @@ func FuzzParseExprNeverPanics(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestLiteralFromMacro tells a value that a macro gives from one that is written out: the
+// actual argument of a macro is written where it is used.
+func TestLiteralFromMacro(t *testing.T) {
+	toks, _ := preprocessor.Preprocess("t.sv", "`define W 8\n`define S(a) a + 7\nmodule m; localparam P = `W + 1 + `S(3) + `W'd2; endmodule", nil)
+	file, _ := Parse("t.sv", toks)
+	got := map[string]bool{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.Literal); ok {
+			got[lit.Text] = lit.FromMacro
+		}
+		return true
+	})
+	want := map[string]bool{"8": true, "1": false, "3": false, "7": true, "8'd2": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
 }
 
 // TestMacroSizedLiteral joins a size a macro gives with the based value after

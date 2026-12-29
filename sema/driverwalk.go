@@ -264,7 +264,7 @@ func (w *loopWalk) loop(l *walkNode) {
 	if l.own < len(n.InitDecls) || l.own == 0 {
 		l.vars, l.own = around, 0 // one may decide on the others
 	}
-	if l.own == 1 && len(w.c.control(n, w.scopeOf(n)).outer) > 0 {
+	if l.own == 1 && len(w.c.control(n, l.s).outer) > 0 {
 		l.within = w.c.plainLoop(n, l.vars[l.first], around)
 	}
 }
@@ -345,7 +345,7 @@ func (w *loopWalk) ready(g *walkNode) {
 		if n.Pattern != nil {
 			return
 		}
-	case *ast.Conditional, *ast.Binary, *ast.While, *ast.Wait, *ast.ImmediateAssert:
+	case *ast.Conditional, *ast.Binary, *ast.While, *ast.For, *ast.Wait, *ast.ImmediateAssert:
 	default:
 		return
 	}
@@ -571,8 +571,8 @@ func (w *loopWalk) sameEach(exits bool) bool {
 		}
 	}
 	w.each(func(x *walkNode) {
-		if n, ok := x.guarded.n.(*ast.For); ok {
-			for _, v := range w.c.control(n, w.scopeOf(n)).outer {
+		if n, ok := x.guarded.n.(*ast.For); ok && len(n.InitDecls) > 0 {
+			for _, v := range w.c.control(n, x.s).outer {
 				asked[v] = true
 			}
 		} else if x.fixed == nil {
@@ -604,8 +604,6 @@ func (w *loopWalk) sameEach(exits bool) bool {
 	// One that others around it say how often to run may be done sooner.
 	return exits || w.c.evals.has(int(total)/plainPerWork)
 }
-
-func (w *loopWalk) scopeOf(n ast.Node) *Scope { s, _ := w.c.m.ScopeOf(n); return s }
 
 // next goes on to the next iteration of l.
 func (w *loopWalk) next(l *walkNode) bool {

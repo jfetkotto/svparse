@@ -22,7 +22,8 @@ import (
 //     not count. Each stage of "if (i > 0) s[i] <= s[i-1]; else s[0] <= d;" in a
 //     generate loop drives its own bit. The same goes for a driver that is there only at
 //     some values: "if (N == 1) assign v = d;" as a generate construct beside an
-//     always_ff with "if (N > 1) v <= r;" is legal whatever N is (see Drivers.there).
+//     always_ff with "if (N > 1) v <= r;" is legal whatever N is, and so it is where N is
+//     a localparam or in a package (see Drivers.there).
 //
 // The words lean to counting all: the restriction is on "Variables on the left-hand
 // side of assignments within" the procedure, "including variables assigned within
@@ -168,7 +169,7 @@ func (w *write) spot() *spot {
 	if body == nil {
 		return nil
 	}
-	return &spot{w.proc, elaboratedAround(w.scope), []ast.Node{body}, w.lhs}
+	return &spot{w.proc, w.home, []ast.Node{body}, w.lhs}
 }
 
 // guards is where at is among what decides whether it is run, and the tree of that.
@@ -766,7 +767,7 @@ func (c *checker) follows(p place, t *guardTree) bool {
 			return true
 		}
 		if n, ok := l.n.(*ast.For); ok {
-			if s, ok := c.m.ScopeOf(n); ok && len(c.control(n, s).outer) > 0 {
+			if len(c.control(n, l.s).outer) > 0 {
 				return true
 			}
 		}
@@ -847,6 +848,11 @@ func (g guard) conditions() []ast.Expr {
 		return []ast.Expr{n.Count}
 	case *ast.While:
 		return []ast.Expr{n.Cond}
+	case *ast.For:
+		// One that declares its variables has values for them (see entersFor).
+		if len(n.InitDecls) == 0 && n.Cond != nil {
+			return []ast.Expr{n.Cond}
+		}
 	case *ast.Conditional:
 		return []ast.Expr{n.Cond}
 	case *ast.Binary:
@@ -1197,6 +1203,9 @@ func (c *checker) repeats(s *Scope, e ast.Expr) (v outcomes, known bool) {
 func (c *checker) entersFor(n *ast.For, s *Scope) (v outcomes, known bool) {
 	if n.Cond == nil {
 		return is1, true
+	}
+	if len(n.InitDecls) == 0 {
+		return c.condition(s, n.Cond) // a variable it sets first varies
 	}
 	if len(c.control(n, s).outer) > 0 {
 		return isAny, true // that depends on the iteration of the loop around it

@@ -38,6 +38,8 @@ type write struct {
 	// target there.
 	scope, in *Scope
 	lhs       ast.Expr
+	// home is the scope that proc is in.
+	home *Scope
 	// via is the function that the write is in, if the process calls one.
 	via *calledFunction
 }
@@ -257,10 +259,13 @@ func (d *Drivers) textOf(w *write) placedWrite {
 	return p
 }
 
-// there reports whether what is written in s is there whatever values an instance has: no
-// generate loop is around it, and none of the conditions of a generate if or case rests on a
-// parameter that an instance may override or on a genvar (LRM 27.4, 27.5). What a nested
-// element holds is not if a generate construct decides on that element, whatever it rests on.
+// there reports whether what is written in s is there by the text: no generate loop is
+// around it, and the conditions of each generate if or case are made of literals (LRM 27.4,
+// 27.5). One that names a constant takes its value to see that, and what is not run is as
+// much a matter of that value: "if (!EN) assign v = 0;" beside "always_comb if (EN) v = x;"
+// is how a design is configured, by a localparam, a package or a macro as well as by an
+// instance. What
+// a nested element holds is not there by the text if a generate construct decides on it.
 func (d *Drivers) there(s *Scope) bool {
 	if s == nil {
 		return true
@@ -279,7 +284,7 @@ func (d *Drivers) there(s *Scope) bool {
 				}
 			}
 		}
-		is = ok && !b.loop && !d.m.restsOnInstance(b.s, b.conds)
+		is = ok && !b.loop && byLiterals(b.conds)
 	case s.nestedDef != nil:
 		is = d.places.always(s)
 	default:
@@ -288,6 +293,28 @@ func (d *Drivers) there(s *Scope) bool {
 	is = is && d.there(s.Parent)
 	d.sure[s] = is
 	return is
+}
+
+// byLiterals reports whether es are written with literals and operators alone: a macro is a
+// name for its value, as a constant is.
+func byLiterals(es []ast.Expr) bool {
+	only := true
+	for _, e := range es {
+		if e == nil {
+			return false
+		}
+		ast.Inspect(e, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.Literal:
+				only = only && !n.FromMacro
+			case nil, *ast.Paren, *ast.Unary, *ast.Binary, *ast.Conditional, *ast.Concat, *ast.Replicate:
+			default:
+				only = false
+			}
+			return only
+		})
+	}
+	return only
 }
 
 // findDrivers reads decls, written in s.
@@ -441,9 +468,8 @@ type genBlock struct {
 	loop   bool // it is the body of a generate loop, with this
 	genvar *Symbol
 	// of is the generate if or case that it is a branch of, the outermost of those nested
-	// directly, and conds the conditions on it, of scope s.
+	// directly, and conds the conditions on it.
 	of    ast.Node
-	s     *Scope
 	conds []ast.Expr
 }
 
@@ -917,7 +943,7 @@ func (c *checker) gather(s *Scope, decls []ast.Decl) {
 		case *ast.GenerateBlock:
 			in := c.scopeOf(n, s)
 			if _, ok := c.blocks[in]; !ok && in != s {
-				c.blocks[in] = genBlock{s: s} // one that nothing decides on
+				c.blocks[in] = genBlock{} // one that nothing decides on
 			}
 			c.gather(in, n.Body)
 		case *ast.GenerateIf:
@@ -936,15 +962,15 @@ func (c *checker) gather(s *Scope, decls []ast.Decl) {
 				c.gatherBranch(s, n, conds, n.Items[i].Body)
 			}
 		case *ast.Initial:
-			c.gatherProcess(s, &procInfo{"initial", n}, n.Body)
+			c.gatherProcess(s, &procInfo{"initial", n, s}, n.Body)
 		case *ast.Final:
-			c.gatherProcess(s, &procInfo{"final", n}, n.Body)
+			c.gatherProcess(s, &procInfo{"final", n, s}, n.Body)
 		case *ast.Always:
-			c.gatherProcess(s, &procInfo{n.Kind, n}, n.Body)
+			c.gatherProcess(s, &procInfo{n.Kind, n, s}, n.Body)
 		case *ast.ContinuousAssign:
 			for i := range n.Assigns {
 				a := &n.Assigns[i]
-				c.gatherWrite(s, &procInfo{"continuous", a}, a.LHS)
+				c.gatherWrite(s, &procInfo{"continuous", a, s}, a.LHS)
 				c.calledIn(s, a.RHS)
 			}
 		case *ast.Variable:
@@ -973,7 +999,7 @@ func (c *checker) gatherBranch(s *Scope, of ast.Node, conds []ast.Expr, d ast.De
 		return
 	}
 	if inner, ok := c.m.ScopeOf(d); ok {
-		c.blocks[inner] = genBlock{of: of, s: s, conds: conds}
+		c.blocks[inner] = genBlock{of: of, conds: conds}
 	}
 	c.gather(s, []ast.Decl{d})
 }

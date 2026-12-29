@@ -101,6 +101,7 @@ type checker struct {
 type procInfo struct {
 	kind string
 	node ast.Node
+	s    *Scope // that node is in
 }
 
 type subInfo struct {
@@ -164,25 +165,25 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 		}
 	case *ast.Initial:
 		c.procedureRules(s, n)
-		c.process(s, &procInfo{"initial", n}, n.Body)
+		c.process(s, &procInfo{"initial", n, s}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.Final:
 		c.procedureRules(s, n)
-		c.process(s, &procInfo{"final", n}, n.Body)
+		c.process(s, &procInfo{"final", n, s}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.Always:
 		c.procedureRules(s, n)
-		c.process(s, &procInfo{n.Kind, n}, n.Body)
+		c.process(s, &procInfo{n.Kind, n, s}, n.Body)
 		c.thisRules(s, false, []ast.Stmt{n.Body})
 	case *ast.AssertionItem:
 		c.clockRule(s, n)
-		c.process(s, &procInfo{"assertion", n}, n.Body)
+		c.process(s, &procInfo{"assertion", n, s}, n.Body)
 	case *ast.ContinuousAssign:
 		for i := range n.Assigns {
 			a := &n.Assigns[i]
 			c.genvarUse(s, a.LHS)
 			c.genvarUse(s, a.RHS)
-			c.assignTarget(s, nil, &procInfo{"continuous", a}, a.LHS, "continuous")
+			c.assignTarget(s, nil, &procInfo{"continuous", a, s}, a.LHS, "continuous")
 			c.continuousIndexRule(s, a.LHS)
 			ast.Inspect(a.RHS, func(x ast.Node) bool {
 				switch x.(type) {
@@ -1034,7 +1035,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				e = id
 			}
 			if e != nil {
-				c.recordDriver(s, &procInfo{"port", conn}, e)
+				c.recordDriver(s, &procInfo{"port", conn, s}, e)
 			}
 		}
 		if wildcard != nil {
@@ -1079,7 +1080,7 @@ func (c *checker) wildcardDrivers(s, ds *Scope, h Header, conn *ast.PortConnecti
 		}
 		id := &ast.Ident{Name: name}
 		id.SetPos(conn.Position)
-		c.recordDriver(s, &procInfo{"port", conn}, id)
+		c.recordDriver(s, &procInfo{"port", conn, s}, id)
 	}
 }
 
@@ -1114,7 +1115,7 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *
 	spans := maxVariableSpans
 	c.evals, c.spans = newWork(&c.shared), &spans
 	path, part := c.partPath(in, lhs, t)
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), part: part, at: at, scope: s, in: in, lhs: lhs, via: via})
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), part: part, at: at, scope: s, in: in, lhs: lhs, home: proc.s, via: via})
 }
 
 func exclusiveKind(kind string) bool {

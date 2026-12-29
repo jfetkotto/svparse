@@ -92,7 +92,7 @@ func (c *checker) calledWrites(s *Scope, p *procInfo, body ast.Node) {
 // another in a function (LRM 6.5).
 func (c *checker) calledIn(s *Scope, e ast.Expr) {
 	if holdsCall(e) {
-		c.calledWrites(s, &procInfo{"call", e}, e)
+		c.calledWrites(s, &procInfo{"call", e, s}, e)
 	}
 }
 

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/parser"
+	"github.com/jfetkotto/svparse/v2/preprocessor"
 	"github.com/jfetkotto/svparse/v2/sema"
 )
 
@@ -1599,8 +1601,10 @@ var parameterDecides = []struct {
 	{"generate, a nested module", "module n; assign v = 1; endmodule always_comb if (P > 1) v = c; if (P == 1) n u ();", [3]int{}},
 	{"generate, the always_comb in it", "if (P != 1) always_comb if (P > 2) v = c; assign v = 1;", [3]int{}},
 	{"generate, there by the text", "always_comb if (P > 2) v = c; if (1) assign v = 1;", [3]int{1, 1, 1}},
-	{"generate, by a localparam", "localparam int K = 2; always_comb if (P > 2) v = c; if (K == 2) always_comb v = 1;", [3]int{1, 1, 1}},
-	{"generate, else of what is there", "localparam int K = 2; always_comb if (P > 2) v = c; if (K == 3) ; else assign v = 1;", [3]int{1, 1, 1}},
+	{"generate, by a localparam", "localparam int K = 2; always_comb if (P > 2) v = c; if (K == 2) always_comb v = 1;", [3]int{}},
+	{"generate, else of what is there", "localparam int K = 2; always_comb if (P > 2) v = c; if (K == 3) ; else assign v = 1;", [3]int{}},
+	{"generate, else by the text", "always_comb if (P > 2) v = c; if (0) ; else assign v = 1;", [3]int{1, 1, 1}},
+	{"generate, by a localparam, both run", "localparam int K = 2; always_comb if (K == 2) v = c; if (K == 2) always_comb v = 1;", [3]int{1, 1, 1}},
 	{"no generate", "always_comb if (P > 2) v = c; assign v = 1;", [3]int{1, 1, 1}},
 }
 
@@ -1624,6 +1628,168 @@ func TestDriversThatAParameterDecides(t *testing.T) {
 				t.Errorf("%s, P%s, the source alone: got %d, want at most %d", c.name, def, got, every)
 			}
 		}
+	}
+}
+
+// TestDriversThatAConstantConfigures has a constant that no instance overrides say which of
+// two drivers there is. Its value decides that as that of a parameter does, so what it keeps
+// from being run is no driver beside a generate block, and is one beside another procedure,
+// where the text shows both (LRM 9.2.2.2, 27.5).
+func TestDriversThatAConstantConfigures(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		want       [2]int // with EN 0 and 1
+	}{
+		{"one or the other", "always_comb if (EN) v = x; if (!EN) assign v = 0;", [2]int{}},
+		{"always_ff", "always_ff @(posedge c) if (EN) v <= x; if (!EN) assign v = 0;", [2]int{}},
+		{"always_latch", "always_latch if (EN) v = x; if (!EN) always_comb v = 0;", [2]int{}},
+		{"in the else", "always_comb if (EN) v = x; if (EN) ; else assign v = 0;", [2]int{}},
+		{"by an instance", "always_comb if (EN) v = x; if (!EN) d u (v);", [2]int{}},
+		{"by a function", "function automatic void f(); v = x; endfunction always_comb if (EN) f(); if (!EN) assign v = 0;", [2]int{}},
+		{"case generate", "always_comb if (EN) v = x; case (EN) 0: assign v = 0; default: ; endcase", [2]int{}},
+		{"case generate with the constant as an item", "always_comb if (EN) v = x; case (1'b0) EN: assign v = 0; default: ; endcase", [2]int{}},
+		{"generate loop", "always_comb if (EN) v = x; for (genvar i = EN; i < 1; i++) assign v = 0;", [2]int{}},
+		{"in a block that is there by the text", "always_comb if (EN) v = x; if (1) begin : g if (!EN) begin : h assign v = 0; end end", [2]int{}},
+		{"through another constant", "localparam int M = EN ? 4 : 2; always_comb if (EN) v = x; if (M == 2) assign v = 0;", [2]int{}},
+		{"through a function", "function automatic bit off(); return !EN; endfunction always_comb if (EN) v = x; if (off()) assign v = 0;", [2]int{}},
+		{"the process in the block", "if (!EN) begin always_comb if (EN) v = x; end assign v = 0;", [2]int{}},
+		// Both are run.
+		{"both", "always_comb if (EN) v = x; if (EN) assign v = 0;", [2]int{0, 1}},
+		{"both, off", "always_comb if (!EN) v = x; if (!EN) assign v = 0;", [2]int{1, 0}},
+		{"one always", "always_comb v = x; if (!EN) assign v = 0;", [2]int{1, 0}},
+		{"both, case generate", "always_comb if (EN) v = x; case (EN) 1: assign v = 0; default: ; endcase", [2]int{0, 1}},
+		{"both, generate loop", "always_comb if (EN) v = x; for (genvar i = 0; i < EN; i++) assign v = 0;", [2]int{0, 1}},
+		// The text shows both.
+		{"two procedures", "always_ff @(posedge c) if (EN) v <= x; always_ff @(posedge c) if (!EN) v <= 0;", [2]int{1, 1}},
+		{"no generate block", "always_comb if (EN) v = x; assign v = 0;", [2]int{1, 1}},
+		{"a block that literals decide", "always_comb if (EN) v = x; if (1) assign v = 0;", [2]int{1, 1}},
+		{"a block that nothing decides", "always_comb if (EN) v = x; begin : g assign v = 0; end", [2]int{1, 1}},
+	} {
+		for en, want := range c.want {
+			for name, src := range map[string]string{
+				"package": fmt.Sprintf("package cfg; localparam bit EN = %d; endpackage\nmodule d (output logic o); assign o = 1; endmodule\nmodule top(input logic c, x); logic v; %s\nendmodule", en, strings.ReplaceAll(c.body, "EN", "cfg::EN")),
+				"import":  fmt.Sprintf("package cfg; localparam bit EN = %d; endpackage\nmodule d (output logic o); assign o = 1; endmodule\nmodule top import cfg::*; (input logic c, x); logic v; %s\nendmodule", en, c.body),
+				"macro":   fmt.Sprintf("`define EN 1'b%d\nmodule d (output logic o); assign o = 1; endmodule\nmodule top(input logic c, x); logic v; %s\nendmodule", en, strings.ReplaceAll(c.body, "EN", "`EN")),
+				"module":  fmt.Sprintf("module d (output logic o); assign o = 1; endmodule\nmodule top(input logic c, x); logic v; localparam bit EN = %d; %s\nendmodule", en, c.body),
+				"enum":    fmt.Sprintf("module d (output logic o); assign o = 1; endmodule\nmodule top(input logic c, x); logic v; typedef enum bit {EN = %d} e; %s\nendmodule", en, c.body),
+			} {
+				if name == "package" && strings.Contains(c.name, "nothing decides") {
+					continue
+				}
+				if got := conflicts(t, src); len(got) != want {
+					t.Errorf("%s, %s, EN %d: got %v, want %d", c.name, name, en, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestDriversInLoopsOverOutsideVariables has a for loop over a variable declared before it
+// (LRM 12.7.1), which has no scope of its own. How often it runs varies, so what is in it
+// counts, with the elements that the loops around and in it come to.
+func TestDriversInLoopsOverOutsideVariables(t *testing.T) {
+	const outer, inner = "for (j = 0; j < 4; j = j + 1) ", "for (int i = 0; i < 4; i++) "
+	for _, c := range []struct {
+		name, body string
+		want       bool
+	}{
+		{"around", outer + inner + "m[i][i] = d; | m[1][3]", false},
+		{"around, one it writes", outer + inner + "m[i][i] = d; | m[2][2]", true},
+		{"inside", inner + outer + "m[i][i] = d; | m[1][3]", false},
+		{"inside, one it writes", inner + outer + "m[i][i] = d; | m[2][2]", true},
+		{"around two", outer + inner + "for (int k = 0; k < i; k++) v[k] = d; | v[3]", false},
+		{"around two, one it writes", outer + inner + "for (int k = 0; k < i; k++) v[k] = d; | v[2]", true},
+		{"between two", inner + outer + "for (int k = 0; k < i; k++) v[k] = d; | v[3]", false},
+		{"between two, one it writes", inner + outer + "for (int k = 0; k < i; k++) v[k] = d; | v[2]", true},
+		{"inside two", inner + "for (int k = 0; k < i; k++) " + outer + "v[k] = d; | v[3]", false},
+		{"inside two, one it writes", inner + "for (int k = 0; k < i; k++) " + outer + "v[k] = d; | v[2]", true},
+		{"two of them", outer + "for (n = 0; n < 4; n = n + 1) " + inner + "m[i][i] = d; | m[1][3]", false},
+		{"its own variable", outer + "v[j] = d; | v[3]", true},
+		{"its own variable and another", outer + inner + "m[i][j] = d; | m[1][3]", true},
+		{"foreach", outer + "foreach (m[i]) m[i][i] = d; | m[1][3]", false},
+		{"foreach, one it writes", outer + "foreach (m[i]) m[i][i] = d; | m[3][3]", true},
+		{"a continue in it", outer + inner + "begin if (i == 2) continue; m[i][i] = d; end | m[1][1]", true},
+		{"a break of it", inner + outer + "begin if (j == 2) break; m[i][i] = d; end | m[1][3]", false},
+		{"no control", "for (;;) begin " + inner + "m[i][i] = d; if (d) break; end | m[1][3]", false},
+		{"no control, one it writes", "for (;;) begin " + inner + "m[i][i] = d; if (d) break; end | m[1][1]", true},
+		{"a condition on another loop", inner + "for (j = 0; i < 2; j = j + 1) begin m[i][i] = d; break; end | m[1][1]", true},
+		{"one over the variable of another loop", inner + "for (; i < 3; i = i + 1) v[i] = d; | v[3]", true},
+	} {
+		body, target, _ := strings.Cut(c.body, " | ")
+		src := func(kind string) string {
+			return "module top(input logic c, d); logic [3:0] m [4]; logic [3:0] v; integer j, n;\n" + kind + body + "\nassign " + target + " = d;\nendmodule"
+		}
+		for _, kind := range []string{"always_comb ", "always_latch ", "always_ff @(posedge c) ", "always @(posedge c) ", "initial ", "final "} {
+			if got := conflicts(t, src(kind)); (len(got) > 0) != c.want {
+				t.Errorf("%s, %s: got %v, want %v", c.name, kind, got, c.want)
+			}
+		}
+		fn := "function automatic void f(); " + body + " endfunction "
+		if got := conflicts(t, strings.Replace(src(""), body, fn+"always_comb f();", 1)); (len(got) > 0) != c.want {
+			t.Errorf("%s, in a function: got %v, want %v", c.name, got, c.want)
+		}
+	}
+	// A condition that constants and the loops around it decide says whether it is run.
+	for body, want := range map[string]int{
+		"initial for (j = 0; P > 3; j = j + 1) v = d; assign v = 1;":                                                    0,
+		"initial for (j = 0; P > 1; j = j + 1) v = d; assign v = 1;":                                                    1,
+		"initial for (int i = 0; i < 4; i++) for (j = 0; i > 5; j = j + 1) v = d; assign v = 1;":                        0,
+		"initial for (int i = 0; i < 4; i++) for (j = 0; i > 2; j = j + 1) begin v[i] = d; break; end assign v[1] = 1;": 0,
+		"initial for (int i = 0; i < 4; i++) for (j = 0; i > 2; j = j + 1) begin v[i] = d; break; end assign v[3] = 1;": 1,
+	} {
+		if got := conflicts(t, "module top(input logic d); parameter P = 2; logic [3:0] v; integer j; "+body+" endmodule"); len(got) != want {
+			t.Errorf("%s: got %v, want %d", body, got, want)
+		}
+	}
+}
+
+// TestDriversOutsideDesignElements has procedures where none may be (LRM 3.12.1), as while a
+// file is typed: what they do is judged as in a module.
+func TestDriversOutsideDesignElements(t *testing.T) {
+	for _, body := range []string{
+		"initial begin disable foo; v = 0; end",
+		"initial begin : b disable b; v = 0; end",
+		"initial begin : b forever begin #1; disable b; end end",
+		"initial begin begin : b forever #1; end v = 0; end always @(v) disable b;",
+		"initial begin begin : b forever #1; end v = 0; end always @(v) disable p.b;",
+		"initial begin return; v = 0; end",
+		"initial begin break; v = 0; end",
+		"initial for (int i = 0; i < 3; i++) begin if (i == 1) continue; w[i][i] = 0; end",
+		"initial for (j = 0; j < 3; j++) for (int i = 0; i < 3; i++) w[i][i] = 0;",
+		"function void f(); disable f; v = 0; endfunction initial f();",
+		"function void f(); return; endfunction always_comb begin f(); v = 0; end",
+		"always_ff @(posedge v) begin fork : k begin disable k; v = 0; end join end",
+		"initial begin k.t(); u.b.v = 0; disable u.b; wait (v) v = 0; end",
+		"process q; initial begin fork begin q = process::self(); forever #1; end join v = 0; end final q.kill();",
+	} {
+		const decls = "logic v; logic [3:0] w [4]; integer j; assign v = 1; assign w[1][2] = 1; "
+		for _, src := range []string{
+			decls + body,
+			"package p; " + decls + body + " endpackage",
+			"modul m; " + decls + body + " endmodule",
+			decls + "module m; endmodule " + body,
+			"interface i; " + decls + body + " endinterface",
+			"program p; " + decls + body + " endprogram",
+			"checker k; " + decls + body + " endchecker",
+			"class c; " + decls + body + " endclass",
+			"module m; module n; " + decls + body + " endmodule endmodule",
+			"module m; " + decls + "clocking cb @(v); " + body + " endclocking endmodule",
+			"module m; if (1) begin " + decls + body, // unfinished
+		} {
+			toks, _ := preprocessor.Preprocess("t.sv", src, nil)
+			file, _ := parser.Parse("t.sv", toks)
+			comp := sema.NewCompilation(sema.Options{})
+			comp.AddFile(file)
+			comp.Model().CheckStatements()
+			Elaborate(context.Background(), comp, Options{CheckAssignments: true})
+		}
+	}
+	comp := sema.NewCompilation(sema.Options{})
+	toks, _ := preprocessor.Preprocess("t.sv", "logic v;\nassign v = 1;\ninitial begin disable foo; v = 0; end", nil)
+	file, _ := parser.Parse("t.sv", toks)
+	comp.AddFile(file)
+	if ds := comp.Model().CheckStatements(); !slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Code == diag.CodeMultipleDrivers }) {
+		t.Errorf("a conflict outside a module: got %v", ds)
 	}
 }
 

@@ -119,12 +119,13 @@ type control struct {
 	open bool
 }
 
-// control is that of n, whose scope is s.
+// control is that of n, which declares variables in its scope s. One that declares none has
+// no scope, and gives a value to a variable that others may write too, so nothing is static.
 func (c *checker) control(n *ast.For, s *Scope) control {
 	if k, ok := c.controls[n]; ok {
 		return k
 	}
-	k := control{static: n.Cond != nil && len(n.Step) > 0 && s.Parent != nil}
+	k := control{static: n.Cond != nil && len(n.Step) > 0 && len(n.InitDecls) > 0}
 	var es []ast.Expr
 	for _, d := range n.InitDecls {
 		v, ok := d.(*ast.Variable)
