@@ -110,26 +110,16 @@ note under it. The history of how v2.0.1 was built is in git.
       hierarchical path is checked for each of its instances, not once for all with
       the same parameters, because what it calls depends on where it is
       (`usedHierarchy`, LRM 23.8). tnoc is linted in 557 ms for 512 before.
-- [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
-      worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
-      0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
-      is a false error of two drivers, and with a default of 1 and an override of
-      0 the real one is missed. The same holds for part-selects and loop bounds.
-      The drivers of a module are gathered over its whole body, so this needs a
-      pass per instance. `Model.NestedDrivers` is one for the writes of nested
-      modules that only elaboration places (LRM 23.4). Left for the rest, with
-      `int v` and `logic [7:0] e` in `top`:
-      - false: `for (genvar g = 0; g < 0; g++) assign v = 1;` beside `assign v =
-        2;` (LRM 27.4), and `module i #(int N = 0); assign e[N] = 1; endmodule i
-        #(1) u();` beside `assign e[0] = 1;`.
-      - missed: `if (1) assign v = 1;` beside `assign v = 2;` (LRM 27.5), `for
-        (genvar g = 0; g < 2; g++) assign v = 1;` by itself, `module i; if (1)
-        assign v = 1; endmodule i u();` beside `assign v = 2;`, and an `e[N]`
-        that overlaps another write only by an override.
-      - missed, though reported when the defaults decided: `NestedDrivers` takes
-        no index for known that rests on an overridable parameter, as in `module
-        top #(int P = 1); ... module i; assign e[P] = 1; endmodule if (1) i u();
-        assign e[P] = 1;`.
+- [x] `bugfix/drivers-with-the-defaults`: which part of a variable is driven, and
+      by which generate blocks, is worked out for each instance (LRM 6.5, 11.5.3,
+      23.10, 27.4, 27.5). The writes of a module are read from its text once
+      (`Model.elementDrivers`) and judged by one rule in two places: the check of
+      the source reports what is wrong for any values, and elaboration the rest
+      (`Model.Drivers`, `elab.checkDrivers`), once for instances with the same
+      values. What a constant condition or a loop of no iterations keeps from being
+      run drives nothing, as in slang. A module that is not elaborated (one with a
+      parameter that has no default, or outside the tops asked for) is judged only
+      by the first.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
       drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
       (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
@@ -253,13 +243,25 @@ note under it. The history of how v2.0.1 was built is in git.
       with a V that has no default, LRM 7.6), or a select is wrong for each value
       (`v8[1 +: V-W]` with `V = W` around it, LRM 11.5.1). The lint rules that need
       types and drivers do not look into such a module.
-- [ ] `bugfix/drivers-of-several-instances`: a nested module that assigns a
-      variable of the one around it drives it once for each of its instances:
-      `module top; int v; module i; assign v = 1; endmodule i a(); i b();
-      endmodule` has two continuous assignments to v (LRM 6.5, 23.4), which is not
-      reported. slang reports it for some generate constructs only. So too for the
-      instances of an outer module that write a variable of a package or of
-      `$unit`.
+- [x] `bugfix/drivers-of-several-instances`: a nested module that assigns a
+      variable of the one around it drives it once for each of its instances, and
+      so do the instances of a module that writes a variable of a package or of
+      `$unit` (LRM 6.5, 23.4). Done with `bugfix/drivers-with-the-defaults`. slang
+      reports neither.
+- [ ] `bugfix/drivers-of-an-instance-array`: a variable of one bit, or a whole
+      variable, connected to the output of each instance of an array has as many
+      drivers: `logic v; d u[2] (.o(v));` (LRM 6.5, 23.3.3.5). slang reports it.
+- [ ] `bugfix/drivers-of-overlapping-members`: two drivers of the same bits by
+      other names are not compared: two members of a union (`u.a`, `u.b`), or a
+      member of a packed structure and a bit-select or part-select of it (`s.a`,
+      `s[7:4]`) (LRM 6.5, 7.2.1, 7.3). slang reports both.
+- [ ] `bugfix/drivers-in-loops-not-worked-out`: an element written in a procedural
+      loop is compared with other writes only if the loop is worked out: it is not
+      where its bound or step is a variable or a parameter is the step (`i < k`,
+      `i += S`), or the variable is on the right of the condition (`8 > i`). slang
+      takes the first to write every element (LRM 11.5.3) and unrolls the others.
+      For a `foreach` slang takes every element of the variable to be written, and
+      svparse those that the loop has.
 - [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
       instance, written from outside, are not compared: `assign i.x = 1; assign i.x
       = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,

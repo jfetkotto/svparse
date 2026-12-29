@@ -1,0 +1,372 @@
+package elab
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/svparse/v2/diag"
+	"github.com/jfetkotto/svparse/v2/sema"
+)
+
+// nestedDriverRows are variables that a nested module writes (LRM 23.4) and
+// something else drives, where a generate construct (LRM 27.4, 27.5) or a bind
+// directive (LRM 23.11) decides whether the module has an instance. want is the
+// lines of what elaboration reports: what CheckStatements does is not in it.
+var nestedDriverRows = []nestedRow{
+	{"a loop of two", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 2; g++) begin : l i u(); end\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare the instances"},
+	{"a loop of one", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 1; g++) begin : l i u(); end\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"a loop of none", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 0; g++) begin : l i u(); end\n assign v = 2;\nendmodule", nil, ""},
+	{"a genvar declared before the loop", "module top; int v;\n module i; assign v = 1; endmodule\n genvar g; generate for (g = 0; g < 2; g++) i u(); endgenerate\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare the instances"},
+	{"a selected if", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) begin : l i u(); end\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"an if not selected", "module top; int v;\n module i; assign v = 1; endmodule\n if (0) begin : l i u(); end\n assign v = 2;\nendmodule", nil, ""},
+	{"an if in an if", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) if (1) i u();\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"an if not selected in an if", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) if (0) i u();\n assign v = 2;\nendmodule", nil, ""},
+	{"a selected case item", "module top; int v;\n module i; assign v = 1; endmodule\n case (2) 1: assign v = 3; 2: i u(); endcase\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"a case item not selected", "module top; int v;\n module i; assign v = 1; endmodule\n case (3) 1: assign v = 3; 2: i u(); endcase\n assign v = 2;\nendmodule", nil, ""},
+	{"off by an override", "module o #(int P = 1); int v;\n module i; assign v = 1; endmodule\n if (P) begin : l i u(); end\n assign v = 2;\nendmodule\nmodule top; o #(0) a(); endmodule", nil, ""},
+	{"on by an override", "module o #(int P = 0); int v;\n module i; assign v = 1; endmodule\n if (P) begin : l i u(); end\n assign v = 2;\nendmodule\nmodule top; o #(1) a(); endmodule", []int{4}, ""},
+	{"on by a defparam", "module o #(int P = 0); int v;\n module i; assign v = 1; endmodule\n if (P) begin : l i u(); end\n assign v = 2;\nendmodule\nmodule top; o a(); defparam a.P = 1; endmodule", []int{4}, ""},
+	{"on in one instance and off in another", "module o #(int P = 0); int v;\n module i; assign v = 1; endmodule\n if (P) begin : l i u(); end\n assign v = 2;\nendmodule\nmodule top; o #(0) a(); o #(1) b(); o #(1) c(); endmodule", []int{4}, ""},
+	{"opposite branches", "module o #(int P = 1); int v;\n module i; assign v = 1; endmodule\n module j; assign v = 2; endmodule\n if (P) begin : l i u(); end else begin : m j u(); end\nendmodule\nmodule top; o #(0) a(); o #(1) b(); endmodule", nil, ""},
+	{"two nested modules", "module top; int v;\n module i; assign v = 1; endmodule\n module j; assign v = 2; endmodule\n if (1) begin : l i u(); end\n for (genvar g = 0; g < 1; g++) begin : m j u(); end\nendmodule", []int{3}, ""},
+	{"the module that would drive has no instance", "module o; int v;\n module i; assign v = 1; endmodule\n if (1) i u();\n assign v = 2;\nendmodule\nmodule top; if (0) o a(); endmodule", nil, ""},
+	{"ignored for its ports", "module top; int v;\n module i(input a); assign v = a; endmodule\n assign v = 2;\nendmodule", nil, ""},
+	{"instantiated in one that is ignored", "module top; int v;\n module i(input a); assign v = a; endmodule\n module j(input a); i u(a); endmodule\n assign v = 2;\nendmodule", nil, ""},
+	{"nested in a nested one", "module top; int v;\n module i; module k; assign v = 1; endmodule if (1) begin : z k q(); end endmodule\n if (1) begin : l i u(); end\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"nested in a nested one, not selected", "module top; int v;\n module i; module k; assign v = 1; endmodule if (0) begin : z k q(); end endmodule\n if (1) begin : l i u(); end\n assign v = 2;\nendmodule", nil, ""},
+	{"an implicit instance in one that is instantiated in a block", "module top; int v;\n module i; module k; assign v = 1; endmodule endmodule\n if (1) begin : l i u(); end\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"a block inside, on by an override", "module top; int v;\n module i #(int P = 0); if (P) assign v = 1; endmodule\n if (1) i #(1) u();\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"a block inside, off by an override", "module top; int v;\n module i #(int P = 1); if (P) assign v = 1; endmodule\n if (1) i #(0) u();\n assign v = 2;\nendmodule", nil, ""},
+	{"another iteration's variable", "module top;\n module i(output int o); assign o = 1; endmodule\n for (genvar g = 0; g < 2; g++) begin : l int v;\n  if (g == 1) i u(v); else assign v = 2;\n end\nendmodule", nil, ""},
+	{"an array of instances", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) i u [2] ();\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare the instances"},
+	{"two in the nested module, and one outside", "module top; int v;\n module i; assign v = 1;\n assign v = 2; endmodule\n if (1) i u();\n assign v = 3;\nendmodule", []int{3, 5}, ""},
+	{"placed for certain", "module top; int v;\n module i; assign v = 1; endmodule\n i u();\n assign v = 2;\nendmodule", nil, "CheckStatements reports it"},
+	{"one that CheckStatements misses beside it", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) begin : a assign v = 3; end\n if (1) i u();\n assign v = 2;\nendmodule", []int{3, 5}, ""},
+
+	{"an index by an override", "module o #(int N = 0); logic [3:0] v;\n module i; assign v[N] = 1; endmodule\n if (1) begin : l i u(); end\n assign v[0] = 1;\nendmodule\nmodule top; o #(2) a(); endmodule", nil, ""},
+	{"indexes by a genvar", "module top; logic [7:0] e;\n module i #(int N = 0); assign e[N] = 1; endmodule\n for (genvar g = 1; g < 4; g++) begin : l i #(g) u(); end\n assign e[0] = 1;\nendmodule", nil, ""},
+	{"a part-select by an override", "module top; logic [7:0] e;\n module i #(int N = 8); assign e[N-1:2] = 1; endmodule\n if (1) i #(4) u();\n assign e[7:4] = 1;\nendmodule", nil, ""},
+	{"parts that do not overlap", "module top; logic [3:0] v;\n module i; assign v[1:0] = 1; endmodule\n if (1) i u();\n assign v[3:2] = 1;\nendmodule", nil, ""},
+	{"parts that overlap", "module top; logic [3:0] v; localparam L = 2;\n module i; assign v[L:0] = 1; endmodule\n if (1) i u();\n assign v[3:2] = 1;\nendmodule", []int{4}, ""},
+
+	{"always_comb", "module top; int v, w;\n module i; always_comb v = w; endmodule\n if (1) i u();\n always_comb v = w + 1;\nendmodule", []int{4}, ""},
+	{"always_ff", "module top; int v; logic c;\n module i; always_ff @(posedge c) v <= 1; endmodule\n if (1) i u();\n always_ff @(posedge c) v <= 2;\nendmodule", []int{4}, ""},
+	{"always_latch", "module top; int v; logic c;\n module i; always_latch if (c) v = 1; endmodule\n if (1) i u();\n always_latch if (!c) v = 2;\nendmodule", []int{4}, ""},
+	{"initial and always_comb", "module top; int v, w;\n module i; initial v++; endmodule\n if (1) i u();\n always_comb v = w;\nendmodule", []int{4}, ""},
+	{"initial and initial", "module top; int v;\n module i; initial v = 1; endmodule\n if (1) i u();\n initial v = 2;\nendmodule", nil, ""},
+	{"an output port", "module d(output int o); assign o = 1; endmodule\nmodule top; int v;\n module i; d x(.o(v)); endmodule\n if (1) i u();\n assign v = 2;\nendmodule", []int{5}, ""},
+	{"an output port by .*", "module d(output int o); assign o = 1; endmodule\nmodule top; int o;\n module i; d x(.*); endmodule\n if (1) i u();\n assign o = 2;\nendmodule", []int{5}, ""},
+	{"an inout port of a uwire net", "module d(inout wire o); assign o = 1; endmodule\nmodule top; uwire v;\n module i; d x(.o(v)); endmodule\n if (1) i u();\n assign v = 1;\nendmodule", []int{5}, ""},
+	{"an output port of a nested module", "module top; int v;\n module d(output int o); assign o = 1; endmodule\n module i; d x(.o(v)); endmodule\n if (1) i u();\n assign v = 2;\nendmodule", []int{5}, ""},
+	{"a function", "module top; int v, w;\n function void f(); v = 1; endfunction\n module i; always_comb begin f(); w = 1; end endmodule\n if (1) i u();\n assign v = 2;\nendmodule", []int{5}, "slang reports the call too"},
+	{"the result of a static function", "module top; logic a, b;\n function static logic f(input logic x); f = x; endfunction\n module i; always_comb a = f(1); endmodule\n if (1) i u();\n always_comb b = f(0);\nendmodule", []int{5}, ""},
+	{"$readmemh", "module top; logic [7:0] v [4]; logic c;\n module i; initial $readmemh(\"f\", v); endmodule\n if (1) i u();\n always_ff @(posedge c) v[1] <= 1;\nendmodule", []int{4}, ""},
+	{"a uwire net", "module top; uwire v;\n module i; assign v = 1; endmodule\n if (1) i u();\n assign v = 1;\nendmodule", []int{4}, ""},
+	{"a wire net", "module top; wire v;\n module i; assign v = 1; endmodule\n if (1) i u();\n assign v = 1;\nendmodule", nil, ""},
+	{"a nested program", "module top; int v;\n program i; initial v = 1; endprogram\n if (1) i u();\n assign v = 2;\nendmodule", []int{4}, ""},
+	{"a nested interface", "module top; int v;\n interface i; assign v = 1; endinterface\n if (1) i u();\n assign v = 2;\nendmodule", []int{4}, ""},
+
+	{"a variable outside every module", "int v;\nmodule b; assign v = 2; endmodule\nmodule top; b x();\n module i; assign v = 1; endmodule\n if (1) i u();\nendmodule", []int{4}, ""},
+	{"a variable outside every module, not selected", "int v;\nmodule b; assign v = 2; endmodule\nmodule top; b x();\n module i; assign v = 1; endmodule\n if (0) i u();\nendmodule", nil, ""},
+	{"a package's variable", "package p; int v; endpackage\nmodule top; import p::*;\n module i; assign v = 1; endmodule\n if (1) i u();\n assign v = 2;\nendmodule", []int{5}, ""},
+
+	// A bound instance is as one written at the end of the target (LRM 23.11).
+	{"bound", "module top; int v;\n module i; assign v = 1; endmodule\n assign v = 2;\nendmodule\nbind top i u();", []int{3}, "slang does not look for the module in the target"},
+	{"bound, and nothing else drives", "module top; int v;\n module i; assign v = 1; endmodule\nendmodule\nbind top i u();", nil, "slang does not look for the module in the target"},
+	{"bound to one of two instances", "module o; int v;\n module i(input a); assign v = a; endmodule\n assign v = 2;\nendmodule\nmodule top; o a(); o b(); endmodule\nbind top.a i u(1'b1);", []int{3}, ""},
+	{"bound to a module that has no instance", "module o; int v;\n module i(input a); assign v = a; endmodule\n assign v = 2;\nendmodule\nmodule top; if (0) o a(); endmodule\nbind o i u(1'b1);", nil, ""},
+}
+
+func TestDriversOfNestedModules(t *testing.T) { checkNestedRows(t, nestedDriverRows) }
+
+// TestDriversOfNestedModulesReported looks at one diagnostic whole: at the later
+// write, with the clauses of the two kinds and the place of the other.
+func TestDriversOfNestedModulesReported(t *testing.T) {
+	_, ds := elaborate(t, "module top; int v, w;\n module i; always_comb v = w; endmodule\n if (1) i u();\n assign v = 2;\nendmodule", Options{})
+	if len(ds) != 1 {
+		t.Fatalf("%d diagnostics, want 1: %v", len(ds), ds)
+	}
+	d := ds[0]
+	if d.Code != diag.CodeMultipleDrivers || d.Severity != diag.Error || d.Clause != "6.5, 10.3.2, 9.2.2.2" || d.Range.Line != 3 || len(d.Related) != 1 || d.Related[0].Range.Line != 1 {
+		t.Errorf("got %+v", d)
+	}
+}
+
+// TestDriversOfNestedModulesAfterEdits adds, removes and moves the instance and
+// the driver around it. What is found with the last design must be what is found
+// from nothing.
+func TestDriversOfNestedModulesAfterEdits(t *testing.T) {
+	o := func(decls, inst, drive string) string {
+		return "module o #(int P = 0); int v;\n module i; assign v = 1; endmodule\n" + decls + "\n" + inst + "\n" + drive + "\nendmodule\n"
+	}
+	const other = "module o2 #(int P = 0); int v;\n module i; assign v = 1; endmodule\n if (P) i u();\n assign v = 2;\nendmodule\n"
+	steps := []struct {
+		file, text string
+		want       int
+	}{
+		{"o.sv", o("", "if (P) i u();", "assign v = 2;"), 1},
+		{"o.sv", o("", "", "assign v = 2;"), 0}, // implicit: CheckStatements reports it
+		{"o.sv", o("", "if (P) i u();", "assign v = 2;"), 1},
+		{"o.sv", o("", "if (P) i u();", ""), 0},
+		{"o.sv", o("assign v = 2;", "if (P) i u();", ""), 1},
+		{"o.sv", o("assign v = 2;", "if (!P) i u();", ""), 1},
+		{"o.sv", o("assign v = 2;", "if (P > 1) i u();", ""), 0},
+		{"o.sv", o("assign v = 2;", "if (!P) i u(); else if (P == 1) begin i w(); end", ""), 1},
+		{"top.sv", "module top; o #(0) a(); o #(2) b(); endmodule\n", 1},
+		{"top.sv", "module top; o #(2) a(); o #(1) b(); endmodule\n", 1},
+		{"top.sv", "module top; o #(2) a(); endmodule\n", 0},
+		{"p.sv", other, 0},
+		{"top.sv", "module top; o #(2) a(); o2 #(1) b(); endmodule\n", 1},
+		{"p.sv", strings.Replace(other, "= 2;", "= 3; logic z;", 1), 1},
+		{"b.sv", "module bb; endmodule\nbind o2 bb x();\n", 1},
+		{"b.sv", "", 1},
+		{"p.sv", strings.Replace(other, "if (P)", "if (!P)", 1), 0},
+		{"p.sv", "module o2 #(int P = 0); endmodule\n", 0},
+	}
+	ed := newEditor(map[string]string{"top.sv": "module top; o #(0) a(); o #(1) b(); endmodule\n", "z.sv": "module z; endmodule\n"})
+	for n, s := range steps {
+		ed.srcs[s.file] = s.text
+		inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true})
+		if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+			t.Errorf("step %d: incremental elaboration differs from scratch:\n%s", n, firstDifference(b, a))
+		}
+		got := 0
+		for _, d := range sds {
+			if d.Code == diag.CodeMultipleDrivers {
+				got++
+			}
+		}
+		if got != s.want {
+			t.Errorf("step %d: %d conflicts, want %d: %v", n, got, s.want, sds)
+		}
+	}
+}
+
+// countdown is a context that is cancelled once it was asked n times.
+type countdown struct {
+	context.Context
+	n int
+}
+
+func (c *countdown) Err() error {
+	if c.n--; c.n < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// TestDriversOfNestedModulesCancelled stops an elaboration at each point: it
+// ends, and reports no conflict that the whole one does not.
+func TestDriversOfNestedModulesCancelled(t *testing.T) {
+	const src = "int w;\nmodule o #(int P = 0); int v;\n module i; assign v = 1; assign w = 1; endmodule\n if (P) i u();\n assign v = 2;\nendmodule\nmodule top; o #(0) a(); o #(1) b(); assign w = 2; endmodule"
+	found := func(n int) []string {
+		_, ds := Elaborate(&countdown{context.Background(), n}, compile(t, map[string]string{"t.sv": src}), Options{})
+		var out []string
+		for _, d := range ds {
+			if d.Code == diag.CodeMultipleDrivers {
+				out = append(out, fmt.Sprint(d.Range))
+			}
+		}
+		return out
+	}
+	all := found(1 << 30)
+	if len(all) != 2 {
+		t.Fatalf("%d conflicts, want 2: %v", len(all), all)
+	}
+	stopped := 0
+	for n := 0; ; n++ {
+		some := found(n)
+		if slices.Equal(some, all) {
+			break
+		}
+		for _, s := range some {
+			if !slices.Contains(all, s) {
+				t.Errorf("stopped after %d: %s is reported, not without stopping", n, s)
+			}
+		}
+		stopped++
+	}
+	if stopped < 5 {
+		t.Errorf("stopped at %d points only", stopped)
+	}
+}
+
+// valueDriverRows are variables with two drivers that conflict, or do not, by the
+// parameters and genvars of an instance (LRM 23.10, 27.4) and by which generate
+// blocks it has (LRM 27.5). want is as in nestedDriverRows.
+var valueDriverRows = []nestedRow{
+	{"an index apart by an override", "module m #(int N = 0); logic [3:0] e;\n assign e[0] = 1;\n assign e[N] = 1;\nendmodule\nmodule top; m #(2) u(); endmodule", nil, ""},
+	{"an index alike by an override", "module m #(int N = 2); logic [3:0] e;\n assign e[0] = 1;\n assign e[N] = 1;\nendmodule\nmodule top; m #(0) u(); endmodule", []int{3}, ""},
+	{"an index alike by default, at the top", "module top #(int N = 0); logic [3:0] e;\n assign e[0] = 1;\n assign e[N] = 1;\nendmodule", []int{3}, ""},
+	{"alike by a defparam", "module m #(int N = 2); logic [3:0] e;\n assign e[0] = 1;\n assign e[N] = 1;\nendmodule\nmodule top; m u(); defparam u.N = 0; endmodule", []int{3}, ""},
+	{"alike in two of three instances, once", "module m #(int N = 2); logic [3:0] e;\n assign e[0] = 1;\n assign e[N] = 1;\nendmodule\nmodule top; m #(0) a(); m #(0) b(); m c(); endmodule", []int{3}, ""},
+	{"a localparam of a parameter", "module m #(int N = 2); localparam L = N - 1; logic [3:0] e;\n assign e[0] = 1;\n assign e[L] = 1;\nendmodule\nmodule top; m #(1) u(); endmodule", []int{3}, ""},
+	{"a constant function of a parameter", "module m #(int N = 2); logic [3:0] e; function automatic int f(int x); return x + 1; endfunction\n assign e[1] = 1;\n assign e[f(N)] = 1;\nendmodule\nmodule top; m #(0) a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"the size of a type parameter", "module m #(type T = logic); logic [3:0] e;\n assign e[1] = 1;\n assign e[$bits(T) - 1] = 1;\nendmodule\nmodule top; m #(logic [1:0]) u(); endmodule", []int{3}, ""},
+	{"part-selects apart", "module m #(int N = 8); logic [7:0] e;\n assign e[N-1:0] = 1;\n assign e[7:4] = 1;\nendmodule\nmodule top; m #(4) u(); endmodule", nil, ""},
+	{"part-selects that overlap", "module m #(int N = 4); logic [7:0] e;\n assign e[N-1:0] = 1;\n assign e[7:4] = 1;\nendmodule\nmodule top; m #(5) u(); endmodule", []int{3}, ""},
+	{"an indexed part-select by its width", "module m #(int W = 4); logic [7:0] e;\n assign e[0+:W] = 1;\n assign e[7-:4] = 1;\nendmodule\nmodule top; m a(); m #(5) b(); endmodule", []int{3}, ""},
+	{"two dimensions", "module m #(int N = 0); logic [3:0] e [4];\n assign e[1][N] = 1;\n assign e[1][2] = 1;\n assign e[2][2] = 1;\nendmodule\nmodule top; m #(2) u(); endmodule", []int{3}, ""},
+	{"a member's element", "module m #(int N = 0); struct { logic [3:0] a, b; } e;\n assign e.a[N] = 1;\n assign e.a[2] = 1;\n assign e.b[2] = 1;\nendmodule\nmodule top; m #(2) u(); endmodule", []int{3}, ""},
+	{"an index that varies covers every element", "module m #(int N = 1); logic [3:0] e; int k; logic c;\n if (N) always_ff @(posedge c) e[k] <= 1;\n if (N) assign e[3] = 1;\nendmodule\nmodule top; m u(); endmodule", []int{3}, ""},
+
+	{"a block not selected", "module m #(int N = 0); logic e;\n assign e = 1;\n if (N) assign e = 0;\nendmodule\nmodule top; m u(); endmodule", nil, ""},
+	{"a block selected by an override", "module m #(int N = 0); logic e;\n assign e = 1;\n if (N) assign e = 0;\nendmodule\nmodule top; m #(1) u(); endmodule", []int{3}, ""},
+	{"an else", "module m #(int N = 1); logic e;\n assign e = 1;\n if (N) ; else assign e = 0;\nendmodule\nmodule top; m a(); m #(0) u(); endmodule", []int{3}, ""},
+	{"two blocks of two ifs", "module m #(int N = 1); logic e;\n if (N > 0) assign e = 1;\n if (N > 1) assign e = 0;\nendmodule\nmodule top; m a(); m #(2) u(); endmodule", []int{3}, ""},
+	{"two in one block", "module m #(int N = 0); logic e;\n if (N) begin assign e = 1;\n assign e = 0; end\nendmodule\nmodule top; m a(); m #(2) u(); endmodule", []int{3}, ""},
+	{"two in one block that is not there", "module m #(int N = 0); logic e;\n if (N) begin assign e = 1;\n assign e = 0; end\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"a case item", "module m #(int N = 0); logic e;\n assign e = 1;\n case (N) 1, 2: assign e = 0; default: ; endcase\nendmodule\nmodule top; m a(); m #(2) u(); endmodule", []int{3}, ""},
+
+	{"a loop that reaches the element", "module m #(int N = 2); logic [7:0] e;\n for (genvar g = 0; g < N; g++) assign e[g] = 1;\n assign e[3] = 1;\nendmodule\nmodule top; m a(); m #(4) b(); endmodule", []int{3}, ""},
+	{"a loop that does not", "module m #(int N = 4); logic [7:0] e;\n for (genvar g = 0; g < N; g++) assign e[g] = 1;\n assign e[3] = 1;\nendmodule\nmodule top; m #(3) a(); endmodule", nil, ""},
+	{"iterations that write the whole", "module m #(int N = 1); logic e;\n for (genvar g = 0; g < N; g++) assign e = 1;\nendmodule\nmodule top; m a(); m #(2) b(); endmodule", []int{2}, ""},
+	{"iterations that overlap", "module m #(int W = 2); logic [7:0] e;\n for (genvar g = 0; g < 2; g++) assign e[g*2+:W] = 1;\nendmodule\nmodule top; m a(); m #(3) b(); endmodule", []int{2}, ""},
+	{"a loop body and the module", "module top; logic [3:0] e;\n for (genvar g = 0; g < 4; g++) assign e[g] = 1;\n always_comb e[1] = 0;\nendmodule", []int{3}, ""},
+	{"a variable of each iteration", "module m #(int N = 1);\n for (genvar g = 0; g < 2; g++) begin logic [3:0] e; assign e[0] = 1;\n assign e[g+N] = 1; end\nendmodule\nmodule top; m a(); m #(0) b(); endmodule", []int{3}, ""},
+	{"a procedural loop to a parameter", "module m #(int N = 2); logic [7:0] e;\n always_comb for (int i = 0; i < N; i++) e[i] = 1;\n assign e[2] = 1;\nendmodule\nmodule top; m a(); m #(3) b(); endmodule", []int{3}, ""},
+
+	{"an always_ff and an initial", "module m #(int N = 1); logic [3:0] e; logic c;\n always_ff @(posedge c) e[N] <= 1;\n initial e[0] = 1;\nendmodule\nmodule top; m a(); m #(0) b(); endmodule", []int{3}, "slang reports the always_ff"},
+	{"an always and an initial", "module m #(int N = 0); logic [3:0] e; logic c;\n always @(posedge c) e[N] <= 1;\n initial e[0] = 1;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"an always_latch and an output port", "module d(output logic o); assign o = 1; endmodule\nmodule m #(int N = 1); logic [3:0] e; logic c;\n always_latch if (c) e[N] = 1;\n d u(.o(e[0]));\nendmodule\nmodule top; m a(); m #(0) b(); endmodule", []int{4}, ""},
+	{"a uwire net", "module m #(int N = 1); uwire [3:0] e;\n assign e[N] = 1;\n assign e[0] = 1;\nendmodule\nmodule top; m a(); m #(0) b(); endmodule", []int{3}, ""},
+	{"a function's write", "module m #(int N = 1); logic [3:0] e; function void f(); e[N] = 1; endfunction\n assign e[0] = 1;\n always_comb f();\nendmodule\nmodule top; m a(); m #(0) b(); endmodule", []int{3}, "slang reports it in the function"},
+	{"an element of a concatenation", "module m #(int N = 1); logic [3:0] e; logic x;\n assign {x, e[N]} = 1;\n assign e[0] = 1;\nendmodule\nmodule top; m a(); m #(0) b(); endmodule", []int{3}, ""},
+
+	{"a parameter of an interface port", "interface I #(int W = 1); endinterface\nmodule m(I p); logic [3:0] e;\n assign e[0] = 1;\n assign e[p.W] = 1;\nendmodule\nmodule top; I i(), j(); I #(0) k(); m a(i); m b(k); endmodule", []int{4}, ""},
+	{"a parameter of an interface port, apart", "interface I #(int W = 0); endinterface\nmodule m(I p); logic [3:0] e;\n assign e[0] = 1;\n assign e[p.W] = 1;\nendmodule\nmodule top; I #(1) i(); m a(i); endmodule", nil, ""},
+	{"a variable of a generic interface port", "interface I; int k; endinterface\nmodule m(interface p); logic [3:0] e;\n always_comb e[p.k] = 1;\n assign e[2] = 1;\nendmodule\nmodule top; I i(); m a(i); endmodule", []int{4}, ""},
+	{"a parameter of a generic interface port", "interface I #(int W = 2); endinterface\nmodule m(interface p); logic [3:0] e;\n always_comb e[p.W] = 1;\n assign e[2] = 1;\nendmodule\nmodule top; I #(1) i(); I j(); m a(i); m b(j); endmodule", []int{4}, ""},
+
+	// What a constant condition keeps from being run drives nothing.
+	{"an if in a process", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb if (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"an if in a process, on by an override", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb if (N) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"a case in a process", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"a loop in a process that runs no iteration", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+
+	{"in a module that has no instance", "module m #(int N = 0); logic e;\n assign e = 1;\n if (N == 0) assign e = 0;\nendmodule\nmodule top; if (0) m a(); endmodule", nil, ""},
+	{"for any values", "module m #(int N = 0); logic [3:0] e;\n assign e[1] = 1;\n assign e[1] = 0;\n assign e[N] = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{4}, "CheckStatements reports the other"},
+	{"a package's variable from two instances", "package p; int v; endpackage\nmodule m; import p::*;\n assign v = 1;\nendmodule\nmodule top; m a(); m b(); endmodule", []int{3}, "slang does not compare the instances"},
+	{"a package's variable from a module that has no instance", "package p; int v; endpackage\nmodule m; import p::*; assign v = 1; endmodule\nmodule top; import p::*; assign v = 2; if (0) m a(); endmodule", nil, ""},
+}
+
+func TestDriversByValue(t *testing.T) { checkNestedRows(t, valueDriverRows) }
+
+// TestDriversByValueReported looks at the place of the other driver where that is
+// the same assignment.
+func TestDriversByValueReported(t *testing.T) {
+	_, ds := elaborate(t, "module top; logic e;\n for (genvar g = 0; g < 3; g++) assign e = 1;\nendmodule", Options{})
+	if len(ds) != 1 || ds[0].Clause != "6.5, 10.3.2" || len(ds[0].Related) != 1 {
+		t.Fatalf("got %+v", ds)
+	}
+	if r := ds[0].Related[0]; r.Range.Line != 1 || !strings.Contains(r.Message, "another instance or generate block") {
+		t.Errorf("got %+v", r)
+	}
+}
+
+// TestDriversByValueAfterEdits changes, one file at a time, what decides on a
+// conflict in a module whose own file stays as it is, or is all that changes.
+func TestDriversByValueAfterEdits(t *testing.T) {
+	const m = "module m #(int N = 0) (I p); logic [7:0] e, f, g;\n assign e[0] = 1; assign e[N] = 1;\n assign f[1] = 1; assign f[p.W] = 1;\n d u(g[N]); assign g[3] = 1;\nendmodule\n"
+	ed := newEditor(map[string]string{
+		"m.sv": m, "z.sv": "module z; endmodule\n",
+		"i.sv":   "interface I #(int W = 0); endinterface\n",
+		"d.sv":   "module d(input logic o); endmodule\n",
+		"top.sv": "module top; I i(); m #(1) a(i); endmodule\n",
+	})
+	for n, s := range []struct {
+		file, text string
+		want       int
+	}{
+		{"z.sv", "module z; logic q; endmodule\n", 0},
+		{"top.sv", "module top; I i(); m #(0) a(i); endmodule\n", 1},
+		{"top.sv", "module top; I i(); m #(0) a(i); m #(0) b(i); endmodule\n", 1},
+		{"top.sv", "module top; I i(); m #(3) a(i); endmodule\n", 0},
+		{"top.sv", "module top; I i(); m #(3) a(i); defparam a.N = 0; endmodule\n", 1},
+		{"top.sv", "module top; I i(); m #(3) a(i); endmodule\n", 0},
+		{"d.sv", "module d(output logic o); assign o = 1; endmodule\n", 1},
+		{"d.sv", "module d(input logic o); endmodule\n", 0},
+		{"d.sv", "", 0},
+		{"d.sv", "module d(output logic o); assign o = 1; endmodule\n", 1},
+		{"d.sv", "module d(input logic o); endmodule\n", 0},
+		{"i.sv", "interface I #(int W = 1); endinterface\n", 1},
+		{"i.sv", "interface I; int W; endinterface\n", 0},                // not constant, an error of its own
+		{"i.sv", "interface I; localparam int W = 1; endinterface\n", 0}, // CheckStatements reports it
+		{"i.sv", "interface I #(int V = 1); localparam int W = V; endinterface\n", 1},
+		{"i.sv", "interface I #(int W = 2); endinterface\n", 0},
+		{"m.sv", strings.Replace(m, "e[N]", "e[N-3]", 1), 1},
+		{"m.sv", strings.Replace(m, "assign e[N] = 1;", "if (N == 3) assign e = 1;", 1), 1},
+		{"m.sv", strings.Replace(m, "assign e[N] = 1;", "if (N == 2) assign e = 1;", 1), 0},
+		{"top.sv", "module top; I i(); m #(2) a(i); endmodule\n", 1},
+		{"m.sv", m, 0},
+	} {
+		ed.srcs[s.file] = s.text
+		inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true})
+		if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+			t.Errorf("step %d: incremental elaboration differs from scratch:\n%s", n, firstDifference(b, a))
+		}
+		fresh := sema.NewCompilation(sema.Options{})
+		for _, f := range ed.files() {
+			fresh.AddFile(f)
+		}
+		if a, b := fmt.Sprint(ed.comp.Model().CheckStatements()), fmt.Sprint(fresh.Model().CheckStatements()); a != b {
+			t.Errorf("step %d: the check of the source gives\n%s, from scratch\n%s", n, a, b)
+		}
+		got := 0
+		for _, d := range sds {
+			if d.Code == diag.CodeMultipleDrivers {
+				got++
+			}
+		}
+		if got != s.want {
+			t.Errorf("step %d: %d conflicts, want %d: %v", n, got, s.want, sds)
+		}
+	}
+}
+
+// TestDriversLeftToElaboration says for which modules elaboration has nothing to
+// judge: most. The writes of a variable are left to it only where the parameters
+// or the generate constructs may make two of them conflict.
+func TestDriversLeftToElaboration(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		left      bool
+	}{
+		{"no generate construct or parameter", "module top; int v; logic [3:0] e; assign v = 1; assign v = 2; assign e[0] = 1; assign e[1] = 1; endmodule", false},
+		{"an element in each iteration", "module top; logic [7:0] e; for (genvar g = 0; g < 8; g++) assign e[g] = 1; endmodule", false},
+		{"an element in each of two loops", "module top; logic [7:0] e [4]; for (genvar g = 0; g < 4; g++) for (genvar h = 0; h < 8; h++) always_comb e[g][h] = 1; endmodule", false},
+		{"a loop within, not told apart", "module top; logic [7:0] e [4]; for (genvar g = 0; g < 4; g++) for (genvar h = 0; h < 8; h++) always_comb e[g] = h; endmodule", true},
+		{"branches of one if", "module top #(int N = 0); logic e; if (N == 0) assign e = 1; else if (N == 1) assign e = 0; else always_comb e = 1; endmodule", false},
+		{"branches of one if in a loop", "module top #(int N = 0); logic [3:0] e; for (genvar g = 0; g < 4; g++) if (N == g) assign e[g] = 1; else always_comb e[g] = 1; endmodule", false},
+		{"branches of two ifs", "module top #(int N = 0); logic e; if (N == 0) assign e = 1; if (N == 1) assign e = 0; endmodule", true},
+		{"branches of one case", "module top #(int N = 0); logic e; case (N) 0: assign e = 1; default: assign e = 0; endcase endmodule", false},
+		{"one write", "module top #(int N = 0); logic [3:0] e; assign e[N] = 1; endmodule", false},
+		{"one process", "module top #(int N = 0); logic [3:0] e; always_comb begin e[0] = 1; e[N] = 1; end endmodule", false},
+		{"no exclusive write", "module top #(int N = 0); logic [3:0] e; initial e[0] = 1; initial e[N] = 1; endmodule", false},
+		{"a parameter as index", "module top #(int N = 0); logic [3:0] e; assign e[0] = 1; assign e[N] = 1; endmodule", true},
+		{"a parameter that nothing overrides", "module top #(int N = 0); localparam L = 1; logic [3:0] e; assign e[0] = 1; assign e[L] = 1; endmodule", false},
+		{"members", "module top #(int N = 0); struct { logic [3:0] a, b; } e; assign e.a[0] = 1; assign e.b[N] = 1; endmodule", false},
+		{"a variable of a block", "module top; for (genvar g = 0; g < 4; g++) begin logic e; assign e = 1; end endmodule", false},
+		{"a nested module's own", "module top; module i; int v; assign v = 1; endmodule if (1) i u(); endmodule", false},
+	} {
+		m := compile(t, map[string]string{"t.sv": c.src}).Model()
+		if left := m.Drivers(func() bool { return false }) != nil; left != c.left {
+			t.Errorf("%s: left to elaboration: %v, want %v", c.name, left, c.left)
+		}
+	}
+}
+
+// BenchmarkNestedDrivers elaborates many instances of a module in which a nested
+// one, of a generate block, writes a variable of the module (LRM 6.5, 23.4).
+func BenchmarkNestedDrivers(b *testing.B) {
+	const src = "module m #(int N = 1) (input clk); logic [31:0] s, r;\n module n; assign s = N; endmodule\n if (1) begin : x n u(); end\n always_comb r = s;\nendmodule\nmodule top(input clk);\n for (genvar i = 0; i < 10000; i++) begin : k m #(i % 4) u(clk); end\nendmodule"
+	b.ReportAllocs()
+	for range b.N {
+		if d, _ := elaborateLenient("n.sv", src, Options{}); d.Count < 40000 {
+			b.Fatalf("%d nodes", d.Count)
+		}
+	}
+}

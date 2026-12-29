@@ -201,8 +201,8 @@ func TestDriverRules(t *testing.T) {
 		// Whether these coexist depends on the parameters: left to elaboration.
 		{"branches of separate generate ifs", "module m #(parameter a = 0); logic q, d; if (a) assign q = d; if (!a) assign q = ~d; endmodule", ""},
 		{"generate branch against the module", "module m #(parameter a = 0); logic q; assign q = 1; if (a) assign q = 0; endmodule", ""},
-		{"one generate branch twice", "module m #(parameter a = 0); logic q; if (a) begin assign q = 1; always_comb q = 0; end endmodule", "multiple-drivers"},
-		{"generate loop body and the module", "module m; logic q; assign q = 1; for (genvar i = 0; i < 1; i++) begin : g assign q = 0; end endmodule", "multiple-drivers"},
+		{"one generate branch twice", "module m #(parameter a = 0); logic q; if (a) begin assign q = 1; always_comb q = 0; end endmodule", ""},
+		{"generate loop body and the module", "module m; logic q; assign q = 1; for (genvar i = 0; i < 1; i++) begin : g assign q = 0; end endmodule", ""},
 	}
 	for _, c := range cases {
 		ds := checkSrc(t, c.src)

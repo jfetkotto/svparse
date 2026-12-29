@@ -3,7 +3,6 @@ package sema
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf16"
 
@@ -36,7 +35,7 @@ func (m *Model) CheckStatements() []diag.Diagnostic { return m.CheckStatementsIn
 // CheckStatementsIn is CheckStatements for the files whose path is in files
 // (nil means all of them).
 func (m *Model) CheckStatementsIn(files map[string]bool) []diag.Diagnostic {
-	c := &checker{m: m, writes: map[*Symbol][]write{}}
+	c := &checker{m: m}
 	for _, f := range m.comp.files {
 		if files != nil && !files[f.Path] {
 			continue
@@ -46,8 +45,8 @@ func (m *Model) CheckStatementsIn(files map[string]bool) []diag.Diagnostic {
 		for _, d := range f.Decls {
 			c.decl(us, d)
 		}
+		c.drivers(us, f)
 	}
-	c.drivers()
 	return c.set.Sorted()
 }
 
@@ -64,26 +63,22 @@ type checker struct {
 	notReached map[ast.Node]bool
 
 	set      diag.Set
-	writes   map[*Symbol][]write
-	open     bool            // of what recordWrite records, see write.open
 	external map[string]bool // see externalDefinitions
-	order    []*Symbol       // symbols in the order they were first written, for determinism
-}
 
-// write is one assignment to a variable made by a process.
-type write struct {
-	kind  string   // "continuous", "always_comb", "always_ff", "always_latch", "always", "initial", "final"
-	proc  ast.Node // the process or assignment; two writes from one proc are not a conflict
-	whole bool     // the whole variable, not a bit, part or element of it
-	// unplaced is set on a write in a nested element that may have no instance,
-	// when elaboration has said that it has one (see NestedDrivers).
-	unplaced bool
-	// open is set on one that only elaboration can compare where a generate
-	// construct or an overridable parameter has a say (see sourceConflicts).
-	open  bool
-	path  []step // which part, when not whole (see writePath)
-	at    ast.Position
-	scope *Scope // where the write is, for exclusiveBranches
+	// What gather finds: the writes of each variable, the variables in the order
+	// they were first written, for determinism, the genvar of the generate loop
+	// each block is the body of, the generate if or case it is a branch of,
+	// whether there are nested design elements, and what the modules
+	// instantiated stand for.
+	writes   map[*Symbol][]write
+	order    []*Symbol
+	loops    map[*Scope]*Symbol
+	branches map[*Scope]ast.Node
+	nests    bool
+	refs     map[string]*Definition
+
+	// evals is what is left of maxIndexEvals, or nil for no limit.
+	evals *int
 }
 
 type procInfo struct {
@@ -184,8 +179,6 @@ func (c *checker) decl(s *Scope, d ast.Decl) {
 				c.whereWritten(func(c *checker) { c.continuousStream(s, a, Reached) })
 			}
 		}
-	case *ast.Instantiation:
-		c.portDrivers(s, n)
 	case *ast.GenerateRegion:
 		c.decls(s, n.Body)
 	case *ast.GenerateBlock:
@@ -232,9 +225,6 @@ func (c *checker) scopeOf(n ast.Node, fallback *Scope) *Scope {
 func (c *checker) process(s *Scope, p *procInfo, body ast.Stmt) {
 	if body != nil {
 		c.walk(stmtCtx{scope: s, proc: p}, body)
-		if exclusiveKind(p.kind) {
-			c.calledWrites(s, p, body)
-		}
 	}
 }
 
@@ -518,6 +508,9 @@ type target struct {
 	// elsewhere is set if the name may not end at sym, an instance or a design
 	// element, but at something in it or in another place (see endsAt).
 	elsewhere bool
+	// part is the element of a concatenation that names sym, or nil if it is all
+	// of the target.
+	part ast.Expr
 }
 
 // lvalues finds what an assignment target writes. ok is false if the
@@ -539,9 +532,9 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		// an index that is not constant, it may be any element. The prefix
 		// ends at the first such select from the variable, so the select
 		// next to the variable decides ("mem[a][3:0]" is any element too).
-		return c.lvalues(s, e.X, whole && (isSelect(e.X) || !staticSelect(s, e.Index)))
+		return c.lvalues(s, e.X, whole && (isSelect(e.X) || !c.staticIndex(s, e.Index)))
 	case *ast.RangeSelect:
-		return c.lvalues(s, e.X, whole && (isSelect(e.X) || !(staticSelect(s, e.Left) && staticSelect(s, e.Right))))
+		return c.lvalues(s, e.X, whole && (isSelect(e.X) || !(c.staticIndex(s, e.Left) && c.staticIndex(s, e.Right))))
 	case *ast.WithRange:
 		return c.lvalues(s, e.X, false)
 	case *ast.MemberSelect:
@@ -580,6 +573,11 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 			sub, ok := c.lvalues(s, el, whole)
 			if !ok {
 				return nil, false
+			}
+			for i := range sub {
+				if sub[i].part == nil {
+					sub[i].part = el
+				}
 			}
 			ts = append(ts, sub...)
 		}
@@ -902,41 +900,19 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			c.errorf(diag.CodeProceduralNet, "10.4", lhs.Pos(), "net %q cannot be assigned in a procedural statement; declare it as a variable", sym.Name)
 			continue
 		}
-		if net && !isUwire(sym) || proc == nil || kind == "force" || proc.kind == "assertion" {
-			continue
-		}
-		if !c.ownsDrivers(sym) {
-			continue
-		}
-		c.recordWrite(t, proc, lhs.Pos(), s, false, c.partPath(s, lhs, t))
 	}
 }
 
-// partPath is the path of the part of t.sym that lhs writes, or nil for a
+// partPath is the path of the part of t.sym that lhs writes as t, or nil for a
 // write of the whole.
 func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
 	if t.whole {
 		return nil
 	}
-	leaf := lhs
-	if cc, ok := unparen(lhs).(*ast.Concat); ok {
-		leaf = nil
-		var find func(es []ast.Expr)
-		find = func(es []ast.Expr) {
-			for _, e := range es {
-				if inner, ok := unparen(e).(*ast.Concat); ok {
-					find(inner.Elems)
-				} else if id := rootIdent(e); id != nil && sameName(id.Name, t.sym.Name) && leaf == nil {
-					leaf = e
-				}
-			}
-		}
-		find(cc.Elems)
+	if _, ok := unparen(lhs).(*ast.Concat); ok && t.part != nil {
+		lhs = t.part
 	}
-	if leaf == nil {
-		return nil
-	}
-	return c.writePath(s, leaf)
+	return c.writePath(s, lhs)
 }
 
 // ownsDrivers reports whether writes to the symbol are tracked for the driver
@@ -964,6 +940,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 	def, ok := c.m.NestedDefinition(s, n.ModuleType)
 	if !ok {
 		def, ok = c.m.comp.Lookup(n.ModuleType)
+		c.refs[n.ModuleType] = def
 	}
 	if !ok || def.Kind != DefModule && def.Kind != DefInterface && def.Kind != DefProgram {
 		return
@@ -974,8 +951,6 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 		return
 	}
 	head := c.m.headerOf(ds, cont)
-	nested := def.nested != nil
-	defer func() { c.open = false }()
 	for i := range n.Instances {
 		inst := &n.Instances[i]
 		var wildcard *ast.PortConnection
@@ -1012,12 +987,10 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				e = id
 			}
 			if e != nil {
-				c.open = nested || conn.Name == "" && (cont.WildcardPorts || len(head.NullPorts) > 0)
 				c.recordDriver(s, &procInfo{"port", conn}, e)
 			}
 		}
 		if wildcard != nil {
-			c.open = nested || cont.WildcardPorts
 			c.wildcardDrivers(s, ds, head, wildcard, named)
 		}
 	}
@@ -1072,14 +1045,15 @@ func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
 	}
 	for _, t := range ts {
 		if !t.hier {
-			c.recordWrite(t, proc, lhs.Pos(), s, false, c.partPath(s, lhs, t))
+			c.recordWrite(t, proc, lhs.Pos(), s, s, lhs, false)
 		}
 	}
 }
 
-// recordWrite records the write t by proc at position at, in scope s. shared
-// is set for a static function's own variable, which every call writes.
-func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scope, shared bool, path []step) {
+// recordWrite records the write t, by lhs in scope in, by proc at position at in
+// scope s. shared is set for a static function's own variable, which every call
+// writes.
+func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *Scope, lhs ast.Expr, shared bool) {
 	sym := t.sym
 	if !shared && (isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym)) {
 		return
@@ -1090,7 +1064,8 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scop
 	if _, seen := c.writes[sym]; !seen {
 		c.order = append(c.order, sym)
 	}
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, open: c.open, path: path, at: at, scope: s})
+	path := c.partPath(in, lhs, t)
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), at: at, scope: s, in: in, lhs: lhs})
 }
 
 func exclusiveKind(kind string) bool {
@@ -1101,95 +1076,45 @@ func before(a, b ast.Position) bool {
 	return a.Line < b.Line || (a.Line == b.Line && a.Character < b.Character)
 }
 
-// drivers reports variables that have drivers the LRM does not allow together
-// (LRM 6.5, 9.2.2.2, 9.2.2.4). What a continuous assignment or always_comb,
-// always_latch or always_ff writes may be written by no other process, initial
-// and final included. A write is to the whole variable unless it selects a
-// part by constant indexes (the longest static prefix, LRM 11.5.3); two
-// partial writes are taken not to overlap, so different elements or bits of
-// an array or vector can be driven separately. Only writes certain to coexist
-// are compared (see coexist).
-//
-// Each write that conflicts with an earlier one is reported once, at the write,
-// naming the earliest write it conflicts with (see driverConflicts).
-func (c *checker) drivers() {
-	places := &nestedPlaces{m: c.m}
-	var fixed map[*Scope]*checker
-	for _, sym := range c.order {
-		for _, cf := range c.m.sourceConflicts(c.writes[sym], places, func() []write {
-			root := definitionScope(sym.Scope)
-			if root != nil && root.Def.Kind == DefPackage {
-				root = nil // any module may write it, as one of $unit
-			}
-			g := fixed[root]
-			if g == nil {
-				if fixed == nil {
-					fixed = map[*Scope]*checker{}
-				}
-				g = &checker{m: c.m, in: c.m.undecided(), quiet: true, writes: map[*Symbol][]write{}}
-				for _, def := range c.m.comp.Definitions() {
-					if s, ok := c.m.DefinitionScope(def); ok && (root == nil || s == root) {
-						g.gather(s, []ast.Decl{def.Decl})
-					}
-				}
-				fixed[root] = g
-			}
-			return g.writes[sym]
-		}) {
-			c.set.Add(cf.diagnostic(sym))
+// drivers reports the drivers in f, whose unit scope is us, that the LRM does not
+// allow together wherever they are (LRM 6.5, 9.2.2.2, 9.2.2.4); the others are for
+// elaboration to find (see drivers.go).
+func (c *checker) drivers(us *Scope, f *ast.File) {
+	report := func(el *elementDrivers) {
+		for _, x := range el.found {
+			c.set.Add(x.diagnostic(x.sym))
 		}
 	}
-}
-
-// sourceConflicts are the conflicts of the writes ws of one variable that the
-// source shows. The default parameters stand for those of every instance here,
-// which is wrong of an index that an override changes or a loop it leaves with no
-// iterations. An open write is compared only where that has no say: with fixed, the
-// writes of the variable with no value for a parameter that may be overridden, and
-// where neither write is in a generate construct (LRM 23.10, 27.3).
-func (m *Model) sourceConflicts(ws []write, places *nestedPlaces, fixed func() []write) []conflict {
-	isOpen := func(w write) bool { return w.open }
-	if !slices.ContainsFunc(ws, isOpen) {
-		return m.driverConflicts(ws, places) // nearly always
-	}
-	out := m.driverConflicts(slices.DeleteFunc(slices.Clone(ws), isOpen), places)
-	if len(m.driverConflicts(ws, places)) == 0 {
-		return out
-	}
-	type key struct {
-		proc ast.Node
-		at   ast.Position
-	}
-	have, done := map[key]bool{}, map[key]bool{}
-	for _, w := range ws {
-		have[key{w.proc, w.at}] = true
-	}
-	for _, cf := range out {
-		done[key{cf.late.proc, cf.late.at}] = true
-	}
-	sure := slices.DeleteFunc(slices.Clone(fixed()), func(w write) bool {
-		for s := w.scope; s != nil; s = s.Parent {
-			if s.Kind == ScopeGenerate {
-				return true
-			}
+	for _, d := range f.Decls {
+		s, ok := c.m.ScopeOf(d)
+		if ok && s.Def != nil {
+			report(c.m.elementDrivers(s.Def, s))
 		}
-		return !have[key{w.proc, w.at}]
+	}
+	// What is written outside every design element, which is no place for it.
+	loose := slices.DeleteFunc(slices.Clone(f.Decls), func(d ast.Decl) bool {
+		switch d.(type) {
+		case *ast.Initial, *ast.Final, *ast.Always, *ast.ContinuousAssign, *ast.Instantiation:
+			return false
+		}
+		return true
 	})
-	for _, cf := range m.driverConflicts(sure, places) {
-		if !done[key{cf.late.proc, cf.late.at}] {
-			out = append(out, cf)
-		}
+	if len(loose) > 0 {
+		report(c.m.findDrivers(us, loose))
 	}
-	return out
 }
 
 func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
+	other := "the other driver"
+	if cf.early.write == cf.late.write {
+		other = "the other driver is this one in another instance or generate block"
+	}
 	return diag.Diagnostic{
 		Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
 		Severity: diag.Error,
 		Range:    cf.late.at,
 		Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
-		Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
+		Related:  []diag.Related{{Range: cf.early.at, Message: other}},
 	}
 }
 
@@ -1219,198 +1144,6 @@ func driverClause(sym *Symbol, early, late string) string {
 		}
 	}
 	return strings.Join(clauses, ", ")
-}
-
-// conflict is a write and the earliest earlier write it cannot coexist with.
-type conflict struct{ late, early write }
-
-// Driver classes of a write, for driverConflicts. A write is exclusive when
-// it comes from a continuous assignment or from always_comb, always_latch or
-// always_ff, whose targets no other process may write (LRM 6.5, 9.2.2.2,
-// 9.2.2.4), and whole unless it selects a constant part.
-const (
-	driverExclWhole  = iota // an exclusive write of the whole variable
-	driverExclPart          // an exclusive write of a constant part
-	driverPlainWhole        // always, initial or final, the whole variable
-	driverPlainPart         // always, initial or final, a constant part
-	driverClasses
-)
-
-func driverClass(w write) int {
-	excl := w.kind == "continuous" || w.kind == "port" || exclusiveKind(w.kind)
-	switch {
-	case excl && w.whole:
-		return driverExclWhole
-	case excl:
-		return driverExclPart
-	case w.whole:
-		return driverPlainWhole
-	}
-	return driverPlainPart
-}
-
-// conflictsWith lists the classes an earlier write may be in to conflict with a
-// later write of a class: two writes from different processes conflict when
-// one of them is exclusive and they overlap, which they do when one is whole.
-var conflictsWith = [driverClasses][]int{
-	driverExclWhole:  {driverExclWhole, driverExclPart, driverPlainWhole, driverPlainPart},
-	driverExclPart:   {driverExclWhole, driverPlainWhole},
-	driverPlainWhole: {driverExclWhole, driverExclPart},
-	driverPlainPart:  {driverExclWhole},
-}
-
-// firstTwo is the earliest write of a class and the earliest one from another
-// process, which is all a later write from any process needs to find the
-// earliest write of that class it does not share a process with.
-type firstTwo struct {
-	a, b   write
-	na, nb bool
-}
-
-func (f *firstTwo) add(w write) {
-	switch {
-	case !f.na:
-		f.a, f.na = w, true
-	case !f.nb && f.a.proc != w.proc:
-		f.b, f.nb = w, true
-	}
-}
-
-func (f *firstTwo) other(proc ast.Node) (write, bool) {
-	if f.na && f.a.proc != proc {
-		return f.a, true
-	}
-	if f.nb && f.b.proc != proc {
-		return f.b, true
-	}
-	return write{}, false
-}
-
-// driverConflicts finds the writes to one variable that conflict with an
-// earlier write, in order of position. Two writes conflict when they are from
-// different processes, are certain to coexist, and one of them is strong (see
-// driverClass). Comparing every pair was quadratic in the number of writes, and
-// it reported n(n-1)/2 errors for n drivers; this takes O(n log n) and reports
-// one per offending write, against the earliest write it conflicts with, so a
-// write that breaks the rule is still always reported (LRM 6.5).
-//
-// With places nil, the writes are known to coexist, and only the conflicts that an
-// unplaced one is in are of interest.
-func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
-	if len(ws) < 2 {
-		return nil
-	}
-	// Writes coexist when they sit in the same generate if and case branches;
-	// that is an equivalence, and the nearest branch scope stands for the set.
-	// So does a nested element that may have no instance: what it writes is a
-	// driver of nothing around it then (LRM 23.4).
-	nearest := map[*Scope]*Scope{}
-	branch := func(s *Scope) *Scope {
-		if places == nil {
-			return nil
-		}
-		if b, ok := nearest[s]; ok {
-			return b
-		}
-		var b *Scope
-		for t := s; t != nil; t = t.Parent {
-			if m.conditional[t] || t.nestedDef != nil && !places.always(t) {
-				b = t
-				break
-			}
-			if v, ok := nearest[t]; ok {
-				b = v
-				break
-			}
-		}
-		nearest[s] = b
-		return b
-	}
-	byBranch := map[*Scope][]int{}
-	var branches []*Scope
-	for i, w := range ws {
-		b := branch(w.scope)
-		if _, ok := byBranch[b]; !ok {
-			branches = append(branches, b)
-		}
-		byBranch[b] = append(byBranch[b], i)
-	}
-	var out []conflict
-	for _, b := range branches {
-		idx := byBranch[b]
-		if len(idx) < 2 {
-			continue
-		}
-		sort.SliceStable(idx, func(x, y int) bool { return before(ws[idx[x]].at, ws[idx[y]].at) })
-		// The writes so far, the unplaced ones apart, and those of parts among
-		// them, for partConflict.
-		var seen [2][driverClasses]firstTwo
-		var parts [2][]write
-		// A process's writes of the same extent are one driver (slang merges
-		// them too), so only the first of them is reported.
-		type extent struct {
-			proc ast.Node
-			key  string
-		}
-		driven := map[extent]bool{}
-		for _, i := range idx {
-			w := ws[i]
-			ext := extent{w.proc, extentKey(w)}
-			repeat := driven[ext]
-			driven[ext] = true
-			var best write
-			found := false
-			for k := range seen {
-				if places == nil && k == 0 && !w.unplaced {
-					continue // the source check judges two placed ones
-				}
-				for _, class := range conflictsWith[driverClass(w)] {
-					if e, ok := seen[k][class].other(w.proc); ok && (!found || before(e.at, best.at)) {
-						best, found = e, true
-					}
-				}
-				if !w.whole {
-					if e, ok := partConflict(parts[k], w); ok && (!found || before(e.at, best.at)) {
-						best, found = e, true
-					}
-				}
-			}
-			if found && !repeat {
-				out = append(out, conflict{late: w, early: best})
-			}
-			k := 0
-			if w.unplaced {
-				k = 1
-			}
-			seen[k][driverClass(w)].add(w)
-			if !w.whole && len(w.path) > 0 && len(parts[k]) < maxPartWrites {
-				parts[k] = append(parts[k], w)
-			}
-		}
-	}
-	return out
-}
-
-// maxPartWrites bounds the part writes of a variable compared with each other.
-const maxPartWrites = 2048
-
-// partConflict is the earliest of the part writes before w that w conflicts
-// with: from another process, one of the two exclusive, and overlapping (LRM
-// 11.5.3).
-func partConflict(parts []write, w write) (write, bool) {
-	if len(w.path) == 0 {
-		return write{}, false
-	}
-	wExcl := driverClass(w) == driverExclPart
-	for _, e := range parts {
-		if e.proc == w.proc || !wExcl && driverClass(e) != driverExclPart {
-			continue
-		}
-		if overlap(e.path, w.path) {
-			return e, true
-		}
-	}
-	return write{}, false
 }
 
 func describeDriver(kind string) string {

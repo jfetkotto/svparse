@@ -140,6 +140,10 @@ endmodule
 	// Drivers of a nested module that only elaboration finds an instance of, which
 	// each elaboration gathers for itself (LRM 6.5, 23.4, 27.5).
 	b.WriteString("module ng #(int N = 1); int v, e [4]; module ni #(int P = N); assign v = P; assign e[P] = 1; always_comb e[N+1] = nf(P); endmodule function int nf(int x); return x + N; endfunction if (N > 1) begin : g ni u (); end for (genvar i = 0; i < N; i++) begin : l int w; ni #(i) u (); assign w = v; end assign v = 2; assign e[2] = 3; endmodule\nmodule nh; ng a (); ng #(2) b (); ng #(3) c (); endmodule\n")
+	// Drivers that the values of each instance, or its generate blocks, make
+	// conflict (LRM 6.5, 23.10, 27.4), of which the model reads the text of a
+	// module once for all who ask.
+	b.WriteString("package pd; int k; endpackage interface di #(int W = 1); localparam int V = W + 1; endinterface module dd (output logic o); assign o = 1; endmodule module dr import pd::*; #(int N = 0, type T = logic) (di p); logic [7:0] a, b, d, e; logic [3:0] f [N+1]; uwire [3:0] u; logic c; function automatic int g(int x); return x + N; endfunction function void h(); d[N] = 1; endfunction assign a[1] = 1; assign a[g(1)] = 1; assign a[$bits(T)-:2] = 1; assign a[p.V] = 1; for (genvar i = 0; i < N; i++) begin : l always_ff @(posedge c) b[i+1] <= 1; dd x (b[2]); end if (N > 1) assign u = 1; assign u[N%4] = 1; always_comb begin h(); if (N) e[0] = 1; for (int i = 0; i < N; i++) e[i] = 1; foreach (f[i]) f[i] = 1; end always_comb case (N) 2: e[1] = 1; default: ; endcase assign f[0] = 1, d[1] = 1, k = N; assign e[7] = 1, e[7] = 0; endmodule module dt; di i (); di #(3) j (); dr s (i); dr #(1) t (i); dr #(2, byte) v (j); dr #(2) w (i); endmodule\n")
 	// Writes to whole elements and instances, some by the name of an instance
 	// elsewhere, which asks for the names of them all once.
 	b.WriteString("module ny; initial begin nz.nx = 1; ob.v = 2; end endmodule\nmodule nz; module nx; int v; endmodule module nw; endmodule nw ob (); ny u (); initial begin nx.v = 1; nz.ob = 1; nz.nx = 2; end bind nw ny q (); endmodule\n")
