@@ -81,12 +81,12 @@ type checker struct {
 	// runsOf is what loopValues found for the variables of for loops, and changed
 	// what changes and control did, which is the same for every instance.
 	runsOf map[*Symbol]loopRun
-	// passing, coming, outer, verdicts, cases and calls are what passed, comes,
-	// outermost, passes, passesCase and callOf found, and design what the work for a
+	// passing, coming, flows, verdicts, cases and calls are what passed, comes,
+	// flow, passes, passesCase and callOf found, and design what the work for a
 	// call is taken from, nil for no limit.
 	passing  map[*guarded]passed
 	coming   map[comesAt]coming
-	outer    map[*guardTree][]*exit
+	flows    map[*guardTree]*bodyFlow
 	verdicts map[guardAt]verdict // of a guard in iterations
 	cases    map[caseAt]caseRun
 	at       loopsAt // for a checker of an iteration, which one

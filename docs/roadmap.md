@@ -240,7 +240,9 @@ note under it. The history of how v2.0.1 was built is in git.
       #(struct {int a;}) u();` (LRM 23.10, A.8.3: param_expression may be a
       data_type).
 - [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
-      ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
+      ();` is ignored without a word, a silent wrong value (LRM 23.10.1), so that what is
+      only wrong or right with that value, such as two drivers, is judged with the
+      default. devel does the same.
 - [x] `bugfix/nested-module-checked-as-part-of-the-outer`: a nested module,
       interface or program is an element of its own: what goes over the body of
       an instance leaves it out (`Node.Body` in `elab`), for assignments,
@@ -329,13 +331,18 @@ note under it. The history of how v2.0.1 was built is in git.
       that two instances connect to the same `bi b ();`, are not reported, nor are
       two modules that do (LRM 6.5, 25.3). slang reports both.
 - [ ] `bugfix/drivers-never-run-in-other-forms`: in an initial or a plain always,
-      what constants keep from ever being run is no driver, but it still counts, so
-      that legal code is reported, after a loop that never ends (`forever begin #1 if
-      (P) break; end v = 0;` with a P of 0), after a `wait` for a constant 0, under a
-      pattern that a constant does not match (`if (P matches 1)`), in a `randcase`
-      item with a weight of 0 (LRM 18.16), and in a `for` whose variable is declared
-      before it (`for (i = 0; i < P; i = i + 1)` with a P of 0). devel reports each;
-      slang leaves out the first, the second and the `randcase`.
+      what is never run is no driver, but it still counts, so that legal code is
+      reported, under a pattern that a constant does not match (`if (P matches 1)`),
+      in a `for` whose variable is declared before it (`for (i = 0; i < P; i = i +
+      1)` with a P of 0), after a `for` whose condition is a constant that is true
+      (`for (int j = 0; 1; j++)`), after an `expect` whose actions both leave, and
+      after a `case` with no default whose items all leave and name every value of
+      its expression by ranges, by wildcards, or of a signed type. devel reports each
+      in a procedure, and slang accepts the `for` with the constant condition and the
+      `case` with wildcards or a signed type. The other way round, a `disable` in
+      another process of a block that ends with an exit (`begin : w #10; return; end v
+      = 1;`) lets it go on after the block (LRM 9.6.2), and what is there is not
+      counted.
 - [ ] `bugfix/other-callers-of-a-function`: what a function writes is compared with
       the other drivers where a procedure, the value of a continuous assignment or an
       input port calls it (LRM 9.2.2.2, 13.4.2), and not where one of these does: a

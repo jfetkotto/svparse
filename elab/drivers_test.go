@@ -927,6 +927,99 @@ func TestDriversOfArguments(t *testing.T) {
 	}
 }
 
+// TestDriversWhereBranchesLeave writes v after statements that may go on elsewhere: it is a
+// driver if some way comes to it, where a condition that varies as the design runs goes
+// either way, and none if no way does (LRM 9.6.2, 12.8).
+func TestDriversWhereBranchesLeave(t *testing.T) {
+	const comes, not = true, false
+	for _, c := range []struct {
+		body string // of a block z in the function f; P is 0, and 1 in Q
+		want bool
+	}{
+		// All branches leave, or one does not.
+		{"if (x) return; else return; v = 1;", not},
+		{"if (x) return; v = 1;", comes},
+		{"if (x) return; else ; v = 1;", comes},
+		{"if (x) return; else if (y) return; else return; v = 1;", not},
+		{"if (x) return; else if (y) return; v = 1;", comes},
+		{"if (x) begin if (y) return; else disable z; end else disable f; v = 1;", not},
+		{"if (x) begin : b if (y) disable b; return; end else return; v = 1;", comes},
+		{"if (x) begin : b if (P) disable b; return; end else return; v = 1;", not},
+		{"assert (x) return; else return; v = 1;", not},
+		{"assert (x) else return; v = 1;", comes},
+		// Those of a case.
+		{"case (a) 0: return; 1, 2: disable z; default: return; endcase v = 1;", not},
+		{"case (a) 0: return; 1: ; default: return; endcase v = 1;", comes},
+		{"case (a) 0: return; 1: return; 2: return; endcase v = 1;", comes},
+		{"case (b) 0: return; 1: return; endcase v = 1;", not},
+		{"case (b) 0: return; 0: return; endcase v = 1;", comes},
+		{"case (b) Q: return; P: return; endcase v = 1;", not},
+		{"case (x) 0: return; 1: return; endcase v = 1;", comes}, // it may be x
+		{"randcase 1: return; 2: return; endcase v = 1;", not},
+		{"randcase 1: return; P: ; endcase v = 1;", not},
+		{"randcase 1: return; Q: ; endcase v = 1;", comes},
+		{"randcase a: return; endcase v = 1;", comes},                  // no branch is taken for 0
+		{"randcase 1'b1: return; 1'b1: return; endcase v = 1;", comes}, // the sum is 0 in one bit
+		// In a loop.
+		{"for (int i = 0; i < 2; i++) begin if (x) break; else continue; v = 1; end", not},
+		{"for (int i = 0; i < 2; i++) if (x) break; else return; v = 1;", comes},
+		{"for (int i = 0; i < 2; i++) if (x) disable z; else return; v = 1;", not},
+		{"for (int i = 0; i < 2; i++) if (x) continue; else return; v = 1;", comes},
+		{"for (int i = 0; i < 2; i++) if (i == 1) if (x) continue; else return; v = 1;", comes},
+		{"for (int i = 0; i < 2; i++) if (i == 1) if (x) return; else return; v = 1;", not},
+		{"while (x) if (y) return; else return; v = 1;", comes},
+		{"do if (y) return; else return; while (x); v = 1;", not},
+		// An exit that constants decide on after one that another may go past.
+		{"begin : b if (x) disable b; return; end if (P == 0) return; v = 1;", not},
+		{"begin : b if (x) disable b; return; end if (P == 1) return; v = 1;", comes},
+		{"begin : b for (int i = 0; i < 1; i++) disable b; disable z; end begin : c disable c; v = 1; end", not},
+		{"begin : b for (int i = 0; i < 1; i++) disable b; disable z; end begin : c if (x) disable c; v = 1; end", comes},
+		{"begin : b begin : c if (x) disable b; disable c; end return; end v = 1;", comes},
+		// What does not end.
+		{"forever if (x) return; v = 1;", not},
+		{"forever if (x) break; v = 1;", comes},
+		{"forever if (P) break; v = 1;", not},
+		{"while (1) if (x) return; v = 1;", not},
+		{"while (Q) if (x) break; v = 1;", comes},
+		{"while (P) if (x) return; v = 1;", comes},
+		{"do if (x) return; while (Q); v = 1;", not},
+		{"for (;;) if (x) return; v = 1;", not},
+		{"for (int i = 0; i < 2; i++) begin forever if (x) break; v = 1; end", comes},
+		{"for (int i = 0; i < 2; i++) begin forever if (x) return; v = 1; end", not},
+		// A return in the code of a randsequence ends its production, and a break the
+		// sequence (LRM 18.17.6).
+		{"randsequence (m) m : { return; }; endsequence v = 1;", comes},
+		{"for (int i = 0; i < 2; i++) begin randsequence (m) m : { break; }; endsequence v = 1; end", comes},
+	} {
+		src := "module m #(parameter int P = 3, Q = 3) (input logic x, y, input logic [1:0] a, input bit b); int v; assign v = 2;\n function automatic void f(); begin : z " + c.body + " end endfunction\n initial f();\nendmodule\nmodule top(input logic x, y, input logic [1:0] a, input bit b); m #(0, 1) u (.*); endmodule"
+		if got := len(conflicts(t, src)) > 0; got != c.want {
+			t.Errorf("%s: conflict: %v, want %v", c.body, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		body string // of the block z of an initial
+		want bool
+	}{
+		{"wait (0); v = 1;", not},
+		{"wait (1); v = 1;", comes},
+		{"wait (x) disable z; v = 1;", not},
+		{"wait_order (e, g) disable z; else disable z; v = 1;", not},
+		{"wait_order (e, g) disable z; v = 1;", comes},
+		{"expect (@(posedge x) y) disable z; v = 1;", comes},
+		{"fork disable z; #1; join v = 1;", not},
+		{"fork disable z; #1; join_any v = 1;", comes},
+		{"fork disable z; disable z; join_any v = 1;", not},
+		{"fork disable z; disable z; join_none v = 1;", comes},
+		{"fork disable z; v = 1; join", comes},
+		{"fork begin disable z; v = 1; end join", not},
+	} {
+		src := "module top(input logic x, y); event e, g; int v; assign v = 2;\n initial begin : z " + c.body + " end\nendmodule"
+		if got := len(conflicts(t, src)) > 0; got != c.want {
+			t.Errorf("%s: conflict: %v, want %v", c.body, got, c.want)
+		}
+	}
+}
+
 // TestDriversOfLongProcesses has conflicts of variables that thousands of statements
 // write. The work for each write is not to grow with their number: where it does, each
 // of these takes more than the minute it has, and otherwise less than a second.
@@ -957,6 +1050,8 @@ func TestDriversOfLongProcesses(t *testing.T) {
 		{"a chain of functions", chain(60000)},
 		{"a function with returns", "function automatic void f();\n" + lines(20000, "if (N == 9#) return; m[#] = 1;") + "endfunction\ninitial f();"},
 		{"a function with returns that vary", "function automatic void f();\n" + lines(20000, "if (a == #) return; m[#] = 1;") + "endfunction\ninitial f();"},
+		{"a case that is left", "function automatic void f(); case (a)\n" + lines(20000, "#: return;") + "endcase m[0] = 1; endfunction\ninitial f();"},
+		{"else if that is left", "function automatic void f();\n" + lines(20000, "if (a == #) return; else") + "; m[0] = 1; endfunction\ninitial f();"},
 		{"blocks that are left", "initial begin\n" + lines(20000, "begin : b# if (a == #) disable b#; m[#] = 1; if (N) disable b#; m[#] = 2; end") + "end"},
 	} {
 		src := "module top(input logic k, input int a); localparam int N = 1; int m [65536];\n" + c.src + "\nalways_ff @(posedge k) m[a] <= 1;\nendmodule"
@@ -1005,7 +1100,8 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 		{"if (i < 2 || c) e[i] = 0;", "012345"},
 		{"if (c) if (i[0]) e[i] = 0;", "135"},
 		{"if (i > 7) e[i] = 0;", ""},
-		{"while (i < 2) e[i] = 0;", "01"},
+		{"while (i < 2) e[i] = 0;", "0"}, // it does not end
+		{"while (i < 2) begin e[i] = 0; break; end", "01"},
 		{"case (i) 0, N: e[i] = 0; default: ; endcase", "03"},
 		{"case (i) 0, N: ; default: e[i] = 0; endcase", "1245"},
 		{"case (i) inside [1:2]: e[i] = 0; endcase", "12"},
@@ -1032,7 +1128,8 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 		{"for (int j = 0; j < 3; j++) begin if (i == 2) disable p; e[i] = 0; end", "01"},
 		{"while (c) begin if (i == 2) disable p; e[i] = 0; end", "01345"}, // c may be false at 2
 		{"forever begin if (i == 2) disable p; e[i] = 0; if (c) break; end", "01"},
-		{"fork begin if (i == 2) disable p; end join e[i] = 0;", "012345"},
+		{"fork begin if (i == 2) disable p; end join e[i] = 0;", "01"}, // the join waits for ever
+		{"fork begin if (i == 2) disable p; end join_none e[i] = 0;", "012345"},
 		{"for (int j = i; j < 2; j++) e[i] = 0;", "01"},
 	} {
 		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
