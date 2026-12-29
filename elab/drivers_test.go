@@ -335,6 +335,123 @@ var functionDriverRows = []nestedRow{
 	{"nothing but a return", "package p; function int f(int a); return a; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
 }
 
+// neverRunRows are assignments that a constant keeps from being run, in procedures that
+// are to be the only one to assign a variable (see sema/driverguards.go). They count
+// where the text alone shows two procedures written separately that assign the same
+// part, and not where that takes the values of an instance or iteration, or where the
+// two are copies of one procedure. Each comes with one that differs in what is run.
+var neverRunRows = []nestedRow{
+	{"a shift register, always_ff", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i > 0) s[i] <= s[i-1];\n  else s[0] <= d;\nendmodule", nil, ""},
+	{"whose first two both load", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i > 1) s[i] <= s[i-1];\n  else s[0] <= d;\nendmodule", []int{4}, ""},
+	{"a shift register, always_comb", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_comb\n  if (i > 0) s[i] = c;\n  else s[0] = d;\nendmodule", nil, ""},
+	{"whose second writes the first bit too", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_comb\n  if (i > 1) s[i] = c;\n  else s[0] = d;\nendmodule", []int{4}, ""},
+	{"a shift register, always_latch", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_latch\n  if (i > 0) begin if (c) s[i] = d; end\n  else if (c) s[0] = d;\nendmodule", nil, ""},
+	{"with two latches of the first bit", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_latch\n  if (i > 1) begin if (c) s[i] = d; end\n  else if (c) s[0] = d;\nendmodule", []int{4}, ""},
+	{"a shift register by a case", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) case (i)\n  0: s[0] <= d;\n  default: s[i] <= s[i-1];\n endcase\nendmodule", nil, ""},
+	{"by a case with two items the same", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) case (i)\n  0, 1: s[0] <= d;\n  default: s[i] <= s[i-1];\n endcase\nendmodule", []int{3}, ""},
+	{"split into two in the block", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) begin\n  always_ff @(posedge c) if (i == 0) s[0] <= d;\n  always_ff @(posedge c) if (i > 0) s[i] <= s[i-1];\n end\nendmodule", nil, ""},
+	{"split, and both run", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) begin\n  always_ff @(posedge c) if (i == 0) s[0] <= d;\n  always_ff @(posedge c) if (i >= 0) s[i] <= d;\n end\nendmodule", []int{4}, ""},
+	{"the first stage outside the loop", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i > 0) s[i] <= s[i-1];\nendmodule", nil, ""},
+	{"and in it", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i >= 0) s[i] <= d;\nendmodule", []int{4}, ""},
+	{"and in a branch of it not taken", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 1; i < 4; i++) always_ff @(posedge c)\n  if (i > 0) s[i] <= s[i-1];\n  else s[0] <= d;\nendmodule", []int{5}, "the text shows both; slang leaves out what is never run"},
+	{"one copy runs", "module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i < 1) v <= d;\nendmodule", nil, ""},
+	{"two copies run", "module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i < 2) v <= d;\nendmodule", []int{2}, ""},
+	{"no copy runs", "module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i > 8) v <= d;\nendmodule", nil, ""},
+	{"any copy may run", "module top(input logic c, d, input int k); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (k == i) v <= d;\nendmodule", []int{2}, ""},
+	{"a loop runs in one copy", "module top(input logic c); logic v;\n for (genvar i = 0; i < 4; i++) always_comb for (int k = i; k < 1; k++) v = c;\nendmodule", nil, ""},
+	{"a loop runs in two", "module top(input logic c); logic v;\n for (genvar i = 0; i < 4; i++) always_comb for (int k = i; k < 2; k++) v = c;\nendmodule", []int{2}, ""},
+	{"a loop on the element of each copy", "module top(input logic c); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_comb for (int k = 0; k < 4; k++) if (k == i) s[k] = c;\nendmodule", nil, ""},
+	{"and on the one after it", "module top(input logic c); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_comb for (int k = 0; k < 4; k++) if (k == i || k == i + 1) s[k] = c;\nendmodule", []int{2}, ""},
+
+	{"two that never both run", "module m #(int N = 0) (input logic c); logic v;\n always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1;\nendmodule\nmodule top(input logic c); m #(1) u(c); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"in a block that is there", "module m #(int N = 0) (input logic c); logic v;\n if (N) begin always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1; end\nendmodule\nmodule top(input logic c); m #(1) u(c); endmodule", []int{3}, "the text shows both; slang leaves out what is never run"},
+	{"in a block that is not", "module m #(int N = 0) (input logic c); logic v;\n if (N) begin always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1; end\nendmodule\nmodule top(input logic c); m #(0) u(c); endmodule", nil, ""},
+	{"at an element that a parameter gives", "module m #(int N = 0, P = 1) (input logic c); logic [3:0] s;\n always_ff @(posedge c) if (N) s[P] <= 0;\n always_ff @(posedge c) if (!N) s[P] <= 1;\nendmodule\nmodule top(input logic c); m u(c); endmodule", nil, ""},
+	{"and both run", "module m #(int N = 0, P = 1) (input logic c); logic [3:0] s;\n always_ff @(posedge c) if (!N) s[P] <= 0;\n always_ff @(posedge c) if (!N) s[P] <= 1;\nendmodule\nmodule top(input logic c); m u(c); endmodule", []int{3}, ""},
+	{"an element that a parameter gives, and all of it", "module m #(int N = 0, P = 1) (input logic c); logic [3:0] s;\n always_ff @(posedge c) if (N) s[P] <= 0;\n always_ff @(posedge c) if (!N) s <= 1;\nendmodule\nmodule top(input logic c); m u(c); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"at the element of each iteration", "module m #(int N = 0) (input logic c); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) begin always_ff @(posedge c) if (N) s[i] <= 0;\n always_ff @(posedge c) if (!N) s[i] <= 1; end\nendmodule\nmodule top(input logic c); m u(c); endmodule", nil, ""},
+
+	{"a package's variable, one instance runs", "package p; logic v; endpackage\nmodule m #(int N = 0) (input logic c); import p::*;\n always_ff @(posedge c) if (N == 0) v <= 1;\nendmodule\nmodule top(input logic c); m #(0) a(c); m #(1) b(c); endmodule", nil, ""},
+	{"two instances run", "package p; logic v; endpackage\nmodule m #(int N = 0) (input logic c); import p::*;\n always_ff @(posedge c) if (N < 5) v <= 1;\nendmodule\nmodule top(input logic c); m #(0) a(c); m #(1) b(c); endmodule", []int{3}, ""},
+	{"a package's variable, two modules", "package p; logic v; endpackage\nmodule a #(int N = 0) (input logic c); import p::*;\n always_ff @(posedge c) if (N) v <= 1;\nendmodule\nmodule b(input logic c); import p::*;\n always_ff @(posedge c) v <= 0;\nendmodule\nmodule top(input logic c); a a(c); b b(c); endmodule", []int{6}, "the text shows both; slang leaves out what is never run"},
+	{"a nested module, one instance runs", "module top(input logic c); logic v;\n module n #(int N = 0) ();\n  always_ff @(posedge c) if (N == 0) v <= 1;\n endmodule\n n #(0) a(); n #(1) b();\nendmodule", nil, ""},
+	{"two instances of it run", "module top(input logic c); logic v;\n module n #(int N = 0) ();\n  always_ff @(posedge c) if (N < 5) v <= 1;\n endmodule\n n #(0) a(); n #(1) b();\nendmodule", []int{3}, ""},
+
+	{"a static function, one copy calls it", "module top(input logic c); int x [4];\n function int f(int a); f = a; endfunction\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i == 0) x[i] <= f(1); else x[i] <= 0;\nendmodule", nil, "slang does not leave out a call that is never run"},
+	{"two copies call it", "module top(input logic c); int x [4];\n function int f(int a); f = a; endfunction\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i < 2) x[i] <= f(1); else x[i] <= 0;\nendmodule", []int{4}, ""},
+	{"a function writes v, one copy calls it", "module top(input logic c); logic v;\n function automatic void g(); v = c; endfunction\n for (genvar i = 0; i < 4; i++) always_comb if (i == 0) g();\nendmodule", nil, "slang does not leave out a call that is never run"},
+	{"two copies call that", "module top(input logic c); logic v;\n function automatic void g(); v = c; endfunction\n for (genvar i = 0; i < 4; i++) always_comb if (i < 2) g();\nendmodule", []int{3}, ""},
+}
+
+func TestDriversInCopies(t *testing.T) { checkNestedRows(t, neverRunRows) }
+
+// TestDriversInCopiesReported looks at what is said of two copies of one procedure,
+// which a reader would else take for a mistake: both are at the same line.
+func TestDriversInCopiesReported(t *testing.T) {
+	for _, c := range []struct{ src, want, other string }{
+		{"module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i < 2) v <= d;\nendmodule",
+			`variable "v" is driven by the same always_ff in two generate iterations or instances`, "the other driver is this one in another instance or generate block"},
+		{"module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i > 0) s[i-1] <= d;\n else s[0] <= d;\nendmodule",
+			`variable "s" is driven by the same always_ff in two generate iterations or instances`, "the other driver"},
+		{"module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) assign v = d;\nendmodule",
+			`variable "v" is driven by the same continuous assignment in two generate iterations or instances`, "the other driver is this one in another instance or generate block"},
+		{"module top(input logic c, d); logic v;\n for (genvar i = 0; i < 1; i++) begin always_ff @(posedge c) v <= d;\n always_ff @(posedge c) v <= !d; end\nendmodule",
+			`variable "v" is driven by always_ff and by always_ff`, "the other driver"},
+	} {
+		_, ds := elaborate(t, c.src, Options{CheckAssignments: true})
+		if len(ds) != 1 || ds[0].Message != c.want || len(ds[0].Related) != 1 || ds[0].Related[0].Message != c.other {
+			t.Errorf("%s:\ngot %+v", c.src, ds)
+		}
+	}
+}
+
+// TestDriversInCopiesAfterEdits changes the parameter that decides which copies run,
+// in a file of its own, and then the condition.
+func TestDriversInCopiesAfterEdits(t *testing.T) {
+	const m = "module m #(int N = 0) (input logic c); import p::*; logic [3:0] s; logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i > N) s[i] <= s[i-1]; else s[0] <= c;\n always_ff @(posedge c) if (N == 7) g <= c;\nendmodule\n"
+	top := func(ns ...int) string {
+		s := "module top(input logic c);"
+		for i, n := range ns {
+			s += fmt.Sprintf(" m #(%d) u%d(c);", n, i)
+		}
+		return s + " endmodule\n"
+	}
+	ed := newEditor(map[string]string{"p.sv": "package p; logic g; endpackage\n", "m.sv": m, "top.sv": top(0)})
+	for n, s := range []struct {
+		file, text string
+		want       int
+	}{
+		{"top.sv", top(0, 0), 0},
+		{"top.sv", top(1), 1},
+		{"top.sv", top(0, 1, 2), 1},
+		{"top.sv", top(0), 0},
+		{"top.sv", top(7), 1},
+		{"top.sv", top(7, 7), 2}, // and g
+		{"top.sv", top(7, 0), 1},
+		{"m.sv", strings.Replace(m, "i > N", "i > 0", 1), 0},
+		{"top.sv", top(7, 7), 1},
+		{"m.sv", strings.Replace(strings.Replace(m, "i > N", "i > 0", 1), "N == 7", "N < 7", 1), 0},
+		{"top.sv", top(1, 2), 1},
+		{"m.sv", strings.Replace(m, "N == 7", "0", 1), 1},
+		{"top.sv", top(0, 0), 0},
+	} {
+		ed.srcs[s.file] = s.text
+		inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true})
+		if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+			t.Errorf("step %d: incremental elaboration differs from scratch:\n%s", n, firstDifference(b, a))
+		}
+		got := 0
+		for _, d := range sds {
+			if d.Code == diag.CodeMultipleDrivers {
+				got++
+			}
+		}
+		if got != s.want {
+			t.Errorf("step %d: %d conflicts, want %d: %v", n, got, s.want, sds)
+		}
+	}
+}
+
 func TestDriversOfFunctions(t *testing.T) { checkNestedRows(t, functionDriverRows) }
 
 // TestDriversOfFunctionsReported looks at what is said of the result and the
@@ -342,9 +459,9 @@ func TestDriversOfFunctions(t *testing.T) { checkNestedRows(t, functionDriverRow
 // automatic function is the remedy unless the variable is declared static.
 func TestDriversOfFunctionsReported(t *testing.T) {
 	for _, c := range []struct{ decl, want string }{
-		{"function int f(int a); f = a; endfunction", `the result of static function "f", which every call shares, is driven by always_comb and by always_comb; declare the function automatic to give each call its own`},
-		{"function int f(int a); int t; t = a; return t; endfunction", `variable "t" of static function "f", which every call shares, is driven by always_comb and by always_comb; declare the function automatic to give each call its own`},
-		{"function automatic int f(int a); static int t; t = a; return t; endfunction", `static variable "t" of function "f", which every call shares, is driven by always_comb and by always_comb`},
+		{"function int f(int a); f = a; endfunction", `the result of static function "f", which every call shares, is driven by the same always_comb in two generate iterations or instances; declare the function automatic to give each call its own`},
+		{"function int f(int a); int t; t = a; return t; endfunction", `variable "t" of static function "f", which every call shares, is driven by the same always_comb in two generate iterations or instances; declare the function automatic to give each call its own`},
+		{"function automatic int f(int a); static int t; t = a; return t; endfunction", `static variable "t" of function "f", which every call shares, is driven by the same always_comb in two generate iterations or instances`},
 	} {
 		_, ds := elaborate(t, "package p; "+c.decl+" endpackage\nmodule m; int a, b;\n always_comb b = p::f(a);\nendmodule\nmodule top; m x(); m y(); m z(); endmodule", Options{})
 		if len(ds) != 1 || ds[0].Message != c.want || ds[0].Clause != "6.5, 9.2.2.2, 13.4.2" {
@@ -597,8 +714,8 @@ var constantGuards = []struct {
 
 // TestDriversNeverRun puts an assignment under each of constantGuards. One that is
 // never run is no driver in an initial, final or plain always, and is one in the
-// procedures that are to be the only one to assign a variable (LRM 6.5, 9.2.2.2.2,
-// 9.2.2.4).
+// procedures that are to be the only one to assign a variable, as the text shows the
+// two (see neverRunRows).
 func TestDriversNeverRun(t *testing.T) {
 	for _, g := range constantGuards {
 		for _, p := range []struct {
@@ -612,6 +729,21 @@ func TestDriversNeverRun(t *testing.T) {
 			src = strings.Replace(src, "#(parameter ) ", "", 1)
 			if got, want := len(conflicts(t, src)), g.runs || p.strict; got > 1 || (got == 1) != want {
 				t.Errorf("%s: %d conflicts, want one: %v", src, got, want)
+			}
+		}
+	}
+}
+
+// TestDriversNeverRunInCopies puts an assignment under each of constantGuards in a
+// generate loop of two: the copies conflict only if it is run, in any procedure that is
+// to be the only one to assign a variable.
+func TestDriversNeverRunInCopies(t *testing.T) {
+	for _, g := range constantGuards {
+		for head, op := range map[string]string{"always_comb": "=", "always_latch": "=", "always_ff @(posedge k)": "<="} {
+			src := fmt.Sprintf("module m #(parameter %s) (input logic k, c); logic v;\n for (genvar g = 0; g < 2; g++) %s %s v %s 0; %s\nendmodule\nmodule top; logic k, c; m u (k, c); endmodule", g.params, head, g.before, op, g.after)
+			src = strings.Replace(src, "#(parameter ) ", "", 1)
+			if got := len(conflicts(t, src)); got > 1 || (got == 1) != g.runs {
+				t.Errorf("%s: %d conflicts, want one: %v", src, got, g.runs)
 			}
 		}
 	}

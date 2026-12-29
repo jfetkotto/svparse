@@ -139,11 +139,11 @@ func (m *Model) keepDrivers(pm *Model) {
 }
 
 // made is those of ws that are made for all that c, the checker of each, knows, and
-// of each the elements that are. In an always_comb, always_latch or always_ff all
-// count (see guard).
-func made(ws []placedWrite, c func(placedWrite) *checker, known guardTrees) (out []placedWrite) {
+// of each the elements that are. Those in an always_comb, always_latch or always_ff
+// are left as they are unless all is set (see guard).
+func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardTrees) (out []placedWrite) {
 	for _, w := range ws {
-		if at := w.spot(); at != nil && !exclusiveKind(w.kind) {
+		if at := w.spot(); at != nil && (all || !exclusiveKind(w.kind)) {
 			c := c(w)
 			g, t := c.guards(at, known)
 			if !c.reaches(g, t, w.lhs.Pos()) {
@@ -171,6 +171,39 @@ func made(ws []placedWrite, c func(placedWrite) *checker, known guardTrees) (out
 	return out
 }
 
+// inText is ws as the text alone shows them, for the first half of the rule on writes
+// that are never run (see guard): each with the part that takes no values to know, all
+// copies of a process as one, and those of an always_comb, always_latch or always_ff
+// whether they are run or not. live is what made leaves of ws. findDrivers asks the
+// same of the writes that are in every instance.
+func inText(ws, live []placedWrite) []placedWrite {
+	var out []placedWrite
+	seen := map[*write]bool{}
+	for _, w := range ws {
+		if exclusiveKind(w.kind) && !seen[w.write] {
+			seen[w.write] = true
+			out = append(out, placedWrite{write: w.write, path: w.write.path})
+		}
+	}
+	for _, w := range live {
+		if exclusiveKind(w.kind) {
+			continue
+		}
+		path := w.path
+		if w.open {
+			path = slices.Clone(w.write.path)
+			for i := range path {
+				if path[i].unknown || i == len(w.path) {
+					break
+				}
+				path[i] = w.path[i]
+			}
+		}
+		out = append(out, placedWrite{write: w.write, path: path})
+	}
+	return out
+}
+
 // findDrivers reads decls, written in s.
 func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, loops: map[*Scope]*Symbol{}, branches: map[*Scope]ast.Node{}, refs: map[string]*Definition{}}
@@ -192,7 +225,7 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 		if len(found) > 0 {
 			// Without those that a parameter may keep from being made.
 			n := len(sure)
-			sure = made(sure, func(placedWrite) *checker { return c }, around)
+			sure = made(sure, false, func(placedWrite) *checker { return c }, around)
 			left = len(sure) < n
 			found = conflictsOf(sure, nil)
 		}
@@ -468,12 +501,12 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 		skip := func(w *write) bool { return d.done[key(w)] }
 		found := conflictsOf(ws, skip)
 		if len(found) > 0 {
-			ws = made(ws, func(w placedWrite) *checker {
+			live := made(ws, true, func(w placedWrite) *checker {
 				c := at(w.place)
 				c.evals, c.spans = d.evalsOf(w.write), &spans
 				return c
 			}, d.around)
-			found = conflictsOf(ws, skip)
+			found = append(conflictsOf(inText(ws, live), skip), conflictsOf(live, skip)...)
 		}
 		for _, cf := range found {
 			if k := key(cf.late.write); !d.done[k] {

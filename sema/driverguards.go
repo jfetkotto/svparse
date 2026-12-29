@@ -9,20 +9,30 @@ import (
 
 // An assignment in a branch that a constant condition does not take, or in a loop
 // that runs no iteration, is never made: "if (N) v = 1;" writes nothing where N is
-// 0. Whether it counts as a driver depends on the procedure it is in.
+// 0. The LRM does not settle whether it is a driver, so the rule here is a choice of
+// svparse. In an always_comb, always_latch or always_ff, with the functions it calls:
 //
-// In an always_comb, always_latch or always_ff it does. The restriction is on
-// "Variables on the left-hand side of assignments within" the procedure, "including
-// variables assigned within functions called by the procedure" (LRM 9.2.2.2.2,
-// 9.2.2.4, and by 9.2.2.3 for always_latch): on what is written there, run or not.
+//   - Of two procedures or other drivers written separately, it counts where the text
+//     alone shows that they assign the same part: "if (N) v <= 0;" in one always_ff and
+//     "if (!N) v <= 1;" in another are an error whatever N is.
+//   - Where it takes the values of an instance or iteration to see that, or the two are
+//     copies of one procedure, those values also say what is run, and what never is does
+//     not count. Each stage of "if (i > 0) s[i] <= s[i-1]; else s[0] <= d;" in a
+//     generate loop drives its own bit.
 //
-// In an initial, final or plain always procedure it does not. No such words are
-// about those. What they may not do is assign a variable of the others, which
-// "shall not be assigned by any other process" (LRM 9.2.2.2), or mix "procedural and
-// continuous assignments writing to" the same part (LRM 6.5), and one that never
-// makes the assignment does neither. The LRM does not say so outright; it is the
-// quiet reading. Few variables have two drivers, so this is looked into only for
-// those that do.
+// The words lean to counting all: the restriction is on "Variables on the left-hand
+// side of assignments within" the procedure, "including variables assigned within
+// functions called by the procedure" (LRM 9.2.2.2.2, 9.2.2.4). LRM 10.4 leans the other
+// way: an assignment happens when "the flow of execution in the simulation reaches an
+// assignment within a procedure". Nothing there tells copies from procedures written
+// separately.
+//
+// In an initial, final or plain always procedure one that is never run does not count
+// at all. What those may not do is assign a variable that "shall not be assigned by any
+// other process" (LRM 9.2.2.2), or mix "procedural and continuous assignments writing
+// to" the same part (LRM 6.5), and one that never makes the assignment does neither.
+//
+// Few variables have two drivers, so this is looked into only for those that do.
 
 // guard is something around a write, or around the call of the function that has
 // it, that may keep it from being made: an if, case, for or while statement, or an

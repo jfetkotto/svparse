@@ -1178,11 +1178,16 @@ func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
 			advice = "; declare the function automatic to give each call its own"
 		}
 	}
+	by := fmt.Sprintf("%s and by %s", describeDriver(cf.early.kind), describeDriver(cf.late.kind))
+	if cf.early.proc == cf.late.proc {
+		kind := strings.TrimPrefix(strings.TrimPrefix(describeDriver(cf.late.kind), "an "), "a ")
+		by = fmt.Sprintf("the same %s in two generate iterations or instances", kind)
+	}
 	return diag.Diagnostic{
 		Code: diag.CodeMultipleDrivers, Clause: clause,
 		Severity: diag.Error,
 		Range:    cf.late.at,
-		Message:  fmt.Sprintf("%s is driven by %s and by %s%s", what, describeDriver(cf.early.kind), describeDriver(cf.late.kind), advice),
+		Message:  fmt.Sprintf("%s is driven by %s%s", what, by, advice),
 		Related:  []diag.Related{{Range: cf.early.at, Message: other}},
 	}
 }

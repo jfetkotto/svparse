@@ -116,10 +116,14 @@ note under it. The history of how v2.0.1 was built is in git.
       (`Model.elementDrivers`) and judged by one rule in two places: the check of
       the source reports what is wrong for any values, and elaboration the rest
       (`Model.Drivers`, `elab.checkDrivers`), once for instances with the same
-      values. An assignment that a constant condition or a loop of no iterations
-      keeps from being run counts in an always_comb, always_latch or always_ff (LRM
-      9.2.2.2.2, 9.2.2.4), where slang leaves it out, and not in an initial or a
-      plain always. The result, arguments and variables of a static function are
+      values. Whether an assignment counts that a constant condition or a loop of
+      no iterations keeps from being run is not settled by the LRM, and the rule is
+      a choice of svparse (`sema/driverguards.go`). In an always_comb, always_latch
+      or always_ff it counts where the text alone shows that two procedures written
+      separately assign the same part, as 9.2.2.2.2 and 9.2.2.4 read literally; it
+      does not where that takes the values of an instance or iteration, or between
+      copies of one procedure, for which 10.4 is followed. In an initial or a plain
+      always it does not count. slang leaves it out everywhere. The result, arguments and variables of a static function are
       shared by all its calls (LRM 13.4.2), so an always_comb, always_latch or
       always_ff that calls it conflicts with any other process that does (LRM
       9.2.2.2), and what a function assigns outside it is an assignment by each
@@ -272,16 +276,24 @@ note under it. The history of how v2.0.1 was built is in git.
       `foreach` slang takes every element of the variable to be written, and svparse
       those that the loop has.
 - [ ] `bugfix/drivers-under-a-loop-variable`: a condition on the variable of a loop
-      leaves out the elements that an initial or a plain always does not write, but
-      each select is judged alone: `if (!(i == 1 && j == 3)) e[i][j] = 1;` beside
-      `assign e[1][3] = 1;` is a false error (LRM 6.5). So may be a condition on two
-      loops, `if (i > j) e[j] = 1;`, where the values of one are not worked out. Such
-      a condition is not followed, and a conflict there is missed, if the two have
-      more than 4096 iterations together or i and j are of one loop. A loop with a `break`,
-      `continue`, `return` or `disable` that depends on constants and loop variables
-      alone is not followed, and a conflict there is missed. slang gets all of these
-      right but the `continue`: with `if (i == 1) continue; v[i] = 1;` it reports
-      nothing beside `assign v[2] = 1;` either.
+      leaves out the elements that are never written, where that counts (see
+      `sema/driverguards.go`), but each select is judged alone: `if (!(i == 1 && j ==
+      3)) e[i][j] = 1;` in an initial beside `assign e[1][3] = 1;` is a false error
+      (LRM 6.5). So may be a condition on two loops, `if (i > j) e[j] = 1;`, where the
+      values of one are not worked out. Such a condition is not followed, and a
+      conflict there is missed, if the two have more than 4096 iterations together or
+      i and j are of one loop. A loop with a `break`, `continue`, `return` or
+      `disable` that depends on constants and loop variables alone is not followed,
+      and a conflict there is missed; in an always_comb, always_latch or always_ff
+      only one between copies of it, or that takes a parameter or genvar to see.
+      slang gets all of these right but the `continue`: with `if (i == 1) continue;
+      v[i] = 1;` it reports nothing beside `assign v[2] = 1;` either.
+- [ ] `bugfix/drivers-never-both-run-at-a-parameter`: `always_ff @(posedge c) if (N)
+      s[P] <= 0;` beside `always_ff @(posedge c) if (!N) s[P] <= 1;` is not
+      reported, though the same on `s[1]` or `s` is: with P a parameter it takes a
+      value to see that the two overlap, and that value also says that only one is
+      run. That follows from the rule in `sema/driverguards.go`; the literal text
+      (LRM 9.2.2.4) leans to an error. slang reports neither.
 - [ ] `bugfix/drivers-past-a-limit`: what loops write in an elaborated design is
       worked out up to a limit (`sema/driverindex.go`), and a conflict past it is
       missed. Each assignment in the source, and each call that leads to one, has 8K
