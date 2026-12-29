@@ -387,9 +387,13 @@ func (m *Model) DefinitionScope(d *Definition) (*Scope, bool) {
 // NestedDefinition finds the module, interface or program name that scope from
 // can see declared inside an enclosing design element. A nested definition is
 // visible only within the element that declares it (LRM 23.4), and hides a
-// top-level one of the same name there.
+// top-level one of the same name there. An instance called as its module, "c c();",
+// is passed over: it is not what its own module name means.
 func (m *Model) NestedDefinition(from *Scope, name string) (*Definition, bool) {
 	sym := from.Lookup(name).Symbol
+	for sym != nil && sym.Kind == SymInstance && ident.Same(sym.Target, name) && sym.Scope != nil {
+		sym = sym.Scope.Parent.Lookup(name).Symbol
+	}
 	if sym == nil || sym.Child == nil || sym.Child.nestedDef == nil {
 		return nil, false
 	}

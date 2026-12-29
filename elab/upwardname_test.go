@@ -172,3 +172,25 @@ func TestIncrementalElaborationNamesPastABlock(t *testing.T) {
 		}
 	}
 }
+
+// An instance may have the name of its nested module, where that is declared further
+// out (LRM 23.4). It is of that module, not of a top-level one or an unknown one.
+func TestInstanceCalledAsItsNestedModule(t *testing.T) {
+	for _, r := range []struct {
+		name, src string
+		want      int
+	}{
+		{"in a generate block", "module e; int q; endmodule module c; module e(input z); int x; endmodule if (1) begin : d e e(1'b1); initial e.x = 1; end endmodule", 0},
+		{"in another nested module", "module b; module c(input z); int x; endmodule module e; c c(1'b1); initial c.x = 1; endmodule endmodule", 0},
+		{"a name it lacks", "module b; module c(input z); int x; endmodule module e; c c(1'b1); initial c.y = 1; endmodule endmodule", 1},
+		{"a top of the name", "module a; initial g.x = 1; endmodule module e; module g; endmodule if (1) begin : c g g(); end endmodule module g; int x; endmodule", 0},
+		{"no such module", "module b; if (1) begin : g c c(1'b1); end endmodule", 1},
+		{"a module inside itself", "module b; if (1) begin : g b b(); end endmodule", 1},
+	} {
+		for _, off := range []bool{false, true} {
+			if _, ds := elaborate(t, r.src, Options{CheckAssignments: true, DisableSharing: off}); len(ds) != r.want {
+				t.Errorf("%s (sharing off %v): %d errors, want %d\n%v", r.name, off, len(ds), r.want, ds)
+			}
+		}
+	}
+}
