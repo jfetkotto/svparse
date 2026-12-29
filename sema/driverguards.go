@@ -133,6 +133,9 @@ type exit struct {
 	// after is the body of the loop that nothing goes on after, for one that stands for that
 	// (see endless): a break of it may.
 	after *guarded
+	// may is set for one that another process takes, or not (see disabling): it leaves
+	// nothing out.
+	may bool
 }
 
 // guardTrees holds those made, by the process or function, for the next variable or
@@ -172,14 +175,15 @@ func (w *write) spot() *spot {
 func (c *checker) guards(at *spot, known guardTrees) (place, *guardTree) {
 	t := known[at.of]
 	if t == nil {
-		t = c.guardTree(at.s, at.roots)
+		t = c.guardTree(at.of, at.s, at.roots)
 		known[at.of] = t
 	}
 	return t.at[at.node], t
 }
 
-// guardTree is that of roots, which are in scope s.
-func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
+// guardTree is that of roots, which are in scope s, the body of the procedure or function
+// of.
+func (c *checker) guardTree(of ast.Node, s *Scope, roots []ast.Node) *guardTree {
 	t := &guardTree{at: map[ast.Node]place{}, exits: map[*guarded][]*exit{}}
 	type open struct {
 		n    ast.Node
@@ -195,7 +199,26 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 		// production is set in the code of a randsequence, and sequence if no loop is
 		// between, for a break to be of the sequence (LRM 18.17.6).
 		production, sequence bool
+		// thread is the one n is in, and branch is set if n is all of it. inLoop is set
+		// if a loop is around, or the procedure is one.
+		thread         thread
+		branch, inLoop bool
+		// inBlock is set if n or something around it has a name, or is a branch of a fork.
+		inBlock bool
+		// disabled says whether another process may end n, once that is asked.
+		disabled decides
+		// waits is where n was last found to be ended from: under a guard with that many
+		// exits and ends of blocks before.
+		waits struct {
+			g  *guarded
+			at int
+		}
 	}
+	main := procedure(of)
+	_, always := of.(*ast.Always)
+	var by *disabling // once it is asked for
+	asked := false
+	events := 1 // the exits and the ends of blocks that some go on after
 	var around []open
 	var all []*exit
 	n := 0
@@ -206,10 +229,13 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 	}
 	// add notes e, which is in loop.
 	add := func(e *exit, loop *guarded, isBreak bool) {
-		if e.g != nil {
-			e.g.left = true
+		if !e.may {
+			events++
+			if e.g != nil {
+				e.g.left = true
+			}
+			all = append(all, e)
 		}
-		all = append(all, e)
 		for l := loop; l != nil; l = l.up.innerLoop() {
 			t.exits[l] = append(t.exits[l], e)
 			if isBreak && l == l.top && never(l.n) {
@@ -223,6 +249,22 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 			}
 		}
 	}
+	// ends notes that the statement at i in around may be left from x, by a disable that is
+	// not known to be taken.
+	ends := func(i int, x open, g *guarded) {
+		b := &around[i]
+		if b.waits.g == g && b.waits.at == events {
+			return // as from the last
+		}
+		b.waits.g, b.waits.at = g, events
+		e := &exit{place: place{g, n}, to: b.g.innerLoop(), may: true}
+		b.ends = append(b.ends, e)
+		loop := g.innerLoop()
+		if loop == nil {
+			t.inside(g, inner{e: e})
+		}
+		add(e, loop, false)
+	}
 	leave := func(x ast.Node, in open) {
 		e := &exit{place: place{in.g, n}, until: math.MaxInt}
 		loop := in.g.innerLoop()
@@ -231,6 +273,17 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 		case *ast.Disable:
 			id, ok := x.Target.(*ast.Ident)
 			if !ok {
+				// A longer name of a block around it may be of the one in another instance.
+				d := disabler{target: x.Target, s: in.s}
+				for i := len(around) - 1; i >= 0 && x.Target != nil; i-- {
+					b, s := &around[i], around[i].s
+					if own, ok := c.m.ScopeOf(b.n); ok {
+						s = own.Parent
+					}
+					if name := named(b.n); name != "" && d.names(b.n, name, s) {
+						ends(i, in, in.g)
+					}
+				}
 				return
 			}
 			for end = len(around) - 1; end >= 0; end-- {
@@ -265,6 +318,50 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 		}
 		_, isBreak := x.(*ast.Break)
 		add(e, loop, isBreak)
+	}
+	// suspended notes what others may end while x waits, if it does: the blocks around it in
+	// its thread.
+	suspended := func(x open) {
+		if !asked {
+			asked, by = true, c.disabling(s)
+		}
+		if by == nil || len(by.by) == 0 && !by.kills || !c.suspends(x.s, x.n) {
+			return
+		}
+		g := x.g
+		for i := len(around) - 1; i >= 0; i-- {
+			b := &around[i]
+			if b.disabled == notAsked {
+				b.disabled = neverDecide
+				if name, in := named(b.n), b.s; name != "" {
+					if own, ok := c.m.ScopeOf(b.n); ok {
+						in = own.Parent
+					}
+					if by.disables(b.n, name, in, b.thread) {
+						b.disabled = mayDecide
+					}
+				}
+				if b.branch && by.kills {
+					b.disabled = mayDecide
+				}
+			}
+			if b.disabled == mayDecide {
+				if w, ok := x.n.(*ast.Wait); ok && g == x.g {
+					in := x.g.with(guard{x.s, waiting{w}, 0}, loopVars(x.s, []ast.Expr{w.Cond}))
+					in.extent, in.stmt = extent{n, n}, &branching{extent: extent{n, n}, open: neverDecide}
+					if c.constantsDecide(in.guard) {
+						in.stmt.open = mayDecide
+					}
+					if g = in; x.g.innerLoop() == nil {
+						defer t.inside(x.g, inner{g: in})
+					}
+				}
+				ends(i, x, g)
+			}
+			if b.branch {
+				break
+			}
+		}
 	}
 	// stays notes that nothing goes on after x where endless says so.
 	stays := func(x open) {
@@ -337,16 +434,21 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 					e.until = n
 				}
 				if len(last.ends) > 0 {
+					events++
 					t.order = append(t.order, n)
 				}
 				ended(*last)
 				around = around[:len(around)-1]
 				return false
 			}
-			in := open{n: x, s: s}
+			in := open{n: x, s: s, thread: main, inLoop: always}
 			if len(around) > 0 {
 				p := &around[len(around)-1]
 				in.s, in.g, in.production, in.sequence = p.s, p.g, p.production, p.sequence
+				in.thread, in.inLoop, in.inBlock = p.thread, p.inLoop || isLoop(p.n), p.inBlock
+				if b, ok := p.n.(*ast.Block); ok && b.Fork {
+					in.thread, in.branch = p.thread.inFork(x, b, in.inLoop), true
+				}
 				if branch, ok := branchOf(p.n, x, &p.item); ok {
 					g := guard{p.s, p.n, branch}
 					if !p.seen {
@@ -364,7 +466,11 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 			if _, is := x.(*ast.RandCode); is {
 				in.production, in.sequence = true, true
 			}
+			in.inBlock = in.inBlock || in.branch || named(x) != ""
 			around = append(around, in)
+			if in.inBlock {
+				suspended(in)
+			}
 			switch x := x.(type) {
 			case *ast.Assign:
 				note(x.LHS, in)
@@ -428,15 +534,21 @@ func never(n ast.Node) bool {
 
 func isContinue(n ast.Node) bool { _, ok := n.(*ast.Continue); return ok }
 
-// labels reports whether n is the block or statement called name (LRM 9.3.4, 9.3.5).
+// labels reports whether n is the block or statement called name.
 func labels(n ast.Node, name string) bool {
+	label := named(n)
+	return label != "" && ident.Same(label, name)
+}
+
+// named is the name of the block or labelled statement n, or "" (LRM 9.3.4, 9.3.5).
+func named(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.Block:
-		return n.Label != "" && ident.Same(n.Label, name)
+		return n.Label
 	case *ast.Labeled:
-		return ident.Same(n.Label, name)
+		return n.Label
 	}
-	return false
+	return ""
 }
 
 // with is g, or nil, with x inside it, a guard with vars in its conditions.
@@ -650,7 +762,7 @@ func (c *checker) follows(p place, t *guardTree) bool {
 		return true
 	}
 	for l := p.g.innerLoop(); l != nil; l = l.up.innerLoop() {
-		if slices.ContainsFunc(t.exits[l], func(e *exit) bool { return e.within == nil || e.within.has(p.n) }) {
+		if slices.ContainsFunc(t.exits[l], func(e *exit) bool { return !e.may && (e.within == nil || e.within.has(p.n)) }) {
 			return true
 		}
 		if n, ok := l.n.(*ast.For); ok {
@@ -739,6 +851,8 @@ func (g guard) conditions() []ast.Expr {
 		return []ast.Expr{n.Cond}
 	case *ast.Binary:
 		return []ast.Expr{n.X}
+	case waiting:
+		return []ast.Expr{n.Cond}
 	case endless:
 		switch n := n.Stmt.(type) {
 		case *ast.While:
@@ -778,7 +892,7 @@ func (c *checker) constantsDecide(g guard) bool {
 	switch n := g.n.(type) {
 	case *ast.If:
 		return n.Pattern == nil && c.staticOperand(g.s, n.Cond)
-	case *ast.While, *ast.Wait, *ast.Conditional, *ast.Binary, *ast.ImmediateAssert:
+	case *ast.While, *ast.Wait, waiting, *ast.Conditional, *ast.Binary, *ast.ImmediateAssert:
 		return c.staticOperand(g.s, g.conditions()[0])
 	case *ast.RandCase:
 		return slices.ContainsFunc(g.conditions(), func(e ast.Expr) bool { return c.staticOperand(g.s, e) })
@@ -891,6 +1005,9 @@ func (c *checker) verdict(g guard) verdict {
 	case *ast.RandCase: // one with a weight of zero is not taken (LRM 18.16)
 		v, known = c.condition(g.s, n.Items[g.branch].Weight)
 		return verdict{may: v != is0, known: known || v == is0}
+	case waiting:
+		v, known = c.condition(g.s, n.Cond)
+		return verdict{may: v&^is1 != 0, known: known || v == is1}
 	case endless:
 		es := g.conditions()
 		if len(es) == 0 {

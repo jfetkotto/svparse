@@ -1020,6 +1020,75 @@ func TestDriversWhereBranchesLeave(t *testing.T) {
 	}
 }
 
+// TestDriversAfterADisabledBlock writes v after a block that does not end by itself, or where
+// only a disable goes on: it is a driver if another process may disable the block while it
+// waits, as "Execution shall resume at the statement following the block" (LRM 9.6.2).
+func TestDriversAfterADisabledBlock(t *testing.T) {
+	const comes, not = true, false
+	const wait = "forever @(posedge c) n++;"
+	block := func(in string) string { return "initial begin begin : b " + in + " end v = 1; end\n" }
+	const disable = "always @(posedge stop) disable b;"
+	type row struct {
+		name, body string
+		want       bool
+	}
+	rows := []row{
+		{"no disable", block(wait), not},
+		{"by its name", block(wait) + disable, comes},
+		{"from the top", block(wait) + "always @(posedge stop) disable top.b;", comes},
+		{"from the root", block(wait) + "always @(posedge stop) disable $root.top.b;", comes},
+		{"in a task", block(wait) + "task q; disable b; endtask", comes},
+		{"after an exit", "initial begin : z begin : b #10; disable z; end v = 1; end " + disable, comes},
+		{"of another block", block(wait) + "always @(posedge stop) begin : k disable k; end", not},
+		{"of one of that name in a block", block(wait) + "initial begin : w begin : b #5; end end always @(posedge stop) disable w.b;", not},
+		{"of one of that name from the top", block(wait) + "initial begin : w begin : b #5; end end always @(posedge stop) disable top.w.b;", not},
+		{"of one of that name next to it", block(wait) + "if (1) begin : g initial begin : b #5; end always @(posedge stop) disable b; end", not},
+		{"of an instance", block(wait) + "other u (); always @(posedge stop) disable u.b;", not},
+		// In generate blocks.
+		{"both in one", "if (1) begin : g " + block(wait) + disable + " end", comes},
+		{"into one", "if (1) begin : g " + block(wait) + " end always @(posedge stop) disable g.b;", comes},
+		{"into another", "if (1) begin : g " + block(wait) + " end if (1) begin : h initial begin : b #1; end end always @(posedge stop) disable h.b;", not},
+		{"into one of a loop", "for (genvar i = 0; i < 2; i++) begin : g initial begin begin : b " + wait + " end if (i == 1) v = 1; end end always @(posedge stop) disable g[1].b;", comes},
+		// Blocks in blocks.
+		{"of one around it", "initial begin begin : a begin : b " + wait + " end end v = 1; end always @(posedge stop) disable a;", comes},
+		{"of one in it", "initial begin begin : a begin : b " + wait + " end forever #1; end v = 1; end always @(posedge stop) disable a.b;", not},
+		{"of one in it that is last", "initial begin begin : a begin : b " + wait + " end end v = 1; end always @(posedge stop) disable a.b;", comes},
+		// The body of a loop, whose next iteration is run.
+		{"a body", "initial for (int i = 0; i < 3; i++) fork begin : b if (i == 1) v = 1; forever #1; end begin #5; disable b; end join", comes},
+		{"a body that nothing disables", "initial for (int i = 0; i < 3; i++) begin : b if (i == 1) v = 1; forever #1; end", not},
+		// Branches of a fork.
+		{"by another branch", "initial begin fork begin : b " + wait + " end begin @(posedge stop); disable b; end join v = 1; end", comes},
+		{"by no other branch", "initial begin fork begin : b " + wait + " end begin @(posedge stop); end join v = 1; end", not},
+		{"by a branch from before", "initial begin fork begin @(posedge stop); disable b; end join_none begin : b " + wait + " end v = 1; end", comes},
+		{"a fork by a branch", "initial begin fork : w " + wait + " begin @(posedge stop); disable w; end join v = 1; end", comes},
+		{"a fork from outside", "initial begin fork : b " + wait + " join v = 1; end " + disable, comes},
+		{"a block whose branch waits", "initial begin begin : b fork #5; join_none forever n++; end v = 1; end " + disable, not},
+		{"a branch that is killed", "process p; initial begin fork begin p = process::self(); " + wait + " end join v = 1; end always @(posedge stop) p.kill();", comes},
+		{"by the same process after it", "initial begin begin : b " + wait + " end v = 1; disable b; end", not},
+		{"by its process after a join", "initial begin fork begin : b " + wait + " end #1; join v = 1; disable b; end", not},
+		// A task that is disabled goes on after its call.
+		{"a task", "task run; " + wait + " endtask initial begin run; v = 1; end always @(posedge stop) disable run;", comes},
+		{"its own name from the top", "initial begin : z begin : b if (c) disable top.z.b; disable z; end v = 1; end", comes},
+	}
+	// Only a block that lets others run may be disabled.
+	for _, in := range []string{"#1 n++;", "@(posedge c);", "wait (c);", "wait fork;", "wait_order (e, g);", "k();", "k;", "top.k();", "mb.get(n);", "mb.put(n);", "sm.get();", "p.await();", "n = #1 2;", "n = repeat (2) @(posedge c) 2;", "expect (@(posedge c) stop);", "fork n++; join", "fork n++; join_any"} {
+		rows = append(rows, row{in, block("forever begin "+in+" end") + disable, comes})
+	}
+	for _, in := range []string{"n++;", "n <= #1 2;", "wait (1);", "n = f(n);", "f(n);", "$display(n);", "q.push_back(1);", "void'(mb.try_get(n));", "sm.put();", "-> e;", "fork #5; join_none"} {
+		rows = append(rows, row{in, block("forever begin "+in+" end") + disable, not})
+	}
+	for _, c := range rows {
+		body := c.body
+		if !strings.Contains(body, "process p;") {
+			body = "process p; " + body
+		}
+		src := "module other; initial begin : b #1; end endmodule\nmodule top(input logic c, stop); int v, n; assign v = 2; event e, g; mailbox #(int) mb = new; semaphore sm = new; int q [$]; task k; #1; endtask function automatic int f(int x); return x; endfunction\n" + body + "\nendmodule"
+		if got := len(conflicts(t, src)) > 0; got != c.want {
+			t.Errorf("%s: conflict: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestDriversOfLongProcesses has conflicts of variables that thousands of statements
 // write. The work for each write is not to grow with their number: where it does, each
 // of these takes more than the minute it has, and otherwise less than a second.

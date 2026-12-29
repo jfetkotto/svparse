@@ -415,7 +415,7 @@ func (w *loopWalk) run(xs []*walkNode, loop *guarded) bool {
 			if r := (resume{x.exit.to, x.exit.until}); !slices.Contains(w.may, r) {
 				w.may = append(w.may, r)
 			}
-			live = false
+			live = x.exit.may
 		case x.guarded == nil:
 			w.write()
 		case x.loop && x.own > 0:

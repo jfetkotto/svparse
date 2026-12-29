@@ -92,6 +92,7 @@ type checker struct {
 	at       loopsAt // for a checker of an iteration, which one
 	calls    map[*calledFunction]*callSite
 	design   *Drivers
+	el       *elementDrivers // the element that is read, while it is (see disabling)
 	changed  map[loopBody]bool
 	controls map[*ast.For]control
 	shared   int // what is left of textWork for the writes that gather finds

@@ -108,6 +108,9 @@ func (w *flowWalk) run(xs []inner, now reach) reach {
 		if x.e != nil {
 			if now = w.land(x.e.n, now); now != notRun {
 				w.leave(x.e.until, now)
+				if x.e.may {
+					continue
+				}
 				now = notRun
 				w.set(x.e.n, now)
 			}
@@ -175,7 +178,7 @@ func (w *flowWalk) branches(xs []inner, now reach) reach {
 func (w *flowWalk) loop(l *guarded, now reach) reach {
 	ends, lands := false, false
 	for _, e := range l.leaves {
-		ends = ends || e.within == nil || e.within.from < l.from
+		ends = ends || !e.may && (e.within == nil || e.within.from < l.from)
 		lands = lands || e.until < math.MaxInt
 	}
 	if !ends && !lands {

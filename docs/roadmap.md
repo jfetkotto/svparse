@@ -339,10 +339,11 @@ note under it. The history of how v2.0.1 was built is in git.
       after a `case` with no default whose items all leave and name every value of
       its expression by ranges, by wildcards, or of a signed type. devel reports each
       in a procedure, and slang accepts the `for` with the constant condition and the
-      `case` with wildcards or a signed type. The other way round, a `disable` in
-      another process of a block that ends with an exit (`begin : w #10; return; end v
-      = 1;`) lets it go on after the block (LRM 9.6.2), and what is there is not
-      counted.
+      `case` with wildcards or a signed type.
+- [ ] `bugfix/driver-after-a-block-disabled-from-another-module`: what follows a block
+      that never ends is not counted where only another module disables the block
+      (`disable u.b;`), or kills its process, so that a conflict is missed (LRM
+      9.6.2, 9.7); devel reports it.
 - [ ] `bugfix/other-callers-of-a-function`: what a function writes is compared with
       the other drivers where a procedure, the value of a continuous assignment or an
       input port calls it (LRM 9.2.2.2, 13.4.2), and not where one of these does: a

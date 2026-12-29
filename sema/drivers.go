@@ -78,7 +78,7 @@ type foundConflict struct {
 }
 
 // elementDrivers is what the text of a design element says of drivers. It is
-// not changed once made.
+// not changed once made, but for disabling, which has its own lock.
 type elementDrivers struct {
 	found []foundConflict
 	// open holds the variables left to elaboration, by the module or generate
@@ -92,6 +92,10 @@ type elementDrivers struct {
 	refs   map[string]*Definition
 	// blocks holds its generate blocks.
 	blocks map[*Scope]genBlock
+	// scope and decls are what was read, and disabling what ends processes there.
+	scope     *Scope
+	decls     []ast.Decl
+	disabling disabling
 }
 
 // driversEntry makes the elementDrivers of one element, once. el is nil until it is made:
@@ -290,7 +294,8 @@ func (d *Drivers) there(s *Scope) bool {
 func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, blocks: map[*Scope]genBlock{}, refs: map[string]*Definition{}, shared: textWork}
 	c.gather(s, decls)
-	el := &elementDrivers{nested: c.nests, refs: c.refs, blocks: c.blocks}
+	el := &elementDrivers{nested: c.nests, refs: c.refs, blocks: c.blocks, scope: s, decls: decls}
+	c.el = el
 	places, around := &nestedPlaces{m: m}, guardTrees{}
 	spans := 0
 	here := func(placedWrite) *checker {
