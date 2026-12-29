@@ -308,6 +308,35 @@ note under it. The history of how v2.0.1 was built is in git.
       which is illegal of an output clockvar (LRM 14.3). Nor is an output port
       connected to the clocking signal `q` itself (LRM 14.16.2). slang reports
       each.
+- [ ] `bugfix/blocks-that-lack-an-upward-name`: with `begin : i int x; ... i.y`,
+      where the instance above is called `i` and has a `y`, LRM 23.8 step a makes
+      the block the one meant, an error. It is reported only if no scope further
+      out has the name, as slang does; a write is reported (LRM 10.4).
+- [ ] `bugfix/names-from-the-root-that-are-not-checked`: `$root.top.g[1].x` and
+      `u[1].x`, with an index, that lead nowhere, a name through a generate block
+      that is not there, `$root.top` alone as a value, and `$root.m.x` in a nested
+      element with no instance if `m` is no top are not reported (LRM 23.6).
+      slang reports the first three.
+- [ ] `feature/statement-labels-as-scopes`: `l: begin int x; ... end` and `l: for
+      (int i = 0; ...)` name the block `l`, and any other statement with a label
+      is in a block of that name (LRM 9.3.5), but the model has no scope for it.
+      So nothing of what a name goes on to after a label is checked.
+- [ ] `bugfix/names-by-the-function-they-are-in`: `f.y` in `function int f`, which
+      has no `y`, is not reported. Only a structure or union returned has members
+      (LRM 13.4.1). slang reports it.
+- [ ] `bugfix/edge-in-a-list-of-arguments-as-source`: `A0(00 or edge 0);` is printed
+      as `A0(00 or @(edge 0));`, which is a syntax error (found by
+      `FuzzParseStmtNeverPanics`).
+- [ ] `bugfix/automatic-variables-by-a-block-name`: in an automatic subroutine or a
+      class method, `begin : b int x; b.x = 1; end` names an automatic variable
+      hierarchically (LRM 6.21), which is reported only for a name that begins at
+      the subroutine. slang reports it.
+- [ ] `bugfix/interface-by-a-hierarchical-name`: `chk k(top.c);`, with an interface
+      instance `c` in `top`, is said to connect no interface instance, a false
+      error, also with a bound `c`. slang accepts it (LRM 25.3, 23.6).
+- [ ] `feature/constant-index-in-a-bind-target`: `bind top.x[0+1] chk c();` is an
+      unknown target: only an index that is a number is understood, though it is
+      a constant expression (LRM A.9.3).
 - [ ] `bugfix/bind-instantiates-its-own-target`: `module k; endmodule bind k k
       c();` in `top`, with no other instance of `k`, gives `k` its implicit
       instance and then reports `top.k.c` as underneath a bound one. Taken as
