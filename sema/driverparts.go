@@ -323,7 +323,7 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) r
 				return limited
 			}
 			for i, e := range es {
-				if got[i], why = in.index(s, e); why != worked {
+				if got[i], why = in.index(s, e, len(vars)); why != worked {
 					return why
 				}
 			}
@@ -457,14 +457,14 @@ func (it *iteration) checker(n int) *checker {
 	return it.c
 }
 
-// index is the value of e there.
-func (it *iteration) index(s *Scope, e ast.Expr) (int64, reason) {
+// index is the value of e there, with those of the first n variables.
+func (it *iteration) index(s *Scope, e ast.Expr, n int) (int64, reason) {
 	c := it.of
 	open := c.in != nil && c.in.undecided()
 	if open && c.readsElsewhere(s, e) {
 		return 0, undecided
 	}
-	in := it.checker(len(it.vars)).in
+	in := it.checker(n).in
 	be, ds := in.Query(s, e)
 	if len(ds) != 0 {
 		return c.indexOf(s, e, Const{}, ds, open)

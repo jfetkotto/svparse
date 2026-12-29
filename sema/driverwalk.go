@@ -75,6 +75,7 @@ type loopWalk struct {
 	sels  []walkSelect
 	scope *Scope   // of the selects
 	vary  int      // how many of sels have loop variables
+	depth int      // how many variables the loops around the write have
 	may   []resume // where what was left goes on, and has not yet
 
 	parts []span // vary for each part
@@ -259,6 +260,7 @@ func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
 	for ; i < len(exits); i++ {
 		add(exits[i].place, &walkNode{n: exits[i].n, exit: exits[i], beside: exits[i].beside(w.at)})
 	}
+	w.depth = len(here)
 	w.in = newIteration(w.c, make([]*Symbol, most))
 	w.each(func(x *walkNode) {
 		if t == nil {
@@ -677,7 +679,7 @@ func (w *loopWalk) write() {
 					return
 				}
 				var why reason
-				if at[k], why = w.in.index(w.scope, e); why != worked {
+				if at[k], why = w.in.index(w.scope, e, w.depth); why != worked {
 					w.fail(s, why)
 					return
 				}

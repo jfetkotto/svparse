@@ -1281,6 +1281,7 @@ func TestDriversInNestedLoops(t *testing.T) {
 		{"for (int i = 0; i < 100; i++) e[i][i] = 0;", []string{"[3][3]"}, []string{"[3][4]"}},
 		{"for (int i = 0, j = 99; i < 100; i++, j--) e[i][j] = 0;", []string{"[3][96]"}, []string{"[3][3]", "[96][4]"}},
 		{"foreach (e[i, j]) if (i > j) e[i][j] = 0;", []string{"[4][3]"}, []string{"[3][4]"}},
+		{"begin : b for (byte i = 0; i < 4; i++) begin if (i == 3) break; e[i][3] = 0; for (int j = 0; j < 4; j++) for (byte l = 0; l < 4; l++) if (j + l > 9) disable b; end end", []string{"[2][3]"}, []string{"[3][3]", "[2][2]"}},
 		{"foreach (e[i]) e[i][N] = 0;", []string{"[4][3]"}, []string{"[3][4]"}},
 	} {
 		for _, p := range []string{"initial", "always @(posedge k)"} {
