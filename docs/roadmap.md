@@ -73,8 +73,8 @@ note under it. The history of how v2.0.1 was built is in git.
       as LRM 6.23 does in `type()` and 20.6.1 in `$typename`; slang rejects it.
       So has `$bits(i.x)` by the implicit instance of a nested module (LRM 23.4)
       whose parameter a defparam sets; by an explicit instance `u` of one,
-      `$bits(u.x)`, the parameter is said to have no value. A member `logic [$bits(s.x)-1:0] q;` of a class has the right size in its own
-      module, and no known one from outside (`m.k.q`), where nothing is judged that
+      `$bits(u.x)`, the parameter is said to have no value. A member `logic
+      [$bits(s.x)-1:0] q;` of a class has the right size in its own module, and no known one from outside (`m.k.q`), where nothing is judged that
       rests on it (`displaced` in `sema/bind.go`).
 - [ ] `bugfix/names-with-no-type-by-path`: types of two instances are called
       different (LRM 6.19.3, 6.22) only where both paths begin at a known place and
@@ -897,7 +897,16 @@ note under it. The history of how v2.0.1 was built is in git.
       module that writes it (`defparam top.w.s.W = 4;` in a sibling `core`)
       is not applied (LRM 23.10.1: any instance throughout the design). slang
       applies it. A fix must also stop takeover of the target's body when
-      such a defparam changes. Already so on devel.
+      such a defparam changes. Already so on devel. The implicit instance of a
+      nested module (LRM 23.4) misses it too, so that a check of its default
+      value may report what the design does not have.
+- [ ] `bugfix/upward-name-with-a-generate-index`: `g[1].x` in a module that is
+      instantiated beside `for (genvar i = 0; i < 2; i++) begin : g int x; end` is
+      reported as not declared, read or written. The upward search finds generate
+      blocks by name (LRM 23.8 b, 27.4), and slang accepts it.
+- [ ] `bugfix/missing-name-reported-twice`: `int r = a.c.y;` with a generate block
+      `a` that has no `c` gives two errors at one position, for `a.c` and for
+      `a.c.y` (LRM 23.6).
 - [ ] `bugfix/package-hierarchical-reference`: a hierarchical name in a
       package other than a variable's whole initializer (`localparam int K =
       $bits(top.c.pc);` in a package) is accepted, though LRM 26.2 forbids
@@ -1263,7 +1272,9 @@ note under it. The history of how v2.0.1 was built is in git.
       a list, `bind tgt : t chk u();`. Needs a reading
       of where that name is resolved from. A name in a list that leads nowhere
       from the top is looked for in each instance of the module instead, which
-      the LRM does not say. One case is a silent wrong result: with `top2 sub();
+      the LRM does not say, and which binds into an instance of another module:
+      `bind mid : k chk c();` with `leaf k();` in `mid` binds into each `k`, where
+      slang reports the name. Another case is a silent wrong result: with `top2 sub();
       sub s(); bind sub chk c();` in `top`, where `sub` is an instance and a
       module, `c` is bound into `top.s`, and LRM 23.11 says that such a name
       means the instance (slang: `top.sub`).
