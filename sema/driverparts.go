@@ -344,15 +344,29 @@ func loopVars(s *Scope, es []ast.Expr) []*Symbol {
 	return vars
 }
 
+// valueWork is the units of work (see ownWork) that the evaluator takes for one value
+// of an index, and callWork if that calls a constant function. Plain arithmetic works
+// out plainPerWork values for one unit.
+const (
+	valueWork    = 2
+	callWork     = 4
+	plainPerWork = 32
+)
+
 // eachLoopValue calls f with the values of es for each combination of the values of
 // the loop variables named in them, or once if there are none. It is false if a
 // value or a loop's values cannot be worked out, there are too many, or f is false.
 func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) bool {
 	vars := loopVars(s, es)
 	got := make([]int64, len(es))
-	eval := func(env *Env) bool {
+	eval := func(it *iteration) bool {
 		for i, e := range es {
-			v, ok := c.evalIndex(s, e, env)
+			v, ok := int64(0), false
+			if it == nil {
+				v, ok = c.evalIndex(s, e, nil)
+			} else {
+				v, ok = it.index(c, s, e)
+			}
 			if !ok {
 				return false
 			}
@@ -364,9 +378,33 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) b
 		return eval(nil)
 	}
 	plain := c.plainIndexes(s, es, vars)
-	return c.eachIteration(vars, func(at []int64, in func() *Env) bool {
+	n, cost := 0, valueWork
+	if slices.ContainsFunc(es, holdsCall) {
+		cost = callWork
+	}
+	if len(c.within) > 0 {
+		// The conditions may be on other loops too, "if (i > j) e[j] = 1;".
+		all := slices.Clone(vars)
+		for _, g := range c.within {
+			for _, v := range loopVars(g.s, g.conditions()) {
+				if !slices.Contains(all, v) {
+					all = append(all, v)
+				}
+			}
+		}
+		switch {
+		case len(all) == len(vars):
+		case c.iterates(all):
+			vars = all
+		case !slices.ContainsFunc(all, func(v *Symbol) bool { return !c.iterates([]*Symbol{v}) }):
+			// Each loop is known, but not what they come to together: some of these
+			// elements may be written in no iteration.
+			return false
+		}
+	}
+	return c.eachIteration(vars, func(at []int64, in *iteration) bool {
 		if len(c.within) > 0 {
-			if runs, sure := c.runsIn(c.within, in()); !sure {
+			if runs, sure := in.runs(c, c.within); !sure {
 				return false
 			} else if !runs {
 				return true
@@ -377,58 +415,114 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) b
 			got[i], ok = plain[i].value(at)
 		}
 		if ok {
+			if n++; n%plainPerWork == 0 && !c.evals.do(1) {
+				return false
+			}
 			return f(got)
 		}
-		return spend(c.evals, 1) && eval(in())
+		return c.evals.do(cost) && eval(in)
 	})
 }
 
-// eachIteration calls f for each combination of the values of vars, the variables of
-// loops, with what makes an environment that has them. It is false if a loop's
-// values cannot be worked out, there are too many, or f is false.
-func (c *checker) eachIteration(vars []*Symbol, f func(at []int64, in func() *Env) bool) bool {
+// iterations is the values of vars, the variables of loops, and false if those of one
+// cannot be worked out or there are too many together.
+func (c *checker) iterations(vars []*Symbol) ([]loopRun, bool) {
 	values := make([]loopRun, len(vars))
 	total := 1
 	for i, v := range vars {
 		for _, u := range vars[:i] {
 			if _, isFor := v.Scope.Node.(*ast.For); isFor && u.Scope == v.Scope {
-				return false // the two go together, "for (int i = 0, j = 0; ...)"
+				return nil, false // the two go together, "for (int i = 0, j = 0; ...)"
 			}
 		}
 		vs, ok := c.loopValues(v)
 		if !ok || len(vs.values) == 0 {
-			return false
+			return nil, false
 		}
 		values[i] = vs
 		total *= len(vs.values)
 		if total > maxIndexValues {
-			return false
+			return nil, false
 		}
 	}
-	idx, at := make([]int, len(vars)), make([]int64, len(vars))
-	in := func() *Env {
-		env := c.loopEnv(len(vars))
-		for i, v := range vars {
-			env.Vars[v] = values[i].constant(at[i])
-		}
-		return env
+	return values, true
+}
+
+func (c *checker) iterates(vars []*Symbol) bool { _, ok := c.iterations(vars); return ok }
+
+// iteration is one combination of the values of loop variables. The environment and
+// what is bound in it are made once for all of them, as binding takes longer than
+// evaluating, and changed from one to the next.
+type iteration struct {
+	c      *checker // of an instance with the values, nil until it is needed
+	of     *checker
+	vars   []*Symbol
+	values []loopRun
+	at     []int
+}
+
+func (it *iteration) checker() *checker {
+	if it.c == nil {
+		it.c = &checker{m: it.of.m, in: it.of.m.NewInstance(it.of.loopEnv(len(it.vars))), quiet: it.of.quiet, evals: it.of.evals}
 	}
+	for i, v := range it.vars {
+		it.c.in.env.Vars[v] = it.values[i].constant(it.at[i])
+	}
+	clear(it.c.in.evals)
+	return it.c
+}
+
+// index is the value of e there.
+func (it *iteration) index(c *checker, s *Scope, e ast.Expr) (int64, bool) {
+	if c.in != nil && c.in.undecided() && c.readsElsewhere(s, e) {
+		return 0, false
+	}
+	in := it.checker().in
+	be, ds := in.Query(s, e)
+	if len(ds) != 0 {
+		return 0, false
+	}
+	v, ds := in.EvalBound(be)
+	if len(ds) != 0 || v.Kind != ConstInt || !v.Int.IsKnown() {
+		return 0, false
+	}
+	return v.Int64()
+}
+
+// runs is checker.runs there.
+func (it *iteration) runs(c *checker, gs []guard) (runs, sure bool) {
+	if !c.evals.do(guardWork * len(gs)) {
+		return false, false
+	}
+	return it.checker().runs(gs)
+}
+
+// eachIteration calls f for each combination of the values of vars, the variables of
+// loops. It is false if a loop's values cannot be worked out, there are too many, or
+// f is false.
+func (c *checker) eachIteration(vars []*Symbol, f func(at []int64, in *iteration) bool) bool {
+	values, ok := c.iterations(vars)
+	if !ok {
+		return false
+	}
+	in := &iteration{of: c, vars: vars, values: values, at: make([]int, len(vars))}
+	at := make([]int64, len(vars))
 	for {
 		for i := range vars {
-			at[i] = values[i].values[idx[i]]
+			at[i] = values[i].values[in.at[i]]
 		}
 		if !f(at, in) {
 			return false
 		}
 		k := 0
-		for ; k < len(idx); k++ {
-			idx[k]++
-			if idx[k] < len(values[k].values) {
+		for ; k < len(vars); k++ {
+			in.at[k]++
+			if in.at[k] < len(values[k].values) {
 				break
 			}
-			idx[k] = 0
+			in.at[k] = 0
 		}
-		if k == len(idx) {
+		if k == len(vars) {
 			return true
 		}
 	}

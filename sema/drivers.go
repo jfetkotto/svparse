@@ -36,8 +36,8 @@ type write struct {
 	// target there.
 	scope, in *Scope
 	lhs       ast.Expr
-	// via is how the process comes to a write in a function that it calls.
-	via *callPath
+	// via is the function that the write is in, if the process calls one.
+	via *calledFunction
 }
 
 func (w *write) exclusive() bool {
@@ -49,6 +49,15 @@ type writeKey struct {
 	sym  *Symbol
 	proc ast.Node
 	at   ast.Position
+}
+
+// key is that of w, a write of sym. Those in functions are one for each process: which
+// call is named depends on the instance.
+func (w *write) key(sym *Symbol) writeKey {
+	if w.via != nil {
+		return writeKey{sym: sym, proc: w.proc}
+	}
+	return writeKey{sym, w.proc, w.at}
 }
 
 // driven is a variable with writes that elaboration has to judge.
@@ -130,14 +139,26 @@ func (m *Model) keepDrivers(pm *Model) {
 }
 
 // made is those of ws that are made for all that c, the checker of each, knows, and
-// of each the elements that are. guards are those of a write.
-func made(ws []placedWrite, c func(placedWrite) *checker, guards func(*write) []guard) (out []placedWrite) {
+// of each the elements that are. In an always_comb, always_latch or always_ff all
+// count (see guard).
+func made(ws []placedWrite, c func(placedWrite) *checker, known guardsAt) (out []placedWrite) {
 	for _, w := range ws {
-		gs := guards(w.write)
-		if len(gs) > 0 {
+		if at := w.spot(); at != nil && !exclusiveKind(w.kind) {
 			c := c(w)
-			if runs, sure := c.runs(gs); !runs || !sure && c.in.undecided() {
+			gs := c.guards(at, known)
+			if !c.reaches(at, gs) {
 				continue
+			}
+			if w.via != nil {
+				call := c.callOf(w.via, known)
+				if call == nil {
+					continue
+				}
+				if call.at != w.at {
+					there := *w.write
+					there.at = call.at
+					w.write = &there
+				}
 			}
 			path, written := c.narrow(w, gs)
 			if !written {
@@ -171,7 +192,7 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 		if len(found) > 0 {
 			// Without those that a parameter may keep from being made.
 			n := len(sure)
-			sure = made(sure, func(placedWrite) *checker { return c }, c.guards)
+			sure = made(sure, func(placedWrite) *checker { return c }, guardsAt{})
 			left = len(sure) < n
 			found = conflictsOf(sure, nil)
 		}
@@ -322,17 +343,18 @@ type Drivers struct {
 	// said holds the results and variables of functions reported: every caller
 	// has the same one, and one change to the function is the remedy for all, so
 	// each is reported once.
-	said map[*Symbol]bool
-	// around holds what guards found.
-	around map[*write][]guard
-	// evals is what is left of maxIndexEvals for each write that has come to it.
-	evals map[*write]*int
+	said   map[*Symbol]bool
+	around guardsAt
+	// evals is the work left for each write that has come to some, and shared what
+	// is left of sharedWork.
+	evals  map[*write]*work
+	shared int
 }
 
 // Drivers gathers what elaboration has to judge, or as much as it can until
 // stopped comes to be true. It is nil if there is nothing.
 func (m *Model) Drivers(stopped func() bool) *Drivers {
-	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[*write]*int{}}
+	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[*write]*work{}, around: guardsAt{}, shared: sharedWork}
 	outside := map[*Symbol][]write{}
 	var order []*Symbol
 	for _, def := range m.comp.Definitions() {
@@ -345,7 +367,7 @@ func (m *Model) Drivers(stopped func() bool) *Drivers {
 		}
 		el := m.elementDrivers(def, s)
 		for _, f := range el.found {
-			d.done[writeKey{f.sym, f.late.proc, f.late.at}] = true
+			d.done[f.late.key(f.sym)] = true
 			d.said[f.sym] = functionOf(f.sym) != nil
 		}
 		for home, vars := range el.open {
@@ -442,7 +464,7 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 				ws = append(ws, placedWrite{w, path, i})
 			}
 		}
-		key := func(w *write) writeKey { return writeKey{v.sym, w.proc, w.at} }
+		key := func(w *write) writeKey { return w.key(v.sym) }
 		skip := func(w *write) bool { return d.done[key(w)] }
 		found := conflictsOf(ws, skip)
 		if len(found) > 0 {
@@ -450,7 +472,7 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 				c := at(w.place)
 				c.evals, c.spans = d.evalsOf(w.write), &spans
 				return c
-			}, d.guards)
+			}, d.around)
 			found = conflictsOf(ws, skip)
 		}
 		for _, cf := range found {
@@ -467,28 +489,14 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 	return out
 }
 
-// evalsOf is what is left for w of maxIndexEvals.
-func (d *Drivers) evalsOf(w *write) *int {
+// evalsOf is the work left for w.
+func (d *Drivers) evalsOf(w *write) *work {
 	left := d.evals[w]
 	if left == nil {
-		left = new(int)
-		*left = maxIndexEvals
+		left = &work{own: ownWork, most: sharedWorkOfWrite, shared: &d.shared}
 		d.evals[w] = left
 	}
 	return left
-}
-
-// guards is checker.guards, kept for the next instance.
-func (d *Drivers) guards(w *write) []guard {
-	gs, ok := d.around[w]
-	if !ok {
-		gs = (&checker{m: d.m}).guards(w)
-		if d.around == nil {
-			d.around = map[*write][]guard{}
-		}
-		d.around[w] = gs
-	}
-	return gs
 }
 
 // placedWrite is a write in one instance or generate block, of the part that it
@@ -770,14 +778,14 @@ func (c *checker) gather(s *Scope, decls []ast.Decl) {
 			for i := range n.Assigns {
 				a := &n.Assigns[i]
 				c.gatherWrite(s, &procInfo{"continuous", a}, a.LHS)
-				c.calledIn(s, a, a.RHS)
+				c.calledIn(s, a.RHS)
 			}
 		case *ast.Variable:
 			// "wire w = f(a);" is a continuous assignment (LRM 10.3.1), and the
 			// initial value of a variable is set by no process (LRM 6.8).
 			if n.InitialExpr != nil && holdsCall(n.InitialExpr) {
 				if sym, ok := s.Own(n.Name); ok && isNetSymbol(sym) {
-					c.calledIn(s, n, n.InitialExpr)
+					c.calledIn(s, n.InitialExpr)
 				}
 			}
 		case *ast.Instantiation:

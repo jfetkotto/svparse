@@ -77,9 +77,10 @@ type checker struct {
 	nests    bool
 	refs     map[string]*Definition
 
-	// evals and spans are what is left of maxIndexEvals and maxVariableSpans, or
-	// nil for no limit.
-	evals, spans *int
+	// evals and spans are what is left of the work for a write and of
+	// maxVariableSpans, or nil for no limit.
+	evals *work
+	spans *int
 	// runsOf is what loopValues found for the variables of for loops, and changed
 	// what changes did, which is the same for every instance.
 	runsOf map[*Symbol]loopRun
@@ -1013,7 +1014,7 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 			}
 			if d := sym.Port.Direction; d != ast.DirOutput && d != ast.DirInout {
 				if d == ast.DirInput {
-					c.calledIn(s, conn, conn.ConnExpr) // LRM 23.3.3.2
+					c.calledIn(s, conn.ConnExpr) // LRM 23.3.3.2
 				}
 				continue
 			}
@@ -1090,7 +1091,7 @@ func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
 // recordWrite records the write t, by lhs in scope in, by proc at position at in
 // scope s. shared is set for a static function's own variable, which every call
 // writes.
-func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *Scope, lhs ast.Expr, shared bool, via *callPath) {
+func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *Scope, lhs ast.Expr, shared bool, via *calledFunction) {
 	sym := t.sym
 	if !shared && (isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym)) {
 		return
@@ -1154,6 +1155,8 @@ func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
 		clause += ", 13.4.2"
 		v, _ := sym.Decl.(*ast.Variable)
 		switch {
+		case sym.Kind == SymArg:
+			what = fmt.Sprintf("argument %q of static function %q, which every call shares,", sym.Name, fn.Name)
 		case v == nil:
 			what = fmt.Sprintf("the result of static function %q, which every call shares,", fn.Name)
 		case v.IsStatic:

@@ -171,7 +171,8 @@ func TestDriverRules(t *testing.T) {
 		// calls are its own; inside tasks they are not (LRM 9.2.2.2).
 		{"function writes count", "module m; logic a, b, d; function automatic void fa(); a = 1; endfunction function automatic void fd(); d = 1; endfunction function automatic void outer(); fd(); endfunction always_comb fa(); assign a = 0; always_comb outer(); initial d = 0; endmodule", "multiple-drivers,multiple-drivers"},
 		{"task and local writes do not", "module m; logic c, e; task automatic te(); e <= 1; endtask function automatic int f(int x); int t; t = x; begin logic e; e = 1; end return t; endfunction always_ff @(posedge c) te(); always_ff @(posedge c) e <= 0; always_comb c = f(1); initial te(); endmodule", ""},
-		{"initial and always do not follow calls", "module m; logic g; function automatic void fg(); g = 1; endfunction initial fg(); always @(g) fg(); always_comb g = 0; endmodule", ""},
+		{"initial and always write what they call writes", "module m; logic g; function automatic void fg(); g = 1; endfunction initial fg(); always @(g) fg(); always_comb g = 0; endmodule", "multiple-drivers"},
+		{"and may both do so", "module m; logic g; function automatic void fg(); g = 1; endfunction initial fg(); always @(g) fg(); final g = 0; endmodule", ""},
 		// A static function's result and static locals are shared by its
 		// callers (LRM 13.4.2); an automatic one's are not.
 		{"static function result", "module m; logic c; logic [3:0] a, b, x, y; function [3:0] g(input [3:0] v); g = v; endfunction function automatic [3:0] h(input [3:0] v); h = v; endfunction always_ff @(posedge c) x <= g(a); always_ff @(posedge c) y <= g(b); always_comb a = h(x); always_comb b = h(y); endmodule", "multiple-drivers"},

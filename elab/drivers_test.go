@@ -645,6 +645,8 @@ func TestDriversInLoops(t *testing.T) {
 		// It goes round for ever, and has given all its values.
 		{"bit [1:0] i = 0; i <= 3; i++", "i", "0123"},
 		{"bit [2:0] i = 0; i < 9; i += 2", "i", "0246"},
+		{"real r = 0.0; r < 2; r += 1", "int'(r)", "01"},
+		{"real r = 0.5; r < 4; r *= 2", "int'(r)", "12"},
 		// Two variables go together: that is not worked out.
 		{"int i = 0, j = 7; i < 3; i++, j--", "i + j - 7", ""},
 	} {
@@ -660,6 +662,112 @@ func TestDriversInLoops(t *testing.T) {
 				t.Errorf("%s for (%s) e[%s]: writes %q, want %q", p, c.loop, c.index, got, c.want)
 			}
 		}
+	}
+}
+
+// TestDriversThroughFunctions has each process write v by calling a function: that is
+// a write by the process, as if it were made there (LRM 6.5, 9.2.2.2, 9.5). The one in
+// a function is a procedural assignment, also for a continuous assignment that calls it.
+func TestDriversThroughFunctions(t *testing.T) {
+	const decls = "module s(input int a); endmodule\nmodule d(output int o); assign o = 1; endmodule\nmodule top(input logic k); int v, w, x, y; logic [3:0] e; wire [31:0] n; "
+	by := []struct {
+		name, src     string // g is the function
+		strict, never bool
+	}{
+		{"initial", "initial x = g(1);", false, false},
+		{"always", "always @(posedge k) x = g(1);", false, false},
+		{"final", "final x = g(1);", false, false},
+		{"a continuous assignment", "assign x = g(1);", false, false},
+		{"an input port", "s u (g(1));", false, false},
+		{"always_comb", "always_comb x = g(1);", true, false},
+		{"always_ff", "always_ff @(posedge k) x <= g(1);", true, false},
+		{"another function", "function automatic int h(int a); return g(a); endfunction initial x = h(1);", false, false},
+		{"a call that is never run", "initial if (0) x = g(1);", false, true},
+		{"the initial value of a variable", "int z = g(1);", false, true},
+	}
+	for _, c := range []struct {
+		name, src     string
+		strict, plain bool // whether it is to be the only one, or a procedure like others
+	}{
+		{"always_comb", "always_comb v = w;", true, false},
+		{"always_latch", "always_latch if (k) v = w;", true, false},
+		{"always_ff", "always_ff @(posedge k) v <= w;", true, false},
+		{"a continuous assignment", "assign v = w;", true, false},
+		{"an output port", "d q (v);", true, false},
+		{"initial", "initial v = w;", false, true},
+		{"always @*", "always @* v = w;", false, true},
+	} {
+		for _, lifetime := range []string{"automatic", "static"} {
+			for _, b := range by {
+				src := decls + "function " + lifetime + " int g(int a); v = a; return a; endfunction\n" + c.src + "\n" + b.src + "\nendmodule"
+				if got, want := conflicts(t, src), !b.never && (c.strict || b.strict); len(got) > 1 || (len(got) == 1) != want {
+					t.Errorf("%s beside %s, %s function: got %v, want one: %v", c.name, b.name, lifetime, got, want)
+				}
+			}
+		}
+	}
+	for _, c := range []struct {
+		name, src string
+		want      int
+	}{
+		{"another element", "function automatic void g(); e[1] = 1; endfunction assign e[0] = 1; initial g();", 0},
+		{"the same element", "function automatic void g(); e[1] = 1; endfunction assign e[1] = 1; initial g();", 1},
+		{"any element", "function automatic void g(int i); e[i] = 1; endfunction assign e[1] = 1; initial g(2);", 1},
+		{"elements in a loop", "function automatic void g(); for (int i = 0; i < 3; i++) if (i != 1) e[i] = 1; endfunction assign e[1] = 1, e[3] = 1; initial g();", 0},
+		{"the one that its caller assigns", "function automatic int g(); y = 1; return 2; endfunction assign y = g();", 1},
+		{"two continuous assignments", "function automatic int g(); v = 1; return 2; endfunction assign x = g(); assign y = g();", 0},
+		{"a statement never run", "function automatic void g(); if (0) v = 1; endfunction assign v = 1; initial g();", 0},
+		{"functions that call each other", "function automatic int g(int a); if (a > 0) return h(a - 1); v = 1; return 0; endfunction function automatic int h(int a); return g(a); endfunction assign v = 1; initial x = g(2);", 1},
+		{"a task", "task automatic g(); v = 1; endtask always_comb v = w; initial g();", 0}, // LRM 9.2.2.2
+		{"a reference", "function automatic void g(ref int a); a = 1; endfunction int z1, z2; initial g(z1); initial g(z2);", 0},
+	} {
+		if got := conflicts(t, decls+c.src+"\nendmodule"); len(got) != c.want {
+			t.Errorf("%s: got %v, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// TestDriversOfArguments writes the arguments of a function, which are shared by all
+// its calls if it is static (LRM 13.4.2). That a call sets them is not said to be a
+// write by the function.
+func TestDriversOfArguments(t *testing.T) {
+	for _, c := range []struct {
+		name, decl, call string
+		want             int
+	}{
+		{"an input assigned", "function int f(int a); a = a + 1; return a; endfunction", "%s = f(1);", 1},
+		{"an input incremented", "function int f(int a); a++; return a; endfunction", "%s = f(1);", 1},
+		{"a bit of one", "function int f(int a); a[0] = 1; return a; endfunction", "%s = f(1);", 1},
+		{"an input only read", "function int f(int a); return a; endfunction", "%s = f(1);", 0},
+		{"an output", "function void f(int a, output int o); o = a; endfunction", "f(1, %s);", 1},
+		{"an output not assigned", "function void f(int a, output int o); endfunction", "f(1, %s);", 0},
+		{"an inout", "function void f(inout int o); o = o + 1; endfunction", "f(%s);", 1},
+		{"in an automatic function", "function automatic void f(int a, output int o); a++; o = a; endfunction", "f(1, %s);", 0},
+	} {
+		src := "module top; int x, y;\n" + c.decl + "\nalways_comb " + fmt.Sprintf(c.call, "x") + "\nalways_comb " + fmt.Sprintf(c.call, "y") + "\nendmodule"
+		if got := conflicts(t, src); len(got) != c.want {
+			t.Errorf("%s: got %v, want %d", c.name, got, c.want)
+		}
+	}
+	comp := compile(t, map[string]string{"t.sv": "module top; int x, y; function void f(output int o); o = 1; endfunction always_comb f(x); initial f(y); endmodule"})
+	ds := comp.Model().CheckStatements()
+	const want = `argument "o" of static function "f", which every call shares, is driven by always_comb and by initial; declare the function automatic to give each call its own`
+	if len(ds) != 1 || ds[0].Message != want || ds[0].Clause != "6.5, 9.2.2.2, 13.4.2" {
+		t.Errorf("got %+v", ds)
+	}
+}
+
+// TestDriversOfManyInstances has one module whose loops take all the work there is
+// for a design, and says that a conflict in another is still found.
+func TestDriversOfManyInstances(t *testing.T) {
+	src := "module a #(int N = 0) (); function automatic int f(int x); return x ^ N; endfunction\n"
+	for i := range 8 {
+		src += fmt.Sprintf(" logic [4095:0] v%d; initial for (int i = 0; i < 1000; i++) v%d[f(i)] = 1; assign v%d[4000] = 0;\n", i, i, i)
+	}
+	src += "endmodule\nmodule z #(int N = 0) (); logic [7:0] e; function automatic int f(int x); return x ^ N; endfunction\n initial for (int i = 0; i < 4; i++) e[f(i)] = 1;\n assign e[5] = 1;\nendmodule\nmodule top; for (genvar g = 0; g < 400; g++) a #(g) u (); z #(4) q (); endmodule"
+	_, ds := elaborate(t, src, Options{})
+	if len(ds) != 1 || ds[0].Code != diag.CodeMultipleDrivers {
+		t.Errorf("got %+v", ds)
 	}
 }
 
@@ -682,7 +790,9 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 		{"case (i) 0, N: ; default: e[i] = 0; endcase", "1245"},
 		{"case (i) inside [1:2]: e[i] = 0; endcase", "12"},
 		{"for (int j = 0; j < 2; j++) if (i == j) e[i + j] = 0;", "02"},
-		{"for (int j = 0; j < 2; j++) if (i == 4 * j) e[i] = 0;", "012345"}, // it is not asked for each j
+		{"for (int j = 2; j < 4; j++) if (i > j) e[i] = 0;", "345"},
+		{"for (int j = 0; j < 1000; j++) if (i > j) e[i] = 0;", ""}, // too many to say
+		{"for (int j = 0; j < 2; j++) if (i == 4 * j) e[i] = 0;", "04"},
 		{"if (i < 1) e[2*i+:2] = 0;", "01"},
 		// One that something else decides on may leave none out.
 		{"if (c) break; e[i] = 0;", "012345"},
@@ -781,6 +891,15 @@ func TestDriversOfFunctionsByAnyProcess(t *testing.T) {
 		{"at the second call", "initial begin if (0) y = f(1); y = f(2); end", true},
 		{"through a function that a dead call reaches first", "function automatic int g(int a); return f(a); endfunction initial begin if (0) y = g(1); y = g(2); end", true},
 		{"after one that varies", "initial y = k && f(2);", true},
+		{"at the ninth call, or the hundredth", "initial begin " + strings.Repeat("if (0) y = f(1); ", 99) + "y = f(2); end", true},
+		{"an immediate assertion", "initial assert (f(2) == 2);", true},
+		{"the action of one", "initial assert (k) y = f(2);", true},
+		// Its expression, and the arguments of its action, are evaluated where it is
+		// reached (LRM 16.4). slang does not look at the arguments.
+		{"a deferred assertion", "initial assert #0 (f(2) == 2);", true},
+		{"an argument in the action of one", "initial assert #0 (k) $display(f(2));", true},
+		{"the dimension that $size asks about", "logic [7:0] w; initial y = $size(w, f(1));", true},
+		{"an output argument", "initial $display(\"%d\", f(2));", true},
 
 		{"no call", "", false},
 		{"a call that is never run", "initial if (0) y = f(2);", false},
@@ -791,6 +910,15 @@ func TestDriversOfFunctionsByAnyProcess(t *testing.T) {
 		{"a dimension", "logic [f(2):0] w; initial w = 0;", false},
 		{"a generate condition", "if (f(2)) initial y = 1;", false},
 		{"$bits", "initial y = $bits(f(2));", false},
+		{"$typename", "initial $display($typename(f(2)));", false},
+		{"$size and the like", "initial y = $size(f(2)) + $left(f(2)) + $right(f(2)) + $low(f(2)) + $high(f(2)) + $increment(f(2)) + $dimensions(f(2)) + $unpacked_dimensions(f(2));", false},
+		{"type()", "initial begin var type(f(2)) w; w = 1; end", false},
+		{"a hundred calls that are never run", "initial begin " + strings.Repeat("if (0) y = f(1); ", 100) + "end", false},
+		// It is not evaluated when the procedure reaches it (LRM 16.14.6).
+		{"a concurrent assertion", "always @(posedge k) assert property (f(2) == 1);", false},
+		{"its disable iff and action", "always @(posedge k) assert property (@(posedge k) disable iff (f(1)) k) y = f(2);", false},
+		{"cover property", "always @(posedge k) cover property (f(2) == 1);", false},
+		{"the key of a pattern", "int w [4]; initial w = '{f(1): 2, default: 0};", false}, // constant (A.6.7.1); slang counts it
 		// Set before any procedure starts, by none (LRM 6.8). slang reports it.
 		{"the initial value of a variable", "int w = f(2);", false},
 		{"an automatic function", "function automatic int g(int a); g = a; endfunction int w; always_comb w = g(1); initial y = g(2);", false},

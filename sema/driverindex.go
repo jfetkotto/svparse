@@ -6,8 +6,8 @@ import (
 
 // An index with loop variables has a value in each iteration of the loops, in each
 // instance and in each iteration of a generate loop around them. Nearly all are
-// sums and products of the variables and constants, "i + N" or "i*W + j", so those
-// are worked out with plain arithmetic, the constants evaluated once. Others go
+// sums and products of the variables and constants, "i + N" or "i*W + j", so those,
+// and "i ^ N", are worked out with plain arithmetic, the constants evaluated once. Others go
 // through the evaluator, which takes a few hundred times as long.
 
 // indexExpr is an index in that form: a constant, a loop variable (by its place in
@@ -52,7 +52,7 @@ func (c *checker) plainIndex(s *Scope, e ast.Expr, vars []*Symbol) *indexExpr {
 	switch x := e.(type) {
 	case *ast.Binary:
 		switch x.Op {
-		case "+", "-", "*", "/", "%":
+		case "+", "-", "*", "/", "%", "&", "|", "^":
 			if l := c.plainIndex(s, x.X, vars); l != nil {
 				if r := c.plainIndex(s, x.Y, vars); r != nil {
 					return &indexExpr{op: x.Op, x: l, y: r}
@@ -98,6 +98,12 @@ func (e *indexExpr) value(at []int64) (v int64, ok bool) {
 			v = x - y
 		case "*":
 			v = x * y // of two of 31 bits
+		case "&":
+			v = x & y
+		case "|":
+			v = x | y
+		case "^":
+			v = x ^ y
 		default:
 			if y == 0 {
 				return 0, false
@@ -115,17 +121,44 @@ func (e *indexExpr) value(at []int64) (v int64, ok bool) {
 }
 
 // What the indexes with loop variables may cost. An index that a limit leaves
-// without a value is not known, and nothing is reported for its sake. Each limit is
-// of one write, or of one variable in one instance, so that what a module costs has
-// no say in what is reported in another.
+// without a value is not known, and nothing is reported for its sake. What one
+// module costs has little say in what is reported in another: each write has values
+// of its own, besides those that all writes of the design draw on.
 const (
-	// maxIndexEvals bounds the values the evaluator works out for one write, in
-	// all the instances of a design together.
-	maxIndexEvals = 1 << 21
+	// ownWork is the work there is for each write, in all the instances of a
+	// design together, and sharedWork what all writes may do beyond that, of which
+	// one may take sharedWorkOfWrite. A unit is about half a microsecond.
+	ownWork           = 1 << 13
+	sharedWork        = 1 << 20
+	sharedWorkOfWrite = 1 << 18
 	// maxVariableSpans bounds the separate parts that the writes of one variable
 	// come to in one instance.
 	maxVariableSpans = 1 << 20
 )
+
+// work is what is left to do for one write.
+type work struct {
+	own, most int
+	shared    *int
+	out       bool // there was not as much as was asked for
+}
+
+// do takes n units, and reports whether there were as many. There is no limit for a
+// nil w, which is for the check of the source: that looks at each write once.
+func (w *work) do(n int) bool {
+	switch {
+	case w == nil:
+		return true
+	case w.own >= n:
+		w.own -= n
+	case w.most >= n && *w.shared >= n:
+		w.most -= n
+		*w.shared -= n
+	default:
+		w.out = true
+	}
+	return !w.out
+}
 
 // spend takes n from what is left of a limit, and reports whether there was as
 // much. There is none if left is nil.

@@ -119,11 +119,13 @@ note under it. The history of how v2.0.1 was built is in git.
       values. An assignment that a constant condition or a loop of no iterations
       keeps from being run counts in an always_comb, always_latch or always_ff (LRM
       9.2.2.2.2, 9.2.2.4), where slang leaves it out, and not in an initial or a
-      plain always. The result and variables of a static function are shared by all
-      its calls (LRM 13.4.2), so an always_comb, always_latch or always_ff that calls
-      it conflicts with any other process that does (LRM 9.2.2.2). A module that is
-      not elaborated (one with a parameter that has no default, or outside the tops
-      asked for) is judged only by the first.
+      plain always. The result, arguments and variables of a static function are
+      shared by all its calls (LRM 13.4.2), so an always_comb, always_latch or
+      always_ff that calls it conflicts with any other process that does (LRM
+      9.2.2.2), and what a function assigns outside it is an assignment by each
+      process that calls it. A module that is not elaborated (one with a parameter
+      that has no default, or outside the tops asked for) is judged only by the
+      first.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
       drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
       (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
@@ -272,19 +274,25 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/drivers-under-a-loop-variable`: a condition on the variable of a loop
       leaves out the elements that an initial or a plain always does not write, but
       each select is judged alone: `if (!(i == 1 && j == 3)) e[i][j] = 1;` beside
-      `assign e[1][3] = 1;` is a false error (LRM 6.5). A loop with a `break`,
+      `assign e[1][3] = 1;` is a false error (LRM 6.5). So may be a condition on two
+      loops, `if (i > j) e[j] = 1;`, where the values of one are not worked out. Such
+      a condition is not followed, and a conflict there is missed, if the two have
+      more than 4096 iterations together or i and j are of one loop. A loop with a `break`,
       `continue`, `return` or `disable` that depends on constants and loop variables
       alone is not followed, and a conflict there is missed. slang gets both right.
-- [ ] `bugfix/drivers-past-a-limit`: an index with loop variables that is more than
-      sums and products of them and constants (`i ^ N`, `f(i)`) goes through the
-      evaluator, 2M values for each assignment in the source, over all instances
-      (`maxIndexEvals` in `sema/driverindex.go`). A loop of 1024 gets there with
-      2048 instances that all differ; what the assignment writes in the others is
-      not known, and a conflict of it there is missed. So is one of a variable with
-      a million separate parts in one instance (`maxVariableSpans`). Neither has a
-      say in what is reported of another assignment or variable. A condition on a
-      loop's variable takes 32 of the 2M for each value of it (`guardEvals`), and a
-      conflict that only it decides on is not reported past the limit.
+- [ ] `bugfix/drivers-past-a-limit`: what loops write in an elaborated design is
+      worked out up to a limit (`sema/driverindex.go`), and a conflict past it is
+      missed. Each assignment in the source has 8K units of work over all instances
+      (`ownWork`), and may take up to 256K more of the 1M that all share. One unit is
+      32 values of an index that is sums, products and bitwise operators of loop
+      variables and constants; any other index (`(i << 1) + N`) takes two for each
+      value, and one that calls a function, a condition on a loop's variable, or an
+      iteration of a loop that does not count by a constant takes four. A loop of
+      1000 over `(i << 1) + N` is so judged in the first 4 instances that differ, and
+      in some 130 while the shared part lasts. Nor is a variable judged with a
+      million separate parts in one instance (`maxVariableSpans`).
+- [ ] `bugfix/syntax-error-on-a-final-deferred-assertion`: `initial assert final (a);`
+      without a `begin` around it is a false syntax error (LRM 16.4, A.6.10).
 - [ ] `bugfix/initialized-variable-with-a-continuous-assignment`: `logic v = 0;
       assign v = 1;` is not reported, though an initialization in the declaration
       counts as a procedural assignment (LRM 6.5). slang and Verilator report it.
@@ -299,11 +307,14 @@ note under it. The history of how v2.0.1 was built is in git.
       constants is no driver, but what other statements do still is: `repeat (N) f
       = x;` with an N of 0, and a write after `if (N == 0) return;` or a `break`.
       slang reports the first and not the second.
-- [ ] `bugfix/other-callers-of-a-static-function`: an always_comb, always_latch or
-      always_ff that calls a static function is compared with the procedures and
-      continuous assignments that call it too (LRM 9.2.2.2, 13.4.2), and not with a
+- [ ] `bugfix/other-callers-of-a-function`: what a function writes is compared with
+      the other drivers where a procedure, the value of a continuous assignment or an
+      input port calls it (LRM 9.2.2.2, 13.4.2), and not where one of these does: a
       terminal of a gate or primitive (LRM 4.3 counts these as processes), a
-      covergroup, or a task that a procedure calls. slang reports the first two.
+      covergroup, a deferred assertion in a module (LRM 16.4.3), a task that a
+      procedure calls, the default value of an argument (LRM 13.5.3), the delay of a
+      continuous assignment, or an index in its target or in an output port
+      connection. slang reports all but the task.
 - [ ] `bugfix/drivers-by-a-procedural-continuous-assignment`: `initial assign v =
       1;` is not compared with the other drivers of v, though it "is considered a
       procedural assignment" (LRM 6.5, 10.6.1). slang reports it.
@@ -328,10 +339,10 @@ note under it. The history of how v2.0.1 was built is in git.
       named by its scope are not compared: `package p; int v; endpackage module
       top; assign p::v = 1; assign p::v = 2; endmodule`, and the same with
       `$unit::v` (LRM 6.5, 26.3). By the bare name they are. slang reports both.
-- [ ] `bugfix/drivers-in-a-subroutine`: a function or task that writes a variable
-      with a continuous assignment, `int v; function void f(); v = 1; endfunction
-      assign v = 2;`, is not reported, whether something calls it or not (LRM
-      6.5). slang reports each.
+- [ ] `bugfix/drivers-in-a-subroutine`: what a task writes is not compared with a
+      continuous assignment, `int v; task t(); v = 1; endtask assign v = 2;`, nor is
+      what a function writes that nothing calls, or only the initial value of a
+      variable does (LRM 6.5). slang reports each.
 - [ ] `bugfix/assign-to-an-instance-in-a-block`: a write to a whole instance is
       reported by the source check only where that is certain to be one (LRM
       10.4). Missed, where slang reports each: an instance in a generate block

@@ -36,47 +36,50 @@ type guard struct {
 	branch int
 }
 
-// callPath is how a process comes to a write in a function: node, a call or the
-// write itself, is in one of roots, which are in scope s, and up leads to the call
-// of the function they are the body of, nil in the process.
-type callPath struct {
-	up    *callPath
+// spot is node, a target or a call, in one of roots, which are in scope s: the body
+// of a process, or the statements of a function.
+type spot struct {
 	s     *Scope
 	roots []ast.Node
 	node  ast.Node
 }
 
-// guards are the statements and operators around w that decide whether it counts:
-// none in a procedure where every assignment does.
-func (c *checker) guards(w *write) (out []guard) {
-	if exclusiveKind(w.kind) {
+// spot is where w is written, or nil if no statement is around it.
+func (w *write) spot() *spot {
+	if w.via != nil {
+		return &spot{w.via.scope, w.via.stmts, w.lhs}
+	}
+	var body ast.Stmt
+	switch p := w.proc.(type) {
+	case *ast.Always:
+		body = p.Body
+	case *ast.Initial:
+		body = p.Body
+	case *ast.Final:
+		body = p.Body
+	}
+	if body == nil {
 		return nil
 	}
-	at := w.via
-	if at == nil {
-		var body ast.Stmt
-		switch p := w.proc.(type) {
-		case *ast.Always:
-			body = p.Body
-		case *ast.Initial:
-			body = p.Body
-		case *ast.Final:
-			body = p.Body
-		}
-		if body == nil {
-			return nil // no statement is around it
-		}
-		at = &callPath{s: elaboratedAround(w.scope), roots: []ast.Node{body}, node: w.lhs}
+	return &spot{elaboratedAround(w.scope), []ast.Node{body}, w.lhs}
+}
+
+// guardsAt holds what guards found, for the next instance.
+type guardsAt map[ast.Node][]guard
+
+// guards are the statements and operators around at that decide whether it is run.
+func (c *checker) guards(at *spot, known guardsAt) []guard {
+	gs, ok := known[at.node]
+	if ok {
+		return gs
 	}
-	for ; at != nil; at = at.up {
-		for _, root := range at.roots {
-			if gs, ok := c.guardsOf(at.s, root, func(n ast.Node) bool { return n == at.node }); ok {
-				out = append(out, gs...)
-				break
-			}
+	for _, root := range at.roots {
+		if gs, ok = c.guardsOf(at.s, root, func(n ast.Node) bool { return n == at.node }); ok {
+			break
 		}
 	}
-	return out
+	known[at.node] = gs
+	return gs
 }
 
 // guardsOf are the statements in root, which is in scope s, around the first node
@@ -165,42 +168,93 @@ func (c *checker) runs(gs []guard) (runs, sure bool) {
 	return sure || !c.in.undecided(), sure
 }
 
-// narrow is the path of w without the elements that it writes in no iteration of the
-// loops around it, because of a condition on the variable of a loop: "if (i < 2) e[i]
-// = 1;" writes two. written is false if none is left, or it is not known which: as
-// the parameters decide it and have no values, or as a break or the like, which is
-// not followed, depends on nothing that varies.
-func (c *checker) narrow(w placedWrite, gs []guard) (path []step, written bool) {
-	var within []guard // those on the variable of a loop
+// reaches reports whether at is run, for all that c knows, and for certain if the
+// parameters have no values. It is not if gs, what is around it, keep it from that
+// in each iteration of the loops, and is taken not to be if a break or the like,
+// which is not followed, depends on nothing that varies and may leave the loop first.
+func (c *checker) reaches(at *spot, gs []guard) bool {
+	if len(gs) == 0 {
+		return true
+	}
+	if !c.evals.do(len(gs)) {
+		return false
+	}
+	if runs, sure := c.runs(gs); !runs || !sure && c.in.undecided() {
+		return false
+	}
 	var loops []*Symbol
 	for _, g := range gs {
-		if n, isFor := g.n.(*ast.For); isFor {
-			if w.via == nil && c.leftEarly(g.s, n, w.lhs, true) {
-				return nil, false
-			}
-			continue // entersFor
+		if n, isFor := g.n.(*ast.For); isFor && c.leftEarly(g.s, n, at.node, true) {
+			return false
 		}
-		if vars := loopVars(g.s, g.conditions()); len(vars) > 0 {
+	}
+	within := onLoops(gs)
+	if len(within) == 0 {
+		return true
+	}
+	for _, g := range within {
+		for _, v := range loopVars(g.s, g.conditions()) {
+			if !slices.Contains(loops, v) {
+				loops = append(loops, v)
+			}
+		}
+	}
+	once := false
+	never := c.eachIteration(loops, func(_ []int64, in *iteration) bool {
+		runs, sure := in.runs(c, within)
+		once = sure && runs
+		return sure && !runs
+	})
+	spent := c.evals != nil && c.evals.out
+	return once || !never && !c.in.undecided() && !spent
+}
+
+// onLoops is those of gs that are conditions on the variable of a loop.
+func onLoops(gs []guard) (within []guard) {
+	for _, g := range gs {
+		if _, isFor := g.n.(*ast.For); !isFor && len(loopVars(g.s, g.conditions())) > 0 {
 			within = append(within, g)
-			for _, v := range vars {
-				if !slices.Contains(loops, v) {
-					loops = append(loops, v)
-				}
+		}
+	}
+	return within
+}
+
+// callOf is the first call in the process of f, or of a function that leads to it,
+// that is run and comes to a call of f that is, or nil. Each function is looked at
+// once, however many calls lead to it.
+func (c *checker) callOf(f *calledFunction, known guardsAt) *callSite {
+	seen := map[*calledFunction]bool{}
+	var first *callSite
+	var look func(f *calledFunction)
+	look = func(f *calledFunction) {
+		if seen[f] {
+			return
+		}
+		seen[f] = true
+		for _, site := range f.by {
+			if site.in != nil && seen[site.in] || !c.reaches(&site.spot, c.guards(&site.spot, known)) {
+				continue
+			}
+			if site.in != nil {
+				look(site.in)
+			} else if first == nil || before(site.at, first.at) {
+				first = site
+			}
+			if first != nil {
+				return
 			}
 		}
 	}
-	if len(within) > 0 {
-		once := false
-		never := c.eachIteration(loops, func(_ []int64, in func() *Env) bool {
-			runs, sure := c.runsIn(within, in())
-			once = sure && runs
-			return sure && !runs
-		})
-		spent := c.evals != nil && *c.evals < 0
-		if never || !once && (c.in.undecided() || spent) {
-			return nil, false
-		}
-	}
+	look(f)
+	return first
+}
+
+// narrow is the path of w without the elements that it writes in no iteration of the
+// loops around it, because of a condition on the variable of a loop: "if (i < 2) e[i]
+// = 1;" writes two. written is false if none is left, or it is not known which (see
+// reaches).
+func (c *checker) narrow(w placedWrite, gs []guard) (path []step, written bool) {
+	within := onLoops(gs)
 	path = w.path
 	for i, st := range w.path {
 		if st.sel == nil || st.unknown {
@@ -238,19 +292,9 @@ func (c *checker) narrow(w placedWrite, gs []guard) (path []step, written bool) 
 	return path, true
 }
 
-// guardEvals is what a condition takes from maxIndexEvals for one value of a loop
-// variable. It is bound anew for each, which an index seldom is, and a design may
-// have many loops with one.
-const guardEvals = 32
-
-// runsIn is runs with the values of loop variables that env has.
-func (c *checker) runsIn(gs []guard, env *Env) (runs, sure bool) {
-	if !spend(c.evals, guardEvals*len(gs)) {
-		return false, false
-	}
-	in := &checker{m: c.m, in: c.m.NewInstance(env), quiet: c.quiet, evals: c.evals}
-	return in.runs(gs)
-}
+// guardWork is the units of work (see ownWork) that a condition takes for one value of
+// a loop variable.
+const guardWork = 4
 
 // conditions is what decides on g.
 func (g guard) conditions() []ast.Expr {
@@ -298,7 +342,7 @@ func (c *checker) bound(s *Scope, e ast.Expr) bool {
 // s, is run for some values of the loop's variables, whatever else varies, and may
 // keep the loop from coming to lhs: ever, or in some iteration. One that comes after
 // lhs leaves the first iteration as it is, and a continue all of them.
-func (c *checker) leftEarly(s *Scope, loop ast.Node, lhs ast.Expr, ever bool) bool {
+func (c *checker) leftEarly(s *Scope, loop, lhs ast.Node, ever bool) bool {
 	var jumps []ast.Node
 	ast.Inspect(loop, func(n ast.Node) bool {
 		switch n.(type) {

@@ -6,35 +6,29 @@ import (
 	"github.com/jfetkotto/svparse/v2/ast"
 )
 
-// maxCallsFollowed bounds the calls of one function that calledWrites follows for a
-// process in which it matters what is around each.
-const maxCallsFollowed = 8
-
 // calledWrites records the variables that process p writes by calling functions in
 // body, and by the functions those call (LRM 9.2.2.2, 9.2.2.4). What tasks write is
 // not (9.2.2.2). Each is recorded at the call in the process, which is where the
-// reader sees it. A function's arguments and automatic variables are its own; but a
-// static function's result and static locals are one variable for every caller (LRM
-// 13.4.2), so two processes that call it both write them.
+// reader sees it. The items of an automatic function are its own; but all that a
+// static one declares, its result, arguments and variables, are "shared across all
+// uses of the function" (LRM 13.4.2), so two processes that call it both write them
+// where the function assigns them. That a call copies its arguments in and out (LRM
+// 13.5) is not taken for a write by the function.
 //
-// For an always_comb, always_latch or always_ff that is all the functions write.
-// Any other process, which 9.2.2.2 keeps from assigning the same variables, is
-// followed for what the calls of a function share.
+// Each function is read once for a process, however many calls lead to it. Which of
+// those are run is looked into only if there is a conflict (see callOf).
 func (c *checker) calledWrites(s *Scope, p *procInfo, body ast.Node) {
 	if s == nil || body == nil {
 		return
 	}
-	strict := exclusiveKind(p.kind)
-	calls := map[*ast.Function]int{}
+	called := map[*ast.Function]*calledFunction{}
 	apart := map[ast.Node]bool{}
-	// from is the scope of the call in the process, nil while that is looked for:
-	// what the functions write belongs to its instance or generate block. up is how
-	// the function that root is in was called.
-	var follow func(s *Scope, roots []ast.Node, up *callPath, at ast.Position, from *Scope)
-	follow = func(s *Scope, roots []ast.Node, up *callPath, at ast.Position, from *Scope) {
+	var next []*calledFunction
+	// find looks for calls in roots, the body of in or, for nil, of the process.
+	find := func(in *calledFunction, s *Scope, roots []ast.Node) {
 		for _, root := range roots {
-			walkScoped(c, s, root, func(in *Scope, n ast.Node) {
-				c.notRunWith(in, n, apart)
+			walkScoped(c, s, root, func(at *Scope, n ast.Node) {
+				c.notRunWith(at, n, apart)
 				call, ok := n.(*ast.Call)
 				if !ok || apart[call] {
 					return
@@ -42,50 +36,59 @@ func (c *checker) calledWrites(s *Scope, p *procInfo, body ast.Node) {
 				var sym *Symbol
 				switch f := call.Func.(type) {
 				case *ast.Ident:
-					sym = in.Lookup(f.Name).Symbol
+					sym = at.Lookup(f.Name).Symbol
 				case *ast.ScopedName: // p::f or $unit::f (LRM 26.3)
 					if path, ok := scopedPath(f); ok {
-						sym = in.LookupQualifiedAt(path, f.Pos()).Symbol
+						sym = at.LookupQualifiedAt(path, f.Pos()).Symbol
 					}
 				}
 				if sym == nil || sym.Kind != SymFunction || sym.Scope == nil || sym.Scope.Kind == ScopeClass {
 					return
 				}
 				fn, ok := sym.Decl.(*ast.Function)
-				if !ok || calls[fn] > 0 && strict || calls[fn] == maxCallsFollowed {
-					return
-				}
-				fs, ok := c.m.ScopeOf(fn)
 				if !ok {
 					return
 				}
-				calls[fn]++
-				site, from := at, from
-				if from == nil {
-					site, from = call.Pos(), in
+				site := &callSite{spot: spot{s, roots, call}, in: in, at: call.Pos(), from: at}
+				f := called[fn]
+				if f == nil {
+					fs, ok := c.m.ScopeOf(fn)
+					if !ok {
+						return
+					}
+					f = &calledFunction{scope: fs, stmts: make([]ast.Node, len(fn.Stmts)), first: site}
+					if in != nil {
+						f.first = in.first
+					}
+					for i, st := range fn.Stmts {
+						f.stmts[i] = st
+					}
+					called[fn] = f
+					next = append(next, f)
 				}
-				path := &callPath{up: up, s: s, roots: roots, node: call}
-				stmts := make([]ast.Node, len(fn.Stmts))
-				for i, st := range fn.Stmts {
-					stmts[i] = st
-				}
-				for _, st := range stmts {
-					c.functionWrites(&calledFunction{fn: fn, scope: fs, stmts: stmts, by: path}, st, p, from, site)
-				}
-				follow(fs, stmts, path, site, from)
+				f.by = append(f.by, site)
 			})
 		}
 	}
-	follow(s, []ast.Node{body}, nil, ast.Position{}, nil)
+	find(nil, s, []ast.Node{body})
+	for len(next) > 0 {
+		f := next[0]
+		next = next[1:]
+		for _, st := range f.stmts {
+			c.functionWrites(f, st, p)
+		}
+		find(f, f.scope, f.stmts)
+	}
 }
 
 // calledIn records what the functions called in e write, the value of a continuous
-// assignment of node n in s. Each is a process (LRM 4.3, 10.3), so an always_comb
-// that calls them too conflicts with it; the assignment in the function is still a
-// procedural one, so another continuous assignment does not.
-func (c *checker) calledIn(s *Scope, n ast.Node, e ast.Expr) {
+// assignment in s. Each is a process (LRM 4.3, 10.3), so an always_comb that calls
+// them too conflicts with it; an assignment in the function is still a procedural
+// one, which conflicts with a continuous assignment, this one's too, and not with
+// another in a function (LRM 6.5).
+func (c *checker) calledIn(s *Scope, e ast.Expr) {
 	if holdsCall(e) {
-		c.calledWrites(s, &procInfo{"call", n}, e)
+		c.calledWrites(s, &procInfo{"call", e}, e)
 	}
 }
 
@@ -105,19 +108,33 @@ func holdsCall(e ast.Expr) bool {
 	return found
 }
 
-// calledFunction is a function with the way a process comes to call it.
+// calledFunction is a function that a process comes to call, by the calls in by.
+// first is the call in the process that led to it first.
 type calledFunction struct {
-	fn    *ast.Function
 	scope *Scope
 	stmts []ast.Node
-	by    *callPath
+	by    []*callSite
+	first *callSite
+}
+
+// callSite is a call at at, in scope from, by in or, for nil, by the process itself.
+type callSite struct {
+	spot
+	in   *calledFunction
+	at   ast.Position
+	from *Scope
 }
 
 // notRunWith adds to apart the parts of n, in scope s, that the procedure n is in
-// does not evaluate, so that a function called there is not called by it: what has
-// to be constant, where a call is one "that is evaluated at elaboration time" (LRM
-// 13.4.3), the operand of $bits or type() (20.6.2, 6.23), and the initial value of
-// a static variable, set before any procedure starts (6.8).
+// does not evaluate, so that a function called there is not called by it:
+//   - what has to be constant, where a call is one "that is evaluated at elaboration
+//     time" (LRM 13.4.3);
+//   - the operand of type() or $typename, "never evaluated" (6.23, 20.6.1), and of the
+//     other functions that ask about its type (20.6.2, 20.7);
+//   - the initial value of a static variable, set before any procedure starts (6.8);
+//   - a concurrent assertion, "not immediately evaluated when reached" (16.14.6), with
+//     its action block, and the subroutine of a deferred one, though not the
+//     arguments of that (16.4).
 func (c *checker) notRunWith(s *Scope, n ast.Node, apart map[ast.Node]bool) {
 	add := func(x ast.Node) {
 		ast.Inspect(x, func(n ast.Node) bool {
@@ -160,16 +177,28 @@ func (c *checker) notRunWith(s *Scope, n ast.Node, apart map[ast.Node]bool) {
 			addExpr(n.Left)
 		}
 		addExpr(n.Right)
+	case *ast.PatternItem:
+		addExpr(n.Key) // A.6.7.1
+	case *ast.ConcurrentAssert:
+		add(n)
+	case *ast.ImmediateAssert:
+		if n.Deferred != "" {
+			for _, st := range []ast.Stmt{n.Then, n.Else} {
+				if x, ok := st.(*ast.ExprStmt); ok {
+					apart[x.X] = true
+				}
+			}
+		}
 	case *ast.Call:
-		if id, ok := n.Func.(*ast.Ident); ok && id.Name == "$bits" {
-			addExpr(n.Args...)
+		// Which dimension $size and the like ask about is a value (LRM 20.7).
+		if id, ok := n.Func.(*ast.Ident); ok && typeQueries[id.Name] && len(n.Args) > 0 {
+			addExpr(n.Args[0])
 		}
 	}
 }
 
-// functionWrites records the writes within root, a statement of f, as made by proc
-// at site in scope procScope.
-func (c *checker) functionWrites(f *calledFunction, root ast.Node, proc *procInfo, procScope *Scope, site ast.Position) {
+// functionWrites records the writes within root, a statement of f, as made by proc.
+func (c *checker) functionWrites(f *calledFunction, root ast.Node, proc *procInfo) {
 	walkScoped(c, f.scope, root, func(s *Scope, n ast.Node) {
 		var lhs ast.Expr
 		switch n := n.(type) {
@@ -186,7 +215,6 @@ func (c *checker) functionWrites(f *calledFunction, root ast.Node, proc *procInf
 		if !ok {
 			return
 		}
-		via := &callPath{up: f.by, s: f.scope, roots: f.stmts, node: lhs}
 		for _, t := range ts {
 			shared := false
 			switch {
@@ -194,20 +222,24 @@ func (c *checker) functionWrites(f *calledFunction, root ast.Node, proc *procInf
 				continue
 			case t.sym.Kind == SymFunction:
 				// The function's name is its result (LRM 13.4.1).
-				if t.sym.Decl != ast.Node(f.fn) || defaultAutomatic(f.scope) {
+				if t.sym.Decl != f.scope.Node || defaultAutomatic(f.scope) {
 					continue
 				}
 				shared = true
 			case inScope(t.sym.Scope, f.scope):
-				// A local declared static is shared in an automatic function too.
-				if t.sym.Kind != SymVariable || automaticSymbol(t.sym) {
+				// A local declared static is shared in an automatic function too. A
+				// ref argument is the variable it is given (LRM 13.5.2).
+				if t.sym.Kind != SymVariable && t.sym.Kind != SymArg || automaticSymbol(t.sym) {
+					continue
+				}
+				if a, ok := t.sym.Decl.(*ast.Arg); ok && inheritedArg(t.sym.Scope, a).Direction == ast.DirRef {
 					continue
 				}
 				shared = true
-			case !exclusiveKind(proc.kind):
-				continue
+			case !exclusiveKind(proc.kind) && isNetSymbol(t.sym):
+				continue // an error of its own
 			}
-			c.recordWrite(t, proc, site, procScope, s, lhs, shared, via)
+			c.recordWrite(t, proc, f.first.at, f.first.from, s, lhs, shared, f)
 		}
 	})
 }

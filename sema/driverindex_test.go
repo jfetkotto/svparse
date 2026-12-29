@@ -20,7 +20,7 @@ func TestPlainIndexMatchesEvaluator(t *testing.T) {
 		if depth == 0 || r.Intn(4) == 0 {
 			return leaves[r.Intn(len(leaves))]
 		}
-		return fmt.Sprintf("(%s %s %s)", gen(depth-1), []string{"+", "-", "*", "/", "%"}[r.Intn(5)], gen(depth-1))
+		return fmt.Sprintf("(%s %s %s)", gen(depth-1), []string{"+", "-", "*", "/", "%", "&", "|", "^"}[r.Intn(8)], gen(depth-1))
 	}
 	plain := 0
 	for _, typ := range []string{"int", "byte", "integer", "logic [3:0]", "int unsigned"} {

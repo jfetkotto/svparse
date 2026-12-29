@@ -18,10 +18,17 @@ type loopRun struct {
 	values []int64
 	width  int
 	signed bool
+	// others is the values of a variable that is no integer, a real; values is
+	// then as long, and of no meaning.
+	others []Const
 }
 
-// constant is the value v of the variable, as its type has it.
-func (r loopRun) constant(v int64) Const {
+// constant is the value of the variable in iteration k, as its type has it.
+func (r loopRun) constant(k int) Const {
+	if r.others != nil {
+		return r.others[k]
+	}
+	v := r.values[k]
 	x := svint.FromInt64(r.width, v)
 	if r.signed {
 		return intConst(x.AsSigned())
@@ -32,6 +39,9 @@ func (r loopRun) constant(v int64) Const {
 // maxSteppedValues bounds the iterations of a loop that is run by the evaluator,
 // which takes some hundred times as long as one that is counted.
 const maxSteppedValues = 1024
+
+// stepWork is the units of work (see ownWork) that one of them takes.
+const stepWork = 4
 
 // loopValues is the values a for or foreach loop gives its variable sym, if they
 // can be worked out: those of a for loop in which it is declared and that sets,
@@ -48,6 +58,9 @@ func (c *checker) loopValues(sym *Symbol) (loopRun, bool) {
 		} else if r.values == nil {
 			r.values = []int64{}
 		}
+		if !ok && c.evals != nil && c.evals.out {
+			return r, false // another write may have more left
+		}
 		if c.runsOf == nil {
 			c.runsOf = map[*Symbol]loopRun{}
 		}
@@ -55,7 +68,7 @@ func (c *checker) loopValues(sym *Symbol) (loopRun, bool) {
 		return r, ok
 	case *ast.Foreach:
 		vs, ok := c.foreachValues(sym, n)
-		return loopRun{vs, 32, true}, ok
+		return loopRun{values: vs, width: 32, signed: true}, ok
 	}
 	return loopRun{}, false
 }
@@ -81,15 +94,16 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) (loopRun, bool) {
 	it, end, ok := c.enterFor(n, s)
 	defer end()
 	first := it.vars[sym]
-	if !ok || first.Kind != ConstInt || !first.Int.IsKnown() {
+	if !ok || first.Kind != ConstReal && (first.Kind != ConstInt || !first.Int.IsKnown()) {
 		return loopRun{}, false
 	}
+	isReal := first.Kind == ConstReal
 	r := loopRun{width: first.Int.Width(), signed: first.Int.Signed()}
 	start, ok := first.Int64()
-	if !ok {
+	if !ok && !isReal {
 		return loopRun{}, false
 	}
-	if len(n.InitDecls) == 1 && len(n.Step) == 1 {
+	if !isReal && len(n.InitDecls) == 1 && len(n.Step) == 1 {
 		vs, ok := c.counted(sym, n, r, start)
 		if ok || len(vs) > 0 {
 			r.values = vs
@@ -100,7 +114,7 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) (loopRun, bool) {
 	// one variable, and has given it all the values it will.
 	seen := map[int64]bool{}
 	for {
-		if !spend(c.evals, 1) {
+		if !c.evals.do(stepWork) {
 			return loopRun{}, false
 		}
 		more, ok := it.truthy(s, n.Cond)
@@ -111,8 +125,11 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) (loopRun, bool) {
 			return r, true
 		}
 		v, ok := it.vars[sym].Int64()
-		if !ok || len(r.values) == maxSteppedValues {
+		if !ok && !isReal || len(r.values) == maxSteppedValues {
 			return loopRun{}, false
+		}
+		if isReal {
+			r.others, v = append(r.others, it.vars[sym]), int64(len(r.values))
 		}
 		if seen[v] && len(n.InitDecls) == 1 {
 			return r, !leaves(n.Body)
