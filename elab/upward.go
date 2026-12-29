@@ -30,6 +30,9 @@ func (e *elaborator) checkUpward(d *Design) {
 		return true
 	})
 	for _, r := range refs {
+		if len(r.Path) > 1 && r.Scope.InLabel(r.Path[0]) {
+			continue // what is in it is not known
+		}
 		var at []*Node
 		ignored := false // in a nested element that has no instance
 		s := r.Scope

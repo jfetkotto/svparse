@@ -78,6 +78,8 @@ func TestAssignByAnUpwardName(t *testing.T) {
 		{"an instance of a nested module that a block hides", "module leaf; endmodule module f; leaf x(); endmodule module top; module f; int x; endmodule if (1) begin : e f a(); initial a.x = 1; if (1) begin : f end end endmodule", 0},
 		{"a top-level module that a nested one hides", "module c; int y; endmodule module e; initial c.y = 1; module c; int y; endmodule c u(); endmodule", 0},
 		{"a nested module with no instance of its name", "module e; initial c.y = 1; module c; int y; endmodule c u(); endmodule", 1},
+		{"a block that lacks it, reported once", "module top; initial begin : b int x; b.y = 1; end endmodule", 1},
+		{"a generate block that lacks it, reported once", "module top; if (1) begin : b int x; end initial b.y = 1; endmodule", 1},
 		{"no scope above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule module soc; drv d(); endmodule", 1},
 		{"nothing above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; initial ram.q = 1; endmodule ", 1},
 		{"the module itself, and a block above", "module fifo; endmodule module ram; fifo q(); endmodule module drv; fifo q(); initial drv.q = 1; endmodule module soc; if (1) begin : drv logic q; end drv d(); endmodule", 1},

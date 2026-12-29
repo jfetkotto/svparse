@@ -144,10 +144,13 @@ type Scope struct {
 	src       string
 	syms      map[nameKey]*Symbol
 	order     []*Symbol
-	wildcards []string           // packages imported with "import pkg::*"
-	explicit  map[nameKey]string // name -> package, from "import pkg::name"
-	exports   []exportItem
-	anon      int // unnamed generate blocks seen so far, for genblkN names
+	wildcards []string // packages imported with "import pkg::*"
+	// labels are the statement labels in it (LRM 9.3.5), which name scopes that the
+	// model does not have, so what is in them is not known.
+	labels   map[nameKey]bool
+	explicit map[nameKey]string // name -> package, from "import pkg::name"
+	exports  []exportItem
+	anon     int // unnamed generate blocks seen so far, for genblkN names
 	// nestedDef is the Definition of a module, interface or program declared
 	// inside another design element, which this scope opens.
 	nestedDef *Definition
@@ -1413,6 +1416,11 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 			ast.Walk(&stmtScanner{m: v.m, scope: child}, it.Body)
 		}
 		return nil
+	case *ast.Labeled:
+		if v.scope.labels == nil {
+			v.scope.labels = map[nameKey]bool{}
+		}
+		v.scope.labels[key(n.Label)] = true
 	case *ast.Block:
 		if n.Label == "" && len(n.Decls) == 0 && !v.m.holders[n] {
 			return v

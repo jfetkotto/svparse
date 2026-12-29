@@ -483,7 +483,6 @@ slang/expressionparsing/property-expression-parsing	wrong-line missing=8,9,10,12
 slang/expressionparsing/trailing-comma-after-a-single-concatenation-or-pattern-eleme	wrong-line extra=7,9,10,11	svparse-enum-declared-in-header-not-constant, slang-corpus/escaped-identifier-as-macro-name
 slang/hierarchy/accessing-program-objects-from-modules-is-disallowed	false-accept missing=7	slang-corpus/program-rules
 slang/hierarchy/anonymous-programs	wrong-line missing=29,30,34,39,41	slang-corpus/program-rules
-slang/hierarchy/bind-directives	false-reject extra=18	slang-corpus/bound-instance-not-visible-by-name
 slang/hierarchy/bind-targets-must-be-modules-or-interfaces-programs-cannot-b	false-reject extra=13,14,15	slang lenient: a program is bound into an interface, where "the bind_instantiation shall be an interface_instantiation or a checker_instantiation" (LRM 23.11, footnote 4)
 slang/hierarchy/bind-type-param-that-only-resolves-in-the-target-scope	false-accept missing=14	slang-corpus/unsure
 slang/hierarchy/binds-exclude-type-references-from-generic-class-defaults	false-reject extra=16	slang-corpus/bind-target-nested-module
@@ -896,7 +895,6 @@ slang/systemfunc/array-query-functions-errors	wrong-line missing=21,35,47 extra=
 slang/systemfunc/array-query-functions-on-instance-arrays	wrong-line missing=10,11,35 extra=33	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/unsure
 slang/systemfunc/array-reduction-method-errors	false-accept missing=5,6	slang-corpus/array-method-element-types
 slang/systemfunc/array-sort-reverse-method-errors	false-accept missing=7,8,9	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types
-slang/systemfunc/assert-control-functions-referencing-instances	false-reject extra=20	slang-corpus/assertion-control-of-a-named-property
 slang/systemfunc/assertcontrol	false-accept missing=9,10,11,16	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
 slang/systemfunc/assertcontrol-allows-empty-optional-arguments	false-accept missing=4,5,6,7,8	svparse-too-few-or-many-arguments-not-reported
 slang/systemfunc/assertion-control-of-sequence-and-property-declarations	wrong-line missing=12 extra=13	svparse-too-few-or-many-arguments-not-reported, slang-corpus/not-bugs

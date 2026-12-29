@@ -80,3 +80,95 @@ func TestIncrementalElaborationTopLevelNames(t *testing.T) {
 		}
 	}
 }
+
+// A hierarchical name begins in the innermost scope around it that has its first name,
+// blocks and subroutines included (LRM 23.8 step a, 23.9), at the instance or module
+// of that name above, or after $root (LRM 23.6).
+func TestHierarchicalNameBeginsWhereItIsWritten(t *testing.T) {
+	for _, r := range []struct {
+		name, src string
+		want      int
+	}{
+		{"a block in a block, and a nested module above", "module top; module i; endmodule i u(); sub s(); endmodule module sub; initial begin : b begin : i int x; i.x = 2; end end endmodule", 0},
+		{"a block in a task, and a nested module above", "module top; module i(input logic z); endmodule sub s(); endmodule module sub; task t; begin : i int x; i.x = 2; end endtask endmodule", 0},
+		{"a block, and the instance itself", "module top; sub u(); endmodule module sub; initial begin : u int x; u.x = 1; end endmodule", 0},
+		{"a block in a block, and an instance above", "module o; endmodule module top; o i(); sub s(); endmodule module sub; initial begin : b begin : i int x; i.x = 2; end end endmodule", 0},
+		{"a block in a method, and a nested module above", "module top; module i; endmodule i u(); sub s(); endmodule module sub; class k; function void f(); begin : i int x; i.x = 2; end endfunction endclass k h; endmodule", 0},
+		{"a fork in a generate block, and a nested module above", "module top; module i; endmodule i u(); sub s(); endmodule module sub; if (1) begin : g initial fork : i int x; i.x = 2; join end endmodule", 0},
+		{"a block in the module with the nested one", "module top; module i; endmodule i u(); initial begin : b begin : i int x; i.x = 2; end end endmodule", 0},
+		{"a block in a nested module with no instance", "module top; module i; endmodule i u(); module n(input q); initial begin : b begin : i int x; i.x = 2; end end endmodule endmodule", 0},
+		{"a block beside the reference", "module top; module i; endmodule i u(); sub s(); endmodule module sub; initial begin : b begin : i int x; end begin : j i.x = 2; end end endmodule", 0},
+		{"the example of LRM 23.9, and an instance above", "module o; endmodule module top; o b(); sub s(); endmodule module sub; task t; begin : b int r; t.b.r = 0; b.r = 1; end endtask endmodule", 0},
+		{"a block, from outside it", "module top; module i; endmodule i u(); sub s(); endmodule module sub; initial begin : b begin : i int x; end i.x = 3; end endmodule", 0},
+		{"missing from a nested module by its own name", "module d; module n; int y; int z; initial z = n.x; endmodule n u(); endmodule", 1},
+		{"missing from it, written", "module d; module n; int y; initial n.x = 1; endmodule n u(); endmodule", 1},
+		{"in a nested module by its own name", "module d; module n; int y; int z; initial z = n.y; endmodule n u(); endmodule", 0},
+		{"missing from it, in a task", "module d; module n; int y; task t; n.x = 1; endtask endmodule n u(); endmodule", 1},
+		{"missing from it, in a function", "module d; module n; int y; function void t; n.x = 1; endfunction endmodule n u(); endmodule", 1},
+		{"missing from it, in a named block", "module d; module n; int y; initial begin : q n.x = 1; end endmodule n u(); endmodule", 1},
+		{"missing from it, from an instance inside", "module m; int z; initial z = n.x; endmodule module d; module n; int y; m v(); endmodule n u(); endmodule", 1},
+		{"in it, from an instance inside", "module m; int z; initial z = n.y; endmodule module d; module n; int y; m v(); endmodule n u(); endmodule", 0},
+		{"missing from a generate block of it", "module d; module n; int y; int z; if (1) begin : g int w; end initial z = n.g.w2; endmodule n u(); endmodule", 1},
+		{"in a generate block of it", "module d; module n; int y; int z; if (1) begin : g int w; end initial z = n.g.w; endmodule n u(); endmodule", 0},
+		{"missing from a nested program", "module d; program n; int y; initial n.x = 1; endprogram n u(); endmodule", 1},
+		{"missing from a nested interface", "module d; interface n; int y; initial n.x = 1; endinterface n u(); endmodule", 1},
+		{"in an instance above of the same name", "module e; int x; endmodule module d; module n; int y; initial n.x = 1; endmodule n u(); endmodule module t; e n(); d v(); endmodule", 0},
+		{"missing from a nested module, from the root", "module d; module n; int y; endmodule n u(); initial $root.d.n.x = 1; endmodule", 1},
+		{"missing from an implicit instance, from the root", "module d; module n; int y; endmodule initial $root.d.n.x = 1; endmodule", 1},
+		{"in an implicit instance, from the root", "module d; module n; int y; endmodule int z; initial z = $root.d.n.y; initial $root.d.n.y = 1; endmodule", 0},
+		{"no instance of the name, from the root", "module d; module n; int y; endmodule n u(); int z; initial z = $root.d.n.y; endmodule", 1},
+		{"missing from a top", "module d; int z; initial z = $root.d.q; endmodule", 1},
+		{"in another top", "module d; int z; initial z = $root.e.q; endmodule module e; int q; endmodule", 0},
+		{"missing from another top", "module d; int z; initial z = $root.e.q; endmodule module e; int r; endmodule", 1},
+		{"from the root, a module that is no top", "module d; int z; initial z = $root.e.q; e u(); endmodule module e; int q; endmodule", 1},
+		{"in a bound instance, from the root", "module chk; int q; endmodule module d; int z; initial z = $root.d.c.q; endmodule bind d chk c();", 0},
+		{"missing from a bound instance, from the root", "module chk; int q; endmodule module d; int z; initial z = $root.d.c.r; endmodule bind d chk c();", 1},
+		{"a member of a variable, from the root", "module d; struct {int a;} s; int z; initial begin z = $root.d.s.a; end endmodule", 0},
+		{"missing from a named block, from the root", "module d; int z; initial begin : b int q; z = $root.d.b.q; z = $root.d.b.r; end endmodule", 1},
+		{"a generate block that is not there, from the root", "module d; int z; if (0) begin : g int w; end else begin : h int w; end initial begin z = $root.d.g.v; end endmodule", 0},
+		{"blocks of one name, the outer one has it", "module top; int r; initial begin : i int y; begin : i int x; r = i.y; end end endmodule", 0},
+		{"a block of the name of the module, which has it", "module top; int y; int r; initial begin : top int x; r = top.y; end endmodule", 0},
+		{"a nested module of the name of the module, which has it", "module top; m u(); endmodule module m; int z; module m; int q; initial q = m.z; endmodule endmodule", 0},
+		{"a nested module of the name of the module, neither has it", "module top; m u(); endmodule module m; int z; module m; int q; initial q = m.y; endmodule endmodule", 1},
+		{"a member of the return value", "module top; typedef struct { int a; } s_t; function s_t f(int v); f.a = v; if (v > 0) begin : g f.a = 2; end endfunction int q; initial q = f(1).a; endmodule", 0},
+		{"a method of the return value", "module top; typedef int q_t[$]; function q_t f(int v); f.push_back(v); endfunction q_t q; initial q = f(1); endmodule", 0},
+		{"a labelled block, and a nested module above", "module t; module i; endmodule s v(); endmodule module s; int r; initial begin : b i: begin int x; r = i.x; end end endmodule", 0},
+		{"a labelled loop in a block", "module m; initial begin : b l: for (int i = 0; i < 2; i++) if (i > 0) disable m.b.l; end initial disable b.l; endmodule", 0},
+		{"a labelled block, by its name", "module m; int r; initial l: begin int x; r = l.x; end initial r = l.x; endmodule", 0},
+		{"a label and a block of one name", "module a; int r; initial begin : f begin : c end f: begin fork : c static int y; join r = f.c.y; end end endmodule", 0},
+		{"a labelled block in the module", "module m; int r; initial l: begin int x; end initial r = m.l.x; endmodule", 0},
+		{"no label of that name", "module m; int r; initial begin : b l: begin int x; end end initial r = b.k; endmodule", 1},
+		{"in a bound instance", "module c; logic b; endmodule module n; endmodule module m; n n1(); initial m.n1.c1.b = 1; bind m.n1 c c1(); endmodule", 0},
+		{"blocks of one name, none has it", "module top; int r; initial begin : i int y; begin : i int x; r = i.z; end end endmodule", 1},
+		{"a bound instance of an unknown module", "module top; int r; initial r = $root.top.c.q; endmodule bind top nomod c();", 1},
+		{"an instance in the module lacks it, one above has it", "module r1; int y; endmodule module r2; int z; endmodule module s; int q; r2 k(); initial q = k.y; endmodule module t; r1 k(); s u(); endmodule", 1},
+		{"a top-level module that is only instantiated below", "module f; int y; endmodule module g; f u(); endmodule module t; int q; initial q = f.y; g v(); endmodule", 1},
+	} {
+		for _, off := range []bool{false, true} {
+			if _, ds := elaborate(t, r.src, Options{CheckAssignments: true, DisableSharing: off}); len(ds) != r.want {
+				t.Errorf("%s (sharing off %v): %d errors, want %d\n%v", r.name, off, len(ds), r.want, ds)
+			}
+		}
+	}
+}
+
+// A block that lacks the name is passed over, so the answer may be in another file
+// too, and so may that of a name from the root.
+func TestIncrementalElaborationNamesPastABlock(t *testing.T) {
+	for _, use := range []string{"begin : c int x; q = c.y; end", "q = $root.c.y;"} {
+		ed := newEditor(map[string]string{"e.sv": "module e; int q; initial " + use + " endmodule\n", "c.sv": ""})
+		for step, r := range []struct {
+			src  string
+			want bool
+		}{{"module c; int y; endmodule\n", false}, {"module c; int z; endmodule\n", true}, {"module c; int y; endmodule\n", false}, {"module c; int z; endmodule\n", true}} {
+			ed.srcs["c.sv"] = r.src
+			inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true})
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("%s, step %d: not what elaborating from nothing gives:\n%s", use, step, firstDifference(b, a))
+			}
+			if len(sds) > 0 != r.want {
+				t.Errorf("%s, step %d: errors %v", use, step, sds)
+			}
+		}
+	}
+}

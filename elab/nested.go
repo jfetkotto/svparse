@@ -206,7 +206,11 @@ type ignored struct {
 // name, and nothing declared inside that is called path[0] and has a path[1]
 // (LRM 23.6, 23.8).
 func (x ignored) missing(e *elaborator, path []string) bool {
-	if len(path) < 2 || path[0] == "$root" || len(e.binds) > 0 || e.topHas(nil, path) {
+	if path[0] == "$root" {
+		// The same from anywhere.
+		return len(x.around) > 0 && x.around[0].Env != nil && x.around[0].Env.Missing(path)
+	}
+	if len(path) < 2 || len(e.binds) > 0 || e.topHas(path) {
 		return false // a bind may add the name anywhere (LRM 23.11)
 	}
 	named, has := e.placesNamed(x.within, path, 0)
@@ -214,7 +218,7 @@ func (x ignored) missing(e *elaborator, path []string) bool {
 		if startOfPath(n, path[0]) == nil {
 			return !named || !onlyPlaces(n, path[0])
 		}
-		return !e.hierarchyMissing(n)(path)
+		return n.Env == nil || !n.Env.Missing(path)
 	})
 }
 

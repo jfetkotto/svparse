@@ -84,10 +84,11 @@ module top; a x (); b y (); endmodule`
 	user := &Node{Kind: KindInstance, Name: "u", Def: &sema.Definition{Name: "user"}}
 	block := &Node{Kind: KindBlock, Name: "g", Parent: user}
 	user.Children = []*Node{block}
-	if !withinInstance(user, []string{"g", "q"}) || !withinInstance(block, []string{"user", "r"}) {
+	e := &elaborator{}
+	if !e.withinInstance(user, []string{"g", "q"}) || !e.withinInstance(block, []string{"user", "r"}) {
 		t.Error("a name through the instance's own generate block, or its definition's name, leaves it")
 	}
-	if withinInstance(block, []string{"u", "r"}) {
+	if e.withinInstance(block, []string{"u", "r"}) {
 		t.Error("a name starting with the instance's own name stays in it, though the key does not hold that name")
 	}
 }

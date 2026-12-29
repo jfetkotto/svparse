@@ -292,6 +292,9 @@ type assignChecker struct {
 	untaken, unmatched bool
 	// ignored is set to the nested element checked, if that has no instance.
 	ignored *ignored
+	// refused is set in the target of an assignment that is an error already (see
+	// sema.Model.RefusesTarget).
+	refused bool
 	// branches holds the if and case statements around what is walked.
 	branches []branch
 }
@@ -521,7 +524,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.ContinuousAssign:
 			c.values(s, x)
 			for i := range x.Assigns {
-				c.selects(s, x.Assigns[i].LHS)
+				c.target(s, x.Assigns[i].LHS)
 				c.selects(s, x.Assigns[i].RHS)
 				c.assign(s, x.Assigns[i].LHS, x.Assigns[i].RHS)
 				c.comparisons(s, x.Assigns[i].RHS)
@@ -531,7 +534,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 			return false
 		case *ast.Assign:
 			c.values(s, x)
-			c.selects(s, x.LHS)
+			c.target(s, x.LHS)
 			c.selects(s, x.RHS)
 			if x.Op == "=" || x.Op == "<=" {
 				c.assign(s, x.LHS, x.RHS)
@@ -895,6 +898,13 @@ func (c *assignChecker) selects(s *sema.Scope, e ast.Expr) {
 	})
 }
 
+// target is selects for the target of an assignment.
+func (c *assignChecker) target(s *sema.Scope, lhs ast.Expr) {
+	c.refused = c.e.model.RefusesTarget(s, lhs)
+	c.selects(s, lhs)
+	c.refused = false
+}
+
 // member reports a member selected from a value whose type has none of that
 // name (LRM 6.16, 6.19.5, 7.2, 7.5, 7.9, 7.10, 7.12).
 func (c *assignChecker) member(s *sema.Scope, e *ast.MemberSelect) {
@@ -1064,13 +1074,31 @@ func (c *assignChecker) hierarchical(s *sema.Scope, e *ast.MemberSelect) bool {
 	if !walk(e) || len(path) < 2 {
 		return false
 	}
-	if sym := s.Lookup(path[0]).Symbol; sym != nil && sema.IsValueSymbol(sym) {
-		return false // a member of a variable
+	if sym := s.Lookup(path[0]).Symbol; sym != nil {
+		if sema.IsValueSymbol(sym) {
+			return false // a member of a variable
+		}
+		if k := sym.Scope.Kind; k == sema.ScopeUnit || k == sema.ScopePackage {
+			return true // of no instance
+		}
 	}
-	if c.node == nil || !withinInstance(c.node, path) {
+	local, lacks := s.StartsLocally(path)
+	if (!local || lacks) && (c.node == nil || !c.e.withinInstance(c.node, path)) {
 		c.upward = true
 	}
-	if c.ignored != nil && c.ignored.missing(c.e, path) || c.inst.MissingName(path) && connectedInstance(c.node, e) == nil {
+	missing := false
+	if local && !lacks {
+		// Declared around it.
+	} else if lacks {
+		// Only an error if nothing further out has it, see search.
+		if c.node != nil {
+			_, has := c.e.search(c.node, path)
+			missing = !has
+		}
+	} else if c.ignored != nil && c.ignored.missing(c.e, path) || c.inst.MissingName(path) && connectedInstance(c.node, e) == nil {
+		missing = true
+	}
+	if missing && !c.refused {
 		c.errorf(diag.CodeUndeclared, "23.6", e.Pos(), "could not resolve the hierarchical name %s", strings.Join(path, "."))
 	}
 	return true

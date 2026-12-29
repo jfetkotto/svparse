@@ -377,9 +377,14 @@ type elaborator struct {
 	boundNames map[string]bool
 	nestedUsed map[*sema.Definition]map[*sema.Definition][]*sema.Scope
 	ignored    []ignored
-	// boundAs are the names of the instances that bind directives make. Unlike
-	// the above it is kept with the design, for Env.Missing (see topHas).
+	// boundAs are the names of the instances that bind directives make, true if one
+	// of them is of a module that is no top-level one, so perhaps unknown. Unlike
+	// the above it is kept with the design, for Env.Missing (see topHas, lacks).
 	boundAs map[string]bool
+	// design and placed, the definitions it has instances of, are for Env.Missing
+	// too: a name may lead to any top (see searchTops).
+	design *Design
+	placed func() map[*sema.Definition]bool
 
 	// namedFn is buildNamed, made once; hierHits counts the hierarchical
 	// names bound while building that a frame cannot record, until built is
@@ -426,8 +431,10 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 			e.boundNames, e.boundAs = map[string]bool{}, map[string]bool{}
 		}
 		e.boundNames[ident.Canon(b.Inst.ModuleType)] = true
+		_, known := comp.Lookup(b.Inst.ModuleType)
 		for _, in := range b.Inst.Instances {
-			e.boundAs[ident.Canon(in.Name)] = true
+			name := ident.Canon(in.Name)
+			e.boundAs[name] = e.boundAs[name] || !known
 		}
 	}
 	e.startReuse(len(e.binds) > 0)

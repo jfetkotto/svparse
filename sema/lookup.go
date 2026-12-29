@@ -1005,6 +1005,71 @@ func (s *Scope) LookupPath(path []string) (*Symbol, []string) {
 	return sym, nil
 }
 
+// HasLabel reports whether a statement in s has the label name (LRM 9.3.5), which is
+// then the name of a scope.
+func (s *Scope) HasLabel(name string) bool { return s != nil && s.labels[key(name)] }
+
+// InLabel is HasLabel for s and all scopes around it.
+func (s *Scope) InLabel(name string) bool {
+	for ; s != nil; s = s.Parent {
+		if s.HasLabel(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// StartsLocally looks for the first name of a hierarchical name used in s in the
+// blocks, subroutines and classes that s is and is in, up to the design element or
+// generate block: these are the first scopes that LRM 23.8 step a has searched, and
+// no instance is among them. found says that one declares the name, and lacks that
+// none of those that do has what the path goes on to. A function used inside itself
+// may have it in its return value (LRM 13.4.1), which its type decides.
+func (s *Scope) StartsLocally(path []string) (found, lacks bool) {
+	for ; s != nil; s = s.Parent {
+		switch s.Kind {
+		case ScopeUnit, ScopePackage, ScopeModule, ScopeInterface, ScopeProgram, ScopeGenerate:
+			return lacks, lacks
+		}
+		if s.HasLabel(path[0]) {
+			return true, false
+		}
+		if sym, ok := s.Own(path[0]); ok {
+			if !sym.Lacks(path[1:]) {
+				return true, false
+			}
+			lacks = true
+		} else if s.Names(path[0]) {
+			return true, false // imported
+		}
+		if s.Kind == ScopeSubroutine {
+			if sym := s.Lookup(path[0]).Symbol; sym != nil && sym.Kind == SymFunction && sym.Child == s {
+				return true, false
+			}
+		}
+	}
+	return lacks, lacks
+}
+
+// Lacks reports whether sym is a block or subroutine that does not declare what path,
+// the rest of a hierarchical name that begins with sym, names in it (LRM 23.6).
+func (sym *Symbol) Lacks(path []string) bool {
+	for _, name := range path {
+		if sym.Child == nil || sym.Child.Kind != ScopeBlock && sym.Child.Kind != ScopeSubroutine {
+			return false
+		}
+		if sym.Child.HasLabel(name) {
+			return false
+		}
+		next, ok := sym.Child.Own(name)
+		if !ok {
+			return !sym.Child.Names(name) && len(sym.Child.wildcards) == 0
+		}
+		sym = next
+	}
+	return false
+}
+
 // scopeOfSymbol is the scope a symbol opens. An instance opens the scope of
 // the design element it instantiates.
 func (m *Model) scopeOfSymbol(sym *Symbol) *Scope {

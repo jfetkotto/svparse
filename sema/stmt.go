@@ -768,6 +768,30 @@ func (c *checker) aggregateMember(s *Scope, m *ast.MemberSelect) bool {
 	return false
 }
 
+// RefusesTarget reports whether checking the source has an error for an assignment in s
+// to lhs, a dotted name, because it is of a block or subroutine, whatever it goes on
+// to: what an elaborated design has to say of the same name is then no news.
+func (m *Model) RefusesTarget(s *Scope, lhs ast.Expr) bool {
+	path, ok := dottedPath(unparen(lhs))
+	if !ok || len(path) < 2 {
+		return false
+	}
+	sym, _ := s.LookupPath(path)
+	if sym == nil {
+		return false
+	}
+	switch sym.Kind {
+	case SymFunction:
+		if sym.Child == nil || sym.Child.around(s) {
+			return false // its return value
+		}
+	case SymBlock, SymGenerateBlock, SymTask:
+	default:
+		return false
+	}
+	return (&checker{m: m}).startsHere(s, path[0])
+}
+
 // assignTarget checks the target of one assignment. kind is "blocking",
 // "nonblocking", "continuous" or "force"; proc is the process (nil inside a
 // subroutine, whose writes are not attributed to a process).
@@ -829,9 +853,9 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
 		case SymInstance, SymModule, SymProgram, SymInterface:
-			if t.elsewhere && (sym.Kind != SymInterface || sym.Child != nil && sym.Child.nestedDef != nil) {
+			if t.elsewhere {
 				// "u.x = v": the name of an instance, of the nested module u
-				// or one further up (LRM 23.4, 23.8). Elaboration knows which
+				// or one further up (LRM 23.4, 23.8), or of a top. Elaboration knows which
 				// there is, and says if it has no x.
 				continue
 			}

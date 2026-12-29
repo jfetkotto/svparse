@@ -119,18 +119,21 @@ type instanceNames struct {
 	// subroutines. The top-level design elements are not among them.
 	scopes map[string]int
 	bound  map[string]bool // the modules that bind directives instantiate
+	nested map[string]bool // the nested modules, interfaces and programs
 }
 
 func instanceNamesOf(files []*ast.File) instanceNames {
-	out := instanceNames{map[string]int{}, map[string]bool{}}
+	out := instanceNames{map[string]int{}, map[string]bool{}, map[string]bool{}}
 	count := func(name string) {
 		if name != "" {
 			out.scopes[canonName(name)]++
 		}
 	}
 	for _, f := range files {
+		top := map[*ast.Container]bool{}
 		for _, d := range f.Decls {
 			if c, ok := d.(*ast.Container); ok && c.Name != "" {
+				top[c] = true
 				out.scopes[canonName(c.Name)]--
 			}
 		}
@@ -140,6 +143,9 @@ func instanceNamesOf(files []*ast.File) instanceNames {
 				count(n.Name)
 			case *ast.Container:
 				count(n.Name)
+				if !top[n] {
+					out.nested[canonName(n.Name)] = true
+				}
 			case *ast.GenerateBlock:
 				count(n.Label)
 			case *ast.Block:
@@ -241,6 +247,12 @@ func (c *Compilation) Files() []*ast.File { return append([]*ast.File(nil), c.fi
 // configuration, in file and source order. A name defined twice appears twice.
 func (c *Compilation) Definitions() []*Definition {
 	return append([]*Definition(nil), c.index().defs...)
+}
+
+// HasNested reports whether a module, interface or program called name is declared
+// inside another, anywhere (LRM 23.4).
+func (c *Compilation) HasNested(name string) bool {
+	return c.index().named().nested[canonName(name)]
 }
 
 // Lookup finds a module, interface, program or primitive by name, the
