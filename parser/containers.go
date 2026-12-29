@@ -663,7 +663,7 @@ func (p *parser) parseContainer(kind ast.ContainerKind, endKeyword string) (ast.
 		p.advance()
 		c.WildcardPorts = true
 	} else {
-		c.Ports = p.parseHeaderPorts()
+		c.Ports, c.NullPorts = p.parseHeaderPorts()
 	}
 	p.endHeader("23.2.1")
 
@@ -1324,8 +1324,9 @@ func (p *parser) parseExternContainer() (ast.Decl, bool) {
 		n.Imports = append(n.Imports, imports...)
 	}
 	p.importNeedsList(len(n.Imports) > 0)
+	n.HasParamList = p.peek().Kind == token.KindHash
 	n.Params = p.parseParamPortList()
-	n.Ports = p.parsePortList()
+	n.Ports, _, n.NullPorts = p.parsePortEntries()
 	p.endHeader("23.5")
 	return n, true
 }

@@ -1,5 +1,11 @@
 //= module non-ANSI header
 module m (a, b); input a; output b; endmodule
+//= null ports in a non-ANSI header
+module m (a, , .b(), ); input a; endmodule
+//= null ports alone
+module m (,); endmodule
+//= module with an empty port list
+module m (); endmodule
 //= module ANSI header with parameters and imports
 module automatic m import p::*; #(parameter int W = 8, localparam L = W*2, type T = logic) (input logic [W-1:0] a, output T b); endmodule : m
 //= macromodule
@@ -22,6 +28,14 @@ virtual class c; pure virtual protected function int f(int a); pure virtual stat
 config cfg; localparam S = 1; design lib.top other; default liblist a b; cell lib.c use d.e : config; instance top.u liblist f; endconfig
 //= bind
 module m; bind target_mod : i1, i2 chk #(.W(8)) c1 (.*); bind top.u chk c2 (a); endmodule
+//= bind to a name that starts at the root
+bind $root.top.u[1].v chk c (.*);
+bind m : top.a, $root.top.b chk c ();
+bind top . u [ 1 ] . v chk c ();
+//= the parameter and port lists of an extern declaration
+extern module en (a, , b);
+extern module ep #() ();
+extern module em (,);
 //= elaboration tasks
 module m; $fatal(1, "x"); $error("y"); $warning; $info(); endmodule
 //= attribute instances on ANSI ports

@@ -707,7 +707,7 @@ func (b *binder) bindMember(e *ast.MemberSelect) BoundExpr {
 			if sym != nil && sym.Kind == SymVariable && b.automaticMember(first, sym) {
 				b.errorf(diag.CodeInvalidExpression, "6.21", e.Pos(), "%q is an automatic variable and cannot be named hierarchically", sym.Name)
 			}
-			away := sym != nil && (definitionScope(sym.Scope) != definitionScope(b.scope) || b.scope.crossesInstance(path))
+			away := sym != nil && b.scope.elsewhere(path, sym)
 			var reached *Env
 			if sym == nil && first == nil || away {
 				if b.hierarchical != nil {

@@ -671,3 +671,32 @@ func TestIncrementalElaborationHierarchicalNamesRandom(t *testing.T) {
 		}
 	}
 }
+
+// A directive written in a module counts only while the module has an instance, so
+// an edit elsewhere that adds or removes the only one decides what is bound (LRM
+// 23.11), and what is kept from the last elaboration must follow.
+func TestIncrementalElaborationBindInAModule(t *testing.T) {
+	for _, holder := range []string{
+		"module n; bind leaf chk c(); endmodule\n",
+		"module n; bind top.a chk c(); bind nope chk d(); endmodule\n",
+		"module n; bind top w q(); endmodule\nmodule w; bind leaf chk c(); endmodule\n",
+		"interface n; bind leaf : top.a, $root.top.g.b chk c(), d(); endinterface\n",
+	} {
+		ed := newEditor(map[string]string{
+			"chk.sv": "module chk; logic [3:0] x; wire y = x[0:3]; endmodule\n", "leaf.sv": "module leaf #(int P = 1); logic [P:0] v; string s; assign s = v; endmodule\n",
+			"n.sv": holder, "top.sv": "",
+		})
+		counts := map[int]bool{}
+		for step, inst := range []string{"", "n u();", "", "if (0) n u();", "n u();", "n u(); n w();", "if (1) begin : h n u(); end", ""} {
+			ed.srcs["top.sv"] = "module top; leaf a(); if (1) begin : g leaf #(2) b(); end " + inst + " endmodule\n"
+			inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true, Tops: []string{"top"}})
+			if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+				t.Fatalf("%q step %d: not what elaborating from nothing gives:\n%s", holder, step, firstDifference(b, a))
+			}
+			counts[scr.Count] = true
+		}
+		if len(counts) < 3 {
+			t.Errorf("%q: the edits changed too little: %v", holder, counts)
+		}
+	}
+}

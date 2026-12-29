@@ -86,12 +86,9 @@ func (c *Context) specNodes(nodes []specNode, n *elab.Node) []specNode {
 	if n.Scope == nil || n.Env == nil || !c.bodyWanted(n) {
 		return nodes
 	}
-	var body, params []ast.Decl
-	if d, ok := n.Decl.(*ast.GenerateBlock); ok {
-		body = d.Body
-	} else if n.Def != nil {
+	var params []ast.Decl
+	if _, ok := n.Decl.(*ast.GenerateBlock); !ok && n.Def != nil {
 		if cont, ok := n.Def.Decl.(*ast.Container); ok {
-			body = cont.Body
 			for i := range cont.Params {
 				params = append(params, &cont.Params[i])
 			}
@@ -100,5 +97,5 @@ func (c *Context) specNodes(nodes []specNode, n *elab.Node) []specNode {
 			}
 		}
 	}
-	return append(nodes, specNode{node: n, body: body, params: params, inst: c.instanceFor(n)})
+	return append(nodes, specNode{node: n, body: n.Body(), params: params, inst: c.instanceFor(n)})
 }

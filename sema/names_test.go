@@ -156,6 +156,7 @@ func FuzzCheckNames(f *testing.F) {
 	f.Add("class C #(string s = \"ab\"); static function int f(); if (s == \"ab\") return 1; return $bits(C#({4{s}})::A); endfunction localparam int F = f(); typedef logic [F-1:0] A; endclass module m; C#(\"abc\")::A x; endmodule")
 	f.Add("module m; localparam int W = 3; class C #(int i = 5, int j = $bits(C#(i-1)::A)); static function int g(int a); return $bits(C#(i-1)::A) + a; endfunction localparam int W = int'(W) + 1; localparam int V = {2{C#(i+1)::V[3:0]}}; typedef logic [((i <= 0) ? 0 : g(W)):0] A; typedef logic [(i > 0 && g(j) > 0):0] B; endclass C#(3)::A x; C#(.i(2))::B y; endmodule")
 	f.Add("class B #(type T = int); typedef T A; endclass class C #(int i = 0) extends B#(C#(i+1)::A); localparam int V = C#(i+1)::V; endclass module m; C#(2)::A x; logic [C#(2)::V:0] y; endmodule")
+	f.Add("checker s endclass;s(0)0")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -169,10 +170,11 @@ func FuzzCheckNames(f *testing.F) {
 			// declaration after a use that a wildcard import supplied (LRM 26.3).
 			// It reports a class parameter that depends on itself (LRM 6.20.1),
 			// and a reference to a class member that is more than svparse follows.
+			// An instance of a checker is compared with its ports (LRM 17.3).
 			if d.Code != diag.CodeUndeclared && d.Code != diag.CodeInvalidExpression && d.Code != diag.CodeInvalidType && d.Code != diag.CodeNonStandard &&
 				d.Code != diag.CodeNotConstant && d.Code != diag.CodeClassRule && d.Code != diag.CodeArgumentCount && d.Code != diag.CodeUnsizedConcat &&
 				d.Code != diag.CodeIncompatibleTypes && d.Code != diag.CodeCastRequired && d.Code != diag.CodeDuplicateDeclaration &&
-				d.Code != diag.CodeCircularParameter && d.Code != diag.CodeConstantLimit {
+				d.Code != diag.CodeCircularParameter && d.Code != diag.CodeConstantLimit && d.Code != diag.CodeInvalidInstance {
 				t.Fatalf("CheckNames reported %q", d.Code)
 			}
 		}

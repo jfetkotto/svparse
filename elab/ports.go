@@ -157,17 +157,38 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 		}
 	}
 
+	// A null port has a place in an ordered list, and nothing to connect (LRM
+	// 23.2.2.1, 23.3.2.1).
+	var null []int
+	// The ports of "(.*)" that an extern declaration only names are no symbols of
+	// the module (LRM 23.5), so nothing is known here of a connection to one but
+	// that there is such a port.
+	var listed []ast.Port
+	if inst.Def != nil {
+		h := e.model.Header(inst.Def)
+		null = h.NullPorts
+		if c, ok := inst.Def.Decl.(*ast.Container); ok && c.WildcardPorts && len(h.Ports) > len(ports) {
+			listed = h.Ports
+		}
+	}
+	places := max(len(ports), len(listed)) + len(null)
 	connected := make([]bool, len(ports))
 	wildcard := false
-	pos := 0
+	pos, nulls := 0, 0
 	for i := range in.Connections {
 		c := &in.Connections[i]
 		switch {
 		case c.Wildcard:
 			wildcard = true
 		case c.Name == "":
+			if nulls < len(null) && null[nulls] == pos+nulls {
+				nulls++
+				continue
+			}
 			if pos >= len(ports) {
-				e.errorf(diag.CodeTooManyPorts, "23.3.2.1", c.Pos(), "%q has %d ports, not %d", inst.Def.Name, len(ports), positional)
+				if pos >= len(listed) {
+					e.errorf(diag.CodeTooManyPorts, "23.3.2.1", c.Pos(), "%q has %d ports, not %d", inst.Def.Name, places, positional)
+				}
 				pos++
 				continue
 			}
@@ -179,6 +200,9 @@ func (e *elaborator) bindPorts(parent *Node, sc *sema.Scope, inst *Node, in *ast
 			pos++
 		default:
 			idx, ok := byName[ident.Canon(c.Name)]
+			if !ok && slices.ContainsFunc(listed, func(p ast.Port) bool { return ident.Same(p.Name, c.Name) }) {
+				continue
+			}
 			if !ok {
 				e.errorf(diag.CodeUnknownPort, "23.3.2.2", c.Pos(), "module %q has no port %q", inst.Def.Name, c.Name)
 				continue

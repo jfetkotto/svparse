@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -106,6 +107,64 @@ type index struct {
 	inlineEnums  map[string]bool // the files that have some (see enumscope.go)
 	diags        []diag.Diagnostic
 	byDecl       map[ast.Decl]*Definition
+	named        func() instanceNames // worked out when first asked for
+}
+
+// instanceNames are names in use in a compilation, wherever they are, in canonical
+// form.
+type instanceNames struct {
+	// scopes counts what may be the scope_name of an upward reference, a name
+	// "a.b" whose a is looked for around the instances above (LRM 23.8): the
+	// instances, nested design elements, generate blocks, named blocks and
+	// subroutines. The top-level design elements are not among them.
+	scopes map[string]int
+	bound  map[string]bool // the modules that bind directives instantiate
+	nested map[string]bool // the nested modules, interfaces and programs
+}
+
+func instanceNamesOf(files []*ast.File) instanceNames {
+	out := instanceNames{map[string]int{}, map[string]bool{}, map[string]bool{}}
+	count := func(name string) {
+		if name != "" {
+			out.scopes[canonName(name)]++
+		}
+	}
+	for _, f := range files {
+		top := map[*ast.Container]bool{}
+		for _, d := range f.Decls {
+			if c, ok := d.(*ast.Container); ok && c.Name != "" {
+				top[c] = true
+				out.scopes[canonName(c.Name)]--
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.Instance:
+				count(n.Name)
+			case *ast.Container:
+				count(n.Name)
+				if !top[n] {
+					out.nested[canonName(n.Name)] = true
+				}
+			case *ast.GenerateBlock:
+				count(n.Label)
+			case *ast.Block:
+				count(n.Label)
+			case *ast.Labeled:
+				count(n.Label)
+			case *ast.Function:
+				count(n.Name)
+			case *ast.Task:
+				count(n.Name)
+			case *ast.Bind:
+				if n.Inst != nil {
+					out.bound[canonName(n.Inst.ModuleType)] = true
+				}
+			}
+			return true
+		})
+	}
+	return out
 }
 
 // NewCompilation returns an empty Compilation.
@@ -190,6 +249,12 @@ func (c *Compilation) Definitions() []*Definition {
 	return append([]*Definition(nil), c.index().defs...)
 }
 
+// HasNested reports whether a module, interface or program called name is declared
+// inside another, anywhere (LRM 23.4).
+func (c *Compilation) HasNested(name string) bool {
+	return c.index().named().nested[canonName(name)]
+}
+
 // Lookup finds a module, interface, program or primitive by name, the
 // "definitions name space" of LRM 3.13. If the name is defined more than once
 // the first definition wins.
@@ -263,6 +328,7 @@ func (c *Compilation) build() *index {
 		checkers:     map[nameKey]bool{},
 		checkerDecls: map[nameKey]*ast.Checker{},
 		byDecl:       map[ast.Decl]*Definition{},
+		named:        sync.OnceValue(func() instanceNames { return instanceNamesOf(c.files) }),
 	}
 	var before map[ast.Decl]*Definition
 	if c.prev != nil && c.prev.built != nil {

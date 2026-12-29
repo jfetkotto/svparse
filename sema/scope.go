@@ -144,10 +144,13 @@ type Scope struct {
 	src       string
 	syms      map[nameKey]*Symbol
 	order     []*Symbol
-	wildcards []string           // packages imported with "import pkg::*"
-	explicit  map[nameKey]string // name -> package, from "import pkg::name"
-	exports   []exportItem
-	anon      int // unnamed generate blocks seen so far, for genblkN names
+	wildcards []string // packages imported with "import pkg::*"
+	// labels are the statement labels in it (LRM 9.3.5), which name scopes that the
+	// model does not have, so what is in them is not known.
+	labels   map[nameKey]bool
+	explicit map[nameKey]string // name -> package, from "import pkg::name"
+	exports  []exportItem
+	anon     int // unnamed generate blocks seen so far, for genblkN names
 	// nestedDef is the Definition of a module, interface or program declared
 	// inside another design element, which this scope opens.
 	nestedDef *Definition
@@ -204,6 +207,23 @@ func (s *Scope) Own(name string) (*Symbol, bool) {
 	}
 	sym, ok := s.syms[key(name)]
 	return sym, ok
+}
+
+// Names reports whether name is taken in the scope: declared there, or imported by
+// its own name, "import p::c;", which makes it a name of the scope as a
+// declaration does (LRM 26.3). A wildcard import takes none until it is used.
+func (s *Scope) Names(name string) bool {
+	if s == nil {
+		return false
+	}
+	if _, ok := s.syms[key(name)]; ok {
+		return true
+	}
+	pkg, ok := s.explicit[key(name)]
+	if ok {
+		_, ok = s.model().packageMember(pkg, name, nil)
+	}
+	return ok
 }
 
 // Path is the hierarchical name of the scope, such as "top.g[0].u" without
@@ -294,6 +314,9 @@ type Model struct {
 	// conditional holds the scopes of generate blocks that are a branch of a
 	// generate if or case: whether they exist depends on the parameters.
 	conditional map[*Scope]bool
+	// nestedScopes holds those of the modules, interfaces and programs declared
+	// inside another (LRM 23.4).
+	nestedScopes map[*Scope]bool
 
 	// synthetic and the maps after it cache what the constant function
 	// interpreter makes, so loops make it once.
@@ -364,13 +387,28 @@ func (m *Model) DefinitionScope(d *Definition) (*Scope, bool) {
 // NestedDefinition finds the module, interface or program name that scope from
 // can see declared inside an enclosing design element. A nested definition is
 // visible only within the element that declares it (LRM 23.4), and hides a
-// top-level one of the same name there.
+// top-level one of the same name there. An instance called as its module, "c c();",
+// is passed over: it is not what its own module name means.
 func (m *Model) NestedDefinition(from *Scope, name string) (*Definition, bool) {
 	sym := from.Lookup(name).Symbol
+	for sym != nil && sym.Kind == SymInstance && ident.Same(sym.Target, name) && sym.Scope != nil {
+		sym = sym.Scope.Parent.Lookup(name).Symbol
+	}
 	if sym == nil || sym.Child == nil || sym.Child.nestedDef == nil {
 		return nil, false
 	}
 	return sym.Child.nestedDef, true
+}
+
+// BindTarget is the module or interface that the target of n, written in scope s,
+// names, if it names one rather than an instance (LRM 23.11). It is looked for as
+// the name of any other: a nested one is seen only within the element that declares
+// it (LRM 3.13, 23.4).
+func (m *Model) BindTarget(s *Scope, n *ast.Bind) (*Definition, bool) {
+	if def, ok := m.NestedDefinition(s, n.Target); ok {
+		return def, true
+	}
+	return m.comp.Lookup(n.Target)
 }
 
 // ScopeOf returns the scope opened by a declaration or statement node: a
@@ -488,6 +526,11 @@ func buildModel(c *Compilation) *Model {
 					m.conditional = map[*Scope]bool{}
 				}
 				m.conditional[s] = true
+			}
+		}
+		for s := range pm.nestedScopes {
+			if keep(s) {
+				m.noteNested(s)
 			}
 		}
 		for s, enums := range pm.ownEnums {
@@ -661,6 +704,13 @@ func (m *Model) openDefinition(def *Definition, unit *Scope) *Scope {
 	return nil
 }
 
+func (m *Model) noteNested(s *Scope) {
+	if m.nestedScopes == nil {
+		m.nestedScopes = map[*Scope]bool{}
+	}
+	m.nestedScopes[s] = true
+}
+
 func (m *Model) newScope(kind ScopeKind, name string, parent *Scope, node ast.Node) *Scope {
 	s := &Scope{Kind: kind, Name: name, Parent: parent, Node: node, ref: m.ref, src: m.cur, syms: map[nameKey]*Symbol{}}
 	if parent != nil && parent.Kind == ScopeUnit {
@@ -682,7 +732,7 @@ func (m *Model) fillContainer(s *Scope, n *ast.Container) {
 	params, ports := n.Params, n.Ports
 	if n.WildcardPorts {
 		// "module m(.*);" has the extern declaration's (LRM 23.5).
-		if ext := m.comp.index().externs[key(n.Name)]; ext != nil {
+		if ext := m.externOf(s, n); ext != nil {
 			params, ports = ext.Params, ext.Ports
 			// Its package imports come with them: the parameters and the port
 			// types are written against them.
@@ -895,6 +945,7 @@ func (m *Model) declareIn(s *Scope, d ast.Decl) {
 			dk = DefProgram
 		}
 		child.nestedDef = &Definition{Kind: dk, Name: n.Name, Decl: n, File: m.cur, nested: child}
+		m.noteNested(child)
 		m.fillContainer(child, n)
 		m.declare(s, kind, n.Name, n, child)
 	case *ast.Class:
@@ -1369,6 +1420,11 @@ func (v *stmtScanner) Visit(n ast.Node) ast.Visitor {
 			ast.Walk(&stmtScanner{m: v.m, scope: child}, it.Body)
 		}
 		return nil
+	case *ast.Labeled:
+		if v.scope.labels == nil {
+			v.scope.labels = map[nameKey]bool{}
+		}
+		v.scope.labels[key(n.Label)] = true
 	case *ast.Block:
 		if n.Label == "" && len(n.Decls) == 0 && !v.m.holders[n] {
 			return v

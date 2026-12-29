@@ -599,7 +599,10 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("module m; localparam type S = struct packed { struct packed { S x; } y; }; wire S w; endmodule package p; localparam type S = struct packed { struct packed { S x; } y; }; endpackage module n; wire p::S w; endmodule")
 	f.Add("class C #(type A = int, type B = A); typedef enum B {X, Y} e_t; e_t e; endclass module top; C #(real) c; C d; endmodule")
 	f.Add("interface i; modport m(); endinterface module top; i b(); c u(.x(b.m), .*, .y); wire w; assign q = w; endmodule module c(i x, input y); endmodule bind c chk k(.*);")
+	f.Add("module c #(int V = 1); int x; module i; endmodule if (V == 2) begin : g i u(); end endmodule module o #(int N = 1) (,); module c(,.a()); endmodule module i #(int P = N); int x; module j; endmodule endmodule for (genvar k = 0; k < N; k++) if (k) i #(k) u(); else begin : h i v[2](); end endmodule module top; logic k; module i(input a); assign k = a; endmodule module n; assign k = 1; endmodule module c; initial n.x = 1; endmodule o #(3) q(); o r(); assign k = 0; endmodule bind o : top.q, top.r, r i #(2) b(); bind top.n c #(2) d(); bind i c e(); bind top : top, top.c c f(); bind c i z();")
 	f.Add("module top; leaf u(1, 2, .p(3)); leaf v[2:0](.*); endmodule module leaf(input [3:0] p, q); endmodule bind top.u : x leaf z();")
+	f.Add("module chk; endmodule module leaf; endmodule module h; module n; bind leaf chk c(); endmodule endmodule module o; module k; endmodule k z(); for (genvar g=0; g<2; g++) begin bind k chk c(); end endmodule module top; leaf l(); o a(), b(); extern module i #(parameter int P)(a,,b); module i(.*); input a, b; bind top.l h y(); endmodule endmodule bind top h x(); bind $root.top.l leaf w(); bind k : $root.top.a.z, top.b chk d(); bind h h q();")
+	f.Add("interface m; checker k; endchecker endinterface module c; endmodule module top; m a[2](); module n; int x; endmodule module q; bind n c w(); endmodule initial top.n = 1; endmodule bind m c x(); bind m : top.a[0], a[1] k y(); bind top.a[1] c z(); bind n c v(); bind top.n k u();")
 	f.Add("module top; leaf u[3:0] (); case (1) 1: leaf v(); default: ; endcase endmodule module leaf #(parameter type T = int); endmodule")
 	f.Add("module top; wire a; cellx #(3, .W(4)) u [1:0] (a, , .q, .r(), .*); cellx v (.A(nope[0]), .B(ext)); endmodule bind cellx leaf l(); module leaf; endmodule")
 	f.Add("module top; class b_c; int v = 1; function new(int k = 2); v = v + k; endfunction virtual function int f(); return v; endfunction endclass class d_c extends b_c; function new(); super.new(5); endfunction function int f(); return v * 2; endfunction endclass function automatic int g(); b_c h; d_c d = new; h = d; return h.f(); endfunction if (g() == 12) begin : ok end endmodule")
@@ -639,6 +642,17 @@ func FuzzElaborate(f *testing.F) {
 	f.Add("interface tw #(int N = 2) (input clk); typedef enum logic [N:0] {A, B} e_t; typedef struct {int a; e_t m; e_t n [2];} s_t; e_t e, ar [2]; s_t s; function e_t f(); return A; endfunction clocking cb @(posedge clk); inout e, s; output x = ar; endclocking class K; e_t m; logic [$bits(e)-1:0] q; endclass K k = new; initial begin cb.e <= A; tw.e = cb.e; s = cb.s; end endinterface module tv #(int N = 1) (input clk); tw #(N) a (clk), b [2] (clk); class H; logic [$bits(a.e)-1:0] q; endclass H h = new; initial begin a.e = a.f(); a.s = '{1, a.e, '{a.A, a.k.m}}; b[0].e = b[1].e; b[0].cb.e <= b[0].ar[1]; a.ar = a.cb.x; end endmodule module tx; tx r (); tv t [tx.u.a.e] (tx.t[0].a.clk); logic clk; tv u (clk); tv #(3) w (clk); logic [3:0] v; initial begin u.a.e = u.a.cb.e; u.a.e = w.a.e; {>>{v}} = w.h.q; w.a.s = u.a.s; end endmodule")
 	f.Add("interface i #(type T = int) (); typedef enum {A, B} e; e x, ar[2]; T par; function automatic void f(ref e z); endfunction endinterface module d (i p); i #(p.e) s (), r (); initial s.par = r.par; endmodule module c (i p); d y (p); initial begin c.y.p.x = p.x; p.f(tx.q.x); end endmodule module tx; i q (), z [2] (); c u (q), w (z[1]); if (1) begin : g i k (); end initial begin q.ar = u.p.ar; z[1].x = w.y.p.x; tx.g.k.x = $root.tx.q.x; tx.z[0].x = z[1].x; end typedef int h[0:]; h v; endmodule")
 	f.Add("class d #(type T = int, int N = 2); rand T a[N]; rand real r; constraint k { unique {a, r, a[0][N]}; foreach (a[i, j]) unique {a[i], r[i]}; } extern constraint o; function void f(); foreach (a[i, , j]) ; endfunction endclass constraint d::o { unique {r, a[0:N]}; } module m #(type T = d#(real)); d #(T) x; d #(logic [2:0], 3) y; d z; wire [2:0] o; pullup g [$bits(T)] (o); buf h [0] (o, o); endmodule")
+	// Nested modules with an implicit instance, named from everywhere and leading
+	// back to the module around them, and ones that have none (LRM 23.4, 24.3).
+	f.Add("interface b; program p; initial q.x = 1; program q; int x; endprogram endprogram endinterface module o #(int N = 2); int s, a [3]; module i #(int P = N, type T = logic [P:0]); T q [P]; module j; int s; initial begin s = i.q[0]; a = i.q; end if (N > 0) begin : g o #(N-1) u(); end endmodule defparam j.X = P; endmodule defparam i.P = N + 1, k.i.P = 2; module k(); i u(); module i; int q; endmodule endmodule module n #(int V) (input [V-1:0] x); string s; class C #(int W = V); int z [W-1]; endclass C#(1) c; initial begin s = i.q; q.y = 1; i.no = 2; n.s = x; end n #(V) u(x); if (V) begin : q int y; end endmodule module l; l u(); endmodule b f(); initial a = i.q; endmodule module top; o #(1) x(); o y(); defparam x.i.P = 3; module o; endmodule bind o l z(); endmodule")
+	f.Add("module top; module a; module b; endmodule module b2; endmodule endmodule module c; endmodule endmodule bind b a z(); bind b2 a w(); bind c b y(); bind c b2 y2();")
+	f.Add("module b; endmodule module c; endmodule module top; module a; module b; endmodule endmodule module c; endmodule endmodule bind c b y(); bind b a z();")
+	f.Add("module a; endmodule module b; module a; endmodule endmodule module top; a x(); b y(); endmodule bind a b p(), q(); bind b a r(); bind b : top.y, top.y, top.x.p a s();")
+	f.Add("module top; module i; endmodule if (1) bind top.i x a(); else bind top.i y a(); endmodule module x; endmodule module y; endmodule bind top.i.a y b(); bind top.i x i(); bind top x i();")
+	// Drivers that only elaboration places: nested modules in generate blocks
+	// and bound ones that write a variable outside them (LRM 6.5, 23.4).
+	f.Add("int w; package p; int k; endpackage module o #(int N = 2) (); import p::*; int v; logic [7:0] e [N]; function void f(); v = 1; endfunction module d(output int o); assign o = 1; endmodule module i #(int P = N); assign e[P] = 1; assign w = P; always_comb begin f(); k = 2; end module j; d x(.o(v)); assign e[N-1][P:0] = 0; endmodule if (P > 1) j y(); for (genvar g = 0; g < P; g++) begin : l int v; j z(); assign v = 3; end endmodule for (genvar g = 0; g < N; g++) if (g) i #(g) u(); else begin : h i u(); end initial $readmemh(\"f\", e); assign v = 2; assign e[0] = 1; endmodule module top; o a(); o #(3) b(); assign w = 1; endmodule bind top.a i #(1) q(); bind o : top.b d r(.o(v));")
+	f.Add("module i(,a,); input a; endmodule module top; i u(,x,); i v(,,,); i w(.a()); i z(.*); endmodule")
 	f.Fuzz(func(t *testing.T, src string) {
 		toks, _ := preprocessor.Preprocess("f.sv", src, nil)
 		file, _ := parser.Parse("f.sv", toks)
@@ -649,6 +663,13 @@ func FuzzElaborate(f *testing.F) {
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, KeepUnresolved: true})
 		Elaborate(context.Background(), c, Options{MaxDepth: 12, MaxInstances: 2000, MaxGenerateIters: 200, MaxSteps: 20000, CheckAssignments: true})
+		// Nothing in a short source without parameters, arrays and loops can
+		// make many instances: elaboration would be going round in it.
+		if len(src) < 200 && !strings.ContainsAny(src, "0123456789#`") && !strings.Contains(src, "for") && !strings.Contains(src, "param") {
+			if d, _ := Elaborate(context.Background(), c, Options{MaxInstances: 20000}); d.Count > 10000 {
+				t.Errorf("%d instances from a source of %d bytes", d.Count, len(src))
+			}
+		}
 	})
 }
 

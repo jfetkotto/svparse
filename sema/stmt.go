@@ -65,6 +65,7 @@ type checker struct {
 
 	set      diag.Set
 	writes   map[*Symbol][]write
+	open     bool            // of what recordWrite records, see write.open
 	external map[string]bool // see externalDefinitions
 	order    []*Symbol       // symbols in the order they were first written, for determinism
 }
@@ -74,7 +75,13 @@ type write struct {
 	kind  string   // "continuous", "always_comb", "always_ff", "always_latch", "always", "initial", "final"
 	proc  ast.Node // the process or assignment; two writes from one proc are not a conflict
 	whole bool     // the whole variable, not a bit, part or element of it
-	path  []step   // which part, when not whole (see writePath)
+	// unplaced is set on a write in a nested element that may have no instance,
+	// when elaboration has said that it has one (see NestedDrivers).
+	unplaced bool
+	// open is set on one that only elaboration can compare where a generate
+	// construct or an overridable parameter has a say (see sourceConflicts).
+	open  bool
+	path  []step // which part, when not whole (see writePath)
 	at    ast.Position
 	scope *Scope // where the write is, for exclusiveBranches
 }
@@ -444,11 +451,8 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 				}
 			}
 		}
-		// $readmemh and $readmemb write the memory they load (LRM 21.4).
-		if call, ok := n.X.(*ast.Call); ok && len(call.Args) >= 2 {
-			if id, ok := call.Func.(*ast.Ident); ok && (id.Name == "$readmemh" || id.Name == "$readmemb") {
-				c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), call.Args[1], "blocking")
-			}
+		if mem := readMemTarget(n); mem != nil {
+			c.assignTarget(ctx.scope, ctx.sub, ctx.procFor(), mem, "blocking")
 		}
 	case *ast.TimedStmt:
 		c.timing(ctx, n.Pos())
@@ -465,6 +469,17 @@ func (w *stmtWalker) Visit(n ast.Node) ast.Visitor {
 		c.eventOperand(ctx.scope, n.Event, "event trigger")
 	}
 	return w
+}
+
+// readMemTarget is the memory that n writes, if it is a call of $readmemh or
+// $readmemb, which write the one they load (LRM 21.4).
+func readMemTarget(n *ast.ExprStmt) ast.Expr {
+	if call, ok := n.X.(*ast.Call); ok && len(call.Args) >= 2 {
+		if id, ok := call.Func.(*ast.Ident); ok && (id.Name == "$readmemh" || id.Name == "$readmemb") {
+			return call.Args[1]
+		}
+	}
+	return nil
 }
 
 func (ctx stmtCtx) procFor() *procInfo { return ctx.proc }
@@ -497,6 +512,12 @@ type target struct {
 	sym   *Symbol
 	whole bool
 	hier  bool // reached through a hierarchical or scoped name
+	// astray is set if the name may begin at another scope than the one that sym
+	// was found from (see startsHere), so nothing is known of what it writes.
+	astray bool
+	// elsewhere is set if the name may not end at sym, an instance or a design
+	// element, but at something in it or in another place (see endsAt).
+	elsewhere bool
 }
 
 // lvalues finds what an assignment target writes. ok is false if the
@@ -531,8 +552,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		if path, isPath := dottedPath(e); isPath {
 			if first := s.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) {
 				if sym, rest := s.LookupPath(path); sym != nil {
-					_ = rest
-					return []target{{sym: sym, hier: true}}, true
+					return []target{{sym: sym, hier: true, astray: !c.startsHere(s, path[0]), elsewhere: len(rest) > 0 || !c.endsAt(s, path, sym)}}, true
 				}
 				return nil, true
 			}
@@ -574,8 +594,9 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 	return nil, false
 }
 
-// indexedBlock reports whether e goes through an iteration of a generate loop that
-// a hierarchical name reaches, "m.g[0]" or "m.g[0].h".
+// indexedBlock reports whether e goes through an iteration of a generate loop or an
+// element of an instance array that a hierarchical name reaches, "m.g[0]" or
+// "m.g[0].h".
 func indexedBlock(s *Scope, e ast.Expr) bool {
 	for {
 		switch x := e.(type) {
@@ -587,7 +608,7 @@ func indexedBlock(s *Scope, e ast.Expr) bool {
 					return false
 				}
 				sym, rest := s.LookupPath(path)
-				return sym != nil && sym.Kind == SymGenerateBlock && len(rest) == 0
+				return sym != nil && (sym.Kind == SymGenerateBlock || sym.Kind == SymInstance) && len(rest) == 0
 			}
 			e = x.X
 		default:
@@ -747,6 +768,30 @@ func (c *checker) aggregateMember(s *Scope, m *ast.MemberSelect) bool {
 	return false
 }
 
+// RefusesTarget reports whether checking the source has an error for an assignment in s
+// to lhs, a dotted name, because it is of a block or subroutine, whatever it goes on
+// to: what an elaborated design has to say of the same name is then no news.
+func (m *Model) RefusesTarget(s *Scope, lhs ast.Expr) bool {
+	path, ok := dottedPath(unparen(lhs))
+	if !ok || len(path) < 2 {
+		return false
+	}
+	sym, _ := s.LookupPath(path)
+	if sym == nil {
+		return false
+	}
+	switch sym.Kind {
+	case SymFunction:
+		if sym.Child == nil || sym.Child.around(s) {
+			return false // its return value
+		}
+	case SymBlock, SymGenerateBlock, SymTask:
+	default:
+		return false
+	}
+	return (&checker{m: m}).startsHere(s, path[0])
+}
+
 // assignTarget checks the target of one assignment. kind is "blocking",
 // "nonblocking", "continuous" or "force"; proc is the process (nil inside a
 // subroutine, whose writes are not attributed to a process).
@@ -767,6 +812,9 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		return
 	}
 	for _, t := range ts {
+		if t.astray {
+			continue
+		}
 		sym := t.sym
 		switch sym.Kind {
 		case SymArg:
@@ -804,16 +852,23 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 			}
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
-		case SymInstance:
-			if _, bare := lhs.(*ast.Ident); !bare {
-				// "u.x.y = v": a name inside an instance, which is not
-				// looked at when the instance's module is not known
-				// (LRM 23.6); the missing module is what is reported.
+		case SymInstance, SymModule, SymProgram, SymInterface:
+			if t.elsewhere {
+				// "u.x = v": the name of an instance, of the nested module u
+				// or one further up (LRM 23.4, 23.8), or of a top. Elaboration knows which
+				// there is, and says if it has no x.
 				continue
+			}
+			if _, bare := lhs.(*ast.Ident); !bare && !t.hier && sym.Kind == SymInstance {
+				// "u[0] = v": CheckNames reports the name of an instance of a
+				// module (LRM 23.6), and the missing module of any other.
+				if def, ok := c.m.comp.Lookup(sym.Target); !ok || def.Kind == DefModule {
+					continue
+				}
 			}
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
-		case SymTask, SymModule, SymInterface, SymProgram, SymClass, SymTypedef, SymBlock,
+		case SymTask, SymClass, SymTypedef, SymBlock,
 			SymGenerateBlock, SymModport, SymProperty, SymSequence, SymLet, SymNettype, SymClocking, SymUDP:
 			c.errorf(diag.CodeInvalidLValue, "10.4", lhs.Pos(), "%s %q cannot be assigned to", sym.Kind, sym.Name)
 			continue
@@ -853,10 +908,7 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 		if !c.ownsDrivers(sym) {
 			continue
 		}
-		if _, seen := c.writes[sym]; !seen {
-			c.order = append(c.order, sym)
-		}
-		c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: c.partPath(s, lhs, t), at: lhs.Pos(), scope: s})
+		c.recordWrite(t, proc, lhs.Pos(), s, false, c.partPath(s, lhs, t))
 	}
 }
 
@@ -909,7 +961,10 @@ func (c *checker) ownsDrivers(sym *Symbol) bool {
 // so a variable on the outputs of two instances has two. A ".*" connection
 // drives the signals of the ports' names (see wildcardDrivers).
 func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
-	def, ok := c.m.comp.Lookup(n.ModuleType)
+	def, ok := c.m.NestedDefinition(s, n.ModuleType)
+	if !ok {
+		def, ok = c.m.comp.Lookup(n.ModuleType)
+	}
 	if !ok || def.Kind != DefModule && def.Kind != DefInterface && def.Kind != DefProgram {
 		return
 	}
@@ -918,6 +973,9 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 	if !ok || !isCont {
 		return
 	}
+	head := c.m.headerOf(ds, cont)
+	nested := def.nested != nil
+	defer func() { c.open = false }()
 	for i := range n.Instances {
 		inst := &n.Instances[i]
 		var wildcard *ast.PortConnection
@@ -934,10 +992,11 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 			}
 			name := conn.Name
 			if name == "" {
-				if k >= len(cont.Ports) {
+				p, ok := orderedPort(head, k)
+				if !ok {
 					continue
 				}
-				name = cont.Ports[k].Name
+				name = p.Name
 			}
 			sym, ok := ds.Own(name)
 			if !ok || sym.Kind != SymPort || sym.Port == nil {
@@ -953,21 +1012,41 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				e = id
 			}
 			if e != nil {
+				c.open = nested || conn.Name == "" && (cont.WildcardPorts || len(head.NullPorts) > 0)
 				c.recordDriver(s, &procInfo{"port", conn}, e)
 			}
 		}
 		if wildcard != nil {
-			c.wildcardDrivers(s, ds, cont, wildcard, named)
+			c.open = nested || cont.WildcardPorts
+			c.wildcardDrivers(s, ds, head, wildcard, named)
 		}
 	}
+}
+
+// orderedPort is the port that the connection at place k of an ordered list is
+// to: a null port has a place in the list too (LRM 23.2.2.1, 23.3.2.1).
+func orderedPort(h Header, k int) (*ast.Port, bool) {
+	i := k
+	for _, null := range h.NullPorts {
+		if null == k {
+			return nil, false
+		}
+		if null < k {
+			i--
+		}
+	}
+	if i >= len(h.Ports) {
+		return nil, false
+	}
+	return &h.Ports[i], true
 }
 
 // wildcardDrivers records what ".*" connects to the output and inout ports
 // not connected by name: the signal of the port's name, as ".name" would
 // (LRM 23.3.2.4).
-func (c *checker) wildcardDrivers(s, ds *Scope, cont *ast.Container, conn *ast.PortConnection, named map[string]bool) {
-	for k := range cont.Ports {
-		name := cont.Ports[k].Name
+func (c *checker) wildcardDrivers(s, ds *Scope, h Header, conn *ast.PortConnection, named map[string]bool) {
+	for k := range h.Ports {
+		name := h.Ports[k].Name
 		if name == "" || named[canonName(name)] || s.Lookup(name).Symbol == nil {
 			continue
 		}
@@ -1011,7 +1090,7 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s *Scop
 	if _, seen := c.writes[sym]; !seen {
 		c.order = append(c.order, sym)
 	}
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, at: at, scope: s})
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, open: c.open, path: path, at: at, scope: s})
 }
 
 func exclusiveKind(kind string) bool {
@@ -1034,16 +1113,83 @@ func before(a, b ast.Position) bool {
 // Each write that conflicts with an earlier one is reported once, at the write,
 // naming the earliest write it conflicts with (see driverConflicts).
 func (c *checker) drivers() {
+	places := &nestedPlaces{m: c.m}
+	var fixed map[*Scope]*checker
 	for _, sym := range c.order {
-		for _, cf := range c.m.driverConflicts(c.writes[sym]) {
-			c.set.Add(diag.Diagnostic{
-				Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
-				Severity: diag.Error,
-				Range:    cf.late.at,
-				Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
-				Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
-			})
+		for _, cf := range c.m.sourceConflicts(c.writes[sym], places, func() []write {
+			root := definitionScope(sym.Scope)
+			if root != nil && root.Def.Kind == DefPackage {
+				root = nil // any module may write it, as one of $unit
+			}
+			g := fixed[root]
+			if g == nil {
+				if fixed == nil {
+					fixed = map[*Scope]*checker{}
+				}
+				g = &checker{m: c.m, in: c.m.undecided(), quiet: true, writes: map[*Symbol][]write{}}
+				for _, def := range c.m.comp.Definitions() {
+					if s, ok := c.m.DefinitionScope(def); ok && (root == nil || s == root) {
+						g.gather(s, []ast.Decl{def.Decl})
+					}
+				}
+				fixed[root] = g
+			}
+			return g.writes[sym]
+		}) {
+			c.set.Add(cf.diagnostic(sym))
 		}
+	}
+}
+
+// sourceConflicts are the conflicts of the writes ws of one variable that the
+// source shows. The default parameters stand for those of every instance here,
+// which is wrong of an index that an override changes or a loop it leaves with no
+// iterations. An open write is compared only where that has no say: with fixed, the
+// writes of the variable with no value for a parameter that may be overridden, and
+// where neither write is in a generate construct (LRM 23.10, 27.3).
+func (m *Model) sourceConflicts(ws []write, places *nestedPlaces, fixed func() []write) []conflict {
+	isOpen := func(w write) bool { return w.open }
+	if !slices.ContainsFunc(ws, isOpen) {
+		return m.driverConflicts(ws, places) // nearly always
+	}
+	out := m.driverConflicts(slices.DeleteFunc(slices.Clone(ws), isOpen), places)
+	if len(m.driverConflicts(ws, places)) == 0 {
+		return out
+	}
+	type key struct {
+		proc ast.Node
+		at   ast.Position
+	}
+	have, done := map[key]bool{}, map[key]bool{}
+	for _, w := range ws {
+		have[key{w.proc, w.at}] = true
+	}
+	for _, cf := range out {
+		done[key{cf.late.proc, cf.late.at}] = true
+	}
+	sure := slices.DeleteFunc(slices.Clone(fixed()), func(w write) bool {
+		for s := w.scope; s != nil; s = s.Parent {
+			if s.Kind == ScopeGenerate {
+				return true
+			}
+		}
+		return !have[key{w.proc, w.at}]
+	})
+	for _, cf := range m.driverConflicts(sure, places) {
+		if !done[key{cf.late.proc, cf.late.at}] {
+			out = append(out, cf)
+		}
+	}
+	return out
+}
+
+func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
+	return diag.Diagnostic{
+		Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
+		Severity: diag.Error,
+		Range:    cf.late.at,
+		Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
+		Related:  []diag.Related{{Range: cf.early.at, Message: "the other driver"}},
 	}
 }
 
@@ -1147,20 +1293,28 @@ func (f *firstTwo) other(proc ast.Node) (write, bool) {
 // it reported n(n-1)/2 errors for n drivers; this takes O(n log n) and reports
 // one per offending write, against the earliest write it conflicts with, so a
 // write that breaks the rule is still always reported (LRM 6.5).
-func (m *Model) driverConflicts(ws []write) []conflict {
+//
+// With places nil, the writes are known to coexist, and only the conflicts that an
+// unplaced one is in are of interest.
+func (m *Model) driverConflicts(ws []write, places *nestedPlaces) []conflict {
 	if len(ws) < 2 {
 		return nil
 	}
 	// Writes coexist when they sit in the same generate if and case branches;
 	// that is an equivalence, and the nearest branch scope stands for the set.
+	// So does a nested element that may have no instance: what it writes is a
+	// driver of nothing around it then (LRM 23.4).
 	nearest := map[*Scope]*Scope{}
 	branch := func(s *Scope) *Scope {
+		if places == nil {
+			return nil
+		}
 		if b, ok := nearest[s]; ok {
 			return b
 		}
 		var b *Scope
 		for t := s; t != nil; t = t.Parent {
-			if m.conditional[t] {
+			if m.conditional[t] || t.nestedDef != nil && !places.always(t) {
 				b = t
 				break
 			}
@@ -1188,8 +1342,10 @@ func (m *Model) driverConflicts(ws []write) []conflict {
 			continue
 		}
 		sort.SliceStable(idx, func(x, y int) bool { return before(ws[idx[x]].at, ws[idx[y]].at) })
-		var seen [driverClasses]firstTwo
-		var parts []write // the part writes so far, for partConflict
+		// The writes so far, the unplaced ones apart, and those of parts among
+		// them, for partConflict.
+		var seen [2][driverClasses]firstTwo
+		var parts [2][]write
 		// A process's writes of the same extent are one driver (slang merges
 		// them too), so only the first of them is reported.
 		type extent struct {
@@ -1204,22 +1360,31 @@ func (m *Model) driverConflicts(ws []write) []conflict {
 			driven[ext] = true
 			var best write
 			found := false
-			for _, class := range conflictsWith[driverClass(w)] {
-				if e, ok := seen[class].other(w.proc); ok && (!found || before(e.at, best.at)) {
-					best, found = e, true
+			for k := range seen {
+				if places == nil && k == 0 && !w.unplaced {
+					continue // the source check judges two placed ones
 				}
-			}
-			if !w.whole {
-				if e, ok := partConflict(parts, w); ok && (!found || before(e.at, best.at)) {
-					best, found = e, true
+				for _, class := range conflictsWith[driverClass(w)] {
+					if e, ok := seen[k][class].other(w.proc); ok && (!found || before(e.at, best.at)) {
+						best, found = e, true
+					}
+				}
+				if !w.whole {
+					if e, ok := partConflict(parts[k], w); ok && (!found || before(e.at, best.at)) {
+						best, found = e, true
+					}
 				}
 			}
 			if found && !repeat {
 				out = append(out, conflict{late: w, early: best})
 			}
-			seen[driverClass(w)].add(w)
-			if !w.whole && len(w.path) > 0 && len(parts) < maxPartWrites {
-				parts = append(parts, w)
+			k := 0
+			if w.unplaced {
+				k = 1
+			}
+			seen[k][driverClass(w)].add(w)
+			if !w.whole && len(w.path) > 0 && len(parts[k]) < maxPartWrites {
+				parts[k] = append(parts[k], w)
 			}
 		}
 	}

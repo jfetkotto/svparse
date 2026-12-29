@@ -2,6 +2,14 @@
 (module m
   (port input a)
   (port output b))
+//= null ports in a non-ANSI header
+(module m null-ports=[1 3]
+  (port input a)
+  (port explicit b))
+//= null ports alone
+(module m null-ports=[0 1])
+//= module with an empty port list
+(module m)
 //= module ANSI header with parameters and imports
 (module m automatic
   (parameter W <int> = 8)
@@ -73,6 +81,23 @@
     (instantiation chk
       (instance c2
         (connection . a)))))
+//= bind to a name that starts at the root
+(bind $root.top.u[1].v
+  (instantiation chk
+    (instance c
+      (connection .*))))
+(bind m : top.a,$root.top.b
+  (instantiation chk
+    (instance c)))
+(bind top.u[1].v
+  (instantiation chk
+    (instance c)))
+//= the parameter and port lists of an extern declaration
+(extern module en null-ports=[1]
+  (port a)
+  (port b))
+(extern module ep #())
+(extern module em null-ports=[0 1])
 //= elaboration tasks
 (module m
   (elab-task $fatal(1, "x"))

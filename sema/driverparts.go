@@ -124,7 +124,13 @@ func (c *checker) evalIndex(s *Scope, e ast.Expr, env *Env) (int64, bool) {
 	if e == nil {
 		return 0, false
 	}
-	v, ds := c.m.Eval(s, e, env)
+	if c.in != nil && c.in.undecided() {
+		if env == nil {
+			env = c.in.env
+		}
+		env.open = true
+	}
+	v, ds := c.m.eval(s, e, env, c.quiet)
 	if len(ds) != 0 || v.Kind != ConstInt || !v.Int.IsKnown() {
 		return 0, false
 	}

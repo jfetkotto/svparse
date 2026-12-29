@@ -29,20 +29,21 @@ func (b *binder) virtualInterface(name string, t *ast.Type) *VirtualInterface {
 	}
 	sub := &binder{m: b.m, scope: b.scope, env: b.env, tc: b.tc, quiet: true, building: b.building, outer: b.around()}
 	defer sub.evaluation()()
+	formal := b.m.headerOf(is, cont).Params
 	params := map[*Symbol]Const{}
 	types := map[*Symbol]Type{}
 	for i, po := range t.ParamOverrides {
 		pname := po.Name
 		if pname == "" {
-			if i >= len(cont.Params) {
+			if i >= len(formal) {
 				return vi
 			}
-			pname = cont.Params[i].Name
+			pname = formal[i].Name
 		}
 		var decl *ast.Parameter
-		for j := range cont.Params {
-			if ident.Same(cont.Params[j].Name, pname) {
-				decl = &cont.Params[j]
+		for j := range formal {
+			if ident.Same(formal[j].Name, pname) {
+				decl = &formal[j]
 			}
 		}
 		sym := is.syms[key(pname)]

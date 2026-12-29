@@ -29,7 +29,12 @@ type Container struct {
 	// one "#()": the parameters declared in the body are then local (LRM 6.20.1).
 	HasParamList bool
 	Ports        []Port
-	Body         []Decl
+	// NullPorts are the places in the port list, from 0, of its empty entries,
+	// as in "(a,,b)" and "(,)": ports that connect to nothing inside (LRM
+	// 23.2.2.1). Ports leaves them out, but a list of connections by order
+	// counts them (LRM 23.3.2.1). "()" has none, and no ports.
+	NullPorts []int
+	Body      []Decl
 	// DefaultNettype is the `default_nettype in force where the declaration
 	// begins (LRM 22.8), "none" or a net type, or "" if there was none.
 	DefaultNettype string

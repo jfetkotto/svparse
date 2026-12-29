@@ -310,8 +310,8 @@ func (w *dependWalk) refer(s *Scope, sym *Symbol) {
 	}
 	w.seen[sym] = true
 	switch sym.Kind {
-	case SymInstance:
-		w.away = true
+	case SymInstance, SymModule, SymProgram:
+		w.away = true // in an instance, for the name of a nested module too (LRM 23.4)
 		return
 	case SymGenvar:
 		if w.encloses(sym.Scope) {

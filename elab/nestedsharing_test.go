@@ -29,9 +29,9 @@ module top; o #(2) a(); o #(3) b(); endmodule`, []string{"k=1", "k=2", "k=3", "n
 module top; o #(3) a(); endmodule`, []string{"n=1", "n=2", "n=3"}},
 		{"a recursion that does not", `module o #(int N = 1); module i; o #(N) r(); endmodule i u(); endmodule
 module top; o #(3) a(); endmodule`, []string{`module "o" instantiates itself with the same parameters at top.a.u.r`}},
-		{"bind into the outer module and into a nested one", `module o #(int N = 1); module i; ` + says("N", "i") + ` endmodule module j; endmodule j u(); endmodule
+		{"bind into the outer module and into a nested one", `module o #(int N = 1); module i; ` + says("N", "i") + ` endmodule module j; endmodule j u(); bind j chk #(N) b(); endmodule
 module chk #(int C = 1); ` + says("C", "c") + ` endmodule
-bind o i b(); bind j chk #(N) b();
+bind o i b();
 module top; o #(2) a(); o #(3) c(); endmodule`, []string{"c=2", "c=3", "i=2", "i=3"}},
 		{"interface and program", `module o #(int N = 1);
   interface f #(int Q = N); logic [N-1:0] d; ` + says("Q", "q") + says("$bits(d)", "d") + ` endinterface

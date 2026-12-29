@@ -432,7 +432,13 @@ func (env *Env) types() *typeCache {
 // diagnostics: undeclared names (from binding), and not-constant,
 // circular-parameter and constant-limit errors (from evaluation).
 func (m *Model) Eval(s *Scope, e ast.Expr, env *Env) (Const, []diag.Diagnostic) {
+	return m.eval(s, e, env, false)
+}
+
+// eval is Eval, which leaves no upward reference behind if quiet (see Query).
+func (m *Model) eval(s *Scope, e ast.Expr, env *Env, quiet bool) (Const, []diag.Diagnostic) {
 	b := m.newBinder(s)
+	b.quiet = quiet
 	b.env, b.tc = env, env.types()
 	defer b.evaluation()()
 	be := b.bindSelf(e)

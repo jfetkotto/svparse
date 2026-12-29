@@ -154,7 +154,8 @@ type Node struct {
 	// connected to an instance port or driven by a continuous assignment.
 	ImplicitNets []ImplicitNet
 	// Decl is the *ast.Instance or *ast.GenerateBlock this node comes from;
-	// nil for a top.
+	// nil for a top, and for the instance that a nested module with no ports
+	// has without being instantiated (LRM 23.4), whose Parent is set.
 	Decl ast.Node
 
 	defparams []defparam
@@ -362,6 +363,28 @@ type elaborator struct {
 	pending []adoption
 	taken   int
 	binds   []*ast.Bind
+	// bindIn is the module or generate block a bind directive is written in, nil
+	// for the compilation unit. boundBy tells which directive made an instance,
+	// binding is the target of the one that is being applied, and cut holds the instances whose body was not elaborated because they
+	// recur or are too deep.
+	bindIn  map[*ast.Bind]ast.Node
+	boundBy map[*Node]*ast.Bind
+	binding *Node
+	cut     map[*Node]bool
+	// boundNames are the modules the bind directives name (see boundImplicit),
+	// nestedUsed is where the elements nested in each top-level definition are
+	// instantiated, and ignored the nested elements that have no instance.
+	boundNames map[string]bool
+	nestedUsed map[*sema.Definition]map[*sema.Definition][]*sema.Scope
+	ignored    []ignored
+	// boundAs are the names of the instances that bind directives make, true if one
+	// of them is of a module that is no top-level one, so perhaps unknown. Unlike
+	// the above it is kept with the design, for Env.Missing (see topHas, lacks).
+	boundAs map[string]bool
+	// design and placed, the definitions it has instances of, are for Env.Missing
+	// too: a name may lead to any top (see searchTops).
+	design *Design
+	placed func() map[*sema.Definition]bool
 
 	// namedFn is buildNamed, made once; hierHits counts the hierarchical
 	// names bound while building that a frame cannot record, until built is
@@ -403,6 +426,17 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.namedFn = e.buildNamed
 	e.startCache()
 	e.binds = e.bindDirectives()
+	for _, b := range e.binds {
+		if e.boundNames == nil {
+			e.boundNames, e.boundAs = map[string]bool{}, map[string]bool{}
+		}
+		e.boundNames[ident.Canon(b.Inst.ModuleType)] = true
+		_, known := comp.Lookup(b.Inst.ModuleType)
+		for _, in := range b.Inst.Instances {
+			name := ident.Canon(in.Name)
+			e.boundAs[name] = e.boundAs[name] || !known
+		}
+	}
 	e.startReuse(len(e.binds) > 0)
 	d := &Design{Comp: comp}
 
@@ -418,7 +452,10 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 		}
 	} else {
 		for _, def := range comp.Tops() {
-			if needsOverride(def) {
+			// A library module with a bare "parameter int W" is checked as it
+			// stands, not elaborated. Naming it with Options.Tops still
+			// elaborates it, as the caller asked.
+			if e.model.NeedsOverride(def) {
 				unrooted = append(unrooted, def)
 			} else {
 				tops = append(tops, def)
@@ -451,12 +488,14 @@ func Elaborate(ctx context.Context, comp *sema.Compilation, opts Options) (*Desi
 	e.applyBinds(d)
 	e.built = true
 	e.freeze(d, e.setHierarchy(d))
+	e.ignored = e.ignoredElements(d)
 	e.checkPartSelects(d)
 	if e.opts.CheckAssignments {
 		e.checkAssignments(d)
 	}
 	e.checkEnums(d)
 	e.checkUpward(d)
+	e.checkNestedDrivers(d)
 	scopeImplicitNets(d)
 	d.Count = e.count
 	defer e.release(d)
@@ -525,23 +564,4 @@ func (e *elaborator) refPorts(def *sema.Definition) {
 			e.errorf(diag.CodeUnconnectedRefPort, "23.3.3.3", p.Pos(), "top-level module %q has the ref port %q, which nothing can connect", def.Name, p.Name)
 		}
 	}
-}
-
-// needsOverride reports whether a design element has a parameter in its
-// parameter port list with no default value. Every instantiation must then
-// override it, so a tool shall not instantiate the element implicitly as a top
-// (LRM 6.20.1): a library module with a bare "parameter int W" is checked as it
-// stands, not elaborated. Naming it with Options.Tops still elaborates it, as
-// the caller asked.
-func needsOverride(def *sema.Definition) bool {
-	c, ok := def.Decl.(*ast.Container)
-	if !ok {
-		return false
-	}
-	for _, p := range c.Params {
-		if !p.IsLocal && p.DefaultExpr == nil {
-			return true
-		}
-	}
-	return false
 }

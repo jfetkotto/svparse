@@ -1,6 +1,8 @@
 package elab
 
 import (
+	"fmt"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -22,17 +24,6 @@ func (e *elaborator) checkPartSelects(d *Design) {
 		if n.Scope == nil || n.Env == nil {
 			return true
 		}
-		var body []ast.Decl
-		switch x := n.Decl.(type) {
-		case *ast.GenerateBlock:
-			body = x.Body
-		default:
-			if n.Def != nil {
-				if c, ok := n.Def.Decl.(*ast.Container); ok {
-					body = c.Body
-				}
-			}
-		}
 		key := keys.Key(n)
 		if key != "" && analysed[key] {
 			return true
@@ -43,24 +34,8 @@ func (e *elaborator) checkPartSelects(d *Design) {
 		}
 		e.capture()
 		inst := e.model.NewInstance(n.Env)
-		for _, decl := range body {
-			ast.Inspect(decl, func(x ast.Node) bool {
-				switch x := x.(type) {
-				case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
-					return false // elaborated as nodes of their own
-				case *ast.RangeSelect:
-					if x.Kind == ast.RangeColon || x.Right == nil {
-						return true
-					}
-					c, ds := inst.Eval(n.Scope, x.Right)
-					if len(ds) == 0 && c.Kind == sema.ConstInt && c.Int.IsKnown() {
-						if w, ok := c.Int64(); ok && w <= 0 {
-							e.errorf(diag.CodeInvalidExpression, "11.5.1", x.Right.Pos(), "the width of an indexed part-select must be positive, it is %d here", w)
-						}
-					}
-				}
-				return true
-			})
+		for _, decl := range n.Body() {
+			e.addAll(partWidths(inst, n.Scope, decl))
 		}
 		if key != "" && !inst.UsedHierarchy() {
 			analysed[key] = true
@@ -69,4 +44,34 @@ func (e *elaborator) checkPartSelects(d *Design) {
 		e.capturing = false
 		return true
 	})
+	e.checkIgnored(func(x ignored, inst *sema.Instance, _ bool) (ds []diag.Diagnostic) {
+		for _, item := range x.items() {
+			ds = append(ds, partWidths(inst, x.scope, item)...)
+		}
+		return ds
+	})
+}
+
+// partWidths finds the indexed part-selects in root, written in s, whose width is
+// not positive in inst.
+func partWidths(inst *sema.Instance, s *sema.Scope, root ast.Node) (out []diag.Diagnostic) {
+	const form = "the width of an indexed part-select must be positive, it is %d here"
+	ast.Inspect(root, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.GenerateIf, *ast.GenerateFor, *ast.GenerateCase, *ast.GenerateBlock:
+			return false // elaborated as nodes of their own
+		case *ast.RangeSelect:
+			if x.Kind == ast.RangeColon || x.Right == nil {
+				return true
+			}
+			c, ds := inst.Eval(s, x.Right)
+			if len(ds) == 0 && c.Kind == sema.ConstInt && c.Int.IsKnown() {
+				if w, ok := c.Int64(); ok && w <= 0 {
+					out = append(out, diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "11.5.1", Severity: diag.Error, Range: x.Right.Pos(), Message: fmt.Sprintf(form, w), Form: form})
+				}
+			}
+		}
+		return true
+	})
+	return out
 }

@@ -223,7 +223,6 @@ slang/assertionanalysis/sequences-with-uninitialized-local-variables	false-accep
 slang/assertionanalysis/sequences-with-uninitialized-output-locals	false-accept missing=4	slang-corpus/sequence-local-variable-flow
 slang/assertionanalysis/triggered-matched-clock-resolution	false-accept missing=11,14,16,18,20,31,32,33	svparse-assertion-without-clock-not-reported, slang-corpus/unsure
 slang/checker/assertion-ports-invalid-directions	wrong-line missing=3	slang-corpus/sequence-and-property-formal-rules
-slang/checker/binding-checker-errors	false-accept missing=14	slang-corpus/bind-rules
 slang/checker/checker-dynamic-access-restrictions	false-accept missing=16,17,20	slang-corpus/checker-reference-restrictions
 slang/checker/checker-formal-port-error-checking	false-accept missing=2	slang-corpus/checker-formal-rules, slang-corpus/sequence-and-property-formal-rules
 slang/checker/checker-function-restrictions	false-accept missing=19	slang-corpus/checker-body-rules
@@ -484,14 +483,12 @@ slang/expressionparsing/property-expression-parsing	wrong-line missing=8,9,10,12
 slang/expressionparsing/trailing-comma-after-a-single-concatenation-or-pattern-eleme	wrong-line extra=7,9,10,11	svparse-enum-declared-in-header-not-constant, slang-corpus/escaped-identifier-as-macro-name
 slang/hierarchy/accessing-program-objects-from-modules-is-disallowed	false-accept missing=7	slang-corpus/program-rules
 slang/hierarchy/anonymous-programs	wrong-line missing=29,30,34,39,41	slang-corpus/program-rules
-slang/hierarchy/bind-directives	false-reject extra=18	slang-corpus/bound-instance-not-visible-by-name
-slang/hierarchy/bind-targets-must-be-modules-or-interfaces-programs-cannot-b	false-reject extra=15	slang-corpus/bind-target-nested-module
+slang/hierarchy/bind-targets-must-be-modules-or-interfaces-programs-cannot-b	false-reject extra=13,14,15	slang lenient: a program is bound into an interface, where "the bind_instantiation shall be an interface_instantiation or a checker_instantiation" (LRM 23.11, footnote 4)
 slang/hierarchy/bind-type-param-that-only-resolves-in-the-target-scope	false-accept missing=14	slang-corpus/unsure
-slang/hierarchy/bind-underneath-another-bind	false-accept missing=14	slang-corpus/bind-rules
 slang/hierarchy/binds-exclude-type-references-from-generic-class-defaults	false-reject extra=16	slang-corpus/bind-target-nested-module
 slang/hierarchy/binds-with-invalid-qualified-type-params	false-accept missing=24,25	slang-corpus/unsure
 slang/hierarchy/binds-with-invalid-type-params	false-accept missing=16	slang-corpus/unsure
-slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37	slang-corpus/bind-target-nested-module
+slang/hierarchy/complex-binds-and-defparams-example	false-reject extra=37,39	slang-corpus/bind-target-nested-module; the bind that would add the q1 of line 39 is in a module that only the bind of line 37 puts in the design
 slang/hierarchy/defparam-fork-bomb-mitigation	wrong-line missing=3,7 extra=5	slang-corpus/infinitely-recursive-instantiation, slang-corpus/not-bugs
 slang/hierarchy/error-checking-in-uninstantiated-modules	wrong-line missing=14 extra=12	slang-corpus/concatenation-rules, slang-corpus/not-bugs
 slang/hierarchy/extern-module-missing-impl-errors	wrong-line missing=2,3,4,6,7 extra=12,14,16,18,19	slang-corpus/unsure, slang-corpus/extern-module-rules, slang-corpus/bind-target-nested-module and 1 more
@@ -506,7 +503,6 @@ slang/hierarchy/maybe-unknown-attribute-suppresses-unknown-module-errors	wrong-l
 slang/hierarchy/module-children-conditional-generate	false-reject extra=11	slang-corpus/not-bugs
 slang/hierarchy/more-bind-examples	false-reject extra=38	slang-corpus/bind-target-nested-module
 slang/hierarchy/name-conflict-bug	wrong-line missing=8	slang-corpus/system-task-argument-types
-slang/hierarchy/nested-modules-with-binds-parameterized-info-task	false-reject extra=7	slang-corpus/bind-target-nested-module
 slang/hierarchy/nested-modules-with-infinite-recursion-regress	wrong-line missing=4	slang-corpus/item-in-a-scope-that-cannot-hold-it
 slang/hierarchy/program-items-cannot-be-referenced-from-modules-except-by-de	false-accept missing=26,27,28	slang-corpus/program-rules
 slang/hierarchy/untaken-generate-block-instantiation	false-reject extra=3,23	slang-corpus/unsure
@@ -620,7 +616,6 @@ slang/memberparsing/attribute-parsing-with-space-in-end-token	wrong-line extra=4
 slang/memberparsing/attributes-disallowed-on-clocking-skew-and-signal-items	wrong-line extra=5,8,10	svparse-attribute-on-clocking-assertion-item-rejected, slang-corpus/not-bugs
 slang/memberparsing/attributes-on-generate-regions-are-allowed	false-accept missing=3	slang-corpus/attribute-placement
 slang/memberparsing/attributes-on-interface-extern-method-prototypes	false-accept missing=3,4	slang-corpus/interface-exported-subroutine-missing, slang-corpus/attribute-placement
-slang/memberparsing/bind-directive-parsing	wrong-line missing=6	the same damage, reported on other lines (slang-corpus/README)
 slang/memberparsing/checker-declaration-parsing	false-accept missing=3,4,5,8,11,15	svparse-undeclared-names-not-reported, slang-corpus/checker-body-rules, slang-corpus/checker-formal-rules
 slang/memberparsing/class-lifetime-is-allowed-but-ignored-in-1800-2017	false-accept missing=2	slang-corpus/class-lifetime-keyword
 slang/memberparsing/class-lifetime-is-error-in-1800-2023	false-accept missing=2	slang-corpus/class-lifetime-keyword
@@ -726,7 +721,7 @@ slang/port/ansi-port-initializers	false-accept missing=6	slang-corpus/initialize
 slang/port/clocking-blocks-in-modports	false-reject extra=43	svparse-clocking-block-property-not-found
 slang/port/concatenations-of-interconnect-nets-in-port-connections	wrong-line missing=8,9,11,13	slang-corpus/operator-operand-types, slang-corpus/interconnect-rules
 slang/port/duplicate-port-names	false-reject extra=2,3,4	slang-corpus/outer-name-hidden-by-later-declaration
-slang/port/empty-non-ansi-port	wrong-line extra=7	slang-corpus/not-bugs
+slang/port/empty-non-ansi-port	false-accept missing=8	slang-corpus/unsure
 slang/port/explicit-ansi-ports	wrong-line missing=11	slang-corpus/connection-list-rules
 slang/port/external-modport-connection	wrong-line missing=15,16	slang-corpus/modport-connection-mismatch, slang-corpus/modport-access-rules
 slang/port/generic-interface-ports	wrong-line missing=15	slang-corpus/modport-access-rules
@@ -900,7 +895,6 @@ slang/systemfunc/array-query-functions-errors	wrong-line missing=21,35,47 extra=
 slang/systemfunc/array-query-functions-on-instance-arrays	wrong-line missing=10,11,35 extra=33	svparse-module-without-parameter-default-elaborated-as-top, slang-corpus/unsure
 slang/systemfunc/array-reduction-method-errors	false-accept missing=5,6	slang-corpus/array-method-element-types
 slang/systemfunc/array-sort-reverse-method-errors	false-accept missing=7,8,9	svparse-too-few-or-many-arguments-not-reported, slang-corpus/array-method-element-types
-slang/systemfunc/assert-control-functions-referencing-instances	false-reject extra=20	slang-corpus/assertion-control-of-a-named-property
 slang/systemfunc/assertcontrol	false-accept missing=9,10,11,16	svparse-too-few-or-many-arguments-not-reported, slang-corpus/system-task-argument-types
 slang/systemfunc/assertcontrol-allows-empty-optional-arguments	false-accept missing=4,5,6,7,8	svparse-too-few-or-many-arguments-not-reported
 slang/systemfunc/assertion-control-of-sequence-and-property-declarations	wrong-line missing=12 extra=13	svparse-too-few-or-many-arguments-not-reported, slang-corpus/not-bugs

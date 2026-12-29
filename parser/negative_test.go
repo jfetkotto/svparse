@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -1194,4 +1195,68 @@ func TestEscapedIdentifierMatches(t *testing.T) {
 		"module m(a); input \\b ; endmodule",
 		"module m(\\a , a); input a; input \\a ; endmodule",
 	)
+}
+
+// Only a list of port names may leave an entry empty (LRM 23.2.2.1): a list of
+// declarations may not (LRM 23.2.2.2), and nothing else stands between the commas.
+func TestNullPorts(t *testing.T) {
+	mustReport(t,
+		"module m(input a, ); endmodule",
+		"module m(, input a); endmodule",
+		"module m(input a, , output b); endmodule",
+		"module m(, ; endmodule",
+		"module m(, (* x *) ); endmodule",
+		"module m(, .); endmodule",
+		"module m(, .(a)); input a; endmodule",
+	)
+	mustAccept(t, "module m(,); endmodule", "module m(a, ); input a; endmodule", "module m(, .a()); endmodule")
+	for src, want := range map[string][]int{
+		"module m; endmodule":              nil,
+		"module m(); endmodule":            nil,
+		"module m(,); endmodule":           {0, 1},
+		"module m(a,,b,); endmodule":       {1, 3},
+		"program m(,,); endprogram":        {0, 1, 2},
+		"interface m(.a(),); endinterface": {1},
+		"module m(input a, ); endmodule":   nil, // an error, not a port
+	} {
+		f, _ := parseSource("n.sv", src)
+		c, ok := f.(*ast.File).Decls[0].(*ast.Container)
+		if !ok || !slices.Equal(c.NullPorts, want) {
+			t.Errorf("%s: want null ports %v, got %+v", src, want, c)
+		}
+	}
+}
+
+// Only a bind_target_instance is a hierarchical name (LRM 23.11, Syntax 23-9).
+func TestBindTargetScopeIsAName(t *testing.T) {
+	mustReport(t,
+		"bind top.a : top.a chk u();",
+		"bind a[0] : top.a chk u();",
+		"module m; bind top.a[1] : b chk u(); endmodule",
+		"bind $root.top : top chk u();",
+		// One that is not complete is never dropped without a word.
+		"bind ;", "bind $root chk u();", "bind $root. ;", "bind top. ;", "bind m ;", "bind m : ;", "bind m : a, ;", "bind m : a, chk;",
+		"bind m chk;", "bind m chk u;", "bind m : a chk u;", "bind m assign x = 1;", "bind m chk u = 1;", "module m; bind n endmodule",
+	)
+	mustAccept(t,
+		"bind m : top.a, top.b[1].c chk u();",
+		"bind top.a[1] chk u();",
+		"bind $root.top.a chk u();",
+		"bind \\m.n : top.a chk u();",
+	)
+}
+
+// White space between the tokens of a bind target says nothing (LRM 5.3), but for that
+// which ends an escaped identifier (LRM 5.6.1).
+func TestBindTargetHasOneSpelling(t *testing.T) {
+	src := "bind m : top . x [ 0 ], $root.\n top.\\a.b [1].c, \\d .e, x[N + 1] chk u();"
+	toks, _ := preprocessor.Preprocess("t.sv", src, nil)
+	f, errs := Parse("t.sv", toks)
+	if len(errs) != 0 || len(f.Decls) != 1 {
+		t.Fatalf("got %v, errors %v", f.Decls, errs)
+	}
+	want := []string{"top.x[0]", "$root.top.\\a.b [1].c", "\\d .e", "x[N+1]"}
+	if b, ok := f.Decls[0].(*ast.Bind); !ok || !slices.Equal(b.Instances, want) {
+		t.Errorf("got %q, want %q", f.Decls[0].(*ast.Bind).Instances, want)
+	}
 }

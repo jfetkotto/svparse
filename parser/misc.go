@@ -226,48 +226,69 @@ func (p *parser) parseDefaultItem() ([]ast.Decl, bool) {
 }
 
 // parseBind parses "bind target [: inst, ...] instantiation;" (LRM 23.11), the
-// cursor on "bind".
+// cursor on "bind". One that is not complete is an error, and has no Inst: it
+// binds nothing, which must not go unsaid.
 func (p *parser) parseBind() ([]ast.Decl, bool) {
 	start := p.pos
 	p.advance()
 	n := &ast.Bind{}
-	var ok bool
-	if n.Target, ok = p.hierNameText(); !ok {
-		p.skipHeaderToSemiStrict("23.11")
-		n.Position = p.spanFrom(start)
-		return []ast.Decl{n}, true
-	}
-	if p.peek().Kind == token.KindColon {
-		p.advance()
-		for {
-			name, ok := p.hierNameText()
-			if !ok {
-				break
-			}
-			n.Instances = append(n.Instances, name)
-			if p.peek().Kind != token.KindComma {
-				break
-			}
-			p.advance()
-		}
-	}
-	if p.peek().Kind == token.KindIdent {
-		decls, _ := p.parseVariableOrInstantiation()
-		for _, d := range decls {
-			if inst, ok := d.(*ast.Instantiation); ok {
-				n.Inst = inst
-			}
-		}
-	} else {
-		p.skipHeaderToSemiStrict("23.11")
-	}
+	p.parseBindParts(n, start)
 	n.Position = p.spanFrom(start)
 	return []ast.Decl{n}, true
 }
 
-// hierNameText consumes "a.b[3].c" and returns its text.
-func (p *parser) hierNameText() (string, bool) {
+func (p *parser) parseBindParts(n *ast.Bind, start int) {
+	expected := func(what string) {
+		p.errorf(p.peek(), "23.11", "expected %s, found %s", what, describeTok(p.peek()))
+		had := len(p.errs)
+		p.skipHeaderToSemiStrict("23.11")
+		p.errs = p.errs[:had] // the same damage
+	}
+	var ok bool
+	if n.Target, ok = p.bindTargetText(); !ok {
+		expected("the target of the bind")
+		return
+	}
+	if p.peek().Kind == token.KindColon {
+		if p.pos > start+2 {
+			// Only a bind_target_instance is a hierarchical name; before the
+			// ':' stands a bind_target_scope.
+			p.softErrorf(p.toks[start+1], "23.11", "the target before ':' is the name of a module or interface, not a hierarchical name")
+		}
+		for more := true; more; more = p.peek().Kind == token.KindComma {
+			p.advance() // ':' or ','
+			name, ok := p.bindTargetText()
+			if !ok {
+				expected("the name of an instance to bind into")
+				return
+			}
+			n.Instances = append(n.Instances, name)
+		}
+	}
+	if p.peek().Kind != token.KindIdent {
+		expected("the instantiation to bind")
+		return
+	}
+	at, had := p.peek(), len(p.errs)
+	decls, _ := p.parseVariableOrInstantiation()
+	for _, d := range decls {
+		if inst, ok := d.(*ast.Instantiation); ok {
+			n.Inst = inst
+		}
+	}
+	if n.Inst == nil && len(p.errs) == had {
+		p.errorf(at, "23.11", "what a bind adds is an instance, \"%s name (...);\"", at.Text)
+	}
+}
+
+// bindTargetText consumes "a.b[3].c", or that after "$root." (LRM A.9.3), and
+// returns its text.
+func (p *parser) bindTargetText() (string, bool) {
 	start := p.pos
+	if t := p.peek(); t.Kind == token.KindSystemIdent && t.Text == "$root" && p.peekAt(1).Kind == token.KindDot && p.peekAt(2).Kind == token.KindIdent {
+		p.advance()
+		p.advance()
+	}
 	if p.peek().Kind != token.KindIdent {
 		return "", false
 	}
@@ -276,7 +297,7 @@ func (p *parser) hierNameText() (string, bool) {
 		switch p.peek().Kind {
 		case token.KindDot:
 			if p.peekAt(1).Kind != token.KindIdent {
-				return textOf(p.toks[start:p.pos]), true
+				return targetText(p.toks[start:p.pos]), true
 			}
 			p.advance()
 			p.advance()
@@ -287,9 +308,27 @@ func (p *parser) hierNameText() (string, bool) {
 				p.advance()
 			}
 		default:
-			return textOf(p.toks[start:p.pos]), true
+			return targetText(p.toks[start:p.pos]), true
 		}
 	}
+}
+
+// targetText is the text of toks, a hierarchical name, without the white space that
+// may stand between its tokens (LRM 5.3), so that a name has one spelling. It is kept
+// where it ends an escaped identifier (LRM 5.6.1), and between the words of an index.
+func targetText(toks []preprocessor.Token) string {
+	var b strings.Builder
+	for i, t := range toks {
+		if i > 0 && (strings.HasPrefix(toks[i-1].Text, `\`) || isWord(toks[i-1].Text) && isWord(t.Text)) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(t.Text)
+	}
+	return b.String()
+}
+
+func isWord(s string) bool {
+	return s != "" && (s[0] == '_' || '0' <= s[0] && s[0] <= '9' || 'a' <= s[0]|0x20 && s[0]|0x20 <= 'z')
 }
 
 // elabTaskNames are the elaboration system tasks LRM 20.10.1 allows as module

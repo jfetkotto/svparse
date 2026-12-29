@@ -23,11 +23,17 @@ note under it. The history of how v2.0.1 was built is in git.
       what rests on them, where it had the defaults (`Env.Outer`, `Env.home` in
       `sema`). What is shared between instances (bodies, specialization keys, the
       test for recursion) tells the outer values apart.
-- [ ] `feature/implicit-instances-of-nested-modules`: a nested module with no
-      ports that nothing instantiates "shall be implicitly instantiated once with
-      an instance name identical to the module name" (LRM 23.4). svparse does not
-      elaborate it: `module o; module i; $error("i"); endmodule endmodule` says
-      nothing. slang reports it.
+- [x] `feature/implicit-instances-of-nested-modules`: a nested module or program
+      with no ports that nothing instantiates has one instance, named as itself
+      (LRM 23.4, 24.3), which `defparam i.P` and `i.x` reach. An instantiation
+      anywhere in the text is one, also in a block that is not there or in the
+      module itself (LRM 23.3.1). One with a parameter that has no default has
+      none (LRM 6.20.1), nor has an interface (LRM 25.3).
+- [ ] `bugfix/top-level-module-named-as-a-nested-one`: `module i; $error("i");
+      endmodule module o; module i; endmodule i u(); endmodule`: `u` is of the
+      nested `i`, so the other is a top-level module (LRM 23.3.1), but it is
+      taken for instantiated by its name and nothing of it is elaborated. slang
+      elaborates it.
 - [x] `bugfix/size-checks-with-the-defaults`: sizes and values that rest on a
       parameter are judged with those of each instance, selected generate block
       and specialization, not the defaults (LRM 23.10): assignment patterns (LRM
@@ -64,9 +70,11 @@ note under it. The history of how v2.0.1 was built is in git.
       `m` of `mm #(5)` has the size for the defaults, without a word. A
       hierarchical name is legal there: LRM 20.6.2 makes `$bits` a constant for a
       fixed-size type, does not evaluate the operand, and does not forbid the name
-      as LRM 6.23 does in `type()` and 20.6.1 in `$typename`; slang rejects it. A
-      member `logic [$bits(s.x)-1:0] q;` of a class has the right size in its own
-      module, and no known one from outside (`m.k.q`), where nothing is judged that
+      as LRM 6.23 does in `type()` and 20.6.1 in `$typename`; slang rejects it.
+      So has `$bits(i.x)` by the implicit instance of a nested module (LRM 23.4)
+      whose parameter a defparam sets; by an explicit instance `u` of one,
+      `$bits(u.x)`, the parameter is said to have no value. A member `logic
+      [$bits(s.x)-1:0] q;` of a class has the right size in its own module, and no known one from outside (`m.k.q`), where nothing is judged that
       rests on it (`displaced` in `sema/bind.go`).
 - [ ] `bugfix/names-with-no-type-by-path`: types of two instances are called
       different (LRM 6.19.3, 6.22) only where both paths begin at a known place and
@@ -108,7 +116,25 @@ note under it. The history of how v2.0.1 was built is in git.
       is a false error of two drivers, and with a default of 1 and an override of
       0 the real one is missed. The same holds for part-selects and loop bounds.
       The drivers of a module are gathered over its whole body, so this needs a
-      pass per instance.
+      pass per instance. `Model.NestedDrivers` is one for the writes of nested
+      modules that only elaboration places (LRM 23.4). Left for the rest, with
+      `int v` and `logic [7:0] e` in `top`:
+      - false: `for (genvar g = 0; g < 0; g++) assign v = 1;` beside `assign v =
+        2;` (LRM 27.4), and `module i #(int N = 0); assign e[N] = 1; endmodule i
+        #(1) u();` beside `assign e[0] = 1;`.
+      - missed: `if (1) assign v = 1;` beside `assign v = 2;` (LRM 27.5), `for
+        (genvar g = 0; g < 2; g++) assign v = 1;` by itself, `module i; if (1)
+        assign v = 1; endmodule i u();` beside `assign v = 2;`, and an `e[N]`
+        that overlaps another write only by an override.
+      - missed, though reported when the defaults decided: `NestedDrivers` takes
+        no index for known that rests on an overridable parameter, as in `module
+        top #(int P = 1); ... module i; assign e[P] = 1; endmodule if (1) i u();
+        assign e[P] = 1;`.
+- [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
+      drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
+      (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
+      23.11) are not compared with the other drivers of the variable or uwire
+      net. slang reports each.
 - [ ] `bugfix/patterns-where-nothing-judges-them`: a wrong number of items (LRM
       10.9) is not reported, with or without parameters, for a pattern in a port
       connection (`u(.x('{1, 1}))`), an argument of a task or method
@@ -121,7 +147,8 @@ note under it. The history of how v2.0.1 was built is in git.
       subroutine is found upward by its bare name (LRM 23.8.1): `module s; logic
       [2:0] v; initial f(v); endmodule` instantiated in a module with a
       parameter N and an `f(ref logic [N-1:0] x)`. Nor is one whose formal or
-      actual has unpacked dimensions, with or without parameters, nor one of a
+      actual has unpacked dimensions or is a string or an unpacked structure,
+      with or without parameters, nor one of a
       class in the compilation unit that calls by a hierarchical name.
 - [ ] `bugfix/specializations-named-elsewhere`: the body of a class is not
       judged with the values of a specialization that only an expression names
@@ -214,17 +241,155 @@ note under it. The history of how v2.0.1 was built is in git.
       data_type).
 - [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
       ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
-- [ ] `bugfix/nested-module-checked-as-part-of-the-outer`: the assignment and
-      part-select checks of a module also go over the bodies of the modules
-      nested in it, looking names up in the outer scope and with the defaults of
-      the nested module's parameters (LRM 23.4, 23.9), besides checking each
-      nested instance. `module o; typedef enum {A} e_t; e_t q; module i; int q;
-      assign q = 3; endmodule i u(); endmodule` gives a false error that 3 needs
-      a cast (LRM 6.19.3), and `initial c.m = 1` with `c` declared in the nested
-      module one that `c.m` is not declared. A `defparam u.P = 2;` in a nested
-      module that declares `u` is one too ("u.P" is not declared, LRM 23.10.1).
-      The lint rules do the same with the right scope but the defaults. A nested
-      module nothing instantiates is checked only this way.
+- [x] `bugfix/nested-module-checked-as-part-of-the-outer`: a nested module,
+      interface or program is an element of its own: what goes over the body of
+      an instance leaves it out (`Node.Body` in `elab`), for assignments,
+      part-selects, enums and lint alike, and its instances are checked with
+      their own names and values (LRM 23.4, 23.9). In one that has no instance
+      only what is wrong whatever the parameters are is reported.
+- [ ] `bugfix/nested-element-with-no-instance`: in a nested module that has no
+      instance an error is not reported where a parameter decides the size of a
+      type that is wrong with any size (`int z [V]; string a; initial a = z;`
+      with a V that has no default, LRM 7.6), or a select is wrong for each value
+      (`v8[1 +: V-W]` with `V = W` around it, LRM 11.5.1). The lint rules that need
+      types and drivers do not look into such a module.
+- [ ] `bugfix/drivers-of-several-instances`: a nested module that assigns a
+      variable of the one around it drives it once for each of its instances:
+      `module top; int v; module i; assign v = 1; endmodule i a(); i b();
+      endmodule` has two continuous assignments to v (LRM 6.5, 23.4), which is not
+      reported. slang reports it for some generate constructs only. So too for the
+      instances of an outer module that write a variable of a package or of
+      `$unit`.
+- [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
+      instance, written from outside, are not compared: `assign i.x = 1; assign i.x
+      = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,
+      23.6). slang reports them.
+- [ ] `bugfix/drivers-of-a-variable-named-by-scope`: two drivers of a variable
+      named by its scope are not compared: `package p; int v; endpackage module
+      top; assign p::v = 1; assign p::v = 2; endmodule`, and the same with
+      `$unit::v` (LRM 6.5, 26.3). By the bare name they are. slang reports both.
+- [ ] `bugfix/drivers-in-a-subroutine`: a function or task that writes a variable
+      with a continuous assignment, `int v; function void f(); v = 1; endfunction
+      assign v = 2;`, is not reported, whether something calls it or not (LRM
+      6.5). slang reports each.
+- [ ] `bugfix/assign-to-an-instance-in-a-block`: a write to a whole instance is
+      reported by the source check only where that is certain to be one (LRM
+      10.4). Missed, where slang reports each: an instance in a generate block
+      (`g.u = 1`, `g[0].u = 1`) or in an element of an instance array (`u[1].v =
+      1`), a module declared in the nested one that `u` is of (`u.j = 1`), and a
+      module connected to an output (`d x(.o(top.a));`).
+- [ ] `bugfix/virtual-nested-interface`: `virtual ii v;` with `ii` an interface
+      nested in the module around it is a false error, "not an interface" (LRM
+      25.9, 23.4). Already so on devel.
+- [ ] `bugfix/bound-name-imported-by-use`: `import p::*; initial c = 1;` in `m`
+      imports `c`, so `bind top.u chk c();` into an `m` clashes with it (LRM
+      23.11, 26.3), which is not reported. An explicit import and an implicit
+      net are. slang reports each.
+- [ ] `perf/binds-into-many-instances`: binds take longer to elaborate than they
+      did before nested targets: 60 into 10,000 instances (600,000 bound ones)
+      2.0 s against 1.2 s, 400 into 500 instances 2.9 s against 1.5 s, and 4,000
+      into one module each 0.8 s against 0.56 s. The last grows faster than the
+      number of binds, and did before.
+- [ ] `bugfix/nested-module-name-hidden-by-a-block`: with `if (1) begin : f end`
+      in the scope of `f u();`, or one between it and the nested module `f`, the
+      name is not found to be that of the nested module: the instance is of an
+      unknown module, or of a top-level `f`. slang passes over the block. LRM
+      3.13 has both names in one name space and 23.9 takes the nearest, so it is
+      not clear that this is legal.
+- [ ] `bugfix/write-by-an-upward-name-of-several-scopes`: `ram.q = 1` in a module
+      `drv`, where `q` is an instance, a parameter or a task of the top-level
+      module `ram`, is reported only if no other scope is called `ram`: with one,
+      only elaboration knows which is meant (LRM 23.8), and it does not look at
+      what a write ends at.
+- [ ] `bugfix/clockvar-in-a-port-connection`: a clockvar connected to a port of an
+      instance, also a bound one, is not checked: `chk c(cb.q);` writes `cb.q` by
+      a continuous assignment if the port is an output, which only a synchronous
+      drive may (LRM 14.16, 23.3.3.2), and reads it if the port is an input,
+      which is illegal of an output clockvar (LRM 14.3). Nor is an output port
+      connected to the clocking signal `q` itself (LRM 14.16.2). slang reports
+      each.
+- [ ] `bugfix/blocks-that-lack-an-upward-name`: with `begin : i int x; ... i.y`,
+      where the instance above is called `i` and has a `y`, LRM 23.8 step a makes
+      the block the one meant, an error. It is reported only if no scope further
+      out has the name, as slang does; a write is reported (LRM 10.4).
+- [ ] `bugfix/names-from-the-root-that-are-not-checked`: `$root.top.g[1].x` and
+      `u[1].x`, with an index, that lead nowhere, a name through a generate block
+      that is not there, `$root.top` alone as a value, and `$root.m.x` in a nested
+      element with no instance if `m` is no top are not reported (LRM 23.6).
+      slang reports the first three.
+- [ ] `feature/statement-labels-as-scopes`: `l: begin int x; ... end` and `l: for
+      (int i = 0; ...)` name the block `l`, and any other statement with a label
+      is in a block of that name (LRM 9.3.5), but the model has no scope for it.
+      So nothing of what a name goes on to after a label is checked.
+- [ ] `bugfix/names-by-the-function-they-are-in`: `f.y` in `function int f`, which
+      has no `y`, is not reported. Only a structure or union returned has members
+      (LRM 13.4.1). slang reports it.
+- [ ] `bugfix/edge-in-a-list-of-arguments-as-source`: `A0(00 or edge 0);` is printed
+      as `A0(00 or @(edge 0));`, which is a syntax error (found by
+      `FuzzParseStmtNeverPanics`).
+- [ ] `bugfix/automatic-variables-by-a-block-name`: in an automatic subroutine or a
+      class method, `begin : b int x; b.x = 1; end` names an automatic variable
+      hierarchically (LRM 6.21), which is reported only for a name that begins at
+      the subroutine. slang reports it.
+- [ ] `bugfix/interface-by-a-hierarchical-name`: `chk k(top.c);`, with an interface
+      instance `c` in `top`, is said to connect no interface instance, a false
+      error, also with a bound `c`. slang accepts it (LRM 25.3, 23.6).
+- [ ] `feature/constant-index-in-a-bind-target`: `bind top.x[0+1] chk c();` is an
+      unknown target: only an index that is a number is understood, though it is
+      a constant expression (LRM A.9.3).
+- [ ] `bugfix/bind-instantiates-its-own-target`: `module k; endmodule bind k k
+      c();` in `top`, with no other instance of `k`, gives `k` its implicit
+      instance and then reports `top.k.c` as underneath a bound one. Taken as
+      written in `k`, the instantiation leaves `k` with no implicit instance
+      (LRM 23.4, 23.11), so there is nothing to bind into; slang does that. The
+      clause does not settle it. `bind top.k k c();` is accepted and binds.
+      Two that make each other's target are alike: `module a; endmodule module
+      b; bind a c p(); endmodule module c; bind a b q(); endmodule` in `top`
+      reports each directive twice, and slang accepts it.
+- [ ] `bugfix/bind-clash-in-a-module-with-no-instance`: `bind m chk c(); bind m
+      chk c();` is reported only if the design has an instance of `m`, though
+      the names clash whatever it is (LRM 23.11). slang reports it.
+- [ ] `bugfix/extern-non-ansi-header-connections`: with `extern module m(a, b);
+      module m(.*); input a; output b; endmodule`, the example of LRM 23.5, only
+      the number and names of the connections of `m u(x, y);` are checked. The
+      ports are no symbols of the module, so a width or direction that is wrong,
+      or an expression at a null port, is not reported.
+- [ ] `bugfix/extern-declaration-visibility`: an extern declaration nested in one
+      module is compared with a module of the same name in another, though it is
+      visible only where it is declared (LRM 23.5): `module a; extern module
+      i(input x); ... endmodule module b; module i; endmodule endmodule` is a
+      false error. Already so on devel.
+- [ ] `bugfix/bind-into-a-program`: a program is no bind target (LRM 23.11), but
+      `bind pg chk c();` and `bind top.a chk c();` with `a` an instance of the
+      program `pg` are accepted. slang reports the second.
+- [ ] `bugfix/names-in-uninstantiated-modules-with-a-bind`: in a nested module with
+      no instance a hierarchical name that leads nowhere is not reported when the
+      design has any bind directive, which may add the name (LRM 23.6, 23.11).
+- [x] `bugfix/fuzz-check-names-instances`: `FuzzCheckNames` fails on
+      `checker s endclass;s(0)0`: the `invalid-instance` that `CheckNames` reports
+      is right, as s has no ports (LRM 17.3), and was missing from the codes the
+      test allows.
+- [ ] `bugfix/bind-clash-in-an-uninstantiated-module`: `module m; endmodule bind m a
+      u(); bind m a u();` declares u twice in m (LRM 23.11), which is not reported
+      if m has no instance. slang does not report it either.
+- [ ] `bugfix/nested-module-in-a-generate-block`: `if (1) begin module i;
+      endmodule end` is accepted: a `generate_item` is no module, interface or
+      program declaration (LRM A.4.2, A.1.4). slang reports it.
+- [ ] `bugfix/expression-for-a-null-port`: `module i(,); endmodule` and `i u(1,);`
+      is accepted. slang reports an expression given for a null port; the LRM
+      (23.2.2.1, 23.3.2.1) says nothing of it.
+- [ ] `bugfix/unused-in-nested-modules`: the lint rules for unused and undriven
+      signals, parameters and typedefs do not look at what a nested module
+      declares (LRM 6.5, 23.4).
+- [ ] `bugfix/program-signal-from-outside`: `module top; int y; program p; int x;
+      endprogram assign y = p.x; endmodule` is not reported: a program's
+      variables are referred to only inside programs (LRM 24.3). slang reports it.
+- [ ] `bugfix/implicit-net-by-path`: `u.q` of an instance `u` of `module m; assign
+      q = 1'b1; endmodule` is a false error that the name cannot be resolved,
+      though q is a net of m (LRM 6.10, 23.6). slang accepts it.
+- [ ] `bugfix/string-literal-to-an-unpacked-array`: `int a [3]; initial a = "s";`
+      is not reported: only an unpacked array of bytes takes a string literal
+      (LRM 5.9, 7.6). slang reports it.
 - [ ] `bugfix/nested-interface-used-as-a-type`: an interface declared in a module
       is not found as the type of an interface port of another module nested
       there, `module c (nif z);`, whose `z.d` is then not declared, nor for
@@ -494,7 +659,7 @@ note under it. The history of how v2.0.1 was built is in git.
       so `#(int A = 1, B = 2)` gives `B` the type `int` and
       `#(localparam int A = 1, B = 2)` makes `B` local, so an override is
       reported (LRM 6.20.1, 6.20.4, A.2.1.1).
-- [ ] `bugfix/wildcard-module-body-parameters`: the body parameters of a
+- [x] `bugfix/wildcard-module-body-parameters`: the body parameters of a
       `module m(.*)` whose extern declaration has a parameter port list are
       local, and an override of one is not reported (LRM 6.20.1, 23.5).
 - [x] `bugfix/event-control-star-with-space`: `@( *)` is rejected; white space is
@@ -722,12 +887,26 @@ note under it. The history of how v2.0.1 was built is in git.
       parameters give (with `core #(4) c` and `logic [W-1:0] pc`, W = 8),
       and an upward `.x(c.pc)` gets no type at all, so `port-width-mismatch`
       is missed for both (LRM 23.3.3, 23.6, 23.8). slang `-Wconversion`
-      reports both. Already so on devel.
+      reports both. The same gives a false error on legal code: `module top;
+      module i #(int P = 1); int q [P]; endmodule defparam i.P = 4; sub s(.p(i.q));
+      endmodule` with an `int p [4]` port is said to connect an `int [0:0]`, and so
+      is an explicit `i #(4) u();` with `.p(u.q)`. Leaving such a type unjudged
+      would lose the true errors of the default size: the connections have to be
+      typed again once there is a hierarchy. Already so on devel.
 - [ ] `bugfix/defparam-anywhere`: a defparam whose target is not below the
       module that writes it (`defparam top.w.s.W = 4;` in a sibling `core`)
       is not applied (LRM 23.10.1: any instance throughout the design). slang
       applies it. A fix must also stop takeover of the target's body when
-      such a defparam changes. Already so on devel.
+      such a defparam changes. Already so on devel. The implicit instance of a
+      nested module (LRM 23.4) misses it too, so that a check of its default
+      value may report what the design does not have.
+- [ ] `bugfix/upward-name-with-a-generate-index`: `g[1].x` in a module that is
+      instantiated beside `for (genvar i = 0; i < 2; i++) begin : g int x; end` is
+      reported as not declared, read or written. The upward search finds generate
+      blocks by name (LRM 23.8 b, 27.4), and slang accepts it.
+- [ ] `bugfix/missing-name-reported-twice`: `int r = a.c.y;` with a generate block
+      `a` that has no `c` gives two errors at one position, for `a.c` and for
+      `a.c.y` (LRM 23.6).
 - [ ] `bugfix/package-hierarchical-reference`: a hierarchical name in a
       package other than a variable's whole initializer (`localparam int K =
       $bits(top.c.pc);` in a package) is accepted, though LRM 26.2 forbids
@@ -1089,8 +1268,16 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/bind-target-instance-relative-path`: `module top; tgt t();
       bind t chk u(); endmodule` reports that the bind target `t` matches no
       module or instance; slang binds into `top.t` (LRM 23.11:
-      `bind_target_instance` is a hierarchical identifier). Needs a reading
-      of where that name is resolved from.
+      `bind_target_instance` is a hierarchical identifier). So does each name of
+      a list, `bind tgt : t chk u();`. Needs a reading
+      of where that name is resolved from. A name in a list that leads nowhere
+      from the top is looked for in each instance of the module instead, which
+      the LRM does not say, and which binds into an instance of another module:
+      `bind mid : k chk c();` with `leaf k();` in `mid` binds into each `k`, where
+      slang reports the name. Another case is a silent wrong result: with `top2 sub();
+      sub s(); bind sub chk c();` in `top`, where `sub` is an instance and a
+      module, `c` is bound into `top.s`, and LRM 23.11 says that such a name
+      means the instance (slang: `top.sub`).
 - [ ] `bugfix/forward-typedef-resolved-by-type-parameter`: `typedef T;
       localparam type T = byte;` in a module is accepted, the forward typedef
       completed by the type parameter; slang reports that the forward

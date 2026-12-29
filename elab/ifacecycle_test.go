@@ -171,7 +171,7 @@ func TestLongerInterfaceCyclesEnd(t *testing.T) {
 		{"hierarchical", bus + "module A; bus s(A.s); endmodule", 1},
 		{"from the root", bus + "module A; bus s($root.A.s); endmodule", 1},
 		{"upward", bus + "module B; bus s(A.t); endmodule\nmodule A; bus t(b.s); B b(); endmodule", 2},
-		{"bound into itself", "interface leaf; endinterface\n" + bus + "module A; leaf l(); bus s(l); endmodule\nbind bus bus x(x);", 1},
+		{"bound into itself", "interface leaf; endinterface\n" + bus + "module A; leaf l(); bus s(l); endmodule\nbind bus bus x(x);", 2}, // the other is LRM 23.11: x is a bus too
 		{"instantiates itself", "interface bus; bus x(); endinterface\nmodule A; bus s(); endmodule", 1},
 	} {
 		for _, opts := range []Options{{}, {CheckAssignments: true}} {

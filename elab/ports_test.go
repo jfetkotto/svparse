@@ -891,3 +891,28 @@ endmodule`
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// A module with "(.*)" has the ports that its extern declaration lists, also where
+// that only names them and the body declares them (LRM 23.5).
+func TestConnectionsToListedExternPorts(t *testing.T) {
+	const m = "module m(.*); input a; output b; assign b = a; endmodule\nmodule top; wire x, y;\n"
+	for _, r := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"by order", "extern module m(a, b); " + m + "m u(x, y); endmodule", nil},
+		{"by name", "extern module m(a, b); " + m + "m u(.a(x), .b(y)); endmodule", nil},
+		{"a null port", "extern module m(a, , b); " + m + "m u(x, , y); endmodule", nil},
+		{"one too many", "extern module m(a, , b); " + m + "m u(x, , y, x); endmodule", []string{"too-many-ports"}},
+		{"another name", "extern module m(a, b); " + m + "m u(.a(x), .c(y)); endmodule", []string{"unknown-port"}},
+	} {
+		_, ds := elaborate(t, r.src, Options{})
+		var got []string
+		for _, d := range ds {
+			got = append(got, d.Code)
+		}
+		if !slices.Equal(got, r.want) {
+			t.Errorf("%s: %v, want %v\n%v", r.name, got, r.want, ds)
+		}
+	}
+}

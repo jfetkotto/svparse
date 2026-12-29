@@ -776,7 +776,7 @@ func (w *nameWalker) Visit(n ast.Node) ast.Visitor {
 		w.c.importRules(w.scope, n)
 		return nil
 	case *ast.Bind:
-		w.c.bindRules(n)
+		w.c.bindRules(w.scope, n)
 		return nil
 	case *ast.Specify:
 		w.c.specifyRules(w.scope, n)
