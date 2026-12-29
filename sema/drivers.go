@@ -299,13 +299,14 @@ type Drivers struct {
 	done map[writeKey]bool
 	// around holds what guards found.
 	around map[*write][]guard
-	evals  int // see maxIndexEvals
+	// evals is what is left of maxIndexEvals for each write that has come to it.
+	evals map[*write]*int
 }
 
 // Drivers gathers what elaboration has to judge, or as much as it can until
 // stopped comes to be true. It is nil if there is nothing.
 func (m *Model) Drivers(stopped func() bool) *Drivers {
-	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, evals: maxIndexEvals}
+	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, evals: map[*write]*int{}}
 	outside := map[*Symbol][]write{}
 	var order []*Symbol
 	for _, def := range m.comp.Definitions() {
@@ -382,7 +383,7 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 	in := make([]*checker, len(places)) // made as they are needed
 	at := func(i int) *checker {
 		if in[i] == nil {
-			in[i] = &checker{m: d.m, in: d.m.NewInstance(places[i].Env), quiet: true, evals: &d.evals}
+			in[i] = &checker{m: d.m, in: d.m.NewInstance(places[i].Env), quiet: true}
 		}
 		return in[i]
 	}
@@ -398,12 +399,15 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 			continue
 		}
 		ws := make([]placedWrite, 0, n)
+		spans := maxVariableSpans
 		for i, p := range places {
 			for _, k := range v.by[p.Scope] {
 				w := &v.writes[k]
 				path := w.path
 				if w.open {
-					path = at(i).closePath(w)
+					c := at(i)
+					c.evals, c.spans = d.evalsOf(w), &spans
+					path = c.closePath(w)
 				}
 				ws = append(ws, placedWrite{w, path, i})
 			}
@@ -429,6 +433,17 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 		}
 	}
 	return out
+}
+
+// evalsOf is what is left for w of maxIndexEvals.
+func (d *Drivers) evalsOf(w *write) *int {
+	left := d.evals[w]
+	if left == nil {
+		left = new(int)
+		*left = maxIndexEvals
+		d.evals[w] = left
+	}
+	return left
 }
 
 // guards is checker.guards, kept for the next instance.

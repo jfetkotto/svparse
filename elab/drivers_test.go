@@ -359,6 +359,21 @@ func TestDriversLeftToElaboration(t *testing.T) {
 	}
 }
 
+// TestDriversWhateverElseCosts has a conflict in one module beside others with many
+// loop iterations to go through, before it and in many instances. What those cost
+// must not hide it.
+func TestDriversWhateverElseCosts(t *testing.T) {
+	for _, index := range []string{"2*i + N", "i ^ N"} {
+		src := "module a #(int N = 0) (output logic [16383:0] e); always_comb for (int i = 0; i < 4000; i++) e[" + index + "] = 1; assign e[16000] = 0; endmodule\n" +
+			"module z #(int N = 2) (output logic [9:0] e); always_comb for (int i = 0; i < 4; i++) e[i ^ N] = 1;\n assign e[3] = 0; endmodule\n" +
+			"module top; logic [9:0] q; logic [16383:0] w [300]; for (genvar g = 0; g < 300; g++) a #(g) u(w[g]); z #(1) y(q); endmodule"
+		_, ds := elaborate(t, src, Options{})
+		if len(ds) != 1 || ds[0].Code != diag.CodeMultipleDrivers || ds[0].Range.Line != 2 {
+			t.Errorf("%s: got %v", index, ds)
+		}
+	}
+}
+
 // BenchmarkNestedDrivers elaborates many instances of a module in which a nested
 // one, of a generate block, writes a variable of the module (LRM 6.5, 23.4).
 func BenchmarkNestedDrivers(b *testing.B) {

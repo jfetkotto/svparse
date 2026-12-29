@@ -6,9 +6,11 @@ import (
 
 // An assignment in a branch that a constant condition does not take, or in a loop
 // that runs no iteration, is never made: "if (N) v = 1;" writes nothing where N is
-// 0. The LRM does not say whether it counts as a driver of v all the same (LRM 6.5
-// has "writing to", 9.2.2.2 "written on the left-hand side of assignments"), and
-// slang does not take it for one, so nothing is reported for its sake. Few
+// 0. The LRM does not address constant conditions in procedural code here. Its rule
+// for always_comb is that "The variables assigned on the left-hand side of
+// assignments shall not be assigned by any other process" (LRM 9.2.2.2), and it
+// makes no exception for an assignment that is never run, nor says that one counts.
+// svparse takes the quiet reading, that it is no driver, as slang does. Few
 // variables have two drivers, so this is looked into only for those that do.
 
 // guard is an if, case or for statement around a write.

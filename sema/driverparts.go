@@ -19,11 +19,6 @@ import (
 // maxIndexValues bounds the values an index is worked out for.
 const maxIndexValues = 4096
 
-// maxIndexEvals bounds the values worked out for the indexes with loop variables
-// in all the instances of one elaboration, which has the loops of each iteration
-// of a generate loop to go through. Those beyond it are not known.
-const maxIndexEvals = 1 << 20
-
 // span is an inclusive range of indexes.
 type span struct{ lo, hi int64 }
 
@@ -261,12 +256,8 @@ func isOpen(path []step) bool {
 // variables in it.
 func (c *checker) rangeSpans(s *Scope, x *ast.RangeSelect) ([]span, bool) {
 	var out []span
-	ok := c.eachLoopValue(s, []ast.Expr{x.Left, x.Right}, func(env *Env) bool {
-		l, lok := c.evalIndex(s, x.Left, env)
-		r, rok := c.evalIndex(s, x.Right, env)
-		if !lok || !rok {
-			return false
-		}
+	ok := c.eachLoopValue(s, []ast.Expr{x.Left, x.Right}, func(v []int64) bool {
+		l, r := v[0], v[1]
 		if x.Kind != ast.RangeColon && (r <= 0 || r > maxIndex || l > maxIndex || l < -maxIndex) {
 			return false // no part at all, an error of its own (LRM 11.5.1)
 		}
@@ -276,10 +267,11 @@ func (c *checker) rangeSpans(s *Scope, x *ast.RangeSelect) ([]span, bool) {
 		case ast.RangeMinus:
 			l, r = l-r+1, l
 		}
-		out = append(out, span{min(l, r), max(l, r)})
+		out = addSpan(out, span{min(l, r), max(l, r)})
 		return true
 	})
-	return joinSpans(out), ok
+	out = joinSpans(out)
+	return out, ok && spend(c.spans, len(out))
 }
 
 // maxIndex is more than any index of a vector or array there can be.
@@ -308,26 +300,12 @@ func joinSpans(spans []span) []span {
 // variables in it.
 func (c *checker) indexSpans(s *Scope, e ast.Expr) ([]span, bool) {
 	var out []span
-	if id, ok := unparen(e).(*ast.Ident); ok {
-		if vars := loopVars(s, []ast.Expr{id}); len(vars) == 1 {
-			vs, ok := c.loopValues(vars[0]) // nothing to evaluate
-			for _, v := range vs {
-				if n := len(out); n > 0 && (v == out[n-1].hi+1 || v == out[n-1].hi) {
-					out[n-1].hi = v
-				} else {
-					out = append(out, span{v, v})
-				}
-			}
-			out = joinSpans(out)
-			return out, ok && len(vs) > 0 && c.spend(len(out))
-		}
-	}
-	ok := c.eachLoopValue(s, []ast.Expr{e}, func(env *Env) bool {
-		v, ok := c.evalIndex(s, e, env)
-		out = append(out, span{v, v})
-		return ok
+	ok := c.eachLoopValue(s, []ast.Expr{e}, func(v []int64) bool {
+		out = addSpan(out, span{v[0], v[0]})
+		return true
 	})
-	return joinSpans(out), ok
+	out = joinSpans(out)
+	return out, ok && spend(c.spans, len(out))
 }
 
 // evalIndex is the value of e in the checker's instance, or in env, one of it
@@ -344,16 +322,6 @@ func (c *checker) evalIndex(s *Scope, e ast.Expr, env *Env) (int64, bool) {
 		return 0, false
 	}
 	return v.Int64()
-}
-
-// spend takes n from what is left of maxIndexEvals, and reports whether there was
-// as much.
-func (c *checker) spend(n int) bool {
-	if c.evals == nil {
-		return true
-	}
-	*c.evals -= n
-	return *c.evals >= 0
 }
 
 // loopVars is the loop variables named in es, written in s.
@@ -377,14 +345,24 @@ func loopVars(s *Scope, es []ast.Expr) []*Symbol {
 	return vars
 }
 
-// eachLoopValue calls f with an environment for each combination of the values
-// of the loop variables named in es, or once with none if there are none. It
-// is false if a loop's values cannot be worked out, there are too many, or f
-// is false.
-func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func(*Env) bool) bool {
+// eachLoopValue calls f with the values of es for each combination of the values of
+// the loop variables named in them, or once if there are none. It is false if a
+// value or a loop's values cannot be worked out, there are too many, or f is false.
+func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) bool {
 	vars := loopVars(s, es)
+	got := make([]int64, len(es))
+	eval := func(env *Env) bool {
+		for i, e := range es {
+			v, ok := c.evalIndex(s, e, env)
+			if !ok {
+				return false
+			}
+			got[i] = v
+		}
+		return f(got)
+	}
 	if len(vars) == 0 {
-		return f(nil)
+		return eval(nil)
 	}
 	values := make([][]int64, len(vars))
 	total := 1
@@ -399,16 +377,26 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func(*Env) bool) bool
 			return false
 		}
 	}
-	if !c.spend(total) {
-		return false
-	}
-	idx := make([]int, len(vars))
+	plain := c.plainIndexes(s, es, vars)
+	idx, at := make([]int, len(vars)), make([]int64, len(vars))
 	for {
-		env := c.loopEnv(len(vars))
-		for i, v := range vars {
-			env.Vars[v] = intConst(svint.FromInt64(32, values[i][idx[i]]).AsSigned())
+		for i := range vars {
+			at[i] = values[i][idx[i]]
 		}
-		if !f(env) {
+		ok := plain != nil
+		for i := 0; ok && i < len(plain); i++ {
+			got[i], ok = plain[i].value(at)
+		}
+		if ok {
+			ok = f(got)
+		} else if ok = spend(c.evals, 1); ok {
+			env := c.loopEnv(len(vars))
+			for i, v := range vars {
+				env.Vars[v] = intConst(svint.FromInt64(32, at[i]).AsSigned())
+			}
+			ok = eval(env)
+		}
+		if !ok {
 			return false
 		}
 		k := 0

@@ -77,8 +77,9 @@ type checker struct {
 	nests    bool
 	refs     map[string]*Definition
 
-	// evals is what is left of maxIndexEvals, or nil for no limit.
-	evals *int
+	// evals and spans are what is left of maxIndexEvals and maxVariableSpans, or
+	// nil for no limit.
+	evals, spans *int
 }
 
 type procInfo struct {

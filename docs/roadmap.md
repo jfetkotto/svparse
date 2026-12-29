@@ -262,6 +262,27 @@ note under it. The history of how v2.0.1 was built is in git.
       takes the first to write every element (LRM 11.5.3) and unrolls the others.
       For a `foreach` slang takes every element of the variable to be written, and
       svparse those that the loop has.
+- [ ] `bugfix/drivers-past-a-limit`: an index with loop variables that is more than
+      sums and products of them and constants (`i ^ N`, `f(i)`) goes through the
+      evaluator, 2M values for each assignment in the source, over all instances
+      (`maxIndexEvals` in `sema/driverindex.go`). A loop of 1024 gets there with
+      2048 instances that all differ; what the assignment writes in the others is
+      not known, and a conflict of it there is missed. So is one of a variable with
+      a million separate parts in one instance (`maxVariableSpans`). Neither has a
+      say in what is reported of another assignment or variable.
+- [ ] `bugfix/initialized-variable-with-a-continuous-assignment`: `logic v = 0;
+      assign v = 1;` is not reported, though an initialization in the declaration
+      counts as a procedural assignment (LRM 6.5). slang and Verilator report it.
+- [ ] `bugfix/drivers-through-an-interface-port`: what a function writes that an
+      always_comb, always_latch or always_ff calls through an interface port
+      (`a.g2(i)`) is not compared with the other drivers: the variables of the
+      interface it assigns, and its own result and variables if it is static (LRM
+      6.5, 9.2.2.2, 25.7). slang and Verilator report a variable of the interface
+      that also has a continuous assignment.
+- [ ] `bugfix/drivers-never-run-in-other-forms`: what an `if`, a `case` or a `for`
+      keeps from ever being run by constants is no driver, but what other
+      statements do still is: `while (N) f = x;` with an N of 0, and a write after
+      `if (N == 0) return;`. slang reports neither.
 - [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
       instance, written from outside, are not compared: `assign i.x = 1; assign i.x
       = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,
