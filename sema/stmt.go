@@ -543,7 +543,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 		case *ast.This, *ast.Super:
 			return nil, true // a member of the object: not tracked here
 		}
-		if path, isPath := dottedPath(e); isPath {
+		if path, isPath := dottedPath(e); isPath && !c.ofResult(s, path[0]) {
 			if first := s.Lookup(path[0]).Symbol; first == nil || !isValueKind(first.Kind) {
 				if sym, rest := s.LookupPath(path); sym != nil {
 					return []target{{sym: sym, hier: true, astray: !c.startsHere(s, path[0]), elsewhere: len(rest) > 0 || !c.endsAt(s, path, sym)}}, true
@@ -552,7 +552,7 @@ func (c *checker) lvalues(s *Scope, e ast.Expr, whole bool) (ts []target, ok boo
 			}
 		}
 		if id := selectBase(e.X); id != nil {
-			if sym := s.Lookup(id.Name).Symbol; sym != nil && !isValueKind(sym.Kind) {
+			if sym := s.Lookup(id.Name).Symbol; sym != nil && !isValueKind(sym.Kind) && !c.ofResult(s, id.Name) {
 				// "u[1].x" or "g[2].v": a hierarchical name through an
 				// element of an instance or block array (LRM 23.6).
 				return nil, true
@@ -904,6 +904,33 @@ func (c *checker) assignTarget(s *Scope, sub *subInfo, proc *procInfo, lhs ast.E
 	}
 }
 
+// ofResult reports whether a name in s that begins with name and goes on with a
+// member is one of the result of the function around s (LRM 13.4.1).
+func (c *checker) ofResult(s *Scope, name string) bool {
+	sym := s.Lookup(name).Symbol
+	if sym == nil || sym.Kind != SymFunction || sym.Child == nil || !inScope(s, sym.Child) {
+		return false
+	}
+	fn, ok := sym.Decl.(*ast.Function)
+	if !ok {
+		return false
+	}
+	t, _ := c.m.ResolveType(sym.Child, &fn.ReturnType)
+	for depth := 0; depth < maxDepth; depth++ {
+		switch u := Resolve(t).(type) {
+		case *Struct, *Union:
+			return true
+		case *PackedArray:
+			t = u.Elem
+		case *UnpackedArray:
+			t = u.Elem
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // partPath is the path of the part of t.sym that lhs writes as t, or nil for a
 // write of the whole.
 func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
@@ -1110,11 +1137,30 @@ func (cf conflict) diagnostic(sym *Symbol) diag.Diagnostic {
 	if cf.early.write == cf.late.write {
 		other = "the other driver is this one in another instance or generate block"
 	}
+	clause := driverClause(sym, cf.early.kind, cf.late.kind)
+	what, advice := fmt.Sprintf("%s %q", driverNoun(sym), sym.Name), ""
+	if fn := functionOf(sym); fn != nil {
+		// What the process writes is not to be seen where it is reported: it only
+		// calls the function.
+		clause += ", 13.4.2"
+		v, _ := sym.Decl.(*ast.Variable)
+		switch {
+		case v == nil:
+			what = fmt.Sprintf("the result of static function %q, which every call shares,", fn.Name)
+		case v.IsStatic:
+			what = fmt.Sprintf("static variable %q of function %q, which every call shares,", sym.Name, fn.Name)
+		default:
+			what = fmt.Sprintf("variable %q of static function %q, which every call shares,", sym.Name, fn.Name)
+		}
+		if v == nil || !v.IsStatic {
+			advice = "; declare the function automatic to give each call its own"
+		}
+	}
 	return diag.Diagnostic{
-		Code: diag.CodeMultipleDrivers, Clause: driverClause(sym, cf.early.kind, cf.late.kind),
+		Code: diag.CodeMultipleDrivers, Clause: clause,
 		Severity: diag.Error,
 		Range:    cf.late.at,
-		Message:  fmt.Sprintf("%s %q is driven by %s and by %s", driverNoun(sym), sym.Name, describeDriver(cf.early.kind), describeDriver(cf.late.kind)),
+		Message:  fmt.Sprintf("%s is driven by %s and by %s%s", what, describeDriver(cf.early.kind), describeDriver(cf.late.kind), advice),
 		Related:  []diag.Related{{Range: cf.early.at, Message: other}},
 	}
 }
@@ -1326,7 +1372,8 @@ func automaticSymbol(sym *Symbol) bool {
 
 // defaultAutomatic reports whether a variable declared in scope s without a
 // lifetime is automatic: in a subroutine that is, or in a class method, or in
-// the procedural blocks of a container declared automatic (LRM 6.21, 8.6).
+// the subroutines and procedural blocks of a module, interface, program or package
+// declared automatic (LRM 6.21, 8.6, 13.4.2).
 func defaultAutomatic(s *Scope) bool {
 	for ; s != nil; s = s.Parent {
 		switch n := s.Node.(type) {
@@ -1345,6 +1392,8 @@ func defaultAutomatic(s *Scope) bool {
 				return true
 			}
 		case *ast.Container:
+			return n.Lifetime == "automatic"
+		case *ast.Package:
 			return n.Lifetime == "automatic"
 		}
 		switch s.Kind {

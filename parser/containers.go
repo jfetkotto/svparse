@@ -810,14 +810,15 @@ func (p *parser) mergeNonANSIPortDecls(ports []ast.Port, body []ast.Decl) []ast.
 
 func (p *parser) parsePackage() (ast.Decl, bool) {
 	p.advance() // "package"
+	lifetime := ""
 	if p.peek().Text == "automatic" || p.peek().Text == "static" {
-		p.advance() // optional lifetime qualifier (LRM 26.2) -- consumed, not tracked
+		lifetime = p.advance().Text // LRM 26.2
 	}
 	nameTok, ok := p.expectIdent("26.2")
 	if !ok {
 		return nil, false
 	}
-	pkg := &ast.Package{Name: nameTok.Text}
+	pkg := &ast.Package{Lifetime: lifetime, Name: nameTok.Text}
 	pkg.Position = p.namePosition(nameTok)
 
 	p.endHeader("26.2")

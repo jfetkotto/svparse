@@ -116,8 +116,11 @@ note under it. The history of how v2.0.1 was built is in git.
       (`Model.elementDrivers`) and judged by one rule in two places: the check of
       the source reports what is wrong for any values, and elaboration the rest
       (`Model.Drivers`, `elab.checkDrivers`), once for instances with the same
-      values. What a constant condition or a loop of no iterations keeps from being
-      run drives nothing, as in slang. A module that is not elaborated (one with a
+      values. An assignment that a constant condition or a loop of no iterations
+      keeps from being run counts in an always_comb, always_latch or always_ff (LRM
+      9.2.2.2.2, 9.2.2.4), where slang leaves it out, and not in an initial or a
+      plain always. The result and variables of a static function are shared by all
+      its calls (LRM 13.4.2), so two processes that call it conflict. A module that is not elaborated (one with a
       parameter that has no default, or outside the tops asked for) is judged only
       by the first.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
@@ -247,7 +250,7 @@ note under it. The history of how v2.0.1 was built is in git.
       variable of the one around it drives it once for each of its instances, and
       so do the instances of a module that writes a variable of a package or of
       `$unit` (LRM 6.5, 23.4). Done with `bugfix/drivers-with-the-defaults`. slang
-      reports neither.
+      reports each only between instances with different parameter values.
 - [ ] `bugfix/drivers-of-an-instance-array`: a variable of one bit, or a whole
       variable, connected to the output of each instance of an array has as many
       drivers: `logic v; d u[2] (.o(v));` (LRM 6.5, 23.3.3.5). slang reports it.
@@ -279,10 +282,15 @@ note under it. The history of how v2.0.1 was built is in git.
       interface it assigns, and its own result and variables if it is static (LRM
       6.5, 9.2.2.2, 25.7). slang and Verilator report a variable of the interface
       that also has a continuous assignment.
-- [ ] `bugfix/drivers-never-run-in-other-forms`: what an `if`, a `case` or a `for`
-      keeps from ever being run by constants is no driver, but what other
-      statements do still is: `while (N) f = x;` with an N of 0, and a write after
-      `if (N == 0) return;`. slang reports neither.
+- [ ] `bugfix/drivers-never-run-in-other-forms`: in an initial or a plain always,
+      what an `if`, a `case`, a `for` or a `while` keeps from ever being run by
+      constants is no driver, but what other statements do still is: `repeat (N) f
+      = x;` with an N of 0, and a write after `if (N == 0) return;` or a `break`.
+      slang reports the first and not the second.
+- [ ] `bugfix/drivers-by-a-system-task-in-a-function`: what `$readmemh` or another
+      system task writes in a function that an always_comb, always_latch or
+      always_ff calls is not taken for written by the procedure (LRM 9.2.2.2).
+      slang reports it.
 - [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
       instance, written from outside, are not compared: `assign i.x = 1; assign i.x
       = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,

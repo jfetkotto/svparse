@@ -50,3 +50,5 @@ module wc_m (.*); input a; output b; endmodule
 module empty_params #() (input wire a);
   parameter P = 1;
 endmodule
+//= a package with a lifetime
+package automatic pa; function int f(int a); return a; endfunction endpackage package static ps; endpackage package pn; endpackage

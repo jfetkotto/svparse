@@ -80,8 +80,11 @@ type Class struct {
 // typedefs, functions/tasks, and parameters.
 type Package struct {
 	declBase
-	Name string
-	Body []Decl
+	// Lifetime is that of a Container: the default of the variables of the
+	// package's subroutines (LRM 13.4.2, 26.2).
+	Lifetime string
+	Name     string
+	Body     []Decl
 }
 
 // Constraint is a class constraint block (LRM 18.5). Items are its parsed

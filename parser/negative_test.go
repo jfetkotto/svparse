@@ -57,6 +57,8 @@ func TestSkippedTokensAreReported(t *testing.T) {
 		"module m ); endmodule",
 		"module m (input a) ); endmodule",
 		"package p ); endpackage",
+		"package automatic; endpackage",
+		"package automatic static p; endpackage",
 		"module m (input a,); endmodule",
 		"module m; sub u (.a(x),); endmodule",
 		"module m; sub u (.a(x) .b(y)); endmodule",

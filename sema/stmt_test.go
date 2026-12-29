@@ -201,6 +201,16 @@ func TestDriverRules(t *testing.T) {
 		// Whether these coexist depends on the parameters: left to elaboration.
 		{"branches of separate generate ifs", "module m #(parameter a = 0); logic q, d; if (a) assign q = d; if (!a) assign q = ~d; endmodule", ""},
 		{"generate branch against the module", "module m #(parameter a = 0); logic q; assign q = 1; if (a) assign q = 0; endmodule", ""},
+		// What an always_comb, always_latch or always_ff assigns counts for any value,
+		// run or not (LRM 9.2.2.2.2, 9.2.2.4), and what an initial or always does not.
+		{"an if that may be false in always_ff", "module m #(parameter a = 0); logic q, c; always_ff @(posedge c) if (a) q <= 1; always_ff @(posedge c) if (!a) q <= 0; endmodule", "multiple-drivers"},
+		{"a while that may be false in always_comb", "module m #(parameter a = 0); logic q; assign q = 1; always_comb while (a) q = 0; endmodule", "multiple-drivers"},
+		{"a loop of no iterations in always_latch", "module m #(parameter a = 0); logic q; assign q = 1; always_latch for (int i = 0; i < a; i++) q = 0; endmodule", "multiple-drivers"},
+		{"a case item that may not be taken in a called function", "module m #(parameter a = 0); logic q; function void f(); case (a) 1: q = 0; endcase endfunction assign q = 1; always_comb f(); endmodule", "multiple-drivers"},
+		{"a while that may be false in initial", "module m #(parameter a = 0); logic q; assign q = 1; initial while (a) q = 0; endmodule", ""},
+		{"an if that may be false in always", "module m #(parameter a = 0); logic q, c; assign q = 1; always @(posedge c) if (a) q = 0; endmodule", ""},
+		{"a function of an automatic module", "module automatic m; int a, b; function int f(int x); f = x; endfunction always_comb a = f(1); always_comb b = f(2); endmodule", ""},
+		{"a static function called three times, once", "module m; int a, b, c; function int f(int x); f = x; endfunction always_comb a = f(1); always_comb b = f(2); always_comb c = f(3); endmodule", "multiple-drivers"},
 		{"one generate branch twice", "module m #(parameter a = 0); logic q; if (a) begin assign q = 1; always_comb q = 0; end endmodule", ""},
 		{"generate loop body and the module", "module m; logic q; assign q = 1; for (genvar i = 0; i < 1; i++) begin : g assign q = 0; end endmodule", ""},
 	}

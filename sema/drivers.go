@@ -156,6 +156,9 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 				found = conflictsOf(sure, nil)
 			}
 		}
+		if len(found) > 1 && functionOf(sym) != nil {
+			found = found[:1] // see Drivers.said
+		}
 		for _, cf := range found {
 			el.found = append(el.found, foundConflict{sym, cf})
 		}
@@ -297,6 +300,10 @@ type Drivers struct {
 	nested map[*Scope]bool // see ByValues
 	// done holds the writes reported, here or by CheckStatements.
 	done map[writeKey]bool
+	// said holds the results and variables of functions reported: every caller
+	// has the same one, and one change to the function is the remedy for all, so
+	// each is reported once.
+	said map[*Symbol]bool
 	// around holds what guards found.
 	around map[*write][]guard
 	// evals is what is left of maxIndexEvals for each write that has come to it.
@@ -306,7 +313,7 @@ type Drivers struct {
 // Drivers gathers what elaboration has to judge, or as much as it can until
 // stopped comes to be true. It is nil if there is nothing.
 func (m *Model) Drivers(stopped func() bool) *Drivers {
-	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, evals: map[*write]*int{}}
+	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[*write]*int{}}
 	outside := map[*Symbol][]write{}
 	var order []*Symbol
 	for _, def := range m.comp.Definitions() {
@@ -320,6 +327,7 @@ func (m *Model) Drivers(stopped func() bool) *Drivers {
 		el := m.elementDrivers(def, s)
 		for _, f := range el.found {
 			d.done[writeKey{f.sym, f.late.proc, f.late.at}] = true
+			d.said[f.sym] = functionOf(f.sym) != nil
 		}
 		for home, vars := range el.open {
 			d.open[home] = vars
@@ -388,6 +396,9 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 		return in[i]
 	}
 	for _, v := range d.open[home] {
+		if d.said[v.sym] {
+			continue
+		}
 		n, exclusive := 0, false
 		for i := range places {
 			for _, k := range v.by[places[i].Scope] {
@@ -429,6 +440,10 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 			if k := key(cf.late.write); !d.done[k] {
 				d.done[k] = true
 				out = append(out, cf.diagnostic(v.sym))
+				if functionOf(v.sym) != nil {
+					d.said[v.sym] = true
+					break
+				}
 			}
 		}
 	}

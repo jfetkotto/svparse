@@ -16,10 +16,10 @@ import (
 // directive (LRM 23.11) decides whether the module has an instance. want is the
 // lines of what elaboration reports: what CheckStatements does is not in it.
 var nestedDriverRows = []nestedRow{
-	{"a loop of two", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 2; g++) begin : l i u(); end\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare the instances"},
+	{"a loop of two", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 2; g++) begin : l i u(); end\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare instances with the same parameter values"},
 	{"a loop of one", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 1; g++) begin : l i u(); end\n assign v = 2;\nendmodule", []int{4}, ""},
 	{"a loop of none", "module top; int v;\n module i; assign v = 1; endmodule\n for (genvar g = 0; g < 0; g++) begin : l i u(); end\n assign v = 2;\nendmodule", nil, ""},
-	{"a genvar declared before the loop", "module top; int v;\n module i; assign v = 1; endmodule\n genvar g; generate for (g = 0; g < 2; g++) i u(); endgenerate\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare the instances"},
+	{"a genvar declared before the loop", "module top; int v;\n module i; assign v = 1; endmodule\n genvar g; generate for (g = 0; g < 2; g++) i u(); endgenerate\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare instances with the same parameter values"},
 	{"a selected if", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) begin : l i u(); end\n assign v = 2;\nendmodule", []int{4}, ""},
 	{"an if not selected", "module top; int v;\n module i; assign v = 1; endmodule\n if (0) begin : l i u(); end\n assign v = 2;\nendmodule", nil, ""},
 	{"an if in an if", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) if (1) i u();\n assign v = 2;\nendmodule", []int{4}, ""},
@@ -41,7 +41,7 @@ var nestedDriverRows = []nestedRow{
 	{"a block inside, on by an override", "module top; int v;\n module i #(int P = 0); if (P) assign v = 1; endmodule\n if (1) i #(1) u();\n assign v = 2;\nendmodule", []int{4}, ""},
 	{"a block inside, off by an override", "module top; int v;\n module i #(int P = 1); if (P) assign v = 1; endmodule\n if (1) i #(0) u();\n assign v = 2;\nendmodule", nil, ""},
 	{"another iteration's variable", "module top;\n module i(output int o); assign o = 1; endmodule\n for (genvar g = 0; g < 2; g++) begin : l int v;\n  if (g == 1) i u(v); else assign v = 2;\n end\nendmodule", nil, ""},
-	{"an array of instances", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) i u [2] ();\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare the instances"},
+	{"an array of instances", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) i u [2] ();\n assign v = 2;\nendmodule", []int{2, 4}, "slang does not compare instances with the same parameter values"},
 	{"two in the nested module, and one outside", "module top; int v;\n module i; assign v = 1;\n assign v = 2; endmodule\n if (1) i u();\n assign v = 3;\nendmodule", []int{3, 5}, ""},
 	{"placed for certain", "module top; int v;\n module i; assign v = 1; endmodule\n i u();\n assign v = 2;\nendmodule", nil, "CheckStatements reports it"},
 	{"one that CheckStatements misses beside it", "module top; int v;\n module i; assign v = 1; endmodule\n if (1) begin : a assign v = 3; end\n if (1) i u();\n assign v = 2;\nendmodule", []int{3, 5}, ""},
@@ -241,16 +241,115 @@ var valueDriverRows = []nestedRow{
 	{"a variable of a generic interface port", "interface I; int k; endinterface\nmodule m(interface p); logic [3:0] e;\n always_comb e[p.k] = 1;\n assign e[2] = 1;\nendmodule\nmodule top; I i(); m a(i); endmodule", []int{4}, ""},
 	{"a parameter of a generic interface port", "interface I #(int W = 2); endinterface\nmodule m(interface p); logic [3:0] e;\n always_comb e[p.W] = 1;\n assign e[2] = 1;\nendmodule\nmodule top; I #(1) i(); I j(); m a(i); m b(j); endmodule", []int{4}, ""},
 
-	// What a constant condition keeps from being run drives nothing.
-	{"an if in a process", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb if (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
-	{"an if in a process, on by an override", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb if (N) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
-	{"a case in a process", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
-	{"a loop in a process that runs no iteration", "module m #(int N = 0); logic e;\n assign e = 1;\n always_comb for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	// In an always_comb, always_latch or always_ff an assignment counts whether it
+	// is run or not (LRM 9.2.2.2.2, 9.2.2.4), so there is nothing left to
+	// elaboration.
+	{"never run in an always_comb: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_comb if (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_comb: else", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_comb if (!N) ; else e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_comb: case", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_comb case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_comb: for", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_comb for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_comb: while", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_comb while (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_latch: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_latch if (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_ff: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_ff @(posedge k) if (N) e <= 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_ff: else", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_ff @(posedge k) if (!N) ; else e <= 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_ff: case", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_ff @(posedge k) case (N) 1: e <= 0; default: ; endcase\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_ff: for", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_ff @(posedge k) for (int i = 0; i < N; i++) e <= 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in an always_ff: while", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always_ff @(posedge k) while (N) e <= 0;\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"never run in a function an always_comb calls", "module m #(int N = 0); logic e; function void f(); if (N) e = 0; endfunction\n assign e = 1;\n always_comb f();\nendmodule\nmodule top; m a(); endmodule", nil, "CheckStatements reports it, slang does not"},
+	{"a loop that has no index value", "module m #(int N = 0)(input logic c); logic [3:0] e;\n assign e[3] = 1;\n always_comb for (int i = 0; i < N; i++) e[i] = c;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"in two blocks for two values", "module m #(int N = 0)(input logic c, k); logic e;\n if (N) always_ff @(posedge k) e <= c;\n if (!N) always_ff @(posedge k) e <= !c;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", nil, ""},
+
+	// In an initial or a plain always procedure one that is never run does not.
+	{"never run in an initial: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial if (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an initial: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial if (N) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an initial: else", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial if (!N) ; else e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an initial: else", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial if (!N) ; else e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an initial: case", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an initial: case", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an initial: for", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an initial: for", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an initial: while", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial while (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an initial: while", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n initial while (N) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an always: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) if (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an always: if", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) if (N) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an always: else", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) if (!N) ; else e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an always: else", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) if (!N) ; else e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an always: case", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an always: case", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) case (N) 1: e = 0; default: ; endcase\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an always: for", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an always: for", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) for (int i = 0; i < N; i++) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"never run in an always: while", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) while (N) e = 0;\nendmodule\nmodule top; m a(); endmodule", nil, ""},
+	{"run in one instance in an always: while", "module m #(int N = 0)(input logic c, k); logic e;\n assign e = 1;\n always @(posedge k) while (N) e = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{3}, ""},
+	{"a memory not loaded", "module m #(int N = 0)(input logic c, k); logic [3:0] e [4];\n always_ff @(posedge k) e[0] <= c;\n initial if (N) $readmemh(\"x\", e);\nendmodule\nmodule top; m #(0) a(); endmodule", nil, ""},
+	{"a memory loaded", "module m #(int N = 0)(input logic c, k); logic [3:0] e [4];\n always_ff @(posedge k) e[0] <= c;\n initial if (N) $readmemh(\"x\", e);\nendmodule\nmodule top; m #(1) a(); endmodule", []int{3}, "slang reports the always_ff"},
 
 	{"in a module that has no instance", "module m #(int N = 0); logic e;\n assign e = 1;\n if (N == 0) assign e = 0;\nendmodule\nmodule top; if (0) m a(); endmodule", nil, ""},
 	{"for any values", "module m #(int N = 0); logic [3:0] e;\n assign e[1] = 1;\n assign e[1] = 0;\n assign e[N] = 0;\nendmodule\nmodule top; m a(); m #(1) b(); endmodule", []int{4}, "CheckStatements reports the other"},
-	{"a package's variable from two instances", "package p; int v; endpackage\nmodule m; import p::*;\n assign v = 1;\nendmodule\nmodule top; m a(); m b(); endmodule", []int{3}, "slang does not compare the instances"},
+	{"a package's variable from two instances", "package p; int v; endpackage\nmodule m; import p::*;\n assign v = 1;\nendmodule\nmodule top; m a(); m b(); endmodule", []int{3}, "slang does not compare instances with the same parameter values"},
 	{"a package's variable from a module that has no instance", "package p; int v; endpackage\nmodule m; import p::*; assign v = 1; endmodule\nmodule top; import p::*; assign v = 2; if (0) m a(); endmodule", nil, ""},
+}
+
+// functionDriverRows are calls of one function by the processes of several
+// instances or generate blocks. The result and the variables of a static function
+// are "shared across all uses of the function" (LRM 13.4.2), and are declared once
+// for each of what declares the function.
+var functionDriverRows = []nestedRow{
+	{"of a package", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m; import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m y(); endmodule", []int{3}, "slang does not compare instances with the same parameter values"},
+	{"of a package, by its scope", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m; int a, b;\n always_comb b = p::f(a);\nendmodule\nmodule top; m x(); m y(); endmodule", []int{3}, "slang does not compare instances with the same parameter values"},
+	{"of a package, by instances that differ", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+	{"of $unit", "function int f(int a); f = a; endfunction\nmodule m; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m y(); endmodule", []int{3}, "slang does not compare instances with the same parameter values"},
+	{"of $unit, by its scope", "function int f(int a); f = a; endfunction\nmodule m #(int N = 0); int a, b;\n always_comb b = $unit::f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+	{"a local variable", "package p; function int f(int a); int t; t = a; return t; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+	{"a static variable of an automatic function", "package p; function automatic int f(int a); static int t; t = a; return t; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+	{"a member of the result", "package p; typedef struct packed { logic r, s; } st; function st f(int a); f.r = a[0]; f.s = 1; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a; st b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+	{"of the module around two instances", "module top; int a; function int f(int a); f = a; endfunction\n module i; int b;\n always_comb b = f(a);\n endmodule\n i x(); i y();\nendmodule", []int{3}, "slang does not compare instances with the same parameter values"},
+	{"of the module around a generate block", "module top; int a, b [2]; function int f(int a); f = a; endfunction\n for (genvar g = 0; g < 2; g++)\n always_comb b[g] = f(a);\nendmodule", []int{3}, ""},
+	{"twice in a module of two instances, once", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m; import p::*; int a, b, c;\n always_comb b = f(a);\n always_comb c = f(a);\nendmodule\nmodule top; m x(); m y(); endmodule", nil, "CheckStatements reports it"},
+	{"by a function of a package", "package p; function int g(int a); g = a; endfunction function int f(int a); return g(a); endfunction endpackage\nmodule m #(int N = 0); int a, b;\n always_comb b = p::f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+
+	{"by a function of a function, in blocks for two values", "module m #(int N = 0); int a, v; function void g(); v = 1; endfunction function void f(); g(); endfunction\n if (N) always_comb f();\n if (!N) always_comb f();\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
+
+	{"an automatic one", "package p; function automatic int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
+	{"of an automatic package", "package automatic p; function int f(int a); int t; t = a; f = t; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b, c;\n always_comb b = f(a);\n always_comb c = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
+	{"a static one of an automatic package", "package automatic p; function static int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", []int{3}, ""},
+	{"of an automatic module, from a nested one", "module automatic top; int a; function int f(int a); f = a; endfunction\n module i #(int N = 0); int b;\n always_comb b = f(a);\n endmodule\n i x(); i #(1) y();\nendmodule", nil, ""},
+	{"of a class", "package p; class C; static function int f(int a); f = a; endfunction endclass endpackage\nmodule m #(int N = 0); int a, b;\n always_comb b = p::C::f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
+	{"of the module itself", "module m #(int N = 0); int a, b; function int f(int a); f = a; endfunction\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); m z(); endmodule", nil, ""},
+	{"of the generate block", "module top; int a, b [2];\n for (genvar g = 0; g < 2; g++) begin function int f(int a); f = a; endfunction\n always_comb b[g] = f(a); end\nendmodule", nil, ""},
+	{"of an interface", "interface I #(int N = 0); int a, b; function int f(int a); f = a; endfunction\n always_comb b = f(a);\nendinterface\nmodule top; I x(); I #(1) y(); I z(); endmodule", nil, ""},
+
+	// What has to be constant is worked out at elaboration time (LRM 13.4.3).
+	{"in a dimension", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb begin logic [p::f(N):0] t; t = a[0]; b = t; end\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, ""},
+	{"in a part-select", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb b = a[p::f(N):0];\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, "slang takes the procedure to call it"},
+	{"in the width of an indexed part-select", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb b = a[0+:p::f(N)+1];\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, "slang takes the procedure to call it"},
+	{"in a replication", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb b = {p::f(N)+1{a[0]}};\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, "slang takes the procedure to call it"},
+	{"in a localparam and a cast", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb begin localparam int L = p::f(N); b = L + p::f(8)'(a); end\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, ""},
+	{"in $bits", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb b = $bits(p::f(a));\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, ""},
+	{"in a static initializer", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb begin static int s = p::f(N); b = s; end\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", nil, ""},
+	{"in an automatic initializer", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb begin automatic int s = p::f(a); b = s; end\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", []int{3}, ""},
+	{"in an index", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb b = a[p::f(N)];\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", []int{3}, ""},
+	{"in the bound of a loop", "package p; function int f(int a); f = a; endfunction endpackage\nmodule m #(int N = 0)(input logic [7:0] a); logic [7:0] b;\n always_comb begin b = 0; for (int i = 0; i < p::f(4); i++) b[i] = a[i]; end\nendmodule\nmodule top; logic [7:0] a; m x(a); m #(1) y(a); endmodule", []int{3}, ""},
+
+	{"a static task", "package p; task t(input int a, output int o); int z; z = a; o = z; endtask endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb t(a, b);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
+	{"nothing but a return", "package p; function int f(int a); return a; endfunction endpackage\nmodule m #(int N = 0); import p::*; int a, b;\n always_comb b = f(a);\nendmodule\nmodule top; m x(); m #(1) y(); endmodule", nil, ""},
+}
+
+func TestDriversOfFunctions(t *testing.T) { checkNestedRows(t, functionDriverRows) }
+
+// TestDriversOfFunctionsReported looks at what is said of the result and the
+// variables of a function: the process that is reported does not name them, and an
+// automatic function is the remedy unless the variable is declared static.
+func TestDriversOfFunctionsReported(t *testing.T) {
+	for _, c := range []struct{ decl, want string }{
+		{"function int f(int a); f = a; endfunction", `the result of static function "f", which every call shares, is driven by always_comb and by always_comb; declare the function automatic to give each call its own`},
+		{"function int f(int a); int t; t = a; return t; endfunction", `variable "t" of static function "f", which every call shares, is driven by always_comb and by always_comb; declare the function automatic to give each call its own`},
+		{"function automatic int f(int a); static int t; t = a; return t; endfunction", `static variable "t" of function "f", which every call shares, is driven by always_comb and by always_comb`},
+	} {
+		_, ds := elaborate(t, "package p; "+c.decl+" endpackage\nmodule m; int a, b;\n always_comb b = p::f(a);\nendmodule\nmodule top; m x(); m y(); m z(); endmodule", Options{})
+		if len(ds) != 1 || ds[0].Message != c.want || ds[0].Clause != "6.5, 9.2.2.2, 13.4.2" {
+			t.Errorf("%s: got %+v", c.decl, ds)
+		}
+	}
 }
 
 func TestDriversByValue(t *testing.T) { checkNestedRows(t, valueDriverRows) }
