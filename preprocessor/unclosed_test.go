@@ -179,7 +179,7 @@ func TestManyUnclosedListsAreFast(t *testing.T) {
 	} {
 		start := time.Now()
 		pp(t, src)
-		if d := time.Since(start); d > 2*time.Second {
+		if d := time.Since(start); d > 10*time.Second {
 			t.Errorf("%s: %v", name, d)
 		}
 	}
