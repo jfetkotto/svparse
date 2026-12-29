@@ -282,7 +282,9 @@ note under it. The history of how v2.0.1 was built is in git.
       2048 instances that all differ; what the assignment writes in the others is
       not known, and a conflict of it there is missed. So is one of a variable with
       a million separate parts in one instance (`maxVariableSpans`). Neither has a
-      say in what is reported of another assignment or variable.
+      say in what is reported of another assignment or variable. A condition on a
+      loop's variable takes 32 of the 2M for each value of it (`guardEvals`), and a
+      conflict that only it decides on is not reported past the limit.
 - [ ] `bugfix/initialized-variable-with-a-continuous-assignment`: `logic v = 0;
       assign v = 1;` is not reported, though an initialization in the declaration
       counts as a procedural assignment (LRM 6.5). slang and Verilator report it.

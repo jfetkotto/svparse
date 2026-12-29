@@ -196,7 +196,8 @@ func (c *checker) narrow(w placedWrite, gs []guard) (path []step, written bool) 
 			once = sure && runs
 			return sure && !runs
 		})
-		if never || !once && c.in.undecided() {
+		spent := c.evals != nil && *c.evals < 0
+		if never || !once && (c.in.undecided() || spent) {
 			return nil, false
 		}
 	}
@@ -237,9 +238,14 @@ func (c *checker) narrow(w placedWrite, gs []guard) (path []step, written bool) 
 	return path, true
 }
 
+// guardEvals is what a condition takes from maxIndexEvals for one value of a loop
+// variable. It is bound anew for each, which an index seldom is, and a design may
+// have many loops with one.
+const guardEvals = 32
+
 // runsIn is runs with the values of loop variables that env has.
 func (c *checker) runsIn(gs []guard, env *Env) (runs, sure bool) {
-	if !spend(c.evals, len(gs)) {
+	if !spend(c.evals, guardEvals*len(gs)) {
 		return false, false
 	}
 	in := &checker{m: c.m, in: c.m.NewInstance(env), quiet: c.quiet, evals: c.evals}
