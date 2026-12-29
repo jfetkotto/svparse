@@ -89,6 +89,8 @@ type elementDrivers struct {
 	// names of the modules it instantiates stood for (see keepDrivers).
 	nested bool
 	refs   map[string]*Definition
+	// blocks holds its generate blocks.
+	blocks map[*Scope]genBlock
 }
 
 // driversEntry makes the elementDrivers of one element, once.
@@ -186,21 +188,24 @@ func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardT
 }
 
 // inText is ws as the text alone shows them, for the first half of the rule on writes
-// that are never run (see guard): each with the part that takes no values to know, all
-// copies of a process as one, and those of an always_comb, always_latch or always_ff
-// whether they are run or not. live is what made leaves of ws, and text the part of a
-// write in the text. findDrivers asks the same of the writes that are in every instance.
-func inText(ws, live []placedWrite, text func(*write) placedWrite) []placedWrite {
+// that are never run (see guard): those that are there by the text, each with the part that
+// takes no values to know, all copies of a process as one, and those of an always_comb,
+// always_latch or always_ff whether they are run or not. live is what made leaves of ws,
+// text the part of a write in the text, and there whether what is in a scope is there by
+// it. findDrivers asks the same of the writes that are in every instance.
+func inText(ws, live []placedWrite, text func(*write) placedWrite, there func(*Scope) bool) []placedWrite {
 	var out []placedWrite
 	seen := map[*write]bool{}
 	for _, w := range ws {
 		if exclusiveKind(w.kind) && !seen[w.write] {
 			seen[w.write] = true
-			out = append(out, text(w.write))
+			if there(w.scope) {
+				out = append(out, text(w.write))
+			}
 		}
 	}
 	for _, w := range live {
-		if exclusiveKind(w.kind) {
+		if exclusiveKind(w.kind) || !there(w.scope) {
 			continue
 		}
 		if as := text(w.write); as.isOpen() {
@@ -245,11 +250,42 @@ func (d *Drivers) textOf(w *write) placedWrite {
 	return p
 }
 
+// there reports whether what is written in s is there whatever values an instance has: no
+// generate loop is around it, and none of the conditions of a generate if or case rests on a
+// parameter that an instance may override or on a genvar (LRM 27.4, 27.5). What a nested
+// element holds is not if a generate construct decides on that element, whatever it rests on.
+func (d *Drivers) there(s *Scope) bool {
+	if s == nil {
+		return true
+	}
+	is, ok := d.sure[s]
+	if ok {
+		return is
+	}
+	switch {
+	case s.Kind == ScopeGenerate:
+		var b genBlock
+		for top := s; top != nil && !ok; top = top.Parent {
+			if x, made := d.m.drivers.Load(top); made {
+				b, ok = x.(*driversEntry).el.blocks[s]
+			}
+		}
+		is = ok && !b.loop && !d.m.restsOnInstance(b.s, b.conds)
+	case s.nestedDef != nil:
+		is = d.places.always(s)
+	default:
+		is = true
+	}
+	is = is && d.there(s.Parent)
+	d.sure[s] = is
+	return is
+}
+
 // findDrivers reads decls, written in s.
 func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
-	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, loops: map[*Scope]*Symbol{}, branches: map[*Scope]ast.Node{}, refs: map[string]*Definition{}, shared: textWork}
+	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, blocks: map[*Scope]genBlock{}, refs: map[string]*Definition{}, shared: textWork}
 	c.gather(s, decls)
-	el := &elementDrivers{nested: c.nests, refs: c.refs}
+	el := &elementDrivers{nested: c.nests, refs: c.refs, blocks: c.blocks}
 	places, around := &nestedPlaces{m: m}, guardTrees{}
 	spans := 0
 	here := func(placedWrite) *checker {
@@ -373,8 +409,8 @@ func (c *checker) mayConflict(ws []write, home *Scope, places *nestedPlaces) boo
 			}
 			// The two in two instances or iterations of what is around both.
 			for _, s := range chains[i][:k] {
-				genvar, loop := c.loops[s]
-				if loop && !tellsApart(a.path, b.path, genvar) || s.Kind != ScopeGenerate {
+				in := c.blocks[s]
+				if in.loop && !tellsApart(a.path, b.path, in.genvar) || s.Kind != ScopeGenerate {
 					return true
 				}
 			}
@@ -386,7 +422,19 @@ func (c *checker) mayConflict(ws []write, home *Scope, places *nestedPlaces) boo
 // exclusiveBranches reports whether a and b, two scopes of one parent, are
 // branches of one generate if or case, of which there is at most one (LRM 27.5).
 func (c *checker) exclusiveBranches(a, b *Scope) bool {
-	return c.branches[a] != nil && c.branches[a] == c.branches[b]
+	return c.blocks[a].of != nil && c.blocks[a].of == c.blocks[b].of
+}
+
+// genBlock is what decides whether there is a generate block, and how many (LRM 27.4,
+// 27.5).
+type genBlock struct {
+	loop   bool // it is the body of a generate loop, with this
+	genvar *Symbol
+	// of is the generate if or case that it is a branch of, the outermost of those nested
+	// directly, and conds the conditions on it, of scope s.
+	of    ast.Node
+	s     *Scope
+	conds []ast.Expr
 }
 
 // tellsApart reports whether p and q have a genvar as the index of the same
@@ -428,12 +476,14 @@ type Drivers struct {
 	evals  map[any]*work
 	shared int
 	texts  map[*write]placedWrite // see textOf
+	sure   map[*Scope]bool        // what there found
+	places *nestedPlaces
 }
 
 // Drivers gathers what elaboration has to judge, or as much as it can until
 // stopped comes to be true. It is nil if there is nothing.
 func (m *Model) Drivers(stopped func() bool) *Drivers {
-	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[any]*work{}, around: guardTrees{}, shared: sharedWork, texts: map[*write]placedWrite{}}
+	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[any]*work{}, around: guardTrees{}, shared: sharedWork, texts: map[*write]placedWrite{}, sure: map[*Scope]bool{}, places: &nestedPlaces{m: m}}
 	outside := map[*Symbol][]write{}
 	var order []*Symbol
 	for _, def := range m.comp.Definitions() {
@@ -552,7 +602,7 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 				c.evals, c.spans = d.evalsOf(w.write), &spans
 				return c
 			}, d.around)
-			found = append(conflictsOf(inText(ws, live, d.textOf), skip), conflictsOf(live, skip)...)
+			found = append(conflictsOf(inText(ws, live, d.textOf, d.there), skip), conflictsOf(live, skip)...)
 		}
 		for _, cf := range found {
 			if k := key(cf.late.write); !d.done[k] {
@@ -855,17 +905,25 @@ func (c *checker) gather(s *Scope, decls []ast.Decl) {
 		case *ast.GenerateRegion:
 			c.gather(s, n.Body)
 		case *ast.GenerateBlock:
-			c.gather(c.scopeOf(n, s), n.Body)
+			in := c.scopeOf(n, s)
+			if _, ok := c.blocks[in]; !ok && in != s {
+				c.blocks[in] = genBlock{s: s} // one that nothing decides on
+			}
+			c.gather(in, n.Body)
 		case *ast.GenerateIf:
-			c.gatherBranch(s, n, n)
+			c.gatherBranch(s, n, nil, n)
 		case *ast.GenerateFor:
 			if inner, ok := c.m.ScopeOf(n.Body); ok {
-				c.loops[inner] = c.m.HeaderScope(s, n).Lookup(n.Var).Symbol
+				c.blocks[inner] = genBlock{loop: true, genvar: c.m.HeaderScope(s, n).Lookup(n.Var).Symbol}
 			}
 			c.gather(s, []ast.Decl{n.Body})
 		case *ast.GenerateCase:
+			conds := []ast.Expr{n.Expr}
 			for i := range n.Items {
-				c.gatherBranch(s, n, n.Items[i].Body)
+				conds = append(conds, n.Items[i].Exprs...)
+			}
+			for i := range n.Items {
+				c.gatherBranch(s, n, conds, n.Items[i].Body)
 			}
 		case *ast.Initial:
 			c.gatherProcess(s, &procInfo{"initial", n}, n.Body)
@@ -894,17 +952,18 @@ func (c *checker) gather(s *Scope, decls []ast.Decl) {
 }
 
 // gatherBranch is gather for d, a branch of the generate construct of or an if in
-// the chain of its else.
-func (c *checker) gatherBranch(s *Scope, of ast.Node, d ast.Decl) {
+// the chain of its else, which conds decide on.
+func (c *checker) gatherBranch(s *Scope, of ast.Node, conds []ast.Expr, d ast.Decl) {
 	if n, ok := d.(*ast.GenerateIf); ok {
-		c.gatherBranch(s, of, n.Then)
+		conds = append(slices.Clip(conds), n.Cond)
+		c.gatherBranch(s, of, conds, n.Then)
 		if n.Else != nil {
-			c.gatherBranch(s, of, n.Else)
+			c.gatherBranch(s, of, conds, n.Else)
 		}
 		return
 	}
 	if inner, ok := c.m.ScopeOf(d); ok {
-		c.branches[inner] = of
+		c.blocks[inner] = genBlock{of: of, s: s, conds: conds}
 	}
 	c.gather(s, []ast.Decl{d})
 }

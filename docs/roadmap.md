@@ -273,11 +273,8 @@ note under it. The history of how v2.0.1 was built is in git.
       or step is a variable or the body changes the variable. So `for (int i = 0; ;
       i++) begin if (i == 4) break; v[i] = 0; end` and a body that changes i by
       constants alone are taken to write any element, as slang takes the first. A
-      `break`, `continue`, `return` or `disable` that constants decide is followed in
-      the loops around the assignment, and not in one beside it: after `for (int j =
-      0; j < 2; j++) disable b;` in a block b an assignment still counts, as does one
-      after a loop that never ends. slang follows those. It takes a `foreach` to write
-      any element, and svparse those that the loop has.
+      `foreach` is taken by slang to write any element, and by svparse those that the
+      loop has.
       An index that is x or z in one iteration (`v[6/i]` for an i from 0) leaves what
       the others write unknown too, so nothing is reported; slang goes by the others.
 - [ ] `bugfix/drivers-by-constants-without-a-value`: an index or loop bound that is
@@ -295,7 +292,9 @@ note under it. The history of how v2.0.1 was built is in git.
       where the text shows a conflict with another procedure (see
       `sema/driverguards.go`): `always_comb for (int i = 0; i < 4; i++) if (i != 2)
       v[i] = 0;` beside `assign v[2] = 1;` is an error, as the words have it (LRM
-      9.2.2.2, 11.5.3). slang reports nothing.
+      9.2.2.2, 11.5.3). slang reports nothing. The first form to fix is the shift
+      register `always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3) e[i] <=
+      e[i+1];` beside `always_ff @(posedge c) e[3] <= d;`, which slang accepts.
 - [ ] `bugfix/drivers-never-both-run-at-a-parameter`: `always_ff @(posedge c) if (N)
       s[P] <= 0;` beside `always_ff @(posedge c) if (!N) s[P] <= 1;` is not
       reported, though the same on `s[1]` or `s` is: with P a parameter it takes a
@@ -330,10 +329,13 @@ note under it. The history of how v2.0.1 was built is in git.
       that two instances connect to the same `bi b ();`, are not reported, nor are
       two modules that do (LRM 6.5, 25.3). slang reports both.
 - [ ] `bugfix/drivers-never-run-in-other-forms`: in an initial or a plain always,
-      what an `if`, a `case`, a `for` or a `while` keeps from ever being run by
-      constants is no driver, but what other statements do still is: `repeat (N) f
-      = x;` with an N of 0, and a write after `if (N == 0) return;`
-      outside any loop. slang reports the first and not the second.
+      what constants keep from ever being run is no driver, but it still counts, so
+      that legal code is reported, after a loop that never ends (`forever begin #1 if
+      (P) break; end v = 0;` with a P of 0), after a `wait` for a constant 0, under a
+      pattern that a constant does not match (`if (P matches 1)`), in a `randcase`
+      item with a weight of 0 (LRM 18.16), and in a `for` whose variable is declared
+      before it (`for (i = 0; i < P; i = i + 1)` with a P of 0). devel reports each;
+      slang leaves out the first, the second and the `randcase`.
 - [ ] `bugfix/other-callers-of-a-function`: what a function writes is compared with
       the other drivers where a procedure, the value of a continuous assignment or an
       input port calls it (LRM 9.2.2.2, 13.4.2), and not where one of these does: a

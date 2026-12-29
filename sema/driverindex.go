@@ -280,9 +280,17 @@ func spend(left *int, n int) bool {
 // addSpan is out with sp, as part of the last if it follows on from it: most loops
 // come to one span.
 func addSpan(out []span, sp span) []span {
-	if n := len(out); n > 0 && sp.lo >= out[n-1].lo && sp.lo <= out[n-1].hi+1 {
-		out[n-1].hi = max(out[n-1].hi, sp.hi)
+	if n := len(out); n > 0 && out[n-1].add(sp) {
 		return out
 	}
 	return append(out, sp)
+}
+
+// add makes a cover b too, and reports whether that is one span: they overlap or adjoin.
+func (a *span) add(b span) bool {
+	if b.lo > a.hi+1 || b.hi < a.lo-1 {
+		return false
+	}
+	a.lo, a.hi = min(a.lo, b.lo), max(a.hi, b.hi)
+	return true
 }

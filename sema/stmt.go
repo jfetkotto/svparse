@@ -66,16 +66,13 @@ type checker struct {
 	external map[string]bool // see externalDefinitions
 
 	// What gather finds: the writes of each variable, the variables in the order
-	// they were first written, for determinism, the genvar of the generate loop
-	// each block is the body of, the generate if or case it is a branch of,
-	// whether there are nested design elements, and what the modules
-	// instantiated stand for.
-	writes   map[*Symbol][]write
-	order    []*Symbol
-	loops    map[*Scope]*Symbol
-	branches map[*Scope]ast.Node
-	nests    bool
-	refs     map[string]*Definition
+	// they were first written, for determinism, the generate blocks, whether there
+	// are nested design elements, and what the modules instantiated stand for.
+	writes map[*Symbol][]write
+	order  []*Symbol
+	blocks map[*Scope]genBlock
+	nests  bool
+	refs   map[string]*Definition
 
 	// evals and spans are what is left of the work for a write and of
 	// maxVariableSpans, or nil for no limit.
@@ -84,10 +81,12 @@ type checker struct {
 	// runsOf is what loopValues found for the variables of for loops, and changed
 	// what changes and control did, which is the same for every instance.
 	runsOf map[*Symbol]loopRun
-	// passing, coming, verdicts, cases and calls are what passed, comes, passes,
-	// passesCase and callOf found, and design what the work for a call is taken from, nil for no limit.
+	// passing, coming, outer, verdicts, cases and calls are what passed, comes,
+	// outermost, passes, passesCase and callOf found, and design what the work for a
+	// call is taken from, nil for no limit.
 	passing  map[*guarded]passed
-	coming   map[comesAt]bool
+	coming   map[comesAt]coming
+	outer    map[*guardTree][]*exit
 	verdicts map[guardAt]verdict // of a guard in iterations
 	cases    map[caseAt]caseRun
 	at       loopsAt // for a checker of an iteration, which one

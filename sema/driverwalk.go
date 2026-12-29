@@ -13,38 +13,39 @@ import (
 // one variable ("m[i][i]"), where the values of one loop depend on another ("j < i"), or
 // where a condition or a break on the variable of a loop leaves some out. The loops are
 // then gone through iteration by iteration, with only what decides on the write: the
-// conditions around it, and what may leave a loop. What varies as the design runs may go
-// either way, so a write is left out only where constants alone say that it is not made.
+// conditions around it, and what may leave a loop or block before it, with the conditions
+// and loops around that. What varies as the design runs may go either way, so a write is
+// left out only where constants alone say that it is not made.
 
-// resume says where a break or the like goes on: in the body of the loop lvl, by its place
-// in loopWalk.levels, or outside all loops for -1, from until on (see exit).
-type resume struct{ lvl, until int }
+// resume says where a break or the like goes on: in the body of loop, or outside all loops
+// for nil, from until on (see exit).
+type resume struct {
+	loop  *guarded
+	until int
+}
 
-// onward is that of what goes on as it is written.
-var onward = resume{lvl: math.MaxInt}
+// walkNode is what decides on the write, or the write: a guard with those in it, in the
+// order of the text, or an exit.
+type walkNode struct {
+	walkGuard // of a guard
+	n         int
+	in        []*walkNode
+	exit      *exit // of an exit
+	beside    bool  // it may come after the write, or not (see exit.beside)
 
-// sooner reports whether f goes on before g does, and so leaves out less.
-func (f resume) sooner(g resume) bool { return f.lvl > g.lvl || f.lvl == g.lvl && f.until < g.until }
-
-// walkLevel is a loop around the write, or a condition that is on the variable of one or
-// that an exit may be under.
-type walkLevel struct {
-	walkGuard
-	loop   bool
-	first  int  // of the variables of a loop, the place in loopWalk.vars
-	n      int  // how many there are; none if the values are not worked out
-	surely bool // the body of a loop without them is run once for certain
+	loop  bool
+	first int // of the variables of a loop, the place in vars
+	own   int // how many it has; none if the values are not worked out
 	// once is set for a loop that does the same in each iteration: nothing asks for the
 	// values of its variables. within is a loop that others around it decide on.
 	once   bool
 	within *plainLoop
-	exits  []walkExit
 }
 
 // walkGuard is a guard with what is known of it before the walk.
 type walkGuard struct {
 	*guarded
-	depth int        // how many variables of loops have a value there
+	vars  []*Symbol  // of the loops around it and its own, by their places
 	plain *indexExpr // the condition of one that is run where that is not 0, or nil
 	fixed *verdict   // of one that is on no variable of a loop
 }
@@ -54,12 +55,6 @@ type plainLoop struct {
 	counter
 	start, stop *indexExpr
 	run         loopRun
-}
-
-type walkExit struct {
-	*exit
-	to     resume
-	guards []walkGuard // from the loop in
 }
 
 // walkSelect is a select of the part written: with loop variables in its index, or as
@@ -73,14 +68,14 @@ type walkSelect struct {
 
 // loopWalk goes through the iterations of the loops around one write.
 type loopWalk struct {
-	c      *checker
-	levels []walkLevel
-	at     place
-	in     *iteration
-	sels   []walkSelect
-	scope  *Scope // of the selects
-	exits  bool   // and conditions are looked at
-	vary   int    // how many of sels have loop variables
+	c     *checker
+	nodes []*walkNode
+	at    place
+	in    *iteration
+	sels  []walkSelect
+	scope *Scope   // of the selects
+	vary  int      // how many of sels have loop variables
+	may   []resume // where what was left goes on, and has not yet
 
 	parts []span // vary for each part
 	comes bool   // the write is made in some iteration
@@ -101,12 +96,12 @@ type loopWalk struct {
 func (c *checker) walkLoops(p place, t *guardTree, s *Scope, sels []ast.Expr) (parts [][]step, comes bool, why reason) {
 	unknown, ends := map[*Symbol]bool{}, map[ast.Expr]step{}
 	for {
-		w := &loopWalk{c: c, at: p, scope: s, exits: t != nil, unknown: unknown, ends: ends}
+		w := &loopWalk{c: c, at: p, scope: s, unknown: unknown, ends: ends}
 		if w.prepare(t, sels); w.why != worked {
 			return nil, false, w.why
 		}
 		if !w.again {
-			w.run(0, nil)
+			w.run(w.nodes, nil)
 		}
 		switch {
 		case w.again:
@@ -122,83 +117,165 @@ func (c *checker) walkLoops(p place, t *guardTree, s *Scope, sels []ast.Expr) (p
 	}
 }
 
-// prepare sets up the levels and the selects.
-func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
-	var way []*guarded
-	for g := w.at.g; g != nil; g = g.up {
-		way = append(way, g)
+// before is the exits that may keep what is at p in t from being run, and those that may
+// keep one of them from it, in order.
+func (c *checker) before(p place, t *guardTree) []*exit {
+	top := c.outermost(t)
+	n, _ := slices.BinarySearchFunc(top, p.n, func(e *exit, n int) int { return cmp.Compare(e.n, n) })
+	var out []*exit
+	first := p.n // of those found
+	for _, e := range slices.Backward(top[:n]) {
+		if e.until > p.n && (e.until < math.MaxInt || e.sure(p)) || e.until > first && first < p.n {
+			out = append(out, e)
+			first = e.n
+		}
 	}
-	slices.Reverse(way)
-	// The loops, and with them the variables.
-	var vars []*Symbol
-	place := map[*guarded]int{}
-	for _, g := range way {
-		loop := isLoop(g.n)
-		if !loop && t == nil {
+	seen := map[*guarded]bool{}
+	from := func(g *guarded) {
+		for l := g.innerLoop(); l != nil && !seen[l]; l = l.up.innerLoop() {
+			seen[l] = true
+			out = append(out, t.exits[l]...)
+		}
+	}
+	from(p.g)
+	for i := 0; i < len(out); i++ {
+		from(out[i].g)
+	}
+	slices.SortFunc(out, func(a, b *exit) int { return cmp.Compare(a.n, b.n) })
+	return slices.Compact(out)
+}
+
+// outermost is the exits of t that may leave something out outside all loops, without
+// those that are never taken, and those that one before them leaves out. It spares a long
+// function that returns in many places a walk through all of them for each write.
+func (c *checker) outermost(t *guardTree) []*exit {
+	top := t.exits[nil]
+	if len(top) == 0 {
+		return nil
+	}
+	if out, ok := c.outer[t]; ok {
+		return out
+	}
+	if c.verdicts == nil {
+		c.verdicts = map[guardAt]verdict{}
+	}
+	var out []*exit
+	gone := 0      // what is before this is left out
+	var open *exit // the last one that parameters without values decide
+	var openTo int // and what it leaves out if they do
+	for _, e := range top {
+		if e.n < gone || open != nil && e.n < openTo && e.until <= open.until {
 			continue
 		}
-		l := walkLevel{walkGuard: walkGuard{guarded: g, depth: len(vars)}, loop: loop, first: len(vars)}
-		if loop {
-			for _, v := range w.c.headerVars(g.n) {
-				if !w.unknown[v] {
-					vars = append(vars, v)
-					l.n++
-				}
-			}
-			switch n := g.n.(type) {
-			case *ast.Forever, *ast.DoWhile:
-				l.surely = true
-			case *ast.For:
-				if l.n < len(n.InitDecls) || l.n == 0 {
-					vars, l.n = vars[:l.first], 0 // one may decide on the others
-				}
-			}
-			place[g] = len(w.levels)
+		v, inLoop := verdict{true, true, true}, false
+		for g := e.g; g != nil; g = g.up {
+			inLoop = inLoop || isLoop(g.n)
 		}
-		w.levels = append(w.levels, l)
-	}
-	w.in = newIteration(w.c, vars)
-	for i := range w.levels {
-		l := &w.levels[i]
-		if n, ok := l.guarded.n.(*ast.For); ok && l.n == 1 && len(w.c.control(n, w.scopeOf(n)).outer) > 0 {
-			l.within = w.c.plainLoop(n, vars[l.first], vars[:l.first])
+		for g := e.g; g != e.varies && !inLoop && v.may; g = g.up {
+			if !c.evals.do(1) {
+				return top // the next to ask has more left
+			}
+			in := c.passes(g.guard)
+			v = verdict{in.may, v.must && in.must, v.known && in.known}
+		}
+		if !v.may {
+			continue
+		}
+		out = append(out, e)
+		if inLoop {
+			continue
+		}
+		to := e.until
+		if e.varies != nil {
+			to = min(to, e.varies.to)
+		}
+		if e.fork != nil {
+			to = min(to, e.fork.to)
+		}
+		if !v.known {
+			open, openTo = e, to
+		} else if v.must {
+			gone = to
 		}
 	}
+	keepIn(&c.outer, t, out)
+	return out
+}
+
+// prepare sets up the nodes and the selects.
+func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
+	var exits []*exit
 	if t != nil {
-		for i := range w.levels {
-			l := &w.levels[i]
-			if _, isWhile := l.guarded.n.(*ast.While); isWhile || !l.loop {
-				w.ready(&l.walkGuard)
-			}
-			if !l.loop {
-				continue
-			}
-			for _, e := range t.exits[l.guarded] {
-				x := walkExit{exit: e, to: resume{-1, e.until}}
-				if e.to != nil {
-					x.to.lvl = place[e.to]
-				}
-				if e.static {
-					for g := e.g; g != l.guarded; g = g.up {
-						wg := walkGuard{guarded: g, depth: l.first + l.n}
-						w.ready(&wg)
-						x.guards = append(x.guards, wg)
-					}
-					slices.Reverse(x.guards)
-				}
-				l.exits = append(l.exits, x)
-			}
+		exits = w.c.before(w.at, t)
+		if !w.c.evals.do(len(exits) / nodesPerWork) {
+			w.why = limited
+			return
 		}
 	}
+	most := 0          // variables at once
+	var here []*Symbol // around the write
+	var open []*walkNode
+	add := func(p place, x *walkNode) {
+		var way []*guarded
+		for g := p.g; g != nil; g = g.up {
+			if t != nil || isLoop(g.n) {
+				way = append(way, g)
+			}
+		}
+		slices.Reverse(way)
+		k := 0
+		for k < len(open) && k < len(way) && open[k].guarded == way[k] {
+			k++
+		}
+		open = open[:k]
+		put := func(x *walkNode) {
+			to := &w.nodes
+			if len(open) > 0 {
+				to = &open[len(open)-1].in
+			}
+			*to = append(*to, x)
+		}
+		for _, g := range way[k:] {
+			l := &walkNode{walkGuard: walkGuard{guarded: g}, n: g.from}
+			if len(open) > 0 {
+				l.vars = open[len(open)-1].vars
+			}
+			if l.first = len(l.vars); isLoop(g.n) {
+				w.loop(l)
+				most = max(most, len(l.vars))
+			}
+			put(l)
+			open = append(open, l)
+		}
+		if put(x); x.exit == nil && len(open) > 0 {
+			here = open[len(open)-1].vars
+		}
+	}
+	i := 0
+	for ; i < len(exits) && exits[i].n < w.at.n; i++ {
+		add(exits[i].place, &walkNode{n: exits[i].n, exit: exits[i], beside: exits[i].beside(w.at)})
+	}
+	add(w.at, &walkNode{n: w.at.n})
+	for ; i < len(exits); i++ {
+		add(exits[i].place, &walkNode{n: exits[i].n, exit: exits[i], beside: exits[i].beside(w.at)})
+	}
+	w.in = newIteration(w.c, make([]*Symbol, most))
+	w.each(func(x *walkNode) {
+		if t == nil {
+			x.fixed = &verdict{may: true, known: true}
+		} else if x.own == 0 {
+			w.ready(x)
+		}
+	})
 	for _, x := range sels {
 		sel := walkSelect{x: x}
 		if st, ok := w.ends[x]; ok {
 			sel.step = st
 		} else if es := indexes(x); w.c.static(w.scope, es) && len(loopVars(w.scope, es)) > 0 {
-			if slices.ContainsFunc(loopVars(w.scope, es), func(v *Symbol) bool { return !slices.Contains(vars, v) }) {
+			if slices.ContainsFunc(loopVars(w.scope, es), func(v *Symbol) bool { return !slices.Contains(here, v) }) {
 				sel.step = step{end: true}
 			} else {
-				sel.es, sel.plain = es, w.c.plainIndexes(w.scope, es, vars)
+				sel.es, sel.plain = es, w.c.plainIndexes(w.scope, es, here)
 				w.vary++
 			}
 		} else {
@@ -209,9 +286,48 @@ func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
 			break
 		}
 	}
-	if !w.sameEach() {
+	if !w.sameEach(len(exits) > 0) {
 		w.why = limited
 	}
+}
+
+// nodesPerWork is how many exits are prepared for one unit of work (see ownWork).
+const nodesPerWork = 4
+
+// loop sets up l, a loop with the variables of those around it.
+func (w *loopWalk) loop(l *walkNode) {
+	around := l.vars
+	l.loop, l.vars = true, slices.Clip(around)
+	for _, v := range w.c.headerVars(l.guarded.n) {
+		if !w.unknown[v] {
+			l.vars = append(l.vars, v)
+			l.own++
+		}
+	}
+	n, ok := l.guarded.n.(*ast.For)
+	if !ok {
+		return
+	}
+	if l.own < len(n.InitDecls) || l.own == 0 {
+		l.vars, l.own = around, 0 // one may decide on the others
+	}
+	if l.own == 1 && len(w.c.control(n, w.scopeOf(n)).outer) > 0 {
+		l.within = w.c.plainLoop(n, l.vars[l.first], around)
+	}
+}
+
+// each calls f for each guard and loop, those around others first.
+func (w *loopWalk) each(f func(*walkNode)) {
+	var in func([]*walkNode)
+	in = func(xs []*walkNode) {
+		for _, x := range xs {
+			if x.guarded != nil {
+				f(x)
+				in(x.in)
+			}
+		}
+	}
+	in(w.nodes)
 }
 
 // indexes is the index of the select e, or the two of a part-select.
@@ -257,47 +373,57 @@ func (c *checker) headerVars(n ast.Node) []*Symbol {
 }
 
 // ready works out what it can of g before the walk.
-func (w *loopWalk) ready(g *walkGuard) {
+func (w *loopWalk) ready(g *walkNode) {
+	if g.open == neverDecide && !g.has(w.at.n) {
+		g.fixed = &verdict{may: true, known: true}
+		return
+	}
 	es := g.conditions()
 	if len(loopVars(g.s, es)) == 0 {
+		if w.c.verdicts == nil {
+			w.c.verdicts = map[guardAt]verdict{}
+		}
 		v := w.c.passes(g.guard)
 		g.fixed = &v
 		return
 	}
-	switch n := g.n.(type) {
+	switch n := g.guarded.n.(type) {
 	case *ast.If:
 		if n.Pattern != nil {
 			return
 		}
-	case *ast.Conditional, *ast.Binary, *ast.While:
+	case *ast.Conditional, *ast.Binary, *ast.While, *ast.Wait, *ast.ImmediateAssert:
 	default:
 		return
 	}
-	if vars := w.in.vars[:g.depth]; !slices.ContainsFunc(loopVars(g.s, es), func(v *Symbol) bool { return !slices.Contains(vars, v) }) && w.c.static(g.s, es) {
-		g.plain = w.c.plainCondition(g.s, es[0], vars)
+	if !slices.ContainsFunc(loopVars(g.s, es), func(v *Symbol) bool { return !slices.Contains(g.vars, v) }) && w.c.static(g.s, es) {
+		g.plain = w.c.plainCondition(g.s, es[0], g.vars)
 	}
 }
 
-// verdict is that on g in this iteration.
-func (w *loopWalk) verdict(g *walkGuard) verdict {
-	if g.fixed != nil {
-		return *g.fixed
-	}
+// verdict is that on g in this iteration. One that rests on parameters without values ends
+// the walk: only an instance can say what is run.
+func (w *loopWalk) verdict(g *walkNode) verdict {
 	if g.plain != nil {
 		if v, ok := g.plain.value(w.in.vals); ok {
 			w.count()
 			runs := v != 0
-			if b, isBinary := g.n.(*ast.Binary); g.branch == 1 || isBinary && b.Op == "||" {
+			if b, isBinary := g.guarded.n.(*ast.Binary); g.branch == 1 || isBinary && b.Op == "||" {
 				runs = !runs
 			}
 			return verdict{runs, runs, true}
 		}
 	}
-	if !w.c.evals.do(guardWork) {
-		w.why = limited
-		return verdict{}
+	var v verdict
+	if g.fixed != nil {
+		v = *g.fixed
+	} else {
+		if !w.c.evals.do(guardWork) {
+			w.why = limited
+			return verdict{}
+		}
+		v = w.in.checker(len(g.vars)).passes(g.guard)
 	}
-	v := w.in.checker(g.depth).passes(g.guard)
 	if w.c.evals != nil && w.c.evals.out {
 		w.why = limited
 	} else if !v.known {
@@ -315,59 +441,76 @@ func (w *loopWalk) count() {
 
 func (w *loopWalk) stopped() bool { return w.why != worked || w.again || w.enough }
 
-// run goes through what is at level k and below. It returns where that goes on for
-// certain, and adds to may where else it may.
-func (w *loopWalk) run(k int, may []resume) (resume, []resume) {
-	if k == len(w.levels) {
-		w.write()
-		return onward, may
-	}
-	l := &w.levels[k]
-	surely := l.surely
-	if _, isWhile := l.guarded.n.(*ast.While); isWhile && w.exits {
-		v := w.verdict(&l.walkGuard)
-		if surely = v.must; w.stopped() || !v.may {
-			return onward, may
+// run goes through xs, which are in the body of loop, from where they are come to on. It
+// reports whether what is after them is.
+func (w *loopWalk) run(xs []*walkNode, loop *guarded) bool {
+	live := true
+	for _, x := range xs {
+		if w.stopped() {
+			return live
+		}
+		if live = w.landed(loop, x.n) || live; !live {
+			continue
+		}
+		switch {
+		case x.exit != nil:
+			w.count()
+			if r := (resume{x.exit.to, x.exit.until}); !slices.Contains(w.may, r) {
+				w.may = append(w.may, r)
+			}
+			live = x.beside
+		case x.guarded == nil:
+			w.write()
+		case x.loop && x.own > 0:
+			live = w.iterate(x)
+		default:
+			v := w.verdict(x)
+			if w.stopped() || !v.may {
+				continue
+			}
+			in := loop
+			if x.loop {
+				in = x.guarded
+			}
+			after := w.run(x.in, in)
+			if x.loop { // what a second iteration does is no more than the first
+				after = w.landed(in, math.MaxInt) || after
+			}
+			live = after || !v.must
 		}
 	}
-	if !l.loop {
-		v := w.verdict(&l.walkGuard)
-		if w.stopped() || !v.may {
-			return onward, may
-		}
-		f, may := w.run(k+1, may)
-		if f != onward && !v.must {
-			may, f = append(may, f), onward
-		}
-		return f, may
-	}
-	if l.n == 0 {
-		// What a second iteration does is no more than the first.
-		f, may := w.body(k, may)
-		if f != onward && !surely {
-			may, f = append(may, f), onward
-		}
-		return f, may
-	}
+	return live
+}
+
+// landed reports whether an exit goes on in the body of loop before n, and has not until
+// now.
+func (w *loopWalk) landed(loop *guarded, n int) bool {
+	was := len(w.may)
+	w.may = slices.DeleteFunc(w.may, func(r resume) bool { return r.loop == loop && r.until <= n })
+	return len(w.may) < was
+}
+
+// iterate is run for each iteration of l.
+func (w *loopWalk) iterate(l *walkNode) bool {
 	if !w.enter(l) {
-		return onward, may
+		return true
 	}
 	for more := true; more; more = !l.once && w.next(l) {
 		if w.count(); w.stopped() {
 			break
 		}
-		var f resume
-		if f, may = w.body(k, may); f != onward || w.stopped() {
-			return f, may
+		if after := w.run(l.in, l.guarded); !w.landed(l.guarded, math.MaxInt) && !after {
+			return false
 		}
 	}
-	return onward, may
+	return true
 }
 
 // enter gives the variables of l their first values. It is false if there are none.
-func (w *loopWalk) enter(l *walkLevel) bool {
-	for i := l.first; i < l.first+l.n; i++ {
-		v := w.in.vars[i]
+func (w *loopWalk) enter(l *walkNode) bool {
+	for i := l.first; i < l.first+l.own; i++ {
+		v := l.vars[i]
+		w.in.place(i, v)
 		r, why := w.c.loopValues(v)
 		if why == nestedLoop {
 			r, why = w.runWithin(l, v)
@@ -392,7 +535,7 @@ func (w *loopWalk) enter(l *walkLevel) bool {
 
 // runWithin is the values of v, the variable of l, in this iteration of the loops around
 // it.
-func (w *loopWalk) runWithin(l *walkLevel, v *Symbol) (loopRun, reason) {
+func (w *loopWalk) runWithin(l *walkNode, v *Symbol) (loopRun, reason) {
 	if p := l.within; p != nil {
 		start, ok := p.start.value(w.in.vals)
 		stop, also := p.stop.value(w.in.vals)
@@ -435,42 +578,35 @@ func (c *checker) plainLoop(n *ast.For, v *Symbol, vars []*Symbol) *plainLoop {
 }
 
 // sameEach sets once for the loops that do the same in each iteration, and reports
-// whether there is work for as many iterations as the others have together.
-func (w *loopWalk) sameEach() bool {
+// whether there is work for as many iterations as the others have together. With exits one
+// may be left early.
+func (w *loopWalk) sameEach(exits bool) bool {
 	asked := map[*Symbol]bool{}
 	ask := func(s *Scope, es []ast.Expr) {
 		for _, v := range loopVars(s, es) {
 			asked[v] = true
 		}
 	}
-	for i := range w.levels {
-		l := &w.levels[i]
-		if n, ok := l.guarded.n.(*ast.For); ok {
+	w.each(func(x *walkNode) {
+		if n, ok := x.guarded.n.(*ast.For); ok {
 			for _, v := range w.c.control(n, w.scopeOf(n)).outer {
 				asked[v] = true
 			}
-		} else if w.exits {
-			ask(l.s, l.conditions())
+		} else if x.fixed == nil {
+			ask(x.s, x.conditions())
 		}
-		for k := range l.exits {
-			for _, g := range l.exits[k].guards {
-				ask(g.s, g.conditions())
-			}
-		}
-	}
+	})
 	for i := range w.sels {
 		ask(w.scope, w.sels[i].es)
 	}
-	total, leaves := int64(1), false
-	for i := range w.levels {
-		l := &w.levels[i]
-		leaves = leaves || len(l.exits) > 0
-		vars := w.in.vars[l.first : l.first+l.n]
-		if l.n == 0 {
-			continue
+	total := int64(1)
+	w.each(func(l *walkNode) {
+		if l.own == 0 {
+			return
 		}
-		if l.once = !slices.ContainsFunc(vars, func(v *Symbol) bool { return asked[v] }); l.once {
-			continue
+		vars := l.vars[l.first:]
+		if l.once = !slices.ContainsFunc(vars, func(v *Symbol) bool { return asked[v] }); l.once || exits {
+			return
 		}
 		for _, v := range vars {
 			r, why := w.c.loopValues(v)
@@ -481,18 +617,17 @@ func (w *loopWalk) sameEach() bool {
 				break // they go together
 			}
 		}
-	}
-	// One that is left early, or has others within it that say how often, may be done
-	// sooner.
-	return leaves || w.c.evals.has(int(total)/plainPerWork)
+	})
+	// One that others around it say how often to run may be done sooner.
+	return exits || w.c.evals.has(int(total)/plainPerWork)
 }
 
 func (w *loopWalk) scopeOf(n ast.Node) *Scope { s, _ := w.c.m.ScopeOf(n); return s }
 
 // next goes on to the next iteration of l.
-func (w *loopWalk) next(l *walkLevel) bool {
+func (w *loopWalk) next(l *walkNode) bool {
 	if _, isFor := l.guarded.n.(*ast.For); isFor {
-		for i := l.first; i < l.first+l.n; i++ {
+		for i := l.first; i < l.first+l.own; i++ {
 			if w.in.at[i]+1 >= len(w.in.values[i].values) {
 				return false
 			}
@@ -500,7 +635,7 @@ func (w *loopWalk) next(l *walkLevel) bool {
 		}
 		return true
 	}
-	for i := l.first + l.n - 1; i >= l.first; i-- { // the last dimension goes first (LRM 12.7.3)
+	for i := l.first + l.own - 1; i >= l.first; i-- { // the last dimension goes first (LRM 12.7.3)
 		if w.in.at[i]+1 < len(w.in.values[i].values) {
 			w.in.set(i, w.in.at[i]+1)
 			return true
@@ -508,84 +643,6 @@ func (w *loopWalk) next(l *walkLevel) bool {
 		w.in.set(i, 0)
 	}
 	return false
-}
-
-// body is one iteration of the loop at level k. What is in it is taken in order: the
-// exits, and what is around the write.
-func (w *loopWalk) body(k int, may []resume) (resume, []resume) {
-	l := &w.levels[k]
-	from := 0 // what is before this is not run
-	// leave goes on at f, which comes at n, or sooner if an exit before it that varies
-	// may have been taken instead. ends is set if that is not in this iteration.
-	leave := func(f resume, n int) (to resume, ends bool) {
-		to = f
-		for _, m := range may {
-			if (m.lvl < k || m.lvl == k && m.until > n) && m.sooner(to) {
-				to = m
-			}
-		}
-		if to != f {
-			may = append(may, f)
-		}
-		if to.lvl < k {
-			return to, true
-		}
-		from = to.until
-		return onward, false
-	}
-	own := len(may)
-	// done leaves in may what goes on outside this iteration, each once.
-	done := func(f resume) (resume, []resume) {
-		out := may[:own]
-		for _, m := range may[own:] {
-			if m.lvl < k && !slices.Contains(out, m) {
-				out = append(out, m)
-			}
-		}
-		return f, out
-	}
-	i := 0
-	for inner := false; !w.stopped(); {
-		if i < len(l.exits) && (inner || l.exits[i].n < w.at.n) {
-			x := &l.exits[i]
-			if i++; x.n < from {
-				continue
-			}
-			if w.count(); !x.static {
-				may = append(may, x.to)
-				continue
-			}
-			v := verdict{true, true, true}
-			for g := range x.guards {
-				in := w.verdict(&x.guards[g])
-				if v.may, v.must = in.may, v.must && in.must; !v.may || w.stopped() {
-					break
-				}
-			}
-			if !v.may || w.stopped() {
-				continue
-			}
-			if !v.must {
-				may = append(may, x.to)
-			} else if f, ends := leave(x.to, x.n); ends {
-				return done(f)
-			}
-			continue
-		}
-		if inner {
-			break
-		}
-		if inner = true; w.at.n < from {
-			continue
-		}
-		var f resume
-		if f, may = w.run(k+1, may); f != onward {
-			if f, ends := leave(f, w.at.n); ends {
-				return done(f)
-			}
-		}
-	}
-	return done(onward)
 }
 
 // write is an iteration that comes to the write.
@@ -640,8 +697,7 @@ func (w *loopWalk) write() {
 	// Most often it follows on from the one before.
 	if n >= w.vary {
 		last, now := w.parts[n-w.vary:n], w.parts[n:]
-		if slices.Equal(last[:w.vary-1], now[:w.vary-1]) && now[w.vary-1].lo >= last[w.vary-1].lo && now[w.vary-1].lo <= last[w.vary-1].hi+1 {
-			last[w.vary-1].hi = max(last[w.vary-1].hi, now[w.vary-1].hi)
+		if slices.Equal(last[:w.vary-1], now[:w.vary-1]) && last[w.vary-1].add(now[w.vary-1]) {
 			w.parts = w.parts[:n]
 			return
 		}
@@ -711,10 +767,10 @@ func (w *loopWalk) result() (paths [][]step, why reason) {
 func (c *checker) part(w placedWrite, p place, t *guardTree) (_ placedWrite, why reason) {
 	follow := false
 	if t != nil {
-		if !c.comes(p, t) {
+		var comes bool
+		if comes, follow = c.comes(p, t); !comes {
 			return w, noValue
 		}
-		follow = c.follows(p.g, t)
 	}
 	if w.whole || w.part == nil {
 		return w, worked

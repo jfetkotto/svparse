@@ -353,7 +353,7 @@ var neverRunRows = []nestedRow{
 	{"split, and both run", "module top(input logic c, d); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) begin\n  always_ff @(posedge c) if (i == 0) s[0] <= d;\n  always_ff @(posedge c) if (i >= 0) s[i] <= d;\n end\nendmodule", []int{4}, ""},
 	{"the first stage outside the loop", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i > 0) s[i] <= s[i-1];\nendmodule", nil, ""},
 	{"and in it", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c)\n  if (i >= 0) s[i] <= d;\nendmodule", []int{4}, ""},
-	{"and in a branch of it not taken", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 1; i < 4; i++) always_ff @(posedge c)\n  if (i > 0) s[i] <= s[i-1];\n  else s[0] <= d;\nendmodule", []int{5}, "the text shows both; slang leaves out what is never run"},
+	{"and in a branch of it not taken", "module top(input logic c, d); logic [3:0] s;\n always_ff @(posedge c) s[0] <= d;\n for (genvar i = 1; i < 4; i++) always_ff @(posedge c)\n  if (i > 0) s[i] <= s[i-1];\n  else s[0] <= d;\nendmodule", nil, "a genvar decides that there are any copies"},
 	{"one copy runs", "module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i < 1) v <= d;\nendmodule", nil, ""},
 	{"two copies run", "module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i < 2) v <= d;\nendmodule", []int{2}, ""},
 	{"no copy runs", "module top(input logic c, d); logic v;\n for (genvar i = 0; i < 4; i++) always_ff @(posedge c) if (i > 8) v <= d;\nendmodule", nil, ""},
@@ -364,7 +364,7 @@ var neverRunRows = []nestedRow{
 	{"and on the one after it", "module top(input logic c); logic [3:0] s;\n for (genvar i = 0; i < 4; i++) always_comb for (int k = 0; k < 4; k++) if (k == i || k == i + 1) s[k] = c;\nendmodule", []int{2}, ""},
 
 	{"two that never both run", "module m #(int N = 0) (input logic c); logic v;\n always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1;\nendmodule\nmodule top(input logic c); m #(1) u(c); endmodule", nil, "CheckStatements reports it, slang does not"},
-	{"in a block that is there", "module m #(int N = 0) (input logic c); logic v;\n if (N) begin always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1; end\nendmodule\nmodule top(input logic c); m #(1) u(c); endmodule", []int{3}, "the text shows both; slang leaves out what is never run"},
+	{"in a block that N decides on", "module m #(int N = 0) (input logic c); logic v;\n if (N) begin always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1; end\nendmodule\nmodule top(input logic c); m #(1) u(c); endmodule", nil, "N decides that there is a block"},
 	{"in a block that is not", "module m #(int N = 0) (input logic c); logic v;\n if (N) begin always_ff @(posedge c) if (N) v <= 0;\n always_ff @(posedge c) if (!N) v <= 1; end\nendmodule\nmodule top(input logic c); m #(0) u(c); endmodule", nil, ""},
 	{"at an element that a parameter gives", "module m #(int N = 0, P = 1) (input logic c); logic [3:0] s;\n always_ff @(posedge c) if (N) s[P] <= 0;\n always_ff @(posedge c) if (!N) s[P] <= 1;\nendmodule\nmodule top(input logic c); m u(c); endmodule", nil, ""},
 	{"and both run", "module m #(int N = 0, P = 1) (input logic c); logic [3:0] s;\n always_ff @(posedge c) if (!N) s[P] <= 0;\n always_ff @(posedge c) if (!N) s[P] <= 1;\nendmodule\nmodule top(input logic c); m u(c); endmodule", []int{3}, ""},
@@ -955,6 +955,9 @@ func TestDriversOfLongProcesses(t *testing.T) {
 		{"else if on a loop variable", "initial for (int i = 0; i < 800; i++)\n" + lines(800, "if (i == #) m[#] = 1; else") + "m[0] = 2;"},
 		{"a case on a loop variable", "initial for (int i = 0; i < 600; i++) case (i)\n" + lines(600, "#: m[i] = 1;") + "endcase"},
 		{"a chain of functions", chain(60000)},
+		{"a function with returns", "function automatic void f();\n" + lines(20000, "if (N == 9#) return; m[#] = 1;") + "endfunction\ninitial f();"},
+		{"a function with returns that vary", "function automatic void f();\n" + lines(20000, "if (a == #) return; m[#] = 1;") + "endfunction\ninitial f();"},
+		{"blocks that are left", "initial begin\n" + lines(20000, "begin : b# if (a == #) disable b#; m[#] = 1; if (N) disable b#; m[#] = 2; end") + "end"},
 	} {
 		src := "module top(input logic k, input int a); localparam int N = 1; int m [65536];\n" + c.src + "\nalways_ff @(posedge k) m[a] <= 1;\nendmodule"
 		comp := compile(t, map[string]string{"t.sv": src})
@@ -1371,6 +1374,101 @@ func TestDriversOfFunctionsByAnyProcess(t *testing.T) {
 		}
 		if got := conflicts(t, "module s(input int a); endmodule\nmodule top(input logic k); int x, y; "+f+"initial x = f(1); assign x2 = f(1); always @(posedge k) x3 = f(1); int x2, x3;\n"+c.src+"\nendmodule"); len(got) > 0 {
 			t.Errorf("two that may share, %s: got %v", c.name, got)
+		}
+	}
+}
+
+// parameterDecides are processes over a parameter P that decides whether they assign v,
+// each with whether that conflicts with the other driver of v where P is 0, 1 and 2.
+var parameterDecides = []struct {
+	name, body string
+	want       [3]int
+}{
+	{"continue", "initial for (int i = 0; i < 3; i++) begin if (P) continue; v = 0; end assign v = 1;", [3]int{1, 0, 0}},
+	{"break", "initial for (int i = 0; i < 3; i++) begin if (P) break; v = 0; end assign v = 1;", [3]int{1, 0, 0}},
+	{"continue, in an always", "always @(posedge c) for (int i = 0; i < 3; i++) begin if (P) continue; v = 0; end assign v = 1;", [3]int{1, 0, 0}},
+	{"continue, in a function", "function automatic void f(); for (int i = 0; i < 3; i++) begin if (P) continue; v = 0; end endfunction initial f(); assign v = 1;", [3]int{1, 0, 0}},
+	{"one that what varies may stop too", "initial for (int i = 0; i < 3; i++) begin if (c || P > 1) continue; v = 0; end assign v = 1;", [3]int{1, 1, 0}},
+	{"disable of the loop's block", "initial begin : b for (int i = 0; i < 3; i++) begin if (P) disable b; v = 0; end end assign v = 1;", [3]int{1, 0, 0}},
+	{"by a case", "initial for (int i = 0; i < 3; i++) begin case (P) 1: continue; default: ; endcase v = 0; end assign v = 1;", [3]int{1, 0, 1}},
+	{"in one iteration", "initial for (int i = 0; i < 2; i++) begin if (i < P) continue; v = 0; end assign v = 1;", [3]int{1, 1, 0}},
+	{"in a loop beside it", "initial begin : b for (int i = 0; i < 3; i++) if (i == P + 1) disable b; v = 0; end assign v = 1;", [3]int{0, 0, 1}},
+	{"return in a loop beside it", "function automatic void f(); for (int i = 0; i < 2; i++) if (i == P) return; v = 0; endfunction initial f(); assign v = 1;", [3]int{0, 0, 1}},
+	{"return in a loop left before", "function automatic void f(); for (int i = 0; i < 2; i++) begin if (P) break; return; end v = 0; endfunction initial f(); assign v = 1;", [3]int{0, 1, 1}},
+
+	{"after a return", "function automatic void f(); return; v = 0; endfunction initial f(); assign v = 1;", [3]int{}},
+	{"after a return by P", "function automatic void f(); if (P == 0) return; v = 0; endfunction initial f(); assign v = 1;", [3]int{0, 1, 1}},
+	{"before a return", "function automatic void f(); v = 0; return; endfunction initial f(); assign v = 1;", [3]int{1, 1, 1}},
+	{"after one that varies", "function automatic void f(); if (c) return; v = 0; endfunction initial f(); assign v = 1;", [3]int{1, 1, 1}},
+	{"in what varies, after a return by P", "function automatic void f(); if (c) begin if (P) return; v = 0; end endfunction initial f(); assign v = 1;", [3]int{1, 0, 0}},
+	{"what a return calls", "function automatic int g(); v = 0; return 1; endfunction function automatic int f(); return g(); endfunction int x; initial x = f(); assign v = 1;", [3]int{1, 1, 1}},
+	{"a call after a return", "function automatic void g(); v = 0; endfunction function automatic void f(); if (P) return; g(); endfunction initial f(); assign v = 1;", [3]int{1, 0, 0}},
+	{"by a call after a return, in what has a break", "function automatic void g(); for (int i = 0; i < 3; i++) if (i == 1) break; v = 0; endfunction function automatic void f(); if (P) return; g(); endfunction initial f(); assign v = 1;", [3]int{1, 0, 0}},
+	{"disable of a function", "function automatic void f(); if (P) disable f; v = 0; endfunction initial f(); assign v = 1;", [3]int{1, 0, 0}},
+	{"disable of a block", "initial begin : b if (P) disable b; v = 0; end assign v = 1;", [3]int{1, 0, 0}},
+	{"after the block", "initial begin begin : b if (P) disable b; end v = 0; end assign v = 1;", [3]int{1, 1, 1}},
+	{"disable that a disable leaves out", "initial begin : a begin : b if (P) disable b; disable a; end v = 0; end assign v = 1;", [3]int{0, 1, 1}},
+	{"disable beside it in a fork", "initial begin : b fork disable b; v = 0; join end assign v = 1;", [3]int{1, 1, 1}},
+	{"disable in the same branch of a fork", "initial begin : b fork begin disable b; v = 0; end join end assign v = 1;", [3]int{}},
+
+	{"repeat", "initial repeat (P) v = 0; assign v = 1;", [3]int{0, 1, 1}},
+	{"repeat of less than none", "initial repeat (P - 1) v = 0; assign v = 1;", [3]int{0, 0, 1}},
+	{"return in a repeat", "function automatic void f(); repeat (P) return; v = 0; endfunction initial f(); assign v = 1;", [3]int{1, 0, 0}},
+	{"assert", "initial assert (P) v = 0; assign v = 1;", [3]int{0, 1, 1}},
+	{"else of an assert", "initial assert (P) else v = 0; assign v = 1;", [3]int{1, 0, 0}},
+	{"wait", "initial wait (P) v = 0; assign v = 1;", [3]int{0, 1, 1}},
+
+	{"generate, both run", "always_ff @(posedge c) if (P > 0) v <= c; if (P == 1) assign v = 1;", [3]int{0, 1, 0}},
+	{"generate, never both", "always_ff @(posedge c) if (P > 1) v <= c; else ; if (P == 1) assign v = 1;", [3]int{}},
+	{"generate, always_comb", "always_comb if (P > 1) v = c; if (P == 1) always_comb v = 1;", [3]int{}},
+	{"generate, always_latch", "always_latch if (P > 1) v = c; if (P == 1) initial v = 1;", [3]int{}},
+	{"generate, an instance", "always_comb if (P > 1) v = c; if (P == 1) d u (v);", [3]int{}},
+	{"generate, a function", "function automatic void f(); v = 0; endfunction always_comb if (P > 1) v = c; if (P == 1) always_comb f();", [3]int{}},
+	{"generate case", "always_comb if (P > 1) v = c; case (P) 1: assign v = 1; default: ; endcase", [3]int{}},
+	{"generate for", "always_comb if (P > 2) v = c; for (genvar g = 0; g < 1; g++) assign v = 1;", [3]int{}},
+	{"generate, by a localparam of P", "localparam int L = P + 1; always_comb if (P > 1) v = c; if (L == 2) assign v = 1;", [3]int{}},
+	{"generate, nested blocks", "always_comb if (P > 1) v = c; if (1) if (P == 1) begin if (1) assign v = 1; end", [3]int{}},
+	{"generate, a nested module", "module n; assign v = 1; endmodule always_comb if (P > 1) v = c; if (P == 1) n u ();", [3]int{}},
+	{"generate, the always_comb in it", "if (P != 1) always_comb if (P > 2) v = c; assign v = 1;", [3]int{}},
+	{"generate, there by the text", "always_comb if (P > 2) v = c; if (1) assign v = 1;", [3]int{1, 1, 1}},
+	{"generate, by a localparam", "localparam int K = 2; always_comb if (P > 2) v = c; if (K == 2) always_comb v = 1;", [3]int{1, 1, 1}},
+	{"generate, else of what is there", "localparam int K = 2; always_comb if (P > 2) v = c; if (K == 3) ; else assign v = 1;", [3]int{1, 1, 1}},
+	{"no generate", "always_comb if (P > 2) v = c; assign v = 1;", [3]int{1, 1, 1}},
+}
+
+// TestDriversThatAParameterDecides checks that a conflict is reported at just the values
+// of P at which there is one, and without an instance only if there is one at all of them.
+func TestDriversThatAParameterDecides(t *testing.T) {
+	for _, c := range parameterDecides {
+		every := 1
+		for p, want := range c.want {
+			every = min(every, want)
+			for _, def := range []string{"", " = 0", " = 1"} {
+				src := fmt.Sprintf("module d (output logic o); assign o = 1; endmodule\nmodule m #(int P%s) (input logic c); logic v;\n %s\nendmodule\nmodule top; logic c; m #(%d) u (c); endmodule", def, c.body, p)
+				if got := conflicts(t, src); len(got) != want {
+					t.Errorf("%s, P%s, given %d: got %v, want %d", c.name, def, p, got, want)
+				}
+			}
+		}
+		for _, def := range []string{"", " = 0", " = 1"} {
+			comp := compile(t, map[string]string{"t.sv": fmt.Sprintf("module d (output logic o); assign o = 1; endmodule\nmodule m #(int P%s) (input logic c); logic v;\n %s\nendmodule", def, c.body)})
+			if got := len(comp.Model().CheckStatements()); got > every {
+				t.Errorf("%s, P%s, the source alone: got %d, want at most %d", c.name, def, got, every)
+			}
+		}
+	}
+}
+
+// TestDriversInAForeachInOrder has a foreach go "from 5 to 1" over [5:1] (LRM 12.7.3),
+// which says what a break leaves out.
+func TestDriversInAForeachInOrder(t *testing.T) {
+	for _, c := range []struct {
+		dim, el string
+		want    int
+	}{{"[3:0]", "3", 1}, {"[3:0]", "2", 1}, {"[3:0]", "1", 0}, {"[3:0]", "0", 0}, {"[0:3]", "0", 1}, {"[0:3]", "1", 0}, {"[0:3]", "3", 0}} {
+		src := fmt.Sprintf("module top; logic %s v; assign v[%s] = 0;\n initial foreach (v[i]) begin if (i == 1) break; v[i] = 1; end\nendmodule", c.dim, c.el)
+		if got := conflicts(t, src); len(got) != c.want {
+			t.Errorf("%s: got %v, want %d", src, got, c.want)
 		}
 	}
 }

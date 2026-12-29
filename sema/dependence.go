@@ -124,6 +124,20 @@ func (m *Model) defaultDependsOn(cs *Scope, p *ast.Parameter) *dependence {
 	return d.(*dependence)
 }
 
+// restsOnInstance reports whether the value of one of es, constant expressions written in
+// scope s, may differ between instances: it takes that of a parameter that an instance may
+// override (LRM 23.10) or of a genvar, directly or through a localparam or function.
+func (m *Model) restsOnInstance(s *Scope, es []ast.Expr) bool {
+	w := dependWalk{m: m, from: s, seen: map[*Symbol]bool{}, final: true}
+	for _, e := range es {
+		if e != nil {
+			w.walk(s, e)
+		}
+	}
+	w.run()
+	return !w.fixed() || w.out
+}
+
 // dependWalk follows the names of a declaration to what they stand for.
 type dependWalk struct {
 	dependence

@@ -382,6 +382,15 @@ func newIteration(c *checker, vars []*Symbol) *iteration {
 	return &iteration{of: c, vars: vars, values: make([]loopRun, len(vars)), at: make([]int, len(vars)), vals: make([]int64, len(vars))}
 }
 
+// place makes v the variable at i, where another loop had one of its own.
+func (it *iteration) place(i int, v *Symbol) {
+	if was := it.vars[i]; was != v {
+		if it.vars[i] = v; was != nil && it.c != nil {
+			delete(it.c.in.env.Vars, was)
+		}
+	}
+}
+
 func (it *iteration) set(i, k int) { it.at[i], it.vals[i] = k, it.values[i].values[k] }
 
 // leads is the first of the variables of the for loop of i, or i.
@@ -430,7 +439,9 @@ func (it *iteration) checker(n int) *checker {
 	kept := len(it.vars) <= len(it.c.at) // what is found, as the iterations are told apart
 	for i, v := range it.vars {
 		if i >= n {
-			delete(it.c.in.env.Vars, v)
+			if v != nil {
+				delete(it.c.in.env.Vars, v)
+			}
 			continue
 		}
 		it.c.in.env.Vars[v] = it.values[i].constant(it.at[i])
@@ -531,6 +542,9 @@ func (c *checker) foreachValues(sym *Symbol, n *ast.Foreach) ([]int64, reason) {
 			out := make([]int64, 0, hi-lo+1)
 			for v := lo; v <= hi; v++ {
 				out = append(out, v)
+			}
+			if r.Left > r.Right {
+				slices.Reverse(out) // from the left bound on
 			}
 			return out, worked
 		}
