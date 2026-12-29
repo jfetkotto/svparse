@@ -1245,3 +1245,18 @@ func TestBindTargetScopeIsAName(t *testing.T) {
 		"bind \\m.n : top.a chk u();",
 	)
 }
+
+// White space between the tokens of a bind target says nothing (LRM 5.3), but for that
+// which ends an escaped identifier (LRM 5.6.1).
+func TestBindTargetHasOneSpelling(t *testing.T) {
+	src := "bind m : top . x [ 0 ], $root.\n top.\\a.b [1].c, \\d .e, x[N + 1] chk u();"
+	toks, _ := preprocessor.Preprocess("t.sv", src, nil)
+	f, errs := Parse("t.sv", toks)
+	if len(errs) != 0 || len(f.Decls) != 1 {
+		t.Fatalf("got %v, errors %v", f.Decls, errs)
+	}
+	want := []string{"top.x[0]", "$root.top.\\a.b [1].c", "\\d .e", "x[N+1]"}
+	if b, ok := f.Decls[0].(*ast.Bind); !ok || !slices.Equal(b.Instances, want) {
+		t.Errorf("got %q, want %q", f.Decls[0].(*ast.Bind).Instances, want)
+	}
+}

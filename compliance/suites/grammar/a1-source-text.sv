@@ -31,6 +31,7 @@ module m; bind target_mod : i1, i2 chk #(.W(8)) c1 (.*); bind top.u chk c2 (a); 
 //= bind to a name that starts at the root
 bind $root.top.u[1].v chk c (.*);
 bind m : top.a, $root.top.b chk c ();
+bind top . u [ 1 ] . v chk c ();
 //= the parameter and port lists of an extern declaration
 extern module en (a, , b);
 extern module ep #() ();

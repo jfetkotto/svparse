@@ -297,7 +297,7 @@ func (p *parser) bindTargetText() (string, bool) {
 		switch p.peek().Kind {
 		case token.KindDot:
 			if p.peekAt(1).Kind != token.KindIdent {
-				return textOf(p.toks[start:p.pos]), true
+				return targetText(p.toks[start:p.pos]), true
 			}
 			p.advance()
 			p.advance()
@@ -308,9 +308,27 @@ func (p *parser) bindTargetText() (string, bool) {
 				p.advance()
 			}
 		default:
-			return textOf(p.toks[start:p.pos]), true
+			return targetText(p.toks[start:p.pos]), true
 		}
 	}
+}
+
+// targetText is the text of toks, a hierarchical name, without the white space that
+// may stand between its tokens (LRM 5.3), so that a name has one spelling. It is kept
+// where it ends an escaped identifier (LRM 5.6.1), and between the words of an index.
+func targetText(toks []preprocessor.Token) string {
+	var b strings.Builder
+	for i, t := range toks {
+		if i > 0 && (strings.HasPrefix(toks[i-1].Text, `\`) || isWord(toks[i-1].Text) && isWord(t.Text)) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(t.Text)
+	}
+	return b.String()
+}
+
+func isWord(s string) bool {
+	return s != "" && (s[0] == '_' || '0' <= s[0] && s[0] <= '9' || 'a' <= s[0]|0x20 && s[0]|0x20 <= 'z')
 }
 
 // elabTaskNames are the elaboration system tasks LRM 20.10.1 allows as module
