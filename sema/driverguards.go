@@ -1,9 +1,11 @@
 package sema
 
 import (
+	"math"
 	"slices"
 
 	"github.com/jfetkotto/svparse/v2/ast"
+	"github.com/jfetkotto/svparse/v2/internal/ident"
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
@@ -52,24 +54,35 @@ type guard struct {
 type guarded struct {
 	guard
 	up *guarded
-	// loop is the innermost for or foreach loop at or around this one, and onLoop the
-	// innermost guard, at or around this one, with a condition on the variable of a loop.
+	// loop is the innermost loop at or around this one, and onLoop the innermost guard,
+	// at or around this one, with a condition on the variable of a loop.
 	loop, onLoop *guarded
-	vars         []*Symbol // those variables, if this is one
 }
 
 // guardTree is the guards in the body of a process or function: for each target of an
-// assignment and each call the innermost around it, and for each loop how it is left.
+// assignment and each call the innermost around it, and what may leave each loop.
 type guardTree struct {
-	at    map[ast.Node]*guarded
-	loops map[ast.Node]*loopExits
+	at    map[ast.Node]place
+	exits map[*guarded][]*exit // by the loop, in order
+	order []int                // where they all are, in order
 }
 
-// loopExits is where a break, continue, return or disable in a loop is that is run for
-// some values of the loop's variables, whatever else varies.
-type loopExits struct {
-	first ast.Position // of any
-	ends  bool         // one of them is no continue
+// place is where a node is: under g, and n in the order of the text. A node starts at
+// one n and ends at a later one, with all that is in it between them.
+type place struct {
+	g *guarded
+	n int
+}
+
+// exit is a break, continue, return or disable in a loop (LRM 12.8, 9.6.2). What is run
+// after it is in the body of the loop to, or outside all for nil, from until on.
+type exit struct {
+	place
+	to    *guarded
+	until int
+	// static is set if constants and the variables of loops alone decide whether it is
+	// run, and it is of the loop it is listed for. One that is not may be run or not.
+	static bool
 }
 
 // guardTrees holds those made, by the process or function, for the next variable or
@@ -105,8 +118,8 @@ func (w *write) spot() *spot {
 	return &spot{w.proc, elaboratedAround(w.scope), []ast.Node{body}, w.lhs}
 }
 
-// guards is what decides whether at is run, nil for nothing, and the tree it is in.
-func (c *checker) guards(at *spot, known guardTrees) (*guarded, *guardTree) {
+// guards is where at is among what decides whether it is run, and the tree of that.
+func (c *checker) guards(at *spot, known guardTrees) (place, *guardTree) {
 	t := known[at.of]
 	if t == nil {
 		t = c.guardTree(at.s, at.roots)
@@ -117,7 +130,7 @@ func (c *checker) guards(at *spot, known guardTrees) (*guarded, *guardTree) {
 
 // guardTree is that of roots, which are in scope s.
 func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
-	t := &guardTree{at: map[ast.Node]*guarded{}, loops: map[ast.Node]*loopExits{}}
+	t := &guardTree{at: map[ast.Node]place{}, exits: map[*guarded][]*exit{}}
 	type open struct {
 		n    ast.Node
 		s    *Scope
@@ -125,110 +138,152 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 		vars []*Symbol // in what decides on n, once it is asked for
 		item int       // of a case, the next
 		seen bool
-	}
-	type exit struct {
-		n ast.Node
-		g *guarded
+		ends []*exit // those with n as their until
 	}
 	var around []open
-	var exits []exit
-	note := func(n ast.Node, g *guarded) {
-		if _, ok := t.at[n]; !ok {
-			t.at[n] = g
+	n := 0
+	note := func(x ast.Node, g *guarded) {
+		if _, ok := t.at[x]; !ok {
+			t.at[x] = place{g, n}
 		}
 	}
-	for _, root := range roots {
-		ast.Inspect(root, func(n ast.Node) bool {
-			if n == nil {
-				around = around[:len(around)-1]
-				return false
-			}
-			x := open{n: n, s: s}
-			if len(around) > 0 {
-				p := &around[len(around)-1]
-				x.s, x.g = p.s, p.g
-				if branch, ok := branchOf(p.n, n, &p.item); ok {
-					g := guard{p.s, p.n, branch}
-					if !p.seen {
-						p.seen, p.vars = true, loopVars(p.s, g.conditions())
-					}
-					x.g = p.g.with(g, p.vars)
-				}
-			}
-			if own, has := c.m.ScopeOf(n); has {
-				x.s = own
-			}
-			around = append(around, x)
-			switch n := n.(type) {
-			case *ast.Assign:
-				note(n.LHS, x.g)
-			case *ast.AssignExpr:
-				note(n.LHS, x.g)
-			case *ast.IncDec:
-				note(n.X, x.g)
-			case *ast.ExprStmt:
-				if mem := readMemTarget(n); mem != nil {
-					note(mem, x.g)
-				}
-			case *ast.Call:
-				note(n, x.g)
-			case *ast.Break, *ast.Continue, *ast.Return, *ast.Disable:
-				if x.g != nil && x.g.loop != nil {
-					exits = append(exits, exit{n, x.g})
-				}
-			}
-			return true
-		})
-	}
-	// An exit is one of each loop around it as far as constants and the variables of
-	// loops alone decide what is between. to holds the first such loop from a guard on.
-	to := map[*guarded]*guarded{}
 	static := map[ast.Node]bool{}
-	next := func(g *guarded) *guarded {
-		var way []*guarded
-		var found *guarded
-		for ; g != nil && g.loop != nil; g = g.up {
-			if was, ok := to[g]; ok {
-				found = was
-				break
-			}
-			way = append(way, g)
-			if g.loop == g {
-				found = g
-				break
-			}
+	// alone reports whether constants and the variables of loops decide all from g out
+	// to the loop l.
+	alone := func(g, l *guarded) bool {
+		for ; g != l; g = g.up {
 			is, ok := static[g.n]
 			if !ok {
 				is = c.staticGuard(g.guard)
 				static[g.n] = is
 			}
 			if !is {
+				return false
+			}
+		}
+		return true
+	}
+	leave := func(x ast.Node, g *guarded) {
+		loop := (*guarded)(nil)
+		if g != nil {
+			loop = g.loop
+		}
+		if loop == nil {
+			return
+		}
+		forked := false // what is beside it goes on
+		for k := len(around) - 1; k >= 0 && around[k].n != loop.n; k-- {
+			b, ok := around[k].n.(*ast.Block)
+			forked = forked || ok && b.Fork
+		}
+		e := exit{place: place{g, n}, static: !forked && alone(g, loop)}
+		end := -1 // the place in around of what it leaves
+		switch x := x.(type) {
+		case *ast.Return:
+			e.until = math.MaxInt
+		case *ast.Break, *ast.Continue:
+			for end = len(around) - 1; around[end].n != loop.n; end-- {
+			}
+			if e.to = loop; !isContinue(x) {
+				e.to = loop.up.innerLoop()
+			}
+		case *ast.Disable:
+			id, ok := x.Target.(*ast.Ident)
+			if !ok {
+				return
+			}
+			for end = len(around) - 1; end >= 0; end-- {
+				if labels(around[end].n, id.Name) {
+					break
+				}
+			}
+			if end < 0 {
+				if fn, ok := s.Node.(*ast.Function); !ok || !ident.Same(fn.Name, id.Name) {
+					return
+				}
+				e.until = math.MaxInt
+			} else {
+				e.to = around[end].g.innerLoop()
+			}
+		}
+		add := func(l *guarded, e exit) {
+			t.exits[l] = append(t.exits[l], &e)
+			if end >= 0 {
+				around[end].ends = append(around[end].ends, &e)
+			}
+		}
+		add(loop, e)
+		// One that disables a block around an inner loop may keep what is after that
+		// from being run.
+		e.static = false
+		for l := loop; end >= 0 && l != e.to; {
+			if l = l.up.innerLoop(); l == nil {
 				break
 			}
+			add(l, e)
 		}
-		for _, x := range way {
-			to[x] = found
-		}
-		return found
 	}
-	for _, x := range exits {
-		_, again := x.n.(*ast.Continue)
-		for l := next(x.g); l != nil; l = next(l.up) {
-			e := t.loops[l.n]
-			if e != nil && !before(x.n.Pos(), e.first) && (again || e.ends) {
-				break // one before it has said as much of the loops around this one too
+	for _, root := range roots {
+		ast.Inspect(root, func(x ast.Node) bool {
+			n++
+			if x == nil {
+				last := &around[len(around)-1]
+				for _, e := range last.ends {
+					e.until = n
+				}
+				around = around[:len(around)-1]
+				return false
 			}
-			if e == nil {
-				e = &loopExits{first: x.n.Pos()}
-				t.loops[l.n] = e
+			in := open{n: x, s: s}
+			if len(around) > 0 {
+				p := &around[len(around)-1]
+				in.s, in.g = p.s, p.g
+				if branch, ok := branchOf(p.n, x, &p.item); ok {
+					g := guard{p.s, p.n, branch}
+					if !p.seen {
+						p.seen, p.vars = true, loopVars(p.s, g.conditions())
+					}
+					in.g = p.g.with(g, p.vars)
+				}
 			}
-			if before(x.n.Pos(), e.first) {
-				e.first = x.n.Pos()
+			if own, has := c.m.ScopeOf(x); has {
+				in.s = own
 			}
-			e.ends = e.ends || !again
-		}
+			around = append(around, in)
+			switch x := x.(type) {
+			case *ast.Assign:
+				note(x.LHS, in.g)
+			case *ast.AssignExpr:
+				note(x.LHS, in.g)
+			case *ast.IncDec:
+				note(x.X, in.g)
+			case *ast.ExprStmt:
+				if mem := readMemTarget(x); mem != nil {
+					note(mem, in.g)
+				}
+			case *ast.Call:
+				note(x, in.g)
+			case *ast.Break, *ast.Continue, *ast.Return, *ast.Disable:
+				t.order = append(t.order, n)
+				leave(x, in.g)
+			}
+			return true
+		})
 	}
 	return t
+}
+
+func isContinue(n ast.Node) bool { _, ok := n.(*ast.Continue); return ok }
+
+// labels reports whether n is the block or statement called name (LRM 9.3.4, 9.3.5).
+func labels(n ast.Node, name string) bool {
+	switch n := n.(type) {
+	case *ast.Block:
+		return n.Label != "" && ident.Same(n.Label, name)
+	case *ast.Labeled:
+		return ident.Same(n.Label, name)
+	}
+	return false
 }
 
 // with is g, or nil, with x inside it, a guard with vars in its conditions.
@@ -237,15 +292,28 @@ func (g *guarded) with(x guard, vars []*Symbol) *guarded {
 	if g != nil {
 		in.loop, in.onLoop = g.loop, g.onLoop
 	}
-	switch x.n.(type) {
-	case *ast.For, *ast.Foreach:
+	if isLoop(x.n) {
 		in.loop = in
-	default:
-		if len(vars) > 0 {
-			in.vars, in.onLoop = vars, in
-		}
+	}
+	if len(vars) > 0 {
+		in.onLoop = in
 	}
 	return in
+}
+
+func (g *guarded) innerLoop() *guarded {
+	if g == nil {
+		return nil
+	}
+	return g.loop
+}
+
+func isLoop(n ast.Node) bool {
+	switch n.(type) {
+	case *ast.For, *ast.Foreach, *ast.While, *ast.DoWhile, *ast.Repeat, *ast.Forever:
+		return true
+	}
+	return false
 }
 
 // branchOf reports whether n decides on child, a node directly in it, and by which
@@ -270,6 +338,12 @@ func branchOf(n, child ast.Node, item *int) (branch int, ok bool) {
 		return 0, child == ast.Node(n.Body)
 	case *ast.While:
 		return 0, child == ast.Node(n.Body) // LRM 12.7.4
+	case *ast.DoWhile:
+		return 0, child == ast.Node(n.Body)
+	case *ast.Repeat:
+		return 0, child == ast.Node(n.Body)
+	case *ast.Forever:
+		return 0, child == ast.Node(n.Body)
 	case *ast.Conditional:
 		switch child {
 		case ast.Node(n.Then):
@@ -283,71 +357,34 @@ func branchOf(n, child ast.Node, item *int) (branch int, ok bool) {
 	return 0, false
 }
 
-// runs reports whether the instance of c may run what is under each of gs. sure is
-// false if the parameters decide it, and c has no values for them.
-func (c *checker) runs(gs []guard) (runs, sure bool) {
-	sure = true
-	for _, g := range gs {
-		may, known := c.passes(g)
-		if known && !may {
-			return false, true
-		}
-		sure = sure && known
-	}
-	return sure || !c.in.undecided(), sure
-}
+// passed is what a checker knows of a guard with the ones around it: whether its
+// instance may run what is under it, and whether that is known. It is not if the
+// parameters decide it, and the checker has no values for them.
+type passed struct{ runs, sure bool }
 
-// passed is what a checker knows of a guard with the ones around it.
-type passed struct {
-	runs, sure bool // see checker.runs
-	// in is whether some iteration of the loops comes to it, once inLoops is set.
-	in, inLoops bool
-}
-
-// passed is that of g, not nil, or, for a checker of an iteration, that of g and those
-// of the guards around it that are on the variable of a loop.
+// passed is that of g, not nil.
 func (c *checker) passed(g *guarded) passed {
-	alone := c.at == loopsAt{}
 	p := passed{runs: true, sure: true}
 	first := [8]*guarded{}
 	way := first[:0]
-	for g != nil {
-		var was passed
-		var ok bool
-		if alone {
-			was, ok = c.passing[g]
-		} else {
-			was, ok = c.passingAt[guardAt{g, c.at}]
-		}
-		if ok {
+	for ; g != nil; g = g.up {
+		if was, ok := c.passing[g]; ok {
 			p = was
 			break
 		}
 		way = append(way, g)
-		if g = g.up; !alone && g != nil {
-			g = g.onLoop
-		}
 	}
-	if len(c.passingAt) > maxKeptAt {
-		clear(c.passingAt)
-	}
-	for k, g := range slices.Backward(way) {
+	for _, g := range slices.Backward(way) {
 		now := passed{sure: true}
 		if p.runs || !p.sure {
-			may, known := c.passes(g.guard)
-			if !known || may {
-				now.sure = p.sure && known
+			if v := c.passes(g.guard); v.may || !v.known {
+				now.sure = p.sure && v.known
 				now.runs = now.sure || !c.in.undecided()
 			}
 		}
 		p = now
-		if c.evals != nil && c.evals.out {
-			continue // another write may have more left
-		}
-		if alone {
+		if c.evals == nil || !c.evals.out { // another write may have more left
 			keepIn(&c.passing, g, p)
-		} else if k < 2 { // the next write is under this guard or the one around it
-			keepIn(&c.passingAt, guardAt{g, c.at}, p)
 		}
 	}
 	return p
@@ -362,81 +399,67 @@ func keepIn[K comparable, V any](m *map[K]V, k K, v V) {
 
 // guardAt is a guard in one iteration of the loops around it.
 type guardAt struct {
-	g  *guarded
-	at loopsAt
+	n      ast.Node
+	branch int
+	at     loopsAt
 }
 
 // maxKeptAt bounds what is kept of the iterations of loops. Without it the conditions
 // of a long "else if" or case would be evaluated again for each write under them.
 const maxKeptAt = 1 << 17
 
-// reaches reports whether what is at pos under g is run, for all that c knows, and for
-// certain if the parameters have no values. It is not if g and what is around it keep
-// it from that in each iteration of the loops, and is taken not to be if a break or the
-// like, which is not followed, depends on nothing that varies and may leave the loop
-// first.
-func (c *checker) reaches(g *guarded, t *guardTree, pos ast.Position) bool {
-	if g == nil {
+// comesAt is a guard, and how many exits there are before what is under it.
+type comesAt struct {
+	g      *guarded
+	before int
+}
+
+// comes reports whether what is at p in t is run, for all that c knows, and for certain
+// if the parameters have no values. It is not if a guard around it keeps it from that,
+// or the conditions and exits of the loops around it do in each iteration.
+func (c *checker) comes(p place, t *guardTree) bool {
+	if p.g == nil {
 		return true
 	}
-	if !c.evals.do(1) {
+	if !c.evals.do(1) || !c.passed(p.g).runs {
 		return false
 	}
-	p := c.passed(g)
-	if !p.runs {
-		return false
-	}
-	for l := g.loop; l != nil; l = l.up.innerLoop() {
-		if _, isFor := l.n.(*ast.For); isFor && t.leftEarly(l.n, pos, true) {
-			return false
-		}
-	}
-	if g.onLoop == nil {
+	if !c.follows(p.g, t) {
 		return true
 	}
-	if p.inLoops {
-		return p.in
+	before, _ := slices.BinarySearch(t.order, p.n)
+	key := comesAt{p.g, before}
+	if in, ok := c.coming[key]; ok {
+		return in
 	}
-	within := g.onLoops()
-	var loops []*Symbol
-	for _, x := range within {
-		for _, v := range x.vars {
-			if !slices.Contains(loops, v) {
-				loops = append(loops, v)
-			}
-		}
-	}
-	once := false
-	never := c.eachIteration(loops, func(_ []int64, in *iteration) bool {
-		runs, sure := in.passed(c, g.onLoop, len(within))
-		once = sure && runs
-		return sure && !runs
-	})
-	spent := c.evals != nil && c.evals.out
-	in := once || !never && !c.in.undecided() && !spent
-	if !spent { // another write may have more left
-		p.in, p.inLoops = in, true
-		c.passing[g] = p
+	_, in, why := c.walkLoops(p, t, nil, nil)
+	if why != limited { // another write may have more left
+		keepIn(&c.coming, key, in)
 	}
 	return in
 }
 
-func (g *guarded) innerLoop() *guarded {
+// follows reports whether it takes a walk of the loops to see if they come to what is
+// under g in t: a condition is on the variable of one, one runs as often as the
+// variable of another says, or there is a static exit.
+func (c *checker) follows(g *guarded, t *guardTree) bool {
 	if g == nil {
-		return nil
+		return false
 	}
-	return g.loop
-}
-
-// onLoops is the guards at and around g that are conditions on the variable of a loop,
-// the outermost first.
-func (g *guarded) onLoops() (within []*guarded) {
-	for g != nil && g.onLoop != nil {
-		within = append(within, g.onLoop)
-		g = g.onLoop.up
+	if g.onLoop != nil {
+		return true
 	}
-	slices.Reverse(within)
-	return within
+	for l := g.loop; l != nil; l = l.up.innerLoop() {
+		if slices.ContainsFunc(t.exits[l], func(e *exit) bool { return e.static }) {
+			return true
+		}
+		if n, ok := l.n.(*ast.For); ok {
+			if s, ok := c.m.ScopeOf(n); ok && len(c.control(n, s).outer) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // callOf is the first call in the process of f, or of a function that leads to it,
@@ -465,8 +488,10 @@ func (c *checker) callOf(f *calledFunction, known guardTrees) *callSite {
 			}
 			if c.design != nil {
 				c.evals = c.design.evalsOf(site) // of its own: all writes ask about it
+			} else if c.evals != nil {
+				c.evals = newWork(c.evals.shared)
 			}
-			if g, t := c.guards(&site.spot, known); !c.reaches(g, t, site.node.Pos()) {
+			if p, t := c.guards(&site.spot, known); !c.comes(p, t) {
 				continue
 			}
 			found := site
@@ -492,53 +517,8 @@ func (c *checker) callOf(f *calledFunction, known guardTrees) *callSite {
 	return site
 }
 
-// narrow is the path of w without the elements that it writes in no iteration of the
-// loops around it, because of a condition on the variable of a loop: "if (i < 2) e[i]
-// = 1;" writes two. written is false if none is left, or it is not known which (see
-// reaches).
-func (c *checker) narrow(w placedWrite, g *guarded, t *guardTree) (path []step, written bool) {
-	within := g.onLoops()
-	path = w.path
-	for i, st := range w.path {
-		if st.sel == nil || st.unknown {
-			continue
-		}
-		var es []ast.Expr
-		switch x := st.sel.(type) {
-		case *ast.Index:
-			es = []ast.Expr{x.Index}
-		case *ast.RangeSelect:
-			es = []ast.Expr{x.Left, x.Right}
-		}
-		vars := loopVars(w.in, es)
-		if slices.ContainsFunc(vars, func(v *Symbol) bool { return t.leftEarly(v.Scope.Node, w.lhs.Pos(), false) }) {
-			return nil, false
-		}
-		c.within, c.withinAll = nil, nil
-		for _, g := range within {
-			if slices.ContainsFunc(vars, func(v *Symbol) bool { return slices.Contains(g.vars, v) }) {
-				c.within = append(c.within, g.guard)
-			}
-		}
-		if len(c.within) == 0 {
-			continue
-		}
-		if len(c.within) == len(within) {
-			c.withinAll = g.onLoop
-		}
-		now := c.selectStep(w.in, st.sel)
-		c.within = nil
-		if now.unknown || now.end || len(now.spans) == 0 {
-			return nil, false
-		}
-		path = slices.Clone(path)
-		path[i] = now
-	}
-	return path, true
-}
-
-// guardWork is the units of work (see ownWork) that a condition takes for one value of
-// a loop variable.
+// guardWork is the units of work (see ownWork) that the evaluator takes for a condition
+// in one iteration of the loops around it.
 const guardWork = 4
 
 // conditions is what decides on g.
@@ -570,40 +550,55 @@ func (c *checker) staticGuard(g guard) bool {
 	return !slices.ContainsFunc(g.conditions(), func(e ast.Expr) bool { return !c.staticIndex(g.s, e) })
 }
 
-// bound reports whether each loop variable in e has a value in the instance of c.
-func (c *checker) bound(s *Scope, e ast.Expr) bool {
-	for _, v := range loopVars(s, []ast.Expr{e}) {
-		if c.in == nil || c.in.env == nil {
-			return false
-		}
-		if _, ok := c.in.env.Vars[v]; !ok {
-			return false
-		}
+// bound reports whether each loop variable in es has a value in the instance of c.
+func (c *checker) bound(s *Scope, es ...ast.Expr) bool {
+	return !slices.ContainsFunc(loopVars(s, es), func(v *Symbol) bool { return !c.holds(v) })
+}
+
+// holds reports whether the loop variable v has a value in the instance of c.
+func (c *checker) holds(v *Symbol) bool {
+	if c.in == nil || c.in.env == nil {
+		return false
 	}
-	return true
+	_, ok := c.in.env.Vars[v]
+	return ok
 }
 
-// leftEarly reports whether a break, continue, return or disable in loop is run for
-// some values of the loop's variables, whatever else varies, and may keep the loop from
-// coming to pos: ever, or in some iteration. One that comes after pos leaves the first
-// iteration as it is, and a continue all of them.
-func (t *guardTree) leftEarly(loop ast.Node, pos ast.Position, ever bool) bool {
-	e := t.loops[loop]
-	return e != nil && (!before(pos, e.first) || !ever && e.ends)
+// verdict is what is known of a guard. may is whether what is under it may be run: it
+// may unless it is certain that it is not, so a condition that cannot be evaluated keeps
+// nothing from being run. must is whether it is run for certain, once the guard is come
+// to, and known whether the two hold whatever the parameters are.
+type verdict struct{ may, must, known bool }
+
+// passes is the verdict on g.
+func (c *checker) passes(g guard) verdict {
+	if c.at == (loopsAt{}) || c.verdicts == nil {
+		return c.verdict(g)
+	}
+	key := guardAt{g.n, g.branch, c.at}
+	v, ok := c.verdicts[key]
+	if !ok {
+		if v = c.verdict(g); c.evals != nil && c.evals.out {
+			return v
+		}
+		if len(c.verdicts) > maxKeptAt {
+			clear(c.verdicts)
+		}
+		c.verdicts[key] = v
+	}
+	return v
 }
 
-// passes reports whether what is under g may be run, and whether that is known
-// whatever the parameters are. It may be unless it is certain that it is not: a
-// condition that cannot be evaluated keeps nothing from being run.
-func (c *checker) passes(g guard) (may, known bool) {
+func (c *checker) verdict(g guard) verdict {
 	var v outcomes
+	known := true
 	// runs is the values of the condition for which what is under g is run. In a
 	// statement x and z count as false (LRM 12.4).
 	runs := is1
 	switch n := g.n.(type) {
 	case *ast.If:
 		if n.Pattern != nil {
-			return true, true
+			return verdict{may: true, known: true}
 		}
 		v, known = c.condition(g.s, n.Cond)
 		if g.branch == 1 {
@@ -629,18 +624,18 @@ func (c *checker) passes(g guard) (may, known bool) {
 	case *ast.Case:
 		return c.passesCase(g, n)
 	default:
-		return true, true
+		return verdict{may: true, known: true}
 	}
-	may = v&runs != 0
-	return may, known || !may
+	may := v&runs != 0
+	return verdict{may, may && v&^runs == 0, known || !may}
 }
 
-func (c *checker) passesCase(g guard, n *ast.Case) (may, known bool) {
+func (c *checker) passesCase(g guard, n *ast.Case) verdict {
 	key := caseAt{n, c.at}
 	r, ok := c.cases[key]
 	if !ok {
 		if c.at != (loopsAt{}) && !c.evals.do(len(n.Items)/itemsPerWork) {
-			return true, false
+			return verdict{may: true}
 		}
 		r = c.caseRun(g, n)
 		if len(c.cases) > maxKeptAt {
@@ -648,7 +643,7 @@ func (c *checker) passesCase(g guard, n *ast.Case) (may, known bool) {
 		}
 		keepIn(&c.cases, key, r)
 	}
-	return !r.one || r.item == g.branch, r.known
+	return verdict{!r.one || r.item == g.branch, r.one && r.item == g.branch, r.known}
 }
 
 // itemsPerWork is how many items of a case are compared for one unit of work (see
@@ -662,11 +657,11 @@ type caseAt struct {
 	at loopsAt
 }
 
-// loopsAt is one combination of the values of loop variables, by their place in
-// checker.loopValues. It is zero for none.
+// loopsAt is one combination of the values of loop variables, a value that is no
+// integer by its place in loopRun. It is zero for none.
 type loopsAt [3]struct {
 	v *Symbol
-	k int
+	k int64
 }
 
 // caseRun is which item of a case is run: item alone if one is set, and any if not.
@@ -678,7 +673,7 @@ type caseRun struct {
 
 // caseRun is that of n, which g is on.
 func (c *checker) caseRun(g guard, n *ast.Case) caseRun {
-	if !c.m.Decides(g.s, n) && !(c.staticGuard(g) && c.bound(g.s, n.Subject)) {
+	if !c.m.Decides(g.s, n) && !(c.staticGuard(g) && c.bound(g.s, g.conditions()...)) {
 		return caseRun{known: true}
 	}
 	open := c.in.undecided()
@@ -781,6 +776,9 @@ func (c *checker) condition(s *Scope, e ast.Expr) (v outcomes, known bool) {
 func (c *checker) entersFor(n *ast.For, s *Scope) (v outcomes, known bool) {
 	if n.Cond == nil {
 		return is1, true
+	}
+	if len(c.control(n, s).outer) > 0 {
+		return isAny, true // that depends on the iteration of the loop around it
 	}
 	if c.elsewhereIn(s, n) {
 		return isAny, false

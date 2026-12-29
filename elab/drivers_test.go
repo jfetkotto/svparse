@@ -544,6 +544,42 @@ func TestDriversByValueAfterEdits(t *testing.T) {
 	}
 }
 
+// TestDriversInLoopsAfterEdits changes the subroutines, in files of their own, that a
+// loop gives its variable to: whether they write it decides on what the loop writes.
+func TestDriversInLoopsAfterEdits(t *testing.T) {
+	const f = "function automatic void f(%s int x); endfunction "
+	s := func(dir string) string { return "module s; " + fmt.Sprintf(f, dir) + "endmodule\n" }
+	i := func(dir string) string { return "interface I; " + fmt.Sprintf(f, dir) + "endinterface\n" }
+	ed := newEditor(map[string]string{
+		"m.sv": "module m (I p); logic [7:0] e, g, h, j; virtual I v;\n s u ();\n assign e[6] = 1, g[6] = 1, h[6] = 1, j[6] = 1;\n" +
+			" initial for (int i = 0; i < 3; i++) begin e[i] = 0; u.f(i); end\n initial for (int i = 0; i < 3; i++) begin g[i] = 0; p.f(i); end\n" +
+			" initial for (int i = 0; i < 3; i++) begin h[i] = 0; v.f(i); end\n initial for (int i = 0; i < 3; i++) begin j[i] = 0; top.w.f(i); end\nendmodule\n",
+		"s.sv": s("input"), "i.sv": i("input"), "top.sv": "module top; I i(); s w(); m a(i); endmodule\n",
+	})
+	for n, step := range []struct {
+		file, text string
+		want       int
+	}{
+		{"s.sv", s("input"), 0}, {"s.sv", s("output"), 2}, {"i.sv", i("ref"), 4}, {"s.sv", s("const ref"), 2}, {"i.sv", i("input"), 0},
+		{"top.sv", "module top; I i(); m a(i); endmodule\n", 0}, {"s.sv", s("inout"), 1}, {"top.sv", "module top; I i(); s w(); m a(i); endmodule\n", 2},
+	} {
+		ed.srcs[step.file] = step.text
+		inc, ids, scr, sds := ed.elaborate(Options{CheckAssignments: true})
+		if a, b := Dump(inc, ids), Dump(scr, sds); a != b {
+			t.Errorf("step %d: incremental elaboration differs from scratch:\n%s", n, firstDifference(b, a))
+		}
+		got := 0
+		for _, d := range append(sds, ed.comp.Model().CheckStatements()...) {
+			if d.Code == diag.CodeMultipleDrivers {
+				got++
+			}
+		}
+		if got != step.want {
+			t.Errorf("step %d: %d conflicts, want %d", n, got, step.want)
+		}
+	}
+}
+
 // TestDriversLeftToElaboration says for which modules elaboration has nothing to
 // judge: most. The writes of a variable are left to it only where the parameters
 // or the generate constructs may make two of them conflict.
@@ -780,8 +816,9 @@ func TestDriversInLoops(t *testing.T) {
 		{"bit [2:0] i = 0; i < 9; i += 2", "i", "0246"},
 		{"real r = 0.0; r < 2; r += 1", "int'(r)", "01"},
 		{"real r = 0.5; r < 4; r *= 2", "int'(r)", "12"},
-		// Two variables go together: that is not worked out.
-		{"int i = 0, j = 7; i < 3; i++, j--", "i + j - 7", ""},
+		// Two variables go together.
+		{"int i = 0, j = 7; i < 3; i++, j--", "i + j - 7", "0"},
+		{"int i = 0, j = 3; i < 3; i++, j--", "2 * i + j", "345"},
 	} {
 		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
 			got := ""
@@ -971,15 +1008,29 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 		{"case (i) inside [1:2]: e[i] = 0; endcase", "12"},
 		{"for (int j = 0; j < 2; j++) if (i == j) e[i + j] = 0;", "02"},
 		{"for (int j = 2; j < 4; j++) if (i > j) e[i] = 0;", "345"},
-		{"for (int j = 0; j < 1000; j++) if (i > j) e[i] = 0;", ""}, // too many to say
+		{"for (int j = 0; j < 1000; j++) if (i > j) e[i] = 0;", "12345"},
 		{"for (int j = 0; j < 2; j++) if (i == 4 * j) e[i] = 0;", "04"},
 		{"if (i < 1) e[2*i+:2] = 0;", "01"},
 		// One that something else decides on may leave none out.
 		{"if (c) break; e[i] = 0;", "012345"},
 		{"if (c && i > 2) continue; e[i] = 0;", "012345"},
-		// One that nothing else decides on is not followed.
-		{"if (i == 2) break; e[i] = 0;", ""},
-		{"if (i > 2) continue; e[i] = 0;", ""},
+		// One that nothing else decides on is followed.
+		{"if (i == 2) break; e[i] = 0;", "01"},
+		{"e[i] = 0; if (i == 2) break;", "012"},
+		{"if (i > 2) continue; e[i] = 0;", "012"},
+		{"if (i == 1) continue; e[i] = 0;", "02345"},
+		{"begin : b if (i == 1) disable b; e[i] = 0; end", "02345"},
+		{"if (i == 2) disable p; e[i] = 0;", "01"},
+		{"if (i == 2) begin if (c) continue; break; end e[i] = 0;", "01345"}, // it may go on past 2
+		{"if (c) continue; if (i == 2) break; e[i] = 0;", "01345"},
+		{"if (c) break; if (i == 2) break; e[i] = 0;", "01"},
+		{"begin : b if (c) disable b; if (i == 2) break; end e[i] = 0;", "012345"},
+		{"for (int j = 0; j < 3; j++) begin if (j == 1) break; e[i] = 0; end", "012345"},
+		{"for (int j = 0; j < 3; j++) begin if (i == 2) disable p; e[i] = 0; end", "01"},
+		{"while (c) begin if (i == 2) disable p; e[i] = 0; end", "01345"}, // c may be false at 2
+		{"forever begin if (i == 2) disable p; e[i] = 0; if (c) break; end", "01"},
+		{"fork begin if (i == 2) disable p; end join e[i] = 0;", "012345"},
+		{"for (int j = i; j < 2; j++) e[i] = 0;", "01"},
 	} {
 		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
 			want := c.want
@@ -990,7 +1041,7 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 			}
 			got := ""
 			for n := range 8 {
-				src := fmt.Sprintf("module m #(int N = 7) (input logic k, c); logic [7:0] e;\n assign e[%d] = 1;\n %s for (int i = 0; i < 6; i++) begin %s end\nendmodule\nmodule top; logic k, c; m #(3) u (k, c); endmodule", n, p, c.body)
+				src := fmt.Sprintf("module m #(int N = 7) (input logic k, c); logic [7:0] e;\n assign e[%d] = 1;\n %s begin : p for (int i = 0; i < 6; i++) begin %s end end\nendmodule\nmodule top; logic k, c; m #(3) u (k, c); endmodule", n, p, c.body)
 				if len(conflicts(t, src)) > 0 {
 					got += fmt.Sprint(n)
 				}
@@ -1017,7 +1068,9 @@ func TestDriversUnderALoopVariableAlone(t *testing.T) {
 		{"case (i) 8, 9: v = 0; default: ; endcase", false},
 		{"for (int j = 0; j < 3; j++) if (i + j == 7) v = 0;", true},
 		{"for (int j = 0; j < 3; j++) if (i + j == 8) v = 0;", false},
-		{"for (int j = 0; j < i; j++) v = 0;", true}, // how often is not worked out
+		{"for (int j = 0; j < i; j++) v = 0;", true},
+		{"for (int j = i; j < 0; j++) v = 0;", false},
+		{"if (i == 3) break; v = 0;", true},
 		{"v = 0; if (i == 0) break;", true},
 		{"if (c) break; v = 0;", true},
 		{"if (i >= 0) continue; v = 0;", false},
@@ -1031,13 +1084,121 @@ func TestDriversUnderALoopVariableAlone(t *testing.T) {
 	}
 }
 
-// TestDriversInLoopsThatChangeTheVariable says nothing of a loop whose body gives
-// its variable a value: which it has then is not worked out.
-func TestDriversInLoopsThatChangeTheVariable(t *testing.T) {
-	for _, body := range []string{"i++;", "i = 5;", "{i} = 5;", "if (k) i += 1;", "t(i);", "void'($value$plusargs(\"n=%d\", i));", "i[0] = 1;"} {
-		src := "module top; logic k; logic [7:0] e; task automatic t(output int x); x = 5; endtask\n assign e[1] = 1;\n initial for (int i = 0; i < 3; i++) begin e[i] = 0; " + body + " end\nendmodule"
-		if got := conflicts(t, src); len(got) > 0 {
-			t.Errorf("%s: got %v", body, got)
+// loopDecls is what the bodies of TestDriversInLoopsWithCalls name.
+const loopDecls = `class c_c; function void f(int x); endfunction function void o(output int x); x = 1; endfunction static function void s(int x); endfunction endclass
+interface ifc; function automatic void f(int x); endfunction function automatic void o(output int x); x = 2; endfunction endinterface
+module sub; function automatic void f(int x); endfunction function automatic void o(ref int x); x = 2; endfunction endmodule
+package pk; function automatic void f(int x); endfunction function automatic void o(inout int x); x++; endfunction endpackage
+module top; logic k; int n, r; int q[$]; int as[int]; mailbox #(int) mb; semaphore sm; c_c h; virtual ifc vf; sub u (); ifc fi (); logic [7:0] e;
+task automatic to(output int x); x = 5; endtask task automatic cr(const ref int x); endtask task automatic tr(ref int x); endtask
+function automatic void g(int a, output int b, input int d); b = a; endfunction
+`
+
+// TestDriversInLoopsWithCalls has a loop whose body does something with its variable.
+// Where that changes the variable, the longest static prefix of "e[i]" is all of e (LRM
+// 11.5.3). Where it cannot, as the variable is not given to an output, inout or ref
+// argument (LRM 13.5, 13.5.2), the elements that the loop comes to are written.
+func TestDriversInLoopsWithCalls(t *testing.T) {
+	for _, c := range []struct {
+		changes bool
+		bodies  []string
+	}{
+		{true, []string{"i++;", "i = 5;", "{i} = 5;", "if (k) i += 1;", "r = (i = 4);", "i[0] = 1;", "to(i);", "tr(i);", "u.o(i);", "fi.o(i);", "vf.o(i);", "h.o(i);", "pk::o(i);",
+			"g(1, i, 2);", "g(.a(1), .b(i), .d(0));", "void'($value$plusargs(\"n=%d\", i));", "r = $sscanf(\"1\", \"%d\", i);", "void'($cast(i, 3));", "r = $random(i);", "$sformat(i, \"a\");",
+			"void'(as.first(i));", "void'(mb.try_get(i));", "void'(std::randomize(i));"}},
+		{false, []string{"q.push_back(i);", "h.f(i);", "c_c::s(i);", "u.f(i);", "fi.f(i);", "vf.f(i);", "pk::f(i);", "cr(i);", "g(i, r, i);", "g(.b(r), .a(i), .d(i));",
+			"r = $urandom(i);", "$display(i);", "r = $clog2(i);", "r = $sscanf(\"1\", \"%d\", r) + i;", "void'(mb.try_put(i));", "sm.put(i);", "as[i] = 1;", "as.delete(i);", "r = as.exists(i);",
+			"begin int i; i = 3; end", "for (int i = 0; i < 2; i++) r = i;", "assert (i < 9);", "void'(randomize(r) with {r < i;});"}},
+	} {
+		for _, body := range c.bodies {
+			for n, want := range map[int]bool{1: true, 6: c.changes} {
+				src := fmt.Sprintf("%s assign e[%d] = 1; initial for (int i = 0; i < 3; i++) begin e[i] = 0; %s end\nendmodule", loopDecls, n, body)
+				if got := conflicts(t, src); (len(got) == 1) != want {
+					t.Errorf("%s: e[%d]: got %v, want one: %v", body, n, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestDriversInLoopsNotWorkedOut has loops whose variable has no values that are known
+// before the design runs. The longest static prefix of "e[i]" is then all of e (LRM
+// 11.5.3), as it is with any variable for i.
+func TestDriversInLoopsNotWorkedOut(t *testing.T) {
+	for _, c := range []struct {
+		body  string
+		whole bool
+	}{
+		{"for (int i = 0; i < n; i++) e[i] = 0;", true},
+		{"for (int i = n; i < 3; i++) e[i] = 0;", true},
+		{"for (int i = 0; i < 3; i += n) e[i] = 0;", true},
+		{"for (int i = 0; i < 3 && k; i++) e[i] = 0;", true},
+		{"for (int i = 0; ; i++) begin if (i == 3) break; e[i] = 0; end", true},
+		{"for (int i = 0; i < 3; i++) for (int j = i; j < n; j++) e[j] = 0;", true},
+		{"for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) e[j] = 0;", true},
+		{"for (int i = 0; i < n; i++) if (i < 3) e[i] = 0;", true},
+		{"foreach (q[i]) e[i] = 0;", true},
+		{"foreach (d[i]) e[i] = 0;", true},
+		{"foreach (as[i]) e[i] = 0;", true},
+		{"foreach (s[i]) e[i] = 0;", true},
+		// What stands between a loop that is known and the write is no matter.
+		{"for (int i = 0; i < n; i++) for (int j = 0; j < 3; j++) e[j] = 0;", false},
+		{"for (int i = 0; i < 3; i++) for (int j = 0; j < i; j++) e[j] = 0;", false},
+		{"foreach (f[i]) e[i] = 0;", false},
+		{"for (int i = 0; i < 0; i += n) e[i] = 0;", false}, // it runs no iteration
+	} {
+		src := "module top; logic k; int n; int q[$], d[], as[int], f[3]; string s; logic [7:0] e;\n assign e[6] = 1;\n initial " + c.body + "\nendmodule"
+		if got := conflicts(t, src); (len(got) == 1) != c.whole {
+			t.Errorf("%s: got %v, want one: %v", c.body, got, c.whole)
+		}
+	}
+	// A bound that is a parameter is known in each instance, and says nothing before.
+	const m = "module m #(int N = 7) (); logic [7:0] e; assign e[6] = 1; initial for (int i = 0; i < N; i++) e[i] = 0; endmodule\n"
+	for src, want := range map[string]int{m + "module top; m #(3) u (); endmodule": 0, m + "module top; m u (); endmodule": 1, m: 1,
+		"module t #(int N) (); logic [7:0] e; assign e[0] = 1; initial for (int i = 0; i < N; i++) e[i] = 0; endmodule module top; endmodule": 0} {
+		if got := conflicts(t, src); len(got) != want {
+			t.Errorf("%s: got %v, want %d", src, got, want)
+		}
+	}
+}
+
+// TestDriversInNestedLoops writes elements of two dimensions, where which are written
+// takes both loops together.
+func TestDriversInNestedLoops(t *testing.T) {
+	const two = "for (int i = 0; i < 100; i++) for (int j = 0; j < 100; j++) "
+	for _, c := range []struct {
+		body    string
+		is, not []string // elements written and not
+	}{
+		{two + "if (i != j) e[i][j] = 0;", []string{"[1][3]", "[99][0]", "[5]"}, []string{"[3][3]", "[0][0]", "[99][99]"}},
+		{two + "if (i != j) e[j][i] = 0;", []string{"[1][3]", "[99][0]"}, []string{"[3][3]"}},
+		{two + "if (!(i == 1 && j == 3)) e[i][j] = 0;", []string{"[1][4]", "[3][1]"}, []string{"[1][3]"}},
+		{two + "begin if (j == i) break; e[i][j] = 0; end", []string{"[4][3]"}, []string{"[3][4]", "[3][3]"}},
+		{"for (int i = 0; i < 100; i++) for (int j = 0; j < i; j++) e[i][j] = 0;", []string{"[4][3]", "[99][98]"}, []string{"[3][4]", "[3][3]"}},
+		{"for (int i = 0; i < 100; i++) for (int j = i; j < 100; j++) e[i][j] = 0;", []string{"[3][4]", "[3][3]"}, []string{"[4][3]"}},
+		{"for (int i = 0; i < 100; i++) e[i][i] = 0;", []string{"[3][3]"}, []string{"[3][4]"}},
+		{"for (int i = 0, j = 99; i < 100; i++, j--) e[i][j] = 0;", []string{"[3][96]"}, []string{"[3][3]", "[96][4]"}},
+		{"foreach (e[i, j]) if (i > j) e[i][j] = 0;", []string{"[4][3]"}, []string{"[3][4]"}},
+		{"foreach (e[i]) e[i][N] = 0;", []string{"[4][3]"}, []string{"[3][4]"}},
+	} {
+		for _, p := range []string{"initial", "always @(posedge k)"} {
+			for k, els := range [][]string{c.not, c.is} {
+				for _, el := range els {
+					src := fmt.Sprintf("module m #(int N = 7) (input logic k); logic [99:0] e [100];\n assign e%s = '1;\n %s %s\nendmodule\nmodule top; logic k; m #(3) u (k); endmodule", el, p, c.body)
+					if got := conflicts(t, src); len(got) != k {
+						t.Errorf("%s %s e%s: got %v, want %d", p, c.body, el, got, k)
+					}
+				}
+			}
+		}
+	}
+	// Two procedures written separately have a conflict as the text has them, without
+	// the condition (see TestDriversUnderALoopVariable), but not for elements that no
+	// iteration names.
+	for body, want := range map[string]int{"e[i][i] = 0;": 0, "for (int j = 0; j < i; j++) e[i][j] = 0;": 0, "for (int j = 0; j < 9; j++) if (i > j) e[i][j] = 0;": 1} {
+		src := "module top; logic [9:0] e [9]; assign e[2][5] = 1; always_comb for (int i = 0; i < 9; i++) " + body + " endmodule"
+		if got := conflicts(t, src); len(got) != want {
+			t.Errorf("always_comb %s: got %v, want %d", body, got, want)
 		}
 	}
 }

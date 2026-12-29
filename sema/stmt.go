@@ -82,21 +82,20 @@ type checker struct {
 	evals *work
 	spans *int
 	// runsOf is what loopValues found for the variables of for loops, and changed
-	// what changes did, which is the same for every instance.
+	// what changes and control did, which is the same for every instance.
 	runsOf map[*Symbol]loopRun
-	// passing, cases and calls are what passed, passesCase and callOf found, and
-	// design what the work for a call is taken from, nil for no limit.
-	passing   map[*guarded]passed
-	passingAt map[guardAt]passed // the same in iterations
-	cases     map[caseAt]caseRun
-	at        loopsAt // for a checker of an iteration, which one
-	calls     map[*calledFunction]*callSite
-	design    *Drivers
-	// within is the guards that eachLoopValue leaves out iterations by (see narrow).
-	// withinAll is the innermost of them if they are all there are.
-	within    []guard
-	withinAll *guarded
-	changed   map[loopBody]bool
+	// passing, coming, verdicts, cases and calls are what passed, comes, passes,
+	// passesCase and callOf found, and design what the work for a call is taken from, nil for no limit.
+	passing  map[*guarded]passed
+	coming   map[comesAt]bool
+	verdicts map[guardAt]verdict // of a guard in iterations
+	cases    map[caseAt]caseRun
+	at       loopsAt // for a checker of an iteration, which one
+	calls    map[*calledFunction]*callSite
+	design   *Drivers
+	changed  map[loopBody]bool
+	controls map[*ast.For]control
+	shared   int // what is left of textWork for the writes that gather finds
 }
 
 type procInfo struct {
@@ -949,15 +948,15 @@ func (c *checker) ofResult(s *Scope, name string) bool {
 }
 
 // partPath is the path of the part of t.sym that lhs writes as t, or nil for a
-// write of the whole.
-func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) []step {
+// write of the whole, and the expression with its selects.
+func (c *checker) partPath(s *Scope, lhs ast.Expr, t target) (path []step, part ast.Expr) {
 	if t.whole {
-		return nil
+		return nil, nil
 	}
 	if _, ok := unparen(lhs).(*ast.Concat); ok && t.part != nil {
 		lhs = t.part
 	}
-	return c.writePath(s, lhs)
+	return c.writePath(s, lhs), lhs
 }
 
 // ownsDrivers reports whether writes to the symbol are tracked for the driver
@@ -1112,8 +1111,10 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *
 	if _, seen := c.writes[sym]; !seen {
 		c.order = append(c.order, sym)
 	}
-	path := c.partPath(in, lhs, t)
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), at: at, scope: s, in: in, lhs: lhs, via: via})
+	spans := maxVariableSpans
+	c.evals, c.spans = newWork(&c.shared), &spans
+	path, part := c.partPath(in, lhs, t)
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), part: part, at: at, scope: s, in: in, lhs: lhs, via: via})
 }
 
 func exclusiveKind(kind string) bool {

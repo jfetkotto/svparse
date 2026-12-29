@@ -30,6 +30,7 @@ type write struct {
 	// of it rests on what an instance or generate block decides.
 	path []step
 	open bool
+	part ast.Expr // the expression with the selects of path
 	at   ast.Position
 	// scope is where the write is, and in where the names of its path are: a
 	// function's for what a process writes by calling it. lhs is the assignment
@@ -138,78 +139,114 @@ func (m *Model) keepDrivers(pm *Model) {
 	}
 }
 
-// made is those of ws that are made for all that c, the checker of each, knows, and
-// of each the elements that are. Those in an always_comb, always_latch or always_ff
-// are left as they are unless all is set (see guard).
-func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardTrees) (out []placedWrite) {
+// made is those of ws that are made for all that c, the checker of each, knows, and of
+// each the elements that are. Those in an always_comb, always_latch or always_ff are
+// left as the text has them unless all is set (see guard). left is set if the parameters
+// have a say in that and no values.
+func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardTrees) (out []placedWrite, left bool) {
 	for _, w := range ws {
-		if at := w.spot(); at != nil && (all || !exclusiveKind(w.kind)) {
-			c := c(w)
-			g, t := c.guards(at, known)
-			if !c.reaches(g, t, w.lhs.Pos()) {
+		at := w.spot()
+		if at == nil {
+			out = append(out, w)
+			continue
+		}
+		c := c(w)
+		p, t := c.guards(at, known)
+		if !all && exclusiveKind(w.kind) {
+			var why reason
+			if w, why = c.part(w, p, nil); why != worked {
+				w.path = c.cutPath(w.write, w.path)
+				left = left || why != noValue
+			}
+			out = append(out, w)
+			continue
+		}
+		w, why := c.part(w, p, t)
+		if why != worked {
+			left = true
+			continue
+		}
+		if w.via != nil {
+			call := c.callOf(w.via, known)
+			if call == nil {
+				left = true
 				continue
 			}
-			if w.via != nil {
-				call := c.callOf(w.via, known)
-				if call == nil {
-					continue
-				}
-				if call.at != w.at {
-					there := *w.write
-					there.at = call.at
-					w.write = &there
-				}
+			if call.at != w.at {
+				there := *w.write
+				there.at = call.at
+				w.write = &there
 			}
-			path, written := c.narrow(w, g, t)
-			if !written {
-				continue
-			}
-			w.path = path
 		}
 		out = append(out, w)
 	}
-	return out
+	return out, left
 }
 
 // inText is ws as the text alone shows them, for the first half of the rule on writes
 // that are never run (see guard): each with the part that takes no values to know, all
 // copies of a process as one, and those of an always_comb, always_latch or always_ff
-// whether they are run or not. live is what made leaves of ws. findDrivers asks the
-// same of the writes that are in every instance.
-func inText(ws, live []placedWrite) []placedWrite {
+// whether they are run or not. live is what made leaves of ws, and text the part of a
+// write in the text. findDrivers asks the same of the writes that are in every instance.
+func inText(ws, live []placedWrite, text func(*write) placedWrite) []placedWrite {
 	var out []placedWrite
 	seen := map[*write]bool{}
 	for _, w := range ws {
 		if exclusiveKind(w.kind) && !seen[w.write] {
 			seen[w.write] = true
-			out = append(out, placedWrite{write: w.write, path: w.write.path})
+			out = append(out, text(w.write))
 		}
 	}
 	for _, w := range live {
 		if exclusiveKind(w.kind) {
 			continue
 		}
-		path := w.path
-		if w.open {
-			path = slices.Clone(w.write.path)
+		if as := text(w.write); isOpen(as.path) {
+			path := slices.Clone(as.path)
 			for i := range path {
 				if path[i].unknown || i == len(w.path) {
 					break
 				}
 				path[i] = w.path[i]
 			}
+			w.path, w.parts = path, nil
 		}
-		out = append(out, placedWrite{write: w.write, path: path})
+		w.place = 0
+		out = append(out, w)
 	}
 	return out
 }
 
+// textOf is w as the text has it, whatever the parameters are.
+func (d *Drivers) textOf(w *write) placedWrite {
+	if p, ok := d.texts[w]; ok {
+		return p
+	}
+	p := placedWrite{write: w, path: w.path}
+	if at := p.spot(); at != nil && !w.open {
+		spans := maxVariableSpans
+		c := &checker{m: d.m, in: d.m.undecided(), quiet: true, evals: newWork(&d.shared), spans: &spans}
+		where, _ := c.guards(at, d.around)
+		var why reason
+		if p, why = c.part(p, where, nil); why != worked {
+			p.path = c.cutPath(w, p.path)
+		}
+	}
+	d.texts[w] = p
+	return p
+}
+
 // findDrivers reads decls, written in s.
 func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
-	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, loops: map[*Scope]*Symbol{}, branches: map[*Scope]ast.Node{}, refs: map[string]*Definition{}}
+	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, loops: map[*Scope]*Symbol{}, branches: map[*Scope]ast.Node{}, refs: map[string]*Definition{}, shared: textWork}
 	c.gather(s, decls)
 	el := &elementDrivers{nested: c.nests, refs: c.refs}
 	places, around := &nestedPlaces{m: m}, guardTrees{}
+	spans := 0
+	here := func(placedWrite) *checker {
+		c.evals, c.spans = newWork(&c.shared), &spans
+		return c
+	}
 	for _, sym := range c.order {
 		ws, home := c.writes[sym], homeOf(sym)
 		if home != nil && !slices.ContainsFunc(ws, func(w write) bool { return w.exclusive() }) {
@@ -224,9 +261,8 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 		found, left := conflictsOf(sure, nil), false
 		if len(found) > 0 {
 			// Without those that a parameter may keep from being made.
-			n := len(sure)
-			sure = made(sure, false, func(placedWrite) *checker { return c }, around)
-			left = len(sure) < n
+			spans = maxVariableSpans
+			sure, left = made(sure, false, here, around)
 			found = conflictsOf(sure, nil)
 		}
 		if len(found) > 1 && functionOf(sym) != nil {
@@ -382,12 +418,13 @@ type Drivers struct {
 	// that has come to some, and shared what is left of sharedWork.
 	evals  map[any]*work
 	shared int
+	texts  map[*write]placedWrite // see textOf
 }
 
 // Drivers gathers what elaboration has to judge, or as much as it can until
 // stopped comes to be true. It is nil if there is nothing.
 func (m *Model) Drivers(stopped func() bool) *Drivers {
-	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[any]*work{}, around: guardTrees{}, shared: sharedWork}
+	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[any]*work{}, around: guardTrees{}, shared: sharedWork, texts: map[*write]placedWrite{}}
 	outside := map[*Symbol][]write{}
 	var order []*Symbol
 	for _, def := range m.comp.Definitions() {
@@ -494,19 +531,19 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 					c.evals, c.spans = d.evalsOf(w), &spans
 					path = c.closePath(w)
 				}
-				ws = append(ws, placedWrite{w, path, i})
+				ws = append(ws, placedWrite{write: w, path: path, place: i})
 			}
 		}
 		key := func(w *write) writeKey { return w.key(v.sym) }
 		skip := func(w *write) bool { return d.done[key(w)] }
 		found := conflictsOf(ws, skip)
 		if len(found) > 0 {
-			live := made(ws, true, func(w placedWrite) *checker {
+			live, _ := made(ws, true, func(w placedWrite) *checker {
 				c := at(w.place)
 				c.evals, c.spans = d.evalsOf(w.write), &spans
 				return c
 			}, d.around)
-			found = append(conflictsOf(inText(ws, live), skip), conflictsOf(live, skip)...)
+			found = append(conflictsOf(inText(ws, live, d.textOf), skip), conflictsOf(live, skip)...)
 		}
 		for _, cf := range found {
 			if k := key(cf.late.write); !d.done[k] {
@@ -526,7 +563,7 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 func (d *Drivers) evalsOf(w any) *work {
 	left := d.evals[w]
 	if left == nil {
-		left = &work{own: ownWork, most: sharedWorkOfWrite, shared: &d.shared}
+		left = newWork(&d.shared)
 		d.evals[w] = left
 	}
 	return left
@@ -538,6 +575,16 @@ type placedWrite struct {
 	*write
 	path  []step
 	place int
+	// parts are its paths, if one does not say it: "m[i][j]" for each i with other j.
+	parts [][]step
+}
+
+// all is the paths of w.
+func (w *placedWrite) all() [][]step {
+	if w.parts != nil {
+		return w.parts
+	}
+	return [][]step{w.path}
 }
 
 // process is what makes a write: the process in one instance or block.
@@ -571,7 +618,9 @@ func conflictsOf(ws []placedWrite, skip func(*write) bool) []conflict {
 	t := &partTree{}
 	for i := range ws {
 		budget := maxPartsOfWrite
-		t.add(ws, i, ws[i].path, &budget)
+		for _, path := range ws[i].all() {
+			t.add(ws, i, path, &budget)
+		}
 	}
 	t.sort()
 	var out []conflict
@@ -588,7 +637,10 @@ func conflictsOf(ws []placedWrite, skip func(*write) bool) []conflict {
 		if skip != nil && skip(w.write) {
 			continue
 		}
-		e := t.earliest(ws, i, w.path, i, &budget)
+		e := i
+		for _, path := range w.all() {
+			e = t.earliest(ws, i, path, e, &budget)
+		}
 		if e == i {
 			continue
 		}

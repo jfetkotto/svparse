@@ -265,46 +265,43 @@ note under it. The history of how v2.0.1 was built is in git.
       other names are not compared: two members of a union (`u.a`, `u.b`), or a
       member of a packed structure and a bit-select or part-select of it (`s.a`,
       `s[7:4]`) (LRM 6.5, 7.2.1, 7.3). slang reports both.
-- [ ] `bugfix/drivers-in-loops-not-worked-out`: an element written in a procedural
-      loop is compared with other writes only if the values of the loop's variable
-      are worked out (`sema/driverloops.go`). They are not where its bound or step is
-      a variable (`i < k`) or the variable of a loop around it, where it has no
-      condition, where its body changes the variable, where two variables of one
-      loop are in the index, or where it runs more than 4096 times, or 1024 if it
-      does not count by a constant from one constant to another. slang takes the
-      first to write every element (LRM 11.5.3) and unrolls the others. For a
-      `foreach` slang takes every element of the variable to be written, and svparse
-      those that the loop has.
-- [ ] `bugfix/drivers-under-a-loop-variable`: a condition on the variable of a loop
-      leaves out the elements that are never written, where that counts (see
-      `sema/driverguards.go`), but each select is judged alone: `if (!(i == 1 && j ==
-      3)) e[i][j] = 1;` in an initial beside `assign e[1][3] = 1;` is a false error
-      (LRM 6.5). So may be a condition on two loops, `if (i > j) e[j] = 1;`, where the
-      values of one are not worked out. Such a condition is not followed, and a
-      conflict there is missed, if the two have more than 4096 iterations together or
-      i and j are of one loop. A loop with a `break`, `continue`, `return` or
-      `disable` that depends on constants and loop variables alone is not followed,
-      and a conflict there is missed; in an always_comb, always_latch or always_ff
-      only one between copies of it, or that takes a parameter or genvar to see.
-      slang gets all of these right but the `continue`: with `if (i == 1) continue;
-      v[i] = 1;` it reports nothing beside `assign v[2] = 1;` either.
+- [ ] `bugfix/drivers-in-loops-not-worked-out`: an index with the variable of a
+      procedural loop stands for the elements the loop comes to where the values are
+      worked out (`sema/driverloops.go`, `sema/driverwalk.go`). That is a choice of
+      svparse: by the words the longest static prefix ends before the index (LRM
+      11.5.3), and that is what is taken where they are not worked out, since a bound
+      or step is a variable or the body changes the variable. So `for (int i = 0; ;
+      i++) begin if (i == 4) break; v[i] = 0; end` and a body that changes i by
+      constants alone are taken to write any element, as slang takes the first. A
+      `break`, `continue`, `return` or `disable` that constants decide is followed in
+      the loops around the assignment, and not in one beside it: after `for (int j =
+      0; j < 2; j++) disable b;` in a block b an assignment still counts, as does one
+      after a loop that never ends. slang follows those. It takes a `foreach` to write
+      any element, and svparse those that the loop has.
+- [ ] `bugfix/drivers-under-a-loop-variable`: in an always_comb, always_latch or
+      always_ff a condition or `break` on the variable of a loop leaves nothing out
+      where the text shows a conflict with another procedure (see
+      `sema/driverguards.go`): `always_comb for (int i = 0; i < 4; i++) if (i != 2)
+      v[i] = 0;` beside `assign v[2] = 1;` is an error, as the words have it (LRM
+      9.2.2.2, 11.5.3). slang reports nothing.
 - [ ] `bugfix/drivers-never-both-run-at-a-parameter`: `always_ff @(posedge c) if (N)
       s[P] <= 0;` beside `always_ff @(posedge c) if (!N) s[P] <= 1;` is not
       reported, though the same on `s[1]` or `s` is: with P a parameter it takes a
       value to see that the two overlap, and that value also says that only one is
       run. That follows from the rule in `sema/driverguards.go`; the literal text
       (LRM 9.2.2.4) leans to an error. slang reports neither.
-- [ ] `bugfix/drivers-past-a-limit`: what loops write in an elaborated design is
-      worked out up to a limit (`sema/driverindex.go`), and a conflict past it is
-      missed. Each assignment in the source, and each call that leads to one, has 8K
-      units of work over all instances (`ownWork`), and may take up to 256K more of the 1M that all share. One unit is
-      32 values of an index that is sums, products and bitwise operators of loop
-      variables and constants; any other index (`(i << 1) + N`) takes two for each
-      value, and one that calls a function, a condition on a loop's variable, or an
-      iteration of a loop that does not count by a constant takes four. A loop of
-      1000 over `(i << 1) + N` is so judged in the first 4 instances that differ, and
-      in some 130 while the shared part lasts. Nor is a variable judged with a
-      million separate parts in one instance (`maxVariableSpans`).
+- [ ] `bugfix/drivers-past-a-limit`: what loops write is worked out up to a limit
+      (`sema/driverindex.go`), and a conflict past it is missed. Each assignment in
+      the source, and each call that leads to one, has 4K units of work over all
+      instances (`ownWork`), and may take up to 256K more of the 1M that all in a
+      design share (256K for the check of the text of one module). One unit is 32
+      values of an index or condition that is sums, products, shifts, comparisons and
+      logical and bitwise operators of loop variables and constants; any other index
+      (`$clog2(i)`) takes two for each value, and one that calls a function, another
+      condition, or an iteration of a loop that does not count by a constant takes
+      four. `if (i != j) m[i][j] = 0;` over 100 by 100 takes about 1K. One loop may run
+      65536 times, and a variable is not judged with a million separate parts in one
+      instance (`maxVariableSpans`).
 - [ ] `bugfix/syntax-error-on-a-final-deferred-assertion`: `initial assert final (a);`
       without a `begin` around it is a false syntax error (LRM 16.4, A.6.10).
 - [ ] `bugfix/initialized-variable-with-a-continuous-assignment`: `logic v = 0;
@@ -319,8 +316,8 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/drivers-never-run-in-other-forms`: in an initial or a plain always,
       what an `if`, a `case`, a `for` or a `while` keeps from ever being run by
       constants is no driver, but what other statements do still is: `repeat (N) f
-      = x;` with an N of 0, and a write after `if (N == 0) return;` or a `break`.
-      slang reports the first and not the second.
+      = x;` with an N of 0, and a write after `if (N == 0) return;`
+      outside any loop. slang reports the first and not the second.
 - [ ] `bugfix/other-callers-of-a-function`: what a function writes is compared with
       the other drivers where a procedure, the value of a continuous assignment or an
       input port calls it (LRM 9.2.2.2, 13.4.2), and not where one of these does: a

@@ -1,13 +1,15 @@
 package sema
 
 import (
+	"slices"
+
 	"github.com/jfetkotto/svparse/v2/ast"
 )
 
 // An index with loop variables has a value in each iteration of the loops, in each
 // instance and in each iteration of a generate loop around them. Nearly all are
 // sums and products of the variables and constants, "i + N" or "i*W + j", so those,
-// and "i ^ N", are worked out with plain arithmetic, the constants evaluated once. Others go
+// and "i ^ N" or "i << 1", are worked out with plain arithmetic, the constants evaluated once. Others go
 // through the evaluator, which takes a few hundred times as long.
 
 // indexExpr is an index in that form: a constant, a loop variable (by its place in
@@ -26,25 +28,62 @@ const maxPlainIndex = 1<<31 - 1
 
 // plainIndexes are es, written in s, as indexExprs, or nil if one is something else.
 func (c *checker) plainIndexes(s *Scope, es []ast.Expr, vars []*Symbol) []*indexExpr {
-	for _, v := range vars {
-		if d, ok := v.Decl.(*ast.Variable); ok && loopVariable(v) && (d.Type.Name != "int" && d.Type.Name != "integer" || len(d.Type.PackedDims) > 0) {
-			return nil // of another width
-		}
-	}
 	out := make([]*indexExpr, len(es))
 	for i, e := range es {
-		if len(loopVars(s, []ast.Expr{e})) == 0 {
-			// Its width is its own, so it is evaluated as a whole.
-			v, ok := c.evalIndex(s, e, nil)
-			if !ok {
-				return nil
-			}
-			out[i] = &indexExpr{v: v, loop: -1}
-		} else if out[i] = c.plainIndex(s, e, vars); out[i] == nil {
+		if out[i] = c.plainWhole(s, e, vars); out[i] == nil {
 			return nil
 		}
 	}
 	return out
+}
+
+// plainWhole is e, an expression with a width of its own, as an indexExpr, or nil.
+func (c *checker) plainWhole(s *Scope, e ast.Expr, vars []*Symbol) *indexExpr {
+	if len(loopVars(s, []ast.Expr{e})) == 0 {
+		// It is evaluated as a whole.
+		v, ok := c.evalIndex(s, e, nil)
+		if !ok {
+			return nil
+		}
+		return &indexExpr{v: v, loop: -1}
+	}
+	return c.plainIndex(s, e, vars)
+}
+
+// plainCondition is e, a condition, as an indexExpr that is not 0 where it is true, or
+// nil. The operands of a comparison are as wide as the wider one, which with a loop
+// variable is 32 bits or more, and those of "&&", "||" and "!" have widths of their own
+// (LRM 11.6.1). A comparison is not taken as an operand of anything else, where it would
+// be one bit.
+func (c *checker) plainCondition(s *Scope, e ast.Expr, vars []*Symbol) *indexExpr {
+	if len(loopVars(s, []ast.Expr{e})) == 0 {
+		return c.plainWhole(s, e, vars)
+	}
+	switch x := unparen(e).(type) {
+	case *ast.Unary:
+		if x.Op == "!" {
+			if y := c.plainCondition(s, x.X, vars); y != nil {
+				return &indexExpr{op: "!", x: y, y: y}
+			}
+			return nil
+		}
+	case *ast.Binary:
+		operand := c.plainCondition
+		switch x.Op {
+		case "&&", "||":
+		case "==", "!=", "<", "<=", ">", ">=":
+			operand = c.plainIndex
+		default:
+			return c.plainIndex(s, x, vars)
+		}
+		if l := operand(s, x.X, vars); l != nil {
+			if r := operand(s, x.Y, vars); r != nil {
+				return &indexExpr{op: x.Op, x: l, y: r}
+			}
+		}
+		return nil
+	}
+	return c.plainIndex(s, e, vars)
 }
 
 func (c *checker) plainIndex(s *Scope, e ast.Expr, vars []*Symbol) *indexExpr {
@@ -59,13 +98,26 @@ func (c *checker) plainIndex(s *Scope, e ast.Expr, vars []*Symbol) *indexExpr {
 				}
 			}
 		}
+		if x.Op == "<<" || x.Op == ">>" || x.Op == "<<<" || x.Op == ">>>" {
+			// The amount has a width of its own (LRM 11.6.1), and what is shifted only
+			// that of what is around it, unless it has a loop variable.
+			if len(loopVars(s, []ast.Expr{x.X})) == 0 {
+				return nil
+			}
+			if l := c.plainIndex(s, x.X, vars); l != nil {
+				if r := c.plainWhole(s, x.Y, vars); r != nil {
+					return &indexExpr{op: x.Op[:2], x: l, y: r}
+				}
+			}
+		}
 		return nil
 	case *ast.Ident:
 		sym := s.Lookup(x.Name).Symbol
-		for i, v := range vars {
-			if v == sym {
-				return &indexExpr{loop: i}
+		if i := slices.Index(vars, sym); i >= 0 && sym != nil {
+			if !plainVariable(sym) {
+				return nil // of another width
 			}
+			return &indexExpr{loop: i}
 		}
 	case *ast.Literal:
 		if x.Kind != ast.LitInt {
@@ -79,6 +131,12 @@ func (c *checker) plainIndex(s *Scope, e ast.Expr, vars []*Symbol) *indexExpr {
 		return &indexExpr{v: v, loop: -1}
 	}
 	return nil
+}
+
+// plainVariable reports whether the loop variable v is of type int or integer.
+func plainVariable(v *Symbol) bool {
+	d, ok := v.Decl.(*ast.Variable)
+	return !ok || !loopVariable(v) || (d.Type.Name == "int" || d.Type.Name == "integer") && len(d.Type.PackedDims) == 0
 }
 
 // value is that of e with the values at of the loop variables. ok is false if it, or
@@ -104,6 +162,31 @@ func (e *indexExpr) value(at []int64) (v int64, ok bool) {
 			v = x | y
 		case "^":
 			v = x ^ y
+		case "<<", ">>":
+			if y < 0 || y > 31 {
+				return 0, false
+			}
+			if v = x << y; e.op == ">>" {
+				v = x >> y
+			}
+		case "==":
+			v = truthOf(x == y)
+		case "!=":
+			v = truthOf(x != y)
+		case "<":
+			v = truthOf(x < y)
+		case "<=":
+			v = truthOf(x <= y)
+		case ">":
+			v = truthOf(x > y)
+		case ">=":
+			v = truthOf(x >= y)
+		case "&&":
+			v = truthOf(x != 0 && y != 0)
+		case "||":
+			v = truthOf(x != 0 || y != 0)
+		case "!":
+			v = truthOf(x == 0)
 		default:
 			if y == 0 {
 				return 0, false
@@ -120,6 +203,13 @@ func (e *indexExpr) value(at []int64) (v int64, ok bool) {
 	return v, v >= 0 && v <= maxPlainIndex
 }
 
+func truthOf(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // What the indexes with loop variables may cost. An index that a limit leaves
 // without a value is not known, and nothing is reported for its sake. What one
 // module costs has little say in what is reported in another: each write has values
@@ -128,9 +218,12 @@ const (
 	// ownWork is the work there is for each write, in all the instances of a
 	// design together, and sharedWork what all writes may do beyond that, of which
 	// one may take sharedWorkOfWrite. A unit is about half a microsecond.
-	ownWork           = 1 << 13
+	ownWork           = 1 << 12
 	sharedWork        = 1 << 20
 	sharedWorkOfWrite = 1 << 18
+	// textWork is as sharedWork for the check of the text of one design element, which
+	// leaves to elaboration what it does not get to.
+	textWork = 1 << 18
 	// maxVariableSpans bounds the separate parts that the writes of one variable
 	// come to in one instance.
 	maxVariableSpans = 1 << 20
@@ -143,8 +236,22 @@ type work struct {
 	out       bool // there was not as much as was asked for
 }
 
+// newWork is the work for one write, with shared for what all of them may take.
+func newWork(shared *int) *work {
+	return &work{own: ownWork, most: sharedWorkOfWrite, shared: shared}
+}
+
+// has reports whether there are n units left, and does not take them.
+func (w *work) has(n int) bool {
+	if w == nil || w.own >= n || w.most >= n && *w.shared >= n {
+		return true
+	}
+	w.out = true
+	return false
+}
+
 // do takes n units, and reports whether there were as many. There is no limit for a
-// nil w, which is for the check of the source: that looks at each write once.
+// nil w.
 func (w *work) do(n int) bool {
 	switch {
 	case w == nil:
