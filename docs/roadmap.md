@@ -279,11 +279,13 @@ note under it. The history of how v2.0.1 was built is in git.
       a condition is not followed, and a conflict there is missed, if the two have
       more than 4096 iterations together or i and j are of one loop. A loop with a `break`,
       `continue`, `return` or `disable` that depends on constants and loop variables
-      alone is not followed, and a conflict there is missed. slang gets both right.
+      alone is not followed, and a conflict there is missed. slang gets all of these
+      right but the `continue`: with `if (i == 1) continue; v[i] = 1;` it reports
+      nothing beside `assign v[2] = 1;` either.
 - [ ] `bugfix/drivers-past-a-limit`: what loops write in an elaborated design is
       worked out up to a limit (`sema/driverindex.go`), and a conflict past it is
-      missed. Each assignment in the source has 8K units of work over all instances
-      (`ownWork`), and may take up to 256K more of the 1M that all share. One unit is
+      missed. Each assignment in the source, and each call that leads to one, has 8K
+      units of work over all instances (`ownWork`), and may take up to 256K more of the 1M that all share. One unit is
       32 values of an index that is sums, products and bitwise operators of loop
       variables and constants; any other index (`(i << 1) + N`) takes two for each
       value, and one that calls a function, a condition on a loop's variable, or an
@@ -315,6 +317,11 @@ note under it. The history of how v2.0.1 was built is in git.
       procedure calls, the default value of an argument (LRM 13.5.3), the delay of a
       continuous assignment, or an index in its target or in an output port
       connection. slang reports all but the task.
+- [ ] `bugfix/drivers-in-a-function-called-by-a-hierarchical-name`: what a function
+      writes is not looked at where it is called through an instance or a module,
+      `t u(1); always_comb u.f(1); assign u.v = 2;` or `initial top.f(1);` beside an
+      always_comb that writes what f does, nor is the result of a static one that two
+      always_comb call so (LRM 9.2.2.2, 13.4.2, 23.6). slang reports each.
 - [ ] `bugfix/drivers-by-a-procedural-continuous-assignment`: `initial assign v =
       1;` is not compared with the other drivers of v, though it "is considered a
       procedural assignment" (LRM 6.5, 10.6.1). slang reports it.

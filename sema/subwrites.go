@@ -26,6 +26,10 @@ func (c *checker) calledWrites(s *Scope, p *procInfo, body ast.Node) {
 	var next []*calledFunction
 	// find looks for calls in roots, the body of in or, for nil, of the process.
 	find := func(in *calledFunction, s *Scope, roots []ast.Node) {
+		of := p.node
+		if in != nil {
+			of = s.Node
+		}
 		for _, root := range roots {
 			walkScoped(c, s, root, func(at *Scope, n ast.Node) {
 				c.notRunWith(at, n, apart)
@@ -49,7 +53,7 @@ func (c *checker) calledWrites(s *Scope, p *procInfo, body ast.Node) {
 				if !ok {
 					return
 				}
-				site := &callSite{spot: spot{s, roots, call}, in: in, at: call.Pos(), from: at}
+				site := &callSite{spot: spot{of, s, roots, call}, in: in, at: call.Pos(), from: at}
 				f := called[fn]
 				if f == nil {
 					fs, ok := c.m.ScopeOf(fn)

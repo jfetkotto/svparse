@@ -141,12 +141,12 @@ func (m *Model) keepDrivers(pm *Model) {
 // made is those of ws that are made for all that c, the checker of each, knows, and
 // of each the elements that are. In an always_comb, always_latch or always_ff all
 // count (see guard).
-func made(ws []placedWrite, c func(placedWrite) *checker, known guardsAt) (out []placedWrite) {
+func made(ws []placedWrite, c func(placedWrite) *checker, known guardTrees) (out []placedWrite) {
 	for _, w := range ws {
 		if at := w.spot(); at != nil && !exclusiveKind(w.kind) {
 			c := c(w)
-			gs := c.guards(at, known)
-			if !c.reaches(at, gs) {
+			g, t := c.guards(at, known)
+			if !c.reaches(g, t, w.lhs.Pos()) {
 				continue
 			}
 			if w.via != nil {
@@ -160,7 +160,7 @@ func made(ws []placedWrite, c func(placedWrite) *checker, known guardsAt) (out [
 					w.write = &there
 				}
 			}
-			path, written := c.narrow(w, gs)
+			path, written := c.narrow(w, g, t)
 			if !written {
 				continue
 			}
@@ -176,7 +176,7 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, loops: map[*Scope]*Symbol{}, branches: map[*Scope]ast.Node{}, refs: map[string]*Definition{}}
 	c.gather(s, decls)
 	el := &elementDrivers{nested: c.nests, refs: c.refs}
-	places := &nestedPlaces{m: m}
+	places, around := &nestedPlaces{m: m}, guardTrees{}
 	for _, sym := range c.order {
 		ws, home := c.writes[sym], homeOf(sym)
 		if home != nil && !slices.ContainsFunc(ws, func(w write) bool { return w.exclusive() }) {
@@ -192,7 +192,7 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 		if len(found) > 0 {
 			// Without those that a parameter may keep from being made.
 			n := len(sure)
-			sure = made(sure, func(placedWrite) *checker { return c }, guardsAt{})
+			sure = made(sure, func(placedWrite) *checker { return c }, around)
 			left = len(sure) < n
 			found = conflictsOf(sure, nil)
 		}
@@ -344,17 +344,17 @@ type Drivers struct {
 	// has the same one, and one change to the function is the remedy for all, so
 	// each is reported once.
 	said   map[*Symbol]bool
-	around guardsAt
-	// evals is the work left for each write that has come to some, and shared what
-	// is left of sharedWork.
-	evals  map[*write]*work
+	around guardTrees
+	// evals is the work left for each write, and each call of a function that has one,
+	// that has come to some, and shared what is left of sharedWork.
+	evals  map[any]*work
 	shared int
 }
 
 // Drivers gathers what elaboration has to judge, or as much as it can until
 // stopped comes to be true. It is nil if there is nothing.
 func (m *Model) Drivers(stopped func() bool) *Drivers {
-	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[*write]*work{}, around: guardsAt{}, shared: sharedWork}
+	d := &Drivers{m: m, open: map[*Scope][]*driven{}, homes: map[*Scope][]*Scope{}, nested: map[*Scope]bool{}, done: map[writeKey]bool{}, said: map[*Symbol]bool{}, evals: map[any]*work{}, around: guardTrees{}, shared: sharedWork}
 	outside := map[*Symbol][]write{}
 	var order []*Symbol
 	for _, def := range m.comp.Definitions() {
@@ -432,7 +432,7 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 	in := make([]*checker, len(places)) // made as they are needed
 	at := func(i int) *checker {
 		if in[i] == nil {
-			in[i] = &checker{m: d.m, in: d.m.NewInstance(places[i].Env), quiet: true}
+			in[i] = &checker{m: d.m, in: d.m.NewInstance(places[i].Env), quiet: true, design: d}
 		}
 		return in[i]
 	}
@@ -489,8 +489,8 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 	return out
 }
 
-// evalsOf is the work left for w.
-func (d *Drivers) evalsOf(w *write) *work {
+// evalsOf is the work left for w, a *write or *callSite.
+func (d *Drivers) evalsOf(w any) *work {
 	left := d.evals[w]
 	if left == nil {
 		left = &work{own: ownWork, most: sharedWorkOfWrite, shared: &d.shared}

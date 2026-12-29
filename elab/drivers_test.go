@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/svparse/v2/diag"
 	"github.com/jfetkotto/svparse/v2/sema"
@@ -754,6 +755,53 @@ func TestDriversOfArguments(t *testing.T) {
 	const want = `argument "o" of static function "f", which every call shares, is driven by always_comb and by initial; declare the function automatic to give each call its own`
 	if len(ds) != 1 || ds[0].Message != want || ds[0].Clause != "6.5, 9.2.2.2, 13.4.2" {
 		t.Errorf("got %+v", ds)
+	}
+}
+
+// TestDriversOfLongProcesses has conflicts of variables that thousands of statements
+// write. The work for each write is not to grow with their number: where it does, each
+// of these takes more than the minute it has, and otherwise less than a second.
+func TestDriversOfLongProcesses(t *testing.T) {
+	lines := func(n int, format string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(format, "#", fmt.Sprint(i)))
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+	chain := func(n int) string {
+		var b strings.Builder
+		b.WriteString("function automatic void f0(); m[0] = 1; endfunction\n")
+		for i := 1; i < n; i++ {
+			fmt.Fprintf(&b, "function automatic void f%d(); if (a == %d) m[%d] = 1; f%d(); endfunction\n", i, i, i, i-1)
+		}
+		return b.String() + fmt.Sprintf("initial f%d();", n-1)
+	}
+	for _, c := range []struct{ name, src string }{
+		{"one after another", "initial begin\n" + lines(60000, "m[#] = 1;") + "end"},
+		{"each under a condition", "always @(posedge k) begin\n" + lines(50000, "if (N) m[#] = 1;") + "end"},
+		{"in a loop with breaks", "initial for (int i = 0; i < 4; i++) begin\n" + lines(3000, "if (a == #) break; m[i + #] = 1;") + "end"},
+		{"else if", "initial\n" + lines(30000, "if (a == #) m[#] = 1; else") + "m[0] = 2;"},
+		{"else if on a loop variable", "initial for (int i = 0; i < 800; i++)\n" + lines(800, "if (i == #) m[#] = 1; else") + "m[0] = 2;"},
+		{"a case on a loop variable", "initial for (int i = 0; i < 600; i++) case (i)\n" + lines(600, "#: m[i] = 1;") + "endcase"},
+		{"a chain of functions", chain(60000)},
+	} {
+		src := "module top(input logic k, input int a); localparam int N = 1; int m [65536];\n" + c.src + "\nalways_ff @(posedge k) m[a] <= 1;\nendmodule"
+		comp := compile(t, map[string]string{"t.sv": src})
+		found := make(chan int, 1)
+		go func() {
+			_, ds := Elaborate(context.Background(), comp, Options{CheckAssignments: true})
+			found <- len(append(ds, comp.Model().CheckStatements()...))
+		}()
+		select {
+		case n := <-found:
+			if n == 0 {
+				t.Errorf("%s: no conflict", c.name)
+			}
+		case <-time.After(time.Minute):
+			t.Fatalf("%s: not done in a minute", c.name)
+		}
 	}
 }
 

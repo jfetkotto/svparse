@@ -84,9 +84,19 @@ type checker struct {
 	// runsOf is what loopValues found for the variables of for loops, and changed
 	// what changes did, which is the same for every instance.
 	runsOf map[*Symbol]loopRun
+	// passing, cases and calls are what passed, passesCase and callOf found, and
+	// design what the work for a call is taken from, nil for no limit.
+	passing   map[*guarded]passed
+	passingAt map[guardAt]passed // the same in iterations
+	cases     map[caseAt]caseRun
+	at        loopsAt // for a checker of an iteration, which one
+	calls     map[*calledFunction]*callSite
+	design    *Drivers
 	// within is the guards that eachLoopValue leaves out iterations by (see narrow).
-	within  []guard
-	changed map[loopBody]bool
+	// withinAll is the innermost of them if they are all there are.
+	within    []guard
+	withinAll *guarded
+	changed   map[loopBody]bool
 }
 
 type procInfo struct {

@@ -404,7 +404,7 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) b
 	}
 	return c.eachIteration(vars, func(at []int64, in *iteration) bool {
 		if len(c.within) > 0 {
-			if runs, sure := in.runs(c, c.within); !sure {
+			if runs, sure := in.runs(c); !sure {
 				return false
 			} else if !runs {
 				return true
@@ -463,12 +463,24 @@ type iteration struct {
 
 func (it *iteration) checker() *checker {
 	if it.c == nil {
-		it.c = &checker{m: it.of.m, in: it.of.m.NewInstance(it.of.loopEnv(len(it.vars))), quiet: it.of.quiet, evals: it.of.evals}
+		if it.of.cases == nil {
+			it.of.cases = map[caseAt]caseRun{}
+		}
+		if it.of.passingAt == nil {
+			it.of.passingAt = map[guardAt]passed{}
+		}
+		it.c = &checker{m: it.of.m, cases: it.of.cases, passingAt: it.of.passingAt, in: it.of.m.NewInstance(it.of.loopEnv(len(it.vars))), quiet: it.of.quiet, evals: it.of.evals}
 	}
 	for i, v := range it.vars {
 		it.c.in.env.Vars[v] = it.values[i].constant(it.at[i])
+		if i < len(it.c.at) {
+			it.c.at[i].v, it.c.at[i].k = v, it.at[i]
+		}
 	}
 	clear(it.c.in.evals)
+	if len(it.vars) > len(it.c.at) {
+		it.c.cases, it.c.passingAt = nil, nil // not told apart
+	}
 	return it.c
 }
 
@@ -489,12 +501,25 @@ func (it *iteration) index(c *checker, s *Scope, e ast.Expr) (int64, bool) {
 	return v.Int64()
 }
 
-// runs is checker.runs there.
-func (it *iteration) runs(c *checker, gs []guard) (runs, sure bool) {
-	if !c.evals.do(guardWork * len(gs)) {
+// runs is checker.runs there, of what c.within holds.
+func (it *iteration) runs(c *checker) (runs, sure bool) {
+	if c.withinAll != nil {
+		return it.passed(c, c.withinAll, len(c.within))
+	}
+	if !c.evals.do(guardWork * len(c.within)) {
 		return false, false
 	}
-	return it.checker().runs(gs)
+	runs, sure = it.checker().runs(c.within)
+	return runs, sure && (c.evals == nil || !c.evals.out)
+}
+
+// passed is checker.passed there, for the n guards from g out.
+func (it *iteration) passed(c *checker, g *guarded, n int) (runs, sure bool) {
+	if !c.evals.do(guardWork * n) {
+		return false, false
+	}
+	p := it.checker().passed(g)
+	return p.runs, p.sure && (c.evals == nil || !c.evals.out)
 }
 
 // eachIteration calls f for each combination of the values of vars, the variables of
