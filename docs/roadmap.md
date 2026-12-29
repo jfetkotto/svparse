@@ -117,20 +117,21 @@ note under it. The history of how v2.0.1 was built is in git.
       the source reports what is wrong for any values, and elaboration the rest
       (`Model.Drivers`, `elab.checkDrivers`), once for instances with the same
       values. Whether an assignment counts that a constant condition or a loop of
-      no iterations keeps from being run is not settled by the LRM, and the rule is
-      a choice of svparse (`sema/driverguards.go`). In an always_comb, always_latch
-      or always_ff it counts where the text alone shows that two procedures written
-      separately assign the same part, as 9.2.2.2.2 and 9.2.2.4 read literally; it
-      does not where that takes the values of an instance or iteration, or that of a
-      constant or macro that a generate condition names, or between
-      copies of one procedure, for which 10.4 is followed. In an initial or a plain
-      always it does not count. slang leaves it out everywhere. The result, arguments and variables of a static function are
-      shared by all its calls (LRM 13.4.2), so an always_comb, always_latch or
-      always_ff that calls it conflicts with any other process that does (LRM
+      no iterations keeps from being run is not settled by the LRM, and the rule
+      is a choice of svparse (`sema/driverguards.go`). In an always_comb,
+      always_latch or always_ff it counts where the text alone shows that two
+      procedures written separately assign the same part, as 9.2.2.2.2 and
+      9.2.2.4 read literally; it does not where that takes the values of an
+      instance or iteration, or that of a constant or macro that a generate
+      condition names, or between copies of one procedure, for which 10.4 is
+      followed. In an initial or a plain always it does not count. slang leaves
+      it out everywhere. The result, arguments and variables of a static function
+      are shared by all its calls (LRM 13.4.2), so an always_comb, always_latch
+      or always_ff that calls it conflicts with any other process that does (LRM
       9.2.2.2), and what a function assigns outside it is an assignment by each
-      process that calls it. A module that is not elaborated (one with a parameter
-      that has no default, or outside the tops asked for) is judged only by the
-      first.
+      process that calls it. A module that is not elaborated (one with a
+      parameter that has no default, or outside the tops asked for) is judged
+      only by the first.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
       drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
       (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
@@ -290,14 +291,12 @@ note under it. The history of how v2.0.1 was built is in git.
       is reported as an index that is not constant (LRM 10.3.2), though the value of
       the method does not depend on that of x (LRM 11.2.1). `constancyOf`
       (`sema/driverconst.go`) has the rule.
-- [ ] `bugfix/drivers-under-a-loop-variable`: in an always_comb, always_latch or
-      always_ff a condition or `break` on the variable of a loop leaves nothing out
-      where the text shows a conflict with another procedure (see
-      `sema/driverguards.go`): `always_comb for (int i = 0; i < 4; i++) if (i != 2)
-      v[i] = 0;` beside `assign v[2] = 1;` is an error, as the words have it (LRM
-      9.2.2.2, 11.5.3). slang reports nothing. The first form to fix is the shift
-      register `always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3) e[i] <=
-      e[i+1];` beside `always_ff @(posedge c) e[3] <= d;`, which slang accepts.
+- [x] `bugfix/drivers-under-a-loop-variable`: a condition or `break` on the variable
+      of a loop leaves out the elements it does, in an always_comb, always_latch or
+      always_ff as in any other procedure (LRM 9.2.2.2, 11.5.3): the shift register
+      `always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3) e[i] <= e[i+1];`
+      beside `always_ff @(posedge c) e[3] <= d;` is legal, as slang has it. Done with
+      `bugfix/drivers-with-the-defaults`, which made more of these errors.
 - [ ] `bugfix/drivers-never-both-run-at-a-parameter`: `always_ff @(posedge c) if (N)
       s[P] <= 0;` beside `always_ff @(posedge c) if (!N) s[P] <= 1;` is not
       reported, though the same on `s[1]` or `s` is: with P a parameter it takes a

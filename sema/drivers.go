@@ -152,7 +152,7 @@ func (m *Model) keepDrivers(pm *Model) {
 
 // made is those of ws that are made for all that c, the checker of each, knows, and of
 // each the elements that are. Those in an always_comb, always_latch or always_ff are
-// left as the text has them unless all is set (see guard). left is set if the parameters
+// left as the text has them unless all is set (see guard and walkLoops). left is set if the parameters
 // have a say in that, or in the elements, and no values.
 func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardTrees) (out []placedWrite, left bool) {
 	for _, w := range ws {
@@ -165,7 +165,7 @@ func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardT
 		p, t := c.guards(at, known)
 		if !all && exclusiveKind(w.kind) {
 			var why reason
-			if w, why = c.part(w, p, nil); why != worked {
+			if w, why = c.part(w, p, t, true); why != worked {
 				w.path = c.cutPath(w.write, w.path)
 				left = left || why != noValue
 			}
@@ -173,7 +173,7 @@ func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardT
 			out = append(out, w)
 			continue
 		}
-		w, why := c.part(w, p, t)
+		w, why := c.part(w, p, t, false)
 		if why != worked {
 			left = true
 			continue
@@ -246,12 +246,12 @@ func (d *Drivers) textOf(w *write) placedWrite {
 		return p
 	}
 	p := placedWrite{write: w, path: w.path}
-	if at := p.spot(); at != nil && !w.open {
+	if at := p.spot(); at != nil {
 		spans := maxVariableSpans
 		c := &checker{m: d.m, in: d.m.undecided(), quiet: true, evals: newWork(&d.shared), spans: &spans}
-		where, _ := c.guards(at, d.around)
+		where, t := c.guards(at, d.around)
 		var why reason
-		if p, why = c.part(p, where, nil); why != worked {
+		if p, why = c.part(p, where, t, true); why != worked {
 			p.path = c.cutPath(w, p.path)
 		}
 	}
@@ -264,8 +264,8 @@ func (d *Drivers) textOf(w *write) placedWrite {
 // 27.5). One that names a constant takes its value to see that, and what is not run is as
 // much a matter of that value: "if (!EN) assign v = 0;" beside "always_comb if (EN) v = x;"
 // is how a design is configured, by a localparam, a package or a macro as well as by an
-// instance. What
-// a nested element holds is not there by the text if a generate construct decides on it.
+// instance. What a nested element holds is not there by the text if a generate construct
+// decides on it.
 func (d *Drivers) there(s *Scope) bool {
 	if s == nil {
 		return true

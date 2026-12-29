@@ -68,6 +68,7 @@ type walkSelect struct {
 // loopWalk goes through the iterations of the loops around one write.
 type loopWalk struct {
 	c     *checker
+	text  bool // see walkLoops
 	nodes []*walkNode
 	at    place
 	in    *iteration
@@ -92,11 +93,12 @@ type loopWalk struct {
 
 // walkLoops goes through the loops around p, a place in t, which is where a part is
 // written with the selects sels, of scope s, or none. It returns the parts written, and
-// whether p is come to at all. Without t the conditions and exits are left aside.
-func (c *checker) walkLoops(p place, t *guardTree, s *Scope, sels []ast.Expr) (parts [][]step, comes bool, why reason) {
+// whether p is come to at all. With text only the conditions on the variables of loops, and
+// the exits under them, leave something out: what the constants keep from being run counts.
+func (c *checker) walkLoops(p place, t *guardTree, text bool, s *Scope, sels []ast.Expr) (parts [][]step, comes bool, why reason) {
 	unknown, ends := map[*Symbol]bool{}, map[ast.Expr]step{}
 	for {
-		w := &loopWalk{c: c, at: p, scope: s, unknown: unknown, ends: ends}
+		w := &loopWalk{c: c, text: text, at: p, scope: s, unknown: unknown, ends: ends}
 		if w.prepare(t, sels); w.why != worked {
 			return nil, false, w.why
 		}
@@ -154,13 +156,10 @@ func (c *checker) leaves(l *guarded, t *guardTree) (after bool, may []resume, wh
 
 // prepare sets up the nodes and the selects.
 func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
-	var exits []*exit
-	if t != nil {
-		exits = exitsAround(w.at.g, t)
-		if !w.c.evals.do(len(exits) / nodesPerWork) {
-			w.why = limited
-			return
-		}
+	exits := exitsAround(w.at.g, t)
+	if !w.c.evals.do(len(exits) / nodesPerWork) {
+		w.why = limited
+		return
 	}
 	most := 0          // variables at once
 	var here []*Symbol // around the write
@@ -168,7 +167,7 @@ func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
 	add := func(p place, x *walkNode) {
 		var way []*guarded
 		for g := p.g; g != nil; g = g.up {
-			if t != nil && g.top != nil || isLoop(g.n) { // the others are looked at before (see comes)
+			if g.top != nil { // the others are looked at before (see comes)
 				way = append(way, g)
 			}
 		}
@@ -214,7 +213,12 @@ func (w *loopWalk) prepare(t *guardTree, sels []ast.Expr) {
 	w.depth = len(here)
 	w.in = newIteration(w.c, make([]*Symbol, most))
 	w.each(func(x *walkNode) {
-		if t == nil {
+		always := false // what is after it is come to by an exit only, whatever the constants are
+		switch x.guarded.n.(type) {
+		case *ast.Forever, *ast.DoWhile:
+			always = true
+		}
+		if w.text && !always && !w.c.onLoops(x.guard) {
 			x.fixed = &verdict{may: true, known: true}
 		} else if x.own == 0 {
 			w.ready(x)
@@ -415,7 +419,7 @@ func (w *loopWalk) run(xs []*walkNode, loop *guarded) bool {
 			if r := (resume{x.exit.to, x.exit.until}); !slices.Contains(w.may, r) {
 				w.may = append(w.may, r)
 			}
-			live = x.exit.may
+			live = x.exit.may || w.text && !w.c.underLoops(x.exit)
 		case x.guarded == nil:
 			w.write()
 		case x.loop && x.own > 0:
@@ -742,12 +746,14 @@ func (w *loopWalk) result() (paths [][]step, why reason) {
 	return paths, worked
 }
 
-// part is the part that w writes, taken at p with t (see walkLoops), or as the text has
-// it, without the conditions and exits around it, if t is nil. why is noValue if it is
-// never written, and anything else but worked if that is not known.
-func (c *checker) part(w placedWrite, p place, t *guardTree) (_ placedWrite, why reason) {
+// part is the part that w writes, taken at p in t, or as the text has it if text is set
+// (see walkLoops). why is noValue if it is never written, and anything else but worked if
+// that is not known.
+func (c *checker) part(w placedWrite, p place, t *guardTree, text bool) (_ placedWrite, why reason) {
 	follow := false
-	if t != nil {
+	if text {
+		follow = c.leavesOut(p, t)
+	} else {
 		var comes bool
 		if comes, follow = c.comes(p, t); !comes {
 			return w, noValue
@@ -776,7 +782,7 @@ func (c *checker) part(w placedWrite, p place, t *guardTree) (_ placedWrite, why
 	if !loops || !joint && !follow {
 		return w, worked
 	}
-	parts, comes, why := c.walkLoops(p, t, w.in, sels)
+	parts, comes, why := c.walkLoops(p, t, text, w.in, sels)
 	switch {
 	case why != worked:
 		return w, why
@@ -788,6 +794,35 @@ func (c *checker) part(w placedWrite, p place, t *guardTree) (_ placedWrite, why
 		w.parts = parts
 	}
 	return w, worked
+}
+
+// onLoops reports whether the variables of loops, with constants, have a say in g.
+func (c *checker) onLoops(g guard) bool {
+	return len(loopVars(g.s, g.conditions())) > 0 && c.constantsDecide(g)
+}
+
+// underLoops reports whether a guard that onLoops holds for is around e, in what it leaves.
+func (c *checker) underLoops(e *exit) bool {
+	for g := e.g; g != nil && g != e.to; g = g.up {
+		if c.onLoops(g.guard) {
+			return true
+		}
+	}
+	return false
+}
+
+// leavesOut reports whether the variables of loops may keep what is at p in t from being run
+// in some iterations.
+func (c *checker) leavesOut(p place, t *guardTree) bool {
+	if p.g.innerLoop() == nil {
+		return false
+	}
+	for g := p.g; g != nil; g = g.up {
+		if n, ok := g.n.(*ast.For); ok && len(c.control(n, g.s).outer) > 0 || c.onLoops(g.guard) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(exitsAround(p.g, t), func(e *exit) bool { return !e.may && c.underLoops(e) })
 }
 
 // cutPath is path up to the first select with a loop variable, which is then not known.

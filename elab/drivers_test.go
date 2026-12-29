@@ -1158,8 +1158,9 @@ func TestDriversOfManyInstances(t *testing.T) {
 }
 
 // TestDriversUnderALoopVariable writes elements of e in a loop that a condition on
-// its variable leaves some out of. A procedure that is to be the only one to assign a
-// variable has all those that the assignment names (LRM 9.2.2.2, 11.5.3).
+// its variable leaves some out of. That is the same for a procedure that is to be the only
+// one to assign a variable (LRM 9.2.2.2): which elements "e[i]" stands for takes the values
+// of i, and those say which are left out too.
 func TestDriversUnderALoopVariable(t *testing.T) {
 	for _, c := range []struct {
 		body, want string // the elements written
@@ -1204,12 +1205,6 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 		{"for (int j = i; j < 2; j++) e[i] = 0;", "01"},
 	} {
 		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
-			want := c.want
-			if p == "always_comb" {
-				if want = "012345"; strings.Contains(c.body, "2*i") || strings.Contains(c.body, "i + j") {
-					continue
-				}
-			}
 			got := ""
 			for n := range 8 {
 				src := fmt.Sprintf("module m #(int N = 7) (input logic k, c); logic [7:0] e;\n assign e[%d] = 1;\n %s begin : p for (int i = 0; i < 6; i++) begin %s end end\nendmodule\nmodule top; logic k, c; m #(3) u (k, c); endmodule", n, p, c.body)
@@ -1217,8 +1212,8 @@ func TestDriversUnderALoopVariable(t *testing.T) {
 					got += fmt.Sprint(n)
 				}
 			}
-			if got != want {
-				t.Errorf("%s %s: writes %q, want %q", p, c.body, got, want)
+			if got != c.want {
+				t.Errorf("%s %s: writes %q, want %q", p, c.body, got, c.want)
 			}
 		}
 	}
@@ -1452,7 +1447,7 @@ func TestDriversInNestedLoops(t *testing.T) {
 		{"begin : b for (byte i = 0; i < 4; i++) begin if (i == 3) break; e[i][3] = 0; for (int j = 0; j < 4; j++) for (byte l = 0; l < 4; l++) if (j + l > 9) disable b; end end", []string{"[2][3]"}, []string{"[3][3]", "[2][2]"}},
 		{"foreach (e[i]) e[i][N] = 0;", []string{"[4][3]"}, []string{"[3][4]"}},
 	} {
-		for _, p := range []string{"initial", "always @(posedge k)"} {
+		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
 			for k, els := range [][]string{c.not, c.is} {
 				for _, el := range els {
 					src := fmt.Sprintf("module m #(int N = 7) (input logic k); logic [99:0] e [100];\n assign e%s = '1;\n %s %s\nendmodule\nmodule top; logic k; m #(3) u (k); endmodule", el, p, c.body)
@@ -1463,10 +1458,8 @@ func TestDriversInNestedLoops(t *testing.T) {
 			}
 		}
 	}
-	// Two procedures written separately have a conflict as the text has them, without
-	// the condition (see TestDriversUnderALoopVariable), but not for elements that no
-	// iteration names.
-	for body, want := range map[string]int{"e[i][i] = 0;": 0, "for (int j = 0; j < i; j++) e[i][j] = 0;": 0, "for (int j = 0; j < 9; j++) if (i > j) e[i][j] = 0;": 1} {
+	// The check of the source finds the same.
+	for body, want := range map[string]int{"e[i][i] = 0;": 0, "for (int j = 0; j < i; j++) e[i][j] = 0;": 0, "for (int j = 0; j < 9; j++) if (i > j) e[i][j] = 0;": 0, "for (int j = 0; j < 9; j++) if (i < j) e[i][j] = 0;": 1} {
 		src := "module top; logic [9:0] e [9]; assign e[2][5] = 1; always_comb for (int i = 0; i < 9; i++) " + body + " endmodule"
 		if got := conflicts(t, src); len(got) != want {
 			t.Errorf("always_comb %s: got %v, want %d", body, got, want)
@@ -1739,6 +1732,52 @@ func TestDriversInLoopsOverOutsideVariables(t *testing.T) {
 	} {
 		if got := conflicts(t, "module top(input logic d); parameter P = 2; logic [3:0] v; integer j; "+body+" endmodule"); len(got) != want {
 			t.Errorf("%s: got %v, want %d", body, got, want)
+		}
+	}
+}
+
+// TestDriversOfRegistersInLoops has a loop leave an element to another process, as shift
+// registers and matrices do (LRM 9.2.2.4, 11.5.3), and what constants alone keep from being
+// run, which counts beside a procedure written separately.
+func TestDriversOfRegistersInLoops(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3) v[i] <= v[i+1]; always_ff @(posedge c) v[3] <= d;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3) v[i] <= v[i+1]; always_ff @(posedge c) v[2] <= d;", 1},
+		{"always_ff @(posedge c) for (int i = 0; i < N; i++) if (i < N-1) v[i] <= v[i+1]; always_ff @(posedge c) v[N-1] <= d;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) begin if (i == 0) continue; v[i] <= v[i-1]; end assign v[0] = d;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) begin if (i == 0) continue; v[i] <= v[i-1]; end assign v[1] = d;", 1},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) for (int j = i; j < 4; j++) if (i != j) m[i][j] <= d; assign m[1][1] = d;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) for (int j = i; j < 4; j++) if (i != j) m[i][j] <= d; assign m[1][2] = d;", 1},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) for (int j = 0; j <= i; j++) if (i == j) m[i][j] <= d; assign m[2][1] = d;", 0},
+		{"always_comb for (int i = 0, j = 3; i < 4; i++, j--) if (i != 0) v[j] = d; assign v[3] = d;", 0},
+		{"always_comb for (int l = 0; l < 2; l++) for (int i = 0; i < (N >> l); i++) if (l > 0) w[(1 << l) + i] = d; assign w[1] = d;", 0},
+		{"always_comb for (int l = 1; l < 8; l <<= 1) if (l != 1) w[l] = d; assign w[1] = d;", 0},
+		{"always_comb for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) begin if (j == 0) continue; v[j] = d; end assign v[0] = d;", 0},
+		{"always_comb for (int i = 0; i < 4; i++) for (int j = 0; j < 4 - i; j++) case (i) 0: ; default: v[j] = d; endcase assign v[3] = d;", 0},
+		{"always_comb foreach (m[i, j]) if (i != j) m[i][j] = d; assign m[1][1] = 0;", 0},
+		{"function automatic void f(); for (int i = 0; i < 4; i++) if (i != 0) v[i] = d; endfunction always_comb f(); assign v[0] = 0;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) m[i][P] <= d; assign m[3] = '0;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) m[i][P] <= d; assign m[2] = '0;", 1},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i != 3) m[i][P] <= d; assign m[3] = '0;", 0},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < P) v[i] <= d; assign v[P] = 0;", 0},
+		// What varies leaves nothing out.
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) if (m[i][0]) v[i] <= d; always_ff @(posedge c) v[3] <= d;", 1},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) begin if (m[i][0]) break; v[i] <= d; end always_ff @(posedge c) v[3] <= d;", 1},
+		{"always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3 || d) v[i] <= d; always_ff @(posedge c) v[3] <= d;", 1},
+		// Nor do constants alone.
+		{"always_comb for (int i = 0; i < 4; i++) if (N == 3) v[i] = d; assign v[1] = 0;", 1},
+		{"always_comb for (int i = 0; i < 4; i++) begin if (N == 4) continue; v[i] = d; end assign v[1] = 0;", 1},
+		{"always_comb for (int i = 0; i < 4; i++) begin continue; v[i] = d; end assign v[1] = 0;", 1},
+		{"always_comb for (int i = 0; i < 4; i++) begin if (i == 2) continue; if (N == 3) v[i] = d; end assign v[1] = 0;", 1},
+		{"always_comb for (int i = 0; i < 4; i++) begin if (i == 2) continue; if (N == 3) v[i] = d; end assign v[2] = 0;", 0},
+		{"always_comb for (int i = 0; i < 4; i++) if (i == 7) d2 = d; assign d2 = 0;", 1}, // it is all of d2, whatever i is
+	} {
+		src := "module top #(int P = 1) (input logic c, d); logic [3:0][3:0] m; logic [3:0] v; logic [7:0] w; logic d2; localparam int N = 4;\n" + c.body + "\nendmodule"
+		if got := conflicts(t, src); len(got) != c.want {
+			t.Errorf("%s: got %v, want %d", c.body, got, c.want)
 		}
 	}
 }

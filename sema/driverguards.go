@@ -23,7 +23,9 @@ import (
 //     generate loop drives its own bit. The same goes for a driver that is there only at
 //     some values: "if (N == 1) assign v = d;" as a generate construct beside an
 //     always_ff with "if (N > 1) v <= r;" is legal whatever N is, and so it is where N is
-//     a localparam or in a package (see Drivers.there).
+//     a localparam or in a package (see Drivers.there). The values of a loop variable are
+//     such values too: "for (int i = 0; i < 4; i++) if (i < 3) v[i] <= v[i+1];" leaves v[3]
+//     to another always_ff, as "i" has to be gone through to see that it writes v[3] at all.
 //
 // The words lean to counting all: the restriction is on "Variables on the left-hand
 // side of assignments within" the procedure, "including variables assigned within
@@ -747,7 +749,7 @@ func (c *checker) comes(p place, t *guardTree) (comes, follow bool) {
 	}
 	in, why := coming{true, c.follows(p, t)}, worked
 	if in.follow {
-		_, in.comes, why = c.walkLoops(p, t, nil, nil)
+		_, in.comes, why = c.walkLoops(p, t, false, nil, nil)
 	}
 	if why != limited && (c.evals == nil || !c.evals.out) { // another write may have more left
 		keepIn(&c.coming, key, in)
