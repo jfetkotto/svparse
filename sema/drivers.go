@@ -23,7 +23,7 @@ import (
 
 // write is one assignment to a variable made by a process.
 type write struct {
-	kind  string   // "continuous", "port", "always_comb", "always_ff", "always_latch", "always", "initial", "final"
+	kind  string   // "continuous", "port", "always_comb", "always_ff", "always_latch", "always", "initial", "final", or "call" for a function called in a continuous assignment
 	proc  ast.Node // the process or assignment; two writes from one proc are not a conflict
 	whole bool     // the whole variable, not a bit, part or element of it
 	// path is which part, when not whole (see writePath), and open that a step
@@ -36,6 +36,8 @@ type write struct {
 	// target there.
 	scope, in *Scope
 	lhs       ast.Expr
+	// via is how the process comes to a write in a function that it calls.
+	via *callPath
 }
 
 func (w *write) exclusive() bool {
@@ -127,6 +129,27 @@ func (m *Model) keepDrivers(pm *Model) {
 	}
 }
 
+// made is those of ws that are made for all that c, the checker of each, knows, and
+// of each the elements that are. guards are those of a write.
+func made(ws []placedWrite, c func(placedWrite) *checker, guards func(*write) []guard) (out []placedWrite) {
+	for _, w := range ws {
+		gs := guards(w.write)
+		if len(gs) > 0 {
+			c := c(w)
+			if runs, sure := c.runs(gs); !runs || !sure && c.in.undecided() {
+				continue
+			}
+			path, written := c.narrow(w, gs)
+			if !written {
+				continue
+			}
+			w.path = path
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
 // findDrivers reads decls, written in s.
 func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, loops: map[*Scope]*Symbol{}, branches: map[*Scope]ast.Node{}, refs: map[string]*Definition{}}
@@ -148,13 +171,9 @@ func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
 		if len(found) > 0 {
 			// Without those that a parameter may keep from being made.
 			n := len(sure)
-			sure = slices.DeleteFunc(sure, func(w placedWrite) bool {
-				runs, known := c.runs(c.guards(w.write))
-				return !runs || !known
-			})
-			if left = len(sure) < n; left {
-				found = conflictsOf(sure, nil)
-			}
+			sure = made(sure, func(placedWrite) *checker { return c }, c.guards)
+			left = len(sure) < n
+			found = conflictsOf(sure, nil)
 		}
 		if len(found) > 1 && functionOf(sym) != nil {
 			found = found[:1] // see Drivers.said
@@ -427,14 +446,12 @@ func (d *Drivers) Conflicts(home *Scope, places []DriverPlace) []diag.Diagnostic
 		skip := func(w *write) bool { return d.done[key(w)] }
 		found := conflictsOf(ws, skip)
 		if len(found) > 0 {
-			n := len(ws)
-			ws = slices.DeleteFunc(ws, func(w placedWrite) bool {
-				runs, _ := at(w.place).runs(d.guards(w.write))
-				return !runs
-			})
-			if len(ws) < n {
-				found = conflictsOf(ws, skip)
-			}
+			ws = made(ws, func(w placedWrite) *checker {
+				c := at(w.place)
+				c.evals, c.spans = d.evalsOf(w.write), &spans
+				return c
+			}, d.guards)
+			found = conflictsOf(ws, skip)
 		}
 		for _, cf := range found {
 			if k := key(cf.late.write); !d.done[k] {
@@ -753,6 +770,15 @@ func (c *checker) gather(s *Scope, decls []ast.Decl) {
 			for i := range n.Assigns {
 				a := &n.Assigns[i]
 				c.gatherWrite(s, &procInfo{"continuous", a}, a.LHS)
+				c.calledIn(s, a, a.RHS)
+			}
+		case *ast.Variable:
+			// "wire w = f(a);" is a continuous assignment (LRM 10.3.1), and the
+			// initial value of a variable is set by no process (LRM 6.8).
+			if n.InitialExpr != nil && holdsCall(n.InitialExpr) {
+				if sym, ok := s.Own(n.Name); ok && isNetSymbol(sym) {
+					c.calledIn(s, n, n.InitialExpr)
+				}
 			}
 		case *ast.Instantiation:
 			c.portDrivers(s, n)
@@ -794,9 +820,7 @@ func (c *checker) gatherProcess(s *Scope, p *procInfo, body ast.Stmt) {
 			}
 		}
 	})
-	if exclusiveKind(p.kind) {
-		c.calledWrites(s, p, body)
-	}
+	c.calledWrites(s, p, body)
 }
 
 // gatherWrite records the variables lhs writes, less those that assignTarget
@@ -819,6 +843,6 @@ func (c *checker) gatherWrite(s *Scope, p *procInfo, lhs ast.Expr) {
 		if v, ok := t.sym.Decl.(*ast.Variable); ok && (v.Const || p.kind == "continuous" && v.Type.Name == "chandle") {
 			continue
 		}
-		c.recordWrite(t, p, lhs.Pos(), s, s, lhs, false)
+		c.recordWrite(t, p, lhs.Pos(), s, s, lhs, false, nil)
 	}
 }

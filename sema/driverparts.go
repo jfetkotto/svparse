@@ -3,12 +3,11 @@ package sema
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
-	"github.com/jfetkotto/svparse/v2/internal/ident"
-	"github.com/jfetkotto/svparse/v2/svint"
 )
 
 // Which part of a variable a write covers, so that two writes of parts are
@@ -86,7 +85,7 @@ func (c *checker) selectStep(s *Scope, e ast.Expr) step {
 			return step{unknown: true, sel: e, genvar: sym}
 		}
 		if sp, ok := c.indexSpans(s, x.Index); ok {
-			return step{spans: sp}
+			return step{spans: sp, sel: e}
 		}
 		if c.varies(s, x.Index) {
 			return step{end: true}
@@ -96,7 +95,7 @@ func (c *checker) selectStep(s *Scope, e ast.Expr) step {
 			return step{end: true}
 		}
 		if sp, ok := c.rangeSpans(s, x); ok {
-			return step{spans: sp}
+			return step{spans: sp, sel: e}
 		}
 		if c.varies(s, x.Left) || c.varies(s, x.Right) {
 			return step{end: true}
@@ -364,45 +363,67 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) b
 	if len(vars) == 0 {
 		return eval(nil)
 	}
-	values := make([][]int64, len(vars))
-	total := 1
-	for i, v := range vars {
-		vs, ok := c.loopValues(v)
-		if !ok || len(vs) == 0 {
-			return false
-		}
-		values[i] = vs
-		total *= len(vs)
-		if total > maxIndexValues {
-			return false
-		}
-	}
 	plain := c.plainIndexes(s, es, vars)
-	idx, at := make([]int, len(vars)), make([]int64, len(vars))
-	for {
-		for i := range vars {
-			at[i] = values[i][idx[i]]
+	return c.eachIteration(vars, func(at []int64, in func() *Env) bool {
+		if len(c.within) > 0 {
+			if runs, sure := c.runsIn(c.within, in()); !sure {
+				return false
+			} else if !runs {
+				return true
+			}
 		}
 		ok := plain != nil
 		for i := 0; ok && i < len(plain); i++ {
 			got[i], ok = plain[i].value(at)
 		}
 		if ok {
-			ok = f(got)
-		} else if ok = spend(c.evals, 1); ok {
-			env := c.loopEnv(len(vars))
-			for i, v := range vars {
-				env.Vars[v] = intConst(svint.FromInt64(32, at[i]).AsSigned())
-			}
-			ok = eval(env)
+			return f(got)
 		}
-		if !ok {
+		return spend(c.evals, 1) && eval(in())
+	})
+}
+
+// eachIteration calls f for each combination of the values of vars, the variables of
+// loops, with what makes an environment that has them. It is false if a loop's
+// values cannot be worked out, there are too many, or f is false.
+func (c *checker) eachIteration(vars []*Symbol, f func(at []int64, in func() *Env) bool) bool {
+	values := make([]loopRun, len(vars))
+	total := 1
+	for i, v := range vars {
+		for _, u := range vars[:i] {
+			if _, isFor := v.Scope.Node.(*ast.For); isFor && u.Scope == v.Scope {
+				return false // the two go together, "for (int i = 0, j = 0; ...)"
+			}
+		}
+		vs, ok := c.loopValues(v)
+		if !ok || len(vs.values) == 0 {
+			return false
+		}
+		values[i] = vs
+		total *= len(vs.values)
+		if total > maxIndexValues {
+			return false
+		}
+	}
+	idx, at := make([]int, len(vars)), make([]int64, len(vars))
+	in := func() *Env {
+		env := c.loopEnv(len(vars))
+		for i, v := range vars {
+			env.Vars[v] = values[i].constant(at[i])
+		}
+		return env
+	}
+	for {
+		for i := range vars {
+			at[i] = values[i].values[idx[i]]
+		}
+		if !f(at, in) {
 			return false
 		}
 		k := 0
 		for ; k < len(idx); k++ {
 			idx[k]++
-			if idx[k] < len(values[k]) {
+			if idx[k] < len(values[k].values) {
 				break
 			}
 			idx[k] = 0
@@ -424,134 +445,10 @@ func (c *checker) loopEnv(n int) *Env {
 		env.tc.base = c.in.env.types()
 		env.memo = nil
 	}
-	env.Vars = make(map[*Symbol]Const, n)
+	vars := make(map[*Symbol]Const, n+len(env.Vars))
+	maps.Copy(vars, env.Vars)
+	env.Vars = vars
 	return env
-}
-
-// loopValues is the values a for or foreach loop gives its variable sym: a for
-// loop that starts it at a constant, compares it with one and steps it by one,
-// or a foreach over an array of fixed size.
-func (c *checker) loopValues(sym *Symbol) ([]int64, bool) {
-	switch n := sym.Scope.Node.(type) {
-	case *ast.For:
-		return c.forValues(sym, n)
-	case *ast.Foreach:
-		return c.foreachValues(sym, n)
-	}
-	return nil, false
-}
-
-func (c *checker) forValues(sym *Symbol, n *ast.For) ([]int64, bool) {
-	v, ok := sym.Decl.(*ast.Variable)
-	if !ok || v.InitialExpr == nil || sym.Scope.Parent == nil {
-		return nil, false
-	}
-	outer := sym.Scope.Parent
-	start, ok := c.evalIndex(outer, v.InitialExpr, nil)
-	if !ok {
-		return nil, false
-	}
-	cond, ok := n.Cond.(*ast.Binary)
-	if !ok {
-		return nil, false
-	}
-	if id, ok := cond.X.(*ast.Ident); !ok || !ident.Same(id.Name, sym.Name) {
-		return nil, false
-	}
-	limit, ok := c.evalIndex(outer, cond.Y, nil)
-	if !ok || len(n.Step) != 1 {
-		return nil, false
-	}
-	delta, ok := stepDelta(sym.Name, n.Step[0])
-	if !ok {
-		return nil, false
-	}
-	holds := func(i int64) bool {
-		switch cond.Op {
-		case "<":
-			return i < limit
-		case "<=":
-			return i <= limit
-		case ">":
-			return i > limit
-		case ">=":
-			return i >= limit
-		case "!=":
-			return i != limit
-		}
-		return false
-	}
-	var out []int64
-	for i := start; holds(i); i += delta {
-		if len(out) == maxIndexValues {
-			return nil, false
-		}
-		out = append(out, i)
-	}
-	return out, true
-}
-
-// stepDelta is how much a for loop's step changes the variable name: "i++",
-// "i--", "i += k", "i -= k" or "i = i + k" with a literal k.
-func stepDelta(name string, st ast.Stmt) (int64, bool) {
-	var x ast.Expr
-	if es, ok := st.(*ast.ExprStmt); ok {
-		x = es.X
-	}
-	isName := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && ident.Same(id.Name, name) }
-	literal := func(e ast.Expr) (int64, bool) {
-		lit, ok := e.(*ast.Literal)
-		if !ok || lit.Kind != ast.LitInt {
-			return 0, false
-		}
-		var v int64
-		for _, ch := range lit.Text {
-			if ch < '0' || ch > '9' {
-				return 0, false
-			}
-			v = v*10 + int64(ch-'0')
-		}
-		return v, v > 0
-	}
-	switch n := x.(type) {
-	case *ast.IncDec:
-		if isName(n.X) {
-			if n.Op == "++" {
-				return 1, true
-			}
-			return -1, true
-		}
-	case *ast.AssignExpr:
-		return assignDelta(n.Op, n.LHS, n.RHS, isName, literal)
-	}
-	if a, ok := st.(*ast.Assign); ok {
-		return assignDelta(a.Op, a.LHS, a.RHS, isName, literal)
-	}
-	return 0, false
-}
-
-func assignDelta(op string, lhs, rhs ast.Expr, isName func(ast.Expr) bool, literal func(ast.Expr) (int64, bool)) (int64, bool) {
-	if !isName(lhs) {
-		return 0, false
-	}
-	switch op {
-	case "+=":
-		return literal(rhs)
-	case "-=":
-		k, ok := literal(rhs)
-		return -k, ok
-	case "=":
-		if b, ok := rhs.(*ast.Binary); ok && isName(b.X) {
-			k, ok := literal(b.Y)
-			switch b.Op {
-			case "+":
-				return k, ok
-			case "-":
-				return -k, ok
-			}
-		}
-	}
-	return 0, false
 }
 
 // foreachValues is the indexes of the dimension of a fixed-size array a foreach

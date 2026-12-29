@@ -80,6 +80,12 @@ type checker struct {
 	// evals and spans are what is left of maxIndexEvals and maxVariableSpans, or
 	// nil for no limit.
 	evals, spans *int
+	// runsOf is what loopValues found for the variables of for loops, and changed
+	// what changes did, which is the same for every instance.
+	runsOf map[*Symbol]loopRun
+	// within is the guards that eachLoopValue leaves out iterations by (see narrow).
+	within  []guard
+	changed map[loopBody]bool
 }
 
 type procInfo struct {
@@ -1006,6 +1012,9 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 				continue
 			}
 			if d := sym.Port.Direction; d != ast.DirOutput && d != ast.DirInout {
+				if d == ast.DirInput {
+					c.calledIn(s, conn, conn.ConnExpr) // LRM 23.3.3.2
+				}
 				continue
 			}
 			e := conn.ConnExpr
@@ -1073,7 +1082,7 @@ func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
 	}
 	for _, t := range ts {
 		if !t.hier {
-			c.recordWrite(t, proc, lhs.Pos(), s, s, lhs, false)
+			c.recordWrite(t, proc, lhs.Pos(), s, s, lhs, false, nil)
 		}
 	}
 }
@@ -1081,7 +1090,7 @@ func (c *checker) recordDriver(s *Scope, proc *procInfo, lhs ast.Expr) {
 // recordWrite records the write t, by lhs in scope in, by proc at position at in
 // scope s. shared is set for a static function's own variable, which every call
 // writes.
-func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *Scope, lhs ast.Expr, shared bool) {
+func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *Scope, lhs ast.Expr, shared bool, via *callPath) {
 	sym := t.sym
 	if !shared && (isNetSymbol(sym) && !isUwire(sym) || !c.ownsDrivers(sym)) {
 		return
@@ -1093,7 +1102,7 @@ func (c *checker) recordWrite(t target, proc *procInfo, at ast.Position, s, in *
 		c.order = append(c.order, sym)
 	}
 	path := c.partPath(in, lhs, t)
-	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), at: at, scope: s, in: in, lhs: lhs})
+	c.writes[sym] = append(c.writes[sym], write{kind: proc.kind, proc: proc.node, whole: t.whole, path: path, open: isOpen(path), at: at, scope: s, in: in, lhs: lhs, via: via})
 }
 
 func exclusiveKind(kind string) bool {
@@ -1195,7 +1204,7 @@ func driverClause(sym *Symbol, early, late string) string {
 
 func describeDriver(kind string) string {
 	switch kind {
-	case "continuous":
+	case "continuous", "call":
 		return "a continuous assignment"
 	case "port":
 		return "an output port connection"

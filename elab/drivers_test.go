@@ -484,3 +484,325 @@ func BenchmarkNestedDrivers(b *testing.B) {
 		}
 	}
 }
+
+// conflicts are the lines of the conflicts of drivers in src that either the check of
+// the source or elaboration reports.
+func conflicts(t *testing.T, src string) (lines []int) {
+	t.Helper()
+	comp := compile(t, map[string]string{"t.sv": src})
+	_, ds := Elaborate(context.Background(), comp, Options{CheckAssignments: true})
+	for _, d := range append(ds, comp.Model().CheckStatements()...) {
+		switch d.Code {
+		case diag.CodeMultipleDrivers:
+			lines = append(lines, d.Range.Line+1)
+		default:
+			t.Errorf("%s\nunexpected: %+v", src, d)
+		}
+	}
+	return lines
+}
+
+// constantGuards are statements around an assignment, by whether constants let it
+// be run (LRM 12.4, 12.5, 12.7), with the parameters they need. c varies. slang
+// agrees on each, but for one.
+var constantGuards = []struct {
+	params, before, after string
+	runs                  bool
+}{
+	// Any operator may be the condition of a loop (LRM 12.7.1).
+	{"", "for (int i = 0; i == 0; i++)", "", true},
+	{"", "for (int i = 0; i == 1; i++)", "", false},
+	{"", "for (int i = 0; i < 0; i++)", "", false},
+	{"", "for (int i = 0; i <= 0; i++)", "", true},
+	{"", "for (int i = 0; i > 0; i--)", "", false},
+	{"", "for (int i = 0; i >= 0; i--)", "", true},
+	{"", "for (int i = 0; i != 4; i++)", "", true},
+	{"", "for (int i = 4; i != 4; i++)", "", false},
+	{"", "for (int i = 0; i !== 4; i++)", "", true},
+	{"", "for (int i = 4; i !== 4; i++)", "", false},
+	{"", "for (int i = 0; i !=? 4; i++)", "", true},
+	{"", "for (int i = 0; i ==? 4; i++)", "", false},
+	{"", "for (int i = 0; i - 4; i++)", "", true},
+	{"", "for (int i = 4; i - 4; i++)", "", false},
+	{"", "for (int i = 0; i ^ 4; i++)", "", true},
+	{"", "for (int i = 4; i ^ 4; i++)", "", false},
+	{"", "for (int i = 0; i; i++)", "", false},
+	{"", "for (int i = 3; i; i--)", "", true},
+	{"", "for (int i = 0; i && 1; i++)", "", false},
+	{"", "for (int i = 1; i && 1; i--)", "", true},
+	{"", "for (int i = 0; !(i == 4); i++)", "", true},
+	{"", "for (int i = 0; 0 <= i && i < 4; i++)", "", true},
+	{"", "for (int i = 0; i > 0 || i < 0; i++)", "", false},
+	{"", "for (int i = 0; (i & 3) < 1; i++)", "", true},
+	{"", "for (int i = 0; i inside {0, 1}; i++)", "", true},
+	{"", "for (int i = 0; i inside {1, 2}; i++)", "", false},
+	{"", "for (int i = 0; 4 > i; i++)", "", true},
+	{"", "for (int i = 0; i < 4 && c; i++)", "", true},
+	{"", "for (int i = 0; i > 4 && c; i++)", "", false},
+	{"", "for (int i = 0; ; i++)", "", true},
+
+	// The first value is converted to the type of the variable, and that has a say
+	// in the comparison (LRM 10.7, 11.8.1).
+	{"", "for (int unsigned i = 0; i < -1; i++)", "", true},
+	{"", "for (int i = 0; i < -1; i++)", "", false},
+	{"", "for (bit [1:0] i = 5; i < 3; i++)", "", true},
+	{"", "for (bit [2:0] i = 5; i < 3; i++)", "", false},
+	{"", "for (byte i = 200; i < 3; i++)", "", true},
+	{"", "for (byte unsigned i = 200; i < 3; i++)", "", false},
+	{"", "for (byte i = 100; i < 3; i++)", "", false},
+	{"", "for (int i = 'x; i < 3; i++)", "", true},
+	{"", "for (integer i = 'x; i < 3; i++)", "", false},
+	{"", "for (int i = 2.6; i < 3; i++)", "", false},
+	{"", "for (longint i = 64'h1_0000_0000; i < 3; i++)", "", false},
+	{"int N = 0", "for (int i = 0; i < N; i++)", "", false},
+	{"int N = 1", "for (int i = 0; i < N; i++)", "", true},
+
+	// A condition is true with a nonzero known value, of any width or real, and
+	// else false (LRM 12.4).
+	{"logic [63:0] N = '1", "if (N)", "", true},
+	{"logic [63:0] N = '1", "if (N) ; else", "", false},
+	{"logic [127:0] N = 128'h1 << 100", "if (N)", "", true},
+	{"logic [127:0] N = 0", "if (N)", "", false},
+	{"real N = 1.5", "if (N)", "", true},
+	{"real N = 0.5", "if (N)", "", true},
+	{"real N = 0.0", "if (N)", "", false},
+	{"real N = 0.0", "if (N) ; else", "", true},
+	{"logic [1:0] N = 2'b1x", "if (N)", "", true},
+	{"logic [1:0] N = 2'b1x", "if (N) ; else", "", false},
+	{"logic [1:0] N = 2'b0x", "if (N)", "", false},
+	{"logic [1:0] N = 2'b0x", "if (N) ; else", "", true},
+	{"logic N = 'z", "if (!N)", "", false},
+	{"logic N = 'z", "if (!N) ; else", "", true},
+	{"logic [63:0] N = '1", "while (N)", "", true},
+	{"real N = 0.5", "while (N)", "", true},
+	{"logic N = 'x", "while (N)", "", false},
+	{"int N = 0", "if (c && N)", "", false},
+	{"int N = 0", "if (c && N) ; else", "", true},
+	{"int N = 1", "if (c || N) ; else", "", false},
+	{"int N = 1", "if (c && N)", "", true},
+	{"logic N = 'x", "if (c && N)", "", false},
+	{"logic N = 'x", "if (c || N)", "", true},
+	{"logic N = 'x", "if (N ? 3 : 1)", "", true}, // the bit they share is 1 (LRM 11.4.11); slang does not say
+
+	{"logic N = 'x", "case (N) 0: ; 1: ; default:", "endcase", true},
+	{"logic N = 'z", "case (N) 1'bz:", "endcase", true},
+	{"logic [1:0] N = 2", "casez (N) 2'b1?:", "endcase", true},
+	{"logic [1:0] N = 1", "casez (N) 2'b1?:", "endcase", false},
+	{"logic [127:0] N = '1", "case (N) '1:", "endcase", true},
+	{"byte N = -1", "case (N) -1:", "endcase", true},
+	{"int N = 5", "case (N) inside [4:6]:", "endcase", true},
+	{"int N = 7", "case (N) inside [4:6]:", "endcase", false},
+}
+
+// TestDriversNeverRun puts an assignment under each of constantGuards. One that is
+// never run is no driver in an initial, final or plain always, and is one in the
+// procedures that are to be the only one to assign a variable (LRM 6.5, 9.2.2.2.2,
+// 9.2.2.4).
+func TestDriversNeverRun(t *testing.T) {
+	for _, g := range constantGuards {
+		for _, p := range []struct {
+			head, op string
+			strict   bool
+		}{
+			{"initial", "=", false}, {"final", "=", false}, {"always @(posedge k)", "=", false},
+			{"always_comb", "=", true}, {"always_latch", "=", true}, {"always_ff @(posedge k)", "<=", true},
+		} {
+			src := fmt.Sprintf("module m #(parameter %s) (input logic k, c); logic v;\n assign v = 1;\n %s %s v %s 0; %s\nendmodule\nmodule top; logic k, c; m u (k, c); endmodule", g.params, p.head, g.before, p.op, g.after)
+			src = strings.Replace(src, "#(parameter ) ", "", 1)
+			if got, want := len(conflicts(t, src)), g.runs || p.strict; got > 1 || (got == 1) != want {
+				t.Errorf("%s: %d conflicts, want one: %v", src, got, want)
+			}
+		}
+	}
+}
+
+// TestDriversInLoops writes elements of e by the values that the variable of a loop
+// has, which are those of its type (LRM 10.7, 11.4.2, 12.7.1), beside a continuous
+// assignment to each element.
+func TestDriversInLoops(t *testing.T) {
+	for _, c := range []struct {
+		loop, index string
+		want        string // the elements written
+	}{
+		{"int i = 0; i < 3; i++", "i", "012"},
+		{"int i = 0; 3 > i; i++", "i", "012"},
+		{"int i = 0; i !== 3; i++", "i", "012"},
+		{"int i = 0; i < 6 && i != 2; i++", "i", "01"},
+		{"int i = 1; i < 8; i *= 2", "i", "124"},
+		{"int i = 4; i; i >>= 1", "i", "124"},
+		{"int i = 6; i >= 0; i -= 3", "i", "036"},
+		{"int i = -2; i < 2; i++", "i + 2", "0123"},
+		{"bit [1:0] i = 5; i < 3; i++", "i", "12"},
+		{"bit [2:0] i = 6; i > 5; i++", "i", "67"},
+		{"byte i = 200; i < -54; i++", "i + 56", "01"},
+		{"byte i = 126; i > 0; i++", "i - 120", "67"},
+		{"byte unsigned i = 254; i > 1; i++", "i - 250", "45"},
+		{"int unsigned i = 2; i < 3; i--", "i", "012"},
+		{"int unsigned i = 0; i < -1 && i < 2; i++", "i", "01"},
+		{"int i = 0; i < 4'd3; i++", "i", "012"},
+		{"bit [1:0] i = 0; i < 2; i++", "i + 1", "12"},
+		{"bit [1:0] i = 2; i > 1; i++", "i + 1'd1", "03"},
+		// It goes round for ever, and has given all its values.
+		{"bit [1:0] i = 0; i <= 3; i++", "i", "0123"},
+		{"bit [2:0] i = 0; i < 9; i += 2", "i", "0246"},
+		// Two variables go together: that is not worked out.
+		{"int i = 0, j = 7; i < 3; i++, j--", "i + j - 7", ""},
+	} {
+		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
+			got := ""
+			for n := range 8 {
+				src := fmt.Sprintf("module top; logic k; logic [7:0] e;\n assign e[%d] = 1;\n %s for (%s) e[%s] = 0;\nendmodule", n, p, c.loop, c.index)
+				if len(conflicts(t, src)) > 0 {
+					got += fmt.Sprint(n)
+				}
+			}
+			if got != c.want {
+				t.Errorf("%s for (%s) e[%s]: writes %q, want %q", p, c.loop, c.index, got, c.want)
+			}
+		}
+	}
+}
+
+// TestDriversUnderALoopVariable writes elements of e in a loop that a condition on
+// its variable leaves some out of. A procedure that is to be the only one to assign a
+// variable has all those that the assignment names (LRM 9.2.2.2, 11.5.3).
+func TestDriversUnderALoopVariable(t *testing.T) {
+	for _, c := range []struct {
+		body, want string // the elements written
+	}{
+		{"if (i < 2) e[i] = 0;", "01"},
+		{"if (i < 2) ; else e[i] = 0;", "2345"},
+		{"if (i < N) e[i] = 0;", "012"},
+		{"if (i != N && c) e[i] = 0;", "01245"},
+		{"if (i < 2 || c) e[i] = 0;", "012345"},
+		{"if (c) if (i[0]) e[i] = 0;", "135"},
+		{"if (i > 7) e[i] = 0;", ""},
+		{"while (i < 2) e[i] = 0;", "01"},
+		{"case (i) 0, N: e[i] = 0; default: ; endcase", "03"},
+		{"case (i) 0, N: ; default: e[i] = 0; endcase", "1245"},
+		{"case (i) inside [1:2]: e[i] = 0; endcase", "12"},
+		{"for (int j = 0; j < 2; j++) if (i == j) e[i + j] = 0;", "02"},
+		{"for (int j = 0; j < 2; j++) if (i == 4 * j) e[i] = 0;", "012345"}, // it is not asked for each j
+		{"if (i < 1) e[2*i+:2] = 0;", "01"},
+		// One that something else decides on may leave none out.
+		{"if (c) break; e[i] = 0;", "012345"},
+		{"if (c && i > 2) continue; e[i] = 0;", "012345"},
+		// One that nothing else decides on is not followed.
+		{"if (i == 2) break; e[i] = 0;", ""},
+		{"if (i > 2) continue; e[i] = 0;", ""},
+	} {
+		for _, p := range []string{"initial", "always @(posedge k)", "always_comb"} {
+			want := c.want
+			if p == "always_comb" {
+				if want = "012345"; strings.Contains(c.body, "2*i") || strings.Contains(c.body, "i + j") {
+					continue
+				}
+			}
+			got := ""
+			for n := range 8 {
+				src := fmt.Sprintf("module m #(int N = 7) (input logic k, c); logic [7:0] e;\n assign e[%d] = 1;\n %s for (int i = 0; i < 6; i++) begin %s end\nendmodule\nmodule top; logic k, c; m #(3) u (k, c); endmodule", n, p, c.body)
+				if len(conflicts(t, src)) > 0 {
+					got += fmt.Sprint(n)
+				}
+			}
+			if got != want {
+				t.Errorf("%s %s: writes %q, want %q", p, c.body, got, want)
+			}
+		}
+	}
+}
+
+// TestDriversUnderALoopVariableAlone is the same for a variable written whole: it is
+// no driver if the condition is false in each iteration.
+func TestDriversUnderALoopVariableAlone(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		runs bool
+	}{
+		{"if (i == 5) v = 0;", true},
+		{"if (i == 6) v = 0;", false},
+		{"if (i == N) v = 0;", true},
+		{"if (i == 2 * N) v = 0;", false},
+		{"case (i) N, 9: v = 0; default: ; endcase", true},
+		{"case (i) 8, 9: v = 0; default: ; endcase", false},
+		{"for (int j = 0; j < 3; j++) if (i + j == 7) v = 0;", true},
+		{"for (int j = 0; j < 3; j++) if (i + j == 8) v = 0;", false},
+		{"for (int j = 0; j < i; j++) v = 0;", true}, // how often is not worked out
+		{"v = 0; if (i == 0) break;", true},
+		{"if (c) break; v = 0;", true},
+		{"if (i >= 0) continue; v = 0;", false},
+	} {
+		for _, p := range []string{"final", "always @(posedge k)", "always_latch"} {
+			src := fmt.Sprintf("module m #(int N = 7) (input logic k, c); logic v;\n assign v = 1;\n %s for (int i = 0; i < 6; i++) begin %s end\nendmodule\nmodule top; logic k, c; m #(3) u (k, c); endmodule", p, c.body)
+			if got, want := len(conflicts(t, src)), c.runs || p == "always_latch"; got > 1 || (got == 1) != want {
+				t.Errorf("%s %s: %d conflicts, want one: %v", p, c.body, got, want)
+			}
+		}
+	}
+}
+
+// TestDriversInLoopsThatChangeTheVariable says nothing of a loop whose body gives
+// its variable a value: which it has then is not worked out.
+func TestDriversInLoopsThatChangeTheVariable(t *testing.T) {
+	for _, body := range []string{"i++;", "i = 5;", "{i} = 5;", "if (k) i += 1;", "t(i);", "void'($value$plusargs(\"n=%d\", i));", "i[0] = 1;"} {
+		src := "module top; logic k; logic [7:0] e; task automatic t(output int x); x = 5; endtask\n assign e[1] = 1;\n initial for (int i = 0; i < 3; i++) begin e[i] = 0; " + body + " end\nendmodule"
+		if got := conflicts(t, src); len(got) > 0 {
+			t.Errorf("%s: got %v", body, got)
+		}
+	}
+}
+
+// TestDriversOfFunctionsByAnyProcess has an always_comb, always_latch or always_ff
+// call a static function that something else in the module calls. What the function
+// writes "shall not be assigned by any other process" (LRM 9.2.2.2), and a process
+// is a procedure or a continuous assignment (LRM 4.3, 9.5, 10.3), such as an input
+// port connection (LRM 23.3.3). Two that are neither of the three may both call it.
+func TestDriversOfFunctionsByAnyProcess(t *testing.T) {
+	const f = "function int f(int a); f = a; endfunction\n"
+	for _, c := range []struct {
+		name, src string
+		process   bool
+	}{
+		{"initial", "initial y = f(2);", true},
+		{"always", "always @(posedge k) y = f(2);", true},
+		{"always @*", "always @* y = f(k);", true},
+		{"final", "final y = f(2);", true},
+		{"a continuous assignment", "assign y = f(2);", true},
+		{"a delayed one", "assign #1 y = f(2);", true},
+		{"one to a net", "wire [31:0] w; assign w = f(2);", true},
+		{"one in a net declaration", "wire [31:0] w = f(2);", true},
+		{"an input port", "s u (f(2));", true},
+		{"an input port by name", "s u (.a(f(2)));", true},
+		{"an event control", "always @(f(k)) y = 1;", true},
+		{"a condition", "initial if (f(2)) y = 1;", true},
+		{"a statement in a fork", "initial fork y = f(2); join", true},
+		{"a procedural continuous assignment", "initial assign y = f(2);", true},
+		{"through a function", "function automatic int g(int a); return f(a); endfunction initial y = g(2);", true},
+		{"at the second call", "initial begin if (0) y = f(1); y = f(2); end", true},
+		{"through a function that a dead call reaches first", "function automatic int g(int a); return f(a); endfunction initial begin if (0) y = g(1); y = g(2); end", true},
+		{"after one that varies", "initial y = k && f(2);", true},
+
+		{"no call", "", false},
+		{"a call that is never run", "initial if (0) y = f(2);", false},
+		{"through one that is never run", "function automatic int g(int a); if (0) return f(a); return 0; endfunction initial y = g(2);", false},
+		{"in an operand that is left out", "initial y = 0 && f(2);", false},
+		{"in a branch that is left out", "initial y = 1 ? 0 : f(2);", false},
+		{"a localparam", "localparam int L = f(2);", false},
+		{"a dimension", "logic [f(2):0] w; initial w = 0;", false},
+		{"a generate condition", "if (f(2)) initial y = 1;", false},
+		{"$bits", "initial y = $bits(f(2));", false},
+		// Set before any procedure starts, by none (LRM 6.8). slang reports it.
+		{"the initial value of a variable", "int w = f(2);", false},
+		{"an automatic function", "function automatic int g(int a); g = a; endfunction int w; always_comb w = g(1); initial y = g(2);", false},
+	} {
+		for _, p := range []string{"always_comb x = f(1);", "always_latch x = f(1);", "always_ff @(posedge k) x <= f(1);"} {
+			got := conflicts(t, "module s(input int a); endmodule\nmodule top(input logic k); int x, y; "+f+p+"\n"+c.src+"\nendmodule")
+			if len(got) > 1 || (len(got) == 1) != c.process {
+				t.Errorf("%s beside %s: got %v, want one: %v", p, c.name, got, c.process)
+			}
+		}
+		if got := conflicts(t, "module s(input int a); endmodule\nmodule top(input logic k); int x, y; "+f+"initial x = f(1); assign x2 = f(1); always @(posedge k) x3 = f(1); int x2, x3;\n"+c.src+"\nendmodule"); len(got) > 0 {
+			t.Errorf("two that may share, %s: got %v", c.name, got)
+		}
+	}
+}

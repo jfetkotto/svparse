@@ -120,9 +120,10 @@ note under it. The history of how v2.0.1 was built is in git.
       keeps from being run counts in an always_comb, always_latch or always_ff (LRM
       9.2.2.2.2, 9.2.2.4), where slang leaves it out, and not in an initial or a
       plain always. The result and variables of a static function are shared by all
-      its calls (LRM 13.4.2), so two processes that call it conflict. A module that is not elaborated (one with a
-      parameter that has no default, or outside the tops asked for) is judged only
-      by the first.
+      its calls (LRM 13.4.2), so an always_comb, always_latch or always_ff that calls
+      it conflicts with any other process that does (LRM 9.2.2.2). A module that is
+      not elaborated (one with a parameter that has no default, or outside the tops
+      asked for) is judged only by the first.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
       drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
       (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
@@ -259,12 +260,21 @@ note under it. The history of how v2.0.1 was built is in git.
       member of a packed structure and a bit-select or part-select of it (`s.a`,
       `s[7:4]`) (LRM 6.5, 7.2.1, 7.3). slang reports both.
 - [ ] `bugfix/drivers-in-loops-not-worked-out`: an element written in a procedural
-      loop is compared with other writes only if the loop is worked out: it is not
-      where its bound or step is a variable or a parameter is the step (`i < k`,
-      `i += S`), or the variable is on the right of the condition (`8 > i`). slang
-      takes the first to write every element (LRM 11.5.3) and unrolls the others.
-      For a `foreach` slang takes every element of the variable to be written, and
-      svparse those that the loop has.
+      loop is compared with other writes only if the values of the loop's variable
+      are worked out (`sema/driverloops.go`). They are not where its bound or step is
+      a variable (`i < k`) or the variable of a loop around it, where it has no
+      condition, where its body changes the variable, where two variables of one
+      loop are in the index, or where it runs more than 4096 times, or 1024 if it
+      does not count by a constant from one constant to another. slang takes the
+      first to write every element (LRM 11.5.3) and unrolls the others. For a
+      `foreach` slang takes every element of the variable to be written, and svparse
+      those that the loop has.
+- [ ] `bugfix/drivers-under-a-loop-variable`: a condition on the variable of a loop
+      leaves out the elements that an initial or a plain always does not write, but
+      each select is judged alone: `if (!(i == 1 && j == 3)) e[i][j] = 1;` beside
+      `assign e[1][3] = 1;` is a false error (LRM 6.5). A loop with a `break`,
+      `continue`, `return` or `disable` that depends on constants and loop variables
+      alone is not followed, and a conflict there is missed. slang gets both right.
 - [ ] `bugfix/drivers-past-a-limit`: an index with loop variables that is more than
       sums and products of them and constants (`i ^ N`, `f(i)`) goes through the
       evaluator, 2M values for each assignment in the source, over all instances
@@ -287,6 +297,23 @@ note under it. The history of how v2.0.1 was built is in git.
       constants is no driver, but what other statements do still is: `repeat (N) f
       = x;` with an N of 0, and a write after `if (N == 0) return;` or a `break`.
       slang reports the first and not the second.
+- [ ] `bugfix/other-callers-of-a-static-function`: an always_comb, always_latch or
+      always_ff that calls a static function is compared with the procedures and
+      continuous assignments that call it too (LRM 9.2.2.2, 13.4.2), and not with a
+      terminal of a gate or primitive (LRM 4.3 counts these as processes), a
+      covergroup, or a task that a procedure calls. slang reports the first two.
+- [ ] `bugfix/drivers-by-a-procedural-continuous-assignment`: `initial assign v =
+      1;` is not compared with the other drivers of v, though it "is considered a
+      procedural assignment" (LRM 6.5, 10.6.1). slang reports it.
+- [ ] `bugfix/drivers-by-a-stream`: a streaming concatenation that is the target,
+      `{<<{v}} = s`, is not taken to write v, in a procedure or a continuous
+      assignment (LRM 6.5, 9.2.2.2, 11.4.14.3). slang reports it.
+- [ ] `bugfix/drivers-by-an-output-argument`: a variable given to an `output` or
+      `inout` argument of a task or function, `initial t(v);`, is not taken for
+      assigned by the caller (LRM 6.5, 9.2.2.2, 13.5). slang reports it.
+- [ ] `bugfix/drivers-in-a-checker`: two drivers of a variable of a checker, such as
+      two always_ff or an always_ff and an `assign`, are not compared (LRM 17.5,
+      17.7). slang reports them.
 - [ ] `bugfix/drivers-by-a-system-task-in-a-function`: what `$readmemh` or another
       system task writes in a function that an always_comb, always_latch or
       always_ff calls is not taken for written by the procedure (LRM 9.2.2.2).
