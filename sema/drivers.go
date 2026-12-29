@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jfetkotto/svparse/v2/ast"
 	"github.com/jfetkotto/svparse/v2/diag"
@@ -93,10 +94,11 @@ type elementDrivers struct {
 	blocks map[*Scope]genBlock
 }
 
-// driversEntry makes the elementDrivers of one element, once.
+// driversEntry makes the elementDrivers of one element, once. el is nil until it is made:
+// the next Model looks here while this one is still asked (see keepDrivers).
 type driversEntry struct {
 	once sync.Once
-	el   *elementDrivers
+	el   atomic.Pointer[elementDrivers]
 }
 
 // elementDrivers is that of def, whose scope is s. It is the same for everyone
@@ -107,13 +109,14 @@ func (m *Model) elementDrivers(def *Definition, s *Scope) *elementDrivers {
 		x, _ = m.drivers.LoadOrStore(s, &driversEntry{})
 	}
 	ent := x.(*driversEntry)
-	ent.once.Do(func() { ent.el = m.findDrivers(s, []ast.Decl{def.Decl}) })
-	return ent.el
+	ent.once.Do(func() { ent.el.Store(m.findDrivers(s, []ast.Decl{def.Decl})) })
+	return ent.el.Load()
 }
 
 // keepDrivers takes over from pm what it found for the scopes that m has kept.
 // The text of an element is as it was then, and so is every package. What may
-// differ are the modules it instantiates, whose ports say what is written.
+// differ are the modules it instantiates, whose ports say what is written. What pm has not
+// finished is left out, for m to find itself if it is asked.
 func (m *Model) keepDrivers(pm *Model) {
 	for def, s := range m.defs {
 		if pm.defs[def] != s {
@@ -124,12 +127,12 @@ func (m *Model) keepDrivers(pm *Model) {
 			continue
 		}
 		ent := x.(*driversEntry)
-		ent.once.Do(func() {}) // wait for one being made
-		if ent.el == nil || ent.el.nested {
+		el := ent.el.Load()
+		if el == nil || el.nested {
 			continue // a bind anywhere may have a say in what is nested
 		}
 		same := true
-		for name, was := range ent.el.refs {
+		for name, was := range el.refs {
 			if now, ok := m.comp.Lookup(name); ok != (was != nil) || now != was {
 				same = false
 				break
@@ -267,7 +270,9 @@ func (d *Drivers) there(s *Scope) bool {
 		var b genBlock
 		for top := s; top != nil && !ok; top = top.Parent {
 			if x, made := d.m.drivers.Load(top); made {
-				b, ok = x.(*driversEntry).el.blocks[s]
+				if el := x.(*driversEntry).el.Load(); el != nil {
+					b, ok = el.blocks[s]
+				}
 			}
 		}
 		is = ok && !b.loop && !d.m.restsOnInstance(b.s, b.conds)

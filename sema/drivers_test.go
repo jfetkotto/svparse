@@ -1,9 +1,12 @@
 package sema
 
 import (
+	"fmt"
 	"math/rand"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -230,5 +233,64 @@ func TestDriversAreKept(t *testing.T) {
 			t.Errorf("%s: %q: kept: %v, want %v", s.file, s.text, now == was, s.kept)
 		}
 		was = now
+	}
+}
+
+// TestDriversStillBeingMade builds the next Model while what one writes is asked for but not
+// yet made, as an editor does: the one before is still to answer (see keepDrivers).
+func TestDriversStillBeingMade(t *testing.T) {
+	files := incrementalFiles(t, map[string]string{"m.sv": "module m; logic v; for (genvar i = 0; i < 1; i++) begin : g always_comb v = 0; end assign v = 1; assign v = 0; endmodule\n"})
+	c := compileFrom(Options{}, nil, files)
+	m := c.Model()
+	def, _ := c.Lookup("m")
+	s, _ := m.DefinitionScope(def)
+	m.drivers.Store(s, &driversEntry{}) // as elementDrivers does first
+	next := compileFrom(Options{}, c, files).Model()
+	if _, kept := next.drivers.Load(s); kept {
+		t.Error("what is not made was kept")
+	}
+	for _, m := range []*Model{m, next} {
+		if n := len(m.CheckStatements()); n != 1 {
+			t.Errorf("%d errors, want 1", n)
+		}
+		if m.Drivers(func() bool { return false }) == nil || m.elementDrivers(def, s) == nil {
+			t.Error("nothing made")
+		}
+	}
+}
+
+// TestDriversWhileTheNextModelIsMade has keepDrivers look at a Model again and again while
+// others ask it about its many modules, for the race detector.
+func TestDriversWhileTheNextModelIsMade(t *testing.T) {
+	const modules = 2000
+	var src strings.Builder
+	for i := range modules {
+		fmt.Fprintf(&src, "module m%d; int v; assign v = 1; assign v = 0; endmodule\n", i)
+	}
+	files := incrementalFiles(t, map[string]string{"m.sv": src.String()})
+	c := compileFrom(Options{}, nil, files)
+	m := c.Model()
+	next := compileFrom(Options{}, c, files).Model()
+	var asking, keeping sync.WaitGroup
+	var done atomic.Bool
+	for range 4 {
+		keeping.Go(func() {
+			for !done.Load() {
+				next.keepDrivers(m)
+			}
+		})
+	}
+	for range 2 {
+		asking.Go(func() {
+			if n := len(m.CheckStatements()); n != modules {
+				t.Errorf("%d errors, want %d", n, modules)
+			}
+		})
+	}
+	asking.Wait()
+	done.Store(true)
+	keeping.Wait()
+	if n := len(next.CheckStatements()); n != modules {
+		t.Errorf("%d errors from the next model, want %d", n, modules)
 	}
 }
