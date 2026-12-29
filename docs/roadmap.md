@@ -2238,6 +2238,12 @@ Decided:
       (`sema/subwrites.go`), the linear child scans of `elab/interfaces.go`
       and its neighbours (a 32,000-wide interface array), and one goroutine
       pool start per instance with an upward name (`elab/assigncheck.go`).
+- [ ] `perf/drivers-of-many-specializations`: the drivers that rest on parameters
+      are worked out again in each elaboration, one instance after the other
+      (`Drivers.Conflicts`). 2000 instances with values of their own and six such
+      variables each take 57 ms more, from scratch or after an edit. What was found
+      for the same values of an unchanged module could be kept, or the instances
+      judged in parallel. No design of the benchmark set shows it.
 - [x] `bugfix/call-argument-reparse`: a call argument read again as a property,
       sequence or event expression (LRM 16.8.1) no longer reads every argument
       nested in it again: what each nested argument gave is kept for the
