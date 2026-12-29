@@ -1409,6 +1409,7 @@ var parameterDecides = []struct {
 	{"disable of a block", "initial begin : b if (P) disable b; v = 0; end assign v = 1;", [3]int{1, 0, 0}},
 	{"after the block", "initial begin begin : b if (P) disable b; end v = 0; end assign v = 1;", [3]int{1, 1, 1}},
 	{"disable that a disable leaves out", "initial begin : a begin : b if (P) disable b; disable a; end v = 0; end assign v = 1;", [3]int{0, 1, 1}},
+	{"in the block and after it", "initial begin begin : b if (P) disable b; v = 0; end v = 0; end if (P == 1) assign v = 1;", [3]int{0, 1, 0}},
 	{"disable beside it in a fork", "initial begin : b fork disable b; v = 0; join end assign v = 1;", [3]int{1, 1, 1}},
 	{"disable in the same branch of a fork", "initial begin : b fork begin disable b; v = 0; end join end assign v = 1;", [3]int{}},
 

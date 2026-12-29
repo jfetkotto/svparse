@@ -86,7 +86,8 @@ type guardTree struct {
 	// exits holds, for each loop, and for nil outside all, those in it that may keep
 	// something else in it from being run, in order.
 	exits map[*guarded][]*exit
-	order []int // where they all are, in order
+	// order is where they all are, and where what they leave ends, in order.
+	order []int
 }
 
 // place is where a node is: under g, and n in the order of the text. A node starts at
@@ -241,6 +242,9 @@ func (c *checker) guardTree(s *Scope, roots []ast.Node) *guardTree {
 				}
 				for _, e := range last.ends {
 					e.until = n
+				}
+				if len(last.ends) > 0 {
+					t.order = append(t.order, n)
 				}
 				for _, x := range last.close {
 					x.to = n
@@ -434,7 +438,8 @@ type guardAt struct {
 // of a long "else if" or case would be evaluated again for each write under them.
 const maxKeptAt = 1 << 17
 
-// comesAt is a guard in t, or nil, and how many exits there are before what is under it.
+// comesAt is a guard in t, or nil, and how many places in the order of t are before what
+// is under it: between two of them all is run or nothing.
 type comesAt struct {
 	t      *guardTree
 	g      *guarded
