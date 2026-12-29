@@ -115,6 +115,8 @@ type control struct {
 	// its variables, and outer holds those of the loops around it that do.
 	static bool
 	outer  []*Symbol
+	// open is set if that is so as far as the text says (see maybeConst).
+	open bool
 }
 
 // control is that of n, whose scope is s.
@@ -160,8 +162,9 @@ func (c *checker) control(n *ast.For, s *Scope) control {
 		es = append(es, rhs)
 	}
 	es = slices.DeleteFunc(es, func(e ast.Expr) bool { return e == nil })
-	for _, e := range es {
-		k.static = k.static && c.staticIndex(s, e)
+	for i := 0; i < len(es) && k.static; i++ {
+		is := c.constancyOf(s, es[i], nil)
+		k.static, k.open = is != isVarying, k.open || is == maybeConst
 	}
 	if k.static {
 		k.outer = slices.DeleteFunc(loopVars(s, es), func(v *Symbol) bool { return v.Scope == s })
@@ -186,22 +189,25 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) (loopRun, reason) {
 	case !c.evals.do(enterWork):
 		return loopRun{}, limited
 	}
-	failed := limited // the evaluator has limits of its own
-	if c.in != nil && c.in.undecided() {
-		failed = undecided
-	}
 	it, end, ok := c.enterFor(n, s)
 	defer end()
 	first := it.vars[sym]
+	// failed is why there is no value: the evaluator has limits of its own.
+	failed := func() reason {
+		switch {
+		case c.in != nil && c.in.undecided():
+			return undecided
+		case k.open && NeedsRun(it.b.diags()):
+			return varies
+		}
+		return limited
+	}
 	if !ok {
-		return loopRun{}, failed
+		return loopRun{}, failed()
 	}
 	isReal := first.Kind == ConstReal
 	if !isReal && (first.Kind != ConstInt || !first.Int.IsKnown()) {
-		if failed == undecided {
-			return loopRun{}, undecided
-		}
-		return loopRun{}, varies
+		return loopRun{}, failed()
 	}
 	r := loopRun{width: first.Int.Width(), signed: first.Int.Signed()}
 	start, ok := first.Int64()
@@ -225,7 +231,7 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) (loopRun, reason) {
 		}
 		more, ok := it.truthy(s, n.Cond)
 		if !ok {
-			return loopRun{}, failed
+			return loopRun{}, failed()
 		}
 		if !more {
 			return r, worked
@@ -244,7 +250,7 @@ func (c *checker) forValues(sym *Symbol, n *ast.For) (loopRun, reason) {
 		r.values = append(r.values, v)
 		for _, st := range n.Step {
 			if _, ok := it.exec(s, st); !ok {
-				return loopRun{}, failed
+				return loopRun{}, failed()
 			}
 		}
 	}

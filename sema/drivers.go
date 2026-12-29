@@ -142,7 +142,7 @@ func (m *Model) keepDrivers(pm *Model) {
 // made is those of ws that are made for all that c, the checker of each, knows, and of
 // each the elements that are. Those in an always_comb, always_latch or always_ff are
 // left as the text has them unless all is set (see guard). left is set if the parameters
-// have a say in that and no values.
+// have a say in that, or in the elements, and no values.
 func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardTrees) (out []placedWrite, left bool) {
 	for _, w := range ws {
 		at := w.spot()
@@ -158,6 +158,7 @@ func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardT
 				w.path = c.cutPath(w.write, w.path)
 				left = left || why != noValue
 			}
+			left = left || w.isOpen()
 			out = append(out, w)
 			continue
 		}
@@ -166,6 +167,7 @@ func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardT
 			left = true
 			continue
 		}
+		left = left || w.isOpen()
 		if w.via != nil {
 			call := c.callOf(w.via, known)
 			if call == nil {
@@ -201,15 +203,22 @@ func inText(ws, live []placedWrite, text func(*write) placedWrite) []placedWrite
 		if exclusiveKind(w.kind) {
 			continue
 		}
-		if as := text(w.write); isOpen(as.path) {
-			path := slices.Clone(as.path)
-			for i := range path {
-				if path[i].unknown || i == len(w.path) {
-					break
+		if as := text(w.write); as.isOpen() {
+			// Its elements up to the first select that the text leaves open.
+			open := as.all()[0]
+			n := slices.IndexFunc(open, func(st step) bool { return st.unknown })
+			parts := make([][]step, 0, len(w.all()))
+			for _, p := range w.all() {
+				if n >= 0 && len(p) > n {
+					p = slices.Concat(p[:n], open[n:])
 				}
-				path[i] = w.path[i]
+				parts = append(parts, p)
 			}
-			w.path, w.parts = path, nil
+			if w.parts = nil; len(parts) == 1 {
+				w.path = parts[0]
+			} else {
+				w.parts = parts
+			}
 		}
 		w.place = 0
 		out = append(out, w)
@@ -586,6 +595,11 @@ func (w *placedWrite) all() [][]step {
 	}
 	return [][]step{w.path}
 }
+
+// isOpen reports whether something in the parts of w is not known. It may be so of one
+// whose path is not open as the text has it: "v[j][P]" with a j that goes to another
+// loop variable ends at j, until the loops are gone through.
+func (w *placedWrite) isOpen() bool { return slices.ContainsFunc(w.all(), isOpen) }
 
 // process is what makes a write: the process in one instance or block.
 type process struct {

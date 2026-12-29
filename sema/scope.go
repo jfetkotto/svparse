@@ -342,6 +342,8 @@ type Model struct {
 	// drivers holds what each design element writes, by its scope (see
 	// elementDrivers).
 	drivers sync.Map // *Scope to *driversEntry
+	// reading holds what readsOutside found of each function, which the text says.
+	reading sync.Map // *Symbol to bool
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose

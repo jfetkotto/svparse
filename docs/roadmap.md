@@ -278,6 +278,18 @@ note under it. The history of how v2.0.1 was built is in git.
       0; j < 2; j++) disable b;` in a block b an assignment still counts, as does one
       after a loop that never ends. slang follows those. It takes a `foreach` to write
       any element, and svparse those that the loop has.
+      An index that is x or z in one iteration (`v[6/i]` for an i from 0) leaves what
+      the others write unknown too, so nothing is reported; slang goes by the others.
+- [ ] `bugfix/drivers-by-constants-without-a-value`: an index or loop bound that is
+      constant (LRM 11.2.1) and that constant evaluation has no value for hides what
+      is written, as it is not known: a built-in method called without parentheses
+      (`v[X.next]`, `i < x.num`), which `localparam int p = X.next;` reports as not
+      constant too, a `let` (LRM 11.12), and a parameter through a virtual interface
+      or an object handle (`vif.W`, `obj.P`). slang has values for these.
+- [ ] `bugfix/constant-index-of-a-continuous-assignment`: `assign v[x.last()] = d;`
+      is reported as an index that is not constant (LRM 10.3.2), though the value of
+      the method does not depend on that of x (LRM 11.2.1). `constancyOf`
+      (`sema/driverconst.go`) has the rule.
 - [ ] `bugfix/drivers-under-a-loop-variable`: in an always_comb, always_latch or
       always_ff a condition or `break` on the variable of a loop leaves nothing out
       where the text shows a conflict with another procedure (see
@@ -313,6 +325,10 @@ note under it. The history of how v2.0.1 was built is in git.
       interface it assigns, and its own result and variables if it is static (LRM
       6.5, 9.2.2.2, 25.7). slang and Verilator report a variable of the interface
       that also has a continuous assignment.
+- [ ] `bugfix/drivers-of-an-interface-by-several-instances`: two instances that drive
+      one variable of an interface through their ports, `assign b.x = a;` in a module
+      that two instances connect to the same `bi b ();`, are not reported, nor are
+      two modules that do (LRM 6.5, 25.3). slang reports both.
 - [ ] `bugfix/drivers-never-run-in-other-forms`: in an initial or a plain always,
       what an `if`, a `case`, a `for` or a `while` keeps from ever being run by
       constants is no driver, but what other statements do still is: `repeat (N) f

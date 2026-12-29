@@ -673,7 +673,7 @@ type caseRun struct {
 
 // caseRun is that of n, which g is on.
 func (c *checker) caseRun(g guard, n *ast.Case) caseRun {
-	if !c.m.Decides(g.s, n) && !(c.staticGuard(g) && c.bound(g.s, g.conditions()...)) {
+	if !c.m.Decides(g.s, n) && !(c.staticGuard(g) && c.bound(g.s, g.conditions()...)) || c.readsStatic(g.s, g.conditions()...) {
 		return caseRun{known: true}
 	}
 	open := c.in.undecided()
@@ -753,7 +753,7 @@ func (c *checker) condition(s *Scope, e ast.Expr) (v outcomes, known bool) {
 		}
 		return v, known && also
 	}
-	if !c.m.maybeConstant(s, e) && !(c.staticIndex(s, e) && c.bound(s, e)) {
+	if !c.m.maybeConstant(s, e) && !(c.staticIndex(s, e) && c.bound(s, e)) || c.readsStatic(s, e) {
 		return isAny, true
 	}
 	open := c.in.undecided()
@@ -779,6 +779,12 @@ func (c *checker) entersFor(n *ast.For, s *Scope) (v outcomes, known bool) {
 	}
 	if len(c.control(n, s).outer) > 0 {
 		return isAny, true // that depends on the iteration of the loop around it
+	}
+	if c.readsStatic(s, n.Cond) || slices.ContainsFunc(n.InitDecls, func(d ast.Decl) bool {
+		v, ok := d.(*ast.Variable)
+		return ok && c.readsStatic(s, v.InitialExpr)
+	}) {
+		return isAny, true
 	}
 	if c.elsewhereIn(s, n) {
 		return isAny, false

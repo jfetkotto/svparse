@@ -1162,6 +1162,105 @@ func TestDriversInLoopsNotWorkedOut(t *testing.T) {
 	}
 }
 
+// TestDriversByConstantCalls has an index or bound that calls something, or names what is
+// in another scope: it is constant or not by LRM 11.2.1, and one that is constant and has
+// no value here says nothing.
+func TestDriversByConstantCalls(t *testing.T) {
+	const pre = `package pk; int k; parameter int P = 2; function automatic int g(int x); return x + k; endfunction
+ function automatic int h(int x); return x + 1; endfunction endpackage
+class cc; static int sk; localparam int CP = 2; static function int sf(int x); return x + 1; endfunction endclass
+interface ifc #(parameter int W = 2) (); int k; endinterface
+module top; typedef enum {A, B, C, D} en; typedef struct packed {logic [2:0] size; en x;} st;
+ en x; st r; localparam en X = C; localparam int T[2] = '{1, 1}; localparam string S = "ab"; localparam st R = '{2, C};
+ string s; int q[$], d[], f[2], k; ifc bus (); virtual ifc vb; cc ob; let L = 2; let LK = k; let LL(a) = LA(a) + LA(a); let LA(a) = a;
+ function automatic int out(int a); return pk::g(a); endfunction
+ function automatic int in(int a); return pk::h(a); endfunction
+ function automatic int self(int a); return a > 1 ? self(a - 1) : 2; endfunction
+ import "DPI-C" function int dpi(int a);
+ logic [7:0] v;
+`
+	const (
+		two     = iota // the value is 2
+		varies         // all of v is written
+		unknown        // constant, without a value: nothing is reported
+	)
+	for e, is := range map[string]int{
+		"X.first() + 2": two, "x.first() + 2": two, "x.last() - 1": two, "x.num() - 2": two, "r.x.num() - 2": two, "X.prev(4)": two,
+		"T.sum()": two, "(T.sum() with (item))": two, "(T.sum(y) with (y + 0))": two, "T.size()": two, "S.len()": two, "R.size": two,
+		"$size(f)": two, "$bits(r.size) - 1": two, "$countones(3)": two, "pk::P": two, "cc::CP": two, "cc::sf(1)": two,
+		"pk::h(1)": two, "in(1)": two, "self(3)": two, "bus.W": two, "3'(2)": two, "(type(k)'(2))": two, "int'(X inside {C, [5:7]}) + 1": two,
+		"x.next()": varies, "x.prev": varies, "r.size": varies, "q.size()": varies, "q.size": varies, "d.size()": varies, "s.len()": varies,
+		"$size(q)": varies, "$high(d)": varies, "$bits(q)": varies, "$bits(s)": varies, "$urandom": varies, "$urandom()": varies, "$time": varies,
+		"$countones(k)": varies, "$countones($urandom)": varies, "pk::k": varies, "cc::sk": varies, "ob.sk": varies, "pk::g(1)": varies,
+		"out(1)": varies, "in(k)": varies, "dpi(1)": varies, "bus.k": varies, "vb.k": varies, "int'(k)": varies, "LK": varies, "L + LK": varies,
+		"(T.sum() with (item * k))": varies, "X.next(k)": varies,
+		"L": unknown, "LL(1)": unknown, "vb.W": unknown, "ob.CP": unknown, "f.size()": unknown, "nowhere(1)": unknown, "nowhere": unknown,
+	} {
+		for form, at := range map[string][2]int{"v[%s] = 0;": {2, 1}, "for (int i = 0; i < %s; i++) v[i] = 0;": {1, 2}} {
+			for k, el := range at { // written with a value of 2, and not
+				src := fmt.Sprintf("%s assign v[%d] = 1;\n initial "+form+"\nendmodule", pre, el, e)
+				want := 0
+				if is == varies || is == two && k == 0 {
+					want = 1
+				}
+				if got := conflicts(t, src); len(got) != want {
+					t.Errorf("v[%d] beside "+form+": got %v, want %d", el, e, got, want)
+				}
+			}
+		}
+	}
+	for src, want := range map[string]int{
+		"module top; typedef enum {A, B, C, D} en; logic [7:0] v; initial for (en i = A; i != D; i = i.next()) v[i] = 0; assign v[3] = 1; endmodule": 0,
+		"module top; typedef enum {A, B, C, D} en; logic [7:0] v; initial for (en i = A; i != D; i = i.next()) v[i] = 0; assign v[2] = 1; endmodule": 1,
+		// The first value is x, and so is the condition, which is not true.
+		"module top; logic [7:0] v; initial for (integer i = 'x; i < 4; i++) v[i] = 0; assign v[2] = 1; endmodule": 0,
+		// What a generic interface port is connected to says whether it varies.
+		"interface bi; int W; endinterface module m (interface b); logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < b.W; i++) v[i] = 0; endmodule module top; bi b (); m u (b); endmodule":                    1,
+		"interface bi; parameter int W = 2; endinterface module m (interface b); logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < b.W; i++) v[i] = 0; endmodule module top; bi b (); m u (b); endmodule":      0,
+		"interface bi; parameter int W = 2; endinterface module m (interface b); logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < b.W; i++) v[i] = 0; endmodule module top; bi #(6) b (); m u (b); endmodule": 1,
+		"module m #(type T = int) (); T x[2]; logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < $size(x[0]); i++) v[i] = 0; endmodule module top; typedef logic [3:0] n; m #(n) u (); endmodule":               0,
+		"module m #(type T = int) (); T x[2]; logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < $size(x[0]); i++) v[i] = 0; endmodule module top; m u (); endmodule":                                           1,
+		"module m #(type T = int) (); T x; logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < $size(x); i++) v[i] = 0; endmodule module top; typedef int q[$]; typedef logic [3:0] n; m #(q) u (); endmodule":   1,
+		"typedef int q[$]; module m #(type T = q) (); T x; logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < $size(x); i++) v[i] = 0; endmodule module top; typedef logic [3:0] n; m #(n) u (); endmodule":     0,
+		"typedef int q[$]; module m #(type T = q) (); T x; logic [7:0] v; assign v[5] = 1; initial v[$size(x)] = 0; endmodule module top; typedef logic [3:0] n; m #(n) u (); endmodule":                                 0,
+		"module m #(type T = int) (); T x; logic [7:0] v; assign v[5] = 1; initial for (int i = 0; i < x.num(); i++) v[i] = 0; endmodule module top; typedef enum {A, B} n; m #(n) u (); endmodule":                      0,
+	} {
+		if got := conflicts(t, src); len(got) != want {
+			t.Errorf("%s: got %v, want %d", src, got, want)
+		}
+	}
+}
+
+// TestDriversInALoopThenByAParameter has a select by a parameter after one that takes two
+// loops to work out, so that elaboration has the last word though the text does not end
+// there.
+func TestDriversInALoopThenByAParameter(t *testing.T) {
+	for _, proc := range []string{"always_ff @(posedge c)", "always_comb", "always @(posedge c)", "initial"} {
+		for _, body := range []string{"for (int i = 0; i < 4; i++) for (int j = 0; j <= i; j++) v[j][P]", "for (int i = 0; i < 4; i++) for (int j = i; j < 4; j++) if (i != 9) v[j][P]"} {
+			for at, want := range map[string]int{"[2][1]": 1, "[2][0]": 0, "[2]": 1, "[2][3:1]": 1} {
+				op := "="
+				if proc == "always_ff @(posedge c)" {
+					op = "<="
+				}
+				src := fmt.Sprintf("module m #(int P = 0) (input logic c); logic [3:0][3:0] v; assign v%s = '0;\n %s %s %s 0;\nendmodule\nmodule top; logic c; m #(1) u (c); endmodule", at, proc, body, op)
+				if got := conflicts(t, src); len(got) != want {
+					t.Errorf("%s: got %v, want %d", src, got, want)
+				}
+			}
+		}
+	}
+	// The elements before the parameter and after it go together, and stay so where the
+	// text alone is judged.
+	for _, proc := range []string{"always_comb", "initial"} {
+		for at, want := range map[string]int{"[1][1][2]": 1, "[1][1][1]": 0, "[2][1][1]": 0, "[1][0][2]": 0, "[1]": 1, "[3]": 0} {
+			src := fmt.Sprintf("module m #(int P = 0) (); logic [3:0][3:0][3:0] v; assign v%s = '0;\n %s for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) v[j][P][i] = 0;\nendmodule\nmodule top; m #(1) u (); endmodule", at, proc)
+			if got := conflicts(t, src); len(got) != want {
+				t.Errorf("%s: got %v, want %d", src, got, want)
+			}
+		}
+	}
+}
+
 // TestDriversInNestedLoops writes elements of two dimensions, where which are written
 // takes both loops together.
 func TestDriversInNestedLoops(t *testing.T) {

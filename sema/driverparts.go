@@ -27,9 +27,6 @@ type step struct {
 	spans   []span
 	end     bool
 	unknown bool
-	// loose is set, with end, for an index that has other values in each iteration of
-	// a loop around the one whose variable it names (see walkLoops).
-	loose bool
 	// sel is the select, for one that is unknown, and genvar the one that is its
 	// index, if it is one alone.
 	sel    ast.Expr
@@ -112,10 +109,8 @@ func (c *checker) selectStep(s *Scope, e ast.Expr) step {
 		if out = joinSpans(out); c.evals.do(len(out)/spansPerWork) && spend(c.spans, len(out)) {
 			return step{spans: out, sel: e}
 		}
-	case varies:
+	case varies, nestedLoop: // for the latter see walkLoops
 		return step{end: true}
-	case nestedLoop:
-		return step{end: true, loose: true, sel: e}
 	}
 	return step{unknown: true, sel: e}
 }
@@ -139,91 +134,6 @@ func selected(e ast.Expr, v []int64) (sp span, ok bool) {
 		l, r = l-r+1, l
 	}
 	return span{min(l, r), max(l, r)}, true
-}
-
-// staticIndex reports whether e, an index written in s, is a constant expression
-// (LRM 11.2.1), so that a select by it is part of the longest static prefix (LRM
-// 11.5.3). Besides what staticSelect knows it may be a parameter of what an
-// interface port is connected to (LRM 25.3), or a function call with constant
-// arguments (LRM 13.4.3): one that turns out not to be constant has no value, and
-// nothing is said of the part it selects.
-func (c *checker) staticIndex(s *Scope, e ast.Expr) bool {
-	if e == nil || staticSelect(s, e) {
-		return true
-	}
-	static := true
-	ast.Inspect(e, func(n ast.Node) bool {
-		if !static {
-			return false
-		}
-		switch n := n.(type) {
-		case *ast.Ident, *ast.ScopedName:
-			static = staticSelect(s, n.(ast.Expr))
-			return false
-		case *ast.MemberSelect:
-			path, ok := dottedPath(n)
-			if !ok {
-				return true
-			}
-			port := s.Lookup(path[0]).Symbol
-			if port == nil || port.Kind != SymPort || port.Port == nil {
-				return true
-			}
-			def, ok := c.m.comp.Lookup(port.Port.Type.Name)
-			if c.refs != nil {
-				c.refs[port.Port.Type.Name] = def
-			}
-			if !c.m.interfacePort(port.Port) {
-				return true
-			}
-			if ok && len(path) > 1 {
-				// Any other is a generic port, which has what it is connected to.
-				if in, ok := c.m.DefinitionScope(def); ok {
-					member, _ := in.LookupPath(path[1:])
-					static = member != nil && (member.Kind == SymParameter || member.Kind == SymEnumMember)
-				}
-			}
-			return false
-		case *ast.Call:
-			switch f := n.Func.(type) {
-			case *ast.Ident:
-				if strings.HasPrefix(f.Name, "$") {
-					static = staticSelect(s, n) || !typeQueries[f.Name]
-					return static && !typeQueries[f.Name]
-				}
-				sym := s.Lookup(f.Name).Symbol
-				static = sym != nil && sym.Kind == SymFunction && !c.readsOutside(sym)
-			case *ast.ScopedName:
-			default:
-				static = false // a method
-			}
-			for _, a := range n.Args {
-				static = static && c.staticIndex(s, a)
-			}
-			return false
-		}
-		return true
-	})
-	return static
-}
-
-// readsOutside reports whether the function fn names a variable or net declared
-// outside it, so that no call of it is constant (LRM 13.4.3).
-func (c *checker) readsOutside(fn *Symbol) bool {
-	decl, ok := fn.Decl.(*ast.Function)
-	if !ok || fn.Child == nil {
-		return false
-	}
-	reads := false
-	for _, st := range decl.Stmts {
-		walkScoped(c, fn.Child, st, func(s *Scope, n ast.Node) {
-			if id, ok := n.(*ast.Ident); ok && !reads {
-				sym := s.Lookup(id.Name).Symbol
-				reads = sym != nil && (sym.Kind == SymVariable || sym.Kind == SymNet || sym.Kind == SymPort) && !inScope(sym.Scope, fn.Child)
-			}
-		})
-	}
-	return reads
 }
 
 // readsElsewhere reports whether n, written in s, names something of an interface
@@ -306,7 +216,7 @@ func (c *checker) evalIndex(s *Scope, e ast.Expr, env *Env) (int64, bool) {
 	return v, why == worked
 }
 
-// indexValue is evalIndex with why there is no value. It varies if e, which staticIndex
+// indexValue is evalIndex with why there is no value. It varies if e, which constancyOf
 // left open, turns out in the instance to be no constant expression: a variable of what
 // a generic interface port is connected to, say (LRM 25.3.3).
 func (c *checker) indexValue(s *Scope, e ast.Expr, env *Env) (int64, reason) {
@@ -318,10 +228,11 @@ func (c *checker) indexValue(s *Scope, e ast.Expr, env *Env) (int64, reason) {
 		env = c.in.env
 	}
 	v, ds := c.m.eval(s, e, env, c.quiet)
-	return indexOf(v, ds, open)
+	return c.indexOf(s, e, v, ds, open)
 }
 
-func indexOf(v Const, ds []diag.Diagnostic, open bool) (int64, reason) {
+// indexOf is the value of e, written in s, where evaluating it gave v and ds.
+func (c *checker) indexOf(s *Scope, e ast.Expr, v Const, ds []diag.Diagnostic, open bool) (int64, reason) {
 	if len(ds) == 0 && v.Kind == ConstInt && v.Int.IsKnown() {
 		if i, ok := v.Int64(); ok {
 			return i, worked
@@ -330,10 +241,10 @@ func indexOf(v Const, ds []diag.Diagnostic, open bool) (int64, reason) {
 	switch {
 	case open:
 		return 0, undecided
-	case NeedsRun(ds):
+	case NeedsRun(ds) && c.constancyOf(s, e, nil) != isConstant:
 		return 0, varies
 	}
-	return 0, noValue
+	return 0, noValue // or none that constant evaluation knows
 }
 
 // loopVars is the loop variables named in es, written in s.
@@ -545,10 +456,10 @@ func (it *iteration) index(s *Scope, e ast.Expr) (int64, reason) {
 	in := it.checker(len(it.vars)).in
 	be, ds := in.Query(s, e)
 	if len(ds) != 0 {
-		return indexOf(Const{}, ds, open)
+		return c.indexOf(s, e, Const{}, ds, open)
 	}
 	v, ds := in.EvalBound(be)
-	return indexOf(v, ds, open)
+	return c.indexOf(s, e, v, ds, open)
 }
 
 // loopEnv is the environment of the checker's instance with room for the values
