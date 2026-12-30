@@ -22,9 +22,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/unclosed-call-before-declaration`: in
       `module m; localparam B = $shortrealtobits( int sentinel; endmodule`
       recovery loses the declaration of `sentinel` and the end of the module.
-- [ ] `bugfix/shortreal-precision`: a `shortreal` parameter initialized with
-      `16777217.0` keeps the precision of a real instead of rounding to
-      `16777216.0` (LRM 6.12).
+- [x] `bugfix/shortreal-precision`: round constant conversions to `shortreal`
+      to binary32 precision, including parameters, casts and function
+      arguments and returns (LRM 6.12, 6.12.1, 6.24.1).
 - [x] `bugfix/include-cache-comments`: an included file cached without
       comments is lexed again when a later call requests them. Calls sharing
       a `LexCache` agree with uncached preprocessing for either setting.
