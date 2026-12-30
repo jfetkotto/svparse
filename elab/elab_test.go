@@ -283,6 +283,21 @@ func TestGenerateIterationBoundary(t *testing.T) {
 	}
 }
 
+func TestUnknownGenvarAtIterationLimit(t *testing.T) {
+	for _, value := range []string{"32'bx", "32'bz"} {
+		t.Run(value, func(t *testing.T) {
+			src := "module top; for (genvar i = 4; i > 0; i = (i == 2 ? " + value + " : i - 2)) begin : g wire a; end endmodule"
+			d, ds := elaborate(t, src, Options{MaxGenerateIters: 2})
+			if got, want := tree(d), "top : top\n  g[4]\n  g[2]\n"; got != want {
+				t.Errorf("hierarchy = %q, want %q", got, want)
+			}
+			if len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Clause != "27.4" {
+				t.Errorf("want one invalid genvar diagnostic, got %v", ds)
+			}
+		})
+	}
+}
+
 func TestGenerateIfAndCase(t *testing.T) {
 	d := mustElab(t, `module top #(parameter MODE = 1, parameter W = 8);
   if (MODE == 0) begin : zero leaf a(); end

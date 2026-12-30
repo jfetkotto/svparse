@@ -158,6 +158,11 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		if e.cancelled() {
 			return
 		}
+		// LRM 27.4 forbids x or z even when the condition would end the loop.
+		if !cur.Int.IsKnown() {
+			e.errorf(diag.CodeNotConstant, "27.4", g.Pos(), "genvar %q contains x or z", g.Var)
+			return
+		}
 		iterEnv := e.newEnv(env.Params, env.Genvars.With(gv, cur), env.Types)
 		iterEnv.Instance = instanceEnv(env)
 		cond, ok := e.evalIn(n, header, g.Cond, iterEnv)
