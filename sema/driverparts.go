@@ -238,11 +238,14 @@ func (c *checker) indexOf(s *Scope, e ast.Expr, v Const, ds []diag.Diagnostic, o
 			return i, worked
 		}
 	}
-	switch {
-	case open:
+	if open {
 		return 0, undecided
-	case NeedsRun(ds) && c.constancyOf(s, e, nil) != isConstant:
-		return 0, varies
+	}
+	if NeedsRun(ds) {
+		switch c.constancyOf(s, e, nil) {
+		case maybeConst, isVarying:
+			return 0, varies
+		}
 	}
 	return 0, noValue // or none that constant evaluation knows
 }

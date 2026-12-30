@@ -26,6 +26,9 @@ import (
 //     a localparam or in a package (see Drivers.there). The values of a loop variable are
 //     such values too: "for (int i = 0; i < 4; i++) if (i < 3) v[i] <= v[i+1];" leaves v[3]
 //     to another always_ff, as "i" has to be gone through to see that it writes v[3] at all.
+//     Only a condition or jump that uses the variable leaves something out so. One of
+//     constants alone does not: "if (N != 0) v[i] = x;" in that loop assigns v[2] for the
+//     first rule, whatever N is.
 //
 // The words lean to counting all: the restriction is on "Variables on the left-hand
 // side of assignments within" the procedure, "including variables assigned within
@@ -1168,7 +1171,7 @@ func (c *checker) condition(s *Scope, e ast.Expr) (v outcomes, known bool) {
 
 // decided is the value of e, written in s, if the parameters and the loop variables that
 // have a value decide it. It is invalid if not, and known is then not set if they may, and
-// have no values here.
+// have no values here, or if it names something that is not found.
 func (c *checker) decided(s *Scope, e ast.Expr) (val Const, known bool) {
 	if !c.m.maybeConstant(s, e) && !(c.staticIndex(s, e) && c.bound(s, e)) || c.readsStatic(s, e) {
 		return Const{}, true
@@ -1184,7 +1187,7 @@ func (c *checker) decided(s *Scope, e ast.Expr) (val Const, known bool) {
 	if len(ds) == 0 && !val.Invalid() {
 		return val, true
 	}
-	return Const{}, !open
+	return Const{}, !open && c.constancyOf(s, e, nil) != notFound
 }
 
 // repeats is condition for the count e of a repeat loop: one that is negative, x or z is

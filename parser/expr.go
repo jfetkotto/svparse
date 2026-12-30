@@ -487,7 +487,7 @@ func (p *parser) parsePrimary() ast.Expr {
 			// anyway (LRM 5.7.1).
 			p.advance()
 			p.advance()
-			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text, FromMacro: tok.InvokedFrom != nil || nx.InvokedFrom != nil})
+			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text})
 		}
 		if nx := p.peekAt(1); digitlessBased(tok.Text) && (nx.Kind == token.KindIntLiteral && !strings.HasPrefix(nx.Text, "'") || nx.Kind == token.KindIdent) {
 			// "3'h`N": the lexer leaves a base with no digits when a macro
@@ -495,7 +495,7 @@ func (p *parser) parsePrimary() ast.Expr {
 			// white space between the base and the value).
 			p.advance()
 			p.advance()
-			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text, FromMacro: tok.InvokedFrom != nil || nx.InvokedFrom != nil})
+			return finish(p, start, &ast.Literal{Kind: ast.LitInt, Text: tok.Text + nx.Text})
 		}
 		return p.literal(start, ast.LitInt)
 	case token.KindRealLiteral:
@@ -557,7 +557,7 @@ func isDecimalSize(text string) bool {
 
 func (p *parser) literal(start int, kind ast.LiteralKind) ast.Expr {
 	tok := p.advance()
-	return finish(p, start, &ast.Literal{Kind: kind, Text: tok.Text, FromMacro: tok.InvokedFrom != nil})
+	return finish(p, start, &ast.Literal{Kind: kind, Text: tok.Text})
 }
 
 func (p *parser) parseKeywordPrimary() ast.Expr {

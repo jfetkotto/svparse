@@ -342,6 +342,9 @@ type Model struct {
 	// drivers holds what each design element writes, by its scope (see
 	// elementDrivers).
 	drivers sync.Map // *Scope to *driversEntry
+	// names holds the names written in each file, if the model was made from another (see
+	// affected).
+	names map[*ast.File]map[nameKey]bool
 	// reading holds what readsOutside found of each function, which the text says.
 	reading sync.Map // *Symbol to bool
 }

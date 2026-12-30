@@ -66,13 +66,12 @@ type checker struct {
 	external map[string]bool // see externalDefinitions
 
 	// What gather finds: the writes of each variable, the variables in the order
-	// they were first written, for determinism, the generate blocks, whether there
-	// are nested design elements, and what the modules instantiated stand for.
+	// they were first written, for determinism, the generate blocks, and whether there
+	// are nested design elements.
 	writes map[*Symbol][]write
 	order  []*Symbol
 	blocks map[*Scope]genBlock
 	nests  bool
-	refs   map[string]*Definition
 
 	// evals and spans are what is left of the work for a write and of
 	// maxVariableSpans, or nil for no limit.
@@ -985,7 +984,6 @@ func (c *checker) portDrivers(s *Scope, n *ast.Instantiation) {
 	def, ok := c.m.NestedDefinition(s, n.ModuleType)
 	if !ok {
 		def, ok = c.m.comp.Lookup(n.ModuleType)
-		c.refs[n.ModuleType] = def
 	}
 	if !ok || def.Kind != DefModule && def.Kind != DefInterface && def.Kind != DefProgram {
 		return

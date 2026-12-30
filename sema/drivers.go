@@ -88,10 +88,8 @@ type elementDrivers struct {
 	// element writes: others may write them too.
 	open    map[*Scope][]*driven
 	outside []*driven
-	// nested is set if the element declares others, and refs holds what the
-	// names of the modules it instantiates stood for (see keepDrivers).
+	// nested is set if the element declares others.
 	nested bool
-	refs   map[string]*Definition
 	// blocks holds its generate blocks.
 	blocks map[*Scope]genBlock
 	// scope and decls are what was read, and disabling what ends processes there.
@@ -121,11 +119,21 @@ func (m *Model) elementDrivers(def *Definition, s *Scope) *elementDrivers {
 
 // keepDrivers takes over from pm what it found for the scopes that m has kept.
 // The text of an element is as it was then, and so is every package. What may
-// differ are the modules it instantiates, whose ports say what is written. What pm has not
-// finished is left out, for m to find itself if it is asked.
+// differ are the other elements that it names in some way, such as those it instantiates,
+// whose ports say what is written (see affected). What pm has not finished is left out, for
+// m to find itself if it is asked.
 func (m *Model) keepDrivers(pm *Model) {
+	some := false
+	pm.drivers.Range(func(_, _ any) bool { some = true; return false })
+	if !some {
+		return
+	}
+	paths, all := m.affected(pm)
+	if all {
+		return
+	}
 	for def, s := range m.defs {
-		if pm.defs[def] != s {
+		if pm.defs[def] != s || paths[def.File] {
 			continue
 		}
 		x, ok := pm.drivers.Load(s)
@@ -137,23 +145,14 @@ func (m *Model) keepDrivers(pm *Model) {
 		if el == nil || el.nested {
 			continue // a bind anywhere may have a say in what is nested
 		}
-		same := true
-		for name, was := range el.refs {
-			if now, ok := m.comp.Lookup(name); ok != (was != nil) || now != was {
-				same = false
-				break
-			}
-		}
-		if same {
-			m.drivers.Store(s, ent)
-		}
+		m.drivers.Store(s, ent)
 	}
 }
 
 // made is those of ws that are made for all that c, the checker of each, knows, and of
 // each the elements that are. Those in an always_comb, always_latch or always_ff are
-// left as the text has them unless all is set (see guard and walkLoops). left is set if the parameters
-// have a say in that, or in the elements, and no values.
+// left as the text has them unless all is set (see guard and walkLoops). left is set if the
+// parameters have a say in that, or in the elements, and no values.
 func made(ws []placedWrite, all bool, c func(placedWrite) *checker, known guardTrees) (out []placedWrite, left bool) {
 	for _, w := range ws {
 		at := w.spot()
@@ -247,8 +246,12 @@ func (d *Drivers) textOf(w *write) placedWrite {
 	}
 	p := placedWrite{write: w, path: w.path}
 	if at := p.spot(); at != nil {
-		spans := maxVariableSpans
-		c := &checker{m: d.m, in: d.m.undecided(), quiet: true, evals: newWork(&d.shared), spans: &spans}
+		// One checker is for all writes: what it keeps of a loop holds for each in it.
+		if d.text == nil {
+			d.text = &checker{m: d.m, in: d.m.undecided(), quiet: true}
+		}
+		c, spans := d.text, maxVariableSpans
+		c.evals, c.spans = newWork(&d.shared), &spans
 		where, t := c.guards(at, d.around)
 		var why reason
 		if p, why = c.part(p, where, t, true); why != worked {
@@ -295,8 +298,9 @@ func (d *Drivers) there(s *Scope) bool {
 	return is
 }
 
-// byLiterals reports whether es are written with literals and operators alone: a macro is a
-// name for its value, as a constant is.
+// byLiterals reports whether es are written with literals and operators alone, none of them
+// from the text of a macro: that is a name for its value, as a constant is. What is given to
+// a macro as an argument counts as written where it is used (see ast.Position.Expansion).
 func byLiterals(es []ast.Expr) bool {
 	only := true
 	for _, e := range es {
@@ -304,10 +308,13 @@ func byLiterals(es []ast.Expr) bool {
 			return false
 		}
 		ast.Inspect(e, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.Literal:
-				only = only && !n.FromMacro
-			case nil, *ast.Paren, *ast.Unary, *ast.Binary, *ast.Conditional, *ast.Concat, *ast.Replicate:
+			switch n.(type) {
+			case nil:
+			case *ast.Literal, *ast.Paren, *ast.Unary, *ast.Binary, *ast.Conditional, *ast.Concat, *ast.Replicate:
+				only = only && n.Pos().Expansion == nil
+				if b, ok := n.(*ast.Binary); ok {
+					only = only && b.OpPos.Expansion == nil
+				}
 			default:
 				only = false
 			}
@@ -319,9 +326,9 @@ func byLiterals(es []ast.Expr) bool {
 
 // findDrivers reads decls, written in s.
 func (m *Model) findDrivers(s *Scope, decls []ast.Decl) *elementDrivers {
-	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, blocks: map[*Scope]genBlock{}, refs: map[string]*Definition{}, shared: textWork}
+	c := &checker{m: m, in: m.undecided(), quiet: true, writes: map[*Symbol][]write{}, blocks: map[*Scope]genBlock{}, shared: textWork}
 	c.gather(s, decls)
-	el := &elementDrivers{nested: c.nests, refs: c.refs, blocks: c.blocks, scope: s, decls: decls}
+	el := &elementDrivers{nested: c.nests, blocks: c.blocks, scope: s, decls: decls}
 	c.el = el
 	places, around := &nestedPlaces{m: m}, guardTrees{}
 	spans := 0
@@ -512,6 +519,7 @@ type Drivers struct {
 	evals  map[any]*work
 	shared int
 	texts  map[*write]placedWrite // see textOf
+	text   *checker               // of textOf
 	sure   map[*Scope]bool        // what there found
 	places *nestedPlaces
 }

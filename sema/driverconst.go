@@ -20,8 +20,11 @@ type constancy uint8
 const (
 	// isConstant: it is one.
 	isConstant constancy = iota
-	// maybeConst: it names something that is not found, or that only an instance knows.
+	// maybeConst: it names something that only an instance knows.
 	maybeConst
+	// notFound: it names something that is not found, which is reported, or is a member of
+	// that. No instance knows more.
+	notFound
 	// isVarying: it has a value only as the design runs.
 	isVarying
 )
@@ -94,7 +97,7 @@ func (c *checker) constancyOf(s *Scope, e ast.Expr, w *constWalk) constancy {
 		case *ast.This, *ast.Super, *ast.New, *ast.NewArray, *ast.AssignExpr, *ast.IncDec:
 			k = isVarying
 		case *ast.BadExpr:
-			k = max(k, maybeConst)
+			k = max(k, notFound)
 		}
 		return true
 	})
@@ -132,7 +135,7 @@ func (c *checker) constantScoped(s *Scope, n *ast.ScopedName) constancy {
 	sym := s.LookupQualifiedAt(path, n.Pos()).Symbol
 	switch {
 	case sym == nil:
-		return maybeConst
+		return notFound
 	case sym.Kind == SymLet:
 		return c.constantLet(sym, nil)
 	case neverConstant(sym):
@@ -198,17 +201,24 @@ func (c *checker) constantElsewhere(sym *Symbol) constancy {
 
 // constantMethod is that of "x.m" with an x that varies. A built-in method whose value
 // does not depend on that of what it is called on is constant all the same (LRM 11.2.1).
+// Of an x that is not found, or of a type or an interface that is not, m may be a parameter:
+// that x is not found is reported, and more is not known.
 func (c *checker) constantMethod(s *Scope, x ast.Expr, method string) constancy {
+	be, _ := c.ask().Query(s, x)
+	if be == nil || IsInvalid(be.Type()) {
+		return notFound
+	}
+	if v, ok := Resolve(be.Type()).(*VirtualInterface); ok {
+		if _, ok := c.m.comp.Lookup(v.Interface); !ok {
+			return notFound
+		}
+	}
 	switch method {
 	case "num", "first", "last", "size":
 	default:
 		return isVarying
 	}
-	be, _ := c.ask().Query(s, x)
-	if be == nil {
-		return maybeConst
-	}
-	switch t := Resolve(be.Type()).(type) {
+	switch Resolve(be.Type()).(type) {
 	case *Enum:
 		if method != "size" {
 			return isConstant // LRM 6.19.5
@@ -221,10 +231,6 @@ func (c *checker) constantMethod(s *Scope, x ast.Expr, method string) constancy 
 		}
 	case *TypeParam:
 		return maybeConst
-	default:
-		if IsInvalid(t) {
-			return maybeConst
-		}
 	}
 	return isVarying
 }

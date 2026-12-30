@@ -115,7 +115,7 @@ type control struct {
 	// its variables, and outer holds those of the loops around it that do.
 	static bool
 	outer  []*Symbol
-	// open is set if that is so as far as the text says (see maybeConst).
+	// open is set if an instance is to say whether that is so (see maybeConst).
 	open bool
 }
 
@@ -163,9 +163,10 @@ func (c *checker) control(n *ast.For, s *Scope) control {
 		es = append(es, rhs)
 	}
 	es = slices.DeleteFunc(es, func(e ast.Expr) bool { return e == nil })
+	is := isConstant
 	for i := 0; i < len(es) && k.static; i++ {
-		is := c.constancyOf(s, es[i], nil)
-		k.static, k.open = is != isVarying, k.open || is == maybeConst
+		is = max(is, c.constancyOf(s, es[i], nil))
+		k.static, k.open = is != isVarying, is == maybeConst
 	}
 	if k.static {
 		k.outer = slices.DeleteFunc(loopVars(s, es), func(v *Symbol) bool { return v.Scope == s })
@@ -580,9 +581,6 @@ func (c *checker) calledThrough(s *Scope, path []string) (sym *Symbol, ok bool) 
 // memberOfElement is what the design element called def declares as name, or nil.
 func (c *checker) memberOfElement(def, name string) *Symbol {
 	d, ok := c.m.comp.Lookup(def)
-	if c.refs != nil {
-		c.refs[def] = d
-	}
 	if !ok {
 		return nil
 	}

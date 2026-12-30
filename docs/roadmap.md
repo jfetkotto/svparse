@@ -326,6 +326,15 @@ note under it. The history of how v2.0.1 was built is in git.
       interface it assigns, and its own result and variables if it is static (LRM
       6.5, 9.2.2.2, 25.7). slang and Verilator report a variable of the interface
       that also has a continuous assignment.
+- [ ] `bugfix/drivers-through-a-class-method`: what a static method of a class writes
+      outside it is not compared with the other drivers: `always_comb C::g();` with
+      `v = 1;` in `g`, beside `assign v = 0;`, is not reported, nor is a call through
+      a handle (LRM 6.5, 8.10, 9.2.2.2). slang reports both.
+- [ ] `bugfix/generate-condition-by-a-macro-argument`: what is given to a macro as an
+      argument is not told from what is written in place, so `` `W(1) `` with a
+      `` `define W(a) a `` counts as the literal 1 for a generate condition (see
+      `byLiterals` in `sema/drivers.go`): ``always_comb if (`W(0)) v = x;`` beside ``if
+      (`W(1)) assign v = 0;`` is an error, though a macro counts as a named value.
 - [ ] `bugfix/drivers-of-an-interface-by-several-instances`: two instances that drive
       one variable of an interface through their ports, `assign b.x = a;` in a module
       that two instances connect to the same `bi b ();`, are not reported, nor are

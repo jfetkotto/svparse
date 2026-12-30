@@ -1782,6 +1782,69 @@ func TestDriversOfRegistersInLoops(t *testing.T) {
 	}
 }
 
+// TestDriversConfiguredByMacros has a macro give all or a part of the condition of a generate
+// block, which takes its text to see what is there.
+func TestDriversConfiguredByMacros(t *testing.T) {
+	for _, c := range []struct {
+		define, proc, gen string
+		want              int
+	}{
+		{"EN 0", "`EN", "!`EN", 0},
+		{"EN 1", "`EN", "`EN", 1},
+		{"OP <", "2 `OP 1", "1 `OP 2", 0},
+		{"NOT !", "`NOT 1", "`NOT 0", 0},
+		{"B(a) (a)", "`B(0)", "`B(1)", 0},
+		{"NZ(a) a != 0", "`NZ(0)", "`NZ(3)", 0},
+		{"EN 0", "0", "1", 1},
+	} {
+		src := fmt.Sprintf("`define %s\nmodule top(input logic x); logic v; always_comb if (%s) v = x; if (%s) assign v = 0; endmodule", c.define, c.proc, c.gen)
+		if got := conflicts(t, src); len(got) != c.want {
+			t.Errorf("%s: got %v, want %d", src, got, c.want)
+		}
+	}
+}
+
+// TestDriversBesideWhatIsNotFound has an index, a bound or a condition name something of an
+// interface, a module or a type that there is not. That is reported, and as no one can tell
+// what it is, nothing follows from it.
+func TestDriversBesideWhatIsNotFound(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want int
+	}{
+		{"module m(bi b); logic [7:0] e; assign e[7] = 1; always_comb for (int i = 0; i < b.W; i++) e[i] = 0; endmodule", 0},
+		{"module m(bi b); logic [7:0] e; assign e[7] = 1; always_comb for (int i = b.S; i < 8; i += b.D) e[i] = 0; endmodule", 0},
+		{"module m(bi b); logic [7:0] e; assign e[7] = 1; always_comb for (int i = 0; i < 8; i++) if (i < b.W) e[i] = 0; endmodule", 0},
+		{"module m(bi b); logic [7:0] e; assign e[7] = 1; assign e[b.W] = 0; endmodule", 0},
+		{"module m(bi.mp b); logic [7:0] e; assign e[7] = 1; initial e[b.c.W] = 0; endmodule", 0},
+		{"module m(bi b); logic [7:0] e; assign e[7] = 1; initial e[b.f(1)] = 0; endmodule", 0},
+		{"module m; logic [7:0] e; k u(); assign e[7] = 1; assign e[u.W] = 0; endmodule", 0},
+		{"module m; logic [7:0] e; k u(); assign e[7] = 1; always_comb for (int i = 0; i < u.W; i++) e[i] = 0; endmodule", 0},
+		{"module m; logic [7:0] e; virtual bi v; assign e[7] = 1; initial e[v.W] = 0; endmodule", 0},
+		{"module m; logic [7:0] e; foo_t v; assign e[7] = 1; initial e[v.W] = 0; endmodule", 0},
+		{"interface bi; ci c(); endinterface module m(bi b); logic [7:0] e; assign e[7] = 1; initial e[b.c.W] = 0; endmodule", 0},
+		// What does not rest on it is.
+		{"module m(bi b); logic [7:0] e; assign e = 1; always_comb for (int i = 0; i < b.W; i++) e[i] = 0; endmodule", 1},
+		{"module m(bi b); logic [7:0] e; assign e[7] = 1; assign e[7] = b.W; endmodule", 1},
+		// A variable that is found varies.
+		{"interface bi; int W; endinterface module m(bi b); logic [7:0] e; assign e[7] = 1; always_comb for (int i = 0; i < b.W; i++) e[i] = 0; endmodule", 1},
+		{"interface bi; int W; endinterface module m(interface b); logic [7:0] e; assign e[7] = 1; assign e[b.W] = 0; endmodule module top; bi i(); m u(i); endmodule", 1},
+		{"interface bi; struct {int x;} s; endinterface module m(bi b); logic [7:0] e; assign e[7] = 1; assign e[b.s.x] = 0; endmodule", 1},
+	} {
+		comp := compile(t, map[string]string{"t.sv": c.src})
+		_, ds := Elaborate(context.Background(), comp, Options{})
+		got := 0
+		for _, d := range append(ds, comp.Model().CheckStatements()...) {
+			if d.Code == diag.CodeMultipleDrivers {
+				got++
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: got %d, want %d", c.src, got, c.want)
+		}
+	}
+}
+
 // TestDriversOutsideDesignElements has procedures where none may be (LRM 3.12.1), as while a
 // file is typed: what they do is judged as in a module.
 func TestDriversOutsideDesignElements(t *testing.T) {

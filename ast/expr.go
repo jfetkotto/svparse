@@ -140,9 +140,6 @@ type Literal struct {
 	exprBase
 	Kind LiteralKind
 	Text string
-	// FromMacro is set if a macro gives it or a part of it (LRM 22.5.1): the source has the
-	// name of the macro there, which may stand for another value in another compilation.
-	FromMacro bool
 }
 
 // Paren is a parenthesized expression, "(X)". Kept rather than dropped
