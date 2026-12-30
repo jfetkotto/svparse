@@ -100,7 +100,7 @@ type index struct {
 	configs      map[nameKey]*Definition
 	units        []*Unit
 	unitOf       map[string]*Unit
-	instantiated map[nameKey]bool
+	usedDesign   func() map[*Definition]bool
 	externs      map[nameKey]*ast.ExternContainer // by name, the first wins
 	checkers     map[nameKey]bool
 	checkerDecls map[nameKey]*ast.Checker
@@ -289,14 +289,15 @@ func (c *Compilation) Unit(path string) (*Unit, bool) {
 }
 
 // Tops returns the modules, interfaces and programs that nothing instantiates
-// or binds: the roots of the design hierarchy (LRM 23.3.2).
+// or binds: the roots of the design hierarchy (LRM 23.3.1).
 func (c *Compilation) Tops() []*Definition {
 	idx := c.index()
+	used := idx.usedDesign()
 	var out []*Definition
 	for _, d := range idx.defs {
 		switch d.Kind {
 		case DefModule, DefInterface, DefProgram:
-			if !idx.instantiated[key(d.Name)] && idx.design[key(d.Name)] == d {
+			if !used[d] && idx.design[key(d.Name)] == d {
 				out = append(out, d)
 			}
 		}
@@ -323,7 +324,7 @@ func (c *Compilation) build() *index {
 		packages:     map[nameKey]*Definition{},
 		configs:      map[nameKey]*Definition{},
 		unitOf:       map[string]*Unit{},
-		instantiated: map[nameKey]bool{},
+		usedDesign:   sync.OnceValue(func() map[*Definition]bool { return c.usedDesignDefinitions() }),
 		externs:      map[nameKey]*ast.ExternContainer{},
 		checkers:     map[nameKey]bool{},
 		checkerDecls: map[nameKey]*ast.Checker{},
@@ -362,11 +363,7 @@ func (c *Compilation) build() *index {
 				if idx.checkerDecls[key(x.Name)] == nil {
 					idx.checkerDecls[key(x.Name)] = x
 				}
-			case *ast.Instantiation:
-				// The walk reaches one wherever it sits: in a generate block,
-				// or inside a bind, whose instantiated checker counts too. A
-				// bind target is not instantiated by the bind.
-				idx.instantiated[key(x.ModuleType)] = true
+
 			}
 			return true
 		})
@@ -404,6 +401,52 @@ func (c *Compilation) build() *index {
 	}
 	idx.diags = set.Sorted()
 	return idx
+}
+
+// usedDesignDefinitions resolves instantiation statements by lexical scope, even
+// inside inactive generate blocks. A nested definition can hide a design
+// definition of the same name (LRM 23.3.1, 23.4).
+func (c *Compilation) usedDesignDefinitions() map[*Definition]bool {
+	idx, m := c.index(), c.Model()
+	used := make(map[*Definition]bool)
+	use := func(name string) {
+		if d := idx.design[key(name)]; d != nil {
+			used[d] = true
+		}
+	}
+	var walk func(*Scope, ast.Node)
+	walk = func(s *Scope, root ast.Node) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			if n == nil {
+				return false
+			}
+			if n != root {
+				if inner, ok := m.ScopeOf(n); ok && inner != s {
+					walk(inner, n)
+					return false
+				}
+			}
+			switch x := n.(type) {
+			case *ast.Bind:
+				// The instance is placed in the bind's target scope, not
+				// here (LRM 23.11). Keep the design-name candidate.
+				if x.Inst != nil {
+					use(x.Inst.ModuleType)
+				}
+				return false
+			case *ast.Instantiation:
+				if _, nested := m.NestedDefinition(s, x.ModuleType); !nested {
+					use(x.ModuleType)
+				}
+			}
+			return true
+		})
+	}
+	for _, f := range c.files {
+		s, _ := m.UnitScope(f.Path)
+		walk(s, f)
+	}
+	return used
 }
 
 // add records a definition, reporting a clash with an earlier one in the same

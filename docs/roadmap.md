@@ -62,11 +62,14 @@ note under it. The history of how v2.0.1 was built is in git.
       anywhere in the text is one, also in a block that is not there or in the
       module itself (LRM 23.3.1). One with a parameter that has no default has
       none (LRM 6.20.1), nor has an interface (LRM 25.3).
-- [ ] `bugfix/top-level-module-named-as-a-nested-one`: `module i; $error("i");
-      endmodule module o; module i; endmodule i u(); endmodule`: `u` is of the
-      nested `i`, so the other is a top-level module (LRM 23.3.1), but it is
-      taken for instantiated by its name and nothing of it is elaborated. slang
-      elaborates it.
+- [x] `bugfix/top-level-module-named-as-a-nested-one`: an instance of a nested
+      module leaves a same-named top-level module eligible as a root
+      (LRM 23.3.1, 23.4).
+- [ ] `bugfix/bind-nested-instance-suppresses-root`: with a global `leaf`
+      and a nested `leaf(input logic x)` in `outer`,
+      `bind outer leaf u(1'b0);` suppresses the global `leaf` as a root.
+      The bind places `u` in `outer`, where it instantiates the nested
+      definition (LRM 23.3.1, 23.4, 23.11).
 - [x] `bugfix/size-checks-with-the-defaults`: sizes and values that rest on a
       parameter are judged with those of each instance, selected generate block
       and specialization, not the defaults (LRM 23.10): assignment patterns (LRM
