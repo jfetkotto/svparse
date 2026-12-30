@@ -2190,6 +2190,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/udp-overlapping-rows`: compare intersecting input levels, edges
       and current states, with `-` holding that state (LRM 29.3.4, 29.3.6).
       Level-sensitive entries can override edge-sensitive entries (LRM 29.9).
+- [ ] `bugfix/udp-all-unknown-inputs`: a UDP row specifying x on every
+      input must specify x as its output (LRM 29.3.4). Check the exact x
+      inputs and how the rule applies to sequential hold rows.
 - [x] `bugfix/macro-argument-substitution`: the tokens of a macro expansion
       keep where its text has white space and new lines, instead of taking it
       from where each token was written (LRM 22.5.1). So a macro use in an

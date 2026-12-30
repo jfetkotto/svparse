@@ -42,7 +42,7 @@ func TestUDPRowOverlap(t *testing.T) {
 			}
 			a, b := makeRow(tc.first), makeRow(tc.second)
 			for range 2 {
-				c := udpOverlapCheck{remaining: 1024, groups: make(map[udpOverlapKey]*udpOverlapNode)}
+				c := udpOverlapCheck{remaining: 1024, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
 				if c.add(a) || c.add(b) != tc.conflict {
 					t.Fatalf("overlap of %v and %v, want conflict %t", a, b, tc.conflict)
 				}
@@ -55,7 +55,7 @@ func TestUDPRowOverlap(t *testing.T) {
 func TestUDPRowOverlapTraversesOnlyMatchingPrefixes(t *testing.T) {
 	// A large table of disjoint concrete rows must not exhaust its search
 	// budget. Exhaustive pairwise scanning would need millions of checks.
-	c := udpOverlapCheck{remaining: 1 << 18, groups: make(map[udpOverlapKey]*udpOverlapNode)}
+	c := udpOverlapCheck{remaining: 1 << 18, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
 	for i := range 4096 {
 		s := strconv.FormatInt(int64(i), 2)
 		s = strings.Repeat("0", 12-len(s)) + s
@@ -92,6 +92,27 @@ func TestUDPRules(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestUDPRowOverlapPrunesByLaterInput(t *testing.T) {
+	// Every wildcard prefix is repeated with outputs separated by the last
+	// input. A prefix-only search would spend the budget on this legal table.
+	c := udpOverlapCheck{remaining: 1 << 24, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
+	const symbols = "0b?"
+	fields := make([]string, 9)
+	for i := range 6561 { // 3^8
+		v := i
+		for j := range 8 {
+			fields[j] = symbols[v%3 : v%3+1]
+			v /= 3
+		}
+		for _, last := range []string{"0", "1"} {
+			fields[8] = last
+			if c.add(&ast.UDPRow{Inputs: fields, Next: last}) || c.remaining <= 0 {
+				t.Fatalf("disjoint row %v caused a conflict or exceeded budget", fields)
+			}
 		}
 	}
 }

@@ -65,7 +65,7 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 			}
 		}
 	}
-	overlaps := udpOverlapCheck{remaining: 1 << 24, groups: make(map[udpOverlapKey]*udpOverlapNode)}
+	overlaps := udpOverlapCheck{remaining: 1 << 24, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
 	for i := range n.Rows {
 		r := &n.Rows[i]
 		if len(r.Inputs) != inputs {
@@ -157,19 +157,61 @@ type udpOverlapBranch struct {
 	node *udpOverlapNode
 }
 
+type udpOverlapGroup struct {
+	root udpOverlapNode
+	// Each output has a union of the masks at every input. A disjoint
+	// column rules out that output even below a long wildcard prefix.
+	columns [3][]byte
+}
+
+func (g *udpOverlapGroup) possibleOutputs(fields []byte, output uint8) uint8 {
+	var possible uint8
+	for i, columns := range g.columns {
+		if columns == nil || output == 1<<i {
+			continue
+		}
+		compatible := true
+		for j, mask := range fields {
+			if columns[j]&mask == 0 {
+				compatible = false
+				break
+			}
+		}
+		if compatible {
+			possible |= 1 << i
+		}
+	}
+	return possible
+}
+
+func (g *udpOverlapGroup) insert(fields []byte, output uint8) {
+	for i := range g.columns {
+		if output == 1<<i {
+			if g.columns[i] == nil {
+				g.columns[i] = make([]byte, len(fields))
+			}
+			for j, mask := range fields {
+				g.columns[i][j] |= mask
+			}
+			break
+		}
+	}
+	g.root.insert(fields, output)
+}
+
 type udpOverlapCheck struct {
 	remaining int
-	groups    map[udpOverlapKey]*udpOverlapNode
+	groups    map[udpOverlapKey]*udpOverlapGroup
 }
 
 // intersects examines only compatible prefixes and skips subtrees whose
 // outputs all agree. A shared work budget bounds searches through wildcards.
-func (c *udpOverlapCheck) intersects(root *udpOverlapNode, fields []byte, output uint8) bool {
+func (c *udpOverlapCheck) intersects(root *udpOverlapNode, fields []byte, possible uint8) bool {
 	type visit struct {
 		node  *udpOverlapNode
 		depth int
 	}
-	if root.outputs&^output == 0 {
+	if root.outputs&possible == 0 {
 		return false
 	}
 	pending := []visit{{root, 0}}
@@ -184,7 +226,7 @@ func (c *udpOverlapCheck) intersects(root *udpOverlapNode, fields []byte, output
 			return false
 		}
 		for _, branch := range last.node.children {
-			if branch.mask&fields[last.depth] != 0 && branch.node.outputs&^output != 0 {
+			if branch.mask&fields[last.depth] != 0 && branch.node.outputs&possible != 0 {
 				pending = append(pending, visit{branch.node, last.depth + 1})
 			}
 		}
@@ -250,11 +292,11 @@ func (c *udpOverlapCheck) add(r *ast.UDPRow) bool {
 		}
 		group := c.groups[key]
 		if group == nil {
-			group = &udpOverlapNode{}
+			group = &udpOverlapGroup{}
 			c.groups[key] = group
 		}
 		if !conflict {
-			conflict = c.intersects(group, fields, output)
+			conflict = c.intersects(&group.root, fields, group.possibleOutputs(fields, output))
 			if c.remaining <= 0 {
 				return conflict
 			}
