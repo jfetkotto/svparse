@@ -17,6 +17,14 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/constant-array-query-fixed-type`: a direct constant array
+      query requires a fixed-size first argument type, even when it selects
+      a fixed dimension of a dynamically sized array (LRM 20.7).
+- [ ] `bugfix/array-query-nested-dynamic-dimension`: a procedural query of
+      the inner dynamic dimension in `int data[3][][5]`, such as
+      `$size(data, 2)`, is accepted even though LRM 20.7.1 permits a query
+      of a variable-size dimension only at dimension 1.
+
 - [x] `bugfix/shortreal-constant-conversions`: evaluate `$shortrealtobits`
       and `$bitstoshortreal` in constant expressions (LRM 11.2.1, 20.5).
 - [ ] `bugfix/unclosed-call-before-declaration`: in

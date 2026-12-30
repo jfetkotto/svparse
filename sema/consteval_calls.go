@@ -50,10 +50,10 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			b.bitsOverLimit(n.src, t)
 			return Const{}, false
 		}
-		return b.evalQuery(n, func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
+		return b.evalQuery(n, "20.6", func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
-		return b.evalQuery(n, func(t Type) (int64, bool) {
-			dims, unpacked, ok := dimensionsOf(t)
+		return b.evalQuery(n, "20.7", func(t Type) (int64, bool) {
+			dims, unpacked, ok, _ := dimensionsOf(t)
 			if n.Name == "$unpacked_dimensions" {
 				return int64(unpacked), ok
 			}
@@ -364,7 +364,7 @@ func (b *binder) argType(n *BCall) Type {
 	return t
 }
 
-func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
+func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) (Const, bool) {
 	t := b.argType(n)
 	if stopped(t) {
 		return b.noValue()
@@ -377,17 +377,22 @@ func (b *binder) evalQuery(n *BCall, f func(Type) (int64, bool)) (Const, bool) {
 		return Const{}, false // what is wrong with it is said where it is declared
 	}
 	if !ok {
-		return b.notConst("20.6", n.src, "%s of %s is not known at compile time", n.Name, t)
+		if clause == "20.7" {
+			_, _, _, dynamic := dimensionsOf(t)
+			if dynamic {
+				return b.fixedArrayQueryType(n, t)
+			}
+		}
+		return b.notConst(clause, n.src, "%s of %s is not known at compile time", n.Name, t)
 	}
 	return intConst(svint.FromInt64(32, v)), true
 }
 
 // dimensionsOf lists the fixed dimensions of a type, unpacked ones first and
 // then packed ones, each outermost first (LRM 20.7). The second result is how
-// many are unpacked. It fails at a dynamic dimension.
-func dimensionsOf(t Type) ([]Range, int, bool) {
-	var dims []Range
-	unpacked := 0
+// many are unpacked. An incomplete walk distinguishes a dynamic dimension
+// from the traversal limit.
+func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 	for i := 0; i < 64; i++ {
 		switch u := Resolve(t).(type) {
 		case *UnpackedArray:
@@ -396,7 +401,7 @@ func dimensionsOf(t Type) ([]Range, int, bool) {
 			t = u.Elem
 			continue
 		case *DynamicArray, *Queue, *AssocArray:
-			return dims, unpacked, false
+			return dims, unpacked, false, true
 		case *PackedArray:
 			dims = append(dims, u.Range)
 			t = u.Elem
@@ -415,9 +420,13 @@ func dimensionsOf(t Type) ([]Range, int, bool) {
 				dims = append(dims, Range{w - 1, 0})
 			}
 		}
-		return dims, unpacked, true
+		return dims, unpacked, true, false
 	}
-	return dims, unpacked, false
+	return dims, unpacked, false, false
+}
+
+func (b *binder) fixedArrayQueryType(n *BCall, t Type) (Const, bool) {
+	return b.notConst("20.7", n.src, "%s needs a fixed-size first argument type in a constant expression (got %s)", n.Name, t)
 }
 
 // evalDimQuery handles $size, $left, $right, $low, $high and $increment, whose
@@ -440,7 +449,13 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 			return b.notConst("20.7", n.src, "the dimension must be a constant integer")
 		}
 	}
-	dims, _, ok := dimensionsOf(t)
+	dims, _, ok, dynamic := dimensionsOf(t)
+	// The first argument's whole type must be fixed-size for a direct
+	// constant query, even if the chosen dimension is fixed (LRM 20.7).
+	// The constant-function interpreter retains evaluation of local arrays.
+	if dynamic && b.effect == nil {
+		return b.fixedArrayQueryType(n, t)
+	}
 	if !ok && dim == int64(len(dims))+1 {
 		// A dynamic array or queue: its value has the size (LRM 20.7).
 		r, size, known := b.valueRange(n, len(dims))
@@ -455,7 +470,7 @@ func (b *binder) evalDimQuery(n *BCall) (Const, bool) {
 			dims, ok = append(dims, r), true
 		}
 	}
-	if dim < 1 || dim > int64(len(dims)) || (!ok && dim > int64(len(dims))) {
+	if dim < 1 || dim > int64(len(dims)) {
 		if !ok {
 			return b.notConst("20.7", n.src, "%s of %s is not known at compile time", n.Name, t)
 		}
