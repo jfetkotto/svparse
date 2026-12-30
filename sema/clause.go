@@ -86,6 +86,7 @@ func methodClause(t Type, name string) string {
 // The clause of each system function whose arguments are counted.
 var systemClauses = map[string]string{
 	"$signed": "11.7", "$unsigned": "11.7", "$itor": "20.5", "$rtoi": "20.5", "$clog2": "20.8.1",
+	"$shortrealtobits": "20.5", "$bitstoshortreal": "20.5",
 	"$sqrt": "20.8.2", "$ln": "20.8.2", "$log10": "20.8.2", "$exp": "20.8.2", "$floor": "20.8.2",
 	"$ceil": "20.8.2", "$sin": "20.8.2", "$cos": "20.8.2", "$tan": "20.8.2", "$pow": "20.8.2",
 	"$hypot": "20.8.2", "$bits": "20.6.2", "$typename": "20.6.1", "$dimensions": "20.7",

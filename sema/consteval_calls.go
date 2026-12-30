@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 
@@ -10,9 +11,8 @@ import (
 	"github.com/jfetkotto/svparse/v2/svint"
 )
 
-// evalCall evaluates a call in a constant expression: the system functions of
-// LRM 20.8-20.10 (math, conversion and array queries). A user function needs
-// the statement interpreter and is not constant here.
+// evalCall evaluates constant system functions (LRM 11.2.1) and delegates
+// user functions to the statement interpreter.
 func (b *binder) evalCall(n *BCall) (Const, bool) {
 	if n.Sym != nil && n.Sym.Kind == SymFunction && n.Method == "" && n.Recv == nil {
 		return b.callFunction(n)
@@ -42,6 +42,13 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 	}
 	switch n.Name {
+	case "$shortrealtobits", "$bitstoshortreal":
+		// systemArity already reported a bad count (LRM 20.5). Omitted
+		// arguments count in the source but are absent from n.Args.
+		call, ok := n.src.(*ast.Call)
+		if !ok || len(call.Args) != 1 || len(n.Args) != 1 {
+			return Const{}, false
+		}
 	case "$bits":
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
@@ -178,6 +185,17 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			return Const{}, false
 		}
 		return intConst(svint.FromUint64(64, math.Float64bits(b.conv(args[0], typeReal).Real))), true
+	case "$shortrealtobits":
+		if args[0].Invalid() || args[0].Kind != ConstInt && args[0].Kind != ConstReal {
+			return Const{}, false
+		}
+		return intConst(svint.FromUint64(32, uint64(shortrealBits(args[0])))), true
+	case "$bitstoshortreal":
+		if args[0].Kind != ConstInt || args[0].Invalid() {
+			return Const{}, false
+		}
+		u, _ := b.convAssign(args[0], typeInt).Int.AsUnsigned().Uint64()
+		return realConst(shortrealFromBits(uint32(u))), true
 	case "$bitstoreal":
 		if !need(1) || args[0].Kind != ConstInt {
 			return Const{}, false
@@ -254,6 +272,37 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return real2(math.Hypot)
 	}
 	return b.notConst("11.2.1", n.src, "%s is not a constant function", n.Name)
+}
+
+// shortrealBits rounds only once (LRM 20.5). Converting a wide integer
+// through float64 can put it exactly halfway between two float32 values.
+func shortrealBits(c Const) uint32 {
+	if c.Kind == ConstInt {
+		v := c.Int
+		if !v.IsKnown() {
+			v = twoState(v) // LRM 6.12.1
+		}
+		n, _ := v.Big()
+		f, _ := new(big.Float).SetInt(n).Float32()
+		return math.Float32bits(f)
+	}
+	if math.IsNaN(c.Real) {
+		u := math.Float64bits(c.Real)
+		if payload := uint32(u>>29) & 0x7fffff; payload != 0 {
+			return uint32(u>>32)&0x80000000 | 0x7f800000 | payload
+		}
+	}
+	return math.Float32bits(float32(c.Real))
+}
+
+// shortrealFromBits preserves the sign and payload of a NaN in Const.Real.
+// A floating-point conversion would quiet a signaling NaN and lose a bit
+// on the return trip (LRM 6.24.1, 20.5).
+func shortrealFromBits(u uint32) float64 {
+	if u&0x7fffffff > 0x7f800000 {
+		return math.Float64frombits(uint64(u&0x80000000)<<32 | 0x7ff0000000000000 | uint64(u&0x7fffff)<<29)
+	}
+	return float64(math.Float32frombits(u))
 }
 
 // withoutLong is args with a short string in place of each that has no integral

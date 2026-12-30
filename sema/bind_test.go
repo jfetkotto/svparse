@@ -132,6 +132,58 @@ func TestSelfDeterminedEvaluation(t *testing.T) {
 	}
 }
 
+func TestShortrealConversions(t *testing.T) {
+	m, s := ctxScope(t, "")
+	for expr, want := range map[string]string{
+		"1.0":                                    "32'h3f800000",
+		"-2.5":                                   "32'hc0200000",
+		"-0.0":                                   "32'h80000000",
+		"16777217.0":                             "32'h4b800000",
+		"64'h1000001000000001":                   "32'h5d800001",
+		"8'b10xz0001":                            "32'h43010000",
+		"$bitstoshortreal(16'shffff)":            "32'hffffffff",
+		"$bitstoshortreal('1)":                   "32'hffffffff",
+		"$bitstoshortreal(64'h123456783f800000)": "32'h3f800000",
+	} {
+		got := mustEval(t, m, s, "$shortrealtobits("+expr+")")
+		if got.Kind != ConstInt || got.Int.String() != want {
+			t.Errorf("bits of %s = %v, want %s", expr, got, want)
+		}
+	}
+	for expr, want := range map[string]float64{
+		"32'h3f800000": 1,
+		"32'hc0200000": -2.5,
+		"32'h00000001": 0x1p-149,
+		"32'h3f80xxzz": 1,
+		"8'hff + 8'h1": 0x1p-141,
+	} {
+		got := mustEval(t, m, s, "$bitstoshortreal("+expr+")")
+		if got.Kind != ConstReal || got.Real != want {
+			t.Errorf("value of %s = %v, want %v", expr, got, want)
+		}
+	}
+	for _, bits := range []string{"00000000", "80000000", "00000001", "7f7fffff", "7f800000", "ff800000", "7fc12345", "ff812345"} {
+		want := "32'h" + bits
+		got := mustEval(t, m, s, "$shortrealtobits($bitstoshortreal("+want+"))")
+		if got.Kind != ConstInt || got.Int.String() != want {
+			t.Errorf("%s round trip = %v", want, got)
+		}
+	}
+}
+
+func TestShortrealConversionArity(t *testing.T) {
+	m, s := ctxScope(t, "")
+	for _, name := range []string{"$shortrealtobits", "$bitstoshortreal"} {
+		for _, args := range []string{"()", "(1, 2)", "(1,)"} {
+			expr := name + args
+			got, ds := evalStr(t, m, s, expr, nil)
+			if !got.Invalid() || len(ds) != 1 || ds[0].Code != diag.CodeArgumentCount || ds[0].Clause != "20.5" {
+				t.Errorf("%s = %v, diagnostics %v, want only an argument count error (LRM 20.5)", expr, got, ds)
+			}
+		}
+	}
+}
+
 func TestRealStringAndMixedEvaluation(t *testing.T) {
 	m, s := ctxScope(t, "")
 	reals := map[string]float64{
