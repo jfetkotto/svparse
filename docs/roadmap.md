@@ -17,6 +17,9 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/include-cache-comments`: an included file cached without
+      comments is lexed again when a later call requests them. Calls sharing
+      a `LexCache` agree with uncached preprocessing for either setting.
 - [x] `bugfix/generate-iteration-boundary`: a loop generate (LRM 27.4) may
       run exactly `MaxGenerateIters` times. Report the limit only when its
       condition calls for another iteration.

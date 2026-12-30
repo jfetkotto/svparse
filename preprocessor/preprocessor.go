@@ -225,8 +225,8 @@ type Options struct {
 	// which has nowhere to return them, and it never changes the tokens.
 	KeepComments bool
 
-	// Lexed, if set, keeps what lexing each included file gave, so that a file
-	// read by many of the files of a design is lexed once. It may be shared
+	// Lexed, if set, lets files of a design reuse the tokens of a shared
+	// header and its comments when collected. It may be shared
 	// by concurrent calls. The tokens are shared and never written.
 	Lexed *LexCache
 
