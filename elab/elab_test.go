@@ -298,6 +298,17 @@ func TestUnknownGenvarAtIterationLimit(t *testing.T) {
 	}
 }
 
+func TestGenvarDiscardsUnknownHighBits(t *testing.T) {
+	const src = `module top;
+  for (genvar i = {1'bx, 32'd0}; 0; i++) begin : g end
+  for (genvar j = 0; j == 0; j = {1'bz, 32'd1}) begin : h end
+endmodule`
+	d := mustElab(t, src, Options{MaxGenerateIters: 1})
+	if got, want := tree(d), "top : top\n  h[0]\n"; got != want {
+		t.Errorf("hierarchy = %q, want %q", got, want)
+	}
+}
+
 func TestGenerateIfAndCase(t *testing.T) {
 	d := mustElab(t, `module top #(parameter MODE = 1, parameter W = 8);
   if (MODE == 0) begin : zero leaf a(); end
