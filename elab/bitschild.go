@@ -44,7 +44,7 @@ func (e *elaborator) bitsChildLookup(n *Node) func(*sema.Symbol, string) (*sema.
 		// child's parameters have been evaluated. The parameter
 		// look-ahead counter does not cover that descent.
 		for at, depth := n, 1; at != nil; at, depth = at.Parent, depth+1 {
-			if at.Def == def || depth >= e.opts.MaxDepth {
+			if depth >= e.opts.MaxDepth {
 				return nil, true
 			}
 		}
@@ -83,6 +83,9 @@ func (e *elaborator) bitsChildLookup(n *Node) func(*sema.Symbol, string) (*sema.
 			}
 			e.finishParams(child, scope, in)
 		})
+		if e.recursive(child) {
+			return nil, true
+		}
 		children[sym] = child.Env
 		return child.Env, true
 	}

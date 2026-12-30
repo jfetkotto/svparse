@@ -66,6 +66,27 @@ endmodule
 	}
 }
 
+func TestBitsOfFiniteRecursiveChild(t *testing.T) {
+	d := mustElab(t, `
+module a #(parameter int W = 2);
+  logic [W-1:0] data;
+  if (W > 2) begin : g b u(); end
+endmodule
+module b;
+  a u();
+  localparam int N = $bits(u.data);
+  if (N == 2) begin : good end
+  else begin : bad end
+endmodule
+module top;
+  a #(5) u();
+endmodule
+`, Options{})
+	if d.Find("top.u.g.u.good") == nil || d.Find("top.u.g.u.bad") != nil {
+		t.Fatalf("finite recursion used the wrong width:\n%s", tree(d))
+	}
+}
+
 func TestBitsOfDirectChildIncremental(t *testing.T) {
 	ed := newEditor(map[string]string{
 		"top.sv": `module top;
