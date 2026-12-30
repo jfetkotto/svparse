@@ -35,9 +35,8 @@ func aheadOf(m *Node) *lookAhead {
 	return m.ahead
 }
 
-// maxLookAhead bounds how many interface instances can be looked into ahead
-// of one another. A real design needs one or two; an interface that computes a
-// parameter from an instance of itself would never stop.
+// maxLookAhead bounds nesting while parameters of instances that have not
+// yet been built are computed. An instance may lead back to itself.
 const maxLookAhead = 8
 
 // interfaceLookup is sema.Env.Interface for the environment of n.

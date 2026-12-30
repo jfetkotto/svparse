@@ -84,13 +84,7 @@ func (e *elaborator) instance(def *sema.Definition, name string, parent *Node, d
 	for k, v := range ov {
 		overrides[k] = v
 	}
-	for _, dp := range forwarded {
-		if len(dp.path) == 1 {
-			overrides[ident.Canon(dp.path[0])] = override{name: dp.path[0], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at} // a defparam beats a #() override
-		} else {
-			n.defparams = append(n.defparams, dp)
-		}
-	}
+	applyDefparamOverrides(n, overrides, forwarded)
 	// What the instance's parameters are given from outside. Everything the body
 	// builds below follows from it and the definition (see share.go), so an
 	// instance given the same has the same body.
@@ -413,6 +407,7 @@ func (e *elaborator) finishParams(n *Node, scope *sema.Scope, in *paramInputs) {
 	}
 	n.Env.Interface, n.Env.Block, n.Env.Definition = e.interfaceLookup(n), blockLookup(n), n.Def
 	n.Env.Named = e.namedFn
+	n.Env.BitsChild = e.bitsChildLookup(n)
 	n.Env.Outer = outerEnv(n)
 	if n.Parent != nil {
 		n.Env.Genvars = inheritedVars(n.Parent.Env, n.Def)
@@ -635,6 +630,18 @@ func forwardedFor(n *Node, child string) []defparam {
 		}
 	}
 	return out
+}
+
+// applyDefparamOverrides applies the same precedence to built instances and
+// instances whose types are needed before they are built (LRM 23.10.1).
+func applyDefparamOverrides(n *Node, overrides map[string]override, forwarded []defparam) {
+	for _, dp := range forwarded {
+		if len(dp.path) == 1 {
+			overrides[ident.Canon(dp.path[0])] = override{name: dp.path[0], expr: dp.expr, scope: dp.scope, env: dp.env, at: dp.at}
+		} else {
+			n.defparams = append(n.defparams, dp)
+		}
+	}
 }
 
 // instantiate elaborates the instances of one instantiation statement.

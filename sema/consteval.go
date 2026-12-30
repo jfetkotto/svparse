@@ -256,6 +256,11 @@ type Env struct {
 	// typed by the declaring module's default parameters, if at all.
 	// Elaboration sets it.
 	Hierarchy func(path []string) (sym *Symbol, rest []string, env *Env, ok bool)
+	// BitsChild finds the environment of a direct scalar module instance
+	// before its hierarchy exists (LRM 20.6.2, 23.10). A nil environment
+	// with known true means its parameters cannot be determined here.
+	// Elaboration supplies this hook only for the build, never for forks.
+	BitsChild func(instance *Symbol, member string) (env *Env, known bool)
 	// Subroutines, if set, finds the task or function that a call by a simple
 	// name, which no scope around the call declares, reaches from where the
 	// environment is: the first declared in a scope above, through the
@@ -318,7 +323,7 @@ func (env *Env) ofClasses() *envClasses {
 func (env *Env) plain() bool {
 	return !env.open && len(env.Params) == 0 && len(env.Vars) == 0 && env.Genvars == nil && len(env.Types) == 0 &&
 		env.Instance == nil && env.Outer == nil && env.Within == nil && env.Interface == nil && env.Block == nil && env.Hierarchy == nil && env.Subroutines == nil &&
-		env.Missing == nil && env.Named == nil && len(env.statics) == 0
+		env.Missing == nil && env.Named == nil && env.BitsChild == nil && len(env.statics) == 0
 }
 
 // instanceOf is what env is the environment of an instance of, or of something

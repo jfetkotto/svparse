@@ -666,7 +666,7 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 		n.Args = append([]BoundExpr{&laterType{exprInfo{Invalid, args[0]}, b.scope}}, b.bindArgsSelf(args[1:])...)
 		return n
 	}
-	n.Args = b.bindArgsSelf(args)
+	n.Args = b.bindSystemArgs(name, args)
 	first := Type(Invalid)
 	if len(n.Args) > 0 {
 		first = n.Args[0].Type()
@@ -739,6 +739,64 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 		n.typ = String
 	}
 	return n
+}
+
+func (b *binder) bindSystemArgs(name string, args []ast.Expr) []BoundExpr {
+	if name == "$bits" && len(args) == 1 {
+		if arg := b.bindBitsOperand(args[0]); arg != nil {
+			return []BoundExpr{arg}
+		}
+	}
+	return b.bindArgsSelf(args)
+}
+
+// bindBitsOperand can size a direct hierarchical member before the child
+// exists. Bind its type in the child's instance without evaluating its value
+// (LRM 20.6.2, 23.6).
+func (b *binder) bindBitsOperand(arg ast.Expr) BoundExpr {
+	if b.building || b.undecided() || b.displaced() {
+		return nil
+	}
+	for paren, ok := arg.(*ast.Paren); ok; paren, ok = arg.(*ast.Paren) {
+		arg = paren.X
+	}
+	sel, ok := arg.(*ast.MemberSelect)
+	if !ok {
+		return nil
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	inst := b.scope.Lookup(id.Name).Symbol
+	if inst == nil || inst.Kind != SymInstance {
+		return nil
+	}
+	path := []string{id.Name, sel.Member}
+	sym, rest := b.scope.LookupPath(path)
+	if sym == nil || len(rest) != 0 || !isValueKind(sym.Kind) {
+		return nil
+	}
+	for env := b.env; env != nil; env = env.Instance {
+		if env.BitsChild != nil {
+			child, known := env.BitsChild(inst, sel.Member)
+			if !known {
+				return nil
+			}
+			if child == nil {
+				b.errorf(diag.CodeNotConstant, "20.6.2", sel.Pos(), "the instance type of %s.%s is not known while evaluating $bits", id.Name, sel.Member)
+				return bad(arg)
+			}
+			nb := &binder{m: b.m, scope: b.scope, env: child, tc: child.types(), building: b.building, quiet: b.quiet, outer: b.around()}
+			x := nb.nameOf(sel, sym)
+			b.set.AddAll(nb.diags())
+			return x
+		}
+		if env.Instance == env {
+			break
+		}
+	}
+	return nil
 }
 
 // classBuiltinMethods are the methods every class has without declaring them
