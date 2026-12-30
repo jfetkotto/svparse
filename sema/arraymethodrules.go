@@ -98,23 +98,48 @@ var sysArity = map[string][2]int{
 	"$size": {1, 2}, "$left": {1, 2}, "$right": {1, 2}, "$low": {1, 2}, "$high": {1, 2}, "$increment": {1, 2},
 	"$countones": {1, 1}, "$onehot": {1, 1}, "$onehot0": {1, 1}, "$isunknown": {1, 1},
 	"$signed": {1, 1}, "$unsigned": {1, 1}, "$itor": {1, 1}, "$rtoi": {1, 1},
-	"$shortrealtobits": {1, 1}, "$bitstoshortreal": {1, 1},
+	"$realtobits": {1, 1}, "$bitstoreal": {1, 1}, "$shortrealtobits": {1, 1}, "$bitstoshortreal": {1, 1},
 	"$sqrt": {1, 1}, "$ln": {1, 1}, "$log10": {1, 1}, "$exp": {1, 1}, "$floor": {1, 1}, "$ceil": {1, 1},
 	"$sin": {1, 1}, "$cos": {1, 1}, "$tan": {1, 1}, "$pow": {2, 2}, "$atan2": {2, 2}, "$hypot": {2, 2},
+	"$asin": {1, 1}, "$acos": {1, 1}, "$atan": {1, 1}, "$sinh": {1, 1}, "$cosh": {1, 1}, "$tanh": {1, 1},
+	"$asinh": {1, 1}, "$acosh": {1, 1}, "$atanh": {1, 1},
 	"$countbits": {2, 1 << 20}, "$urandom_range": {1, 2}, "$cast": {2, 2}, "$rose": {1, 2}, "$fell": {1, 2}, "$stable": {1, 2}, "$changed": {1, 2}, "$sampled": {1, 1}, "$past": {1, 4}, "$fopen": {1, 2}, "$value$plusargs": {2, 2}, "$test$plusargs": {1, 1}, "$sdf_annotate": {1, 7}, "$time": {0, 0}, "$stime": {0, 0}, "$realtime": {0, 0}, "$finish": {0, 1}, "$stop": {0, 1}, "$exit": {0, 0}, "$urandom": {0, 1}, "$random": {0, 1},
+}
+
+// exactSystemArity is the required count for math and conversion functions.
+// Every argument in their signatures needs an expression (LRM 11.7, 20.5,
+// 20.8.1 and 20.8.2).
+func exactSystemArity(name string) (int, bool) {
+	switch systemClause(name) {
+	case "11.7", "20.5", "20.8.1", "20.8.2":
+		want, ok := sysArity[name]
+		return want[0], ok
+	}
+	return 0, false
 }
 
 // systemArity reports a call of a system function with the wrong number of
 // arguments.
-func (b *binder) systemArity(e ast.Expr, name string, got int) {
+func (b *binder) systemArity(e ast.Expr, name string, args []ast.Expr) {
 	want, ok := sysArity[name]
 	if !ok {
 		return
 	}
+	got := len(args)
 	switch {
 	case got > want[1]:
 		b.errorf(diag.CodeArgumentCount, systemClause(name), e.Pos(), "%s takes at most %d argument(s), not %d", name, want[1], got)
 	case got < want[0]:
 		b.errorf(diag.CodeArgumentCount, systemClause(name), e.Pos(), "%s takes at least %d argument(s), not %d", name, want[0], got)
+	default:
+		if _, exact := exactSystemArity(name); exact {
+			for i, arg := range args {
+				_, empty := arg.(*ast.Empty)
+				if named, isNamed := arg.(*ast.NamedArg); empty || isNamed && named.Value == nil {
+					b.errorf(diag.CodeArgumentCount, systemClause(name), e.Pos(), "%s needs a value for argument %d", name, i+1)
+					return
+				}
+			}
+		}
 	}
 }
