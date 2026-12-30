@@ -68,23 +68,24 @@ func (m *Model) affected(pm *Model) (paths map[string]bool, all bool) {
 	differ(a.bound, b.bound, named)
 	differ(a.nested, b.nested, named)
 
-	m.names = make(map[*ast.File]map[nameKey]bool, len(m.comp.files))
-	paths = map[string]bool{}
-	for _, f := range m.comp.files {
-		names := pm.names[f]
-		if names == nil {
+	in := make([]map[nameKey]bool, len(m.comp.files))
+	for i, f := range m.comp.files {
+		names, ok := pm.names.Load(f)
+		if !ok {
 			names = namesIn(f)
 		}
-		m.names[f] = names
+		m.names.Store(f, names)
+		in[i] = names.(map[nameKey]bool)
 	}
+	paths = map[string]bool{}
 	for asked := 0; len(todo) > 0; {
 		k := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if asked += len(m.comp.files); asked > maxNamesAsked {
 			return nil, true
 		}
-		for _, f := range m.comp.files {
-			if paths[f.Path] || !m.names[f][k] {
+		for i, f := range m.comp.files {
+			if paths[f.Path] || !in[i][k] {
 				continue
 			}
 			paths[f.Path] = true

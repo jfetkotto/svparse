@@ -344,7 +344,7 @@ type Model struct {
 	drivers sync.Map // *Scope to *driversEntry
 	// names holds the names written in each file, if the model was made from another (see
 	// affected).
-	names map[*ast.File]map[nameKey]bool
+	names sync.Map // *ast.File to map[nameKey]bool
 	// reading holds what readsOutside found of each function, which the text says.
 	reading sync.Map // *Symbol to bool
 }
