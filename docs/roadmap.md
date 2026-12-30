@@ -661,8 +661,11 @@ note under it. The history of how v2.0.1 was built is in git.
       type({200000{8'h41}}); localparam T W = ...;` the comparison `(1 ? 8'd3 :
       W) == 3` says that its operands are not constant (LRM 11.2.1). They are:
       the type is wider than svparse computes with.
-- [ ] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
-      expression gives two characters, the UTF-8 form, not one (LRM 21.2.1.1).
+- [x] `bugfix/sformat-character-over-127`: `$sformatf("%c", 8'hc3)` in a constant
+      expression gives the single byte `c3` (LRM 6.16, 21.2.1.1).
+- [ ] `bugfix/sformat-null-character`: a string parameter initialized with
+      `$sformatf("a%cb", 8'h00)` retains a zero byte and has length three.
+      A string cannot contain a null character (LRM 6.16).
 - [ ] `bugfix/wide-replication-clause`: an integral replication wider than
       `svint.MaxWidth`, `{2000000{1'b1}}`, is a limit of svparse, but its
       message cites LRM 11.4.12.1, or says that the parameter has no value (LRM

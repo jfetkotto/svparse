@@ -16,6 +16,7 @@ func TestSformatfIsConstant(t *testing.T) {
   localparam string B = $sformatf("[%d|%4d|%-4d|%h|%0h|%b|%o]", 8'd5, 3, 3, 8'hA, 8'hA, 4'b101, 6'o17);
   localparam string C = $sformatf("%s=%0d%%", "x", -2);
   localparam string D = $sformatf("%f %.2f %e %c", 1.5, 3.14159, 100.0, 8'h41);
+  localparam string E = $sformatf("%c%c%c%c%c%C", 8'h41, 8'h7f, 8'h80, 8'hc3, 8'hff, 16'h1281);
   localparam string G = $sformatf("%d|%h|%0b|%x", -8'sd3, 12'hz0f, 4'b0, 32'd255);
   localparam string T = $sformatf("[%t|%0t]", 5, 6);
   localparam string P = $psprintf("%0d", 3);
@@ -29,6 +30,7 @@ endmodule`)
 		"B": "[  5|   3|3   |0a|a|0101|17]",
 		"C": "x=-2%",
 		"D": "1.500000 3.14 1.000000e+02 A",
+		"E": "A\x7f\x80\xc3\xff\x81",
 		"G": "  -3|z0f|0|000000ff",
 		"T": "[                   5|6]",
 		"P": "3",
