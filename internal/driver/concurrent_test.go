@@ -85,7 +85,11 @@ module mi%[1]d #(parameter int G = 2) (ifc%[1]d port);
   end
 endmodule
 module rc%[1]d (ifc%[1]d port); logic [7:0] v; assign v = port.s; rc%[1]d r (.port(port)); endmodule
+module bit_child%[1]d #(parameter int W = 2); logic [W-1:0] d; endmodule
 module m%[1]d import p%[1]d::*; #(parameter int W = N, parameter type X = s_t) (input logic [W-1:0] a, output s_t o);
+  bit_child%[1]d #(5) bits_child();
+  localparam int CHILD_BITS = $bits(bits_child.d);
+  logic [CHILD_BITS-1:0] sized_from_child;
   localparam int D = sum(W) + 1;
   localparam int M1 = M2, M2 = M1;
   X x; s_t s[4]; link_t l; int q[$]; node h; box #(sub, W) bx; box bd; box #(sub, s) bo; box #(sub, A%[1]d) be; typedef box #(sub, 'x)::T bt; virtual ifc%[1]d #(.IW(W), .IT(e_t)) vi;

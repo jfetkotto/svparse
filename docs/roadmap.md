@@ -102,16 +102,18 @@ note under it. The history of how v2.0.1 was built is in git.
       formal (LRM 13.5.2), where top.m gives a size another value than the
       default. The width in a stream (LRM 11.4.14, 11.4.14.3) is left unjudged
       where a parameter decides it, so a real error is missed there.
-- [ ] `bugfix/bits-of-a-hierarchical-name`: `localparam int A = $bits(m.d);` with
-      `m` of `mm #(5)` has the size for the defaults, without a word. A
-      hierarchical name is legal there: LRM 20.6.2 makes `$bits` a constant for a
-      fixed-size type, does not evaluate the operand, and does not forbid the name
-      as LRM 6.23 does in `type()` and 20.6.1 in `$typename`; slang rejects it.
-      So has `$bits(i.x)` by the implicit instance of a nested module (LRM 23.4)
-      whose parameter a defparam sets; by an explicit instance `u` of one,
-      `$bits(u.x)`, the parameter is said to have no value. A member `logic
-      [$bits(s.x)-1:0] q;` of a class has the right size in its own module, and no known one from outside (`m.k.q`), where nothing is judged that
-      rests on it (`displaced` in `sema/bind.go`).
+- [x] `bugfix/bits-of-a-hierarchical-name`: a direct scalar child member
+      in `$bits(m.d)` uses the type under that instance's overrides before
+      the parent finishes elaborating. The type is enough (LRM 20.6.2).
+- [ ] `bugfix/bits-of-nested-module-instance`: `$bits(i.x)` through an
+      implicit instance (LRM 23.4) uses defaults despite a defparam, and
+      `$bits(u.x)` through an explicit instance can be left without a value.
+- [ ] `bugfix/bits-of-a-class-member-with-hierarchy`: a class member declared
+      `logic [$bits(s.x)-1:0] q;` has no known size when read as `m.k.q`
+      outside its defining module (`displaced` in `sema/bind.go`).
+- [ ] `bugfix/bits-of-a-longer-hierarchical-path`: extend early sizing of
+      `$bits` beyond direct scalar module members to multi-hop paths,
+      instance arrays and generate blocks (LRM 20.6.2, 23.6).
 - [ ] `bugfix/names-with-no-type-by-path`: types of two instances are called
       different (LRM 6.19.3, 6.22) only where both paths begin at a known place and
       go through nothing but instances and generate blocks (`instanceOf` in

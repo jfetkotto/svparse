@@ -37,7 +37,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 	if len(n.Args) > 0 {
 		if l, ok := n.Args[0].(*laterType); ok {
 			now := *n
-			now.Args = append(b.laterArgs(l), n.Args[1:]...)
+			now.Args = append(b.laterArgs(n.Name, l), n.Args[1:]...)
 			n = &now
 		}
 	}
@@ -330,7 +330,7 @@ func (b *binder) bitsOverLimit(e ast.Expr, t Type) {
 // laterArgs binds the type l now that its size is needed. It is the same each
 // time for one set of parameter values, so a loop binds it once, as it does the
 // rest of its body (typeCache.boundExprs), in the cache that has those values.
-func (b *binder) laterArgs(l *laterType) (args []BoundExpr) {
+func (b *binder) laterArgs(name string, l *laterType) (args []BoundExpr) {
 	tc, key := b.cache(), boundKey{e: l.src}
 	private := tc.shared == nil && b.env != nil
 	if private {
@@ -338,7 +338,7 @@ func (b *binder) laterArgs(l *laterType) (args []BoundExpr) {
 			return []BoundExpr{be}
 		}
 	}
-	b.withScope(l.in, func() { args = b.bindArgsSelf([]ast.Expr{l.src}) })
+	b.withScope(l.in, func() { args = b.bindSystemArgs(name, []ast.Expr{l.src}) })
 	if private && len(args) == 1 && !IsInvalid(b.argType(&BCall{Args: args})) {
 		keep(b, tc, boundExprs, key, args[0])
 	}

@@ -21,6 +21,7 @@ func (e *elaborator) setHierarchy(d *Design) *freezer {
 	f := &freezer{e: e, ifcs: map[*sema.Scope][]*sema.Symbol{}}
 	d.Walk(func(n *Node) bool {
 		if n.Env != nil {
+			n.Env.BitsChild = nil
 			n.Env.Hierarchy = e.hierarchyLookup(n)
 			n.Env.Subroutines = (*subroutines)(n)
 			n.Env.Missing = e.hierarchyMissing(n)
