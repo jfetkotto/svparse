@@ -348,7 +348,7 @@ func (c *checker) constantQuery(s *Scope, name string, args []ast.Expr, w *const
 		}
 		return k
 	}
-	dims, _, fixed := dimensionsOf(t)
+	dims, _, fixed, _ := dimensionsOf(t)
 	if fixed || IsInvalid(t) {
 		return k
 	}
