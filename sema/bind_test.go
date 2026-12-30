@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,6 +129,39 @@ func TestSelfDeterminedEvaluation(t *testing.T) {
 		}
 		if got.Kind != ConstInt || got.Int.String() != c.want {
 			t.Errorf("%s = %v, want %s", c.expr, got, c.want)
+		}
+	}
+}
+
+func TestShortrealPrecision(t *testing.T) {
+	m, s := ctxScope(t, `
+localparam shortreal P = 16777217.0;
+typedef shortreal single;
+localparam single Q = 64'h1000001000000001;
+function automatic real arg(input shortreal x);
+	return x;
+endfunction
+function automatic shortreal ret();
+	return 16777217.0;
+endfunction
+`)
+	for expr, want := range map[string]float64{
+		"P": 16777216.0,
+		"Q": 0x1.000002p60,
+		"shortreal'(0 ? {150000{8'h41}} : 64'h1000001000000001)": 0x1.000002p60,
+		"shortreal'({150000{8'h41}})":                            math.Inf(1),
+		"shortreal'({{149999{8'h00}}, 64'h1000001000000001})":    0x1.000002p60,
+		"shortreal'(16777217)":                                   16777216.0,
+		"arg(16777217.0)":                                        16777216.0,
+		"ret()":                                                  16777216.0,
+		"shortreal'(1.5e-45)":                                    0x1p-149,
+		"shortreal'(1.0e40)":                                     math.Inf(1),
+		"shortreal'(-1.0e-50)":                                   math.Copysign(0, -1),
+		"real'(16777217.0)":                                      16777217.0,
+	} {
+		got := mustEval(t, m, s, expr)
+		if got.Kind != ConstReal || math.Float64bits(got.Real) != math.Float64bits(want) {
+			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
 	}
 }

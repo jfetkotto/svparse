@@ -125,6 +125,29 @@ func wideReal(c Const) float64 {
 	return f
 }
 
+// shortrealWideOperand keeps the integer exact until it is rounded to a C
+// float (LRM 6.12). An unsigned operand with more than 128 significant bits
+// is already beyond the binary32 range.
+func shortrealWideOperand(c Const) Const {
+	if c.Kind == ConstString {
+		s := strings.TrimLeft(c.Str, "\x00")
+		if len(s) > 16 {
+			return realConst(math.Inf(1))
+		}
+		if s == "" {
+			return realConst(0)
+		}
+		return intConst(svint.FromString(s))
+	}
+	if c.Int.Valid() && !c.Int.IsKnown() {
+		c.Int = twoState(c.Int) // LRM 6.12.1
+	}
+	if !c.numeral() {
+		return realConst(math.Inf(1))
+	}
+	return intConst(c.Int)
+}
+
 // wideText is the text of c, an integral value, with all its characters if it is
 // wide, or false if it has x or z bits.
 func wideText(c Const) (string, bool) {

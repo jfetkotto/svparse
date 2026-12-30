@@ -1089,8 +1089,19 @@ func (b *binder) conv(c Const, t Type) Const {
 		return b.convAggregate(c, t, 0)
 	}
 	t = Resolve(t)
+	realType, _ := t.(*Real)
 	switch {
-	case IsReal(t):
+	case realType != nil:
+		// A shortreal holds a C float (LRM 6.12). Round into that format
+		// before storing the result in the evaluator's float64 container.
+		if realType.Kind == KindShortreal {
+			if c.wide != 0 {
+				c = shortrealWideOperand(c)
+			}
+			if c.Kind == ConstReal || c.Kind == ConstInt && c.Int.Valid() {
+				return realConst(shortrealFromBits(shortrealBits(c)))
+			}
+		}
 		if c.wide != 0 {
 			return realConst(wideReal(c))
 		}
