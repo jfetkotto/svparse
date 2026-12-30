@@ -53,7 +53,8 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return b.evalQuery(n, "20.6", func(t Type) (int64, bool) { w, ok := bitCount(t); return int64(w), ok })
 	case "$dimensions", "$unpacked_dimensions":
 		return b.evalQuery(n, "20.7", func(t Type) (int64, bool) {
-			dims, unpacked, ok, _ := dimensionsOf(t)
+			dims, unpacked, ok, dynamic := dimensionsOf(t)
+			ok = ok && (!dynamic || b.effect != nil)
 			if n.Name == "$unpacked_dimensions" {
 				return int64(unpacked), ok
 			}
@@ -390,8 +391,8 @@ func (b *binder) evalQuery(n *BCall, clause string, f func(Type) (int64, bool)) 
 
 // dimensionsOf lists the fixed dimensions of a type, unpacked ones first and
 // then packed ones, each outermost first (LRM 20.7). The second result is how
-// many are unpacked. An incomplete walk distinguishes a dynamic dimension
-// from the traversal limit.
+// many are unpacked. A dynamic dimension stops the walk, while dynamically
+// sized aggregate members affect only the fixed-size test.
 func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 	for i := 0; i < 64; i++ {
 		switch u := Resolve(t).(type) {
@@ -416,13 +417,50 @@ func dimensionsOf(t Type) (dims []Range, unpacked int, complete, dynamic bool) {
 			t = u.Base
 			continue
 		case *Struct, *Union:
-			if w, ok := Bits(u); ok && IsIntegral(u) && w > 0 {
-				dims = append(dims, Range{w - 1, 0})
+			if IsIntegral(u) {
+				if w, ok := Bits(u); ok && w > 0 {
+					dims = append(dims, Range{w - 1, 0})
+				}
+			} else {
+				return dims, unpacked, true, dynamicArrayQueryMember(u, 0, make(map[Type]int))
 			}
 		}
 		return dims, unpacked, true, false
 	}
 	return dims, unpacked, false, false
+}
+
+// dynamicArrayQueryMember looks for variable-size data in an aggregate
+// without treating its members as dimensions of the object (LRM 6.24.3, 20.7).
+// Track the shallowest visit so shared members are inspected within the depth limit.
+func dynamicArrayQueryMember(t Type, depth int, seen map[Type]int) bool {
+	if depth > maxDepth {
+		return false
+	}
+	t = Resolve(t)
+	var members []Member
+	switch u := t.(type) {
+	case *DynamicArray, *Queue, *AssocArray:
+		return true
+	case *UnpackedArray:
+		return dynamicArrayQueryMember(u.Elem, depth+1, seen)
+	case *Struct:
+		members = u.Members
+	case *Union:
+		members = u.Members
+	default:
+		return t == String
+	}
+	if at, ok := seen[t]; ok && at <= depth {
+		return false
+	}
+	seen[t] = depth
+	for _, m := range members {
+		if dynamicArrayQueryMember(m.Type, depth+1, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *binder) fixedArrayQueryType(n *BCall, t Type) (Const, bool) {
