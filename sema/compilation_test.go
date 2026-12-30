@@ -224,6 +224,26 @@ module top2; i bus(); endmodule`,
 	}
 }
 
+func TestTopsResolveNestedInstantiations(t *testing.T) {
+	const src = `module leaf; endmodule
+module ordinary; endmodule
+module outer;
+  module leaf; endmodule
+  if (0) begin : g
+    leaf nested_instance();
+    ordinary design_instance();
+  end
+endmodule`
+	c := compile(t, Options{}, map[string]string{"a.sv": src}, "a.sv")
+	if got := names(c.Tops()); got != "leaf,outer" {
+		t.Errorf("Tops = %s, want leaf,outer", got)
+	}
+	c.AddFile(parseFile(t, "b.sv", "module other; leaf u(); endmodule"))
+	if got := names(c.Tops()); got != "outer,other" {
+		t.Errorf("Tops after adding b.sv = %s, want outer,other", got)
+	}
+}
+
 func TestTopsIgnoreShadowedDuplicates(t *testing.T) {
 	c := compile(t, Options{}, map[string]string{
 		"a.sv": "module m; endmodule",

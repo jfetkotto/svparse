@@ -86,6 +86,23 @@ func paramStr(n *Node, name string) string {
 	return p.Value.String()
 }
 
+func TestTopNameSharedWithNestedModule(t *testing.T) {
+	d, ds := elaborate(t, `module leaf; $error("top leaf"); endmodule
+module outer;
+  module leaf; endmodule
+  leaf u();
+  ordinary v();
+endmodule
+module ordinary; endmodule`, Options{})
+	want := "leaf : leaf\nouter : outer\n  u : leaf\n  v : ordinary\n"
+	if got := tree(d); got != want {
+		t.Errorf("tree = %q, want %q", got, want)
+	}
+	if len(ds) != 1 || ds[0].Range.Line != 0 || ds[0].Code != diag.CodeElaborationTask || !strings.Contains(ds[0].Message, "top leaf") {
+		t.Errorf("diagnostics = %v, want the top leaf's error", ds)
+	}
+}
+
 func TestHierarchyAndTops(t *testing.T) {
 	d := mustElab(t, `module top; leaf a(); mid m(); endmodule
 module mid; leaf b(), c(); endmodule

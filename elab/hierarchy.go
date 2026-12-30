@@ -231,8 +231,8 @@ func (n *Node) implicitlyHas(name string) bool {
 // searchTops is search among the top-level modules, for a path that begins with the
 // name of one. A module that the design has instances of is none, so that its name
 // leads nowhere if n, where the path is used, is in none of them. So does one that is
-// instantiated only where nothing is elaborated, but it may also be a top that was not
-// asked for, or one taken for instantiated because a nested element has its name.
+// instantiated only where nothing is elaborated, or one whose top was not
+// asked for.
 func (e *elaborator) searchTops(n *Node, path []string) (found, has bool) {
 	for _, top := range e.design.Tops {
 		if ident.SamePath(top.Name, path[0]) {
