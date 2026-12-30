@@ -709,6 +709,9 @@ note under it. The history of how v2.0.1 was built is in git.
       real designs, including the damaged-file cases that passed silently
       (about 28 when last counted; not re-checked since). Every disagreement
       becomes a test or a ruling.
+- [x] `bugfix/system-function-arity`: math and conversion functions reject
+      missing, omitted and excess arguments, and constant evaluation uses the
+      same counts (LRM 11.7, 20.5, 20.8.1, 20.8.2).
 - [ ] `bugfix/system-argument-types`: `$readmemh` with a queue, strings given
       to `$urandom_range`, a bad `$dumpvars` argument and `s.putc(null, ...)`
       are accepted.

@@ -675,7 +675,7 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 		}
 	}
 	b.systemArguments(name, args, n.Args)
-	b.systemArity(e, name, len(args))
+	b.systemArity(e, name, args)
 	b.systemNameRules(e, name, args, n.Args)
 	if name == "$cast" && len(args) == 2 {
 		dest := args[0]

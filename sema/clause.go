@@ -86,10 +86,12 @@ func methodClause(t Type, name string) string {
 // The clause of each system function whose arguments are counted.
 var systemClauses = map[string]string{
 	"$signed": "11.7", "$unsigned": "11.7", "$itor": "20.5", "$rtoi": "20.5", "$clog2": "20.8.1",
-	"$shortrealtobits": "20.5", "$bitstoshortreal": "20.5",
+	"$realtobits": "20.5", "$bitstoreal": "20.5", "$shortrealtobits": "20.5", "$bitstoshortreal": "20.5",
 	"$sqrt": "20.8.2", "$ln": "20.8.2", "$log10": "20.8.2", "$exp": "20.8.2", "$floor": "20.8.2",
 	"$ceil": "20.8.2", "$sin": "20.8.2", "$cos": "20.8.2", "$tan": "20.8.2", "$pow": "20.8.2",
-	"$hypot": "20.8.2", "$bits": "20.6.2", "$typename": "20.6.1", "$dimensions": "20.7",
+	"$asin": "20.8.2", "$acos": "20.8.2", "$atan": "20.8.2", "$atan2": "20.8.2", "$hypot": "20.8.2",
+	"$sinh": "20.8.2", "$cosh": "20.8.2", "$tanh": "20.8.2", "$asinh": "20.8.2", "$acosh": "20.8.2", "$atanh": "20.8.2",
+	"$bits": "20.6.2", "$typename": "20.6.1", "$dimensions": "20.7",
 	"$unpacked_dimensions": "20.7", "$size": "20.7", "$left": "20.7", "$right": "20.7", "$low": "20.7",
 	"$high": "20.7", "$increment": "20.7", "$countbits": "20.9", "$countones": "20.9", "$onehot": "20.9",
 	"$onehot0": "20.9", "$isunknown": "20.9", "$urandom": "18.13.1", "$urandom_range": "18.13.2",

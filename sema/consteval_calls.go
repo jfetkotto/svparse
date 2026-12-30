@@ -41,14 +41,15 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			n = &now
 		}
 	}
-	switch n.Name {
-	case "$shortrealtobits", "$bitstoshortreal":
-		// systemArity already reported a bad count (LRM 20.5). Omitted
-		// arguments count in the source but are absent from n.Args.
+	if want, exact := exactSystemArity(n.Name); exact {
+		// Binding already reported the arity error. Omitted arguments
+		// count in the source but are absent from the bound arguments.
 		call, ok := n.src.(*ast.Call)
-		if !ok || len(call.Args) != 1 || len(n.Args) != 1 {
+		if !ok || len(call.Args) != want || len(n.Args) != want {
 			return Const{}, false
 		}
+	}
+	switch n.Name {
 	case "$bits":
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
@@ -106,15 +107,9 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		return true
 	}
 	real1 := func(f func(float64) float64) (Const, bool) {
-		if !need(1) {
-			return Const{}, false
-		}
 		return realConst(f(b.conv(args[0], typeReal).Real)), true
 	}
 	real2 := func(f func(a, c float64) float64) (Const, bool) {
-		if !need(2) {
-			return Const{}, false
-		}
 		return realConst(f(b.conv(args[0], typeReal).Real, b.conv(args[1], typeReal).Real)), true
 	}
 	switch n.Name {
@@ -124,12 +119,12 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 		return intConst(svint.FromBool(args[0].Kind == ConstUnbounded)), true
 	case "$clog2":
-		if !need(1) || args[0].Kind != ConstInt {
+		if args[0].Kind != ConstInt {
 			return b.notConst("20.8", n.src, "$clog2 needs an integral argument")
 		}
 		return intConst(svint.Clog2(args[0].Int)), true
 	case "$signed", "$unsigned":
-		if !need(1) || args[0].Kind != ConstInt {
+		if args[0].Kind != ConstInt {
 			return b.notConst("20.8", n.src, "%s needs an integral argument", n.Name)
 		}
 		args[0].Int = withSign(args[0].Int, n.Name == "$signed")
@@ -170,20 +165,11 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 		return intConst(svint.FromBool(!args[0].Int.IsKnown())), true
 	case "$itor":
-		if !need(1) {
-			return Const{}, false
-		}
 		return realConst(b.conv(args[0], typeReal).Real), true
 	case "$rtoi":
-		if !need(1) {
-			return Const{}, false
-		}
 		f := b.conv(args[0], typeReal).Real
 		return intConst(svint.FromFloat64(math.Trunc(f), 32, true)), true
 	case "$realtobits":
-		if !need(1) {
-			return Const{}, false
-		}
 		return intConst(svint.FromUint64(64, math.Float64bits(b.conv(args[0], typeReal).Real))), true
 	case "$shortrealtobits":
 		if args[0].Invalid() || args[0].Kind != ConstInt && args[0].Kind != ConstReal {
@@ -197,7 +183,7 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		u, _ := b.convAssign(args[0], typeInt).Int.AsUnsigned().Uint64()
 		return realConst(shortrealFromBits(uint32(u))), true
 	case "$bitstoreal":
-		if !need(1) || args[0].Kind != ConstInt {
+		if args[0].Kind != ConstInt {
 			return Const{}, false
 		}
 		u, ok := args[0].Int.AsUnsigned().Resize(64).Uint64()

@@ -205,14 +205,30 @@ func TestShortrealConversions(t *testing.T) {
 	}
 }
 
-func TestShortrealConversionArity(t *testing.T) {
+func TestMathAndConversionArity(t *testing.T) {
 	m, s := ctxScope(t, "")
-	for _, name := range []string{"$shortrealtobits", "$bitstoshortreal"} {
-		for _, args := range []string{"()", "(1, 2)", "(1,)"} {
-			expr := name + args
-			got, ds := evalStr(t, m, s, expr, nil)
-			if !got.Invalid() || len(ds) != 1 || ds[0].Code != diag.CodeArgumentCount || ds[0].Clause != "20.5" {
-				t.Errorf("%s = %v, diagnostics %v, want only an argument count error (LRM 20.5)", expr, got, ds)
+	for _, group := range []struct {
+		clause  string
+		names   string
+		valid   string
+		invalid []string
+	}{
+		{"20.5", "$itor $rtoi $realtobits $bitstoreal $shortrealtobits $bitstoshortreal", "(1)", []string{"()", "(1, 2)", "(1,)"}},
+		{"11.7", "$signed $unsigned", "(1)", []string{"()", "(1, 2)", "(1,)"}},
+		{"20.8.1", "$clog2", "(1)", []string{"()", "(1, 2)", "(1,)"}},
+		{"20.8.2", "$ln $log10 $exp $sqrt $floor $ceil $sin $cos $tan $asin $acos $atan $sinh $cosh $tanh $asinh $acosh $atanh", "(1)", []string{"()", "(1, 2)", "(1,)"}},
+		{"20.8.2", "$pow $atan2 $hypot", "(1, 2)", []string{"()", "(1)", "(1, 2, 3)", "(, 2)", "(1,)", "(,)"}},
+	} {
+		for _, name := range strings.Fields(group.names) {
+			if got := mustEval(t, m, s, name+group.valid); got.Invalid() {
+				t.Errorf("%s%s did not produce a constant", name, group.valid)
+			}
+			for _, args := range group.invalid {
+				expr := name + args
+				got, ds := evalStr(t, m, s, expr, nil)
+				if !got.Invalid() || len(ds) != 1 || ds[0].Code != diag.CodeArgumentCount || ds[0].Clause != group.clause {
+					t.Errorf("%s = %v, diagnostics %v, want only an argument count error (LRM %s)", expr, got, ds, group.clause)
+				}
 			}
 		}
 	}
