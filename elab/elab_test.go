@@ -254,6 +254,35 @@ module leaf; endmodule`, Options{})
 	}
 }
 
+func TestGenerateIterationBoundary(t *testing.T) {
+	const two = "  g[0]\n  g[1]\n"
+	for _, tc := range []struct {
+		cond, blocks string
+		excess       bool
+	}{
+		{"i < 0", "", false},
+		{"i < 1", "  g[0]\n", false},
+		{"i < 2", two, false},
+		{"i < 3", two, true},
+		{"1", two, true},
+	} {
+		t.Run(tc.cond, func(t *testing.T) {
+			src := "module top; for (genvar i = 0; " + tc.cond + "; i++) begin : g wire a; end endmodule"
+			d, ds := elaborate(t, src, Options{MaxGenerateIters: 2})
+			if got, want := tree(d), "top : top\n"+tc.blocks; got != want {
+				t.Errorf("hierarchy = %q, want %q", got, want)
+			}
+			if tc.excess {
+				if len(ds) != 1 || ds[0].Code != diag.CodeGenerateLimit || ds[0].Clause != "" {
+					t.Errorf("want one generate limit diagnostic, got %v", ds)
+				}
+			} else if len(ds) != 0 {
+				t.Errorf("unexpected diagnostics: %v", ds)
+			}
+		})
+	}
+}
+
 func TestGenerateIfAndCase(t *testing.T) {
 	d := mustElab(t, `module top #(parameter MODE = 1, parameter W = 8);
   if (MODE == 0) begin : zero leaf a(); end

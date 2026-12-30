@@ -158,14 +158,14 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		if e.cancelled() {
 			return
 		}
-		if iter >= e.opts.MaxGenerateIters {
-			e.errorf(diag.CodeGenerateLimit, "", g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
-			return
-		}
 		iterEnv := e.newEnv(env.Params, env.Genvars.With(gv, cur), env.Types)
 		iterEnv.Instance = instanceEnv(env)
 		cond, ok := e.evalIn(n, header, g.Cond, iterEnv)
 		if !ok || !truthy(cond) {
+			return
+		}
+		if iter >= e.opts.MaxGenerateIters {
+			e.errorf(diag.CodeGenerateLimit, "", g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
 			return
 		}
 		idx, ok := cur.Int64()
