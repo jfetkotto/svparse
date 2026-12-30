@@ -815,12 +815,14 @@ slang/preprocessor/unknown-function-like-macro	wrong-line missing=3	the same dam
 slang/preprocessor/unknown-macro-as-arg-not-an-error	wrong-line missing=3 extra=2	slang-corpus/not-bugs, slang-corpus/item-in-a-scope-that-cannot-hold-it, slang-corpus/triple-quoted-string-in-macro and 1 more
 slang/primitive/bidirectional-switch-arrays-slice-their-terminals	wrong-line extra=10	slang-corpus/not-bugs
 slang/primitive/more-udp-error-cases	wrong-line missing=4	slang-corpus/primitive-rules
-slang/primitive/more-udp-overlapping-row-errors	false-accept missing=6,8,9,20,22,34	slang-corpus/primitive-rules
+slang/primitive/more-udp-overlapping-row-errors	wrong-line extra=35	29.3.4: wildcard edge (??) holds a state that conflicts with earlier constant outputs
 slang/primitive/most-gates-can-t-attach-to-user-defined-nettypes	wrong-line missing=13,19,27,31	slang-corpus/gate-and-switch-rules
 slang/primitive/udp-all-x-rows-that-keep-an-x-state	false-accept missing=4,10,16	slang-corpus/primitive-rules
-slang/primitive/udp-errors	wrong-line missing=3,11,26,33,39,42,47,56,63,104,112 extra=4,12,19,50	slang-corpus/primitive-rules, slang-corpus/not-bugs, slang-corpus/udp-wildcard-port-list
+slang/primitive/udp-errors	wrong-line missing=3,11,26,33,39,42,47,56,63,112 extra=4,12,19,50	slang-corpus/primitive-rules, slang-corpus/not-bugs, slang-corpus/udp-wildcard-port-list
 slang/primitive/udp-initial-values-must-use-init-val-forms	false-reject extra=2,3,4,5	slang-corpus/not-bugs
 slang/primitive/udp-instances-error-checking	wrong-line missing=10,11	slang-corpus/net-delay-rules, svparse-constant-evaluation-pattern-match-and-casts
+slang/primitive/udp-overlapping-inputs-with-conflicting-outputs-via	false-reject extra=7,15,23,31	29.3.4: holding the current output conflicts with the other row for some common states
+slang/primitive/udp-row-error-checking-regress	false-reject extra=55	29.3.4: the (??) hold overlaps both specific transitions and gives a different output for some current states
 slang/primitive/udp-uppercase-b-in-output-field	false-reject extra=6,16	slang-corpus/not-bugs
 slang/primitive/udp-with-wildcard-ports-from-an-extern-declaration	wrong-line missing=5,6,7 extra=22	slang-corpus/not-bugs
 slang/sensitivity/sensitivity-list-always-comb-static-class-prop-function-call	false-reject extra=13	slang-corpus/member-assignment-through-function-result
@@ -1027,4 +1029,3 @@ lrm/ch6/6.24.1-cast-to-macro-argument.sv	false-reject	bugfix/tick-in-macro-text:
 lrm/ch8/8.25-localparam-through-next-specialization.sv	wrong-line	bugfix/package-class-parameter-cycle: a localparam of a class that needs its own value through a specialization is reported as a limit at its use, not where it is declared (6.20.1)
 lrm/ch10/10.9-size-before-assignment-pattern.sv	false-accept	bugfix/size-before-assignment-pattern: the lexer drops the size of "8'{" (10.9)
 lrm/ch22/22.6-ifdef-name-on-next-line.sv	false-accept	bugfix/ifdef-condition-starts-on-next-line: a condition that starts on the line after the `ifdef is taken from there; a directive is all on one line (22.2)
-lrm/ch29/29.3.4-udp-overlapping-rows.sv	false-accept	bugfix/udp-overlapping-rows: only identical UDP rows are checked for conflicting outputs, not rows that overlap through ? or an edge shorthand (29.3.4)

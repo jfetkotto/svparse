@@ -65,8 +65,7 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 			}
 		}
 	}
-	type key struct{ in, cur string }
-	seen := map[key]string{}
+	overlaps := udpOverlapCheck{remaining: 1 << 24, groups: make(map[udpOverlapKey]*udpOverlapNode)}
 	for i := range n.Rows {
 		r := &n.Rows[i]
 		if len(r.Inputs) != inputs {
@@ -79,14 +78,190 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 		if !seqOutput && r.Current != "" {
 			add("29.3", r.Pos(), "a combinational primitive row has no current state field")
 		}
-		if !strings.ContainsAny(strings.Join(r.Inputs, "")+r.Current, "?bBxX(*") {
-			k := key{strings.Join(r.Inputs, " "), r.Current}
-			if prev, ok := seen[k]; ok && prev != r.Next {
-				add("29.3", r.Pos(), "this row and an earlier one have the same inputs but different outputs")
+		if overlaps.remaining > 0 {
+			conflict := overlaps.add(r)
+			if conflict {
+				add("29.3.4", r.Pos(), "this row and an earlier one have overlapping inputs but different outputs")
 			}
-			seen[k] = r.Next
+			if overlaps.remaining <= 0 {
+				c.set.Add(diag.Diagnostic{Code: diag.CodeUDPOverlapLimit, Severity: diag.Error, Range: r.Pos(),
+					Message: "primitive table overlap checking exceeded its work limit"})
+			}
 		}
 	}
+}
+
+const udpAnyLevel = 0b111
+
+// udpLevel returns the supported input levels. High impedance on a UDP input
+// is represented by x (LRM 29.3.5, 29.3.6).
+func udpLevel(symbol string) uint8 {
+	switch symbol {
+	case "0":
+		return 1
+	case "1":
+		return 2
+	case "x", "X":
+		return 4
+	case "b", "B":
+		return 3
+	case "?":
+		return udpAnyLevel
+	default:
+		return 0
+	}
+}
+
+// udpTransition expands an edge into a mask of actual changes (LRM 29.3.6).
+func udpTransition(symbol string) byte {
+	switch symbol {
+	case "r", "R":
+		symbol = "(01)"
+	case "f", "F":
+		symbol = "(10)"
+	case "*":
+		symbol = "(??)"
+	case "p", "P":
+		return 1<<1 | 1<<2 | 1<<7 // 01, 0x, x1
+	case "n", "N":
+		return 1<<3 | 1<<5 | 1<<6 // 10, 1x, x0
+	}
+	if len(symbol) != 4 || symbol[0] != '(' || symbol[3] != ')' {
+		return 0
+	}
+	from, to := udpLevel(symbol[1:2]), udpLevel(symbol[2:3])
+	var mask byte
+	for i := range 3 {
+		for j := range 3 {
+			if i != j && from&(1<<i) != 0 && to&(1<<j) != 0 {
+				mask |= 1 << (3*i + j)
+			}
+		}
+	}
+	return mask
+}
+
+type udpOverlapKey struct {
+	edge       int
+	sequential bool
+	state      int
+}
+
+type udpOverlapNode struct {
+	outputs  uint8 // outputs below this prefix
+	children []udpOverlapBranch
+}
+
+type udpOverlapBranch struct {
+	mask byte
+	node *udpOverlapNode
+}
+
+type udpOverlapCheck struct {
+	remaining int
+	groups    map[udpOverlapKey]*udpOverlapNode
+}
+
+// intersects examines only compatible prefixes and skips subtrees whose
+// outputs all agree. A shared work budget bounds searches through wildcards.
+func (c *udpOverlapCheck) intersects(root *udpOverlapNode, fields []byte, output uint8) bool {
+	type visit struct {
+		node  *udpOverlapNode
+		depth int
+	}
+	if root.outputs&^output == 0 {
+		return false
+	}
+	pending := []visit{{root, 0}}
+	for len(pending) != 0 {
+		last := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if last.depth == len(fields) {
+			return true
+		}
+		c.remaining -= len(last.node.children)
+		if c.remaining <= 0 {
+			return false
+		}
+		for _, branch := range last.node.children {
+			if branch.mask&fields[last.depth] != 0 && branch.node.outputs&^output != 0 {
+				pending = append(pending, visit{branch.node, last.depth + 1})
+			}
+		}
+	}
+	return false
+}
+
+func (n *udpOverlapNode) insert(fields []byte, output uint8) {
+	n.outputs |= output
+	for _, mask := range fields {
+		var child *udpOverlapNode
+		for _, branch := range n.children {
+			if branch.mask == mask {
+				child = branch.node
+				break
+			}
+		}
+		if child == nil {
+			child = &udpOverlapNode{}
+			n.children = append(n.children, udpOverlapBranch{mask, child})
+		}
+		child.outputs |= output
+		n = child
+	}
+}
+
+// add compares rows for the same changed input and current state. Different
+// changed inputs are separate events (LRM 29.6). Level-sensitive rows also
+// form a separate group since they take precedence over edges (LRM 29.9).
+func (c *udpOverlapCheck) add(r *ast.UDPRow) bool {
+	key := udpOverlapKey{edge: -1, sequential: r.Current != ""}
+	fields := make([]byte, len(r.Inputs))
+	for i, symbol := range r.Inputs {
+		if fields[i] = udpLevel(symbol); fields[i] != 0 {
+			continue
+		}
+		if key.edge >= 0 {
+			return false
+		}
+		key.edge, fields[i] = i, udpTransition(symbol)
+		if fields[i] == 0 {
+			return false
+		}
+	}
+	states := udpLevel(r.Current)
+	if !key.sequential {
+		states = 1
+	}
+	conflict := false
+	for state := range 3 {
+		if states&(1<<state) == 0 {
+			continue
+		}
+		key.state = state
+		output := udpLevel(r.Next)
+		if r.Next == "-" && key.sequential {
+			output = 1 << state
+		}
+		switch output {
+		case 1, 2, 4:
+		default:
+			continue
+		}
+		group := c.groups[key]
+		if group == nil {
+			group = &udpOverlapNode{}
+			c.groups[key] = group
+		}
+		if !conflict {
+			conflict = c.intersects(group, fields, output)
+			if c.remaining <= 0 {
+				return conflict
+			}
+		}
+		group.insert(fields, output)
+	}
+	return conflict
 }
 
 func validUDPInitial(t string) bool {

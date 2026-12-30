@@ -2187,12 +2187,9 @@ note under it. The history of how v2.0.1 was built is in git.
       of a top-level module (`module k (input int a [0]);`) is not reported (LRM
       7.4.2). slang reports it. Sizes in ports of other instances, variables,
       typedefs, formals and parameters are.
-- [ ] `bugfix/udp-overlapping-rows`: two UDP table rows that cover the same
-      inputs and edges through `?`, `b`, `-` or an edge shorthand (`r`, `p`,
-      `*`, `(0?)`) with different outputs are not reported; only identical
-      rows are (LRM 29.3.4). slang reports them (`-Wudp-row-conflict`). Test:
-      `lrm/ch29/29.3.4-udp-overlapping-rows.sv`; the slang corpus cases with
-      the `slang-corpus/primitive-rules` reason cover more forms.
+- [x] `bugfix/udp-overlapping-rows`: compare intersecting input levels, edges
+      and current states, with `-` holding that state (LRM 29.3.4, 29.3.6).
+      Level-sensitive entries can override edge-sensitive entries (LRM 29.9).
 - [x] `bugfix/macro-argument-substitution`: the tokens of a macro expansion
       keep where its text has white space and new lines, instead of taking it
       from where each token was written (LRM 22.5.1). So a macro use in an

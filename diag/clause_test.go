@@ -18,7 +18,7 @@ import (
 // The limits of this tool, which no clause of the standard speaks of.
 var noClause = map[string]bool{
 	"CodeInternalError": true, "CodeConstantLimit": true, "CodeInstanceLimit": true,
-	"CodeInstantiationDepth": true, "CodeGenerateLimit": true, "CodeUnknownTop": true, "CodeNoTop": true,
+	"CodeInstantiationDepth": true, "CodeGenerateLimit": true, "CodeUDPOverlapLimit": true, "CodeUnknownTop": true, "CodeNoTop": true,
 }
 
 var clauseForm = regexp.MustCompile(`^([0-9]+(\.[0-9]+)+|[A-N](\.[0-9]+)*)(, ([0-9]+(\.[0-9]+)+|[A-N](\.[0-9]+)*))*$`)

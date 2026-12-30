@@ -141,6 +141,7 @@ const (
 	CodeRecursiveInstantiation = "recursive-instantiation"
 	CodeInstantiationDepth     = "instantiation-depth"
 	CodeInstanceLimit          = "instance-limit"
+	CodeUDPOverlapLimit        = "udp-overlap-limit"
 	CodeGenerateLimit          = "generate-limit"
 	CodeUnknownTop             = "unknown-top"
 	CodeNoTop                  = "no-top"
@@ -202,6 +203,7 @@ var Known = map[string]string{
 	CodeRecursiveInstantiation: "a module instantiates itself with the same parameters",
 	CodeInstantiationDepth:     "the hierarchy is nested deeper than the limit",
 	CodeInstanceLimit:          "the design has more instances than the limit",
+	CodeUDPOverlapLimit:        "primitive table overlap checking exceeded its work limit",
 	CodeGenerateLimit:          "a generate loop runs more iterations than the limit",
 	CodeUnknownTop:             "a requested top module is not defined",
 	CodeNoTop:                  "the design has no module that nothing instantiates",
