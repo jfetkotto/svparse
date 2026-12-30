@@ -7,7 +7,8 @@ import (
 )
 
 // LexCache holds the lexed form of included files, by path, for the calls of
-// one design. A file counts as the same while its text is.
+// one design. A request for comments re-lexes an unchanged file if the
+// previous call skipped comment collection.
 type LexCache struct{ files sync.Map } // path -> *lexedFile
 
 type lexedFile struct {
@@ -15,6 +16,9 @@ type lexedFile struct {
 	toks     []Token
 	comments []Comment
 	errs     []lexer.Error
+
+	// A nil comments slice can also mean the file has no comments.
+	commentsCollected bool
 
 	// bodies is the body of each define in toks that spans lines, by the
 	// index its body starts at: the same header's defines are read again
@@ -40,7 +44,7 @@ func (p *preprocessor) lexInclude(file, text string) (toks []Token, f *lexedFile
 		return p.lexToTokens(file, text), nil
 	}
 	if v, ok := p.lexed.files.Load(file); ok {
-		if f := v.(*lexedFile); f.text == text {
+		if f := v.(*lexedFile); f.text == text && (!p.keepComments || f.commentsCollected) {
 			if p.keepComments {
 				p.comments = append(p.comments, f.comments...)
 			}
@@ -50,10 +54,10 @@ func (p *preprocessor) lexInclude(file, text string) (toks []Token, f *lexedFile
 			return f.toks, f
 		}
 	}
-	// Lex into a scratch preprocessor's fields, to keep what it reports.
+	// Build a new entry since other callers may still be reading the old one.
 	before, nc := len(p.errs), len(p.comments)
 	toks = p.lexToTokens(file, text)
-	f = &lexedFile{text: text, toks: toks}
+	f = &lexedFile{text: text, toks: toks, commentsCollected: p.keepComments}
 	f.comments = append(f.comments, p.comments[nc:]...)
 	for _, e := range p.errs[before:] {
 		f.errs = append(f.errs, lexer.Error{Line: e.Line, Character: e.Character, Message: e.Message, Clause: e.Clause})

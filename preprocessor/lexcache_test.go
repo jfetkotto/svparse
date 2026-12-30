@@ -7,6 +7,45 @@ import (
 	"testing"
 )
 
+func TestLexCacheKeepComments(t *testing.T) {
+	const src = "// root\n`include \"defs.svh\"\nwire [`W-1:0] w;\n"
+	const header = "`define W 8\nwire a; /* first */\n"
+	const edited = "`define W 16\n\n  // edited\nwire b; /* unfinished"
+	check := func(cache *LexCache, text string, keep bool) {
+		t.Helper()
+		r := &fakeResolver{files: map[string]string{"defs.svh": text}}
+		opts := Options{KeepComments: keep, RecordReferences: true}
+		want := PreprocessDetailed("root.sv", src, r, opts)
+		opts.Lexed = cache
+		got := PreprocessDetailed("root.sv", src, r, opts)
+		if !reflect.DeepEqual(got.Comments, want.Comments) {
+			t.Errorf("KeepComments=%t: comments %+v, want %+v", keep, got.Comments, want.Comments)
+			return
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("KeepComments=%t, header %q: cached %+v, fresh %+v", keep, text, got, want)
+		}
+	}
+	for _, first := range []bool{false, true} {
+		for _, second := range []bool{false, true} {
+			cache := &LexCache{}
+			for _, text := range []string{header, edited} {
+				check(cache, text, first)
+				check(cache, text, second)
+				check(cache, text, true)
+			}
+		}
+	}
+
+	cache := &LexCache{}
+	check(cache, header, false)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() { check(cache, header, i%2 == 0) })
+	}
+	wg.Wait()
+}
+
 // A header's defines are read again for every file that includes it; with a
 // LexCache a body that spans lines is collected once and shared, and one that
 // does not is the cached tokens themselves. Neither may change what a file
