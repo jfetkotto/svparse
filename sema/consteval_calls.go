@@ -42,6 +42,13 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 	}
 	switch n.Name {
+	case "$shortrealtobits", "$bitstoshortreal":
+		// systemArity already reported a bad count (LRM 20.5). Omitted
+		// arguments count in the source but are absent from n.Args.
+		call, ok := n.src.(*ast.Call)
+		if !ok || len(call.Args) != 1 || len(n.Args) != 1 {
+			return Const{}, false
+		}
 	case "$bits":
 		// A size past the integer $bits returns is a limit of this tool, not
 		// one of LRM 20.6.2. Binding the call reported it too, unless the
@@ -179,12 +186,12 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 		}
 		return intConst(svint.FromUint64(64, math.Float64bits(b.conv(args[0], typeReal).Real))), true
 	case "$shortrealtobits":
-		if !need(1) || args[0].Invalid() || args[0].Kind != ConstInt && args[0].Kind != ConstReal {
+		if args[0].Invalid() || args[0].Kind != ConstInt && args[0].Kind != ConstReal {
 			return Const{}, false
 		}
 		return intConst(svint.FromUint64(32, uint64(shortrealBits(args[0])))), true
 	case "$bitstoshortreal":
-		if !need(1) || args[0].Kind != ConstInt || args[0].Invalid() {
+		if args[0].Kind != ConstInt || args[0].Invalid() {
 			return Const{}, false
 		}
 		u, _ := b.convAssign(args[0], typeInt).Int.AsUnsigned().Uint64()

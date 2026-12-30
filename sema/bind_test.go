@@ -171,6 +171,19 @@ func TestShortrealConversions(t *testing.T) {
 	}
 }
 
+func TestShortrealConversionArity(t *testing.T) {
+	m, s := ctxScope(t, "")
+	for _, name := range []string{"$shortrealtobits", "$bitstoshortreal"} {
+		for _, args := range []string{"()", "(1, 2)", "(1,)"} {
+			expr := name + args
+			got, ds := evalStr(t, m, s, expr, nil)
+			if !got.Invalid() || len(ds) != 1 || ds[0].Code != diag.CodeArgumentCount || ds[0].Clause != "20.5" {
+				t.Errorf("%s = %v, diagnostics %v, want only an argument count error (LRM 20.5)", expr, got, ds)
+			}
+		}
+	}
+}
+
 func TestRealStringAndMixedEvaluation(t *testing.T) {
 	m, s := ctxScope(t, "")
 	reals := map[string]float64{
