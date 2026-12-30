@@ -138,6 +138,14 @@ type loopVar struct {
 	val sema.Const
 }
 
+// evalGenvar applies the integer assignment context before checking for x or z.
+// Bits discarded on assignment are not part of the genvar (LRM 27.4, 6.11.2).
+func (e *elaborator) evalGenvar(sc *sema.Scope, expr ast.Expr, env *sema.Env) (sema.Const, bool) {
+	c, ds := e.model.EvalAssign(sc, sema.NewIntegral(sema.BaseInteger), expr, env)
+	e.addAll(ds)
+	return c, len(ds) == 0 && !isEmpty(c) && c.Kind == sema.ConstInt
+}
+
 func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 	if _, ok := e.model.ScopeOf(g.Body); !ok {
 		return
@@ -149,8 +157,8 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		return
 	}
 	env := n.Env
-	c, ok := e.evalIn(n, header, g.Init, env)
-	if !ok || c.Kind != sema.ConstInt {
+	c, ok := e.evalGenvar(header, g.Init, env)
+	if !ok {
 		return
 	}
 	cur := c
@@ -158,8 +166,9 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		if e.cancelled() {
 			return
 		}
-		if iter >= e.opts.MaxGenerateIters {
-			e.errorf(diag.CodeGenerateLimit, "", g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
+		// LRM 27.4 forbids x or z even when the condition would end the loop.
+		if !cur.Int.IsKnown() {
+			e.errorf(diag.CodeNotConstant, "27.4", g.Pos(), "genvar %q contains x or z", g.Var)
 			return
 		}
 		iterEnv := e.newEnv(env.Params, env.Genvars.With(gv, cur), env.Types)
@@ -168,13 +177,17 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 		if !ok || !truthy(cond) {
 			return
 		}
+		if iter >= e.opts.MaxGenerateIters {
+			e.errorf(diag.CodeGenerateLimit, "", g.Pos(), "generate loop over %q ran more than %d iterations", g.Var, e.opts.MaxGenerateIters)
+			return
+		}
 		idx, ok := cur.Int64()
 		if !ok {
 			e.errorf(diag.CodeNotConstant, "27.4", g.Pos(), "genvar %q is not a known integer", g.Var)
 			return
 		}
 		e.block(n, sc, g.Body, &loopVar{gv, cur}, "["+strconv.FormatInt(idx, 10)+"]")
-		next, ok := e.step(n, header, g, gv, iterEnv)
+		next, ok := e.step(header, g, iterEnv)
 		if !ok {
 			return
 		}
@@ -183,7 +196,7 @@ func (e *elaborator) generateFor(n *Node, sc *sema.Scope, g *ast.GenerateFor) {
 }
 
 // step computes the genvar's next value from the loop's iteration statement.
-func (e *elaborator) step(n *Node, sc *sema.Scope, g *ast.GenerateFor, gv *sema.Symbol, env *sema.Env) (sema.Const, bool) {
+func (e *elaborator) step(sc *sema.Scope, g *ast.GenerateFor, env *sema.Env) (sema.Const, bool) {
 	var expr ast.Expr
 	ident := &ast.Ident{Name: g.Var}
 	ident.SetPos(g.Pos())
@@ -217,11 +230,7 @@ func (e *elaborator) step(n *Node, sc *sema.Scope, g *ast.GenerateFor, gv *sema.
 		e.errorf(diag.CodeNotConstant, "27.4", g.Pos(), "the iteration of a generate loop must assign its genvar")
 		return sema.Const{}, false
 	}
-	c, ok := e.evalIn(n, sc, expr, env)
-	if !ok || c.Kind != sema.ConstInt {
-		return sema.Const{}, false
-	}
-	return c, true
+	return e.evalGenvar(sc, expr, env)
 }
 
 // block elaborates one generate block as a child of n: a selected branch, a
