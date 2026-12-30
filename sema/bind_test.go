@@ -234,6 +234,29 @@ func TestMathAndConversionArity(t *testing.T) {
 	}
 }
 
+func TestOmittedNamedMathArgument(t *testing.T) {
+	m, s := ctxScope(t, "")
+	for _, expr := range []string{"$acos(.x())", "$atan2(.y(1.0), .x())"} {
+		got, ds := evalStr(t, m, s, expr, nil)
+		if !got.Invalid() || len(ds) != 1 || ds[0].Code != diag.CodeArgumentCount || ds[0].Clause != "20.8.2" {
+			t.Errorf("%s = %v, diagnostics %v, want only an argument count error (LRM 20.8.2)", expr, got, ds)
+		}
+	}
+}
+
+func TestBadMathArityReportsArgumentEvaluationErrors(t *testing.T) {
+	m, s := ctxScope(t, "")
+	got, ds := evalStr(t, m, s, "$sin($signed(1.5), 2.0)", nil)
+	var count, operand bool
+	for _, d := range ds {
+		count = count || d.Code == diag.CodeArgumentCount && d.Clause == "20.8.2"
+		operand = operand || d.Code == diag.CodeNotConstant && strings.Contains(d.Message, "$signed")
+	}
+	if !got.Invalid() || len(ds) != 2 || !count || !operand {
+		t.Fatalf("got %v, diagnostics %v, want both the arity and operand errors", got, ds)
+	}
+}
+
 func TestRealStringAndMixedEvaluation(t *testing.T) {
 	m, s := ctxScope(t, "")
 	reals := map[string]float64{

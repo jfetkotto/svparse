@@ -41,14 +41,6 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			n = &now
 		}
 	}
-	if want, exact := exactSystemArity(n.Name); exact {
-		// Binding already reported the arity error. Omitted arguments
-		// count in the source but are absent from the bound arguments.
-		call, ok := n.src.(*ast.Call)
-		if !ok || len(call.Args) != want || len(n.Args) != want {
-			return Const{}, false
-		}
-	}
 	switch n.Name {
 	case "$bits":
 		// A size past the integer $bits returns is a limit of this tool, not
@@ -98,6 +90,14 @@ func (b *binder) evalCall(n *BCall) (Const, bool) {
 			}
 		}
 		args[i] = c
+	}
+	if want, exact := exactSystemArity(n.Name); exact {
+		// Binding already reported the arity error. Omitted arguments
+		// count in the source but are absent from the bound arguments.
+		call, ok := n.src.(*ast.Call)
+		if !ok || len(call.Args) != want || len(n.Args) != want {
+			return Const{}, false
+		}
 	}
 	need := func(k int) bool {
 		if len(args) < k {

@@ -134,7 +134,8 @@ func (b *binder) systemArity(e ast.Expr, name string, args []ast.Expr) {
 	default:
 		if _, exact := exactSystemArity(name); exact {
 			for i, arg := range args {
-				if _, omitted := arg.(*ast.Empty); omitted {
+				_, empty := arg.(*ast.Empty)
+				if named, isNamed := arg.(*ast.NamedArg); empty || isNamed && named.Value == nil {
 					b.errorf(diag.CodeArgumentCount, systemClause(name), e.Pos(), "%s needs a value for argument %d", name, i+1)
 					return
 				}
