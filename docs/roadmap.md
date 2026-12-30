@@ -65,6 +65,11 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/top-level-module-named-as-a-nested-one`: an instance of a nested
       module leaves a same-named top-level module eligible as a root
       (LRM 23.3.1, 23.4).
+- [ ] `bugfix/bind-nested-instance-suppresses-root`: with a global `leaf`
+      and a nested `leaf(input logic x)` in `outer`,
+      `bind outer leaf u(1'b0);` suppresses the global `leaf` as a root.
+      The bind places `u` in `outer`, where it instantiates the nested
+      definition (LRM 23.3.1, 23.4, 23.11).
 - [x] `bugfix/size-checks-with-the-defaults`: sizes and values that rest on a
       parameter are judged with those of each instance, selected generate block
       and specialization, not the defaults (LRM 23.10): assignment patterns (LRM
