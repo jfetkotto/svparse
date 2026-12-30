@@ -65,7 +65,13 @@ func (c *nameChecker) udpRules(n *ast.UDP) {
 			}
 		}
 	}
-	overlaps := udpOverlapCheck{remaining: 1 << 24, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
+	overlaps := udpOverlapCheck{
+		remaining: 1 << 24,
+		groups:    make(map[udpOverlapKey]*udpOverlapGroup),
+		// Direct coverage covers the input counts a tool must support
+		// (LRM 29.3.2). Small tables need only a few trie nodes.
+		dense: inputs <= 10 && len(n.Rows) > 256,
+	}
 	for i := range n.Rows {
 		r := &n.Rows[i]
 		if len(r.Inputs) != inputs {
@@ -199,9 +205,81 @@ func (g *udpOverlapGroup) insert(fields []byte, output uint8) {
 	g.root.insert(fields, output)
 }
 
+// udpCoverage stores concrete input combinations for one edge and current
+// state. Up to three inputs fit in a word: even with one edge there are at
+// most 6*3*3 combinations. The other inputs select the word.
+type udpCoverage struct {
+	radices [10]int
+	words   [][3]uint64 // one bitset for each output
+}
+
+func newUDPCoverage(inputs, edge int) *udpCoverage {
+	c := &udpCoverage{}
+	words := 1
+	for i := range inputs {
+		c.radices[i] = 3
+		if i == edge {
+			c.radices[i] = 6
+		}
+		if i >= 3 {
+			words *= c.radices[i]
+		}
+	}
+	c.words = make([][3]uint64, words)
+	return c
+}
+
+func (c *udpCoverage) add(fields []byte, edge int, output uint8) bool {
+	if edge >= 0 {
+		// Pack the six off-diagonal transitions into consecutive bits.
+		var packed [10]byte
+		copy(packed[:], fields)
+		m := packed[edge]
+		packed[edge] = m>>1&7 | m>>2&56
+		fields = packed[:len(fields)]
+	}
+	var word uint64 = 1
+	stride := 1
+	low := min(3, len(fields))
+	for i, mask := range fields[:low] {
+		var next uint64
+		for j := range c.radices[i] {
+			if mask&(1<<j) != 0 {
+				next |= word << (j * stride)
+			}
+		}
+		stride *= c.radices[i]
+		word = next
+	}
+
+	conflict := false
+	var visit func(int, int)
+	visit = func(i, index int) {
+		if i == len(fields) {
+			for j := range c.words[index] {
+				if output == 1<<j {
+					c.words[index][j] |= word
+				} else if c.words[index][j]&word != 0 {
+					conflict = true
+				}
+			}
+			return
+		}
+		for j := range c.radices[i] {
+			if fields[i]&(1<<j) != 0 {
+				visit(i+1, index*c.radices[i]+j)
+			}
+		}
+	}
+	visit(low, 0)
+	return conflict
+}
+
 type udpOverlapCheck struct {
 	remaining int
 	groups    map[udpOverlapKey]*udpOverlapGroup
+	dense     bool
+	coverage  map[udpOverlapKey]*udpCoverage
 }
 
 // intersects examines only compatible prefixes and skips subtrees whose
@@ -288,6 +366,18 @@ func (c *udpOverlapCheck) add(r *ast.UDPRow) bool {
 		switch output {
 		case 1, 2, 4:
 		default:
+			continue
+		}
+		if c.dense {
+			if c.coverage == nil {
+				c.coverage = make(map[udpOverlapKey]*udpCoverage)
+			}
+			coverage := c.coverage[key]
+			if coverage == nil {
+				coverage = newUDPCoverage(len(fields), key.edge)
+				c.coverage[key] = coverage
+			}
+			conflict = coverage.add(fields, key.edge, output) || conflict
 			continue
 		}
 		group := c.groups[key]

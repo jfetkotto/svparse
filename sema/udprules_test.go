@@ -41,12 +41,14 @@ func TestUDPRowOverlap(t *testing.T) {
 				return &ast.UDPRow{Inputs: inputs, Current: fields[1], Next: fields[2]}
 			}
 			a, b := makeRow(tc.first), makeRow(tc.second)
-			for range 2 {
-				c := udpOverlapCheck{remaining: 1024, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
-				if c.add(a) || c.add(b) != tc.conflict {
-					t.Fatalf("overlap of %v and %v, want conflict %t", a, b, tc.conflict)
+			for _, dense := range []bool{false, true} {
+				for range 2 {
+					c := udpOverlapCheck{remaining: 1024, dense: dense, groups: make(map[udpOverlapKey]*udpOverlapGroup)}
+					if c.add(a) || c.add(b) != tc.conflict {
+						t.Fatalf("overlap of %v and %v, want conflict %t", a, b, tc.conflict)
+					}
+					a, b = b, a
 				}
-				a, b = b, a
 			}
 		})
 	}
@@ -111,6 +113,28 @@ func TestUDPRowOverlapPrunesByLaterInput(t *testing.T) {
 		for _, last := range []string{"0", "1"} {
 			fields[8] = last
 			if c.add(&ast.UDPRow{Inputs: fields, Next: last}) || c.remaining <= 0 {
+				t.Fatalf("disjoint row %v caused a conflict or exceeded budget", fields)
+			}
+		}
+	}
+}
+
+func TestUDPRowOverlapKeepsDisjointWildcardCombinations(t *testing.T) {
+	// Opposing outputs use both levels in each suffix column, but the
+	// complete suffix pairs are disjoint.
+	c := udpOverlapCheck{remaining: 1 << 24, dense: true}
+	const symbols = "0b?"
+	fields := make([]string, 9)
+	for i := range 1500 {
+		v := i
+		for j := range 7 {
+			fields[j] = symbols[v%3 : v%3+1]
+			v /= 3
+		}
+		for j := range 4 {
+			fields[7], fields[8] = strconv.Itoa(j/2), strconv.Itoa(j%2)
+			output := strconv.Itoa(j/2 ^ j%2)
+			if c.add(&ast.UDPRow{Inputs: fields, Next: output}) || c.remaining <= 0 {
 				t.Fatalf("disjoint row %v caused a conflict or exceeded budget", fields)
 			}
 		}
