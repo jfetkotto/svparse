@@ -729,6 +729,11 @@ func (b *binder) systemCall(e ast.Expr, name string, args []ast.Expr) BoundExpr 
 	case "$shortrealtobits":
 		n.typ = intT(32, false, false)
 	case "$bitstoshortreal":
+		// The 32-bit argument supplies the width even to operations
+		// inside the bit pattern (LRM 20.5, 11.8.2).
+		if len(n.Args) != 0 {
+			widenTo(typeInt, n.Args[0])
+		}
 		n.typ = typeShortr
 	case "$typename", "$sformatf", "$psprintf":
 		n.typ = String

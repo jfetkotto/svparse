@@ -17,6 +17,11 @@ note under it. The history of how v2.0.1 was built is in git.
 
 ## Next
 
+- [x] `bugfix/shortreal-constant-conversions`: evaluate `$shortrealtobits`
+      and `$bitstoshortreal` in constant expressions (LRM 11.2.1, 20.5).
+- [ ] `bugfix/shortreal-precision`: a `shortreal` parameter initialized with
+      `16777217.0` keeps the precision of a real instead of rounding to
+      `16777216.0` (LRM 6.12).
 - [x] `bugfix/include-cache-comments`: an included file cached without
       comments is lexed again when a later call requests them. Calls sharing
       a `LexCache` agree with uncached preprocessing for either setting.
