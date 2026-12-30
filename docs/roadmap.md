@@ -303,6 +303,14 @@ note under it. The history of how v2.0.1 was built is in git.
       value to see that the two overlap, and that value also says that only one is
       run. That follows from the rule in `sema/driverguards.go`; the literal text
       (LRM 9.2.2.4) leans to an error. slang reports neither.
+- [ ] `bugfix/drivers-in-a-loop-that-a-break-ends`: a loop whose own condition holds
+      for more than 65536 iterations is not worked out, though a `break` ends it
+      early (`counted` in `sema/driverloops.go`), so a conflict in `for (int i = 0; i
+      < 100000; i++) begin if (i == 16) break; v[i] = d; end` is missed (LRM 6.5).
+      slang reports it.
+- [ ] `perf/drivers-in-a-loop-with-many-jumps`: the time for a variable with a conflict
+      grows with the square of the number of jumps in a procedural loop, such as
+      `if (i == k) v[i] <= d; else if (x) continue;` repeated 2000 times.
 - [ ] `bugfix/drivers-past-a-limit`: what loops write is worked out up to a limit
       (`sema/driverindex.go`), and a conflict past it is missed. Each assignment in
       the source, and each call that leads to one, has 4K units of work over all
@@ -372,9 +380,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [ ] `bugfix/drivers-by-a-stream`: a streaming concatenation that is the target,
       `{<<{v}} = s`, is not taken to write v, in a procedure or a continuous
       assignment (LRM 6.5, 9.2.2.2, 11.4.14.3). slang reports it.
-- [ ] `bugfix/drivers-by-an-output-argument`: a variable given to an `output` or
-      `inout` argument of a task or function, `initial t(v);`, is not taken for
-      assigned by the caller (LRM 6.5, 9.2.2.2, 13.5). slang reports it.
+- [ ] `bugfix/drivers-by-an-output-argument`: a variable given to an `output`,
+      `inout` or `ref` argument of a task or function, `initial t(v);`, is not taken
+      for assigned by the caller (LRM 6.5, 9.2.2.2, 13.5). slang reports it.
 - [ ] `bugfix/drivers-in-a-checker`: two drivers of a variable of a checker, such as
       two always_ff or an always_ff and an `assign`, are not compared (LRM 17.5,
       17.7). slang reports them.
