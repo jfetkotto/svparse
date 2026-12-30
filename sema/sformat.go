@@ -160,7 +160,8 @@ func formatOne(verb byte, v Const, width, prec int) (string, bool) {
 	}
 	switch verb {
 	case 'c':
-		return string(rune(byteOf(n))), true
+		// A string character is one byte, even above 127 (LRM 6.16, 21.2.1.1).
+		return string([]byte{byteOf(n)}), true
 	case 't':
 		// A time, in the format $timeformat has not changed: decimal, in a
 		// field of 20 (LRM 21.2.1.3, 20.4.3).
