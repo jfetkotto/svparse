@@ -13,4 +13,6 @@ module m;
   if (arg(16777217.0) != 16777216.0) $error("shortreal argument");
   if (ret() != 16777216.0) $error("shortreal return");
   if (real'(16777217.0) != 16777217.0) $error("real precision");
+  localparam Wide = shortreal'(0 ? {150000{8'h41}} : 64'h1000001000000001);
+  if ($shortrealtobits(Wide) !== 32'h5d800001) $error("wide integral conversion");
 endmodule

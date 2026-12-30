@@ -146,15 +146,18 @@ function automatic shortreal ret();
 endfunction
 `)
 	for expr, want := range map[string]float64{
-		"P":                    16777216.0,
-		"Q":                    0x1.000002p60,
-		"shortreal'(16777217)": 16777216.0,
-		"arg(16777217.0)":      16777216.0,
-		"ret()":                16777216.0,
-		"shortreal'(1.5e-45)":  0x1p-149,
-		"shortreal'(1.0e40)":   math.Inf(1),
-		"shortreal'(-1.0e-50)": math.Copysign(0, -1),
-		"real'(16777217.0)":    16777217.0,
+		"P": 16777216.0,
+		"Q": 0x1.000002p60,
+		"shortreal'(0 ? {150000{8'h41}} : 64'h1000001000000001)": 0x1.000002p60,
+		"shortreal'({150000{8'h41}})":                            math.Inf(1),
+		"shortreal'({{149999{8'h00}}, 64'h1000001000000001})":    0x1.000002p60,
+		"shortreal'(16777217)":                                   16777216.0,
+		"arg(16777217.0)":                                        16777216.0,
+		"ret()":                                                  16777216.0,
+		"shortreal'(1.5e-45)":                                    0x1p-149,
+		"shortreal'(1.0e40)":                                     math.Inf(1),
+		"shortreal'(-1.0e-50)":                                   math.Copysign(0, -1),
+		"real'(16777217.0)":                                      16777217.0,
 	} {
 		got := mustEval(t, m, s, expr)
 		if got.Kind != ConstReal || math.Float64bits(got.Real) != math.Float64bits(want) {

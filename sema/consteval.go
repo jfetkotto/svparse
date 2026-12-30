@@ -1096,7 +1096,7 @@ func (b *binder) conv(c Const, t Type) Const {
 		// before storing the result in the evaluator's float64 container.
 		if realType.Kind == KindShortreal {
 			if c.wide != 0 {
-				c = realConst(wideReal(c))
+				c = shortrealWideOperand(c)
 			}
 			if c.Kind == ConstReal || c.Kind == ConstInt && c.Int.Valid() {
 				return realConst(shortrealFromBits(shortrealBits(c)))
