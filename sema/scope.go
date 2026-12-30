@@ -311,9 +311,6 @@ type Model struct {
 	// visible where they are written; see UpwardRefs.
 	upward map[ast.Expr]UpwardRef
 
-	// conditional holds the scopes of generate blocks that are a branch of a
-	// generate if or case: whether they exist depends on the parameters.
-	conditional map[*Scope]bool
 	// nestedScopes holds those of the modules, interfaces and programs declared
 	// inside another (LRM 23.4).
 	nestedScopes map[*Scope]bool
@@ -342,6 +339,14 @@ type Model struct {
 	openEnums, enumPlaces sync.Map
 	depends               sync.Map // dependKey, *ast.ParamOverride or *ast.Parameter to *dependence
 	bodies                sync.Map // *Scope to what OutOfBlockBodies found in it, by class
+	// drivers holds what each design element writes, by its scope (see
+	// elementDrivers).
+	drivers sync.Map // *Scope to *driversEntry
+	// names holds the names written in each file, if the model was made from another (see
+	// affected).
+	names sync.Map // *ast.File to map[nameKey]bool
+	// reading holds what readsOutside found of each function, which the text says.
+	reading sync.Map // *Symbol to bool
 }
 
 // pendingMethod is an out-of-block method definition "function C::m", whose
@@ -520,14 +525,6 @@ func buildModel(c *Compilation) *Model {
 				m.construct[sym] = k
 			}
 		}
-		for s := range pm.conditional {
-			if keep(s) {
-				if m.conditional == nil {
-					m.conditional = map[*Scope]bool{}
-				}
-				m.conditional[s] = true
-			}
-		}
 		for s := range pm.nestedScopes {
 			if keep(s) {
 				m.noteNested(s)
@@ -637,6 +634,9 @@ func buildModel(c *Compilation) *Model {
 	m.resolvePending()
 	m.ownNotedEnums()
 	m.findBases()
+	if pm != nil {
+		m.keepDrivers(pm)
+	}
 	m.ref.p.Store(m)
 	return m
 }
@@ -1265,24 +1265,18 @@ func (m *Model) declareSubroutine(s *Scope, kind SymKind, n ast.Decl, name, clas
 func (m *Model) genConstruct(s *Scope, d ast.Decl) {
 	s.anon++
 	k := s.anon
-	var walk func(d ast.Decl, branch bool)
-	walk = func(d ast.Decl, branch bool) {
+	var walk func(d ast.Decl)
+	walk = func(d ast.Decl) {
 		switch n := d.(type) {
 		case *ast.GenerateBlock:
 			m.openGenerate(s, n, n.Label, k, nil)
-			if child := m.nodes[n]; branch && child != nil {
-				if m.conditional == nil {
-					m.conditional = map[*Scope]bool{}
-				}
-				m.conditional[child] = true
-			}
 		case *ast.GenerateIf:
 			if n.Cond != nil {
 				m.declareEnums(s, n.Cond) // outside the blocks, as all of the header is
 			}
-			walk(n.Then, true)
+			walk(n.Then)
 			if n.Else != nil {
-				walk(n.Else, true)
+				walk(n.Else)
 			}
 		case *ast.GenerateCase:
 			if n.Expr != nil {
@@ -1292,7 +1286,7 @@ func (m *Model) genConstruct(s *Scope, d ast.Decl) {
 				for _, x := range n.Items[i].Exprs {
 					m.declareEnums(s, x)
 				}
-				walk(n.Items[i].Body, true)
+				walk(n.Items[i].Body)
 			}
 		case *ast.GenerateFor:
 			m.openGenerate(s, n.Body, n.Body.Label, k, n)
@@ -1309,7 +1303,7 @@ func (m *Model) genConstruct(s *Scope, d ast.Decl) {
 			}
 		}
 	}
-	walk(d, false)
+	walk(d)
 }
 
 // openGenerate opens the scope of one generate block of construct k; loop is

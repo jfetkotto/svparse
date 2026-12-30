@@ -555,7 +555,7 @@ func (it *interp) truthy(sc *Scope, e ast.Expr) (bool, bool) {
 	if !ok {
 		return false, false
 	}
-	return svint.Truth(truth(c)) == svint.Bit1, true
+	return logical(c) == svint.Bit1, true
 }
 
 // exec runs one statement. The second result is false if evaluation had to

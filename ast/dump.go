@@ -97,7 +97,7 @@ func describe(n Node) (head string, kids []Node) {
 		}
 		return h, concat(values(n.Params), decls(n.Body))
 	case *Package:
-		return "package " + n.Name, decls(n.Body)
+		return "package " + n.Name + flag(n.Lifetime != "", n.Lifetime), decls(n.Body)
 	case *Constraint:
 		return "constraint " + scoped(n.Scope, n.Name) + flag(n.Prototype, "prototype") + attr("override", n.Override) + flag(n.Final, "final"), items(n.Items)
 	case *ConstraintExpr:

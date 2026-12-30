@@ -1,21 +1,20 @@
 package sema
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/svparse/v2/ast"
-	"github.com/jfetkotto/svparse/v2/internal/ident"
-	"github.com/jfetkotto/svparse/v2/svint"
+	"github.com/jfetkotto/svparse/v2/diag"
 )
 
 // Which part of a variable a write covers, so that two writes of parts are
 // compared (LRM 11.5.3): "a[0]" twice conflicts, "a[0]" and "a[1]" do not.
 // slang unrolls loops to find the elements each iteration writes; here an index
 // with a loop variable takes every value the loop gives it.
-
-// maxIndexValues bounds the values an index is worked out for.
-const maxIndexValues = 4096
 
 // span is an inclusive range of indexes.
 type span struct{ lo, hi int64 }
@@ -28,10 +27,14 @@ type step struct {
 	spans   []span
 	end     bool
 	unknown bool
+	// sel is the select, for one that is unknown, and genvar the one that is its
+	// index, if it is one alone.
+	sel    ast.Expr
+	genvar *Symbol
 }
 
-// writePath is the steps of e, a write of part of a variable.
-func (c *checker) writePath(s *Scope, e ast.Expr) []step {
+// selects is the selects in e, a write of part of a variable, from the variable out.
+func selects(e ast.Expr) []ast.Expr {
 	var chain []ast.Expr
 	for x := e; ; {
 		switch y := x.(type) {
@@ -53,95 +56,202 @@ func (c *checker) writePath(s *Scope, e ast.Expr) []step {
 		}
 		break
 	}
+	slices.Reverse(chain)
+	return chain
+}
+
+// writePath is the steps of e, a write of part of a variable.
+func (c *checker) writePath(s *Scope, e ast.Expr) []step {
 	var path []step
-	for i := len(chain) - 1; i >= 0; i-- {
-		var st step
-		switch x := chain[i].(type) {
-		case *ast.MemberSelect:
-			st.member = x.Member
-		case *ast.Index:
-			if !staticSelect(s, x.Index) {
-				st.end = true
-			} else if vs, ok := c.indexValues(s, x.Index); ok {
-				for _, v := range vs {
-					st.spans = append(st.spans, span{v, v})
-				}
-			} else {
-				st.unknown = true
-			}
-		case *ast.RangeSelect:
-			if !staticSelect(s, x.Left) || !staticSelect(s, x.Right) {
-				st.end = true
-			} else if sp, ok := c.rangeSpans(s, x); ok {
-				st.spans = sp
-			} else {
-				st.unknown = true
-			}
-		}
+	for _, x := range selects(e) {
+		st := c.selectStep(s, x)
 		path = append(path, st)
-		if st.end || st.unknown {
+		if st.end {
 			break
 		}
 	}
 	return path
 }
 
-// rangeSpans is the indexes a part-select covers, for each value of the loop
-// variables in it.
-func (c *checker) rangeSpans(s *Scope, x *ast.RangeSelect) ([]span, bool) {
+// selectStep is the step of the select e.
+func (c *checker) selectStep(s *Scope, e ast.Expr) step {
+	var es []ast.Expr
+	switch x := e.(type) {
+	case *ast.MemberSelect:
+		return step{member: x.Member}
+	case *ast.Index:
+		if !c.staticIndex(s, x.Index) {
+			return step{end: true}
+		}
+		if sym := genvarAlone(s, x.Index); sym != nil {
+			if v, ok := c.genvarValue(sym); ok {
+				return step{spans: []span{{v, v}}, genvar: sym}
+			}
+			return step{unknown: true, sel: e, genvar: sym}
+		}
+		es = []ast.Expr{x.Index}
+	case *ast.RangeSelect:
+		if !c.staticIndex(s, x.Left) || !c.staticIndex(s, x.Right) {
+			return step{end: true}
+		}
+		es = []ast.Expr{x.Left, x.Right}
+	}
 	var out []span
-	ok := c.eachLoopValue(s, []ast.Expr{x.Left, x.Right}, func(env *Env) bool {
-		l, lok := c.evalIndex(s, x.Left, env)
-		r, rok := c.evalIndex(s, x.Right, env)
-		if !lok || !rok {
-			return false
+	why := c.eachLoopValue(s, es, func(v []int64) bool {
+		sp, ok := selected(e, v)
+		if ok {
+			out = addSpan(out, sp)
 		}
-		switch x.Kind {
-		case ast.RangePlus:
-			r = l + r - 1
-		case ast.RangeMinus:
-			l, r = l-r+1, l
-		}
-		out = append(out, span{min(l, r), max(l, r)})
-		return true
-	})
-	return out, ok
-}
-
-// indexValues is the values index e takes, for each value of the loop
-// variables in it.
-func (c *checker) indexValues(s *Scope, e ast.Expr) ([]int64, bool) {
-	var out []int64
-	ok := c.eachLoopValue(s, []ast.Expr{e}, func(env *Env) bool {
-		v, ok := c.evalIndex(s, e, env)
-		out = append(out, v)
 		return ok
 	})
-	return out, ok
+	switch why {
+	case worked:
+		if out = joinSpans(out); c.evals.do(len(out)/spansPerWork) && spend(c.spans, len(out)) {
+			return step{spans: out, sel: e}
+		}
+	case varies, nestedLoop: // for the latter see walkLoops
+		return step{end: true}
+	}
+	return step{unknown: true, sel: e}
 }
 
-func (c *checker) evalIndex(s *Scope, e ast.Expr, env *Env) (int64, bool) {
-	if e == nil {
+// selected is the indexes that the select e covers with the values v of its index, or
+// of the two of a part-select. ok is false if those are none, an error of its own (LRM
+// 11.5.1).
+func selected(e ast.Expr, v []int64) (sp span, ok bool) {
+	x, isRange := e.(*ast.RangeSelect)
+	if !isRange {
+		return span{v[0], v[0]}, true
+	}
+	l, r := v[0], v[1]
+	if x.Kind != ast.RangeColon && (r <= 0 || r > maxIndex || l > maxIndex || l < -maxIndex) {
+		return span{}, false
+	}
+	switch x.Kind {
+	case ast.RangePlus:
+		r = l + r - 1
+	case ast.RangeMinus:
+		l, r = l-r+1, l
+	}
+	return span{min(l, r), max(l, r)}, true
+}
+
+// readsElsewhere reports whether n, written in s, names something of an interface
+// port or another instance. It has the value it is given there (LRM 25.3), and so is
+// not known without an instance, though it has a default.
+func (c *checker) readsElsewhere(s *Scope, n ast.Node) bool {
+	if _, ok := n.(*ast.Literal); ok {
+		return false
+	}
+	w := dependWalk{m: c.m, from: s, seen: map[*Symbol]bool{}}
+	w.walk(s, n)
+	return w.away || slices.ContainsFunc(w.todo, func(sym *Symbol) bool { return c.m.dependsOn(sym, true).away })
+}
+
+// genvarAlone is the genvar that e, an index written in s, names and nothing else.
+func genvarAlone(s *Scope, e ast.Expr) *Symbol {
+	if id, ok := unparen(e).(*ast.Ident); ok {
+		if sym := s.Lookup(id.Name).Symbol; sym != nil && sym.Kind == SymGenvar {
+			return sym
+		}
+	}
+	return nil
+}
+
+func (c *checker) genvarValue(sym *Symbol) (int64, bool) {
+	if c.in == nil {
 		return 0, false
 	}
-	if c.in != nil && c.in.undecided() {
-		if env == nil {
-			env = c.in.env
-		}
-		env.open = true
-	}
-	v, ds := c.m.eval(s, e, env, c.quiet)
-	if len(ds) != 0 || v.Kind != ConstInt || !v.Int.IsKnown() {
+	v, ok := c.in.env.genvar(sym)
+	if !ok || v.Kind != ConstInt || !v.Int.IsKnown() {
 		return 0, false
 	}
 	return v.Int64()
 }
 
-// eachLoopValue calls f with an environment for each combination of the values
-// of the loop variables named in es, or once with none if there are none. It
-// is false if a loop's values cannot be worked out, there are too many, or f
-// is false.
-func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func(*Env) bool) bool {
+// closePath is the path of w with the values of the checker's instance.
+func (c *checker) closePath(w *write) []step {
+	path := slices.Clone(w.path)
+	for i := range path {
+		if path[i].unknown {
+			if path[i] = c.selectStep(w.in, path[i].sel); path[i].unknown {
+				return path[:i+1] // what is below is of no use
+			}
+		}
+	}
+	return path
+}
+
+// isOpen reports whether something in path is not known.
+func isOpen(path []step) bool {
+	return slices.ContainsFunc(path, func(st step) bool { return st.unknown })
+}
+
+// maxIndex is more than any index of a vector or array there can be.
+const maxIndex = 1 << 40
+
+// joinSpans is the indexes of spans with those that adjoin or overlap as one,
+// which the loops that write a whole dimension come down to.
+func joinSpans(spans []span) []span {
+	if len(spans) < 2 {
+		return spans
+	}
+	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.lo, b.lo) })
+	out := spans[:1]
+	for _, sp := range spans[1:] {
+		last := &out[len(out)-1]
+		if sp.lo <= last.hi || sp.lo == last.hi+1 {
+			last.hi = max(last.hi, sp.hi)
+		} else {
+			out = append(out, sp)
+		}
+	}
+	return slices.Clone(out) // most often one is left of many
+}
+
+// evalIndex is the value of e in the checker's instance, or in env, one of it
+// with the values of loop variables.
+func (c *checker) evalIndex(s *Scope, e ast.Expr, env *Env) (int64, bool) {
+	v, why := c.indexValue(s, e, env)
+	return v, why == worked
+}
+
+// indexValue is evalIndex with why there is no value. It varies if e, which constancyOf
+// left open, turns out in the instance to be no constant expression: a variable of what
+// a generic interface port is connected to, say (LRM 25.3.3).
+func (c *checker) indexValue(s *Scope, e ast.Expr, env *Env) (int64, reason) {
+	open := c.in != nil && c.in.undecided()
+	if e == nil || open && c.readsElsewhere(s, e) {
+		return 0, undecided
+	}
+	if env == nil && c.in != nil {
+		env = c.in.env
+	}
+	v, ds := c.m.eval(s, e, env, c.quiet)
+	return c.indexOf(s, e, v, ds, open)
+}
+
+// indexOf is the value of e, written in s, where evaluating it gave v and ds.
+func (c *checker) indexOf(s *Scope, e ast.Expr, v Const, ds []diag.Diagnostic, open bool) (int64, reason) {
+	if len(ds) == 0 && v.Kind == ConstInt && v.Int.IsKnown() {
+		if i, ok := v.Int64(); ok {
+			return i, worked
+		}
+	}
+	if open {
+		return 0, undecided
+	}
+	if NeedsRun(ds) {
+		switch c.constancyOf(s, e, nil) {
+		case maybeConst, isVarying:
+			return 0, varies
+		}
+	}
+	return 0, noValue // or none that constant evaluation knows
+}
+
+// loopVars is the loop variables named in es, written in s.
+func loopVars(s *Scope, es []ast.Expr) []*Symbol {
 	var vars []*Symbol
 	for _, e := range es {
 		ast.Inspect(e, func(n ast.Node) bool {
@@ -158,174 +268,234 @@ func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func(*Env) bool) bool
 			return true
 		})
 	}
+	return vars
+}
+
+// valueWork is the units of work (see ownWork) that the evaluator takes for one value
+// of an index, and callWork if that calls a constant function. Plain arithmetic works
+// out plainPerWork values for one unit.
+const (
+	valueWork    = 2
+	spansPerWork = 4 // separate parts to be compared with those of other writes
+	callWork     = 4
+	plainPerWork = 32
+)
+
+// eachLoopValue calls f with the values of es for each combination of the values of
+// the loop variables named in them, or once if there are none. It returns why not, if
+// a value or a loop's values cannot be worked out or f is false.
+func (c *checker) eachLoopValue(s *Scope, es []ast.Expr, f func([]int64) bool) reason {
+	vars := loopVars(s, es)
+	got := make([]int64, len(es))
 	if len(vars) == 0 {
-		return f(nil)
+		for i, e := range es {
+			v, why := c.indexValue(s, e, nil)
+			if why != worked {
+				return why
+			}
+			got[i] = v
+		}
+		if !f(got) {
+			return noValue
+		}
+		return worked
 	}
-	values := make([][]int64, len(vars))
-	total := 1
+	in, why := c.iterations(vars)
+	if why != worked {
+		return why
+	}
+	plain := c.plainIndexes(s, es, vars)
+	n, cost := 0, valueWork
+	if slices.ContainsFunc(es, holdsCall) {
+		cost = callWork
+	}
+	if least := in.total / plainPerWork; !c.evals.has(least) || plain == nil && !c.evals.has(in.total*cost) {
+		return limited
+	}
+	for ok := true; ok; ok = in.next() {
+		is := plain != nil
+		for i := 0; is && i < len(plain); i++ {
+			got[i], is = plain[i].value(in.vals)
+		}
+		if n++; is {
+			if n%plainPerWork == 0 && !c.evals.do(1) {
+				return limited
+			}
+		} else {
+			if !c.evals.do(cost) {
+				return limited
+			}
+			for i, e := range es {
+				if got[i], why = in.index(s, e, len(vars)); why != worked {
+					return why
+				}
+			}
+		}
+		if !f(got) {
+			return noValue
+		}
+	}
+	return worked
+}
+
+// iteration is one combination of the values of loop variables. The environment and
+// what is bound in it are made once for all of them, as binding takes longer than
+// evaluating, and changed from one to the next.
+type iteration struct {
+	c      *checker // of an instance with the values, nil until it is needed
+	of     *checker
+	vars   []*Symbol
+	values []loopRun
+	at     []int
+	vals   []int64
+	total  int
+}
+
+// iterations is the first iteration of the loops of vars. The variables of one for loop
+// go together, "for (int i = 0, j = 0; ...)".
+func (c *checker) iterations(vars []*Symbol) (*iteration, reason) {
+	in := newIteration(c, vars)
+	in.total = 1
 	for i, v := range vars {
-		vs, ok := c.loopValues(v)
-		if !ok || len(vs) == 0 {
-			return false
+		r, why := c.loopValues(v)
+		if why != worked {
+			return nil, why
 		}
-		values[i] = vs
-		total *= len(vs)
-		if total > maxIndexValues {
-			return false
+		if len(r.values) == 0 {
+			return nil, noValue
 		}
-	}
-	idx := make([]int, len(vars))
-	for {
-		env := &Env{Vars: make(map[*Symbol]Const, len(vars))}
-		for i, v := range vars {
-			env.Vars[v] = intConst(svint.FromInt64(32, values[i][idx[i]]).AsSigned())
-		}
-		if !f(env) {
-			return false
-		}
-		k := 0
-		for ; k < len(idx); k++ {
-			idx[k]++
-			if idx[k] < len(values[k]) {
-				break
+		in.values[i] = r
+		if in.leads(i) == i {
+			total := int64(in.total) * int64(len(r.values))
+			if total > maxCombinations {
+				return nil, limited
 			}
-			idx[k] = 0
+			in.total = int(total)
 		}
-		if k == len(idx) {
-			return true
+		in.set(i, 0)
+	}
+	return in, worked
+}
+
+// maxCombinations bounds in.total, only so that it does not overflow: the work for
+// as many is more than there is.
+const maxCombinations = 1 << 28
+
+func newIteration(c *checker, vars []*Symbol) *iteration {
+	return &iteration{of: c, vars: vars, values: make([]loopRun, len(vars)), at: make([]int, len(vars)), vals: make([]int64, len(vars))}
+}
+
+// place makes v the variable at i, where another loop had one of its own.
+func (it *iteration) place(i int, v *Symbol) {
+	if was := it.vars[i]; was != v {
+		if it.vars[i] = v; was != nil && it.c != nil {
+			delete(it.c.in.env.Vars, was)
 		}
 	}
 }
 
-// loopValues is the values a for or foreach loop gives its variable sym: a for
-// loop that starts it at a constant, compares it with one and steps it by one,
-// or a foreach over an array of fixed size.
-func (c *checker) loopValues(sym *Symbol) ([]int64, bool) {
-	switch n := sym.Scope.Node.(type) {
-	case *ast.For:
-		return c.forValues(sym, n)
-	case *ast.Foreach:
-		return c.foreachValues(sym, n)
-	}
-	return nil, false
-}
+func (it *iteration) set(i, k int) { it.at[i], it.vals[i] = k, it.values[i].values[k] }
 
-func (c *checker) forValues(sym *Symbol, n *ast.For) ([]int64, bool) {
-	v, ok := sym.Decl.(*ast.Variable)
-	if !ok || v.InitialExpr == nil || sym.Scope.Parent == nil {
-		return nil, false
-	}
-	outer := sym.Scope.Parent
-	start, ok := c.evalIndex(outer, v.InitialExpr, nil)
-	if !ok {
-		return nil, false
-	}
-	cond, ok := n.Cond.(*ast.Binary)
-	if !ok {
-		return nil, false
-	}
-	if id, ok := cond.X.(*ast.Ident); !ok || !ident.Same(id.Name, sym.Name) {
-		return nil, false
-	}
-	limit, ok := c.evalIndex(outer, cond.Y, nil)
-	if !ok || len(n.Step) != 1 {
-		return nil, false
-	}
-	delta, ok := stepDelta(sym.Name, n.Step[0])
-	if !ok {
-		return nil, false
-	}
-	holds := func(i int64) bool {
-		switch cond.Op {
-		case "<":
-			return i < limit
-		case "<=":
-			return i <= limit
-		case ">":
-			return i > limit
-		case ">=":
-			return i >= limit
-		case "!=":
-			return i != limit
-		}
-		return false
-	}
-	var out []int64
-	for i := start; holds(i); i += delta {
-		if len(out) == maxIndexValues {
-			return nil, false
-		}
-		out = append(out, i)
-	}
-	return out, true
-}
-
-// stepDelta is how much a for loop's step changes the variable name: "i++",
-// "i--", "i += k", "i -= k" or "i = i + k" with a literal k.
-func stepDelta(name string, st ast.Stmt) (int64, bool) {
-	var x ast.Expr
-	if es, ok := st.(*ast.ExprStmt); ok {
-		x = es.X
-	}
-	isName := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && ident.Same(id.Name, name) }
-	literal := func(e ast.Expr) (int64, bool) {
-		lit, ok := e.(*ast.Literal)
-		if !ok || lit.Kind != ast.LitInt {
-			return 0, false
-		}
-		var v int64
-		for _, ch := range lit.Text {
-			if ch < '0' || ch > '9' {
-				return 0, false
-			}
-			v = v*10 + int64(ch-'0')
-		}
-		return v, v > 0
-	}
-	switch n := x.(type) {
-	case *ast.IncDec:
-		if isName(n.X) {
-			if n.Op == "++" {
-				return 1, true
-			}
-			return -1, true
-		}
-	case *ast.AssignExpr:
-		return assignDelta(n.Op, n.LHS, n.RHS, isName, literal)
-	}
-	if a, ok := st.(*ast.Assign); ok {
-		return assignDelta(a.Op, a.LHS, a.RHS, isName, literal)
-	}
-	return 0, false
-}
-
-func assignDelta(op string, lhs, rhs ast.Expr, isName func(ast.Expr) bool, literal func(ast.Expr) (int64, bool)) (int64, bool) {
-	if !isName(lhs) {
-		return 0, false
-	}
-	switch op {
-	case "+=":
-		return literal(rhs)
-	case "-=":
-		k, ok := literal(rhs)
-		return -k, ok
-	case "=":
-		if b, ok := rhs.(*ast.Binary); ok && isName(b.X) {
-			k, ok := literal(b.Y)
-			switch b.Op {
-			case "+":
-				return k, ok
-			case "-":
-				return -k, ok
+// leads is the first of the variables of the for loop of i, or i.
+func (it *iteration) leads(i int) int {
+	if _, isFor := it.vars[i].Scope.Node.(*ast.For); isFor {
+		for k := range i {
+			if it.vars[k].Scope == it.vars[i].Scope {
+				return k
 			}
 		}
 	}
-	return 0, false
+	return i
+}
+
+// next goes on to the next combination, and reports whether there is one.
+func (it *iteration) next() bool {
+	more := false
+	for i := range it.vars {
+		if k := it.leads(i); k != i {
+			it.set(i, it.at[k])
+		} else if !more {
+			if k := it.at[i] + 1; k < len(it.values[i].values) {
+				more = true
+				it.set(i, k)
+			} else {
+				it.set(i, 0)
+			}
+		}
+	}
+	return more
+}
+
+// checker is one of an instance with the values of the first n variables.
+func (it *iteration) checker(n int) *checker {
+	if it.c == nil {
+		of := it.of
+		if of.verdicts == nil {
+			of.verdicts = map[guardAt]verdict{}
+		}
+		if of.cases == nil {
+			of.cases = map[caseAt]caseRun{}
+		}
+		it.c = &checker{m: of.m, cases: of.cases, verdicts: of.verdicts, controls: of.controls, in: of.m.NewInstance(of.loopEnv(len(it.vars))), quiet: of.quiet, evals: of.evals}
+	}
+	it.c.at = loopsAt{}
+	kept := len(it.vars) <= len(it.c.at) // what is found, as the iterations are told apart
+	for i, v := range it.vars {
+		if i >= n {
+			if v != nil {
+				delete(it.c.in.env.Vars, v)
+			}
+			continue
+		}
+		it.c.in.env.Vars[v] = it.values[i].constant(it.at[i])
+		if i < len(it.c.at) {
+			it.c.at[i].v, it.c.at[i].k = v, it.vals[i]
+		}
+		kept = kept && it.values[i].others == nil
+	}
+	clear(it.c.in.evals)
+	if !kept {
+		it.c.cases, it.c.verdicts = nil, nil
+	}
+	return it.c
+}
+
+// index is the value of e there, with those of the first n variables.
+func (it *iteration) index(s *Scope, e ast.Expr, n int) (int64, reason) {
+	c := it.of
+	open := c.in != nil && c.in.undecided()
+	if open && c.readsElsewhere(s, e) {
+		return 0, undecided
+	}
+	in := it.checker(n).in
+	be, ds := in.Query(s, e)
+	if len(ds) != 0 {
+		return c.indexOf(s, e, Const{}, ds, open)
+	}
+	v, ds := in.EvalBound(be)
+	return c.indexOf(s, e, v, ds, open)
+}
+
+// loopEnv is the environment of the checker's instance with room for the values
+// of n loop variables.
+func (c *checker) loopEnv(n int) *Env {
+	env := &Env{}
+	if c.in != nil && c.in.env != nil {
+		in := *c.in.env
+		env = &in
+		env.tc = newTypeCache()
+		env.tc.base = c.in.env.types()
+		env.memo = nil
+	}
+	vars := make(map[*Symbol]Const, n+len(env.Vars))
+	maps.Copy(vars, env.Vars)
+	env.Vars = vars
+	return env
 }
 
 // foreachValues is the indexes of the dimension of a fixed-size array a foreach
 // variable runs over (LRM 12.7.3).
-func (c *checker) foreachValues(sym *Symbol, n *ast.Foreach) ([]int64, bool) {
+func (c *checker) foreachValues(sym *Symbol, n *ast.Foreach) ([]int64, reason) {
 	dim := -1
 	for i, v := range n.Vars {
 		if sameName(v, sym.Name) {
@@ -333,11 +503,14 @@ func (c *checker) foreachValues(sym *Symbol, n *ast.Foreach) ([]int64, bool) {
 		}
 	}
 	if dim < 0 || sym.Scope.Parent == nil {
-		return nil, false
+		return nil, noValue
 	}
-	be, ds := c.m.Query(sym.Scope.Parent, n.Array)
+	if c.in != nil && c.in.undecided() && c.readsElsewhere(sym.Scope.Parent, n.Array) {
+		return nil, undecided
+	}
+	be, ds := c.ask().Query(sym.Scope.Parent, n.Array)
 	if be == nil || len(ds) != 0 {
-		return nil, false
+		return nil, noValue
 	}
 	t := be.Type()
 	for i := 0; ; i++ {
@@ -350,41 +523,51 @@ func (c *checker) foreachValues(sym *Symbol, n *ast.Foreach) ([]int64, bool) {
 			r, elem = u.Range, u.Elem
 		case *Integral:
 			if !u.HasRange {
-				return nil, false
+				return nil, noValue
 			}
 			r = u.Range
+		case *DynamicArray, *Queue, *AssocArray:
+			return nil, varies // as many as there are then
 		default:
-			return nil, false
+			if t == String {
+				return nil, varies
+			}
+			return nil, noValue
+		}
+		if r.open() {
+			return nil, undecided
 		}
 		if i == dim {
 			lo, hi := int64(min(r.Left, r.Right)), int64(max(r.Left, r.Right))
-			if hi-lo >= maxIndexValues {
-				return nil, false
+			if hi-lo >= maxLoopValues || !c.evals.do(int(hi-lo)/plainPerWork) {
+				return nil, limited
 			}
 			out := make([]int64, 0, hi-lo+1)
 			for v := lo; v <= hi; v++ {
 				out = append(out, v)
 			}
-			return out, true
+			if r.Left > r.Right {
+				slices.Reverse(out) // from the left bound on
+			}
+			return out, worked
 		}
 		if elem == nil {
-			return nil, false
+			return nil, noValue
 		}
 		t = elem
 	}
 }
 
-// overlap reports whether two writes of parts, with paths p and q, may write
-// the same bits. One that stops first covers all below it; an index that could
-// not be worked out is taken not to overlap, as all parts were before.
-func overlap(p, q []step) bool {
+// mayOverlap reports whether two writes of parts, with paths p and q, may write
+// the same bits (LRM 11.5.3) in some instance. One that stops first covers all
+// below it, and an index that is not known may be any.
+func mayOverlap(p, q []step) bool {
 	for i := 0; i < len(p) && i < len(q); i++ {
-		a, b := p[i], q[i]
+		a, b := &p[i], &q[i]
 		switch {
 		case a.end || b.end:
 			return true
 		case a.unknown || b.unknown:
-			return false
 		case a.member != "" || b.member != "":
 			if a.member != b.member {
 				return false
@@ -396,24 +579,32 @@ func overlap(p, q []step) bool {
 	return true
 }
 
+// spansMeet reports whether two lists of spans, each in order, overlap.
 func spansMeet(a, b []span) bool {
-	for _, x := range a {
-		for _, y := range b {
-			if x.lo <= y.hi && y.lo <= x.hi {
-				return true
-			}
+	for len(a) > 0 && len(b) > 0 {
+		switch {
+		case a[0].hi < b[0].lo:
+			a = a[1:]
+		case b[0].hi < a[0].lo:
+			b = b[1:]
+		default:
+			return true
 		}
 	}
 	return false
 }
 
 // extentKey names what a write covers: the whole variable or its path.
-func extentKey(w write) string {
+func extentKey(w *placedWrite) string {
 	if w.whole {
 		return "*"
 	}
 	var b strings.Builder
-	for _, st := range w.path {
+	path := w.path
+	if w.parts != nil {
+		path = slices.Concat(w.parts...)
+	}
+	for _, st := range path {
 		switch {
 		case st.member != "":
 			b.WriteString("." + st.member)

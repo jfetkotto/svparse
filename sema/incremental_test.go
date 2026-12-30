@@ -158,9 +158,9 @@ func TestIncrementalModelMatchesScratch(t *testing.T) {
 		// What was kept must be exactly what a model built from nothing has: no
 		// entry left over from a file that was replaced.
 		im, sm := inc.Model(), scratch.Model()
-		if len(im.nodes) != len(sm.nodes) || len(im.construct) != len(sm.construct) || len(im.conditional) != len(sm.conditional) || len(im.patternVars) != len(sm.patternVars) || len(im.Diagnostics()) != len(sm.Diagnostics()) {
-			t.Errorf("%s: tables differ: nodes %d/%d construct %d/%d conditional %d/%d patterns %d/%d diagnostics %d/%d", st.name,
-				len(im.nodes), len(sm.nodes), len(im.construct), len(sm.construct), len(im.conditional), len(sm.conditional), len(im.patternVars), len(sm.patternVars), len(im.Diagnostics()), len(sm.Diagnostics()))
+		if len(im.nodes) != len(sm.nodes) || len(im.construct) != len(sm.construct) || len(im.patternVars) != len(sm.patternVars) || len(im.Diagnostics()) != len(sm.Diagnostics()) {
+			t.Errorf("%s: tables differ: nodes %d/%d construct %d/%d patterns %d/%d diagnostics %d/%d", st.name,
+				len(im.nodes), len(sm.nodes), len(im.construct), len(sm.construct), len(im.patternVars), len(sm.patternVars), len(im.Diagnostics()), len(sm.Diagnostics()))
 		}
 		kept := inc.Model().reused
 		if st.reused && kept == 0 {

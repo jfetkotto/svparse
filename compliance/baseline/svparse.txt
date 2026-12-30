@@ -678,7 +678,7 @@ slang/multiassign/malformed-literal-checker-arg-driver-crash-regress-gh-1884	wro
 slang/multiassign/modport-multi-driven-errors	false-accept missing=8,18	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multi-assign-complicated-modport-expressions	wrong-line missing=18,21	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multi-assign-for-output-port-variable-with-initializer	false-accept missing=3	svparse-multiple-drivers-only-seen-locally
-slang/multiassign/multi-assign-from-non-procedural-contexts	wrong-line missing=30,31,32,43,48	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-assign-from-non-procedural-contexts	wrong-line missing=30,31,32,43,48 extra=37,38,46	the conflicts of i, j and k with what the functions assign are reported by svparse at the calls (37, 38, 46) and by slang at the other driver, the always_comb (30 to 32); svparse-multiple-drivers-only-seen-locally for the checker port (43) and the primitive (48)
 slang/multiassign/multi-assign-from-various-syscalls	false-accept missing=6,9	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multi-assign-through-ref-port-expressions-with-non-literal-s	wrong-line missing=41 extra=4,10,16,22,27,33	svparse-multiple-drivers-only-seen-locally, slang-corpus/outer-name-hidden-by-later-declaration
 slang/multiassign/multi-assign-through-ref-ports	false-accept missing=6,33	svparse-multiple-drivers-only-seen-locally
@@ -688,7 +688,7 @@ slang/multiassign/multi-assign-through-ref-ports-4	wrong-line extra=3	slang-corp
 slang/multiassign/multi-assign-through-the-with-range-of-a-streaming-unpack	false-accept missing=5,6,10,14	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multi-assign-via-mutually-referential-interfaces	wrong-line extra=4	svparse-interface-instance-by-hierarchical-name-rejected
 slang/multiassign/multi-assign-with-procedural-assign-force-events	false-accept missing=16	svparse-multiple-drivers-only-seen-locally
-slang/multiassign/multi-driven-errors-through-call-expressions-from-normal-alw	false-accept missing=11	svparse-multiple-drivers-only-seen-locally
+slang/multiassign/multi-driven-errors-through-call-expressions-from-normal-alw	wrong-line missing=11 extra=15	one conflict, over what the function assigns: svparse reports it at the call that comes second (15), slang at the other driver, the always_ff (11)
 slang/multiassign/multi-ports-with-output-segments-register-drivers-correctly	false-accept missing=11	svparse-multiple-drivers-only-seen-locally
 slang/multiassign/multiple-always-assigns	wrong-line missing=10 extra=23	svparse-multiple-drivers-only-seen-locally, slang-corpus/not-bugs
 slang/multiassign/multiple-driver-errors	wrong-line missing=18,24,28	svparse-multiple-drivers-only-seen-locally

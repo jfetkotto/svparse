@@ -521,6 +521,18 @@ func TestCorpusElaborates(t *testing.T) {
 }
 
 func FuzzElaborate(f *testing.F) {
+	// Loops over variables declared outside them, which have no scope of their own (LRM 12.7.1),
+	// around, in and between loops that do, in every kind of procedure and in a function.
+	f.Add("module m(input logic c, d); logic [3:0] w [4]; logic [3:0] v; integer j, n; always_ff @(posedge c) for (j = 0; j < 4; j = j + 1) for (int i = 0; i < 4; i++) w[i][i] <= d; always_ff @(posedge c) w[1][3] <= d; endmodule")
+	f.Add("module m(input logic c, d); logic [3:0] w [4]; logic [3:0] v; integer j, n; always_comb for (int i = 0; i < 4; i++) for (j = 0; i < 2; j = j + 1) for (int k = 0; k < i; k++) begin if (k == n) break; v[k] = d; end always_latch foreach (w[a]) for (n = a; n < 4; n = n + 1) begin if (a == 2) continue; w[a][a] = d; end assign v[2] = d, w[1][3] = d; endmodule")
+	f.Add("module m(input logic c, d); logic [3:0] w [4]; logic [3:0] v; integer j, n; function void f(); for (;;) for (int i = 0, k = 3; i < k; i++, k--) begin w[i][k] = d; if (i == j) return; end endfunction initial for (j = 0; j < 2; j++) f(); final begin : b for (n = 0; n < 2; n++) repeat (2) for (int i = 0; i < n; i++) begin w[i][i] = d; disable b; end end always @(posedge c) while (j < 3) for (j = 0; ; j++) for (int i = 3; i >= 0; i--) if (i != j) w[i][i] = d; assign w[1][3] = d; endmodule")
+	// Procedures where none may be (LRM 3.12.1): in no design element, in a package, and after
+	// a word that is not yet "module".
+	f.Add("logic v; assign v = 1; initial begin disable foo; v = 0; end function void f(); disable f; return; v = 0; endfunction always_comb begin f(); break; end")
+	f.Add("package p; logic v; logic [3:0] w [4]; integer j; assign v = 1, w[1][3] = 1; initial begin : b forever begin #1; disable b; end v = 0; end always @(v) begin disable p.b; for (j = 0; j < 3; j++) for (int i = 0; i < 3; i++) begin if (i == 1) continue; w[i][i] = 0; end end endpackage")
+	f.Add("modul m; logic v; assign v = 1; initial begin fork begin : b #1; end begin disable b; return; end join v = 0; end always_ff @(posedge v) begin : k if (v) disable k; v <= f(); end function f(); f = v; endfunction endmodule")
+	// A constant that no instance overrides, in what a generate construct asks for (LRM 27.5).
+	f.Add("package g; localparam bit EN = 0; endpackage module top(input logic x); logic v; always_comb if (g::EN) v = x; if (!g::EN) assign v = 0; case (g::EN) 1: assign v = 1; endcase for (genvar i = g::EN; i < 1; i++) if (1) initial v = i; endmodule")
 	// Sizes that parameters decide, judged where they are written and in each
 	// instance and specialization (LRM 10.9, 7.3.1, 23.10).
 	f.Add("package p; class K #(int V = 2); localparam int W = V; endclass endpackage module s #(int N = 2, type T = logic [N-1:0]) (input union packed {T a; logic [2:0] b;} q); localparam int L = p::K#(N)::W + $bits(T); localparam logic [N-1:0] C = '1; typedef enum logic [N:0] {A = N, B = '1} t; int e [N] = '{1, C, A, $size(e), $bits(q.a)}; logic [N-1:0][1:0] v = '{N{'1}}; struct {int a; T b [L];} r [2] = '{'{1, '{N{f(C)}}}, '{T: 1, int: 2, default: '{0: 1, N: 2, 1: 3}}}; function automatic T f(ref T x); T k [N-1] = '{default: v}; k = {x, C}; return k.sum() + {N{C}}; endfunction wire [N:1] g, h; wire [3:0] i; alias g = h = i; and a [N:1] (g, h, i); class c #(int M = N); int z [M-3] = '{M{1}}; randc T y; function void m(); v = {<<(M-3){z, v}}; endfunction endclass c #(5) o; if (N > 2) begin : b initial if (N == 3) e = '{1, 2}; else v = {>>{e}}; end assert property (@(posedge v) i ##[N:2] i [*N:3] |-> $past(i, N-2)); module n; int e [N] = '{1, 2}; endmodule n u(); endmodule module m; s u(.q()); s #(3) w(.q()); s #(.N(3), .T(int)) x(.q()); endmodule")

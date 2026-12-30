@@ -78,15 +78,7 @@ func (c *checker) argumentRules(s *Scope, lifetime string, args []ast.Arg, outOf
 	if s == nil {
 		return
 	}
-	automatic := lifetime == "automatic" || outOfBlock
-	for sc := s; sc != nil && !automatic && lifetime == ""; sc = sc.Parent {
-		if sc.Kind == ScopeClass {
-			automatic = true
-		}
-		if ct, ok := sc.Node.(*ast.Container); ok && ct.Lifetime == "automatic" {
-			automatic = true
-		}
-	}
+	automatic := lifetime == "automatic" || outOfBlock || lifetime == "" && defaultAutomatic(s)
 	for i := range args {
 		a := &args[i]
 		if a.Direction == ast.DirRef && !automatic {

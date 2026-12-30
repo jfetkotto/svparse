@@ -110,26 +110,28 @@ note under it. The history of how v2.0.1 was built is in git.
       hierarchical path is checked for each of its instances, not once for all with
       the same parameters, because what it calls depends on where it is
       (`usedHierarchy`, LRM 23.8). tnoc is linted in 557 ms for 512 before.
-- [ ] `bugfix/drivers-with-the-defaults`: which part of a variable is driven is
-      worked out with the default parameters (LRM 6.5, 23.10). `module m #(int N =
-      0); logic [7:0] e; assign e[0] = 1; assign e[N] = 1; endmodule` as `m #(1)`
-      is a false error of two drivers, and with a default of 1 and an override of
-      0 the real one is missed. The same holds for part-selects and loop bounds.
-      The drivers of a module are gathered over its whole body, so this needs a
-      pass per instance. `Model.NestedDrivers` is one for the writes of nested
-      modules that only elaboration places (LRM 23.4). Left for the rest, with
-      `int v` and `logic [7:0] e` in `top`:
-      - false: `for (genvar g = 0; g < 0; g++) assign v = 1;` beside `assign v =
-        2;` (LRM 27.4), and `module i #(int N = 0); assign e[N] = 1; endmodule i
-        #(1) u();` beside `assign e[0] = 1;`.
-      - missed: `if (1) assign v = 1;` beside `assign v = 2;` (LRM 27.5), `for
-        (genvar g = 0; g < 2; g++) assign v = 1;` by itself, `module i; if (1)
-        assign v = 1; endmodule i u();` beside `assign v = 2;`, and an `e[N]`
-        that overlaps another write only by an override.
-      - missed, though reported when the defaults decided: `NestedDrivers` takes
-        no index for known that rests on an overridable parameter, as in `module
-        top #(int P = 1); ... module i; assign e[P] = 1; endmodule if (1) i u();
-        assign e[P] = 1;`.
+- [x] `bugfix/drivers-with-the-defaults`: which part of a variable is driven, and
+      by which generate blocks, is worked out for each instance (LRM 6.5, 11.5.3,
+      23.10, 27.4, 27.5). The writes of a module are read from its text once
+      (`Model.elementDrivers`) and judged by one rule in two places: the check of
+      the source reports what is wrong for any values, and elaboration the rest
+      (`Model.Drivers`, `elab.checkDrivers`), once for instances with the same
+      values. Whether an assignment counts that a constant condition or a loop of
+      no iterations keeps from being run is not settled by the LRM, and the rule
+      is a choice of svparse (`sema/driverguards.go`). In an always_comb,
+      always_latch or always_ff it counts where the text alone shows that two
+      procedures written separately assign the same part, as 9.2.2.2.2 and
+      9.2.2.4 read literally; it does not where that takes the values of an
+      instance or iteration, or that of a constant or macro that a generate
+      condition names, or between copies of one procedure, for which 10.4 is
+      followed. In an initial or a plain always it does not count. slang leaves
+      it out everywhere. The result, arguments and variables of a static function
+      are shared by all its calls (LRM 13.4.2), so an always_comb, always_latch
+      or always_ff that calls it conflicts with any other process that does (LRM
+      9.2.2.2), and what a function assigns outside it is an assignment by each
+      process that calls it. A module that is not elaborated (one with a
+      parameter that has no default, or outside the tops asked for) is judged
+      only by the first.
 - [ ] `bugfix/drivers-of-other-kinds`: what a gate or a user-defined primitive
       drives (LRM 28.3, 29.8), the assignment in the declaration `uwire v = 1;`
       (LRM 6.6.2, 10.3.1) and the output of an instance that a `bind` makes (LRM
@@ -240,7 +242,9 @@ note under it. The history of how v2.0.1 was built is in git.
       #(struct {int a;}) u();` (LRM 23.10, A.8.3: param_expression may be a
       data_type).
 - [ ] `bugfix/defparam-of-an-array-instance`: `defparam u[1].P = 9;` of `i u [2]
-      ();` is ignored without a word, a silent wrong value (LRM 23.10.1).
+      ();` is ignored without a word, a silent wrong value (LRM 23.10.1), so that what is
+      only wrong or right with that value, such as two drivers, is judged with the
+      default. devel does the same.
 - [x] `bugfix/nested-module-checked-as-part-of-the-outer`: a nested module,
       interface or program is an element of its own: what goes over the body of
       an instance leaves it out (`Node.Body` in `elab`), for assignments,
@@ -253,13 +257,139 @@ note under it. The history of how v2.0.1 was built is in git.
       with a V that has no default, LRM 7.6), or a select is wrong for each value
       (`v8[1 +: V-W]` with `V = W` around it, LRM 11.5.1). The lint rules that need
       types and drivers do not look into such a module.
-- [ ] `bugfix/drivers-of-several-instances`: a nested module that assigns a
-      variable of the one around it drives it once for each of its instances:
-      `module top; int v; module i; assign v = 1; endmodule i a(); i b();
-      endmodule` has two continuous assignments to v (LRM 6.5, 23.4), which is not
-      reported. slang reports it for some generate constructs only. So too for the
-      instances of an outer module that write a variable of a package or of
-      `$unit`.
+- [x] `bugfix/drivers-of-several-instances`: a nested module that assigns a
+      variable of the one around it drives it once for each of its instances, and
+      so do the instances of a module that writes a variable of a package or of
+      `$unit` (LRM 6.5, 23.4). Done with `bugfix/drivers-with-the-defaults`. slang
+      reports each only between instances with different parameter values.
+- [ ] `bugfix/drivers-of-an-instance-array`: a variable of one bit, or a whole
+      variable, connected to the output of each instance of an array has as many
+      drivers: `logic v; d u[2] (.o(v));` (LRM 6.5, 23.3.3.5). slang reports it.
+- [ ] `bugfix/drivers-of-overlapping-members`: two drivers of the same bits by
+      other names are not compared: two members of a union (`u.a`, `u.b`), or a
+      member of a packed structure and a bit-select or part-select of it (`s.a`,
+      `s[7:4]`) (LRM 6.5, 7.2.1, 7.3). slang reports both.
+- [ ] `bugfix/drivers-in-loops-not-worked-out`: an index with the variable of a
+      procedural loop stands for the elements the loop comes to where the values are
+      worked out (`sema/driverloops.go`, `sema/driverwalk.go`). That is a choice of
+      svparse: by the words the longest static prefix ends before the index (LRM
+      11.5.3), and that is what is taken where they are not worked out, since a bound
+      or step is a variable or the body changes the variable. So `for (int i = 0; ;
+      i++) begin if (i == 4) break; v[i] = 0; end` and a body that changes i by
+      constants alone are taken to write any element, as slang takes the first. A
+      `foreach` is taken by slang to write any element, and by svparse those that the
+      loop has.
+      An index that is x or z in one iteration (`v[6/i]` for an i from 0) leaves what
+      the others write unknown too, so nothing is reported; slang goes by the others.
+- [ ] `bugfix/drivers-by-constants-without-a-value`: an index or loop bound that is
+      constant (LRM 11.2.1) and that constant evaluation has no value for hides what
+      is written, as it is not known: a built-in method called without parentheses
+      (`v[X.next]`, `i < x.num`), which `localparam int p = X.next;` reports as not
+      constant too, a `let` (LRM 11.12), and a parameter through a virtual interface
+      or an object handle (`vif.W`, `obj.P`). slang has values for these.
+- [ ] `bugfix/constant-index-of-a-continuous-assignment`: `assign v[x.last()] = d;`
+      is reported as an index that is not constant (LRM 10.3.2), though the value of
+      the method does not depend on that of x (LRM 11.2.1). `constancyOf`
+      (`sema/driverconst.go`) has the rule.
+- [x] `bugfix/drivers-under-a-loop-variable`: a condition or `break` on the variable
+      of a loop leaves out the elements it does, in an always_comb, always_latch or
+      always_ff as in any other procedure (LRM 9.2.2.2, 11.5.3): the shift register
+      `always_ff @(posedge c) for (int i = 0; i < 4; i++) if (i < 3) e[i] <= e[i+1];`
+      beside `always_ff @(posedge c) e[3] <= d;` is legal, as slang has it. Done with
+      `bugfix/drivers-with-the-defaults`, which made more of these errors.
+- [ ] `bugfix/drivers-never-both-run-at-a-parameter`: `always_ff @(posedge c) if (N)
+      s[P] <= 0;` beside `always_ff @(posedge c) if (!N) s[P] <= 1;` is not
+      reported, though the same on `s[1]` or `s` is: with P a parameter it takes a
+      value to see that the two overlap, and that value also says that only one is
+      run. That follows from the rule in `sema/driverguards.go`; the literal text
+      (LRM 9.2.2.4) leans to an error. slang reports neither.
+- [ ] `bugfix/drivers-in-a-loop-that-a-break-ends`: a loop whose own condition holds
+      for more than 65536 iterations is not worked out, though a `break` ends it
+      early (`counted` in `sema/driverloops.go`), so a conflict in `for (int i = 0; i
+      < 100000; i++) begin if (i == 16) break; v[i] = d; end` is missed (LRM 6.5).
+      slang reports it.
+- [ ] `perf/drivers-in-a-loop-with-many-jumps`: the time for a variable with a conflict
+      grows with the square of the number of jumps in a procedural loop, such as
+      `if (i == k) v[i] <= d; else if (x) continue;` repeated 2000 times.
+- [ ] `bugfix/drivers-past-a-limit`: what loops write is worked out up to a limit
+      (`sema/driverindex.go`), and a conflict past it is missed. Each assignment in
+      the source, and each call that leads to one, has 4K units of work over all
+      instances (`ownWork`), and may take up to 256K more of the 1M that all in a
+      design share (256K for the check of the text of one module). One unit is 32
+      values of an index or condition that is sums, products, shifts, comparisons and
+      logical and bitwise operators of loop variables and constants; any other index
+      (`$clog2(i)`) takes two for each value, and one that calls a function, another
+      condition, or an iteration of a loop that does not count by a constant takes
+      four. `if (i != j) m[i][j] = 0;` over 100 by 100 takes about 1K. One loop may run
+      65536 times, and a variable is not judged with a million separate parts in one
+      instance (`maxVariableSpans`).
+- [ ] `bugfix/syntax-error-on-a-final-deferred-assertion`: `initial assert final (a);`
+      without a `begin` around it is a false syntax error (LRM 16.4, A.6.10).
+- [ ] `bugfix/initialized-variable-with-a-continuous-assignment`: `logic v = 0;
+      assign v = 1;` is not reported, though an initialization in the declaration
+      counts as a procedural assignment (LRM 6.5). slang and Verilator report it.
+- [ ] `bugfix/drivers-through-an-interface-port`: what a function writes that an
+      always_comb, always_latch or always_ff calls through an interface port
+      (`a.g2(i)`) is not compared with the other drivers: the variables of the
+      interface it assigns, and its own result and variables if it is static (LRM
+      6.5, 9.2.2.2, 25.7). slang and Verilator report a variable of the interface
+      that also has a continuous assignment.
+- [ ] `bugfix/drivers-through-a-class-method`: what a static method of a class writes
+      outside it is not compared with the other drivers: `always_comb C::g();` with
+      `v = 1;` in `g`, beside `assign v = 0;`, is not reported, nor is a call through
+      a handle (LRM 6.5, 8.10, 9.2.2.2). slang reports both.
+- [ ] `bugfix/generate-condition-by-a-macro-argument`: what is given to a macro as an
+      argument is not told from what is written in place, so `` `W(1) `` with a
+      `` `define W(a) a `` counts as the literal 1 for a generate condition (see
+      `byLiterals` in `sema/drivers.go`): ``always_comb if (`W(0)) v = x;`` beside ``if
+      (`W(1)) assign v = 0;`` is an error, though a macro counts as a named value.
+- [ ] `bugfix/drivers-of-an-interface-by-several-instances`: two instances that drive
+      one variable of an interface through their ports, `assign b.x = a;` in a module
+      that two instances connect to the same `bi b ();`, are not reported, nor are
+      two modules that do (LRM 6.5, 25.3). slang reports both.
+- [ ] `bugfix/drivers-never-run-in-other-forms`: in an initial or a plain always,
+      what is never run is no driver, but it still counts, so that legal code is
+      reported, under a pattern that a constant does not match (`if (P matches 1)`),
+      in a `for` whose variable is declared before it (`for (i = 0; i < P; i = i +
+      1)` with a P of 0), after a `for` whose condition is a constant that is true
+      (`for (int j = 0; 1; j++)`), after an `expect` whose actions both leave, and
+      after a `case` with no default whose items all leave and name every value of
+      its expression by ranges, by wildcards, or of a signed type. devel reports each
+      in a procedure, and slang accepts the `for` with the constant condition and the
+      `case` with wildcards or a signed type.
+- [ ] `bugfix/driver-after-a-block-disabled-from-another-module`: what follows a block
+      that never ends is not counted where only another module disables the block
+      (`disable u.b;`), or kills its process, so that a conflict is missed (LRM
+      9.6.2, 9.7); devel reports it.
+- [ ] `bugfix/other-callers-of-a-function`: what a function writes is compared with
+      the other drivers where a procedure, the value of a continuous assignment or an
+      input port calls it (LRM 9.2.2.2, 13.4.2), and not where one of these does: a
+      terminal of a gate or primitive (LRM 4.3 counts these as processes), a
+      covergroup, a deferred assertion in a module (LRM 16.4.3), a task that a
+      procedure calls, the default value of an argument (LRM 13.5.3), the delay of a
+      continuous assignment, or an index in its target or in an output port
+      connection. slang reports all but the task.
+- [ ] `bugfix/drivers-in-a-function-called-by-a-hierarchical-name`: what a function
+      writes is not looked at where it is called through an instance or a module,
+      `t u(1); always_comb u.f(1); assign u.v = 2;` or `initial top.f(1);` beside an
+      always_comb that writes what f does, nor is the result of a static one that two
+      always_comb call so (LRM 9.2.2.2, 13.4.2, 23.6). slang reports each.
+- [ ] `bugfix/drivers-by-a-procedural-continuous-assignment`: `initial assign v =
+      1;` is not compared with the other drivers of v, though it "is considered a
+      procedural assignment" (LRM 6.5, 10.6.1). slang reports it.
+- [ ] `bugfix/drivers-by-a-stream`: a streaming concatenation that is the target,
+      `{<<{v}} = s`, is not taken to write v, in a procedure or a continuous
+      assignment (LRM 6.5, 9.2.2.2, 11.4.14.3). slang reports it.
+- [ ] `bugfix/drivers-by-an-output-argument`: a variable given to an `output`,
+      `inout` or `ref` argument of a task or function, `initial t(v);`, is not taken
+      for assigned by the caller (LRM 6.5, 9.2.2.2, 13.5). slang reports it.
+- [ ] `bugfix/drivers-in-a-checker`: two drivers of a variable of a checker, such as
+      two always_ff or an always_ff and an `assign`, are not compared (LRM 17.5,
+      17.7). slang reports them.
+- [ ] `bugfix/drivers-by-a-system-task-in-a-function`: what `$readmemh` or another
+      system task writes in a function that an always_comb, always_latch or
+      always_ff calls is not taken for written by the procedure (LRM 9.2.2.2).
+      slang reports it.
 - [ ] `bugfix/drivers-by-hierarchical-name`: two drivers of a variable in an
       instance, written from outside, are not compared: `assign i.x = 1; assign i.x
       = 2;` with i an instance or a nested module with an implicit one (LRM 6.5,
@@ -268,10 +398,10 @@ note under it. The history of how v2.0.1 was built is in git.
       named by its scope are not compared: `package p; int v; endpackage module
       top; assign p::v = 1; assign p::v = 2; endmodule`, and the same with
       `$unit::v` (LRM 6.5, 26.3). By the bare name they are. slang reports both.
-- [ ] `bugfix/drivers-in-a-subroutine`: a function or task that writes a variable
-      with a continuous assignment, `int v; function void f(); v = 1; endfunction
-      assign v = 2;`, is not reported, whether something calls it or not (LRM
-      6.5). slang reports each.
+- [ ] `bugfix/drivers-in-a-subroutine`: what a task writes is not compared with a
+      continuous assignment, `int v; task t(); v = 1; endtask assign v = 2;`, nor is
+      what a function writes that nothing calls, or only the initial value of a
+      variable does (LRM 6.5). slang reports each.
 - [ ] `bugfix/assign-to-an-instance-in-a-block`: a write to a whole instance is
       reported by the source check only where that is certain to be one (LRM
       10.4). Missed, where slang reports each: an instance in a generate block
@@ -2236,6 +2366,12 @@ Decided:
       (`sema/subwrites.go`), the linear child scans of `elab/interfaces.go`
       and its neighbours (a 32,000-wide interface array), and one goroutine
       pool start per instance with an upward name (`elab/assigncheck.go`).
+- [ ] `perf/drivers-of-many-specializations`: the drivers that rest on parameters
+      are worked out again in each elaboration, one instance after the other
+      (`Drivers.Conflicts`). 2000 instances with values of their own and six such
+      variables each take 57 ms more, from scratch or after an edit. What was found
+      for the same values of an unchanged module could be kept, or the instances
+      judged in parallel. No design of the benchmark set shows it.
 - [x] `bugfix/call-argument-reparse`: a call argument read again as a property,
       sequence or event expression (LRM 16.8.1) no longer reads every argument
       nested in it again: what each nested argument gave is kept for the

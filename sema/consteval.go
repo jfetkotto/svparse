@@ -1371,6 +1371,10 @@ func (b *binder) evalRealArith(n *BBinary, x, y Const) (Const, bool) {
 	return b.notConst("11.3.1", n.src, "operator %s does not apply to reals", n.Op)
 }
 
+// logical is c as a condition: 1 if it is true, 0 if it is zero, or x (LRM 12.4,
+// 11.4.7).
+func logical(c Const) svint.Bit { return svint.Truth(truth(c)) }
+
 func truth(c Const) svint.Value {
 	switch c.Kind {
 	case ConstNull:
