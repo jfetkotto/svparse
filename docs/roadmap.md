@@ -55,9 +55,9 @@ note under it. The history of how v2.0.1 was built is in git.
 - [x] `bugfix/net-keyword-reg`: report `reg` directly after a net type
       keyword in net and port declarations, preserving the declaration and
       accepting an intervening strength or qualifier (LRM 6.7.1).
-- [ ] `bugfix/net-strength-without-initializer`: resolve whether
-      `wire (supply0, supply1) q;` needs an initializer (LRM 6.3.2.2,
-      6.7.1, A.2.1.3). slang requires one in memberparsing/net-decl-errors.
+- [x] `bugfix/net-strength-without-initializer`: require a continuous
+      assignment in the same declaration for each net declared with a
+      drive strength (LRM 6.3.2).
 - [x] `bugfix/typed-net-call-recovery`: after `localparam B=$bits(`,
       keep `wire logic n;` or `wire logic #1 n;` on the same or next line
       and the items that follow (LRM A.2.1.3, A.2.2.3, A.8.2).

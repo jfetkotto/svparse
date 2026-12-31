@@ -147,3 +147,38 @@ func TestIncompleteNetDimension(t *testing.T) {
 		}
 	}
 }
+
+// LRM 6.3.2 requires a continuous assignment in the declaration of each net.
+func TestNetDriveStrengthAssignment(t *testing.T) {
+	ds := checkNames(t, `module m;
+  wire (strong1,strong0) reg b = 1;
+  trireg (small) cap;
+  wire x, y;
+  assign (strong0, strong1) x = b;
+  buf (strong0, strong1) (y, b);
+  wire (strong0, strong1) logic #1
+    first,
+    middle = b,
+    last;
+  assign last = 0;
+endmodule`)
+	if codes(ds) != "invalid-type,invalid-type" || ds[0].Range.Line != 7 || ds[1].Range.Line != 9 ||
+		ds[0].Clause != "6.3.2" || ds[1].Clause != "6.3.2" {
+		t.Errorf("expected 6.3.2 errors only on first and last, got %+v", ds)
+	}
+}
+
+func TestNetDriveStrengthBrokenAssignment(t *testing.T) {
+	for _, rhs := range []string{"", "1 +"} {
+		toks, _ := preprocessor.Preprocess("t.sv", "module m; wire (strong0, strong1) a = "+rhs+", b = 0; endmodule", nil)
+		file, errs := parser.Parse("t.sv", toks)
+		if len(errs) == 0 {
+			t.Errorf("%q: missing syntax error", rhs)
+		}
+		comp := NewCompilation(Options{})
+		comp.AddFile(file)
+		if ds := comp.Model().CheckNames(); len(ds) != 0 {
+			t.Errorf("%q: unexpected diagnostics: %+v", rhs, ds)
+		}
+	}
+}

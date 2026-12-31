@@ -117,3 +117,5 @@ module m(input wire logic n); localparam B=$bits(n); wire logic #1 q;
 wire logic #(1,2,3) r; endmodule
 //= a drive strength separates the net type from reg (LRM 6.7.1)
 module m; wire (strong1,strong0) reg n = 1; endmodule
+//= each net has its own assignment under a shared drive strength
+module m; wire (strong0, strong1) logic #1 a = 1, b = 0; endmodule

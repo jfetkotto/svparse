@@ -1316,3 +1316,10 @@ func TestNetRegRetainsDeclarations(t *testing.T) {
 		t.Errorf("unexpected declarations: %+v %+v", n, q)
 	}
 }
+
+func TestNetStrengthMissingExpression(t *testing.T) {
+	mustReport(t,
+		"module m; wire (strong0, strong1) logic #1 a = 1, b = ; endmodule",
+		"module m; wire (strong0, strong1) logic #1 a = , b = 0; endmodule",
+	)
+}

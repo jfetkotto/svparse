@@ -357,6 +357,13 @@ func (p *parser) parseVariableDeclarator(group []preprocessor.Token, typ ast.Typ
 		value := sub.remainingTokens()
 		v.InitialExpr = deferSpan(value)
 		sub.requireValue(eq, value)
+		if len(value) == 0 {
+			// Keep a broken assignment distinct from an absent one so
+			// netRules does not also report a missing assignment (LRM 6.3.2).
+			bad := &ast.BadExpr{}
+			bad.SetPos(p.namePosition(eq))
+			v.InitialExpr = bad
+		}
 	} else if sub.pos < len(sub.toks) {
 		// Anything left unconsumed here (not a '[', not a '=') is
 		// malformed -- e.g. a stray extra identifier with no separating
