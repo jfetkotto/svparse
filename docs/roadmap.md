@@ -609,11 +609,10 @@ note under it. The history of how v2.0.1 was built is in git.
       comparison of `inside` and `case ... inside` in that of its own two
       operands (LRM 11.4.13, 12.5.4). `(4'hf + 4'h1) inside {5'd16}` is true
       and `case (4'hf + 4'h1) 5'd16:` matches, where the carry was lost.
-- [ ] `bugfix/complete-case-in-the-width-of-its-items`: `latch-inferred` takes a
-      case without a default to name every value of its selector in the
-      selector's own width: `case (a + b) 0: 1: 2: 3:` with 2-bit a and b is
-      complete to it, though the sum is worked out in 32 bits and can be 6
-      (LRM 12.5). A lost finding. Already so on devel.
+- [x] `bugfix/complete-case-in-the-width-of-its-items`: `latch-inferred` works
+      out a case selector and its items together (LRM 12.5, 11.8.2). With 2-bit
+      a and b, `case (a + b) 0: 1: 2: 3:` can miss 6, but `case (a) 0: 1: 2: 3:`
+      names every two-state value of a.
 - [ ] `bugfix/unknown-condition-beside-unsigned`: `?:` with an x or z condition
       merges its operands before they are extended to the type they are worked
       out in: `(1'bx ? 1'sb1 : 4'sb0001) == 4'b0001` is x and should be 1, as

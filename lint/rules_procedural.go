@@ -304,93 +304,69 @@ func (f folder) complete(cs *ast.Case) bool {
 	if f.inst == nil || kw != "case" && kw != "casez" && kw != "casex" || cs.Inside || cs.Matches {
 		return false
 	}
-	be, ds := f.inst.Query(f.scope, cs.Subject)
-	if len(ds) != 0 {
-		return false
-	}
-	w, ok := sema.Bits(be.Type())
-	if !ok || w <= 0 || w > 16 {
+	// The items can widen the arithmetic in the selector (LRM 12.5).
+	w, signed, items := f.inst.QueryCaseValues(f.scope, cs)
+	if w <= 0 || w > 16 {
 		return false
 	}
 	seen := make([]bool, 1<<w)
 	left, budget := 1<<w, 1<<20
-	for i := range cs.Items {
-		for _, e := range cs.Items[i].Exprs {
-			v, care, hits, ok := f.wildcard(e, kw, w)
-			if !ok {
+	for _, e := range items {
+		v, care, hits, ok := wildcard(e, kw, w, signed)
+		if !ok {
+			return false
+		}
+		if !hits {
+			continue
+		}
+		// Every value the item matches: v with each subset of the
+		// don't-care bits set.
+		free := (1<<w - 1) &^ care
+		for sub := free; ; sub = (sub - 1) & free {
+			if budget--; budget < 0 {
 				return false
 			}
-			if !hits {
-				continue
+			if m := v | sub; !seen[m] {
+				seen[m] = true
+				left--
 			}
-			// Every value the item matches: v with each subset of the
-			// don't-care bits set.
-			free := (1<<w - 1) &^ care
-			for sub := free; ; sub = (sub - 1) & free {
-				if budget--; budget < 0 {
-					return false
-				}
-				if m := v | sub; !seen[m] {
-					seen[m] = true
-					left--
-				}
-				if sub == 0 {
-					break
-				}
+			if sub == 0 {
+				break
 			}
 		}
 	}
 	return left == 0
 }
 
-// wildcard evaluates case item e for a w-bit selector: its value, and a mask of
-// the bits it compares, the others matching anything (see complete). hits is
-// false when the item matches no value of the selector, as one with a 1 above
-// the selector's width. It fails (ok false) for an item that is not a
-// constant, or that has a bit no selector bit can match (an x in a casez
-// item, an x or z in a plain case one), and the case is then not complete.
-func (f folder) wildcard(e ast.Expr, kw string, w int) (v, care int, hits, ok bool) {
-	if f.inst == nil || e == nil {
-		return 0, 0, false, false
-	}
-	be, ds := f.inst.Query(f.scope, e)
-	if len(ds) != 0 {
-		return 0, 0, false, false
-	}
-	c, ds := f.inst.EvalBound(be)
-	if len(ds) != 0 || c.Kind != sema.ConstInt {
-		return 0, 0, false, false
-	}
-	n := c.Int.Width()
-	if n <= 0 {
-		return 0, 0, false, false
-	}
+// wildcard gives the value and mask of the selector bits an item compares
+// (LRM 12.5.1). hits is false if its high bits cannot match the extension of
+// any selector value. An unknown bit that is not a wildcard stops the proof.
+func wildcard(item svint.Value, kw string, w int, signed bool) (v, care int, hits, ok bool) {
 	dontCare := func(b svint.Bit) bool {
 		return kw == "casez" && b == svint.BitZ || kw == "casex" && (b == svint.BitZ || b == svint.BitX)
 	}
-	for i := 0; i < w; i++ {
-		b := svint.Bit0
-		switch {
-		case i < n:
-			b = c.Int.Bit(i)
-		case dontCare(c.Int.Bit(n - 1)):
-			b = c.Int.Bit(n - 1) // a z or x at the top extends (LRM 5.7.1)
+	for i := 0; i < item.Width(); i++ {
+		b := item.Bit(i)
+		if dontCare(b) {
+			continue
 		}
-		switch {
-		case dontCare(b):
-		case b == svint.Bit1:
-			v |= 1 << i
-			care |= 1 << i
-		case b == svint.Bit0:
-			care |= 1 << i
-		default:
+		if b != svint.Bit0 && b != svint.Bit1 {
 			return 0, 0, false, false
 		}
-	}
-	// Bits above the selector's width must be 0 to match at all.
-	for i := w; i < n; i++ {
-		if b := c.Int.Bit(i); b != svint.Bit0 && !dontCare(b) {
+		// Above w the selector repeats its sign bit or is zero (LRM 11.8.2).
+		if i >= w && !signed {
+			if b == svint.Bit1 {
+				return 0, 0, false, true
+			}
+			continue
+		}
+		mask := 1 << min(i, w-1)
+		if care&mask != 0 && (v&mask != 0) != (b == svint.Bit1) {
 			return 0, 0, false, true
+		}
+		care |= mask
+		if b == svint.Bit1 {
+			v |= mask
 		}
 	}
 	return v, care, true, true

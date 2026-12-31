@@ -609,6 +609,79 @@ func defaultItem(s *ast.Case) int {
 	return slices.IndexFunc(s.Items, func(it ast.CaseItem) bool { return it.Default })
 }
 
+// QueryCaseValues gives the width of the selector before extension, whether
+// comparisons are signed, and the constant item values in comparison order.
+// The selector need not be constant: its operators take their context from
+// all items, but a narrow variable can still name only its own values (LRM
+// 12.5, 11.8.2). The width is zero if the operands are not all integral, an
+// item is not constant, or the values together exceed svint.MaxWidth bits.
+func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed bool, values []svint.Value) {
+	if s == nil || s.Subject == nil || s.Inside || s.Matches {
+		return 0, false, nil
+	}
+	b := in.binder(sc)
+	b.quiet = true
+	defer b.evaluation()()
+	c := b.bindCase(s.Subject, caseExprs(s), false)
+	if !c.all || c.width <= 0 || c.width > svint.MaxWidth/max(1, len(c.items)) || len(c.subj.ds) != 0 {
+		return 0, false, nil
+	}
+	values = make([]svint.Value, len(c.items))
+	for i := range c.items {
+		e := &c.items[i]
+		b.reach(e)
+		v, ok := b.eval(e.be)
+		if !ok || v.Kind != ConstInt || b.set.Len() != 0 {
+			return 0, false, nil
+		}
+		b.caseValue(c, &v)
+		values[i] = v.Int
+	}
+	return c.selectorWidth(), IsSigned(c.typ), values
+}
+
+// selectorWidth counts the bits to cover before sign or zero extension
+// (LRM 12.5, 11.8.2). A literal identity can widen a variable but cannot
+// give it a carry. In (a + b) + 0 the inner sum still takes the full width.
+func (c *boundCase) selectorWidth() int {
+	e, own := c.subj.be, c.subj.own
+	for {
+		n, ok := e.(*BBinary)
+		if ok && caseIdentity(n.Op, n.Y, IsSigned(c.typ)) {
+			e, own = n.X, widthOf(n.XSelf)
+		} else if ok && (n.Op == "+" || n.Op == "*") && caseIdentity(n.Op, n.X, IsSigned(c.typ)) {
+			e, own = n.Y, widthOf(n.YSelf)
+		} else {
+			break
+		}
+	}
+	if takesWidth(e) {
+		return c.width
+	}
+	return own
+}
+
+// caseIdentity reports whether the literal on the right leaves the value
+// on the left unchanged. An unbased '1 fills the width, and a signed
+// one-bit 1 means -1 in a signed comparison (LRM 5.7.1, 11.8.2).
+func caseIdentity(op string, e BoundExpr, signed bool) bool {
+	l, ok := e.(*BLiteral)
+	if !ok {
+		return false
+	}
+	v, known := l.Value.Uint64()
+	if !known {
+		return false
+	}
+	switch op {
+	case "+", "-", "<<", ">>", "<<<", ">>>":
+		return v == 0
+	case "*", "/":
+		return v == 1 && l.Kind != ast.LitUnbasedUnsized && !(signed && l.Value.Width() == 1)
+	}
+	return false
+}
+
 // QueryCaseItem finds the item of the case statement s, written in scope sc, that
 // the instance runs, for a caller that only asks (see Query): its index, that of
 // the default if no other matches, or -1 if none is run (LRM 12.5). known is set
