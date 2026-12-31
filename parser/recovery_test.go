@@ -359,3 +359,27 @@ func TestUnclosedCallKeepsTypeArgument(t *testing.T) {
 		}
 	}
 }
+
+func TestUnclosedCallKeepsEnclosingBrace(t *testing.T) {
+	for _, arg := range []string{"logic [7:0]", "int sentinel"} {
+		src := "class c; rand int x; constraint c1 { x < $bits(" + arg + "; x > 0; } int y; endclass module m; c obj; endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) == 0 || errs[0].Message != `unclosed "("` || len(f.Decls) != 2 {
+			t.Errorf("%q: errors %v, tree %s", arg, errs, ast.Dump(f))
+			continue
+		}
+		body := f.Decls[0].(*ast.Class).Body
+		if len(body) != 3 || body[2].(*ast.Variable).Name != "y" ||
+			!strings.Contains(dumpItems(body[1].(*ast.Constraint).Items), "(constraint-expr (> x 0))") {
+			t.Errorf("%q: lost constraint or class member: %s", arg, ast.Dump(f))
+		}
+	}
+}
+
+func TestUnclosedCallInsideUnfinishedConcatenation(t *testing.T) {
+	for _, prefix := range []string{"{f(1;", "{f("} {
+		if !declares("module m; localparam B = "+prefix+"\nint zz_x; endmodule", true) {
+			t.Errorf("lost the declaration after %q", prefix)
+		}
+	}
+}

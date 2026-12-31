@@ -220,6 +220,20 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			out = append(out, closer(missing[j], at))
 		}
 	}
+	// Recovering at a call argument must leave an enclosing constraint
+	// block (LRM 18.5) open for the next item. Outside an argument a
+	// brace can itself be unfinished, as in "{f(1;" before a new item.
+	closeItem := func(i int, atArg bool) {
+		j := len(open)
+		for j > 0 && (!atArg || open[j-1].Kind != token.KindLBrace) {
+			j--
+			count[open[j].Kind]--
+		}
+		if j < len(open) {
+			add(i, open[j:], toks[i])
+			open = open[:j]
+		}
+	}
 	typeSemi := -1
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
@@ -228,10 +242,8 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		}
 		atArg := i > 0 && len(open) > 0 && open[len(open)-1].Kind == token.KindLParen &&
 			(toks[i-1].Kind == token.KindLParen || toks[i-1].Kind == token.KindComma)
-		if i == typeSemi && len(open) > 0 {
-			add(i, open, t)
-			open = open[:0]
-			clear(count)
+		if i == typeSemi {
+			closeItem(i, true)
 		}
 		if atArg && forDepth == 0 && t.Kind == token.KindKeyword && dataTypeKeywords[t.Text] {
 			// "$bits(logic [7:0];": a type without a declarator belongs
@@ -253,14 +265,10 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 				if out != nil {
 					out = out[:len(out)-1]
 				}
-				add(i-1, open, toks[i-1])
-				open = open[:0]
-				clear(count)
+				closeItem(i-1, false)
 				out = append(out, toks[i-1])
 			case inner:
-				add(i, open, t)
-				open = open[:0]
-				clear(count)
+				closeItem(i, atArg && onSameLine(toks[i-1], t))
 				out = append(out, semi(t))
 			case len(open) == 0 && operandWanted[toks[i-1].Text] && !(toks[i-1].Kind == token.KindAssign && typeEnd(toks, i) >= 0):
 				if out == nil {
