@@ -44,13 +44,13 @@ var operandWanted = map[string]bool{
 // boundary, a same-line declaration can also interrupt the call. A
 // complete type can itself be an argument (LRM A.8.2, 20.6.2), so leave
 // it in the call even if only the closing parenthesis is missing.
-func startsItem(toks []preprocessor.Token, i int, inParen bool) bool {
+func startsItem(toks []preprocessor.Token, i int, inCall bool) bool {
 	t, prev := toks[i], toks[i-1]
 	if t.Kind != token.KindKeyword {
 		return false
 	}
 	if onSameLine(prev, t) {
-		if !inParen || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) || endsType(toks, i) {
+		if !inCall || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) || endsType(toks, i) {
 			return false
 		}
 	} else {
@@ -193,6 +193,7 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		// forDepth is the depth of the "(" of a for header, which does hold
 		// semicolons, or 0.
 		forDepth int
+		rhsCall  bool
 	)
 	closes := map[token.Kind][]token.Kind{
 		token.KindRParen:    {token.KindLParen},
@@ -222,11 +223,8 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		if len(open) < forDepth {
 			forDepth = 0
 		}
-		// Repairing the call closes the whole stack. Do not extend this
-		// same-line recovery across a brace that may hold other items
-		// (for example, a constraint block, LRM 18.5).
-		inParen := len(open) > 0 && open[len(open)-1].Kind == token.KindLParen && count[token.KindLBrace] == 0
-		if i > 0 && startsItem(toks, i, inParen) {
+		inCall := rhsCall && len(open) > 0 && open[len(open)-1].Kind == token.KindLParen && count[token.KindLBrace] == 0
+		if i > 0 && startsItem(toks, i, inCall) {
 			// A brace may hold items (a constraint or covergroup body); an
 			// assignment pattern's "'{" holds only values, so a line that
 			// starts an item ends it as it ends "(" and "[".
@@ -266,6 +264,13 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			continue
 		case t.Kind == token.KindLParen || t.Kind == token.KindLBrack || t.Kind == token.KindLBrace ||
 			t.Kind == token.KindTickLBrace || t.Kind == token.KindAttrOpen:
+			if len(open) == 0 {
+				// Only extend same-line recovery inside "= f(" or "= $f("
+				// (LRM A.8.2). A type and name are expected together in a
+				// port list or a subroutine header (A.1.3, A.2.6).
+				rhsCall = t.Kind == token.KindLParen && i >= 2 && toks[i-2].Kind == token.KindAssign &&
+					(toks[i-1].Kind == token.KindIdent || toks[i-1].Kind == token.KindSystemIdent)
+			}
 			if forDepth == 0 && t.Kind == token.KindLParen && i > 0 && toks[i-1].Text == "for" {
 				forDepth = len(open) + 1
 			}

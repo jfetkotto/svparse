@@ -384,3 +384,16 @@ func TestUnclosedCallBeforeNextLine(t *testing.T) {
 		t.Errorf("lost endmodule or diagnostic: %s, %v", ast.Dump(f), errs)
 	}
 }
+
+func TestUnclosedHeadersKeepFormalAndPort(t *testing.T) {
+	f, errs := parseSrc(t, "module m; function int f(int x;\nint y; return x; endfunction bit z; initial z=f(1); endmodule")
+	fn := f.Decls[0].(*ast.Container).Body[0].(*ast.Function)
+	if len(errs) == 0 || len(fn.Args) != 1 || fn.Args[0].Name != "x" {
+		t.Errorf("lost formal or diagnostic: %s, %v", ast.Dump(f), errs)
+	}
+	f, errs = parseSrc(t, "module m(input int i, logic x;\nbit z; endmodule")
+	m := f.Decls[0].(*ast.Container)
+	if len(errs) == 0 || len(m.Ports) != 2 || m.Ports[1].Name != "x" {
+		t.Errorf("lost port or diagnostic: %s, %v", ast.Dump(f), errs)
+	}
+}
