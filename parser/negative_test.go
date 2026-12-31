@@ -1262,3 +1262,16 @@ func TestBindTargetHasOneSpelling(t *testing.T) {
 		t.Errorf("got %q, want %q", f.Decls[0].(*ast.Bind).Instances, want)
 	}
 }
+
+func TestCallTypeArgumentsAndCasts(t *testing.T) {
+	mustAccept(t,
+		"module m; localparam B = $bits(int), C = $bits(logic signed [7:0]); endmodule",
+		"module m; initial for (int i = 0; i < $bits(int); i++) ; endmodule",
+		"module m; localparam B = $shortrealtobits(shortreal'(1)), C = f(1, int'(2)); endmodule",
+	)
+	mustReport(t,
+		"module m; localparam B = $shortrealtobits( int sentinel; endmodule",
+		"module m; localparam B = $bits(int sentinel); endmodule",
+		"module m; localparam B = f(1, int'()); endmodule",
+	)
+}

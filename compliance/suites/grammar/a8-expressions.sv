@@ -56,3 +56,5 @@ module m; always_comb if (c &&& dd &&& x matches 5 &&& a) z = 2; endmodule
 //= a &&& predicate in a constraint item and as the right operand of an implication
 class k; rand int x; constraint k1 { c &&& d ? x == 1 : x == 2; } constraint k2 { y matches 5 ? x == 1 : x == 2; } constraint k3 { c &&& d ? x == 1 : x == 2 -> x > 0; } endclass
 module m; assign z = c -> dd &&& a ? 1 : 2; always_comb begin if (c -> dd &&& a) z = 1; if (c &&& x matches 5) z = 2; end endmodule
+//= type arguments and a cast at the start of a call
+module m; localparam B = $bits(int), C = $bits(logic signed [7:0]), D = $shortrealtobits(shortreal'(1)); endmodule

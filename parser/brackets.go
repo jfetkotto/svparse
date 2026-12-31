@@ -40,18 +40,24 @@ var operandWanted = map[string]bool{
 	"?": true, ".": true, "#": true, "assign": true,
 }
 
-// startsItem reports whether toks[i] is the first token of its line and begins
-// an item that cannot continue what came before: a procedural block, a
-// continuous assignment, a typedef or class, or a declaration of a built-in
-// type.
-func startsItem(toks []preprocessor.Token, i int) bool {
-	t := toks[i]
-	if t.Kind != token.KindKeyword || i > 0 && toks[i-1].File == t.File && toks[i-1].Line == t.Line {
+// startsItem recognizes a new item on a new line. At an argument
+// boundary, a same-line declaration can also interrupt the call. A
+// complete type can itself be an argument (LRM A.8.2, 20.6.2), so leave
+// it in the call even if only the closing parenthesis is missing.
+func startsItem(toks []preprocessor.Token, i int, inCall bool) bool {
+	t, prev := toks[i], toks[i-1]
+	if t.Kind != token.KindKeyword {
 		return false
 	}
-	switch t.Text {
-	case "assign", "initial", "always", "always_comb", "always_ff", "always_latch", "typedef", "class":
-		return true
+	if onSameLine(prev, t) {
+		if !inCall || (prev.Kind != token.KindLParen && prev.Kind != token.KindComma) || endsType(toks, i) {
+			return false
+		}
+	} else {
+		switch t.Text {
+		case "assign", "initial", "always", "always_comb", "always_ff", "always_latch", "typedef", "class":
+			return true
+		}
 	}
 	if !dataTypeKeywords[t.Text] || i+1 >= len(toks) {
 		return false
@@ -187,6 +193,7 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		// forDepth is the depth of the "(" of a for header, which does hold
 		// semicolons, or 0.
 		forDepth int
+		rhsCall  bool
 	)
 	closes := map[token.Kind][]token.Kind{
 		token.KindRParen:    {token.KindLParen},
@@ -216,7 +223,8 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 		if len(open) < forDepth {
 			forDepth = 0
 		}
-		if i > 0 && startsItem(toks, i) {
+		inCall := rhsCall && len(open) > 0 && open[len(open)-1].Kind == token.KindLParen && count[token.KindLBrace] == 0
+		if i > 0 && startsItem(toks, i, inCall) {
 			// A brace may hold items (a constraint or covergroup body); an
 			// assignment pattern's "'{" holds only values, so a line that
 			// starts an item ends it as it ends "(" and "[".
@@ -256,6 +264,13 @@ func closeUnbalanced(toks []preprocessor.Token) ([]preprocessor.Token, []Error) 
 			continue
 		case t.Kind == token.KindLParen || t.Kind == token.KindLBrack || t.Kind == token.KindLBrace ||
 			t.Kind == token.KindTickLBrace || t.Kind == token.KindAttrOpen:
+			if len(open) == 0 {
+				// Only extend same-line recovery inside "= f(" or "= $f("
+				// (LRM A.8.2). A type and name are expected together in a
+				// port list or a subroutine header (A.1.3, A.2.6).
+				rhsCall = t.Kind == token.KindLParen && i >= 2 && toks[i-2].Kind == token.KindAssign &&
+					(toks[i-1].Kind == token.KindIdent || toks[i-1].Kind == token.KindSystemIdent)
+			}
 			if forDepth == 0 && t.Kind == token.KindLParen && i > 0 && toks[i-1].Text == "for" {
 				forDepth = len(open) + 1
 			}

@@ -304,3 +304,96 @@ func TestUnterminatedItemKeepsNamedItem(t *testing.T) {
 		}
 	}
 }
+
+func TestUnclosedCallBeforeDeclaration(t *testing.T) {
+	for _, tail := range []string{
+		"$shortrealtobits( int sentinel;",
+		"$bits( int sentinel;",
+		"f(1, int sentinel;",
+		"f(g( int sentinel;",
+		"f( logic [7:0] sentinel;",
+	} {
+		src := "module m; localparam B = " + tail + " endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) == 0 || len(f.Decls) != 1 {
+			t.Fatalf("%s: got %d declarations and %v", src, len(f.Decls), errs)
+		}
+		m := f.Decls[0].(*ast.Container)
+		if m.EndCharacter != strings.Index(src, "endmodule") || len(m.Body) != 2 {
+			t.Errorf("%s: module ends at %d with %d items, errors %v", src, m.EndCharacter, len(m.Body), errs)
+			continue
+		}
+		if v, ok := m.Body[1].(*ast.Variable); !ok || v.Name != "sentinel" {
+			t.Errorf("%s: lost sentinel, got %+v", src, m.Body[1])
+		}
+	}
+}
+
+func TestUnclosedCallKeepsTypeArgument(t *testing.T) {
+	for _, typ := range []string{"logic [7:0]", "int unsigned", "int"} {
+		src := "module m; localparam B = $bits(" + typ + ";\nint keep; endmodule"
+		f, errs := parseSrc(t, src)
+		if len(errs) != 1 || errs[0].Message != `unclosed "("` {
+			t.Errorf("%s: expected one unclosed call, got %v", typ, errs)
+			continue
+		}
+		m := f.Decls[0].(*ast.Container)
+		if m.EndLine != 1 || m.EndCharacter != len("int keep; ") || len(m.Body) != 2 ||
+			m.Body[1].(*ast.Variable).Name != "keep" {
+			t.Errorf("%s: lost declaration or module boundary: %s", typ, ast.Dump(f))
+		}
+		if !strings.Contains(ast.Dump(m), "(call $bits <"+typ+">)") {
+			t.Errorf("%s: lost type argument: %s", typ, ast.Dump(m))
+		}
+	}
+}
+
+func TestUnclosedCallKeepsEnclosingBrace(t *testing.T) {
+	for _, src := range []string{
+		"class c; rand int x; constraint c1 { x < $bits(logic [7:0]; x > 5; } int y; endclass module m; c obj; endmodule",
+		"class c; rand int x; constraint c1 { x < $bits(int sentinel; x > 5; } int y; endclass module m; c obj; endmodule",
+		"class C; rand int x; extern constraint lim; int y; endclass constraint C::lim { x < $bits(int; x > 5; } module m; C obj; endmodule",
+		"class C; rand int x; endclass module m; C obj=new; initial void'(obj.randomize() with (x) { x < $bits(int; x > 5; }); int aftervar; endmodule",
+	} {
+		f, errs := parseSrc(t, src)
+		found := false
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch c := n.(type) {
+			case *ast.Constraint:
+				found = strings.Contains(dumpItems(c.Items), "(constraint-expr (> x 5))")
+			case *ast.ConstraintBlock:
+				found = strings.Contains(dumpItems(c.Items), "(constraint-expr (> x 5))")
+			}
+			return !found
+		})
+		if len(errs) == 0 || !found {
+			t.Errorf("lost constraint or diagnostic in %q: %v, tree %s", src, errs, ast.Dump(f))
+		}
+	}
+}
+
+func TestUnclosedCallBeforeNextLine(t *testing.T) {
+	for _, prefix := range []string{"{f(1;\n", "{f(\n", "{$bits(int;\n", "{2{$bits(logic [7:0];\n", "$bits(\nlogic [2:1]; "} {
+		src := "module m; localparam B = " + prefix + "int zz_x; endmodule"
+		if !declares(src, true) {
+			t.Errorf("lost the declaration after %q", prefix)
+		}
+	}
+	f, errs := parseSrc(t, "module m; localparam B = $bits(\nint unsigned; endmodule")
+	if len(errs) == 0 || f.Decls[0].Pos().EndCharacter != len("int unsigned; ") {
+		t.Errorf("lost endmodule or diagnostic: %s, %v", ast.Dump(f), errs)
+	}
+}
+
+func TestUnclosedHeadersKeepFormalAndPort(t *testing.T) {
+	f, errs := parseSrc(t, "module m; function int f(int x;\nint y; return x; endfunction bit z; initial z=f(1); endmodule")
+	fn := f.Decls[0].(*ast.Container).Body[0].(*ast.Function)
+	if len(errs) == 0 || len(fn.Args) != 1 || fn.Args[0].Name != "x" {
+		t.Errorf("lost formal or diagnostic: %s, %v", ast.Dump(f), errs)
+	}
+	f, errs = parseSrc(t, "module m(input int i, logic x;\nbit z; endmodule")
+	m := f.Decls[0].(*ast.Container)
+	if len(errs) == 0 || len(m.Ports) != 2 || m.Ports[1].Name != "x" {
+		t.Errorf("lost port or diagnostic: %s, %v", ast.Dump(f), errs)
+	}
+}
