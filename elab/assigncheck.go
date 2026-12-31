@@ -417,6 +417,10 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.Typedef:
 			c.sized = append(c.sized, sizedDecl{s, x})
 			c.values(s, x)
+		case *ast.TypeRef:
+			for _, d := range c.inst.CheckDeclaration(s, x) {
+				c.report(d)
+			}
 		case *ast.TypeAlias:
 			c.noteType(s, x)
 			c.interfaceTypedef(s, x)

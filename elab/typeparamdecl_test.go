@@ -71,3 +71,29 @@ endmodule
 		}
 	}
 }
+
+// The type supplied to an instance decides whether the selected object
+// is dynamic (LRM 6.23, 23.10).
+func TestTypeOperatorDynamicOverride(t *testing.T) {
+	const src = `typedef int D[];
+typedef int F[2];
+module m #(parameter type T=F);
+  T d;
+  var type(d[0]) a;
+endmodule
+module top; %s endmodule`
+	for _, tc := range []struct {
+		def, instances string
+		want           int
+	}{
+		{"F", "m #(F) f(); m #(D) d();", 1},
+		{"D", "m #(F) f();", 0},
+		{"D", "m d();", 1},
+	} {
+		input := strings.Replace(strings.Replace(src, "T=F", "T="+tc.def, 1), "%s", tc.instances, 1)
+		_, ds := elaborate(t, input, Options{CheckAssignments: true})
+		if len(ds) != tc.want || len(ds) > 0 && (ds[0].Clause != "6.23" || !strings.Contains(ds[0].Message, "dynamic object")) {
+			t.Errorf("default %s, %s: want %d dynamic element errors, got %v", tc.def, tc.instances, tc.want, ds)
+		}
+	}
+}

@@ -1820,8 +1820,7 @@ func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 		return
 	}
 	if e, _ := c.m.Query(s, t.X); referencesDynamicElement(e) {
-		c.set.Add(diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.23", Severity: diag.Error, Range: t.X.Pos(),
-			Message: "a type() operand cannot refer to an element of a dynamic object"})
+		c.set.Add(dynamicElementError(t))
 	}
 	ast.Inspect(t.X, func(x ast.Node) bool {
 		ms, ok := x.(*ast.MemberSelect)
@@ -1859,4 +1858,9 @@ func (c *nameChecker) checkTypeOperand(s *Scope, t *ast.TypeRef) {
 		}
 		return true
 	})
+}
+
+func dynamicElementError(t *ast.TypeRef) diag.Diagnostic {
+	return diag.Diagnostic{Code: diag.CodeInvalidExpression, Clause: "6.23", Severity: diag.Error, Range: t.X.Pos(),
+		Message: "a type() operand cannot refer to an element of a dynamic object"}
 }

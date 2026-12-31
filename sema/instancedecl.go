@@ -21,6 +21,19 @@ func (in *Instance) CheckDeclaration(s *Scope, d ast.Node) []diag.Diagnostic {
 		return nil
 	}
 	switch n := d.(type) {
+	case *ast.TypeRef:
+		// A type override can supply a dynamic array where the declaration
+		// only knows a type parameter (LRM 6.23, 23.10).
+		if n.X == nil || in.env == nil || len(in.env.Types) == 0 {
+			return nil
+		}
+		if e, _ := in.Query(s, n.X); !referencesDynamicElement(e) {
+			return nil
+		}
+		// CheckNames already reported a selection visible at the definition.
+		if plain, _ := in.m.Query(s, n.X); !referencesDynamicElement(plain) {
+			return []diag.Diagnostic{dynamicElementError(n)}
+		}
 	case *ast.Parameter:
 		// A method localparam needs a constant initializer (LRM 6.20.4)
 		// even when nothing reads it. Check it with the class specialization
