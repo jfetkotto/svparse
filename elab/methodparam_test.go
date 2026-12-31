@@ -10,7 +10,8 @@ import (
 // (LRM 6.20.4). Its initializer belongs to the specialization (LRM 8.25).
 func TestMethodLocalParameter(t *testing.T) {
 	const src = `module top;
-  class C #(int Bad = 1);
+  typedef logic dyn_t[];
+  class C #(type T = dyn_t);
     logic [4:0] prop;
     static logic [4:0] shared;
     extern function int f();
@@ -23,22 +24,40 @@ func TestMethodLocalParameter(t *testing.T) {
   function int C::f();
     localparam int M = $size(this.prop);
     localparam int S = $size(shared);
-    localparam int P = Bad ? $random() : 4;
+    T data;
+    localparam int P = $size(data);
     return M+S+P;
   endfunction
-  C #(0) obj;
+  C #(logic [6:0]) obj;
   initial begin obj = new(); obj.t(); $display("%d", obj.f()); end
 endmodule`
 	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
 	if len(ds) != 2 {
 		t.Fatalf("want two nonconstant initializers, got %v", ds)
 	}
-	want := map[int]string{8: "11.2.1", 13: "20.7"}
+	want := map[int]string{9: "11.2.1", 14: "20.7"}
 	for _, d := range ds {
 		line := d.Range.Line + 1
 		if d.Code != diag.CodeNotConstant || want[line] != d.Clause {
 			t.Errorf("unexpected diagnostic: %v", d)
 		}
 		delete(want, line)
+	}
+}
+
+// A call alone can name a specialization (LRM 8.10, 8.25).
+func TestStaticMethodLocalParameter(t *testing.T) {
+	const src = `class C #(int W=0);
+  static function int f(int a);
+    localparam int N = a + W;
+    return 1;
+  endfunction
+endclass
+module top;
+  initial $display("%d", C#(4)::f(3));
+endmodule`
+	_, ds := elaborate(t, src, Options{Tops: []string{"top"}, CheckAssignments: true})
+	if len(ds) != 1 || ds[0].Code != diag.CodeNotConstant || ds[0].Range.Line != 2 {
+		t.Fatalf("want one nonconstant parameter, got %v", ds)
 	}
 }

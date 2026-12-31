@@ -423,7 +423,7 @@ func (c *assignChecker) walk(s *sema.Scope, root ast.Node) {
 		case *ast.Arg:
 			c.noteType(s, x)
 			c.values(s, x)
-		case *ast.TypeExpr:
+		case *ast.TypeExpr, *ast.ParameterizedName:
 			c.noteType(s, x)
 		case *ast.Case:
 			// An item that is not run is judged like the branch of an if that
@@ -618,6 +618,9 @@ func (c *assignChecker) indexedCallees(s *sema.Scope, e ast.Node, shadow ...stri
 		return
 	}
 	ast.Inspect(e, func(x ast.Node) bool {
+		if pn, ok := x.(*ast.ParameterizedName); ok {
+			c.noteType(s, pn)
+		}
 		if call, ok := x.(*ast.Call); ok {
 			c.indexedCallee(s, call, shadow)
 			if call.With != nil || call.Constraints != nil {

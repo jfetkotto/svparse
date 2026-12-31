@@ -212,6 +212,15 @@ func (c *assignChecker) noteTypes(s *sema.Scope, root ast.Node) {
 // class.
 func (c *assignChecker) noteType(s *sema.Scope, x ast.Node) {
 	switch x := x.(type) {
+	case *ast.ParameterizedName:
+		// A static method can be called through C#(4)::f without any
+		// object declaration to name that specialization (LRM 8.10, 8.25).
+		// Keep the same bound on following qualifiers as in noteClass.
+		if c.specs != nil && c.spec == nil && !c.specs.full() {
+			if typ, ds := c.inst.ResolveTypeExpr(s, x); len(ds) == 0 {
+				c.e.noteSpecialization(c.specs, c.inst, typ)
+			}
+		}
 	case *ast.Variable:
 		c.noteClass(s, &x.Type, false)
 	case *ast.Arg:
