@@ -637,13 +637,37 @@ func (in *Instance) QueryCaseValues(sc *Scope, s *ast.Case) (width int, signed b
 		b.caseValue(c, &v)
 		values[i] = v.Int
 	}
-	// A context-independent value only gains copies of the sign bit or
-	// zeros, even for an operator such as a bitwise OR (see takesWidth).
-	width = c.subj.own
-	if c.subj.width {
-		width = c.width
+	return c.selectorWidth(), IsSigned(c.typ), values
+}
+
+// selectorWidth counts the bits that may vary independently before the
+// selector is extended for comparison (LRM 12.5, 11.8.2). Adding zero can
+// widen a variable but cannot give it a carry. In (a + b) + 0 the inner
+// sum still takes the full width, so peel only the neutral operations.
+func (c *boundCase) selectorWidth() int {
+	e, own := c.subj.be, c.subj.own
+	zero := func(x BoundExpr) bool {
+		l, ok := x.(*BLiteral)
+		return ok && l.Value.IsKnown() && l.Value.OnesCount() == 0
 	}
-	return width, IsSigned(c.typ), values
+	for {
+		n, ok := e.(*BBinary)
+		if !ok || n.Op != "+" && n.Op != "-" {
+			break
+		}
+		switch {
+		case zero(n.Y):
+			e, own = n.X, widthOf(n.XSelf)
+		case n.Op == "+" && zero(n.X):
+			e, own = n.Y, widthOf(n.YSelf)
+		default:
+			return c.width
+		}
+	}
+	if takesWidth(e) {
+		return c.width
+	}
+	return own
 }
 
 // QueryCaseItem finds the item of the case statement s, written in scope sc, that

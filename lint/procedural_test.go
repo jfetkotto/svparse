@@ -148,6 +148,11 @@ func TestLatchCaseWidths(t *testing.T) {
 		latch      bool
 	}{
 		{"carry", "case (a + b) 0, 1, 2, 3: y = 1; endcase", true},
+		{"zero addend", "case (a + 1'b0) 1'b0, 1'b1, 2'd2, 2'd3: y = 1; 3'd7: y = 0; endcase", false},
+		{"unsized zero", "case (0 + a) 0, 1, 2, 3: y = 1; endcase", false},
+		{"signed zero", "case (s - 0) 0, 1, -2, -1: y = 1; endcase", false},
+		{"nonzero addend", "case (a + 1'b1) 0, 1, 2, 3: y = 1; endcase", true},
+		{"nested sum", "case ((a + b) + 0) 0, 1, 2, 3: y = 1; endcase", true},
 		{"late wide item", "case (a + b) 2'd0, 2'd1, 2'd2, 3'd3: y = 1; endcase", true},
 		{"two-bit sum", "case (a + b) 2'd0, 2'd1, 2'd2, 2'd3: y = 1; endcase", false},
 		{"fixed selector", "case (a) 0, 1, 2, 3: y = 1; endcase", false},
